@@ -1,0 +1,237 @@
+// MKRON, MCOND, MNULL and MORTH against NumPy and SciPy via tests/tools/generate_matrix_subspace_reference.py.
+// Compare projectors when bases can rotate. Check argument errors and cutoffs separately, then use generated
+// matrices to check the mixed-product identity, spectral ratios, nullity, orthogonality and range projection.
+// Rerun the printed seed with MATRIX_SUBSPACE_SEED=<seed> node --import tsx --test tests/engine/test_matrixSubspace.ts.
+
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { transpose } from "../../src/engine/functions/linear-algebra-math.ts";
+import { identity, multiply, type Matrix } from "../../src/engine/functions/matrix-math.ts";
+import { expectAll, formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { forTrials, type Random } from "./seededRandom.ts";
+
+const TOLERANCE = 1e-9;
+const CONDITION_TOLERANCE = 1e-8;
+const SEED = Number(process.env["MATRIX_SUBSPACE_SEED"] ?? Date.now());
+const TRIALS = 60;
+const MAX_SIDE = 6;
+const ORDERS = ["1", "-1", '"inf"', '"-inf"', '"fro"', '"nuc"'];
+
+interface ReferenceCase {
+  formula: string;
+  expected: Matrix | number | string;
+  projector?: Matrix;
+  distinct?: boolean;
+}
+
+const isMatrix = (value: unknown): value is Matrix =>
+  Array.isArray(value) && value.every((row: unknown) => Array.isArray(row) && row.every((cell: unknown) => typeof cell === "number"));
+
+function isCase(value: unknown): value is ReferenceCase {
+  if (typeof value !== "object" || value === null || !("formula" in value) || typeof value.formula !== "string" || !("expected" in value)) return false;
+  if ("projector" in value && (!isMatrix(value.projector) || !("distinct" in value) || typeof value.distinct !== "boolean")) return false;
+  return isMatrix(value.expected) || typeof value.expected === "string" || typeof value.expected === "number";
+}
+
+function matrix(value: unknown): Matrix {
+  assert.ok(isMatrix(value), JSON.stringify(value));
+  return value;
+}
+
+const spill = (formula: string): Matrix => matrix(spilledBeside(formula, [[]]));
+const product = (a: Matrix, b: Matrix): Matrix => matrix(multiply(a, b));
+const projector = (a: Matrix): Matrix => product(a, transpose(a));
+const width = (a: Matrix): number => a[0]?.length ?? 0;
+const literal = (a: Matrix): string => "{" + a.map((row) => row.join(",")).join(";") + "}";
+
+function close(actual: Matrix, expected: Matrix, label: string): void {
+  assert.deepEqual(
+    actual.map((row) => row.length),
+    expected.map((row) => row.length),
+    label,
+  );
+  const scale = Math.max(...expected.flat().map(Math.abs)) || 1;
+  expected.forEach((row, i) =>
+    row.forEach((x, j) => {
+      const y = actual[i]?.[j];
+      assert.ok(y !== undefined && Math.abs(x - y) <= scale * TOLERANCE, `${label} [${i},${j}] expected ${x}, got ${y}`);
+    }),
+  );
+}
+
+function checkReference({ formula, expected, projector: target, distinct }: ReferenceCase): void {
+  if (typeof expected === "string") return assert.equal(formulaValue(formula), expected, formula);
+  if (typeof expected === "number") {
+    const actual = formulaValue(formula);
+    assert.ok(typeof actual === "number" && Math.abs(actual - expected) <= CONDITION_TOLERANCE * Math.abs(expected), formula);
+    return;
+  }
+  if (!width(expected)) return assert.equal(formulaValue(formula), "#CALC!", formula);
+  const actual = spill(formula);
+  assert.equal(width(actual), width(expected), formula);
+  if (target && !(distinct && width(expected) === 1)) close(projector(actual), target, formula);
+  else close(actual, expected, formula);
+}
+
+it("matches numpy and scipy reference cases", () => {
+  referenceCases("matrix-subspace-reference.json", isCase).forEach(checkReference);
+});
+
+it("lays out Kronecker blocks and rejects oversized results and overflow", () => {
+  close(
+    spill("=MKRON({1,2;3,4},{5;6})"),
+    [
+      [5, 10],
+      [6, 12],
+      [15, 20],
+      [18, 24],
+    ],
+    "blocks",
+  );
+  expectAll([
+    ["=MKRON(-2,3)", -6],
+    ["=MKRON(SEQUENCE(1025),SEQUENCE(1,1024))", "#NUM!"],
+    ["=MKRON(SEQUENCE(1,129),SEQUENCE(1,128))", "#NUM!"],
+    ["=MKRON({1,1E308},2)", "#NUM!"],
+  ]);
+});
+
+it("reads condition orders like MNORM with a spectral default", () => {
+  expectAll([
+    ["=MCOND({4,0;0,1;0,0})", 4],
+    ["=MCOND({4,0,0;0,1,0},2)", 4],
+    ["=MCOND({4,0;0,1},-2)", 0.25],
+    ['=MCOND({4,0;0,1},"NuC")', 6.25],
+    ['=MCOND({4,0;0,1},"INF")', 4],
+    ["=MCOND({1,2;2,4})", "#NUM!"],
+    ["=MCOND({1,2;2,4},-2)", 0],
+    ["=MCOND({1,0;0,0},-2)", 0],
+    ["=MCOND({0,0;0,0},-2)", "#NUM!"],
+    ["=MCOND(0,2)", "#NUM!"],
+    ["=MCOND(0,-2)", "#NUM!"],
+    ["=MCOND({1E308,0;0,0.1})", "#NUM!"],
+    ["=MCOND(1,0)", "#VALUE!"],
+    ["=MCOND(0,3)", "#VALUE!"],
+    ['=MCOND(1,"2")', "#VALUE!"],
+    ['=MCOND(1,"bad")', "#VALUE!"],
+  ]);
+  ORDERS.forEach((order) => {
+    assert.equal(formulaValue(`=MCOND({1,2},${order})`), "#VALUE!");
+    assert.equal(formulaValue(`=MCOND({1,2;2,4},${order})`), "#NUM!");
+  });
+});
+
+it("applies the sign rule and excludes singular values exactly on the cutoff", () => {
+  close(spill("=MNULL({1,1})"), [[Math.SQRT1_2], [-Math.SQRT1_2]], "first tie");
+  close(spill("=MORTH({-3;4})"), [[-0.6], [0.8]], "largest positive");
+  close(spill("=MNULL({0,0,0})"), identity(3), "zero");
+  // σ₂/σ₁ = 3ε lies between min(2, 5)·ε and max(2, 5)·ε: scipy's default cutoff uses the larger side.
+  const wide = "{1,0,0,0,0;0,6.661338147750939E-16,0,0,0}";
+  assert.equal(width(spill(`=MORTH(${wide})`)), 1, "default cutoff on the larger side");
+  assert.equal(width(spill(`=MNULL(${wide})`)), 4, "default cutoff on the larger side");
+  close(spill("=MNULL({4,0;0,1},0.25)"), [[0], [1]], "null");
+  close(spill("=MORTH({4,0;0,1},0.25)"), [[1], [0]], "range");
+  expectAll([
+    ["=MNULL(1)", "#CALC!"],
+    ["=MORTH(0)", "#CALC!"],
+    ["=MORTH(1,1)", "#CALC!"],
+    ["=MNULL(0)", 1],
+    ["=MORTH(-1)", 1],
+    ["=MNULL({1,0;0,1E-16},0)", "#CALC!"],
+  ]);
+});
+
+it("recovers the rank-one spaces of a floating-point outer product with rcond 1E-12", () => {
+  const x = [0.37281, -0.46153, 0.92714, 0.10327, -0.65239, 0.81876];
+  const y = [-0.34751, 0.51928, 0.86231, -0.72043, 0.14985, 0.98261, -0.23496];
+  const a = x.map((u) => y.map((v) => u * v));
+  const q = spill(`=MORTH(${literal(a)},1E-12)`);
+  const n = spill(`=MNULL(${literal(a)},1E-12)`);
+  const length = Math.hypot(...x);
+  const nullity = y.length - 1;
+  close(
+    q,
+    x.map((u) => [u / length]),
+    "normalized left factor",
+  );
+  assert.equal(n.length, y.length);
+  assert.equal(width(n), nullity);
+  close(
+    product(a, n),
+    x.map(() => Array<number>(nullity).fill(0)),
+    "A·N",
+  );
+  close(product(transpose(n), n), identity(nullity), "Nᵀ·N");
+});
+
+it("checks counts, blank ranges, text and errors in both arguments", () => {
+  ["MKRON", "MCOND", "MNULL", "MORTH"].forEach((name) => {
+    const tail = name === "MKRON" ? ",1" : "";
+    expectAll([
+      [`=${name}(${tail ? "1" : ""})`, "#ERROR!"],
+      [`=${name}(1,1,1)`, "#ERROR!"],
+      [`=${name}(B1:B2${tail})`, "#VALUE!"],
+      [`=${name}({1,"x"}${tail})`, "#VALUE!"],
+      [`=${name}({1,#N/A}${tail})`, "#N/A"],
+      [`=${name}(1,"x")`, "#VALUE!"],
+      [`=${name}(1,1/0)`, "#DIV/0!"],
+    ]);
+  });
+  expectAll([
+    ["=MKRON(1,B1:B2)", "#VALUE!"],
+    ["=MKRON(1,{1,#N/A})", "#N/A"],
+    ["=MNULL(0,-1)", "#NUM!"],
+    ["=MORTH(0,-1)", "#NUM!"],
+  ]);
+});
+
+const randomMatrix = (random: Random, rows: number, columns: number): Matrix =>
+  Array.from({ length: rows }, () => Array.from({ length: columns }, () => random() * 2 - 1));
+
+function checkSpaces(a: Matrix): void {
+  const n = spill(`=MNULL(${literal(a)})`);
+  const q = spill(`=MORTH(${literal(a)})`);
+  const rank = formulaValue(`=MRANK(${literal(a)})`);
+  assert.equal(width(q), rank);
+  assert.equal(width(n) + width(q), width(a));
+  close(
+    product(a, n),
+    a.map(() => n[0]?.map(() => 0) ?? []),
+    "A·N",
+  );
+  close(product(transpose(n), n), identity(width(n)), "Nᵀ·N");
+  close(product(transpose(q), q), identity(width(q)), "Qᵀ·Q");
+  close(product(projector(q), a), a, "Q·Qᵀ·A");
+}
+
+const kron = (a: Matrix, b: Matrix): Matrix => spill(`=MKRON(${literal(a)},${literal(b)})`);
+
+function checkKron(random: Random, a: Matrix, b: Matrix): void {
+  const c = randomMatrix(random, width(a), 2);
+  const d = randomMatrix(random, width(b), 1);
+  const ab = kron(a, b);
+  assert.equal(ab.length, a.length * b.length);
+  assert.equal(width(ab), width(a) * width(b));
+  close(product(ab, kron(c, d)), kron(product(a, c), product(b, d)), "mixed product");
+}
+
+function checkCondition(a: Matrix): void {
+  const cond = formulaValue(`=MCOND(${literal(a)})`);
+  assert.ok(typeof cond === "number" && cond >= 1);
+  const transposed = formulaValue(`=MCOND(${literal(transpose(a))})`);
+  const reciprocal = formulaValue(`=MCOND(${literal(a)},-2)`);
+  assert.ok(typeof transposed === "number" && Math.abs(transposed / cond - 1) <= CONDITION_TOLERANCE);
+  assert.ok(typeof reciprocal === "number" && Math.abs(reciprocal * cond - 1) <= CONDITION_TOLERANCE);
+}
+
+it(`matrix identities (MATRIX_SUBSPACE_SEED=${SEED})`, () => {
+  forTrials(SEED, TRIALS, (random) => {
+    const side = () => 1 + Math.floor(random() * MAX_SIDE);
+    const a = randomMatrix(random, side(), side());
+    const b = randomMatrix(random, side(), side());
+    checkSpaces(a.map((row) => [...row, row[0] ?? 0]));
+    checkKron(random, a, b);
+    checkCondition(a);
+  });
+});
