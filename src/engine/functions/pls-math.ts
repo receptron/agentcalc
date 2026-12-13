@@ -169,11 +169,11 @@ function rawCoefficients(components: readonly Component[], xBlock: ScaledBlock, 
 const interceptOf = (coefficients: Matrix, xBlock: ScaledBlock, yBlock: ScaledBlock): number[] =>
   yBlock.means.map((yMean, yIndex) => yMean - xBlock.means.reduce((sum, xMean, xIndex) => sum + xMean * (coefficients[xIndex]?.[yIndex] ?? 0), 0));
 
-/** Each raw X row's prediction: its distance from X's mean through the coefficients, plus Y's mean. */
+/** Each raw X row's prediction: its distance from X's mean through the coefficients, then Y's mean added. */
 const predictionsOf = (rows: Matrix, coefficients: Matrix, xBlock: ScaledBlock, yBlock: ScaledBlock): Matrix =>
   rows.map((row) =>
-    yBlock.means.map((yMean, yIndex) =>
-      row.reduce((sum, value, xIndex) => sum + (value - (xBlock.means[xIndex] ?? 0)) * (coefficients[xIndex]?.[yIndex] ?? 0), yMean),
+    yBlock.means.map(
+      (yMean, yIndex) => row.reduce((sum, value, xIndex) => sum + (value - (xBlock.means[xIndex] ?? 0)) * (coefficients[xIndex]?.[yIndex] ?? 0), 0) + yMean,
     ),
   );
 

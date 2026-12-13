@@ -83,17 +83,21 @@ def pls_case():
         return None
     count = rng.randint(1, min(len(kept), columns))
     model = pls_fit(x[kept], y[kept], count)
-    if model is None:
-        return None
+    return None if model is None else pls_record(model, x, (x_cells, y_cells), kept)
+
+
+def pls_record(model, x, cells, kept):
+    """The fixture record of a fitted model: the sheet's cells, the kept rows and every part."""
+    x_cells, y_cells = cells
     return {
         "kind": "pls",
         "x": x_cells,
         "y": y_cells,
         "kept": kept,
-        "count": count,
+        "count": model.n_components,
         "coefficients": model.coef_.T.tolist(),
-        "intercept": model.predict(np.zeros((1, columns))).reshape(-1).tolist(),
-        "predictions": model.predict(x[kept]).reshape(len(kept), targets).tolist(),
+        "intercept": model.predict(np.zeros((1, x.shape[1]))).reshape(-1).tolist(),
+        "predictions": model.predict(x[kept]).reshape(len(kept), -1).tolist(),
         "xScores": model.x_scores_.tolist(),
         "yScores": model.y_scores_.tolist(),
         "xWeights": model.x_weights_.tolist(),
@@ -134,23 +138,7 @@ def constant_first_target_case():
     """Y's first column constant: scikit-learn starts the power method from the first column not all near 0."""
     x = np.array([[1, 2], [2, 1], [3, 4], [4, 3], [5, 7], [6, 5]], dtype=float)
     y = np.column_stack([np.full(6, 3.0), [1.5, 2.2, 3.9, 3.1, 6.2, 5.4], [0.3, -1.1, 0.8, 2.6, -0.4, 1.9]])
-    model = pls_fit(x, y, 2)
-    kept = list(range(6))
-    return {
-        "kind": "pls",
-        "x": as_cells(x),
-        "y": as_cells(y),
-        "kept": kept,
-        "count": 2,
-        "coefficients": model.coef_.T.tolist(),
-        "intercept": model.predict(np.zeros((1, 2))).reshape(-1).tolist(),
-        "predictions": model.predict(x).tolist(),
-        "xScores": model.x_scores_.tolist(),
-        "yScores": model.y_scores_.tolist(),
-        "xWeights": model.x_weights_.tolist(),
-        "xLoadings": model.x_loadings_.tolist(),
-        "yLoadings": model.y_loadings_.tolist(),
-    }
+    return pls_record(pls_fit(x, y, 2), x, (as_cells(x), as_cells(y)), list(range(len(x))))
 
 
 cases = drawn(pls_case, PLS_CASES) + [constant_first_target_case()] + drawn(mds_case, MDS_CASES)

@@ -255,17 +255,17 @@ describe("PLS's arguments and rows", () => {
   });
 
   it("leaves out a row holding a blank, text or a logical in X or Y, and answers it blank among the per-row parts", () => {
-    const holes: StoredCellValue[][] = BLOCKS.map((row, index) =>
-      index === 1 ? [row[0] ?? 0, row[1] ?? 0, ""] : index === 3 ? [true, row[1] ?? 0, row[2] ?? 0] : row,
-    );
+    const holes: StoredCellValue[][] = BLOCKS.map((row, index) => {
+      if (index === 1) return [row[0] ?? 0, row[1] ?? 0, ""];
+      if (index === 3) return [true, row[1] ?? 0, row[2] ?? 0];
+      return index === 4 ? [row[0] ?? 0, "n/a", row[2] ?? 0] : row;
+    });
     const predictions = spilledBlock(`=PLS(${X}, ${Y}, 1, "predictions")`, holes, 6, 1).map((row) => row[0]);
-    assert.deepEqual(
-      predictions.map((cell) => typeof cell),
-      ["number", "string", "number", "string", "number", "number"],
-    );
-    const kept = BLOCKS.filter((_, index) => index !== 1 && index !== 3);
-    const refit = spilledBlock(`=PLS(S!A1:B4, S!C1:C4, 1, "predictions")`, kept, 4, 1).map((row) => row[0]);
-    assert.deepEqual([predictions[0], predictions[2], predictions[4], predictions[5]], refit);
+    assert.deepEqual([predictions[1], predictions[3], predictions[4]], ["", "", ""]);
+    const kept = BLOCKS.filter((_, index) => ![1, 3, 4].includes(index));
+    const refit = spilledBlock(`=PLS(S!A1:B3, S!C1:C3, 1, "predictions")`, kept, 3, 1).map((row) => row[0]);
+    assert.deepEqual([predictions[0], predictions[2], predictions[5]], refit);
+    refit.forEach((cell) => assert.equal(typeof cell, "number"));
   });
 });
 
@@ -314,10 +314,9 @@ describe("MDS's arguments", () => {
     );
     const coordinates = spilled.slice(0, 5).map((row) => row.slice(0, 2));
     coordinates.flat().forEach((cell) => assert.equal(typeof cell, "number"));
-    const centre = LINE.reduce((sum, value) => sum + value, 0) / LINE.length;
-    const first = coordinates.map((row) => row[0]);
-    const sign = Math.sign(Number(first[4]));
-    first.forEach((cell, index) => assert.ok(Math.abs(Number(cell) - sign * ((LINE[index] ?? 0) - centre)) < PROPERTY_TOLERANCE));
+    // The line's positions less their mean 4, turned so the largest, 6, is positive.
+    const centred = [-4, -3, -1, 2, 6];
+    coordinates.forEach((row, index) => assert.ok(Math.abs(Number(row[0]) - (centred[index] ?? 0)) < PROPERTY_TOLERANCE, `point ${index}`));
     coordinates.forEach((row) => assert.ok(Math.abs(Number(row[1])) < PROPERTY_TOLERANCE));
   });
 
