@@ -1,0 +1,427 @@
+// PLS and MDS, which Excel and Google Sheets do not have. Checked against scikit-learn's PLSRegression and
+// ClassicalMDS (fixtures/latent-reference.json, from tests/tools/generate_latent_reference.py), signs included:
+// both sides turn each component the same way. Then the argument rules both ways, and generated properties,
+// which print their seed; rerun them with LATENT_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { seededRandom, type Random } from "./seededRandom.ts";
+
+// Both sides run the same NIPALS steps and the same stopping rule; they differ by summation order only.
+const PLS_TOLERANCE = 1e-9;
+// Jacobi and LAPACK's eigh agree to rounding over the gap between neighbouring eigenvalues.
+const MDS_TOLERANCE = 1e-8;
+// Generated properties compare the engine with itself or with LINEST, through different arithmetic.
+const PROPERTY_TOLERANCE = 1e-7;
+
+type Cells = (number | string)[][];
+
+interface PlsCase {
+  kind: "pls";
+  x: Cells;
+  y: Cells;
+  kept: number[];
+  count: number;
+  coefficients: number[][];
+  intercept: number[];
+  predictions: number[][];
+  xScores: number[][];
+  yScores: number[][];
+  xWeights: number[][];
+  xLoadings: number[][];
+  yLoadings: number[][];
+}
+
+interface MdsCase {
+  kind: "mds";
+  distances: number[][];
+  count: number;
+  embedding: number[][];
+  eigenvalues: number[];
+}
+
+const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
+const isMatrix = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumbers);
+const isCells = (value: unknown): value is Cells =>
+  Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "number" || typeof cell === "string"));
+const field = (value: object, name: string): unknown => Reflect.get(value, name);
+const PLS_MATRICES = ["coefficients", "predictions", "xScores", "yScores", "xWeights", "xLoadings", "yLoadings"];
+
+const isPlsCase = (value: unknown): value is PlsCase =>
+  isObject(value) &&
+  field(value, "kind") === "pls" &&
+  isCells(field(value, "x")) &&
+  isCells(field(value, "y")) &&
+  isNumbers(field(value, "kept")) &&
+  isNumbers(field(value, "intercept")) &&
+  typeof field(value, "count") === "number" &&
+  PLS_MATRICES.every((name) => isMatrix(field(value, name)));
+
+const isMdsCase = (value: unknown): value is MdsCase =>
+  isObject(value) &&
+  field(value, "kind") === "mds" &&
+  typeof field(value, "count") === "number" &&
+  isNumbers(field(value, "eigenvalues")) &&
+  ["distances", "embedding"].every((name) => isMatrix(field(value, name)));
+
+const isAnyCase = (value: unknown): value is PlsCase | MdsCase => isPlsCase(value) || isMdsCase(value);
+const CASES = referenceCases("latent-reference.json", isAnyCase);
+const PLS_CASES = CASES.filter(isPlsCase);
+const MDS_CASES = CASES.filter(isMdsCase);
+
+const COLUMN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+const letter = (index: number): string => COLUMN_LETTERS.charAt(index);
+/** The range on sheet S of `width` columns from column `from`, `height` rows from row 1. */
+const rangeAt = (from: number, width: number, height: number): string => `S!${letter(from)}1:${letter(from + width - 1)}${height}`;
+
+/** The `height` × `width` block a formula on its own sheet spills from A1, with the data on sheet S. */
+function spilledBlock(formula: string, rows: readonly (readonly StoredCellValue[])[], height: number, width: number): CellValue[][] {
+  const sheets = new SpreadsheetEngine().calculateWorkbook([
+    { name: "S", data: rows.map((row) => row.map((v) => ({ v }))) },
+    { name: "F", data: [[{ v: formula }]] },
+  ]);
+  const answer = sheets[1]?.data ?? [];
+  return Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_cell, col) => answer[row]?.[col] ?? ""));
+}
+
+const firstCell = (formula: string, rows: readonly (readonly StoredCellValue[])[]): CellValue => spilledBlock(formula, rows, 1, 1)[0]?.[0] ?? "";
+
+/** Every number within `tolerance` of the expected, relative to the larger of 1 and its magnitude. */
+function expectClose(actual: readonly (readonly CellValue[])[], expected: readonly (readonly number[])[], tolerance: number, label: string): void {
+  assert.equal(actual.length, expected.length, `${label}: rows`);
+  expected.forEach((row, r) =>
+    row.forEach((value, c) => {
+      const cell = actual[r]?.[c];
+      assert.ok(
+        typeof cell === "number" && Math.abs(cell - value) <= tolerance * Math.max(1, Math.abs(value)),
+        `${label} [${r}][${c}]: ${String(cell)} vs ${value}`,
+      );
+    }),
+  );
+}
+
+const plsSheet = ({ x, y }: PlsCase): Cells => x.map((row, index) => [...row, ...(y[index] ?? [])]);
+const xWidthOf = ({ x }: PlsCase): number => x[0]?.length ?? 0;
+const yWidthOf = ({ y }: PlsCase): number => y[0]?.length ?? 0;
+const plsFormula = (reference: PlsCase, part: string): string =>
+  `=PLS(${rangeAt(0, xWidthOf(reference), reference.x.length)}, ${rangeAt(xWidthOf(reference), yWidthOf(reference), reference.y.length)}, ${reference.count}, "${part}")`;
+
+const plsPart = (reference: PlsCase, part: string, height: number, width: number): CellValue[][] =>
+  spilledBlock(plsFormula(reference, part), plsSheet(reference), height, width);
+
+/** The rows of a per-row answer at the kept rows, after checking every other row is blank. */
+function keptRows(answer: CellValue[][], { kept }: PlsCase): CellValue[][] {
+  answer.forEach((row, index) => {
+    if (!kept.includes(index))
+      assert.ok(
+        row.every((cell) => cell === ""),
+        `row ${index} left out answers blank`,
+      );
+  });
+  return kept.map((index) => answer[index] ?? []);
+}
+
+function expectPlsCase(reference: PlsCase, index: number): void {
+  const label = `PLS case ${index}`;
+  const [xWidth, yWidth, height, count] = [xWidthOf(reference), yWidthOf(reference), reference.x.length, reference.count];
+  expectClose(plsPart(reference, "coefficients", xWidth + 1, yWidth), [reference.intercept, ...reference.coefficients], PLS_TOLERANCE, `${label} coefficients`);
+  expectClose(keptRows(plsPart(reference, "predictions", height, yWidth), reference), reference.predictions, PLS_TOLERANCE, `${label} predictions`);
+  expectClose(keptRows(plsPart(reference, "x_scores", height, count), reference), reference.xScores, PLS_TOLERANCE, `${label} x_scores`);
+  expectClose(keptRows(plsPart(reference, "y_scores", height, count), reference), reference.yScores, PLS_TOLERANCE, `${label} y_scores`);
+  expectClose(plsPart(reference, "x_weights", xWidth, count), reference.xWeights, PLS_TOLERANCE, `${label} x_weights`);
+  expectClose(plsPart(reference, "x_loadings", xWidth, count), reference.xLoadings, PLS_TOLERANCE, `${label} x_loadings`);
+  expectClose(plsPart(reference, "y_loadings", yWidth, count), reference.yLoadings, PLS_TOLERANCE, `${label} y_loadings`);
+}
+
+describe("PLS against scikit-learn's PLSRegression", () => {
+  it("answers each case's coefficients, predictions, scores, weights and loadings", () => {
+    PLS_CASES.forEach(expectPlsCase);
+  });
+
+  it("covers one and several Y columns, one and several components, and rows left out", () => {
+    assert.ok(PLS_CASES.some((reference) => yWidthOf(reference) === 1));
+    assert.ok(PLS_CASES.some((reference) => yWidthOf(reference) > 1 && reference.count > 1));
+    assert.ok(PLS_CASES.some((reference) => reference.count === 1));
+    assert.ok(PLS_CASES.some((reference) => reference.kept.length < reference.x.length));
+  });
+});
+
+const mdsFormula = ({ distances, count }: MdsCase): string => `=MDS(${rangeAt(0, distances.length, distances.length)}, ${count})`;
+
+describe("MDS against scikit-learn's ClassicalMDS", () => {
+  it("answers each case's coordinates", () => {
+    MDS_CASES.forEach((reference, index) =>
+      expectClose(
+        spilledBlock(mdsFormula(reference), reference.distances, reference.distances.length, reference.count),
+        reference.embedding,
+        MDS_TOLERANCE,
+        `MDS case ${index}`,
+      ),
+    );
+  });
+
+  it("covers one to four dimensions", () => {
+    assert.deepEqual([...new Set(MDS_CASES.map(({ count }) => count))].toSorted(), [1, 2, 3, 4]);
+  });
+});
+
+// X: two columns; Y: one. Rows 1-6.
+const BLOCKS: StoredCellValue[][] = [
+  [1, 2, 3.1],
+  [2, 1, 3.9],
+  [3, 5, 8.2],
+  [4, 3, 7.1],
+  [5, 8, 12.9],
+  [6, 4, 10.2],
+];
+const X = "S!A1:B6";
+const Y = "S!C1:C6";
+
+describe("PLS's arguments and rows", () => {
+  it("answers #N/A for blocks of different heights, and an error cell in X, then in Y", () => {
+    assert.equal(firstCell(`=PLS(${X}, S!C1:C5, 1)`, BLOCKS), "#N/A");
+    assert.equal(firstCell(`=PLS(${X}, ${Y}, 1)`, [[1, "=NA()", "=1/0"], ...BLOCKS.slice(1)]), "#N/A");
+    assert.equal(firstCell(`=PLS(${X}, ${Y}, 1)`, [[1, 2, "=1/0"], ...BLOCKS.slice(1)]), "#DIV/0!");
+  });
+
+  it("answers #NUM! for a count below 1 before the data's own errors, and past min(rows, X's columns)", () => {
+    assert.equal(firstCell(`=PLS(S!A1:B1, S!C1:C1, 0)`, BLOCKS), "#NUM!");
+    assert.equal(firstCell(`=PLS(${X}, ${Y}, 0.9)`, BLOCKS), "#NUM!");
+    assert.equal(firstCell(`=PLS(${X}, ${Y}, 3)`, BLOCKS), "#NUM!");
+    assert.equal(firstCell(`=PLS(S!A1:B2, S!C1:C2, 2)`, BLOCKS), "#NUM!");
+    assert.equal(typeof firstCell(`=PLS(${X}, ${Y}, 2.9)`, BLOCKS), "number");
+  });
+
+  it("answers #DIV/0! for fewer than two complete rows, and #VALUE! for an unknown part or a count that is no number", () => {
+    assert.equal(firstCell(`=PLS(S!A1:B1, S!C1:C1, 1)`, BLOCKS), "#DIV/0!");
+    assert.equal(
+      firstCell(
+        `=PLS(${X}, ${Y}, 1)`,
+        BLOCKS.map((row, index) => (index > 0 ? [row[0] ?? 0, "", row[2] ?? 0] : row)),
+      ),
+      "#DIV/0!",
+    );
+    assert.equal(firstCell(`=PLS(${X}, ${Y}, 1, "loadings")`, BLOCKS), "#VALUE!");
+    assert.equal(firstCell(`=PLS(${X}, ${Y}, "two")`, BLOCKS), "#VALUE!");
+  });
+
+  it("answers #NUM! when Y's residual vanishes before the last component, a constant Y included", () => {
+    assert.equal(
+      firstCell(
+        `=PLS(${X}, ${Y}, 1)`,
+        BLOCKS.map((row) => [row[0] ?? 0, row[1] ?? 0, 5]),
+      ),
+      "#NUM!",
+    );
+    // X's columns are orthogonal and Y is the first, so the first component explains Y exactly.
+    const explained = [
+      [-1, -1, -1],
+      [1, -1, 1],
+      [-1, 1, -1],
+      [1, 1, 1],
+    ];
+    assert.equal(firstCell("=PLS(S!A1:B4, S!C1:C4, 2)", explained), "#NUM!");
+    assert.equal(firstCell("=PLS(S!A1:B4, S!C1:C4, 1)", explained), 0);
+  });
+
+  it("divides a constant X column by 1, giving it a coefficient of 0", () => {
+    const constant = BLOCKS.map((row) => [row[0] ?? 0, 7, row[2] ?? 0]);
+    const [intercept, first, second] = spilledBlock(`=PLS(${X}, ${Y}, 1)`, constant, 3, 1).map((row) => row[0]);
+    assert.equal(second, 0);
+    assert.ok(typeof intercept === "number" && typeof first === "number" && first > 0);
+  });
+
+  it("leaves out a row holding a blank, text or a logical in X or Y, and answers it blank among the per-row parts", () => {
+    const holes: StoredCellValue[][] = BLOCKS.map((row, index) =>
+      index === 1 ? [row[0] ?? 0, row[1] ?? 0, ""] : index === 3 ? [true, row[1] ?? 0, row[2] ?? 0] : row,
+    );
+    const predictions = spilledBlock(`=PLS(${X}, ${Y}, 1, "predictions")`, holes, 6, 1).map((row) => row[0]);
+    assert.deepEqual(
+      predictions.map((cell) => typeof cell),
+      ["number", "string", "number", "string", "number", "number"],
+    );
+    const kept = BLOCKS.filter((_, index) => index !== 1 && index !== 3);
+    const refit = spilledBlock(`=PLS(S!A1:B4, S!C1:C4, 1, "predictions")`, kept, 4, 1).map((row) => row[0]);
+    assert.deepEqual([predictions[0], predictions[2], predictions[4], predictions[5]], refit);
+  });
+});
+
+// Five points on a line at 0, 1, 3, 6 and 10, and their distances.
+const LINE = [0, 1, 3, 6, 10];
+const LINE_DISTANCES = LINE.map((from) => LINE.map((to) => Math.abs(to - from)));
+const LINE_RANGE = "S!A1:E5";
+
+describe("MDS's arguments", () => {
+  it("answers #VALUE! for a matrix not square or not symmetric, or a cell that is no number, and an error cell itself", () => {
+    assert.equal(firstCell("=MDS(S!A1:E4)", LINE_DISTANCES), "#VALUE!");
+    assert.equal(
+      firstCell(
+        `=MDS(${LINE_RANGE})`,
+        LINE_DISTANCES.map((row, index) => (index === 0 ? [0, 2, ...row.slice(2)] : row)),
+      ),
+      "#VALUE!",
+    );
+    assert.equal(
+      firstCell(
+        `=MDS(${LINE_RANGE})`,
+        LINE_DISTANCES.map((row, index) => (index === 0 ? ["", ...row.slice(1)] : row)),
+      ),
+      "#VALUE!",
+    );
+    assert.equal(
+      firstCell(
+        `=MDS(${LINE_RANGE})`,
+        LINE_DISTANCES.map((row, index) => (index === 2 ? ["=NA()", ...row.slice(1)] : row)),
+      ),
+      "#N/A",
+    );
+  });
+
+  it("answers #NUM! for a count below 1 or past the matrix's size", () => {
+    assert.equal(firstCell(`=MDS(${LINE_RANGE}, 0)`, LINE_DISTANCES), "#NUM!");
+    assert.equal(firstCell(`=MDS(${LINE_RANGE}, 6)`, LINE_DISTANCES), "#NUM!");
+    assert.equal(typeof firstCell(`=MDS(${LINE_RANGE}, 5)`, LINE_DISTANCES), "number");
+  });
+
+  it("places points on a line along one axis, two columns by default, the second 0 up to rounding", () => {
+    const coordinates = spilledBlock(`=MDS(${LINE_RANGE})`, LINE_DISTANCES, 5, 2);
+    const centre = LINE.reduce((sum, value) => sum + value, 0) / LINE.length;
+    const first = coordinates.map((row) => row[0]);
+    const sign = Math.sign(Number(first[4]));
+    first.forEach((cell, index) => assert.ok(Math.abs(Number(cell) - sign * ((LINE[index] ?? 0) - centre)) < PROPERTY_TOLERANCE));
+    coordinates.forEach((row) => assert.ok(Math.abs(Number(row[1])) < PROPERTY_TOLERANCE));
+  });
+
+  it("answers #NUM! when a kept eigenvalue is clearly negative, and the others alone otherwise", () => {
+    // Three points with one distance past the sum of the other two: no Euclidean placement exists.
+    const broken = [
+      [0, 1, 5],
+      [1, 0, 1],
+      [5, 1, 0],
+    ];
+    assert.equal(firstCell("=MDS(S!A1:C3, 3)", broken), "#NUM!");
+    assert.equal(typeof firstCell("=MDS(S!A1:C3, 2)", broken), "number");
+  });
+});
+
+const baseSeed = Number(process.env["LATENT_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 12;
+// Generated cells are whole hundredths in [-10, 10].
+const CELL_RANGE = 10;
+const CELL_STEPS = 100;
+
+const randomRows = (random: Random, rows: number, columns: number): number[][] =>
+  Array.from({ length: rows }, () => Array.from({ length: columns }, () => Math.round((random() * 2 - 1) * CELL_RANGE * CELL_STEPS) / CELL_STEPS));
+
+const numbersOf = (block: CellValue[][]): number[][] => block.map((row) => row.map(Number));
+const between = (random: Random, low: number, high: number): number => low + Math.floor(random() * (high - low + 1));
+const near = (actual: number, expected: number, scale = 1): boolean => Math.abs(actual - expected) <= PROPERTY_TOLERANCE * Math.max(scale, Math.abs(expected));
+
+/** A random X of `columns` columns, then a Y column linear in it plus noise. */
+function randomBlocks(random: Random, rows: number, columns: number): number[][] {
+  const slopes = Array.from({ length: columns }, () => random() * 4 - 2);
+  return randomRows(random, rows, columns).map((row) => row.concat(row.reduce((sum, value, index) => sum + value * (slopes[index] ?? 0), random())));
+}
+
+interface Blocks {
+  sheet: number[][];
+  columns: number;
+  xRange: string;
+  yRange: string;
+}
+
+const blocksOf = (sheet: number[][], columns: number): Blocks => ({
+  sheet,
+  columns,
+  xRange: rangeAt(0, columns, sheet.length),
+  yRange: rangeAt(columns, 1, sheet.length),
+});
+
+/** PLS's single column of an answer, `height` rows. */
+const plsColumn = ({ sheet, xRange, yRange }: Blocks, count: number, part: string, height: number): number[] =>
+  numbersOf(spilledBlock(`=PLS(${xRange}, ${yRange}, ${count}, "${part}")`, sheet, height, 1)).map((row) => row[0] ?? 0);
+
+function expectPredictionsFromCoefficients(blocks: Blocks, count: number): void {
+  const [intercept = 0, ...slopes] = plsColumn(blocks, count, "coefficients", blocks.columns + 1);
+  const predictions = plsColumn(blocks, count, "predictions", blocks.sheet.length);
+  blocks.sheet.forEach((row, index) => {
+    const expected = row.slice(0, blocks.columns).reduce((sum, value, column) => sum + value * (slopes[column] ?? 0), intercept);
+    assert.ok(near(predictions[index] ?? 0, expected), `prediction ${index}`);
+  });
+}
+
+function expectOrthogonalScores({ sheet, xRange, yRange }: Blocks, count: number): void {
+  const scores = transposed(numbersOf(spilledBlock(`=PLS(${xRange}, ${yRange}, ${count}, "x_scores")`, sheet, sheet.length, count)));
+  const products = scores.map((left) => scores.map((right) => left.reduce((sum, value, row) => sum + value * (right[row] ?? 0), 0)));
+  products.forEach((row, left) =>
+    row.forEach((product, right) => {
+      if (left !== right)
+        assert.ok(
+          Math.abs(product) <= PROPERTY_TOLERANCE * Math.sqrt((products[left]?.[left] ?? 0) * (products[right]?.[right] ?? 0)),
+          `scores ${left}, ${right}`,
+        );
+    }),
+  );
+}
+
+const transposed = (rows: number[][]): number[][] => (rows[0] ?? []).map((_, col) => rows.map((row) => row[col] ?? 0));
+
+/** LINEST's coefficients reordered as PLS answers them: the intercept, then X's columns in order. */
+function olsCoefficients({ sheet, columns, xRange, yRange }: Blocks): number[] {
+  const linest = numbersOf(spilledBlock(`=LINEST(${yRange}, ${xRange})`, sheet, 1, columns + 1))[0] ?? [];
+  return [linest[columns] ?? 0, ...linest.slice(0, columns).toReversed()];
+}
+
+const euclideanDistance = (from: readonly number[], to: readonly number[]): number => Math.hypot(...from.map((value, index) => value - (to[index] ?? 0)));
+
+/** MDS of the points' distances in one dimension more than theirs: the distances reproduced, the extra coordinate 0. */
+function expectPointsPlaced(points: number[][]): void {
+  const dimension = points[0]?.length ?? 0;
+  const distances = points.map((from) => points.map((to) => euclideanDistance(from, to)));
+  const placed = numbersOf(spilledBlock(`=MDS(${rangeAt(0, points.length, points.length)}, ${dimension + 1})`, distances, points.length, dimension + 1));
+  const largest = distances.flat().reduce((most, value) => Math.max(most, value), 0);
+  distances.forEach((row, from) =>
+    row.forEach((distance, to) =>
+      assert.ok(
+        near(euclideanDistance((placed[from] ?? []).slice(0, dimension), (placed[to] ?? []).slice(0, dimension)), distance, largest),
+        `distance ${from}-${to}`,
+      ),
+    ),
+  );
+  placed.forEach((row) => assert.ok(near(row[dimension] ?? 0, 0, largest), "the extra coordinate is 0"));
+}
+
+describe(`generated tables (seed ${baseSeed}; rerun with LATENT_SEED=${baseSeed})`, () => {
+  it("gives predictions equal to intercept + X·coefficients, and mutually orthogonal X scores", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: TRIALS }).forEach(() => {
+      const columns = between(random, 2, 5);
+      const blocks = blocksOf(randomBlocks(random, between(random, columns + 3, columns + 12), columns), columns);
+      const count = between(random, 1, columns);
+      expectPredictionsFromCoefficients(blocks, count);
+      expectOrthogonalScores(blocks, count);
+    });
+  });
+
+  it("gives OLS's coefficients (LINEST's) with as many components as X has columns and one Y column", () => {
+    const random = seededRandom(baseSeed + 1);
+    Array.from({ length: TRIALS }).forEach(() => {
+      const columns = between(random, 1, 4);
+      const blocks = blocksOf(randomBlocks(random, between(random, columns + 2, columns + 12), columns), columns);
+      const pls = plsColumn(blocks, columns, "coefficients", columns + 1);
+      olsCoefficients(blocks).forEach((value, index) => assert.ok(near(pls[index] ?? 0, value), `coefficient ${index}`));
+    });
+  });
+
+  it("reproduces points' distances by MDS in their own dimension, and answers a rounding dimension as 0", () => {
+    const random = seededRandom(baseSeed + 2);
+    Array.from({ length: TRIALS }).forEach(() => {
+      const dimension = between(random, 1, 3);
+      expectPointsPlaced(randomRows(random, between(random, dimension + 2, dimension + 10), dimension));
+    });
+  });
+});
