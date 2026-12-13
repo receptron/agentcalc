@@ -1,0 +1,219 @@
+// IMPUTE against scikit-learn 1.10.0's SimpleImputer and KNNImputer (tests/tools/generate_impute_reference.py),
+// then its argument and error rules, and properties of generated tables.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { spilledBeside } from "./formulaAnswers.ts";
+import { isClose } from "./scipyReference.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { imputed, medianOf, mostFrequentOf } from "../../src/engine/functions/impute-math.ts";
+import { nanEuclidean } from "../../src/engine/functions/knn-impute-math.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+
+interface ImputeCase {
+  formula: string;
+  rows: string[][];
+  values: string[][];
+}
+
+const isStringGrid = (value: unknown): value is string[][] =>
+  Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "string"));
+const isImputeCase = (value: unknown): value is ImputeCase =>
+  typeof value === "object" &&
+  value !== null &&
+  "formula" in value &&
+  typeof value.formula === "string" &&
+  "rows" in value &&
+  isStringGrid(value.rows) &&
+  "values" in value &&
+  isStringGrid(value.values);
+
+const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/impute-reference.json", import.meta.url), "utf8"));
+const tables: unknown = typeof parsed === "object" && parsed !== null && "tables" in parsed ? parsed.tables : [];
+const CASES = Array.isArray(tables) ? tables.filter(isImputeCase) : [];
+const TOLERANCE = 1e-9;
+
+/** A fixture cell as the sheet holds it: "" blank, a number written in full, else text. */
+const placed = (cell: string): number | string => (cell !== "" && !Number.isNaN(Number(cell)) ? Number(cell) : cell);
+const isBlank = (cell: CellValue | undefined): boolean => cell === "" || cell === null || cell === undefined;
+const cellMatches = (actual: CellValue | undefined, expected: string): boolean => {
+  if (expected === "") return isBlank(actual);
+  const number = Number(expected);
+  return Number.isNaN(number) ? actual === expected : isClose(actual, number, TOLERANCE);
+};
+
+describe("against scikit-learn", () => {
+  it("reads every table of the fixture, each method and a has_header case among them", () => {
+    assert.ok(CASES.length > 50 && Array.isArray(tables) && CASES.length === tables.length);
+    ['"mean"', '"median"', '"most_frequent"', '"knn"', "TRUE"].forEach((part) =>
+      assert.ok(
+        CASES.some(({ formula }) => formula.includes(part)),
+        part,
+      ),
+    );
+    assert.ok(CASES.some(({ values }) => values[0]?.[0] === "#VALUE!"));
+  });
+
+  it("spills scikit-learn's table within 1e-9, a column with no value left blank", () => {
+    CASES.forEach(({ formula, rows, values }) => {
+      const answer = spilledBeside(
+        formula,
+        rows.map((row) => row.map(placed)),
+      );
+      values.forEach((row, r) =>
+        row.forEach((expected, c) => assert.ok(cellMatches(answer[r]?.[c], expected), `${formula} [${r},${c}]: ${String(answer[r]?.[c])} vs ${expected}`)),
+      );
+    });
+  });
+});
+
+const TABLE: (number | string)[][] = [
+  [1, 10],
+  ["", 20],
+  [3, ""],
+  [5, 40],
+];
+
+describe("the argument and error rules", () => {
+  it("fills by the mean when the method is left out, and reads the method in any case", () => {
+    assert.deepEqual(spilledBeside("=IMPUTE(A1:B4)", TABLE).slice(1, 3), [
+      [3, 20],
+      [3, 70 / 3],
+    ]);
+    assert.deepEqual(spilledBeside('=IMPUTE(A1:B4,"Median")', TABLE).slice(1, 3), [
+      [3, 20],
+      [3, 20],
+    ]);
+  });
+
+  it("reads #N/A as missing, keeps a header row as it is, and answers another error", () => {
+    const withNa: (number | string)[][] = [["x"], [1], ["=NA()"], [3]];
+    assert.deepEqual(spilledBeside("=IMPUTE(A1:A4,,,TRUE)", withNa), [["x"], [1], [2], [3]]);
+    assert.equal(spilledBeside("=IMPUTE(A1:A3)", [[1], ["=1/0"], [3]])[0]?.[0], "#DIV/0!");
+  });
+
+  it("refuses an unknown method, a k below 1 or not whole, and text for mean, median and knn", () => {
+    assert.equal(spilledBeside('=IMPUTE(A1:B4,"mode")', TABLE)[0]?.[0], "#VALUE!");
+    assert.equal(spilledBeside('=IMPUTE(A1:B4,"knn",0)', TABLE)[0]?.[0], "#NUM!");
+    assert.equal(spilledBeside('=IMPUTE(A1:B4,"knn",1.5)', TABLE)[0]?.[0], "#NUM!");
+    const text: (number | string)[][] = [
+      ["a", 1],
+      ["", 2],
+      ["b", 3],
+    ];
+    ["mean", "median", "knn"].forEach((method) => assert.equal(spilledBeside(`=IMPUTE(A1:B3,"${method}")`, text)[0]?.[0], "#VALUE!", method));
+    assert.deepEqual(spilledBeside('=IMPUTE(A1:B3,"most_frequent")', text)[1], ["a", 2]);
+  });
+
+  it("refuses a most_frequent column mixing numbers and text, or holding logicals", () => {
+    assert.equal(spilledBeside('=IMPUTE(A1:A3,"most_frequent")', [["a"], [1], [""]])[0]?.[0], "#VALUE!");
+    assert.equal(spilledBeside('=IMPUTE(A1:A3,"most_frequent")', [["=TRUE"], ["=TRUE"], [""]])[0]?.[0], "#VALUE!");
+  });
+
+  it("leaves a table with nothing missing as it is, and a column with no value blank", () => {
+    assert.deepEqual(
+      spilledBeside("=IMPUTE(A1:B2)", [
+        [1, 2],
+        [3, 4],
+      ]),
+      [
+        [1, 2],
+        [3, 4],
+      ],
+    );
+    const answer = spilledBeside('=IMPUTE(A1:B3,"knn",1)', [
+      [1, ""],
+      ["", ""],
+      [3, ""],
+    ]);
+    assert.equal(answer[1]?.[0], 2);
+    assert.ok(
+      answer.every((row) => isBlank(row[1])),
+      JSON.stringify(answer),
+    );
+  });
+});
+
+describe("the rules' parts", () => {
+  it("takes numpy's median and the smallest of the most frequent values", () => {
+    assert.equal(medianOf([3, 1, 2]), 2);
+    assert.equal(medianOf([4, 1, 3, 2]), 2.5);
+    assert.equal(medianOf([Number.MAX_VALUE, Number.MAX_VALUE]), Number.MAX_VALUE);
+    assert.equal(mostFrequentOf([3, 1, 3, 1, 2]), 1);
+    assert.equal(mostFrequentOf(["b", "a", "b", "a"]), "a");
+    assert.equal(mostFrequentOf(["B", "a"]), "B");
+    assert.equal(mostFrequentOf([]), undefined);
+  });
+
+  it("measures nan_euclidean over the shared columns, scaled by all of them, NaN with none shared", () => {
+    assert.equal(nanEuclidean([0, 0], [3, 4]), 5);
+    assert.equal(nanEuclidean([0, Number.NaN], [3, 4]), Math.sqrt(2 * 9));
+    assert.ok(Number.isNaN(nanEuclidean([Number.NaN, 1], [2, Number.NaN])));
+  });
+
+  it("takes nearer rows first and rows at one distance in row order", () => {
+    const rows: CellValue[][] = [
+      [0, 1],
+      [0, ""],
+      [0, 3],
+      [0, 5],
+    ];
+    assert.deepEqual(imputed(rows, "knn", 1), [
+      [0, 1],
+      [0, 1],
+      [0, 3],
+      [0, 5],
+    ]);
+    assert.deepEqual(imputed(rows, "knn", 2), [
+      [0, 1],
+      [0, 2],
+      [0, 3],
+      [0, 5],
+    ]);
+  });
+});
+
+const baseSeed = Number(process.env["IMPUTE_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 30;
+
+const holedTable = (random: Random): CellValue[][] =>
+  Array.from({ length: 2 + Math.floor(random() * 12) }, () => Array.from({ length: 3 }, () => (random() < 0.3 ? "" : Math.round(random() * 200 - 100) / 4)));
+
+const known = (rows: CellValue[][], column: number): number[] => rows.map((row) => row[column]).filter((cell): cell is number => typeof cell === "number");
+
+describe(`generated tables (seed ${baseSeed}; rerun with IMPUTE_SEED=${baseSeed})`, () => {
+  it("keeps every known cell, and fills within the column's known range", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const rows = holedTable(random);
+      const method = pick(random, ["mean", "median", "most_frequent", "knn"] as const);
+      const answer = imputed(rows, method, 1 + Math.floor(random() * 4));
+      assert.ok(Array.isArray(answer), method);
+      rows.forEach((row, r) =>
+        row.forEach((cell, c) => {
+          const filled = answer[r]?.[c];
+          const values = known(rows, c);
+          if (cell !== "") return assert.equal(filled, cell);
+          if (values.length === 0) return assert.equal(filled, "");
+          assert.ok(typeof filled === "number" && filled >= Math.min(...values) && filled <= Math.max(...values), `${method} ${JSON.stringify(rows)}`);
+        }),
+      );
+    });
+  });
+
+  it("knn with k at least the rows is the column mean for every row that shares a column", () => {
+    forTrials(baseSeed + 1, TRIALS, (random) => {
+      const rows = holedTable(random).map((row) => [Math.round(random() * 10), ...row]);
+      const answer = imputed(rows, "knn", rows.length);
+      assert.ok(Array.isArray(answer));
+      rows.forEach((row, r) =>
+        row.forEach((cell, c) => {
+          const values = known(rows, c);
+          if (cell !== "" || values.length === 0) return;
+          const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+          assert.ok(isClose(answer[r]?.[c], mean, 1e-12), JSON.stringify(rows));
+        }),
+      );
+    });
+  });
+});

@@ -1,0 +1,108 @@
+/**
+ * IMPUTE's rule: a table with each missing cell (a blank or #N/A, as FILLNA reads it) filled from its
+ * column, as scikit-learn's SimpleImputer(strategy="mean" | "median" | "most_frequent") or, for "knn",
+ * KNNImputer. A column with no known value is left as it is, where scikit-learn drops it. Pure.
+ */
+
+import { NUM_ERROR, VALUE_ERROR, finiteOrNum, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellArray, CellValue } from "../types";
+import { distancesFrom, knnValue } from "./knn-impute-math";
+import { sampleMean } from "./sampleMean";
+import { isMissing } from "./series-fill-math";
+
+// Distances worked out for knn: rows with a missing cell × rows × columns; past it the call is #NUM!.
+const KNN_WORK_LIMIT = 50_000_000;
+
+export type ImputeMethod = "mean" | "median" | "most_frequent" | "knn";
+export const IMPUTE_METHODS: readonly ImputeMethod[] = ["mean", "median", "most_frequent", "knn"];
+export const isImputeMethod = (name: string): name is ImputeMethod => IMPUTE_METHODS.some((method) => method === name);
+
+const widthOf = (rows: CellArray): number => rows.reduce((widest, row) => Math.max(widest, row.length), 0);
+const columnOf = (rows: CellArray, column: number): CellValue[] => rows.map((row) => row[column] ?? "");
+const knownIn = (cells: readonly CellValue[]): CellValue[] => cells.filter((cell) => !isMissing(cell));
+
+/** The middle of the sorted values, or the mean of the two middles, as numpy's median. */
+export function medianOf(values: readonly number[]): number {
+  const sorted = [...values].sort((a, b) => a - b);
+  const middle = Math.floor(sorted.length / 2);
+  const upper = sorted[middle] ?? Number.NaN;
+  return sorted.length % 2 === 1 ? upper : (sorted[middle - 1] ?? upper) / 2 + upper / 2;
+}
+
+const isOrderable = (cells: readonly CellValue[]): cells is number[] | string[] =>
+  cells.every((cell) => typeof cell === "number") || cells.every((cell) => typeof cell === "string");
+
+const precedes = (a: number | string, b: number | string): boolean => (typeof a === "number" && typeof b === "number" ? a < b : String(a) < String(b));
+
+/** The most frequent value, the smallest of those tied, as SimpleImputer's most_frequent. */
+export function mostFrequentOf(values: readonly (number | string)[]): number | string | undefined {
+  const counts = values.reduce((tally, value) => tally.set(value, (tally.get(value) ?? 0) + 1), new Map<number | string, number>());
+  const top = Math.max(...counts.values());
+  return [...counts]
+    .filter(([, count]) => count === top)
+    .reduce<number | string | undefined>((best, [value]) => (best === undefined || precedes(value, best) ? value : best), undefined);
+}
+
+/** The fill of one column by a simple strategy, or #VALUE! for a value it cannot use. */
+function simpleFill(known: readonly CellValue[], method: Exclude<ImputeMethod, "knn">): CellValue {
+  if (method === "most_frequent") return isOrderable(known) ? (mostFrequentOf(known) ?? VALUE_ERROR) : VALUE_ERROR;
+  const numbers = known.filter((cell) => typeof cell === "number");
+  if (numbers.length !== known.length) return VALUE_ERROR;
+  return finiteOrNum(method === "mean" ? sampleMean(numbers) : medianOf(numbers));
+}
+
+/** The cells as numbers, NaN where missing, for knn. */
+const numericRows = (rows: CellArray, width: number): number[][] =>
+  rows.map((row) => Array.from({ length: width }, (_, column) => row[column] ?? "").map((cell) => (typeof cell === "number" ? cell : Number.NaN)));
+
+/** The first error that is not a missing cell, which is the answer. */
+const firstError = (rows: CellArray): SpreadsheetError | undefined =>
+  rows.flat().find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell) && !isMissing(cell));
+
+/** Each row's missing cells filled by `fillAt` where their column has a known value. */
+function filled(rows: CellArray, width: number, fillAt: (row: number, column: number) => CellValue, hasKnown: readonly boolean[]): CellArray {
+  return rows.map((row, at) =>
+    Array.from({ length: width }, (_, column) => {
+      const cell = row[column] ?? "";
+      return isMissing(cell) && hasKnown[column] ? fillAt(at, column) : cell;
+    }),
+  );
+}
+
+/** A row's distances, worked out once however many of its cells are missing. */
+function distanceCache(numbers: readonly (readonly number[])[]): (at: number) => number[] {
+  const cache = new Map<number, number[]>();
+  return (at) => cache.get(at) ?? cache.set(at, distancesFrom(numbers, at)).get(at) ?? [];
+}
+
+/** Whether rows with a missing cell, times rows, times columns, is past KNN_WORK_LIMIT. */
+const knnTooLarge = (rows: CellArray, width: number): boolean =>
+  rows.filter((row) => Array.from({ length: width }, (_, column) => row[column] ?? "").some(isMissing)).length * rows.length * width > KNN_WORK_LIMIT;
+
+/** knn over numeric columns: text or a logical among the known values is #VALUE!, too much work #NUM!. */
+function knnImputed(rows: CellArray, width: number, columns: readonly CellValue[][], k: number): CellArray | SpreadsheetError {
+  if (columns.some((known) => known.some((cell) => typeof cell !== "number"))) return VALUE_ERROR;
+  if (knnTooLarge(rows, width)) return NUM_ERROR;
+  const numbers = numericRows(rows, width);
+  const distances = distanceCache(numbers);
+  return filled(
+    rows,
+    width,
+    (at, column) => finiteOrNum(knnValue(numbers, distances(at), at, column, k)),
+    columns.map((known) => known.length > 0),
+  );
+}
+
+/** IMPUTE over the body rows: an error other than #N/A is the answer; text or a logical among the known
+ *  values is #VALUE! for mean, median and knn, and for most_frequent unless its column is all text. */
+export function imputed(rows: CellArray, method: ImputeMethod, k: number): CellArray | SpreadsheetError {
+  const failed = firstError(rows);
+  if (failed) return failed;
+  const width = widthOf(rows);
+  const columns = Array.from({ length: width }, (_, column) => knownIn(columnOf(rows, column)));
+  const hasKnown = columns.map((known) => known.length > 0);
+  if (method === "knn") return knnImputed(rows, width, columns, k);
+  const fills = columns.map((known) => (known.length > 0 ? simpleFill(known, method) : ""));
+  const refused = fills.find(isSpreadsheetErrorValue);
+  return refused ?? filled(rows, width, (_, column) => fills[column] ?? "", hasKnown);
+}

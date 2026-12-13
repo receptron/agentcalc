@@ -1,0 +1,50 @@
+/**
+ * IMPUTE: not an Excel function; it fills the missing cells of a table as scikit-learn's SimpleImputer
+ * and KNNImputer do. The rule lives in impute-math.ts.
+ */
+
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { booleanArg, cellGrid, isLeftOut, optionalNumberArg, type Read } from "./table-args";
+import { imputed, isImputeMethod, type ImputeMethod } from "./impute-math";
+
+const DEFAULT_NEIGHBOURS = 5;
+
+/** The method: "mean" (the default), "median", "most_frequent" or "knn", in any case. */
+function methodArg(args: string[], context: FunctionContext): Read<ImputeMethod> {
+  if (isLeftOut(args, 1)) return "mean";
+  const value = context.evaluateFormula(requiredArg(context, args, 1));
+  if (isSpreadsheetErrorValue(value)) return value;
+  const name = typeof value === "string" ? value.toLowerCase() : "";
+  return isImputeMethod(name) ? name : VALUE_ERROR;
+}
+
+/** k, the neighbours knn averages: a whole number of at least 1, else #NUM!. */
+function neighboursArg(args: string[], context: FunctionContext): Read<number> {
+  const k = optionalNumberArg(args, context, 2, DEFAULT_NEIGHBOURS);
+  if (isSpreadsheetErrorValue(k)) return k;
+  return Number.isInteger(k) && k >= 1 ? k : NUM_ERROR;
+}
+
+// IMPUTE(data, [method], [k], [has_header]): the header row, when there is one, is kept as it is.
+const imputeHandler: FunctionHandler = (args, context) => {
+  const grid = cellGrid(args, context, 0);
+  const [method, k, hasHeader] = [methodArg(args, context), neighboursArg(args, context), booleanArg(args, context, 3, false)];
+  if (isSpreadsheetErrorValue(method) || isSpreadsheetErrorValue(k) || isSpreadsheetErrorValue(hasHeader))
+    return [method, k, hasHeader].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
+  const body = imputed(hasHeader ? grid.slice(1) : grid, method, k);
+  if (isSpreadsheetErrorValue(body) || !hasHeader) return body;
+  return [grid[0] ?? [], ...body];
+};
+
+functionRegistry.register({
+  name: "IMPUTE",
+  handler: imputeHandler,
+  minArgs: 1,
+  maxArgs: 4,
+  description:
+    'The table with each missing cell (a blank or #N/A) filled from its column, as scikit-learn\'s imputers: "mean" (default), "median", "most_frequent" (the smallest of those tied; a column of text too), or "knn", the mean of the k (default 5) nearest rows by nan_euclidean distance that have the column; a column with no value is left as it is; text is #VALUE! but for most_frequent; spills (not an Excel function)',
+  examples: ["IMPUTE(A2:F500)", 'IMPUTE(A1:F500, "knn", 5, TRUE)', 'IMPUTE(A2:C100, "most_frequent")'],
+  category: "Statistical",
+  spills: true,
+});
