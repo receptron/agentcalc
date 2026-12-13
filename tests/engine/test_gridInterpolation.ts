@@ -161,9 +161,9 @@ const firstSeed = Number(process.env["INTERP2_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated grids (seed ${firstSeed}; rerun with INTERP2_SEED)`, () => {
   console.log(`interp2 seed ${firstSeed}`);
-  CHECKS.forEach((check) =>
+  CHECKS.forEach((check) => {
     it(`${check.name} holds for ${GENERATED_CASES} grids`, () => {
       Array.from({ length: GENERATED_CASES }, (_, offset) => firstSeed + offset).forEach((seed) => check(seededRandom(seed), `seed ${seed}`));
-    }),
-  );
+    });
+  });
 });

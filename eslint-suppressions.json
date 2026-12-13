@@ -1,8 +1,5 @@
 {
   "src/engine/calculator.ts": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -12,26 +9,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/etsSort.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/geodesic-inverse-math.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/largeShapeBeta.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/regex-math.ts": {
-    "complexity": {
       "count": 1
     }
   },
@@ -60,45 +37,12 @@
       "count": 1
     }
   },
-  "tests/engine/blankElementTextCases.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/letterGridSheet.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/modelMetricsFixture.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/pandasReference.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/run-all-fixtures.ts": {
-    "max-depth": {
-      "count": 2
-    }
-  },
-  "tests/engine/test-functions.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "tests/engine/test_anovaTables.ts": {
     "max-lines-per-function": {
       "count": 2
     }
   },
   "tests/engine/test_arima.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -113,39 +57,14 @@
       "count": 1
     }
   },
-  "tests/engine/test_bayes.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "tests/engine/test_besselFunctions.ts": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "tests/engine/test_blankElement.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_blankElementCompare.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_bracketedCall.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 2
-    }
-  },
   "tests/engine/test_calculus.ts": {
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "tests/engine/test_cellReferenceArgument.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 2
     }
   },
   "tests/engine/test_circularReferences.ts": {
@@ -155,11 +74,6 @@
   },
   "tests/engine/test_classRegression.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_classifiers.ts": {
-    "@typescript-eslint/no-misused-promises": {
       "count": 1
     }
   },
@@ -198,11 +112,6 @@
       "count": 1
     }
   },
-  "tests/engine/test_contingencyExtras.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "tests/engine/test_conversionFunctions.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -223,11 +132,6 @@
       "count": 1
     }
   },
-  "tests/engine/test_criteriaErrorCells.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "tests/engine/test_curvefit.ts": {
     "max-lines-per-function": {
       "count": 2
@@ -238,11 +142,6 @@
       "count": 2
     }
   },
-  "tests/engine/test_databaseBlankElements.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "tests/engine/test_databaseFunctions.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -250,11 +149,6 @@
   },
   "tests/engine/test_dateParse.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_dateTextInFormula.ts": {
-    "@typescript-eslint/no-misused-promises": {
       "count": 1
     }
   },
@@ -269,9 +163,6 @@
     }
   },
   "tests/engine/test_digitalFilters.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -287,9 +178,6 @@
     }
   },
   "tests/engine/test_distFit.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 3
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -309,11 +197,6 @@
       "count": 2
     }
   },
-  "tests/engine/test_dummies.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "tests/engine/test_elementwiseCalls.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -329,20 +212,12 @@
       "count": 1
     }
   },
-  "tests/engine/test_errorOrder.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 2
-    }
-  },
   "tests/engine/test_errorOrderRest.ts": {
     "max-lines-per-function": {
       "count": 1
     }
   },
   "tests/engine/test_exponentialSmoothingRules.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 9
-    },
     "max-lines-per-function": {
       "count": 3
     }
@@ -357,16 +232,6 @@
       "count": 1
     }
   },
-  "tests/engine/test_formatCodeWidth.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_formatSectionColour.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    }
-  },
   "tests/engine/test_fourier.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -374,11 +239,6 @@
   },
   "tests/engine/test_geometry.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_getPivotData.ts": {
-    "@typescript-eslint/no-misused-promises": {
       "count": 1
     }
   },
@@ -393,15 +253,7 @@
     }
   },
   "tests/engine/test_graph.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_gridInterpolation.ts": {
-    "@typescript-eslint/no-misused-promises": {
       "count": 1
     }
   },
@@ -425,23 +277,8 @@
       "count": 3
     }
   },
-  "tests/engine/test_higherOrderLambda.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_holidayCalendars.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 2
-    }
-  },
   "tests/engine/test_hypothesisTests.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_implicitIntersection.ts": {
-    "@typescript-eslint/no-misused-promises": {
       "count": 1
     }
   },
@@ -481,9 +318,6 @@
     }
   },
   "tests/engine/test_linearProgramming.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 2
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -493,41 +327,18 @@
       "count": 2
     }
   },
-  "tests/engine/test_lookupBlankCells.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_matrixDecompositions.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "tests/engine/test_matrixFunctions.ts": {
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "tests/engine/test_matrixScaleReference.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "tests/engine/test_minimize.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 2
     }
   },
   "tests/engine/test_mixedLm.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_modTrigHuge.ts": {
-    "@typescript-eslint/no-misused-promises": {
       "count": 1
     }
   },
@@ -542,30 +353,16 @@
     }
   },
   "tests/engine/test_multivariate.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
-  "tests/engine/test_noncentralT.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "tests/engine/test_normalityTests.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "tests/engine/test_numberTheory.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -575,26 +372,13 @@
       "count": 1
     }
   },
-  "tests/engine/test_oddsRatio.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "tests/engine/test_padjust.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "tests/engine/test_penalized.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_pivotOptionRules.ts": {
-    "@typescript-eslint/no-misused-promises": {
       "count": 1
     }
   },
@@ -613,11 +397,6 @@
       "count": 2
     }
   },
-  "tests/engine/test_powerAnalysis.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "tests/engine/test_query.ts": {
     "max-lines-per-function": {
       "count": 2
@@ -631,21 +410,6 @@
   "tests/engine/test_rangeChainBounds.ts": {
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "tests/engine/test_rangeOperandBrackets.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 3
-    }
-  },
-  "tests/engine/test_rangeOperandValues.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 4
-    }
-  },
-  "tests/engine/test_rangeOperands.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 7
     }
   },
   "tests/engine/test_reentryGuard.ts": {
@@ -683,16 +447,6 @@
       "count": 1
     }
   },
-  "tests/engine/test_sampledIntegration.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_scipyFamiliesReference.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "tests/engine/test_setsCombinatorics.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -701,11 +455,6 @@
   "tests/engine/test_sheetNameCase.ts": {
     "max-lines-per-function": {
       "count": 1
-    }
-  },
-  "tests/engine/test_sheetQualifiedRangeOperands.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 4
     }
   },
   "tests/engine/test_sheetsArrays.ts": {
@@ -729,23 +478,12 @@
     }
   },
   "tests/engine/test_specialFunctions.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
   },
   "tests/engine/test_spectral.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_spectralReference.ts": {
-    "@typescript-eslint/no-base-to-string": {
       "count": 1
     }
   },
@@ -754,26 +492,8 @@
       "count": 1
     }
   },
-  "tests/engine/test_spillReference.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_splineScaleReference.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
   "tests/engine/test_stlRules.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 5
-    },
     "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "tests/engine/test_storedFormula.ts": {
-    "@typescript-eslint/no-misused-promises": {
       "count": 2
     }
   },
@@ -842,23 +562,7 @@
       "count": 2
     }
   },
-  "tests/engine/test_tost.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_unicodeKana.ts": {
-    "@typescript-eslint/no-misused-promises": {
-      "count": 2
-    }
-  },
   "tests/engine/test_vectorAutoreg.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
-    "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 2
     }
@@ -875,11 +579,6 @@
   },
   "tests/engine/test_wholeReferenceSize.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "tests/package/distTypes.ts": {
-    "@typescript-eslint/no-misused-promises": {
       "count": 1
     }
   }

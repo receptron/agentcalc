@@ -2,7 +2,7 @@
   "version": 1,
   "tool": "ever-better",
   "phase": "drain",
-  "updatedAt": "2026-12-13T12:58:09.035Z",
+  "updatedAt": "2026-12-13T14:21:44.631Z",
   "frozenAt": "2026-12-13T11:28:45.014Z",
   "diagnosedAt": null,
   "diagnosedCommit": null,
@@ -14,29 +14,29 @@
       "status": "draining"
     },
     "complexity": {
-      "baseline": 4,
-      "current": 4,
+      "baseline": 1,
+      "current": 1,
       "status": "draining"
     },
     "max-params": {
-      "baseline": 3,
-      "current": 3,
-      "status": "draining"
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
     },
     "@typescript-eslint/no-misused-promises": {
-      "baseline": 72,
-      "current": 72,
-      "status": "draining"
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
     },
     "max-depth": {
-      "baseline": 2,
-      "current": 2,
-      "status": "draining"
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
     },
     "@typescript-eslint/no-base-to-string": {
-      "baseline": 23,
-      "current": 23,
-      "status": "draining"
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
     },
     "@typescript-eslint/no-floating-promises": {
       "baseline": 0,
@@ -52,7 +52,7 @@
   "counters": {
     "eslint:warnings": {
       "baseline": 64,
-      "current": 64
+      "current": 63
     }
   },
   "log": [
@@ -88,6 +88,48 @@
       "rule": "@typescript-eslint/consistent-type-definitions",
       "commit": "4e707b681c860de476c6b1394a3b7ce33f9d84de",
       "at": "2026-12-13T12:58:08.975Z"
+    },
+    {
+      "kind": "drained",
+      "text": "2 violations, both in the fixture runner's first-differences scan; moved verbatim into firstDifferences.ts with a test; differential check over generated grids found no mismatch",
+      "rule": "max-depth",
+      "commit": "e255f7a43775d6994c90e6f876ef01f8a9495180",
+      "at": "2026-12-13T13:08:19.717Z"
+    },
+    {
+      "kind": "drained",
+      "text": "3 violations: geodesic omegaDifference takes the Pair, largeShapeBeta addOrder takes ShapeTerms, runTest's context+tolerance an options object; 0 mismatches over 60k generated inputs per module, test:functions output identical",
+      "rule": "max-params",
+      "commit": "bb13e15b948f5c4ec40729ce6374acc8c5b16e2c",
+      "at": "2026-12-13T13:25:39.337Z"
+    },
+    {
+      "kind": "drained",
+      "text": "3 of 4: getRawValue/readText, partition/skipEqualToPivot, withJavaScriptSyntax/consumedLength; 0 mismatches against the old modules over generated inputs, harness mutation-checked",
+      "rule": "complexity",
+      "commit": "6410206dca2da50844d71e2d8bf93f318f1a17e0",
+      "at": "2026-12-13T13:42:40.747Z"
+    },
+    {
+      "kind": "deferred",
+      "text": "evaluateNamed in src/engine/evaluator.ts is complexity 89; splitting it is its own design task",
+      "rule": "complexity",
+      "commit": "7abcaf0139974705732a0a54929a3729dd38380a",
+      "at": "2026-12-13T13:42:45.658Z"
+    },
+    {
+      "kind": "drained",
+      "text": "23 violations, all in tests: String(result) vs an error code became errorCodeOf(result), messages use util.inspect, spectral argText throws on an unwritable fixture argument",
+      "rule": "@typescript-eslint/no-base-to-string",
+      "commit": "5e20297526c81aab17bc9304d9f40bd8e7f53569",
+      "at": "2026-12-13T13:58:46.287Z"
+    },
+    {
+      "kind": "drained",
+      "text": "72 violations in 52 test files, all forEach arrows returning it()/describe(); block bodies by an AST script; 3,016 tests / 185 suites before and after",
+      "rule": "@typescript-eslint/no-misused-promises",
+      "commit": "c6a0d3be3fbc321a924cb6fb7e692cf198ccc789",
+      "at": "2026-12-13T14:21:44.627Z"
     }
   ]
 }

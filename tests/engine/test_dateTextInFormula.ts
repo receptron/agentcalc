@@ -32,7 +32,9 @@ describe("a date written as text in a formula answers as Excel recorded", () => 
     [DATE_TEXT, "=DATEVALUE(A1)", SERIAL_2024_01_10],
     [SPACED_DATE_TEXT, "=DATEVALUE(A1)", SERIAL_2024_01_10],
   ];
-  recorded.forEach(([first, formula, expected]) => it(`${formula} with A1 ${first}`, () => assert.equal(beside(first, formula)[1], expected)));
+  recorded.forEach(([first, formula, expected]) => {
+    it(`${formula} with A1 ${first}`, () => assert.equal(beside(first, formula)[1], expected));
+  });
 
   it("the cell holding it is text, spaces kept", () => {
     assert.equal(beside(DATE_TEXT, "=ISTEXT(A1)")[0], "2024-01-10");

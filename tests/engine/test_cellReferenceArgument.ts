@@ -37,7 +37,9 @@ describe("isCellReferenceArgument: references", () => {
     "A1:B2:Sheet2!C3",
     " Sheet2!A1",
   ];
-  references.forEach((arg) => it(`${JSON.stringify(arg)} is one`, () => assert.equal(isCellReferenceArgument(arg), true)));
+  references.forEach((arg) => {
+    it(`${JSON.stringify(arg)} is one`, () => assert.equal(isCellReferenceArgument(arg), true));
+  });
 });
 
 describe("isCellReferenceArgument: no reference", () => {
@@ -64,7 +66,9 @@ describe("isCellReferenceArgument: no reference", () => {
     "Sheet2!",
     "!A1",
   ];
-  others.forEach((arg) => it(`${JSON.stringify(arg)} is none`, () => assert.equal(isCellReferenceArgument(arg), false)));
+  others.forEach((arg) => {
+    it(`${JSON.stringify(arg)} is none`, () => assert.equal(isCellReferenceArgument(arg), false));
+  });
 });
 
 const grid = (offset: number): SheetData["data"] =>

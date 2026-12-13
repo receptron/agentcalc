@@ -101,7 +101,7 @@ function agrees(actual: CellValue | number, expected: number | null, tolerance: 
 const inputsOf = (valueCase: ValueCase, kind: DistributionKind): number[] => (kind === "ppf" ? valueCase.q : valueCase.x);
 
 describe(`DIST against scipy (${VALUES.length} parameter tuples over ${FIT_FAMILIES.length} families)`, () => {
-  KINDS.forEach((kind) =>
+  KINDS.forEach((kind) => {
     it(`answers ${kind} to a few ulps, outside the support and at the ends too`, () => {
       VALUES.forEach((valueCase) => {
         const parameters = calledParameters(valueCase.dist, valueCase.params);
@@ -120,8 +120,8 @@ describe(`DIST against scipy (${VALUES.length} parameter tuples over ${FIT_FAMIL
           );
         });
       });
-    }),
-  );
+    });
+  });
 
   it("answers the same in a sheet, each kind at one point of each tuple held in cells", () => {
     VALUES.forEach((valueCase) =>
