@@ -239,11 +239,16 @@ describe("Taylor series arithmetic", () => {
 const SERIES_ROUNDING = 1e-12;
 const TANH_SERIES_SEED = Number(process.env["SYMBOLIC_SEED"] ?? Date.now() % 1_000_000);
 
-describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
-  const near = (actual: readonly number[], expected: readonly number[]): boolean =>
-    actual.length === expected.length &&
-    actual.every((value, k) => Math.abs(value - (expected[k] ?? Number.NaN)) <= SERIES_ROUNDING * Math.max(1, Math.abs(expected[k] ?? 0)));
+const near = (actual: readonly number[], expected: readonly number[]): boolean =>
+  actual.length === expected.length &&
+  actual.every((value, k) => Math.abs(value - (expected[k] ?? Number.NaN)) <= SERIES_ROUNDING * Math.max(1, Math.abs(expected[k] ?? 0)));
 
+/** Each coefficient within SERIES_ROUNDING of the reference relative to itself, so a missing tiny one fails. */
+const relativelyNear = (actual: readonly number[], expected: readonly number[]): boolean =>
+  actual.length === expected.length &&
+  actual.every((value, k) => Math.abs(value - (expected[k] ?? Number.NaN)) <= SERIES_ROUNDING * Math.abs(expected[k] ?? 0));
+
+describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
   it("is tanh's own series at 0 and sinh/cosh where those stay finite", () => {
     assert.ok(near(tanhSeries(variableSeries(0, 6)), [0, 1, 0, -1 / 3, 0, 2 / 15]));
     forTrials(TANH_SERIES_SEED, 200, (random) => {
@@ -254,37 +259,32 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
     });
   });
 
-  /** Each coefficient within SERIES_ROUNDING of the reference relative to itself, so a missing tiny one fails. */
-  const relativelyNear = (actual: readonly number[], expected: readonly number[]): boolean =>
-    actual.length === expected.length &&
-    actual.every((value, k) => Math.abs(value - (expected[k] ?? Number.NaN)) <= SERIES_ROUNDING * Math.abs(expected[k] ?? 0));
-
   it("stays finite where sinh and cosh overflow, and keeps the derivatives of a start that rounds to ±1", () => {
     assert.deepEqual(tanhSeries([Math.exp(10), 1, 0, 0]), [1, 0, 0, 0]);
     assert.deepEqual(tanhSeries([-800, 2, 3, 0]), [-1, 0, 0, 0]);
     assert.deepEqual(tanhSeries([Number.POSITIVE_INFINITY, 0, 0]), [1, 0, 0]);
     assert.deepEqual(tanhSeries([]), []);
     // References: the exact recurrence run at 1200 digits in mpmath.
-    assert.ok(relativelyNear(tanhSeries([20, 1e9, 0]), [1, 1.69934170211663558e-8, -16.9934170211663557]));
+    assert.ok(relativelyNear(tanhSeries([20, 1e9, 0]), [1, 1.6993417021166357e-8, -16.993417021166355]));
     assert.deepEqual(tanhSeries([1000, 0, 1e308]), [1, 0, 0]);
     assert.ok(relativelyNear(tanhSeries([0, 0, 1e308]).slice(2), [1e308]));
     assert.ok(relativelyNear(tanhSeries([0, 0, 1e200, 0, 0, 0]).slice(2), [1e200, 0, 0, 0]));
-    assert.ok(relativelyNear(tanhSeries([350, 1e-30, 1e300, 0]), [1, 0, 3.94387061750390834e-4, -7.88774123500781669e-34]));
+    assert.ok(relativelyNear(tanhSeries([350, 1e-30, 1e300, 0]), [1, 0, 0.00039438706175039083, -7.887741235007817e-34]));
     assert.ok(relativelyNear(tanhSeries([0, 6e102, 0, 0]).slice(1), [6e102, 0, -7.2e307]));
     // Past sech²'s range, with terms that are past double range on the way.
-    assert.ok(relativelyNear(tanhSeries([400, 1e180, 0]), [1, 1.46714983367107489e-167, -14671498336710.7489]));
-    assert.ok(relativelyNear(tanhSeries([-400, 1e180, 0]), [-1, 1.46714983367107489e-167, 14671498336710.7489]));
+    assert.ok(relativelyNear(tanhSeries([400, 1e180, 0]), [1, 1.4671498336710749e-167, -14671498336710.748]));
+    assert.ok(relativelyNear(tanhSeries([-400, 1e180, 0]), [-1, 1.4671498336710749e-167, 14671498336710.748]));
     assert.ok(
       relativelyNear(
         tanhSeries([400, 0, 1e300, 1e100, 0, 0]),
-        [1, 0, 1.46714983367107489e-47, 1.46714983367107489e-247, -1.46714983367107489e253, -2.93429966734214977e53],
+        [1, 0, 1.467149833671075e-47, 1.4671498336710748e-247, -1.467149833671075e253, -2.9342996673421497e53],
       ),
     );
     assert.ok(!tanhSeries([400, Number.POSITIVE_INFINITY]).every(Number.isFinite));
     // A slope that is a subnormal number still counts toward later coefficients.
-    assert.ok(relativelyNear(tanhSeries([1, 5e-324, 1e300, 0]).slice(2), [4.19974341614026069e299, -3.16053797819116974e-24]));
+    assert.ok(relativelyNear(tanhSeries([1, 5e-324, 1e300, 0]).slice(2), [4.199743416140261e299, -3.1605379781911697e-24]));
     // Where tanh nears 1 the last coefficient is a cancellation; it lands nearer mpmath (60 digits) than the sinh/cosh quotient did.
-    const truth = 1.6486983353901516e-8;
+    const truth = 1.6486983353901518e-8;
     const { sine, cosine } = sineCosine([5, 1, 1], true);
     const quotientError = Math.abs((divideSeries(sine, cosine)?.[2] ?? Number.NaN) - truth);
     assert.ok(Math.abs((tanhSeries([5, 1, 1])[2] ?? Number.NaN) - truth) < quotientError / 10);
@@ -305,12 +305,12 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
 
   it("keeps TAYLOR's derivatives of a TANH whose value rounds to 1 but whose slope is steep", () => {
     const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(20+1E9*x)), 0, 2)", [[""]]).map(([value]) => Number(value));
-    assert.ok(relativelyNear(column, [1, 1.69934170211663558e-8, -16.9934170211663557]), JSON.stringify(column));
+    assert.ok(relativelyNear(column, [1, 1.6993417021166357e-8, -16.993417021166355]), JSON.stringify(column));
   });
 
   it("keeps them where sinh and cosh overflow too (the exact recurrence at 1500 digits)", () => {
     const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(800+1E300*x)), 0, 3)", [[""]]).map(([value]) => Number(value));
-    assert.ok(relativelyNear(column, [1, 0, -5.38132158610265732e-95, 3.5875477240684384e205]), JSON.stringify(column));
+    assert.ok(relativelyNear(column, [1, 0, -5.3813215861026573e-95, 3.587547724068438e205]), JSON.stringify(column));
   });
 });
 
