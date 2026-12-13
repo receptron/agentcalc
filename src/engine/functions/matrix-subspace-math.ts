@@ -24,6 +24,18 @@ export function kroneckerProduct(a: Matrix, b: Matrix): Matrix | SpreadsheetErro
 // entries at the original scale, where either operation can overflow.
 const normalized = (a: Matrix): Matrix => shiftedMatrix(a, -scaleExponent(a.flat()));
 
+/** The power of two halfway, in exponent, between the largest and smallest nonzero magnitudes. */
+function centredExponent(values: readonly number[]): number {
+  const magnitudes = values.map(Math.abs).filter((value) => value > 0);
+  if (magnitudes.length === 0) return 0;
+  const largest = magnitudes.reduce((high, value) => Math.max(high, value));
+  const smallest = magnitudes.reduce((low, value) => Math.min(low, value));
+  return Math.floor((Math.log2(largest) + Math.log2(smallest)) / 2);
+}
+
+// Both A and its inverse must stay in range, so centre A's magnitudes on 1 rather than its largest.
+const centred = (a: Matrix): Matrix => shiftedMatrix(a, -centredExponent(a.flat()));
+
 /** Order 2 gives σmax/σmin and -2 gives σmin/σmax. Only a zero denominator makes the ratio undefined. */
 function spectralCondition(a: Matrix, order: number): number | SpreadsheetError {
   const svd = singularValueDecomposition(a);
@@ -35,11 +47,11 @@ function spectralCondition(a: Matrix, order: number): number | SpreadsheetError 
 
 /** numpy.linalg.cond uses singular values for ±2 and the inverse for every other supported order. */
 export function conditionNumber(matrix: Matrix, order: NormOrder): number | SpreadsheetError {
-  const a = normalized(matrix);
   if (typeof order === "number") {
-    if (Math.abs(order) === 2) return spectralCondition(a, order);
+    if (Math.abs(order) === 2) return spectralCondition(normalized(matrix), order);
     if (Math.abs(order) !== 1 && Math.abs(order) !== Number.POSITIVE_INFINITY) return VALUE_ERROR;
   }
+  const a = centred(matrix);
   const inverted = inverse(a);
   if (isSpreadsheetErrorValue(inverted)) return inverted;
   const norm = matrixNorm(a, order);
@@ -52,7 +64,6 @@ export function conditionNumber(matrix: Matrix, order: NormOrder): number | Spre
 function nullBasis(v: Matrix, rank: number, resolved: number): Matrix | SpreadsheetError {
   if (rank === v.length) return CALC_ERROR;
   if (!fitsInSheet(v.length, v.length - rank)) return NUM_ERROR;
-  if (rank === 0) return identity(v.length);
   if (v.length === v[0]?.length) return v.map((row) => row.slice(rank));
   // Wide A has only thin V. Keep resolved vectors discarded by rcond in
   // singular-value order, then complete the remaining zero space by QR.

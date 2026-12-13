@@ -664,7 +664,9 @@ Neither is an Excel function. Both read the body of a LAMBDA as an expression: t
 - `MNULL(A, [rcond])` spills an orthonormal basis for the null space as `scipy.linalg.null_space`, with one row per column of A and columns(A) − rank basis vectors. A zero matrix gives the identity. Nullity zero gives `#CALC!`.
 - `MORTH(A, [rcond])` spills an orthonormal basis for the column space as `scipy.linalg.orth`, in descending singular-value order. Householder QR re-orthonormalizes the retained left singular vectors because tiny columns can remain correlated after the Jacobi sweeps. Rank zero gives `#CALC!`.
 
-MCOND, MNULL and MORTH scale nonzero matrices by a power of two to bring the largest absolute entry into [1, 2) before the SVD or inverse. This preserves the condition number and both spaces while avoiding overflow from the original scale.
+MCOND, MNULL and MORTH scale nonzero matrices by a power of two before the SVD or inverse: the SVD paths bring the largest absolute entry into [1, 2), and MCOND's norm orders centre the nonzero magnitudes on 1 so that A and its inverse both stay in range. This preserves the condition number and both spaces while avoiding overflow from the original scale.
+
+The SVD resolves singular values only to about 2⁻⁵²·σmax in absolute terms, so a singular value that small, or within that distance of the cutoff, can differ from LAPACK's. For example, `=MCOND({1,0,0;0,1E-17,1E-17;0,0,0})` gives 1E17 where numpy gives inf.
 
 Both bases count only singular values strictly above the effective rcond·σmax toward the rank. The default rcond is max(rows, columns)·2⁻⁵² and a negative rcond gives `#NUM!`. A nonnegative rcond below 2⁻⁵² is read as 2⁻⁵². The SVD cannot resolve singular values at or below σmax·2⁻⁵², so with rcond 0 a singular value of 1e-17·σmax counts as zero where SciPy may keep it. Each vector follows MSVD’s sign rule, with its largest-magnitude component positive (first in a tie). A space of dimension greater than one determines its basis only up to an orthogonal rotation. In particular, repeated singular values allow MORTH to rotate vectors within the corresponding subspace.
 

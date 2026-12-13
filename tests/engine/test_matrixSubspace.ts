@@ -210,6 +210,41 @@ it("keeps conditions and bases invariant at extreme scales", () => {
   }
 });
 
+it("keeps a subnormal norm-order condition number that numpy can represent", () => {
+  ["-1", '"-inf"'].forEach((order) => {
+    const value = formulaValue(`=MCOND({1E308,0;0,1E-10},${order})`);
+    assert.ok(typeof value === "number" && Math.abs(value - 1e-318) <= 1e-320, `${order}: ${String(value)}`);
+  });
+});
+
+it("orders resolved null vectors by singular value before the implicit zeros", () => {
+  close(
+    spill("=MNULL({1,0;0,2},1)"),
+    [
+      [0, 1],
+      [1, 0],
+    ],
+    "rank zero of a nonzero matrix",
+  );
+  const n = spill("=MNULL({10,0,0,0;0,0,1,0},0.2)");
+  assert.equal(width(n), 3);
+  close(
+    n.map((row) => [row[0] ?? Number.NaN]),
+    [[0], [0], [1], [0]],
+    "resolved vector first",
+  );
+  close(
+    projector(n.map((row) => row.slice(1))),
+    [
+      [0, 0, 0, 0],
+      [0, 1, 0, 0],
+      [0, 0, 0, 0],
+      [0, 0, 0, 1],
+    ],
+    "implicit zeros",
+  );
+});
+
 it("rejects oversized null bases for zero and rank-one inputs", () => {
   // Even the smaller result has 1025 × 1024 cells, exceeding 1,048,576.
   expectAll([
