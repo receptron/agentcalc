@@ -11,6 +11,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
+import { residualChangeSign } from "./dyadic-sum-math";
 import { exactDot, exactResidual } from "./exact-residual-math";
 import { lowersResidual, residualNorm as normOfResidual } from "./residual-change-math";
 import { leastSquaresSolution } from "./least-squares-solve-math";
@@ -181,9 +182,11 @@ function movesInward(problem: BoxedProblem, set: ActiveSet, column: number): boo
   return set.side[column] === "lower" ? to > from : to < from;
 }
 
-/** Whether `next` has a smaller residual than `current`, by more than rounding. */
+/** Whether `next` has a smaller exact residual than `current`. The rounded test settles most moves cheaply; a move whose
+ *  gain is within its rounding bound, as when a rounding step of a large free variable rides along, is summed exactly. */
 const progresses = (problem: BoxedProblem, current: ActiveSet, next: ActiveSet): boolean =>
-  lowersResidual(problem.a, residualOf(problem, current.x), current.x, next.x);
+  lowersResidual(problem.a, residualOf(problem, current.x), current.x, next.x) ||
+  (next.x.every(Number.isFinite) && residualChangeSign(problem.a, problem.b, current.x, next.x) < 0);
 
 /** The active set at the optimum: free one variable at a time until no bound's gradient points into the box. */
 function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {

@@ -3,8 +3,9 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { exactSumOfProducts, roundedToDouble } from "./exactDyadic.ts";
+import { exactSum, exactSumOfProducts, roundedToDouble, type Dyadic } from "./exactDyadic.ts";
 import { anyDouble, forTrials } from "./seededRandom.ts";
+import { residualChangeSign } from "../../src/engine/functions/dyadic-sum-math.ts";
 import { lowersResidual, residualNorm } from "../../src/engine/functions/residual-change-math.ts";
 
 const SEED = Number(process.env["RESIDUAL_CHANGE_SEED"] ?? Date.now() % 1_000_000);
@@ -96,5 +97,47 @@ describe(`residualNorm (seed ${SEED})`, () => {
     assert.equal(residualNorm([[1]], [2], [2]), 0);
     assert.equal(residualNorm([], [], []), 0);
     assert.equal(residualNorm([[1], [1]], [1.5e308, 1.5e308], [0]), Infinity);
+  });
+});
+
+const squaredResidual = (a: number[][], y: number[], x: number[], sign: bigint): Dyadic[] =>
+  a.map((row, at) => {
+    const entry = exactSumOfProducts(
+      y[at] ?? 0,
+      row,
+      x.map((value) => -value),
+    );
+    return { integer: sign * entry.integer * entry.integer, power: 2 * entry.power };
+  });
+
+/** x nudged by a few units in its last places, or held, so that the change in the residual is often within rounding. */
+const nudged = (random: () => number, x: number[]): number[] =>
+  x.map((value) => (random() < 0.3 ? value : value * (1 + (random() < 0.5 ? -1 : 1) * Math.ceil(random() * 4) * Number.EPSILON)));
+
+describe(`residualChangeSign (seed ${SEED})`, () => {
+  it("is the sign of the exact change in ‖y − A·x‖², however small beside the terms", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const [rows, columns] = [1 + Math.floor(random() * 4), 1 + Math.floor(random() * 3)];
+      const a = Array.from({ length: rows }, () => Array.from({ length: columns }, () => anyDouble(random, 60)));
+      const y = Array.from({ length: rows }, () => anyDouble(random, 60));
+      const from = Array.from({ length: columns }, () => anyDouble(random, 60));
+      const to = nudged(random, from);
+      const change = [...squaredResidual(a, y, to, 1n), ...squaredResidual(a, y, from, -1n)].reduce(exactSum, { integer: 0n, power: 0 });
+      const expected = change.integer < 0n ? -1 : change.integer > 0n ? 1 : 0;
+      assert.equal(residualChangeSign(a, y, from, to), expected, `seed ${SEED}`);
+    }));
+
+  it("tells a gain far below the residual's rounding, and its absence", () => {
+    // ‖1E20 − x‖² falls by about 2E20 from x = 1 to 2, below the last place of 1E40.
+    assert.equal(residualChangeSign([[1]], [1e20], [1], [2]), -1);
+    assert.equal(residualChangeSign([[1]], [1e20], [2], [1]), 1);
+    assert.equal(residualChangeSign([[1], [1]], [1, -1], [0.5], [-0.5]), 0);
+    assert.equal(residualChangeSign([], [], [], []), 0);
+  });
+
+  it("works with entries and products past either end of the number range", () => {
+    assert.equal(residualChangeSign([[1e300]], [1e300], [0], [1]), -1);
+    assert.equal(residualChangeSign([[1e-300]], [Number.MIN_VALUE], [0], [-1e-300]), 1);
+    assert.equal(residualChangeSign([[2 ** -600]], [2 ** -1000], [0], [2 ** -400]), -1);
   });
 });

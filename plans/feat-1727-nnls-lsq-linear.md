@@ -45,8 +45,10 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
     the residual by more than rounding), prevent cycling. The change in ‖r‖² is worked from the step, ‖A·d‖² − 2·(A·d)·r,
     not from two rounded residuals, which can both round to the same value when a large unrelated entry dominates.
     A·d and the whole test are carried as scaled numbers (`residual-change-math.ts`), so a step whose effect lies past
-    either end of the number range is still judged; the reported norm is worked the same way. A move that rounding alone made
-    inward is set aside like one that moved out.
+    either end of the number range is still judged; the reported norm is worked the same way. A move the rounded test
+    cannot tell (its gain within the bound, as when a rounding step of a large free variable rides along) is decided by
+    the exact sign of ‖b − A·next‖² − ‖b − A·current‖² in BigInt (`residualChangeSign`), so an exact gain is never
+    refused and an exact loss never taken. A move that rounding alone made inward is set aside like one that moved out.
   - x and the bounds stay in the caller's units throughout, so no bound can over- or underflow by scaling.
   - Residuals and dot products come from `exact-residual-math.ts`: each product split into its rounding and its exact
     error (Dekker), the row summed exactly (Shewchuk's partials, as Python's math.fsum) and rounded once. Entries past
@@ -68,6 +70,8 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
   largest number, is #NUM!; a term of A·x past it is no error when the residual is not. A step whose free
   solution passes the largest number is #NUM! too, since there is no step to take toward it (scipy can still answer
   such a case; this answers no wrong x instead).
+- Accepted limit: with values within a small factor of the largest number, a value on the way (a partial step toward a
+  bound, the norm worked from rounded residual entries) can pass it and the answer is #NUM! where it need not be.
 - Step shares and moves are worked on halved differences, so a bound and a value of opposite sign near the largest
   number do not overflow.
 - A search past its step budget is #NUM!. Each step lowers the residual, so the budget is never reached in practice.
@@ -88,7 +92,8 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
 - `exact-residual-math.ts` against the exact dyadic oracle in `tests/engine/exactDyadic.ts` (`EXACT_RESIDUAL_SEED`),
   products from 2^-1040 to 2^1040.
 - `residual-change-math.ts` against the same oracle (`RESIDUAL_CHANGE_SEED`): the progress test agrees with the exact
-  change wherever it is past rounding, and the norm with the norm of the exact residual.
+  change wherever it is past rounding, the norm with the norm of the exact residual, and `residualChangeSign` with the
+  exact sign of the change over moves of a few last places.
 
 ## Docs
 

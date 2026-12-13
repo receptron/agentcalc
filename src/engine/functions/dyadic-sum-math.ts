@@ -1,7 +1,8 @@
 /**
  * start + Σ uₖ·vₖ worked exactly in BigInt, each double read bit for bit as integer · 2^power, and rounded once to the
  * nearest double, ties to even, subnormal answers included. Slow beside sums of doubles, so it is kept for terms too
- * far apart in size to be put at one power of two without loss. Pure.
+ * far apart in size to be put at one power of two without loss, and for the exact sign of a change in a residual's
+ * squared norm where a rounded test cannot tell it. Pure.
  */
 
 import { timesPowerOfTwo } from "./scaledNumber";
@@ -80,4 +81,20 @@ export function dyadicScaledSum(pieces: readonly (readonly [number, number])[]):
   const kept = bitLength(magnitude) - PRECISION + total.power;
   const mantissa = Number(roundedShift(magnitude, kept - total.power));
   return { mantissa: total.integer < 0n ? -mantissa : mantissa, exponent: kept };
+}
+
+const productOf = (left: Dyadic, right: Dyadic): Dyadic => ({ integer: left.integer * right.integer, power: left.power + right.power });
+
+/** yᵢ − Σⱼ aᵢⱼ·xⱼ exactly. */
+const exactResidualEntry = (y: number, row: readonly number[], x: readonly number[]): Dyadic =>
+  exactTotal([dyadicOf(y), ...row.map((entry, column) => productOf(dyadicOf(-entry), dyadicOf(x[column] ?? 0)))]);
+
+/** The sign of ‖y − A·to‖² − ‖y − A·from‖² worked exactly, for finite values: −1, 0 or 1. */
+export function residualChangeSign(a: readonly (readonly number[])[], y: readonly number[], from: readonly number[], to: readonly number[]): number {
+  const squares = a.flatMap((row, at) => {
+    const [after, before] = [exactResidualEntry(y[at] ?? 0, row, to), exactResidualEntry(y[at] ?? 0, row, from)];
+    return [productOf(after, after), productOf({ integer: -before.integer, power: before.power }, before)];
+  });
+  const { integer } = exactTotal(squares);
+  return integer < 0n ? -1 : integer > 0n ? 1 : 0;
 }

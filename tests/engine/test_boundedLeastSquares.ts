@@ -392,6 +392,12 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     assert.deepEqual(spilled("=NNLS({0,1;1,0;0,1}, {1E20;1;0})").slice(0, 1), [1]);
   });
 
+  it("frees a bound whose move carries a rounding step of a large free variable along", () => {
+    // Freeing x2 lowers ‖r‖² by about 2·119·5E32, but x1 ≈ 5E32 moves one place too, past the rounded test's bound.
+    const formula = '=LSQ.LINEAR({1,1,-1;1,0,0;0,0,1}, {1E33;0;0}, {"-inf",1,72057594037928000}, {"inf",120,"inf"})';
+    assert.equal(spilled(formula)[1], 120);
+  });
+
   it("adds residual entries below the smallest number into a norm that is not", () => {
     assert.equal(spilled("=LSQ.LINEAR({1.5E-162;1.5E-162;1.5E-162;1.5E-162}, {0;0;0;0}, 1.5E-162)")[1], Number.MIN_VALUE);
   });
