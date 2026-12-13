@@ -1,0 +1,57 @@
+{
+  "name": "agentcalc-mcp",
+  "version": "0.1.0",
+  "description": "An MCP server for agentcalc: evaluate spreadsheet formulas and calculate sheets from an LLM client over stdio",
+  "type": "module",
+  "bin": {
+    "agentcalc-mcp": "./dist/main.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "prepublishOnly": "yarn build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src test",
+    "format": "prettier --write \"{src,test}/**/*.ts\" \"*.{js,json}\"",
+    "format:check": "prettier --check \"{src,test}/**/*.ts\" \"*.{js,json}\"",
+    "test": "node --test \"test/**/test_*.ts\""
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/receptron/agentcalc.git",
+    "directory": "mcp"
+  },
+  "homepage": "https://github.com/receptron/agentcalc/tree/main/mcp#readme",
+  "bugs": {
+    "url": "https://github.com/receptron/agentcalc/issues"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "spreadsheet",
+    "formula",
+    "excel",
+    "agentcalc"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "agentcalc": "1.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22",
+    "@typescript-eslint/eslint-plugin": "^8.75.0",
+    "@typescript-eslint/parser": "^8.75.0",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "~6.0.3"
+  }
+}
