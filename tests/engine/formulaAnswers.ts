@@ -41,6 +41,14 @@ export function spilledBeside(formula: string, rows: readonly (readonly StoredCe
 }
 
 /** The cells of a `rows` × `columns` block from A1, row by row. */
+/** The single column a formula spills beside `rows`; a row wider than one cell fails, so no extra column passes unseen. */
+export function spilledColumnBeside(formula: string, rows: readonly (readonly StoredCellValue[])[]): CellValue[] {
+  const spill = spilledBeside(formula, rows);
+  const wide = spill.findIndex((row) => row.length !== 1);
+  if (wide !== -1) throw new Error(`${formula} spilled ${String(spill[wide]?.length)} columns in row ${wide}`);
+  return spill.map(([value]) => value ?? null);
+}
+
 export const rowMajorCells = (rows: number, columns: number): { row: number; col: number }[] =>
   Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_cell, col) => ({ row, col }))).flat();
 

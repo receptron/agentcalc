@@ -6,7 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
+import { formulaValue, spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
@@ -314,23 +314,18 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
 describe("TAYLOR of TANH in a workbook", () => {
   it("lets TAYLOR answer a constant LAMBDA that saturates TANH", () => {
     ["=TAYLOR(LAMBDA(x, TANH(EXP((5)*(2)))), 0.55, 3)", "=TAYLOR(LAMBDA(x, TANH((SINH(4))^2)), -0.33, 3)", "=TAYLOR(LAMBDA(x, TANH(1000*x)), 1, 3)"].forEach(
-      (formula) =>
-        assert.deepEqual(
-          spilledBeside(formula, [[""]]).map(([value]) => value),
-          [1, 0, 0, 0],
-          formula,
-        ),
+      (formula) => assert.deepEqual(spilledColumnBeside(formula, [[""]]), [1, 0, 0, 0], formula),
     );
   });
 
   it("keeps TAYLOR's derivatives of a TANH whose value rounds to 1 but whose slope is steep", () => {
-    const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(20+1E9*x)), 0, 2)", [[""]]).map(([value]) => (typeof value === "number" ? value : Number.NaN));
+    const column = spilledColumnBeside("=TAYLOR(LAMBDA(x, TANH(20+1E9*x)), 0, 2)", [[""]]).map((value) => (typeof value === "number" ? value : Number.NaN));
     assert.ok(relativelyNear(column, [1, 1.6993417021166357e-8, -16.993417021166355]), JSON.stringify(column));
   });
 
   it("keeps a coefficient that is a subnormal number rather than flushing it to 0", () => {
     // sech²(374.64…)·8618953.5… is 1.341178e-318 by the exact recurrence, about 271457 steps of the subnormal grid.
-    const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(374.6421398431994+8618953.52931072*x)), 0, 1)", [[""]]).map(([value]) => value);
+    const column = spilledColumnBeside("=TAYLOR(LAMBDA(x, TANH(374.6421398431994+8618953.52931072*x)), 0, 1)", [[""]]);
     assert.equal(column.length, 2);
     const [start, slope] = column;
     assert.equal(start, 1);
@@ -343,7 +338,7 @@ describe("TAYLOR of TANH in a workbook", () => {
   });
 
   it("keeps them where sinh and cosh overflow too (the exact recurrence at 1500 digits)", () => {
-    const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(800+1E300*x)), 0, 3)", [[""]]).map(([value]) => (typeof value === "number" ? value : Number.NaN));
+    const column = spilledColumnBeside("=TAYLOR(LAMBDA(x, TANH(800+1E300*x)), 0, 3)", [[""]]).map((value) => (typeof value === "number" ? value : Number.NaN));
     assert.ok(relativelyNear(column, [1, 0, -5.3813215861026573e-95, 3.587547724068438e205]), JSON.stringify(column));
   });
 });

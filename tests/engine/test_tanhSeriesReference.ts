@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { spilledBeside } from "./formulaAnswers.ts";
+import { spilledColumnBeside } from "./formulaAnswers.ts";
 
 const TERM_ROUNDING = 1e-11;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -34,7 +34,7 @@ const loadCases = (): TanhCase[] => {
 const withinRounding = (actual: unknown, { value, scale }: Coefficient): boolean =>
   typeof actual === "number" && value !== null && Math.abs(actual - value) <= TERM_ROUNDING * scale + Number.MIN_VALUE;
 
-const columnOf = (formula: string): unknown[] => spilledBeside(formula, [[""]]).map(([value]) => value);
+const columnOf = (formula: string): unknown[] => spilledColumnBeside(formula, [[""]]);
 
 const assertCoefficients = (formula: string, coefficients: Coefficient[]): void => {
   const column = columnOf(formula);
