@@ -155,8 +155,8 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
     assert.ok(!isSpreadsheetErrorValue(fit) && near(fit.x[0], 1), JSON.stringify(fit));
   });
 
-  it("stops a variable exactly on the bound it meets, which rounding would leave a hair inside", () => {
-    // The free solution 2.2 / 0.9 lies past 1; the step toward it from -1 lands at 0.9999999999999999 unrounded.
+  it("answer a variable that meets its bound exactly on the bound", () => {
+    // The free solution 2.2 / 0.9 lies past 1; a step that reaches 1 must answer 1, not a value a rounding off it.
     assert.deepEqual(spilled("=LSQ.LINEAR({0.9}, {2.2}, -1, 1)"), [1, 2.2 - 0.9]);
   });
 
