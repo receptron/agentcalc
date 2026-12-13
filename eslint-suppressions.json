@@ -1,8 +1,5 @@
 {
   "src/engine/calculator.ts": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -12,16 +9,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/etsSort.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/regex-math.ts": {
-    "complexity": {
       "count": 1
     }
   },
