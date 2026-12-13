@@ -121,6 +121,7 @@ import "./array-functions";
 import "./sheets-arrays";
 import "./group-by";
 import "./getPivotData";
+import "./pivotShowAs";
 import "./query";
 import "./matrix";
 import "./linear-algebra";

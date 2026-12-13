@@ -103,6 +103,10 @@ interface IterationOutcome {
     iterations: number;
 }
 function parseSingleCellRef(refStr: string): CellCoord | null;
+interface PivotBase {
+    field: string;
+    item?: PivotItem;
+}
 interface PivotFilter {
     field: string;
     items: PivotItem[];
@@ -121,6 +125,7 @@ interface PivotTable {
     rowGroups?: (DateGroup | null)[];
     columnGroups?: (DateGroup | null)[];
     showAs?: (ShowValuesAs | null)[];
+    bases?: (PivotBase | null)[];
 }
 function prefersDayFirst(locale: string | undefined | null): boolean;
 interface ReadArea {
@@ -213,7 +218,7 @@ Reached by these signatures and not exported by name:
 ```ts
 const DATE_GROUPS: readonly ["year", "quarter", "month"];
 const PIVOT_FUNCTIONS: readonly ["SUM", "COUNT", "COUNTA", "AVERAGE", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P"];
-const SHOW_VALUES_AS: readonly ["percentOfGrandTotal", "percentOfColumnTotal", "percentOfRowTotal"];
+const SHOW_VALUES_AS: readonly ["percentOfGrandTotal", "percentOfColumnTotal", "percentOfRowTotal", "runningTotalIn", "differenceFrom", "percentDifferenceFrom"];
 const SPARKLINE_CHART_TYPES: readonly ["line", "bar", "column", "winloss"];
 const SPARKLINE_COLOR_KEYS: readonly ["color", "color1", "color2", "negcolor", "lowcolor", "highcolor", "firstcolor", "lastcolor", "axiscolor"];
 const SPARKLINE_NUMBER_KEYS: readonly ["xmin", "xmax", "ymin", "ymax", "max", "linewidth"];
