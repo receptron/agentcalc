@@ -1,8 +1,8 @@
 /**
  * Date rules shared by the holiday calendars (holidays-jp-math.ts, holidays-us-math.ts,
  * holidays-gb-math.ts): weekdays of a month, Easter, the observed-date shifts, and one year's holiday
- * list, built in the order the holidays package (0.110) adds its holidays so two on one date carry their
- * names in its order. Dates are Excel serials of the years 1980–2050, where serials count real days.
+ * list, built in the order the holidays package (0.110) adds its holidays (an observed day can depend on
+ * what is already on a date). Dates are Excel serials of the years 1980–2050, where serials count real days.
  */
 
 import { civilFromSerial, serialFromCivil, weekdayOfSerial } from "../serialCalendar";
@@ -77,6 +77,6 @@ export function addObserved(list: HolidayYear, serial: number, rule: ShiftRule, 
 
 export const isHoliday = (list: HolidayYear, serial: number): boolean => list.names.has(serial);
 
-/** The year's holidays by date, each date's names joined by "; ". */
+/** The year's holidays by date, each date's names sorted and joined by "; ", as the package joins them. */
 export const holidayRows = (list: HolidayYear): HolidayRow[] =>
-  [...list.names.entries()].toSorted(([left], [right]) => left - right).map(([serial, names]) => ({ serial, name: names.join("; ") }));
+  [...list.names.entries()].toSorted(([left], [right]) => left - right).map(([serial, names]) => ({ serial, name: names.toSorted().join("; ") }));
