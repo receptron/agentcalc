@@ -295,9 +295,9 @@ const firstSeed = Number(process.env["MATRIX_DECOMPOSITION_SEED"] ?? Date.now() 
 
 describe(`generated matrices (seed ${firstSeed}; rerun with MATRIX_DECOMPOSITION_SEED)`, () => {
   console.log(`matrix decomposition seed ${firstSeed}`);
-  CHECKS.forEach((check) =>
+  CHECKS.forEach((check) => {
     it(`${check.name} holds for ${GENERATED_CASES} matrices`, () => {
       Array.from({ length: GENERATED_CASES }, (_, offset) => firstSeed + offset).forEach((seed) => check(seededRandom(seed), `seed ${seed}`));
-    }),
-  );
+    });
+  });
 });

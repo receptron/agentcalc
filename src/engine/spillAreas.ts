@@ -8,7 +8,9 @@ import type { ReadArea } from "./spillProbe";
 
 /** A formula's table: the formula's cell and the rectangle it spilled across, that cell included. */
 export interface SpillArea {
+  /** The formula's cell. */
   anchor: CellCoordinates;
+  /** The cells the answer fills, the formula's cell included. */
   area: ReadArea;
 }
 

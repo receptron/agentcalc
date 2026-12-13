@@ -163,7 +163,8 @@ function secondCosine(p1: Parallel, p2: Parallel, calp1: number): number {
   return Math.sqrt((calp1 * p1.cbet) ** 2 + spread) / p2.cbet;
 }
 
-function lambda12({ p1, p2, slam12, clam12 }: Pair, alp1: SinCos, e: Ellipsoid, wantsDerivative: boolean): Trial {
+function lambda12(pair: Pair, alp1: SinCos, e: Ellipsoid, wantsDerivative: boolean): Trial {
+  const { p1, p2 } = pair;
   const calp1 = p1.sbet === 0 && alp1.cos === 0 ? -TINY : alp1.cos;
   const salp0 = alp1.sin * p1.cbet;
   const calp0 = Math.hypot(calp1, alp1.sin * p1.sbet);
@@ -174,14 +175,14 @@ function lambda12({ p1, p2, slam12, clam12 }: Pair, alp1: SinCos, e: Ellipsoid, 
   const sig12 = Math.atan2(Math.max(0, sig1.cos * sig2.sin - sig1.sin * sig2.cos) + 0, sig1.cos * sig2.cos + sig1.sin * sig2.sin);
   const k2 = calp0 * calp0 * e.ep2;
   const eps = k2 / (2 * (1 + Math.sqrt(1 + k2)) + k2);
-  const v = omegaDifference(p1, p2, salp0, calp1 * p1.cbet, calp2 * p2.cbet, slam12, clam12) + domega(e, eps, salp0, sig12, sigmas);
+  const v = omegaDifference(pair, salp0, calp1 * p1.cbet, calp2 * p2.cbet) + domega(e, eps, salp0, sig12, sigmas);
   if (!wantsDerivative) return { v, dv: Number.NaN, sig12, sigmas, eps };
   const dv = calp2 === 0 ? (-2 * e.f1 * p1.dn) / p1.sbet : reducedOnly(eps, sig12, sigmas, p1, p2) * (e.f1 / (calp2 * p2.cbet));
   return { v, dv, sig12, sigmas, eps };
 }
 
 /** η: the spherical longitude ω12 less the target λ12. */
-function omegaDifference(p1: Parallel, p2: Parallel, salp0: number, comg1: number, comg2: number, slam12: number, clam12: number): number {
+function omegaDifference({ p1, p2, slam12, clam12 }: Pair, salp0: number, comg1: number, comg2: number): number {
   const somg1 = salp0 * p1.sbet;
   const somg2 = salp0 * p2.sbet;
   const somg12 = Math.max(0, comg1 * somg2 - somg1 * comg2) + 0;

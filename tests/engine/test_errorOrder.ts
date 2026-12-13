@@ -169,7 +169,7 @@ function modelled(node: Node): Model {
   const right = modelled(node.right);
   const rightRead = isError(right) || isJoin ? right : asNumber(right);
   if (isError(rightRead)) return rightRead;
-  if (isJoin) return `${left}${right}`;
+  if (isJoin) return `${leftRead}${rightRead}`;
   const result = applied(node.operator, Number(leftRead), Number(rightRead));
   return typeof result === "number" && !Number.isFinite(result) ? { error: "#NUM!" } : result;
 }

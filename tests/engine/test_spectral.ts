@@ -52,7 +52,9 @@ describe("spectral arguments", () => {
     ['=CORRELATE(A1:A16, A1:A16, "circular")', "#VALUE!"],
     ["=RFFT(A1:A3)", "#VALUE!", [[1], [""], [3]]],
   ];
-  cases.forEach(([formula, expected, rows]) => it(`${formula} is ${String(expected)}`, () => assert.equal(firstCell(formula, rows), expected)));
+  cases.forEach(([formula, expected, rows]) => {
+    it(`${formula} is ${String(expected)}`, () => assert.equal(firstCell(formula, rows), expected));
+  });
 
   it("answers #DIV/0! for COHERENCE at a bin where a series has no power", () =>
     assert.deepEqual(

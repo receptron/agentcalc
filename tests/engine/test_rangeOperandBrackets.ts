@@ -43,7 +43,9 @@ describe("withRangeOperandBracketsDropped: brackets dropped", () => {
     ["(SUM(A1)):B2", "SUM(A1):B2"],
     ["(IF(TRUE,A1)):Sheet2!B2", "IF(TRUE,A1):Sheet2!B2"],
   ];
-  dropped.forEach(([body, expected]) => it(`${body} reads ${expected}`, () => assert.equal(withRangeOperandBracketsDropped(body), expected)));
+  dropped.forEach(([body, expected]) => {
+    it(`${body} reads ${expected}`, () => assert.equal(withRangeOperandBracketsDropped(body), expected));
+  });
 });
 
 describe("withRangeOperandBracketsDropped: brackets kept", () => {
@@ -73,7 +75,9 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     "A1:(B2+1)",
     "(IF(TRUE,A1)+1):B2",
   ];
-  kept.forEach((body) => it(`${JSON.stringify(body)} is left as written`, () => assert.equal(withRangeOperandBracketsDropped(body), body)));
+  kept.forEach((body) => {
+    it(`${JSON.stringify(body)} is left as written`, () => assert.equal(withRangeOperandBracketsDropped(body), body));
+  });
 });
 
 /** What `formula` (a body, no `=`) answers below a grid of numbers in A1:C4, errors by their code. */
@@ -100,7 +104,9 @@ describe("the engine: a bracketed reference beside the range operator", () => {
     ["SUM((IF(TRUE,A1)):B2)", 26],
     ["SUM((SUM(A1)):B2)", "#VALUE!"],
   ];
-  answers.forEach(([formula, expected]) => it(`=${formula} reads its range`, () => assert.equal(answerOf(formula), expected)));
+  answers.forEach(([formula, expected]) => {
+    it(`=${formula} reads its range`, () => assert.equal(answerOf(formula), expected));
+  });
 });
 
 describe(`rangeOperandBrackets: generated ranges (RANGE_BRACKETS_SEED=${SEED})`, () => {

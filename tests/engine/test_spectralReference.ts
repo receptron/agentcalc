@@ -30,7 +30,12 @@ function spillBeside(formula: string, columns: readonly (readonly StoredCellValu
 }
 
 const range = (column: string, length: number): string => `${column}1:${column}${length}`;
-const argText = (value: unknown): string => (value === null || value === undefined ? "" : typeof value === "string" ? `"${value}"` : String(value));
+const argText = (value: unknown): string => {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return `"${value}"`;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  throw new Error(`a spectral case argument is not text, a number or a boolean: ${JSON.stringify(value)}`);
+};
 
 /** fs … scaling as written after the series, left out where the case leaves them out. */
 function segmentArgs(args: Record<string, unknown>, withScaling: boolean): string {

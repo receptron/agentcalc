@@ -79,11 +79,11 @@ describe("the arguments", () => {
       ],
     ],
   ];
-  cases.forEach(([formula, expected, columns]) =>
+  cases.forEach(([formula, expected, columns]) => {
     it(`${formula} is ${expected}`, () => {
       assert.equal(answer(formula, columns), expected);
-    }),
-  );
+    });
+  });
 });
 
 const baseSeed = Number(process.env["TOST_SEED"] ?? Date.now() % 1_000_000);

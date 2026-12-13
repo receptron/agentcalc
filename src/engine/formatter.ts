@@ -136,6 +136,13 @@ export const addThousandSeparators = (formatted: string): string => {
  * @param value - The numeric value to format
  * @param writtenFormat - The Excel format code, as written
  * @returns Formatted string representation
+ *
+ * @example
+ * ```ts
+ * formatNumber(1234.5, "#,##0.00"); // "1,234.50"
+ * formatNumber(0.25, "0.00%"); // "25.00%"
+ * formatNumber(45000, "yyyy-mm-dd"); // "2023-03-15"
+ * ```
  */
 export function formatNumber(value: number, writtenFormat: string): string {
   if (!writtenFormat) return value.toString();

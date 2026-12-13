@@ -52,13 +52,13 @@ const scipyAgrees = (each: ScaleCase): boolean =>
 describe("SPLINE and INTERP far from 1, against exact arithmetic", () => {
   const cases = referenceCases("spline-scale-reference.json", isScaleCase);
 
-  ["SPLINE", "INTERP"].forEach((name) =>
+  ["SPLINE", "INTERP"].forEach((name) => {
     it(`${name} answers every case`, () => {
       const own = cases.filter((each) => each.function === name);
       assert.ok(own.length > 0);
       own.forEach(assertAgrees);
-    }),
-  );
+    });
+  });
 
   it("includes cases scipy gets wrong on the points as written", () => {
     assert.ok(cases.some((each) => !scipyAgrees(each)));

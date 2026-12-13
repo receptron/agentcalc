@@ -27,7 +27,9 @@ describe("blankElementCallsAsZero", () => {
     ["(1)=2", "(1)=2"],
     ["", ""],
   ];
-  cases.forEach(([written, read]) => it(written || "(empty)", () => assert.equal(blankElementCallsAsZero(written), read)));
+  cases.forEach(([written, read]) => {
+    it(written || "(empty)", () => assert.equal(blankElementCallsAsZero(written), read));
+  });
 });
 
 describe("a blank element compared", () => {

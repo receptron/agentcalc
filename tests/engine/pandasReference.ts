@@ -30,7 +30,9 @@ export const closeToPandas = (actual: number, expected: number): boolean => Math
 export function describeReference<Case>(title: string, reference: PandasReference<Case>, name: (each: Case) => string, check: (each: Case) => void): void {
   describe(`${title} (seed ${reference.seed})`, () => {
     it("has the fixture's cases", () => assert.ok(reference.cases.length > 0));
-    reference.cases.forEach((each, index) => it(`case ${index}: ${name(each)}`, () => check(each)));
+    reference.cases.forEach((each, index) => {
+      it(`case ${index}: ${name(each)}`, () => check(each));
+    });
   });
 }
 
