@@ -7,71 +7,23 @@
 
 import { DIV_ZERO_ERROR, NUM_ERROR, finiteOrNum, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { compensatedSum } from "./compensatedSum";
+import { exactMoments, type ExactMoments } from "./exactMoments";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { studentizedRangeUpperAtRootTwo } from "./studentized-range-math";
 import { pairsOf } from "./tukey-hsd-math";
 
 const MIN_GROUPS = 2;
-// 2^SMALLEST_NORMAL_EXPONENT is the smallest normal number; a value below it rounds when divided.
-const SMALLEST_NORMAL_EXPONENT = -1022;
 const GAMES_HOWELL_HEADER: CellValue[] = ["A", "B", "mean_A", "mean_B", "diff", "se", "T", "df", "pval"];
 
-/** One group's count and mean, and the standard error of that mean as scaledError × 2^exponent, kept
+/** One group's count, its mean, and the standard error of that mean as scaledError × 2^exponent, kept
  *  apart so that an error below the smallest number still divides. */
-interface GroupStatistics {
+interface GroupStatistics extends ExactMoments {
   count: number;
-  mean: number;
-  scaledError: number;
-  exponent: number;
 }
 
-/** The exact sum divided, then corrected by the exact remainder of the values less that many copies of
- *  it: the mean to within a rounding, past 2^53 too. */
-function refinedMean(values: readonly number[]): number {
-  const rough = compensatedSum(values) / values.length;
-  const remainder = compensatedSum([...values, ...values.map(() => -rough)]);
-  return rough + remainder / values.length;
-}
-
-/** The mean of the values as they are, so that small ones beside cancelling large ones count. Where a
- *  running sum would pass the largest number, the large values are divided by a power of two above four
- *  times their count, which is exact for them, and the small ones, which that would round, are summed
- *  apart as they are. */
-function meanOf(values: readonly number[]): number {
-  const plain = refinedMean(values);
-  if (Number.isFinite(plain)) return plain;
-  const shrink = Math.ceil(Math.log2(values.length)) + 2;
-  const isLarge = (value: number): boolean => Math.abs(value) >= 2 ** (SMALLEST_NORMAL_EXPONENT + shrink);
-  const large = values.map((value) => (isLarge(value) ? timesPowerOfTwo(value, -shrink) : 0));
-  const small = values.filter((value) => !isLarge(value));
-  return timesPowerOfTwo(refinedMean(large), shrink) + compensatedSum(small) / values.length;
-}
-
-/** The binary exponent of the largest magnitude, which brings the values near 1, the smallest numbers too. */
-function exponentOf(values: readonly number[]): number {
-  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
-  return largest > 0 ? Math.floor(Math.log2(largest)) : 0;
-}
-
-/** The sum of squared deviations at the group's scale, both sums exact, less the square of the deviations'
- *  sum over the count, which takes out what a rounded mean adds (the corrected two-pass sum). */
-function scaledSquares(values: readonly number[], mean: number, exponent: number): number {
-  const scaledMean = timesPowerOfTwo(mean, -exponent);
-  const deviations = values.map((value) => timesPowerOfTwo(value, -exponent) - scaledMean);
-  const drift = compensatedSum(deviations);
-  return Math.max(0, compensatedSum(deviations.map((deviation) => deviation ** 2)) - (drift * drift) / values.length);
-}
-
-/** A group of one value repeated is that value with no error, which a rounded mean would not give back. */
-function groupStatistics(values: readonly number[]): GroupStatistics {
-  const first = values[0] ?? 0;
-  if (values.every((value) => value === first)) return { count: values.length, mean: first, scaledError: 0, exponent: 0 };
-  const mean = meanOf(values);
-  const exponent = exponentOf(values);
-  const scaledError = Math.sqrt(scaledSquares(values, mean, exponent) / (values.length - 1) / values.length);
-  return { count: values.length, mean, scaledError, exponent };
-}
+/** From exact sums of the values and their squares (exactMoments.ts): the mean is the double nearest the
+ *  exact mean, and a group of one value repeated has no error. */
+const groupStatistics = (values: readonly number[]): GroupStatistics => ({ count: values.length, ...exactMoments(values) });
 
 /** A group's error × 2^−exponent: 0 for no error, whatever the exponent. */
 const errorAt = (group: GroupStatistics, exponent: number): number =>

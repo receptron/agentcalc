@@ -14,7 +14,6 @@ import { expectTablesCover, isClose, referenceTables, rowsOf } from "./scipyRefe
 import { studentizedRangeUpper } from "../../src/engine/functions/studentized-range-math.ts";
 import { conover, dunn } from "../../src/engine/functions/rank-posthoc-math.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { compensatedSum } from "../../src/engine/functions/compensatedSum.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -381,17 +380,7 @@ function assertRowsClose(actual: CellValue[][], expected: CellValue[][], from: n
 }
 
 describe(`generated samples, sums and ranks (seed ${baseSeed}; rerun with POSTHOC_SEED=${baseSeed})`, () => {
-  it("sums integers as exact arithmetic rounds them, however they cancel or grow", () => {
-    forTrials(baseSeed + 4, TRIALS, (random) => {
-      const scale = 10 ** pick(random, [0, 8, 15]);
-      const values = Array.from({ length: 1 + Math.floor(random() * 40) }, () => Math.round((random() * 2 - 1) * scale));
-      const exact = values.reduce((sum, value) => sum + BigInt(value), 0n);
-      // + 0 makes a sum of −0 alone (as math.fsum keeps it) compare equal to BigInt's 0.
-      assert.equal(compensatedSum(values) + 0, Number(exact), JSON.stringify(values));
-    });
-    assert.equal(compensatedSum([]), 0);
-    assert.equal(compensatedSum([1e16, -1e16, 3]), 3);
-    assert.equal(compensatedSum([2 ** 120, 2 ** 60, 5, -(2 ** 60), -(2 ** 120)]), 5);
+  it("takes Games-Howell's means from exact sums, however the values cancel", () => {
     assert.deepEqual(
       table("=GAMESHOWELL.TEST(A1:A5,B1:B2)", [
         [2 ** 120, 2 ** 60, 5, -(2 ** 60), -(2 ** 120)],
