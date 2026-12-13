@@ -43,6 +43,7 @@ interface CircularCell {
     row: number;
     col: number;
 }
+function describeFunction(name: string): FunctionDescription | undefined;
 function errorCodeOf(value: unknown): SpreadsheetErrorCode | null;
 function formatNumber(value: number, writtenFormat: string): string;
 interface FormulaInfo {
@@ -56,6 +57,13 @@ interface FormulaToken {
     text: string;
 }
 type FormulaTokenKind = "text" | "sheet" | "error" | "word" | "number" | "other";
+interface FunctionDescription {
+    name: string;
+    category: string;
+    minArgs: number;
+    maxArgs: number | null;
+    description: string;
+}
 function indexToColumn(index: number): string;
 function isRegisteredFunction(name: string): boolean;
 function isSpreadsheetErrorValue(value: unknown): value is SpreadsheetError;

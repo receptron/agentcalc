@@ -21,6 +21,7 @@ const VALUE_EXPORTS = [
   "SPREADSHEET_ERRORS",
   "calculateSheet",
   "calculateWorkbook",
+  "describeFunction",
   "errorCodeOf",
   "formatNumber",
   "indexToColumn",
@@ -73,6 +74,7 @@ for (const [format, engine] of [
       assert.deepEqual(engine.parseSingleCellRef("$B$3"), { row: 2, col: 1 });
       assert.equal(engine.indexToColumn(27), "AB");
       assert.ok(Object.values(engine.registeredFunctionsByCategory()).flat().includes("SUM"));
+      assert.equal(engine.describeFunction("sum")?.name, "SUM");
       assert.equal(engine.isRegisteredFunction("vlookup"), true);
       assert.equal(engine.isRegisteredFunction("NO.SUCH.FUNCTION"), false);
       assert.ok(engine.SPREADSHEET_ERRORS.includes("#N/A"));
