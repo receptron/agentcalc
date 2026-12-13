@@ -80,11 +80,6 @@
       "count": 1
     }
   },
-  "tests/engine/run-all-fixtures.ts": {
-    "max-depth": {
-      "count": 2
-    }
-  },
   "tests/engine/test-functions.ts": {
     "max-params": {
       "count": 1
