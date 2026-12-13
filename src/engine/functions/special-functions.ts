@@ -55,7 +55,7 @@ export function logGamma(x: number): number {
 }
 
 /** ln B(a, b) for a, b > 0. With one argument large (the t distribution's df / 2 beside ½) it is
- *  split like R's lbeta: ln Γ(q) − ln Γ(p + q) cancels once both are large and alike. */
+ *  split by Stirling's series for ln Γ(q) − ln Γ(p + q) (as SLATEC's DLBETA does): the two cancel once both are large and alike. */
 export function logBeta(a: number, b: number): number {
   const p = Math.min(a, b);
   const q = Math.max(a, b);
