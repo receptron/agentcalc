@@ -5,7 +5,7 @@
  * column with any of them takes the column's mean. Rows are numbers, NaN where a value is missing. Pure.
  */
 
-import { sampleMean } from "./sampleMean";
+import { exactMean } from "./exactMoments";
 
 // Differences whose squares, summed, can neither overflow nor lose digits to underflow beside the largest.
 const SAFE_SQUARING = { low: 2 ** -500, high: 2 ** 500 };
@@ -41,5 +41,5 @@ export function donorOrder(rows: readonly (readonly number[])[], at: number): nu
  *  donors that know the column, or `columnMean` when none does. */
 export function knnValue(rows: readonly (readonly number[])[], order: readonly number[], column: number, k: number, columnMean: number): number {
   const values = order.map((index) => rows[index]?.[column] ?? Number.NaN).filter((value) => !Number.isNaN(value));
-  return values.length > 0 ? sampleMean(values.slice(0, k)) : columnMean;
+  return values.length > 0 ? exactMean(values.slice(0, k)) : columnMean;
 }

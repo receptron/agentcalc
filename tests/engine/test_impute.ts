@@ -179,6 +179,21 @@ describe("the rules' parts", () => {
     assert.equal(medianOf([4, 1, 3, 2]), 2.5);
     assert.equal(medianOf([Number.MAX_VALUE, Number.MAX_VALUE]), Number.MAX_VALUE);
     assert.equal(medianOf([Number.MIN_VALUE, Number.MIN_VALUE]), Number.MIN_VALUE);
+    // The mean is the exact one rounded once: no overflow past the largest number, no cancellation.
+    assert.deepEqual(imputed([[1e308], [9e307], [""]], "mean", 1), [[1e308], [9e307], [9.5e307]]);
+    assert.deepEqual(imputed([[1e16], [0], [1], [1], [-1e16], [0], [1], [1], [""]], "mean", 1)[8], [0.5]);
+    assert.deepEqual(
+      imputed(
+        [
+          [1e308, 0],
+          [9e307, 0],
+          ["", 0],
+        ],
+        "knn",
+        2,
+      )[2],
+      [9.5e307, 0],
+    );
     const distinct = Array.from({ length: 200_000 }, (_, index) => 200_000 - index);
     assert.equal(mostFrequentOf(distinct), 1);
     assert.equal(mostFrequentOf([3, 1, 3, 1, 2]), 1);

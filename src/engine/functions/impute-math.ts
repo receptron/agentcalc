@@ -7,7 +7,7 @@
 import { NUM_ERROR, VALUE_ERROR, finiteOrNum, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { donorOrder, knnValue } from "./knn-impute-math";
-import { sampleMean } from "./sampleMean";
+import { exactMean } from "./exactMoments";
 import { isMissing } from "./series-fill-math";
 
 // Distances worked out for knn: rows with a missing cell × rows × columns; past it the call is #NUM!.
@@ -52,7 +52,7 @@ function simpleFill(known: readonly CellValue[], method: Exclude<ImputeMethod, "
   if (method === "most_frequent") return isOrderable(known) ? (mostFrequentOf(known) ?? VALUE_ERROR) : VALUE_ERROR;
   const numbers = known.filter((cell) => typeof cell === "number");
   if (numbers.length !== known.length) return VALUE_ERROR;
-  return finiteOrNum(method === "mean" ? sampleMean(numbers) : medianOf(numbers));
+  return finiteOrNum(method === "mean" ? exactMean(numbers) : medianOf(numbers));
 }
 
 /** The cells as numbers, NaN where missing, for knn. */
@@ -93,7 +93,7 @@ function knnImputed(rows: CellArray, width: number, columns: readonly CellValue[
   if (knnTooLarge(rows, width)) return NUM_ERROR;
   const numbers = numericRows(rows, width);
   const orderOf = latestDonorOrder(numbers);
-  const means = columns.map((known) => sampleMean(known.filter((cell) => typeof cell === "number")));
+  const means = columns.map((known) => (known.length > 0 ? exactMean(known.filter((cell) => typeof cell === "number")) : Number.NaN));
   return filled(
     rows,
     width,
