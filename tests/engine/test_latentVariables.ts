@@ -267,16 +267,11 @@ describe("PLS's arguments and rows", () => {
   });
 
   it("takes the spread from deviations about the centred column's mean, so it stays finite where numpy's does", () => {
-    const scores = spilledBlock(
-      '=PLS(S!A1:A2, S!B1:B2, 1, "x_scores")',
-      [
-        [2 ** 564, -1],
-        [2 ** 564 + 2 ** 512, 1],
-      ],
-      2,
-      1,
-    ).map((row) => Number(row[0]));
-    assert.ok(Math.abs(Math.abs((scores[1] ?? 0) - (scores[0] ?? 0)) - Math.SQRT2) < PROPERTY_TOLERANCE, String(scores));
+    const sheet = [
+      [2 ** 564, -1],
+      [2 ** 564 + 2 ** 512, 1],
+    ];
+    expectClose(exactSpill('=PLS(S!A1:A2, S!B1:B2, 1, "x_scores")', sheet, 2, 1), [[0], [Math.SQRT2]], PROPERTY_TOLERANCE, "scores");
   });
 
   it("divides a constant X column by 1, giving it a coefficient of 0", () => {
