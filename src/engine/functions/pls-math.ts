@@ -14,7 +14,7 @@ import { numpyStd } from "./numpy-sum";
 import { alignedRows, type CompleteRows } from "./completeRows";
 import { dot, leadingSign, timesSign, transpose } from "./linear-algebra-math";
 import { finiteOrNum, inverse, multiply, type Matrix } from "./matrix-math";
-import { pseudoInverse } from "./pseudo-inverse-math";
+import { singularValueDecomposition } from "./svd-math";
 
 export type PlsPart = "coefficients" | "predictions" | "x_scores" | "y_scores" | "x_weights" | "x_loadings" | "y_loadings";
 export const PLS_PARTS: readonly PlsPart[] = ["coefficients", "predictions", "x_scores", "y_scores", "x_weights", "x_loadings", "y_loadings"];
@@ -103,20 +103,33 @@ const modeAStepper =
     return { x: xWeights, y: yWeights, yScore: nextYScore(y, yWeights) };
   };
 
-/** Rows of pinv(block): the block's rows are its columns transposed. */
-const pinvRows = (columns: Matrix): Matrix | SpreadsheetError => pseudoInverse(transpose(columns), PINV_EPSILONS * Number.EPSILON);
+type Applier = (vector: readonly number[]) => number[];
+
+/** pinv(block)·vector as V·Σ⁺·(Uᵀ·vector) from the block's thin SVD, never forming the rows × rows pseudo-inverse;
+ *  singular values at or below the cut times the largest count as 0. #NUM! when the SVD does not settle. */
+function pseudoInverseApplier(columns: Matrix): Applier | SpreadsheetError {
+  const svd = singularValueDecomposition(transpose(columns));
+  if (isSpreadsheetErrorValue(svd)) return svd;
+  const cutoff = PINV_EPSILONS * Number.EPSILON * Math.max(0, ...svd.values);
+  const kept = svd.values.flatMap((value, k) => (value > cutoff ? [k] : []));
+  const uColumns = transpose(svd.u);
+  return (vector) => {
+    const projected = kept.map((k) => dot(uColumns[k] ?? [], vector) / (svd.values[k] ?? 1));
+    return svd.v.map((vRow) => kept.reduce((sum, k, index) => sum + (vRow[k] ?? 0) * (projected[index] ?? 0), 0));
+  };
+}
 
 /** Mode B's turn, from the residual blocks' pseudo-inverses: X weights pinv(X)·y score, Y weights pinv(Y)·x
  *  score, both normalised; #NUM! when an SVD does not settle. */
 function modeBStepper(x: Matrix, y: Matrix): Stepper | SpreadsheetError {
-  const xPinv = pinvRows(x);
+  const xPinv = pseudoInverseApplier(x);
   if (isSpreadsheetErrorValue(xPinv)) return xPinv;
-  const yPinv = pinvRows(y);
+  const yPinv = pseudoInverseApplier(y);
   if (isSpreadsheetErrorValue(yPinv)) return yPinv;
   return (yScore) => {
-    const xWeights = normalised(xPinv.map((row) => dot(row, yScore)));
+    const xWeights = normalised(xPinv(yScore));
     const xScore = blockTimes(x, xWeights);
-    const yWeights = normalised(yPinv.map((row) => dot(row, xScore)));
+    const yWeights = normalised(yPinv(xScore));
     return { x: xWeights, y: yWeights, yScore: nextYScore(y, yWeights) };
   };
 }

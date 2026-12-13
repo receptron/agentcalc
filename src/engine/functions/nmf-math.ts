@@ -15,8 +15,8 @@ import { finiteOrNum, type Matrix } from "./matrix-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { singularValueDecomposition } from "./svd-math";
 
-export const NMF_PARTS = ["weights", "components", "reconstruction_error"] as const;
-export type NmfPart = (typeof NMF_PARTS)[number];
+export type NmfPart = "weights" | "components" | "reconstruction_error";
+export const NMF_PARTS: readonly NmfPart[] = ["weights", "components", "reconstruction_error"];
 
 // scikit-learn's NMF defaults: the bound on sweeps, and the violation's share of the first sweep's that stops them.
 const MAX_SWEEPS = 200;
@@ -141,8 +141,10 @@ interface NmfFit extends Factors {
   error: number;
 }
 
-const residualLength = (rows: Matrix, { w, ht }: Factors): number =>
-  euclidean(rows.flatMap((row, i) => row.map((value, j) => value - dot(w[i] ?? [], ht[j] ?? []))));
+/** ‖X − W·Hᵀ‖ against the table as given, each product of the shifted factors shifted back by 4^half first, so an
+ *  entry the shift took below the smallest number still counts. */
+const residualLength = (rows: Matrix, { w, ht }: Factors, half: number): number =>
+  euclidean(rows.flatMap((row, i) => row.map((value, j) => value - timesPowerOfTwo(dot(w[i] ?? [], ht[j] ?? []), 2 * half))));
 
 /** The factors of a table: #NUM! for a negative number, a count past min(rows, columns), or an answer past the
  *  largest number. The table is shifted by 4^-h to bring its largest entry into [1, 4), the floor by 2^-h with
@@ -158,7 +160,7 @@ export function nmfFit(rows: Matrix, count: number): NmfFit | SpreadsheetError {
   const fit = {
     w: shiftedMatrix(factors.w, half),
     ht: shiftedMatrix(factors.ht, half),
-    error: timesPowerOfTwo(residualLength(shifted, factors), 2 * half),
+    error: residualLength(rows, factors, half),
   };
   const finite = finiteOrNum([...fit.w, ...fit.ht, [fit.error]]);
   return isSpreadsheetErrorValue(finite) ? finite : fit;
