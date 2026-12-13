@@ -302,8 +302,8 @@ describe("constant groups and tied ranks", () => {
   });
 
   it("takes the mean rank difference from exact rank sums, where the mean ranks round to one double", () => {
-    // Mean ranks 262146 + 1/262144 and 262146 + 1/262145: the difference is 1/(262144 · 262145).
-    const shared = Array.from({ length: 262144 }, () => 0);
+    // Groups of 262144 and 262145 values: mean ranks 262146 + 1/262144 and 262146 + 1/262145, the difference 1/(262144 · 262145).
+    const shared = Array.from({ length: 262142 }, () => 0);
     const samples = [
       [...shared, -1, 2],
       [...shared, -2, 3, 0],
