@@ -28,7 +28,7 @@ export type FormulaValue = CellValue | CellArray;
 export interface SpreadsheetCell {
   /** A number, text or logical value; text starting with `=` is a formula. */
   v: StoredCellValue;
-  /** An Excel number format code such as `$#,##0.00`. A number in the cell is answered as its formatted text, unless the code is `General` or `skipFormatting` is set; text and logical values are not formatted. */
+  /** An Excel number format code such as `$#,##0.00`. A number in the cell is answered as its formatted text, unless the code is `General` or `skipFormatting` is set. Text is formatted only by a code with a text section (`@`), e.g. `@" kg"`; logical values are not formatted. */
   f?: string;
 }
 
@@ -60,7 +60,7 @@ export type RowHiding = "shown" | "hidden" | "filtered";
 export interface SheetData {
   /** The sheet's name, as formulas refer to it (`Data!A1`). */
   name: string;
-  /** The cells, row by row from A1; a missing row or cell is blank. */
+  /** The cells, row by row from A1. Every row up to the last must be present (`[]` for a blank row); a row may be shorter than others, its missing cells blank. */
   data: SourceCell[][];
   /** The Excel tables this sheet holds (tables.ts), which structured references such as `Sales[Amount]` name. */
   tables?: TableSpec[];

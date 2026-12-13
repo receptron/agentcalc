@@ -12,7 +12,7 @@ export type { CustomFunctionProblem, CustomFunctionSpec } from "./customFunction
 
 /** A workbook's functions, loaded: what could not be used and why, and the QuickJS memory to free when done. */
 export interface CustomFunctions {
-  /** The definitions that could not be loaded, and why; the rest are callable. */
+  /** The definitions that could not be loaded, and why. An entry not shaped like a {@link CustomFunctionSpec} (no `body`, say) is skipped without a problem. */
   readonly problems: readonly CustomFunctionProblem[];
   /** Frees the QuickJS memory the functions hold; call it once the calculations that use them are done. */
   dispose(): void;
@@ -48,9 +48,10 @@ export async function loadCustomFunctions(sheets: readonly { functions?: unknown
 
 /**
  * Runs `calculate` with `functions` callable from formulas: `calculateWith(functions, () => calculateWorkbook(sheets))`.
+ * `calculate` must calculate synchronously: the functions are callable only until it returns, so a calculation after an `await` in an async `calculate` answers `#NAME?` for them.
  *
  * @param functions - What {@link loadCustomFunctions} answered.
- * @param calculate - The calculation to run, such as a call of `calculateWorkbook`.
+ * @param calculate - The calculation to run synchronously, such as a call of `calculateWorkbook`.
  * @returns What `calculate` returns.
  * @throws TypeError when `functions` did not come from `loadCustomFunctions`.
  */

@@ -19,5 +19,19 @@
   "navigationLinks": {
     "GitHub": "https://github.com/receptron/agentcalc",
     "npm": "https://www.npmjs.com/package/agentcalc"
-  }
+  },
+  "requiredToBeDocumented": [
+    "Module",
+    "Namespace",
+    "Enum",
+    "EnumMember",
+    "Variable",
+    "Function",
+    "Class",
+    "Interface",
+    "Property",
+    "Method",
+    "Accessor",
+    "TypeAlias"
+  ]
 }

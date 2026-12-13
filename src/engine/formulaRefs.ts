@@ -119,7 +119,7 @@ export function rangeOrCellArea(ref: string): CellArea | null {
  * The position of an A1 address such as `B3` or `$C$10`.
  *
  * @param refStr - The address, upper case; `$` signs are ignored.
- * @returns The position, 0-based (`B3` is row 2, column 1), or null for anything else: a range, a sheet-qualified address, lower case.
+ * @returns The position, 0-based (`B3` is row 2, column 1), or null for a range, a sheet-qualified address or lower case. The row and column are not checked against the sheet's limits: `A0` answers row -1.
  */
 export function parseSingleCellRef(refStr: string): CellCoord | null {
   const parsed = parseA1Token(refStr.replace(/\$/g, ""));
