@@ -16,20 +16,23 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
   Hanson's NNLS active set with two-sided bounds.
   - Free the bound variable whose gradient points furthest into the box.
   - Solve the free variables' least squares (the SVD minimum-norm solution in `pseudo-inverse-math.ts`).
-  - Step back to the nearest bound while that solution leaves the box.
-  - Stop when no bound's gradient points in.
+  - When that solution lies in the box, take it as it is; otherwise step to the nearest bound and fix each variable
+    that meets it exactly on it. Neither a share that rounds to 1 nor x + (z − x) can be trusted to land on z.
+  - Stop when no bound's gradient points in, past a running bound on its rounding error (which scales with b and x).
   - Lawson and Hanson's test (the freed variable must move into the box) prevents cycling.
-  - The gradient tolerance is nnls's default, max(m, n)·‖A‖₁·ε.
-  - It solves in units where every column of A has norm 1, then maps x back; so neither the tolerance nor the SVD's
-    rank cut-off depends on how the columns happen to be scaled.
+  - It solves in units where each column of A is divided by a power of two near its largest entry, which is exact and
+    cannot overflow, then maps x back; so the SVD's rank cut-off does not depend on how the columns are scaled.
 - NNLS is the box 0..∞.
-- The arguments reuse LINPROG's readers: blank cells are 0, text is #VALUE!, and an error cell is the answer. Bounds read
-  as LINPROG's: blank, "inf"/"-inf" or ±1E+308 is no bound.
+- A and b reuse LINPROG's readers: blank cells are 0, text is #VALUE!, and an error cell is the answer. Bounds are one
+  row or one column, read keeping a reference's blank cells: blank, "-inf" for lower and "inf" for upper, or ±1E+308,
+  is no bound.
 
 ## Errors
 
 - A lower bound not strictly below its upper is #NUM!; scipy raises for it.
-- Sizes that disagree, an empty A, or a bound line that is neither one value nor one per x is #VALUE!.
+- Sizes that disagree, an empty A, a bound line that is neither one value nor one per x, or a bound table of several
+  rows and columns, is #VALUE!.
+- A finite bound that overflows when scaled, or an answer that is not finite, is #NUM!.
 - A search past its step budget is #NUM!. Each step lowers the residual, so the budget is never reached in practice.
 
 ## Tests

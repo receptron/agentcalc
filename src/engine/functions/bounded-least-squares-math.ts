@@ -28,8 +28,6 @@ interface BoxedProblem {
   b: number[];
   lower: number[];
   upper: number[];
-  /** A gradient entry this small is 0: scipy's nnls default, max(m, n)·‖A‖₁·ε. */
-  tolerance: number;
 }
 
 /** Outer steps allowed per variable before the search is #NUM!; each step lowers the residual, so this is ample. */
@@ -44,6 +42,14 @@ const descentOf = (problem: BoxedProblem, x: number[]): number[] => {
   const residual = residualOf(problem, x);
   return x.map((_, column) => problem.a.reduce((sum, row, at) => sum + (row[column] ?? 0) * (residual[at] ?? 0), 0));
 };
+
+/** A bound on the rounding in each entry of descentOf: max(m, n)·ε·Σᵢ |aᵢⱼ|·(Σₖ |aᵢₖ·xₖ| + |bᵢ|). A gradient entry
+ *  no larger is indistinguishable from 0. It scales with b and x, as a fixed tolerance would not. */
+function roundingNoise({ a, b }: BoxedProblem, x: number[]): number[] {
+  const rowSize = a.map((row, at) => row.reduce((sum, value, column) => sum + Math.abs(value * (x[column] ?? 0)), Math.abs(b[at] ?? 0)));
+  const factor = Math.max(a.length, x.length) * Number.EPSILON;
+  return x.map((_, column) => factor * a.reduce((sum, row, at) => sum + Math.abs(row[column] ?? 0) * (rowSize[at] ?? 0), 0));
+}
 
 /** Where each variable starts: on a finite bound (lower first), else free at 0. */
 function startingSet({ lower, upper }: BoxedProblem): ActiveSet {
@@ -64,7 +70,6 @@ function freeSolution(problem: BoxedProblem, { x, side }: ActiveSet, free: numbe
 
 const freeColumns = (side: Side[]): number[] => side.flatMap((place, at) => (place === "free" ? [at] : []));
 
-/** How far from x toward z every free variable stays in its box: 1 when all do, else the first bound's share. */
 interface Reach {
   /** The share of the way from x to z at which this variable meets the bound it heads for; ∞ when it never does. */
   share: number;
@@ -82,22 +87,29 @@ function reachOf({ lower, upper }: BoxedProblem, column: number, from: number, t
 const clampedTo = ({ lower, upper }: BoxedProblem, column: number, place: Side, value: number): number =>
   place === "lower" ? (lower[column] ?? value) : place === "upper" ? (upper[column] ?? value) : value;
 
-/** x moved toward z on the free variables as far as the box allows: all the way when z lies in it, else to the first
- *  bound met, where each variable that meets it is fixed exactly (rounding must not leave it a hair inside). The share
- *  moved is 1 when the step was whole. */
+const insideBox = ({ lower, upper }: BoxedProblem, column: number, value: number): boolean =>
+  value >= (lower[column] ?? -Infinity) && value <= (upper[column] ?? Infinity);
+
+/** x moved toward z on the free variables as far as the box allows. When z lies in the box, the step is whole and x
+ *  takes z itself: the share is not trusted for that, since it can round to 1 short of a bound, and x + (z − x)
+ *  loses z's digits to cancellation. Otherwise x moves to the first bound met, and each variable that meets it is
+ *  fixed exactly on it, as rounding must not leave it a hair inside. */
 function steppedSet(problem: BoxedProblem, { x, side }: ActiveSet, free: number[], z: number[]): { set: ActiveSet; whole: boolean } {
+  if (free.every((column, at) => insideBox(problem, column, z[at] ?? 0))) {
+    return { set: { x: x.map((value, column) => (free.includes(column) ? (z[free.indexOf(column)] ?? value) : value)), side }, whole: true };
+  }
   const reaches = free.map((column, at) => reachOf(problem, column, x[column] ?? 0, z[at] ?? 0));
   const share = Math.min(1, ...reaches.map((reach) => reach.share));
   const placed = side.map((place, column): Side => {
     const reach = reaches[free.indexOf(column)];
-    return reach !== undefined && share < 1 && reach.share <= share ? reach.toward : place;
+    return reach !== undefined && reach.share <= share ? reach.toward : place;
   });
   const moved = x.map((value, column) => {
     const at = free.indexOf(column);
     const target = at < 0 ? value : value + share * ((z[at] ?? value) - value);
     return clampedTo(problem, column, placed[column] ?? "free", target);
   });
-  return { set: { x: moved, side: placed }, whole: share === 1 };
+  return { set: { x: moved, side: placed }, whole: false };
 }
 
 /** Solve the free variables, stepping back to a bound until their solution lies in the box. */
@@ -116,13 +128,13 @@ function settled(problem: BoxedProblem, start: ActiveSet): ActiveSet | Spreadshe
 
 /** The bound variable whose gradient points furthest into the box, not one in `tried`; −1 when none does. */
 function enteringVariable(problem: BoxedProblem, { x, side }: ActiveSet, tried: Set<number>): number {
-  const descent = descentOf(problem, x);
+  const [descent, noise] = [descentOf(problem, x), roundingNoise(problem, x)];
   const pull = (column: number): number => {
     const place = side[column];
     const into = place === "lower" ? (descent[column] ?? 0) : place === "upper" ? -(descent[column] ?? 0) : 0;
-    return tried.has(column) ? 0 : into;
+    return tried.has(column) || into <= (noise[column] ?? 0) ? 0 : into;
   };
-  return side.reduce((best, _, column) => (pull(column) > problem.tolerance && pull(column) > pull(best) ? column : best), -1);
+  return side.reduce((best, _, column) => (pull(column) > 0 && pull(column) > pull(best) ? column : best), -1);
 }
 
 /** Whether freeing `column` moves it into the box: Lawson and Hanson's test, without which rounding can cycle. */
@@ -154,29 +166,39 @@ function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
   return NUM_ERROR;
 }
 
-/** scipy's nnls tolerance on a gradient entry: max(m, n)·‖A‖₁·ε, ‖A‖₁ the largest column sum of |A|. */
-function gradientTolerance(a: Matrix, width: number): number {
-  const columnSums = Array.from({ length: width }, (_, column) => a.reduce((sum, row) => sum + Math.abs(row[column] ?? 0), 0));
-  return Math.max(a.length, width) * Math.max(0, ...columnSums) * Number.EPSILON;
+/** ‖values‖ without spreading them into one call, which overflows the stack on a long column. */
+const euclideanNorm = (values: readonly number[]): number => values.reduce((norm, value) => Math.hypot(norm, value), 0);
+
+/** Each column's power of two at or below its largest |entry|, 1 for a zero column. Dividing by it is exact, leaves
+ *  every entry in [1, 2) at the column's largest, and so makes the SVD's rank cut-off blind to column scale. */
+function columnScales(a: Matrix, width: number): number[] {
+  const largest = (column: number): number => a.reduce((most, row) => Math.max(most, Math.abs(row[column] ?? 0)), 0);
+  return Array.from({ length: width }, (_, column) => (largest(column) > 0 ? 2 ** Math.floor(Math.log2(largest(column))) : 1));
 }
 
-/** min ‖A·x − b‖ over lower ≤ x ≤ upper: x and the residual norm. A lower bound not below its upper, or a value
- *  that is not finite, is #NUM!, as scipy refuses them. */
+/** The problem in scaled units, y = scale·x. A bound that overflows on scaling becomes no bound; the answer's own
+ *  box check below catches the case where it would have held x back. */
+function scaledProblem(a: Matrix, b: number[], lower: number[], upper: number[]): { problem: BoxedProblem; scales: number[] } {
+  const scales = columnScales(a, lower.length);
+  const scaledBound = (bounds: number[]): number[] => bounds.map((value, column) => value * (scales[column] ?? 1));
+  return {
+    problem: { a: a.map((row) => row.map((value, column) => value / (scales[column] ?? 1))), b, lower: scaledBound(lower), upper: scaledBound(upper) },
+    scales,
+  };
+}
+
+/** min ‖A·x − b‖ over lower ≤ x ≤ upper: x and the residual norm. A lower bound not below its upper, a value that
+ *  is not finite, or an answer that leaves the box or the number range is #NUM!. A bound dropped by overflow that
+ *  does not bind is harmless: a minimiser of the looser problem that lies in the box minimises over the box. */
 export function boundedLeastSquares(a: Matrix, b: number[], lower: number[], upper: number[]): BoundedFit | SpreadsheetError {
   if (lower.some((low, at) => !(low < (upper[at] ?? Number.NaN)))) return NUM_ERROR;
   if (![...a.flat(), ...b].every(Number.isFinite)) return NUM_ERROR;
-  const scales = columnScales(a, lower.length);
-  const scaledA = a.map((row) => row.map((value, column) => value / (scales[column] ?? 1)));
-  const scaledBound = (bounds: number[]): number[] => bounds.map((value, column) => value * (scales[column] ?? 1));
-  const scaled = { a: scaledA, b, lower: scaledBound(lower), upper: scaledBound(upper), tolerance: gradientTolerance(scaledA, lower.length) };
-  const optimum = optimalSet(scaled);
+  const scaled = scaledProblem(a, b, lower, upper);
+  const optimum = optimalSet(scaled.problem);
   if (isSpreadsheetErrorValue(optimum)) return optimum;
-  const x = optimum.x.map((value, column) => clampedTo({ ...scaled, lower, upper }, column, optimum.side[column] ?? "free", value / (scales[column] ?? 1)));
-  return { x, residualNorm: Math.hypot(...residualOf(scaled, optimum.x)) };
-}
-
-/** Each column's Euclidean norm, 1 for a zero column. Solving in units where every column has norm 1 makes the
- *  gradient tolerance and the SVD's rank cut-off blind to how the columns happen to be scaled. */
-function columnScales(a: Matrix, width: number): number[] {
-  return Array.from({ length: width }, (_, column) => Math.hypot(...a.map((row) => row[column] ?? 0)) || 1);
+  const original = { ...scaled.problem, lower, upper };
+  const x = optimum.x.map((value, column) => clampedTo(original, column, optimum.side[column] ?? "free", value / (scaled.scales[column] ?? 1)));
+  const residualNorm = euclideanNorm(residualOf(scaled.problem, optimum.x));
+  const inBox = x.every((value, at) => Number.isFinite(value) && value >= (lower[at] ?? -Infinity) && value <= (upper[at] ?? Infinity));
+  return inBox && Number.isFinite(residualNorm) ? { x, residualNorm } : NUM_ERROR;
 }

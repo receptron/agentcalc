@@ -52,9 +52,11 @@ function checkReference(each: ReferenceCase): void {
 
 describe("NNLS and LSQ.LINEAR against scipy 1.18.1", () => {
   cases.forEach((each) => it(each.label, () => checkReference(each)));
-  it("holds unique and rank-deficient cases of both functions", () => {
-    assert.ok(cases.some((each) => each.unique) && cases.some((each) => !each.unique));
-    assert.ok(cases.some((each) => each.formula.startsWith("=NNLS")) && cases.some((each) => each.formula.startsWith("=LSQ.LINEAR")));
+  it("holds unique and rank-deficient cases of each function", () => {
+    ["=NNLS", "=LSQ.LINEAR"].forEach((name) => {
+      const ofName = cases.filter((each) => each.formula.startsWith(`${name}(`));
+      assert.ok(ofName.some((each) => each.unique) && ofName.some((each) => !each.unique), name);
+    });
   });
 });
 
@@ -65,10 +67,17 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
     assert.deepEqual(spilled('=LSQ.LINEAR({2,0;0,3}, {4;9}, , {"inf",1})'), [2, 1, 6]);
   });
 
+  it("read a referenced blank bound cell as no bound, not as 0", () => {
+    assert.deepEqual(spilled("=LSQ.LINEAR(1, -2, A1)"), [-2, 0]);
+    assert.deepEqual(spilled("=LSQ.LINEAR(1, 2, , A1)"), [2, 0]);
+    assert.deepEqual(spilledBeside("=LSQ.LINEAR({1,0;0,1}, {-2;-3}, A1:A2)", [[""], [""]]).flat(), [-2, -3, 0]);
+  });
+
   it("answer #VALUE! when sizes disagree or a cell is text, and an error cell's own error", () => {
     assert.equal(formulaValue("=NNLS({1,2;3,4}, {1;2;3})"), VALUE_ERROR.code);
     assert.equal(formulaValue('=NNLS({1,"a";3,4}, {1;2})'), VALUE_ERROR.code);
     assert.equal(formulaValue("=LSQ.LINEAR({1,2;3,4}, {1;2}, {0,0,0})"), VALUE_ERROR.code);
+    assert.equal(formulaValue("=LSQ.LINEAR({1,1,1,1}, 1, {1,2;3,4})"), VALUE_ERROR.code);
     assert.deepEqual(
       spilledBeside("=NNLS(A1:B2, C1:C2)", [
         [1, 2, 1],
@@ -82,6 +91,40 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
     // Its gradient, 1E-16, is below a tolerance taken from the unscaled columns, so the solver must not use one.
     assert.deepEqual(spilled("=NNLS({1,0;0,1E-16}, {0;1})"), [0, 1e16, 0]);
     assert.deepEqual(spilled("=LSQ.LINEAR({1,0;0,1E-16}, {0;1}, 0)"), [0, 1e16, 0]);
+  });
+
+  it("take the free solution itself when it lies in the box, not a step that rounds to it", () => {
+    // From -1E20, the share of the way to the upper bound -1 rounds to 1, and -1E20 + (2 + 1E20) cancels to 0.
+    assert.deepEqual(spilled("=LSQ.LINEAR(1, 2, -1E20, -1)"), [-1, 3]);
+    assert.deepEqual(spilled("=LSQ.LINEAR(1, 2, -1E20, 10)"), [2, 0]);
+  });
+
+  it("free a variable whose gradient is small only because b is small", () => {
+    const [x, residual] = spilled("=NNLS(1E-30, 1E-16)");
+    assert.ok(near(x ?? 0, 1e14) && residual === 0, `${String(x)} ${String(residual)}`);
+    assert.deepEqual(boundedLeastSquares([[1e20]], [1e-16], [0], [Infinity]), { x: [1e-36], residualNorm: 0 });
+  });
+
+  it("scale columns near the top of the number range without overflow, else answer #NUM!", () => {
+    assert.deepEqual(spilled("=NNLS({1E308;1E308;1E308;1E308}, {1;1;1;1})"), [1e-308, 0]);
+    // Scaled by its column, the bound 2 overflows; it binds, so the answer leaves the box and is #NUM!.
+    assert.equal(boundedLeastSquares([[1e308]], [1.7e308], [2], [3]), NUM_ERROR);
+    // x1 ≥ -2.5 overflows and is dropped while x2's bounds stay; the looser problem pulls x1 past -2.5 and to ±∞.
+    const top = 2 ** 1023;
+    assert.equal(boundedLeastSquares([[top, 1.99 * top]], [0], [-2.5, 1.9], [Infinity, 1.95]), NUM_ERROR);
+    // Bounds of ±3 overflow the same way, but x = 1 lies within them, so it is the answer.
+    assert.deepEqual(boundedLeastSquares([[1e308]], [1e308], [-3], [3]), { x: [1], residualNorm: 0 });
+  });
+
+  it("solve a column too long to spread into one call", () => {
+    const rows = 150_000;
+    const fit = boundedLeastSquares(
+      Array.from({ length: rows }, () => [1]),
+      Array.from({ length: rows }, () => 1),
+      [0],
+      [Infinity],
+    );
+    assert.ok(!isSpreadsheetErrorValue(fit) && near(fit.x[0], 1), JSON.stringify(fit));
   });
 
   it("stops a variable exactly on the bound it meets, which rounding would leave a hair inside", () => {
