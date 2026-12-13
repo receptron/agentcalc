@@ -2,7 +2,7 @@
   "version": 1,
   "tool": "ever-better",
   "phase": "drain",
-  "updatedAt": "2026-12-13T13:08:19.718Z",
+  "updatedAt": "2026-12-13T13:25:39.347Z",
   "frozenAt": "2026-12-13T11:28:45.014Z",
   "diagnosedAt": null,
   "diagnosedCommit": null,
@@ -19,9 +19,9 @@
       "status": "draining"
     },
     "max-params": {
-      "baseline": 3,
-      "current": 3,
-      "status": "draining"
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
     },
     "@typescript-eslint/no-misused-promises": {
       "baseline": 72,
@@ -52,7 +52,7 @@
   "counters": {
     "eslint:warnings": {
       "baseline": 64,
-      "current": 64
+      "current": 63
     }
   },
   "log": [
@@ -95,6 +95,13 @@
       "rule": "max-depth",
       "commit": "e255f7a43775d6994c90e6f876ef01f8a9495180",
       "at": "2026-12-13T13:08:19.717Z"
+    },
+    {
+      "kind": "drained",
+      "text": "3 violations: geodesic omegaDifference takes the Pair, largeShapeBeta addOrder takes ShapeTerms, runTest's context+tolerance an options object; 0 mismatches over 60k generated inputs per module, test:functions output identical",
+      "rule": "max-params",
+      "commit": "bb13e15b948f5c4ec40729ce6374acc8c5b16e2c",
+      "at": "2026-12-13T13:25:39.337Z"
     }
   ]
 }

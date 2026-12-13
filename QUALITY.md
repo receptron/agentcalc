@@ -8,7 +8,7 @@ Maintained by [ever-better](https://github.com/isamu/ever-better). Numbers are r
 
 - Phase: **drain**
 - Frozen: 2026-12-13T11:28:45.014Z
-- Open violations: **244**
+- Open violations: **241**
 - Rules improved since the ceiling: **0**
 - Everything is at or below its ceiling.
 
@@ -19,8 +19,7 @@ Top to bottom. An unattended run works this list and nothing else.
 - [ ] **P0 diagnose** — not yet run
 - [ ] **P1 bootstrap** — nothing missing
 - [x] **P2 freeze** — frozen 2026-12-13T11:28:45.014Z
-- [ ] **P3 drain** — 244 violations across 5 rules
-  - [ ] `max-params` — 3 left
+- [ ] **P3 drain** — 241 violations across 4 rules
   - [ ] `complexity` — 4 left
   - [ ] `@typescript-eslint/no-base-to-string` — 23 left
   - [ ] `@typescript-eslint/no-misused-promises` — 72 left
@@ -44,13 +43,12 @@ Ceiling is the count at the last freeze. It may fall and must never rise.
 | `@typescript-eslint/no-misused-promises` | 72 | 72 | 0 | draining |
 | `@typescript-eslint/no-base-to-string` | 23 | 23 | 0 | draining |
 | `complexity` | 4 | 4 | 0 | draining |
-| `max-params` | 3 | 3 | 0 | draining |
 
 ## Other counters
 
 | Counter | Ceiling | Now |
 | --- | ---: | ---: |
-| eslint:warnings | 64 | 64 |
+| eslint:warnings | 64 | 63 |
 
 ## Outstanding
 
@@ -60,6 +58,7 @@ Nothing outstanding.
 
 | Date | Commit | Kind | Rule | What |
 | --- | --- | --- | --- | --- |
+| 2026-12-13 | bb13e15b | drained | max-params | 3 violations: geodesic omegaDifference takes the Pair, largeShapeBeta addOrder takes ShapeTerms, runTest's context+tolerance an options object; 0 mismatches over 60k generated inputs per module, test:functions output identical |
 | 2026-12-13 | e255f7a4 | drained | max-depth | 2 violations, both in the fixture runner's first-differences scan; moved verbatim into firstDifferences.ts with a test; differential check over generated grids found no mismatch |
 | 2026-12-13 | 4e707b68 | drained | @typescript-eslint/consistent-type-definitions | 2 violations, both object shapes in tests; eslint --fix; emitted JS identical |
 | 2026-12-13 | 922a9558 | drained | @typescript-eslint/no-floating-promises | 1 violation; describeRecordedCases returned describe()'s promise to a top-level caller that dropped it — now returns void, no behaviour change |
