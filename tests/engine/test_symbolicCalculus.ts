@@ -254,18 +254,30 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
     });
   });
 
+  /** Each coefficient within SERIES_ROUNDING of the reference relative to itself, so a missing tiny one fails. */
+  const relativelyNear = (actual: readonly number[], expected: readonly number[]): boolean =>
+    actual.length === expected.length &&
+    actual.every((value, k) => Math.abs(value - (expected[k] ?? Number.NaN)) <= SERIES_ROUNDING * Math.abs(expected[k] ?? 0));
+
   it("stays finite where sinh and cosh overflow, and keeps the derivatives of a start that rounds to ±1", () => {
     assert.deepEqual(tanhSeries([Math.exp(10), 1, 0, 0]), [1, 0, 0, 0]);
     assert.deepEqual(tanhSeries([-800, 2, 3, 0]), [-1, 0, 0, 0]);
     assert.deepEqual(tanhSeries([Number.POSITIVE_INFINITY, 0, 0]), [1, 0, 0]);
     assert.deepEqual(tanhSeries([]), []);
-    // mpmath at 60 digits: tanh(20 + 1e9·x) = 1 − ε + 1.69934170211663558e-8·x − 16.9934170211663557·x² …
-    assert.ok(near(tanhSeries([20, 1e9, 0]), [1, 1.69934170211663558e-8, -16.9934170211663557]));
+    // References: the exact recurrence run at 1200 digits in mpmath.
+    assert.ok(relativelyNear(tanhSeries([20, 1e9, 0]), [1, 1.69934170211663558e-8, -16.9934170211663557]));
     assert.deepEqual(tanhSeries([1000, 0, 1e308]), [1, 0, 0]);
     assert.deepEqual(tanhSeries([0, 0, 1e308]), [0, 0, 1e308]);
-    // The exact recurrence at 1200 digits (mpmath): sech²(400) is below double range, the coefficients it scales are not.
-    assert.ok(near(tanhSeries([400, 1e180, 0]), [1, 1.46714983367107489e-167, -14671498336710.7489]));
-    assert.ok(near(tanhSeries([-400, 1e180, 0]), [-1, 1.46714983367107489e-167, 14671498336710.7489]));
+    assert.ok(relativelyNear(tanhSeries([0, 6e102, 0, 0]).slice(1), [6e102, 0, -7.2e307]));
+    // Past sech²'s range, with terms that are past double range on the way.
+    assert.ok(relativelyNear(tanhSeries([400, 1e180, 0]), [1, 1.46714983367107489e-167, -14671498336710.7489]));
+    assert.ok(relativelyNear(tanhSeries([-400, 1e180, 0]), [-1, 1.46714983367107489e-167, 14671498336710.7489]));
+    assert.ok(
+      relativelyNear(
+        tanhSeries([400, 0, 1e300, 1e100, 0, 0]),
+        [1, 0, 1.46714983367107489e-47, 1.46714983367107489e-247, -1.46714983367107489e253, -2.93429966734214977e53],
+      ),
+    );
     assert.ok(!tanhSeries([400, Number.POSITIVE_INFINITY]).every(Number.isFinite));
     const unknownStart = tanhSeries([Number.NaN, 1]);
     assert.ok(unknownStart.length === 2 && unknownStart.every(Number.isNaN));

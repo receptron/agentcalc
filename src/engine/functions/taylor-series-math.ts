@@ -6,6 +6,8 @@
  * power of 0), which the caller answers as #NUM!. Pure.
  */
 
+import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
+
 export type Series = readonly number[];
 
 const indices = (length: number): number[] => Array.from({ length }, (_, k) => k);
@@ -108,29 +110,19 @@ const logSechSquared = (x: number): number => Math.log(4) - 2 * Math.abs(x) - 2 
 
 const SMALLEST_NORMAL = 2 ** -1022;
 
-/** c·s^j as sign·e^(ln|c| + j·ln s), finite where s^j alone would overflow or underflow; never −0. */
-const scaledCoefficient = (coefficient: number, j: number, logScale: number): number => {
-  const magnitude = coefficient === 0 ? 0 : Math.exp(Math.log(Math.abs(coefficient)) + j * logScale);
-  return magnitude === 0 ? 0 : Math.sign(coefficient) * magnitude;
-};
-
 /**
  * tanh's series once sech²(a₀) is below double range: t_k = sech²(a₀)·τ_k, where τ runs the recurrence with
- * u₀ = 1 and without the products of two t_k (sech⁴, below range too), in x scaled by A = max |a_j|^{1/j} so
- * τ stays in range; t_k is then formed in logs.
+ * u₀ = 1 and without the products of two t_k (sech⁴, below range too), in signed logs so no term leaves range.
  */
 function saturatedTanhSeries(a: Series): Series {
   const sign = Math.sign(at(a, 0));
-  const reach = Math.max(0, ...a.slice(1).map((coefficient, i) => Math.abs(coefficient) ** (1 / (i + 1))));
-  if (reach === 0) return a.map((_, k) => (k === 0 ? sign : 0));
-  const logReach = Math.log(reach);
-  const scaled = a.map((coefficient, j) => scaledCoefficient(coefficient, j, -logReach));
-  const tau = indices(a.length).reduce<number[]>((sofar, k) => {
-    const u = (m: number): number => (m === 0 ? 1 : -2 * sign * at(sofar, m));
-    return [...sofar, k === 0 ? 0 : sum(1, k, (j) => at(scaled, j) * u(k - j) * (j / k))];
+  const tau = indices(a.length).reduce<SignedLog[]>((sofar, k) => {
+    const u = (m: number): SignedLog => (m === 0 ? toSignedLog(1) : signedLogTimes(toSignedLog(-2 * sign), sofar[m] ?? ZERO_LOG));
+    const terms = indices(k).map((i) => signedLogTimes(toSignedLog(at(a, i + 1) * ((i + 1) / k)), u(k - i - 1)));
+    return [...sofar, k === 0 ? ZERO_LOG : signedLogSum(terms)];
   }, []);
-  const logSlope = logSechSquared(at(a, 0));
-  return tau.map((value, k) => (k === 0 ? sign : scaledCoefficient(value, k, logSlope / k + logReach)));
+  const slope: SignedLog = { sign: 1, log: logSechSquared(at(a, 0)) };
+  return tau.map((value, k) => (k === 0 ? sign : fromSignedLog(signedLogTimes(slope, value))));
 }
 
 /** tanh(a) by t′ = u·a′ with u = 1 − t²: t_k = Σ (j/k) a_j u_{k−j}; finite wherever tanh is, unlike sinh/cosh. */
@@ -140,7 +132,7 @@ export function tanhSeries(a: Series): Series {
   return indices(a.length).reduce<number[]>((tanh, k) => {
     if (k === 0) return [Math.tanh(at(a, 0))];
     const u = (m: number): number => (m === 0 ? startSlope : -sum(0, m, (i) => at(tanh, i) * at(tanh, m - i)));
-    return [...tanh, sum(1, k, (j) => at(a, j) * u(k - j) * (j / k))];
+    return [...tanh, sum(1, k, (j) => at(a, j) * (j / k) * u(k - j))];
   }, []);
 }
 
