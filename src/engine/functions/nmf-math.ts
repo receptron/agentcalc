@@ -2,7 +2,7 @@
  * NMF: a non-negative table X ≈ W·H with W and H non-negative, as scikit-learn's NMF(init="nndsvd",
  * solver="cd") fits it: NNDSVD's start from the thin SVD (exact here, where scikit-learn's randomized SVD is
  * exact only for small tables), then coordinate descent on W and H in turn until the projected gradient's
- * violation falls to a share of the first sweep's. A table whose largest entry passes 2^600 is worked shifted
+ * violation falls to a share of the first sweep's. A table whose largest entry reaches 2^602 is worked shifted
  * down by a power of four, so that no product overflows, and shifted back.
  */
 
@@ -157,9 +157,9 @@ const residualLength = (rows: Matrix, shifted: Matrix, { w, ht }: Factors, half:
   euclidean(rows.flatMap((row, i) => row.map((value, j) => residualEntry(value, shifted[i]?.[j] ?? 0, dot(w[i] ?? [], ht[j] ?? []), half))));
 
 /** The factors of a table: #NUM! for a negative number, a count past min(rows, columns), or an answer past the
- *  largest number. A table whose largest entry passes 2^600 is shifted down by 4^-h (just enough), the start floor
- *  by 2^-h with it, and W and H shifted back by 2^h: every step of the descent scales exactly. Smaller tables are
- *  worked as given, as scikit-learn works them. */
+ *  largest number. A table whose largest entry reaches 2^602 is shifted down by 4^-h, bringing it into [2^600, 2^602),
+ *  the start floor by 2^-h with it, and W and H shifted back by 2^h: every step of the descent scales exactly, but a
+ *  factor entry below 2^(h - 1074) is lost to the shift. Smaller tables are worked as given, as scikit-learn works them. */
 export function nmfFit(rows: Matrix, count: number): NmfFit | SpreadsheetError {
   if (rows.some((row) => row.some((value) => value < 0))) return NUM_ERROR;
   if (count < 1 || count > Math.min(rows.length, rows[0]?.length ?? 0)) return NUM_ERROR;
