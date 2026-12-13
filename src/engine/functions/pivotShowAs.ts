@@ -5,7 +5,8 @@
  * pivot tables of a sheet are drawn through it. The rules live in pivotShowAsTable.ts and pivotBaseShowAs.ts.
  */
 
-import { functionRegistry, numberArgumentAt, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, numberOrError, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { EMPTY_ARGUMENT_NUMBER, isWrittenEmpty } from "../emptyArgumentNumber";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { isSoleReference } from "../spillCandidate";
@@ -23,9 +24,9 @@ const ITEM_AT = 7;
 /** The least each count may be: row_fields, col_fields, value_fields, then value (1-based). */
 const COUNT_LEAST = [1, 0, 1, 1] as const;
 
-/** The arguments after the pivot as written, none of them an error. */
+/** The arguments after the pivot as written, none of them an error; a count not read as a number is its #VALUE!. */
 interface ArgumentsRead {
-  counts: number[];
+  counts: (number | SpreadsheetError)[];
   showAs: CellValue;
   field: CellValue;
   item: BaseItemChoice | null;
@@ -40,25 +41,33 @@ function baseItemOf(args: string[], context: FunctionContext): BaseItemChoice | 
   return item === RELATIVE_BASE_ITEMS[1] ? { kind: "next" } : { kind: "item", item };
 }
 
+/** A count as written: 0 when written empty, else its value, read as a number only once no argument is an error. */
+function countWritten(args: string[], context: FunctionContext, index: number): CellValue {
+  const arg = requiredArg(context, args, index);
+  return isWrittenEmpty(arg) ? EMPTY_ARGUMENT_NUMBER : context.evaluateFormula(arg);
+}
+
 /** Every argument after the pivot, or the first that is an error: an error is answered before any argument is judged. */
 function argumentsRead(args: string[], context: FunctionContext): ArgumentsRead | SpreadsheetError {
-  const counts = COUNT_LEAST.map((_, place) => numberArgumentAt(context, args, COUNTS_AT + place));
+  const written = COUNT_LEAST.map((_, place) => countWritten(args, context, COUNTS_AT + place));
   const showAs = context.evaluateFormula(args[SHOW_AS_AT] ?? "");
   const field: CellValue = context.evaluateFormula(args[FIELD_AT] ?? "");
   const item = baseItemOf(args, context);
-  const failed = [...counts, showAs, field, item].find(isSpreadsheetErrorValue);
+  const failed = [...written, showAs, field, item].find(isSpreadsheetErrorValue);
   if (failed !== undefined) return failed;
-  const numbers = counts.filter((count): count is number => !isSpreadsheetErrorValue(count));
-  return isSpreadsheetErrorValue(item) ? item : { counts: numbers, showAs, field, item };
+  const counts = written.map((value) => numberOrError(value, context));
+  return isSpreadsheetErrorValue(item) ? item : { counts, showAs, field, item };
 }
 
-const isCount = (count: number, place: number): boolean => Number.isInteger(count) && count >= (COUNT_LEAST[place] ?? 1);
+const isCount = (count: number | SpreadsheetError, place: number): count is number =>
+  typeof count === "number" && Number.isInteger(count) && count >= (COUNT_LEAST[place] ?? 1);
 
 /** The pivot's shape and what to show, or #VALUE! for a count, a show_as or a missing base_item that is no such thing. */
 function shapeAndRequest(read: ArgumentsRead): { shape: DrawnShape; request: ShowAsRequest } | SpreadsheetError {
-  const [rowFields = 0, columnFields = 0, valueFields = 0, value = 0] = read.counts;
+  const counts = read.counts.filter(isCount);
+  const [rowFields = 0, columnFields = 0, valueFields = 0, value = 0] = counts;
   const { showAs, field, item } = read;
-  if (!read.counts.every(isCount) || !isBaseShowValuesAs(showAs)) return VALUE_ERROR;
+  if (counts.length !== read.counts.length || !isBaseShowValuesAs(showAs)) return VALUE_ERROR;
   if (item === null && showAs !== "runningTotalIn") return VALUE_ERROR;
   return { shape: { rowFields, columnFields, valueFields }, request: { value, showAs, field, item } };
 }

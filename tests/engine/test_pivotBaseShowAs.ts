@@ -100,7 +100,7 @@ describe("drawnPivot", () => {
 
   it("reads PIVOTBY over no rows, its column key rows folded away, as grand totals with no column field names", () => {
     const table: CellValue[][] = [
-      ["#N/A", "#N/A"],
+      [NA_ERROR, NA_ERROR],
       ["Region", "Sales"],
       ["Total", ""],
     ];
@@ -112,6 +112,7 @@ describe("drawnPivot", () => {
       columnNames: null,
     });
     assert.equal(drawnPivot(table.slice(0, 2), { rowFields: 1, columnFields: 1, valueFields: 1 }), null);
+    assert.equal(drawnPivot([["#N/A", "#N/A"], ...table.slice(1)], { rowFields: 1, columnFields: 1, valueFields: 1 }), null);
   });
 });
 

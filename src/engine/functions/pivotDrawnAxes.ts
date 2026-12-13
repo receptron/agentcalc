@@ -7,7 +7,7 @@
  */
 
 import type { CellArray, CellValue } from "../types";
-import { errorCodeOf } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR } from "../spreadsheet-errors";
 import { cellIdentity } from "./array-functions-math";
 
 /** A node of a drawn axis: how many of its fields' keys it fixes (0 the grand total), and those keys. */
@@ -67,7 +67,7 @@ const FOLDED_EMPTY_HEADER_ROWS = 2;
 const FOLDED_EMPTY_HEIGHT = FOLDED_EMPTY_HEADER_ROWS + 1;
 
 const isFoldedEmptyHeader = (row: readonly CellValue[] | undefined, width: number): boolean =>
-  row !== undefined && row.length === width && row.every((cell) => errorCodeOf(cell) === "#N/A");
+  row !== undefined && row.length === width && row.every((cell) => isSpreadsheetErrorValue(cell) && cell.code === NA_ERROR.code);
 
 const isFoldedEmpty = (table: CellArray, shape: DrawnShape): boolean =>
   shape.columnFields > 0 &&

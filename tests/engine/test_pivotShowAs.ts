@@ -61,10 +61,8 @@ const REFERENCED_ROWS: (string | number)[][] = [
 ];
 
 // A pivot drawn at E1 and the formula at J1, so the formula reads the pivot through a reference.
-function shownFromReferencedPivot(formula: string): CellValue[][] {
-  const data = REFERENCED_ROWS.map((row, r) =>
-    [...row, "", r === 0 ? "=PIVOTBY(A1:A4,B1:B4,C1:C4,SUM,3,1,,1)" : "", "", "", "", "", r === 0 ? formula : ""].map((v) => ({ v })),
-  );
+function shownFromReferencedPivot(formula: string, rows = REFERENCED_ROWS, pivot = "=PIVOTBY(A1:A4,B1:B4,C1:C4,SUM,3,1,,1)"): CellValue[][] {
+  const data = rows.map((row, r) => [...row, "", r === 0 ? pivot : "", "", "", "", "", r === 0 ? formula : ""].map((v) => ({ v })));
   const [calculated] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
   return (calculated?.data ?? []).map((row) => row.slice(9));
 }
@@ -95,6 +93,8 @@ const ERROR_ARGUMENT_ANSWERS: [string, string][] = [
   [`=PIVOTSHOWAS(${GROUP_BY},1,0,1,0,"differenceFrom","Month",1/0)`, "#DIV/0!"],
   [`=PIVOTSHOWAS(${GROUP_BY},0,-1,1.5,0,"percentOfRowTotal","Month",NA())`, "#N/A"],
   [`=PIVOTSHOWAS(${GROUP_BY},0,0,1,NA(),"runningTotalIn","Month")`, "#N/A"],
+  [`=PIVOTSHOWAS(${GROUP_BY},"x",0,1,1,"differenceFrom","Month",NA())`, "#N/A"],
+  [`=PIVOTSHOWAS(${GROUP_BY},1,"x",1,"y","runningTotalIn",1/0)`, "#DIV/0!"],
 ];
 
 const answerOf = (formula: string): CellValue => spilledBeside(formula, SOURCE)[0]?.[0] ?? "";
@@ -154,19 +154,20 @@ describe("PIVOTSHOWAS arguments", () => {
         ["合計", ""],
       ]),
     );
+    const throughReference = shownFromReferencedPivot('=PIVOTSHOWAS(E1#,1,1,1,1,"runningTotalIn","R")', headerOnly, `=${empty}`);
+    assert.deepEqual(codesOrCells(throughReference.slice(0, 3).map((row) => row.slice(0, 2))), [
+      ["#N/A", "#N/A"],
+      ["R", "V"],
+      ["合計", ""],
+    ]);
   });
 
-  it("does not take a three-row GROUPBY for an empty PIVOTBY", () => {
+  it("does not take a three-row GROUPBY for an empty PIVOTBY, its headers even text spelling #N/A", () => {
     const formula = '=PIVOTSHOWAS(GROUPBY(A1:A2,B1:B2,SUM,3,1),1,1,1,1,"runningTotalIn","bogus")';
-    assert.equal(
-      errorCodeOf(
-        spilledBeside(formula, [
-          ["R", "V"],
-          ["r", 3],
-        ])[0]?.[0] ?? "",
-      ),
-      "#VALUE!",
-    );
+    [
+      ["R", "V"],
+      ['="#N/A"', '="#N/A"'],
+    ].forEach((header) => assert.equal(errorCodeOf(spilledBeside(formula, [header, ["r", 3]])[0]?.[0] ?? ""), "#VALUE!", header.join()));
   });
 
   it("takes a base item that is the same cell before one that is a number's text", () => {
