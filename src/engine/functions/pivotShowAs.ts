@@ -7,7 +7,8 @@
 
 import { functionRegistry, numberArgumentAt, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import type { CellValue } from "../types";
+import type { CellArray, CellValue } from "../types";
+import { isSoleReference } from "../spillCandidate";
 import { RELATIVE_BASE_ITEMS } from "../pivotSpec";
 import { isBaseShowValuesAs } from "../pivotOptions";
 import { isLeftOut, tableArgKeepingBlanks } from "./table-args";
@@ -61,9 +62,15 @@ function requestOf(args: string[], context: FunctionContext): ShowAsRequest | Sp
   return item === null && showAs !== "runningTotalIn" ? VALUE_ERROR : { value, showAs, field, item };
 }
 
+/** The pivot argument with its blank cells kept: a reference's (`E1#`, `E1:H7`) as the range holds them, a call's as it answers them. */
+function pivotArgument(args: string[], context: FunctionContext): CellArray {
+  const arg = (args[0] ?? "").trim();
+  return isSoleReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArgKeepingBlanks(args, context, 0);
+}
+
 // PIVOTSHOWAS(pivot, row_fields, col_fields, value_fields, value, show_as, base_field, [base_item])
 const pivotShowAsHandler: FunctionHandler = (args, context) => {
-  const table = tableArgKeepingBlanks(args, context, 0);
+  const table = pivotArgument(args, context);
   const corner = table[0]?.[0];
   if (table.length === 1 && (table[0]?.length ?? 0) === 1 && isSpreadsheetErrorValue(corner)) return corner;
   const shape = shapeOf(args, context);

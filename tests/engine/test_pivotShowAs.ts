@@ -9,6 +9,7 @@ import { errorCodeOf } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { calculatedP } from "./pivotWorkbook.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const PLACED = { source: "Data!A1:E8", at: "A1" };
@@ -37,6 +38,9 @@ describe("reading baseField and baseItem", () => {
     assert.deepEqual(problems({ showAs: "differenceFrom", baseField: "Month" }), [`pivot 1: ${BASE_ITEM_PROBLEM}`]);
     assert.deepEqual(problems({ showAs: "differenceFrom", baseField: "Month", baseItem: "" }), [`pivot 1: ${BASE_ITEM_PROBLEM}`]);
     assert.deepEqual(problems({ showAs: "percentDifferenceFrom", baseField: "Month", baseItem: { item: 1 } }), [`pivot 1: ${BASE_ITEM_PROBLEM}`]);
+    [Infinity, -Infinity, Number.NaN].forEach((baseItem) =>
+      assert.deepEqual(problems({ showAs: "differenceFrom", baseField: "Month", baseItem }), [`pivot 1: ${BASE_ITEM_PROBLEM}`]),
+    );
     assert.deepEqual(read([{ field: "Sales", showAs: "runningTotalIn", baseField: "Product" }], { columns: [] }).problems, [`pivot 1: ${BASE_FIELD_PROBLEM}`]);
   });
 });
@@ -77,6 +81,31 @@ describe("PIVOTSHOWAS", () => {
     ];
     const drawn = spilledBeside('=PIVOTSHOWAS(PIVOTBY(A1:A4,B1:C4,D1:D4,SUM,3,1,,2),1,2,1,1,"runningTotalIn","B")', rows);
     assert.deepEqual(drawn.at(-2), ["e", 3, 8, "", 7, "", ""]);
+  });
+
+  it("keeps a referenced pivot's blank cells blank, as a spill reference or a range", () => {
+    const rows: (string | number)[][] = [
+      ["R", "C", "V"],
+      ["a", "x", 1],
+      ["b", "y", 2],
+      ["c", "x", 3],
+    ];
+    const sheet = (shown: string): CellValue[][] => {
+      const data = rows.map((row, r) =>
+        [...row, "", r === 0 ? "=PIVOTBY(A1:A4,B1:B4,C1:C4,SUM,3,1,,1)" : "", "", "", "", "", r === 0 ? shown : ""].map((v) => ({ v })),
+      );
+      const [calculated] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+      return (calculated?.data ?? []).map((row) => row.slice(9));
+    };
+    ['=PIVOTSHOWAS(E1#,1,1,1,1,"runningTotalIn","R")', '=PIVOTSHOWAS(E1:H7,1,1,1,1,"runningTotalIn","R")'].forEach((formula) =>
+      assert.deepEqual(
+        sheet(formula)
+          .slice(3, 6)
+          .map((row) => row[1]),
+        [1, "", 4],
+        formula,
+      ),
+    );
   });
 
   it("takes a base item that is the same cell before one that is a number's text", () => {

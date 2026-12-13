@@ -8,7 +8,7 @@
  * item's own cells, and any cell whose base is missing or blank are blank: no number is guessed. Pure.
  */
 
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import type { BaseShowValuesAs } from "../pivotSpec";
 import { cellIdentity } from "./array-functions-math";
@@ -80,12 +80,20 @@ const valueAt = (line: CellLine, item: CellValue | undefined, cells: readonly (r
   return node === undefined ? BLANK : (cells[node]?.[other] ?? BLANK);
 };
 
-/** The running total of the line's items up to the cell's own: blank when its own value is; the first error met is passed on. */
+/** A number, or #NUM! for one past the largest a cell holds. */
+const finiteOr = (value: number): CellValue => (Number.isFinite(value) ? value : NUM_ERROR);
+
+/** `total` with `value` added: the first error met stays, an overflow is #NUM!, and what is no number adds nothing. */
+const added = (total: CellValue, value: CellValue): CellValue => {
+  if (isSpreadsheetErrorValue(total)) return total;
+  if (isSpreadsheetErrorValue(value)) return value;
+  return typeof total === "number" && typeof value === "number" ? finiteOr(total + value) : total;
+};
+
+/** The running total of the line's items up to the cell's own, in order: blank when its own value is. */
 function runningTotal(line: CellLine, own: CellValue, cells: readonly (readonly CellValue[])[], other: number): CellValue {
   if (typeof own !== "number" && !isSpreadsheetErrorValue(own)) return BLANK;
-  const values = line.items.slice(0, line.place + 1).map((item) => valueAt(line, item, cells, other));
-  const failed = values.find(isSpreadsheetErrorValue);
-  return failed ?? values.reduce<number>((sum, value) => (typeof value === "number" ? sum + value : sum), 0);
+  return line.items.slice(0, line.place + 1).reduce<CellValue>((total, item) => added(total, valueAt(line, item, cells, other)), 0);
 }
 
 /** The item the cell is compared with: the chosen item as the line's items spell it, the one before or after; undefined for none. */
@@ -105,8 +113,8 @@ function difference(line: CellLine, own: CellValue, cells: readonly (readonly Ce
   if (typeof own !== "number") return BLANK;
   if (isSpreadsheetErrorValue(base)) return base;
   if (typeof base !== "number") return BLANK;
-  if (rule.showAs === "differenceFrom") return own - base;
-  return base === 0 ? DIV_ZERO_ERROR : (own - base) / base;
+  if (rule.showAs === "differenceFrom") return finiteOr(own - base);
+  return base === 0 ? DIV_ZERO_ERROR : finiteOr((own - base) / base);
 }
 
 /**

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { drawnAxisNodes, drawnPivot } from "../../src/engine/functions/pivotDrawnAxes.ts";
 import { shownAgainstBase, type BaseRule } from "../../src/engine/functions/pivotBaseShowAs.ts";
 import { tableShownAgainstBase } from "../../src/engine/functions/pivotShowAsTable.ts";
-import { DIV_ZERO_ERROR, NA_ERROR, VALUE_ERROR, errorCodeOf } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR, errorCodeOf } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 describe("drawnAxisNodes", () => {
@@ -122,6 +122,11 @@ describe("Running Total In", () => {
 
   it("passes an error on to its own cell and every later one", () => {
     assert.deepEqual(shownColumn(["a", "b", "c"], [1, NA_ERROR, 3, 4], running), [1, NA_ERROR, NA_ERROR, ""]);
+  });
+
+  it("is #NUM! past the largest number, kept ahead of a later error; a difference past it too", () => {
+    assert.deepEqual(shownColumn(["a", "b", "c"], [1e308, 1e308, NA_ERROR, 1], running), [1e308, NUM_ERROR, NUM_ERROR, ""]);
+    assert.deepEqual(shownColumn(["a", "b"], [-1e308, 1e308, 1], fromPrevious), ["", NUM_ERROR, ""]);
   });
 
   it("restarts under each outer key, and runs across them for an outer base field", () => {

@@ -13,7 +13,9 @@ export const BASE_FIELD_PROBLEM =
   'a value shown as runningTotalIn, differenceFrom or percentDifferenceFrom needs a "baseField" naming one of its row or column fields';
 export const BASE_ITEM_PROBLEM = `a value shown as differenceFrom or percentDifferenceFrom needs a "baseItem": an item, ${RELATIVE_BASE_ITEMS.map((item) => `"${item}"`).join(" or ")}`;
 
-const isPivotItem = (value: unknown): value is PivotItem => typeof value === "string" || typeof value === "number" || typeof value === "boolean";
+/** An item a cell can hold: text, a logical, or a finite number. */
+const isPivotItem = (value: unknown): value is PivotItem =>
+  typeof value === "string" || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value));
 
 /** A value field's base as written, or why it cannot be read. */
 function baseOf(raw: unknown, showAs: ShowValuesAs | null, axisFields: readonly string[]): PivotBase | null | string {
