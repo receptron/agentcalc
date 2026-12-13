@@ -84,16 +84,19 @@ function latestDonorOrder(units: readonly UnitRow[]): (at: number) => number[] {
   };
 }
 
-/** Whether rows with a missing cell × rows × (columns + log₂ rows) is past KNN_WORK_LIMIT. */
-function knnTooLarge(rows: CellArray, width: number): boolean {
-  const receivers = rows.filter((row) => Array.from({ length: width }, (_, column) => row[column] ?? "").some(isMissing)).length;
-  return receivers * rows.length * (width + Math.ceil(Math.log2(rows.length + 1))) > KNN_WORK_LIMIT;
-}
+/** knn's work: rows with a missing cell × rows × (columns + log₂ rows), the last for the ordering. */
+export const knnWork = (receivers: number, rowCount: number, width: number): number =>
+  receivers * rowCount * (width + (rowCount > 1 ? Math.log2(rowCount) : 0));
+
+const receiverCount = (rows: CellArray, width: number): number =>
+  rows.filter((row) => Array.from({ length: width }, (_, column) => row[column] ?? "").some(isMissing)).length;
 
 /** knn over numeric columns: text or a logical among the known values is #VALUE!, too much work #NUM!. */
 function knnImputed(rows: CellArray, width: number, columns: readonly CellValue[][], k: number): CellArray | SpreadsheetError {
   if (columns.some((known) => known.some((cell) => typeof cell !== "number"))) return VALUE_ERROR;
-  if (knnTooLarge(rows, width)) return NUM_ERROR;
+  const receivers = receiverCount(rows, width);
+  if (receivers === 0) return rows.map((row) => Array.from({ length: width }, (_, column) => row[column] ?? ""));
+  if (knnWork(receivers, rows.length, width) > KNN_WORK_LIMIT) return NUM_ERROR;
   const numbers = numericRows(rows, width);
   const orderOf = latestDonorOrder(unitRows(numbers));
   const means = columns.map((known) => (known.length > 0 ? exactMean(known.filter((cell) => typeof cell === "number")) : Number.NaN));

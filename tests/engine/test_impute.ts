@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
-import { imputed, isImputeMethod, medianOf, mostFrequentOf } from "../../src/engine/functions/impute-math.ts";
+import { imputed, isImputeMethod, knnWork, medianOf, mostFrequentOf } from "../../src/engine/functions/impute-math.ts";
 import { compareDistance, donorOrder, sharedSquares, unitRows } from "../../src/engine/functions/knn-impute-math.ts";
 import { UNIT_EXPONENT } from "../../src/engine/functions/exactRational.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -141,7 +141,9 @@ describe("the argument and error rules", () => {
     ["mean", "median", "knn"].forEach((method) => assert.equal(spilledBeside(`=IMPUTE(A1:B3,"${method}")`, text)[0]?.[0], "#VALUE!", method));
     assert.deepEqual(spilledBeside('=IMPUTE(A1:B3,"most_frequent")', text)[1], ["a", 2]);
   });
+});
 
+describe("the refusals and the tables left as they are", () => {
   it("refuses a most_frequent column mixing numbers and text, or holding logicals", () => {
     assert.equal(spilledBeside('=IMPUTE(A1:A3,"most_frequent")', [["a"], [1], [""]])[0]?.[0], "#VALUE!");
     assert.equal(spilledBeside('=IMPUTE(A1:A3,"most_frequent")', [["=TRUE"], ["=TRUE"], [""]])[0]?.[0], "#VALUE!");
@@ -206,7 +208,9 @@ describe("the rules' parts", () => {
     assert.equal(mostFrequentOf(["B", "a"]), "B");
     assert.equal(mostFrequentOf([]), undefined);
   });
+});
 
+describe("knn's donors", () => {
   it("orders donors by nan_euclidean exactly, over the shared columns, none shared out of reach", () => {
     const units = unitRows([
       [0, 0],
@@ -220,7 +224,9 @@ describe("the rules' parts", () => {
     assert.equal(compareDistance({ squares: 9n, shared: 1n }, { squares: 16n, shared: 2n }), 1);
     assert.deepEqual(donorOrder(units, 2), [0, 1]);
   });
+});
 
+describe("knn's donors at the edges of the doubles", () => {
   it("finds the nearer donor where the squares overflow, underflow, or a sum would lose them", () => {
     const nearest = (rows: CellValue[][]): CellValue | undefined => {
       const answer = imputed(rows, "knn", 1);
@@ -269,6 +275,14 @@ describe("the rules' parts", () => {
       ]),
       20,
     );
+  });
+});
+
+describe("knn's order and its work limit", () => {
+  it("counts the work as receivers × rows × (columns + log₂ rows), the limit itself allowed", () => {
+    assert.equal(knnWork(800, 1024, 2), 800 * 1024 * 12);
+    assert.equal(knnWork(0, 1024, 2), 0);
+    assert.equal(knnWork(1, 1, 3), 3);
   });
 
   it("takes nearer rows first and rows at one distance in row order", () => {
