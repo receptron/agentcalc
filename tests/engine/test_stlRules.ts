@@ -216,3 +216,13 @@ describe(`STL's generated properties (seed ${SEED}, rerun with STL_SEED=${SEED})
     });
   });
 });
+
+describe("STL and MSTL read a point of text that is a number as that number", () => {
+  const asText = (form: (value: number) => string): StoredCellValue[] => SERIES.map((value, i) => (i === 3 ? form(value) : value));
+
+  it("typed as text or answered as text by a formula, the spill is the number's", () => {
+    [(value: number) => String(value), (value: number) => `="${value}"`].forEach((form) => {
+      ["STL", "MSTL"].forEach((name) => assert.deepEqual(spillOf(`=${name}(${Y}, 6)`, asText(form)), spillOf(`=${name}(${Y}, 6)`), name));
+    });
+  });
+});
