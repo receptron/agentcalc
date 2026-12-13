@@ -281,6 +281,13 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
       ),
     );
     assert.ok(!tanhSeries([400, Number.POSITIVE_INFINITY]).every(Number.isFinite));
+    // A slope that is a subnormal number still counts toward later coefficients.
+    assert.ok(relativelyNear(tanhSeries([1, 5e-324, 1e300, 0]).slice(2), [4.19974341614026069e299, -3.16053797819116974e-24]));
+    // Where tanh nears 1 the last coefficient is a cancellation; it lands nearer mpmath (60 digits) than the sinh/cosh quotient did.
+    const truth = 1.6486983353901516e-8;
+    const { sine, cosine } = sineCosine([5, 1, 1], true);
+    const quotientError = Math.abs((divideSeries(sine, cosine)?.[2] ?? Number.NaN) - truth);
+    assert.ok(Math.abs((tanhSeries([5, 1, 1])[2] ?? Number.NaN) - truth) < quotientError / 10);
     const unknownStart = tanhSeries([Number.NaN, 1]);
     assert.ok(unknownStart.length === 2 && unknownStart.every(Number.isNaN));
   });

@@ -116,7 +116,7 @@ export function tanhSeries(a: Series): Series {
     if (k === 0) return [toSignedLog(Math.tanh(at(a, 0)))];
     const term = (m: number): SignedLog => sofar[m] ?? ZERO_LOG;
     const u = (m: number): SignedLog => (m === 0 ? slope : negated(signedLogSum(indices(m + 1).map((i) => signedLogTimes(term(i), term(m - i))))));
-    return [...sofar, signedLogSum(indices(k).map((i) => signedLogTimes(toSignedLog(at(a, i + 1) * ((i + 1) / k)), u(k - i - 1))))];
+    return [...sofar, signedLogSum(indices(k).map((i) => signedLogTimes(signedLogTimes(toSignedLog(at(a, i + 1)), toSignedLog((i + 1) / k)), u(k - i - 1))))];
   }, []);
   return tanh.map(fromSignedLog);
 }
