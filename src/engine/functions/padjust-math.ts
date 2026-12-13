@@ -20,6 +20,9 @@ const METHODS: ReadonlyMap<string, AdjustMethod> = new Map([
   ["fdr_tsbh", "tsbh"],
 ]);
 
+/** Every name a method may be given by, in lower case. */
+export const ADJUST_METHOD_NAMES: readonly string[] = [...METHODS.keys()];
+
 export const DEFAULT_METHOD: AdjustMethod = "holm";
 
 /** statsmodels' default alpha, which only the two-stage method's adjusted values depend on. */

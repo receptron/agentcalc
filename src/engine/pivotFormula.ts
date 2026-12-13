@@ -16,7 +16,7 @@ import type { PivotTable, DateGroup } from "./pivotSpec";
 import { filterArray, filterRows } from "./pivotFilters";
 import { emptyPivotShell, shellFormula, textConstant } from "./pivotEmptyShell";
 import { grandTotalsFilled, leavesGrandTotalsBlank, type LetTail } from "./pivotGrandTotals";
-import { groupByShareFunction, groupedColumn, RELATIVE_TO_OF, shareFunction } from "./pivotOptions";
+import { baseShownTable, groupByShareFunction, groupedColumn, isShareShowValuesAs, RELATIVE_TO_OF, shareFunction } from "./pivotOptions";
 import type { RelativeTo } from "./functions/pivotRelativeTo";
 
 // PIVOTBY's and GROUPBY's field_headers: the source has headers, and they are shown.
@@ -55,14 +55,14 @@ function pivotCall(pivot: PivotTable, functionText: string, relativeTo?: Relativ
 function fieldFunction(pivot: PivotTable, index: number): string {
   const aggregation = pivot.functions[index] ?? "SUM";
   const showAs = pivot.showAs?.[index] ?? null;
-  if (showAs === null) return aggregation;
+  if (!isShareShowValuesAs(showAs)) return aggregation;
   return pivot.columns.length === 0 ? groupByShareFunction(aggregation, showAs) : shareFunction(aggregation);
 }
 
 /** Value field `index`'s relative_to: the total its share is of, under column fields; undefined otherwise. */
 function fieldRelativeTo(pivot: PivotTable, index: number): RelativeTo | undefined {
   const showAs = pivot.showAs?.[index] ?? null;
-  return showAs === null || pivot.columns.length === 0 ? undefined : RELATIVE_TO_OF[showAs];
+  return !isShareShowValuesAs(showAs) || pivot.columns.length === 0 ? undefined : RELATIVE_TO_OF[showAs];
 }
 
 /** The relative_to values the value fields take, each once, in the order they first appear. */
@@ -143,11 +143,17 @@ const rowTotalCalls = (pivot: PivotTable): string[] =>
   });
 
 /** The tail drawing the pivot's table, a grand-total column per value field drawn where PIVOTBY leaves it blank. */
-function tableTail(pivot: PivotTable): LetTail {
+function filledTail(pivot: PivotTable): LetTail {
   const table = pivotByTail(pivot);
   if (!leavesGrandTotalsBlank(pivot)) return table;
   const filled = grandTotalsFilled(table.result, rowTotalCalls(pivot));
   return { bindings: `${table.bindings}${filled.bindings}`, result: filled.result };
+}
+
+/** The tail drawing the pivot's table, each value field shown against a base field drawn so (pivotOptions.ts). */
+function tableTail(pivot: PivotTable): LetTail {
+  const table = filledTail(pivot);
+  return { bindings: table.bindings, result: baseShownTable(table.result, pivot) };
 }
 
 /** How many source rows the pivot keeps: its data rows, or those every report filter keeps. */

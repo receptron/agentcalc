@@ -14,13 +14,13 @@ import type { Box } from "./nelder-mead-math";
 import { isSoleReference } from "../spillCandidate";
 import { checkedBox, chosenMethod, MINIMIZE_METHODS, minimizeScalar, minimizeVector, type Sense, type VectorMinimum } from "./minimize-math";
 import { allRead, cellGrid, isLeftOut, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { infiniteWord } from "./infinite-words";
 import { wordArg } from "./wordArg";
 
 // minimize_scalar's Brent xtol, also the bounded method's xatol here (fminbound's own 1E-5 is coarser than a sheet shows).
 const SCALAR_TOLERANCE = 1.48e-8;
 // A bound this large or larger stands for none, as 1E+308 is the largest a cell can be written.
 export const INFINITE_BOUND = 1e308;
-export const INFINITE_WORDS: Readonly<Record<string, number>> = { inf: Infinity, "+inf": Infinity, "-inf": -Infinity };
 const [LOWER_INDEX, UPPER_INDEX, TOLERANCE_INDEX] = [1, 2, 3];
 const [START_INDEX, LOWER_BOUNDS_INDEX, UPPER_BOUNDS_INDEX, METHOD_INDEX] = [1, 2, 3, 4];
 
@@ -45,7 +45,7 @@ const startCell = (cell: CellValue): Read<number> => (isSpreadsheetErrorValue(ce
 /** A bound cell: a number (±1E+308 and beyond for none), "inf"/"-inf", or blank for none. */
 function boundCell(cell: CellValue, context: FunctionContext, none: number): Read<number> {
   if (cell === "" || cell === null) return none;
-  const word = typeof cell === "string" ? INFINITE_WORDS[cell.trim().toLowerCase()] : undefined;
+  const word = typeof cell === "string" ? infiniteWord(cell) : undefined;
   if (word !== undefined) return word;
   const bound = isSpreadsheetErrorValue(cell) ? cell : toScalarNumber(cell, context);
   if (isSpreadsheetErrorValue(bound)) return bound;
