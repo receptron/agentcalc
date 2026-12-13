@@ -8,19 +8,27 @@
  * display pass renders it back to `#NUM!` so cells look unchanged.
  */
 
+/** Every error code the engine answers. */
 export const SPREADSHEET_ERRORS = ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#SPILL!", "#CALC!", "#ERROR!"] as const;
 
+/** One of the {@link SPREADSHEET_ERRORS} codes, such as `#DIV/0!`. */
 export type SpreadsheetErrorCode = (typeof SPREADSHEET_ERRORS)[number];
 
 /** A formula error, distinct from any string. `toString` yields the code so the
  *  value renders as `#NUM!` wherever the engine coerces a cell value to text. */
 export class SpreadsheetError {
-  constructor(readonly code: SpreadsheetErrorCode) {}
+  /** @param code - The error's code. */
+  constructor(
+    /** The error's code, such as `#DIV/0!`. */
+    readonly code: SpreadsheetErrorCode,
+  ) {}
 
+  /** @returns The code, as a cell shows the error. */
   toString(): string {
     return this.code;
   }
 
+  /** @returns The code, so an error serializes as its text. */
   toJSON(): string {
     return this.code;
   }
@@ -68,14 +76,24 @@ export function isSpreadsheetError(value: unknown): value is SpreadsheetErrorCod
   return typeof value === "string" && errorSet.has(value);
 }
 
-/** Whether a value IS a formula error, as opposed to text that spells one. */
+/**
+ * Whether a value IS a formula error, as opposed to text that spells one.
+ *
+ * @param value - A calculated value.
+ * @returns True for a {@link SpreadsheetError}.
+ */
 export function isSpreadsheetErrorValue(value: unknown): value is SpreadsheetError {
   return value instanceof SpreadsheetError;
 }
 
-/** The code behind a value: an error value's own code, or the code a plain
- *  string spells. Used where a literal `#REF!` written into a cell must still
- *  poison the arithmetic that reads it, provenance aside. */
+/**
+ * The code behind a value: an error value's own code, or the code a plain
+ * string spells. Used where a literal `#REF!` written into a cell must still
+ * poison the arithmetic that reads it, provenance aside.
+ *
+ * @param value - Any value, calculated or as written.
+ * @returns The error code, or null when the value is no error.
+ */
 export function errorCodeOf(value: unknown): SpreadsheetErrorCode | null {
   if (isSpreadsheetErrorValue(value)) return value.code;
   return isSpreadsheetError(value) ? value : null;

@@ -9,12 +9,15 @@ import type { CellCoordinates } from "./cellCoordinates";
 /** The aggregations a pivot's value fields take: the functions Excel's value field settings offer. */
 export const PIVOT_FUNCTIONS = ["SUM", "COUNT", "COUNTA", "AVERAGE", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P"] as const;
 
+/** A value field's function: one of the aggregations Excel's value field settings offer, such as `SUM` or `AVERAGE`. */
 export type PivotFunction = (typeof PIVOT_FUNCTIONS)[number];
 
 /** An item a filter keeps: as a source cell holds it. */
 export type PivotItem = string | number | boolean;
 
+/** A report filter: a field and the items it keeps. */
 export interface PivotFilter {
+  /** The field's name, a header of the source range. */
   field: string;
   /** The items kept; empty when every item is. */
   items: PivotItem[];
@@ -22,20 +25,27 @@ export interface PivotFilter {
 
 export const SHOW_VALUES_AS = ["percentOfGrandTotal", "percentOfColumnTotal", "percentOfRowTotal"] as const;
 
+/** How a value field shows its values: as a percentage of the grand, column or row total. */
 export type ShowValuesAs = (typeof SHOW_VALUES_AS)[number];
 
 export const DATE_GROUPS = ["year", "quarter", "month"] as const;
 
+/** How a date field is grouped: by year, quarter or month. */
 export type DateGroup = (typeof DATE_GROUPS)[number];
 
+/** A pivot table drawn on a sheet: its source, where it is placed, and its fields. */
 export interface PivotTable {
   /** The source range as written, its sheet prefix (`Data!`) included when given. */
   source: string;
   /** The anchor cell (`H2`, its `$` dropped), and where it is. */
   at: string;
+  /** The anchor cell as a position. */
   anchor: CellCoordinates;
+  /** The row fields, by header name, outermost first. */
   rows: string[];
+  /** The column fields, by header name, outermost first. */
   columns: string[];
+  /** The value fields, by header name. */
   values: string[];
   /** Each value field's function, in the order of `values`. */
   functions: PivotFunction[];
@@ -43,6 +53,7 @@ export interface PivotTable {
   filters: PivotFilter[];
   /** Each row and column field's date group, in the order of `rows` and `columns`; absent when none is grouped. */
   rowGroups?: (DateGroup | null)[];
+  /** Each column field's date group, in the order of `columns`; absent when none is grouped. */
   columnGroups?: (DateGroup | null)[];
   /** Each value field's Show Values As, in the order of `values`; absent when every one shows its value. */
   showAs?: (ShowValuesAs | null)[];

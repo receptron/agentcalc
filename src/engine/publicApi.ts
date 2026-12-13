@@ -2,6 +2,8 @@
  * The engine's published surface, `agentcalc`: calculate a workbook, format a value,
  * read a formula's tokens and cell addresses, list the functions, and the types and error values these use.
  * Every name here is recorded in docs/engine.api.md; `yarn api:report` rewrites it after a deliberate change.
+ *
+ * @module agentcalc
  */
 
 import { formulaTokens, type FormulaToken } from "./formulaTokens";
@@ -46,5 +48,16 @@ export type { SparklineCell } from "./sparklineCells";
 export type { SpillArea } from "./spillAreas";
 export type { ReadArea } from "./spillProbe";
 
-/** A formula's text cut into the tokens Excel's grammar reads; joined, they are the text again. */
+/**
+ * A formula's text cut into the tokens Excel's grammar reads; joined, they are the text again.
+ *
+ * @param formula - The formula, with or without its `=`.
+ * @returns The tokens, in order.
+ *
+ * @example
+ * ```ts
+ * tokenizeFormula("=SUM(A1, 2)").map((token) => token.kind);
+ * // ["other", "word", "other", "word", "other", "other", "number", "other"]
+ * ```
+ */
 export const tokenizeFormula = (formula: string): FormulaToken[] => formulaTokens(formula);
