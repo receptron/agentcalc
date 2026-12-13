@@ -20,3 +20,13 @@ export const MAX_OUTPUT_CELLS = 10_000;
 export const MAX_FUNCTION_QUERY_LENGTH = 64;
 /** Close names offered when a function is unknown. */
 export const MAX_SUGGESTIONS = 10;
+/** How long one calculation may run before its worker is stopped and the call answers an error. */
+export const CALCULATION_TIMEOUT_MS = 20_000;
+/** How long a new worker may take to load the engine and take its first request; a host under heavy load needs seconds. */
+export const WORKER_START_TIMEOUT_MS = 60_000;
+/** The JavaScript heap (V8's old generation) one calculation worker may use; past it the worker dies and the call answers an error, not the server. */
+export const WORKER_HEAP_LIMIT_MB = 2_048;
+/** Calculations run at once; further calls wait their turn, and their time limit starts when they do. */
+export const MAX_ACTIVE_WORKERS = 4;
+/** Warm workers kept for the next calls. */
+export const MAX_IDLE_WORKERS = 2;

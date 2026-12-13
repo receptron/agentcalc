@@ -4,10 +4,12 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isEmptyCell } from "../../src/engine/cellEmpty.ts";
+import { isEmptyCell, isEmptyText } from "../../src/engine/cellEmpty.ts";
 import type { SpreadsheetCell } from "../../src/engine/types.ts";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { cellAt } from "./cellAccess.ts";
+import { valueBelow } from "./formulaAnswers.ts";
+import { seededRandom } from "./seededRandom.ts";
 
 describe("isEmptyCell — empty", () => {
   it("treats an absent cell as empty", () => {
@@ -25,11 +27,9 @@ describe("isEmptyCell — empty", () => {
     assert.equal(isEmptyCell({ v: undefined }), true);
   });
 
-  it("treats an empty or whitespace string as empty, bare or wrapped", () => {
+  it("treats an empty string as empty, bare or wrapped", () => {
     assert.equal(isEmptyCell(""), true);
-    assert.equal(isEmptyCell("   "), true);
     assert.equal(isEmptyCell({ v: "" }), true);
-    assert.equal(isEmptyCell({ v: "  " }), true);
   });
 });
 
@@ -49,6 +49,13 @@ describe("isEmptyCell — not empty", () => {
     assert.equal(isEmptyCell("x"), false);
     assert.equal(isEmptyCell({ v: "hello" }), false);
     assert.equal(isEmptyCell({ v: "0" }), false, "a zero written as text is still a value");
+  });
+
+  it("treats a text of spaces as a value, bare or wrapped (GUIChatPluginSpreadsheet#1765)", () => {
+    ["   ", " ", "\t", "\n", "\u00a0", " \t "].forEach((text) => {
+      assert.equal(isEmptyCell(text), false, JSON.stringify(text));
+      assert.equal(isEmptyCell({ v: text }), false, JSON.stringify(text));
+    });
   });
 
   it("treats a number as a value", () => {
@@ -120,5 +127,68 @@ describe("blanks stay in the raw range so criteria and values stay aligned", () 
     // If the blank A2 shifted the value range, B would misalign and the sum
     // would be wrong.
     assert.equal(cellAt(new SpreadsheetEngine().calculate(sheet).data, 0, 2), 800);
+  });
+});
+
+describe("isEmptyText", () => {
+  it("is true only for the empty text", () => assert.equal(isEmptyText(""), true));
+
+  it("is false for spaces and any other text", () => {
+    [" ", "   ", "\t", "\r\n", "\u00a0", "\u3000", "0", "x", " x "].forEach((text) => assert.equal(isEmptyText(text), false, JSON.stringify(text)));
+  });
+});
+
+// A1 holds three spaces. LibreOffice 25.8.3.2 answers each of these as listed.
+describe("a cell of spaces reads as the text it holds (GUIChatPluginSpreadsheet#1765)", () => {
+  it("answers as LibreOffice does", () => {
+    const cases: [string, unknown][] = [
+      ["=ISBLANK(A1)", false],
+      ['=A1=""', false],
+      ["=LEN(A1)", 3],
+      ["=ISTEXT(A1)", true],
+      ["=COUNTA(A1)", 1],
+      ["=COUNTBLANK(A1)", 0],
+      ['=A1&"|"', "   |"],
+      ["=SUM(A1,1)", 1],
+      ["=A1+1", "#VALUE!"],
+      ["=N(A1)", 0],
+      ['=COUNTIF(A1,"")', 0],
+      ['=T(A1)&"|"', "   |"],
+      ['=TRIM(A1)=""', true],
+    ];
+    cases.forEach(([formula, expected]) => assert.equal(valueBelow([["   "]], formula), expected, formula));
+  });
+
+  it("holds its place against a spill, as a value does", () => {
+    const spill = (below: string): unknown =>
+      cellAt(new SpreadsheetEngine().calculate({ name: "S", data: [[{ v: "=SEQUENCE(3)" }], [{ v: below }]] }).data, 0, 0);
+    assert.equal(spill("  "), "#SPILL!");
+    assert.equal(spill(""), 1);
+  });
+
+  it("leaves an empty cell blank", () => {
+    const cases: [string, unknown][] = [
+      ["=ISBLANK(A1)", true],
+      ['=A1=""', true],
+      ["=LEN(A1)", 0],
+      ["=COUNTA(A1)", 0],
+      ["=COUNTBLANK(A1)", 1],
+    ];
+    cases.forEach(([formula, expected]) => assert.equal(valueBelow([[""]], formula), expected, formula));
+  });
+});
+
+const baseSeed = Number(process.env["SPACES_SEED"] ?? Date.now() % 1_000_000);
+const SPACE_CHARACTERS = [" ", "\t", "\u00a0", "\u3000"];
+
+describe(`a cell of spaces counts as written (seed ${baseSeed})`, () => {
+  it("over generated runs of spaces", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: 100 }).forEach(() => {
+      const length = 1 + Math.floor(random() * 4);
+      const text = Array.from({ length }, () => SPACE_CHARACTERS[Math.floor(random() * SPACE_CHARACTERS.length)] ?? " ").join("");
+      const answers = ["=LEN(A1)", "=ISBLANK(A1)", "=COUNTA(A1)", "=COUNTBLANK(A1)"].map((formula) => valueBelow([[text]], formula));
+      assert.deepEqual(answers, [length, false, 1, 0], `seed ${baseSeed}: ${JSON.stringify(text)}`);
+    });
   });
 });

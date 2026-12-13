@@ -71,11 +71,11 @@ describe("the arguments", () => {
     ["=RELATIVERISK(12,17,3,12,1.5)", "#NUM!"],
     ['=RELATIVERISK("a",17,3,12)', "#VALUE!"],
   ];
-  cases.forEach(([formula, expected]) =>
+  cases.forEach(([formula, expected]) => {
     it(`${formula} is ${expected}`, () => {
       assert.deepEqual(valuesOf([`=INDEX(${formula.slice(1)},1,2)`])[0], expected);
-    }),
-  );
+    });
+  });
 
   it("keeps the sample estimate for a table too large for the conditional one", () => {
     const [statistic] = valuesOf(['=INDEX(ODDSRATIO({60000,1;1,60000},"sample"),1,2)']);

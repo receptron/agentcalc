@@ -37,13 +37,45 @@ interface CellCoord {
     row: number;
     col: number;
 }
+interface CellCoordinates {
+    row: number;
+    col: number;
+}
+interface CellRef {
+    row: number;
+    col: number;
+    sheet?: string;
+    absolute?: {
+        row: boolean;
+        col: boolean;
+    };
+}
 type CellValue = StoredCellValue | SpreadsheetError | BlankElement;
 interface CircularCell {
     sheet: string;
     row: number;
     col: number;
 }
+interface DataTable {
+    range: string;
+    block: TableBlock;
+    rowInput: CellCoordinates | null;
+    columnInput: CellCoordinates | null;
+}
+type DateGroup = (typeof DATE_GROUPS)[number];
+interface DefinedNameSpec {
+    name: string;
+    refersTo: string;
+    scope?: "workbook" | "sheet";
+    comment?: string;
+}
+function describeFunction(name: string): FunctionDescription | undefined;
 function errorCodeOf(value: unknown): SpreadsheetErrorCode | null;
+interface ErrorPosition {
+    row: number;
+    col: number;
+    code: SpreadsheetErrorCode;
+}
 function formatNumber(value: number, writtenFormat: string): string;
 interface FormulaInfo {
     cell: CellRef;
@@ -56,11 +88,47 @@ interface FormulaToken {
     text: string;
 }
 type FormulaTokenKind = "text" | "sheet" | "error" | "word" | "number" | "other";
+interface FunctionDescription {
+    name: string;
+    category: string;
+    minArgs: number;
+    maxArgs: number | null;
+    description: string;
+}
 function indexToColumn(index: number): string;
 function isRegisteredFunction(name: string): boolean;
 function isSpreadsheetErrorValue(value: unknown): value is SpreadsheetError;
+interface IterationOutcome {
+    converged: boolean;
+    iterations: number;
+}
 function parseSingleCellRef(refStr: string): CellCoord | null;
+interface PivotFilter {
+    field: string;
+    items: PivotItem[];
+}
+type PivotFunction = (typeof PIVOT_FUNCTIONS)[number];
+type PivotItem = string | number | boolean;
+interface PivotTable {
+    source: string;
+    at: string;
+    anchor: CellCoordinates;
+    rows: string[];
+    columns: string[];
+    values: string[];
+    functions: PivotFunction[];
+    filters: PivotFilter[];
+    rowGroups?: (DateGroup | null)[];
+    columnGroups?: (DateGroup | null)[];
+    showAs?: (ShowValuesAs | null)[];
+}
 function prefersDayFirst(locale: string | undefined | null): boolean;
+interface ReadArea {
+    top: number;
+    left: number;
+    bottom: number;
+    right: number;
+}
 function registeredFunctionsByCategory(): Record<string, string[]>;
 interface RowSpan {
     first: number;
@@ -83,96 +151,11 @@ interface SheetData {
     preferDDMMYYYY?: boolean;
     monthFirstDates?: boolean;
 }
+type ShowValuesAs = (typeof SHOW_VALUES_AS)[number];
 type SourceCell = SpreadsheetCell | {
     v?: null;
     f?: string;
 } | StoredCellValue | null;
-const SPREADSHEET_ERRORS: readonly ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#SPILL!", "#CALC!", "#ERROR!"];
-interface SpreadsheetCell {
-    v: StoredCellValue;
-    f?: string;
-}
-// type only
-class SpreadsheetError {
-    constructor(readonly code: SpreadsheetErrorCode);
-    toString(): string;
-    toJSON(): string;
-}
-type SpreadsheetErrorCode = (typeof SPREADSHEET_ERRORS)[number];
-type StoredCellValue = number | string | boolean;
-function tokenizeFormula(formula: string): FormulaToken[];
-```
-
-Reached by these signatures and not exported by name:
-
-```ts
-interface CellCoordinates {
-    row: number;
-    col: number;
-}
-interface CellRef {
-    row: number;
-    col: number;
-    sheet?: string;
-    absolute?: {
-        row: boolean;
-        col: boolean;
-    };
-}
-interface DataTable {
-    range: string;
-    block: TableBlock;
-    rowInput: CellCoordinates | null;
-    columnInput: CellCoordinates | null;
-}
-const DATE_GROUPS: readonly ["year", "quarter", "month"];
-type DateGroup = (typeof DATE_GROUPS)[number];
-interface DefinedNameSpec {
-    name: string;
-    refersTo: string;
-    scope?: "workbook" | "sheet";
-    comment?: string;
-}
-interface ErrorPosition {
-    row: number;
-    col: number;
-    code: SpreadsheetErrorCode;
-}
-interface IterationOutcome {
-    converged: boolean;
-    iterations: number;
-}
-const PIVOT_FUNCTIONS: readonly ["SUM", "COUNT", "COUNTA", "AVERAGE", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P"];
-interface PivotFilter {
-    field: string;
-    items: PivotItem[];
-}
-type PivotFunction = (typeof PIVOT_FUNCTIONS)[number];
-type PivotItem = string | number | boolean;
-interface PivotTable {
-    source: string;
-    at: string;
-    anchor: CellCoordinates;
-    rows: string[];
-    columns: string[];
-    values: string[];
-    functions: PivotFunction[];
-    filters: PivotFilter[];
-    rowGroups?: (DateGroup | null)[];
-    columnGroups?: (DateGroup | null)[];
-    showAs?: (ShowValuesAs | null)[];
-}
-interface ReadArea {
-    top: number;
-    left: number;
-    bottom: number;
-    right: number;
-}
-const SHOW_VALUES_AS: readonly ["percentOfGrandTotal", "percentOfColumnTotal", "percentOfRowTotal"];
-type ShowValuesAs = (typeof SHOW_VALUES_AS)[number];
-const SPARKLINE_CHART_TYPES: readonly ["line", "bar", "column", "winloss"];
-const SPARKLINE_COLOR_KEYS: readonly ["color", "color1", "color2", "negcolor", "lowcolor", "highcolor", "firstcolor", "lastcolor", "axiscolor"];
-const SPARKLINE_NUMBER_KEYS: readonly ["xmin", "xmax", "ymin", "ymax", "max", "linewidth"];
 interface SparklineCell {
     row: number;
     col: number;
@@ -198,6 +181,19 @@ interface SpillArea {
     anchor: CellCoordinates;
     area: ReadArea;
 }
+const SPREADSHEET_ERRORS: readonly ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#SPILL!", "#CALC!", "#ERROR!"];
+interface SpreadsheetCell {
+    v: StoredCellValue;
+    f?: string;
+}
+// type only
+class SpreadsheetError {
+    constructor(readonly code: SpreadsheetErrorCode);
+    toString(): string;
+    toJSON(): string;
+}
+type SpreadsheetErrorCode = (typeof SPREADSHEET_ERRORS)[number];
+type StoredCellValue = number | string | boolean;
 interface TableBlock {
     top: number;
     left: number;
@@ -209,6 +205,18 @@ interface TableSpec {
     range: string;
     totalsRow?: boolean;
 }
+function tokenizeFormula(formula: string): FormulaToken[];
+```
+
+Reached by these signatures and not exported by name:
+
+```ts
+const DATE_GROUPS: readonly ["year", "quarter", "month"];
+const PIVOT_FUNCTIONS: readonly ["SUM", "COUNT", "COUNTA", "AVERAGE", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P"];
+const SHOW_VALUES_AS: readonly ["percentOfGrandTotal", "percentOfColumnTotal", "percentOfRowTotal"];
+const SPARKLINE_CHART_TYPES: readonly ["line", "bar", "column", "winloss"];
+const SPARKLINE_COLOR_KEYS: readonly ["color", "color1", "color2", "negcolor", "lowcolor", "highcolor", "firstcolor", "lastcolor", "axiscolor"];
+const SPARKLINE_NUMBER_KEYS: readonly ["xmin", "xmax", "ymin", "ymax", "max", "linewidth"];
 ```
 
 ## agentcalc/custom-functions

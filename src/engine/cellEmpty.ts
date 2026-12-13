@@ -11,17 +11,20 @@
 import { isObj } from "./guards";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 
-/** True when a cell holds no value at all — absent, null, or an empty/whitespace
- *  string, in either the bare or the `{ v }` form. A cell containing the number
- *  0, `false`, or any non-empty text is NOT empty. */
+/** Whether a stored text is no value at all. Only "" is: a text of spaces is text, as LibreOffice
+ *  keeps it (ISBLANK FALSE, LEN counts the spaces, COUNTA counts the cell). */
+export const isEmptyText = (text: string): boolean => text === "";
+
+/** True when a cell holds no value at all — absent, null, or an empty string, in either the bare
+ *  or the `{ v }` form. A cell containing the number 0, `false`, or any other text is NOT empty. */
 export function isEmptyCell(cell: unknown): boolean {
   if (cell === null || cell === undefined) return true;
-  if (typeof cell === "string") return cell.trim() === "";
+  if (typeof cell === "string") return isEmptyText(cell);
   if (isObj(cell)) {
     if (!("v" in cell)) return true;
     const value = (cell as { v: unknown }).v;
     if (value === null || value === undefined) return true;
-    return typeof value === "string" && value.trim() === "";
+    return typeof value === "string" && isEmptyText(value);
   }
   return false;
 }

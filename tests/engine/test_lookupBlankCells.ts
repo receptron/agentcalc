@@ -12,7 +12,9 @@ const OTHERS: CellValue[] = [0, "", " ", "0", false, true, -1, NA_ERROR, "a"];
 
 describe("lookupCellOf", () => {
   it("reads a blank element as a blank cell", () => assert.equal(lookupCellOf(BLANK_ELEMENT), null));
-  OTHERS.forEach((value) => it(`keeps ${JSON.stringify(value)}`, () => assert.equal(lookupCellOf(value), value)));
+  OTHERS.forEach((value) => {
+    it(`keeps ${JSON.stringify(value)}`, () => assert.equal(lookupCellOf(value), value));
+  });
 });
 
 describe("lookupRowsOf", () => {

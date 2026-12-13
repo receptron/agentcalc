@@ -176,7 +176,9 @@ export function itAnswersOnFixedSheet(cases: readonly [string, unknown[]][]): vo
     FIXED_SHEET,
     cases.map(([formula, expected]) => ({ formula, spill: expected.length })),
   );
-  cases.forEach(([formula, expected], at) => it(formula, () => assert.deepEqual(answers[at], expected)));
+  cases.forEach(([formula, expected], at) => {
+    it(formula, () => assert.deepEqual(answers[at], expected));
+  });
 }
 
 /** Each pair's formula over the producer answers as the formulas over its elements. */

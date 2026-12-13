@@ -7,15 +7,21 @@ import { DEFINABLE_FUNCTION_NAME_SOURCE } from "./functionName";
 
 /** One function a workbook defines: `=MOVING.AVG(B2:B100, 7)` calls `body` with `values` and `n`. */
 export interface CustomFunctionSpec {
+  /** The name formulas call it by, such as `MOVING.AVG`. */
   name: string;
+  /** The JavaScript names the arguments are bound to, in order. */
   params: string[];
+  /** The function body, JavaScript run in QuickJS: it `return`s the answer. */
   body: string;
+  /** What it does, for whoever reads the workbook; the calculation does not read it. */
   description?: string;
 }
 
 /** A definition that cannot be used, and why — said to whoever wrote it. */
 export interface CustomFunctionProblem {
+  /** The function's name, as written. */
   name: string;
+  /** Why it cannot be used. */
   reason: string;
 }
 

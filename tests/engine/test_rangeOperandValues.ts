@@ -56,7 +56,9 @@ describe("decidedRange: a range decided by a value or an error", () => {
     ["1+(2+3):A1", "calculation@2"],
     ["1+12.5:A1", "literal@2"],
   ];
-  found.forEach(([expr, decided]) => it(`${expr} is decided: ${decided}`, () => assert.equal(decidedAt(expr), decided)));
+  found.forEach(([expr, decided]) => {
+    it(`${expr} is decided: ${decided}`, () => assert.equal(decidedAt(expr), decided));
+  });
 });
 
 describe("decidedRange: ranges it leaves", () => {
@@ -90,7 +92,9 @@ describe("decidedRange: ranges it leaves", () => {
     "false:Sheet2!B2",
     "(A1,B1):C3",
   ];
-  kept.forEach((expr) => it(`${JSON.stringify(expr)} has none`, () => assert.equal(decidedAt(expr), undefined)));
+  kept.forEach((expr) => {
+    it(`${JSON.stringify(expr)} has none`, () => assert.equal(decidedAt(expr), undefined));
+  });
 });
 
 describe("decidedRange: before a call about to be evaluated", () => {
@@ -106,7 +110,9 @@ describe("decidedRange: before a call about to be evaluated", () => {
     ["NA()", 0, undefined],
     ["NA()+A1:5", 0, undefined],
   ];
-  cases.forEach(([expr, start, decided]) => it(`${expr} before ${start}: ${String(decided)}`, () => assert.equal(decidedAt(expr, start), decided)));
+  cases.forEach(([expr, start, decided]) => {
+    it(`${expr} before ${start}: ${String(decided)}`, () => assert.equal(decidedAt(expr, start), decided));
+  });
 });
 
 describe("besideRangeOperator", () => {
@@ -157,7 +163,9 @@ describe("the engine: a range operator with a value for an operand", () => {
     ['A1&":5"', "1:5"],
     ['TIMEVALUE("1:5")', answerOf("TIME(1,5,0)")],
   ];
-  answers.forEach(([formula, expected]) => it(`=${formula} answers ${String(expected)}`, () => assert.deepEqual(answerOf(formula), expected)));
+  answers.forEach(([formula, expected]) => {
+    it(`=${formula} answers ${String(expected)}`, () => assert.deepEqual(answerOf(formula), expected));
+  });
 });
 
 /** What Excel answers for a generated range: its left operand's error, else #VALUE! for a value on the

@@ -53,7 +53,9 @@ describe("chainSheet: the one sheet a chain's references are on", () => {
     ["Sheet2:Sheet3!A1:B2:C3", "Sheet2", "two sheets"],
     ["Sheet2:Sheet3!A:A", "Sheet2", undefined],
   ];
-  cases.forEach(([text, own, expected]) => it(`${text} on ${String(own)}`, () => assert.deepEqual(sheetOf(text, own), expected)));
+  cases.forEach(([text, own, expected]) => {
+    it(`${text} on ${String(own)}`, () => assert.deepEqual(sheetOf(text, own), expected));
+  });
 });
 
 describe("withSheetedChainsWritten", () => {
@@ -90,7 +92,9 @@ describe("withSheetedChainsWritten", () => {
     ['"(Sheet2!A1):C3"', "Sheet1", '"(Sheet2!A1):C3"'],
     ["", "Sheet1", ""],
   ];
-  cases.forEach(([body, own, expected]) => it(`${body} on ${String(own)} is ${expected}`, () => assert.equal(withSheetedChainsWritten(body, own), expected)));
+  cases.forEach(([body, own, expected]) => {
+    it(`${body} on ${String(own)} is ${expected}`, () => assert.equal(withSheetedChainsWritten(body, own), expected));
+  });
 });
 
 describe("joinedOnSheets: a call's answer written in beside `:`", () => {
@@ -161,7 +165,9 @@ describe("the engine: a sheet-qualified operand beside a call or in brackets", (
     ["Sheet1", "ISREF((Sheet2!A1):C3)", false],
     ["Sheet1", 'IFERROR(SUM((Sheet2!A1):C3),"e")', "e"],
   ];
-  answers.forEach(([host, formula, expected]) => it(`=${formula} on ${host}`, () => assert.deepEqual(answerOn(host, formula), expected)));
+  answers.forEach(([host, formula, expected]) => {
+    it(`=${formula} on ${host}`, () => assert.deepEqual(answerOn(host, formula), expected));
+  });
 });
 
 describe("the engine: a range chain written as plain references, each on its own sheet", () => {
@@ -191,5 +197,7 @@ describe("the engine: a range chain written as plain references, each on its own
     ["Sheet1", "SUM(Sheet1:Sheet2!A1:B2:C3:#N/A)", "#VALUE!"],
     ["Sheet1", 'SUM(INDIRECT("Sheet1!A1:Sheet2!B2"))', "#REF!"],
   ];
-  answers.forEach(([host, formula, expected]) => it(`=${formula} on ${host}`, () => assert.deepEqual(answerOn(host, formula), expected)));
+  answers.forEach(([host, formula, expected]) => {
+    it(`=${formula} on ${host}`, () => assert.deepEqual(answerOn(host, formula), expected));
+  });
 });

@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { inspect } from "node:util";
 import { formatColourOf } from "../../src/engine/formatSectionColour.js";
 import { formatWithPattern } from "../../src/engine/textFormat.js";
 import { renderTextSection, splitFormatSections, splitTextSection } from "../../src/engine/formatSections.js";
@@ -36,7 +37,7 @@ describe("formatColourOf", () => {
 
   it("draws no colour for TRUE/FALSE, errors, blanks, empty text, or a value no section shows", () => {
     [true, false, null, undefined, "", Number.NaN, Number.POSITIVE_INFINITY, { code: "#N/A" }].forEach((value) =>
-      assert.equal(formatColourOf("[Red]0;[Red]0;[Red]0;[Red]@", value), null, String(value)),
+      assert.equal(formatColourOf("[Red]0;[Red]0;[Red]0;[Red]@", value), null, inspect(value)),
     );
     assert.equal(formatColourOf("[Red]0;0;0;0;0", 1), null);
     assert.equal(formatColourOf("0.00", -1), null);

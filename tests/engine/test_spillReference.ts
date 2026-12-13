@@ -25,7 +25,9 @@ describe("withSpillReferencesAsCalls", () => {
     ["LET(x,A1,SUM(x#))", "LET(x,A1,SUM(ANCHORARRAY(x)))"],
     ["A1#+B2#", "ANCHORARRAY(A1)+ANCHORARRAY(B2)"],
   ];
-  cases.forEach(([written, read]) => it(`${written} reads as ${read}`, () => assert.equal(withSpillReferencesAsCalls(written), read)));
+  cases.forEach(([written, read]) => {
+    it(`${written} reads as ${read}`, () => assert.equal(withSpillReferencesAsCalls(written), read));
+  });
 
   const untouched = ["IF(A1,#N/A)", "Sheet1!#REF!", '"A1#"&B1', "#DIV/0!+1", "(#N/A)", "1+ #REF!", "'#Sheet'!A1", "", "#"];
   itLeavesAsWritten(withSpillReferencesAsCalls, untouched, SEED, GENERATED_CASES);

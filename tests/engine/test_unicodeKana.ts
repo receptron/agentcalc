@@ -47,13 +47,13 @@ const answerFor = (text: string, call: string): unknown => spilledBeside(`=${cal
 describe("UNICODE.NORMALIZE against Python 3.13's unicodedata (Unicode 15.1.0)", () => {
   const cases = casesOf("normalize", isNormalizeCase);
   it("the fixture was made from Unicode 15.1.0", () => assert.equal(isRecord(REFERENCE) ? REFERENCE["unidataVersion"] : null, "15.1.0"));
-  FORMS.forEach((form) =>
+  FORMS.forEach((form) => {
     it(`${form} of every generated string, through the rule and through the formula`, () =>
       cases.forEach((testCase) => {
         assert.equal(normalizedText(testCase.text, form), testCase[form], JSON.stringify(testCase.text));
         assert.equal(answerFor(testCase.text, `UNICODE.NORMALIZE(A1, "${form}")`), testCase[form], JSON.stringify(testCase.text));
-      })),
-  );
+      }));
+  });
 });
 
 describe("HIRAGANA and KATAKANA against jaconv 0.5.0", () => {
@@ -92,7 +92,9 @@ describe("the errors and readings of the three", () => {
     ["=HIRAGANA(NA())", "#N/A"],
     ["=KATAKANA(1/0)", "#DIV/0!"],
   ];
-  cases.forEach(([formula, code]) => it(`${formula} is ${code}`, () => assert.equal(errorCode(formula), code)));
+  cases.forEach(([formula, code]) => {
+    it(`${formula} is ${code}`, () => assert.equal(errorCode(formula), code));
+  });
   it("reads the form without regard to case or surrounding spaces", () => {
     assert.equal(formulaValue('=LEN(UNICODE.NORMALIZE("é", " nfd "))'), 2);
     assert.equal(normalizationFormOf("Nfkc"), "NFKC");

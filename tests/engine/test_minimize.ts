@@ -129,7 +129,9 @@ describe("the argument rules", () => {
     ["=MAXIMIZE.SCALAR(LAMBDA(x, x^2))", "#NUM!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, NA()), 0, 1)", "#N/A"],
   ];
-  rules.forEach(([formula, expected]) => it(`${formula} is ${expected}`, () => assert.deepEqual(spilled(formula), [expected])));
+  rules.forEach(([formula, expected]) => {
+    it(`${formula} is ${expected}`, () => assert.deepEqual(spilled(formula), [expected]));
+  });
 
   it('bounds of one value hold every coordinate; blank, "inf" and 1E+308 are none', () => {
     assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,-1})), {1, 1}, 0, 2, "l-bfgs-b")').slice(0, 3), [2, 0, 2]);
