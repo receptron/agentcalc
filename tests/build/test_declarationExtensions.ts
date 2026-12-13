@@ -36,8 +36,14 @@ describe("withExplicitExtensions", () => {
       ].join("\n"),
     );
   });
-  it("leaves package specifiers, prose and text without imports alone", () => {
-    const text = 'import { x } from "quickjs-emscripten-core";\n/** see "./parser" */\nexport declare const y: "./parser";';
+  it("leaves package specifiers, comments, string types and text without imports alone", () => {
+    const text = [
+      'import { x } from "quickjs-emscripten-core";',
+      '/** see import "./parser" and from "./types" */',
+      'export declare const y: "./parser";',
+      "export type T = 'import \"./parser\"';",
+      "// export * from './types';",
+    ].join("\n");
     assert.equal(withExplicitExtensions(text, resolveFrom, exists), text);
     assert.equal(withExplicitExtensions("", resolveFrom, exists), "");
   });

@@ -1,3 +1,5 @@
+import ts from "typescript";
+
 /**
  * Relative specifiers in emitted declarations, given the extension Node's ESM resolution needs: the sources import
  * `./parser`, which bundler resolution reads but `moduleResolution: nodenext` refuses in a `"type": "module"` package.
@@ -5,8 +7,6 @@
 
 /** Whether a declaration file exists at the path (without extension) a specifier points to. */
 export type DeclarationExists = (pathWithoutExtension: string) => boolean;
-
-const RELATIVE_SPECIFIER = /(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(["'])(\.{1,2}\/[^"']*)\2/g;
 
 /** `spec` with `.js` or `/index.js` added; unchanged when it already names a file or names nothing found. */
 export function explicitSpecifier(spec: string, resolveFrom: (spec: string) => string, exists: DeclarationExists): string {
@@ -16,10 +16,11 @@ export function explicitSpecifier(spec: string, resolveFrom: (spec: string) => s
   return spec;
 }
 
-/** The declaration text with every relative specifier made explicit. */
+/** The declaration text with every relative specifier made explicit; the compiler's scanner finds them, so comments and string types stay. */
 export function withExplicitExtensions(text: string, resolveFrom: (spec: string) => string, exists: DeclarationExists): string {
-  return text.replace(
-    RELATIVE_SPECIFIER,
-    (_match, lead: string, quote: string, spec: string) => `${lead}${quote}${explicitSpecifier(spec, resolveFrom, exists)}${quote}`,
-  );
+  const references = ts.preProcessFile(text, true, true).importedFiles.filter((reference) => /^\.{1,2}\//.test(reference.fileName));
+  return references.reduceRight((rewritten, { fileName, pos }) => {
+    const start = pos + 1;
+    return `${rewritten.slice(0, start)}${explicitSpecifier(fileName, resolveFrom, exists)}${rewritten.slice(start + fileName.length)}`;
+  }, text);
 }
