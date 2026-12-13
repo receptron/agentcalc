@@ -63,7 +63,7 @@ A cell is a number, text, `true`/`false` or `null`; text starting with `=` is a 
 
 One call may give at most 16 sheets, 10,000 cells, rows 1 to 10,000 and columns A to ALL; each row counts as wide as its last given cell, and these widths may sum to at most 1,000,000 (so place cells near A1). A formula is at most 8,192 characters, a text 32,767 and a sheet name 31, as in Excel. Every given cell is answered; spilled cells are answered until the answer holds 10,000 cells, and past that it is cut and `truncated` is `true`. A context for `evaluate_formula` may hold 10,000 cells besides the formula. A call outside these is answered as a tool error saying what to change.
 
-`evaluate_formula` and `calculate_sheet` calculate in a worker thread. One that runs longer than 20 seconds, or needs more than 2 GB, is stopped and answered as a tool error, and the server goes on answering other calls. The time counts from when the worker takes the call, so loading a fresh worker (about a second, on the first call) is not counted against it.
+`evaluate_formula` and `calculate_sheet` calculate in a worker thread. One that runs longer than 20 seconds, or needs more than 2 GB of JavaScript heap, is stopped and answered as a tool error, and the server goes on answering other calls. At most 4 calculations run at once; a further call waits its turn, and its 20 seconds start when it does. The time counts from when the worker takes the call, so loading a fresh worker (about a second, on the first call) is not counted against it.
 
 Not offered: a workbook's own JavaScript functions (`agentcalc/custom-functions`), cell formats, tables, defined names and pivots.
 

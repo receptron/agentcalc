@@ -24,7 +24,9 @@ export const MAX_SUGGESTIONS = 10;
 export const CALCULATION_TIMEOUT_MS = 20_000;
 /** How long a new worker may take to load the engine and take its first request; a host under heavy load needs seconds. */
 export const WORKER_START_TIMEOUT_MS = 60_000;
-/** The heap one calculation worker may use; past it the worker dies and the call answers an error, not the server. */
+/** The JavaScript heap (V8's old generation) one calculation worker may use; past it the worker dies and the call answers an error, not the server. */
 export const WORKER_HEAP_LIMIT_MB = 2_048;
-/** Warm workers kept for the next calls; more calls at once start more, and the extras end when they finish. */
+/** Calculations run at once; further calls wait their turn, and their time limit starts when they do. */
+export const MAX_ACTIVE_WORKERS = 4;
+/** Warm workers kept for the next calls. */
 export const MAX_IDLE_WORKERS = 2;

@@ -53,7 +53,7 @@ describe("CalculationPool", () => {
     const pool = poolWith({ heapLimit_mb: SMALL_HEAP_MB });
     const stopped = await evaluate(pool, "=SEQUENCE(1024,1024)");
     assert.equal(stopped.kind, "refused");
-    assert.match(stopped.kind === "refused" ? stopped.message : "", /needed more than 32 MB/);
+    assert.match(stopped.kind === "refused" ? stopped.message : "", /needed more than 32 MB of JavaScript heap/);
     assert.deepEqual(answerOf(await evaluate(pool, "=2*3")), { sheet: "Sheet1", at: "A1", value: 6, spilled: false, truncated: false });
   });
 
@@ -69,5 +69,24 @@ describe("CalculationPool", () => {
       [1, 2, 3],
     );
     assert.equal((await slow).kind, "refused");
+  });
+
+  it("runs at most maxActiveWorkers at once, a further call starting when one ends", async () => {
+    const pool = poolWith({ timeout_ms: SHORT_TIMEOUT_MS, maxActiveWorkers: 1 });
+    const slow = evaluate(pool, SLOW_FORMULA);
+    const quick = evaluate(pool, "=7");
+    const first = await Promise.race([slow.then(() => "slow"), quick.then(() => "quick")]);
+    assert.equal(first, "slow", "the waiting call ran only after the running one was stopped");
+    assert.equal((await slow).kind, "refused");
+    assert.equal((await quick).kind, "answer");
+  });
+
+  it("on close, answers the running and the waiting calls, and refuses later ones", async () => {
+    const pool = new CalculationPool({ maxActiveWorkers: 1 });
+    const running = evaluate(pool, SLOW_FORMULA);
+    const waiting = evaluate(pool, "=1");
+    await pool.close();
+    const replies = await Promise.all([running, waiting, evaluate(pool, "=1")]);
+    replies.forEach((reply) => assert.match(reply.kind === "refused" ? reply.message : JSON.stringify(reply), /shutting down/));
   });
 });
