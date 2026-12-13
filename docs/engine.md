@@ -10,7 +10,11 @@ The package's entry points, and how to call the engine.
 | `agentcalc/custom-functions` | A workbook's own JavaScript functions, run in QuickJS                               |
 | `agentcalc/internal/*`       | Every other engine module, for the spreadsheet plugin; not covered by semver        |
 
-A host whose own guidance lists the functions a formula may call can check that list against the engine: `registeredFunctionsByCategory()` returns each category's function names, sorted, as [functions.md](functions.md) lists them, and `isRegisteredFunction(name)` tells whether a name is one of them, in any case.
+A host whose own guidance lists the functions a formula may call can check that list against the engine: `registeredFunctionsByCategory()` returns each category's function names, sorted, as [functions.md](functions.md) lists them, and `isRegisteredFunction(name)` tells whether a name is one of them, in any case. `describeFunction(name)` tells how one of them is called: its upper-case name, category, the fewest and most arguments it takes (`maxArgs` is `null` when it takes any number) and a one-line description, or `undefined` for a name the list does not hold:
+
+```ts
+describeFunction("vlookup"); // { name: "VLOOKUP", category: "Lookup & Reference", minArgs: 3, maxArgs: 4, description: "Looks for a value in the leftmost column of a table, …" }
+```
 
 ## Using the engine on its own
 
