@@ -41,6 +41,7 @@ removed or renamed; the breaking clean-ups are listed in #2 as 2.0.0 proposals.
 ## CI and Pages
 
 - `ci.yaml` gains a job, "API docs", that runs `yarn docs` on every PR and push.
+- `release.yaml` (#4) runs `yarn docs` in its verify job, so a release cannot ship an undocumented export.
 - `pages.yaml` builds the site on `main` and deploys it:
   - top-level `permissions: contents: read`;
   - `pages: write` and `id-token: write` on the deploy job only;
