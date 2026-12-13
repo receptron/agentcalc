@@ -27,6 +27,7 @@ import {
   type TwoBlockCase,
 } from "./latentSheet.ts";
 import { referenceCases } from "./referenceFixture.ts";
+import { CCA_METHOD, countBound, PLS_METHOD } from "../../src/engine/functions/pls-math.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 
@@ -142,6 +143,22 @@ describe("CCA's arguments", () => {
     assert.equal(typeof firstCell(`=CCA(${X}, ${Y}, 1.9)`, BLOCKS), "number");
   });
 
+  it("bounds the count by the rows alone when they are fewest, and leaves Y's columns out of PLS's bound", () => {
+    const twoRows = [
+      [1, 2, 3],
+      [4, 5, 7],
+    ];
+    assert.equal(countBound(twoRows, 3, CCA_METHOD), 2);
+    assert.equal(countBound(twoRows, 1, CCA_METHOD), 1);
+    assert.equal(countBound(twoRows, 1, PLS_METHOD), 2);
+    assert.equal(countBound([], 3, CCA_METHOD), 0);
+    const sheet = [
+      [1, 2, 3, 2, 9, 4],
+      [4, 5, 7, 1, 3, 8],
+    ];
+    assert.equal(firstCell("=CCA(S!A1:C2, S!D1:F2, 3)", sheet), "#NUM!");
+  });
+
   it("answers #N/A for blocks of different heights, #VALUE! for an unknown part, #DIV/0! for one row", () => {
     assert.equal(firstCell(`=CCA(${X}, S!C1:D7, 1)`, BLOCKS), "#N/A");
     assert.equal(firstCell(`=CCA(${X}, ${Y}, 1, "loadings")`, BLOCKS), "#VALUE!");
@@ -234,6 +251,8 @@ describe("NMF's arguments", () => {
 
 // A power of two whose scaling every step of the descent carries exactly.
 const POWER_SHIFT = 300;
+// At this scale a sweep's summed violation would pass the largest number while each product stays finite.
+const VIOLATION_OVERFLOW_SCALE = 3e205;
 // Entries this large make the descent's products pass the largest number.
 const OVERFLOWING_ENTRY = 2 ** 1000;
 
@@ -251,6 +270,17 @@ describe("NMF near the edges of double precision", () => {
     );
     const error = Number(firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', rows));
     assert.equal(firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', scaled), error * 2 ** POWER_SHIFT);
+  });
+
+  it("descends a table whose summed violation would pass the largest number as it descends the table unscaled", () => {
+    const rows = [
+      [0.95, 0.05],
+      [0.05, 0.95],
+    ];
+    const scaled = rows.map((row) => row.map((value) => value * VIOLATION_OVERFLOW_SCALE));
+    const plain = numbersOf(exactSpill("=NMF(S!A1:B2, 2)", rows, 2, 2));
+    const scaledBack = numbersOf(exactSpill("=NMF(S!A1:B2, 2)", scaled, 2, 2)).map((row) => row.map((value) => value / Math.sqrt(VIOLATION_OVERFLOW_SCALE)));
+    expectClose(scaledBack, plain, PROPERTY_TOLERANCE, "weights scaled back");
   });
 
   it("answers 1E200 entries, with a finite error where scikit-learn's overflows", () => {
