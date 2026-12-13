@@ -117,7 +117,7 @@ describe("RMST's arithmetic and argument order", () => {
     );
     assert.ok(closeToPandas(tall.variance / 7.5e307, 1), String(tall.variance));
   });
-  it("answers an error in horizon before one in groups", () => {
+  it("answers an error cell in durations or events before horizon, and horizon before groups", () => {
     const failing: StoredCellValue[][] = [
       [1, 1, "=NA()"],
       [2, 1, "a"],
@@ -125,6 +125,8 @@ describe("RMST's arithmetic and argument order", () => {
     assert.deepEqual(spilledBeside("=RMST(A1:A2,B1:B2,1/0,C1:C2)", failing), [["#DIV/0!"]]);
     assert.deepEqual(spilledBeside("=RMST(A1:A2,B1:B2,3,C1:C2)", failing), [["#N/A"]]);
     assert.deepEqual(spilledBeside('=RMST(A1:A2,B1:B2,"x",1/0)', failing), [["#VALUE!"]]);
+    assert.deepEqual(spilledBeside("=RMST(C1:C2,B1:B2,1/0)", failing), [["#N/A"]]);
+    assert.deepEqual(spilledBeside("=RMST(A1:A2,C1:C2,1/0)", failing), [["#N/A"]]);
     const leftOut: StoredCellValue[][] = [
       [1, 1, "a"],
       [-1, 1, ""],
