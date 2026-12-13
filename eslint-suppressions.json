@@ -1,8 +1,5 @@
 {
   "src/engine/calculator.ts": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -12,26 +9,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/etsSort.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/geodesic-inverse-math.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/largeShapeBeta.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/regex-math.ts": {
-    "complexity": {
       "count": 1
     }
   },
@@ -77,16 +54,6 @@
   },
   "tests/engine/pandasReference.ts": {
     "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/run-all-fixtures.ts": {
-    "max-depth": {
-      "count": 2
-    }
-  },
-  "tests/engine/test-functions.ts": {
-    "max-params": {
       "count": 1
     }
   },
