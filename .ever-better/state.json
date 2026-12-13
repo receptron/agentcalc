@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "tool": "ever-better",
+  "phase": "drain",
+  "updatedAt": "2026-12-13T11:29:48.546Z",
+  "frozenAt": "2026-12-13T11:28:45.014Z",
+  "diagnosedAt": null,
+  "diagnosedCommit": null,
+  "diagnosis": null,
+  "rules": {
+    "max-lines-per-function": {
+      "baseline": 142,
+      "current": 142,
+      "status": "draining"
+    },
+    "complexity": {
+      "baseline": 4,
+      "current": 4,
+      "status": "draining"
+    },
+    "max-params": {
+      "baseline": 3,
+      "current": 3,
+      "status": "draining"
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "baseline": 72,
+      "current": 72,
+      "status": "draining"
+    },
+    "max-depth": {
+      "baseline": 2,
+      "current": 2,
+      "status": "draining"
+    },
+    "@typescript-eslint/no-base-to-string": {
+      "baseline": 23,
+      "current": 23,
+      "status": "draining"
+    },
+    "@typescript-eslint/no-floating-promises": {
+      "baseline": 1,
+      "current": 1,
+      "status": "draining"
+    },
+    "@typescript-eslint/consistent-type-definitions": {
+      "baseline": 2,
+      "current": 2,
+      "status": "draining"
+    }
+  },
+  "counters": {
+    "eslint:warnings": {
+      "baseline": 64,
+      "current": 64
+    }
+  },
+  "log": [
+    {
+      "kind": "note",
+      "text": "node:test describe/it marked safe (allowForKnownSafeCalls): 10201 of 10449 frozen violations were the runner's own promises, not bugs; baseline 249",
+      "rule": "@typescript-eslint/no-floating-promises",
+      "commit": "8ffb080562be9a0c5abd0834d4e7bf2681c38e1b",
+      "at": "2026-12-13T11:29:00.134Z"
+    },
+    {
+      "kind": "note",
+      "text": "Not taken from bootstrap: sonarjs/security/prettier ESLint plugins (installed but never wired into the existing config), codex-review workflow (GitHub-side review bots are not used here), dependabot",
+      "commit": "8ffb080562be9a0c5abd0834d4e7bf2681c38e1b",
+      "at": "2026-12-13T11:29:00.925Z"
+    },
+    {
+      "kind": "deferred",
+      "text": "noUncheckedIndexedAccess (54 type errors) and exactOptionalPropertyTypes (17) left off; each is a task, enable one at a time",
+      "commit": "8ffb080562be9a0c5abd0834d4e7bf2681c38e1b",
+      "at": "2026-12-13T11:29:01.465Z"
+    }
+  ]
+}
