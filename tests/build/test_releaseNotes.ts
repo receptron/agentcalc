@@ -50,6 +50,7 @@ describe("changelogSection", () => {
     assert.equal(changelogSection(fenced, "1.0.0"), "- old");
     assert.equal(changelogSection("````\n```\n## 1.0.0\n````\n## 1.0.0\nx", "1.0.0"), "x");
     assert.equal(changelogSection("```\n## 1.0.0\nnever closed", "1.0.0"), null);
+    assert.equal(changelogSection("```md\n```not a close\n## 1.1.0\n- example\n```  \n## 1.1.0\n- real", "1.1.0"), "- real");
   });
   it("keeps sub-headings inside the section, and reads CRLF", () => {
     assert.equal(changelogSection("## 1.0.0\n### Fixed\n- a\n## 0.9.0\n- b", "1.0.0"), "### Fixed\n- a");

@@ -3,16 +3,19 @@
 // A level-two ATX heading: up to three spaces of indent, as Markdown allows.
 const SECTION_HEADING = /^ {0,3}## +(.*?)\s*$/;
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+// A closing fence carries nothing after its marker but spaces.
+const CLOSING_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
 
 /** Each line's heading text, or null for a line that is no heading or sits in a fenced code block. */
 const headingsOutsideFences = (lines: string[]): (string | null)[] => {
   const state = { fence: "" };
   return lines.map((line) => {
-    const marker = FENCE.exec(line)?.[1];
     if (state.fence !== "") {
-      if (marker !== undefined && marker[0] === state.fence[0] && marker.length >= state.fence.length) state.fence = "";
+      const closing = CLOSING_FENCE.exec(line)?.[1];
+      if (closing !== undefined && closing[0] === state.fence[0] && closing.length >= state.fence.length) state.fence = "";
       return null;
     }
+    const marker = FENCE.exec(line)?.[1];
     if (marker !== undefined) {
       state.fence = marker;
       return null;
