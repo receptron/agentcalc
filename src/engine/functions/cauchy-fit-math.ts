@@ -12,6 +12,8 @@ import { ascend, newtonStep, type Pair } from "./newton-ascent-math";
 import { numpySum } from "./numpy-sum";
 
 const [LOWER_QUARTILE, MEDIAN, UPPER_QUARTILE] = [0.25, 0.5, 0.75];
+/** Two distinct values in equal shares: the likelihood peaks on a circle of maxima, not on a spike. */
+const EVEN_PAIR = 2;
 
 /** n log σ − Σ log(σ² + r²), r = x − μ: the log-likelihood less a constant; −∞ for σ ≤ 0. */
 const logLikelihood =
@@ -56,4 +58,20 @@ function heldFit(values: number[], loc: number): FamilyParameters | null {
   return scale === null ? null : { shapes: [], loc, scale };
 }
 
-export const cauchyFit = (values: number[], loc: number | null): FamilyParameters | null => (loc === null ? freeFit(values) : heldFit(values, loc));
+/** How many copies of each distinct value the sample holds. */
+const copiesOf = (values: number[]): number[] => [...values.reduce((tally, x) => tally.set(x, (tally.get(x) ?? 0) + 1), new Map<number, number>()).values()];
+
+/** Free loc: a value holding half or more, unless the sample is two values in equal shares. */
+function freeTiedHalf(values: number[]): boolean {
+  const copies = copiesOf(values);
+  const evenPair = copies.length === EVEN_PAIR && copies[0] === copies[1];
+  return 2 * Math.max(...copies) >= values.length && !evenPair;
+}
+
+// No maximum with half tied (Copas 1975); a count, as t's SPIKE_SHARE scale threshold misses exactly half.
+export function tiedHalf(values: number[], loc: number | null): boolean {
+  return loc === null ? freeTiedHalf(values) : 2 * values.filter((x) => x === loc).length >= values.length;
+}
+
+export const cauchyFit = (values: number[], loc: number | null): FamilyParameters | null =>
+  tiedHalf(values, loc) ? null : loc === null ? freeFit(values) : heldFit(values, loc);

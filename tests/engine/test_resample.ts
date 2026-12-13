@@ -1,4 +1,4 @@
-// RESAMPLE: pandas' resample(rule).agg(function), empty periods kept. The pinned grids are pandas 3.0's;
+// RESAMPLE: pandas' resample(rule).agg(function), empty periods kept. The pinned grids are pandas 3.1's;
 // the generated checks hold for any dates; rerun with RESAMPLE_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -82,11 +82,11 @@ describe("RESAMPLE", () => {
     assert.deepEqual(spilledBeside('=RESAMPLE(A1:A4,B1:B4,"QE",COUNT)', SALES), [[day(2024, 3, 31), 4]]);
   });
 
-  it("anchors weeks and labels them by their last day, the empty ones given the function a blank cell", () => {
+  it("anchors weeks and labels them by their last day, an empty one's AVERAGE #N/A as pandas' NaN", () => {
     const weeks = spilledBeside('=RESAMPLE(A1:A4,B1:B4,"W-MON",AVERAGE)', SALES);
     assert.equal(weeks.length, 12);
     assert.deepEqual(weeks[0], [day(2024, 1, 8), 7.5]);
-    assert.deepEqual(weeks[1], [day(2024, 1, 15), "#DIV/0!"]);
+    assert.deepEqual(weeks[1], [day(2024, 1, 15), "#N/A"]);
     assert.deepEqual(weeks.at(-1), [day(2024, 3, 25), 4]);
   });
 
@@ -145,6 +145,61 @@ const CASES = 150;
 const MAX_LENGTH = 15;
 const RULES = ["D", "3D", "6h", "W", "W-THU", "2W", "MS", "ME", "2MS", "3ME", "QS", "QE-NOV", "YS", "YE-MAR"];
 const SPAN_DAYS = 900;
+
+/** Two days with a day of no dates between them, the function over the one value column. */
+const middleDay = (functionArg: string, values: [number | string, number | string] = [1, 2]): unknown =>
+  spilledBeside(`=RESAMPLE(A1:A2,B1:B2,"D",${functionArg})`, [
+    [45292, values[0]],
+    [45294, values[1]],
+  ])[1]?.[1];
+
+/** Three days, the middle one's value blank, the function over the one value column: that day is not empty. */
+const blankMiddleDay = (name: string): unknown =>
+  spilledBeside(`=RESAMPLE(A1:A3,B1:B3,"D",${name})`, [
+    [45292, 1],
+    [45293, ""],
+    [45294, 2],
+  ])[1]?.[1];
+
+/** Two groups, "a" with an empty day between its two, "b" with none. */
+const GROUPED_DAYS = [
+  [45292, 1, "a"],
+  [45294, 2, "a"],
+  [45292, 3, "b"],
+  [45293, 4, "b"],
+];
+
+describe("RESAMPLE's period with no dates answers as pandas 3.1.2 does", () => {
+  it("SUM, COUNT and COUNTA are 0, as pandas' sum, count and nunique", () => {
+    ["SUM", "COUNT", "COUNTA", "sum"].forEach((name) => assert.equal(middleDay(name), 0, name));
+  });
+
+  it("any other function is #N/A, as pandas' NaN, PRODUCT included", () => {
+    ["AVERAGE", "MAX", "MIN", "MEDIAN", "STDEV", "VAR", "PRODUCT", "COUNTBLANK", "average"].forEach((name) => assert.equal(middleDay(name), "#N/A", name));
+  });
+
+  it("a LAMBDA is still called on one blank cell", () => {
+    assert.equal(middleDay("LAMBDA(v,ROWS(v)*10+IF(ISBLANK(v),1,0))"), 11);
+  });
+});
+
+describe("RESAMPLE's other periods are as before", () => {
+  it("a period whose dates hold only blanks is not empty: the function runs over them", () => {
+    assert.equal(blankMiddleDay("AVERAGE"), "#DIV/0!");
+    assert.equal(blankMiddleDay("MAX"), 0);
+    assert.equal(blankMiddleDay("SUM"), 0);
+  });
+
+  it("by group, only a group's own empty periods answer #N/A", () => {
+    assert.deepEqual(spilledBeside('=RESAMPLE(A1:A4,B1:B4,"D",MAX,C1:C4)', GROUPED_DAYS), [
+      ["a", 45292, 1],
+      ["a", 45293, "#N/A"],
+      ["a", 45294, 2],
+      ["b", 45292, 3],
+      ["b", 45293, 4],
+    ]);
+  });
+});
 
 describe(`for any dates (seed ${baseSeed})`, () => {
   it("each row lands in exactly one period, its label on the right side of its date, and the labels rise", () => {

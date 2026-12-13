@@ -1,12 +1,12 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["pandas==3.0.5", "numpy==2.5.2"]
+# dependencies = ["pandas==3.1.2", "numpy==2.5.2"]
 # ///
 """Reference periods for RESAMPLE, from pandas itself: DataFrame.resample(rule).agg(function) over dates
 drawn from a fixed seed (unsorted, with ties and times of day), for every rule family RESAMPLE reads:
 fixed lengths, weeks with their anchor, months, quarters and years at either end with their anchor, and
 multiples. Each case keeps every period pandas lays out, empty ones included, with its label, each
-column's answer and how many numbers it held. NaN becomes "#N/A"; a blank value is None (NaN to pandas).
+column's answer, how many numbers it held and how many dates fell in it (0 for an empty period). NaN becomes "#N/A"; a blank value is None (NaN to pandas).
 Dates are serial days (day 0 is 1899-12-30), read by pandas to the millisecond.
 
 Writes tests/engine/fixtures/resample-reference.json, which tests/engine/test_resampleReference.ts
@@ -70,6 +70,7 @@ def case(rng):
     frame = pd.DataFrame({f"c{column}": pd.Series(cells, dtype=float).to_numpy() for column, cells in enumerate(columns)}, index=index)
     answers = frame.resample(rule).agg(FUNCTIONS[function])
     counts = frame.resample(rule).count()
+    sizes = frame.resample(rule).size()
     return {
         "rule": rule,
         "function": function,
@@ -78,6 +79,7 @@ def case(rng):
         "labels": [(stamp - EPOCH) / pd.Timedelta(days=1) for stamp in answers.index],
         "expected": [[cell(answer) for answer in row] for row in answers.to_numpy()],
         "counts": [[int(count) for count in row] for row in counts.to_numpy()],
+        "sizes": [int(size) for size in sizes.to_numpy()],
     }
 
 
