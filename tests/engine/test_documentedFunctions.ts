@@ -1,6 +1,6 @@
-// What the README, the model guidance and the bundled samples say a formula can
+// What docs/functions.md, the model guidance and the bundled samples say a formula can
 // call must be exactly what the engine registers: a documented name the engine
-// lacks evaluates to #NAME?, and a registered one the README omits is invisible.
+// lacks evaluates to #NAME?, and a registered one the page omits is invisible.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -13,19 +13,19 @@ import { FUNCTION_NAME_SOURCE } from "../../src/engine/functionName.ts";
 import { isSpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
-const README_PATH = path.join(import.meta.dirname, "../../README.md");
+const FUNCTIONS_DOC_PATH = path.join(import.meta.dirname, "../../docs/functions.md");
 // The engine upper-cases a name before looking it up, so match any case. The
 // whole text is scanned rather than just the formulas in it, so a prose word
 // written directly before "(" fails the check too — deliberately, as a false
 // alarm is cheaper than a missed call.
 const FUNCTION_CALL = new RegExp(`\\b(${FUNCTION_NAME_SOURCE})\\(`, "gi");
 
-/** `### Category` → the backticked names under it, within the README's "Supported Functions" section. */
-const readmeFunctionsByCategory = (readme: string): Map<string, string[]> => {
-  const start = readme.indexOf("## Supported Functions\n");
-  assert.notEqual(start, -1, "README has a Supported Functions section");
-  const end = readme.indexOf("\n## ", start + 1);
-  const section = readme.slice(start, end === -1 ? undefined : end);
+/** `### Category` → the backticked names under it, within the page's "Supported Functions" section. */
+const documentedFunctionsByCategory = (page: string): Map<string, string[]> => {
+  const start = page.indexOf("## Supported Functions\n");
+  assert.notEqual(start, -1, "docs/functions.md has a Supported Functions section");
+  const end = page.indexOf("\n## ", start + 1);
+  const section = page.slice(start, end === -1 ? undefined : end);
   const entries = section
     .split("\n### ")
     .slice(1)
@@ -136,9 +136,9 @@ const assertListedAndAnswering = (names: string[]): void => {
 };
 
 describe("documented functions match the registry", () => {
-  it("the README lists every registered function under its category, and nothing else", () => {
-    // A Windows checkout gives the README CRLF line endings.
-    const documented = readmeFunctionsByCategory(fs.readFileSync(README_PATH, "utf8").replaceAll("\r\n", "\n"));
+  it("docs/functions.md lists every registered function under its category, and nothing else", () => {
+    // A Windows checkout gives the page CRLF line endings.
+    const documented = documentedFunctionsByCategory(fs.readFileSync(FUNCTIONS_DOC_PATH, "utf8").replaceAll("\r\n", "\n"));
     assert.deepEqual(Object.fromEntries(documented), registeredFunctionsByCategory());
   });
 

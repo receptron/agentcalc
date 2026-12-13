@@ -1,7 +1,7 @@
 /**
  * STL and MSTL: not Excel or Google Sheets functions; statsmodels' `tsa.seasonal.STL` and `MSTL`. The series is read
- * as DECOMPOSE reads it (a blank or text point is #VALUE!). Each spills a header and a row per point; a series in a
- * row spills transposed. The rules live in stl-math.ts and mstl-math.ts.
+ * as DECOMPOSE reads it (text that is a number counts; a blank or other text point is #VALUE!). Each spills a header
+ * and a row per point; a series in a row spills transposed. The rules live in stl-math.ts and mstl-math.ts.
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
