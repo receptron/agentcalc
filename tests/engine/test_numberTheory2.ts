@@ -85,7 +85,13 @@ it("finds the smallest roots and congruence solutions", () => {
     ["DISCRETELOG(-1,2,11)", 5],
     // SymPy 1.14.0 refuses this nonunit base, but repeated multiplication first reaches 225418 at exponent 117560.
     ["DISCRETELOG(225418,375528,749402)", 117560],
+    ["CRT({0,1;2,3},{2,3,5,7})", 52],
+    // Exponents 0 and 1 are answered before the baby-step table that limits large prime factors.
+    ["DISCRETELOG(1,2,20000000687)", 0],
+    ["DISCRETELOG(2,2,20000000687)", 1],
+    ['DISCRETELOG("36028797018963969",3,"72057594037927936")', 2 ** 53],
   ]);
+  errors("#NUM!", ['DISCRETELOG("36028797018963971",3,"72057594037927936")']);
 });
 
 it("includes negative indices and the last exact terms", () => {
