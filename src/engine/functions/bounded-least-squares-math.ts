@@ -4,12 +4,14 @@
  * with two-sided bounds: free the variable whose gradient points furthest into the box, solve the free variables'
  * least squares, step back to the nearest bound while that solution leaves the box, and stop when the gradient at
  * every bound points out of it. Exact up to rounding, where scipy's default trust-region method stops near the optimum.
+ * x and the bounds stay in the caller's units; least-squares-solve-math.ts handles the scale of A and b.
  * Pure over numbers.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { leastSquaresSolution } from "./least-squares-solve-math";
+import { euclidean } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
-import { minimumNormSolution } from "./pseudo-inverse-math";
 
 export interface BoundedFit {
   x: number[];
@@ -33,9 +35,21 @@ interface BoxedProblem {
 /** Outer steps allowed per variable before the search is #NUM!; each step lowers the residual, so this is ample. */
 const STEPS_PER_VARIABLE = 30;
 
-const dot = (left: readonly number[], right: readonly number[]): number => left.reduce((sum, value, at) => sum + value * (right[at] ?? 0), 0);
+/** Neumaier's compensated sum: terms that cancel, as 1E20 + 1 − 1E20, keep the small one. */
+function compensatedSum(terms: readonly number[]): number {
+  const total = terms.reduce(
+    ({ sum, carry }, term) => {
+      const next = sum + term;
+      const lost = Math.abs(sum) >= Math.abs(term) ? sum - next + term : term - next + sum;
+      return { sum: next, carry: carry + lost };
+    },
+    { sum: 0, carry: 0 },
+  );
+  return total.sum + total.carry;
+}
 
-const residualOf = ({ a, b }: BoxedProblem, x: number[]): number[] => b.map((value, row) => value - dot(a[row] ?? [], x));
+const residualOf = ({ a, b }: BoxedProblem, x: number[]): number[] =>
+  b.map((value, row) => compensatedSum([value, ...(a[row] ?? []).map((entry, column) => -entry * (x[column] ?? 0))]));
 
 /** −∇½‖A·x − b‖², Aᵀ·(b − A·x), one entry per variable. */
 const descentOf = (problem: BoxedProblem, x: number[]): number[] => {
@@ -63,13 +77,22 @@ function startingSet({ lower, upper }: BoxedProblem): ActiveSet {
 function freeSolution(problem: BoxedProblem, { x, side }: ActiveSet, free: number[]): number[] | SpreadsheetError {
   if (free.length === 0) return [];
   const held = x.map((value, at) => (side[at] === "free" ? 0 : value));
-  const target = residualOf(problem, held);
-  const columns = problem.a.map((row) => free.map((column) => row[column] ?? 0));
-  // numpy lstsq's default cut-off, max(m, n)·ε, not the pseudo-inverse's stricter one.
-  return minimumNormSolution(columns, target, Math.max(columns.length, free.length) * Number.EPSILON);
+  return leastSquaresSolution(
+    problem.a.map((row) => free.map((column) => row[column] ?? 0)),
+    residualOf(problem, held),
+  );
 }
 
 const freeColumns = (side: Side[]): number[] => side.flatMap((place, at) => (place === "free" ? [at] : []));
+
+/** For each variable, its place in `free`, or −1 when it is bound: looked up once rather than searched per variable. */
+function placesIn(free: number[], width: number): number[] {
+  const places = Array.from({ length: width }, () => -1);
+  free.forEach((column, place) => {
+    places[column] = place;
+  });
+  return places;
+}
 
 interface Reach {
   /** The share of the way from x to z at which this variable meets the bound it heads for; ∞ when it never does. */
@@ -96,19 +119,19 @@ const insideBox = ({ lower, upper }: BoxedProblem, column: number, value: number
  *  loses z's digits to cancellation. Otherwise x moves to the first bound met, and each variable that meets it is
  *  fixed exactly on it, as rounding must not leave it a hair inside. */
 function steppedSet(problem: BoxedProblem, { x, side }: ActiveSet, free: number[], z: number[]): { set: ActiveSet; whole: boolean } {
+  const places = placesIn(free, x.length);
   if (free.every((column, at) => insideBox(problem, column, z[at] ?? 0))) {
-    return { set: { x: x.map((value, column) => (free.includes(column) ? (z[free.indexOf(column)] ?? value) : value)), side }, whole: true };
+    return { set: { x: x.map((value, column) => z[places[column] ?? -1] ?? value), side }, whole: true };
   }
   const reaches = free.map((column, at) => reachOf(problem, column, x[column] ?? 0, z[at] ?? 0));
-  const share = Math.min(1, ...reaches.map((reach) => reach.share));
+  const share = reaches.reduce((least, reach) => Math.min(least, reach.share), 1);
   const placed = side.map((place, column): Side => {
-    const reach = reaches[free.indexOf(column)];
+    const reach = reaches[places[column] ?? -1];
     return reach !== undefined && reach.share <= share ? reach.toward : place;
   });
   const moved = x.map((value, column) => {
-    const at = free.indexOf(column);
-    const target = at < 0 ? value : value + share * ((z[at] ?? value) - value);
-    return clampedTo(problem, column, placed[column] ?? "free", target);
+    const target = z[places[column] ?? -1];
+    return clampedTo(problem, column, placed[column] ?? "free", target === undefined ? value : value + share * (target - value));
   });
   return { set: { x: moved, side: placed }, whole: false };
 }
@@ -167,44 +190,16 @@ function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
   return NUM_ERROR;
 }
 
-/** ‖values‖ without spreading them into one call, which overflows the stack on a long column. */
-const euclideanNorm = (values: readonly number[]): number => values.reduce((norm, value) => Math.hypot(norm, value), 0);
-
-/** Each column's power of two at or below its largest |entry|, 1 for a zero column. Dividing by it is exact, leaves
- *  every entry in [1, 2) at the column's largest, and so makes the SVD's rank cut-off blind to column scale. */
-function columnScales(a: Matrix, width: number): number[] {
-  const largest = (column: number): number => a.reduce((most, row) => Math.max(most, Math.abs(row[column] ?? 0)), 0);
-  const exponent = (value: number): number => Math.min(LARGEST_EXPONENT, Math.floor(Math.log2(value)));
-  return Array.from({ length: width }, (_, column) => (largest(column) > 0 ? 2 ** exponent(largest(column)) : 1));
-}
-
-/** The largest power of two a double holds; log2 of the largest double rounds up to one past it. */
-const LARGEST_EXPONENT = 1023;
-
-/** The problem in scaled units, y = scale·x. A bound that overflows on scaling becomes no bound; the answer's own
- *  box check below catches the case where it would have held x back. */
-function scaledProblem(a: Matrix, b: number[], lower: number[], upper: number[]): { problem: BoxedProblem; scales: number[] } {
-  const scales = columnScales(a, lower.length);
-  const scaledBound = (bounds: number[]): number[] => bounds.map((value, column) => value * (scales[column] ?? 1));
-  return {
-    problem: { a: a.map((row) => row.map((value, column) => value / (scales[column] ?? 1))), b, lower: scaledBound(lower), upper: scaledBound(upper) },
-    scales,
-  };
-}
-
 /** min ‖A·x − b‖ over lower ≤ x ≤ upper: x and the residual norm. A lower bound not below its upper, a value that
- *  is not finite, or an answer that leaves the box or the number range is #NUM!. A bound dropped by overflow that
- *  does not bind is harmless: a minimiser of the looser problem that lies in the box minimises over the box. */
+ *  is not finite, or an answer that leaves the box or the number range is #NUM!. */
 export function boundedLeastSquares(a: Matrix, b: number[], lower: number[], upper: number[]): BoundedFit | SpreadsheetError {
   if (lower.some((low, at) => !(low < (upper[at] ?? Number.NaN)))) return NUM_ERROR;
-  if (![...a.flat(), ...b].every(Number.isFinite)) return NUM_ERROR;
-  const scaled = scaledProblem(a, b, lower, upper);
-  const optimum = optimalSet(scaled.problem);
+  if (!a.every((row) => row.every(Number.isFinite)) || !b.every(Number.isFinite)) return NUM_ERROR;
+  const problem = { a, b, lower, upper };
+  const optimum = optimalSet(problem);
   if (isSpreadsheetErrorValue(optimum)) return optimum;
-  const original = { ...scaled.problem, lower, upper };
-  const x = optimum.x.map((value, column) => clampedTo(original, column, optimum.side[column] ?? "free", value / (scaled.scales[column] ?? 1)));
-  // From the x answered, not the scaled one: unscaling can round an entry of x away.
-  const residualNorm = euclideanNorm(residualOf({ a, b, lower, upper }, x));
-  const inBox = x.every((value, at) => Number.isFinite(value) && value >= (lower[at] ?? -Infinity) && value <= (upper[at] ?? Infinity));
+  const { x } = optimum;
+  const residualNorm = euclidean(residualOf(problem, x));
+  const inBox = x.every((value, at) => Number.isFinite(value) && insideBox(problem, at, value));
   return inBox && Number.isFinite(residualNorm) ? { x, residualNorm } : NUM_ERROR;
 }

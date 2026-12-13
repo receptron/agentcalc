@@ -108,15 +108,15 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
     assert.deepEqual(boundedLeastSquares([[1e20]], [1e-16], [0], [Infinity]), { x: [1e-36], residualNorm: 0 });
   });
 
-  it("scale columns near the top of the number range without overflow, else answer #NUM!", () => {
+  it("solve columns near the top of the number range, and answer #NUM! when A·x itself leaves it", () => {
     const [x, residual] = spilled("=NNLS({1E308;1E308;1E308;1E308}, {1;1;1;1})");
     assert.ok(x === 1e-308 && Number(residual) < PINNED, `${String(x)} ${String(residual)}`);
-    // Scaled by its column, the bound 2 overflows; it binds, so the answer leaves the box and is #NUM!.
+    // x = 2 makes A·x = 2E308, past the largest number.
     assert.equal(boundedLeastSquares([[1e308]], [1.7e308], [2], [3]), NUM_ERROR);
-    // x1 ≥ -2.5 overflows and is dropped while x2's bounds stay; the looser problem pulls x1 past -2.5 and to ±∞.
+    // The answer x1 = -2.5 makes a₁·x₁ = -2.5·2^1023, past the largest number.
     const top = 2 ** 1023;
     assert.equal(boundedLeastSquares([[top, 1.99 * top]], [0], [-2.5, 1.9], [Infinity, 1.95]), NUM_ERROR);
-    // Bounds of ±3 overflow the same way, but x = 1 lies within them, so it is the answer.
+    // The bounds ±3 do not bind: x = 1 is the answer, and A·x stays in range.
     assert.deepEqual(boundedLeastSquares([[1e308]], [1e308], [-3], [3]), { x: [1], residualNorm: 0 });
   });
 
@@ -142,6 +142,39 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
   it("keep a direction the SVD holds to numpy lstsq's cut-off", () => {
     const [x1, x2, residual] = spilled("=NNLS({1,-1;0,2E-15}, {0;1})");
     assert.ok(near(x1 ?? 0, 5e14) && near(x2 ?? 0, 5e14) && residual === 0, `${String(x1)} ${String(x2)} ${String(residual)}`);
+  });
+
+  it("solve a b near the top of the number range, and a bound near the bottom, in the caller's units", () => {
+    const [x, beyond] = spilled("=LSQ.LINEAR({2;2}, {1.4E308;1.4E308}, 0, 8E307)");
+    assert.ok(near(x ?? 0, 7e307) && Number(beyond) < 1.4e308 * PINNED, `${String(x)} ${String(beyond)}`);
+    assert.deepEqual(spilled("=LSQ.LINEAR(1E-200, 0, 1E-200, 1)"), [1e-200, 0]);
+  });
+
+  it("keep a coupling the SVD's rotations would round away", () => {
+    assert.deepEqual(spilled("=NNLS({1,0;-1E-16,1}, {1E16;0})"), [1e16, 1, 0]);
+  });
+
+  it("sum a residual whose terms cancel without losing the small one", () => {
+    assert.deepEqual(spilled("=LSQ.LINEAR({1,1,-1}, 1, {1E20,0,1E20})"), [1e20, 1, 1e20, 0]);
+  });
+
+  it("solve a row too wide to spread into one call", () => {
+    const columns = 150_000;
+    const bounds = (value: number): number[] => Array.from({ length: columns }, () => value);
+    const fit = boundedLeastSquares([bounds(1)], [-1], bounds(0), bounds(Infinity));
+    assert.ok(!isSpreadsheetErrorValue(fit) && fit.x.every((value) => value === 0) && fit.residualNorm === 1);
+  });
+
+  // The SVD's cost grew with the cube of the rows: this case once took minutes.
+  it("solve many rows of a rank-deficient system in time linear in the rows", { timeout: 60_000 }, () => {
+    const rows = 2_000;
+    const fit = boundedLeastSquares(
+      Array.from({ length: rows }, () => [1, 1]),
+      Array.from({ length: rows }, () => 1),
+      [0, 0],
+      [Infinity, Infinity],
+    );
+    assert.ok(!isSpreadsheetErrorValue(fit) && near((fit.x[0] ?? 0) + (fit.x[1] ?? 0), 1), JSON.stringify(fit));
   });
 
   it("solve a column too long to spread into one call", () => {

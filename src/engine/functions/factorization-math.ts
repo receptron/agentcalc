@@ -83,6 +83,21 @@ export function qrFactorization(matrix: Matrix): Qr {
   return { q, r: r.slice(0, k) };
 }
 
+/** R of A = Q·R and Qᵀ·ys, by the reflectors qrFactorization uses applied to [A | ys]; Q itself is never formed,
+ *  so a tall A costs time linear in its rows. */
+export function qrReduction(matrix: Matrix, ys: readonly number[]): { r: Matrix; qty: number[] } {
+  const width = matrix[0]?.length ?? 0;
+  const k = Math.min(matrix.length, width);
+  const augmented = matrix.map((row, at) => [...row, ys[at] ?? 0]);
+  Array.from({ length: k }, (_, j) => j).forEach((j) => {
+    const reflector = reflectorOf(augmented.slice(j).map((row) => row[j] ?? 0));
+    reflectRows(augmented, reflector, j, j);
+    augmented.slice(j).forEach((row, i) => (row[j] = i === 0 ? reflector.beta : 0));
+  });
+  const top = augmented.slice(0, k);
+  return { r: top.map((row) => row.slice(0, width)), qty: top.map((row) => row[width] ?? 0) };
+}
+
 /** The row at or below `k` whose entry in column k has the largest magnitude, the first of ties (idamax). */
 const pivotRow = (a: Matrix, k: number): number =>
   a.slice(k).reduce((best, row, offset) => (Math.abs(row[k] ?? 0) > Math.abs(a[best]?.[k] ?? 0) ? k + offset : best), k);

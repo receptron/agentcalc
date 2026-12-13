@@ -1,0 +1,139 @@
+// leastSquaresSolution and the QR reduction it rests on. Generated cases print their seed; rerun one with
+// LEAST_SQUARES_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { forTrials, type Random } from "./seededRandom.ts";
+import { qrFactorization, qrReduction } from "../../src/engine/functions/factorization-math.ts";
+import { leastSquaresSolution } from "../../src/engine/functions/least-squares-solve-math.ts";
+import { minimumNormSolution } from "../../src/engine/functions/pseudo-inverse-math.ts";
+
+const SEED = Number(process.env["LEAST_SQUARES_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 200;
+// Relative to the problem's scale: rounding in a factorization of these small, well-conditioned systems.
+const CLOSE = 1e-9;
+
+const solved = (a: number[][], y: number[]): number[] => {
+  const x = leastSquaresSolution(a, y);
+  assert.ok(Array.isArray(x), `seed ${SEED} solved`);
+  return x;
+};
+
+const residual = (a: number[][], y: number[], x: number[]): number[] =>
+  y.map((value, row) => value - (a[row] ?? []).reduce((sum, entry, column) => sum + entry * (x[column] ?? 0), 0));
+
+const norm = (values: number[]): number => Math.sqrt(values.reduce((sum, value) => sum + value * value, 0));
+
+const near = (actual: number, expected: number, scale: number): boolean => Math.abs(actual - expected) <= CLOSE * Math.max(1, scale);
+
+/** An m×k matrix of small numbers, and with `repeated` its last column a copy of the first (rank deficient). */
+function generated(random: Random, rows: number, columns: number, repeated: boolean): { a: number[][]; y: number[] } {
+  const value = (): number => Math.round((random() * 20 - 10) * 10) / 10;
+  const a = Array.from({ length: rows }, () => Array.from({ length: columns }, value));
+  if (repeated && columns > 1) a.forEach((row) => (row[columns - 1] = row[0] ?? 0));
+  return { a, y: Array.from({ length: rows }, value) };
+}
+
+const shape = (random: Random): [number, number] => [1 + Math.floor(random() * 8), 1 + Math.floor(random() * 5)];
+
+describe(`leastSquaresSolution over generated systems (seed ${SEED})`, () => {
+  it("meets the normal equations, Aᵀ·(y − A·x) = 0", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const [rows, columns] = shape(random);
+      const { a, y } = generated(random, rows, columns, random() < 0.3);
+      const r = residual(a, y, solved(a, y));
+      const scale = norm(y) * Math.max(1, ...a.flat().map(Math.abs));
+      Array.from({ length: columns }, (_, column) => a.reduce((sum, row, at) => sum + (row[column] ?? 0) * (r[at] ?? 0), 0)).forEach((g) =>
+        assert.ok(Math.abs(g) <= CLOSE * Math.max(1, scale), `seed ${SEED} gradient ${g}`),
+      );
+    }));
+
+  it("agrees with the SVD's minimum-norm solution", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const [rows, columns] = shape(random);
+      const { a, y } = generated(random, rows, columns, random() < 0.3);
+      const reference = minimumNormSolution(a, y, Math.max(rows, columns) * Number.EPSILON);
+      assert.ok(Array.isArray(reference));
+      const x = solved(a, y);
+      const scale = norm(reference);
+      // Where A has full column rank both are the unique minimiser; otherwise only the residual must agree.
+      assert.ok(near(norm(residual(a, y, x)), norm(residual(a, y, reference)), norm(y)), `seed ${SEED} residual`);
+      if (rows >= columns && !a.every((row) => row[0] === row[columns - 1] && columns > 1)) {
+        x.forEach((value, at) => assert.ok(near(value, reference[at] ?? 0, scale), `seed ${SEED} x${at}`));
+      }
+    }));
+
+  it("answers the same x in any column scale, as the shifts are exact", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const [rows, columns] = shape(random);
+      const { a, y } = generated(random, Math.max(rows, columns), columns, false);
+      const shifts = Array.from({ length: columns }, () => Math.floor(random() * 1200) - 600);
+      const shifted = a.map((row) => row.map((value, column) => value * 2 ** (shifts[column] ?? 0)));
+      const x = solved(a, y);
+      solved(shifted, y).forEach((value, at) => assert.equal(value * 2 ** (shifts[at] ?? 0), x[at], `seed ${SEED} x${at}`));
+    }));
+});
+
+describe("leastSquaresSolution's edges", () => {
+  it("answers no x for no columns, and 0 for a zero A or a zero y", () => {
+    assert.deepEqual(leastSquaresSolution([[]], [1]), []);
+    assert.deepEqual(
+      leastSquaresSolution(
+        [
+          [0, 0],
+          [0, 0],
+        ],
+        [1, 2],
+      ),
+      [0, 0],
+    );
+    assert.deepEqual(
+      leastSquaresSolution(
+        [
+          [1, 2],
+          [3, 4],
+        ],
+        [0, 0],
+      ),
+      [0, 0],
+    );
+  });
+
+  it("solves systems whose entries sit at the ends of the number range", () => {
+    const [large] = solved([[2], [2]], [1.4e308, 1.4e308]);
+    assert.ok(near(large ?? 0, 7e307, 7e307), String(large));
+    const [small] = solved([[1e-300], [1e-300]], [1e-300, 1e-300]);
+    assert.ok(near(small ?? 0, 1, 1), String(small));
+  });
+
+  it("keeps a coupling the SVD's rotations would round away", () => {
+    assert.deepEqual(
+      leastSquaresSolution(
+        [
+          [1, 0],
+          [-1e-16, 1],
+        ],
+        [1e16, 0],
+      ),
+      [1e16, 1],
+    );
+  });
+
+  it("answers the minimum-norm x of a wide system", () => {
+    const [x1, x2] = solved([[1, 1]], [1]);
+    assert.ok(near(x1 ?? 0, 0.5, 1) && near(x2 ?? 0, 0.5, 1), `${String(x1)} ${String(x2)}`);
+  });
+});
+
+describe("qrReduction", () => {
+  it("gives qrFactorization's R and Qᵀ·y without forming Q", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const [rows, columns] = shape(random);
+      const { a, y } = generated(random, rows, columns, random() < 0.3);
+      const { q, r } = qrFactorization(a);
+      const reduced = qrReduction(a, y);
+      assert.deepEqual(reduced.r, r, `seed ${SEED} R`);
+      const qty = (q[0] ?? []).map((_, column) => q.reduce((sum, row, at) => sum + (row[column] ?? 0) * (y[at] ?? 0), 0));
+      reduced.qty.forEach((value, at) => assert.ok(near(value, qty[at] ?? 0, norm(y)), `seed ${SEED} Qᵀy ${at}`));
+    }));
+});

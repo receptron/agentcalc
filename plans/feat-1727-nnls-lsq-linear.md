@@ -17,15 +17,19 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
   - Start from 0, or from the bound nearest it when the box excludes 0. Starting on a distant bound would make the
     free solution cancel against it.
   - Free the bound variable whose gradient points furthest into the box.
-  - Solve the free variables' least squares: the SVD minimum-norm solution in `pseudo-inverse-math.ts`, with numpy
-    lstsq's cut-off, max(m, n)·ε.
+  - Solve the free variables' least squares with `least-squares-solve-math.ts`, a pure module of its own:
+    - each column of A and the target are shifted by powers of two (exact) into [1, 2), so nothing overflows and the
+      rank test does not depend on scale;
+    - a tall or square A is reduced by Householder QR without forming Q (`qrReduction` in factorization-math.ts,
+      the reflectors MQR uses), in time linear in the rows;
+    - a full-rank R is solved by back substitution, a rank-deficient one by its SVD for the minimum-norm solution;
+      a wide A goes to the SVD directly; the cut-off is numpy lstsq's, max(m, n)·ε.
   - When that solution lies in the box, take it as it is; otherwise step to the nearest bound and fix each variable
     that meets it exactly on it. Neither a share that rounds to 1 nor x + (z − x) can be trusted to land on z.
   - Stop when no bound's gradient points in, past a running bound on its rounding error (which scales with b and x).
   - Lawson and Hanson's test (the freed variable must move into the box) prevents cycling.
-  - It solves in units where each column of A is divided by a power of two near its largest entry, which is exact and
-    cannot overflow, then maps x back; so the SVD's rank cut-off does not depend on how the columns are scaled. The
-    residual is computed from the x answered, since unscaling can round an entry of x away.
+  - x and the bounds stay in the caller's units throughout, so no bound can over- or underflow by scaling.
+  - Residuals are summed with Neumaier's compensation, so terms that cancel keep the small one.
 - NNLS is the box 0..∞.
 - A and b reuse LINPROG's readers: blank cells are 0, text is #VALUE!, and an error cell is the answer. Bounds are one
   row or one column, read keeping blank cells from a reference or from a call such as TAKE. A blank, "-inf" or a value
@@ -36,7 +40,7 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
 - A lower bound not strictly below its upper is #NUM!; scipy raises for it.
 - Sizes that disagree, an empty A, a bound line that is neither one value nor one per x, or a bound table of several
   rows and columns, is #VALUE!.
-- A finite bound that overflows when scaled, or an answer that is not finite, is #NUM!.
+- An answer outside the box or not finite, as when a term of A·x passes the largest number, is #NUM!.
 - A search past its step budget is #NUM!. Each step lowers the residual, so the budget is never reached in practice.
 
 ## Tests
