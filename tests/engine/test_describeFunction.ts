@@ -26,6 +26,17 @@ const callWith = (name: string, count: number): { isError: boolean; countRefused
   };
 };
 
+// These answer a reference and check their count where they resolve it: a wrong count answers #VALUE! without the count message.
+const COUNT_CHECKED_BY_THE_FUNCTION = new Set(["ANCHORARRAY", "INDIRECT", "OFFSET", "TRIMRANGE"]);
+// A function with no upper bound must still take this many arguments past its lower one.
+const ARGUMENTS_BEYOND_ANY_BOUND = 40;
+
+const assertCountRefused = (name: string, count: number): void => {
+  const { isError, countRefused } = callWith(name, count);
+  const refused = COUNT_CHECKED_BY_THE_FUNCTION.has(name) ? isError : countRefused;
+  assert.ok(refused, `${name} with ${count} arguments is not refused for its count`);
+};
+
 describe("describeFunction", () => {
   it("describes every listed function, under the list's category, with a description", () => {
     listed.forEach(({ category, name }) => {
@@ -44,6 +55,7 @@ describe("describeFunction", () => {
       { name: "VLOOKUP", category: "Lookup & Reference", minArgs: 3, maxArgs: 4, description: "" },
     );
     assert.notEqual(describeFunction("SUM"), describeFunction("SUM"));
+    assert.equal(describedOrFail("COUNTIFS").maxArgs, 254, "the last whole pair");
   });
 
   it("answers undefined for unknown, empty and internal names", () => {
@@ -65,13 +77,14 @@ describe("describeFunction", () => {
     }
   });
 
-  // A few functions that answer a reference (OFFSET, INDIRECT) check their count elsewhere, so the test asks for an error, not the message.
   it("gives the argument counts the evaluator enforces", () => {
     listed.forEach(({ name }) => {
       const { minArgs, maxArgs } = describedOrFail(name);
-      if (minArgs > 0) assert.ok(callWith(name, minArgs - 1).isError, `${name} with ${minArgs - 1} arguments`);
+      if (minArgs > 0) assertCountRefused(name, minArgs - 1);
       assert.equal(callWith(name, minArgs).countRefused, false, `${name} with ${minArgs} arguments`);
-      if (maxArgs !== null) assert.ok(callWith(name, maxArgs + 1).isError, `${name} with ${maxArgs + 1} arguments`);
+      const most = maxArgs ?? minArgs + ARGUMENTS_BEYOND_ANY_BOUND;
+      assert.equal(callWith(name, most).countRefused, false, `${name} with ${most} arguments`);
+      if (maxArgs !== null) assertCountRefused(name, maxArgs + 1);
     });
   });
 });

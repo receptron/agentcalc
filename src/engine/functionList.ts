@@ -2,7 +2,7 @@
 // has to keep that list in step with the engine.
 
 import { functionRegistry } from "./functions/index";
-import { categoryOf } from "./registry";
+import { categoryOf, type FunctionDefinition } from "./registry";
 
 /** Each category's function names, sorted; the engine's internal functions are left out. */
 export const registeredFunctionsByCategory = (): Record<string, string[]> =>
@@ -19,13 +19,20 @@ export interface FunctionDescription {
   name: string;
   /** The category {@link registeredFunctionsByCategory} files it under. */
   category: string;
-  /** The fewest arguments the engine accepts; a call with fewer answers an error. */
+  /** The lower bound on the argument count: a call with fewer answers an error. */
   minArgs: number;
-  /** The most arguments the engine accepts (a call with more answers an error), or `null` when it takes any number. */
+  /**
+   * The upper bound on the argument count (a call with more answers an error), or `null` when there is none.
+   * Between the bounds a function may take its arguments in groups: COUNTIFS and IFS take theirs in pairs.
+   */
   maxArgs: number | null;
   /** One line on what it answers. */
   description: string;
 }
+
+// The registered maximum of a function taking groups of arguments may end mid-group (COUNTIFS: 255, in pairs), so answer the last whole group.
+const mostArguments = ({ minArgs = 0, maxArgs, groupSize = 1 }: FunctionDefinition): number | null =>
+  maxArgs === undefined ? null : maxArgs - ((maxArgs - minArgs) % groupSize);
 
 /**
  * The function `name` names, in any case: its category, argument counts and description.
@@ -41,7 +48,7 @@ export const describeFunction = (name: string): FunctionDescription | undefined 
     name: definition.name,
     category: categoryOf(definition),
     minArgs: definition.minArgs ?? 0,
-    maxArgs: definition.maxArgs ?? null,
+    maxArgs: mostArguments(definition),
     description: definition.description ?? "",
   };
 };
