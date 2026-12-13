@@ -11,6 +11,7 @@ import { normalUpperTail, studentUpperTail } from "./distribution-math";
 import { midRanks, tieTerm } from "./hypothesis-tests-math";
 import { adjustedPValues, type AdjustMethod } from "./padjust-math";
 import { pairsOf } from "./tukey-hsd-math";
+import { nearestOf, ratio } from "./exactRational";
 
 const MIN_GROUPS = 2;
 // The variance of a rank among n untied values is n(n + 1)/12.
@@ -43,11 +44,20 @@ interface PairStatistic {
   statistic: number;
 }
 
+/** Twice a group's rank sum, exactly: ranks are whole or half numbers. */
+const doubledRankSum = (ranks: readonly number[]): bigint => ranks.reduce((sum, rank) => sum + BigInt(2 * rank), 0n);
+
+/** R̄ᵢ − R̄ⱼ = (Sᵢnⱼ − Sⱼnᵢ) / (nᵢnⱼ) from the exact rank sums, rounded once, so that mean ranks too close to
+ *  tell apart as doubles still differ. */
+function meanRankDifference(first: readonly number[], second: readonly number[]): number {
+  const [a, b] = [BigInt(first.length), BigInt(second.length)];
+  return nearestOf(ratio(doubledRankSum(first) * b - doubledRankSum(second) * a, 2n * a * b), 0);
+}
+
 function pairStatistics(ranked: PooledRanks, scale: number): PairStatistic[] {
-  const means = ranked.groups.map(meanOf);
   return pairsOf(ranked.k).map(([i, j]) => {
     const [first = [], second = []] = [ranked.groups[i], ranked.groups[j]];
-    const diff = (means[i] ?? 0) - (means[j] ?? 0);
+    const diff = meanRankDifference(first, second);
     return { pair: [i, j], diff, statistic: diff / Math.sqrt(scale * (1 / first.length + 1 / second.length)) };
   });
 }

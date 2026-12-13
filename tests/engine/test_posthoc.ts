@@ -301,6 +301,21 @@ describe("constant groups and tied ranks", () => {
     assert.equal(conover([tied, tied], null), DIV_ZERO_ERROR);
   });
 
+  it("takes the mean rank difference from exact rank sums, where the mean ranks round to one double", () => {
+    // Mean ranks 262146 + 1/262144 and 262146 + 1/262145: the difference is 1/(262144 · 262145).
+    const shared = Array.from({ length: 262144 }, () => 0);
+    const samples = [
+      [...shared, -1, 2],
+      [...shared, -2, 3, 0],
+      [1, -3],
+    ];
+    [dunn(samples, null), conover(samples, null)].forEach((answer) => {
+      const row = Array.isArray(answer) ? answer[1] : undefined;
+      assert.equal(row?.[2], 1 / (262144 * 262145));
+      assert.ok(typeof row?.[3] === "number" && row[3] > 0 && typeof row[4] === "number" && row[4] < 1, JSON.stringify(row));
+    });
+  });
+
   it("gives Conover's t as #NUM! and p as 0 where no rank varies within its group, #DIV/0! where two groups then share a mean rank", () => {
     assert.deepEqual(table("=CONOVER.TEST(A1:A2,B1:B1)", [[1, 1], [2]])[1], [1, 2, -1.5, "#NUM!", 0]);
     assert.equal(answer("=CONOVER.TEST(A1:A2,B1:B2,C1:C1)", [[1, 1], [1, 1], [2]]), "#DIV/0!");
