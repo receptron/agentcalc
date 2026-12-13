@@ -20,16 +20,6 @@
       "count": 1
     }
   },
-  "src/engine/functions/geodesic-inverse-math.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/largeShapeBeta.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "src/engine/functions/regex-math.ts": {
     "complexity": {
       "count": 1
@@ -77,11 +67,6 @@
   },
   "tests/engine/pandasReference.ts": {
     "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/test-functions.ts": {
-    "max-params": {
       "count": 1
     }
   },
