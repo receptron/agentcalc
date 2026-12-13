@@ -326,6 +326,12 @@ function nudged(family: FitFamily, { shapes, loc, scale }: FamilyParameters): Fa
   return [...scales, ...shaped, ...locs];
 }
 
+/** A loglik's share of round-off. */
+const ROUND_OFF = 1e-12;
+
+// Plus a floor per term: each log-density near 0 still carries an absolute ulp, so a relative bound alone vanishes.
+const roundOffOf = (logLikelihoodValue: number, size: number): number => ROUND_OFF * (Math.abs(logLikelihoodValue) + size);
+
 describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
   it("land each fit on a maximum of the likelihood", () => {
     const random = seededRandom(baseSeed);
@@ -334,9 +340,19 @@ describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
       const fit = fitDistribution(sample, family, null);
       if (!("parameters" in fit)) return;
       nudged(family, fit.parameters).forEach((moved) =>
-        assert.ok(logLikelihood(family, moved, sample) <= fit.logLikelihood + 1e-12 * Math.abs(fit.logLikelihood), `seed ${baseSeed} ${family}`),
+        assert.ok(logLikelihood(family, moved, sample) <= fit.logLikelihood + roundOffOf(fit.logLikelihood, sample.length), `seed ${baseSeed} ${family}`),
       );
     });
+  });
+
+  it("allow an ulp per term where the loglik is near 0, as at a two-value cauchy fit", () => {
+    // DIST_FIT_SEED=120993 drew a sample like this: a gap near 1/π puts the fitted loglik near 0.
+    const sample = [1.6, 1.2816200043183743];
+    const fit = fitDistribution(sample, "cauchy", null);
+    assert.ok("parameters" in fit, String(fit));
+    const rises = nudged("cauchy", fit.parameters).map((moved) => logLikelihood("cauchy", moved, sample) - fit.logLikelihood);
+    assert.ok(rises.some((rise) => rise > ROUND_OFF * Math.abs(fit.logLikelihood)));
+    assert.ok(rises.every((rise) => rise <= roundOffOf(fit.logLikelihood, sample.length)));
   });
 
   it("answer p values in [0, 1] that never rise as D grows", () => {
