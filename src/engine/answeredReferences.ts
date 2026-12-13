@@ -17,7 +17,7 @@ import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
 import { mayNameReference } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
 import type { EvaluatorContext } from "./evaluatorContext";
-import { withoutReferenceBrackets } from "./bracketedReference";
+import { withoutGroupingBrackets } from "./bracketedReference";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
@@ -116,7 +116,7 @@ const READS_ARGUMENTS_WHEN_NEEDED = new Set(["LET", "LAMBDA", DEFERRED_CALL]);
  *  Excel hands it (`LEN(IF(TRUE,D1))` reads D1 as written, `COUNTIF(IF(TRUE,A1),">0")` reads A1). */
 function argumentsAsReferences(name: string, args: string[], context: EvaluatorContext): string[] {
   if (answersChosenArgument(name) || READS_ARGUMENTS_WHEN_NEEDED.has(name)) return args;
-  return args.map(withoutReferenceBrackets).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
+  return args.map(withoutGroupingBrackets).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
 }
 
 export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, referencedOperands };
