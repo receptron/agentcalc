@@ -81,6 +81,11 @@ function partition(
     swap(state.loguy, state.higuy);
     if (state.higuy === state.mid) state.mid = state.loguy;
   }
+  return { loguy: state.loguy, higuy: skipEqualToPivot(state, lo, compare) };
+}
+
+/** The upper part's last index once the elements equal to the pivot just below it are skipped. */
+function skipEqualToPivot(state: { mid: number; higuy: number }, lo: number, compare: (left: number, right: number) => number): number {
   state.higuy += 1;
   if (state.mid < state.higuy) {
     state.higuy -= 1;
@@ -90,5 +95,5 @@ function partition(
     state.higuy -= 1;
     while (state.higuy > lo && compare(state.higuy, state.mid) === 0) state.higuy -= 1;
   }
-  return { loguy: state.loguy, higuy: state.higuy };
+  return state.higuy;
 }
