@@ -26,22 +26,23 @@ function pairTest(first: SampleSummary, second: SampleSummary, difference: numbe
   return [se, t, df, studentizedRangeUpper(Math.SQRT2 * Math.abs(t), groups, df)];
 }
 
-/** One row: groups i + 1 and j + 1, their means and difference multiplied back by 2^exponent, then the test. */
-function pairRow([i, j]: [number, number], summaries: SampleSummary[], exponent: number): CellValue[] {
-  const [first, second] = [summaries[i], summaries[j]];
+/** One row: groups i + 1 and j + 1, their means and difference, then the test. The pair's values are divided
+ *  by a power of two near their largest first, as TUKEY.HSD's are, and the means, difference and error
+ *  multiplied back; scaling by the pair rather than the table keeps a small pair's variances from vanishing. */
+function pairRow([i, j]: [number, number], samples: readonly number[][]): CellValue[] {
+  const [first, second] = [samples[i], samples[j]];
   if (first === undefined || second === undefined) return [];
-  const difference = first.mean - second.mean;
-  const [se, ...rest] = pairTest(first, second, difference, summaries.length);
-  const scaled = [first.mean, second.mean, difference, typeof se === "number" ? se : 0].map((value) => timesPowerOfTwo(value, exponent));
+  const exponent = scaleExponent([...first, ...second]);
+  const [one, other] = [summarize(scaledBy(first, exponent)), summarize(scaledBy(second, exponent))];
+  const difference = one.mean - other.mean;
+  const [se, ...rest] = pairTest(one, other, difference, samples.length);
+  const scaled = [one.mean, other.mean, difference, typeof se === "number" ? se : 0].map((value) => timesPowerOfTwo(value, exponent));
   return [i + 1, j + 1, ...scaled, ...rest];
 }
 
 /** GAMESHOWELL.TEST: a header, then one row per pair of groups. Fewer than two groups, or a group of
- *  fewer than two values: #DIV/0!. The values are divided by a power of two near their largest first,
- *  as TUKEY.HSD's are, and the means, differences and errors multiplied back. */
+ *  fewer than two values: #DIV/0!. */
 export function gamesHowell(samples: number[][]): CellValue[][] | SpreadsheetError {
   if (samples.length < MIN_GROUPS || samples.some((group) => group.length < 2)) return DIV_ZERO_ERROR;
-  const exponent = scaleExponent(samples.flat());
-  const summaries = samples.map((group) => summarize(scaledBy(group, exponent)));
-  return [GAMES_HOWELL_HEADER, ...pairsOf(summaries.length).map((pair) => pairRow(pair, summaries, exponent))];
+  return [GAMES_HOWELL_HEADER, ...pairsOf(samples.length).map((pair) => pairRow(pair, samples))];
 }

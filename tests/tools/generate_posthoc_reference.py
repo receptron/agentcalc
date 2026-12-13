@@ -13,9 +13,12 @@ diff (the mean rank of group1 less group2's) and statistic follow the library's 
 here and checked to give its unadjusted p. NEMENYI.TEST's pval is posthoc_nemenyi_friedman's, over a block
 matrix whose rows are blocks; its q is √2 times the library's statistic, whose studentized range tail is p.
 
-Fewer than two groups, an empty group, a Games-Howell group of fewer than two values, every value tied,
-Conover with no more values than groups, and fewer than two blocks are #DIV/0!, each checked to be where the
-library answers nan or raises; a Games-Howell pair whose groups both never vary has #DIV/0! for T, df and pval.
+An empty group, a Games-Howell group of fewer than two values, every value tied (Dunn, Conover), Conover
+with no more values than groups or with two groups sharing a mean rank and no rank varying within its group,
+and fewer than two blocks are #DIV/0!, each checked to be where the library answers nan or raises; a
+Games-Howell pair whose groups both never vary has #DIV/0! for T, df and pval, pingouin's nan. With no rank
+varying within its group and every mean rank distinct, Conover's t is #NUM! and its p 0, the library's p
+checked below 1e-15.
 Regenerate with:  uv run tests/tools/generate_posthoc_reference.py
 """
 
@@ -35,6 +38,7 @@ SEED = 1725
 FIXTURES = Path(__file__).resolve().parents[1] / "engine" / "fixtures"
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 DIV_ZERO = "#DIV/0!"
+NUM = "#NUM!"
 ADJUSTMENTS = ["none", "holm", "bonferroni", "fdr_bh", "fdr_by", "sidak", "hommel", "holm-sidak", "simes-hochberg"]
 
 rng = random.Random(SEED)
@@ -73,7 +77,11 @@ def games_howell(groups):
     for index, (i, j) in enumerate(pairs(len(groups))):
         row = result.iloc[index]
         assert row["A"] == f"g{i:02d}" and row["B"] == f"g{j:02d}"
-        tail = [num(row["T"]), num(row["df"]), num(row["pval"])] if row["se"] > 0 else [DIV_ZERO] * 3
+        if row["se"] > 0:
+            tail = [num(row["T"]), num(row["df"]), num(row["pval"])]
+        else:
+            assert math.isnan(row["pval"]) and math.isnan(row["df"]), row
+            tail = [DIV_ZERO] * 3
         rows.append([num(i + 1), num(j + 1), num(row["mean_A"]), num(row["mean_B"]), num(row["diff"]), num(row["se"]), *tail])
     return rows
 
@@ -100,22 +108,20 @@ def dunn_statistics(groups):
 
 
 def conover_statistics(groups):
-    split, n, ties = pooled(groups)
+    """Conover's S²·(n − 1 − H/C)/(n − k) is the ranks' spread within their groups over n − k; summed directly,
+    no spread is exactly 0, where the library's formula leaves rounding. With none, a pair whose mean ranks
+    differ has an infinite t (#NUM!) and p 0; one whose mean ranks agree, None (the library's nan)."""
+    split, n, _ = pooled(groups)
     k = len(groups)
     if n <= k:
         return None
-    correction = min(1.0, 1 - ties / (n**3 - n))
-    if correction <= 0:
-        return None
-    h = 12 / (n * (n + 1)) * sum(s.sum() ** 2 / len(s) for s in split) - 3 * (n + 1)
-    squares = sum((s**2).sum() for s in split)
-    spread = n * (n + 1) / 12 if correction == 1 else (squares - n * (n + 1) ** 2 / 4) / (n - 1)
-    scale = spread * (n - 1 - h / correction) / (n - k)
-    if scale <= 0:
-        return None
+    scale = sum(((s - s.mean()) ** 2).sum() for s in split) / (n - k)
     out = []
     for i, j in pairs(k):
         diff = split[i].mean() - split[j].mean()
+        if scale == 0:
+            out.append((diff, NUM, 0.0) if diff != 0 else (diff, None, None))
+            continue
         t = diff / math.sqrt(scale * (1 / len(groups[i]) + 1 / len(groups[j])))
         out.append((diff, t, 2 * stats.t.sf(abs(t), n - k)))
     return out
@@ -138,9 +144,16 @@ def rank_table(groups, header, statistics, library, adjust):
         assert library_refuses(library, frame), groups
         return [[DIV_ZERO]]
     raw = library(frame, val_col="y", group_col="g", p_adjust=None).to_numpy()
+    if any(p is None for _, _, p in computed):
+        assert all(math.isnan(raw[i, j]) for (i, j), (_, _, p) in zip(pairs(len(groups)), computed) if p is None), groups
+        return [[DIV_ZERO]]
     adjusted = library(frame, val_col="y", group_col="g", p_adjust=None if adjust == "none" else adjust).to_numpy()
     rows = [["group1", "group2", "diff", header, "pval"]]
     for (i, j), (diff, statistic, p) in zip(pairs(len(groups)), computed):
+        if statistic == NUM:
+            assert raw[i, j] < 1e-15 and adjusted[i, j] < 1e-15, (groups, raw[i, j])
+            rows.append([num(i + 1), num(j + 1), num(diff), NUM, num(0.0)])
+            continue
         assert math.isclose(p, raw[i, j], rel_tol=1e-12, abs_tol=1e-300), (p, raw[i, j])
         rows.append([num(i + 1), num(j + 1), num(diff), num(statistic), num(adjusted[i, j])])
     return rows
@@ -182,6 +195,9 @@ SPECIAL = [
     [[1.0, 2.0, 3.0], [4.0]],
     [[1.0], [4.0], [5.0]],
     [[1.0, 2.0, 3.0], [4.0], [2.5, 6.0]],
+    [[1.0, 1.0], [2.0]],
+    [[1.0, 1.0], [2.0, 2.0], [3.0, 3.0]],
+    [[1.0, 1.0], [1.0, 1.0], [2.0]],
 ]
 GROUP_SETS = SPECIAL + [random_groups() for _ in range(24)]
 
@@ -196,6 +212,7 @@ for groups in GROUP_SETS:
 BLOCK_SETS = [
     [[1.0, 2.0, 3.0], [2.0, 3.0, 1.0], [1.0, 3.0, 2.0], [1.0, 2.0, 3.0]],
     [[3.0, 1.0]],
+    [[5.0, 5.0], [5.0, 5.0]],
 ]
 for _ in range(16):
     k, n = rng.randint(2, 7), rng.randint(2, 15)

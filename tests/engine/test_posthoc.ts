@@ -139,6 +139,30 @@ describe("the argument and error rules", () => {
     assert.equal(typeof rows[2]?.[8], "number");
   });
 
+  it("scales each Games-Howell pair by its own groups, so a small pair keeps its variance beside a huge group", () => {
+    const row = table("=GAMESHOWELL.TEST(A1:A2,B1:B2,C1:C2)", [
+      [1, 2],
+      [3, 4],
+      [1e200, 2e200],
+    ])[1];
+    assert.ok(isClose(row?.[6], -2 * Math.SQRT2, 1e-12) && isClose(row?.[7], 2, 1e-12), JSON.stringify(row));
+  });
+
+  it("gives Conover's t as #NUM! and p as 0 where no rank varies within its group, #DIV/0! where two groups then share a mean rank", () => {
+    assert.deepEqual(table("=CONOVER.TEST(A1:A2,B1:B1)", [[1, 1], [2]])[1], [1, 2, -1.5, "#NUM!", 0]);
+    assert.equal(answer("=CONOVER.TEST(A1:A2,B1:B2,C1:C1)", [[1, 1], [1, 1], [2]]), "#DIV/0!");
+  });
+
+  it("answers NEMENYI.TEST's p as 1 over blocks all tied, as scikit-posthocs does", () => {
+    assert.deepEqual(
+      table("=NEMENYI.TEST(A1:A2,B1:B2)", [
+        [5, 5],
+        [5, 5],
+      ])[1],
+      [1, 2, 0, 0, 1],
+    );
+  });
+
   it("pairs NEMENYI.TEST's ranges by position, leaving out a block with a blank, and refuses ranges of different sizes", () => {
     const full = table("=NEMENYI.TEST(A1:A4,B1:B4,C1:C4)", [
       [1, 2, 1, 1],
@@ -255,17 +279,20 @@ describe(`generated samples (seed ${baseSeed}; rerun with POSTHOC_SEED=${baseSee
       const groups = groupsOf(random).slice(0, 2);
       const swapped = [groups[1] ?? [], groups[0] ?? []];
       [
-        ["DUNN.TEST", 2, 4],
-        ["CONOVER.TEST", 2, 4],
-        ["GAMESHOWELL.TEST", 4, 8],
-      ].forEach(([name, diffAt, pAt]) => {
-        if (typeof name !== "string" || typeof diffAt !== "number" || typeof pAt !== "number") return;
+        ["DUNN.TEST", 2, 3, 4],
+        ["CONOVER.TEST", 2, 3, 4],
+        ["GAMESHOWELL.TEST", 4, 6, 8],
+      ].forEach(([name, diffAt, statisticAt, pAt]) => {
+        if (typeof name !== "string" || typeof diffAt !== "number" || typeof statisticAt !== "number" || typeof pAt !== "number") return;
         const [one, other] = [
           table(`=${name}(A1:A${groups[0]?.length},B1:B${groups[1]?.length})`, groups),
           table(`=${name}(A1:A${swapped[0].length},B1:B${swapped[1].length})`, swapped),
         ];
         if (typeof one[1]?.[pAt] !== "number") return;
         assert.ok(isClose(numberAt(other, 1, diffAt), -numberAt(one, 1, diffAt), 1e-12, 1e-12), `${name} ${JSON.stringify(groups)}`);
+        if (typeof one[1]?.[statisticAt] === "number")
+          assert.ok(isClose(numberAt(other, 1, statisticAt), -numberAt(one, 1, statisticAt), 1e-12, 1e-12), `${name} statistic ${JSON.stringify(groups)}`);
+        else assert.equal(other[1]?.[statisticAt], one[1]?.[statisticAt], `${name} statistic ${JSON.stringify(groups)}`);
         assert.ok(isClose(numberAt(other, 1, pAt), numberAt(one, 1, pAt), 1e-12, 1e-300), `${name} ${JSON.stringify(groups)}`);
       });
     });

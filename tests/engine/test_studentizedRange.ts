@@ -82,6 +82,15 @@ describe("the studentized range", () => {
     );
   });
 
+  it("keeps the whole tail of a large q over few degrees of freedom, where its mass lies within a few 1/q of 0", () => {
+    // Student's upper tails at 1 and 2 degrees of freedom, written without the cancellation of 0.5 − F(t).
+    const FEW_DEGREES: readonly (1 | 2)[] = [1, 2];
+    const farTail = (t: number, df: 1 | 2): number => (df === 1 ? Math.atan(1 / t) / Math.PI : 1 / (Math.sqrt(2 + t * t) * (Math.sqrt(2 + t * t) + t)));
+    FEW_DEGREES.forEach((df) =>
+      [1e3, 1e4, 1e6].forEach((t) => assert.ok(isClose(studentizedRangeUpper(Math.SQRT2 * t, 2, df), 2 * farTail(t, df), 1e-12), `${t} ${df}`)),
+    );
+  });
+
   it("answers an mpmath evaluation of the double integral, where scipy is off in the tenth digit", () => {
     // mpmath at 30 digits (mp.quad over the same integrals): 0.00093715764992800706.
     assert.ok(isClose(studentizedRangeUpper(6, 10, 5000), 0.000937157649928007, 1e-12));

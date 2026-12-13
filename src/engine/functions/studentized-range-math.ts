@@ -22,6 +22,9 @@ const STIRLING_FROM = 10;
 const LN_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
 const SCALE_SPREADS = [-8, -4, -2, 0, 2, 4, 8, 16, 40];
 const SMALL_SCALE_SHARES = [0.125, 0.25, 0.5, 0.75];
+/** Multiples of the point where s's density meets the range's tail: for a large q and few degrees of
+ *  freedom the mass spreads over several of them, which one wide interval's nodes would step over. */
+const PRODUCT_MULTIPLES = [0.5, 1, 2, 4, 8, 16, 32];
 const SMALL_SQUARE = 0.5;
 
 /** Σ_{j<m} a^j c^(m−1−j) with a = b + c, so that a^m − c^m = b times it, without the cancellation
@@ -92,9 +95,7 @@ function scaleBreaks(q: number, df: number): number[] {
   const points = [
     ...SCALE_SPREADS.map((count) => mode + count * spread),
     ...SMALL_SCALE_SHARES.map((share) => share * mode),
-    product / 2,
-    product,
-    2 * product,
+    ...PRODUCT_MULTIPLES.map((multiple) => multiple * product),
   ];
   return sortedBreaks(points, 0, mode + (SCALE_SPREADS.at(-1) ?? 0) * spread);
 }
