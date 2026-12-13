@@ -53,6 +53,48 @@ const SOURCE: (string | number)[][] = [
   ["West", 3, 7],
 ];
 
+const REFERENCED_ROWS: (string | number)[][] = [
+  ["R", "C", "V"],
+  ["a", "x", 1],
+  ["b", "y", 2],
+  ["c", "x", 3],
+];
+
+// A pivot drawn at E1 and the formula at J1, so the formula reads the pivot through a reference.
+function shownFromReferencedPivot(formula: string): CellValue[][] {
+  const data = REFERENCED_ROWS.map((row, r) =>
+    [...row, "", r === 0 ? "=PIVOTBY(A1:A4,B1:B4,C1:C4,SUM,3,1,,1)" : "", "", "", "", "", r === 0 ? formula : ""].map((v) => ({ v })),
+  );
+  const [calculated] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
+  return (calculated?.data ?? []).map((row) => row.slice(9));
+}
+
+const GROUP_BY = "GROUPBY(B1:B5,C1:C5,SUM,3,1)";
+const MALFORMED_FORMULAS = [
+  `=PIVOTSHOWAS(${GROUP_BY},1,0,1,1,"percentOfRowTotal","Month")`,
+  `=PIVOTSHOWAS(${GROUP_BY},1,0,1,1,"differenceFrom","Month")`,
+  `=PIVOTSHOWAS(${GROUP_BY},0,0,1,1,"runningTotalIn","Month")`,
+  `=PIVOTSHOWAS(${GROUP_BY},1,0,1.5,1,"runningTotalIn","Month")`,
+  `=PIVOTSHOWAS(${GROUP_BY},1,-1,1,1,"runningTotalIn","Month")`,
+  `=PIVOTSHOWAS(${GROUP_BY},1,0,1,2,"runningTotalIn","Month")`,
+  `=PIVOTSHOWAS(${GROUP_BY},1,0,1,1,"runningTotalIn","Region")`,
+  `=PIVOTSHOWAS(${GROUP_BY},"x",0,1,1,"runningTotalIn","Month")`,
+];
+const MISFIT_FORMULAS = [
+  `=PIVOTSHOWAS(${GROUP_BY},1,0,2,1,"runningTotalIn","Month")`,
+  `=PIVOTSHOWAS(GROUPBY(B1:B5,HSTACK(C1:C5,C1:C5),SUM,3,1),1,0,1,1,"runningTotalIn","Month")`,
+  `=PIVOTSHOWAS(PIVOTBY(A1:A5,B1:B5,HSTACK(C1:C5,C1:C5),SUM,3,1,,1),1,1,3,1,"runningTotalIn","Month")`,
+];
+const ERROR_ARGUMENT_ANSWERS: [string, string][] = [
+  ['=PIVOTSHOWAS(NA(),1,0,1,1,"runningTotalIn","Month")', "#N/A"],
+  [`=PIVOTSHOWAS(${GROUP_BY},1,0,1,1,"runningTotalIn",1/0)`, "#DIV/0!"],
+  [`=PIVOTSHOWAS(${GROUP_BY},1,0,1,1,NA(),"Month")`, "#N/A"],
+  [`=PIVOTSHOWAS(${GROUP_BY},1,0,1,1,1/0,"Month")`, "#DIV/0!"],
+  [`=PIVOTSHOWAS(${GROUP_BY},1,0,1,1,"differenceFrom","Month",NA())`, "#N/A"],
+];
+
+const answerOf = (formula: string): CellValue => spilledBeside(formula, SOURCE)[0]?.[0] ?? "";
+
 describe("PIVOTSHOWAS", () => {
   it("shows GROUPBY's and PIVOTBY's tables, the grand totals blank", () => {
     assert.deepEqual(spilledBeside('=PIVOTSHOWAS(GROUPBY(B1:B5,C1:C5,SUM,3,1),1,0,1,1,"runningTotalIn","Month")', SOURCE), [
@@ -84,22 +126,9 @@ describe("PIVOTSHOWAS", () => {
   });
 
   it("keeps a referenced pivot's blank cells blank, as a spill reference or a range", () => {
-    const rows: (string | number)[][] = [
-      ["R", "C", "V"],
-      ["a", "x", 1],
-      ["b", "y", 2],
-      ["c", "x", 3],
-    ];
-    const sheet = (shown: string): CellValue[][] => {
-      const data = rows.map((row, r) =>
-        [...row, "", r === 0 ? "=PIVOTBY(A1:A4,B1:B4,C1:C4,SUM,3,1,,1)" : "", "", "", "", "", r === 0 ? shown : ""].map((v) => ({ v })),
-      );
-      const [calculated] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-      return (calculated?.data ?? []).map((row) => row.slice(9));
-    };
     ['=PIVOTSHOWAS(E1#,1,1,1,1,"runningTotalIn","R")', '=PIVOTSHOWAS(E1:H7,1,1,1,1,"runningTotalIn","R")'].forEach((formula) =>
       assert.deepEqual(
-        sheet(formula)
+        shownFromReferencedPivot(formula)
           .slice(3, 6)
           .map((row) => row[1]),
         [1, "", 4],
@@ -107,7 +136,9 @@ describe("PIVOTSHOWAS", () => {
       ),
     );
   });
+});
 
+describe("PIVOTSHOWAS arguments", () => {
   it("takes a base item that is the same cell before one that is a number's text", () => {
     const rows = [
       ["K", "V"],
@@ -122,50 +153,26 @@ describe("PIVOTSHOWAS", () => {
     );
   });
 
-  it("answers the error its table is, and #VALUE! for a malformed argument", () => {
-    const answer = (formula: string): CellValue => spilledBeside(formula, SOURCE)[0]?.[0] ?? "";
-    assert.equal(errorCodeOf(answer('=PIVOTSHOWAS(NA(),1,0,1,1,"runningTotalIn","Month")')), "#N/A");
-    const groupBy = "GROUPBY(B1:B5,C1:C5,SUM,3,1)";
-    [
-      `=PIVOTSHOWAS(${groupBy},1,0,1,1,"percentOfRowTotal","Month")`,
-      `=PIVOTSHOWAS(${groupBy},1,0,1,1,"differenceFrom","Month")`,
-      `=PIVOTSHOWAS(${groupBy},0,0,1,1,"runningTotalIn","Month")`,
-      `=PIVOTSHOWAS(${groupBy},1,0,1.5,1,"runningTotalIn","Month")`,
-      `=PIVOTSHOWAS(${groupBy},1,-1,1,1,"runningTotalIn","Month")`,
-      `=PIVOTSHOWAS(${groupBy},1,0,1,2,"runningTotalIn","Month")`,
-      `=PIVOTSHOWAS(${groupBy},1,0,1,1,"runningTotalIn","Region")`,
-      `=PIVOTSHOWAS(${groupBy},"x",0,1,1,"runningTotalIn","Month")`,
-    ].forEach((formula) => assert.equal(errorCodeOf(answer(formula)), "#VALUE!", formula));
-    [
-      `=PIVOTSHOWAS(GROUPBY(B1:B5,C1:C5,SUM,3,1),1,0,2,1,"runningTotalIn","Month")`,
-      `=PIVOTSHOWAS(GROUPBY(B1:B5,HSTACK(C1:C5,C1:C5),SUM,3,1),1,0,1,1,"runningTotalIn","Month")`,
-      `=PIVOTSHOWAS(PIVOTBY(A1:A5,B1:B5,HSTACK(C1:C5,C1:C5),SUM,3,1,,1),1,1,3,1,"runningTotalIn","Month")`,
-    ].forEach((formula) => assert.equal(errorCodeOf(answer(formula)), "#VALUE!", formula));
-    assert.equal(errorCodeOf(answer(`=PIVOTSHOWAS(${groupBy},1,0,1,1,"runningTotalIn",1/0)`)), "#DIV/0!");
-    assert.equal(errorCodeOf(answer(`=PIVOTSHOWAS(${groupBy},1,0,1,1,NA(),"Month")`)), "#N/A");
-    assert.equal(errorCodeOf(answer(`=PIVOTSHOWAS(${groupBy},1,0,1,1,1/0,"Month")`)), "#DIV/0!");
-    assert.equal(errorCodeOf(answer(`=PIVOTSHOWAS(${groupBy},1,0,1,1,"differenceFrom","Month",NA())`)), "#N/A");
+  it("answers #VALUE! for a malformed argument or a table that does not fit its fields", () => {
+    [...MALFORMED_FORMULAS, ...MISFIT_FORMULAS].forEach((formula) => assert.equal(errorCodeOf(answerOf(formula)), "#VALUE!", formula));
+  });
+
+  it("answers the error its table or an argument is", () => {
+    ERROR_ARGUMENT_ANSWERS.forEach(([formula, code]) => assert.equal(errorCodeOf(answerOf(formula)), code, formula));
   });
 });
 
-describe("a pivot with value fields shown against a base field", () => {
-  const SALES_PIVOT = { source: "Data!A1:C5", at: "A1", rows: ["Region", "Month"] };
+const SALES_PIVOT = { source: "Data!A1:C5", at: "A1", rows: ["Region", "Month"] };
+const MIXED_VALUES = [
+  "Sales",
+  { field: "Sales", showAs: "percentOfGrandTotal" },
+  { field: "Sales", showAs: "runningTotalIn", baseField: "Month" },
+  { field: "Sales", function: "COUNT", showAs: "differenceFrom", baseField: "Region", baseItem: "East" },
+];
 
+describe("a pivot with value fields shown against a base field", () => {
   it("draws each field its own way: as is, as a share, as a running total, as a difference", () => {
-    const drawn = calculatedP({
-      data: SOURCE,
-      pivots: [
-        {
-          ...SALES_PIVOT,
-          values: [
-            "Sales",
-            { field: "Sales", showAs: "percentOfGrandTotal" },
-            { field: "Sales", showAs: "runningTotalIn", baseField: "Month" },
-            { field: "Sales", function: "COUNT", showAs: "differenceFrom", baseField: "Region", baseItem: "East" },
-          ],
-        },
-      ],
-    });
+    const drawn = calculatedP({ data: SOURCE, pivots: [{ ...SALES_PIVOT, values: MIXED_VALUES }] });
     assert.deepEqual(drawn, [
       ["Region", "Month", "Sales", "Sales", "Sales", "Sales"],
       ["East", 1, 10, 10 / 42, 10, ""],
@@ -231,32 +238,64 @@ function generatedSource(random: Random): (string | number)[][] {
 }
 
 const numberOr0 = (cell: CellValue | undefined): number => (typeof cell === "number" ? cell : 0);
+const near = (actual: number, expected: number, scale: number): boolean => Math.abs(actual - expected) <= CLOSE * Math.max(1, scale);
+
+interface GeneratedPivot {
+  data: (string | number)[][];
+  pivot: { source: string; at: string; rows: string[]; columns: string[]; values: { field: string; function: string }[] };
+  firstBody: number;
+  label: string;
+}
+
+function generatedPivot(random: Random): GeneratedPivot {
+  const data = generatedSource(random);
+  const columns = random() < 0.5 ? ["Product"] : [];
+  const pivot = { source: `Data!A1:D${data.length}`, at: "A1", rows: ["Month"], columns, values: [{ field: "Sales", function: pick(random, FUNCTIONS) }] };
+  return { data, pivot, firstBody: columns.length > 0 ? 3 : 1, label: `seed ${PROPERTY_SEED}: ${JSON.stringify({ pivot, data })}` };
+}
+
+function bodyShownAs(generated: GeneratedPivot, shownAs: Record<string, unknown>): CellValue[][] {
+  const { data, pivot, firstBody } = generated;
+  const values = [{ ...pivot.values[0], ...shownAs }];
+  return calculatedP({ data, pivots: [{ ...pivot, values }] }).slice(firstBody, -1);
+}
+
+function assertRunEndsAtSum(line: CellValue[], run: CellValue[], label: string): void {
+  const sum = line.reduce<number>((total, cell) => total + numberOr0(cell), 0);
+  const lastShown = run.findLast((cell) => cell !== "");
+  if (!line.some((cell) => typeof cell === "number")) assert.equal(lastShown, undefined, label);
+  else assert.ok(typeof lastShown === "number" && near(lastShown, sum, sum), label);
+}
+
+// Only a line with a number in every item has a difference in every item after the first.
+function assertDifferencesTelescope(line: CellValue[], differences: CellValue[], label: string): void {
+  if (line.length === 0 || !line.every((cell) => typeof cell === "number")) return;
+  assert.equal(differences[0], "", label);
+  assert.ok(
+    differences.slice(1).every((cell) => typeof cell === "number"),
+    label,
+  );
+  const telescoped = differences.reduce<number>((total, cell) => total + numberOr0(cell), 0);
+  const scale = line.reduce<number>((total, cell) => total + Math.abs(numberOr0(cell)), 0);
+  assert.ok(near(telescoped, numberOr0(line.at(-1)) - numberOr0(line[0]), scale), label);
+}
+
+function checkGeneratedPivot(random: Random): void {
+  const generated = generatedPivot(random);
+  const plain = bodyShownAs(generated, {});
+  const runs = bodyShownAs(generated, { showAs: "runningTotalIn", baseField: "Month" });
+  const differences = bodyShownAs(generated, { showAs: "differenceFrom", baseField: "Month", baseItem: "(previous)" });
+  const columnOf = (body: CellValue[][], col: number): CellValue[] => body.map((row) => row[col] ?? "");
+  (plain[0] ?? []).slice(1).forEach((_, offset) => {
+    const col = offset + 1;
+    const label = `${generated.label} column ${col}`;
+    assertRunEndsAtSum(columnOf(plain, col), columnOf(runs, col), label);
+    assertDifferencesTelescope(columnOf(plain, col), columnOf(differences, col), label);
+  });
+}
 
 describe(`over generated pivots (seed ${PROPERTY_SEED}; PIVOT_BASE_SEED reruns one)`, () => {
   it("a running total down a row field ends at its line's sum, and differences from (previous) add up to last less first", () => {
-    forTrials(PROPERTY_SEED, TRIALS, (random) => {
-      const data = generatedSource(random);
-      const columns = random() < 0.5 ? ["Product"] : [];
-      const pivot = { source: `Data!A1:D${data.length}`, at: "A1", rows: ["Month"], columns, values: [{ field: "Sales", function: pick(random, FUNCTIONS) }] };
-      const label = `seed ${PROPERTY_SEED}: ${JSON.stringify({ pivot, data })}`;
-      const shownAs = (value: Record<string, unknown>): CellValue[][] =>
-        calculatedP({ data, pivots: [{ ...pivot, values: [{ ...pivot.values[0], ...value }] }] });
-      const firstBody = columns.length > 0 ? 3 : 1;
-      const plain = calculatedP({ data, pivots: [pivot] }).slice(firstBody, -1);
-      const runs = shownAs({ showAs: "runningTotalIn", baseField: "Month" }).slice(firstBody, -1);
-      const differences = shownAs({ showAs: "differenceFrom", baseField: "Month", baseItem: "(previous)" }).slice(firstBody, -1);
-      (plain[0] ?? []).slice(1).forEach((_, offset) => {
-        const col = offset + 1;
-        const line = plain.map((row) => row[col]);
-        const sum = line.reduce<number>((total, cell) => total + numberOr0(cell), 0);
-        const lastShown = runs.map((row) => row[col]).findLast((cell) => cell !== "");
-        const numbers = line.filter((cell) => typeof cell === "number");
-        if (numbers.length === 0) assert.equal(lastShown, undefined, `${label} column ${col}`);
-        else assert.ok(typeof lastShown === "number" && Math.abs(lastShown - sum) <= CLOSE * Math.max(1, sum), `${label} column ${col}`);
-        const dense = numbers.length === line.length && line.length > 0;
-        const telescoped = differences.reduce<number>((total, row) => total + numberOr0(row[col]), 0);
-        assert.ok(!dense || Math.abs(telescoped - (numberOr0(line.at(-1)) - numberOr0(line[0]))) <= CLOSE * Math.max(1, sum), `${label} column ${col}`);
-      });
-    });
+    forTrials(PROPERTY_SEED, TRIALS, checkGeneratedPivot);
   });
 });
