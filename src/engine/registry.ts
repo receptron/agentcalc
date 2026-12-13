@@ -354,6 +354,9 @@ export const handedArguments = (args: string[], definition: FunctionDefinition):
   return readsLastEmpty || required || args.at(-1)?.trim() !== "" ? args : args.slice(0, -1);
 };
 
+/** The category a function is listed under; one registered without a category is listed as "Other". */
+export const categoryOf = (definition: Pick<FunctionDefinition, "category">): string => definition.category || "Other";
+
 class FunctionRegistry {
   private functions = new Map<string, FunctionDefinition>();
   // A workbook's own functions, visible only while that workbook is being calculated. The
@@ -399,7 +402,7 @@ class FunctionRegistry {
     const categories = new Map<string, FunctionDefinition[]>();
 
     for (const func of Array.from(this.functions.values()).filter((definition) => definition.internal !== true)) {
-      const category = func.category || "Other";
+      const category = categoryOf(func);
       if (!categories.has(category)) {
         categories.set(category, []);
       }

@@ -65,7 +65,9 @@ describe("calculateSheet: hand-checked answers", () => {
       ["A1", "A2", "A3"],
     );
   });
+});
 
+describe("calculateSheet: output at the limits", () => {
   it("answers every given cell across sheets at the input limit, cutting only spilled cells", () => {
     const half = MAX_INPUT_CELLS / 2;
     const column = (length: number) => Object.fromEntries(Array.from({ length }, (_, index) => [`A${index + 1}`, index]));

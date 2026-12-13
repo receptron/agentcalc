@@ -9,7 +9,7 @@
 import { CHOICE_OUTCOMES, type Outcome, type OutcomeOf, type ReadArgument } from "./choiceOutcome";
 import type { CellValue } from "./types";
 import { callParts } from "./unionCalls";
-import { withoutReferenceBrackets } from "./bracketedReference";
+import { withoutGroupingBrackets } from "./bracketedReference";
 
 /** The chosen argument as written, or the one value the call answers. */
 export type ChosenReading = { kind: "argument"; text: string } | { kind: "value"; value: CellValue };
@@ -43,7 +43,7 @@ const accepts = (name: string, args: string[], takesArgumentCount: ChoosingSourc
 
 /** An argument chosen as written; one written empty answers 0, as the call does (`IF(FALSE,1,)`). */
 const chosenText = (text: string): ChosenReading =>
-  text.trim() === "" ? { kind: "value", value: 0 } : { kind: "argument", text: withoutReferenceBrackets(text.trim()) };
+  text.trim() === "" ? { kind: "value", value: 0 } : { kind: "argument", text: withoutGroupingBrackets(text.trim()) };
 
 /** Thrown while deciding when a deciding argument answers a table: the call answers element by element. */
 class DecidedByArray extends Error {}

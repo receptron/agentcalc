@@ -7,6 +7,7 @@
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
 import type { SheetData, CellValue, CalculatedSheet, CalculationError, CircularCell, FormulaInfo, FormulaValue, CalculateOptions } from "./types";
 import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
+import { isEmptyText } from "./cellEmpty";
 import { formulaTokens } from "./formulaTokens";
 import { withTypedInternalNamesUnknown } from "./typedInternalCalls";
 import { isEngineName } from "./boundNames";
@@ -406,6 +407,13 @@ function openSheet(
     return isObj(written) && written.f === TEXT_FORMAT;
   };
 
+  const readText = (text: string, position?: CellPosition): CellValue => {
+    if (isEmptyText(text)) return 0;
+    // Text typed into a Text-format cell is text, as Excel keeps it: SUM skips it, ISTEXT is TRUE.
+    if (position && isTextFormatAt(position)) return text;
+    return isCodeText(text) ? text : (parseNumericString(text) ?? text);
+  };
+
   // Helper to extract raw value from cell with recursive formula evaluation
   const getRawValue = (cell: any, position?: CellPosition): CellValue => {
     if (trace.recording && position) noteReadAt(position.row, position.col);
@@ -423,13 +431,8 @@ function openSheet(
 
     // Text that is a number as typed ("1,200", "25%", "$1,000") reads as that number; any other text
     // stays text — "2023-01" is not 2023, "Tokyo, Japan" is not 0, and a code ("007", a 20-digit ID)
-    // is not the number it spells. An empty string is 0.
-    if (typeof cell === "string") {
-      if (cell.trim() === "") return 0;
-      // Text typed into a Text-format cell is text, as Excel keeps it: SUM skips it, ISTEXT is TRUE.
-      if (position && isTextFormatAt(position)) return cell;
-      return isCodeText(cell) ? cell : (parseNumericString(cell) ?? cell);
-    }
+    // is not the number it spells. An empty string is 0; a text of spaces is text.
+    if (typeof cell === "string") return readText(cell, position);
 
     // Handle new cell format {v, f}; a cell without `v` holds nothing.
     if (isObj(cell)) {

@@ -48,7 +48,9 @@ describe("an error cell under a text pattern", () => {
     [CELLS, NUMBERS],
     cases.map(([formula]) => formula),
   );
-  cases.forEach(([formula, expected], at) => it(formula, () => assert.equal(answers[at], expected)));
+  cases.forEach(([formula, expected], at) => {
+    it(formula, () => assert.equal(answers[at], expected));
+  });
 });
 
 const DATABASE: Written[] = ["k", "=NA()", "#N/A text", "=1/0", "x"];

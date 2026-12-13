@@ -14,7 +14,9 @@ describe("callInBrackets", () => {
     ["(index(a1:a3,2))", "index(a1:a3,2)"],
     ["(IF(A1,(B1),C1))", "IF(A1,(B1),C1)"],
   ];
-  calls.forEach(([formula, call]) => it(`${formula} is ${call}`, () => assert.equal(callInBrackets(formula), call)));
+  calls.forEach(([formula, call]) => {
+    it(`${formula} is ${call}`, () => assert.equal(callInBrackets(formula), call));
+  });
 
   const others = [
     "SUM(A1)",
@@ -35,5 +37,7 @@ describe("callInBrackets", () => {
     "(SUM(A1)(2))",
     "(SUM)",
   ];
-  others.forEach((formula) => it(`${JSON.stringify(formula)} is no call in brackets`, () => assert.equal(callInBrackets(formula), null)));
+  others.forEach((formula) => {
+    it(`${JSON.stringify(formula)} is no call in brackets`, () => assert.equal(callInBrackets(formula), null));
+  });
 });
