@@ -42,11 +42,19 @@ const REFERENCE_TARGET = /^ {0,3}\[[^\]]+\]:\s*<?([^\s>]*)/gm;
 const HTML_TARGET = /\b(?:href|src|action|poster|cite)\s*=\s*["']?([^"'\s>]*)/gi;
 // A srcset lists several URLs; it is refused whole rather than parsed.
 const SRCSET = /\b(srcset)\s*=/gi;
+// A full or collapsed reference (`[text][label]`, `[text][]`) whose definition may lie outside the section; refused, use an inline link.
+const REFERENCE_USE = /\](\[[^\]]*\])/g;
 const ABSOLUTE_OR_ANCHOR = /^(?:[a-z][a-z0-9+.-]*:|#)/i;
 
 /** The link targets a release page could not resolve: every one not written as an absolute URL or an anchor. Errs on the strict side. */
 export const relativeLinkTargets = (section: string): string[] =>
-  [...section.matchAll(INLINE_TARGET), ...section.matchAll(REFERENCE_TARGET), ...section.matchAll(HTML_TARGET), ...section.matchAll(SRCSET)]
+  [
+    ...section.matchAll(INLINE_TARGET),
+    ...section.matchAll(REFERENCE_TARGET),
+    ...section.matchAll(HTML_TARGET),
+    ...section.matchAll(SRCSET),
+    ...section.matchAll(REFERENCE_USE),
+  ]
     .map((match) => match[1] ?? "")
     .filter((target) => !ABSOLUTE_OR_ANCHOR.test(target));
 

@@ -24,6 +24,6 @@ const section = changelogSection(readFileSync(CHANGELOG, "utf8"), manifest.versi
 const relative = relativeLinkTargets(section);
 if (relative.length > 0)
   fail(
-    `the ${manifest.version} section links ${relative.map((target) => `"${target}"`).join(", ")}: write each link as an absolute URL, which resolves on the release page too`,
+    `the ${manifest.version} section links ${relative.map((target) => `"${target}"`).join(", ")}: write each link inline, as an absolute URL, which resolves on the release page too`,
   );
 process.stdout.write(releaseNotes(section, manifest.name, manifest.version));
