@@ -8,7 +8,7 @@ Maintained by [ever-better](https://github.com/isamu/ever-better). Numbers are r
 
 - Phase: **drain**
 - Frozen: 2026-12-13T11:28:45.014Z
-- Open violations: **238**
+- Open violations: **215**
 - Rules improved since the ceiling: **0**
 - Everything is at or below its ceiling.
 
@@ -19,9 +19,8 @@ Top to bottom. An unattended run works this list and nothing else.
 - [ ] **P0 diagnose** — not yet run
 - [ ] **P1 bootstrap** — nothing missing
 - [x] **P2 freeze** — frozen 2026-12-13T11:28:45.014Z
-- [ ] **P3 drain** — 238 violations across 4 rules
+- [ ] **P3 drain** — 215 violations across 3 rules
   - [ ] `complexity` — 1 left
-  - [ ] `@typescript-eslint/no-base-to-string` — 23 left
   - [ ] `@typescript-eslint/no-misused-promises` — 72 left
   - [ ] `max-lines-per-function` — 142 left
 - [ ] **P4 tighten** — add the next rule tier, then freeze and drain again
@@ -42,7 +41,6 @@ Ceiling is the count at the last freeze. It may fall and must never rise.
 | --- | ---: | ---: | ---: | --- |
 | `max-lines-per-function` | 142 | 142 | 0 | draining |
 | `@typescript-eslint/no-misused-promises` | 72 | 72 | 0 | draining |
-| `@typescript-eslint/no-base-to-string` | 23 | 23 | 0 | draining |
 | `complexity` | 1 | 1 | 0 | draining |
 
 ## Other counters
@@ -59,6 +57,7 @@ Nothing outstanding.
 
 | Date | Commit | Kind | Rule | What |
 | --- | --- | --- | --- | --- |
+| 2026-12-13 | 5e202975 | drained | @typescript-eslint/no-base-to-string | 23 violations, all in tests: String(result) vs an error code became errorCodeOf(result), messages use util.inspect, spectral argText throws on an unwritable fixture argument |
 | 2026-12-13 | 7abcaf01 | deferred | complexity | evaluateNamed in src/engine/evaluator.ts is complexity 89; splitting it is its own design task |
 | 2026-12-13 | 6410206d | drained | complexity | 3 of 4: getRawValue/readText, partition/skipEqualToPivot, withJavaScriptSyntax/consumedLength; 0 mismatches against the old modules over generated inputs, harness mutation-checked |
 | 2026-12-13 | bb13e15b | drained | max-params | 3 violations: geodesic omegaDifference takes the Pair, largeShapeBeta addOrder takes ShapeTerms, runTest's context+tolerance an options object; 0 mismatches over 60k generated inputs per module, test:functions output identical |

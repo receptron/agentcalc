@@ -2,7 +2,7 @@
   "version": 1,
   "tool": "ever-better",
   "phase": "drain",
-  "updatedAt": "2026-12-13T13:42:45.671Z",
+  "updatedAt": "2026-12-13T13:58:46.294Z",
   "frozenAt": "2026-12-13T11:28:45.014Z",
   "diagnosedAt": null,
   "diagnosedCommit": null,
@@ -34,9 +34,9 @@
       "status": "enforced"
     },
     "@typescript-eslint/no-base-to-string": {
-      "baseline": 23,
-      "current": 23,
-      "status": "draining"
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
     },
     "@typescript-eslint/no-floating-promises": {
       "baseline": 0,
@@ -116,6 +116,13 @@
       "rule": "complexity",
       "commit": "7abcaf0139974705732a0a54929a3729dd38380a",
       "at": "2026-12-13T13:42:45.658Z"
+    },
+    {
+      "kind": "drained",
+      "text": "23 violations, all in tests: String(result) vs an error code became errorCodeOf(result), messages use util.inspect, spectral argText throws on an unwritable fixture argument",
+      "rule": "@typescript-eslint/no-base-to-string",
+      "commit": "5e20297526c81aab17bc9304d9f40bd8e7f53569",
+      "at": "2026-12-13T13:58:46.287Z"
     }
   ]
 }
