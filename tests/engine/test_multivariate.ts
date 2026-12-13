@@ -380,7 +380,7 @@ describe("varimax's stopping rule", () => {
 
 describe("varimax on a slow climb", () => {
   // Loadings drawn by the property's generator whose bound had not settled within the earlier iteration limit, each with
-  // statsmodels 0.15.0's optimum: orthomax_objective(GPA(L, tol=1e-8, max_tries=100000) loadings, gamma=1).
+  // statsmodels' optimum: the varimax criterion of rotate_factors' GPA run to a tolerance far tighter than its default.
   const slow: { seed: number; loadings: number[][]; optimum: number }[] = [
     {
       // A linear climb, close to the optimum at the earlier limit but not settled.
