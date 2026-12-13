@@ -1,7 +1,8 @@
 // ROLLING over a duration against pandas' rolling("7D", closed=…, min_periods=…), over the irregular dates
 // tests/tools/generate_rolling_time_reference.py drew: every point at a relative error of 1e-9. "#N/A" where
-// the window holds fewer than min_periods points; where pandas writes NaN for a window it does fill (STDEV
-// of one point, or an empty window's AVERAGE), the engine answers the function's own error.
+// the window holds fewer than min_periods points, and pandas' own answer for an empty window (min_periods 0:
+// SUM and COUNT 0, the rest "#N/A"); where pandas writes NaN for a window of points (STDEV of one point), the
+// engine answers the function's own error.
 
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -38,8 +39,6 @@ const isRollingTimeCase = (value: unknown): value is RollingTimeCase =>
 
 const reference = pandasReference("rolling-time-reference.json", isRollingTimeCase);
 
-/** What each function answers over a blank cell, as an empty window (min_periods 0) is given one. */
-const EMPTY_WINDOW: Readonly<Record<string, CellValue>> = { SUM: 0, COUNT: 0, AVERAGE: "#DIV/0!", MAX: 0, MIN: 0, STDEV: "#DIV/0!", MEDIAN: "#NUM!" };
 /** The error a function answers where pandas writes NaN over points it has (STDEV of one point). */
 const TOO_FEW_POINTS: Readonly<Record<string, CellValue>> = { STDEV: "#DIV/0!" };
 
@@ -54,7 +53,7 @@ function formulaOf(each: RollingTimeCase): string {
 function expectedAt(each: RollingTimeCase, point: number): CellValue | undefined {
   const points = each.points[point] ?? 0;
   if (points < minPeriodsOf(each)) return "#N/A";
-  if (points === 0) return EMPTY_WINDOW[each.function];
+  if (points === 0) return each.expected[point];
   const expected = each.expected[point];
   return expected === "#N/A" ? TOO_FEW_POINTS[each.function] : expected;
 }
@@ -74,8 +73,6 @@ describeReference(
     assert.equal(answers.length, each.values.length, JSON.stringify(answers));
     answers.forEach((answer, point) => {
       const expected = expectedAt(each, point);
-      if (each.points[point] === 0 && minPeriodsOf(each) === 0 && (each.function === "SUM" || each.function === "COUNT"))
-        assert.equal(each.expected[point], 0, "pandas' sum and count of an empty window");
       assert.ok(agrees(answer, expected), `point ${point}: ${String(answer)} vs ${String(expected)}`);
     });
   },

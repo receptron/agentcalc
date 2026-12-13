@@ -61,7 +61,7 @@ function trimmed(group: readonly number[]): number[] {
   return sorted.slice(cut, sorted.length - cut);
 }
 
-const centreOf = (group: number[], center: LeveneCenter): number => {
+export const centreOf = (group: number[], center: LeveneCenter): number => {
   if (center === "trimmed") return sampleMean(trimmed(group));
   const median = center === "median" ? computeMedian(group) : sampleMean(group);
   return isSpreadsheetErrorValue(median) ? Number.NaN : median;

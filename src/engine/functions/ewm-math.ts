@@ -30,8 +30,6 @@ export interface EwmSettings {
 export type EwmPoint = number | null;
 
 const HALF = 0.5;
-/** The centre of mass at which pandas' adjust=False mean takes its new weight as 1 less the old one. */
-const EVEN_CENTRE_OF_MASS = 1;
 
 /** The decay as pandas' centre of mass, #NUM! outside pandas' domain for its kind. */
 export function centreOfMass(decay: number, kind: EwmKind): number | SpreadsheetError {
@@ -61,13 +59,11 @@ interface Weights {
   /** The weight of a new observation: 1 with adjust, else alpha. */
   fresh: number;
   adjust: boolean;
-  /** pandas' adjust=False mean at a centre of mass of 1 gives a new observation 1 less the aged old weight. */
-  freshFromAged: boolean;
 }
 
 function weightsAt(com: number, adjust: boolean): Weights {
   const alpha = 1 / (1 + com);
-  return { keep: 1 - alpha, fresh: adjust ? 1 : alpha, adjust, freshFromAged: !adjust && com === EVEN_CENTRE_OF_MASS };
+  return { keep: 1 - alpha, fresh: adjust ? 1 : alpha, adjust };
 }
 
 interface MeanState {
@@ -82,9 +78,8 @@ function meanStep(state: MeanState, point: EwmPoint, weights: Weights): MeanStat
   if (state.weighted === null) return { ...state, weighted: point, observed };
   const aged = state.oldWeight * weights.keep;
   if (point === null) return { weighted: state.weighted, oldWeight: aged, observed };
-  const fresh = weights.freshFromAged ? 1 - aged : weights.fresh;
-  const weighted = state.weighted === point ? state.weighted : (aged * state.weighted + fresh * point) / (aged + fresh);
-  return { weighted, oldWeight: weights.adjust ? aged + fresh : 1, observed };
+  const weighted = state.weighted === point ? state.weighted : (aged * state.weighted + weights.fresh * point) / (aged + weights.fresh);
+  return { weighted, oldWeight: weights.adjust ? aged + weights.fresh : 1, observed };
 }
 
 interface VarianceState {

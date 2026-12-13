@@ -6,16 +6,21 @@
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { IQR_FENCE, ZSCORE_LIMIT, outlierFlags, zScores, type OutlierMethod } from "./outliers-math";
+import { answersByGroup, pointsAt } from "./series-groups";
 import { optionalNumberArg } from "./table-args";
 import { alongSeries, seriesArg } from "./time-series";
 
 const METHOD_AT = 1;
+const ZSCORE_BY_AT = 1;
 const THRESHOLD_AT = 2;
 
-// ZSCORE(values)
+// ZSCORE(values, [by])
 const zscoreHandler: FunctionHandler = (args, context) => {
   const series = seriesArg(args, context, 0);
-  return isSpreadsheetErrorValue(series) ? series : alongSeries(series, zScores(series.values));
+  if (isSpreadsheetErrorValue(series)) return series;
+  const shape = { count: series.values.length, isRow: series.isRow };
+  const scores = answersByGroup(args, context, ZSCORE_BY_AT, shape, (positions) => zScores(pointsAt(series.values, positions)));
+  return isSpreadsheetErrorValue(scores) ? scores : alongSeries(series, scores);
 };
 
 /** OUTLIERS' method: "iqr" (the default) or "zscore", in any case; anything else #VALUE!. */
@@ -45,9 +50,10 @@ const outliersHandler: FunctionHandler = (args, context) => {
     name: "ZSCORE",
     handler: zscoreHandler,
     minArgs: 1,
-    maxArgs: 1,
-    description: "Each value's distance from the mean in sample standard deviations, as pandas' (s - s.mean()) / s.std(); spills (not an Excel function)",
-    examples: ["ZSCORE(B2:B100)"],
+    maxArgs: 2,
+    description:
+      "Each value's distance from the mean in sample standard deviations, as pandas' (s - s.mean()) / s.std(); with by (group keys, one per point), within its group (its mean and deviation); spills (not an Excel function)",
+    examples: ["ZSCORE(B2:B100)", "ZSCORE(C2:C100, A2:A100)"],
   },
   {
     name: "OUTLIERS",
