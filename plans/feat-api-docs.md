@@ -1,0 +1,58 @@
+# Public API reference: TSDoc, the reached types exported, TypeDoc on GitHub Pages (#2)
+
+The public entries are `agentcalc` (`src/engine/publicApi.ts`) and `agentcalc/custom-functions`
+(`src/engine/publicCustomFunctions.ts`). `agentcalc/internal/*` is outside semver and stays out of the site.
+1.0.0 is published and the spreadsheet plugin pins it, so every change here is additive. Nothing public is
+removed or renamed; the breaking clean-ups are listed in #2 as 2.0.0 proposals.
+
+## Exports
+
+- Every type a published signature reaches is exported from the root as a type-only export. The set is
+  closed by TypeDoc's `validation.notExported`: export what it reports, rerun, repeat until it reports nothing.
+- `CellRef` and `SparklineNumberKey` gain `export` in their own modules, the only change outside the entries.
+- Two constants stay unexported: `SPARKLINE_COLOR_KEYS` and `SPARKLINE_NUMBER_KEYS`, which the key types are
+  written from (`(typeof X)[number]`).
+  - Exporting them would add runtime values to the 1.x surface just to make a doc link resolve.
+  - They are listed in `intentionallyNotExported`, and the key types' comments list the keys.
+- `docs/engine.api.md` is regenerated with `yarn api:report`. The diff shows only added names.
+
+## Doc comments
+
+- Every export of both entries, and every property of the published interfaces: what it is or does.
+- Functions also get `@param` and `@returns`.
+- `@example` on the main entry points: `calculateWorkbook`, `calculateSheet`, `formatNumber`,
+  `tokenizeFormula`, `loadCustomFunctions`, `calculateWith`. Each example's stated answer is checked by
+  running it.
+- Each entry file's header comment carries `@module`, so the site names the modules `agentcalc` and
+  `agentcalc/custom-functions` rather than the file names.
+
+## TypeDoc
+
+- `yarn add -D typedoc` (0.28, which supports TypeScript 6.0), `typedoc.json`, and `yarn docs`. The site is
+  written to `api-docs/`, which is gitignored.
+- Validation: `notExported`, `notDocumented` and `invalidLink` are on, with `treatWarningsAsErrors`.
+  - An undocumented export, an unexported reached type, a dangling `{@link}`, or an unknown tag (TypeDoc's
+    TSDoc check) fails the build.
+  - No separate TSDoc lint is added; TypeDoc's tag check covers the tags used.
+- The README is the site's index page.
+
+## CI and Pages
+
+- `ci.yaml` gains a job, "API docs", that runs `yarn docs` on every PR and push.
+- `pages.yaml` builds the site on `main` and deploys it:
+  - top-level `permissions: contents: read`;
+  - `pages: write` and `id-token: write` on the deploy job only;
+  - `persist-credentials: false` on the checkout.
+- Pages must be enabled in the repository settings (Source: GitHub Actions). That is an admin setting, left
+  to a person, not done by the workflow (`configure-pages`' `enablement` is not used).
+- The README links the site, at `https://receptron.github.io/agentcalc/`.
+
+## Verification
+
+- Clean install (`rm -rf node_modules && yarn install --frozen-lockfile`), then `yarn docs` with no warning.
+- Open the built site and check that the index, both module pages, `calculateWorkbook`, `SheetData` and
+  `CalculatedSheet` render and that their type links resolve.
+- Break the rule to check the gate catches it: remove one doc comment and one type export; `yarn docs` must fail on each.
+- The usual checks: format, lint, typecheck, build, tests, `test:dist`.
+
+No npm release: doc comments and type-only exports change nothing at run time.
