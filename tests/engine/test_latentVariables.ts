@@ -88,6 +88,16 @@ function spilledBlock(formula: string, rows: readonly (readonly StoredCellValue[
   return Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_cell, col) => answer[row]?.[col] ?? ""));
 }
 
+/** The `height` × `width` block, after checking the spill ends there: the row below and the column beside it blank. */
+function exactSpill(formula: string, rows: readonly (readonly StoredCellValue[])[], height: number, width: number): CellValue[][] {
+  const wider = spilledBlock(formula, rows, height + 1, width + 1);
+  assert.ok(
+    wider.every((row, index) => row[width] === "" && (index < height || row.every((cell) => cell === ""))),
+    `${formula} spills ${height} × ${width}`,
+  );
+  return wider.slice(0, height).map((row) => row.slice(0, width));
+}
+
 const firstCell = (formula: string, rows: readonly (readonly StoredCellValue[])[]): CellValue => spilledBlock(formula, rows, 1, 1)[0]?.[0] ?? "";
 
 /** Every number within `tolerance` of the expected, relative to the larger of 1 and its magnitude. */
@@ -111,7 +121,7 @@ const plsFormula = (reference: PlsCase, part: string): string =>
   `=PLS(${rangeAt(0, xWidthOf(reference), reference.x.length)}, ${rangeAt(xWidthOf(reference), yWidthOf(reference), reference.y.length)}, ${reference.count}, "${part}")`;
 
 const plsPart = (reference: PlsCase, part: string, height: number, width: number): CellValue[][] =>
-  spilledBlock(plsFormula(reference, part), plsSheet(reference), height, width);
+  exactSpill(plsFormula(reference, part), plsSheet(reference), height, width);
 
 /** The rows of a per-row answer at the kept rows, after checking every other row is blank. */
 function keptRows(answer: CellValue[][], { kept }: PlsCase): CellValue[][] {
@@ -160,7 +170,7 @@ describe("MDS against scikit-learn's ClassicalMDS", () => {
   it("answers each case's coordinates", () => {
     MDS_CASES.forEach((reference, index) =>
       expectClose(
-        spilledBlock(mdsFormula(reference), reference.distances, reference.distances.length, reference.count),
+        exactSpill(mdsFormula(reference), reference.distances, reference.distances.length, reference.count),
         reference.embedding,
         MDS_TOLERANCE,
         `MDS case ${index}`,
@@ -275,7 +285,7 @@ const LINE_DISTANCES = LINE.map((from) => LINE.map((to) => Math.abs(to - from)))
 const LINE_RANGE = "S!A1:E5";
 
 describe("MDS's arguments", () => {
-  it("answers #VALUE! for a matrix not square or not symmetric, or a cell that is no number, and an error cell itself", () => {
+  it("answers #VALUE! for a matrix not square or not symmetric", () => {
     assert.equal(firstCell("=MDS(S!A1:E4)", LINE_DISTANCES), "#VALUE!");
     assert.equal(
       firstCell(
@@ -284,6 +294,9 @@ describe("MDS's arguments", () => {
       ),
       "#VALUE!",
     );
+  });
+
+  it("answers #VALUE! for a cell that is no number, an error cell itself, and #NUM! for a square past the largest number", () => {
     assert.equal(
       firstCell(
         `=MDS(${LINE_RANGE})`,
@@ -298,6 +311,7 @@ describe("MDS's arguments", () => {
       ),
       "#N/A",
     );
+    assert.equal(firstCell("=MDS({0,1E200;1E200,0}, 1)", []), "#NUM!");
   });
 
   it("answers #NUM! for a count below 1 or past the matrix's size", () => {

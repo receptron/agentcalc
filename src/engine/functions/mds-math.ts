@@ -8,7 +8,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { mean } from "./analysis-math";
 import { symmetricEigen } from "./eigen-math";
 import { symmetricPart, transpose } from "./linear-algebra-math";
-import type { Matrix } from "./matrix-math";
+import { finiteOrNum, type Matrix } from "./matrix-math";
 
 // A negative eigenvalue within this share of the largest eigenvalue's magnitude is rounding of 0.
 const ROUNDING_SHARE = 1e-9;
@@ -32,12 +32,13 @@ const rootOf = (value: number, largest: number): number | SpreadsheetError => {
 };
 
 /** The rows' coordinates in `count` dimensions: #VALUE! for a matrix not square or not symmetric, #NUM! for
- *  a count below 1 or past its size, or a kept eigenvalue clearly below 0. */
+ *  a count below 1 or past its size, a squared distance past the largest number, or a kept eigenvalue clearly below 0. */
 export function classicalScaling(distances: Matrix, count: number): Matrix | SpreadsheetError {
   const symmetric = symmetricPart(distances);
   if (isSpreadsheetErrorValue(symmetric)) return symmetric;
   if (count < 1 || count > symmetric.length) return NUM_ERROR;
-  const eigen = symmetricEigen(doubleCentred(symmetric));
+  const centred = finiteOrNum(doubleCentred(symmetric));
+  const eigen = isSpreadsheetErrorValue(centred) ? centred : symmetricEigen(centred);
   if (isSpreadsheetErrorValue(eigen)) return eigen;
   const largest = eigen.values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
   const roots = eigen.values
