@@ -5,7 +5,8 @@
 """What pandas answers over no points, in the two places the engine meets them: a resample period with no
 dates (resample("D").agg(function), the middle of three days) and a duration window with none
 (rolling("1D", closed="left", min_periods=0), the first point's window). prod, which Rolling lacks as a
-method, is apply(np.prod, raw=True) there, as on any window. NaN becomes "#N/A".
+method, is apply(np.prod, raw=True) there, as on any window. pandas has no COUNTBLANK; its nearest, the count
+of missing values, is apply over isna there. NaN becomes "#N/A".
 
 Writes tests/engine/fixtures/empty-window-reference.json, which tests/engine/test_emptyWindowReference.ts
 compares RESAMPLE and ROLLING against.
@@ -25,7 +26,9 @@ EPOCH = pd.Timestamp("1899-12-30")
 # Three days with the middle one empty; the first point's left-closed one-day window holds nothing.
 DATES = [45292, 45294, 45294.5]
 VALUES = [2.0, 3.0, 5.0]
-FUNCTIONS = {"SUM": "sum", "COUNT": "count", "PRODUCT": "prod", "AVERAGE": "mean", "MAX": "max", "MIN": "min", "STDEV": "std", "MEDIAN": "median"}
+FUNCTIONS = {"SUM": "sum", "COUNT": "count", "PRODUCT": "prod", "COUNTBLANK": "missing", "AVERAGE": "mean", "MAX": "max", "MIN": "min", "STDEV": "std", "MEDIAN": "median"}
+# Methods pandas has no name for, as functions over one window's or period's values.
+BY_APPLY = {"prod": np.prod, "missing": lambda values: float(np.isnan(np.asarray(values, dtype=float)).sum())}
 
 
 def cell(value):
@@ -38,12 +41,12 @@ def series():
 
 
 def resampled(method):
-    return cell(series().resample("D").agg(method).iloc[1])
+    return cell(series().resample("D").agg(BY_APPLY.get(method, method)).iloc[1])
 
 
 def rolled(method):
     window = series().rolling("1D", closed="left", min_periods=0)
-    answers = window.apply(np.prod, raw=True) if method == "prod" else getattr(window, method)()
+    answers = window.apply(BY_APPLY[method], raw=True) if method in BY_APPLY else getattr(window, method)()
     return cell(answers.iloc[0])
 
 

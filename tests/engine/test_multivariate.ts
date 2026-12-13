@@ -427,14 +427,14 @@ describe("varimax on a slow climb", () => {
     },
   ];
 
-  slow.forEach(({ seed, loadings, optimum }) =>
+  slow.forEach(({ seed, loadings, optimum }) => {
     it(`reaches statsmodels' optimum and keeps the communalities (MULTIVARIATE_SEED=${seed})`, () => {
       const rotated = varimax(loadings);
       assert.ok(!isSpreadsheetErrorValue(rotated));
       assert.ok(Math.abs(varimaxObjective(rotated) - optimum) <= FACTOR_TOLERANCE * Math.abs(optimum));
       rowSquares(rotated).forEach((value, row) => assert.ok(Math.abs(value - (rowSquares(loadings)[row] ?? 0)) <= VECTOR_TOLERANCE));
-    }),
-  );
+    });
+  });
 });
 
 const baseSeed = Number(process.env["MULTIVARIATE_SEED"] ?? Date.now() % 1_000_000);

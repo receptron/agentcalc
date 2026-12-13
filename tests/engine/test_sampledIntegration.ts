@@ -93,13 +93,13 @@ describe("sampled integration arguments", () => {
     ["=INTEGRATE2(LAMBDA(x, y, 1), 0, 1, 0, LAMBDA(x, 1/0))", "#DIV/0!"],
     ["=INTEGRATE2(LAMBDA(x, y, 1), 0, 1, 1, 1)", 0],
   ];
-  cases.forEach(([formula, expected]) =>
+  cases.forEach(([formula, expected]) => {
     it(formula, () => {
       const answer = formulaValue(formula);
       if (typeof expected === "number") assert.ok(close(answer, expected, 1e-12), `${String(answer)}`);
       else assert.equal(answer, expected);
-    }),
-  );
+    });
+  });
 
   it("keeps a row series a row", () => assert.deepEqual(spilledBeside("=CUMTRAPZ(A1:C1)", [[1, 3, 5]]), [[0, 2, 6]]));
 

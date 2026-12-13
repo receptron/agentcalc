@@ -56,7 +56,9 @@ function checkReference(each: ReferenceCase): void {
 }
 
 describe("LINPROG and MILP against scipy 1.18.1", () => {
-  cases.forEach((each) => it(`${each.kind} ${each.label}`, () => checkReference(each)));
+  cases.forEach((each) => {
+    it(`${each.kind} ${each.label}`, () => checkReference(each));
+  });
   it("holds unique, tied, infeasible and unbounded cases", () => {
     assert.ok(cases.some((each) => each.unique === false));
     assert.ok(cases.some((each) => each.status === 2) && cases.some((each) => each.status === 3));
@@ -105,7 +107,9 @@ describe("LINPROG and MILP arguments", () => {
     ["=MILP({1,1}, , , , , , {1,1,1})", ["#VALUE!"]],
     ['=MILP({1,1}, , , , , , "x")', ["#VALUE!"]],
   ];
-  expectations.forEach(([formula, expected]) => it(formula, () => assert.deepEqual(spilled(formula), expected)));
+  expectations.forEach(([formula, expected]) => {
+    it(formula, () => assert.deepEqual(spilled(formula), expected));
+  });
 
   it("spills down a column when c is one", () => {
     assert.deepEqual(spilledBeside("=LINPROG({1;1}, , , , , 2)", [[""]]), [[2], [2], [4]]);

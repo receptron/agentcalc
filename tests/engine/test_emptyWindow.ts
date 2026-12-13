@@ -9,12 +9,14 @@ import { NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
-const KNOWN = new Set(["SUM", "COUNT", "COUNTA", "MAX", "MIN", "AVERAGE", "MEDIAN", "STDEV", "VAR", "PRODUCT"]);
+const KNOWN = new Set(["SUM", "COUNT", "COUNTA", "COUNTBLANK", "MAX", "MIN", "AVERAGE", "MEDIAN", "STDEV", "VAR", "PRODUCT"]);
 const isKnown = (name: string): boolean => KNOWN.has(name.toUpperCase());
 
 describe("emptyWindowAnswer", () => {
   it("is 0 for the functions that add or count, written in any case, spaced or bracketed", () => {
-    ["SUM", "COUNT", "COUNTA", "sum", "Count", " SUM ", "(COUNTA)"].forEach((written) => assert.equal(emptyWindowAnswer(written, isKnown), 0, written));
+    ["SUM", "COUNT", "COUNTA", "COUNTBLANK", "sum", "Count", " SUM ", "(COUNTA)", "countblank"].forEach((written) =>
+      assert.equal(emptyWindowAnswer(written, isKnown), 0, written),
+    );
   });
   it("is 1 for PRODUCT, as pandas' prod of nothing is", () => {
     ["PRODUCT", "product", " Product ", "(PRODUCT)"].forEach((written) => assert.equal(emptyWindowAnswer(written, isKnown), 1, written));
@@ -55,6 +57,7 @@ describe("ROLLING over an empty duration window", () => {
     assert.deepEqual(rolled("COUNT"), [0, 1, 0]);
     assert.deepEqual(rolled("COUNTA"), [0, 1, 0]);
     assert.deepEqual(rolled("PRODUCT"), [1, 1, 1]);
+    assert.deepEqual(rolled("COUNTBLANK"), [0, 0, 0]);
     assert.deepEqual(rolled("PRODUCT", '"right"'), [1, 2, 3]);
     ["MAX", "MIN", "AVERAGE", "MEDIAN"].forEach((aggregate) => assert.deepEqual(rolled(aggregate), ["#N/A", 1, "#N/A"], aggregate));
     assert.deepEqual(rolled("STDEV"), ["#N/A", "#DIV/0!", "#N/A"]);
