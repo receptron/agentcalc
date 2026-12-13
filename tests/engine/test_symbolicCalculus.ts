@@ -250,9 +250,9 @@ const relativelyNear = (actual: readonly number[], expected: readonly number[]):
 
 describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
   it("is tanh's own series at 0 and sinh/cosh where those stay finite", () => {
-    assert.ok(near(tanhSeries(variableSeries(0, 6)), [0, 1, 0, -1 / 3, 0, 2 / 15]));
+    assert.ok(near(tanhSeries(variableSeries(0, 10)), [0, 1, 0, -1 / 3, 0, 2 / 15, 0, -17 / 315, 0, 62 / 2835]));
     forTrials(TANH_SERIES_SEED, 200, (random) => {
-      const a = Array.from({ length: 5 }, () => (random() * 2 - 1) * 4);
+      const a = Array.from({ length: 2 + Math.floor(random() * 12) }, () => (random() * 2 - 1) * 4);
       const { sine, cosine } = sineCosine(a, true);
       const quotient = divideSeries(sine, cosine);
       assert.ok(quotient !== null && near(tanhSeries(a), quotient), `seed ${TANH_SERIES_SEED}: ${JSON.stringify(a)}`);
