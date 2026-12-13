@@ -362,6 +362,21 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     assert.ok(typeof x === "number" && Math.abs(x / 9.6e307 - 1) < 1e-14, String(x));
   });
 
+  it("does not spend its budget on variables set aside, however often a move elsewhere clears them", () => {
+    // The first 60 variables point inward, but each move rounds back to where it was; the next 60 move each time.
+    const ones = (count: number, value: number): number[] => Array.from({ length: count }, () => value);
+    const fit = boundedLeastSquares(
+      [
+        [...ones(60, 1), ...ones(60, 0), -1.00000000001],
+        [...ones(60, 0), ...ones(60, 1), 0],
+      ],
+      [59999999, 60.000000000008],
+      [...ones(60, 1e6), ...ones(60, 1), 1],
+      [...ones(60, 2e6), ...ones(60, 1.0000000000001), 2],
+    );
+    assert.ok(!isSpreadsheetErrorValue(fit) && fit.residualNorm < 1e-9, String(isSpreadsheetErrorValue(fit) ? fit.code : fit.residualNorm));
+  });
+
   it("keeps a target entry when the rows tie on their largest entry", () => {
     assert.deepEqual(spilled("=NNLS({0,1;1,0;0,1}, {1E20;1;0})").slice(0, 1), [1]);
   });

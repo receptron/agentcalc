@@ -84,6 +84,14 @@ describe(`residualNorm (seed ${SEED})`, () => {
     assert.equal(residualNorm([[tiny], [tiny], [tiny], [tiny]], [0, 0, 0, 0], [tiny]), Number.MIN_VALUE);
   });
 
+  it("sums the squares exactly, so the order of the rows cannot round the norm past the largest number", () => {
+    const rows = [1.797693134862315e308, ...Array.from({ length: 10 }, () => 1.4e300)];
+    const a = rows.map(() => [0]);
+    const forward = residualNorm(a, rows, [0]);
+    assert.ok(Number.isFinite(forward), String(forward));
+    assert.equal(residualNorm(a, [...rows].reverse(), [0]), forward);
+  });
+
   it("answers 0 for an exact fit and Infinity past the largest number", () => {
     assert.equal(residualNorm([[1]], [2], [2]), 0);
     assert.equal(residualNorm([], [], []), 0);

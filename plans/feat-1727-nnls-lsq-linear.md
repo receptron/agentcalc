@@ -39,6 +39,8 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
     residual is rounded once, so this is all the rounding there is). Each gradient entry is an exact dot product with
     its column shifted by a power of two into [1, 2); the residual is not shifted, so a small entry beside a large one
     keeps its gradient.
+  - The search's budget counts moves, not candidates: a variable set aside costs none, and at most one per variable
+    comes between two moves, since a move clears them.
   - Lawson and Hanson's test (the freed variable must move into the box), and a progress test (freeing it must lower
     the residual by more than rounding), prevent cycling. The change in ‖r‖² is worked from the step, ‖A·d‖² − 2·(A·d)·r,
     not from two rounded residuals, which can both round to the same value when a large unrelated entry dominates.

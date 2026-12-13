@@ -38,7 +38,8 @@ interface BoxedProblem {
   columnShifts: number[];
 }
 
-/** Outer steps allowed per variable before the search is #NUM!; each step lowers the residual, so this is ample. */
+/** Moves allowed per variable before the search is #NUM!; each move lowers the residual, so this is ample. A variable
+ *  set aside costs no move: at most one per variable comes between two moves, since a move clears them. */
 const STEPS_PER_VARIABLE = 30;
 
 const residualOf = ({ a, b }: BoxedProblem, x: number[]): number[] => exactResidual(a, b, x);
@@ -184,8 +185,9 @@ const progresses = (problem: BoxedProblem, current: ActiveSet, next: ActiveSet):
 function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
   const first = settled(problem, startingSet(problem));
   if (isSpreadsheetErrorValue(first)) return first;
-  const state = { set: first, tried: new Set<number>() };
-  for (let step = 0; step < STEPS_PER_VARIABLE * first.x.length; step += 1) {
+  const state = { set: first, tried: new Set<number>(), moves: 0 };
+  const moves = STEPS_PER_VARIABLE * first.x.length;
+  for (let pass = 0; state.moves < moves && pass < (moves + 1) * (first.x.length + 1); pass += 1) {
     const column = enteringVariable(problem, state.set, state.tried);
     if (column < 0) return state.set;
     const inward = movesInward(problem, state.set, column);
@@ -200,6 +202,7 @@ function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
     if (progressed) {
       state.set = next;
       state.tried.clear();
+      state.moves += 1;
     }
   }
   return NUM_ERROR;

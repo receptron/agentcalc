@@ -4,7 +4,7 @@
  */
 
 import type { Matrix } from "./matrix-math";
-import { productPieces, scaledOf, scaledSum, scaledSumOfProducts, type Piece } from "./exact-residual-math";
+import { productPieces, scaledOf, scaledSum, scaledSumOfProducts, sumOfProducts, type Piece } from "./exact-residual-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 // 4·ε = 2^-50: the rounding bound on the change, as a power of two so it scales a mantissa exactly.
@@ -39,12 +39,14 @@ export function lowersResidual(a: Matrix, residual: readonly number[], from: rea
 }
 
 /** ‖y − A·x‖ from each residual entry rounded once to 53 bits but kept scaled, so entries below the smallest number
- *  still add up to a norm that is not. Infinity past the largest number. */
+ *  still add up to a norm that is not; the squares are summed exactly, so their order cannot round the norm past the
+ *  largest number. Infinity past it. */
 export function residualNorm(a: Matrix, y: readonly number[], x: readonly number[]): number {
   const negatedX = x.map((value) => -value);
   const entries = y.map((value, row) => scaledSumOfProducts(value, a[row] ?? [], negatedX)).filter(({ mantissa }) => mantissa !== 0);
   if (entries.length === 0) return 0;
   const largest = entries.reduce((most, { exponent }) => Math.max(most, exponent), -Infinity);
-  const squares = entries.reduce((sum, { mantissa, exponent }) => sum + timesPowerOfTwo(mantissa, exponent - largest) ** 2, 0);
+  const relative = entries.map(({ mantissa, exponent }) => timesPowerOfTwo(mantissa, exponent - largest));
+  const squares = sumOfProducts(0, relative, relative);
   return timesPowerOfTwo(Math.sqrt(squares), largest);
 }
