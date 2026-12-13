@@ -5,7 +5,7 @@
   "tsconfig": "tsconfig.json",
   "out": "api-docs",
   "readme": "README.md",
-  "excludePrivate": true,
+  "excludePrivate": false,
   "excludeInternal": false,
   "treatWarningsAsErrors": true,
   "validation": {
