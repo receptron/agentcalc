@@ -138,6 +138,7 @@ import "./cox";
 import "./lambda-calculus";
 import "./minimize";
 import "./linear-programming";
+import "./bounded-least-squares";
 import "./classifiers";
 import "./bayes";
 import "./date";
