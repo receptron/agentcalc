@@ -302,6 +302,11 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
         ),
     );
   });
+
+  it("keeps TAYLOR's derivatives of a TANH whose value rounds to 1 but whose slope is steep", () => {
+    const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(20+1E9*x)), 0, 2)", [[""]]).map(([value]) => Number(value));
+    assert.ok(relativelyNear(column, [1, 1.69934170211663558e-8, -16.9934170211663557]), JSON.stringify(column));
+  });
 });
 
 /** A random expression in x over the supported functions, analytic near the points used. */
