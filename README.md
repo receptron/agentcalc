@@ -42,6 +42,18 @@ node quickstart.mjs
 
 A cell is `{ v, f? }`: `v` is a number, a text, a logical or a formula starting with `=`, and `f` is an optional Excel format code. An error is a value of its own, read with `errorCodeOf` or `isSpreadsheetErrorValue`. CommonJS works too: `const { calculateWorkbook } = require("agentcalc");`.
 
+To calculate one sheet of a workbook, pass it with the sheets its formulas read:
+
+```js
+import { calculateSheet } from "agentcalc";
+
+const sheets = [
+  { name: "T", data: [["=X!A1*2"]] },
+  { name: "X", data: [[21]] },
+];
+console.log(calculateSheet(sheets[0], sheets).data); // [ [ 42 ] ]
+```
+
 A workbook can define its own functions in JavaScript. They run in QuickJS, behind their own entry so that the main entry does not load it:
 
 ```js
@@ -68,6 +80,10 @@ functions.dispose();
 `agentcalc/internal/*` exposes the engine's other modules for the spreadsheet plugin. Those modules are **not** covered by semantic versioning and can change in any release. Use them only with an exact version.
 
 A formula's answer can change in a minor or patch release when it is brought closer to Excel's, or to the library a function follows. Each change is listed in [docs/ChangeLog.md](docs/ChangeLog.md).
+
+## Releases
+
+Each version is tagged `vX.Y.Z` and has a [GitHub release](https://github.com/receptron/agentcalc/releases) with its ChangeLog section and the packed tarball. [RELEASING.md](https://github.com/receptron/agentcalc/blob/main/RELEASING.md) describes how a release is made.
 
 ## Development
 

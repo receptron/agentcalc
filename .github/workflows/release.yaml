@@ -1,0 +1,108 @@
+# A `v*` tag pushed on main becomes a GitHub release: the tag checked against package.json and the
+# ChangeLog, the checks run again, and the packed tarball attached. Publishing to npm stays manual (RELEASING.md).
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  TEST_SHARD_COUNT: "3"
+
+jobs:
+  verify:
+    name: Tag, version and ChangeLog agree
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+          cache: yarn
+      - run: yarn install --frozen-lockfile --network-timeout 120000
+      - name: The tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      # Fails unless the tag is v + package.json's version and the ChangeLog has that version's section.
+      - run: yarn tsx scripts/writeReleaseNotes.ts "$GITHUB_REF_NAME" > release-notes.md
+      - run: yarn run typecheck
+      - run: yarn run lint
+      - run: yarn run format:check
+
+  test:
+    name: Test (shard ${{ matrix.shard }})
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+          cache: yarn
+      - run: yarn install --frozen-lockfile --network-timeout 120000
+      - name: Engine suite, shard ${{ matrix.shard }} of ${{ env.TEST_SHARD_COUNT }}
+        env:
+          SHARD: ${{ matrix.shard }}/${{ env.TEST_SHARD_COUNT }}
+        run: yarn tsx --test --test-shard="$SHARD" "tests/**/test_*.ts"
+      - name: vitest and the script suites
+        if: matrix.shard == 1
+        run: |
+          set -euo pipefail
+          yarn vitest run
+          yarn run test:fixtures
+          yarn run test:calculator
+          yarn run test:evaluator
+          yarn run test:functions
+          yarn run test:scripts
+
+  release:
+    name: GitHub release
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+          cache: yarn
+      - run: yarn install --frozen-lockfile --network-timeout 120000
+      - run: yarn run build
+      - run: yarn run test:dist
+      - run: npm pack
+      - run: yarn tsx scripts/writeReleaseNotes.ts "$GITHUB_REF_NAME" > release-notes.md
+      # Every job checked out the pushed commit; the release goes out only if the tag still names it.
+      - name: Create the release with the tarball
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tagged=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)
+          test "$tagged" = "$GITHUB_SHA" || { echo "tag $GITHUB_REF_NAME moved to $tagged since the push of $GITHUB_SHA"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" ./*.tgz --verify-tag --title "agentcalc ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
