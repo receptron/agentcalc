@@ -26,6 +26,10 @@
   },
   "files": [
     "dist",
+    "docs/ChangeLog.md",
+    "docs/engine.api.md",
+    "docs/engine.md",
+    "docs/functions.md",
     "THIRD_PARTY_NOTICES"
   ],
   "engines": {
@@ -39,7 +43,7 @@
     "format": "prettier --write \"{src,tests,scripts}/**/*.{ts,json}\" \"*.{ts,js,json}\"",
     "format:check": "prettier --check \"{src,tests,scripts}/**/*.{ts,json}\" \"*.{ts,js,json}\"",
     "test": "tsx --test \"tests/**/test_*.ts\" && vitest run",
-    "test:dist": "node --test tests/package/distEngineEntry.ts tests/package/distTypes.ts",
+    "test:dist": "node --test tests/package/distEngineEntry.ts tests/package/distTypes.ts tests/package/packedFiles.ts",
     "test:fixtures": "tsx tests/engine/run-all-fixtures.ts",
     "test:calculator": "tsx tests/engine/run-calculator-tests.ts",
     "test:evaluator": "tsx tests/engine/run-evaluator-tests.ts",
