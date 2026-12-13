@@ -61,7 +61,7 @@ A cell is a number, text, `true`/`false` or `null`; text starting with `=` is a 
 
 ### Limits
 
-One call may give at most 16 sheets, 10,000 cells, rows 1 to 10,000 and columns A to ALL. A formula is at most 8,192 characters, a text 32,767 and a sheet name 31, as in Excel. At most 10,000 cells are answered; past that, the answer is cut and `truncated` is `true`. A call outside these is answered as a tool error saying what to change.
+One call may give at most 16 sheets, 10,000 cells, rows 1 to 10,000 and columns A to ALL; each row counts as wide as its last given cell, and these widths may sum to at most 1,000,000 (so place cells near A1). A formula is at most 8,192 characters, a text 32,767 and a sheet name 31, as in Excel. At most 10,000 cells are answered; past that, the answer is cut and `truncated` is `true`. A call outside these is answered as a tool error saying what to change.
 
 A calculation runs to its end in the server's process: there is no time limit on one call.
 

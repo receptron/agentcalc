@@ -1,6 +1,6 @@
 import type { SheetData, SourceCell } from "agentcalc";
 import { parseAddress, type GridPosition } from "./cellAddress.ts";
-import { MAX_FORMULA_LENGTH, MAX_INPUT_CELLS } from "./limits.ts";
+import { MAX_FORMULA_LENGTH, MAX_GRID_AREA, MAX_INPUT_CELLS } from "./limits.ts";
 import type { CellInput, SheetInput } from "./schemas.ts";
 import { ToolInputError } from "./toolInputError.ts";
 
@@ -68,9 +68,19 @@ const buildSheet = (sheet: SheetInput): BuiltSheet => {
   return { data: { name: sheet.name, data: gridOf(placed) }, placed };
 };
 
+// Sparse addresses (ALL1, ALL2, …) would make a few cells cost a dense grid.
+const rejectTooLargeGrid = (built: readonly BuiltSheet[]): void => {
+  const area = built.reduce((total, { data }) => data.data.reduce((sheetTotal, row) => sheetTotal + row.length, total), 0);
+  if (area > MAX_GRID_AREA) {
+    throw new ToolInputError(`The cells span ${area} grid cells, blanks between them included; the limit is ${MAX_GRID_AREA}. Place them closer to A1`);
+  }
+};
+
 /** The engine's workbook for `sheets`, after every check a schema cannot express. */
 export const buildWorkbook = (sheets: readonly SheetInput[]): BuiltSheet[] => {
   rejectRepeatedNames(sheets);
   rejectTooManyCells(sheets);
-  return sheets.map(buildSheet);
+  const built = sheets.map(buildSheet);
+  rejectTooLargeGrid(built);
+  return built;
 };

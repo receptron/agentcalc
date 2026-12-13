@@ -13,6 +13,8 @@ export const MAX_INPUT_CELLS = 10_000;
 export const MAX_ROWS = 10_000;
 /** The highest column an address may name (1-based). */
 export const MAX_COLUMNS = 1_000;
+/** Grid slots handed to the engine across every sheet, blanks between given cells included: each row is as wide as its last given cell. */
+export const MAX_GRID_AREA = 1_000_000;
 /** Cells answered across every sheet; a larger spill is cut and flagged. */
 export const MAX_OUTPUT_CELLS = 10_000;
 export const MAX_FUNCTION_QUERY_LENGTH = 64;

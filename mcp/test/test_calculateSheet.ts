@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { indexToColumn } from "agentcalc";
-import { MAX_INPUT_CELLS, MAX_OUTPUT_CELLS, MAX_SHEETS } from "../src/limits.ts";
+import { MAX_COLUMNS, MAX_GRID_AREA, MAX_INPUT_CELLS, MAX_OUTPUT_CELLS, MAX_ROWS, MAX_SHEETS } from "../src/limits.ts";
 import { calculateSheetInput, type CellInput } from "../src/schemas.ts";
 import { ToolInputError } from "../src/toolInputError.ts";
 import { calculateSheet } from "../src/tools/calculateSheet.ts";
@@ -127,6 +127,16 @@ describe("calculateSheet: refused inputs", () => {
     const many = Object.fromEntries(Array.from({ length: MAX_INPUT_CELLS + 1 }, (_, index) => [`A${index + 1}`, 1]));
     refuses([{ name: "S", cells: many }], /limit is/);
     refuses([{ name: "S", cells: { A1: `=${"1+".repeat(5000)}1` } }], /characters; the limit/);
+  });
+
+  it("refuses sparse cells whose grid passes MAX_GRID_AREA, and takes the same count packed near A1", () => {
+    const lastColumn = indexToColumn(MAX_COLUMNS - 1);
+    const rows = Math.floor(MAX_GRID_AREA / MAX_COLUMNS) + 1;
+    assert.ok(rows <= MAX_ROWS);
+    const sparse = Object.fromEntries(Array.from({ length: rows }, (_, index) => [`${lastColumn}${index + 1}`, 1]));
+    refuses([{ name: "S", cells: sparse }], /grid cells/);
+    const packed = Object.fromEntries(Array.from({ length: rows }, (_, index) => [`A${index + 1}`, 1]));
+    assert.equal(Object.keys(calculateSheet({ sheets: [{ name: "S", cells: packed }] }).sheets[0].cells).length, rows);
   });
 
   it("leaves wrong types, empty and over-long names and too many sheets to the schema", () => {
