@@ -304,7 +304,7 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
   });
 
   it("keeps TAYLOR's derivatives of a TANH whose value rounds to 1 but whose slope is steep", () => {
-    const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(20+1E9*x)), 0, 2)", [[""]]).map(([value]) => Number(value));
+    const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(20+1E9*x)), 0, 2)", [[""]]).map(([value]) => (typeof value === "number" ? value : Number.NaN));
     assert.ok(relativelyNear(column, [1, 1.6993417021166357e-8, -16.993417021166355]), JSON.stringify(column));
   });
 
@@ -314,7 +314,7 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
   });
 
   it("keeps them where sinh and cosh overflow too (the exact recurrence at 1500 digits)", () => {
-    const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(800+1E300*x)), 0, 3)", [[""]]).map(([value]) => Number(value));
+    const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(800+1E300*x)), 0, 3)", [[""]]).map(([value]) => (typeof value === "number" ? value : Number.NaN));
     assert.ok(relativelyNear(column, [1, 0, -5.3813215861026573e-95, 3.587547724068438e205]), JSON.stringify(column));
   });
 });
