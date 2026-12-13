@@ -18,7 +18,9 @@ const MAX_VALUE = 100;
 // Each reference is checked by its sum and its shape in one number: rows by this, columns by its square.
 const SHAPE_SCALE = 1000;
 
-type Cell = { v: string | number };
+interface Cell {
+  v: string | number;
+}
 
 /** A generated table: where it is, its columns, and whether it has a totals row. */
 interface Shape {

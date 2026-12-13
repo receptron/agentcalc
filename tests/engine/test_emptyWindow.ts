@@ -42,6 +42,16 @@ const rolled = (aggregate: string, closed = '"left"', minPeriods = "0"): CellVal
   spilledBeside(`=ROLLING(A1:A3,"1D",${aggregate},${minPeriods},B1:B3,${closed})`, POINTS).map((row) => row[0] ?? "");
 
 describe("ROLLING over an empty duration window", () => {
+  it("multiplies an occupied window and answers 1 for an empty one, told apart by a first value that is not 1", () => {
+    const points: StoredCellValue[][] = [
+      [4, 45000],
+      [2, 45000.5],
+      [3, 45005],
+    ];
+    const product = (closed: string): CellValue[] => spilledBeside(`=ROLLING(A1:A3,"1D",PRODUCT,0,B1:B3,${closed})`, points).map((row) => row[0] ?? "");
+    assert.deepEqual(product('"right"'), [4, 8, 3]);
+    assert.deepEqual(product('"left"'), [1, 4, 1]);
+  });
   it("answers pandas' sum and count of nothing, and NaN for the rest", () => {
     assert.deepEqual(rolled("SUM"), [0, 1, 0]);
     assert.deepEqual(rolled("COUNT"), [0, 1, 0]);

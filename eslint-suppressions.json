@@ -1,0 +1,881 @@
+{
+  "src/engine/calculator.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/engine/evaluator.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/engine/functions/etsSort.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/engine/functions/geodesic-inverse-math.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/engine/functions/largeShapeBeta.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/engine/functions/regex-math.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/engine/rangeReading.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/engine/sheetEvaluation.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/engine/sheetFinish.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "src/engine/sheetSpills.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/api/test_engineApiReport.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/blankElementTextCases.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/letterGridSheet.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/modelMetricsFixture.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/pandasReference.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test-functions.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_anovaTables.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_arima.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_arrayExpressions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_arrayFormulas.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_bayes.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_besselFunctions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_blankElement.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_blankElementCompare.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_bracketedCall.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_calculus.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_cellReferenceArgument.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_circularReferences.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_classRegression.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_classifiers.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_clockText.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_clusterScores.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_clustering.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_complexFunctions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_complexSheetsFunctions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_computedCriteriaLoop.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_condition.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_contingencyExtras.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_conversionFunctions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_correlationTests.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_countTests.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_cox.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_criteriaErrorCells.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_curvefit.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_customFunctions.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_databaseBlankElements.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_databaseFunctions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_dateParse.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_dateTextInFormula.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_definedNames.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_descriptive.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_digitalFilters.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_displayNumberCodes.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_distFamilies.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_distFit.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 3
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_distributionDomains.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_distributionFamilies.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_distributions.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_dummies.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_elementwiseCalls.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_engineeringFunctions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_equilibration.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_errorOrder.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_errorOrderRest.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_exponentialSmoothingRules.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 9
+    },
+    "max-lines-per-function": {
+      "count": 3
+    }
+  },
+  "tests/engine/test_filter.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_forecastEts.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_formatCodeWidth.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_formatSectionColour.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_fourier.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_geometry.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_getPivotData.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_getPivotDataMath.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_glm.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_graph.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_gridInterpolation.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_groupBy.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_groupFunctions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_groupOrder.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_groupTests.ts": {
+    "max-lines-per-function": {
+      "count": 3
+    }
+  },
+  "tests/engine/test_higherOrderLambda.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_holidayCalendars.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_hypothesisTests.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_implicitIntersection.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_interpolation.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_interpolationRound2.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_invalidBoundNames.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_jsonCellLocator.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_kanaMarks.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_lambdaCalculus.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_linearAlgebra.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_linearProgramming.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_linest.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_lookupBlankCells.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_matrixDecompositions.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_matrixFunctions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_matrixScaleReference.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_minimize.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_mixedLm.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_modTrigHuge.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_modelMetrics.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_moreTests.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_multivariate.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_noncentralT.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_normalityTests.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_numberTheory.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_oddBondsAndAmortization.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_oddsRatio.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_padjust.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_penalized.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_pivotOptionRules.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_pivotTables.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_poissonWls.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_polynomials.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_powerAnalysis.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_query.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_queryExpressions.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_rangeChainBounds.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_rangeOperandBrackets.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 3
+    }
+  },
+  "tests/engine/test_rangeOperandValues.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 4
+    }
+  },
+  "tests/engine/test_rangeOperands.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 7
+    }
+  },
+  "tests/engine/test_reentryGuard.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_referenceOffset.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_reliability.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_repeatedMeasures.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_resample.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_responseDecoder.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_riskMetrics.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_sampledIntegration.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_scipyFamiliesReference.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_setsCombinatorics.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_sheetNameCase.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_sheetQualifiedRangeOperands.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 4
+    }
+  },
+  "tests/engine/test_sheetsArrays.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_sheetsInformation.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_sheetsStatistics.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_sparkline.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_specialFunctions.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_spectral.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_spectralReference.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_spill.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_spillReference.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_splineScaleReference.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_stlRules.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 5
+    },
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_storedFormula.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_structuredReferences.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_tableCompare.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_tableExplode.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_tableFormulas.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_tableMerge.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_tableMergeInterval.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_tableReshape.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_tables.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_textCollation.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_textComparison.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_textPosition.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_timeSeries.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_timeSeriesDiagnostics.ts": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_tost.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_unicodeKana.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_vectorAutoreg.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    },
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "tests/engine/test_weightedStatistics.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_wholeNumberArguments.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/engine/test_wholeReferenceSize.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "tests/package/distTypes.ts": {
+    "@typescript-eslint/no-misused-promises": {
+      "count": 1
+    }
+  }
+}

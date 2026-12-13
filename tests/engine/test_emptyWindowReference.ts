@@ -47,10 +47,10 @@ const rolledFirstWindow = (name: string): CellValue | undefined => spilledBeside
 
 describe("over no points, RESAMPLE and ROLLING answer as pandas 3.1.2 does", () => {
   it("has the fixture's cases", () => assert.ok(reference.cases.length > 0 && rows.length === 3));
-  reference.cases.forEach((each) =>
+  reference.cases.forEach((each) => {
     it(each.function, () => {
       assert.equal(resampledMiddleDay(each.function), each.resample, `RESAMPLE ${each.function}`);
       assert.equal(rolledFirstWindow(each.function), each.rolling, `ROLLING ${each.function}`);
-    }),
-  );
+    });
+  });
 });
