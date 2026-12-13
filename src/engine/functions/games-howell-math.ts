@@ -13,6 +13,8 @@ import { studentizedRangeUpperAtRootTwo } from "./studentized-range-math";
 import { pairsOf } from "./tukey-hsd-math";
 
 const MIN_GROUPS = 2;
+// 2^SMALLEST_NORMAL_EXPONENT is the smallest normal number; a value below it rounds when divided.
+const SMALLEST_NORMAL_EXPONENT = -1022;
 const GAMES_HOWELL_HEADER: CellValue[] = ["A", "B", "mean_A", "mean_B", "diff", "se", "T", "df", "pval"];
 
 /** One group's count and mean, and the standard error of that mean as scaledError × 2^exponent, kept
@@ -33,13 +35,17 @@ function refinedMean(values: readonly number[]): number {
 }
 
 /** The mean of the values as they are, so that small ones beside cancelling large ones count. Where a
- *  running sum would pass the largest number, the values are first divided by a power of two above four
- *  times their count, which loses only bits below a few times the count of the smallest number. */
+ *  running sum would pass the largest number, the large values are divided by a power of two above four
+ *  times their count, which is exact for them, and the small ones, which that would round, are summed
+ *  apart as they are. */
 function meanOf(values: readonly number[]): number {
   const plain = refinedMean(values);
   if (Number.isFinite(plain)) return plain;
   const shrink = Math.ceil(Math.log2(values.length)) + 2;
-  return timesPowerOfTwo(refinedMean(values.map((value) => timesPowerOfTwo(value, -shrink))), shrink);
+  const isLarge = (value: number): boolean => Math.abs(value) >= 2 ** (SMALLEST_NORMAL_EXPONENT + shrink);
+  const large = values.map((value) => (isLarge(value) ? timesPowerOfTwo(value, -shrink) : 0));
+  const small = values.filter((value) => !isLarge(value));
+  return timesPowerOfTwo(refinedMean(large), shrink) + compensatedSum(small) / values.length;
 }
 
 /** The binary exponent of the largest magnitude, which brings the values near 1, the smallest numbers too. */
@@ -85,11 +91,12 @@ function pairExponent(first: GroupStatistics, second: GroupStatistics): number {
   return exponents.length > 0 ? Math.max(...exponents) : 0;
 }
 
-/** value × 2^shift / divisor, scaled first so that only the division rounds, or divided first where the
- *  scaled value alone would pass the largest number. */
+/** value × 2^shift / divisor: value brought exactly to [1, 2) and divided there, the combined power applied
+ *  last, so that neither a scaled value past the largest number nor one below the smallest is formed. */
 function quotientAtScale(value: number, divisor: number, shift: number): number {
-  const scaledFirst = timesPowerOfTwo(value, shift) / divisor;
-  return Number.isFinite(scaledFirst) ? scaledFirst : timesPowerOfTwo(value / divisor, shift);
+  if (value === 0) return 0;
+  const own = Math.floor(Math.log2(Math.abs(value)));
+  return timesPowerOfTwo(timesPowerOfTwo(value, -own) / divisor, own + shift);
 }
 
 /** T = difference / (scaledSe × 2^exponent); a difference past the largest number from the halves of the means. */

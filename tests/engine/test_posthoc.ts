@@ -150,7 +150,9 @@ describe("the argument and error rules", () => {
     ])[1];
     assert.ok(isClose(row?.[6], -2 * Math.SQRT2, 1e-12) && isClose(row?.[7], 2, 1e-12), JSON.stringify(row));
   });
+});
 
+describe("Games-Howell's means and spread", () => {
   it("keeps a group's spread beside a group far larger, and its mean through a sum that rounds", () => {
     const huge = table("=GAMESHOWELL.TEST(A1:A2,B1:B2)", [
       [1e200, 1e200],
@@ -175,7 +177,9 @@ describe("the argument and error rules", () => {
       [1, 1, 0],
     );
   });
+});
 
+describe("Games-Howell's tail", () => {
   it("answers a deep tail far past where T squared would overflow, and #NUM! with p 0 for a T past the largest number", () => {
     const deep = table("=GAMESHOWELL.TEST(A1:A2,B1:B2)", [
       [1e160, 1e160],
@@ -211,7 +215,9 @@ describe("the argument and error rules", () => {
     assert.ok(isClose(rootTwo?.[8], (2 / Math.PI) * Math.atan(1 / 1.5e308), 1e-12, 0), JSON.stringify(rootTwo));
     assert.ok(isClose(wide?.[6], 9, 1e-12) && isClose(wide?.[8], (2 / Math.PI) * Math.atan(1 / 9), 1e-12), JSON.stringify(wide));
   });
+});
 
+describe("Games-Howell at the edges of the number range", () => {
   it("keeps a mean past 2^53, a small value beside large ones that cancel, and an error of the smallest numbers", () => {
     const x = 2 ** 53 - 2;
     // Both means are x exactly, though the sum 3x rounds: diff 0, se √(1/3), T 0, p 1.
@@ -259,8 +265,21 @@ describe("the argument and error rules", () => {
     // Student's two-sided p at 4 degrees of freedom: 1 − x(1 + (1 − x²)/2), x = t/√(t² + 4) = √(10/14).
     const share = Math.sqrt(10 / 14);
     assert.ok(isClose(below?.[8], 1 - share * (1 + (1 - share * share) / 2), 1e-9), JSON.stringify(below));
+    // A small value beside ±1e308 that cancel keeps its digits; a T of the smallest number is not rounded to 0.
+    const kept = table("=GAMESHOWELL.TEST(A1:A5,B1:B2)", [
+      [1e308, 1e308, -1e308, -1e308, 40 * m],
+      [0, 0],
+    ])[1];
+    assert.equal(kept?.[2], 8 * m);
+    const tinyT = table("=GAMESHOWELL.TEST(A1:A4,B1:B2)", [
+      [2 ** 1023, -(2 ** 1023), 0, 0],
+      [2 ** -52, 2 ** -52],
+    ])[1];
+    assert.equal(tinyT?.[6], -m);
   });
+});
 
+describe("constant groups and tied ranks", () => {
   it("gives a group of one value repeated no spread, whatever its sum rounds to", () => {
     assert.deepEqual(
       table("=GAMESHOWELL.TEST(A1:A3,B1:B3)", [
@@ -291,7 +310,9 @@ describe("the argument and error rules", () => {
       [1, 2, 0, 0, 1],
     );
   });
+});
 
+describe("NEMENYI.TEST's ranges and the error cells", () => {
   it("pairs NEMENYI.TEST's ranges by position, leaving out a block with a blank, and refuses ranges of different sizes", () => {
     const full = table("=NEMENYI.TEST(A1:A4,B1:B4,C1:C4)", [
       [1, 2, 1, 1],
@@ -359,13 +380,14 @@ function assertRowsClose(actual: CellValue[][], expected: CellValue[][], from: n
   );
 }
 
-describe(`generated samples (seed ${baseSeed}; rerun with POSTHOC_SEED=${baseSeed})`, () => {
+describe(`generated samples, sums and ranks (seed ${baseSeed}; rerun with POSTHOC_SEED=${baseSeed})`, () => {
   it("sums integers as exact arithmetic rounds them, however they cancel or grow", () => {
     forTrials(baseSeed + 4, TRIALS, (random) => {
       const scale = 10 ** pick(random, [0, 8, 15]);
       const values = Array.from({ length: 1 + Math.floor(random() * 40) }, () => Math.round((random() * 2 - 1) * scale));
       const exact = values.reduce((sum, value) => sum + BigInt(value), 0n);
-      assert.equal(compensatedSum(values), Number(exact), JSON.stringify(values));
+      // + 0 makes a sum of −0 alone (as math.fsum keeps it) compare equal to BigInt's 0.
+      assert.equal(compensatedSum(values) + 0, Number(exact), JSON.stringify(values));
     });
     assert.equal(compensatedSum([]), 0);
     assert.equal(compensatedSum([1e16, -1e16, 3]), 3);
@@ -400,7 +422,9 @@ describe(`generated samples (seed ${baseSeed}; rerun with POSTHOC_SEED=${baseSee
       );
     });
   });
+});
 
+describe(`generated samples, Games-Howell (seed ${baseSeed}; rerun with POSTHOC_SEED=${baseSeed})`, () => {
   it("Games-Howell's T, df and p are unmoved by a change of scale and shift, its means follow it", () => {
     forTrials(baseSeed + 1, GAMES_HOWELL_TRIALS, (random) => {
       const groups = groupsOf(random);
@@ -445,7 +469,9 @@ describe(`generated samples (seed ${baseSeed}; rerun with POSTHOC_SEED=${baseSee
       });
     });
   });
+});
 
+describe(`generated samples, adjustment (seed ${baseSeed}; rerun with POSTHOC_SEED=${baseSeed})`, () => {
   it("Bonferroni's p is the raw p times the pairs, capped at 1, and every p lies in [0, 1]", () => {
     forTrials(baseSeed + 3, TRIALS, (random) => {
       const groups = groupsOf(random);
