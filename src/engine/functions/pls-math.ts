@@ -178,14 +178,14 @@ const predictionsOf = (rows: Matrix, coefficients: Matrix, xBlock: ScaledBlock, 
   );
 
 interface PlsFit {
+  xRows: Matrix;
+  xBlock: ScaledBlock;
+  yBlock: ScaledBlock;
   components: Component[];
-  coefficients: Matrix;
-  intercept: number[];
-  predictions: Matrix;
 }
 
-/** The fit of Y's columns on X's over the same rows: #DIV/0! for fewer than two rows, #NUM! for a count
- *  below 1 or past min(rows, X's columns), a Y residual that vanishes first, or an answer past the largest number. */
+/** The components of Y's columns on X's over the same rows: #DIV/0! for fewer than two rows, #NUM! for a count
+ *  below 1 or past min(rows, X's columns), a Y residual that vanishes first, or a number past the largest. */
 function plsFit(xRows: Matrix, yRows: Matrix, count: number): PlsFit | SpreadsheetError {
   if (xRows.length < 2) return DIV_ZERO_ERROR;
   if (count < 1 || count > Math.min(xRows.length, xRows[0]?.length ?? 0)) return NUM_ERROR;
@@ -193,16 +193,24 @@ function plsFit(xRows: Matrix, yRows: Matrix, count: number): PlsFit | Spreadshe
   const yBlock = scaledBlock(transpose(yRows));
   const components = plsComponents(xBlock.columns, yBlock.columns, count);
   if (isSpreadsheetErrorValue(components)) return components;
+  const finite = finiteOrNum(components.flatMap((component) => Object.values(component)));
+  return isSpreadsheetErrorValue(finite) ? finite : { xRows, xBlock, yBlock, components };
+}
+
+interface Regression {
+  coefficients: Matrix;
+  intercept: number[];
+  predictions: Matrix;
+}
+
+/** The fit on the raw blocks, worked out only for the parts that need it; #NUM! when a number of it passes the largest. */
+function regressionOf({ xRows, xBlock, yBlock, components }: PlsFit): Regression | SpreadsheetError {
   const coefficients = rawCoefficients(components, xBlock, yBlock);
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;
-  const fit = {
-    components,
-    coefficients,
-    intercept: interceptOf(coefficients, xBlock, yBlock),
-    predictions: predictionsOf(xRows, coefficients, xBlock, yBlock),
-  };
-  const finite = finiteOrNum([fit.intercept, ...coefficients, ...fit.predictions, ...components.flatMap((component) => Object.values(component))]);
-  return isSpreadsheetErrorValue(finite) ? finite : fit;
+  const intercept = interceptOf(coefficients, xBlock, yBlock);
+  const predictions = predictionsOf(xRows, coefficients, xBlock, yBlock);
+  const finite = finiteOrNum([intercept, ...coefficients, ...predictions]);
+  return isSpreadsheetErrorValue(finite) ? finite : { coefficients, intercept, predictions };
 }
 
 export interface PlsRequest {
@@ -227,8 +235,11 @@ export function plsTable({ data, xWidth, count, part }: PlsRequest): CellArray |
     count,
   );
   if (isSpreadsheetErrorValue(fit)) return fit;
-  if (part === "coefficients") return [fit.intercept, ...fit.coefficients];
-  if (part === "predictions") return alignedRows(fit.predictions, data, data.width - xWidth);
+  if (part === "coefficients" || part === "predictions") {
+    const regression = regressionOf(fit);
+    if (isSpreadsheetErrorValue(regression)) return regression;
+    return part === "coefficients" ? [regression.intercept, ...regression.coefficients] : alignedRows(regression.predictions, data, data.width - xWidth);
+  }
   if (part === "x_scores") return alignedComponents(fit, "xScores", data);
   if (part === "y_scores") return alignedComponents(fit, "yScores", data);
   if (part === "x_weights") return asColumns(fit.components, "xWeights");

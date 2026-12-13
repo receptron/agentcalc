@@ -25,6 +25,9 @@ function doubleCentred(distances: Matrix): Matrix {
   });
 }
 
+/** Each entry averaged with its mirror: centring by column, then by row, rounds the two halves differently. */
+const mirrorAveraged = (matrix: Matrix): Matrix => matrix.map((row, r) => row.map((value, c) => (value + (matrix[c]?.[r] ?? value)) * HALF));
+
 /** √λ, 0 for rounding below 0; #NUM! for an eigenvalue clearly below 0 (distances not Euclidean in this many dimensions). */
 const rootOf = (value: number, largest: number): number | SpreadsheetError => {
   if (value >= 0) return Math.sqrt(value);
@@ -38,7 +41,7 @@ export function classicalScaling(distances: Matrix, count: number): Matrix | Spr
   if (isSpreadsheetErrorValue(symmetric)) return symmetric;
   if (count < 1 || count > symmetric.length) return NUM_ERROR;
   const centred = finiteOrNum(doubleCentred(symmetric));
-  const eigen = isSpreadsheetErrorValue(centred) ? centred : symmetricEigen(centred);
+  const eigen = isSpreadsheetErrorValue(centred) ? centred : symmetricEigen(mirrorAveraged(centred));
   if (isSpreadsheetErrorValue(eigen)) return eigen;
   const largest = eigen.values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
   const roots = eigen.values

@@ -17,6 +17,7 @@ const PLS_TOLERANCE = 1e-9;
 const MDS_TOLERANCE = 1e-8;
 // Generated properties compare the engine with itself or with LINEST, through different arithmetic.
 const PROPERTY_TOLERANCE = 1e-7;
+const SUBNORMAL_TOLERANCE = 1e-4;
 
 type Cells = (number | string)[][];
 
@@ -257,6 +258,14 @@ describe("PLS's arguments and rows", () => {
     assert.deepEqual([scores[0], Math.abs(Number(scores[1]) - Math.SQRT2) < PROPERTY_TOLERANCE], [0, true], String(scores));
   });
 
+  it("answers the scores and weights when only the coefficients on the raw data pass the largest number", () => {
+    const formula = (part: string): CellValue => firstCell(`=PLS({-1E-160;1E-160}, {-1E150;1E150}, 1, "${part}")`, []);
+    assert.equal(formula("coefficients"), "#NUM!");
+    // X's squared deviations are subnormal, so its spread, and the scores with it, keep only a few digits.
+    assert.ok(Math.abs(Number(formula("x_scores")) + Math.SQRT1_2) < SUBNORMAL_TOLERANCE);
+    assert.ok(Math.abs(Number(formula("x_weights")) - 1) < PROPERTY_TOLERANCE);
+  });
+
   it("divides a constant X column by 1, giving it a coefficient of 0", () => {
     const constant = BLOCKS.map((row) => [row[0] ?? 0, 7, row[2] ?? 0]);
     const [intercept, first, second] = spilledBlock(`=PLS(${X}, ${Y}, 1)`, constant, 3, 1).map((row) => row[0]);
@@ -312,6 +321,10 @@ describe("MDS's arguments", () => {
       "#N/A",
     );
     assert.equal(firstCell("=MDS({0,1E200;1E200,0}, 1)", []), "#NUM!");
+  });
+
+  it("reads a symmetric matrix whose double centring rounds its mirrors apart", () => {
+    assert.equal(typeof firstCell("=MDS({100000000,100000000,100000000;100000000,100000000,100000000;100000000,100000000,99999999}, 1)", []), "number");
   });
 
   it("answers #NUM! for a count below 1 or past the matrix's size", () => {
