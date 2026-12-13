@@ -38,6 +38,8 @@ jobs:
   deploy:
     name: Deploy to GitHub Pages
     needs: build
+    # A manual run can name any branch; only main's reference is published.
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
