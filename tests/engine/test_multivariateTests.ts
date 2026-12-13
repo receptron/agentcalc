@@ -1,0 +1,159 @@
+// MVNORM.DIST, MVT.DIST, HOTELLING.TEST, BOXM.TEST and MAUCHLY.TEST: worked examples, refusals, and
+// properties over generated data. Rerun a generated case with MULTIVARIATE_TESTS_SEED=<seed>.
+//
+// The examples, from scipy 1.18.1 and pingouin 0.7.0:
+//   stats.multivariate_normal.pdf([1,2],[0,0],[[1,.5],[.5,1]]); stats.multivariate_t.pdf(…, df=4)
+//   X=[[1,2],[2,3.5],[3,3],[4,6],[5,4.5],[6,7]]; Y=[[2,2],[3,3],[3.5,5],[5,5],[7,6],[6.5,8],[8,8.5]]
+//   pg.multivariate_ttest(X); (X, Y); (X, Y[:6], paired=True); (X, [3,4])
+//   pg.sphericity({"A":[2.2,3.1,4.3,4.1,7.2],"B":[1.1,2.5,4.1,5.2,6.4],"C":[8.2,4.5,3.4,6.2,7.2]})
+//   pg.box_m(X stacked on Y, groups a and b)
+// tests/engine/test_multivariateTestsReference.ts compares generated cases with scipy and pingouin.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { normalDensity } from "../../src/engine/functions/distribution-math.ts";
+import { normalDensities } from "../../src/engine/functions/multivariate-density-math.ts";
+import { boxM, helmertContrasts, hotellingOneSample, mauchly } from "../../src/engine/functions/multivariate-tests-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { spilledBeside } from "./formulaAnswers.ts";
+import { closeToPandas } from "./pandasReference.ts";
+import { seededRandom, type Random } from "./seededRandom.ts";
+
+const X = [
+  [1, 2],
+  [2, 3.5],
+  [3, 3],
+  [4, 6],
+  [5, 4.5],
+  [6, 7],
+];
+const Y = [
+  [2, 2],
+  [3, 3],
+  [3.5, 5],
+  [5, 5],
+  [7, 6],
+  [6.5, 8],
+  [8, 8.5],
+];
+const SHEET: StoredCellValue[][] = Y.map((row, at) => [...(X[at] ?? ["", ""]), ...row, at < X.length ? "a" : "b"]);
+const SPHERICAL: StoredCellValue[][] = [
+  [2.2, 1.1, 8.2],
+  [3.1, 2.5, 4.5],
+  [4.3, 4.1, 3.4],
+  [4.1, 5.2, 6.2],
+  [7.2, 6.4, 7.2],
+];
+
+const assertValues = (table: readonly (readonly CellValue[])[], names: readonly string[], expected: readonly number[]): void => {
+  assert.deepEqual(
+    table.map((row) => row[0]),
+    names,
+  );
+  expected.forEach((value, at) => {
+    const cell = table[at]?.[1];
+    assert.ok(typeof cell === "number" && closeToPandas(cell, value), `${names[at] ?? ""}: ${String(cell)} vs ${value}`);
+  });
+};
+const HOTELLING_NAMES = ["T2", "F", "df1", "df2", "pvalue"];
+
+describe("the multivariate functions in a sheet", () => {
+  it("answers the densities", () => {
+    const [[normal] = []] = spilledBeside("=MVNORM.DIST({1,2},{0,0},{1,0.5;0.5,1})", SHEET);
+    assert.ok(typeof normal === "number" && closeToPandas(normal, 0.024871417406145693), String(normal));
+    const [[student] = []] = spilledBeside("=MVT.DIST({1;2},{0;0},{1,0.5;0.5,1},4)", SHEET);
+    assert.ok(typeof student === "number" && closeToPandas(student, 0.02297203730924134), String(student));
+    assert.equal(spilledBeside("=MVNORM.DIST(A1:B6,{0,0},{1,0;0,1})", SHEET).length, X.length);
+  });
+  it("answers the four forms of Hotelling's test", () => {
+    assertValues(spilledBeside("=HOTELLING.TEST(A1:B6)", SHEET), HOTELLING_NAMES, [32.11716937354989, 12.846867749419957, 2, 4, 0.01814639296102314]);
+    assertValues(spilledBeside("=HOTELLING.TEST(A1:B6,C1:D7)", SHEET), HOTELLING_NAMES, [2.28740184837746, 1.0397281128988454, 2, 10, 0.38883296619518676]);
+    assertValues(spilledBeside("=HOTELLING.TEST(A1:B6,C1:D6,TRUE)", SHEET), HOTELLING_NAMES, [21.07142857142857, 8.428571428571427, 2, 4, 0.03677988365547007]);
+    assertValues(spilledBeside("=HOTELLING.TEST(A1:B6,{3,4})", SHEET), HOTELLING_NAMES, [0.5162412993039447, 0.20649651972157787, 2, 4, 0.8215868845788538]);
+  });
+  it("answers Mauchly's and Box's tests", () => {
+    assertValues(
+      spilledBeside("=MAUCHLY.TEST(A1:C5)", SPHERICAL),
+      ["W", "chisq", "df", "pvalue"],
+      [0.2103723667259012, 4.676628430794311, 2, 0.0964901628320963],
+    );
+    const stacked: StoredCellValue[][] = [...X.map((row) => [...row, "a"]), ...Y.map((row) => [...row, "b"])];
+    assertValues(spilledBeside("=BOXM.TEST(A1:B13,C1:C13)", stacked), ["chisq", "df", "pvalue"], [0.25404450781578447, 3, 0.9684262901709035]);
+    const headed: StoredCellValue[][] = [["u", "v", "g"], ...stacked];
+    assert.deepEqual(spilledBeside("=BOXM.TEST(A1:B14,C1:C14,TRUE)", headed), spilledBeside("=BOXM.TEST(A1:B13,C1:C13)", stacked));
+  });
+});
+
+describe("the multivariate functions at the edges", () => {
+  it("refuses what does not fit", () => {
+    const answers: [string, string][] = [
+      ["=MVNORM.DIST({1,2},{0,0},{1,2;2,1})", "#NUM!"],
+      ["=MVNORM.DIST({1,2},{0,0},{1,0.5;0.4,1})", "#VALUE!"],
+      ["=MVNORM.DIST({1,2,3},{0,0},{1,0;0,1})", "#VALUE!"],
+      ['=MVNORM.DIST({1,"a"},{0,0},{1,0;0,1})', "#VALUE!"],
+      ["=MVT.DIST({1,2},{0,0},{1,0;0,1},0)", "#NUM!"],
+      ["=HOTELLING.TEST(A1:B6,C1:C7)", "#N/A"],
+      ["=HOTELLING.TEST(A1:B6,C1:D7,TRUE)", "#N/A"],
+      ["=HOTELLING.TEST(A1:B2)", "#DIV/0!"],
+      ["=MAUCHLY.TEST(A1:B6)", "#DIV/0!"],
+      ["=BOXM.TEST(A1:B6,E1:E6)", "#DIV/0!"],
+    ];
+    answers.forEach(([formula, error]) => assert.deepEqual(spilledBeside(formula, SHEET), [[error]], formula));
+  });
+  it("passes on the first error cell and leaves out a row with a blank", () => {
+    const failing: StoredCellValue[][] = [...SHEET.slice(0, 6), [1, "=NA()", 1, 1, "b"]];
+    assert.deepEqual(spilledBeside("=HOTELLING.TEST(A1:B7)", failing), [["#N/A"]]);
+    const blank: StoredCellValue[][] = [...SPHERICAL, [1, "", 3]];
+    assert.deepEqual(spilledBeside("=MAUCHLY.TEST(A1:C6)", blank), spilledBeside("=MAUCHLY.TEST(A1:C5)", SPHERICAL));
+  });
+});
+
+const baseSeed = Number(process.env["MULTIVARIATE_TESTS_SEED"] ?? Date.now() % 1_000_000);
+const ROUNDS = 100;
+
+const sample = (random: Random, rows: number, columns: number): number[][] =>
+  Array.from({ length: rows }, () => Array.from({ length: columns }, () => Math.round((random() * 10 - 5) * 100) / 100));
+
+describe(`multivariate properties over generated data (seed ${baseSeed})`, () => {
+  it("has orthonormal Helmert contrasts orthogonal to the constant", () => {
+    [2, 3, 5, 8].forEach((k) => {
+      const contrasts = helmertContrasts(k);
+      const columns = (contrasts[0] ?? []).map((_c, j) => contrasts.map((row) => row[j] ?? 0));
+      columns.forEach((left, i) => {
+        assert.ok(Math.abs(left.reduce((sum, value) => sum + value, 0)) < 1e-12);
+        columns.forEach((right, j) => assert.ok(Math.abs(left.reduce((sum, value, at) => sum + value * (right[at] ?? 0), 0) - (i === j ? 1 : 0)) < 1e-12));
+      });
+    });
+  });
+  it("matches a product of normal densities on a diagonal covariance, and t² for one variable", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: ROUNDS }).forEach(() => {
+      const [point = [], scales = []] = sample(random, 2, 3);
+      const spread = scales.map((value) => Math.abs(value) + 0.5);
+      const covariance = spread.map((value, i) => spread.map((_other, j) => (i === j ? value * value : 0)));
+      const densities = normalDensities([point], [0, 0, 0], covariance);
+      const product = point.reduce((total, value, at) => total * (normalDensity(value / (spread[at] ?? 1)) / (spread[at] ?? 1)), 1);
+      assert.ok(!isSpreadsheetErrorValue(densities) && closeToPandas(densities[0] ?? 0, product), `seed ${baseSeed}`);
+      const column = sample(random, 8, 1);
+      const values = column.flat();
+      const mean = values.reduce((total, value) => total + value, 0) / values.length;
+      const variance = values.reduce((total, value) => total + (value - mean) ** 2, 0) / (values.length - 1);
+      const test = hotellingOneSample(column, [0]);
+      assert.ok(isSpreadsheetErrorValue(test) || closeToPandas(test.t2, (mean * mean * values.length) / variance), `seed ${baseSeed}`);
+    });
+  });
+  it("answers Mauchly's test whatever the column order, and Box's whatever the group order", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: ROUNDS }).forEach(() => {
+      const rows = sample(random, 12, 4);
+      const [first, again] = [mauchly(rows), mauchly(rows.map((row) => row.toReversed()))];
+      if (isSpreadsheetErrorValue(first) || isSpreadsheetErrorValue(again)) return assert.deepEqual(first, again, `seed ${baseSeed}`);
+      assert.ok(closeToPandas(first.chisq, again.chisq) && first.pvalue >= 0 && first.pvalue <= 1, `seed ${baseSeed}`);
+      const groups = [sample(random, 6, 2), sample(random, 9, 2), sample(random, 7, 2)];
+      const [box, reordered] = [boxM(groups), boxM(groups.toReversed())];
+      if (isSpreadsheetErrorValue(box) || isSpreadsheetErrorValue(reordered)) return assert.deepEqual(box, reordered, `seed ${baseSeed}`);
+      assert.ok(closeToPandas(box.chisq, reordered.chisq), `seed ${baseSeed}`);
+    });
+  });
+});

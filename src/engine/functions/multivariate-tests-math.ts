@@ -1,0 +1,137 @@
+/**
+ * Hotelling's T², Box's M and Mauchly's sphericity test, as pingouin's multivariate_ttest, box_m and
+ * sphericity(method="mauchly") compute them. Each covariance is decided positive definite through its
+ * Cholesky factor (#NUM! otherwise), where pingouin takes a pseudo-inverse or a determinant. Pure.
+ */
+
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { chiSquareUpper, fUpper } from "./distribution-families-math";
+import { transpose } from "./linear-algebra-math";
+import { multiply, type Matrix } from "./matrix-math";
+import { columnMeans, definite, sampleCovariance } from "./multivariate-sample-math";
+
+type Read<T> = T | SpreadsheetError;
+
+/** Hotelling's statistic, its F and degrees of freedom, and the p-value. */
+export interface HotellingTest {
+  t2: number;
+  f: number;
+  df1: number;
+  df2: number;
+  pvalue: number;
+}
+
+/** A chi-square statistic, its degrees of freedom and p-value; for Mauchly's test also W. */
+export interface ChiSquareTest {
+  w?: number;
+  chisq: number;
+  df: number;
+  pvalue: number;
+}
+
+const difference = (left: readonly number[], right: readonly number[]): number[] => left.map((value, at) => value - (right[at] ?? 0));
+const scaled = (matrix: Matrix, factor: number): Matrix => matrix.map((row) => row.map((value) => value * factor));
+
+/** T² = diffᵀ·A⁻¹·diff, then F = T²(n − k)/(k(n − 1)) on k and n − k degrees of freedom. */
+function hotellingFrom(diff: readonly number[], spread: Matrix, n: number): Read<HotellingTest> {
+  const k = diff.length;
+  if (n - k <= 0) return DIV_ZERO_ERROR;
+  const factor = definite(spread);
+  if (isSpreadsheetErrorValue(factor)) return factor;
+  const t2 = factor.quadratic(diff);
+  const f = (t2 * (n - k)) / (k * (n - 1));
+  return { t2, f, df1: k, df2: n - k, pvalue: fUpper(f, k, n - k) };
+}
+
+/** The one-sample test that the column means are `mu`. */
+export function hotellingOneSample(x: readonly number[][], mu: readonly number[]): Read<HotellingTest> {
+  if (x.length < 2) return DIV_ZERO_ERROR;
+  return hotellingFrom(difference(columnMeans(x), mu), scaled(sampleCovariance(x), 1 / x.length), x.length);
+}
+
+/** The paired test: the one-sample test of the row differences against 0. */
+export const hotellingPaired = (x: readonly number[][], y: readonly number[][]): Read<HotellingTest> =>
+  hotellingOneSample(
+    x.map((row, at) => difference(row, y[at] ?? [])),
+    (x[0] ?? []).map(() => 0),
+  );
+
+/** The two-sample test with the pooled covariance, n = nx + ny − 1 as pingouin counts it. */
+export function hotellingTwoSample(x: readonly number[][], y: readonly number[][]): Read<HotellingTest> {
+  const [nx, ny] = [x.length, y.length];
+  if (nx < 2 || ny < 2) return DIV_ZERO_ERROR;
+  const [sx, sy] = [sampleCovariance(x), sampleCovariance(y)];
+  const pooled = sx.map((row, i) => row.map((value, j) => ((nx - 1) * value + (ny - 1) * (sy[i]?.[j] ?? 0)) / (nx + ny - 2)));
+  return hotellingFrom(difference(columnMeans(x), columnMeans(y)), scaled(pooled, 1 / nx + 1 / ny), nx + ny - 1);
+}
+
+/** Box's C: one form for groups of equal size, another for unequal ones, as pingouin branches. */
+function boxCorrection(sizes: readonly number[], p: number): number {
+  const g = sizes.length;
+  const total = sizes.reduce((sum, size) => sum + size, 0);
+  const polynomial = 2 * p * p + 3 * p - 1;
+  if (sizes.every((size) => size === sizes[0])) return ((g + 1) * polynomial) / (6 * g * (p + 1) * (total / g - 1));
+  const reciprocals = sizes.reduce((sum, size) => sum + 1 / (size - 1), 0);
+  return (polynomial / (6 * (p + 1) * (g - 1))) * (reciprocals - 1 / (total - g));
+}
+
+/** Box's M test that every group's covariance matrix is the same; `groups` holds each group's rows. */
+export function boxM(groups: readonly number[][][]): Read<ChiSquareTest> {
+  const p = groups[0]?.[0]?.length ?? 0;
+  const total = groups.reduce((sum, rows) => sum + rows.length, 0);
+  if (groups.length < 2 || groups.some((rows) => rows.length < 2)) return DIV_ZERO_ERROR;
+  const covariances = groups.map(sampleCovariance);
+  const pooled = covariances
+    .map((matrix, at) => scaled(matrix, ((groups[at]?.length ?? 0) - 1) / (total - groups.length)))
+    .reduce((sum, matrix) => sum.map((row, i) => row.map((value, j) => value + (matrix[i]?.[j] ?? 0))));
+  const factors = [pooled, ...covariances].map(definite);
+  const failed = factors.find(isSpreadsheetErrorValue);
+  if (failed) return failed;
+  const [pooledLog = 0, ...groupLogs] = factors.map((factor) => (isSpreadsheetErrorValue(factor) ? 0 : factor.logDeterminant));
+  const logM = groupLogs.reduce((sum, logDet, at) => sum + (((groups[at]?.length ?? 0) - 1) / 2) * (logDet - pooledLog), 0);
+  const chisq =
+    -2 *
+    (1 -
+      boxCorrection(
+        groups.map((rows) => rows.length),
+        p,
+      )) *
+    logM;
+  const df = (p * (p + 1) * (groups.length - 1)) / 2;
+  return { chisq, df, pvalue: chiSquareUpper(chisq, df) };
+}
+
+/** Orthonormal Helmert contrasts for k conditions: a k × (k − 1) matrix with orthonormal columns, each
+ *  orthogonal to the constant. Mauchly's W is the same for any such basis. */
+export function helmertContrasts(k: number): Matrix {
+  return Array.from({ length: k }, (_row, i) =>
+    Array.from({ length: k - 1 }, (_col, j) => {
+      const norm = Math.sqrt((j + 1) * (j + 2));
+      if (i <= j) return 1 / norm;
+      return i === j + 1 ? -(j + 1) / norm : 0;
+    }),
+  );
+}
+
+/** Mauchly's test of sphericity of the columns (repeated measures, one row per subject), with R's
+ *  second-order p-value as pingouin computes it. Fewer than three columns is #DIV/0!: sphericity holds. */
+export function mauchly(rows: readonly number[][]): Read<ChiSquareTest> {
+  const k = rows[0]?.length ?? 0;
+  const d = k - 1;
+  const residualDf = rows.length - 1;
+  if (d < 2 || residualDf < 1) return DIV_ZERO_ERROR;
+  const contrasts = helmertContrasts(k);
+  const product = multiply(transpose(contrasts), sampleCovariance(rows));
+  const m = isSpreadsheetErrorValue(product) ? product : multiply(product, contrasts);
+  if (isSpreadsheetErrorValue(m)) return m;
+  const factor = definite(m);
+  if (isSpreadsheetErrorValue(factor)) return factor;
+  const traceOverD = m.reduce((sum, row, i) => sum + (row[i] ?? 0), 0) / d;
+  const logW = factor.logDeterminant - d * Math.log(traceOverD);
+  const f = 1 - (2 * d * d + d + 2) / (6 * d * residualDf);
+  const w2 = ((d + 2) * (d - 1) * (d - 2) * (2 * d ** 3 + 6 * d * d + 3 * k + 2)) / (288 * (residualDf * d * f) ** 2);
+  const chisq = -residualDf * f * logW;
+  const df = (d * (d + 1)) / 2 - 1;
+  const [p1, p2] = [chiSquareUpper(chisq, df), chiSquareUpper(chisq, df + 4)];
+  return { w: Math.exp(logW), chisq, df, pvalue: p1 + w2 * (p2 - p1) };
+}
