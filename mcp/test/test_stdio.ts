@@ -63,7 +63,8 @@ describe("agentcalc-mcp over stdio", () => {
   it("describe_function", async () => {
     const answer = await callJson("describe_function", { name: "xlookup" });
     assert.ok(typeof answer === "object" && answer !== null && "category" in answer && "name" in answer);
-    assert.deepEqual([answer.name, answer.category], ["XLOOKUP", "Lookup & Reference"]);
+    assert.ok("minArgs" in answer && "maxArgs" in answer);
+    assert.deepEqual([answer.name, answer.category, answer.minArgs, answer.maxArgs], ["XLOOKUP", "Lookup & Reference", 3, 6]);
   });
 
   it("answers a bad input as a tool error, whether the schema or the handler refuses it", async () => {
