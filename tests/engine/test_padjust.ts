@@ -25,7 +25,7 @@ const sameCell = (actual: CellValue | undefined, expected: ReferenceCell): boole
 const keptRows = (rows: ReferenceCell[][]): ReferenceCell[][] => rows.filter((row) => row.some((cell) => cell !== ""));
 
 describe("PADJUST against statsmodels' multipletests", () => {
-  referenceCases("padjust-reference.json", isTableCase).forEach(({ formula, rows, expected }) =>
+  referenceCases("padjust-reference.json", isTableCase).forEach(({ formula, rows, expected }) => {
     it(`${formula} over ${rows.flat().length} cells`, () => {
       const actual = answer(formula, rows);
       const wanted = typeof expected === "string" ? [[expected]] : keptRows(expected);
@@ -33,8 +33,8 @@ describe("PADJUST against statsmodels' multipletests", () => {
       wanted.forEach((row, r) =>
         row.forEach((cell, c) => assert.ok(sameCell(actual[r]?.[c], cell), `${formula} [${r},${c}]: ${String(actual[r]?.[c])} vs ${String(cell)}`)),
       );
-    }),
-  );
+    });
+  });
 });
 
 describe("PADJUST's arguments", () => {

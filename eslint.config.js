@@ -25,6 +25,8 @@ export default [
     },
     rules: {
       ...tseslint.configs.strict.rules,
+      // One declaration per statement: TypeDoc gives every name in `export const A = 1, B = 2` the one comment above it.
+      "one-var": ["error", "never"],
       // consistent-type-assertions, which stops `as`, is only in stylistic
       ...tseslint.configs.stylistic.rules,
       "preserve-caught-error": "warn",

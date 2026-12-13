@@ -65,10 +65,13 @@ function withJavaScriptSyntax(pattern: string): string {
     else pieces.push(opening?.text ?? (opensNamedGroup ? "(?<" : char));
     if (opening) state.inClass = true;
     else if (char === "]" && state.inClass) state.inClass = false;
-    state.index += opening?.length ?? (escaped ? 1 + escaped.length : opensNamedGroup ? PCRE_NAMED_GROUP.length : 1);
+    state.index += opening?.length ?? consumedLength(escaped, opensNamedGroup);
   }
   return pieces.join("");
 }
+
+/** How many characters of the pattern a piece that opens no class consumed. */
+const consumedLength = (escaped: string, opensNamedGroup: boolean): number => (escaped ? 1 + escaped.length : opensNamedGroup ? PCRE_NAMED_GROUP.length : 1);
 
 /** A character class's opening at `index`: `[`, a `^`, and a `]` written first, which PCRE2 reads as the
  *  character itself (`[]a]`, `[^]]`) and JavaScript as the class's end. */

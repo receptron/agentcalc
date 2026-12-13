@@ -96,7 +96,7 @@ describe("HOLIDAYS' calendars against the holidays package 0.110", () => {
       Array.from({ length: 10 }, (_, offset) => 2026 + offset),
     );
   });
-  HOLIDAY_CALENDAR_CODES.forEach((code) =>
+  HOLIDAY_CALENDAR_CODES.forEach((code) => {
     it(`${code}: every date and name of every year it answers`, () =>
       Object.entries(REFERENCE[code] ?? {})
         .filter(([year]) => Number(year) <= calendarFor(code).lastYear)
@@ -106,8 +106,8 @@ describe("HOLIDAYS' calendars against the holidays package 0.110", () => {
             rows.map(([iso, name]) => ({ serial: serialOfIso(iso), name })),
             `${code} ${year}`,
           ),
-        )),
-  );
+        ));
+  });
 });
 
 describe("HOLIDAYS as a formula", () => {
@@ -178,7 +178,9 @@ describe("HOLIDAYS' errors", () => {
     ['=HOLIDAYS("XX", 1/0)', "#VALUE!"],
     ['=HOLIDAYS("JP", 1/0, 1979)', "#DIV/0!"],
   ];
-  cases.forEach(([formula, code]) => it(`${formula} is ${code}`, () => assert.equal(errorCode(formula), code)));
+  cases.forEach(([formula, code]) => {
+    it(`${formula} is ${code}`, () => assert.equal(errorCode(formula), code));
+  });
   it("a range or an array of codes is #VALUE!, not one calendar per code", () => {
     assert.deepEqual(spilledBeside("=HOLIDAYS(A1:A2, 2026)", [["JP"], ["US"]]), [["#VALUE!"]]);
     assert.equal(errorCode('=HOLIDAYS({"JP","US"}, 2026)'), "#VALUE!");

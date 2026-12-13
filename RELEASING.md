@@ -28,7 +28,7 @@ git push origin vX.Y.Z
 The release workflow then:
 
 - fails unless the tag is `v` + `package.json`'s version, the commit is on `main`, and the ChangeLog has the section;
-- runs typecheck, lint, format and the test suites;
+- runs typecheck, lint, format, the API docs (`yarn docs`) and the test suites;
 - builds, runs `test:dist`, and `npm pack`s;
 - creates the GitHub release, with the ChangeLog section, the npm link, and the tarball attached.
 

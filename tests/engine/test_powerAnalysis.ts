@@ -32,13 +32,13 @@ const isPowerCase = (value: unknown): value is PowerCase =>
   typeof Reflect.get(value, "solved") === "boolean";
 
 describe("power and sample size against statsmodels", () => {
-  referenceCases("power-reference.json", isPowerCase).forEach(({ formula, expected, solved }) =>
+  referenceCases("power-reference.json", isPowerCase).forEach(({ formula, expected, solved }) => {
     it(formula, () => {
       const actual = one(formula);
       const tolerance = solved ? SOLVED_TOLERANCE * Math.max(1, Math.abs(expected)) : POWER_TOLERANCE;
       assert.ok(typeof actual === "number" && Math.abs(actual - expected) <= tolerance, `${String(actual)} vs ${expected}`);
-    }),
-  );
+    });
+  });
 });
 
 const near = (formula: string, expected: number, tolerance: number): void => {

@@ -48,12 +48,12 @@ const codeOf = (value: unknown): unknown => (isSpreadsheetErrorValue(value) ? va
 
 describe("the number-theory functions against sympy 1.14.0 and Python", () => {
   const cases = referenceCases("number-theory-reference.json", isNumberTheoryCase);
-  [...new Set(cases.map((testCase) => testCase.function))].forEach((name) =>
+  [...new Set(cases.map((testCase) => testCase.function))].forEach((name) => {
     it(`${name} over its generated cases`, () =>
       cases
         .filter((testCase) => testCase.function === name)
-        .forEach((testCase) => assert.deepEqual(codeOf(answerOf(testCase)), testCase.expected, `${name}(${testCase.args.join(", ")})`))),
-  );
+        .forEach((testCase) => assert.deepEqual(codeOf(answerOf(testCase)), testCase.expected, `${name}(${testCase.args.join(", ")})`)));
+  });
 });
 
 /** The error code a formula answers (a calculated sheet holds it as its text), or null for a value. */
