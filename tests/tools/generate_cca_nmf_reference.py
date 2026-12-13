@@ -37,6 +37,8 @@ from sklearn.utils.extmath import _randomized_svd
 SEED = 1728
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "cca-nmf-reference.json"
 CCA_CASES = 32
+# Cases with three X and three Y columns fitted to three components, past two canonical deflations.
+FULL_CCA_CASES = 4
 NMF_CASES = 32
 # randomized_svd's default oversampling: its range is the whole table while min(rows, columns) <= count + this.
 OVERSAMPLES = 10
@@ -81,16 +83,16 @@ def quiet_fit(make):
             return None
 
 
-def cca_case():
-    rows = rng.randint(8, 40)
-    columns = rng.randint(1, 5)
-    targets = rng.randint(1, 3)
-    source = nprng.normal(size=(rows, rng.randint(1, 3)))
+def cca_case(full=False):
+    rows = rng.randint(20, 40) if full else rng.randint(8, 40)
+    columns = rng.randint(3, 5) if full else rng.randint(1, 5)
+    targets = 3 if full else rng.randint(1, 3)
+    source = nprng.normal(size=(rows, 3 if full else rng.randint(1, 3)))
     x = correlated_block(rows, columns, source)
     y = correlated_block(rows, targets, source)
     x_cells, y_cells = as_cells(x), as_cells(y)
     kept = with_holes([x_cells, y_cells])
-    count = rng.randint(1, min(len(kept), columns, targets))
+    count = min(len(kept), columns, targets) if full else rng.randint(1, min(len(kept), columns, targets))
     model = quiet_fit(lambda: CCA(n_components=count).fit(x[kept], y[kept]))
     if model is None or not np.all(np.isfinite(model.coef_)):
         return None
@@ -182,6 +184,6 @@ def drawn(make, wanted):
     return cases
 
 
-cases = drawn(cca_case, CCA_CASES) + drawn(nmf_case, NMF_CASES)
+cases = drawn(cca_case, CCA_CASES) + drawn(lambda: cca_case(full=True), FULL_CCA_CASES) + drawn(nmf_case, NMF_CASES)
 OUT.write_text(json.dumps({"cases": cases}, indent=1) + "\n")
 print(f"wrote {len(cases)} cases to {OUT}")

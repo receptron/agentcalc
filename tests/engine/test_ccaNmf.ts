@@ -36,6 +36,8 @@ const REFERENCE_TOLERANCE = 1e-9;
 const PROPERTY_TOLERANCE = 1e-7;
 // scikit-learn's NMF max_iter: a fit that reaches it ran out of sweeps.
 const MAX_SWEEPS = 200;
+// The fixtures' widest Y block, and so their largest count.
+const MAX_TARGETS = 3;
 
 interface CcaCase extends TwoBlockCase {
   correlations: number[];
@@ -96,6 +98,7 @@ describe("CCA against scikit-learn's CCA", () => {
   it("covers one and several Y columns, several components and rows left out", () => {
     assert.ok(CCA_CASES.some((reference) => yWidthOf(reference) === 1));
     assert.ok(CCA_CASES.some((reference) => reference.count > 1));
+    assert.ok(CCA_CASES.some((reference) => reference.count === MAX_TARGETS));
     assert.ok(CCA_CASES.some((reference) => reference.kept.length < reference.x.length));
   });
 });
@@ -280,10 +283,10 @@ describe("NMF near the edges of double precision", () => {
   it("counts a residual entry the shift would take below the smallest number", () => {
     const rows = [
       [2 ** 1000, 0],
-      [0, 1e-30],
+      [0, 2 ** -700],
     ];
     const error = Number(firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', rows));
-    assert.ok(Math.abs(error / 1e-30 - 1) <= PROPERTY_TOLERANCE, String(error));
+    assert.ok(Math.abs(error / 2 ** -700 - 1) <= PROPERTY_TOLERANCE, String(error));
   });
 
   it("answers 1E-200 entries with zero factors, as scikit-learn's start floor of 1E-6 leaves them, and the table's own norm as the error", () => {
