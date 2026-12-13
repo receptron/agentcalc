@@ -2,8 +2,8 @@
  * NMF: a non-negative table X ≈ W·H with W and H non-negative, as scikit-learn's NMF(init="nndsvd",
  * solver="cd") fits it: NNDSVD's start from the thin SVD (exact here, where scikit-learn's randomized SVD is
  * exact only for small tables), then coordinate descent on W and H in turn until the projected gradient's
- * violation falls to a share of the first sweep's. Worked on the table shifted by a power of four, so that no
- * product overflows, and shifted back.
+ * violation falls to a share of the first sweep's. A table whose largest entry passes 2^600 is worked shifted
+ * down by a power of four, so that no product overflows, and shifted back.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -26,6 +26,9 @@ const START_FLOOR = 1e-6;
 // Section products this close, as a share of the larger, are a tie: a symmetric table's u = -v makes them equal
 // but for rounding, which alone decides scikit-learn's pick.
 const TIE_SHARE = 1e-12;
+// Half the binary exponent of the largest entry the descent works on unshifted: factors near 2^300 keep every
+// product below 2^1000 or so, and every sum of them below the largest number.
+const UNSHIFTED_HALF_EXPONENT = 300;
 
 interface Factors {
   /** rows × components. */
@@ -141,18 +144,26 @@ interface NmfFit extends Factors {
   error: number;
 }
 
-/** ‖X − W·Hᵀ‖ against the table as given, each product of the shifted factors shifted back by 4^half first, so an
- *  entry the shift took below the smallest number still counts. */
-const residualLength = (rows: Matrix, { w, ht }: Factors, half: number): number =>
-  euclidean(rows.flatMap((row, i) => row.map((value, j) => value - timesPowerOfTwo(dot(w[i] ?? [], ht[j] ?? []), 2 * half))));
+/** One residual entry X − (W·Hᵀ): taken on the shifted table and shifted back when the shift kept the entry exactly,
+ *  so a reconstruction past the largest number does not overflow; else against the entry as given, so one the
+ *  shift took below the smallest number still counts. */
+function residualEntry(value: number, shiftedValue: number, shiftedProduct: number, half: number): number {
+  if (timesPowerOfTwo(shiftedValue, 2 * half) === value) return timesPowerOfTwo(shiftedValue - shiftedProduct, 2 * half);
+  return value - timesPowerOfTwo(shiftedProduct, 2 * half);
+}
+
+/** ‖X − W·Hᵀ‖ from the shifted factors, Frobenius, scaled so no square overflows or underflows. */
+const residualLength = (rows: Matrix, shifted: Matrix, { w, ht }: Factors, half: number): number =>
+  euclidean(rows.flatMap((row, i) => row.map((value, j) => residualEntry(value, shifted[i]?.[j] ?? 0, dot(w[i] ?? [], ht[j] ?? []), half))));
 
 /** The factors of a table: #NUM! for a negative number, a count past min(rows, columns), or an answer past the
- *  largest number. The table is shifted by 4^-h to bring its largest entry into [1, 4), the floor by 2^-h with
- *  it, and W and H shifted back by 2^h: every step of the descent scales exactly. */
+ *  largest number. A table whose largest entry passes 2^600 is shifted down by 4^-h (just enough), the start floor
+ *  by 2^-h with it, and W and H shifted back by 2^h: every step of the descent scales exactly. Smaller tables are
+ *  worked as given, as scikit-learn works them. */
 export function nmfFit(rows: Matrix, count: number): NmfFit | SpreadsheetError {
   if (rows.some((row) => row.some((value) => value < 0))) return NUM_ERROR;
   if (count < 1 || count > Math.min(rows.length, rows[0]?.length ?? 0)) return NUM_ERROR;
-  const half = halfScaleExponent(rows.flat());
+  const half = Math.max(0, halfScaleExponent(rows.flat()) - UNSHIFTED_HALF_EXPONENT);
   const shifted = shiftedMatrix(rows, -2 * half);
   const start = nndsvdStart(shifted, count, timesPowerOfTwo(START_FLOOR, -half));
   if (isSpreadsheetErrorValue(start)) return start;
@@ -160,7 +171,7 @@ export function nmfFit(rows: Matrix, count: number): NmfFit | SpreadsheetError {
   const fit = {
     w: shiftedMatrix(factors.w, half),
     ht: shiftedMatrix(factors.ht, half),
-    error: residualLength(rows, factors, half),
+    error: residualLength(rows, shifted, factors, half),
   };
   const finite = finiteOrNum([...fit.w, ...fit.ht, [fit.error]]);
   return isSpreadsheetErrorValue(finite) ? finite : fit;
