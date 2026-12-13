@@ -59,6 +59,7 @@ functions.dispose();
 - [docs/engine.md](docs/engine.md): the entry points and how to call the engine.
 - [docs/functions.md](docs/functions.md): every function a formula may call, by category, and how each reads its arguments.
 - [docs/engine.api.md](docs/engine.api.md): the public API, name by name, with types.
+- [mcp/README.md](mcp/README.md): `agentcalc-mcp`, an MCP server that gives an LLM client these formulas over stdio.
 
 ## Stability
 
