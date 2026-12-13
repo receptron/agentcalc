@@ -67,8 +67,20 @@ describe("against pingouin and scikit-posthocs", () => {
       ["GAMESHOWELL.TEST", "DUNN.TEST", "CONOVER.TEST", "NEMENYI.TEST", '"holm"', '"bonferroni"', '"fdr_bh"', '"fdr_by"', '"sidak"', '"hommel"'],
       ["#DIV/0!", "pval", "mean_A", "q"],
     );
+    const formulas = referenceTables(FIXTURE).map(({ formula }) => formula);
+    ["DUNN.TEST(", "CONOVER.TEST("].forEach((name) =>
+      STATSMODELS_METHODS.forEach((method) =>
+        assert.ok(
+          formulas.some((formula) => formula.startsWith(`=${name}`) && formula.includes(`"${method}"`)),
+          `${name} ${method}`,
+        ),
+      ),
+    );
   });
 });
+
+// The adjustments under statsmodels' own names; the others are aliases of these.
+const STATSMODELS_METHODS = ["holm", "bonferroni", "fdr_bh", "fdr_by", "sidak", "hommel", "holm-sidak", "simes-hochberg", "fdr_tsbh"];
 
 const ISSUE = [
   [6, 8, 7, 9, 7.5],

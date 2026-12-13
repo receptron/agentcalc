@@ -212,6 +212,20 @@ for groups in GROUP_SETS:
     add(f"=DUNN.TEST({refs}{suffix})", groups, rank_table(groups, "z", dunn_statistics, sp.posthoc_dunn, adjust))
     add(f"=CONOVER.TEST({refs}{suffix})", groups, rank_table(groups, "t", conover_statistics, sp.posthoc_conover, adjust))
 
+# Every adjustment on one table for each rank test, where each moves the p values, fdr_tsbh off fdr_bh's.
+EVERY_ADJUSTMENT = [[1.0, 2.0, 3.0, 4.0, 5.0], [2.0, 3.5, 4.0, 5.5, 6.5], [3.0, 4.5, 5.0, 6.0, 7.5], [6.0, 7.0, 8.0, 9.0, 10.0]]
+for name, header, statistics, library in [
+    ("DUNN.TEST", "z", dunn_statistics, sp.posthoc_dunn),
+    ("CONOVER.TEST", "t", conover_statistics, sp.posthoc_conover),
+]:
+    refs = ranges(EVERY_ADJUSTMENT)
+    by_method = {adjust: rank_table(EVERY_ADJUSTMENT, header, statistics, library, adjust) for adjust in ADJUSTMENTS[1:] + ["fdr_tsbh"]}
+    unadjusted = rank_table(EVERY_ADJUSTMENT, header, statistics, library, "none")
+    assert by_method["fdr_tsbh"] != by_method["fdr_bh"], name
+    assert not [a for a in by_method if by_method[a] == unadjusted], (name, [a for a in by_method if by_method[a] == unadjusted], unadjusted)
+    for adjust, table in by_method.items():
+        add(f'={name}({refs},"{adjust}")', EVERY_ADJUSTMENT, table)
+
 BLOCK_SETS = [
     [[1.0, 2.0, 3.0], [2.0, 3.0, 1.0], [1.0, 3.0, 2.0], [1.0, 2.0, 3.0]],
     [[3.0, 1.0]],
