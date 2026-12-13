@@ -172,6 +172,7 @@ import "./compat-statistics";
 import "./arima";
 import "./statespace-level";
 import "./exponential-smoothing";
+import "./stl";
 import "./vector-autoreg";
 import "./garch";
 import "./graph";
