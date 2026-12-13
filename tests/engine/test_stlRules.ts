@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import { mstlDecompose, seasonsOf, transformed } from "../../src/engine/functions/mstl-math.ts";
 import { columnsTable, defaultTrend, loessSmooth, movingAverage, robustWeights, stlConfig, stlOf } from "../../src/engine/functions/stl-math.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { errorCodeOf, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
@@ -104,9 +104,9 @@ describe("the STL rules on normal and abnormal inputs", () => {
     assert.deepEqual(stlConfig({ period: 12 }), { period: 12, seasonal: 7, trend: 23, lowPass: 13, innerIter: 5, outerIter: 0 });
     assert.deepEqual(stlConfig({ period: 7, robust: true }), { period: 7, seasonal: 7, trend: 15, lowPass: 9, innerIter: 2, outerIter: 15 });
     [{ period: Number.NaN }, { period: 12, seasonal: 5.5 }, { period: 12, trend: 11 }, { period: 12, lowPass: 12 }, { period: 4, innerIter: 1.5 }].forEach(
-      (options) => assert.equal(String(stlConfig(options)), "#NUM!", JSON.stringify(options)),
+      (options) => assert.equal(errorCodeOf(stlConfig(options)), "#NUM!", JSON.stringify(options)),
     );
-    assert.equal(String(stlOf([1, 2, 3, 4, 5], { period: 3 })), "#NUM!");
+    assert.equal(errorCodeOf(stlOf([1, 2, 3, 4, 5], { period: 3 })), "#NUM!");
     assert.ok(!isSpreadsheetErrorValue(stlOf([1, 2, 3, 4, 5, 6], { period: 3 })));
   });
 
@@ -136,17 +136,17 @@ describe("the STL rules on normal and abnormal inputs", () => {
       { period: 7, window: 13 },
     ]);
     assert.deepEqual(seasonsOf({ periods: [7, 50] }, 100), [{ period: 7, window: 11 }]);
-    assert.equal(String(seasonsOf({ periods: [50] }, 100)), "#NUM!");
-    assert.equal(String(seasonsOf({ periods: [] }, 100)), "#NUM!");
-    assert.equal(String(seasonsOf({ periods: [7], windows: [] }, 100)), "#NUM!");
+    assert.equal(errorCodeOf(seasonsOf({ periods: [50] }, 100)), "#NUM!");
+    assert.equal(errorCodeOf(seasonsOf({ periods: [] }, 100)), "#NUM!");
+    assert.equal(errorCodeOf(seasonsOf({ periods: [7], windows: [] }, 100)), "#NUM!");
   });
 
   it("transforms by Box-Cox only for a lambda other than 0, and only positive values", () => {
     assert.deepEqual(transformed([1, 4], undefined), [1, 4]);
     assert.deepEqual(transformed([1, 4], 0), [1, 4]);
     assert.deepEqual(transformed([1, 4], 1), [0, 3]);
-    assert.equal(String(transformed([1, 0], 0.5)), "#NUM!");
-    assert.equal(String(transformed([2, 2, 2], "auto")), "#DIV/0!");
+    assert.equal(errorCodeOf(transformed([1, 0], 0.5)), "#NUM!");
+    assert.equal(errorCodeOf(transformed([2, 2, 2], "auto")), "#DIV/0!");
   });
 
   it("lays parts out under their names, and an empty series as the header alone", () => {

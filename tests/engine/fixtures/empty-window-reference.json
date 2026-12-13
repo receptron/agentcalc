@@ -1,0 +1,16 @@
+{
+  "pandas": "3.1.2",
+  "numpy": "2.5.2",
+  "dates": [45292, 45294, 45294.5],
+  "values": [2.0, 3.0, 5.0],
+  "cases": [
+    { "function": "SUM", "resample": 0.0, "rolling": 0.0 },
+    { "function": "COUNT", "resample": 0.0, "rolling": 0.0 },
+    { "function": "PRODUCT", "resample": 1.0, "rolling": 1.0 },
+    { "function": "AVERAGE", "resample": "#N/A", "rolling": "#N/A" },
+    { "function": "MAX", "resample": "#N/A", "rolling": "#N/A" },
+    { "function": "MIN", "resample": "#N/A", "rolling": "#N/A" },
+    { "function": "STDEV", "resample": "#N/A", "rolling": "#N/A" },
+    { "function": "MEDIAN", "resample": "#N/A", "rolling": "#N/A" }
+  ]
+}

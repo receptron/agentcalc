@@ -45,8 +45,15 @@ function extendCoefficients(i: number, coefficients: Coefficients): void {
   d[i - 1] = -(dsum + (c[i - 1] ?? 0));
 }
 
+interface ShapeTerms {
+  h: number;
+  r0: number;
+  r1: number;
+  w0: number;
+}
+
 /** The shape quantities: h the smaller over the larger, and the start of the 1/√ series. */
-function shapeTerms(a: number, b: number): { h: number; r0: number; r1: number; w0: number } {
+function shapeTerms(a: number, b: number): ShapeTerms {
   const h = a < b ? a / b : b / a;
   const r0 = 1 / (h + 1);
   const r1 = (b - a) / Math.max(a, b);
@@ -56,7 +63,8 @@ function shapeTerms(a: number, b: number): { h: number; r0: number; r1: number; 
 
 /** Σ of the expansion's terms after the first, for these shapes and z0 = √f. */
 function expansionSum(a: number, b: number, z0: number, scaledErfc: number): number {
-  const { h, r0, r1, w0 } = shapeTerms(a, b);
+  const shape = shapeTerms(a, b);
+  const { r1, w0 } = shape;
   const coefficients: Coefficients = { a0: [r1 * (2 / 3)], c: [], d: [] };
   coefficients.c[0] = (coefficients.a0[0] ?? 0) * -0.5;
   coefficients.d[0] = -(coefficients.c[0] ?? 0);
@@ -64,7 +72,7 @@ function expansionSum(a: number, b: number, z0: number, scaledErfc: number): num
   const state = { j0: (0.5 / TWO_OVER_SQRT_PI) * scaledErfc, j1: ONE_OVER_TWO_SQRT_2, hn: 1, s: 1, w: w0, znm1: z0 / ONE_OVER_TWO_SQRT_2 / 2, zn: z2, sum: 0 };
   state.sum = state.j0 + (coefficients.d[0] ?? 0) * w0 * state.j1;
   for (let n = 2; n <= MAX_ORDER; n += 2) {
-    if (addOrder(n, h, r0, r1, w0, coefficients, state, z2)) break;
+    if (addOrder(n, shape, z2, coefficients, state)) break;
   }
   return state.sum;
 }
@@ -82,7 +90,7 @@ interface ExpansionState {
 }
 
 /** Adds orders n and n + 1 to the sum; true once they no longer change it. */
-function addOrder(n: number, h: number, r0: number, r1: number, w0: number, coefficients: Coefficients, state: ExpansionState, z2: number): boolean {
+function addOrder(n: number, { h, r0, r1, w0 }: ShapeTerms, z2: number, coefficients: Coefficients, state: ExpansionState): boolean {
   state.hn *= h * h;
   coefficients.a0[n - 1] = (r0 * 2 * (h * state.hn + 1)) / (n + 2);
   state.s += state.hn;
