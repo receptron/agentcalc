@@ -2,7 +2,7 @@
  * RESAMPLE(dates, values, rule, function, [by]): not an Excel function; pandas'
  * `df.resample(rule, on=dates).agg(function)`. One row per period from the first date's to the last
  * date's, empty periods kept: the period's label, then the function over each value column's cells in it; a
- * period with no dates answers through empty-window.ts, as pandas does except PRODUCT (#N/A; pandas' prod gives 1).
+ * period with no dates answers through empty-window.ts, as pandas does.
  * With by, pandas' `groupby(by).resample(rule)`: each group's rows, its key cells before the label.
  * The function is a name or a LAMBDA of one parameter, as GROUPBY and ROLLING take. The rules live in
  * resample-math.ts.
@@ -127,7 +127,7 @@ functionRegistry.register({
   category: "Statistical",
   spills: true,
   description:
-    'Values binned on a regular grid of periods by their dates, as pandas\' resample(rule).agg(function): a row per period from the first date\'s to the last\'s, empty periods kept, the period\'s label (a date) then the function (SUM, AVERAGE, COUNT… or a LAMBDA of one parameter) over each value column; rule "D", "7D", "6h", "W" (weeks ending Sunday), "W-MON", "MS"/"ME" (months by first/last day), "QS"/"QE", "YS"/"YE", "QS-FEB", "YE-MAR", "2MS"; a period with no dates answers SUM, COUNT and COUNTA 0 and another function #N/A, as pandas\' NaN (PRODUCT #N/A too, where pandas\' prod gives 1), a LAMBDA called on a blank cell; with by (group keys, one per date), each group\'s periods from its first date to its last, its key cells before the label, as pandas\' groupby(by).resample(rule); spills (not an Excel function)',
+    'Values binned on a regular grid of periods by their dates, as pandas\' resample(rule).agg(function): a row per period from the first date\'s to the last\'s, empty periods kept, the period\'s label (a date) then the function (SUM, AVERAGE, COUNT… or a LAMBDA of one parameter) over each value column; rule "D", "7D", "6h", "W" (weeks ending Sunday), "W-MON", "MS"/"ME" (months by first/last day), "QS"/"QE", "YS"/"YE", "QS-FEB", "YE-MAR", "2MS"; a period with no dates answers SUM, COUNT and COUNTA 0, PRODUCT 1 and another function #N/A, as pandas\' NaN, a LAMBDA called on a blank cell; with by (group keys, one per date), each group\'s periods from its first date to its last, its key cells before the label, as pandas\' groupby(by).resample(rule); spills (not an Excel function)',
   examples: [
     'RESAMPLE(A2:A100, B2:B100, "MS", SUM)',
     'RESAMPLE(A2:A100, B2:C100, "W-MON", AVERAGE)',
