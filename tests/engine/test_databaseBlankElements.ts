@@ -67,7 +67,9 @@ describe("a database function over a call's blank elements", () => {
     criteria,
     cases.map(([formula]) => formula),
   );
-  cases.forEach(([formula, expected], at) => it(formula, () => assert.equal(answers[at], expected)));
+  cases.forEach(([formula, expected], at) => {
+    it(formula, () => assert.equal(answers[at], expected));
+  });
 });
 
 const FIELDS: Written[] = [0, 1, -1, 2.5, "", "", "", "a", "x", true, "=NA()"];

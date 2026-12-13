@@ -80,7 +80,9 @@ function checkReference(each: ReferenceCase): void {
 }
 
 describe("against scikit-learn 1.10.0", () => {
-  cases.forEach((each, at) => it(each.name ?? `${each.function} generated case ${at}`, () => checkReference(each)));
+  cases.forEach((each, at) => {
+    it(each.name ?? `${each.function} generated case ${at}`, () => checkReference(each));
+  });
 
   it("holds every function, both weights, text labels and each error scikit-learn raises", () => {
     ["LDA", "QDA", "NAIVEBAYES", "KNN", "KNN.REGRESS"].forEach((name) =>

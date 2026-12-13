@@ -44,9 +44,9 @@ function answers(formulas: string[], pivot: Record<string, unknown> = {}): CellV
 const codeOrValue = (value: CellValue | undefined): unknown => errorCodeOf(value) ?? value;
 
 describe("GETPIVOTDATA over a cell in no pivot table", () => {
-  RECORDED.forEach(({ formula, setup, expect }) =>
-    it(`${formula} is ${expect}, as Excel records`, () => assert.equal(errorCodeOf(answerInGrid(setup, formula, GRID_SIZE, FORMULA_AT)), expect)),
-  );
+  RECORDED.forEach(({ formula, setup, expect }) => {
+    it(`${formula} is ${expect}, as Excel records`, () => assert.equal(errorCodeOf(answerInGrid(setup, formula, GRID_SIZE, FORMULA_AT)), expect));
+  });
 });
 
 describe("GETPIVOTDATA's documented examples", () => {
