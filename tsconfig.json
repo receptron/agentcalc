@@ -1,5 +1,8 @@
 {
   "compilerOptions": {
+    // Enabled by ever-better after measuring each at zero new type errors.
+    "noUncheckedSideEffectImports": true,
+    "allowUnreachableCode": false,
     "target": "ES2020",
     "useDefineForClassFields": true,
     "module": "ESNext",
