@@ -84,12 +84,16 @@ export function qrFactorization(matrix: Matrix): Qr {
 }
 
 /** R of A = Q·R and Qᵀ·ys, by the reflectors qrFactorization uses applied to [A | ys]; Q itself is never formed,
- *  so a tall A costs time linear in its rows. */
+ *  so a tall A costs time linear in its rows. Before each reflector the row with the column's largest entry is swapped
+ *  to the top (Powell and Reid's row pivoting): a reflector led by a small entry would subtract a multiple of one ys
+ *  entry from another and lose a small one beside a large one. Reordering equations leaves least squares unchanged. */
 export function qrReduction(matrix: Matrix, ys: readonly number[]): { r: Matrix; qty: number[] } {
   const width = matrix[0]?.length ?? 0;
   const k = Math.min(matrix.length, width);
   const augmented = matrix.map((row, at) => [...row, ys[at] ?? 0]);
   Array.from({ length: k }, (_, j) => j).forEach((j) => {
+    const pivot = pivotRow(augmented, j);
+    [augmented[j], augmented[pivot]] = [augmented[pivot] ?? [], augmented[j] ?? []];
     const reflector = reflectorOf(augmented.slice(j).map((row) => row[j] ?? 0));
     reflectRows(augmented, reflector, j, j);
     augmented.slice(j).forEach((row, i) => (row[j] = i === 0 ? reflector.beta : 0));

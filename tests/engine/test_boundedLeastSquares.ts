@@ -355,6 +355,21 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     ["=NNLS({0;1}, {1E20;1})", "=NNLS({1;0}, {1;1E20})"].forEach((formula) => assert.deepEqual(spilled(formula), [1, 1e20], formula));
   });
 
+  it("frees a bound whose step, or its effect on the residual, lies past either end of the number range", () => {
+    // A·d = 1E-220 beside a residual of 1E150 once shifted to 0; A·d = 1.92E308 once overflowed to #NUM!.
+    assert.deepEqual(spilled("=LSQ.LINEAR(1E-120, 1E150, 1E-100, 2E-100)").slice(0, 1), [2e-100]);
+    const [x] = spilled("=LSQ.LINEAR({2;1}, {1.6E308;1.6E308}, 1)");
+    assert.ok(typeof x === "number" && Math.abs(x / 9.6e307 - 1) < 1e-14, String(x));
+  });
+
+  it("keeps a target entry when the rows tie on their largest entry", () => {
+    assert.deepEqual(spilled("=NNLS({0,1;1,0;0,1}, {1E20;1;0})").slice(0, 1), [1]);
+  });
+
+  it("adds residual entries below the smallest number into a norm that is not", () => {
+    assert.equal(spilled("=LSQ.LINEAR({1.5E-162;1.5E-162;1.5E-162;1.5E-162}, {0;0;0;0}, 1.5E-162)")[1], Number.MIN_VALUE);
+  });
+
   it("sums products below the smallest number into a residual that is not", () => {
     const least = 2 ** -537;
     const fit = boundedLeastSquares([[least / 2, least / 2]], [Number.MIN_VALUE], [least, least], [Infinity, Infinity]);

@@ -21,13 +21,14 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
     - each column of A is shifted by a power of two (exact) into [1, 2), and the target only as far as it must to stay
       within 2^±450, as LAPACK's gelsd scales b: nothing overflows, small entries beside a large one keep their digits,
       and the rank test does not depend on scale;
-    - rows are taken largest first (Powell and Reid's row pivoting), so a reflector does not subtract a large target
-      entry from a small one and lose it;
+    - before each reflector the row holding the column's largest entry is swapped to the top (Powell and Reid's row
+      pivoting), so a reflector does not subtract a large target entry from a small one and lose it;
     - a tall or square A is reduced by Householder QR without forming Q (`qrReduction` in factorization-math.ts,
       the reflectors MQR uses), in time linear in the rows;
     - R is solved by back substitution when its singular values all lie above numpy lstsq's cut-off, max(m, n)·ε of
       the largest, and otherwise by its SVD, the minimum-norm solution in the shifted columns' units; a wide A goes to
-      the SVD directly. R's diagonal is not trusted for rank: exactly dependent integer columns can leave it well
+      the SVD directly. The cut-off is judged on the shifted columns, so it does not depend on a column's units; near it
+      a direction numpy keeps may be dropped, or the reverse. R's diagonal is not trusted for rank: exactly dependent integer columns can leave it well
       above the cut-off;
     - refinement solves again for the exact residual while the step lowers it by more than rounding, which recovers what the reflectors'
       rounding or the target's lost. The bounded solver hands it the residual of the whole system, b − A·x with the
@@ -40,7 +41,9 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
     keeps its gradient.
   - Lawson and Hanson's test (the freed variable must move into the box), and a progress test (freeing it must lower
     the residual by more than rounding), prevent cycling. The change in ‖r‖² is worked from the step, ‖A·d‖² − 2·(A·d)·r,
-    not from two rounded residuals, which can both round to the same value when a large unrelated entry dominates. A move that rounding alone made
+    not from two rounded residuals, which can both round to the same value when a large unrelated entry dominates.
+    A·d and the whole test are carried as scaled numbers (`residual-change-math.ts`), so a step whose effect lies past
+    either end of the number range is still judged; the reported norm is worked the same way. A move that rounding alone made
     inward is set aside like one that moved out.
   - x and the bounds stay in the caller's units throughout, so no bound can over- or underflow by scaling.
   - Residuals and dot products come from `exact-residual-math.ts`: each product split into its rounding and its exact
@@ -78,6 +81,8 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
 - The fixture includes columns that are an integer combination of the others, not only copies.
 - `exact-residual-math.ts` against the exact dyadic oracle in `tests/engine/exactDyadic.ts` (`EXACT_RESIDUAL_SEED`),
   products from 2^-1040 to 2^1040.
+- `residual-change-math.ts` against the same oracle (`RESIDUAL_CHANGE_SEED`): the progress test agrees with the exact
+  change wherever it is past rounding, and the norm with the norm of the exact residual.
 
 ## Docs
 

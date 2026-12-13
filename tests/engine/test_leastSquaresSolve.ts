@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { forTrials, type Random } from "./seededRandom.ts";
-import { qrFactorization, qrReduction } from "../../src/engine/functions/factorization-math.ts";
+import { qrReduction } from "../../src/engine/functions/factorization-math.ts";
 import { leastSquaresSolution } from "../../src/engine/functions/least-squares-solve-math.ts";
 import { minimumNormSolution } from "../../src/engine/functions/pseudo-inverse-math.ts";
 import { singularValueDecomposition } from "../../src/engine/functions/svd-math.ts";
@@ -195,15 +195,41 @@ describe("leastSquaresSolution's rank test and refinement", () => {
   });
 });
 
+/** Mᵀ·N for matrices of the same rows. */
+const crossProduct = (m: number[][], n: number[][]): number[][] =>
+  (m[0] ?? []).map((_, i) => (n[0] ?? []).map((__, j) => m.reduce((sum, row, at) => sum + (row[i] ?? 0) * (n[at]?.[j] ?? 0), 0)));
+
 describe("qrReduction", () => {
-  it("gives qrFactorization's R and Qᵀ·y without forming Q", () =>
+  it("gives an upper-triangular R and Qᵀ·y of A's rows reordered, without forming Q: RᵀR = AᵀA and Rᵀ·Qᵀy = Aᵀy", () =>
     forTrials(SEED, TRIALS, (random) => {
       const [rows, columns] = shape(random);
       const { a, y } = generated(random, rows, columns, random() < 0.3);
-      const { q, r } = qrFactorization(a);
-      const reduced = qrReduction(a, y);
-      assert.deepEqual(reduced.r, r, `seed ${SEED} R`);
-      const qty = (q[0] ?? []).map((_, column) => q.reduce((sum, row, at) => sum + (row[column] ?? 0) * (y[at] ?? 0), 0));
-      reduced.qty.forEach((value, at) => assert.ok(near(value, qty[at] ?? 0, norm(y)), `seed ${SEED} Qᵀy ${at}`));
+      const { r, qty } = qrReduction(a, y);
+      r.forEach((row, i) => row.slice(0, i).forEach((value) => assert.equal(value, 0, `seed ${SEED} R`)));
+      const scale = norm(a.flat()) ** 2 + norm(y) ** 2;
+      const gram = crossProduct(a, a);
+      crossProduct(r, r).forEach((row, i) => row.forEach((value, j) => assert.ok(near(value, gram[i]?.[j] ?? 0, scale), `seed ${SEED} RᵀR`)));
+      const aty = crossProduct(
+        a,
+        y.map((value) => [value]),
+      ).map(([value]) => value ?? 0);
+      const rtqty = crossProduct(
+        r,
+        qty.map((value) => [value]),
+      ).map(([value]) => value ?? 0);
+      rtqty.forEach((value, at) => assert.ok(near(value, aty[at] ?? 0, scale), `seed ${SEED} Aᵀy`));
+      assert.ok(norm(qty) <= norm(y) * (1 + 1e-12), `seed ${SEED} |Qᵀy|`);
     }));
+
+  it("leads each reflector with the column's largest entry, so a small target entry beside a large one is kept", () => {
+    const x = leastSquaresSolution(
+      [
+        [0, 1],
+        [1, 0],
+        [0, 1],
+      ],
+      [1e20, 1, 0],
+    );
+    assert.ok(Array.isArray(x) && x[0] === 1, JSON.stringify(x));
+  });
 });

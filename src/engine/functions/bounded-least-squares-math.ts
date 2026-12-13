@@ -11,9 +11,9 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
-import { exactDot, exactResidual, lowersResidual } from "./exact-residual-math";
+import { exactDot, exactResidual } from "./exact-residual-math";
+import { lowersResidual, residualNorm as normOfResidual } from "./residual-change-math";
 import { leastSquaresSolution } from "./least-squares-solve-math";
-import { euclidean } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -215,7 +215,7 @@ export function boundedLeastSquares(a: Matrix, b: number[], lower: number[], upp
   const optimum = optimalSet(problem);
   if (isSpreadsheetErrorValue(optimum)) return optimum;
   const { x } = optimum;
-  const residualNorm = euclidean(residualOf(problem, x));
+  const residualNorm = normOfResidual(a, b, x);
   const inBox = x.every((value, at) => Number.isFinite(value) && insideBox(problem, at, value));
   return inBox && Number.isFinite(residualNorm) ? { x, residualNorm } : NUM_ERROR;
 }

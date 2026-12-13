@@ -9,8 +9,8 @@
 
 import type { Matrix } from "./matrix-math";
 import { scaleExponent } from "./equilibration";
-import { timesPowerOfTwo } from "./scaledNumber";
-import { dyadicSumOfProducts } from "./dyadic-sum-math";
+import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { dyadicScaledSum, dyadicSumOfProducts } from "./dyadic-sum-math";
 
 // Veltkamp's splitter for doubles, 2^27 + 1: it cuts a 53-bit mantissa into two halves whose products are exact.
 const SPLITTER = 134217729;
@@ -74,7 +74,7 @@ function scaledProduct(u: number, v: number): ScaledProduct {
 }
 
 /** A term of a sum: value · 2^power, exactly. */
-type Piece = [value: number, power: number];
+export type Piece = [value: number, power: number];
 
 const SMALLEST_NORMAL = 2 ** -1022;
 // Entries within 2^±450 make products, and their halves' products, normal numbers with no shift.
@@ -155,18 +155,40 @@ export const exactResidual = (a: Matrix, y: readonly number[], x: readonly numbe
   return y.map((value, row) => sumOfProducts(value, a[row] ?? [], negated));
 };
 
-/** Whether moving x from `from` to `to` lowers ‖y − A·x‖, given `residual` = y − A·from rounded once. With
- *  A·d = A·to − A·from, each row rounded once, the change in ‖r‖² is ‖A·d‖² − 2·(A·d)·r, worked exactly from A·d and r,
- *  rows where A·d is 0 left out; it must fall below the rounding
- *  that A·d and r carry, 4·ε·Σᵢ |(A·d)ᵢ|·(|(A·d)ᵢ| + |rᵢ|), or the move is only rounding. All of it is worked at the
- *  scale of the rows that change, so a large unchanged residual entry cannot hide the change. */
-export function lowersResidual(a: Matrix, residual: readonly number[], from: readonly number[], to: readonly number[]): boolean {
-  const both = [...to, ...from.map((value) => -value)];
-  const moved = a.map((row) => exactDot([...row, ...row], both));
-  const rows = moved.flatMap((value, at) => (value === 0 ? [] : [at]));
-  const shift = scaleExponent(rows.flatMap((at) => [moved[at] ?? 0, residual[at] ?? 0]));
-  const [change, r] = [rows.map((at) => timesPowerOfTwo(moved[at] ?? 0, -shift)), rows.map((at) => timesPowerOfTwo(residual[at] ?? 0, -shift))];
-  const growth = sumOfProducts(0, [...change, ...change], [...change, ...r.map((value) => -2 * value)]);
-  const noise = change.reduce((sum, value, at) => sum + 4 * Number.EPSILON * Math.abs(value) * (Math.abs(value) + Math.abs(r[at] ?? 0)), 0);
-  return growth < -noise;
+// A sum at its shared power rounds at full precision while it is at least 2^(53 − 1022), clear of the subnormals.
+const FULL_PRECISION_FROM = 2 ** -969;
+
+/** `value` · 2^`power` with the mantissa brought exactly near 1. */
+export function scaledOf(value: number, power = 0): ScaledNumber {
+  const shift = scaleExponent([value]);
+  return { mantissa: timesPowerOfTwo(value, -shift), exponent: power + shift };
+}
+
+/** The exact sum of the pieces rounded once to 53 bits, kept as a scaled number so it can neither overflow nor
+ *  underflow. */
+export function scaledSum(pieces: readonly Piece[]): ScaledNumber {
+  const nonzero = pieces.filter(([value]) => value !== 0);
+  if (nonzero.length === 0) return { mantissa: 0, exponent: 0 };
+  const power = nonzero.reduce((largest, [value, own]) => Math.max(largest, scaleExponent([value]) + own), -Infinity);
+  const shifted = atPower(nonzero, power);
+  const sum = shifted === undefined ? Number.NaN : exactSum(shifted);
+  if (sum === 0) return { mantissa: 0, exponent: 0 };
+  if (Math.abs(sum) >= FULL_PRECISION_FROM) return scaledOf(sum, power);
+  const { mantissa, exponent } = dyadicScaledSum(nonzero);
+  return scaledOf(mantissa, exponent);
+}
+
+/** u·v's two exact parts, for scaled u and v whose mantissas lie near 1. */
+export const productPieces = (u: ScaledNumber, v: ScaledNumber): Piece[] =>
+  dekkerProduct(u.mantissa, v.mantissa).map((part): Piece => [part, u.exponent + v.exponent]);
+
+/** start + Σₖ uₖ·vₖ for finite values, rounded once to 53 bits and kept scaled. */
+export function scaledSumOfProducts(start: number, u: readonly number[], v: readonly number[]): ScaledNumber {
+  const pairs = u.map((entry, at): [number, number] => [entry, v[at] ?? 0]);
+  return scaledSum(
+    piecesOf(
+      start,
+      pairs.filter(([left, right]) => left !== 0 && right !== 0),
+    ),
+  );
 }

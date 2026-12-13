@@ -66,3 +66,18 @@ export function dyadicSumOfProducts(start: number, u: readonly number[], v: read
   });
   return roundedToDouble(exactTotal([dyadicOf(start), ...products]));
 }
+
+/** Σ valueₖ · 2^powerₖ for finite values, rounded once to 53 bits, as mantissa · 2^exponent with no range limit. */
+export function dyadicScaledSum(pieces: readonly (readonly [number, number])[]): { mantissa: number; exponent: number } {
+  const total = exactTotal(
+    pieces.map(([value, power]) => {
+      const exact = dyadicOf(value);
+      return { integer: exact.integer, power: exact.power + power };
+    }),
+  );
+  if (total.integer === 0n) return { mantissa: 0, exponent: 0 };
+  const magnitude = total.integer < 0n ? -total.integer : total.integer;
+  const kept = bitLength(magnitude) - PRECISION + total.power;
+  const mantissa = Number(roundedShift(magnitude, kept - total.power));
+  return { mantissa: total.integer < 0n ? -mantissa : mantissa, exponent: kept };
+}

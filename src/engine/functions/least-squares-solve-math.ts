@@ -11,7 +11,8 @@
 
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
-import { exactResidual, lowersResidual } from "./exact-residual-math";
+import { exactResidual } from "./exact-residual-math";
+import { lowersResidual } from "./residual-change-math";
 import { qrReduction } from "./factorization-math";
 import type { Matrix } from "./matrix-math";
 import { minimumNormSolution } from "./pseudo-inverse-math";
@@ -43,22 +44,10 @@ function fullRank(r: Matrix, rcond: number): boolean {
   return svd.values.every((value) => value > rcond * largest);
 }
 
-/** Rows in order of their largest entry, largest first (Powell and Reid's row pivoting). A reflector built from a
- *  column whose large entry comes late subtracts a multiple of y's early entries from its late ones, and a small entry
- *  of y beside a large one is lost; ordered rows reflect the large entries first. The least-squares x is unchanged. */
-function rowOrder(a: Matrix): number[] {
-  const sizes = a.map((row) => row.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0));
-  return sizes.map((_, at) => at).sort((left, right) => (sizes[right] ?? 0) - (sizes[left] ?? 0) || left - right);
-}
-
 /** The solution for an A and y already shifted into [1, 2). */
 function scaledSolution(a: Matrix, y: readonly number[], rcond: number): number[] | SpreadsheetError {
   if (a.length < (a[0]?.length ?? 0)) return minimumNormSolution(a, y, rcond);
-  const order = rowOrder(a);
-  const { r, qty } = qrReduction(
-    order.map((at) => a[at] ?? []),
-    order.map((at) => y[at] ?? 0),
-  );
+  const { r, qty } = qrReduction(a, y);
   return fullRank(r, rcond) ? backSubstituted(r, qty) : minimumNormSolution(r, qty, rcond);
 }
 

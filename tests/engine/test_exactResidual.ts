@@ -1,26 +1,17 @@
-// sumOfProducts, exactResidual and lowersResidual against the exact dyadic oracle (exactDyadic.ts), which shares no
+// sumOfProducts, scaledSumOfProducts and exactResidual against the exact dyadic oracle (exactDyadic.ts), which shares no
 // code with the engine. Generated cases print their seed; rerun one with EXACT_RESIDUAL_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { dyadicOf, exactSum as dyadicSum, roundedToDouble, type Dyadic } from "./exactDyadic.ts";
-import { forTrials, type Random } from "./seededRandom.ts";
-import { exactDot, exactResidual, exactSum, lowersResidual, sumOfProducts } from "../../src/engine/functions/exact-residual-math.ts";
+import { atMost, distance, dyadicOf, exactSumOfProducts, roundedToDouble } from "./exactDyadic.ts";
+import { anyDouble, forTrials } from "./seededRandom.ts";
+import { exactDot, exactResidual, exactSum, scaledSumOfProducts, sumOfProducts } from "../../src/engine/functions/exact-residual-math.ts";
 
 const SEED = Number(process.env["EXACT_RESIDUAL_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 300;
 
-const product = (left: number, right: number): Dyadic => {
-  const [u, v] = [dyadicOf(left), dyadicOf(right)];
-  return { integer: u.integer * v.integer, power: u.power + v.power };
-};
-
 /** start + Σ uₖ·vₖ exactly, then rounded once: what sumOfProducts must answer. */
-const oracle = (start: number, u: number[], v: number[]): number =>
-  roundedToDouble(u.reduce((acc, entry, at) => dyadicSum(acc, product(entry, v[at] ?? 0)), dyadicOf(start)));
-
-/** A double of random sign, mantissa and exponent within ±spread. */
-const anyDouble = (random: Random, spread: number): number => (random() < 0.5 ? -1 : 1) * (1 + random()) * 2 ** Math.floor((random() * 2 - 1) * spread);
+const oracle = (start: number, u: number[], v: number[]): number => roundedToDouble(exactSumOfProducts(start, u, v));
 
 describe(`sumOfProducts (seed ${SEED})`, () => {
   it("rounds start + Σ u·v once, however the terms cancel, from the bottom of the number range to the top", () =>
@@ -35,6 +26,16 @@ describe(`sumOfProducts (seed ${SEED})`, () => {
       assert.equal(got, expected, `seed ${SEED}`);
     }));
 
+  it("rounds a subnormal answer once, where rounding to 53 bits first would leave a false tie", () => {
+    // (2^15 + 1)·2^-1075 + 2^-1200 lies just above a tie between two subnormal numbers.
+    const [u, v] = [
+      [(2 ** 15 + 1) * 2 ** -600, 2 ** -600],
+      [2 ** -475, 2 ** -600],
+    ];
+    assert.equal(sumOfProducts(0, u, v), 16385 * 2 ** -1074);
+    assert.equal(sumOfProducts(0, u, v), oracle(0, u, v));
+  });
+
   it("keeps products below the smallest number, and sums products past the largest that cancel", () => {
     const half = 2 ** -538;
     assert.equal(sumOfProducts(0, [half, half], [half * 2, half * 2]), Number.MIN_VALUE);
@@ -47,8 +48,8 @@ describe(`sumOfProducts (seed ${SEED})`, () => {
     assert.equal(exactSum([1e20, 1, -1e20]), 1);
     assert.equal(exactSum([1e60, 1e30, 1, -1e30, -1e60]), 1);
     // A tie between the two nearest doubles is broken by the terms below it, as math.fsum breaks it.
-    assert.equal(exactSum([1, 2 ** -53, 2 ** -105]), 1 + 2 ** -52);
-    assert.equal(exactSum([1, 2 ** -53, -(2 ** -105)]), 1);
+    assert.equal(exactSum([1, 2 ** -53, 2 ** -200]), 1 + 2 ** -52);
+    assert.equal(exactSum([1, 2 ** -53, -(2 ** -200)]), 1);
     assert.equal(exactSum([1, 2 ** -53]), 1);
     assert.deepEqual(exactResidual([[1, 1, -1]], [2], [1e20, 1, 1e20]), [1]);
     assert.equal(exactDot([1e-16], [1e16]), oracle(0, [1e-16], [1e16]));
@@ -64,32 +65,30 @@ describe(`sumOfProducts (seed ${SEED})`, () => {
   });
 });
 
-describe(`lowersResidual (seed ${SEED})`, () => {
-  it("agrees with the exact change in ‖y − A·x‖² wherever that change is well past rounding", () =>
+/** Whether scaledSumOfProducts lies within half a unit in its last place of the exact start + Σ u·v. */
+function roundedOnce(start: number, u: number[], v: number[]): boolean {
+  const exact = exactSumOfProducts(start, u, v);
+  const { mantissa, exponent } = scaledSumOfProducts(start, u, v);
+  if (exact.integer === 0n) return mantissa === 0;
+  const answer = dyadicOf(mantissa);
+  const top = Math.floor(Math.log2(Math.abs(mantissa))) + exponent;
+  return atMost(distance({ integer: answer.integer, power: answer.power + exponent }, exact), { integer: 1n, power: top - 53 });
+}
+
+describe(`scaledSumOfProducts (seed ${SEED})`, () => {
+  it("rounds start + Σ u·v once to 53 bits, with no limit of range on the answer", () =>
     forTrials(SEED, TRIALS, (random) => {
-      const [rows, columns] = [1 + Math.floor(random() * 4), 1 + Math.floor(random() * 3)];
-      const a = Array.from({ length: rows }, () => Array.from({ length: columns }, () => anyDouble(random, 20)));
-      const residual = Array.from({ length: rows }, () => anyDouble(random, 20));
-      const [from, to] = [0, 1].map(() => Array.from({ length: columns }, () => anyDouble(random, 20)));
-      const moved = a.map((row) => oracle(0, [...row, ...row], [...(to ?? []), ...(from ?? []).map((value) => -value)]));
-      const change = moved.reduce((acc, value, at) => acc + value * (value - 2 * (residual[at] ?? 0)), 0);
-      const scale = moved.reduce((acc, value, at) => acc + Math.abs(value) * (Math.abs(value) + Math.abs(residual[at] ?? 0)), 0);
-      if (Math.abs(change) < 1e-6 * scale) return;
-      assert.equal(lowersResidual(a, residual, from ?? [], to ?? []), change < 0, `seed ${SEED}`);
+      const length = 1 + Math.floor(random() * 6);
+      const [u, v] = [0, 1].map(() => Array.from({ length }, () => anyDouble(random, 1000)));
+      const start = random() < 0.5 ? 0 : anyDouble(random, 1000);
+      assert.ok(roundedOnce(start, u ?? [], v ?? []), `seed ${SEED}`);
     }));
 
-  it("sees a gain hidden under a large residual, or beside a far larger unchanged entry", () => {
-    // From x = 1 to 2 with y = 1E20: both residuals round to 1E20.
-    assert.equal(lowersResidual([[1]], [1e20 - 1], [1], [2]), true);
-    assert.equal(lowersResidual([[0], [1], [0]], [1e16, 1, 1e9], [0], [1]), true);
-    assert.equal(lowersResidual([[1e100], [0]], [1e-100, 1e300], [0], [1e-200]), true);
-    assert.equal(lowersResidual([[1e-200]], [1e-200], [0], [1]), true);
-  });
-
-  it("refuses a step that raises the residual or leaves it unchanged", () => {
-    assert.equal(lowersResidual([[1]], [1], [0], [3]), false);
-    assert.equal(lowersResidual([[1]], [1], [0], [2]), false);
-    assert.equal(lowersResidual([[0]], [1], [0], [1]), false);
-    assert.equal(lowersResidual([], [], [], []), false);
+  it("keeps an answer past either end of the number range, and cancels to an exact 0", () => {
+    assert.ok(roundedOnce(0, [1e300], [1e300]));
+    assert.ok(scaledSumOfProducts(0, [1e300], [1e300]).exponent > 1900);
+    assert.ok(roundedOnce(0, [1e-200, 1e-200], [1e-200, 1e-200]));
+    assert.ok(roundedOnce(1, [1e300, -1e300], [1e300, 1e300]));
+    assert.deepEqual(scaledSumOfProducts(0, [1, -1], [5, 5]), { mantissa: 0, exponent: 0 });
   });
 });
