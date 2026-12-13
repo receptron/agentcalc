@@ -117,14 +117,11 @@ describe(`generated large shapes (seed ${baseSeed})`, () => {
       [regionEdge(a, a / EDGE_SEARCH_SPAN), regionEdge(a, a * EDGE_SEARCH_SPAN)].forEach((edge) => {
         const [below, above] = [edge * (1 - EDGE_STEP), edge * (1 + EDGE_STEP)];
         if (below < 1 || isNearMean(a, below) === isNearMean(a, above)) return;
+        // The smaller tail carries the digits (the other rounds to 1); past the mean that is Q.
+        const tail = edge < a ? regularizedGammaLower : regularizedGammaUpper;
         // Far enough out the answer is a subnormal double, which has no digits to compare.
-        if (regularizedGammaLower(a, below) < NORMAL_FLOOR) return;
-        closeTo(
-          regularizedGammaLower(a, above),
-          regularizedGammaLower(a, below),
-          Math.max(EDGE_TOLERANCE_FLOOR, a * EDGE_TOLERANCE_PER_SHAPE),
-          `seed ${baseSeed + 1}: a ${a} at ${edge}`,
-        );
+        if (tail(a, below) < NORMAL_FLOOR) return;
+        closeTo(tail(a, above), tail(a, below), Math.max(EDGE_TOLERANCE_FLOOR, a * EDGE_TOLERANCE_PER_SHAPE), `seed ${baseSeed + 1}: a ${a} at ${edge}`);
       });
     });
   });
