@@ -1,6 +1,7 @@
 /**
  * What a window with no points (a duration window under min_periods 0, or a resample period with no dates)
- * answers: its sum and count are 0, its product 1 and every other aggregation NaN, as pandas' are. A LAMBDA is
+ * answers: its sum and count are 0, its product 1 and every other aggregation NaN, as pandas' are. COUNTBLANK,
+ * which pandas lacks, counts the blank cells of nothing as its count of missing values does: 0. A LAMBDA is
  * still called on one blank cell, the engine's stand-in for pandas' `apply` on an empty window, as a formula has
  * no empty range to give it.
  */
@@ -10,11 +11,12 @@ import { bareName } from "../nameBinding";
 import { NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 
-// pandas' sum, count and prod of nothing; every other function is NaN there.
+// pandas' sum, count and prod of nothing, and its count of missing values (COUNTBLANK); every other function is NaN there.
 const ANSWER_OVER_NO_POINTS: ReadonlyMap<string, number> = new Map([
   ["SUM", 0],
   ["COUNT", 0],
   ["COUNTA", 0],
+  ["COUNTBLANK", 0],
   ["PRODUCT", 1],
 ]);
 

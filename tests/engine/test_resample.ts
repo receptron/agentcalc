@@ -170,8 +170,8 @@ const GROUPED_DAYS = [
 ];
 
 describe("RESAMPLE's period with no dates answers as pandas 3.1.2 does", () => {
-  it("SUM, COUNT and COUNTA are 0, as pandas' sum, count and nunique", () => {
-    ["SUM", "COUNT", "COUNTA", "sum"].forEach((name) => assert.equal(middleDay(name), 0, name));
+  it("SUM, COUNT, COUNTA and COUNTBLANK are 0, as pandas' sum, count, nunique and count of missing values", () => {
+    ["SUM", "COUNT", "COUNTA", "COUNTBLANK", "sum", "countblank"].forEach((name) => assert.equal(middleDay(name), 0, name));
   });
 
   it("PRODUCT is 1, as pandas' prod", () => {
@@ -179,7 +179,7 @@ describe("RESAMPLE's period with no dates answers as pandas 3.1.2 does", () => {
   });
 
   it("any other function is #N/A, as pandas' NaN", () => {
-    ["AVERAGE", "MAX", "MIN", "MEDIAN", "STDEV", "VAR", "COUNTBLANK", "average"].forEach((name) => assert.equal(middleDay(name), "#N/A", name));
+    ["AVERAGE", "MAX", "MIN", "MEDIAN", "STDEV", "VAR", "average"].forEach((name) => assert.equal(middleDay(name), "#N/A", name));
   });
 
   it("a LAMBDA is still called on one blank cell", () => {

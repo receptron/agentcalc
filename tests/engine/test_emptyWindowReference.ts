@@ -1,5 +1,6 @@
 // RESAMPLE's period with no dates and ROLLING's duration window with no points against what pandas answers over
-// nothing (tests/tools/generate_empty_window_reference.py): sum and count 0, prod 1, every other aggregation NaN.
+// nothing (tests/tools/generate_empty_window_reference.py): sum, count and the count of missing values (COUNTBLANK)
+// 0, prod 1, every other aggregation NaN.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
