@@ -14,18 +14,22 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
 
 - One rule, `bounded-least-squares-math.ts`: Stark and Parker's bounded-variable least squares, which is Lawson and
   Hanson's NNLS active set with two-sided bounds.
+  - Start from 0, or from the bound nearest it when the box excludes 0. Starting on a distant bound would make the
+    free solution cancel against it.
   - Free the bound variable whose gradient points furthest into the box.
-  - Solve the free variables' least squares (the SVD minimum-norm solution in `pseudo-inverse-math.ts`).
+  - Solve the free variables' least squares: the SVD minimum-norm solution in `pseudo-inverse-math.ts`, with numpy
+    lstsq's cut-off, max(m, n)·ε.
   - When that solution lies in the box, take it as it is; otherwise step to the nearest bound and fix each variable
     that meets it exactly on it. Neither a share that rounds to 1 nor x + (z − x) can be trusted to land on z.
   - Stop when no bound's gradient points in, past a running bound on its rounding error (which scales with b and x).
   - Lawson and Hanson's test (the freed variable must move into the box) prevents cycling.
   - It solves in units where each column of A is divided by a power of two near its largest entry, which is exact and
-    cannot overflow, then maps x back; so the SVD's rank cut-off does not depend on how the columns are scaled.
+    cannot overflow, then maps x back; so the SVD's rank cut-off does not depend on how the columns are scaled. The
+    residual is computed from the x answered, since unscaling can round an entry of x away.
 - NNLS is the box 0..∞.
 - A and b reuse LINPROG's readers: blank cells are 0, text is #VALUE!, and an error cell is the answer. Bounds are one
-  row or one column, read keeping a reference's blank cells: blank, "-inf" for lower and "inf" for upper, or ±1E+308,
-  is no bound.
+  row or one column, read keeping blank cells from a reference or from a call such as TAKE. A blank, "-inf" or a value
+  at or below -1E+308 for lower, and "inf" or a value at or above 1E+308 for upper, is no bound.
 
 ## Errors
 

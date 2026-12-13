@@ -46,14 +46,16 @@ const descentOf = (problem: BoxedProblem, x: number[]): number[] => {
 /** A bound on the rounding in each entry of descentOf: max(m, n)·ε·Σᵢ |aᵢⱼ|·(Σₖ |aᵢₖ·xₖ| + |bᵢ|). A gradient entry
  *  no larger is indistinguishable from 0. It scales with b and x, as a fixed tolerance would not. */
 function roundingNoise({ a, b }: BoxedProblem, x: number[]): number[] {
-  const rowSize = a.map((row, at) => row.reduce((sum, value, column) => sum + Math.abs(value * (x[column] ?? 0)), Math.abs(b[at] ?? 0)));
+  // ε is applied to each term before summing, so magnitudes near the top of the number range cannot overflow the sum.
   const factor = Math.max(a.length, x.length) * Number.EPSILON;
-  return x.map((_, column) => factor * a.reduce((sum, row, at) => sum + Math.abs(row[column] ?? 0) * (rowSize[at] ?? 0), 0));
+  const rowSize = a.map((row, at) => row.reduce((sum, value, column) => sum + factor * Math.abs(value * (x[column] ?? 0)), factor * Math.abs(b[at] ?? 0)));
+  return x.map((_, column) => a.reduce((sum, row, at) => sum + Math.abs(row[column] ?? 0) * (rowSize[at] ?? 0), 0));
 }
 
-/** Where each variable starts: on a finite bound (lower first), else free at 0. */
+/** Where each variable starts: 0, or the bound nearest it when the box excludes 0. Starting on a distant bound
+ *  would make the free solution cancel against it and lose its digits. */
 function startingSet({ lower, upper }: BoxedProblem): ActiveSet {
-  const side = lower.map((low, at): Side => (Number.isFinite(low) ? "lower" : Number.isFinite(upper[at] ?? Infinity) ? "upper" : "free"));
+  const side = lower.map((low, at): Side => (low > 0 ? "lower" : (upper[at] ?? Infinity) < 0 ? "upper" : "free"));
   return { x: side.map((place, at) => (place === "lower" ? (lower[at] ?? 0) : place === "upper" ? (upper[at] ?? 0) : 0)), side };
 }
 
@@ -62,10 +64,9 @@ function freeSolution(problem: BoxedProblem, { x, side }: ActiveSet, free: numbe
   if (free.length === 0) return [];
   const held = x.map((value, at) => (side[at] === "free" ? 0 : value));
   const target = residualOf(problem, held);
-  return minimumNormSolution(
-    problem.a.map((row) => free.map((column) => row[column] ?? 0)),
-    target,
-  );
+  const columns = problem.a.map((row) => free.map((column) => row[column] ?? 0));
+  // numpy lstsq's default cut-off, max(m, n)·ε, not the pseudo-inverse's stricter one.
+  return minimumNormSolution(columns, target, Math.max(columns.length, free.length) * Number.EPSILON);
 }
 
 const freeColumns = (side: Side[]): number[] => side.flatMap((place, at) => (place === "free" ? [at] : []));
@@ -173,8 +174,12 @@ const euclideanNorm = (values: readonly number[]): number => values.reduce((norm
  *  every entry in [1, 2) at the column's largest, and so makes the SVD's rank cut-off blind to column scale. */
 function columnScales(a: Matrix, width: number): number[] {
   const largest = (column: number): number => a.reduce((most, row) => Math.max(most, Math.abs(row[column] ?? 0)), 0);
-  return Array.from({ length: width }, (_, column) => (largest(column) > 0 ? 2 ** Math.floor(Math.log2(largest(column))) : 1));
+  const exponent = (value: number): number => Math.min(LARGEST_EXPONENT, Math.floor(Math.log2(value)));
+  return Array.from({ length: width }, (_, column) => (largest(column) > 0 ? 2 ** exponent(largest(column)) : 1));
 }
+
+/** The largest power of two a double holds; log2 of the largest double rounds up to one past it. */
+const LARGEST_EXPONENT = 1023;
 
 /** The problem in scaled units, y = scale·x. A bound that overflows on scaling becomes no bound; the answer's own
  *  box check below catches the case where it would have held x back. */
@@ -198,7 +203,8 @@ export function boundedLeastSquares(a: Matrix, b: number[], lower: number[], upp
   if (isSpreadsheetErrorValue(optimum)) return optimum;
   const original = { ...scaled.problem, lower, upper };
   const x = optimum.x.map((value, column) => clampedTo(original, column, optimum.side[column] ?? "free", value / (scaled.scales[column] ?? 1)));
-  const residualNorm = euclideanNorm(residualOf(scaled.problem, optimum.x));
+  // From the x answered, not the scaled one: unscaling can round an entry of x away.
+  const residualNorm = euclideanNorm(residualOf({ a, b, lower, upper }, x));
   const inBox = x.every((value, at) => Number.isFinite(value) && value >= (lower[at] ?? -Infinity) && value <= (upper[at] ?? Infinity));
   return inBox && Number.isFinite(residualNorm) ? { x, residualNorm } : NUM_ERROR;
 }

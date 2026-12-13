@@ -71,6 +71,9 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
     assert.deepEqual(spilled("=LSQ.LINEAR(1, -2, A1)"), [-2, 0]);
     assert.deepEqual(spilled("=LSQ.LINEAR(1, 2, , A1)"), [2, 0]);
     assert.deepEqual(spilledBeside("=LSQ.LINEAR({1,0;0,1}, {-2;-3}, A1:A2)", [[""], [""]]).flat(), [-2, -3, 0]);
+    // TAKE passes a blank on; TRANSPOSE answers 0 for a blank cell, as Excel's does, so that bound is 0.
+    assert.deepEqual(spilledBeside("=LSQ.LINEAR(1, -1, TAKE(A1:A2, 1))", [[""], [""]]).flat(), [-1, 0]);
+    assert.deepEqual(spilledBeside("=LSQ.LINEAR(1, -1, TRANSPOSE(A1:A1))", [[""], [""]]).flat(), [0, 1]);
   });
 
   it("answer #VALUE! when sizes disagree or a cell is text, and an error cell's own error", () => {
@@ -106,7 +109,8 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
   });
 
   it("scale columns near the top of the number range without overflow, else answer #NUM!", () => {
-    assert.deepEqual(spilled("=NNLS({1E308;1E308;1E308;1E308}, {1;1;1;1})"), [1e-308, 0]);
+    const [x, residual] = spilled("=NNLS({1E308;1E308;1E308;1E308}, {1;1;1;1})");
+    assert.ok(x === 1e-308 && Number(residual) < PINNED, `${String(x)} ${String(residual)}`);
     // Scaled by its column, the bound 2 overflows; it binds, so the answer leaves the box and is #NUM!.
     assert.equal(boundedLeastSquares([[1e308]], [1.7e308], [2], [3]), NUM_ERROR);
     // x1 ≥ -2.5 overflows and is dropped while x2's bounds stay; the looser problem pulls x1 past -2.5 and to ±∞.
@@ -114,6 +118,30 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
     assert.equal(boundedLeastSquares([[top, 1.99 * top]], [0], [-2.5, 1.9], [Infinity, 1.95]), NUM_ERROR);
     // Bounds of ±3 overflow the same way, but x = 1 lies within them, so it is the answer.
     assert.deepEqual(boundedLeastSquares([[1e308]], [1e308], [-3], [3]), { x: [1], residualNorm: 0 });
+  });
+
+  it("keep the noise threshold finite for entries near the top of the number range", () => {
+    assert.deepEqual(spilled("=LSQ.LINEAR(1, 1E308, 8E307)"), [1e308, 0]);
+  });
+
+  it("scale the largest double's column by a power of two that exists", () => {
+    const [x, residual] = spilled("=LSQ.LINEAR(1.7976931348623157E308, 1)");
+    assert.ok(near(x ?? 0, 1 / 1.7976931348623157e308) && typeof residual === "number" && residual < PINNED, `${String(x)} ${String(residual)}`);
+  });
+
+  it("report the residual of the x answered, even when unscaling rounds an entry of x away", () => {
+    const [x1, x2, residual] = spilled("=NNLS({1E308,1}, 1E-20)");
+    assert.equal(residual, Math.abs(1e-20 - 1e308 * Number(x1) - Number(x2)));
+  });
+
+  it("start from 0, not from a distant bound whose digits would cancel the answer", () => {
+    const [x1, x2, residual] = spilled("=LSQ.LINEAR({1,1}, 1, -1E20)");
+    assert.ok(near(x1 ?? 0, 0.5) && near(x2 ?? 0, 0.5) && Number(residual) < PINNED, `${String(x1)} ${String(x2)} ${String(residual)}`);
+  });
+
+  it("keep a direction the SVD holds to numpy lstsq's cut-off", () => {
+    const [x1, x2, residual] = spilled("=NNLS({1,-1;0,2E-15}, {0;1})");
+    assert.ok(near(x1 ?? 0, 5e14) && near(x2 ?? 0, 5e14) && residual === 0, `${String(x1)} ${String(x2)} ${String(residual)}`);
   });
 
   it("solve a column too long to spread into one call", () => {
@@ -159,6 +187,8 @@ function checkOptimal(problem: ReturnType<typeof generatedProblem>, fit: Bounded
   const scale = Math.max(1, ...a.flat().map(Math.abs), ...b.map(Math.abs)) ** 2 * Math.max(a.length, lower.length);
   fit.x.forEach((x, at) => assert.ok(x >= (lower[at] ?? -Infinity) && x <= (upper[at] ?? Infinity), `seed ${SEED} x${at} in box`));
   const { value, gradient } = objective(a, b, fit.x);
+  const reported = fit.residualNorm ** 2 / 2;
+  assert.ok(Math.abs(reported - value) <= SLACK * scale, `seed ${SEED} residual ${fit.residualNorm} is not that of x`);
   gradient.forEach((g, at) => {
     const [x, low, high] = [fit.x[at] ?? 0, lower[at] ?? -Infinity, upper[at] ?? Infinity];
     if (x > low) assert.ok(g <= SLACK * scale, `seed ${SEED} gradient ${g} at x${at} above its lower bound`);

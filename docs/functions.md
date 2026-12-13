@@ -637,7 +637,7 @@ Neither is an Excel function. Both read the body of a LAMBDA as an expression: t
 
 - They spill x, then the residual norm ‖A·x − b‖, down a column. The residual norm is nnls's `rnorm`; lsq_linear's `cost` is half its square.
 - A is a table with one row per equation, and b one value per row, as a row or a column. Blank cells are 0; text and logicals are `#VALUE!`; an error cell is the answer.
-- `LSQ.LINEAR`'s lower and upper are one value for every x or one per x, along a row or a column. Left out or a blank cell is no bound, as is `"-inf"` or -1E+308 for lower and `"inf"` or 1E+308 for upper; a bound of the wrong sign of infinity leaves no x, so it is `#NUM!`. Both left out is ordinary least squares.
+- `LSQ.LINEAR`'s lower and upper are one value for every x or one per x, along a row or a column. Left out or a blank cell is no bound, as is `"-inf"` or a value at or below -1E+308 for lower and `"inf"` or a value at or above 1E+308 for upper; a bound of the wrong sign of infinity leaves no x, so it is `#NUM!`. Both left out is ordinary least squares.
 - Both are solved exactly, up to rounding, by bounded-variable least squares (Stark and Parker's form of Lawson and Hanson's active set), where scipy's default method for lsq_linear stops near the optimum. With A of full column rank the answer is unique. Otherwise several x can share the least residual, and the one answered may then differ from scipy's, with the same residual.
 - A lower bound not strictly below its upper is `#NUM!`, as scipy refuses it. Sizes that disagree, a bound line that is neither one value nor one per x, or bounds given as a table of several rows and columns, are `#VALUE!`. An answer outside the number range, as when a bound scaled by its column of A overflows, is `#NUM!`.
 

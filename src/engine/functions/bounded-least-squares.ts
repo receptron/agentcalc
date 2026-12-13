@@ -8,7 +8,8 @@ import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, FormulaValue } from "../types";
 import { boundedLeastSquares } from "./bounded-least-squares-math";
 import { boundValue, rowsArg } from "./linear-program-args";
-import { allRead, cellGrid, isLeftOut, tableArg, type Read } from "./table-args";
+import { isSoleReference } from "../spillCandidate";
+import { allRead, cellGrid, isLeftOut, tableArg, tableArgKeepingBlanks, type Read } from "./table-args";
 
 const [LOWER_INDEX, UPPER_INDEX] = [2, 3];
 
@@ -26,10 +27,14 @@ function systemArgs(args: string[], context: FunctionContext): Read<LeastSquares
   return isSpreadsheetErrorValue(rows) ? rows : { a: rows.coefficients, b: rows.rhs };
 }
 
+/** A bounds argument with its blanks kept, whether they come from a reference or from a call such as TAKE. */
+const boundsTable = (args: string[], context: FunctionContext, index: number): CellArray =>
+  isSoleReference((args[index] ?? "").trim()) ? cellGrid(args, context, index) : tableArgKeepingBlanks(args, context, index);
+
 /** One bound for every x, or one per x along a row or a column; left out or a blank cell, `none`. */
 function boundsLine(args: string[], context: FunctionContext, index: number, count: number, none: number): Read<number[]> {
   if (isLeftOut(args, index)) return Array.from({ length: count }, () => none);
-  const table = cellGrid(args, context, index);
+  const table = boundsTable(args, context, index);
   if (table.length > 1 && table.some((row) => row.length > 1)) return VALUE_ERROR;
   const cells = table.flat();
   const values = allRead(cells.map((cell) => boundValue(cell, none)));
@@ -88,6 +93,6 @@ functionRegistry.register({
   maxArgs: 4,
   category: "Mathematical",
   spills: true,
-  description: `Least squares in a box as scipy's lsq_linear states it: the x with lower ≤ x ≤ upper minimising ‖A·x − b‖. ${SYSTEM}. lower and upper are one value for every x or one per x, along a row or a column; left out or a blank cell is no bound, as is "-inf" or -1E+308 for lower and "inf" or 1E+308 for upper. #NUM! when a lower bound is not below its upper, #VALUE! when sizes disagree (not an Excel function)`,
+  description: `Least squares in a box as scipy's lsq_linear states it: the x with lower ≤ x ≤ upper minimising ‖A·x − b‖. ${SYSTEM}. lower and upper are one value for every x or one per x, along a row or a column; left out or a blank cell is no bound, as is "-inf" or a value at or below -1E+308 for lower and "inf" or a value at or above 1E+308 for upper. #NUM! when a lower bound is not below its upper, #VALUE! when sizes disagree (not an Excel function)`,
   examples: ["LSQ.LINEAR({1,2;3,4;5,6}, {1;-1;2}, 0, 1)", "LSQ.LINEAR(B2:D20, E2:E20, {0,0,-1}, {1,1,1})"],
 });
