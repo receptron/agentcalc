@@ -7,11 +7,11 @@ import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
-import { imputed, isImputeMethod, knnWork, medianOf, mostFrequentOf } from "../../src/engine/functions/impute-math.ts";
+import { KNN_WORK_LIMIT, imputed, isImputeMethod, knnWork, medianOf, mostFrequentOf } from "../../src/engine/functions/impute-math.ts";
 import { compareDistance, donorOrder, sharedSquares, unitRows } from "../../src/engine/functions/knn-impute-math.ts";
 import { UNIT_EXPONENT } from "../../src/engine/functions/exactRational.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import type { SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
 interface ImputeCase {
   formula: string;
@@ -283,6 +283,16 @@ describe("knn's order and its work limit", () => {
     assert.equal(knnWork(800, 1024, 2), 800 * 1024 * 12);
     assert.equal(knnWork(0, 1024, 2), 0);
     assert.equal(knnWork(1, 1, 3), 3);
+    // Not a power of two: log₂ 1000 is not rounded up to 10.
+    assert.ok(isClose(knnWork(3, 1000, 2), 3 * 1000 * (2 + Math.log2(1000)), 1e-12));
+    assert.ok(knnWork(3, 1000, 2) < 3 * 1000 * (2 + 10));
+  });
+
+  it("refuses knn just past the limit, which 50 receivers among 64 rows of 3119 columns reach exactly", () => {
+    assert.equal(knnWork(50, 64, 3119), KNN_WORK_LIMIT);
+    const table = (width: number): CellValue[][] =>
+      Array.from({ length: 64 }, (_, row) => Array.from({ length: width }, (_, column) => (row < 50 && column === 0 ? "" : row + column)));
+    assert.deepEqual(imputed(table(3120), "knn", 1), NUM_ERROR);
   });
 
   it("takes nearer rows first and rows at one distance in row order", () => {

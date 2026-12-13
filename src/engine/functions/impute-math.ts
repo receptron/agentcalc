@@ -12,7 +12,7 @@ import { isMissing } from "./series-fill-math";
 
 // knn's exact distance work, rows with a missing cell × rows × (columns + log₂ rows for the ordering);
 // past it the call is #NUM!, so a sheet cannot stall on the quadratic search.
-const KNN_WORK_LIMIT = 10_000_000;
+export const KNN_WORK_LIMIT = 10_000_000;
 
 export type ImputeMethod = "mean" | "median" | "most_frequent" | "knn";
 export const IMPUTE_METHODS: readonly ImputeMethod[] = ["mean", "median", "most_frequent", "knn"];
