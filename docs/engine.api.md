@@ -69,6 +69,7 @@ interface DefinedNameSpec {
     scope?: "workbook" | "sheet";
     comment?: string;
 }
+function describeFunction(name: string): FunctionDescription | undefined;
 function errorCodeOf(value: unknown): SpreadsheetErrorCode | null;
 interface ErrorPosition {
     row: number;
@@ -87,6 +88,13 @@ interface FormulaToken {
     text: string;
 }
 type FormulaTokenKind = "text" | "sheet" | "error" | "word" | "number" | "other";
+interface FunctionDescription {
+    name: string;
+    category: string;
+    minArgs: number;
+    maxArgs: number | null;
+    description: string;
+}
 function indexToColumn(index: number): string;
 function isRegisteredFunction(name: string): boolean;
 function isSpreadsheetErrorValue(value: unknown): value is SpreadsheetError;
