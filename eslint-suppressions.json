@@ -1,8 +1,5 @@
 {
   "src/engine/calculator.ts": {
-    "complexity": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -12,26 +9,6 @@
       "count": 1
     },
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/etsSort.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/geodesic-inverse-math.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/largeShapeBeta.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/engine/functions/regex-math.ts": {
-    "complexity": {
       "count": 1
     }
   },
@@ -80,11 +57,6 @@
       "count": 1
     }
   },
-  "tests/engine/test-functions.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
   "tests/engine/test_anovaTables.ts": {
     "max-lines-per-function": {
       "count": 2
@@ -115,11 +87,6 @@
   },
   "tests/engine/test_besselFunctions.ts": {
     "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_blankElement.ts": {
-    "@typescript-eslint/no-base-to-string": {
       "count": 1
     }
   },
@@ -282,9 +249,6 @@
     }
   },
   "tests/engine/test_distFit.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 3
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -324,20 +288,12 @@
       "count": 1
     }
   },
-  "tests/engine/test_errorOrder.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 2
-    }
-  },
   "tests/engine/test_errorOrderRest.ts": {
     "max-lines-per-function": {
       "count": 1
     }
   },
   "tests/engine/test_exponentialSmoothingRules.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 9
-    },
     "max-lines-per-function": {
       "count": 3
     }
@@ -354,11 +310,6 @@
   },
   "tests/engine/test_formatCodeWidth.ts": {
     "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/engine/test_formatSectionColour.ts": {
-    "@typescript-eslint/no-base-to-string": {
       "count": 1
     }
   },
@@ -739,11 +690,6 @@
       "count": 1
     }
   },
-  "tests/engine/test_spectralReference.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    }
-  },
   "tests/engine/test_spill.ts": {
     "max-lines-per-function": {
       "count": 1
@@ -760,9 +706,6 @@
     }
   },
   "tests/engine/test_stlRules.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 5
-    },
     "max-lines-per-function": {
       "count": 2
     }
@@ -848,9 +791,6 @@
     }
   },
   "tests/engine/test_vectorAutoreg.ts": {
-    "@typescript-eslint/no-base-to-string": {
-      "count": 1
-    },
     "@typescript-eslint/no-misused-promises": {
       "count": 1
     },

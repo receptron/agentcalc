@@ -5,6 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { inspect } from "node:util";
 import { BLANK_ELEMENT, blankElementRows, blankElementsAsZero, blankElementsPlaced, isBlankElement } from "../../src/engine/blankElement.ts";
 import { errorCodeOf, NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { calculateSheet } from "../../src/engine/index.ts";
@@ -15,7 +16,9 @@ import { pick, seededRandom, type Random } from "./seededRandom.ts";
 describe("isBlankElement", () => {
   it("is true only for the blank element", () => {
     assert.equal(isBlankElement(BLANK_ELEMENT), true);
-    [0, "", " ", false, null, undefined, NA_ERROR, { kind: "blank element" }, []].forEach((value) => assert.equal(isBlankElement(value), false, String(value)));
+    [0, "", " ", false, null, undefined, NA_ERROR, { kind: "blank element" }, []].forEach((value) =>
+      assert.equal(isBlankElement(value), false, inspect(value)),
+    );
   });
 });
 

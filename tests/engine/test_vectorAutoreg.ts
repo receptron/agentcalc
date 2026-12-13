@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { errorCodeOf, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { johansen } from "../../src/engine/functions/cointegration-math.ts";
 import { fitVar, mostLags, orthogonalResponses, residualCovariance, selectedLags, varForecasts } from "../../src/engine/functions/vector-autoreg-math.ts";
@@ -277,14 +277,14 @@ describe("the lag search's bounds", () => {
     assert.equal(mostLags(100, 2, null), 12);
     assert.equal(mostLags(20, 3, null), 4);
     assert.equal(mostLags(20, 3, 4), 4);
-    assert.equal(String(mostLags(20, 3, 5)), "#NUM!");
-    assert.equal(String(mostLags(3, 3, null)), "#NUM!");
+    assert.equal(errorCodeOf(mostLags(20, 3, 5)), "#NUM!");
+    assert.equal(errorCodeOf(mostLags(3, 3, null)), "#NUM!");
   });
 
   it("refuses a search past the work budget rather than holding the calculation", () => {
     const wide = Array.from({ length: 2000 }, (_, t) => Array.from({ length: 6 }, (__, j) => Math.sin(t * 12.9898 + j * 78.233)));
-    assert.equal(String(selectedLags(wide, "aic", null)), "#NUM!");
-    assert.equal(String(fitVar(wide, 60, "c")), "#NUM!");
+    assert.equal(errorCodeOf(selectedLags(wide, "aic", null)), "#NUM!");
+    assert.equal(errorCodeOf(fitVar(wide, 60, "c")), "#NUM!");
   });
 });
 
