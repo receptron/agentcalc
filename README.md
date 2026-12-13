@@ -69,18 +69,18 @@ functions.dispose();
 ## Documentation
 
 - [API reference](https://receptron.github.io/agentcalc/): every export of `agentcalc` and `agentcalc/custom-functions`, with examples, built from the source by `yarn docs`.
-- [docs/engine.md](docs/engine.md): the entry points and how to call the engine.
-- [docs/functions.md](docs/functions.md): every function a formula may call, by category, and how each reads its arguments.
-- [docs/engine.api.md](docs/engine.api.md): the public API, name by name, with types.
+- [docs/engine.md](https://github.com/receptron/agentcalc/blob/main/docs/engine.md): the entry points and how to call the engine.
+- [docs/functions.md](https://github.com/receptron/agentcalc/blob/main/docs/functions.md): every function a formula may call, by category, and how each reads its arguments.
+- [docs/engine.api.md](https://github.com/receptron/agentcalc/blob/main/docs/engine.api.md): the public API, name by name, with types.
 - [agentcalc-mcp](https://github.com/receptron/agentcalc/tree/main/mcp#readme): an MCP server that gives an LLM client these formulas over stdio.
 
 ## Stability
 
-`agentcalc` follows semantic versioning for its two public entries, `agentcalc` and `agentcalc/custom-functions`. Every name they export is recorded with its type in [docs/engine.api.md](docs/engine.api.md), and a test fails when the exported surface and that file disagree. A change to the file is a change to the contract, and shows in review: a removal or an incompatible change means a new major version.
+`agentcalc` follows semantic versioning for its two public entries, `agentcalc` and `agentcalc/custom-functions`. Every name they export is recorded with its type in [docs/engine.api.md](https://github.com/receptron/agentcalc/blob/main/docs/engine.api.md), and a test fails when the exported surface and that file disagree. A change to the file is a change to the contract, and shows in review: a removal or an incompatible change means a new major version.
 
 `agentcalc/internal/*` exposes the engine's other modules for the spreadsheet plugin. Those modules are **not** covered by semantic versioning and can change in any release. Use them only with an exact version.
 
-A formula's answer can change in a minor or patch release when it is brought closer to Excel's, or to the library a function follows. Each change is listed in [docs/ChangeLog.md](docs/ChangeLog.md).
+A formula's answer can change in a minor or patch release when it is brought closer to Excel's, or to the library a function follows. Each change is listed in [docs/ChangeLog.md](https://github.com/receptron/agentcalc/blob/main/docs/ChangeLog.md).
 
 ## Releases
 
