@@ -91,7 +91,7 @@ export interface CircularCell {
   col: number;
 }
 
-interface CellRef {
+export interface CellRef {
   row: number;
   col: number;
   sheet?: string; // For cross-sheet refs

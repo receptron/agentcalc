@@ -22,15 +22,29 @@ export type {
   CalculateOptions,
   CalculatedSheet,
   CalculationError,
+  CellRef,
   CellValue,
   CircularCell,
+  DefinedNameSpec,
   FormulaInfo,
+  IterationOutcome,
   RowSpan,
   SheetData,
   SourceCell,
   SpreadsheetCell,
   StoredCellValue,
+  TableSpec,
 } from "./types";
+
+// Every type the published ones reference is published too, so no link in their documentation dangles.
+export type { CellCoordinates } from "./cellCoordinates";
+export type { DataTable, TableBlock } from "./dataTables";
+export type { ErrorPosition } from "./errorPositions";
+export type { SparklineChart, SparklineChartType, SparklineColorKey, SparklineNumberKey, SparklineOptions } from "./functions/sparklineChart";
+export type { DateGroup, PivotFilter, PivotFunction, PivotItem, PivotTable, ShowValuesAs } from "./pivotSpec";
+export type { SparklineCell } from "./sparklineCells";
+export type { SpillArea } from "./spillAreas";
+export type { ReadArea } from "./spillProbe";
 
 /** A formula's text cut into the tokens Excel's grammar reads; joined, they are the text again. */
 export const tokenizeFormula = (formula: string): FormulaToken[] => formulaTokens(formula);
