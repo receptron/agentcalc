@@ -33,8 +33,14 @@ function centredExponent(values: readonly number[]): number {
   return Math.floor((Math.log2(largest) + Math.log2(smallest)) / 2);
 }
 
+// Half the exponent range: the largest entry stays at or below 2^512, so elimination cannot overflow.
+const HEADROOM_EXPONENT = 512;
+
 // Both A and its inverse must stay in range, so centre A's magnitudes on 1 rather than its largest.
-const centred = (a: Matrix): Matrix => shiftedMatrix(a, -centredExponent(a.flat()));
+const centred = (a: Matrix): Matrix => {
+  const values = a.flat();
+  return shiftedMatrix(a, -Math.max(centredExponent(values), scaleExponent(values) - HEADROOM_EXPONENT));
+};
 
 /** Order 2 gives σmax/σmin and -2 gives σmin/σmax. Only a zero denominator makes the ratio undefined. */
 function spectralCondition(a: Matrix, order: number): number | SpreadsheetError {
