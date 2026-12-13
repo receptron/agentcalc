@@ -1,0 +1,336 @@
+// CCA and NMF, which Excel and Google Sheets do not have. Checked against scikit-learn's CCA and
+// NMF(init="nndsvd", solver="cd") (fixtures/cca-nmf-reference.json, from tests/tools/generate_cca_nmf_reference.py),
+// signs included. Then the argument rules both ways, and generated properties, which print their seed; rerun
+// them with CCA_NMF_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import {
+  between,
+  expectClose,
+  expectTwoBlockCase,
+  exactSpill,
+  field,
+  firstCell,
+  isCells,
+  isMatrix,
+  isNumbers,
+  isTwoBlockCase,
+  keptRows,
+  numbersOf,
+  rangeAt,
+  spilledBlock,
+  twoBlockPart,
+  yWidthOf,
+  type Cells,
+  type TwoBlockCase,
+} from "./latentSheet.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { seededRandom, type Random } from "./seededRandom.ts";
+
+// Both sides run the same steps and stopping rules; they differ by summation order and SVD routine only.
+const REFERENCE_TOLERANCE = 1e-9;
+// Generated properties compare the engine with itself or with LINEST, through different arithmetic.
+const PROPERTY_TOLERANCE = 1e-7;
+// scikit-learn's NMF max_iter: a fit that reaches it ran out of sweeps.
+const MAX_SWEEPS = 200;
+
+interface CcaCase extends TwoBlockCase {
+  correlations: number[];
+}
+
+interface NmfCase {
+  kind: "nmf";
+  data: Cells;
+  kept: number[];
+  count: number;
+  weights: number[][];
+  components: number[][];
+  error: number;
+  sweeps: number;
+}
+
+const isPlainCcaCase = isTwoBlockCase("cca");
+const isCcaCase = (value: unknown): value is CcaCase => isPlainCcaCase(value) && isNumbers(field(value, "correlations"));
+
+const isNmfCase = (value: unknown): value is NmfCase =>
+  isObject(value) &&
+  field(value, "kind") === "nmf" &&
+  isCells(field(value, "data")) &&
+  isNumbers(field(value, "kept")) &&
+  ["count", "error", "sweeps"].every((name) => typeof field(value, name) === "number") &&
+  ["weights", "components"].every((name) => isMatrix(field(value, name)));
+
+const isAnyCase = (value: unknown): value is CcaCase | NmfCase => isCcaCase(value) || isNmfCase(value);
+const CASES = referenceCases("cca-nmf-reference.json", isAnyCase);
+const CCA_CASES = CASES.filter(isCcaCase);
+const NMF_CASES = CASES.filter(isNmfCase);
+
+const widthOf = ({ data }: NmfCase): number => data[0]?.length ?? 0;
+const nmfFormula = (reference: NmfCase, part: string): string =>
+  `=NMF(${rangeAt(0, widthOf(reference), reference.data.length)}, ${reference.count}, "${part}")`;
+const nmfPart = (reference: NmfCase, part: string, height: number, width: number): CellValue[][] =>
+  exactSpill(nmfFormula(reference, part), reference.data, height, width);
+
+function expectNmfCase(reference: NmfCase, index: number): void {
+  const label = `NMF case ${index}`;
+  const [height, width, count] = [reference.data.length, widthOf(reference), reference.count];
+  expectClose(keptRows(nmfPart(reference, "weights", height, count), reference), reference.weights, REFERENCE_TOLERANCE, `${label} weights`);
+  expectClose(nmfPart(reference, "components", count, width), reference.components, REFERENCE_TOLERANCE, `${label} components`);
+  expectClose(nmfPart(reference, "reconstruction_error", 1, 1), [[reference.error]], REFERENCE_TOLERANCE, `${label} error`);
+}
+
+describe("CCA against scikit-learn's CCA", () => {
+  it("answers each case's coefficients, predictions, scores, weights and loadings", () => {
+    CCA_CASES.forEach(expectTwoBlockCase("CCA", REFERENCE_TOLERANCE));
+  });
+
+  it("answers each case's canonical correlations", () => {
+    CCA_CASES.forEach((reference, index) =>
+      expectClose(twoBlockPart("CCA", reference, "correlations", 1, reference.count), [reference.correlations], REFERENCE_TOLERANCE, `CCA case ${index}`),
+    );
+  });
+
+  it("covers one and several Y columns, several components and rows left out", () => {
+    assert.ok(CCA_CASES.some((reference) => yWidthOf(reference) === 1));
+    assert.ok(CCA_CASES.some((reference) => reference.count > 1));
+    assert.ok(CCA_CASES.some((reference) => reference.kept.length < reference.x.length));
+  });
+});
+
+describe("NMF against scikit-learn's NMF", () => {
+  it("answers each case's weights, components and reconstruction error", () => {
+    NMF_CASES.forEach(expectNmfCase);
+  });
+
+  it("covers several components, zeros in the data, rows left out, and fits that settle or run out of sweeps", () => {
+    assert.ok(NMF_CASES.some((reference) => reference.count > 1));
+    assert.ok(NMF_CASES.some(({ data }) => data.flat().includes(0)));
+    assert.ok(NMF_CASES.some((reference) => reference.kept.length < reference.data.length));
+    assert.ok(NMF_CASES.some(({ sweeps }) => sweeps < MAX_SWEEPS));
+    assert.ok(NMF_CASES.some(({ sweeps }) => sweeps === MAX_SWEEPS));
+  });
+});
+
+// X: two columns; Y: a constant column, then one that varies. Rows 1-8.
+const BLOCKS: StoredCellValue[][] = [
+  [1, 2, 3, 1.2],
+  [2, 1, 3, 2.1],
+  [3, 5, 3, 2.9],
+  [4, 3, 3, 4.2],
+  [5, 8, 3, 5.1],
+  [6, 4, 3, 5.8],
+  [7, 7, 3, 7.2],
+  [8, 6, 3, 7.9],
+];
+const X = "S!A1:B8";
+const Y = "S!C1:D8";
+
+describe("CCA's arguments", () => {
+  it("answers #NUM! for a count below 1 or past the rows, X's columns or Y's columns", () => {
+    assert.equal(firstCell(`=CCA(${X}, ${Y}, 0)`, BLOCKS), "#NUM!");
+    assert.equal(firstCell(`=CCA(${X}, S!D1:D8, 2)`, BLOCKS), "#NUM!");
+    assert.equal(firstCell(`=CCA(${X}, ${Y}, 3)`, BLOCKS), "#NUM!");
+    assert.equal(firstCell(`=CCA(S!A1:A8, ${Y}, 2)`, BLOCKS), "#NUM!");
+    assert.equal(typeof firstCell(`=CCA(${X}, ${Y}, 1.9)`, BLOCKS), "number");
+  });
+
+  it("answers #N/A for blocks of different heights, #VALUE! for an unknown part, #DIV/0! for one row", () => {
+    assert.equal(firstCell(`=CCA(${X}, S!C1:D7, 1)`, BLOCKS), "#N/A");
+    assert.equal(firstCell(`=CCA(${X}, ${Y}, 1, "loadings")`, BLOCKS), "#VALUE!");
+    assert.equal(firstCell(`=CCA(S!A1:B1, S!C1:D1, 1)`, BLOCKS), "#DIV/0!");
+  });
+
+  it("answers a constant Y column's coefficients as 0, as scikit-learn does, and #NUM! for a Y that never varies", () => {
+    expectClose(
+      exactSpill(`=CCA(${X}, ${Y}, 1)`, BLOCKS, 3, 2),
+      [
+        [3, 0.07947691681501556],
+        [0, 0.9779708979583142],
+        [0, 0.015478676082793427],
+      ],
+      REFERENCE_TOLERANCE,
+      "constant Y column",
+    );
+    assert.equal(firstCell(`=CCA(${X}, S!C1:C8, 1)`, BLOCKS), "#NUM!");
+  });
+});
+
+const TABLE: StoredCellValue[][] = [
+  [0, 1, 2],
+  [1, 0, 3],
+  [2, 3, 0],
+];
+
+describe("NMF's arguments", () => {
+  it("answers #NUM! for a negative number or a count below 1 or past the rows or columns, #VALUE! for an unknown part", () => {
+    assert.equal(firstCell("=NMF({1,2;3,-1}, 1)", []), "#NUM!");
+    assert.equal(firstCell("=NMF({1,2;3,1}, 0)", []), "#NUM!");
+    assert.equal(firstCell("=NMF({1,2;2,3}, 3)", []), "#NUM!");
+    assert.equal(firstCell("=NMF({1,2,3}, 2)", []), "#NUM!");
+    assert.equal(firstCell('=NMF({1,2;3,1}, 1, "h")', []), "#VALUE!");
+    assert.equal(firstCell("=NMF({1,2;3,#N/A}, 1)", []), "#N/A");
+  });
+
+  it("leaves out a row holding a blank or text, answering it blank", () => {
+    const rows: StoredCellValue[][] = [
+      [1, 2],
+      ["", 3],
+      [3, 1],
+      [2, 2],
+    ];
+    const answer = exactSpill("=NMF(S!A1:B4, 1)", rows, 4, 1);
+    assert.equal(answer[1]?.[0], "");
+    assert.ok([0, 2, 3].every((row) => typeof answer[row]?.[0] === "number"));
+  });
+
+  it("answers an all-zero table with zero factors, and a rank-one table's second component as zeros", () => {
+    assert.deepEqual(exactSpill("=NMF({0,0;0,0;0,0}, 2)", [], 3, 2), [
+      [0, 0],
+      [0, 0],
+      [0, 0],
+    ]);
+    expectClose(
+      exactSpill('=NMF({1,2;2,4;3,6}, 2, "components")', [], 2, 2),
+      [
+        [1.2935687276168022, 2.5871374552336044],
+        [0, 0],
+      ],
+      REFERENCE_TOLERANCE,
+      "rank one",
+    );
+  });
+
+  it("breaks a symmetric table's tie between sections as scikit-learn's strict comparison takes an exact one", () => {
+    expectClose(
+      exactSpill("=NMF(S!A1:C3, 2)", TABLE, 3, 2),
+      [
+        [0.3282911450991011, 1.0427251009906067],
+        [0.13798291442829377, 1.6737472401926958],
+        [1.681275709649832, 0.0011275388357673605],
+      ],
+      REFERENCE_TOLERANCE,
+      "symmetric table",
+    );
+  });
+});
+
+const POWER_SHIFT = 300;
+
+describe("NMF near the edges of double precision", () => {
+  it("answers a table scaled by 2^300 with factors scaled by 2^150 exactly, and its error by 2^300", () => {
+    const rows = [
+      [1, 2],
+      [3, 1],
+    ];
+    const scaled = rows.map((row) => row.map((value) => value * 2 ** POWER_SHIFT));
+    const plain = numbersOf(exactSpill("=NMF(S!A1:B2, 1)", rows, 2, 1));
+    assert.deepEqual(
+      numbersOf(exactSpill("=NMF(S!A1:B2, 1)", scaled, 2, 1)),
+      plain.map((row) => row.map((value) => value * 2 ** (POWER_SHIFT / 2))),
+    );
+    const error = Number(firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', rows));
+    assert.equal(firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', scaled), error * 2 ** POWER_SHIFT);
+  });
+
+  it("answers 1E200 entries without overflowing, where scikit-learn's error overflows", () => {
+    expectClose(
+      exactSpill('=NMF({1E200,2E200;3E200,1E200}, 1, "components")', [], 1, 2),
+      [[1.6180339887498955e100, 1.0000000000000002e100]],
+      REFERENCE_TOLERANCE,
+      "1E200",
+    );
+    const error = firstCell('=NMF({1E200,2E200;3E200,1E200}, 1, "reconstruction_error")', []);
+    assert.ok(typeof error === "number" && Number.isFinite(error) && error > 1e199, String(error));
+  });
+
+  it("answers 1E-200 entries with zero factors, as scikit-learn's start floor of 1E-6 leaves them, and the table's own norm as the error", () => {
+    assert.deepEqual(exactSpill('=NMF({1E-200,2E-200;3E-200,1E-200}, 1, "components")', [], 1, 2), [[0, 0]]);
+    const error = Number(firstCell('=NMF({1E-200,2E-200;3E-200,1E-200}, 1, "reconstruction_error")', []));
+    assert.ok(Math.abs(error / (Math.sqrt(15) * 1e-200) - 1) <= PROPERTY_TOLERANCE, String(error));
+  });
+});
+
+const baseSeed = Number(process.env["CCA_NMF_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 10;
+const MAX_COLUMNS = 4;
+const EXTRA_ROWS = 10;
+// Generated cells are whole hundredths in [0, 10], shifted to [-5, 5] for CCA's blocks.
+const CELL_RANGE = 10;
+const CELL_STEPS = 100;
+const HALF_RANGE = CELL_RANGE / 2;
+
+const randomTable = (random: Random, rows: number, columns: number, shift: number): number[][] =>
+  Array.from({ length: rows }, () => Array.from({ length: columns }, () => Math.round(random() * CELL_RANGE * CELL_STEPS) / CELL_STEPS - shift));
+const near = (actual: number, expected: number, scale = 1): boolean => Math.abs(actual - expected) <= PROPERTY_TOLERANCE * Math.max(scale, Math.abs(expected));
+
+/** X's columns, then Y's: each Y column a mix of X's plus noise, so the blocks correlate. */
+function randomBlocks(random: Random, rows: number, columns: number, targets: number): number[][] {
+  const x = randomTable(random, rows, columns, HALF_RANGE);
+  const noise = randomTable(random, rows, targets, HALF_RANGE);
+  return x.map((row, r) => [
+    ...row,
+    ...(noise[r] ?? []).map((value, t) => value + row.reduce((sum, entry, c) => sum + entry * ((c + t) % 2 === 0 ? 1 : -1), 0)),
+  ]);
+}
+
+function expectCcaPredictions(sheet: number[][], columns: number, targets: number, count: number): void {
+  const [xRange, yRange] = [rangeAt(0, columns, sheet.length), rangeAt(columns, targets, sheet.length)];
+  const [intercept = [], ...slopes] = numbersOf(spilledBlock(`=CCA(${xRange}, ${yRange}, ${count})`, sheet, columns + 1, targets));
+  const predictions = numbersOf(spilledBlock(`=CCA(${xRange}, ${yRange}, ${count}, "predictions")`, sheet, sheet.length, targets));
+  sheet.forEach((row, r) =>
+    intercept.forEach((base, t) => {
+      const expected = row.slice(0, columns).reduce((sum, value, c) => sum + value * (slopes[c]?.[t] ?? 0), base);
+      assert.ok(near(predictions[r]?.[t] ?? 0, expected), `prediction ${r}, ${t}`);
+    }),
+  );
+  const correlations = numbersOf(spilledBlock(`=CCA(${xRange}, ${yRange}, ${count}, "correlations")`, sheet, 1, count))[0] ?? [];
+  correlations.forEach((value) => assert.ok(Math.abs(value) <= 1, `correlation ${value}`));
+}
+
+/** With one Y column, the canonical correlation is the multiple correlation R: √ of LINEST's R². */
+function expectMultipleCorrelation(sheet: number[][], columns: number): void {
+  const [xRange, yRange] = [rangeAt(0, columns, sheet.length), rangeAt(columns, 1, sheet.length)];
+  const canonical = Number(firstCell(`=CCA(${xRange}, ${yRange}, 1, "correlations")`, sheet));
+  const rSquared = numbersOf(spilledBlock(`=INDEX(LINEST(${yRange}, ${xRange}, TRUE, TRUE), 3, 1)`, sheet, 1, 1))[0]?.[0] ?? 0;
+  assert.ok(near(Math.abs(canonical), Math.sqrt(rSquared)), `${canonical} vs √${rSquared}`);
+}
+
+function expectNmfConsistent(table: number[][], count: number): void {
+  const range = rangeAt(0, table[0]?.length ?? 0, table.length);
+  const weights = numbersOf(spilledBlock(`=NMF(${range}, ${count})`, table, table.length, count));
+  const components = numbersOf(spilledBlock(`=NMF(${range}, ${count}, "components")`, table, count, table[0]?.length ?? 0));
+  [...weights, ...components].flat().forEach((value) => assert.ok(value >= 0, `factor ${value}`));
+  const residual = table.flatMap((row, r) => row.map((value, c) => value - (weights[r] ?? []).reduce((sum, w, k) => sum + w * (components[k]?.[c] ?? 0), 0)));
+  const error = Number(firstCell(`=NMF(${range}, ${count}, "reconstruction_error")`, table));
+  assert.ok(near(error, Math.hypot(...residual), Math.hypot(...table.flat())), `error ${error}`);
+}
+
+describe(`generated tables (seed ${baseSeed}; rerun with CCA_NMF_SEED=${baseSeed})`, () => {
+  it("gives CCA predictions equal to intercept + X·coefficients, and correlations within [-1, 1]", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: TRIALS }).forEach(() => {
+      const [columns, targets] = [between(random, 1, MAX_COLUMNS), between(random, 1, 3)];
+      const sheet = randomBlocks(random, between(random, columns + targets + 2, columns + targets + EXTRA_ROWS), columns, targets);
+      expectCcaPredictions(sheet, columns, targets, between(random, 1, Math.min(columns, targets)));
+    });
+  });
+
+  it("gives one Y column's canonical correlation equal to the multiple correlation R", () => {
+    const random = seededRandom(baseSeed + 1);
+    Array.from({ length: TRIALS }).forEach(() => {
+      const columns = between(random, 1, MAX_COLUMNS);
+      expectMultipleCorrelation(randomBlocks(random, between(random, columns + 3, columns + EXTRA_ROWS), columns, 1), columns);
+    });
+  });
+
+  it("gives NMF factors that are non-negative, and an error equal to the norm of data − W·H", () => {
+    const random = seededRandom(baseSeed + 2);
+    Array.from({ length: TRIALS }).forEach(() => {
+      const [rows, columns] = [between(random, 2, EXTRA_ROWS), between(random, 2, MAX_COLUMNS + 2)];
+      expectNmfConsistent(randomTable(random, rows, columns, 0), between(random, 1, Math.min(rows, columns)));
+    });
+  });
+});
