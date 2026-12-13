@@ -9,7 +9,7 @@ import type { CellCoordinates } from "./cellCoordinates";
 /** The aggregations a pivot's value fields take: the functions Excel's value field settings offer. */
 export const PIVOT_FUNCTIONS = ["SUM", "COUNT", "COUNTA", "AVERAGE", "MAX", "MIN", "PRODUCT", "MEDIAN", "STDEV.S", "STDEV.P", "VAR.S", "VAR.P"] as const;
 
-/** A value field's function: one of the aggregations Excel's value field settings offer, such as `SUM` or `AVERAGE`. */
+/** A value field's aggregation, such as `SUM` or `AVERAGE`. */
 export type PivotFunction = (typeof PIVOT_FUNCTIONS)[number];
 
 /** An item a filter keeps: as a source cell holds it. */

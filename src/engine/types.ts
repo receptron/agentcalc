@@ -191,9 +191,9 @@ export interface DefinedNameSpec {
   name: string;
   /** What it stands for, written as a formula: a reference, a constant or an expression. */
   refersTo: string;
-  /** "workbook" (the default): every sheet's formulas see it; "sheet": only the formulas of the sheet holding it. */
+  /** "workbook" (the default): every sheet's formulas see it by its name; "sheet": the sheet holding it sees it by its name, and other sheets as `Sheet!Name`. */
   scope?: "workbook" | "sheet";
-  /** A note, as Excel's Name Manager keeps one; the calculation does not read it. */
+  /** A note, as Excel's Name Manager keeps one. */
   comment?: string;
 }
 

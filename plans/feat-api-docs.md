@@ -32,7 +32,11 @@ removed or renamed; the breaking clean-ups are listed in #2 as 2.0.0 proposals.
 
 - `yarn add -D typedoc` (0.28, which supports TypeScript 6.0), `typedoc.json`, and `yarn docs`. The site is
   written to `api-docs/`, which is gitignored.
-- Validation: `notExported`, `notDocumented` and `invalidLink` are on, with `treatWarningsAsErrors`.
+- Validation: `notExported`, `notDocumented` and `invalidLink` are on, with `treatWarningsAsErrors`. Nothing public may hide from it:
+  - `requiredToBeDocumented` adds modules and namespaces;
+  - `excludeInternal` and `excludePrivate` are off;
+  - `@hidden` and `@ignore` are not modifier tags, so either one is an unknown tag and fails the build.
+- A comment says what a value is and its main behaviour; it does not enumerate every case of how a value is answered.
   - An undocumented export, an unexported reached type, a dangling `{@link}`, or an unknown tag (TypeDoc's
     TSDoc check) fails the build.
   - No separate TSDoc lint is added; TypeDoc's tag check covers the tags used.
