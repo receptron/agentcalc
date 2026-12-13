@@ -57,6 +57,7 @@ describe("TAYLOR of TANH agrees with the exact recurrence (mpmath 1.3.0)", () =>
         return;
       }
       assert.deepEqual(columnOf(formula), ["#NUM!"]);
+      assert.deepEqual(columnOf(atOrder(formula, firstOverflow)), ["#NUM!"]);
       assertCoefficients(atOrder(formula, firstOverflow - 1), coefficients.slice(0, firstOverflow));
     });
   });
