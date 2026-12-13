@@ -281,6 +281,10 @@ describe("PLS's arguments and rows", () => {
     assert.equal(typeof wide("x_scores"), "number");
   });
 
+  it("answers #NUM! for a column whose spread passes the largest number, rather than dividing it to 0", () => {
+    assert.equal(firstCell('=PLS({-1E200,-1;0,1;1E200,0}, {-1;0;1}, 1, "x_weights")', []), "#NUM!");
+  });
+
   it("divides a constant X column by 1, giving it a coefficient of 0", () => {
     const constant = BLOCKS.map((row) => [row[0] ?? 0, 7, row[2] ?? 0]);
     const [intercept, first, second] = spilledBlock(`=PLS(${X}, ${Y}, 1)`, constant, 3, 1).map((row) => row[0]);

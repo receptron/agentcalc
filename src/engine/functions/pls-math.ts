@@ -189,12 +189,13 @@ interface PlsFit {
 }
 
 /** The components of Y's columns on X's over the same rows: #DIV/0! for fewer than two rows, #NUM! for a count
- *  below 1 or past min(rows, X's columns), a Y residual that vanishes first, or a number past the largest. */
+ *  below 1 or past min(rows, X's columns), a Y residual that vanishes first, or a spread or other number past the largest. */
 function plsFit(xRows: Matrix, yRows: Matrix, count: number): PlsFit | SpreadsheetError {
   if (xRows.length < 2) return DIV_ZERO_ERROR;
   if (count < 1 || count > Math.min(xRows.length, xRows[0]?.length ?? 0)) return NUM_ERROR;
   const xBlock = scaledBlock(transpose(xRows));
   const yBlock = scaledBlock(transpose(yRows));
+  if (![...xBlock.spreads, ...yBlock.spreads].every(Number.isFinite)) return NUM_ERROR;
   const components = plsComponents(xBlock.columns, yBlock.columns, count);
   if (isSpreadsheetErrorValue(components)) return components;
   const finite = finiteOrNum(components.flatMap((component) => Object.values(component)));
