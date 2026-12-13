@@ -254,11 +254,14 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
     });
   });
 
-  it("stays finite where sinh and cosh overflow: a saturated start is ±1 and flat", () => {
+  it("stays finite where sinh and cosh overflow, and keeps the derivatives of a start that rounds to ±1", () => {
     assert.deepEqual(tanhSeries([Math.exp(10), 1, 0, 0]), [1, 0, 0, 0]);
     assert.deepEqual(tanhSeries([-800, 2, 3, 0]), [-1, 0, 0, 0]);
     assert.deepEqual(tanhSeries([Number.POSITIVE_INFINITY, 0, 0]), [1, 0, 0]);
     assert.deepEqual(tanhSeries([]), []);
+    // mpmath at 60 digits: tanh(20 + 1e9·x) = 1 − ε + 1.69934170211663558e-8·x − 16.9934170211663557·x² …
+    assert.ok(near(tanhSeries([20, 1e9, 0]), [1, 1.69934170211663558e-8, -16.9934170211663557]));
+    assert.deepEqual(tanhSeries([1000, 0, 1e308]), [1, 0, 0]);
     assert.ok(tanhSeries([Number.NaN, 1]).every(Number.isNaN));
   });
 

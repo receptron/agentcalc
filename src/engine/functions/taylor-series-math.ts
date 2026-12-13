@@ -98,12 +98,18 @@ export function sineCosine(a: Series, hyperbolic: boolean): { sine: Series; cosi
   return pairs;
 }
 
-/** tanh(a) by t′ = (1 − t²)·a′: t_k = (1/k) Σ j a_j u_{k−j}, u = 1 − t²; finite wherever tanh is, unlike sinh/cosh. */
+/** sech²(x) without forming 1 − tanh²(x), which cancels to 0 once tanh rounds to ±1. */
+const sechSquared = (x: number): number => {
+  const decay = Math.exp(-2 * Math.abs(x));
+  return (4 * decay) / (1 + decay) ** 2;
+};
+
+/** tanh(a) by t′ = u·a′ with u = 1 − t²: t_k = (1/k) Σ j a_j u_{k−j}; finite wherever tanh is, unlike sinh/cosh. */
 export function tanhSeries(a: Series): Series {
   return indices(a.length).reduce<number[]>((tanh, k) => {
     if (k === 0) return [Math.tanh(at(a, 0))];
-    const oneMinusSquare = (m: number): number => (m === 0 ? 1 : 0) - sum(0, m, (i) => at(tanh, i) * at(tanh, m - i));
-    return [...tanh, sum(1, k, (j) => j * at(a, j) * oneMinusSquare(k - j)) / k];
+    const u = (m: number): number => (m === 0 ? sechSquared(at(a, 0)) : -sum(0, m, (i) => at(tanh, i) * at(tanh, m - i)));
+    return [...tanh, sum(1, k, (j) => at(a, j) * u(k - j) * j) / k];
   }, []);
 }
 
