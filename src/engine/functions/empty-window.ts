@@ -1,8 +1,8 @@
 /**
  * What a window with no points (a duration window under min_periods 0, or a resample period with no dates)
- * answers, as pandas does: its sum and count are 0 and every other aggregation NaN. A LAMBDA is still called on
- * one blank cell, the engine's stand-in for pandas' `apply` on an empty window, as a formula has no empty range
- * to give it.
+ * answers: its sum and count are 0 and every other aggregation NaN, as pandas' are (except prod, which pandas
+ * makes 1; PRODUCT is #N/A here with the rest). A LAMBDA is still called on one blank cell, the engine's
+ * stand-in for pandas' `apply` on an empty window, as a formula has no empty range to give it.
  */
 
 import { BLANK_ELEMENT } from "../blankElement";
