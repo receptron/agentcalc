@@ -12,6 +12,8 @@ import {
   type FamilyParameters,
   type FitFamily,
 } from "../../src/engine/functions/distribution-fit-families.ts";
+import { fitDistribution } from "../../src/engine/functions/distribution-fit-math.ts";
+import { simplexMaximum } from "../../src/engine/functions/simplex-fit-math.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { expectAll, formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
@@ -240,6 +242,37 @@ describe("t's log-density", () => {
   it("has no fit for tails no heavier than the normal's, where df would grow without end", () => {
     // scipy 1.18.1's t.fit stops at df ≈ 3.6e10 here, a loglik no higher than the normal limit's.
     assert.equal(spilledBeside('=DIST.FIT(A1:A3, "t")', [[-1], [0], [1]])[0]?.[0], NUM_ERROR.code);
+  });
+});
+
+/** scipy's simplex stops this near the peak it climbs to. */
+const SCIPY_SIMPLEX = 1e-3;
+
+describe("the shaped families' peaks", () => {
+  it("climbs from a start that is 0 up to rounding, which scipy's first step would leave flat", () => {
+    const [x = Number.NaN] = simplexMaximum(([v = 0]) => -((v - 1) ** 2), [[1e-16]]) ?? [];
+    assert.ok(Math.abs(x - 1) < SCIPY_SIMPLEX, `${x}`);
+  });
+
+  it("has no genpareto fit where the likelihood climbs toward c = -1", () => {
+    // scipy 1.18.1's genpareto.fit(x, floc=0) stops at c ≈ -1.55, past -1 where one density grows without bound.
+    assert.equal(fitDistribution([2.1, 6.875109553126851], "genpareto", null), NUM_ERROR);
+  });
+
+  it("takes no t fit from the spike at a value, where the likelihood has no bound", () => {
+    // scipy 1.18.1's t.fit: the normal limit (df ≈ 3e8) for the first, the spike itself (scale ≈ 8e-19) for the second.
+    assert.equal(fitDistribution([35.65581980550506, 35.1, 0.8842032233447814], "t", null), NUM_ERROR);
+    assert.equal(fitDistribution([12.676429694245728, 1.1143002048944655, 1.1], "t", null), NUM_ERROR);
+  });
+
+  it("keeps t's peak that spans the values, as scipy's", () => {
+    const sample = [0.9212532959161729, 60.29463987824233, 12.404642415259158, 0.7, 0.6866140181540692, 11.020355074497147, 4.699999999999999];
+    // scipy 1.18.1: t.fit(sample) and the sum of t.logpdf there.
+    const [scipy, scipyLoglik] = [[0.1820685449784406, 0.695941138545284, 0.01579566177295595], -23.320512201622204];
+    const fit = fitDistribution(sample, "t", null);
+    assert.ok("tuple" in fit);
+    fit.tuple.forEach((value, at) => assert.ok(near(value, scipy[at] ?? Number.NaN, SCIPY_SIMPLEX), `${at}: ${value}`));
+    assert.ok(fit.logLikelihood >= scipyLoglik);
   });
 });
 

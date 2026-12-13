@@ -31,8 +31,8 @@ interface Search {
   unpack: Unpack;
   starts: (data: Standardised, held: number | null) => number[][];
   bounds?: (held: number | null) => Box;
-  /** Where the likelihood has a proper peak; a climb that ends elsewhere does not count. */
-  regular?: (shapes: readonly number[]) => boolean;
+  /** Where the likelihood has a proper peak, given the parameters on the data searched; a climb that ends elsewhere does not count. */
+  regular?: (parameters: FamilyParameters, data: Standardised) => boolean;
   /** Search the data as they are: an end placed on a value must not move off it in the trip back. */
   unstandardised?: boolean;
 }
@@ -79,7 +79,7 @@ const restored = ({ shapes, loc, scale }: FamilyParameters, { centre, spread }: 
 function climbed(search: Search, data: Standardised, held: number | null): FamilyParameters | null {
   const { family, unpack, regular = () => true } = search;
   const likelihood = (v: number[]) => numpySum(data.values.map((u) => logDensity(family, unpack(v, held, data), u)));
-  const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), (v) => regular(unpack(v, held, data).shapes));
+  const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), (v) => regular(unpack(v, held, data), data));
   return best === null ? null : unpack(best, held, data);
 }
 
@@ -116,7 +116,26 @@ function tStarts(data: Standardised): number[][] {
   ]);
 }
 
-const t: Search = { family: "t", unpack: locScaleVector(Math.exp), starts: locStarts(tStarts) };
+/** The smallest gap between two different values. */
+function smallestGap(values: number[]): number {
+  const sorted = values.toSorted((a, b) => a - b);
+  return sorted.slice(1).reduce((least, x, at) => {
+    const gap = x - (sorted[at] ?? x);
+    return gap > 0 ? Math.min(least, gap) : least;
+  }, Infinity);
+}
+
+/** At a scale this far below every gap between values, a value's density no longer feels the others. */
+const SPIKE_SHARE = 1e-6;
+
+/** t's likelihood has no maximum: loc on a value and the scale and df shrinking together raise it without
+ *  bound. A climb that ends there has fallen into that spike; only a peak at a scale that spans values counts. */
+const t: Search = {
+  family: "t",
+  unpack: locScaleVector(Math.exp),
+  starts: locStarts(tStarts),
+  regular: ({ scale }, { values }) => scale >= SPIKE_SHARE * smallestGap(values),
+};
 
 const sampleLoglik = (family: FitFamily, parameters: FamilyParameters, values: number[]): number =>
   numpySum(values.map((x) => logDensity(family, parameters, x)));
@@ -128,8 +147,8 @@ function normalLimit(values: number[], loc: number | null): number {
   return sampleLoglik("norm", { shapes: [], loc: centre, scale }, values);
 }
 
-/** t's likelihood falls to −∞ as df → 0 and rises to the normal's as df → ∞, so it has a maximum at a
- *  finite df only where one beats that limit; else the climb has run toward the normal and the fit is #NUM!. */
+/** As df → ∞ t's likelihood rises to the normal's; a peak no higher than that limit is the climb running
+ *  toward the normal, not a peak at a finite df, and the fit is #NUM!. */
 const tFit: Fitter = (values, loc) => {
   const peak = searched(t)(values, loc);
   if (peak === null) return null;
@@ -163,7 +182,7 @@ const genextreme: Search = {
   family: "genextreme",
   unpack: locScaleVector(ownShape),
   starts: locStarts(() => EXTREME_START_SHAPES.map((c) => [c, -EULER_GAMMA * GUMBEL_SCALE, Math.log(GUMBEL_SCALE)])),
-  regular: ([c = Number.NaN]) => c <= UNBOUNDED_SHAPE,
+  regular: ({ shapes: [c = Number.NaN] }) => c <= UNBOUNDED_SHAPE,
 };
 
 /** genpareto's starts: the excesses over loc have mean scale / (1 − c) on standardised data. */
@@ -176,7 +195,7 @@ const genpareto: Search = {
   family: "genpareto",
   unpack: locScaleVector(ownShape),
   starts: locStarts(genparetoStarts),
-  regular: ([c = Number.NaN]) => c >= -UNBOUNDED_SHAPE,
+  regular: ({ shapes: [c = Number.NaN] }) => c >= -UNBOUNDED_SHAPE,
 };
 
 /** truncnorm's a and b put at the smallest and largest value for the loc and scale searched. */
