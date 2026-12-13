@@ -50,6 +50,22 @@ jobs:
           name: npm-package
           path: "*.tgz"
 
+  docs:
+    name: API docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+          cache: yarn
+      - run: yarn install --frozen-lockfile --network-timeout 120000
+      # TypeDoc treats warnings as errors: an undocumented export or an unexported type fails here.
+      - run: yarn run docs
+
   test:
     name: Test (${{ matrix.os }}, shard ${{ matrix.shard }})
     runs-on: ${{ matrix.os }}

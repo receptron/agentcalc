@@ -8,12 +8,14 @@ removed or renamed; the breaking clean-ups are listed in #2 as 2.0.0 proposals.
 ## Exports
 
 - Every type a published signature reaches is exported from the root as a type-only export. The set is
-  closed by TypeDoc's `validation.notExported`: export what it reports, rerun, repeat until it reports nothing.
-- `CellRef` and `SparklineNumberKey` gain `export` in their own modules, the only change outside the entries.
-- Two constants stay unexported: `SPARKLINE_COLOR_KEYS` and `SPARKLINE_NUMBER_KEYS`, which the key types are
-  written from (`(typeof X)[number]`).
+  closed by TypeDoc's `validation.notExported` and by the API report's "reached and not exported" section:
+  TypeDoc inlines an alias written as `(typeof X)[number]` and does not report it, the report does.
+- `CellRef`, `SparklineChartType` and `SparklineNumberKey` gain `export` in their own modules, the only
+  change outside the entries besides doc comments.
+- The constants the union aliases are written from stay unexported: `DATE_GROUPS`, `PIVOT_FUNCTIONS`,
+  `SHOW_VALUES_AS`, `SPARKLINE_CHART_TYPES`, `SPARKLINE_COLOR_KEYS` and `SPARKLINE_NUMBER_KEYS`.
   - Exporting them would add runtime values to the 1.x surface just to make a doc link resolve.
-  - They are listed in `intentionallyNotExported`, and the key types' comments list the keys.
+  - They are listed in `intentionallyNotExported`, and the aliases' comments name their members.
 - `docs/engine.api.md` is regenerated with `yarn api:report`. The diff shows only added names.
 
 ## Doc comments
@@ -52,7 +54,8 @@ removed or renamed; the breaking clean-ups are listed in #2 as 2.0.0 proposals.
 - Clean install (`rm -rf node_modules && yarn install --frozen-lockfile`), then `yarn docs` with no warning.
 - Open the built site and check that the index, both module pages, `calculateWorkbook`, `SheetData` and
   `CalculatedSheet` render and that their type links resolve.
-- Break the rule to check the gate catches it: remove one doc comment and one type export; `yarn docs` must fail on each.
+- Break the rule to check the gate catches it: remove a doc comment, unexport a reached type, add a dangling
+  link, misspell a tag; `yarn docs` must fail on each.
 - The usual checks: format, lint, typecheck, build, tests, `test:dist`.
 
 No npm release: doc comments and type-only exports change nothing at run time.

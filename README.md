@@ -56,6 +56,7 @@ functions.dispose();
 
 ## Documentation
 
+- [API reference](https://receptron.github.io/agentcalc/): every export of `agentcalc` and `agentcalc/custom-functions`, with examples, built from the source by `yarn docs`.
 - [docs/engine.md](docs/engine.md): the entry points and how to call the engine.
 - [docs/functions.md](docs/functions.md): every function a formula may call, by category, and how each reads its arguments.
 - [docs/engine.api.md](docs/engine.api.md): the public API, name by name, with types.
@@ -76,6 +77,7 @@ yarn build        # dist: ESM, CommonJS and declarations
 yarn test         # the engine suite
 yarn test:dist    # the built entries, imported by package name (after yarn build)
 yarn api:report   # rewrite docs/engine.api.md after a deliberate API change
+yarn docs         # the API reference in api-docs/; a missing doc comment fails it
 ```
 
 The expected answers come from the software each function follows. The scripts under `tests/tools` write the reference fixtures from pandas, scipy, statsmodels and other Python libraries, and the Excel answers come from workbooks Excel itself calculated (see THIRD_PARTY_NOTICES).
