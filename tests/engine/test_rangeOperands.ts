@@ -77,19 +77,27 @@ describe("rangeOperands: what each operand is", () => {
     ["-A1:B2", ["A1=reference : B2=reference"]],
     ["(A1:B2", ["A1=reference : B2=reference"]],
   ];
-  cases.forEach(([text, chains]) => it(`${text}`, () => assert.deepEqual(chainsOf(text), chains)));
+  cases.forEach(([text, chains]) => {
+    it(`${text}`, () => assert.deepEqual(chainsOf(text), chains));
+  });
 });
 
 describe("rangeOperands: text holding no readable range chain", () => {
   const none: readonly string[] = ["", ":", "A1:", ":A1", "::", "A1)):B2", '"A1:5"', "'a:b'!A1", "A1+B2", "5", "A1:)", "(:A1)"];
-  none.forEach((text) => it(`${JSON.stringify(text)} has none`, () => assert.deepEqual(chainsOf(text), [])));
+  none.forEach((text) => {
+    it(`${JSON.stringify(text)} has none`, () => assert.deepEqual(chainsOf(text), []));
+  });
 });
 
 describe("wholeReference and isRangeWithNonReference", () => {
   const references: readonly string[] = ["A1", " A1 ", "A1:B2", "(A1)", "(A1:B2)", "Sheet2!A1:B2", "Sheet1:Sheet3!A1", "1:3", "A:A", "A1:B2:C3"];
-  references.forEach((text) => it(`${JSON.stringify(text)} is a whole reference`, () => assert.notEqual(wholeReference(formulaTokens(text)), null)));
+  references.forEach((text) => {
+    it(`${JSON.stringify(text)} is a whole reference`, () => assert.notEqual(wholeReference(formulaTokens(text)), null));
+  });
   const others: readonly string[] = ["", "5", "A", "A1:5", "IF(TRUE,A1):B2", "(A1,B1)", "A1+B2", "A1:B2 B1", "SUM(A1:B2)", "XFE1"];
-  others.forEach((text) => it(`${JSON.stringify(text)} is no whole reference`, () => assert.equal(wholeReference(formulaTokens(text)), null)));
+  others.forEach((text) => {
+    it(`${JSON.stringify(text)} is no whole reference`, () => assert.equal(wholeReference(formulaTokens(text)), null));
+  });
   const withNonReference: readonly (readonly [string, boolean])[] = [
     ["A1:5", true],
     ["IF(TRUE,5):B2", true],
@@ -102,9 +110,9 @@ describe("wholeReference and isRangeWithNonReference", () => {
     ["SUM(A1:5)", false],
     ["A1:B2*2", false],
   ];
-  withNonReference.forEach(([text, expected]) =>
-    it(`${text} is ${expected ? "" : "not "}a range with a non-reference`, () => assert.equal(isRangeWithNonReference(formulaTokens(text)), expected)),
-  );
+  withNonReference.forEach(([text, expected]) => {
+    it(`${text} is ${expected ? "" : "not "}a range with a non-reference`, () => assert.equal(isRangeWithNonReference(formulaTokens(text)), expected));
+  });
 });
 
 describe("readsAsRange (NPV, IRR, MIRR) and isCellReferenceArgument (aggregates)", () => {
@@ -121,7 +129,9 @@ describe("readsAsRange (NPV, IRR, MIRR) and isCellReferenceArgument (aggregates)
     ["C3:B3:(5)", false],
     ["5", false],
   ];
-  ranges.forEach(([arg, expected]) => it(`${arg} ${expected ? "is" : "is not"} read as a range`, () => assert.equal(readsAsRange(arg), expected)));
+  ranges.forEach(([arg, expected]) => {
+    it(`${arg} ${expected ? "is" : "is not"} read as a range`, () => assert.equal(readsAsRange(arg), expected));
+  });
   const cellArguments: readonly (readonly [string, boolean])[] = [
     ["A1:B2", true],
     ["Data!A1:B3", true],
@@ -130,9 +140,9 @@ describe("readsAsRange (NPV, IRR, MIRR) and isCellReferenceArgument (aggregates)
     ["1:Sheet2!B2", false],
     ["IF(TRUE,5):Sheet2!B2", false],
   ];
-  cellArguments.forEach(([arg, expected]) =>
-    it(`${arg} ${expected ? "is" : "is not"} a cell reference argument`, () => assert.equal(isCellReferenceArgument(arg), expected)),
-  );
+  cellArguments.forEach(([arg, expected]) => {
+    it(`${arg} ${expected ? "is" : "is not"} a cell reference argument`, () => assert.equal(isCellReferenceArgument(arg), expected));
+  });
 });
 
 /** A sheet of numbers in A1:C3 (A1 negative, so IRR has a root), Sheet2 the same times ten. */

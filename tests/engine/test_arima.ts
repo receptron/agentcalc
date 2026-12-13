@@ -372,11 +372,11 @@ describe("ARIMA's argument rules", () => {
     [`=ARIMA.FILTER(${Y}, {0,0,0}, {1}, , 100000000)`, "#NUM!"],
     [`=STATESPACE.LEVEL(${Y}, , "forecast", 100000000)`, "#NUM!"],
   ];
-  cases.forEach(([formula, expected]) =>
+  cases.forEach(([formula, expected]) => {
     it(`${formula} is ${expected}`, () => {
       assert.equal(String(answerOf(formula)), expected);
-    }),
-  );
+    });
+  });
 
   it("takes a horizon from 1 to 10000 steps, truncated, and refuses one outside", () => {
     assert.deepEqual([1, 2.9, 10_000, 10_000.5].map(horizonOf), [1, 2, 10_000, 10_000]);

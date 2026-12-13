@@ -40,7 +40,9 @@ export function answer(placed: Placed, formula: string, at = "Z1"): CellValue {
 
 /** One test per `untouched` formula, and one over `count` generated formulas, that `rewrite` leaves each as written. */
 export function itLeavesAsWritten(rewrite: (formula: string) => string, untouched: readonly string[], seed: number, count: number): void {
-  untouched.forEach((written) => it(`${JSON.stringify(written)} is left as written`, () => assert.equal(rewrite(written), written)));
+  untouched.forEach((written) => {
+    it(`${JSON.stringify(written)} is left as written`, () => assert.equal(rewrite(written), written));
+  });
   it(`leaves every generated formula without one as written (seed ${seed})`, () => {
     const random = seededRandom(seed);
     Array.from({ length: count }, () => expression(random)).forEach((formula) => assert.equal(rewrite(formula), formula, formula));

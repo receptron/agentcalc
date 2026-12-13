@@ -243,11 +243,11 @@ describe("the argument rules", () => {
     assert.equal(spillOf(`=VECTOR.AUTOREG(${D}, 1, , 2.9, "forecast")`, { D: POINTS }).length, 3);
   });
 
-  rules.forEach(([formula, expected]) =>
+  rules.forEach(([formula, expected]) => {
     it(`${formula} is ${expected}`, () => {
       assert.equal(String(answerOf(formula)), expected);
-    }),
-  );
+    });
+  });
 
   it("reads a blank or text inside the data as #VALUE! and passes an error cell through", () => {
     const withBlank = POINTS.map((row, i): StoredCellValue[] => (i === 5 ? [row[0] ?? 0, ""] : row));

@@ -42,7 +42,7 @@ A cell is a number, text, `true`/`false` or `null`; text starting with `=` is a 
 | `evaluate_formula` | `formula`; optional context `cells` (one sheet) or `sheets`; optional `sheet` and `at` | `value` (a single value, or the rows of a spilled array), `at`, `sheet`, `spilled`, `truncated`, and the engine's `message` when the formula failed |
 | `calculate_sheet` | `sheets`: each `{ name, cells }` | per sheet, every given cell's value and every spilled cell, and the engine's `errors` by cell; `truncated` |
 | `list_functions` | optional `category` and `query` (part of a name), in any case | function names by category, and `total` |
-| `describe_function` | `name` | its canonical name, category and a link to its documentation; an unknown name is an error listing close names |
+| `describe_function` | `name` | its canonical name, `category`, `minArgs` and `maxArgs` (`null`: no upper bound), a one-line `description` and a link to its documentation; an unknown name is an error listing close names |
 
 ```jsonc
 // evaluate_formula
@@ -57,7 +57,7 @@ A cell is a number, text, `true`/`false` or `null`; text starting with `=` is a 
 
 `evaluate_formula` puts the formula in the cell one row below and one column right of its context (or at `at`), so `=SUM(A:A)` over a context in column A is not circular and a spill has room. `ROW()` and `COLUMN()` answer that cell.
 
-`describe_function` answers a function's category and documentation link, not its arguments: agentcalc's public API does not publish signatures or descriptions yet. [functions.md](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) describes every function.
+`describe_function` answers agentcalc's own `describeFunction(name)`. The argument counts are bounds: between them a function may take its arguments in groups, as COUNTIFS and IFS take pairs. [functions.md](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) describes every function.
 
 ### Limits
 
