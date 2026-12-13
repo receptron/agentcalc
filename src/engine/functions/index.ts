@@ -63,6 +63,7 @@ import "./hypothesis-tests";
 import "./normality-tests";
 import "./correlation-tests";
 import "./group-tests";
+import "./posthoc-tests";
 import "./tost";
 import "./anova";
 import "./repeated-measures";

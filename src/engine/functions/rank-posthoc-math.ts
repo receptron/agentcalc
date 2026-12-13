@@ -1,0 +1,103 @@
+/**
+ * DUNN.TEST's and CONOVER.TEST's rules: the rank-based follow-ups of a Kruskal-Wallis test, as
+ * scikit-posthocs' posthoc_dunn (z over the pooled average ranks, with Glantz's tie term) and
+ * posthoc_conover (t on n − k degrees of freedom, with Conover's tie correction) compute them, each
+ * pair's p value adjusted over the pairs as PADJUST adjusts them when a method is named. Pure.
+ */
+
+import { DIV_ZERO_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
+import { normalUpperTail, studentUpperTail } from "./distribution-math";
+import { midRanks, tieTerm } from "./hypothesis-tests-math";
+import { adjustedPValues, type AdjustMethod } from "./padjust-math";
+import { pairsOf } from "./tukey-hsd-math";
+
+const MIN_GROUPS = 2;
+// The variance of a rank among n is n(n + 1)/12, and of a Kruskal-Wallis sum 12/(n(n + 1)) scales it.
+const RANK_VARIANCE_DIVISOR = 12;
+const DUNN_HEADER: CellValue[] = ["group1", "group2", "diff", "z", "pval"];
+const CONOVER_HEADER: CellValue[] = ["group1", "group2", "diff", "t", "pval"];
+
+/** The pooled ranks, split back into their groups, with n, k and the tie term Σ(t³ − t). */
+interface PooledRanks {
+  groups: number[][];
+  n: number;
+  k: number;
+  ties: number;
+}
+
+function pooledRanks(samples: readonly number[][]): PooledRanks {
+  const { ranks, tieSizes } = midRanks(samples.flat());
+  const starts = samples.map((_, index) => samples.slice(0, index).reduce((count, group) => count + group.length, 0));
+  const groups = samples.map((group, index) => ranks.slice(starts[index], (starts[index] ?? 0) + group.length));
+  return { groups, n: ranks.length, k: samples.length, ties: tieTerm(tieSizes) };
+}
+
+const total = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
+const meanOf = (values: readonly number[]): number => total(values) / values.length;
+
+/** One statistic per pair: the mean rank of group i less group j's, and what that difference is divided by. */
+interface PairStatistic {
+  pair: [number, number];
+  diff: number;
+  statistic: number;
+}
+
+function pairStatistics(ranked: PooledRanks, scale: number): PairStatistic[] {
+  const means = ranked.groups.map(meanOf);
+  return pairsOf(ranked.k).map(([i, j]) => {
+    const [first = [], second = []] = [ranked.groups[i], ranked.groups[j]];
+    const diff = (means[i] ?? 0) - (means[j] ?? 0);
+    return { pair: [i, j], diff, statistic: diff / Math.sqrt(scale * (1 / first.length + 1 / second.length)) };
+  });
+}
+
+/** The table: a header, then each pair's groups, difference, statistic and (adjusted) p value. */
+function pairTable(header: CellValue[], statistics: PairStatistic[], pValues: number[], method: AdjustMethod | null): CellValue[][] {
+  const adjusted = method === null ? pValues : adjustedPValues(pValues, method);
+  return [header, ...statistics.map(({ pair: [i, j], diff, statistic }, index) => [i + 1, j + 1, diff, statistic, adjusted[index] ?? 0])];
+}
+
+const tooFew = (samples: readonly number[][]): boolean => samples.length < MIN_GROUPS || samples.some((group) => group.length === 0);
+
+/** DUNN.TEST: z = (R̄ᵢ − R̄ⱼ) / √((n(n + 1)/12 − Σ(t³ − t)/(12(n − 1))) · (1/nᵢ + 1/nⱼ)), two-sided
+ *  normal p. Fewer than two groups, an empty group, or every value tied: #DIV/0!. */
+export function dunn(samples: number[][], method: AdjustMethod | null): CellValue[][] | SpreadsheetError {
+  if (tooFew(samples)) return DIV_ZERO_ERROR;
+  const ranked = pooledRanks(samples);
+  const { n, ties } = ranked;
+  const scale = (n * (n + 1)) / RANK_VARIANCE_DIVISOR - ties / (RANK_VARIANCE_DIVISOR * (n - 1));
+  if (!(scale > 0)) return DIV_ZERO_ERROR;
+  const statistics = pairStatistics(ranked, scale);
+  return pairTable(
+    DUNN_HEADER,
+    statistics,
+    statistics.map(({ statistic }) => 2 * normalUpperTail(Math.abs(statistic))),
+    method,
+  );
+}
+
+/** Conover's S² and the factor (n − 1 − H/C)/(n − k) a pair's variance takes, C being the tie correction. */
+function conoverScale({ groups, n, k, ties }: PooledRanks): number {
+  const correction = Math.min(1, 1 - ties / (n ** 3 - n));
+  const h = (RANK_VARIANCE_DIVISOR / (n * (n + 1))) * total(groups.map((group) => total(group) ** 2 / group.length)) - 3 * (n + 1);
+  const squares = total(groups.flat().map((rank) => rank * rank));
+  const spread = correction === 1 ? (n * (n + 1)) / RANK_VARIANCE_DIVISOR : (squares - (n * (n + 1) ** 2) / 4) / (n - 1);
+  return (spread * (n - 1 - h / correction)) / (n - k);
+}
+
+/** CONOVER.TEST: t = (R̄ᵢ − R̄ⱼ) / √(S² · (1/nᵢ + 1/nⱼ) · (n − 1 − H/C)/(n − k)) on n − k degrees of freedom,
+ *  two-sided. Fewer than two groups, an empty group, no more values than groups, or every value tied: #DIV/0!. */
+export function conover(samples: number[][], method: AdjustMethod | null): CellValue[][] | SpreadsheetError {
+  if (tooFew(samples)) return DIV_ZERO_ERROR;
+  const ranked = pooledRanks(samples);
+  const scale = conoverScale(ranked);
+  if (!(scale > 0) || !Number.isFinite(scale)) return DIV_ZERO_ERROR;
+  const statistics = pairStatistics(ranked, scale);
+  return pairTable(
+    CONOVER_HEADER,
+    statistics,
+    statistics.map(({ statistic }) => 2 * studentUpperTail(Math.abs(statistic), ranked.n - ranked.k)),
+    method,
+  );
+}
