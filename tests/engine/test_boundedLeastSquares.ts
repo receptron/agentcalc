@@ -91,9 +91,12 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
   });
 
   it("solve a column of tiny scale as any other, as scipy's nnls does", () => {
-    // Its gradient, 1E-16, is below a tolerance taken from the unscaled columns, so the solver must not use one.
-    assert.deepEqual(spilled("=NNLS({1,0;0,1E-16}, {0;1})"), [0, 1e16, 0]);
-    assert.deepEqual(spilled("=LSQ.LINEAR({1,0;0,1E-16}, {0;1}, 0)"), [0, 1e16, 0]);
+    // Its gradient, 1E-16, is below a tolerance taken from the unscaled columns, so the solver must not use one. The
+    // residual is not quite 0: the double nearest 1E-16 times 1E16 is not exactly 1.
+    ["=NNLS({1,0;0,1E-16}, {0;1})", "=LSQ.LINEAR({1,0;0,1E-16}, {0;1}, 0)"].forEach((formula) => {
+      const [x1, x2, residual] = spilled(formula);
+      assert.ok(x1 === 0 && x2 === 1e16 && near(residual, 0), `${formula}: ${String(x1)} ${String(x2)} ${String(residual)}`);
+    });
   });
 
   it("take the free solution itself when it lies in the box, not a step that rounds to it", () => {
@@ -104,8 +107,10 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
 
   it("free a variable whose gradient is small only because b is small", () => {
     const [x, residual] = spilled("=NNLS(1E-30, 1E-16)");
-    assert.ok(near(x ?? 0, 1e14) && residual === 0, `${String(x)} ${String(residual)}`);
-    assert.deepEqual(boundedLeastSquares([[1e20]], [1e-16], [0], [Infinity]), { x: [1e-36], residualNorm: 0 });
+    assert.ok(near(x ?? 0, 1e14) && near(residual, 0), `${String(x)} ${String(residual)}`);
+    // The residual left is the rounding of x, a share of b near ε.
+    const fit = boundedLeastSquares([[1e20]], [1e-16], [0], [Infinity]);
+    assert.ok(!isSpreadsheetErrorValue(fit) && fit.x[0] === 1e-36 && fit.residualNorm <= Number.EPSILON * 1e-16, JSON.stringify(fit));
   });
 
   it("solve columns near the top of the number range, and answer #NUM! when A·x itself leaves it", () => {
@@ -141,7 +146,7 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
 
   it("keep a direction the SVD holds to numpy lstsq's cut-off", () => {
     const [x1, x2, residual] = spilled("=NNLS({1,-1;0,2E-15}, {0;1})");
-    assert.ok(near(x1 ?? 0, 5e14) && near(x2 ?? 0, 5e14) && residual === 0, `${String(x1)} ${String(x2)} ${String(residual)}`);
+    assert.ok(near(x1 ?? 0, 5e14) && near(x2 ?? 0, 5e14) && near(residual, 0), `${String(x1)} ${String(x2)} ${String(residual)}`);
   });
 
   it("solve a b near the top of the number range, and a bound near the bottom, in the caller's units", () => {
@@ -151,11 +156,31 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
   });
 
   it("keep a coupling the SVD's rotations would round away", () => {
-    assert.deepEqual(spilled("=NNLS({1,0;-1E-16,1}, {1E16;0})"), [1e16, 1, 0]);
+    const [x1, x2, residual] = spilled("=NNLS({1,0;-1E-16,1}, {1E16;0})");
+    assert.ok(x1 === 1e16 && x2 === 1 && near(residual, 0), `${String(x1)} ${String(x2)} ${String(residual)}`);
   });
 
   it("sum a residual whose terms cancel without losing the small one", () => {
     assert.deepEqual(spilled("=LSQ.LINEAR({1,1,-1}, 1, {1E20,0,1E20})"), [1e20, 1, 1e20, 0]);
+  });
+
+  it("free a bound whose gradient would overflow or underflow in the caller's units", () => {
+    assert.deepEqual(spilled("=LSQ.LINEAR(1E200, 2E200, 1, 3)"), [2, 0]);
+    assert.deepEqual(spilled("=LSQ.LINEAR(1E-200, 2E-200, 1, 3)"), [2, 0]);
+  });
+
+  it("free a bound whose gradient is small beside terms that cancel", () => {
+    // At x = (1E20, 1, 1E20) the gradient on the middle variable is exactly −1, under terms of 1E20.
+    assert.deepEqual(spilled("=LSQ.LINEAR({1,1,-1}, 2, {1E20,1,1E20})"), [1e20, 2, 1e20, 0]);
+  });
+
+  it("answer the same equations the same in any row order", () => {
+    assert.deepEqual(spilled("=NNLS({0,1;1,0}, {1E20;1})"), [1, 1e20, 0]);
+    assert.deepEqual(spilled("=NNLS({1,0;0,1}, {1;1E20})"), [1, 1e20, 0]);
+  });
+
+  it("keep a component of b far below its largest", () => {
+    assert.deepEqual(spilled("=LSQ.LINEAR({1E200,0;0,1E-200}, {1E200;1E-200})"), [1, 1, 0]);
   });
 
   it("solve a row too wide to spread into one call", () => {

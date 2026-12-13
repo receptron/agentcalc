@@ -10,7 +10,8 @@ Run: uv run tests/tools/generate_bounded_least_squares_reference.py
 Each case is a formula with array arguments, scipy's residual norm ‖A·x − b‖ (nnls's rnorm; lsq_linear's cost is
 half its square) and x. With A of full column rank the minimiser is unique and x is pinned; otherwise only the
 residual is, since nnls and bvls may pick different minimisers of equal residual. Hand-written cases cover a wide A,
-one variable, rank deficiency, one-sided and mixed bounds; generated ones draw A, b and the bounds at random.
+one variable, rank deficiency, one-sided and mixed bounds; generated ones draw A, b and the bounds at random, and
+the last of them make one column an integer combination of the others.
 """
 
 import json
@@ -21,6 +22,7 @@ from scipy.optimize import lsq_linear, nnls
 
 SEED = 20261214
 GENERATED = 60
+DEPENDENT = 20
 MAX_ROWS = 8
 MAX_COLUMNS = 5
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "bounded-least-squares-reference.json"
@@ -89,6 +91,8 @@ def hand_written():
     a = np.array([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]])
     b = np.array([1.0, -1.0, 2.0])
     deficient = np.array([[1.0, 1.0], [1.0, 1.0], [2.0, 2.0]])
+    # 5·a₁ + a₂ + a₃ = 0 exactly, though no two columns are alike.
+    dependent = np.array([[-5.0, 28.0, -3.0], [-2.0, 13.0, -3.0], [-3.0, 13.0, 2.0]])
     return [
         nnls_case("scipy's doc shape", a, b),
         nnls_case("wide", np.array([[1.0, 2.0, 3.0]]), np.array([6.0])),
@@ -99,6 +103,9 @@ def hand_written():
         lsq_case("one variable", np.array([[2.0]]), np.array([3.0]), [0.0], [1.0]),
         lsq_case("rank deficient box", deficient, np.array([1.0, 2.0, 3.0]), [-1.0, -1.0], [1.0, 1.0]),
         lsq_case("upper only", a, np.array([10.0, 20.0, 30.0]), [-np.inf, -np.inf], [1.0, 2.0]),
+        nnls_case("exactly dependent columns", dependent, np.array([1.0, 2.0, 3.0])),
+        nnls_case("exactly dependent columns, last two swapped", dependent[:, [0, 2, 1]], np.array([1.0, 2.0, 3.0])),
+        lsq_case("exactly dependent columns in a box", dependent, np.array([1.0, 2.0, 3.0]), [-1.0, 0.0, 0.0], [1.0, 1.0, 1.0]),
     ]
 
 
@@ -115,8 +122,24 @@ def generated():
     return cases
 
 
+def dependent_generated():
+    """Integer columns, the last an integer combination of the others: exact rank deficiency, not a copy."""
+    cases = []
+    for index in range(DEPENDENT):
+        rows, columns = int(rng.integers(2, MAX_ROWS + 1)), int(rng.integers(2, MAX_COLUMNS + 1))
+        others = rng.integers(-9, 10, size=(rows, columns - 1)).astype(float)
+        weights = rng.integers(-3, 4, size=columns - 1).astype(float)
+        a, b = np.column_stack([others, others @ weights]), coefficients(rows)
+        if index % 2 == 0:
+            cases.append(nnls_case(f"dependent {index}", a, b))
+        else:
+            lower, upper = random_bounds(columns)
+            cases.append(lsq_case(f"dependent {index}", a, b, lower, upper))
+    return cases
+
+
 def main():
-    cases = hand_written() + generated()
+    cases = hand_written() + generated() + dependent_generated()
     OUT.write_text(json.dumps({"source": "scipy 1.18.1 optimize.nnls and optimize.lsq_linear(method='bvls'), numpy 2.5.5", "seed": SEED, "cases": cases}, indent=1) + "\n")
     print(f"wrote {len(cases)} cases to {OUT}")
 

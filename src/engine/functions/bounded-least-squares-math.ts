@@ -4,14 +4,18 @@
  * with two-sided bounds: free the variable whose gradient points furthest into the box, solve the free variables'
  * least squares, step back to the nearest bound while that solution leaves the box, and stop when the gradient at
  * every bound points out of it. Exact up to rounding, where scipy's default trust-region method stops near the optimum.
- * x and the bounds stay in the caller's units; least-squares-solve-math.ts handles the scale of A and b.
+ * x and the bounds stay in the caller's units; the free solve and the gradient shift A's columns, b and the residual
+ * by exact powers of two instead.
  * Pure over numbers.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { scaleExponent } from "./equilibration";
+import { exactResidual } from "./exact-residual-math";
 import { leastSquaresSolution } from "./least-squares-solve-math";
 import { euclidean } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 export interface BoundedFit {
   x: number[];
@@ -30,40 +34,44 @@ interface BoxedProblem {
   b: number[];
   lower: number[];
   upper: number[];
+  /** Each column's scaleExponent, for working its gradient entry near 1. */
+  columnShifts: number[];
 }
 
 /** Outer steps allowed per variable before the search is #NUM!; each step lowers the residual, so this is ample. */
 const STEPS_PER_VARIABLE = 30;
 
-/** Neumaier's compensated sum: terms that cancel, as 1E20 + 1 − 1E20, keep the small one. */
-function compensatedSum(terms: readonly number[]): number {
-  const total = terms.reduce(
-    ({ sum, carry }, term) => {
-      const next = sum + term;
-      const lost = Math.abs(sum) >= Math.abs(term) ? sum - next + term : term - next + sum;
-      return { sum: next, carry: carry + lost };
-    },
-    { sum: 0, carry: 0 },
-  );
-  return total.sum + total.carry;
+const residualOf = ({ a, b }: BoxedProblem, x: number[]): number[] => exactResidual(a, b, x);
+
+interface Gradient {
+  /** −∇½‖A·x − b‖², Aᵀ·(b − A·x), each entry times the same positive power of two as its noise. */
+  descent: number[];
+  /** A bound on the rounding in each descent entry; a descent entry no larger is indistinguishable from 0. */
+  noise: number[];
 }
 
-const residualOf = ({ a, b }: BoxedProblem, x: number[]): number[] =>
-  b.map((value, row) => compensatedSum([value, ...(a[row] ?? []).map((entry, column) => -entry * (x[column] ?? 0))]));
-
-/** −∇½‖A·x − b‖², Aᵀ·(b − A·x), one entry per variable. */
-const descentOf = (problem: BoxedProblem, x: number[]): number[] => {
-  const residual = residualOf(problem, x);
-  return x.map((_, column) => problem.a.reduce((sum, row, at) => sum + (row[column] ?? 0) * (residual[at] ?? 0), 0));
-};
-
-/** A bound on the rounding in each entry of descentOf: max(m, n)·ε·Σᵢ |aᵢⱼ|·(Σₖ |aᵢₖ·xₖ| + |bᵢ|). A gradient entry
- *  no larger is indistinguishable from 0. It scales with b and x, as a fixed tolerance would not. */
-function roundingNoise({ a, b }: BoxedProblem, x: number[]): number[] {
-  // ε is applied to each term before summing, so magnitudes near the top of the number range cannot overflow the sum.
+/** The descent and its rounding bound, worked with column j of A shifted by 2^-columnShifts[j] and the residual by
+ *  its own power of two, so neither overflows nor underflows; the two share each entry's shift, so comparing them
+ *  is unchanged. The residual is exact to about ε·|rᵢ| + ε²·sᵢ with sᵢ = |bᵢ| + Σₖ |aᵢₖ·xₖ|, and the dot product
+ *  adds max(m, n)·ε·Σᵢ |aᵢⱼ·rᵢ|; the bound is max(m, n)·ε·Σᵢ |aᵢⱼ|·(2·|rᵢ| + max(m, n)·ε·sᵢ). */
+function gradientOf(problem: BoxedProblem, x: number[]): Gradient {
+  const { a, b, columnShifts } = problem;
   const factor = Math.max(a.length, x.length) * Number.EPSILON;
-  const rowSize = a.map((row, at) => row.reduce((sum, value, column) => sum + factor * Math.abs(value * (x[column] ?? 0)), factor * Math.abs(b[at] ?? 0)));
-  return x.map((_, column) => a.reduce((sum, row, at) => sum + Math.abs(row[column] ?? 0) * (rowSize[at] ?? 0), 0));
+  const residual = residualOf(problem, x);
+  const residualShift = scaleExponent(residual);
+  const shiftedResidual = residual.map((value) => timesPowerOfTwo(value, -residualShift));
+  // ε is applied to each term before summing, so terms near the top of the number range cannot overflow the sum.
+  const termSizes = a.map((row, at) => row.reduce((sum, value, column) => sum + factor * Math.abs(value * (x[column] ?? 0)), factor * Math.abs(b[at] ?? 0)));
+  const rowNoise = termSizes.map((size, at) => 2 * Math.abs(shiftedResidual[at] ?? 0) + timesPowerOfTwo(size, -residualShift));
+  const columnSum = (column: number, term: (entry: number, row: number) => number): number =>
+    a.reduce((sum, row, at) => {
+      const entry = timesPowerOfTwo(row[column] ?? 0, -(columnShifts[column] ?? 0));
+      return entry === 0 ? sum : sum + term(entry, at);
+    }, 0);
+  return {
+    descent: x.map((_, column) => columnSum(column, (entry, row) => entry * (shiftedResidual[row] ?? 0))),
+    noise: x.map((_, column) => factor * columnSum(column, (entry, row) => Math.abs(entry) * (rowNoise[row] ?? 0))),
+  };
 }
 
 /** Where each variable starts: 0, or the bound nearest it when the box excludes 0. Starting on a distant bound
@@ -152,7 +160,7 @@ function settled(problem: BoxedProblem, start: ActiveSet): ActiveSet | Spreadshe
 
 /** The bound variable whose gradient points furthest into the box, not one in `tried`; −1 when none does. */
 function enteringVariable(problem: BoxedProblem, { x, side }: ActiveSet, tried: Set<number>): number {
-  const [descent, noise] = [descentOf(problem, x), roundingNoise(problem, x)];
+  const { descent, noise } = gradientOf(problem, x);
   const pull = (column: number): number => {
     const place = side[column];
     const into = place === "lower" ? (descent[column] ?? 0) : place === "upper" ? -(descent[column] ?? 0) : 0;
@@ -195,7 +203,8 @@ function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
 export function boundedLeastSquares(a: Matrix, b: number[], lower: number[], upper: number[]): BoundedFit | SpreadsheetError {
   if (lower.some((low, at) => !(low < (upper[at] ?? Number.NaN)))) return NUM_ERROR;
   if (!a.every((row) => row.every(Number.isFinite)) || !b.every(Number.isFinite)) return NUM_ERROR;
-  const problem = { a, b, lower, upper };
+  const columnShifts = lower.map((_, column) => scaleExponent(a.map((row) => row[column] ?? 0)));
+  const problem = { a, b, lower, upper, columnShifts };
   const optimum = optimalSet(problem);
   if (isSpreadsheetErrorValue(optimum)) return optimum;
   const { x } = optimum;

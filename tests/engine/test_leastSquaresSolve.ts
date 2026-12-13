@@ -130,9 +130,50 @@ describe("leastSquaresSolution's edges", () => {
     solved(a, y).forEach((value, column) => assert.ok(near(value, reference[column] ?? Number.NaN, 1), `x${column} ${value}`));
   });
 
-  it("answers the minimum-norm x of a wide system", () => {
+  it("answers the minimum-norm x of a wide system in the shifted columns' units", () => {
     const [x1, x2] = solved([[1, 1]], [1]);
     assert.ok(near(x1 ?? 0, 0.5, 1) && near(x2 ?? 0, 0.5, 1), `${String(x1)} ${String(x2)}`);
+    // The second column is halved, so the norm minimised is that of (x1, 2·x2): x = (0.5, 0.25), not (0.2, 0.4).
+    const [y1, y2] = solved([[1, 2]], [1]);
+    assert.ok(near(y1 ?? 0, 0.5, 1) && near(y2 ?? 0, 0.25, 1), `${String(y1)} ${String(y2)}`);
+  });
+
+  it("judges rank by R's singular values, not its diagonal, for exactly dependent columns", () => {
+    // 5·a₁ + a₂ + a₃ = 0. R's last diagonal entry is rounding, yet above the cut-off times the largest.
+    const a = [
+      [-5, 28, -3],
+      [-2, 13, -3],
+      [-3, 13, 2],
+    ];
+    const y = [1, 2, 3];
+    const x = solved(a, y);
+    const reference = minimumNormSolution(a, y, a.length * Number.EPSILON);
+    assert.ok(Array.isArray(reference));
+    assert.ok(near(norm(residual(a, y, x)), norm(residual(a, y, reference)), norm(y)), `residual ${norm(residual(a, y, x))}`);
+    assert.ok(norm(x) < 1 / Math.sqrt(Number.EPSILON), `x ${JSON.stringify(x)}`);
+  });
+
+  it("refines away what the reflectors or the shift of y lost", () => {
+    assert.deepEqual(
+      solved(
+        [
+          [0, 1],
+          [1, 0],
+        ],
+        [1e20, 1],
+      ),
+      [1, 1e20],
+    );
+    assert.deepEqual(
+      solved(
+        [
+          [1e200, 0],
+          [0, 1e-200],
+        ],
+        [1e200, 1e-200],
+      ),
+      [1, 1],
+    );
   });
 });
 

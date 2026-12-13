@@ -1,18 +1,22 @@
 /**
- * min ‖A·x − y‖, the minimum-norm x when A is rank deficient, for any finite A and y. Each column of A and y itself
- * are first shifted by powers of two (exact) so their largest entries lie in [1, 2): nothing overflows and the rank
- * test does not depend on scale. A tall or square A is reduced by Householder QR, in time linear in its rows; a
- * full-rank R is then solved by back substitution and a rank-deficient one by its SVD. A wide A goes to the SVD
- * directly. The rank cut-off is numpy lstsq's, max(m, n)·ε, tested first on R's diagonal: R's smallest singular value
- * can lie a little below its smallest diagonal entry, so right at the cut-off a direction numpy drops can be kept. Pure.
+ * A minimiser of ‖A·x − y‖ for any finite A and y. Each column of A and y itself are first shifted by powers of two
+ * (exact) so their largest entries lie in [1, 2): nothing overflows and the rank test does not depend on scale. A
+ * tall or square A is reduced by Householder QR, in time linear in its rows. R is solved by back substitution when its
+ * singular values all lie above numpy lstsq's cut-off, max(m, n)·ε of the largest, and otherwise by its SVD with that
+ * cut-off; a wide A goes to the SVD directly. Where A is rank deficient the x is the minimum-norm one in the shifted
+ * columns' units, one minimiser of several. One step of refinement on the exact residual then recovers what rounding
+ * of the reflectors or the shift of y lost. Pure.
  */
 
-import type { SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
+import { exactResidual } from "./exact-residual-math";
 import { qrReduction } from "./factorization-math";
+import { euclidean } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 import { minimumNormSolution } from "./pseudo-inverse-math";
 import { timesPowerOfTwo } from "./scaledNumber";
+import { singularValueDecomposition } from "./svd-math";
 
 /** x with R·x = c for an upper-triangular R whose diagonal has no zero. */
 function backSubstituted(r: Matrix, c: readonly number[]): number[] {
@@ -25,13 +29,45 @@ function backSubstituted(r: Matrix, c: readonly number[]): number[] {
   return x;
 }
 
+/** Whether every singular value of R lies above rcond times the largest. R's diagonal alone can sit well above its
+ *  smallest singular value, as for exactly dependent integer columns, so the diagonal is not trusted for this. */
+function fullRank(r: Matrix, rcond: number): boolean {
+  const svd = singularValueDecomposition(r);
+  if (isSpreadsheetErrorValue(svd)) return false;
+  const largest = svd.values.reduce((most, value) => Math.max(most, value), 0);
+  return svd.values.every((value) => value > rcond * largest);
+}
+
 /** The solution for an A and y already shifted into [1, 2). */
 function scaledSolution(a: Matrix, y: readonly number[], rcond: number): number[] | SpreadsheetError {
   if (a.length < (a[0]?.length ?? 0)) return minimumNormSolution(a, y, rcond);
   const { r, qty } = qrReduction(a, y);
-  const diagonal = r.map((row, at) => Math.abs(row[at] ?? 0));
-  const largest = diagonal.reduce((most, value) => Math.max(most, value), 0);
-  return diagonal.every((value) => value > rcond * largest) ? backSubstituted(r, qty) : minimumNormSolution(r, qty, rcond);
+  return fullRank(r, rcond) ? backSubstituted(r, qty) : minimumNormSolution(r, qty, rcond);
+}
+
+/** One solve of A·x ≈ y through the shifted problem, x back in A's units. */
+function shiftedSolve(a: Matrix, y: readonly number[], columnShifts: readonly number[], rcond: number): number[] | SpreadsheetError {
+  const yShift = scaleExponent(y);
+  const shiftedA = a.map((row) => row.map((value, column) => timesPowerOfTwo(value, -(columnShifts[column] ?? 0))));
+  const shifted = scaledSolution(
+    shiftedA,
+    y.map((value) => timesPowerOfTwo(value, -yShift)),
+    rcond,
+  );
+  if (!Array.isArray(shifted)) return shifted;
+  // A −0 from a zero y is answered as 0.
+  return shifted.map((value, column) => (value === 0 ? 0 : timesPowerOfTwo(value, yShift - (columnShifts[column] ?? 0))));
+}
+
+/** x moved by the solution for its exact residual, when that leaves the residual no larger. */
+function refined(a: Matrix, y: readonly number[], x: number[], columnShifts: readonly number[], rcond: number): number[] {
+  const residual = exactResidual(a, y, x);
+  if (residual.every((value) => value === 0)) return x;
+  const correction = shiftedSolve(a, residual, columnShifts, rcond);
+  if (!Array.isArray(correction)) return x;
+  const moved = x.map((value, column) => value + (correction[column] ?? 0));
+  const [before, after] = [euclidean(residual), euclidean(exactResidual(a, y, moved))];
+  return after <= before ? moved : x;
 }
 
 /** The least-squares x for A (one row per observation) and y, one entry per column of A. */
@@ -39,14 +75,7 @@ export function leastSquaresSolution(a: Matrix, y: readonly number[]): number[] 
   const width = a[0]?.length ?? 0;
   if (width === 0) return [];
   const columnShifts = Array.from({ length: width }, (_, column) => scaleExponent(a.map((row) => row[column] ?? 0)));
-  const yShift = scaleExponent(y);
-  const shiftedA = a.map((row) => row.map((value, column) => timesPowerOfTwo(value, -(columnShifts[column] ?? 0))));
-  const shifted = scaledSolution(
-    shiftedA,
-    y.map((value) => timesPowerOfTwo(value, -yShift)),
-    Math.max(a.length, width) * Number.EPSILON,
-  );
-  if (!Array.isArray(shifted)) return shifted;
-  // A −0 from a zero y is answered as 0.
-  return shifted.map((value, column) => (value === 0 ? 0 : timesPowerOfTwo(value, yShift - (columnShifts[column] ?? 0))));
+  const rcond = Math.max(a.length, width) * Number.EPSILON;
+  const first = shiftedSolve(a, y, columnShifts, rcond);
+  return Array.isArray(first) ? refined(a, y, first, columnShifts, rcond) : first;
 }
