@@ -275,6 +275,35 @@ function sampledWithin(random: Random, low: number, high: number, around: number
   return Math.min(high, Math.max(low, raw));
 }
 
+describe("NNLS and LSQ.LINEAR where one problem spans many orders of magnitude", () => {
+  it("refine a free solution against the whole residual, not the rounded target with the held variables taken out", () => {
+    // b − A·x_held rounds 1E16 + 1 to 1E16; the exact answer is (1E16, 1, 1).
+    assert.deepEqual(spilled("=LSQ.LINEAR({1,-1,1;1,0,0;0,1,0}, {1E16;1E16;1}, {0,1,0})"), [1e16, 1, 1, 0]);
+  });
+
+  it("free a bound whose gradient is exact, however large the terms that cancel", () => {
+    assert.deepEqual(spilled("=LSQ.LINEAR({1,1,-1;1,0,0;0,0,1}, {2;1E40;1E40}, {1E40,1,1E40})"), [1e40, 2, 1e40, 0]);
+  });
+
+  it("report the residual that remains when the optimum is not representable", () => {
+    // 1E30 + 1 is not a double, so no x in the box does better than residual 1; a plain or singly compensated sum says 0.
+    assert.deepEqual(spilled("=LSQ.LINEAR({1,1,-1,-1}, 1, {1E60,1E30,1E30,1E60})"), [1e60, 1e30, 1e30, 1e60, 1]);
+  });
+
+  it("refine until the residual stops falling, leaving no spurious coefficient", () => {
+    assert.deepEqual(spilled("=NNLS({1,0;2,1}, {1E40;2E40})"), [1e40, 0, 0]);
+    assert.deepEqual(spilled("=NNLS({1,0;2,1E-40}, {1;2})"), [1, 0, 0]);
+  });
+
+  it("keep a target entry far below an unrelated large one", () => {
+    assert.deepEqual(spilled("=NNLS({1E-200;0}, {1E-200;1E200})"), [1, 1e200]);
+  });
+
+  it("sum a residual whose partial sums would pass the largest number", () => {
+    assert.deepEqual(spilled("=LSQ.LINEAR({-1,1,1}, 1E308, 9E307)"), [9e307, 1e308, 9e307, 0]);
+  });
+});
+
 describe(`NNLS and LSQ.LINEAR over generated systems (seed ${SEED})`, () => {
   it("stay in the box, meet the gradient conditions, and beat sampled points", () =>
     forTrials(SEED, TRIALS, (random) => {

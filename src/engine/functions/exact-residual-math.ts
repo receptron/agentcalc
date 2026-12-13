@@ -1,8 +1,8 @@
 /**
  * y − A·x to nearly working precision however its terms cancel: each product aᵢₖ·xₖ is split into its rounded value
  * and the exact rounding error (Dekker's product, worked on operands first shifted to near 1 so the split cannot
- * overflow), and the row is summed with Neumaier's compensation. The error left is about ε·|rᵢ| plus ε² times the
- * terms' sizes, where a plain dot product leaves ε times the terms' sizes. Pure.
+ * overflow), and the row is summed exactly (Shewchuk's partials, as Python's math.fsum), so rᵢ is rounded once. A
+ * plain dot product leaves ε times the terms' sizes. Pure.
  */
 
 import type { Matrix } from "./matrix-math";
@@ -11,18 +11,32 @@ import { timesPowerOfTwo } from "./scaledNumber";
 
 // Veltkamp's splitter for doubles, 2^27 + 1: it cuts a 53-bit mantissa into two halves whose products are exact.
 const SPLITTER = 134217729;
+// Terms are shifted down to at most 2^1000 before summing, so no partial sum of them can overflow.
+const SAFE_EXPONENT = 1000;
 
-/** Neumaier's compensated sum: terms that cancel, as 1E20 + 1 − 1E20, keep the small one. */
-export function compensatedSum(terms: readonly number[]): number {
-  const total = terms.reduce(
-    ({ sum, carry }, term) => {
-      const next = sum + term;
-      const lost = Math.abs(sum) >= Math.abs(term) ? sum - next + term : term - next + sum;
-      return { sum: next, carry: carry + lost };
-    },
-    { sum: 0, carry: 0 },
+/** The partials, smallest first and none overlapping, whose exact sum is that of `partials` and `term`. */
+function withTerm(partials: readonly number[], term: number): number[] {
+  const kept: number[] = [];
+  const carried = partials.reduce((running, partial) => {
+    const [big, small] = Math.abs(running) < Math.abs(partial) ? [partial, running] : [running, partial];
+    const high = big + small;
+    const low = small - (high - big);
+    if (low !== 0) kept.push(low);
+    return high;
+  }, term);
+  kept.push(carried);
+  return kept;
+}
+
+/** The sum of `terms` rounded once, however they cancel: 1E60 + 1E30 + 1 − 1E30 − 1E60 is 1. */
+export function exactSum(terms: readonly number[]): number {
+  if (!terms.every(Number.isFinite)) return terms.reduce((sum, term) => sum + term, 0);
+  const shift = Math.max(0, scaleExponent(terms) - SAFE_EXPONENT);
+  const partials = terms.reduce<number[]>((acc, term) => withTerm(acc, timesPowerOfTwo(term, -shift)), []);
+  return timesPowerOfTwo(
+    partials.reduceRight((sum, partial) => sum + partial, 0),
+    shift,
   );
-  return total.sum + total.carry;
 }
 
 function halves(value: number): [number, number] {
@@ -46,7 +60,7 @@ export function exactProduct(u: number, v: number): [number, number] {
 /** y − A·x, one entry per row of A. */
 export const exactResidual = (a: Matrix, y: readonly number[], x: readonly number[]): number[] =>
   y.map((value, row) =>
-    compensatedSum([
+    exactSum([
       value,
       ...(a[row] ?? []).flatMap((entry, column) => {
         const [product, error] = exactProduct(entry, x[column] ?? 0);

@@ -18,25 +18,28 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
     free solution cancel against it.
   - Free the bound variable whose gradient points furthest into the box.
   - Solve the free variables' least squares with `least-squares-solve-math.ts`, a pure module of its own:
-    - each column of A and the target are shifted by powers of two (exact) into [1, 2), so nothing overflows and the
-      rank test does not depend on scale;
+    - each column of A is shifted by a power of two (exact) into [1, 2), and the target only as far as it must to stay
+      within 2^±450, as LAPACK's gelsd scales b: nothing overflows, small entries beside a large one keep their digits,
+      and the rank test does not depend on scale;
     - a tall or square A is reduced by Householder QR without forming Q (`qrReduction` in factorization-math.ts,
       the reflectors MQR uses), in time linear in the rows;
     - R is solved by back substitution when its singular values all lie above numpy lstsq's cut-off, max(m, n)·ε of
       the largest, and otherwise by its SVD, the minimum-norm solution in the shifted columns' units; a wide A goes to
       the SVD directly. R's diagonal is not trusted for rank: exactly dependent integer columns can leave it well
       above the cut-off;
-    - one step of refinement solves again for the exact residual, which recovers what the reflectors' rounding or the
-      shift of the target lost.
+    - refinement solves again for the exact residual while that lowers it, which recovers what the reflectors'
+      rounding or the target's lost. The bounded solver hands it the residual of the whole system, b − A·x with the
+      held variables in, since the target it passes, b − A·x_held, is itself rounded.
   - When that solution lies in the box, take it as it is; otherwise step to the nearest bound and fix each variable
     that meets it exactly on it. Neither a share that rounds to 1 nor x + (z − x) can be trusted to land on z.
-  - Stop when no bound's gradient points in, past a bound on its rounding error. The gradient and that bound are
-    worked with each column and the residual shifted by powers of two, so neither overflows nor underflows.
+  - Stop when no bound's gradient points in, past a bound on its rounding error, 2·max(m, n)·ε·Σᵢ |aᵢⱼ·rᵢ| (the
+    residual is rounded once, so this is all the rounding there is). The gradient and that bound are worked with each
+    column and the residual shifted by powers of two, so neither overflows nor underflows.
   - Lawson and Hanson's test (the freed variable must move into the box) prevents cycling.
   - x and the bounds stay in the caller's units throughout, so no bound can over- or underflow by scaling.
   - Residuals come from `exact-residual-math.ts`: each product split into its rounding and its exact error (Dekker),
-    the row summed with Neumaier's compensation. Terms that cancel keep the small one, and the noise bound can scale
-    with the residual rather than with the terms.
+    the row summed exactly (Shewchuk's partials, as Python's math.fsum) and rounded once. Terms that cancel keep the
+    small one, and the noise bound scales with the residual rather than with the terms.
 - NNLS is the box 0..∞.
 - A and b reuse LINPROG's readers: blank cells are 0, text is #VALUE!, and an error cell is the answer. Bounds are one
   row or one column, read keeping blank cells from a reference or from a call such as TAKE. A blank, "-inf" or a value

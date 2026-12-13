@@ -52,17 +52,14 @@ interface Gradient {
 
 /** The descent and its rounding bound, worked with column j of A shifted by 2^-columnShifts[j] and the residual by
  *  its own power of two, so neither overflows nor underflows; the two share each entry's shift, so comparing them
- *  is unchanged. The residual is exact to about ε·|rᵢ| + ε²·sᵢ with sᵢ = |bᵢ| + Σₖ |aᵢₖ·xₖ|, and the dot product
- *  adds max(m, n)·ε·Σᵢ |aᵢⱼ·rᵢ|; the bound is max(m, n)·ε·Σᵢ |aᵢⱼ|·(2·|rᵢ| + max(m, n)·ε·sᵢ). */
+ *  is unchanged. The residual is rounded once, so however its terms cancel it is off by at most ε·|rᵢ|; the dot
+ *  product adds max(m, n)·ε·Σᵢ |aᵢⱼ·rᵢ|, so the bound is max(m, n)·ε·Σᵢ |aᵢⱼ|·2·|rᵢ|. */
 function gradientOf(problem: BoxedProblem, x: number[]): Gradient {
-  const { a, b, columnShifts } = problem;
+  const { a, columnShifts } = problem;
   const factor = Math.max(a.length, x.length) * Number.EPSILON;
   const residual = residualOf(problem, x);
   const residualShift = scaleExponent(residual);
   const shiftedResidual = residual.map((value) => timesPowerOfTwo(value, -residualShift));
-  // ε is applied to each term before summing, so terms near the top of the number range cannot overflow the sum.
-  const termSizes = a.map((row, at) => row.reduce((sum, value, column) => sum + factor * Math.abs(value * (x[column] ?? 0)), factor * Math.abs(b[at] ?? 0)));
-  const rowNoise = termSizes.map((size, at) => 2 * Math.abs(shiftedResidual[at] ?? 0) + timesPowerOfTwo(size, -residualShift));
   const columnSum = (column: number, term: (entry: number, row: number) => number): number =>
     a.reduce((sum, row, at) => {
       const entry = timesPowerOfTwo(row[column] ?? 0, -(columnShifts[column] ?? 0));
@@ -70,7 +67,7 @@ function gradientOf(problem: BoxedProblem, x: number[]): Gradient {
     }, 0);
   return {
     descent: x.map((_, column) => columnSum(column, (entry, row) => entry * (shiftedResidual[row] ?? 0))),
-    noise: x.map((_, column) => factor * columnSum(column, (entry, row) => Math.abs(entry) * (rowNoise[row] ?? 0))),
+    noise: x.map((_, column) => 2 * factor * columnSum(column, (entry, row) => Math.abs(entry * (shiftedResidual[row] ?? 0)))),
   };
 }
 
@@ -81,13 +78,17 @@ function startingSet({ lower, upper }: BoxedProblem): ActiveSet {
   return { x: side.map((place, at) => (place === "lower" ? (lower[at] ?? 0) : place === "upper" ? (upper[at] ?? 0) : 0)), side };
 }
 
-/** The free variables' least squares with the bound ones held: their values, in the order of `free`. */
+/** The free variables' least squares with the bound ones held: their values, in the order of `free`. The target
+ *  b − A·x_held is a rounded value, so refinement is told the exact residual of the whole system instead. */
 function freeSolution(problem: BoxedProblem, { x, side }: ActiveSet, free: number[]): number[] | SpreadsheetError {
   if (free.length === 0) return [];
   const held = x.map((value, at) => (side[at] === "free" ? 0 : value));
+  const places = placesIn(free, x.length);
+  const withFree = (z: readonly number[]): number[] => held.map((value, column) => z[places[column] ?? -1] ?? value);
   return leastSquaresSolution(
     problem.a.map((row) => free.map((column) => row[column] ?? 0)),
     residualOf(problem, held),
+    (z) => residualOf(problem, withFree(z)),
   );
 }
 

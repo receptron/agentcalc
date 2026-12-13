@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { forTrials, type Random } from "./seededRandom.ts";
-import { compensatedSum, exactProduct, exactResidual } from "../../src/engine/functions/exact-residual-math.ts";
+import { exactSum, exactProduct, exactResidual } from "../../src/engine/functions/exact-residual-math.ts";
 
 const SEED = Number(process.env["EXACT_RESIDUAL_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 300;
@@ -14,8 +14,8 @@ const EXPONENT_BIAS = 1075;
 const SUBNORMAL_EXPONENT = -1074;
 // Bits kept when an exact sum is turned back into a double: well past a double's 53, so the rounding is the last one.
 const KEPT_BITS = 64;
-// The documented error: a few ε of the residual, plus terms' sizes times ε².
-const RELATIVE_SLACK = 4 * Number.EPSILON;
+// The residual is rounded once, and the exact value once more on its way back to a double.
+const RELATIVE_SLACK = 2 * Number.EPSILON;
 
 interface Exact {
   mantissa: bigint;
@@ -83,7 +83,7 @@ describe(`exactProduct (seed ${SEED})`, () => {
 });
 
 describe(`exactResidual (seed ${SEED})`, () => {
-  it("matches exact arithmetic to a few ε of the residual, however the terms cancel", () =>
+  it("matches exact arithmetic to the rounding of the residual, however the terms cancel", () =>
     forTrials(SEED, TRIALS, (random) => {
       const columns = 1 + Math.floor(random() * 6);
       const row = Array.from({ length: columns }, () => anyDouble(random, 60));
@@ -92,20 +92,21 @@ describe(`exactResidual (seed ${SEED})`, () => {
       const y = row.reduce((acc, entry, at) => acc + entry * (x[at] ?? 0), 0) * (1 + (random() - 0.5) * 2 ** -40);
       const [got] = exactResidual([row], [y], x);
       const exact = doubleOf(exactRow(row, y, x));
-      const sizes = row.reduce((acc, entry, at) => acc + Math.abs(entry * (x[at] ?? 0)), Math.abs(y));
-      const slack = RELATIVE_SLACK * Math.abs(exact) + columns * Number.EPSILON * Number.EPSILON * sizes;
+      const slack = RELATIVE_SLACK * Math.abs(exact);
       assert.ok(Math.abs((got ?? Number.NaN) - exact) <= slack, `seed ${SEED}: ${String(got)} vs ${exact}`);
     }));
 
   it("keeps the small term of a sum that cancels, as a plain sum does not", () => {
-    assert.equal(compensatedSum([1e20, 1, -1e20]), 1);
+    assert.equal(exactSum([1e20, 1, -1e20]), 1);
+    assert.equal(exactSum([1e60, 1e30, 1, -1e30, -1e60]), 1);
+    assert.equal(exactSum([1e308, 9e307, -9e307, -1e308, 2]), 2);
     assert.deepEqual(exactResidual([[1, 1, -1]], [2], [1e20, 1, 1e20]), [1]);
     assert.deepEqual(exactResidual([[1e-16]], [1], [1e16]), [doubleOf(exactRow([1e-16], 1, [1e16]))]);
   });
 
   it("answers y for no columns, an empty sum as 0, and an overflowing term as not finite", () => {
     assert.deepEqual(exactResidual([[]], [3], []), [3]);
-    assert.equal(compensatedSum([]), 0);
+    assert.equal(exactSum([]), 0);
     assert.ok(!Number.isFinite(exactResidual([[1e200]], [0], [1e200])[0] ?? 0));
   });
 });

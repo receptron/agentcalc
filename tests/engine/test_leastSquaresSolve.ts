@@ -7,6 +7,8 @@ import { forTrials, type Random } from "./seededRandom.ts";
 import { qrFactorization, qrReduction } from "../../src/engine/functions/factorization-math.ts";
 import { leastSquaresSolution } from "../../src/engine/functions/least-squares-solve-math.ts";
 import { minimumNormSolution } from "../../src/engine/functions/pseudo-inverse-math.ts";
+import { singularValueDecomposition } from "../../src/engine/functions/svd-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
 const SEED = Number(process.env["LEAST_SQUARES_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 200;
@@ -23,6 +25,18 @@ const residual = (a: number[][], y: number[], x: number[]): number[] =>
   y.map((value, row) => value - (a[row] ?? []).reduce((sum, entry, column) => sum + entry * (x[column] ?? 0), 0));
 
 const norm = (values: number[]): number => Math.sqrt(values.reduce((sum, value) => sum + value * value, 0));
+
+// The smallest singular value a share of the largest past which x is unique and well determined: proportional columns,
+// not only copies, fall below it.
+const WELL_DETERMINED = 1e-8;
+
+/** Whether A has full column rank with room to spare, judged by its singular values. */
+function wellDetermined(a: number[][]): boolean {
+  const svd = singularValueDecomposition(a);
+  if (isSpreadsheetErrorValue(svd) || a.length < (a[0]?.length ?? 0)) return false;
+  const largest = Math.max(0, ...svd.values);
+  return largest > 0 && svd.values.every((value) => value > WELL_DETERMINED * largest);
+}
 
 const near = (actual: number, expected: number, scale: number): boolean => Math.abs(actual - expected) <= CLOSE * Math.max(1, scale);
 
@@ -58,7 +72,7 @@ describe(`leastSquaresSolution over generated systems (seed ${SEED})`, () => {
       const scale = norm(reference);
       // Where A has full column rank both are the unique minimiser; otherwise only the residual must agree.
       assert.ok(near(norm(residual(a, y, x)), norm(residual(a, y, reference)), norm(y)), `seed ${SEED} residual`);
-      if (rows >= columns && !a.every((row) => row[0] === row[columns - 1] && columns > 1)) {
+      if (wellDetermined(a)) {
         x.forEach((value, at) => assert.ok(near(value, reference[at] ?? 0, scale), `seed ${SEED} x${at}`));
       }
     }));
