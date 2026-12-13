@@ -5,6 +5,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { asWritten, isObject } from "./referenceTableCase.ts";
@@ -82,6 +83,26 @@ describe("DATE.RANGE formulas", () => {
     assert.deepEqual(answer('DATE(2024,2,15),,2,"QE"'), [serialFromCivil(2024, 3, 31), serialFromCivil(2024, 6, 30)]);
     assert.deepEqual(answer('DATE(2026,1,31),,2,"BME"'), [JAN + 57, JAN + 89]);
   });
+  it("excludes anchors whose start clock falls after the end clock on the last day", () => {
+    assert.deepEqual(answer('DATE(2026,1,1)+0.5,DATE(2026,1,31)+0.25,,"ME"'), ["#CALC!"]);
+    assert.deepEqual(answer('DATE(2026,1,1)+0.5,DATE(2026,1,9)+0.25,,"W-FRI"'), [serialFromCivil(2026, 1, 2) + 0.5]);
+  });
+  it("rejects logical and empty text holidays in one cell but skips blank cells", () => {
+    const formula = '=1*DATE.RANGE(46023,,2,"B",A1)';
+    for (const value of [true, false, '=""']) {
+      assert.deepEqual(spilledBeside(formula, [[value]]), [["#VALUE!"]], String(value));
+    }
+    assert.deepEqual(spilledBeside(formula, [[""]]), [[JAN], [JAN + 1]]);
+    assert.deepEqual(answer(`${JAN},,2,"B",A1:A2`, [[""], [JAN]]), [JAN + 1, JAN + 4]);
+  });
+  it("skips Martin Luther King Jr. Day from the US holiday list", () => {
+    assert.ok(
+      spilledBeside('=1*HOLIDAYS("US",2026)', [[]])
+        .flat()
+        .includes(serialFromCivil(2026, 1, 19)),
+    );
+    assert.deepEqual(answer('DATE(2026,1,19),,2,"B",HOLIDAYS("US",2026)'), [serialFromCivil(2026, 1, 20), serialFromCivil(2026, 1, 21)]);
+  });
   it("accepts a single holiday, an array, a range and HOLIDAYS", () => {
     for (const input of ["A1", "A1:A3", `{${JAN};${JAN};${JAN + 2}}`, 'HOLIDAYS("US",2026)']) {
       assert.deepEqual(answer(`${JAN},,2,"2B",${input}`, [[JAN], [JAN], [JAN + 2]]), [JAN + 1, JAN + 5]);
@@ -91,6 +112,17 @@ describe("DATE.RANGE formulas", () => {
     assert.deepEqual(answer(`${JAN},${JAN + 4},,"B",{-1;0;${JAN};${LAST_SERIAL + 1}}`), [JAN + 1, JAN + 4]);
     assert.deepEqual(answer(`,${JAN},2,"B",${JAN}`), [JAN - 2, JAN - 1]);
   });
+  for (const preferDDMMYYYY of [false, true]) {
+    it(`formats hourly and daily spills with a referenced frequency (preferDDMMYYYY=${preferDDMMYYYY})`, () => {
+      const display = (frequency: string) =>
+        new SpreadsheetEngine({ preferDDMMYYYY })
+          .calculate({ name: "S", data: [[{ v: frequency }, { v: "=DATE.RANGE(DATE(2026,2,3),,2,A1)" }]] })
+          .data.map((row) => row[1]);
+      const first = preferDDMMYYYY ? "03/02/2026" : "02/03/2026";
+      assert.deepEqual(display("h"), [first, "2026-02-03 01:00:00"]);
+      assert.deepEqual(display("D"), [first, preferDDMMYYYY ? "04/02/2026" : "02/04/2026"]);
+    });
+  }
   it("steps in integer seconds and formats dates and times", () => {
     const length = 513;
     assert.deepEqual(
@@ -125,6 +157,8 @@ const failures: Record<string, string[]> = {
     '1,,2,"D",1',
     ',2,2,"ME",1',
     '1,,2,"B",TRUE',
+    '1,,2,"B",FALSE',
+    '1,,2,"B",""',
     '1,,2,"B","bad"',
   ],
   "#NUM!": [

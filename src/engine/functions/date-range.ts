@@ -4,10 +4,10 @@
  */
 
 import { namesOneBlankCell } from "../blankReferenceArgument";
-import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, rawRangeReader, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { dateTimeArgument, toScalarNumber } from "../numericCoercion";
 import { readingNow } from "../timeText";
-import { holidaysArg } from "../holidayArgument";
+import { holidayDates } from "../holidayArgument";
 import { dateRangeFrequency } from "../dateRangeFrequency";
 import { dateRange } from "../dateRangeMath";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -23,12 +23,19 @@ function numeric(value: CellValue | undefined, context: FunctionContext, periods
   return periods ? toScalarNumber(value, context) : dateTimeArgument(value, readingNow(context));
 }
 
+function rangeHolidays(arg: string, context: FunctionContext): number[] | SpreadsheetError {
+  const cells = rawRangeReader(context)(arg);
+  const values = cells.length ? cells : [context.evaluateFormula(arg)];
+  if (values.length === 1 && (typeof values[0] === "boolean" || values[0] === "")) return VALUE_ERROR;
+  return holidayDates(values, (text) => dateTimeArgument(text, readingNow(context)));
+}
+
 const rangeHandler: FunctionHandler = (args, context) => {
   const values = args.slice(0, HOLIDAYS_AT).map((arg) => (missing(arg, context) ? undefined : context.evaluateFormula(arg)));
   const error = values.find(isSpreadsheetErrorValue);
   if (error !== undefined) return error;
   const supplied = !missing(args[HOLIDAYS_AT], context);
-  const holidays = supplied ? holidaysArg(args, context, HOLIDAYS_AT) : [];
+  const holidays = supplied ? rangeHolidays(requiredArg(context, args, HOLIDAYS_AT), context) : [];
   if (isSpreadsheetErrorValue(holidays)) return holidays;
   const alias = values[FREQUENCY_AT] ?? "D";
   const freq = typeof alias === "string" ? dateRangeFrequency(alias) : null;

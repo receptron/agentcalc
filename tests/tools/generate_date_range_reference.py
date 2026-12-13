@@ -73,6 +73,9 @@ def edges():
             yield case(off, periods=4, freq=freq)
             yield case(end=off, periods=4, freq=freq)
             yield case(off, off + timedelta(seconds=TICKS.get(alias, SECONDS_PER_DAY) * 95), freq=freq)
+        if alias not in TICKS:
+            yield case(on.replace(hour=12) - timedelta(days=7), on.replace(hour=6), freq=alias)
+            yield case(on.replace(hour=6) - timedelta(days=7), on.replace(hour=12), freq=alias)
     for year in (2024, 2100, 2000):
         for freq in ("ME", "BME", "MS", "BMS", "QE", "QS"):
             yield case(datetime(year, 1, 31), datetime(year, 4, 1), freq=freq)
