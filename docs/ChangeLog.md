@@ -3,6 +3,7 @@
 ## Unreleased
 
 - New: `NELSONAALEN` (the Nelson-Aalen cumulative hazard, as lifelines' `NelsonAalenFitter`) and `RMST` (the restricted mean survival time, as lifelines' `restricted_mean_survival_time`). See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#survival-analysis) ([receptron/GUIChatPluginSpreadsheet#1732](https://github.com/receptron/GUIChatPluginSpreadsheet/issues/1732)).
+- New: `MVNORM.DIST` and `MVT.DIST` (the multivariate normal and t densities, as scipy's `multivariate_normal` and `multivariate_t`), `HOTELLING.TEST` (one-sample, paired and two-sample Hotelling's T², as pingouin's `multivariate_ttest`), `BOXM.TEST` (Box's M test of equal covariance matrices, as pingouin's `box_m`) and `MAUCHLY.TEST` (Mauchly's sphericity test, as pingouin's `sphericity`).
 
 ## 1.1.0
 
