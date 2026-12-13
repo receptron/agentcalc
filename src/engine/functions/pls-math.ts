@@ -8,6 +8,7 @@
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
 import { mean } from "./analysis-math";
+import { correctedSumOfSquares } from "./centredDeviations";
 import { alignedRows, type CompleteRows } from "./completeRows";
 import { dot, leadingSign, timesSign, transpose } from "./linear-algebra-math";
 import { finiteOrNum, inverse, multiply, type Matrix } from "./matrix-math";
@@ -29,13 +30,14 @@ interface ScaledBlock {
   spreads: number[];
 }
 
-/** A block's columns centred and scaled; a column of one repeated value is centred to exactly 0 and divided by 1. */
+/** A block's columns centred and scaled, the spread taken about the centred column's own mean as numpy's std
+ *  takes it; a column of one repeated value is centred to exactly 0 and divided by 1. */
 function scaledBlock(columns: Matrix): ScaledBlock {
   const means = columns.map((column) => mean([...column]));
   const centred = columns.map((column, index) =>
     column.every((value) => value === column[0]) ? column.map(() => 0) : column.map((value) => value - (means[index] ?? 0)),
   );
-  const spreads = centred.map((column) => Math.sqrt(dot(column, column) / (column.length - 1)) || 1);
+  const spreads = centred.map((column) => Math.sqrt(correctedSumOfSquares(column) / (column.length - 1)) || 1);
   return { columns: centred.map((column, index) => column.map((value) => value / (spreads[index] ?? 1))), means, spreads };
 }
 

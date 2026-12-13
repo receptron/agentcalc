@@ -26,9 +26,11 @@ const widthOf = (grid: CellArray): number => grid.reduce((widest, row) => Math.m
  *  in Y, is the answer, and blocks of different heights are #N/A. */
 function blocksArg(args: string[], context: FunctionContext): Read<Blocks> {
   const x = cellGrid(args, context, 0);
+  const xFailed = firstErrorCell(x);
+  if (xFailed) return xFailed;
   const y = cellGrid(args, context, 1);
-  const failed = firstErrorCell(x) ?? firstErrorCell(y);
-  if (failed) return failed;
+  const yFailed = firstErrorCell(y);
+  if (yFailed) return yFailed;
   if (x.length !== y.length) return NA_ERROR;
   const xWidth = widthOf(x);
   const padded = x.map((row, index): CellValue[] =>

@@ -187,6 +187,7 @@ const Y = "S!C1:C6";
 
 describe("PLS's arguments and rows", () => {
   it("answers #N/A for blocks of different heights, and an error cell in X, then in Y", () => {
+    assert.equal(firstCell("=PLS(S!A1:A2, 1/0, 1)", [["=NA()"], [1]]), "#N/A");
     assert.equal(firstCell(`=PLS(${X}, S!C1:C5, 1)`, BLOCKS), "#N/A");
     assert.equal(firstCell(`=PLS(${X}, ${Y}, 1)`, [[1, "=NA()", "=1/0"], ...BLOCKS.slice(1)]), "#N/A");
     assert.equal(firstCell(`=PLS(${X}, ${Y}, 1)`, [[1, 2, "=1/0"], ...BLOCKS.slice(1)]), "#DIV/0!");
@@ -230,6 +231,20 @@ describe("PLS's arguments and rows", () => {
     ];
     assert.equal(firstCell("=PLS(S!A1:B4, S!C1:C4, 2)", explained), "#NUM!");
     assert.equal(firstCell("=PLS(S!A1:B4, S!C1:C4, 1)", explained), 0);
+  });
+
+  it("takes a spread about the centred column's own mean, as numpy's std does", () => {
+    // The mean of 1e16 and 1e16 + 2 rounds to 1e16, so the centred column is 0, 2 and its spread √2, not 2.
+    const scores = spilledBlock(
+      '=PLS(S!A1:A2, S!B1:B2, 1, "x_scores")',
+      [
+        [1e16, 0],
+        [1e16 + 2, 1],
+      ],
+      2,
+      1,
+    ).map((row) => row[0]);
+    assert.deepEqual([scores[0], Math.abs(Number(scores[1]) - Math.SQRT2) < PROPERTY_TOLERANCE], [0, true], String(scores));
   });
 
   it("divides a constant X column by 1, giving it a coefficient of 0", () => {
@@ -292,7 +307,13 @@ describe("MDS's arguments", () => {
   });
 
   it("places points on a line along one axis, two columns by default, the second 0 up to rounding", () => {
-    const coordinates = spilledBlock(`=MDS(${LINE_RANGE})`, LINE_DISTANCES, 5, 2);
+    const spilled = spilledBlock(`=MDS(${LINE_RANGE})`, LINE_DISTANCES, 6, 3);
+    assert.ok(
+      spilled.every((row, index) => row[2] === "" && (index < 5 || row.every((cell) => cell === ""))),
+      "spills 5 × 2",
+    );
+    const coordinates = spilled.slice(0, 5).map((row) => row.slice(0, 2));
+    coordinates.flat().forEach((cell) => assert.equal(typeof cell, "number"));
     const centre = LINE.reduce((sum, value) => sum + value, 0) / LINE.length;
     const first = coordinates.map((row) => row[0]);
     const sign = Math.sign(Number(first[4]));
@@ -314,6 +335,11 @@ describe("MDS's arguments", () => {
 
 const baseSeed = Number(process.env["LATENT_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 12;
+// Generated slopes lie in [-2, 2]; generated tables have a few rows more than the smallest a fit needs.
+const SLOPE_RANGE = 2;
+const EXTRA_ROWS = 10;
+const MAX_PREDICTORS = 4;
+const MAX_DIMENSION = 3;
 // Generated cells are whole hundredths in [-10, 10].
 const CELL_RANGE = 10;
 const CELL_STEPS = 100;
@@ -321,13 +347,20 @@ const CELL_STEPS = 100;
 const randomRows = (random: Random, rows: number, columns: number): number[][] =>
   Array.from({ length: rows }, () => Array.from({ length: columns }, () => Math.round((random() * 2 - 1) * CELL_RANGE * CELL_STEPS) / CELL_STEPS));
 
-const numbersOf = (block: CellValue[][]): number[][] => block.map((row) => row.map(Number));
+/** The block's numbers, after checking every cell holds one (a cell past the spill reads as blank). */
+const numbersOf = (block: CellValue[][]): number[][] =>
+  block.map((row) =>
+    row.map((cell) => {
+      assert.equal(typeof cell, "number", `a number, not ${String(cell)}`);
+      return Number(cell);
+    }),
+  );
 const between = (random: Random, low: number, high: number): number => low + Math.floor(random() * (high - low + 1));
 const near = (actual: number, expected: number, scale = 1): boolean => Math.abs(actual - expected) <= PROPERTY_TOLERANCE * Math.max(scale, Math.abs(expected));
 
 /** A random X of `columns` columns, then a Y column linear in it plus noise. */
 function randomBlocks(random: Random, rows: number, columns: number): number[][] {
-  const slopes = Array.from({ length: columns }, () => random() * 4 - 2);
+  const slopes = Array.from({ length: columns }, () => (random() * 2 - 1) * SLOPE_RANGE);
   return randomRows(random, rows, columns).map((row) => row.concat(row.reduce((sum, value, index) => sum + value * (slopes[index] ?? 0), random())));
 }
 
@@ -403,8 +436,8 @@ describe(`generated tables (seed ${baseSeed}; rerun with LATENT_SEED=${baseSeed}
   it("gives predictions equal to intercept + X·coefficients, and mutually orthogonal X scores", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: TRIALS }).forEach(() => {
-      const columns = between(random, 2, 5);
-      const blocks = blocksOf(randomBlocks(random, between(random, columns + 3, columns + 12), columns), columns);
+      const columns = between(random, 2, MAX_PREDICTORS + 1);
+      const blocks = blocksOf(randomBlocks(random, between(random, columns + 1, columns + EXTRA_ROWS), columns), columns);
       const count = between(random, 1, columns);
       expectPredictionsFromCoefficients(blocks, count);
       expectOrthogonalScores(blocks, count);
@@ -414,8 +447,8 @@ describe(`generated tables (seed ${baseSeed}; rerun with LATENT_SEED=${baseSeed}
   it("gives OLS's coefficients (LINEST's) with as many components as X has columns and one Y column", () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: TRIALS }).forEach(() => {
-      const columns = between(random, 1, 4);
-      const blocks = blocksOf(randomBlocks(random, between(random, columns + 2, columns + 12), columns), columns);
+      const columns = between(random, 1, MAX_PREDICTORS);
+      const blocks = blocksOf(randomBlocks(random, between(random, columns + 2, columns + EXTRA_ROWS), columns), columns);
       const pls = plsColumn(blocks, columns, "coefficients", columns + 1);
       olsCoefficients(blocks).forEach((value, index) => assert.ok(near(pls[index] ?? 0, value), `coefficient ${index}`));
     });
@@ -424,8 +457,8 @@ describe(`generated tables (seed ${baseSeed}; rerun with LATENT_SEED=${baseSeed}
   it("reproduces points' distances by MDS in their own dimension, and answers a rounding dimension as 0", () => {
     const random = seededRandom(baseSeed + 2);
     Array.from({ length: TRIALS }).forEach(() => {
-      const dimension = between(random, 1, 3);
-      expectPointsPlaced(randomRows(random, between(random, dimension + 2, dimension + 10), dimension));
+      const dimension = between(random, 1, MAX_DIMENSION);
+      expectPointsPlaced(randomRows(random, between(random, dimension + 2, dimension + EXTRA_ROWS), dimension));
     });
   });
 });
