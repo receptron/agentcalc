@@ -1,0 +1,74 @@
+# Quality
+
+Maintained by [ever-better](https://github.com/isamu/ever-better). Numbers are rendered from
+`.ever-better/state.json`; edits outside the notes block are overwritten on the next run.
+
+> **The diagnosis below is stale** — never diagnosed — run `ever-better diagnose --write` first.
+> Numbers and file names may describe code that has since moved.
+
+- Phase: **drain**
+- Frozen: 2026-12-13T11:28:45.014Z
+- Open violations: **248**
+- Rules improved since the ceiling: **0**
+- Everything is at or below its ceiling.
+
+## Worklist
+
+Top to bottom. An unattended run works this list and nothing else.
+
+- [ ] **P0 diagnose** — not yet run
+- [ ] **P1 bootstrap** — nothing missing
+- [x] **P2 freeze** — frozen 2026-12-13T11:28:45.014Z
+- [ ] **P3 drain** — 248 violations across 7 rules
+  - [ ] `max-depth` — 2 left
+  - [ ] `@typescript-eslint/consistent-type-definitions` — 2 left
+  - [ ] `max-params` — 3 left
+  - [ ] `complexity` — 4 left
+  - [ ] `@typescript-eslint/no-base-to-string` — 23 left
+- [ ] **P4 tighten** — add the next rule tier, then freeze and drain again
+- [ ] **P5 duplication and dead code** — report-only scans; extraction is judgment, not a threshold
+
+## Carried over
+
+Refactors left undone, with the commit each was seen at. Re-check before acting on an old one.
+
+- [ ] noUncheckedIndexedAccess (54 type errors) and exactOptionalPropertyTypes (17) left off; each is a task, enable one at a time  _(2026-12-13, 8ffb0805)_
+
+## Ratchet
+
+Ceiling is the count at the last freeze. It may fall and must never rise.
+
+| Rule | Ceiling | Now | Change | Status |
+| --- | ---: | ---: | ---: | --- |
+| `max-lines-per-function` | 142 | 142 | 0 | draining |
+| `@typescript-eslint/no-misused-promises` | 72 | 72 | 0 | draining |
+| `@typescript-eslint/no-base-to-string` | 23 | 23 | 0 | draining |
+| `complexity` | 4 | 4 | 0 | draining |
+| `max-params` | 3 | 3 | 0 | draining |
+| `max-depth` | 2 | 2 | 0 | draining |
+| `@typescript-eslint/consistent-type-definitions` | 2 | 2 | 0 | draining |
+
+## Other counters
+
+| Counter | Ceiling | Now |
+| --- | ---: | ---: |
+| eslint:warnings | 64 | 64 |
+
+## Outstanding
+
+Nothing outstanding.
+
+## Work log
+
+| Date | Commit | Kind | Rule | What |
+| --- | --- | --- | --- | --- |
+| 2026-12-13 | 922a9558 | drained | @typescript-eslint/no-floating-promises | 1 violation; describeRecordedCases returned describe()'s promise to a top-level caller that dropped it — now returns void, no behaviour change |
+| 2026-12-13 | 8ffb0805 | deferred |  | noUncheckedIndexedAccess (54 type errors) and exactOptionalPropertyTypes (17) left off; each is a task, enable one at a time |
+| 2026-12-13 | 8ffb0805 | note |  | Not taken from bootstrap: sonarjs/security/prettier ESLint plugins (installed but never wired into the existing config), codex-review workflow (GitHub-side review bots are not used here), dependabot |
+| 2026-12-13 | 8ffb0805 | note | @typescript-eslint/no-floating-promises | node:test describe/it marked safe (allowForKnownSafeCalls): 10201 of 10449 frozen violations were the runner's own promises, not bugs; baseline 249 |
+
+## Notes
+
+<!-- ever-better:notes:start -->
+_Anything written between these markers survives a re-render._
+<!-- ever-better:notes:end -->

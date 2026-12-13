@@ -106,7 +106,7 @@ describe("the pure rules", () => {
     assert.deepEqual(clusterGroups([]), { groups: [], count: 0 });
     assert.deepEqual(clusterGroups(["a", NUM_ERROR, "b"]), NUM_ERROR);
     assert.deepEqual(clusterGroups(["a", "", "b"]), VALUE_ERROR);
-    assert.deepEqual(clusterGroups(["a", "  "]), VALUE_ERROR);
+    assert.deepEqual(clusterGroups(["a", "  ", "A"]), { groups: [0, 1, 0], count: 2 });
   });
 
   it("scoreCovariance is #DIV/0! for one group, #NUM! for maxlags ≥ n or no residual degrees of freedom", () => {

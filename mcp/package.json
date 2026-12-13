@@ -1,6 +1,6 @@
 {
   "name": "agentcalc-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "An MCP server for agentcalc: evaluate spreadsheet formulas and calculate sheets from an LLM client over stdio",
   "type": "module",
   "bin": {
