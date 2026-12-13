@@ -29,6 +29,28 @@ describe("changelogSection", () => {
     assert.equal(changelogSection("   ## 1.0.1\n- a\n  ## 1.0.0\n- b", "1.0.1"), "- a");
     assert.equal(changelogSection("## 1.0.1\n- a\n    ## not a heading\n## 1.0.0", "1.0.1"), "- a\n    ## not a heading");
   });
+  it("ignores headings inside fenced code blocks, of either fence character", () => {
+    const fenced = [
+      "# ChangeLog",
+      "```md",
+      "## 1.1.0",
+      "- example",
+      "```",
+      "## 1.1.0",
+      "- real",
+      "~~~",
+      "## 1.0.0",
+      "```",
+      "~~~",
+      "- still real",
+      "## 1.0.0",
+      "- old",
+    ].join("\n");
+    assert.equal(changelogSection(fenced, "1.1.0"), ["- real", "~~~", "## 1.0.0", "```", "~~~", "- still real"].join("\n"));
+    assert.equal(changelogSection(fenced, "1.0.0"), "- old");
+    assert.equal(changelogSection("````\n```\n## 1.0.0\n````\n## 1.0.0\nx", "1.0.0"), "x");
+    assert.equal(changelogSection("```\n## 1.0.0\nnever closed", "1.0.0"), null);
+  });
   it("keeps sub-headings inside the section, and reads CRLF", () => {
     assert.equal(changelogSection("## 1.0.0\n### Fixed\n- a\n## 0.9.0\n- b", "1.0.0"), "### Fixed\n- a");
     assert.equal(changelogSection("## 1.0.0\r\n- a\r\n## 0.9.0\r\n- b", "1.0.0"), "- a");
@@ -43,6 +65,7 @@ describe("relativeLinkTargets", () => {
     assert.deepEqual(relativeLinkTargets('[a](engine(v2).md "T") and [b](/abs)'), ["engine(v2", "/abs"]);
     assert.deepEqual(relativeLinkTargets("[ref]: docs/engine.md\n  [ok]: https://x.y"), ["docs/engine.md"]);
     assert.deepEqual(relativeLinkTargets("[empty]()"), [""]);
+    assert.deepEqual(relativeLinkTargets("<a href=\"docs/engine.md\">API</a> <img src=chart.png> <a HREF = 'x.md'>"), ["docs/engine.md", "chart.png", "x.md"]);
   });
   it("accepts absolute URLs of any scheme, anchors, and text without links", () => {
     for (const text of [
@@ -51,6 +74,8 @@ describe("relativeLinkTargets", () => {
       "[c](mailto:a@b.c)",
       "[d]( HTTPS://X.Y )",
       "[ref]: https://x.y",
+      '<a href="https://x.y">a</a>',
+      "<img src='#top'>",
       "no links",
       "",
       "a [bracket] (paren)",

@@ -2,27 +2,49 @@
 
 // A level-two ATX heading: up to three spaces of indent, as Markdown allows.
 const SECTION_HEADING = /^ {0,3}## +(.*?)\s*$/;
-const headingText = (line: string): string | null => SECTION_HEADING.exec(line)?.[1] ?? null;
+const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+/** Each line's heading text, or null for a line that is no heading or sits in a fenced code block. */
+const headingsOutsideFences = (lines: string[]): (string | null)[] => {
+  const state = { fence: "" };
+  return lines.map((line) => {
+    const marker = FENCE.exec(line)?.[1];
+    if (state.fence !== "") {
+      if (marker !== undefined && marker[0] === state.fence[0] && marker.length >= state.fence.length) state.fence = "";
+      return null;
+    }
+    if (marker !== undefined) {
+      state.fence = marker;
+      return null;
+    }
+    return SECTION_HEADING.exec(line)?.[1] ?? null;
+  });
+};
 
 /** The body of `## <version>` in a ChangeLog, blank lines at either end dropped; null when there is no such section or it is empty. */
 export const changelogSection = (changelog: string, version: string): string | null => {
   const lines = changelog.split(/\r?\n/);
-  const start = lines.findIndex((line) => headingText(line) === version);
+  const headings = headingsOutsideFences(lines);
+  const start = headings.indexOf(version);
   if (version === "" || start === -1) return null;
-  const rest = lines.slice(start + 1);
-  const end = rest.findIndex((line) => headingText(line) !== null);
-  const body = (end === -1 ? rest : rest.slice(0, end)).join("\n").trim();
+  const end = headings.findIndex((heading, index) => index > start && heading !== null);
+  const body = lines
+    .slice(start + 1, end === -1 ? lines.length : end)
+    .join("\n")
+    .trim();
   return body === "" ? null : body;
 };
 
 // An inline link's or image's target, and a reference definition's; the start of it, up to a space, `)` or `>`.
 const INLINE_TARGET = /\]\(\s*<?([^\s)>]*)/g;
 const REFERENCE_TARGET = /^ {0,3}\[[^\]]+\]:\s*<?([^\s>]*)/gm;
+// An HTML attribute that names a URL, quoted or not.
+const HTML_TARGET = /\b(?:href|src|srcset|action|poster|cite)\s*=\s*["']?([^"'\s>]*)/gi;
 const ABSOLUTE_OR_ANCHOR = /^(?:[a-z][a-z0-9+.-]*:|#)/i;
 
 /** The link targets a release page could not resolve: every one not written as an absolute URL or an anchor. Errs on the strict side. */
 export const relativeLinkTargets = (section: string): string[] =>
-  [...section.matchAll(INLINE_TARGET), ...section.matchAll(REFERENCE_TARGET)]
+  [...section.matchAll(INLINE_TARGET), ...section.matchAll(REFERENCE_TARGET), ...section.matchAll(HTML_TARGET)]
     .map((match) => match[1] ?? "")
     .filter((target) => !ABSOLUTE_OR_ANCHOR.test(target));
 
