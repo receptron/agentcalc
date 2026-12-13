@@ -1,103 +1,142 @@
 /**
- * One term of the binomial distribution, C(n, x) pˣ qⁿ⁻ˣ, by Loader's saddle-point method (as in
- * R's dbinom_raw). Writing it as ln Γ(n + 1) − ln Γ(x + 1) − ln Γ(n − x + 1) plus the powers
- * subtracts numbers near n ln n, so past about a million trials the digits cancel away, and past
- * about 1e305 the logs overflow to Infinity − Infinity. Here every part is small: the Stirling
- * remainders and the deviances bd0, which stay near the answer's own size.
+ * Binomial and Poisson terms in the saddle-point form of C. Loader (2000), "Fast and Accurate Computation
+ * of Binomial Probabilities": with δ(n) = ln n! − (n + ½) ln n + n − ln √(2π) the Stirling remainder and
+ * D(x; M) = x ln(x / M) + M − x the deviance,
+ *   b(x; n, p) = e^(δ(n) − δ(x) − δ(n − x) − D(x; np) − D(n − x; nq)) · √(n / (2π x (n − x))),
+ *   e^(−λ) λˣ / x! = e^(−δ(x) − D(x; λ)) / √(2π x).
+ * Every exponent is small near the mode, so nothing cancels where the term is largest.
  */
 
+import { log1pmx } from "./log1pmx";
 import { logGamma, stirlingCorrection } from "./special-functions";
 
-const LN_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
+const HALF = 0.5;
 const LN_2PI = Math.log(2 * Math.PI);
-// The remainder at 0, 1, …, 15, from Decimal at 60 digits: ln n! − (n + ½) ln n + n − ln √(2π).
-// Computed from ln Γ instead, these small values would carry its rounding (the terms of n = 10,
-// p = ½ would no longer add up to 1); past them the Stirling series holds.
-const WHOLE_REMAINDERS = [
-  0.0, 0.08106146679532726, 0.0413406959554093, 0.02767792568499834, 0.020790672103765093, 0.016644691189821193, 0.013876128823070748, 0.01189670994589177,
-  0.010411265261972096, 0.009255462182712733, 0.00833056343336287, 0.007573675487951841, 0.00694284010720953, 0.006408994188004207, 0.0059513701127588475,
-  0.005554733551962801,
+const SQRT_2PI = Math.sqrt(2 * Math.PI);
+const SMALLEST_NORMAL = 2.2250738585072014e-308;
+
+// δ(k / 2) for k = 1 … 30, computed at 50 digits from ln Γ(n + 1) − (n + ½) ln n + n − ½ ln 2π.
+const HALF_INTEGER_REMAINDERS = [
+  0.15342640972002736, 0.08106146679532726, 0.05481412105191765, 0.0413406959554093, 0.03316287351993629, 0.02767792568499834, 0.023746163656297496,
+  0.020790672103765093, 0.018488450532673187, 0.016644691189821193, 0.015134973221917378, 0.013876128823070748, 0.012810465242920227, 0.01189670994589177,
+  0.011104559758206917, 0.010411265261972096, 0.009799416126158804, 0.009255462182712733, 0.008768700134139386, 0.00833056343336287, 0.00793411456431402,
+  0.007573675487951841, 0.007244554301320383, 0.00694284010720953, 0.006665247032707682, 0.006408994188004207, 0.006171712263039458, 0.0059513701127588475,
+  0.0057462165130101155, 0.005554733551962801,
 ];
-const SERIES_FROM = WHOLE_REMAINDERS.length;
-// bd0 sums its series while x and np are this close, relative to their sum; past it the closed form keeps its digits.
-const NEAR_RATIO = 0.1;
-const MAX_SERIES_TERMS = 1000;
-// Below this, n ln(1 − leave) loses the digits of a small leave; the deviance keeps them.
-const SMALL_LEAVE = 0.1;
+const TABLE_END = 15;
+// From here the Stirling series in special-functions.ts holds δ to a double's precision.
+const SERIES_FROM = 10;
+const STEP_TOLERANCE = Number.EPSILON / 4;
+const MAX_STEP_TERMS = 40;
 
-/** ln n! − (Stirling's formula for it): ln Γ(n + 1) − (n + ½) ln n + n − ln √(2π). */
-function stirlingRemainder(n: number): number {
-  if (n >= SERIES_FROM) return stirlingCorrection(n);
-  return WHOLE_REMAINDERS[n] ?? logGamma(n + 1) - (n + 0.5) * Math.log(n) + n - LN_SQRT_2PI;
-}
-
-/** The series for bd0 once x and np are close: Σ 2x v^(2j+1) / (2j + 1), v = (x − np) / (x + np). */
-function nearDeviance(x: number, np: number): number {
-  // Halves first, so x + np cannot overflow for trials near the largest double.
-  const v = (x - np) / 2 / (x / 2 + np / 2);
-  const state = { sum: (x - np) * v, term: x * (2 * v) };
-  for (let j = 1; j < MAX_SERIES_TERMS; j += 1) {
-    state.term *= v * v;
-    const next = state.sum + state.term / (2 * j + 1);
-    if (next === state.sum) return next;
-    state.sum = next;
+/** δ(y) − δ(y + 1) = (y + ½) ln(1 + 1/y) − 1 = artanh(u)/u − 1 = Σ_{k≥1} u^(2k) / (2k + 1), u = 1 / (2y + 1). */
+function remainderStep(y: number): number {
+  const uSquared = 1 / ((2 * y + 1) * (2 * y + 1));
+  const state = { power: 1, sum: 0 };
+  for (let k = 1; k < MAX_STEP_TERMS; k += 1) {
+    state.power *= uSquared;
+    const term = state.power / (2 * k + 1);
+    state.sum += term;
+    if (term <= state.sum * STEP_TOLERANCE) break;
   }
   return state.sum;
 }
 
-/** bd0(x, np) = x ln(x / np) + np − x, the deviance of x from the mean np, without the
- *  cancellation of its closed form when x is close to np. */
+/** δ(n) for 1 < n < 10 off the table: the positive steps up to 10, then the series. */
+function remainderBySteps(n: number): number {
+  const state = { y: n, sum: 0 };
+  while (state.y < SERIES_FROM) {
+    state.sum += remainderStep(state.y);
+    state.y += 1;
+  }
+  return state.sum + stirlingCorrection(state.y);
+}
+
+/** δ(n) = ln n! − (n + ½) ln n + n − ln √(2π) for n > 0 (Loader 2000, the Stirling remainder). */
+function stirlingRemainder(n: number): number {
+  if (n > TABLE_END) return stirlingCorrection(n);
+  const doubled = 2 * n;
+  if (Number.isInteger(doubled) && doubled >= 1) return HALF_INTEGER_REMAINDERS[doubled - 1] ?? Number.NaN;
+  if (n >= SERIES_FROM) return stirlingCorrection(n);
+  // Below 1 the steps converge slowly and the terms cancel only mildly.
+  if (n < 1) return logGamma(n + 1) - (n + HALF) * Math.log(n) + n - HALF * LN_2PI;
+  return remainderBySteps(n);
+}
+
+/** ln(x / M), through the logs apart when the ratio leaves the normal doubles. */
+function logRatio(x: number, mean: number): number {
+  const ratio = x / mean;
+  return ratio >= SMALLEST_NORMAL && Number.isFinite(ratio) ? Math.log(ratio) : Math.log(x) - Math.log(mean);
+}
+
+/** D(x; np) = x·ln(x / np) + np − x for x > 0, np > 0, accurate when x is close to np (no cancellation),
+ *  and without overflow for arguments up to the largest double. */
 export function deviance(x: number, np: number): number {
-  if (Math.abs(x - np) < 2 * NEAR_RATIO * (x / 2 + np / 2)) return nearDeviance(x, np);
-  const ratio = x / np;
-  // A mean near the smallest double makes the ratio overflow; only then are the logs taken apart.
-  const logRatio = Number.isFinite(ratio) && ratio > 0 ? Math.log(ratio) : Math.log(x) - Math.log(np);
-  return x * logRatio + np - x;
+  if (x === 0) return np;
+  // D = −x·(ln(1 + t) − t) at t = (np − x)/x, np − x exact here (Sterbenz); D ≥ 0, so abs only turns −0 into 0.
+  if (np >= HALF * x && np <= 2 * x) return Math.abs(x * log1pmx((np - x) / x));
+  return x * logRatio(x, np) + (np - x);
 }
 
-/** ln(stayⁿ), every one of n draws landing on the side with probability `stay` (`leave` the other). */
-const edgeLog = (n: number, stay: number, leave: number): number => (leave < SMALL_LEAVE ? -deviance(n, n * stay) - n * leave : n * Math.log(stay));
+/** ln b(0; n, ·) = n·ln(base), from whichever of base and its complement is smaller, the more accurate. */
+function logEdgePower(n: number, base: number, complement: number): number {
+  if (n === 0) return 0;
+  if (base === 0) return Number.NEGATIVE_INFINITY;
+  return base <= complement ? n * Math.log(base) : n * Math.log1p(-complement);
+}
 
-/** ln(C(n, x) pˣ qⁿ⁻ˣ) for 0 ≤ x ≤ n, with q = 1 − p given by the caller; −Infinity for a term of 0. */
+/** ½ ln(n / (x·rest)) for n = x + rest, as ½ ln(1 + small/big) − ½ ln(small): no product to overflow. */
+function logRootOfSides(x: number, rest: number): number {
+  const [small, big] = x < rest ? [x, rest] : [rest, x];
+  return HALF * (Math.log1p(small / big) - Math.log(small));
+}
+
+/** The saddle-point exponent δ(n) − δ(x) − δ(rest) − D(x; np) − D(rest; nq), from the two deviances. */
+const saddleExponent = (x: number, rest: number, n: number, deviances: number): number =>
+  stirlingRemainder(n) - stirlingRemainder(x) - stirlingRemainder(rest) - deviances;
+
+/** ln(C(n, x) pˣ qⁿ⁻ˣ) for whole 0 ≤ x ≤ n, with q = 1 − p given by the caller (either may be the more
+ *  accurate); −Infinity for a term of 0 (x outside 0…n, or p = 0 with x > 0, or q = 0 with x < n). */
 export function binomialLogTerm(x: number, n: number, p: number, q: number): number {
-  if (p === 0) return x === 0 ? 0 : -Infinity;
-  if (q === 0) return x === n ? 0 : -Infinity;
-  if (x < 0 || x > n) return -Infinity;
-  if (x === 0) return n === 0 ? 0 : edgeLog(n, q, p);
-  if (x === n) return edgeLog(n, p, q);
-  const remainders = stirlingRemainder(n) - stirlingRemainder(x) - stirlingRemainder(n - x);
-  const logTerm = remainders - deviance(x, n * p) - deviance(n - x, n * q);
-  const logSpread = LN_2PI + Math.log(x) + Math.log1p(-x / n);
-  return logTerm - 0.5 * logSpread;
+  if (Number.isNaN(x) || Number.isNaN(n)) return Number.NaN;
+  if (x < 0 || x > n) return Number.NEGATIVE_INFINITY;
+  if (x === 0) return logEdgePower(n, q, p);
+  if (x === n) return logEdgePower(n, p, q);
+  if (p === 0 || q === 0) return Number.NEGATIVE_INFINITY;
+  const rest = n - x;
+  const deviances = deviance(x, n * p) + deviance(rest, n * q);
+  return saddleExponent(x, rest, n, deviances) + logRootOfSides(x, rest) - HALF * LN_2PI;
 }
 
-/** C(n, x) pˣ qⁿ⁻ˣ for 0 ≤ x ≤ n, with q = 1 − p given by the caller. */
+/** C(n, x) pˣ qⁿ⁻ˣ, as binomialLogTerm. */
 export const binomialTerm = (x: number, n: number, p: number, q: number): number => Math.exp(binomialLogTerm(x, n, p, q));
 
-/** The same term for x successes and `rest` failures whose total n = x + rest is past the largest
- *  double, or does not hold both counts exactly. The deviance is linear in both its arguments, so it is taken at half the counts, where
- *  n p and n q still fit, and doubled; ln(rest / n) comes from the halves too. Both counts ≥ 1. */
+/** D(count; (x + rest)·share) without forming x + rest: D is homogeneous, D(c; M) = 2·D(c/2; M/2). */
+const devianceOfSides = (count: number, x: number, rest: number, share: number): number => 2 * deviance(HALF * count, HALF * x * share + HALF * rest * share);
+
+/** The same term for x successes and `rest` failures (both ≥ 1) whose total x + rest is past the largest
+ *  double or does not hold both counts exactly: never form x + rest. */
 export function binomialTermOfSides(x: number, rest: number, p: number, q: number): number {
-  const [halfX, halfRest] = [x / 2, rest / 2];
-  const logTotal = Math.log(halfX + halfRest) + Math.LN2;
-  const remainders = stirlingRemainder(x + rest) - stirlingRemainder(x) - stirlingRemainder(rest);
-  const deviances = 2 * (deviance(halfX, (halfX + halfRest) * p) + deviance(halfRest, (halfX + halfRest) * q));
-  const logSpread = LN_2PI + Math.log(x) + Math.log(rest) - logTotal;
-  return Math.exp(remainders - deviances - 0.5 * logSpread);
+  if (p === 0 || q === 0) return 0;
+  const deviances = devianceOfSides(x, x, rest, p) + devianceOfSides(rest, x, rest, q);
+  // δ(n) is about 1/(12n), so n rounded (or past the largest double, where δ is 0) loses nothing.
+  const exponent = saddleExponent(x, rest, x + rest, deviances);
+  const [small, big] = x < rest ? [x, rest] : [rest, x];
+  return (Math.exp(exponent) * Math.sqrt(1 + small / big)) / (Math.sqrt(small) * SQRT_2PI);
 }
 
-/** ln(e^(−mean) meanˣ / x!) by the same saddle point, for x ≥ 0 and mean > 0: without the cancellation
- *  of x ln(mean) − mean − ln x! when x and the mean are far from 1. */
+/** ln(e^(−mean)·meanˣ / x!) for whole x ≥ 0 and mean > 0, without cancellation when x and mean are large. */
 export function poissonLogTerm(x: number, mean: number): number {
+  if (x < 0) return Number.NEGATIVE_INFINITY;
+  if (mean === 0) return x === 0 ? 0 : Number.NEGATIVE_INFINITY;
   if (x === 0) return -mean;
-  return -stirlingRemainder(x) - deviance(x, mean) - LN_SQRT_2PI - 0.5 * Math.log(x);
+  return -stirlingRemainder(x) - deviance(x, mean) - HALF * (LN_2PI + Math.log(x));
 }
 
-/** e^(−mean) meanˣ / x!, the Poisson term, by the same saddle point (R's dpois_raw). */
+/** e^(−mean)·meanˣ / x! for whole x ≥ 0 and mean ≥ 0; no overflow or NaN for x or mean near the largest double. */
 export function poissonTerm(x: number, mean: number): number {
+  if (x < 0) return 0;
   if (mean === 0) return x === 0 ? 1 : 0;
   if (x === 0) return Math.exp(-mean);
-  if (mean < x * Number.MIN_VALUE) return Math.exp(-mean + x * Math.log(mean) - logGamma(x + 1));
-  // √(2π) √x rather than √(2πx), which overflows for x near the largest double.
-  return Math.exp(-stirlingRemainder(x) - deviance(x, mean)) / (Math.sqrt(2 * Math.PI) * Math.sqrt(x));
+  return Math.exp(-stirlingRemainder(x) - deviance(x, mean)) / (SQRT_2PI * Math.sqrt(x));
 }

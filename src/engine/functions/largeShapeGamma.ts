@@ -1,56 +1,122 @@
 /**
- * The regularized incomplete gamma for a large shape near its mean, by Temme's uniform asymptotic
- * expansion as R's `ppois_asymp` writes it: the normal tail at the signed root s = ±√(2k·(−ln(1 + d) + d)),
- * d = (λ − k)/k, plus a correction in powers of 1/k. The series and continued fraction there need on the
- * order of √k terms and lose digits to the front factor's cancellation.
+ * The regularized incomplete gamma near its mean by N. M. Temme's uniform asymptotic expansion (Temme 1979,
+ * "The asymptotic expansion of the incomplete gamma functions", SIAM J. Math. Anal. 10; DLMF 8.12.3–8.12.13):
+ * with λ = x / a and ½η² = λ − 1 − ln λ (η of the sign of λ − 1),
+ *   Q(a, x) = ½ erfc(η √(a/2)) + S,  P(a, x) = ½ erfc(−η √(a/2)) − S,
+ *   S ~ e^(−aη²/2) / √(2πa) · Σ_k c_k(η) a^(−k),  c_k(η) = Σ_n d_{k,n} ηⁿ.
+ * The d_{k,n} were derived in exact rationals from DLMF 8.12.12: d_{0,0} = −1/3, d_{0,n} = (n + 2) α_{n+2}
+ * with α_n the coefficients of λ − 1 as a series in η (reverting ½η² = μ − ln(1 + μ)), and
+ * d_{k,n} = (−1)^k g_k d_{0,n} + (n + 2) d_{k−1,n+2}, g_k the Stirling coefficients of Γ (DLMF 5.11.3).
  */
 
 import { log1pmx } from "./log1pmx";
 
-// Temme's coefficients, as R's ppois_asymp has them (index 0 unused).
-const COEFFICIENTS_A = [0, 2 / 3, -4 / 135, 8 / 2835, 16 / 8505, -8992 / 12629925, -334144 / 492567075, 698752 / 1477701225];
-const COEFFICIENTS_B = [0, 1 / 12, 1 / 288, -139 / 51840, -571 / 2488320, 163879 / 209018880, 5246819 / 75246796800, -534703531 / 902961561600];
 const SQRT_2PI = Math.sqrt(2 * Math.PI);
-// R's region for the expansion: outside it the series and continued fraction are accurate.
-const NEAR_FACTOR = 0.8;
-const NEAR_OFFSET = 50;
+// Measured at 40 digits, k ≤ 10 with row k cut to 31 − 2k terms keeps the truncation under 4e-17 relative
+// for a ≥ 20 and |η| ≤ 1; the series and continued fraction there lose about a·ln a ulps in their front factor.
+const MIN_SHAPE = 20;
+const MAX_ETA = 1;
 
-/** Whether R takes the asymptotic expansion for P(a, x): x at least 1 and fairly near a. */
+// d_{k,n}: row k holds c_k(η)'s Taylor coefficients in η.
+const TEMME_D: readonly (readonly number[])[] = [
+  [
+    -0.3333333333333333, 0.08333333333333333, -0.014814814814814815, 0.0011574074074074073, 0.0003527336860670194, -0.0001787551440329218, 3.919263178522438e-5,
+    -2.185448510679992e-6, -1.85406221071516e-6, 8.296711340953087e-7, -1.7665952736826078e-7, 6.707853543401498e-9, 1.0261809784240309e-8,
+    -4.382036018453353e-9, 9.14769958223679e-10, -2.5514193994946248e-11, -5.830772132550426e-11, 2.4361948020667415e-11, -5.0276692801141755e-12,
+    1.1004392031956135e-13, 3.371763262400985e-13, -1.392388722418162e-13, 2.8534893807047445e-14, -5.139111834242572e-16, -1.9752288294349442e-15,
+    8.099521156704561e-16, -1.6522531216398162e-16, 2.5305430097478883e-18, 1.1686939738559576e-17, -4.770037049820485e-18, 9.699126059056237e-19,
+  ],
+  [
+    -0.001851851851851852, -0.003472222222222222, 0.0026455026455026454, -0.0009902263374485596, 0.00020576131687242798, -4.018775720164609e-7,
+    -1.8098550334489977e-5, 7.64916091608111e-6, -1.6120900894563446e-6, 4.647127802807434e-9, 1.378633446915721e-7, -5.752545603517705e-8,
+    1.1951628599778148e-8, -1.7543241719747647e-11, -1.0091543710600413e-9, 4.162792991842583e-10, -8.56390702649298e-11, 6.067215101604758e-14,
+    7.1624989648114856e-12, -2.933186643771437e-12, 5.996696365683689e-13, -2.1671786527323313e-16, -4.978339972369262e-14, 2.0291628823713425e-14,
+    -4.13125571381061e-15, 8.286516239883097e-19, 3.4100308869333327e-16, -1.3854195302893971e-16, 2.812346653228875e-17,
+  ],
+  [
+    0.004133597883597883, -0.0026813271604938273, 0.0007716049382716049, 2.0093878600823047e-6, -0.0001073665322636516, 5.2923448829120125e-5,
+    -1.2760635188618728e-5, 3.423578734096138e-8, 1.3721957309062934e-6, -6.298992138380055e-7, 1.4280614206064242e-7, -2.0477098421990866e-10,
+    -1.409252991086752e-8, 6.228974084922022e-9, -1.3670488396617114e-9, 9.428356159014678e-13, 1.2872252400089318e-10, -5.5645956134363323e-11,
+    1.197593554636698e-11, -4.1689782251838634e-15, -1.0940640427884595e-12, 4.662239946390136e-13, -9.905105763906907e-14, 1.8931876768373515e-17,
+    8.859221872591127e-15, -3.737820398046405e-15, 7.868833639035156e-16,
+  ],
+  [
+    0.0006494341563786008, 0.00022947209362139917, -0.0004691894943952557, 0.00026772063206283885, -7.561801671883977e-5, -2.396505113867297e-7,
+    1.1082654115347302e-5, -5.6749528269915965e-6, 1.4230900732435883e-6, -2.7861080291528143e-11, -1.6958404091930278e-7, 8.099464905388083e-8,
+    -1.9111168485973655e-8, 2.3928620439808118e-12, 2.0620131815488797e-9, -9.460496661855133e-10, 2.1541049775774907e-10, -1.388823336813903e-14,
+    -2.1894761681963938e-11, 9.790998951171684e-12, -2.178219188018096e-12, 6.208819573407901e-17, 2.126978363279737e-13, -9.344688791517433e-14,
+    2.045367122678285e-14,
+  ],
+  [
+    -0.0008618882909167117, 0.0007840392217200666, -0.0002990724803031902, -1.4638452578843418e-6, 6.641498215465122e-5, -3.968365047179435e-5,
+    1.1375726970678419e-5, 2.507497226237533e-10, -1.6954149536558305e-6, 8.907507532205309e-7, -2.292934834000805e-7, 2.956794137544049e-11,
+    2.8865829742708783e-8, -1.4189739437803219e-8, 3.4463580499464896e-9, -2.3024517174528067e-13, -3.9409233028046403e-10, 1.86023389685045e-10,
+    -4.356323005056618e-11, 1.278600101629623e-15, 4.67927502665792e-12, -2.149246470613483e-12, 4.908815614809652e-13,
+  ],
+  [
+    -0.00033679855336635813, -6.972813758365857e-5, 0.0002772753244959392, -0.00019932570516188847, 6.797780477937208e-5, 1.419062920643967e-7,
+    -1.3594048189768693e-5, 8.018470256334202e-6, -2.291481176508095e-6, -3.252473551298454e-10, 3.4652846491085265e-7, -1.8447187191171344e-7,
+    4.8240967037894184e-8, -1.7989466721743514e-14, -6.306194500013523e-9, 3.162417628774568e-9, -7.840924253697429e-10, 5.192679165254041e-15,
+    9.358944242306784e-11, -4.513426216163278e-11, 1.0799129993116828e-11,
+  ],
+  [
+    0.0005313079364639922, -0.0005921664373536939, 0.0002708782096718045, 7.902353232660328e-7, -8.153969367561969e-5, 5.61168275310625e-5,
+    -1.8329116582843375e-5, -3.0796134506033047e-9, 3.465155368803609e-6, -2.0291327396058603e-6, 5.788792863149004e-7, 2.338630673826657e-13,
+    -8.828600746330484e-8, 4.7435958880408125e-8, -1.2545415020710383e-8, 8.649648858010293e-14, 1.6846058979264062e-9, -8.575492823577594e-10,
+    2.1598224929232125e-10,
+  ],
+  [
+    0.00034436760689237765, 5.171790908260592e-5, -0.00033493161081142234, 0.0002812695154763237, -0.00010976582244684731, -1.2741009095484485e-7,
+    2.7744451511563645e-5, -1.8263488805711332e-5, 5.7876949497350525e-6, 4.93875893393627e-10, -1.0595367014026043e-6, 6.166714376110408e-7,
+    -1.7562973359060463e-7, -1.297447328701544e-12, 2.695423606288966e-8, -1.4578352908731272e-8, 3.887645959386175e-9,
+  ],
+  [
+    -0.0006526239185953094, 0.0008394987206720873, -0.000438297098541721, -6.969091458420552e-7, 0.00016644846642067547, -0.00012783517679769218,
+    4.629953263691304e-5, 4.557909867922708e-9, -1.0595271125805195e-5, 6.783342904865167e-6, -2.1075476666258803e-6, -1.7213731432817144e-11,
+    3.773587741611098e-7, -2.1867506700122867e-7, 6.220228804018927e-8,
+  ],
+  [
+    -0.0005967612901927463, -7.204895416020011e-5, 0.0006782308837667328, -0.0006401475260262758, 0.00027750107634328704, 1.819700838046515e-7,
+    -8.479507117068503e-5, 6.105192082501531e-5, -2.1073920183404862e-5, -8.858589014125599e-10, 4.5284535953805374e-6, -2.8427815022504407e-6,
+    8.708234177864641e-7,
+  ],
+  [
+    0.0013324454494800656, -0.0019144384985654776, 0.0011089369134596636, 9.9324041226423e-7, -0.0005087450129309319, 0.00042735056665392886,
+    -0.00016858853767910798, -8.1301893922785e-9, 4.5284402370562144e-5, -3.127053674781734e-5, 1.044986828530338e-5,
+  ],
+];
+
+/** ½η² = λ − 1 − ln λ = −(ln(1 + μ) − μ) for μ = λ − 1 = (x − a)/a, without cancellation near the mean. */
+const halfEtaSquared = (a: number, x: number): number => -log1pmx((x - a) / a);
+
+/** η, of the sign of x − a. */
+function etaOf(a: number, x: number): number {
+  const magnitude = Math.sqrt(2 * halfEtaSquared(a, x));
+  return x < a ? -magnitude : magnitude;
+}
+
+/** Whether the regularized incomplete gamma P(a, x) (or Q) should be taken from the uniform asymptotic
+ *  expansion below rather than the series / continued fraction in special-functions.ts: x ≥ 1, finite, and
+ *  close enough to a that those lose digits: a ≥ 20 and |η| ≤ 1, where the expansion keeps full precision. */
 export function isNearMean(a: number, x: number): boolean {
-  if (!(x >= 1) || !Number.isFinite(x)) return false;
-  const shapeAbove = x <= a - 1 && x < NEAR_FACTOR * (a + NEAR_OFFSET);
-  const pointAbove = a - 1 < x && a < NEAR_FACTOR * (x + NEAR_OFFSET);
-  return !shapeAbove && !pointAbove;
+  if (!(x >= 1 && Number.isFinite(x) && a >= MIN_SHAPE && Number.isFinite(a))) return false;
+  return Math.abs(etaOf(a, x)) <= MAX_ETA;
 }
 
-/** The correction's numerator: Σ (r₁ᵢ·Aᵢ + r₂ᵢ·Bᵢ), each rᵢ an incomplete-gamma-like sum in 1/k. */
-function correctionSum(k: number, pt: number, root: number): number {
-  const state = { sum: 0, first: Math.sqrt(k), firstTerm: Math.sqrt(k), second: root, secondTerm: root };
-  for (let i = 1; i < COEFFICIENTS_A.length; i += 1) {
-    state.sum += state.first * (COEFFICIENTS_A[i] ?? 0) + state.second * (COEFFICIENTS_B[i] ?? 0);
-    state.firstTerm *= pt / i;
-    state.secondTerm *= (2 * pt) / (2 * i + 1);
-    state.first = state.first / k + state.firstTerm;
-    state.second = state.second / k + state.secondTerm;
-  }
-  return state.sum;
+/** Σ_k c_k(η) a^(−k), each c_k by Horner in η and the sum by Horner in 1/a. */
+function correctionSum(a: number, eta: number): number {
+  const inverseShape = 1 / a;
+  const rows = TEMME_D.map((row) => row.reduceRight((sum, coefficient) => sum * eta + coefficient, 0));
+  return rows.reduceRight((sum, value) => sum * inverseShape + value, 0);
 }
 
-/** k + Σ Bᵢ / k^(i−1): the correction's denominator. */
-function correctionDenominator(k: number): number {
-  return COEFFICIENTS_B.slice(1).reduce((state, coefficient) => ({ sum: state.sum + state.scale * coefficient, scale: state.scale / k }), { sum: k, scale: 1 })
-    .sum;
-}
-
-/** Q(k + 1, λ) (`upper` false: P(Poisson(λ) ≤ k)) or P(k + 1, λ) (`upper` true), for a large k near λ.
- *  `normalUpper` is the standard normal's upper tail. */
+/** For a whole k (large) and λ near k: Q(k + 1, λ) when `upper` is false (that is P(Poisson(λ) ≤ k)), or
+ *  P(k + 1, λ) when `upper` is true. `normalUpper(z)` is the standard normal's upper tail, supplied by the caller. */
 export function poissonAsymptotic(k: number, lambda: number, upper: boolean, normalUpper: (z: number) => number): number {
-  const difference = lambda - k;
-  const pt = -log1pmx(difference / k);
-  // √2·√k·√pt rather than √(2k·pt): 2k overflows for a shape near the largest number.
-  const root = Math.sign(difference) * Math.SQRT2 * Math.sqrt(k) * Math.sqrt(pt);
-  const denominator = upper ? -correctionDenominator(k) : correctionDenominator(k);
-  const density = Math.exp(-0.5 * root * root) / SQRT_2PI;
-  const tail = upper ? normalUpper(-root) : normalUpper(root);
-  return tail + (correctionSum(k, pt, root) / denominator) * density;
+  const a = k + 1;
+  const eta = etaOf(a, lambda);
+  // ½ erfc(η √(a/2)) is the normal tail at η √a; √(2πa) is split so it cannot overflow.
+  const z = eta * Math.sqrt(a);
+  const s = (Math.exp(-a * halfEtaSquared(a, lambda)) / (SQRT_2PI * Math.sqrt(a))) * correctionSum(a, eta);
+  return upper ? normalUpper(-z) - s : normalUpper(z) + s;
 }

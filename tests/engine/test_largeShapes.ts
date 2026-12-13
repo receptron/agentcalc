@@ -77,6 +77,23 @@ const EDGE_TOLERANCE_PER_SHAPE = 1e-14;
 const EDGE_TOLERANCE_FLOOR = 1e-11;
 const NORMAL_FLOOR = 1e-300;
 
+// The region's edges are found by bisection on isNearMean, so the check follows wherever the region is drawn.
+const EDGE_SEARCH_SPAN = 10;
+const BISECTION_STEPS = 200;
+
+/** The x between the mean a and `far` where isNearMean(a, x) changes (far itself when it never does). */
+function regionEdge(a: number, far: number): number {
+  const bracket = { inside: a, outside: far };
+  if (isNearMean(a, far)) return far;
+  for (let step = 0; step < BISECTION_STEPS; step += 1) {
+    const middle = (bracket.inside + bracket.outside) / 2;
+    if (middle === bracket.inside || middle === bracket.outside) break;
+    if (isNearMean(a, middle)) bracket.inside = middle;
+    else bracket.outside = middle;
+  }
+  return bracket.outside;
+}
+
 describe(`generated large shapes (seed ${baseSeed})`, () => {
   it("P + Q = 1, and the beta's I_x(a, b) + I_(1−x)(b, a) = 1", () => {
     const random = seededRandom(baseSeed);
@@ -97,8 +114,7 @@ describe(`generated large shapes (seed ${baseSeed})`, () => {
     const random = seededRandom(baseSeed + 1);
     Array.from({ length: CASES }).forEach(() => {
       const a = 10 ** (1.5 + 3 * random());
-      // The edges of R's region: x = 0.8 (a + 50), x = a − 1 and a = 0.8 (x + 50).
-      [0.8 * (a + 50), a - 1, a / 0.8 - 50].forEach((edge) => {
+      [regionEdge(a, a / EDGE_SEARCH_SPAN), regionEdge(a, a * EDGE_SEARCH_SPAN)].forEach((edge) => {
         const [below, above] = [edge * (1 - EDGE_STEP), edge * (1 + EDGE_STEP)];
         if (below < 1 || isNearMean(a, below) === isNearMean(a, above)) return;
         // Far enough out the answer is a subnormal double, which has no digits to compare.
