@@ -307,6 +307,11 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
     const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(20+1E9*x)), 0, 2)", [[""]]).map(([value]) => Number(value));
     assert.ok(relativelyNear(column, [1, 1.69934170211663558e-8, -16.9934170211663557]), JSON.stringify(column));
   });
+
+  it("keeps them where sinh and cosh overflow too (the exact recurrence at 1500 digits)", () => {
+    const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(800+1E300*x)), 0, 3)", [[""]]).map(([value]) => Number(value));
+    assert.ok(relativelyNear(column, [1, 0, -5.38132158610265732e-95, 3.5875477240684384e205]), JSON.stringify(column));
+  });
 });
 
 /** A random expression in x over the supported functions, analytic near the points used. */
