@@ -191,7 +191,9 @@ describe("argument rules", () => {
       "#DIV/0!",
     );
   });
+});
 
+describe("argument rules", () => {
   it("decides an edge point by boundary and answers blank for a points row that is not two numbers", () => {
     const rows = sideBySide([
       SQUARE,
@@ -229,7 +231,9 @@ describe("argument rules", () => {
       "#NUM!",
     );
   });
+});
 
+describe("argument rules", () => {
   it("breaks NEAREST ties by the lower row and refuses k outside the points", () => {
     const rows = sideBySide([
       [

@@ -68,7 +68,9 @@ describe("a structured reference", () => {
     assert.equal(withStructuredReferences("SUM(T[[the two ]])", spaced, at(9, 9)), "SUM(A2:A3)");
     assert.equal(withStructuredReferences("SUM(T[the two])", spaced, at(9, 9)), "SUM(#REF!)");
   });
+});
 
+describe("a structured reference", () => {
   it("leaves a table's name alone where a LET or LAMBDA in the formula binds it, a structured reference's commas aside", () => {
     const shadowed = ["LET(Table1,99,Table1+1)", "LAMBDA(table1,table1*2)(3)"];
     shadowed.forEach((written) => assert.equal(withStructuredReferences(written, withTotals, at(9, 9)), written, written));

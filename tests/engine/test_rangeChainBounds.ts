@@ -64,7 +64,9 @@ describe("withRangeChainsBounded", () => {
       "Sheet2:Sheet3!A1:B2:Sheet2!C3",
     ].forEach((body) => assert.equal(bounded(body), body, body));
   });
+});
 
+describe("withRangeChainsBounded", () => {
   it("leaves plain ranges, spans of sheets with one area, and what is no chain of areas as written", () => {
     [
       "A1:B2",

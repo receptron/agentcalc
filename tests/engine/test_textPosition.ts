@@ -76,7 +76,9 @@ describe("a near-whole text position", () => {
       ['=FIND("b","abcb",-1.9999999)', "#VALUE!"],
     ]);
   });
+});
 
+describe("a near-whole text position", () => {
   it("keeps the far end: past the last character, and a match on the last one", () => {
     expectAll([
       ['=FIND("b","abcb",4.9999999)', "#VALUE!"],

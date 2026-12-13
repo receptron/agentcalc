@@ -144,9 +144,9 @@ const SMALL = {
 
 const firstCell = (formula: string, rows: StoredCellValue[][]): string => String(spilledBeside(formula, rows)[0]?.[0] ?? "");
 
-describe("the argument rules", () => {
-  const { rows, args } = sheetOf(SMALL);
+const { rows, args } = sheetOf(SMALL);
 
+describe("the argument rules", () => {
   it("names the covariates and the durations from a header row", () => {
     const table = spilledBeside(`=COXPH(A1:A13, B1:B13, C1:C13, , TRUE)`, [["months", "churned", "price"], ...rows]);
     assert.deepEqual(
@@ -195,7 +195,9 @@ describe("the argument rules", () => {
     const ordered = rows.map((row) => [row[0] ?? 0, 1, -Number(row[0])]);
     assert.equal(firstCell(`=COXPH(${args})`, ordered), "#NUM!");
   });
+});
 
+describe("the argument rules", () => {
   it("predicts the same survival when covariates and points move together, however far e^(x·β) would overflow", () => {
     const OFFSET = 2000;
     const moved = rows.map((row) => [row[0] ?? 0, row[1] ?? 0, Number(row[2]) + OFFSET]);

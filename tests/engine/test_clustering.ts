@@ -288,7 +288,9 @@ describe("argument rules", () => {
     );
     assert.equal(valueOf("=DISTANCE.MATRIX(P!A1:B1, Q!A1:C1)", [["a", 1]], [[1, 2, 3]]), "#VALUE!");
   });
+});
 
+describe("argument rules", () => {
   it("answers #NUM! when the covariance Mahalanobis needs is singular", () => {
     const collinear: Matrix = [
       [1, 2],
@@ -339,7 +341,9 @@ describe("argument rules", () => {
     assert.equal(valueOf("=KMEANS(P!A1:B4, 2, , Q!A1:A2)", POINTS, [[0], [5]]), "#VALUE!");
     assert.equal(valueOf('=KMEANS(P!A1:B4, 2, , , "means")', POINTS), "#VALUE!");
   });
+});
 
+describe("argument rules", () => {
   it("answers KMEANS with no seed as seed 0, and the inertia as one number", () => {
     assert.deepEqual(spillOf("=KMEANS(P!A1:B4, 2)", POINTS), spillOf("=KMEANS(P!A1:B4, 2, 0)", POINTS));
     assert.equal(valueOf('=KMEANS(P!A1:B4, 2, 7, , "inertia")', POINTS), 1);

@@ -121,7 +121,9 @@ describe("the special functions' domains", () => {
       assert.equal(errorOf(formula), "#NUM!", formula),
     );
   });
+});
 
+describe("the special functions' domains", () => {
   it("answers the known values at the domain's edges", () => {
     const known: [string, number][] = [
       ["=ZETA(-2)", 0],
@@ -163,7 +165,9 @@ describe("the special functions' domains", () => {
       assert.ok(Math.abs(Number(spilledBeside("=EI(A1)", [[x]])[0]?.[0]) - expected) <= TOLERANCE * Math.abs(expected), `EI(${x})`),
     );
   });
+});
 
+describe("the special functions' domains", () => {
   it("holds mpmath's value where a transformation cancels: HYP2F1 at a gap c − a − b a rounding off whole, BETA far apart", () => {
     const hard: [string, number][] = [
       ["=HYP2F1(-0.2, 2.3, 2.1, 0.95)", 0.444231345113148],
@@ -214,7 +218,9 @@ describe("the special functions' domains", () => {
       (formula) => assert.equal(errorOf(formula), "#NUM!", formula),
     );
   });
+});
 
+describe("the special functions' domains", () => {
   it("answers ZETA and POLYGAMMA far below zero at once, by q's fraction rather than a term per unit", () => {
     const farBelow: [string, number][] = [
       ["=ZETA(2, -10000000000.5)", 9.869604400989358],

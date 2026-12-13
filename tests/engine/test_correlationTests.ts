@@ -122,7 +122,9 @@ describe("CORREL.TEST's arguments", () => {
       assert.ok(isClose(answer(`=CORREL.TEST(A1:A8,B1:B8${method})`, withGaps), Number(answer(`=CORREL.TEST(A1:A6,B1:B6${method})`))), method),
     );
   });
+});
 
+describe("CORREL.TEST's arguments", () => {
   it("is #DIV/0! for a side that never varies or fewer than two pairs, as the coefficient", () => {
     ["", ',"spearman"', ',"kendall"'].forEach((method) => {
       assert.equal(

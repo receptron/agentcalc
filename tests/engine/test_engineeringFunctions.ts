@@ -62,7 +62,9 @@ describe("base conversions", () => {
       ["=OCT2HEX(7777777533)", "FFFFFFFF5B"],
     ]);
   });
+});
 
+describe("base conversions", () => {
   it("are #NUM! for digits outside the radix, more than 10 characters, or a value the target cannot hold", () => {
     expectAll([
       ['=BIN2DEC("12")', "#NUM!"],
@@ -100,7 +102,9 @@ describe("base conversions", () => {
       ['=BIN2HEX(1,"x")', "#VALUE!"],
     ]);
   });
+});
 
+describe("base conversions", () => {
   it("read a decimal number strictly and digits as text", () => {
     expectAll([
       ["=DEC2BIN(9.9)", "1001"],

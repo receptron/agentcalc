@@ -130,7 +130,9 @@ describe("argument rules", () => {
       ["#NUM!", "#NUM!", "#N/A", 0.1 + 0.2],
     );
   });
+});
 
+describe("argument rules", () => {
   it('COUNTBLANK counts empty cells, a formula that answers "", and cells past the data', () => {
     assert.deepEqual(valuesOf(["=COUNTBLANK(A1:A6)", "=COUNTBLANK(A1:A1)"], [[1, "", '=IF(TRUE,"",1)', "x", 0]]), [3, 0]);
   });

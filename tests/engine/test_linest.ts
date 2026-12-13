@@ -148,10 +148,10 @@ describe("with array expressions", () => {
   });
 });
 
-describe("the argument rules", () => {
-  const ys = column([3, 5, 9, 11]);
-  const xs = column([1, 2, 4, 5]);
+const ys = column([3, 5, 9, 11]);
+const xs = column([1, 2, 4, 5]);
 
+describe("the argument rules", () => {
   it("LINEST without stats is one row, and with const FALSE has a constant of 0", () => {
     assertTableClose(
       spilledBeside([ys, xs], ([y, x]) => `=LINEST(${y},${x})`),
@@ -190,7 +190,9 @@ describe("the argument rules", () => {
       [["#NUM!"]],
     );
   });
+});
 
+describe("the argument rules", () => {
   it("TREND and GROWTH answer at known_x when new_x is left out, and one value per new x of one variable", () => {
     assertTableClose(
       spilledBeside([ys, xs], ([y, x]) => `=TREND(${y},${x})`),
@@ -239,7 +241,9 @@ describe("the argument rules", () => {
       [["#VALUE!"]],
     );
   });
+});
 
+describe("the argument rules", () => {
   it("TREND over variables in rows wants one row of new_x per variable", () => {
     const rowY = [[3, 5, 9, 11, 16]];
     const rowXs = [
@@ -314,7 +318,9 @@ describe(`properties over generated data (seed ${baseSeed})`, () => {
       assert.deepEqual(table, one, `seed ${baseSeed}: ${JSON.stringify([y, x, newX, constant])}`);
     });
   });
+});
 
+describe(`properties over generated data (seed ${baseSeed})`, () => {
   it("LINEST over one x far from 0 answers SLOPE's, INTERCEPT's and RSQ's values for the same data", () => {
     const random = seededRandom(baseSeed + 3);
     Array.from({ length: 24 }).forEach(() => {
@@ -362,7 +368,9 @@ describe(`properties over generated data (seed ${baseSeed})`, () => {
       );
     });
   });
+});
 
+describe(`properties over generated data (seed ${baseSeed})`, () => {
   it("leaves out a column twice another, or of one value, however far from 0 the data is", () => {
     const random = seededRandom(baseSeed + 5);
     Array.from({ length: 12 }).forEach(() => {

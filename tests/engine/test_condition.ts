@@ -176,7 +176,9 @@ describe("evaluateCondition — comparisons", () => {
     assert.equal(evaluateCondition("=5"), false);
     assert.equal(evaluateCondition('=""'), true, "blank equals blank");
   });
+});
 
+describe("evaluateCondition — comparisons", () => {
   it("compares text", () => {
     assert.equal(evaluateCondition('"abc"="abc"'), true);
     assert.equal(evaluateCondition('"abc"="abd"'), false);

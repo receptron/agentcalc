@@ -111,7 +111,9 @@ describe("argument rules", () => {
       assert.equal(answerOf("SORTINO", RETURNS, [0, periods]), "#NUM!");
     });
   });
+});
 
+describe("argument rules", () => {
   it("refuses an option out of range before a series without spread", () => {
     assert.equal(answerOf("SHARPE", [1, 1], [0, 0]), "#NUM!");
     assert.equal(answerOf("SORTINO", [1, 2], [0, 0]), "#NUM!");

@@ -107,7 +107,9 @@ describe("Bessel functions", () => {
     assert.equal(formulaValue("=BESSELJ(-2,3)"), -Number(formulaValue("=BESSELJ(2,3)")));
     assert.equal(formulaValue("=BESSELI(-2,2)"), formulaValue("=BESSELI(2,2)"));
   });
+});
 
+describe("Bessel functions", () => {
   it("never answer #ERROR! however large or small x and n", () => {
     const XS = [
       "5E-324",

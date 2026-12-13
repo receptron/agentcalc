@@ -35,7 +35,9 @@ describe("a workbook's tables", () => {
     const bare: TabledSheet = { name: "S", tables: [{ name: "T", range: "A1:C2" }], data: [["x", 7, true]] };
     assert.deepEqual(tableSetOf([bare]).tables.get("T")?.columns, ["x", "7", "TRUE"]);
   });
+});
 
+describe("a workbook's tables", () => {
   it("refuses a bad name, a range that is not one, a table too short, a name twice and an overlap, keeping the first", () => {
     const sheets = [
       sheet("S", [

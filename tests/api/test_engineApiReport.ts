@@ -51,15 +51,15 @@ describe("the engine's public surface", () => {
 const shapes = (member: string): string =>
   `class Base { ${member}(): string { return ""; } }\ninterface Shape { ${member}: number }\ninterface Bound { ${member}: boolean }\nexport class Child<T extends Bound> extends Base implements Shape { ${member} = 1 as number; constructor(readonly bound: T) { super(); } }`;
 
-describe("publicApiReport", () => {
-  const MODULE = [
-    "export interface Shape { size: Size; label?: string }",
-    "interface Size { width: number }",
-    "export function area(shape: Shape, scale: number = 1): number { return shape.size.width * scale; }",
-    "export const named = (shape: Shape): string => shape.label ?? '';",
-    "export class Token { private secret = 1; readonly kind = 'token'; constructor(readonly code: string) {} text(): string { return this.code; } }",
-  ].join("\n");
+const MODULE = [
+  "export interface Shape { size: Size; label?: string }",
+  "interface Size { width: number }",
+  "export function area(shape: Shape, scale: number = 1): number { return shape.size.width * scale; }",
+  "export const named = (shape: Shape): string => shape.label ?? '';",
+  "export class Token { private secret = 1; readonly kind = 'token'; constructor(readonly code: string) {} text(): string { return this.code; } }",
+].join("\n");
 
+describe("publicApiReport", () => {
   it("prints signatures without bodies or default values, and the types they reach that are not exported", () => {
     const report = reportOf({ "entry.ts": 'export { area, named, type Shape } from "./shapes";\nexport type { Token } from "./shapes";', "shapes.ts": MODULE });
     assert.match(report, /function area\(shape: Shape, scale\?: number\): number;/);
@@ -108,7 +108,9 @@ describe("publicApiReport", () => {
     assert.match(before, /interface Hidden \{\n {4}x: number;\n\}/);
     assert.notEqual(reportOf({ "entry.ts": entry, "hidden.ts": "export interface Hidden { y: string }" }), before);
   });
+});
 
+describe("publicApiReport", () => {
   it("prints an overloaded function by its overloads, whatever its implementation writes", () => {
     const overloads = "export function f(x: string): string;\nexport function f(x: number): number;\nexport function f(x: string | number) { return x; }";
     const report = reportOf({ "entry.ts": overloads });

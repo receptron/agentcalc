@@ -207,14 +207,14 @@ const FUNCTIONS: CustomFunctionSpec[] = [
 
 const sheetWith = (rows: SheetData["data"]): SheetData & { functions: CustomFunctionSpec[] } => ({ name: "Data", functions: FUNCTIONS, data: rows });
 
-describe("calling a workbook's functions", () => {
-  let set: CustomFunctionSet;
-  const calculate = (rows: SheetData["data"], others: SheetData[] = []) => {
-    const sheet = sheetWith(rows);
-    return calculateWith(set, () => new SpreadsheetEngine().calculate(sheet, [sheet, ...others])).data;
-  };
-  after(() => set?.dispose());
+let set: CustomFunctionSet;
+const calculate = (rows: SheetData["data"], others: SheetData[] = []) => {
+  const sheet = sheetWith(rows);
+  return calculateWith(set, () => new SpreadsheetEngine().calculate(sheet, [sheet, ...others])).data;
+};
+after(() => set?.dispose());
 
+describe("calling a workbook's functions", () => {
   it("loads them, with no problems", async () => {
     set = await loadCustomFunctions([sheetWith([])]);
     assert.deepEqual(set.problems, []);
@@ -262,7 +262,9 @@ describe("calling a workbook's functions", () => {
     assert.equal(cellAt(out, 0, 1), 4);
     assert.equal(cellAt(out, 1, 1), 9);
   });
+});
 
+describe("calling a workbook's functions", () => {
   it("reads a range on another sheet", () => {
     const other: SheetData = { name: "Other", data: [[{ v: 10 }], [{ v: 20 }]] };
     assert.equal(cellAt(calculate([[{ v: "=MOVING.AVG(Other!A1:A2, 2)" }]], [other]), 0, 0), 15);
@@ -297,7 +299,9 @@ describe("calling a workbook's functions", () => {
     // Only SLOW.THROW's getter runs, and only to its call's deadline: the other two cost what a quick call does.
     assert.ok(elapsed_ms - long.elapsed_ms <= 2 * quick.elapsed_ms, `${elapsed_ms} ms on the ticking clock`);
   });
+});
 
+describe("calling a workbook's functions", () => {
   it("spills a table it returns: an array of rows, a flat array as a column, ragged rows filled with #N/A", () => {
     assert.deepEqual(calculate([[{ v: "=TABLE()" }]]), [
       [1, 2],
@@ -344,7 +348,9 @@ describe("calling a workbook's functions", () => {
     const out = calculate([[{ v: "=SET.GLOBAL()" }, { v: "=READ.GLOBAL()" }]]);
     assert.equal(cellAt(out, 0, 1), "undefined");
   });
+});
 
+describe("calling a workbook's functions", () => {
   it("checks the number of arguments", () => {
     assert.match(String(cellAt(calculate([[{ v: "=TWICE(1, 2)" }]]), 0, 0)), /^#/);
   });
@@ -406,7 +412,9 @@ describe("the functions are the workbook's alone", () => {
   it("stops code a body runs while it loads, and keeps the other functions", async () => {
     await assertOnlyBodyRejected("ESCAPE", "}); while (true) {} (function () {");
   });
+});
 
+describe("the functions are the workbook's alone", () => {
   it("names the cause when a body runs code that does not finish while loading", async () => {
     const set = await loadCustomFunctions([{ functions: [spec("ESCAPE", [], "}); while (true) {} (function () {")] }]);
     assert.deepEqual(set.problems, [{ name: "ESCAPE", reason: "does not compile: it runs code that does not finish while loading" }]);

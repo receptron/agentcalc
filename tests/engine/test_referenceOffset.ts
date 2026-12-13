@@ -50,7 +50,9 @@ describe("withReferencesOffset", () => {
       ["=SUM(Jan!A1:Mar!A3)", 1, 0, "=SUM(Jan!A2:Mar!A4)"],
     ]);
   });
+});
 
+describe("withReferencesOffset", () => {
   it("writes #REF! for a reference a part of which the copy moves off the grid, its prefix kept", () => {
     check([
       ["=A1", -1, 0, "=#REF!"],

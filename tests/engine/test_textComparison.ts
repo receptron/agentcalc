@@ -232,7 +232,9 @@ describe("comparisons through the engine", () => {
     assert.equal(calc('="a"="a"=TRUE'), true);
     assert.equal(calc('=C1="y"=FALSE'), true);
   });
+});
 
+describe("comparisons through the engine", () => {
   it("still compares numbers the way it did", () => {
     assert.equal(calc("=A1=1"), true);
     assert.equal(calc("=A1<B1"), true);

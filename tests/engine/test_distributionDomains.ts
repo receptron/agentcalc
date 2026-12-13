@@ -74,7 +74,9 @@ describe("the domain of each distribution, rule by rule", () => {
       [],
     ].forEach((args) => assert.equal(codeOf(hypergeomDomain(args, true)), "#NUM!", args.join(",")));
   });
+});
 
+describe("the domain of each distribution, rule by rule", () => {
   it("GAMMA.DIST, WEIBULL.DIST and EXPON.DIST: the density at 0 and a scaled argument that overflows", () => {
     assert.equal(codeOf(gammaDomain([0, 1, 2], false)), "#NUM!");
     assert.equal(codeOf(gammaDomain([0, 0.5, 2], false)), "#NUM!");
@@ -118,7 +120,9 @@ describe("the domain of each distribution, rule by rule", () => {
       [[], []],
     ].forEach(([values = [], bounds = []]) => assert.equal(codeOf(betaInvDomain(values, bounds)), "#NUM!", values.join(",")));
   });
+});
 
+describe("the domain of each distribution, rule by rule", () => {
   it("T.INV.2T takes p inside 0..2; T.DIST's density with degrees of freedom truncating to 0 is #DIV/0!", () => {
     [0.05, 1, 1.5, 1.999].forEach((p) => assert.equal(codeOf(tInvTwoTailedDomain([p, 10])), undefined, String(p)));
     [[0, 10], [2, 10], [-0.1, 10], [0.5, 0.9], []].forEach((args) => assert.equal(codeOf(tInvTwoTailedDomain(args)), "#NUM!", args.join(",")));

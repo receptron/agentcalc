@@ -145,6 +145,9 @@ describe("TABLE.COMPARE's rules", () => {
     assert.deepEqual(positionHeader([[1], [1, 2, 3], []]), [1, 2, 3]);
     assert.deepEqual(positionHeader([]), []);
   });
+});
+
+describe("TABLE.COMPARE's rules", () => {
   it("compares versions with no rows: the header, or #CALC! without one", () => {
     const empty = side(["id", "v"], []);
     assert.deepEqual(comparedTable(empty, empty, true), [["id", ...COMPARE_HEADER]]);

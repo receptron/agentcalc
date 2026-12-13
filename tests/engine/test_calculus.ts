@@ -134,7 +134,9 @@ describe("argument rules", () => {
       ["#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!"],
     );
   });
+});
 
+describe("argument rules", () => {
   it("answers an error cell's error, and #N/A for positions of another length", () => {
     assert.deepEqual(
       valuesOf(

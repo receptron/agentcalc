@@ -131,7 +131,9 @@ describe("arguments and refusals", () => {
     const gappy = [...ITEMS, [7, "", 1, 1], [7, "x", 1, 1]];
     ["CRONBACH.ALPHA", "ICC", "KENDALL.W"].forEach((name) => assert.deepEqual(answerOf(name, gappy, ""), answerOf(name, ITEMS, ""), name));
   });
+});
 
+describe("arguments and refusals", () => {
   it("ICC: reads the short names and pingouin's in any case, and is #VALUE! for another", () => {
     const pairs: [string, string][] = [
       ["ICC1", "ICC(1,1)"],
@@ -148,7 +150,9 @@ describe("arguments and refusals", () => {
     });
     assert.equal(scalarOf("ICC", ITEMS, ',"ICC4"'), VALUE_ERROR.code);
   });
+});
 
+describe("arguments and refusals", () => {
   it("FLEISS.KAPPA: text alike in any case, unequal counts #N/A, counts that are not whole #NUM!, another method #VALUE!", () => {
     const upper = [
       ["A", "A", "B"],
@@ -201,7 +205,9 @@ describe("arguments and refusals", () => {
       DIV_ZERO_ERROR.code,
     );
   });
+});
 
+describe("arguments and refusals", () => {
   it("KRIPPENDORFF.ALPHA: one rater or no unit with two ratings #N/A, one value #DIV/0!, text off nominal #VALUE!", () => {
     assert.equal(scalarOf("KRIPPENDORFF.ALPHA", [[1], [2]]), NA_ERROR.code);
     assert.equal(
@@ -237,7 +243,9 @@ describe("arguments and refusals", () => {
       "number",
     );
   });
+});
 
+describe("arguments and refusals", () => {
   it("KENDALL.W: fewer than three objects or two raters #N/A, every rater tying everything #DIV/0!", () => {
     assert.equal(
       scalarOf("KENDALL.W", [
@@ -314,7 +322,9 @@ describe("the pure rules", () => {
       ],
     );
   });
+});
 
+describe("the pure rules", () => {
   it("answers Fleiss' kappa 1 for perfect agreement over two categories, and Krippendorff's 1 for agreeing units", () => {
     assert.equal(
       fleissKappa(

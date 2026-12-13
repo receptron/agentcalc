@@ -24,34 +24,35 @@ const drawn = (random: Random, length: number): number[] => Array.from({ length 
 const near = (actual: CellValue | undefined, expected: number, scale = 1): boolean =>
   typeof actual === "number" && Math.abs(actual - expected) <= TOLERANCE * Math.max(1, scale);
 
+const sixteen = Array.from({ length: 16 }, (_, i) => Math.sin(i) + i / 4);
+const firstCell = (formula: string, rows: StoredCellValue[][] = column(sixteen)): CellValue => spilledBeside(formula, rows)[0]?.[0] ?? "";
+const cases: [string, CellValue, StoredCellValue[][]?][] = [
+  ["=WELCH(A1:A16, 1, 17)", "#NUM!"],
+  ["=WELCH(A1:A16, 1, 0)", "#NUM!"],
+  ["=WELCH(A1:A16, 1, 8, 8)", "#NUM!"],
+  ["=WELCH(A1:A16, 0)", "#NUM!"],
+  ['=WELCH(A1:A16, 1, 8, , "nosuch")', "#VALUE!"],
+  ['=WELCH(A1:A16, 1, 8, , , "quadratic")', "#VALUE!"],
+  ['=WELCH(A1:A16, 1, 8, , , , "power")', "#VALUE!"],
+  ["=WELCH(A1:A3)", "#VALUE!", [[1], ["a"], [3]]],
+  ["=WELCH(A1:A3)", "#N/A", [[1], ["=NA()"], [3]]],
+  ["=CSD(A1:A4, B1:B3)", "#N/A", columns([1, 2, 3, 4], [1, 2, 3])],
+  ["=COHERENCE(A1:A4, B1:B3)", "#N/A", columns([1, 2, 3, 4], [1, 2, 3])],
+  ["=WINDOW(, 4)", "#VALUE!"],
+  ['=WINDOW("hann", 0)', "#NUM!"],
+  ['=WINDOW("hann", 2.5)', "#NUM!"],
+  ['=WINDOW("hann", 2000000)', "#NUM!"],
+  ['=WINDOW("nosuch", 4)', "#VALUE!"],
+  ["=FFTFREQ(0)", "#NUM!"],
+  ["=FFTFREQ(4.5)", "#NUM!"],
+  ["=FFTFREQ(4, 0)", "#DIV/0!"],
+  ["=RFFTFREQ(4, 0)", "#DIV/0!"],
+  ['=HILBERT(A1:A16, "phase")', "#VALUE!"],
+  ['=CORRELATE(A1:A16, A1:A16, "circular")', "#VALUE!"],
+  ["=RFFT(A1:A3)", "#VALUE!", [[1], [""], [3]]],
+];
+
 describe("spectral arguments", () => {
-  const sixteen = Array.from({ length: 16 }, (_, i) => Math.sin(i) + i / 4);
-  const firstCell = (formula: string, rows: StoredCellValue[][] = column(sixteen)): CellValue => spilledBeside(formula, rows)[0]?.[0] ?? "";
-  const cases: [string, CellValue, StoredCellValue[][]?][] = [
-    ["=WELCH(A1:A16, 1, 17)", "#NUM!"],
-    ["=WELCH(A1:A16, 1, 0)", "#NUM!"],
-    ["=WELCH(A1:A16, 1, 8, 8)", "#NUM!"],
-    ["=WELCH(A1:A16, 0)", "#NUM!"],
-    ['=WELCH(A1:A16, 1, 8, , "nosuch")', "#VALUE!"],
-    ['=WELCH(A1:A16, 1, 8, , , "quadratic")', "#VALUE!"],
-    ['=WELCH(A1:A16, 1, 8, , , , "power")', "#VALUE!"],
-    ["=WELCH(A1:A3)", "#VALUE!", [[1], ["a"], [3]]],
-    ["=WELCH(A1:A3)", "#N/A", [[1], ["=NA()"], [3]]],
-    ["=CSD(A1:A4, B1:B3)", "#N/A", columns([1, 2, 3, 4], [1, 2, 3])],
-    ["=COHERENCE(A1:A4, B1:B3)", "#N/A", columns([1, 2, 3, 4], [1, 2, 3])],
-    ["=WINDOW(, 4)", "#VALUE!"],
-    ['=WINDOW("hann", 0)', "#NUM!"],
-    ['=WINDOW("hann", 2.5)', "#NUM!"],
-    ['=WINDOW("hann", 2000000)', "#NUM!"],
-    ['=WINDOW("nosuch", 4)', "#VALUE!"],
-    ["=FFTFREQ(0)", "#NUM!"],
-    ["=FFTFREQ(4.5)", "#NUM!"],
-    ["=FFTFREQ(4, 0)", "#DIV/0!"],
-    ["=RFFTFREQ(4, 0)", "#DIV/0!"],
-    ['=HILBERT(A1:A16, "phase")', "#VALUE!"],
-    ['=CORRELATE(A1:A16, A1:A16, "circular")', "#VALUE!"],
-    ["=RFFT(A1:A3)", "#VALUE!", [[1], [""], [3]]],
-  ];
   cases.forEach(([formula, expected, rows]) => {
     it(`${formula} is ${String(expected)}`, () => assert.equal(firstCell(formula, rows), expected));
   });

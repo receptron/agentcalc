@@ -263,7 +263,9 @@ describe("argument rules", () => {
     assert.equal(valueOf(`=ELASTICNET(${R}, 1, 1.5)`, YC, X), "#NUM!");
     assert.equal(valueOf(`=ELASTICNET(${R}, 1, -0.5)`, YC, X), "#NUM!");
   });
+});
 
+describe("argument rules", () => {
   it("reads y and x as OLS does: a cell that is not a number #VALUE!, an x of another shape #REF!, a header with no data #NUM!", () => {
     assert.equal(
       valueOf(

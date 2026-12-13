@@ -219,9 +219,9 @@ const THREE_ORDER = '{"low","mid","high"}';
 
 const first = (formula: string, rows: StoredCellValue[][]): CellValue => spilledBeside(formula, rows)[0]?.[0] ?? "";
 
-describe("the argument rules", () => {
-  const rows = rowsOf(THREE.ys, THREE.xs);
+const rows = rowsOf(THREE.ys, THREE.xs);
 
+describe("the argument rules", () => {
   it("sorts text classes as SORT does, the first the reference", () => {
     const table = spilledBeside(`=MNLOGIT(${ranges(15, 1)})`, rows);
     assert.equal(table[0]?.[0], "y=low");
@@ -267,7 +267,9 @@ describe("the argument rules", () => {
     assert.deepEqual(upper, lower);
     assert.notEqual(numberAt(lower, 1, 1), numberAt(logit, 1, 1));
   });
+});
 
+describe("the argument rules", () => {
   it("answers the errors of its arguments", () => {
     const cases: [string, StoredCellValue[][], string][] = [
       [`=ORDLOGIT(${ranges(15, 1)})`, rows, "#VALUE!"],

@@ -62,9 +62,9 @@ describe("against statsmodels and pandas", () => {
   });
 });
 
-describe("the argument rules", () => {
-  const values = [3, 5, 4, 6, 8, 7];
+const values = [3, 5, 4, 6, 8, 7];
 
+describe("the argument rules", () => {
   it("reads a series in a row, and answers a row of points for it", () => {
     assert.deepEqual(
       answer((range) => `=EMA(${range},1)`, values, true),
@@ -93,7 +93,9 @@ describe("the argument rules", () => {
     const grid = [[{ v: 1 }, { v: 2 }], [{ v: 3 }, { v: 4 }], [{ v: "=EMA(A1:B2,0.5)" }]];
     assert.equal(new SpreadsheetEngine().calculate({ name: "S", data: grid }).data[2]?.[0], "#VALUE!");
   });
+});
 
+describe("the argument rules", () => {
   it("answers #NUM! for a lag outside the series, an alpha outside (0, 1], a period below 2 or longer than half the series, and a multiplicative model over a value not above 0", () => {
     assert.deepEqual(
       answer((range) => `=AUTOCORREL(${range},6)`, values),
@@ -136,7 +138,9 @@ describe("the argument rules", () => {
       [["#VALUE!"]],
     );
   });
+});
 
+describe("the argument rules", () => {
   it("decomposes additively when no model is given", () => {
     const series = [10, 20, 12, 22, 14, 24, 16, 26];
     assert.deepEqual(

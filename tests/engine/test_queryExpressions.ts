@@ -121,7 +121,9 @@ describe("running expressions", () => {
       [73, 45731, 268],
     ]);
   });
+});
 
+describe("running expressions", () => {
   it("filters on a scalar function and changes text case", () => {
     assert.deepEqual(run("select upper(B), lower(A) where month(D) = 2"), [
       ["upper(Prod)", "lower(Region)"],

@@ -67,11 +67,11 @@ describe("rows Excel recorded", () => {
   });
 });
 
-describe("errors", () => {
-  const first = "DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1)";
-  const last = "DATE(2008,2,7),DATE(2008,6,15),DATE(2007,10,15)";
-  const asset = "2400,DATE(2008,8,19),DATE(2008,12,31),300";
+const first = "DATE(2008,11,11),DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1)";
+const last = "DATE(2008,2,7),DATE(2008,6,15),DATE(2007,10,15)";
+const asset = "2400,DATE(2008,8,19),DATE(2008,12,31),300";
 
+describe("errors", () => {
   it("ODDFPRICE and ODDFYIELD", () => {
     assert.equal(formulaValue(`=ODDFPRICE("x",DATE(2021,3,1),DATE(2008,10,15),DATE(2009,3,1),7.85%,6.25%,100,2)`), "#VALUE!");
     assert.equal(
@@ -116,7 +116,9 @@ describe("errors", () => {
     );
     assert.equal(formulaValue(`=ODDLYIELD(${stepped},99,100,4,0)`), "#NUM!");
   });
+});
 
+describe("errors", () => {
   it("AMORLINC and AMORDEGRC", () => {
     assert.equal(formulaValue(`=AMORLINC(${asset},1,15%,2)`), "#NUM!", "actual/360");
     assert.equal(formulaValue("=AMORLINC(2400,DATE(2008,12,31),DATE(2008,12,31),300,1,15%,1)"), "#NUM!", "purchase at the first period's end");

@@ -81,7 +81,9 @@ describe("element by element", () => {
     assert.equal(valueBelow(ROWS, "=SUM(CHOOSE(2,A1,(A1,B1)))"), 11);
     assert.equal(valueBelow(ROWS, '=CHOOSE(1,"x",1/0)'), "x");
   });
+});
 
+describe("element by element", () => {
   it("CHOOSE answers an error element only where its index picks it", () => {
     assert.deepEqual(spilledBeside('=CHOOSE(A1:A3+1,"z",{1;#N/A;3},"n")', ROWS), [[1], ["z"], ["n"]]);
     assert.deepEqual(spilledBeside('=CHOOSE(A1:A3+1,{1;#N/A;3},"m","n")', ROWS), [["m"], ["#N/A"], ["n"]]);

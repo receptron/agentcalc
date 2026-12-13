@@ -63,7 +63,9 @@ describe("reading a query", () => {
       right: { kind: "literal", value: 2 },
     });
   });
+});
 
+describe("reading a query", () => {
   it("fails for anything malformed, out of order or not supported", () => {
     [
       "selec A",
@@ -244,7 +246,9 @@ describe("QUERY", () => {
     ]);
     assert.deepEqual(answer("=QUERY(A1:C6,\"select sum(C) pivot B label sum(C) 'Total'\")")[0], ["Ann Total", "Bob Total", "Cy Total"]);
   });
+});
 
+describe("QUERY", () => {
   it("orders, skips and limits; labels the header", () => {
     assert.deepEqual(answer("=QUERY(A1:C6,\"select A, C order by C desc limit 2 offset 1 label C 'Amount'\")"), [
       ["Region", "Amount"],

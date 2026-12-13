@@ -84,6 +84,45 @@ const allNear = (actual: readonly (CellValue | undefined)[], expected: readonly 
   actual.length === expected.length && expected.every((value, i) => near(actual[i], value, floor));
 const quoted = (value: number | string | null): string => (typeof value === "string" ? `"${value}"` : value === null ? "" : String(value));
 
+interface StatisticColumn {
+  column: number;
+  field: "params" | "bse" | "tvalues" | "pvalues";
+  name: string;
+  floor: number;
+}
+
+/** The coefficients table's columns after the regressor name, in the order they are checked. */
+const STATISTIC_COLUMNS: readonly StatisticColumn[] = [
+  { column: 1, field: "params", name: "coefficients", floor: 0 },
+  { column: 2, field: "bse", name: "errors", floor: 0 },
+  { column: 3, field: "tvalues", name: "t", floor: 0 },
+  { column: 4, field: "pvalues", name: "p", floor: P_FLOOR },
+];
+
+function assertEquations(reference: VarCase, table: CellValue[][], label: string): void {
+  const block = reference.names.length + 1;
+  reference.forecast[0]?.forEach((_, e) => {
+    const rows = table.slice(e * block + 1, (e + 1) * block);
+    assert.deepEqual(table[e * block]?.[0], `y${e + 1}`, label);
+    assert.deepEqual(
+      rows.map((row) => row[0]),
+      reference.names,
+      label,
+    );
+    STATISTIC_COLUMNS.forEach(({ column, field, name, floor }) => {
+      const expected = reference[field].map((row) => row[e] ?? Number.NaN);
+      assert.ok(
+        allNear(
+          rows.map((row) => row[column]),
+          expected,
+          floor,
+        ),
+        `${label} ${name}`,
+      );
+    });
+  });
+}
+
 describe("VECTOR.AUTOREG against statsmodels", () => {
   cases.filter(isVar).forEach((reference) => {
     const range = rangeOf("D", reference.data);
@@ -92,47 +131,7 @@ describe("VECTOR.AUTOREG against statsmodels", () => {
     const formula = (part: string): string => `=VECTOR.AUTOREG(${range}, ${lags}, "${reference.trend}", ${reference.horizon}, "${part}")`;
 
     it(`${label}: each equation's coefficients, standard errors, t and p`, () => {
-      const table = spillOf(formula("coefficients"), { D: reference.data });
-      const block = reference.names.length + 1;
-      reference.forecast[0]?.forEach((_, e) => {
-        const rows = table.slice(e * block + 1, (e + 1) * block);
-        assert.deepEqual(table[e * block]?.[0], `y${e + 1}`, label);
-        assert.deepEqual(
-          rows.map((row) => row[0]),
-          reference.names,
-          label,
-        );
-        const column = (grid: number[][]): number[] => grid.map((row) => row[e] ?? Number.NaN);
-        assert.ok(
-          allNear(
-            rows.map((row) => row[1]),
-            column(reference.params),
-          ),
-          `${label} coefficients`,
-        );
-        assert.ok(
-          allNear(
-            rows.map((row) => row[2]),
-            column(reference.bse),
-          ),
-          `${label} errors`,
-        );
-        assert.ok(
-          allNear(
-            rows.map((row) => row[3]),
-            column(reference.tvalues),
-          ),
-          `${label} t`,
-        );
-        assert.ok(
-          allNear(
-            rows.map((row) => row[4]),
-            column(reference.pvalues),
-            P_FLOOR,
-          ),
-          `${label} p`,
-        );
-      });
+      assertEquations(reference, spillOf(formula("coefficients"), { D: reference.data }), label);
     });
 
     it(`${label}: the forecasts and orthogonalised impulse responses`, () => {

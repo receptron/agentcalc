@@ -149,7 +149,9 @@ describe("a structured reference in a formula", () => {
     const report: SheetData = { name: "Report", data: [[{ v: "=SUM(Units[Qty])" }, { v: "=Units[@Qty]" }, { v: "=MAX(units[QTY])" }]] };
     assert.deepEqual(calculateSheet(report, [table, report]).data, [[7, "#VALUE!", 5]]);
   });
+});
 
+describe("a structured reference in a formula", () => {
   it("is #REF! for a column the table does not have, and leaves a workbook without tables as it was", () => {
     const sheet: SheetData = {
       name: "S",

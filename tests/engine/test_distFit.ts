@@ -133,7 +133,9 @@ describe("DIST.FIT and KS.1SAMP in a sheet", () => {
     const shifted = spilledBeside('=DIST.FIT(A1:A3, "lognorm", -1)', [[0], [1], [2.5]]);
     assert.ok(close(shifted[0]?.[1], 0.5124058611923118) && close(shifted[2]?.[1], 1.9129311827723892, 1e-13));
   });
+});
 
+describe("DIST.FIT and KS.1SAMP in a sheet", () => {
   it("read the name in any case, skip text, logicals and blanks, and answer a cell's error", () => {
     assert.deepEqual(spilledBeside('=DIST.FIT(A1:A5, "NoRm")', [[1], ["x"], [true], [""], [3]]).slice(0, 2), [
       ["loc", 2],
@@ -162,7 +164,9 @@ describe("DIST.FIT and KS.1SAMP in a sheet", () => {
       ["scale", 2],
     ]);
   });
+});
 
+describe("DIST.FIT and KS.1SAMP in a sheet", () => {
   it("test against the parameters given, of the wrong count or refused as #NUM!", () => {
     const ks = spilledBeside('=KS.1SAMP(A1:A3, "norm", {0, 1})', [[0.1], [-0.5], [1.2]]);
     assert.ok(close(ks[0]?.[1], 0.3085375387259869) && close(ks[1]?.[1], 0.8629367731074884));

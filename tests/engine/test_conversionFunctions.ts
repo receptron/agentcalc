@@ -180,7 +180,9 @@ describe("the TO_ functions", () => {
     ];
     assert.deepEqual(shown(["=TO_TEXT(A3)", "=TO_TEXT(B3)"], rest), ["100.00%", "2.0"]);
   });
+});
 
+describe("the TO_ functions", () => {
   it("TO_TEXT writes a cell that shows a date by its reference as that date", () => {
     const rest = [[{ v: 45301, f: "mm/dd/yyyy" }, { v: "=A2" }, { v: "=A2+1" }, { v: "=TO_PURE_NUMBER(A2)" }]];
     assert.deepEqual(shown(["=TO_TEXT(B2)", "=TO_TEXT(C2)", "=TO_TEXT(D2)"], rest), ["01/10/2024", "01/11/2024", "45301"]);

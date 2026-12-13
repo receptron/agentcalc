@@ -186,7 +186,9 @@ describe("errors", () => {
       ['=DSUM(A1:C1,"Profit",F1:F2)', "#VALUE!"],
     ]);
   });
+});
 
+describe("errors", () => {
   it("an error in the field of a matching record is the answer; DCOUNT skips it", () => {
     const rows: Row[] = [
       ["Name", "Value"],

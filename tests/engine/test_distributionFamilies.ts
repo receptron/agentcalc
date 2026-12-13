@@ -138,7 +138,9 @@ describe("argument rules", () => {
       ["#NUM!", "#NUM!", "#NUM!", "#NUM!", "#NUM!", "#NUM!", "#NUM!"],
     );
   });
+});
 
+describe("argument rules", () => {
   it("answers #NUM! where an inverse's quantile is infinite, and the finite end where it is not", () => {
     assert.deepEqual(valuesOf(["=CHISQ.INV(1,2)", "=CHISQ.INV.RT(0,2)", "=F.INV(1,2,3)", "=F.INV.RT(0,2,3)", "=CHIINV(0,2)", "=FINV(0,2,3)"]), [
       "#NUM!",
@@ -184,7 +186,9 @@ describe("argument rules", () => {
   it("passes an error argument through, the cumulative flag included", () => {
     assert.deepEqual(valuesOf(["=CHISQ.DIST(1/0,2,TRUE)", "=BINOM.DIST(1,3,0.5,1/0)", "=BETA.DIST(0.5,2,3,TRUE,1/0)"]), ["#DIV/0!", "#DIV/0!", "#DIV/0!"]);
   });
+});
 
+describe("argument rules", () => {
   it("names the old functions as their new ones", () => {
     const pairs: [string, string][] = [
       ["=CHIDIST(3,4)", "=CHISQ.DIST.RT(3,4)"],

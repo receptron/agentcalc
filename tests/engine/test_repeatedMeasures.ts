@@ -177,11 +177,11 @@ const SMALL = [
   [1, 3, 5],
 ];
 
-describe("ANOVA.RM's argument rules", () => {
-  const rows = oneFactorRows(SMALL);
-  const formula = rmFormula(1, 1, rows.length);
-  const base = spilledBeside(formula, rows);
+const rows = oneFactorRows(SMALL);
+const formula = rmFormula(1, 1, rows.length);
+const base = spilledBeside(formula, rows);
 
+describe("ANOVA.RM's argument rules", () => {
   it("answers the same whatever the order of the rows", () => {
     expectAlike(spilledBeside(formula, rows.toReversed()), base);
   });
@@ -215,7 +215,9 @@ describe("ANOVA.RM's argument rules", () => {
     ]);
     assert.deepEqual(spilledBeside(rmFormula(1, 1, 6), additive)[1], ["within1", DIV_ZERO_ERROR.code, 2, 2, DIV_ZERO_ERROR.code]);
   });
+});
 
+describe("ANOVA.RM's argument rules", () => {
   it("is #VALUE! for a value that is text or a logical, or an argument that is a block; errors pass through", () => {
     assert.deepEqual(
       spilledBeside(

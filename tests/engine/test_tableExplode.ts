@@ -125,7 +125,9 @@ describe("EXPLODE on a sheet", () => {
       [1, "b"],
     ]);
   });
+});
 
+describe("EXPLODE on a sheet", () => {
   it("is #VALUE! for a column outside the table or not whole, an unknown or repeated header, and no or an empty delimiter", () => {
     const repeated: StoredCellValue[][] = [
       ["k", "k"],

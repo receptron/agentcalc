@@ -81,7 +81,9 @@ describe("DROPDUPLICATES", () => {
   it("treats blanks alike and errors of one kind alike", () => {
     assert.deepEqual(withoutDuplicates([[""], [DIV_ZERO_ERROR], [""], [DIV_ZERO_ERROR]], KEY, "first"), [[""], [DIV_ZERO_ERROR]]);
   });
+});
 
+describe("DROPDUPLICATES", () => {
   it("is #CALC! when no row is kept", () => {
     assert.equal(withoutDuplicates([["a"], ["a"]], KEY, "none"), CALC_ERROR);
   });
@@ -133,13 +135,13 @@ const MELTED_BY_TWO_IDS = [
   ["y", "q", "feb", ""],
 ];
 
-describe("MELT", () => {
-  const HEADER = ["id", "name", "jan", "feb"];
-  const BODY: StoredCellValue[][] = [
-    ["x", "p", 1, 3],
-    ["y", "q", 2, ""],
-  ];
+const HEADER = ["id", "name", "jan", "feb"];
+const BODY: StoredCellValue[][] = [
+  ["x", "p", 1, 3],
+  ["y", "q", 2, ""],
+];
 
+describe("MELT", () => {
   it("answers pandas' melt with one id column and the default names", () => {
     assert.deepEqual(melted(HEADER, BODY, [0], { variable: "variable", value: "value" }), [
       ["id", "variable", "value"],
@@ -184,7 +186,9 @@ describe("MELT", () => {
     assert.deepEqual(spilledBeside('=MELT(A1:D3,{"id","name"},"month","sales")', sheet), MELTED_BY_TWO_IDS);
     assert.deepEqual(spilledBeside('=MELT(A1:D3,"id")', sheet)[0], ["id", "variable", "value"]);
   });
+});
 
+describe("MELT", () => {
   it("is #VALUE! for a count past the width, a fraction, or a header that is not there", () => {
     ["=MELT(A1:D3,5)", "=MELT(A1:D3,1.5)", '=MELT(A1:D3,"nope")'].forEach((formula) =>
       assert.deepEqual(spilledBeside(formula, [HEADER, ...BODY]), [["#VALUE!"]], formula),

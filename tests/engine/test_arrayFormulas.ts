@@ -51,7 +51,9 @@ describe("fittedAnswer: an answer fitted to an array formula's range, as Excel f
       ],
     );
   });
+});
 
+describe("fittedAnswer: an answer fitted to an array formula's range, as Excel fits it", () => {
   it("cuts an answer larger than the range to its top-left part", () => {
     assert.deepEqual(
       fittedAnswer(

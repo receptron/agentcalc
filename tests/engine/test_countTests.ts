@@ -85,12 +85,12 @@ describe("the issue's examples", () => {
   });
 });
 
-describe("reading the table", () => {
-  const table = [
-    [10, 20],
-    [30, 40],
-  ];
+const table = [
+  [10, 20],
+  [30, 40],
+];
 
+describe("reading the table", () => {
   it("reads a range as its array", () => {
     assert.deepEqual(spilledBeside("=CHISQ.CONTINGENCY(A1:B2)", table), spilled("=CHISQ.CONTINGENCY({10,20;30,40})"));
     ["CRAMERS.V", "MCNEMAR.TEST"].forEach((name) =>
@@ -134,7 +134,9 @@ describe("reading the table", () => {
     assert.equal(answer("=CRAMERS.V({10.5,20;30,40})"), "#NUM!");
     assert.equal(answer("=MCNEMAR.TEST({10,2.5;3,12})"), "#NUM!");
   });
+});
 
+describe("reading the table", () => {
   it("is #DIV/0! for a row or column of zeros, where scipy raises", () => {
     ["{0,0;3,4}", "{3,0;4,0}", "{0,0;0,0}", "{0}"].forEach((array) => {
       assert.equal(answer(`=CHISQ.CONTINGENCY(${array})`), "#DIV/0!", array);
@@ -182,7 +184,9 @@ describe("reading the table", () => {
     assert.equal(answer("=MCNEMAR.TEST({10,5;3,12},NA())"), "#N/A");
     assert.equal(answer('=MCNEMAR.TEST({10,5;3,12},"x")'), "#VALUE!");
   });
+});
 
+describe("reading the table", () => {
   it("MCNEMAR.TEST without discordant pairs: 1 exact, #DIV/0! otherwise", () => {
     assert.equal(answer("=MCNEMAR.TEST({10,0;0,12})"), 1);
     assert.equal(answer("=MCNEMAR.TEST({10,0;0,12},FALSE)"), "#DIV/0!");
@@ -376,7 +380,9 @@ describe(`generated tables (seed ${baseSeed}; rerun with COUNT_TESTS_SEED=${base
       assert.ok(isClose(Number(less) + Number(greater), 1, 1e-12) && isClose(two, 2 * Math.min(Number(less), Number(greater)), 1e-9, 1e-300), label);
     });
   });
+});
 
+describe(`generated tables (seed ${baseSeed}; rerun with COUNT_TESTS_SEED=${baseSeed})`, () => {
   it("MCNEMAR.TEST is twice BINOM.DIST's lower tail exact, and CHISQ.DIST.RT's of its statistic otherwise", () => {
     const random = seededRandom(baseSeed + 3);
     Array.from({ length: CASES }).forEach((_, index) => {

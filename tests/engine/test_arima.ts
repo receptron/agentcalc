@@ -348,30 +348,31 @@ const answerOf = (formula: string, series: readonly StoredCellValue[] = SHORT_SE
   spillOf(formula, { Y: series.map((value) => [value]) })[0]?.[0] ?? "";
 const Y = `Y!A1:A${SHORT_SERIES.length}`;
 
+const cases: [string, string][] = [
+  [`=ARIMA(${Y}, {1,0})`, "#VALUE!"],
+  [`=ARIMA(${Y}, {1,0.5,0})`, "#NUM!"],
+  [`=ARIMA(${Y}, {-1,0,0})`, "#NUM!"],
+  [`=ARIMA(${Y}, {1,0,0}, {1,0,0,1})`, "#NUM!"],
+  [`=ARIMA(${Y}, {1,0,0}, {1,0,0})`, "#VALUE!"],
+  [`=ARIMA(${Y}, {1,1,0}, , , , , "c")`, "#NUM!"],
+  [`=ARIMA(${Y}, {1,0,0}, , , , , "x")`, "#VALUE!"],
+  [`=ARIMA(${Y}, {1,0,0}, , , , , , "nope")`, "#VALUE!"],
+  [`=ARIMA(${Y}, {1,0,0}, , 0)`, "#NUM!"],
+  [`=ARIMA(${Y}, {6,0,6})`, "#NUM!"],
+  [`=ARIMA(${Y}, {1,0,0}, {1,1,1,60})`, "#NUM!"],
+  [`=ARIMA(${Y}, {1,0,0}, , , Y!A1:A3)`, "#VALUE!"],
+  [`=ARIMA(${Y}, {1,0,0}, , , , Y!A1:A3)`, "#VALUE!"],
+  [`=ARIMA(${Y}, {1,0,0}, , 2, ${Y}, , , "forecast")`, "#VALUE!"],
+  [`=ARIMA.FILTER(${Y}, {1,0,0}, {1, 0.5})`, "#VALUE!"],
+  [`=ARIMA.FILTER(${Y}, {1,0,0}, {1, 0.5, -1})`, "#NUM!"],
+  [`=ARIMA.FILTER(${Y}, {1,0,0}, {1, 1.5, 1})`, "#NUM!"],
+  [`=STATESPACE.LEVEL(Y!A1:A2)`, "#NUM!"],
+  [`=STATESPACE.LEVEL(${Y}, , "nope")`, "#VALUE!"],
+  [`=ARIMA.FILTER(${Y}, {0,0,0}, {1}, , 100000000)`, "#NUM!"],
+  [`=STATESPACE.LEVEL(${Y}, , "forecast", 100000000)`, "#NUM!"],
+];
+
 describe("ARIMA's argument rules", () => {
-  const cases: [string, string][] = [
-    [`=ARIMA(${Y}, {1,0})`, "#VALUE!"],
-    [`=ARIMA(${Y}, {1,0.5,0})`, "#NUM!"],
-    [`=ARIMA(${Y}, {-1,0,0})`, "#NUM!"],
-    [`=ARIMA(${Y}, {1,0,0}, {1,0,0,1})`, "#NUM!"],
-    [`=ARIMA(${Y}, {1,0,0}, {1,0,0})`, "#VALUE!"],
-    [`=ARIMA(${Y}, {1,1,0}, , , , , "c")`, "#NUM!"],
-    [`=ARIMA(${Y}, {1,0,0}, , , , , "x")`, "#VALUE!"],
-    [`=ARIMA(${Y}, {1,0,0}, , , , , , "nope")`, "#VALUE!"],
-    [`=ARIMA(${Y}, {1,0,0}, , 0)`, "#NUM!"],
-    [`=ARIMA(${Y}, {6,0,6})`, "#NUM!"],
-    [`=ARIMA(${Y}, {1,0,0}, {1,1,1,60})`, "#NUM!"],
-    [`=ARIMA(${Y}, {1,0,0}, , , Y!A1:A3)`, "#VALUE!"],
-    [`=ARIMA(${Y}, {1,0,0}, , , , Y!A1:A3)`, "#VALUE!"],
-    [`=ARIMA(${Y}, {1,0,0}, , 2, ${Y}, , , "forecast")`, "#VALUE!"],
-    [`=ARIMA.FILTER(${Y}, {1,0,0}, {1, 0.5})`, "#VALUE!"],
-    [`=ARIMA.FILTER(${Y}, {1,0,0}, {1, 0.5, -1})`, "#NUM!"],
-    [`=ARIMA.FILTER(${Y}, {1,0,0}, {1, 1.5, 1})`, "#NUM!"],
-    [`=STATESPACE.LEVEL(Y!A1:A2)`, "#NUM!"],
-    [`=STATESPACE.LEVEL(${Y}, , "nope")`, "#VALUE!"],
-    [`=ARIMA.FILTER(${Y}, {0,0,0}, {1}, , 100000000)`, "#NUM!"],
-    [`=STATESPACE.LEVEL(${Y}, , "forecast", 100000000)`, "#NUM!"],
-  ];
   cases.forEach(([formula, expected]) => {
     it(`${formula} is ${expected}`, () => {
       assert.equal(String(answerOf(formula)), expected);

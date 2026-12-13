@@ -229,12 +229,12 @@ describe("T.TEST against 50-digit references", () => {
   });
 });
 
-describe("T.TEST arguments", () => {
-  const columns = [
-    [1, 2, 3, 4],
-    [2, 2, 5, 7],
-  ];
+const columns = [
+  [1, 2, 3, 4],
+  [2, 2, 5, 7],
+];
 
+describe("T.TEST arguments", () => {
   it("truncates tails and type, and refuses any other", () => {
     const [truncated, plain, ...refused] = valuesOf(
       [
@@ -279,7 +279,9 @@ describe("T.TEST arguments", () => {
     assert.equal(typeof withGaps, "number");
     assert.notEqual(withGaps, compact, "row 4 has no pair, so it drops out of the paired test");
   });
+});
 
+describe("T.TEST arguments", () => {
   it('drops a row whose cell holds nothing or answers "", as CORREL does', () => {
     // Rows 2-4 each lose their B cell a different way; D:E hold the rows that remain.
     const data: SheetData["data"] = [
@@ -346,7 +348,9 @@ describe("argument rules", () => {
     assert.equal(truncated, plain);
     assert.deepEqual(rest, ["#DIV/0!", "#NUM!", "#NUM!", "#NUM!"]);
   });
+});
 
+describe("argument rules", () => {
   it("reads cumulative as Excel's truthiness", () => {
     const [cdf, density, ...same] = valuesOf(["=NORM.S.DIST(1,TRUE)", "=NORM.S.DIST(1,FALSE)", "=NORM.S.DIST(1,1)", "=NORM.S.DIST(1,0)"]);
     assert.deepEqual(same, [cdf, density]);

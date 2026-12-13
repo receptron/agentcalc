@@ -187,7 +187,9 @@ describe("the argument rules", () => {
       spilled(([range]) => `=ADFULLER(${range},2,"ct","t-stat")`, [SERIES]),
     );
   });
+});
 
+describe("the argument rules", () => {
   it("answers #VALUE! for a blank or text in a series or an unknown word, and an error cell's error", () => {
     assert.deepEqual(
       spilled(([range]) => `=PACF(${range},1)`, [[1, "", 3, 4]]),
@@ -220,7 +222,9 @@ describe("the argument rules", () => {
       [["#VALUE!"]],
     );
   });
+});
 
+describe("the argument rules", () => {
   it("answers #NUM! for lags that are not whole or out of range, and #N/A for CCF series of different lengths", () => {
     ["0", "-1", "1.5", "9"].forEach((lags) =>
       assert.deepEqual(
@@ -260,7 +264,9 @@ describe("the argument rules", () => {
       [["#N/A"]],
     );
   });
+});
 
+describe("the argument rules", () => {
   it("answers #DIV/0! for a series that never varies", () => {
     assert.deepEqual(
       spilled(([range]) => `=PACF(${range},1)`, [[2, 2, 2, 2]]),
@@ -305,7 +311,9 @@ describe("the argument rules", () => {
       [["#NUM!"]],
     );
   });
+});
 
+describe("the argument rules", () => {
   it("answers #NUM! at a lag whose Yule-Walker system is singular, and at each lag after it", () => {
     const answers = partialAutocorrelation([1, -1, 1, -1, 1, -1], 3, "ywadjusted");
     assert.ok(Array.isArray(answers));
@@ -386,10 +394,10 @@ function yuleWalkerLast(values: number[], order: number, adjusted: boolean): num
   return solve(toeplitz, r.slice(1)).at(-1) ?? 0;
 }
 
-describe(`generated series (seed ${seed})`, () => {
-  const random = seededRandom(seed);
-  const series = Array.from({ length: GENERATED_SERIES }, () => generatedSeries(random));
+const random = seededRandom(seed);
+const series = Array.from({ length: GENERATED_SERIES }, () => generatedSeries(random));
 
+describe(`generated series (seed ${seed})`, () => {
   it("PACF by Yule-Walker is the last coefficient of each order's system solved directly", () => {
     series.forEach((values) => {
       const lags = Math.floor(values.length / 2);
@@ -430,7 +438,9 @@ describe(`generated series (seed ${seed})`, () => {
       answers.forEach((value, lag) => close(value, Number(autocorrelation(values, lag)), `seed ${seed} lag ${lag}`, PROPERTY_TOLERANCE));
     });
   });
+});
 
+describe(`generated series (seed ${seed})`, () => {
   it("ADFULLER with a fixed lag is the t of the level in Δxᵢ on xᵢ, the lags and the trend terms; it ignores the scale, and with a constant the level", () => {
     series.forEach((values) => {
       REGRESSIONS.forEach((regression) => {

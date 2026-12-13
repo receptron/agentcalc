@@ -69,7 +69,9 @@ describe("unlessReentered", () => {
     assert.equal(answer.includes(REENTERED), false);
     assert.equal(answer.split("(").length - 1, depth);
   });
+});
 
+describe("unlessReentered", () => {
   it("takes the key back after the evaluation, so a later entry runs again", () => {
     const active = new Set<string>();
     unlessReentered(
@@ -106,7 +108,9 @@ describe("unlessReentered", () => {
     );
     assert.equal(active.has("A1"), false);
   });
+});
 
+describe("unlessReentered", () => {
   it("leaves keys it did not add in place, the empty key included", () => {
     const active = new Set(["B1"]);
     assert.equal(

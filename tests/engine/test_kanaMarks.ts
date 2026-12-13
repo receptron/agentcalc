@@ -47,7 +47,9 @@ describe("expandedKanaMarks", () => {
     assert.equal(expandedKanaMarks("ガー"), "ガア");
     assert.equal(expandedKanaMarks("がゝ"), "がガ");
   });
+});
 
+describe("expandedKanaMarks", () => {
   it("leaves a mark that stands for no kana as it is", () => {
     assert.equal(expandedKanaMarks("ー"), "ー");
     assert.equal(expandedKanaMarks("んー"), "んー");

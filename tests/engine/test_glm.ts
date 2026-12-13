@@ -88,7 +88,9 @@ describe("GLM's arguments", () => {
     assert.equal(firstCell('=GLM(A1:A6,B1:B6,"poisson","identity")', line), "#NUM!");
     assert.equal(firstCell('=GLM(A1:A6,B1:B6,"negativebinomial","identity")', line), "#NUM!");
   });
+});
 
+describe("GLM's arguments", () => {
   it("leaves an estimated scale undefined with no residual degrees of freedom, and a fixed one answering", () => {
     const pair = [
       [1, 2],
@@ -175,7 +177,9 @@ describe(`generated data (seed ${baseSeed}; rerun with GLM_SEED=${baseSeed})`, (
       );
     });
   });
+});
 
+describe(`generated data (seed ${baseSeed}; rerun with GLM_SEED=${baseSeed})`, () => {
   it("leaves no score at the fit, for every family and link that fits, the family's default link always", () => {
     const random = seededRandom(baseSeed + 2);
     FAMILY_NAMES.forEach((name) =>

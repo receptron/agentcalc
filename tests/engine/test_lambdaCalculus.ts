@@ -261,7 +261,9 @@ describe("every evaluation is told to the work meter, within a budget", () => {
     );
     assert.ok(secant.count() <= 52, String(secant.count()));
   });
+});
 
+describe("every evaluation is told to the work meter, within a budget", () => {
   it("a sample that is no finite number stops either root finder with #NUM!", () => {
     assert.deepEqual(
       brentRoot(
@@ -350,7 +352,9 @@ describe(`generated functions (seed ${baseSeed}; rerun with LAMBDA_CALCULUS_SEED
       assert.ok(!isError(found) && Math.abs(found - root) <= 2e-12 + 4 * Number.EPSILON * Math.abs(root) + ROUNDING, `${root} ${centre}`);
     });
   });
+});
 
+describe(`generated functions (seed ${baseSeed}; rerun with LAMBDA_CALCULUS_SEED=${baseSeed})`, () => {
   it("the secant method from near a simple root reaches it or answers #NUM!, never another point", () => {
     forTrials(baseSeed + 3, 300, (random) => {
       const root = 20 * random() - 10;

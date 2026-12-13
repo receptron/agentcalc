@@ -162,9 +162,9 @@ const sized = (factor: number): CellValue[][] =>
     SMALL.map(([y, g, x]) => [typeof y === "number" ? y * factor : 0, g ?? "", x ?? 0]),
   );
 
-describe("MIXEDLM's argument rules", () => {
-  const base = spilledBeside(SMALL_FORMULA, SMALL);
+const base = spilledBeside(SMALL_FORMULA, SMALL);
 
+describe("MIXEDLM's argument rules", () => {
   it("has_header names the x and random_x columns and REML is the default", () => {
     const rows = [["y", "g", "dose"], ...SMALL];
     const table = spilledBeside("=MIXEDLM(A1:A13, C1:C13, B1:B13, C1:C13, TRUE, TRUE)", rows);
@@ -202,7 +202,9 @@ describe("MIXEDLM's argument rules", () => {
     assert.deepEqual(spilledBeside("=MIXEDLM(A1:B12, C1:C12, B1:B12)", SMALL), [[VALUE_ERROR.code]]);
     assert.deepEqual(spilledBeside('=MIXEDLM(A1:A12, C1:C12, B1:B12, , "x")', SMALL), [[VALUE_ERROR.code]]);
   });
+});
 
+describe("MIXEDLM's argument rules", () => {
   it("answers the first error in argument order, header rows included, before a bad reml or has_header", () => {
     assert.deepEqual(
       spilledBeside(

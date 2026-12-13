@@ -253,7 +253,9 @@ describe("FORECAST.ETS", () => {
     assert.ok(typeof at24 === "number" && typeof at25 === "number" && typeof at26 === "number");
     close(Number(between), at25 * 0.75 + at26 * 0.25, "between");
   });
+});
 
+describe("FORECAST.ETS", () => {
   it("widens the interval the further ahead it looks, and with the confidence", () => {
     const times = sequence(24);
     const formulas = [25, 26, 30, 40].map((target) => `=FORECAST.ETS.CONFINT(${target},${range(24)},0.95,4)`);
@@ -296,7 +298,9 @@ describe("FORECAST.ETS", () => {
     const [byMin] = answers([1, 2, 3, 4, 5], [10, 12, 13, 16, 18], [`=FORECAST.ETS(7,${range(5)},0)`]);
     assert.deepEqual([average, total, least], [byAverage, bySum, byMin]);
   });
+});
 
+describe("FORECAST.ETS", () => {
   it("fills a missing point on the line between its neighbours, or with 0, and reads a blank value as missing", () => {
     const times = [1, 2, 3, 5, 6, 7, 8, 9, 10, 11];
     const values = [4, 6, 5, 9, 8, 10, 12, 11, 13, 14];
@@ -333,7 +337,9 @@ describe("FORECAST.ETS", () => {
     assert.deepEqual(answers([5, 5, 5], [1, 2, 3], [`=FORECAST.ETS(6,${range(3)},0)`]), ["#NUM!"]);
     assert.deepEqual(answers([5, 5, 5], [1, 2, 3], [`=FORECAST.ETS.SEASONALITY(${range(3)})`]), ["#NUM!"]);
   });
+});
 
+describe("FORECAST.ETS", () => {
   it("answers #NUM! for a seasonality, data_completion, aggregation or confidence outside its values", () => {
     const formulas = [
       `=FORECAST.ETS(9,${range(8)},1.5)`,

@@ -227,7 +227,9 @@ describe(`properties over generated formulas (seed ${baseSeed})`, () => {
       assert.deepEqual(first, [expected, expected], `seed ${baseSeed}: ${JSON.stringify(rows)}`);
     });
   });
+});
 
+describe(`properties over generated formulas (seed ${baseSeed})`, () => {
   it("a formula of single values, calls and text holding colons and braces has no array operand", () => {
     const random = seededRandom(baseSeed + 2);
     const pick = (items: string[]): string => items[Math.floor(random() * items.length)] ?? "";

@@ -96,7 +96,9 @@ describe("POISSON.REG's arguments", () => {
     assert.equal(firstCell("=POISSON.REG(A1:A9,B1:B9,TRUE,FALSE,NA())", COUNTS), "#VALUE!");
     assert.equal(firstCell("=POISSON.REG(A1:A9,B1:B8)", COUNTS), "#REF!");
   });
+});
 
+describe("POISSON.REG's arguments", () => {
   it("scales deviance and Pearson χ² with counts near the largest number, without overflow", () => {
     const small = spilledBeside("=POISSON.REG(A1:A9,B1:B9)", COUNTS);
     const large = spilledBeside(

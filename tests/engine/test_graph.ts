@@ -188,22 +188,23 @@ const TRIANGLE: Row[] = [
   ["a", "c", 4],
 ];
 
-describe("GRAPH argument rules", () => {
-  const cases: [string, StoredCellValue[][], string][] = [
-    ["a one-column table", [["a"], ["b"]], "=GRAPH.COMPONENTS(A1:A2)"],
-    ["a four-column table", [["a", "b", 1, 2]], "=GRAPH.COMPONENTS(A1:D1)"],
+const cases: [string, StoredCellValue[][], string][] = [
+  ["a one-column table", [["a"], ["b"]], "=GRAPH.COMPONENTS(A1:A2)"],
+  ["a four-column table", [["a", "b", 1, 2]], "=GRAPH.COMPONENTS(A1:D1)"],
+  [
+    "a row blank in some cells only",
     [
-      "a row blank in some cells only",
-      [
-        ["a", "b"],
-        ["c", ""],
-      ],
-      "=GRAPH.COMPONENTS(A1:B2)",
+      ["a", "b"],
+      ["c", ""],
     ],
-    ["a weight that is text", [["a", "b", "x"]], "=GRAPH.MST(A1:C1)"],
-    ["a weight left blank in a weighted row", [["a", "b", ""]], "=GRAPH.MST(A1:C1)"],
-    ["a measure not in the list", TRIANGLE, '=GRAPH.CENTRALITY(A1:C3, "eigenvector")'],
-  ];
+    "=GRAPH.COMPONENTS(A1:B2)",
+  ],
+  ["a weight that is text", [["a", "b", "x"]], "=GRAPH.MST(A1:C1)"],
+  ["a weight left blank in a weighted row", [["a", "b", ""]], "=GRAPH.MST(A1:C1)"],
+  ["a measure not in the list", TRIANGLE, '=GRAPH.CENTRALITY(A1:C3, "eigenvector")'],
+];
+
+describe("GRAPH argument rules", () => {
   cases.forEach(([name, rows, formula]) => {
     it(`${name} is #VALUE!`, () => assert.equal(errorOf(spilled(formula, rows)), "#VALUE!"));
   });
@@ -244,7 +245,9 @@ describe("GRAPH argument rules", () => {
       "#NUM!",
     );
   });
+});
 
+describe("GRAPH argument rules", () => {
   it('skips a wholly blank row, and tells 1 and "1" apart', () => {
     const withBlank = spilled('=GRAPH.DISTANCES(A1:C4, "a")', [
       ["a", "b", 1],

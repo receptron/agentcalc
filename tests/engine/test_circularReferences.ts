@@ -88,7 +88,9 @@ describe("a circular reference", () => {
       ],
     ]);
   });
+});
 
+describe("a circular reference", () => {
   it("reports one circular error for each cell of the loop", () => {
     const [result] = calculated([sheetOf([["=B1", "=A1", 1]])]);
     assert.deepEqual(

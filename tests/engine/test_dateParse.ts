@@ -66,7 +66,9 @@ describe("DATEPARSE's reading", () => {
     assert.equal(read("01.01.1900", "dd.mm.yyyy"), 1);
     assert.equal(read("31.12.9999", "dd.mm.yyyy"), LAST_SERIAL);
   });
+});
 
+describe("DATEPARSE's reading", () => {
   it("refuses text that does not match the whole format, or names no such moment", () => {
     [
       ["5.3.2024 ", "d.m.yyyy"],

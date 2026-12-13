@@ -2,35 +2,34 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { findCellJsonPosition } from "../../src/engine/jsonCellLocator.js";
 
+const sample = JSON.stringify(
+  [
+    {
+      name: "Sheet1",
+      data: [
+        [{ v: "A1" }, { v: "B1" }, { v: 42 }],
+        [{ v: "A2" }, { v: "B2" }, { v: "=SUM(A1:B1)" }],
+      ],
+    },
+    {
+      name: "Sheet2",
+      data: [[{ v: "X" }, { v: "Y" }]],
+    },
+  ],
+  null,
+  2,
+);
+// The locator returns the character offset of the cell's opening
+// `{`. In a pretty-printed document, following lines expand the
+// object so we only assert the starting char and that the
+// substring contains the unique cell value.
+function assertCellAt(pos: number, expectedSubstring: string) {
+  assert.ok(pos > 0, `expected a positive offset, got ${pos}`);
+  assert.equal(sample[pos], "{", `expected offset to land on '{', got '${sample[pos]}'`);
+  assert.ok(sample.substring(pos).includes(expectedSubstring), `expected substring ${JSON.stringify(expectedSubstring)} after position ${pos}`);
+}
+
 describe("findCellJsonPosition", () => {
-  const sample = JSON.stringify(
-    [
-      {
-        name: "Sheet1",
-        data: [
-          [{ v: "A1" }, { v: "B1" }, { v: 42 }],
-          [{ v: "A2" }, { v: "B2" }, { v: "=SUM(A1:B1)" }],
-        ],
-      },
-      {
-        name: "Sheet2",
-        data: [[{ v: "X" }, { v: "Y" }]],
-      },
-    ],
-    null,
-    2,
-  );
-
-  // The locator returns the character offset of the cell's opening
-  // `{`. In a pretty-printed document, following lines expand the
-  // object so we only assert the starting char and that the
-  // substring contains the unique cell value.
-  function assertCellAt(pos: number, expectedSubstring: string) {
-    assert.ok(pos > 0, `expected a positive offset, got ${pos}`);
-    assert.equal(sample[pos], "{", `expected offset to land on '{', got '${sample[pos]}'`);
-    assert.ok(sample.substring(pos).includes(expectedSubstring), `expected substring ${JSON.stringify(expectedSubstring)} after position ${pos}`);
-  }
-
   it("locates cell (0,0) in the first sheet", () => {
     assertCellAt(findCellJsonPosition(sample, "Sheet1", 0, 0), `"v": "A1"`);
   });
@@ -75,7 +74,9 @@ describe("findCellJsonPosition", () => {
     assert.equal(tricky[pos], "{");
     assert.ok(tricky.substring(pos).includes(`"v": "second"`));
   });
+});
 
+describe("findCellJsonPosition", () => {
   // JSON writes a value ending in a backslash as `"a\\"`: the closing quote follows
   // an escaped backslash and does close the string.
   it("finds the next cell after a value ending in a backslash", () => {

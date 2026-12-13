@@ -99,7 +99,9 @@ describe("the number-theory functions' domains", () => {
     ]);
     assert.deepEqual(spilledBeside("=PRIMES(10, 30)", [[""]]), [[11], [13], [17], [19], [23], [29]]);
   });
+});
 
+describe("the number-theory functions' domains", () => {
   it("answers #NUM! outside the domain and #VALUE! for text that is not digits", () => {
     const numErrors = [
       "=ISPRIME(-7)",

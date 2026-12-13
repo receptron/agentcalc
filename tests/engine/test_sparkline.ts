@@ -80,6 +80,9 @@ describe("sparklineOptions", () => {
       ]),
       DEFAULT_SPARKLINE_OPTIONS,
     ));
+});
+
+describe("sparklineOptions", () => {
   it("a value an option cannot use keeps its default", () =>
     assert.deepEqual(
       options([

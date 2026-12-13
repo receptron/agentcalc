@@ -54,7 +54,9 @@ describe("pivotSelection", () => {
     assert.deepEqual(rowsOf(pivotOf({ values: [{ field: "Qty", function: "STDEV.S" }] }), "StdDev of Qty", []), [0, 1, 2, 3, 4]);
     ["Qty", "Average of Sales", "Sum of", "", 3].forEach((name) => assert.equal(pivotSelection(pivotOf(), GRID, name, []), REF_ERROR, String(name)));
   });
+});
 
+describe("pivotSelection", () => {
   it("gives each value field its own function, telling a field taken twice apart by its caption", () => {
     const mixed = pivotOf({
       columns: [],
@@ -106,7 +108,9 @@ describe("pivotSelection", () => {
     refused.forEach((given) => assert.equal(pivotSelection(pivot, GRID, "Sales", given), REF_ERROR, JSON.stringify(given)));
     assert.equal(pivotSelection(pivot, GRID, "Sales", [{ field: "Region", item: NA_ERROR }]), REF_ERROR);
   });
+});
 
+describe("pivotSelection", () => {
   it("reads the column grand total of several value fields under column fields, which the pivot draws as Excel's PivotTable does", () => {
     const pivot = pivotOf({ values: ["Sales", "Qty"] });
     assert.deepEqual(rowsOf(pivot, "Qty", pairs("Region", "East")), [0, 1, 3]);

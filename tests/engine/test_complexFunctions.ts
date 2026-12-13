@@ -65,7 +65,9 @@ describe("complex-number functions", () => {
       ['=IMSINH("4+3i")', "-27.0168132580039+3.85373803791938i"],
     ]);
   });
+});
 
+describe("complex-number functions", () => {
   it("read the text forms Excel reads, and #NUM! for any other text", () => {
     assert.deepEqual(read("3+4i"), [3, 4, "i"]);
     assert.deepEqual(read("-3-4j"), [-3, -4, "j"]);
@@ -100,7 +102,9 @@ describe("complex-number functions", () => {
       ['=COMPLEX(2,3,"")', "2+3i"],
     ]);
   });
+});
 
+describe("complex-number functions", () => {
   it("refuse what Microsoft's pages refuse", () => {
     expectAll([
       ['=COMPLEX(1,1,"k")', "#VALUE!"],
@@ -137,7 +141,9 @@ describe("complex-number functions", () => {
       ['=IMCSC("1-710.5i")', "0+0i"],
     ]);
   });
+});
 
+describe("complex-number functions", () => {
   it("answer the number where a step on the way passes the largest or smallest number (50-digit mpmath, to 15 digits)", () => {
     expectAll([
       ['=IMDIV(1,"1E-307")', "1E+307"],
@@ -168,7 +174,9 @@ describe("complex-number functions", () => {
     assert.equal(writtenOf(power({ re: LARGE, im: LARGE }, 0.5)), "null");
     assert.equal(writtenOf(log({ re: LARGE, im: 0 })), "709.726836893228");
   });
+});
 
+describe("complex-number functions", () => {
   it("never answer #ERROR! however large or small the parts", () => {
     const PARTS = ["0", "5E-324", "1E-320", "1E-308", "1", "710.5", "1000", "1.7E+308", "-1.7E+308", "1.7976931348623157E+308"];
     const ONE_ARGUMENT_FUNCTIONS = [
@@ -208,7 +216,9 @@ describe("complex-number functions", () => {
     ]);
     assert.equal(valueBelow([[""]], "=IMABS(A1)"), 0);
   });
+});
 
+describe("complex-number functions", () => {
   it("IMSUM and IMPRODUCT read ranges and arrays, a blank cell as 0, and refuse a union", () => {
     const rows: (string | number)[][] = [["1+i"], [""], ["2-3i"], [4]];
     assert.equal(valueBelow(rows, "=IMSUM(A1:A4)"), "7-2i");

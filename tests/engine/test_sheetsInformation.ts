@@ -121,7 +121,9 @@ describe("the date-text rule", () => {
     assert.equal(isDateText("Feb 29", { preferDDMMYYYY: false, currentYear: 2028 }), true);
     assert.equal(isDateText("Feb 29", READING), false);
   });
+});
 
+describe("the date-text rule", () => {
   it("a number shows a day in a date format with a date part, not in a time-only or plain one", () => {
     assert.deepEqual(
       ["yyyy-mm-dd", "MM/DD/YYYY", "d-mmm", "m/d/yyyy h:mm", "h:mm", "[h]:mm:ss", "0.00", "General"].map((format) => formatShowsDay(format, 45000)),

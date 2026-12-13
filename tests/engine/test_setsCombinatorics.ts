@@ -103,7 +103,9 @@ describe("arguments and refusals", () => {
     const pairs = combinationRows(many.slice(0, 1000), 2);
     assert.ok(!isSpreadsheetErrorValue(pairs) && pairs.length === combinations(1000, 2));
   });
+});
 
+describe("arguments and refusals", () => {
   it("set operations: text without regard to case, numbers never equal to text, the first spelling kept", () => {
     const lists = [
       ["Pear", "apple", '="10"'],

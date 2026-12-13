@@ -70,7 +70,9 @@ describe("FILTER", () => {
       ["East", 5],
     ]);
   });
+});
 
+describe("FILTER", () => {
   it("filters a range on another sheet", () => {
     const data = [[{ v: "=FILTER(Data!A1:B3,Data!B1:B3>1)" }]];
     const other = [

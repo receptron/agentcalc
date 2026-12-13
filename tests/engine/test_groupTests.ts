@@ -136,7 +136,9 @@ describe("reading the ranges", () => {
       "#DIV/0!",
     );
   });
+});
 
+describe("reading the ranges", () => {
   it("is #DIV/0! where scipy has nothing to compare", () => {
     const constant = [
       [1, 1, 1],
@@ -207,6 +209,9 @@ describe("LEVENE.TEST's centre", () => {
   });
 });
 
+// The hypergeometric mass of counts near 2^31 keeps about nine digits, HYPGEOM.DIST's as much as scipy's.
+const LARGE_COUNT_TOLERANCE = 1e-7;
+
 describe("FISHER.TEST's table and alternative", () => {
   it("reads a 2x2 range or array, the alternative in any case", () => {
     const table = [
@@ -256,10 +261,9 @@ describe("FISHER.TEST's table and alternative", () => {
     assert.equal(answer('=FISHER.TEST({0,4;0,6},"greater")'), 1);
     assert.equal(answer('=FISHER.TEST({0,3;0,5},"less")'), 1);
   });
+});
 
-  // The hypergeometric mass of counts near 2^31 keeps about nine digits, HYPGEOM.DIST's as much as scipy's.
-  const LARGE_COUNT_TOLERANCE = 1e-7;
-
+describe("FISHER.TEST's table and alternative", () => {
   it("FISHER.TEST counts tables as large as HYPGEOM.DIST does, and refuses larger ones", () => {
     [
       [2147483640, 1, 1, 1],
@@ -385,7 +389,9 @@ describe(`generated samples (seed ${baseSeed}; rerun with GROUP_TESTS_SEED=${bas
       );
     });
   });
+});
 
+describe(`generated samples (seed ${baseSeed}; rerun with GROUP_TESTS_SEED=${baseSeed})`, () => {
   it("two groups: TUKEY.HSD's p is the pooled T.TEST's, and its interval is the t interval of the difference", () => {
     const random = seededRandom(baseSeed + 2);
     Array.from({ length: TUKEY_CASES }).forEach((_, index) => {

@@ -50,7 +50,9 @@ describe("GROUPBY", () => {
     );
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,LAMBDA(x,y,z,x))"), [["#VALUE!"]]);
   });
+});
 
+describe("GROUPBY", () => {
   it("totals as asked: none, a grand total (also by default, whatever the key columns), subtotals, at the top when negative", () => {
     assert.equal(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,0)").length, 3);
     assert.deepEqual(answer("=GROUPBY(A2:A6,C2:C6,SUM,0,2)"), [["#VALUE!"]], "a depth past the one key column");
@@ -95,7 +97,9 @@ describe("GROUPBY", () => {
     assert.equal(grandTotalLabel(1), "総計");
     assert.equal(grandTotalLabel(2), "総計");
   });
+});
 
+describe("GROUPBY", () => {
   it("gives a subtotal for each prefix of the keys up to total_depth − 1", () => {
     const rows: StoredCellValue[][] = [
       ["a", "x", "p", 1],
@@ -118,7 +122,9 @@ describe("GROUPBY", () => {
     ]);
     assert.equal(answer("=GROUPBY(A1:C4,D1:D4,SUM,0,2)", rows).length, 4 + 2 + 1);
   });
+});
 
+describe("GROUPBY", () => {
   it("sorts by a column of the answer, descending when negative, and keeps the rows filter_array keeps", () => {
     assert.deepEqual(
       answer("=GROUPBY(A2:A6,C2:C6,SUM,0,1,-2)").map((row) => row[0]),
@@ -201,7 +207,9 @@ describe("PIVOTBY", () => {
       ["Region", "Sales", "Sales", "Sales", "Sales"],
     ]);
   });
+});
 
+describe("PIVOTBY", () => {
   // As Excel's recorded pivotby_multi_values_basic lays it out.
   it("lays several value columns side by side under each column key, the Total column's cells blank", () => {
     assert.deepEqual(answer("=PIVOTBY(A2:A6,B2:B6,B2:C6,COUNTA)"), [

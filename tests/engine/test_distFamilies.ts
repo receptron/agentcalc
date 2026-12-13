@@ -68,7 +68,9 @@ describe("DIST's arguments", () => {
     const expected = Math.exp(-Math.exp(-(4 - loc) / scale));
     assert.ok(near(valueBelow(sample, '=DIST("gumbel_r", 4, DIST.FIT(A1:A8, "gumbel_r"), "cdf")'), expected));
   });
+});
 
+describe("DIST's arguments", () => {
   it("refuses what scipy refuses", () => {
     expectAll([
       ['=DIST("gamma", 1)', VALUE_ERROR.code],
@@ -119,7 +121,9 @@ describe("DIST's arguments", () => {
       ['=DIST("genpareto", 3, {-0.5})', 0],
     ]);
   });
+});
 
+describe("DIST's arguments", () => {
   it("refuses the shapes scipy refuses", () => {
     expectAll([
       ['=DIST("truncnorm", 0, {1, 1})', NUM_ERROR.code],

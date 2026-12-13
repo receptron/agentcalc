@@ -58,7 +58,9 @@ describe("IMLOG, IMTANH and IMCOTH", () => {
       ["=IMTANH(0)", "0"],
     ]);
   });
+});
 
+describe("IMLOG, IMTANH and IMCOTH", () => {
   it("reach ±1 far out on the real axis, and refuse an imaginary part past the circular limit, as IMSINH does", () => {
     expectAll([
       ['=IMTANH("1000+i")', "1"],

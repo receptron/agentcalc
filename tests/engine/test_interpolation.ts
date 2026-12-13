@@ -60,7 +60,9 @@ describe("INTERP", () => {
     assert.equal(formulaValue("=INTERP(2,{3;2;1},{1;2;3})"), "#NUM!");
     assert.equal(formulaValue("=INTERP(2,{1;2;3},{1;2})"), "#N/A");
   });
+});
 
+describe("INTERP", () => {
   it("reads known points as a series: text that is a number counts, a blank or other text is #VALUE!, an error cell is that error", () => {
     close(formulaValue('=INTERP(2.5,{"1";"2";"3"},{"3";"2";"0"})'), 1, "numbers as text");
     close(formulaValue('=SPLINE(1.5,{"0";1;2;3},{0;1;8;"27"})'), 3.375, "numbers as text");

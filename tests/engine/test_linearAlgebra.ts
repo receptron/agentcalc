@@ -131,7 +131,9 @@ describe("the arguments", () => {
     assert.equal(formulaValue("=MCHOLESKY({1,2;2,1})"), NUM_ERROR);
     assert.equal(formulaValue("=MCHOLESKY({0})"), NUM_ERROR);
   });
+});
 
+describe("the arguments", () => {
   it("reads part, ord and tol, and refuses anything else", () => {
     assert.ok(Math.abs(Number(formulaValue('=MEIGEN({2,1;1,3},"Values")')) - 1.381966011250105) <= PROPERTY_TOLERANCE);
     assert.ok(Math.abs(Number(formulaValue('=MSVD({3,1;1,3},"u")')) - Math.SQRT1_2) <= PROPERTY_TOLERANCE);

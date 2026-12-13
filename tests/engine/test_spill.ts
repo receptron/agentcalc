@@ -185,7 +185,9 @@ describe("every read sees a spilled cell", () => {
     assert.deepEqual([data[0]?.[0], data[2]?.[0], data[3]?.[0]], [7, 7, 1]);
     assert.deepEqual(errors, []);
   });
+});
 
+describe("every read sees a spilled cell", () => {
   it("a candidate reading cells to its right does not count itself as their spill", () => {
     const { data, errors } = calculate([
       [cell("=TEST.ECHO(C1:C2)"), cell(""), cell(3)],

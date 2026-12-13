@@ -124,7 +124,9 @@ describe("argument rules", () => {
       ["#NUM!"],
     );
   });
+});
 
+describe("argument rules", () => {
   it("CHISQ.TEST takes its degrees of freedom from the shape: (r−1)(c−1), or the cells less one", () => {
     const columns = [
       [10, 20],
@@ -162,7 +164,9 @@ describe("argument rules", () => {
       ["#DIV/0!", "#DIV/0!", "#DIV/0!", "#DIV/0!", "#DIV/0!", "#DIV/0!"],
     );
   });
+});
 
+describe("argument rules", () => {
   it("WILCOXON.TEST pairs its two ranges row by row: ranges of different sizes #N/A", () => {
     assert.deepEqual(
       valuesOf(
@@ -209,7 +213,9 @@ describe("argument rules", () => {
     assert.deepEqual(valuesOf(formulas, withErrors), [...tests.map(() => "#DIV/0!"), "#DIV/0!", "#DIV/0!", "#DIV/0!", "#DIV/0!"]);
     assert.deepEqual(valuesOf(["=KS.TEST(B1:B4,A1:A4)"], withErrors), ["#NUM!"]);
   });
+});
 
+describe("argument rules", () => {
   it("skips text and blanks in a range", () => {
     const [withText, without] = valuesOf(
       ["=SHAPIRO.TEST(A1:A8)", "=SHAPIRO.TEST(B1:B6)"],

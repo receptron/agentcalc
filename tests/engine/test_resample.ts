@@ -122,7 +122,9 @@ describe("RESAMPLE", () => {
     const rows = SALES.map(([date, amount]) => [date ?? 0, amount ?? 0, 1]);
     assert.deepEqual(spilledBeside('=RESAMPLE(A1:A4,B1:C4,"YS",LAMBDA(v,SUM(v)*2))', rows), [[day(2024, 1, 1), 46, 8]]);
   });
+});
 
+describe("RESAMPLE", () => {
   it("refuses dates in a row or with a blank, values of another height, a rule that is none, and a function that is not one", () => {
     assert.equal(spilledBeside('=RESAMPLE(A1:A4,B1:B3,"MS",SUM)', SALES)[0]?.[0], "#VALUE!");
     assert.equal(spilledBeside('=RESAMPLE(A1:A4,B1:B4,"M",SUM)', SALES)[0]?.[0], "#VALUE!");

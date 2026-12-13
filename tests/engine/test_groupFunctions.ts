@@ -108,7 +108,9 @@ describe("GROUPBY with several functions", () => {
       ["East", 15, 150, 10, 100],
     ]);
   });
+});
 
+describe("GROUPBY with several functions", () => {
   it("takes given labels, a LAMBDA (labelled LAMBDA) and PERCENTOF, and sorts by any column of the answer", () => {
     assert.deepEqual(answer('=GROUPBY(A2:A6,C2:C6,VSTACK(HSTACK(SUM,AVERAGE),{"Total","Mean"}),0,0)'), [
       ["", "Total", "Mean"],

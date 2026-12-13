@@ -181,7 +181,9 @@ describe(`digital filter properties (seed ${SEED})`, () => {
       assert.ok(Math.abs(taps.reduce((sum, value) => sum + value, 0) - 1) < CLOSE);
       taps.forEach((value, i) => assert.ok(Math.abs(value - (taps[taps.length - 1 - i] ?? 0)) < 1e-15));
     }));
+});
 
+describe(`digital filter properties (seed ${SEED})`, () => {
   it("MEDFILT keeps a rising series' inner points", () =>
     forTrials(SEED + 4, TRIALS, (random) => {
       const values = drawnSeries(random, 20).toSorted((a, b) => a - b);

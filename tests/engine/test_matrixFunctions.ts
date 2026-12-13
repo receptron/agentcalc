@@ -82,12 +82,12 @@ describe("Microsoft's worked examples", () => {
   });
 });
 
-describe("argument rules", () => {
-  const square = fromRows([
-    [1, 2],
-    [3, 4],
-  ]);
+const square = fromRows([
+  [1, 2],
+  [3, 4],
+]);
 
+describe("argument rules", () => {
   it("MMULT multiplies rows by columns and needs the first's width to be the second's height", () => {
     assert.deepEqual(spilled("=MMULT(A1:B2,A1:B2)", square), [
       [7, 10],
@@ -126,7 +126,9 @@ describe("argument rules", () => {
     assert.deepEqual(spilled("=MINVERSE(A1:B2)", singular), [["#NUM!"]]);
     assert.deepEqual(spilled("=MDETERM(A1:B2)", singular), [[0]]);
   });
+});
 
+describe("argument rules", () => {
   it("works near the largest and smallest numbers, and answers #NUM! for an answer past the largest", () => {
     const nearLargest = fromRows([
       [1e308, 1e308],
@@ -169,7 +171,9 @@ describe("argument rules", () => {
     assert.deepEqual(spilled("=MUNIT(0)", []), [["#VALUE!"]]);
     assert.deepEqual(spilled("=MUNIT(100000)", []), [["#VALUE!"]], "larger than a sheet holds");
   });
+});
 
+describe("argument rules", () => {
   it("FREQUENCY keeps the bins in their own order, counts a value on a bin into it, and leaves out text", () => {
     assert.deepEqual(
       spilled("=FREQUENCY(A1:A6,B1:B2)", [

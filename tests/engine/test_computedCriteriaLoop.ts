@@ -61,7 +61,9 @@ describe("a database function whose computed criteria hold its own formula", () 
     const [first] = calculated(sheet("Sheet1", [["k", "", "", ""], [1, "=DCOUNT($A$1:$A$4,1,$D$1:$D$2)>0", "", "=A2>1"], [2], [3], ["=DSUM(A1:A4,1,B1:B2)"]]));
     assert.equal(valueAt(first?.data, 4, 0), 6);
   });
+});
 
+describe("a database function whose computed criteria hold its own formula", () => {
   it("the same criteria address on two sheets is two criteria cells", AT_ONCE, () => {
     // The second record's test is the first to reach Sheet2!A2, whose own computed criteria sit at E2 too.
     const [first, second] = calculated(

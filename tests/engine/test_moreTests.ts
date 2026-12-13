@@ -315,7 +315,9 @@ describe(`generated data (seed ${baseSeed}; rerun with MORE_TESTS_SEED=${baseSee
       });
     });
   });
+});
 
+describe(`generated data (seed ${baseSeed}; rerun with MORE_TESTS_SEED=${baseSeed})`, () => {
   it("reordering Cochran's treatments or reversing the trend's columns keeps the p value", () => {
     const random = seededRandom(baseSeed + 2);
     Array.from({ length: TRIALS }).forEach((_, trial) => {

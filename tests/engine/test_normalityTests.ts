@@ -141,7 +141,9 @@ describe("the argument rules", () => {
       "#N/A",
     );
   });
+});
 
+describe("the argument rules", () => {
   it("answers #DIV/0! where scipy has no answer: no values, values that never vary, every block tied", () => {
     assert.equal(
       answer(([range]) => `=JARQUEBERA.TEST(${range})`, [[2, 2, 2]]),
@@ -175,7 +177,9 @@ describe("the argument rules", () => {
       "#DIV/0!",
     );
   });
+});
 
+describe("the argument rules", () => {
   it("gives FRIEDMAN.TEST 1 where every treatment's rank sum is the same", () => {
     assert.equal(
       friedmanP([
@@ -224,7 +228,9 @@ describe("the argument rules", () => {
     assert.equal(andersonDarling([-1.2, -0.4, 0, 0.3, 0.8, 1.5, -0.7, 0.1], "norm"), 0.15);
     assert.equal(andersonDarling([...Array.from({ length: 30 }, () => 0), 1000], "norm"), 0.01);
   });
+});
 
+describe("the argument rules", () => {
   it("does not change with the data's scale", () => {
     const tiny = SAMPLE.map((value) => value * 2 ** -900);
     [jarqueBera, (values: number[]) => andersonDarling(values, "norm"), (values: number[]) => andersonDarling(values, "expon")].forEach((rule) =>

@@ -179,7 +179,9 @@ describe("CURVEFIT's arguments", () => {
     );
     assert.deepEqual(exp('=CURVEFIT(TRANSPOSE(A1:A6),TRANSPOSE(B1:B6),"exp",{1,1})'), exp('=CURVEFIT(A1:A6,B1:B6,"exp",{1,1})'));
   });
+});
 
+describe("CURVEFIT's arguments", () => {
   it("is #NUM! with fewer points than parameters, and gives #DIV/0! errors with as many", () => {
     assert.deepEqual(
       spilledBeside('=CURVEFIT(A1:A2,B1:B2,"logistic")', [
@@ -267,7 +269,9 @@ describe("the least-squares rules", () => {
     assert.ok(!isSpreadsheetErrorValue(fit));
     assert.deepEqual(fit.parameters, [2]);
   });
+});
 
+describe("the least-squares rules", () => {
   it("gives errors of #DIV/0! with no degrees of freedom and #NUM! for a singular JᵀJ", () => {
     assert.deepEqual(
       standardErrors(

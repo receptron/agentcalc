@@ -106,12 +106,12 @@ describe("ISBETWEEN", () => {
   });
 });
 
-describe("AVERAGE.WEIGHTED", () => {
-  const SHEET = [
-    [2, 1, 8],
-    [4, 3, 6],
-  ];
+const SHEET = [
+  [2, 1, 8],
+  [4, 3, 6],
+];
 
+describe("AVERAGE.WEIGHTED", () => {
   it("answers Google's examples", () => {
     assert.equal(valueBelow(SHEET, "=AVERAGE.WEIGHTED(A1:A2, B1:B2)"), 3.5);
     assert.equal(valueBelow(SHEET, "=AVERAGE.WEIGHTED(2, 10, 4, 15)"), 3.2);
@@ -161,7 +161,9 @@ describe("AVERAGE.WEIGHTED", () => {
       2,
     );
   });
+});
 
+describe("AVERAGE.WEIGHTED", () => {
   it("is SUMPRODUCT over the weights' total, for generated numbers", () => {
     const seed = Number(process.env["AVERAGE_WEIGHTED_SEED"] ?? Date.now() % 1_000_000);
     const random = seededRandom(seed);

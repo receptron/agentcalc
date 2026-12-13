@@ -133,7 +133,9 @@ describe("the snapped arguments of ADDRESS, TEXTBEFORE/TEXTAFTER, FIXED/DOLLAR, 
       ["=HLOOKUP(1,{1;2},0.9999997,FALSE)", "#VALUE!"],
     ]);
   });
+});
 
+describe("the snapped arguments of ADDRESS, TEXTBEFORE/TEXTAFTER, FIXED/DOLLAR, LEFT/RIGHT, FACT and VLOOKUP/HLOOKUP", () => {
   it("snap on both sides of a whole number, negatives included", () => {
     expectAll([
       ["=ADDRESS(2.0000001,3.0000001)", "$C$2"],
@@ -171,7 +173,9 @@ describe("the snapped arguments of ADDRESS, TEXTBEFORE/TEXTAFTER, FIXED/DOLLAR, 
       ["=VLOOKUP(1,{1,2},-0.9999999,FALSE)", "#VALUE!"],
     ]);
   });
+});
 
+describe("the snapped arguments of ADDRESS, TEXTBEFORE/TEXTAFTER, FIXED/DOLLAR, LEFT/RIGHT, FACT and VLOOKUP/HLOOKUP", () => {
   it("read a number written as text and a logical value as the number they stand for", () => {
     expectAll([
       ['=ADDRESS("1.9999999",TRUE)', "$A$2"],

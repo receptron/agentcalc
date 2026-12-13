@@ -81,7 +81,9 @@ describe("formatNumber with a code that has no decimal point", () => {
     assert.equal(formatNumber(1e-300, "0.00"), "0.00");
     assert.equal(formatNumber(Number.MIN_VALUE, "0"), "0");
   });
+});
 
+describe("formatNumber with a code that has no decimal point", () => {
   it("reads exponent form and scaling commas", () => {
     assert.equal(formatNumber(1.1098, "0E+00"), "1E+00");
     assert.equal(formatNumber(1234567, "0.00E+00"), "1.23E+06");

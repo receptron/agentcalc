@@ -45,7 +45,9 @@ describe("decodeSpreadsheetResponse", () => {
     if (result.kind !== "error") return;
     assert.match(result.message, /no content/i);
   });
+});
 
+describe("decodeSpreadsheetResponse", () => {
   it("error when content is not a string", () => {
     // unsafely cast to exercise the runtime branch
     const result = decodeSpreadsheetResponse({

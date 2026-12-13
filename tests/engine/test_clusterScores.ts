@@ -162,7 +162,9 @@ describe("CLUSTER.SCORE's arguments", () => {
     assert.deepEqual(scoreOf(ISSUE_ROWS, [3, 3, 3, 3, 3, 3], ""), only(DIV_ZERO_ERROR));
     assert.deepEqual(scoreOf(ISSUE_ROWS, [0, 1, 2, 3, 4, 5], ',"calinski_harabasz"'), only(DIV_ZERO_ERROR));
   });
+});
 
+describe("CLUSTER.SCORE's arguments", () => {
   it("passes an error cell through, data first, and is #CALC! with no usable row", () => {
     assert.deepEqual(
       scoreOf(
@@ -210,7 +212,9 @@ describe("CLUSTER.SCORE's arguments", () => {
     );
     assert.deepEqual(isSpreadsheetErrorValue(paired) ? paired : paired.placed.kept, [0, 1, 3, 4, 5, 6]);
   });
+});
 
+describe("CLUSTER.SCORE's arguments", () => {
   it("reads text labels without regard to case, and TRUE/FALSE as 1/0", () => {
     const text = ISSUE_LABELS.map((label, index) => (label === 0 ? (index % 2 === 0 ? "a" : "A") : "b"));
     assert.deepEqual(scoreOf(ISSUE_ROWS, text, ""), scoreOf(ISSUE_ROWS, ISSUE_LABELS, ""));
@@ -254,7 +258,9 @@ describe("CLUSTER.SCORE's arguments", () => {
     ];
     assert.deepEqual(scoreOf(pairs, [0, 0, 1, 1], ',"silhouette","correlation"'), [[1]]);
   });
+});
 
+describe("CLUSTER.SCORE's arguments", () => {
   it("weighs one column's Mahalanobis silhouette as the Euclidean one, the scale cancelling", () => {
     const line = [[1], [2.5], [4], [9], [10], [12.5]];
     expectNumber(

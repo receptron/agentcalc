@@ -217,7 +217,9 @@ describe(`generated data (seed ${firstSeed}; rerun with INTERPOLATION_ROUND2_SEE
       assert.ok(Array.isArray(refit) && refit.every((value, i) => near(value, fit[i] ?? 0, 10)));
     });
   });
+});
 
+describe(`generated data (seed ${firstSeed}; rerun with INTERPOLATION_ROUND2_SEED)`, () => {
   it("triangulates with no point inside a triangle's circle, and reproduces a plane by every 2-D method", () => {
     forTrials(firstSeed + 3, GENERATED_CASES, (random) => {
       const points: Point[] = Array.from({ length: 3 + Math.floor(random() * 30) }, () => [random() * 10, random() * 10]);

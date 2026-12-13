@@ -125,7 +125,9 @@ describe(`generated argument mixes (seed ${baseSeed})`, () => {
     );
     answersOf(formulas).forEach((answer, i) => assert.equal(answer, "#VALUE!", `${formulas[i]} (seed ${baseSeed})`));
   });
+});
 
+describe(`generated argument mixes (seed ${baseSeed})`, () => {
   it("PERCENTOF reads an error from a reference or an array as #NUM!, one written in place as itself", () => {
     const fromCells = [...Object.keys(ERROR_CELLS), "C1:C3", "{1,#N/A,3}"];
     const random = seededRandom(baseSeed + 4);

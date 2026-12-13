@@ -54,7 +54,9 @@ describe("compareText", () => {
     assert.ok(compareText("ア", "イ") < 0);
     assert.ok(compareText("ア", "日") < 0);
   });
+});
 
+describe("compareText", () => {
   it("orders the whitespace controls before the space, as ICU does", () => {
     assert.ok(compareText("\t", " ") < 0);
     assert.ok(compareText("x\ty", "x y") < 0);
@@ -276,7 +278,9 @@ describe(`compareText over generated text (seed ${baseSeed})`, () => {
       assert.equal(compareText(left, right) === 0, left.toLowerCase() === right.toLowerCase(), label);
     });
   });
+});
 
+describe(`compareText over generated text (seed ${baseSeed})`, () => {
   it("finds Japanese text equal exactly when this runtime's Intl.Collator('ja') does, at accent strength", () => {
     // ICU's Japanese tailoring sets kana type, width and size apart at the strength accent sensitivity
     // ignores, and voicing at the one it keeps.

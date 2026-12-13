@@ -91,7 +91,9 @@ describe("a name that is not allowed is #NAME?", () => {
       ["=BYROW({1,2},LAMBDA(x,y,SUM(x)))", "#VALUE!"],
     ]);
   });
+});
 
+describe("a name that is not allowed is #NAME?", () => {
   it("a LAMBDA not called is #CALC! even with a parameter written as a cell reference, as Excel records", () => {
     expectAll([
       ["=LAMBDA(B1,x)", "#CALC!"],

@@ -180,7 +180,9 @@ describe("argument rules", () => {
       "#DIV/0!",
     );
   });
+});
 
+describe("argument rules", () => {
   it("no error variance: #DIV/0! in the F and P-value cells, the rest still answered", () => {
     const table = spilled(
       "=ANOVA.TABLE(A1:A3,B1:B3)",
@@ -204,7 +206,9 @@ describe("argument rules", () => {
     assert.deepEqual(table[2], ["Within Groups", 0, 0, "#DIV/0!", "", "", "", ""]);
     assert.equal(answer("=ANOVA.TEST(A1:A1,B1:B1)", [[1], [2]]), "#DIV/0!");
   });
+});
 
+describe("argument rules", () => {
   it("ANOVA2 refuses unbalanced, non-numeric and too small tables", () => {
     assert.equal(firstSpilled(REPLICATED, "=ANOVA2(A1:C6,4)"), "#N/A");
     assert.equal(firstSpilled(REPLICATED, "=ANOVA2(A1:C6,0)"), "#NUM!");
@@ -291,7 +295,9 @@ describe("the rules alone (anova-math.ts)", () => {
     assert.equal(twoFactorTable([[1], [3]], 1), DIV_ZERO_ERROR);
     assert.equal(twoFactorTable([], 1), DIV_ZERO_ERROR);
   });
+});
 
+describe("the rules alone (anova-math.ts)", () => {
   it("answer #NUM! in the cells whose sums of squares overflow, as ANOVA.TEST does", () => {
     const table = oneWayTable([
       [1e200, 2e200, 3e200],

@@ -99,36 +99,37 @@ describe("MINIMIZE is no worse than scipy's minimize, and lands on its best tigh
   });
 });
 
+const rules: readonly (readonly [string, string])[] = [
+  ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {"a", 1})', "#VALUE!"],
+  ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {TRUE, 1})", "#VALUE!"],
+  ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, #N/A})", "#N/A"],
+  ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, {0, 0, 0})", "#N/A"],
+  ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, , {0; 0})", "#N/A"],
+  ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, 3, 2)", "#NUM!"],
+  ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, {0, 5}, {2, 4})", "#NUM!"],
+  ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, 0, 2, "bfgs")', "#VALUE!"],
+  ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, , , "newton")', "#VALUE!"],
+  ["=MINIMIZE(LAMBDA(p, 1/0), {1, 1})", "#DIV/0!"],
+  ['=MINIMIZE(LAMBDA(p, "x"), {1, 1})', "#VALUE!"],
+  ["=MINIMIZE(LAMBDA(p, p), {1, 1})", "#VALUE!"],
+  ["=MINIMIZE(LAMBDA(a, b, a), {1, 1})", "#VALUE!"],
+  ["=MINIMIZE(5, {1, 1})", "#VALUE!"],
+  ["=MINIMIZE(LAMBDA(p, -INDEX(p, 1)), {0})", "#NUM!"],
+  ['=MINIMIZE(LAMBDA(p, -SUMSQ(p)), {1, 1}, , , "bfgs")', "#NUM!"],
+  ['=MAXIMIZE(LAMBDA(p, EXP(INDEX(p, 1))), {0}, , , "l-bfgs-b")', "#NUM!"],
+  ["=MINIMIZE.SCALAR(LAMBDA(x, x), 1)", "#VALUE!"],
+  ["=MINIMIZE.SCALAR(LAMBDA(x, x), , 1)", "#VALUE!"],
+  ["=MINIMIZE.SCALAR(LAMBDA(x, x), 2, 1)", "#NUM!"],
+  ['=MINIMIZE.SCALAR(LAMBDA(x, x), 0, "inf")', "#NUM!"],
+  ['=MINIMIZE.SCALAR(LAMBDA(x, x), "", 1)', "#NUM!"],
+  ["=MINIMIZE.SCALAR(LAMBDA(x, x^2), , , 0)", "#NUM!"],
+  ["=MINIMIZE.SCALAR(LAMBDA(x, x), )", "#NUM!"],
+  ["=MINIMIZE.SCALAR(LAMBDA(x, LN(x)))", "#NUM!"],
+  ["=MAXIMIZE.SCALAR(LAMBDA(x, x^2))", "#NUM!"],
+  ["=MINIMIZE.SCALAR(LAMBDA(x, NA()), 0, 1)", "#N/A"],
+];
+
 describe("the argument rules", () => {
-  const rules: readonly (readonly [string, string])[] = [
-    ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {"a", 1})', "#VALUE!"],
-    ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {TRUE, 1})", "#VALUE!"],
-    ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, #N/A})", "#N/A"],
-    ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, {0, 0, 0})", "#N/A"],
-    ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, , {0; 0})", "#N/A"],
-    ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, 3, 2)", "#NUM!"],
-    ["=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, {0, 5}, {2, 4})", "#NUM!"],
-    ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, 0, 2, "bfgs")', "#VALUE!"],
-    ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1, 1}, , , "newton")', "#VALUE!"],
-    ["=MINIMIZE(LAMBDA(p, 1/0), {1, 1})", "#DIV/0!"],
-    ['=MINIMIZE(LAMBDA(p, "x"), {1, 1})', "#VALUE!"],
-    ["=MINIMIZE(LAMBDA(p, p), {1, 1})", "#VALUE!"],
-    ["=MINIMIZE(LAMBDA(a, b, a), {1, 1})", "#VALUE!"],
-    ["=MINIMIZE(5, {1, 1})", "#VALUE!"],
-    ["=MINIMIZE(LAMBDA(p, -INDEX(p, 1)), {0})", "#NUM!"],
-    ['=MINIMIZE(LAMBDA(p, -SUMSQ(p)), {1, 1}, , , "bfgs")', "#NUM!"],
-    ['=MAXIMIZE(LAMBDA(p, EXP(INDEX(p, 1))), {0}, , , "l-bfgs-b")', "#NUM!"],
-    ["=MINIMIZE.SCALAR(LAMBDA(x, x), 1)", "#VALUE!"],
-    ["=MINIMIZE.SCALAR(LAMBDA(x, x), , 1)", "#VALUE!"],
-    ["=MINIMIZE.SCALAR(LAMBDA(x, x), 2, 1)", "#NUM!"],
-    ['=MINIMIZE.SCALAR(LAMBDA(x, x), 0, "inf")', "#NUM!"],
-    ['=MINIMIZE.SCALAR(LAMBDA(x, x), "", 1)', "#NUM!"],
-    ["=MINIMIZE.SCALAR(LAMBDA(x, x^2), , , 0)", "#NUM!"],
-    ["=MINIMIZE.SCALAR(LAMBDA(x, x), )", "#NUM!"],
-    ["=MINIMIZE.SCALAR(LAMBDA(x, LN(x)))", "#NUM!"],
-    ["=MAXIMIZE.SCALAR(LAMBDA(x, x^2))", "#NUM!"],
-    ["=MINIMIZE.SCALAR(LAMBDA(x, NA()), 0, 1)", "#N/A"],
-  ];
   rules.forEach(([formula, expected]) => {
     it(`${formula} is ${expected}`, () => assert.deepEqual(spilled(formula), [expected]));
   });
@@ -174,7 +175,9 @@ describe("the argument rules", () => {
     const [x] = spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {10}, {0}, {2}, "nelder-mead")');
     assert.ok(typeof x === "number" && Math.abs(x - 2) < LOCATION_TOLERANCE, String(x));
   });
+});
 
+describe("the argument rules", () => {
   it("an error after the first point counts as +∞: the search keeps out of LN's domain edge", () => {
     const [x, value] = spilled("=MINIMIZE(LAMBDA(p, INDEX(p, 1)*LN(INDEX(p, 1))), {2})");
     assert.ok(typeof x === "number" && typeof value === "number" && Math.abs(x - Math.exp(-1)) < LOCATION_TOLERANCE, `${x} ${value}`);
@@ -329,7 +332,9 @@ describe(`generated objectives (seed ${baseSeed}; rerun with MINIMIZE_SEED=${bas
       assert.ok(resolved(answer.x, { centre: clipped, floor: f(clipped), weights }), `${JSON.stringify(answer.x)} vs ${JSON.stringify(clipped)}`);
     });
   });
+});
 
+describe(`generated objectives (seed ${baseSeed}; rerun with MINIMIZE_SEED=${baseSeed})`, () => {
   it("Nelder-Mead in a box no point reaches searches exactly as it does without one; with a box, every point stays inside", () => {
     forTrials(baseSeed + 2, 200, (random) => {
       const size = 1 + Math.floor(random() * 4);

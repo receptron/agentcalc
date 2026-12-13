@@ -99,7 +99,9 @@ describe("MERGE", () => {
     };
     JOIN_HOWS.forEach((how) => assert.deepEqual(merged(LEFT, RIGHT, how), [HEADER, ...expected[how]], how));
   });
+});
 
+describe("MERGE", () => {
   it("keeps both key columns when their headers differ, and suffixes clashing names _x and _y", () => {
     const left: MergeSide = {
       header: ["k", "v"],
@@ -128,7 +130,9 @@ describe("MERGE", () => {
       [2, "q", "r"],
     ]);
   });
+});
 
+describe("MERGE", () => {
   it("matches keys exactly, as pandas does: by case, and a number never equals text", () => {
     const left: MergeSide = { header: ["id"], body: [["A"], ["a"], [1]], keys: [0] };
     const right: MergeSide = {
@@ -167,7 +171,9 @@ describe("MERGE", () => {
       "TRUE is not 1 on a sheet, as in UNIQUE, where pandas would match them",
     );
   });
+});
 
+describe("MERGE", () => {
   it("answers the header alone when nothing joins, and sorts mixed keys numbers first, then text, then blank, as pandas does", () => {
     assert.deepEqual(merged({ ...LEFT, body: [["z", 1]] }, RIGHT, "inner"), [HEADER]);
     const mixed = merged({ header: ["id"], body: [["b"], [2]], keys: [0] }, { header: ["id"], body: [[1]], keys: [0] }, "outer");
@@ -190,7 +196,9 @@ describe("MERGE", () => {
       "by code point, as Python orders text",
     );
   });
+});
 
+describe("MERGE", () => {
   it("matches blank keys with each other and puts them last in an outer join, as pandas does NaN", () => {
     const left: MergeSide = {
       header: ["id", "x"],
@@ -234,7 +242,9 @@ describe("MERGE", () => {
     );
     assert.deepEqual(numbers, [HEADER, [1, 3, 6], [2, "", 5], [3, 1, ""], ["", 2, ""]]);
   });
+});
 
+describe("MERGE", () => {
   it("is #VALUE! where a suffix makes a name pandas refuses, and keeps names a side already repeats", () => {
     const refused = [
       [
@@ -283,7 +293,9 @@ describe("MERGE", () => {
     assert.ok(JOIN_HOWS.every(isJoinHow));
     ["", "Inner", "full", "cross"].forEach((name) => assert.equal(isJoinHow(name), false, name));
   });
+});
 
+describe("MERGE", () => {
   it("reads its keys as headers or column numbers, right_key defaulting to left_key, and how in any case", () => {
     const sheet: StoredCellValue[][] = [
       ["id", "x", "", "id", "y"],
@@ -315,27 +327,27 @@ describe("MERGE", () => {
 
 const joined = (header: CellValue[]): CellValue[][] => [header, ["a", 1, 10, 20]];
 
-describe("MERGE on several keys, with suffixes", () => {
-  const left: MergeSide = {
-    header: ["g", "k", "x"],
-    body: [
-      ["a", 1, 10],
-      ["a", 2, 11],
-      ["b", 1, 12],
-      ["b", "1", 13],
-    ],
-    keys: [0, 1],
-  };
-  const right: MergeSide = {
-    header: ["g", "k", "x"],
-    body: [
-      ["a", 2, 20],
-      ["b", 1, 21],
-      ["c", 1, 22],
-    ],
-    keys: [0, 1],
-  };
+const left: MergeSide = {
+  header: ["g", "k", "x"],
+  body: [
+    ["a", 1, 10],
+    ["a", 2, 11],
+    ["b", 1, 12],
+    ["b", "1", 13],
+  ],
+  keys: [0, 1],
+};
+const right: MergeSide = {
+  header: ["g", "k", "x"],
+  body: [
+    ["a", 2, 20],
+    ["b", 1, 21],
+    ["c", 1, 22],
+  ],
+  keys: [0, 1],
+};
 
+describe("MERGE on several keys, with suffixes", () => {
   it("joins rows whose every key matches, 1 never equal to text 1, sharing columns whose headers agree", () => {
     assert.deepEqual(merged(left, right, "inner"), [
       ["g", "k", "x_x", "x_y"],
@@ -376,7 +388,9 @@ describe("MERGE on several keys, with suffixes", () => {
   it("is #VALUE! for key lists of different lengths", () => {
     assert.deepEqual(merged(left, { ...right, keys: [0] }, "inner"), VALUE_ERROR);
   });
+});
 
+describe("MERGE on several keys, with suffixes", () => {
   it("reads keys as arrays or ranges, and suffixes as two texts, numbers or blanks", () => {
     const sheet: StoredCellValue[][] = [
       ["g", "k", "x", "", "g", "k", "x", "", "_l"],

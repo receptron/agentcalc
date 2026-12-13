@@ -37,9 +37,9 @@ describe("PADJUST against statsmodels' multipletests", () => {
   });
 });
 
-describe("PADJUST's arguments", () => {
-  const ps = [[0.01], [0.04], [0.03], [0.5]];
+const ps = [[0.01], [0.04], [0.03], [0.5]];
 
+describe("PADJUST's arguments", () => {
   it("reads the method in any case, Holm when left out, and #VALUE! for any other", () => {
     assert.deepEqual(answer("=PADJUST(A1:A4)", ps), answer('=PADJUST(A1:A4, "HOLM")', ps));
     assert.deepEqual(answer('=PADJUST(A1:A4, "Fdr_BH")', ps), answer('=PADJUST(A1:A4, "bh")', ps));
@@ -84,7 +84,9 @@ describe("PADJUST's arguments", () => {
     assert.deepEqual(answer('=PADJUST(A1:A4, "fdr_tsbh", "a")', ps), [["#VALUE!"]]);
     assert.deepEqual(answer('=PADJUST(A1:A4, "fdr_tsbh", NA())', ps), [["#N/A"]]);
   });
+});
 
+describe("PADJUST's arguments", () => {
   it("is #NUM! for a p-value outside [0, 1], #VALUE! for text or a logical, and an error for an error", () => {
     assert.deepEqual(answer("=PADJUST(A1:A2)", [[0.2], [1.5]]), [["#NUM!"]]);
     assert.deepEqual(answer("=PADJUST(A1:A2)", [[0.2], [-0.1]]), [["#NUM!"]]);
@@ -129,7 +131,9 @@ describe("PADJUST's arguments", () => {
       ],
     );
   });
+});
 
+describe("PADJUST's arguments", () => {
   it("is refused with no argument or a fourth", () => {
     assert.deepEqual(answer("=PADJUST()", [[""]]), [["#ERROR!"]]);
     assert.deepEqual(answer('=PADJUST(A1:A2, "bh", 0.05, 1)', [[0.1], [0.2]]), [["#ERROR!"]]);

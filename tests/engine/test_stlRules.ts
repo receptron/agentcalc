@@ -72,7 +72,9 @@ describe("STL and MSTL in a sheet", () => {
       "#NUM!",
     );
   });
+});
 
+describe("STL and MSTL in a sheet", () => {
   it("rejects a blank or text point, and passes an error on", () => {
     assert.equal(
       answerOf(
@@ -148,7 +150,9 @@ describe("the STL rules on normal and abnormal inputs", () => {
     assert.equal(errorCodeOf(transformed([1, 0], 0.5)), "#NUM!");
     assert.equal(errorCodeOf(transformed([2, 2, 2], "auto")), "#DIV/0!");
   });
+});
 
+describe("the STL rules on normal and abnormal inputs", () => {
   it("lays parts out under their names, and an empty series as the header alone", () => {
     assert.deepEqual(
       columnsTable(

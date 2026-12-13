@@ -91,7 +91,9 @@ describe("ETS in a sheet", () => {
     assert.equal(answerOf(`=ETS(${Y}, "MNM", 4, 1, , -1)`), "#NUM!");
     assert.equal(answerOf(`=ETS(${Y}, "MNM", 4, 1, , 0.5)`), "#NUM!");
   });
+});
 
+describe("ETS in a sheet", () => {
   it("rejects a multiplicative part over a value at or below 0, a missing point, and passes an error on", () => {
     const withZero = SERIES.map((value, i): StoredCellValue => (i === 5 ? 0 : value));
     assert.equal(answerOf(`=ETS(${Y}, "MNN")`, withZero), "#NUM!");
@@ -213,7 +215,9 @@ describe("the exponential smoothing rules on normal and abnormal inputs", () => 
     assert.equal(errorCodeOf(multiStartMinimum({ objective: () => Number.NaN, box, candidates, workPerEvaluation: 1 })), "#NUM!");
     assert.equal(errorCodeOf(multiStartMinimum({ objective: quadratic, box, candidates: [], workPerEvaluation: 1 })), "#NUM!");
   });
+});
 
+describe("the exponential smoothing rules on normal and abnormal inputs", () => {
   it("runs only the first search once the work budget is spent, and still answers", () => {
     const candidates = gridStarts([0, 0], [{ index: 0, values: [-4, -2, 2, 4] }]);
     const box = { lower: [-5, -5], upper: [5, 5] };
@@ -322,7 +326,9 @@ describe(`exponential smoothing's generated properties (seed ${SEED}, rerun with
         );
     });
   });
+});
 
+describe(`exponential smoothing's generated properties (seed ${SEED}, rerun with EXPSMOOTH_SEED=${SEED})`, () => {
   it("fits a log-likelihood no lower than at statsmodels' start, and an SSE no higher than at the best grid point", () => {
     forTrials(SEED + 2, 8, (random) => {
       const values = seasonalSeries(random, 12 + Math.floor(random() * 20), 5);

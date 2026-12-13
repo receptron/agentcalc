@@ -89,6 +89,9 @@ describe("MERGE.INTERVAL", () => {
     assert.equal(holds(3, { lo: 3, hi: 3 }, "both"), true);
     assert.equal(holds(3, { lo: 3, hi: 3 }, "left"), false);
   });
+});
+
+describe("MERGE.INTERVAL", () => {
   it("suffixes names both tables have with _x and _y, and refuses names pandas refuses", () => {
     const left: MergeSide = { header: ["tier", "qty"], body: [["t", 1]], keys: [1] };
     const right: MergeSide = { header: ["tier", "lo", "hi"], body: [["u", 0, 2]], keys: [1, 2] };
@@ -120,6 +123,9 @@ describe("MERGE.INTERVAL", () => {
     ["", "Left", "outer", "right", "cross"].forEach((name) => assert.equal(isIntervalHow(name), false, name));
     ["", "Both", "open", "inner"].forEach((name) => assert.equal(isIntervalClosed(name), false, name));
   });
+});
+
+describe("MERGE.INTERVAL", () => {
   it("reads columns as headers or numbers, how and closed in any case", () => {
     const sheet: StoredCellValue[][] = [
       ["id", "qty", "", "min", "max"],

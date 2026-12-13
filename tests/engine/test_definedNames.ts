@@ -192,7 +192,9 @@ describe("a defined name in a formula", () => {
       [8, 16, 6],
     );
   });
+});
 
+describe("a defined name in a formula", () => {
   it("is #NAME? when nothing defines it, when its definition is refused, and once it is removed", () => {
     assert.equal(answer("=Missing*2", [workbookName("Present", "=1")]), "#NAME?");
     assert.equal(answer("=A1B", [workbookName("A1", "=1")]), "#NAME?");
@@ -222,7 +224,9 @@ describe("a defined name in a formula", () => {
     assert.equal(answer("=MAX(1, 2)", [workbookName("Max", "=Nowhere")]), 2);
     assert.ok(Math.abs(Number(answer("=RATE(10,-100,800)", names)) - 0.042775) < 1e-6);
   });
+});
 
+describe("a defined name in a formula", () => {
   it("spelled as a column is the column at an end of a column range, and the name elsewhere", () => {
     const columns = [
       sheetOf(
@@ -286,7 +290,9 @@ describe("a defined name's scope", () => {
     assert.equal(valueIn(moved, 1, "A2"), 9);
     assert.equal(valueIn(moved, 1, "A3"), 14);
   });
+});
 
+describe("a defined name's scope", () => {
   it("puts whole columns and rows on the sheet holding the name, and leaves a call spelled as a cell alone", () => {
     const lines = [
       sheetOf(
@@ -328,7 +334,9 @@ describe("a defined name's scope", () => {
     assert.equal(valueIn(sheets, 1, "A1"), "#NAME?");
     assert.equal(valueIn(sheets, 1, "B1"), 0.04);
   });
+});
 
+describe("a defined name's scope", () => {
   it("reads a 3-D reference in a definition across its sheets, and puts only its sheetless references on the holding sheet", () => {
     const sheets = [
       sheetOf("Jan", [[1, 10]], [workbookName("Quarter", "=SUM(Jan:Mar!A1)"), workbookName("Plus", "=SUM(Jan:Mar!A1)+B1"), workbookName("Cols", "=SUM(A:B)")]),

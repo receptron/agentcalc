@@ -96,7 +96,9 @@ describe("the weighted percentile", () => {
     assert.equal(weightedPercentile(pairs, 0), -1);
     assert.equal(weightedPercentile(pairs, 1), 9);
   });
+});
 
+describe("the weighted percentile", () => {
   it("leaves a value of weight 0 out, and merges ties", () => {
     assert.equal(
       weightedMedian([
@@ -124,7 +126,9 @@ describe("the weighted percentile", () => {
     assert.equal(formulaValue("=PERCENTILE.WEIGHTED({1e308,1.5e308},{1,1},0.5)"), 1.25e308);
     assert.equal(formulaValue("=PERCENTILE.WEIGHTED({-1e308,-1.5e308},{1,1},0.5)"), -1.25e308);
   });
+});
 
+describe("the weighted percentile", () => {
   it("answers the first and last values at k = 0 and 1, however the weights round", () => {
     assert.equal(
       weightedPercentile(
@@ -171,7 +175,9 @@ describe("the weighted percentile", () => {
       1,
     );
   });
+});
 
+describe("the weighted percentile", () => {
   it("lands for a k typed to 15 digits", () => {
     const thirds = [1, 2, 3].map((value) => ({ value, weight: 1 }));
     assert.equal(weightedPercentile(thirds, 0.333333333333333), 1.5);

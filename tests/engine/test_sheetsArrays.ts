@@ -63,7 +63,9 @@ describe("SORTN", () => {
   it("reads a single cell as a sort range, not as the column number it holds", () => {
     assert.deepEqual(spilledBeside("=SORTN(A1:C1, 1, 0, B1, TRUE)", [["x", 2, 3]]), [["x", 2, 3]]);
   });
+});
 
+describe("SORTN", () => {
   it("keeps a blank cell blank in the rows it answers, and sorts blanks after every value either way", () => {
     const rows = [
       ["b", 2],

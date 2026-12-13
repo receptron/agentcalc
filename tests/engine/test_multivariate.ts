@@ -274,7 +274,9 @@ describe("PCA's arguments and rows", () => {
     assert.equal(first("=FACTOR.ANALYSIS({1,2,7;2,3,7}, 4)"), "#NUM!");
     assert.equal(first("=PCA({1,2,7}, 3)"), "#DIV/0!");
   });
+});
 
+describe("PCA's arguments and rows", () => {
   it("leaves out a row holding a blank, text or a logical, and answers it blank among the scores", () => {
     const holed: (number | string | boolean)[][] = [...TABLE, [1, "", 2], [1, "x", 2], [1, true, 2]];
     const scores = spilledRows('=PCA(A1:C9, 2, TRUE, "scores")', holed, holed.length);

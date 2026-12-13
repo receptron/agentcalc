@@ -59,7 +59,9 @@ describe("clockAtEnd", () => {
     assert.equal(ms("1:30:00.0035"), HOUR + 30 * MINUTE + 4);
     assert.equal(ms("23:59:59.9995"), 24 * HOUR);
   });
+});
 
+describe("clockAtEnd", () => {
   it("allows spaces around a colon and a trailing - without AM / PM", () => {
     assert.equal(ms("4 : 35"), 4 * HOUR + 35 * MINUTE);
     assert.equal(ms("1:30-"), HOUR + 30 * MINUTE);

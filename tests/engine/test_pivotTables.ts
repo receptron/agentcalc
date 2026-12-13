@@ -53,7 +53,9 @@ describe("readPivotTables", () => {
     const mixed = PIVOT_FUNCTIONS.map((name, index) => ({ field: `F${index}`, function: name }));
     assert.deepEqual(readPivotTables([{ ...VALID, values: mixed }]).pivots[0]?.functions, [...PIVOT_FUNCTIONS]);
   });
+});
 
+describe("readPivotTables", () => {
   it("leaves out an entry it cannot read and says why, keeping the others", () => {
     const cases: [unknown, string][] = [
       [null, "it is not an object"],
@@ -103,7 +105,9 @@ describe("readPivotTables", () => {
       ],
     );
   });
+});
 
+describe("readPivotTables", () => {
   it("reads nothing, without a problem, when there are no pivots; a non-list is one problem", () => {
     assert.deepEqual(readPivotTables(undefined), { pivots: [], problems: [] });
     assert.deepEqual(readPivotTables(null), { pivots: [], problems: [] });

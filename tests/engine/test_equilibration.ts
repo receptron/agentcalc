@@ -85,7 +85,9 @@ describe("equilibrated", () => {
       [0, 0],
     ]);
   });
+});
 
+describe("equilibrated", () => {
   it("shifts the columns too when a row spans past the range of a number, so no entry is lost", () => {
     const balanced = equilibrated([
       [3e200, 1e-200],

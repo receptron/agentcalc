@@ -60,7 +60,9 @@ describe("the model metrics' arguments", () => {
     assert.equal(one("=REGRESSION.SCORE({1,2;3,4}, {1;2;3;5})", [[""]]), one("=REGRESSION.SCORE({1;2;3;4}, {1;2;3;5})"));
     assert.equal(one("=CLASSIFICATION.SCORE(1, 1)"), 1);
   });
+});
 
+describe("the model metrics' arguments", () => {
   it("leaves out a pair with a blank cell, answers an error cell, and is #CALC! with no pair", () => {
     const rows = [
       [1, 1],
@@ -110,7 +112,9 @@ describe("the model metrics' arguments", () => {
     assert.equal(one('=REGRESSION.SCORE({1;"2"}, {1;2})'), "#VALUE!");
     assert.equal(one("=REGRESSION.SCORE({1;2}, {TRUE;2})"), "#VALUE!");
   });
+});
 
+describe("the model metrics' arguments", () => {
   it("is #DIV/0! where a metric's denominator is 0", () => {
     assert.equal(one('=CLASSIFICATION.SCORE({1;0}, {0;0}, "precision")'), "#DIV/0!");
     assert.equal(one('=CLASSIFICATION.SCORE({0;0}, {1;0}, "recall")'), "#DIV/0!");
@@ -153,17 +157,17 @@ const sameOrBothNaN = (left: number, right: number): boolean => left === right |
 // Powers of two far past the range pairScale leaves alone, and one inside it.
 const SCALES = [2 ** 900, 2 ** -900, 2 ** 10];
 
-describe(`the model metrics over generated inputs (seed ${SEED})`, () => {
-  const random = seededRandom(SEED);
-  const cases = Array.from({ length: GENERATED }, () => {
-    const length = lengthOf(random);
-    return {
-      actual: binaryList(random, length),
-      predicted: binaryList(random, length),
-      scores: Array.from({ length }, () => Math.floor(random() * SCORE_STEPS)),
-    };
-  });
+const random = seededRandom(SEED);
+const cases = Array.from({ length: GENERATED }, () => {
+  const length = lengthOf(random);
+  return {
+    actual: binaryList(random, length),
+    predicted: binaryList(random, length),
+    scores: Array.from({ length }, () => Math.floor(random() * SCORE_STEPS)),
+  };
+});
 
+describe(`the model metrics over generated inputs (seed ${SEED})`, () => {
   it("counts every pair once in the confusion matrix, its diagonal the accuracy, its transpose the swapped lists", () => {
     cases.forEach(({ actual, predicted }) => {
       const matrix = confusionMatrix(actual, predicted);
@@ -210,7 +214,9 @@ describe(`the model metrics over generated inputs (seed ${SEED})`, () => {
       );
     });
   });
+});
 
+describe(`the model metrics over generated inputs (seed ${SEED})`, () => {
   it("scores a perfect prediction r2 1 and errors 0, and keeps rmse at or above mae", () => {
     cases.forEach(({ scores, actual }) => {
       const values = scores.map((score, index) => score + (actual[index] ?? 0) / 2);

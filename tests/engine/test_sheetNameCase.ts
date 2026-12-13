@@ -93,7 +93,9 @@ describe("a reference whose sheet name is written in another case", () => {
       );
     });
   });
+});
 
+describe("a reference whose sheet name is written in another case", () => {
   it("shows a date it reads from the other sheet as a date", () => {
     const dates = { name: "Data", data: [[{ v: "2025-03-04" }], [{ v: 45000, f: "yyyy-mm-dd" }]] };
     ["Data", "data"].forEach((name) => {

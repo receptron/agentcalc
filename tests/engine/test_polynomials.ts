@@ -143,7 +143,9 @@ describe("the arguments", () => {
     assert.deepEqual(spilledBeside("=POLYDER({1,2,3},3)", [[0]]), [[0]]);
     assert.deepEqual(spilledBeside("=POLYINT({0},2,{3,4})", [[0]]), [[4, 3]]);
   });
+});
 
+describe("the arguments", () => {
   it("refuses a blank, text and logical values in a series, and answers an error cell", () => {
     assert.deepEqual(spilledBeside("=POLYROOTS(A1:A3)", [[1], [""], [1]]), [[VALUE_ERROR]]);
     assert.deepEqual(spilledBeside("=POLYDER(A1:A3)", [[1], ["x"], [1]]), [[VALUE_ERROR]]);
@@ -303,7 +305,9 @@ describe("the general eigenvalues", () => {
       ],
     );
   });
+});
 
+describe("the general eigenvalues", () => {
   it("scales only a matrix outside geev's range, so a small eigenvalue beside a large one survives as in numpy", () => {
     // numpy 2.5.2: eigvals([[1e200,0],[0,1e-200]]) is 1e200, 1e-200; eigvals([[1e300,0],[0,1e-300]]) is 1e300, 0.
     assert.deepEqual(

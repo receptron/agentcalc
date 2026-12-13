@@ -83,7 +83,9 @@ describe("readsGridSize", () => {
     assert.equal(readsGridSize("ROWS(TRIMRANGE(", ",1", COLUMN), false);
     assert.equal(readsGridSize("ROWS(XTRIMRANGE(", ",1))", COLUMN), false);
   });
+});
 
+describe("readsGridSize", () => {
   it("reads the data where a whole line could be picked, built cell by cell", () => {
     const cases: [string, string, WholeAxis][] = [
       ["INDEX(", ",0)", COLUMN],
