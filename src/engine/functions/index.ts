@@ -137,6 +137,7 @@ import "./robust-regression";
 import "./class-regression";
 import "./cox";
 import "./lambda-calculus";
+import "./numeric-series";
 import "./minimize";
 import "./linear-programming";
 import "./classifiers";

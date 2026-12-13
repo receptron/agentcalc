@@ -1,0 +1,362 @@
+{
+  "source": "mpmath 1.3.0",
+  "seed": 1747,
+  "cases": [
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/k^2), 1, \"inf\")",
+      "expected": 1.6449340668482264
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/k^3), 1)",
+      "expected": 1.2020569031595942
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, k^-1.5), 1)",
+      "expected": 2.612375348685488
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(2*k+1)), 0)",
+      "expected": 0.7853981633974483
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/FACT(k)), 0)",
+      "expected": 2.718281828459045
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/(k^2+1)), -1E+308, 1E+308)",
+      "expected": 3.1533480949371624
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1-1/(4*k^2)), 1, \"inf\")",
+      "expected": 0.6366197723675814
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+1/k^2), 1)",
+      "expected": 3.676077910374978
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/(k^4+1.12)), 1, \"inf\")",
+      "expected": 0.5497433313751497
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/(k^4+0.57)), 1, \"inf\")",
+      "expected": 0.7170190364282839
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/(k^3+1.39)), 1, \"inf\")",
+      "expected": 0.5996769193721713
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/(k^2+1.46)), 1, \"inf\")",
+      "expected": 0.9588468213722791
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/(k^4+2.91)), 1, \"inf\")",
+      "expected": 0.3279777832288175
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/(k^3+0.29)), 1, \"inf\")",
+      "expected": 0.9723843264542861
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/(k^3+0.86)), 1, \"inf\")",
+      "expected": 0.7261202714426171
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/(k^2+1.1)), 1, \"inf\")",
+      "expected": 1.0472721048601175
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, 1/(k^4+2.78)), 1, \"inf\")",
+      "expected": 0.3371605106152664
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(k+1.85)^1), 0)",
+      "expected": 0.3358921212919179
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(k+1.13)^2), 0)",
+      "expected": 0.6287530943791877
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(k+0.73)^2), 0)",
+      "expected": 1.6315859715695766
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(k+1.26)^0.5), 0)",
+      "expected": 0.5232888734667179
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(k+0.61)^1), 0)",
+      "expected": 1.2443284115251785
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(k+2.08)^0.5), 0)",
+      "expected": 0.38601478216386204
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(k+1.67)^2), 0)",
+      "expected": 0.26489961262967593
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(k+1.96)^0.5), 0)",
+      "expected": 0.3998795725587013
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(k+0.99)^0.5), 0)",
+      "expected": 0.6087571910544853
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(k+2.89)^1), 0)",
+      "expected": 0.20145292188600367
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(k+1.65)^0.5), 0)",
+      "expected": 0.4434609780652555
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-1)^k/(k+1.73)^0.5), 0)",
+      "expected": 0.4309466519875247
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-0.54)^k*k^0), 1)",
+      "expected": -0.35064935064935066
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (0.56)^k*k^2), 1)",
+      "expected": 10.255447032306542
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-0.25)^k*k^2), 1)",
+      "expected": -0.096
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (0.9)^k*k^2), 1)",
+      "expected": 1710.0000000000011
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (0.03)^k*k^1), 1)",
+      "expected": 0.03188436603252205
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-0.88)^k*k^1), 1)",
+      "expected": -0.24898143956541421
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (0.83)^k*k^1), 1)",
+      "expected": 28.71972318339099
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-0.5)^k*k^2), 1)",
+      "expected": -0.07407407407407407
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-0.55)^k*k^0), 1)",
+      "expected": -0.3548387096774194
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-0.12)^k*k^0), 1)",
+      "expected": -0.10714285714285714
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-0.7)^k*k^0), 1)",
+      "expected": -0.4117647058823529
+    },
+    {
+      "formula": "=NSUM(LAMBDA(k, (-0.32)^k*k^1), 1)",
+      "expected": -0.18365472910927458
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+(-0.22)/k^2), 1, \"inf\")",
+      "expected": 0.6754317737286257
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+(0.82)/k^2), 1, \"inf\")",
+      "expected": 3.0125747053466663
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+(0.87)/k^2), 1, \"inf\")",
+      "expected": 3.1873275831880328
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+(1.65)/k^2), 1, \"inf\")",
+      "expected": 7.006733171875976
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+(1.74)/k^2), 1, \"inf\")",
+      "expected": 7.606279654310833
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+(1.77)/k^2), 1, \"inf\")",
+      "expected": 7.814774365584183
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+(-0.12)/k^2), 1, \"inf\")",
+      "expected": 0.8139727478306473
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+(1.21)/k^2), 1, \"inf\")",
+      "expected": 4.5793996909096135
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+(1.04)/k^2), 1, \"inf\")",
+      "expected": 3.8369228931133588
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+(0.69)/k^2), 1, \"inf\")",
+      "expected": 2.590449215405066
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+(1.06)/k^2), 1, \"inf\")",
+      "expected": 3.919264469845303
+    },
+    {
+      "formula": "=NPRODUCT(LAMBDA(k, 1+(1.45)/k^2), 1, \"inf\")",
+      "expected": 5.805476790886039
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s+2.99)), 2.67)",
+      "expected": 0.00034111189386624237
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s+1.54)), 2.14)",
+      "expected": 0.03704581089108503
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s+1.71)), 2.17)",
+      "expected": 0.024460395000956665
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s+2.02)), 3.99)",
+      "expected": 0.00031598999698157295
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s+0.93)), 0.54)",
+      "expected": 0.6051977589896641
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s+2.49)), 4.14)",
+      "expected": 3.3345090761212267e-5
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s+2.33)^2), 1.5)",
+      "expected": 0.0455231226549333
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s+1.74)^2), 2.5)",
+      "expected": 0.03226703145119967
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s+0.7)^2), 3.95)",
+      "expected": 0.2487555924246596
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s+1.46)^2), 2.07)",
+      "expected": 0.10079652554659387
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s+0.75)^2), 3.05)",
+      "expected": 0.30963583142677775
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s+0.88)^2), 0.55)",
+      "expected": 0.3389722610517593
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/SQRT(s+0.56)), 4.53)",
+      "expected": 0.02097286304910627
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/SQRT(s+2.47)), 4.6)",
+      "expected": 3.0590899301810056e-6
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/SQRT(s+2.5)), 3.05)",
+      "expected": 0.00015768112850173596
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/SQRT(s+2.03)), 1.39)",
+      "expected": 0.028475340368062815
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/SQRT(s+2.36)), 1.33)",
+      "expected": 0.02119999328516901
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/SQRT(s+0.76)), 3.01)",
+      "expected": 0.03301032187587152
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s*(s+1.84))), 2.25)",
+      "expected": 0.5348245372258088
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s*(s+0.71))), 4.2)",
+      "expected": 1.3370544370209205
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s*(s+1.88))), 1.72)",
+      "expected": 0.5109492830755159
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s*(s+2.99))), 0.64)",
+      "expected": 0.28510091785478714
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s*(s+0.9))), 3.76)",
+      "expected": 1.0734316256305678
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/(s*(s+0.84))), 3.49)",
+      "expected": 1.1270099152429336
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, EXP(-0.75*SQRT(s))/s), 4.38)",
+      "expected": 0.799957955586937
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, EXP(-2.58*SQRT(s))/s), 0.34)",
+      "expected": 0.0017557576006621478
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, EXP(-1.01*SQRT(s))/s), 0.24)",
+      "expected": 0.1448930783884959
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, EXP(-2.24*SQRT(s))/s), 0.79)",
+      "expected": 0.0747413529162385
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, EXP(-2.1*SQRT(s))/s), 0.96)",
+      "expected": 0.1296345808790129
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, EXP(-2.2*SQRT(s))/s), 3.26)",
+      "expected": 0.38891510526492384
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/s^0.64), 4.36)",
+      "expected": 0.4191583391212278
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/s^0.55), 0.28)",
+      "expected": 1.0972463224833258
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/s^1.18), 0.65)",
+      "expected": 1.001798514500187
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/s^2.85), 1.46)",
+      "expected": 1.1512468587317384
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/s^0.51), 4.65)",
+      "expected": 0.270890999323014
+    },
+    {
+      "formula": "=INVLAPLACE(LAMBDA(s, 1/s^1.95), 3.83)",
+      "expected": 3.654817141199032
+    }
+  ]
+}

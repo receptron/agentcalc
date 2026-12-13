@@ -1,0 +1,142 @@
+// NSUM, NPRODUCT and INVLAPLACE, which Excel and Google Sheets do not have. Checked against mpmath 1.3.0's
+// nsum, nprod and invertlaplace(method="stehfest") (fixtures/numeric-series-reference.json, from
+// tests/tools/generate_numeric_series_reference.py), the errors both ways, and generated series against
+// closed forms. Generated cases print their seed; rerun one with NSERIES_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { formulaValue } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { seededRandom } from "./seededRandom.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { infiniteProduct, infiniteSum } from "../../src/engine/functions/series-acceleration-math.ts";
+import { inverseLaplace, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
+
+interface SeriesCase {
+  formula: string;
+  expected: number;
+}
+
+const isSeriesCase = (value: unknown): value is SeriesCase =>
+  isObject(value) && typeof Reflect.get(value, "formula") === "string" && typeof Reflect.get(value, "expected") === "number";
+
+// NSUM and NPRODUCT settle about ten digits on a slowly converging series (Levin's transform in double
+// precision); Gaver–Stehfest in double precision holds a few digits, so its allowance is absolute and relative.
+const SERIES_TOLERANCE = 1e-8;
+const LAPLACE_RELATIVE = 2e-3;
+const LAPLACE_ABSOLUTE = 5e-5;
+
+const isNear = (actual: CellValue, expected: number, relative: number, absolute = 0): boolean =>
+  typeof actual === "number" && Math.abs(actual - expected) <= relative * Math.abs(expected) + absolute;
+
+const errorOf = (formula: string): string | null => {
+  const value = formulaValue(formula);
+  return typeof value === "string" && value.startsWith("#") ? value : null;
+};
+
+describe("NSUM, NPRODUCT and INVLAPLACE against mpmath", () => {
+  const cases = referenceCases("numeric-series-reference.json", isSeriesCase);
+
+  it("sums and multiplies each series to within ten digits", () =>
+    cases
+      .filter(({ formula }) => !formula.startsWith("=INVLAPLACE"))
+      .forEach(({ formula, expected }) =>
+        assert.ok(isNear(formulaValue(formula), expected, SERIES_TOLERANCE), `${formula}: ${String(formulaValue(formula))} vs ${expected}`),
+      ));
+
+  it("inverts each transform to within Gaver–Stehfest's few digits", () =>
+    cases
+      .filter(({ formula }) => formula.startsWith("=INVLAPLACE"))
+      .forEach(({ formula, expected }) =>
+        assert.ok(isNear(formulaValue(formula), expected, LAPLACE_RELATIVE, LAPLACE_ABSOLUTE), `${formula}: ${String(formulaValue(formula))} vs ${expected}`),
+      ));
+});
+
+describe("NSUM, NPRODUCT and INVLAPLACE's ranges, words and errors", () => {
+  it("sums a finite range term by term, an empty range as 0 or 1, and runs downward to -inf", () => {
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, k), 1, 100)"), 5050);
+    assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, k), 1, 10)"), 3628800);
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, k), 5, 4)"), 0);
+    assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, k), 5, 4)"), 1);
+    assert.ok(isNear(formulaValue('=NSUM(LAMBDA(k, 2^k), "-inf", 0)'), 2, SERIES_TOLERANCE), String(formulaValue('=NSUM(LAMBDA(k, 2^k), "-inf", 0)')));
+    assert.ok(isNear(formulaValue('=NSUM(LAMBDA(k, 1/(k^2+1)), "-INF", "Inf")'), Math.PI / Math.tanh(Math.PI), SERIES_TOLERANCE));
+    assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, 1 - 1/k^2), 1)"), 0);
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k < 5, k, 0)), 1)"), 10);
+  });
+
+  it("answers #NUM! for a series that does not settle, never a partial sum", () => {
+    [
+      "=NSUM(LAMBDA(k, 1/k), 1)",
+      "=NSUM(LAMBDA(k, LN(k)/k^2), 1)",
+      "=NSUM(LAMBDA(k, (-1)^k), 0)",
+      "=NSUM(LAMBDA(k, 2^k), 0)",
+      "=NSUM(LAMBDA(k, (-1)^k*k), 0)",
+      '=NSUM(LAMBDA(k, 1), "inf")',
+      '=NSUM(LAMBDA(k, 1), 1, "-inf")',
+      "=NPRODUCT(LAMBDA(k, 2), 1)",
+      "=NSUM(LAMBDA(k, 1), 1, 2000000)",
+    ].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
+  });
+
+  it("propagates a term's error, refuses a non-function and a method it does not know", () => {
+    assert.equal(errorOf("=NSUM(LAMBDA(k, 1/(k-3)), 1)"), "#DIV/0!");
+    assert.equal(errorOf("=NSUM(LAMBDA(k, NA()), 1, 3)"), "#N/A");
+    assert.equal(errorOf("=NSUM(5, 1)"), "#VALUE!");
+    assert.equal(errorOf('=INVLAPLACE(LAMBDA(s, 1/s), 1, "talbot")'), "#VALUE!");
+    assert.equal(formulaValue('=INVLAPLACE(LAMBDA(s, 1/s), 1, "STEHFEST")'), formulaValue("=INVLAPLACE(LAMBDA(s, 1/s), 1)"));
+    assert.equal(errorOf("=INVLAPLACE(LAMBDA(s, 1/s), 0)"), "#NUM!");
+    assert.equal(errorOf("=INVLAPLACE(LAMBDA(s, 1/s), -1)"), "#NUM!");
+    assert.equal(errorOf("=INVLAPLACE(LAMBDA(s, 1/(s-1)), 1)"), null);
+  });
+
+  it("is refused with too few or too many arguments", () => {
+    [
+      "=NSUM(LAMBDA(k, k))",
+      "=NSUM(LAMBDA(k, k), 1, 2, 3)",
+      "=NPRODUCT(LAMBDA(k, k))",
+      "=INVLAPLACE(LAMBDA(s, s))",
+      '=INVLAPLACE(LAMBDA(s, s), 1, "stehfest", 1)',
+    ].forEach((formula) => assert.equal(errorOf(formula), "#ERROR!", formula));
+  });
+});
+
+describe("Gaver–Stehfest's weights", () => {
+  it("sum to zero (to rounding in their size), and Σ Vₖ/k = 1 so that 1/s inverts to 1", () => {
+    const weights = Array.from({ length: STEHFEST_TERMS }, (_, i) => stehfestWeight(i + 1, STEHFEST_TERMS));
+    const size = weights.reduce((sum, w) => sum + Math.abs(w), 0);
+    assert.ok(Math.abs(weights.reduce((sum, w) => sum + w, 0)) <= Number.EPSILON * size);
+    assert.ok(Math.abs(weights.reduce((sum, w, i) => sum + w / (i + 1), 0) - 1) < 1e-6);
+  });
+});
+
+const SEED = Number(process.env["NSERIES_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 40;
+
+describe(`NSUM, NPRODUCT and INVLAPLACE over generated parameters (seed ${SEED})`, () => {
+  const random = seededRandom(SEED);
+
+  it("sums a geometric series and Σ (−x)ᵏ/(k + 1) to their closed forms", () =>
+    Array.from({ length: TRIALS }).forEach(() => {
+      const r = 1.8 * random() - 0.9;
+      const geometric = infiniteSum((k) => r ** k, 0);
+      assert.ok(isNear(geometric, 1 / (1 - r), SERIES_TOLERANCE), `seed ${SEED}, r=${r}: ${String(geometric)}`);
+      const x = 0.1 + 0.9 * random();
+      const alternating = infiniteSum((k) => ((-1) ** k * x ** k) / (k + 1), 0);
+      assert.ok(isNear(alternating, Math.log1p(x) / x, SERIES_TOLERANCE), `seed ${SEED}, x=${x}: ${String(alternating)}`);
+    }));
+
+  it("multiplies Π(1 − x²/k²) to sin(πx)/(πx)", () =>
+    Array.from({ length: TRIALS }).forEach(() => {
+      const x = 0.75 * random() + 0.2;
+      const product = infiniteProduct((k) => 1 - (x * x) / (k * k), 1);
+      assert.ok(isNear(product, Math.sin(Math.PI * x) / (Math.PI * x), SERIES_TOLERANCE), `seed ${SEED}, x=${x}: ${String(product)}`);
+    }));
+
+  it("inverts a/(s(s+a)) to 1 − e^(−at)", () =>
+    Array.from({ length: TRIALS }).forEach(() => {
+      const [a, t] = [0.2 + 2 * random(), 0.2 + 4 * random()];
+      const inverse = inverseLaplace((s) => a / (s * (s + a)), t);
+      assert.ok(isNear(inverse, 1 - Math.exp(-a * t), LAPLACE_RELATIVE, LAPLACE_ABSOLUTE), `seed ${SEED}, a=${a}, t=${t}: ${String(inverse)}`);
+    }));
+});
