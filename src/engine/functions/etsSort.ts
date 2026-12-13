@@ -84,7 +84,7 @@ function partition(
   return { loguy: state.loguy, higuy: skipEqualToPivot(state, lo, compare) };
 }
 
-/** The upper part's last index once the elements equal to the pivot just below it are skipped. */
+/** The inclusive end of the lower range, [lo, higuy], once the elements equal to the pivot are skipped. */
 function skipEqualToPivot(state: { mid: number; higuy: number }, lo: number, compare: (left: number, right: number) => number): number {
   state.higuy += 1;
   if (state.mid < state.higuy) {
