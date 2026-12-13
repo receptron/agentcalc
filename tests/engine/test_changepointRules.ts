@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { amountAllowed, changepointStarts, methodNamed, minSizeAllowed } from "../../src/engine/functions/changepoint-args-math.ts";
-import { l2Cost } from "../../src/engine/functions/changepoint-cost-math.ts";
+import { l2Cost, type SegmentCost } from "../../src/engine/functions/changepoint-cost-math.ts";
 import {
   binseg,
   CHANGEPOINT_MAX_STEPS,
@@ -17,6 +17,7 @@ import {
 } from "../../src/engine/functions/changepoint-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import type { WorkMeter } from "../../src/engine/workMeter.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
@@ -204,15 +205,24 @@ describe(`CHANGEPOINTS' generated properties (seed ${SEED}, rerun with CHANGEPOI
     });
   });
 
-  it("meters each search within its bound", () => {
+  it("meters every segment cost each search weighs, Dynp within its bound", () => {
     forTrials(SEED + 3, 30, (random) => {
       const values = stepSeries(random);
       const points = values.length;
-      const cost = l2Cost(values);
       const count = pick(random, [1, 2, 3]);
-      assert.ok(metered((meter) => dynp(cost, points, count, 2, meter)) <= dynpSteps(points, count), `seed ${SEED + 3}`);
-      assert.ok(metered((meter) => binseg(cost, points, count, 2, meter)) <= points * (2 * count + 1), `seed ${SEED + 3}`);
-      assert.ok(metered((meter) => pelt(cost, points, 1, 2, meter)) <= points * points, `seed ${SEED + 3}`);
+      const minSize = pick(random, [1, 2, 3]);
+      const searches = [
+        (cost: SegmentCost, meter: WorkMeter) => dynp(cost, points, count, minSize, meter),
+        (cost: SegmentCost, meter: WorkMeter) => binseg(cost, points, count, minSize, meter),
+        (cost: SegmentCost, meter: WorkMeter) => pelt(cost, points, 0.5 + 5 * random(), minSize, meter),
+      ];
+      searches.forEach((search) => {
+        const work = { calls: 0, metered: 0 };
+        const counted: SegmentCost = (start, end) => ((work.calls += 1), l2Cost(values)(start, end));
+        search(counted, (steps) => (work.metered += steps));
+        assert.equal(work.metered, work.calls, `seed ${SEED + 3}`);
+      });
+      assert.ok(metered((meter) => dynp(l2Cost(values), points, count, minSize, meter)) <= dynpSteps(points, count), `seed ${SEED + 3}`);
     });
   });
 });

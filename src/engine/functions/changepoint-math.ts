@@ -17,8 +17,8 @@ export const CHANGEPOINT_MAX_STEPS = 10_000_000;
 /** ruptures' sanity_check with jump 1: count changes, each segment at least minSize long, fit n points. */
 export const segmentationFits = (points: number, count: number, minSize: number): boolean => count <= points && count * minSize + minSize <= points;
 
-/** The segment costs Dynp weighs at most for count changes in points: n²/2 per change but the last, then n. */
-export const dynpSteps = (points: number, count: number): number => (Math.max(0, count - 1) * points * points) / 2 + points;
+/** The segment costs Dynp weighs at most for count changes in points: n for one segment, n²/2 per change but the last, then n. */
+export const dynpSteps = (points: number, count: number): number => (Math.max(0, count - 1) * points * points) / 2 + 2 * points;
 
 /** ruptures' sum_of_costs: the segments' costs added left to right. */
 export function totalCost(cost: SegmentCost, breakpoints: readonly number[]): number {
@@ -50,7 +50,7 @@ function peltTotals(search: PeltSearch, admissible: readonly number[], end: numb
     const partitioned = start === 0 || start >= search.minSize;
     totals[i] = partitioned ? (search.totals[start] ?? 0) + (search.cost(start, end) + search.penalty) : Number.NaN;
   });
-  search.steps += admissible.length;
+  search.steps += totals.filter((total) => !Number.isNaN(total)).length;
   return totals;
 }
 
@@ -95,6 +95,9 @@ interface Split {
 
 const NO_SPLIT: Split = { breakpoint: null, gain: 0 };
 
+/** The segment costs single_bkp weighs for start … end: the whole, then both sides of each split. */
+const splitSteps = (start: number, end: number, minSize: number): number => 2 * Math.max(0, end - start - 2 * minSize + 1) + 1;
+
 /** Binseg's single_bkp: the split of start … end with the largest gain, the later one on a tie. */
 function bestSplit(cost: SegmentCost, minSize: number, start: number, end: number): Split {
   const whole = cost(start, end);
@@ -123,8 +126,8 @@ function splitFinder(
     if (cached) return cached;
     const split = bestSplit(cost, minSize, start, end);
     known.set(key, split);
-    spent.steps += end - start;
-    meter(end - start);
+    spent.steps += splitSteps(start, end, minSize);
+    meter(splitSteps(start, end, minSize));
     return split;
   };
   return { splitOf, steps: () => spent.steps };
@@ -191,7 +194,9 @@ function dynpLevel(cost: SegmentCost, before: DynpLevel, ends: readonly number[]
 export function dynp(cost: SegmentCost, points: number, count: number, minSize: number, meter: WorkMeter = unmetered): Read<number[]> {
   if (!segmentationFits(points, count, minSize) || dynpSteps(points, count) > CHANGEPOINT_MAX_STEPS) return NUM_ERROR;
   const first: DynpLevel = { totals: new Float64Array(points + 1), previous: new Int32Array(points + 1) };
-  levelEnds(points, count, 0, minSize).forEach((end) => (first.totals[end] = cost(0, end)));
+  const firstEnds = levelEnds(points, count, 0, minSize);
+  firstEnds.forEach((end) => (first.totals[end] = cost(0, end)));
+  meter(firstEnds.length);
   const levels = [first];
   Array.from({ length: count }, (_, i) => i + 1).forEach((changes) => {
     levels.push(dynpLevel(cost, levels[changes - 1] ?? first, levelEnds(points, count, changes, minSize), changes, minSize, meter));
