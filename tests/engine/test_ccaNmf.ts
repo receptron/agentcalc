@@ -159,6 +159,10 @@ describe("CCA's arguments", () => {
     assert.equal(firstCell(`=CCA(${X}, S!C1:C8, 1)`, BLOCKS), "#NUM!");
   });
 
+  it("answers a negatively associated pair's canonical correlation as 1", () => {
+    assert.equal(firstCell('=CCA({1;2;3}, {3;2;1}, 1, "correlations")', []), 1);
+  });
+
   it("fits many rows without forming a rows × rows pseudo-inverse", () => {
     const rows = Array.from({ length: MANY_ROWS }, (_, index) => [index, 2 * index + (index % 2)]);
     const correlation = Number(firstCell(`=CCA(S!A1:A${MANY_ROWS}, S!B1:B${MANY_ROWS}, 1, "correlations")`, rows));
@@ -225,10 +229,13 @@ describe("NMF's arguments", () => {
   });
 });
 
-const POWER_SHIFT = 300;
+// Past 2^600 the table is worked shifted down; 2^1000 takes this table there.
+const POWER_SHIFT = 1000;
+// The near-overflow table below shifted down by this power of two is one NMF works as given.
+const OVERFLOW_SHIFT = 422;
 
 describe("NMF near the edges of double precision", () => {
-  it("answers a table scaled by 2^300 with factors scaled by 2^150 exactly, and its error by 2^300", () => {
+  it("answers a table scaled by 2^1000 with factors scaled by 2^500 exactly, and its error by 2^1000", () => {
     const rows = [
       [1, 2],
       [3, 1],
@@ -252,6 +259,22 @@ describe("NMF near the edges of double precision", () => {
     );
     const error = firstCell('=NMF({1E200,2E200;3E200,1E200}, 1, "reconstruction_error")', []);
     assert.ok(typeof error === "number" && Number.isFinite(error) && error > 1e199, String(error));
+  });
+
+  it("keeps a weight far below the largest entry, as scikit-learn's descent finds it", () => {
+    const factors = exactSpill("=NMF(S!A1:A2, 1)", [[2 ** 600], [2 ** -500]], 2, 1);
+    assert.deepEqual(factors, [[2 ** 300], [2 ** -800]]);
+  });
+
+  it("answers a reconstruction past the largest number without overflowing", () => {
+    const rows = [
+      [1.78e308, 8.9e307],
+      [8.9e307, 0],
+    ];
+    const smaller = rows.map((row) => row.map((value) => value * 2 ** -OVERFLOW_SHIFT));
+    const error = firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', rows);
+    assert.equal(error, Number(firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', smaller)) * 2 ** OVERFLOW_SHIFT);
+    assert.ok(typeof error === "number" && Number.isFinite(error), String(error));
   });
 
   it("counts a residual entry the shift would take below the smallest number", () => {
@@ -312,7 +335,7 @@ function expectMultipleCorrelation(sheet: number[][], columns: number): void {
   const [xRange, yRange] = [rangeAt(0, columns, sheet.length), rangeAt(columns, 1, sheet.length)];
   const canonical = Number(firstCell(`=CCA(${xRange}, ${yRange}, 1, "correlations")`, sheet));
   const rSquared = numbersOf(spilledBlock(`=INDEX(LINEST(${yRange}, ${xRange}, TRUE, TRUE), 3, 1)`, sheet, 1, 1))[0]?.[0] ?? 0;
-  assert.ok(near(Math.abs(canonical), Math.sqrt(rSquared)), `${canonical} vs √${rSquared}`);
+  assert.ok(near(canonical, Math.sqrt(rSquared)), `${canonical} vs √${rSquared}`);
 }
 
 function expectNmfConsistent(table: number[][], count: number): void {
