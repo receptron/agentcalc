@@ -8,8 +8,10 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
 import { alignedRows, type CompleteRows } from "./completeRows";
+import { scaleExponent } from "./equilibration";
 import { dot, euclidean, transpose } from "./linear-algebra-math";
 import { finiteOrNum, type Matrix } from "./matrix-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { singularValueDecomposition } from "./svd-math";
 
 export type NmfPart = "weights" | "components" | "reconstruction_error";
@@ -23,6 +25,8 @@ const START_FLOOR = 1e-6;
 // Section products this close, as a share of the larger, are a tie: a symmetric table's u = -v makes them equal
 // but for rounding, which alone decides scikit-learn's pick.
 const TIE_SHARE = 1e-12;
+// A violation grows as the table's scale to this power (an entry times a factor, a factor being its square root).
+const VIOLATION_POWER = 1.5;
 
 interface Factors {
   /** rows × components. */
@@ -102,15 +106,16 @@ interface Sweep {
 }
 
 /** One sweep of `rows` (one factor) against `other` for `data` ≈ rows · otherᵀ; the violation summed component by
- *  component, as scikit-learn sums it. #NUM! when a product passes the largest number: past it a step's infinities
+ *  component, as scikit-learn sums it, each term times 2^violationShift so that the sum cannot overflow (exact but
+ *  for terms too small to move the sum, so the stopping ratio is unchanged). #NUM! when a product passes the largest number: past it a step's infinities
  *  would clip to a false 0. */
-function sweep(data: Matrix, rows: Matrix, other: Matrix): Sweep | SpreadsheetError {
+function sweep(data: Matrix, rows: Matrix, other: Matrix, violationShift: number): Sweep | SpreadsheetError {
   const otherColumns = transpose(other);
   const gram = otherColumns.map((left) => otherColumns.map((right) => dot(left, right)));
   const targets = data.map((dataRow) => otherColumns.map((column) => dot(dataRow, column)));
   if (![...gram, ...targets].every((row) => row.every(Number.isFinite))) return NUM_ERROR;
   const swept = rows.map((row, i) => sweptRow(row, gram, targets[i] ?? []));
-  const violation = gram.reduce((total, _row, t) => swept.reduce((sum, { violations }) => sum + (violations[t] ?? 0), total), 0);
+  const violation = gram.reduce((total, _row, t) => swept.reduce((sum, { violations }) => sum + timesPowerOfTwo(violations[t] ?? 0, violationShift), total), 0);
   return { rows: swept.map(({ row }) => row), violation };
 }
 
@@ -118,11 +123,12 @@ function sweep(data: Matrix, rows: Matrix, other: Matrix): Sweep | SpreadsheetEr
  *  the bound; running out of sweeps still answers, as scikit-learn answers with a warning. */
 function descended(rows: Matrix, start: Factors): Factors | SpreadsheetError {
   const columns = transpose(rows);
+  const violationShift = -Math.round(VIOLATION_POWER * scaleExponent(rows.flat()));
   const state: { factors: Factors | SpreadsheetError; first: number } = { factors: start, first: 0 };
   Array.from({ length: MAX_SWEEPS }).some((_, index) => {
     if (isSpreadsheetErrorValue(state.factors)) return true;
-    const onW = sweep(rows, state.factors.w, state.factors.ht);
-    const onH = isSpreadsheetErrorValue(onW) ? onW : sweep(columns, state.factors.ht, onW.rows);
+    const onW = sweep(rows, state.factors.w, state.factors.ht, violationShift);
+    const onH = isSpreadsheetErrorValue(onW) ? onW : sweep(columns, state.factors.ht, onW.rows, violationShift);
     if (isSpreadsheetErrorValue(onW) || isSpreadsheetErrorValue(onH)) {
       state.factors = NUM_ERROR;
       return true;

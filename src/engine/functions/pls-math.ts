@@ -250,7 +250,7 @@ interface PlsFit {
 }
 
 /** The largest count: min(rows, X's columns), and Y's columns too in canonical deflation. */
-const countBound = (xRows: Matrix, yWidth: number, method: NipalsMethod): number =>
+export const countBound = (xRows: Matrix, yWidth: number, method: NipalsMethod): number =>
   Math.min(xRows.length, xRows[0]?.length ?? 0, method.canonical ? yWidth : Infinity);
 
 /** The components of Y's columns on X's over the same rows: #DIV/0! for fewer than two rows, #NUM! for a count
