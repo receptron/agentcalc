@@ -8,6 +8,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { tiedHalf } from "../../src/engine/functions/cauchy-fit-math.ts";
 import { fitDistribution, logLikelihood, testAgainst } from "../../src/engine/functions/distribution-fit-math.ts";
 import { FIT_FAMILIES, parametersOf, standardFamily, type FamilyParameters, type FitFamily } from "../../src/engine/functions/distribution-fit-families.ts";
 import { rootOfIncreasing } from "../../src/engine/functions/increasingRoot.ts";
@@ -270,6 +271,52 @@ describe("the Kolmogorov-Smirnov rules", () => {
   });
 });
 
+describe("cauchy with half or more of the values tied", () => {
+  const halfTied = [2, 2, 2, 5, 9, 14];
+  const oneFewer = [2, 2, 3.5, 5, 9, 14];
+  /** scipy 1.18.1 cauchy.fit(oneFewer) and cauchy.fit(oneFewer, floc=2): loc, scale and loglik. */
+  const SCIPY_FREE = { loc: 3.5028621232447406, scale: 1.9163390935467626, loglik: -17.86250400194885 };
+  const SCIPY_HELD = { loc: 2, scale: 1.9082565307617188, loglik: -18.84477113734104 };
+  // scipy's Nelder-Mead stops this near the Cauchy's maximum, measured in the scale.
+  const SCIPY_SIMPLEX = 1e-2;
+
+  const expectScipy = (loc: number | null, expected: typeof SCIPY_FREE) => {
+    const fit = fitDistribution(oneFewer, "cauchy", loc);
+    assert.ok("parameters" in fit, String(fit));
+    const { loc: fittedLoc, scale } = fit.parameters;
+    assert.ok(Math.abs(fittedLoc - expected.loc) <= SCIPY_SIMPLEX * expected.scale, `loc ${fittedLoc}`);
+    assert.ok(Math.abs(scale - expected.scale) <= SCIPY_SIMPLEX * expected.scale, `scale ${scale}`);
+    assert.ok(fit.logLikelihood >= expected.loglik - 1e-12 * Math.abs(expected.loglik), `loglik ${fit.logLikelihood}`);
+  };
+
+  it("counts a tie of half or more, at loc when it is held", () => {
+    assert.ok(tiedHalf([11.4, 1.2, 11.4], null) && tiedHalf([1, 1, 3, 7], null) && tiedHalf(halfTied, null) && tiedHalf(halfTied, 2));
+    assert.ok(!tiedHalf(oneFewer, null) && !tiedHalf(oneFewer, 2) && !tiedHalf(halfTied, 5) && !tiedHalf([1, 2], null) && !tiedHalf([], null));
+    assert.ok(!tiedHalf([0, 0, 1, 1], null) && !tiedHalf([0, 0, 0, 1, 1, 1], null) && tiedHalf([0, 0, 1, 1], 0) && tiedHalf([0, 0, 0, 1], null));
+  });
+
+  it("fits two values in equal shares on scipy's circle of maxima, and is #NUM! with loc held on one", () => {
+    // scipy 1.18.1: cauchy.fit([0, 0, 1, 1]) = (0.5, 0.5); every point of that circle has this loglik.
+    const CIRCLE_LOGLIK = -4.5789195433976;
+    const fit = fitDistribution([0, 0, 1, 1], "cauchy", null);
+    assert.ok("parameters" in fit, String(fit));
+    assert.ok(fit.logLikelihood >= CIRCLE_LOGLIK - 1e-12 * Math.abs(CIRCLE_LOGLIK), `loglik ${fit.logLikelihood}`);
+    assert.equal(fitDistribution([0, 0, 1, 1], "cauchy", 0), NUM_ERROR);
+  });
+
+  it("is #NUM! at exactly half tied, free and with loc held on the tie", () => {
+    assert.equal(fitDistribution([11.4, 1.2000000000000002, 11.4], "cauchy", null), NUM_ERROR);
+    assert.equal(fitDistribution(halfTied, "cauchy", null), NUM_ERROR);
+    assert.equal(fitDistribution(halfTied, "cauchy", 2), NUM_ERROR);
+    assert.equal(fitDistribution([1, 1, 3, 7], "cauchy", 1), NUM_ERROR);
+  });
+
+  it("fits one tie fewer than half as scipy does, free and with loc held on the tie", () => {
+    expectScipy(null, SCIPY_FREE);
+    expectScipy(2, SCIPY_HELD);
+  });
+});
+
 const baseSeed = Number(process.env["DIST_FIT_SEED"] ?? Date.now() % 1_000_000);
 const ROUNDS = 60;
 const SIZES = [2, 3, 7, 20, 80];
@@ -289,6 +336,12 @@ function nudged(family: FitFamily, { shapes, loc, scale }: FamilyParameters): Fa
   return [...scales, ...shaped, ...locs];
 }
 
+/** A loglik's share of round-off. */
+const ROUND_OFF = 1e-12;
+
+// Plus a floor per term: each log-density near 0 still carries an absolute ulp, so a relative bound alone vanishes.
+const roundOffOf = (logLikelihoodValue: number, size: number): number => ROUND_OFF * (Math.abs(logLikelihoodValue) + size);
+
 describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
   it("land each fit on a maximum of the likelihood", () => {
     const random = seededRandom(baseSeed);
@@ -297,9 +350,19 @@ describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
       const fit = fitDistribution(sample, family, null);
       if (!("parameters" in fit)) return;
       nudged(family, fit.parameters).forEach((moved) =>
-        assert.ok(logLikelihood(family, moved, sample) <= fit.logLikelihood + 1e-12 * Math.abs(fit.logLikelihood), `seed ${baseSeed} ${family}`),
+        assert.ok(logLikelihood(family, moved, sample) <= fit.logLikelihood + roundOffOf(fit.logLikelihood, sample.length), `seed ${baseSeed} ${family}`),
       );
     });
+  });
+
+  it("allow an ulp per term where the loglik is near 0, as at a two-value cauchy fit", () => {
+    // DIST_FIT_SEED=120993 drew a sample like this: a gap near 1/π puts the fitted loglik near 0.
+    const sample = [1.6, 1.2816200043183743];
+    const fit = fitDistribution(sample, "cauchy", null);
+    assert.ok("parameters" in fit, String(fit));
+    const rises = nudged("cauchy", fit.parameters).map((moved) => logLikelihood("cauchy", moved, sample) - fit.logLikelihood);
+    assert.ok(rises.some((rise) => rise > ROUND_OFF * Math.abs(fit.logLikelihood)));
+    assert.ok(rises.every((rise) => rise <= roundOffOf(fit.logLikelihood, sample.length)));
   });
 
   it("answer p values in [0, 1] that never rise as D grows", () => {
