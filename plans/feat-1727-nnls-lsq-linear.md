@@ -23,7 +23,7 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
     - a tall or square A is reduced by Householder QR without forming Q (`qrReduction` in factorization-math.ts,
       the reflectors MQR uses), in time linear in the rows;
     - a full-rank R is solved by back substitution, a rank-deficient one by its SVD for the minimum-norm solution;
-      a wide A goes to the SVD directly; the cut-off is numpy lstsq's, max(m, n)·ε.
+      a wide A goes to the SVD directly; the cut-off is numpy lstsq's, max(m, n)·ε, tested first on R's diagonal.
   - When that solution lies in the box, take it as it is; otherwise step to the nearest bound and fix each variable
     that meets it exactly on it. Neither a share that rounds to 1 nor x + (z − x) can be trusted to land on z.
   - Stop when no bound's gradient points in, past a running bound on its rounding error (which scales with b and x).

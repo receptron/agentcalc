@@ -3,7 +3,8 @@
  * are first shifted by powers of two (exact) so their largest entries lie in [1, 2): nothing overflows and the rank
  * test does not depend on scale. A tall or square A is reduced by Householder QR, in time linear in its rows; a
  * full-rank R is then solved by back substitution and a rank-deficient one by its SVD. A wide A goes to the SVD
- * directly. The rank cut-off is numpy lstsq's, max(m, n)·ε. Pure.
+ * directly. The rank cut-off is numpy lstsq's, max(m, n)·ε, tested first on R's diagonal: R's smallest singular value
+ * can lie a little below its smallest diagonal entry, so right at the cut-off a direction numpy drops can be kept. Pure.
  */
 
 import type { SpreadsheetError } from "../spreadsheet-errors";

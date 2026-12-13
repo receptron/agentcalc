@@ -119,6 +119,17 @@ describe("leastSquaresSolution's edges", () => {
     );
   });
 
+  it("drops a direction below max(m, n)·ε of the largest, as numpy lstsq does", () => {
+    // Twenty rows put the cut-off above 1e-15; R's second diagonal entry lands between the two.
+    const rows = 20;
+    const nearlyEqual = 80 * Number.EPSILON;
+    const a = Array.from({ length: rows }, (_, row) => [1, row === 0 ? 1 + nearlyEqual : 1]);
+    const y = Array.from({ length: rows }, (_, row) => (row === 0 ? 1 : 0));
+    const reference = minimumNormSolution(a, y, rows * Number.EPSILON);
+    assert.ok(Array.isArray(reference));
+    solved(a, y).forEach((value, column) => assert.ok(near(value, reference[column] ?? Number.NaN, 1), `x${column} ${value}`));
+  });
+
   it("answers the minimum-norm x of a wide system", () => {
     const [x1, x2] = solved([[1, 1]], [1]);
     assert.ok(near(x1 ?? 0, 0.5, 1) && near(x2 ?? 0, 0.5, 1), `${String(x1)} ${String(x2)}`);
