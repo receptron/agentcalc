@@ -324,7 +324,7 @@ describe("MDS's arguments", () => {
     );
   });
 
-  it("answers #VALUE! for a cell that is no number, an error cell itself, and #NUM! for a square past the largest number", () => {
+  it("answers #VALUE! for a cell that is no number, and an error cell itself", () => {
     assert.equal(
       firstCell(
         `=MDS(${LINE_RANGE})`,
@@ -339,7 +339,14 @@ describe("MDS's arguments", () => {
       ),
       "#N/A",
     );
-    assert.equal(firstCell("=MDS({0,1E200;1E200,0}, 1)", []), "#NUM!");
+  });
+
+  it("places points whose squared distances would overflow or underflow, the distances shifted by a power of two first", () => {
+    expectClose(exactSpill("=MDS({0,1E200;1E200,0}, 1)", [], 2, 1), [[5e199], [-5e199]], PROPERTY_TOLERANCE, "1E200 apart");
+    // Four collinear points, three of them together: 1.3E154 squared is finite, but the double centring is not.
+    const collinear = "{0,1.3E154,1.3E154,1.3E154;1.3E154,0,0,0;1.3E154,0,0,0;1.3E154,0,0,0}";
+    expectClose(exactSpill(`=MDS(${collinear}, 1)`, [], 4, 1), [[9.75e153], [-3.25e153], [-3.25e153], [-3.25e153]], PROPERTY_TOLERANCE, "collinear");
+    expectClose(exactSpill("=MDS({0,1E-200;1E-200,0}, 1)", [], 2, 1), [[5e-201], [-5e-201]], PROPERTY_TOLERANCE, "1E-200 apart");
   });
 
   it("reads a symmetric matrix whose double centring rounds its mirrors apart", () => {

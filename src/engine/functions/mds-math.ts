@@ -7,7 +7,8 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { mean } from "./analysis-math";
 import { symmetricEigen } from "./eigen-math";
-import { symmetricPart, transpose } from "./linear-algebra-math";
+import { scaleExponent } from "./equilibration";
+import { shiftedMatrix, symmetricPart, transpose } from "./linear-algebra-math";
 import { finiteOrNum, type Matrix } from "./matrix-math";
 
 // A negative eigenvalue within this share of the largest eigenvalue's magnitude is rounding of 0.
@@ -34,14 +35,9 @@ const rootOf = (value: number, largest: number): number | SpreadsheetError => {
   return -value <= ROUNDING_SHARE * largest ? 0 : NUM_ERROR;
 };
 
-/** The rows' coordinates in `count` dimensions: #VALUE! for a matrix not square or not symmetric, #NUM! for
- *  a count below 1 or past its size, a squared distance past the largest number, or a kept eigenvalue clearly below 0. */
-export function classicalScaling(distances: Matrix, count: number): Matrix | SpreadsheetError {
-  const symmetric = symmetricPart(distances);
-  if (isSpreadsheetErrorValue(symmetric)) return symmetric;
-  if (count < 1 || count > symmetric.length) return NUM_ERROR;
-  const centred = finiteOrNum(doubleCentred(symmetric));
-  const eigen = isSpreadsheetErrorValue(centred) ? centred : symmetricEigen(mirrorAveraged(centred));
+/** The coordinates of a symmetric matrix of distances whose largest is in [1, 2): #NUM! for a kept eigenvalue clearly below 0. */
+function coordinatesOf(distances: Matrix, count: number): Matrix | SpreadsheetError {
+  const eigen = symmetricEigen(mirrorAveraged(doubleCentred(distances)));
   if (isSpreadsheetErrorValue(eigen)) return eigen;
   const largest = eigen.values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
   const roots = eigen.values
@@ -53,4 +49,16 @@ export function classicalScaling(distances: Matrix, count: number): Matrix | Spr
   const lengths = roots.filter((root): root is number => typeof root === "number");
   const vectors = transpose(eigen.vectors).toReversed();
   return transpose(lengths.map((length, index) => (vectors[index] ?? []).map((value) => length * value)));
+}
+
+/** The rows' coordinates in `count` dimensions: #VALUE! for a matrix not square or not symmetric, #NUM! for a
+ *  count below 1 or past its size, or a kept eigenvalue clearly below 0. Worked on the distances shifted by a
+ *  power of two to bring the largest into [1, 2), so no square overflows, and shifted back. */
+export function classicalScaling(distances: Matrix, count: number): Matrix | SpreadsheetError {
+  const symmetric = symmetricPart(distances);
+  if (isSpreadsheetErrorValue(symmetric)) return symmetric;
+  if (count < 1 || count > symmetric.length) return NUM_ERROR;
+  const exponent = scaleExponent(symmetric.flat());
+  const coordinates = coordinatesOf(shiftedMatrix(symmetric, -exponent), count);
+  return isSpreadsheetErrorValue(coordinates) ? coordinates : finiteOrNum(shiftedMatrix(coordinates, exponent));
 }
