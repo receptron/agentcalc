@@ -7,9 +7,10 @@ import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
-import { imputed, medianOf, mostFrequentOf } from "../../src/engine/functions/impute-math.ts";
+import { imputed, isImputeMethod, medianOf, mostFrequentOf } from "../../src/engine/functions/impute-math.ts";
 import { nanEuclidean } from "../../src/engine/functions/knn-impute-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import type { SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
 interface ImputeCase {
   formula: string;
@@ -43,6 +44,21 @@ const cellMatches = (actual: CellValue | undefined, expected: string): boolean =
   return Number.isNaN(number) ? actual === expected : isClose(actual, number, TOLERANCE);
 };
 
+const FORMULA_PARTS = /^=IMPUTE\(A1:[A-Z]+\d+,"(\w+)",(\d+),(TRUE|FALSE)\)$/;
+
+/** The rule's own table for a fixture case, header row kept, so its width can be checked: a spill's
+ *  trailing blank column cannot be told from no column. */
+function ruleTable(formula: string, rows: readonly CellValue[][]): CellValue[][] | SpreadsheetError {
+  const [, method = "", k = "", header = ""] = FORMULA_PARTS.exec(formula) ?? [];
+  assert.ok(isImputeMethod(method), formula);
+  const [first = [], ...rest] = rows;
+  const body = header === "TRUE" ? rest : rows;
+  const answer = imputed(body, method, Number(k));
+  return Array.isArray(answer) && header === "TRUE" ? [first, ...answer] : answer;
+}
+
+const exactlyMatches = (actual: CellValue | undefined, expected: string): boolean => (expected === "" ? actual === "" : cellMatches(actual, expected));
+
 describe("against scikit-learn", () => {
   it("reads every table of the fixture, each method and a has_header case among them", () => {
     assert.ok(CASES.length > 50 && Array.isArray(tables) && CASES.length === tables.length);
@@ -64,6 +80,22 @@ describe("against scikit-learn", () => {
       values.forEach((row, r) =>
         row.forEach((expected, c) => assert.ok(cellMatches(answer[r]?.[c], expected), `${formula} [${r},${c}]: ${String(answer[r]?.[c])} vs ${expected}`)),
       );
+    });
+  });
+
+  it("answers every cell of scikit-learn's table, a column with no value kept as blank cells", () => {
+    CASES.filter(({ values }) => !(values[0]?.[0] ?? "").startsWith("#")).forEach(({ formula, rows, values }) => {
+      const table = ruleTable(
+        formula,
+        rows.map((row) => row.map(placed)),
+      );
+      assert.ok(Array.isArray(table), formula);
+      assert.deepEqual(
+        table.map((row) => row.length),
+        values.map((row) => row.length),
+        formula,
+      );
+      values.forEach((row, r) => row.forEach((expected, c) => assert.ok(exactlyMatches(table[r]?.[c], expected), `${formula} [${r},${c}]`)));
     });
   });
 });
@@ -122,15 +154,21 @@ describe("the argument and error rules", () => {
         [3, 4],
       ],
     );
-    const answer = spilledBeside('=IMPUTE(A1:B3,"knn",1)', [
-      [1, ""],
-      ["", ""],
-      [3, ""],
-    ]);
-    assert.equal(answer[1]?.[0], 2);
-    assert.ok(
-      answer.every((row) => isBlank(row[1])),
-      JSON.stringify(answer),
+    assert.deepEqual(
+      imputed(
+        [
+          [1, ""],
+          ["", ""],
+          [3, ""],
+        ],
+        "knn",
+        1,
+      ),
+      [
+        [1, ""],
+        [2, ""],
+        [3, ""],
+      ],
     );
   });
 });
@@ -140,6 +178,9 @@ describe("the rules' parts", () => {
     assert.equal(medianOf([3, 1, 2]), 2);
     assert.equal(medianOf([4, 1, 3, 2]), 2.5);
     assert.equal(medianOf([Number.MAX_VALUE, Number.MAX_VALUE]), Number.MAX_VALUE);
+    assert.equal(medianOf([Number.MIN_VALUE, Number.MIN_VALUE]), Number.MIN_VALUE);
+    const distinct = Array.from({ length: 200_000 }, (_, index) => 200_000 - index);
+    assert.equal(mostFrequentOf(distinct), 1);
     assert.equal(mostFrequentOf([3, 1, 3, 1, 2]), 1);
     assert.equal(mostFrequentOf(["b", "a", "b", "a"]), "a");
     assert.equal(mostFrequentOf(["B", "a"]), "B");
@@ -150,6 +191,25 @@ describe("the rules' parts", () => {
     assert.equal(nanEuclidean([0, 0], [3, 4]), 5);
     assert.equal(nanEuclidean([0, Number.NaN], [3, 4]), Math.sqrt(2 * 9));
     assert.ok(Number.isNaN(nanEuclidean([Number.NaN, 1], [2, Number.NaN])));
+    // Squares past the largest number, and below the smallest, are measured all the same.
+    assert.ok(isClose(nanEuclidean([0, 0], [3e200, 4e200]), 5e200, 1e-15));
+    assert.ok(isClose(nanEuclidean([0, 0], [3e-200, 4e-200]), 5e-200, 1e-15));
+    assert.deepEqual(
+      imputed(
+        [
+          [0, ""],
+          [1.2e154, 10],
+          [1e154, 20],
+        ],
+        "knn",
+        1,
+      ),
+      [
+        [0, 20],
+        [1.2e154, 10],
+        [1e154, 20],
+      ],
+    );
   });
 
   it("takes nearer rows first and rows at one distance in row order", () => {

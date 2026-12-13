@@ -6,7 +6,7 @@
 
 import { NUM_ERROR, VALUE_ERROR, finiteOrNum, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { distancesFrom, knnValue } from "./knn-impute-math";
+import { donorOrder, knnValue } from "./knn-impute-math";
 import { sampleMean } from "./sampleMean";
 import { isMissing } from "./series-fill-math";
 
@@ -26,7 +26,11 @@ export function medianOf(values: readonly number[]): number {
   const sorted = [...values].sort((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   const upper = sorted[middle] ?? Number.NaN;
-  return sorted.length % 2 === 1 ? upper : (sorted[middle - 1] ?? upper) / 2 + upper / 2;
+  if (sorted.length % 2 === 1) return upper;
+  const lower = sorted[middle - 1] ?? upper;
+  const sum = lower + upper;
+  // Halving the sum keeps a subnormal pair's mean; halving each keeps a pair whose sum overflows.
+  return Number.isFinite(sum) ? sum / 2 : lower / 2 + upper / 2;
 }
 
 const isOrderable = (cells: readonly CellValue[]): cells is number[] | string[] =>
@@ -37,7 +41,7 @@ const precedes = (a: number | string, b: number | string): boolean => (typeof a 
 /** The most frequent value, the smallest of those tied, as SimpleImputer's most_frequent. */
 export function mostFrequentOf(values: readonly (number | string)[]): number | string | undefined {
   const counts = values.reduce((tally, value) => tally.set(value, (tally.get(value) ?? 0) + 1), new Map<number | string, number>());
-  const top = Math.max(...counts.values());
+  const top = [...counts.values()].reduce((most, count) => Math.max(most, count), 0);
   return [...counts]
     .filter(([, count]) => count === top)
     .reduce<number | string | undefined>((best, [value]) => (best === undefined || precedes(value, best) ? value : best), undefined);
@@ -69,10 +73,14 @@ function filled(rows: CellArray, width: number, fillAt: (row: number, column: nu
   );
 }
 
-/** A row's distances, worked out once however many of its cells are missing. */
-function distanceCache(numbers: readonly (readonly number[])[]): (at: number) => number[] {
-  const cache = new Map<number, number[]>();
-  return (at) => cache.get(at) ?? cache.set(at, distancesFrom(numbers, at)).get(at) ?? [];
+/** A row's donor order, worked out once however many of its cells are missing; rows are filled in turn,
+ *  so only the latest row's order is kept. */
+function latestDonorOrder(numbers: readonly (readonly number[])[]): (at: number) => number[] {
+  const latest: { at: number; order: number[] } = { at: -1, order: [] };
+  return (at) => {
+    if (latest.at !== at) Object.assign(latest, { at, order: donorOrder(numbers, at) });
+    return latest.order;
+  };
 }
 
 /** Whether rows with a missing cell, times rows, times columns, is past KNN_WORK_LIMIT. */
@@ -84,11 +92,12 @@ function knnImputed(rows: CellArray, width: number, columns: readonly CellValue[
   if (columns.some((known) => known.some((cell) => typeof cell !== "number"))) return VALUE_ERROR;
   if (knnTooLarge(rows, width)) return NUM_ERROR;
   const numbers = numericRows(rows, width);
-  const distances = distanceCache(numbers);
+  const orderOf = latestDonorOrder(numbers);
+  const means = columns.map((known) => sampleMean(known.filter((cell) => typeof cell === "number")));
   return filled(
     rows,
     width,
-    (at, column) => finiteOrNum(knnValue(numbers, distances(at), at, column, k)),
+    (at, column) => finiteOrNum(knnValue(numbers, orderOf(at), column, k, means[column] ?? Number.NaN)),
     columns.map((known) => known.length > 0),
   );
 }

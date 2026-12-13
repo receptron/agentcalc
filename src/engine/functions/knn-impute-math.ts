@@ -7,37 +7,39 @@
 
 import { sampleMean } from "./sampleMean";
 
-/** nan_euclidean: √(columns / shared · Σ shared squared differences), NaN when no column is known in both. */
+// Differences whose squares, summed, can neither overflow nor lose digits to underflow beside the largest.
+const SAFE_SQUARING = { low: 2 ** -500, high: 2 ** 500 };
+
+const sumOfSquares = (values: readonly number[], scale: number): number => values.reduce((sum, value) => sum + (value / scale) ** 2, 0);
+
+/** nan_euclidean: √(columns / shared · Σ shared squared differences), NaN when no column is known in both.
+ *  Where the squares overflow or underflow, the differences are scaled by the largest first. */
 export function nanEuclidean(first: readonly number[], second: readonly number[]): number {
-  const shared = first.map((value, column) => [value, second[column] ?? Number.NaN]).filter(([a, b]) => !Number.isNaN(a) && !Number.isNaN(b));
-  if (shared.length === 0) return Number.NaN;
-  const squares = shared.reduce((sum, [a = 0, b = 0]) => sum + (a - b) ** 2, 0);
-  return Math.sqrt((first.length / shared.length) * squares);
+  const differences = first.flatMap((value, column) => {
+    const other = second[column] ?? Number.NaN;
+    return Number.isNaN(value) || Number.isNaN(other) ? [] : [Math.abs(value - other)];
+  });
+  if (differences.length === 0) return Number.NaN;
+  const weight = first.length / differences.length;
+  const largest = differences.reduce((widest, difference) => Math.max(widest, difference), 0);
+  if (largest === 0 || !Number.isFinite(largest)) return largest;
+  if (largest >= SAFE_SQUARING.low && largest <= SAFE_SQUARING.high) return Math.sqrt(weight * sumOfSquares(differences, 1));
+  return largest * Math.sqrt(weight * sumOfSquares(differences, largest));
 }
 
-interface Donor {
-  value: number;
-  distance: number;
-  row: number;
-}
-
-const byDistanceThenRow = (a: Donor, b: Donor): number => a.distance - b.distance || a.row - b.row;
-
-/** Row `at`'s distance from every row. */
-export const distancesFrom = (rows: readonly (readonly number[])[], at: number): number[] => rows.map((row) => nanEuclidean(rows[at] ?? [], row));
-
-/** The rows that know `column`, with their value there and their distance from row `at`. */
-function donorsFor(rows: readonly (readonly number[])[], distances: readonly number[], at: number, column: number): Donor[] {
+/** The other rows at a known distance from row `at`, nearest first and rows at one distance in row order. */
+export function donorOrder(rows: readonly (readonly number[])[], at: number): number[] {
+  const self = rows[at] ?? [];
+  const distances = rows.map((row) => nanEuclidean(self, row));
   return rows
-    .map((row, index) => ({ value: row[column] ?? Number.NaN, distance: distances[index] ?? Number.NaN, row: index }))
-    .filter((donor) => donor.row !== at && !Number.isNaN(donor.value));
+    .map((_, index) => index)
+    .filter((index) => index !== at && !Number.isNaN(distances[index] ?? Number.NaN))
+    .sort((a, b) => (distances[a] ?? 0) - (distances[b] ?? 0) || a - b);
 }
 
-/** The value KNNImputer gives row `at` (whose distances are given) in `column`: its k nearest donors'
- *  mean, or the column's mean when no donor is at a known distance. */
-export function knnValue(rows: readonly (readonly number[])[], distances: readonly number[], at: number, column: number, k: number): number {
-  const donors = donorsFor(rows, distances, at, column);
-  const reachable = donors.filter((donor) => !Number.isNaN(donor.distance)).sort(byDistanceThenRow);
-  const chosen = reachable.length > 0 ? reachable.slice(0, k) : donors;
-  return sampleMean(chosen.map((donor) => donor.value));
+/** The value KNNImputer gives a row (whose donor order is given) in `column`: the mean of its k nearest
+ *  donors that know the column, or `columnMean` when none does. */
+export function knnValue(rows: readonly (readonly number[])[], order: readonly number[], column: number, k: number, columnMean: number): number {
+  const values = order.map((index) => rows[index]?.[column] ?? Number.NaN).filter((value) => !Number.isNaN(value));
+  return values.length > 0 ? sampleMean(values.slice(0, k)) : columnMean;
 }
