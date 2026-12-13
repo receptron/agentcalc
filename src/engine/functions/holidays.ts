@@ -48,8 +48,13 @@ functionRegistry.register({
   minArgs: 2,
   maxArgs: 4,
   description:
-    'A country\'s public holidays from first_year to last_year (1980–2050), as the holidays package lists them: "JP", "US" (federal), "GB", or "GB-ENG", "GB-NIR", "GB-SCT", "GB-WLS"; a column of dates, or dates and names with names TRUE; spills (not an Excel function)',
-  examples: ['HOLIDAYS("JP", 2026)', 'WORKDAY(A2, 10, HOLIDAYS("JP", 2026, 2027))', 'HOLIDAYS("GB-SCT", 2026, 2026, TRUE)'],
+    'A country\'s public holidays from first_year to last_year (1980–2050), as the holidays package lists them: "JP", "US" (federal) or a state or territory as "US-CA" (California to 2035), "GB", or "GB-ENG", "GB-NIR", "GB-SCT", "GB-WLS"; a column of dates, or dates and names with names TRUE; spills (not an Excel function)',
+  examples: [
+    'HOLIDAYS("JP", 2026)',
+    'WORKDAY(A2, 10, HOLIDAYS("JP", 2026, 2027))',
+    'HOLIDAYS("GB-SCT", 2026, 2026, TRUE)',
+    'NETWORKDAYS(A2, B2, HOLIDAYS("US-TX", 2026))',
+  ],
   category: "Date & Time",
   spills: true,
 });

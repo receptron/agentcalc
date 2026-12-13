@@ -11,7 +11,7 @@ import { testAgainst } from "./distribution-fit-math";
 import type { KsResult } from "./ks-one-sample-math";
 import { referenceBounds } from "./reference-math";
 import { rangeNumbers } from "./statistical";
-import { isLeftOut, type Read } from "./table-args";
+import { cellGrid, isLeftOut, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const [SAMPLE_AT, FAMILY_AT] = [0, 1];
@@ -39,9 +39,8 @@ export function sampleAndFamily(args: string[], context: FunctionContext): Read<
   return isSpreadsheetErrorValue(family) ? family : { values, family };
 }
 
-/** The cells of an argument, a range or an array; none when it is left out. */
-const cellsAt = (args: string[], context: FunctionContext, at: number): CellValue[] =>
-  isLeftOut(args, at) ? [] : blankAwareRangeReader(context)(requiredArg(context, args, at));
+/** The cells of an argument in reading order: a range, an array, or one value as one cell; none when it is left out. */
+const cellsAt = (args: string[], context: FunctionContext, at: number): CellValue[] => (isLeftOut(args, at) ? [] : cellGrid(args, context, at).flat());
 
 /** A positional tuple: every cell a number, the first error cell the answer, anything else #VALUE!. */
 function positionalTuple(cells: CellValue[]): Read<number[]> {

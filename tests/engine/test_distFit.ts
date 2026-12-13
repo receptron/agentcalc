@@ -281,12 +281,12 @@ const generatedSample = (random: Random, size: number): number[] =>
   Array.from({ length: size }, () => -Math.log(1 - random()) * (0.5 + random()) * 10).map((x) => (random() < 0.3 ? Math.round(x * 10) / 10 + 0.1 : x));
 
 /** The fit's free parameters, each moved up and down by NUDGE of itself. */
-function nudged(family: FitFamily, { shape, loc, scale }: FamilyParameters): FamilyParameters[] {
+function nudged(family: FitFamily, { shapes, loc, scale }: FamilyParameters): FamilyParameters[] {
   const moves = [1 - NUDGE, 1 + NUDGE];
-  const scales = moves.map((move) => ({ shape, loc, scale: scale * move }));
-  const shapes = Number.isNaN(shape) ? [] : moves.map((move) => ({ shape: shape * move, loc, scale }));
-  const locs = standardFamily(family).fitsLoc ? moves.map((move) => ({ shape, loc: loc + scale * (move - 1), scale })) : [];
-  return [...scales, ...shapes, ...locs];
+  const scales = moves.map((move) => ({ shapes, loc, scale: scale * move }));
+  const shaped = shapes.flatMap((shape, at) => moves.map((move) => ({ shapes: shapes.with(at, shape * move), loc, scale })));
+  const locs = standardFamily(family).fitsLoc ? moves.map((move) => ({ shapes, loc: loc + scale * (move - 1), scale })) : [];
+  return [...scales, ...shaped, ...locs];
 }
 
 describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
