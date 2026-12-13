@@ -363,8 +363,9 @@ describe("the pure readers", () => {
 const SEED = Number(process.env["REPEATED_MEASURES_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 40;
 const gauss = (random: Random): number => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
+const cellAt = (table: unknown, row: number, col: number): unknown => (Array.isArray(table) && Array.isArray(table[row]) ? table[row][col] : undefined);
 const numberAt = (table: unknown, row: number, col: number): number => {
-  const cell = Array.isArray(table) && Array.isArray(table[row]) ? table[row][col] : undefined;
+  const cell = cellAt(table, row, col);
   return typeof cell === "number" ? cell : Number.NaN;
 };
 const closeTo = (actual: number, expected: number, label: string): void =>
@@ -382,19 +383,72 @@ const designOf = (grid: readonly number[][]): { values: number[]; subjects: Labe
   within: [grid.flatMap((row) => row.map((_, l) => `L${l}`))],
 });
 
+const TENTHS = 10;
+const tenths = (value: number): number => Math.round(value * TENTHS);
+/** Whether every subject differs from the first by the same amount at each level, counted exactly in
+ *  tenths: the subject × level residual is then 0, and only rounding in doubles. */
+const isAdditive = (grid: readonly number[][]): boolean =>
+  grid.every((row) => row.every((value, l) => tenths(value) - tenths(row[0] ?? 0) - tenths(grid[0]?.[l] ?? 0) + tenths(grid[0]?.[0] ?? 0) === 0));
+// An effect over rounding noise lands near 1e29 or beyond at these sizes; no real effect over a residual of tenths comes near.
+const UNBOUNDED_F = 1e12;
+/** An F with no residual to divide by: #DIV/0! where the residual is exactly 0, else rounding's huge ratio. */
+const assertUnbounded = (f: unknown, label: string): void =>
+  assert.ok(f === DIV_ZERO_ERROR || (typeof f === "number" && f >= UNBOUNDED_F), `${label}: ${String(f)} (seed ${SEED})`);
+
+/** ANOVA.RM's F and p against ANOVA2's Columns, and ANOVA.RM's F for `moved` against the grid's own. On an
+ *  additive grid F is rounding noise over rounding noise in every implementation (statsmodels' AnovaRM
+ *  too), so each is only asked to be unbounded. */
+function checkAgainstTwoWay(grid: number[][], moved: number[][]): void {
+  const rm = repeatedMeasuresTable(designOf(grid), ["f"]);
+  const twoWay = twoFactorTable(grid, 1);
+  const shifted = repeatedMeasuresTable(designOf(moved), ["f"]);
+  if (isAdditive(grid)) {
+    [cellAt(rm, 1, 1), cellAt(twoWay, 2, 4), cellAt(shifted, 1, 1)].forEach((value) => assertUnbounded(value, "F of an additive grid"));
+    return;
+  }
+  closeTo(numberAt(rm, 1, 1), numberAt(twoWay, 2, 4), "F against ANOVA2's Columns");
+  closeTo(numberAt(rm, 1, 4), numberAt(twoWay, 2, 5), "p against ANOVA2's Columns");
+  closeTo(numberAt(shifted, 1, 1), numberAt(rm, 1, 1), "subject shift");
+}
+
+describe("an additive one-factor grid", () => {
+  it("answers an unbounded F from ANOVA.RM and ANOVA2 alike, as statsmodels' AnovaRM does", () => {
+    // Each row falls 2.9 from L0 to L1: statsmodels 0.15.0 answers F ≈ 1.1e30 here, and inf for [[1, 2], [3, 4]].
+    [
+      [
+        [1.1, -1.8],
+        [14.8, 11.9],
+      ],
+      [
+        [1, 2],
+        [3, 4],
+      ],
+    ].forEach((grid) => {
+      assert.ok(isAdditive(grid));
+      assertUnbounded(cellAt(repeatedMeasuresTable(designOf(grid), ["f"]), 1, 1), "ANOVA.RM");
+      assertUnbounded(cellAt(twoFactorTable(grid, 1), 2, 4), "ANOVA2");
+    });
+  });
+
+  it("is told apart from a grid one tenth away", () => {
+    assert.ok(
+      !isAdditive([
+        [1.1, -1.8],
+        [14.8, 11.8],
+      ]),
+    );
+  });
+});
+
 describe(`generated properties (REPEATED_MEASURES_SEED=${SEED})`, () => {
   it("ANOVA.RM with one factor is ANOVA2 without replication, and shifting a subject changes nothing", () => {
     forTrials(SEED, TRIALS, (random) => {
       const grid = randomGrid(random);
-      const rm = repeatedMeasuresTable(designOf(grid), ["f"]);
-      const twoWay = twoFactorTable(grid, 1);
-      closeTo(numberAt(rm, 1, 1), numberAt(twoWay, 2, 4), "F against ANOVA2's Columns");
-      closeTo(numberAt(rm, 1, 4), numberAt(twoWay, 2, 5), "p against ANOVA2's Columns");
       const moved = grid.map((row) => {
         const shift = pick(random, [-3, 0, 7]);
         return row.map((value) => value + shift);
       });
-      closeTo(numberAt(repeatedMeasuresTable(designOf(moved), ["f"]), 1, 1), numberAt(rm, 1, 1), "subject shift");
+      checkAgainstTwoWay(grid, moved);
     });
   });
 
