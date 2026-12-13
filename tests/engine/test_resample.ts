@@ -204,6 +204,7 @@ describe("RESAMPLE's other periods are as before", () => {
     assert.equal(blankMiddleDay("AVERAGE"), "#DIV/0!");
     assert.equal(blankMiddleDay("MAX"), 0);
     assert.equal(blankMiddleDay("SUM"), 0);
+    assert.equal(blankMiddleDay("COUNTBLANK"), 1);
   });
 
   it("by group, only a group's own empty periods answer #N/A", () => {
