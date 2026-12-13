@@ -123,6 +123,7 @@ import "./query";
 import "./matrix";
 import "./linear-algebra";
 import "./multivariate";
+import "./latent-variables";
 import "./clustering";
 import "./cluster-evaluation";
 import "./risk-metrics";
