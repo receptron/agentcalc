@@ -377,6 +377,17 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     assert.ok(!isSpreadsheetErrorValue(fit) && fit.residualNorm < 1e-9, String(isSpreadsheetErrorValue(fit) ? fit.code : fit.residualNorm));
   });
 
+  it("steps to a bound across a gap past the largest number", () => {
+    // x1 moves from about 1.2E308 toward -1.6E308 and meets its bound -9E307 three quarters of the way.
+    const [x1, x2, residual] = spilled("=LSQ.LINEAR({0.5,2;0,1}, {6E307;7E307}, {-9E307,1})");
+    assert.equal(x1, -9e307);
+    assert.ok(near(Number(x2) / 5.6e307, 1) && near(Number(residual) / 1.565247584249853e307, 1), `${String(x2)} ${String(residual)}`);
+  });
+
+  it("answers #NUM!, not a point short of the optimum, when a trial solution passes the largest number", () => {
+    assert.equal(formulaValue('=LSQ.LINEAR({0.1,-4,4;0,1,1;0,1,-1}, {0;1E307;0}, {"-inf",1,1})'), NUM_ERROR.code);
+  });
+
   it("keeps a target entry when the rows tie on their largest entry", () => {
     assert.deepEqual(spilled("=NNLS({0,1;1,0;0,1}, {1E20;1;0})").slice(0, 1), [1]);
   });

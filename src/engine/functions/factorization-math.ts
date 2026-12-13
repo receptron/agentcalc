@@ -67,10 +67,9 @@ function reflectRows(m: Matrix, { v, tau }: Reflector, first: number, fromCol: n
   });
 }
 
-/** numpy.linalg.qr(A): R from the reflectors of each column in turn, Q = H₁·H₂·…·H_k applied to I's first k columns. */
-export function qrFactorization(matrix: Matrix): Qr {
-  const rows = matrix.length;
-  const k = Math.min(rows, matrix[0]?.length ?? 0);
+/** R (all rows) and the reflectors of each column in turn, H_k·…·H₁·A = R. */
+function householderReduction(matrix: Matrix): { r: Matrix; reflectors: Reflector[] } {
+  const k = Math.min(matrix.length, matrix[0]?.length ?? 0);
   const r = matrix.map((row) => [...row]);
   const reflectors = Array.from({ length: k }, (_, j) => {
     const reflector = reflectorOf(r.slice(j).map((row) => row[j] ?? 0));
@@ -78,9 +77,37 @@ export function qrFactorization(matrix: Matrix): Qr {
     r.slice(j).forEach((row, i) => (row[j] = i === 0 ? reflector.beta : 0));
     return reflector;
   });
-  const q = identity(rows).map((row) => row.slice(0, k));
-  reflectors.toReversed().forEach((reflector, offset) => reflectRows(q, reflector, k - 1 - offset, 0));
+  return { r, reflectors };
+}
+
+/** Q·M for Q = H₁·H₂·…·H_k, the reflectors applied in reverse to M's rows. */
+function timesReflectors(m: Matrix, reflectors: readonly Reflector[]): Matrix {
+  const k = reflectors.length;
+  reflectors.toReversed().forEach((reflector, offset) => reflectRows(m, reflector, k - 1 - offset, 0));
+  return m;
+}
+
+/** numpy.linalg.qr(A): R from the reflectors of each column in turn, Q = H₁·H₂·…·H_k applied to I's first k columns. */
+export function qrFactorization(matrix: Matrix): Qr {
+  const { r, reflectors } = householderReduction(matrix);
+  const k = reflectors.length;
+  const q = timesReflectors(
+    identity(matrix.length).map((row) => row.slice(0, k)),
+    reflectors,
+  );
   return { q, r: r.slice(0, k) };
+}
+
+/** R of A = Q·R and a map z ↦ Q·z, z one entry per row of R: the reflectors applied to (z, 0, …, 0), so Q is never
+ *  formed and a long A costs time linear in its rows. */
+export function qrWithProduct(matrix: Matrix): { r: Matrix; timesQ: (z: readonly number[]) => number[] } {
+  const { r, reflectors } = householderReduction(matrix);
+  const timesQ = (z: readonly number[]): number[] =>
+    timesReflectors(
+      matrix.map((_, at) => [z[at] ?? 0]),
+      reflectors,
+    ).map(([value]) => value ?? 0);
+  return { r: r.slice(0, reflectors.length), timesQ };
 }
 
 /** R of A = Q·R and Qᵀ·ys, by the reflectors qrFactorization uses applied to [A | ys]; Q itself is never formed,

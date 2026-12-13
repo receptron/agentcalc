@@ -64,8 +64,12 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
 - A lower bound not strictly below its upper is #NUM!; scipy raises for it.
 - Sizes that disagree, an empty A, a bound line that is neither one value nor one per x, or a bound table of several
   rows and columns, is #VALUE!.
-- An answer outside the box or not finite, as when a term of A·x or b less the held variables' terms passes the
-  largest number, is #NUM!.
+- An answer outside the box or not finite, as when the residual b − A·x or b less the held variables' terms passes the
+  largest number, is #NUM!; a term of A·x past it is no error when the residual is not. A step whose free
+  solution passes the largest number is #NUM! too, since there is no step to take toward it (scipy can still answer
+  such a case; this answers no wrong x instead).
+- Step shares and moves are worked on halved differences, so a bound and a value of opposite sign near the largest
+  number do not overflow.
 - A search past its step budget is #NUM!. Each step lowers the residual, so the budget is never reached in practice.
 
 ## Tests

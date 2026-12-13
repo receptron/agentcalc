@@ -221,6 +221,16 @@ describe("qrReduction", () => {
       assert.ok(norm(qty) <= norm(y) * (1 + 1e-12), `seed ${SEED} |Qᵀy|`);
     }));
 
+  it("solves a wide rank-deficient system in time linear in its width", { timeout: 30_000 }, () => {
+    // The SVD of the whole of A once completed an n × n basis: cubic in the columns.
+    const width = 3_000;
+    const x = leastSquaresSolution(
+      [0, 1].map(() => Array.from({ length: width }, () => 1)),
+      [1, 1],
+    );
+    assert.ok(Array.isArray(x) && x.every((value) => Math.abs(value - 1 / width) < 1e-15), "minimum norm");
+  });
+
   it("leads each reflector with the column's largest entry, so a small target entry beside a large one is kept", () => {
     const x = leastSquaresSolution(
       [

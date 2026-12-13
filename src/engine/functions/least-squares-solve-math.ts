@@ -13,7 +13,8 @@ import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-e
 import { scaleExponent } from "./equilibration";
 import { exactResidual } from "./exact-residual-math";
 import { lowersResidual } from "./residual-change-math";
-import { qrReduction } from "./factorization-math";
+import { qrReduction, qrWithProduct } from "./factorization-math";
+import { transpose } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 import { minimumNormSolution } from "./pseudo-inverse-math";
 import { timesPowerOfTwo } from "./scaledNumber";
@@ -44,9 +45,17 @@ function fullRank(r: Matrix, rcond: number): boolean {
   return svd.values.every((value) => value > rcond * largest);
 }
 
+/** The minimum-norm x for a wide A: with Aᵀ = Q·R, x = Q·z for the minimum-norm z with Rᵀ·z = y, since ‖Q·z‖ = ‖z‖.
+ *  Only the small Rᵀ goes to the SVD, so a long row costs time linear in its length, not cubic. */
+function wideSolution(a: Matrix, y: readonly number[], rcond: number): number[] | SpreadsheetError {
+  const { r, timesQ } = qrWithProduct(transpose(a));
+  const z = minimumNormSolution(transpose(r), y, rcond);
+  return Array.isArray(z) ? timesQ(z) : z;
+}
+
 /** The solution for an A and y already shifted into [1, 2). */
 function scaledSolution(a: Matrix, y: readonly number[], rcond: number): number[] | SpreadsheetError {
-  if (a.length < (a[0]?.length ?? 0)) return minimumNormSolution(a, y, rcond);
+  if (a.length < (a[0]?.length ?? 0)) return wideSolution(a, y, rcond);
   const { r, qty } = qrReduction(a, y);
   return fullRank(r, rcond) ? backSubstituted(r, qty) : minimumNormSolution(r, qty, rcond);
 }

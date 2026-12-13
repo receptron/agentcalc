@@ -110,9 +110,12 @@ interface Reach {
 function reachOf({ lower, upper }: BoxedProblem, column: number, from: number, to: number): Reach {
   const toward: Side = to < from ? "lower" : "upper";
   const bound = toward === "lower" ? (lower[column] ?? -Infinity) : (upper[column] ?? Infinity);
-  const share = to === from || !Number.isFinite(bound) ? Infinity : Math.max(0, (bound - from) / (to - from));
+  const share = to === from || !Number.isFinite(bound) ? Infinity : Math.max(0, halfGap(bound, from) / halfGap(to, from));
   return { share, toward };
 }
+
+/** (to − from) / 2, which cannot overflow where to − from would: halving a normal number is exact. */
+const halfGap = (to: number, from: number): number => to / 2 - from / 2;
 
 const clampedTo = ({ lower, upper }: BoxedProblem, column: number, place: Side, value: number): number =>
   place === "lower" ? (lower[column] ?? value) : place === "upper" ? (upper[column] ?? value) : value;
@@ -137,7 +140,7 @@ function steppedSet(problem: BoxedProblem, { x, side }: ActiveSet, free: number[
   });
   const moved = x.map((value, column) => {
     const target = z[places[column] ?? -1];
-    return clampedTo(problem, column, placed[column] ?? "free", target === undefined ? value : value + share * (target - value));
+    return clampedTo(problem, column, placed[column] ?? "free", target === undefined ? value : value + 2 * (share * halfGap(target, value)));
   });
   return { set: { x: moved, side: placed }, whole: false };
 }
@@ -151,7 +154,8 @@ function settled(problem: BoxedProblem, start: ActiveSet): ActiveSet | Spreadshe
     if (!Array.isArray(z)) return z;
     const step = steppedSet(problem, state.set, free, z);
     state.set = step.set;
-    if (step.whole) return state.set;
+    // A whole step to a free solution past the largest number leaves no x to take, so the search cannot go on.
+    if (step.whole) return state.set.x.every(Number.isFinite) ? state.set : NUM_ERROR;
   }
   return NUM_ERROR;
 }

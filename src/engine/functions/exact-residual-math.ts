@@ -155,9 +155,6 @@ export const exactResidual = (a: Matrix, y: readonly number[], x: readonly numbe
   return y.map((value, row) => sumOfProducts(value, a[row] ?? [], negated));
 };
 
-// A sum at its shared power rounds at full precision while it is at least 2^(53 − 1022), clear of the subnormals.
-const FULL_PRECISION_FROM = 2 ** -969;
-
 /** `value` · 2^`power` with the mantissa brought exactly near 1. */
 export function scaledOf(value: number, power = 0): ScaledNumber {
   const shift = scaleExponent([value]);
@@ -171,11 +168,9 @@ export function scaledSum(pieces: readonly Piece[]): ScaledNumber {
   if (nonzero.length === 0) return { mantissa: 0, exponent: 0 };
   const power = nonzero.reduce((largest, [value, own]) => Math.max(largest, scaleExponent([value]) + own), -Infinity);
   const shifted = atPower(nonzero, power);
-  const sum = shifted === undefined ? Number.NaN : exactSum(shifted);
-  if (sum === 0) return { mantissa: 0, exponent: 0 };
-  if (Math.abs(sum) >= FULL_PRECISION_FROM) return scaledOf(sum, power);
-  const { mantissa, exponent } = dyadicScaledSum(nonzero);
-  return scaledOf(mantissa, exponent);
+  // Pieces shifted without loss lie on one grid, so their exact sum, even a subnormal one, needs no second rounding.
+  const { mantissa, exponent } = shifted === undefined ? dyadicScaledSum(nonzero) : { mantissa: exactSum(shifted), exponent: power };
+  return mantissa === 0 ? { mantissa: 0, exponent: 0 } : scaledOf(mantissa, exponent);
 }
 
 /** u·v's two exact parts, for scaled u and v whose mantissas lie near 1. */
