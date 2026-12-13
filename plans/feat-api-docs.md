@@ -36,6 +36,11 @@ removed or renamed; the breaking clean-ups are listed in #2 as 2.0.0 proposals.
   - `requiredToBeDocumented` adds modules and namespaces;
   - `excludeInternal` and `excludePrivate` are off;
   - `@hidden` and `@ignore` are not modifier tags, so either one is an unknown tag and fails the build.
+- The gate is for a forgotten comment or export in an ordinary change. Constructs written to evade it (a comment of tags only, an
+  anonymous parameter type, a re-exported third-party type) are left to review, which sees them in the diff and the API report.
+- `tests/build/test_docsEntryCoverage.ts` checks `package.json`'s `exports` against `typedoc.json`'s `entryPoints`: each export is
+  documented by an entry point or classified as outside the reference with a reason, so a new entry cannot skip `yarn docs`.
+  The rule is a pure function, `scripts/docsEntryCoverage.ts`.
 - A comment says what a value is and its main behaviour; it does not enumerate every case of how a value is answered.
   - An undocumented export, an unexported reached type, a dangling `{@link}`, or an unknown tag (TypeDoc's
     TSDoc check) fails the build.
@@ -46,7 +51,7 @@ removed or renamed; the breaking clean-ups are listed in #2 as 2.0.0 proposals.
 
 - `ci.yaml` gains a job, "API docs", that runs `yarn docs` on every PR and push.
 - `release.yaml` (#4) runs `yarn docs` in its verify job, so a release cannot ship an undocumented export.
-- `pages.yaml` builds the site on `main` and deploys it:
+- `pages.yaml` builds the site on every push to `main` and deploys it (no manual trigger, so only `main` is ever published):
   - top-level `permissions: contents: read`;
   - `pages: write` and `id-token: write` on the deploy job only;
   - `persist-credentials: false` on the checkout.
