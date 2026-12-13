@@ -8,7 +8,7 @@
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
 import { mean } from "./analysis-math";
-import { correctedSumOfSquares } from "./centredDeviations";
+import { numpyStd } from "./numpy-sum";
 import { alignedRows, type CompleteRows } from "./completeRows";
 import { dot, leadingSign, timesSign, transpose } from "./linear-algebra-math";
 import { finiteOrNum, inverse, multiply, type Matrix } from "./matrix-math";
@@ -37,7 +37,10 @@ function scaledBlock(columns: Matrix): ScaledBlock {
   const centred = columns.map((column, index) =>
     column.every((value) => value === column[0]) ? column.map(() => 0) : column.map((value) => value - (means[index] ?? 0)),
   );
-  const spreads = centred.map((column) => Math.sqrt(correctedSumOfSquares(column) / (column.length - 1)) || 1);
+  const spreads = centred.map((column) => {
+    const spread = numpyStd(column, 1);
+    return spread === 0 ? 1 : spread;
+  });
   return { columns: centred.map((column, index) => column.map((value) => value / (spreads[index] ?? 1))), means, spreads };
 }
 
