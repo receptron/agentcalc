@@ -1,8 +1,9 @@
 /**
  * The restricted mean survival time, as lifelines' restricted_mean_survival_time on a fitted
  * KaplanMeierFitter: the area under the Kaplan-Meier curve from 0 to the horizon, and the variance
- * lifelines answers with it, E[min(T, τ)²] − RMST² with E[min(T, τ)²] = 2∫₀^τ t·S(t) dt. Both integrals
- * are of a step function, so they are sums over its steps.
+ * lifelines answers with it, that of min(T, τ). The area is a sum over the curve's steps. The variance is
+ * taken about the mean over the masses min(T, τ) puts on each drop and on τ (where lifelines integrates
+ * t·S(t) and subtracts the squared mean): two large moments subtracted lose every digit of a small spread.
  */
 
 import { kaplanMeier, type Subject } from "./survival-math";
@@ -28,10 +29,16 @@ function piecesUpTo(subjects: readonly Subject[], horizon: number): Piece[] {
   return starts.map((from, at) => ({ from, to: starts[at + 1] ?? horizon, survival: levels[at] ?? 1 }));
 }
 
+/** Where min(T, τ) puts its probability: the curve's drop at each stretch's end, the last stretch's
+ *  level at τ. A mass of 0 is left out. */
+function masses(pieces: readonly Piece[]): { at: number; mass: number }[] {
+  return pieces.map(({ to, survival }, index) => ({ at: to, mass: survival - (pieces[index + 1]?.survival ?? 0) })).filter(({ mass }) => mass > 0);
+}
+
 /** RMST and its variance at `horizon` (at or above 0). */
 export function restrictedMean(subjects: readonly Subject[], horizon: number): RestrictedMean {
   const pieces = piecesUpTo(subjects, horizon);
   const rmst = pieces.reduce((total, { from, to, survival }) => total + survival * (to - from), 0);
-  const secondMoment = pieces.reduce((total, { from, to, survival }) => total + survival * (to * to - from * from), 0);
-  return { rmst, variance: secondMoment - rmst * rmst };
+  const variance = masses(pieces).reduce((total, { at, mass }) => total + mass * (at - rmst) ** 2, 0);
+  return { rmst, variance };
 }

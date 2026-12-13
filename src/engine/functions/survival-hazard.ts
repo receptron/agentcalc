@@ -39,10 +39,12 @@ const nelsonAalenHandler: FunctionHandler = (args, context) => {
 const restrictedMeanHandler: FunctionHandler = (args, context) => {
   const columns = columnsArg(args, context, 4, 3);
   if (isSpreadsheetErrorValue(columns)) return columns;
-  const cohort = cohortOfColumns(columns);
-  if (isSpreadsheetErrorValue(cohort)) return cohort;
+  const ungrouped = cohortOfColumns(columns.slice(0, 2));
+  if (isSpreadsheetErrorValue(ungrouped)) return ungrouped;
   const horizon = numberArg(args, context, 2);
   if (isSpreadsheetErrorValue(horizon)) return horizon;
+  const cohort = columns.length < 3 ? ungrouped : cohortOfColumns(columns);
+  if (isSpreadsheetErrorValue(cohort)) return cohort;
   const rows = filledRows(columns);
   const labels = isSpreadsheetErrorValue(rows) || columns.length < 3 ? undefined : rows.map((row) => row[2] ?? "");
   return restrictedMeanAnswer(cohort, horizon, labels);

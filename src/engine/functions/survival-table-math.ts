@@ -12,6 +12,7 @@ import type { Cohort } from "./survival-subjects";
 import { groupNumbers } from "./survival-subjects";
 
 const HAZARD_HEADER: readonly CellValue[] = ["time", "at_risk", "events", "cumulative_hazard", "variance", "lower_95", "upper_95"];
+const RMST_HEADER: readonly CellValue[] = ["group", "rmst", "variance"];
 
 /** The cumulative hazard as a table: the header, then a row per event time; #NUM! past the sheet. */
 export function hazardTable(steps: readonly HazardStep[]): CellArray | SpreadsheetError {
@@ -31,7 +32,19 @@ export function hazardTable(steps: readonly HazardStep[]): CellArray | Spreadshe
 /** Each group's first label, in order of first appearance. */
 function distinctLabels(labels: readonly CellValue[]): CellValue[] {
   const { numbers } = groupNumbers(labels);
-  return labels.filter((_label, at) => numbers.indexOf(numbers[at] ?? 0) === at);
+  const firsts = new Map<number, CellValue>();
+  labels.forEach((label, at) => {
+    const group = numbers[at] ?? 0;
+    if (!firsts.has(group)) firsts.set(group, label);
+  });
+  return [...firsts.values()];
+}
+
+/** Each group's subjects, in one pass. */
+function subjectsByGroup({ subjects, groupCount }: Cohort): Cohort["subjects"][] {
+  const groups: Cohort["subjects"][] = Array.from({ length: groupCount }, () => []);
+  subjects.forEach((subject) => groups[subject.group]?.push(subject));
+  return groups;
 }
 
 /** RMST's answer: rmst and variance, or with `labels` a header and a row per group. A horizon below 0
@@ -46,12 +59,11 @@ export function restrictedMeanAnswer(cohort: Cohort, horizon: number, labels?: r
       ["variance", variance],
     ];
   }
+  if (!fitsInSheet(cohort.groupCount + 1, RMST_HEADER.length)) return NUM_ERROR;
+  const groups = subjectsByGroup(cohort);
   const rows = distinctLabels(labels).map((label, group): CellValue[] => {
-    const { rmst, variance } = restrictedMean(
-      cohort.subjects.filter((subject) => subject.group === group),
-      horizon,
-    );
+    const { rmst, variance } = restrictedMean(groups[group] ?? [], horizon);
     return [label, rmst, variance];
   });
-  return [["group", "rmst", "variance"], ...rows];
+  return [[...RMST_HEADER], ...rows];
 }

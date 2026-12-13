@@ -44,10 +44,9 @@ describe("NELSONAALEN and RMST in a sheet", () => {
     assertRounded(column(table, 4), [0.020408, 0.088186, 0.199297, 1.199297]);
     assertRounded(column(table, 5), [0.020123, 0.16258, 0.298475, 0.574993]);
     assertRounded(column(table, 6), [1.014153, 1.596844, 2.38013, 5.906376]);
-    assert.deepEqual(spilledBeside("=RMST(A1:A7,B1:B7,4)", SHEET), [
-      ["rmst", 3],
-      ["variance", 1.4285714285714288],
-    ]);
+    const [[, short] = [], [, shortVariance] = []] = spilledBeside("=RMST(A1:A7,B1:B7,4)", SHEET);
+    assert.equal(short, 3);
+    assert.ok(typeof shortVariance === "number" && closeToPandas(shortVariance, 10 / 7), String(shortVariance));
     const [[, mean] = [], [, variance] = []] = spilledBeside("=RMST(A1:A7,B1:B7,10)", SHEET);
     assert.ok(typeof mean === "number" && closeToPandas(mean, 4.333333333333334), String(mean));
     assert.ok(typeof variance === "number" && closeToPandas(variance, 5.936507936507937), String(variance));
@@ -86,6 +85,35 @@ describe("NELSONAALEN and RMST at the edges", () => {
       ["rmst", 0],
       ["variance", 0],
     ]);
+  });
+});
+
+describe("RMST's arithmetic and argument order", () => {
+  it("keeps a small spread far from 0 and a horizon whose square overflows", () => {
+    const far = restrictedMean(
+      [
+        { duration: 100000000, event: true },
+        { duration: 100000001, event: true },
+      ],
+      100000002,
+    );
+    assert.equal(far.variance, 0.25);
+    const wide = restrictedMean(
+      [
+        { duration: 1, event: true },
+        { duration: 2, event: true },
+      ],
+      1e200,
+    );
+    assert.deepEqual(wide, { rmst: 1.5, variance: 0.25 });
+  });
+  it("answers an error in horizon before one in groups", () => {
+    const failing: StoredCellValue[][] = [
+      [1, 1, "=NA()"],
+      [2, 1, "a"],
+    ];
+    assert.deepEqual(spilledBeside("=RMST(A1:A2,B1:B2,1/0,C1:C2)", failing), [["#DIV/0!"]]);
+    assert.deepEqual(spilledBeside("=RMST(A1:A2,B1:B2,3,C1:C2)", failing), [["#N/A"]]);
   });
   it("refuses ranges of different sizes, bad arguments, and passes on an error cell", () => {
     const answers: [string, string][] = [
