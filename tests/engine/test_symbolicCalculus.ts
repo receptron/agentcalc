@@ -243,6 +243,24 @@ const near = (actual: readonly number[], expected: readonly number[]): boolean =
   actual.length === expected.length &&
   actual.every((value, k) => Math.abs(value - (expected[k] ?? Number.NaN)) <= SERIES_ROUNDING * Math.max(1, Math.abs(expected[k] ?? 0)));
 
+/** tanh's recurrence on |a| and |t|: the size of the terms each coefficient sums, so cancellation is held to their rounding. */
+const tanhTermScale = (a: readonly number[]): number[] => {
+  const start = Math.abs(Math.tanh(a[0] ?? 0));
+  return a.slice(1).reduce<number[]>(
+    (sofar, _, index) => {
+      const k = index + 1;
+      const u = (m: number): number => (m === 0 ? 1 - start * start : sofar.slice(0, m + 1).reduce((sum, value, i) => sum + value * (sofar[m - i] ?? 0), 0));
+      const terms = Array.from({ length: k }, (__, j) => ((j + 1) / k) * Math.abs(a[j + 1] ?? 0) * u(k - j - 1));
+      return [...sofar, terms.reduce((sum, term) => sum + term, 0)];
+    },
+    [start],
+  );
+};
+
+const nearWithinTerms = (actual: readonly number[], expected: readonly number[], scale: readonly number[]): boolean =>
+  actual.length === expected.length &&
+  actual.every((value, k) => Math.abs(value - (expected[k] ?? Number.NaN)) <= SERIES_ROUNDING * Math.max(1, scale[k] ?? Number.NaN));
+
 /** Each coefficient within SERIES_ROUNDING of the reference relative to itself, so a missing tiny one fails. */
 const relativelyNear = (actual: readonly number[], expected: readonly number[]): boolean =>
   actual.length === expected.length &&
@@ -255,7 +273,7 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
       const a = Array.from({ length: 2 + Math.floor(random() * 12) }, () => (random() * 2 - 1) * 4);
       const { sine, cosine } = sineCosine(a, true);
       const quotient = divideSeries(sine, cosine);
-      assert.ok(quotient !== null && near(tanhSeries(a), quotient), `seed ${TANH_SERIES_SEED}: ${JSON.stringify(a)}`);
+      assert.ok(quotient !== null && nearWithinTerms(tanhSeries(a), quotient, tanhTermScale(a)), `seed ${TANH_SERIES_SEED}: ${JSON.stringify(a)}`);
     });
   });
 
