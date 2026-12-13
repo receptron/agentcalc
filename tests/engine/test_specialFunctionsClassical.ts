@@ -208,7 +208,7 @@ describe("the classical special functions at the edges of a double's range", () 
 
   // Closed forms: Pₙ^(α,β) from its explicit sum (DLMF 18.5.8), C₂^(α)(0) = −α, L₁^(α)(x) = 1 + α − x.
   it("keeps large and near-boundary parameters, and a large argument at degree 1", () => {
-    assert.ok(close(formulaValue("=JACOBIP(2, -0.9999999999999999, -0.9999999999999998, 0.5)"), -0.18750000000000002, 1e-9));
+    assert.ok(close(formulaValue("=JACOBIP(2, -0.9999999999999999, -0.9999999999999998, 0.5)"), -0.1875, 1e-9));
     assert.ok(close(formulaValue("=JACOBIP(2, 1E+110, 1E+110, 0)"), -2.5e109), String(formulaValue("=JACOBIP(2, 1E+110, 1E+110, 0)")));
     assert.equal(formulaValue("=JACOBIP(1, 0, 0, 1E+308)"), 1e308);
     assert.equal(formulaValue("=JACOBIP(1, 1E+20, 0, -1)"), -1);
@@ -346,7 +346,9 @@ describe(`the classical special functions' inverses, recurrences and rules over 
       assert.ok(Math.abs(jacobi(n, 0, 0, x) - legendre(n, x)) < 1e-13 * (n + 1), `${n}, ${x}`);
       assert.ok(near(laguerre(n, 0, 0), 1), `${n}`);
     }));
+});
 
+describe("each Gauss rule's exactness on monomials", () => {
   it("an n-point rule integrates xᵐ exactly for every m up to 2n − 1, odd and even, in each family", () => {
     const families: [GaussFamily, number, (m: number) => number][] = [
       ["legendre", 0, (m) => (m % 2 === 0 ? 2 / (m + 1) : 0)],
