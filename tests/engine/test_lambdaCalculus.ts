@@ -132,6 +132,10 @@ describe("INTEGRATE's limits, tolerance and part", () => {
       assert.ok(typeof value === "number" && Math.abs(value - half) < 1e-9, upper);
     });
     assert.ok(Math.abs(Number(formulaValue('=INTEGRATE(LAMBDA(x, 1/(1+x^2)), "-inf", -1E+308)'))) === 0);
+    ['"constructor"', '"__proto__"'].forEach((word) => {
+      assert.equal(formulaValue(`=INTEGRATE(LAMBDA(x, x), 0, ${word})`), "#VALUE!", word);
+      assert.equal(formulaValue(`=INTEGRATE(LAMBDA(x, x), ${word}, 0)`), "#VALUE!", word);
+    });
     assert.equal(formulaValue("=INTEGRATE(LAMBDA(x, x), 1, 0)"), -0.5);
     assert.equal(formulaValue("=INTEGRATE(LAMBDA(x, x), 2, 2)"), 0);
     const line = formulaValue('=INTEGRATE(LAMBDA(x, x*EXP(-(x^2))), "-inf", "inf")');
