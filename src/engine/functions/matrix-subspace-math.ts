@@ -6,8 +6,9 @@
 
 import { fitsInSheet } from "../cellArray";
 import { CALC_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { orthogonalComplement } from "./factorization-math";
-import { transpose, withLeadingPositive } from "./linear-algebra-math";
+import { scaleExponent } from "./equilibration";
+import { orthogonalComplement, qrFactorization } from "./factorization-math";
+import { shiftedMatrix, transpose, withLeadingPositive } from "./linear-algebra-math";
 import { finiteOrNum, identity, inverse, type Matrix } from "./matrix-math";
 import { matrixNorm, type NormOrder } from "./matrix-norm-math";
 import { singularValueDecomposition } from "./svd-math";
@@ -19,6 +20,10 @@ export function kroneckerProduct(a: Matrix, b: Matrix): Matrix | SpreadsheetErro
   return finiteOrNum(a.flatMap((left) => b.map((right) => left.flatMap((x) => right.map((y) => x * y)))));
 }
 
+// Ratios and bases are scale invariant. Avoid restoring singular values or inverting
+// entries at the original scale, where either operation can overflow.
+const normalized = (a: Matrix): Matrix => shiftedMatrix(a, -scaleExponent(a.flat()));
+
 /** Order 2 gives σmax/σmin and -2 gives σmin/σmax. Only a zero denominator makes the ratio undefined. */
 function spectralCondition(a: Matrix, order: number): number | SpreadsheetError {
   const svd = singularValueDecomposition(a);
@@ -29,7 +34,8 @@ function spectralCondition(a: Matrix, order: number): number | SpreadsheetError 
 }
 
 /** numpy.linalg.cond uses singular values for ±2 and the inverse for every other supported order. */
-export function conditionNumber(a: Matrix, order: NormOrder): number | SpreadsheetError {
+export function conditionNumber(matrix: Matrix, order: NormOrder): number | SpreadsheetError {
+  const a = normalized(matrix);
   if (typeof order === "number") {
     if (Math.abs(order) === 2) return spectralCondition(a, order);
     if (Math.abs(order) !== 1 && Math.abs(order) !== Number.POSITIVE_INFINITY) return VALUE_ERROR;
@@ -43,14 +49,18 @@ export function conditionNumber(a: Matrix, order: NormOrder): number | Spreadshe
 }
 
 /** Return an orthonormal basis perpendicular to the first rank right singular vectors. */
-function nullBasis(v: Matrix, rank: number): Matrix | SpreadsheetError {
+function nullBasis(v: Matrix, rank: number, resolved: number): Matrix | SpreadsheetError {
   if (rank === v.length) return CALC_ERROR;
   if (!fitsInSheet(v.length, v.length - rank)) return NUM_ERROR;
   if (rank === 0) return identity(v.length);
-  // Wide A has only thin V. Completing its retained columns by QR gives the same
-  // orthogonal complement as padding A with zero rows, without changing the SVD cutoff.
-  const basis = v.length === v[0]?.length ? v.map((row) => row.slice(rank)) : orthogonalComplement(v.map((row) => row.slice(0, rank)));
-  return transpose(transpose(basis).map(withLeadingPositive));
+  if (v.length === v[0]?.length) return v.map((row) => row.slice(rank));
+  // Wide A has only thin V. Keep resolved vectors discarded by rcond in
+  // singular-value order, then complete the remaining zero space by QR.
+  const columns = v.map((row) => row.slice(0, resolved));
+  const zeros = orthogonalComplement(columns);
+  if (rank === resolved) return zeros;
+  const { q } = qrFactorization(columns);
+  return q.map((row, i) => [...row.slice(rank), ...(zeros[i] ?? [])]);
 }
 
 /** scipy.linalg.orth and null_space retain singular values strictly above rcond·σmax. */
@@ -62,11 +72,14 @@ export function subspaceBasis(a: Matrix, space: "range" | "null", rcond?: number
     if (space === "range") return CALC_ERROR;
     return fitsInSheet(columns, columns) ? identity(columns) : NUM_ERROR;
   }
-  const svd = singularValueDecomposition(a);
+  const svd = singularValueDecomposition(normalized(a));
   if (isSpreadsheetErrorValue(svd)) return svd;
-  const threshold = cutoff * (svd.values[0] ?? 0);
+  // At or below this floor MSVD substitutes an arbitrary left vector.
+  const threshold = Math.max(cutoff, Number.EPSILON) * (svd.values[0] ?? 0);
   const rank = svd.values.filter((value) => value > threshold).length;
-  if (space === "null") return nullBasis(svd.v, rank);
-  // MSVD already turns each left vector by its own leading sign.
-  return rank === 0 ? CALC_ERROR : svd.u.map((row) => row.slice(0, rank));
+  if (space === "range" && rank === 0) return CALC_ERROR;
+  // Jacobi can skip tiny columns whose dot product is below its rounding floor.
+  const resolved = svd.values.filter((value) => value > Number.EPSILON * (svd.values[0] ?? 0)).length;
+  const basis = space === "null" ? nullBasis(svd.v, rank, resolved) : qrFactorization(svd.u.map((row) => row.slice(0, rank))).q;
+  return isSpreadsheetErrorValue(basis) ? basis : transpose(transpose(basis).map(withLeadingPositive));
 }

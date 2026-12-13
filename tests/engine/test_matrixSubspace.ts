@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { transpose } from "../../src/engine/functions/linear-algebra-math.ts";
+import { transpose, withLeadingPositive } from "../../src/engine/functions/linear-algebra-math.ts";
 import { identity, multiply, type Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { expectAll, formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
@@ -45,7 +45,7 @@ const projector = (a: Matrix): Matrix => product(a, transpose(a));
 const width = (a: Matrix): number => a[0]?.length ?? 0;
 const literal = (a: Matrix): string => "{" + a.map((row) => row.join(",")).join(";") + "}";
 
-function close(actual: Matrix, expected: Matrix, label: string): void {
+function close(actual: Matrix, expected: Matrix, label: string, tolerance = TOLERANCE): void {
   assert.deepEqual(
     actual.map((row) => row.length),
     expected.map((row) => row.length),
@@ -55,9 +55,22 @@ function close(actual: Matrix, expected: Matrix, label: string): void {
   expected.forEach((row, i) =>
     row.forEach((x, j) => {
       const y = actual[i]?.[j];
-      assert.ok(y !== undefined && Math.abs(x - y) <= scale * TOLERANCE, `${label} [${i},${j}] expected ${x}, got ${y}`);
+      assert.ok(y !== undefined && Math.abs(x - y) <= scale * tolerance, `${label} [${i},${j}] expected ${x}, got ${y}`);
     }),
   );
+}
+
+// The fixture's distinct flag covers only min(m,n) values. A wide matrix
+// also has n-m implicit zeros, whose SciPy vectors can rotate freely.
+// Check the signed completion independently via full MQR with zero padding.
+function checkNullCompletion(formula: string, actual: Matrix, target: Matrix): void {
+  const input = formula.slice(formula.indexOf("{"), formula.indexOf("}") + 1);
+  const v = spill(`=MSVD(${input},"V")`);
+  const rank = actual.length - width(actual);
+  const padded = v.map((row) => [...row.slice(0, rank), ...Array.from({ length: width(actual) }, () => 0)]);
+  const q = spill(`=MQR(${literal(padded)},"Q")`);
+  close(actual, transpose(transpose(q).slice(rank).map(withLeadingPositive)), formula);
+  close(projector(actual), target, formula);
 }
 
 function checkReference({ formula, expected, projector: target, distinct }: ReferenceCase): void {
@@ -70,7 +83,8 @@ function checkReference({ formula, expected, projector: target, distinct }: Refe
   if (!width(expected)) return assert.equal(formulaValue(formula), "#CALC!", formula);
   const actual = spill(formula);
   assert.equal(width(actual), width(expected), formula);
-  if (target && !(distinct && width(expected) === 1)) close(projector(actual), target, formula);
+  if (target && !distinct) close(projector(actual), target, formula);
+  else if (target && formula.startsWith("=MNULL(") && expected.length - formula.split(";").length > 1) checkNullCompletion(formula, actual, target);
   else close(actual, expected, formula);
 }
 
@@ -138,7 +152,69 @@ it("applies the sign rule and excludes singular values exactly on the cutoff", (
     ["=MORTH(1,1)", "#CALC!"],
     ["=MNULL(0)", 1],
     ["=MORTH(-1)", 1],
-    ["=MNULL({1,0;0,1E-16},0)", "#CALC!"],
+  ]);
+});
+
+it("orders signed range vectors by descending singular value", () => {
+  close(spill("=MORTH({3,0;0,1})"), identity(2), "diagonal");
+  close(spill("=MORTH({0,3;1,0})"), identity(2), "swapped inputs");
+  close(
+    spill("=MORTH({0,-1;-3,0})"),
+    [
+      [0, 1],
+      [1, 0],
+    ],
+    "largest first",
+  );
+});
+
+it("orthonormalizes tiny correlated columns retained by the default cutoff", () => {
+  const a = [
+    [1, 0, 0],
+    [0, 1e-15, 4e-17],
+    [0, 0, 1e-15],
+  ];
+  const q = spill(`=MORTH(${literal(a)})`);
+  // The trailing 2×2 shear has singular values hypot(d, h/2) ± h/2.
+  const mid = Math.hypot(1e-15, 2e-17);
+  const cutoff = Math.max(a.length, width(a)) * Number.EPSILON;
+  const rank = [1, mid + 2e-17, mid - 2e-17].filter((value) => value > cutoff).length;
+  assert.equal(width(q), rank);
+  close(product(transpose(q), q), identity(rank), "Qᵀ·Q", 1e-12);
+  if (rank === width(a)) close(product(projector(q), a), a, "Q·Qᵀ·A", 1e-12);
+});
+
+it("treats unresolved singular values as zero even with rcond 0", () => {
+  close(spill("=MORTH({1,0;0,0;0,1E-17},0)"), [[1], [0], [0]], "resolved range");
+  const n = spill("=MNULL({1,0,0;0,0,1E-17},0)");
+  assert.equal(width(n), 2);
+  close(
+    projector(n),
+    [
+      [0, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ],
+    "unresolved null space",
+  );
+  close(spill("=MNULL({1,0;0,1E-16},0)"), [[0], [1]], "below epsilon");
+  close(spill(`=MORTH({1,0;0,${Number.EPSILON}},0)`), [[1], [0]], "at epsilon");
+});
+
+it("keeps conditions and bases invariant at extreme scales", () => {
+  for (const x of ["1E308", "1E-308"]) {
+    assert.equal(formulaValue(`=MCOND({${x},${x},${x},${x}})`), 1);
+    checkReference({ formula: `=MCOND({${x},${x};0,${x}},1)`, expected: 4 });
+    close(spill(`=MORTH({${x};${x};${x};${x}})`), [[0.5], [0.5], [0.5], [0.5]], "scaled range");
+    close(spill(`=MNULL({${x},${x}})`), [[Math.SQRT1_2], [-Math.SQRT1_2]], "scaled null");
+  }
+});
+
+it("rejects oversized null bases for zero and rank-one inputs", () => {
+  // Even the smaller result has 1025 × 1024 cells, exceeding 1,048,576.
+  expectAll([
+    ["=MNULL(SEQUENCE(1,1025,0,0))", "#NUM!"],
+    ["=MNULL(SEQUENCE(1,1025))", "#NUM!"],
   ]);
 });
 
@@ -159,7 +235,7 @@ it("recovers the rank-one spaces of a floating-point outer product with rcond 1E
   assert.equal(width(n), nullity);
   close(
     product(a, n),
-    x.map(() => Array<number>(nullity).fill(0)),
+    x.map(() => Array.from({ length: nullity }, () => 0)),
     "A·N",
   );
   close(product(transpose(n), n), identity(nullity), "Nᵀ·N");
