@@ -61,6 +61,8 @@ const sortedBreaks = (points: number[], low: number, high: number): number[] =>
 /** P(range of k standard normals > w). */
 export function rangeUpperTail(w: number, k: number): number {
   if (w <= 0) return 1;
+  // A range past the largest number is never exceeded; integrating out to it would give NaN.
+  if (w === Number.POSITIVE_INFINITY) return 0;
   const peak = w / 2;
   const breaks = sortedBreaks(
     [-NORMAL_REACH / 2, 0, NORMAL_REACH / 2, peak - NORMAL_REACH / 2, peak, peak + NORMAL_REACH / 2],

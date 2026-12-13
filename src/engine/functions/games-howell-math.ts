@@ -23,18 +23,33 @@ interface GroupStatistics {
   error: number;
 }
 
-/** Summed at the group's own power-of-two scale, exactly, so that neither its size nor cancellation
- *  costs digits; the mean and its error, multiplied back, are as representable as the values. A group of
- *  one value repeated is that value with no error, which dividing its rounded sum would not give back. */
+/** The exact sum divided, then corrected by the exact remainder of the values less that many copies of
+ *  it: the mean to within a rounding, past 2^53 too. */
+function refinedMean(values: readonly number[]): number {
+  const rough = compensatedSum(values) / values.length;
+  const remainder = compensatedSum([...values, ...values.map(() => -rough)]);
+  return rough + remainder / values.length;
+}
+
+/** The mean of the values as they are, so that small ones beside cancelling large ones count; summed at
+ *  the group's power-of-two scale only where a running sum would pass the largest number. */
+function meanOf(values: readonly number[], exponent: number): number {
+  const plain = refinedMean(values);
+  return Number.isFinite(plain) ? plain : timesPowerOfTwo(refinedMean(scaledBy(values, exponent)), exponent);
+}
+
+/** The squared deviations summed exactly at the group's power-of-two scale, so that neither its size nor
+ *  its spread overflows; the error multiplied back is as representable as the values. A group of one value
+ *  repeated is that value with no error, which a rounded mean would not give back. */
 function groupStatistics(values: readonly number[]): GroupStatistics {
   const first = values[0] ?? 0;
   if (values.every((value) => value === first)) return { count: values.length, mean: first, error: 0 };
   const exponent = scaleExponent(values);
-  const scaled = scaledBy(values, exponent);
-  const mean = compensatedSum(scaled) / scaled.length;
-  const squares = compensatedSum(scaled.map((value) => (value - mean) ** 2));
+  const mean = meanOf(values, exponent);
+  const scaledMean = timesPowerOfTwo(mean, -exponent);
+  const squares = compensatedSum(scaledBy(values, exponent).map((value) => (value - scaledMean) ** 2));
   const error = Math.sqrt(squares / (values.length - 1) / values.length);
-  return { count: values.length, mean: timesPowerOfTwo(mean, exponent), error: timesPowerOfTwo(error, exponent) };
+  return { count: values.length, mean, error: timesPowerOfTwo(error, exponent) };
 }
 
 /** Welch's degrees of freedom from the two standard errors, each divided by the larger before squaring. */
@@ -44,18 +59,24 @@ function welchDegrees(first: GroupStatistics, second: GroupStatistics): number {
   return (w1 + w2) ** 2 / (w1 ** 2 / (first.count - 1) + w2 ** 2 / (second.count - 1));
 }
 
-/** diff, se, T, df and pval of one pair, T from the halves of the means and errors so that a difference or
- *  an error past the largest number (#NUM! in its cell) still divides. No error to divide by: #DIV/0! from
- *  T on. A T past the largest number is infinite, #NUM!, and its p 0. */
+/** T from the difference and error as they are, or, where either passes the largest number, from their
+ *  halves, so that it still divides. */
+function statistic(first: GroupStatistics, second: GroupStatistics, se: number): number {
+  const difference = first.mean - second.mean;
+  if (Number.isFinite(difference) && Number.isFinite(se)) return difference / se;
+  return (first.mean / 2 - second.mean / 2) / Math.hypot(first.error / 2, second.error / 2);
+}
+
+/** diff, se, T, df and pval of one pair; a difference or error past the largest number is #NUM! in its
+ *  cell. No error to divide by: #DIV/0! from T on. A T past the largest number is #NUM!, and its p 0. */
 function pairTest(first: GroupStatistics, second: GroupStatistics, groups: number): CellValue[] {
-  const halfDifference = first.mean / 2 - second.mean / 2;
-  const halfSe = Math.hypot(first.error / 2, second.error / 2);
-  const [difference, se] = [finiteOrNum(2 * halfDifference), finiteOrNum(2 * halfSe)];
-  if (!(halfSe > 0)) return [difference, se, DIV_ZERO_ERROR, DIV_ZERO_ERROR, DIV_ZERO_ERROR];
-  const t = halfDifference / halfSe;
+  const se = Math.hypot(first.error, second.error);
+  const cells = [finiteOrNum(first.mean - second.mean), finiteOrNum(se)];
+  if (!(se > 0)) return [...cells, DIV_ZERO_ERROR, DIV_ZERO_ERROR, DIV_ZERO_ERROR];
+  const t = statistic(first, second, se);
   const df = welchDegrees(first, second);
-  if (!Number.isFinite(t)) return [difference, se, NUM_ERROR, df, 0];
-  return [difference, se, t, df, studentizedRangeUpper(Math.SQRT2 * Math.abs(t), groups, df)];
+  if (!Number.isFinite(t)) return [...cells, NUM_ERROR, df, 0];
+  return [...cells, t, df, studentizedRangeUpper(Math.SQRT2 * Math.abs(t), groups, df)];
 }
 
 /** One row: groups i + 1 and j + 1, their means, then the pair's test. */

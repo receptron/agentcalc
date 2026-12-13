@@ -197,7 +197,37 @@ describe("the argument and error rules", () => {
       [-1e308, -1e308],
     ])[1];
     assert.equal(wide?.[4], "#NUM!");
+    // T near the largest number: the inner range passes it, and its tail is 0, not NaN. Relative only.
+    const largest = table("=GAMESHOWELL.TEST(A1:A2,B1:B2)", [
+      [1e307, 1e307],
+      [0, 2],
+    ])[1];
+    assert.ok(isClose(largest?.[8], (2 / Math.PI) * Math.atan(1e-307), 1e-12, 0), JSON.stringify(largest));
     assert.ok(isClose(wide?.[6], 9, 1e-12) && isClose(wide?.[8], (2 / Math.PI) * Math.atan(1 / 9), 1e-12), JSON.stringify(wide));
+  });
+
+  it("keeps a mean past 2^53, a small value beside large ones that cancel, and an error of the smallest numbers", () => {
+    const x = 2 ** 53 - 2;
+    // Both means are x exactly, though the sum 3x rounds: diff 0, se √(1/3), T 0, p 1.
+    const past = table("=GAMESHOWELL.TEST(A1:A3,B1:B2)", [
+      [x - 1, x + 1, x],
+      [x, x],
+    ])[1];
+    assert.deepEqual([past?.[2], past?.[3], past?.[4], past?.[6], past?.[8]], [x, x, 0, 0, 1]);
+    assert.ok(isClose(past?.[5], Math.sqrt(1 / 3), 1e-12), JSON.stringify(past));
+    const tiny = table("=GAMESHOWELL.TEST(A1:A3,B1:B2)", [
+      [1e300, -1e300, 3e-100],
+      [0, 0],
+    ])[1];
+    assert.ok(isClose(tiny?.[2], 1e-100, 1e-12, 0) && isClose(tiny?.[4], 1e-100, 1e-12, 0), JSON.stringify(tiny));
+    // Errors of the smallest number and 0: se is that number, T −2 at 1 degree of freedom, p = 2·atan(1/2)/π.
+    const m = Number.MIN_VALUE;
+    const smallest = table("=GAMESHOWELL.TEST(A1:A2,B1:B2)", [
+      [0, 2 * m],
+      [3 * m, 3 * m],
+    ])[1];
+    assert.deepEqual(smallest?.slice(4, 8), [-2 * m, m, -2, 1]);
+    assert.ok(isClose(smallest?.[8], (2 / Math.PI) * Math.atan(1 / 2), 1e-12), JSON.stringify(smallest));
   });
 
   it("gives a group of one value repeated no spread, whatever its sum rounds to", () => {
