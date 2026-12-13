@@ -161,6 +161,7 @@ import "./unit-convert";
 import "./bessel";
 import "./special-math";
 import "./number-theory";
+import "./number-theory-2";
 import "./complex";
 import "./fourier";
 import "./digital-filters";
