@@ -22,6 +22,7 @@ import "./glm";
 import "./curvefit";
 import "./autoreg";
 import "./model-metrics";
+import "./reliability";
 import "./power-analysis";
 import "./time-series";
 import "./ewm";
