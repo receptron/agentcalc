@@ -12,6 +12,9 @@ import { asWritten, isObject } from "./referenceTableCase.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 import { civilFromSerial, serialFromCivil, weekdayOfSerial } from "../../src/engine/serialCalendar.ts";
 import { LAST_SERIAL } from "../../src/engine/date-calendar.ts";
+import { dateRange } from "../../src/engine/dateRangeMath.ts";
+import { dateRangeFrequency, type Frequency } from "../../src/engine/dateRangeFrequency.ts";
+import type { SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
 const SEED = Number(process.env["DATE_RANGE_SEED"] ?? Date.now() % 1_000_000);
 const SECONDS_PER_DAY = 86400;
@@ -189,6 +192,35 @@ for (const [error, cases] of Object.entries(failures)) {
 it("rejects other aliases, whitespace, signs and zero multiples both ways", () => {
   for (const freq of ["", "H", "M", "Y", "me", "0D", "-1D", "+2D", " D", "D ", "ms", "W-XYZ", "QS-JAN", "1.5D", "C"]) {
     for (const pair of ["1,,1", ",2,1"]) assert.deepEqual(answer(`${pair},"${freq}"`), ["#VALUE!"], freq);
+  }
+});
+
+const LIMIT = 1_000_000;
+function frequency(alias: string): Frequency {
+  const parsed = dateRangeFrequency(alias);
+  assert.ok(parsed !== null, alias);
+  return parsed;
+}
+const nextWeekday = (day: number): number => (working(day + 1) ? day + 1 : nextWeekday(day + 1));
+const countOf = (answer: number[] | SpreadsheetError): number | string => (Array.isArray(answer) ? answer.length : answer.code);
+it("allows exactly 1,000,000 results by count and by bounds, and no more", () => {
+  const daily = frequency("D");
+  assert.equal(countOf(dateRange(1, undefined, LIMIT, daily, [])), LIMIT);
+  assert.equal(countOf(dateRange(1, LIMIT, undefined, daily, [])), LIMIT);
+  assert.equal(countOf(dateRange(1, LIMIT + 1, undefined, daily, [])), "#NUM!");
+  const business = frequency("B");
+  const weekdays = dateRange(JAN, undefined, LIMIT, business, []);
+  assert.ok(Array.isArray(weekdays));
+  const last = weekdays.at(-1) ?? 0;
+  assert.equal(countOf(dateRange(JAN, last, undefined, business, [])), LIMIT);
+  assert.equal(countOf(dateRange(JAN, nextWeekday(last), undefined, business, [])), "#NUM!");
+});
+it("rounds a start within half a millisecond after midnight to midnight", () => {
+  assert.deepEqual(answer('A1,A2,,"s"', [[46023.000000005784], [46023.00001157408]]), [46023, 46023 + 1 / SECONDS_PER_DAY]);
+});
+it("treats a referenced empty text as text, not as a missing argument", () => {
+  for (const args of ["46023,A1,2", "A1,46024,2", "46023,,A1", "46023,,2,A1"]) {
+    assert.deepEqual(answer(args, [['=""']]), ["#VALUE!"], args);
   }
 });
 

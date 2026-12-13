@@ -14,7 +14,11 @@ const DAYS_PER_WEEK = 7;
 const MONTHS_PER_YEAR = 12;
 const MILLISECONDS_PER_SECOND = 1000;
 const MILLISECONDS_PER_DAY = SECONDS_PER_DAY * MILLISECONDS_PER_SECOND;
-const millisecondsOf = (serial: number): number => Math.round(serial * MILLISECONDS_PER_DAY);
+// Only the fraction is rounded: scaling the whole serial can carry a sub-millisecond remainder past one half.
+const millisecondsOf = (serial: number): number => {
+  const day = Math.floor(serial);
+  return day * MILLISECONDS_PER_DAY + Math.round((serial - day) * MILLISECONDS_PER_DAY);
+};
 const wholeDay = (milliseconds: number): number => Math.floor(milliseconds / MILLISECONDS_PER_DAY);
 const inCalendar = (serial: number): boolean => serial >= 1 && serial < LAST_SERIAL + 1;
 const weekday = (day: number): boolean => !SATURDAY_AND_SUNDAY.has(weekdayOfSerial(day));
