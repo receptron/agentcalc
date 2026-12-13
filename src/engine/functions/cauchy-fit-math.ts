@@ -12,8 +12,8 @@ import { ascend, newtonStep, type Pair } from "./newton-ascent-math";
 import { numpySum } from "./numpy-sum";
 
 const [LOWER_QUARTILE, MEDIAN, UPPER_QUARTILE] = [0.25, 0.5, 0.75];
-/** Fewer copies than this are not a tie: two distinct values are each half of a sample of two. */
-const SMALLEST_TIE = 2;
+/** Two distinct values in equal shares: the likelihood peaks on a circle of maxima, not on a spike. */
+const EVEN_PAIR = 2;
 
 /** n log σ − Σ log(σ² + r²), r = x − μ: the log-likelihood less a constant; −∞ for σ ≤ 0. */
 const logLikelihood =
@@ -58,16 +58,19 @@ function heldFit(values: number[], loc: number): FamilyParameters | null {
   return scale === null ? null : { shapes: [], loc, scale };
 }
 
-/** The most copies of one value in the sample. */
-function largestTie(values: number[]): number {
-  const counts = values.reduce((tally, x) => tally.set(x, (tally.get(x) ?? 0) + 1), new Map<number, number>());
-  return Math.max(0, ...counts.values());
+/** How many copies of each distinct value the sample holds. */
+const copiesOf = (values: number[]): number[] => [...values.reduce((tally, x) => tally.set(x, (tally.get(x) ?? 0) + 1), new Map<number, number>()).values()];
+
+/** Free loc: a value holding half or more, unless the sample is two values in equal shares. */
+function freeTiedHalf(values: number[]): boolean {
+  const copies = copiesOf(values);
+  const evenPair = copies.length === EVEN_PAIR && copies[0] === copies[1];
+  return 2 * Math.max(...copies) >= values.length && !evenPair;
 }
 
 // No maximum with half tied (Copas 1975); a count, as t's SPIKE_SHARE scale threshold misses exactly half.
 export function tiedHalf(values: number[], loc: number | null): boolean {
-  const tied = loc === null ? largestTie(values) : values.filter((x) => x === loc).length;
-  return 2 * tied >= values.length && (loc !== null || tied >= SMALLEST_TIE);
+  return loc === null ? freeTiedHalf(values) : 2 * values.filter((x) => x === loc).length >= values.length;
 }
 
 export const cauchyFit = (values: number[], loc: number | null): FamilyParameters | null =>

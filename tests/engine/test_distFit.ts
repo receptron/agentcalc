@@ -292,6 +292,16 @@ describe("cauchy with half or more of the values tied", () => {
   it("counts a tie of half or more, at loc when it is held", () => {
     assert.ok(tiedHalf([11.4, 1.2, 11.4], null) && tiedHalf([1, 1, 3, 7], null) && tiedHalf(halfTied, null) && tiedHalf(halfTied, 2));
     assert.ok(!tiedHalf(oneFewer, null) && !tiedHalf(oneFewer, 2) && !tiedHalf(halfTied, 5) && !tiedHalf([1, 2], null) && !tiedHalf([], null));
+    assert.ok(!tiedHalf([0, 0, 1, 1], null) && !tiedHalf([0, 0, 0, 1, 1, 1], null) && tiedHalf([0, 0, 1, 1], 0) && tiedHalf([0, 0, 0, 1], null));
+  });
+
+  it("fits two values in equal shares on scipy's circle of maxima, and is #NUM! with loc held on one", () => {
+    // scipy 1.18.1: cauchy.fit([0, 0, 1, 1]) = (0.5, 0.5); every point of that circle has this loglik.
+    const CIRCLE_LOGLIK = -4.5789195433976;
+    const fit = fitDistribution([0, 0, 1, 1], "cauchy", null);
+    assert.ok("parameters" in fit, String(fit));
+    assert.ok(fit.logLikelihood >= CIRCLE_LOGLIK - 1e-12 * Math.abs(CIRCLE_LOGLIK), `loglik ${fit.logLikelihood}`);
+    assert.equal(fitDistribution([0, 0, 1, 1], "cauchy", 0), NUM_ERROR);
   });
 
   it("is #NUM! at exactly half tied, free and with loc held on the tie", () => {
