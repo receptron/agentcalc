@@ -203,6 +203,12 @@ describe("the argument and error rules", () => {
       [0, 2],
     ])[1];
     assert.ok(isClose(largest?.[8], (2 / Math.PI) * Math.atan(1e-307), 1e-12, 0), JSON.stringify(largest));
+    // √2·T passes the largest number though T does not.
+    const rootTwo = table("=GAMESHOWELL.TEST(A1:A2,B1:B2)", [
+      [1.5e308, 1.5e308],
+      [0, 2],
+    ])[1];
+    assert.ok(isClose(rootTwo?.[8], (2 / Math.PI) * Math.atan(1 / 1.5e308), 1e-12, 0), JSON.stringify(rootTwo));
     assert.ok(isClose(wide?.[6], 9, 1e-12) && isClose(wide?.[8], (2 / Math.PI) * Math.atan(1 / 9), 1e-12), JSON.stringify(wide));
   });
 
@@ -228,6 +234,31 @@ describe("the argument and error rules", () => {
     ])[1];
     assert.deepEqual(smallest?.slice(4, 8), [-2 * m, m, -2, 1]);
     assert.ok(isClose(smallest?.[8], (2 / Math.PI) * Math.atan(1 / 2), 1e-12), JSON.stringify(smallest));
+  });
+
+  it("keeps a small mean past sums that overflow, a spread a rounded mean would inflate, and an error below the smallest number", () => {
+    const cancelling = table("=GAMESHOWELL.TEST(A1:A5,B1:B2)", [
+      [1e308, 1e308, -1e308, -1e308, 5e-100],
+      [0, 0],
+    ])[1];
+    assert.ok(isClose(cancelling?.[2], 1e-100, 1e-12, 0) && isClose(cancelling?.[5], 1e308 / Math.sqrt(5), 1e-12), JSON.stringify(cancelling));
+    // [2^52, 2^52 + 1]: the mean 2^52 + 0.5 rounds, the deviations are still ±0.5, so se = 0.5.
+    const x = 2 ** 52;
+    const rounded = table("=GAMESHOWELL.TEST(A1:A2,B1:B2)", [
+      [x, x + 1],
+      [x, x],
+    ])[1];
+    assert.ok(isClose(rounded?.[5], 0.5, 1e-12) && isClose(rounded?.[7], 1, 1e-12), JSON.stringify(rounded));
+    // se = MIN_VALUE/√10 rounds to 0 where shown, but T = −√10 at 4 degrees of freedom.
+    const m = Number.MIN_VALUE;
+    const below = table("=GAMESHOWELL.TEST(A1:A5,B1:B2)", [
+      [-m, 0, 0, 0, m],
+      [m, m],
+    ])[1];
+    assert.ok(isClose(below?.[6], -Math.sqrt(10), 1e-12) && isClose(below?.[7], 4, 1e-12), JSON.stringify(below));
+    // Student's two-sided p at 4 degrees of freedom: 1 − x(1 + (1 − x²)/2), x = t/√(t² + 4) = √(10/14).
+    const share = Math.sqrt(10 / 14);
+    assert.ok(isClose(below?.[8], 1 - share * (1 + (1 - share * share) / 2), 1e-9), JSON.stringify(below));
   });
 
   it("gives a group of one value repeated no spread, whatever its sum rounds to", () => {

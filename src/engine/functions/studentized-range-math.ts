@@ -89,11 +89,11 @@ function scaleDensity(s: number, df: number): number {
   return Math.exp(Math.LN2 + stirlingRest(h) + h * logShape(s) - Math.log(s));
 }
 
-/** Where s's density and the range's tail at q·s meet: around s's mode, and toward 0 for a large q. */
-function scaleBreaks(q: number, df: number): number[] {
+/** Where s's density and the range's tail at q·s meet, given q/√2: around s's mode, and toward 0 for a large q. */
+function scaleBreaks(halfRange: number, df: number): number[] {
   const mode = Math.sqrt(Math.max(0, df - 1) / df);
   const spread = 1 / Math.sqrt(2 * df);
-  const product = Math.sqrt(Math.max(0.5, df - 1)) / Math.hypot(Math.sqrt(df), q / Math.SQRT2);
+  const product = Math.sqrt(Math.max(0.5, df - 1)) / Math.hypot(Math.sqrt(df), halfRange);
   const points = [
     ...SCALE_SPREADS.map((count) => mode + count * spread),
     ...SMALL_SCALE_SHARES.map((share) => share * mode),
@@ -102,11 +102,22 @@ function scaleBreaks(q: number, df: number): number[] {
   return sortedBreaks(points, 0, mode + (SCALE_SPREADS.at(-1) ?? 0) * spread);
 }
 
+/** ∫ s's density × the range's tail at rangeAt(s), over the breaks for q/√2 = halfRange. */
+function tailOver(rangeAt: (s: number) => number, halfRange: number, k: number, df: number): number {
+  const tail = integrate((s) => scaleDensity(s, df) * rangeUpperTail(rangeAt(s), k), scaleBreaks(halfRange, df), OUTER_RELATIVE_ERROR);
+  return Math.min(1, Math.max(0, tail));
+}
+
 /** P(Q > q) for the studentized range of k groups with ν degrees of freedom. */
 export function studentizedRangeUpper(q: number, k: number, df: number): number {
   if (q <= 0) return 1;
-  const tail = integrate((s) => scaleDensity(s, df) * rangeUpperTail(q * s, k), scaleBreaks(q, df), OUTER_RELATIVE_ERROR);
-  return Math.min(1, Math.max(0, tail));
+  return tailOver((s) => q * s, q / Math.SQRT2, k, df);
+}
+
+/** P(Q > √2·t), never forming √2·t, which passes the largest number for a t that does not. */
+export function studentizedRangeUpperAtRootTwo(t: number, k: number, df: number): number {
+  if (t <= 0) return 1;
+  return tailOver((s) => Math.SQRT2 * (t * s), t, k, df);
 }
 
 interface Point {
