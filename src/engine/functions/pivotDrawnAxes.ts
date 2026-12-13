@@ -56,9 +56,27 @@ export interface DrawnPivot {
   headerRows: number;
   rows: DrawnNode[];
   columns: DrawnNode[];
-  /** The names of the row fields, then those of the column fields, as the headers spell them. */
+  /** The names of the row fields, then those of the column fields, as the headers spell them (null when not drawn). */
   rowNames: CellValue[];
-  columnNames: CellValue[];
+  columnNames: CellValue[] | null;
+}
+
+/** PIVOTBY over no rows folds its column key rows away: one header row, the names row and the grand total row, one column node wide. */
+const FOLDED_EMPTY_HEADER_ROWS = 2;
+const FOLDED_EMPTY_HEIGHT = FOLDED_EMPTY_HEADER_ROWS + 1;
+
+const isFoldedEmpty = (table: CellArray, shape: DrawnShape): boolean =>
+  shape.columnFields > 0 && shape.valueFields >= 1 && table.length === FOLDED_EMPTY_HEIGHT && (table[0]?.length ?? 0) === shape.rowFields + shape.valueFields;
+
+/** An empty PIVOTBY read back: its only cells are grand totals, and it draws no column field names. */
+function foldedEmptyPivot(table: CellArray, shape: DrawnShape): DrawnPivot {
+  return {
+    headerRows: FOLDED_EMPTY_HEADER_ROWS,
+    rows: [GRAND_TOTAL],
+    columns: [GRAND_TOTAL],
+    rowNames: (table[FOLDED_EMPTY_HEADER_ROWS - 1] ?? []).slice(0, shape.rowFields),
+    columnNames: null,
+  };
 }
 
 /** How many rows sit above the body: the names row alone, or the column field row, the column key rows and the names row. */
@@ -85,6 +103,7 @@ const columnFieldNames = (table: CellArray, shape: DrawnShape): CellValue[] =>
 
 /** `table` read back as a pivot of `shape`, or null when its size does not fit one. */
 export function drawnPivot(table: CellArray, shape: DrawnShape): DrawnPivot | null {
+  if (isFoldedEmpty(table, shape)) return foldedEmptyPivot(table, shape);
   const headerRows = headerRowCount(shape);
   if (table.length <= headerRows || !fitsShape(table[0]?.length ?? 0, shape)) return null;
   const columnNodes = shape.columnFields === 0 ? [GRAND_TOTAL] : drawnAxisNodes(columnKeys(table, shape), shape.columnFields);

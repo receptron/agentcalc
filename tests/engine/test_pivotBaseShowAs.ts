@@ -97,6 +97,22 @@ describe("drawnPivot", () => {
     );
     assert.equal(pivot?.headerRows, 3);
   });
+
+  it("reads PIVOTBY over no rows, its column key rows folded away, as grand totals with no column field names", () => {
+    const table: CellValue[][] = [
+      ["#N/A", "#N/A"],
+      ["Region", "Sales"],
+      ["Total", ""],
+    ];
+    assert.deepEqual(drawnPivot(table, { rowFields: 1, columnFields: 1, valueFields: 1 }), {
+      headerRows: 2,
+      rows: [{ level: 0, key: [] }],
+      columns: [{ level: 0, key: [] }],
+      rowNames: ["Region"],
+      columnNames: null,
+    });
+    assert.equal(drawnPivot(table.slice(0, 2), { rowFields: 1, columnFields: 1, valueFields: 1 }), null);
+  });
 });
 
 const leaves = (items: readonly CellValue[]): { level: number; key: CellValue[] }[] => [

@@ -18,11 +18,15 @@ export interface ShowAsRequest {
   item: BaseItemChoice | null;
 }
 
-/** The axis the base field is on and its level there (1 the outermost), or null when no field has that name. */
+/**
+ * The axis the base field is on and its level there (1 the outermost), or null when no field has that name.
+ * A pivot that draws no column field names holds only grand totals, blank whichever column field is named.
+ */
 function baseFieldOf(pivot: DrawnPivot, field: CellValue): { onRows: boolean; level: number } | null {
   const named = (names: readonly CellValue[]): number => names.findIndex((name) => cellIdentity(name) === cellIdentity(field));
   const row = named(pivot.rowNames);
   if (row >= 0) return { onRows: true, level: row + 1 };
+  if (pivot.columnNames === null) return { onRows: false, level: 1 };
   const column = named(pivot.columnNames);
   return column >= 0 ? { onRows: false, level: column + 1 } : null;
 }

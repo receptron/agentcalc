@@ -139,6 +139,17 @@ describe("PIVOTSHOWAS", () => {
 });
 
 describe("PIVOTSHOWAS arguments", () => {
+  it("keeps PIVOTBY's headers over no rows and blanks its grand total, the base a row or a column field", () => {
+    const headerOnly = [["R", "C", "V"]];
+    const empty = "PIVOTBY(A1:A1,B1:B1,C1:C1,SUM,3,1,,1)";
+    ["R", "C"].forEach((field) =>
+      assert.deepEqual(spilledBeside(`=PIVOTSHOWAS(${empty},1,1,1,1,"runningTotalIn","${field}")`, headerOnly).slice(1), [
+        ["R", "V"],
+        ["合計", ""],
+      ]),
+    );
+  });
+
   it("takes a base item that is the same cell before one that is a number's text", () => {
     const rows = [
       ["K", "V"],
