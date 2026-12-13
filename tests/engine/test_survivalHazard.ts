@@ -128,6 +128,12 @@ describe("RMST's arithmetic and argument order", () => {
     assert.deepEqual(spilledBeside("=RMST(C1:C2,B1:B2,1/0)", failing), [["#N/A"]]);
     assert.deepEqual(spilledBeside("=RMST(A1:A2,C1:C2,1/0)", failing), [["#N/A"]]);
     assert.deepEqual(spilledBeside("=RMST(A1:A2,B1:B2,-1,1/0)", failing), [["#NUM!"]]);
+    const dividing: StoredCellValue[][] = [
+      [1, 1],
+      ["=1/0", 1],
+    ];
+    assert.deepEqual(spilledBeside("=RMST(A1:A2,B1,3)", dividing), [["#N/A"]]);
+    assert.deepEqual(spilledBeside("=RMST(A1:A2,B1:B2,3)", dividing), [["#DIV/0!"]]);
     const leftOut: StoredCellValue[][] = [
       [1, 1, "a"],
       [-1, 1, ""],
