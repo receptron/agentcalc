@@ -11,7 +11,8 @@ yarn format:check && yarn lint && yarn typecheck && yarn build && yarn test
 - `yarn lint` covers `src` and `scripts`. The ever-better gate (`npx ever-better@1.1.0 check`, run by
   `.github/workflows/ever-better.yml`) lints the whole repository, `tests/` included, against the ceiling in
   `eslint-suppressions.json`.
-- `mcp/` is its own package with its own `yarn.lock`, eslint config and scripts; run its gate from `mcp/`.
+- `mcp/` is its own package with its own `yarn.lock`, eslint config and scripts; run its gate from `mcp/`. Its eslint
+  config carries the same rule tier as the root one, because the root gate lints `mcp/` through it.
 
 ## Tests
 
