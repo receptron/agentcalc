@@ -142,11 +142,15 @@ describe("PLS against scikit-learn's PLSRegression", () => {
     PLS_CASES.forEach(expectPlsCase);
   });
 
-  it("covers one and several Y columns, one and several components, and rows left out", () => {
+  it("covers one and several Y columns, one and several components, rows left out and a constant first Y column", () => {
     assert.ok(PLS_CASES.some((reference) => yWidthOf(reference) === 1));
     assert.ok(PLS_CASES.some((reference) => yWidthOf(reference) > 1 && reference.count > 1));
     assert.ok(PLS_CASES.some((reference) => reference.count === 1));
     assert.ok(PLS_CASES.some((reference) => reference.kept.length < reference.x.length));
+    assert.ok(
+      PLS_CASES.some(({ y }) => y.every((row) => row[0] === y[0]?.[0])),
+      "a constant first Y column",
+    );
   });
 });
 

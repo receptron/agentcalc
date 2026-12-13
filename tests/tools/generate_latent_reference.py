@@ -130,6 +130,29 @@ def drawn(make, wanted):
     return cases
 
 
-cases = drawn(pls_case, PLS_CASES) + drawn(mds_case, MDS_CASES)
+def constant_first_target_case():
+    """Y's first column constant: scikit-learn starts the power method from the first column not all near 0."""
+    x = np.array([[1, 2], [2, 1], [3, 4], [4, 3], [5, 7], [6, 5]], dtype=float)
+    y = np.column_stack([np.full(6, 3.0), [1.5, 2.2, 3.9, 3.1, 6.2, 5.4], [0.3, -1.1, 0.8, 2.6, -0.4, 1.9]])
+    model = pls_fit(x, y, 2)
+    kept = list(range(6))
+    return {
+        "kind": "pls",
+        "x": as_cells(x),
+        "y": as_cells(y),
+        "kept": kept,
+        "count": 2,
+        "coefficients": model.coef_.T.tolist(),
+        "intercept": model.predict(np.zeros((1, 2))).reshape(-1).tolist(),
+        "predictions": model.predict(x).tolist(),
+        "xScores": model.x_scores_.tolist(),
+        "yScores": model.y_scores_.tolist(),
+        "xWeights": model.x_weights_.tolist(),
+        "xLoadings": model.x_loadings_.tolist(),
+        "yLoadings": model.y_loadings_.tolist(),
+    }
+
+
+cases = drawn(pls_case, PLS_CASES) + [constant_first_target_case()] + drawn(mds_case, MDS_CASES)
 OUT.write_text(json.dumps({"cases": cases}, indent=1) + "\n")
 print(f"wrote {len(cases)} cases to {OUT}")
