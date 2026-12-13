@@ -8,7 +8,7 @@ Maintained by [ever-better](https://github.com/isamu/ever-better). Numbers are r
 
 - Phase: **drain**
 - Frozen: 2026-12-13T11:28:45.014Z
-- Open violations: **241**
+- Open violations: **238**
 - Rules improved since the ceiling: **0**
 - Everything is at or below its ceiling.
 
@@ -19,8 +19,8 @@ Top to bottom. An unattended run works this list and nothing else.
 - [ ] **P0 diagnose** — not yet run
 - [ ] **P1 bootstrap** — nothing missing
 - [x] **P2 freeze** — frozen 2026-12-13T11:28:45.014Z
-- [ ] **P3 drain** — 241 violations across 4 rules
-  - [ ] `complexity` — 4 left
+- [ ] **P3 drain** — 238 violations across 4 rules
+  - [ ] `complexity` — 1 left
   - [ ] `@typescript-eslint/no-base-to-string` — 23 left
   - [ ] `@typescript-eslint/no-misused-promises` — 72 left
   - [ ] `max-lines-per-function` — 142 left
@@ -32,6 +32,7 @@ Top to bottom. An unattended run works this list and nothing else.
 Refactors left undone, with the commit each was seen at. Re-check before acting on an old one.
 
 - [ ] noUncheckedIndexedAccess (54 type errors) and exactOptionalPropertyTypes (17) left off; each is a task, enable one at a time  _(2026-12-13, 8ffb0805)_
+- [ ] `complexity` — evaluateNamed in src/engine/evaluator.ts is complexity 89; splitting it is its own design task  _(2026-12-13, 7abcaf01)_
 
 ## Ratchet
 
@@ -42,7 +43,7 @@ Ceiling is the count at the last freeze. It may fall and must never rise.
 | `max-lines-per-function` | 142 | 142 | 0 | draining |
 | `@typescript-eslint/no-misused-promises` | 72 | 72 | 0 | draining |
 | `@typescript-eslint/no-base-to-string` | 23 | 23 | 0 | draining |
-| `complexity` | 4 | 4 | 0 | draining |
+| `complexity` | 1 | 1 | 0 | draining |
 
 ## Other counters
 
@@ -58,6 +59,8 @@ Nothing outstanding.
 
 | Date | Commit | Kind | Rule | What |
 | --- | --- | --- | --- | --- |
+| 2026-12-13 | 7abcaf01 | deferred | complexity | evaluateNamed in src/engine/evaluator.ts is complexity 89; splitting it is its own design task |
+| 2026-12-13 | 6410206d | drained | complexity | 3 of 4: getRawValue/readText, partition/skipEqualToPivot, withJavaScriptSyntax/consumedLength; 0 mismatches against the old modules over generated inputs, harness mutation-checked |
 | 2026-12-13 | bb13e15b | drained | max-params | 3 violations: geodesic omegaDifference takes the Pair, largeShapeBeta addOrder takes ShapeTerms, runTest's context+tolerance an options object; 0 mismatches over 60k generated inputs per module, test:functions output identical |
 | 2026-12-13 | e255f7a4 | drained | max-depth | 2 violations, both in the fixture runner's first-differences scan; moved verbatim into firstDifferences.ts with a test; differential check over generated grids found no mismatch |
 | 2026-12-13 | 4e707b68 | drained | @typescript-eslint/consistent-type-definitions | 2 violations, both object shapes in tests; eslint --fix; emitted JS identical |
