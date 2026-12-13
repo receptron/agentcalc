@@ -8,28 +8,24 @@ import { functionRegistry, type FunctionContext, type FunctionHandler } from "..
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { nelsonAalen } from "./nelson-aalen-math";
-import { cohortOf, filledRows, type Cohort } from "./survival-subjects";
+import { cohortOf, filledRows, firstError } from "./survival-subjects";
 import { columnArg } from "./survival";
 import { hazardTable, restrictedMeanAnswer } from "./survival-table-math";
 import { booleanArg, isLeftOut, numberArg, type Read } from "./table-args";
 
-const [DURATIONS_AT, EVENTS_AT] = [0, 1];
+const [DURATIONS_AT, EVENTS_AT, GROUPS_AT] = [0, 1, 3];
 
-/** The columns of durations, events and (when `groupsAt` is given) groups, has_header at `headerAt`. */
-function columnsArg(args: string[], context: FunctionContext, headerAt: number, groupsAt?: number): Read<CellValue[][]> {
+/** A reader of the column arguments, has_header at `headerAt` read first, as KAPLANMEIER reads it. */
+function columnReader(args: string[], context: FunctionContext, headerAt: number): Read<(at: number) => CellValue[]> {
   const hasHeader = booleanArg(args, context, headerAt);
-  if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const at = groupsAt === undefined || isLeftOut(args, groupsAt) ? [DURATIONS_AT, EVENTS_AT] : [DURATIONS_AT, EVENTS_AT, groupsAt];
-  return at.map((index) => columnArg(args, context, index, hasHeader));
+  return isSpreadsheetErrorValue(hasHeader) ? hasHeader : (at: number) => columnArg(args, context, at, hasHeader);
 }
-
-const cohortOfColumns = ([durations = [], events = [], groups]: CellValue[][]): Read<Cohort> => cohortOf(durations, events, groups);
 
 // NELSONAALEN(durations, events, [has_header], [smoothing])
 const nelsonAalenHandler: FunctionHandler = (args, context) => {
-  const columns = columnsArg(args, context, 2);
-  if (isSpreadsheetErrorValue(columns)) return columns;
-  const cohort = cohortOfColumns(columns);
+  const column = columnReader(args, context, 2);
+  if (isSpreadsheetErrorValue(column)) return column;
+  const cohort = cohortOf(column(DURATIONS_AT), column(EVENTS_AT));
   if (isSpreadsheetErrorValue(cohort)) return cohort;
   const smoothed = booleanArg(args, context, 3, true);
   return isSpreadsheetErrorValue(smoothed) ? smoothed : hazardTable(nelsonAalen(cohort.subjects, smoothed));
@@ -37,16 +33,18 @@ const nelsonAalenHandler: FunctionHandler = (args, context) => {
 
 // RMST(durations, events, horizon, [groups], [has_header])
 const restrictedMeanHandler: FunctionHandler = (args, context) => {
-  const columns = columnsArg(args, context, 4, 3);
-  if (isSpreadsheetErrorValue(columns)) return columns;
-  const ungrouped = cohortOfColumns(columns.slice(0, 2));
-  if (isSpreadsheetErrorValue(ungrouped)) return ungrouped;
+  const column = columnReader(args, context, 4);
+  if (isSpreadsheetErrorValue(column)) return column;
+  const [durations, events] = [column(DURATIONS_AT), column(EVENTS_AT)];
+  const failed = firstError([durations, events]);
+  if (failed) return failed;
   const horizon = numberArg(args, context, 2);
   if (isSpreadsheetErrorValue(horizon)) return horizon;
-  const cohort = columns.length < 3 ? ungrouped : cohortOfColumns(columns);
+  const groups = isLeftOut(args, GROUPS_AT) ? undefined : column(GROUPS_AT);
+  const cohort = cohortOf(durations, events, groups);
   if (isSpreadsheetErrorValue(cohort)) return cohort;
-  const rows = filledRows(columns);
-  const labels = isSpreadsheetErrorValue(rows) || columns.length < 3 ? undefined : rows.map((row) => row[2] ?? "");
+  const rows = groups ? filledRows([durations, events, groups]) : undefined;
+  const labels = rows && !isSpreadsheetErrorValue(rows) ? rows.map((row) => row[2] ?? "") : undefined;
   return restrictedMeanAnswer(cohort, horizon, labels);
 };
 

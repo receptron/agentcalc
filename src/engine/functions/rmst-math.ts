@@ -39,6 +39,6 @@ function masses(pieces: readonly Piece[]): { at: number; mass: number }[] {
 export function restrictedMean(subjects: readonly Subject[], horizon: number): RestrictedMean {
   const pieces = piecesUpTo(subjects, horizon);
   const rmst = pieces.reduce((total, { from, to, survival }) => total + survival * (to - from), 0);
-  const variance = masses(pieces).reduce((total, { at, mass }) => total + mass * (at - rmst) ** 2, 0);
+  const variance = masses(pieces).reduce((total, { at, mass }) => total + mass * (at - rmst) * (at - rmst), 0);
   return { rmst, variance };
 }
