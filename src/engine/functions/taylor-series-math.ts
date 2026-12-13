@@ -104,27 +104,39 @@ const sechSquared = (x: number): number => {
   return (4 * decay) / (1 + decay) ** 2;
 };
 
+const logSechSquared = (x: number): number => Math.log(4) - 2 * Math.abs(x) - 2 * Math.log1p(Math.exp(-2 * Math.abs(x)));
+
 const SMALLEST_NORMAL = 2 ** -1022;
 
-/**
- * Whether, with sech²(a₀) below double range, every coefficient past the start is too: Cauchy's estimate on
- * tanh − ±1 = ∓2e^{−2a}/(1 + e^{−2a}) over the disc of radius 1/A, A = max |a_j|^{1/j}, bounds |t_k| by
- * 4·e^{−2|a₀| + 2m}·A^k for m coefficients kept past the start.
- */
-const negligibleBeyondStart = (a: Series): boolean => {
-  const kept = a.length - 1;
-  const reach = Math.max(0, ...a.slice(1).map((coefficient, i) => Math.abs(coefficient) ** (1 / (i + 1))));
-  const logBound = (k: number): number => Math.log(4) - 2 * Math.abs(at(a, 0)) + 2 * kept + k * Math.log(reach);
-  return reach === 0 || indices(kept).every((i) => logBound(i + 1) < Math.log(SMALLEST_NORMAL));
+/** c·s^j as sign·e^(ln|c| + j·ln s), finite where s^j alone would overflow or underflow; never −0. */
+const scaledCoefficient = (coefficient: number, j: number, logScale: number): number => {
+  const magnitude = coefficient === 0 ? 0 : Math.exp(Math.log(Math.abs(coefficient)) + j * logScale);
+  return magnitude === 0 ? 0 : Math.sign(coefficient) * magnitude;
 };
 
 /**
- * tanh(a) by t′ = u·a′ with u = 1 − t²: t_k = Σ (j/k) a_j u_{k−j}; finite wherever tanh is, unlike sinh/cosh.
- * null where sech²(a₀) underflows but the coefficients it scales may not.
+ * tanh's series once sech²(a₀) is below double range: t_k = sech²(a₀)·τ_k, where τ runs the recurrence with
+ * u₀ = 1 and without the products of two t_k (sech⁴, below range too), in x scaled by A = max |a_j|^{1/j} so
+ * τ stays in range; t_k is then formed in logs.
  */
-export function tanhSeries(a: Series): Series | null {
+function saturatedTanhSeries(a: Series): Series {
+  const sign = Math.sign(at(a, 0));
+  const reach = Math.max(0, ...a.slice(1).map((coefficient, i) => Math.abs(coefficient) ** (1 / (i + 1))));
+  if (reach === 0) return a.map((_, k) => (k === 0 ? sign : 0));
+  const logReach = Math.log(reach);
+  const scaled = a.map((coefficient, j) => scaledCoefficient(coefficient, j, -logReach));
+  const tau = indices(a.length).reduce<number[]>((sofar, k) => {
+    const u = (m: number): number => (m === 0 ? 1 : -2 * sign * at(sofar, m));
+    return [...sofar, k === 0 ? 0 : sum(1, k, (j) => at(scaled, j) * u(k - j) * (j / k))];
+  }, []);
+  const logSlope = logSechSquared(at(a, 0));
+  return tau.map((value, k) => (k === 0 ? sign : scaledCoefficient(value, k, logSlope / k + logReach)));
+}
+
+/** tanh(a) by t′ = u·a′ with u = 1 − t²: t_k = Σ (j/k) a_j u_{k−j}; finite wherever tanh is, unlike sinh/cosh. */
+export function tanhSeries(a: Series): Series {
   const startSlope = sechSquared(at(a, 0));
-  if (startSlope < SMALLEST_NORMAL && !negligibleBeyondStart(a)) return null;
+  if (startSlope < SMALLEST_NORMAL) return saturatedTanhSeries(a);
   return indices(a.length).reduce<number[]>((tanh, k) => {
     if (k === 0) return [Math.tanh(at(a, 0))];
     const u = (m: number): number => (m === 0 ? startSlope : -sum(0, m, (i) => at(tanh, i) * at(tanh, m - i)));
