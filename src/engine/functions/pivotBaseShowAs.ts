@@ -90,9 +90,12 @@ const added = (total: CellValue, value: CellValue): CellValue => {
   return typeof total === "number" && typeof value === "number" ? finiteOr(total + value) : total;
 };
 
-/** The running total of the line's items up to the cell's own, in order: blank when its own value is. */
+/** Whether a cell holds a value to show against: a number or an error, not a blank or text. */
+const holdsValue = (cell: CellValue): boolean => typeof cell === "number" || isSpreadsheetErrorValue(cell);
+
+/** The running total of the line's items up to the cell's own, in order: blank when its own cell holds no value, even after an error. */
 function runningTotal(line: CellLine, own: CellValue, cells: readonly (readonly CellValue[])[], other: number): CellValue {
-  if (typeof own !== "number" && !isSpreadsheetErrorValue(own)) return BLANK;
+  if (!holdsValue(own)) return BLANK;
   return line.items.slice(0, line.place + 1).reduce<CellValue>((total, item) => added(total, valueAt(line, item, cells, other)), 0);
 }
 
@@ -104,15 +107,14 @@ function baseItemOf(line: CellLine, choice: BaseItemChoice): CellValue | undefin
   return exact ?? line.items.find((item) => itemIdentity(item) === itemIdentity(choice.item));
 }
 
-/** The cell's value less the base's, or relative to it; blank for the base item's own cell, or a base or value that is no number. */
+/** The cell's value less the base's, or relative to it; blank for the base item's own cell, or when either holds no value; else an error of either is passed on. */
 function difference(line: CellLine, own: CellValue, cells: readonly (readonly CellValue[])[], other: number, rule: BaseRule): CellValue {
   const item = rule.item === null ? undefined : baseItemOf(line, rule.item);
   if (item === undefined || cellIdentity(item) === cellIdentity(line.items[line.place] ?? BLANK)) return BLANK;
   const base = valueAt(line, item, cells, other);
-  if (isSpreadsheetErrorValue(own)) return own;
-  if (typeof own !== "number") return BLANK;
-  if (isSpreadsheetErrorValue(base)) return base;
-  if (typeof base !== "number") return BLANK;
+  if (!holdsValue(own) || !holdsValue(base)) return BLANK;
+  if (typeof own !== "number") return own;
+  if (typeof base !== "number") return base;
   if (rule.showAs === "differenceFrom") return finiteOr(own - base);
   return base === 0 ? DIV_ZERO_ERROR : finiteOr((own - base) / base);
 }

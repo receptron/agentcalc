@@ -122,6 +122,7 @@ describe("Running Total In", () => {
 
   it("passes an error on to its own cell and every later one", () => {
     assert.deepEqual(shownColumn(["a", "b", "c"], [1, NA_ERROR, 3, 4], running), [1, NA_ERROR, NA_ERROR, ""]);
+    assert.deepEqual(shownColumn(["a", "b", "c"], [1, NA_ERROR, "", 4], running), [1, NA_ERROR, "", ""]);
   });
 
   it("is #NUM! past the largest number, kept ahead of a later error; a difference past it too", () => {
@@ -181,6 +182,8 @@ describe("Difference From and % Difference From", () => {
   it("passes on its own error first, then the base's", () => {
     assert.deepEqual(shownColumn(["a", "b"], [VALUE_ERROR, NA_ERROR, 1], fromPrevious), ["", NA_ERROR, ""]);
     assert.deepEqual(shownColumn(["a", "b"], [VALUE_ERROR, 2, 1], fromPrevious), ["", VALUE_ERROR, ""]);
+    assert.deepEqual(shownColumn(["a", "b"], ["", NA_ERROR, 1], fromPrevious), ["", "", ""]);
+    assert.deepEqual(shownColumn(["a", "b"], [NA_ERROR, "", 1], fromPrevious), ["", "", ""]);
   });
 });
 
