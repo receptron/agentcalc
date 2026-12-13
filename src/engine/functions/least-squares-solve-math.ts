@@ -11,7 +11,7 @@
 
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
-import { exactResidual, squaredNormChange } from "./exact-residual-math";
+import { exactResidual, lowersResidual } from "./exact-residual-math";
 import { qrReduction } from "./factorization-math";
 import type { Matrix } from "./matrix-math";
 import { minimumNormSolution } from "./pseudo-inverse-math";
@@ -43,10 +43,22 @@ function fullRank(r: Matrix, rcond: number): boolean {
   return svd.values.every((value) => value > rcond * largest);
 }
 
+/** Rows in order of their largest entry, largest first (Powell and Reid's row pivoting). A reflector built from a
+ *  column whose large entry comes late subtracts a multiple of y's early entries from its late ones, and a small entry
+ *  of y beside a large one is lost; ordered rows reflect the large entries first. The least-squares x is unchanged. */
+function rowOrder(a: Matrix): number[] {
+  const sizes = a.map((row) => row.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0));
+  return sizes.map((_, at) => at).sort((left, right) => (sizes[right] ?? 0) - (sizes[left] ?? 0) || left - right);
+}
+
 /** The solution for an A and y already shifted into [1, 2). */
 function scaledSolution(a: Matrix, y: readonly number[], rcond: number): number[] | SpreadsheetError {
   if (a.length < (a[0]?.length ?? 0)) return minimumNormSolution(a, y, rcond);
-  const { r, qty } = qrReduction(a, y);
+  const order = rowOrder(a);
+  const { r, qty } = qrReduction(
+    order.map((at) => a[at] ?? []),
+    order.map((at) => y[at] ?? 0),
+  );
   return fullRank(r, rcond) ? backSubstituted(r, qty) : minimumNormSolution(r, qty, rcond);
 }
 
@@ -87,15 +99,14 @@ interface Refinement {
   settled: boolean;
 }
 
-/** One step: x moved by the solution for its exact residual, kept only when that makes the residual smaller, judged
- *  exactly so that a gain hidden under a large unrelated residual still counts. */
+/** One step: x moved by the solution for its exact residual, kept only when that lowers the residual by more than
+ *  rounding, judged on the exact change so that a gain hidden under a large unrelated residual still counts. */
 function refinedOnce(system: ShiftedSystem, residualOf: ResidualOf, step: Refinement): Refinement {
   if (step.settled || step.residual.every((value) => value === 0)) return { ...step, settled: true };
   const correction = shiftedSolve(system, step.residual);
   if (!Array.isArray(correction)) return { ...step, settled: true };
   const x = step.x.map((value, column) => value + (correction[column] ?? 0));
-  const residual = residualOf(x);
-  return squaredNormChange(step.residual, residual) < 0 ? { x, residual, settled: false } : { ...step, settled: true };
+  return lowersResidual(system.a, step.residual, step.x, x) ? { x, residual: residualOf(x), settled: false } : { ...step, settled: true };
 }
 
 /** The least-squares x for A (one row per observation) and y, one entry per column of A. `residualOf` gives the exact

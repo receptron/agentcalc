@@ -21,13 +21,15 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
     - each column of A is shifted by a power of two (exact) into [1, 2), and the target only as far as it must to stay
       within 2^±450, as LAPACK's gelsd scales b: nothing overflows, small entries beside a large one keep their digits,
       and the rank test does not depend on scale;
+    - rows are taken largest first (Powell and Reid's row pivoting), so a reflector does not subtract a large target
+      entry from a small one and lose it;
     - a tall or square A is reduced by Householder QR without forming Q (`qrReduction` in factorization-math.ts,
       the reflectors MQR uses), in time linear in the rows;
     - R is solved by back substitution when its singular values all lie above numpy lstsq's cut-off, max(m, n)·ε of
       the largest, and otherwise by its SVD, the minimum-norm solution in the shifted columns' units; a wide A goes to
       the SVD directly. R's diagonal is not trusted for rank: exactly dependent integer columns can leave it well
       above the cut-off;
-    - refinement solves again for the exact residual while that lowers it (judged exactly), which recovers what the reflectors'
+    - refinement solves again for the exact residual while the step lowers it by more than rounding, which recovers what the reflectors'
       rounding or the target's lost. The bounded solver hands it the residual of the whole system, b − A·x with the
       held variables in, since the target it passes, b − A·x_held, is itself rounded.
   - When that solution lies in the box, take it as it is; otherwise step to the nearest bound and fix each variable
@@ -37,11 +39,15 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
     its column shifted by a power of two into [1, 2); the residual is not shifted, so a small entry beside a large one
     keeps its gradient.
   - Lawson and Hanson's test (the freed variable must move into the box), and a progress test (freeing it must lower
-    the residual, judged by the exact sign of ‖r_new‖² − ‖r_old‖²), prevent cycling. A move that rounding alone made
+    the residual by more than rounding), prevent cycling. The change in ‖r‖² is worked from the step, ‖A·d‖² − 2·(A·d)·r,
+    not from two rounded residuals, which can both round to the same value when a large unrelated entry dominates. A move that rounding alone made
     inward is set aside like one that moved out.
   - x and the bounds stay in the caller's units throughout, so no bound can over- or underflow by scaling.
-  - Residuals come from `exact-residual-math.ts`: each product split into its rounding and its exact error (Dekker),
-    the row summed exactly (Shewchuk's partials, as Python's math.fsum) and rounded once. Terms that cancel keep the
+  - Residuals and dot products come from `exact-residual-math.ts`: each product split into its rounding and its exact
+    error (Dekker), the row summed exactly (Shewchuk's partials, as Python's math.fsum) and rounded once. Entries past
+    2^±450 are shifted to their mantissas first, the row summed at its largest power, and a row whose terms are too far
+    apart for one power, or whose answer is subnormal, is summed in BigInt (`dyadic-sum-math.ts`). So a product past
+    either end of the range is no error when the sum is not. Terms that cancel keep the
     small one, and the noise bound scales with the residual rather than with the terms.
 - NNLS is the box 0..∞.
 - A and b reuse LINPROG's readers: blank cells are 0, text is #VALUE!, and an error cell is the answer. Bounds are one
@@ -70,7 +76,8 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
   - no sampled point in the box does better;
   - NNLS equals LSQ.LINEAR with bounds 0 and ∞.
 - The fixture includes columns that are an integer combination of the others, not only copies.
-- `exact-residual-math.ts` against exact rational arithmetic in BigInt (`EXACT_RESIDUAL_SEED`).
+- `exact-residual-math.ts` against the exact dyadic oracle in `tests/engine/exactDyadic.ts` (`EXACT_RESIDUAL_SEED`),
+  products from 2^-1040 to 2^1040.
 
 ## Docs
 

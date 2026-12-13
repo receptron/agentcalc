@@ -1,18 +1,19 @@
 /**
- * y − A·x to nearly working precision however its terms cancel: each product aᵢₖ·xₖ is split into its rounded value
- * and the exact rounding error (Dekker's product, worked on operands first shifted to near 1 so the split cannot
- * overflow), and the row is summed exactly (Shewchuk's partials, as Python's math.fsum), so rᵢ is rounded once. A
- * plain dot product leaves ε times the terms' sizes. Pure.
+ * Sums of products rounded once, however their terms cancel and wherever they lie in the number range. Each product
+ * u·v is worked on u and v's mantissas (shifted exactly into [1, 2)) and split into its rounded value and exact error
+ * (Dekker's product); every term of a row is put at one shared power of two, the row's largest, summed exactly
+ * (Shewchuk's partials, as Python's math.fsum), and the sum taken back to its power. Terms too far apart in size for
+ * one power, or an answer below the normal numbers, are worked in BigInt instead. So no product overflows or
+ * underflows on its own: only the answer is rounded. A plain dot product leaves ε times the terms' sizes. Pure.
  */
 
 import type { Matrix } from "./matrix-math";
 import { scaleExponent } from "./equilibration";
 import { timesPowerOfTwo } from "./scaledNumber";
+import { dyadicSumOfProducts } from "./dyadic-sum-math";
 
 // Veltkamp's splitter for doubles, 2^27 + 1: it cuts a 53-bit mantissa into two halves whose products are exact.
 const SPLITTER = 134217729;
-// Terms are shifted down to at most 2^1000 before summing, so no partial sum of them can overflow.
-const SAFE_EXPONENT = 1000;
 
 /** The partials, smallest first and none overlapping, whose exact sum is that of `partials` and `term`. */
 function withTerm(partials: readonly number[], term: number): number[] {
@@ -28,20 +29,23 @@ function withTerm(partials: readonly number[], term: number): number[] {
   return kept;
 }
 
-/** The exact sum of `terms` shifted by 2^-shift, rounded once; not finite when a partial sum overflows. */
-function shiftedSum(terms: readonly number[], shift: number): number {
-  const partials = terms.reduce<number[]>((acc, term) => withTerm(acc, timesPowerOfTwo(term, -shift)), []);
-  return partials.reduceRight((sum, partial) => sum + partial, 0);
+/** The partials from `at` down added to `high`, rounded once, as Python's math.fsum: stop at the first addition that
+ *  rounds, and where the rest lie on the same side as that rounding's error, the sum was a tie, so round it away. */
+function roundedPartials(partials: readonly number[], at: number, high: number): number {
+  if (at < 0) return high;
+  const next = partials[at] ?? 0;
+  const sum = high + next;
+  const low = next - (sum - high);
+  if (low === 0) return roundedPartials(partials, at - 1, sum);
+  const below = partials[at - 1] ?? 0;
+  const away = sum + low * 2;
+  return Math.sign(below) === Math.sign(low) && away - sum === low * 2 ? away : sum;
 }
 
-/** The sum of `terms` rounded once, however they cancel: 1E60 + 1E30 + 1 − 1E30 − 1E60 is 1. Terms are shifted down
- *  only when summing them as they are overflows, since the shift can take the smallest below the smallest number. */
+/** The sum of terms of modest size, rounded once, however they cancel: 1E60 + 1E30 + 1 − 1E30 − 1E60 is 1. */
 export function exactSum(terms: readonly number[]): number {
-  if (!terms.every(Number.isFinite)) return terms.reduce((sum, term) => sum + term, 0);
-  const unshifted = shiftedSum(terms, 0);
-  if (Number.isFinite(unshifted)) return unshifted;
-  const shift = Math.max(0, scaleExponent(terms) - SAFE_EXPONENT);
-  return timesPowerOfTwo(shiftedSum(terms, shift), shift);
+  const partials = terms.reduce<number[]>(withTerm, []);
+  return roundedPartials(partials, partials.length - 2, partials[partials.length - 1] ?? 0);
 }
 
 function halves(value: number): [number, number] {
@@ -50,49 +54,119 @@ function halves(value: number): [number, number] {
   return [high, value - high];
 }
 
-/** u·v as [rounded product, rounding error]; the error underflows to 0 only where it is below the smallest number. */
-export function exactProduct(u: number, v: number): [number, number] {
-  if (u === 0 || v === 0 || !Number.isFinite(u * v)) return [u * v, 0];
-  const [uShift, vShift] = [scaleExponent([u]), scaleExponent([v])];
-  const [su, sv] = [timesPowerOfTwo(u, -uShift), timesPowerOfTwo(v, -vShift)];
-  const product = su * sv;
-  const [uHigh, uLow] = halves(su);
-  const [vHigh, vLow] = halves(sv);
-  const error = uHigh * vHigh - product + uHigh * vLow + uLow * vHigh + uLow * vLow;
-  return [u * v, timesPowerOfTwo(error, uShift + vShift)];
+/** u·v as [rounded product, exact rounding error], for u and v whose halves' products are all normal numbers. */
+function dekkerProduct(u: number, v: number): [number, number] {
+  const product = u * v;
+  const [uHigh, uLow] = halves(u);
+  const [vHigh, vLow] = halves(v);
+  return [product, uHigh * vHigh - product + uHigh * vLow + uLow * vHigh + uLow * vLow];
 }
 
-/** Each product u_k·v_k as its rounded value and exact error, the terms of an exact dot product. */
-const productTerms = (u: readonly number[], v: readonly number[]): number[] => u.flatMap((entry, at) => exactProduct(entry, v[at] ?? 0));
+/** A product's exact value as two doubles times 2^power. */
+interface ScaledProduct {
+  parts: [number, number];
+  power: number;
+}
+
+function scaledProduct(u: number, v: number): ScaledProduct {
+  const [uPower, vPower] = [scaleExponent([u]), scaleExponent([v])];
+  return { parts: dekkerProduct(timesPowerOfTwo(u, -uPower), timesPowerOfTwo(v, -vPower)), power: uPower + vPower };
+}
+
+/** A term of a sum: value · 2^power, exactly. */
+type Piece = [value: number, power: number];
+
+const SMALLEST_NORMAL = 2 ** -1022;
+// Entries within 2^±450 make products, and their halves' products, normal numbers with no shift.
+const PLAIN_LIMIT = 2 ** 450;
+// Terms at most 2^960 cannot overflow a partial sum of fewer than 2^60 of them.
+const PLAIN_SUM_LIMIT = 2 ** 960;
+
+const plain = (value: number): boolean => Math.abs(value) <= PLAIN_LIMIT && Math.abs(value) >= 1 / PLAIN_LIMIT;
+
+function piecesOf(start: number, pairs: readonly (readonly [number, number])[]): Piece[] {
+  const products = pairs.flatMap(([left, right]): Piece[] => {
+    const { parts, power } = plain(left) && plain(right) ? { parts: dekkerProduct(left, right), power: 0 } : scaledProduct(left, right);
+    return parts.map((part): Piece => [part, power]);
+  });
+  return [[start, 0] satisfies Piece, ...products].filter(([value]) => value !== 0);
+}
+
+/** The pieces put at 2^-power, or undefined when one of them would lose a bit there. */
+function atPower(pieces: readonly Piece[], power: number): number[] | undefined {
+  const shifted = pieces.map(([value, own]) => timesPowerOfTwo(value, own - power));
+  const lossless = pieces.every(([value, own], at) => timesPowerOfTwo(shifted[at] ?? 0, power - own) === value);
+  return lossless ? shifted : undefined;
+}
+
+/** The sum at the pieces' largest power, or undefined where that would round twice: a piece losing bits on the
+ *  shift, or an answer that is subnormal or past the largest number once taken back to its power. */
+function sharedPowerSum(pieces: readonly Piece[]): number | undefined {
+  if (pieces.every(([value, own]) => own === 0 && Math.abs(value) <= PLAIN_SUM_LIMIT)) return exactSum(pieces.map(([value]) => value));
+  const power = pieces.reduce((largest, [value, own]) => Math.max(largest, scaleExponent([value]) + own), -Infinity);
+  const shifted = atPower(pieces, power);
+  if (shifted === undefined) return undefined;
+  const sum = exactSum(shifted);
+  const answer = timesPowerOfTwo(sum, power);
+  return sum === 0 || (Number.isFinite(answer) && Math.abs(answer) >= SMALLEST_NORMAL) ? answer : undefined;
+}
+
+/** start and each uₖ·vₖ's two parts, where start and every product are plain; else undefined. */
+function plainTerms(start: number, u: readonly number[], v: readonly number[]): number[] | undefined {
+  if (!(Math.abs(start) <= PLAIN_SUM_LIMIT)) return undefined;
+  const terms = [start];
+  const allPlain = u.every((left, at) => {
+    const right = v[at] ?? 0;
+    if (left === 0 || right === 0) return true;
+    if (!plain(left) || !plain(right)) return false;
+    terms.push(...dekkerProduct(left, right));
+    return true;
+  });
+  return allPlain ? terms : undefined;
+}
+
+/** start + Σₖ uₖ·vₖ, rounded once. A value that is not finite makes the plain sum, as it cannot be worked exactly. */
+export function sumOfProducts(start: number, u: readonly number[], v: readonly number[]): number {
+  const terms = plainTerms(start, u, v);
+  if (terms !== undefined) return terms.length === 1 ? start : exactSum(terms);
+  const pairs = u.map((entry, at): [number, number] => [entry, v[at] ?? 0]);
+  if (!Number.isFinite(start) || pairs.some(([left, right]) => !Number.isFinite(left) || !Number.isFinite(right))) {
+    return pairs.reduce((sum, [left, right]) => sum + left * right, start);
+  }
+  const nonzero = pairs.filter(([left, right]) => left !== 0 && right !== 0);
+  const pieces = piecesOf(start, nonzero);
+  if (pieces.length === 0) return start;
+  return (
+    sharedPowerSum(pieces) ??
+    dyadicSumOfProducts(
+      start,
+      nonzero.map(([left]) => left),
+      nonzero.map(([, right]) => right),
+    )
+  );
+}
 
 /** u·v rounded once. */
-export const exactDot = (u: readonly number[], v: readonly number[]): number => exactSum(productTerms(u, v));
+export const exactDot = (u: readonly number[], v: readonly number[]): number => sumOfProducts(0, u, v);
 
-/** ‖after‖² − ‖before‖² over the entries that differ, each shifted by 2^-shift, as exact terms. */
-const squareChangeTerms = (before: readonly number[], after: readonly number[], shift: number): number[] =>
-  after.flatMap((value, at) => {
-    const [now, then] = [timesPowerOfTwo(value, -shift), timesPowerOfTwo(before[at] ?? 0, -shift)];
-    return [...exactProduct(now, now), ...exactProduct(then, then).map((term) => -term)];
-  });
+/** y − A·x, one entry per row of A, each rounded once. */
+export const exactResidual = (a: Matrix, y: readonly number[], x: readonly number[]): number[] => {
+  const negated = x.map((value) => -value);
+  return y.map((value, row) => sumOfProducts(value, a[row] ?? [], negated));
+};
 
-/** The sign of ‖after‖² − ‖before‖², exactly: −1, 0 or 1. Entries that did not change add exactly 0 and are left out,
- *  so a large unchanged entry cannot drown a small change; the rest are shifted so the largest lies in [1, 2), so no
- *  square overflows or, for entries near the smallest number, underflows. A difference hidden by rounding the norms,
- *  as 1E18 + 1 against 1E18, still shows. */
-export function squaredNormChange(before: readonly number[], after: readonly number[]): number {
-  const changed = after.flatMap((value, at) => (value === before[at] ? [] : [at]));
-  const [then, now] = [changed.map((at) => before[at] ?? 0), changed.map((at) => after[at] ?? 0)];
-  return Math.sign(exactSum(squareChangeTerms(then, now, scaleExponent([...then, ...now]))));
+/** Whether moving x from `from` to `to` lowers ‖y − A·x‖, given `residual` = y − A·from rounded once. With
+ *  A·d = A·to − A·from, each row rounded once, the change in ‖r‖² is ‖A·d‖² − 2·(A·d)·r, worked exactly from A·d and r,
+ *  rows where A·d is 0 left out; it must fall below the rounding
+ *  that A·d and r carry, 4·ε·Σᵢ |(A·d)ᵢ|·(|(A·d)ᵢ| + |rᵢ|), or the move is only rounding. All of it is worked at the
+ *  scale of the rows that change, so a large unchanged residual entry cannot hide the change. */
+export function lowersResidual(a: Matrix, residual: readonly number[], from: readonly number[], to: readonly number[]): boolean {
+  const both = [...to, ...from.map((value) => -value)];
+  const moved = a.map((row) => exactDot([...row, ...row], both));
+  const rows = moved.flatMap((value, at) => (value === 0 ? [] : [at]));
+  const shift = scaleExponent(rows.flatMap((at) => [moved[at] ?? 0, residual[at] ?? 0]));
+  const [change, r] = [rows.map((at) => timesPowerOfTwo(moved[at] ?? 0, -shift)), rows.map((at) => timesPowerOfTwo(residual[at] ?? 0, -shift))];
+  const growth = sumOfProducts(0, [...change, ...change], [...change, ...r.map((value) => -2 * value)]);
+  const noise = change.reduce((sum, value, at) => sum + 4 * Number.EPSILON * Math.abs(value) * (Math.abs(value) + Math.abs(r[at] ?? 0)), 0);
+  return growth < -noise;
 }
-
-/** y − A·x, one entry per row of A. */
-export const exactResidual = (a: Matrix, y: readonly number[], x: readonly number[]): number[] =>
-  y.map((value, row) =>
-    exactSum([
-      value,
-      ...(a[row] ?? []).flatMap((entry, column) => {
-        const [product, error] = exactProduct(entry, x[column] ?? 0);
-        return [-product, -error];
-      }),
-    ]),
-  );

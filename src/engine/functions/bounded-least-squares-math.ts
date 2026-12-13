@@ -11,7 +11,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
-import { exactDot, exactResidual, squaredNormChange } from "./exact-residual-math";
+import { exactDot, exactResidual, lowersResidual } from "./exact-residual-math";
 import { leastSquaresSolution } from "./least-squares-solve-math";
 import { euclidean } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
@@ -176,9 +176,9 @@ function movesInward(problem: BoxedProblem, set: ActiveSet, column: number): boo
   return set.side[column] === "lower" ? to > from : to < from;
 }
 
-/** Whether `next` has a smaller residual than `current`, judged exactly. */
-const lowersResidual = (problem: BoxedProblem, current: ActiveSet, next: ActiveSet): boolean =>
-  squaredNormChange(residualOf(problem, current.x), residualOf(problem, next.x)) < 0;
+/** Whether `next` has a smaller residual than `current`, by more than rounding. */
+const progresses = (problem: BoxedProblem, current: ActiveSet, next: ActiveSet): boolean =>
+  lowersResidual(problem.a, residualOf(problem, current.x), current.x, next.x);
 
 /** The active set at the optimum: free one variable at a time until no bound's gradient points into the box. */
 function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
@@ -195,7 +195,7 @@ function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
     if (isSpreadsheetErrorValue(next)) return next;
     // In exact arithmetic freeing an inward variable lowers the residual; a move that rounding alone made inward may
     // not, and accepting it lets the same active sets recur. Such a variable is set aside like one that moved out.
-    const progressed = inward && lowersResidual(problem, state.set, next);
+    const progressed = inward && progresses(problem, state.set, next);
     if (inward && !progressed) state.tried.add(column);
     if (progressed) {
       state.set = next;

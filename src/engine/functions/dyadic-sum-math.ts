@@ -1,0 +1,68 @@
+/**
+ * start + Σ uₖ·vₖ worked exactly in BigInt, each double read bit for bit as integer · 2^power, and rounded once to the
+ * nearest double, ties to even, subnormal answers included. Slow beside sums of doubles, so it is kept for terms too
+ * far apart in size to be put at one power of two without loss. Pure.
+ */
+
+import { timesPowerOfTwo } from "./scaledNumber";
+
+interface Dyadic {
+  integer: bigint;
+  power: number;
+}
+
+const MANTISSA_BITS = 52;
+const EXPONENT_BIAS = 1075;
+const SMALLEST_POWER = -1074;
+const PRECISION = 53;
+const DOUBLE_BYTES = 8;
+const SIGN_SHIFT = 63n;
+const EXPONENT_MASK = 0x7ffn;
+
+/** A finite double exactly as integer · 2^power. */
+function dyadicOf(value: number): Dyadic {
+  const view = new DataView(new ArrayBuffer(DOUBLE_BYTES));
+  view.setFloat64(0, value);
+  const bits = view.getBigUint64(0);
+  const sign = bits >> SIGN_SHIFT === 1n ? -1n : 1n;
+  const field = Number((bits >> BigInt(MANTISSA_BITS)) & EXPONENT_MASK);
+  const fraction = bits & ((1n << BigInt(MANTISSA_BITS)) - 1n);
+  if (field === 0) return { integer: sign * fraction, power: SMALLEST_POWER };
+  return { integer: sign * (fraction | (1n << BigInt(MANTISSA_BITS))), power: field - EXPONENT_BIAS };
+}
+
+const bitLength = (value: bigint): number => value.toString(2).length;
+
+/** `magnitude` / 2^`drop` rounded to the nearest integer, ties to even; a drop of 0 or less loses nothing. */
+function roundedShift(magnitude: bigint, drop: number): bigint {
+  if (drop <= 0) return magnitude << BigInt(-drop);
+  const quotient = magnitude >> BigInt(drop);
+  const remainder = magnitude - (quotient << BigInt(drop));
+  const half = 1n << BigInt(drop - 1);
+  return remainder > half || (remainder === half && (quotient & 1n) === 1n) ? quotient + 1n : quotient;
+}
+
+/** The double nearest integer · 2^power; ±Infinity past the largest number. */
+function roundedToDouble({ integer, power }: Dyadic): number {
+  if (integer === 0n) return 0;
+  const magnitude = integer < 0n ? -integer : integer;
+  const kept = Math.max(bitLength(magnitude) - 1 + power - (PRECISION - 1), SMALLEST_POWER);
+  const value = timesPowerOfTwo(Number(roundedShift(magnitude, kept - power)), kept);
+  return integer < 0n ? -value : value;
+}
+
+/** The exact sum of `terms`, over the smallest power among them. */
+function exactTotal(terms: readonly Dyadic[]): Dyadic {
+  const power = terms.reduce((least, term) => Math.min(least, term.power), 0);
+  const integer = terms.reduce((sum, term) => sum + (term.integer << BigInt(term.power - power)), 0n);
+  return { integer, power };
+}
+
+/** start + Σₖ uₖ·vₖ for finite values, rounded once. */
+export function dyadicSumOfProducts(start: number, u: readonly number[], v: readonly number[]): number {
+  const products = u.map((entry, at) => {
+    const [left, right] = [dyadicOf(entry), dyadicOf(v[at] ?? 0)];
+    return { integer: left.integer * right.integer, power: left.power + right.power };
+  });
+  return roundedToDouble(exactTotal([dyadicOf(start), ...products]));
+}

@@ -117,14 +117,20 @@ describe("NNLS and LSQ.LINEAR under rounding", () => {
     assert.ok(!isSpreadsheetErrorValue(fit) && fit.x[0] === 1e-36 && fit.residualNorm <= Number.EPSILON * 1e-16, JSON.stringify(fit));
   });
 
-  it("solve columns near the top of the number range, and answer #NUM! when A·x itself leaves it", () => {
+  it("solve columns near the top of the number range, and answer #NUM! when the residual itself leaves it", () => {
     const [x, residual] = spilled("=NNLS({1E308;1E308;1E308;1E308}, {1;1;1;1})");
     assert.ok(x === 1e-308 && Number(residual) < PINNED, `${String(x)} ${String(residual)}`);
-    // x = 2 makes A·x = 2E308, past the largest number.
-    assert.equal(boundedLeastSquares([[1e308]], [1.7e308], [2], [3]), NUM_ERROR);
-    // The answer x1 = -2.5 makes a₁·x₁ = -2.5·2^1023, past the largest number.
+    // x = 2 makes b − A·x = −3.7E308, past the largest number.
+    assert.equal(boundedLeastSquares([[1e308]], [-1.7e308], [2], [3]), NUM_ERROR);
+    // A·x = 2E308 passes it, but b − A·x = −3E307 does not.
+    const past = boundedLeastSquares([[1e308]], [1.7e308], [2], [3]);
+    assert.ok(!isSpreadsheetErrorValue(past) && Math.abs(past.residualNorm / 3e307 - 1) < 1e-15, String(past));
+    // The answer x1 = -2.5 makes a₁·x₁ = -2.5·2^1023, past the largest number; the residual is not.
     const top = 2 ** 1023;
-    assert.equal(boundedLeastSquares([[top, 1.99 * top]], [0], [-2.5, 1.9], [Infinity, 1.95]), NUM_ERROR);
+    const bound = boundedLeastSquares([[top, 1.99 * top]], [0], [-2.5, 1.9], [Infinity, 1.95]);
+    assert.ok(!isSpreadsheetErrorValue(bound), String(bound));
+    assert.deepEqual(bound.x, [-2.5, 1.9]);
+    assert.ok(Math.abs(bound.residualNorm / ((1.99 * 1.9 - 2.5) * top) - 1) < 1e-15, String(bound.residualNorm));
     // The bounds ±3 do not bind: x = 1 is the answer, and A·x stays in range.
     assert.deepEqual(boundedLeastSquares([[1e308]], [1e308], [-3], [3]), { x: [1], residualNorm: 0 });
   });
@@ -331,6 +337,29 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     ]).flat();
     [x1, x2, x3, x4, x5].forEach((value, at) => assert.ok(near(value, [0, 5 / 3, 0, 4 / 3, 7 / 3][at] ?? Number.NaN), `x${at + 1} ${String(value)}`));
     assert.ok(near(residual, 0), String(residual));
+  });
+
+  it("frees a bound whose gain the rounded residuals hide", () => {
+    // From x = 1 to 2 both residuals round to 1E20; the search once refused the move.
+    assert.deepEqual(spilled("=LSQ.LINEAR(1, 1E20, 1, 2)"), [2, 1e20]);
+    assert.ok(near(spilled("=LSQ.LINEAR({1;1E-10}, {0;1E10}, 0.1)")[0], 1));
+  });
+
+  it("lets a variable in whose gradient terms pass the largest number but cancel", () => {
+    // The gradient 1.9·1.3E308 − 1.9·1E308 is finite; worked term by term it was NaN, and x stayed on its bound.
+    const [x] = spilled("=LSQ.LINEAR({1.9;1.9}, {1.3E308;-1E308}, 1)");
+    assert.ok(typeof x === "number" && Math.abs(x / 7.894736842105263e306 - 1) < 1e-14, String(x));
+  });
+
+  it("keeps a target entry beside a far larger one, whichever row comes first", () => {
+    ["=NNLS({0;1}, {1E20;1})", "=NNLS({1;0}, {1;1E20})"].forEach((formula) => assert.deepEqual(spilled(formula), [1, 1e20], formula));
+  });
+
+  it("sums products below the smallest number into a residual that is not", () => {
+    const least = 2 ** -537;
+    const fit = boundedLeastSquares([[least / 2, least / 2]], [Number.MIN_VALUE], [least, least], [Infinity, Infinity]);
+    assert.deepEqual(fit, { x: [least, least], residualNorm: 0 });
+    assert.equal(spilled("=LSQ.LINEAR({1E-162,1E-162,1E-162}, 0, 1E-162)")[3], Number.MIN_VALUE);
   });
 });
 
