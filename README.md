@@ -83,7 +83,7 @@ A formula's answer can change in a minor or patch release when it is brought clo
 
 ## Releases
 
-Each version is tagged `vX.Y.Z` and has a [GitHub release](https://github.com/receptron/agentcalc/releases) with its ChangeLog section and the packed tarball. [RELEASING.md](RELEASING.md) describes how a release is made.
+Each version is tagged `vX.Y.Z` and has a [GitHub release](https://github.com/receptron/agentcalc/releases) with its ChangeLog section and the packed tarball. [RELEASING.md](https://github.com/receptron/agentcalc/blob/main/RELEASING.md) describes how a release is made.
 
 ## Development
 
