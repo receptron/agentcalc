@@ -229,7 +229,7 @@ const CLASSICAL_FUNCTIONS: ClassicalFunction[] = [
     minArgs: 2,
     maxArgs: 3,
     description:
-      'Spills the n nodes and weights of Gauss quadrature, "legendre" on [−1, 1], "hermite" for e^(−x²) or "laguerre" for x^α·e^(−x) (α > −1, 0 by default), as scipy.special.roots_legendre, roots_hermite and roots_genlaguerre; n up to 1000 (not an Excel function)',
+      'Spills the n nodes and weights of Gauss quadrature, "legendre" on [−1, 1], "hermite" for e^(−x²) or "laguerre" for x^α·e^(−x) (−1 < α ≤ about 170.6, where Γ(α + 1) stays finite; 0 by default), as scipy.special.roots_legendre, roots_hermite and roots_genlaguerre; n up to 1000 (not an Excel function)',
     examples: ['GAUSSNODES("legendre", 5)', 'GAUSSNODES("laguerre", 4, 0.5)'],
   },
 ];

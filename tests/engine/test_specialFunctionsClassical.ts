@@ -70,6 +70,8 @@ const POLYNOMIAL_PER_DEGREE = 2e-15;
 const RULE_TOLERANCE = 1e-12;
 const COLUMNS = ["A1", "B1", "C1", "D1"];
 const IDENTITY_TOLERANCE = 1e-12;
+const MOST_NODES = 20;
+const LAGUERRE_ALPHAS = [0, 0.5, 2.5];
 
 const near = (actual: number, expected: number, scale = Math.abs(expected)): boolean =>
   Math.abs(actual - expected) <= IDENTITY_TOLERANCE * Math.max(scale, Number.MIN_VALUE);
@@ -204,6 +206,16 @@ describe("the classical special functions at the edges of a double's range", () 
     assert.equal(formulaValue("=JACOBIP(1, 0, 0, 1E-20)"), 1e-20);
   });
 
+  // Closed forms: Pₙ^(α,β) from its explicit sum (DLMF 18.5.8), C₂^(α)(0) = −α, L₁^(α)(x) = 1 + α − x.
+  it("keeps large and near-boundary parameters, and a large argument at degree 1", () => {
+    assert.ok(close(formulaValue("=JACOBIP(2, -0.9999999999999999, -0.9999999999999998, 0.5)"), -0.18750000000000002, 1e-9));
+    assert.ok(close(formulaValue("=JACOBIP(2, 1E+110, 1E+110, 0)"), -2.5e109), String(formulaValue("=JACOBIP(2, 1E+110, 1E+110, 0)")));
+    assert.equal(formulaValue("=JACOBIP(1, 0, 0, 1E+308)"), 1e308);
+    assert.equal(formulaValue("=JACOBIP(1, 1E+20, 0, -1)"), -1);
+    assert.equal(formulaValue("=GEGENBAUER(2, 1E+308, 0)"), -1e308);
+    assert.equal(formulaValue("=LAGUERRE(1, 1E+20, 1E+20)"), 1);
+  });
+
   it("answers far into the tails (mpmath 1.3.0)", () => {
     assert.ok(close(formulaValue("=ERFCX(1.5E+308)"), 3.761263890318373e-309, 1e-6), String(formulaValue("=ERFCX(1.5E+308)")));
     assert.ok(close(formulaValue("=DAWSON(1E+308)"), 5e-309, 1e-6), String(formulaValue("=DAWSON(1E+308)")));
@@ -219,8 +231,10 @@ describe("the classical special functions at the edges of a double's range", () 
 
   it("caps a spherical Bessel order at 1,000,000 and refuses a left-out Gauss family", () => {
     assert.equal(formulaValue("=SPHBESSELJ(1000000, 0)"), 0);
+    assert.equal(formulaValue("=SPHBESSELJ(1000000, 2000)"), 0);
     assert.equal(errorOf("=SPHBESSELJ(1000001, 0)"), "#NUM!");
     assert.equal(errorOf("=GAUSSNODES(, 2)"), "#VALUE!");
+    assert.equal(errorOf('=GAUSSNODES("laguerre", 2, 171)'), "#NUM!");
   });
 });
 
@@ -333,24 +347,26 @@ describe(`the classical special functions' inverses, recurrences and rules over 
       assert.ok(near(laguerre(n, 0, 0), 1), `${n}`);
     }));
 
-  it("an n-point rule integrates xᵐ exactly for every m up to 2n − 1, odd and even, in each family", () =>
-    Array.from({ length: 60 }, () => 1 + Math.floor(random() * 20)).forEach((n) => {
-      const m = Math.floor(random() * 2 * n);
-      const alpha = [0, 0.5, 2.5][Math.floor(random() * 3)] ?? 0;
-      const moments: [GaussFamily, number, number][] = [
-        ["legendre", 0, m % 2 === 0 ? 2 / (m + 1) : 0],
-        ["hermite", 0, m % 2 === 0 ? gammaAccurate((m + 1) / 2) : 0],
-        ["laguerre", alpha, gammaAccurate(m + alpha + 1)],
-      ];
-      moments.forEach(([family, a, exact]) => {
+  it("an n-point rule integrates xᵐ exactly for every m up to 2n − 1, odd and even, in each family", () => {
+    const families: [GaussFamily, number, (m: number) => number][] = [
+      ["legendre", 0, (m) => (m % 2 === 0 ? 2 / (m + 1) : 0)],
+      ["hermite", 0, (m) => (m % 2 === 0 ? gammaAccurate((m + 1) / 2) : 0)],
+      ...LAGUERRE_ALPHAS.map((alpha): [GaussFamily, number, (m: number) => number] => ["laguerre", alpha, (m) => gammaAccurate(m + alpha + 1)]),
+    ];
+    const sizes = Array.from({ length: MOST_NODES }, (_, index) => index + 1);
+    sizes.forEach((n) =>
+      families.forEach(([family, a, moment]) => {
         const rule = gaussRule(family, n, a);
-        const terms = rule?.nodes.map((x, index) => (rule.weights[index] ?? 0) * x ** m) ?? [Number.NaN];
-        const size = Math.max(
-          terms.reduce((sum, term) => sum + Math.abs(term), 0),
-          Math.abs(exact),
-        );
-        const integral = terms.reduce((sum, term) => sum + term, 0);
-        assert.ok(Math.abs(integral - exact) <= 1e-12 * size, `${family} n=${n} α=${a} x^${m}: ${integral} vs ${exact}`);
-      });
-    }));
+        Array.from({ length: 2 * n }, (_, m) => m).forEach((m) => {
+          const terms = rule?.nodes.map((x, index) => (rule.weights[index] ?? 0) * x ** m) ?? [Number.NaN];
+          const size = Math.max(
+            terms.reduce((sum, term) => sum + Math.abs(term), 0),
+            Math.abs(moment(m)),
+          );
+          const integral = terms.reduce((sum, term) => sum + term, 0);
+          assert.ok(Math.abs(integral - moment(m)) <= 1e-12 * size, `${family} n=${n} α=${a} x^${m}: ${integral} vs ${moment(m)}`);
+        });
+      }),
+    );
+  });
 });

@@ -15,17 +15,40 @@ const MILLER_MARGIN = 20;
 const MILLER_SPREAD = 40;
 // A downward value past this is rescaled, so a deep start does not overflow.
 const RESCALE_ABOVE = 1e100;
+// The power series's prefactor is carried as a mantissa times a power of this.
+const SCALE = 2 ** 300;
+
+/** x^n/(2n + 1)!! as mantissa · SCALE^power, so a partial product past a double's range does not end it. */
+function seriesPrefactor(n: number, x: number): { mantissa: number; power: number } {
+  return Array.from({ length: n }, (_, index) => x / (2 * index + 3)).reduce(
+    (product, factor) => {
+      const mantissa = product.mantissa * factor;
+      if (Math.abs(mantissa) > SCALE) return { mantissa: mantissa / SCALE, power: product.power + 1 };
+      if (mantissa !== 0 && Math.abs(mantissa) < 1 / SCALE) return { mantissa: mantissa * SCALE, power: product.power - 1 };
+      return { mantissa, power: product.power };
+    },
+    { mantissa: 1, power: 0 },
+  );
+}
+
+/** value · SCALE^power, overflowing to ±∞ or underflowing to 0 on the way. */
+function scaledBy(value: number, power: number): number {
+  const step = power > 0 ? SCALE : 1 / SCALE;
+  const state = { value, left: Math.abs(power) };
+  while (state.left > 0 && state.value !== 0 && Number.isFinite(state.value)) [state.value, state.left] = [state.value * step, state.left - 1];
+  return state.value;
+}
 
 /** jₙ(x) by its power series, the prefactor x^n/(2n + 1)!! built one factor at a time. */
 function seriesJ(n: number, x: number): number {
-  const prefactor = Array.from({ length: n }, (_, index) => x / (2 * index + 3)).reduce((product, factor) => product * factor, 1);
+  const prefactor = seriesPrefactor(n, x);
   const state = { term: 1, sum: 1 };
   for (let k = 1; k <= MAX_TERMS; k += 1) {
     state.term *= (-x * x) / 2 / k / (2 * n + 2 * k + 1);
     state.sum += state.term;
     if (Math.abs(state.term) <= NEGLIGIBLE * Math.abs(state.sum)) break;
   }
-  return prefactor * state.sum;
+  return scaledBy(prefactor.mantissa * state.sum, prefactor.power);
 }
 
 /** fₙ by the recurrence upward from f₀ and f₁. */

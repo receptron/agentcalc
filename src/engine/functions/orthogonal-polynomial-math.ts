@@ -36,10 +36,11 @@ function byRecurrence(n: number, first: number, next: (k: number, current: numbe
 /** The physicists' Hermite polynomial Hₙ(x): Hₖ₊₁ = 2xHₖ − 2kHₖ₋₁. */
 export const hermite = (n: number, x: number): number => byRecurrence(n, 2 * x, (k, current, previous) => 2 * x * current - 2 * k * previous);
 
-/** The generalized Laguerre polynomial Lₙ^(α)(x), α > −1: (k + 1)Lₖ₊₁ = (2k + 1 + α − x)Lₖ − (k + α)Lₖ₋₁. */
+/** The generalized Laguerre polynomial Lₙ^(α)(x), α > −1: (k + 1)Lₖ₊₁ = (2k + 1 + α − x)Lₖ − (k + α)Lₖ₋₁, α − x
+ *  taken first so that equal large α and x cancel exactly. */
 export const laguerre = (n: number, x: number, alpha: number): number =>
   alpha > -1
-    ? byRecurrence(n, 1 + alpha - x, (k, current, previous) => ((2 * k + 1 + alpha - x) / (k + 1)) * current - ((k + alpha) / (k + 1)) * previous)
+    ? byRecurrence(n, 1 + (alpha - x), (k, current, previous) => ((2 * k + 1 + (alpha - x)) / (k + 1)) * current - ((k + alpha) / (k + 1)) * previous)
     : Number.NaN;
 
 /** The Chebyshev polynomial of the first kind Tₙ(x): Tₖ₊₁ = 2xTₖ − Tₖ₋₁. */
@@ -48,25 +49,38 @@ export const chebyshevT = (n: number, x: number): number => byRecurrence(n, x, (
 /** The Chebyshev polynomial of the second kind Uₙ(x): Uₖ₊₁ = 2xUₖ − Uₖ₋₁, U₁ = 2x. */
 export const chebyshevU = (n: number, x: number): number => byRecurrence(n, 2 * x, (_, current, previous) => 2 * x * current - previous);
 
-/** The Gegenbauer polynomial Cₙ^(α)(x), α > −1/2: (k + 1)Cₖ₊₁ = 2(k + α)xCₖ − (k − 1 + 2α)Cₖ₋₁, k − 1 taken
- *  first so that a small α is not lost at k = 1. */
+/** The Gegenbauer polynomial Cₙ^(α)(x), α > −1/2: (k + 1)Cₖ₊₁ = 2(k + α)xCₖ − (k − 1 + 2α)Cₖ₋₁, written with
+ *  (k − 1)/2 + α so that neither a small α is lost nor a large one doubled past a double's range. */
 export const gegenbauer = (n: number, alpha: number, x: number): number =>
   alpha > -0.5
-    ? byRecurrence(n, 2 * alpha * x, (k, current, previous) => ((2 * (k + alpha)) / (k + 1)) * x * current - ((k - 1 + 2 * alpha) / (k + 1)) * previous)
+    ? byRecurrence(n, 2 * (alpha * x), (k, current, previous) => 2 * (((k + alpha) / (k + 1)) * x * current - (((k - 1) / 2 + alpha) / (k + 1)) * previous))
     : Number.NaN;
 
-/** Pₖ₊₁ of Jacobi's recurrence (A&S 22.7.1) from Pₖ and Pₖ₋₁. */
+/** Pₖ₊₁ of Jacobi's recurrence (A&S 22.7.1) from Pₖ and Pₖ₋₁, each coefficient a product of bounded ratios so
+ *  that large α and β do not overflow it, and α + β + 2 taken as (α + 1) + (β + 1) so that it keeps its digits
+ *  as α and β near −1. */
 function jacobiStep(alpha: number, beta: number, x: number): (k: number, current: number, previous: number) => number {
-  const sum = alpha + beta;
+  const shifted = alpha + 1 + (beta + 1);
+  const skew = (alpha - beta) * (alpha + beta);
   return (k, current, previous) => {
-    const twoK = 2 * k + sum;
-    const lead = 2 * (k + 1) * (k + sum + 1) * twoK;
-    const middle = (twoK + 1) * ((twoK + 2) * twoK * x + (alpha - beta) * sum);
-    const last = 2 * (k + alpha) * (k + beta) * (twoK + 2);
-    return (middle / lead) * current - (last / lead) * previous;
+    const twoK = 2 * (k - 1) + shifted;
+    const top = k - 1 + shifted;
+    const middle = ((twoK + 1) / (2 * (k + 1))) * (((twoK + 2) / top) * x + skew / twoK / top);
+    const last = ((k + alpha) / (k + 1)) * ((k + beta) / top) * ((twoK + 2) / twoK);
+    return middle * current - last * previous;
   };
 }
 
-/** The Jacobi polynomial Pₙ^(α,β)(x), α, β > −1; P₁ = ((α + β + 2)x + α − β)/2, which keeps a small x. */
+// Past this |α| + |β|, P₁ is written around x = ±1, where a large α or β would otherwise cancel away.
+const LARGE_PARAMETERS = 2;
+
+/** P₁ = ((α + β + 2)x + α − β)/2: as (α + 1 + β + 1)/2·x + (α − β)/2 for small α and β, which keeps a small or a
+ *  large x and α, β near −1; as α(x + 1)/2 + β(x − 1)/2 + x for large ones, which keeps x = ±1. */
+const jacobiFirst = (alpha: number, beta: number, x: number): number =>
+  Math.abs(alpha) + Math.abs(beta) > LARGE_PARAMETERS
+    ? (alpha * (x + 1)) / 2 + (beta * (x - 1)) / 2 + x
+    : ((alpha + 1 + (beta + 1)) / 2) * x + (alpha - beta) / 2;
+
+/** The Jacobi polynomial Pₙ^(α,β)(x), α, β > −1. */
 export const jacobi = (n: number, alpha: number, beta: number, x: number): number =>
-  alpha > -1 && beta > -1 ? byRecurrence(n, ((alpha + beta + 2) * x + (alpha - beta)) / 2, jacobiStep(alpha, beta, x)) : Number.NaN;
+  alpha > -1 && beta > -1 ? byRecurrence(n, jacobiFirst(alpha, beta, x), jacobiStep(alpha, beta, x)) : Number.NaN;
