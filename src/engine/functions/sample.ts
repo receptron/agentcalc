@@ -7,22 +7,14 @@
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { CALC_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
-import { nextStream } from "./random";
-import { MAX_SEED, sampledRows, sampleFits, sampleSeed, sampleSize } from "./sample-math";
-import { booleanArg, cellGrid, isLeftOut, numberArg, type Read } from "./table-args";
+import { seedArg } from "./seed-arg";
+import { sampledRows, sampleFits, sampleSize } from "./sample-math";
+import { booleanArg, cellGrid, numberArg, type Read } from "./table-args";
 
 /** The widest row: a ragged table spills as wide as that. */
 const widthOf = (table: CellArray): number => table.reduce((widest, row) => Math.max(widest, row.length), 0);
 
 const [TABLE_AT, SIZE_AT, SEED_AT, REPLACE_AT, HEADER_AT] = [0, 1, 2, 3, 4];
-
-/** The seed: as sampleSeed reads it, or, left out, drawn from the cell's stream as RAND draws, so the
- *  rows hold still from one calculation to the next. */
-function seedArg(args: string[], context: FunctionContext): Read<number> {
-  if (isLeftOut(args, SEED_AT)) return Math.floor(nextStream(context)() * (MAX_SEED + 1));
-  const value = numberArg(args, context, SEED_AT);
-  return isSpreadsheetErrorValue(value) ? value : sampleSeed(value);
-}
 
 interface SampleSettings {
   nOrFrac: number;
@@ -34,7 +26,7 @@ interface SampleSettings {
 /** n_or_frac, seed, replace and has_header, the first error among them. */
 function settingsArg(args: string[], context: FunctionContext): Read<SampleSettings> {
   const nOrFrac = numberArg(args, context, SIZE_AT);
-  const seed = seedArg(args, context);
+  const seed = seedArg(args, context, SEED_AT);
   const replace = booleanArg(args, context, REPLACE_AT);
   const hasHeader = booleanArg(args, context, HEADER_AT);
   if (isSpreadsheetErrorValue(nOrFrac)) return nOrFrac;
