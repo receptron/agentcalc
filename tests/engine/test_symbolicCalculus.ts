@@ -312,7 +312,9 @@ describe("TAYLOR of TANH in a workbook", () => {
 
   it("keeps a coefficient that is a subnormal number rather than flushing it to 0", () => {
     // sech²(374.64…)·8618953.5… is 1.341178e-318 by the exact recurrence, about 271457 steps of the subnormal grid.
-    const [start, slope] = spilledBeside("=TAYLOR(LAMBDA(x, TANH(374.6421398431994+8618953.52931072*x)), 0, 1)", [[""]]).map(([value]) => value);
+    const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(374.6421398431994+8618953.52931072*x)), 0, 1)", [[""]]).map(([value]) => value);
+    assert.equal(column.length, 2);
+    const [start, slope] = column;
     assert.equal(start, 1);
     assert.ok(typeof slope === "number" && Math.abs(slope - 271457 * Number.MIN_VALUE) <= Number.MIN_VALUE, String(slope));
   });
