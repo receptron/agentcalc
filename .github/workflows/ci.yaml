@@ -109,6 +109,8 @@ jobs:
       - run: yarn install --frozen-lockfile --network-timeout 120000
       - run: yarn run typecheck
       - run: yarn run lint
+      # Windows checks files out with CRLF, which prettier reports; the root checks format on ubuntu only too.
       - run: yarn run format:check
+        if: runner.os == 'Linux'
       - run: yarn run build
       - run: yarn run test
