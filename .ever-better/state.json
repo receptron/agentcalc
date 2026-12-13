@@ -2,7 +2,7 @@
   "version": 1,
   "tool": "ever-better",
   "phase": "drain",
-  "updatedAt": "2026-12-13T11:29:48.546Z",
+  "updatedAt": "2026-12-13T12:43:21.371Z",
   "frozenAt": "2026-12-13T11:28:45.014Z",
   "diagnosedAt": null,
   "diagnosedCommit": null,
@@ -39,9 +39,9 @@
       "status": "draining"
     },
     "@typescript-eslint/no-floating-promises": {
-      "baseline": 1,
-      "current": 1,
-      "status": "draining"
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
     },
     "@typescript-eslint/consistent-type-definitions": {
       "baseline": 2,
@@ -74,6 +74,13 @@
       "text": "noUncheckedIndexedAccess (54 type errors) and exactOptionalPropertyTypes (17) left off; each is a task, enable one at a time",
       "commit": "8ffb080562be9a0c5abd0834d4e7bf2681c38e1b",
       "at": "2026-12-13T11:29:01.465Z"
+    },
+    {
+      "kind": "drained",
+      "text": "1 violation; describeRecordedCases returned describe()'s promise to a top-level caller that dropped it — now returns void, no behaviour change",
+      "rule": "@typescript-eslint/no-floating-promises",
+      "commit": "922a955864ee41d5aa59a084d8be3ad5b8e46d13",
+      "at": "2026-12-13T12:43:21.317Z"
     }
   ]
 }
