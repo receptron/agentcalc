@@ -199,6 +199,11 @@ it("treats unresolved singular values as zero even with rcond 0", () => {
   );
   close(spill("=MNULL({1,0;0,1E-16},0)"), [[0], [1]], "below epsilon");
   close(spill(`=MORTH({1,0;0,${Number.EPSILON}},0)`), [[1], [0]], "at epsilon");
+  // 3E-16 lies between ε and the default 2ε: rcond 0 keeps it, the default drops it.
+  close(spill("=MORTH({1,0;0,3E-16},0)"), identity(2), "kept above epsilon");
+  assert.equal(formulaValue("=MNULL({1,0;0,3E-16},0)"), "#CALC!");
+  close(spill("=MORTH({1,0;0,3E-16})"), [[1], [0]], "default drops it");
+  close(spill("=MNULL({1,0;0,3E-16})"), [[0], [1]], "default null vector");
 });
 
 it("keeps conditions and bases invariant at extreme scales", () => {
@@ -215,8 +220,10 @@ it("keeps a subnormal norm-order condition number that numpy can represent", () 
     const value = formulaValue(`=MCOND({1E308,0;0,1E-10},${order})`);
     assert.ok(typeof value === "number" && Math.abs(value - 1e-318) <= 1e-320, `${order}: ${String(value)}`);
   });
-  const nearOne = formulaValue("=MCOND({1E308,1E-310;0,1E308},1)");
-  assert.ok(typeof nearOne === "number" && Math.abs(nearOne - 1) <= TOLERANCE, `tiny off-diagonal: ${String(nearOne)}`);
+  ["=MCOND({1E308,1E-310;0,1E308},1)", "=MCOND({1E308,1E308;0,1E-200},-1)", '=MCOND({1E308,0;1E308,1E-200},"-inf")'].forEach((formula) => {
+    const nearOne = formulaValue(formula);
+    assert.ok(typeof nearOne === "number" && Math.abs(nearOne - 1) <= TOLERANCE, `${formula}: ${String(nearOne)}`);
+  });
 });
 
 it("orders resolved null vectors by singular value before the implicit zeros", () => {

@@ -57,7 +57,13 @@ export function conditionNumber(matrix: Matrix, order: NormOrder): number | Spre
     if (Math.abs(order) === 2) return spectralCondition(normalized(matrix), order);
     if (Math.abs(order) !== 1 && Math.abs(order) !== Number.POSITIVE_INFINITY) return VALUE_ERROR;
   }
-  const a = centred(matrix);
+  // No single scale keeps every input and its inverse in range: the input's own scale first, then centred.
+  const atInputScale = normCondition(matrix, order);
+  return isSpreadsheetErrorValue(atInputScale) ? normCondition(centred(matrix), order) : atInputScale;
+}
+
+/** MNORM(A, p)·MNORM(A⁻¹, p) for a norm order other than ±2. */
+function normCondition(a: Matrix, order: NormOrder): number | SpreadsheetError {
   const inverted = inverse(a);
   if (isSpreadsheetErrorValue(inverted)) return inverted;
   const norm = matrixNorm(a, order);

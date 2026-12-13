@@ -664,7 +664,7 @@ Neither is an Excel function. Both read the body of a LAMBDA as an expression: t
 - `MNULL(A, [rcond])` spills an orthonormal basis for the null space as `scipy.linalg.null_space`, with one row per column of A and columns(A) − rank basis vectors. A zero matrix gives the identity. Nullity zero gives `#CALC!`.
 - `MORTH(A, [rcond])` spills an orthonormal basis for the column space as `scipy.linalg.orth`, in descending singular-value order. Householder QR re-orthonormalizes the retained left singular vectors because tiny columns can remain correlated after the Jacobi sweeps. Rank zero gives `#CALC!`.
 
-MCOND, MNULL and MORTH scale nonzero matrices by a power of two before the SVD or inverse: the SVD paths bring the largest absolute entry into [1, 2), and MCOND's norm orders centre the nonzero magnitudes on 1, keeping the largest at most 2⁵¹², so that A and its inverse both stay in range. This preserves the condition number and both spaces while avoiding overflow from the original scale.
+MCOND, MNULL and MORTH scale nonzero matrices by a power of two before the SVD or inverse: the SVD paths bring the largest absolute entry into [1, 2), and MCOND's norm orders work at the input's own scale and, only if that fails, centre the nonzero magnitudes on 1 (keeping the largest at most 2⁵¹²), because no single scale keeps every A and its inverse in range. This preserves the condition number and both spaces while avoiding overflow from the original scale.
 
 The SVD resolves singular values only to about 2⁻⁵²·σmax in absolute terms, so a singular value that small, or within that distance of the cutoff, can differ from LAPACK's. For example, `=MCOND({1,0,0;0,1E-17,1E-17;0,0,0})` gives 1E17 where numpy gives inf.
 
