@@ -55,9 +55,9 @@ function requestOf(args: string[], context: FunctionContext): ShowAsRequest | Sp
   const showAs = context.evaluateFormula(args[SHOW_AS_AT] ?? "");
   const field: CellValue = context.evaluateFormula(args[FIELD_AT] ?? "");
   const item = baseItemOf(args, context);
-  if (isSpreadsheetErrorValue(value)) return value;
-  if (!isBaseShowValuesAs(showAs) || isSpreadsheetErrorValue(field)) return isSpreadsheetErrorValue(field) ? field : VALUE_ERROR;
-  if (isSpreadsheetErrorValue(item)) return item;
+  const failed = [value, showAs, field, item].find(isSpreadsheetErrorValue);
+  if (failed !== undefined) return failed;
+  if (isSpreadsheetErrorValue(value) || isSpreadsheetErrorValue(item) || !isBaseShowValuesAs(showAs)) return VALUE_ERROR;
   return item === null && showAs !== "runningTotalIn" ? VALUE_ERROR : { value, showAs, field, item };
 }
 

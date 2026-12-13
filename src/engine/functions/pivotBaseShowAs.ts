@@ -26,7 +26,7 @@ export interface BaseRule {
 
 const BLANK: CellValue = "";
 
-/** An item as the base item is matched to it: a number as its text, so 2024 matches "2024", text without case. */
+/** An item as the base item is matched to it when none is the same cell: a number as its text, so 2024 matches "2024", text without case. */
 const itemIdentity = (cell: CellValue): string => cellIdentity(typeof cell === "number" ? String(cell) : cell);
 
 /** The identity of a node's keys with the base field's item left out: the line it belongs to. */
@@ -92,7 +92,8 @@ function runningTotal(line: CellLine, own: CellValue, cells: readonly (readonly 
 function baseItemOf(line: CellLine, choice: BaseItemChoice): CellValue | undefined {
   if (choice.kind === "previous") return line.items[line.place - 1];
   if (choice.kind === "next") return line.items[line.place + 1];
-  return line.items.find((item) => itemIdentity(item) === itemIdentity(choice.item));
+  const exact = line.items.find((item) => cellIdentity(item) === cellIdentity(choice.item));
+  return exact ?? line.items.find((item) => itemIdentity(item) === itemIdentity(choice.item));
 }
 
 /** The cell's value less the base's, or relative to it; blank for the base item's own cell, or a base or value that is no number. */

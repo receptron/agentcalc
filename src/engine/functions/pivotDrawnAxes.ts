@@ -72,11 +72,21 @@ function columnKeys(table: CellArray, shape: DrawnShape): CellValue[][] {
   return Array.from({ length: count }, (_, node) => keyRows.map((row) => row[shape.rowFields + node * shape.valueFields] ?? ""));
 }
 
-/** `table` read back as a pivot of `shape`, or null when it is too small to be one. */
+/** Whether `width` columns hold the row keys and whole column nodes: one node without column fields, at least two with them. */
+function fitsShape(width: number, shape: DrawnShape): boolean {
+  const valueColumns = width - shape.rowFields;
+  if (shape.valueFields < 1 || valueColumns < shape.valueFields || valueColumns % shape.valueFields !== 0) return false;
+  return shape.columnFields === 0 ? valueColumns === shape.valueFields : valueColumns > shape.valueFields;
+}
+
+/** The column field names: the first over the first value column, each next one a column node further on. */
+const columnFieldNames = (table: CellArray, shape: DrawnShape): CellValue[] =>
+  Array.from({ length: shape.columnFields }, (_, place) => table[0]?.[shape.rowFields + place * shape.valueFields] ?? "");
+
+/** `table` read back as a pivot of `shape`, or null when its size does not fit one. */
 export function drawnPivot(table: CellArray, shape: DrawnShape): DrawnPivot | null {
   const headerRows = headerRowCount(shape);
-  const width = table[0]?.length ?? 0;
-  if (table.length <= headerRows || width < shape.rowFields + shape.valueFields || shape.valueFields < 1) return null;
+  if (table.length <= headerRows || !fitsShape(table[0]?.length ?? 0, shape)) return null;
   const columnNodes = shape.columnFields === 0 ? [GRAND_TOTAL] : drawnAxisNodes(columnKeys(table, shape), shape.columnFields);
   return {
     headerRows,
@@ -86,6 +96,6 @@ export function drawnPivot(table: CellArray, shape: DrawnShape): DrawnPivot | nu
     ),
     columns: columnNodes,
     rowNames: (table[headerRows - 1] ?? []).slice(0, shape.rowFields),
-    columnNames: shape.columnFields === 0 ? [] : (table[0] ?? []).filter((cell) => cell !== ""),
+    columnNames: columnFieldNames(table, shape),
   };
 }

@@ -5,7 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readPivotTables } from "../../src/engine/pivotTables.ts";
 import { BASE_FIELD_PROBLEM, BASE_ITEM_PROBLEM } from "../../src/engine/pivotBases.ts";
-import { errorCodeOf, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { errorCodeOf } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { calculatedP } from "./pivotWorkbook.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
@@ -68,6 +68,31 @@ describe("PIVOTSHOWAS", () => {
     ]);
   });
 
+  it("finds a column field by its place, a blank field name ahead of it", () => {
+    const rows = [
+      ["R", "", "B", "V"],
+      ["e", "x", 1, 3],
+      ["e", "x", 2, 5],
+      ["e", "y", 1, 7],
+    ];
+    const drawn = spilledBeside('=PIVOTSHOWAS(PIVOTBY(A1:A4,B1:C4,D1:D4,SUM,3,1,,2),1,2,1,1,"runningTotalIn","B")', rows);
+    assert.deepEqual(drawn.at(-2), ["e", 3, 8, "", 7, "", ""]);
+  });
+
+  it("takes a base item that is the same cell before one that is a number's text", () => {
+    const rows = [
+      ["K", "V"],
+      [1, 3],
+      ['="1"', 5],
+      [2, 9],
+    ];
+    const drawn = spilledBeside('=PIVOTSHOWAS(GROUPBY(A1:A4,B1:B4,SUM,3,1),1,0,1,1,"differenceFrom","K","1")', rows);
+    assert.deepEqual(
+      drawn.slice(1, -1).map((row) => row[1]),
+      [-2, 4, ""],
+    );
+  });
+
   it("answers the error its table is, and #VALUE! for a malformed argument", () => {
     const answer = (formula: string): CellValue => spilledBeside(formula, SOURCE)[0]?.[0] ?? "";
     assert.equal(errorCodeOf(answer('=PIVOTSHOWAS(NA(),1,0,1,1,"runningTotalIn","Month")')), "#N/A");
@@ -82,7 +107,14 @@ describe("PIVOTSHOWAS", () => {
       `=PIVOTSHOWAS(${groupBy},1,0,1,1,"runningTotalIn","Region")`,
       `=PIVOTSHOWAS(${groupBy},"x",0,1,1,"runningTotalIn","Month")`,
     ].forEach((formula) => assert.equal(errorCodeOf(answer(formula)), "#VALUE!", formula));
+    [
+      `=PIVOTSHOWAS(GROUPBY(B1:B5,C1:C5,SUM,3,1),1,0,2,1,"runningTotalIn","Month")`,
+      `=PIVOTSHOWAS(GROUPBY(B1:B5,HSTACK(C1:C5,C1:C5),SUM,3,1),1,0,1,1,"runningTotalIn","Month")`,
+      `=PIVOTSHOWAS(PIVOTBY(A1:A5,B1:B5,HSTACK(C1:C5,C1:C5),SUM,3,1,,1),1,1,3,1,"runningTotalIn","Month")`,
+    ].forEach((formula) => assert.equal(errorCodeOf(answer(formula)), "#VALUE!", formula));
     assert.equal(errorCodeOf(answer(`=PIVOTSHOWAS(${groupBy},1,0,1,1,"runningTotalIn",1/0)`)), "#DIV/0!");
+    assert.equal(errorCodeOf(answer(`=PIVOTSHOWAS(${groupBy},1,0,1,1,NA(),"Month")`)), "#N/A");
+    assert.equal(errorCodeOf(answer(`=PIVOTSHOWAS(${groupBy},1,0,1,1,1/0,"Month")`)), "#DIV/0!");
     assert.equal(errorCodeOf(answer(`=PIVOTSHOWAS(${groupBy},1,0,1,1,"differenceFrom","Month",NA())`)), "#N/A");
   });
 });
@@ -129,7 +161,12 @@ describe("a pivot with value fields shown against a base field", () => {
       ["合計", ""],
     ]);
     const none = calculatedP({ data: SOURCE, pivots: [{ ...filtered, filters: [{ field: "Region", items: ["North"] }] }] });
-    assert.ok(none.length > 0 && none.flat().every((cell) => !isSpreadsheetErrorValue(cell)), JSON.stringify(none));
+    assert.deepEqual(none, [
+      ["Region", "North"],
+      ["", ""],
+      ["Month", "Sales"],
+      ["合計", ""],
+    ]);
   });
 
   it("answers #N/A from GETPIVOTDATA for such a field, and the value for the others", () => {
@@ -184,8 +221,9 @@ describe(`over generated pivots (seed ${PROPERTY_SEED}; PIVOT_BASE_SEED reruns o
         const line = plain.map((row) => row[col]);
         const sum = line.reduce<number>((total, cell) => total + numberOr0(cell), 0);
         const lastShown = runs.map((row) => row[col]).findLast((cell) => cell !== "");
-        assert.ok(lastShown === undefined || Math.abs(numberOr0(lastShown) - sum) <= CLOSE * Math.max(1, sum), `${label} column ${col}`);
         const numbers = line.filter((cell) => typeof cell === "number");
+        if (numbers.length === 0) assert.equal(lastShown, undefined, `${label} column ${col}`);
+        else assert.ok(typeof lastShown === "number" && Math.abs(lastShown - sum) <= CLOSE * Math.max(1, sum), `${label} column ${col}`);
         const dense = numbers.length === line.length && line.length > 0;
         const telescoped = differences.reduce<number>((total, row) => total + numberOr0(row[col]), 0);
         assert.ok(!dense || Math.abs(telescoped - (numberOr0(line.at(-1)) - numberOr0(line[0]))) <= CLOSE * Math.max(1, sum), `${label} column ${col}`);
