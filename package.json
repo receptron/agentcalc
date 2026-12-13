@@ -50,6 +50,7 @@
     "test:functions": "tsx tests/engine/test-functions.ts",
     "test:scripts": "tsx tests/engine/run-formatter-tests.ts && tsx tests/engine/run-lowercase-test.ts && tsx tests/engine/run-pv-analysis-test.ts && tsx tests/engine/run-pv-analysis-complete-test.ts && tsx tests/engine/run-recalc-test.ts",
     "api:report": "tsx tests/api/writeEngineApiReport.ts",
+    "docs": "typedoc",
     "knip": "knip"
   },
   "dependencies": {
@@ -83,6 +84,7 @@
     "knip": "^6.55.0",
     "prettier": "^3.10.2",
     "tsx": "^4.23.15",
+    "typedoc": "^0.28.20",
     "typescript": "~6.0.3",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"
