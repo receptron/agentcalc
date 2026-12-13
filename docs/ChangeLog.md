@@ -1,5 +1,9 @@
 # ChangeLog
 
+## Unreleased
+
+- New: `NELSONAALEN` (the Nelson-Aalen cumulative hazard, as lifelines' `NelsonAalenFitter`) and `RMST` (the restricted mean survival time, as lifelines' `restricted_mean_survival_time`). See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#survival-analysis) ([receptron/GUIChatPluginSpreadsheet#1732](https://github.com/receptron/GUIChatPluginSpreadsheet/issues/1732)).
+
 ## 1.1.0
 
 - New: `describeFunction(name)` tells how a function a formula may call is called. It answers a `FunctionDescription`, also exported: the function's upper-case name, category, the bounds on its argument count and a one-line description. It answers `undefined` for a name `registeredFunctionsByCategory()` does not list. See [the engine guide](https://github.com/receptron/agentcalc/blob/main/docs/engine.md) ([#7](https://github.com/receptron/agentcalc/issues/7)).

@@ -53,6 +53,7 @@ import "./table-reshape";
 import "./table-merge";
 import "./table-compare";
 import "./survival";
+import "./survival-hazard";
 import "./distribution-fit";
 import "./table-merge-asof";
 import "./table-merge-interval";
