@@ -176,6 +176,18 @@ describe("RESAMPLE's period with no dates answers as pandas 3.1.2 does", () => {
 
   it("PRODUCT is 1, as pandas' prod", () => {
     ["PRODUCT", "product"].forEach((name) => assert.equal(middleDay(name), 1, name));
+    assert.deepEqual(
+      spilledBeside('=RESAMPLE(A1:A3,B1:B3,"D",PRODUCT)', [
+        [45292, 2],
+        [45294, 3],
+        [45294.5, 5],
+      ]),
+      [
+        [45292, 2],
+        [45293, 1],
+        [45294, 15],
+      ],
+    );
   });
 
   it("any other function is #N/A, as pandas' NaN", () => {
