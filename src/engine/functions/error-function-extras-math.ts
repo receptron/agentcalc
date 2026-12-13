@@ -28,7 +28,7 @@ const expSquare = (x: number): number => (Math.abs(x) < EXACT_SQUARE_FROM ? Math
 /** e^(x²)·erfc(x); +∞ where it overflows (x below about −26.6). */
 export function erfcx(x: number): number {
   if (Number.isNaN(x)) return x;
-  if (x >= ERFC_FRACTION_FROM) return 1 / (ROOT_PI * erfcFraction(x));
+  if (x >= ERFC_FRACTION_FROM) return 1 / ROOT_PI / erfcFraction(x);
   if (x >= 0) return Math.exp(x * x) * erfc(x);
   return 2 * expSquare(x) - erfcx(-x);
 }
@@ -93,7 +93,7 @@ function dawsonAsymptotic(x: number): number {
     state.term = next;
     state.sum += next;
   }
-  return state.sum / (2 * x);
+  return state.sum / 2 / x;
 }
 
 /** Dawson's integral F(x), odd. */

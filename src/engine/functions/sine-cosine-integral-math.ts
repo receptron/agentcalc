@@ -66,7 +66,25 @@ function siciPositive(x: number): SineCosineValues {
   return { sine: Math.PI / 2 + e1.im, cosine: -e1.re };
 }
 
+// Past this x, e^x overflows on its own though Shi and Chi ≈ e^x/2x do not until about 715.
+const HYPERBOLIC_HALVES_FROM = 700;
+const ASYMPTOTIC_NEGLIGIBLE = 1e-17;
+
+/** Shi(x) ≈ Chi(x) ≈ (e^x/2x)·Σ k!/xᵏ (A&S 5.1.51; E₁ is below e^−700 here), e^x applied in halves. */
+function shichiLarge(x: number): SineCosineValues {
+  const state = { term: 1, sum: 1 };
+  for (let k = 1; k < x; k += 1) {
+    state.term *= k / x;
+    state.sum += state.term;
+    if (state.term < ASYMPTOTIC_NEGLIGIBLE * state.sum) break;
+  }
+  const half = Math.exp(x / 2);
+  const value = half * (state.sum / 2 / x) * half;
+  return { sine: value, cosine: value };
+}
+
 function shichiPositive(x: number): SineCosineValues {
+  if (x > HYPERBOLIC_HALVES_FROM) return shichiLarge(x);
   if (x <= HYPERBOLIC_SERIES_UPTO) {
     const { odd, even } = seriesParts(x, 1);
     return { sine: odd, cosine: EULER_GAMMA + Math.log(x) + even };

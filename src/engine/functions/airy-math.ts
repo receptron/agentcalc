@@ -7,7 +7,20 @@
  * keeps its digits. Pure.
  */
 
-import { ddAdd, ddCos, ddDivideBy, ddMultiply, ddNegate, ddOf, ddProduct, ddSin, ddSqrt, ddValue, type DoubleDouble } from "./double-double-math";
+import {
+  ddAdd,
+  ddCos,
+  ddDivideBy,
+  ddMultiply,
+  ddNegate,
+  ddOf,
+  ddProduct,
+  ddReduceTwoPi,
+  ddSin,
+  ddSqrt,
+  ddValue,
+  type DoubleDouble,
+} from "./double-double-math";
 
 export interface AiryValues {
   ai: number;
@@ -139,7 +152,7 @@ const BY_PAIRS = (k: number): number => (Math.floor(k / 2) % 2 === 0 ? 1 : -1);
 /** Ai, Ai′, Bi, Bi′ at x = −z for z > SERIES_UP_TO (DLMF 9.7.9–9.7.12). */
 function airyNegative(z: number): AiryValues {
   const zeta = zetaOf(z);
-  const phase = ddAdd(zeta, ddNegate(QUARTER_PI));
+  const phase = ddReduceTwoPi(ddAdd(zeta, ddNegate(QUARTER_PI)));
   const [cos, sin] = [ddCos(phase), ddSin(phase)];
   const quarter = z ** 0.25;
   const { u, v } = COEFFICIENTS;
@@ -155,9 +168,16 @@ function airyNegative(z: number): AiryValues {
 
 const NOT_A_NUMBER: AiryValues = { ai: Number.NaN, aip: Number.NaN, bi: Number.NaN, bip: Number.NaN };
 
-/** Ai(x), Ai′(x), Bi(x) and Bi′(x); NaN or ±∞ where a value is past a double's range. */
+// Past this x, e^(−ζ) underflows and e^ζ overflows outright, and ζ itself would overflow by x ≈ 1E205.
+const DECAYED_FROM = 200;
+const DECAYED: AiryValues = { ai: 0, aip: 0, bi: Number.POSITIVE_INFINITY, bip: Number.POSITIVE_INFINITY };
+// Below −PHASE_LIMIT the phase ζ ≈ (2/3)|x|^(3/2), carried in a pair, is no longer known to 1E-10.
+const PHASE_LIMIT = 1e14;
+
+/** Ai(x), Ai′(x), Bi(x) and Bi′(x); NaN or ±∞ where a value is past a double's range or its phase past a pair's. */
 export function airy(x: number): AiryValues {
-  if (Number.isNaN(x)) return NOT_A_NUMBER;
+  if (Number.isNaN(x) || x < -PHASE_LIMIT) return NOT_A_NUMBER;
   if (Math.abs(x) <= SERIES_UP_TO) return airyBySeries(x);
+  if (x > DECAYED_FROM) return DECAYED;
   return x > 0 ? airyPositive(x) : airyNegative(-x);
 }

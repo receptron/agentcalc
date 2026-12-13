@@ -7,7 +7,7 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { finiteOrNum, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { numberArg, numericHandler } from "./distribution-args";
 import { choiceArg } from "./linear-algebra";
 import { optionalNumberArg } from "./table-args";
@@ -69,7 +69,7 @@ function gaussRows(family: GaussFamily, n: number, alpha: number): number[][] | 
 // GAUSSNODES(family, n, [alpha])
 const gaussnodesHandler: FunctionHandler = (args, context) => {
   const family = choiceArg(args, context, 0, GAUSS_FAMILIES);
-  if (family === undefined || isSpreadsheetErrorValue(family)) return family ?? NUM_ERROR;
+  if (family === undefined || isSpreadsheetErrorValue(family)) return family ?? VALUE_ERROR;
   const n = numberArg(args, context, 1);
   if (isSpreadsheetErrorValue(n)) return n;
   const alpha = optionalNumberArg(args, context, GAUSS_ALPHA_AT, NO_ALPHA);
@@ -160,7 +160,8 @@ const CLASSICAL_FUNCTIONS: ClassicalFunction[] = [
     handler: special(2, ([n = 0, x = 0]) => sphericalJ(wholeDegree(n), x)),
     minArgs: 2,
     maxArgs: 2,
-    description: "The spherical Bessel function of the first kind jₙ(x) of a whole order n ≥ 0, as scipy.special.spherical_jn (not an Excel function)",
+    description:
+      "The spherical Bessel function of the first kind jₙ(x) of a whole order n from 0 to 1,000,000, as scipy.special.spherical_jn (not an Excel function)",
     examples: ["SPHBESSELJ(2, 1.5)"],
   },
   {
@@ -169,7 +170,7 @@ const CLASSICAL_FUNCTIONS: ClassicalFunction[] = [
     minArgs: 2,
     maxArgs: 2,
     description:
-      "The spherical Bessel function of the second kind yₙ(x) of a whole order n ≥ 0, as scipy.special.spherical_yn; #NUM! at 0 and where it overflows (not an Excel function)",
+      "The spherical Bessel function of the second kind yₙ(x) of a whole order n from 0 to 1,000,000, as scipy.special.spherical_yn; #NUM! at 0 and where it overflows (not an Excel function)",
     examples: ["SPHBESSELY(2, 1.5)"],
   },
   {

@@ -21,7 +21,8 @@ import { dawson, erfcinv, erfcx, erfinv } from "../../src/engine/functions/error
 import { erf, erfc } from "../../src/engine/functions/engineering-math.ts";
 import { sphericalJ, sphericalY } from "../../src/engine/functions/spherical-bessel-math.ts";
 import { chebyshevT, chebyshevU, gegenbauer, hermite, jacobi, laguerre } from "../../src/engine/functions/orthogonal-polynomial-math.ts";
-import { gaussRule } from "../../src/engine/functions/gauss-nodes-math.ts";
+import { gaussRule, type GaussFamily } from "../../src/engine/functions/gauss-nodes-math.ts";
+import { gammaAccurate } from "../../src/engine/functions/gamma-real-math.ts";
 import { legendre } from "../../src/engine/functions/legendre-elliptic-math.ts";
 
 interface ClassicalCase {
@@ -190,6 +191,39 @@ describe("the classical special functions' domains", () => {
   });
 });
 
+describe("the classical special functions at the edges of a double's range", () => {
+  const close = (actual: CellValue, expected: number, relative = 1e-12): boolean =>
+    typeof actual === "number" && Math.abs(actual - expected) <= relative * Math.abs(expected);
+
+  it("keeps a polynomial whose earlier degrees overflow, and small parameters and arguments", () => {
+    assert.equal(formulaValue("=HERMITE(301, 0)"), 0);
+    assert.ok(close(formulaValue("=LAGUERRE(500, 1420)"), -1.6808371831991767e305), String(formulaValue("=LAGUERRE(500, 1420)")));
+    assert.ok(close(formulaValue("=GEGENBAUER(2, 1, 5E+153)"), 1e308), String(formulaValue("=GEGENBAUER(2, 1, 5E+153)")));
+    assert.ok(close(formulaValue("=JACOBIP(2, 0, 0, 5E+153)"), 3.75e307), String(formulaValue("=JACOBIP(2, 0, 0, 5E+153)")));
+    assert.equal(formulaValue("=GEGENBAUER(2, 1E-20, 0)"), -1e-20);
+    assert.equal(formulaValue("=JACOBIP(1, 0, 0, 1E-20)"), 1e-20);
+  });
+
+  it("answers far into the tails (mpmath 1.3.0)", () => {
+    assert.ok(close(formulaValue("=ERFCX(1.5E+308)"), 3.761263890318373e-309, 1e-6), String(formulaValue("=ERFCX(1.5E+308)")));
+    assert.ok(close(formulaValue("=DAWSON(1E+308)"), 5e-309, 1e-6), String(formulaValue("=DAWSON(1E+308)")));
+    assert.ok(close(formulaValue("=SHICHI(710)"), 1.5754578441031007e305), String(formulaValue("=SHICHI(710)")));
+    assert.ok(close(formulaValue('=SHICHI(710, "Chi")'), 1.5754578441031007e305), String(formulaValue('=SHICHI(710, "Chi")')));
+    assert.ok(close(formulaValue("=AIRY(-1E+12)"), -0.00042921836070697696, 1e-9), String(formulaValue("=AIRY(-1E+12)")));
+    assert.ok(close(formulaValue('=AIRY(-1E+12, "Bi")'), -0.0003661713874892549, 1e-9), String(formulaValue('=AIRY(-1E+12, "Bi")')));
+    assert.ok(close(formulaValue("=AIRY(-1E+13)"), -0.000226443300895512, 1e-8), String(formulaValue("=AIRY(-1E+13)")));
+    assert.equal(formulaValue("=AIRY(1E+210)"), 0);
+    assert.equal(errorOf('=AIRY(1E+210, "Bi")'), "#NUM!");
+    assert.equal(errorOf("=AIRY(-1E+15)"), "#NUM!");
+  });
+
+  it("caps a spherical Bessel order at 1,000,000 and refuses a left-out Gauss family", () => {
+    assert.equal(formulaValue("=SPHBESSELJ(1000000, 0)"), 0);
+    assert.equal(errorOf("=SPHBESSELJ(1000001, 0)"), "#NUM!");
+    assert.equal(errorOf("=GAUSSNODES(, 2)"), "#VALUE!");
+  });
+});
+
 describe("the classical special functions' arguments", () => {
   it("reads a kind in any case, and refuses a kind or family it does not know", () => {
     assert.equal(formulaValue('=AIRY(1, "bi")'), formulaValue('=AIRY(1, "Bi")'));
@@ -299,14 +333,24 @@ describe(`the classical special functions' inverses, recurrences and rules over 
       assert.ok(near(laguerre(n, 0, 0), 1), `${n}`);
     }));
 
-  it("an n-point rule integrates polynomials up to degree 2n − 1 exactly", () =>
-    Array.from({ length: 30 }, () => 1 + Math.floor(random() * 40)).forEach((n) => {
-      const legendreRule = gaussRule("legendre", n, 0);
-      const k = 2 * Math.floor(random() * n);
-      const integral = legendreRule?.nodes.reduce((sum, x, index) => sum + (legendreRule.weights[index] ?? 0) * x ** k, 0) ?? Number.NaN;
-      assert.ok(Math.abs(integral - 2 / (k + 1)) < 1e-12, `${n}, x^${k}: ${integral}`);
-      const hermiteRule = gaussRule("hermite", n, 0);
-      const total = hermiteRule?.weights.reduce((sum, w) => sum + w, 0) ?? Number.NaN;
-      assert.ok(near(total, Math.sqrt(Math.PI)), `${n}: ${total}`);
+  it("an n-point rule integrates xᵐ exactly for every m up to 2n − 1, odd and even, in each family", () =>
+    Array.from({ length: 60 }, () => 1 + Math.floor(random() * 20)).forEach((n) => {
+      const m = Math.floor(random() * 2 * n);
+      const alpha = [0, 0.5, 2.5][Math.floor(random() * 3)] ?? 0;
+      const moments: [GaussFamily, number, number][] = [
+        ["legendre", 0, m % 2 === 0 ? 2 / (m + 1) : 0],
+        ["hermite", 0, m % 2 === 0 ? gammaAccurate((m + 1) / 2) : 0],
+        ["laguerre", alpha, gammaAccurate(m + alpha + 1)],
+      ];
+      moments.forEach(([family, a, exact]) => {
+        const rule = gaussRule(family, n, a);
+        const terms = rule?.nodes.map((x, index) => (rule.weights[index] ?? 0) * x ** m) ?? [Number.NaN];
+        const size = Math.max(
+          terms.reduce((sum, term) => sum + Math.abs(term), 0),
+          Math.abs(exact),
+        );
+        const integral = terms.reduce((sum, term) => sum + term, 0);
+        assert.ok(Math.abs(integral - exact) <= 1e-12 * size, `${family} n=${n} α=${a} x^${m}: ${integral} vs ${exact}`);
+      });
     }));
 });

@@ -78,7 +78,18 @@ export function ddSqrt(x: number): DoubleDouble {
   return quickTwoSum(root, (x - square - error) / (2 * root));
 }
 
-/** cos(a) for a pair, from the double's cosine and the first-order correction for lo. */
+// 2π as three doubles, so that a large phase reduces with its low bits intact (Cody & Waite's method).
+const TWO_PI_PARTS = [6.283185307179586, 2.4492935982947064e-16, -5.989539619436679e-33] as const;
+
+/** a − q·2π for the whole q nearest a/2π: a pair in [−π, π] carrying a's low bits. */
+export function ddReduceTwoPi(a: DoubleDouble): DoubleDouble {
+  const q = Math.round(a.hi / TWO_PI_PARTS[0]);
+  const [first, second, third] = TWO_PI_PARTS;
+  const lessFirst = ddAdd(a, ddNegate(ddProduct(q, first)));
+  return ddAdd(ddAdd(lessFirst, ddNegate(ddProduct(q, second))), ddOf(-q * third));
+}
+
+/** cos(a) for a pair, from the double's cosine and the first-order correction for lo; |lo| must be small, as after ddReduceTwoPi. */
 export const ddCos = (a: DoubleDouble): number => Math.cos(a.hi) - Math.sin(a.hi) * a.lo;
 
 /** sin(a) for a pair, likewise. */
