@@ -39,7 +39,7 @@ jobs:
             --reporters console,sarif \
             --output report
 
-      # jscpd writes no SARIF file when it finds no clones.
+      # jscpd can exit 0 without writing SARIF, for example when no file qualifies.
       - name: Upload SARIF to Code Scanning
         if: hashFiles('report/jscpd-sarif.json') != ''
         uses: github/codeql-action/upload-sarif@v4
