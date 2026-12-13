@@ -21,8 +21,11 @@ import { areaCells, type CellArea } from "./cellArea";
 import { REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import type { TableShape } from "./indexPositions";
 
+/** A cell's position, 0-based. */
 export interface CellCoord {
+  /** The row, 0-based. */
   row: number;
+  /** The column, 0-based. */
   col: number;
 }
 
@@ -112,6 +115,12 @@ export function rangeOrCellArea(ref: string): CellArea | null {
 // Returns null for malformed input rather than throwing — keeps the
 // caller's loop flat (the engine-layer `parseCellRef` throws, which
 // is fine for the evaluator but wrong for a best-effort scanner).
+/**
+ * The position of an A1 address such as `B3` or `$C$10`.
+ *
+ * @param refStr - The address, upper case; `$` signs are ignored.
+ * @returns The position, 0-based (`B3` is row 2, column 1), or null for a range, a sheet-qualified address or lower case. The row and column are not checked against the sheet's limits: `A0` answers row -1.
+ */
 export function parseSingleCellRef(refStr: string): CellCoord | null {
   const parsed = parseA1Token(refStr.replace(/\$/g, ""));
   return parsed ? { col: parsed.col, row: parsed.rowNumber - 1 } : null;

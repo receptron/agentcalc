@@ -89,7 +89,8 @@ export function primesBetween(lower: bigint, upper: bigint): bigint[] {
   return survivors.filter((n) => n < SIEVE_LIMIT_SQUARE || isPrime(n));
 }
 
-const greatestCommonDivisor = (a: bigint, b: bigint): bigint => (b === ZERO ? (a < ZERO ? -a : a) : greatestCommonDivisor(b, a % b));
+/** The nonnegative gcd of two integers. */
+export const greatestCommonDivisor = (a: bigint, b: bigint): bigint => (b === ZERO ? (a < ZERO ? -a : a) : greatestCommonDivisor(b, a % b));
 
 /** One step of Pollard's rho with Brent's cycle finding: a factor of composite odd n, or null past `budget` steps. */
 function rhoFactor(n: bigint, increment: bigint, budget: { steps: number }): bigint | null {
