@@ -100,40 +100,25 @@ export function sineCosine(a: Series, hyperbolic: boolean): { sine: Series; cosi
   return pairs;
 }
 
-/** sech²(x) without forming 1 − tanh²(x), which cancels to 0 once tanh rounds to ±1. */
-const sechSquared = (x: number): number => {
-  const decay = Math.exp(-2 * Math.abs(x));
-  return (4 * decay) / (1 + decay) ** 2;
-};
-
+/** ln sech²(x), formed without 1 − tanh²(x), which cancels to 0 once tanh rounds to ±1. */
 const logSechSquared = (x: number): number => Math.log(4) - 2 * Math.abs(x) - 2 * Math.log1p(Math.exp(-2 * Math.abs(x)));
 
-const SMALLEST_NORMAL = 2 ** -1022;
+const negated = (value: SignedLog): SignedLog => ({ sign: -value.sign, log: value.log });
 
 /**
- * tanh's series once sech²(a₀) is below double range: t_k = sech²(a₀)·τ_k, where τ runs the recurrence with
- * u₀ = 1 and without the products of two t_k (sech⁴, below range too), in signed logs so no term leaves range.
+ * tanh(a) by t′ = u·a′ with u = 1 − t², u₀ = sech²(a₀): t_k = Σ (j/k) a_j u_{k−j}, u_m = −Σ t_i t_{m−i}. Run in signed
+ * logs, so a coefficient is non-finite only when it is itself past double range, as tanh's value never is.
  */
-function saturatedTanhSeries(a: Series): Series {
-  const sign = Math.sign(at(a, 0));
-  const tau = indices(a.length).reduce<SignedLog[]>((sofar, k) => {
-    const u = (m: number): SignedLog => (m === 0 ? toSignedLog(1) : signedLogTimes(toSignedLog(-2 * sign), sofar[m] ?? ZERO_LOG));
-    const terms = indices(k).map((i) => signedLogTimes(toSignedLog(at(a, i + 1) * ((i + 1) / k)), u(k - i - 1)));
-    return [...sofar, k === 0 ? ZERO_LOG : signedLogSum(terms)];
-  }, []);
-  const slope: SignedLog = { sign: 1, log: logSechSquared(at(a, 0)) };
-  return tau.map((value, k) => (k === 0 ? sign : fromSignedLog(signedLogTimes(slope, value))));
-}
-
-/** tanh(a) by t′ = u·a′ with u = 1 − t²: t_k = Σ (j/k) a_j u_{k−j}; finite wherever tanh is, unlike sinh/cosh. */
 export function tanhSeries(a: Series): Series {
-  const startSlope = sechSquared(at(a, 0));
-  if (startSlope < SMALLEST_NORMAL) return saturatedTanhSeries(a);
-  return indices(a.length).reduce<number[]>((tanh, k) => {
-    if (k === 0) return [Math.tanh(at(a, 0))];
-    const u = (m: number): number => (m === 0 ? startSlope : -sum(0, m, (i) => at(tanh, i) * at(tanh, m - i)));
-    return [...tanh, sum(1, k, (j) => at(a, j) * (j / k) * u(k - j))];
+  const logSlope = logSechSquared(at(a, 0));
+  const slope: SignedLog = logSlope === Number.NEGATIVE_INFINITY ? ZERO_LOG : { sign: 1, log: logSlope };
+  const tanh = indices(a.length).reduce<SignedLog[]>((sofar, k) => {
+    if (k === 0) return [toSignedLog(Math.tanh(at(a, 0)))];
+    const term = (m: number): SignedLog => sofar[m] ?? ZERO_LOG;
+    const u = (m: number): SignedLog => (m === 0 ? slope : negated(signedLogSum(indices(m + 1).map((i) => signedLogTimes(term(i), term(m - i))))));
+    return [...sofar, signedLogSum(indices(k).map((i) => signedLogTimes(toSignedLog(at(a, i + 1) * ((i + 1) / k)), u(k - i - 1))))];
   }, []);
+  return tanh.map(fromSignedLog);
 }
 
 /** The series whose derivative is `derivative` and whose value at x0 is `start`: c_k = d_{k−1}/k. */

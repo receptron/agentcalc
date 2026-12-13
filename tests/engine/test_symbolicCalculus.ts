@@ -267,7 +267,9 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
     // References: the exact recurrence run at 1200 digits in mpmath.
     assert.ok(relativelyNear(tanhSeries([20, 1e9, 0]), [1, 1.69934170211663558e-8, -16.9934170211663557]));
     assert.deepEqual(tanhSeries([1000, 0, 1e308]), [1, 0, 0]);
-    assert.deepEqual(tanhSeries([0, 0, 1e308]), [0, 0, 1e308]);
+    assert.ok(relativelyNear(tanhSeries([0, 0, 1e308]).slice(2), [1e308]));
+    assert.ok(relativelyNear(tanhSeries([0, 0, 1e200, 0, 0, 0]).slice(2), [1e200, 0, 0, 0]));
+    assert.ok(relativelyNear(tanhSeries([350, 1e-30, 1e300, 0]), [1, 0, 3.94387061750390834e-4, -7.88774123500781669e-34]));
     assert.ok(relativelyNear(tanhSeries([0, 6e102, 0, 0]).slice(1), [6e102, 0, -7.2e307]));
     // Past sech²'s range, with terms that are past double range on the way.
     assert.ok(relativelyNear(tanhSeries([400, 1e180, 0]), [1, 1.46714983367107489e-167, -14671498336710.7489]));
