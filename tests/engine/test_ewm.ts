@@ -80,14 +80,23 @@ describe("EWM's arguments", () => {
   });
 });
 
+describe("EWM without adjust after a gap", () => {
+  it("weights the point by alpha at alpha 0.5 too, as pandas 3.1.2 does (GH 31178)", () => {
+    ['0.5, "alpha"', '3, "span"', '1, "com"', '1, "halflife"'].forEach((decay) => {
+      assertAlong(along(`=EWM(RANGE, ${decay}, , FALSE)`, [2, "", 4]), [2, 2, 10 / 3], TIGHT);
+      assertAlong(along(`=EWM(RANGE, ${decay}, , FALSE)`, [2, "", "", 4, 8]), [2, 2, 2, 3.6, 5.8], TIGHT);
+      assertAlong(along(`=EWM(RANGE, ${decay}, , FALSE)`, [2, 4, 8]), [2, 3, 5.5], TIGHT);
+    });
+  });
+});
+
 describe("EWM's series", () => {
   it("weights around a blank or #N/A as pandas' ignore_na=False does, carrying the mean across it", () => {
     assertAlong(along("=EWM(RANGE, 0.4, , , FALSE)", [2, "", 4]), [2, 2, 58 / 19], TIGHT);
     assertAlong(along("=EWM(RANGE, 0.4, , , FALSE)", [2, "=NA()", 4]), [2, 2, 58 / 19], TIGHT);
     assertAlong(along("=EWM(RANGE, 0.4)", ["", 2, "", 4]), ["#N/A", 2, 2, 4.72 / 1.36], TIGHT);
   });
-  it("gives the new point pandas' weight at alpha 0.5 without adjust: 1 less the aged old weight, in the mean only", () => {
-    assertAlong(along("=EWM(RANGE, 0.5, , , FALSE)", [2, "", 4]), [2, 2, 3.5], TIGHT);
+  it("ages the variance across a gap the same at alpha 0.5 without adjust", () => {
     assertAlong(along('=EWM(RANGE, 0.5, , "var", FALSE)', [2, "", 4]), ["#N/A", "#N/A", 2], TIGHT);
     assertAlong(along('=EWM(RANGE, 0.5, , "var", FALSE)', [2, "", "", 4, 8]), ["#N/A", "#N/A", "#N/A", 2, 8.896551724137932], TIGHT);
   });

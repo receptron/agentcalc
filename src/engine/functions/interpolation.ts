@@ -1,19 +1,24 @@
 /**
  * INTERP and SPLINE: not Excel functions; y at a new x from known (x, y) points, as numpy's `interp`
- * and scipy's `CubicSpline` answer it. x is one value, read as FORECAST reads its x, so an array or
+ * and scipy's `CubicSpline`, `PchipInterpolator` and `Akima1DInterpolator` answer it. x is one value, read as FORECAST reads its x, so an array or
  * range of x answers element by element; known x and y are series, read as the time series functions
- * read theirs. The rules live in interpolation-math.ts.
+ * read theirs. The rules live in interpolation-math.ts and
+ * monotone-spline-math.ts.
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { interpolatedAt, splineAt, type SplineBoundary } from "./interpolation-math";
 import type { KnownPoints } from "./knownPoints";
-import { numberArg, isLeftOut } from "./table-args";
+import { LOCAL_SPLINE_METHODS, localSplineAt, type LocalSplineMethod } from "./monotone-spline-math";
+import { numberArg } from "./table-args";
 import { seriesArg } from "./time-series";
+import { wordArg } from "./wordArg";
 
 const BOUNDARIES: readonly SplineBoundary[] = ["not-a-knot", "natural"];
-const BOUNDARY_PLACE = 3;
+type SplineMethod = SplineBoundary | LocalSplineMethod;
+const METHODS: readonly SplineMethod[] = [...BOUNDARIES, ...LOCAL_SPLINE_METHODS];
+const METHOD_PLACE = 3;
 
 /** known_x and known_y, the second and third arguments. */
 function knownPointsArg(args: string[], context: FunctionContext): KnownPoints | SpreadsheetError {
@@ -23,14 +28,11 @@ function knownPointsArg(args: string[], context: FunctionContext): KnownPoints |
   return isSpreadsheetErrorValue(ys) ? ys : { xs: xs.values, ys: ys.values };
 }
 
-/** SPLINE's boundary: "not-a-knot" when left out, or a name of BOUNDARIES in any case; anything else #VALUE!. */
-function boundaryArg(args: string[], context: FunctionContext): SplineBoundary | SpreadsheetError {
-  if (isLeftOut(args, BOUNDARY_PLACE)) return "not-a-knot";
-  const value = context.evaluateFormula(args[BOUNDARY_PLACE] ?? "");
-  if (isSpreadsheetErrorValue(value)) return value;
-  const name = typeof value === "string" ? value.toLowerCase() : "";
-  return BOUNDARIES.find((boundary) => boundary === name) ?? VALUE_ERROR;
-}
+const isBoundary = (method: SplineMethod): method is SplineBoundary => BOUNDARIES.some((boundary) => boundary === method);
+
+/** The spline by `method` at x: a global cubic spline for a boundary, a local one otherwise. */
+const splineByMethod = (points: KnownPoints, x: number, method: SplineMethod): number | SpreadsheetError =>
+  isBoundary(method) ? splineAt(points, x, method) : localSplineAt(points, x, method);
 
 // INTERP(x, known_x, known_y)
 const interpHandler: FunctionHandler = (args, context) => {
@@ -40,14 +42,14 @@ const interpHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(points) ? points : interpolatedAt(points, x);
 };
 
-// SPLINE(x, known_x, known_y, [boundary])
+// SPLINE(x, known_x, known_y, [method])
 const splineHandler: FunctionHandler = (args, context) => {
   const x = numberArg(args, context, 0);
   if (typeof x !== "number") return x;
   const points = knownPointsArg(args, context);
   if (isSpreadsheetErrorValue(points)) return points;
-  const boundary = boundaryArg(args, context);
-  return isSpreadsheetErrorValue(boundary) ? boundary : splineAt(points, x, boundary);
+  const method = wordArg(args, context, METHOD_PLACE, METHODS, "not-a-knot");
+  return isSpreadsheetErrorValue(method) ? method : splineByMethod(points, x, method);
 };
 
 [
@@ -66,7 +68,7 @@ const splineHandler: FunctionHandler = (args, context) => {
     minArgs: 3,
     maxArgs: 4,
     description:
-      'Returns y at x on the cubic spline through the known points, as scipy\'s CubicSpline, with "not-a-knot" (the default) or "natural" ends, extended past the end points; known_x must rise strictly; an array of x answers each (not an Excel function)',
-    examples: ["SPLINE(1.5, A2:A20, B2:B20)", 'SPLINE(D2:D10, A2:A20, B2:B20, "natural")'],
+      'Returns y at x on a cubic through the known points: scipy\'s CubicSpline with "not-a-knot" (the default) or "natural" ends, or the shape-keeping "pchip" (PchipInterpolator), "akima" or "makima" (Akima1DInterpolator); extended past the end points except Akima\'s (#N/A there); known_x must rise strictly; an array of x answers each (not an Excel function)',
+    examples: ["SPLINE(1.5, A2:A20, B2:B20)", 'SPLINE(D2:D10, A2:A20, B2:B20, "natural")', 'SPLINE(D2:D100, A2:A20, B2:B20, "pchip")'],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical" }));

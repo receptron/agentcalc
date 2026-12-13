@@ -111,6 +111,8 @@ export function gammaDensity(x: number, shape: number, scale: number): number {
 
 export const gammaQuantile = (p: number, shape: number, scale: number): number =>
   p === 0 ? 0 : invertIncreasing((x) => gammaCdf(x, shape, scale), p, 0, scale * (shape + 1));
+export const gammaUpperQuantile = (q: number, shape: number, scale: number): number =>
+  q === 1 ? 0 : invertDecreasing((x) => regularizedGammaUpper(shape, x / scale), q, 0, scale * (shape + 1));
 
 export const exponentialCdf = (x: number, rate: number): number => -Math.expm1(-rate * x);
 export const exponentialDensity = (x: number, rate: number): number => rate * Math.exp(-rate * x);

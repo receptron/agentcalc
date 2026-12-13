@@ -7,7 +7,7 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { NA_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { isSoleReference } from "../spillCandidate";
-import type { CellValue } from "../types";
+import type { CellValue, FormulaValue } from "../types";
 import {
   cumulativeMax,
   cumulativeMin,
@@ -19,7 +19,7 @@ import {
   isMissing,
   type FillMethod,
 } from "./series-fill-math";
-import { groupsArg } from "./series-groups";
+import { answersByGroup, groupsArg, pointsAt } from "./series-groups";
 import { bySeriesGroups } from "./series-groups-math";
 import { alongSeries, seriesArg, type Series } from "./time-series";
 
@@ -68,22 +68,35 @@ function fillChoice(args: string[], context: FunctionContext): { method: FillMet
   return method ? { method } : { value };
 }
 
-// FILLNA(values, value_or_method)
+const FILLNA_BY_AT = 2;
+const INTERPOLATE_BY_AT = 1;
+
+/** `rule` over the line's cells, or with by at `byAt` over each group's, along the line. */
+function lineByGroup(
+  args: string[],
+  context: FunctionContext,
+  byAt: number,
+  line: CellLine,
+  rule: (cells: CellValue[]) => CellValue[] | SpreadsheetError,
+): FormulaValue {
+  const shape = { count: line.cells.length, isRow: line.isRow };
+  const answers = answersByGroup(args, context, byAt, shape, (positions) => rule(pointsAt(line.cells, positions)));
+  return isSpreadsheetErrorValue(answers) ? answers : alongSeries(asSeries(line), answers);
+}
+
+// FILLNA(values, value_or_method, [by])
 const fillnaHandler: FunctionHandler = (args, context) => {
   const line = cellLineArg(args, context, 0);
   if (isSpreadsheetErrorValue(line)) return line;
   const choice = fillChoice(args, context);
   if (isSpreadsheetErrorValue(choice)) return choice;
-  const filled = "method" in choice ? filledFrom(line.cells, choice.method) : filledWith(line.cells, choice.value);
-  return alongSeries(asSeries(line), filled);
+  return lineByGroup(args, context, FILLNA_BY_AT, line, (cells) => ("method" in choice ? filledFrom(cells, choice.method) : filledWith(cells, choice.value)));
 };
 
-// INTERPOLATE(values)
+// INTERPOLATE(values, [by])
 const interpolateHandler: FunctionHandler = (args, context) => {
   const line = cellLineArg(args, context, 0);
-  if (isSpreadsheetErrorValue(line)) return line;
-  const points = interpolated(line.cells);
-  return isSpreadsheetErrorValue(points) ? points : alongSeries(asSeries(line), points);
+  return isSpreadsheetErrorValue(line) ? line : lineByGroup(args, context, INTERPOLATE_BY_AT, line, interpolated);
 };
 
 [
@@ -124,18 +137,18 @@ const interpolateHandler: FunctionHandler = (args, context) => {
     name: "FILLNA",
     handler: fillnaHandler,
     minArgs: 2,
-    maxArgs: 2,
+    maxArgs: 3,
     description:
-      'Fills each missing point (a blank cell or #N/A) of a row or column with a value, or with "ffill" / "bfill" from the point before or after, as pandas\' fillna; spills (not an Excel function)',
-    examples: ['FILLNA(B2:B100, "ffill")', "FILLNA(B2:B100, 0)"],
+      'Fills each missing point (a blank cell or #N/A) of a row or column with a value, or with "ffill" / "bfill" from the point before or after, as pandas\' fillna; with by (group keys, one per point), within its group (filling from its own points); spills (not an Excel function)',
+    examples: ['FILLNA(B2:B100, "ffill")', "FILLNA(B2:B100, 0)", 'FILLNA(C2:C100, "ffill", A2:A100)'],
   },
   {
     name: "INTERPOLATE",
     handler: interpolateHandler,
     minArgs: 1,
-    maxArgs: 1,
+    maxArgs: 2,
     description:
-      "Fills each missing point (a blank cell or #N/A) of a row or column on the line between its known neighbours, as pandas' interpolate; #N/A before the first known point, the last value after the last; spills (not an Excel function)",
-    examples: ["INTERPOLATE(B2:B100)"],
+      "Fills each missing point (a blank cell or #N/A) of a row or column on the line between its known neighbours, as pandas' interpolate; #N/A before the first known point, the last value after the last; with by (group keys, one per point), within its group (between its own points); spills (not an Excel function)",
+    examples: ["INTERPOLATE(B2:B100)", "INTERPOLATE(C2:C100, A2:A100)"],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Statistical", spills: true }));

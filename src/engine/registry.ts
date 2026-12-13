@@ -239,6 +239,7 @@ const ONE_VALUE_BESIDE_A_LIST: Readonly<Record<string, readonly number[]>> = {
   INTERP: [0],
   SPLINE: [0],
   KDE: [1],
+  DIST: [0, 1, 3],
   LINEST: [2, 3],
   LOGEST: [2, 3],
   TREND: [3],
