@@ -1,6 +1,6 @@
 /**
  * The regularized incomplete beta for two large shapes near the mean, by Temme's asymptotic expansion as
- * TOMS 708 (`basym`) writes it. The continued fraction there needs on the order of √a terms and its front
+ * Didonato & Morris give it (ACM TOMS 18(3), 1992, Algorithm 708, procedure BASYM). The continued fraction there needs on the order of √a terms and its front
  * factor loses digits as the shapes grow; this expansion is a sum of scaled erfc terms whose coefficients
  * come from a recurrence, each step a power of 1/√min(a, b) smaller.
  */

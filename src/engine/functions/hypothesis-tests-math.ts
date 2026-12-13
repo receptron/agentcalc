@@ -418,7 +418,7 @@ function shapiroProbability(oneMinusW: number, n: number): number {
 }
 
 /** SHAPIRO.TEST: W and the p value of the Shapiro-Wilk test of normality, by Royston's algorithm
- *  AS R94 (as R's shapiro.test and scipy.stats.shapiro compute it). Fewer than three values, or values
+ *  AS R94 (Applied Statistics 44, 1995), as scipy.stats.shapiro computes it. Fewer than three values, or values
  *  that never vary: #DIV/0!. */
 export function shapiroWilkTest(values: number[]): TestOutcome {
   const n = values.length;

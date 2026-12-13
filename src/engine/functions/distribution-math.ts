@@ -98,7 +98,7 @@ export function studentUpperTail(t: number, df: number): number {
   return t >= 0 ? half : 1 - half;
 }
 
-/** P(T > t) for a large ν by Abramowitz & Stegun 26.7.8, as R's pt does: the normal tail at
+/** P(T > t) for a large ν by Abramowitz & Stegun 26.7.8: the normal tail at
  *  t(1 − 1/4ν) / √(1 + t²/2ν). Its error falls with 1/ν², where the incomplete beta's continued
  *  fraction loses digits as ν grows (and overflows to NaN near the largest number). The root is
  *  taken as hypot(1, t·√(1/2ν)), so t² is never formed and a t near the largest number does not overflow. */
