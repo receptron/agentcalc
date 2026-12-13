@@ -1,7 +1,8 @@
 // RESAMPLE against pandas' resample(rule).agg(function), over the dates tests/tools/generate_resample_reference.py
 // drew: every period pandas lays out, empty ones included, with pandas' label, and each answer at a relative
-// error of 1e-9. Where a period holds no number the engine answers the function over a blank cell (SUM and
-// COUNT 0, as pandas); where pandas writes NaN over numbers it has (STDEV of one), the function's own error.
+// error of 1e-9. A period with no dates answers as pandas does (SUM and COUNT 0, another function NaN as #N/A).
+// Where a period's dates hold no number the function runs over its blank cells, as Excel's would; where pandas
+// writes NaN over numbers it has (STDEV of one), the function's own error.
 
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -15,9 +16,14 @@ interface ResampleCase {
   labels: number[];
   expected: (number | string | null)[][];
   counts: number[][];
+  sizes: number[];
 }
 
 const isNumberList = (value: unknown): value is number[] => Array.isArray(value) && value.every((each) => typeof each === "number");
+
+/** The fields that tally a case's periods: how many numbers each column held, and how many dates each period held. */
+const hasPeriodTallies = (value: object): boolean =>
+  "counts" in value && Array.isArray(value.counts) && value.counts.every(isNumberList) && "sizes" in value && isNumberList(value.sizes);
 
 const isResampleCase = (value: unknown): value is ResampleCase =>
   typeof value === "object" &&
@@ -34,14 +40,12 @@ const isResampleCase = (value: unknown): value is ResampleCase =>
   isNumberList(value.labels) &&
   "expected" in value &&
   isCellTable(value.expected) &&
-  "counts" in value &&
-  Array.isArray(value.counts) &&
-  value.counts.every(isNumberList) &&
+  hasPeriodTallies(value) &&
   value.expected.every(isCellList);
 
 const reference = pandasReference("resample-reference.json", isResampleCase);
 
-/** What each function answers over a blank cell, as a period without a number is given. */
+/** What each function answers over a period's blank cells, where its dates hold no number. */
 const NO_NUMBERS: Readonly<Record<string, CellValue>> = { SUM: 0, COUNT: 0, AVERAGE: "#DIV/0!", MAX: 0, MIN: 0, STDEV: "#DIV/0!", MEDIAN: "#NUM!" };
 /** The error a function answers where pandas writes NaN over numbers it has (STDEV of one). */
 const TOO_FEW_NUMBERS: Readonly<Record<string, CellValue>> = { STDEV: "#DIV/0!" };
@@ -54,6 +58,7 @@ function formulaOf(each: ResampleCase): string {
 }
 
 function expectedAt(each: ResampleCase, period: number, column: number): CellValue | undefined {
+  if (each.sizes[period] === 0) return each.expected[period]?.[column] ?? undefined;
   if ((each.counts[period]?.[column] ?? 0) === 0) {
     if (each.function === "SUM" || each.function === "COUNT") assert.equal(each.expected[period]?.[column], 0, "pandas' sum and count of no numbers");
     return NO_NUMBERS[each.function];
