@@ -78,6 +78,12 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
     );
   });
 
+  it("solve a column of tiny scale as any other, as scipy's nnls does", () => {
+    // Its gradient, 1E-16, is below a tolerance taken from the unscaled columns, so the solver must not use one.
+    assert.deepEqual(spilled("=NNLS({1,0;0,1E-16}, {0;1})"), [0, 1e16, 0]);
+    assert.deepEqual(spilled("=LSQ.LINEAR({1,0;0,1E-16}, {0;1}, 0)"), [0, 1e16, 0]);
+  });
+
   it("stops a variable exactly on the bound it meets, which rounding would leave a hair inside", () => {
     // The free solution 2.2 / 0.9 lies past 1; the step toward it from -1 lands at 0.9999999999999999 unrounded.
     assert.deepEqual(spilled("=LSQ.LINEAR({0.9}, {2.2}, -1, 1)"), [1, 2.2 - 0.9]);

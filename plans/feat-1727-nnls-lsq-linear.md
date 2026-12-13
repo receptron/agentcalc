@@ -20,6 +20,8 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
   - Stop when no bound's gradient points in.
   - Lawson and Hanson's test (the freed variable must move into the box) prevents cycling.
   - The gradient tolerance is nnls's default, max(m, n)·‖A‖₁·ε.
+  - It solves in units where every column of A has norm 1, then maps x back; so neither the tolerance nor the SVD's
+    rank cut-off depends on how the columns happen to be scaled.
 - NNLS is the box 0..∞.
 - The arguments reuse LINPROG's readers: blank cells are 0, text is #VALUE!, and an error cell is the answer. Bounds read
   as LINPROG's: blank, "inf"/"-inf" or ±1E+308 is no bound.

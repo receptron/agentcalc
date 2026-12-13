@@ -165,8 +165,18 @@ function gradientTolerance(a: Matrix, width: number): number {
 export function boundedLeastSquares(a: Matrix, b: number[], lower: number[], upper: number[]): BoundedFit | SpreadsheetError {
   if (lower.some((low, at) => !(low < (upper[at] ?? Number.NaN)))) return NUM_ERROR;
   if (![...a.flat(), ...b].every(Number.isFinite)) return NUM_ERROR;
-  const problem = { a, b, lower, upper, tolerance: gradientTolerance(a, lower.length) };
-  const optimum = optimalSet(problem);
+  const scales = columnScales(a, lower.length);
+  const scaledA = a.map((row) => row.map((value, column) => value / (scales[column] ?? 1)));
+  const scaledBound = (bounds: number[]): number[] => bounds.map((value, column) => value * (scales[column] ?? 1));
+  const scaled = { a: scaledA, b, lower: scaledBound(lower), upper: scaledBound(upper), tolerance: gradientTolerance(scaledA, lower.length) };
+  const optimum = optimalSet(scaled);
   if (isSpreadsheetErrorValue(optimum)) return optimum;
-  return { x: optimum.x, residualNorm: Math.hypot(...residualOf(problem, optimum.x)) };
+  const x = optimum.x.map((value, column) => clampedTo({ ...scaled, lower, upper }, column, optimum.side[column] ?? "free", value / (scales[column] ?? 1)));
+  return { x, residualNorm: Math.hypot(...residualOf(scaled, optimum.x)) };
+}
+
+/** Each column's Euclidean norm, 1 for a zero column. Solving in units where every column has norm 1 makes the
+ *  gradient tolerance and the SVD's rank cut-off blind to how the columns happen to be scaled. */
+function columnScales(a: Matrix, width: number): number[] {
+  return Array.from({ length: width }, (_, column) => Math.hypot(...a.map((row) => row[column] ?? 0)) || 1);
 }
