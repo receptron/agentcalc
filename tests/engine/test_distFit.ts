@@ -357,10 +357,19 @@ describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
   });
 
   it("answer #NUM! for a genextreme sample whose climbs only reach the spike at the smallest value", () => {
-    // DIST_FIT_SEED=1516 drew this sample: the climb ended at c −2.68 with the scale near 0 and loc on 14.59…;
-    // scipy 1.18.1 stops with the support's lower end on that value too, and polishing from there keeps rising.
+    // DIST_FIT_SEED=1516 drew this sample: the climb ended at c −2.68 with the scale near 0 and loc at 14.59…;
+    // scipy 1.18.1 stops with the support's lower end just below that value too, and polishing from there keeps rising.
     const sample = [19.11513793527293, 14.594522795486322, 42.33178007197233];
     assert.deepEqual(fitDistribution(sample, "genextreme", null), NUM_ERROR);
+    assert.deepEqual(fitDistribution(sample, "genextreme", sample[1] ?? Number.NaN), NUM_ERROR);
+  });
+
+  it("keep a genextreme peak at a small scale when loc is held below the smallest value, where no spike can form", () => {
+    // The score is 0 and the Hessian negative definite there: c −9.31636, scale 1.21147e−8, loglik 10.502495.
+    const fit = fitDistribution([0, 1], "genextreme", -1e-8);
+    assert.ok("parameters" in fit, inspect(fit));
+    assert.ok(Math.abs(fit.logLikelihood - 10.502495) < 1e-5, inspect(fit));
+    assert.ok(Math.abs((fit.parameters.shapes[0] ?? Number.NaN) + 9.31636) < 1e-4, inspect(fit));
   });
 
   it("allow an ulp per term where the loglik is near 0, as at a two-value cauchy fit", () => {

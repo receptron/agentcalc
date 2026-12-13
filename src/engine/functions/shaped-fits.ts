@@ -32,7 +32,7 @@ interface Search {
   starts: (data: Standardised, held: number | null) => number[][];
   bounds?: (held: number | null) => Box;
   /** Where the likelihood has a proper peak, given the parameters on the data searched; a climb that ends elsewhere does not count. */
-  regular?: (parameters: FamilyParameters, data: Standardised) => boolean;
+  regular?: (parameters: FamilyParameters, data: Standardised, held: number | null) => boolean;
   /** Search the data as they are: an end placed on a value must not move off it in the trip back. */
   unstandardised?: boolean;
 }
@@ -79,7 +79,7 @@ const restored = ({ shapes, loc, scale }: FamilyParameters, { centre, spread }: 
 function climbed(search: Search, data: Standardised, held: number | null): FamilyParameters | null {
   const { family, unpack, regular = () => true } = search;
   const likelihood = (v: number[]) => numpySum(data.values.map((u) => logDensity(family, unpack(v, held, data), u)));
-  const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), (v) => regular(unpack(v, held, data), data));
+  const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), (v) => regular(unpack(v, held, data), data, held));
   return best === null ? null : unpack(best, held, data);
 }
 
@@ -179,13 +179,15 @@ const triang: Search = {
 };
 
 /** genextreme's starts at Gumbel's moments, one per shape. Past c of 1 the density at the upper end is unbounded;
- *  below c of −(n − 1) the support's lower end on the smallest value, with the scale shrinking, raises the
- *  likelihood without bound as t's spike does. Only a peak at a scale that spans values counts. */
+ *  below c of −(n − 1), loc at the smallest value and the scale shrinking bring the support's lower end up to it
+ *  from below and raise the likelihood without bound, as t's spike does. Only a peak at a scale that spans values
+ *  counts, unless loc is held below the smallest value, where the lower end cannot reach it. */
 const genextreme: Search = {
   family: "genextreme",
   unpack: locScaleVector(ownShape),
   starts: locStarts(() => EXTREME_START_SHAPES.map((c) => [c, -EULER_GAMMA * GUMBEL_SCALE, Math.log(GUMBEL_SCALE)])),
-  regular: ({ shapes: [c = Number.NaN], scale }, { values }) => c <= UNBOUNDED_SHAPE && spansValues(scale, values),
+  regular: ({ shapes: [c = Number.NaN], scale }, { values }, held) =>
+    c <= UNBOUNDED_SHAPE && ((held !== null && held < smallest(values)) || spansValues(scale, values)),
 };
 
 /** genpareto's starts: the excesses over loc have mean scale / (1 − c) on standardised data. */
