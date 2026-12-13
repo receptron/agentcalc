@@ -26,6 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 0
       - uses: actions/setup-node@v6
@@ -52,6 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -83,6 +85,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -93,8 +96,13 @@ jobs:
       - run: yarn run test:dist
       - run: npm pack
       - run: yarn tsx scripts/writeReleaseNotes.ts "$GITHUB_REF_NAME" > release-notes.md
+      # Every job checked out the pushed commit; the release goes out only if the tag still names it.
       - name: Create the release with the tarball
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" ./*.tgz --verify-tag --title "agentcalc ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
+        run: |
+          set -euo pipefail
+          tagged=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha)
+          test "$tagged" = "$GITHUB_SHA" || { echo "tag $GITHUB_REF_NAME moved to $tagged since the push of $GITHUB_SHA"; exit 1; }
+          gh release create "$GITHUB_REF_NAME" ./*.tgz --verify-tag --title "agentcalc ${GITHUB_REF_NAME#v}" --notes-file release-notes.md
