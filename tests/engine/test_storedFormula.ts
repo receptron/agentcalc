@@ -43,7 +43,9 @@ describe("storedFormula: the rules", () => {
     ["=sum( 1 , 2 )", "=SUM( 1, 2 )"],
     ["=sum(1,\n2)", "=SUM(1,\n2)"],
   ];
-  cases.forEach(([typed, expected]) => it(`${JSON.stringify(typed)} is stored as ${JSON.stringify(expected)}`, () => assert.equal(stored(typed), expected)));
+  cases.forEach(([typed, expected]) => {
+    it(`${JSON.stringify(typed)} is stored as ${JSON.stringify(expected)}`, () => assert.equal(stored(typed), expected));
+  });
 });
 
 describe("storedFormula: what it leaves as typed", () => {
@@ -69,7 +71,9 @@ describe("storedFormula: what it leaves as typed", () => {
     '="unterminated , x',
     "=SUM(1\n,2)",
   ];
-  cases.forEach((typed) => it(`${JSON.stringify(typed)} is stored as typed`, () => assert.equal(stored(typed), typed)));
+  cases.forEach((typed) => {
+    it(`${JSON.stringify(typed)} is stored as typed`, () => assert.equal(stored(typed), typed));
+  });
 });
 
 const tokensOf = (formula: string): FormulaToken[] => formulaTokens(formula.slice(1), SPREADSHEET_ERRORS);

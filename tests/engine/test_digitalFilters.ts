@@ -59,7 +59,9 @@ describe("digital filter arguments", () => {
     ["=MEDFILT({1;2;3}, 2.5)", "#NUM!"],
     ['=DETREND({1;2;3}, "quadratic")', "#VALUE!"],
   ];
-  cases.forEach(([formula, expected]) => it(formula, () => assert.deepEqual(formulaValue(formula), expected)));
+  cases.forEach(([formula, expected]) => {
+    it(formula, () => assert.deepEqual(formulaValue(formula), expected));
+  });
 
   it("reads a blank or text point as #VALUE! and an error cell as that error", () => {
     assert.deepEqual(spilled("=LFILTER({1}, 1, A1:A3)", [1, "", 3]), ["#VALUE!"]);

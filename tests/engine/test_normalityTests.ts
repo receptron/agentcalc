@@ -89,7 +89,9 @@ function check(reference: ReferenceCase, label: string): void {
 }
 
 describe("against scipy.stats", () => {
-  REFERENCE.forEach((reference, index) => it(`${reference.fn} case ${index}`, () => check(reference, `${reference.fn} case ${index}`)));
+  REFERENCE.forEach((reference, index) => {
+    it(`${reference.fn} case ${index}`, () => check(reference, `${reference.fn} case ${index}`));
+  });
 });
 
 const SAMPLE = [4.1, 5.3, 3.8, 6.0, 5.1, 4.7, 5.9, 3.2, 4.4, 5.6, 4.9, 6.8];

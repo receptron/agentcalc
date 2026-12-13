@@ -41,9 +41,9 @@ function consumerDiagnostics(options: ts.CompilerOptions): string[] {
 }
 
 describe("the built declarations", () => {
-  RESOLUTIONS.forEach(([name, options]) =>
+  RESOLUTIONS.forEach(([name, options]) => {
     it(`type a consumer of the main, custom-functions and internal entries without an error, under ${name} resolution`, () => {
       assert.deepEqual(consumerDiagnostics(options), []);
-    }),
-  );
+    });
+  });
 });
