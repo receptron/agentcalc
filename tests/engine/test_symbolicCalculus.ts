@@ -308,6 +308,11 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
     assert.ok(relativelyNear(column, [1, 1.6993417021166357e-8, -16.993417021166355]), JSON.stringify(column));
   });
 
+  it("answers #NUM! where a coefficient is itself past double range", () => {
+    // The cubic coefficient of TANH(1E200·x) at 0 is −1E600/3.
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, TANH(1E200*x)), 0, 3)", [[""]]), [["#NUM!"]]);
+  });
+
   it("keeps them where sinh and cosh overflow too (the exact recurrence at 1500 digits)", () => {
     const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(800+1E300*x)), 0, 3)", [[""]]).map(([value]) => Number(value));
     assert.ok(relativelyNear(column, [1, 0, -5.3813215861026573e-95, 3.587547724068438e205]), JSON.stringify(column));
