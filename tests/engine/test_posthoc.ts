@@ -14,6 +14,7 @@ import { expectTablesCover, isClose, referenceTables, rowsOf } from "./scipyRefe
 import { studentizedRangeUpper } from "../../src/engine/functions/studentized-range-math.ts";
 import { conover, dunn } from "../../src/engine/functions/rank-posthoc-math.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { compensatedSum } from "../../src/engine/functions/compensatedSum.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -166,6 +167,30 @@ describe("the argument and error rules", () => {
     const nearRow = table("=GAMESHOWELL.TEST(A1:A18,B1:B2)", [near, [1e15, 1e15]])[1];
     assert.deepEqual(nearRow?.slice(2, 5), [1e15, 1e15, 0]);
     assert.ok(isClose(nearRow?.[5], Math.sqrt(1 / 17), 1e-12), JSON.stringify(nearRow));
+    assert.deepEqual(
+      table("=GAMESHOWELL.TEST(A1:A3,B1:B2)", [
+        [1e16, -1e16, 3],
+        [1, 1],
+      ])[1]?.slice(2, 5),
+      [1, 1, 0],
+    );
+  });
+
+  it("answers a deep tail far past where T squared would overflow, and #NUM! with p 0 for a T past the largest number", () => {
+    const deep = table("=GAMESHOWELL.TEST(A1:A2,B1:B2)", [
+      [1e160, 1e160],
+      [0, 2],
+    ])[1];
+    assert.ok(isClose(deep?.[8], (2 / Math.PI) * Math.atan(1e-160), 1e-12), JSON.stringify(deep));
+    const past = table("=GAMESHOWELL.TEST(A1:A2,B1:B2)", [
+      [1e300, 1e300],
+      [0, 2e-50],
+    ])[1];
+    assert.ok(isClose(past?.[5], 1e-50, 1e-12) && isClose(past?.[7], 1, 1e-12), JSON.stringify(past));
+    assert.deepEqual(
+      past?.slice(6, 9).filter((_, at) => at !== 1),
+      ["#NUM!", 0],
+    );
   });
 
   it("decides every value tied by comparing ranks, not by a spread rounding leaves above 0", () => {
@@ -257,6 +282,17 @@ function assertRowsClose(actual: CellValue[][], expected: CellValue[][], from: n
 }
 
 describe(`generated samples (seed ${baseSeed}; rerun with POSTHOC_SEED=${baseSeed})`, () => {
+  it("sums integers to within one rounding of exact arithmetic, however they cancel or grow", () => {
+    forTrials(baseSeed + 4, TRIALS, (random) => {
+      const scale = 10 ** pick(random, [0, 8, 15]);
+      const values = Array.from({ length: 1 + Math.floor(random() * 40) }, () => Math.round((random() * 2 - 1) * scale));
+      const exact = values.reduce((sum, value) => sum + BigInt(value), 0n);
+      assert.ok(isClose(compensatedSum(values), Number(exact), Number.EPSILON, 0), JSON.stringify(values));
+    });
+    assert.equal(compensatedSum([]), 0);
+    assert.equal(compensatedSum([1e16, -1e16, 3]), 3);
+  });
+
   it("rank tests are unmoved by an increasing change of the values", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const groups = groupsOf(random);

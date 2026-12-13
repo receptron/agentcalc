@@ -91,7 +91,7 @@ function scaleDensity(s: number, df: number): number {
 function scaleBreaks(q: number, df: number): number[] {
   const mode = Math.sqrt(Math.max(0, df - 1) / df);
   const spread = 1 / Math.sqrt(2 * df);
-  const product = Math.sqrt(Math.max(0.5, df - 1) / (df + (q * q) / 2));
+  const product = Math.sqrt(Math.max(0.5, df - 1)) / Math.hypot(Math.sqrt(df), q / Math.SQRT2);
   const points = [
     ...SCALE_SPREADS.map((count) => mode + count * spread),
     ...SMALL_SCALE_SHARES.map((share) => share * mode),
