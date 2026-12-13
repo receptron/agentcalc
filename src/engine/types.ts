@@ -28,7 +28,7 @@ export type FormulaValue = CellValue | CellArray;
 export interface SpreadsheetCell {
   /** A number, text or logical value; text starting with `=` is a formula. */
   v: StoredCellValue;
-  /** An Excel number format code such as `$#,##0.00`: the calculated value is answered as its formatted text, unless `skipFormatting` is set. */
+  /** An Excel number format code such as `$#,##0.00`. A number in the cell is answered as its formatted text, unless the code is `General` or `skipFormatting` is set; text and logical values are not formatted. */
   f?: string;
 }
 
@@ -88,7 +88,7 @@ export interface SheetData {
 export interface CalculatedSheet {
   /** The sheet's name. */
   name: string;
-  /** Each cell's value, row by row: a formula's answer or the cell's own value; a cell with a format code holds its formatted text, unless `skipFormatting` is set. */
+  /** Each cell's value, row by row: a formula's answer or the cell's own value. A number under a format code other than `General` is its formatted text, unless `skipFormatting` is set. */
   data: CellValue[][];
   /** Each formula cell, with its formula and its answer. */
   formulas: FormulaInfo[];
