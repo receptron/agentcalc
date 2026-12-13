@@ -32,6 +32,7 @@ Top to bottom. An unattended run works this list and nothing else.
 Refactors left undone, with the commit each was seen at. Re-check before acting on an old one.
 
 - [ ] noUncheckedIndexedAccess (54 type errors) and exactOptionalPropertyTypes (17) left off; each is a task, enable one at a time  _(2026-12-13, 8ffb0805)_
+- [ ] `complexity` — evaluateNamed in src/engine/evaluator.ts is complexity 89; splitting it is its own design task  _(2026-12-13, 7abcaf01)_
 
 ## Ratchet
 
@@ -58,6 +59,7 @@ Nothing outstanding.
 
 | Date | Commit | Kind | Rule | What |
 | --- | --- | --- | --- | --- |
+| 2026-12-13 | 7abcaf01 | deferred | complexity | evaluateNamed in src/engine/evaluator.ts is complexity 89; splitting it is its own design task |
 | 2026-12-13 | 6410206d | drained | complexity | 3 of 4: getRawValue/readText, partition/skipEqualToPivot, withJavaScriptSyntax/consumedLength; 0 mismatches against the old modules over generated inputs, harness mutation-checked |
 | 2026-12-13 | bb13e15b | drained | max-params | 3 violations: geodesic omegaDifference takes the Pair, largeShapeBeta addOrder takes ShapeTerms, runTest's context+tolerance an options object; 0 mismatches over 60k generated inputs per module, test:functions output identical |
 | 2026-12-13 | e255f7a4 | drained | max-depth | 2 violations, both in the fixture runner's first-differences scan; moved verbatim into firstDifferences.ts with a test; differential check over generated grids found no mismatch |

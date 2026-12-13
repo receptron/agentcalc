@@ -2,7 +2,7 @@
   "version": 1,
   "tool": "ever-better",
   "phase": "drain",
-  "updatedAt": "2026-12-13T13:42:40.750Z",
+  "updatedAt": "2026-12-13T13:42:45.671Z",
   "frozenAt": "2026-12-13T11:28:45.014Z",
   "diagnosedAt": null,
   "diagnosedCommit": null,
@@ -109,6 +109,13 @@
       "rule": "complexity",
       "commit": "6410206dca2da50844d71e2d8bf93f318f1a17e0",
       "at": "2026-12-13T13:42:40.747Z"
+    },
+    {
+      "kind": "deferred",
+      "text": "evaluateNamed in src/engine/evaluator.ts is complexity 89; splitting it is its own design task",
+      "rule": "complexity",
+      "commit": "7abcaf0139974705732a0a54929a3729dd38380a",
+      "at": "2026-12-13T13:42:45.658Z"
     }
   ]
 }
