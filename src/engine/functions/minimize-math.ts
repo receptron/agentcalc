@@ -70,7 +70,7 @@ export const evaluationBudget = (coordinates: number): number => Math.min(EVALUA
 
 /** Nelder-Mead restarted from each answer until a restart finds nothing lower: a simplex can collapse short of the
  *  minimum (its known stall, which scipy's search shows too), and a fresh one from the best point either confirms it or moves on. */
-function restartedSimplex(objective: (x: number[]) => number, start: number[], bounds: Box | undefined): NelderMeadResult {
+export function restartedSimplex(objective: (x: number[]) => number, start: number[], bounds: Box | undefined): NelderMeadResult {
   const budget = evaluationBudget(start.length);
   const limits = { valueTolerance: SIMPLEX_VALUE_TOLERANCE, pointTolerance: SIMPLEX_POINT_TOLERANCE, bounds };
   const state = { result: nelderMead(objective, start, { ...limits, evaluations: budget }) };

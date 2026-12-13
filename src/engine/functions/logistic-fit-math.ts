@@ -40,14 +40,14 @@ function freeFit(values: number[]): FamilyParameters | null {
   if (!(sd > 0)) return null;
   const standardised = values.map((x) => (x - mean) / sd);
   const natural = ascend({ logLikelihood: naturalLogLikelihood(standardised), direction: naturalDirection(standardised) }, [1 / SCALE_PER_SD, 0]);
-  return natural === null ? null : { shape: Number.NaN, loc: mean + (sd * natural[1]) / natural[0], scale: sd / natural[0] };
+  return natural === null ? null : { shapes: [], loc: mean + (sd * natural[1]) / natural[0], scale: sd / natural[0] };
 }
 
 /** The fit with loc held: the scale where Σ c·tanh(c/2) = n, c = (x − loc) / scale. */
 function heldFit(values: number[], loc: number): FamilyParameters | null {
   const score = (scale: number) => numpySum(values.map((x) => ((x - loc) / scale) * Math.tanh((x - loc) / scale / 2))) - values.length;
   const scale = rootOfIncreasing((s) => -score(s), 1);
-  return scale === null ? null : { shape: Number.NaN, loc, scale };
+  return scale === null ? null : { shapes: [], loc, scale };
 }
 
 export const logisticFit = (values: number[], loc: number | null): FamilyParameters | null => (loc === null ? freeFit(values) : heldFit(values, loc));

@@ -18,7 +18,7 @@ type Fitter = (values: number[], loc: number | null) => FamilyParameters | null;
 /** Where scipy starts gumbel's scale search, its default `scale`. */
 const GUMBEL_START = 1;
 
-const located = (loc: number, scale: number): FamilyParameters => ({ shape: Number.NaN, loc, scale });
+const located = (loc: number, scale: number): FamilyParameters => ({ shapes: [], loc, scale });
 const smallest = (values: number[]): number => values.reduce((least, x) => Math.min(least, x), Infinity);
 const largest = (values: number[]): number => values.reduce((most, x) => Math.max(most, x), -Infinity);
 

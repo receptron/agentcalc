@@ -12,6 +12,8 @@ import {
   type FamilyParameters,
   type FitFamily,
 } from "../../src/engine/functions/distribution-fit-families.ts";
+import { fitDistribution } from "../../src/engine/functions/distribution-fit-math.ts";
+import { simplexMaximum } from "../../src/engine/functions/simplex-fit-math.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { expectAll, formulaValue, spilledBeside, valueBelow } from "./formulaAnswers.ts";
@@ -31,6 +33,25 @@ describe("DIST's arguments", () => {
     assert.ok(near(formulaValue('=DIST("laplace", 1, {1})'), 0.5));
     assert.ok(near(formulaValue('=DIST("gamma", 2, {3}, "cdf")'), Number(formulaValue("=GAMMA.DIST(2, 3, 1, TRUE)"))));
     assert.ok(near(formulaValue('=DIST("weibull_min", 2, {1.5, 0, 4}, "sf")'), Math.exp(-((2 / 4) ** 1.5))));
+  });
+
+  it("reads one value as a tuple of one, as a one-cell array or reference reads it", () => {
+    // scipy 1.18.1: norm.pdf(5, 2), gamma.pdf(1.5, 2), t.cdf(0.5, 30).
+    assert.ok(near(formulaValue('=DIST("norm", 5, 2)'), 0.0044318484119380075));
+    assert.equal(formulaValue('=DIST("norm", 5, 2)'), formulaValue('=DIST("norm", 5, {2})'));
+    assert.equal(spilledBeside('=DIST("norm", 5, A1)', [[2]])[0]?.[0], formulaValue('=DIST("norm", 5, 2)'));
+    assert.ok(near(formulaValue('=DIST("gamma", 1.5, 2)'), 0.33469524022264474));
+    assert.ok(near(formulaValue('=DIST("t", 0.5, 30, "cdf")'), 0.6896384975574363, 1e-12));
+  });
+
+  it("passes on an error given as params, and refuses text or a logical there", () => {
+    expectAll([
+      ['=DIST("norm", 5, 1/0)', DIV_ZERO_ERROR.code],
+      ['=DIST("norm", 5, NA())', "#N/A"],
+      ['=DIST("norm", 5, "x")', VALUE_ERROR.code],
+      ['=DIST("norm", 5, TRUE)', VALUE_ERROR.code],
+      ['=DIST("gamma", 1.5, -1)', NUM_ERROR.code],
+    ]);
   });
 
   it("answers element by element over an array of x", () => {
@@ -80,6 +101,34 @@ describe("DIST's arguments", () => {
       ['=DIST("expon", -1, , "sf")', 1],
       ['=DIST("expon", 0, {2}, "ppf")', 2],
       ['=DIST("uniform", 1, {3, 4}, "ppf")', 7],
+      ['=DIST("triang", 3, {0.5, 0, 2})', 0],
+      ['=DIST("pareto", 0.5, {2})', 0],
+      ['=DIST("truncnorm", 2, {-1, 1})', 0],
+      ['=DIST("truncnorm", 1, {-1, 1}, "cdf")', 1],
+      ['=DIST("truncnorm", 1, {-1, 1}, "ppf")', 1],
+    ]);
+  });
+
+  it("keeps scipy's sign for genextreme's c: c > 0 is bounded above at loc + scale/c, c < 0 below", () => {
+    expectAll([
+      ['=DIST("genextreme", 2.5, {0.5}, "cdf")', 1],
+      ['=DIST("genextreme", 2.5, {0.5})', 0],
+      ['=DIST("genextreme", 1, {0.5}, "ppf")', 2],
+      ['=DIST("genextreme", -2.5, {-0.5}, "cdf")', 0],
+      ['=DIST("genextreme", 0, {-0.5}, "ppf")', -2],
+      ['=DIST("genpareto", 3, {-0.5})', 0],
+    ]);
+  });
+
+  it("refuses the shapes scipy refuses", () => {
+    expectAll([
+      ['=DIST("truncnorm", 0, {1, 1})', NUM_ERROR.code],
+      ['=DIST("truncnorm", 0, {2, 1})', NUM_ERROR.code],
+      ['=DIST("triang", 0.5, {1.5})', NUM_ERROR.code],
+      ['=DIST("triang", 0.5, {-0.1})', NUM_ERROR.code],
+      ['=DIST("t", 0, {0})', NUM_ERROR.code],
+      ['=DIST("pareto", 2, {-1})', NUM_ERROR.code],
+      ['=DIST("truncnorm", 0, {-1})', VALUE_ERROR.code],
     ]);
   });
 });
@@ -90,16 +139,15 @@ const ROUNDS = 300;
 const ROUND_TRIP = 1e-8;
 /** cdf + sf is 1 within a few ulps. */
 const COMPLEMENT = 1e-14;
-/** The density is the CDF's slope; a central difference over STEP of the scale (or of the distance to
- *  the support's lower end, nearer than the scale) agrees this closely. */
+/** The density is the CDF's slope; a central difference over STEP of the scale (or of the distance to the
+ *  nearest end of the support or kink of the density, when nearer than the scale) agrees this closely. */
 const [STEP, SLOPE] = [1e-5, 1e-6];
 /** Standardised points inside the support where the density has a corner and is no derivative. */
 const CORNERS: Partial<Record<FitFamily, readonly number[]>> = { laplace: [0] };
 
-/** The central difference's half-step at x: STEP of the scale, shrunk near the support's lower end. */
+/** The central difference's half-step at x: STEP of the scale, shrunk near an end of the support or a bend. */
 function slopeStep(family: FitFamily, parameters: FamilyParameters, x: number): number {
-  const fromEnd = (x - parameters.loc) / parameters.scale - (standardFamily(family).support(parameters.shape)[0] ?? 0);
-  return STEP * parameters.scale * Math.min(1, fromEnd);
+  return STEP * parameters.scale * roomAround(family, parameters.shapes, (x - parameters.loc) / parameters.scale);
 }
 
 /** Whether [x − h, x + h] reaches a corner, where a difference averages two slopes and matches neither. */
@@ -115,10 +163,25 @@ function cdfSlope(family: FitFamily, parameters: FamilyParameters, x: number): n
   return (distributionValue("cdf", family, parameters, hi) - distributionValue("cdf", family, parameters, lo)) / (hi - lo);
 }
 
-/** A random tuple for `family`: a shape (when it has one) in (0.3, 6), loc in (−10, 10), scale in (0.1, 10). */
-function randomTuple(random: () => number, family: FitFamily): number[] {
-  const shape = standardFamily(family).shape === null ? [] : [0.3 + random() * 5.7];
-  return [...shape, random() * 20 - 10, 0.1 + random() * 9.9];
+/** Shapes each family takes: triang's mode in [0, 1], genpareto's and genextreme's c of either sign,
+ *  truncnorm's a < b, any other shape in (0.3, 6). */
+function randomShapes(random: () => number, family: FitFamily): number[] {
+  if (family === "triang") return [random()];
+  if (family === "genpareto" || family === "genextreme") return [random() * 1.8 - 0.9];
+  if (family === "truncnorm") {
+    const a = random() * 6 - 4;
+    return [a, a + 0.1 + random() * 5];
+  }
+  return standardFamily(family).shapes.map(() => 0.3 + random() * 5.7);
+}
+
+/** A random tuple for `family`: its shapes, loc in (−10, 10), scale in (0.1, 10). */
+const randomTuple = (random: () => number, family: FitFamily): number[] => [...randomShapes(random, family), random() * 20 - 10, 0.1 + random() * 9.9];
+
+/** How far the standardised y is from the nearest finite end of the support or the triang's mode, where the density bends. */
+function roomAround(family: FitFamily, shapes: readonly number[], y: number): number {
+  const marks = [...standardFamily(family).support(shapes), ...(family === "triang" ? shapes : [])];
+  return marks.filter(Number.isFinite).reduce((room, mark) => Math.min(room, Math.abs(y - mark)), 1);
 }
 
 describe(`every family's values over generated parameters (seed ${baseSeed})`, () => {
@@ -141,7 +204,7 @@ describe(`every family's values over generated parameters (seed ${baseSeed})`, (
 
 describe("the density-slope check's own rules", () => {
   // DIST_FAMILIES_SEED=299148 drew this lognorm a hair above loc, where x ± h round to neighbours of x.
-  const lognorm = { shape: 5.357841046527028, loc: -8.457086621783674, scale: 2.128963287570514 };
+  const lognorm = { shapes: [5.357841046527028], loc: -8.457086621783674, scale: 2.128963287570514 };
   const nearLoc = -8.457037876156637;
   const SCIPY_PDF = 209.14066162635683; // scipy 1.18.1: lognorm(s, loc, scale).pdf(nearLoc)
 
@@ -162,6 +225,54 @@ describe("the density-slope check's own rules", () => {
     assert.equal(cdfSlope("laplace", laplace, -7.221213697937978), null);
     assert.notEqual(cdfSlope("laplace", laplace, -7.2), null);
     assert.notEqual(cdfSlope("norm", norm, norm.loc), null);
+  });
+});
+
+describe("t's log-density", () => {
+  it("stays finite where the density underflows, as scipy's t.logpdf does", () => {
+    // scipy 1.18.1: t.logpdf(x, df) for each [x, df]; the first two have pdf 0.
+    const cases: [number, number, number][] = [
+      [1e20, 30, -1375.8114685659239],
+      [1e6, 100, -1163.7269104585862],
+      [2.5, 7, -3.506883764079048],
+    ];
+    cases.forEach(([x, df, scipy]) => assert.ok(near(standardFamily("t").logDensity(x, [df]), scipy, 1e-12), `t.logpdf(${x}, ${df})`));
+  });
+
+  it("has no fit for tails no heavier than the normal's, where df would grow without end", () => {
+    // scipy 1.18.1's t.fit stops at df ≈ 3.6e10 here, a loglik no higher than the normal limit's.
+    assert.equal(spilledBeside('=DIST.FIT(A1:A3, "t")', [[-1], [0], [1]])[0]?.[0], NUM_ERROR.code);
+  });
+});
+
+/** scipy's simplex stops this near the peak it climbs to. */
+const SCIPY_SIMPLEX = 1e-3;
+
+describe("the shaped families' peaks", () => {
+  it("climbs from a start that is 0 up to rounding, which scipy's first step would leave flat", () => {
+    const [x = Number.NaN] = simplexMaximum(([v = 0]) => -((v - 1) ** 2), [[1e-16]]) ?? [];
+    assert.ok(Math.abs(x - 1) < SCIPY_SIMPLEX, `${x}`);
+  });
+
+  it("has no genpareto fit where the likelihood climbs toward c = -1", () => {
+    // scipy 1.18.1's genpareto.fit(x, floc=0) stops at c ≈ -1.55, past -1 where one density grows without bound.
+    assert.equal(fitDistribution([2.1, 6.875109553126851], "genpareto", null), NUM_ERROR);
+  });
+
+  it("takes no t fit from the spike at a value, where the likelihood has no bound", () => {
+    // scipy 1.18.1's t.fit: the normal limit (df ≈ 3e8) for the first, the spike itself (scale ≈ 8e-19) for the second.
+    assert.equal(fitDistribution([35.65581980550506, 35.1, 0.8842032233447814], "t", null), NUM_ERROR);
+    assert.equal(fitDistribution([12.676429694245728, 1.1143002048944655, 1.1], "t", null), NUM_ERROR);
+  });
+
+  it("keeps t's peak that spans the values, as scipy's", () => {
+    const sample = [0.9212532959161729, 60.29463987824233, 12.404642415259158, 0.7, 0.6866140181540692, 11.020355074497147, 4.699999999999999];
+    // scipy 1.18.1: t.fit(sample) and the sum of t.logpdf there.
+    const [scipy, scipyLoglik] = [[0.1820685449784406, 0.695941138545284, 0.01579566177295595], -23.320512201622204];
+    const fit = fitDistribution(sample, "t", null);
+    assert.ok("tuple" in fit);
+    fit.tuple.forEach((value, at) => assert.ok(near(value, scipy[at] ?? Number.NaN, SCIPY_SIMPLEX), `${at}: ${value}`));
+    assert.ok(fit.logLikelihood >= scipyLoglik);
   });
 });
 
