@@ -33,20 +33,26 @@ export function valueBelow(rows: readonly (readonly StoredCellValue[])[], formul
 }
 
 /** What `formula`, written beside `rows` (a column apart, in the first row), spills. */
-export function spilledBeside(formula: string, rows: readonly (readonly StoredCellValue[])[]): CellValue[][] {
+function cellsBeside(formula: string, rows: readonly (readonly StoredCellValue[])[]): CellValue[][] {
   const width = rows[0]?.length ?? 0;
   const data = rows.map((row, r) => [...row, "", r === 0 ? formula : ""].map((v) => ({ v })));
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data }]);
-  return (sheet?.data ?? []).map((row) => row.slice(width + 1)).filter((row) => row.some((cell) => cell !== ""));
+  return (sheet?.data ?? []).map((row) => row.slice(width + 1));
+}
+
+export function spilledBeside(formula: string, rows: readonly (readonly StoredCellValue[])[]): CellValue[][] {
+  return cellsBeside(formula, rows).filter((row) => row.some((cell) => cell !== ""));
 }
 
 /** The cells of a `rows` × `columns` block from A1, row by row. */
-/** The single column a formula spills beside `rows`; a row wider than one cell fails, so no extra column passes unseen. */
+/** The column a formula spills beside `rows`, blanks inside it kept; anything in a further column fails. */
 export function spilledColumnBeside(formula: string, rows: readonly (readonly StoredCellValue[])[]): CellValue[] {
-  const spill = spilledBeside(formula, rows);
-  const wide = spill.findIndex((row) => row.length !== 1);
-  if (wide !== -1) throw new Error(`${formula} spilled ${String(spill[wide]?.length)} columns in row ${wide}`);
-  return spill.map(([value]) => value ?? null);
+  const cells = cellsBeside(formula, rows);
+  const wide = cells.findIndex((row) => row.slice(1).some((cell) => cell !== ""));
+  if (wide !== -1) throw new Error(`${formula} spilled past one column in row ${wide}`);
+  const column = cells.map(([value]) => value ?? "");
+  const length = column.reduce<number>((last, value, r) => (value === "" ? last : r + 1), 0);
+  return column.slice(0, length);
 }
 
 export const rowMajorCells = (rows: number, columns: number): { row: number; col: number }[] =>
