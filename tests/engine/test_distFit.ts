@@ -356,6 +356,13 @@ describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
     });
   });
 
+  it("answer #NUM! for a genextreme sample whose climbs only reach the spike at the smallest value", () => {
+    // DIST_FIT_SEED=1516 drew this sample: the climb ended at c −2.68 with the scale near 0 and loc on 14.59…;
+    // scipy 1.18.1 stops with the support's lower end on that value too, and polishing from there keeps rising.
+    const sample = [19.11513793527293, 14.594522795486322, 42.33178007197233];
+    assert.deepEqual(fitDistribution(sample, "genextreme", null), NUM_ERROR);
+  });
+
   it("allow an ulp per term where the loglik is near 0, as at a two-value cauchy fit", () => {
     // DIST_FIT_SEED=120993 drew a sample like this: a gap near 1/π puts the fitted loglik near 0.
     const sample = [1.6, 1.2816200043183743];

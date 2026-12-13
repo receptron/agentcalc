@@ -127,6 +127,7 @@ function smallestGap(values: number[]): number {
 
 /** At a scale this far below every gap between values, a value's density no longer feels the others. */
 const SPIKE_SHARE = 1e-6;
+const spansValues = (scale: number, values: number[]): boolean => scale >= SPIKE_SHARE * smallestGap(values);
 
 /** t's likelihood has no maximum: loc on a value and the scale and df shrinking together raise it without
  *  bound. A climb that ends there has fallen into that spike; only a peak at a scale that spans values counts. */
@@ -134,7 +135,7 @@ const t: Search = {
   family: "t",
   unpack: locScaleVector(Math.exp),
   starts: locStarts(tStarts),
-  regular: ({ scale }, { values }) => scale >= SPIKE_SHARE * smallestGap(values),
+  regular: ({ scale }, { values }) => spansValues(scale, values),
 };
 
 const sampleLoglik = (family: FitFamily, parameters: FamilyParameters, values: number[]): number =>
@@ -177,12 +178,14 @@ const triang: Search = {
   bounds: (held) => (held === null ? { lower: [0, -Infinity, -Infinity], upper: [1, Infinity, Infinity] } : { lower: [0, -Infinity], upper: [1, Infinity] }),
 };
 
-/** genextreme's starts at Gumbel's moments, one per shape. */
+/** genextreme's starts at Gumbel's moments, one per shape. Past c of 1 the density at the upper end is unbounded;
+ *  below c of −(n − 1) the support's lower end on the smallest value, with the scale shrinking, raises the
+ *  likelihood without bound as t's spike does. Only a peak at a scale that spans values counts. */
 const genextreme: Search = {
   family: "genextreme",
   unpack: locScaleVector(ownShape),
   starts: locStarts(() => EXTREME_START_SHAPES.map((c) => [c, -EULER_GAMMA * GUMBEL_SCALE, Math.log(GUMBEL_SCALE)])),
-  regular: ({ shapes: [c = Number.NaN] }) => c <= UNBOUNDED_SHAPE,
+  regular: ({ shapes: [c = Number.NaN], scale }, { values }) => c <= UNBOUNDED_SHAPE && spansValues(scale, values),
 };
 
 /** genpareto's starts: the excesses over loc have mean scale / (1 − c) on standardised data. */
