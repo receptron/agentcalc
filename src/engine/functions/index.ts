@@ -173,6 +173,7 @@ import "./arima";
 import "./statespace-level";
 import "./exponential-smoothing";
 import "./stl";
+import "./changepoints";
 import "./vector-autoreg";
 import "./garch";
 import "./graph";
