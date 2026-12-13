@@ -3,11 +3,10 @@
  * `rolling("7D", on=dates, min_periods=…, closed=…)`. The rules live in rolling-time-math.ts.
  */
 
-import { BLANK_ELEMENT } from "../blankElement";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { emptyWindowAnswer, type EmptyWindowAnswer } from "./empty-window";
+import { answerOverNoPoints, emptyWindowAnswer, type WindowFunction } from "./empty-window";
 import { aggregatorFor } from "./let-lambda";
 import { closedSide, durationMilliseconds, timeWindows, type ClosedSide } from "./rolling-time-math";
 import { finiteCell, type WindowSpan } from "./series-transforms-math";
@@ -70,16 +69,10 @@ function durationWindowArg(args: string[], context: FunctionContext, series: Ser
   return isSpreadsheetErrorValue(closed) ? closed : { windowMs, minPeriods, dates: dates.values, closed };
 }
 
-/** ROLLING's function: what it answers over a window's points, and over a window with none. */
-interface WindowFunction {
-  aggregate: Aggregate;
-  empty: EmptyWindowAnswer;
-}
-
 /** The function over a window's points as a column; an empty window (min_periods 0) answers as pandas does. */
 function windowAnswer(values: readonly number[], span: WindowSpan, windowFunction: WindowFunction): CellValue {
   if (span.end > span.start) return finiteCell(windowFunction.aggregate(values.slice(span.start, span.end).map((value) => [value])));
-  return windowFunction.empty === "call" ? finiteCell(windowFunction.aggregate([[BLANK_ELEMENT]])) : windowFunction.empty;
+  return finiteCell(answerOverNoPoints(windowFunction));
 }
 
 /** The answers at `positions` (one group's, or every point's): the function over each point's window among them. */
