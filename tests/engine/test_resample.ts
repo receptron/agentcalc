@@ -174,8 +174,12 @@ describe("RESAMPLE's period with no dates answers as pandas 3.1.2 does", () => {
     ["SUM", "COUNT", "COUNTA", "sum"].forEach((name) => assert.equal(middleDay(name), 0, name));
   });
 
-  it("any other function is #N/A, as pandas' NaN, PRODUCT included", () => {
-    ["AVERAGE", "MAX", "MIN", "MEDIAN", "STDEV", "VAR", "PRODUCT", "COUNTBLANK", "average"].forEach((name) => assert.equal(middleDay(name), "#N/A", name));
+  it("PRODUCT is 1, as pandas' prod", () => {
+    ["PRODUCT", "product"].forEach((name) => assert.equal(middleDay(name), 1, name));
+  });
+
+  it("any other function is #N/A, as pandas' NaN", () => {
+    ["AVERAGE", "MAX", "MIN", "MEDIAN", "STDEV", "VAR", "COUNTBLANK", "average"].forEach((name) => assert.equal(middleDay(name), "#N/A", name));
   });
 
   it("a LAMBDA is still called on one blank cell", () => {
