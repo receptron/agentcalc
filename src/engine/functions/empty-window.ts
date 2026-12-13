@@ -1,8 +1,8 @@
 /**
  * What a window with no points (a duration window under min_periods 0, or a resample period with no dates)
- * answers: its sum and count are 0 and every other aggregation NaN, as pandas' are (except prod, which pandas
- * makes 1; PRODUCT is #N/A here with the rest). A LAMBDA is still called on one blank cell, the engine's
- * stand-in for pandas' `apply` on an empty window, as a formula has no empty range to give it.
+ * answers: its sum and count are 0, its product 1 and every other aggregation NaN, as pandas' are. A LAMBDA is
+ * still called on one blank cell, the engine's stand-in for pandas' `apply` on an empty window, as a formula has
+ * no empty range to give it.
  */
 
 import { BLANK_ELEMENT } from "../blankElement";
@@ -10,7 +10,13 @@ import { bareName } from "../nameBinding";
 import { NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 
-const ZERO_OVER_NO_POINTS = new Set(["SUM", "COUNT", "COUNTA"]);
+// pandas' sum, count and prod of nothing; every other function is NaN there.
+const ANSWER_OVER_NO_POINTS: ReadonlyMap<string, number> = new Map([
+  ["SUM", 0],
+  ["COUNT", 0],
+  ["COUNTA", 0],
+  ["PRODUCT", 1],
+]);
 
 /** A number or error to answer, or "call" to call the function on one blank cell. */
 export type EmptyWindowAnswer = number | SpreadsheetError | "call";
@@ -25,7 +31,7 @@ export interface WindowFunction {
 export function emptyWindowAnswer(functionArg: string, isFunctionName: (name: string) => boolean): EmptyWindowAnswer {
   const name = bareName(functionArg);
   if (name === null || !isFunctionName(name)) return "call";
-  return ZERO_OVER_NO_POINTS.has(name.toUpperCase()) ? 0 : NA_ERROR;
+  return ANSWER_OVER_NO_POINTS.get(name.toUpperCase()) ?? NA_ERROR;
 }
 
 /** What `windowFunction` answers over a window with no points. */

@@ -2,7 +2,7 @@
   "version": 1,
   "tool": "ever-better",
   "phase": "drain",
-  "updatedAt": "2026-12-13T12:43:21.371Z",
+  "updatedAt": "2026-12-13T13:25:39.347Z",
   "frozenAt": "2026-12-13T11:28:45.014Z",
   "diagnosedAt": null,
   "diagnosedCommit": null,
@@ -19,9 +19,9 @@
       "status": "draining"
     },
     "max-params": {
-      "baseline": 3,
-      "current": 3,
-      "status": "draining"
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
     },
     "@typescript-eslint/no-misused-promises": {
       "baseline": 72,
@@ -29,9 +29,9 @@
       "status": "draining"
     },
     "max-depth": {
-      "baseline": 2,
-      "current": 2,
-      "status": "draining"
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
     },
     "@typescript-eslint/no-base-to-string": {
       "baseline": 23,
@@ -44,15 +44,15 @@
       "status": "enforced"
     },
     "@typescript-eslint/consistent-type-definitions": {
-      "baseline": 2,
-      "current": 2,
-      "status": "draining"
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
     }
   },
   "counters": {
     "eslint:warnings": {
       "baseline": 64,
-      "current": 64
+      "current": 63
     }
   },
   "log": [
@@ -81,6 +81,27 @@
       "rule": "@typescript-eslint/no-floating-promises",
       "commit": "922a955864ee41d5aa59a084d8be3ad5b8e46d13",
       "at": "2026-12-13T12:43:21.317Z"
+    },
+    {
+      "kind": "drained",
+      "text": "2 violations, both object shapes in tests; eslint --fix; emitted JS identical",
+      "rule": "@typescript-eslint/consistent-type-definitions",
+      "commit": "4e707b681c860de476c6b1394a3b7ce33f9d84de",
+      "at": "2026-12-13T12:58:08.975Z"
+    },
+    {
+      "kind": "drained",
+      "text": "2 violations, both in the fixture runner's first-differences scan; moved verbatim into firstDifferences.ts with a test; differential check over generated grids found no mismatch",
+      "rule": "max-depth",
+      "commit": "e255f7a43775d6994c90e6f876ef01f8a9495180",
+      "at": "2026-12-13T13:08:19.717Z"
+    },
+    {
+      "kind": "drained",
+      "text": "3 violations: geodesic omegaDifference takes the Pair, largeShapeBeta addOrder takes ShapeTerms, runTest's context+tolerance an options object; 0 mismatches over 60k generated inputs per module, test:functions output identical",
+      "rule": "max-params",
+      "commit": "bb13e15b948f5c4ec40729ce6374acc8c5b16e2c",
+      "at": "2026-12-13T13:25:39.337Z"
     }
   ]
 }
