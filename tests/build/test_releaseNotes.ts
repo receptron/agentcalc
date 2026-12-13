@@ -25,6 +25,10 @@ describe("changelogSection", () => {
     assert.equal(changelogSection("", "1.0.0"), null);
     assert.equal(changelogSection(CHANGELOG, ""), null);
   });
+  it("reads a heading indented up to three spaces, at either end of the section", () => {
+    assert.equal(changelogSection("   ## 1.0.1\n- a\n  ## 1.0.0\n- b", "1.0.1"), "- a");
+    assert.equal(changelogSection("## 1.0.1\n- a\n    ## not a heading\n## 1.0.0", "1.0.1"), "- a\n    ## not a heading");
+  });
   it("keeps sub-headings inside the section, and reads CRLF", () => {
     assert.equal(changelogSection("## 1.0.0\n### Fixed\n- a\n## 0.9.0\n- b", "1.0.0"), "### Fixed\n- a");
     assert.equal(changelogSection("## 1.0.0\r\n- a\r\n## 0.9.0\r\n- b", "1.0.0"), "- a");
@@ -35,6 +39,9 @@ describe("linksAtTag", () => {
   const URL = "https://github.com/o/r";
   it("points a relative link at the docs folder as of the tag", () => {
     assert.equal(linksAtTag("see [api](engine.api.md).", URL, "v1.0.0"), "see [api](https://github.com/o/r/blob/v1.0.0/docs/engine.api.md).");
+  });
+  it("keeps a link's title out of its target", () => {
+    assert.equal(linksAtTag('[api](engine.api.md "API")', URL, "v1.0.0"), '[api](https://github.com/o/r/blob/v1.0.0/docs/engine.api.md "API")');
   });
   it("leaves absolute links, anchors and root paths alone", () => {
     for (const text of ["[a](https://x.y/z)", "[b](#top)", "[c](/abs)", "[d](mailto:a@b.c)", "no links"]) assert.equal(linksAtTag(text, URL, "v1.0.0"), text);
