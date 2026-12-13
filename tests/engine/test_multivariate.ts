@@ -378,6 +378,65 @@ describe("varimax's stopping rule", () => {
   });
 });
 
+describe("varimax on a slow climb", () => {
+  // Loadings drawn by the property's generator whose bound had not settled within the earlier iteration limit, each with
+  // statsmodels 0.15.0's optimum: orthomax_objective(GPA(L, tol=1e-8, max_tries=100000) loadings, gamma=1).
+  const slow: { seed: number; loadings: number[][]; optimum: number }[] = [
+    {
+      // A linear climb, close to the optimum at the earlier limit but not settled.
+      seed: 4974,
+      loadings: [
+        [0.3735, 0.124, 0.125],
+        [0.158, -0.498, 0.015],
+        [-0.3815, 0.376, 0.0725],
+        [-0.362, 0.3815, 0.132],
+        [-0.202, 0.1445, -0.2505],
+        [-0.2335, 0.258, 0.4925],
+        [0.379, 0.376, -0.2705],
+      ],
+      optimum: -0.054517024475512495,
+    },
+    {
+      // Paused at a saddle at the earlier limit, its projected gradient below statsmodels' tol: only settling reaches the optimum.
+      seed: 5221,
+      loadings: [
+        [0.3605, 0.0485, -0.142],
+        [-0.489, -0.041, -0.2575],
+        [0.343, -0.0035, -0.0095],
+        [0.4985, 0.2695, 0.3025],
+        [0.4295, -0.399, -0.0925],
+        [0.4335, 0.4915, 0.0325],
+      ],
+      optimum: -0.05908747395152505,
+    },
+    {
+      // statsmodels' default rotate_factors stops at its own max_tries here, short of this optimum.
+      seed: 17802,
+      loadings: [
+        [-0.3785, 0.227, -0.2725],
+        [0.083, 0.371, -0.4185],
+        [0.035, 0.1305, 0.3725],
+        [0.4335, 0.13, -0.103],
+        [0.1385, -0.492, -0.303],
+        [-0.3695, -0.3745, -0.3895],
+        [-0.0255, 0.159, 0.2585],
+        [0.0475, -0.363, 0.2865],
+        [0.1105, 0.0475, 0.489],
+      ],
+      optimum: -0.06637599697922886,
+    },
+  ];
+
+  slow.forEach(({ seed, loadings, optimum }) =>
+    it(`reaches statsmodels' optimum and keeps the communalities (MULTIVARIATE_SEED=${seed})`, () => {
+      const rotated = varimax(loadings);
+      assert.ok(!isSpreadsheetErrorValue(rotated));
+      assert.ok(Math.abs(varimaxObjective(rotated) - optimum) <= FACTOR_TOLERANCE * Math.abs(optimum));
+      rowSquares(rotated).forEach((value, row) => assert.ok(Math.abs(value - (rowSquares(loadings)[row] ?? 0)) <= VECTOR_TOLERANCE));
+    }),
+  );
+});
+
 const baseSeed = Number(process.env["MULTIVARIATE_SEED"] ?? Date.now() % 1_000_000);
 const ROUNDS = 40;
 

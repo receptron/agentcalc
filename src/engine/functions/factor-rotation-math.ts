@@ -16,7 +16,9 @@ export type Rotation = (typeof ROTATIONS)[number];
 
 // The varimax iteration stops once the criterion's bound changes by less than this share, either way.
 const VARIMAX_TOLERANCE = 1e-12;
-const MAX_VARIMAX_ITERATIONS = 1000;
+// Only a settled bound is answered: a slow, linear climb can pause at a saddle with a near-zero gradient before
+// leaving it, so no earlier stopping signal is safe. Slow climbs on the multivariate test's loadings settle well inside this.
+const MAX_VARIMAX_ITERATIONS = 10_000;
 // The promax target is sign(v)·|v|^PROMAX_POWER, the power R's promax and SPSS use by default.
 const PROMAX_POWER = 4;
 
