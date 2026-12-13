@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { forTrials, type Random } from "./seededRandom.ts";
-import { exactSum, exactProduct, exactResidual } from "../../src/engine/functions/exact-residual-math.ts";
+import { exactDot, exactProduct, exactResidual, exactSum, squaredNormChange } from "../../src/engine/functions/exact-residual-math.ts";
 
 const SEED = Number(process.env["EXACT_RESIDUAL_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 300;
@@ -86,8 +86,9 @@ describe(`exactResidual (seed ${SEED})`, () => {
   it("matches exact arithmetic to the rounding of the residual, however the terms cancel", () =>
     forTrials(SEED, TRIALS, (random) => {
       const columns = 1 + Math.floor(random() * 6);
-      const row = Array.from({ length: columns }, () => anyDouble(random, 60));
-      const x = Array.from({ length: columns }, () => anyDouble(random, 60));
+      // Exponents to ±500 put products from 2^-1000 to 2^1000 in one row, near both ends of the number range.
+      const row = Array.from({ length: columns }, () => anyDouble(random, 500));
+      const x = Array.from({ length: columns }, () => anyDouble(random, 500));
       // y nearly A·x, so the residual is what is left after heavy cancellation.
       const y = row.reduce((acc, entry, at) => acc + entry * (x[at] ?? 0), 0) * (1 + (random() - 0.5) * 2 ** -40);
       const [got] = exactResidual([row], [y], x);
@@ -104,9 +105,42 @@ describe(`exactResidual (seed ${SEED})`, () => {
     assert.deepEqual(exactResidual([[1e-16]], [1], [1e16]), [doubleOf(exactRow([1e-16], 1, [1e16]))]);
   });
 
+  it("sums without a shift unless the sum overflows, keeping a term near the smallest number", () => {
+    assert.equal(exactSum([9e307, -9e307, 1e-318]), 1e-318);
+  });
+
   it("answers y for no columns, an empty sum as 0, and an overflowing term as not finite", () => {
     assert.deepEqual(exactResidual([[]], [3], []), [3]);
     assert.equal(exactSum([]), 0);
     assert.ok(!Number.isFinite(exactResidual([[1e200]], [0], [1e200])[0] ?? 0));
+  });
+});
+
+describe(`exactDot and squaredNormChange (seed ${SEED})`, () => {
+  it("rounds a dot product once, against exact arithmetic", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const length = 1 + Math.floor(random() * 6);
+      const [u, v] = [0, 1].map(() => Array.from({ length }, () => anyDouble(random, 200)));
+      const exact = doubleOf(sum((u ?? []).map((entry, at) => times(exactOf(entry), exactOf(v?.[at] ?? 0)))));
+      assert.ok(Math.abs(exactDot(u ?? [], v ?? []) - exact) <= RELATIVE_SLACK * Math.abs(exact), `seed ${SEED}`);
+    }));
+
+  it("gives the exact sign of a change in the squared norm", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const length = 1 + Math.floor(random() * 5);
+      const before = Array.from({ length }, () => anyDouble(random, 300));
+      const after = before.map((value) => (random() < 0.5 ? value : value * (1 + (random() - 0.5) * 2 ** -50)));
+      const squares = (values: number[]): Exact => sum(values.map((value) => times(exactOf(value), exactOf(value))));
+      const change = sum([squares(after), { ...squares(before), mantissa: -squares(before).mantissa }]).mantissa;
+      const expected = change > 0n ? 1 : change < 0n ? -1 : 0;
+      assert.equal(squaredNormChange(before, after), expected, `seed ${SEED}`);
+    }));
+
+  it("sees a change hidden by rounding the norms, and one beside a far larger unchanged entry", () => {
+    assert.equal(squaredNormChange([1e9, 1], [1e9, 0]), -1);
+    assert.equal(squaredNormChange([1e-100, 1e300], [0, 1e300]), -1);
+    assert.equal(squaredNormChange([1e-200], [0]), -1);
+    assert.equal(squaredNormChange([3, 4], [4, 3]), 0);
+    assert.equal(squaredNormChange([], []), 0);
   });
 });

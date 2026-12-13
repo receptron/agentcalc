@@ -27,15 +27,18 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
       the largest, and otherwise by its SVD, the minimum-norm solution in the shifted columns' units; a wide A goes to
       the SVD directly. R's diagonal is not trusted for rank: exactly dependent integer columns can leave it well
       above the cut-off;
-    - refinement solves again for the exact residual while that lowers it, which recovers what the reflectors'
+    - refinement solves again for the exact residual while that lowers it (judged exactly), which recovers what the reflectors'
       rounding or the target's lost. The bounded solver hands it the residual of the whole system, b − A·x with the
       held variables in, since the target it passes, b − A·x_held, is itself rounded.
   - When that solution lies in the box, take it as it is; otherwise step to the nearest bound and fix each variable
     that meets it exactly on it. Neither a share that rounds to 1 nor x + (z − x) can be trusted to land on z.
   - Stop when no bound's gradient points in, past a bound on its rounding error, 2·max(m, n)·ε·Σᵢ |aᵢⱼ·rᵢ| (the
-    residual is rounded once, so this is all the rounding there is). The gradient and that bound are worked with each
-    column and the residual shifted by powers of two, so neither overflows nor underflows.
-  - Lawson and Hanson's test (the freed variable must move into the box) prevents cycling.
+    residual is rounded once, so this is all the rounding there is). Each gradient entry is an exact dot product with
+    its column shifted by a power of two into [1, 2); the residual is not shifted, so a small entry beside a large one
+    keeps its gradient.
+  - Lawson and Hanson's test (the freed variable must move into the box), and a progress test (freeing it must lower
+    the residual, judged by the exact sign of ‖r_new‖² − ‖r_old‖²), prevent cycling. A move that rounding alone made
+    inward is set aside like one that moved out.
   - x and the bounds stay in the caller's units throughout, so no bound can over- or underflow by scaling.
   - Residuals come from `exact-residual-math.ts`: each product split into its rounding and its exact error (Dekker),
     the row summed exactly (Shewchuk's partials, as Python's math.fsum) and rounded once. Terms that cancel keep the
@@ -50,7 +53,8 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
 - A lower bound not strictly below its upper is #NUM!; scipy raises for it.
 - Sizes that disagree, an empty A, a bound line that is neither one value nor one per x, or a bound table of several
   rows and columns, is #VALUE!.
-- An answer outside the box or not finite, as when a term of A·x passes the largest number, is #NUM!.
+- An answer outside the box or not finite, as when a term of A·x or b less the held variables' terms passes the
+  largest number, is #NUM!.
 - A search past its step budget is #NUM!. Each step lowers the residual, so the budget is never reached in practice.
 
 ## Tests

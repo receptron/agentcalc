@@ -11,9 +11,8 @@
 
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
-import { exactResidual } from "./exact-residual-math";
+import { exactResidual, squaredNormChange } from "./exact-residual-math";
 import { qrReduction } from "./factorization-math";
-import { euclidean } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 import { minimumNormSolution } from "./pseudo-inverse-math";
 import { timesPowerOfTwo } from "./scaledNumber";
@@ -88,14 +87,15 @@ interface Refinement {
   settled: boolean;
 }
 
-/** One step: x moved by the solution for its exact residual, kept only when that makes the residual smaller. */
+/** One step: x moved by the solution for its exact residual, kept only when that makes the residual smaller, judged
+ *  exactly so that a gain hidden under a large unrelated residual still counts. */
 function refinedOnce(system: ShiftedSystem, residualOf: ResidualOf, step: Refinement): Refinement {
   if (step.settled || step.residual.every((value) => value === 0)) return { ...step, settled: true };
   const correction = shiftedSolve(system, step.residual);
   if (!Array.isArray(correction)) return { ...step, settled: true };
   const x = step.x.map((value, column) => value + (correction[column] ?? 0));
   const residual = residualOf(x);
-  return euclidean(residual) < euclidean(step.residual) ? { x, residual, settled: false } : { ...step, settled: true };
+  return squaredNormChange(step.residual, residual) < 0 ? { x, residual, settled: false } : { ...step, settled: true };
 }
 
 /** The least-squares x for A (one row per observation) and y, one entry per column of A. `residualOf` gives the exact

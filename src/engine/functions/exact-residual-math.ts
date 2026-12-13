@@ -28,15 +28,20 @@ function withTerm(partials: readonly number[], term: number): number[] {
   return kept;
 }
 
-/** The sum of `terms` rounded once, however they cancel: 1E60 + 1E30 + 1 − 1E30 − 1E60 is 1. */
+/** The exact sum of `terms` shifted by 2^-shift, rounded once; not finite when a partial sum overflows. */
+function shiftedSum(terms: readonly number[], shift: number): number {
+  const partials = terms.reduce<number[]>((acc, term) => withTerm(acc, timesPowerOfTwo(term, -shift)), []);
+  return partials.reduceRight((sum, partial) => sum + partial, 0);
+}
+
+/** The sum of `terms` rounded once, however they cancel: 1E60 + 1E30 + 1 − 1E30 − 1E60 is 1. Terms are shifted down
+ *  only when summing them as they are overflows, since the shift can take the smallest below the smallest number. */
 export function exactSum(terms: readonly number[]): number {
   if (!terms.every(Number.isFinite)) return terms.reduce((sum, term) => sum + term, 0);
+  const unshifted = shiftedSum(terms, 0);
+  if (Number.isFinite(unshifted)) return unshifted;
   const shift = Math.max(0, scaleExponent(terms) - SAFE_EXPONENT);
-  const partials = terms.reduce<number[]>((acc, term) => withTerm(acc, timesPowerOfTwo(term, -shift)), []);
-  return timesPowerOfTwo(
-    partials.reduceRight((sum, partial) => sum + partial, 0),
-    shift,
-  );
+  return timesPowerOfTwo(shiftedSum(terms, shift), shift);
 }
 
 function halves(value: number): [number, number] {
@@ -55,6 +60,29 @@ export function exactProduct(u: number, v: number): [number, number] {
   const [vHigh, vLow] = halves(sv);
   const error = uHigh * vHigh - product + uHigh * vLow + uLow * vHigh + uLow * vLow;
   return [u * v, timesPowerOfTwo(error, uShift + vShift)];
+}
+
+/** Each product u_k·v_k as its rounded value and exact error, the terms of an exact dot product. */
+const productTerms = (u: readonly number[], v: readonly number[]): number[] => u.flatMap((entry, at) => exactProduct(entry, v[at] ?? 0));
+
+/** u·v rounded once. */
+export const exactDot = (u: readonly number[], v: readonly number[]): number => exactSum(productTerms(u, v));
+
+/** ‖after‖² − ‖before‖² over the entries that differ, each shifted by 2^-shift, as exact terms. */
+const squareChangeTerms = (before: readonly number[], after: readonly number[], shift: number): number[] =>
+  after.flatMap((value, at) => {
+    const [now, then] = [timesPowerOfTwo(value, -shift), timesPowerOfTwo(before[at] ?? 0, -shift)];
+    return [...exactProduct(now, now), ...exactProduct(then, then).map((term) => -term)];
+  });
+
+/** The sign of ‖after‖² − ‖before‖², exactly: −1, 0 or 1. Entries that did not change add exactly 0 and are left out,
+ *  so a large unchanged entry cannot drown a small change; the rest are shifted so the largest lies in [1, 2), so no
+ *  square overflows or, for entries near the smallest number, underflows. A difference hidden by rounding the norms,
+ *  as 1E18 + 1 against 1E18, still shows. */
+export function squaredNormChange(before: readonly number[], after: readonly number[]): number {
+  const changed = after.flatMap((value, at) => (value === before[at] ? [] : [at]));
+  const [then, now] = [changed.map((at) => before[at] ?? 0), changed.map((at) => after[at] ?? 0)];
+  return Math.sign(exactSum(squareChangeTerms(then, now, scaleExponent([...then, ...now]))));
 }
 
 /** y − A·x, one entry per row of A. */

@@ -11,7 +11,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
-import { exactResidual } from "./exact-residual-math";
+import { exactDot, exactResidual, squaredNormChange } from "./exact-residual-math";
 import { leastSquaresSolution } from "./least-squares-solve-math";
 import { euclidean } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
@@ -44,30 +44,26 @@ const STEPS_PER_VARIABLE = 30;
 const residualOf = ({ a, b }: BoxedProblem, x: number[]): number[] => exactResidual(a, b, x);
 
 interface Gradient {
-  /** −∇½‖A·x − b‖², Aᵀ·(b − A·x), each entry times the same positive power of two as its noise. */
+  /** −∇½‖A·x − b‖², Aᵀ·(b − A·x). */
   descent: number[];
   /** A bound on the rounding in each descent entry; a descent entry no larger is indistinguishable from 0. */
   noise: number[];
 }
 
-/** The descent and its rounding bound, worked with column j of A shifted by 2^-columnShifts[j] and the residual by
- *  its own power of two, so neither overflows nor underflows; the two share each entry's shift, so comparing them
- *  is unchanged. The residual is rounded once, so however its terms cancel it is off by at most ε·|rᵢ|; the dot
- *  product adds max(m, n)·ε·Σᵢ |aᵢⱼ·rᵢ|, so the bound is max(m, n)·ε·Σᵢ |aᵢⱼ|·2·|rᵢ|. */
+/** The descent and its rounding bound, each entry times 2^-columnShifts[j], the shift that brings column j's largest
+ *  entry into [1, 2): a column of 1E200 against a residual of 1E200 cannot overflow, nor one of 1E-200 underflow. The
+ *  residual is not shifted, so a small entry beside a large one keeps its digits. Each descent entry is an exact dot
+ *  product rounded once, and the residual is rounded once, off by at most ε·|rᵢ|; the bound taken is
+ *  2·max(m, n)·ε·Σᵢ |aᵢⱼ·rᵢ|, ε applied to each term so the sum cannot overflow. */
 function gradientOf(problem: BoxedProblem, x: number[]): Gradient {
   const { a, columnShifts } = problem;
-  const factor = Math.max(a.length, x.length) * Number.EPSILON;
+  const factor = 2 * Math.max(a.length, x.length) * Number.EPSILON;
   const residual = residualOf(problem, x);
-  const residualShift = scaleExponent(residual);
-  const shiftedResidual = residual.map((value) => timesPowerOfTwo(value, -residualShift));
-  const columnSum = (column: number, term: (entry: number, row: number) => number): number =>
-    a.reduce((sum, row, at) => {
-      const entry = timesPowerOfTwo(row[column] ?? 0, -(columnShifts[column] ?? 0));
-      return entry === 0 ? sum : sum + term(entry, at);
-    }, 0);
+  const columnOf = (column: number): number[] => a.map((row) => timesPowerOfTwo(row[column] ?? 0, -(columnShifts[column] ?? 0)));
+  const columns = x.map((_, column) => columnOf(column));
   return {
-    descent: x.map((_, column) => columnSum(column, (entry, row) => entry * (shiftedResidual[row] ?? 0))),
-    noise: x.map((_, column) => 2 * factor * columnSum(column, (entry, row) => Math.abs(entry * (shiftedResidual[row] ?? 0)))),
+    descent: columns.map((entries) => exactDot(entries, residual)),
+    noise: columns.map((entries) => entries.reduce((sum, entry, at) => sum + factor * Math.abs(entry) * Math.abs(residual[at] ?? 0), 0)),
   };
 }
 
@@ -180,6 +176,10 @@ function movesInward(problem: BoxedProblem, set: ActiveSet, column: number): boo
   return set.side[column] === "lower" ? to > from : to < from;
 }
 
+/** Whether `next` has a smaller residual than `current`, judged exactly. */
+const lowersResidual = (problem: BoxedProblem, current: ActiveSet, next: ActiveSet): boolean =>
+  squaredNormChange(residualOf(problem, current.x), residualOf(problem, next.x)) < 0;
+
 /** The active set at the optimum: free one variable at a time until no bound's gradient points into the box. */
 function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
   const first = settled(problem, startingSet(problem));
@@ -193,8 +193,14 @@ function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
     if (!inward) state.tried.add(column);
     const next = inward ? settled(problem, { x: state.set.x, side: state.set.side.with(column, "free") }) : state.set;
     if (isSpreadsheetErrorValue(next)) return next;
-    state.set = next;
-    if (inward) state.tried.clear();
+    // In exact arithmetic freeing an inward variable lowers the residual; a move that rounding alone made inward may
+    // not, and accepting it lets the same active sets recur. Such a variable is set aside like one that moved out.
+    const progressed = inward && lowersResidual(problem, state.set, next);
+    if (inward && !progressed) state.tried.add(column);
+    if (progressed) {
+      state.set = next;
+      state.tried.clear();
+    }
   }
   return NUM_ERROR;
 }

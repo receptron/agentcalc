@@ -302,6 +302,36 @@ describe("NNLS and LSQ.LINEAR where one problem spans many orders of magnitude",
   it("sum a residual whose partial sums would pass the largest number", () => {
     assert.deepEqual(spilled("=LSQ.LINEAR({-1,1,1}, 1E308, 9E307)"), [9e307, 1e308, 9e307, 0]);
   });
+
+  it("free a bound whose gain is hidden under a large unrelated residual", () => {
+    // Freeing x1 takes ‖r‖² from 1E18 + 1 to 1E18, the same double: the change is judged exactly.
+    assert.deepEqual(spilled("=NNLS({0,1;1,0;0,0}, {1E16;1;1E9})"), [1, 1e16, 1e9]);
+  });
+
+  it("keep the gradient of a small residual entry beside a large one", () => {
+    assert.deepEqual(spilled("=LSQ.LINEAR({1E100;0}, {2E-100;1E300}, 1E-200, 1)"), [2e-200, 1e300]);
+  });
+
+  it("report a residual near the smallest number, not 0", () => {
+    const [, , , residual] = spilled("=LSQ.LINEAR({1,-1,1E-159}, 0, {9E307,9E307,1E-159})");
+    assert.ok(typeof residual === "number" && residual > 0 && residual < 1e-300, String(residual));
+  });
+});
+
+describe("NNLS and LSQ.LINEAR's search", () => {
+  it("does not cycle where rounding alone makes a move look inward", () => {
+    // An exact fit is x = (0, 5/3, 0, 4/3, 7/3); the search once freed variables 1 and 3 by turns until its budget ran out.
+    const [x1, x2, x3, x4, x5, residual] = spilledBeside("=NNLS({0,-1,0,2,0;0,2,-1,0,-1;2,0,2,1,-1;-1,-1,0,-2,1}, {1;1;-1;-2})", [
+      [""],
+      [""],
+      [""],
+      [""],
+      [""],
+      [""],
+    ]).flat();
+    [x1, x2, x3, x4, x5].forEach((value, at) => assert.ok(near(value, [0, 5 / 3, 0, 4 / 3, 7 / 3][at] ?? Number.NaN), `x${at + 1} ${String(value)}`));
+    assert.ok(near(residual, 0), String(residual));
+  });
 });
 
 describe(`NNLS and LSQ.LINEAR over generated systems (seed ${SEED})`, () => {

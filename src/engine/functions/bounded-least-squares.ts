@@ -73,7 +73,7 @@ const lsqLinearHandler: FunctionHandler = (args, context) => {
 };
 
 const SYSTEM =
-  "A is a table with one row per equation and b one value per row (a row or a column); blank cells are 0. Spills x, then the residual norm ‖A·x − b‖, down a column; solved exactly by bounded-variable least squares";
+  "A is a table with one row per equation and b one value per row (a row or a column); blank cells are 0. Spills x, then the residual norm ‖A·x − b‖, down a column; solved by bounded-variable least squares, to rounding, with residuals worked exactly";
 
 functionRegistry.register({
   name: "NNLS",
