@@ -24,12 +24,14 @@ import * as fs from "fs";
 import * as path from "path";
 import { calculateSheet } from "../../src/engine/calculator";
 import { toStringArray, expectSheetOutput } from "./test-utils";
+import { firstDifferences } from "./firstDifferences";
 import "../../src/engine/functions"; // Load all functions
 
 // Define fixture directories
 const FIXTURES_DIR = path.join(import.meta.dirname, "fixtures");
 const INPUT_DIR = path.join(FIXTURES_DIR, "input");
 const EXPECTED_DIR = path.join(FIXTURES_DIR, "expected");
+const MAX_SHOWN_DIFFERENCES = 5;
 
 interface TestResult {
   name: string;
@@ -171,24 +173,7 @@ for (const inputFile of inputFiles) {
     } catch {
       console.log("❌ Output does not match expected values\n");
 
-      // Find and display first few differences
-      const maxRows = Math.max(expected.length, actual.length);
-      const differences: string[] = [];
-
-      for (let i = 0; i < maxRows && differences.length < 5; i++) {
-        const expectedRow = expected[i] || [];
-        const actualRow = actual[i] || [];
-        const maxCols = Math.max(expectedRow.length, actualRow.length);
-
-        for (let j = 0; j < maxCols && differences.length < 5; j++) {
-          const expectedCell = expectedRow[j] !== undefined ? String(expectedRow[j]) : undefined;
-          const actualCell = actualRow[j] !== undefined ? String(actualRow[j]) : undefined;
-
-          if (expectedCell !== actualCell) {
-            differences.push(`  Row ${i + 1}, Col ${j + 1}:\n    Expected: "${expectedCell}"\n    Actual:   "${actualCell}"`);
-          }
-        }
-      }
+      const differences = firstDifferences(expected, actual, MAX_SHOWN_DIFFERENCES);
 
       if (differences.length > 0) {
         console.log("First differences found:");

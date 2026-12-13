@@ -80,11 +80,6 @@
       "count": 1
     }
   },
-  "tests/engine/run-all-fixtures.ts": {
-    "max-depth": {
-      "count": 2
-    }
-  },
   "tests/engine/test-functions.ts": {
     "max-params": {
       "count": 1
@@ -793,9 +788,6 @@
     }
   },
   "tests/engine/test_tableFormulas.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
-      "count": 1
-    },
     "max-lines-per-function": {
       "count": 1
     }
@@ -883,11 +875,6 @@
   },
   "tests/package/distTypes.ts": {
     "@typescript-eslint/no-misused-promises": {
-      "count": 1
-    }
-  },
-  "tests/package/packedFiles.ts": {
-    "@typescript-eslint/consistent-type-definitions": {
       "count": 1
     }
   }
