@@ -346,7 +346,8 @@ describe("MDS's arguments", () => {
     // Four collinear points, three of them together: 1.3E154 squared is finite, but the double centring is not.
     const collinear = "{0,1.3E154,1.3E154,1.3E154;1.3E154,0,0,0;1.3E154,0,0,0;1.3E154,0,0,0}";
     expectClose(exactSpill(`=MDS(${collinear}, 1)`, [], 4, 1), [[9.75e153], [-3.25e153], [-3.25e153], [-3.25e153]], PROPERTY_TOLERANCE, "collinear");
-    expectClose(exactSpill("=MDS({0,1E-200;1E-200,0}, 1)", [], 2, 1), [[5e-201], [-5e-201]], PROPERTY_TOLERANCE, "1E-200 apart");
+    const tiny = exactSpill("=MDS({0,1E-200;1E-200,0}, 1)", [], 2, 1).map((row) => [Number(row[0]) / 1e-200]);
+    expectClose(tiny, [[0.5], [-0.5]], PROPERTY_TOLERANCE, "1E-200 apart, in units of 1E-200");
   });
 
   it("reads a symmetric matrix whose double centring rounds its mirrors apart", () => {
