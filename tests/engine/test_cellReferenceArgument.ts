@@ -36,6 +36,8 @@ describe("isCellReferenceArgument: references", () => {
     "A:Sheet2!B2",
     "A1:B2:Sheet2!C3",
     " Sheet2!A1",
+    "TRUE:Sheet2!B2",
+    "Sheet1:Sheet2!B2",
   ];
   references.forEach((arg) => it(`${JSON.stringify(arg)} is one`, () => assert.equal(isCellReferenceArgument(arg), true)));
 });
@@ -55,7 +57,6 @@ describe("isCellReferenceArgument: no reference", () => {
     "SUM(A1):Sheet2!B2",
     "1/0:Sheet2!B2",
     "-1:Sheet2!B2",
-    "TRUE:Sheet2!B2",
     "1:Sheet2!B2",
     "IF(TRUE,5):'My Sheet'!B2:C3",
     "A1:IF(TRUE,5):Sheet2!B2",

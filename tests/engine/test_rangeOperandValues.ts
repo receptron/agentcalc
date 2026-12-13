@@ -40,7 +40,7 @@ describe("decidedRange: a range decided by a value or an error", () => {
     ["5:A1", "literal@0"],
     ['"x":A1', "literal@0"],
     ["(5):A1", "literal@0"],
-    ["false:Sheet2!B2", "literal@0"],
+    ["5:Sheet2!B2", "literal@0"],
     ["1.5:2", "literal@0"],
     ["(5):(5)", "literal@0"],
     ["5:(5)", "literal@0"],
@@ -87,6 +87,7 @@ describe("decidedRange: ranges it leaves", () => {
     "IF(FALSE,A1:5,1)",
     "IF(TRUE,5):B2",
     "Sheet1:Sheet2!A1",
+    "false:Sheet2!B2",
     "(A1,B1):C3",
   ];
   kept.forEach((expr) => it(`${JSON.stringify(expr)} has none`, () => assert.equal(decidedAt(expr), undefined)));
