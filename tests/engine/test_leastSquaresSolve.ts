@@ -105,7 +105,9 @@ describe("leastSquaresSolution's edges", () => {
     const [small] = solved([[1e-300], [1e-300]], [1e-300, 1e-300]);
     assert.ok(near(small ?? 0, 1, 1), String(small));
   });
+});
 
+describe("leastSquaresSolution's rank cut-off", () => {
   it("keeps a coupling the SVD's rotations would round away", () => {
     assert.deepEqual(
       leastSquaresSolution(
@@ -137,7 +139,9 @@ describe("leastSquaresSolution's edges", () => {
     const [y1, y2] = solved([[1, 2]], [1]);
     assert.ok(near(y1 ?? 0, 0.5, 1) && near(y2 ?? 0, 0.25, 1), `${String(y1)} ${String(y2)}`);
   });
+});
 
+describe("leastSquaresSolution's rank test and refinement", () => {
   it("judges rank by R's singular values, not its diagonal, for exactly dependent columns", () => {
     // 5·a₁ + a₂ + a₃ = 0. R's last diagonal entry is rounding, yet above the cut-off times the largest.
     const a = [

@@ -51,7 +51,9 @@ function checkReference(each: ReferenceCase): void {
 }
 
 describe("NNLS and LSQ.LINEAR against scipy 1.18.1", () => {
-  cases.forEach((each) => it(each.label, () => checkReference(each)));
+  cases.forEach((each) => {
+    it(each.label, () => checkReference(each));
+  });
   it("holds unique and rank-deficient cases of each function", () => {
     ["=NNLS", "=LSQ.LINEAR"].forEach((name) => {
       const ofName = cases.filter((each) => each.formula.startsWith(`${name}(`));
@@ -89,7 +91,9 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
       ["#N/A"],
     );
   });
+});
 
+describe("NNLS and LSQ.LINEAR under rounding", () => {
   it("solve a column of tiny scale as any other, as scipy's nnls does", () => {
     // Its gradient, 1E-16, is below a tolerance taken from the unscaled columns, so the solver must not use one. The
     // residual is not quite 0: the double nearest 1E-16 times 1E16 is not exactly 1.
@@ -124,7 +128,9 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
     // The bounds ±3 do not bind: x = 1 is the answer, and A·x stays in range.
     assert.deepEqual(boundedLeastSquares([[1e308]], [1e308], [-3], [3]), { x: [1], residualNorm: 0 });
   });
+});
 
+describe("NNLS and LSQ.LINEAR near the ends of the number range", () => {
   it("keep the noise threshold finite for entries near the top of the number range", () => {
     assert.deepEqual(spilled("=LSQ.LINEAR(1, 1E308, 8E307)"), [1e308, 0]);
   });
@@ -154,7 +160,9 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
     assert.ok(near(x ?? 0, 7e307) && Number(beyond) < 1.4e308 * PINNED, `${String(x)} ${String(beyond)}`);
     assert.deepEqual(spilled("=LSQ.LINEAR(1E-200, 0, 1E-200, 1)"), [1e-200, 0]);
   });
+});
 
+describe("NNLS and LSQ.LINEAR where terms cancel or scales differ", () => {
   it("keep a coupling the SVD's rotations would round away", () => {
     const [x1, x2, residual] = spilled("=NNLS({1,0;-1E-16,1}, {1E16;0})");
     assert.ok(x1 === 1e16 && x2 === 1 && near(residual, 0), `${String(x1)} ${String(x2)} ${String(residual)}`);
@@ -182,7 +190,9 @@ describe("NNLS and LSQ.LINEAR's arguments", () => {
   it("keep a component of b far below its largest", () => {
     assert.deepEqual(spilled("=LSQ.LINEAR({1E200,0;0,1E-200}, {1E200;1E-200})"), [1, 1, 0]);
   });
+});
 
+describe("NNLS and LSQ.LINEAR on large systems and at bounds", () => {
   it("solve a row too wide to spread into one call", () => {
     const columns = 150_000;
     const bounds = (value: number): number[] => Array.from({ length: columns }, () => value);
