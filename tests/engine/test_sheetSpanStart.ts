@@ -33,13 +33,21 @@ describe("mayStartSheetSpan", () => {
   });
 });
 
-const sheetWith = (name: string, d4: number): SheetData => ({ name, data: [[], [], [], [null, null, null, d4].map((v) => ({ v }))] });
+const sheetWith = (name: string, d4: number, d5: number | null = null): SheetData => ({
+  name,
+  data: [[], [], [], [null, null, null, d4].map((v) => ({ v })), [null, null, null, d5].map((v) => ({ v }))],
+});
 
 describe("a span of sheets from a sheet named FALSE or TRUE", () => {
   it("reads as the span, as LibreOffice reads it", () => {
     const sheets = [sheetWith("Sheet1", 4), sheetWith("FALSE", 5), sheetWith("Sheet2", 7)];
     const formulas = ["=SUM(FALSE:Sheet2!$D4)", "=SUM('FALSE':Sheet2!$D4)", "=SUM(false:Sheet2!D4)", "=SUM(Sheet1:FALSE!D4)", "=COUNT(FALSE:Sheet2!D4:D5)"];
     assert.deepEqual(valuesOn(sheets, formulas), [12, 12, 12, 9, 2]);
+  });
+
+  it("keeps a span's whole range, not only its first cell", () => {
+    const sheets = [sheetWith("Sheet1", 4), sheetWith("FALSE", 5, 6), sheetWith("Sheet2", 7)];
+    assert.deepEqual(valuesOn(sheets, ["=COUNT(FALSE:Sheet2!D4:D5)", "=SUM(FALSE:Sheet2!$D$4:$D$5)"]), [3, 18]);
   });
 
   it("still reads FALSE as the logical value where no sheet span follows", () => {
@@ -59,7 +67,7 @@ describe(`an unquoted span answers as the span quoted (seed ${baseSeed})`, () =>
     const pick = <T>(items: readonly T[], fallback: T): T => items[Math.floor(random() * items.length)] ?? fallback;
     Array.from({ length: 60 }).forEach(() => {
       const names = NAMES.toSorted(() => random() - 0.5).slice(0, 3);
-      const sheets = names.map((name, index) => sheetWith(name, index + 2));
+      const sheets = names.map((name, index) => sheetWith(name, index + 2, index + 10));
       const spelled = (name: string): string => (random() < 0.5 ? name : name.toLowerCase());
       const [first, last] = [spelled(pick(names, "FALSE")), pick(names, "TRUE")];
       const [reader, area] = [pick(READERS, "SUM"), pick(AREAS, "D4")];
