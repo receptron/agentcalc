@@ -39,12 +39,14 @@ export const changelogSection = (changelog: string, version: string): string | n
 const INLINE_TARGET = /\]\(\s*<?([^\s)>]*)/g;
 const REFERENCE_TARGET = /^ {0,3}\[[^\]]+\]:\s*<?([^\s>]*)/gm;
 // An HTML attribute that names a URL, quoted or not.
-const HTML_TARGET = /\b(?:href|src|srcset|action|poster|cite)\s*=\s*["']?([^"'\s>]*)/gi;
+const HTML_TARGET = /\b(?:href|src|action|poster|cite)\s*=\s*["']?([^"'\s>]*)/gi;
+// A srcset lists several URLs; it is refused whole rather than parsed.
+const SRCSET = /\b(srcset)\s*=/gi;
 const ABSOLUTE_OR_ANCHOR = /^(?:[a-z][a-z0-9+.-]*:|#)/i;
 
 /** The link targets a release page could not resolve: every one not written as an absolute URL or an anchor. Errs on the strict side. */
 export const relativeLinkTargets = (section: string): string[] =>
-  [...section.matchAll(INLINE_TARGET), ...section.matchAll(REFERENCE_TARGET), ...section.matchAll(HTML_TARGET)]
+  [...section.matchAll(INLINE_TARGET), ...section.matchAll(REFERENCE_TARGET), ...section.matchAll(HTML_TARGET), ...section.matchAll(SRCSET)]
     .map((match) => match[1] ?? "")
     .filter((target) => !ABSOLUTE_OR_ANCHOR.test(target));
 

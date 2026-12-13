@@ -66,6 +66,7 @@ describe("relativeLinkTargets", () => {
     assert.deepEqual(relativeLinkTargets("[ref]: docs/engine.md\n  [ok]: https://x.y"), ["docs/engine.md"]);
     assert.deepEqual(relativeLinkTargets("[empty]()"), [""]);
     assert.deepEqual(relativeLinkTargets("<a href=\"docs/engine.md\">API</a> <img src=chart.png> <a HREF = 'x.md'>"), ["docs/engine.md", "chart.png", "x.md"]);
+    assert.deepEqual(relativeLinkTargets('<img srcset="https://cdn.example/a.png 1x, /a@2x.png 2x">'), ["srcset"]);
   });
   it("accepts absolute URLs of any scheme, anchors, and text without links", () => {
     for (const text of [
