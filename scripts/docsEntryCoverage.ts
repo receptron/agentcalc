@@ -45,3 +45,21 @@ export function entryCoverageProblems(
     ...orphanEntryPoints(documented, entryPoints),
   ];
 }
+
+const REACHED_HEADING = "Reached by these signatures and not exported by name:";
+const DECLARED_NAME = /^(?:const|let|var|function|interface|type|class|enum)\s+([A-Za-z_$][\w$]*)/;
+
+const fencedBlockAfter = (lines: readonly string[], headingIndex: number): string[] => {
+  const open = lines.indexOf("```ts", headingIndex);
+  const close = open < 0 ? -1 : lines.indexOf("```", open + 1);
+  return open < 0 || close < 0 ? [] : lines.slice(open + 1, close);
+};
+
+/** The names an API report lists as reached by a public signature yet not exported, across every entry. */
+export function reachedNotExportedNames(report: string): string[] {
+  const lines = report.split("\n");
+  return lines
+    .flatMap((line, index) => (line === REACHED_HEADING ? fencedBlockAfter(lines, index) : []))
+    .flatMap((line) => DECLARED_NAME.exec(line)?.[1] ?? [])
+    .sort();
+}

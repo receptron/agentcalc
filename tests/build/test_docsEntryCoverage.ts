@@ -4,7 +4,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { entryCoverageProblems, type EntryCoverage } from "../../scripts/docsEntryCoverage.ts";
+import { entryCoverageProblems, reachedNotExportedNames, type EntryCoverage } from "../../scripts/docsEntryCoverage.ts";
+import { currentEngineApiReport } from "../api/engineApiReport.ts";
 
 const PACKAGE_COVERAGE: Record<string, EntryCoverage> = {
   ".": { documentedBy: "src/engine/publicApi.ts" },
@@ -56,5 +57,41 @@ describe("this package", () => {
     assert.ok(isRecord(exportMap), "package.json has an exports map");
     assert.ok(isStringArray(entryPoints), "typedoc.json lists its entry points");
     assert.deepEqual(entryCoverageProblems(Object.keys(exportMap), entryPoints, PACKAGE_COVERAGE), []);
+  });
+});
+
+const REPORT = [
+  "## pkg",
+  "",
+  "Reached by these signatures and not exported by name:",
+  "",
+  "```ts",
+  'const KEYS: readonly ["a"];',
+  "interface Size {",
+  "    width: number;",
+  "}",
+  "```",
+  "",
+  "## pkg/other",
+  "",
+  "Reached by these signatures and not exported by name: none.",
+].join("\n");
+
+describe("reachedNotExportedNames", () => {
+  it("answers the declarations each entry's reached-and-not-exported block names, not their members", () => {
+    assert.deepEqual(reachedNotExportedNames(REPORT), ["KEYS", "Size"]);
+  });
+  it("answers nothing for a report with no such block, an empty one, or an unclosed one", () => {
+    assert.deepEqual(reachedNotExportedNames(""), []);
+    assert.deepEqual(reachedNotExportedNames("Reached by these signatures and not exported by name: none."), []);
+    assert.deepEqual(reachedNotExportedNames("Reached by these signatures and not exported by name:\n\n```ts\nconst A: 1;"), []);
+  });
+});
+
+describe("this package's reached types", () => {
+  it("are all exported, except the ones typedoc.json names as intentionally not exported", () => {
+    const allowed = readJson("typedoc.json")["intentionallyNotExported"];
+    assert.ok(isStringArray(allowed), "typedoc.json lists intentionallyNotExported");
+    assert.deepEqual(reachedNotExportedNames(currentEngineApiReport()), [...allowed].sort());
   });
 });
