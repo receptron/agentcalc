@@ -41,6 +41,8 @@ const [LOWER_QUARTILE, MEDIAN, UPPER_QUARTILE] = [0.25, 0.5, 0.75];
 const GUMBEL_SCALE = Math.sqrt(6) / Math.PI;
 const EULER_GAMMA = 0.5772156649015329;
 const T_START_DFS = [1, 5, 30];
+/** A finite df beats the normal limit only by more than this share of its loglik; rounding stays far below. */
+const T_LIMIT_MARGIN = 1e-9;
 const EXTREME_START_SHAPES = [-0.5, 0, 0.5];
 const PARETO_START_SHAPES = [-0.5, 0, 0.5];
 const TRIANG_START_MODES = [0.05, 0.5, 0.95];
@@ -116,6 +118,25 @@ function tStarts(data: Standardised): number[][] {
 
 const t: Search = { family: "t", unpack: locScaleVector(Math.exp), starts: locStarts(tStarts) };
 
+const sampleLoglik = (family: FitFamily, parameters: FamilyParameters, values: number[]): number =>
+  numpySum(values.map((x) => logDensity(family, parameters, x)));
+
+/** The highest loglik of t's limit as df grows, the normal: at loc (the mean when not held) and the root mean square about it. */
+function normalLimit(values: number[], loc: number | null): number {
+  const centre = loc ?? numpyMean(values);
+  const scale = Math.sqrt(numpyMean(values.map((x) => (x - centre) ** 2)));
+  return sampleLoglik("norm", { shapes: [], loc: centre, scale }, values);
+}
+
+/** t's likelihood falls to −∞ as df → 0 and rises to the normal's as df → ∞, so it has a maximum at a
+ *  finite df only where one beats that limit; else the climb has run toward the normal and the fit is #NUM!. */
+const tFit: Fitter = (values, loc) => {
+  const peak = searched(t)(values, loc);
+  if (peak === null) return null;
+  const limit = normalLimit(values, loc);
+  return sampleLoglik("t", peak, values) > limit + T_LIMIT_MARGIN * Math.abs(limit) ? peak : null;
+};
+
 /** triang's vector keeps every value inside the support: c, then the roots of the gaps from the smallest
  *  value down to the lower end (left out when loc is held) and from the largest up to the upper end. A
  *  root, not a log, so an end can reach the value itself, where triang's peak at c = 0 or 1 puts it. */
@@ -177,7 +198,7 @@ const paretoFit: Fitter = (values, loc) => {
 };
 
 export const SHAPED_FITTERS = {
-  t: searched(t),
+  t: tFit,
   triang: searched(triang),
   pareto: paretoFit,
   genpareto: (values, loc) => searched(genpareto)(values, loc ?? 0),

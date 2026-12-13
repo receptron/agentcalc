@@ -62,6 +62,8 @@ interface FitCase {
   loc: number | null;
   params: number[];
   loglik: number;
+  /** t only: whether some finite df beats the normal limit, by scipy's fits at fixed dfs. */
+  finite_peak?: boolean;
 }
 
 const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
@@ -79,7 +81,8 @@ const isFitCase = (value: unknown): value is FitCase =>
   isFamily(Reflect.get(value, "dist")) &&
   isNumbers(Reflect.get(value, "data")) &&
   isNumbers(Reflect.get(value, "params")) &&
-  typeof Reflect.get(value, "loglik") === "number";
+  typeof Reflect.get(value, "loglik") === "number" &&
+  ["undefined", "boolean"].includes(typeof Reflect.get(value, "finite_peak"));
 
 const fixture: unknown = JSON.parse(readFileSync(new URL("./fixtures/scipy-families-reference.json", import.meta.url), "utf8"));
 const values: unknown = isObject(fixture) ? Reflect.get(fixture, "values") : undefined;
@@ -188,8 +191,9 @@ describe(`DIST.FIT against scipy (${FITS.length} samples)`, () => {
   });
 });
 
-const unbounded = ({ dist, params: [shape = 0] }: FitCase): boolean =>
-  (dist === "genpareto" && shape < -UNBOUNDED_SHAPE) || (dist === "genextreme" && shape > UNBOUNDED_SHAPE);
+/** No maximum: genpareto's or genextreme's density unbounded at a value, or t's likelihood rising to the normal limit. */
+const unbounded = ({ dist, params: [shape = 0], finite_peak }: FitCase): boolean =>
+  (dist === "genpareto" && shape < -UNBOUNDED_SHAPE) || (dist === "genextreme" && shape > UNBOUNDED_SHAPE) || (dist === "t" && finite_peak === false);
 
 /** Whether scipy's and DIST.FIT's parameters may be compared: one peak, a sample that pins it, a df that matters. */
 const pinned = (fit: FitCase, loglik: number): boolean =>
@@ -217,6 +221,7 @@ describe(`DIST.FIT against scipy, the families with a shape`, () => {
     const compared = FITS.filter((fit) => SHAPED.includes(fit.dist) && !unbounded(fit));
     const answered = compared.flatMap((fit) => {
       const table = fitTable(fit);
+      assert.ok(!(fit.finite_peak === true && refused(table)), `${label(fit)}: t has a finite peak, so a fit`);
       if (refused(table)) return [];
       const loglik = loglikOf(table, fit);
       assert.ok(typeof loglik === "number" && loglik >= fit.loglik - SAME_PEAK * Math.abs(fit.loglik), `${label(fit)}: ${String(loglik)} vs ${fit.loglik}`);

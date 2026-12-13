@@ -150,6 +150,22 @@ def chosen_loc(rng, family, values):
     return float(np.round(np.median(values) + rng.normal(0, np.std(values) / 4), 3))
 
 
+# t's likelihood tends to -inf as df -> 0 and to the normal's as df -> inf, so it has a maximum at a
+# finite df exactly when some df beats the normal limit; these dfs, each fitted for loc and scale, probe it.
+T_PROBE_DFS = [0.5, 1, 2, 3, 5, 8, 13, 21, 34, 55, 100, 300, 1000]
+# A df beats the normal limit only by more than this share of its loglik: rounding stays far below.
+T_LIMIT_MARGIN = 1e-9
+
+
+def t_peak(values, loc):
+    """The normal limit's highest loglik (loc held if given) and whether some finite df beats it."""
+    centre = np.mean(values) if loc is None else loc
+    limit = float(np.sum(st.norm.logpdf(values, centre, np.sqrt(np.mean((values - centre) ** 2)))))
+    fixed = (lambda df: st.t.fit(values, f0=df)) if loc is None else (lambda df: st.t.fit(values, f0=df, floc=loc))
+    best = max(float(np.sum(st.t.logpdf(values, *fixed(df)))) for df in T_PROBE_DFS)
+    return {"normal_limit": limit, "finite_peak": bool(best > limit + T_LIMIT_MARGIN * abs(limit))}
+
+
 def fit_case(rng, family, values):
     dist = getattr(st, family)
     loc = chosen_loc(rng, family, values)
@@ -159,7 +175,8 @@ def fit_case(rng, family, values):
     if not np.isfinite(loglik):
         print(f"skipped: scipy's {family} fit of {len(values)} values has loglik {loglik}")
         return None
-    return {"dist": family, "data": [float(v) for v in values], "loc": loc, "params": params, "loglik": loglik}
+    case = {"dist": family, "data": [float(v) for v in values], "loc": loc, "params": params, "loglik": loglik}
+    return {**case, **t_peak(np.asarray(values), loc)} if family == "t" else case
 
 
 def fits(rng):

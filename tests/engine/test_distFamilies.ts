@@ -236,6 +236,11 @@ describe("t's log-density", () => {
     ];
     cases.forEach(([x, df, scipy]) => assert.ok(near(standardFamily("t").logDensity(x, [df]), scipy, 1e-12), `t.logpdf(${x}, ${df})`));
   });
+
+  it("has no fit for tails no heavier than the normal's, where df would grow without end", () => {
+    // scipy 1.18.1's t.fit stops at df ≈ 3.6e10 here, a loglik no higher than the normal limit's.
+    assert.equal(spilledBeside('=DIST.FIT(A1:A3, "t")', [[-1], [0], [1]])[0]?.[0], NUM_ERROR.code);
+  });
 });
 
 describe("DIST.FIT's location-scale families", () => {
