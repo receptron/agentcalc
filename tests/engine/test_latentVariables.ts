@@ -274,6 +274,13 @@ describe("PLS's arguments and rows", () => {
     expectClose(exactSpill('=PLS(S!A1:A2, S!B1:B2, 1, "x_scores")', sheet, 2, 1), [[0], [Math.SQRT2]], PROPERTY_TOLERANCE, "scores");
   });
 
+  it("answers #NUM! for coefficients or predictions whose coefficient table would not fit in a sheet, and the scores still", () => {
+    const wide = (part: string): CellValue => firstCell(`=PLS(SEQUENCE(3,2000)^2, SEQUENCE(3,600), 1, "${part}")`, []);
+    assert.equal(wide("coefficients"), "#NUM!");
+    assert.equal(wide("predictions"), "#NUM!");
+    assert.equal(typeof wide("x_scores"), "number");
+  });
+
   it("divides a constant X column by 1, giving it a coefficient of 0", () => {
     const constant = BLOCKS.map((row) => [row[0] ?? 0, 7, row[2] ?? 0]);
     const [intercept, first, second] = spilledBlock(`=PLS(${X}, ${Y}, 1)`, constant, 3, 1).map((row) => row[0]);

@@ -6,6 +6,7 @@
  */
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { fitsInSheet } from "../cellArray";
 import type { CellArray } from "../types";
 import { mean } from "./analysis-math";
 import { numpyStd } from "./numpy-sum";
@@ -206,8 +207,10 @@ interface Regression {
   predictions: Matrix;
 }
 
-/** The fit on the raw blocks, worked out only for the parts that need it; #NUM! when a number of it passes the largest. */
+/** The fit on the raw blocks, worked out only for the parts that need it; #NUM! when the coefficients would not
+ *  fit in a sheet, or a number of it passes the largest. */
 function regressionOf({ xRows, xBlock, yBlock, components }: PlsFit): Regression | SpreadsheetError {
+  if (!fitsInSheet(xBlock.means.length + 1, yBlock.means.length)) return NUM_ERROR;
   const coefficients = rawCoefficients(components, xBlock, yBlock);
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;
   const intercept = interceptOf(coefficients, xBlock, yBlock);
