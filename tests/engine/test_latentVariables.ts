@@ -196,7 +196,7 @@ const BLOCKS: StoredCellValue[][] = [
 const X = "S!A1:B6";
 const Y = "S!C1:C6";
 
-describe("PLS's arguments and rows", () => {
+describe("PLS's arguments", () => {
   it("answers #N/A for blocks of different heights, and an error cell in X, then in Y", () => {
     assert.equal(firstCell("=PLS(S!A1:A2, 1/0, 1)", [["=NA()"], [1]]), "#N/A");
     assert.equal(firstCell(`=PLS(${X}, S!C1:C5, 1)`, BLOCKS), "#N/A");
@@ -243,7 +243,9 @@ describe("PLS's arguments and rows", () => {
     assert.equal(firstCell("=PLS(S!A1:B4, S!C1:C4, 2)", explained), "#NUM!");
     assert.equal(firstCell("=PLS(S!A1:B4, S!C1:C4, 1)", explained), 0);
   });
+});
 
+describe("PLS's numbers at the edges of double precision", () => {
   it("takes a spread about the centred column's own mean, as numpy's std does", () => {
     // The mean of 1e16 and 1e16 + 2 rounds to 1e16, so the centred column is 0, 2 and its spread √2, not 2.
     const scores = spilledBlock(
@@ -284,7 +286,9 @@ describe("PLS's arguments and rows", () => {
   it("answers #NUM! for a column whose spread passes the largest number, rather than dividing it to 0", () => {
     assert.equal(firstCell('=PLS({-1E200,-1;0,1;1E200,0}, {-1;0;1}, 1, "x_weights")', []), "#NUM!");
   });
+});
 
+describe("PLS's rows and constant columns", () => {
   it("divides a constant X column by 1, giving it a coefficient of 0", () => {
     const constant = BLOCKS.map((row) => [row[0] ?? 0, 7, row[2] ?? 0]);
     const [intercept, first, second] = spilledBlock(`=PLS(${X}, ${Y}, 1)`, constant, 3, 1).map((row) => row[0]);
@@ -340,7 +344,9 @@ describe("MDS's arguments", () => {
       "#N/A",
     );
   });
+});
 
+describe("MDS's placements", () => {
   it("places points whose squared distances would overflow or underflow, the distances shifted by a power of two first", () => {
     expectClose(exactSpill("=MDS({0,1E200;1E200,0}, 1)", [], 2, 1), [[5e199], [-5e199]], PROPERTY_TOLERANCE, "1E200 apart");
     // Four collinear points, three of them together: 1.3E154 squared is finite, but the double centring is not.
