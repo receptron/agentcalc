@@ -7,6 +7,7 @@
  */
 
 import type { CellArray, CellValue } from "../types";
+import { errorCodeOf } from "../spreadsheet-errors";
 import { cellIdentity } from "./array-functions-math";
 
 /** A node of a drawn axis: how many of its fields' keys it fixes (0 the grand total), and those keys. */
@@ -61,12 +62,18 @@ export interface DrawnPivot {
   columnNames: CellValue[] | null;
 }
 
-/** PIVOTBY over no rows folds its column key rows away: one header row, the names row and the grand total row, one column node wide. */
+/** PIVOTBY over no rows folds its column key rows away: a header row of #N/A, the names row and the grand total row, one column node wide. */
 const FOLDED_EMPTY_HEADER_ROWS = 2;
 const FOLDED_EMPTY_HEIGHT = FOLDED_EMPTY_HEADER_ROWS + 1;
 
+const isFoldedEmptyHeader = (row: readonly CellValue[] | undefined, width: number): boolean =>
+  row !== undefined && row.length === width && row.every((cell) => errorCodeOf(cell) === "#N/A");
+
 const isFoldedEmpty = (table: CellArray, shape: DrawnShape): boolean =>
-  shape.columnFields > 0 && shape.valueFields >= 1 && table.length === FOLDED_EMPTY_HEIGHT && (table[0]?.length ?? 0) === shape.rowFields + shape.valueFields;
+  shape.columnFields > 0 &&
+  shape.valueFields >= 1 &&
+  table.length === FOLDED_EMPTY_HEIGHT &&
+  isFoldedEmptyHeader(table[0], shape.rowFields + shape.valueFields);
 
 /** An empty PIVOTBY read back: its only cells are grand totals, and it draws no column field names. */
 function foldedEmptyPivot(table: CellArray, shape: DrawnShape): DrawnPivot {

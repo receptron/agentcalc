@@ -142,11 +142,26 @@ describe("PIVOTSHOWAS arguments", () => {
   it("keeps PIVOTBY's headers over no rows and blanks its grand total, the base a row or a column field", () => {
     const headerOnly = [["R", "C", "V"]];
     const empty = "PIVOTBY(A1:A1,B1:B1,C1:C1,SUM,3,1,,1)";
+    const codesOrCells = (table: CellValue[][]): CellValue[][] => table.map((row) => row.map((cell) => errorCodeOf(cell) ?? cell));
     ["R", "C"].forEach((field) =>
-      assert.deepEqual(spilledBeside(`=PIVOTSHOWAS(${empty},1,1,1,1,"runningTotalIn","${field}")`, headerOnly).slice(1), [
+      assert.deepEqual(codesOrCells(spilledBeside(`=PIVOTSHOWAS(${empty},1,1,1,1,"runningTotalIn","${field}")`, headerOnly)), [
+        ["#N/A", "#N/A"],
         ["R", "V"],
         ["合計", ""],
       ]),
+    );
+  });
+
+  it("does not take a three-row GROUPBY for an empty PIVOTBY", () => {
+    const formula = '=PIVOTSHOWAS(GROUPBY(A1:A2,B1:B2,SUM,3,1),1,1,1,1,"runningTotalIn","bogus")';
+    assert.equal(
+      errorCodeOf(
+        spilledBeside(formula, [
+          ["R", "V"],
+          ["r", 3],
+        ])[0]?.[0] ?? "",
+      ),
+      "#VALUE!",
     );
   });
 
