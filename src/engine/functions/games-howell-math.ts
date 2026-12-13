@@ -23,9 +23,12 @@ interface GroupStatistics {
   error: number;
 }
 
-/** Summed at the group's own power-of-two scale, compensated, so that neither its size nor cancellation
- *  costs digits; the mean and its error, multiplied back, are as representable as the values. */
+/** Summed at the group's own power-of-two scale, exactly, so that neither its size nor cancellation
+ *  costs digits; the mean and its error, multiplied back, are as representable as the values. A group of
+ *  one value repeated is that value with no error, which dividing its rounded sum would not give back. */
 function groupStatistics(values: readonly number[]): GroupStatistics {
+  const first = values[0] ?? 0;
+  if (values.every((value) => value === first)) return { count: values.length, mean: first, error: 0 };
   const exponent = scaleExponent(values);
   const scaled = scaledBy(values, exponent);
   const mean = compensatedSum(scaled) / scaled.length;
@@ -41,15 +44,17 @@ function welchDegrees(first: GroupStatistics, second: GroupStatistics): number {
   return (w1 + w2) ** 2 / (w1 ** 2 / (first.count - 1) + w2 ** 2 / (second.count - 1));
 }
 
-/** diff, se, T, df and pval of one pair. No error to divide by: #DIV/0! from T on. A T past the largest
- *  number is infinite, #NUM!, and its p 0. */
+/** diff, se, T, df and pval of one pair, T from the halves of the means and errors so that a difference or
+ *  an error past the largest number (#NUM! in its cell) still divides. No error to divide by: #DIV/0! from
+ *  T on. A T past the largest number is infinite, #NUM!, and its p 0. */
 function pairTest(first: GroupStatistics, second: GroupStatistics, groups: number): CellValue[] {
-  const difference = first.mean - second.mean;
-  const se = Math.hypot(first.error, second.error);
-  if (!(se > 0)) return [finiteOrNum(difference), se, DIV_ZERO_ERROR, DIV_ZERO_ERROR, DIV_ZERO_ERROR];
-  const t = difference / se;
+  const halfDifference = first.mean / 2 - second.mean / 2;
+  const halfSe = Math.hypot(first.error / 2, second.error / 2);
+  const [difference, se] = [finiteOrNum(2 * halfDifference), finiteOrNum(2 * halfSe)];
+  if (!(halfSe > 0)) return [difference, se, DIV_ZERO_ERROR, DIV_ZERO_ERROR, DIV_ZERO_ERROR];
+  const t = halfDifference / halfSe;
   const df = welchDegrees(first, second);
-  if (!Number.isFinite(t)) return [finiteOrNum(difference), se, NUM_ERROR, df, 0];
+  if (!Number.isFinite(t)) return [difference, se, NUM_ERROR, df, 0];
   return [difference, se, t, df, studentizedRangeUpper(Math.SQRT2 * Math.abs(t), groups, df)];
 }
 

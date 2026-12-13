@@ -191,6 +191,23 @@ describe("the argument and error rules", () => {
       past?.slice(6, 9).filter((_, at) => at !== 1),
       ["#NUM!", 0],
     );
+    // The difference is past the largest number, its T is not: two groups at 1 degree of freedom, p = 2·atan(1/9)/π.
+    const wide = table("=GAMESHOWELL.TEST(A1:A2,B1:B2)", [
+      [1e308, 1.5e308],
+      [-1e308, -1e308],
+    ])[1];
+    assert.equal(wide?.[4], "#NUM!");
+    assert.ok(isClose(wide?.[6], 9, 1e-12) && isClose(wide?.[8], (2 / Math.PI) * Math.atan(1 / 9), 1e-12), JSON.stringify(wide));
+  });
+
+  it("gives a group of one value repeated no spread, whatever its sum rounds to", () => {
+    assert.deepEqual(
+      table("=GAMESHOWELL.TEST(A1:A3,B1:B3)", [
+        [0.1, 0.1, 0.1],
+        [0.2, 0.2, 0.2],
+      ])[1],
+      [1, 2, 0.1, 0.2, 0.1 - 0.2, 0, "#DIV/0!", "#DIV/0!", "#DIV/0!"],
+    );
   });
 
   it("decides every value tied by comparing ranks, not by a spread rounding leaves above 0", () => {
@@ -282,15 +299,23 @@ function assertRowsClose(actual: CellValue[][], expected: CellValue[][], from: n
 }
 
 describe(`generated samples (seed ${baseSeed}; rerun with POSTHOC_SEED=${baseSeed})`, () => {
-  it("sums integers to within one rounding of exact arithmetic, however they cancel or grow", () => {
+  it("sums integers as exact arithmetic rounds them, however they cancel or grow", () => {
     forTrials(baseSeed + 4, TRIALS, (random) => {
       const scale = 10 ** pick(random, [0, 8, 15]);
       const values = Array.from({ length: 1 + Math.floor(random() * 40) }, () => Math.round((random() * 2 - 1) * scale));
       const exact = values.reduce((sum, value) => sum + BigInt(value), 0n);
-      assert.ok(isClose(compensatedSum(values), Number(exact), Number.EPSILON, 0), JSON.stringify(values));
+      assert.equal(compensatedSum(values), Number(exact), JSON.stringify(values));
     });
     assert.equal(compensatedSum([]), 0);
     assert.equal(compensatedSum([1e16, -1e16, 3]), 3);
+    assert.equal(compensatedSum([2 ** 120, 2 ** 60, 5, -(2 ** 60), -(2 ** 120)]), 5);
+    assert.deepEqual(
+      table("=GAMESHOWELL.TEST(A1:A5,B1:B2)", [
+        [2 ** 120, 2 ** 60, 5, -(2 ** 60), -(2 ** 120)],
+        [1, 1],
+      ])[1]?.slice(2, 5),
+      [1, 1, 0],
+    );
   });
 
   it("rank tests are unmoved by an increasing change of the values", () => {
