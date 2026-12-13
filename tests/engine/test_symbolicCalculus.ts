@@ -13,7 +13,7 @@ import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { ExprStore, treeSize } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
 import { expressionText } from "../../src/engine/functions/symbolic-print.ts";
-import { divideSeries, lnSeries, powerSeries, variableSeries } from "../../src/engine/functions/taylor-series-math.ts";
+import { divideSeries, lnSeries, powerSeries, sineCosine, tanhSeries, variableSeries } from "../../src/engine/functions/taylor-series-math.ts";
 
 // Both sides are exact to rounding; what is left is the rounding of a few dozen operations.
 const AGREEMENT = 1e-9;
@@ -233,6 +233,44 @@ describe("Taylor series arithmetic", () => {
     assert.equal(powerSeries([0, 0, 0, 0], 0.5), null);
     assert.deepEqual(powerSeries(variableSeries(1, 4), -1), [1, -1, 1, -1]);
     assert.deepEqual(divideSeries([1, 0, 0, 0], [1, -1, 0, 0]), [1, 1, 1, 1]);
+  });
+});
+
+const SERIES_ROUNDING = 1e-12;
+const TANH_SERIES_SEED = Number(process.env["SYMBOLIC_SEED"] ?? Date.now() % 1_000_000);
+
+describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
+  const near = (actual: readonly number[], expected: readonly number[]): boolean =>
+    actual.length === expected.length &&
+    actual.every((value, k) => Math.abs(value - (expected[k] ?? Number.NaN)) <= SERIES_ROUNDING * Math.max(1, Math.abs(expected[k] ?? 0)));
+
+  it("is tanh's own series at 0 and sinh/cosh where those stay finite", () => {
+    assert.ok(near(tanhSeries(variableSeries(0, 6)), [0, 1, 0, -1 / 3, 0, 2 / 15]));
+    forTrials(TANH_SERIES_SEED, 200, (random) => {
+      const a = Array.from({ length: 5 }, () => (random() * 2 - 1) * 4);
+      const { sine, cosine } = sineCosine(a, true);
+      const quotient = divideSeries(sine, cosine);
+      assert.ok(quotient !== null && near(tanhSeries(a), quotient), `seed ${TANH_SERIES_SEED}: ${JSON.stringify(a)}`);
+    });
+  });
+
+  it("stays finite where sinh and cosh overflow: a saturated start is ±1 and flat", () => {
+    assert.deepEqual(tanhSeries([Math.exp(10), 1, 0, 0]), [1, 0, 0, 0]);
+    assert.deepEqual(tanhSeries([-800, 2, 3, 0]), [-1, 0, 0, 0]);
+    assert.deepEqual(tanhSeries([Number.POSITIVE_INFINITY, 0, 0]), [1, 0, 0]);
+    assert.deepEqual(tanhSeries([]), []);
+    assert.ok(tanhSeries([Number.NaN, 1]).every(Number.isNaN));
+  });
+
+  it("lets TAYLOR answer a constant LAMBDA that saturates TANH", () => {
+    ["=TAYLOR(LAMBDA(x, TANH(EXP((5)*(2)))), 0.55, 3)", "=TAYLOR(LAMBDA(x, TANH((SINH(4))^2)), -0.33, 3)", "=TAYLOR(LAMBDA(x, TANH(1000*x)), 1, 3)"].forEach(
+      (formula) =>
+        assert.deepEqual(
+          spilledBeside(formula, [[""]]).map(([value]) => value),
+          [1, 0, 0, 0],
+          formula,
+        ),
+    );
   });
 });
 
