@@ -1,5 +1,6 @@
 // HOLIDAYS, which Excel and Google Sheets do not have. Every calendar and year it supports is checked
-// against the holidays package 0.110 (fixtures/holiday-calendars-reference.json, from
+// against the holidays package 0.110 (fixtures/holiday-calendars-reference.json and, for the US states and
+// territories, fixtures/holiday-calendars-us-reference.json, from
 // tests/tools/generate_holiday_calendars_reference.py), through the rules and through the formula; the
 // errors both ways; WORKDAY and NETWORKDAYS reading it; and generated years against the rules each
 // calendar must keep. Generated cases print their seed; rerun one with HOLIDAY_SEED=<seed>.
@@ -37,7 +38,35 @@ function referenceCalendars(): ReferenceCalendars {
   return calendars;
 }
 
-const REFERENCE = referenceCalendars();
+const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.every((part) => typeof part === "string");
+const isPackedYears = (value: unknown): value is Record<string, string> => isRecord(value) && Object.values(value).every((rows) => typeof rows === "string");
+const isPackedCalendars = (value: unknown): value is Record<string, Record<string, string>> => isRecord(value) && Object.values(value).every(isPackedYears);
+
+/** One `MMDD:index` pair of the US fixture as a [date, name] row of `year`. */
+function unpackedRow(pair: string, year: string, names: readonly string[]): ReferenceRow {
+  const [monthDay = "", at = ""] = pair.split(":");
+  const name = names[Number(at)];
+  assert.ok(monthDay.length === 4 && name !== undefined, `the pair ${pair} names a date and a name`);
+  return [`${year}-${monthDay.slice(0, 2)}-${monthDay.slice(2)}`, name];
+}
+
+/** The US subdivisions' fixture, unpacked into the shape of the other one. */
+function usReferenceCalendars(): ReferenceCalendars {
+  const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/holiday-calendars-us-reference.json", import.meta.url), "utf8"));
+  const names: unknown = isRecord(parsed) ? parsed["names"] : undefined;
+  const calendars: unknown = isRecord(parsed) ? parsed["calendars"] : undefined;
+  assert.ok(isStringArray(names) && isPackedCalendars(calendars), "the US fixture holds names and packed years");
+  return Object.fromEntries(
+    Object.entries(calendars).map(([code, years]) => [
+      code,
+      Object.fromEntries(
+        Object.entries(years).map(([year, packed]) => [year, packed === "" ? [] : packed.split(" ").map((pair) => unpackedRow(pair, year, names))]),
+      ),
+    ]),
+  );
+}
+
+const REFERENCE: ReferenceCalendars = { ...referenceCalendars(), ...usReferenceCalendars() };
 
 /** The serial of an ISO date. */
 const serialOfIso = (iso: string): number => {
@@ -59,15 +88,25 @@ describe("HOLIDAYS' calendars against the holidays package 0.110", () => {
     const supportedYears = Array.from({ length: LAST_HOLIDAY_YEAR - FIRST_HOLIDAY_YEAR + 1 }, (_, offset) => String(FIRST_HOLIDAY_YEAR + offset));
     Object.values(REFERENCE).forEach((years) => assert.deepEqual(Object.keys(years).toSorted(), supportedYears));
   });
+  it("every calendar answers to 2050 but California, whose Diwali table ends in 2035", () => {
+    HOLIDAY_CALENDAR_CODES.forEach((code) => assert.equal(calendarFor(code).lastYear, code === "US-CA" ? 2035 : LAST_HOLIDAY_YEAR, code));
+    const diwaliYears = Object.entries(REFERENCE["US-CA"] ?? {}).filter(([, rows]) => rows.some(([, name]) => name.includes("Diwali")));
+    assert.deepEqual(
+      diwaliYears.map(([year]) => Number(year)),
+      Array.from({ length: 10 }, (_, offset) => 2026 + offset),
+    );
+  });
   HOLIDAY_CALENDAR_CODES.forEach((code) =>
-    it(`${code}: every date and name of every year`, () =>
-      Object.entries(REFERENCE[code] ?? {}).forEach(([year, rows]) =>
-        assert.deepEqual(
-          calendarFor(code)(Number(year)),
-          rows.map(([iso, name]) => ({ serial: serialOfIso(iso), name })),
-          `${code} ${year}`,
-        ),
-      )),
+    it(`${code}: every date and name of every year it answers`, () =>
+      Object.entries(REFERENCE[code] ?? {})
+        .filter(([year]) => Number(year) <= calendarFor(code).lastYear)
+        .forEach(([year, rows]) =>
+          assert.deepEqual(
+            calendarFor(code).holidaysIn(Number(year)),
+            rows.map(([iso, name]) => ({ serial: serialOfIso(iso), name })),
+            `${code} ${year}`,
+          ),
+        )),
   );
 });
 
@@ -97,6 +136,15 @@ describe("HOLIDAYS as a formula", () => {
     assert.deepEqual(spilledBeside('=HOLIDAYS("JP", 2019, 2019, FALSE)', [[]]), dates);
     assert.deepEqual(spilledBeside('=HOLIDAYS("JP", 2019, , )', [[]]), dates);
   });
+  it("a US state's calendar, its code in any case", () => {
+    const rows = referenceYear("US-CA", 2026);
+    assert.deepEqual(
+      spilledBeside('=CHOOSECOLS(HOLIDAYS("us-ca", 2026, 2026, TRUE), 2)', [[]]),
+      rows.map(([, name]) => [name]),
+    );
+    assert.ok(rows.some(([iso, name]) => iso === "2026-11-08" && name === "Diwali"));
+    assert.equal(formulaValue('=ROWS(HOLIDAYS("US-CA", 2035))'), referenceYear("US-CA", 2035).length);
+  });
 });
 
 const errorCode = (formula: string): string | null => {
@@ -107,7 +155,12 @@ const errorCode = (formula: string): string | null => {
 describe("HOLIDAYS' errors", () => {
   const cases: readonly (readonly [string, string])[] = [
     ['=HOLIDAYS("XX", 2026)', "#VALUE!"],
-    ['=HOLIDAYS("US-CA", 2026)', "#VALUE!"],
+    ['=HOLIDAYS("US-XX", 2026)', "#VALUE!"],
+    ['=HOLIDAYS("US-", 2026)', "#VALUE!"],
+    ['=HOLIDAYS("US-FM", 2026)', "#VALUE!"],
+    ['=HOLIDAYS("CA", 2026)', "#VALUE!"],
+    ['=HOLIDAYS("US-CA", 2036)', "#NUM!"],
+    ['=HOLIDAYS("US-CA", 2030, 2036)', "#NUM!"],
     ['=HOLIDAYS("GB-", 2026)', "#VALUE!"],
     ['=HOLIDAYS("", 2026)', "#VALUE!"],
     ["=HOLIDAYS(81, 2026)", "#VALUE!"],
@@ -157,6 +210,18 @@ describe("WORKDAY and NETWORKDAYS with HOLIDAYS", () => {
   it("an error from HOLIDAYS is WORKDAY's answer", () => assert.equal(errorCode('=WORKDAY(DATE(2026,1,1), 5, HOLIDAYS("JP", 2051))'), "#NUM!"));
 });
 
+const THURSDAY = 4;
+const MONDAY = 1;
+/** The holidays every US calendar keeps, with their dates. */
+const US_CORE_HOLIDAYS: readonly (readonly [string, (year: number) => number])[] = [
+  ["New Year's Day", (year) => serialFromCivil(year, 1, 1)],
+  ["Memorial Day", (year) => lastWeekdayOf(year, 5, MONDAY)],
+  ["Independence Day", (year) => serialFromCivil(year, 7, 4)],
+  ["Labor Day", (year) => nthWeekdayOf(year, 9, MONDAY, 1)],
+  ["Thanksgiving Day", (year) => nthWeekdayOf(year, 11, THURSDAY, 4)],
+  ["Christmas Day", (year) => serialFromCivil(year, 12, 25)],
+];
+
 const SEED = Number(process.env["HOLIDAY_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 200;
 const DAYS_PER_WEEK = 7;
@@ -166,13 +231,13 @@ const onWeekend = (serial: number): boolean => weekdayOfSerial(serial) % 6 === 0
 
 describe(`HOLIDAYS over generated years (seed ${SEED})`, () => {
   const random = seededRandom(SEED);
-  const draws = Array.from({ length: TRIALS }, () => ({
-    code: pick(random, HOLIDAY_CALENDAR_CODES),
-    year: FIRST_HOLIDAY_YEAR + Math.floor(random() * (LAST_HOLIDAY_YEAR - FIRST_HOLIDAY_YEAR + 1)),
-  }));
+  const draws = Array.from({ length: TRIALS }, () => {
+    const code = pick(random, HOLIDAY_CALENDAR_CODES);
+    return { code, year: FIRST_HOLIDAY_YEAR + Math.floor(random() * (calendarFor(code).lastYear - FIRST_HOLIDAY_YEAR + 1)) };
+  });
   it("each year's dates lie in the year, strictly ascending, each with a name", () =>
     draws.forEach(({ code, year }) => {
-      const rows = calendarFor(code)(year);
+      const rows = calendarFor(code).holidaysIn(year);
       rows.forEach(({ serial, name }, index) => {
         assert.equal(civilFromSerial(serial).year, year, `${code} ${year}`);
         assert.ok(name.length > 0 && (index === 0 || serial > (rows[index - 1]?.serial ?? 0)), `${code} ${year}`);
@@ -180,13 +245,13 @@ describe(`HOLIDAYS over generated years (seed ${SEED})`, () => {
     }));
   it("a span of years is the years one after another", () =>
     draws.forEach(({ code, year }) => {
-      const last = Math.min(year + 2, LAST_HOLIDAY_YEAR);
-      const single = Array.from({ length: last - year + 1 }, (_, offset) => calendarFor(code)(year + offset)).flat();
+      const last = Math.min(year + 2, calendarFor(code).lastYear);
+      const single = Array.from({ length: last - year + 1 }, (_, offset) => calendarFor(code).holidaysIn(year + offset)).flat();
       assert.deepEqual(holidaysBetween(calendarFor(code), year, last), single);
     }));
   it("Japan: a holiday on a Sunday is followed by 振替休日 on the next day that is no holiday", () =>
     draws.forEach(({ year }) => {
-      const rows = calendarFor("JP")(year);
+      const rows = calendarFor("JP").holidaysIn(year);
       const dates = new Set(rows.map(({ serial }) => serial));
       rows
         .filter(({ serial, name }) => weekdayOfSerial(serial) === 0 && name !== "振替休日")
@@ -198,10 +263,22 @@ describe(`HOLIDAYS over generated years (seed ${SEED})`, () => {
     }));
   it("the US and the UK observe a weekend holiday on a weekday", () =>
     draws.forEach(({ code, year }) =>
-      calendarFor(code)(year)
+      calendarFor(code)
+        .holidaysIn(year)
         .filter(({ name }) => name.endsWith("(observed)"))
         .forEach(({ serial }) => assert.ok(!onWeekend(serial), `${code} ${year}`)),
     ));
+  it("every US calendar keeps the holidays all of them share, under their names", () =>
+    draws
+      .filter(({ code }) => code.startsWith("US"))
+      .forEach(({ code, year }) => {
+        const named = new Map(
+          calendarFor(code)
+            .holidaysIn(year)
+            .map(({ serial, name }) => [serial, name.split("; ")]),
+        );
+        US_CORE_HOLIDAYS.forEach(([name, date]) => assert.ok(named.get(date(year))?.includes(name), `${code} ${year} ${name}`));
+      }));
   it("WORKDAY over HOLIDAYS answers as over the same dates typed into a range", () =>
     draws.slice(0, TRIALS / 10).forEach(({ code, year }) => {
       const column = spilledBeside(`=1*HOLIDAYS("${code}", ${year})`, [[]]);
