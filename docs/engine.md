@@ -1,26 +1,23 @@
 # Using the engine
 
-The package's entry points, and the calculation engine used without the plugin.
+The package's entry points, and how to call the engine.
 
-## Package Exports
+## Package exports
 
-| Export                                                 | Description                                           |
-| ------------------------------------------------------ | ----------------------------------------------------- |
-| `@gui-chat-plugin/spreadsheet`                         | Core (framework-agnostic)                             |
-| `@gui-chat-plugin/spreadsheet/core`                    | The same core, by its own path                        |
-| `@gui-chat-plugin/spreadsheet/vue`                     | Vue implementation with UI components                 |
-| `@gui-chat-plugin/spreadsheet/engine`                  | The calculation engine alone (no Vue, no dependency)  |
-| `@gui-chat-plugin/spreadsheet/engine/custom-functions` | A workbook's own JavaScript functions, run in QuickJS |
-| `@gui-chat-plugin/spreadsheet/style.css`               | Tailwind CSS styles                                   |
+| Export                       | Description                                                                         |
+| ---------------------------- | ----------------------------------------------------------------------------------- |
+| `agentcalc`                  | The calculation engine (no runtime dependency)                                      |
+| `agentcalc/custom-functions` | A workbook's own JavaScript functions, run in QuickJS                               |
+| `agentcalc/internal/*`       | Every other engine module, for the spreadsheet plugin; not covered by semver        |
 
-A host whose own guidance lists the functions a formula may call can check that list against the engine: `registeredFunctionsByCategory()` (from `./core`) returns each category's function names, sorted, as below, and `isRegisteredFunction(name)` tells whether a name is one of them, in any case.
+A host whose own guidance lists the functions a formula may call can check that list against the engine: `registeredFunctionsByCategory()` returns each category's function names, sorted, as [functions.md](functions.md) lists them, and `isRegisteredFunction(name)` tells whether a name is one of them, in any case.
 
 ## Using the engine on its own
 
-`@gui-chat-plugin/spreadsheet/engine` is the calculation engine without the plugin: no Vue, no `gui-chat-protocol`, no `node:` module and no runtime dependency, so it runs in a browser, a worker or plain Node. It calculates a workbook, formats a value with an Excel format code, cuts a formula into tokens, reads A1 addresses, lists the functions, and carries the types and error values those use.
+`agentcalc` is the calculation engine: no framework, no `node:` module and no runtime dependency, so it runs in a browser, a worker or plain Node. It calculates a workbook, formats a value with an Excel format code, cuts a formula into tokens, reads A1 addresses, lists the functions, and carries the types and error values those use.
 
 ```ts
-import { calculateWorkbook, errorCodeOf, formatNumber, type SheetData } from "@gui-chat-plugin/spreadsheet/engine";
+import { calculateWorkbook, errorCodeOf, formatNumber, type SheetData } from "agentcalc";
 
 const workbook: SheetData[] = [
   { name: "Data", data: [[{ v: 2 }], [{ v: 3 }], [{ v: "=SUM(A1:A2)" }]] },
@@ -41,8 +38,8 @@ A cell is `{ v, f? }`: `v` a number, text, a logical or a formula starting with 
 A workbook's own JavaScript functions sit behind their own entry, so the engine entry does not load QuickJS:
 
 ```ts
-import { calculateWorkbook } from "@gui-chat-plugin/spreadsheet/engine";
-import { calculateWith, loadCustomFunctions } from "@gui-chat-plugin/spreadsheet/engine/custom-functions";
+import { calculateWorkbook } from "agentcalc";
+import { calculateWith, loadCustomFunctions } from "agentcalc/custom-functions";
 
 const sheets = [{ name: "S", data: [[{ v: "=DOUBLE.IT(21)" }]], functions: [{ name: "DOUBLE.IT", params: ["x"], body: "return x * 2;" }] }];
 const functions = await loadCustomFunctions(sheets);

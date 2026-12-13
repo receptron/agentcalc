@@ -22,8 +22,8 @@ export const ENGINE_API_REPORT_PATH = posix.join(REPOSITORY_ROOT, "docs", "engin
 
 /** The engine's entries, as package.json `exports` publishes them. */
 const ENGINE_ENTRIES: readonly PublicEntry[] = [
-  { subpath: "@gui-chat-plugin/spreadsheet/engine", file: posix.join(SOURCE_ROOT, "engine", "publicApi.ts") },
-  { subpath: "@gui-chat-plugin/spreadsheet/engine/custom-functions", file: posix.join(SOURCE_ROOT, "engine", "publicCustomFunctions.ts") },
+  { subpath: "agentcalc", file: posix.join(SOURCE_ROOT, "engine", "publicApi.ts") },
+  { subpath: "agentcalc/custom-functions", file: posix.join(SOURCE_ROOT, "engine", "publicCustomFunctions.ts") },
 ];
 
 /** The compiler options the package builds with. */

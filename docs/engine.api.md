@@ -2,7 +2,7 @@
 
 # Engine public API
 
-## @gui-chat-plugin/spreadsheet/engine
+## agentcalc
 
 ```ts
 // type only
@@ -211,7 +211,7 @@ interface TableSpec {
 }
 ```
 
-## @gui-chat-plugin/spreadsheet/engine/custom-functions
+## agentcalc/custom-functions
 
 ```ts
 function calculateWith<T>(functions: CustomFunctions, calculate: () => T): T;

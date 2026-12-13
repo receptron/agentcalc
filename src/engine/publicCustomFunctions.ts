@@ -1,5 +1,5 @@
 /**
- * A workbook's own JavaScript functions, run in QuickJS: `@gui-chat-plugin/spreadsheet/engine/custom-functions`.
+ * A workbook's own JavaScript functions, run in QuickJS: `agentcalc/custom-functions`.
  * Its own entry, so the engine entry carries no QuickJS. Recorded in docs/engine.api.md with the engine's.
  */
 

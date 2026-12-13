@@ -1,5 +1,5 @@
 /**
- * The engine's published surface, `@gui-chat-plugin/spreadsheet/engine`: calculate a workbook, format a value,
+ * The engine's published surface, `agentcalc`: calculate a workbook, format a value,
  * read a formula's tokens and cell addresses, list the functions, and the types and error values these use.
  * Every name here is recorded in docs/engine.api.md; `yarn api:report` rewrites it after a deliberate change.
  */

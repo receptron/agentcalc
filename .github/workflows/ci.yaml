@@ -1,0 +1,87 @@
+# Lint, typecheck, build and the built entries once on ubuntu; the engine suite sharded on Linux,
+# macOS and Windows, where path and fs portability bugs show.
+
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request supersedes its earlier runs.
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Keep in step with the `shard:` list below, which a matrix cannot compute from env.
+env:
+  TEST_SHARD_COUNT: "3"
+
+jobs:
+  checks:
+    name: Lint, typecheck, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+          cache: yarn
+      - run: yarn install --frozen-lockfile --network-timeout 120000
+      - run: yarn run typecheck
+      - run: yarn run lint
+      - run: yarn run format:check
+      - run: yarn run build
+      # The entries imported by the package's own name in plain Node, as ESM and CommonJS.
+      - run: yarn run test:dist
+      - run: npm pack
+      - uses: actions/upload-artifact@v7
+        with:
+          name: npm-package
+          path: "*.tgz"
+
+  test:
+    name: Test (${{ matrix.os }}, shard ${{ matrix.shard }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+          # setup-node's yarn cache is slow on Windows NTFS.
+          cache: ${{ runner.os == 'Windows' && '' || 'yarn' }}
+      - run: yarn install --frozen-lockfile --network-timeout 120000
+      - name: Engine suite, shard ${{ matrix.shard }} of ${{ env.TEST_SHARD_COUNT }}
+        shell: bash
+        env:
+          SHARD: ${{ matrix.shard }}/${{ env.TEST_SHARD_COUNT }}
+        run: yarn tsx --test --test-shard="$SHARD" "tests/**/test_*.ts"
+      - name: vitest and the script suites
+        if: matrix.shard == 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          yarn vitest run
+          yarn run test:fixtures
+          yarn run test:calculator
+          yarn run test:evaluator
+          yarn run test:functions
+          yarn run test:scripts

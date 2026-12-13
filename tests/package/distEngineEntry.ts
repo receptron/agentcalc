@@ -1,15 +1,16 @@
 // The built engine, imported by its package name in plain Node with no Vue, calculates a small workbook; the
-// custom-functions entry shares its function registry. Run after `yarn build`: `yarn test:dist`.
+// custom-functions entry and the internal modules share its function registry. Run after `yarn build`: `yarn test:dist`.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import type * as EngineEntry from "../../src/engine/publicApi.ts";
 import type * as CustomFunctionsEntry from "../../src/engine/publicCustomFunctions.ts";
+import type * as FunctionListModule from "../../src/engine/functionList.ts";
 
 // Held in variables: the built entries exist only after a build, which the type check does not wait for.
-const ENGINE = "@gui-chat-plugin/spreadsheet/engine";
-const CUSTOM_FUNCTIONS = "@gui-chat-plugin/spreadsheet/engine/custom-functions";
+const ENGINE = "agentcalc";
+const CUSTOM_FUNCTIONS = "agentcalc/custom-functions";
 
 const esmEngine: typeof EngineEntry = await import(ENGINE);
 const cjsEngine: typeof EngineEntry = createRequire(import.meta.url)(ENGINE);
@@ -104,6 +105,23 @@ for (const [format, engine, customFunctions] of [
       assert.equal(functions.problems.length, 1);
       assert.throws(() => customFunctions.calculateWith({ problems: [], dispose: () => undefined }, () => 0), TypeError);
       functions.dispose();
+    });
+  });
+}
+
+// `agentcalc/internal/<module>` is the same module file the entries load, so it shares their state.
+const INTERNAL_FUNCTION_LIST = "agentcalc/internal/functionList";
+const esmInternal: typeof FunctionListModule = await import(INTERNAL_FUNCTION_LIST);
+const cjsInternal: typeof FunctionListModule = createRequire(import.meta.url)(INTERNAL_FUNCTION_LIST);
+
+for (const [format, engine, internal] of [
+  ["ESM", esmEngine, esmInternal],
+  ["CommonJS", cjsEngine, cjsInternal],
+] as const) {
+  describe(`an internal module as ${format}`, () => {
+    it("is the very module the engine entry loads", () => {
+      assert.equal(internal.isRegisteredFunction, engine.isRegisteredFunction);
+      assert.equal(internal.isRegisteredFunction("SUM"), true);
     });
   });
 }

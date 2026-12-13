@@ -1,0 +1,84 @@
+{
+  "name": "agentcalc",
+  "version": "1.0.0",
+  "description": "A spreadsheet calculation engine for the AI era: Excel-compatible formulas plus pandas, scipy and statsmodels-style analysis, in plain TypeScript",
+  "type": "module",
+  "main": "./dist/publicApi.cjs",
+  "module": "./dist/publicApi.js",
+  "types": "./dist/publicApi.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/publicApi.d.ts",
+      "import": "./dist/publicApi.js",
+      "require": "./dist/publicApi.cjs"
+    },
+    "./custom-functions": {
+      "types": "./dist/publicCustomFunctions.d.ts",
+      "import": "./dist/publicCustomFunctions.js",
+      "require": "./dist/publicCustomFunctions.cjs"
+    },
+    "./internal/*": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js",
+      "require": "./dist/*.cjs"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "THIRD_PARTY_NOTICES"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.build.json && tsx scripts/fixDeclarationExtensions.ts",
+    "prepublishOnly": "yarn build",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.tests.json",
+    "lint": "eslint src scripts",
+    "format": "prettier --write \"{src,tests,scripts}/**/*.{ts,json}\" \"*.{ts,js,json}\"",
+    "format:check": "prettier --check \"{src,tests,scripts}/**/*.{ts,json}\" \"*.{ts,js,json}\"",
+    "test": "tsx --test \"tests/**/test_*.ts\" && vitest run",
+    "test:dist": "node --test tests/package/distEngineEntry.ts tests/package/distTypes.ts",
+    "test:fixtures": "tsx tests/engine/run-all-fixtures.ts",
+    "test:calculator": "tsx tests/engine/run-calculator-tests.ts",
+    "test:evaluator": "tsx tests/engine/run-evaluator-tests.ts",
+    "test:functions": "tsx tests/engine/test-functions.ts",
+    "test:scripts": "tsx tests/engine/run-formatter-tests.ts && tsx tests/engine/run-lowercase-test.ts && tsx tests/engine/run-pv-analysis-test.ts && tsx tests/engine/run-pv-analysis-complete-test.ts && tsx tests/engine/run-recalc-test.ts",
+    "api:report": "tsx tests/api/writeEngineApiReport.ts"
+  },
+  "dependencies": {
+    "@jitl/quickjs-singlefile-mjs-release-sync": "^0.32.0",
+    "quickjs-emscripten-core": "^0.32.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/receptron/agentcalc.git"
+  },
+  "homepage": "https://github.com/receptron/agentcalc#readme",
+  "bugs": {
+    "url": "https://github.com/receptron/agentcalc/issues"
+  },
+  "keywords": [
+    "spreadsheet",
+    "formula",
+    "excel",
+    "calculation-engine",
+    "pandas",
+    "ai-agent"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.7",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "tsx": "^4.23.15",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  }
+}
