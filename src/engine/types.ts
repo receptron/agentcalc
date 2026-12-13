@@ -92,7 +92,7 @@ export interface CalculatedSheet {
   data: CellValue[][];
   /** Each formula cell, with its formula and its answer. */
   formulas: FormulaInfo[];
-  /** The formulas whose error the engine can explain: a division by zero, a circular reference, a formula Excel cannot read. */
+  /** The formulas whose error the engine reports, such as a division by zero, a circular reference or a formula it cannot read. */
   errors: CalculationError[];
   /** The circular references the calculation met, each loop's cells; only when there is one. */
   circularLoops?: CircularCell[][];
@@ -145,13 +145,13 @@ export interface FormulaInfo {
   result: CellValue;
 }
 
-/** A formula whose answer is an error the engine explains in words. */
+/** A formula whose answer is an error the engine reports. */
 export interface CalculationError {
   /** Where the formula is. */
   cell: CellRef;
   /** The formula. */
   formula: string;
-  /** What went wrong, in words. */
+  /** What went wrong: in words where the engine can say, otherwise the error code, such as `#ERROR!`. */
   error: string;
   /** The kind of problem. */
   type: "circular" | "invalid_ref" | "div_zero" | "syntax" | "unknown";
