@@ -54,22 +54,12 @@ const sheets = [
 console.log(calculateSheet(sheets[0], sheets).data); // [ [ 42 ] ]
 ```
 
-A workbook can define its own functions in JavaScript. They run in QuickJS, behind their own entry so that the main entry does not load it:
-
-```js
-import { calculateWorkbook } from "agentcalc";
-import { calculateWith, loadCustomFunctions } from "agentcalc/custom-functions";
-
-const sheets = [{ name: "S", data: [[{ v: "=DOUBLE.IT(21)" }]], functions: [{ name: "DOUBLE.IT", params: ["x"], body: "return x * 2;" }] }];
-const functions = await loadCustomFunctions(sheets);
-const [sheet] = calculateWith(functions, () => calculateWorkbook(sheets)); // sheet.data[0][0] is 42
-functions.dispose();
-```
+A workbook can define its own functions in JavaScript. They run in QuickJS, behind their own entry, `agentcalc/custom-functions`, so that the main entry does not load it. [A workbook's own functions](https://github.com/receptron/agentcalc/blob/main/docs/engine.md#a-workbooks-own-functions) shows how to call it and what a function body may do.
 
 ## Documentation
 
 - [API reference](https://receptron.github.io/agentcalc/): every export of `agentcalc` and `agentcalc/custom-functions`, with examples, built from the source by `yarn docs`.
-- [docs/engine.md](https://github.com/receptron/agentcalc/blob/main/docs/engine.md): the entry points and how to call the engine.
+- [docs/engine.md](https://github.com/receptron/agentcalc/blob/main/docs/engine.md): the entry points, how to call the engine, circular references and a workbook's own functions.
 - [docs/functions.md](https://github.com/receptron/agentcalc/blob/main/docs/functions.md): every function a formula may call, by category, and how each reads its arguments.
 - [docs/engine.api.md](https://github.com/receptron/agentcalc/blob/main/docs/engine.api.md): the public API, name by name, with types.
 - [agentcalc-mcp](https://github.com/receptron/agentcalc/tree/main/mcp#readme): an MCP server that gives an LLM client these formulas over stdio.
