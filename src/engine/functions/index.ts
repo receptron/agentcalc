@@ -128,6 +128,7 @@ import "./cluster-evaluation";
 import "./risk-metrics";
 import "./penalized-regression";
 import "./polynomials";
+import "./polynomial-algebra";
 import "./matrix-decompositions";
 import "./calculus";
 import "./symbolic-calculus";

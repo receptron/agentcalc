@@ -1,5 +1,9 @@
 # ChangeLog
 
+## Unreleased
+
+- New: `POLYDIV`, `POLYGCD`, `POLYFACTOR` and `APART`, exact polynomial division, greatest common divisor, factorization over the integers and partial fractions over the rationals, as sympy's `div`, `gcd`, `factor_list` and `apart` ([receptron/GUIChatPluginSpreadsheet#1746](https://github.com/receptron/GUIChatPluginSpreadsheet/issues/1746)).
+
 ## 1.1.0
 
 - New: `describeFunction(name)` tells how a function a formula may call is called. It answers a `FunctionDescription`, also exported: the function's upper-case name, category, the bounds on its argument count and a one-line description. It answers `undefined` for a name `registeredFunctionsByCategory()` does not list. See [the engine guide](https://github.com/receptron/agentcalc/blob/main/docs/engine.md) ([#7](https://github.com/receptron/agentcalc/issues/7)).
