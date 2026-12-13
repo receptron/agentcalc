@@ -291,7 +291,9 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
     const unknownStart = tanhSeries([Number.NaN, 1]);
     assert.ok(unknownStart.length === 2 && unknownStart.every(Number.isNaN));
   });
+});
 
+describe("TAYLOR of TANH in a workbook", () => {
   it("lets TAYLOR answer a constant LAMBDA that saturates TANH", () => {
     ["=TAYLOR(LAMBDA(x, TANH(EXP((5)*(2)))), 0.55, 3)", "=TAYLOR(LAMBDA(x, TANH((SINH(4))^2)), -0.33, 3)", "=TAYLOR(LAMBDA(x, TANH(1000*x)), 1, 3)"].forEach(
       (formula) =>
@@ -306,6 +308,13 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
   it("keeps TAYLOR's derivatives of a TANH whose value rounds to 1 but whose slope is steep", () => {
     const column = spilledBeside("=TAYLOR(LAMBDA(x, TANH(20+1E9*x)), 0, 2)", [[""]]).map(([value]) => (typeof value === "number" ? value : Number.NaN));
     assert.ok(relativelyNear(column, [1, 1.6993417021166357e-8, -16.993417021166355]), JSON.stringify(column));
+  });
+
+  it("keeps a coefficient that is a subnormal number rather than flushing it to 0", () => {
+    // sech²(374.64…)·8618953.5… is 1.341178e-318 by the exact recurrence, about 271457 steps of the subnormal grid.
+    const [start, slope] = spilledBeside("=TAYLOR(LAMBDA(x, TANH(374.6421398431994+8618953.52931072*x)), 0, 1)", [[""]]).map(([value]) => value);
+    assert.equal(start, 1);
+    assert.ok(typeof slope === "number" && Math.abs(slope - 271457 * Number.MIN_VALUE) <= Number.MIN_VALUE, String(slope));
   });
 
   it("answers #NUM! where a coefficient is itself past double range", () => {
