@@ -446,7 +446,7 @@ A sheet can give `tables`: `[{ "name": "Sales", "range": "A1:C10", "totalsRow": 
 - `Sales[@Amount]` (`Sales[[#This Row],[Amount]]`) is the Amount on the formula's own row, `Sales[@]` that whole row and `Sales[@[Jan]:[Dec]]` a span of it. Inside a table the name can be left out: `=[@Price]*[@Qty]`, `=SUM([Amount])`.
 - `'` escapes `[`, `]`, `#` and `'` in a column name (`Sales['#Units]`). Table and column names ignore case.
 
-A column or a totals row the table lacks is `#REF!`, and `@` off the table's data rows is `#VALUE!`. To add rows, widen `range`: every formula on the table reads them. A table whose name is not a valid name, whose range is not one, that is too short for a header and a data row (and its totals row), or that shares a cell with an earlier table is refused, and a structured reference to it is `#NAME?`, as an unknown name is.
+A column or a totals row the table lacks is `#REF!`, and `@` off the table's data rows is `#VALUE!`. To add rows, widen `range`: every formula on the table reads them. A table whose name is not a valid name, whose range is not one, that is too short for a header and a data row (and its totals row), or that shares a cell with an earlier table is refused. Of tables with the same name, the first usable one is kept; a structured reference to a name no usable table has is `#NAME?`, as an unknown name is.
 
 ## Names and LAMBDA
 
