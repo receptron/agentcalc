@@ -11,8 +11,9 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../sp
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { tableCallee } from "./let-lambda";
 import type { Box } from "./nelder-mead-math";
+import { isSoleReference } from "../spillCandidate";
 import { checkedBox, chosenMethod, MINIMIZE_METHODS, minimizeScalar, minimizeVector, type Sense, type VectorMinimum } from "./minimize-math";
-import { allRead, isLeftOut, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { allRead, cellGrid, isLeftOut, optionalNumberArg, tableArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 // minimize_scalar's Brent xtol, also the bounded method's xatol here (fminbound's own 1E-5 is coarser than a sheet shows).
@@ -54,7 +55,7 @@ function boundCell(cell: CellValue, context: FunctionContext, none: number): Rea
 /** One side's bounds, one per coordinate: the start's shape, or one value for all; another shape is #N/A. */
 function boundsArg(args: string[], context: FunctionContext, index: number, start: CellArray, none: number): Read<number[]> {
   if (isLeftOut(args, index)) return start.flat().map(() => none);
-  const table = tableArg(args, context, index);
+  const table = cellGrid(args, context, index);
   const cells = table.flat();
   if (cells.length === 1) return allRead(start.flat().map(() => boundCell(cells[0] ?? "", context, none)));
   const sameShape = table.length === start.length && table.every((row, at) => row.length === (start[at]?.length ?? 0));
@@ -94,14 +95,21 @@ const minimizeHandler =
     return isSpreadsheetErrorValue(minimum) ? minimum : spilled(startTable, minimum);
   };
 
+/** One end of MINIMIZE.SCALAR's interval: a reference to one blank cell stays blank (no bound), where evaluating it reads 0. */
+function endCell(args: string[], context: FunctionContext, index: number): CellValue {
+  const arg = requiredArg(context, args, index).trim();
+  const grid = isSoleReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : null;
+  return grid?.length === 1 && grid[0]?.length === 1 ? (grid[0][0] ?? "") : context.evaluateFormula(arg);
+}
+
 /** MINIMIZE.SCALAR's interval: none, or both ends (both of them no bound is none, as for MINIMIZE); one alone is #VALUE!. */
 function intervalArg(args: string[], context: FunctionContext): Read<readonly [number, number] | undefined> {
   const [lowerLeftOut, upperLeftOut] = [isLeftOut(args, LOWER_INDEX), isLeftOut(args, UPPER_INDEX)];
   if (lowerLeftOut && upperLeftOut) return undefined;
   if (lowerLeftOut || upperLeftOut) return VALUE_ERROR;
-  const lower = boundCell(context.evaluateFormula(requiredArg(context, args, LOWER_INDEX)), context, -Infinity);
+  const lower = boundCell(endCell(args, context, LOWER_INDEX), context, -Infinity);
   if (isSpreadsheetErrorValue(lower)) return lower;
-  const upper = boundCell(context.evaluateFormula(requiredArg(context, args, UPPER_INDEX)), context, Infinity);
+  const upper = boundCell(endCell(args, context, UPPER_INDEX), context, Infinity);
   if (isSpreadsheetErrorValue(upper)) return upper;
   return lower <= upper && !Number.isFinite(lower) && !Number.isFinite(upper) ? undefined : [lower, upper];
 }

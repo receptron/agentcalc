@@ -145,6 +145,16 @@ describe("the argument rules", () => {
     assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, "-inf", 1E+308)'), spilled("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
   });
 
+  it("reads a referenced blank bound cell as no bound, as a blank written in the formula is", () => {
+    const rows = [["", "", 5]];
+    const beside = (formula: string): unknown[] => spilledBeside(formula, rows).flat();
+    assert.deepEqual(beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, A1, B1)"), beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
+    assert.deepEqual(beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, A1:A1)"), beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
+    assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), A1, B1)"), beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))"));
+    assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), A1, C1)"), beside('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), "-inf", 5)'));
+    assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, x), C1, A1)"), beside('=MINIMIZE.SCALAR(LAMBDA(x, x), 5, "inf")'));
+  });
+
   it("MINIMIZE.SCALAR with both ends no bound runs Brent's method, as with none", () => {
     const brent = spilled("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))");
     ['"", "inf"', '"inf", "inf"', '"-inf", "-inf"', "-1E+308, 1E+308"].forEach((ends) =>

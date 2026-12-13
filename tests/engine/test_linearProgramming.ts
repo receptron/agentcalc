@@ -126,6 +126,15 @@ describe("LINPROG and MILP arguments", () => {
     assert.deepEqual(spilledBeside("=LINPROG(A1:B1, A2:B3, C2:C3)", [[-1, "=NA()", ""], ...rows.slice(1)]).flat(), ["#N/A"]);
   });
 
+  it('reads a referenced blank bound cell as no bound, as a literal "-inf" / "inf" is', () => {
+    const rows = [["", "", 5]];
+    assert.deepEqual(spilledBeside("=LINPROG({1}, , , , , A1:B1)", rows).flat(), spilledBeside('=LINPROG({1}, , , , , {"-inf","inf"})', rows).flat());
+    assert.deepEqual(spilledBeside("=LINPROG({1}, , , , , A1:B1)", rows).flat(), ["#NUM!"]);
+    assert.deepEqual(spilledBeside("=LINPROG({1}, , , , , A1)", rows).flat(), ["#NUM!"]);
+    assert.deepEqual(spilledBeside("=MILP({1}, , , , , A1:B1)", rows).flat(), ["#NUM!"]);
+    assert.deepEqual(spilledBeside("=LINPROG({-1}, , , , , B1:C1)", rows).flat(), [5, -5]);
+  });
+
   it("reads the bounds' shapes and integrality's directly", () => {
     assert.deepEqual(boundsArg([[3]], 2, plainBound), [
       { lower: 3, upper: Infinity },
