@@ -1,5 +1,9 @@
 # ChangeLog
 
+## Unreleased
+
+- New: AIRY, FRESNEL, SICI, SHICHI, DAWSON, ERFINV, ERFCINV, ERFCX, SPHBESSELJ, SPHBESSELY, HERMITE, LAGUERRE, CHEBYSHEVT, CHEBYSHEVU, GEGENBAUER, JACOBIP and GAUSSNODES, more of scipy.special's real special functions: the Airy functions, the Fresnel, sine and cosine integrals, Dawson's integral, the inverse and scaled error functions, the spherical Bessel functions, the classical orthogonal polynomials and Gauss quadrature rules. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([receptron/GUIChatPluginSpreadsheet#1745](https://github.com/receptron/GUIChatPluginSpreadsheet/issues/1745)).
+
 ## 1.1.0
 
 - New: `describeFunction(name)` tells how a function a formula may call is called. It answers a `FunctionDescription`, also exported: the function's upper-case name, category, the bounds on its argument count and a one-line description. It answers `undefined` for a name `registeredFunctionsByCategory()` does not list. See [the engine guide](https://github.com/receptron/agentcalc/blob/main/docs/engine.md) ([#7](https://github.com/receptron/agentcalc/issues/7)).

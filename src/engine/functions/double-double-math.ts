@@ -1,0 +1,85 @@
+/**
+ * Double-double arithmetic: a number carried as an unevaluated sum hi + lo of two doubles, about 32 digits.
+ * The power series of the Airy, Fresnel and Dawson functions alternate or cancel by up to e^36, and summed
+ * in these pairs they keep a double's worth of digits after the cancellation. Built on Knuth's TwoSum and
+ * Dekker's TwoProduct (Dekker 1971, "A floating-point technique for extending the available precision").
+ */
+
+/** hi + lo, with |lo| at most half a unit in the last place of hi. */
+export interface DoubleDouble {
+  hi: number;
+  lo: number;
+}
+
+// Veltkamp's splitter for doubles: 2^27 + 1.
+const SPLITTER = 134217729;
+
+/** p and q as their sum's double and the rounding error, exactly (Knuth's TwoSum). */
+export function twoSum(p: number, q: number): [number, number] {
+  const sum = p + q;
+  const back = sum - p;
+  return [sum, p - (sum - back) + (q - back)];
+}
+
+/** p into a high and a low half whose products are exact. */
+function split(p: number): [number, number] {
+  const scaled = SPLITTER * p;
+  const high = scaled - (scaled - p);
+  return [high, p - high];
+}
+
+/** p·q as its double and the rounding error, exactly (Dekker's TwoProduct). */
+export function twoProduct(p: number, q: number): [number, number] {
+  const product = p * q;
+  const [ph, pl] = split(p);
+  const [qh, ql] = split(q);
+  return [product, ph * qh - product + ph * ql + pl * qh + pl * ql];
+}
+
+/** hi + lo renormalised, for |hi| ≥ |lo|. */
+function quickTwoSum(hi: number, lo: number): DoubleDouble {
+  const sum = hi + lo;
+  return { hi: sum, lo: lo - (sum - hi) };
+}
+
+export const ddOf = (value: number): DoubleDouble => ({ hi: value, lo: 0 });
+
+export const ddValue = (value: DoubleDouble): number => value.hi + value.lo;
+
+export function ddAdd(a: DoubleDouble, b: DoubleDouble): DoubleDouble {
+  const [sum, error] = twoSum(a.hi, b.hi);
+  return quickTwoSum(sum, error + a.lo + b.lo);
+}
+
+export const ddNegate = (a: DoubleDouble): DoubleDouble => ({ hi: -a.hi, lo: -a.lo });
+
+export function ddMultiply(a: DoubleDouble, b: DoubleDouble): DoubleDouble {
+  const [product, error] = twoProduct(a.hi, b.hi);
+  return quickTwoSum(product, error + a.hi * b.lo + a.lo * b.hi);
+}
+
+/** a / d for a double d. */
+export function ddDivideBy(a: DoubleDouble, d: number): DoubleDouble {
+  const quotient = a.hi / d;
+  const [product, error] = twoProduct(quotient, d);
+  return quickTwoSum(quotient, (a.hi - product - error + a.lo) / d);
+}
+
+/** p·q exactly, as a pair. */
+export function ddProduct(p: number, q: number): DoubleDouble {
+  const [hi, lo] = twoProduct(p, q);
+  return { hi, lo };
+}
+
+/** √x for x > 0, the double's root corrected by one Newton step in pairs. */
+export function ddSqrt(x: number): DoubleDouble {
+  const root = Math.sqrt(x);
+  const [square, error] = twoProduct(root, root);
+  return quickTwoSum(root, (x - square - error) / (2 * root));
+}
+
+/** cos(a) for a pair, from the double's cosine and the first-order correction for lo. */
+export const ddCos = (a: DoubleDouble): number => Math.cos(a.hi) - Math.sin(a.hi) * a.lo;
+
+/** sin(a) for a pair, likewise. */
+export const ddSin = (a: DoubleDouble): number => Math.sin(a.hi) + Math.cos(a.hi) * a.lo;

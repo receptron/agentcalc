@@ -160,6 +160,7 @@ import "./engineering";
 import "./unit-convert";
 import "./bessel";
 import "./special-math";
+import "./special-functions-classical";
 import "./number-theory";
 import "./complex";
 import "./fourier";
