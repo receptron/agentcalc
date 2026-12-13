@@ -204,7 +204,9 @@ describe("GRAPH argument rules", () => {
     ["a weight left blank in a weighted row", [["a", "b", ""]], "=GRAPH.MST(A1:C1)"],
     ["a measure not in the list", TRIANGLE, '=GRAPH.CENTRALITY(A1:C3, "eigenvector")'],
   ];
-  cases.forEach(([name, rows, formula]) => it(`${name} is #VALUE!`, () => assert.equal(errorOf(spilled(formula, rows)), "#VALUE!")));
+  cases.forEach(([name, rows, formula]) => {
+    it(`${name} is #VALUE!`, () => assert.equal(errorOf(spilled(formula, rows)), "#VALUE!"));
+  });
 
   it("answers #N/A for a source or target not in the graph, an unreachable target, and a table with no edge", () => {
     assert.equal(errorOf(spilled('=GRAPH.PATH(A1:C3, "z", "a")', TRIANGLE)), "#N/A");

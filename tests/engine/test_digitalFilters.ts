@@ -25,41 +25,44 @@ const spilled = (formula: string, values: readonly StoredCellValue[]): CellValue
     values.map((value) => [value]),
   ).flat();
 
+const ARGUMENT_CASES: [string, CellValue][] = [
+  ["=BUTTER(2, 1)", "#NUM!"],
+  ["=BUTTER(2, 0)", "#NUM!"],
+  ["=BUTTER(2.5, 0.2)", "#NUM!"],
+  ["=BUTTER(-1, 0.2)", "#NUM!"],
+  [`=BUTTER(${MAX_FILTER_ORDER + 1}, 0.2)`, "#NUM!"],
+  ['=BUTTER(2, {0.3, 0.2}, "bandpass")', "#NUM!"],
+  ['=BUTTER(2, 0.2, "bandpass")', "#NUM!"],
+  ["=BUTTER(2, {0.1, 0.2})", "#NUM!"],
+  ['=BUTTER(2, 0.2, "notch")', "#VALUE!"],
+  ['=BUTTER(2, 50, "low", 100)', "#NUM!"],
+  ["=BUTTER(2, 10, , 0)", "#NUM!"],
+  ['=BUTTER("a", 0.2)', "#VALUE!"],
+  ["=CHEBY1(2, 0, 0.3)", "#NUM!"],
+  ["=CHEBY1(2, -1, 0.3)", "#NUM!"],
+  ["=FIRWIN(4, 0.3, , FALSE)", "#NUM!"],
+  ['=FIRWIN(5, 0.3, "nope")', "#VALUE!"],
+  ["=FIRWIN(5, {0.4, 0.2})", "#NUM!"],
+  ['=FIRWIN(5, 0.3, , "bandpass")', "#NUM!"],
+  ['=FIRWIN(5, {0.2, 0.3}, , "lowpass")', "#NUM!"],
+  ["=FIRWIN(0, 0.3)", "#NUM!"],
+  ["=FIRWIN(5, 1)", "#NUM!"],
+  ["=FIRWIN(1, 0.3)", 1],
+  ["=LFILTER({1}, {0, 1}, {1;2;3})", "#NUM!"],
+  ["=LFILTER({1,0,0,2,0,0}, {1;2;3})", "#NUM!"],
+  ["=LFILTER({1,0,0,1,0}, {1;2;3})", "#NUM!"],
+  ["=FILTFILT({1;1}, 1, {1;2;3;4;5;6})", "#N/A"],
+  ["=FILTFILT({1}, {1, -1}, {1;2;3;4;5;6;7;8;9;10})", "#NUM!"],
+  ["=MEDFILT({1;2;3}, 2)", "#NUM!"],
+  ["=MEDFILT({1;2;3}, 0)", "#NUM!"],
+  ["=MEDFILT({1;2;3}, 2.5)", "#NUM!"],
+  ['=DETREND({1;2;3}, "quadratic")', "#VALUE!"],
+];
+
 describe("digital filter arguments", () => {
-  const cases: [string, CellValue][] = [
-    ["=BUTTER(2, 1)", "#NUM!"],
-    ["=BUTTER(2, 0)", "#NUM!"],
-    ["=BUTTER(2.5, 0.2)", "#NUM!"],
-    ["=BUTTER(-1, 0.2)", "#NUM!"],
-    [`=BUTTER(${MAX_FILTER_ORDER + 1}, 0.2)`, "#NUM!"],
-    ['=BUTTER(2, {0.3, 0.2}, "bandpass")', "#NUM!"],
-    ['=BUTTER(2, 0.2, "bandpass")', "#NUM!"],
-    ["=BUTTER(2, {0.1, 0.2})", "#NUM!"],
-    ['=BUTTER(2, 0.2, "notch")', "#VALUE!"],
-    ['=BUTTER(2, 50, "low", 100)', "#NUM!"],
-    ["=BUTTER(2, 10, , 0)", "#NUM!"],
-    ['=BUTTER("a", 0.2)', "#VALUE!"],
-    ["=CHEBY1(2, 0, 0.3)", "#NUM!"],
-    ["=CHEBY1(2, -1, 0.3)", "#NUM!"],
-    ["=FIRWIN(4, 0.3, , FALSE)", "#NUM!"],
-    ['=FIRWIN(5, 0.3, "nope")', "#VALUE!"],
-    ["=FIRWIN(5, {0.4, 0.2})", "#NUM!"],
-    ['=FIRWIN(5, 0.3, , "bandpass")', "#NUM!"],
-    ['=FIRWIN(5, {0.2, 0.3}, , "lowpass")', "#NUM!"],
-    ["=FIRWIN(0, 0.3)", "#NUM!"],
-    ["=FIRWIN(5, 1)", "#NUM!"],
-    ["=FIRWIN(1, 0.3)", 1],
-    ["=LFILTER({1}, {0, 1}, {1;2;3})", "#NUM!"],
-    ["=LFILTER({1,0,0,2,0,0}, {1;2;3})", "#NUM!"],
-    ["=LFILTER({1,0,0,1,0}, {1;2;3})", "#NUM!"],
-    ["=FILTFILT({1;1}, 1, {1;2;3;4;5;6})", "#N/A"],
-    ["=FILTFILT({1}, {1, -1}, {1;2;3;4;5;6;7;8;9;10})", "#NUM!"],
-    ["=MEDFILT({1;2;3}, 2)", "#NUM!"],
-    ["=MEDFILT({1;2;3}, 0)", "#NUM!"],
-    ["=MEDFILT({1;2;3}, 2.5)", "#NUM!"],
-    ['=DETREND({1;2;3}, "quadratic")', "#VALUE!"],
-  ];
-  cases.forEach(([formula, expected]) => it(formula, () => assert.deepEqual(formulaValue(formula), expected)));
+  ARGUMENT_CASES.forEach(([formula, expected]) => {
+    it(formula, () => assert.deepEqual(formulaValue(formula), expected));
+  });
 
   it("reads a blank or text point as #VALUE! and an error cell as that error", () => {
     assert.deepEqual(spilled("=LFILTER({1}, 1, A1:A3)", [1, "", 3]), ["#VALUE!"]);

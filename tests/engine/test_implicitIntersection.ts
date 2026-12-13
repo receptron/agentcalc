@@ -75,7 +75,9 @@ describe("withIntersectionsResolved", () => {
     ["@{1,2}", "SINGLE({1,2})"],
     ["@OFFSET(A1,0,0)#*2", "SINGLE(OFFSET(A1,0,0)#)*2"],
   ];
-  cases.forEach(([written, read]) => it(`${written} at D3 reads as ${read}`, () => assert.equal(withIntersectionsResolved(written, at), read)));
+  cases.forEach(([written, read]) => {
+    it(`${written} at D3 reads as ${read}`, () => assert.equal(withIntersectionsResolved(written, at), read));
+  });
 
   const untouched = ['"x@y.com"&A1', "'a@b'!A1", "ISSINGLE(A1)", "SINGLE(1+1)", "SINGLE(SEQUENCE(3))", "A1:A5", ""];
   itLeavesAsWritten((written) => withIntersectionsResolved(written, at), untouched, SEED, GENERATED_CASES);
