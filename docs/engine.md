@@ -20,9 +20,9 @@ describeFunction("vlookup"); // { name: "VLOOKUP", category: "Lookup & Reference
 
 `agentcalc` is the calculation engine: no framework, no `node:` module and no runtime dependency, so it runs in a browser, a worker or plain Node. It calculates a workbook, formats a value with an Excel format code, cuts a formula into tokens, reads A1 addresses, lists the functions, and carries the types and error values those use.
 
-The README's [quick start](https://github.com/receptron/agentcalc#quick-start) calculates a workbook with `calculateWorkbook` and one sheet with `calculateSheet`. A cell is `{ v, f? }`: `v` a number, text, a logical or a formula starting with `=`, and `f` an optional Excel format code; a bare value or `null` works too. An error answers as a value of its own, read with `errorCodeOf` or `isSpreadsheetErrorValue`, never as text that spells it.
+The README's [quick start](https://github.com/receptron/agentcalc#quick-start) calculates a workbook with `calculateWorkbook` and one sheet with `calculateSheet`. A cell is `{ v, f? }`: `v` a number, text, a logical or a formula starting with `=`, and `f` an optional Excel format code; a bare value or `null` works too. An error comes back as its code (`"#DIV/0!"`), and the calculated sheet's `errorPositions` lists the cells that hold one, so text typed as `#DIV/0!` is told apart. With `skipFormatting` an error is a value of its own, which `isSpreadsheetErrorValue` recognises; `errorCodeOf` reads the code in either case.
 
-A cell with a format code is answered as its display text. `skipFormatting` answers the value as calculated instead, so a date stays a serial number:
+A cell with a format code is answered as the text the format shows (a logical, and a number in General, stay as they are). `skipFormatting` answers the value as calculated instead, so a date stays a serial number:
 
 ```ts
 import { calculateWorkbook } from "agentcalc";

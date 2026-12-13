@@ -40,7 +40,7 @@ console.log(formatNumber(1234.5, "#,##0.00")); // 1,234.50
 node quickstart.mjs
 ```
 
-A cell is `{ v, f? }`: `v` is a number, a text, a logical or a formula starting with `=`, and `f` is an optional Excel format code. An error is a value of its own, read with `errorCodeOf` or `isSpreadsheetErrorValue`. CommonJS works too: `const { calculateWorkbook } = require("agentcalc");`.
+A cell is `{ v, f? }`: `v` is a number, a text, a logical or a formula starting with `=`, and `f` is an optional Excel format code. An error comes back as its code, and the calculated sheet's `errorPositions` says which cells hold one; `errorCodeOf` reads the code. With `{ skipFormatting: true }` an error is a value of its own, which `isSpreadsheetErrorValue` recognises. CommonJS works too: `const { calculateWorkbook } = require("agentcalc");`.
 
 To calculate one sheet of a workbook, pass it with the sheets its formulas read:
 
