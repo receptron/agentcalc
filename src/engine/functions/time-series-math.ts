@@ -36,7 +36,7 @@ export function exponentialAverage(values: readonly number[], alpha: number): nu
 
 /** The centred moving average over one period, null where its window does not fit: a period's values
  *  equally weighted for an odd period; for an even one, period + 1 values with half weight at each end. */
-function centredAverage(values: readonly number[], period: number): (number | null)[] {
+export function centredAverage(values: readonly number[], period: number): (number | null)[] {
   const weights =
     period % 2 === 1
       ? Array.from({ length: period }, () => 1 / period)

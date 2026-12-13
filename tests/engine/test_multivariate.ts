@@ -11,7 +11,7 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
-import { varimax, varimaxObjective } from "../../src/engine/functions/factor-rotation-math.ts";
+import { hasSettled, varimax, varimaxObjective } from "../../src/engine/functions/factor-rotation-math.ts";
 import { components, dispersionMatrix, centredData, scoreRows, summaryTable } from "../../src/engine/functions/pca-math.ts";
 import { alignedRows, completeRows } from "../../src/engine/functions/completeRows.ts";
 import { isSpreadsheetErrorValue, NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -346,6 +346,35 @@ describe("the listwise reader", () => {
     assert.deepEqual(alignedRows([["a"], ["b"]], read, 1), [["a"], [""], ["b"], [""]]);
     assert.equal(completeRows([[1, NA_ERROR]]), NA_ERROR);
     assert.deepEqual(completeRows([]), { rows: [], kept: [], height: 0, width: 0 });
+  });
+});
+
+describe("varimax's stopping rule", () => {
+  // MULTIVARIATE_SEED=387093 drew these loadings: the iteration's bound falls at its second step.
+  const recorded = [
+    [0.445, 0.4785, 0.411],
+    [0.11, 0.0085, -0.1085],
+    [-0.12, -0.476, 0.0895],
+    [0.3695, 0.2195, 0.303],
+    [-0.388, 0.3465, 0.067],
+    [-0.263, -0.068, 0.072],
+    [-0.221, -0.37, 0.0215],
+    [-0.2735, 0.1215, -0.2855],
+    [0.451, 0.4055, 0.421],
+  ];
+  // statsmodels 0.15.0: orthomax_objective(rotate_factors(L, "varimax", tol=1e-14)[0], gamma=1).
+  const STATSMODELS_OBJECTIVE = -0.1265645946796245;
+
+  it("settles only when the bound moves by less than its share, a fall included", () => {
+    assert.ok(hasSettled(1, 1 + 1e-14) && hasSettled(1, 1 - 1e-14) && hasSettled(1, 1));
+    assert.ok(!hasSettled(1, 0.98) && !hasSettled(1, 1.02) && !hasSettled(0, 0.5));
+  });
+
+  it("iterates through a falling bound to statsmodels' optimum, never worse than the start", () => {
+    const rotated = varimax(recorded);
+    assert.ok(!isSpreadsheetErrorValue(rotated));
+    assert.ok(Math.abs(varimaxObjective(rotated) - STATSMODELS_OBJECTIVE) <= FACTOR_TOLERANCE * Math.abs(STATSMODELS_OBJECTIVE));
+    assert.ok(varimaxObjective(rotated) < varimaxObjective(recorded));
   });
 });
 

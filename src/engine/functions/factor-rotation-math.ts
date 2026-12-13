@@ -14,7 +14,7 @@ import { singularValueDecomposition } from "./svd-math";
 export const ROTATIONS = ["varimax", "promax", "none"] as const;
 export type Rotation = (typeof ROTATIONS)[number];
 
-// The varimax iteration stops once the criterion's bound grows by less than this share.
+// The varimax iteration stops once the criterion's bound changes by less than this share, either way.
 const VARIMAX_TOLERANCE = 1e-12;
 const MAX_VARIMAX_ITERATIONS = 1000;
 // The promax target is sign(v)·|v|^PROMAX_POWER, the power R's promax and SPSS use by default.
@@ -35,6 +35,10 @@ function criterionGradient(loadings: Matrix, rotated: Matrix): Matrix | Spreadsh
   return multiply(transpose(loadings), target);
 }
 
+/** Whether the iteration has settled: the bound moved by less than VARIMAX_TOLERANCE of itself. The bound
+ *  is not monotone, so a fall is a change to keep iterating through, not convergence; the first step never settles. */
+export const hasSettled = (previous: number, bound: number): boolean => previous > 0 && Math.abs(bound - previous) <= previous * VARIMAX_TOLERANCE;
+
 interface VarimaxState {
   rotation: Matrix;
   bound: number;
@@ -53,7 +57,7 @@ function varimaxStep(loadings: Matrix, state: VarimaxState): void {
     return;
   }
   const bound = svd.values.reduce((sum, value) => sum + value, 0);
-  state.settled = state.bound > 0 && bound < state.bound * (1 + VARIMAX_TOLERANCE);
+  state.settled = hasSettled(state.bound, bound);
   Object.assign(state, { rotation, bound });
 }
 

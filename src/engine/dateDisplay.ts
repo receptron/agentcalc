@@ -11,7 +11,7 @@ import { isDateFormat } from "./formatter";
 import { withUppercaseReferences } from "./referenceCase";
 
 // The functions whose answer is a date serial. NOW is left out: it carries a time of day.
-const DATE_FUNCTIONS: ReadonlySet<string> = new Set(["DATE", "TODAY", "EDATE", "EOMONTH", "WORKDAY", "WORKDAY.INTL", "DATEPARSE"]);
+const DATE_FUNCTIONS: ReadonlySet<string> = new Set(["DATE", "TODAY", "EDATE", "EOMONTH", "WORKDAY", "WORKDAY.INTL", "DATEPARSE", "HOLIDAYS"]);
 // Google Sheets' TO_PURE_NUMBER answers a number "with all formatting removed": never a date, whatever it reads.
 const PLAIN_NUMBER_FUNCTIONS: ReadonlySet<string> = new Set(["TO_PURE_NUMBER"]);
 

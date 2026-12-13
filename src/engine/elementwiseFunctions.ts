@@ -170,6 +170,7 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "MODPOW",
   "MODINV",
   "RATIONAL",
+  "GEODIST",
   // Google Sheets' conversion functions, which take one value in each argument.
   "TO_DATE",
   "TO_DOLLARS",
@@ -342,6 +343,9 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ODDLYIELD",
   "AMORLINC",
   "AMORDEGRC",
+  "BLACKSCHOLES",
+  "IMPLIEDVOL",
+  "BINOMIAL.OPTION",
   "VALUETOTEXT",
   "ENCODEURL",
   "LENB",
@@ -354,6 +358,9 @@ const ELEMENTWISE_FUNCTIONS = new Set([
   "ASC",
   "DBCS",
   "JIS",
+  "UNICODE.NORMALIZE",
+  "HIRAGANA",
+  "KATAKANA",
   // Google Sheets' operator functions, which take one value in each argument as their operators do.
   "ADD",
   "MINUS",
