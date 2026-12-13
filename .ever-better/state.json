@@ -1,0 +1,107 @@
+{
+  "version": 1,
+  "tool": "ever-better",
+  "phase": "drain",
+  "updatedAt": "2026-12-13T13:25:39.347Z",
+  "frozenAt": "2026-12-13T11:28:45.014Z",
+  "diagnosedAt": null,
+  "diagnosedCommit": null,
+  "diagnosis": null,
+  "rules": {
+    "max-lines-per-function": {
+      "baseline": 142,
+      "current": 142,
+      "status": "draining"
+    },
+    "complexity": {
+      "baseline": 4,
+      "current": 4,
+      "status": "draining"
+    },
+    "max-params": {
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
+    },
+    "@typescript-eslint/no-misused-promises": {
+      "baseline": 72,
+      "current": 72,
+      "status": "draining"
+    },
+    "max-depth": {
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
+    },
+    "@typescript-eslint/no-base-to-string": {
+      "baseline": 23,
+      "current": 23,
+      "status": "draining"
+    },
+    "@typescript-eslint/no-floating-promises": {
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
+    },
+    "@typescript-eslint/consistent-type-definitions": {
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
+    }
+  },
+  "counters": {
+    "eslint:warnings": {
+      "baseline": 64,
+      "current": 63
+    }
+  },
+  "log": [
+    {
+      "kind": "note",
+      "text": "node:test describe/it marked safe (allowForKnownSafeCalls): 10201 of 10449 frozen violations were the runner's own promises, not bugs; baseline 249",
+      "rule": "@typescript-eslint/no-floating-promises",
+      "commit": "8ffb080562be9a0c5abd0834d4e7bf2681c38e1b",
+      "at": "2026-12-13T11:29:00.134Z"
+    },
+    {
+      "kind": "note",
+      "text": "Not taken from bootstrap: sonarjs/security/prettier ESLint plugins (installed but never wired into the existing config), codex-review workflow (GitHub-side review bots are not used here), dependabot",
+      "commit": "8ffb080562be9a0c5abd0834d4e7bf2681c38e1b",
+      "at": "2026-12-13T11:29:00.925Z"
+    },
+    {
+      "kind": "deferred",
+      "text": "noUncheckedIndexedAccess (54 type errors) and exactOptionalPropertyTypes (17) left off; each is a task, enable one at a time",
+      "commit": "8ffb080562be9a0c5abd0834d4e7bf2681c38e1b",
+      "at": "2026-12-13T11:29:01.465Z"
+    },
+    {
+      "kind": "drained",
+      "text": "1 violation; describeRecordedCases returned describe()'s promise to a top-level caller that dropped it — now returns void, no behaviour change",
+      "rule": "@typescript-eslint/no-floating-promises",
+      "commit": "922a955864ee41d5aa59a084d8be3ad5b8e46d13",
+      "at": "2026-12-13T12:43:21.317Z"
+    },
+    {
+      "kind": "drained",
+      "text": "2 violations, both object shapes in tests; eslint --fix; emitted JS identical",
+      "rule": "@typescript-eslint/consistent-type-definitions",
+      "commit": "4e707b681c860de476c6b1394a3b7ce33f9d84de",
+      "at": "2026-12-13T12:58:08.975Z"
+    },
+    {
+      "kind": "drained",
+      "text": "2 violations, both in the fixture runner's first-differences scan; moved verbatim into firstDifferences.ts with a test; differential check over generated grids found no mismatch",
+      "rule": "max-depth",
+      "commit": "e255f7a43775d6994c90e6f876ef01f8a9495180",
+      "at": "2026-12-13T13:08:19.717Z"
+    },
+    {
+      "kind": "drained",
+      "text": "3 violations: geodesic omegaDifference takes the Pair, largeShapeBeta addOrder takes ShapeTerms, runTest's context+tolerance an options object; 0 mismatches over 60k generated inputs per module, test:functions output identical",
+      "rule": "max-params",
+      "commit": "bb13e15b948f5c4ec40729ce6374acc8c5b16e2c",
+      "at": "2026-12-13T13:25:39.337Z"
+    }
+  ]
+}

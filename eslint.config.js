@@ -36,7 +36,11 @@ export default [
       "@typescript-eslint/ban-ts-comment": "error",
       "@typescript-eslint/no-non-null-assertion": "warn",
       "@typescript-eslint/consistent-type-assertions": ["warn", { assertionStyle: "never" }],
-      "@typescript-eslint/no-floating-promises": "error",
+      "@typescript-eslint/no-floating-promises": [
+        "error",
+        // node:test's describe/it return a promise the runner itself awaits
+        { allowForKnownSafeCalls: [{ from: "package", package: "node:test", name: ["describe", "it"] }] },
+      ],
       "@typescript-eslint/no-misused-promises": "error",
       "@typescript-eslint/await-thenable": "error",
       "@typescript-eslint/no-base-to-string": "error",
@@ -47,5 +51,18 @@ export default [
   },
   {
     ignores: ["dist/**", "node_modules/**"],
+  },
+  {
+    // Added by ever-better. Flat config is an array and later entries win, so this
+    // block overrides whatever came before it. Everything above is untouched.
+    rules: {
+      "max-lines-per-function": ["error", { max: 60, skipBlankLines: true, skipComments: true }],
+      "max-lines": ["error", { max: 600, skipBlankLines: true, skipComments: true }],
+      "no-var": "error",
+      "prefer-const": "error",
+      complexity: ["error", 20],
+      "max-depth": ["error", 4],
+      "max-params": ["error", 6],
+    },
   },
 ];
