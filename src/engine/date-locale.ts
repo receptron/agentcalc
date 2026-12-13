@@ -32,9 +32,8 @@ function regionOf(subtags: readonly string[]): string {
 
 /**
  * True when an ambiguous `A/B/YYYY` should read as day-first. Accepts a full
- * BCP 47 tag or a bare language subtag; the region is used when present so a
- * caller that can supply `en-GB` gets the right answer even though the app's
- * own locale resolution discards it.
+ * BCP 47 tag or a bare language subtag. The language decides, except for English,
+ * where the region does: `en-GB` is day-first, `en-US` and a bare `en` month-first.
  *
  * @param locale - A BCP 47 tag such as `en-GB`, or a language subtag; none reads as month-first.
  * @returns The value to pass as `preferDDMMYYYY`.
