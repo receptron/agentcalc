@@ -245,12 +245,12 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
     actual.every((value, k) => Math.abs(value - (expected[k] ?? Number.NaN)) <= SERIES_ROUNDING * Math.max(1, Math.abs(expected[k] ?? 0)));
 
   it("is tanh's own series at 0 and sinh/cosh where those stay finite", () => {
-    assert.ok(near(tanhSeries(variableSeries(0, 6)), [0, 1, 0, -1 / 3, 0, 2 / 15]));
+    assert.ok(near(tanhSeries(variableSeries(0, 6)) ?? [], [0, 1, 0, -1 / 3, 0, 2 / 15]));
     forTrials(TANH_SERIES_SEED, 200, (random) => {
       const a = Array.from({ length: 5 }, () => (random() * 2 - 1) * 4);
       const { sine, cosine } = sineCosine(a, true);
       const quotient = divideSeries(sine, cosine);
-      assert.ok(quotient !== null && near(tanhSeries(a), quotient), `seed ${TANH_SERIES_SEED}: ${JSON.stringify(a)}`);
+      assert.ok(quotient !== null && near(tanhSeries(a) ?? [], quotient), `seed ${TANH_SERIES_SEED}: ${JSON.stringify(a)}`);
     });
   });
 
@@ -260,9 +260,14 @@ describe(`tanh as a series (seed ${TANH_SERIES_SEED})`, () => {
     assert.deepEqual(tanhSeries([Number.POSITIVE_INFINITY, 0, 0]), [1, 0, 0]);
     assert.deepEqual(tanhSeries([]), []);
     // mpmath at 60 digits: tanh(20 + 1e9·x) = 1 − ε + 1.69934170211663558e-8·x − 16.9934170211663557·x² …
-    assert.ok(near(tanhSeries([20, 1e9, 0]), [1, 1.69934170211663558e-8, -16.9934170211663557]));
+    assert.ok(near(tanhSeries([20, 1e9, 0]) ?? [], [1, 1.69934170211663558e-8, -16.9934170211663557]));
     assert.deepEqual(tanhSeries([1000, 0, 1e308]), [1, 0, 0]);
-    assert.ok(tanhSeries([Number.NaN, 1]).every(Number.isNaN));
+    assert.deepEqual(tanhSeries([0, 0, 1e308]), [0, 0, 1e308]);
+    // sech²(400) is below double range, but times the slope the coefficients are not: no answer rather than 0.
+    assert.equal(tanhSeries([400, 1e180, 0]), null);
+    assert.equal(tanhSeries([400, Number.POSITIVE_INFINITY]), null);
+    const unknownStart = tanhSeries([Number.NaN, 1]);
+    assert.ok(unknownStart !== null && unknownStart.length === 2 && unknownStart.every(Number.isNaN));
   });
 
   it("lets TAYLOR answer a constant LAMBDA that saturates TANH", () => {

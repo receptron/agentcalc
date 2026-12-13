@@ -104,12 +104,31 @@ const sechSquared = (x: number): number => {
   return (4 * decay) / (1 + decay) ** 2;
 };
 
-/** tanh(a) by t′ = u·a′ with u = 1 − t²: t_k = (1/k) Σ j a_j u_{k−j}; finite wherever tanh is, unlike sinh/cosh. */
-export function tanhSeries(a: Series): Series {
+const SMALLEST_NORMAL = 2 ** -1022;
+
+/**
+ * Whether, with sech²(a₀) below double range, every coefficient past the start is too: Cauchy's estimate on
+ * tanh − ±1 = ∓2e^{−2a}/(1 + e^{−2a}) over the disc of radius 1/A, A = max |a_j|^{1/j}, bounds |t_k| by
+ * 4·e^{−2|a₀| + 2m}·A^k for m coefficients kept past the start.
+ */
+const negligibleBeyondStart = (a: Series): boolean => {
+  const kept = a.length - 1;
+  const reach = Math.max(0, ...a.slice(1).map((coefficient, i) => Math.abs(coefficient) ** (1 / (i + 1))));
+  const logBound = (k: number): number => Math.log(4) - 2 * Math.abs(at(a, 0)) + 2 * kept + k * Math.log(reach);
+  return reach === 0 || indices(kept).every((i) => logBound(i + 1) < Math.log(SMALLEST_NORMAL));
+};
+
+/**
+ * tanh(a) by t′ = u·a′ with u = 1 − t²: t_k = Σ (j/k) a_j u_{k−j}; finite wherever tanh is, unlike sinh/cosh.
+ * null where sech²(a₀) underflows but the coefficients it scales may not.
+ */
+export function tanhSeries(a: Series): Series | null {
+  const startSlope = sechSquared(at(a, 0));
+  if (startSlope < SMALLEST_NORMAL && !negligibleBeyondStart(a)) return null;
   return indices(a.length).reduce<number[]>((tanh, k) => {
     if (k === 0) return [Math.tanh(at(a, 0))];
-    const u = (m: number): number => (m === 0 ? sechSquared(at(a, 0)) : -sum(0, m, (i) => at(tanh, i) * at(tanh, m - i)));
-    return [...tanh, sum(1, k, (j) => at(a, j) * u(k - j) * j) / k];
+    const u = (m: number): number => (m === 0 ? startSlope : -sum(0, m, (i) => at(tanh, i) * at(tanh, m - i)));
+    return [...tanh, sum(1, k, (j) => at(a, j) * u(k - j) * (j / k))];
   }, []);
 }
 

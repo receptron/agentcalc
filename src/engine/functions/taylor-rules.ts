@@ -81,7 +81,7 @@ export const SERIES_RULES: Readonly<Record<string, SeriesRule>> = {
   CSC: trigonometric((sine) => divideSeries(constantSeries(1, sine.length), sine)),
   SINH: trigonometric((sine) => sine, true),
   COSH: trigonometric((_sine, cosine) => cosine, true),
-  TANH: ([a]) => (a === undefined ? VALUE_ERROR : tanhSeries(a)),
+  TANH: ([a]) => (a === undefined ? VALUE_ERROR : orNum(tanhSeries(a))),
   ASIN: inverse(
     Math.asin,
     reciprocalRoot((a, walk) => subtractSeries(one(walk), square(a))),
