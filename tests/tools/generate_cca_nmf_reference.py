@@ -154,7 +154,12 @@ def nmf_case():
         return None
     model, weights = nmf_fit(table[kept], count, 0)
     other, other_weights = nmf_fit(table[kept], count, 1)
-    if np.max(np.abs(weights - other_weights), initial=0) > SEED_AGREEMENT:
+    disagreements = [
+        np.max(np.abs(weights - other_weights), initial=0),
+        np.max(np.abs(model.components_ - other.components_), initial=0),
+        abs(model.reconstruction_err_ - other.reconstruction_err_),
+    ]
+    if max(disagreements) > SEED_AGREEMENT:
         return None
     return {
         "kind": "nmf",

@@ -126,6 +126,8 @@ const BLOCKS: StoredCellValue[][] = [
   [8, 6, 3, 7.9],
 ];
 const X = "S!A1:B8";
+// A pseudo-inverse formed as rows × rows would need this many squared cells.
+const MANY_ROWS = 20_000;
 const Y = "S!C1:D8";
 
 describe("CCA's arguments", () => {
@@ -155,6 +157,12 @@ describe("CCA's arguments", () => {
       "constant Y column",
     );
     assert.equal(firstCell(`=CCA(${X}, S!C1:C8, 1)`, BLOCKS), "#NUM!");
+  });
+
+  it("fits many rows without forming a rows × rows pseudo-inverse", () => {
+    const rows = Array.from({ length: MANY_ROWS }, (_, index) => [index, 2 * index + (index % 2)]);
+    const correlation = Number(firstCell(`=CCA(S!A1:A${MANY_ROWS}, S!B1:B${MANY_ROWS}, 1, "correlations")`, rows));
+    assert.ok(Math.abs(correlation - 1) <= PROPERTY_TOLERANCE, String(correlation));
   });
 });
 
@@ -244,6 +252,15 @@ describe("NMF near the edges of double precision", () => {
     );
     const error = firstCell('=NMF({1E200,2E200;3E200,1E200}, 1, "reconstruction_error")', []);
     assert.ok(typeof error === "number" && Number.isFinite(error) && error > 1e199, String(error));
+  });
+
+  it("counts a residual entry the shift would take below the smallest number", () => {
+    const rows = [
+      [2 ** 1000, 0],
+      [0, 1e-30],
+    ];
+    const error = Number(firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', rows));
+    assert.ok(Math.abs(error / 1e-30 - 1) <= PROPERTY_TOLERANCE, String(error));
   });
 
   it("answers 1E-200 entries with zero factors, as scikit-learn's start floor of 1E-6 leaves them, and the table's own norm as the error", () => {
