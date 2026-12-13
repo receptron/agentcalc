@@ -3,38 +3,54 @@
  * is the mean of that column over the k rows nearest by nan_euclidean distance among the rows that have
  * the column, nearer rows first and rows at the same distance in row order. A row sharing no known
  * column with any of them takes the column's mean. Rows are numbers, NaN where a value is missing. Pure.
+ *
+ * Distances are compared exactly: each double is a whole number of units of 2^-1074, so a squared
+ * distance is an exact BigInt, and no difference overflows, underflows or is lost in a sum.
  */
 
 import { exactMean } from "./exactMoments";
+import { unitsOf } from "./exactRational";
 
-// Differences whose squares, summed, can neither overflow nor lose digits to underflow beside the largest.
-const SAFE_SQUARING = { low: 2 ** -500, high: 2 ** 500 };
+/** A row's cells as exact units, undefined where missing. */
+export type UnitRow = readonly (bigint | undefined)[];
 
-const sumOfSquares = (values: readonly number[], scale: number): number => values.reduce((sum, value) => sum + (value / scale) ** 2, 0);
+export const unitRows = (rows: readonly (readonly number[])[]): UnitRow[] =>
+  rows.map((row) => row.map((value) => (Number.isNaN(value) ? undefined : unitsOf(value))));
 
-/** nan_euclidean: √(columns / shared · Σ shared squared differences), NaN when no column is known in both.
- *  Where the squares overflow or underflow, the differences are scaled by the largest first. */
-export function nanEuclidean(first: readonly number[], second: readonly number[]): number {
-  const differences = first.flatMap((value, column) => {
-    const other = second[column] ?? Number.NaN;
-    return Number.isNaN(value) || Number.isNaN(other) ? [] : [Math.abs(value - other)];
-  });
-  if (differences.length === 0) return Number.NaN;
-  const weight = first.length / differences.length;
-  const largest = differences.reduce((widest, difference) => Math.max(widest, difference), 0);
-  if (largest === 0 || !Number.isFinite(largest)) return largest;
-  if (largest >= SAFE_SQUARING.low && largest <= SAFE_SQUARING.high) return Math.sqrt(weight * sumOfSquares(differences, 1));
-  return largest * Math.sqrt(weight * sumOfSquares(differences, largest));
+/** nan_euclidean's square over the columns two rows share, as Σ squared differences and the count shared;
+ *  the distance² is columns / shared · that sum, so two distances compare by crossing the counts. */
+export interface SharedSquares {
+  squares: bigint;
+  shared: bigint;
 }
 
-/** The other rows at a known distance from row `at`, nearest first and rows at one distance in row order. */
-export function donorOrder(rows: readonly (readonly number[])[], at: number): number[] {
+export function sharedSquares(first: UnitRow, second: UnitRow): SharedSquares {
+  return first.reduce<SharedSquares>(
+    (total, value, column) => {
+      const other = second[column];
+      if (value === undefined || other === undefined) return total;
+      return { squares: total.squares + (value - other) ** 2n, shared: total.shared + 1n };
+    },
+    { squares: 0n, shared: 0n },
+  );
+}
+
+/** Negative when `a` is nearer than `b`: squaresₐ/sharedₐ against squares_b/shared_b, exactly. */
+export function compareDistance(a: SharedSquares, b: SharedSquares): number {
+  const left = a.squares * b.shared;
+  const right = b.squares * a.shared;
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/** The other rows sharing a column with row `at`, nearest first and rows at one distance in row order. */
+export function donorOrder(rows: readonly UnitRow[], at: number): number[] {
   const self = rows[at] ?? [];
-  const distances = rows.map((row) => nanEuclidean(self, row));
+  const reach = rows.map((row) => sharedSquares(self, row));
+  const none: SharedSquares = { squares: 0n, shared: 0n };
   return rows
     .map((_, index) => index)
-    .filter((index) => index !== at && !Number.isNaN(distances[index] ?? Number.NaN))
-    .sort((a, b) => (distances[a] ?? 0) - (distances[b] ?? 0) || a - b);
+    .filter((index) => index !== at && (reach[index]?.shared ?? 0n) > 0n)
+    .sort((a, b) => compareDistance(reach[a] ?? none, reach[b] ?? none) || a - b);
 }
 
 /** The value KNNImputer gives a row (whose donor order is given) in `column`: the mean of its k nearest

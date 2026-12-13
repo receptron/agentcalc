@@ -8,7 +8,8 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { imputed, isImputeMethod, medianOf, mostFrequentOf } from "../../src/engine/functions/impute-math.ts";
-import { nanEuclidean } from "../../src/engine/functions/knn-impute-math.ts";
+import { compareDistance, donorOrder, sharedSquares, unitRows } from "../../src/engine/functions/knn-impute-math.ts";
+import { UNIT_EXPONENT } from "../../src/engine/functions/exactRational.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import type { SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
@@ -44,11 +45,14 @@ const cellMatches = (actual: CellValue | undefined, expected: string): boolean =
   return Number.isNaN(number) ? actual === expected : isClose(actual, number, TOLERANCE);
 };
 
+// A squared difference of 1 in the exact units of 2^-1074.
+const UNIT_SQUARED = (1n << BigInt(UNIT_EXPONENT)) ** 2n;
+
 const FORMULA_PARTS = /^=IMPUTE\(A1:[A-Z]+\d+,"(\w+)",(\d+),(TRUE|FALSE)\)$/;
 
 /** The rule's own table for a fixture case, header row kept, so its width can be checked: a spill's
  *  trailing blank column cannot be told from no column. */
-function ruleTable(formula: string, rows: readonly CellValue[][]): CellValue[][] | SpreadsheetError {
+function ruleTable(formula: string, rows: CellValue[][]): CellValue[][] | SpreadsheetError {
   const [, method = "", k = "", header = ""] = FORMULA_PARTS.exec(formula) ?? [];
   assert.ok(isImputeMethod(method), formula);
   const [first = [], ...rest] = rows;
@@ -181,19 +185,20 @@ describe("the rules' parts", () => {
     assert.equal(medianOf([Number.MIN_VALUE, Number.MIN_VALUE]), Number.MIN_VALUE);
     // The mean is the exact one rounded once: no overflow past the largest number, no cancellation.
     assert.deepEqual(imputed([[1e308], [9e307], [""]], "mean", 1), [[1e308], [9e307], [9.5e307]]);
-    assert.deepEqual(imputed([[1e16], [0], [1], [1], [-1e16], [0], [1], [1], [""]], "mean", 1)[8], [0.5]);
-    assert.deepEqual(
-      imputed(
-        [
-          [1e308, 0],
-          [9e307, 0],
-          ["", 0],
-        ],
-        "knn",
-        2,
-      )[2],
-      [9.5e307, 0],
+    const cancelling = imputed([[1e16], [0], [1], [1], [-1e16], [0], [1], [1], [""]], "mean", 1);
+    assert.ok(Array.isArray(cancelling));
+    assert.deepEqual(cancelling[8], [0.5]);
+    const donors = imputed(
+      [
+        [1e308, 0],
+        [9e307, 0],
+        ["", 0],
+      ],
+      "knn",
+      2,
     );
+    assert.ok(Array.isArray(donors));
+    assert.deepEqual(donors[2], [9.5e307, 0]);
     const distinct = Array.from({ length: 200_000 }, (_, index) => 200_000 - index);
     assert.equal(mostFrequentOf(distinct), 1);
     assert.equal(mostFrequentOf([3, 1, 3, 1, 2]), 1);
@@ -202,28 +207,67 @@ describe("the rules' parts", () => {
     assert.equal(mostFrequentOf([]), undefined);
   });
 
-  it("measures nan_euclidean over the shared columns, scaled by all of them, NaN with none shared", () => {
-    assert.equal(nanEuclidean([0, 0], [3, 4]), 5);
-    assert.equal(nanEuclidean([0, Number.NaN], [3, 4]), Math.sqrt(2 * 9));
-    assert.ok(Number.isNaN(nanEuclidean([Number.NaN, 1], [2, Number.NaN])));
-    // Squares past the largest number, and below the smallest, are measured all the same.
-    assert.ok(isClose(nanEuclidean([0, 0], [3e200, 4e200]), 5e200, 1e-15));
-    assert.ok(isClose(nanEuclidean([0, 0], [3e-200, 4e-200]), 5e-200, 1e-15));
-    assert.deepEqual(
-      imputed(
-        [
-          [0, ""],
-          [1.2e154, 10],
-          [1e154, 20],
-        ],
-        "knn",
-        1,
-      ),
-      [
-        [0, 20],
+  it("orders donors by nan_euclidean exactly, over the shared columns, none shared out of reach", () => {
+    const units = unitRows([
+      [0, 0],
+      [3, 4],
+      [0, Number.NaN],
+      [Number.NaN, 1],
+    ]);
+    assert.deepEqual(sharedSquares(units[0] ?? [], units[1] ?? []), { squares: 25n * UNIT_SQUARED, shared: 2n });
+    assert.deepEqual(sharedSquares(units[2] ?? [], units[3] ?? []), { squares: 0n, shared: 0n });
+    // Distance² 2·9 against 1·16 (columns / shared · Σ): the half-shared row is the farther.
+    assert.equal(compareDistance({ squares: 9n, shared: 1n }, { squares: 16n, shared: 2n }), 1);
+    assert.deepEqual(donorOrder(units, 2), [0, 1]);
+  });
+
+  it("finds the nearer donor where the squares overflow, underflow, or a sum would lose them", () => {
+    const nearest = (rows: CellValue[][]): CellValue | undefined => {
+      const answer = imputed(rows, "knn", 1);
+      assert.ok(Array.isArray(answer));
+      return answer[0]?.at(-1);
+    };
+    assert.equal(
+      nearest([
+        [0, ""],
         [1.2e154, 10],
         [1e154, 20],
-      ],
+      ]),
+      20,
+    );
+    assert.equal(
+      nearest([
+        [0, ""],
+        [1.6e308, 10],
+        [1.4e308, 20],
+      ]),
+      20,
+    );
+    assert.equal(
+      nearest([
+        [-1e308, ""],
+        [1.7e308, 10],
+        [1.6e308, 20],
+      ]),
+      20,
+    );
+    assert.equal(
+      nearest([
+        [0, ""],
+        [3e-320, 10],
+        [2e-320, 20],
+      ]),
+      20,
+    );
+    const zeros = (count: number): number[] => Array.from({ length: count }, () => 0);
+    const ones = Array.from({ length: 64 }, () => 1);
+    assert.equal(
+      nearest([
+        [...zeros(65), ""],
+        [1e8, ...ones, 10],
+        [1e8, 4, ...zeros(63), 20],
+      ]),
+      20,
     );
   });
 

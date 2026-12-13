@@ -6,12 +6,13 @@
 
 import { NUM_ERROR, VALUE_ERROR, finiteOrNum, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { donorOrder, knnValue } from "./knn-impute-math";
+import { donorOrder, knnValue, unitRows, type UnitRow } from "./knn-impute-math";
 import { exactMean } from "./exactMoments";
 import { isMissing } from "./series-fill-math";
 
-// Distances worked out for knn: rows with a missing cell × rows × columns; past it the call is #NUM!.
-const KNN_WORK_LIMIT = 50_000_000;
+// knn's exact distance work, rows with a missing cell × rows × (columns + log₂ rows for the ordering);
+// past it the call is #NUM!, so a sheet cannot stall on the quadratic search.
+const KNN_WORK_LIMIT = 10_000_000;
 
 export type ImputeMethod = "mean" | "median" | "most_frequent" | "knn";
 export const IMPUTE_METHODS: readonly ImputeMethod[] = ["mean", "median", "most_frequent", "knn"];
@@ -75,24 +76,26 @@ function filled(rows: CellArray, width: number, fillAt: (row: number, column: nu
 
 /** A row's donor order, worked out once however many of its cells are missing; rows are filled in turn,
  *  so only the latest row's order is kept. */
-function latestDonorOrder(numbers: readonly (readonly number[])[]): (at: number) => number[] {
+function latestDonorOrder(units: readonly UnitRow[]): (at: number) => number[] {
   const latest: { at: number; order: number[] } = { at: -1, order: [] };
   return (at) => {
-    if (latest.at !== at) Object.assign(latest, { at, order: donorOrder(numbers, at) });
+    if (latest.at !== at) Object.assign(latest, { at, order: donorOrder(units, at) });
     return latest.order;
   };
 }
 
-/** Whether rows with a missing cell, times rows, times columns, is past KNN_WORK_LIMIT. */
-const knnTooLarge = (rows: CellArray, width: number): boolean =>
-  rows.filter((row) => Array.from({ length: width }, (_, column) => row[column] ?? "").some(isMissing)).length * rows.length * width > KNN_WORK_LIMIT;
+/** Whether rows with a missing cell × rows × (columns + log₂ rows) is past KNN_WORK_LIMIT. */
+function knnTooLarge(rows: CellArray, width: number): boolean {
+  const receivers = rows.filter((row) => Array.from({ length: width }, (_, column) => row[column] ?? "").some(isMissing)).length;
+  return receivers * rows.length * (width + Math.ceil(Math.log2(rows.length + 1))) > KNN_WORK_LIMIT;
+}
 
 /** knn over numeric columns: text or a logical among the known values is #VALUE!, too much work #NUM!. */
 function knnImputed(rows: CellArray, width: number, columns: readonly CellValue[][], k: number): CellArray | SpreadsheetError {
   if (columns.some((known) => known.some((cell) => typeof cell !== "number"))) return VALUE_ERROR;
   if (knnTooLarge(rows, width)) return NUM_ERROR;
   const numbers = numericRows(rows, width);
-  const orderOf = latestDonorOrder(numbers);
+  const orderOf = latestDonorOrder(unitRows(numbers));
   const means = columns.map((known) => (known.length > 0 ? exactMean(known.filter((cell) => typeof cell === "number")) : Number.NaN));
   return filled(
     rows,
