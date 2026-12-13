@@ -12,6 +12,8 @@ import { valuesOf } from "./formulaColumns.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { expectTablesCover, isClose, referenceTables, rowsOf } from "./scipyReference.ts";
 import { studentizedRangeUpper } from "../../src/engine/functions/studentized-range-math.ts";
+import { conover, dunn } from "../../src/engine/functions/rank-posthoc-math.ts";
+import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -126,7 +128,7 @@ describe("the argument and error rules", () => {
         name,
       ),
     );
-    assert.equal(answer("=NEMENYI.TEST(A1:A1,B1:B1)", [[1], [2]]), "#DIV/0!");
+    assert.equal(answer("=NEMENYI.TEST(A1:A1,B1:B1)", [[], []]), "#DIV/0!");
   });
 
   it("answers #DIV/0! for a Games-Howell pair with no variance in either group, and the pairs that have some", () => {
@@ -146,6 +148,30 @@ describe("the argument and error rules", () => {
       [1e200, 2e200],
     ])[1];
     assert.ok(isClose(row?.[6], -2 * Math.SQRT2, 1e-12) && isClose(row?.[7], 2, 1e-12), JSON.stringify(row));
+  });
+
+  it("keeps a group's spread beside a group far larger, and its mean through a sum that rounds", () => {
+    const huge = table("=GAMESHOWELL.TEST(A1:A2,B1:B2)", [
+      [1e200, 1e200],
+      [0, 2],
+    ])[1];
+    assert.ok(isClose(huge?.[5], 1, 1e-12) && isClose(huge?.[6], 1e200, 1e-12) && isClose(huge?.[7], 1, 1e-12), JSON.stringify(huge));
+    const large = table("=GAMESHOWELL.TEST(A1:A2,B1:B2)", [
+      [1e100, 1e100],
+      [0, 2],
+    ])[1];
+    assert.ok(isClose(large?.[7], 1, 1e-12), JSON.stringify(large));
+    const near = [...Array.from({ length: 9 }, () => 1e15 + 1), ...Array.from({ length: 9 }, () => 1e15 - 1)];
+    // Deviations of ±1 about 1e15: se = √((18/17)/18) = √(1/17). pingouin loses digits of it at this size.
+    const nearRow = table("=GAMESHOWELL.TEST(A1:A18,B1:B2)", [near, [1e15, 1e15]])[1];
+    assert.deepEqual(nearRow?.slice(2, 5), [1e15, 1e15, 0]);
+    assert.ok(isClose(nearRow?.[5], Math.sqrt(1 / 17), 1e-12), JSON.stringify(nearRow));
+  });
+
+  it("decides every value tied by comparing ranks, not by a spread rounding leaves above 0", () => {
+    const tied = Array.from({ length: 131075 }, () => 7);
+    assert.equal(dunn([tied, tied], null), DIV_ZERO_ERROR);
+    assert.equal(conover([tied, tied], null), DIV_ZERO_ERROR);
   });
 
   it("gives Conover's t as #NUM! and p as 0 where no rank varies within its group, #DIV/0! where two groups then share a mean rank", () => {

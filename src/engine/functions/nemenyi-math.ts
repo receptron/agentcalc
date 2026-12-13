@@ -12,7 +12,7 @@ import { rangeUpperTail } from "./studentized-range-math";
 import { pairsOf } from "./tukey-hsd-math";
 
 const MIN_TREATMENTS = 2;
-const MIN_BLOCKS = 2;
+const MIN_BLOCKS = 1;
 // The variance of a difference of two mean ranks among k treatments over n blocks is k(k + 1)/(6n).
 const MEAN_RANK_VARIANCE_DIVISOR = 6;
 const NEMENYI_HEADER: CellValue[] = ["group1", "group2", "diff", "q", "pval"];
@@ -25,7 +25,7 @@ function meanRanks(blocks: readonly number[][], k: number): number[] {
 
 /** NEMENYI.TEST: a header, then one row per pair of treatments: the mean rank of i less j's, q =
  *  √2·|diff| / √(k(k + 1)/(6n)), the studentized range statistic, and its upper tail. Fewer than two
- *  treatments or two blocks: #DIV/0!. */
+ *  treatments or no block: #DIV/0!. One block is answered, as scikit-posthocs answers it. */
 export function nemenyi(blocks: number[][]): CellValue[][] | SpreadsheetError {
   const [n, k] = [blocks.length, blocks[0]?.length ?? 0];
   if (k < MIN_TREATMENTS || n < MIN_BLOCKS) return DIV_ZERO_ERROR;

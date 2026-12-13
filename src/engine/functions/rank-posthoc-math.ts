@@ -58,6 +58,10 @@ function pairTable(header: CellValue[], statistics: PairStatistic[], pValues: nu
   return [header, ...statistics.map(({ pair: [i, j], diff, statistic }, index) => [i + 1, j + 1, diff, statistic, adjusted[index] ?? 0])];
 }
 
+/** Every rank the same: each of a group's ranks equals its first. Compared, not inferred from a spread that
+ *  rounding can leave above 0. */
+const isConstant = (ranks: readonly number[]): boolean => ranks.every((rank) => rank === ranks[0]);
+
 const tooFew = (samples: readonly number[][]): boolean => samples.length < MIN_GROUPS || samples.some((group) => group.length === 0);
 
 /** DUNN.TEST: z = (R̄ᵢ − R̄ⱼ) / √((n(n + 1)/12 − Σ(t³ − t)/(12(n − 1))) · (1/nᵢ + 1/nⱼ)), two-sided
@@ -66,6 +70,7 @@ export function dunn(samples: number[][], method: AdjustMethod | null): CellValu
   if (tooFew(samples)) return DIV_ZERO_ERROR;
   const ranked = pooledRanks(samples);
   const { n, ties } = ranked;
+  if (isConstant(ranked.groups.flat())) return DIV_ZERO_ERROR;
   const scale = (n * (n + 1)) / RANK_VARIANCE_DIVISOR - ties / (RANK_VARIANCE_DIVISOR * (n - 1));
   if (!(scale > 0)) return DIV_ZERO_ERROR;
   const statistics = pairStatistics(ranked, scale);
@@ -80,6 +85,7 @@ export function dunn(samples: number[][], method: AdjustMethod | null): CellValu
 /** Conover's S²·(n − 1 − H/C)/(n − k), C being the tie correction: the ranks' spread within their groups over
  *  n − k, which it equals, summed directly so that no spread is exactly 0 rather than what cancellation leaves. */
 function conoverScale({ groups, n, k }: PooledRanks): number {
+  if (groups.every(isConstant)) return 0;
   const within = groups.map((group) => {
     const mean = meanOf(group);
     return total(group.map((rank) => (rank - mean) ** 2));
@@ -100,6 +106,7 @@ export function conover(samples: number[][], method: AdjustMethod | null): CellV
   if (tooFew(samples)) return DIV_ZERO_ERROR;
   const ranked = pooledRanks(samples);
   if (ranked.n <= ranked.k) return DIV_ZERO_ERROR;
+  if (isConstant(ranked.groups.flat())) return DIV_ZERO_ERROR;
   const scale = conoverScale(ranked);
   const statistics = pairStatistics(ranked, scale);
   if (scale === 0) return withoutSpread(statistics);

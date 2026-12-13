@@ -3018,7 +3018,10 @@
     {
       "formula": "=NEMENYI.TEST(A1:A1,B1:B1)",
       "columns": [[3.0], [1.0]],
-      "values": [["#DIV/0!"]]
+      "values": [
+        ["group1", "group2", "diff", "q", "pval"],
+        ["1.0", "2.0", "1.0", "1.4142135623730951", "0.31731050786291404"]
+      ]
     },
     {
       "formula": "=NEMENYI.TEST(A1:A2,B1:B2)",

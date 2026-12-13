@@ -15,7 +15,7 @@ matrix whose rows are blocks; its q is √2 times the library's statistic, whose
 
 An empty group, a Games-Howell group of fewer than two values, every value tied (Dunn, Conover), Conover
 with no more values than groups or with two groups sharing a mean rank and no rank varying within its group,
-and fewer than two blocks are #DIV/0!, each checked to be where the library answers nan or raises; a
+are #DIV/0!, each checked to be where the library answers nan or raises; a
 Games-Howell pair whose groups both never vary has #DIV/0! for T, df and pval, pingouin's nan. With no rank
 varying within its group and every mean rank distinct, Conover's t is #NUM! and its p 0, the library's p
 checked below 1e-15.
@@ -68,11 +68,16 @@ def add(formula, columns, values):
 
 
 def games_howell(groups):
-    if len(groups) < 2 or any(len(g) < 2 for g in groups):
+    # An empty group, or fewer than two, is the engine's own refusal (as ANOVA.TEST's); pingouin would drop it.
+    if len(groups) < 2 or any(len(g) == 0 for g in groups):
         return [[DIV_ZERO]]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         result = pg.pairwise_gameshowell(data=long_frame(groups), dv="y", between="g")
+    if any(len(g) < 2 for g in groups):
+        single = [index for index, (i, j) in enumerate(pairs(len(groups))) if len(groups[i]) < 2 or len(groups[j]) < 2]
+        assert all(math.isnan(result.iloc[index]["pval"]) for index in single), groups
+        return [[DIV_ZERO]]
     rows = [["A", "B", "mean_A", "mean_B", "diff", "se", "T", "df", "pval"]]
     for index, (i, j) in enumerate(pairs(len(groups))):
         row = result.iloc[index]
@@ -161,8 +166,6 @@ def rank_table(groups, header, statistics, library, adjust):
 
 def nemenyi(blocks):
     n, k = len(blocks), len(blocks[0])
-    if n < 2 or k < 2:
-        return [[DIV_ZERO]]
     matrix = sp.posthoc_nemenyi_friedman(np.array(blocks, dtype=float)).to_numpy()
     means = stats.rankdata(np.array(blocks, dtype=float), axis=1).mean(axis=0)
     spread = math.sqrt(k * (k + 1) / (6 * n))
@@ -170,7 +173,7 @@ def nemenyi(blocks):
     for i, j in pairs(k):
         diff = means[i] - means[j]
         q = math.sqrt(2) * abs(diff) / spread
-        assert math.isclose(stats.studentized_range.sf(q, k, np.inf), matrix[i, j], rel_tol=1e-9, abs_tol=1e-300)
+        assert math.isclose(stats.studentized_range.sf(q, k, np.inf), matrix[i, j], rel_tol=1e-9, abs_tol=1e-300), (blocks, q, stats.studentized_range.sf(q, k, np.inf), matrix[i, j])
         rows.append([num(i + 1), num(j + 1), num(diff), num(q), num(matrix[i, j])])
     return rows
 
