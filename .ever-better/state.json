@@ -2,15 +2,15 @@
   "version": 1,
   "tool": "ever-better",
   "phase": "drain",
-  "updatedAt": "2026-12-13T14:21:44.631Z",
+  "updatedAt": "2026-12-13T19:10:52.643Z",
   "frozenAt": "2026-12-13T11:28:45.014Z",
   "diagnosedAt": null,
   "diagnosedCommit": null,
   "diagnosis": null,
   "rules": {
     "max-lines-per-function": {
-      "baseline": 142,
-      "current": 142,
+      "baseline": 6,
+      "current": 6,
       "status": "draining"
     },
     "complexity": {
@@ -130,6 +130,13 @@
       "rule": "@typescript-eslint/no-misused-promises",
       "commit": "c6a0d3be3fbc321a924cb6fb7e692cf198ccc789",
       "at": "2026-12-13T14:21:44.627Z"
+    },
+    {
+      "kind": "drained",
+      "text": "136 of 142, all in tests: describe-local declarations hoisted, long describes split into same-titled ones by an AST script; 3,825 test names and outcomes identical. The 6 left are src/engine closures",
+      "rule": "max-lines-per-function",
+      "commit": "0520515619cb42f27a4bee46c176285c4d3c326d",
+      "at": "2026-12-13T19:10:52.641Z"
     }
   ]
 }

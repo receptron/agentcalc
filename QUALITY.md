@@ -8,7 +8,7 @@ Maintained by [ever-better](https://github.com/isamu/ever-better). Numbers are r
 
 - Phase: **drain**
 - Frozen: 2026-12-13T11:28:45.014Z
-- Open violations: **143**
+- Open violations: **7**
 - Rules improved since the ceiling: **0**
 - Everything is at or below its ceiling.
 
@@ -19,9 +19,9 @@ Top to bottom. An unattended run works this list and nothing else.
 - [ ] **P0 diagnose** — not yet run
 - [ ] **P1 bootstrap** — nothing missing
 - [x] **P2 freeze** — frozen 2026-12-13T11:28:45.014Z
-- [ ] **P3 drain** — 143 violations across 2 rules
+- [ ] **P3 drain** — 7 violations across 2 rules
   - [ ] `complexity` — 1 left
-  - [ ] `max-lines-per-function` — 142 left
+  - [ ] `max-lines-per-function` — 6 left
 - [ ] **P4 tighten** — add the next rule tier, then freeze and drain again
 - [ ] **P5 duplication and dead code** — report-only scans; extraction is judgment, not a threshold
 
@@ -38,7 +38,7 @@ Ceiling is the count at the last freeze. It may fall and must never rise.
 
 | Rule | Ceiling | Now | Change | Status |
 | --- | ---: | ---: | ---: | --- |
-| `max-lines-per-function` | 142 | 142 | 0 | draining |
+| `max-lines-per-function` | 6 | 6 | 0 | draining |
 | `complexity` | 1 | 1 | 0 | draining |
 
 ## Other counters
@@ -55,6 +55,7 @@ Nothing outstanding.
 
 | Date | Commit | Kind | Rule | What |
 | --- | --- | --- | --- | --- |
+| 2026-12-13 | 05205156 | drained | max-lines-per-function | 136 of 142, all in tests: describe-local declarations hoisted, long describes split into same-titled ones by an AST script; 3,825 test names and outcomes identical. The 6 left are src/engine closures |
 | 2026-12-13 | c6a0d3be | drained | @typescript-eslint/no-misused-promises | 72 violations in 52 test files, all forEach arrows returning it()/describe(); block bodies by an AST script; 3,016 tests / 185 suites before and after |
 | 2026-12-13 | 5e202975 | drained | @typescript-eslint/no-base-to-string | 23 violations, all in tests: String(result) vs an error code became errorCodeOf(result), messages use util.inspect, spectral argText throws on an unwritable fixture argument |
 | 2026-12-13 | 7abcaf01 | deferred | complexity | evaluateNamed in src/engine/evaluator.ts is complexity 89; splitting it is its own design task |
