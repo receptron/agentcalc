@@ -8,6 +8,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { inspect } from "node:util";
 import { tiedHalf } from "../../src/engine/functions/cauchy-fit-math.ts";
 import { fitDistribution, logLikelihood, testAgainst } from "../../src/engine/functions/distribution-fit-math.ts";
 import { FIT_FAMILIES, parametersOf, standardFamily, type FamilyParameters, type FitFamily } from "../../src/engine/functions/distribution-fit-families.ts";
@@ -282,7 +283,7 @@ describe("cauchy with half or more of the values tied", () => {
 
   const expectScipy = (loc: number | null, expected: typeof SCIPY_FREE) => {
     const fit = fitDistribution(oneFewer, "cauchy", loc);
-    assert.ok("parameters" in fit, String(fit));
+    assert.ok("parameters" in fit, inspect(fit));
     const { loc: fittedLoc, scale } = fit.parameters;
     assert.ok(Math.abs(fittedLoc - expected.loc) <= SCIPY_SIMPLEX * expected.scale, `loc ${fittedLoc}`);
     assert.ok(Math.abs(scale - expected.scale) <= SCIPY_SIMPLEX * expected.scale, `scale ${scale}`);
@@ -299,7 +300,7 @@ describe("cauchy with half or more of the values tied", () => {
     // scipy 1.18.1: cauchy.fit([0, 0, 1, 1]) = (0.5, 0.5); every point of that circle has this loglik.
     const CIRCLE_LOGLIK = -4.5789195433976;
     const fit = fitDistribution([0, 0, 1, 1], "cauchy", null);
-    assert.ok("parameters" in fit, String(fit));
+    assert.ok("parameters" in fit, inspect(fit));
     assert.ok(fit.logLikelihood >= CIRCLE_LOGLIK - 1e-12 * Math.abs(CIRCLE_LOGLIK), `loglik ${fit.logLikelihood}`);
     assert.equal(fitDistribution([0, 0, 1, 1], "cauchy", 0), NUM_ERROR);
   });
@@ -359,7 +360,7 @@ describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
     // DIST_FIT_SEED=120993 drew a sample like this: a gap near 1/π puts the fitted loglik near 0.
     const sample = [1.6, 1.2816200043183743];
     const fit = fitDistribution(sample, "cauchy", null);
-    assert.ok("parameters" in fit, String(fit));
+    assert.ok("parameters" in fit, inspect(fit));
     const rises = nudged("cauchy", fit.parameters).map((moved) => logLikelihood("cauchy", moved, sample) - fit.logLikelihood);
     assert.ok(rises.some((rise) => rise > ROUND_OFF * Math.abs(fit.logLikelihood)));
     assert.ok(rises.every((rise) => rise <= roundOffOf(fit.logLikelihood, sample.length)));
