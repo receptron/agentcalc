@@ -1,0 +1,23 @@
+{
+  "$schema": "https://typedoc.org/schema.json",
+  "name": "agentcalc",
+  "entryPoints": ["src/engine/publicApi.ts", "src/engine/publicCustomFunctions.ts"],
+  "tsconfig": "tsconfig.json",
+  "out": "api-docs",
+  "readme": "README.md",
+  "excludePrivate": true,
+  "excludeInternal": true,
+  "treatWarningsAsErrors": true,
+  "validation": {
+    "notExported": true,
+    "notDocumented": true,
+    "invalidLink": true,
+    "rewrittenLink": true,
+    "unusedMergeModuleWith": true
+  },
+  "intentionallyNotExported": ["DATE_GROUPS", "PIVOT_FUNCTIONS", "SHOW_VALUES_AS", "SPARKLINE_CHART_TYPES", "SPARKLINE_COLOR_KEYS", "SPARKLINE_NUMBER_KEYS"],
+  "navigationLinks": {
+    "GitHub": "https://github.com/receptron/agentcalc",
+    "npm": "https://www.npmjs.com/package/agentcalc"
+  }
+}
