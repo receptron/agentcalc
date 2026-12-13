@@ -9,7 +9,7 @@ import { snappedWhole } from "../digitCount";
 import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 
 /** The integer part at Excel's 15 significant digits, as TRUNC takes it: 1.999999999999999 is 2. */
-const wholePart = (value: number): number => Math.trunc(atExcelPrecision(value));
+export const wholePart = (value: number): number => Math.trunc(atExcelPrecision(value));
 
 // The largest n whose n! is a finite double, as in Excel.
 const MAX_FACTORIAL_ARG = 170;
