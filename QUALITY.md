@@ -8,7 +8,7 @@ Maintained by [ever-better](https://github.com/isamu/ever-better). Numbers are r
 
 - Phase: **drain**
 - Frozen: 2026-12-13T11:28:45.014Z
-- Open violations: **249**
+- Open violations: **246**
 - Rules improved since the ceiling: **0**
 - Everything is at or below its ceiling.
 
@@ -19,12 +19,12 @@ Top to bottom. An unattended run works this list and nothing else.
 - [ ] **P0 diagnose** — not yet run
 - [ ] **P1 bootstrap** — nothing missing
 - [x] **P2 freeze** — frozen 2026-12-13T11:28:45.014Z
-- [ ] **P3 drain** — 249 violations across 8 rules
-  - [ ] `@typescript-eslint/no-floating-promises` — 1 left
+- [ ] **P3 drain** — 246 violations across 6 rules
   - [ ] `max-depth` — 2 left
-  - [ ] `@typescript-eslint/consistent-type-definitions` — 2 left
   - [ ] `max-params` — 3 left
   - [ ] `complexity` — 4 left
+  - [ ] `@typescript-eslint/no-base-to-string` — 23 left
+  - [ ] `@typescript-eslint/no-misused-promises` — 72 left
 - [ ] **P4 tighten** — add the next rule tier, then freeze and drain again
 - [ ] **P5 duplication and dead code** — report-only scans; extraction is judgment, not a threshold
 
@@ -46,8 +46,6 @@ Ceiling is the count at the last freeze. It may fall and must never rise.
 | `complexity` | 4 | 4 | 0 | draining |
 | `max-params` | 3 | 3 | 0 | draining |
 | `max-depth` | 2 | 2 | 0 | draining |
-| `@typescript-eslint/consistent-type-definitions` | 2 | 2 | 0 | draining |
-| `@typescript-eslint/no-floating-promises` | 1 | 1 | 0 | draining |
 
 ## Other counters
 
@@ -63,6 +61,8 @@ Nothing outstanding.
 
 | Date | Commit | Kind | Rule | What |
 | --- | --- | --- | --- | --- |
+| 2026-12-13 | 4e707b68 | drained | @typescript-eslint/consistent-type-definitions | 2 violations, both object shapes in tests; eslint --fix; emitted JS identical |
+| 2026-12-13 | 922a9558 | drained | @typescript-eslint/no-floating-promises | 1 violation; describeRecordedCases returned describe()'s promise to a top-level caller that dropped it — now returns void, no behaviour change |
 | 2026-12-13 | 8ffb0805 | deferred |  | noUncheckedIndexedAccess (54 type errors) and exactOptionalPropertyTypes (17) left off; each is a task, enable one at a time |
 | 2026-12-13 | 8ffb0805 | note |  | Not taken from bootstrap: sonarjs/security/prettier ESLint plugins (installed but never wired into the existing config), codex-review workflow (GitHub-side review bots are not used here), dependabot |
 | 2026-12-13 | 8ffb0805 | note | @typescript-eslint/no-floating-promises | node:test describe/it marked safe (allowForKnownSafeCalls): 10201 of 10449 frozen violations were the runner's own promises, not bugs; baseline 249 |

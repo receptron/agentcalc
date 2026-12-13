@@ -14,7 +14,7 @@ export { prefersDayFirst } from "./date-locale";
 export { formatNumber } from "./formatter";
 export { indexToColumn } from "./parser";
 export { parseSingleCellRef, type CellCoord } from "./formulaRefs";
-export { registeredFunctionsByCategory, isRegisteredFunction } from "./functionList";
+export { describeFunction, registeredFunctionsByCategory, isRegisteredFunction, type FunctionDescription } from "./functionList";
 export { SPREADSHEET_ERRORS, errorCodeOf, isSpreadsheetErrorValue, type SpreadsheetError, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 export type { BlankElement } from "./blankElementClass";
 export type { FormulaToken, FormulaTokenKind } from "./formulaTokens";
