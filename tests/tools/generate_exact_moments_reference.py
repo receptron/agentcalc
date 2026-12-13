@@ -2,26 +2,29 @@
 # requires-python = ">=3.11"
 # dependencies = []
 # ///
-"""Reference means and standard errors for exactMoments.ts, from Python's exact rationals.
+"""Reference means and standard errors for exactMoments.ts and exactRational.ts, from Python's exact
+rationals and decimals.
 
 Each double is read as a fractions.Fraction, so the mean is float(Σv / n), which Python rounds once to the
-nearest double (ties to even, subnormal answers included), and the standard error of the mean is
-√((nΣv² − (Σv)²) / (n²(n − 1))), taken to far more than a double's bits with math.isqrt and written as a
-mantissa in [1, 2) and a binary exponent, so that an error below the smallest number is still compared.
+nearest double (ties to even, subnormal answers included). The standard error of the mean,
+√((nΣv² − (Σv)²) / (n²(n − 1))), is the decimal square root at 1200 digits, enough to hold any double, so
+a root halfway between two subnormal numbers stays halfway; float() rounds it to the nearest double as
+strtod does, and an error below half the smallest number is 0.
 
 Writes tests/engine/fixtures/exact-moments-reference.json, which tests/engine/test_exactMoments.ts reads.
 Regenerate with:  uv run tests/tools/generate_exact_moments_reference.py
 """
 
+import decimal
 import json
-import math
 import random
+from decimal import Decimal
 from fractions import Fraction
 from pathlib import Path
 
 SEED = 1725
 RANDOM_SETS = 120
-ROOT_BITS = 2400
+DIGITS = 1200
 TINY = 5e-324
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "exact-moments-reference.json"
 
@@ -59,30 +62,19 @@ def random_set(rng: random.Random) -> list[float]:
     return [rng.randint(-50, 50) * TINY for _ in range(size)]
 
 
-def mantissa_and_exponent(value: Fraction) -> tuple[float, int]:
-    """value = mantissa × 2^exponent with mantissa in [1, 2), for a positive value."""
-    exponent = value.numerator.bit_length() - value.denominator.bit_length()
-    if value < Fraction(2) ** exponent:
-        exponent -= 1
-    return float(value / Fraction(2) ** exponent), exponent
-
-
 def moments(values: list[float]) -> dict:
     exact = [Fraction(v) for v in values]
     n = len(exact)
     total = sum(exact)
     spread = (n * sum(v * v for v in exact) - total * total) / (n * n * (n - 1))
     case = {"values": [repr(v) for v in values], "mean": repr(float(total / n))}
-    if spread == 0:
-        case["error"] = None
-        return case
-    root = Fraction(math.isqrt(spread.numerator * 2 ** (2 * ROOT_BITS) // spread.denominator), 2**ROOT_BITS)
-    mantissa, exponent = mantissa_and_exponent(root)
-    case["error"] = {"mantissa": repr(mantissa), "exponent": exponent}
+    root = (Decimal(spread.numerator) / Decimal(spread.denominator)).sqrt()
+    case["error"] = repr(float(root))
     return case
 
 
 def main() -> None:
+    decimal.setcontext(decimal.Context(prec=DIGITS, Emin=-decimal.MAX_EMAX, Emax=decimal.MAX_EMAX))
     rng = random.Random(SEED)
     sets = SPECIAL + [random_set(rng) for _ in range(RANDOM_SETS)]
     OUT.write_text(json.dumps([moments(values) for values in sets], indent=1) + "\n")

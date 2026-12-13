@@ -275,6 +275,12 @@ describe("Games-Howell at the edges of the number range", () => {
       [2 ** -52, 2 ** -52],
     ])[1];
     assert.equal(tinyT?.[6], -m);
+    // se² = MAX² + 2^1996 is past the largest number's rounding boundary: se #NUM!, T 0, p 1.
+    const pastLargest = table("=GAMESHOWELL.TEST(A1:A2,B1:B2)", [
+      [Number.MAX_VALUE, -Number.MAX_VALUE],
+      [2 ** 998, -(2 ** 998)],
+    ])[1];
+    assert.deepEqual([pastLargest?.[5], pastLargest?.[6], pastLargest?.[8]], ["#NUM!", 0, 1]);
   });
 });
 

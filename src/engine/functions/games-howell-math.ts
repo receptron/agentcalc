@@ -2,87 +2,57 @@
  * GAMESHOWELL.TEST's rule: the Games-Howell test of every pair of groups, which drops ANOVA's equal
  * variances, laid out as pingouin's pairwise_gameshowell: each pair's means, their difference, its
  * standard error from the unpooled variances, T, Welch's degrees of freedom and the p value from the
- * studentized range distribution at √2·|T|. Pure.
+ * studentized range distribution at √2·|T|. Every cell but the p value is worked out exactly (exactMoments.ts)
+ * and rounded once. Pure.
  */
 
 import { DIV_ZERO_ERROR, NUM_ERROR, finiteOrNum, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { exactMoments, type ExactMoments } from "./exactMoments";
-import { timesPowerOfTwo } from "./scaledNumber";
+import { exactMoments, unitsRoot, unitsValue, type ExactMoments } from "./exactMoments";
+import { nearestOf, nearestRootOf, over, plus, ratio, times, type Rational } from "./exactRational";
 import { studentizedRangeUpperAtRootTwo } from "./studentized-range-math";
 import { pairsOf } from "./tukey-hsd-math";
 
 const MIN_GROUPS = 2;
 const GAMES_HOWELL_HEADER: CellValue[] = ["A", "B", "mean_A", "mean_B", "diff", "se", "T", "df", "pval"];
 
-/** One group's count, its mean, and the standard error of that mean as scaledError × 2^exponent, kept
- *  apart so that an error below the smallest number still divides. */
-interface GroupStatistics extends ExactMoments {
-  count: number;
+/** The exact difference of two means, in units. */
+const meanDifference = (first: ExactMoments, second: ExactMoments): Rational => plus(first.mean, times(ratio(-1n, 1n), second.mean));
+
+/** Welch's degrees of freedom, (V1 + V2)² / (V1²/(n1 − 1) + V2²/(n2 − 1)), exactly. */
+function welchDegrees(first: ExactMoments, second: ExactMoments, variance: Rational): Rational {
+  const share = (group: ExactMoments): Rational => over(times(group.meanVariance, group.meanVariance), ratio(group.count - 1n, 1n));
+  return over(times(variance, variance), plus(share(first), share(second)));
 }
 
-/** From exact sums of the values and their squares (exactMoments.ts): the mean is the double nearest the
- *  exact mean, and a group of one value repeated has no error. */
-const groupStatistics = (values: readonly number[]): GroupStatistics => ({ count: values.length, ...exactMoments(values) });
+/** |T| = |D| / √V, as the double nearest √(D² / V). */
+const statisticSize = (difference: Rational, variance: Rational): number => nearestRootOf(over(times(difference, difference), variance), 0);
 
-/** A group's error × 2^−exponent: 0 for no error, whatever the exponent. */
-const errorAt = (group: GroupStatistics, exponent: number): number =>
-  group.scaledError === 0 ? 0 : timesPowerOfTwo(group.scaledError, group.exponent - exponent);
-
-/** Welch's degrees of freedom from the two standard errors at one scale, each divided by the larger. */
-function welchDegrees(first: GroupStatistics, second: GroupStatistics, exponent: number): number {
-  const [a, b] = [errorAt(first, exponent), errorAt(second, exponent)];
-  const larger = Math.max(a, b);
-  const [w1, w2] = [(a / larger) ** 2, (b / larger) ** 2];
-  return (w1 + w2) ** 2 / (w1 ** 2 / (first.count - 1) + w2 ** 2 / (second.count - 1));
-}
-
-/** The exponent of the larger error, which the pair is worked at; 0 when neither group has one. */
-function pairExponent(first: GroupStatistics, second: GroupStatistics): number {
-  const exponents = [first, second].filter((group) => group.scaledError > 0).map((group) => group.exponent);
-  return exponents.length > 0 ? Math.max(...exponents) : 0;
-}
-
-/** value × 2^shift / divisor: value brought exactly to [1, 2) and divided there, the combined power applied
- *  last, so that neither a scaled value past the largest number nor one below the smallest is formed. */
-function quotientAtScale(value: number, divisor: number, shift: number): number {
-  if (value === 0) return 0;
-  const own = Math.floor(Math.log2(Math.abs(value)));
-  return timesPowerOfTwo(timesPowerOfTwo(value, -own) / divisor, own + shift);
-}
-
-/** T = difference / (scaledSe × 2^exponent); a difference past the largest number from the halves of the means. */
-function statistic(first: GroupStatistics, second: GroupStatistics, scaledSe: number, exponent: number): number {
-  const difference = first.mean - second.mean;
-  if (Number.isFinite(difference)) return quotientAtScale(difference, scaledSe, -exponent);
-  return quotientAtScale(first.mean / 2 - second.mean / 2, scaledSe, 1 - exponent);
-}
-
-/** diff, se, T, df and pval of one pair, at the scale of the larger error; a difference or error past the
- *  largest number is #NUM! in its cell, and se is rounded only where shown. No error to divide by: #DIV/0!
- *  from T on. A T past the largest number is #NUM!, and its p 0. */
-function pairTest(first: GroupStatistics, second: GroupStatistics, groups: number): CellValue[] {
-  const exponent = pairExponent(first, second);
-  const scaledSe = Math.hypot(errorAt(first, exponent), errorAt(second, exponent));
-  const cells = [finiteOrNum(first.mean - second.mean), finiteOrNum(timesPowerOfTwo(scaledSe, exponent))];
-  if (!(scaledSe > 0)) return [...cells, DIV_ZERO_ERROR, DIV_ZERO_ERROR, DIV_ZERO_ERROR];
-  const t = statistic(first, second, scaledSe, exponent);
-  const df = welchDegrees(first, second, exponent);
-  if (!Number.isFinite(t)) return [...cells, NUM_ERROR, df, 0];
-  return [...cells, t, df, studentizedRangeUpperAtRootTwo(Math.abs(t), groups, df)];
+/** diff, se, T, df and pval of one pair, each from exact rationals and rounded once where shown: a
+ *  difference, error or T past the largest number is #NUM! in its cell. No error to divide by: #DIV/0!
+ *  from T on. T #NUM! has p 0. */
+function pairTest(first: ExactMoments, second: ExactMoments, groups: number): CellValue[] {
+  const [difference, variance] = [meanDifference(first, second), plus(first.meanVariance, second.meanVariance)];
+  const cells = [finiteOrNum(unitsValue(difference)), finiteOrNum(unitsRoot(variance))];
+  if (variance.numerator === 0n) return [...cells, DIV_ZERO_ERROR, DIV_ZERO_ERROR, DIV_ZERO_ERROR];
+  const size = statisticSize(difference, variance);
+  const df = nearestOf(welchDegrees(first, second, variance), 0);
+  if (!Number.isFinite(size)) return [...cells, NUM_ERROR, df, 0];
+  const t = difference.numerator < 0n ? -size : size;
+  return [...cells, t, df, studentizedRangeUpperAtRootTwo(size, groups, df)];
 }
 
 /** One row: groups i + 1 and j + 1, their means, then the pair's test. */
-function pairRow([i, j]: [number, number], groups: readonly GroupStatistics[]): CellValue[] {
+function pairRow([i, j]: [number, number], groups: readonly ExactMoments[]): CellValue[] {
   const [first, second] = [groups[i], groups[j]];
   if (first === undefined || second === undefined) return [];
-  return [i + 1, j + 1, first.mean, second.mean, ...pairTest(first, second, groups.length)];
+  return [i + 1, j + 1, unitsValue(first.mean), unitsValue(second.mean), ...pairTest(first, second, groups.length)];
 }
 
 /** GAMESHOWELL.TEST: a header, then one row per pair of groups. Fewer than two groups, or a group of
  *  fewer than two values: #DIV/0!. */
 export function gamesHowell(samples: number[][]): CellValue[][] | SpreadsheetError {
   if (samples.length < MIN_GROUPS || samples.some((group) => group.length < 2)) return DIV_ZERO_ERROR;
-  const groups = samples.map(groupStatistics);
+  const groups = samples.map(exactMoments);
   return [GAMES_HOWELL_HEADER, ...pairsOf(groups.length).map((pair) => pairRow(pair, groups))];
 }
