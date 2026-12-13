@@ -15,12 +15,16 @@ export const changelogSection = (changelog: string, version: string): string | n
   return body === "" ? null : body;
 };
 
-/** A ChangeLog section's relative links pointed at the tag, so they still resolve from the release page. */
-export const linksAtTag = (section: string, repositoryUrl: string, tag: string): string =>
-  section.replace(
-    /\]\((?![a-z]+:|#|\/)([^)\s]+)((?:\s+"[^"]*")?)\)/g,
-    (_match, target: string, title: string) => `](${repositoryUrl}/blob/${tag}/docs/${target}${title})`,
-  );
+// An inline link's or image's target, and a reference definition's; the start of it, up to a space, `)` or `>`.
+const INLINE_TARGET = /\]\(\s*<?([^\s)>]*)/g;
+const REFERENCE_TARGET = /^ {0,3}\[[^\]]+\]:\s*<?([^\s>]*)/gm;
+const ABSOLUTE_OR_ANCHOR = /^(?:[a-z][a-z0-9+.-]*:|#)/i;
+
+/** The link targets a release page could not resolve: every one not written as an absolute URL or an anchor. Errs on the strict side. */
+export const relativeLinkTargets = (section: string): string[] =>
+  [...section.matchAll(INLINE_TARGET), ...section.matchAll(REFERENCE_TARGET)]
+    .map((match) => match[1] ?? "")
+    .filter((target) => !ABSOLUTE_OR_ANCHOR.test(target));
 
 /** The release notes: the version's ChangeLog section, then the npm link. */
 export const releaseNotes = (section: string, packageName: string, version: string): string =>

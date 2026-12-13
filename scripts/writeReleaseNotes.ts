@@ -3,10 +3,9 @@
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { changelogSection, linksAtTag, releaseNotes } from "./releaseNotes.ts";
+import { changelogSection, relativeLinkTargets, releaseNotes } from "./releaseNotes.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
-const REPOSITORY_URL = "https://github.com/receptron/agentcalc";
 const CHANGELOG = path.join(ROOT, "docs", "ChangeLog.md");
 
 function fail(message: string): never {
@@ -22,4 +21,9 @@ const manifest: unknown = JSON.parse(readFileSync(path.join(ROOT, "package.json"
 if (!isManifest(manifest)) fail("package.json has no name or version");
 if (tag !== `v${manifest.version}`) fail(`tag ${tag} does not match package.json's version: expected v${manifest.version}`);
 const section = changelogSection(readFileSync(CHANGELOG, "utf8"), manifest.version) ?? fail(`${CHANGELOG} has no "## ${manifest.version}" section`);
-process.stdout.write(releaseNotes(linksAtTag(section, REPOSITORY_URL, tag), manifest.name, manifest.version));
+const relative = relativeLinkTargets(section);
+if (relative.length > 0)
+  fail(
+    `the ${manifest.version} section links ${relative.map((target) => `"${target}"`).join(", ")}: write each link as an absolute URL, which resolves on the release page too`,
+  );
+process.stdout.write(releaseNotes(section, manifest.name, manifest.version));

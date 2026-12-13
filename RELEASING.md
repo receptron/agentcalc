@@ -13,7 +13,8 @@ publish to npm.
    - A fix, including an answer brought closer to Excel's, is a patch.
 2. Set `version` in `package.json`.
 3. Add a `## X.Y.Z` section at the top of `docs/ChangeLog.md`. The release notes are this section, so write it
-   for the people who use the package. A relative link in it is pointed at the tag's `docs/` folder.
+   for the people who use the package. Write every link as an absolute URL: the release page cannot resolve a
+   relative one, so the release workflow fails on it.
 4. Open a PR, and merge it when CI is green.
 
 ## 2. Tag the merge commit

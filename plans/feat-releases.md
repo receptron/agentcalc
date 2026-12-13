@@ -22,10 +22,12 @@ agentcalc is published by hand. This makes each release traceable and checked, a
 ## Release notes
 
 - `scripts/releaseNotes.ts` is pure: a version's ChangeLog section (exact heading match, so `1.0.1` never reads
-  `1.0.10`), its relative links pointed at the tag's `docs/`, and the npm link appended.
+  `1.0.10`), copied word for word, with the npm link appended.
+- Links are not rewritten. Markdown has too many link forms to rewrite safely (titles, angle brackets, nested
+  parentheses, reference definitions). Instead, `relativeLinkTargets` lists every target that is not an absolute
+  URL or an anchor, erring on the strict side, and the release fails on any of them.
 - `scripts/writeReleaseNotes.ts` reads `package.json` and the ChangeLog, and prints the notes or fails.
-- Tested in `tests/build/test_releaseNotes.ts`, normal and abnormal inputs. The script's output for `v1.0.0` must
-  equal the notes on the hand-made 1.0.0 release.
+- Tested in `tests/build/test_releaseNotes.ts`, normal and abnormal inputs.
 
 ## RELEASING.md
 
@@ -50,8 +52,8 @@ clean checkout of the tag), and the plugin's exact pin bump.
 
 ## Verification
 
-- Unit tests for the notes; `writeReleaseNotes.ts v1.0.0` against the 1.0.0 release; a mismatched tag and a
-  missing section must fail.
+- Unit tests for the notes; the script end to end on a fixture ChangeLog; a mismatched tag, a missing section and
+  a relative link must fail.
 - actionlint on the workflow.
 - `npm pack --dry-run`, the consumer smoke test (`test:dist`), and the README snippets run against the tarball.
 - The usual checks: format, lint, typecheck, build, tests.

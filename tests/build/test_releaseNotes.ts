@@ -1,8 +1,8 @@
-// The release notes come from the ChangeLog: exactly the version's section, its links pinned to the tag.
+// The release notes come from the ChangeLog: exactly the version's section, refused when a link would not resolve on the release page.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { changelogSection, linksAtTag, releaseNotes } from "../../scripts/releaseNotes.ts";
+import { changelogSection, relativeLinkTargets, releaseNotes } from "../../scripts/releaseNotes.ts";
 
 const CHANGELOG = ["# ChangeLog", "", "## 1.1.0", "", "- New.", "", "## 1.0.10", "", "- Ten.", "", "## 1.0.1", "- One.", "", "## 1.0.0", "", "First."].join(
   "\n",
@@ -35,16 +35,28 @@ describe("changelogSection", () => {
   });
 });
 
-describe("linksAtTag", () => {
-  const URL = "https://github.com/o/r";
-  it("points a relative link at the docs folder as of the tag", () => {
-    assert.equal(linksAtTag("see [api](engine.api.md).", URL, "v1.0.0"), "see [api](https://github.com/o/r/blob/v1.0.0/docs/engine.api.md).");
+describe("relativeLinkTargets", () => {
+  it("lists inline, image, angle-bracket and reference targets that are not absolute", () => {
+    assert.deepEqual(relativeLinkTargets("see [api](engine.api.md)"), ["engine.api.md"]);
+    assert.deepEqual(relativeLinkTargets("![chart](img/a.png) and [x](<my file.md>)"), ["img/a.png", "my"]);
+    // A target with a parenthesis is reported up to it: enough to find the link, and the release still fails.
+    assert.deepEqual(relativeLinkTargets('[a](engine(v2).md "T") and [b](/abs)'), ["engine(v2", "/abs"]);
+    assert.deepEqual(relativeLinkTargets("[ref]: docs/engine.md\n  [ok]: https://x.y"), ["docs/engine.md"]);
+    assert.deepEqual(relativeLinkTargets("[empty]()"), [""]);
   });
-  it("keeps a link's title out of its target", () => {
-    assert.equal(linksAtTag('[api](engine.api.md "API")', URL, "v1.0.0"), '[api](https://github.com/o/r/blob/v1.0.0/docs/engine.api.md "API")');
-  });
-  it("leaves absolute links, anchors and root paths alone", () => {
-    for (const text of ["[a](https://x.y/z)", "[b](#top)", "[c](/abs)", "[d](mailto:a@b.c)", "no links"]) assert.equal(linksAtTag(text, URL, "v1.0.0"), text);
+  it("accepts absolute URLs of any scheme, anchors, and text without links", () => {
+    for (const text of [
+      "[a](https://x.y/z)",
+      "[b](#top)",
+      "[c](mailto:a@b.c)",
+      "[d]( HTTPS://X.Y )",
+      "[ref]: https://x.y",
+      "no links",
+      "",
+      "a [bracket] (paren)",
+    ]) {
+      assert.deepEqual(relativeLinkTargets(text), [], text);
+    }
   });
 });
 
