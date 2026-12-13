@@ -45,11 +45,11 @@ describe("standsAloneInConcat", () => {
 
 describe("isBlankCell", () => {
   it("counts every form of an empty cell", () => {
-    [null, undefined, "", "  ", {}, { v: null }, { v: "" }, { v: " " }].forEach((cell) => assert.equal(isBlankCell(cell), true, JSON.stringify(cell)));
+    [null, undefined, "", {}, { v: null }, { v: "" }].forEach((cell) => assert.equal(isBlankCell(cell), true, JSON.stringify(cell)));
   });
 
-  it("does not count a value, a formula or a calculated error", () => {
-    [0, false, "x", { v: 0 }, { v: false }, { v: "=A2" }, spreadsheetError("#DIV/0!")].forEach((cell) =>
+  it("does not count a value, a text of spaces, a formula or a calculated error", () => {
+    [0, false, "x", "  ", { v: 0 }, { v: false }, { v: " " }, { v: "=A2" }, spreadsheetError("#DIV/0!")].forEach((cell) =>
       assert.equal(isBlankCell(cell), false, JSON.stringify(cell)),
     );
   });
