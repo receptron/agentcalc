@@ -51,7 +51,7 @@ export interface PivotTable {
   functions: PivotFunction[];
   /** The report filters, shown above the table; empty when there are none. */
   filters: PivotFilter[];
-  /** Each row and column field's date group, in the order of `rows` and `columns`; absent when none is grouped. */
+  /** Each row field's date group, in the order of `rows`; absent when none is grouped. */
   rowGroups?: (DateGroup | null)[];
   /** Each column field's date group, in the order of `columns`; absent when none is grouped. */
   columnGroups?: (DateGroup | null)[];

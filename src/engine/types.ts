@@ -28,7 +28,7 @@ export type FormulaValue = CellValue | CellArray;
 export interface SpreadsheetCell {
   /** A number, text or logical value; text starting with `=` is a formula. */
   v: StoredCellValue;
-  /** An Excel number format code such as `$#,##0.00`. A number in the cell is answered as its formatted text, unless the code is `General` or `skipFormatting` is set. Text is formatted only by a code with a text section (`@`), e.g. `@" kg"`; logical values are not formatted. */
+  /** An Excel number format code such as `$#,##0.00`. The calculated sheet may answer the cell as its formatted text; the `skipFormatting` option ({@link SheetCalculateOptions}) keeps values. */
   f?: string;
 }
 
@@ -88,7 +88,7 @@ export interface SheetData {
 export interface CalculatedSheet {
   /** The sheet's name. */
   name: string;
-  /** Each cell's value, row by row: a formula's answer or the cell's own value. A number under a format code other than `General` is its formatted text, unless `skipFormatting` is set. */
+  /** The calculated cells, row by row. A cell with a format code may be answered as its formatted text; the `skipFormatting` option ({@link SheetCalculateOptions}) keeps values. */
   data: CellValue[][];
   /** Each formula cell, with its formula and its answer. */
   formulas: FormulaInfo[];
@@ -137,7 +137,7 @@ export interface CellRef {
 export interface FormulaInfo {
   /** Where the formula is. */
   cell: CellRef;
-  /** The formula as written, `=` included. */
+  /** The formula, `=` included. */
   formula: string;
   /** Always empty: the engine follows references as it reads them and does not record them. */
   dependencies: CellRef[];
@@ -149,7 +149,7 @@ export interface FormulaInfo {
 export interface CalculationError {
   /** Where the formula is. */
   cell: CellRef;
-  /** The formula as written. */
+  /** The formula. */
   formula: string;
   /** What went wrong, in words. */
   error: string;

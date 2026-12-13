@@ -6,7 +6,7 @@
   "out": "api-docs",
   "readme": "README.md",
   "excludePrivate": true,
-  "excludeInternal": true,
+  "excludeInternal": false,
   "treatWarningsAsErrors": true,
   "validation": {
     "notExported": true,
