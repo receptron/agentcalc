@@ -23,10 +23,37 @@ export interface PivotFilter {
   items: PivotItem[];
 }
 
-export const SHOW_VALUES_AS = ["percentOfGrandTotal", "percentOfColumnTotal", "percentOfRowTotal"] as const;
+export const SHOW_VALUES_AS = [
+  "percentOfGrandTotal",
+  "percentOfColumnTotal",
+  "percentOfRowTotal",
+  "runningTotalIn",
+  "differenceFrom",
+  "percentDifferenceFrom",
+] as const;
 
-/** How a value field shows its values: as a percentage of the grand, column or row total. */
+/** How a value field shows its values: as a percentage of the grand, column or row total, or against a base field. */
 export type ShowValuesAs = (typeof SHOW_VALUES_AS)[number];
+
+/** The Show Values As options that compare a cell with other items of a base field. */
+export const BASE_SHOW_VALUES_AS = ["runningTotalIn", "differenceFrom", "percentDifferenceFrom"] as const satisfies readonly ShowValuesAs[];
+
+/** A Show Values As that reads a base field. */
+export type BaseShowValuesAs = (typeof BASE_SHOW_VALUES_AS)[number];
+
+/** A Show Values As that divides by a total. */
+export type ShareShowValuesAs = Exclude<ShowValuesAs, BaseShowValuesAs>;
+
+/** The base items written in place of an item: the one before or after the cell's own. */
+export const RELATIVE_BASE_ITEMS = ["(previous)", "(next)"] as const;
+
+/** The base field of a value field shown against one, and its base item (absent for Running Total In). */
+export interface PivotBase {
+  /** A row or column field of the pivot, by name. */
+  field: string;
+  /** The item the difference is from: one of the field's items, `(previous)` or `(next)`. */
+  item?: PivotItem;
+}
 
 export const DATE_GROUPS = ["year", "quarter", "month"] as const;
 
@@ -57,4 +84,6 @@ export interface PivotTable {
   columnGroups?: (DateGroup | null)[];
   /** Each value field's Show Values As, in the order of `values`; absent when every one shows its value. */
   showAs?: (ShowValuesAs | null)[];
+  /** Each value field's base field and item, in the order of `values`; absent when no field is shown against one. */
+  bases?: (PivotBase | null)[];
 }
