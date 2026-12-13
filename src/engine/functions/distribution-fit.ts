@@ -52,7 +52,7 @@ functionRegistry.register({
   minArgs: 2,
   maxArgs: 4,
   category: "Statistical",
-  description: `scipy.stats' density ("pdf", the default), CDF ("cdf"), survival function ("sf") or quantile ("ppf") of dist, ${FAMILIES_TEXT}, at x. params are scipy's parameters in its order (the shape, if any, then loc and scale, which default to 0 and 1), or DIST.FIT's spill. A scale or shape that is not positive, or a quantile of p outside 0..1 or at an end the support does not reach, is #NUM!; x outside the support has density 0 (not an Excel function)`,
+  description: `scipy.stats' density ("pdf", the default), CDF ("cdf"), survival function ("sf") or quantile ("ppf") of dist, ${FAMILIES_TEXT}, at x. params are scipy's parameters in its order (the shapes, if any, then loc and scale, which default to 0 and 1), or DIST.FIT's spill; genextreme's c is scipy's, minus the usual GEV xi. A scale that is not positive, a shape scipy refuses, or a quantile of p outside 0..1 or at an end the support does not reach, is #NUM!; x outside the support has density 0 (not an Excel function)`,
   examples: ['DIST("gumbel_r", 3, {1, 2}, "cdf")', 'DIST("logistic", 0.99, DIST.FIT(A2:A200, "logistic"), "ppf")', 'DIST("gamma", A2, {2.5, 0, 3})'],
 });
 
@@ -62,7 +62,7 @@ functionRegistry.register({
     handler: distFitHandler,
     minArgs: 2,
     maxArgs: 3,
-    description: `The maximum-likelihood fit of the numbers in data to dist, ${FAMILIES_TEXT}, as scipy.stats' fit: spills scipy's parameters in its order (the shape s, a or c if any, then loc and scale), loglik (the sum of the log-density) and aic (2k - 2 loglik, k the parameters fitted). norm, cauchy, laplace, logistic, uniform, gumbel_r and gumbel_l fit loc and scale, or scale alone with loc given; the others hold loc at 0 or the loc given, as fit(data, floc=loc). Fewer than 2 numbers is #DIV/0!; a value at or below loc (below it for expon and uniform), values all equal, or a fit that does not converge is #NUM!; spills (not an Excel function)`,
+    description: `The maximum-likelihood fit of the numbers in data to dist, ${FAMILIES_TEXT}, as scipy.stats' fit: spills scipy's parameters in its order (the shapes if any, then loc and scale), loglik (the sum of the log-density) and aic (2k - 2 loglik, k the parameters fitted). norm, cauchy, laplace, logistic, uniform, gumbel_r, gumbel_l, t, triang, genextreme and truncnorm fit loc and scale, or scale alone with loc given; the others hold loc at 0 or the loc given, as fit(data, floc=loc). Fewer than 2 numbers is #DIV/0!; a value at or below loc (below it for expon and uniform), values all equal, or a fit that does not converge or has no maximum is #NUM!; spills (not an Excel function)`,
     examples: ['DIST.FIT(A2:A200, "gamma")', 'DIST.FIT(A2:A200, "norm")', 'DIST.FIT(A2:A200, "lognorm", -1)'],
   },
   {

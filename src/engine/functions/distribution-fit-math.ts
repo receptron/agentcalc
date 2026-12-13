@@ -9,7 +9,6 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetErr
 import {
   areValidParameters,
   cumulative,
-  hasShape,
   logDensity,
   parameterNames,
   parametersOf,
@@ -20,6 +19,7 @@ import {
 import { kolmogorovOneSample, type KsResult } from "./ks-one-sample-math";
 import { rootOfIncreasing } from "./increasingRoot";
 import { LOCATION_SCALE_FITTERS } from "./location-scale-fits";
+import { SHAPED_FITTERS } from "./shaped-fits";
 import { numpyMean, numpySum } from "./numpy-sum";
 import { digamma } from "./tinyShapeBeta";
 
@@ -31,7 +31,7 @@ const WEIBULL_START = 1;
 export interface Fit {
   family: FitFamily;
   parameters: FamilyParameters;
-  /** scipy's tuple: the shape, if any, then loc and scale. */
+  /** scipy's tuple: the shapes, if any, then loc and scale. */
   tuple: number[];
   logLikelihood: number;
   /** 2k − 2·loglik, k the parameters fitted (a fixed loc is not one). */
@@ -41,7 +41,7 @@ export interface Fit {
 /** norm.fit: the mean (or the loc given) and the root mean square deviation from it. */
 function normal(values: number[], loc: number | null): FamilyParameters {
   const centre = loc ?? numpyMean(values);
-  return { shape: Number.NaN, loc: centre, scale: Math.sqrt(numpyMean(values.map((x) => (x - centre) ** 2))) };
+  return { shapes: [], loc: centre, scale: Math.sqrt(numpyMean(values.map((x) => (x - centre) ** 2))) };
 }
 
 /** lognorm.fit(floc=loc): the logs' mean as log scale and their root mean square deviation as s; null with a value at or below loc. */
@@ -49,12 +49,12 @@ function lognormal(values: number[], loc: number): FamilyParameters | null {
   if (values.some((x) => x <= loc)) return null;
   const logs = values.map((x) => Math.log(x - loc));
   const scale = Math.exp(numpyMean(logs));
-  return { shape: Math.sqrt(numpyMean(logs.map((log) => (log - Math.log(scale)) ** 2))), loc, scale };
+  return { shapes: [Math.sqrt(numpyMean(logs.map((log) => (log - Math.log(scale)) ** 2)))], loc, scale };
 }
 
 /** expon.fit(floc=loc): the mean less loc; null with a value below loc. */
 const exponential = (values: number[], loc: number): FamilyParameters | null =>
-  values.some((x) => x < loc) ? null : { shape: Number.NaN, loc, scale: numpyMean(values) - loc };
+  values.some((x) => x < loc) ? null : { shapes: [], loc, scale: numpyMean(values) - loc };
 
 /** gamma.fit(floc=loc): a where log a − ψ(a) = log mean − mean log, from scipy's starting estimate; null with a value at or below loc. */
 function gammaFit(values: number[], loc: number): FamilyParameters | null {
@@ -64,7 +64,7 @@ function gammaFit(values: number[], loc: number): FamilyParameters | null {
   const gap = Math.log(mean) - numpyMean(shifted.map(Math.log));
   const estimate = (3 - gap + Math.sqrt((gap - 3) ** 2 + 24 * gap)) / (12 * gap);
   const shape = gap > 0 ? rootOfIncreasing((a) => gap - (Math.log(a) - digamma(a)), estimate) : null;
-  return shape === null ? null : { shape, loc, scale: mean / shape };
+  return shape === null ? null : { shapes: [shape], loc, scale: mean / shape };
 }
 
 /** Weibull's score in its shape c over logs of the values divided by the largest (the score does not
@@ -80,7 +80,7 @@ function weibull(values: number[], loc: number): FamilyParameters | null {
   const largest = values.reduce((most, x) => Math.max(most, x), -Infinity) - loc;
   const logs = values.map((x) => Math.log((x - loc) / largest));
   const shape = rootOfIncreasing(weibullScore(logs, numpyMean(logs)), WEIBULL_START);
-  return shape === null ? null : { shape, loc, scale: largest * numpyMean(logs.map((log) => Math.exp(shape * log))) ** (1 / shape) };
+  return shape === null ? null : { shapes: [shape], loc, scale: largest * numpyMean(logs.map((log) => Math.exp(shape * log))) ** (1 / shape) };
 }
 
 const FITTERS: Record<FitFamily, (values: number[], loc: number | null) => FamilyParameters | null> = {
@@ -90,6 +90,7 @@ const FITTERS: Record<FitFamily, (values: number[], loc: number | null) => Famil
   gamma: (values, loc) => gammaFit(values, loc ?? 0),
   weibull_min: (values, loc) => weibull(values, loc ?? 0),
   ...LOCATION_SCALE_FITTERS,
+  ...SHAPED_FITTERS,
 };
 
 /** numpy.sum of scipy's logpdf at the parameters. */
@@ -97,7 +98,7 @@ export const logLikelihood = (family: FitFamily, parameters: FamilyParameters, v
   numpySum(values.map((x) => logDensity(family, parameters, x)));
 
 /** The tuple as scipy returns it from `fit`. */
-const tupleOf = (family: FitFamily, { shape, loc, scale }: FamilyParameters): number[] => (hasShape(family) ? [shape, loc, scale] : [loc, scale]);
+const tupleOf = ({ shapes, loc, scale }: FamilyParameters): number[] => [...shapes, loc, scale];
 
 /** How many parameters the fit chose: every one but loc, and loc too for a family that fits it when none is given. */
 const freeCount = (family: FitFamily, loc: number | null): number => parameterNames(family).length - (standardFamily(family).fitsLoc && loc === null ? 0 : 1);
@@ -110,7 +111,7 @@ export function fitDistribution(values: number[], family: FitFamily, loc: number
   if (parameters === null || !areValidParameters(family, parameters)) return NUM_ERROR;
   const fitted = logLikelihood(family, parameters, values);
   if (!Number.isFinite(fitted)) return NUM_ERROR;
-  return { family, parameters, tuple: tupleOf(family, parameters), logLikelihood: fitted, aic: 2 * freeCount(family, loc) - 2 * fitted };
+  return { family, parameters, tuple: tupleOf(parameters), logLikelihood: fitted, aic: 2 * freeCount(family, loc) - 2 * fitted };
 }
 
 /** DIST.FIT's spill: the tuple's names and values, then loglik and aic. */

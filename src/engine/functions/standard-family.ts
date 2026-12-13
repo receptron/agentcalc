@@ -4,17 +4,22 @@
  * outside the support itself (density 0, CDF 0 or 1), and so does distribution-value-math.ts.
  */
 
+/** A family's shape parameters, in scipy's order. */
+export type Shapes = readonly number[];
+
 export interface StandardFamily {
-  /** The shape's name in scipy's tuple, or null for a location-scale family. */
-  shape: string | null;
+  /** The shapes' names in scipy's tuple, before loc and scale; none for a location-scale family. */
+  shapes: readonly string[];
   /** Whether DIST.FIT fits loc when none is given; the others hold it at 0. */
   fitsLoc: boolean;
+  /** scipy's `_argcheck`; left out, every shape must be positive and finite. */
+  validShapes?: (shapes: Shapes) => boolean;
   /** The standardised support [lower, upper], ends included. */
-  support: (shape: number) => readonly [number, number];
-  logDensity: (y: number, shape: number) => number;
-  cdf: (y: number, shape: number) => number;
-  sf: (y: number, shape: number) => number;
-  ppf: (q: number, shape: number) => number;
+  support: (shapes: Shapes) => readonly [number, number];
+  logDensity: (y: number, shapes: Shapes) => number;
+  cdf: (y: number, shapes: Shapes) => number;
+  sf: (y: number, shapes: Shapes) => number;
+  ppf: (q: number, shapes: Shapes) => number;
 }
 
 /** The whole line, the support of most location-scale families. */
