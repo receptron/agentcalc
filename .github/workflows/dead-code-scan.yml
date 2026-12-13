@@ -36,10 +36,13 @@ jobs:
       - name: Run knip
         run: |
           set -euo pipefail
+          # Findings are `warn` and exit 0; a nonzero exit means knip itself could not run.
+          status=0
           {
             echo '## knip'
             echo
             echo '```'
-            yarn knip || true
+            yarn knip || status=$?
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
