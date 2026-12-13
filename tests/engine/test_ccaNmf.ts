@@ -232,13 +232,13 @@ describe("NMF's arguments", () => {
   });
 });
 
-// Past 2^600 the table is worked shifted down; 2^1000 takes this table there.
-const POWER_SHIFT = 1000;
-// The near-overflow table below shifted down by this power of two is one NMF works as given.
-const OVERFLOW_SHIFT = 422;
+// A power of two whose scaling every step of the descent carries exactly.
+const POWER_SHIFT = 300;
+// Entries this large make the descent's products pass the largest number.
+const OVERFLOWING_ENTRY = 2 ** 1000;
 
 describe("NMF near the edges of double precision", () => {
-  it("answers a table scaled by 2^1000 with factors scaled by 2^500 exactly, and its error by 2^1000", () => {
+  it("answers a table scaled by 2^300 with factors scaled by 2^150 exactly, and its error by 2^300", () => {
     const rows = [
       [1, 2],
       [3, 1],
@@ -253,7 +253,7 @@ describe("NMF near the edges of double precision", () => {
     assert.equal(firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', scaled), error * 2 ** POWER_SHIFT);
   });
 
-  it("answers 1E200 entries without overflowing, where scikit-learn's error overflows", () => {
+  it("answers 1E200 entries, with a finite error where scikit-learn's overflows", () => {
     expectClose(
       exactSpill('=NMF({1E200,2E200;3E200,1E200}, 1, "components")', [], 1, 2),
       [[1.6180339887498955e100, 1.0000000000000002e100]],
@@ -264,25 +264,22 @@ describe("NMF near the edges of double precision", () => {
     assert.ok(typeof error === "number" && Number.isFinite(error) && error > 1e199, String(error));
   });
 
+  it("answers #NUM! for every part when the descent's products pass the largest number, as scikit-learn's overflow", () => {
+    const rows = [
+      [OVERFLOWING_ENTRY, 0],
+      [0, 1],
+    ];
+    ["weights", "components", "reconstruction_error"].forEach((part) => assert.equal(firstCell(`=NMF(S!A1:B2, 1, "${part}")`, rows), "#NUM!", part));
+  });
+
   it("keeps a weight far below the largest entry, as scikit-learn's descent finds it", () => {
     const factors = exactSpill("=NMF(S!A1:A2, 1)", [[2 ** 600], [2 ** -500]], 2, 1);
     assert.deepEqual(factors, [[2 ** 300], [2 ** -800]]);
   });
 
-  it("answers a reconstruction past the largest number without overflowing", () => {
+  it("counts a residual entry far below the largest", () => {
     const rows = [
-      [1.78e308, 8.9e307],
-      [8.9e307, 0],
-    ];
-    const smaller = rows.map((row) => row.map((value) => value * 2 ** -OVERFLOW_SHIFT));
-    const error = firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', rows);
-    assert.equal(error, Number(firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', smaller)) * 2 ** OVERFLOW_SHIFT);
-    assert.ok(typeof error === "number" && Number.isFinite(error), String(error));
-  });
-
-  it("counts a residual entry the shift would take below the smallest number", () => {
-    const rows = [
-      [2 ** 1000, 0],
+      [2 ** 500, 0],
       [0, 2 ** -700],
     ];
     const error = Number(firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', rows));
