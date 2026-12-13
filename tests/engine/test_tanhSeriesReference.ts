@@ -32,7 +32,7 @@ const loadCases = (): TanhCase[] => {
 };
 
 const withinRounding = (actual: unknown, { value, scale }: Coefficient): boolean =>
-  typeof actual === "number" && value !== null && Math.abs(actual - value) <= TERM_ROUNDING * scale + Number.MIN_VALUE;
+  typeof actual === "number" && value !== null && Math.abs(actual - value) <= TERM_ROUNDING * scale;
 
 const columnOf = (formula: string): unknown[] => spilledColumnBeside(formula, [[""]]);
 
