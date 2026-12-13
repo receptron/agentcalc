@@ -1,6 +1,7 @@
 /**
- * PLS and MDS: not Excel or Sheets functions; scikit-learn's PLSRegression over the rows complete in two
- * blocks, and its ClassicalMDS on a distance matrix. The rules live in pls-math.ts and mds-math.ts.
+ * PLS, CCA, NMF and MDS: not Excel or Sheets functions; scikit-learn's PLSRegression and CCA over the rows
+ * complete in two blocks, its NMF over a table's complete rows, and its ClassicalMDS on a distance matrix. The
+ * rules live in pls-math.ts, nmf-math.ts and mds-math.ts.
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
@@ -8,8 +9,9 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../spreadsheet-err
 import type { CellArray, CellValue } from "../types";
 import { completeRows, firstErrorCell, type CompleteRows } from "./completeRows";
 import { classicalScaling } from "./mds-math";
+import { NMF_PARTS, nmfTable } from "./nmf-math";
 import { matrixArg } from "./matrix";
-import { PLS_PARTS, plsTable } from "./pls-math";
+import { CCA_METHOD, CCA_PARTS, PLS_METHOD, PLS_PARTS, plsTable, type CcaPart, type NipalsMethod } from "./pls-math";
 import { cellGrid, numberArg, optionalNumberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
@@ -49,14 +51,26 @@ function countOf(count: Read<number>): Read<number> {
   return Math.trunc(count) < 1 ? NUM_ERROR : Math.trunc(count);
 }
 
-// PLS(X, Y, n_components, [part])
-const plsHandler: FunctionHandler = (args, context) => {
-  const blocks = blocksArg(args, context);
-  if (isSpreadsheetErrorValue(blocks)) return blocks;
-  const count = countOf(numberArg(args, context, 2));
+// PLS(X, Y, n_components, [part]) and CCA(X, Y, n_components, [part])
+const nipalsHandler =
+  (parts: readonly CcaPart[], method: NipalsMethod): FunctionHandler =>
+  (args, context) => {
+    const blocks = blocksArg(args, context);
+    if (isSpreadsheetErrorValue(blocks)) return blocks;
+    const count = countOf(numberArg(args, context, 2));
+    if (isSpreadsheetErrorValue(count)) return count;
+    const part = wordArg(args, context, 3, parts, "coefficients");
+    return isSpreadsheetErrorValue(part) ? part : plsTable({ ...blocks, count, part, method });
+  };
+
+// NMF(data, n_components, [part])
+const nmfHandler: FunctionHandler = (args, context) => {
+  const data = completeRows(cellGrid(args, context, 0));
+  if (isSpreadsheetErrorValue(data)) return data;
+  const count = countOf(numberArg(args, context, 1));
   if (isSpreadsheetErrorValue(count)) return count;
-  const part = wordArg(args, context, 3, PLS_PARTS, "coefficients");
-  return isSpreadsheetErrorValue(part) ? part : plsTable({ ...blocks, count, part });
+  const part = wordArg(args, context, 2, NMF_PARTS, "weights");
+  return isSpreadsheetErrorValue(part) ? part : nmfTable({ data, count, part });
 };
 
 // MDS(distances, [n_components])
@@ -70,12 +84,30 @@ const mdsHandler: FunctionHandler = (args, context) => {
 [
   {
     name: "PLS",
-    handler: plsHandler,
+    handler: nipalsHandler(PLS_PARTS, PLS_METHOD),
     minArgs: 3,
     maxArgs: 4,
     description:
       'Partial least squares regression of Y\'s columns on X\'s, as scikit-learn\'s PLSRegression(scale=True), over the rows holding a number in every cell of X and Y (others left out): part "coefficients" (the default) the intercept row then a row per X column, so Y ≈ intercept + X·coefficients; "predictions" the fitted Y; "x_scores" or "y_scores" per row and component (blank for a row left out); "x_weights", "x_loadings" or "y_loadings" per variable and component; each component\'s X weights signed so the largest is positive; spills (not an Excel function)',
     examples: ["PLS(B2:F101, G2:H101, 2)", 'PLS(B2:F101, G2:H101, 2, "x_scores")'],
+  },
+  {
+    name: "CCA",
+    handler: nipalsHandler(CCA_PARTS, CCA_METHOD),
+    minArgs: 3,
+    maxArgs: 4,
+    description:
+      'Canonical correlation analysis of X\'s columns and Y\'s, as scikit-learn\'s CCA (NIPALS, mode B, canonical deflation), over the rows holding a number in every cell of X and Y (others left out); n_components at most the smallest of the rows and X\'s and Y\'s columns: part "coefficients" (the default) the intercept row then a row per X column, so Y ≈ intercept + X·coefficients; "predictions" the fitted Y; "x_scores" or "y_scores" per row and component (blank for a row left out); "x_weights", "x_loadings" or "y_loadings" per variable and component; "correlations" one row, each component\'s canonical correlation (of its X and Y scores); each component\'s X weights signed so the largest is positive; spills (not an Excel function)',
+    examples: ["CCA(B2:D101, E2:F101, 2)", 'CCA(B2:D101, E2:F101, 2, "correlations")'],
+  },
+  {
+    name: "NMF",
+    handler: nmfHandler,
+    minArgs: 2,
+    maxArgs: 3,
+    description:
+      'Non-negative matrix factorization data ≈ W·H, as scikit-learn\'s NMF(init="nndsvd", solver="cd"), over the rows holding a number in every column (others left out); #NUM! for a negative number or n_components past the smaller of the rows and columns: part "weights" (the default) W, a row per table row and a column per component (blank for a row left out); "components" H, a row per component and a column per table column; "reconstruction_error" the Frobenius norm of data − W·H; nndsvd starts from the exact SVD; spills (not an Excel function)',
+    examples: ["NMF(B2:K51, 3)", 'NMF(B2:K51, 3, "components")'],
   },
   {
     name: "MDS",

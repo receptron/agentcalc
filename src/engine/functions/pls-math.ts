@@ -1,27 +1,44 @@
 /**
- * PLS: partial least squares regression of a Y block on an X block, as scikit-learn's PLSRegression(scale=True)
- * fits it: both blocks centred and divided by their sample standard deviations, then NIPALS (mode A, regression
- * deflation) one component at a time, each component's X weights turned so the weight of largest magnitude is
- * positive. Blocks are held as columns.
+ * PLS and CCA: a Y block related to an X block by NIPALS, as scikit-learn's PLSRegression(scale=True) and
+ * CCA fit them: both blocks centred and divided by their sample standard deviations, then one component at a
+ * time, each component's X weights turned so the weight of largest magnitude is positive. PLS is mode A with
+ * regression deflation; CCA is mode B (weights through the blocks' pseudo-inverses, Y's normalised) with
+ * canonical deflation. Blocks are held as columns.
  */
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { fitsInSheet } from "../cellArray";
 import type { CellArray } from "../types";
-import { mean } from "./analysis-math";
+import { correlation, mean } from "./analysis-math";
 import { numpyStd } from "./numpy-sum";
 import { alignedRows, type CompleteRows } from "./completeRows";
 import { dot, leadingSign, timesSign, transpose } from "./linear-algebra-math";
 import { finiteOrNum, inverse, multiply, type Matrix } from "./matrix-math";
+import { pseudoInverse } from "./pseudo-inverse-math";
 
 export type PlsPart = "coefficients" | "predictions" | "x_scores" | "y_scores" | "x_weights" | "x_loadings" | "y_loadings";
 export const PLS_PARTS: readonly PlsPart[] = ["coefficients", "predictions", "x_scores", "y_scores", "x_weights", "x_loadings", "y_loadings"];
+export type CcaPart = PlsPart | "correlations";
+export const CCA_PARTS: readonly CcaPart[] = [...PLS_PARTS, "correlations"];
+
+/** How a NIPALS method finds and removes each component. */
+export interface NipalsMethod {
+  /** Mode B: weights through the residual blocks' pseudo-inverses, Y's normalised; else mode A. */
+  modeB: boolean;
+  /** Canonical deflation: Y regressed on its own scores, and the count bounded by Y's width too. */
+  canonical: boolean;
+}
+
+export const PLS_METHOD: NipalsMethod = { modeB: false, canonical: false };
+export const CCA_METHOD: NipalsMethod = { modeB: true, canonical: true };
 
 // scikit-learn's PLSRegression defaults: the power method's bound and its tolerance on the weights' squared change.
 const MAX_ITERATIONS = 500;
 const WEIGHT_TOLERANCE = 1e-6;
 // A Y residual column below this many epsilons everywhere is zeroed before each component, as scikit-learn does.
 const RESIDUAL_EPSILONS = 10;
+// scikit-learn's _pinv2_old: singular values at or below this many epsilons times the largest count as zero.
+const PINV_EPSILONS = 1e6;
 
 interface ScaledBlock {
   /** Each column centred and divided by its spread. */
@@ -69,25 +86,53 @@ interface PowerStep extends Weights {
   yScore: number[];
 }
 
-/** One turn of the power method on XᵀY, from a Y score. */
-function powerStep(x: Matrix, y: Matrix, yScore: readonly number[]): PowerStep {
-  const raw = dividedBy(blockTransposeTimes(x, yScore), dot(yScore, yScore));
-  const xWeights = dividedBy(raw, Math.sqrt(dot(raw, raw)) + Number.EPSILON);
-  const xScore = blockTimes(x, xWeights);
-  const yWeights = dividedBy(blockTransposeTimes(y, xScore), dot(xScore, xScore));
-  return { x: xWeights, y: yWeights, yScore: dividedBy(blockTimes(y, yWeights), dot(yWeights, yWeights) + Number.EPSILON) };
+const normalised = (values: readonly number[]): number[] => dividedBy(values, Math.sqrt(dot(values, values)) + Number.EPSILON);
+
+type Stepper = (yScore: readonly number[]) => PowerStep;
+
+/** The Y score the turn's Y weights give, as scikit-learn divides it. */
+const nextYScore = (y: Matrix, yWeights: number[]): number[] => dividedBy(blockTimes(y, yWeights), dot(yWeights, yWeights) + Number.EPSILON);
+
+/** Mode A's turn of the power method on XᵀY, from a Y score. */
+const modeAStepper =
+  (x: Matrix, y: Matrix): Stepper =>
+  (yScore) => {
+    const xWeights = normalised(dividedBy(blockTransposeTimes(x, yScore), dot(yScore, yScore)));
+    const xScore = blockTimes(x, xWeights);
+    const yWeights = dividedBy(blockTransposeTimes(y, xScore), dot(xScore, xScore));
+    return { x: xWeights, y: yWeights, yScore: nextYScore(y, yWeights) };
+  };
+
+/** Rows of pinv(block): the block's rows are its columns transposed. */
+const pinvRows = (columns: Matrix): Matrix | SpreadsheetError => pseudoInverse(transpose(columns), PINV_EPSILONS * Number.EPSILON);
+
+/** Mode B's turn, from the residual blocks' pseudo-inverses: X weights pinv(X)·y score, Y weights pinv(Y)·x
+ *  score, both normalised; #NUM! when an SVD does not settle. */
+function modeBStepper(x: Matrix, y: Matrix): Stepper | SpreadsheetError {
+  const xPinv = pinvRows(x);
+  if (isSpreadsheetErrorValue(xPinv)) return xPinv;
+  const yPinv = pinvRows(y);
+  if (isSpreadsheetErrorValue(yPinv)) return yPinv;
+  return (yScore) => {
+    const xWeights = normalised(xPinv.map((row) => dot(row, yScore)));
+    const xScore = blockTimes(x, xWeights);
+    const yWeights = normalised(yPinv.map((row) => dot(row, xScore)));
+    return { x: xWeights, y: yWeights, yScore: nextYScore(y, yWeights) };
+  };
 }
 
 /** XᵀY's first singular vectors by the power method, from Y's first column not all within ε of 0; undefined
  *  when every column is. One turn when Y has one column; else until the X weights settle, or the bound. */
-function firstWeights(x: Matrix, y: Matrix): Weights | undefined {
+function firstWeights(x: Matrix, y: Matrix, method: NipalsMethod): Weights | undefined | SpreadsheetError {
   const start = y.find((column) => column.some((value) => Math.abs(value) > Number.EPSILON));
   if (!start) return undefined;
-  const state: { step: PowerStep } = { step: powerStep(x, y, start) };
+  const step = method.modeB ? modeBStepper(x, y) : modeAStepper(x, y);
+  if (isSpreadsheetErrorValue(step)) return step;
+  const state: { step: PowerStep } = { step: step(start) };
   Array.from({ length: MAX_ITERATIONS - 1 }).some(() => {
     if (y.length === 1) return true;
     const previous = state.step.x;
-    state.step = powerStep(x, y, state.step.yScore);
+    state.step = step(state.step.yScore);
     return squaredDistance(state.step.x, previous) < WEIGHT_TOLERANCE;
   });
   return state.step;
@@ -107,22 +152,24 @@ const maskedResidual = (y: Matrix): Matrix =>
   y.map((column) => (column.every((value) => Math.abs(value) < RESIDUAL_EPSILONS * Number.EPSILON) ? column.map(() => 0) : column));
 
 /** The next component of the residual blocks, its X weights turned so the largest is positive; undefined
- *  when Y's residual is all zero. */
-function nextComponent(x: Matrix, y: Matrix): Component | undefined {
-  const weights = firstWeights(x, y);
-  if (!weights) return undefined;
+ *  when Y's residual is all zero. Y's scores are divided by its weights' squared length only in mode A, and Y
+ *  is regressed on its own scores in canonical deflation, on X's otherwise. */
+function nextComponent(x: Matrix, y: Matrix, method: NipalsMethod): Component | undefined | SpreadsheetError {
+  const weights = firstWeights(x, y, method);
+  if (!weights || isSpreadsheetErrorValue(weights)) return weights;
   const sign = leadingSign(weights.x);
   const xWeights = weights.x.map((value) => timesSign(value, sign));
   const yWeights = weights.y.map((value) => timesSign(value, sign));
   const xScores = blockTimes(x, xWeights);
-  const scoreSquares = dot(xScores, xScores);
+  const yScores = method.canonical ? blockTimes(y, yWeights) : dividedBy(blockTimes(y, yWeights), dot(yWeights, yWeights));
+  const yRegressor = method.canonical ? yScores : xScores;
   return {
     xWeights,
     yWeights,
     xScores,
-    yScores: dividedBy(blockTimes(y, yWeights), dot(yWeights, yWeights)),
-    xLoadings: dividedBy(blockTransposeTimes(x, xScores), scoreSquares),
-    yLoadings: dividedBy(blockTransposeTimes(y, xScores), scoreSquares),
+    yScores,
+    xLoadings: dividedBy(blockTransposeTimes(x, xScores), dot(xScores, xScores)),
+    yLoadings: dividedBy(blockTransposeTimes(y, yRegressor), dot(yRegressor, yRegressor)),
   };
 }
 
@@ -137,16 +184,17 @@ interface Residuals {
 }
 
 /** `count` components by NIPALS on the scaled blocks; #NUM! when Y's residual is all zero before the last. */
-function plsComponents(x: Matrix, y: Matrix, count: number): Component[] | SpreadsheetError {
+function plsComponents(x: Matrix, y: Matrix, count: number, method: NipalsMethod): Component[] | SpreadsheetError {
   const fitted = Array.from({ length: count }).reduce<Residuals | SpreadsheetError>(
     (residuals) => {
       if (isSpreadsheetErrorValue(residuals)) return residuals;
       const masked = maskedResidual(residuals.y);
-      const component = nextComponent(residuals.x, masked);
+      const component = nextComponent(residuals.x, masked, method);
       if (!component) return NUM_ERROR;
+      if (isSpreadsheetErrorValue(component)) return component;
       return {
         x: deflated(residuals.x, component.xScores, component.xLoadings),
-        y: deflated(masked, component.xScores, component.yLoadings),
+        y: deflated(masked, method.canonical ? component.yScores : component.xScores, component.yLoadings),
         found: [...residuals.found, component],
       };
     },
@@ -188,15 +236,19 @@ interface PlsFit {
   components: Component[];
 }
 
+/** The largest count: min(rows, X's columns), and Y's columns too in canonical deflation. */
+const countBound = (xRows: Matrix, yWidth: number, method: NipalsMethod): number =>
+  Math.min(xRows.length, xRows[0]?.length ?? 0, method.canonical ? yWidth : Infinity);
+
 /** The components of Y's columns on X's over the same rows: #DIV/0! for fewer than two rows, #NUM! for a count
- *  below 1 or past min(rows, X's columns), a Y residual that vanishes first, or a spread or other number past the largest. */
-function plsFit(xRows: Matrix, yRows: Matrix, count: number): PlsFit | SpreadsheetError {
+ *  below 1 or past the bound, a Y residual that vanishes first, or a spread or other number past the largest. */
+function plsFit(xRows: Matrix, yRows: Matrix, count: number, method: NipalsMethod): PlsFit | SpreadsheetError {
   if (xRows.length < 2) return DIV_ZERO_ERROR;
-  if (count < 1 || count > Math.min(xRows.length, xRows[0]?.length ?? 0)) return NUM_ERROR;
+  if (count < 1 || count > countBound(xRows, yRows[0]?.length ?? 0, method)) return NUM_ERROR;
   const xBlock = scaledBlock(transpose(xRows));
   const yBlock = scaledBlock(transpose(yRows));
   if (![...xBlock.spreads, ...yBlock.spreads].every(Number.isFinite)) return NUM_ERROR;
-  const components = plsComponents(xBlock.columns, yBlock.columns, count);
+  const components = plsComponents(xBlock.columns, yBlock.columns, count, method);
   if (isSpreadsheetErrorValue(components)) return components;
   const finite = finiteOrNum(components.flatMap((component) => Object.values(component)));
   return isSpreadsheetErrorValue(finite) ? finite : { xRows, xBlock, yBlock, components };
@@ -227,21 +279,30 @@ export interface PlsRequest {
   xWidth: number;
   /** Truncated already. */
   count: number;
-  part: PlsPart;
+  part: CcaPart;
+  method: NipalsMethod;
 }
 
 /** Each kept row's scores, one per component, laid back onto the table's rows. */
 const alignedComponents = (fit: PlsFit, kind: "xScores" | "yScores", data: CompleteRows): CellArray =>
   alignedRows(asColumns(fit.components, kind), data, fit.components.length);
 
-/** PLS's answer for the part asked. */
-export function plsTable({ data, xWidth, count, part }: PlsRequest): CellArray | SpreadsheetError {
+/** One row: the Pearson correlation of each component's X and Y scores; a component's error is the answer. */
+function correlationsOf(components: readonly Component[]): CellArray | SpreadsheetError {
+  const values = components.map(({ xScores, yScores }) => correlation({ xs: xScores, ys: yScores }));
+  return values.find(isSpreadsheetErrorValue) ?? [values];
+}
+
+/** PLS's or CCA's answer for the part asked. */
+export function plsTable({ data, xWidth, count, part, method }: PlsRequest): CellArray | SpreadsheetError {
   const fit = plsFit(
     data.rows.map((row) => row.slice(0, xWidth)),
     data.rows.map((row) => row.slice(xWidth)),
     count,
+    method,
   );
   if (isSpreadsheetErrorValue(fit)) return fit;
+  if (part === "correlations") return correlationsOf(fit.components);
   if (part === "coefficients" || part === "predictions") {
     const regression = regressionOf(fit);
     if (isSpreadsheetErrorValue(regression)) return regression;
