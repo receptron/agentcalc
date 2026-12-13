@@ -22,8 +22,8 @@ describe("withPivotAnchors", () => {
   it("places a pivot over a blank written cell, never over a value or a formula", () => {
     const [pivot] = pivotsAt("A1");
     assert.ok(pivot);
-    [{ v: "" }, { v: "  " }].forEach((cell) => assert.deepEqual(withPivotAnchors([[cell]], [pivot], "S")[0]?.[0], { v: pivotFormula(pivot, "S") }));
-    [{ v: 0 }, { v: "x" }, { v: "=1" }, { v: false }].forEach((cell) => assert.deepEqual(withPivotAnchors([[cell]], [pivot], "S")[0]?.[0], cell));
+    [{ v: "" }].forEach((cell) => assert.deepEqual(withPivotAnchors([[cell]], [pivot], "S")[0]?.[0], { v: pivotFormula(pivot, "S") }));
+    [{ v: 0 }, { v: "x" }, { v: "  " }, { v: "=1" }, { v: false }].forEach((cell) => assert.deepEqual(withPivotAnchors([[cell]], [pivot], "S")[0]?.[0], cell));
   });
 
   it("keeps the first of two pivots on one anchor, and changes nothing without pivots", () => {

@@ -40,4 +40,16 @@ export default [
   {
     ignores: ["dist/**", "node_modules/**"],
   },
+  {
+    // The same tier as the root config: the root ever-better gate lints mcp/ through this file.
+    rules: {
+      "max-lines-per-function": ["error", { max: 60, skipBlankLines: true, skipComments: true }],
+      "max-lines": ["error", { max: 600, skipBlankLines: true, skipComments: true }],
+      "no-var": "error",
+      "prefer-const": "error",
+      complexity: ["error", 20],
+      "max-depth": ["error", 4],
+      "max-params": ["error", 6],
+    },
+  },
 ];
