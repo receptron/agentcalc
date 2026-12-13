@@ -34,7 +34,7 @@ calculateWorkbook(workbook, { skipFormatting: true })[0].data[0][0]; // 0.25
 
 `preferDDMMYYYY` and `monthFirstDates` set how date text is read, for the calculation or for one sheet that carries them; `prefersDayFirst(locale)` gives the first for a locale.
 
-Besides its cells, a sheet may carry `tables` and `names` ([Tables and structured references](functions.md#tables-and-structured-references), [Defined names](functions.md#defined-names)), `pivots` (each drawn at its anchor cell before the sheet is calculated, and read by GETPIVOTDATA), `dataTables` (Excel's what-if data tables, their results filled in before the sheet is calculated), `arrayFormulas` (formulas entered with Ctrl+Shift+Enter, each the range its top-left cell's answer fills) and `iterativeCalculation` (below). Every field is in the [API reference](https://receptron.github.io/agentcalc/).
+Besides its cells, a sheet may carry `tables` and `names` ([Tables and structured references](functions.md#tables-and-structured-references), [Defined names](functions.md#defined-names)), `pivots` (each placed at its anchor cell before the sheet is calculated when that cell is free, and read by GETPIVOTDATA), `dataTables` (Excel's what-if data tables, their results filled in before the sheet is calculated), `arrayFormulas` (formulas entered with Ctrl+Shift+Enter, each the range its top-left cell's answer fills) and `iterativeCalculation` (below). Every field is in the [API reference](https://receptron.github.io/agentcalc/).
 
 ## Circular references and iterative calculation
 
