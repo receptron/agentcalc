@@ -11,8 +11,9 @@ import assert from "node:assert/strict";
 import { valuesOf } from "./formulaColumns.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { expectTablesCover, isClose, referenceTables, rowsOf } from "./scipyReference.ts";
-import { studentizedRangeUpper } from "../../src/engine/functions/studentized-range-math.ts";
+import { studentizedRangeUpper, studentizedRangeUpperAtRootTwo } from "../../src/engine/functions/studentized-range-math.ts";
 import { conover, dunn } from "../../src/engine/functions/rank-posthoc-math.ts";
+import { nemenyi } from "../../src/engine/functions/nemenyi-math.ts";
 import { DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -56,6 +57,8 @@ describe("against pingouin and scikit-posthocs", () => {
   it("answers mpmath's studentized range tail where scipy's is off in the ninth digit", () => {
     // mpmath at 30 digits over the same double integral: 6.42184777727460e-7 (scipy: 6.421847736914899e-7).
     assert.ok(isClose(studentizedRangeUpper(12.477606225495355, 6, 18.46690483866639), 6.4218477772746e-7, 1e-12));
+    // Games-Howell's path: the same tail at √2·T, T = q/√2.
+    assert.ok(isClose(studentizedRangeUpperAtRootTwo(12.477606225495355 / Math.SQRT2, 6, 18.46690483866639), 6.4218477772746e-7, 1e-12));
   });
 
   it("covers each test, each adjustment, and the tables that are #DIV/0!", () => {
@@ -299,6 +302,17 @@ describe("constant groups and tied ranks", () => {
     const tied = Array.from({ length: 131075 }, () => 7);
     assert.equal(dunn([tied, tied], null), DIV_ZERO_ERROR);
     assert.equal(conover([tied, tied], null), DIV_ZERO_ERROR);
+  });
+
+  it("gives Conover's scale whatever order a group's values come in, and NEMENYI.TEST's diff from exact rank sums", () => {
+    const zeros = Array.from({ length: 200000 }, () => 0);
+    const twos = Array.from({ length: 25000 }, () => 2);
+    assert.deepEqual(conover([[5, ...zeros], [1], [3], twos], null), conover([[...zeros, 5], [1], [3], twos], null));
+    // Ten blocks of 17 treatments: 1 and 2 tie at the top in nine, take 17 and 16 in the last; diff is 1/10.
+    const rest = Array.from({ length: 15 }, (_, index) => index + 1);
+    const blocks = [...Array.from({ length: 9 }, () => [100, 100, ...rest]), [100, 99, ...rest]];
+    const answer = nemenyi(blocks);
+    assert.equal(Array.isArray(answer) ? answer[1]?.[2] : answer, 0.1);
   });
 
   it("takes the mean rank difference from exact rank sums, where the mean ranks round to one double", () => {
