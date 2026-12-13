@@ -35,10 +35,17 @@ function masses(pieces: readonly Piece[]): { at: number; mass: number }[] {
   return pieces.map(({ to, survival }, index) => ({ at: to, mass: survival - (pieces[index + 1]?.survival ?? 0) })).filter(({ mass }) => mass > 0);
 }
 
+/** The variance of a distribution of point masses, taken about its mean measured from the first point,
+ *  so that a mean between two representable numbers loses nothing. */
+function varianceOf(points: readonly { at: number; mass: number }[]): number {
+  const origin = points[0]?.at ?? 0;
+  const offset = points.reduce((total, { at, mass }) => total + mass * (at - origin), 0);
+  return points.reduce((total, { at, mass }) => total + mass * (at - origin - offset) * (at - origin - offset), 0);
+}
+
 /** RMST and its variance at `horizon` (at or above 0). */
 export function restrictedMean(subjects: readonly Subject[], horizon: number): RestrictedMean {
   const pieces = piecesUpTo(subjects, horizon);
   const rmst = pieces.reduce((total, { from, to, survival }) => total + survival * (to - from), 0);
-  const variance = masses(pieces).reduce((total, { at, mass }) => total + mass * (at - rmst) * (at - rmst), 0);
-  return { rmst, variance };
+  return { rmst, variance: varianceOf(masses(pieces)) };
 }

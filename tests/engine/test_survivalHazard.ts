@@ -106,6 +106,11 @@ describe("RMST's arithmetic and argument order", () => {
       1e200,
     );
     assert.deepEqual(wide, { rmst: 1.5, variance: 0.25 });
+    const between = restrictedMean(
+      [2 ** 52, 2 ** 52 + 1].map((duration) => ({ duration, event: true })),
+      2 ** 52 + 1,
+    );
+    assert.equal(between.variance, 0.25);
     const tall = restrictedMean(
       [0, 0, 0, 1].map((duration, at) => ({ duration, event: at < 3 })),
       2e154,
