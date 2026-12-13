@@ -34,18 +34,30 @@ const loadCases = (): TanhCase[] => {
 const withinRounding = (actual: unknown, { value, scale }: Coefficient): boolean =>
   typeof actual === "number" && value !== null && Math.abs(actual - value) <= TERM_ROUNDING * scale + Number.MIN_VALUE;
 
+const columnOf = (formula: string): unknown[] => spilledBeside(formula, [[""]]).map(([value]) => value);
+
+const assertCoefficients = (formula: string, coefficients: Coefficient[]): void => {
+  const column = columnOf(formula);
+  assert.equal(column.length, coefficients.length, formula);
+  coefficients.forEach((expected, k) =>
+    assert.ok(withinRounding(column[k], expected), `${formula} k=${k}: ${String(column[k])} vs ${JSON.stringify(expected)}`),
+  );
+};
+
+const atOrder = (formula: string, order: number): string => formula.replace(/, \d+\)$/, `, ${order})`);
+
 describe("TAYLOR of TANH agrees with the exact recurrence (mpmath 1.3.0)", () => {
   const cases = loadCases();
   it("has the fixture's cases", () => assert.ok(cases.length > 0));
   cases.forEach(({ formula, coefficients }) => {
     it(formula, () => {
-      const column = spilledBeside(formula, [[""]]).map(([value]) => value);
-      if (coefficients.some(({ value }) => value === null)) {
-        assert.deepEqual(column, ["#NUM!"]);
+      const firstOverflow = coefficients.findIndex(({ value }) => value === null);
+      if (firstOverflow === -1) {
+        assertCoefficients(formula, coefficients);
         return;
       }
-      assert.equal(column.length, coefficients.length);
-      coefficients.forEach((expected, k) => assert.ok(withinRounding(column[k], expected), `k=${k}: ${String(column[k])} vs ${JSON.stringify(expected)}`));
+      assert.deepEqual(columnOf(formula), ["#NUM!"]);
+      assertCoefficients(atOrder(formula, firstOverflow - 1), coefficients.slice(0, firstOverflow));
     });
   });
 });
