@@ -57,8 +57,8 @@ const rejectRepeatedNames = (sheets: readonly SheetInput[]): void => {
   });
 };
 
-const rejectTooManyCells = (sheets: readonly SheetInput[]): void => {
-  const count = sheets.reduce((total, sheet) => total + Object.keys(sheet.cells).length, 0);
+const rejectTooManyCells = (sheets: readonly SheetInput[], addedCells: number): void => {
+  const count = sheets.reduce((total, sheet) => total + Object.keys(sheet.cells).length, 0) - addedCells;
   if (count > MAX_INPUT_CELLS) throw new ToolInputError(`${count} cells were given; the limit is ${MAX_INPUT_CELLS} across all sheets`);
 };
 
@@ -76,10 +76,10 @@ const rejectTooLargeGrid = (built: readonly BuiltSheet[]): void => {
   }
 };
 
-/** The engine's workbook for `sheets`, after every check a schema cannot express. */
-export const buildWorkbook = (sheets: readonly SheetInput[]): BuiltSheet[] => {
+/** The engine's workbook for `sheets`, after every check a schema cannot express; `addedCells` are the server's own, not counted against the caller's limit. */
+export const buildWorkbook = (sheets: readonly SheetInput[], addedCells = 0): BuiltSheet[] => {
   rejectRepeatedNames(sheets);
-  rejectTooManyCells(sheets);
+  rejectTooManyCells(sheets, addedCells);
   const built = sheets.map(buildSheet);
   rejectTooLargeGrid(built);
   return built;

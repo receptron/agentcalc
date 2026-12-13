@@ -36,7 +36,7 @@ const EVALUATE_DESCRIPTION = [
 
 const CALCULATE_DESCRIPTION = [
   "Calculate whole sheets with agentcalc: give cells by A1 address (numbers, text, TRUE/FALSE, or formulas starting with =),",
-  `answer every given cell's computed value and every spilled cell, plus the engine's error messages. At most ${MAX_INPUT_CELLS} cells in, ${MAX_OUTPUT_CELLS} out.`,
+  `answer every given cell's computed value and the spilled cells, plus the engine's error messages. At most ${MAX_INPUT_CELLS} cells in; spilled cells are cut once the answer holds ${MAX_OUTPUT_CELLS}.`,
 ].join(" ");
 
 export const createServer = (): McpServer => {

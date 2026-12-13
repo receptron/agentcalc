@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MAX_OUTPUT_CELLS } from "../src/limits.ts";
+import { indexToColumn } from "agentcalc";
+import { MAX_INPUT_CELLS, MAX_OUTPUT_CELLS } from "../src/limits.ts";
 import { evaluateFormulaInput, type SheetInput } from "../src/schemas.ts";
 import { ToolInputError } from "../src/toolInputError.ts";
 import { evaluateFormula } from "../src/tools/evaluateFormula.ts";
@@ -50,6 +51,15 @@ describe("evaluateFormula: answers", () => {
     const placed = evaluateFormula({ formula: "=ROW()", sheets, sheet: "Calc", at: "D9" });
     assert.equal(placed.at, "D9");
     assert.equal(placed.value, 9);
+  });
+
+  it("takes a context of MAX_INPUT_CELLS cells, the formula's own cell not counted", () => {
+    const side = Math.sqrt(MAX_INPUT_CELLS);
+    const cells = Object.fromEntries(
+      Array.from({ length: MAX_INPUT_CELLS }, (_, index) => [`${indexToColumn(index % side)}${Math.floor(index / side) + 1}`, 1]),
+    );
+    const answer = evaluateFormula({ formula: `=SUM(A1:${indexToColumn(side - 1)}${side})`, cells });
+    assert.equal(answer.value, MAX_INPUT_CELLS);
   });
 
   it("names the single context sheet after `sheet`", () => {

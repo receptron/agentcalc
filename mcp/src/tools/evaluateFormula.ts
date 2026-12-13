@@ -81,7 +81,7 @@ export const evaluateFormula = (input: EvaluateFormulaInput): EvaluateFormulaAns
   const at = addressOf(position);
   const withFormula = sheets.map((sheet, sheetIndex) => (sheetIndex === index ? { ...sheet, cells: { ...sheet.cells, [at]: formula } } : sheet));
   const calculated = calculateWorkbook(
-    buildWorkbook(withFormula).map(({ data }) => data),
+    buildWorkbook(withFormula, 1).map(({ data }) => data),
     { skipFormatting: true },
   );
   return { sheet: target.name, at, ...answerAt(calculated[index], position) };

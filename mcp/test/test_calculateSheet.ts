@@ -66,6 +66,23 @@ describe("calculateSheet: hand-checked answers", () => {
     );
   });
 
+  it("answers every given cell across sheets at the input limit, cutting only spilled cells", () => {
+    const half = MAX_INPUT_CELLS / 2;
+    const column = (length: number) => Object.fromEntries(Array.from({ length }, (_, index) => [`A${index + 1}`, index]));
+    const full = calculateSheet({
+      sheets: [
+        { name: "S", cells: column(half) },
+        { name: "T", cells: { ...column(half - 1), B1: "=SEQUENCE(3)" } },
+      ],
+    });
+    assert.deepEqual(
+      full.sheets.map(({ cells }) => Object.keys(cells).length),
+      [half, half],
+    );
+    assert.deepEqual(full.sheets[1].cells["B1"], 1);
+    assert.equal(full.truncated, true);
+  });
+
   it("cuts a spill past MAX_OUTPUT_CELLS and says so", () => {
     const answer = calculateSheet({ sheets: [{ name: "S", cells: { A1: `=SEQUENCE(${MAX_OUTPUT_CELLS + 5})` } }] });
     assert.equal(Object.keys(answer.sheets[0].cells).length, MAX_OUTPUT_CELLS);
