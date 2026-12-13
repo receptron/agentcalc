@@ -7,6 +7,7 @@
 - New: `PLS` (partial least squares, as scikit-learn's `PLSRegression`) and `MDS` (classical multidimensional scaling, as scikit-learn's `ClassicalMDS`). See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#multivariate-analysis) ([#41](https://github.com/receptron/agentcalc/pull/41)).
 - Changed: over a RESAMPLE period with no dates, or a ROLLING duration window with no points under min_periods 0, `PRODUCT` answers 1 and `COUNTBLANK` answers 0, as pandas' product and count of nothing; both were `#N/A` ([#22](https://github.com/receptron/agentcalc/pull/22), [#33](https://github.com/receptron/agentcalc/pull/33)).
 - Docs: an [API reference](https://receptron.github.io/agentcalc/) built from the source by TypeDoc, with a comment on every export ([#14](https://github.com/receptron/agentcalc/pull/14)). The engine guide and the function list describe the engine in its own terms ([#55](https://github.com/receptron/agentcalc/pull/55)). No exported name changes.
+- Fixed: `"constructor"` and `"__proto__"` as a bound of LINPROG, MILP or MINIMIZE, or a limit of INTEGRATE, are `#VALUE!` as any other unknown word is, not `#NUM!` or a bound of their own ([#40](https://github.com/receptron/agentcalc/issues/40)).
 
 ## 1.1.0
 
