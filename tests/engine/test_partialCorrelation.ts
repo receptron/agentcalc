@@ -412,6 +412,9 @@ describe("the Fisher interval where its rounding matters", () => {
     [0.5, -0.5].forEach((r) => {
       assert.ok(holds(r, fisherInterval(r, 7, 1e-20, "two-sided")), String(r));
       assert.ok(holds(r, fisherInterval(r, MANY_PAIRS, 0.75, "less")) && holds(r, fisherInterval(r, MANY_PAIRS, 0.75, "greater")), String(r));
+      // A reach that is zero, by underflow or at confidence ½, leaves r itself.
+      assert.deepEqual(fisherInterval(r, 10, Number.MIN_VALUE, "two-sided"), [r, r], String(r));
+      assert.deepEqual([fisherInterval(r, 10, 0.5, "less")[1], fisherInterval(r, 10, 0.5, "greater")[0]], [r, r], String(r));
     });
     const x = [1, 1, -1, -1, 0, 0, 0];
     const y = [1, 1, 0, 0, -1, -1, 0];

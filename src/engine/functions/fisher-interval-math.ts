@@ -37,8 +37,9 @@ const WHOLE_RANGE: CorrelationInterval = [-1, 1];
 
 /** tanh(atanh(r) + reach) kept on reach's side of r, which the atanh round trip can cross by an ulp. */
 const movedFrom = (r: number, z: number, reach: number): number => {
+  if (reach === 0) return r;
   const moved = Math.tanh(z + reach);
-  return reach >= 0 ? Math.max(r, moved) : Math.min(r, moved);
+  return reach > 0 ? Math.max(r, moved) : Math.min(r, moved);
 };
 
 /** The interval at `confidence` (strictly between 0 and 1): two-sided, or one-sided with the open end ±1. The
