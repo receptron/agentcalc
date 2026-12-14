@@ -37,7 +37,7 @@ function ratios({ lengthScale, shape }: KernelSettings, points: Matrix): Matrix 
 function lengthScaleTerms(settings: KernelSettings, points: Matrix, k: Matrix): Matrix {
   const { kind, lengthScale, shape } = settings;
   if (kind === "rational_quadratic") {
-    return ratios(settings, points).map((row, i) => row.map((r, j) => (k[i]?.[j] ?? 0) * 2 * shape * (r / (1 + r))));
+    return ratios(settings, points).map((row, i) => row.map((r, j) => (k[i]?.[j] ?? 0) * 2 * ((shape * r) / (1 + r))));
   }
   const near = scaled(points, lengthScale);
   if (kind === "rbf") return pairwise(near, squaredDistance).map((row, i) => row.map((d, j) => (k[i]?.[j] ?? 0) * d));
