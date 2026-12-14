@@ -201,6 +201,18 @@ describe("CCA's leading pair from awkward starts and many rows", () => {
     assert.equal(firstCell("=PLS(S!A1:A3, S!B1:C3, 1)", sheet), "#NUM!");
   });
 
+  it("keeps the most correlated pair when the later columns start from different pairs", () => {
+    const sheet = [
+      [-1, 0, 1, 0, -1],
+      [0, 0, -2, 0, 0],
+      [1, 0, 1, 0, 1],
+      [0, -1, 0, -1, 0],
+      [0, 0, 0, 1, 0],
+      [0, 1, 0, 0, 0],
+    ];
+    assert.equal(firstCell('=CCA(S!A1:B6, S!C1:E6, 1, "correlations")', sheet), 1);
+  });
+
   it("answers a negatively associated pair's canonical correlation as 1", () => {
     assert.equal(firstCell('=CCA({1;2;3}, {3;2;1}, 1, "correlations")', []), 1);
   });
