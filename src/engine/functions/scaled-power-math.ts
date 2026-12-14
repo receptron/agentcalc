@@ -93,6 +93,7 @@ export function scaledReciprocalGammaOfPair(b: DoubleDouble): ScaledNumber {
 /** 1/Γ(b) over the real line: 0 at a pole, and by reflection 1/Γ(b) = sin(πb)·Γ(1 − b)/π below 0. */
 export function scaledReciprocalGamma(b: number): ScaledNumber {
   if (isNonPositiveInteger(b)) return { mantissa: 0, exponent: 0 };
+  if (b > 0 && b < 1) return scaledProduct({ mantissa: b, exponent: 0 }, scaledQuotient(ONE, scaledGammaPositive(1 + b)));
   if (b > 0) return scaledQuotient(ONE, scaledGammaPositive(b));
   return scaledProduct(scaledGammaPositive(1 - b), { mantissa: sinPi(b) / Math.PI, exponent: 0 });
 }
