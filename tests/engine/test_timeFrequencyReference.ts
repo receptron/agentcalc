@@ -117,7 +117,10 @@ function checkWavelet(each: TimeFrequencyCase): void {
       `padding below column ${c}`,
     ),
   );
-  assert.ok(answer.every((row) => row.slice(arrays.length).every((cell) => cell === "")));
+  assert.ok(
+    answer.every((row) => row.length === arrays.length),
+    `every row ${arrays.length} wide`,
+  );
 }
 
 const check = (each: TimeFrequencyCase): void => (each.function === "SPECTROGRAM" ? checkSpectrogram(each) : checkWavelet(each));
