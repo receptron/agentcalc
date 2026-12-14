@@ -380,6 +380,9 @@ describe("PARTIAL.CORREL and CORREL.CI at the edges of their arguments", () => {
     assert.ok(Number.isFinite(tinyUpper) && Number.isFinite(tinyLower) && tinyUpper < 0 && tinyLower > 0, `${tinyUpper} ${tinyLower}`);
     const [lower, upper] = fisherInterval(r, X.length, largest, "two-sided");
     assert.ok(lower > -1 && lower < r && r < upper, `${lower} ${r} ${upper}`);
+    // tanh(Φ⁻¹(c)/√400) at the smallest subnormal c, by mpmath 1.3.0 (findroot of log ncdf, 50 digits), rounded to a double.
+    const [, subnormalUpper] = fisherInterval(0, 403, Number.MIN_VALUE, "less");
+    assert.ok(isClose(subnormalUpper, -0.9581941036701984, INTERVAL_TOLERANCE), String(subnormalUpper));
   });
 });
 
