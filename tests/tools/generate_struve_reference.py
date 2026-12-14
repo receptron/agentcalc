@@ -118,10 +118,19 @@ def grid_cases():
     return [each for each in cases if each is not None]
 
 
+def reflected(entry):
+    """The case at -x: at a whole v, f(-x) = (-1)^(v+1) f(x), so the value checked at x carries over."""
+    v, x, kind = entry["args"]
+    expected = entry["expected"]
+    sign = (-1) ** (int(v) + 1)
+    return {**entry, "args": [v, -x, kind], "expected": expected if isinstance(expected, str) else sign * expected}
+
+
 def whole_order_negative_x():
-    """At a whole v, f(-x) = (-1)^(v+1) f(x): scipy answers these too."""
+    """At a whole v, the same cross-check against mpmath as the grid, at x, then reflected to -x."""
     points = [(float(rng.randint(-20, 20)), round(10 ** rng.uniform(-2, 2), 4)) for _ in range(20)]
-    return [{"function": "STRUVE", "args": [v, -x, kind], "expected": scipy_value(v, -x, kind)} for v, x in points for kind in ("H", "L")]
+    cases = [case(v, x, kind) for v, x in points for kind in ("H", "L")]
+    return [reflected(each) for each in cases if each is not None]
 
 
 def main():
