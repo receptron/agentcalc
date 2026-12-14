@@ -70,21 +70,15 @@ const sideBySide = (...tables: (readonly (readonly StoredCellValue[])[])[]): Sto
   return Array.from({ length: height }, (_row, r) => tables.flatMap((table) => [...(table[r] ?? Array.from({ length: table[0]?.length ?? 0 }, () => ""))]));
 };
 
+/** Densities and tail p-values can be far below 1, so a nonzero reference is held to a relative tolerance. */
+const RELATIVE_TOLERANCE = 1e-9;
+const closeRelative = (cell: number, value: number): boolean =>
+  value === 0 ? closeToPandas(cell, value) : Math.abs(cell - value) <= RELATIVE_TOLERANCE * Math.abs(value);
 const assertNumbers = (actual: readonly (CellValue | undefined)[], expected: readonly number[]): void => {
   assert.equal(actual.length, expected.length);
   expected.forEach((value, at) => {
     const cell = actual[at];
-    assert.ok(typeof cell === "number" && closeToPandas(cell, value), `${at}: ${String(cell)} vs ${value}`);
-  });
-};
-
-/** Densities can be far below 1, so they are held to a relative tolerance: a density rounded to 0 fails. */
-const DENSITY_RELATIVE_TOLERANCE = 1e-9;
-const assertDensities = (actual: readonly (CellValue | undefined)[], expected: readonly number[]): void => {
-  assert.equal(actual.length, expected.length);
-  expected.forEach((value, at) => {
-    const cell = actual[at];
-    assert.ok(typeof cell === "number" && Math.abs(cell - value) <= DENSITY_RELATIVE_TOLERANCE * Math.abs(value), `${at}: ${String(cell)} vs ${value}`);
+    assert.ok(typeof cell === "number" && closeRelative(cell, value), `${at}: ${String(cell)} vs ${value}`);
   });
 };
 
@@ -109,11 +103,11 @@ describeReference(
         "one column",
       ),
     );
-    assertDensities(
+    assertNumbers(
       normal.map((row) => row[0]),
       each.normal,
     );
-    assertDensities(
+    assertNumbers(
       student.map((row) => row[0]),
       each.student,
     );
