@@ -13,6 +13,8 @@ const SMALLEST = 2 ** -1074;
 const SMALLEST_MULTIPLE = 4096;
 // The smallest number over this rounds to 4.5 of it in the mantissas, then to 4, where the plain quotient gives 5.
 const SUBNORMAL_DIVISOR = 2 / 9;
+const ROUNDING_TERMS = 21;
+const STOP_RATIO_INVERSE = 10_000;
 const TRIALS = 500;
 const MAX_TERMS = 20;
 // Terms between 2^-EXPONENT_SPAN and 2^EXPONENT_SPAN, so that no plain sum leaves the normal numbers.
@@ -59,6 +61,21 @@ describe("scaledSum, scaledAdd and scaledRatio at the edges", () => {
     assert.deepEqual(smallest, scaledSum([SMALLEST]));
     const larger = scaledAdd(scaledSum([SMALLEST_MULTIPLE * SMALLEST]), scaledSum([SMALLEST_MULTIPLE * SMALLEST]));
     assert.equal(scaledRatio(smallest, larger), 1 / (2 * SMALLEST_MULTIPLE));
+  });
+
+  it("gives a finite sum to the last digit of the plain sum where scaling would round it differently", () => {
+    const terms = [1.5 * 2 ** -110, ...Array.from({ length: ROUNDING_TERMS }, (_, i) => 2 ** (-57 + 53 * i))];
+    const plain = terms.reduce((sum, term) => sum + term, 0);
+    assert.equal(plain, 2 ** 1003 * (1 + Number.EPSILON));
+    assert.equal(plainValue(scaledSum(terms)), plain);
+    const first = scaledSum([STOP_RATIO_INVERSE * 2 ** 1003]);
+    assert.ok(scaledRatio(scaledSum(terms), first) > 1 / STOP_RATIO_INVERSE);
+  });
+
+  it("adds two sums whose plain sum overflows, keeping it finite", () => {
+    const sum = scaledAdd(scaledSum([LARGE]), scaledSum([LARGE]));
+    assert.ok(Number.isFinite(sum.mantissa));
+    assert.equal(scaledRatio(sum, scaledSum([LARGE])), 2);
   });
 });
 
