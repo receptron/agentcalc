@@ -166,7 +166,7 @@ function ring(length: number): EdgeList {
   return { ...line, edges: [...line.edges, { from: length - 1, to: 0, weight: 1 }] };
 }
 
-const envSeed = Number(process.env.GRAPH_STRUCTURE_SEED);
+const envSeed = Number(process.env["GRAPH_STRUCTURE_SEED"]);
 const baseSeed = Number.isInteger(envSeed) ? envSeed : 20261214;
 const TRIALS = 200;
 
