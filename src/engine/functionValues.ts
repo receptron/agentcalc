@@ -161,6 +161,9 @@ const KEEPS_EVERY_ARGUMENT = new Set([
   "MAXIMIZE",
   "MINIMIZE.SCALAR",
   "MAXIMIZE.SCALAR",
+  "NSUM",
+  "NPRODUCT",
+  "INVLAPLACE",
 ]);
 const KEEPS_FIRST_ARGUMENT = new Set([
   "INDEX",
