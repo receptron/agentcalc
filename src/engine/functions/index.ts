@@ -69,6 +69,7 @@ import "./posthoc-tests";
 import "./tost";
 import "./anova";
 import "./repeated-measures";
+import "./multivariate-tests";
 import "./mixedlm";
 import "./econometrics";
 import "./count-tests";
