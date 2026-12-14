@@ -6,6 +6,7 @@
  */
 
 import { correlations, scaled, squaredDistance, type Adjustable, type KernelSettings } from "./gp-kernel-math";
+import { rationalTerms, type RationalTerms } from "./gp-rational-gradient-math";
 import type { Matrix } from "./matrix-math";
 
 const MATERN_ROUGH = 0.5;
@@ -26,32 +27,15 @@ function maternLengthTerm(correlation: number, squared: number, smoothness: numb
   return (MATERN_TWICE_FACTOR / MATERN_TWICE_DIVISOR) * squared * (root + 1) * Math.exp(-root);
 }
 
-interface Ratio {
-  /** d / l², the squared distance over the length scale squared. */
-  q: number;
-  /** d / (2 α l²) with the kernel's own divisor: its base less 1. */
-  r: number;
-}
-
-/** Each pair's q and r for the rational quadratic. */
-function ratios({ lengthScale, shape }: KernelSettings, points: Matrix): Ratio[][] {
-  const divisor = 2 * shape * lengthScale ** 2;
-  return pairwise(points, (a, b) => squaredDistance(a, b)).map((row) => row.map((d) => ({ q: d / lengthScale ** 2, r: d / divisor })));
-}
-
-/** scikit-learn's d · k / (l² · base) as k · q / (1 + r), no product of it past the largest double; where q itself
- *  overflows, the same through r alone, 2α · r / (1 + r). */
-const rationalLengthTerm = (k: number, { q, r }: Ratio, shape: number): number => (Number.isFinite(q) ? (k * q) / (1 + r) : k * 2 * ((shape * r) / (1 + r)));
-
-/** scikit-learn's k · (−α · log(base) + d / (2 l² · base)), the same through q and r. */
-const rationalShapeTerm = (k: number, { q, r }: Ratio, shape: number): number =>
-  Number.isFinite(q) ? k * (q / (1 + r) / 2 - shape * Math.log(1 + r)) : k * shape * (r / (1 + r) - Math.log(1 + r));
+/** One of the rational quadratic's two derivatives for every pair. */
+const rationalPairs = (settings: KernelSettings, points: Matrix, k: Matrix, part: keyof RationalTerms): Matrix =>
+  pairwise(points, squaredDistance).map((row, i) => row.map((d, j) => rationalTerms(d, k[i]?.[j] ?? 0, settings)[part]));
 
 /** d k / d log length_scale, before the amplitude. */
 function lengthScaleTerms(settings: KernelSettings, points: Matrix, k: Matrix): Matrix {
   const { kind, lengthScale, shape } = settings;
   if (kind === "rational_quadratic") {
-    return ratios(settings, points).map((row, i) => row.map((ratio, j) => rationalLengthTerm(k[i]?.[j] ?? 0, ratio, shape)));
+    return rationalPairs(settings, points, k, "length");
   }
   const near = scaled(points, lengthScale);
   if (kind === "rbf") return pairwise(near, squaredDistance).map((row, i) => row.map((d, j) => (k[i]?.[j] ?? 0) * d));
@@ -60,10 +44,7 @@ function lengthScaleTerms(settings: KernelSettings, points: Matrix, k: Matrix): 
 }
 
 /** d k / d log α for the rational quadratic, before the amplitude. */
-function shapeTerms(settings: KernelSettings, points: Matrix, k: Matrix): Matrix {
-  const { shape } = settings;
-  return ratios(settings, points).map((row, i) => row.map((ratio, j) => rationalShapeTerm(k[i]?.[j] ?? 0, ratio, shape)));
-}
+const shapeTerms = (settings: KernelSettings, points: Matrix, k: Matrix): Matrix => rationalPairs(settings, points, k, "shape");
 
 /** Zero on the diagonal, where a point's correlation with itself is 1 whatever k's own hyperparameters (a length
  *  scale squared to 0 would make it 0/0 there), and where the correlation is 0: every term is the correlation
