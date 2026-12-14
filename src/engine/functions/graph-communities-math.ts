@@ -133,13 +133,18 @@ function applyMerge(state: Greedy, merge: Merge): void {
   state.share[u] = 0;
 }
 
-/** Whether the weights sum to 0, where networkx divides by their total. */
-export const weightless = (nodeCount: number, edges: readonly Edge[]): boolean => total(degrees(nodeCount, edges)) === 0;
+/** Why the weights cannot be scored: they sum to 0 (networkx divides by the total), or the total or its
+ *  reciprocal is not finite, so every gain would be NaN; undefined when they can. */
+export function weightRefusal(nodeCount: number, edges: readonly Edge[]): "zero" | "extreme" | undefined {
+  const weight = total(degrees(nodeCount, edges));
+  if (weight === 0) return "zero";
+  return Number.isFinite(weight) && Number.isFinite(1 / weight) ? undefined : "extreme";
+}
 
 /** Each node's community, numbered from 1 in order of the communities' first nodes, or undefined when the
- *  weights sum to 0 (networkx divides by the total). `edges` are the collapsed undirected edges. */
+ *  weights cannot be scored (weightRefusal). `edges` are the collapsed undirected edges. */
 export function greedyCommunities(labels: readonly CellValue[], edges: readonly Edge[], resolution: number): number[] | undefined {
-  if (weightless(labels.length, edges)) return undefined;
+  if (weightRefusal(labels.length, edges) !== undefined) return undefined;
   const state = startingState(labels.length, edges, resolution);
   for (let merge = bestMerge(state, labels); merge && merge.gain >= 0; merge = bestMerge(state, labels)) applyMerge(state, merge);
   return communityNumbers(labels.length, [...state.members.values()]);

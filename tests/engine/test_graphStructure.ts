@@ -9,7 +9,7 @@ import { closeToPandas } from "./pandasReference.ts";
 import { adjacencyOf, collapsedEdges, type Edge, type EdgeList } from "../../src/engine/functions/edge-list.ts";
 import { cutsOf } from "../../src/engine/functions/graph-bridges-math.ts";
 import { averageClustering, clustering, transitivity, triangles } from "../../src/engine/functions/graph-clustering-math.ts";
-import { communityNumbers, compareLabels, greedyCommunities, modularity } from "../../src/engine/functions/graph-communities-math.ts";
+import { communityNumbers, compareLabels, greedyCommunities, modularity, weightRefusal } from "../../src/engine/functions/graph-communities-math.ts";
 import { MAX_CYCLE_NODES, MAX_CYCLES, simpleCycles } from "../../src/engine/functions/graph-cycles-math.ts";
 import { componentNumbers } from "../../src/engine/functions/graph-structure-math.ts";
 import { pythonSum } from "../../src/engine/functions/python-sum-math.ts";
@@ -322,6 +322,21 @@ describe("GRAPH structure answers sized before they are built", () => {
       const together = list.nodes.map(() => 1);
       assert.ok(Math.abs(modularity(list.nodes.length, edges, together, 1)) < 1e-12, "one community at resolution 1 scores 0");
     });
+  });
+});
+
+describe("GRAPH.COMMUNITIES weights that cannot be scored", () => {
+  it("refuses a total whose reciprocal or itself overflows, rather than answering from NaN gains", () => {
+    const tiny: StoredCellValue[][] = [["a", "b", 1e-310]];
+    assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:C1)", tiny), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C1, 1, "modularity")', tiny), [["#NUM!"]]);
+    const edge = (weight: number): Edge[] => [{ from: 0, to: 1, weight }];
+    assert.equal(weightRefusal(2, edge(1e-310)), "extreme");
+    assert.equal(weightRefusal(2, edge(Number.MAX_VALUE)), "extreme");
+    assert.equal(weightRefusal(2, edge(0)), "zero");
+    assert.equal(weightRefusal(2, edge(1e-300)), undefined);
+    assert.equal(weightRefusal(2, edge(1e300)), undefined);
+    assert.equal(greedyCommunities(["a", "b"], edge(1e-310), 1), undefined);
   });
 });
 

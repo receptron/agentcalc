@@ -12,7 +12,7 @@ import type { CellValue } from "../types";
 import { adjacencyOf, collapsedEdges, edgeListOf, hasNegativeWeight, type EdgeList } from "./edge-list";
 import { cutsOf } from "./graph-bridges-math";
 import { averageClustering, clustering, transitivity, triangles } from "./graph-clustering-math";
-import { greedyCommunities, modularity, weightless } from "./graph-communities-math";
+import { greedyCommunities, modularity, weightRefusal } from "./graph-communities-math";
 import { simpleCycles } from "./graph-cycles-math";
 import { fittedRows, nodeTable, nodeTableFits } from "./graph-node-table";
 import { booleanArg, cellGrid, optionalNumberArg, type Read } from "./table-args";
@@ -35,7 +35,8 @@ const communitiesHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(part)) return part;
   if (hasNegativeWeight(list)) return NUM_ERROR;
   const edges = collapsedEdges(list.edges, false);
-  if (weightless(list.nodes.length, edges)) return DIV_ZERO_ERROR;
+  const refusal = weightRefusal(list.nodes.length, edges);
+  if (refusal !== undefined) return refusal === "zero" ? DIV_ZERO_ERROR : NUM_ERROR;
   if (part === "communities" && !nodeTableFits(list.nodes.length)) return NUM_ERROR;
   const numbers = greedyCommunities(list.nodes, edges, resolution);
   if (numbers === undefined) return DIV_ZERO_ERROR;
