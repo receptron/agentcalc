@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { formulaValue } from "./formulaAnswers.ts";
+import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom } from "./seededRandom.ts";
@@ -13,7 +13,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { infiniteSum, isSteppable, termCount } from "../../src/engine/functions/series-acceleration-math.ts";
 import { infiniteProduct, logMagnitude } from "../../src/engine/functions/infinite-product-math.ts";
 import { inverseLaplace, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
-import { binarySplit, scaledSum } from "../../src/engine/functions/scaled-sum-math.ts";
+import { binarySplit, overflowingSum, scaledSum } from "../../src/engine/functions/scaled-sum-math.ts";
 
 interface SeriesCase {
   formula: string;
@@ -170,7 +170,26 @@ describe("NSUM and NPRODUCT where terms cancel, halves meet and indices end", ()
     assert.equal(errorOf('=NPRODUCT(LAMBDA(k, IF(k < 0, NA(), IF(k = 0, 0, 2))), "-inf")'), "#N/A");
     assert.equal(errorOf("=NSUM(LAMBDA(k, IF(k - 2^53 = 0, 1, 0)), 2^53 - 1)"), "#NUM!");
     assert.equal(errorOf('=NSUM(LAMBDA(k, 0), "-inf", -2^53 + 1)'), "#NUM!");
-    assert.equal(formulaValue("=NSUM(LAMBDA(k, 0), 2^53 - 65)"), 0);
+    assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 0), A1)", [[2 ** 53 - 64]]), [[0]]);
+    assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 0), A1)", [[2 ** 53 - 63]]), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside('=NSUM(LAMBDA(k, 0), "-inf", A1)', [[-(2 ** 53) + 64]]), [[0]]);
+    assert.deepEqual(spilledBeside('=NSUM(LAMBDA(k, 0), "-inf", A1)', [[-(2 ** 53) + 63]]), [["#NUM!"]]);
+  });
+
+  it("refuses a series that hides a divergent part under a large one, and passes on a term's error from either half", () => {
+    assert.equal(errorOf("=NSUM(LAMBDA(k, 1E9*0.5^(k - 1) + 1/k), 1)"), "#NUM!");
+    assert.equal(errorOf('=NSUM(LAMBDA(k, 1/(k + 1)), "-inf")'), "#DIV/0!");
+  });
+
+  it("keeps a residual below the scaling's reach, and sums terms near the smallest normal number", () => {
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k < 3, 1E308, IF(k < 5, -1E308, 1E-20))), 1, 5)"), 1e-20);
+    const tiny = formulaValue("=NSUM(LAMBDA(k, EXP(-710 - k/10)), 0)");
+    assert.ok(typeof tiny === "number" && Math.abs(tiny / 4.70383015392185e-308 - 1) < 1e-10, String(tiny));
+    assert.equal(overflowingSum([1e308, 1e308, -1e308, -1e308, 1e-20]), 1e-20);
+    assert.equal(overflowingSum([1e308, 1e308, -1e308]), 1e308);
+    assert.equal(overflowingSum([1e308, 1e308]), Infinity);
+    assert.equal(overflowingSum([1, 2]), 3);
+    assert.equal(overflowingSum([]), 0);
   });
 });
 

@@ -30,8 +30,8 @@ const PRODUCT: SeriesRule = { infinite: infiniteProduct, finite: finiteProduct, 
 function overRange(rule: SeriesRule, term: Term, start: number, end: number): Read<number> {
   if (start === Infinity || end === -Infinity || !isSteppable(start) || !isSteppable(end)) return NUM_ERROR;
   if (start > -Infinity && end < Infinity) return rule.finite(term, start, end);
-  if (start > -Infinity) return isSteppable(start + TERMS_READ) ? rule.infinite(term, start) : NUM_ERROR;
-  if (end < Infinity) return isSteppable(end - TERMS_READ) ? rule.infinite((k) => term(end - k), 0) : NUM_ERROR;
+  if (start > -Infinity) return isSteppable(start + (TERMS_READ - 1)) ? rule.infinite(term, start) : NUM_ERROR;
+  if (end < Infinity) return isSteppable(end - (TERMS_READ - 1)) ? rule.infinite((k) => term(end - k), 0) : NUM_ERROR;
   return rule.twoSided(term);
 }
 

@@ -11,7 +11,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaledBy, scaleExponent } from "./pairScale";
-import { scaledSum } from "./scaled-sum-math";
+import { overflowingSum, scaledSum } from "./scaled-sum-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import type { Read } from "./table-args";
 
@@ -107,7 +107,11 @@ function readTerms(term: Term, start: number, count: number): number[] | Spreads
   return terms;
 }
 
-const partialSums = (terms: readonly number[]): number[] => terms.reduce<number[]>((sums, value) => [...sums, (sums.at(-1) ?? 0) + value], []);
+function partialSums(terms: readonly number[]): number[] {
+  const sums: number[] = [];
+  terms.forEach((value) => sums.push((sums.at(-1) ?? 0) + value));
+  return sums;
+}
 
 /** The largest |term| among terms[from … to). */
 const largest = (terms: readonly number[], from: number, to: number): number =>
@@ -116,6 +120,8 @@ const largest = (terms: readonly number[], from: number, to: number): number =>
 const QUARTER = TERMS_READ / 4;
 // Later terms this small beside the sum (a thousandth of its last digit) can no longer move it.
 const NEGLIGIBLE = Number.EPSILON / 1000;
+// How far an estimate may fall short of the last partial sum: the rounding of TERMS_READ additions.
+const ROUNDING_SLACK = TERMS_READ * Number.EPSILON;
 
 /** Whether the terms shrink: the second half's largest below the first half's, and the last quarter's
  *  below the third's, so a series that settles early and then stops shrinking is not taken as settled. */
@@ -127,12 +133,12 @@ function shrinks(terms: readonly number[]): boolean {
 }
 
 /** Whether an estimate lies where the unread terms can take the sum: past the last partial sum on the side
- *  of the second half's terms when they all share a sign, to the rounding the transforms leave. Levin's
+ *  of the second half's terms when they all share a sign, to the rounding of the sums read (ROUNDING_SLACK). Levin's
  *  transform of a divergent positive series such as Σ k^−0.9 settles on its analytic continuation, below 0. */
 function onTheTailsSide(estimate: number, terms: readonly number[], sums: readonly number[]): boolean {
   const tail = terms.slice(TERMS_READ / 2);
   const last = sums.at(-1) ?? 0;
-  const slack = LEVIN_AGREEMENT * Math.abs(last);
+  const slack = ROUNDING_SLACK * Math.abs(last);
   if (tail.every((value) => value >= 0)) return estimate >= last - slack;
   if (tail.every((value) => value <= 0)) return estimate <= last + slack;
   return true;
@@ -151,11 +157,13 @@ function settledSum(terms: readonly number[]): Read<number> {
   return estimate !== undefined && onTheTailsSide(estimate, terms, sums) ? estimate : NUM_ERROR;
 }
 
-/** `rule` of the terms as a scaled number: the terms as they are while their partial sums stay finite (so
- *  a small residual of terms that cancel is kept), else divided by a power of two that brings the largest
- *  near 1, which is exact, with that power carried apart. */
+/** `rule` of the terms as a scaled number: the terms as they are while their sum stays finite and they are
+ *  not all tiny (so a small residual of terms that cancel is kept), else multiplied by a power of two that
+ *  brings the largest near 1, which is exact, with that power carried apart. A sum that overflows stays
+ *  infinite, so its total tells whether a partial sum did. */
 function overScaled(terms: readonly number[], rule: (scaled: readonly number[]) => Read<number>): Read<ScaledNumber> {
-  const exponent = partialSums(terms).every(Number.isFinite) ? 0 : scaleExponent(terms);
+  const fitting = scaleExponent(terms);
+  const exponent = fitting < 0 || !Number.isFinite(terms.reduce((sum, value) => sum + value, 0)) ? fitting : 0;
   const sum = rule(scaledBy(terms, exponent));
   return isSpreadsheetErrorValue(sum) ? sum : { mantissa: sum, exponent };
 }
@@ -176,11 +184,13 @@ function scaledInfiniteSum(term: Term, start: number): Read<ScaledNumber> {
 /** Σ a(k) for k = start, start+1, …, or #NUM! when it does not settle. */
 export const infiniteSum = (term: Term, start: number): Read<number> => plainSum(scaledInfiniteSum(term, start));
 
-/** Σ a(k) for every whole k, upward from 0 and downward from −1, the halves added at a common exponent. */
+/** Σ a(k) for every whole k, upward from 0 and downward from −1, the halves added at a common exponent; an
+ *  error a term answers in either half is passed on before #NUM! from the other. */
 export function twoSidedSum(term: Term): Read<number> {
-  const upward = scaledInfiniteSum(term, 0);
+  const [upward, downward] = [scaledInfiniteSum(term, 0), scaledInfiniteSum((k) => term(-1 - k), 0)];
+  const termError = [upward, downward].find((half) => isSpreadsheetErrorValue(half) && half !== NUM_ERROR);
+  if (termError !== undefined && isSpreadsheetErrorValue(termError)) return termError;
   if (isSpreadsheetErrorValue(upward)) return upward;
-  const downward = scaledInfiniteSum((k) => term(-1 - k), 0);
   if (isSpreadsheetErrorValue(downward)) return downward;
   const answer = scaledSum([upward, downward]);
   return Number.isFinite(answer) ? answer : NUM_ERROR;
@@ -202,5 +212,7 @@ export function finiteSum(term: Term, start: number, end: number): Read<number> 
   const count = termCount(start, end);
   if (count > MAX_FINITE_TERMS) return NUM_ERROR;
   const terms = readTerms(term, start, count);
-  return isSpreadsheetErrorValue(terms) ? terms : plainSum(overScaled(terms, (scaled) => scaled.reduce((sum, value) => sum + value, 0)));
+  if (isSpreadsheetErrorValue(terms)) return terms;
+  const sum = overflowingSum(terms);
+  return Number.isFinite(sum) ? sum : NUM_ERROR;
 }
