@@ -266,6 +266,7 @@ describe("the multivariate functions on dependent columns, error cells and many 
   it("answers an error cell in any matrix before a text one", () => {
     assert.deepEqual(spilledBeside("=MVNORM.DIST(E1,F1,1)", [[0, 0, 0, 0, "x", "=NA()"]]), [["#N/A"]]);
     assert.deepEqual(spilledBeside("=MVNORM.DIST(F1,1/0,1)", [[0, 0, 0, 0, "x", "=NA()"]]), [["#N/A"]]);
+    assert.deepEqual(spilledBeside("=MVNORM.DIST(A1:F1048576,0,1)", [[0, 0, 0, 0, "x", "=NA()"]]), [["#N/A"]]);
   });
   it("answers #DIV/0! for more variables than observations, and Box's M over many groups", () => {
     const wide = [0, 1].map((row) => Array.from({ length: 4096 }, (_value, col) => row + col));
@@ -275,6 +276,28 @@ describe("the multivariate functions on dependent columns, error cells and many 
     assert.ok(!isSpreadsheetErrorValue(box) && Math.abs(box.chisq) < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
   });
 });
+describe("Mauchly's rank rule", () => {
+  it("judges Mauchly's contrasts by a rule that no choice of contrasts or order of conditions changes", () => {
+    const dependent = [
+      [0, 0, 0, 0],
+      [0, 3, 0, 1],
+      [0, 0, 3, 1],
+      [0, 1024, -1021, 1],
+    ];
+    assert.equal(mauchly(dependent), NUM_ERROR);
+    const small = [
+      [0, 0, 0],
+      [0, 1e-6, 0],
+      [0, -1e-6, 0],
+      [0, 0, 1],
+      [0, 0, -1],
+    ];
+    const [forward, reversed] = [mauchly(small), mauchly(small.map((row) => row.toReversed()))];
+    const w = (test: ReturnType<typeof mauchly>): string => (isSpreadsheetErrorValue(test) ? test.code : String(test.w));
+    assert.equal(isSpreadsheetErrorValue(forward), isSpreadsheetErrorValue(reversed), `${w(forward)} ${w(reversed)}`);
+  });
+});
+
 const baseSeed = Number(process.env["MULTIVARIATE_TESTS_SEED"] ?? Date.now() % 1_000_000);
 const ROUNDS = 100;
 

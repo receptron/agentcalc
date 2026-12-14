@@ -181,7 +181,7 @@ export function mauchly(rows: readonly number[][]): Read<ChiSquareTest> {
   );
   if (isSpreadsheetErrorValue(projected)) return projected;
   const m = sampleCovariance(projected);
-  const factor = definite(m, true);
+  const factor = definite(m);
   if (isSpreadsheetErrorValue(factor)) return factor;
   const traceOverD = m.reduce((sum, row, i) => sum + (row[i] ?? 0), 0) / d;
   const logW = factor.logDeterminant - d * Math.log(traceOverD);

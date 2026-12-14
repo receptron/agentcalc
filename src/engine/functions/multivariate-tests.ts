@@ -5,7 +5,8 @@
  * the answers are laid out in multivariate-layout-math.ts.
  */
 
-import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { firstErrorCell } from "./completeRows";
 import { labelCodes, longData } from "./long-data-math";
@@ -26,10 +27,18 @@ function observationsArg(args: string[], context: FunctionContext, index: number
 
 const MATRIX_ARGS = [0, 1, 2];
 
+/** A matrix argument's first error cell, read from a range's stored cells when it has them, so that a range
+ *  reaching far past the sheet is not laid out blank by blank. */
+function errorCellOf(args: string[], context: FunctionContext, index: number): SpreadsheetError | undefined {
+  const arg = requiredArg(context, args, index);
+  const sparse = isSoleReference(arg) ? context.getSparseRangeValues?.(arg) : null;
+  return sparse ? sparse.values.find(isSpreadsheetErrorValue) : firstErrorCell(cellGrid(args, context, index));
+}
+
 /** The matrices of the first three arguments: points, centre and covariance (or shape); an error cell in
  *  any of them is the answer before any is read as numbers. */
 function matricesArg(args: string[], context: FunctionContext): Read<Matrix[]> {
-  const failed = MATRIX_ARGS.reduce<SpreadsheetError | undefined>((found, index) => found ?? firstErrorCell(cellGrid(args, context, index)), undefined);
+  const failed = MATRIX_ARGS.reduce<SpreadsheetError | undefined>((found, index) => found ?? errorCellOf(args, context, index), undefined);
   return failed ?? allRead(MATRIX_ARGS.map((index) => matrixArg(args, context, index)));
 }
 
