@@ -36,7 +36,8 @@ for separate work in #116: t's own spike filter, and held-loc fits that are not 
 - **Tests.** The #38 sample is `#NUM!` with loc free or held on 14.594…, and so are round 11's three-point sample
   and a three-value tie found by the scans. A genuine small-scale peak with loc held below the minimum is kept.
   Unit tests pin `spikeShape` and `isPeakShape`. A seeded property test checks the argument above: below the bound,
-  halving loc and scale never lowers the loglik (halving keeps their ratio exact; a 1e-6 shrink did not, round 12). Moved above the bound, the same test fails.
+  halving loc and scale never lowers the loglik beyond rounding (halving keeps their ratio exact, round 12; the
+  terms' own rounding can still cost an ulp, round 14). Moved above the bound, the same test fails.
 - **Mutations.** Each was applied and the suite run: removing the bound; applying it only to free loc; applying it to
   every held loc; ignoring ties; loosening it; tightening it. Each turns a test red.
 - **Against main.** In seeded scans of clustered samples, the only difference from main is the tied-value spike, now
