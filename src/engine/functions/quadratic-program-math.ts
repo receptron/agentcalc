@@ -12,7 +12,7 @@ import { exactDot } from "./exact-residual-math";
 import { symmetricPart } from "./linear-algebra-math";
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
-import { feasibleStart, unitScaled } from "./quadratic-feasibility-math";
+import { feasibleStart, onEveryRow, unitScaled } from "./quadratic-feasibility-math";
 import { ROUNDING_SHARE, unitVector, type Curvature } from "./quadratic-step-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -104,5 +104,8 @@ export function solveQuadraticProgram(spec: QuadraticProgramSpec): QuadraticOpti
   const constraints = [...scaled.filter((row) => row.equality), ...boxes, ...scaled.filter((row) => !row.equality)];
   const found = activeSetSearch({ ...curvature, c: spec.c, constraints }, start);
   if (found === "unbounded") return NUM_ERROR;
-  return isSpreadsheetErrorValue(found) ? found : optimumOf(curvature, spec, constraints, found);
+  if (isSpreadsheetErrorValue(found)) return found;
+  // The search's directions are exact only to the solve's rounding, which a dependent equality it does not hold can
+  // feel far beyond its own terms; the same correction as phase 1 then puts x back on every row.
+  return optimumOf(curvature, spec, constraints, { ...found, ...onEveryRow(rows, spec.bounds, found) });
 }

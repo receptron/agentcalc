@@ -170,6 +170,10 @@ describe("QUADPROG's working set", () => {
     );
   });
 
+  it("put the optimum back on a dependent equality the search's directions drifted off", () => {
+    assertClose('=QUADPROG({0,0,0;0,0,0;0,0,0},{-1,0,0},{1,0,0},1,{1,-1,6;1,-1,6.000000001;0,0,1},{0;0;0},{"-inf","inf"})', [1, 1, 0, -1]);
+  });
+
   it("let an inequality phase 1 left at equality go slack in the correction", () => {
     assertClose("=QUADPROG({0,0;0,0},{0,-1},{0,-1},0,{1,0;0,1},{1E17;1})", [1e17, 1, -1]);
   });

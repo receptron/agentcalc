@@ -78,7 +78,9 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
   held row is scaled to its largest entry, and a held inequality a step leaves clear of is let go, so of two violated
   inequalities that cannot both be zeroed the stronger one decides x. The
   corrected point is kept if it meets every original row in its own terms, else the uncorrected one if it does; a
-  failure is `#N/A`. LINPROG's simplex is not used: its tolerances are absolute and would misjudge rows far from 1.
+  failure is `#N/A`. The optimum the search returns goes through the same correction when it misses a row beyond
+  its own allowance (the search's directions are exact only to the solve's rounding, which a dependent equality it
+  does not hold can feel), and is kept as it is otherwise. LINPROG's simplex is not used: its tolerances are absolute and would misjudge rows far from 1.
 - `quadratic-program-math.ts` (pure): reads Q, builds the constraints, and at the optimum sets each variable whose
   bound is in the working set exactly to that bound.
 - `quadratic-programming.ts` registers the function. LINPROG's table reading (`programArgs`) moves verbatim into

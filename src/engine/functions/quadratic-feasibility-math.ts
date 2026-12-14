@@ -55,6 +55,13 @@ function meets(constraint: Constraint, point: Point): boolean {
   return constraint.equality ? Math.abs(excess) <= allowed : excess <= allowed;
 }
 
+/** The point if it meets every row within its own allowance; else its correction, if that does; else the point. */
+export function onEveryRow(rows: readonly Constraint[], bounds: readonly VariableBound[], point: Point): Point {
+  if (rows.every((row) => meets(row, point))) return point;
+  const corrected = correctedPoint(rows, bounds, point);
+  return rows.every((row) => meets(row, corrected)) ? corrected : point;
+}
+
 /** A point meeting every row (the non-box constraints) and box: #N/A when there is none, #NUM! past the move budget. */
 export function feasibleStart(rows: readonly Constraint[], boxes: readonly Constraint[], bounds: readonly VariableBound[]): Point | SpreadsheetError {
   if (bounds.some((bound) => !(bound.lower <= bound.upper))) return NA_ERROR;
