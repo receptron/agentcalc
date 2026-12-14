@@ -12,7 +12,7 @@
  * - a polynomial times EXP, SIN, COS, SINH or COSH of a linear u, by parts repeated:
  *   ∫p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, Gⱼ the j-th antiderivative of g.
  * Every number written is exact: u, n and p are read as exact fractions (the ratio reader), every coefficient
- * is worked in BigInt and written only while it fits 2^53, so neither rounding nor a hidden step (SIGN, a
+ * is worked in BigInt and written only while it fits 10^15, so neither rounding nor a hidden step (SIGN, a
  * comparison, IF) can pass for a straight line. The constant of integration is left out, as sympy leaves it. Pure.
  */
 
@@ -25,7 +25,8 @@ import type { Algebra } from "./symbolic-simplify";
 
 // Repeated integration by parts takes a polynomial factor of at most this degree.
 const MAX_PARTS_DEGREE = 50;
-const LARGEST_EXACT = 2n ** 53n;
+// The engine reads a written number to 15 significant digits, so a whole number is written only below 10^15.
+const LARGEST_EXACT = 10n ** 15n - 1n;
 const MINUS_ONE = fraction(-1n);
 
 interface Context {
@@ -63,14 +64,14 @@ function slopeOf(context: Context, u: Expr): Fraction | null {
 
 const fits = (n: bigint): boolean => (n < 0n ? -n : n) <= LARGEST_EXACT;
 
-/** A fraction as an expression, n or the quotient n/d; null past 2^53. */
+/** A fraction as an expression, n or the quotient n/d; null past 10^15. */
 function fractionExpr(algebra: Algebra, q: Fraction): Expr | null {
   if (!fits(q.numerator) || !fits(q.denominator)) return null;
   const top = algebra.number(Number(q.numerator));
   return q.denominator === 1n ? top : algebra.divide(top, algebra.number(Number(q.denominator)));
 }
 
-/** Σ cₖxᵏ as an expression, highest power first; null when a coefficient is past 2^53. */
+/** Σ cₖxᵏ as an expression, highest power first; null when a coefficient is past 10^15. */
 function polynomialExpr(context: Context, p: Polynomial): Expr | null {
   const { algebra, x } = context;
   const terms = p.map((c, k) => ({ c, k })).filter(({ c }) => c.numerator !== 0n);
@@ -111,7 +112,7 @@ function integerRoot(n: bigint): bigint | null {
   return [guess - 1n, guess, guess + 1n].find((root) => root >= 0n && root * root === n) ?? null;
 }
 
-/** √q written exactly when q is a square of a fraction, else as SQRT(q); null past 2^53. */
+/** √q written exactly when q is a square of a fraction, else as SQRT(q); null past 10^15. */
 function rootExpr(algebra: Algebra, q: Fraction): Expr | null {
   const [top, bottom] = [integerRoot(q.numerator), integerRoot(q.denominator)];
   if (top !== null && bottom !== null) return fractionExpr(algebra, fraction(top, bottom));
@@ -195,11 +196,36 @@ function rationalIntegral(context: Context, { top, bottom }: Ratio): Expr | null
   }, context.algebra.number(0));
 }
 
-/** c·node with c an exact fraction (node itself when c is 1); null when c is past 2^53. */
+/** c·node with c an exact fraction, built without folding so no number is rounded; null when c is too long to write. */
 function scaled(context: Context, c: Fraction, node: Expr): Expr | null {
   if (c.numerator === c.denominator) return node;
+  if (c.numerator === -c.denominator) return context.algebra.negate(node);
   const coefficient = fractionExpr(context.algebra, c);
-  return coefficient === null ? null : context.algebra.multiply(coefficient, node);
+  return coefficient === null ? null : context.algebra.store.arithmetic("*", coefficient, node);
+}
+
+/** Written from numbers alone, with no parameter, reference or function in it. */
+const isNumberOnly = (node: Expr): boolean => {
+  if (node.kind === "number") return true;
+  if (node.kind === "negate") return isNumberOnly(node.operand);
+  return node.kind === "arithmetic" && isNumberOnly(node.left) && isNumberOnly(node.right);
+};
+
+/**
+ * c₁·c₂·…·integral for factors free of x: the numbers among them combined exactly, the rest (parameters, references,
+ * functions) kept as written; null when a number does not read exactly, as combining it would round.
+ */
+function withConstants(context: Context, constants: Expr[], integral: Expr | null): Expr | null {
+  const { store } = context.algebra;
+  const combined = constants.reduceRight<{ c: Fraction; node: Expr } | null>(
+    (state, factor) => {
+      const exact = state === null ? null : exactConstant(context, factor);
+      if (state === null || (exact === null && isNumberOnly(factor))) return null;
+      return exact === null ? { c: state.c, node: store.arithmetic("*", factor, state.node) } : { c: multiply(state.c, exact), node: state.node };
+    },
+    integral === null ? null : { c: ONE, node: integral },
+  );
+  return combined === null ? null : scaled(context, combined.c, combined.node);
 }
 
 /** The j-th antiderivative of g(u) in u, as ±G(u): the functions whose antiderivatives cycle. */
@@ -279,36 +305,40 @@ function callRule(context: Context, node: Expr & { kind: "call" }): Expr | null 
   return call === null ? null : byParts(context, [ONE], call);
 }
 
-/** ∫ uⁿ for a linear u and an exact n: uⁿ⁺¹/((n + 1)a), LN(ABS(u))/a at n = −1. */
-function powerOfLinear(context: Context, base: Expr, n: Fraction): Expr | null {
+/**
+ * ∫ u^e for a linear u and an exact constant n = e: LN(ABS(u))/a at n = −1, uⁿ⁺¹/((n + 1)a) for a whole n, and
+ * u·u^e/((n + 1)a) otherwise, keeping e as written so an odd root of a negative u has the value the engine gives u^e.
+ */
+function powerOfLinear(context: Context, base: Expr, exponent: Expr, n: Fraction): Expr | null {
   const { algebra } = context;
   const slope = slopeOf(context, base);
   if (slope === null) return null;
   if (n.numerator === -n.denominator) return scaled(context, divide(ONE, slope), algebra.call("LN", algebra.call("ABS", base)));
   const raised = add(n, ONE);
-  const exponent = fractionExpr(algebra, raised);
-  return exponent === null ? null : scaled(context, divide(ONE, multiply(raised, slope)), algebra.power(base, exponent));
+  const whole = raised.denominator === 1n ? fractionExpr(algebra, raised) : null;
+  const power = whole === null ? algebra.store.arithmetic("*", base, algebra.store.arithmetic("^", base, exponent)) : algebra.power(base, whole);
+  return raised.denominator === 1n && whole === null ? null : scaled(context, divide(ONE, multiply(raised, slope)), power);
 }
 
-/** A number written as one (2, -2), for the sign of a constant base. */
-const writtenNumber = (node: Expr): number | null => {
-  if (node.kind === "number") return node.value;
-  return node.kind === "negate" && node.operand.kind === "number" ? -node.operand.value : null;
-};
+/** A base whose c^u has an antiderivative c^u/(a·LN c): free of x, and when it reads exactly, above 0 and not 1. */
+function isExponentialBase(context: Context, base: Expr): boolean {
+  if (context.mentions(base)) return false;
+  const exact = exactConstant(context, base);
+  if (exact !== null) return exact.numerator > 0n && exact.numerator !== exact.denominator;
+  return !isNumberOnly(base);
+}
 
-/** ∫ c^u for a constant c (a number only when above 0 and not 1) and a linear u: c^u/(a·LN c). */
+/** ∫ c^u for a linear u: c^u/(a·LN c). */
 function exponentialOfLinear(context: Context, base: Expr, exponent: Expr): Expr | null {
-  const value = writtenNumber(base);
-  if (context.mentions(base) || (value !== null && (value <= 0 || value === 1))) return null;
-  const slope = slopeOf(context, exponent);
-  const { algebra } = context;
-  return slope === null ? null : scaled(context, divide(ONE, slope), algebra.divide(algebra.power(base, exponent), algebra.call("LN", base)));
+  const slope = isExponentialBase(context, base) ? slopeOf(context, exponent) : null;
+  const { store } = context.algebra;
+  return slope === null ? null : scaled(context, divide(ONE, slope), store.arithmetic("/", store.arithmetic("^", base, exponent), store.call("LN", [base])));
 }
 
 /** ∫ base^exponent: an exact constant exponent, or an exponent in x over a constant base. */
 function powerRule(context: Context, base: Expr, exponent: Expr): Expr | null {
   const n = exactConstant(context, exponent);
-  if (n !== null) return powerOfLinear(context, base, n);
+  if (n !== null) return powerOfLinear(context, base, exponent, n);
   return context.mentions(exponent) ? exponentialOfLinear(context, base, exponent) : null;
 }
 
@@ -337,22 +367,30 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
 
 /** ∫ a·b: the factors free of x taken out, the rest integrated together. */
 function productRule(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
-  const { algebra, mentions } = context;
+  const { mentions } = context;
   const factors = factorsOf(node);
-  const constant = productOf(
-    algebra,
-    factors.filter((factor) => !mentions(factor)),
-  );
   const integral = varyingProduct(context, integrate, factors.filter(mentions));
-  return constant === null ? integral : outside(integral, (inner) => algebra.multiply(constant, inner));
+  return withConstants(
+    context,
+    factors.filter((factor) => !mentions(factor)),
+    integral,
+  );
 }
 
 /** ∫ a/b: a divisor free of x taken out, else c·∫b⁻¹ for a numerator free of x. */
 function quotientRule(context: Context, integrate: Integrate, { left, right }: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
-  if (!mentions(right)) return outside(integrate(left), (integral) => algebra.divide(integral, right));
+  if (!mentions(right)) return dividedBy(context, integrate(left), right);
   if (mentions(left)) return null;
-  return outside(integrate(algebra.power(right, algebra.number(-1))), (integral) => algebra.multiply(left, integral));
+  return withConstants(context, [left], integrate(algebra.power(right, algebra.number(-1))));
+}
+
+/** integral/d for d free of x: exactly when d reads as a number, as written when it is no number, else null. */
+function dividedBy(context: Context, integral: Expr | null, divisor: Expr): Expr | null {
+  const exact = exactConstant(context, divisor);
+  if (integral === null || exact?.numerator === 0n) return null;
+  if (exact !== null) return scaled(context, divide(ONE, exact), integral);
+  return isNumberOnly(divisor) ? null : context.algebra.store.arithmetic("/", integral, divisor);
 }
 
 const outside = (integral: Expr | null, combine: (integral: Expr) => Expr): Expr | null => (integral === null ? null : combine(integral));

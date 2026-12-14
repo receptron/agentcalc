@@ -74,17 +74,19 @@ describe("INTEG.TEXT's text", () => {
     assert.equal(integralOf("SIN(x)*x"), "-(x*COS(x)) + SIN(x)");
     assert.equal(integralOf("x/(x^2 + 1)"), "LN(x^2 + 1)/2");
     assert.equal(integralOf("1/(4*x^2 + 9)"), "2*ATAN(8*x/12)/12");
-    assert.equal(integralOf("x^(1/3)"), "3*x^(4/3)/4");
+    assert.equal(integralOf("x^(1/3)"), "3/4*(x*x^(1/3))");
+    // x·x^(1/3) keeps the odd root, so F has a value wherever f does: F(−8) = 12.
+    assert.equal(valueAt("3/4*(x*x^(1/3))", -8), 12);
     assert.equal(integralOf("1/(POWER(x, 2) + 1)"), "ATAN(2*x/2)");
     assert.equal(integralOf("POWER(x, 2)*EXP(x)"), "x^2*EXP(x) - 2*x*EXP(x) + 2*EXP(x)");
-    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*(x*x)))"), "y*x^3/3");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*(x*x)))"), "y*(x^3/3)");
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(Rate, 6*Rate^2))"), "2*Rate^3");
-    assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "X")'), "y*x^3/3");
-    assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "y")'), "x^2*y^2/2");
+    assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "X")'), "y*(x^3/3)");
+    assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "y")'), "x^2*(y^2/2)");
   });
 
   it("keeps a reference, a name or another parameter as a constant", () => {
-    assert.equal(integralOf("A1*x"), "A1*x^2/2");
+    assert.equal(integralOf("A1*x"), "A1*(x^2/2)");
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*x*EXP(x)))"), "y*(x*EXP(x) - EXP(x))");
     assert.equal(integralOf("2^x"), "2^x/LN(2)");
     assert.equal(integralOf("POWER(x, 3)"), "x^4/4");
@@ -133,6 +135,11 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "(x^((10^18 + 1)/10^18) - x)*10^18",
       "x*EXP(100000001*x)",
       "1/(x^2 + 1E200*x + 1)",
+      "10^15*x^1E15",
+      "(2 - 1)^x",
+      "(1 - 1)^x",
+      "1E-200*EXP(690*x)*1E-200*1E150",
+      "0.123456789*x",
     ].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));
   });
 });
@@ -154,13 +161,13 @@ describe("the arguments", () => {
     ["=INTEG.TEXT()", '=INTEG.TEXT(LAMBDA(x, x), "x", 1)'].forEach((formula) => assert.ok(String(formulaValue(formula)).startsWith("#"), formula));
   });
 
-  it("answers #NUM! for an answer past the size budget, and #N/A where a coefficient would pass 2^53", () => {
-    const sum = Array.from({ length: 150 }, (_, k) => `x^18*EXP(x + ${k})`).join(" + ");
+  it("answers #NUM! for an answer past the size budget, and #N/A where a coefficient would reach 10^15", () => {
+    const sum = Array.from({ length: 150 }, (_, k) => `x^17*EXP(x + ${k})`).join(" + ");
     assert.equal(integralOf(sum), "#NUM!");
-    const eighteen = integralOf("x^18*EXP(x)");
-    assert.ok(typeof eighteen === "string" && eighteen.includes("6402373705728000*EXP(x)"), String(eighteen));
-    // 19! is past 2^53, and a by-parts sum is written with exact coefficients only.
-    assert.equal(integralOf("x^19*EXP(x)"), "#N/A");
+    const seventeen = integralOf("x^17*EXP(x)");
+    assert.ok(typeof seventeen === "string" && seventeen.includes("355687428096000*EXP(x)"), String(seventeen));
+    // 18! is past 10^15, and the engine reads a written number to 15 digits, so the sum is not written.
+    assert.equal(integralOf("x^18*EXP(x)"), "#N/A");
     assert.equal(integralOf("x^51*EXP(x)"), "#N/A");
     assert.equal(integralOf("1/(x - 1)^70"), "#N/A");
   });
