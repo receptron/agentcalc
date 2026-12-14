@@ -170,6 +170,8 @@ describe("the multivariate functions on hard numbers and argument order", () => 
     assert.deepEqual(spilledBeside("=BOXM.TEST(A1:B2,C1:D2)", block), [["#VALUE!"]]);
     const headed: StoredCellValue[][] = [["=NA()", "b", "c"], ...SPHERICAL];
     assert.deepEqual(spilledBeside("=MAUCHLY.TEST(A1:C6,TRUE)", headed), [["#N/A"]]);
+    const titled: StoredCellValue[][] = [["a", "b", "c"], ...SPHERICAL];
+    assert.deepEqual(spilledBeside("=MAUCHLY.TEST(A1:C6,TRUE)", titled), spilledBeside("=MAUCHLY.TEST(A1:C5)", SPHERICAL));
   });
 });
 
@@ -387,8 +389,8 @@ describe("Mauchly's rank rule", () => {
       [0, 0, -1],
     ];
     const [forward, reversed] = [mauchly(small), mauchly(small.map((row) => row.toReversed()))];
-    const w = (test: ReturnType<typeof mauchly>): string => (isSpreadsheetErrorValue(test) ? test.code : String(test.w));
-    assert.equal(isSpreadsheetErrorValue(forward), isSpreadsheetErrorValue(reversed), `${w(forward)} ${w(reversed)}`);
+    assert.equal(forward, NUM_ERROR);
+    assert.equal(reversed, NUM_ERROR);
   });
 });
 
