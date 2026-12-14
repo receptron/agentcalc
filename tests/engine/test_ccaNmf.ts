@@ -199,6 +199,7 @@ describe("CCA's leading pair from awkward starts and many rows", () => {
       "predictions",
     );
     assert.equal(firstCell("=PLS(S!A1:A3, S!B1:C3, 1)", sheet), "#NUM!");
+    assert.equal(firstCell('=CCA(S!A1:A3, S!B1:B3, 1, "correlations")', sheet), "#NUM!");
   });
 
   it("keeps the most correlated pair when the later columns start from different pairs", () => {
@@ -236,6 +237,7 @@ describe("NMF's arguments", () => {
     assert.equal(firstCell("=NMF({1,2;3,1}, 0)", []), "#NUM!");
     assert.equal(firstCell("=NMF({1,2;2,3}, 3)", []), "#NUM!");
     assert.equal(firstCell("=NMF({1,2,3}, 2)", []), "#NUM!");
+    assert.equal(firstCell("=NMF({1;2;3}, 2)", []), "#NUM!");
     assert.equal(firstCell('=NMF({1,2;3,1}, 1, "h")', []), "#VALUE!");
     assert.equal(firstCell("=NMF({1,2;3,#N/A}, 1)", []), "#N/A");
   });
