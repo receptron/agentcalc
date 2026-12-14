@@ -122,6 +122,11 @@ describe("QUADPROG where rounding meets degeneracy", () => {
     assertClose('=QUADPROG({0,0,0;0,0,0;0,0,0},{1,1,1},{0,0,3;-3,0,0;0,2,0},{3;-3E10;2},{0,-2,-3},-5,{0,"inf";0,1.0000005;0,"inf"})', [1e10, 1, 1, 1e10 + 2]);
   });
 
+  it("release a violated inequality the correction leaves clear of while meeting a stronger one", () => {
+    assertClose("=QUADPROG({0,0;0,0},{1,1},{-3,0;0,-1;0,-1},{-3E9;-1;-0.99999999})", [1e9, 1, 1e9 + 1]);
+    assertClose("=QUADPROG({0,0;0,0},{1,1},{-3,0;0,-15;0,-10000000},{-3000000000;-15;-9999999})", [1e9, 1, 1e9 + 1]);
+  });
+
   it("let an inequality phase 1 left at equality go slack in the correction", () => {
     assertClose("=QUADPROG({0,0;0,0},{0,-1},{0,-1},0,{1,0;0,1},{1E17;1})", [1e17, 1, -1]);
   });

@@ -71,7 +71,9 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
   met only to the larger one's rounding: `feasibility-correction-math.ts` (pure) then moves x by a few
   least-squares steps on exactly computed excesses, zeroing those of each equality and each inequality x is past
   (one x meets with equality may go slack). As in an active-set search, a step stops at the first bound or
-  inequality it would cross, which is then held (the variable on its bound, the row zeroed) for the steps after. The
+  inequality it would cross, which is then held (the variable on its bound, the row zeroed) for the steps after. Each
+  held row is scaled to its largest entry, and a held inequality a step leaves clear of is let go, so of two violated
+  inequalities that cannot both be zeroed the stronger one decides x. The
   corrected point is kept if it meets every original row in its own terms, else the uncorrected one if it does; a
   failure is `#N/A`. LINPROG's simplex is not used: its tolerances are absolute and would misjudge rows far from 1.
 - `quadratic-program-math.ts` (pure): reads Q, builds the constraints, and at the optimum sets each variable whose
