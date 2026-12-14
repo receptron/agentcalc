@@ -65,16 +65,23 @@ function solvedGroups(problem: QuadraticProgramSpec, x: readonly number[]): numb
   return [...linked, ...problem.equalities.coefficients.map(nonzeroAt), ...held.map(nonzeroAt)];
 }
 
+/** Whether x_k sits exactly on a side of its box: taken from that bound, not solved for, so it carries no rounding. */
+const isOnBox = (problem: QuadraticProgramSpec, x: readonly number[], k: number): boolean =>
+  x[k] === problem.bounds[k]?.lower || x[k] === problem.bounds[k]?.upper;
+
 /** Per x_k, the largest |x_j| solved together with it, through any chain of groups: an entry the search reached
- *  through solves on those is off by a few ε of their size, not its own. A variable in no solve with x_k adds nothing. */
+ *  through solves on those is off by a few ε of their size, not its own. A variable in no solve with x_k, or one on
+ *  its box, adds nothing. */
 function coupledSizes(problem: QuadraticProgramSpec, x: readonly number[]): number[] {
-  const groups = solvedGroups(problem, x);
+  const solved = (k: number): boolean => !isOnBox(problem, x, k);
+  const groups = solvedGroups(problem, x).map((group) => group.filter(solved));
+  const start = x.map((value, k) => (solved(k) ? Math.abs(value) : 0));
   const spread = (sizes: number[]): number[] =>
     groups.reduce((current, group) => {
       const largest = Math.max(0, ...group.map((k) => current[k] ?? 0));
       return current.map((size, k) => (group.includes(k) ? largest : size));
     }, sizes);
-  return x.reduce<number[]>((sizes) => spread(sizes), x.map(Math.abs));
+  return x.reduce<number[]>((sizes) => spread(sizes), start);
 }
 
 /** `share` of the row's own terms at x (Σ|a_k·x_k| + |b|), so a row of small figures is held to its own size, plus
