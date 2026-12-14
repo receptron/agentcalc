@@ -5,7 +5,7 @@
  * Pure.
  */
 
-import type { DoubleDouble } from "./double-double-math";
+import { ddMultiply, ddOf, type DoubleDouble } from "./double-double-math";
 import { gammaAccurate, isNonPositiveInteger, sinPi } from "./gamma-real-math";
 import { normalised, scaledExpOfNegative, type ScaledNumber } from "./scaledNumber";
 import { stirlingCorrection } from "./special-functions";
@@ -64,6 +64,15 @@ function scaledGammaPositive(b: number): ScaledNumber {
 /** base^(p.hi + p.lo) for an exponent carried as a pair, the low part by its first-order factor 1 + p.lo·ln base. */
 export function scaledPowOfPair(base: number, power: DoubleDouble): ScaledNumber {
   return scaledProduct(scaledPow(base, power.hi), { mantissa: 1 + power.lo * Math.log(base), exponent: 0 });
+}
+
+/** (m·2^e)^power for a scaled base: m^power times 2^(e·power), e·power formed as a pair so its fraction keeps its digits. */
+export function scaledPowOfScaled(base: ScaledNumber, power: DoubleDouble): ScaledNumber {
+  const { mantissa, exponent } = normalised(base);
+  if (exponent === 0) return scaledPowOfPair(mantissa, power);
+  const bits = ddMultiply(ddOf(exponent), power);
+  const whole = Math.floor(bits.hi);
+  return scaledProduct(scaledPowOfPair(mantissa, power), { mantissa: 2 ** (bits.hi - whole + bits.lo), exponent: whole });
 }
 
 /** 1/Γ(b.hi + b.lo) for an argument carried as a pair, the low part by its first-order factor 1 − b.lo·ψ(b.hi). */

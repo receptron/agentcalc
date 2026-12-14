@@ -11,8 +11,8 @@
 import { asymptoticSum, besselEnvelope, besselJLattice, besselYReal, type Bounded } from "./bessel-lattice-math";
 import { ddAdd, ddDivide, ddDivideBy, ddMultiply, ddOf, ddProduct, ddValue, type DoubleDouble } from "./double-double-math";
 import { isNonPositiveInteger } from "./gamma-real-math";
-import { scaledPowOfPair, scaledProduct, scaledReciprocalGamma, scaledReciprocalGammaOfPair } from "./scaled-power-math";
-import { plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { scaledPowOfPair, scaledPowOfScaled, scaledProduct, scaledReciprocalGamma, scaledReciprocalGammaOfPair } from "./scaled-power-math";
+import { normalised, plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 export type StruveKind = "H" | "L";
 
@@ -24,6 +24,8 @@ const NEGLIGIBLE_BITS = 110;
 // The series' sum is kept while the largest term is at most this many times it: 2^−104 · 2^50 leaves 2^−54.
 const CANCELLATION_LIMIT = 2 ** 50;
 const ASYMPTOTIC_TOLERANCE = 2 ** -46;
+// From here H's error is measured against the larger of its size and the envelope of the Bessel functions it swings with.
+const OSCILLATING_FROM = 20;
 const ROUNDING = 2 ** -53;
 // The roundings in each of the Bessel series' terms: its weight, the product and the square root before it.
 const PRODUCT_ROUNDINGS = 4;
@@ -45,8 +47,8 @@ const TWO_OVER_PI = 2 / Math.PI;
 const seriesStart = (v: number): number => (isNonPositiveInteger(v + THREE_HALVES) ? 1 - (v + THREE_HALVES) : 0);
 
 /** (x/2)^p / (Γ(a)·Γ(b)) as a scaled number. */
-const powerOverGammas = (half: number, p: DoubleDouble, a: number, b: DoubleDouble): ScaledNumber =>
-  scaledProduct(scaledPowOfPair(half, p), scaledProduct(scaledReciprocalGamma(a), scaledReciprocalGammaOfPair(b)));
+const powerOverGammas = (half: ScaledNumber, p: DoubleDouble, a: number, b: DoubleDouble): ScaledNumber =>
+  scaledProduct(scaledPowOfScaled(half, p), scaledProduct(scaledReciprocalGamma(a), scaledReciprocalGammaOfPair(b)));
 
 /** A double-double on its own binary exponent: pair × 2^exponent. */
 interface ScaledPair {
@@ -91,8 +93,8 @@ function finished(sum: ScaledPair, largestLog2: number): SeriesSum {
  * pass it, so the sum stops only past it, once a term is negligible beside the largest and still falling.
  */
 export function struveSeries(v: number, x: number, sign: number): SeriesSum {
-  const half = x / 2;
-  const square = ddProduct(half, half);
+  const half = normalised({ mantissa: x, exponent: -1 });
+  const square = ddProduct(half.mantissa, half.mantissa);
   const start = seriesStart(v);
   const first = powerOverGammas(half, ddAdd(ddOf(v), ddOf(2 * start + 1)), start + THREE_HALVES, ddAdd(ddOf(v), ddOf(start + THREE_HALVES)));
   if (first.mantissa === 0) return { sum: 0, cancellation: 1 };
@@ -107,7 +109,7 @@ export function struveSeries(v: number, x: number, sign: number): SeriesSum {
     const shifted = ddAdd(ddOf(v), ddOf(k + THREE_HALVES));
     const next = normalisedPair({
       pair: ddDivide(ddDivideBy(ddMultiply(state.term.pair, square), (k + THREE_HALVES) * sign), shifted),
-      exponent: state.term.exponent,
+      exponent: state.term.exponent + 2 * half.exponent,
     });
     if (!Number.isFinite(next.pair.hi)) return NO_SUM;
     const size = log2Size(next);
@@ -123,7 +125,8 @@ export function struveSeries(v: number, x: number, sign: number): SeriesSum {
  *  by the first term left out only once at least v − ½ terms are taken; short of that its error is unknown. */
 function struveLessBessel(v: number, x: number): Bounded {
   const half = x / 2;
-  const first = plainValue(scaledProduct(scaledPowOfPair(half, ddAdd(ddOf(v), ddOf(-1))), scaledReciprocalGammaOfPair(ddAdd(ddOf(v), ddOf(HALF))))) / SQRT_PI;
+  const power = scaledProduct(scaledPowOfPair(half, ddAdd(ddOf(v), ddOf(-1))), { mantissa: 1 / SQRT_PI, exponent: 0 });
+  const first = plainValue(scaledProduct(power, scaledReciprocalGammaOfPair(ddAdd(ddOf(v), ddOf(HALF)))));
   const { sum, least, terms } = asymptoticSum(
     first,
     (k) => ((k + HALF) * (v - HALF - k)) / (half * half),
@@ -133,9 +136,12 @@ function struveLessBessel(v: number, x: number): Bounded {
   return { value: sum, error: terms >= v - HALF || least === 0 ? least : Number.POSITIVE_INFINITY };
 }
 
-/** The answer if its error is within ASYMPTOTIC_TOLERANCE of the larger of its size and J and Y's envelope, else NaN. */
-const accepted = (answer: Bounded, x: number): number =>
-  answer.error <= ASYMPTOTIC_TOLERANCE * Math.max(Math.abs(answer.value), besselEnvelope(x)) ? answer.value : Number.NaN;
+/** The answer if its error is within ASYMPTOTIC_TOLERANCE of its scale, else NaN: its size, or from OSCILLATING_FROM
+ *  the larger of that and J and Y's envelope, the size of H's swing there. */
+const accepted = (answer: Bounded, x: number): number => {
+  const scale = x >= OSCILLATING_FROM ? Math.max(Math.abs(answer.value), besselEnvelope(x)) : Math.abs(answer.value);
+  return answer.error <= ASYMPTOTIC_TOLERANCE * scale ? answer.value : Number.NaN;
+};
 
 /** (x/2)ᵏ/(k!(k + ½)) for k = 0 … count − 1, each from the last. */
 function seriesWeights(x: number, count: number): number[] {

@@ -92,6 +92,26 @@ describe("STRUVE's domain and arguments", () => {
       assert.equal(typeof formulaValue(formula), "number", formula),
     );
   });
+});
+
+describe("STRUVE at the edges of a double and of its methods", () => {
+  it("keeps its digits where x/2 underflows or is subnormal, and where a term on the way overflows (mpmath, 40 digits)", () => {
+    const references: [number, number, StruveKind, number][] = [
+      [-2, 1e-200, "H", -6.366197723675813e199],
+      [-2, 1e-200, "L", -6.366197723675813e199],
+      [-0.5, 1.5e-323, "H", 3.0718005745332645e-162],
+      [-0.5, 1.5e-323, "L", 3.0718005745332645e-162],
+      [50.5, 68000000, "H", 1.1927696631869741e308],
+      [-0.5, 1e17, "H", -1.1720710149675633e-9],
+    ];
+    references.forEach(([v, x, kind, expected]) =>
+      assert.ok(Math.abs(struveValue(v, x, kind) - expected) <= TOLERANCE * Math.abs(expected), `${kind} ${v} at ${x}: ${struveValue(v, x, kind)}`),
+    );
+  });
+
+  it("answers #NUM! where its digits are lost: past the phase it can carry, and at a zero of H below x = 20", () => {
+    ["=STRUVE(-0.5, 4E20)", "=STRUVE(0.5, 6.28318531)", "=STRUVE(0.5, 1E300)"].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
+  });
 
   it("reads the kind in any case, H when left out, and answers #VALUE! for any other", () => {
     assert.equal(formulaValue('=STRUVE(2.5, 3, "h")'), formulaValue("=STRUVE(2.5, 3)"));

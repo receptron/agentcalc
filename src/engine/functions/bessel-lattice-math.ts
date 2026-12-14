@@ -23,6 +23,8 @@ const STARTING_ROUNDINGS = 8;
 // A step of the recurrence in pairs rounds to about this, relative to the larger solution.
 const PAIR_ROUNDING = 2 ** -100;
 const PI_PAIR: DoubleDouble = { hi: Math.PI, lo: 1.2246467991473532e-16 };
+// The phase x − (μ/2 + ¼)π, reduced by whole turns in pairs, is known to about 2^−106·x (ddReduceTwoPi); a few roundings more.
+const PHASE_ROUNDING = 2 ** -104;
 // Miller's recurrence starts this far past the larger of x and the highest order wanted, plus MILLER_SPREAD·√ of it.
 const MILLER_EXTRA = 20;
 const MILLER_SPREAD = 13;
@@ -83,9 +85,9 @@ const factorAt = (mu: number, n: number, x: number): DoubleDouble => ddDivideBy(
 /** factor·at − from, the recurrence's step in either direction. */
 const stepped = (factor: DoubleDouble, at: DoubleDouble, from: DoubleDouble): DoubleDouble => ddAdd(ddMultiply(factor, at), ddNegate(from));
 
-/** The relative error J_μ and Y_μ start with: Hankel's least term over the envelope, and the roundings in forming them. */
+/** The relative error J_μ and Y_μ start with: Hankel's least term over the envelope, the phase's, and the roundings in forming them. */
 const startingError = (low: HankelValues, high: HankelValues, x: number): number =>
-  Math.max(low.least, high.least) / besselEnvelope(x) + STARTING_ROUNDINGS * ROUNDING;
+  Math.max(low.least, high.least) / besselEnvelope(x) + STARTING_ROUNDINGS * ROUNDING + PHASE_ROUNDING * x;
 
 interface UpwardState {
   previous: { j: DoubleDouble; y: DoubleDouble };

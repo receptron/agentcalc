@@ -5,7 +5,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { seededRandom, type Random } from "./seededRandom.ts";
-import { scaledPow, scaledPowOfPair, scaledReciprocalGamma, scaledReciprocalGammaOfPair } from "../../src/engine/functions/scaled-power-math.ts";
+import {
+  scaledPow,
+  scaledPowOfPair,
+  scaledPowOfScaled,
+  scaledReciprocalGamma,
+  scaledReciprocalGammaOfPair,
+} from "../../src/engine/functions/scaled-power-math.ts";
 import { plainValue, type ScaledNumber } from "../../src/engine/functions/scaledNumber.ts";
 import { gammaAccurate } from "../../src/engine/functions/gamma-real-math.ts";
 import { ddDivide, ddMultiply, ddOf, ddValue } from "../../src/engine/functions/double-double-math.ts";
@@ -46,6 +52,17 @@ describe(`scaled powers and 1/Γ (seed ${SEED})`, () => {
     assert.deepEqual(scaledReciprocalGammaOfPair(ddOf(4.5)), scaledReciprocalGamma(4.5));
     const shifted = plainValue(scaledPowOfPair(10, { hi: 2, lo: 1e-12 }));
     assert.ok(relativeError(shifted, 100 * (1 + 1e-12 * Math.LN10)) < 1e-15);
+  });
+
+  it("scaledPowOfScaled raises a base held on its own exponent, the plain power where that is in range", () => {
+    Array.from({ length: TRIALS }, () => [10 ** between(random, -3, 3), between(random, -40, 40)]).forEach(([base = 1, power = 0]) => {
+      const expected = Math.pow(base, power);
+      if (Math.abs(Math.log2(expected)) >= 1000) return;
+      const scaled = scaledPowOfScaled({ mantissa: base * 2 ** 600, exponent: -600 }, ddOf(power));
+      assert.ok(relativeError(plainValue(scaled), expected) < 1e-13, `${base}^${power}`);
+    });
+    // (3·2^−1080)^0.7: 0.7·(log2 3 − 1080) bits.
+    assert.ok(Math.abs(bits(scaledPowOfScaled({ mantissa: 3, exponent: -1080 }, ddOf(0.7))) - 0.7 * (Math.log2(3) - 1080)) < 1e-12);
   });
 });
 
