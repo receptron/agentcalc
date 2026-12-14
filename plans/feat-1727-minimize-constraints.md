@@ -16,10 +16,12 @@ with the same arguments:
   given. Asking for another method with a constraint is `#VALUE!`, as `"bfgs"` with bounds already is.
 - The spill is unchanged: x, then f(x) and the evaluations used.
 - Errors:
-  - `#VALUE!` when the rows' sizes disagree with x, or a constraint LAMBDA answers a non-number;
-  - a constraint LAMBDA's own error at the start is the answer, as f's is;
-  - `#N/A` when the constraints cannot be met (the linearised constraints stay incompatible), as QUADPROG answers
-    an infeasible program;
+  - `#VALUE!` when the rows' sizes disagree with x, a constraint LAMBDA answers a non-number, or it later answers
+    another count of values than at the start;
+  - a constraint LAMBDA's own error at the start is the answer, after f's; at a later point it rejects that point (as
+    f's error counts as +∞), except at a difference step, where it is the answer;
+  - `#N/A` when the constraints cannot be met: the relaxed subproblem has no step toward them, or the search can lower
+    their violation no further. QUADPROG answers an infeasible program the same way;
   - `#NUM!` when the search does not converge.
 
 Also in this PR: MINIMIZE's bounds reader keeps a blank from a call such as TAKE as no bound. It read it as 0 (the
@@ -41,24 +43,33 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     = 1 is always feasible because x is in its box. If δ stays at 1 at a point that misses a constraint, the
     constraints are incompatible there, and the answer is `#N/A`.
   - Multipliers come from the subproblem's KKT conditions at d, by bounded least squares (`boundedLeastSquares`) over
-    the active rows, non-negative for inequalities.
-  - The step is accepted by a backtracking line search on the L1 exact penalty f + Σ μᵢ·violationᵢ. Each μᵢ follows
-    Powell's rule (the larger of |λᵢ| and the mean of the old μᵢ and |λᵢ|).
-  - B is the BFGS approximation of the Lagrangian's Hessian, with Powell's damping so it stays positive definite.
-  - Gradients of f and of the LAMBDA constraints are forward differences with scipy's step; linear rows are exact. A
+    the active rows and box sides, non-negative for inequalities.
+  - The step is accepted by a backtracking line search on the L1 exact penalty f + Σ μᵢ·violationᵢ, and only on a
+    strict decrease. Each μᵢ follows Powell's rule applied to twice |λᵢ|. With μ equal to |λ|, the penalty's
+    first-order change along d is only −dᵀBd. Near a solution that falls below rounding, so a point just outside a
+    constraint could never be moved onto it; the generated ball projections found this.
+  - B is the BFGS approximation of the Lagrangian's Hessian, with Powell's damping so it stays positive definite. When
+    the search finds no lower penalty, B starts afresh once; a second failure ends the search, converged for a short
+    step at a feasible point and `#N/A` at an infeasible one.
+  - Gradients of f and of the LAMBDA constraints are central differences, one-sided to second order at a bound
+    (`vector-difference-math.ts`, the vector form of the quasi-Newton search's rule); linear rows are exact. A
     difference step never leaves the box.
-  - The stopping test is scipy's: |∇f·d| plus the constraint violation below the tolerance, with the iteration cap.
+  - The stopping test: a feasible point and a step either short beside x or with a first-order change in f below
+    rounding beside f, within the iteration cap and the evaluation budget.
 - `minimize-constraint-args.ts`: reading the four row arguments and the two LAMBDAs, and checking their sizes.
 - `minimize-math.ts` routes `"slsqp"` to the new search and counts its evaluations against the same budget.
 
 ## Tests
 
-- `tests/tools/generate_minimize_slsqp_reference.py`, run with `uv run` against scipy 1.18.1, writes
-  `tests/fixtures/minimize_slsqp_reference.json`. The cases are problems with a unique constrained optimum: linear
-  rows alone, a nonlinear inequality, an equality, bounds with constraints, an active set that changes along the way,
-  and infeasible ones. Tests compare x and f(x) with scipy's to a stated tolerance, and the infeasible ones expect
-  `#N/A`.
-- Hand-worked cases with exact answers, the argument rules both ways (shapes, blanks, errors, method choice), and a
-  generated property: for random convex quadratic objectives with random linear constraints, MINIMIZE's answer
-  matches QUADPROG's. It prints its seed and reruns with `MINIMIZE_SLSQP_SEED`.
+- `tests/tools/generate_minimize_constraints_reference.py`, run with `uv run` against scipy 1.18.1, writes
+  `tests/engine/fixtures/minimize-constraints-reference.json`. The cases are problems with a unique constrained
+  optimum: linear rows alone, a nonlinear inequality, an equality, bounds with constraints, an active set that
+  changes along the way, and "slsqp" without constraints. Tests compare f(x) with scipy's tight run, either way, and
+  x with scipy's. Infeasible cases expect `#N/A`. scipy 1.18.1 reports them as a line-search stop (status 8), not as
+  incompatible constraints (status 4), so the generator shows infeasibility itself, by the least total violation.
+- `tests/engine/test_minimizeConstraints.ts`: the argument rules both ways (shapes, blanks, errors, method choice,
+  count changes), the pure rules (method choice, constraint answers, differences, the subproblem's step,
+  multipliers and relaxation), and generated properties that print their seed and rerun with `MINIMIZE_SLSQP_SEED`:
+  random strictly convex quadratic programs against QUADPROG, projections onto a ball against the exact answer, and
+  contradictory rows that must be `#N/A`.
 - The TAKE-blank bounds regression in `test_minimize.ts`.
