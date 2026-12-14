@@ -208,7 +208,10 @@ describe("the classical special functions at the edges of a double's range", () 
 
   // Closed forms: Pₙ^(α,β) from its explicit sum (DLMF 18.5.8), C₂^(α)(0) = −α, L₁^(α)(x) = 1 + α − x.
   it("keeps parameters up to 1E+6 and near their lower bound, and a small or large argument at degree 1", () => {
-    assert.ok(close(formulaValue("=JACOBIP(2, -0.9999999999999999, -0.9999999999999998, 0.5)"), -0.1875, 1e-9));
+    // Pure calls: a formula reads only 15 significant digits, which would make these two parameters equal.
+    assert.ok(close(jacobi(2, -0.9999999999999999, -0.9999999999999998, 0.5), -0.1875, 1e-9));
+    assert.ok(close(hermite(301, 1e-320), 3.2247888917467924e34), String(hermite(301, 1e-320)));
+    assert.equal(formulaValue("=GEGENBAUER(3, 0, 1.5E+308)"), 0);
     assert.ok(close(formulaValue("=JACOBIP(2, 1E+6, 1E+6, 0)"), -250000.5), String(formulaValue("=JACOBIP(2, 1E+6, 1E+6, 0)")));
     assert.equal(formulaValue("=JACOBIP(1, 0, 0, 1E+308)"), 1e308);
     assert.equal(formulaValue("=JACOBIP(1, 1E+6, 0, -1)"), -1);
