@@ -6,12 +6,13 @@ import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { closeToPandas } from "./pandasReference.ts";
-import { adjacencyOf, type Edge, type EdgeList } from "../../src/engine/functions/edge-list.ts";
+import { adjacencyOf, collapsedEdges, type Edge, type EdgeList } from "../../src/engine/functions/edge-list.ts";
 import { cutsOf } from "../../src/engine/functions/graph-bridges-math.ts";
 import { clustering, transitivity } from "../../src/engine/functions/graph-clustering-math.ts";
 import { compareLabels, greedyCommunities, modularity } from "../../src/engine/functions/graph-communities-math.ts";
-import { MAX_CYCLES, simpleCycles } from "../../src/engine/functions/graph-cycles-math.ts";
+import { MAX_CYCLE_NODES, MAX_CYCLES, simpleCycles } from "../../src/engine/functions/graph-cycles-math.ts";
 import { componentNumbers } from "../../src/engine/functions/graph-structure-math.ts";
+import { pythonSum } from "../../src/engine/functions/python-sum-math.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const TWO_TRIANGLES: StoredCellValue[][] = [
@@ -127,6 +128,62 @@ describe("GRAPH structure functions at the edges", () => {
     assert.ok(compareLabels("10", "2") < 0);
     assert.ok(compareLabels(10, "1") < 0);
     assert.equal(compareLabels("a", "a"), 0);
+    assert.ok(compareLabels("", "\u{10000}") < 0, "code points, not UTF-16 code units");
+    assert.ok(compareLabels("\u{10000}", "") > 0);
+    assert.ok(compareLabels("ab", "abc") < 0);
+    assert.ok(compareLabels("abc", "ab") > 0);
+  });
+});
+
+describe("Python's sum, as networkx's degrees and modularity use it", () => {
+  it("compensates as CPython 3.12 and later do", () => {
+    const tenth = 0.1;
+    assert.equal(pythonSum(Array.from({ length: 10 }, () => tenth)), 1);
+    assert.equal(pythonSum([0.1, 0.2, 0.3]), 0.6);
+    assert.equal(pythonSum([1e16, 1, -1e16]), 1);
+    assert.equal(pythonSum([1e308, 1e308, -1e308]), Infinity);
+    assert.equal(pythonSum([]), 0);
+  });
+});
+
+/** n nodes, each with a self-loop and nothing else: exactly n cycles in a couple of steps each. */
+function selfLoops(count: number): EdgeList {
+  const nodes = Array.from({ length: count }, (_unused, at) => at);
+  return { nodes, edges: nodes.map((node) => ({ from: node, to: node, weight: 1 })), weighted: false };
+}
+
+/** Node 0, a chain of `length` later-numbered nodes, then `levels` two-way choices back to 0: 2^levels cycles of
+ *  length + 2·levels + 1 nodes, found in few steps because the chain's nodes cannot start a walk into the choices. */
+function chainThenChoices(length: number, levels: number): EdgeList {
+  const chainNode = (at: number): number => 1 + 3 * levels + at;
+  const joint = (level: number): number => (level < 0 ? chainNode(length - 1) : 3 + 3 * level);
+  const pairs: [number, number][] = [
+    [0, chainNode(0)],
+    ...Array.from({ length: length - 1 }, (_unused, at): [number, number] => [chainNode(at), chainNode(at + 1)]),
+  ];
+  Array.from({ length: levels }, (_unused, level) => [1 + 3 * level, 2 + 3 * level]).forEach(([a = 0, b = 0], level) =>
+    pairs.push([joint(level - 1), a], [joint(level - 1), b], [a, joint(level)], [b, joint(level)]),
+  );
+  pairs.push([joint(levels - 1), 0]);
+  const nodes = Array.from({ length: chainNode(length) }, (_unused, at) => at);
+  return { nodes, edges: pairs.map(([from, to]) => ({ from, to, weight: 1 })), weighted: false };
+}
+
+describe("GRAPH.CYCLES bounds", () => {
+  it("lists exactly MAX_CYCLES cycles and refuses one more", () => {
+    assert.equal(simpleCycles(adjacencyOf(selfLoops(MAX_CYCLES), true), true)?.length, MAX_CYCLES);
+    assert.equal(simpleCycles(adjacencyOf(selfLoops(MAX_CYCLES + 1), true), true), undefined);
+  });
+
+  it("refuses long cycles whose nodes together pass MAX_CYCLE_NODES, under the cycle and step caps", () => {
+    const levels = 13;
+    const [short, long] = [50, 150];
+    const cycleLength = (length: number): number => length + 2 * levels + 1;
+    assert.ok(2 ** levels * cycleLength(short) <= MAX_CYCLE_NODES && 2 ** levels * cycleLength(long) > MAX_CYCLE_NODES);
+    const fits = simpleCycles(adjacencyOf(chainThenChoices(short, levels), true), true);
+    assert.equal(fits?.length, 2 ** levels);
+    assert.ok(fits?.every((cycle) => cycle.length === cycleLength(short)));
+    assert.equal(simpleCycles(adjacencyOf(chainThenChoices(long, levels), true), true), undefined);
   });
 });
 
@@ -189,7 +246,7 @@ describe(`GRAPH structure over generated graphs (seed ${baseSeed})`, () => {
   it("merges only when modularity does not fall, keeps coefficients in [0, 1]", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const list = randomGraph(random);
-      const edges = list.edges;
+      const edges = collapsedEdges(list.edges, false);
       const found = greedyCommunities(list.nodes, edges, 1);
       assert.ok(found, "positive weights have a total");
       const alone = list.nodes.map((_node, at) => at + 1);

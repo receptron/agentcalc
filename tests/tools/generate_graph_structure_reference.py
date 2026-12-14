@@ -68,7 +68,7 @@ def edge_table(rng):
     for u, v in pairs:
         row = [label_of(rng, text, u), label_of(rng, text, v)]
         if weighted:
-            row.append(rng.choice([1, 2, 3, 0.5, 1.5]))
+            row.append(rng.choice([1, 2, 3, 0.5, 1.5, 0.1, 0.3, 0.7]))
         rows.append(row)
     return rows, weighted
 

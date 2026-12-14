@@ -10,6 +10,7 @@
 
 import type { CellValue } from "../types";
 import type { Edge } from "./edge-list";
+import { pythonSum } from "./python-sum-math";
 
 /** A pair's gain, and its two communities (each named by a node). */
 interface Merge {
@@ -28,32 +29,42 @@ interface Greedy {
 
 const TYPE_ORDER: Record<string, number> = { number: 0, string: 1, boolean: 2 };
 
-/** Labels as Python compares them: numbers by value, text by code unit; numbers before text before logicals. */
+/** Text as Python compares it: code point by code point, not by UTF-16 code unit. */
+function compareText(left: string, right: string): number {
+  const [a, b] = [Array.from(left, (char) => char.codePointAt(0) ?? 0), Array.from(right, (char) => char.codePointAt(0) ?? 0)];
+  const at = a.findIndex((point, index) => point !== b[index]);
+  if (at === -1) return a.length - b.length;
+  return at < b.length ? (a[at] ?? 0) - (b[at] ?? 0) : 1;
+}
+
+/** Labels as Python compares them: numbers by value, text by code point; numbers before text before logicals. */
 export function compareLabels(left: CellValue, right: CellValue): number {
   const byType = (TYPE_ORDER[typeof left] ?? 3) - (TYPE_ORDER[typeof right] ?? 3);
   if (byType !== 0) return byType;
   if (typeof left === "number" && typeof right === "number") return left - right;
-  const [a, b] = [String(left), String(right)];
-  if (a === b) return 0;
-  return a < b ? -1 : 1;
+  return compareText(String(left), String(right));
 }
 
-/** Each node's weighted degree, a self-loop counting twice. */
+/** Each node's weighted degree as networkx's degree view sums it: its edges in order, then a self-loop again. */
 function degrees(nodeCount: number, edges: readonly Edge[]): number[] {
-  const degree = Array.from({ length: nodeCount }, () => 0);
+  const incident = Array.from({ length: nodeCount }, (): number[] => []);
+  const loops = Array.from({ length: nodeCount }, () => 0);
   edges.forEach(({ from, to, weight }) => {
-    degree[from] = (degree[from] ?? 0) + weight;
-    degree[to] = (degree[to] ?? 0) + weight;
+    incident[from]?.push(weight);
+    if (from === to) loops[from] = weight;
+    else incident[to]?.push(weight);
   });
-  return degree;
+  return incident.map((weights, node) => pythonSum(weights) + (loops[node] ?? 0));
 }
 
-const total = (edges: readonly Edge[]): number => edges.reduce((sum, { weight }) => sum + weight, 0);
+/** networkx's G.size(weight): the degrees summed, halved. */
+const total = (degree: readonly number[]): number => pythonSum(degree) / 2;
 
 /** The starting state: every node alone, ΔQ = w/m − γ(aᵤaᵥ + aᵤaᵥ) for each edge between two nodes. */
 function startingState(nodeCount: number, edges: readonly Edge[], resolution: number): Greedy {
-  const q0 = 1 / total(edges);
-  const share = degrees(nodeCount, edges).map((degree) => degree * q0 * 0.5);
+  const degree = degrees(nodeCount, edges);
+  const q0 = 1 / total(degree);
+  const share = degree.map((value) => value * q0 * 0.5);
   const gains = new Map<number, Map<number, number>>(Array.from({ length: nodeCount }, (_unused, node) => [node, new Map()]));
   edges
     .filter(({ from, to }) => from !== to)
@@ -120,7 +131,7 @@ function applyMerge(state: Greedy, merge: Merge): void {
 /** Each node's community, numbered from 1 in order of the communities' first nodes, or undefined when the
  *  weights sum to 0 (networkx divides by the total). `edges` are the collapsed undirected edges. */
 export function greedyCommunities(labels: readonly CellValue[], edges: readonly Edge[], resolution: number): number[] | undefined {
-  if (total(edges) === 0) return undefined;
+  if (total(degrees(labels.length, edges)) === 0) return undefined;
   const state = startingState(labels.length, edges, resolution);
   for (let merge = bestMerge(state, labels); merge && merge.gain >= 0; merge = bestMerge(state, labels)) applyMerge(state, merge);
   return communityNumbers(labels.length, [...state.members.values()]);
@@ -137,15 +148,14 @@ function communityNumbers(nodeCount: number, groups: readonly (readonly number[]
 /** networkx's modularity of a partition: Σ L_c/m − γ(d_c/2m)², L_c the weight inside c and d_c its degree. */
 export function modularity(nodeCount: number, edges: readonly Edge[], community: readonly number[], resolution: number): number {
   const degree = degrees(nodeCount, edges);
-  const degreeSum = degree.reduce((sum, value) => sum + value, 0);
+  const degreeSum = pythonSum(degree);
   const m = degreeSum / 2;
-  const inside = new Map<number, number>();
-  const communityDegree = new Map<number, number>();
-  edges.forEach(({ from, to, weight }) => {
-    const label = community[from] ?? 0;
-    if (label === community[to]) inside.set(label, (inside.get(label) ?? 0) + weight);
-  });
-  degree.forEach((value, node) => communityDegree.set(community[node] ?? 0, (communityDegree.get(community[node] ?? 0) ?? 0) + value));
   const norm = 1 / (degreeSum * degreeSum);
-  return [...communityDegree.entries()].reduce((sum, [label, value]) => sum + (inside.get(label) ?? 0) / m - resolution * value * value * norm, 0);
+  const labels = [...new Set(community)];
+  const contribution = (label: number): number => {
+    const inside = pythonSum(edges.filter(({ from, to }) => community[from] === label && community[to] === label).map(({ weight }) => weight));
+    const communityDegree = pythonSum(degree.filter((_value, node) => community[node] === label));
+    return inside / m - resolution * communityDegree * communityDegree * norm;
+  };
+  return pythonSum(labels.map(contribution));
 }
