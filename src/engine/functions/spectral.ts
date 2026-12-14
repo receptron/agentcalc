@@ -9,7 +9,7 @@ import { functionRegistry, type FunctionContext, type FunctionHandler } from "..
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import { writeComplex } from "./complex-math";
 import { laidOut } from "./fourier";
-import { DETRENDS, SCALINGS } from "./periodogram-math";
+import { segmentPlan, WELCH_DEFAULTS } from "./segment-plan-arg";
 import { analyticSignal, binFrequencies, correlation, CORRELATION_MODES, halfSpectrum } from "./spectral-math";
 import { booleanArg, isLeftOut, numberArg, optionalNumberArg, type Read } from "./table-args";
 import { alongSeries, seriesArg, type Series } from "./time-series";
@@ -18,8 +18,6 @@ import { windowArg } from "./window-arg";
 import { windowValues } from "./window-math";
 import { wordArg } from "./wordArg";
 
-// scipy.signal.welch's default segment length, shortened to the series when that is shorter.
-const DEFAULT_NPERSEG = 256;
 // An answer longer than a sheet has rows (Excel's 1,048,576) is #NUM! rather than a spill nobody can hold.
 const MAX_SPILL_POINTS = 1_048_576;
 const HILBERT_PARTS = ["analytic", "envelope"] as const;
@@ -29,40 +27,6 @@ const alongRow = (series: Series): boolean => series.isRow && series.values.leng
 
 const isWholeIn = (value: number, low: number, high: number): boolean => Number.isInteger(value) && value >= low && value <= high;
 
-/** A count truncated as scipy's int() truncates, `fallback` when left out. */
-function truncatedArg(args: string[], context: FunctionContext, at: number, fallback: number): Read<number> {
-  const value = optionalNumberArg(args, context, at, fallback);
-  if (isSpreadsheetErrorValue(value)) return value;
-  return Number.isFinite(value) ? Math.trunc(value) : NUM_ERROR;
-}
-
-/** fs, nperseg and noverlap from `fsAt` on: fs above 0 (1 by default), nperseg 1 … n (min(256, n) by
- *  default), noverlap below nperseg (nperseg // 2 by default); #NUM! otherwise. */
-function segmentSizes(args: string[], context: FunctionContext, fsAt: number, count: number): Read<{ fs: number; length: number; overlap: number }> {
-  const fs = optionalNumberArg(args, context, fsAt, 1);
-  if (isSpreadsheetErrorValue(fs)) return fs;
-  const length = truncatedArg(args, context, fsAt + 1, Math.min(DEFAULT_NPERSEG, count));
-  if (isSpreadsheetErrorValue(length)) return length;
-  const overlap = truncatedArg(args, context, fsAt + 2, Math.floor(length / 2));
-  if (isSpreadsheetErrorValue(overlap)) return overlap;
-  const valid = fs > 0 && Number.isFinite(fs) && length >= 1 && length <= count && overlap < length;
-  return valid ? { fs, length, overlap } : NUM_ERROR;
-}
-
-/** The segment plan read from `fsAt` on: sizes, window (hann), detrend ("constant"), scaling ("density"). */
-function segmentPlan(args: string[], context: FunctionContext, fsAt: number, count: number): Read<SegmentPlan> {
-  const sizes = segmentSizes(args, context, fsAt, count);
-  if (isSpreadsheetErrorValue(sizes)) return sizes;
-  const choice = windowArg(args, context, fsAt + 3, "hann");
-  if (isSpreadsheetErrorValue(choice)) return choice;
-  const detrend = wordArg(args, context, fsAt + 4, DETRENDS, "constant");
-  if (isSpreadsheetErrorValue(detrend)) return detrend;
-  const scaling = wordArg(args, context, fsAt + 5, SCALINGS, "density");
-  if (isSpreadsheetErrorValue(scaling)) return scaling;
-  const window = windowValues(choice, sizes.length, false);
-  return window === null ? NUM_ERROR : { ...sizes, window, detrend, scaling };
-}
-
 /** Two series of one length (#N/A otherwise) and the plan read after them. */
 function pairedPlan(args: string[], context: FunctionContext): Read<{ x: number[]; y: number[]; plan: SegmentPlan }> {
   const x = seriesArg(args, context, 0);
@@ -70,14 +34,14 @@ function pairedPlan(args: string[], context: FunctionContext): Read<{ x: number[
   const y = seriesArg(args, context, 1);
   if (isSpreadsheetErrorValue(y)) return y;
   if (x.values.length !== y.values.length) return NA_ERROR;
-  const plan = segmentPlan(args, context, 2, x.values.length);
+  const plan = segmentPlan(args, context, 2, x.values.length, WELCH_DEFAULTS);
   return isSpreadsheetErrorValue(plan) ? plan : { x: x.values, y: y.values, plan };
 }
 
 const welchHandler: FunctionHandler = (args, context) => {
   const x = seriesArg(args, context, 0);
   if (isSpreadsheetErrorValue(x)) return x;
-  const plan = segmentPlan(args, context, 1, x.values.length);
+  const plan = segmentPlan(args, context, 1, x.values.length, WELCH_DEFAULTS);
   if (isSpreadsheetErrorValue(plan)) return plan;
   const spectrum = crossSpectrum(x.values, x.values, plan);
   return isSpreadsheetErrorValue(spectrum) ? spectrum : spectrum.frequencies.map((frequency, bin) => [frequency, spectrum.re[bin] ?? 0]);
