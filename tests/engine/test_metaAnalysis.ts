@@ -13,7 +13,7 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose, rowsOf } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { MAX_DISTINCT_VARIANCES, metaAnalysis, type MetaMethod, type Study } from "../../src/engine/functions/meta-analysis-math.ts";
-import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, REF_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 interface MetaCase {
@@ -509,6 +509,15 @@ describe("META.ANALYSIS's argument order, blank labels and size", () => {
     );
     assert.equal(answer("=META.ANALYSIS(A1:A1,UNIQUE(1/0))", [["=NA()"], [1], ["x"]]), NA_ERROR.code);
     assert.equal(answer("=META.ANALYSIS(A1:A1,UNIQUE(1/0))", [[1], [1], ["x"]]), DIV_ZERO_ERROR.code);
+    // A sheet that does not exist fails the whole formula, ahead of any error cell.
+    assert.equal(
+      answer("=META.ANALYSIS(A1:A2,Missing!B1:B2)", [
+        ["=NA()", 1],
+        [1, 1],
+        ["x", "y"],
+      ]),
+      REF_ERROR.code,
+    );
     assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad",C1:C5)', [EFFECTS, VARIANCES, ["=NA()", ...LABELS.slice(1)]]), VALUE_ERROR.code);
   });
 

@@ -5,6 +5,7 @@
  */
 
 import { failureAsValue } from "../argumentFailure";
+import { namesMissingSheet } from "../rangeArguments";
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { META_METHODS, metaAnalysis, pairingError, studiesOf } from "./meta-analysis-math";
@@ -23,7 +24,8 @@ const LABELS_INDEX = 3;
 const metaAnalysisHandler: FunctionHandler = (args, context) => {
   const effects = weightedTable(args, context, EFFECTS_INDEX);
   if (isSpreadsheetErrorValue(effects)) return effects;
-  const variances = failureAsValue(() => weightedTable(args, context, VARIANCES_INDEX))(args[VARIANCES_INDEX] ?? "");
+  const missingSheet = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
+  const variances = failureAsValue(() => weightedTable(args, context, VARIANCES_INDEX), missingSheet)(args[VARIANCES_INDEX] ?? "");
   if (isSpreadsheetErrorValue(variances)) return firstError(effects.flat()) ?? variances;
   const pairing = pairingError(effects, variances);
   if (pairing !== null) return pairing;
