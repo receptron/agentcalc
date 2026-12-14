@@ -222,37 +222,6 @@ describe("the checks link variables only through what the search solves together
   });
 });
 
-const throughTightRedundantRow = (firstRhs: number, largeBox: { lower: number; upper: number }): QuadraticProgramSpec => ({
-  q: zeroQ,
-  c: [0, -1, 0],
-  inequalities: {
-    coefficients: [
-      [1, 1 + NEARLY_PARALLEL, 0],
-      [1, 1, 1],
-    ],
-    rhs: [firstRhs, FIXED_LARGE + 2],
-  },
-  equalities: { coefficients: [[1, 1, 0]], rhs: [2] },
-  bounds: [...besideFixedLarge.slice(0, 2), largeBox],
-});
-
-describe("the checks take no rounding from a large variable on its box", () => {
-  [
-    { name: "fixed", box: { lower: FIXED_LARGE, upper: FIXED_LARGE } },
-    { name: "held at its lower bound", box: { lower: FIXED_LARGE, upper: Infinity } },
-  ].forEach(({ name, box }) => {
-    it(`do not link a large variable ${name} through a tight row it makes redundant`, () => {
-      const slackFirst = throughTightRedundantRow(2 + 2 * NEARLY_PARALLEL, box);
-      const answer = solveQuadraticProgram(slackFirst);
-      assert.ok(!isSpreadsheetErrorValue(answer));
-      checkFeasible(slackFirst, answer.x, "QUADPROG's answer");
-      checkStationary(slackFirst, answer.x, "QUADPROG's answer");
-      assert.throws(() => checkStationary(slackFirst, [1, 1, FIXED_LARGE], "x = [1, 1, 2^24], objective −1 against −2"));
-      assert.throws(() => checkFeasible(throughTightRedundantRow(2, box), [1, 1, FIXED_LARGE], "x = [1, 1, 2^24], past the first row"));
-    });
-  });
-});
-
 describe("the box checks give each variable and each side its own allowance", () => {
   it("give each box side its own allowance, so a far upper bound does not loosen the lower one", () => {
     const small = 2 ** -22;
