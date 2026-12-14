@@ -5,6 +5,7 @@
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { fourierTransform } from "./fft-math";
+import { numpyMean } from "./numpy-sum";
 import { scaleExponent, scaledBy } from "./pairScale";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -13,20 +14,19 @@ export type Scaling = (typeof SCALINGS)[number];
 export const DETRENDS = ["constant", "linear", "none"] as const;
 export type Detrend = (typeof DETRENDS)[number];
 
-const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
-
 /** The values less their least-squares line on the index 0, 1, …, as scipy.signal.detrend(type="linear"). */
 function linearlyDetrended(values: readonly number[]): number[] {
   const centre = (values.length - 1) / 2;
-  const level = mean(values);
+  const level = numpyMean(values);
   const spread = values.reduce((sum, _, index) => sum + (index - centre) ** 2, 0);
   const covariance = values.reduce((sum, value, index) => sum + (index - centre) * (value - level), 0);
   const slope = spread === 0 ? 0 : covariance / spread;
   return values.map((value, index) => value - level - slope * (index - centre));
 }
 
+// np.mean adds pairwise; a left-to-right sum of equal large values drifts off them, and the residual's square overflows.
 const centred = (values: readonly number[]): number[] => {
-  const level = mean(values);
+  const level = numpyMean(values);
   return values.map((value) => value - level);
 };
 
