@@ -26,12 +26,18 @@ function maternLengthTerm(correlation: number, squared: number, smoothness: numb
   return (MATERN_TWICE_FACTOR / MATERN_TWICE_DIVISOR) * squared * (root + 1) * Math.exp(-root);
 }
 
+/** The rational quadratic's r = d / (2 α l²), its base less 1, with the kernel's own divisor: scikit-learn's
+ *  terms written through r, as d / (l² · base) = 2α · r / (1 + r), so no product past the largest double appears. */
+function ratios({ lengthScale, shape }: KernelSettings, points: Matrix): Matrix {
+  const divisor = 2 * shape * lengthScale ** 2;
+  return pairwise(points, (a, b) => squaredDistance(a, b) / divisor);
+}
+
 /** d k / d log length_scale, before the amplitude. */
 function lengthScaleTerms(settings: KernelSettings, points: Matrix, k: Matrix): Matrix {
   const { kind, lengthScale, shape } = settings;
   if (kind === "rational_quadratic") {
-    const raw = pairwise(points, squaredDistance);
-    return raw.map((row, i) => row.map((d, j) => (d * (k[i]?.[j] ?? 0)) / (lengthScale ** 2 * (1 + d / (2 * shape * lengthScale ** 2)))));
+    return ratios(settings, points).map((row, i) => row.map((r, j) => (k[i]?.[j] ?? 0) * 2 * shape * (r / (1 + r))));
   }
   const near = scaled(points, lengthScale);
   if (kind === "rbf") return pairwise(near, squaredDistance).map((row, i) => row.map((d, j) => (k[i]?.[j] ?? 0) * d));
@@ -41,13 +47,8 @@ function lengthScaleTerms(settings: KernelSettings, points: Matrix, k: Matrix): 
 
 /** d k / d log α for the rational quadratic, before the amplitude. */
 function shapeTerms(settings: KernelSettings, points: Matrix, k: Matrix): Matrix {
-  const { lengthScale, shape } = settings;
-  return pairwise(points, squaredDistance).map((row, i) =>
-    row.map((d, j) => {
-      const base = 1 + d / (2 * shape * lengthScale ** 2);
-      return (k[i]?.[j] ?? 0) * (-shape * Math.log(base) + d / (2 * lengthScale ** 2 * base));
-    }),
-  );
+  const { shape } = settings;
+  return ratios(settings, points).map((row, i) => row.map((r, j) => (k[i]?.[j] ?? 0) * shape * (r / (1 + r) - Math.log(1 + r))));
 }
 
 /** Zero on the diagonal, where a point's correlation with itself is 1 whatever k's own hyperparameters (a length

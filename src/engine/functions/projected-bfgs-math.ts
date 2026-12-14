@@ -76,7 +76,7 @@ interface Trial {
   d: number[];
 }
 
-type Attempt = { next: Point; slope: number } | "still" | "uphill";
+type Attempt = { next: Point; slope: number; moved: number[] } | "still" | "uphill";
 
 /** The point a step of length `step` along d reaches, projected into the box. */
 const projectedAt = (search: Search, { point, d }: Trial, step: number): number[] =>
@@ -93,7 +93,7 @@ function attempt(search: Search, trial: Trial, step: number): Attempt {
   const moved = x.map((value, i) => value - (point.x[i] ?? 0));
   if (moved.every((change) => change === 0)) return "still";
   const slope = dot(point.gradient, moved);
-  return slope >= 0 ? "uphill" : { next: evaluate(search, x), slope };
+  return slope >= 0 ? "uphill" : { next: evaluate(search, x), slope, moved };
 }
 
 /** Armijo on the step actually taken. */
@@ -141,12 +141,21 @@ function extend(search: Search, trial: Trial, accepted: Accepted): Point {
 // scipy's first trial step when every coordinate is bounded on both sides.
 const FIRST_STEP = 1;
 
+/** After a whole step rejected: halve along the segment to the point it projected to, which stays in the box so
+ *  no halving repeats a point, or along d's projection when that step turned uphill. */
+function shortened(search: Search, trial: Trial, whole: Exclude<Attempt, "still">): Point | null {
+  const segment = whole === "uphill" ? trial : { point: trial.point, d: whole.moved };
+  return backtrack(search, segment, HALF, LINE_SEARCH_STEPS - 1)?.point ?? null;
+}
+
 function lineSearch(search: Search, point: Point, d: number[]): Point | null {
+  if (search.evaluations >= MAX_EVALUATIONS) return null;
   const trial = { point, d };
-  const accepted = backtrack(search, trial, FIRST_STEP, LINE_SEARCH_STEPS);
-  if (accepted === null) return null;
-  const lengthens = accepted.step === FIRST_STEP && search.iterations > 0;
-  return lengthens ? extend(search, trial, accepted) : accepted.point;
+  const whole = attempt(search, trial, FIRST_STEP);
+  if (whole === "still") return null;
+  if (whole === "uphill" || !isSufficient(point, whole)) return shortened(search, trial, whole);
+  const accepted = { point: whole.next, step: FIRST_STEP, left: LINE_SEARCH_STEPS - 1 };
+  return search.iterations > 0 ? extend(search, trial, accepted) : accepted.point;
 }
 
 const identity = (size: number): number[][] => Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_cell, j) => (i === j ? 1 : 0)));
