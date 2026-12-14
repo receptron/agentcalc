@@ -137,6 +137,8 @@ const SMALL_COVARIANCE_CORRELATION = 0.19611613513818407;
 // Products of ±2^43 cancelling to 4, with more zero rows than 2^43·ε allows if every row counted as a rounding.
 const CANCELLING_POWER = 43;
 const ZERO_ROWS = 1021;
+const WIDE_Y_COLUMNS = 256;
+const WIDE_Y_LAST = "IW";
 // Four rows of ±2^40 products whose covariance survives only in the Y columns' difference, repeated.
 const REPEATED_POWER = 40;
 const REPEATS = 4096;
@@ -211,6 +213,14 @@ describe("CCA's leading pair from awkward starts and many rows", () => {
     );
     assert.equal(firstCell("=PLS(S!A1:A3, S!B1:C3, 1)", sheet), "#NUM!");
     assert.equal(firstCell('=CCA(S!A1:A3, S!B1:B3, 1, "correlations")', sheet), "#NUM!");
+  });
+
+  it("tries every later column of a wide Y after an orthogonal first one", () => {
+    const large = 2 ** 52;
+    const later = Array.from({ length: WIDE_Y_COLUMNS - 2 }, () => [large, large, large + 1]);
+    const columns = [[large, large + 1, large], [large + 1, large, large], ...later];
+    const sheet = [0, 1, 2].map((row) => [row - 1, ...columns.map((column) => column[row] ?? 0)]);
+    assert.equal(firstCell(`=CCA(S!A1:A3, S!B1:${WIDE_Y_LAST}3, 1, "correlations")`, sheet), 1);
   });
 });
 
