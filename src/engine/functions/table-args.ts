@@ -5,6 +5,7 @@
 
 import { numberArgumentAt, flagArgument, answersTable, isFunctionValueName, requiredArg, type FunctionContext } from "../registry";
 import { isBareFunctionName } from "../functionValues";
+import { parseRangeBounds } from "../formulaRefs";
 import { rowsOfRange } from "../cellArray";
 import { toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -52,6 +53,14 @@ export const tableArgKeepingBlanks = (args: string[], context: FunctionContext, 
 
 /** Whether `arg` is read as cells: a function's bare name (`DAYS360`) is spelled like an address but is a value. */
 export const isGridReference = (arg: string): boolean => isSoleReference(arg) && !isBareFunctionName(arg, isFunctionValueName);
+
+/** Whether `arg` reads as cells and names one cell: `A1`, `Sheet1!A1`, or a range from a cell to itself (`A1:A1`). */
+export function isOneCellReference(arg: string): boolean {
+  if (!isGridReference(arg)) return false;
+  if (!arg.slice(arg.lastIndexOf("!") + 1).includes(":")) return true;
+  const bounds = parseRangeBounds(arg);
+  return bounds !== null && bounds.startCol === bounds.endCol && bounds.startRow === bounds.endRow;
+}
 
 /** A table argument's cells; a reference's blank cells stay blank rather than reading as 0. */
 export function cellGrid(args: string[], context: FunctionContext, index: number): CellArray {

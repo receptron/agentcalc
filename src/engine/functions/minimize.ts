@@ -12,7 +12,7 @@ import type { CellArray, CellValue, FormulaValue } from "../types";
 import { tableCallee } from "./let-lambda";
 import type { Box } from "./nelder-mead-math";
 import { checkedBox, chosenMethod, MINIMIZE_METHODS, minimizeScalar, minimizeVector, type Sense, type VectorMinimum } from "./minimize-math";
-import { allRead, cellGrid, isGridReference, isLeftOut, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { allRead, cellGrid, isLeftOut, isOneCellReference, optionalNumberArg, tableArg, type Read } from "./table-args";
 import { infiniteWord } from "./infinite-words";
 import { wordArg } from "./wordArg";
 
@@ -95,10 +95,10 @@ const minimizeHandler =
   };
 
 /** One end of MINIMIZE.SCALAR's interval: a reference to one blank cell stays blank (no bound), where evaluating it reads 0.
- *  A range is evaluated as before, without reading its cells a second time. */
+ *  A range of several cells is evaluated as before, without reading its cells a second time. */
 function endCell(args: string[], context: FunctionContext, index: number): CellValue {
   const arg = requiredArg(context, args, index).trim();
-  const oneCell = isGridReference(arg) && !arg.includes(":") ? context.getRangeGrid?.(arg) : undefined;
+  const oneCell = isOneCellReference(arg) ? context.getRangeGrid?.(arg) : undefined;
   return oneCell === undefined ? context.evaluateFormula(arg) : (oneCell[0]?.[0] ?? "");
 }
 

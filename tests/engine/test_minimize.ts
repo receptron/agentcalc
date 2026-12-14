@@ -162,6 +162,17 @@ describe("the argument rules", () => {
     const blankUpper = beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), D1, A1)");
     assert.deepEqual(blankUpper, beside('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, "inf")'));
     assert.notDeepEqual(blankUpper, beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, 0)"));
+    // A range from a cell to itself is that cell, at either end.
+    assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), A1:A1, B1:B1)"), beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))"));
+    assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), D1:D1, A1:A1)"), beside('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, "inf")'));
+    // A bound range of several cells keeps its blank among numbers: x ≈ [3, 5], as {"", 5}, not [0, 5] as {0, 5}.
+    const twoSides = beside("=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,7})), {1,1}, , B1:C1)");
+    assert.deepEqual(twoSides, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,7})), {1,1}, , {"",5})'));
+    assert.notDeepEqual(twoSides, beside("=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,7})), {1,1}, , {0,5})"));
+    assert.ok(
+      twoSides.every((cell) => typeof cell === "number"),
+      String(twoSides),
+    );
     const blankVector = beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, D1, A1)");
     assert.notDeepEqual(blankVector, beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, -5, 0)"));
   });
