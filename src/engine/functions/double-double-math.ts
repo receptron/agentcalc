@@ -67,6 +67,15 @@ export function ddDivideBy(a: DoubleDouble, d: number): DoubleDouble {
   return quickTwoSum(quotient, (a.hi - product - error + a.lo) / d);
 }
 
+/** a / b for pairs, by long division: three quotient digits, each from what the last left over. */
+export function ddDivide(a: DoubleDouble, b: DoubleDouble): DoubleDouble {
+  const first = a.hi / b.hi;
+  const rest = ddAdd(a, ddNegate(ddMultiply(ddOf(first), b)));
+  const second = rest.hi / b.hi;
+  const third = ddAdd(rest, ddNegate(ddMultiply(ddOf(second), b))).hi / b.hi;
+  return ddAdd(quickTwoSum(first, second), ddOf(third));
+}
+
 /** p·q exactly, as a pair. */
 export function ddProduct(p: number, q: number): DoubleDouble {
   const [hi, lo] = twoProduct(p, q);
@@ -93,7 +102,7 @@ function lessTurns(a: DoubleDouble): DoubleDouble {
 
 // A pass subtracts in pairs, which hold about 2^−106 of |a|, so the remainder is known to that: past 2^70 that is
 // more than 2^−36, too coarse for a phase, and NaN is the answer.
-const REDUCIBLE_BELOW = 2 ** 70;
+export const REDUCIBLE_BELOW = 2 ** 70;
 const NOT_REDUCIBLE: DoubleDouble = { hi: Number.NaN, lo: Number.NaN };
 // The first pass leaves under 2^20 turns there, the second at most one, which the third takes off.
 const MAX_PASSES = 3;
