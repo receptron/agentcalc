@@ -23,17 +23,19 @@ const MOST_CORRECTION_STEPS = 256;
 // A solve's entries are off by a few ε of its largest one; an entry below that is its rounding, not a move.
 const STEP_NOISE_SHARE = 64 * Number.EPSILON;
 
-/** Which held rows a step zeroes: every one, so rows that cannot all be met split the miss; or only those past their
- *  own rounding at x, so a row of small figures is not left a share of a miss another row holds within its rounding. */
+/** Which held rows a step zeroes: every one, so rows that cannot all be met split the miss; or only those that have
+ *  been past their own rounding, at this x or an earlier one, so a row of small figures is not left a share of a miss
+ *  another row holds within its rounding, and a row once zeroed stays zeroed while a coupled one is corrected. */
 export type CorrectionTarget = "every held row" | "rows past their rounding";
 
-/** Where the correction is: x, the drift its moves have carried into each entry, which rows are held, and which of
- *  those a step zeroes. */
+/** Where the correction is: x, the drift its moves have carried into each entry, which rows are held, which of those
+ *  a step zeroes, and which have been past their rounding. */
 interface Correction {
   x: number[];
   drift: number[];
   zeroing: boolean[];
   target: CorrectionTarget;
+  pastRounding: boolean[];
 }
 
 /** What first stops a step: the share of it taken, and the row reached there. */
@@ -63,14 +65,19 @@ const clipped = (value: number, bound: VariableBound | undefined): number => Mat
 
 const largest = (normal: readonly number[]): number => normal.reduce((most, value) => Math.max(most, Math.abs(value)), 0) || 1;
 
-/** Whether a step zeroes the row: it is held, and, when only rows past their rounding are zeroed, its excess at x is
- *  beyond the rounding of its own terms and x's drift. */
-function isZeroedBy(state: Correction, row: Constraint, at: number): boolean {
-  if (state.zeroing[at] !== true) return false;
-  if (state.target === "every held row") return true;
+/** Whether the row's excess at x is beyond the rounding of its own terms and x's drift. */
+function isPastRounding(state: Correction, row: Constraint): boolean {
   const excess = exactExcess(row, state.x);
   return (row.equality ? Math.abs(excess) : excess) > constraintNoise(row, state);
 }
+
+/** The rows that have been past their rounding, this x included. */
+const pastRoundingSoFar = (rows: readonly Constraint[], state: Correction): boolean[] =>
+  rows.map((row, at) => state.pastRounding[at] === true || isPastRounding(state, row));
+
+/** Whether a step zeroes the row: it is held, and, when only rows past their rounding are zeroed, it has been. */
+const isZeroedBy = (state: Correction, at: number): boolean =>
+  state.zeroing[at] === true && (state.target === "every held row" || state.pastRounding[at] === true);
 
 /** The step that zeroes the held rows' exact excess as nearly as x's boxes allow, by bounded least squares over the
  *  variables whose box has width (a fixed one does not move), so a variable stays on a bound only while the rows
@@ -81,7 +88,7 @@ function stepFor(rows: readonly Constraint[], bounds: readonly VariableBound[], 
   const lowerRoom = state.x.map((value, at) => (bounds[at]?.lower ?? -Infinity) - value);
   const upperRoom = state.x.map((value, at) => (bounds[at]?.upper ?? Infinity) - value);
   const movable = state.x.flatMap((_, at) => ((lowerRoom[at] ?? 0) < (upperRoom[at] ?? 0) ? [at] : []));
-  const zeroed = rows.filter((row, at) => isZeroedBy(state, row, at));
+  const zeroed = rows.filter((_, at) => isZeroedBy(state, at));
   const scaledRows = zeroed.map((row) => movable.map((at) => (row.normal[at] ?? 0) / largest(row.normal)));
   const targets = zeroed.map((row) => -exactExcess(row, state.x) / largest(row.normal));
   const pick = (values: readonly number[]): number[] => movable.map((at) => values[at] ?? 0);
@@ -119,14 +126,14 @@ const rowStops = (rows: readonly Constraint[], state: Correction, step: readonly
 /** One step, up to the first inequality it reaches (zeroed from then on); the whole step when none. A held inequality
  *  the step leaves clear of is released. Whether the held rows changed comes with it. */
 function corrected(rows: readonly Constraint[], bounds: readonly VariableBound[], state: Correction): { next: Correction; changed: boolean } {
-  const step = stepFor(rows, bounds, state);
+  const step = stepFor(rows, bounds, { ...state, pastRounding: pastRoundingSoFar(rows, state) });
   const first = rowStops(rows, state, step).reduce<Stop | undefined>(
     (earliest, stop) => (earliest === undefined || stop.share < earliest.share ? stop : earliest),
     undefined,
   );
   const moved = movedBy(bounds, state.x, step, first?.share ?? 1);
   const zeroing = state.zeroing.map((isZeroed, at) => at === first?.row || (isZeroed && !isClearOf(rows[at] ?? EMPTY_ROW, moved)));
-  const next = { ...state, x: moved, drift: driftAfter(state, moved), zeroing };
+  const next = { ...state, x: moved, drift: driftAfter(state, moved), zeroing, pastRounding: pastRoundingSoFar(rows, state) };
   return { next, changed: zeroing.some((isZeroed, at) => isZeroed !== state.zeroing[at]) };
 }
 
@@ -159,7 +166,7 @@ export function correctedPoint(
 ): Point {
   const zeroing = rows.map((row) => row.equality || exactExcess(row, point.x) > 0);
   if (!zeroing.includes(true)) return point;
-  const start = { x: [...point.x], drift: [...point.drift], zeroing, target };
+  const start = { x: [...point.x], drift: [...point.drift], zeroing, target, pastRounding: rows.map(() => false) };
   const { x, drift } = correctedUntilSettled(rows, bounds, start, CORRECTION_STEPS, MOST_CORRECTION_STEPS);
   return { x, drift };
 }
