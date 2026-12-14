@@ -35,6 +35,8 @@ interface Search {
   regular?: (parameters: FamilyParameters, data: Standardised, held: number | null) => boolean;
   /** Search the data as they are: an end placed on a value must not move off it in the trip back. */
   unstandardised?: boolean;
+  /** The likelihood has a spike as the scale shrinks onto a value: the fit must also pass `holdsAsPeak`. */
+  spikes?: boolean;
 }
 
 const [LOWER_QUARTILE, MEDIAN, UPPER_QUARTILE] = [0.25, 0.5, 0.75];
@@ -83,13 +85,32 @@ function climbed(search: Search, data: Standardised, held: number | null): Famil
   return best === null ? null : unpack(best, held, data);
 }
 
+/** Shares of the scale the spike check shrinks to: a near one and a far one. */
+const SHRINKS = [0.9, 0.1];
+/** Rounding in a loglik stays below this share of it; a spike's rise does not. */
+const LOGLIK_ROUNDING = 1e-12;
+
+/** Whether `peak`, in the data's own units, is a peak the spike cannot beat: shrinking the scale, with loc drawn
+ *  toward a value at the same rate when it is free (the path into the spike), never raises the loglik. */
+function holdsAsPeak(family: FitFamily, peak: FamilyParameters, values: number[], held: number | null): boolean {
+  const loglik = (parameters: FamilyParameters) => numpySum(values.map((x) => logDensity(family, parameters, x)));
+  const ceiling = loglik(peak) + LOGLIK_ROUNDING * Math.abs(loglik(peak));
+  const nearest = values.reduce((best, x) => (Math.abs(x - peak.loc) < Math.abs(best - peak.loc) ? x : best), Infinity);
+  const anchors = held === null ? [smallest(values), largest(values), nearest] : [peak.loc];
+  return SHRINKS.every((share) =>
+    anchors.every((anchor) => !(loglik({ ...peak, loc: anchor + (peak.loc - anchor) * share, scale: peak.scale * share }) > ceiling)),
+  );
+}
+
 function searched(search: Search): Fitter {
   return (values, loc) => {
     if (!(largest(values) > smallest(values))) return null;
     const data = search.unstandardised ? { values, centre: 0, spread: 1 } : standardised(values);
     if (data === null) return null;
     const peak = climbed(search, data, loc === null ? null : (loc - data.centre) / data.spread);
-    return peak === null ? null : restored(peak, data);
+    if (peak === null) return null;
+    const fit = { ...restored(peak, data), loc: loc ?? restored(peak, data).loc };
+    return search.spikes && !holdsAsPeak(search.family, fit, values, loc) ? null : fit;
   };
 }
 
@@ -140,6 +161,7 @@ const t: Search = {
   unpack: locScaleVector(Math.exp),
   starts: locStarts(tStarts),
   regular: ({ scale }, { values }, held) => peakCounts(scale, values, held),
+  spikes: true,
 };
 
 const sampleLoglik = (family: FitFamily, parameters: FamilyParameters, values: number[]): number =>
@@ -191,6 +213,7 @@ const genextreme: Search = {
   unpack: locScaleVector(ownShape),
   starts: locStarts(() => EXTREME_START_SHAPES.map((c) => [c, -EULER_GAMMA * GUMBEL_SCALE, Math.log(GUMBEL_SCALE)])),
   regular: ({ shapes: [c = Number.NaN], scale }, { values }, held) => c <= UNBOUNDED_SHAPE && peakCounts(scale, values, held),
+  spikes: true,
 };
 
 /** genpareto's starts: the excesses over loc have mean scale / (1 − c) on standardised data. */

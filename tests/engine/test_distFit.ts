@@ -343,19 +343,7 @@ const ROUND_OFF = 1e-12;
 // Plus a floor per term: each log-density near 0 still carries an absolute ulp, so a relative bound alone vanishes.
 const roundOffOf = (logLikelihoodValue: number, size: number): number => ROUND_OFF * (Math.abs(logLikelihoodValue) + size);
 
-describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
-  it("land each fit on a maximum of the likelihood", () => {
-    const random = seededRandom(baseSeed);
-    Array.from({ length: ROUNDS }).forEach(() => {
-      const [family, sample] = [pick(random, FIT_FAMILIES), generatedSample(random, pick(random, SIZES))];
-      const fit = fitDistribution(sample, family, null);
-      if (!("parameters" in fit)) return;
-      nudged(family, fit.parameters).forEach((moved) =>
-        assert.ok(logLikelihood(family, moved, sample) <= fit.logLikelihood + roundOffOf(fit.logLikelihood, sample.length), `seed ${baseSeed} ${family}`),
-      );
-    });
-  });
-
+describe("the spike as the scale shrinks onto a value", () => {
   it("answer #NUM! for a genextreme sample whose climbs only reach the spike at the smallest value", () => {
     // DIST_FIT_SEED=1516 drew this sample: the climb ended at c −2.68 with the scale near 0 and loc at 14.59…;
     // scipy 1.18.1 stops with the support's lower end just below that value too, and polishing from there keeps rising.
@@ -377,6 +365,41 @@ describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
     assert.ok("parameters" in fit, inspect(fit));
     assert.ok(Math.abs(fit.logLikelihood - 10.502495) < 1e-5, inspect(fit));
     assert.ok(Math.abs((fit.parameters.shapes[0] ?? Number.NaN) + 9.31636) < 1e-4, inspect(fit));
+  });
+
+  it("answer #NUM! where the climb ends on the spike and shrinking the scale toward the smallest value still rises", () => {
+    // A close pair elsewhere makes the scale filter's gap tiny; the climb stopped at scale 2.7e−11 on the smallest value.
+    assert.deepEqual(fitDistribution([0, 0.0013264546873236413, 0.0013264546873336413, 1], "genextreme", null), NUM_ERROR);
+    // Standardised, this held loc is the smallest value itself: the search sees the spike, and the answer stays #NUM!.
+    assert.deepEqual(fitDistribution([0, 1], "genextreme", -1e-18), NUM_ERROR);
+  });
+
+  it("keep a held loc exactly, and answer only a fit that shrinking the scale about it does not beat", () => {
+    // Restoring units once rounded this loc onto 0.1, a value, where the spike lies.
+    const [values, loc] = [[0.1, 0.2], 0.09999999999999999];
+    (["t", "genextreme"] as const).forEach((family) => {
+      const fit = fitDistribution(values, family, loc);
+      assert.ok("parameters" in fit, `${family} ${inspect(fit)}`);
+      assert.equal(fit.parameters.loc, loc, family);
+      [0.9, 0.5, 0.1].forEach((share) => {
+        const shrunk = { ...fit.parameters, scale: fit.parameters.scale * share };
+        assert.ok(logLikelihood(family, shrunk, values) <= fit.logLikelihood, `${family} ${share}`);
+      });
+    });
+  });
+});
+
+describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
+  it("land each fit on a maximum of the likelihood", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: ROUNDS }).forEach(() => {
+      const [family, sample] = [pick(random, FIT_FAMILIES), generatedSample(random, pick(random, SIZES))];
+      const fit = fitDistribution(sample, family, null);
+      if (!("parameters" in fit)) return;
+      nudged(family, fit.parameters).forEach((moved) =>
+        assert.ok(logLikelihood(family, moved, sample) <= fit.logLikelihood + roundOffOf(fit.logLikelihood, sample.length), `seed ${baseSeed} ${family}`),
+      );
+    });
   });
 
   it("allow an ulp per term where the loglik is near 0, as at a two-value cauchy fit", () => {
