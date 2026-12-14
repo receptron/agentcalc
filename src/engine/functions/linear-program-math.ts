@@ -4,7 +4,7 @@
  * columns that are 0 or more) and solved there, with branch and bound for the whole variables. Pure.
  */
 
-import { NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { unmetered, type WorkMeter } from "../workMeter";
 import { solveWhole } from "./branch-and-bound-math";
 import { solveLinear, type LinearResult, type LinearRow } from "./simplex-math";
@@ -145,36 +145,17 @@ function optimumOf(spec: LinearProgramSpec, variables: VariableColumns[], result
   return { x, fun: unsigned(dot(spec.c, x)), ineqlin, eqlin };
 }
 
-/** The simplex's result over the program's columns, infeasible when a box is empty, with the columns' variables. */
-function columnResult(spec: LinearProgramSpec, meter: WorkMeter): { result: LinearResult; variables: VariableColumns[] } {
+/** The program solved: its optimum, or #NUM! when it is infeasible, unbounded, or past the work budget. */
+export function solveLinearProgram(spec: LinearProgramSpec, meter: WorkMeter = unmetered): LinearOptimum | SpreadsheetError {
   const bounds = spec.bounds.map((bound, at) => roundedInward(bound, spec.whole[at] === true));
+  if (bounds.some((bound) => !(bound.lower <= bound.upper))) return NUM_ERROR;
   const variables = variableColumns(bounds);
-  if (bounds.some((bound) => !(bound.lower <= bound.upper))) return { result: { kind: "infeasible" }, variables };
   const rows = programRows(spec, bounds, variables);
   const program = { objective: overColumns(spec.c, variables).map((weight) => -weight), rows };
   const stopped = budgetStop((rows.length + 1) * (columnCount(variables) + 2 * rows.length + 1), meter);
   const wholes = wholeExpressions(spec, variables);
   const result = wholes.length > 0 ? solveWhole(program, wholes, stopped) : solveLinear(program, stopped);
-  return { result, variables };
-}
-
-/** The program solved: its optimum, or #NUM! when it is infeasible, unbounded, or past the work budget. */
-export function solveLinearProgram(spec: LinearProgramSpec, meter: WorkMeter = unmetered): LinearOptimum | SpreadsheetError {
-  const { result, variables } = columnResult(spec, meter);
   if (result.kind !== "optimal") return NUM_ERROR;
   const optimum = optimumOf(spec, variables, result);
   return [...optimum.x, optimum.fun].every(Number.isFinite) ? optimum : NUM_ERROR;
-}
-
-/** A point meeting the rows and boxes, the simplex's optimum for c = 0: #N/A when there is none, #NUM! past the work budget. */
-export function feasiblePoint(
-  rows: Pick<LinearProgramSpec, "inequalities" | "equalities" | "bounds">,
-  meter: WorkMeter = unmetered,
-): number[] | SpreadsheetError {
-  const spec = { ...rows, c: rows.bounds.map(() => 0), whole: rows.bounds.map(() => false) };
-  const { result, variables } = columnResult(spec, meter);
-  if (result.kind === "infeasible") return NA_ERROR;
-  if (result.kind !== "optimal") return NUM_ERROR;
-  const { x } = optimumOf(spec, variables, result);
-  return x.every(Number.isFinite) ? x : NUM_ERROR;
 }

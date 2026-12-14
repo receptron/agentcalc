@@ -26,22 +26,31 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
 
 ## How
 
-- `quadratic-program-math.ts` (pure): a primal active-set method (Nocedal and Wright, Algorithm 16.3) in the full
-  space, with the bounds turned into rows.
-  - A feasible start comes from the LP with objective 0, solved by the existing simplex. That LP is never unbounded,
-    so its failure is either infeasibility (`#N/A`) or its work budget (`#NUM!`). `linear-program-math.ts` gains an
-    outcome that keeps the two apart; `solveLinearProgram` answers as before.
-  - The working set starts with the independent equalities, then the inequalities active at the start. Each one
-    joins only if it is independent of the set so far.
-  - Each step minimises the objective over the working set's null space Z. It uses the reduced Hessian ZᵀQZ through
-    its eigen decomposition. A direction whose curvature is below rounding and that lowers the objective is followed
-    as a ray: the step stops at the first constraint it meets, or the program is unbounded if there is none. Other
-    directions give the subspace's minimum-norm minimiser.
-  - At a subspace minimum the multipliers come from least squares on the working set's normals. If any inequality
-    multiplier is negative beyond rounding, the most negative constraint leaves the set. Otherwise x is optimal.
+- `active-set-math.ts` (pure): a primal active-set method (Nocedal and Wright, Algorithm 16.3) in the full space, with
+  the bounds turned into rows; `quadratic-step-math.ts` holds its step and rounding rules.
+  - Every rounding test is componentwise: a quantity is compared with the terms it was computed from (for u·v,
+    ROUNDING_SHARE·Σ|uᵢvᵢ|), never with one scale for the whole program. A huge coefficient in one row or one
+    gradient entry therefore cannot hide a small one elsewhere.
+  - The point carries a per-entry drift: the rounding its moves have left in it. Constraint tests add the drift
+    carried through the row; gradient tests do not, since the gradient is evaluated at the x the search holds.
+  - The working set starts with the equalities, then the inequalities met within rounding at the start. Each joins
+    only if its least-squares residual against the set so far passes rounding; a constraint dependent on the working
+    set never blocks a step.
+  - Each step minimises the objective over the working set's null space Z, on the gradient with its part along the
+    working normals taken out. It uses ZᵀQZ through its eigen decomposition. A direction whose curvature is below
+    rounding and that lowers the objective is followed as a ray: the step stops at the first constraint it meets, or
+    the program is unbounded if there is none.
+  - At a subspace minimum the multipliers come from least squares on the working set's normals. The lowest-numbered
+    inequality whose multiplier is negative beyond its rounding leaves (Bland's rule); blocking ties go to the
+    lowest-numbered too. Otherwise x is optimal.
   - The search has a move budget. Degenerate cycling cannot hang a recalculation; past the budget the answer is
     `#NUM!`.
-  - At the optimum, each variable whose bound is in the working set is set exactly to that bound.
+- `quadratic-feasibility-math.ts` (pure): the feasible start, found by the same search on "minimise t with each row's
+  excess at most t, x in its boxes, t ≥ 0". Each row is scaled by a power of two first, so a row of tiny coefficients
+  counts as much as any other. The answer is then checked against every original row in its own terms; a failure is
+  `#N/A`. LINPROG's simplex is not used: its tolerances are absolute and would misjudge rows far from 1.
+- `quadratic-program-math.ts` (pure): reads Q, builds the constraints, and at the optimum sets each variable whose
+  bound is in the working set exactly to that bound.
 - `quadratic-programming.ts` registers the function. LINPROG's table reading (`programArgs`) moves verbatim into
   `linear-program-table-args.ts`, so both functions read the same arguments with the same code.
 
@@ -53,7 +62,10 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
     and a positive semidefinite Q with a unique optimum;
   - generated positive definite programs (x and the objective are pinned);
   - generated semidefinite programs (the objective is pinned, since x may not be unique);
-  - infeasible and unbounded programs, by cvxpy's status.
+  - infeasible and unbounded programs, by cvxpy's status;
+  - drawn programs whose start sits on more constraints than variables, with equal bounds among them.
+- `tests/engine/test_quadraticProgramScale.ts`: programs whose numbers are far from 1 (a huge coefficient beside a
+  small one, tiny rows, bounds near ±1E17, an objective near overflow), each answer worked out by hand.
 - The argument rules, both ways: shapes, blanks, errors in cells, asymmetric Q, indefinite Q, infeasible, unbounded.
 - Generated properties with a printed seed (`QUADPROG_SEED`):
   - for a box-only program with Q = LᵀL positive definite, the objective matches LSQ.LINEAR on the equivalent

@@ -121,6 +121,43 @@ def hand_written():
         case("infeasible box and equality", [[1, 0], [0, 1]], [0, 0], a_eq=[[1, 1]], b_eq=[5], bounds=([0, 0], [1, 1])),
         case("unbounded along a flat direction", [[1, 0], [0, 0]], [0, -1]),
         case("unbounded linear program", [[0, 0], [0, 0]], [-1, -1]),
+    ] + degenerate()
+
+
+def degenerate():
+    """Drawn programs whose start sits on more constraints than variables, some equal bounds among them."""
+    return [
+        case(
+            "degenerate start, a fixed variable",
+            [[4, 4, -6, -4, 2], [4, 4, -6, -4, 2], [-6, -6, 9, 6, -3], [-4, -4, 6, 4, -2], [2, 2, -3, -2, 1]],
+            [-3, 2, 1, -1, 5],
+            [[-1, -4, 3, -2, 4], [-3, 3, -3, 2, -5], [-2, -2, -1, 2, -5]],
+            [-5, -3, -15],
+            [[0, -3, 2, -3, 5]],
+            [-1],
+            ([2, 1, -2, 2, 1], [4, 4, -2, 3, 4]),
+            unique=False,
+        ),
+        case(
+            "degenerate start, a box and a row holding the same variable",
+            [[26, 20, 7], [20, 50, -5], [7, -5, 5]],
+            [1, 4, -5],
+            [[-4, 4, -4], [1, 2, 0], [2, 1, 5], [-5, -2, -4]],
+            [-19, 8, 24, -29],
+            [[-3, -1, 0]],
+            [-10],
+            ([3, 0, 2], [3, 2, 4]),
+        ),
+        case(
+            "a single feasible point, met by every row",
+            [[34, -31, 26], [-31, 29, -24], [26, -24, 20]],
+            [4, -3, -4],
+            [[1, 2, -3], [0, -5, 4], [5, -2, 4], [-4, -3, 3]],
+            [7, -8, -8, -6],
+            [[2, 5, 0], [-4, 5, -3]],
+            [0, 6],
+            ([0, 0, -3], [0, 2, -1]),
+        ),
     ]
 
 
