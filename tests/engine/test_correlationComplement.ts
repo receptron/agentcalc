@@ -202,6 +202,8 @@ describe("the ratio, its logarithm and its root, rounded once", () => {
     assert.equal(roundedRootRatio(tieSquared * 2n ** 200n + 1n, 2n ** 306n), 1 + 2 ** -52, "the division's remainder");
   });
   it("is offered only for |r| above one half, where it is the sharper", () => {
+    const [halfP] = valuesOf(["=CORREL.TEST({1;-1;0;0},{1;0;-1;0})"]);
+    assert.equal(halfP, correlationTail(0.5, 4), "r = ½ keeps r's route");
     const pairs = { ys: [1, 2, 4, 3], xs: [2, 1, 3, 5] };
     [0, 0.5, -0.5, Number.NaN].forEach((r) => assert.equal(sharperComplement(pairs, r), undefined, String(r)));
     assert.deepEqual(sharperComplement(pairs, 0.6), correlationComplement(pairs));
@@ -218,12 +220,15 @@ const WELL_RESOLVED_COMPLEMENT = 1e-4;
 const AGREEMENT = 1e-8;
 // At or below this |r| the exact 1 − r² is not used and p must come out as r alone gives it.
 const SHARPER_ABOVE = 0.5;
+// Noise from far above the spread of slope·x (r near 0) to far below it (r within rounding of ±1).
+const NOISE_TOP_EXPONENT = 3;
+const NOISE_EXPONENT_SPAN = 9;
 
 /** Pairs with a correlation anywhere from −1 to 1: y = slope·x plus noise of a random size. */
 function generatedPairs(random: Random): { ys: number[]; xs: number[] } {
   const n = MIN_PAIRS + Math.floor(random() * PAIR_RANGE);
   const xs = Array.from({ length: n }, () => Math.round((random() - 0.5) * 200) / 4);
-  const [slope, noise] = [random() * 4 - 2, 10 ** (-random() * 6)];
+  const [slope, noise] = [random() * 4 - 2, 10 ** (NOISE_TOP_EXPONENT - random() * NOISE_EXPONENT_SPAN)];
   return { ys: xs.map((value) => slope * value + noise * (random() - 0.5)), xs };
 }
 
@@ -237,9 +242,13 @@ const withCorrelation = (seed: number, check: (pairs: { ys: number[]; xs: number
 
 describe(`generated pairs (seed ${baseSeed}; rerun with CORRELATION_COMPLEMENT_SEED=${baseSeed})`, () => {
   it("leaves CORREL.TEST's p as it was for |r| up to one half", () => {
+    const checked: number[] = [];
     withCorrelation(baseSeed, (pairs, r) => {
-      if (Math.abs(r) <= SHARPER_ABOVE) assert.equal(correlationTest({ x: pairs.ys, y: pairs.xs }), correlationTail(r, pairs.ys.length), JSON.stringify(pairs));
+      if (Math.abs(r) > SHARPER_ABOVE) return;
+      checked.push(r);
+      assert.equal(correlationTest({ x: pairs.ys, y: pairs.xs }), correlationTail(r, pairs.ys.length), JSON.stringify(pairs));
     });
+    assert.ok(checked.length > 0, "some generated correlations are at most one half");
   });
   it("agrees with p from r wherever r still resolves 1 − r²", () => {
     withCorrelation(baseSeed + 1, (pairs, r) => {

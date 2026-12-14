@@ -73,7 +73,8 @@ export function roundedRootRatio(numerator: bigint, denominator: bigint): number
   return roundedWithSticky(root, root * root !== quotient || quotient * denominator !== scaled, -shift);
 }
 
-/** ln(numerator / denominator) from a quotient of at least 64 bits, so a ratio below the doubles keeps its digits. */
+/** ln(numerator / denominator) from a quotient of at least 64 bits, so a ratio below the doubles keeps its digits; for
+ *  a ratio near 1 the shift's ln 2 cancels, and ln of the rounded ratio is the closer. */
 export function ratioLogarithm(numerator: bigint, denominator: bigint): number {
   if (numerator === 0n) return -Infinity;
   const shift = quotientShift(numerator, denominator);
