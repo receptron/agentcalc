@@ -1,0 +1,70 @@
+// Sums carried with their own exponent: the plain sum to the last digit where it is a normal number, finite where
+// the plain sum would overflow, and not lost where it would underflow. Generated terms print their seed; rerun them
+// with SCALED_SUM_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
+import { scaledAdd, scaledRatio, scaledSum } from "../../src/engine/functions/scaledSum.ts";
+import { forTrials, type Random } from "./seededRandom.ts";
+
+const LARGE = 1e308;
+const SMALLEST = 2 ** -1074;
+const TRIALS = 500;
+const MAX_TERMS = 20;
+// Terms between 2^-EXPONENT_SPAN and 2^EXPONENT_SPAN, so that no plain sum leaves the normal numbers.
+const EXPONENT_SPAN = 100;
+
+describe("scaledSum, scaledAdd and scaledRatio at the edges", () => {
+  it("answers 0 for no terms and for zeros", () => {
+    assert.deepEqual(scaledSum([]), { mantissa: 0, exponent: 0 });
+    assert.equal(plainValue(scaledSum([0, 0, 0])), 0);
+  });
+
+  it("keeps a sum finite where the plain sum overflows, and divides it back", () => {
+    const sum = scaledSum([LARGE, LARGE, LARGE]);
+    assert.ok(Number.isFinite(sum.mantissa));
+    assert.equal(plainValue(sum), Number.POSITIVE_INFINITY);
+    assert.equal(scaledRatio(sum, scaledSum([LARGE])), 3);
+  });
+
+  it("keeps the smallest numbers and a term far below a large one", () => {
+    assert.equal(plainValue(scaledSum([SMALLEST, SMALLEST, SMALLEST, SMALLEST])), 4 * SMALLEST);
+    const tiny = scaledSum([2 ** -55]);
+    const huge = scaledSum([2 ** 1000]);
+    assert.equal(scaledRatio(tiny, scaledSum([2 ** -56])), 2);
+    assert.equal(scaledRatio(scaledAdd(huge, tiny), huge), 1);
+    assert.equal(scaledRatio(tiny, huge), 2 ** -1055);
+  });
+
+  it("answers Infinity for a ratio past the largest number, 0 below the smallest, and NaN for 0 / 0", () => {
+    assert.equal(scaledRatio(scaledSum([2 ** 1000]), scaledSum([2 ** -1000])), Number.POSITIVE_INFINITY);
+    assert.equal(scaledRatio(scaledSum([2 ** -1000]), scaledSum([2 ** 1000])), 0);
+    assert.ok(Number.isNaN(scaledRatio(scaledSum([]), scaledSum([0]))));
+  });
+
+  it("adds a zero sum as nothing, on either side", () => {
+    const sum = scaledSum([3, 5]);
+    assert.equal(plainValue(scaledAdd(sum, scaledSum([]))), 8);
+    assert.equal(plainValue(scaledAdd(scaledSum([]), sum)), 8);
+  });
+});
+
+const baseSeed = Number(process.env["SCALED_SUM_SEED"] ?? Date.now() % 1_000_000);
+
+const termsOf = (random: Random): number[] =>
+  Array.from({ length: Math.floor(random() * MAX_TERMS) }, () => random() * 2 ** Math.round((random() * 2 - 1) * EXPONENT_SPAN));
+
+describe(`generated terms (seed ${baseSeed}; rerun with SCALED_SUM_SEED=${baseSeed})`, () => {
+  it("gives the plain sum, sum of sums and ratio to the last digit", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const left = termsOf(random);
+      const right = termsOf(random);
+      const plainLeft = left.reduce((sum, term) => sum + term, 0);
+      const plainRight = right.reduce((sum, term) => sum + term, 0);
+      assert.equal(plainValue(scaledSum(left)), plainLeft);
+      assert.equal(plainValue(scaledAdd(scaledSum(left), scaledSum(right))), plainLeft + plainRight);
+      if (plainRight !== 0) assert.equal(scaledRatio(scaledSum(left), scaledSum(right)), plainLeft / plainRight);
+    });
+  });
+});

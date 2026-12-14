@@ -253,6 +253,11 @@ describe("NMF's arguments", () => {
 const POWER_SHIFT = 300;
 // At this scale a sweep's summed violation would pass the largest number while each product stays finite.
 const VIOLATION_OVERFLOW_SCALE = 3e205;
+// A component at 2^-36 beside one at 2^682: the second's violations are over 2^1000 below the first sweep's largest.
+const LARGE_COMPONENT_POWER = 682;
+const SMALL_COMPONENT_POWER = -36;
+// Close enough that the old fixed scaling kept the small component's violations.
+const NEARER_COMPONENT_POWER = 100;
 // Entries this large make the descent's products pass the largest number.
 const OVERFLOWING_ENTRY = 2 ** 1000;
 
@@ -281,6 +286,22 @@ describe("NMF near the edges of double precision", () => {
     const plain = numbersOf(exactSpill("=NMF(S!A1:B2, 2)", rows, 2, 2));
     const scaledBack = numbersOf(exactSpill("=NMF(S!A1:B2, 2)", scaled, 2, 2)).map((row) => row.map((value) => value / Math.sqrt(VIOLATION_OVERFLOW_SCALE)));
     expectClose(scaledBack, plain, PROPERTY_TOLERANCE, "weights scaled back");
+  });
+
+  it("keeps descending a small component beside a large one, as it does beside a smaller large one", () => {
+    const small = 2 ** SMALL_COMPONENT_POWER;
+    const table = (power: number): number[][] => [
+      [2 ** power, 0, 0],
+      [0, small, small / 2],
+      [0, 0, small / 2],
+    ];
+    const weights = (power: number): number[][] => numbersOf(exactSpill("=NMF(S!A1:C3, 2)", table(power), 3, 2));
+    const nearer = weights(NEARER_COMPONENT_POWER);
+    assert.ok((nearer[2]?.[1] ?? 0) > 0);
+    assert.deepEqual(
+      weights(LARGE_COMPONENT_POWER),
+      nearer.map((row, r) => (r === 0 ? row.map((value) => value * 2 ** ((LARGE_COMPONENT_POWER - NEARER_COMPONENT_POWER) / 2)) : row)),
+    );
   });
 
   it("answers 1E200 entries, with a finite error where scikit-learn's overflows", () => {
