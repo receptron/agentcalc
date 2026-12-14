@@ -201,6 +201,11 @@ describe("the arguments", () => {
     assert.equal(integralOf("x^18*EXP(x)"), "#N/A");
     assert.equal(integralOf("x^51*EXP(x)"), "#N/A");
     assert.equal(integralOf("1/(x - 1)^70"), "#N/A");
+    // A product of many factors is declined before it is rebuilt as one deep chain or tried factor by factor.
+    const group = `(${Array.from({ length: 64 }, () => "x").join("*")})`;
+    assert.equal(integralOf(Array.from({ length: 128 }, () => group).join("*")), "#N/A");
+    const linear = (k: number): string => `(${Array.from({ length: 32 }, (_, i) => `(x+${32 * k + i})`).join("*")})`;
+    assert.equal(integralOf(Array.from({ length: 32 }, (_, k) => linear(k)).join("*")), "#N/A");
   });
 });
 

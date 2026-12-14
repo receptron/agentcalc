@@ -25,6 +25,8 @@ import type { ExactWriter } from "./symbolic-exact-writer";
 
 // Repeated integration by parts takes a polynomial factor of at most this degree.
 const MAX_PARTS_DEGREE = 50;
+// A flattened product is rebuilt as a chain of this many factors at most, so its depth stays within the readers' reach.
+const MAX_PRODUCT_FACTORS = 64;
 const MINUS_ONE = fraction(-1n);
 
 interface Context {
@@ -375,15 +377,17 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.read(whole);
   if (ratio !== null) return rationalIntegral(context, ratio);
-  return varying.reduce<Expr | null>((found, factor, index) => {
-    const call = found === null ? linearCall(context, factor) : null;
-    const rest = productOf(
-      context.algebra,
-      varying.filter((_, other) => other !== index),
-    );
-    const p = call === null || rest === null ? null : exactPolynomial(context, rest);
-    return found ?? (call === null || p === null ? null : byParts(context, p, call));
-  }, null);
+  const calls = varying.map((factor) => linearCall(context, factor));
+  const index = calls.findIndex((call) => call !== null);
+  const call = calls[index];
+  // With two g(u) factors the rest is no polynomial, so only a lone one is tried, and the rest is built once.
+  if (call === undefined || call === null || calls.some((other, k) => k !== index && other !== null)) return null;
+  const rest = productOf(
+    context.algebra,
+    varying.filter((_, k) => k !== index),
+  );
+  const p = rest === null ? null : exactPolynomial(context, rest);
+  return p === null ? null : byParts(context, p, call);
 }
 
 /**
@@ -397,6 +401,7 @@ function productRule(context: Context, integrate: Integrate, node: Arithmetic): 
   if (!mentions(node.right)) return outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
   if (!mentions(node.left)) return outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
   const factors = factorsOf(node);
+  if (factors.length > MAX_PRODUCT_FACTORS) return null;
   const constant = productOf(
     algebra,
     factors.filter((factor) => !mentions(factor)),
