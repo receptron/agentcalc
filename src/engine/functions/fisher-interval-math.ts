@@ -35,6 +35,12 @@ const oneSidedQuantile = (confidence: number): number =>
 const PAIRS_WITHOUT_INTERVAL = 3;
 const WHOLE_RANGE: CorrelationInterval = [-1, 1];
 
+/** tanh(atanh(r) + reach) kept on reach's side of r, which the atanh round trip can cross by an ulp. */
+const movedFrom = (r: number, z: number, reach: number): number => {
+  const moved = Math.tanh(z + reach);
+  return reach >= 0 ? Math.max(r, moved) : Math.min(r, moved);
+};
+
 /** The interval at `confidence` (strictly between 0 and 1): two-sided, or one-sided with the open end ±1. The
  *  two-sided quantile is √2·erfinv(confidence) up to one half, where (1 − confidence)/2 would round to ½, and the
  *  upper quantile at (1 − confidence)/2 above it, exact where scipy's 0.5 + confidence/2 rounds to 1; the
@@ -45,9 +51,9 @@ export function fisherInterval(r: number, pairs: number, confidence: number, alt
   const z = Math.atanh(r);
   if (alternative === "two-sided") {
     const reach = twoSidedReach(confidence, pairs - PAIRS_WITHOUT_INTERVAL);
-    return [Math.tanh(z - reach), Math.tanh(z + reach)];
+    return [movedFrom(r, z, -reach), movedFrom(r, z, reach)];
   }
   const standardError = 1 / Math.sqrt(pairs - PAIRS_WITHOUT_INTERVAL);
   const reach = oneSidedQuantile(confidence) * standardError;
-  return alternative === "less" ? [-1, Math.tanh(z + reach)] : [Math.tanh(z - reach), 1];
+  return alternative === "less" ? [-1, movedFrom(r, z, reach)] : [movedFrom(r, z, -reach), 1];
 }

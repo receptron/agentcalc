@@ -387,7 +387,9 @@ describe("PARTIAL.CORREL and CORREL.CI at the edges of their arguments", () => {
     const tinyTwoSided = fisherInterval(0, 4, 1e-20, "two-sided");
     assert.ok(isClose(tinyTwoSided[1], 1.2533141373155002e-20, INTERVAL_TOLERANCE) && tinyTwoSided[0] === -tinyTwoSided[1], String(tinyTwoSided));
   });
+});
 
+describe("the Fisher interval where its rounding matters", () => {
   it("keeps a one-sided bound's digits at a confidence near one half", () => {
     // tanh(√2·erfinv(2c − 1)) over four pairs, by mpmath 1.3.0 (50 digits), rounded to a double.
     const references: readonly (readonly [confidence: number, bound: number])[] = [
@@ -400,6 +402,21 @@ describe("PARTIAL.CORREL and CORREL.CI at the edges of their arguments", () => {
       const [lower] = fisherInterval(0, 4, confidence, "greater");
       assert.ok(isClose(upper, bound, INTERVAL_TOLERANCE) && lower === -upper, `${confidence}: ${lower} ${upper}`);
     });
+  });
+
+  it("never puts a bound past r when the reach is too small to move atanh(r)", () => {
+    // tanh(atanh(±½)) rounds an ulp toward zero; so many pairs shrink a one-sided reach to a tiny two-sided one.
+    const MANY_PAIRS = 1e40;
+    const holds = (r: number, [lower, upper]: readonly CellValue[]): boolean =>
+      typeof lower === "number" && typeof upper === "number" && lower <= r && r <= upper;
+    [0.5, -0.5].forEach((r) => {
+      assert.ok(holds(r, fisherInterval(r, 7, 1e-20, "two-sided")), String(r));
+      assert.ok(holds(r, fisherInterval(r, MANY_PAIRS, 0.75, "less")) && holds(r, fisherInterval(r, MANY_PAIRS, 0.75, "greater")), String(r));
+    });
+    const x = [1, 1, -1, -1, 0, 0, 0];
+    const y = [1, 1, 0, 0, -1, -1, 0];
+    assert.ok(holds(0.5, spill(`=CORREL.CI(A1:A${x.length},B1:B${x.length},1E-20)`, [x, y])[0] ?? []));
+    assert.ok(holds(-0.5, spill(`=CORREL.CI(A1:A${x.length},B1:B${x.length},1E-20)`, [x, y.map((value) => -value)])[0] ?? []));
   });
 
   it("rounds a two-sided interval at a subnormal confidence once, to the nearest subnormal", () => {
