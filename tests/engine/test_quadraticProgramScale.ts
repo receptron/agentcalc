@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { activeSetSearch } from "../../src/engine/functions/active-set-math.ts";
 import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { assertClose, checkFeasible, checkStationary, CLOSE_SHARE, scaleOf, SLACK, spilled } from "./quadraticProgramChecks.ts";
+import { assertClose, checkFeasible, checkStationary, CLOSE_SHARE, SLACK, spilled } from "./quadraticProgramChecks.ts";
 import { generatedProblem } from "./quadraticProgramGenerator.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 
@@ -267,6 +267,27 @@ describe("the feasibility and KKT checks hold a row of small figures to its own 
     assert.throws(() => checkStationary(largeCost, [0, 0], "x = [0, 0]"));
   });
 
+  it("hold each x to its own box allowance, so another variable's allowance does not loosen it", () => {
+    const boxes: QuadraticProgramSpec = {
+      q: [
+        [0, 0],
+        [0, 50],
+      ],
+      c: [-1, 0],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [
+        { lower: -1, upper: 0 },
+        { lower: 3, upper: 4 },
+      ],
+    };
+    const ownSlack = [0, 1e-6];
+    checkFeasible(boxes, [0, 3], "x = [0, 3]", ownSlack);
+    checkStationary(boxes, [0, 3], "x = [0, 3]", ownSlack);
+    assert.throws(() => checkFeasible(boxes, [5e-7, 3], "x1 past its upper bound", ownSlack));
+    assert.throws(() => checkStationary(boxes, [-5e-7, 3], "x1 inside its box, gradient −1", ownSlack));
+  });
+
   it("keep a tiny weight on a large normal, and still reject a point the same normals do not certify", () => {
     const free = { lower: -Infinity, upper: Infinity };
     const zero = [
@@ -326,6 +347,11 @@ function rescaled(problem: QuadraticProgramSpec, random: Random): { problem: Qua
   };
 }
 
+/** Per x, the rounding of mapping it and its bounds back from the rescaled program (bound / s, then × s): a few ε of
+ *  that variable's own bound and value, so another variable's size does not loosen its box; a zero bound stays 0. */
+const mappedBackSlack = (problem: QuadraticProgramSpec, x: readonly number[]): number[] =>
+  problem.bounds.map((bound, j) => CLOSE_SHARE * Math.max(Math.abs(x[j] ?? 0), ...[bound.lower, bound.upper].filter(Number.isFinite).map(Math.abs)));
+
 const magnitude = (problem: QuadraticProgramSpec, point: readonly number[]): number =>
   (1 + [...problem.q.flat(), ...problem.c].reduce((sum, value) => sum + Math.abs(value), 0)) *
   (1 + point.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0)) ** 2;
@@ -347,8 +373,8 @@ describe(`QUADPROG over rescaled generated programs (seed ${SEED}, rerun with QU
       const gap = Math.abs(answer.fun / objectiveFactor - original.fun);
       assert.ok(gap <= RESCALED_SHARE * magnitude(problem, point), `${context}: ${answer.fun / objectiveFactor} vs ${original.fun}`);
       const x = answer.x.map((value, j) => value * (variableScales[j] ?? 1));
-      const scale = scaleOf(problem, [...x, ...point]);
-      checkFeasible(problem, x, context, SLACK * scale);
-      checkStationary(problem, x, context, SLACK * scale);
+      const boxSlack = mappedBackSlack(problem, x);
+      checkFeasible(problem, x, context, boxSlack);
+      checkStationary(problem, x, context, boxSlack);
     }));
 });

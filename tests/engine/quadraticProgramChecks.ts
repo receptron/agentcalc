@@ -44,8 +44,13 @@ function rowSlack(row: readonly number[], rhs: number, x: readonly number[], sha
   return share * ownTerms + CLOSE_SHARE * entryRounding;
 }
 
+/** How far each x may sit from a box side and still count as on it: one allowance for every x, or one per x. */
+export type BoxSlack = number | readonly number[];
+
+const slackAt = (boxSlack: BoxSlack, at: number): number => (typeof boxSlack === "number" ? boxSlack : (boxSlack[at] ?? 0));
+
 /** x meets every row within SLACK of the row's own terms, and its box within `boxSlack` (0: exactly). */
-export function checkFeasible(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack = 0): void {
+export function checkFeasible(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack: BoxSlack = 0): void {
   problem.inequalities.coefficients.forEach((row, at) => {
     const rhs = problem.inequalities.rhs[at] ?? 0;
     assert.ok(dot(row, x) - rhs <= rowSlack(row, rhs, x), `${label} row ${at} at x ${JSON.stringify(x)}`);
@@ -55,7 +60,7 @@ export function checkFeasible(problem: QuadraticProgramSpec, x: readonly number[
     assert.ok(Math.abs(dot(row, x) - rhs) <= rowSlack(row, rhs, x), `${label} equality ${at}`);
   });
   problem.bounds.forEach((bound, at) =>
-    assert.ok((x[at] ?? 0) >= bound.lower - boxSlack && (x[at] ?? 0) <= bound.upper + boxSlack, `${label} x${at} in its box`),
+    assert.ok((x[at] ?? 0) >= bound.lower - slackAt(boxSlack, at) && (x[at] ?? 0) <= bound.upper + slackAt(boxSlack, at), `${label} x${at} in its box`),
   );
 }
 
@@ -81,16 +86,13 @@ function isCombination(normals: readonly number[][], rawLambda: readonly number[
 /** The KKT conditions at x: −(Q·x + c) is a combination of the active normals, ≥ 0 on inequalities, by NNLS, each
  *  entry within SLACK of its own terms. A row is active within ACTIVE_SLACK of its own terms; a box side within
  *  `boxSlack` of x (0: x equals it). */
-export function checkStationary(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack = 0): void {
+export function checkStationary(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack: BoxSlack = 0): void {
   const n = x.length;
   const isActive = (row: readonly number[], rhs: number): boolean => Math.abs(dot(row, x) - rhs) <= rowSlack(row, rhs, x, ACTIVE_SLACK);
   const inequalityNormals = problem.inequalities.coefficients.filter((row, at) => isActive(row, problem.inequalities.rhs[at] ?? 0));
   const unit = (at: number, sign: number): number[] => Array.from({ length: n }, (_, j) => (j === at ? sign : 0));
-  const held = (value: number, side: number): boolean => Math.abs(value - side) <= boxSlack;
-  const boxNormals = problem.bounds.flatMap((bound, at) => [
-    ...(held(x[at] ?? 0, bound.lower) ? [unit(at, -1)] : []),
-    ...(held(x[at] ?? 0, bound.upper) ? [unit(at, 1)] : []),
-  ]);
+  const held = (at: number, side: number): boolean => Math.abs((x[at] ?? 0) - side) <= slackAt(boxSlack, at);
+  const boxNormals = problem.bounds.flatMap((bound, at) => [...(held(at, bound.lower) ? [unit(at, -1)] : []), ...(held(at, bound.upper) ? [unit(at, 1)] : [])]);
   const signed = problem.equalities.coefficients.flatMap((row) => [row, row.map((value) => -value)]);
   const normals = [...inequalityNormals, ...boxNormals, ...signed];
   const gradient = times(problem.q, x).map((value, at) => -(value + (problem.c[at] ?? 0)));
