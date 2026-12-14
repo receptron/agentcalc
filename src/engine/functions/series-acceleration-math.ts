@@ -12,7 +12,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaledBy, scaleExponent } from "./pairScale";
 import { exactPartialSums } from "./exact-sum-math";
-import { overflowingSum, scaledSum } from "./scaled-sum-math";
+import { overflowingSum, sumAtCommonExponent } from "./scaled-sum-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import type { Read } from "./table-args";
 
@@ -206,7 +206,7 @@ export function twoSidedSum(term: Term): Read<number> {
   if (termError !== undefined && isSpreadsheetErrorValue(termError)) return termError;
   if (isSpreadsheetErrorValue(upward)) return upward;
   if (isSpreadsheetErrorValue(downward)) return downward;
-  const answer = scaledSum([upward, downward]);
+  const answer = sumAtCommonExponent([upward, downward]);
   return Number.isFinite(answer) ? answer : NUM_ERROR;
 }
 

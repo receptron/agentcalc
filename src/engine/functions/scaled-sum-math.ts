@@ -16,7 +16,7 @@ export function binarySplit(x: number): ScaledNumber {
 
 /** Σ of scaled numbers, each brought to the largest one's exponent before adding, so terms that pass the
  *  number range on their own still sum to an answer within it. */
-export function scaledSum(parts: readonly ScaledNumber[]): number {
+export function sumAtCommonExponent(parts: readonly ScaledNumber[]): number {
   const top = Math.max(...parts.filter((part) => part.mantissa !== 0).map((part) => part.exponent), 0);
   const sum = parts.reduce((total, part) => total + timesPowerOfTwo(part.mantissa, part.exponent - top), 0);
   return timesPowerOfTwo(sum, top);

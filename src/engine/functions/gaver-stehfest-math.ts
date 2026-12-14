@@ -8,7 +8,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { binarySplit, scaledSum } from "./scaled-sum-math";
+import { binarySplit, sumAtCommonExponent } from "./scaled-sum-math";
 import type { ScaledNumber } from "./scaledNumber";
 import type { Read } from "./table-args";
 
@@ -69,6 +69,6 @@ export function inverseLaplace(transform: Transform, t: number): Read<number> {
   const values = samplesOf(transform, step);
   if (isSpreadsheetErrorValue(values)) return values;
   if (losesSamples(values)) return NUM_ERROR;
-  const answer = scaledSum(values.map((value, k) => scaledProduct(WEIGHTS[k] ?? 0, step, value)));
+  const answer = sumAtCommonExponent(values.map((value, k) => scaledProduct(WEIGHTS[k] ?? 0, step, value)));
   return Number.isFinite(answer) ? answer : NUM_ERROR;
 }

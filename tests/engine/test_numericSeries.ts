@@ -14,7 +14,7 @@ import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { infiniteSum, isSteppable, termCount } from "../../src/engine/functions/series-acceleration-math.ts";
 import { infiniteProduct, logMagnitude } from "../../src/engine/functions/infinite-product-math.ts";
 import { inverseLaplace, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
-import { binarySplit, overflowingSum, scaledSum } from "../../src/engine/functions/scaled-sum-math.ts";
+import { binarySplit, overflowingSum, sumAtCommonExponent } from "../../src/engine/functions/scaled-sum-math.ts";
 import { exactPartials, exactPartialSums, roundedSum } from "../../src/engine/functions/exact-sum-math.ts";
 
 interface SeriesCase {
@@ -151,14 +151,14 @@ describe("NSUM, NPRODUCT and INVLAPLACE at their edges", () => {
     assert.deepEqual(binarySplit(-6), { mantissa: -1.5, exponent: 2 });
     assert.deepEqual(binarySplit(0), { mantissa: 0, exponent: 0 });
     assert.equal(
-      scaledSum([
+      sumAtCommonExponent([
         { mantissa: 1, exponent: 1100 },
         { mantissa: -1, exponent: 1100 },
         { mantissa: 1.5, exponent: 1000 },
       ]),
       1.5 * 2 ** 1000,
     );
-    assert.equal(scaledSum([]), 0);
+    assert.equal(sumAtCommonExponent([]), 0);
   });
 });
 
