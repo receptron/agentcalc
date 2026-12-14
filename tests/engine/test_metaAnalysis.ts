@@ -507,6 +507,8 @@ describe("META.ANALYSIS's argument order, blank labels and size", () => {
       ]),
       NA_ERROR.code,
     );
+    assert.equal(answer("=META.ANALYSIS(A1:A1,UNIQUE(1/0))", [["=NA()"], [1], ["x"]]), NA_ERROR.code);
+    assert.equal(answer("=META.ANALYSIS(A1:A1,UNIQUE(1/0))", [[1], [1], ["x"]]), DIV_ZERO_ERROR.code);
     assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad",C1:C5)', [EFFECTS, VARIANCES, ["=NA()", ...LABELS.slice(1)]]), VALUE_ERROR.code);
   });
 

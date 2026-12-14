@@ -4,6 +4,7 @@
  * value–weight pair; the rules live in meta-analysis-math.ts and meta-pooling-math.ts.
  */
 
+import { failureAsValue } from "../argumentFailure";
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { META_METHODS, metaAnalysis, pairingError, studiesOf } from "./meta-analysis-math";
@@ -17,12 +18,12 @@ const VARIANCES_INDEX = 1;
 const METHOD_INDEX = 2;
 const LABELS_INDEX = 3;
 
-/** (effects, variances, [method], [labels]): read in that order, the first error the answer: a variance
- *  scalar that fails answers after an error cell in effects. */
+/** (effects, variances, [method], [labels]): read in that order, the first error the answer: variances that
+ *  fail to calculate answer after an error cell in effects. */
 const metaAnalysisHandler: FunctionHandler = (args, context) => {
   const effects = weightedTable(args, context, EFFECTS_INDEX);
   if (isSpreadsheetErrorValue(effects)) return effects;
-  const variances = weightedTable(args, context, VARIANCES_INDEX);
+  const variances = failureAsValue(() => weightedTable(args, context, VARIANCES_INDEX))(args[VARIANCES_INDEX] ?? "");
   if (isSpreadsheetErrorValue(variances)) return firstError(effects.flat()) ?? variances;
   const pairing = pairingError(effects, variances);
   if (pairing !== null) return pairing;

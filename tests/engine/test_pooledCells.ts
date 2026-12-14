@@ -15,10 +15,14 @@ const SPREADS = [4, 40, 300];
 const CRITICAL = 1.9599639845400545;
 
 describe("cellsNear", () => {
-  it("pools at 0 and at a double exactly", () => {
-    const studies = exactStudies([0, 3, -1], [1, 2, 0.5]);
-    assert.deepEqual(cellsNear(studies, ZERO, CRITICAL), cellsAt(studies, ZERO, CRITICAL));
-    assert.deepEqual(cellsNear(studies, ratio(unitsOf(0.75), 1n), CRITICAL), cellsAt(studies, ratio(unitsOf(0.75), 1n), CRITICAL));
+  it("pools at 0 and at a double exactly, worked by hand", () => {
+    // Variances 2 (or 1.25 + 0.75): Σw = 1, so the mean is 2 and the ends 2 ∓ z, each one rounding of an exact value.
+    const expected = { mean: 2, lower: 2 - CRITICAL, upper: 2 + CRITICAL, shares: [0.5, 0.5] };
+    assert.deepEqual(cellsNear(exactStudies([1, 3], [2, 2]), ZERO, CRITICAL), expected);
+    assert.deepEqual(cellsNear(exactStudies([1, 3], [1.25, 1.25]), ratio(unitsOf(0.75), 1n), CRITICAL), expected);
+    // Weights 1 and 1/3: the mean is (0 + 1)/(4/3) = 0.75, the shares 3/4 and 1/4.
+    const unequal = cellsNear(exactStudies([0, 3], [1, 3]), ZERO, CRITICAL);
+    assert.deepEqual([unequal?.mean, unequal?.shares], [0.75, [0.75, 0.25]]);
   });
 
   it("settles a random mean exactly halfway between two doubles exactly, and past the budget not at all", () => {
