@@ -6,8 +6,11 @@ import { isSpreadsheetErrorValue, type SpreadsheetErrorCode } from "./spreadshee
 
 /** A cell whose calculated value is an error, rows and columns 0-based. */
 export interface ErrorPosition {
+  /** The row, 0-based. */
   row: number;
+  /** The column, 0-based. */
   col: number;
+  /** The error's code. */
   code: SpreadsheetErrorCode;
 }
 
