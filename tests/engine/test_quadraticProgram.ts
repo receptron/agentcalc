@@ -144,6 +144,15 @@ describe("QUADPROG's errors", () => {
     );
   });
 
+  it("read a blank bound as no bound, from a reference or from a call such as TAKE", () => {
+    const rows = [[0, ""]];
+    const answer = (formula: string): CellValue[] => spilledBeside(formula, rows).flat();
+    assert.deepEqual(answer("=QUADPROG(1, -2, , , , , A1:B1)"), [2, -2]);
+    assert.deepEqual(answer("=QUADPROG(1, -2, , , , , TAKE(A1:B1,1))"), [2, -2]);
+    assert.deepEqual(answer("=QUADPROG(0, -1, , , , , TAKE(A1:B1,1))"), ["#NUM!"]);
+    assert.deepEqual(answer("=QUADPROG(1, 2, , , , , TAKE(A1:B1,1))"), [0, 0]);
+  });
+
   it("answer #NUM! for an indefinite Q or an unbounded program, #N/A for an infeasible one", () => {
     assert.equal(formulaValue("=QUADPROG({1,2;2,1}, {0,0})"), NUM_ERROR.code);
     assert.equal(formulaValue("=QUADPROG(-1, 0, , , , , {-1,1})"), NUM_ERROR.code);

@@ -142,6 +142,13 @@ describe("LINPROG and MILP arguments", () => {
     assert.deepEqual(spilledBeside("=LINPROG({-1}, , , , , A1:B1)", [["", -5]]).flat(), [-5, 5]);
   });
 
+  it("reads a blank bound from a call such as TAKE as no bound too", () => {
+    const rows = [["", "", 5]];
+    assert.deepEqual(spilledBeside("=LINPROG({-1}, , , , , TAKE(A1:B1,1))", rows).flat(), ["#NUM!"]);
+    assert.deepEqual(spilledBeside("=MILP({-1}, , , , , TAKE(A1:B1,1))", rows).flat(), ["#NUM!"]);
+    assert.deepEqual(spilledBeside("=LINPROG({-1}, , , , , TAKE(B1:C1,1))", rows).flat(), [5, -5]);
+  });
+
   it("reads a function's bare name as a bounds argument as a value, not as cells: #VALUE!, as before blanks were kept", () => {
     ["DAYS360", "ATAN2"].forEach((name) => assert.deepEqual(spilledBeside(`=LINPROG({1}, , , , , ${name})`, [[""]]).flat(), ["#VALUE!"], name));
   });
