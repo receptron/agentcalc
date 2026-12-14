@@ -95,23 +95,34 @@ const SPIKE_REACH = 2;
 /** Rounding in a loglik stays below this share of it; a spike's rise does not. */
 const LOGLIK_ROUNDING = 1e-12;
 
-/** The values a free loc can be drawn onto as the scale shrinks: the nearest, and every one within reach. */
-function spikeAnchors({ loc, scale }: FamilyParameters, values: number[]): number[] {
-  const nearest = values.reduce((best, x) => (Math.abs(x - loc) < Math.abs(best - loc) ? x : best), Infinity);
-  return [nearest, ...values.filter((x) => Math.abs(x - loc) <= SPIKE_REACH * scale)];
+/** The most values a free loc is drawn toward on the path into a spike: the nearest few, so the check costs a fixed
+ *  number of passes over the data however many values crowd round loc. */
+const SPIKE_ANCHORS = 3;
+
+/** The distinct values a free loc can be drawn onto as the scale shrinks: those within reach, nearest first. */
+export function spikeAnchors({ loc, scale }: FamilyParameters, values: number[]): number[] {
+  const near = [...new Set(values.filter((x) => Math.abs(x - loc) <= SPIKE_REACH * scale))];
+  return near.sort((a, b) => Math.abs(a - loc) - Math.abs(b - loc)).slice(0, SPIKE_ANCHORS);
 }
 
+/** The value nearest loc: the origin the check measures from, so the small moves it makes are not lost to rounding
+ *  against a large loc. */
+const nearestValue = (loc: number, values: number[]): number => values.reduce((best, x) => (Math.abs(x - loc) < Math.abs(best - loc) ? x : best), Infinity);
+
 /** Whether `peak`, in the data's own units, is a peak the spike cannot beat: the scale moved a little either way
- *  lowers the loglik, and so does shrinking it with loc drawn toward a nearby value at the same rate when loc is
- *  free (the path into the spike). */
+ *  lowers the loglik, and so does shrinking it with a free loc drawn toward a nearby value at the same rate (the path
+ *  into the spike). Measured from the held loc or the value nearest loc, where those moves are exact. */
 export function holdsAsPeak(family: FitFamily, peak: FamilyParameters, values: number[], held: number | null): boolean {
-  const loglik = (parameters: FamilyParameters) => numpySum(values.map((x) => logDensity(family, parameters, x)));
-  const ceiling = loglik(peak) + LOGLIK_ROUNDING * Math.abs(loglik(peak));
-  const beats = (loc: number, share: number) => loglik({ ...peak, loc, scale: peak.scale * share }) > ceiling;
-  const anchors = held === null ? spikeAnchors(peak, values) : [peak.loc];
+  const origin = held ?? nearestValue(peak.loc, values);
+  const shifted = values.map((x) => x - origin);
+  const loc = peak.loc - origin;
+  const loglik = (parameters: FamilyParameters) => numpySum(shifted.map((x) => logDensity(family, parameters, x)));
+  const fitted = loglik({ ...peak, loc });
+  const ceiling = fitted + LOGLIK_ROUNDING * Math.abs(fitted);
+  const beats = (at: number, share: number) => loglik({ ...peak, loc: at, scale: peak.scale * share }) > ceiling;
+  const anchors = held === null ? spikeAnchors({ ...peak, loc }, shifted) : [loc];
   return (
-    !PEAK_SHARES.some((share) => beats(peak.loc, share)) &&
-    !SPIKE_SHARES.some((share) => anchors.some((anchor) => beats(anchor + (peak.loc - anchor) * share, share)))
+    !PEAK_SHARES.some((share) => beats(loc, share)) && !SPIKE_SHARES.some((share) => anchors.some((anchor) => beats(anchor + (loc - anchor) * share, share)))
   );
 }
 
