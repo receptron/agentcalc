@@ -32,6 +32,9 @@ const isStruveCase = (value: unknown): value is StruveCase =>
 // Error allowed against the reference, relative to the case's scale.
 const TOLERANCE = 2e-14;
 const IDENTITY_TOLERANCE = 1e-12;
+// Below x = 20, H within this of its scale may be #NUM!: its series has cancelled past what a pair of doubles holds.
+const NEAR_ZERO = 1e-6;
+const OSCILLATING_FROM = 20;
 const KINDS: readonly StruveKind[] = ["H", "L"];
 
 function closeEnough(testCase: StruveCase, actual: CellValue | undefined): boolean {
@@ -107,6 +110,7 @@ describe("STRUVE at the edges of a double and of its methods", () => {
       [-3.75, 1e-110, "L", -1.3773245598417977e303],
       [1, 1e20, "H", 0.6366197723608833],
       [2, 1e20, "H", 2.1220659078919377e19],
+      [1.5, 1e22, "H", 39894228040.14327],
     ];
     references.forEach(([v, x, kind, expected]) =>
       assert.ok(Math.abs(struveValue(v, x, kind) - expected) <= TOLERANCE * Math.abs(expected), `${kind} ${v} at ${x}: ${struveValue(v, x, kind)}`),
@@ -114,7 +118,9 @@ describe("STRUVE at the edges of a double and of its methods", () => {
   });
 
   it("answers #NUM! where its digits are lost: past the phase it can carry, and at a zero of H below x = 20", () => {
-    ["=STRUVE(-0.5, 4E20)", "=STRUVE(0.5, 6.28318531)", "=STRUVE(0.5, 1E300)"].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
+    ["=STRUVE(-0.5, 4E20)", "=STRUVE(0.5, 6.28318531)", "=STRUVE(0.5, 1E300)", "=STRUVE(1, 1E22)"].forEach((formula) =>
+      assert.equal(errorOf(formula), "#NUM!", formula),
+    );
   });
 
   it("reads the kind in any case, H when left out, and answers #VALUE! for any other", () => {
@@ -185,7 +191,12 @@ describe(`STRUVE's identities over generated arguments (seed ${SEED})`, () => {
       ];
       forms.forEach(([v, kind, expected, size]) => {
         if (!Number.isFinite(size)) return;
-        assert.ok(Math.abs(struveValue(v, x, kind) - expected) <= IDENTITY_TOLERANCE * size, `${kind} ${v} at ${x}`);
+        const value = struveValue(v, x, kind);
+        if (Number.isNaN(value)) {
+          assert.ok(kind === "H" && x < OSCILLATING_FROM && Math.abs(expected) <= NEAR_ZERO * size, `${kind} ${v} at ${x}: #NUM! away from a zero`);
+          return;
+        }
+        assert.ok(Math.abs(value - expected) <= IDENTITY_TOLERANCE * size, `${kind} ${v} at ${x}`);
       });
     }));
 });

@@ -73,6 +73,8 @@ function hankel(mu: number, x: number): HankelValues {
   const p = asymptoticSum(1, ratio, (k) => (k % 2 === 0 ? BY_PAIRS(k) : 0));
   const q = asymptoticSum(1, ratio, (k) => (k % 2 === 1 ? BY_PAIRS(k) : 0));
   const [cos, sin, envelope] = [ddCos(phase), ddSin(phase), besselEnvelope(x)];
+  // Past what ddReduceTwoPi can reduce only the size is known: 0, off by at most the whole swing.
+  if (Number.isNaN(phase.hi)) return { j: 0, y: 0, least: envelope * (Math.abs(p.sum) + Math.abs(q.sum)) };
   return { j: envelope * (cos * p.sum - sin * q.sum), y: envelope * (sin * p.sum + cos * q.sum), least: envelope * Math.max(p.least, q.least) };
 }
 

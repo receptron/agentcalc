@@ -7,12 +7,14 @@
 
 import { ddMultiply, ddOf, type DoubleDouble } from "./double-double-math";
 import { gammaAccurate, isNonPositiveInteger, sinPi } from "./gamma-real-math";
-import { normalised, scaledExpOfNegative, type ScaledNumber } from "./scaledNumber";
+import { normalised, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { stirlingCorrection } from "./special-functions";
 import { digamma } from "./tinyShapeBeta";
 
 // Each chunk of a power stays below 2^CHUNK_BITS, well inside the range.
 const CHUNK_BITS = 1000;
+// A base this many binary digits from 1 or more is split into its mantissa and exponent: a whole chunk of it would not fit.
+const SPLIT_PAST_BITS = CHUNK_BITS / 2;
 // Γ is a plain double up to here (Cephes' MAXGAM, less a margin); past it, Stirling's form on scaled numbers.
 const PLAIN_GAMMA_BELOW = 170;
 const SQRT_TWO_PI = Math.sqrt(2 * Math.PI);
@@ -43,10 +45,17 @@ function wholePower(a: ScaledNumber, n: number): ScaledNumber {
   return state.result;
 }
 
+/** x > 0 exactly as m·2^e with m in [1, 2) (a rounding of log2 off at a power of two). */
+export function binaryParts(x: number): ScaledNumber {
+  const exponent = Math.floor(Math.log2(x));
+  return { mantissa: timesPowerOfTwo(x, -exponent), exponent };
+}
+
 /** base^power for base > 0: power = m·c + r with c a whole chunk, m whole and r = power − m·c exact. */
 export function scaledPow(base: number, power: number): ScaledNumber {
   const direct = Math.pow(base, power);
   if (direct !== 0 && Number.isFinite(direct) && Math.abs(Math.log2(direct)) < CHUNK_BITS) return { mantissa: direct, exponent: 0 };
+  if (Math.abs(Math.log2(base)) > SPLIT_PAST_BITS) return scaledPowOfScaled(binaryParts(base), ddOf(power));
   const chunk = Math.max(1, Math.floor(CHUNK_BITS / Math.abs(Math.log2(base))));
   const whole = Math.trunc(power / chunk);
   const rest = power - whole * chunk;

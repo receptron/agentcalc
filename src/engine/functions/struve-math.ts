@@ -11,7 +11,7 @@
 import { asymptoticSum, besselEnvelope, besselJLattice, besselYReal, type Bounded } from "./bessel-lattice-math";
 import { ddAdd, ddDivide, ddDivideBy, ddMultiply, ddOf, ddProduct, ddValue, type DoubleDouble } from "./double-double-math";
 import { isNonPositiveInteger } from "./gamma-real-math";
-import { scaledPowOfPair, scaledPowOfScaled, scaledProduct, scaledReciprocalGamma, scaledReciprocalGammaOfPair } from "./scaled-power-math";
+import { binaryParts, scaledPowOfPair, scaledPowOfScaled, scaledProduct, scaledReciprocalGamma, scaledReciprocalGammaOfPair } from "./scaled-power-math";
 import { plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 export type StruveKind = "H" | "L";
@@ -89,8 +89,8 @@ function finished(sum: ScaledPair, largestLog2: number): SeriesSum {
 
 /** x/2 exactly, as a mantissa in [1, 2) on its own exponent, so (x/2)² can multiply a term without leaving the range. */
 function halfOf(x: number): ScaledNumber {
-  const exponent = Math.floor(Math.log2(x)) - 1;
-  return { mantissa: timesPowerOfTwo(x, -1 - exponent), exponent };
+  const { mantissa, exponent } = binaryParts(x);
+  return { mantissa, exponent: exponent - 1 };
 }
 
 /**

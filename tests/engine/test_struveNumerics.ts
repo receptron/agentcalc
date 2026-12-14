@@ -36,6 +36,8 @@ describe(`scaled powers and 1/Γ (seed ${SEED})`, () => {
     assert.ok(Math.abs(bits(huge) - 1000 * Math.log2(1e5)) < 1e-9, "1E5^1000 carries its 16610 bits");
     assert.ok(Math.abs(bits(scaledPow(1e-5, 1000)) + 1000 * Math.log2(1e5)) < 1e-9, "1E-5^1000 likewise below");
     assert.deepEqual(scaledPow(1, 1e6), { mantissa: 1, exponent: 0 });
+    assert.deepEqual(scaledPow(Number.MIN_VALUE, -1), { mantissa: 1, exponent: 1074 });
+    assert.ok(Math.abs(bits(scaledPow(1e300, -3.5)) + 3.5 * 300 * Math.log2(10)) < 1e-9, "1E300^−3.5");
   });
 
   it("scaledReciprocalGamma is 1/Γ where Γ is in range, 0 at a pole, and continues by Stirling and reflection", () => {
