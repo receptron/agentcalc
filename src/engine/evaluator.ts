@@ -254,6 +254,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         throw tooFewArgumentsError(normalizedFuncName, func.minArgs);
       }
       if (func.maxArgs !== undefined && args.length > func.maxArgs) {
+        if (func.beyondMostArguments !== undefined) return func.beyondMostArguments;
         throw new Error(`${normalizedFuncName} accepts at most ${func.maxArgs} argument${func.maxArgs !== 1 ? "s" : ""}`);
       }
       const reading = rangeReadingOf(context);

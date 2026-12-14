@@ -17,10 +17,11 @@ const describedOrFail = (name: string): FunctionDescription => {
 };
 
 /** `=name(1, …)` with `count` arguments: its answer, and whether the engine refused it for its argument count. */
-const callWith = (name: string, count: number): { isError: boolean; countRefused: boolean } => {
+const callWith = (name: string, count: number): { answer: unknown; isError: boolean; countRefused: boolean } => {
   const formula = `=${name}(${Array.from({ length: count }, () => "1").join(",")})`;
   const [sheet] = calculateWorkbook([{ name: "S", data: [[formula]] }], { skipFormatting: true });
   return {
+    answer: sheet?.data[0]?.[0],
     isError: isSpreadsheetErrorValue(sheet?.data[0]?.[0]),
     countRefused: (sheet?.errors ?? []).some(({ error }) => /requires at least|accepts at most/.test(error)),
   };
@@ -35,6 +36,13 @@ const assertCountRefused = (name: string, count: number): void => {
   const { isError, countRefused } = callWith(name, count);
   const refused = COUNT_CHECKED_BY_THE_FUNCTION.has(name) ? isError : countRefused;
   assert.ok(refused, `${name} with ${count} arguments is not refused for its count`);
+};
+
+/** Past its maximum, a function answers what its definition says (LAMBDA's #VALUE!), else the formula is refused. */
+const assertBeyondMostRefused = (name: string, count: number): void => {
+  const beyond = functionRegistry.get(name)?.beyondMostArguments;
+  if (beyond === undefined) assertCountRefused(name, count);
+  else assert.equal(callWith(name, count).answer, beyond, `${name} with ${count} arguments`);
 };
 
 describe("describeFunction", () => {
@@ -56,6 +64,7 @@ describe("describeFunction", () => {
     );
     assert.notEqual(describeFunction("SUM"), describeFunction("SUM"));
     assert.equal(describedOrFail("COUNTIFS").maxArgs, 254, "the last whole pair");
+    assert.equal(describedOrFail("LAMBDA").maxArgs, 254, "253 parameters and the calculation");
   });
 
   it("answers undefined for unknown, empty and internal names", () => {
@@ -84,7 +93,7 @@ describe("describeFunction", () => {
       assert.equal(callWith(name, minArgs).countRefused, false, `${name} with ${minArgs} arguments`);
       const most = maxArgs ?? minArgs + ARGUMENTS_BEYOND_ANY_BOUND;
       assert.equal(callWith(name, most).countRefused, false, `${name} with ${most} arguments`);
-      if (maxArgs !== null) assertCountRefused(name, maxArgs + 1);
+      if (maxArgs !== null) assertBeyondMostRefused(name, maxArgs + 1);
     });
   });
 });

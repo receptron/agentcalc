@@ -96,8 +96,8 @@ export function writtenLambda(text: string): WrittenLambda | null {
   return body !== undefined && body !== "" ? { params: parts.slice(0, -1), body } : null;
 }
 
-/** Whether `text` is a LAMBDA with more parameters than a LAMBDA takes: #VALUE! wherever it is written, called or
- *  not, whatever its parameters are named. */
+/** Whether `text` is a LAMBDA with more parameters than a LAMBDA takes: #VALUE! wherever it is called or read,
+ *  whatever its parameters are named. */
 export const isOverLimitLambda = (text: string): boolean => exceedsLambdaParameters(writtenLambda(text)?.params.length ?? 0);
 
 /** Whether `text` is a LAMBDA with a parameter that is not a valid name (`LAMBDA(rc, rc)`); its count is checked first. */
@@ -105,12 +105,11 @@ export const hasInvalidParameter = (text: string): boolean => !isOverLimitLambda
 
 const isParameter = (parameter: Parameter | null): parameter is Parameter => parameter !== null;
 
-/** The LAMBDA `text` is and nothing more, or null. Its parameters must be valid names, `[name]` for an optional one,
- *  and no more than a LAMBDA takes. */
+/** The LAMBDA `text` is and nothing more, or null. Its parameters must be valid names, `[name]` for an optional one. */
 export function parseLambda(text: string): Lambda | null {
   const lambda = writtenLambda(text);
   const params = lambda?.params.map(parameterOf) ?? [];
-  return lambda !== null && !exceedsLambdaParameters(params.length) && params.every(isParameter) ? { params, body: lambda.body } : null;
+  return lambda !== null && params.every(isParameter) ? { params, body: lambda.body } : null;
 }
 
 /** The LAMBDA `text` is, written without the brackets around it, or null when it is no LAMBDA. */
@@ -141,8 +140,9 @@ const INVALID_PARAMETER = "#NAME?";
 const bracketedOnce = (argument: string): string => `(${stripOuterParens(argument)})`;
 
 /** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, a parameter left
- *  out by the omitted call, or null when the LAMBDA does not take that many arguments. */
+ *  out by the omitted call, or null when the LAMBDA does not take that many arguments or has too many parameters. */
 function inlinedCall(lambda: Lambda, writtenArguments: string[]): string | null {
+  if (exceedsLambdaParameters(lambda.params.length)) return null;
   const argumentTexts = givenArguments(lambda, writtenArguments);
   if (!acceptsArgumentCount(lambda.params, argumentTexts.length)) return null;
   const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT) }));

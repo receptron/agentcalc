@@ -192,6 +192,9 @@ export interface FunctionDefinition {
   /** Reads a last argument written empty as Excel does (0 or FALSE, `VLOOKUP(x,r,2,)` an exact
    *  match). Any other function is handed its arguments without it, as if it were left out. */
   readsTrailingEmpty?: boolean;
+  /** What a call with more arguments than maxArgs answers, for a function Excel answers so (LAMBDA's #VALUE!); left
+   *  out, the formula is refused as one written wrong. */
+  beyondMostArguments?: SpreadsheetError;
   /** The places beyond the required ones come in groups of this size (a criteria range and its
    *  criterion): a place completing a group cannot be left out. */
   groupSize?: number;

@@ -12,7 +12,7 @@ import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
 import { bareName, hasInvalidParameter, parseLambda, substituteNames, type Binding, type Lambda } from "../nameBinding";
 import { CALLED_VALUE, DEFERRED_CALL, HELD_VALUE, isCellReferenceName, isValidName, OMITTED_ARGUMENT } from "../boundNames";
-import { acceptsArgumentCount, exceedsLambdaParameters, isOmittedText, isValidParameter } from "../lambdaParameters";
+import { acceptsArgumentCount, exceedsLambdaParameters, isOmittedText, isValidParameter, LAMBDA_MOST_PARAMETERS } from "../lambdaParameters";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
 import {
@@ -151,14 +151,9 @@ const letHandler: FunctionHandler = (args, context) => {
 };
 
 // A LAMBDA that is not called has no value to show (Excel's #CALC!), even with a parameter written as a cell
-// reference, as Excel's recordings show (`=LAMBDA(B1,x)`). Any other parameter that is not a valid name is #NAME?,
-// and more parameters than a LAMBDA takes #VALUE!, as Excel documents, whatever they are named.
+// reference, as Excel's recordings show (`=LAMBDA(B1,x)`). Any other parameter that is not a valid name is #NAME?.
 const isUncalledParameter = (written: string): boolean => isValidParameter(written) || isCellReferenceName(written.trim());
-const lambdaHandler: FunctionHandler = (args) => {
-  const parameters = args.slice(0, -1);
-  if (exceedsLambdaParameters(parameters.length)) return VALUE_ERROR;
-  return parameters.every(isUncalledParameter) ? CALC_ERROR : NAME_ERROR;
-};
+const lambdaHandler: FunctionHandler = (args) => (args.slice(0, -1).every(isUncalledParameter) ? CALC_ERROR : NAME_ERROR);
 
 /** An array argument whose elements a LAMBDA is given: each element's text, by row and column. */
 interface ElementSource {
@@ -231,6 +226,7 @@ function functionArgument(arg: string, parameterCount: number, context: Function
   const written = stripOuterParens(arg);
   if (hasInvalidParameter(written)) return NAME_ERROR;
   const lambda = parseLambda(written);
+  if (lambda && exceedsLambdaParameters(lambda.params.length)) return VALUE_ERROR;
   if (lambda) return acceptsArgumentCount(lambda.params, parameterCount) ? (texts) => read(lambdaBody(lambda, texts), context) : VALUE_ERROR;
   const name = functionName(arg);
   const definition = name === null ? undefined : functionRegistry.get(name);
@@ -410,6 +406,9 @@ const LET_LAMBDA_FUNCTIONS = [
     name: "LAMBDA",
     handler: lambdaHandler,
     minArgs: 1,
+    maxArgs: LAMBDA_MOST_PARAMETERS + 1,
+    // Excel answers #VALUE! for a LAMBDA written with more parameters than it takes, rather than refusing the formula.
+    beyondMostArguments: VALUE_ERROR,
     description:
       "A calculation over named parameters, LAMBDA(param1, [optional], …, calculation), called with arguments (LAMBDA(x, x*2)(3)) or given to MAP, BYROW, BYCOL or REDUCE",
     examples: ["LAMBDA(x, x * 2)(3)", "MAP(A2:A9, LAMBDA(x, x * 2))"],

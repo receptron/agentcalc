@@ -64,6 +64,17 @@ describe("a LAMBDA with more parameters than a LAMBDA takes", () => {
     });
   });
 
+  it("calls the choice IF or CHOOSE makes, chosen or not", () => {
+    const lambda = lambdaOf(MOST_PARAMETERS + 1, "optional");
+    [`=IF(FALSE,${lambda},LAMBDA(x,x))(5)`, `=CHOOSE(2,${lambda},LAMBDA(x,x))(5)`, `=LET(f,IF(FALSE,${lambda},LAMBDA(x,x)),f(5))`].forEach((formula) =>
+      assert.equal(formulaValue(formula), 5, formula),
+    );
+    assert.equal(formulaValue(`=IF(FALSE,${lambda},ABS)(-5)`), 5);
+    [`=IF(TRUE,${lambda},LAMBDA(x,x))(5)`, `=CHOOSE(1,${lambda},LAMBDA(x,x))(5)`, `=LET(f,IF(TRUE,${lambda},LAMBDA(x,x)),f(5))`].forEach((formula) =>
+      assert.equal(formulaValue(formula), "#VALUE!", formula),
+    );
+  });
+
   it("is an error IFERROR catches and TYPE reports, not a function value", () => {
     const lambda = lambdaOf(MOST_PARAMETERS + 1, "optional");
     assert.equal(formulaValue(`=IFERROR(${lambda}(5),99)`), 99);
