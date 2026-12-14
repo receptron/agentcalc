@@ -1,23 +1,23 @@
 /**
  * The correction of a point phase 1 found: phase 1 meets every row only to one shared excess t, so a row whose figures
  * are far smaller than another's is met only to the larger row's rounding. The correction moves x by least-squares
- * steps that zero the exact excess of the rows it holds (each equality, and each inequality x is past). As in an
- * active-set search, a step stops at the first bound or inequality it would cross: the variable is set on the bound
- * and held there while the rows push it past, the row zeroed, so the others take up the excess. A held inequality a
- * step leaves clear of (it was overshot to meet a stronger one) is released.
+ * steps, bounded to x's boxes, that zero the exact excess of the rows it holds (each equality, and each inequality x
+ * is past). As in an active-set search, a step stops at the first inequality it would cross, which is zeroed from then
+ * on, so the others take up the excess. A held inequality a step leaves clear of (it was overshot to meet a stronger
+ * one) is released.
  * The caller keeps the result only if it meets every row. Pure.
  */
 
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import type { Constraint, Point } from "./active-set-math";
+import { boundedLeastSquares } from "./bounded-least-squares-math";
 import { sumOfProducts } from "./exact-residual-math";
 import type { VariableBound } from "./linear-program-math";
-import { leastSquaresSolution } from "./least-squares-solve-math";
 import { ROUNDING_SHARE } from "./quadratic-step-math";
 
 // Each step's residual is exact, so a step takes out all but the solve's own rounding of what is left; a few suffice.
 const CORRECTION_STEPS = 3;
-// Releasing a row and reaching a bound do not use up CORRECTION_STEPS; this caps the steps so they cannot cycle.
+// Holding or releasing a row does not use up CORRECTION_STEPS; this caps the steps so they cannot cycle.
 const MOST_CORRECTION_STEPS = 256;
 
 /** Where the correction is: x, and which rows are to be zeroed. */
@@ -26,12 +26,10 @@ interface Correction {
   zeroing: boolean[];
 }
 
-/** What first stops a step: the share of it taken, and the bound (its variable and value) or row reached there. */
+/** What first stops a step: the share of it taken, and the row reached there. */
 interface Stop {
   share: number;
-  variable?: number;
-  value?: number;
-  row?: number;
+  row: number;
 }
 
 const EMPTY_ROW: Constraint = { normal: [], rhs: 0, equality: true };
@@ -55,41 +53,27 @@ const clipped = (value: number, bound: VariableBound | undefined): number => Mat
 
 const largest = (normal: readonly number[]): number => normal.reduce((most, value) => Math.max(most, Math.abs(value)), 0) || 1;
 
-/** The least-squares step over the variables not held that zeroes the held rows' exact excess; none when it fails. Each
- *  row is scaled to its largest entry, so held inequalities that cannot all be met split the miss instead of the row
- *  with the larger figures taking all of it, which lets the one left clear be released. */
-function stepFor(rows: readonly Constraint[], state: Correction, held: readonly boolean[]): number[] {
-  const free = (normal: readonly number[]): number[] => normal.map((value, at) => (held[at] === true ? 0 : value / largest(normal)));
+/** The step that zeroes the held rows' exact excess as nearly as x's boxes allow, by bounded least squares, so a
+ *  variable stays on a bound only while the rows would carry it past and leaves it once they pull it inward; none
+ *  when the solve fails. Each row is scaled to its largest entry, so held inequalities that cannot all be met split
+ *  the miss instead of the row with the larger figures taking all of it, which lets the one left clear be released. */
+function stepFor(rows: readonly Constraint[], bounds: readonly VariableBound[], state: Correction): number[] {
   const zeroed = rows.filter((_, at) => state.zeroing[at] === true);
-  const scaledExcess = (row: Constraint, x: readonly number[]): number => exactExcess(row, x) / largest(row.normal);
-  const step = leastSquaresSolution(
-    zeroed.map((row) => free(row.normal)),
-    zeroed.map((row) => -scaledExcess(row, state.x)),
-    (candidate) => zeroed.map((row) => -scaledExcess(row, plus(state.x, candidate))),
-  );
-  return isSpreadsheetErrorValue(step) ? state.x.map(() => 0) : step.map((value, at) => (held[at] === true ? 0 : value));
+  const scaledRows = zeroed.map((row) => row.normal.map((value) => value / largest(row.normal)));
+  const targets = zeroed.map((row) => -exactExcess(row, state.x) / largest(row.normal));
+  const room = (side: "lower" | "upper", fallback: number): number[] => state.x.map((value, at) => (bounds[at]?.[side] ?? fallback) - value);
+  const fit = boundedLeastSquares(scaledRows, targets, room("lower", -Infinity), room("upper", Infinity));
+  return isSpreadsheetErrorValue(fit) ? state.x.map(() => 0) : fit.x;
 }
 
-/** Whether x sits on a bound of the variable that the step would carry it past. */
-const pushesPast = (bound: VariableBound | undefined, value: number, delta: number): boolean =>
-  bound !== undefined && ((delta < 0 && value === bound.lower) || (delta > 0 && value === bound.upper));
-
-/** The variables held on their bound for this step: those on a bound the step would push past, found afresh each step
- *  (adding one changes the step, so until none is added), so a variable leaves its bound once the rows pull it inward. */
-function heldFor(rows: readonly Constraint[], bounds: readonly VariableBound[], state: Correction, held: readonly boolean[]): boolean[] {
-  const step = stepFor(rows, state, held);
-  const next = held.map((isHeld, at) => isHeld || pushesPast(bounds[at], state.x[at] ?? 0, step[at] ?? 0));
-  return next.some((isHeld, at) => isHeld && held[at] !== true) ? heldFor(rows, bounds, state, next) : next;
-}
-
-/** The bounds the step would carry a free variable past, each with the share of the step that reaches it. */
-const boundStops = (bounds: readonly VariableBound[], x: readonly number[], step: readonly number[]): Stop[] =>
-  step.flatMap((delta, variable) => {
-    const bound = bounds[variable];
-    const from = x[variable] ?? 0;
-    if (bound === undefined || delta === 0) return [];
-    const value = delta > 0 ? bound.upper : bound.lower;
-    return from + delta === clipped(from + delta, bound) ? [] : [{ share: (value - from) / delta, variable, value }];
+/** x moved by `share` of the step, inside its boxes; an entry the step carries onto a bound takes the bound exactly. */
+const movedBy = (bounds: readonly VariableBound[], x: readonly number[], step: readonly number[], share: number): number[] =>
+  x.map((value, at) => {
+    const bound = bounds[at];
+    const delta = share * (step[at] ?? 0);
+    if (bound !== undefined && delta !== 0 && delta === bound.lower - value) return bound.lower;
+    if (bound !== undefined && delta !== 0 && delta === bound.upper - value) return bound.upper;
+    return clipped(value + delta, bound);
   });
 
 /** The inequalities not held that x meets and the full step would miss, each with the share of the step that reaches it. */
@@ -101,29 +85,20 @@ const rowStops = (rows: readonly Constraint[], state: Correction, step: readonly
     return after > 0 && before <= 0 ? [{ share: before / (before - after), row }] : [];
   });
 
-/** One step, up to the first bound or inequality it reaches (the variable set on that bound, the row zeroed); the whole
- *  step when none. A held inequality the step leaves clear of is released. Whether the held rows changed or a stop
- *  was reached comes with it. */
+/** One step, up to the first inequality it reaches (zeroed from then on); the whole step when none. A held inequality
+ *  the step leaves clear of is released. Whether the held rows changed comes with it. */
 function corrected(rows: readonly Constraint[], bounds: readonly VariableBound[], state: Correction): { next: Correction; changed: boolean } {
-  const step = stepFor(
-    rows,
-    state,
-    heldFor(
-      rows,
-      bounds,
-      state,
-      state.x.map(() => false),
-    ),
+  const step = stepFor(rows, bounds, state);
+  const first = rowStops(rows, state, step).reduce<Stop | undefined>(
+    (earliest, stop) => (earliest === undefined || stop.share < earliest.share ? stop : earliest),
+    undefined,
   );
-  const stops = [...boundStops(bounds, state.x, step), ...rowStops(rows, state, step)];
-  const first = stops.reduce<Stop | undefined>((earliest, stop) => (earliest === undefined || stop.share < earliest.share ? stop : earliest), undefined);
-  const moved = plus(state.x, step, first?.share ?? 1).map((value, at) => (at === first?.variable ? (first.value ?? value) : clipped(value, bounds[at])));
+  const moved = movedBy(bounds, state.x, step, first?.share ?? 1);
   const zeroing = state.zeroing.map((isZeroed, at) => at === first?.row || (isZeroed && !isClearOf(rows[at] ?? EMPTY_ROW, moved)));
-  const changed = first !== undefined || zeroing.some((isZeroed, at) => isZeroed !== state.zeroing[at]);
-  return { next: { x: moved, zeroing }, changed };
+  return { next: { x: moved, zeroing }, changed: zeroing.some((isZeroed, at) => isZeroed !== state.zeroing[at]) };
 }
 
-/** Steps until CORRECTION_STEPS in a row change nothing held and reach no stop, or MOST_CORRECTION_STEPS in all. */
+/** Steps until CORRECTION_STEPS in a row change no held row, or MOST_CORRECTION_STEPS in all. */
 function correctedUntilSettled(
   rows: readonly Constraint[],
   bounds: readonly VariableBound[],

@@ -69,10 +69,10 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
   excess at most t, x in its boxes, t ≥ 0". Each row is scaled by a power of two first, so a row of tiny coefficients
   counts as much as any other. Phase 1 meets every row only to one shared t, so a row far smaller than another is
   met only to the larger one's rounding: `feasibility-correction-math.ts` (pure) then moves x by a few
-  least-squares steps on exactly computed excesses, zeroing those of each equality and each inequality x is past
-  (one x meets with equality may go slack). As in an active-set search, a step stops at the first bound or
-  inequality it would cross: the variable is set on the bound and held there only while the rows push it past (found
-  afresh each step), the row zeroed. Releases and stops do not use up the settling steps; a fixed cap stops cycling. Each
+  bounded least-squares steps (`boundedLeastSquares`, so x stays in its boxes and leaves a bound once the rows pull
+  it inward) on exactly computed excesses, zeroing those of each equality and each inequality x is past (one x meets
+  with equality may go slack). As in an active-set search, a step stops at the first inequality it would cross, which
+  is zeroed from then on. Holding or releasing a row does not use up the settling steps; a fixed cap stops cycling. Each
   held row is scaled to its largest entry, and a held inequality a step leaves clear of is let go, so of two violated
   inequalities that cannot both be zeroed the stronger one decides x. The
   corrected point is kept if it meets every original row in its own terms, else the uncorrected one if it does; a

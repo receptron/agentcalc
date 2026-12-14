@@ -138,6 +138,13 @@ describe("QUADPROG where rounding meets degeneracy", () => {
     );
   });
 
+  it("move a variable off its bound when holding another there needs it to", () => {
+    assertClose(
+      "=QUADPROG({0,0,0,0;0,0,0,0;0,0,0,0;0,0,0,0},{1,1,1,1},{-3,0,0,0},-3000000000,{0,1,-1,1;0,-3,2,-1},{1.0000001;-2},1)",
+      [1e9, 1, 1.0000001, 1.0000002, 1000000003.0000003],
+    );
+  });
+
   it("let an inequality phase 1 left at equality go slack in the correction", () => {
     assertClose("=QUADPROG({0,0;0,0},{0,-1},{0,-1},0,{1,0;0,1},{1E17;1})", [1e17, 1, -1]);
   });
