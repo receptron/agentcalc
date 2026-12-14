@@ -389,8 +389,9 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     assert.ok(near(Number(x2) / 5.6e307, 1) && near(Number(residual) / 1.565247584249853e307, 1), `${String(x2)} ${String(residual)}`);
   });
 
-  it("answers #NUM!, not a point short of the optimum, when a trial solution passes the largest number", () => {
-    assert.equal(formulaValue('=LSQ.LINEAR({0.1,-4,4;0,1,1;0,1,-1}, {0;1E307;0}, {"-inf",1,1})'), NUM_ERROR.code);
+  it("answers the optimum where freeing the bounds one at a time would step past the largest number", () => {
+    // From x2 = x3 = 1, the trial solution passes the largest number; the clipped start is the optimum itself.
+    assert.deepEqual(spilled('=LSQ.LINEAR({0.1,-4,4;0,1,1;0,1,-1}, {0;1E307;0}, {"-inf",1,1})'), [0, 5e306, 5e306, 0]);
   });
 
   it("keeps a target entry when the rows tie on their largest entry", () => {
@@ -413,6 +414,27 @@ describe("NNLS and LSQ.LINEAR's search", () => {
 
   it("moves a variable alone when the free variables' minimum-norm solution leads it out of the box", () => {
     assert.deepEqual(spilled("=LSQ.LINEAR({1,-1,1}, 5, {1E20,0,1})"), [1e20, 1e20, 5, 0]);
+  });
+
+  it("starts from the clipped least squares, as scipy's bvls does, not freeing each bound in turn", () => {
+    // Freed one at a time from their lower bounds, these variables take more moves than the budget allows.
+    const d = [0, 1, 2, 2, 8, 8, 32, 32, 128, 128, 512, 512];
+    const entry = (row: number, column: number): number => {
+      const scale = d[row] ?? 0;
+      if (row === 0) return column < 2 ? 1 : 16 * 32 ** (Math.floor(column / 2) - 1);
+      if (row === column) return scale;
+      if (Math.floor(column / 2) <= Math.floor(row / 2)) return 0;
+      return column % 2 === 0 ? 2 * scale : -2 * scale;
+    };
+    const a = d.map((_, row) => d.map((__, column) => entry(row, column)));
+    const fit = boundedLeastSquares(
+      a,
+      d.map((value) => 5 * value),
+      d.map((_, at) => (at === 0 ? -Infinity : 2)),
+      d.map((_, at) => (at === 0 ? Infinity : 4)),
+    );
+    assert.ok(!isSpreadsheetErrorValue(fit), "the search ends within its budget");
+    assert.deepEqual(fit.x, [-138547332, ...d.slice(1).map(() => 4)]);
   });
 
   it("adds residual entries below the smallest number into a norm that is not", () => {

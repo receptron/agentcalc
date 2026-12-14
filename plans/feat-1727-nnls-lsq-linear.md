@@ -49,6 +49,9 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
     cannot tell (its gain within the bound, as when a rounding step of a large free variable rides along) is decided by
     the exact sign of ‖b − A·next‖² − ‖b − A·current‖² in BigInt (`residualChangeSign`), so an exact gain is never
     refused and an exact loss never taken. A move that rounding alone made inward is set aside like one that moved out.
+  - The search starts as scipy's bvls does: the least squares of all the variables, each held to the box (the
+    bound-based start when that solution is not finite). Freeing bounds one at a time from the box's corner can take
+    more moves than any budget linear in the variables.
   - When freeing a variable with the others fails (the free variables' rounding steps outweigh its gain, or their
     minimum-norm solution leads it out of the box), the variable alone is moved to the least residual along its own
     axis, held to the box, if that lowers the exact residual; the free variables are then solved again and kept only

@@ -224,10 +224,24 @@ function axisMove(problem: BoxedProblem, set: ActiveSet, column: number): Active
   return !isSpreadsheetErrorValue(resettled) && progresses(problem, alone, resettled) ? resettled : alone;
 }
 
+/** scipy's bvls start: the least squares of all the variables, each held to the box, so a search that would otherwise
+ *  free the variables one at a time from their bounds starts near the active set at the optimum. The start of
+ *  `startingSet` when that solution is not finite. */
+function clippedStart(problem: BoxedProblem): ActiveSet {
+  const fallback = startingSet(problem);
+  const all = fallback.x.map((_, column) => column);
+  const z = freeSolution(problem, { x: fallback.x, side: fallback.side.map((): Side => "free") }, all);
+  if (!Array.isArray(z) || !z.every(Number.isFinite)) return fallback;
+  const side = z.map((value, column): Side =>
+    value <= (problem.lower[column] ?? -Infinity) ? "lower" : value >= (problem.upper[column] ?? Infinity) ? "upper" : "free",
+  );
+  return { x: z.map((value, column) => clampedTo(problem, column, side[column] ?? "free", value)), side };
+}
+
 /** The active set at the optimum: free one variable at a time until no bound's gradient points into the box. Every
  *  move taken lowers the exact residual, so no set recurs; a variable no move improves is set aside. */
 function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
-  const first = settled(problem, startingSet(problem));
+  const first = settled(problem, clippedStart(problem));
   if (isSpreadsheetErrorValue(first)) return first;
   const state = { set: first, tried: new Set<number>(), moves: 0 };
   const moves = STEPS_PER_VARIABLE * first.x.length;
