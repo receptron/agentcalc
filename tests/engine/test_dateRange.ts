@@ -76,6 +76,7 @@ describe("DATE.RANGE formulas", () => {
     );
     assert.deepEqual(answer(`${JAN}.5,${JAN + 2}.25`), [JAN + 0.5, JAN + 1.5]);
     assert.deepEqual(answer("59,61"), [59, 60, 61]);
+    assert.deepEqual(answer('59,,2,"ME"'), [60, 91]);
     assert.deepEqual(answer(`${JAN}.5,${JAN + 4}.25,,"B"`), [JAN + 0.5, JAN + 1.5]);
     assert.deepEqual(answer(`${LAST_SERIAL},,2,"s"`), [LAST_SERIAL, (LAST_SERIAL * SECONDS_PER_DAY + 1) / SECONDS_PER_DAY]);
   });
@@ -183,6 +184,7 @@ const failures: Record<string, string[]> = {
     ",1,2",
     "0.999999999,,1",
     "1,0.999999999",
+    `${LAST_SERIAL},${LAST_SERIAL}+0.999999999`,
     `${LAST_SERIAL},,2`,
     `${LAST_SERIAL},,2,"B"`,
     `${LAST_SERIAL},,2,"YE"`,
