@@ -1,0 +1,91 @@
+// The projected BFGS search: exact minima of small problems, its stopping rules, and generated box-constrained
+// quadratics whose minimum is known in closed form.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { projectedBfgs, type ValueAndGradient } from "../../src/engine/functions/projected-bfgs-math.ts";
+import { forTrials } from "./seededRandom.ts";
+
+// scipy's gtol bounds the projected gradient where the search stops; a quadratic with curvature 2a is then within
+// gtol / 2a of its minimum, and this allows for that with room.
+const POINT_TOLERANCE = 1e-4;
+const WIDE = { lower: [-10, -10], upper: [10, 10] };
+
+/** Σ a_i (x_i − c_i)² and its gradient. */
+const diagonalQuadratic =
+  (weights: readonly number[], centre: readonly number[]) =>
+  (x: number[]): ValueAndGradient => ({
+    value: x.reduce((sum, value, i) => sum + (weights[i] ?? 0) * (value - (centre[i] ?? 0)) ** 2, 0),
+    gradient: x.map((value, i) => 2 * (weights[i] ?? 0) * (value - (centre[i] ?? 0))),
+  });
+
+const near = (actual: readonly number[], expected: readonly number[], label: string): void =>
+  expected.forEach((value, i) => assert.ok(Math.abs((actual[i] ?? Number.NaN) - value) <= POINT_TOLERANCE, `${label} [${i}]: ${actual[i]} vs ${value}`));
+
+describe("projected BFGS on small problems", () => {
+  it("finds a quadratic's minimum inside the box, and one at a bound", () => {
+    near(projectedBfgs(diagonalQuadratic([1, 3], [2, -1]), [0, 0], WIDE).x, [2, -1], "inside");
+    near(projectedBfgs(diagonalQuadratic([1, 3], [20, -1]), [0, 0], WIDE).x, [10, -1], "at the upper bound");
+  });
+
+  it("finds a coupled quadratic's minimum", () => {
+    const coupled = (x: number[]): ValueAndGradient => {
+      const [a = 0, b = 0] = x;
+      return { value: a * a + a * b + b * b - 3 * a, gradient: [2 * a + b - 3, a + 2 * b] };
+    };
+    near(projectedBfgs(coupled, [5, 5], WIDE).x, [2, -1], "coupled");
+  });
+
+  it("finds Rosenbrock's minimum", () => {
+    const rosenbrock = (x: number[]): ValueAndGradient => {
+      const [a = 0, b = 0] = x;
+      return { value: (1 - a) ** 2 + 100 * (b - a * a) ** 2, gradient: [-2 * (1 - a) - 400 * a * (b - a * a), 200 * (b - a * a)] };
+    };
+    near(projectedBfgs(rosenbrock, [-1.2, 1], WIDE).x, [1, 1], "rosenbrock");
+  });
+
+  it("stays at a start whose projected gradient is within gtol, and at one whose value is not finite", () => {
+    assert.deepEqual(projectedBfgs(diagonalQuadratic([1], [1e-6]), [0], { lower: [-1], upper: [1] }).x, [0]);
+    const failed = (): ValueAndGradient => ({ value: Infinity, gradient: [0, 0] });
+    assert.deepEqual(projectedBfgs(failed, [3, 4], WIDE), { x: [3, 4], value: Infinity, settled: true });
+  });
+
+  it("clamps the start into the box, and counts a slope pushing out of a bound it sits at as no slope", () => {
+    const answer = projectedBfgs(diagonalQuadratic([1], [-5]), [3], { lower: [0], upper: [1] });
+    assert.deepEqual(answer.x, [0]);
+    assert.equal(answer.settled, true);
+  });
+});
+
+const baseSeed = Number(process.env["PROJECTED_BFGS_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 200;
+const MAX_SIZE = 5;
+const WEIGHT_RANGE = 10;
+const MIN_WEIGHT = 0.1;
+const CENTRE_RANGE = 20;
+const BOX_RANGE = 10;
+const HALF = 0.5;
+// scipy's ftol can stop the search once a step lowers the value by less than 2.2e-9 of it, so the value, not the
+// point, is what the search pins; the gap left is of that order, and this allows for it with room.
+const VALUE_TOLERANCE = 1e-7;
+
+describe(`generated box-constrained quadratics (seed ${baseSeed}; rerun with PROJECTED_BFGS_SEED=${baseSeed})`, () => {
+  it("ends within a hair of the value at the centre clamped into the box, Σ a_i (x_i − c_i)²'s minimum there", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const size = 1 + Math.floor(random() * MAX_SIZE);
+      const draw = (range: number): number[] => Array.from({ length: size }, () => (random() - HALF) * range);
+      const weights = Array.from({ length: size }, () => MIN_WEIGHT + random() * WEIGHT_RANGE);
+      const centre = draw(CENTRE_RANGE);
+      const corners = [draw(BOX_RANGE), draw(BOX_RANGE)];
+      const box = {
+        lower: corners[0]?.map((value, i) => Math.min(value, corners[1]?.[i] ?? value)) ?? [],
+        upper: corners[0]?.map((value, i) => Math.max(value, corners[1]?.[i] ?? value)) ?? [],
+      };
+      const f = diagonalQuadratic(weights, centre);
+      const answer = projectedBfgs(f, draw(CENTRE_RANGE), box);
+      const lowest = f(centre.map((value, i) => Math.min(Math.max(value, box.lower[i] ?? value), box.upper[i] ?? value))).value;
+      const gap = answer.value - lowest;
+      assert.ok(gap >= 0 && gap <= VALUE_TOLERANCE * Math.max(Math.abs(lowest), 1), `seed ${baseSeed}: ${answer.value} vs ${lowest}`);
+    });
+  });
+});

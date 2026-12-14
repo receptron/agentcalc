@@ -14,7 +14,7 @@ A case is kept only when the fit raises no warning (so the search settled), and 
 (drawn as scikit-learn's n_restarts_optimizer draws them) find no higher likelihood and no other maximum within
 NEAR_TIE of it: where two maxima nearly tie, which one a search reaches depends on its path, and the engine's
 quasi-Newton path is not L-BFGS-B's. Points, values and given hyperparameters are rounded as typed data would be.
-The cases dropped are counted.
+A case with nothing to fit is drawn again. The cases dropped are counted.
 
 Writes tests/engine/fixtures/gpr-fit-reference.json, which tests/engine/test_gaussianProcessFit.ts compares the
 engine against. Regenerate with:
@@ -158,6 +158,9 @@ def gpr_case():
     values = np.round(trend + nprng.normal(scale=rng.choice(NOISE_SCALES), size=rows), VALUE_DECIMALS)
     asked = np.round(nprng.uniform(*ASKED_RANGE, size=(rng.randint(*ASKED_ROWS), width)), ASKED_DECIMALS)
     settings = kernel_case()
+    adjustable = ["amplitude", "length_scale", "noise"] + (["shape"] if settings["kind"] == "rational_quadratic" else [])
+    if all(settings[name] is not None for name in adjustable):
+        return "fixed"
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         try:
@@ -182,13 +185,13 @@ def gpr_case():
 
 
 cases = []
-dropped = {"warned": 0, "tie": 0}
+dropped = {"warned": 0, "tie": 0, "fixed": 0}
 while len(cases) < CASES:
     case = gpr_case()
     if case is None:
         dropped["warned"] += 1
-    elif case == "tie":
-        dropped["tie"] += 1
+    elif isinstance(case, str):
+        dropped[case] += 1
     else:
         cases.append(case)
 OUT.write_text(json.dumps({"cases": cases}, indent=1) + "\n")

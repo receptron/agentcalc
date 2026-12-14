@@ -66,6 +66,13 @@ const shapeName = (kind: string): string[] => (kind === "rbf" ? [] : [kind === "
 const parametersOf = (rows: CellValue[][]): Map<CellValue, CellValue> => new Map(rows.map((row) => [row[0] ?? "", row[1] ?? ""]));
 
 describe("GPR against scikit-learn's fitted hyperparameters", () => {
+  it("has a hyperparameter to fit in every case", () => {
+    CASES.forEach((reference, index) => {
+      const given = [reference.amplitude, reference.length_scale, reference.noise, ...(reference.kind === "rational_quadratic" ? [reference.shape] : [])];
+      assert.ok(given.includes(null), `case ${index}`);
+    });
+  });
+
   it("reaches scikit-learn's log marginal likelihood and its hyperparameters", () => {
     CASES.forEach((reference, index) => {
       const names = ["amplitude", "length_scale", ...shapeName(reference.kind), "noise"];
@@ -99,7 +106,25 @@ const Y = "SIN(SEQUENCE(8,1,0))";
 const AT_BOUND = { amplitude: 4.582765146728753, length_scale: 2.327809080340077, noise: 9.999999999999997e-6, likelihood: -3.0063098620353426 };
 const AT_BOUND_PREDICTION = [0.5987492669889057, 0.002864142857100235];
 
+// scikit-learn 1.10.0 (measured): two points 1E-7 apart, the covariance's slope too steep for a difference to
+// see, still drive the length scale to its bound; and a start whose projected gradient is already within scipy's
+// gtol stays at the start.
+const STEEP = { lengthScale: 9.999999999999997e-6, likelihood: -19997.692685122234 };
+const FLAT_START = { noise: 1, likelihood: -6.675406265664787 };
+
 describe("GPR fitting at its edges", () => {
+  it("follows the analytic gradient where differences of the likelihood would see none, as scikit-learn", () => {
+    const byName = parametersOf(exactSpill('=GPR({0;0.0000001}, {0;1}, {0}, "rbf", 0, "parameters", , 1)', [], 4, 2));
+    expectRelative([[byName.get("length_scale") ?? ""]], [[STEEP.lengthScale]], FITTED_TOLERANCE, "length scale");
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[STEEP.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
+  });
+
+  it("stays at the start where scipy's projected-gradient test already holds there, as scikit-learn", () => {
+    const byName = parametersOf(exactSpill('=GPR({0}, {1}, {0}, "rbf", , "parameters", 1, 100000)', [], 4, 2));
+    assert.equal(byName.get("noise"), FLAT_START.noise);
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[FLAT_START.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
+  });
+
   it("fits every hyperparameter left out, stopping at scikit-learn's bound as scikit-learn does", () => {
     const byName = parametersOf(exactSpill(`=GPR(${X}, ${Y}, {2.5}, "rbf", , "parameters")`, [], 4, 2));
     const expected: [string, number][] = [
@@ -166,20 +191,28 @@ function likelihoodAt(kind: string, end: number, sheet: Cells, settings: Map<str
   const shape = settings.has("alpha") ? [String(settings.get("alpha"))] : [];
   const args = [`S!A1:A${end}`, `S!B1:B${end}`, "{0}", kind, scales[0], '"parameters"', scales[1], scales[2], ...shape];
   const value = parametersOf(exactSpill(`=GPR(${args.join(", ")})`, sheet, rowsOf(kind), 2)).get("log_marginal_likelihood");
-  return typeof value === "number" ? value : -Infinity;
+  assert.ok(typeof value === "number" && Number.isFinite(value), `seed ${baseSeed}: ${args.join(", ")} gives ${String(value)}`);
+  return value;
 }
 
 function fittedAt(kind: string, end: number, sheet: Cells): Fitted {
   const rows = exactSpill(`=GPR(S!A1:A${end}, S!B1:B${end}, {0}, ${kind}, , "parameters")`, sheet, rowsOf(kind), 2);
   const values = parametersOf(rows);
   const likelihood = values.get("log_marginal_likelihood");
-  return { values, likelihood: typeof likelihood === "number" ? likelihood : Number.NaN };
+  assert.ok(typeof likelihood === "number" && Number.isFinite(likelihood), `seed ${baseSeed}: fitted ${String(likelihood)}`);
+  return { values, likelihood };
 }
 
 const freeNames = (kind: string): string[] => [...ORDER, ...(kind === '"rational_quadratic"' ? ["alpha"] : [])];
 
 function numericSettings(fitted: Fitted, kind: string): Map<string, number> {
-  return new Map(freeNames(kind).map((name) => [name, Number(fitted.values.get(name))]));
+  return new Map(
+    freeNames(kind).map((name) => {
+      const value = fitted.values.get(name);
+      assert.ok(typeof value === "number" && Number.isFinite(value), `seed ${baseSeed}: fitted ${name} ${String(value)}`);
+      return [name, value];
+    }),
+  );
 }
 
 describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed})`, () => {

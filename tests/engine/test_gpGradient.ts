@@ -1,0 +1,92 @@
+// The log marginal likelihood's analytic gradient over the log hyperparameters: equal to scikit-learn 1.10.0's at a
+// measured point, and to a central difference of the likelihood on generated kernels of every kind.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { covarianceGradients } from "../../src/engine/functions/gp-kernel-gradient-math.ts";
+import { asScikitLearnKeepsThem, type Adjustable, type KernelKind, type KernelSettings } from "../../src/engine/functions/gp-kernel-math.ts";
+import { gpFit, likelihoodGradient } from "../../src/engine/functions/gp-regression-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+
+const REFERENCE_TOLERANCE = 1e-12;
+// A central difference with step h is off by about h² times the third derivative, plus rounding over h.
+const DIFFERENCE_STEP = 1e-5;
+const DIFFERENCE_TOLERANCE = 1e-5;
+
+function gradientAt(settings: KernelSettings, points: number[][], values: number[], free: readonly Adjustable[]): number[] {
+  const fit = gpFit(settings, points, values);
+  assert.ok(!isSpreadsheetErrorValue(fit));
+  return likelihoodGradient(fit, covarianceGradients(settings, points, free));
+}
+
+const likelihoodAt = (settings: KernelSettings, points: number[][], values: number[]): number => {
+  const fit = gpFit(settings, points, values);
+  assert.ok(!isSpreadsheetErrorValue(fit));
+  return fit.logMarginalLikelihood;
+};
+
+// scikit-learn 1.10.0 (measured): log_marginal_likelihood(theta, eval_gradient=True) for
+// ConstantKernel(1.3) * RationalQuadratic(0.7, 1.7) + WhiteKernel(0.2), theta order amplitude, α, length scale, noise.
+const POINTS = [
+  [-1.2, 0.4],
+  [0.3, 2.1],
+  [1.7, -0.8],
+  [2.5, 1.1],
+  [-2.2, -1.9],
+];
+const VALUES = [0.11, 1.42, 0.31, 1.27, -1.62];
+const SCIKIT_LEARN_GRADIENT = [-0.7353686121130001, -0.024638071999386467, 0.10956410624464802, -0.12003645248469608];
+
+describe("the likelihood gradient against scikit-learn", () => {
+  it("matches log_marginal_likelihood(eval_gradient=True) for every adjustable hyperparameter", () => {
+    const settings = asScikitLearnKeepsThem({ kind: "rational_quadratic", amplitude: 1.3, shape: 1.7, lengthScale: 0.7, noise: 0.2 });
+    const free: Adjustable[] = ["amplitude", "shape", "lengthScale", "noise"];
+    const gradient = gradientAt(settings, POINTS, VALUES, free);
+    SCIKIT_LEARN_GRADIENT.forEach((value, i) =>
+      assert.ok(Math.abs((gradient[i] ?? 0) - value) <= REFERENCE_TOLERANCE * Math.abs(value), `${free[i]}: ${gradient[i]} vs ${value}`),
+    );
+  });
+});
+
+const baseSeed = Number(process.env["GP_GRADIENT_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 60;
+const MIN_ROWS = 3;
+const EXTRA_ROWS = 8;
+const POINT_RANGE = 6;
+const HALF = 0.5;
+const SETTING_LOW = 0.3;
+const SETTING_RANGE = 2;
+const KINDS: KernelKind[] = ["rbf", "matern", "rational_quadratic"];
+const SMOOTHNESSES = [0.5, 1.5, 2.5];
+
+const drawn = (random: Random): number => SETTING_LOW + random() * SETTING_RANGE;
+
+function drawnSettings(random: Random): { settings: KernelSettings; free: Adjustable[] } {
+  const kind = pick(random, KINDS);
+  const shape = kind === "matern" ? pick(random, SMOOTHNESSES) : drawn(random);
+  const settings: KernelSettings = { kind, amplitude: drawn(random), lengthScale: drawn(random), shape, noise: drawn(random) };
+  const free: Adjustable[] = kind === "rational_quadratic" ? ["amplitude", "shape", "lengthScale", "noise"] : ["amplitude", "lengthScale", "noise"];
+  return { settings, free };
+}
+
+describe(`generated kernels (seed ${baseSeed}; rerun with GP_GRADIENT_SEED=${baseSeed})`, () => {
+  it("equals a central difference of the likelihood along each log hyperparameter", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const rows = MIN_ROWS + Math.floor(random() * EXTRA_ROWS);
+      const points = Array.from({ length: rows }, () => [(random() - HALF) * POINT_RANGE, (random() - HALF) * POINT_RANGE]);
+      const values = points.map(([a = 0, b = 0]) => Math.sin(a) + Math.cos(b) + (random() - HALF));
+      const { settings, free } = drawnSettings(random);
+      const gradient = gradientAt(settings, points, values, free);
+      free.forEach((name, i) => {
+        const at = (step: number): number => likelihoodAt({ ...settings, [name]: settings[name] * Math.exp(step) }, points, values);
+        const difference = (at(DIFFERENCE_STEP) - at(-DIFFERENCE_STEP)) / (2 * DIFFERENCE_STEP);
+        const slope = gradient[i] ?? Number.NaN;
+        assert.ok(
+          Math.abs(slope - difference) <= DIFFERENCE_TOLERANCE * Math.max(Math.abs(difference), 1),
+          `seed ${baseSeed} ${settings.kind} ${name}: ${slope} vs ${difference}`,
+        );
+      });
+    });
+  });
+});
