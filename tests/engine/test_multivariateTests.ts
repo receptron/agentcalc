@@ -157,10 +157,13 @@ describe("the multivariate functions on hard numbers and argument order", () => 
     assert.deepEqual(spilledBeside("=HOTELLING.TEST(A1:B6,C6:D7)", oneComplete), [["#DIV/0!"]]);
     assert.deepEqual(spilledBeside("=HOTELLING.TEST(A1:B6,C7:D7)", [...SHEET.slice(0, 6), [1, 2, "", "", "b"]]), [["#N/A"]]);
     const textOppositeBlank: StoredCellValue[][] = [...SHEET.slice(0, 6), ["x", 1, "", 1, "b"]];
-    assert.deepEqual(
-      spilledBeside("=HOTELLING.TEST(A1:B7,C1:D7,TRUE)", textOppositeBlank),
-      spilledBeside("=HOTELLING.TEST(C1:D7,A1:B7,TRUE)", textOppositeBlank),
-    );
+    const sixPairs = spilledBeside("=HOTELLING.TEST(A1:B6,C1:D6,TRUE)", SHEET);
+    assert.ok(!sixPairs.flat().some((cell) => typeof cell === "string" && cell.startsWith("#")), JSON.stringify(sixPairs));
+    assert.deepEqual(spilledBeside("=HOTELLING.TEST(A1:B7,C1:D7,TRUE)", textOppositeBlank), sixPairs);
+    assert.deepEqual(spilledBeside("=HOTELLING.TEST(C1:D7,A1:B7,TRUE)", textOppositeBlank), spilledBeside("=HOTELLING.TEST(C1:D6,A1:B6,TRUE)", SHEET));
+    const firstFirst: StoredCellValue[][] = [["=NA()"]];
+    assert.deepEqual(spilledBeside("=HOTELLING.TEST(A1,1/0)", firstFirst), [["#N/A"]]);
+    assert.deepEqual(spilledBeside("=BOXM.TEST(A1,1/0)", firstFirst), [["#N/A"]]);
     const stacked: StoredCellValue[][] = [["=NA()", "v", "=1/0"], ...X.map((row) => [...row, "a"]), ...Y.map((row) => [...row, "b"])];
     assert.deepEqual(spilledBeside("=BOXM.TEST(A1:B14,C1:C14,TRUE)", stacked), [["#N/A"]]);
     const block: StoredCellValue[][] = X.slice(0, 4).map((row, at) => [...row, at < 2 ? "a" : "b", "a"]);

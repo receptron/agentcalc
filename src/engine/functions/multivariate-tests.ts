@@ -114,18 +114,23 @@ function hotellingTest(xCells: CellArray, yCells: CellArray | undefined, paired:
 // HOTELLING.TEST(X, [Y or mu], [paired])
 const hotellingHandler: FunctionHandler = (args, context) => {
   const xCells = cellGrid(args, context, 0);
+  const xFailed = firstErrorCell(xCells);
+  if (xFailed) return xFailed;
   const yCells = isLeftOut(args, 1) ? undefined : cellGrid(args, context, 1);
-  const failed = firstErrorCell(xCells) ?? (yCells ? firstErrorCell(yCells) : undefined);
-  if (failed) return failed;
+  const yFailed = yCells ? firstErrorCell(yCells) : undefined;
+  if (yFailed) return yFailed;
   const paired = booleanArg(args, context, 2);
   return hotellingTable(isSpreadsheetErrorValue(paired) ? paired : hotellingTest(xCells, yCells, paired));
 };
 
 // BOXM.TEST(data, groups, [has_header]): read as MANOVA reads its arguments, errors in header rows included.
 const boxMHandler: FunctionHandler = (args, context) => {
-  const [cells, groupCells] = [cellGrid(args, context, 0), cellGrid(args, context, 1)];
-  const failed = firstErrorCell(cells) ?? firstErrorCell(groupCells);
-  if (failed) return failed;
+  const cells = cellGrid(args, context, 0);
+  const dataFailed = firstErrorCell(cells);
+  if (dataFailed) return dataFailed;
+  const groupCells = cellGrid(args, context, 1);
+  const groupsFailed = firstErrorCell(groupCells);
+  if (groupsFailed) return groupsFailed;
   const hasHeader = booleanArg(args, context, 2);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const groups = lineOf(groupCells);
