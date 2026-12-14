@@ -8,13 +8,14 @@ Writes tests/engine/fixtures/dunnett-reference.json, which tests/engine/test_dun
 against. Each case is a control (the first group), treatments and an alternative; each row is a treatment's
 group number (the control is 1), diff (its mean less the control's, from the exact fractions), statistic,
 pval, and the 95% simultaneous interval's lower and upper (null where the alternative leaves it open).
+The fixture includes a case whose groups are so unequal that the tail lies far out in the shared normal.
 
 scipy's statistic is taken as it is. Its p value and interval come from randomised quasi-Monte Carlo, good
 to a few digits only, so the fixture holds a deterministic value instead: the same multivariate t tail
 integrated by nested quadrature here (over s = sqrt(chi2/df) by scipy's quad, over the shared normal by
 Gauss-Legendre panels), with the critical value its brentq root. Each is checked against scipy's own: the p
-value within RQMC_P_TOLERANCE, the critical value (scipy's allowance over the standard error) within
-scipy's 1% confidence tolerance.
+value within RQMC_P_TOLERANCE, the critical value (scipy's allowance over the standard error, on either
+side the alternative bounds) within scipy's 1% confidence tolerance.
 Regenerate with:  uv run tests/tools/generate_dunnett_reference.py
 """
 
@@ -47,9 +48,12 @@ def scale_density(s, df):
 
 @np.errstate(divide="ignore")
 def tail_given(bound, shared, own, side):
-    edges = np.linspace(-NORMAL_REACH, NORMAL_REACH, PANELS + 1)
-    turns = np.concatenate([bound / shared, -bound / shared])
-    edges = np.unique(np.concatenate([edges, turns[np.abs(turns) < NORMAL_REACH]]))
+    # Given the comparison past its bound, W sits near shared * bound: the panels reach past each such peak.
+    reach = NORMAL_REACH + float(np.max(shared)) * abs(bound)
+    edges = np.linspace(-reach, reach, PANELS + 1)
+    peaks = np.concatenate([shared * bound, -shared * bound])
+    turns = np.concatenate([bound / shared, -bound / shared, peaks - 1, peaks, peaks + 1])
+    edges = np.unique(np.concatenate([edges, turns[np.abs(turns) < reach]]))
     low, high = edges[:-1, None], edges[1:, None]
     w = (low + high) / 2 + (high - low) / 2 * NODES[None, :]
     weight = (high - low) / 2 * WEIGHTS[None, :]
@@ -95,9 +99,9 @@ def rows_of(groups, alternative):
         diff = float(exact_mean(treatment) - exact_mean(control))
         se = res._std * math.sqrt(1 / len(treatment) + 1 / len(control))
         allowance = critical * se
-        scipy_critical = (float(ci.high[index]) - float(ci.low[index])) / 2 / se if alternative == "two-sided" else None
-        if scipy_critical is not None:
-            assert abs(scipy_critical / critical - 1) < CRITICAL_TOLERANCE, (scipy_critical, critical)
+        scipy_diff = float(res._mean_samples[index] - res._mean_control)
+        scipy_critical = (float(ci.high[index]) - scipy_diff) / se if alternative != "greater" else (scipy_diff - float(ci.low[index])) / se
+        assert abs(scipy_critical / critical - 1) < CRITICAL_TOLERANCE, (alternative, scipy_critical, critical)
         lower = None if alternative == "less" else diff - allowance
         upper = None if alternative == "greater" else diff + allowance
         rows.append([index + 2, diff, statistic, pval, lower, upper])
@@ -117,6 +121,7 @@ def main():
         [[1, 2, 3], [2, 3, 4, 5]],
         [[2.5, 3.1, 2.8, 3.3], [4.0], [2.9, 3.6, 3.2]],
         [[4.2, 4.4, 4.1, 4.6, 4.3, 4.5], [4.8, 5.1], [3.9, 4.0, 4.1], [4.4, 4.9, 5.2, 4.7, 4.6, 5.0, 4.8]],
+        [[0, 0.5], [14, 16] * 200, [0.2, 0.4, 0.3]],
     ]
     cases = []
     for groups in fixed + [random_case(rng) for _ in range(5)]:

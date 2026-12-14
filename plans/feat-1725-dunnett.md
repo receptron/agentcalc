@@ -29,6 +29,9 @@ A header, then one row per treatment, numbered from 2 (the control is group 1):
   integral over S (the studentized range's density and breaks, shared from studentized-range-math.ts) and
   over W, of 1 − Πⱼ(1 − qⱼ), qⱼ the normal tail of Eⱼ past the bound, formed as −expm1(Σ log1p(−qⱼ)) so a
   small p keeps its digits. Deterministic, where scipy integrates by randomised quasi-Monte Carlo.
+  The W range reaches past λⱼ·b, where W sits given the comparison past b (far out for λ near 1 and a
+  large b). The tail is clamped between one comparison's Student tail and the Bonferroni sum, bounds
+  that hold exactly; one treatment is Student's tail itself.
 - The critical value: Brent's root of ln p(c) − ln 0.05 inside Šidák's bracket (one comparison's Student
   quantile below, Šidák's above, since the comparisons are positively dependent); a bracket that does not
   change sign falls back to one grown by doubling. One treatment is Student's quantile itself.
@@ -39,6 +42,11 @@ A header, then one row per treatment, numbered from 2 (the control is group 1):
     whose mean equals the control's makes the table `#DIV/0!`, where scipy answers nan;
   - an unknown alternative `#VALUE!`; an error among the values is the answer.
 - The handler refuses more than 12 groups (`#VALUE!`): each p and each root step is a double integral.
+  maxArgs is the other post-hoc functions' wide one, so every form of too many groups reaches the handler.
+- An interval end whose parts overflow is formed 2^64 down and scaled back; `#NUM!` only when the end, or
+  diff, is itself past the largest number.
+- Declined: a statistic past the largest double (only reachable on one degree of freedom, where its p is
+  subnormal) answers p 0 rather than the subnormal value; subnormal p is tracked in receptron/agentcalc#47.
 
 ## Ground truth
 
@@ -55,7 +63,10 @@ within scipy's own accuracy, and the fixture holds the deterministic values, com
   no degrees of freedom, error cells, the group limit, constant groups, blank open sides.
 - One treatment is Student's t: p is T.DIST.2T, the critical value T.INV.2T.
 - Properties with `DUNNETT_SEED`: a change of scale moves diff and the interval with it and leaves t and p;
-  p in [0, 1]; the interval holds diff; two-sided p at least the one-sided p on t's side.
+  p between one comparison's Student p and Bonferroni's; the interval holds diff; two-sided p at least the
+  one-sided p on t's side.
+- Numerical edges: very unequal groups with a far-out tail (checked against the Student bounds, no
+  absolute floor); interval ends whose parts overflow.
 
 ## Docs
 

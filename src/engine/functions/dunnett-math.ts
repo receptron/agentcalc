@@ -10,7 +10,7 @@ import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet
 import type { CellValue } from "../types";
 import { dunnettCritical, dunnettTail, loadingsOf, type DunnettSide } from "./dunnett-tail-math";
 import { unitsRoot, unitsValue } from "./exactMoments";
-import { nearestRootOf, over, plus, ratio, times, unitsOf, type Rational } from "./exactRational";
+import { nearestOf, nearestRootOf, over, plus, ratio, times, unitsOf, UNIT_EXPONENT, type Rational } from "./exactRational";
 
 export type DunnettAlternative = "two-sided" | "less" | "greater";
 export const DUNNETT_ALTERNATIVES: readonly DunnettAlternative[] = ["two-sided", "less", "greater"];
@@ -20,6 +20,9 @@ const CONFIDENCE_LEVEL = 0.95;
 const DUNNETT_HEADER: CellValue[] = ["group", "diff", "statistic", "pval", "lower", "upper"];
 // The control is group 1; treatments are numbered after it.
 const FIRST_TREATMENT = 2;
+// An interval end whose parts overflow is formed this many binary orders down, then scaled back.
+const SCALE_BITS = 64;
+const SCALE_UP = 2 ** SCALE_BITS;
 
 /** A group's count, Σu and Σu², u its values in units of 2^-1074. */
 interface GroupSums {
@@ -66,23 +69,33 @@ function statisticOf(difference: Rational, errorSquared: Rational): number {
   return sign * nearestRootOf(over(times(difference, difference), errorSquared), 0);
 }
 
+const finiteOr = (value: number): CellValue => (Number.isFinite(value) ? value : NUM_ERROR);
+
+/** diff + direction·c·se, formed SCALE_BITS binary orders down where diff, se or c·se overflow, so an end
+ *  that is itself a double is answered; one that is not is #NUM!. */
+function endOf(difference: Rational, errorSquared: Rational, critical: number, direction: number): CellValue {
+  const direct = unitsValue(difference) + direction * critical * unitsRoot(errorSquared);
+  if (Number.isFinite(direct)) return direct;
+  const scaledEnd = nearestOf(difference, UNIT_EXPONENT + SCALE_BITS) + direction * critical * nearestRootOf(errorSquared, UNIT_EXPONENT + SCALE_BITS);
+  return finiteOr(scaledEnd * SCALE_UP);
+}
+
 /** The interval's ends, the side the alternative leaves open blank. */
-function boundsOf(diff: number, allowance: number, alternative: DunnettAlternative): [CellValue, CellValue] {
-  return [alternative === "less" ? "" : diff - allowance, alternative === "greater" ? "" : diff + allowance];
+function boundsOf(difference: Rational, errorSquared: Rational, pooled: Pooled): [CellValue, CellValue] {
+  const end = (direction: number): CellValue => endOf(difference, errorSquared, pooled.critical, direction);
+  return [pooled.alternative === "less" ? "" : end(-1), pooled.alternative === "greater" ? "" : end(1)];
 }
 
 function treatmentRow(treatment: GroupSums, index: number, pooled: Pooled): CellValue[] {
   const difference = minus(meanOf(treatment), meanOf(pooled.control));
   const errorSquared = times(pooled.variance, ratio(treatment.count + pooled.control.count, treatment.count * pooled.control.count));
   const statistic = statisticOf(difference, errorSquared);
-  const diff = unitsValue(difference);
-  const allowance = pooled.critical * unitsRoot(errorSquared);
   return [
     index + FIRST_TREATMENT,
-    diff,
+    finiteOr(unitsValue(difference)),
     Number.isFinite(statistic) ? statistic : NUM_ERROR,
     pValue(statistic, pooled),
-    ...boundsOf(diff, allowance, pooled.alternative),
+    ...boundsOf(difference, errorSquared, pooled),
   ];
 }
 

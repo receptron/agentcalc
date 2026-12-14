@@ -2,9 +2,9 @@
 // written by tests/tools/generate_dunnett_reference.py, whose p values and intervals are a deterministic
 // integral checked there against scipy's randomised ones), against the argument and error rules, against
 // Student's t for one treatment, and over generated samples for what must hold: a change of scale moves
-// diff and the interval with it and leaves t and p alone, the interval holds diff, and a two-sided p is at
-// least the one-sided p on the side t falls. Generated cases print their seed; rerun one with
-// DUNNETT_SEED=<seed>.
+// diff and the interval with it and leaves t and p alone, p lies between one comparison's Student p and
+// Bonferroni's, the interval holds diff, and a two-sided p is at least the one-sided p on the side t
+// falls. Generated cases print their seed; rerun one with DUNNETT_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -44,7 +44,7 @@ function fixtureCases(): DunnettCase[] {
   return cases.filter(isCase);
 }
 
-const LETTERS = "ABCDEFGHIJKLM";
+const LETTERS = "ABCDEFGHIJKLMN";
 const FIXTURE_TOLERANCE = 1e-9;
 const ABSOLUTE_FLOOR = 1e-15;
 const HEADER = ["group", "diff", "statistic", "pval", "lower", "upper"];
@@ -84,13 +84,13 @@ describe("against scipy's dunnett", () => {
   });
 });
 
-describe("arguments and errors", () => {
-  const groups = [
-    [1, 2, 3],
-    [2, 4, 5],
-  ];
-  const spill = (formula: string, columns: readonly (readonly (number | string)[])[] = groups): CellValue[][] => spilledBeside(formula, rowsOf(columns));
+const groups = [
+  [1, 2, 3],
+  [2, 4, 5],
+];
+const spill = (formula: string, columns: readonly (readonly (number | string)[])[] = groups): CellValue[][] => spilledBeside(formula, rowsOf(columns));
 
+describe("arguments", () => {
   it("takes two-sided by default and reads the alternative in any case", () => {
     assert.deepEqual(spill("=DUNNETT.TEST(A1:A3,B1:B3)"), spill('=DUNNETT.TEST(A1:A3,B1:B3,"two-sided")'));
     assert.deepEqual(spill('=DUNNETT.TEST(A1:A3,B1:B3,"GREATER")'), spill('=DUNNETT.TEST(A1:A3,B1:B3,"greater")'));
@@ -106,7 +106,9 @@ describe("arguments and errors", () => {
     assert.equal(dunnett([[1, 2], []], "two-sided"), DIV_ZERO_ERROR);
     assert.equal(dunnett([[1], [2]], "two-sided"), DIV_ZERO_ERROR);
   });
+});
 
+describe("errors and edges of the table", () => {
   it("answers the first error among the values", () => {
     assert.equal(
       spill("=DUNNETT.TEST(A1:A3,B1:B3)", [
@@ -117,9 +119,13 @@ describe("arguments and errors", () => {
     );
   });
 
-  it("answers #VALUE! past twelve groups, before any integral", () => {
-    const many = Array.from({ length: 13 }, (_, index) => [index, index + 1, index + 3]);
-    assert.equal(spill(`=DUNNETT.TEST(${rangesOf(many)})`, many)[0]?.[0], "#VALUE!");
+  it("answers #VALUE! past twelve groups, before any integral, with or without an alternative", () => {
+    const groupsOfCount = (count: number): number[][] => Array.from({ length: count }, (_, index) => [index, index + 1, index + 3]);
+    [13, 14].forEach((count) => {
+      const many = groupsOfCount(count);
+      assert.equal(spill(`=DUNNETT.TEST(${rangesOf(many)})`, many)[0]?.[0], "#VALUE!", `${count} groups`);
+      assert.equal(spill(`=DUNNETT.TEST(${rangesOf(many)},"greater")`, many)[0]?.[0], "#VALUE!", `${count} groups, greater`);
+    });
   });
 
   it("takes a one-value group as scipy does, its spread zero within the pooled variance", () => {
@@ -127,7 +133,9 @@ describe("arguments and errors", () => {
     assert.equal(table.length, 3);
     assert.equal(table[1]?.[1], 3);
   });
+});
 
+describe("groups that do not vary, and one-sided intervals", () => {
   it("answers t #NUM! and p 0 or 1 where no group varies and the means differ, #DIV/0! where one equals the control's", () => {
     assert.deepEqual(
       tableOf(
@@ -165,6 +173,27 @@ describe("arguments and errors", () => {
   it("leaves blank the side of the interval a one-sided test leaves open", () => {
     assert.equal(tableOf(groups, "greater")[1]?.[5], "");
     assert.equal(tableOf(groups, "less")[1]?.[4], "");
+  });
+});
+
+describe("numerical edges", () => {
+  it("keeps a small p where unequal groups put the tail far out in the shared normal", () => {
+    const groups = [[0, 0.5], Array.from({ length: 1000 }, () => [14, 16]).flat(), [0.2, 0.4, 0.3]];
+    const table = tableOf(groups, "two-sided");
+    const statistic = numberAt(table, 1, STATISTIC);
+    const df = groups.flat().length - groups.length;
+    const single = 2 * Number(formulaValue(`=T.DIST.RT(${Math.abs(statistic)},${df})`));
+    const p = numberAt(table, 1, PVAL);
+    assert.ok(single > 0 && p >= single * (1 - 1e-12) && p <= 2 * single * (1 + 1e-12), `${p} vs ${single}`);
+  });
+
+  it("answers interval ends that are doubles though their parts overflow, and #NUM! for those that are not", () => {
+    // One degree of freedom: s² = 2·(1e307)², se = s·√(1/2 + 1) = √3·1e307, and c·se passes the largest number.
+    const [, diff, , , lower, upper] = tableOf([[0], [9e307, 1.1e308]], "two-sided")[1] ?? [];
+    const critical = Number(formulaValue("=T.INV.2T(0.05,1)"));
+    assert.ok(isClose(diff, 1e308, 1e-15));
+    assert.ok(isClose(lower, 1e307 * (10 - critical * Math.sqrt(3)), 1e-9), String(lower));
+    assert.equal(upper, NUM_ERROR);
   });
 });
 
@@ -222,7 +251,7 @@ describe(`generated samples (seed ${baseSeed}; rerun with DUNNETT_SEED=${baseSee
     });
   });
 
-  it("p lies in [0, 1], the interval holds diff, and two-sided p is at least the one-sided p on t's side", () => {
+  it("p lies between one comparison's and Bonferroni's, the interval holds diff, and two-sided p is at least the one-sided p on t's side", () => {
     forTrials(baseSeed + 1, TRIALS, (random) => {
       const groups = groupsOf(random);
       const [twoSided, less, greater] = ALTERNATIVES.map((alternative) => tableOf(groups, alternative));
@@ -236,6 +265,9 @@ describe(`generated samples (seed ${baseSeed}; rerun with DUNNETT_SEED=${baseSee
         );
         const oneSided = numberAt(twoSided, row, STATISTIC) >= 0 ? greater : less;
         assert.ok(p >= numberAt(oneSided, row, PVAL) * (1 - 1e-12), JSON.stringify(groups));
+        const df = groups.flat().length - groups.length;
+        const single = Number(formulaValue(`=T.DIST.2T(${Math.abs(numberAt(twoSided, row, STATISTIC))},${df})`));
+        assert.ok(p >= single * (1 - 1e-9) && p <= Math.min(1, (groups.length - 1) * single) * (1 + 1e-9), `${JSON.stringify(groups)}: ${p} vs ${single}`);
       });
     });
   });
