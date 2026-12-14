@@ -6,6 +6,7 @@
  */
 
 import { dot } from "./linear-algebra-math";
+import { extrapolatedStep, extrapolationRange, type StepRange, type StepSample } from "./line-search-step-math";
 import type { Box } from "./nelder-mead-math";
 
 export interface ValueAndGradient {
@@ -120,22 +121,42 @@ function backtrack(search: Search, trial: Trial, step: number, left: number, rej
   return backtrack(search, trial, step * HALF, left - 1, x);
 }
 
-/** Whether the slope along d (its coordinates still free to move) at `reached` is still steeper than CURVATURE of
- *  the start's: Wolfe's curvature condition fails, the step was too short. */
-function isTooShort(search: Search, trial: Trial, reached: Point): boolean {
+/** The slope along d at `reached`, over the coordinates still free to move there. */
+function slopeAt(search: Search, trial: Trial, reached: Point): number {
   const along = trial.d.map((value, i) => (pushesOut(reached.x, value, search.box, i) ? 0 : value));
-  return dot(reached.gradient, along) < CURVATURE * dot(trial.point.gradient, trial.d);
+  return dot(reached.gradient, along);
 }
 
-/** From a first step accepted whole, double it while it was too short and doubling still lowers the value, as
- *  scipy's line search lengthens a step that leaves the slope steep; within the same maxls trials. Never on the
- *  first iteration, where scipy caps the step at 1 when every coordinate is bounded. */
-function extend(search: Search, trial: Trial, accepted: Accepted): Point {
-  const { point: reached, step, left } = accepted;
+/** Whether the slope at `reached` is still steeper than CURVATURE of the start's: Wolfe's curvature condition
+ *  fails, the step was too short. */
+const isTooShort = (search: Search, trial: Trial, reached: Point): boolean => slopeAt(search, trial, reached) < CURVATURE * dot(trial.point.gradient, trial.d);
+
+interface Extension {
+  best: StepSample;
+  latest: StepSample;
+  reached: Point;
+  range: StepRange;
+  left: number;
+}
+
+/** From a first step accepted whole, lengthen it while it was too short and the longer step still lowers the
+ *  value, each next step chosen as scipy's dcsrch extrapolates (dcstep); within the same maxls trials. */
+function extend(search: Search, trial: Trial, extension: Extension): Point {
+  const { best, latest, reached, range, left } = extension;
   if (left === 0 || search.evaluations >= MAX_EVALUATIONS || !isTooShort(search, trial, reached)) return reached;
-  const tried = attempt(search, trial, step / HALF);
+  const step = extrapolatedStep(best, latest, range);
+  const tried = attempt(search, trial, step);
   if (typeof tried === "string" || !isSufficient(trial.point, tried) || tried.next.value >= reached.value) return reached;
-  return extend(search, trial, { point: tried.next, step: step / HALF, left: left - 1 });
+  const next = { step, value: tried.next.value, slope: slopeAt(search, trial, tried.next) };
+  return extend(search, trial, { best: latest, latest: next, reached: tried.next, range: extrapolationRange(latest.step, step), left: left - 1 });
+}
+
+/** The lengthening after a whole first step, from dcsrch's start: the best step 0, its range 0 to 5 times the step. */
+function extendFromStart(search: Search, trial: Trial, reached: Point): Point {
+  const best = { step: 0, value: trial.point.value, slope: dot(trial.point.gradient, trial.d) };
+  const latest = { step: FIRST_STEP, value: reached.value, slope: slopeAt(search, trial, reached) };
+  const range = { lower: 0, upper: extrapolationRange(0, FIRST_STEP).upper };
+  return extend(search, trial, { best, latest, reached, range, left: LINE_SEARCH_STEPS - 1 });
 }
 
 // scipy's first trial step when every coordinate is bounded on both sides.
@@ -154,8 +175,7 @@ function lineSearch(search: Search, point: Point, d: number[]): Point | null {
   const whole = attempt(search, trial, FIRST_STEP);
   if (whole === "still") return null;
   if (whole === "uphill" || !isSufficient(point, whole)) return shortened(search, trial, whole);
-  const accepted = { point: whole.next, step: FIRST_STEP, left: LINE_SEARCH_STEPS - 1 };
-  return search.iterations > 0 ? extend(search, trial, accepted) : accepted.point;
+  return search.iterations > 0 ? extendFromStart(search, trial, whole.next) : whole.next;
 }
 
 const identity = (size: number): number[][] => Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_cell, j) => (i === j ? 1 : 0)));
