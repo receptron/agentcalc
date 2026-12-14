@@ -333,6 +333,11 @@ describe("PARTIAL.CORREL on ill-conditioned and long designs", () => {
     assert.equal(partialOf([sparse, [1, -1, 2, 0, -2], slowest, plus(slowest, sparse, 1)])[0]?.[0], "#DIV/0!", "slowest");
   });
 
+  it("is #DIV/0! for x equal to a covariate whose near-twin's direction falls under the cut-off", () => {
+    // What the dropped direction leaves of x is under the cut-off on the design's own scale, as appending x would judge it.
+    assert.equal(partialOf([a, plus(b, c, 1), a, plus(a, b, 4e-15)])[0]?.[0], "#DIV/0!");
+  });
+
   it("answers a long range with a duplicated covariate without forming a square of its rows", () => {
     const rows = LONG_ROWS;
     const [x, y, z] = [(i: number): number => Math.sin(i), (i: number): number => Math.cos(1.3 * i), (i: number): number => (i % 7) - 3].map((at) =>

@@ -37,12 +37,19 @@ function nextPass(tall: Matrix, svd: Svd, pass: Pass): Pass {
   return { left, correction, settled: false };
 }
 
-/** A map from values to what remains of them past their least-squares fit on the m×n `tall` design (m ≥ n), singular
- *  values at or below σmax·m·ε left out as numpy's lstsq leaves them; refined on the exact residual. */
-export function designResidual(tall: Matrix): ((values: readonly number[]) => number[]) | SpreadsheetError {
+/** The residual map of a design and its largest singular value. */
+export interface DesignResidual {
+  residualOf: (values: readonly number[]) => number[];
+  largestSingularValue: number;
+}
+
+/** What remains of values past their least-squares fit on the m×n `tall` design (m ≥ n), singular values at or below
+ *  σmax·m·ε left out as numpy's lstsq leaves them; refined on the exact residual. */
+export function designResidual(tall: Matrix): DesignResidual | SpreadsheetError {
   const svd = tallKeptSvd(tall, tall.length * Number.EPSILON);
   if (isSpreadsheetErrorValue(svd)) return svd;
-  return (values) =>
+  const residualOf = (values: readonly number[]): number[] =>
     Array.from({ length: MOST_RESIDUAL_PASSES }).reduce<Pass>((pass) => nextPass(tall, svd, pass), { left: [...values], correction: Infinity, settled: false })
       .left;
+  return { residualOf, largestSingularValue: Math.max(0, ...svd.values) };
 }

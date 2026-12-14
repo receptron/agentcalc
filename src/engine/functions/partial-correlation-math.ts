@@ -13,7 +13,7 @@ import { averageRanks } from "./descriptive-math";
 import { fisherInterval, type CorrelationInterval } from "./fisher-interval-math";
 import type { Matrix } from "./matrix-math";
 import { euclidean } from "./linear-algebra-math";
-import { designResidual } from "./design-residual-math";
+import { designResidual, type DesignResidual } from "./design-residual-math";
 import { scaleExponent } from "./equilibration";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -55,11 +55,13 @@ const unitScaled = (column: readonly number[]): number[] => {
   return column.map((value) => timesPowerOfTwo(value, -shift));
 };
 
-/** What `residualOf` leaves of `values` (centred); #DIV/0! when that is within rows·ε of their norm, numpy's
- *  max(m, n)·ε (rows outnumber the design's columns), so that it would be rounding alone. */
-function residualsOn(residualOf: (values: readonly number[]) => number[], values: readonly number[]): number[] | SpreadsheetError {
+/** What the design leaves of `values` (centred); #DIV/0! when that adds no direction above the design's own cut-off:
+ *  within rows·ε of the larger of their norm and the design's largest singular value, as numpy's matrix_rank would
+ *  judge them appended to it (rows outnumber the design's columns). */
+function residualsOn({ residualOf, largestSingularValue }: DesignResidual, values: readonly number[]): number[] | SpreadsheetError {
   const residuals = residualOf(values);
-  return euclidean(residuals) <= values.length * Number.EPSILON * euclidean(values) ? DIV_ZERO_ERROR : residuals;
+  const scale = Math.max(euclidean(values), largestSingularValue);
+  return euclidean(residuals) <= values.length * Number.EPSILON * scale ? DIV_ZERO_ERROR : residuals;
 }
 
 /** The partial correlation of rows [x, y, covariate…], each `width` numbers wide. Too few rows for its
@@ -72,9 +74,9 @@ export function partialCorrelation(rows: readonly (readonly number[])[], width: 
   if (!columns.every(varies)) return DIV_ZERO_ERROR;
   const [x = [], y = [], ...covariates] = columns.map((column) => unitScaled(centred(column)));
   const design: Matrix = rows.map((_, row) => [1, ...covariates.map((column) => column[row] ?? 0)]);
-  const residualOf = designResidual(design);
-  if (isSpreadsheetErrorValue(residualOf)) return residualOf;
-  const [xResiduals, yResiduals] = [residualsOn(residualOf, x), residualsOn(residualOf, y)];
+  const fit = designResidual(design);
+  if (isSpreadsheetErrorValue(fit)) return fit;
+  const [xResiduals, yResiduals] = [residualsOn(fit, x), residualsOn(fit, y)];
   if (isSpreadsheetErrorValue(xResiduals)) return xResiduals;
   if (isSpreadsheetErrorValue(yResiduals)) return yResiduals;
   const r = correlation({ ys: yResiduals, xs: xResiduals });

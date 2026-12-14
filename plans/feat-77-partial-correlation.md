@@ -60,11 +60,20 @@ Neither is an Excel function.
   r is CORREL's.
 - **Errors**: n − k − 2 ≤ 0 is `#DIV/0!`; so is a column of x, y or a covariate with fewer than two
   distinct values among the kept rows (pingouin answers NaN), and x or y within the covariates' span: one that
-  leaves a refined residual within rows·ε of its norm, so that it would be rounding alone (a covariate that is x
+  leaves a refined residual within rows·ε of the larger of its norm and the design's largest singular value (what
+  numpy's matrix_rank would judge it appended to the design), so that it would be rounding alone (a covariate that is x
   or y, where pingouin raises, or an exact combination whose coefficients are not doubles). Deciding on the residual,
   rather than comparing the rank with and without x, keeps a genuine residual beside near-collinear covariates, whose
   kept direction can drop under the cut-off once x is appended. A bad method is `#VALUE!`, after the ranges are read. x, y and the covariates are read in turn, each only when
   the ones before hold no error, so a later failing calculation cannot answer for an earlier error.
+
+## Accuracy
+
+The answer is backward stable, as pingouin's is: exact for data within rounding of each column (centring, unit
+scaling and the fit each round once). Where near-collinear covariates of very different magnitudes make r
+sensitive to that rounding, it moves as rounding the inputs would; exact arithmetic over the whole design is out of
+scope (cost in long ranges). Reviews found such data (an exact combination whose centring rounds; differences of
+one beside columns near the largest exact integers) where pingouin is further from the exact answer.
 
 ## Files
 
