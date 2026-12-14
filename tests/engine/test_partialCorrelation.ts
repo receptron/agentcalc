@@ -265,6 +265,17 @@ describe("PARTIAL.CORREL on collinear and degenerate columns", () => {
 });
 
 describe("PARTIAL.CORREL and CORREL.CI at the edges of their arguments", () => {
+  it("fits columns of far different scales without a coefficient underflowing", () => {
+    const tiny = 2e-200;
+    const [, row] = partialOf([
+      [tiny, 0, 0, -tiny],
+      [tiny, 0, -tiny, 0],
+      [1e200, 1e200, -1e200, -1e200],
+    ]);
+    assert.equal(row?.[0], 4);
+    assert.ok(Math.abs(Number(row?.[1])) < PROPERTY_TOLERANCE && isClose(row?.[4], 1, PROPERTY_TOLERANCE), JSON.stringify(row));
+  });
+
   it("answers x's error before a covariate's failing calculation", () => {
     const n = X.length;
     const withError = X.map((value, row) => (row === 0 ? "=NA()" : value));
@@ -357,9 +368,15 @@ describe(`generated data (seed ${baseSeed}; rerun with PARTIAL_SEED=${baseSeed})
       const ranked = columns.map((column) =>
         column.map((value) => (column.filter((other) => other < value).length * 2 + column.filter((other) => other === value).length + 1) / 2),
       );
-      const [spearman, pearson] = [partialOf(columns, "spearman")[1] ?? [], partialOf(ranked)[1] ?? []];
-      assert.ok(typeof spearman[1] === "number", `seed ${baseSeed} n ${height}: ${String(spearman[1])}`);
-      assert.deepEqual(spearman.slice(0, 2), pearson.slice(0, 2), `seed ${baseSeed} n ${height}`);
+      const [rx = [], ry = [], rz = []] = ranked;
+      // Ranks the covariate explains exactly (or a constant column) leave no residual: decided here by the textbook r.
+      const explained = (ranks: readonly number[]): boolean => !(Math.abs(correlationOf(ranks, rz)) < 1 - PROPERTY_TOLERANCE);
+      const degenerate = ranked.some((column) => new Set(column).size < 2) || explained(rx) || explained(ry);
+      const spearman = partialOf(columns, "spearman");
+      const label = `seed ${baseSeed} n ${height}`;
+      if (degenerate) return assert.equal(spearman[0]?.[0], "#DIV/0!", label);
+      assert.ok(typeof spearman[1]?.[1] === "number", `${label}: ${String(spearman[1]?.[1])}`);
+      assert.deepEqual(spearman[1]?.slice(0, 2), partialOf(ranked)[1]?.slice(0, 2), label);
     });
   });
 

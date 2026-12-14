@@ -22,7 +22,9 @@ Neither is an Excel function.
   observation and one column per covariate. A row is kept only when x, y and every covariate are numbers
   in it (a blank, text or logical leaves it out), as CORREL.TEST leaves out a pair and pingouin `dropna`s.
   The first error cell in x, then y, then the covariates is the answer. x and y of different sizes, or
-  covariates whose row count is not theirs, are `#N/A`, as CORREL's unequal ranges are.
+  covariates whose row count is not theirs, are `#N/A`, as CORREL's unequal ranges are. A blank inside a
+  calculated array (SORT of a range holding a blank) is 0, as CORREL and CORREL.TEST read it and Excel's array
+  calculations make it; only a blank cell of a reference leaves its row out.
 - **r**: the correlation of x's and y's residuals from the least-squares fit on an intercept and the
   covariates (`leastSquaresSolution`, then the exact residual). This is the partial correlation pingouin
   reads off the inverse covariance matrix; the residual form needs no inverse, so collinear covariates
@@ -30,7 +32,9 @@ Neither is an Excel function.
   collinear only to within rounding count as collinear too: `leastSquaresSolution` cuts singular values at
   numpy lstsq's cut-off, as pinv does. Exact arithmetic would read the rounding as a new direction instead.
   Every column is first centred on its midpoint, so a covariate far from 0 is not cut as a multiple of the
-  intercept (pingouin standardises first for the same reason).
+  intercept (pingouin standardises first for the same reason), then shifted by a power of two to unit scale, and
+  the rank test and the fit both work on those columns, so no coefficient between columns of far different
+  scales underflows or overflows; r does not change with a column's scale, so nothing is shifted back.
 - **Singular joint data**: where y is x plus a covariate (or the like), the residuals are equal and r is 1;
   pingouin's pseudo-inverse of the singular joint covariance answers something else there.
   Spearman takes the residuals of the average ranks, as pingouin ranks before it standardises.

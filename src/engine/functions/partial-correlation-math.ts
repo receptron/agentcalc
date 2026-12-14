@@ -48,15 +48,17 @@ const centred = (column: readonly number[]): number[] => {
   return column.map((value) => value - middle);
 };
 
-/** The columns' numerical rank, numpy's matrix_rank cut-off, each column first shifted by a power of two (exact)
- *  so its largest entry lies in [1, 2), as leastSquaresSolution shifts them: no column's scale decides its rank. */
-function rankOf(columns: readonly (readonly number[])[]): number | SpreadsheetError {
-  const shifted = columns.map((column) => {
-    const shift = scaleExponent(column);
-    return column.map((value) => timesPowerOfTwo(value, -shift));
-  });
-  return matrixRank((shifted[0] ?? []).map((_, row) => shifted.map((column) => column[row] ?? 0)));
-}
+// Shifted by a power of two (exact) so its largest entry lies in [1, 2): no column's scale then decides its rank,
+// and no fitted coefficient between columns of far different scales underflows or overflows. The partial
+// correlation does not change with any column's scale, so nothing is shifted back.
+const unitScaled = (column: readonly number[]): number[] => {
+  const shift = scaleExponent(column);
+  return column.map((value) => timesPowerOfTwo(value, -shift));
+};
+
+/** The columns' numerical rank, by numpy's matrix_rank cut-off. */
+const rankOf = (columns: readonly (readonly number[])[]): number | SpreadsheetError =>
+  matrixRank((columns[0] ?? []).map((_, row) => columns.map((column) => column[row] ?? 0)));
 
 /** `values` (centred) less their least-squares fit on the design's columns, each entry rounded once; #DIV/0!
  *  when they add no direction to the design's, by the same cut-off, so that what is left is rounding alone. */
@@ -77,7 +79,7 @@ export function partialCorrelation(rows: readonly (readonly number[])[], width: 
   if (pairs - OWN_COLUMNS <= 0) return DIV_ZERO_ERROR;
   const columns = columnsOf(rows, width).map((column) => (method === "spearman" ? averageRanks(column) : column));
   if (!columns.every(varies)) return DIV_ZERO_ERROR;
-  const [x = [], y = [], ...covariates] = columns.map(centred);
+  const [x = [], y = [], ...covariates] = columns.map((column) => unitScaled(centred(column)));
   const designColumns = [rows.map(() => 1), ...covariates];
   const designRank = rankOf(designColumns);
   if (isSpreadsheetErrorValue(designRank)) return designRank;
