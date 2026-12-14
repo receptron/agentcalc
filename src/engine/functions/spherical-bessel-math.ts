@@ -8,6 +8,8 @@
  * at every x and so has no zeros to stumble on. jₙ(−x) = (−1)ⁿjₙ(x), yₙ(−x) = (−1)ⁿ⁺¹yₙ(x). Pure.
  */
 
+import { hankelApplies, hankelPair } from "./spherical-bessel-hankel-math";
+
 const MAX_TERMS = 500;
 const NEGLIGIBLE = 1e-17;
 // Miller's recurrence starts this far above n (and past √(40n) more), where the answer is no longer moved.
@@ -100,6 +102,7 @@ function millerJ(n: number, x: number): number {
 
 function jPositive(n: number, x: number): number {
   if (x * x <= 4 * n + 6) return seriesJ(n, x);
+  if (hankelApplies(n, x)) return hankelPair(n, x).j;
   if (n <= x) return upward(n, x, j0(x), j1(x));
   return millerJ(n, x);
 }
@@ -118,7 +121,7 @@ export function sphericalY(n: number, x: number): number {
   if (x === 0) return Number.NEGATIVE_INFINITY;
   const z = Math.abs(x);
   const y0 = -Math.cos(z) / z;
-  const value = upward(n, z, y0, y0 / z - Math.sin(z) / z);
+  const value = hankelApplies(n, z) ? hankelPair(n, z).y : upward(n, z, y0, y0 / z - Math.sin(z) / z);
   const signed = x < 0 && n % 2 === 0 ? -value : value;
   return Number.isFinite(signed) ? signed : Number.NEGATIVE_INFINITY;
 }

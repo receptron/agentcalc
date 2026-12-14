@@ -25,6 +25,7 @@ import { gaussRule, type GaussFamily } from "../../src/engine/functions/gauss-no
 import { gammaAccurate } from "../../src/engine/functions/gamma-real-math.ts";
 import { legendre } from "../../src/engine/functions/legendre-elliptic-math.ts";
 import { ddOf, ddReduceTwoPi } from "../../src/engine/functions/double-double-math.ts";
+import { hankelApplies, hankelPair } from "../../src/engine/functions/spherical-bessel-hankel-math.ts";
 
 interface ClassicalCase {
   function: string;
@@ -71,6 +72,8 @@ const POLYNOMIAL_PER_DEGREE = 2e-15;
 const RULE_TOLERANCE = 1e-12;
 const COLUMNS = ["A1", "B1", "C1", "D1"];
 const IDENTITY_TOLERANCE = 1e-12;
+// The Hankel expansion against mpmath, relative to the functions' amplitude 1/x.
+const HANKEL_TOLERANCE = 1e-14;
 const MOST_NODES = 20;
 const LAGUERRE_ALPHAS = [0, 0.5, 2.5];
 
@@ -334,6 +337,17 @@ describe("the classical special functions' shared answers and degree 0", () => {
     airy(Number.NaN).bi = 17;
     assert.equal(airy(300).ai, 0);
     assert.ok(Number.isNaN(airy(-1e15).bi));
+  });
+});
+
+describe("the spherical Bessel functions where x is far past n(n + 1) (mpmath 1.3.0)", () => {
+  it("keeps the Hankel expansion's phase correction that a recurrence rounds away", () => {
+    const scale = 1 / 4e22;
+    assert.ok(Math.abs(sphericalJ(1_000_000, 4e22) - 2.0175923839923932e-23) <= HANKEL_TOLERANCE * scale);
+    assert.ok(Math.abs(sphericalY(1_000_000, 4e22) - 1.476252340237228e-23) <= HANKEL_TOLERANCE * scale);
+    assert.deepEqual(hankelPair(0, 2), { j: Math.sin(2) / 2, y: -Math.cos(2) / 2 });
+    assert.equal(hankelApplies(3, 11), false);
+    assert.equal(hankelApplies(3, 12), true);
   });
 });
 
