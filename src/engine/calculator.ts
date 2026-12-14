@@ -5,7 +5,17 @@
  */
 
 import { parseRangeBounds, parseSingleCellRef } from "./formulaRefs";
-import type { SheetData, CellValue, CalculatedSheet, CalculationError, CircularCell, FormulaInfo, FormulaValue, CalculateOptions } from "./types";
+import type {
+  SheetData,
+  CellValue,
+  CalculatedSheet,
+  CalculationError,
+  CircularCell,
+  FormulaInfo,
+  FormulaValue,
+  CalculateOptions,
+  SpreadsheetCell,
+} from "./types";
 import { operatorsAndSeparatorsInPlace } from "./formulaSyntax";
 import { isEmptyText } from "./cellEmpty";
 import { formulaTokens } from "./formulaTokens";
@@ -44,7 +54,7 @@ import { newCalculationInProgress, type CalculationInProgress, type ReadArea } f
 import { reachOfAnswer, type TableReach } from "./tableReach";
 import { newSparklineRecord } from "./sparklineCells";
 import { calculatedWithLoops, MAX_LOOP_CALCULATIONS, MAX_REACH_CALCULATIONS, settledReach, type ReachedSheet } from "./settledCalculation";
-import { sheetSpills } from "./sheetSpills";
+import { sheetSpills, type SpilledCell } from "./sheetSpills";
 import { arrayFormulaRanges } from "./arrayFormulaRanges";
 import { fittedAnswer } from "./arrayFormulaFit";
 import { sheetCellReads } from "./sheetCellReads";
@@ -165,19 +175,127 @@ function orderedSheetNames(sheet: SheetData, allSheets: SheetData[] | undefined)
   return names.includes(sheet.name) ? names : [...names, sheet.name];
 }
 
-/** Open `sheet` in `opened`: everything a cell of it needs to be calculated, nothing calculated yet.
- *  `finish` walks every cell and formats it — what calculating the sheet itself means; a sheet opened
- *  only because another one reads it is never finished, just read. */
-function openSheet(
-  sheet: SheetData,
-  allSheets: SheetData[] | undefined,
-  options: SheetCalculateOptions,
-  calculation: SharedCalculation,
-): { finish: () => CalculatedSheet; calculateLoopCell: (cell: CircularCell) => void } {
-  const { opened, trace, inProgress, knownReach, reach } = calculation;
-  const preferDDMMYYYY = options.preferDDMMYYYY ?? false;
-  const monthFirstDates = options.monthFirstDates ?? false;
-  const skipFormatting = options.skipFormatting ?? false;
+/** A cell formula's body as Excel reads it: spaces beside a range's `:` dropped, a bracketed reference beside it unbracketed, a number literal past 15 significant digits cut to 15,
+ *  refused (#ERROR!) where an operator or separator is out of place, a trim-range reference as its TRIMRANGE call, a range chain naming a sheet
+ *  on its one sheet or #VALUE! (rangeOperands.ts), a chain of three or more references as its bounding rectangle, a reference past the grid as
+ *  `#NAME?`, and an intersection of written references as their overlap. */
+function readAsExcel(typedBody: string, sheetName: string): string {
+  const typedTokens = formulaTokens(typedBody, SPREADSHEET_ERRORS);
+  const writtenBody = withRangeColonSpacesClosed(typedBody, typedTokens);
+  const writtenTokens = writtenBody === typedBody ? typedTokens : formulaTokens(writtenBody, SPREADSHEET_ERRORS);
+  if (!operatorsAndSeparatorsInPlace(writtenBody, writtenTokens)) throw refusedSyntaxError();
+  const unbracketedBody = withRangeOperandBracketsDropped(writtenBody, writtenTokens);
+  const unbracketedTokens = unbracketedBody === writtenBody ? writtenTokens : formulaTokens(unbracketedBody, SPREADSHEET_ERRORS);
+  const literalTokens = tokensWithLiteralsAsRead(unbracketedTokens);
+  const literalBody = literalTokens === unbracketedTokens ? unbracketedBody : literalTokens.map((token) => token.text).join("");
+  const formulaBody = withTrimReferencesAsCalls(literalBody, literalTokens);
+  const tokens = formulaBody === literalBody ? literalTokens : formulaTokens(formulaBody, SPREADSHEET_ERRORS);
+  const sheeted = withSheetedChainsWritten(formulaBody, sheetName, tokens);
+  const sheetedTokens = sheeted === formulaBody ? tokens : formulaTokens(sheeted, SPREADSHEET_ERRORS);
+  const chained = withRangeChainsBounded(sheeted, sheetedTokens);
+  const chainedTokens = chained === sheeted ? sheetedTokens : formulaTokens(chained, SPREADSHEET_ERRORS);
+  const named = withOffGridReferencesAsNames(chained, (name) => functionRegistry.hasFunction(name), chainedTokens);
+  return withIntersectionsWritten(named, sheetName, named === chained ? chainedTokens : undefined);
+}
+
+/** A cell's key across every sheet of the calculation. */
+const workbookKeyOf = (sheetName: string, row: number, col: number): string => JSON.stringify([sheetName, row, col]);
+
+/** What reading a cell's raw value looks at, of the sheet being calculated. */
+interface RawReading {
+  trace: ReadTrace;
+  data: SpreadsheetCell[][];
+  evaluated: ReadonlySet<string>;
+  spilledCells: ReadonlyMap<string, SpilledCell>;
+  traceKeyOf: (row: number, col: number) => string;
+  resolveFormulaCell: (formulaText: string, position: CellPosition) => CellValue;
+}
+
+/** A read of a cell, for finding loops: of the formula there, or of the formula whose table spilled there. */
+function noteReadAt({ data, trace, traceKeyOf, spilledCells }: RawReading, row: number, col: number): void {
+  if (isFormulaSource(data[row]?.[col])) noteRead(trace, traceKeyOf(row, col));
+  const spilledFrom = spilledCells.get(`${row},${col}`)?.anchor;
+  if (spilledFrom) noteRead(trace, traceKeyOf(spilledFrom.row, spilledFrom.col));
+}
+
+// The written cell is looked at first: most cells read hold no formula, and the key costs a string per read.
+const isCalculatedFormula = ({ data, evaluated }: RawReading, { row, col }: CellPosition): boolean =>
+  isFormulaSource(data[row]?.[col]) && evaluated.has(`${row},${col}`);
+// Read off the cell as written, since the walk copies only its value into the grid.
+const isTextFormatAt = (data: RawReading["data"], { row, col }: CellPosition): boolean => {
+  const written = data[row]?.[col];
+  return isObj(written) && written.f === TEXT_FORMAT;
+};
+
+function readText(data: RawReading["data"], text: string, position?: CellPosition): CellValue {
+  if (isEmptyText(text)) return 0;
+  // Text typed into a Text-format cell is text, as Excel keeps it: SUM skips it, ISTEXT is TRUE.
+  if (position && isTextFormatAt(data, position)) return text;
+  return isCodeText(text) ? text : (parseNumericString(text) ?? text);
+}
+
+// Helper to extract raw value from cell with recursive formula evaluation
+function rawValueOf(reading: RawReading, cell: any, position?: CellPosition): CellValue {
+  if (reading.trace.recording && position) noteReadAt(reading, position.row, position.col);
+  // A formula already calculated holds its answer, which reads as it was answered: its "" stays
+  // "" and its text "1,200" stays text, as they read before it was calculated.
+  if (position && isCalculatedFormula(reading, position)) return cell;
+
+  // Handle null/undefined cells - treat as 0
+  if (cell === null || cell === undefined) return 0;
+
+  // An already-calculated cell can hold a formula error; it stays an error.
+  if (isSpreadsheetErrorValue(cell)) return cell;
+
+  if (typeof cell === "number") return cell;
+
+  // Text that is a number as typed ("1,200", "25%", "$1,000") reads as that number; any other text
+  // stays text — "2023-01" is not 2023, "Tokyo, Japan" is not 0, and a code ("007", a 20-digit ID)
+  // is not the number it spells. An empty string is 0; a text of spaces is text.
+  if (typeof cell === "string") return readText(reading.data, cell, position);
+
+  // Handle new cell format {v, f}; a cell without `v` holds nothing.
+  if (isObj(cell)) {
+    const value = "v" in cell ? cell.v : undefined;
+    // If value is a string starting with "=", it's a formula
+    if (typeof value === "string" && value.startsWith("=")) {
+      // Only evaluatable when we know the cell's position (for recursion +
+      // circular tracking); otherwise treat as 0.
+      return position ? reading.resolveFormulaCell(value, position) : 0;
+    }
+    // The walk copies a plain `v` into the grid as it is, so it is read by the same rules here: a
+    // cell the formula reaches before the walk does reads as it will after ("5%" as 0.05, null as 0).
+    return rawValueOf(reading, value, position);
+  }
+
+  // Try to parse cell as number, but preserve strings
+  const num = parseFloat(cell);
+  return isNaN(num) ? cell : num;
+}
+
+/** In an iterated calculation, a loop cell a formula reads before its turn in the pass, or one that
+ *  closes a loop not found before: the value the last pass left. Undefined for any other read. */
+function lastPassValue(
+  { iteration }: SharedCalculation,
+  {
+    sheetName,
+    calculating,
+    evaluated,
+    inProgress,
+  }: { sheetName: string; calculating: ReadonlySet<string>; evaluated: ReadonlySet<string>; inProgress: CalculationInProgress },
+  row: number,
+  col: number,
+): CellValue | undefined {
+  if (!iteration) return undefined;
+  const key = workbookKeyOf(sheetName, row, col);
+  const closing = calculating.has(`${row},${col}`);
+  if (closing) iteration.loopCells.set(key, { sheet: sheetName, row, col });
+  const waiting = iteration.loopCells.has(key) && !evaluated.has(`${row},${col}`) && inProgress.calculating.size > 0;
+  return closing || waiting ? (iteration.previous.get(key) ?? 0) : undefined;
+}
+
+/** A sheet's cells as calculation reads them, and how its formulas' names, tables and sheet names are read. */
+function preparedSheet(sheet: SheetData, allSheets: SheetData[] | undefined, preferDDMMYYYY: boolean) {
   // Normalize malformed data structures first
   const normalizedData = withPivotAnchors(normalizeData(sheet.data), sheet.pivots, sheet.name);
 
@@ -203,6 +321,24 @@ function openSheet(
   const nameScope = sheetNameScope(processedAllSheets ?? [sheet], sheetName);
   /** A formula's body with the defined names it uses written in, before Excel's reading of it. */
   const withNames = (body: string): string => (nameScope === null ? body : withDefinedNames(body, nameScope));
+  return { data, processedAllSheets, sheetNames, sheetNamed, withTables, nameScope, withNames };
+}
+
+/** Open `sheet` in `opened`: everything a cell of it needs to be calculated, nothing calculated yet.
+ *  `finish` walks every cell and formats it — what calculating the sheet itself means; a sheet opened
+ *  only because another one reads it is never finished, just read. */
+function openSheet(
+  sheet: SheetData,
+  allSheets: SheetData[] | undefined,
+  options: SheetCalculateOptions,
+  calculation: SharedCalculation,
+): { finish: () => CalculatedSheet; calculateLoopCell: (cell: CircularCell) => void } {
+  const { opened, trace, inProgress, knownReach, reach } = calculation;
+  const preferDDMMYYYY = options.preferDDMMYYYY ?? false;
+  const monthFirstDates = options.monthFirstDates ?? false;
+  const skipFormatting = options.skipFormatting ?? false;
+  const sheetName = sheet.name;
+  const { data, processedAllSheets, sheetNames, sheetNamed, withTables, nameScope, withNames } = preparedSheet(sheet, allSheets, preferDDMMYYYY);
   const errors: CalculationError[] = [];
   const formulas: FormulaInfo[] = [];
 
@@ -224,7 +360,7 @@ function openSheet(
   // What an early calculation of a table changes, on any sheet, so it can be undone (spillProbe.ts).
   const { journal, loopReads } = inProgress;
   // A cell's key across every sheet of the calculation.
-  const workbookKey = (row: number, col: number): string => JSON.stringify([sheetName, row, col]);
+  const workbookKey = (row: number, col: number): string => workbookKeyOf(sheetName, row, col);
   /** An error reported, taken back if an early calculation that reported it is undone. */
   const reportError = (error: CalculationError): void => {
     const reportedBefore = errors.length;
@@ -273,29 +409,6 @@ function openSheet(
       isArrayFormulaAnchor: (row, col) => arrayRanges.has(`${row},${col}`),
     });
 
-  /** A cell formula's body as Excel reads it: spaces beside a range's `:` dropped, a bracketed reference beside it unbracketed, a number literal past 15 significant digits cut to 15,
-   *  refused (#ERROR!) where an operator or separator is out of place, a trim-range reference as its TRIMRANGE call, a range chain naming a sheet
-   *  on its one sheet or #VALUE! (rangeOperands.ts), a chain of three or more references as its bounding rectangle, a reference past the grid as
-   *  `#NAME?`, and an intersection of written references as their overlap. */
-  const readAsExcel = (typedBody: string): string => {
-    const typedTokens = formulaTokens(typedBody, SPREADSHEET_ERRORS);
-    const writtenBody = withRangeColonSpacesClosed(typedBody, typedTokens);
-    const writtenTokens = writtenBody === typedBody ? typedTokens : formulaTokens(writtenBody, SPREADSHEET_ERRORS);
-    if (!operatorsAndSeparatorsInPlace(writtenBody, writtenTokens)) throw refusedSyntaxError();
-    const unbracketedBody = withRangeOperandBracketsDropped(writtenBody, writtenTokens);
-    const unbracketedTokens = unbracketedBody === writtenBody ? writtenTokens : formulaTokens(unbracketedBody, SPREADSHEET_ERRORS);
-    const literalTokens = tokensWithLiteralsAsRead(unbracketedTokens);
-    const literalBody = literalTokens === unbracketedTokens ? unbracketedBody : literalTokens.map((token) => token.text).join("");
-    const formulaBody = withTrimReferencesAsCalls(literalBody, literalTokens);
-    const tokens = formulaBody === literalBody ? literalTokens : formulaTokens(formulaBody, SPREADSHEET_ERRORS);
-    const sheeted = withSheetedChainsWritten(formulaBody, sheetName, tokens);
-    const sheetedTokens = sheeted === formulaBody ? tokens : formulaTokens(sheeted, SPREADSHEET_ERRORS);
-    const chained = withRangeChainsBounded(sheeted, sheetedTokens);
-    const chainedTokens = chained === sheeted ? sheetedTokens : formulaTokens(chained, SPREADSHEET_ERRORS);
-    const named = withOffGridReferencesAsNames(chained, (name) => functionRegistry.hasFunction(name), chainedTokens);
-    return withIntersectionsWritten(named, sheetName, named === chained ? chainedTokens : undefined);
-  };
-
   // Evaluate one formula cell, guarding circular references, caching the result,
   // and turning a thrown failure into a typed errors[] entry plus the Excel
   // error value in the cell — never a swallowed bare string/number (#2359).
@@ -321,7 +434,7 @@ function openSheet(
       // drop the leading "="; the literals are read as Excel writes them
       const typedNamesRead = (text: string): string => withNames(withTypedInternalNamesUnknown(text, isEngineName));
       const resolved = withNamesAndTablesWritten(formulaText.substring(1), typedNamesRead, (text) => withTables(text, { row, col }));
-      const written = withIntersectionsResolved(readAsExcel(resolved), { row, col });
+      const written = withIntersectionsResolved(readAsExcel(resolved, sheetName), { row, col });
       const body = withSheetSpansWritten(withSheetNamedOnceAtEnds(withUppercaseReferences(written)), sheetNames);
       const { value, refusal } = evaluateAnswer(
         withSpillReferencesAsCalls(internalLiterals(boundWholeReferences(body, extentOf))),
@@ -352,21 +465,9 @@ function openSheet(
 
   const traceKeyOf = (row: number, col: number): string => cellKey(trace, { sheet: sheetName, row, col });
 
-  /** In an iterated calculation, a loop cell a formula reads before its turn in the pass, or one that
-   *  closes a loop not found before: the value the last pass left. Undefined for any other read. */
-  const lastPassValue = (row: number, col: number): CellValue | undefined => {
-    const pass = calculation.iteration;
-    if (!pass) return undefined;
-    const key = workbookKey(row, col);
-    const closing = calculating.has(`${row},${col}`);
-    if (closing) pass.loopCells.set(key, { sheet: sheetName, row, col });
-    const waiting = pass.loopCells.has(key) && !evaluated.has(`${row},${col}`) && inProgress.calculating.size > 0;
-    return closing || waiting ? (pass.previous.get(key) ?? 0) : undefined;
-  };
-
   /** A formula cell's value, calculated once; a loop cell's value is kept for the next pass. */
   const resolveFormulaCell = (formulaText: string, position: CellPosition): CellValue => {
-    const earlier = lastPassValue(position.row, position.col);
+    const earlier = lastPassValue(calculation, { sheetName, calculating, evaluated, inProgress }, position.row, position.col);
     if (earlier !== undefined) return earlier;
     const value = calculateFormulaCell(formulaText, position);
     const key = workbookKey(position.row, position.col);
@@ -392,66 +493,15 @@ function openSheet(
     return REF_ERROR;
   };
 
-  /** A read of a cell, for finding loops: of the formula there, or of the formula whose table spilled there. */
-  const noteReadAt = (row: number, col: number): void => {
-    if (isFormulaSource(data[row]?.[col])) noteRead(trace, traceKeyOf(row, col));
-    const spilledFrom = spilledCells.get(`${row},${col}`)?.anchor;
-    if (spilledFrom) noteRead(trace, traceKeyOf(spilledFrom.row, spilledFrom.col));
+  const rawReading: RawReading = {
+    trace,
+    data,
+    evaluated,
+    spilledCells,
+    traceKeyOf,
+    resolveFormulaCell: (formulaText, position) => resolveFormulaCell(formulaText, position),
   };
-
-  // The written cell is looked at first: most cells read hold no formula, and the key costs a string per read.
-  const isCalculatedFormula = ({ row, col }: CellPosition): boolean => isFormulaSource(data[row]?.[col]) && evaluated.has(`${row},${col}`);
-  // Read off the cell as written, since the walk copies only its value into the grid.
-  const isTextFormatAt = ({ row, col }: CellPosition): boolean => {
-    const written = data[row]?.[col];
-    return isObj(written) && written.f === TEXT_FORMAT;
-  };
-
-  const readText = (text: string, position?: CellPosition): CellValue => {
-    if (isEmptyText(text)) return 0;
-    // Text typed into a Text-format cell is text, as Excel keeps it: SUM skips it, ISTEXT is TRUE.
-    if (position && isTextFormatAt(position)) return text;
-    return isCodeText(text) ? text : (parseNumericString(text) ?? text);
-  };
-
-  // Helper to extract raw value from cell with recursive formula evaluation
-  const getRawValue = (cell: any, position?: CellPosition): CellValue => {
-    if (trace.recording && position) noteReadAt(position.row, position.col);
-    // A formula already calculated holds its answer, which reads as it was answered: its "" stays
-    // "" and its text "1,200" stays text, as they read before it was calculated.
-    if (position && isCalculatedFormula(position)) return cell;
-
-    // Handle null/undefined cells - treat as 0
-    if (cell === null || cell === undefined) return 0;
-
-    // An already-calculated cell can hold a formula error; it stays an error.
-    if (isSpreadsheetErrorValue(cell)) return cell;
-
-    if (typeof cell === "number") return cell;
-
-    // Text that is a number as typed ("1,200", "25%", "$1,000") reads as that number; any other text
-    // stays text — "2023-01" is not 2023, "Tokyo, Japan" is not 0, and a code ("007", a 20-digit ID)
-    // is not the number it spells. An empty string is 0; a text of spaces is text.
-    if (typeof cell === "string") return readText(cell, position);
-
-    // Handle new cell format {v, f}; a cell without `v` holds nothing.
-    if (isObj(cell)) {
-      const value = "v" in cell ? cell.v : undefined;
-      // If value is a string starting with "=", it's a formula
-      if (typeof value === "string" && value.startsWith("=")) {
-        // Only evaluatable when we know the cell's position (for recursion +
-        // circular tracking); otherwise treat as 0.
-        return position ? resolveFormulaCell(value, position) : 0;
-      }
-      // The walk copies a plain `v` into the grid as it is, so it is read by the same rules here: a
-      // cell the formula reaches before the walk does reads as it will after ("5%" as 0.05, null as 0).
-      return getRawValue(value, position);
-    }
-
-    // Try to parse cell as number, but preserve strings
-    const num = parseFloat(cell);
-    return isNaN(num) ? cell : num;
-  };
+  const getRawValue = (cell: Parameters<typeof rawValueOf>[1], position?: CellPosition): CellValue => rawValueOf(rawReading, cell, position);
 
   // Resolve a possibly cross-sheet reference to the grid it reads from. Another sheet is opened in
   // the same calculation (once) and read cell by cell; null means the named sheet does not exist — the

@@ -230,256 +230,263 @@ function readStoredCells(resolved: ResolvedSheetRef): (string | number)[] | null
   return values.every(isIndexableCell) ? values : null;
 }
 
-/** The range reads a formula's context offers, over the sheet `sources` describes. */
-export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, evaluateKeepingBlanks, readsAreTraced, undoneProbes }: RangeReadingSources) {
-  // The cells of a table a call answers where a range is read (`SUM(SORT(A1:A9))`), kept as a
-  // range's would be: the numeric read keeps only numbers.
-  const calledRangeValues = (call: string, rangeOptions: RangeReadOptions): CellValue[] => calledRangeCells(cellsOf(evaluateKeepingBlanks(call)), rangeOptions);
+/** Reads of one kind kept between calls (keptRangeReads.ts). */
+type KeptReads<T> = (key: string, target: RangeToRead, read: () => T) => T;
 
-  const formulaCellsOf = (range: string): CellPlace[] => {
-    const resolved = resolveSheetData(range);
-    const area = resolved ? rangeOrCellArea(resolved.ref) : null;
-    const sourceRows = sourceSheetOf(range);
-    if (!area || !sourceRows) return [];
-    return areaCellsInGrid(area, reachOf(sourceRows)).filter(({ row, col }) => isFormulaSource(sourceRows[row]?.[col]));
+/** What the area reads share: the sheet's sources, and the reads kept between calls. */
+interface AreaReading {
+  sources: RangeReadingSources;
+  keptAreaReads: KeptReads<AreaRead>;
+}
+
+// The cells of a table a call answers where a range is read (`SUM(SORT(A1:A9))`), kept as a
+// range's would be: the numeric read keeps only numbers.
+const calledRangeValues = ({ evaluateKeepingBlanks }: RangeReadingSources, call: string, rangeOptions: RangeReadOptions): CellValue[] =>
+  calledRangeCells(cellsOf(evaluateKeepingBlanks(call)), rangeOptions);
+
+function formulaCellsOf({ resolveSheetData, sourceSheetOf }: RangeReadingSources, range: string): CellPlace[] {
+  const resolved = resolveSheetData(range);
+  const area = resolved ? rangeOrCellArea(resolved.ref) : null;
+  const sourceRows = sourceSheetOf(range);
+  if (!area || !sourceRows) return [];
+  return areaCellsInGrid(area, reachOf(sourceRows)).filter(({ row, col }) => isFormulaSource(sourceRows[row]?.[col]));
+}
+
+function collectRangeValues({ sources, keptAreaReads }: AreaReading, range: string, rangeOptions: RangeReadOptions): CellValue[] {
+  if (answersTable(range)) return calledRangeValues(sources, range, rangeOptions);
+  const resolved = sources.resolveSheetData(range);
+  if (!resolved) throw invalidRefError(range);
+  const { sheetData, ref: rangeRef, read, sheet: owner } = resolved;
+
+  const area = rangeOrCellArea(rangeRef);
+  if (!area) return [];
+  ensureSpillsCovering(owner, area);
+
+  const source = { sheetData, read, sourceRows: sources.sourceSheetOf(range) };
+  const { values, emptyText } = keptAreaReads(readKindKey(range, rangeOptions), rangeToRead(range, owner, area), () => areaRead(area, source, rangeOptions));
+  emptyText.forEach((place) => rangeOptions.emptyText?.push(place));
+  return values;
+}
+
+// The numeric read, a call's blank elements left out rather than read as 0 (COUNT).
+const getRangeNumbersKeepingBlanks = (reading: AreaReading, range: string): CellValue[] =>
+  answersTable(range)
+    ? cellsOf(reading.sources.evaluateKeepingBlanks(range)).filter((value) => value !== "" && isRangeNumber(value))
+    : collectRangeValues(reading, range, { numericOnly: true });
+
+// The table a call answers, one value as a 1×1 table, its blank elements kept.
+function getCalledTableKeepingBlanks({ evaluateKeepingBlanks }: RangeReadingSources, call: string): CellValue[][] {
+  const value = evaluateKeepingBlanks(call);
+  return isCellArray(value) ? value : [[value]];
+}
+
+// The blank-keeping read, with where a formula's empty text stands: a criteria tells it from a blank.
+function getCriteriaRangeCells(reading: AreaReading, range: string): CriteriaCells {
+  if (answersTable(range)) return calledCriteriaCells(cellsOf(reading.sources.evaluateKeepingBlanks(range)));
+  const emptyText: number[] = [];
+  const values = collectRangeValues(reading, range, { numericOnly: false, keepBlanks: true, emptyText });
+  return { values, emptyText: new Set(emptyText) };
+}
+
+// The cells of a range that hold something — a value or a formula, even one answering "" —
+// which is what COUNTA counts. It reads the cells as written: in the calculated grid a
+// formula that answered "" already looks blank.
+// A spilled cell holds a value, so it is filled too.
+function countFilledCells({ resolveSheetData, sourceSheetOf }: RangeReadingSources, range: string): number {
+  const resolved = resolveSheetData(range);
+  if (!resolved) throw invalidRefError(range);
+  const area = rangeOrCellArea(resolved.ref);
+  if (!area) return 0;
+  const source = sourceSheetOf(range);
+  if (!source) return 0;
+  ensureSpillsCovering(resolved.sheet, area);
+  return areaCellsInGrid(area, unitedReach(resolved.sheetData, source)).filter(({ row, col }) => {
+    const cell = source[row]?.[col];
+    return (cell !== undefined && !isEmptyCell(cell)) || resolved.sheet.isSpilled(row, col);
+  }).length;
+}
+
+/** A reference reaching past the sheet, read without listing its blank cells there: each cell inside
+ *  the sheet (as written or as calculated) as `getRangeValuesKeepingBlanks` reads it, at its place in
+ *  reading order. Null for a range inside the sheet, or anything that is not a reference to a sheet
+ *  that exists, which the blank-keeping read takes as it always has. */
+function getSparseRangeValues(sources: RangeReadingSources, keptSparseReads: KeptReads<SparseGrid | null>, range: string): SparseGrid | null {
+  if (answersTable(range)) return null;
+  const resolved = sources.resolveSheetData(range);
+  const area = resolved ? rangeOrCellArea(resolved.ref) : null;
+  if (!resolved || !area) return null;
+  ensureSpillsCovering(resolved.sheet, area);
+  const source = { sheetData: resolved.sheetData, read: resolved.read, sourceRows: sources.sourceSheetOf(range) };
+  return keptSparseReads(range, rangeToRead(range, resolved.sheet, area), () => sparseReadPastGrid(area, source));
+}
+
+/** Whether the cell at each place of a range (row and column within it) reads as blank and reading
+ *  it calculates nothing: it lies past the sheet as written and as calculated, and no table still to
+ *  be calculated could spill there. Asked of the sheet as it stands at each call. Null for anything
+ *  that is not a reference to a sheet that exists. */
+function blankPastSheet({ resolveSheetData, sourceSheetOf }: RangeReadingSources, range: string): ((row: number, col: number) => boolean) | null {
+  if (answersTable(range)) return null;
+  const resolved = resolveSheetData(range);
+  const area = resolved ? rangeOrCellArea(resolved.ref) : null;
+  if (!resolved || !area) return null;
+  const sourceRows = sourceSheetOf(range) ?? [];
+  return (rowWithin, colWithin) => {
+    const [row, col] = [area.firstRow + rowWithin, area.firstCol + colWithin];
+    const reach = unitedReach(resolved.sheetData, sourceRows);
+    return (row >= reach.rows || col >= reach.rowLength(row)) && !resolved.sheet.spillsPendingReaching(row, col);
   };
-  const keeper = keptRangeReads({ readsAreTraced, undoneProbes, formulaCellsOf });
-  const keptAreaReads = keeper<AreaRead>(({ values, emptyText }) => ({ values: [...values], emptyText: [...emptyText] }));
-  const keptSparseReads = keeper<SparseGrid | null>((grid) => grid && copiedSparseGrid(grid));
+}
 
-  const collectRangeValues = (range: string, rangeOptions: RangeReadOptions): CellValue[] => {
-    if (answersTable(range)) return calledRangeValues(range, rangeOptions);
-    const resolved = resolveSheetData(range);
-    if (!resolved) throw invalidRefError(range);
-    const { sheetData, ref: rangeRef, read, sheet: owner } = resolved;
-
-    const area = rangeOrCellArea(rangeRef);
-    if (!area) return [];
-    ensureSpillsCovering(owner, area);
-
-    const source = { sheetData, read, sourceRows: sourceSheetOf(range) };
-    const { values, emptyText } = keptAreaReads(readKindKey(range, rangeOptions), rangeToRead(range, owner, area), () => areaRead(area, source, rangeOptions));
-    emptyText.forEach((place) => rangeOptions.emptyText?.push(place));
-    return values;
-  };
-
-  // Helper to get numeric-only range values (legacy behavior)
-  const getRangeValues = (range: string): CellValue[] => collectRangeValues(range, { numericOnly: true });
-
-  // The numeric read, a call's blank elements left out rather than read as 0 (COUNT).
-  const getRangeNumbersKeepingBlanks = (range: string): CellValue[] =>
-    answersTable(range) ? cellsOf(evaluateKeepingBlanks(range)).filter((value) => value !== "" && isRangeNumber(value)) : getRangeValues(range);
-
-  // The table a call answers, one value as a 1×1 table, its blank elements kept.
-  const getCalledTableKeepingBlanks = (call: string): CellValue[][] => {
-    const value = evaluateKeepingBlanks(call);
+/** A reference's cells row by row, a blank one as "", or the table a call answers (one value as a
+ *  1×1 table). A reference to a sheet that does not exist is #REF!. */
+function getRangeGrid(reading: AreaReading, range: string): CellValue[][] {
+  if (!isSoleReference(range)) {
+    const value = reading.sources.evaluateValue(range);
     return isCellArray(value) ? value : [[value]];
-  };
+  }
+  const resolved = reading.sources.resolveSheetData(range);
+  const area = resolved ? rangeOrCellArea(resolved.ref) : null;
+  if (!area) throw invalidRefError(range);
+  return rowsOfWidth(collectRangeValues(reading, range, { numericOnly: false, keepBlanks: true }), area.lastCol - area.firstCol + 1);
+}
 
-  // Helper to get raw range values including text
-  const getRangeValuesRaw = (range: string): CellValue[] => collectRangeValues(range, { numericOnly: false });
-
-  // Every cell, with a blank one as "" — the raw read gives a blank 0, which a
-  // criteria or a pairing cannot tell from a stored 0.
-  const getRangeValuesKeepingBlanks = (range: string): CellValue[] => collectRangeValues(range, { numericOnly: false, keepBlanks: true });
-
-  // The blank-keeping read, with where a formula's empty text stands: a criteria tells it from a blank.
-  const getCriteriaRangeCells = (range: string): CriteriaCells => {
-    if (answersTable(range)) return calledCriteriaCells(cellsOf(evaluateKeepingBlanks(range)));
-    const emptyText: number[] = [];
-    const values = collectRangeValues(range, { numericOnly: false, keepBlanks: true, emptyText });
-    return { values, emptyText: new Set(emptyText) };
-  };
-
-  // The cells that are not blank, in reading order: an aggregate skips a blank cell anyway.
-  const getFilledRangeValues = (range: string): CellValue[] => collectRangeValues(range, { numericOnly: false, skipBlanks: true });
-
-  // The cells of a range that hold something — a value or a formula, even one answering "" —
-  // which is what COUNTA counts. It reads the cells as written: in the calculated grid a
-  // formula that answered "" already looks blank.
-  // A spilled cell holds a value, so it is filled too.
-  const countFilledCells = (range: string): number => {
-    const resolved = resolveSheetData(range);
-    if (!resolved) throw invalidRefError(range);
-    const area = rangeOrCellArea(resolved.ref);
-    if (!area) return 0;
-    const source = sourceSheetOf(range);
-    if (!source) return 0;
-    ensureSpillsCovering(resolved.sheet, area);
-    return areaCellsInGrid(area, unitedReach(resolved.sheetData, source)).filter(({ row, col }) => {
-      const cell = source[row]?.[col];
-      return (cell !== undefined && !isEmptyCell(cell)) || resolved.sheet.isSpilled(row, col);
-    }).length;
-  };
-
-  /** A reference reaching past the sheet, read without listing its blank cells there: each cell inside
-   *  the sheet (as written or as calculated) as `getRangeValuesKeepingBlanks` reads it, at its place in
-   *  reading order. Null for a range inside the sheet, or anything that is not a reference to a sheet
-   *  that exists, which the blank-keeping read takes as it always has. */
-  const getSparseRangeValues = (range: string): SparseGrid | null => {
-    if (answersTable(range)) return null;
-    const resolved = resolveSheetData(range);
+/** The first row (1-based) of the tall ranges past every sheet they lie on, or null when a range
+ *  names no sheet or a table still to be calculated could spill into it. */
+function firstRowPastSheets(sources: RangeReadingSources, { ranges, firstRow }: TallRanges): number | null {
+  const pastRows = ranges.map((range) => {
+    const resolved = sources.resolveSheetData(range);
     const area = resolved ? rangeOrCellArea(resolved.ref) : null;
-    if (!resolved || !area) return null;
-    ensureSpillsCovering(resolved.sheet, area);
-    const source = { sheetData: resolved.sheetData, read: resolved.read, sourceRows: sourceSheetOf(range) };
-    return keptSparseReads(range, rangeToRead(range, resolved.sheet, area), () => sparseReadPastGrid(area, source));
-  };
+    if (!resolved || !area || resolved.sheet.spillsPendingReaching(area.lastRow, area.lastCol)) return null;
+    return Math.max(unitedReach(resolved.sheetData, sources.sourceSheetOf(range) ?? []).rows + 1, firstRow);
+  });
+  if (!pastRows.every((row): row is number => row !== null)) return null;
+  const pastRow = Math.max(...pastRows);
+  return ranges.every((range) => rowBlankPastSheet(sources, range, pastRow - firstRow)) ? pastRow : null;
+}
 
-  /** Whether the cell at each place of a range (row and column within it) reads as blank and reading
-   *  it calculates nothing: it lies past the sheet as written and as calculated, and no table still to
-   *  be calculated could spill there. Asked of the sheet as it stands at each call. Null for anything
-   *  that is not a reference to a sheet that exists. */
-  const blankPastSheet = (range: string): ((row: number, col: number) => boolean) | null => {
-    if (answersTable(range)) return null;
-    const resolved = resolveSheetData(range);
-    const area = resolved ? rangeOrCellArea(resolved.ref) : null;
-    if (!resolved || !area) return null;
-    const sourceRows = sourceSheetOf(range) ?? [];
-    return (rowWithin, colWithin) => {
-      const [row, col] = [area.firstRow + rowWithin, area.firstCol + colWithin];
-      const reach = unitedReach(resolved.sheetData, sourceRows);
-      return (row >= reach.rows || col >= reach.rowLength(row)) && !resolved.sheet.spillsPendingReaching(row, col);
-    };
-  };
+/** Whether every cell of one row of a range (counted within it) is blank past the sheet. */
+function rowBlankPastSheet(sources: RangeReadingSources, range: string, rowWithin: number): boolean {
+  const blankAt = blankPastSheet(sources, range);
+  const bounds = parseRangeBounds(range);
+  if (!blankAt || !bounds) return false;
+  return Array.from({ length: Math.abs(bounds.endCol - bounds.startCol) + 1 }, (_, col) => col).every((col) => blankAt(rowWithin, col));
+}
 
-  /** A reference's cells row by row, a blank one as "", or the table a call answers (one value as a
-   *  1×1 table). A reference to a sheet that does not exist is #REF!. */
-  const getRangeGrid = (range: string): CellValue[][] => {
-    if (!isSoleReference(range)) {
-      const value = evaluateValue(range);
-      return isCellArray(value) ? value : [[value]];
-    }
-    const resolved = resolveSheetData(range);
-    const area = resolved ? rangeOrCellArea(resolved.ref) : null;
-    if (!area) throw invalidRefError(range);
-    return rowsOfWidth(collectRangeValues(range, { numericOnly: false, keepBlanks: true }), area.lastCol - area.firstCol + 1);
-  };
+/** The table an expression answers — a lone range as a table argument reads it, a blank cell as 0 — or
+ *  null when evaluating it fails. */
+function tableOrNull(reading: AreaReading, expression: string): CellValue[][] | null {
+  try {
+    return isSoleRangeReference(expression)
+      ? rowsOfRange(expression, (range) => collectRangeValues(reading, range, { numericOnly: false }))
+      : getRangeGrid(reading, expression);
+  } catch (failure) {
+    if (isFormulaError(failure)) return null;
+    throw failure;
+  }
+}
 
-  /** The first row (1-based) of the tall ranges past every sheet they lie on, or null when a range
-   *  names no sheet or a table still to be calculated could spill into it. */
-  const firstRowPastSheets = ({ ranges, firstRow }: TallRanges): number | null => {
-    const pastRows = ranges.map((range) => {
-      const resolved = resolveSheetData(range);
-      const area = resolved ? rangeOrCellArea(resolved.ref) : null;
-      if (!resolved || !area || resolved.sheet.spillsPendingReaching(area.lastRow, area.lastCol)) return null;
-      return Math.max(unitedReach(resolved.sheetData, sourceSheetOf(range) ?? []).rows + 1, firstRow);
-    });
-    if (!pastRows.every((row): row is number => row !== null)) return null;
-    const pastRow = Math.max(...pastRows);
-    return ranges.every((range) => rowBlankPastSheet(range, pastRow - firstRow)) ? pastRow : null;
-  };
+/** An expression over tall ranges reaching past the sheet that answers row by row (rowLocalExpression.ts),
+ *  as a sparse read: evaluated over its ranges cut two rows past the sheet, the rows above kept and the
+ *  first past the sheet standing, column by column, for every row below. Two rows, so that an answer
+ *  read from no tall range (a single value) is never taken for one row of the ranges. Null for any
+ *  other expression.
+ *  The cut reads the cells above it in the order the whole read would, calculating, tracing and closing
+ *  loops alike; the rows below hold no formula, no spilled cell and no pending table, so reading them
+ *  would do nothing. A formula calculated on the way may still spill below the cut, so the sheet must
+ *  end where it did once the cut is read. */
+function getRowLocalExpression(reading: AreaReading, expression: string): SparseGrid | null {
+  const tall = rowLocalTallRanges(expression);
+  const pastRow = tall ? firstRowPastSheets(reading.sources, tall) : null;
+  if (!tall || pastRow === null || pastRow + 1 >= tall.lastRow) return null;
+  const keptRows = pastRow - tall.firstRow;
+  const table = tableOrNull(reading, tall.cutAt(pastRow + 1));
+  if (firstRowPastSheets(reading.sources, tall) !== pastRow) return null;
+  const columns = table?.[0]?.length ?? 0;
+  if (!table || table.length !== keptRows + 2 || !table.every((row) => row.length === columns)) return null;
+  const values = table.slice(0, keptRows).flat();
+  const size = (tall.lastRow - tall.firstRow + 1) * columns;
+  return { size, columns, places: values.map((_value, place) => place), values, fillers: table[keptRows] };
+}
 
-  /** Whether every cell of one row of a range (counted within it) is blank past the sheet. */
-  const rowBlankPastSheet = (range: string, rowWithin: number): boolean => {
-    const blankAt = blankPastSheet(range);
-    const bounds = parseRangeBounds(range);
-    if (!blankAt || !bounds) return false;
-    return Array.from({ length: Math.abs(bounds.endCol - bounds.startCol) + 1 }, (_, col) => col).every((col) => blankAt(rowWithin, col));
-  };
+function valueOnlyEntryOf(sourceSheetOf: RangeReadingSources["sourceSheetOf"], range: string, resolved: ResolvedSheetRef): ValueOnlyEntry | null {
+  const area = rangeOrCellArea(resolved.ref);
+  const sourceRows = sourceSheetOf(range);
+  if (!area || !sourceRows || !isAreaInGrid(area, reachOf(resolved.sheetData))) return null;
+  const coords = areaCells(area);
+  const sourceAt = ({ row, col }: CellCoordinates): unknown => sourceRows[row]?.[col];
+  if (!coords.every((coord) => isStoredValueSource(sourceAt(coord)) || isFormulaSource(sourceAt(coord)))) return null;
+  const corner = coords.reduce((far, { row, col }) => ({ row: Math.max(far.row, row), col: Math.max(far.col, col) }), { row: -1, col: -1 });
+  return { corner, formulaCells: coords.filter((coord) => isFormulaSource(sourceAt(coord))) };
+}
 
-  /** The table an expression answers — a lone range as a table argument reads it, a blank cell as 0 — or
-   *  null when evaluating it fails. */
-  const tableOrNull = (expression: string): CellValue[][] | null => {
-    try {
-      return isSoleRangeReference(expression) ? rowsOfRange(expression, getRangeValuesRaw) : getRangeGrid(expression);
-    } catch (failure) {
-      if (isFormulaError(failure)) return null;
-      throw failure;
-    }
-  };
+/** Whether the latest read still stands: made since the last undone probe, or of no formula. */
+const isReadCurrent = (undoneProbes: () => number, entry: ValueOnlyEntry): entry is ValueOnlyEntry & { read: ValueOnlyRead } =>
+  entry.read !== undefined && (entry.formulaCells.length === 0 || entry.read.undone === undoneProbes());
 
-  /** An expression over tall ranges reaching past the sheet that answers row by row (rowLocalExpression.ts),
-   *  as a sparse read: evaluated over its ranges cut two rows past the sheet, the rows above kept and the
-   *  first past the sheet standing, column by column, for every row below. Two rows, so that an answer
-   *  read from no tall range (a single value) is never taken for one row of the ranges. Null for any
-   *  other expression.
-   *  The cut reads the cells above it in the order the whole read would, calculating, tracing and closing
-   *  loops alike; the rows below hold no formula, no spilled cell and no pending table, so reading them
-   *  would do nothing. A formula calculated on the way may still spill below the cut, so the sheet must
-   *  end where it did once the cut is read. */
-  const getRowLocalExpression = (expression: string): SparseGrid | null => {
-    const tall = rowLocalTallRanges(expression);
-    const pastRow = tall ? firstRowPastSheets(tall) : null;
-    if (!tall || pastRow === null || pastRow + 1 >= tall.lastRow) return null;
-    const keptRows = pastRow - tall.firstRow;
-    const table = tableOrNull(tall.cutAt(pastRow + 1));
-    if (firstRowPastSheets(tall) !== pastRow) return null;
-    const columns = table?.[0]?.length ?? 0;
-    if (!table || table.length !== keptRows + 2 || !table.every((row) => row.length === columns)) return null;
-    const values = table.slice(0, keptRows).flat();
-    const size = (tall.lastRow - tall.firstRow + 1) * columns;
-    return { size, columns, places: values.map((_value, place) => place), values, fillers: table[keptRows] };
-  };
+/** Whether reading the entry's formula cells would calculate nothing and note no read. A formula
+ *  stays answered until an undone probe takes it back, so a current read's cells need no check. */
+function readsCalculateNothing({ readsAreTraced, undoneProbes }: RangeReadingSources, entry: ValueOnlyEntry, sheet: OpenSheet): boolean {
+  if (entry.formulaCells.length === 0) return true;
+  if (readsAreTraced()) return false;
+  return isReadCurrent(undoneProbes, entry) || entry.formulaCells.every(({ row, col }) => sheet.isCalculated(row, col));
+}
 
-  // A range's cells as written are fixed for the calculation, so whether they are all stored values
-  // or formulas is decided once per reference text. They are read only when reading them would
-  // calculate nothing: no table could still spill into the range, and every formula there is
-  // answered. A formula's answer changes after that only when an undone probe takes it back.
+/** The entry's read, made again when an undone probe may have changed its cells; undefined when
+ *  reading them now would calculate something. */
+function currentRead(sources: RangeReadingSources, entry: ValueOnlyEntry, resolved: ResolvedSheetRef): ValueOnlyRead | undefined {
+  if (!readsCalculateNothing(sources, entry, resolved.sheet)) return undefined;
+  if (!isReadCurrent(sources.undoneProbes, entry)) entry.read = { cells: readStoredCells(resolved), undone: sources.undoneProbes() };
+  return entry.read;
+}
+
+// A range's cells as written are fixed for the calculation, so whether they are all stored values
+// or formulas is decided once per reference text. They are read only when reading them would
+// calculate nothing: no table could still spill into the range, and every formula there is
+// answered. A formula's answer changes after that only when an undone probe takes it back.
+function valueOnlyRange(sources: RangeReadingSources, valueOnlyEntries: Map<string, ValueOnlyEntry | null>, range: string): ValueOnlyRange | null {
+  if (!isSoleReference(range) || answersTable(range)) return null;
+  const resolved = sources.resolveSheetData(range);
+  if (!resolved) return null;
+  if (!valueOnlyEntries.has(range)) valueOnlyEntries.set(range, valueOnlyEntryOf(sources.sourceSheetOf, range, resolved));
+  const entry = valueOnlyEntries.get(range);
+  if (!entry || resolved.sheet.spillsPendingReaching(entry.corner.row, entry.corner.col)) return null;
+  const read = currentRead(sources, entry, resolved);
+  const cells = read?.cells;
+  if (!read || !cells) return null;
+  return {
+    values: cells,
+    index: (read.index ??= builtOnSecondUse(() => exactMatchIndex(cells), SCANNING_LOOKUP)),
+    criteria: (read.criteria ??= builtOnSecondUse(() => criteriaIndex(cells), SCANNING_CRITERIA)),
+    order: () => (read.order ??= criteriaOrderIndex(cells)),
+  };
+}
+
+/** The range reads a formula's context offers, over the sheet `sources` describes. */
+export function rangeReaders(sources: RangeReadingSources) {
+  const { readsAreTraced, undoneProbes } = sources;
+  const keeper = keptRangeReads({ readsAreTraced, undoneProbes, formulaCellsOf: (range) => formulaCellsOf(sources, range) });
+  const reading: AreaReading = { sources, keptAreaReads: keeper<AreaRead>(({ values, emptyText }) => ({ values: [...values], emptyText: [...emptyText] })) };
+  const keptSparseReads = keeper<SparseGrid | null>((grid) => grid && copiedSparseGrid(grid));
   const valueOnlyEntries = new Map<string, ValueOnlyEntry | null>();
 
-  const valueOnlyEntryOf = (range: string, resolved: ResolvedSheetRef): ValueOnlyEntry | null => {
-    const area = rangeOrCellArea(resolved.ref);
-    const sourceRows = sourceSheetOf(range);
-    if (!area || !sourceRows || !isAreaInGrid(area, reachOf(resolved.sheetData))) return null;
-    const coords = areaCells(area);
-    const sourceAt = ({ row, col }: CellCoordinates): unknown => sourceRows[row]?.[col];
-    if (!coords.every((coord) => isStoredValueSource(sourceAt(coord)) || isFormulaSource(sourceAt(coord)))) return null;
-    const corner = coords.reduce((far, { row, col }) => ({ row: Math.max(far.row, row), col: Math.max(far.col, col) }), { row: -1, col: -1 });
-    return { corner, formulaCells: coords.filter((coord) => isFormulaSource(sourceAt(coord))) };
-  };
-
-  /** Whether the latest read still stands: made since the last undone probe, or of no formula. */
-  const isReadCurrent = (entry: ValueOnlyEntry): entry is ValueOnlyEntry & { read: ValueOnlyRead } =>
-    entry.read !== undefined && (entry.formulaCells.length === 0 || entry.read.undone === undoneProbes());
-
-  /** Whether reading the entry's formula cells would calculate nothing and note no read. A formula
-   *  stays answered until an undone probe takes it back, so a current read's cells need no check. */
-  const readsCalculateNothing = (entry: ValueOnlyEntry, sheet: OpenSheet): boolean => {
-    if (entry.formulaCells.length === 0) return true;
-    if (readsAreTraced()) return false;
-    return isReadCurrent(entry) || entry.formulaCells.every(({ row, col }) => sheet.isCalculated(row, col));
-  };
-
-  /** The entry's read, made again when an undone probe may have changed its cells; undefined when
-   *  reading them now would calculate something. */
-  const currentRead = (entry: ValueOnlyEntry, resolved: ResolvedSheetRef): ValueOnlyRead | undefined => {
-    if (!readsCalculateNothing(entry, resolved.sheet)) return undefined;
-    if (!isReadCurrent(entry)) entry.read = { cells: readStoredCells(resolved), undone: undoneProbes() };
-    return entry.read;
-  };
-
-  const valueOnlyRange = (range: string): ValueOnlyRange | null => {
-    if (!isSoleReference(range) || answersTable(range)) return null;
-    const resolved = resolveSheetData(range);
-    if (!resolved) return null;
-    if (!valueOnlyEntries.has(range)) valueOnlyEntries.set(range, valueOnlyEntryOf(range, resolved));
-    const entry = valueOnlyEntries.get(range);
-    if (!entry || resolved.sheet.spillsPendingReaching(entry.corner.row, entry.corner.col)) return null;
-    const read = currentRead(entry, resolved);
-    const cells = read?.cells;
-    if (!read || !cells) return null;
-    return {
-      values: cells,
-      index: (read.index ??= builtOnSecondUse(() => exactMatchIndex(cells), SCANNING_LOOKUP)),
-      criteria: (read.criteria ??= builtOnSecondUse(() => criteriaIndex(cells), SCANNING_CRITERIA)),
-      order: () => (read.order ??= criteriaOrderIndex(cells)),
-    };
-  };
-
   return {
-    getRangeValues,
-    getRangeNumbersKeepingBlanks,
-    getCalledTableKeepingBlanks,
-    getRangeValuesRaw,
-    getRangeValuesKeepingBlanks,
-    getCriteriaRangeCells,
-    getFilledRangeValues,
-    getSparseRangeValues,
-    blankPastSheet,
-    countFilledCells,
-    getRangeGrid,
-    getRowLocalExpression,
-    valueOnlyRange,
+    // Helper to get numeric-only range values (legacy behavior)
+    getRangeValues: (range: string): CellValue[] => collectRangeValues(reading, range, { numericOnly: true }),
+    getRangeNumbersKeepingBlanks: (range: string): CellValue[] => getRangeNumbersKeepingBlanks(reading, range),
+    getCalledTableKeepingBlanks: (call: string): CellValue[][] => getCalledTableKeepingBlanks(sources, call),
+    // Helper to get raw range values including text
+    getRangeValuesRaw: (range: string): CellValue[] => collectRangeValues(reading, range, { numericOnly: false }),
+    // Every cell, with a blank one as "" — the raw read gives a blank 0, which a
+    // criteria or a pairing cannot tell from a stored 0.
+    getRangeValuesKeepingBlanks: (range: string): CellValue[] => collectRangeValues(reading, range, { numericOnly: false, keepBlanks: true }),
+    getCriteriaRangeCells: (range: string): CriteriaCells => getCriteriaRangeCells(reading, range),
+    // The cells that are not blank, in reading order: an aggregate skips a blank cell anyway.
+    getFilledRangeValues: (range: string): CellValue[] => collectRangeValues(reading, range, { numericOnly: false, skipBlanks: true }),
+    getSparseRangeValues: (range: string): SparseGrid | null => getSparseRangeValues(sources, keptSparseReads, range),
+    blankPastSheet: (range: string): ((row: number, col: number) => boolean) | null => blankPastSheet(sources, range),
+    countFilledCells: (range: string): number => countFilledCells(sources, range),
+    getRangeGrid: (range: string): CellValue[][] => getRangeGrid(reading, range),
+    getRowLocalExpression: (expression: string): SparseGrid | null => getRowLocalExpression(reading, expression),
+    valueOnlyRange: (range: string): ValueOnlyRange | null => valueOnlyRange(sources, valueOnlyEntries, range),
   };
 }

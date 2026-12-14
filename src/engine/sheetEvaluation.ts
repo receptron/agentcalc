@@ -50,79 +50,42 @@ interface EvaluationSources {
   pivotTableAt: (ref: string) => PivotFound | null;
 }
 
-/** How a formula of the opened sheet `sources` describes is evaluated. */
-export function sheetEvaluation(sources: EvaluationSources) {
-  const {
-    data,
-    spilledCells,
-    sheetName,
-    sheetNames,
-    preferDDMMYYYY,
-    monthFirstDates,
-    trace,
-    journal,
-    cellsBeingCalculated,
-    sparklines,
-    resolveSheetData,
-    sourceSheetOf,
-    getCellValue,
-    isCellEmpty,
-    cellFormula,
-    cellFormat,
-    writtenCellAt,
-    shownFormatAt,
-    extentOf,
-    sheetExtentOf,
-    spillAreaOf,
-    rowHiding,
-    nameScope,
-    pivotTableAt,
-  } = sources;
+type RangeReaders = ReturnType<typeof rangeReaders>;
 
-  const {
-    getRangeValues,
-    getRangeNumbersKeepingBlanks,
-    getCalledTableKeepingBlanks,
-    getRangeValuesRaw,
-    getRangeValuesKeepingBlanks,
-    getCriteriaRangeCells,
-    getFilledRangeValues,
-    getSparseRangeValues,
-    getRowLocalExpression,
-    blankPastSheet,
-    countFilledCells,
-    getRangeGrid,
-    valueOnlyRange,
-  } = rangeReaders({
-    resolveSheetData,
-    sourceSheetOf,
-    evaluateValue: (formula) => evaluateValue(formula),
-    evaluateKeepingBlanks: (formula) => evaluateKeepingBlanks(formula),
-    readsAreTraced: () => trace.recording,
-    undoneProbes: journal.undoneProbes,
-  });
+/** The evaluations a formula's context hands back to the evaluator, for the formulas it meets inside. */
+interface Evaluations {
+  evaluateFormula: (formula: string) => CellValue;
+  evaluateValue: (formula: string) => FormulaValue;
+  evaluateTable: (formula: string) => FormulaValue;
+  evaluateTableKeepingBlanks: (formula: string) => FormulaValue;
+  evaluateKeepingBlanks: (formula: string) => FormulaValue;
+}
 
-  // What a formula is evaluated against; see EvaluatorContext.
-  const evaluationContext = (): EvaluatorContext => ({
+// What a formula is evaluated against; see EvaluatorContext.
+function evaluationContextOf(sources: EvaluationSources, readers: RangeReaders, evaluations: Evaluations): EvaluatorContext {
+  const { getCellValue, preferDDMMYYYY, monthFirstDates, isCellEmpty, cellsBeingCalculated, sheetName, cellFormula, writtenCellAt } = sources;
+  const { cellFormat, shownFormatAt, sheetNames, extentOf, sheetExtentOf, spillAreaOf, rowHiding, pivotTableAt, sparklines, nameScope } = sources;
+  const { evaluateFormula, evaluateValue, evaluateTable, evaluateTableKeepingBlanks, evaluateKeepingBlanks } = evaluations;
+  return {
     getCellValue,
-    getRangeValues,
-    getRangeValuesRaw,
-    getRangeValuesKeepingBlanks,
-    getCriteriaRangeCells,
-    getFilledRangeValues,
-    getSparseRangeValues,
-    getRowLocalExpression,
-    blankPastSheet,
-    countFilledCells,
+    getRangeValues: readers.getRangeValues,
+    getRangeValuesRaw: readers.getRangeValuesRaw,
+    getRangeValuesKeepingBlanks: readers.getRangeValuesKeepingBlanks,
+    getCriteriaRangeCells: readers.getCriteriaRangeCells,
+    getFilledRangeValues: readers.getFilledRangeValues,
+    getSparseRangeValues: readers.getSparseRangeValues,
+    getRowLocalExpression: readers.getRowLocalExpression,
+    blankPastSheet: readers.blankPastSheet,
+    countFilledCells: readers.countFilledCells,
     evaluateFormula,
     evaluateValue,
     evaluateTable,
     evaluateTableKeepingBlanks,
     evaluateKeepingBlanks,
-    getCalledTableKeepingBlanks,
-    getRangeNumbersKeepingBlanks,
-    getRangeGrid,
-    valueOnlyRange,
+    getCalledTableKeepingBlanks: readers.getCalledTableKeepingBlanks,
+    getRangeNumbersKeepingBlanks: readers.getRangeNumbersKeepingBlanks,
+    getRangeGrid: readers.getRangeGrid,
+    valueOnlyRange: readers.valueOnlyRange,
     preferDDMMYYYY,
     monthFirstDates,
     isCellEmpty,
@@ -140,7 +103,29 @@ export function sheetEvaluation(sources: EvaluationSources) {
     pivotTableAt,
     drawSparkline: (chart) => sparklines.draw(cellsBeingCalculated.at(-1), chart),
     definedNames: nameScope ?? undefined,
+  };
+}
+
+// The cells holding something a table would have to spill over: written ones, and spilled ones.
+const takenCells = ({ data, spilledCells }: EvaluationSources): CellCoordinates[] => [
+  ...data.flatMap((cells, row) => cells.flatMap((cell, col) => (isEmptyCell(cell) ? [] : [{ row, col }]))),
+  ...Array.from(spilledCells.values(), ({ row, col }) => ({ row, col })),
+];
+
+/** How a formula of the opened sheet `sources` describes is evaluated. */
+export function sheetEvaluation(sources: EvaluationSources) {
+  const { trace, journal } = sources;
+  const readers = rangeReaders({
+    resolveSheetData: sources.resolveSheetData,
+    sourceSheetOf: sources.sourceSheetOf,
+    evaluateValue: (formula) => evaluateValue(formula),
+    evaluateKeepingBlanks: (formula) => evaluateKeepingBlanks(formula),
+    readsAreTraced: () => trace.recording,
+    undoneProbes: journal.undoneProbes,
   });
+
+  const evaluationContext = (): EvaluatorContext =>
+    evaluationContextOf(sources, readers, { evaluateFormula, evaluateValue, evaluateTable, evaluateTableKeepingBlanks, evaluateKeepingBlanks });
 
   // Evaluate a formula with context: its value, a table included, and where one value is needed,
   // the one a table stands for (scalarOf).
@@ -148,12 +133,6 @@ export function sheetEvaluation(sources: EvaluationSources) {
   const evaluateTable = (formula: string): FormulaValue => evaluateFormulaFn(formula, { ...evaluationContext(), keepsOneCellTable: true });
   const evaluateKeepingBlanks = (formula: string): FormulaValue => evaluateKeepingBlanksFn(formula, evaluationContext());
   const evaluateTableKeepingBlanks = (formula: string): FormulaValue => evaluateKeepingBlanksFn(formula, { ...evaluationContext(), keepsOneCellTable: true });
-
-  // The cells holding something a table would have to spill over: written ones, and spilled ones.
-  const takenCells = (): CellCoordinates[] => [
-    ...data.flatMap((cells, row) => cells.flatMap((cell, col) => (isEmptyCell(cell) ? [] : [{ row, col }]))),
-    ...Array.from(spilledCells.values(), ({ row, col }) => ({ row, col })),
-  ];
 
   /** A cell formula's answer, and why its table cannot spill from `anchor` when that was decided
    *  before building it (see EvaluatorContext.refusesTable). An array formula's answer (`fitsRange`) is
@@ -164,7 +143,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
       if (fitsRange) return false;
       // Listing the taken cells costs a pass over the sheet, so only a table too large to build is
       // checked against them before it is built; a smaller one is checked when it is placed.
-      found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells() : undefined);
+      found.refusal = spillRefusal(anchor, shape, isHugeTable(shape) ? takenCells(sources) : undefined);
       return found.refusal !== null;
     };
     const value = evaluateFormulaFn(formula, { ...evaluationContext(), refusesTable, rootEvaluation: evaluateAtRoot });
