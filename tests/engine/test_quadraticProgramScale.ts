@@ -145,6 +145,14 @@ describe("QUADPROG where rounding meets degeneracy", () => {
     );
   });
 
+  it("correct the other variables beside a fixed one", () => {
+    assertClose("=QUADPROG({0,0,0;0,0,0;0,0,0},{1,1,0},,,{1,1,2;0,1,1},{1;0},{0,1;0,1;0,0})", [1, 0, 0, 1]);
+  });
+
+  it("leave an entry that must stay 0 at 0 rather than at the solve's rounding", () => {
+    assertClose("=QUADPROG({0,0,0;0,0,0;0,0,0},{1,1,0},{0,0,1},0,{1,1,-3;0,5,1},{1;0},{0,1})", [1, 0, 0, 1]);
+  });
+
   it("let an inequality phase 1 left at equality go slack in the correction", () => {
     assertClose("=QUADPROG({0,0;0,0},{0,-1},{0,-1},0,{1,0;0,1},{1E17;1})", [1e17, 1, -1]);
   });

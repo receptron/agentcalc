@@ -20,9 +20,13 @@ const CORRECTION_STEPS = 3;
 // Holding or releasing a row does not use up CORRECTION_STEPS; this caps the steps so they cannot cycle.
 const MOST_CORRECTION_STEPS = 256;
 
-/** Where the correction is: x, and which rows are to be zeroed. */
+// A solve's entries are off by a few ε of its largest one; an entry below that is its rounding, not a move.
+const STEP_NOISE_SHARE = 64 * Number.EPSILON;
+
+/** Where the correction is: x, the drift its moves have carried into each entry, and which rows are to be zeroed. */
 interface Correction {
   x: number[];
+  drift: number[];
   zeroing: boolean[];
 }
 
@@ -53,17 +57,29 @@ const clipped = (value: number, bound: VariableBound | undefined): number => Mat
 
 const largest = (normal: readonly number[]): number => normal.reduce((most, value) => Math.max(most, Math.abs(value)), 0) || 1;
 
-/** The step that zeroes the held rows' exact excess as nearly as x's boxes allow, by bounded least squares, so a
- *  variable stays on a bound only while the rows would carry it past and leaves it once they pull it inward; none
- *  when the solve fails. Each row is scaled to its largest entry, so held inequalities that cannot all be met split
- *  the miss instead of the row with the larger figures taking all of it, which lets the one left clear be released. */
+/** The step that zeroes the held rows' exact excess as nearly as x's boxes allow, by bounded least squares over the
+ *  variables whose box has width (a fixed one does not move), so a variable stays on a bound only while the rows
+ *  would carry it past and leaves it once they pull it inward; none when the solve fails. Each row is scaled to its
+ *  largest entry, so held inequalities that cannot all be met split the miss instead of the row with the larger
+ *  figures taking all of it, which lets the one left clear be released. */
 function stepFor(rows: readonly Constraint[], bounds: readonly VariableBound[], state: Correction): number[] {
+  const lowerRoom = state.x.map((value, at) => (bounds[at]?.lower ?? -Infinity) - value);
+  const upperRoom = state.x.map((value, at) => (bounds[at]?.upper ?? Infinity) - value);
+  const movable = state.x.flatMap((_, at) => ((lowerRoom[at] ?? 0) < (upperRoom[at] ?? 0) ? [at] : []));
   const zeroed = rows.filter((_, at) => state.zeroing[at] === true);
-  const scaledRows = zeroed.map((row) => row.normal.map((value) => value / largest(row.normal)));
+  const scaledRows = zeroed.map((row) => movable.map((at) => (row.normal[at] ?? 0) / largest(row.normal)));
   const targets = zeroed.map((row) => -exactExcess(row, state.x) / largest(row.normal));
-  const room = (side: "lower" | "upper", fallback: number): number[] => state.x.map((value, at) => (bounds[at]?.[side] ?? fallback) - value);
-  const fit = boundedLeastSquares(scaledRows, targets, room("lower", -Infinity), room("upper", Infinity));
-  return isSpreadsheetErrorValue(fit) ? state.x.map(() => 0) : fit.x;
+  const pick = (values: readonly number[]): number[] => movable.map((at) => values[at] ?? 0);
+  const fit = boundedLeastSquares(scaledRows, targets, pick(lowerRoom), pick(upperRoom));
+  const step = state.x.map(() => 0);
+  if (!isSpreadsheetErrorValue(fit)) movable.forEach((variable, at) => (step[variable] = fit.x[at] ?? 0));
+  return withoutNoise(step);
+}
+
+/** The step with each entry below STEP_NOISE_SHARE of its largest set to 0, so an entry that must stay put does. */
+function withoutNoise(step: readonly number[]): number[] {
+  const noise = STEP_NOISE_SHARE * largest(step);
+  return step.map((value) => (Math.abs(value) <= noise ? 0 : value));
 }
 
 /** x moved by `share` of the step, inside its boxes; an entry the step carries onto a bound takes the bound exactly. */
@@ -95,7 +111,8 @@ function corrected(rows: readonly Constraint[], bounds: readonly VariableBound[]
   );
   const moved = movedBy(bounds, state.x, step, first?.share ?? 1);
   const zeroing = state.zeroing.map((isZeroed, at) => at === first?.row || (isZeroed && !isClearOf(rows[at] ?? EMPTY_ROW, moved)));
-  return { next: { x: moved, zeroing }, changed: zeroing.some((isZeroed, at) => isZeroed !== state.zeroing[at]) };
+  const next = { x: moved, drift: driftAfter(state, moved), zeroing };
+  return { next, changed: zeroing.some((isZeroed, at) => isZeroed !== state.zeroing[at]) };
 }
 
 /** Steps until CORRECTION_STEPS in a row change no held row, or MOST_CORRECTION_STEPS in all. */
@@ -111,15 +128,18 @@ function correctedUntilSettled(
   return correctedUntilSettled(rows, bounds, next, changed ? CORRECTION_STEPS : quietLeft - 1, stepsLeft - 1);
 }
 
-/** The corrected point; each moved entry's drift grows by ROUNDING_SHARE of its value and move. The point itself when
- *  no row is to be zeroed. */
+/** The drift after a step: each moved entry's grows by ROUNDING_SHARE of its value and move. */
+const driftAfter = (state: Correction, moved: readonly number[]): number[] =>
+  state.drift.map((value, at) => {
+    const shift = (moved[at] ?? 0) - (state.x[at] ?? 0);
+    return shift === 0 ? value : value + ROUNDING_SHARE * (Math.abs(moved[at] ?? 0) + Math.abs(shift));
+  });
+
+/** The corrected point, with the drift its steps carried. The point itself when no row is to be zeroed. */
 export function correctedPoint(rows: readonly Constraint[], bounds: readonly VariableBound[], point: Point): Point {
   const zeroing = rows.map((row) => row.equality || exactExcess(row, point.x) > 0);
   if (!zeroing.includes(true)) return point;
-  const { x } = correctedUntilSettled(rows, bounds, { x: [...point.x], zeroing }, CORRECTION_STEPS, MOST_CORRECTION_STEPS);
-  const drift = point.drift.map((value, at) => {
-    const shift = (x[at] ?? 0) - (point.x[at] ?? 0);
-    return shift === 0 ? value : value + ROUNDING_SHARE * (Math.abs(x[at] ?? 0) + Math.abs(shift));
-  });
+  const start = { x: [...point.x], drift: [...point.drift], zeroing };
+  const { x, drift } = correctedUntilSettled(rows, bounds, start, CORRECTION_STEPS, MOST_CORRECTION_STEPS);
   return { x, drift };
 }
