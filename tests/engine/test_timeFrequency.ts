@@ -85,7 +85,7 @@ describe("Tukey's window as scipy builds it", () => {
 describe("wavelet refusals", () => {
   const x = column([1, 2, 3, 4, 5, 6, 7, 8]);
   it("refuses a wavelet it does not know or left out, and reads one in any case", () => {
-    ['"db11"', '"bior1.3"', "4", '""'].forEach((name) => assert.deepEqual(spilledBeside(`=DWT(A1:A8,${name})`, x), [["#VALUE!"]], name));
+    ['"db11"', '"bior1.3"', "4", '""', ""].forEach((name) => assert.deepEqual(spilledBeside(`=DWT(A1:A8,${name})`, x), [["#VALUE!"]], name));
     assert.deepEqual(spilledBeside('=DWT(A1:A8,"HAAR")', x), spilledBeside('=DWT(A1:A8,"haar")', x));
   });
   it("refuses halves of different lengths (#N/A) or too short for the filter (#NUM!)", () => {
@@ -206,6 +206,7 @@ describe("spill bounds", () => {
     assert.equal(seriesSpill(zeros(MAX_TABLE_COLUMNS + 1), true), NUM_ERROR);
     assert.deepEqual(seriesSpill(zeros(MAX_TABLE_COLUMNS), true), [zeros(MAX_TABLE_COLUMNS)]);
     assert.deepEqual(seriesSpill(zeros(MAX_TABLE_COLUMNS + 1), false), column(zeros(MAX_TABLE_COLUMNS + 1)));
+    assert.equal(seriesSpill(zeros(MAX_TABLE_CELLS + 1), false), NUM_ERROR);
     assert.equal(seriesSpill([1, Infinity], false), NUM_ERROR);
   });
   it("refuses a spectrogram with more cells than a sheet, though its columns fit", () => {
