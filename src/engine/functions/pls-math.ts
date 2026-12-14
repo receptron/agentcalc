@@ -136,30 +136,46 @@ function modeBStepper(x: Matrix, y: Matrix): Stepper | SpreadsheetError {
 
 const movesWeights = (turn: PowerStep): boolean => turn.x.some((value) => value !== 0 && Number.isFinite(value));
 
-/** The first turn, from the first of `starts`. In mode B, from the first whose turn moves X's weights off 0: a
- *  column exactly orthogonal to X leaves them 0, where scikit-learn's pseudo-inverse rounds them off 0 and goes on
- *  to the leading pair. Mode A keeps the first, as scikit-learn's PLS fails on it too. */
-function firstTurn(starts: Matrix, step: Stepper, modeB: boolean): PowerStep {
-  const first = step(starts[0] ?? []);
-  if (!modeB || movesWeights(first)) return first;
-  return starts.slice(1).reduce<PowerStep | undefined>((found, start) => found ?? [step(start)].find(movesWeights), undefined) ?? first;
-}
-
-/** XᵀY's first singular vectors by the power method, from Y's columns not all within ε of 0; undefined when
- *  every column is. One turn when Y has one column; else until the X weights settle, or the bound. */
-function firstWeights(x: Matrix, y: Matrix, method: NipalsMethod): Weights | undefined | SpreadsheetError {
-  const starts = y.filter((column) => column.some((value) => Math.abs(value) > Number.EPSILON));
-  if (starts.length === 0) return undefined;
-  const step = method.modeB ? modeBStepper(x, y) : modeAStepper(x, y);
-  if (isSpreadsheetErrorValue(step)) return step;
-  const state: { step: PowerStep } = { step: firstTurn(starts, step, method.modeB) };
+/** The power method from a first turn: one turn when Y has one column; else until the X weights settle, or the bound. */
+function converged(first: PowerStep, step: Stepper, oneColumn: boolean): PowerStep {
+  const state: { step: PowerStep } = { step: first };
   Array.from({ length: MAX_ITERATIONS - 1 }).some(() => {
-    if (y.length === 1) return true;
+    if (oneColumn) return true;
     const previous = state.step.x;
     state.step = step(state.step.yScore);
     return squaredDistance(state.step.x, previous) < WEIGHT_TOLERANCE;
   });
   return state.step;
+}
+
+/** The pair whose X and Y scores correlate most; the earlier on a tie, undefined for none. */
+function strongestPair(x: Matrix, y: Matrix, pairs: readonly PowerStep[]): PowerStep | undefined {
+  const strength = (pair: PowerStep): number => {
+    const value = correlation({ xs: blockTimes(x, pair.x), ys: blockTimes(y, pair.y) });
+    return isSpreadsheetErrorValue(value) ? Number.NEGATIVE_INFINITY : value;
+  };
+  return pairs.reduce<PowerStep | undefined>((best, pair) => (best && strength(best) >= strength(pair) ? best : pair), undefined);
+}
+
+/** XᵀY's first singular vectors by the power method from Y's first column not all within ε of 0; undefined when
+ *  every column is. In mode B a first column exactly orthogonal to X leaves the X weights 0, where scikit-learn's
+ *  pseudo-inverse rounds them off 0 (and on some tables fails); the engine then runs every later column whose turn
+ *  moves them and keeps the most correlated pair, the leading one. Mode A keeps the first, as scikit-learn's PLS fails. */
+function firstWeights(x: Matrix, y: Matrix, method: NipalsMethod): Weights | undefined | SpreadsheetError {
+  const starts = y.filter((column) => column.some((value) => Math.abs(value) > Number.EPSILON));
+  if (starts.length === 0) return undefined;
+  const step = method.modeB ? modeBStepper(x, y) : modeAStepper(x, y);
+  if (isSpreadsheetErrorValue(step)) return step;
+  const first = step(starts[0] ?? []);
+  if (!method.modeB || movesWeights(first)) return converged(first, step, y.length === 1);
+  const alternatives = starts.slice(1).map(step).filter(movesWeights);
+  return (
+    strongestPair(
+      x,
+      y,
+      alternatives.map((turn) => converged(turn, step, y.length === 1)),
+    ) ?? converged(first, step, y.length === 1)
+  );
 }
 
 interface Component {

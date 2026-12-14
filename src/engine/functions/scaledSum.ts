@@ -7,8 +7,9 @@
 import { scaleExponent } from "./equilibration";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
-/** Σ terms in order, each first scaled by 2^−e for e the largest term's binary exponent: to the last digit of
- *  the plain sum (a term the shift rounds is over 2^1000 below the largest), and finite for finite terms. */
+/** Σ of non-negative terms in order, each first scaled by 2^−e for e the largest term's binary exponent: to the
+ *  last digit of the plain sum (a term the shift rounds is over 2^1000 below the largest, and with no cancellation
+ *  the sum is at least the largest), and finite for finite terms. Terms of both signs can cancel past that. */
 export function scaledSum(terms: readonly number[]): ScaledNumber {
   const exponent = scaleExponent(terms);
   return { mantissa: terms.reduce((sum, term) => sum + timesPowerOfTwo(term, -exponent), 0), exponent };
