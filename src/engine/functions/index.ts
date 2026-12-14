@@ -148,6 +148,7 @@ import "./date";
 import "./date-text";
 import "./day-count";
 import "./calendar";
+import "./date-range";
 import "./holidays";
 import "./reshape";
 import "./blank-element";
