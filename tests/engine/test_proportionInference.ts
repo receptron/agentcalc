@@ -197,6 +197,9 @@ const twoSidedByDefinition = (k: number, n: number, p: number): number => {
 
 const baseSeed = Number(process.env["PROPORTION_INFERENCE_SEED"] ?? Date.now() % 1_000_000);
 
+/** p as a cell holds it once typed: the formulas below read their literal at 15 significant digits, as Excel does. */
+const typedProbability = (drawn: number): number => Number(answer(`=${drawn}`));
+
 const drawCounts = (random: Random): [number, number] => {
   const n = 1 + Math.floor(random() * pick(random, [5, 40, 300]));
   return [Math.floor(random() * (n + 1)), n];
@@ -208,7 +211,7 @@ describe(`generated counts (seed ${baseSeed}; rerun with PROPORTION_INFERENCE_SE
     const random = seededRandom(seed);
     Array.from({ length: ROUNDS }, () => {
       const [k, n] = drawCounts(random);
-      const p = pick(random, [random(), k / n, 0.5]);
+      const p = typedProbability(pick(random, [random(), k / n, 0.5]));
       const label = `seed ${seed}: k=${k} n=${n} p=${p}`;
       const cumulative = answer(`=BINOM.DIST(${k},${n},${p},TRUE)`);
       const below = k === 0 ? 0 : answer(`=BINOM.DIST(${k - 1},${n},${p},TRUE)`);
@@ -217,6 +220,13 @@ describe(`generated counts (seed ${baseSeed}; rerun with PROPORTION_INFERENCE_SE
       assert.ok(Math.abs(Number(binomialTest(k, n, p, "greater")) - (1 - below)) < ROUNDING, label);
       assert.ok(Math.abs(Number(binomialTest(k, n, p, "two-sided")) - twoSidedByDefinition(k, n, p)) < ROUNDING, label);
     });
+  });
+
+  it("reads p as a typed cell would, so both sides of a tail see the same p", () => {
+    assert.equal(typedProbability(0.9999980248976499), 0.999998024897649);
+    assert.equal(typedProbability(0.5), 0.5);
+    const p = typedProbability(0.9999980248976499);
+    assert.ok(isClose(binomialTest(24, 31, p, "less"), Number(answer(`=BINOM.DIST(24,31,${p},TRUE)`))));
   });
 
   it("PROPORTION.CI's limits lie in [0, 1], hold the observed proportion but for Jeffreys, and widen as alpha falls", () => {
