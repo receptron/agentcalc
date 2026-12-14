@@ -80,6 +80,14 @@ describe("the rational quadratic's gradient at a length scale near the largest d
   });
 });
 
+// 2⁻⁵³⁷: its square is the smallest subnormal, so d and l² both round to it.
+const SUBNORMAL_ROOT = 2 ** -537;
+const PINNED_RATIONAL = [
+  { label: "2 · base overflows though base does not", lengthScale: 1e-4, shape: 0.5, far: 1e150 },
+  { label: "q overflows and α · r would", lengthScale: 1e-4, shape: 1.01, far: 1.9e150 },
+  { label: "d and l² subnormal", lengthScale: SUBNORMAL_ROOT, shape: 2, far: SUBNORMAL_ROOT },
+];
+
 describe("the covariance's gradient where the correlation vanishes", () => {
   it("is zero between repeated points at an α whose double overflows", () => {
     const settings: KernelSettings = { kind: "rational_quadratic", amplitude: 1, shape: 1e308, lengthScale: 1, noise: 0.1 };
@@ -96,12 +104,18 @@ describe("the covariance's gradient where the correlation vanishes", () => {
     );
   });
 
-  it("is scikit-learn's α term where 2 · base overflows though base does not", () => {
-    const settings: KernelSettings = { kind: "rational_quadratic", amplitude: 1, shape: 0.5, lengthScale: 1e-4, noise: 1 };
-    const [shapeTerm] = covarianceGradients(settings, [[0], [1e150]], ["shape"]);
-    const k = correlations(settings, [[0], [1e150]], [[0], [1e150]])[0]?.[1] ?? 0;
-    const expected = scikitLearnTerms(1e300, k, settings);
-    assert.ok(expected !== null && agrees(shapeTerm?.[0]?.[1] ?? 0, expected.shape, expected.shapeScale), `${shapeTerm?.[0]?.[1]} vs ${expected?.shape}`);
+  it("is scikit-learn's own terms at the edges of the doubles, its rounding kept", () => {
+    PINNED_RATIONAL.forEach(({ label, lengthScale, shape, far }) => {
+      const settings: KernelSettings = { kind: "rational_quadratic", amplitude: 1, shape, lengthScale, noise: 1 };
+      const points = [[0], [far]];
+      const [lengthTerm, shapeTerm] = covarianceGradients(settings, points, ["lengthScale", "shape"]);
+      const k = correlations(settings, points, points)[0]?.[1] ?? 0;
+      const expected = scikitLearnTerms(squaredDistance([0], [far]), k, settings);
+      const actual = [lengthTerm?.[0]?.[1] ?? Number.NaN, shapeTerm?.[0]?.[1] ?? Number.NaN];
+      assert.ok(expected !== null, label);
+      assert.ok(agrees(actual[0] ?? 0, expected.length, Math.abs(expected.length)), `${label} length: ${actual[0]} vs ${expected.length}`);
+      assert.ok(agrees(actual[1] ?? 0, expected.shape, expected.shapeScale), `${label} α: ${actual[1]} vs ${expected.shape}`);
+    });
   });
 
   it("is scikit-learn's between distinct points at an α whose double overflows", () => {
@@ -165,7 +179,7 @@ describe(`generated kernels (seed ${baseSeed}; rerun with GP_GRADIENT_SEED=${bas
 const EXTREME_TRIALS = 500;
 const EXTREME_ROWS = 4;
 const LARGEST_EXPONENT = 308;
-const COORDINATES = [0, 1, -1, 1e-200, 1e150, 8e153, 1e200, 1e300];
+const COORDINATES = [0, 1, -1, SUBNORMAL_ROOT, 1e-200, 1e150, 1.9e150, 8e153, 1e200, 1e300];
 
 interface ScikitLearnTerms {
   length: number;
