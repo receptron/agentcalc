@@ -42,6 +42,9 @@ interface BoxedProblem {
 /** Moves allowed per variable before the search is #NUM!; each move lowers the residual, so this is ample. A variable
  *  set aside costs no move: at most one per variable comes between two moves, since a move clears them. */
 const STEPS_PER_VARIABLE = 30;
+/** Axis moves of free variables allowed per variable. Near the rank cut-off such moves can make exact progress in a
+ *  direction the free solve drops, but only by small steps; past this cap the point reached is answered, not #NUM!. */
+const FREE_MOVES_PER_VARIABLE = 30;
 
 const residualOf = ({ a, b }: BoxedProblem, x: number[]): number[] => exactResidual(a, b, x);
 
@@ -170,15 +173,15 @@ function settled(problem: BoxedProblem, start: ActiveSet): ActiveSet | Spreadshe
 }
 
 /** The variable whose gradient points furthest into the box in the caller's units, as scipy's bvls picks a bound one,
- *  not one in `tried`; −1 when none does. A free variable counts too: an axis move keeps its own column's gain without
- *  re-solving the others, which can leave them off their stationary point. Compared as log2 of the shifted entry plus
- *  its shift, so a gradient past the largest number still ranks. */
-function enteringVariable(problem: BoxedProblem, { x, side }: ActiveSet, tried: Set<number>): number {
+ *  not one in `tried`; −1 when none does. A free variable counts too while `freeEnters`: an axis move keeps its own
+ *  column's gain without re-solving the others, which can leave them off their stationary point. Compared as log2 of
+ *  the shifted entry plus its shift, so a gradient past the largest number still ranks. */
+function enteringVariable(problem: BoxedProblem, { x, side }: ActiveSet, tried: Set<number>, freeEnters: boolean): number {
   const { descent, noise, freeNoise } = gradientOf(problem, x);
   const pull = (column: number): number => {
     const place = side[column];
     const along = descent[column] ?? 0;
-    const into = place === "lower" ? along : place === "upper" ? -along : Math.abs(along);
+    const into = place === "lower" ? along : place === "upper" ? -along : freeEnters ? Math.abs(along) : 0;
     const floor = (place === "free" ? freeNoise : noise)[column] ?? 0;
     return tried.has(column) || into <= floor ? -Infinity : Math.log2(into) + (problem.columnShifts[column] ?? 0);
   };
@@ -251,26 +254,45 @@ function clippedStart(problem: BoxedProblem): ActiveSet {
   return { x: z.map((value, column) => clampedTo(problem, column, side[column] ?? "free", value)), side };
 }
 
+interface SearchState {
+  set: ActiveSet;
+  tried: Set<number>;
+  /** Moves of a bound variable, against the budget whose end is #NUM!. */
+  moves: number;
+  /** Axis moves of a free variable, against their own cap, whose end only stops them. */
+  freeMoves: number;
+}
+
+/** One try of `column`: freed when bound, else moved along its own axis; set aside when neither lowers the residual. */
+function tryColumn(problem: BoxedProblem, state: SearchState, column: number): SpreadsheetError | undefined {
+  const wasFree = state.set.side[column] === "free";
+  const freed = wasFree ? undefined : freedMove(problem, state.set, column);
+  if (isSpreadsheetErrorValue(freed)) return freed;
+  const next = freed ?? axisMove(problem, state.set, column);
+  if (next === undefined) {
+    state.tried.add(column);
+    return undefined;
+  }
+  state.set = next;
+  state.tried.clear();
+  state[wasFree ? "freeMoves" : "moves"] += 1;
+  return undefined;
+}
+
 /** The active set at the optimum: free one variable at a time until no bound's gradient points into the box. Every
  *  move taken lowers the exact residual, so no set recurs; a variable no move improves is set aside. */
 function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
   const first = settled(problem, clippedStart(problem));
   if (isSpreadsheetErrorValue(first)) return first;
-  const state = { set: first, tried: new Set<number>(), moves: 0 };
+  const state: SearchState = { set: first, tried: new Set<number>(), moves: 0, freeMoves: 0 };
   const moves = STEPS_PER_VARIABLE * first.x.length;
-  for (let pass = 0; state.moves < moves && pass < (moves + 1) * (first.x.length + 1); pass += 1) {
-    const column = enteringVariable(problem, state.set, state.tried);
+  const freeMoves = FREE_MOVES_PER_VARIABLE * first.x.length;
+  const passes = (moves + freeMoves + 1) * (first.x.length + 1);
+  for (let pass = 0; state.moves < moves && pass < passes; pass += 1) {
+    const column = enteringVariable(problem, state.set, state.tried, state.freeMoves < freeMoves);
     if (column < 0) return state.set;
-    const freed = state.set.side[column] === "free" ? undefined : freedMove(problem, state.set, column);
-    if (isSpreadsheetErrorValue(freed)) return freed;
-    const next = freed ?? axisMove(problem, state.set, column);
-    if (next === undefined) {
-      state.tried.add(column);
-    } else {
-      state.set = next;
-      state.tried.clear();
-      state.moves += 1;
-    }
+    const failed = tryColumn(problem, state, column);
+    if (failed !== undefined) return failed;
   }
   return NUM_ERROR;
 }

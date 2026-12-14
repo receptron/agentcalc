@@ -477,6 +477,31 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     );
   });
 
+  it("answers the point reached, not #NUM!, when free-variable moves near the rank cut-off reach their cap", () => {
+    const a = [
+      [1e-16, 0, 0],
+      [1, -1, -1],
+      [0, -1e-8, 0.5],
+    ];
+    const b = [1, 0, -1e-8];
+    [
+      [0, Infinity],
+      [0, 3],
+    ].forEach(([low, high]) => {
+      const lower = [low ?? 0, low ?? 0, low ?? 0];
+      const upper = [high ?? 0, high ?? 0, high ?? 0];
+      const fit = boundedLeastSquares(a, b, lower, upper);
+      assert.ok(!isSpreadsheetErrorValue(fit), `${high}: ${String(fit)}`);
+      assert.ok(
+        fit.x.every((value, column) => value >= (lower[column] ?? 0) && value <= (upper[column] ?? 0)),
+        JSON.stringify(fit.x),
+      );
+      // No worse than the first free solve, whose residual is 1 up to rounding: the cut-off drops the 1E-16 row.
+      const firstSolveResidual = 1 + 1e-12;
+      assert.ok(fit.residualNorm <= firstSolveResidual, String(fit.residualNorm));
+    });
+  });
+
   it("stops at an optimum of 0 instead of creeping toward it until the budget runs out", () => {
     const a = [
       [1, -2, 0],

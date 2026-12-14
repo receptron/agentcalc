@@ -50,6 +50,11 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
     keeps its gradient.
   - The search's budget counts moves, not candidates: a variable set aside costs none, and at most one per variable
     comes between two moves, since a move clears them.
+  - Axis moves of free variables have their own cap, separate from that budget (user decision 2026-12-14, round 26).
+    Near the rank cut-off such moves make exact progress in a direction the free solve drops, but only by small steps;
+    when the cap is reached free variables stop entering and the point reached is answered, never `#NUM!`. Accepted
+    limit (b) says the answer near the cut-off may stop short of the optimum; the move budget gives `#NUM!` only under
+    limit (f).
   - Lawson and Hanson's test (the freed variable must move into the box), and a progress test (freeing it must lower
     the residual by more than rounding), prevent cycling. The change in ‖r‖² is worked from the step, ‖A·d‖² − 2·(A·d)·r,
     not from two rounded residuals, which can both round to the same value when a large unrelated entry dominates.
@@ -99,7 +104,8 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
   large variables cancel the residual can exceed the least one by about ε·|A|·|x|, as in scipy.
 - Step shares and moves are worked on halved differences, so a bound and a value of opposite sign near the largest
   number do not overflow.
-- A search past its step budget is #NUM!. Each step lowers the residual, so the budget is never reached in practice.
+- A search past its step budget is #NUM!. Each step lowers the residual, so the budget is reached only by inputs built
+  as worst cases (limit (f)); free-variable axis moves past their cap end the search with the point reached.
 
 ## Tests
 
