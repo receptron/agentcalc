@@ -12,8 +12,8 @@ import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose, rowsOf } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
-import { metaAnalysis, type MetaMethod, type Study } from "../../src/engine/functions/meta-analysis-math.ts";
-import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { MAX_DISTINCT_VARIANCES, metaAnalysis, type MetaMethod, type Study } from "../../src/engine/functions/meta-analysis-math.ts";
+import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 interface MetaCase {
@@ -480,6 +480,29 @@ describe("META.ANALYSIS at a halfway point and at the largest number", () => {
     // a = 2^512 − 2^459, v = 2^1024 − 3·2^971: τ² = ((2a)² − 2v)/2 is the largest double plus 2^919.
     const [a, v] = [2 ** 512 - 2 ** 459, Number.MAX_VALUE - 2 ** 972];
     (["dl", "pm"] as const).forEach((method) => assert.equal(statistic(tableOf([-a, a], [v, v], method), "tau2"), Number.MAX_VALUE, method));
+  });
+});
+
+describe("META.ANALYSIS's argument order, blank labels and size", () => {
+  it("answers an error in effects or variances before an unknown method, and a method's before a label's", () => {
+    assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad")', [["=NA()", ...EFFECTS.slice(1)], VARIANCES, LABELS]), NA_ERROR.code);
+    assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad")', [EFFECTS, [...VARIANCES.slice(0, 4), "=1/0"], LABELS]), DIV_ZERO_ERROR.code);
+    assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad",C1:C5)', [EFFECTS, VARIANCES, ["=NA()", ...LABELS.slice(1)]]), VALUE_ERROR.code);
+  });
+
+  it("spills a blank label blank and a label of 0 as 0", () => {
+    const table = spill("=META.ANALYSIS(A1:A5,B1:B5,,C1:C5)", [EFFECTS, VARIANCES, ["", 0, "Cy", "Di", "Ed"]]);
+    assert.deepEqual(
+      table.slice(1, 3).map((row) => row[0]),
+      ["", 0],
+    );
+  });
+
+  it("answers #NUM! past the most distinct variances, and pools at the most", () => {
+    const studiesWith = (count: number): Study[] => Array.from({ length: count }, (_, index) => ({ label: index + 1, effect: index % 2, variance: 1 + index }));
+    assert.equal(metaAnalysis(studiesWith(MAX_DISTINCT_VARIANCES + 1), "dl"), NUM_ERROR);
+    const equal = Array.from({ length: MAX_DISTINCT_VARIANCES + 1 }, (_, index) => ({ label: index + 1, effect: index % 2, variance: 1 }));
+    assert.ok(Array.isArray(metaAnalysis(equal, "dl")));
   });
 });
 

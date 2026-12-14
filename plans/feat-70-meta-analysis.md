@@ -63,6 +63,11 @@ then `fixed` and `random` (pooled effect and its 95% interval; the other weight 
 - **Critical value**: statsmodels' `norm.isf(0.025)` at the pinned scipy, written as a constant: it is not the
   double `normalQuantile` gives, and an interval end on a halfway point or on 0 rounds as statsmodels' only with
   statsmodels' value (Codex round 6).
+- **Size**: more distinct variances than `MAX_DISTINCT_VARIANCES` is `#NUM!`: the exact sums multiply one
+  denominator per distinct variance, and past it the products near a string's and a BigInt's limits (Codex
+  round 7). Equal variances share a denominator and do not count twice.
+- **Argument order**: an error in effects or variances (or their two shapes) answers before the method is read;
+  labels are read as cells, a blank label spilling blank (Codex round 7).
 - **Cost**: grows with the studies times the bits of the variances' significands, and PM costs one exact sum
   per sign; time `tsx` on generated studies to see it. No cap.
 

@@ -27,6 +27,9 @@ export interface Study {
 
 const HEADER: CellValue[] = ["study", "effect", "lower", "upper", "weight_fixed", "weight_random"];
 const MIN_STUDIES = 2;
+// The exact sums multiply one denominator per distinct variance, each up to a few thousand binary digits; past
+// this many the products near a JavaScript string's and BigInt's limits (and take minutes), so it is #NUM!.
+export const MAX_DISTINCT_VARIANCES = 1 << 13;
 // The normal quantile at 0.975 exactly as statsmodels takes it, norm.isf(0.025) at scipy 1.18.1, which is not
 // the double normalQuantile gives: an interval end on a halfway point rounds as statsmodels' does.
 const CRITICAL = 1.9599639845400545;
@@ -42,12 +45,19 @@ const intervalOf = (centre: Rational, spreadSquared: Rational): CellValue[] => [
 const studyIntervalOf = (study: Study): CellValue[] =>
   intervalOf(ratio(unitsOf(study.effect), 1n), ratio(unitsOf(study.variance) << BigInt(UNIT_EXPONENT), 1n));
 
+/** The error the effects and variances tables answer before any later argument is read: #VALUE! for two
+ *  shapes, else the first error cell in either; null when they pair. */
+export const pairingError = (effects: ReadTable, variances: ReadTable): SpreadsheetError | null =>
+  sameShape(effects, variances) ? firstError([...effects.flat(), ...variances.flat()]) : VALUE_ERROR;
+
 /** The studies of an effects and a variances table of one shape, cell by cell, with the labels beside them
- *  (a study's number from 1 when there are none): a row where either is not a number is left out. A
- *  different shape is #VALUE!, an error cell in any table its error. */
+ *  (a study's number from 1 when there are none; a blank label stays blank): a row where either is not a
+ *  number is left out. A different shape is #VALUE!, an error cell in any table its error. */
 export function studiesOf(effects: ReadTable, variances: ReadTable, labels: ReadTable | null): Read<Study[]> {
-  if (!sameShape(effects, variances) || (labels !== null && !sameShape(effects, labels))) return VALUE_ERROR;
-  const error = firstError([...effects.flat(), ...variances.flat(), ...(labels ?? []).flat()]);
+  const pairing = pairingError(effects, variances);
+  if (pairing !== null) return pairing;
+  if (labels !== null && !sameShape(effects, labels)) return VALUE_ERROR;
+  const error = firstError(labels?.flat() ?? []);
   if (error !== null) return error;
   const flatVariances = variances.flat();
   const flatLabels = labels?.flat();
@@ -115,6 +125,7 @@ function statisticRows(freedom: number, { q, iSquared, tau2 }: Heterogeneity): C
 export function metaAnalysis(studies: readonly Study[], method: MetaMethod): CellValue[][] | SpreadsheetError {
   if (studies.some((study) => !(study.variance > 0))) return NUM_ERROR;
   if (studies.length < MIN_STUDIES) return DIV_ZERO_ERROR;
+  if (new Set(studies.map((study) => study.variance)).size > MAX_DISTINCT_VARIANCES) return NUM_ERROR;
   const exact = exactStudies(
     studies.map((study) => study.effect),
     studies.map((study) => study.variance),

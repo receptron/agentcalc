@@ -6,9 +6,9 @@
 
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import { META_METHODS, metaAnalysis, studiesOf } from "./meta-analysis-math";
+import { META_METHODS, metaAnalysis, pairingError, studiesOf } from "./meta-analysis-math";
 import { weightedTable } from "./sheets-statistics";
-import { isLeftOut, tableArg } from "./table-args";
+import { cellGrid, isLeftOut } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const EFFECTS_INDEX = 0;
@@ -22,9 +22,11 @@ const metaAnalysisHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(effects)) return effects;
   const variances = weightedTable(args, context, VARIANCES_INDEX);
   if (isSpreadsheetErrorValue(variances)) return variances;
+  const pairing = pairingError(effects, variances);
+  if (pairing !== null) return pairing;
   const method = wordArg(args, context, METHOD_INDEX, META_METHODS, "dl");
   if (isSpreadsheetErrorValue(method)) return method;
-  const labels = isLeftOut(args, LABELS_INDEX) ? null : tableArg(args, context, LABELS_INDEX);
+  const labels = isLeftOut(args, LABELS_INDEX) ? null : cellGrid(args, context, LABELS_INDEX);
   const studies = studiesOf(effects, variances, labels);
   return isSpreadsheetErrorValue(studies) ? studies : metaAnalysis(studies, method);
 };
@@ -36,7 +38,7 @@ functionRegistry.register({
   maxArgs: LABELS_INDEX + 1,
   spills: true,
   description:
-    'Pools effect sizes by inverse-variance weights, as statsmodels\' combine_effects: a row per study (study, effect, its 95% interval lower and upper, weight_fixed and weight_random as shares of 1), the fixed and the random pooled effects with their intervals, then Q, df, pval, I2 (%) and tau2; method "dl" (DerSimonian-Laird, the default) or "pm" (Paule-Mandel); a variance at or below 0 is #NUM!, fewer than two studies #DIV/0!; spills (not an Excel function)',
+    'Pools effect sizes by inverse-variance weights, as statsmodels\' combine_effects: a row per study (study, effect, its 95% interval lower and upper, weight_fixed and weight_random as shares of 1), the fixed and the random pooled effects with their intervals, then Q, df, pval, I2 (%) and tau2; method "dl" (DerSimonian-Laird, the default) or "pm" (Paule-Mandel); a variance at or below 0 or more than 8192 distinct variances is #NUM!, fewer than two studies #DIV/0!; spills (not an Excel function)',
   examples: ["META.ANALYSIS(B2:B12, C2:C12)", 'META.ANALYSIS(B2:B12, C2:C12, "pm", A2:A12)'],
   category: "Statistical",
 });
