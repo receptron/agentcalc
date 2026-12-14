@@ -162,6 +162,14 @@ describe("the argument rules", () => {
     const blankUpper = beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), D1, A1)");
     assert.deepEqual(blankUpper, beside('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, "inf")'));
     assert.notDeepEqual(blankUpper, beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, 0)"));
+    // The numeric side of a one-cell reference keeps its number: x ≈ 5 on [−5, 5], x ≈ [−5, 3] with a lower of −5.
+    const finite = beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-7)^2), D1:D1, C1)");
+    assert.deepEqual(finite, beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-7)^2), -5, 5)"));
+    assert.notDeepEqual(finite, beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-7)^2), 0, 5)"));
+    const lowerOnly = beside("=MINIMIZE(LAMBDA(p, SUMSQ(p-{-7,3})), {1,1}, D1, A1)");
+    assert.deepEqual(lowerOnly, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p-{-7,3})), {1,1}, -5, "inf")'));
+    assert.notDeepEqual(lowerOnly, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p-{-7,3})), {1,1}, 0, "inf")'));
+    assert.notDeepEqual(lowerOnly, beside("=MINIMIZE(LAMBDA(p, SUMSQ(p-{-7,3})), {1,1}, -5, 0)"));
     // A range from a cell to itself is that cell, at either end.
     assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), A1:A1, B1:B1)"), beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))"));
     assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), D1:D1, A1:A1)"), beside('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, "inf")'));
