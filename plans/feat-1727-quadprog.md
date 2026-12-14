@@ -92,9 +92,10 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
 - `tests/tools/generate_quadratic_program_reference.py` runs cvxpy 1.9.4 (Clarabel) with numpy 2.5.5 and writes
   `tests/engine/fixtures/quadratic-program-reference.json`. The fixtures cover:
   - hand-written cases: the issue's minimum-variance example shape, equality only, bounds only, a degenerate vertex,
-    and a positive semidefinite Q with a unique optimum;
-  - generated positive definite programs (x and the objective are pinned);
-  - generated semidefinite programs (the objective is pinned, since x may not be unique);
+    a positive semidefinite Q with a unique optimum, and two programs whose minimisers fill a segment;
+  - generated positive definite and semidefinite programs;
+  - the objective is pinned in every optimal case, and x wherever the minimiser is unique; the generator decides that
+    from the optimal cone at cvxpy's x* (directions with Q·d = 0, c·d = 0 that cross no active side), not from Q;
   - infeasible and unbounded programs, by cvxpy's status;
   - drawn programs whose start sits on more constraints than variables, with equal bounds among them.
 - `tests/engine/test_quadraticProgramScale.ts`: programs whose numbers are far from 1 (a huge coefficient beside a

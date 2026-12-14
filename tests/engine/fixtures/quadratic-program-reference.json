@@ -67,6 +67,22 @@
       "unique": true
     },
     {
+      "label": "a linear program whose minimisers fill an edge",
+      "formula": "=QUADPROG({0,0;0,0}, {-1,-1}, {1,1}, {2})",
+      "status": "optimal",
+      "fun": -1.999999999999788,
+      "x": [0.9999999999998647, 0.9999999999999233],
+      "unique": false
+    },
+    {
+      "label": "semidefinite, minimisers along a valley",
+      "formula": "=QUADPROG({1,1;1,1}, {-2,-2})",
+      "status": "optimal",
+      "fun": -2.0,
+      "x": [1.0000000000002083, 1.0000000000002123],
+      "unique": false
+    },
+    {
       "label": "one variable",
       "formula": "=QUADPROG({2}, {-6}, , , , , {0,2})",
       "status": "optimal",
@@ -100,7 +116,7 @@
       "status": "optimal",
       "fun": 58.400799999997425,
       "x": [2.000000000000058, 1.3999999999999821, -1.9999999999999436, 3.000000000000085, 3.2400000000000175],
-      "unique": false
+      "unique": true
     },
     {
       "label": "degenerate start, a box and a row holding the same variable",
@@ -604,7 +620,7 @@
       "status": "optimal",
       "fun": -2.9999999999998477,
       "x": [-1.9999999999999154, 0.9999999999999832],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 1",
@@ -612,7 +628,7 @@
       "status": "optimal",
       "fun": 26.999999999995705,
       "x": [2.000000000000038, -1.9999999999999354, -0.999999999999959],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 2",
@@ -620,7 +636,7 @@
       "status": "optimal",
       "fun": -1.666666666666858,
       "x": [1.666666666666858],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 3",
@@ -628,7 +644,7 @@
       "status": "optimal",
       "fun": -3.513888888888889,
       "x": [-0.027777777782767774, -0.9722222222172323],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 4",
@@ -636,7 +652,7 @@
       "status": "optimal",
       "fun": 298.5000000000492,
       "x": [3.000000000000332, 2.0000000000000733],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 5",
@@ -644,7 +660,7 @@
       "status": "optimal",
       "fun": 3.5000000000008518,
       "x": [-1.00000000000075, 1.999999999998926],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 6",
@@ -652,7 +668,7 @@
       "status": "optimal",
       "fun": 1.6028037383183313,
       "x": [-0.7897196261682664, -2.2616822429907297, 0.06542056074768254, -0.28504672897187383],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 7",
@@ -660,7 +676,7 @@
       "status": "optimal",
       "fun": 70.03124999999959,
       "x": [1.999999999999975, -1.7500000000000024],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 8",
@@ -668,7 +684,7 @@
       "status": "optimal",
       "fun": 3.263525870913561,
       "x": [-0.15149784970822966, -0.5440881734967047, 1.025922649936907, 0.5390562889791009, -0.5194516792284741],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 9",
@@ -676,7 +692,7 @@
       "status": "optimal",
       "fun": 34.000000000043094,
       "x": [2.000000000005811, -0.9999999999977327, -1.0000000000028342],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 10",
@@ -684,7 +700,7 @@
       "status": "optimal",
       "fun": 10.499999999999996,
       "x": [-4.9614757748654e-16, 2.9999999999999996],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 11",
@@ -692,7 +708,7 @@
       "status": "optimal",
       "fun": -7.1352684928279695,
       "x": [3.58897403149725, 0.28938579880109017, -1.999999999999995, -1.4135765769723694, -0.905238472718239],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 12",
@@ -700,7 +716,7 @@
       "status": "optimal",
       "fun": -8.716066481981597,
       "x": [-0.9999999999985668, -2.9999999999999276, -2.0000000000002736, 0.4459833795028042, -3.667590027701127],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 13",
@@ -708,7 +724,7 @@
       "status": "optimal",
       "fun": -4.12623505275188e-19,
       "x": [-8.25247010550376e-20],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 14",
@@ -716,7 +732,7 @@
       "status": "optimal",
       "fun": 8.500000000000002,
       "x": [-0.9999999999999999, 3.0],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 15",
@@ -724,7 +740,7 @@
       "status": "optimal",
       "fun": -6.154275512697238,
       "x": [1.000000000003829, 1.6822477232390742, -0.8892817146142254, 1.3888574503245363, 1.512512201118215],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 16",
@@ -732,7 +748,7 @@
       "status": "optimal",
       "fun": -12.000000000000002,
       "x": [-3.0000000000000004],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 17",
@@ -740,7 +756,7 @@
       "status": "optimal",
       "fun": -48.055555555555586,
       "x": [-12.33333333333807, 1.4259259259272417, 9.592592592596276],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 18",
@@ -748,7 +764,7 @@
       "status": "optimal",
       "fun": -6.000000000000114,
       "x": [2.0000000000000853, 1.000000000000114],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 19",
@@ -756,7 +772,7 @@
       "status": "optimal",
       "fun": -19.462200090529745,
       "x": [3.999999999998852, 2.0199185151789516, -5.084691893890597e-13, -1.77999094614094, 4.660027161620786],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 20",
@@ -764,7 +780,7 @@
       "status": "optimal",
       "fun": 1.6527233891065833,
       "x": [-0.0754716981131888, 0.32075471698114383, 0.05660377358490473],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 21",
@@ -772,7 +788,7 @@
       "status": "optimal",
       "fun": 148.27777777821433,
       "x": [-0.3333333333309679, 1.9999999999995348, -0.6666666666724161, 2.0000000000040576, 2.0000000000010543],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 22",
@@ -785,7 +801,7 @@
       "status": "optimal",
       "fun": 101.50000000000435,
       "x": [-1.000000000000088, 3.000000000000015, 2.0000000000000044],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 24",
@@ -793,7 +809,7 @@
       "status": "optimal",
       "fun": 2.3170731707333836,
       "x": [3.0000000000000226, 2.9999999999997335, -5.7073170731698095, 4.365853658535696, -0.0731707317072625],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 25",
@@ -801,7 +817,7 @@
       "status": "optimal",
       "fun": 24.392307692353114,
       "x": [-1.0846153846153943, -0.415384615381152, 1.0000000000063778, -2.2084529097709043e-13, 2.0000000000000093],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 26",
@@ -809,7 +825,7 @@
       "status": "optimal",
       "fun": 49.75638506876684,
       "x": [5.926788290532186e-13, 0.027504911612841146, 1.2966601178493478, 0.7033398821506525],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 27",
@@ -817,7 +833,7 @@
       "status": "optimal",
       "fun": 60.97927031509888,
       "x": [1.6417910447798272, 1.02487562189043, -1.0000000000000009, -5.3990775008771404e-12, 1.0000000000000155],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 28",
@@ -825,7 +841,7 @@
       "status": "optimal",
       "fun": 60.25000000000133,
       "x": [1.499999999999776, -0.99999999999985, -1.0000000000006035, 4.890490002592575e-14],
-      "unique": false
+      "unique": true
     },
     {
       "label": "semidefinite 29",
@@ -833,7 +849,7 @@
       "status": "optimal",
       "fun": -1.799999999999955,
       "x": [0.599999999999985],
-      "unique": false
+      "unique": true
     }
   ]
 }

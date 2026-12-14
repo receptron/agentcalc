@@ -7,9 +7,9 @@
 Run: uv run tests/tools/generate_quadratic_program_reference.py
 
 Each case is a formula with array arguments and cvxpy's answer: "optimal" with the objective ½·xᵀ·Q·x + c·x and x,
-"infeasible" or "unbounded". x is pinned where the minimiser is unique: with Q positive definite, or where the rows
-and boxes leave one optimal point (a hand-written case marks that itself); otherwise just the objective is. Hand-written cases cover the issue's minimum-variance shape, equalities alone, a
-plain linear program (Q = 0), a degenerate vertex, and each failure; generated ones draw Q = BᵀB (+ I when definite),
+"infeasible" or "unbounded". x is pinned where the minimiser is unique, which cvxpy
+decides from the optimal cone at x*; otherwise just the objective is. Hand-written cases cover the issue's minimum-variance shape, equalities alone, a
+plain linear program (Q = 0), a degenerate vertex, two programs whose minimisers fill a segment, and each failure; generated ones draw Q = BᵀB (+ I when definite),
 c, rows that a drawn point meets (some at equality) and boxes around it.
 """
 
@@ -27,6 +27,9 @@ MAX_INEQUALITIES = 4
 MAX_EQUALITIES = 2
 RETURNS_DAYS = 40
 CLARABEL_TOLERANCE = 1e-11
+# A side counts as active at x* within this share of its terms; a cone direction this short counts as zero.
+ACTIVE_SHARE = 1e-9
+CONE_ZERO = 1e-6
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "quadratic-program-reference.json"
 
 rng = np.random.default_rng(SEED)
@@ -71,28 +74,71 @@ def formula(q, c, a_ub, b_ub, a_eq, b_eq, bounds):
     return "=QUADPROG(" + ", ".join(args) + ")"
 
 
-def solve(q, c, a_ub, b_ub, a_eq, b_eq, bounds):
-    """cvxpy's status, objective and x; bounds None is QUADPROG's default, every x 0 or more."""
+def feasible_set(x, c, a_ub, b_ub, a_eq, b_eq, bounds):
+    """The rows and boxes on x; bounds None is QUADPROG's default, every x 0 or more."""
     n = len(c)
-    x = cp.Variable(n)
     lower, upper = bounds if bounds is not None else ([0.0] * n, [np.inf] * n)
     constraints = [x[j] >= lower[j] for j in range(n) if np.isfinite(lower[j])]
     constraints += [x[j] <= upper[j] for j in range(n) if np.isfinite(upper[j])]
     constraints += [np.atleast_2d(a_ub) @ x <= b_ub] if len(b_ub) else []
     constraints += [np.atleast_2d(a_eq) @ x == b_eq] if len(b_eq) else []
-    objective = 0.5 * cp.quad_form(x, cp.psd_wrap(q)) + c @ x
-    problem = cp.Problem(cp.Minimize(objective), constraints)
+    return constraints
+
+
+def clarabel(problem):
     problem.solve(solver=cp.CLARABEL, tol_gap_abs=CLARABEL_TOLERANCE, tol_gap_rel=CLARABEL_TOLERANCE, tol_feas=CLARABEL_TOLERANCE)
+    return problem
+
+
+def solve(q, c, a_ub, b_ub, a_eq, b_eq, bounds):
+    """cvxpy's status, objective and x."""
+    x = cp.Variable(len(c))
+    objective = 0.5 * cp.quad_form(x, cp.psd_wrap(q)) + c @ x
+    problem = clarabel(cp.Problem(cp.Minimize(objective), feasible_set(x, c, a_ub, b_ub, a_eq, b_eq, bounds)))
     return problem.status, problem.value, x.value
 
 
-def case(label, q, c, a_ub=(), b_ub=(), a_eq=(), b_eq=(), bounds=None, unique=True):
+def scaled(rows):
+    """Each row over its largest entry, so a cone constraint does not depend on the row's units."""
+    rows = np.atleast_2d(rows)
+    largest = np.abs(rows).max(axis=1, keepdims=True) if rows.size else rows
+    return rows / np.where(largest > 0, largest, 1)
+
+
+def is_active(gap, terms):
+    return gap <= ACTIVE_SHARE * (1 + terms)
+
+
+def optimal_cone(d, q, c, a_ub, b_ub, a_eq, bounds, optimum):
+    """Directions from x* that keep it optimal and feasible: Q·d = 0, c·d = 0, A_eq·d = 0, no active side crossed."""
+    n = len(c)
+    lower, upper = bounds if bounds is not None else ([0.0] * n, [np.inf] * n)
+    cone = [scaled(q) @ d == 0, scaled(c) @ d == 0, cp.abs(d) <= 1]
+    cone += [scaled(a_eq) @ d == 0] if len(a_eq) else []
+    gaps = b_ub - np.atleast_2d(a_ub) @ optimum if len(b_ub) else []
+    active = [i for i, gap in enumerate(gaps) if is_active(gap, np.abs(a_ub[i]) @ np.abs(optimum) + abs(b_ub[i]))]
+    cone += [scaled(a_ub[active]) @ d <= 0] if active else []
+    cone += [d[j] >= 0 for j in range(n) if np.isfinite(lower[j]) and is_active(optimum[j] - lower[j], abs(lower[j]) + abs(optimum[j]))]
+    cone += [d[j] <= 0 for j in range(n) if np.isfinite(upper[j]) and is_active(upper[j] - optimum[j], abs(upper[j]) + abs(optimum[j]))]
+    return cone
+
+
+def is_unique(q, c, a_ub, b_ub, a_eq, b_eq, bounds, optimum):
+    """Whether x* is the only minimiser: the problem is convex, so the optimal set is a point iff the optimal cone at x*
+    is {0}; any other cone direction reaches |d_j| = 1, so the answer is about 0 or about 1, never in between."""
+    d = cp.Variable(len(c))
+    cone = optimal_cone(d, q, c, a_ub, b_ub, a_eq, bounds, optimum)
+    reach = [cp.Problem(cp.Maximize(sign * d[j]), cone) for j in range(len(c)) for sign in (1, -1)]
+    return all(problem.solve(solver=cp.CLARABEL) <= CONE_ZERO for problem in reach)
+
+
+def case(label, q, c, a_ub=(), b_ub=(), a_eq=(), b_eq=(), bounds=None):
     q, c = np.array(q, dtype=float), np.array(c, dtype=float)
     a_ub, b_ub, a_eq, b_eq = (np.array(v, dtype=float) for v in (a_ub, b_ub, a_eq, b_eq))
     status, value, x = solve(q, c, a_ub, b_ub, a_eq, b_eq, bounds)
     entry = {"label": label, "formula": formula(q, c, a_ub, b_ub, a_eq, b_eq, bounds), "status": status}
     if status == cp.OPTIMAL:
-        entry |= {"fun": float(value), "x": [float(v) for v in x], "unique": unique}
+        entry |= {"fun": float(value), "x": [float(v) for v in x], "unique": is_unique(q, c, a_ub, b_ub, a_eq, b_eq, bounds, x)}
     elif status not in (cp.INFEASIBLE, cp.UNBOUNDED):
         raise RuntimeError(f"{label}: cvxpy status {status}")
     return entry
@@ -116,6 +162,8 @@ def hand_written():
         case("a linear program (Q = 0)", [[0, 0], [0, 0]], [-1, -2], [[1, 1], [1, 3]], [4, 6]),
         case("degenerate vertex", [[1, 0], [0, 1]], [-3, -3], [[1, 1], [1, 0], [0, 1], [2, 1]], [2, 1, 1, 3]),
         case("semidefinite, bounded by a box", [[1, 1], [1, 1]], [-1, 0], bounds=([-2, -2], [2, 2])),
+        case("a linear program whose minimisers fill an edge", [[0, 0], [0, 0]], [-1, -1], [[1, 1]], [2]),
+        case("semidefinite, minimisers along a valley", [[1, 1], [1, 1]], [-2, -2]),
         case("one variable", [[2]], [-6], bounds=([0], [2])),
         case("infeasible", [[1, 0], [0, 1]], [0, 0], [[1, 1]], [-1]),
         case("infeasible box and equality", [[1, 0], [0, 1]], [0, 0], a_eq=[[1, 1]], b_eq=[5], bounds=([0, 0], [1, 1])),
@@ -136,7 +184,6 @@ def degenerate():
             [[0, -3, 2, -3, 5]],
             [-1],
             ([2, 1, -2, 2, 1], [4, 4, -2, 3, 4]),
-            unique=False,
         ),
         case(
             "degenerate start, a box and a row holding the same variable",
@@ -196,7 +243,7 @@ def generated(count, definite):
         point = rng.integers(-2, 4, size=n).astype(float)
         a_ub, b_ub = drawn_rows(point, int(rng.integers(0, MAX_INEQUALITIES + 1)), False)
         a_eq, b_eq = drawn_rows(point, int(rng.integers(0, min(n, MAX_EQUALITIES) + 1)), True)
-        entry = case(f"{'definite' if definite else 'semidefinite'} {len(cases)}", q, small(n), a_ub, b_ub, a_eq, b_eq, drawn_bounds(point), unique=definite)
+        entry = case(f"{'definite' if definite else 'semidefinite'} {len(cases)}", q, small(n), a_ub, b_ub, a_eq, b_eq, drawn_bounds(point))
         cases.append(entry)
     return cases
 
