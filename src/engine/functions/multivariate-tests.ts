@@ -7,39 +7,61 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSoleReference } from "../spillCandidate";
-import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import type { CellArray, CellValue } from "../types";
 import { firstErrorCell } from "./completeRows";
 import { labelCodes, longData } from "./long-data-math";
-import { matrixArg } from "./matrix";
 import type { Matrix } from "./matrix-math";
 import { densityPoints, densityColumn, groupedRows, hotellingTable, chiSquareTable, pairedRows } from "./multivariate-layout-math";
 import { normalDensities, studentDensities } from "./multivariate-density-math";
 import { boxM, hotellingOneSample, hotellingPaired, hotellingTwoSample, mauchly } from "./multivariate-tests-math";
-import { lineArg } from "./repeated-measures";
 import { allRead, booleanArg, cellGrid, isLeftOut, numberArg, type Read } from "./table-args";
 
-/** The numbers of a data argument, a row per observation; a row with a blank left out. */
-function observationsArg(args: string[], context: FunctionContext, index: number, hasHeader = false): Read<number[][]> {
-  const cells = cellGrid(args, context, index);
+// Each argument is read once and its cells reused, so that a volatile expression cannot answer one way when
+// its form is checked and another when its numbers are read.
+
+/** The numbers of a data argument's cells, a row per observation; a row with a blank left out. */
+function observationsOf(cells: CellArray, hasHeader = false): Read<number[][]> {
   const data = longData(hasHeader ? cells.slice(1) : cells, []);
   return isSpreadsheetErrorValue(data) ? data : data.numbers;
 }
 
+/** One column or one row of cells, in order, as MANOVA reads its groups; #VALUE! for a block of both. */
+const lineOf = (grid: CellArray): Read<CellValue[]> => (grid.length === 1 || grid.every((row) => row.length === 1) ? grid.flat() : VALUE_ERROR);
+
 const MATRIX_ARGS = [0, 1, 2];
 
-/** A matrix argument's first error cell, read from a range's stored cells when it has them, so that a range
- *  reaching far past the sheet is not laid out blank by blank. */
-function errorCellOf(args: string[], context: FunctionContext, index: number): SpreadsheetError | undefined {
-  const arg = requiredArg(context, args, index);
-  const sparse = isSoleReference(arg) ? context.getSparseRangeValues?.(arg) : null;
-  return sparse ? sparse.values.find(isSpreadsheetErrorValue) : firstErrorCell(cellGrid(args, context, index));
+/** A matrix argument read once: its first error cell, and its cells unless it is a range reaching past the
+ *  sheet, which is read from its stored cells (a blank there makes it #VALUE!) rather than laid out. */
+interface MatrixCells {
+  error: SpreadsheetError | undefined;
+  cells: CellArray | undefined;
 }
 
-/** The matrices of the first three arguments: points, centre and covariance (or shape); an error cell in
- *  any of them is the answer before any is read as numbers. */
+function matrixCellsOf(args: string[], context: FunctionContext, index: number): MatrixCells {
+  const arg = requiredArg(context, args, index);
+  const sparse = isSoleReference(arg) ? context.getSparseRangeValues?.(arg) : null;
+  if (sparse) return { error: sparse.values.find(isSpreadsheetErrorValue), cells: undefined };
+  const cells = cellGrid(args, context, index);
+  return { error: firstErrorCell(cells), cells };
+}
+
+/** The cells as numbers, #VALUE! for anything else, as MMULT reads a matrix. */
+function numericMatrix(cells: CellArray | undefined): Read<Matrix> {
+  const numbers = (cells ?? []).map((row) => row.filter((cell): cell is number => typeof cell === "number"));
+  const whole = cells !== undefined && numbers.every((row, at) => row.length === (cells[at]?.length ?? 0));
+  return whole ? numbers : VALUE_ERROR;
+}
+
+/** The matrices of the first three arguments: points, centre and covariance (or shape). An error cell in any
+ *  of them is the answer before any is read as numbers, and no argument after it is evaluated. */
 function matricesArg(args: string[], context: FunctionContext): Read<Matrix[]> {
-  const failed = MATRIX_ARGS.reduce<SpreadsheetError | undefined>((found, index) => found ?? errorCellOf(args, context, index), undefined);
-  return failed ?? allRead(MATRIX_ARGS.map((index) => matrixArg(args, context, index)));
+  const reads = MATRIX_ARGS.reduce<MatrixCells[]>(
+    (done, index) => (done.some((read) => read.error) ? done : [...done, matrixCellsOf(args, context, index)]),
+    [],
+  );
+  const failed = reads.find((read) => read.error)?.error;
+  return failed ?? allRead(reads.map((read) => numericMatrix(read.cells)));
 }
 
 // MVNORM.DIST(x, mean, cov)
@@ -64,50 +86,50 @@ const studentHandler: FunctionHandler = (args, context) => {
 
 /** The two-sample test, or with a Y of one row the one-sample test against it; Y's form and both widths
  *  are read as written, before rows with a blank are left out. */
-function againstY(x: number[][], args: string[], context: FunctionContext): ReturnType<typeof hotellingTwoSample> {
-  const cells = cellGrid(args, context, 1);
-  if ((cells[0]?.length ?? 0) !== (cellGrid(args, context, 0)[0]?.length ?? 0)) return NA_ERROR;
-  const y = observationsArg(args, context, 1);
+function againstY(x: number[][], xCells: CellArray, yCells: CellArray): ReturnType<typeof hotellingTwoSample> {
+  if ((yCells[0]?.length ?? 0) !== (xCells[0]?.length ?? 0)) return NA_ERROR;
+  const y = observationsOf(yCells);
   if (isSpreadsheetErrorValue(y)) return y;
-  if (cells.length > 1) return hotellingTwoSample(x, y);
+  if (yCells.length > 1) return hotellingTwoSample(x, y);
   const [mu] = y;
   return mu ? hotellingOneSample(x, mu) : NA_ERROR;
 }
 
 /** HOTELLING.TEST's test: one-sample against 0 or a row mu, paired, or two-sample. */
-function hotellingTest(args: string[], context: FunctionContext): ReturnType<typeof hotellingTwoSample> {
-  const paired = booleanArg(args, context, 2);
-  if (isSpreadsheetErrorValue(paired)) return paired;
-  if (paired && !isLeftOut(args, 1)) {
-    const rows = pairedRows(cellGrid(args, context, 0), cellGrid(args, context, 1));
+function hotellingTest(xCells: CellArray, yCells: CellArray | undefined, paired: boolean): ReturnType<typeof hotellingTwoSample> {
+  if (paired && yCells) {
+    const rows = pairedRows(xCells, yCells);
     return isSpreadsheetErrorValue(rows) ? rows : hotellingPaired(rows.x, rows.y);
   }
-  const x = observationsArg(args, context, 0);
+  const x = observationsOf(xCells);
   if (isSpreadsheetErrorValue(x)) return x;
-  if (isLeftOut(args, 1))
-    return hotellingOneSample(
-      x,
-      (x[0] ?? []).map(() => 0),
-    );
-  return againstY(x, args, context);
+  return yCells
+    ? againstY(x, xCells, yCells)
+    : hotellingOneSample(
+        x,
+        (x[0] ?? []).map(() => 0),
+      );
 }
 
 // HOTELLING.TEST(X, [Y or mu], [paired])
 const hotellingHandler: FunctionHandler = (args, context) => {
-  const failed = firstErrorCell(cellGrid(args, context, 0)) ?? (isLeftOut(args, 1) ? undefined : firstErrorCell(cellGrid(args, context, 1)));
+  const xCells = cellGrid(args, context, 0);
+  const yCells = isLeftOut(args, 1) ? undefined : cellGrid(args, context, 1);
+  const failed = firstErrorCell(xCells) ?? (yCells ? firstErrorCell(yCells) : undefined);
   if (failed) return failed;
-  return hotellingTable(hotellingTest(args, context));
+  const paired = booleanArg(args, context, 2);
+  return hotellingTable(isSpreadsheetErrorValue(paired) ? paired : hotellingTest(xCells, yCells, paired));
 };
 
 // BOXM.TEST(data, groups, [has_header]): read as MANOVA reads its arguments, errors in header rows included.
 const boxMHandler: FunctionHandler = (args, context) => {
-  const failed = firstErrorCell(cellGrid(args, context, 0)) ?? firstErrorCell(cellGrid(args, context, 1));
+  const [cells, groupCells] = [cellGrid(args, context, 0), cellGrid(args, context, 1)];
+  const failed = firstErrorCell(cells) ?? firstErrorCell(groupCells);
   if (failed) return failed;
   const hasHeader = booleanArg(args, context, 2);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const groups = lineArg(args, context, 1);
+  const groups = lineOf(groupCells);
   if (isSpreadsheetErrorValue(groups)) return groups;
-  const cells = cellGrid(args, context, 0);
   const data = hasHeader ? longData(cells.slice(1), [groups.slice(1)]) : longData(cells, [groups]);
   if (isSpreadsheetErrorValue(data)) return data;
   const { codes, count } = labelCodes(data.labels[0] ?? []);
@@ -116,11 +138,12 @@ const boxMHandler: FunctionHandler = (args, context) => {
 
 // MAUCHLY.TEST(data, [has_header]): as ANOVA.RM, an error cell in the header row is the answer too.
 const mauchlyHandler: FunctionHandler = (args, context) => {
-  const failed = firstErrorCell(cellGrid(args, context, 0));
+  const cells = cellGrid(args, context, 0);
+  const failed = firstErrorCell(cells);
   if (failed) return failed;
   const hasHeader = booleanArg(args, context, 1);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const rows = observationsArg(args, context, 0, hasHeader);
+  const rows = observationsOf(cells, hasHeader);
   return isSpreadsheetErrorValue(rows) ? rows : chiSquareTable(mauchly(rows));
 };
 

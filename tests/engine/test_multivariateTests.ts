@@ -231,6 +231,9 @@ describe("the multivariate functions where samples differ wildly in size or scal
   });
 });
 
+/** Enough draws that both of RANDBETWEEN(1, 2)'s answers turn up. */
+const VOLATILE_TRIALS = 30;
+
 /** Equal covariances give M = 0; summing many groups' log determinants leaves rounding of this order. */
 const ROUNDING_CHISQ = 1e-4;
 
@@ -276,6 +279,14 @@ describe("the multivariate functions on dependent columns, error cells and many 
     assert.ok(!isSpreadsheetErrorValue(box) && Math.abs(box.chisq) < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
   });
 });
+describe("arguments read once", () => {
+  it("reads a volatile Y once, so that its form and its numbers agree", () => {
+    const answers = [1, 2].map((rows) => JSON.stringify(spilledBeside(`=HOTELLING.TEST(A1:A6,SEQUENCE(${rows}))`, SHEET)));
+    const trials = Array.from({ length: VOLATILE_TRIALS }, () => JSON.stringify(spilledBeside("=HOTELLING.TEST(A1:A6,SEQUENCE(RANDBETWEEN(1,2)))", SHEET)));
+    trials.forEach((answer) => assert.ok(answers.includes(answer), answer));
+  });
+});
+
 describe("Mauchly's rank rule", () => {
   it("judges Mauchly's contrasts by a rule that no choice of contrasts or order of conditions changes", () => {
     const dependent = [
