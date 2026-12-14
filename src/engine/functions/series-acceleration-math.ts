@@ -169,6 +169,19 @@ function shrinks(terms: readonly number[]): boolean {
   );
 }
 
+// How far, relative, a term ratio may step against the others' direction: their rounding, well below any real turn.
+const RATIO_NOISE = 1e-9;
+
+/** Whether nonzero terms of one sign change by a ratio that only rises or only falls (a power law, a geometric part,
+ *  their sums and products). A rate that jumps back, as 0.98^(k − MOD(k, 22)/2), shows a pattern the transforms
+ *  read from one stretch of it and extrapolate wrongly. Terms that change sign or reach 0 are judged elsewhere. */
+export function ratesSteady(terms: readonly number[]): boolean {
+  if (!(terms.every((value) => value > 0) || terms.every((value) => value < 0))) return true;
+  const ratios = terms.slice(1).map((value, i) => value / (terms[i] ?? 1));
+  const steps = ratios.slice(1).map((ratio, i) => (ratio - (ratios[i] ?? 0)) / ratio);
+  return steps.every((step) => step >= -RATIO_NOISE) || steps.every((step) => step <= RATIO_NOISE);
+}
+
 /** Whether the last quarter's terms are all 0: the series has ended (IF(k <= 40, 1, 0)) or its terms have underflowed. */
 const endsInZeros = (terms: readonly number[]): boolean => largest(terms, TERMS_READ - QUARTER, TERMS_READ) === 0;
 
@@ -205,9 +218,10 @@ function remainderFloor(tail: readonly number[]): number {
 function onTheTailsSide(estimate: number, terms: readonly number[], sums: readonly number[]): boolean {
   const tail = terms.slice(TERMS_READ - QUARTER);
   const last = sums.at(-1) ?? 0;
-  const slack = Math.max(ROUNDING_SLACK * Math.abs(last), FLOOR_TOLERANCE * Math.abs(estimate));
-  if (tail.every((value) => value >= 0)) return estimate >= last + remainderFloor(tail) - slack;
-  if (tail.every((value) => value <= 0)) return estimate <= last - remainderFloor(tail) + slack;
+  const slack = ROUNDING_SLACK * Math.abs(last);
+  const floor = Math.max(0, remainderFloor(tail) - FLOOR_TOLERANCE * Math.abs(estimate));
+  if (tail.every((value) => value >= 0)) return estimate >= last + floor - slack;
+  if (tail.every((value) => value <= 0)) return estimate <= last - floor + slack;
   return tail.every((value, i) => i === 0 || Math.sign(value) === -Math.sign(tail[i - 1] ?? 0));
 }
 
@@ -226,7 +240,7 @@ function settledSum(terms: readonly number[], beta: number): Read<number> {
   const last = sums.at(-1) ?? 0;
   const tail = largest(terms, TERMS_READ / 2, TERMS_READ);
   if (endsInZeros(terms)) return last;
-  if (!shrinks(terms)) return NUM_ERROR;
+  if (!shrinks(terms) || !ratesSteady(terms.slice(TERMS_READ / 2))) return NUM_ERROR;
   if (tail <= NEGLIGIBLE * Math.abs(last)) return last;
   if (terms.slice(-BLOCK).every((value) => value !== 0) && sums.slice(TERMS_READ - BLOCK).every((sum) => sum === last)) return last;
   const estimate = acceleratedSum(sums, terms, beta);

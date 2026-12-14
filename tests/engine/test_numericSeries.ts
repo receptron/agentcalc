@@ -12,7 +12,7 @@ import { seededRandom } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { indexRoundsOff, rangeIndex, termCount } from "../../src/engine/functions/decimal-range-math.ts";
-import { infiniteSum, isSteppable } from "../../src/engine/functions/series-acceleration-math.ts";
+import { infiniteSum, isSteppable, ratesSteady } from "../../src/engine/functions/series-acceleration-math.ts";
 import { infiniteProduct, logMagnitude } from "../../src/engine/functions/infinite-product-math.ts";
 import { inverseLaplace, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
 import { binarySplit, overflowingSum, sumAtCommonExponent } from "../../src/engine/functions/scaled-sum-math.ts";
@@ -305,6 +305,14 @@ describe("NSUM where a power law sits beside a larger geometric part", () => {
     const closedForm = (1 - ratio * Math.cos(angle)) / (1 - 2 * ratio * Math.cos(angle) + ratio * ratio);
     const sum = formulaValue(`=NSUM(LAMBDA(k, COS(${String(angle)}*k)*${String(ratio)}^k), 0)`);
     assert.ok(isNear(sum, closedForm, 1e-8), String(sum));
+  });
+
+  it("refuses a rate that jumps back periodically, and a divergent series below its first term", () => {
+    assert.equal(errorOf("=NSUM(LAMBDA(k, 0.98^(k-MOD(k,22)/2)), 0)"), "#NUM!");
+    assert.equal(errorOf("=NSUM(LAMBDA(k, 0.96^(k-MOD(k,22)/2)), 0)"), "#NUM!");
+    assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^0.9), 1.3E-15)"), "#NUM!");
+    const powers = (base: number): number[] => Array.from({ length: 8 }, (_, k) => base ** k / (k + 1));
+    assert.deepEqual([ratesSteady(powers(0.9)), ratesSteady(powers(-0.9)), ratesSteady([1, 0.5, 0.4, 0.1])], [true, true, false]);
   });
 });
 
