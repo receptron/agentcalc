@@ -11,9 +11,8 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../sp
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { tableCallee } from "./let-lambda";
 import type { Box } from "./nelder-mead-math";
-import { isSoleReference } from "../spillCandidate";
 import { checkedBox, chosenMethod, MINIMIZE_METHODS, minimizeScalar, minimizeVector, type Sense, type VectorMinimum } from "./minimize-math";
-import { allRead, cellGrid, isLeftOut, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { allRead, cellGrid, isGridReference, isLeftOut, optionalNumberArg, tableArg, type Read } from "./table-args";
 import { infiniteWord } from "./infinite-words";
 import { wordArg } from "./wordArg";
 
@@ -95,11 +94,12 @@ const minimizeHandler =
     return isSpreadsheetErrorValue(minimum) ? minimum : spilled(startTable, minimum);
   };
 
-/** One end of MINIMIZE.SCALAR's interval: a reference to one blank cell stays blank (no bound), where evaluating it reads 0. */
+/** One end of MINIMIZE.SCALAR's interval: a reference to one blank cell stays blank (no bound), where evaluating it reads 0.
+ *  A range is evaluated as before, without reading its cells a second time. */
 function endCell(args: string[], context: FunctionContext, index: number): CellValue {
   const arg = requiredArg(context, args, index).trim();
-  const grid = isSoleReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : null;
-  return grid?.length === 1 && grid[0]?.length === 1 ? (grid[0][0] ?? "") : context.evaluateFormula(arg);
+  const oneCell = isGridReference(arg) && !arg.includes(":") ? context.getRangeGrid?.(arg) : undefined;
+  return oneCell === undefined ? context.evaluateFormula(arg) : (oneCell[0]?.[0] ?? "");
 }
 
 /** MINIMIZE.SCALAR's interval: none, or both ends (both of them no bound is none, as for MINIMIZE); one alone is #VALUE!. */

@@ -150,13 +150,27 @@ describe("the argument rules", () => {
   });
 
   it("reads a referenced blank bound cell as no bound, as a blank written in the formula is", () => {
-    const rows = [["", "", 5]];
+    const rows = [["", "", 5, -5]];
     const beside = (formula: string): unknown[] => spilledBeside(formula, rows).flat();
     assert.deepEqual(beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, A1, B1)"), beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
     assert.deepEqual(beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, A1:A1)"), beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
     assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), A1, B1)"), beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))"));
-    assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), A1, C1)"), beside('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), "-inf", 5)'));
-    assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, x), C1, A1)"), beside('=MINIMIZE.SCALAR(LAMBDA(x, x), 5, "inf")'));
+    // Each pair also differs from the answer with the blank read as 0, so a 0 cannot pass for no bound.
+    const blankLower = beside("=MINIMIZE.SCALAR(LAMBDA(x, (x+3)^2), A1, C1)");
+    assert.deepEqual(blankLower, beside('=MINIMIZE.SCALAR(LAMBDA(x, (x+3)^2), "-inf", 5)'));
+    assert.notDeepEqual(blankLower, beside("=MINIMIZE.SCALAR(LAMBDA(x, (x+3)^2), 0, 5)"));
+    const blankUpper = beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), D1, A1)");
+    assert.deepEqual(blankUpper, beside('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, "inf")'));
+    assert.notDeepEqual(blankUpper, beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, 0)"));
+    const blankVector = beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, D1, A1)");
+    assert.notDeepEqual(blankVector, beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, -5, 0)"));
+  });
+
+  it("reads a function's bare name as a bound or an end as a value, not as cells", () => {
+    ["DAYS360", "ATAN2"].forEach((name) => {
+      assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1}, ${name})`), ["#CALC!"], name);
+      assert.deepEqual(spilled(`=MINIMIZE.SCALAR(LAMBDA(x, x^2), ${name}, 5)`), ["#CALC!"], name);
+    });
   });
 
   it("MINIMIZE.SCALAR with both ends no bound runs Brent's method, as with none", () => {
