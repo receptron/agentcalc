@@ -83,6 +83,8 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
   such a case; this answers no wrong x instead).
 - Accepted limit: with values within a small factor of the largest number, a value on the way (a partial step toward a
   bound, the norm worked from rounded residual entries) can pass it and the answer is #NUM! where it need not be.
+- Accepted limit (by the user): an input built as a worst case for the active-set search (Klee-Minty-like) can need
+  more moves than the search allows and answers #NUM!; scipy's bvls stops unconverged on such inputs.
 - Accuracy contract (accepted by the user): LAPACK's backward error in A and b. x is the exact minimiser of a problem
   whose A and b differ by rounding, so with a large least residual x can be off by about ε·‖r‖·cond(A), and where
   large variables cancel the residual can exceed the least one by about ε·|A|·|x|, as in scipy.

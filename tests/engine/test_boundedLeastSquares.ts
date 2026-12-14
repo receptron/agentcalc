@@ -447,6 +447,21 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     assert.deepEqual(cornered.x, [...optimum, 0]);
   });
 
+  it("answers #NUM!, not an unfinished x, on an input built as a worst case for the search", () => {
+    // The system above with its columns in units of 32^k: scipy's bvls stops unconverged on it.
+    const d = [1, 2, 2, 8, 8, 32, 32, 128, 128, 512, 512];
+    const unit = (at: number): number => 32 ** Math.ceil(at / 2);
+    const entry = (row: number, column: number): number => {
+      const scale = d[row] ?? 0;
+      if (row === column) return scale / unit(column);
+      if (Math.ceil(row / 2) >= Math.ceil(column / 2)) return 0;
+      return (column % 2 === 1 ? 2 * scale : -2 * scale) / unit(column);
+    };
+    const a = [...d.map((value, row) => [...d.map((_, column) => entry(row, column)), 5 * value]), [...d.map(() => 0), 1]];
+    const bound = (factor: number): number[] => d.map((_, at) => factor * unit(at));
+    assert.equal(boundedLeastSquares(a, [...d.map((value) => 5 * value), 1], [...bound(2), -Infinity], [...bound(4), 0]), NUM_ERROR);
+  });
+
   it("adds residual entries below the smallest number into a norm that is not", () => {
     assert.equal(spilled("=LSQ.LINEAR({1.5E-162;1.5E-162;1.5E-162;1.5E-162}, {0;0;0;0}, 1.5E-162)")[1], Number.MIN_VALUE);
   });
