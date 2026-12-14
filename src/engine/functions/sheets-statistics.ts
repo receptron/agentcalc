@@ -52,7 +52,7 @@ function referenceCells(arg: string, context: FunctionContext): CellArray | null
 
 /** One AVERAGE.WEIGHTED argument as a table: a reference's or an array's cells, or one value written
  *  directly, read as a number (`"5"` is 5, other text #VALUE!). */
-function weightedTable(args: string[], context: FunctionContext, index: number): CellArray | SpreadsheetError {
+export function weightedTable(args: string[], context: FunctionContext, index: number): CellArray | SpreadsheetError {
   const arg = requiredArg(context, args, index);
   const cells = referenceCells(arg, context);
   if (cells !== null) return cells;

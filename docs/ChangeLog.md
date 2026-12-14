@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- New: `INTEG.TEXT`, an antiderivative of a LAMBDA as formula text by a table of rules (polynomials, partial fractions, powers and exponentials of a linear term, EXP, SIN, COS, SINH, COSH and SQRT of a linear term, and a polynomial times EXP, SIN, COS, SINH or COSH by parts), checked against sympy's `integrate`; `#N/A` where the rules do not apply. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#symbolic-derivative-antiderivative-and-taylor-coefficients) ([#81](https://github.com/receptron/agentcalc/issues/81)).
+- New: `NSUM`, `NPRODUCT` and `INVLAPLACE`: infinite sums and products of a LAMBDA by convergence acceleration, as mpmath's `nsum` and `nprod`, and a numeric inverse Laplace transform by the Gaver–Stehfest method ([#80](https://github.com/receptron/agentcalc/issues/80)).
+- New: `GRAPH.COMMUNITIES` (greedy modularity communities), `GRAPH.CLUSTERING` (clustering coefficients, triangles, transitivity), `GRAPH.CYCLES` (every simple cycle) and `GRAPH.BRIDGES` (bridges and articulation points), checked against networkx. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#graphs-over-an-edge-list) ([#75](https://github.com/receptron/agentcalc/issues/75)).
+- New: `SPECTROGRAM` (as scipy's `signal.spectrogram`, mode `"psd"`), `DWT`, `IDWT`, `WAVEDEC` and `WAVEREC` (the discrete wavelet transform as PyWavelets' `dwt`, `idwt`, `wavedec` and `waverec`; Haar, Daubechies, Symlets and Coiflets, mode `"symmetric"`). See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#time-frequency-analysis) ([#71](https://github.com/receptron/agentcalc/issues/71)).
+- Fixed: TAYLOR answers `#NUM!` where its function does at x0 though analytic there: `SIN`, `COS`, `TAN`, `COT`, `SEC` and `CSC` of 2^27 or more, and `ACOSH` of a number whose square overflows ([#101](https://github.com/receptron/agentcalc/issues/101)).
+- Fixed: the constant detrend of PERIODOGRAM, WELCH, CSD, COHERENCE, SPECTROGRAM and DETREND takes the mean as numpy does, adding pairwise, so a level series near the largest number answers scipy's zeros rather than `#NUM!` ([#124](https://github.com/receptron/agentcalc/issues/124)).
 - Fixed: `DIST.FIT` with genextreme no longer answers a fit collapsed onto the smallest value (a scale near 0, which is no maximum); a sample whose climbs only reach that spike is `#NUM!`, as t's is ([#38](https://github.com/receptron/agentcalc/issues/38)).
 
 ## 1.2.0

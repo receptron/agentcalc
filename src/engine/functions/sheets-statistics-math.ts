@@ -26,14 +26,14 @@ export interface Weighted {
 }
 
 /** A table as a range reads it, a blank cell as null. */
-type ReadTable = readonly (readonly (CellValue | null)[])[];
+export type ReadTable = readonly (readonly (CellValue | null)[])[];
 
-const firstError = (cells: readonly (CellValue | null)[]): SpreadsheetError | null => {
+export const firstError = (cells: readonly (CellValue | null)[]): SpreadsheetError | null => {
   const code = cells.map(errorCodeOf).find((found) => found !== null);
   return code === undefined || code === null ? null : spreadsheetError(code);
 };
 
-const sameShape = (left: ReadTable, right: ReadTable): boolean =>
+export const sameShape = (left: ReadTable, right: ReadTable): boolean =>
   left.length === right.length && left.every((row, index) => row.length === (right[index]?.length ?? -1));
 
 /** The value–weight pairs of two tables of one shape, cell by cell; a pair where either cell is not a

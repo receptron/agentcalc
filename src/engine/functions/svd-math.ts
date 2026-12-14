@@ -116,3 +116,21 @@ export function singularValueDecomposition(matrix: Matrix, sweepWork: SweepWork 
   if (worked === null || !worked.values.every(Number.isFinite)) return NUM_ERROR;
   return signed(tall ? worked : { values: worked.values, u: worked.v, v: worked.u });
 }
+
+/** The thin SVD of a tall matrix kept to its singular values above `cutoff`·σmax, from the same sweeps as
+ *  singularValueDecomposition (unsigned); no left vector is completed for the rest, so a rank-deficient matrix with
+ *  many rows costs nothing more. #NUM! when the sweeps do not settle. */
+export function tallKeptSvd(matrix: Matrix, cutoff: number): Svd | SpreadsheetError {
+  const exponent = scaleExponent(matrix.flat());
+  const work = transpose(shiftedMatrix(matrix, -exponent));
+  const vColumns = identity(work.length);
+  if (!orthogonalize(work, vColumns, { sweeps: 0 })) return NUM_ERROR;
+  const norms = work.map(euclidean);
+  const threshold = cutoff * Math.max(...norms);
+  const kept = norms.map((norm, index) => ({ norm, index })).filter(({ norm }) => norm > threshold);
+  return {
+    values: kept.map(({ norm }) => timesPowerOfTwo(norm, exponent)),
+    u: transpose(kept.map(({ norm, index }) => (work[index] ?? []).map((value) => value / norm))),
+    v: transpose(kept.map(({ index }) => vColumns[index] ?? [])),
+  };
+}

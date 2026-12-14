@@ -12,7 +12,7 @@ Regenerate with:  uv run tests/tools/generate_distribution_reference.py
 import json
 from pathlib import Path
 
-from mpmath import mp, mpf, beta, log, loggamma, ncdf, npdf, sqrt
+from mpmath import mp, mpf, beta, erfinv, log, loggamma, ncdf, npdf, sqrt
 
 mp.dps = 50
 
@@ -22,6 +22,9 @@ LARGE_DF_TS = [0, 0.5, 1, 1.7, 2, 2.5, 3, 3.5, 4, 4.5, 5, 6, 8]
 GAMMA_ARGS = [0.001, 0.1, 0.5, 1, 1.5, 2, 3.7, 9.999, 10, 10.001, 12.5, 30, 100, 1000, 1e5, 1e8]
 BETA_ARGS = [(0.5, 0.5), (0.5, 3), (2.5, 0.5), (5, 9), (9.5, 0.5), (10, 0.5), (12, 3), (50, 0.5), (500, 0.5), (5e4, 0.5), (5e6, 0.5), (5e8, 0.5)]
 UPPER_PS = ["0.6", "0.9", "0.975", "0.999", "0.999999"]  # the mirrored half of the normal quantile
+# Near ½ the quantile is a small difference, so its reference is taken at the double the engine reads.
+CENTRAL_PS = ["0.25", "0.3", "0.4", "0.49", "0.4999", "0.499999", "0.49999999", "0.4999999999", "0.499999999999",
+              "0.49999999999999", "0.49999999999999994", "0.5000000001", "0.500001", "0.6", "0.75"]
 TS = [0, 0.001, 0.1, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 20, 50, 100, 1000]
 ZS = [0, 0.001, 0.25, 0.5, 1, 1.333333, 1.96, 2.5, 3, 4, 5, 6, 8, 10, 15, 20, 30, 37]
 PS = ["1e-300", "1e-100", "1e-20", "1e-10", "1e-6", "0.0001", "0.001", "0.01", "0.025", "0.05", "0.1", "0.2", "0.3", "0.4", "0.45", "0.49", "0.5"]
@@ -138,7 +141,7 @@ def num(value):
 
 
 def main():
-    out = {"t": [], "tQuantile": [], "normal": [], "normalQuantile": [], "tTest": [], "logGamma": [], "logBeta": []}
+    out = {"t": [], "tQuantile": [], "normal": [], "normalQuantile": [], "centralNormalQuantile": [], "tTest": [], "logGamma": [], "logBeta": []}
     for x in GAMMA_ARGS:
         out["logGamma"].append({"x": x, "value": num(loggamma(mpf(x)))})
     for a, b in BETA_ARGS:
@@ -177,6 +180,9 @@ def main():
             out["normal"].append({"z": float(value), "upper": num(1 - ncdf(value)) if value <= 0 else num(ncdf(-value)), "density": num(npdf(value))})
     for p in PS + UPPER_PS:
         out["normalQuantile"].append({"p": float(mpf(p)), "z": num(normal_quantile(p))})
+    for p in CENTRAL_PS:
+        read = float(mpf(p))
+        out["centralNormalQuantile"].append({"p": read, "z": num(sqrt(2) * erfinv(2 * mpf(read) - 1))})
     for first, second in SAMPLES:
         for test_type in (1, 2, 3):
             t, df = t_test(first, second, test_type)

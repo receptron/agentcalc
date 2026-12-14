@@ -1,0 +1,350 @@
+// SPECTROGRAM, DWT, IDWT, WAVEDEC and WAVEREC: their refusals and bounds, the pure rules behind them, and
+// properties over generated series. The properties run on TIME_FREQUENCY_SEED when it is set.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.ts";
+import { coefficientColumns, coefficientGrid, paddedColumns, seriesSpill } from "../../src/engine/functions/coefficient-columns-math.ts";
+import { spectrogram } from "../../src/engine/functions/spectrogram-math.ts";
+import { WAVELET_NAMES } from "../../src/engine/functions/wavelet-filters.ts";
+import { dwt, idwt, maxLevel, wavedec, waveletFilters, waverec } from "../../src/engine/functions/wavelet-math.ts";
+import { crossSpectrum, type SegmentPlan } from "../../src/engine/functions/welch-math.ts";
+import { windowValues } from "../../src/engine/functions/window-math.ts";
+import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { spilledBeside } from "./formulaAnswers.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+
+const TRIALS = 40;
+const CLOSE = 1e-9;
+const column = (values: readonly StoredCellValue[]): StoredCellValue[][] => values.map((value) => [value]);
+const series = (random: Random, length: number): number[] => Array.from({ length }, () => Math.round((random() * 20 - 10) * 1e4) / 1e4);
+// 16 columns of 65,536 rows fill the sheet exactly; a 17th column passes the width bound but not the cell bound.
+const SHEET_BOUND_COLUMNS = 16;
+// 16,128 points in 128-point segments a step apart: 16,001 segments, a grid of 66 by 16,002, too many cells.
+const CELL_BOUND_SERIES = 16128;
+const CELL_BOUND_SEGMENT = 128;
+const plan = (length: number, overlap: number, window: number[]): SegmentPlan => ({ length, overlap, window, detrend: "constant", fs: 1, scaling: "density" });
+
+function assertClose(actual: readonly number[], expected: readonly number[], what: string): void {
+  const scale = Math.max(1, ...expected.map(Math.abs));
+  assert.equal(actual.length, expected.length, what);
+  actual.forEach((value, at) => assert.ok(Math.abs(value - (expected[at] ?? Number.NaN)) <= CLOSE * scale, `${what} at ${at}: ${value} vs ${expected[at]}`));
+}
+
+describe("SPECTROGRAM refusals", () => {
+  const x = column(Array.from({ length: 40 }, (_, at) => Math.sin(at)));
+  const answer = (args: string): CellValue[][] => spilledBeside(`=SPECTROGRAM(A1:A40${args})`, x);
+  it("refuses a segment longer than the series, an overlap not below it, and fs not above 0", () => {
+    [",,41", ",,8,8", ",,8,9", ",0", ",-2"].forEach((args) => assert.deepEqual(answer(args), [["#NUM!"]], args));
+  });
+  it("refuses a word it does not know", () => {
+    [',,8,,"nosuchwindow"', ',,8,,,"quadratic"', ',,8,,,,"power"'].forEach((args) => assert.deepEqual(answer(args), [["#VALUE!"]], args));
+  });
+  it("answers an error cell or text in the series as the series functions do", () => {
+    assert.deepEqual(spilledBeside("=SPECTROGRAM(A1:A3)", [[1], ["a"], [3]]), [["#VALUE!"]]);
+    assert.deepEqual(spilledBeside("=SPECTROGRAM(A1:A3)", [[1], ["=1/0"], [3]]), [["#DIV/0!"]]);
+  });
+  it("overlaps nperseg÷8 by default, rounded down, so 0 below 8", () => {
+    assert.deepEqual(answer(",1,4")[0], ["", ...Array.from({ length: 10 }, (_, at) => 2 + 4 * at)]);
+    assert.deepEqual(answer(",1,16")[0], ["", 8, 22]);
+  });
+  it("truncates a fractional nperseg and noverlap toward 0, and steps past a negative overlap", () => {
+    assert.deepEqual(answer(",1,8.9,-1.9"), answer(",1,8,-1"));
+    assert.deepEqual(answer(",1,8,-1")[0], ["", 4, 13, 22, 31]);
+  });
+  it("spills the corner blank, the times along the top and the frequencies down the side", () => {
+    const grid = answer(",4,8,0");
+    assert.deepEqual(grid[0]?.slice(0, 3), ["", 1, 3]);
+    assert.deepEqual(
+      grid.slice(1).map((row) => row[0]),
+      [0, 0.5, 1, 1.5, 2],
+    );
+  });
+});
+
+describe("SPECTROGRAM bounds", () => {
+  it("refuses a grid wider than the sheet, before any transform", () => {
+    const values = Array.from({ length: 2 * MAX_TABLE_COLUMNS }, (_, at) => at % 3);
+    assert.equal(spectrogram(values, plan(2, 0, [1, 1])), NUM_ERROR);
+    assert.ok(Array.isArray(spectrogram(values.slice(0, 2 * (MAX_TABLE_COLUMNS - 1)), plan(2, 0, [1, 1]))));
+  });
+  it("refuses a power past the largest number", () => {
+    assert.equal(spectrogram([1e300, -1e300, 1e300, -1e300], plan(4, 0, [1, 1, 1, 1])), NUM_ERROR);
+  });
+});
+
+describe("Tukey's window as scipy builds it", () => {
+  it("is all ones for α 0 and hann for α 1", () => {
+    assert.deepEqual(windowValues({ tukey: 0 }, 9, true), windowValues("boxcar", 9, true));
+    assert.deepEqual(windowValues({ tukey: 1 }, 9, false), windowValues("hann", 9, false));
+  });
+  it("tapers only its ends at α 0.25, a zero first", () => {
+    const values = windowValues({ tukey: 0.25 }, 16, false) ?? [];
+    assert.equal(values[0], 0);
+    assert.deepEqual(
+      values.slice(3, 14),
+      Array.from({ length: 11 }, () => 1),
+    );
+    assert.ok(values.every((value) => value >= 0 && value <= 1));
+  });
+});
+
+describe("wavelet refusals", () => {
+  const x = column([1, 2, 3, 4, 5, 6, 7, 8]);
+  it("refuses a wavelet it does not know or left out, and reads one in any case", () => {
+    ['"db11"', '"bior1.3"', "4", '""', ""].forEach((name) => assert.deepEqual(spilledBeside(`=DWT(A1:A8,${name})`, x), [["#VALUE!"]], name));
+    assert.deepEqual(spilledBeside('=DWT(A1:A8,"HAAR")', x), spilledBeside('=DWT(A1:A8,"haar")', x));
+  });
+  it("refuses halves of different lengths (#N/A) or too short for the filter (#NUM!)", () => {
+    assert.deepEqual(
+      spilledBeside('=IDWT(A1:A3,B1:B2,"haar")', [
+        [1, 1],
+        [2, 2],
+        [3, ""],
+      ]),
+      [["#N/A"]],
+    );
+    assert.deepEqual(
+      spilledBeside('=IDWT(A1:A3,B1:B3,"db4")', [
+        [1, 1],
+        [2, 2],
+        [3, 3],
+      ]),
+      [["#NUM!"]],
+    );
+    assert.deepEqual(
+      spilledBeside('=IDWT(A1:A4,B1:B4,"db4")', [
+        [1, 1],
+        [2, 2],
+        [3, 3],
+        [4, 4],
+      ]).length,
+      2,
+    );
+  });
+  it("refuses a level below 0, not whole, or past the sheet's columns", () => {
+    ["-1", "1.5", String(MAX_TABLE_COLUMNS)].forEach((level) => assert.deepEqual(spilledBeside(`=WAVEDEC(A1:A8,"haar",${level})`, x), [["#NUM!"]], level));
+    assert.deepEqual(spilledBeside('=WAVEDEC(A1:A8,"haar",0)', x), x);
+    assert.deepEqual(spilledBeside('=WAVEDEC(A1:C1,"haar",0)', [[1, 2, 3]]), [[1], [2], [3]]);
+    // From column B a sheet-wide grid cannot spill, so the highest level accepted answers #SPILL!, not #NUM!.
+    assert.deepEqual(spilledBeside(`=WAVEDEC(A1:A1,"haar",${MAX_TABLE_COLUMNS - 1})`, [[0]]), [["#SPILL!"]]);
+  });
+});
+
+describe("a row series", () => {
+  const values = [3, 1, 4, 1, 5, 9, 2, 6];
+  const asRow = (formula: string): CellValue[][] => spilledBeside(formula.replace("RANGE", "A1:H1"), [values]);
+  const asColumn = (formula: string): CellValue[][] => spilledBeside(formula.replace("RANGE", "A1:A8"), column(values));
+  it("spills SPECTROGRAM, DWT and WAVEDEC exactly as the same series in a column", () => {
+    ["=SPECTROGRAM(RANGE,1,4,2)", '=DWT(RANGE,"haar")', '=WAVEDEC(RANGE,"haar",2)', '=WAVEDEC(RANGE,"db2")'].forEach((formula) => {
+      const expected = asColumn(formula);
+      assert.ok(expected.length > 1 && (expected[0]?.length ?? 0) > 1, formula);
+      assert.deepEqual(asRow(formula), expected, formula);
+    });
+  });
+});
+
+describe("IDWT's sum and layout", () => {
+  it("sums the approximation's part and the detail's apart, so large terms that cancel stay finite", () => {
+    const values = idwt({ approximation: [1e308, 1.78e308], detail: [0, -1.6e308] }, "db2");
+    assert.ok(Array.isArray(values));
+    assertClose(values, [1.2908730895213007e308, 1.7182196869692592e308], "db2 near the largest number, as pywt answers");
+  });
+  it("lays the series out as cA is laid out, whatever cD's shape", () => {
+    const asColumn = spilledBeside('=IDWT(A1:A2,B1:B2,"haar")', [
+      [1, 3],
+      [2, 4],
+    ]);
+    const asRow = spilledBeside('=IDWT(A1:B1,C1:C2,"haar")', [
+      [1, 2, 3],
+      ["", "", 4],
+    ]);
+    assert.deepEqual(asRow, [asColumn.map((row) => row[0] ?? "")]);
+  });
+});
+
+describe("coefficient column refusals", () => {
+  it("refuses coefficient columns it cannot read back, and lengths that do not pair", () => {
+    assert.deepEqual(
+      spilledBeside('=WAVEREC(A1:B3,"haar")', [
+        [1, 1],
+        ["", 2],
+        [3, 3],
+      ]),
+      [["#VALUE!"]],
+    );
+    assert.deepEqual(
+      spilledBeside('=WAVEREC(A1:B3,"haar")', [
+        [1, 1],
+        [2, 2],
+        [3, "x"],
+      ]),
+      [["#VALUE!"]],
+    );
+    assert.deepEqual(
+      spilledBeside('=WAVEREC(A1:B3,"haar")', [
+        [1, 3],
+        [2, 4],
+        ["", 5],
+      ]),
+      [["#N/A"]],
+    );
+    assert.deepEqual(
+      spilledBeside('=WAVEREC(A1:B3,"haar")', [
+        [1, 1],
+        [2, ""],
+        [3, ""],
+      ]),
+      [["#N/A"]],
+    );
+    assert.deepEqual(spilledBeside('=WAVEREC(A1:A3,"haar")', [[1], [2], [3]]), [[1], [2], [3]]);
+    const firstStepTrimmed = idwt({ approximation: [1], detail: [3] }, "haar");
+    assert.ok(Array.isArray(firstStepTrimmed));
+    assert.deepEqual(
+      spilledBeside('=WAVEREC(A1:B2,"haar")', [
+        [1, 3],
+        [2, ""],
+      ]),
+      column(firstStepTrimmed),
+    );
+  });
+});
+
+describe("coefficient columns", () => {
+  it("pads shorter arrays with blanks and reads them back", () => {
+    const arrays = [[1], [2, 3, 4], [5, 6]];
+    const grid = paddedColumns(arrays);
+    assert.deepEqual(grid, [
+      [1, 2, 5],
+      ["", 3, 6],
+      ["", 4, ""],
+    ]);
+    assert.deepEqual(coefficientColumns(grid), arrays);
+  });
+  it("refuses an empty column, a blank above a number, text, and answers an error cell", () => {
+    assert.equal(coefficientColumns([[1, ""]]), VALUE_ERROR);
+    assert.equal(coefficientColumns([[""], [1]]), VALUE_ERROR);
+    assert.equal(coefficientColumns([["a"]]), VALUE_ERROR);
+    assert.equal(coefficientColumns([[NA_ERROR]]), NA_ERROR);
+    assert.deepEqual(coefficientColumns([]), []);
+    assert.deepEqual(coefficientColumns([["2.5"], [""]]), [[2.5]]);
+  });
+});
+
+describe("spill bounds", () => {
+  const zeros = (length: number): number[] => Array.from({ length }, () => 0);
+  it("refuses a coefficient grid with more cells than a sheet, though its columns fit", () => {
+    const rows = MAX_TABLE_CELLS / SHEET_BOUND_COLUMNS;
+    assert.equal(coefficientGrid([...Array.from({ length: SHEET_BOUND_COLUMNS }, () => [0]), zeros(rows)]), NUM_ERROR);
+    assert.ok(Array.isArray(coefficientGrid([...Array.from({ length: SHEET_BOUND_COLUMNS - 1 }, () => [0]), zeros(rows)])));
+  });
+  it("refuses coefficients past the largest number", () => {
+    assert.equal(coefficientGrid([[Infinity], [0]]), NUM_ERROR);
+    assert.deepEqual(spilledBeside('=DWT(A1:A2,"haar")', column([1.5e308, 1.5e308])), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside('=WAVEDEC(A1:A2,"haar",1)', column([1.5e308, 1.5e308])), [["#NUM!"]]);
+  });
+  it("refuses a DWT pair longer than half the sheet's cells", () => {
+    const half = MAX_TABLE_CELLS / 2;
+    assert.equal(coefficientGrid([zeros(half + 1), zeros(half + 1)]), NUM_ERROR);
+    assert.ok(Array.isArray(coefficientGrid([zeros(half), zeros(half)])));
+  });
+  it("bounds a row spill by the sheet's columns and a column spill by its cells", () => {
+    assert.equal(seriesSpill(zeros(MAX_TABLE_COLUMNS + 1), true), NUM_ERROR);
+    assert.deepEqual(seriesSpill(zeros(MAX_TABLE_COLUMNS), true), [zeros(MAX_TABLE_COLUMNS)]);
+    assert.deepEqual(seriesSpill(zeros(MAX_TABLE_COLUMNS + 1), false), column(zeros(MAX_TABLE_COLUMNS + 1)));
+    assert.equal(seriesSpill(zeros(MAX_TABLE_CELLS + 1), false), NUM_ERROR);
+    assert.equal(seriesSpill([1, Infinity], false), NUM_ERROR);
+  });
+  it("refuses a spectrogram with more cells than a sheet, though its columns fit", () => {
+    const values = zeros(CELL_BOUND_SERIES);
+    const segment = plan(
+      CELL_BOUND_SEGMENT,
+      CELL_BOUND_SEGMENT - 1,
+      zeros(CELL_BOUND_SEGMENT).map(() => 1),
+    );
+    assert.equal(spectrogram(values, segment), NUM_ERROR);
+  });
+});
+
+describe("SPECTROGRAM at the ends of the number line", () => {
+  const ones = (length: number, value: number): SegmentPlan => ({
+    ...plan(
+      length,
+      0,
+      Array.from({ length }, () => value),
+    ),
+  });
+  it("keeps a frequency whose bin·fs would overflow, as numpy's rfftfreq does", () => {
+    const grid = spectrogram([0, 0, 0, 0], { ...ones(4, 1), fs: 1e308, scaling: "spectrum" });
+    assert.ok(Array.isArray(grid));
+    assertClose(
+      grid.slice(1).map((row) => Number(row[0])),
+      [0, 2.5e307, 5e307],
+      "frequencies",
+    );
+  });
+  it("refuses a centre time past the largest number", () => {
+    assert.equal(
+      spectrogram(
+        Array.from({ length: 512 }, () => 0),
+        { ...ones(512, 1), fs: 1e-306 },
+      ),
+      NUM_ERROR,
+    );
+  });
+  it("scales before doubling, so a scale whose double overflows still answers 0 power", () => {
+    const grid = spectrogram([0, 0, 0], { ...ones(3, 0.3), fs: 4e-308 });
+    assert.ok(Array.isArray(grid));
+    assert.deepEqual(
+      grid.slice(1).map((row) => row[1]),
+      [0, 0],
+    );
+  });
+});
+
+describe("pywt's level and lengths", () => {
+  it("takes dwt_max_level as ⌊log₂(n/(F − 1))⌋, 0 below F − 1", () => {
+    assert.deepEqual([maxLevel(100, 8), maxLevel(7, 8), maxLevel(6, 8), maxLevel(1024, 2), maxLevel(1, 2)], [3, 0, 0, 10, 0]);
+  });
+  it("answers an empty waverec as pywt refuses it", () => assert.equal(waverec([], "haar"), NA_ERROR));
+});
+
+const envSeed = Number(process.env["TIME_FREQUENCY_SEED"]);
+const baseSeed = Number.isInteger(envSeed) ? envSeed : 20261214;
+
+describe(`time-frequency properties over generated series (seed ${baseSeed})`, () => {
+  it("reconstructs a series from one level of its transform", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const values = series(random, 1 + Math.floor(random() * 80));
+      const name = pick(random, WAVELET_NAMES);
+      const back = idwt(dwt(values, name), name);
+      assert.ok(Array.isArray(back), name);
+      assertClose(back.slice(0, values.length), values, `${name} n ${values.length}`);
+    });
+  });
+  it("reconstructs a series from its multilevel decomposition, at any level", () => {
+    forTrials(baseSeed + 1, TRIALS, (random) => {
+      const values = series(random, 1 + Math.floor(random() * 120));
+      const name = pick(random, WAVELET_NAMES);
+      const level = Math.floor(random() * (maxLevel(values.length, waveletFilters(name).decLow.length) + 3));
+      const back = waverec(wavedec(values, name, level), name);
+      assert.ok(Array.isArray(back), `${name} level ${level}`);
+      assertClose(back.slice(0, values.length), values, `${name} level ${level} n ${values.length}`);
+    });
+  });
+  it("averages its segments' powers to WELCH's over the same plan", () => {
+    forTrials(baseSeed + 2, TRIALS, (random) => {
+      const values = series(random, 8 + Math.floor(random() * 200));
+      const length = 1 + Math.floor(random() * values.length);
+      const segmentPlan = plan(length, Math.floor(random() * length), windowValues({ tukey: 0.25 }, length, false) ?? []);
+      const grid = spectrogram(values, segmentPlan);
+      const welch = crossSpectrum(values, values, segmentPlan);
+      assert.ok(Array.isArray(grid) && !isSpreadsheetErrorValue(welch), `n ${values.length} nperseg ${length}`);
+      const means = grid
+        .slice(1)
+        .map((row) => row.slice(1).reduce<number>((sum, cell) => sum + (typeof cell === "number" ? cell : Number.NaN), 0) / (row.length - 1));
+      assertClose(means, welch.re, `n ${values.length} nperseg ${length}`);
+    });
+  });
+});

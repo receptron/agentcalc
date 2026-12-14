@@ -34,7 +34,7 @@ const numberAnswer = (value: FormulaValue): Read<number> => {
 };
 
 /** The first argument as a function of one number, called with one value at a time; #VALUE! when it is none. */
-function functionArg(args: string[], context: FunctionContext): Read<Sample> {
+export function functionArg(args: string[], context: FunctionContext): Read<Sample> {
   const callee = tableCallee(requiredArg(context, args, 0), 1, context);
   return isSpreadsheetErrorValue(callee) ? callee : (x) => numberAnswer(callee([[[x]]]));
 }
@@ -43,7 +43,7 @@ function functionArg(args: string[], context: FunctionContext): Read<Sample> {
 const asLimit = (limit: number): number => (Math.abs(limit) >= INFINITE_LIMIT ? Math.sign(limit) * Infinity : limit);
 
 /** A limit: a number, ±infinity from ±1E+308 on, or the text "inf" / "-inf" in any case. */
-function limitArg(args: string[], context: FunctionContext, index: number): Read<number> {
+export function limitArg(args: string[], context: FunctionContext, index: number): Read<number> {
   const value = context.evaluateFormula(requiredArg(context, args, index));
   const word = typeof value === "string" ? infiniteWord(value) : undefined;
   if (word !== undefined) return word;
