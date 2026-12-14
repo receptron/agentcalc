@@ -174,6 +174,9 @@ describe("1 − r² worked exactly, directly", () => {
     const tiny = -2000 * Math.LN2;
     assert.ok(Math.abs(ratioLogarithm(1n, 2n ** 2000n) - tiny) <= LOGARITHM_TOLERANCE * -tiny);
   });
+});
+
+describe("the ratio, its logarithm and its root, rounded once", () => {
   it("rounds its ratio once, a remainder past a tie included", () => {
     const [tieAbove1, beyond] = [2n ** 53n + 1n, 2n ** 150n];
     const denominator = 2n ** 203n;
