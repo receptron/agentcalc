@@ -39,8 +39,11 @@ export function pairedRows(x: readonly CellValue[][], y: readonly CellValue[][])
 }
 
 /** Each group's rows, groups numbered 0 to count − 1. */
-export const groupedRows = (rows: readonly number[][], codes: readonly number[], count: number): number[][][] =>
-  Array.from({ length: count }, (_group, group) => rows.filter((_row, at) => codes[at] === group));
+export function groupedRows(rows: readonly number[][], codes: readonly number[], count: number): number[][][] {
+  const groups: number[][][] = Array.from({ length: count }, () => []);
+  rows.forEach((row, at) => groups[codes[at] ?? 0]?.push(row));
+  return groups;
+}
 
 /** HOTELLING.TEST's answer, names beside values. */
 export const hotellingTable = (test: Read<HotellingTest>): Read<CellArray> =>

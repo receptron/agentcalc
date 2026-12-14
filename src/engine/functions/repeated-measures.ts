@@ -21,7 +21,7 @@ const MANOVA_HEADER_AT = 2;
 const DEFAULT_NAMES = ["within1", "within2"];
 
 /** One column or one row of cells, in order; #VALUE! for a block of both. */
-function lineArg(args: string[], context: FunctionContext, index: number): Read<CellValue[]> {
+export function lineArg(args: string[], context: FunctionContext, index: number): Read<CellValue[]> {
   const grid = cellGrid(args, context, index);
   return grid.length === 1 || grid.every((row) => row.length === 1) ? grid.flat() : VALUE_ERROR;
 }

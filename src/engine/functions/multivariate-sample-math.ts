@@ -87,6 +87,17 @@ export function definite(matrix: Matrix): Read<DefiniteMatrix> {
   if (roundedPivot(matrix, lower)) return NUM_ERROR;
   const logDeterminant = 2 * lower.reduce((total, row, i) => total + Math.log(row[i] ?? 1), 0);
   const quadratic = (x: readonly number[]): number => forwardSolve(lower, x).reduce((total, value) => total + value * value, 0);
-  const logQuadratic = (x: readonly number[]): number => logSumOfSquares(forwardSolve(lower, x));
+  const logQuadratic = (x: readonly number[]): number => {
+    const scale = powerOfTwoScale(x);
+    return (
+      logSumOfSquares(
+        forwardSolve(
+          lower,
+          x.map((value) => value / scale),
+        ),
+      ) +
+      2 * Math.log(scale)
+    );
+  };
   return { logDeterminant, quadratic, logQuadratic };
 }

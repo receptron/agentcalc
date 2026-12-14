@@ -11,10 +11,10 @@ import { firstErrorCell } from "./completeRows";
 import { labelCodes, longData } from "./long-data-math";
 import { matrixArg } from "./matrix";
 import type { Matrix } from "./matrix-math";
-import type { CellArray } from "../types";
 import { densityPoints, densityColumn, groupedRows, hotellingTable, chiSquareTable, pairedRows } from "./multivariate-layout-math";
 import { normalDensities, studentDensities } from "./multivariate-density-math";
 import { boxM, hotellingOneSample, hotellingPaired, hotellingTwoSample, mauchly } from "./multivariate-tests-math";
+import { lineArg } from "./repeated-measures";
 import { allRead, booleanArg, cellGrid, isLeftOut, numberArg, type Read } from "./table-args";
 
 /** The numbers of a data argument, a row per observation; a row with a blank left out. */
@@ -84,24 +84,25 @@ const hotellingHandler: FunctionHandler = (args, context) => {
   return hotellingTable(hotellingTest(args, context));
 };
 
-/** A grid without its first row when has_header is TRUE. */
-const withoutHeader = (cells: CellArray, hasHeader: boolean): CellArray => (hasHeader ? cells.slice(1) : cells);
-
-// BOXM.TEST(data, groups, [has_header])
+// BOXM.TEST(data, groups, [has_header]): read as MANOVA reads its arguments, errors in header rows included.
 const boxMHandler: FunctionHandler = (args, context) => {
+  const failed = firstErrorCell(cellGrid(args, context, 0)) ?? firstErrorCell(cellGrid(args, context, 1));
+  if (failed) return failed;
   const hasHeader = booleanArg(args, context, 2);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const [cells, groups] = [withoutHeader(cellGrid(args, context, 0), hasHeader), withoutHeader(cellGrid(args, context, 1), hasHeader).flat()];
-  const failed = firstErrorCell(cells) ?? firstErrorCell([groups]);
-  if (failed) return failed;
-  const data = longData(cells, [groups]);
+  const groups = lineArg(args, context, 1);
+  if (isSpreadsheetErrorValue(groups)) return groups;
+  const cells = cellGrid(args, context, 0);
+  const data = hasHeader ? longData(cells.slice(1), [groups.slice(1)]) : longData(cells, [groups]);
   if (isSpreadsheetErrorValue(data)) return data;
   const { codes, count } = labelCodes(data.labels[0] ?? []);
   return chiSquareTable(boxM(groupedRows(data.numbers, codes, count)));
 };
 
-// MAUCHLY.TEST(data, [has_header])
+// MAUCHLY.TEST(data, [has_header]): as ANOVA.RM, an error cell in the header row is the answer too.
 const mauchlyHandler: FunctionHandler = (args, context) => {
+  const failed = firstErrorCell(cellGrid(args, context, 0));
+  if (failed) return failed;
   const hasHeader = booleanArg(args, context, 1);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const rows = observationsArg(args, context, 0, hasHeader);

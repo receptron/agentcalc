@@ -14,7 +14,14 @@ import assert from "node:assert/strict";
 import { normalDensity } from "../../src/engine/functions/distribution-math.ts";
 import { normalDensities, studentDensities } from "../../src/engine/functions/multivariate-density-math.ts";
 import { powerOfTwoScale } from "../../src/engine/functions/multivariate-sample-math.ts";
-import { boxM, helmertContrasts, hotellingOneSample, hotellingPaired, mauchly } from "../../src/engine/functions/multivariate-tests-math.ts";
+import {
+  boxM,
+  helmertContrasts,
+  hotellingOneSample,
+  hotellingPaired,
+  hotellingTwoSample,
+  mauchly,
+} from "../../src/engine/functions/multivariate-tests-math.ts";
 import { logGamma } from "../../src/engine/functions/special-functions.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
@@ -145,7 +152,7 @@ describe("the multivariate functions on hard numbers and argument order", () => 
     );
     assert.ok(!isSpreadsheetErrorValue(flat) && closeToPandas(flat[0] ?? 0, 1 / (2 * Math.PI)), String(flat));
   });
-  it("reads Y's form as written, pairs before reading X alone, and skips a header before looking for errors", () => {
+  it("reads Y's form as written, pairs before reading X alone, and answers an error in a header row as MANOVA does", () => {
     const oneComplete: StoredCellValue[][] = [...SHEET.slice(0, 6), [1, 2, "", 3, "b"]];
     assert.deepEqual(spilledBeside("=HOTELLING.TEST(A1:B6,C6:D7)", oneComplete), [["#DIV/0!"]]);
     assert.deepEqual(spilledBeside("=HOTELLING.TEST(A1:B6,C7:D7)", [...SHEET.slice(0, 6), [1, 2, "", "", "b"]]), [["#N/A"]]);
@@ -155,9 +162,11 @@ describe("the multivariate functions on hard numbers and argument order", () => 
       spilledBeside("=HOTELLING.TEST(C1:D7,A1:B7,TRUE)", textOppositeBlank),
     );
     const stacked: StoredCellValue[][] = [["=NA()", "v", "=1/0"], ...X.map((row) => [...row, "a"]), ...Y.map((row) => [...row, "b"])];
-    assert.deepEqual(spilledBeside("=BOXM.TEST(A1:B14,C1:C14,TRUE)", stacked), spilledBeside("=BOXM.TEST(A2:B14,C2:C14)", stacked));
+    assert.deepEqual(spilledBeside("=BOXM.TEST(A1:B14,C1:C14,TRUE)", stacked), [["#N/A"]]);
+    const block: StoredCellValue[][] = X.slice(0, 4).map((row, at) => [...row, at < 2 ? "a" : "b", "a"]);
+    assert.deepEqual(spilledBeside("=BOXM.TEST(A1:B2,C1:D2)", block), [["#VALUE!"]]);
     const headed: StoredCellValue[][] = [["=NA()", "b", "c"], ...SPHERICAL];
-    assert.deepEqual(spilledBeside("=MAUCHLY.TEST(A1:C6,TRUE)", headed), spilledBeside("=MAUCHLY.TEST(A1:C5)", SPHERICAL));
+    assert.deepEqual(spilledBeside("=MAUCHLY.TEST(A1:C6,TRUE)", headed), [["#N/A"]]);
   });
 });
 
@@ -193,6 +202,32 @@ describe("the multivariate functions at the limits of floating point", () => {
   it("answers #DIV/0! for an X whose every row has a blank, beside a Y as wide", () => {
     const blankX: StoredCellValue[][] = SHEET.map((row) => ["", ...row.slice(1)]);
     assert.deepEqual(spilledBeside("=HOTELLING.TEST(A1:B7,C1:D7)", blankX), [["#DIV/0!"]]);
+  });
+});
+
+describe("the multivariate functions where samples differ wildly in size or scale", () => {
+  it("keeps Hotelling's spreads apart, and its F finite where it is", () => {
+    const opposite = hotellingOneSample([[Number.MAX_VALUE], [-Number.MAX_VALUE], [0]], [0]);
+    assert.ok(!isSpreadsheetErrorValue(opposite) && opposite.t2 === 0, "opposite");
+    const lopsided = hotellingTwoSample([[1e17], [1e17], [1e17]], [[0], [1], [2]]);
+    assert.ok(!isSpreadsheetErrorValue(lopsided) && Number.isFinite(lopsided.t2) && lopsided.t2 > 0, "lopsided");
+    const far = hotellingOneSample([[0], [1], [2]], [7e153]);
+    assert.ok(!isSpreadsheetErrorValue(far) && Number.isFinite(far.f) && far.f === far.t2, "F");
+  });
+  it("keeps Box's small group, Mauchly's small step, and a t density on a tiny shape", () => {
+    const box = boxM([
+      [[0], [1e-100], [3e-100]],
+      [[0], [1e100], [2e100]],
+    ]);
+    assert.ok(!isSpreadsheetErrorValue(box) && Number.isFinite(box.chisq), "box");
+    const step = mauchly([
+      [0, 2 ** 52, 0],
+      [0, 2 ** 52 + 1, 0],
+      [0, 2 ** 52, 1 / 64],
+    ]);
+    assert.ok(!isSpreadsheetErrorValue(step), "mauchly");
+    const tiny = studentDensities([[1e200]], [0], [[1e-250]], 0.1);
+    assert.ok(!isSpreadsheetErrorValue(tiny) && (tiny[0] ?? 0) > 0, String(tiny));
   });
 });
 const baseSeed = Number(process.env["MULTIVARIATE_TESTS_SEED"] ?? Date.now() % 1_000_000);

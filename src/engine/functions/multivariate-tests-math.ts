@@ -31,31 +31,36 @@ export interface ChiSquareTest {
 const difference = (left: readonly number[], right: readonly number[]): number[] => left.map((value, at) => value - (right[at] ?? 0));
 const scaled = (matrix: Matrix, factor: number): Matrix => matrix.map((row) => row.map((value) => value * factor));
 
-/** T² = diffᵀ·A⁻¹·diff, then F = T²(n − k)/(k(n − 1)) on k and n − k degrees of freedom. */
+/** T² = diffᵀ·A⁻¹·diff, then F = T²·(n − k)/(k(n − 1)) on k and n − k degrees of freedom. */
 function hotellingFrom(diff: readonly number[], spread: Matrix, n: number): Read<HotellingTest> {
   const k = diff.length;
   if (n - k <= 0) return DIV_ZERO_ERROR;
   const factor = definite(spread);
   if (isSpreadsheetErrorValue(factor)) return factor;
   const t2 = factor.quadratic(diff);
-  const f = (t2 * (n - k)) / (k * (n - 1));
+  const f = t2 * ((n - k) / (k * (n - 1)));
   return { t2, f, df1: k, df2: n - k, pvalue: fUpper(f, k, n - k) };
 }
 
-/** `blocks` moved so that X's first row is the origin, then each column divided by its power-of-two scale:
- *  T² changes with neither, and the means and spreads no longer round away against a large common value. */
-function normalised(blocks: readonly (readonly (readonly number[])[])[]): number[][][] {
-  const origin = blocks[0]?.[0] ?? [];
-  const moved = blocks.map((rows) => translated(rows, origin));
-  const scales = columnScales(moved);
-  return moved.map((rows) => rescaledColumns(rows, scales));
+/** A sample's first row and its rows' mean offset from it: the mean, kept in two parts so that a spread
+ *  far smaller than the values is not rounded into them. */
+function centreOf(rows: readonly (readonly number[])[]): { origin: number[]; offset: number[] } {
+  const origin = [...(rows[0] ?? [])];
+  return { origin, offset: columnMeans(translated(rows, origin)) };
+}
+
+/** Each block's columns divided by one power-of-two scale per column: exact, and T² does not change. */
+function scaledBlocks(blocks: readonly (readonly (readonly number[])[])[]): number[][][] {
+  const scales = columnScales(blocks);
+  return blocks.map((rows) => rescaledColumns(rows, scales));
 }
 
 /** The one-sample test that the column means are `mu`. */
 export function hotellingOneSample(x: readonly number[][], mu: readonly number[]): Read<HotellingTest> {
   if (x.length < 2) return DIV_ZERO_ERROR;
-  const [rows = [], [centre = []] = []] = normalised([x, [mu]]);
-  return hotellingFrom(difference(columnMeans(rows), centre), scaled(sampleCovariance(rows), 1 / rows.length), rows.length);
+  const [rows = [], [centre = []] = []] = scaledBlocks([x, [mu]]);
+  const { origin, offset } = centreOf(rows);
+  return hotellingFrom(difference(offset, difference(centre, origin)), scaled(sampleCovariance(rows), 1 / rows.length), rows.length);
 }
 
 /** The paired test: the one-sample test of the row differences against 0, both sides scaled alike first so
@@ -73,10 +78,12 @@ export function hotellingPaired(x: readonly number[][], y: readonly number[][]):
 export function hotellingTwoSample(x: readonly number[][], y: readonly number[][]): Read<HotellingTest> {
   const [nx, ny] = [x.length, y.length];
   if (nx < 2 || ny < 2) return DIV_ZERO_ERROR;
-  const [xs = [], ys = []] = normalised([x, y]);
+  const [xs = [], ys = []] = scaledBlocks([x, y]);
   const [sx, sy] = [sampleCovariance(xs), sampleCovariance(ys)];
   const pooled = sx.map((row, i) => row.map((value, j) => ((nx - 1) * value + (ny - 1) * (sy[i]?.[j] ?? 0)) / (nx + ny - 2)));
-  return hotellingFrom(difference(columnMeans(xs), columnMeans(ys)), scaled(pooled, 1 / nx + 1 / ny), nx + ny - 1);
+  const [cx, cy] = [centreOf(xs), centreOf(ys)];
+  const diff = difference(cx.origin, cy.origin).map((value, at) => value + ((cx.offset[at] ?? 0) - (cy.offset[at] ?? 0)));
+  return hotellingFrom(diff, scaled(pooled, 1 / nx + 1 / ny), nx + ny - 1);
 }
 
 /** Box's C: one form for groups of equal size, another for unequal ones, as pingouin branches. */
@@ -89,31 +96,54 @@ function boxCorrection(sizes: readonly number[], p: number): number {
   return (polynomial / (6 * (p + 1) * (g - 1))) * (reciprocals - 1 / (total - g));
 }
 
+/** A covariance held as a matrix of entries divided by s_i·s_j, with the power-of-two scales s. */
+interface ScaledCovariance {
+  matrix: Matrix;
+  scales: number[];
+}
+
+/** ln det of a scaled covariance: its matrix's, plus 2·Σ ln s. */
+function logDeterminantOf({ matrix, scales }: ScaledCovariance): Read<number> {
+  const factor = definite(matrix);
+  return isSpreadsheetErrorValue(factor) ? factor : factor.logDeterminant + 2 * scales.reduce((sum, scale) => sum + Math.log(scale), 0);
+}
+
+/** Each group's covariance at its own scale, so that a group far smaller than another keeps its spread. */
+const groupCovariances = (groups: readonly number[][][]): ScaledCovariance[] =>
+  groups.map((rows) => {
+    const scales = columnScales([rows]);
+    return { matrix: sampleCovariance(rescaledColumns(rows, scales)), scales };
+  });
+
+/** The pooled covariance Σ (n_g − 1)·S_g / (N − g), at the largest of the groups' scales per column. */
+function pooledCovariance(covariances: readonly ScaledCovariance[], sizes: readonly number[]): ScaledCovariance {
+  const total = sizes.reduce((sum, size) => sum + size, 0);
+  const scales = (covariances[0]?.scales ?? []).map((_scale, col) => Math.max(...covariances.map((covariance) => covariance.scales[col] ?? 1)));
+  const weight = (at: number, i: number, j: number): number => {
+    const own = covariances[at]?.scales ?? [];
+    return (((sizes[at] ?? 0) - 1) / (total - sizes.length)) * ((own[i] ?? 1) / (scales[i] ?? 1)) * ((own[j] ?? 1) / (scales[j] ?? 1));
+  };
+  const matrix = scales.map((_row, i) =>
+    scales.map((_col, j) => covariances.reduce((sum, covariance, at) => sum + weight(at, i, j) * (covariance.matrix[i]?.[j] ?? 0), 0)),
+  );
+  return { matrix, scales };
+}
+
 /** Box's M test that every group's covariance matrix is the same; `groups` holds each group's rows. A group of
  *  p rows or fewer has a singular covariance, #NUM! however rounding leaves its Cholesky pivots. */
 export function boxM(groups: readonly number[][][]): Read<ChiSquareTest> {
   const p = groups[0]?.[0]?.length ?? 0;
-  const total = groups.reduce((sum, rows) => sum + rows.length, 0);
   if (groups.length < 2 || groups.some((rows) => rows.length < 2)) return DIV_ZERO_ERROR;
   if (groups.some((rows) => rows.length <= p)) return NUM_ERROR;
-  const scales = columnScales(groups);
-  const covariances = groups.map((rows) => sampleCovariance(rescaledColumns(rows, scales)));
-  const pooled = covariances
-    .map((matrix, at) => scaled(matrix, ((groups[at]?.length ?? 0) - 1) / (total - groups.length)))
-    .reduce((sum, matrix) => sum.map((row, i) => row.map((value, j) => value + (matrix[i]?.[j] ?? 0))));
-  const factors = [pooled, ...covariances].map(definite);
-  const failed = factors.find(isSpreadsheetErrorValue);
-  if (failed) return failed;
-  const [pooledLog = 0, ...groupLogs] = factors.map((factor) => (isSpreadsheetErrorValue(factor) ? 0 : factor.logDeterminant));
-  const logM = groupLogs.reduce((sum, logDet, at) => sum + (((groups[at]?.length ?? 0) - 1) / 2) * (logDet - pooledLog), 0);
-  const chisq =
-    -2 *
-    (1 -
-      boxCorrection(
-        groups.map((rows) => rows.length),
-        p,
-      )) *
-    logM;
+  const sizes = groups.map((rows) => rows.length);
+  const covariances = groupCovariances(groups);
+  const read = [pooledCovariance(covariances, sizes), ...covariances].map(logDeterminantOf);
+  const failed = read.find(isSpreadsheetErrorValue);
+  if (failed !== undefined && isSpreadsheetErrorValue(failed)) return failed;
+  const logs = read.filter((value): value is number => typeof value === "number");
+  const [pooledLog = 0, ...groupLogs] = logs;
+  const logM = groupLogs.reduce((sum, logDet, at) => sum + (((sizes[at] ?? 0) - 1) / 2) * (logDet - pooledLog), 0);
+  const chisq = -2 * (1 - boxCorrection(sizes, p)) * logM;
   const df = (p * (p + 1) * (groups.length - 1)) / 2;
   return { chisq, df, pvalue: chiSquareUpper(chisq, df) };
 }
@@ -140,7 +170,8 @@ export function mauchly(rows: readonly number[][]): Read<ChiSquareTest> {
   const residualDf = rows.length - 1;
   if (d < 2 || residualDf < 1) return DIV_ZERO_ERROR;
   if (residualDf < d) return NUM_ERROR;
-  const relative = rows.map((row) => row.map((value) => value - (row[0] ?? 0)));
+  const withinRows = rows.map((row) => row.map((value) => value - (row[0] ?? 0)));
+  const relative = translated(withinRows, withinRows[0] ?? []);
   const scale = powerOfTwoScale(relative.flat());
   const projected = multiply(
     relative.map((row) => row.map((value) => value / scale)),
