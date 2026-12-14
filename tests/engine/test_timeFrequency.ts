@@ -12,6 +12,7 @@ import { dwt, idwt, maxLevel, wavedec, waveletFilters, waverec } from "../../src
 import { crossSpectrum, type SegmentPlan } from "../../src/engine/functions/welch-math.ts";
 import { windowValues } from "../../src/engine/functions/window-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { complexOf } from "./complexAnswer.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
@@ -32,15 +33,59 @@ function assertClose(actual: readonly number[], expected: readonly number[], wha
   actual.forEach((value, at) => assert.ok(Math.abs(value - (expected[at] ?? Number.NaN)) <= CLOSE * scale, `${what} at ${at}: ${value} vs ${expected[at]}`));
 }
 
+const sineColumn = column(Array.from({ length: 40 }, (_, at) => Math.sin(at)));
+const answer = (args: string): CellValue[][] => spilledBeside(`=SPECTROGRAM(A1:A40${args})`, sineColumn);
+
 describe("SPECTROGRAM refusals", () => {
-  const x = column(Array.from({ length: 40 }, (_, at) => Math.sin(at)));
-  const answer = (args: string): CellValue[][] => spilledBeside(`=SPECTROGRAM(A1:A40${args})`, x);
   it("refuses a segment longer than the series, an overlap not below it, and fs not above 0", () => {
     [",,41", ",,8,8", ",,8,9", ",0", ",-2"].forEach((args) => assert.deepEqual(answer(args), [["#NUM!"]], args));
   });
   it("refuses a word it does not know", () => {
-    [',,8,,"nosuchwindow"', ',,8,,,"quadratic"', ',,8,,,,"power"'].forEach((args) => assert.deepEqual(answer(args), [["#VALUE!"]], args));
+    [',,8,,"nosuchwindow"', ',,8,,,"quadratic"', ',,8,,,,"power"', ',,8,,,,,"stft"', ",,8,,,,,1"].forEach((args) =>
+      assert.deepEqual(answer(args), [["#VALUE!"]], args),
+    );
   });
+});
+
+describe("SPECTROGRAM modes", () => {
+  it('reads mode in any case, and a left-out mode as "psd"', () => {
+    assert.deepEqual(answer(',,8,,,,,"PSD"'), answer(",,8"));
+    assert.deepEqual(answer(",,8,,,,,"), answer(",,8"));
+    assert.deepEqual(answer(',,8,,,,,"Magnitude"'), answer(',,8,,,,,"magnitude"'));
+  });
+  it("lays every mode on the same grid: the same times and frequencies, a body cell per bin and segment", () => {
+    const psd = answer(",,8");
+    ["complex", "magnitude", "angle", "phase"].forEach((mode) => {
+      const grid = answer(`,,8,,,,,"${mode}"`);
+      assert.deepEqual(grid[0], psd[0], mode);
+      assert.deepEqual(
+        grid.map((row) => row[0]),
+        psd.map((row) => row[0]),
+        mode,
+      );
+      assert.ok(
+        grid.every((row) => row.length === psd[0]?.length),
+        mode,
+      );
+    });
+  });
+  it("writes complex text, and its parts' modulus and angle are the magnitude and angle modes", () => {
+    const [complex, magnitude, angle] = ["complex", "magnitude", "angle"].map((mode) => answer(`,,8,,,,"spectrum","${mode}"`).slice(1));
+    complex.forEach((row, r) =>
+      row.slice(1).forEach((cell, c) => {
+        assert.equal(typeof cell, "string");
+        const part = complexOf(cell);
+        assertClose(
+          [Math.hypot(part.re, part.im), Math.atan2(part.im, part.re)],
+          [Number(magnitude[r]?.[c + 1]), Number(angle[r]?.[c + 1])],
+          `bin ${r}, segment ${c}`,
+        );
+      }),
+    );
+  });
+});
+
+describe("SPECTROGRAM segments", () => {
   it("answers an error cell or text in the series as the series functions do", () => {
     assert.deepEqual(spilledBeside("=SPECTROGRAM(A1:A3)", [[1], ["a"], [3]]), [["#VALUE!"]]);
     assert.deepEqual(spilledBeside("=SPECTROGRAM(A1:A3)", [[1], ["=1/0"], [3]]), [["#DIV/0!"]]);
@@ -274,6 +319,17 @@ describe("SPECTROGRAM at the ends of the number line", () => {
       0,
       Array.from({ length }, () => value),
     ),
+  });
+  it("refuses a complex or magnitude bin past the largest number, as scipy's inf", () => {
+    const huge = Array.from({ length: 8 }, (_, at) => (at % 2 === 0 ? 1e308 : -1e308));
+    ["complex", "magnitude"].forEach((mode) =>
+      assert.equal(spectrogram(huge, { ...ones(8, 1), detrend: "none", scaling: "spectrum" }, mode === "complex" ? "complex" : "magnitude"), NUM_ERROR, mode),
+    );
+  });
+  it("gives the edge bins of a negative series the angle π, as numpy's rfft does", () => {
+    const grid = spectrogram([-2, -1, -2, -1], { ...ones(4, 1), detrend: "none" }, "angle");
+    assert.ok(Array.isArray(grid));
+    assert.deepEqual([grid[1]?.[1], grid[3]?.[1]], [Math.PI, Math.PI]);
   });
   it("keeps a frequency whose bin·fs would overflow, as numpy's rfftfreq does", () => {
     const grid = spectrogram([0, 0, 0, 0], { ...ones(4, 1), fs: 1e308, scaling: "spectrum" });

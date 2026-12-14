@@ -1,0 +1,46 @@
+# SPECTROGRAM's other modes (part of #118)
+
+#118 is the rest of time-frequency analysis: CWT, RESAMPLE.POLY, DECIMATE and SPECTROGRAM's other modes. Each
+part can ship and be reverted on its own, so they go in separate PRs. This is the first: SPECTROGRAM's modes
+`"complex"`, `"magnitude"`, `"angle"` and `"phase"`, as scipy 1.18.1's `signal.spectrogram`.
+
+## What scipy computes
+
+These were measured on scipy 1.18.1.
+
+- The segments are cut, detrended and windowed as in mode `"psd"`.
+- `"complex"` is each segment's rfft times √scale, where scale is the psd's (1/(fs·Σw²) for density,
+  1/(Σw)² for spectrum). It is not doubled for the one-sided bins.
+- `"magnitude"` is its modulus; `"angle"` is its angle in [−π, π].
+- `"phase"` is the angle unwrapped down each segment's frequencies (`np.unwrap` over the frequency axis, not
+  over time).
+
+## Design
+
+- `SPECTROGRAM(x, [fs], [nperseg], [noverlap], [window], [detrend], [scaling], [mode])`. mode is a word, read in
+  any case; psd by default. Anything else is #VALUE!.
+- The grid is the psd's: times along the top, frequencies down the side.
+  - `"complex"` writes each body cell as complex text, as FFT and CSD do.
+  - There is no split option, because a grid has no single direction to split along.
+- `phase-unwrap-math.ts` is a pure port of `numpy.unwrap` (discont π, period 2π), numpy's float `mod`
+  included.
+- A complex part, or a magnitude, past the largest number is #NUM!, where scipy answers inf.
+
+## Tests
+
+- `tests/tools/generate_time_frequency_reference.py` adds the mode cases on a random stream of their own, so the
+  psd and wavelet cases in the fixture stay byte for byte as they were. It also adds `numpy.unwrap` on its
+  edges and on random phases.
+  - The angle and phase cases use detrend `"none"`. A detrended segment's 0 Hz bin is rounding residue, and its
+    angle is 0 or π by the residue's sign alone, in scipy as here.
+- `test_timeFrequencyReference.ts` checks every mode within the existing tolerance, and checks `unwrapped`
+  against numpy to the last bit.
+- `test_timeFrequency.ts` covers:
+  - an unknown mode, or a number, is #VALUE!;
+  - mode is read in any case, and a left-out mode is psd;
+  - every mode lays out the same grid;
+  - complex text's modulus and angle are the magnitude and angle modes;
+  - an overflowing bin is #NUM!;
+  - a negative series' edge bins have the angle π.
+- Mutations: the scale without its square root, a phase not unwrapped, and unwrap without numpy's −π rule each
+  fail the reference test.

@@ -622,7 +622,7 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
 
 ## Time-frequency analysis
 
-`SPECTROGRAM(x, [fs], [nperseg], [noverlap], [window], [detrend], [scaling])`, `DWT(x, wavelet)`, `IDWT(cA, cD, wavelet)`, `WAVEDEC(x, wavelet, [level])` and `WAVEREC(coeffs, wavelet)` are not Excel functions. They compute what `scipy.signal.spectrogram` (mode `"psd"`) and PyWavelets' `dwt`, `idwt`, `wavedec` and `waverec` (mode `"symmetric"`) compute. Series are read as the time series functions read them. `=SPECTROGRAM(B2:B8193, 1000, 256)`, `=WAVEDEC(B2:B1025, "db4", 3)`, `=WAVEREC(D2:G520, "db4")`.
+`SPECTROGRAM(x, [fs], [nperseg], [noverlap], [window], [detrend], [scaling], [mode])`, `DWT(x, wavelet)`, `IDWT(cA, cD, wavelet)`, `WAVEDEC(x, wavelet, [level])` and `WAVEREC(coeffs, wavelet)` are not Excel functions. They compute what `scipy.signal.spectrogram` and PyWavelets' `dwt`, `idwt`, `wavedec` and `waverec` (mode `"symmetric"`) compute. Series are read as the time series functions read them. `=SPECTROGRAM(B2:B8193, 1000, 256)`, `=WAVEDEC(B2:B1025, "db4", 3)`, `=WAVEREC(D2:G520, "db4")`.
 
 - `SPECTROGRAM` cuts, detrends, windows and scales its segments as WELCH does, with two different defaults:
   - the window is scipy's periodic Tukey window with α 0.25;
@@ -632,9 +632,18 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
   - the corner cell is blank;
   - the first row holds each segment's centre time, (start + nperseg/2)/fs;
   - the first column holds the frequencies k·fs/nperseg for k from 0 to ⌊nperseg/2⌋ (the Nyquist frequency when nperseg is even);
-  - the body holds the power of each bin (row) in each segment (column).
+  - the body holds each bin's (row) value in each segment (column), as mode says.
 
   Its other arguments are read and refused as WELCH reads and refuses them.
+
+- mode is one of:
+  - `"psd"` (the default): the power of each bin;
+  - `"complex"`: the segment's transform as complex text, scaled by the square root of the psd's scale and not doubled;
+  - `"magnitude"`: that complex value's modulus;
+  - `"angle"`: its angle, from −π to π;
+  - `"phase"`: the angle unwrapped down each segment's frequencies, as `numpy.unwrap`.
+
+  Any other mode is `#VALUE!`.
 
 - A wavelet is one of these names, in any case:
   - `"haar"`;
