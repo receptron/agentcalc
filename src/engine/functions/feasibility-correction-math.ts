@@ -123,18 +123,17 @@ const rowStops = (rows: readonly Constraint[], state: Correction, step: readonly
     return after > 0 && before <= 0 ? [{ share: before / (before - after), row }] : [];
   });
 
-/** One step, up to the first inequality it reaches (zeroed from then on); the whole step when none. A held inequality
+/** One step, up to the first inequality it reaches (each one reached there zeroed from then on); the whole step when none. A held inequality
  *  the step leaves clear of is released. Whether the rows a step zeroes changed (held, or newly past their rounding)
  *  comes with it. */
 function corrected(rows: readonly Constraint[], bounds: readonly VariableBound[], state: Correction): { next: Correction; changed: boolean } {
   const pastRounding = pastRoundingSoFar(rows, state);
   const step = stepFor(rows, bounds, { ...state, pastRounding });
-  const first = rowStops(rows, state, step).reduce<Stop | undefined>(
-    (earliest, stop) => (earliest === undefined || stop.share < earliest.share ? stop : earliest),
-    undefined,
-  );
-  const moved = movedBy(bounds, state.x, step, first?.share ?? 1);
-  const zeroing = state.zeroing.map((isZeroed, at) => at === first?.row || (isZeroed && !isClearOf(rows[at] ?? EMPTY_ROW, moved)));
+  const stops = rowStops(rows, state, step);
+  const firstShare = stops.reduce((earliest, stop) => Math.min(earliest, stop.share), 1);
+  const reached = new Set(stops.filter((stop) => stop.share === firstShare).map((stop) => stop.row));
+  const moved = movedBy(bounds, state.x, step, firstShare);
+  const zeroing = state.zeroing.map((isZeroed, at) => reached.has(at) || (isZeroed && !isClearOf(rows[at] ?? EMPTY_ROW, moved)));
   const next = { ...state, x: moved, drift: driftAfter(state, moved), zeroing, pastRounding };
   const differs = (now: readonly boolean[], before: readonly boolean[]): boolean => now.some((value, at) => value !== before[at]);
   return { next, changed: differs(zeroing, state.zeroing) || differs(pastRounding, state.pastRounding) };

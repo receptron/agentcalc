@@ -127,6 +127,8 @@ function zeroChainFormula(n: number): string {
 }
 
 const ZERO_CHAIN_LENGTHS = [3, 5, 8, 12];
+// Past MOST_CORRECTION_STEPS, so zeroing one repeated row per step would run out of steps.
+const REPEATED_BLOCKER_COUNTS = [1, 2, 300];
 
 describe("QUADPROG's correction of the phase-1 point", () => {
   it("hold a variable the correction carries past its bound there, so the others take up the excess", () => {
@@ -175,7 +177,9 @@ describe("QUADPROG's correction of the phase-1 point", () => {
   it("leave an entry that must stay 0 at 0 rather than at the solve's rounding", () => {
     assertClose("=QUADPROG({0,0,0;0,0,0;0,0,0},{1,1,0},{0,0,1},0,{1,1,-3;0,5,1},{1;0},{0,1})", [1, 0, 0, 1]);
   });
+});
 
+describe("QUADPROG's correction of the phase-1 point when zeroing every held row is not enough", () => {
   it("not split a miss onto a row of small figures that another row holds within its rounding", () => {
     assertClose("=QUADPROG({0,0;0,0},{1,1},,,{0,1;0.1,-1},{0;0.3},{3,4;0,1})", [3, 0, 3]);
     assertClose("=QUADPROG({0,0;0,0},{1,1},,,{0.1,-1;0,1},{0.3;0},{3,4;0,1})", [3, 0, 3]);
@@ -193,6 +197,15 @@ describe("QUADPROG's correction of the phase-1 point", () => {
 
   it("keep correcting while each step finds a further row of a chain past its rounding", () => {
     ZERO_CHAIN_LENGTHS.forEach((n) => assertClose(zeroChainFormula(n), [3, ...Array.from({ length: n - 1 }, () => 0), 3]));
+  });
+
+  it("zero every inequality a correction step reaches at once, however many repeat it", () => {
+    REPEATED_BLOCKER_COUNTS.forEach((count) =>
+      assertClose(
+        `=QUADPROG({0,0,0;0,0,0;0,0,0},{1,1,1},IF(SEQUENCE(${count})>0,{0,0,-1}),SEQUENCE(${count})*0,{0.1,-1,0;0,1,2},{0.3;0},{3,3;0,1;-1,1})`,
+        [3, 0, 0, 3],
+      ),
+    );
   });
 
   it("still answer #N/A when the rows miss by more than their rounding", () => {
