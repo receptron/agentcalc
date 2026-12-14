@@ -32,8 +32,12 @@ export function scaledAdd(left: ScaledNumber, right: ScaledNumber): ScaledNumber
   return Number.isFinite(sum.mantissa) ? sum : addedOnLargerExponent(normalised(left), normalised(right));
 }
 
-/** numerator / denominator as a plain number: the plain quotient for two plain sums; to the last digit where the
- *  quotient is a normal number, within one of the smallest numbers where it is subnormal (the mantissas' quotient
- *  rounds before the exponent is restored), 0 where it underflows, ±Infinity where it overflows, NaN for 0 / 0. */
-export const scaledRatio = (numerator: ScaledNumber, denominator: ScaledNumber): number =>
-  timesPowerOfTwo(numerator.mantissa / denominator.mantissa, numerator.exponent - denominator.exponent);
+/** numerator / denominator as a plain number, the mantissas first brought near 1 so that their quotient is a normal
+ *  number: to the last digit where the quotient is normal, within one of the smallest numbers where it is subnormal
+ *  (the mantissas' quotient rounds before the exponent is restored), 0 where it underflows, ±Infinity where it
+ *  overflows, NaN for 0 / 0. */
+export function scaledRatio(numerator: ScaledNumber, denominator: ScaledNumber): number {
+  const top = normalised(numerator);
+  const bottom = normalised(denominator);
+  return timesPowerOfTwo(top.mantissa / bottom.mantissa, top.exponent - bottom.exponent);
+}
