@@ -45,7 +45,7 @@ export interface WrittenCell {
 export function displayFormatOf(cell: WrittenCell, value: number, showsDate: boolean, preferDDMMYYYY: boolean): string | null {
   if (cell.format !== "") return cell.format;
   if (cell.formula === null) return null;
-  const implied = impliedFormatOf(cell.formula.replace(/^=/, ""), preferDDMMYYYY);
+  const implied = impliedFormatOf(cell.formula.replace(/^=/, ""), preferDDMMYYYY, value);
   if (implied !== null) return implied;
   return showsDate && isLikelyDateSerial(value) ? dateFormat(preferDDMMYYYY) : null;
 }

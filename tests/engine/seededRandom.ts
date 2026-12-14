@@ -64,3 +64,6 @@ export function wordLcgRandom(seed: number): Random {
     return state.value / UINT32_RANGE;
   };
 }
+
+/** A double of random sign and mantissa, its binary exponent uniform within ±spread. */
+export const anyDouble = (random: Random, spread: number): number => (random() < 0.5 ? -1 : 1) * (1 + random()) * 2 ** Math.floor((random() * 2 - 1) * spread);
