@@ -40,6 +40,13 @@ describe("cellsNear", () => {
     });
   });
 
+  it("brackets a vanishing τ² from 0, its digits however many", () => {
+    // Pooling at 2^−(2^28) units directly would multiply denominators of hundreds of millions of digits each.
+    const studies = exactStudies([1, 3, -2, 5], [1, 2, 3, 5]);
+    const vanishing = ratio(1n, 1n << (1n << 28n));
+    assert.deepEqual(cellsNear(studies, vanishing, CRITICAL), cellsAt(studies, ZERO, CRITICAL));
+  });
+
   it("keeps the cancellation that a rounded τ² loses", () => {
     // A = 2^150, B = 2^300, effects −A, B, variances 1, B²: DL's τ² is AB + (B − 1)/2 and the random mean
     // (1 − B)/(2(A + B)) rounds to −0.5; pooled at AB it would be −1.

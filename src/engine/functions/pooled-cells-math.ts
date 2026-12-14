@@ -91,10 +91,11 @@ export function cellsAt(studies: ExactStudies, tau2: Rational, critical: number)
 }
 
 /** τ² (above 0) between two fractions over a power of two `bits` significant digits long, the same one twice
- *  when τ² is one. */
+ *  when τ² is one; a τ² below one unit is placed on the grid of 2^−bits units instead, so a vanishing τ² is
+ *  bracketed from 0 and no bracket's denominator is longer than `bits` digits. */
 function tau2Bracket(tau2: Rational, bits: bigint): [Rational, Rational] {
   const digits = BigInt(tau2.numerator.toString(2).length - tau2.denominator.toString(2).length);
-  const shift = bits - digits;
+  const shift = digits > 0n ? bits - digits : bits;
   const [top, bottom] = shift >= 0n ? [tau2.numerator << shift, tau2.denominator] : [tau2.numerator, tau2.denominator << -shift];
   const floor = top / bottom;
   const overPower = (count: bigint): Rational => (shift >= 0n ? ratio(count, 1n << shift) : ratio(count << -shift, 1n));
