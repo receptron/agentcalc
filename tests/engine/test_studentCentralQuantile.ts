@@ -107,6 +107,11 @@ describe("the switch at ¼ and the middle", () => {
   it("is 0, not −0, at ½", () => {
     [0.5, 1, 7, LARGE_DF].forEach((df) => assert.ok(Object.is(studentQuantile(0.5, df), 0), `df=${df}`));
   });
+  // At such ν the tail at t = 1 rounds across q, so a bracket taken from the tail would cut the root off.
+  it("brackets the root by the mass for a ν far below 1", () => {
+    const p = 0.49999999999999994;
+    [1e-18, 5e-18, 5.2e-18, 5.4e-18].forEach((df) => assertClose(studentCentralMass(-studentQuantile(p, df), df), 0.5 - p, `df=${df}`));
+  });
   // Not in order between neighbours: the tail's Newton steps outside already reverse at that spacing.
   it("agrees across ¼ and ¾", () => {
     [0.5, 1, 7, 1e6, LARGE_DF].forEach((df) => {

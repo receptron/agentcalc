@@ -101,13 +101,6 @@ function largeDfUpperTail(t: number, df: number): number {
 /** P(T ≤ t). */
 export const studentCdf = (t: number, df: number): number => studentUpperTail(-t, df);
 
-/** A t ≥ 0 whose upper tail is at most q, found by doubling from 1. */
-function upperBracket(q: number, df: number): number {
-  const state = { high: 1 };
-  while (studentUpperTail(state.high, df) > q && state.high < Number.MAX_VALUE / 2) state.high *= 2;
-  return state.high;
-}
-
 /** The equation a quantile solves: measure(t) = target, where the measure falls (the upper tail) or rises (the
  *  mass between 0 and t) as t grows. */
 interface QuantileEquation {
@@ -121,11 +114,22 @@ interface QuantileEquation {
 const quantileEquation = (q: number): QuantileEquation =>
   isCentralProbability(q) ? { measure: studentCentralMass, target: 0.5 - q, falling: false } : { measure: studentUpperTail, target: q, falling: true };
 
+const directionOf = (equation: QuantileEquation): number => (equation.falling ? 1 : -1);
+/** Whether a measure of `value` puts t below the root. */
+const isBelowRoot = (equation: QuantileEquation, value: number): boolean => directionOf(equation) * (value - equation.target) > 0;
+
+/** A t ≥ 0 at or above the root, found by doubling from 1. */
+function upperBracket(equation: QuantileEquation, df: number): number {
+  const state = { high: 1 };
+  while (isBelowRoot(equation, equation.measure(state.high, df)) && state.high < Number.MAX_VALUE / 2) state.high *= 2;
+  return state.high;
+}
+
 /** One safeguarded Newton step on ln measure(t) = ln target, kept inside [low, high]. */
 function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: { low: number; high: number }): number {
   const value = equation.measure(t, df);
-  const direction = equation.falling ? 1 : -1;
-  if (direction * (value - equation.target) > 0) bracket.low = t;
+  const direction = directionOf(equation);
+  if (isBelowRoot(equation, value)) bracket.low = t;
   else bracket.high = t;
   const next = t + (direction * (Math.log(value) - Math.log(equation.target)) * value) / studentDensity(t, df);
   return next > bracket.low && next < bracket.high && Number.isFinite(next) ? next : (bracket.low + bracket.high) / 2;
@@ -134,8 +138,8 @@ function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: 
 /** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2. */
 function studentUpperQuantileHalf(q: number, df: number): number {
   if (q === 0.5) return 0;
-  const bracket = { low: 0, high: upperBracket(q, df) };
   const equation = quantileEquation(q);
+  const bracket = { low: 0, high: upperBracket(equation, df) };
   const state = { t: Math.min(Math.max(normalUpperQuantile(q), 0), bracket.high) };
   for (let step = 0; step < MAX_ITERATIONS; step += 1) {
     const next = newtonStep(state.t, equation, df, bracket);

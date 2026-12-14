@@ -18,7 +18,9 @@ shrinks as p moves away. T.INV, T.INV.2T and every caller of `studentQuantile` /
   - `LARGE_DF` moves here with it; `distribution-math.ts` imports it.
 - `distribution-math.ts`: the Newton step now solves an equation, measure(t) = target. For q from ¼ up
   (`isCentralProbability`, shared with the normal quantile) it is the mass = ½ − q, which is exact there and goes to 0
-  with t; below ¼ it is the tail = q, as before. Start, bracket and stopping rule are unchanged.
+  with t; below ¼ it is the tail = q, as before. The doubling that finds the upper end of the bracket compares the
+  same measure: for a ν far below 1 the tail at t = 1 rounds across q and would cut the root off. Start and stopping
+  rule are unchanged.
 - `logsOfRatioShare` moves unchanged into `ratio-share-math.ts`, so the mass can use it without a cycle through
   `distribution-math.ts`; `noncentral-t-math.ts` imports it from there.
 
@@ -33,6 +35,8 @@ shrinks as p moves away. T.INV, T.INV.2T and every caller of `studentQuantile` /
   the mass itself.
 - Out of scope: the remaining few tens of ulps in the middle. The incomplete beta forms the mass as e^(½ ln x + …),
   and for t near 1e-16 ln x is far below 0, so its rounding becomes a relative error.
+- Out of scope: the mass at a t far below the quantile's reach. It goes to 0 a subnormal step early, and at t near
+  the largest double the large-ν route meets `erf` returning NaN for some x above half the largest double (#150).
 - Out of scope: other quantiles with a median of 0. Cauchy, Laplace and logistic are closed forms; the normal is #127.
 
 ## Tests
@@ -44,7 +48,8 @@ shrinks as p moves away. T.INV, T.INV.2T and every caller of `studentQuantile` /
 - `tests/engine/test_studentCentralQuantile.ts`:
   - the fixture through `studentQuantile`, T.INV and T.INV.2T (p from a cell: a formula literal keeps fifteen
     digits), and through `studentCentralMass`; the issue's example;
-  - the mass at 0, infinity, NaN, a t whose square underflows under either ν route, and rising in t;
-  - 0, not −0, at ½; agreement across ¼ and ¾;
+  - the mass at 0, infinity, NaN, a t whose square underflows under either ν route, the normal limit at ν = 1e300,
+    and rising in t;
+  - 0, not −0, at ½; the root kept inside the bracket for ν far below 1; agreement across ¼ and ¾;
   - generated p (seed printed; `STUDENT_QUANTILE_SEED`): the series (d/f₀)(1 + (ν+1)/(6ν)(d/f₀)²) in d = p − ½;
     the mass at the answer giving back ½ − p; the exact mirror across ½ and order through the middle.
