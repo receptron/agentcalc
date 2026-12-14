@@ -107,6 +107,9 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
 - Stated limit: deciding entries within one program (coefficients in a row or column, gradient entries, the
   weights combining one constraint from others) that differ by more than about 1E8 may answer as a nearby
   program would (`#N/A`, `#NUM!`, or its optimum).
+- Stated limit: below that ratio, a row whose slack is below about 1E-10 × (its coefficient ratio) of its terms may
+  be read as active, so the answer is the one for that row moved by that much (the search's drift, 1E-10 per move,
+  is carried through the row's largest coefficients).
 - The argument rules, both ways: shapes, blanks, errors in cells, asymmetric Q, indefinite Q, infeasible, unbounded.
 - Generated properties with a printed seed (`QUADPROG_SEED`):
   - for a box-only program with Q = LᵀL positive definite, the objective matches LSQ.LINEAR on the equivalent
