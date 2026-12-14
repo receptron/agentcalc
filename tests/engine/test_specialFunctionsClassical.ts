@@ -304,6 +304,23 @@ describe("the classical special functions where a step nears the end of a double
   });
 });
 
+describe("the classical polynomials at the ends where they grow without oscillating, within the documented accuracy", () => {
+  // Lₙ^(α)(0) = Pₙ^(α,β)(1) = Π(1 + α/k) and Pₙ^(α,0)(−1) = (−1)ⁿ (DLMF 18.6.1), the product summed in logarithms.
+  const endValue = (n: number, alpha: number): number =>
+    Math.exp(Array.from({ length: n }, (_, k) => Math.log1p(alpha / (k + 1))).reduce((sum, term) => sum + term, 0));
+  const relative = (actual: number, expected: number): number => Math.abs(actual / expected - 1);
+
+  it("holds about 1E-8 by a degree of 10,000 and 1E-4 by 1,000,000", () => {
+    assert.ok(relative(laguerre(10000, 0, 0.2), endValue(10000, 0.2)) < 3e-8);
+    assert.ok(relative(jacobi(10000, 0.2, 3, 1), endValue(10000, 0.2)) < 3e-8);
+    assert.ok(relative(laguerre(1000000, 0, 0.2), endValue(1000000, 0.2)) < 1e-4);
+  });
+
+  it("costs about the degree times 3E-11 with a parameter of 10^6", () => {
+    assert.ok(Math.abs(jacobi(10000, 999999.8, 0, -1) - 1) < 1e-6);
+  });
+});
+
 describe("the classical special functions' arguments", () => {
   it("reads a kind in any case, and refuses a kind or family it does not know", () => {
     assert.equal(formulaValue('=AIRY(1, "bi")'), formulaValue('=AIRY(1, "Bi")'));
