@@ -175,6 +175,7 @@ import "./unit-convert";
 import "./bessel";
 import "./special-math";
 import "./special-functions-classical";
+import "./struve";
 import "./number-theory";
 import "./number-theory-2";
 import "./complex";
