@@ -1,0 +1,97 @@
+{
+  "scipy": "1.18.1",
+  "cases": [
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, (INDEX(p,1)-1)^2+(INDEX(p,2)-2.5)^2), {2,0}, 0, , , {-1,2;1,2;1,-2}, {2;6;2})",
+      "infeasible": false,
+      "column": false,
+      "x_best": [1.3999999950387756, 1.6999999975193878],
+      "fun_best": 0.8,
+      "fun_default": 0.800000001192098
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {3,-1}, , , , , , {1,1}, 1)",
+      "infeasible": false,
+      "column": false,
+      "x_best": [0.5000000002713666, 0.49999999972863346],
+      "fun_best": 0.5,
+      "fun_default": 0.5
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, INDEX(p,1)+INDEX(p,2)), {0.5,0}, , , , , , , , LAMBDA(p, SUMSQ(p)-1))",
+      "infeasible": false,
+      "column": false,
+      "x_best": [-0.7071067773914728, -0.7071067849816367],
+      "fun_best": -1.4142135623731096,
+      "fun_default": -1.4142135635990485
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, INDEX(p,1)+2*INDEX(p,2)), {1,0}, , , , , , , , , LAMBDA(p, SUMSQ(p)-1))",
+      "infeasible": false,
+      "column": false,
+      "x_best": [-0.4472135977269105, -0.8944271898864397],
+      "fun_best": -2.23606797749979,
+      "fun_default": -2.236067980611766
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, 100*(INDEX(p,2)-INDEX(p,1)^2)^2+(1-INDEX(p,1))^2), {0,0}, , , , , , , , LAMBDA(p, SUMSQ(p)-1))",
+      "infeasible": false,
+      "column": false,
+      "x_best": [0.7864151530567689, 0.617698313938689],
+      "fun_best": 0.04567480871950118,
+      "fun_default": 0.0456748085957327
+    },
+    {
+      "formula": "=MAXIMIZE(LAMBDA(p, INDEX(p,1)*INDEX(p,2)*INDEX(p,3)), {10,10,10}, 0, 42, , {1,2,2}, 72)",
+      "infeasible": false,
+      "column": false,
+      "x_best": [24.000006085840024, 11.99999003044093, 12.000006933498646],
+      "fun_best": 3456.0000019736804,
+      "fun_default": 3456.000006577501
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p-{1;2;3})), {0;0;0}, , {9;9;1.5}, , {1,-1,0}, 0, {1,1,1}, 3)",
+      "infeasible": false,
+      "column": true,
+      "x_best": [0.2500000022994896, 1.2499999977005103, 1.5],
+      "fun_best": 3.375,
+      "fun_default": 3.375
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, INDEX(p,1)*INDEX(p,4)*(INDEX(p,1)+INDEX(p,2)+INDEX(p,3))+INDEX(p,3)), {1,5,5,1}, 1, 5, , , , , , LAMBDA(p, 25-PRODUCT(p)), LAMBDA(p, SUMSQ(p)-40))",
+      "infeasible": false,
+      "column": false,
+      "x_best": [1.0000000000000295, 4.742999680718499, 3.821149927417198, 1.379408301026006],
+      "fun_best": 17.014017289134628,
+      "fun_default": 17.014017245545435
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, EXP(INDEX(p,1))+EXP(-INDEX(p,2))), {0,0}, , , , , , , , LAMBDA(p, HSTACK(INDEX(p,1)^2-INDEX(p,2), INDEX(p,2)-2)))",
+      "infeasible": false,
+      "column": false,
+      "x_best": [-1.4142135623730943, 1.9999999999999976],
+      "fun_best": 0.3784520176708275,
+      "fun_default": 0.37845201767029213
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, (INDEX(p,1)-3)^2+(INDEX(p,2)+1)^2), {0,0}, , , \"slsqp\")",
+      "infeasible": false,
+      "column": false,
+      "x_best": [3.0, -1.0],
+      "fun_best": 0.0,
+      "fun_default": 0.0
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {0.5}, , , , {1;-1}, {0;-1})",
+      "infeasible": true
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {0,0}, , , , , , , , LAMBDA(p, HSTACK(SUMSQ(p)-1, 3-INDEX(p,1)-INDEX(p,2))))",
+      "infeasible": true
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1,1}, 0, , , , , {1,1}, -1)",
+      "infeasible": true
+    }
+  ]
+}
