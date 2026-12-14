@@ -39,6 +39,9 @@ const WEIGHT_TOLERANCE = 1e-6;
 const RESIDUAL_EPSILONS = 10;
 // scikit-learn's _pinv2_old: singular values at or below this many epsilons times the largest count as zero.
 const PINV_EPSILONS = 1e6;
+// A start column correlating with its X score no further than this from 0 is taken as orthogonal to X: rounding
+// alone is of order rows · ε relative, and a real canonical correlation this small is below what the fit can resolve.
+const LEAST_START_CORRELATION = 1e-10;
 
 interface ScaledBlock {
   /** Each column centred and divided by its spread. */
@@ -134,7 +137,12 @@ function modeBStepper(x: Matrix, y: Matrix): Stepper | SpreadsheetError {
   };
 }
 
-const movesWeights = (turn: PowerStep): boolean => turn.x.some((value) => value !== 0 && Number.isFinite(value));
+/** Whether a first turn from `start` reaches X: its X score correlates with the start past rounding. A start whose
+ *  covariance with X is 0 leaves the X weights 0, or at whatever direction rounding leaves, and defines none. */
+function reachesX(x: Matrix, start: readonly number[], turn: PowerStep): boolean {
+  const value = correlation({ xs: blockTimes(x, turn.x), ys: [...start] });
+  return !isSpreadsheetErrorValue(value) && Math.abs(value) > LEAST_START_CORRELATION;
+}
 
 /** The power method from a first turn: one turn when Y has one column; else until the X weights settle, or the bound. */
 function converged(first: PowerStep, step: Stepper, oneColumn: boolean): PowerStep {
@@ -158,24 +166,21 @@ function strongestPair(x: Matrix, y: Matrix, pairs: readonly PowerStep[]): Power
 }
 
 /** XᵀY's first singular vectors by the power method from Y's first column not all within ε of 0; undefined when
- *  every column is. In mode B a first column exactly orthogonal to X leaves the X weights 0, where scikit-learn's
- *  pseudo-inverse rounds them off 0 (and on some tables fails); the engine then runs every later column whose turn
- *  moves them and keeps the most correlated pair, the leading one. Mode A keeps the first, as scikit-learn's PLS fails. */
+ *  every column is. In mode B a first column orthogonal to X defines no direction, where scikit-learn's pseudo-inverse
+ *  answers from rounding or fails; the engine then runs every later column that reaches X and keeps the most
+ *  correlated pair, the leading one, and #NUM! when none does. Mode A keeps the first, as scikit-learn's PLS fails. */
 function firstWeights(x: Matrix, y: Matrix, method: NipalsMethod): Weights | undefined | SpreadsheetError {
   const starts = y.filter((column) => column.some((value) => Math.abs(value) > Number.EPSILON));
   if (starts.length === 0) return undefined;
   const step = method.modeB ? modeBStepper(x, y) : modeAStepper(x, y);
   if (isSpreadsheetErrorValue(step)) return step;
   const first = step(starts[0] ?? []);
-  if (!method.modeB || movesWeights(first)) return converged(first, step, y.length === 1);
-  const alternatives = starts.slice(1).map(step).filter(movesWeights);
-  return (
-    strongestPair(
-      x,
-      y,
-      alternatives.map((turn) => converged(turn, step, y.length === 1)),
-    ) ?? converged(first, step, y.length === 1)
-  );
+  if (!method.modeB || reachesX(x, starts[0] ?? [], first)) return converged(first, step, y.length === 1);
+  const alternatives = starts.slice(1).flatMap((start) => {
+    const turn = step(start);
+    return reachesX(x, start, turn) ? [converged(turn, step, y.length === 1)] : [];
+  });
+  return strongestPair(x, y, alternatives) ?? NUM_ERROR;
 }
 
 interface Component {
