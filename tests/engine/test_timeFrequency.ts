@@ -118,6 +118,7 @@ describe("wavelet refusals", () => {
   it("refuses a level below 0, not whole, or past the sheet's columns", () => {
     ["-1", "1.5", String(MAX_TABLE_COLUMNS)].forEach((level) => assert.deepEqual(spilledBeside(`=WAVEDEC(A1:A8,"haar",${level})`, x), [["#NUM!"]], level));
     assert.deepEqual(spilledBeside('=WAVEDEC(A1:A8,"haar",0)', x), x);
+    assert.deepEqual(spilledBeside('=WAVEDEC(A1:C1,"haar",0)', [[1, 2, 3]]), [[1], [2], [3]]);
     // From column B a sheet-wide grid cannot spill, so the highest level accepted answers #SPILL!, not #NUM!.
     assert.deepEqual(spilledBeside(`=WAVEDEC(A1:A1,"haar",${MAX_TABLE_COLUMNS - 1})`, [[0]]), [["#SPILL!"]]);
   });
