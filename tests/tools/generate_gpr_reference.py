@@ -28,28 +28,45 @@ SEED = 1735
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "gpr-reference.json"
 CASES = 48
 MATERN_SMOOTHNESSES = [0.5, 1.5, 2.5]
+KERNEL_KINDS = ["rbf", "matern", "rational_quadratic"]
+SIGNIFICANT_DIGITS = 3
+AMPLITUDE_RANGE = (0.1, 10)
+LENGTH_SCALE_RANGE = (0.2, 5)
+NOISE_RANGE = (1e-3, 1)
+ALPHA_RANGE = (0.2, 5)
+TRAINING_ROWS = (2, 40)
+POINT_WIDTHS = (1, 3)
+POINT_RANGE = (-5, 5)
+POINT_DECIMALS = [1, 2]
+TREND_SCALE_RANGE = (0.5, 20)
+TREND_SHIFT_RANGE = (-50, 50)
+NOISE_SCALES = [0.1, 0.5, 2.0]
+VALUE_DECIMALS = 2
+ASKED_ROWS = (1, 8)
+ASKED_RANGE = (-7, 7)
+ASKED_DECIMALS = 2
 
 rng = random.Random(SEED)
 nprng = np.random.default_rng(SEED)
 
 
 def log_uniform(low, high):
-    """A value spread evenly in log between low and high, rounded to three significant digits."""
-    return float(f"{10 ** rng.uniform(np.log10(low), np.log10(high)):.3g}")
+    """A value spread evenly in log between low and high, rounded to SIGNIFICANT_DIGITS significant digits."""
+    return float(f"{10 ** rng.uniform(np.log10(low), np.log10(high)):.{SIGNIFICANT_DIGITS}g}")
 
 
 def kernel_case():
-    kind = rng.choice(["rbf", "matern", "rational_quadratic"])
+    kind = rng.choice(KERNEL_KINDS)
     settings = {
         "kind": kind,
-        "amplitude": log_uniform(0.1, 10),
-        "length_scale": log_uniform(0.2, 5),
-        "noise": log_uniform(1e-3, 1),
+        "amplitude": log_uniform(*AMPLITUDE_RANGE),
+        "length_scale": log_uniform(*LENGTH_SCALE_RANGE),
+        "noise": log_uniform(*NOISE_RANGE),
     }
     if kind == "matern":
         settings["shape"] = rng.choice(MATERN_SMOOTHNESSES)
     if kind == "rational_quadratic":
-        settings["shape"] = log_uniform(0.2, 5)
+        settings["shape"] = log_uniform(*ALPHA_RANGE)
     return settings
 
 
@@ -65,11 +82,11 @@ def sklearn_kernel(settings):
 
 
 def gpr_case():
-    rows, width = rng.randint(2, 40), rng.randint(1, 3)
-    points = np.round(nprng.uniform(-5, 5, size=(rows, width)), rng.choice([1, 2]))
-    trend = np.sin(points).sum(axis=1) * rng.uniform(0.5, 20) + rng.uniform(-50, 50)
-    values = np.round(trend + nprng.normal(scale=rng.choice([0.1, 0.5, 2.0]), size=rows), 2)
-    asked = np.round(nprng.uniform(-7, 7, size=(rng.randint(1, 8), width)), 2)
+    rows, width = rng.randint(*TRAINING_ROWS), rng.randint(*POINT_WIDTHS)
+    points = np.round(nprng.uniform(*POINT_RANGE, size=(rows, width)), rng.choice(POINT_DECIMALS))
+    trend = np.sin(points).sum(axis=1) * rng.uniform(*TREND_SCALE_RANGE) + rng.uniform(*TREND_SHIFT_RANGE)
+    values = np.round(trend + nprng.normal(scale=rng.choice(NOISE_SCALES), size=rows), VALUE_DECIMALS)
+    asked = np.round(nprng.uniform(*ASKED_RANGE, size=(rng.randint(*ASKED_ROWS), width)), ASKED_DECIMALS)
     settings = kernel_case()
     with warnings.catch_warnings():
         warnings.simplefilter("error")
