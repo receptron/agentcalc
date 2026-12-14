@@ -159,6 +159,9 @@ export function communityNumbers(nodeCount: number, groups: readonly (readonly n
   return numbers;
 }
 
+/** Whether networkx's modularity overflows squaring the degree sum (Python raises OverflowError there). */
+export const modularityOverflows = (nodeCount: number, edges: readonly Edge[]): boolean => !Number.isFinite(pythonSum(degrees(nodeCount, edges)) ** 2);
+
 /** networkx's modularity of a partition: Σ L_c/m − γ(d_c/2m)², L_c the weight inside c and d_c its degree. */
 export function modularity(nodeCount: number, edges: readonly Edge[], community: readonly number[], resolution: number): number {
   const degree = degrees(nodeCount, edges);

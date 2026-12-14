@@ -338,6 +338,19 @@ describe("GRAPH.COMMUNITIES weights that cannot be scored", () => {
     assert.equal(weightRefusal(2, edge(1e300)), undefined);
     assert.equal(greedyCommunities(["a", "b"], edge(1e-310), 1), undefined);
   });
+
+  it("refuses modularity where squaring the degree sum overflows, as networkx raises there", () => {
+    const loops = (weight: number): StoredCellValue[][] => [
+      ["a", "a", weight],
+      ["b", "b", weight],
+    ];
+    assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C2, 1, "modularity")', loops(4e153)), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C2, 1, "modularity")', loops(1e153)), [[0.5]]);
+    assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:C2)", loops(4e153)), [
+      ["a", 1],
+      ["b", 2],
+    ]);
+  });
 });
 
 describe("GRAPH structure refusals", () => {
