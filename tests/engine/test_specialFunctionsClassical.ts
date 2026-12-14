@@ -289,6 +289,12 @@ describe("the classical special functions where a step nears the end of a double
     assert.equal(formulaValue("=1/CHEBYSHEVT(1001, 0)"), "#DIV/0!");
   });
 
+  it("scales the recurrence up as well as down, so a small parameter's polynomial keeps its digits near the smallest normal number", () => {
+    // C_n^(α)(x) → 2α·Tₙ(x)/n as α → 0 (DLMF 18.7.25), which the closed-form Tₙ gives here.
+    const small = formulaValue("=GEGENBAUER(1000000, 2.23E-308, 1.0000000001)");
+    assert.ok(typeof small === "number" && near(small, (2 * 2.23e-308 * chebyshevT(1000000, 1.0000000001)) / 1000000, 1e-7), String(small));
+  });
+
   it("puts an odd symmetric rule's middle node at exactly 0", () => {
     assert.equal(formulaValue('=INDEX(GAUSSNODES("legendre", 45), 23, 1)'), 0);
     assert.equal(formulaValue('=INDEX(GAUSSNODES("hermite", 7), 4, 1)'), 0);

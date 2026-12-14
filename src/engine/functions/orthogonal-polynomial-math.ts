@@ -18,26 +18,42 @@ export const MAX_PARAMETER = 1_000_000;
 const RESCALE_BITS = 600;
 const RESCALE_ABOVE = 2 ** 900;
 const RESCALE = 2 ** RESCALE_BITS;
+// Likewise both are scaled up when Pₖ falls below RESCALE_BELOW and Pₖ₋₁ leaves room, so a small Pₖ does not go subnormal.
+const RESCALE_BELOW = 2 ** -300;
+const ROOM_BELOW = 2 ** 300;
 
-/** value · 2^(RESCALE_BITS · times), overflowing to ±∞ and staying 0 at 0. */
+/** value · 2^(RESCALE_BITS · times), overflowing to ±∞ or underflowing, and staying 0 at 0. */
 function rescaled(value: number, times: number): number {
   const state = { value, times };
-  while (state.times > 0 && state.value !== 0 && Number.isFinite(state.value)) [state.value, state.times] = [state.value * RESCALE, state.times - 1];
+  const step = times > 0 ? RESCALE : 1 / RESCALE;
+  while (state.times !== 0 && state.value !== 0 && Number.isFinite(state.value))
+    [state.value, state.times] = [state.value * step, state.times - Math.sign(state.times)];
   return state.value;
+}
+
+interface RecurrenceState {
+  previous: number;
+  current: number;
+  times: number;
+}
+
+/** Pₖ and Pₖ₋₁ scaled together by 2^∓RESCALE_BITS when Pₖ passes RESCALE_ABOVE or falls below RESCALE_BELOW. */
+function rebalanced(state: RecurrenceState): RecurrenceState {
+  const { previous, current, times } = state;
+  if (Math.abs(current) > RESCALE_ABOVE) return { previous: previous / RESCALE, current: current / RESCALE, times: times + 1 };
+  const small = current !== 0 && Math.abs(current) < RESCALE_BELOW && Math.abs(previous) < ROOM_BELOW;
+  return small ? { previous: previous * RESCALE, current: current * RESCALE, times: times - 1 } : state;
 }
 
 /** P₀ = 1, P₁ = `first`, and Pₖ₊₁ = next(k, Pₖ, Pₖ₋₁) up to Pₙ; NaN for a degree outside 0 … MAX_DEGREE. */
 function byRecurrence(n: number, first: number, next: (k: number, current: number, previous: number) => number): number {
   if (!Number.isInteger(n) || n < 0 || n > MAX_DEGREE) return Number.NaN;
-  const state = { previous: 1, current: first, times: 0 };
-  for (let k = 1; k < n && Number.isFinite(state.current); k += 1) {
-    if (Math.abs(state.current) > RESCALE_ABOVE)
-      [state.current, state.previous, state.times] = [state.current / RESCALE, state.previous / RESCALE, state.times + 1];
-    const following = next(k, state.current, state.previous);
-    state.previous = state.current;
-    state.current = following;
+  const state = { scaled: { previous: 1, current: first, times: 0 } };
+  for (let k = 1; k < n && Number.isFinite(state.scaled.current); k += 1) {
+    const { previous, current, times } = rebalanced(state.scaled);
+    state.scaled = { previous: current, current: next(k, current, previous), times };
   }
-  return n === 0 ? 1 : rescaled(state.current, state.times);
+  return n === 0 ? 1 : rescaled(state.scaled.current, state.scaled.times);
 }
 
 /** a·b·c, 0 when any is 0, the largest factor met by the smallest first so that no partial product leaves the range the whole is in. */
