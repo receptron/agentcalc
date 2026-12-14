@@ -72,6 +72,9 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
   such a case; this answers no wrong x instead).
 - Accepted limit: with values within a small factor of the largest number, a value on the way (a partial step toward a
   bound, the norm worked from rounded residual entries) can pass it and the answer is #NUM! where it need not be.
+- Accuracy contract (accepted by the user): LAPACK's backward error in A and b. x is the exact minimiser of a problem
+  whose A and b differ by rounding, so with a large least residual x can be off by about ε·‖r‖·cond(A), and where
+  large variables cancel the residual can exceed the least one by about ε·|A|·|x|, as in scipy.
 - Step shares and moves are worked on halved differences, so a bound and a value of opposite sign near the largest
   number do not overflow.
 - A search past its step budget is #NUM!. Each step lowers the residual, so the budget is never reached in practice.
