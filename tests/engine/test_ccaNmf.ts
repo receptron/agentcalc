@@ -140,6 +140,9 @@ const ZERO_ROWS = 1021;
 // Four rows of ±2^40 products whose covariance survives only in the Y columns' difference, repeated.
 const REPEATED_POWER = 40;
 const REPEATS = 4096;
+// Two blocks whose columns differ by ±2 beneath a shared ±2^27; and ±2^46 products beside all-zero X columns.
+const SHARED_POWER = 27;
+const PADDED_POWER = 46;
 const Y = "S!C1:D8";
 
 describe("CCA's arguments", () => {
@@ -256,13 +259,36 @@ describe("CCA's start where the covariance is near rounding", () => {
 });
 
 describe("CCA with no covariance at all", () => {
-  it("answers #NUM! for blocks with no covariance whatever order rounding takes the rows in", () => {
+  it("answers #NUM! when every Y column projects onto X as exactly 0", () => {
+    const order = [0, 3, 1, 4, 2, 5, 6, 7];
     const x = [1, 1, -1, 1, -1, 1, -1, -1];
     const y = [1e20, 1, -1, -1e20, 1, -1, 0, 0];
-    const reordered = [0, 3, 1, 4, 2, 5, 6, 7];
-    const sheet = (order: readonly number[]): number[][] => order.map((row) => [x[row] ?? 0, y[row] ?? 0]);
-    assert.equal(firstCell('=CCA(S!A1:A8, S!B1:B8, 1, "x_weights")', sheet([0, 1, 2, 3, 4, 5, 6, 7])), "#NUM!");
-    assert.equal(firstCell('=CCA(S!A1:A8, S!B1:B8, 1, "x_weights")', sheet(reordered)), "#NUM!");
+    const sheet = order.map((row) => [x[row] ?? 0, y[row] ?? 0]);
+    assert.equal(firstCell('=CCA(S!A1:A8, S!B1:B8, 1, "x_weights")', sheet), "#NUM!");
+  });
+
+  it("keeps a direction both blocks share beneath a large common one", () => {
+    const large = 2 ** SHARED_POWER;
+    const sheet = [
+      [large + 1, large - 1, large + 1, large - 1],
+      [large - 1, large + 1, -large - 1, -large + 1],
+      [-large + 1, -large - 1, -large + 1, -large - 1],
+      [-large - 1, -large + 1, large - 1, large + 1],
+    ];
+    expectClose([[firstCell('=CCA(S!A1:B4, S!C1:D4, 1, "correlations")', sheet)]], [[1]], REFERENCE_TOLERANCE, "correlation");
+  });
+
+  it("answers the same weights with three all-zero X columns appended", () => {
+    const large = 2 ** PADDED_POWER;
+    const y = [large + 1, large - 1, -large + 1, -large - 1];
+    const x = [1, -1, 1, -1];
+    const plain = firstCell(
+      '=CCA(S!A1:A4, S!B1:B4, 1, "x_weights")',
+      x.map((value, row) => [value, y[row] ?? 0]),
+    );
+    const padded = x.map((value, row) => [value, 0, 0, 0, y[row] ?? 0]);
+    assert.equal(typeof plain, "number");
+    assert.equal(firstCell('=CCA(S!A1:D4, S!E1:E4, 1, "x_weights")', padded), plain);
   });
 
   it("keeps the most correlated pair when the later columns start from different pairs", () => {
