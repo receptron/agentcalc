@@ -107,3 +107,23 @@ describe("GRAPH.COMMUNITIES weight refusals under either part", () => {
     });
   });
 });
+
+describe("GRAPH structure functions over a blank row", () => {
+  it("skips a wholly blank row between edges, as the other GRAPH functions do", () => {
+    const gapped: StoredCellValue[][] = [
+      ["a", "b"],
+      ["b", "c"],
+      ["", ""],
+      ["a", "c"],
+    ];
+    const whole: StoredCellValue[][] = [
+      ["a", "b"],
+      ["b", "c"],
+      ["a", "c"],
+    ];
+    ["GRAPH.COMMUNITIES", "GRAPH.CLUSTERING", "GRAPH.CYCLES", "GRAPH.BRIDGES"].forEach((name) => {
+      assert.deepEqual(spilledBeside(`=${name}(A1:B4)`, gapped), spilledBeside(`=${name}(A1:B3)`, whole), name);
+    });
+    assert.deepEqual(spilledBeside("=GRAPH.CYCLES(A1:B4)", gapped), [["a", "b", "c"]]);
+  });
+});
