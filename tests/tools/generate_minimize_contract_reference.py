@@ -7,7 +7,8 @@
 Writes tests/engine/fixtures/minimize-contract-reference.json, which tests/engine/test_minimizeConstraints.ts reads.
 Each case is a strictly convex quadratic s*SUM(w*(p-c)^2) + SUM(l*p) under linear rows (and sometimes a box), with s,
 w (down to nearly flat), the row scales and a linear term along a row's normal drawn across decades, and some
-started at their own minimum. Its exact minimum comes from the KKT
+started at their own minimum; a case is drawn again unless double precision determines its minimum to the location
+tolerance (no evaluation of f could do better, see resolvable). Its exact minimum comes from the KKT
 system of the one active set that is primal and dual feasible. scipy's SLSQP (default options) is run from the same
 start and "scipy_kkt" records whether it reached that minimum. The contract: where scipy_kkt, the engine must answer
 the minimum; elsewhere it may answer the minimum or #NUM!, and never another point.
@@ -45,6 +46,8 @@ START_AT_MINIMUM_CHANCE = 0.3
 # Primal and dual feasibility of a candidate active set, relative to each row's scale.
 KKT_SLACK = 1e-9
 REFINEMENTS = 3
+# Units of f's rounding that its terms can stack while it is evaluated.
+RESOLVE_MARGIN = 4
 
 
 def decade(rng, bounds):
@@ -170,6 +173,19 @@ def exact_minimum(case):
     return found
 
 
+def resolvable(case, exact):
+    """Whether double precision determines the minimum to the location tolerance: along each coordinate, the shift
+    whose change in f stays within f's rounding (its terms' size times a few units) is inside the tolerance, unless
+    the rows and the box pin every coordinate (a vertex)."""
+    rows = all_rows(case)
+    pinned = sum(abs(a @ exact - b) <= KKT_SLACK * abs(a).max() * max(1.0, abs(exact).max(), abs(b)) for a, b in rows)
+    if pinned + len(case["equalities"]) >= len(exact):
+        return True
+    terms = case["scale"] * np.sum(case["weights"] * (exact - case["centre"]) ** 2) + np.sum(np.abs(case["linear"] * exact))
+    shifts = np.sqrt(RESOLVE_MARGIN * np.finfo(float).eps * max(1.0, terms) / (case["scale"] * case["weights"]))
+    return bool(np.all(shifts <= LOCATION_TOLERANCE * np.maximum(1.0, np.abs(exact))))
+
+
 def scipy_reaches(case, exact):
     constraints = [{"type": "ineq", "fun": lambda p, a=a, b=b: b - a @ p} for a, b in zip(case["inequalities"], case["rhs"])]
     constraints += [{"type": "eq", "fun": lambda p, a=a, b=b: a @ p - b} for a, b in zip(case["equalities"], case["rhs_eq"])]
@@ -185,9 +201,11 @@ def main():
     print(f"seed {seed}")
     rng = np.random.default_rng(seed)
     cases = []
-    for _ in range(CASES):
+    while len(cases) < CASES:
         case = problem(rng)
         exact = exact_minimum(case)
+        if not resolvable(case, exact):
+            continue
         if rng.uniform() < START_AT_MINIMUM_CHANCE:
             case["start"] = exact.copy()
         reached, status = scipy_reaches(case, exact)
