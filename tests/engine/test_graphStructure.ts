@@ -99,6 +99,27 @@ describe("GRAPH structure functions in a sheet", () => {
   });
 });
 
+describe("GRAPH.CYCLES orientations", () => {
+  it("keeps a directed cycle and its reverse apart, and one undirected cycle for both", () => {
+    const both: StoredCellValue[][] = [
+      ["a", "b"],
+      ["b", "a"],
+      ["b", "c"],
+      ["c", "b"],
+      ["a", "c"],
+      ["c", "a"],
+    ];
+    assert.deepEqual(spilledBeside("=GRAPH.CYCLES(A1:B6, TRUE)", both), [
+      ["a", "b", ""],
+      ["a", "c", ""],
+      ["b", "c", ""],
+      ["a", "b", "c"],
+      ["a", "c", "b"],
+    ]);
+    assert.deepEqual(spilledBeside("=GRAPH.CYCLES(A1:B6)", both), [["a", "b", "c"]]);
+  });
+});
+
 describe("GRAPH structure functions over weights", () => {
   it("reads an explicit resolution 0 as 0, not as left out", () => {
     assert.deepEqual(
