@@ -5,6 +5,7 @@
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { fourierTransform } from "./fft-math";
+import { numpyMean } from "./numpy-sum";
 import { scaleExponent, scaledBy } from "./pairScale";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -13,6 +14,7 @@ export type Scaling = (typeof SCALINGS)[number];
 export const DETRENDS = ["constant", "linear", "none"] as const;
 export type Detrend = (typeof DETRENDS)[number];
 
+// The linear level (scipy fits it by least squares) and a mean whose np.mean sum overflows have no numpy sum to match.
 const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 
 /** The values less their least-squares line on the index 0, 1, …, as scipy.signal.detrend(type="linear"). */
@@ -30,10 +32,20 @@ const centred = (values: readonly number[]): number[] => {
   return values.map((value) => value - level);
 };
 
-/** The values with the trend `detrend` names taken off, worked on them brought near 1 by a power of two
- *  (exact), so a mean or covariance of values near the largest number does not overflow. */
+/** The values less np.mean taken on them as they are, as scipy does: pairwise, where a left-to-right sum of
+ *  equal large values drifts off them. Null where that sum overflows (numpy answers nan). */
+function centredAsNumpy(values: readonly number[]): number[] | null {
+  const level = numpyMean(values);
+  return Number.isFinite(level) ? values.map((value) => value - level) : null;
+}
+
+/** The values with the trend `detrend` names taken off. The constant one is numpy's where numpy has one;
+ *  otherwise it is worked on the values brought near 1 by a power of two (exact) and shifted back, so a mean
+ *  or covariance of values near the largest number does not overflow. */
 export function detrended(values: readonly number[], detrend: Detrend): number[] {
   if (detrend === "none") return [...values];
+  const asNumpy = detrend === "constant" ? centredAsNumpy(values) : null;
+  if (asNumpy) return asNumpy;
   const exponent = scaleExponent(values);
   const scaled = scaledBy(values, exponent);
   const taken = detrend === "linear" ? linearlyDetrended(scaled) : centred(scaled);
