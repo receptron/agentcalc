@@ -48,7 +48,7 @@ describe("QUADPROG at the ends of the number range", () => {
     assert.ok(found !== "unbounded" && !isSpreadsheetErrorValue(found) && found.x[0] === 1, JSON.stringify(found));
   });
 
-  it("keep the objective finite where Q·x alone would overflow", () => {
+  it("keep the objective finite where x·Q·x and c·x alone would overflow", () => {
     assert.deepEqual(spilled("=QUADPROG(1,-1.4E154)"), [1.4e154, -9.8e307]);
   });
 
@@ -168,6 +168,12 @@ describe("QUADPROG's working set", () => {
       linear.length === expected.length && linear.every((value, at) => typeof value === "number" && Math.abs(value - (expected[at] ?? 0)) <= SLACK),
       JSON.stringify(linear),
     );
+  });
+
+  it("see a descent of unit gradient entries beside entries of large cancelling terms", () => {
+    const q = "{0,0,0,0;0,0,0,0;0,0,20971520,-20971520;0,0,-20971520,20971520}";
+    assert.deepEqual(spilled(`=QUADPROG(${q},{-1,1,0,0},,,{1,1,1,1},4096,{"-inf","inf"})`), ["#NUM!"]);
+    assertClose(`=QUADPROG(${q},{-1,1,0,0},,,{1,1,1,1},4096,{-1,5000})`, [4099, -1, -1, -1, -4100]);
   });
 
   it("put the optimum back on a dependent equality the search's directions drifted off", () => {

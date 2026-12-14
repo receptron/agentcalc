@@ -35,7 +35,8 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
     products neither overflow nor underflow where x does not.
   - The point carries a per-entry drift: the rounding its moves have left in it (its own sum and step, and a few ε of
     the step's largest entry for the direction). Constraint tests add the drift carried through the row; gradient
-    tests do not, since the gradient is evaluated at the x the search holds.
+    tests do not, since the gradient is evaluated at the x the search holds; its entries' rounding is a few ε of
+    their terms, not 1E-10, so an entry of large cancelling terms cannot hide a descent along another.
   - A direction from an eigen solve or a null space is exact only to a few ε of its largest entry, so the level test
     along it allows that times Σ|g|; a flat eigenvector, only to that times Q's scale over the gap to the nearest
     curved eigenvalue. The reduced gradient's own rounding is a few ε of its terms, not 1E-10, so a

@@ -43,15 +43,16 @@ export function sumOfProducts(u: readonly number[], v: readonly number[]): numbe
 /** Σ|uᵢ|·driftᵢ: how far u·x can move when each xᵢ is off by up to driftᵢ. */
 export const carried = (u: readonly number[], drift: readonly number[]): number => u.reduce((sum, value, at) => sum + Math.abs(value) * (drift[at] ?? 0), 0);
 
-/** Each gradient entry's rounding at x: ROUNDING_SHARE of Σ_k |Q_jk·x_k| + |c_j|. Where x drifted from its exact path
- *  does not enter: the gradient is evaluated at the x the search holds. */
-export function gradientNoise(curvature: Curvature, c: readonly number[], x: readonly number[]): number[] {
-  return curvature.q.map((row, j) => productNoise(row, x) + ROUNDING_SHARE * Math.abs(c[j] ?? 0));
-}
-
 // A least-squares solve, an eigen solve or a null space is exact to a few ε of its largest entry: weights against
 // other normals, a direction, and g + Nᵀλ carry that much through each term, and no more.
 const DEPENDENCE_SHARE = 64 * Number.EPSILON;
+
+/** Each gradient entry's rounding at x: DEPENDENCE_SHARE of Σ_k |Q_jk·x_k| + |c_j|. Where x drifted from its exact
+ *  path does not enter: the gradient is evaluated at the x the search holds, so only that sum rounds, and a share as
+ *  large as ROUNDING_SHARE would let an entry of large cancelling terms hide a descent along another. */
+export function gradientNoise(curvature: Curvature, c: readonly number[], x: readonly number[]): number[] {
+  return curvature.q.map((row, j) => DEPENDENCE_SHARE * (sumOfProducts(row, x) + Math.abs(c[j] ?? 0)));
+}
 
 const sumOfMagnitudes = (values: readonly number[]): number => values.reduce((sum, value) => sum + Math.abs(value), 0);
 
