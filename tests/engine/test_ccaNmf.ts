@@ -132,6 +132,8 @@ const BLOCKS: StoredCellValue[][] = [
 const X = "S!A1:B8";
 // `pseudoInverse` would solve against a rows × rows identity, this many squared cells.
 const MANY_ROWS = 20_000;
+// scikit-learn's NNDSVD start floor: entries below it are set to 0.
+const START_FLOOR = 1e-6;
 // scikit-learn 1.10.0's canonical correlation where both means round from 2^52 + 1/2 to 2^52.
 const ROUNDED_MEAN_CORRELATION = -0.5;
 // scikit-learn 1.10.0's canonical correlation for the small-covariance table, 1/√26.
@@ -559,6 +561,13 @@ describe("NMF near the edges of double precision", () => {
     assert.deepEqual(exactSpill("=NMF({1E-200,2E-200;3E-200,1E-200}, 1)", [], 2, 1), [[0], [0]]);
     const error = Number(firstCell('=NMF({1E-200,2E-200;3E-200,1E-200}, 1, "reconstruction_error")', []));
     assert.ok(Math.abs(error / (Math.sqrt(15) * 1e-200) - 1) <= PROPERTY_TOLERANCE, String(error));
+  });
+
+  it("keeps a start entry at exactly 1E-6 and zeroes one below it, as scikit-learn's strict floor", () => {
+    assert.deepEqual(exactSpill("=NMF({1E-12}, 1)", [], 1, 1), [[START_FLOOR]]);
+    assert.deepEqual(exactSpill('=NMF({1E-12}, 1, "components")', [], 1, 1), [[START_FLOOR]]);
+    assert.deepEqual(exactSpill("=NMF({9E-13}, 1)", [], 1, 1), [[0]]);
+    assert.deepEqual(exactSpill('=NMF({9E-13}, 1, "components")', [], 1, 1), [[0]]);
   });
 });
 
