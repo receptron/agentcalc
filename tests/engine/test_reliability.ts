@@ -370,21 +370,27 @@ function movedSquares(before: MeanSquares, after: MeanSquares, names: readonly M
   return names.filter((name) => !(Math.abs(before[name] - after[name]) <= MEAN_SQUARE_ROUNDING * scale));
 }
 
+// Alpha divides by the total's variance (k·MSB); below this share of the largest mean square it is too near 0 to compare.
+const TOTAL_VARIES_FROM = 1e-3;
+
+/** Whether the row totals vary enough for alpha to be well defined: rows that total the same (MSB 0 in exact terms)
+ *  leave alpha to rounding, so a shift may move it anywhere. */
+const totalVaries = (squares: MeanSquares): boolean => squares.msb >= TOTAL_VARIES_FROM * Math.max(...MEAN_SQUARE_NAMES.map((name) => Math.abs(squares[name])));
+
 describe(`generated properties (RELIABILITY_SEED=${SEED})`, () => {
   it("Cronbach's alpha and the mean squares every ICC is computed from do not change when the whole table is shifted, nor those ICC3 and ICC3k (consistency) read when each rater is shifted apart", () => {
     forTrials(SEED, TRIALS, (random) => {
       const [n, k] = [3 + Math.floor(random() * 10), 2 + Math.floor(random() * 4)];
       const rows = Array.from({ length: n }, () => Array.from({ length: k }, () => Math.round(random() * 50) / 10));
       const shifted = rows.map((row) => row.map((value) => value + 7));
-      const alpha = cronbachAlpha(rows, 0.95);
-      const alphaShifted = cronbachAlpha(shifted, 0.95);
-      if (isSpreadsheetErrorValue(alpha) || isSpreadsheetErrorValue(alphaShifted)) return;
-      assert.ok(Math.abs(alpha.alpha - alphaShifted.alpha) < SHIFT_TOLERANCE);
       const squares = meanSquares(rows);
       assert.deepEqual(movedSquares(squares, meanSquares(shifted), MEAN_SQUARE_NAMES), [], JSON.stringify(rows));
       const raterShifted = meanSquares(rows.map((row) => row.map((value, rater) => value + rater * RATER_SHIFT)));
       // ICC3 and ICC3k read only msb and mse, which a per-rater shift leaves alone.
       assert.deepEqual(movedSquares(squares, raterShifted, CONSISTENCY_SQUARES), [], JSON.stringify(rows));
+      const [alpha, alphaShifted] = [cronbachAlpha(rows, 0.95), cronbachAlpha(shifted, 0.95)];
+      if (isSpreadsheetErrorValue(alpha) || isSpreadsheetErrorValue(alphaShifted) || !totalVaries(squares)) return;
+      assert.ok(Math.abs(alpha.alpha - alphaShifted.alpha) < SHIFT_TOLERANCE * Math.max(1, Math.abs(1 - alpha.alpha)), JSON.stringify(rows));
     });
   });
 
