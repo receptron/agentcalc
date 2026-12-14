@@ -33,6 +33,8 @@ describe("a wrong argument count", () => {
 
 // Excel's LAMBDA takes 253 parameters; one written with more is #VALUE!, called or not, whatever its parameters are named.
 const MOST_PARAMETERS = 253;
+// More LAMBDAs side by side than a recursion per LAMBDA leaves stack for.
+const SIBLING_LAMBDAS = 9000;
 type Naming = "optional" | "required" | "invalid";
 
 /** A LAMBDA of `count` parameters answering its first: x, or B1 (no valid name) for "invalid", then v_0, v_1, …. */
@@ -105,6 +107,19 @@ describe("a LAMBDA with more parameters than a LAMBDA takes", () => {
   it("is left as written inside a text", () => {
     const lambda = lambdaOf(MOST_PARAMETERS + 1, "optional");
     assert.equal(formulaValue(`=LEN("${lambda}")`), lambda.length);
+    assert.ok(String(formulaValue(`=LEN("😀")&"foo ${lambda} bar"`)).endsWith(`foo ${lambda} bar`));
+  });
+
+  it("is found after a text holding a character outside the Basic Multilingual Plane", () => {
+    const lambda = lambdaOf(MOST_PARAMETERS + 1, "optional");
+    [`=MAP("😀",${lambda})`, `=BYROW("😀",${lambda})`].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula.slice(0, 12)));
+    assert.equal(formulaValue(`=${lambdaOf(MOST_PARAMETERS, "optional", '"😀"&"a,b"')}`), "#CALC!");
+    assert.equal(formulaValue('=LAMBDA(x,x)("😀")&LAMBDA(x,[y],x)(5)'), "😀5");
+  });
+
+  it("is looked for without a call per LAMBDA written", () => {
+    const siblings = Array.from({ length: SIBLING_LAMBDAS }, () => "LAMBDA(1)").join("+");
+    assert.equal(formulaValue(`=LAMBDA(x,42)(${siblings})`), 42);
   });
 
   it("answers as before at the most parameters a LAMBDA takes", () => {

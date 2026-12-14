@@ -37,8 +37,10 @@ export type Binding = ({ name: string; text: string; keepsCalls?: boolean } | { 
 /** Index just past the quoted text opening at `start` (either quote), honouring `\` escapes. */
 function endOfQuoted(text: string, start: number): number {
   const quote = text[start];
-  const close = Array.from(text.slice(start + 1)).findIndex((char, offset) => char === quote && !isEscapedAt(text, start + 1 + offset));
-  return close === -1 ? text.length : start + close + 2;
+  // By UTF-16 unit, as the callers index: a quote is never half of a surrogate pair.
+  const state = { index: start + 1 };
+  while (state.index < text.length && !(text[state.index] === quote && !isEscapedAt(text, state.index))) state.index += 1;
+  return Math.min(state.index + 1, text.length);
 }
 
 /** The first index from `from`, outside quoted text, at which `found` holds; -1 when there is none. */
@@ -304,17 +306,22 @@ export function unbracketCalledLambdas(text: string): string {
 /** `text` with every `LAMBDA(…)(…)` call replaced by the LAMBDA's body over the arguments, or by
  *  #VALUE! when it does not take those arguments. A LAMBDA not called is left as written; brackets
  *  around a LAMBDA, and a LAMBDA a call answers, do not keep it from being called. */
-export const inlineLambdaCalls = (text: string): string => inlinedFrom(overLimitLambdasRefused(unbracketCalledLambdas(text), 0), 0);
+export const inlineLambdaCalls = (text: string): string => inlinedFrom(overLimitLambdasRefused(unbracketCalledLambdas(text)), 0);
 
 /** `text` with each LAMBDA written with more parameters than a LAMBDA takes written as #VALUE!, before anything reads
  *  it as a LAMBDA, a function value or a call: called, it is a value called, which is that value's error. */
-function overLimitLambdasRefused(text: string, from: number): string {
-  const start = nextLambda(text, from);
-  if (start === -1) return text;
-  const open = text.indexOf("(", start);
-  const close = endOfBracket(text, open);
-  if (!exceedsLambdaParameters(writtenLambda(text.slice(start, close))?.params.length ?? 0)) return overLimitLambdasRefused(text, open + 1);
-  return overLimitLambdasRefused(text.slice(0, start) + WRONG_ARGUMENT_COUNT + text.slice(close), start + WRONG_ARGUMENT_COUNT.length);
+function overLimitLambdasRefused(text: string): string {
+  // A loop, not a recursion: a formula may write thousands of LAMBDAs side by side.
+  const state = { text, from: 0 };
+  for (;;) {
+    const start = nextLambda(state.text, state.from);
+    if (start === -1) return state.text;
+    const open = state.text.indexOf("(", start);
+    const close = endOfBracket(state.text, open);
+    const exceeds = exceedsLambdaParameters(writtenLambda(state.text.slice(start, close))?.params.length ?? 0);
+    state.text = exceeds ? state.text.slice(0, start) + WRONG_ARGUMENT_COUNT + state.text.slice(close) : state.text;
+    state.from = exceeds ? start + WRONG_ARGUMENT_COUNT.length : open + 1;
+  }
 }
 
 function inlinedFrom(text: string, from: number): string {

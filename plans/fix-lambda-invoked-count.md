@@ -14,7 +14,7 @@ Excel documents the rule: LAMBDA takes 253 parameters, and one written with more
 
 - `LAMBDA_MOST_PARAMETERS` and the pure `exceedsLambdaParameters` (`lambdaParameters.ts`) hold the limit.
 - `inlineLambdaCalls`, which every formula passes through before anything else reads it, first writes each such
-  LAMBDA as `#VALUE!`. Every reader then sees an error value, not a LAMBDA. A call of it is a value called, which is
+  LAMBDA as `#VALUE!`, in one loop over the formula (a recursion per LAMBDA runs out of stack on thousands of them). Every reader then sees an error value, not a LAMBDA. A call of it is a value called, which is
   that value's error. Its count is read before its parameter names.
 - A workbook name's LAMBDA is written in by its call (`F(5)`) when the names are expanded, before the formula reaches
   that step, so `inlinedCall` also refuses such a LAMBDA.
@@ -31,8 +31,12 @@ the error.
 ## Scope
 
 - A LAMBDA a formula writes, and a workbook name's LAMBDA. Text in quotes is left alone.
-- Not changed: a LAMBDA with a line break before its calculation is `#ERROR!` written alone or given to MAP at any
-  count, as on main (the evaluator's simple-call pattern does not cross a line).
+- Not changed: at or below the limit, a LAMBDA with a line break before its calculation is `#ERROR!` written alone or
+  given to MAP, as on main (the evaluator's simple-call pattern does not cross a line). Above the limit it is `#VALUE!`.
+- The quote scanner in `nameBinding.ts` stepped by code point where its callers index by UTF-16 unit, so after a
+  text holding an emoji it read the formula at the wrong position: the rewrite could miss a LAMBDA, or rewrite one
+  inside a text. It now steps by UTF-16 unit, which also makes a LAMBDA call after such a text answer instead of
+  `#CALC!`. The other scanners with the same pattern are #158.
 
 ## Verification
 
