@@ -99,6 +99,8 @@ describe("INTEG.TEXT's text", () => {
     assert.equal(integralOf("0.1*x"), "1/20*x^2");
     // A coefficient past 10^15 in the ratio rule falls back to the divisor rule, which writes the body's own numbers.
     assert.equal(integralOf("x/500000000000000"), "1/2*x^2/500000000000000");
+    // Two ratios that print alike as fractions are still told apart.
+    assert.equal(integralOf("0.5/(5 + x) + EXP(x) + 1/(0.4 + x)"), "1/2*LN(ABS(x + 5)) + EXP(x) + LN(ABS(5*x + 2))");
     assert.equal(integralOf("100000001*x*EXP(100000001*x)"), "x*EXP(100000001*x) - 1/100000001*EXP(100000001*x)");
     assert.equal(integralOf("(10000000.000002 - (10000000 + 0.000002))*6248500000*x"), "0");
     // A factor free of x stays where the body has it, so the text multiplies in the body's order and stays in range.
@@ -206,6 +208,7 @@ describe("the arguments", () => {
     // Partial fractions stop at a denominator of degree 30, and a ratio met again down a chain is not worked again.
     assert.equal(integralOf(`1/(x^30 + (x + 1)^24 + (x - 2)^15 + 1)${"+0".repeat(150)}`), "#N/A");
     assert.equal(integralOf("1/(x^60 + (x + 1)^49 + 1) + 0 + 0 + 0 + 0"), "#N/A");
+    assert.equal(integralOf(`1/(x^30 + (x + 1)^24 + (x - 2)^15 + 1)${"+1".repeat(150)}`), "#N/A");
     // A product of many factors is declined before it is rebuilt as one deep chain or tried factor by factor.
     const group = `(${Array.from({ length: 64 }, () => "x").join("*")})`;
     assert.equal(integralOf(Array.from({ length: 128 }, () => group).join("*")), "#N/A");

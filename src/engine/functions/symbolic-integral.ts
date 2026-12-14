@@ -17,7 +17,7 @@
  */
 
 import { partialFractions, type PartialFraction } from "./partial-fraction-math";
-import { fractionText, type Fraction } from "./rational-math";
+import type { Fraction } from "./rational-math";
 import { add, divide, fraction, multiply, negate, ONE, polyDerivative, polyScale, subtract, type RationalPolynomial } from "./rational-polynomial-math";
 import { LARGEST_WRITTEN, ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
@@ -29,6 +29,8 @@ const MAX_PARTS_DEGREE = 50;
 const MAX_PRODUCT_FACTORS = 64;
 // Partial fractions of a denominator past this degree take seconds and rarely split into linear and quadratic factors.
 const MAX_FRACTION_DEGREE = 30;
+// Partial fractions are worked for at most this many distinct ratios in one antiderivative, bounding its cost.
+const MAX_FRACTION_RATIOS = 16;
 const MINUS_ONE = fraction(-1n);
 
 interface Context {
@@ -38,6 +40,7 @@ interface Context {
   read: RatioReader;
   // Partial fractions already worked, by ratio: a sum read at every level of a chain is the same ratio each time.
   rationals: Map<string, Expr | null>;
+  failedDenominators: Set<string>;
 }
 
 type Arithmetic = Expr & { kind: "arithmetic" };
@@ -447,14 +450,22 @@ function arithmeticRule(context: Context, integrate: Integrate, node: Arithmetic
   }
 }
 
-/** A ratio as text, equal for equal ratios. */
-const ratioKey = ({ top, bottom }: Ratio): string => [top, bottom].map((p) => p.map(fractionText).join(",")).join("/");
+/** A polynomial as text, equal for equal polynomials: numerator:denominator per coefficient. */
+const polynomialKey = (p: Polynomial): string => p.map(({ numerator, denominator }) => `${String(numerator)}:${String(denominator)}`).join(",");
 
-/** ∫ N/D, each ratio's partial fractions worked once per antiderivative. */
+/**
+ * ∫ N/D, each ratio worked once per antiderivative and at most MAX_FRACTION_RATIOS ratios in all; a denominator in x that
+ * failed once is not factored again for another numerator, so a chain of sums over one denominator costs one attempt.
+ */
 function rationalIntegral(context: Context, ratio: Ratio): Expr | null {
-  const key = ratioKey(ratio);
-  if (!context.rationals.has(key)) context.rationals.set(key, partialFractionIntegral(context, ratio));
-  return context.rationals.get(key) ?? null;
+  const [key, denominator] = [`${polynomialKey(ratio.top)}|${polynomialKey(ratio.bottom)}`, polynomialKey(ratio.bottom)];
+  const known = context.rationals.get(key);
+  if (known !== undefined) return known;
+  const declined = context.rationals.size >= MAX_FRACTION_RATIOS || context.failedDenominators.has(denominator);
+  const result = declined ? null : partialFractionIntegral(context, ratio);
+  if (result === null && ratio.bottom.length > 1) context.failedDenominators.add(denominator);
+  context.rationals.set(key, result);
+  return result;
 }
 
 /** A number written that is no finite number (1E309), which no text could write back. */
@@ -471,7 +482,14 @@ function powerParts(node: Expr): [Expr, Expr] | null {
 export function antiderivative(algebra: ExactWriter, body: Expr, name: string): Expr | null {
   if (hasNonFinite(body)) return null;
   const mentions = mentionsOf(name);
-  const context: Context = { algebra, x: algebra.store.variable(name), mentions, read: ratioReader(mentions), rationals: new Map() };
+  const context: Context = {
+    algebra,
+    x: algebra.store.variable(name),
+    mentions,
+    read: ratioReader(mentions),
+    rationals: new Map(),
+    failedDenominators: new Set(),
+  };
   const integrate: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
     const parts = powerParts(node);
