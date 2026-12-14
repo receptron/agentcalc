@@ -19,6 +19,12 @@ export function parameterOf(written: string): Parameter | null {
 
 export const isValidParameter = (written: string): boolean => parameterOf(written) !== null;
 
+/** The most arguments LAMBDA takes: its parameters and the calculation, as Excel's limit of 253 parameters. */
+export const LAMBDA_MOST_ARGUMENTS = 254;
+
+/** Whether a LAMBDA has more parameters than LAMBDA takes, which only its call could otherwise get past. */
+export const exceedsLambdaArguments = (parameters: readonly Parameter[]): boolean => parameters.length + 1 > LAMBDA_MOST_ARGUMENTS;
+
 /** The parameter as a LAMBDA writes it. */
 export const writtenParameter = ({ name, optional }: Parameter): string => (optional ? `[${name}]` : name);
 

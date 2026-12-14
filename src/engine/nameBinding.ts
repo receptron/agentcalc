@@ -12,7 +12,7 @@ import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
 import { characterBefore, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
-import { acceptsArgumentCount, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
+import { acceptsArgumentCount, exceedsLambdaArguments, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
 
 const IDENTIFIER = new RegExp(`^${NAME_SOURCE}`, "u");
 const IDENTIFIER_BEFORE = new RegExp(`[${NAME_CHARACTERS}$!'"]`, "u");
@@ -135,9 +135,14 @@ const INVALID_PARAMETER = "#NAME?";
 // the text with the recursion depth, which the evaluator reads ever more slowly.
 const bracketedOnce = (argument: string): string => `(${stripOuterParens(argument)})`;
 
+/** The LAMBDA as written, uncalled. */
+const writtenLambdaText = ({ params, body }: Lambda): string => `LAMBDA(${[...params.map(writtenParameter), body].join(", ")})`;
+
 /** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, a parameter left
- *  out by the omitted call, or null when the LAMBDA does not take that many arguments. */
+ *  out by the omitted call, or null when the LAMBDA does not take that many arguments. A LAMBDA with more
+ *  parameters than LAMBDA takes is left uncalled, so it answers the count error it answers written alone. */
 function inlinedCall(lambda: Lambda, writtenArguments: string[]): string | null {
+  if (exceedsLambdaArguments(lambda.params)) return writtenLambdaText(lambda);
   const argumentTexts = givenArguments(lambda, writtenArguments);
   if (!acceptsArgumentCount(lambda.params, argumentTexts.length)) return null;
   const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT) }));
@@ -223,7 +228,7 @@ const holdsCallableName = (text: string): boolean => {
  *  by (`f(1,2)` with f bound to `SUM` is `SUM(1,2)`), or the identifier as it was. */
 function writtenUse(identifier: string, isCall: boolean, after: string, binding: Binding): string {
   if (!sameName(identifier, binding.name) || after.startsWith("!")) return identifier;
-  if ("lambda" in binding) return isCall ? identifier : `LAMBDA(${[...binding.lambda.params.map(writtenParameter), binding.lambda.body].join(", ")})`;
+  if ("lambda" in binding) return isCall ? identifier : writtenLambdaText(binding.lambda);
   if (!isCall) return binding.text;
   if (binding.keepsCalls === true) return identifier;
   return holdsCallableName(binding.text) ? (bareName(binding.text) ?? identifier) : identifier;

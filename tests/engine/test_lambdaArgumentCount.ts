@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
+import { exceedsLambdaArguments, LAMBDA_MOST_ARGUMENTS } from "../../src/engine/lambdaParameters.ts";
 
 describe("a wrong argument count", () => {
   it("is #VALUE! through a name, where it was #NAME?", () => {
@@ -26,6 +27,55 @@ describe("a wrong argument count", () => {
     assert.equal(formulaValue("=LET(g,LAMBDA(x,x),g(5))"), 5);
     assert.equal(formulaValue("=LET(g,LAMBDA(x,y,ISOMITTED(y)),g(1,))"), true);
     assert.equal(formulaValue("=LAMBDA(x,x*2)(3)"), 6);
+  });
+});
+
+describe("a LAMBDA with more parameters than LAMBDA takes", () => {
+  const parameters = (count: number) => Array.from({ length: count }, (_, at) => `v_${at + 1}`).join(",");
+  const ones = (count: number) => Array.from({ length: count }, () => "1").join(",");
+  const most = LAMBDA_MOST_ARGUMENTS - 1;
+
+  it("is held to LAMBDA's argument count when it is called where it is written, or through a name", () => {
+    const written = `LAMBDA(${parameters(most + 1)},v_1)`;
+    const alone = formulaValue(`=${written}`);
+    assert.equal(alone, "#ERROR!");
+    assert.equal(formulaValue(`=${written}(${ones(most + 1)})`), alone);
+    assert.equal(formulaValue(`=LET(f,${written},f(${ones(most + 1)}))`), alone);
+    assert.equal(formulaValue(`=IFERROR(${written}(${ones(most + 1)}),"caught")`), alone);
+  });
+
+  it("is held to it where a function reads it as a callee or a model, its extra parameters optional", () => {
+    const optional = (count: number) => ["v_1", ...Array.from({ length: count - 1 }, (_, at) => `[v_${at + 2}]`)].join(",");
+    const alone = formulaValue(`=LAMBDA(${optional(most + 1)},v_1)`);
+    assert.equal(alone, "#ERROR!");
+    [
+      `=MAP({5},LAMBDA(${optional(most + 1)},v_1))`,
+      `=BYROW({5},LAMBDA(${optional(most + 1)},v_1))`,
+      `=REDUCE(0,{5},LAMBDA(a_1,${optional(most)},a_1+v_1))`,
+    ].forEach((formula) => assert.equal(formulaValue(formula), alone, formula));
+    const model = ["x", ...Array.from({ length: most }, (_, at) => `a_${at}`)].join(",");
+    assert.equal(formulaValue(`=DERIV.TEXT(LAMBDA(${model},x*x))`), alone);
+    assert.equal(formulaValue(`=CURVEFIT({1,2,3},{2,4,6},LAMBDA(${model},a_0*x))`), alone);
+  });
+
+  it("is read as before as a callee or a model at the most parameters LAMBDA takes", () => {
+    const optional = ["v_1", ...Array.from({ length: most - 1 }, (_, at) => `[v_${at + 2}]`)].join(",");
+    assert.deepEqual(formulaValue(`=MAP({5},LAMBDA(${optional},v_1))`), 5);
+    const model = ["x", ...Array.from({ length: most - 1 }, (_, at) => `a_${at}`)].join(",");
+    assert.equal(formulaValue(`=DERIV.TEXT(LAMBDA(${model},x*x))`), "x + x");
+  });
+
+  it("is called as before at the most parameters LAMBDA takes", () => {
+    const written = `LAMBDA(${parameters(most)},v_1+v_${most})`;
+    assert.equal(formulaValue(`=${written}(${ones(most)})`), 2);
+    assert.equal(formulaValue(`=LET(f,${written},f(${ones(most)}))`), 2);
+  });
+
+  it("counts the calculation with the parameters", () => {
+    const named = (count: number) => Array.from({ length: count }, (_, at) => ({ name: `v_${at}`, optional: at % 2 === 1 }));
+    assert.equal(exceedsLambdaArguments(named(0)), false);
+    assert.equal(exceedsLambdaArguments(named(most)), false);
+    assert.equal(exceedsLambdaArguments(named(most + 1)), true);
   });
 });
 

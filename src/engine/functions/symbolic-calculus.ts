@@ -6,6 +6,8 @@
  */
 
 import { parseLambda } from "../nameBinding";
+import { exceedsLambdaArguments } from "../lambdaParameters";
+import { overLimitLambda } from "./let-lambda";
 import { stripOuterParens } from "../outerParens";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
@@ -37,7 +39,9 @@ interface Parsed {
 
 /** The LAMBDA argument's body as an expression, or #VALUE! for anything that is no LAMBDA of supported parts. */
 function parsedLambda(args: string[], context: FunctionContext): Read<Parsed> {
-  const lambda = parseLambda(stripOuterParens(requiredArg(context, args, 0)));
+  const written = stripOuterParens(requiredArg(context, args, 0));
+  const lambda = parseLambda(written);
+  if (lambda !== null && exceedsLambdaArguments(lambda.params)) return overLimitLambda(written, context);
   if (lambda === null || lambda.params.length === 0) return VALUE_ERROR;
   const parameters = lambda.params.map(({ name }) => name);
   const store = new ExprStore();
