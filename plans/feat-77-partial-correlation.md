@@ -26,18 +26,23 @@ Neither is an Excel function.
   calculated array (SORT of a range holding a blank) is 0, as CORREL and CORREL.TEST read it and Excel's array
   calculations make it; only a blank cell of a reference leaves its row out.
 - **r**: the correlation of x's and y's residuals from the least-squares fit on an intercept and the
-  covariates, taken as x and y projected (twice) off an orthonormal basis of the design's range. This is the partial correlation pingouin
+  covariates. This is the partial correlation pingouin
   reads off the inverse covariance matrix; the residual form needs no inverse, so collinear covariates
   answer what pingouin's pseudo-inverse answers (its rank-deficiency warning is not repeated). Covariates
-  collinear only to within rounding count as collinear too: the basis keeps the left singular vectors whose
-  singular value exceeds numpy matrix_rank's cut-off (σmax·rows·ε), from the Jacobi sweeps MSVD uses but without
-  completing vectors for the dropped values, so a long range with collinear covariates costs no square of its rows.
-  Exact arithmetic would read the rounding as a new direction instead. Projecting, rather than subtracting a fit,
-  keeps a residual far smaller than near-collinear covariates' coefficients, which would round it away.
+  collinear only to within rounding count as collinear too: the fit is the design's pseudo-inverse over the
+  singular values above numpy's cut-off (σmax·rows·ε), from the Jacobi sweeps MSVD uses but without completing
+  left vectors for the dropped values (`tallKeptSvd`), so a long range with collinear covariates costs no square of
+  its rows. Exact arithmetic would read the rounding as a new direction instead.
+- **Residuals by refinement**: the fit is repeated on what the last pass left, each subtraction exact
+  (`exactResidual`), while each correction at least halves the last, up to a cap. One fit beside near-collinear
+  covariates is accurate only to their conditioning: its coefficients round away a genuine residual far smaller
+  than they are, and an exact combination keeps a spurious one. Each pass shrinks that error by the same factor, so
+  the passes reach rounding of the residual itself; the cap is above what a search over exact small differences of
+  large covariates still above the cut-off needed (`tests/engine/test_partialCorrelation.ts` pins the slowest found).
   Every column is first centred on its midpoint, so a covariate far from 0 is not cut as a multiple of the
   intercept (pingouin standardises first for the same reason), then shifted by a power of two to unit scale, and
-  the basis and the projection both work on those columns; r does not change with a column's scale, so nothing
-  is shifted back.
+  the fit and the residuals work on those columns; r does not change with a column's scale, so nothing is shifted
+  back.
 - **Singular joint data**: where y is x plus a covariate (or the like), the residuals are equal and r is 1;
   pingouin's pseudo-inverse of the singular joint covariance answers something else there.
   Spearman takes the residuals of the average ranks, as pingouin ranks before it standardises.
@@ -55,18 +60,18 @@ Neither is an Excel function.
   r is CORREL's.
 - **Errors**: n − k − 2 ≤ 0 is `#DIV/0!`; so is a column of x, y or a covariate with fewer than two
   distinct values among the kept rows (pingouin answers NaN), and x or y within the covariates' span: one that
-  leaves nothing beyond rows·ε of its norm when projected off that basis, so that what a residual would hold is rounding alone (a covariate that is x
-  or y, where pingouin raises, or an exact combination whose coefficients are not doubles). Projecting, rather than
-  comparing the rank with and without x, keeps a genuine residual beside near-collinear covariates, whose retained
-  direction can drop under the cut-off once x is appended. A bad method is `#VALUE!`, after the ranges are read. x, y and the covariates are read in turn, each only when
+  leaves a refined residual within rows·ε of its norm, so that it would be rounding alone (a covariate that is x
+  or y, where pingouin raises, or an exact combination whose coefficients are not doubles). Deciding on the residual,
+  rather than comparing the rank with and without x, keeps a genuine residual beside near-collinear covariates, whose
+  kept direction can drop under the cut-off once x is appended. A bad method is `#VALUE!`, after the ranges are read. x, y and the covariates are read in turn, each only when
   the ones before hold no error, so a later failing calculation cannot answer for an earlier error.
 
 ## Files
 
 - `src/engine/functions/fisher-interval-math.ts`: the Fisher interval.
 - `src/engine/functions/partial-correlation-math.ts`: the residuals, r, p and the table.
-- `src/engine/functions/range-basis-math.ts`: the range basis and the projection off it; `tallRangeVectors` in
-  `svd-math.ts` gives the kept left singular vectors from the existing sweeps (no existing path changes).
+- `src/engine/functions/design-residual-math.ts`: the refined residual off a design; `tallKeptSvd` in `svd-math.ts`
+  gives the kept singular triples from the existing sweeps (no existing path changes).
 - `src/engine/functions/partial-correlation.ts`: the readers and both registrations.
 - `tests/tools/generate_partial_correlation_reference.py` writes
   `tests/engine/fixtures/partial-correlation-reference.json`: r and p from exact rational arithmetic, the

@@ -13,7 +13,7 @@ import { averageRanks } from "./descriptive-math";
 import { fisherInterval, type CorrelationInterval } from "./fisher-interval-math";
 import type { Matrix } from "./matrix-math";
 import { euclidean } from "./linear-algebra-math";
-import { projectedOff, tallRangeBasis } from "./range-basis-math";
+import { designResidual } from "./design-residual-math";
 import { scaleExponent } from "./equilibration";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -55,10 +55,10 @@ const unitScaled = (column: readonly number[]): number[] => {
   return column.map((value) => timesPowerOfTwo(value, -shift));
 };
 
-/** `values` (centred) projected off the design's range: what the covariates cannot explain. #DIV/0! when that is
- *  within rounding of their norm, rows·ε being numpy's max(m, n)·ε (rows outnumber the design's columns). */
-function residualsOn(basis: Matrix, values: readonly number[]): number[] | SpreadsheetError {
-  const residuals = projectedOff(basis, values);
+/** What `residualOf` leaves of `values` (centred); #DIV/0! when that is within rows·ε of their norm, numpy's
+ *  max(m, n)·ε (rows outnumber the design's columns), so that it would be rounding alone. */
+function residualsOn(residualOf: (values: readonly number[]) => number[], values: readonly number[]): number[] | SpreadsheetError {
+  const residuals = residualOf(values);
   return euclidean(residuals) <= values.length * Number.EPSILON * euclidean(values) ? DIV_ZERO_ERROR : residuals;
 }
 
@@ -72,9 +72,9 @@ export function partialCorrelation(rows: readonly (readonly number[])[], width: 
   if (!columns.every(varies)) return DIV_ZERO_ERROR;
   const [x = [], y = [], ...covariates] = columns.map((column) => unitScaled(centred(column)));
   const design: Matrix = rows.map((_, row) => [1, ...covariates.map((column) => column[row] ?? 0)]);
-  const basis = tallRangeBasis(design);
-  if (isSpreadsheetErrorValue(basis)) return basis;
-  const [xResiduals, yResiduals] = [residualsOn(basis, x), residualsOn(basis, y)];
+  const residualOf = designResidual(design);
+  if (isSpreadsheetErrorValue(residualOf)) return residualOf;
+  const [xResiduals, yResiduals] = [residualsOn(residualOf, x), residualsOn(residualOf, y)];
   if (isSpreadsheetErrorValue(xResiduals)) return xResiduals;
   if (isSpreadsheetErrorValue(yResiduals)) return yResiduals;
   const r = correlation({ ys: yResiduals, xs: xResiduals });

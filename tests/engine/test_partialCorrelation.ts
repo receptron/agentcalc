@@ -134,6 +134,13 @@ describe("PARTIAL.CORREL and CORREL.CI against exact references checked against 
   it("covers both methods, ties, collinear covariates, the smallest sizes and every alternative", () => {
     assert.ok(partialCases.some(({ method }) => method === "spearman") && partialCases.some(({ method }) => method === "pearson"));
     assert.ok(partialCases.some(({ columns }) => columns.some((column) => new Set(column).size < column.length)));
+    const proportional = (u: readonly number[], v: readonly number[]): boolean => u.every((value, row) => value * (v[0] ?? 0) === (v[row] ?? 0) * (u[0] ?? 0));
+    const collinear = ({ columns }: PartialCase): boolean =>
+      columns.slice(2).some((column, at) => columns.slice(3 + at).some((other) => proportional(column, other)));
+    assert.ok(
+      partialCases.some((reference) => reference.method === "pearson" && collinear(reference)),
+      "proportional covariates",
+    );
     assert.ok(partialCases.some(({ columns, n }) => n - (columns.length - 2) === 3));
     assert.ok(intervalCases.some(({ columns }) => (columns[0]?.length ?? 0) <= 3));
     assert.deepEqual(new Set(intervalCases.map(({ alternative }) => alternative)), new Set(["two-sided", "less", "greater"]));
@@ -305,6 +312,25 @@ describe("PARTIAL.CORREL on ill-conditioned and long designs", () => {
     const x = plus(plus(b, a, 1e-6), c, 1e-7);
     const { r } = ruleAnswer([x, plus(c, d, 1), a, plus(a, b, 1e-10)], "pearson", "residual 1e-7 c");
     assert.ok(isClose(r, Math.SQRT1_2, PROPERTY_TOLERANCE), String(r));
+  });
+
+  it("is #DIV/0! where x is the small difference of two large covariates", () => {
+    const large = [10000, -10000, 7000, -7000, 0, 0];
+    const x = [0, 0, 0, 0, 1, -1];
+    const columns = [x, [-7, 7, 10, -10, 0, 0], large, plus(large, x, 1)];
+    assert.equal(partialOf(columns)[0]?.[0], "#DIV/0!");
+    // The larger the covariates beside x, the more refinement passes their near-collinearity takes.
+    const small = [2, 1, -2, -2, -2, -3, -1, -3];
+    const response = [1, -4, 3, 0, 2, -1, 4, -2];
+    [4, 8, 10, 12, 13, 14, 14.5].forEach((power) => {
+      const wide = small.map((_, row) => Math.round(Math.sin(row + 1) * 10 ** power));
+      const result = partialOf([small, response, wide, plus(wide, small, 1)])[0]?.[0];
+      assert.equal(result, "#DIV/0!", `covariates near 10^${power}`);
+    });
+    // The slowest found by a search over such covariates, still above the cut-off.
+    const slowest = [668766853472994, 509164978223694, -415710500250568, 34747797996736, -553698250539288];
+    const sparse = [0, 2, -3, 0, 0];
+    assert.equal(partialOf([sparse, [1, -1, 2, 0, -2], slowest, plus(slowest, sparse, 1)])[0]?.[0], "#DIV/0!", "slowest");
   });
 
   it("answers a long range with a duplicated covariate without forming a square of its rows", () => {

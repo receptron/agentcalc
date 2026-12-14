@@ -117,15 +117,20 @@ export function singularValueDecomposition(matrix: Matrix, sweepWork: SweepWork 
   return signed(tall ? worked : { values: worked.values, u: worked.v, v: worked.u });
 }
 
-/** The left vectors of a tall matrix whose singular values exceed `cutoff`·σmax, as columns (m×r), from the same
- *  sweeps as singularValueDecomposition; no vector is completed for the rest, so a rank-deficient matrix with many
- *  rows costs nothing more. #NUM! when the sweeps do not settle. */
-export function tallRangeVectors(matrix: Matrix, cutoff: number): Matrix | SpreadsheetError {
-  const work = transpose(shiftedMatrix(matrix, -scaleExponent(matrix.flat())));
-  if (!orthogonalize(work, identity(work.length), { sweeps: 0 })) return NUM_ERROR;
+/** The thin SVD of a tall matrix kept to its singular values above `cutoff`·σmax, from the same sweeps as
+ *  singularValueDecomposition (unsigned); no left vector is completed for the rest, so a rank-deficient matrix with
+ *  many rows costs nothing more. #NUM! when the sweeps do not settle. */
+export function tallKeptSvd(matrix: Matrix, cutoff: number): Svd | SpreadsheetError {
+  const exponent = scaleExponent(matrix.flat());
+  const work = transpose(shiftedMatrix(matrix, -exponent));
+  const vColumns = identity(work.length);
+  if (!orthogonalize(work, vColumns, { sweeps: 0 })) return NUM_ERROR;
   const norms = work.map(euclidean);
   const threshold = cutoff * Math.max(...norms);
   const kept = norms.map((norm, index) => ({ norm, index })).filter(({ norm }) => norm > threshold);
-  const ordered = kept.toSorted((left, right) => right.norm - left.norm);
-  return transpose(ordered.map(({ norm, index }) => (work[index] ?? []).map((value) => value / norm)));
+  return {
+    values: kept.map(({ norm }) => timesPowerOfTwo(norm, exponent)),
+    u: transpose(kept.map(({ norm, index }) => (work[index] ?? []).map((value) => value / norm))),
+    v: transpose(kept.map(({ index }) => vColumns[index] ?? [])),
+  };
 }
