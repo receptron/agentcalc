@@ -10,6 +10,8 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { scaledBy, scaleExponent } from "./pairScale";
+import { timesPowerOfTwo } from "./scaledNumber";
 import type { Read } from "./table-args";
 
 /** A term of the series at an index, or the error the function answers there. */
@@ -24,6 +26,8 @@ const MIN_LEVIN_ORDER = 3;
 // transform about ten digits on a slowly converging series.
 const LEVIN_AGREEMENT = 2e-9;
 const LEVIN_SETTLING = 30;
+// How closely the estimate from the second half must settle and agree with the one from the first.
+const LATE_AGREEMENT = 1e-6;
 // Wynn's window of partial sums, the windows compared, and their agreement.
 const WYNN_WINDOW = 15;
 const WYNN_ENDS = [TERMS_READ - 2, TERMS_READ - 1, TERMS_READ];
@@ -59,20 +63,29 @@ export function wynn(window: readonly number[]): number {
 
 const agree = (a: number, b: number, tolerance: number): boolean => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= tolerance * Math.abs(a);
 
-/** The Levin estimate at the lowest order that agrees with the order below within LEVIN_AGREEMENT, that one
- *  itself having nearly settled (within LEVIN_SETTLING times as much). The lowest such order is taken because
- *  past the best order the estimates scatter, and two of them can meet by chance. */
-function levinSum(sums: readonly number[], terms: readonly number[]): number | undefined {
-  const start = terms.findLastIndex((value) => value === 0) + 1;
+/** The Levin estimate from `start` at the lowest order that agrees with the order below within `tolerance`,
+ *  that one itself having nearly settled (within LEVIN_SETTLING times as much). The lowest such order is
+ *  taken because past the best order the estimates scatter, and two of them can meet by chance. */
+function levinFrom(sums: readonly number[], terms: readonly number[], start: number, tolerance: number): number | undefined {
   const highest = Math.min(MAX_LEVIN_ORDER, terms.length - 1 - start);
   const estimates = Array.from({ length: Math.max(highest + 1, 0) }, (_, k) => levin(sums, terms, start, k));
   const settledAt = estimates.findIndex(
     (value, k) =>
       k >= MIN_LEVIN_ORDER &&
-      agree(value, estimates[k - 1] ?? Number.NaN, LEVIN_AGREEMENT) &&
-      agree(value, estimates[k - 2] ?? Number.NaN, LEVIN_AGREEMENT * LEVIN_SETTLING),
+      agree(value, estimates[k - 1] ?? Number.NaN, tolerance) &&
+      agree(value, estimates[k - 2] ?? Number.NaN, tolerance * LEVIN_SETTLING),
   );
   return settledAt < 0 ? undefined : estimates[settledAt];
+}
+
+/** Levin's estimate from the first term after the last 0, confirmed by the one from the second half: a low
+ *  order reads only the first terms, so a series that changes after them would be settled early. Started
+ *  that late the transform holds fewer digits, so the confirmation settles and agrees to LATE_AGREEMENT. */
+function levinSum(sums: readonly number[], terms: readonly number[]): number | undefined {
+  const start = terms.findLastIndex((value) => value === 0) + 1;
+  const early = levinFrom(sums, terms, start, LEVIN_AGREEMENT);
+  const late = levinFrom(sums, terms, Math.max(start, TERMS_READ / 2), LATE_AGREEMENT);
+  return early !== undefined && late !== undefined && agree(early, late, LATE_AGREEMENT) ? early : undefined;
 }
 
 /** Wynn's estimate when the windows ending at WYNN_ENDS agree. */
@@ -81,29 +94,27 @@ function wynnSum(sums: readonly number[]): number | undefined {
   return rest.every((value) => agree(value, first, WYNN_AGREEMENT)) ? rest.at(-1) : undefined;
 }
 
-interface ReadTerms {
-  terms: number[];
-  sums: number[];
-}
-
-/** The terms a(start), a(start+1), … and their partial sums, `count` of them, or the first error. */
-function readTerms(term: Term, start: number, count: number): ReadTerms | SpreadsheetError {
-  const read: ReadTerms = { terms: [], sums: [] };
+/** The terms a(start), a(start+1), …, `count` of them, or the first error. */
+function readTerms(term: Term, start: number, count: number): number[] | SpreadsheetError {
+  const terms: number[] = [];
   for (let k = 0; k < count; k += 1) {
     const value = term(start + k);
     if (isSpreadsheetErrorValue(value)) return value;
     if (!Number.isFinite(value)) return NUM_ERROR;
-    read.terms.push(value);
-    read.sums.push((read.sums.at(-1) ?? 0) + value);
+    terms.push(value);
   }
-  return read;
+  return terms;
 }
+
+const partialSums = (terms: readonly number[]): number[] => terms.reduce<number[]>((sums, value) => [...sums, (sums.at(-1) ?? 0) + value], []);
 
 /** The largest |term| among terms[from … to). */
 const largest = (terms: readonly number[], from: number, to: number): number =>
   terms.slice(from, to).reduce((most, value) => Math.max(most, Math.abs(value)), 0);
 
 const QUARTER = TERMS_READ / 4;
+// Later terms this small beside the sum (a thousandth of its last digit) can no longer move it.
+const NEGLIGIBLE = Number.EPSILON / 1000;
 
 /** Whether the terms shrink: the second half's largest below the first half's, and the last quarter's
  *  below the third's, so a series that settles early and then stops shrinking is not taken as settled. */
@@ -114,9 +125,9 @@ function shrinks(terms: readonly number[]): boolean {
   );
 }
 
-/** Whether an estimate lies where the unread terms can take the sum: past the last partial sum on the
- *  side of the second half's terms when they all share a sign, to the rounding the transforms leave. Levin's transform of a divergent
- *  positive series such as Σ k^−0.9 settles on its analytic continuation, a negative number. */
+/** Whether an estimate lies where the unread terms can take the sum: past the last partial sum on the side
+ *  of the second half's terms when they all share a sign, to the rounding the transforms leave. Levin's
+ *  transform of a divergent positive series such as Σ k^−0.9 settles on its analytic continuation, below 0. */
 function onTheTailsSide(estimate: number, terms: readonly number[], sums: readonly number[]): boolean {
   const tail = terms.slice(TERMS_READ / 2);
   const last = sums.at(-1) ?? 0;
@@ -126,16 +137,46 @@ function onTheTailsSide(estimate: number, terms: readonly number[], sums: readon
   return true;
 }
 
-/** Σ a(k) for k = start, start+1, …, or #NUM! when it does not settle. */
-export function infiniteSum(term: Term, start: number): Read<number> {
-  const read = readTerms(term, start, TERMS_READ);
-  if (isSpreadsheetErrorValue(read)) return read;
-  const { terms, sums } = read;
-  if (largest(terms, TERMS_READ / 2, TERMS_READ) === 0) return sums.at(-1) ?? 0;
+/** The sum of TERMS_READ terms scaled near 1: the last partial sum when the later terms are 0 or, shrinking,
+ *  too small to move it; else an accelerated estimate; #NUM! when the terms do not shrink or nothing settles. */
+function settledSum(terms: readonly number[]): Read<number> {
+  const sums = partialSums(terms);
+  const last = sums.at(-1) ?? 0;
+  const tail = largest(terms, TERMS_READ / 2, TERMS_READ);
+  if (tail === 0) return last;
   if (!shrinks(terms)) return NUM_ERROR;
+  if (tail <= NEGLIGIBLE * Math.abs(last)) return last;
   const estimate = levinSum(sums, terms) ?? wynnSum(sums);
   return estimate !== undefined && onTheTailsSide(estimate, terms, sums) ? estimate : NUM_ERROR;
 }
+
+/** `rule` of the terms divided by a power of two that brings the largest near 1, multiplied back: exact, so
+ *  terms near the largest number sum where their partial sums would pass it. */
+function overScaled(terms: readonly number[], rule: (scaled: readonly number[]) => Read<number>): Read<number> {
+  const exponent = scaleExponent(terms);
+  const sum = rule(scaledBy(terms, exponent));
+  if (isSpreadsheetErrorValue(sum)) return sum;
+  const answer = timesPowerOfTwo(sum, exponent);
+  return Number.isFinite(answer) ? answer : NUM_ERROR;
+}
+
+/** Σ a(k) for k = start, start+1, …, or #NUM! when it does not settle. */
+export function infiniteSum(term: Term, start: number): Read<number> {
+  const terms = readTerms(term, start, TERMS_READ);
+  return isSpreadsheetErrorValue(terms) ? terms : overScaled(terms, settledSum);
+}
+
+/** Σ a(k) for every whole k, upward from 0 and downward from −1. */
+export function twoSidedSum(term: Term): Read<number> {
+  const upward = infiniteSum(term, 0);
+  if (isSpreadsheetErrorValue(upward)) return upward;
+  const downward = infiniteSum((k) => term(-1 - k), 0);
+  if (isSpreadsheetErrorValue(downward)) return downward;
+  return Number.isFinite(upward + downward) ? upward + downward : NUM_ERROR;
+}
+
+/** Whether a finite end can be stepped by 1: past 2^53 an index plus 1 is the index itself. */
+export const isSteppable = (end: number): boolean => !Number.isFinite(end) || Math.abs(end) <= Number.MAX_SAFE_INTEGER;
 
 /** How many of start, start + 1, … are at most end, counted on start + n itself so that a rounded
  *  end − start (4.1 − 1.1 is 2.9999999999999996) does not drop the last term. */
@@ -149,6 +190,6 @@ export function termCount(start: number, end: number): number {
 export function finiteSum(term: Term, start: number, end: number): Read<number> {
   const count = termCount(start, end);
   if (count > MAX_FINITE_TERMS) return NUM_ERROR;
-  const read = readTerms(term, start, count);
-  return isSpreadsheetErrorValue(read) ? read : (read.sums.at(-1) ?? 0);
+  const terms = readTerms(term, start, count);
+  return isSpreadsheetErrorValue(terms) ? terms : overScaled(terms, (scaled) => scaled.reduce((sum, value) => sum + value, 0));
 }

@@ -8,6 +8,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
+import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import type { Read } from "./table-args";
 
 /** F at a real s, or the error it answers there. */
@@ -31,23 +32,41 @@ export function stehfestWeight(k: number, n: number): number {
 
 const WEIGHTS = Array.from({ length: STEHFEST_TERMS }, (_, i) => stehfestWeight(i + 1, STEHFEST_TERMS));
 
-/** a·b·c with the largest factor met by the smallest first, so a product in range is not lost to an
- *  intermediate one past it (F(s) near 1E305 at s near 1E-305, where step·F is about 1). */
-export function orderedProduct(a: number, b: number, c: number): number {
-  if (a === 0 || b === 0 || c === 0) return 0;
-  const [smallest = 0, middle = 0, largest = 0] = [a, b, c].sort((x, y) => Math.abs(x) - Math.abs(y));
-  return smallest * largest * middle;
+/** x as m·2^e exactly, with |m| near 1 (between 1 and 2 but for Math.log2's rounding), or {0, 0} for 0. */
+export function binarySplit(x: number): ScaledNumber {
+  if (x === 0) return { mantissa: 0, exponent: 0 };
+  const exponent = Math.floor(Math.log2(Math.abs(x)));
+  return { mantissa: timesPowerOfTwo(x, -exponent), exponent };
+}
+
+/** a·b·c as a mantissa near 1 and a binary exponent, never passing the number range. */
+function scaledProduct(a: number, b: number, c: number): ScaledNumber {
+  const parts = [a, b, c].map(binarySplit);
+  return {
+    mantissa: parts.reduce((product, part) => product * part.mantissa, 1),
+    exponent: parts.reduce((sum, part) => sum + part.exponent, 0),
+  };
+}
+
+/** Σ of scaled numbers, each brought to the largest one's exponent before adding, so terms that pass the
+ *  number range on their own still sum to an answer within it. */
+export function scaledSum(parts: readonly ScaledNumber[]): number {
+  const top = Math.max(...parts.filter((part) => part.mantissa !== 0).map((part) => part.exponent), 0);
+  const sum = parts.reduce((total, part) => total + timesPowerOfTwo(part.mantissa, part.exponent - top), 0);
+  return timesPowerOfTwo(sum, top);
 }
 
 /** f(t) for t > 0, or the first error F answers; #NUM! for t ≤ 0. */
 export function inverseLaplace(transform: Transform, t: number): Read<number> {
   if (!(t > 0) || !Number.isFinite(t)) return NUM_ERROR;
   const step = Math.LN2 / t;
-  const state = { sum: 0 };
+  const parts: ScaledNumber[] = [];
   for (let k = 1; k <= STEHFEST_TERMS; k += 1) {
     const value = transform(k * step);
     if (isSpreadsheetErrorValue(value)) return value;
-    state.sum += orderedProduct(WEIGHTS[k - 1] ?? 0, step, value);
+    if (!Number.isFinite(value)) return NUM_ERROR;
+    parts.push(scaledProduct(WEIGHTS[k - 1] ?? 0, step, value));
   }
-  return Number.isFinite(state.sum) ? state.sum : NUM_ERROR;
+  const answer = scaledSum(parts);
+  return Number.isFinite(answer) ? answer : NUM_ERROR;
 }

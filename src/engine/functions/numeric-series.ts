@@ -9,8 +9,8 @@ import { functionRegistry, type FunctionContext, type FunctionHandler } from "..
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { inverseLaplace } from "./gaver-stehfest-math";
 import { functionArg, limitArg } from "./lambda-calculus";
-import { finiteProduct, infiniteProduct } from "./infinite-product-math";
-import { finiteSum, infiniteSum, type Term } from "./series-acceleration-math";
+import { finiteProduct, infiniteProduct, twoSidedProduct } from "./infinite-product-math";
+import { finiteSum, infiniteSum, isSteppable, twoSidedSum, type Term } from "./series-acceleration-math";
 import { isLeftOut, numberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
@@ -19,22 +19,20 @@ const [START_INDEX, END_INDEX, METHOD_INDEX] = [1, 2, 2];
 interface SeriesRule {
   infinite: (term: Term, start: number) => Read<number>;
   finite: (term: Term, start: number, end: number) => Read<number>;
-  combine: (a: number, b: number) => number;
+  twoSided: (term: Term) => Read<number>;
 }
 
-const SUM: SeriesRule = { infinite: infiniteSum, finite: finiteSum, combine: (a, b) => a + b };
-const PRODUCT: SeriesRule = { infinite: infiniteProduct, finite: finiteProduct, combine: (a, b) => a * b };
+const SUM: SeriesRule = { infinite: infiniteSum, finite: finiteSum, twoSided: twoSidedSum };
+const PRODUCT: SeriesRule = { infinite: infiniteProduct, finite: finiteProduct, twoSided: twoSidedProduct };
 
-/** The series over start … end, either end possibly infinite; a range from +∞ or to −∞ is #NUM!. */
+/** The series over start … end, either end possibly infinite; a range from +∞ or to −∞, or a finite end past
+ *  2^53 (where k + 1 is k), is #NUM!. */
 function overRange(rule: SeriesRule, term: Term, start: number, end: number): Read<number> {
-  if (start === Infinity || end === -Infinity) return NUM_ERROR;
+  if (start === Infinity || end === -Infinity || !isSteppable(start) || !isSteppable(end)) return NUM_ERROR;
   if (start > -Infinity && end < Infinity) return rule.finite(term, start, end);
   if (start > -Infinity) return rule.infinite(term, start);
   if (end < Infinity) return rule.infinite((k) => term(end - k), 0);
-  const upward = rule.infinite(term, 0);
-  if (isSpreadsheetErrorValue(upward)) return upward;
-  const downward = rule.infinite((k) => term(-1 - k), 0);
-  return isSpreadsheetErrorValue(downward) ? downward : rule.combine(upward, downward);
+  return rule.twoSided(term);
 }
 
 /** NSUM's and NPRODUCT's handler: the LAMBDA, start and end ("inf" when left out). */

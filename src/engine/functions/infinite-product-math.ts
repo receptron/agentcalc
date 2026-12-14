@@ -60,6 +60,24 @@ export function infiniteProduct(factor: Term, start: number): Read<number> {
   return productOf(infiniteSum(term, start), seen);
 }
 
+const bothSeen = (up: Seen, down: Seen): Seen => ({
+  read: up.read + down.read,
+  negatives: up.negatives + down.negatives,
+  lateNegative: up.lateNegative || down.lateNegative,
+  zero: up.zero || down.zero,
+});
+
+/** Π f(k) for every whole k, its two halves' log-sums added before the exponential, so neither half's
+ *  product passing the number range ends it, and a 0 in either half makes it 0. */
+export function twoSidedProduct(factor: Term): Read<number> {
+  const up = logTerms(factor);
+  const down = logTerms((k) => factor(-1 - k));
+  const [upward, downward] = [infiniteSum(up.term, 0), infiniteSum(down.term, 0)];
+  const seen = bothSeen(up.seen, down.seen);
+  if (isSpreadsheetErrorValue(upward)) return productOf(upward, seen);
+  return productOf(isSpreadsheetErrorValue(downward) ? downward : upward + downward, seen);
+}
+
 /** Π f(k) for k = start … end, multiplied factor by factor; #NUM! past MAX_FINITE_TERMS factors. */
 export function finiteProduct(factor: Term, start: number, end: number): Read<number> {
   const count = termCount(start, end);

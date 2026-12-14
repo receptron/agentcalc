@@ -10,9 +10,9 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { infiniteSum, termCount } from "../../src/engine/functions/series-acceleration-math.ts";
+import { infiniteSum, isSteppable, termCount } from "../../src/engine/functions/series-acceleration-math.ts";
 import { infiniteProduct, logMagnitude } from "../../src/engine/functions/infinite-product-math.ts";
-import { inverseLaplace, orderedProduct, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
+import { binarySplit, inverseLaplace, scaledSum, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
 
 interface SeriesCase {
   formula: string;
@@ -81,6 +81,10 @@ describe("NSUM, NPRODUCT and INVLAPLACE's ranges, words and errors", () => {
       "=NSUM(LAMBDA(k, IF(k < 20, 1/k^2, 0.5)), 1)",
       "=NSUM(LAMBDA(k, IF(MOD(k, 5) = 0, 1/k, 0)), 1)",
       "=NPRODUCT(LAMBDA(k, -1), 1)",
+      "=NSUM(LAMBDA(k, IF(k < 20, 1/k^2, 0.001/k)), 1)",
+      "=NSUM(LAMBDA(k, IF(k < 20, 1/k^2, 0.1/k^2)), 1)",
+      "=NSUM(LAMBDA(k, 1), 1E16, 1E16)",
+      "=NPRODUCT(LAMBDA(k, 2), 1, 1E16)",
     ].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
   });
 
@@ -117,11 +121,21 @@ describe("NSUM, NPRODUCT and INVLAPLACE at their edges", () => {
     assert.equal(termCount(0.5, 0.5), 1);
   });
 
+  it("sums a range whose partial sums pass the number range, and a series whose terms underflow", () => {
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k < 3, 1E308, -1E308)), 1, 3)"), 1e308);
+    assert.ok(isNear(formulaValue("=NSUM(LAMBDA(k, 0.000001^k), 0)"), 1 / (1 - 1e-6), 1e-15));
+    assert.equal(isSteppable(2 ** 53 - 1), true);
+    assert.equal(isSteppable(2 ** 53 + 2), false);
+    assert.equal(isSteppable(-Infinity), true);
+  });
+
   it("makes a product with a factor of 0 zero, and keeps small, large and negative factors", () => {
     assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, IF(k = 1, 0, 2)), 1)"), 0);
     assert.ok(isNear(formulaValue("=NPRODUCT(LAMBDA(k, IF(k = 1, 1E-20, 1)), 1)"), 1e-20, 1e-14));
     assert.ok(isNear(formulaValue("=NPRODUCT(LAMBDA(k, IF(k = 1, 1E-16, 1)), 1)"), 1e-16, 1e-14));
     assert.ok(isNear(formulaValue("=NPRODUCT(LAMBDA(k, IF(k < 3, 1E-200, 1E200)), 1, 4)"), 1, 1e-14));
+    assert.equal(formulaValue('=NPRODUCT(LAMBDA(k, IF(k = 0, 0, 2)), "-inf", "inf")'), 0);
+    assert.ok(isNear(formulaValue('=NPRODUCT(LAMBDA(k, IF(ABS(k) < 3, IF(k < 0, 1E150, 1E-150), 1)), "-inf", "inf")'), 1e-150, 1e-12));
     assert.ok(isNear(formulaValue("=NPRODUCT(LAMBDA(k, IF(k = 1, -2, 1 + 1/k^2)), 1)"), -Math.sinh(Math.PI) / Math.PI, SERIES_TOLERANCE));
     assert.equal(logMagnitude(1 + 2 ** -40), Math.log1p(2 ** -40));
     assert.equal(logMagnitude(-1e-300), Math.log(1e-300));
@@ -130,8 +144,18 @@ describe("NSUM, NPRODUCT and INVLAPLACE at their edges", () => {
   it("inverts at a t so large or small that a weighted sample passes the number range", () => {
     assert.ok(isNear(formulaValue("=INVLAPLACE(LAMBDA(s, 1/s), 1E305)"), 1, LAPLACE_RELATIVE));
     assert.ok(isNear(formulaValue("=INVLAPLACE(LAMBDA(s, 1/s), 1E-305)"), 1, LAPLACE_RELATIVE));
-    assert.ok(isNear(orderedProduct(1e9, 1e-305, 1e305), 1e9, 1e-15));
-    assert.equal(orderedProduct(0, Infinity, 1), 0);
+    assert.ok(isNear(formulaValue("=INVLAPLACE(LAMBDA(s, 1E300/s), 1)"), 1e300, LAPLACE_RELATIVE));
+    assert.deepEqual(binarySplit(-6), { mantissa: -1.5, exponent: 2 });
+    assert.deepEqual(binarySplit(0), { mantissa: 0, exponent: 0 });
+    assert.equal(
+      scaledSum([
+        { mantissa: 1, exponent: 1100 },
+        { mantissa: -1, exponent: 1100 },
+        { mantissa: 1.5, exponent: 1000 },
+      ]),
+      1.5 * 2 ** 1000,
+    );
+    assert.equal(scaledSum([]), 0);
   });
 });
 
