@@ -45,7 +45,7 @@ const rationalLengthTerm = (k: number, { q, r }: Ratio, shape: number): number =
 
 /** scikit-learn's k · (−α · log(base) + d / (2 l² · base)), the same through q and r. */
 const rationalShapeTerm = (k: number, { q, r }: Ratio, shape: number): number =>
-  Number.isFinite(q) ? k * (q / (2 * (1 + r)) - shape * Math.log(1 + r)) : k * shape * (r / (1 + r) - Math.log(1 + r));
+  Number.isFinite(q) ? k * (q / (1 + r) / 2 - shape * Math.log(1 + r)) : k * shape * (r / (1 + r) - Math.log(1 + r));
 
 /** d k / d log length_scale, before the amplitude. */
 function lengthScaleTerms(settings: KernelSettings, points: Matrix, k: Matrix): Matrix {
