@@ -26,14 +26,15 @@ const FORMAT_OF_CALL: Readonly<Record<string, (preferDDMMYYYY: boolean) => strin
 };
 
 /** The format a formula body (without its `=`) carries from its leading call, or null for none. */
-export function impliedFormatOf(body: string, preferDDMMYYYY: boolean): string | null {
+export function impliedFormatOf(body: string, preferDDMMYYYY: boolean, value?: number): string | null {
   const called = leadingCall(body);
+  if (called === "DATE.RANGE") return value !== undefined && Number.isInteger(value) ? dateFormat(preferDDMMYYYY) : ISO_DATE_TIME_FORMAT;
   const format = called === null ? undefined : FORMAT_OF_CALL[called];
   return format === undefined ? null : format(preferDDMMYYYY);
 }
 
 /** The format a formula body shows its number in when nothing else formats it: the one its leading call
  *  carries, or a date's when it starts with a date function (`DATE`, `TODAY`, …); null for none. */
-export function shownFormatOf(body: string, preferDDMMYYYY: boolean): string | null {
-  return impliedFormatOf(body, preferDDMMYYYY) ?? (startsWithDateFunction(body) ? dateFormat(preferDDMMYYYY) : null);
+export function shownFormatOf(body: string, preferDDMMYYYY: boolean, value?: number): string | null {
+  return impliedFormatOf(body, preferDDMMYYYY, value) ?? (startsWithDateFunction(body) ? dateFormat(preferDDMMYYYY) : null);
 }
