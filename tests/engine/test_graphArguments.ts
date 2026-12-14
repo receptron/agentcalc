@@ -59,22 +59,24 @@ describe("GRAPH structure functions over weights", () => {
     });
   });
 
-  it("ignores weights, negative ones included, everywhere but GRAPH.COMMUNITIES", () => {
-    const negative: StoredCellValue[][] = [
-      ["a", "b", -1],
-      ["b", "c", -1],
-      ["a", "c", -1],
-      ["c", "d", -2],
+  it("ignores weights, negative and zero ones included, everywhere but GRAPH.COMMUNITIES", () => {
+    const weighted = (triangle: number, tail: number): StoredCellValue[][] => [
+      ["a", "b", 1],
+      ["b", "c", triangle],
+      ["a", "c", triangle],
+      ["c", "d", tail],
     ];
-    assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:C4)", negative), [["#NUM!"]]);
-    assert.deepEqual(spilledBeside("=GRAPH.CLUSTERING(A1:C4)", negative), [
-      ["a", 1],
-      ["b", 1],
-      ["c", 1 / 3],
-      ["d", 0],
-    ]);
-    assert.deepEqual(spilledBeside("=GRAPH.CYCLES(A1:C4)", negative), [["a", "b", "c"]]);
-    assert.deepEqual(spilledBeside("=GRAPH.BRIDGES(A1:C4)", negative), [["c", "d"]]);
+    assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:C4)", weighted(-1, -2)), [["#NUM!"]]);
+    [weighted(-1, -2), weighted(0, 0)].forEach((table) => {
+      assert.deepEqual(spilledBeside("=GRAPH.CLUSTERING(A1:C4)", table), [
+        ["a", 1],
+        ["b", 1],
+        ["c", 1 / 3],
+        ["d", 0],
+      ]);
+      assert.deepEqual(spilledBeside("=GRAPH.CYCLES(A1:C4)", table), [["a", "b", "c"]]);
+      assert.deepEqual(spilledBeside("=GRAPH.BRIDGES(A1:C4)", table), [["c", "d"]]);
+    });
   });
 });
 
