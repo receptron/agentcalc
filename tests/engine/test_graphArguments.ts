@@ -91,3 +91,17 @@ describe("GRAPH.COMMUNITIES weights after collapse", () => {
     assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C2, 1, "modularity")', parallel), [[0]]);
   });
 });
+
+describe("GRAPH.COMMUNITIES weight refusals under either part", () => {
+  it("answers the same refusal for the community table and the modularity", () => {
+    const single = (weight: number): StoredCellValue[][] => [["a", "b", weight]];
+    [
+      [0, "#DIV/0!"],
+      [1e-310, "#NUM!"],
+      [-1, "#NUM!"],
+    ].forEach(([weight = 0, error = ""]) => {
+      assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:C1)", single(Number(weight))), [[error]], String(weight));
+      assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C1, 1, "modularity")', single(Number(weight))), [[error]], String(weight));
+    });
+  });
+});
