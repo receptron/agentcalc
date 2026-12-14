@@ -18,8 +18,11 @@ the spike. This rule replaces a scale test (t's `spansValues` on main). Review r
 whose spike stopped just above that test's cutoff ([0, 0.000508…, 1]); the shape bound has no cutoff to stop above.
 
 The argument needs loc to move with the scale, so the bound applies with loc free or held on the smallest value
-(`isPeakShape`). With loc held elsewhere, the fit is main's: `[0, 1]` with loc held at −1e-8 keeps its strict peak at
-c −9.32.
+(`isPeakShape`). Both are judged as the search sees the standardised data. A held loc a few ulps from the minimum
+can round onto it (`[0, 1]` with loc −1e-18), and then it is bounded too; main's fit there had already lost the
+requested loc. Distinct values can likewise merge into one tie (`[0, 1e-18, 1]`), which raises k and so the bound.
+On the samples tried, those give `#NUM!` on main as well. With loc held anywhere else, fits are main's: `[0, 1]`
+with loc held at −1e-8 keeps its strict peak at c −9.32.
 
 ## Scope (split in review)
 
@@ -33,7 +36,7 @@ for separate work in #116: t's own spike filter, and held-loc fits that are not 
 - **Tests.** The #38 sample is `#NUM!` with loc free or held on 14.594…, and so are round 11's three-point sample
   and a three-value tie found by the scans. A genuine small-scale peak with loc held below the minimum is kept.
   Unit tests pin `spikeShape` and `isPeakShape`. A seeded property test checks the argument above: below the bound,
-  shrinking never lowers the loglik. Moved above the bound, the same test fails.
+  halving loc and scale never lowers the loglik (halving keeps their ratio exact; a 1e-6 shrink did not, round 12). Moved above the bound, the same test fails.
 - **Mutations.** Each was applied and the suite run: removing the bound; applying it only to free loc; applying it to
   every held loc; ignoring ties; loosening it; tightening it. Each turns a test red.
 - **Against main.** In seeded scans of clustered samples, the only difference from main is the tied-value spike, now

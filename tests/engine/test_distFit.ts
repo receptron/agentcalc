@@ -398,7 +398,7 @@ describe("genextreme's shape bound, below which only the spike rises", () => {
     assert.equal(isPeakShape(1.000001, values, -0.5), false);
   });
 
-  it("find that below the bound, loc and scale shrinking toward the smallest value never lower the loglik", () => {
+  it("find that below the bound, halving loc and scale toward the smallest value never lowers the loglik", () => {
     const random = seededRandom(baseSeed);
     Array.from({ length: ROUNDS }).forEach(() => {
       const size = 2 + Math.floor(random() * 6);
@@ -409,7 +409,7 @@ describe("genextreme's shape bound, below which only the spike rises", () => {
       const loc = -random() * (scale / -c) - scale / c;
       const loglik = (share: number) =>
         values.reduce((sum, x) => sum + logDensity("genextreme", { shapes: [c], loc: loc * share, scale: scale * share }, x), 0);
-      const [now, shrunk] = [loglik(1), loglik(1 - 1e-6)];
+      const [now, shrunk] = [loglik(1), loglik(0.5)];
       assert.ok(!(Number.isFinite(now) && Number.isFinite(shrunk)) || shrunk >= now, inspect({ values, c, loc, scale, now, shrunk }));
     });
   });
