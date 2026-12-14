@@ -38,6 +38,7 @@ interface Search {
   f: (x: number[]) => ValueAndGradient;
   box: Box;
   evaluations: number;
+  iterations: number;
 }
 
 const evaluate = (search: Search, x: number[]): Point => {
@@ -117,7 +118,8 @@ function isTooShort(search: Search, trial: Trial, reached: Point): boolean {
 }
 
 /** From a first step accepted whole, double it while it was too short and doubling still lowers the value, as
- *  scipy's line search lengthens a step that leaves the slope steep; within the same maxls trials. */
+ *  scipy's line search lengthens a step that leaves the slope steep; within the same maxls trials. Never on the
+ *  first iteration, where scipy caps the step at 1 when every coordinate is bounded. */
 function extend(search: Search, trial: Trial, accepted: Accepted): Point {
   const { point: reached, step, left } = accepted;
   if (left === 0 || search.evaluations >= MAX_EVALUATIONS || !isTooShort(search, trial, reached)) return reached;
@@ -133,7 +135,8 @@ function lineSearch(search: Search, point: Point, d: number[]): Point | null {
   const trial = { point, d };
   const accepted = backtrack(search, trial, FIRST_STEP, LINE_SEARCH_STEPS);
   if (accepted === null) return null;
-  return accepted.step === FIRST_STEP ? extend(search, trial, accepted) : accepted.point;
+  const lengthens = accepted.step === FIRST_STEP && search.iterations > 0;
+  return lengthens ? extend(search, trial, accepted) : accepted.point;
 }
 
 const identity = (size: number): number[][] => Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_cell, j) => (i === j ? 1 : 0)));
@@ -189,16 +192,16 @@ const isResult = (value: State | ProjectedBfgsResult): value is ProjectedBfgsRes
 /** A local minimum of f from `start` (clamped into the box). A value that is no finite number should come with a
  *  zero gradient, as scikit-learn's failed likelihood does, and then the search stops there. */
 export function projectedBfgs(f: (x: number[]) => ValueAndGradient, start: number[], box: Box): ProjectedBfgsResult {
-  const search: Search = { f, box, evaluations: 0 };
+  const search: Search = { f, box, evaluations: 0, iterations: 0 };
   const first = evaluate(search, clamped(start, box));
-  const state = { current: { point: first, inverse: identity(start.length), learned: false }, iterations: 0 };
+  const state = { current: { point: first, inverse: identity(start.length), learned: false } };
   for (;;) {
     const { point } = state.current;
     if (projectedGradientSize(point, box) <= GRADIENT_TOLERANCE) return { x: point.x, value: point.value, settled: true };
-    if (state.iterations >= MAX_ITERATIONS) return { x: point.x, value: point.value, settled: false };
+    if (search.iterations >= MAX_ITERATIONS) return { x: point.x, value: point.value, settled: false };
     const next = iterate(search, state.current);
     if (isResult(next)) return next;
     state.current = next;
-    state.iterations += 1;
+    search.iterations += 1;
   }
 }

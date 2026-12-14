@@ -50,6 +50,10 @@ function shapeTerms(settings: KernelSettings, points: Matrix, k: Matrix): Matrix
   );
 }
 
+/** Zero where the correlation is: every term is the correlation times a factor growing slower than it shrinks, so
+ *  the limit is 0, where a distance overflowing to Infinity would make it 0 · Infinity = NaN. */
+const vanishingWith = (k: Matrix, terms: Matrix): Matrix => terms.map((row, i) => row.map((value, j) => (k[i]?.[j] === 0 ? 0 : value)));
+
 /** d K / d log θ for each name in `free`, K the training covariance (the jitter is a constant and drops out). */
 export function covarianceGradients(settings: KernelSettings, points: Matrix, free: readonly Adjustable[]): Matrix[] {
   const k = correlations(settings, points, points).map((row, i) => row.map((value, j) => (i === j ? 1 : value)));
@@ -57,6 +61,7 @@ export function covarianceGradients(settings: KernelSettings, points: Matrix, fr
   return free.map((name) => {
     if (name === "amplitude") return times(k);
     if (name === "noise") return k.map((row, i) => row.map((_value, j) => (i === j ? settings.noise : 0)));
-    return times(name === "lengthScale" ? lengthScaleTerms(settings, points, k) : shapeTerms(settings, points, k));
+    const terms = name === "lengthScale" ? lengthScaleTerms(settings, points, k) : shapeTerms(settings, points, k);
+    return times(vanishingWith(k, terms));
   });
 }
