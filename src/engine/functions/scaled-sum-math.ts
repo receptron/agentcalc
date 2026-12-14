@@ -25,19 +25,32 @@ const SMALLEST_NORMAL = 2 ** -1022;
 
 const plainTotal = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
 
+/** Σ values with Neumaier's compensation: the rounding of each addition is carried apart and added at the
+ *  end, so a residual far below the running sum survives the large terms' cancelling. */
+function compensatedTotal(values: readonly number[]): number {
+  const state = { sum: 0, carried: 0 };
+  values.forEach((value) => {
+    const next = state.sum + value;
+    state.carried += Math.abs(state.sum) >= Math.abs(value) ? state.sum - next + value : value - next + state.sum;
+    state.sum = next;
+  });
+  return state.sum + state.carried;
+}
+
 /** Σ of the terms: in plain doubles while that stays finite, else the terms scaled by the power of two that
- *  brings the largest near 1, with those the scaling would make subnormal added apart, so a residual left
- *  when the large terms cancel is kept; Infinity when the sum passes the number range. */
+ *  brings the largest near 1 and added with compensation, those the scaling would make subnormal added
+ *  apart, so a residual left when the large terms cancel is kept; Infinity when the sum passes the number range. */
 export function overflowingSum(terms: readonly number[]): number {
   const plain = plainTotal(terms);
   if (Number.isFinite(plain)) return plain;
   const exponent = scaleExponent(terms);
   const isSmall = (value: number): boolean => Math.abs(value) < timesPowerOfTwo(SMALLEST_NORMAL, exponent);
-  const large = plainTotal(
+  const large = compensatedTotal(
     scaledBy(
       terms.filter((value) => !isSmall(value)),
       exponent,
     ),
   );
-  return scaledSum([{ mantissa: large, exponent }, binarySplit(plainTotal(terms.filter(isSmall)))]);
+  const small = compensatedTotal(terms.filter(isSmall));
+  return scaledSum([{ mantissa: large, exponent }, binarySplit(small)]);
 }

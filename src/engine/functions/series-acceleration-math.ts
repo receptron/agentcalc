@@ -160,12 +160,18 @@ function settledSum(terms: readonly number[]): Read<number> {
 /** `rule` of the terms as a scaled number: the terms as they are while their sum stays finite and they are
  *  not all tiny (so a small residual of terms that cancel is kept), else multiplied by a power of two that
  *  brings the largest near 1, which is exact, with that power carried apart. A sum that overflows stays
- *  infinite, so its total tells whether a partial sum did. */
+ *  infinite, so its total tells whether a partial sum did; a rule whose answer overflows though the terms'
+ *  sum did not (a limit past the largest number) is tried again on the scaled terms. */
 function overScaled(terms: readonly number[], rule: (scaled: readonly number[]) => Read<number>): Read<ScaledNumber> {
   const fitting = scaleExponent(terms);
   const exponent = fitting < 0 || !Number.isFinite(terms.reduce((sum, value) => sum + value, 0)) ? fitting : 0;
-  const sum = rule(scaledBy(terms, exponent));
-  return isSpreadsheetErrorValue(sum) ? sum : { mantissa: sum, exponent };
+  const attempt = (by: number): Read<ScaledNumber> => {
+    const sum = rule(scaledBy(terms, by));
+    return isSpreadsheetErrorValue(sum) ? sum : { mantissa: sum, exponent: by };
+  };
+  const first = attempt(exponent);
+  const overflowed = isSpreadsheetErrorValue(first) || !Number.isFinite(first.mantissa);
+  return overflowed && exponent !== fitting ? attempt(fitting) : first;
 }
 
 /** A scaled sum as a number, #NUM! past the largest. */

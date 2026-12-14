@@ -191,6 +191,15 @@ describe("NSUM and NPRODUCT where terms cancel, halves meet and indices end", ()
     assert.equal(overflowingSum([1, 2]), 3);
     assert.equal(overflowingSum([]), 0);
   });
+
+  it("keeps a normal residual between cancelling terms, scales a limit past the largest number, and passes on a factor's error beside a 0", () => {
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k < 3, 1E308, IF(k = 3, 1, -1E308))), 1, 5)"), 1);
+    assert.equal(overflowingSum([1e308, 1e308, 3, -1e308, -1e308]), 3);
+    const twoSided = formulaValue('=NSUM(LAMBDA(k, IF(k >= 0, 2E306*0.99^k, -1E306*0.99^(-1 - k))), "-inf")');
+    assert.ok(typeof twoSided === "number" && Math.abs(twoSided / 1e308 - 1) < 1e-10, String(twoSided));
+    assert.equal(errorOf("=NPRODUCT(LAMBDA(k, IF(k = 1, 0, IF(k = 2, SQRT(-1), 1))), 1)"), "#NUM!");
+    assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, IF(k = 1, 0, 1/k)), 1)"), 0);
+  });
 });
 
 describe("Gaver–Stehfest's weights", () => {

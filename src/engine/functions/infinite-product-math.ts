@@ -25,16 +25,21 @@ interface Seen {
   negatives: number;
   lateNegative: boolean;
   zero: boolean;
+  erred: boolean;
 }
 
 /** A factor sequence read as log-terms log|f(k)|, noting how many factors were negative, whether one was
- *  in the second half of those read (then the sign never settles), and whether one was 0. */
+ *  in the second half of those read (then the sign never settles), whether one was 0, and whether one
+ *  answered an error. */
 function logTerms(factor: Term): { term: Term; seen: Seen } {
-  const seen: Seen = { read: 0, negatives: 0, lateNegative: false, zero: false };
+  const seen: Seen = { read: 0, negatives: 0, lateNegative: false, zero: false, erred: false };
   const term: Term = (k) => {
     const value = factor(k);
     seen.read += 1;
-    if (isSpreadsheetErrorValue(value)) return value;
+    if (isSpreadsheetErrorValue(value)) {
+      seen.erred = true;
+      return value;
+    }
     if (value < 0) seen.negatives += 1;
     if (value < 0 && seen.read > TERMS_READ / 2) seen.lateNegative = true;
     if (value === 0) seen.zero = true;
@@ -46,7 +51,7 @@ function logTerms(factor: Term): { term: Term; seen: Seen } {
 /** The product from the sum of the log-terms. A factor of 0 makes every partial product 0, so the product
  *  is 0 even where the other factors' logarithms do not settle; an error a factor answers still wins. */
 function productOf(logSum: Read<number>, seen: Seen): Read<number> {
-  if (isSpreadsheetErrorValue(logSum)) return seen.zero && logSum === NUM_ERROR ? 0 : logSum;
+  if (isSpreadsheetErrorValue(logSum)) return seen.zero && logSum === NUM_ERROR && !seen.erred ? 0 : logSum;
   if (seen.zero) return 0;
   if (seen.lateNegative) return NUM_ERROR;
   const magnitude = Math.exp(logSum);
@@ -65,6 +70,7 @@ const bothSeen = (up: Seen, down: Seen): Seen => ({
   negatives: up.negatives + down.negatives,
   lateNegative: up.lateNegative || down.lateNegative,
   zero: up.zero || down.zero,
+  erred: up.erred || down.erred,
 });
 
 /** Π f(k) for every whole k, its two halves' log-sums added before the exponential, so neither half's
