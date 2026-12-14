@@ -43,9 +43,9 @@ const logMarginalLikelihood = (lower: Matrix, standardised: readonly number[], w
   -HALF * dot(standardised, weights) - lower.reduce((sum, row, i) => sum + Math.log(row[i] ?? 0), 0) - (lower.length / 2) * Math.log(2 * Math.PI);
 
 /** The fit through the training points; #NUM! when the covariance is not positive definite, y's mean is not
- *  finite or its spread is not a number. A spread whose squares overflow is infinite, as numpy's is: y then
- *  standardises to 0, the log marginal likelihood stays finite and the predictions are not numbers, as in
- *  scikit-learn. */
+ *  finite or its spread is not a number. A spread whose squares overflow is infinite, as numpy's is: where each
+ *  y minus the mean stays finite, y standardises to 0, the log marginal likelihood stays finite and the
+ *  predictions are not numbers, as in scikit-learn; where one overflows, the likelihood is not a number too. */
 export function gpFit(settings: KernelSettings, points: Matrix, values: readonly number[]): GpFit | SpreadsheetError {
   const { mean, spread } = standardisation(values);
   if (!Number.isFinite(mean) || Number.isNaN(spread)) return NUM_ERROR;

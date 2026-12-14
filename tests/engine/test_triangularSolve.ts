@@ -9,6 +9,14 @@ import { forTrials, type Random } from "./seededRandom.ts";
 const RESIDUAL_TOLERANCE = 1e-10;
 const TRIALS = 200;
 const MAX_SIZE = 12;
+// Diagonals in [1, 4) keep the systems well conditioned; off-diagonals and right-hand sides are centred on 0.
+const MIN_DIAGONAL = 1;
+const DIAGONAL_RANGE = 3;
+const OFF_DIAGONAL_RANGE = 2;
+const RIGHT_SIDE_RANGE = 10;
+const HALF = 0.5;
+
+const centred = (random: Random, range: number): number => (random() - HALF) * range;
 
 const lowerTimes = (lower: number[][], x: readonly number[]): number[] =>
   lower.map((row, i) => row.slice(0, i + 1).reduce((sum, value, j) => sum + value * (x[j] ?? 0), 0));
@@ -44,14 +52,16 @@ describe("triangular solves on small systems", () => {
 const baseSeed = Number(process.env["TRIANGULAR_SEED"] ?? Date.now() % 1_000_000);
 
 const drawnLower = (random: Random, size: number): number[][] =>
-  Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_cell, j) => (j > i ? 0 : j === i ? 1 + random() * 3 : random() * 2 - 1)));
+  Array.from({ length: size }, (_, i) =>
+    Array.from({ length: size }, (_cell, j) => (j > i ? 0 : j === i ? MIN_DIAGONAL + random() * DIAGONAL_RANGE : centred(random, OFF_DIAGONAL_RANGE))),
+  );
 
 describe(`generated systems (seed ${baseSeed}; rerun with TRIANGULAR_SEED=${baseSeed})`, () => {
   it("leaves residuals of rounding size for L·z = b, Lᵀ·x = b and L·Lᵀ·x = b", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const size = 1 + Math.floor(random() * MAX_SIZE);
       const lower = drawnLower(random, size);
-      const b = Array.from({ length: size }, () => random() * 10 - 5);
+      const b = Array.from({ length: size }, () => centred(random, RIGHT_SIDE_RANGE));
       const close = (actual: number[], label: string): void =>
         actual.forEach((value, i) => assert.ok(Math.abs(value - (b[i] ?? 0)) <= RESIDUAL_TOLERANCE, `${label} seed ${baseSeed} [${i}]`));
       close(lowerTimes(lower, forwardSubstituted(lower, b)), "forward");

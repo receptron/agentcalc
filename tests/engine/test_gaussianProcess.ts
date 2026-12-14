@@ -238,6 +238,11 @@ describe("GPR at the edges", () => {
     assert.deepEqual(exactSpill('=GPR({0;1}, {-1E155;1E155}, {0}, "rbf", 1, , 1, 1)', [], 1, 2), [["#NUM!", "#NUM!"]]);
   });
 
+  it("answers #NUM! for the likelihood where a deviation from the mean overflows too, as scikit-learn's is not a number", () => {
+    const formula = '=GPR({0;1;2}, {-1.7E308;1.7E308;1.7E308}, {0}, "rbf", 1, "parameters", 1, 1)';
+    assert.equal(exactSpill(formula, [], 4, 2)[3]?.[1], "#NUM!");
+  });
+
   it("answers a constant y as its value, with the spread taken as 1, as scikit-learn", () => {
     const sheet: Cells = SMALL.map((row) => [row[0] ?? "", 2, row[2] ?? ""]);
     const answer = exactSpill(`=GPR(${X}, ${Y}, ${NEW}, "rbf", 1, , 1, 1)`, sheet, 3, 2);
@@ -269,11 +274,19 @@ const FAR = 1e6;
 
 // The first row's y lies outside the others' range, so y never stands still.
 const DISTINCT_Y = 100;
+const HALF = 0.5;
+const MIN_ROWS = 3;
+const EXTRA_ROWS = 10;
+const X_RANGE = 10;
+const Y_RANGE = 20;
+const HUNDREDTHS = 100;
+
+const hundredths = (value: number): number => Math.round(value * HUNDREDTHS) / HUNDREDTHS;
 
 const drawnSheet = (random: Random): Cells =>
-  Array.from({ length: 3 + Math.floor(random() * 10) }, (_, row) => [
-    Math.round(random() * 1000) / 100,
-    row === 0 ? DISTINCT_Y : Math.round(random() * 2000 - 1000) / 100,
+  Array.from({ length: MIN_ROWS + Math.floor(random() * EXTRA_ROWS) }, (_, row) => [
+    hundredths(random() * X_RANGE),
+    row === 0 ? DISTINCT_Y : hundredths((random() - HALF) * Y_RANGE),
     row,
   ]);
 
