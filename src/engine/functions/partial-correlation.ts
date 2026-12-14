@@ -8,6 +8,7 @@ import { NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } f
 import type { CellArray, CellValue } from "../types";
 import { correlation, numericPairs } from "./analysis-math";
 import { completeRows, firstErrorCell, type CompleteRows } from "./completeRows";
+import { sharperComplement } from "./correlation-complement-math";
 import { fisherInterval } from "./fisher-interval-math";
 import { FISHER_ALTERNATIVES } from "./fisher-exact-math";
 import { PARTIAL_METHODS, partialCorrelation, partialCorrelationTable } from "./partial-correlation-math";
@@ -69,7 +70,7 @@ const correlationIntervalHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(alternative)) return alternative;
   if (!(confidence > 0 && confidence < 1)) return NUM_ERROR;
   const r = correlation(pairs);
-  return isSpreadsheetErrorValue(r) ? r : [fisherInterval(r, pairs.ys.length, confidence, alternative)];
+  return isSpreadsheetErrorValue(r) ? r : [fisherInterval(r, pairs.ys.length, confidence, alternative, sharperComplement(pairs, r))];
 };
 
 [

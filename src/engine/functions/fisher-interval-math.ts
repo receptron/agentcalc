@@ -6,6 +6,7 @@
 import { normalUpperQuantile } from "./distribution-math";
 import { erfinv } from "./error-function-extras-math";
 import { normalQuantileOfLog } from "./log-normal-tail-math";
+import type { CorrelationComplement } from "./correlation-complement-math";
 import type { FisherAlternative } from "./fisher-exact-math";
 
 export type CorrelationInterval = [lower: number, upper: number];
@@ -35,6 +36,14 @@ const oneSidedQuantile = (confidence: number): number =>
 const PAIRS_WITHOUT_INTERVAL = 3;
 const WHOLE_RANGE: CorrelationInterval = [-1, 1];
 
+/** r and atanh(r) = sign·(ln(1 + |r|) − ½ ln(1 − r²)): from `complement`, the exact 1 − r² and |r| each rounded once,
+ *  where it is given, so that a bound with no reach is the exact r rounded and one past r's last digit is not lost. */
+function fisherPoint(r: number, complement: CorrelationComplement | undefined): { r: number; z: number } {
+  if (complement === undefined) return { r, z: Math.atanh(r) };
+  const sign = Math.sign(r);
+  return { r: sign * complement.magnitude, z: sign * (Math.log1p(complement.magnitude) - complement.logarithm / 2) };
+}
+
 /** tanh(atanh(r) + reach) kept on reach's side of r, which the atanh round trip can cross by an ulp. */
 const movedFrom = (r: number, z: number, reach: number): number => {
   if (reach === 0) return r;
@@ -46,10 +55,17 @@ const movedFrom = (r: number, z: number, reach: number): number => {
  *  two-sided quantile is √2·erfinv(confidence) up to one half, where (1 − confidence)/2 would round to ½, and the
  *  upper quantile at (1 − confidence)/2 above it, exact where scipy's 0.5 + confidence/2 rounds to 1; the
  *  one-sided one at confidence itself, where 1 − confidence would round to 1: √2·erfinv(2·confidence − 1) near
- *  one half, and through its logarithm elsewhere so that a subnormal confidence keeps its digits. */
-export function fisherInterval(r: number, pairs: number, confidence: number, alternative: FisherAlternative): CorrelationInterval {
+ *  one half, and through its logarithm elsewhere so that a subnormal confidence keeps its digits. Given
+ *  `complement`, 1 − r² and |r| worked exactly, the correlation is placed from that. */
+export function fisherInterval(
+  correlation: number,
+  pairs: number,
+  confidence: number,
+  alternative: FisherAlternative,
+  complement?: CorrelationComplement,
+): CorrelationInterval {
   if (pairs <= PAIRS_WITHOUT_INTERVAL) return [...WHOLE_RANGE];
-  const z = Math.atanh(r);
+  const { r, z } = fisherPoint(correlation, complement);
   if (alternative === "two-sided") {
     const reach = twoSidedReach(confidence, pairs - PAIRS_WITHOUT_INTERVAL);
     return [movedFrom(r, z, -reach), movedFrom(r, z, reach)];
