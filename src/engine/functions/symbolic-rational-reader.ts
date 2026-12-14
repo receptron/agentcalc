@@ -1,18 +1,17 @@
 /**
  * A LAMBDA body read as a ratio of two polynomials in x with exact rational coefficients, for INTEG.TEXT's
  * partial fractions: numbers, x, negation, +, −, *, / and whole powers (negative ones too, by ^ or POWER). A number is read
- * only when RATIONAL's fraction is that number exactly, so no coefficient moves. Anything else, or a degree past
+ * as the decimal it is written as, so no coefficient moves. Anything else, or a degree past
  * MAX_DEGREE on either side, or a coefficient whose numerator or denominator reaches 10^15, is null. Pure.
  */
 
-import { exactFraction, limitDenominator, type Fraction } from "./rational-math";
+import type { Fraction } from "./rational-math";
 import { divide, fraction, ONE, polyAdd, polyMultiply, polyPower, polyScale, trim, type RationalPolynomial } from "./rational-polynomial-math";
 import type { Expr } from "./symbolic-expression";
 
 // Past this degree on either side a ratio is left to the other rules.
 const MAX_DEGREE = 60;
 const MAX_POWER = BigInt(MAX_DEGREE);
-const READ_MAX_DENOMINATOR = 1_000_000n;
 // The engine reads a written number to 15 significant digits, so a whole number past this is not one it keeps.
 export const LARGEST_WRITTEN = 10n ** 15n - 1n;
 
@@ -27,11 +26,14 @@ export type RatioReader = (node: Expr) => Ratio | null;
 const MINUS_ONE = fraction(-1n);
 const X: RationalPolynomial = [fraction(0n), ONE];
 
-/** A number as the small fraction it exactly is, else null. */
-function exactSmallFraction(value: number): Fraction | null {
+/** A number as the decimal it is written as (its shortest round-trip text), so 0.1 is 1/10; null when not finite. */
+function decimalFraction(value: number): Fraction | null {
   if (!Number.isFinite(value)) return null;
-  const read = limitDenominator(exactFraction(value), READ_MAX_DENOMINATOR);
-  return Number(read.numerator) / Number(read.denominator) === value ? read : null;
+  const [mantissa = "0", exponent = "0"] = String(Math.abs(value)).split("e");
+  const [whole = "0", part = ""] = mantissa.split(".");
+  const digits = BigInt(`${whole}${part}`) * (value < 0 ? -1n : 1n);
+  const scale = part.length - Number(exponent);
+  return scale >= 0 ? fraction(digits, 10n ** BigInt(scale)) : fraction(digits * 10n ** BigInt(-scale));
 }
 
 const isWritten = (q: Fraction): boolean => q.numerator <= LARGEST_WRITTEN && -q.numerator <= LARGEST_WRITTEN && q.denominator <= LARGEST_WRITTEN;
@@ -102,7 +104,7 @@ function callRatio(read: RatioReader, node: Expr & { kind: "call" }): Ratio | nu
 export function ratioReader(isX: (node: Expr) => boolean): RatioReader {
   const read: RatioReader = (node) => {
     if (node.kind === "number") {
-      const value = exactSmallFraction(node.value);
+      const value = decimalFraction(node.value);
       return value === null ? null : bounded({ top: trim([value]), bottom: [ONE] });
     }
     if (node.kind === "variable") return isX(node) ? { top: X, bottom: [ONE] } : null;

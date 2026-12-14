@@ -82,7 +82,7 @@ describe("INTEG.TEXT's text", () => {
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*(x*x)))"), "y*(1/3*x^3)");
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(Rate, 6*Rate^2))"), "2*Rate^3");
     assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "X")'), "y*(1/3*x^3)");
-    assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "y")'), "x^2*(1/2*y^2)");
+    assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "y")'), "1/2*y^2*x^2");
   });
 
   it("keeps a reference, a name or another parameter as a constant", () => {
@@ -94,6 +94,16 @@ describe("INTEG.TEXT's text", () => {
     assert.equal(integralOf("(x - 1)^50"), "1/51*(x - 1)^51");
     // No two numbers are folded, so a coefficient below 10^15 is never multiplied past it.
     assert.equal(integralOf("999999999999999/(x^2 + 4)"), "999999999999999*(1/2*ATAN(1/2*x))");
+    // A number is read as the decimal it is written as, so these cancel exactly.
+    assert.equal(integralOf("0.1*x"), "1/20*x^2");
+    assert.equal(integralOf("(10000000.000002 - (10000000 + 0.000002))*6248500000*x"), "0");
+    // A factor free of x stays where the body has it, so the text multiplies in the body's order and stays in range.
+    const ordered = integralOf("1E-200*EXP(690*x)*1E-200*1E150");
+    assert.equal(ordered, "1e-200*(1/690*EXP(690*x))*1e-200*1e+150");
+    const atOne = (Math.exp(690) / 690) * 1e-250;
+    // A constant is never expanded, so nested powers cost nothing to read: the body's own constant is kept.
+    assert.equal(integralOf("x*(2^60^60^60^60^60^60)"), "1/2*x^2*(((((2^60)^60)^60)^60)^60)^60");
+    assert.ok(Math.abs(Number(valueAt(String(ordered), 1)) / atOne - 1) < AGREEMENT, String(ordered));
   });
 
   it("reads -x^2 as Excel does, (-x)^2", () => {
@@ -131,10 +141,9 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "(x^2)^0.5",
       "1/(x + SIGN(x))",
       "EXP(x)/x",
-      // A slope, an exponent or a coefficient must be an exact number: a parameter, rounding or a coefficient past 2^53 is no straight line.
+      // A slope, an exponent or a coefficient must be an exact number: a parameter, rounding or a coefficient past 10^15 is no straight line.
       "EXP(y*x)",
       "EXP(0.1*x + 0.2*x - 0.3*x)",
-      "EXP(x*0.123456789)",
       "x^1E16",
       "(x^((10^18 + 1)/10^18) - x)*10^18",
       "x*EXP(100000001*x)",
@@ -142,13 +151,11 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "10^15*x^1E15",
       "(2 - 1)^x",
       "(1 - 1)^x",
-      "1E-200*EXP(690*x)*1E-200*1E150",
-      "0.123456789*x",
-      "(1E23 - 10^23)*x",
       "(x^1E-16*x - x)*10^14",
       "EXP(0)^x",
+      "TRUE^x",
+      "FALSE^x",
       "(1 + 1/10^20)^x",
-      "x*(2^60^60^60^60^60^60)",
     ].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));
   });
 });

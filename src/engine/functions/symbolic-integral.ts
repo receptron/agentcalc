@@ -220,30 +220,6 @@ function scaled(context: Context, c: Fraction, node: Expr): Expr | null {
   return coefficient === null ? null : context.algebra.store.arithmetic("*", coefficient, node);
 }
 
-/** Written from numbers alone, with no parameter, reference or function in it. */
-const isNumberOnly = (node: Expr): boolean => {
-  if (node.kind === "number") return true;
-  if (node.kind === "negate") return isNumberOnly(node.operand);
-  return node.kind === "arithmetic" && isNumberOnly(node.left) && isNumberOnly(node.right);
-};
-
-/**
- * c₁·c₂·…·integral for factors free of x: the numbers among them combined exactly, the rest (parameters, references,
- * functions) kept as written; null when a number does not read exactly, as combining it would round.
- */
-function withConstants(context: Context, constants: Expr[], integral: Expr | null): Expr | null {
-  const { store } = context.algebra;
-  const combined = constants.reduceRight<{ c: Fraction; node: Expr } | null>(
-    (state, factor) => {
-      const exact = state === null ? null : exactConstant(context, factor);
-      if (state === null || (exact === null && isNumberOnly(factor))) return null;
-      return exact === null ? { c: state.c, node: store.arithmetic("*", factor, state.node) } : { c: multiply(state.c, exact), node: state.node };
-    },
-    integral === null ? null : { c: ONE, node: integral },
-  );
-  return combined === null ? null : scaled(context, combined.c, combined.node);
-}
-
 /** The j-th antiderivative of g(u) in u, as ±G(u): the functions whose antiderivatives cycle. */
 const CYCLES: Readonly<Record<string, readonly (readonly [string, 1 | -1])[]>> = {
   EXP: [["EXP", 1]],
@@ -336,12 +312,12 @@ function powerOfLinear(context: Context, base: Expr, exponent: Expr, n: Fraction
   return raised.denominator === 1n && whole === null ? null : scaled(context, divide(ONE, multiply(raised, slope)), power);
 }
 
-/** A base whose c^u has an antiderivative c^u/(a·LN c): a number read exactly above 0 and not 1, or a lone parameter or reference. */
+/** A base whose c^u has an antiderivative c^u/(a·LN c): a number read exactly above 0 and not 1, or a lone parameter, name or reference (not TRUE or FALSE). */
 function isExponentialBase(context: Context, base: Expr): boolean {
   if (context.mentions(base)) return false;
   const exact = exactConstant(context, base);
   if (exact !== null) return exact.numerator > 0n && exact.numerator !== exact.denominator;
-  return base.kind === "variable" || base.kind === "constant";
+  return base.kind === "variable" || (base.kind === "constant" && !/^(TRUE|FALSE)$/i.test(base.text));
 }
 
 /** ∫ c^u for a linear u: c^u/(a·LN c). */
@@ -381,32 +357,30 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
   }, null);
 }
 
-/** ∫ a·b: the factors free of x taken out, the rest integrated together. */
+/**
+ * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c, so the text multiplies in the body's own
+ * order and no step overflows or underflows where the body does not; with x on both sides, the factors free of x go
+ * in front in the body's order and the rest are integrated together.
+ */
 function productRule(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
-  const { mentions } = context;
+  const { algebra, mentions } = context;
+  if (!mentions(node.right)) return outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
+  if (!mentions(node.left)) return outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
   const factors = factorsOf(node);
-  const integral = varyingProduct(context, integrate, factors.filter(mentions));
-  return withConstants(
-    context,
+  const constant = productOf(
+    algebra,
     factors.filter((factor) => !mentions(factor)),
-    integral,
   );
+  const integral = varyingProduct(context, integrate, factors.filter(mentions));
+  return constant === null ? integral : outside(integral, (inner) => algebra.multiply(constant, inner));
 }
 
-/** ∫ a/b: a divisor free of x taken out, else c·∫b⁻¹ for a numerator free of x. */
+/** ∫ a/b: (∫a)/b for a divisor free of x, else c·∫b⁻¹ for a numerator free of x. */
 function quotientRule(context: Context, integrate: Integrate, { left, right }: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
-  if (!mentions(right)) return dividedBy(context, integrate(left), right);
+  if (!mentions(right)) return outside(integrate(left), (integral) => algebra.divide(integral, right));
   if (mentions(left)) return null;
-  return withConstants(context, [left], integrate(algebra.power(right, algebra.number(-1))));
-}
-
-/** integral/d for d free of x: exactly when d reads as a number, as written when it is no number, else null. */
-function dividedBy(context: Context, integral: Expr | null, divisor: Expr): Expr | null {
-  const exact = exactConstant(context, divisor);
-  if (integral === null || exact?.numerator === 0n) return null;
-  if (exact !== null) return scaled(context, divide(ONE, exact), integral);
-  return isNumberOnly(divisor) ? null : context.algebra.store.arithmetic("/", integral, divisor);
+  return outside(integrate(algebra.power(right, algebra.number(-1))), (integral) => algebra.multiply(left, integral));
 }
 
 const outside = (integral: Expr | null, combine: (integral: Expr) => Expr): Expr | null => (integral === null ? null : combine(integral));
