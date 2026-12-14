@@ -150,7 +150,7 @@ describe("the argument rules", () => {
   });
 
   it("reads a referenced blank bound cell as no bound, as a blank written in the formula is", () => {
-    const rows = [["", "", 5, -5]];
+    const rows = [["", "", 5, -5, 0]];
     const beside = (formula: string): unknown[] => spilledBeside(formula, rows).flat();
     assert.deepEqual(beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, A1, B1)"), beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
     assert.deepEqual(beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, A1:A1)"), beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
@@ -170,6 +170,10 @@ describe("the argument rules", () => {
     assert.deepEqual(lowerOnly, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p-{-7,3})), {1,1}, -5, "inf")'));
     assert.notDeepEqual(lowerOnly, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p-{-7,3})), {1,1}, 0, "inf")'));
     assert.notDeepEqual(lowerOnly, beside("=MINIMIZE(LAMBDA(p, SUMSQ(p-{-7,3})), {1,1}, -5, 0)"));
+    // A stored 0 is a bound of 0, not a blank: x ≈ 0 on [0, 5], where a blank lower bound would leave x ≈ −3.
+    const storedZero = beside("=MINIMIZE.SCALAR(LAMBDA(x, (x+3)^2), E1, C1)");
+    assert.deepEqual(storedZero, beside("=MINIMIZE.SCALAR(LAMBDA(x, (x+3)^2), 0, 5)"));
+    assert.notDeepEqual(storedZero, beside('=MINIMIZE.SCALAR(LAMBDA(x, (x+3)^2), "-inf", 5)'));
     // A range from a cell to itself is that cell, at either end.
     assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), A1:A1, B1:B1)"), beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))"));
     assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), D1:D1, A1:A1)"), beside('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, "inf")'));
