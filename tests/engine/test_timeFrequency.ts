@@ -124,6 +124,19 @@ describe("wavelet refusals", () => {
   });
 });
 
+describe("a row series", () => {
+  const values = [3, 1, 4, 1, 5, 9, 2, 6];
+  const asRow = (formula: string): CellValue[][] => spilledBeside(formula.replace("RANGE", "A1:H1"), [values]);
+  const asColumn = (formula: string): CellValue[][] => spilledBeside(formula.replace("RANGE", "A1:A8"), column(values));
+  it("spills SPECTROGRAM, DWT and WAVEDEC exactly as the same series in a column", () => {
+    ["=SPECTROGRAM(RANGE,1,4,2)", '=DWT(RANGE,"haar")', '=WAVEDEC(RANGE,"haar",2)', '=WAVEDEC(RANGE,"db2")'].forEach((formula) => {
+      const expected = asColumn(formula);
+      assert.ok(expected.length > 1 && (expected[0]?.length ?? 0) > 1, formula);
+      assert.deepEqual(asRow(formula), expected, formula);
+    });
+  });
+});
+
 describe("IDWT's sum and layout", () => {
   it("sums the approximation's part and the detail's apart, so large terms that cancel stay finite", () => {
     const values = idwt({ approximation: [1e308, 1.78e308], detail: [0, -1.6e308] }, "db2");
