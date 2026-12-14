@@ -21,8 +21,9 @@ export const WINDOW_NAMES = [
 ] as const;
 type WindowName = (typeof WINDOW_NAMES)[number];
 
-/** A named window, or Kaiser's with its β (get_window reads a number as that β). */
-export type WindowChoice = WindowName | { kaiser: number };
+/** A named window, Kaiser's with its β (get_window reads a number as that β), or Tukey's with its α
+ *  (only SPECTROGRAM's default, scipy's ("tukey_periodic", 0.25)). */
+export type WindowChoice = WindowName | { kaiser: number } | { tukey: number };
 
 /** numpy's linspace(start, stop, count): evenly spaced, the last point exactly stop. */
 function linspace(start: number, stop: number, count: number): number[] {
@@ -91,8 +92,23 @@ const WINDOWS: Record<WindowName, (count: number) => number[]> = {
   parzen,
 };
 
-const windowOfCount = (choice: WindowChoice, count: number): number[] | null =>
-  typeof choice === "string" ? WINDOWS[choice](count) : kaiser(count, choice.kaiser);
+/** Tukey's window as scipy builds it: cosine tapers over the first and last ⌊α(M − 1)/2⌋ + 1 points, flat
+ *  between; all ones for α ≤ 0, hann for α ≥ 1. */
+function tukey(count: number, alpha: number): number[] {
+  if (alpha <= 0) return Array.from({ length: count }, () => 1);
+  if (alpha >= 1) return WINDOWS.hann(count);
+  const width = Math.floor((alpha * (count - 1)) / 2);
+  return Array.from({ length: count }, (_, n) => {
+    if (n <= width) return 0.5 * (1 + Math.cos(Math.PI * (-1 + (2 * n) / alpha / (count - 1))));
+    if (n >= count - width - 1) return 0.5 * (1 + Math.cos(Math.PI * (-2 / alpha + 1 + (2 * n) / alpha / (count - 1))));
+    return 1;
+  });
+}
+
+function windowOfCount(choice: WindowChoice, count: number): number[] | null {
+  if (typeof choice === "string") return WINDOWS[choice](count);
+  return "kaiser" in choice ? kaiser(count, choice.kaiser) : tukey(count, choice.tukey);
+}
 
 /** get_window(choice, length, fftbins=!symmetric): length ≥ 1 (one point is 1); null when Kaiser's I₀ fails. */
 export function windowValues(choice: WindowChoice, length: number, symmetric: boolean): number[] | null {
