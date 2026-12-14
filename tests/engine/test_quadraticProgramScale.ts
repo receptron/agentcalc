@@ -10,6 +10,7 @@ import { activeSetSearch } from "../../src/engine/functions/active-set-math.ts";
 import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { checkFeasible, checkStationary, scaleOf, SLACK } from "./quadraticProgramChecks.ts";
 import { generatedProblem } from "./quadraticProgramGenerator.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 
@@ -78,6 +79,7 @@ describe("QUADPROG where rounding meets degeneracy", () => {
 
   it("keep a variable a long move did not touch off its far bound", () => {
     assert.deepEqual(spilled('=QUADPROG({0,0;0,1},{0,0},,,{1,0},1E12,{"-inf","inf";-5,5})'), [1e12, 0, 0]);
+    assert.deepEqual(spilled('=QUADPROG({0,0;0,1},{0,0},,,{1,0},1E17,{"-inf","inf";-5,5})'), [1e17, 0, 0]);
   });
 
   it("hold a row independent where a working normal has no entry", () => {
@@ -102,7 +104,7 @@ const VARIABLE_DECADES = 1;
 const decade = (random: Random, decades: number): number => 10 ** (Math.floor(random() * (2 * decades + 1)) - decades);
 
 /** The same program with each row, the objective and each variable (x = s·y) rescaled by powers of ten. */
-function rescaled(problem: QuadraticProgramSpec, random: Random): { problem: QuadraticProgramSpec; objectiveFactor: number } {
+function rescaled(problem: QuadraticProgramSpec, random: Random): { problem: QuadraticProgramSpec; objectiveFactor: number; variableScales: number[] } {
   const objectiveFactor = decade(random, OBJECTIVE_DECADES);
   const s = problem.c.map(() => decade(random, VARIABLE_DECADES));
   const rows = (given: QuadraticProgramSpec["inequalities"]): QuadraticProgramSpec["inequalities"] => {
@@ -114,6 +116,7 @@ function rescaled(problem: QuadraticProgramSpec, random: Random): { problem: Qua
   };
   return {
     objectiveFactor,
+    variableScales: s,
     problem: {
       q: problem.q.map((row, j) => row.map((value, k) => objectiveFactor * ((s[j] ?? 1) * (s[k] ?? 1)) * value)),
       c: problem.c.map((value, j) => objectiveFactor * (s[j] ?? 1) * value),
@@ -129,11 +132,11 @@ const magnitude = (problem: QuadraticProgramSpec, point: readonly number[]): num
   (1 + point.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0)) ** 2;
 
 describe(`QUADPROG over rescaled generated programs (seed ${SEED}, rerun with QUADPROG_SCALE_SEED)`, () => {
-  it("answers a program rescaled by powers of ten as it answers the original", () =>
+  it("answers a program rescaled by powers of ten as it answers the original, feasible and stationary", () =>
     forTrials(SEED, TRIALS, (random) => {
       const { problem, point } = generatedProblem(random);
       const original = solveQuadraticProgram(problem);
-      const { problem: scaled, objectiveFactor } = rescaled(problem, random);
+      const { problem: scaled, objectiveFactor, variableScales } = rescaled(problem, random);
       const answer = solveQuadraticProgram(scaled);
       const context = `seed ${SEED} ${JSON.stringify(scaled)}`;
       if (isSpreadsheetErrorValue(original) || isSpreadsheetErrorValue(answer)) {
@@ -142,5 +145,9 @@ describe(`QUADPROG over rescaled generated programs (seed ${SEED}, rerun with QU
       }
       const gap = Math.abs(answer.fun / objectiveFactor - original.fun);
       assert.ok(gap <= RESCALED_SHARE * magnitude(problem, point), `${context}: ${answer.fun / objectiveFactor} vs ${original.fun}`);
+      const x = answer.x.map((value, j) => value * (variableScales[j] ?? 1));
+      const scale = scaleOf(problem, [...x, ...point]);
+      checkFeasible(problem, x, scale, context, SLACK * scale);
+      checkStationary(problem, x, scale, context, SLACK * scale);
     }));
 });

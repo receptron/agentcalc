@@ -76,7 +76,9 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
 - `tests/engine/test_quadraticProgramScale.ts`: programs whose numbers are far from 1 (a huge coefficient beside a
   small one, tiny rows, bounds near ±1E17, an objective near overflow), each answer worked out by hand; and a
   property (`QUADPROG_SCALE_SEED`): a generated program with its rows, objective and variables rescaled by powers of
-  ten answers as the original does.
+  ten answers with the original's objective, and its answer mapped back is feasible and meets the KKT conditions.
+- Stated limit: numbers within about 1E±150 of overflow or underflow (in coefficients, bounds or intermediate
+  products) may answer `#NUM!` or lose precision, as may an objective cancelling terms near 1E16.
 - The argument rules, both ways: shapes, blanks, errors in cells, asymmetric Q, indefinite Q, infeasible, unbounded.
 - Generated properties with a printed seed (`QUADPROG_SEED`):
   - for a box-only program with Q = LᵀL positive definite, the objective matches LSQ.LINEAR on the equivalent

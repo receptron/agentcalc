@@ -9,8 +9,9 @@ import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
-import { dot, drawn, generatedProblem, small, times, transposed } from "./quadraticProgramGenerator.ts";
+import { dot, drawn, generatedProblem, small, transposed } from "./quadraticProgramGenerator.ts";
 import { boundedLeastSquares } from "../../src/engine/functions/bounded-least-squares-math.ts";
+import { checkFeasible, checkStationary, objective, scaleOf, SLACK } from "./quadraticProgramChecks.ts";
 import { solveQuadraticProgram, type QuadraticOptimum, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -22,7 +23,6 @@ const PINNED_X = 1e-5;
 const SEED = Number(process.env["QUADPROG_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 200;
 // How far a generated optimum may leave a constraint, break a KKT condition, or lose to a sampled point, per unit scale.
-const SLACK = 1e-9;
 const SAMPLED_POINTS = 20;
 
 interface ReferenceCase {
@@ -185,49 +185,10 @@ function spec(q: number[][], c: number[], lower: number[], upper: number[]): Qua
   };
 }
 
-const objective = (problem: QuadraticProgramSpec, x: readonly number[]): number => dot(x, times(problem.q, x)) / 2 + dot(problem.c, x);
-
-const scaleOf = (problem: QuadraticProgramSpec, x: readonly number[]): number =>
-  Math.max(1, ...problem.q.flat().map(Math.abs), ...problem.c.map(Math.abs)) * Math.max(1, ...x.map(Math.abs)) * x.length;
-
-/** x meets every row and box, within rounding. */
-function checkFeasible(problem: QuadraticProgramSpec, x: readonly number[], scale: number): void {
-  problem.inequalities.coefficients.forEach((row, at) =>
-    assert.ok(dot(row, x) <= (problem.inequalities.rhs[at] ?? 0) + SLACK * scale, `seed ${SEED} row ${at}`),
-  );
-  problem.equalities.coefficients.forEach((row, at) =>
-    assert.ok(Math.abs(dot(row, x) - (problem.equalities.rhs[at] ?? 0)) <= SLACK * scale, `seed ${SEED} equality ${at}`),
-  );
-  problem.bounds.forEach((bound, at) => assert.ok((x[at] ?? 0) >= bound.lower && (x[at] ?? 0) <= bound.upper, `seed ${SEED} x${at} in its box`));
-}
-
-/** The KKT conditions at x: −(Q·x + c) is a combination of the active normals, ≥ 0 on inequalities, by NNLS. */
-function checkStationary(problem: QuadraticProgramSpec, x: readonly number[], scale: number): void {
-  const n = x.length;
-  const isActive = (row: readonly number[], rhs: number): boolean => Math.abs(dot(row, x) - rhs) <= SLACK * scale;
-  const inequalityNormals = problem.inequalities.coefficients.filter((row, at) => isActive(row, problem.inequalities.rhs[at] ?? 0));
-  const unit = (at: number, sign: number): number[] => Array.from({ length: n }, (_, j) => (j === at ? sign : 0));
-  const boxNormals = problem.bounds.flatMap((bound, at) => [...(x[at] === bound.lower ? [unit(at, -1)] : []), ...(x[at] === bound.upper ? [unit(at, 1)] : [])]);
-  const signed = problem.equalities.coefficients.flatMap((row) => [row, row.map((value) => -value)]);
-  const normals = [...inequalityNormals, ...boxNormals, ...signed];
-  const gradient = times(problem.q, x).map((value, at) => -(value + (problem.c[at] ?? 0)));
-  const residual =
-    normals.length === 0
-      ? Math.hypot(...gradient)
-      : boundedLeastSquares(
-          transposed(normals, n),
-          gradient,
-          normals.map(() => 0),
-          normals.map(() => Infinity),
-        );
-  const norm = typeof residual === "number" ? residual : isSpreadsheetErrorValue(residual) ? Infinity : residual.residualNorm;
-  assert.ok(norm <= SLACK * scale, `seed ${SEED} KKT residual ${norm}`);
-}
-
 function checkOptimal(problem: QuadraticProgramSpec, point: number[], optimum: QuadraticOptimum, random: Random): void {
   const scale = scaleOf(problem, [...optimum.x, ...point]);
-  checkFeasible(problem, optimum.x, scale);
-  checkStationary(problem, optimum.x, scale);
+  checkFeasible(problem, optimum.x, scale, `seed ${SEED}`);
+  checkStationary(problem, optimum.x, scale, `seed ${SEED}`);
   assert.ok(Math.abs(objective(problem, optimum.x) - optimum.fun) <= SLACK * scale * scale, `seed ${SEED} objective is that of x`);
   Array.from({ length: SAMPLED_POINTS }).forEach(() => {
     const share = random();
