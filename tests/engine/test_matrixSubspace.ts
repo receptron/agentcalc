@@ -144,6 +144,9 @@ it("applies the sign rule and excludes singular values exactly on the cutoff", (
   const wide = "{1,0,0,0,0;0,6.661338147750939E-16,0,0,0}";
   assert.equal(width(spill(`=MORTH(${wide})`)), 1, "default cutoff on the larger side");
   assert.equal(width(spill(`=MNULL(${wide})`)), 4, "default cutoff on the larger side");
+  const tall = "{1,0;0,6.661338147750939E-16;0,0;0,0;0,0}";
+  assert.equal(width(spill(`=MORTH(${tall})`)), 1, "tall default cutoff on the larger side");
+  assert.equal(width(spill(`=MNULL(${tall})`)), 1, "tall default cutoff on the larger side");
   close(spill("=MNULL({4,0;0,1},0.25)"), [[0], [1]], "null");
   close(spill("=MORTH({4,0;0,1},0.25)"), [[1], [0]], "range");
   expectAll([
@@ -198,6 +201,8 @@ it("treats unresolved singular values as zero even with rcond 0", () => {
     "unresolved null space",
   );
   close(spill("=MNULL({1,0;0,1E-16},0)"), [[0], [1]], "below epsilon");
+  close(spill("=MNULL({1,0;0,1E-16},1E-18)"), [[0], [1]], "positive rcond below epsilon");
+  close(spill("=MORTH({1,0;0,1E-16},1E-18)"), [[1], [0]], "positive rcond below epsilon");
   close(spill(`=MORTH({1,0;0,${Number.EPSILON}},0)`), [[1], [0]], "at epsilon");
   // 3E-16 lies between ε and the default 2ε: rcond 0 keeps it, the default drops it.
   close(spill("=MORTH({1,0;0,3E-16},0)"), identity(2), "kept above epsilon");
