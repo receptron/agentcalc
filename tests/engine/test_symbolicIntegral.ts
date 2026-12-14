@@ -74,6 +74,10 @@ describe("INTEG.TEXT's text", () => {
     assert.equal(integralOf("SIN(x)*x"), "-(x*COS(x)) + SIN(x)");
     assert.equal(integralOf("x/(x^2 + 1)"), "LN(x^2 + 1)/2");
     assert.equal(integralOf("1/(4*x^2 + 9)"), "2*ATAN(8*x/12)/12");
+    assert.equal(integralOf("x^(1/3)"), "3*x^(4/3)/4");
+    assert.equal(integralOf("1/(POWER(x, 2) + 1)"), "ATAN(2*x/2)");
+    assert.equal(integralOf("POWER(x, 2)*EXP(x)"), "x^2*EXP(x) - 2*x*EXP(x) + 2*EXP(x)");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*(x*x)))"), "y*x^3/3");
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(Rate, 6*Rate^2))"), "2*Rate^3");
     assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "X")'), "y*x^3/3");
     assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "y")'), "x^2*y^2/2");
@@ -81,7 +85,7 @@ describe("INTEG.TEXT's text", () => {
 
   it("keeps a reference, a name or another parameter as a constant", () => {
     assert.equal(integralOf("A1*x"), "A1*x^2/2");
-    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, EXP(y*x)))"), "EXP(y*x)/y");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*x*EXP(x)))"), "y*(x*EXP(x) - EXP(x))");
     assert.equal(integralOf("2^x"), "2^x/LN(2)");
     assert.equal(integralOf("POWER(x, 3)"), "x^4/4");
   });
@@ -121,7 +125,15 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "(x^2)^0.5",
       "1/(x + SIGN(x))",
       "EXP(x)/x",
-    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+      // A slope, an exponent or a coefficient must be an exact number: a parameter, rounding or a coefficient past 2^53 is no straight line.
+      "EXP(y*x)",
+      "EXP(0.1*x + 0.2*x - 0.3*x)",
+      "EXP(x*0.123456789)",
+      "x^1E16",
+      "(x^((10^18 + 1)/10^18) - x)*10^18",
+      "x*EXP(100000001*x)",
+      "1/(x^2 + 1E200*x + 1)",
+    ].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));
   });
 });
 
@@ -215,7 +227,7 @@ describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})
     });
   });
 
-  // An error is no wrong answer (a slope of FALSE divides by 0), so only the points where F has a value are held.
+  // An error is no wrong answer (F may fail where f does), so only the points where F has a value are held.
   it("any body: #N/A, or an F with F' = f and F(b) − F(a) = INTEGRATE wherever f and F are finite", () => {
     forTrials(baseSeed + 2, 300, (random) => {
       const body = randomTree(random, TREE_DEPTH);

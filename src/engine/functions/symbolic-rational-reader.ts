@@ -1,16 +1,17 @@
 /**
  * A LAMBDA body read as a ratio of two polynomials in x with exact rational coefficients, for INTEG.TEXT's
- * partial fractions: numbers, x, negation, +, −, *, / and whole powers (negative ones too). A number is read
+ * partial fractions: numbers, x, negation, +, −, *, / and whole powers (negative ones too, by ^ or POWER). A number is read
  * only when RATIONAL's fraction is that number exactly, so no coefficient moves. Anything else, or a degree past
  * MAX_DEGREE on either side, is null. Pure.
  */
 
 import { exactFraction, limitDenominator, type Fraction } from "./rational-math";
-import { fraction, ONE, polyAdd, polyMultiply, polyPower, polyScale, trim, type RationalPolynomial } from "./rational-polynomial-math";
+import { divide, fraction, ONE, polyAdd, polyMultiply, polyPower, polyScale, trim, type RationalPolynomial } from "./rational-polynomial-math";
 import type { Expr } from "./symbolic-expression";
 
 // Past this degree on either side a ratio is left to the other rules.
 const MAX_DEGREE = 60;
+const MAX_POWER = BigInt(MAX_DEGREE);
 const READ_MAX_DENOMINATOR = 1_000_000n;
 
 export interface Ratio {
@@ -48,22 +49,34 @@ const negated = (a: Ratio): Ratio => ({ top: polyScale(a.top, MINUS_ONE), bottom
 const quotient = (a: Ratio, b: Ratio): Ratio | null =>
   b.top.length === 0 ? null : withinDegree({ top: polyMultiply(a.top, b.bottom), bottom: polyMultiply(a.bottom, b.top) });
 
+/** The whole number a constant ratio exactly is, else null. */
+function wholeValue(ratio: Ratio): bigint | null {
+  const [top = fraction(0n)] = ratio.top;
+  const [bottom] = ratio.bottom;
+  if (ratio.top.length > 1 || ratio.bottom.length !== 1 || bottom === undefined) return null;
+  const value = divide(top, bottom);
+  return value.denominator === 1n ? value.numerator : null;
+}
+
 /** (a/b)ⁿ for a whole n with |n| ≤ MAX_DEGREE, null for a negative power of 0. */
-function wholePower(base: Ratio, n: number): Ratio | null {
-  if (!Number.isInteger(n) || Math.abs(n) > MAX_DEGREE) return null;
-  const raised = { top: polyPower(base.top, Math.abs(n)), bottom: polyPower(base.bottom, Math.abs(n)) };
-  if (n >= 0) return withinDegree(raised);
+function wholePower(base: Ratio, exponent: Ratio): Ratio | null {
+  const n = wholeValue(exponent);
+  if (n === null || n > MAX_POWER || n < -MAX_POWER) return null;
+  const magnitude = Number(n < 0n ? -n : n);
+  const raised = { top: polyPower(base.top, magnitude), bottom: polyPower(base.bottom, magnitude) };
+  if (n >= 0n) return withinDegree(raised);
   return base.top.length === 0 ? null : withinDegree({ top: raised.bottom, bottom: raised.top });
+}
+
+/** base^exponent read, for ^ and POWER alike. */
+function powerOf(read: RatioReader, base: Expr, exponent: Expr): Ratio | null {
+  const [left, right] = [read(base), read(exponent)];
+  return left === null || right === null ? null : wholePower(left, right);
 }
 
 /** Both sides of a binary node read and combined. */
 function combined(read: RatioReader, node: Arithmetic): Ratio | null {
-  if (node.operator === "^") {
-    const base = read(node.left);
-    const exponent = read(node.right);
-    const n = exponent !== null && exponent.top.length <= 1 && exponent.bottom.length === 1 ? valueOf(exponent) : Number.NaN;
-    return base === null ? null : wholePower(base, n);
-  }
+  if (node.operator === "^") return powerOf(read, node.left, node.right);
   const [left, right] = [read(node.left), read(node.right)];
   if (left === null || right === null) return null;
   if (node.operator === "+") return sum(left, right);
@@ -72,11 +85,11 @@ function combined(read: RatioReader, node: Arithmetic): Ratio | null {
   return quotient(left, right);
 }
 
-/** A constant ratio's value. */
-function valueOf(ratio: Ratio): number {
-  const [top = fraction(0n)] = ratio.top;
-  const [bottom = ONE] = ratio.bottom;
-  return Number(top.numerator * bottom.denominator) / Number(top.denominator * bottom.numerator);
+/** POWER(base, exponent) read as base^exponent; any other call is no ratio. */
+function callRatio(read: RatioReader, node: Expr & { kind: "call" }): Ratio | null {
+  const [base, exponent] = node.args;
+  const isPower = node.name.toUpperCase() === "POWER" && node.args.length === 2;
+  return isPower && base !== undefined && exponent !== undefined ? powerOf(read, base, exponent) : null;
 }
 
 /** The reader of nodes as ratios of polynomials in the variable `isX` names. */
@@ -91,6 +104,7 @@ export function ratioReader(isX: (node: Expr) => boolean): RatioReader {
       const operand = read(node.operand);
       return operand === null ? null : negated(operand);
     }
+    if (node.kind === "call") return callRatio(read, node);
     return node.kind === "arithmetic" ? combined(read, node) : null;
   };
   return read;
