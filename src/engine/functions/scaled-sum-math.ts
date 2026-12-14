@@ -26,7 +26,9 @@ const SMALLEST_NORMAL = 2 ** -1022;
 
 /** Σ of the terms, added exactly (exact-sum-math.ts); where the exact partials pass the number range on the way, the
  *  terms the scaling by a power of two would keep normal are added scaled, their partials brought back, and
- *  the rest added to those, so a residual is kept however the groups cancel; ±Infinity past the range. */
+ *  the rest added to those, so a residual is kept however the groups cancel. Where a partial alone passes the
+ *  range the sum is the scaled one rounded and brought back, the small terms only breaking a tie (their sign
+ *  as the least subnormal): beside a sum that large they cannot move it further. */
 export function overflowingSum(terms: readonly number[]): number {
   const plain = roundedSum(exactPartials(terms));
   if (Number.isFinite(plain)) return plain;
@@ -39,6 +41,8 @@ export function overflowingSum(terms: readonly number[]): number {
     ),
   );
   const unscaled = large.map((partial) => timesPowerOfTwo(partial, exponent));
-  if (!unscaled.every(Number.isFinite)) return roundedSum(large) < 0 ? -Infinity : Infinity;
-  return roundedSum(terms.filter(isSmall).reduce<number[]>(withValue, unscaled));
+  const small = terms.filter(isSmall);
+  if (unscaled.every(Number.isFinite)) return roundedSum(small.reduce<number[]>(withValue, unscaled));
+  const sticky = Math.sign(roundedSum(exactPartials(small))) * Number.MIN_VALUE;
+  return timesPowerOfTwo(roundedSum(withValue(large, sticky)), exponent);
 }

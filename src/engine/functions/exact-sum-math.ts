@@ -12,15 +12,18 @@ export function twoSum(p: number, q: number): [number, number] {
 }
 
 /** Partials, smallest first, with value added exactly: each addition's rounding is kept as a further partial,
- *  so no residual is lost however the larger terms cancel. */
+ *  so no residual is lost however the larger terms cancel. Once the sum passes the number range it is that
+ *  infinity (or NaN) alone, so the partials stop growing. */
 export function withValue(partials: readonly number[], value: number): number[] {
+  const top = partials.at(-1) ?? 0;
+  if (!Number.isFinite(top)) return [top + value];
   const kept: number[] = [];
   const carried = partials.reduce((sum, partial) => {
     const [high, low] = twoSum(sum, partial);
     if (low !== 0) kept.push(low);
     return high;
   }, value);
-  return [...kept, carried];
+  return Number.isFinite(carried) ? [...kept, carried] : [carried];
 }
 
 /** The double nearest the partials' exact sum: added from the largest down until an addition rounds, then

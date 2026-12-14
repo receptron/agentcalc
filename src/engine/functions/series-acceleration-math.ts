@@ -41,11 +41,11 @@ function binomial(n: number, k: number): number {
   return Array.from({ length: k }).reduce<number>((product, _, i) => (product * (n - i)) / (i + 1), 1);
 }
 
-/** Levin's u-transform of order k from partial sum n, β = 1. */
-export function levin(sums: readonly number[], terms: readonly number[], n: number, k: number): number {
+/** Levin's u-transform of order k from partial sum n, its remainder modelled in powers of 1/(n + β). */
+export function levin(sums: readonly number[], terms: readonly number[], n: number, k: number, beta = 1): number {
   const parts = Array.from({ length: k + 1 }, (_, j) => {
     const sign = j % 2 === 0 ? 1 : -1;
-    const weight = (sign * binomial(k, j) * ((n + j + 1) / (n + k + 1)) ** (k - 1)) / ((n + j + 1) * (terms[n + j] ?? Number.NaN));
+    const weight = (sign * binomial(k, j) * ((n + j + beta) / (n + k + beta)) ** (k - 1)) / ((n + j + beta) * (terms[n + j] ?? Number.NaN));
     return { top: weight * (sums[n + j] ?? Number.NaN), bottom: weight };
   });
   return parts.reduce((sum, part) => sum + part.top, 0) / parts.reduce((sum, part) => sum + part.bottom, 0);
@@ -68,9 +68,9 @@ const agree = (a: number, b: number, tolerance: number): boolean => Number.isFin
 /** The Levin estimate from `start` at the lowest order that agrees with the order below within `tolerance`,
  *  that one itself having nearly settled (within LEVIN_SETTLING times as much). The lowest such order is
  *  taken because past the best order the estimates scatter, and two of them can meet by chance. */
-function levinFrom(sums: readonly number[], terms: readonly number[], start: number, tolerance: number): number | undefined {
+function levinFrom(sums: readonly number[], terms: readonly number[], start: number, tolerance: number, beta: number): number | undefined {
   const highest = Math.min(MAX_LEVIN_ORDER, terms.length - 1 - start);
-  const estimates = Array.from({ length: Math.max(highest + 1, 0) }, (_, k) => levin(sums, terms, start, k));
+  const estimates = Array.from({ length: Math.max(highest + 1, 0) }, (_, k) => levin(sums, terms, start, k, beta));
   const settledAt = estimates.findIndex(
     (value, k) =>
       k >= MIN_LEVIN_ORDER &&
@@ -86,11 +86,11 @@ function levinFrom(sums: readonly number[], terms: readonly number[], start: num
  *  Failing that, Wynn's estimate. The second half's transform alone is never the answer: unconfirmed, it can
  *  settle well away from the sum. Levin's weights divide by the terms, so a 0 after the first nonzero term
  *  (a sign change landing on an index) leaves only Wynn's. */
-function acceleratedSum(sums: readonly number[], terms: readonly number[]): number | undefined {
+function acceleratedSum(sums: readonly number[], terms: readonly number[], beta: number): number | undefined {
   const start = terms.findIndex((value) => value !== 0);
   if (terms.findLastIndex((value) => value === 0) > start) return wynnSum(sums);
-  const early = levinFrom(sums, terms, start, LEVIN_AGREEMENT);
-  const late = levinFrom(sums, terms, Math.max(start, TERMS_READ / 2), LATE_AGREEMENT);
+  const early = levinFrom(sums, terms, start, LEVIN_AGREEMENT, beta);
+  const late = levinFrom(sums, terms, Math.max(start, TERMS_READ / 2), LATE_AGREEMENT, beta);
   if (early !== undefined && late !== undefined && agree(early, late, LATE_AGREEMENT)) return early;
   return wynnSum(sums);
 }
@@ -150,14 +150,14 @@ function onTheTailsSide(estimate: number, terms: readonly number[], sums: readon
 
 /** The sum of TERMS_READ terms scaled near 1: the last partial sum when the later terms are 0 or, shrinking,
  *  too small to move it; else an accelerated estimate; #NUM! when the terms do not shrink or nothing settles. */
-function settledSum(terms: readonly number[]): Read<number> {
+function settledSum(terms: readonly number[], beta: number): Read<number> {
   const sums = exactPartialSums(terms);
   const last = sums.at(-1) ?? 0;
   const tail = largest(terms, TERMS_READ / 2, TERMS_READ);
   if (tail === 0) return last;
   if (!shrinks(terms)) return NUM_ERROR;
   if (tail <= NEGLIGIBLE * Math.abs(last)) return last;
-  const estimate = acceleratedSum(sums, terms);
+  const estimate = acceleratedSum(sums, terms, beta);
   return estimate !== undefined && onTheTailsSide(estimate, terms, sums) ? estimate : NUM_ERROR;
 }
 
@@ -185,10 +185,12 @@ function plainSum(scaled: Read<ScaledNumber>): Read<number> {
   return Number.isFinite(answer) ? answer : NUM_ERROR;
 }
 
-/** Σ a(k) for k = start, start+1, …, scaled, or #NUM! when it does not settle. */
+/** Σ a(k) for k = start, start+1, …, scaled, or #NUM! when it does not settle. Levin's β is the first index
+ *  from 1 up, so a power-law tail such as 1/k² read from k = 376 is modelled in powers of 1/k, as it is. */
 function scaledInfiniteSum(term: Term, start: number): Read<ScaledNumber> {
   const terms = readTerms(term, start, TERMS_READ);
-  return isSpreadsheetErrorValue(terms) ? terms : overScaled(terms, settledSum);
+  const beta = Math.max(1, start);
+  return isSpreadsheetErrorValue(terms) ? terms : overScaled(terms, (scaled) => settledSum(scaled, beta));
 }
 
 /** Σ a(k) for k = start, start+1, …, or #NUM! when it does not settle. */

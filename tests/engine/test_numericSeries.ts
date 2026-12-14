@@ -10,11 +10,12 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { infiniteSum, isSteppable, termCount } from "../../src/engine/functions/series-acceleration-math.ts";
 import { infiniteProduct, logMagnitude } from "../../src/engine/functions/infinite-product-math.ts";
 import { inverseLaplace, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
 import { binarySplit, overflowingSum, scaledSum } from "../../src/engine/functions/scaled-sum-math.ts";
-import { exactPartialSums, roundedSum } from "../../src/engine/functions/exact-sum-math.ts";
+import { exactPartials, exactPartialSums, roundedSum } from "../../src/engine/functions/exact-sum-math.ts";
 
 interface SeriesCase {
   formula: string;
@@ -235,6 +236,15 @@ describe("NSUM and NPRODUCT summed exactly, refused where they cannot be trusted
     assert.equal(errorOf("=INVLAPLACE(LAMBDA(s, EXP(-s)), 0.001)"), "#NUM!");
     assert.equal(formulaValue("=INVLAPLACE(LAMBDA(s, 0), 1)"), 0);
   });
+
+  it("rounds a sum at the edge of the range, stops growing past it, and leaves an empty range empty", () => {
+    assert.equal(overflowingSum([-1, 2 ** 970, Number.MAX_VALUE]), Number.MAX_VALUE);
+    assert.equal(overflowingSum([1, 2 ** 970, Number.MAX_VALUE]), Infinity);
+    assert.equal(exactPartials(Array.from({ length: 5000 }, () => 1e308)).length, 1);
+    assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 2), A1, A2)", [[-4503599627370495.5], [-4503599627370496]]), [[0]]);
+    assert.deepEqual(spilledBeside("=NPRODUCT(LAMBDA(k, 2), A1, A2)", [[-4503599627370495.5], [-4503599627370496]]), [[1]]);
+    assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2), 376)"), "#NUM!");
+  });
 });
 
 describe("Gaver–Stehfest's weights", () => {
@@ -248,6 +258,9 @@ describe("Gaver–Stehfest's weights", () => {
 
 const SEED = Number(process.env["NSERIES_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 40;
+
+// Late starts drawn for the tail property: from 2 up to this many.
+const LATE_STARTS = 5000;
 
 describe(`NSUM, NPRODUCT and INVLAPLACE over generated parameters (seed ${SEED})`, () => {
   const random = seededRandom(SEED);
@@ -267,6 +280,13 @@ describe(`NSUM, NPRODUCT and INVLAPLACE over generated parameters (seed ${SEED})
       const x = 0.75 * random() + 0.2;
       const product = infiniteProduct((k) => 1 - (x * x) / (k * k), 1);
       assert.ok(isNear(product, Math.sin(Math.PI * x) / (Math.PI * x), SERIES_TOLERANCE), `seed ${SEED}, x=${x}: ${String(product)}`);
+    }));
+
+  it("sums the tail Σ 1/(k(k + 1)) from a late start to 1/start, or refuses it", () =>
+    Array.from({ length: TRIALS }).forEach(() => {
+      const start = 2 + Math.floor(LATE_STARTS * random());
+      const tail = infiniteSum((k) => 1 / (k * (k + 1)), start);
+      assert.ok(tail === NUM_ERROR || isNear(tail, 1 / start, SERIES_TOLERANCE), `seed ${SEED}, start=${start}: ${String(tail)}`);
     }));
 
   it("inverts a/(s(s+a)) to 1 − e^(−at)", () =>

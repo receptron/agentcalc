@@ -41,7 +41,8 @@ function stepsExactly(anchor: number, steps: number): boolean {
  *  (the 64 read, for an infinite range) are not exact (stepsExactly), is #NUM!. */
 function overRange(rule: SeriesRule, term: Term, start: number, end: number): Read<number> {
   if (start === Infinity || end === -Infinity || !isSteppable(start) || !isSteppable(end)) return NUM_ERROR;
-  if (start > -Infinity && end < Infinity) return stepsExactly(start, termCount(start, end) - 1) ? rule.finite(term, start, end) : NUM_ERROR;
+  if (start > -Infinity && end < Infinity)
+    return termCount(start, end) === 0 || stepsExactly(start, termCount(start, end) - 1) ? rule.finite(term, start, end) : NUM_ERROR;
   if (start > -Infinity) return stepsExactly(start, TERMS_READ - 1) ? rule.infinite(term, start) : NUM_ERROR;
   if (end < Infinity) return stepsExactly(end, -(TERMS_READ - 1)) ? rule.infinite((k) => term(end - k), 0) : NUM_ERROR;
   return rule.twoSided(term);
