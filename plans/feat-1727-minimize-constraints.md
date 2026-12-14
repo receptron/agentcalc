@@ -26,7 +26,10 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
 - Constraints take their own argument positions after method, so existing calls keep their meaning.
 - LAMBDA constraints are split out to #148. Their differenced gradients can be nearly dependent or nearly zero, and
   that needs a rank decision in the subproblem. The review rounds' filters around QUADPROG did not converge.
-- The step test is relative to |x|: a slope below its share stops at the start, as scipy's does (a stated limit).
+- The step test is relative to |x|: a slope (along the active rows) below its share stops at the start, or where the
+  search first meets the rows, and answers that point, as scipy's does (a stated limit, and the one exception to the
+  contract's "never another point" besides f's rounding; the seeded contract property checks that each such answer
+  is inside it).
 
 ## How
 

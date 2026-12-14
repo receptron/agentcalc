@@ -14,7 +14,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { chosenMethod } from "../../src/engine/functions/minimize-math.ts";
 import type { LinearRows, VariableBound } from "../../src/engine/functions/linear-program-math.ts";
-import type { Matrix } from "../../src/engine/functions/matrix-math.ts";
+import { identity, type Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { solveQuadraticProgram } from "../../src/engine/functions/quadratic-program-math.ts";
 import { constrainedMinimum, type ConstraintSet } from "../../src/engine/functions/slsqp-math.ts";
 import { subproblemStep, type SubproblemInput } from "../../src/engine/functions/slsqp-subproblem-math.ts";
@@ -613,6 +613,33 @@ function resolvable(scaled: ReturnType<typeof scaledProgram>, x: number[]): bool
   });
 }
 
+// The search's step test: a step within this share of max(1, |x|) is converged.
+const STEP_TEST = 1e-10;
+// The stated limit allows for the gradient's differences and the subproblem's rounding by this factor.
+const STEP_LIMIT_SLACK = 2;
+
+const shiftedRows = (rows: LinearRows, x: number[]): LinearRows => ({
+  coefficients: rows.coefficients,
+  rhs: rows.rhs.map((level, at) => level - dot(rows.coefficients[at] ?? [], x)),
+});
+
+/** The stated limit: with B the identity, the step at x (the slope projected onto the rows) is within the step test, so
+ *  the search stops at x as scipy's does. */
+function withinStepLimit(scaled: ReturnType<typeof scaledProgram>, x: number[]): boolean {
+  const y = scaled.unscaled(x);
+  const gradient = scaled.program.q.map((row, at) => (scaled.factor * (dot(row, y) + (scaled.program.c[at] ?? 0))) / (scaled.variables[at] ?? 1));
+  const step = solveQuadraticProgram({
+    q: identity(x.length),
+    c: gradient,
+    inequalities: shiftedRows(scaled.constraints.linearInequalities, x),
+    equalities: shiftedRows(scaled.constraints.linearEqualities, x),
+    bounds: scaled.bounds.map((bound, at) => ({ lower: bound.lower - (x[at] ?? 0), upper: bound.upper - (x[at] ?? 0) })),
+  });
+  if (isSpreadsheetErrorValue(step)) return false;
+  const largest = (values: number[]): number => Math.max(...values.map(Math.abs));
+  return largest(step.x) <= STEP_LIMIT_SLACK * STEP_TEST * Math.max(1, largest(x));
+}
+
 describe(`generated programs (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=${baseSeed})`, () => {
   it("on scaled, ill-conditioned programs answers QUADPROG's optimum or #NUM!, never another point", () => {
     const placed: number[] = [];
@@ -626,7 +653,8 @@ describe(`generated programs (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=$
       const start = x.map(() => 0);
       const found = constrainedMinimum({ objective: scaled.objective, start, box: scaled.bounds, constraints: scaled.constraints, evaluations: EVALUATIONS });
       if (found === NUM_ERROR || (!isSpreadsheetErrorValue(found) && !found.converged)) return;
-      assert.ok(!isSpreadsheetErrorValue(found) && isNear(found.x, x), JSON.stringify({ scaled, found, x }));
+      assert.ok(!isSpreadsheetErrorValue(found), JSON.stringify({ scaled, found, x }));
+      assert.ok(isNear(found.x, x) || withinStepLimit(scaled, found.x), JSON.stringify({ scaled, found, x }));
     });
     assert.ok(placed.length > 0, "no program was resolvable");
   });
