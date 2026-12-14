@@ -7,11 +7,11 @@ import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
-import { KNN_WORK_LIMIT, imputed, isImputeMethod, knnWork, medianOf, mostFrequentOf } from "../../src/engine/functions/impute-math.ts";
+import { IMPUTE_METHODS, KNN_WORK_LIMIT, imputed, isImputeMethod, knnWork, medianOf, mostFrequentOf } from "../../src/engine/functions/impute-math.ts";
 import { compareDistance, donorOrder, sharedSquares, unitRows } from "../../src/engine/functions/knn-impute-math.ts";
 import { UNIT_EXPONENT } from "../../src/engine/functions/exactRational.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 
 interface ImputeCase {
   formula: string;
@@ -147,6 +147,26 @@ describe("the refusals and the tables left as they are", () => {
   it("refuses a most_frequent column mixing numbers and text, or holding logicals", () => {
     assert.equal(spilledBeside('=IMPUTE(A1:A3,"most_frequent")', [["a"], [1], [""]])[0]?.[0], "#VALUE!");
     assert.equal(spilledBeside('=IMPUTE(A1:A3,"most_frequent")', [["=TRUE"], ["=TRUE"], [""]])[0]?.[0], "#VALUE!");
+  });
+
+  it("blanks a column with no known value, its #N/A cells too, for every method", () => {
+    IMPUTE_METHODS.forEach((method) =>
+      assert.deepEqual(
+        imputed(
+          [
+            [1, NA_ERROR],
+            [2, ""],
+          ],
+          method,
+          1,
+        ),
+        [
+          [1, ""],
+          [2, ""],
+        ],
+        method,
+      ),
+    );
   });
 
   it("leaves a table with nothing missing as it is, and a column with no value blank", () => {

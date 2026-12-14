@@ -43,7 +43,7 @@ functionRegistry.register({
   minArgs: 1,
   maxArgs: 4,
   description:
-    'The table with each missing cell (a blank or #N/A) filled from its column, as scikit-learn\'s imputers: "mean" (default), "median", "most_frequent" (the smallest of those tied; a column of text too), or "knn", the mean of the k (default 5) nearest rows by nan_euclidean distance that have the column; a column with no value is left as it is; text is #VALUE! but for most_frequent; spills (not an Excel function)',
+    'The table with each missing cell (a blank or #N/A) filled from its column, as scikit-learn\'s imputers: "mean" (default), "median", "most_frequent" (the smallest of those tied; a column of text too), or "knn", the mean of the k (default 5) nearest rows by nan_euclidean distance that have the column; a column with no value is left blank; text is #VALUE! but for most_frequent; spills (not an Excel function)',
   examples: ["IMPUTE(A2:F500)", 'IMPUTE(A1:F500, "knn", 5, TRUE)', 'IMPUTE(A2:C100, "most_frequent")'],
   category: "Statistical",
   spills: true,

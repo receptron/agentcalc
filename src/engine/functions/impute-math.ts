@@ -1,7 +1,7 @@
 /**
  * IMPUTE's rule: a table with each missing cell (a blank or #N/A, as FILLNA reads it) filled from its
  * column, as scikit-learn's SimpleImputer(strategy="mean" | "median" | "most_frequent") or, for "knn",
- * KNNImputer. A column with no known value is left as it is, where scikit-learn drops it. Pure.
+ * KNNImputer. A column with no known value is left blank, where scikit-learn drops it. Pure.
  */
 
 import { NUM_ERROR, VALUE_ERROR, finiteOrNum, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
@@ -69,7 +69,8 @@ function filled(rows: CellArray, width: number, fillAt: (row: number, column: nu
   return rows.map((row, at) =>
     Array.from({ length: width }, (_, column) => {
       const cell = row[column] ?? "";
-      return isMissing(cell) && hasKnown[column] ? fillAt(at, column) : cell;
+      if (!isMissing(cell)) return cell;
+      return hasKnown[column] ? fillAt(at, column) : "";
     }),
   );
 }
