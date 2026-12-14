@@ -14,10 +14,13 @@ export type Scaling = (typeof SCALINGS)[number];
 export const DETRENDS = ["constant", "linear", "none"] as const;
 export type Detrend = (typeof DETRENDS)[number];
 
+// scipy fits the linear trend by least squares, not np.mean, so the line's level keeps a plain sum.
+const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+
 /** The values less their least-squares line on the index 0, 1, …, as scipy.signal.detrend(type="linear"). */
 function linearlyDetrended(values: readonly number[]): number[] {
   const centre = (values.length - 1) / 2;
-  const level = numpyMean(values);
+  const level = mean(values);
   const spread = values.reduce((sum, _, index) => sum + (index - centre) ** 2, 0);
   const covariance = values.reduce((sum, value, index) => sum + (index - centre) * (value - level), 0);
   const slope = spread === 0 ? 0 : covariance / spread;
