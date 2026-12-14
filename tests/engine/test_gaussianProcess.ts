@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
-import { MAX_TRAINING_POINTS } from "../../src/engine/functions/gaussian-process.ts";
+import { MAX_PREDICTION_WORK, MAX_TRAINING_POINTS } from "../../src/engine/functions/gaussian-process.ts";
 import { exactSpill, expectClose, field, firstCell, isMatrix, isNumbers, numbersOf, rangeAt, type Cells } from "./latentSheet.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
@@ -165,10 +165,23 @@ describe("GPR's arguments", () => {
     assert.equal(firstCell(`=GPR({0;1}, {1;2}, {0,1}, "rbf", 0.1, , 1, 1)`, []), "#N/A");
   });
 
-  it("answers #NUM! past the training-point limit", () => {
+  it("answers #NUM! past the training-point limit, before y's count is checked", () => {
     const rows = Array.from({ length: MAX_TRAINING_POINTS + 1 }, (_, row) => [row, row % 3]);
     const end = MAX_TRAINING_POINTS + 1;
     assert.equal(firstCell(`=GPR(S!A1:A${end}, S!B1:B${end}, {0}, "rbf", 0.1, , 1, 1)`, rows), "#NUM!");
+    assert.equal(firstCell(`=GPR(S!A1:A${end}, S!B1:B2, {0}, "rbf", 0.1, , 1, 1)`, rows), "#NUM!");
+  });
+
+  it("answers #NUM! past the prediction-work limit", () => {
+    const training = MAX_TRAINING_POINTS;
+    const asked = Math.floor(MAX_PREDICTION_WORK / training ** 2) + 1;
+    const rows = Array.from({ length: asked }, (_, row) => [row, row % 3, row]);
+    const formula = `=GPR(S!A1:A${training}, S!B1:B${training}, S!C1:C${asked}, "rbf", 0.1, , 1, 1)`;
+    assert.equal(firstCell(formula, rows), "#NUM!");
+  });
+
+  it("checks x and y's counts before reading new_x", () => {
+    assert.equal(firstCell('=GPR({0;1}, {1}, {"bad"}, "rbf", 0.1, , 1, 1)', []), "#N/A");
   });
 });
 
@@ -180,6 +193,8 @@ const NEAR_CONSTANT = { mean: 5e-16, deviation: 7.071067811865475e-16, logMargin
 const ROUND_TRIP = { mean: 1.4412484512702353, deviation: 1.2690940108927184 };
 const FAR_POINT = 45035996273704960000000000;
 const FAR_POINT_NEXT = 45035996273704968589934592;
+// scikit-learn 1.10.0 (measured): y {-1E155; 1E155} has an infinite spread, standardises to 0 and keeps this.
+const OVERFLOWING_SPREAD_LML = -2.4827853933135193;
 // The jitter alone, √1e-10 times y's spread, at a training point with no noise.
 const NOISELESS_DEVIATION = 9.60143258e-6;
 const NOISELESS_TOLERANCE = 1e-5;
@@ -208,6 +223,12 @@ describe("GPR where scikit-learn's own arithmetic decides", () => {
 });
 
 describe("GPR at the edges", () => {
+  it("keeps a finite log marginal likelihood where y's spread overflows, and answers #NUM! predictions, as scikit-learn", () => {
+    const parameters = exactSpill('=GPR({0;1}, {-1E155;1E155}, {0}, "rbf", 1, "parameters", 1, 1)', [], 4, 2);
+    expectRelative([[parameters[3]?.[1] ?? ""]], [[OVERFLOWING_SPREAD_LML]], REFERENCE_TOLERANCE, "overflowing spread");
+    assert.deepEqual(exactSpill('=GPR({0;1}, {-1E155;1E155}, {0}, "rbf", 1, , 1, 1)', [], 1, 2), [["#NUM!", "#NUM!"]]);
+  });
+
   it("answers a constant y as its value, with the spread taken as 1, as scikit-learn", () => {
     const sheet: Cells = SMALL.map((row) => [row[0] ?? "", 2, row[2] ?? ""]);
     const answer = exactSpill(`=GPR(${X}, ${Y}, ${NEW}, "rbf", 1, , 1, 1)`, sheet, 3, 2);
@@ -237,8 +258,15 @@ const TRIALS = 20;
 const KINDS = ['"rbf"', '"matern", 0.1, , 1.2, 1.5, 0.5', '"rational_quadratic", 0.1, , 1.2, 1.5, 0.8'];
 const FAR = 1e6;
 
+// The first row's y lies outside the others' range, so y never stands still.
+const DISTINCT_Y = 100;
+
 const drawnSheet = (random: Random): Cells =>
-  Array.from({ length: 3 + Math.floor(random() * 10) }, (_, row) => [Math.round(random() * 1000) / 100, Math.round(random() * 2000 - 1000) / 100, row]);
+  Array.from({ length: 3 + Math.floor(random() * 10) }, (_, row) => [
+    Math.round(random() * 1000) / 100,
+    row === 0 ? DISTINCT_Y : Math.round(random() * 2000 - 1000) / 100,
+    row,
+  ]);
 
 const settingsOf = (kind: string): string => (kind === '"rbf"' ? '"rbf", 0.1, , 1.2, 1.5' : kind);
 
@@ -268,7 +296,7 @@ describe(`generated tables (seed ${baseSeed}; rerun with GPR_SEED=${baseSeed})`,
       const ys = sheet.map((row) => Number(row[1]));
       const mean = ys.reduce((sum, y) => sum + y, 0) / ys.length;
       const spread = Math.sqrt(ys.reduce((sum, y) => sum + (y - mean) ** 2, 0) / ys.length);
-      const expected = [mean, Math.sqrt(1.5 + 0.1) * (spread < 10 * Number.EPSILON ? 1 : spread)];
+      const expected = [mean, Math.sqrt(1.5 + 0.1) * spread];
       expectClose(answer, [expected], PROPERTY_TOLERANCE, `seed ${baseSeed}`);
     });
   });
