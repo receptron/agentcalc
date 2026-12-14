@@ -172,8 +172,15 @@ const shiftedSeries = ({ re, im }: ComplexSeries, exponent: number): ComplexSeri
 /** numpy.fft.fft, or with `inverse` numpy.fft.ifft; see withoutRounding. A series far from 1 is worked
  *  brought near it by a power of two (exact, and the transform is linear), so subnormal parts keep
  *  their digits through the chirps and twiddles. */
-export function fourierTransform(series: ComplexSeries, inverse: boolean, work: TransformWork = { butterflies: 0 }): ComplexSeries {
+export const fourierTransform = (series: ComplexSeries, inverse: boolean, work: TransformWork = { butterflies: 0 }): ComplexSeries =>
+  nearOne(series, (scaled) => withoutRounding(inverse ? inverseOf(scaled, work) : forward(scaled, work)));
+
+/** numpy.fft.fft with every part as the butterflies leave it: no part below the rounding is made 0, so a
+ *  small part that is exact keeps its sign and its angle. */
+export const unroundedFourierTransform = (series: ComplexSeries, work: TransformWork = { butterflies: 0 }): ComplexSeries =>
+  nearOne(series, (scaled) => forward(scaled, work));
+
+function nearOne(series: ComplexSeries, transform: (scaled: ComplexSeries) => ComplexSeries): ComplexSeries {
   const exponent = scaleExponent([...series.re, ...series.im]);
-  const scaled = shiftedSeries(series, -exponent);
-  return shiftedSeries(withoutRounding(inverse ? inverseOf(scaled, work) : forward(scaled, work)), exponent);
+  return shiftedSeries(transform(shiftedSeries(series, -exponent)), exponent);
 }

@@ -21,6 +21,11 @@ These were measured on scipy 1.18.1.
   any case; psd by default. Anything else is #VALUE!.
 - The grid is the psd's: times along the top, frequencies down the side.
   - `"complex"` writes each body cell as complex text, as FFT and CSD do.
+- The modes take the transform from `unroundedFourierTransform`: FFT's transform without its clean-up of
+  parts at or below n·ε·largest. That clean-up erased an exact small bin beside large ones, and with it the
+  bin's angle (review round 1). Without the clean-up, a length that is not a power of two leaves rounding in
+  the edge bins' imaginary part, so those are set to +0 as numpy's rfft leaves them. psd keeps the shared
+  transform, and `fourierTransform` composes the same steps as before.
   - There is no split option, because a grid has no single direction to split along.
 - `phase-unwrap-math.ts` is a pure port of `numpy.unwrap` (discont π, period 2π), numpy's float `mod`
   included.

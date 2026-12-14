@@ -101,7 +101,7 @@ const WAVELET_WORDS = 'haar, db1 … db10, sym2 … sym10 or coif1 … coif5, mo
     minArgs: 1,
     maxArgs: 8,
     description:
-      'Returns each segment\'s power spectral density, or with mode "complex", "magnitude", "angle" or "phase" its scaled short-time Fourier transform, as scipy.signal.spectrogram: arguments after x as WELCH\'s, but the window defaults to Tukey\'s with α 0.25 and noverlap to nperseg/8; spills a grid with the segment times along the first row and the frequencies down the first column',
+      'Returns each segment\'s power spectral density (mode "psd", the default), or its scaled short-time Fourier transform as complex text ("complex"), that transform\'s modulus ("magnitude"), its angle ("angle"), or the angle unwrapped down the frequencies ("phase"), as scipy.signal.spectrogram: arguments after x as WELCH\'s, but the window defaults to Tukey\'s with α 0.25 and noverlap to nperseg/8; spills a grid with the segment times along the first row and the frequencies down the first column',
     examples: ["SPECTROGRAM(B2:B8193, 1000, 256)", 'SPECTROGRAM(B2:B8193, 1000, 512, 384, "hann")', 'SPECTROGRAM(B2:B8193, 1000, 256, , , , , "magnitude")'],
   },
   {

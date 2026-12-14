@@ -20,11 +20,12 @@ function correction(step: number): number {
   return wrapped - step;
 }
 
-/** The phases unwrapped as `numpy.unwrap(phases)`. */
+/** The phases unwrapped as `numpy.unwrap(phases)`; the first is kept as given, a −0 included, as numpy keeps it. */
 export function unwrapped(phases: readonly number[]): number[] {
   const state = { total: 0 };
   return phases.map((phase, at) => {
-    if (at > 0) state.total += correction(phase - (phases[at - 1] ?? 0));
+    if (at === 0) return phase;
+    state.total += correction(phase - (phases[at - 1] ?? 0));
     return phase + state.total;
   });
 }

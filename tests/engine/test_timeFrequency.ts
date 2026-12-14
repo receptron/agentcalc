@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.ts";
 import { coefficientColumns, coefficientGrid, paddedColumns, seriesSpill } from "../../src/engine/functions/coefficient-columns-math.ts";
+import { unwrapped } from "../../src/engine/functions/phase-unwrap-math.ts";
 import { spectrogram } from "../../src/engine/functions/spectrogram-math.ts";
 import { WAVELET_NAMES } from "../../src/engine/functions/wavelet-filters.ts";
 import { dwt, idwt, maxLevel, wavedec, waveletFilters, waverec } from "../../src/engine/functions/wavelet-math.ts";
@@ -71,6 +72,7 @@ describe("SPECTROGRAM modes", () => {
   });
   it("writes complex text, and its parts' modulus and angle are the magnitude and angle modes", () => {
     const [complex, magnitude, angle] = ["complex", "magnitude", "angle"].map((mode) => answer(`,,8,,,,"spectrum","${mode}"`).slice(1));
+    assert.ok(complex.length > 1 && complex.every((row) => row.length > 1), "a grid of bins");
     complex.forEach((row, r) =>
       row.slice(1).forEach((cell, c) => {
         assert.equal(typeof cell, "string");
@@ -312,24 +314,20 @@ describe("spill bounds", () => {
   });
 });
 
+const ones = (length: number, value: number): SegmentPlan => ({
+  ...plan(
+    length,
+    0,
+    Array.from({ length }, () => value),
+  ),
+});
+
 describe("SPECTROGRAM at the ends of the number line", () => {
-  const ones = (length: number, value: number): SegmentPlan => ({
-    ...plan(
-      length,
-      0,
-      Array.from({ length }, () => value),
-    ),
-  });
   it("refuses a complex or magnitude bin past the largest number, as scipy's inf", () => {
     const huge = Array.from({ length: 8 }, (_, at) => (at % 2 === 0 ? 1e308 : -1e308));
     ["complex", "magnitude"].forEach((mode) =>
       assert.equal(spectrogram(huge, { ...ones(8, 1), detrend: "none", scaling: "spectrum" }, mode === "complex" ? "complex" : "magnitude"), NUM_ERROR, mode),
     );
-  });
-  it("gives the edge bins of a negative series the angle π, as numpy's rfft does", () => {
-    const grid = spectrogram([-2, -1, -2, -1], { ...ones(4, 1), detrend: "none" }, "angle");
-    assert.ok(Array.isArray(grid));
-    assert.deepEqual([grid[1]?.[1], grid[3]?.[1]], [Math.PI, Math.PI]);
   });
   it("keeps a frequency whose bin·fs would overflow, as numpy's rfftfreq does", () => {
     const grid = spectrogram([0, 0, 0, 0], { ...ones(4, 1), fs: 1e308, scaling: "spectrum" });
@@ -356,6 +354,35 @@ describe("SPECTROGRAM at the ends of the number line", () => {
       grid.slice(1).map((row) => row[1]),
       [0, 0],
     );
+  });
+});
+
+describe("SPECTROGRAM modes at numpy's edges", () => {
+  it("gives the edge bins of a negative series the angle π, as numpy's rfft does", () => {
+    const grid = spectrogram([-2, -1, -2, -1], { ...ones(4, 1), detrend: "none" }, "angle");
+    assert.ok(Array.isArray(grid));
+    assert.deepEqual([grid[1]?.[1], grid[3]?.[1]], [Math.PI, Math.PI]);
+  });
+  it("gives them π where the transform of a length that is not a power of two leaves a negative rounding there", () => {
+    const grid = spectrogram([-4.75, -0.25, -4.25, -3.75, -5.5, -3.5], { ...ones(6, 1), detrend: "none" }, "angle");
+    assert.ok(Array.isArray(grid));
+    assert.deepEqual([grid[1]?.[1], grid[4]?.[1]], [Math.PI, Math.PI]);
+  });
+  it("keeps a small part that is exact beside large ones, as scipy does", () => {
+    const formula = (mode: string): string => `=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","${mode}")`;
+    const column = [[1e15], [1], [1e15], [0]];
+    const atBinOne = (mode: string): CellValue | undefined => spilledBeside(formula(mode), column)[2]?.[1];
+    assert.deepEqual(["complex", "magnitude", "angle"].map(atBinOne), ["-0.25i", 0.25, -Math.PI / 2]);
+    assert.deepEqual(
+      spilledBeside(formula("phase"), column)
+        .slice(1)
+        .map((row) => row[1]),
+      [0, -Math.PI / 2, 0],
+    );
+  });
+  it("unwraps keeping the first phase as given, a −0 included, as numpy does", () => {
+    assert.ok(Object.is(unwrapped([-0])[0], -0));
+    assert.deepEqual(unwrapped([-0, 4]), [-0, 4 - 2 * Math.PI]);
   });
 });
 

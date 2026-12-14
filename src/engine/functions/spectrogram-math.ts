@@ -9,8 +9,9 @@ import { fitsInSheet } from "../cellArray";
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { writeComplex } from "./complex-math";
+import { unroundedFourierTransform } from "./fft-math";
 import { unwrapped } from "./phase-unwrap-math";
-import { isEdgeBin, segmentStarts, segmentTransform, windowScale, type SegmentPlan } from "./welch-math";
+import { isEdgeBin, segmentStarts, segmentTransform, windowedSegment, windowScale, type SegmentPlan } from "./welch-math";
 
 export const SPECTROGRAM_MODES = ["psd", "complex", "magnitude", "angle", "phase"] as const;
 export type SpectrogramMode = (typeof SPECTROGRAM_MODES)[number];
@@ -30,13 +31,15 @@ function segmentPower(values: readonly number[], start: number, plan: SegmentPla
   });
 }
 
-/** Each one-sided bin of the segment's transform times √scale. */
+/** Each one-sided bin of the segment's transform times √scale, small parts kept as the butterflies leave them,
+ *  as their angle depends on them. The edge bins' imaginary part is +0, as numpy's rfft leaves it. */
 function segmentBins(values: readonly number[], start: number, plan: SegmentPlan, bins: number): Bin[] {
-  const { re, im } = segmentTransform(values, start, plan);
+  const piece = windowedSegment(values, start, plan);
+  const { re, im } = unroundedFourierTransform({ re: piece, im: piece.map(() => 0) });
   const root = Math.sqrt(windowScale(plan));
   return Array.from({ length: bins }, (_, bin) => ({
     re: (re[bin] ?? 0) * root,
-    im: (im[bin] ?? 0) * root,
+    im: isEdgeBin(plan, bin) ? 0 : (im[bin] ?? 0) * root,
   }));
 }
 
