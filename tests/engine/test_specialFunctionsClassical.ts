@@ -237,6 +237,8 @@ describe("the classical special functions at the edges of a double's range", () 
     assert.equal(formulaValue("=AIRY(1E+210)"), 0);
     assert.equal(errorOf('=AIRY(1E+210, "Bi")'), "#NUM!");
     assert.equal(errorOf("=AIRY(-1E+15)"), "#NUM!");
+    assert.equal(formulaValue("=FRESNEL(1.34078079299425E+154)"), 0.5);
+    assert.ok(close(formulaValue("=GEGENBAUER(2, -0.25, 2E+154)"), -1.5e308), String(formulaValue("=GEGENBAUER(2, -0.25, 2E+154)")));
   });
 
   it("caps a spherical Bessel order at 1,000,000 and refuses a left-out Gauss family", () => {

@@ -19,6 +19,8 @@ const MAX_TERMS = 300;
 const NEGLIGIBLE = 2 ** -110;
 const ASYMPTOTIC_TERMS = 80;
 const ASYMPTOTIC_NEGLIGIBLE = 1e-18;
+// Past this the asymptotic terms, about 1/(πx), are below half an ulp of 0.5, so both integrals are 0.5.
+const SETTLED_ABOVE = 1e17;
 // sin(πt/2) repeats every 4 in t.
 const PERIOD = 4;
 
@@ -63,7 +65,7 @@ function phase(x: number): { sin: number; cos: number } {
 
 /** S and C for x ≥ SERIES_BELOW from f and g (A&S 7.3.9–7.3.10). */
 function fresnelAsymptotic(x: number): FresnelValues {
-  if (!Number.isFinite(x * x)) return { s: 0.5, c: 0.5 };
+  if (x > SETTLED_ABOVE) return { s: 0.5, c: 0.5 };
   const piSquare = Math.PI * x * x;
   const f = auxiliarySum(1, piSquare) / (Math.PI * x);
   const g = auxiliarySum(3, piSquare) / (Math.PI * piSquare * x);

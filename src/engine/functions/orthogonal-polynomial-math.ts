@@ -40,6 +40,13 @@ function byRecurrence(n: number, first: number, next: (k: number, current: numbe
   return n === 0 ? 1 : rescaled(state.current, state.times);
 }
 
+/** a·b·c, 0 when any is 0, the largest factor met by the smallest first so that no partial product leaves the range the whole is in. */
+function productOfThree(a: number, b: number, c: number): number {
+  if (a === 0 || b === 0 || c === 0) return 0;
+  const [smallest = 0, middle = 0, largest = 0] = [a, b, c].toSorted((p, q) => Math.abs(p) - Math.abs(q));
+  return smallest * largest * middle;
+}
+
 /** a + b + c with the rounding of the first sum carried into the second, so that two of them cancelling leaves the third whole. */
 function sumOfThree(a: number, b: number, c: number): number {
   const [partial, partialError] = twoSum(a, b);
@@ -48,7 +55,7 @@ function sumOfThree(a: number, b: number, c: number): number {
 }
 
 /** The physicists' Hermite polynomial Hₙ(x): Hₖ₊₁ = 2xHₖ − 2kHₖ₋₁. */
-export const hermite = (n: number, x: number): number => byRecurrence(n, 2 * x, (k, current, previous) => 2 * (x * current) - 2 * k * previous);
+export const hermite = (n: number, x: number): number => byRecurrence(n, 2 * x, (k, current, previous) => productOfThree(2, x, current) - 2 * k * previous);
 
 /** The generalized Laguerre polynomial Lₙ^(α)(x), α > −1: (k + 1)Lₖ₊₁ = (2k + 1 + α − x)Lₖ − (k + α)Lₖ₋₁. */
 export const laguerre = (n: number, x: number, alpha: number): number =>
@@ -61,16 +68,20 @@ export const laguerre = (n: number, x: number, alpha: number): number =>
     : Number.NaN;
 
 /** The Chebyshev polynomial of the first kind Tₙ(x): Tₖ₊₁ = 2xTₖ − Tₖ₋₁. */
-export const chebyshevT = (n: number, x: number): number => byRecurrence(n, x, (_, current, previous) => 2 * (x * current) - previous);
+export const chebyshevT = (n: number, x: number): number => byRecurrence(n, x, (_, current, previous) => productOfThree(2, x, current) - previous);
 
 /** The Chebyshev polynomial of the second kind Uₙ(x): Uₖ₊₁ = 2xUₖ − Uₖ₋₁, U₁ = 2x. */
-export const chebyshevU = (n: number, x: number): number => byRecurrence(n, 2 * x, (_, current, previous) => 2 * (x * current) - previous);
+export const chebyshevU = (n: number, x: number): number => byRecurrence(n, 2 * x, (_, current, previous) => productOfThree(2, x, current) - previous);
 
 /** The Gegenbauer polynomial Cₙ^(α)(x), α > −1/2: (k + 1)Cₖ₊₁ = 2(k + α)xCₖ − (k − 1 + 2α)Cₖ₋₁, k − 1 taken
  *  first so that a small α is not lost at k = 1. */
 export const gegenbauer = (n: number, alpha: number, x: number): number =>
   alpha > -0.5 && alpha <= MAX_PARAMETER
-    ? byRecurrence(n, 2 * alpha * x, (k, current, previous) => ((2 * (k + alpha)) / (k + 1)) * (x * current) - ((k - 1 + 2 * alpha) / (k + 1)) * previous)
+    ? byRecurrence(
+        n,
+        2 * alpha * x,
+        (k, current, previous) => productOfThree((2 * (k + alpha)) / (k + 1), x, current) - ((k - 1 + 2 * alpha) / (k + 1)) * previous,
+      )
     : Number.NaN;
 
 /** Pₖ₊₁ of Jacobi's recurrence (A&S 22.7.1) from Pₖ and Pₖ₋₁, each coefficient a product of bounded ratios, and
