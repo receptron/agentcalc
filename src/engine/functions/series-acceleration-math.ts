@@ -87,7 +87,7 @@ function levinFrom(sums: readonly number[], terms: readonly number[], start: num
  *  order reads only the first terms, so a series that changes after them would be settled early. Started
  *  that late the transform holds fewer digits, so the confirmation settles and agrees to LATE_AGREEMENT.
  *  The second half's transform alone is never the answer: unconfirmed, it can
- *  settle well away from the sum. Levin's weights divide by the terms, so a 0 after the first nonzero term
+ *  settle well away from the sum. The confirming estimate must lie on the tail's side too (onTheTailsSide). Levin's weights divide by the terms, so a 0 after the first nonzero term
  *  (a sign change landing on an index) leaves only Wynn's. */
 function acceleratedSum(sums: readonly number[], terms: readonly number[], beta: number): number | undefined {
   const start = terms.findIndex((value) => value !== 0);
@@ -95,7 +95,7 @@ function acceleratedSum(sums: readonly number[], terms: readonly number[], beta:
   if (wynnEstimate !== undefined || terms.findLastIndex((value) => value === 0) > start) return wynnEstimate;
   const early = levinFrom(sums, terms, start, LEVIN_AGREEMENT, beta);
   const late = levinFrom(sums, terms, Math.max(start, TERMS_READ / 2), LATE_AGREEMENT, beta);
-  return early !== undefined && late !== undefined && agree(early, late, LATE_AGREEMENT) ? early : undefined;
+  return early !== undefined && late !== undefined && agree(early, late, LATE_AGREEMENT) && onTheTailsSide(late, terms, sums) ? early : undefined;
 }
 
 /** Wynn's estimate when the windows ending at WYNN_ENDS agree. */
@@ -159,15 +159,33 @@ function shrinks(terms: readonly number[]): boolean {
 /** Whether the last quarter's terms are all 0: the series has ended (IF(k <= 40, 1, 0)) or its terms have underflowed. */
 const endsInZeros = (terms: readonly number[]): boolean => largest(terms, TERMS_READ - QUARTER, TERMS_READ) === 0;
 
+// How far below the remainder bound an estimate may fall: the bound is from rounded ratios.
+const FLOOR_MARGIN = 1e-6;
+
+/** The least the unread terms can add, in size, when the last quarter's term ratios ρ never fall (log-convex
+ *  terms, as a power of k or a power law beside a geometric term): later ratios are at least the last ρ, so
+ *  the remainder is at least |a|·ρ/(1 − ρ). 0 where the ratios fall (k^p·r^k) and nothing is bounded. */
+function remainderFloor(tail: readonly number[]): number {
+  const sizes = tail.map(Math.abs);
+  const ratios = sizes.slice(1).map((size, i) => size / (sizes[i] ?? 1));
+  const rising = ratios.every((ratio, i) => i === 0 || ratio >= (ratios[i - 1] ?? 0));
+  const ratio = ratios.at(-1) ?? 1;
+  if (!rising || !(ratio > 0 && ratio < 1)) return 0;
+  return (((sizes.at(-1) ?? 0) * ratio) / (1 - ratio)) * (1 - FLOOR_MARGIN);
+}
+
 /** Whether an estimate lies where the unread terms can take the sum: past the last partial sum on the side
- *  of the last quarter's terms when they all share a sign (a sign change earlier, as in 1/k² − 0.3·0.84^k, does not lift it); terms there that change sign other than at every step (a polynomial factor's root) are refused, to the rounding of the sums read (ROUNDING_SLACK). Levin's
- *  transform of a divergent positive series such as Σ k^−0.9 settles on its analytic continuation, below 0. */
+ *  of the last quarter's terms when they all share a sign (a sign change earlier, as in 1/k² − 0.3·0.84^k, does not lift it),
+ *  by at least remainderFloor; terms there that change sign other than at every step (a polynomial factor's root) are refused,
+ *  to the rounding of the sums read (ROUNDING_SLACK). Levin's transform of a divergent positive series such as Σ k^−0.9
+ *  settles on its analytic continuation, below 0, and one that misses a power-law tail beside a large geometric part
+ *  (1/k² + 4100·0.78^k) stops short of the remainder floor. */
 function onTheTailsSide(estimate: number, terms: readonly number[], sums: readonly number[]): boolean {
   const tail = terms.slice(TERMS_READ - QUARTER);
   const last = sums.at(-1) ?? 0;
   const slack = ROUNDING_SLACK * Math.abs(last);
-  if (tail.every((value) => value >= 0)) return estimate >= last - slack;
-  if (tail.every((value) => value <= 0)) return estimate <= last + slack;
+  if (tail.every((value) => value >= 0)) return estimate >= last + remainderFloor(tail) - slack;
+  if (tail.every((value) => value <= 0)) return estimate <= last - remainderFloor(tail) + slack;
   return tail.every((value, i) => i === 0 || Math.sign(value) === -Math.sign(tail[i - 1] ?? 0));
 }
 

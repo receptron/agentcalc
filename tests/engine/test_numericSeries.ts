@@ -268,6 +268,8 @@ describe("NSUM and NPRODUCT summed exactly, refused where they cannot be trusted
     assert.equal(errorOf("=NSUM(LAMBDA(k, (k-59.5)^9*0.95^k), 0)"), "#NUM!");
     assert.ok(isNear(formulaValue("=NSUM(LAMBDA(k, (k-59.5)*0.5^k), 0)"), -117, SERIES_TOLERANCE));
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2 - 0.3*0.84^k), 1)"), "#NUM!");
+    assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k + 245000*0.78^k), 1)"), "#NUM!");
+    assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2 + 4100*0.78^k), 1)"), "#NUM!");
     assert.equal(formulaValue("=NSUM(LAMBDA(k, k*0.5^k), 0)"), 2);
     assert.equal(errorOf("=NSUM(LAMBDA(k, IF(MOD(k, 5) = 0, 1/k, 0)), 1)"), "#NUM!");
   });
@@ -357,5 +359,27 @@ describe(`NSUM, NPRODUCT and INVLAPLACE over generated parameters (seed ${SEED})
       const [a, t] = [0.2 + 2 * random(), 0.2 + 4 * random()];
       const inverse = inverseLaplace((s) => a / (s * (s + a)), t);
       assert.ok(isNear(inverse, 1 - Math.exp(-a * t), LAPLACE_RELATIVE, LAPLACE_ABSOLUTE), `seed ${SEED}, a=${a}, t=${t}: ${String(inverse)}`);
+    }));
+});
+
+// The geometric part's weight and ratio drawn for the power-law-beside-geometric property.
+const LARGEST_WEIGHT_DECADE = 4;
+const RATIO_SPREAD = 0.3;
+const LEAST_RATIO = 0.6;
+
+describe(`NSUM of a power law beside a large geometric part (seed ${SEED})`, () => {
+  const random = seededRandom(SEED + 1);
+
+  it("sums 1/k² + c·r^k to ζ(2) + cr/(1 − r) or refuses it, and refuses 1/k + c·r^k", () =>
+    Array.from({ length: TRIALS }).forEach(() => {
+      const [c, r] = [10 ** (2 + LARGEST_WEIGHT_DECADE * random()), LEAST_RATIO + RATIO_SPREAD * random()];
+      const convergent = infiniteSum((k) => 1 / k ** 2 + c * r ** k, 1);
+      const closed = Math.PI ** 2 / 6 + (c * r) / (1 - r);
+      assert.ok(convergent === NUM_ERROR || isNear(convergent, closed, SERIES_TOLERANCE), `seed ${SEED}, c=${c}, r=${r}: ${String(convergent)}`);
+      assert.equal(
+        infiniteSum((k) => 1 / k + c * r ** k, 1),
+        NUM_ERROR,
+        `seed ${SEED}, c=${c}, r=${r}`,
+      );
     }));
 });
