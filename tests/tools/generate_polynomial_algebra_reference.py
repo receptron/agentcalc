@@ -92,7 +92,7 @@ def matches_numpy(numpy_values, exact):
     trimmed = list(numpy_values)
     while len(trimmed) > 1 and abs(trimmed[-1]) <= NUMPY_AGREEMENT:
         trimmed.pop()
-    return len(trimmed) == len(exact) and np.allclose(trimmed, exact, atol=NUMPY_AGREEMENT)
+    return len(trimmed) == len(exact) and np.allclose(trimmed, exact, rtol=0, atol=NUMPY_AGREEMENT)
 
 
 def div_case(rng, rational):

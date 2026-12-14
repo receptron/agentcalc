@@ -250,6 +250,8 @@ describe("the exact polynomial functions' layout and errors", () => {
     assert.equal(errorOf("=APART(1, {0, 1E+200, 1})"), "#NUM!");
     assert.deepEqual(spilledBeside("=POLYDIV(A1, A1)", [[Infinity]]), [["#NUM!"]]);
     assert.deepEqual(spilledBeside("=POLYGCD(A1, 2)", [[Infinity]]), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside("=POLYDIV(A1, 1)", [["1.5"]]), [[1.5], [0]]);
+    assert.equal(formulaValue('=POLYDIV("1 1/2", 1)'), "#VALUE!");
   });
 
   it("is refused with too few or too many arguments", () => {
