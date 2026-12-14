@@ -20,9 +20,12 @@ const CONFIDENCE_LEVEL = 0.95;
 const DUNNETT_HEADER: CellValue[] = ["group", "diff", "statistic", "pval", "lower", "upper"];
 // The control is group 1; treatments are numbered after it.
 const FIRST_TREATMENT = 2;
-// An interval end whose parts overflow is formed this many binary orders down, then scaled back.
-const SCALE_BITS = 64;
-const SCALE_UP = 2 ** SCALE_BITS;
+// An interval end whose parts overflow is formed this many binary orders down, and one whose parts are
+// below the normal doubles (where they have lost digits) this many up, then scaled back.
+const DOWN_BITS = 64;
+const UP_BITS = 600;
+// Below this, diff and c·se have lost digits or are about to: 2^-1022 is the smallest normal double.
+const SMALLEST_NORMAL = 2 ** -1022;
 
 /** A group's count, Σu and Σu², u its values in units of 2^-1074. */
 interface GroupSums {
@@ -71,13 +74,21 @@ function statisticOf(difference: Rational, errorSquared: Rational): number {
 
 const finiteOr = (value: number): CellValue => (Number.isFinite(value) ? value : NUM_ERROR);
 
-/** diff + direction·c·se, formed SCALE_BITS binary orders down where diff, se or c·se overflow, so an end
- *  that is itself a double is answered; one that is not is #NUM!. */
+/** diff + direction·c·se with diff and se taken 2^bits times larger, scaled back. */
+function scaledEnd(difference: Rational, errorSquared: Rational, critical: number, direction: number, bits: number): number {
+  const end = nearestOf(difference, UNIT_EXPONENT - bits) + direction * critical * nearestRootOf(errorSquared, UNIT_EXPONENT - bits);
+  return end * 2 ** -bits;
+}
+
+/** diff + direction·c·se: formed DOWN_BITS binary orders down where diff, se or c·se overflow, so an end
+ *  that is itself a double is answered (#NUM! otherwise), and UP_BITS up where both parts are below the
+ *  normal doubles, so a subnormal end keeps the digits it can hold. */
 function endOf(difference: Rational, errorSquared: Rational, critical: number, direction: number): CellValue {
-  const direct = unitsValue(difference) + direction * critical * unitsRoot(errorSquared);
-  if (Number.isFinite(direct)) return direct;
-  const scaledEnd = nearestOf(difference, UNIT_EXPONENT + SCALE_BITS) + direction * critical * nearestRootOf(errorSquared, UNIT_EXPONENT + SCALE_BITS);
-  return finiteOr(scaledEnd * SCALE_UP);
+  const [diff, allowance] = [unitsValue(difference), critical * unitsRoot(errorSquared)];
+  const direct = diff + direction * allowance;
+  if (!Number.isFinite(direct)) return finiteOr(scaledEnd(difference, errorSquared, critical, direction, -DOWN_BITS));
+  const subnormal = Math.max(Math.abs(diff), Math.abs(allowance)) < SMALLEST_NORMAL;
+  return subnormal ? scaledEnd(difference, errorSquared, critical, direction, UP_BITS) : direct;
 }
 
 /** The interval's ends, the side the alternative leaves open blank. */

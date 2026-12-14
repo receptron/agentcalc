@@ -22,6 +22,9 @@ const OUTER_RELATIVE_ERROR = 1e-10;
 // holds nothing a p value can show.
 const NORMAL_REACH = 10;
 const NORMAL_STEPS = [-NORMAL_REACH / 2, 0, NORMAL_REACH / 2];
+/** Multiples of a comparison's step width, √(1 − λ²)/λ, around where its bound meets W: for λ near 1 the
+ *  step is far narrower than a piece of W's bulk, and quadrature nodes would step over it. */
+const TURN_WIDTHS = [-16, -8, -4, -2, -1, 0, 1, 2, 4, 8, 16];
 // Where Šidák's bracket fails to change sign, the search falls back to one from CRITICAL_LOW, doubled up.
 const CRITICAL_LOW = 1e-3;
 const MAX_DOUBLINGS = 60;
@@ -49,16 +52,24 @@ function outside(bound: number, w: number, { shared, own }: Loading, side: Dunne
 const anyOutside = (bound: number, w: number, loadings: readonly Loading[], side: DunnettSide): number =>
   -Math.expm1(loadings.reduce((sum, loading) => sum + Math.log1p(-outside(bound, w, loading, side)), 0));
 
-/** The tail given S, over W. Given λW + √(1 − λ²)E past b, W sits near λb, which for λ near 1 and a
+/** The breaks over W for bound b. Given λW + √(1 − λ²)E past b, W sits near λb, which for λ near 1 and a
  *  large b is far past W's bulk; the range reaches past every such peak, with breaks around each and
- *  where each comparison's bound meets W's bulk. */
-function tailGiven(bound: number, loadings: readonly Loading[], side: DunnettSide): number {
+ *  around where each comparison's bound meets W, at multiples of its step width. */
+function breaksOver(bound: number, loadings: readonly Loading[]): number[] {
   const peaks = loadings.flatMap(({ shared }) => [shared * bound, -shared * bound]);
   const reach = NORMAL_REACH + Math.max(...peaks.map(Math.abs));
-  const turns = loadings.flatMap(({ shared }) => [bound / shared, -bound / shared]);
+  const turns = loadings.flatMap(({ shared, own }) =>
+    [bound / shared, -bound / shared].flatMap((turn) => TURN_WIDTHS.map((width) => turn + (width * own) / shared)),
+  );
   const aroundPeaks = peaks.flatMap((peak) => NORMAL_STEPS.map((step) => peak + step));
-  const breaks = sortedBreaks([...NORMAL_STEPS, ...aroundPeaks, ...turns], -reach, reach);
-  return integrate((w) => normalDensity(w) * anyOutside(bound, w, loadings, side), breaks, INNER_RELATIVE_ERROR);
+  return sortedBreaks([...NORMAL_STEPS, ...aroundPeaks, ...turns], -reach, reach);
+}
+
+/** The tail given S, over W. A bound past the largest number (c·S overflowing) is passed by no comparison,
+ *  and one below the most negative by every one. */
+function tailGiven(bound: number, loadings: readonly Loading[], side: DunnettSide): number {
+  if (!Number.isFinite(bound)) return bound > 0 ? 0 : 1;
+  return integrate((w) => normalDensity(w) * anyOutside(bound, w, loadings, side), breaksOver(bound, loadings), INNER_RELATIVE_ERROR);
 }
 
 /** One comparison's tail at c: each Tⱼ alone is Student's t on df degrees of freedom. */

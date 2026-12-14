@@ -51,8 +51,11 @@ const HEADER = ["group", "diff", "statistic", "pval", "lower", "upper"];
 
 const rangesOf = (groups: readonly unknown[][]): string => groups.map((group, index) => `${LETTERS[index]}1:${LETTERS[index]}${group.length}`).join(",");
 const formulaOf = (groups: readonly unknown[][], alternative: string): string => `=DUNNETT.TEST(${rangesOf(groups)},"${alternative}")`;
-const cellMatches = (actual: CellValue | undefined, expected: number | null): boolean =>
-  expected === null ? actual === "" : isClose(actual, expected, FIXTURE_TOLERANCE, ABSOLUTE_FLOOR);
+/** p is compared relatively however small, so a far-out tail must keep its size; the other columns may
+ *  cancel to near 0, so they have an absolute floor. */
+const P_COLUMN = 3;
+const cellMatches = (actual: CellValue | undefined, expected: number | null, column: number): boolean =>
+  expected === null ? actual === "" : isClose(actual, expected, FIXTURE_TOLERANCE, column === P_COLUMN ? 0 : ABSOLUTE_FLOOR);
 
 /** The table DUNNETT's rule answers, failing the test where it answers an error. */
 function tableOf(groups: readonly number[][], alternative: DunnettAlternative): CellValue[][] {
@@ -66,7 +69,9 @@ function assertMatchesCase(table: CellValue[][], { groups, alternative, rows }: 
   assert.deepEqual(table[0], HEADER, label);
   assert.equal(table.length, rows.length + 1, label);
   rows.forEach((row, r) =>
-    row.forEach((value, c) => assert.ok(cellMatches(table[r + 1]?.[c], value), `${label} [${r + 1},${c}]: ${String(table[r + 1]?.[c])} vs ${String(value)}`)),
+    row.forEach((value, c) =>
+      assert.ok(cellMatches(table[r + 1]?.[c], value, c), `${label} [${r + 1},${c}]: ${String(table[r + 1]?.[c])} vs ${String(value)}`),
+    ),
   );
 }
 
@@ -194,6 +199,34 @@ describe("numerical edges", () => {
     assert.ok(isClose(diff, 1e308, 1e-15));
     assert.ok(isClose(lower, 1e307 * (10 - critical * Math.sqrt(3)), 1e-9), String(lower));
     assert.equal(upper, NUM_ERROR);
+  });
+});
+
+describe("numerical edges, narrow and extreme", () => {
+  it("resolves a step in W far narrower than W's bulk: the orthant probability for statistics of 0", () => {
+    const half = Array.from({ length: 100000 }, () => [-1, 1]).flat();
+    // Two comparisons with correlation ρ = n/(n + n₀) past 0: 1/4 + asin(ρ)/(2π).
+    const exact = 0.75 - Math.asin(200000 / 200001) / (2 * Math.PI);
+    assert.ok(isClose(numberAt(tableOf([[0], half, half], "greater"), 1, PVAL), exact, 1e-9));
+  });
+
+  it("answers p 1, not NaN, where c·s passes the most negative number", () => {
+    const table = tableOf([[-1, 1], [-1e308], [0]], "greater");
+    assert.equal(numberAt(table, 1, PVAL), 1);
+    assert.ok(Number.isFinite(numberAt(table, 2, PVAL)));
+  });
+
+  it("keeps a subnormal interval's digits", () => {
+    // diff and se are both MIN_VALUE/2; on two degrees of freedom c·se rounds the ends to -2m and 3m.
+    const row =
+      tableOf(
+        [
+          [0, 0],
+          [0, Number.MIN_VALUE],
+        ],
+        "two-sided",
+      )[1] ?? [];
+    assert.deepEqual(row.slice(LOWER), [-2 * Number.MIN_VALUE, 3 * Number.MIN_VALUE]);
   });
 });
 
