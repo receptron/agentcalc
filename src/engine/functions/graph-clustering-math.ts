@@ -1,0 +1,43 @@
+/**
+ * Triangles and clustering on an undirected graph, weights ignored and self-loops left out, as networkx
+ * 3.7's triangles, clustering, average_clustering and transitivity. Pure.
+ */
+
+import type { Neighbour } from "./edge-list";
+
+/** Each node's neighbours other than itself. */
+const neighbourSets = (adjacency: readonly (readonly Neighbour[])[]): Set<number>[] =>
+  adjacency.map((neighbours, node) => new Set(neighbours.map(({ to }) => to).filter((to) => to !== node)));
+
+/** The triangles through each node: the edges among its neighbours. */
+export function triangles(adjacency: readonly (readonly Neighbour[])[]): number[] {
+  const sets = neighbourSets(adjacency);
+  return sets.map((own) => {
+    const around = [...own];
+    const links = around.reduce((count, w) => count + around.filter((x) => sets[w]?.has(x)).length, 0);
+    return links / 2;
+  });
+}
+
+/** Each node's clustering coefficient 2T/(d(d − 1)); 0 below two neighbours. */
+export function clustering(adjacency: readonly (readonly Neighbour[])[]): number[] {
+  const sets = neighbourSets(adjacency);
+  return triangles(adjacency).map((count, node) => {
+    const degree = sets[node]?.size ?? 0;
+    return degree < 2 ? 0 : (2 * count) / (degree * (degree - 1));
+  });
+}
+
+/** The mean of the clustering coefficients over every node. */
+export const averageClustering = (adjacency: readonly (readonly Neighbour[])[]): number => {
+  const coefficients = clustering(adjacency);
+  return coefficients.reduce((sum, value) => sum + value, 0) / coefficients.length;
+};
+
+/** Three times the triangles over the connected triples, ΣT / Σ d(d − 1)/2; 0 with no triangle. */
+export function transitivity(adjacency: readonly (readonly Neighbour[])[]): number {
+  const sets = neighbourSets(adjacency);
+  const closed = triangles(adjacency).reduce((sum, value) => sum + value, 0);
+  const triples = sets.reduce((sum, own) => sum + (own.size * (own.size - 1)) / 2, 0);
+  return closed === 0 ? 0 : closed / triples;
+}

@@ -1,0 +1,222 @@
+// GRAPH.COMMUNITIES, GRAPH.CLUSTERING, GRAPH.CYCLES and GRAPH.BRIDGES: examples, edges, refusals and properties.
+// The properties run on GRAPH_STRUCTURE_SEED when it is set.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spilledBeside } from "./formulaAnswers.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { closeToPandas } from "./pandasReference.ts";
+import { adjacencyOf, type Edge, type EdgeList } from "../../src/engine/functions/edge-list.ts";
+import { cutsOf } from "../../src/engine/functions/graph-bridges-math.ts";
+import { clustering, transitivity } from "../../src/engine/functions/graph-clustering-math.ts";
+import { compareLabels, greedyCommunities, modularity } from "../../src/engine/functions/graph-communities-math.ts";
+import { MAX_CYCLES, simpleCycles } from "../../src/engine/functions/graph-cycles-math.ts";
+import { componentNumbers } from "../../src/engine/functions/graph-structure-math.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
+
+const TWO_TRIANGLES: StoredCellValue[][] = [
+  ["a", "b"],
+  ["b", "c"],
+  ["a", "c"],
+  ["c", "d"],
+  ["d", "e"],
+  ["e", "f"],
+  ["d", "f"],
+];
+const RANGE = "A1:B7";
+
+describe("GRAPH structure functions in a sheet", () => {
+  it("splits two triangles joined by a bridge, as networkx does", () => {
+    assert.deepEqual(spilledBeside(`=GRAPH.COMMUNITIES(${RANGE})`, TWO_TRIANGLES), [
+      ["a", 1],
+      ["b", 1],
+      ["c", 1],
+      ["d", 2],
+      ["e", 2],
+      ["f", 2],
+    ]);
+    const [[score] = []] = spilledBeside(`=GRAPH.COMMUNITIES(${RANGE}, 1, "modularity")`, TWO_TRIANGLES);
+    assert.ok(typeof score === "number" && closeToPandas(score, 5 / 14), String(score));
+  });
+
+  it("answers clustering, triangles, average and transitivity", () => {
+    const coefficients = spilledBeside(`=GRAPH.CLUSTERING(${RANGE})`, TWO_TRIANGLES).map((row) => row[1]);
+    assert.deepEqual(coefficients, [1, 1, 1 / 3, 1 / 3, 1, 1]);
+    assert.deepEqual(
+      spilledBeside(`=GRAPH.CLUSTERING(${RANGE}, "triangles")`, TWO_TRIANGLES).map((row) => row[1]),
+      [1, 1, 1, 1, 1, 1],
+    );
+    assert.deepEqual(spilledBeside(`=GRAPH.CLUSTERING(${RANGE}, "average")`, TWO_TRIANGLES), [[(4 + 2 / 3) / 6]]);
+    assert.deepEqual(spilledBeside(`=GRAPH.CLUSTERING(${RANGE}, "transitivity")`, TWO_TRIANGLES), [[0.6]]);
+  });
+
+  it("answers the bridge, the cut nodes and the cycles", () => {
+    assert.deepEqual(spilledBeside(`=GRAPH.BRIDGES(${RANGE})`, TWO_TRIANGLES), [["c", "d"]]);
+    assert.deepEqual(spilledBeside(`=GRAPH.BRIDGES(${RANGE}, "articulation")`, TWO_TRIANGLES), [["c"], ["d"]]);
+    assert.deepEqual(spilledBeside(`=GRAPH.CYCLES(${RANGE})`, TWO_TRIANGLES), [
+      ["a", "b", "c"],
+      ["d", "e", "f"],
+    ]);
+    assert.deepEqual(spilledBeside(`=GRAPH.CYCLES(${RANGE}, TRUE)`, TWO_TRIANGLES), []);
+    const directed: StoredCellValue[][] = [
+      ["a", "b"],
+      ["b", "a"],
+      ["b", "c"],
+      ["c", "a"],
+      ["c", "c"],
+    ];
+    assert.deepEqual(spilledBeside("=GRAPH.CYCLES(A1:B5, TRUE)", directed), [
+      ["c", "", ""],
+      ["a", "b", ""],
+      ["a", "b", "c"],
+    ]);
+  });
+});
+
+describe("GRAPH structure functions at the edges", () => {
+  it("answers one blank cell for no bridge, no cut node and no cycle", () => {
+    const triangle = TWO_TRIANGLES.slice(0, 3);
+    assert.deepEqual(spilledBeside("=GRAPH.BRIDGES(A1:B3)", triangle), []);
+    assert.deepEqual(spilledBeside('=GRAPH.BRIDGES(A1:B3, "articulation")', triangle), []);
+    assert.deepEqual(
+      spilledBeside("=GRAPH.CYCLES(A1:B2)", [
+        ["a", "b"],
+        ["b", "c"],
+      ]),
+      [],
+    );
+  });
+
+  it("leaves self-loops out of clustering and bridges but lists them as cycles", () => {
+    const looped: StoredCellValue[][] = [
+      ["a", "a"],
+      ["a", "b"],
+    ];
+    assert.deepEqual(spilledBeside("=GRAPH.CLUSTERING(A1:B2)", looped), [
+      ["a", 0],
+      ["b", 0],
+    ]);
+    assert.deepEqual(spilledBeside("=GRAPH.BRIDGES(A1:B2)", looped), [["a", "b"]]);
+    assert.deepEqual(spilledBeside("=GRAPH.CYCLES(A1:B2)", looped), [["a"]]);
+  });
+
+  it("walks a long chain and a long ring without overflowing the stack", () => {
+    const length = 20_000;
+    assert.equal(cutsOf(adjacencyOf(chain(length), false)).bridges.length, length - 1);
+    assert.equal(simpleCycles(adjacencyOf(ring(length), true), true), undefined);
+    const shorter = 1_000;
+    assert.deepEqual(
+      simpleCycles(adjacencyOf(ring(shorter), true), true)?.map((cycle) => cycle.length),
+      [shorter],
+    );
+  });
+
+  it("answers #NUM! past the cycle cap", () => {
+    const nodes = 9;
+    const complete = Array.from({ length: nodes }, (_unused, from) => Array.from({ length: nodes - from - 1 }, (_also, at) => [from, from + at + 1])).flat();
+    const list: EdgeList = {
+      nodes: Array.from({ length: nodes }, (_unused, at) => at),
+      edges: complete.map(([from = 0, to = 0]) => ({ from, to, weight: 1 })),
+      weighted: false,
+    };
+    assert.equal(simpleCycles(adjacencyOf(list, false), false), undefined);
+  });
+
+  it("compares labels as Python does", () => {
+    assert.ok(compareLabels(2, 10) < 0);
+    assert.ok(compareLabels("10", "2") < 0);
+    assert.ok(compareLabels(10, "1") < 0);
+    assert.equal(compareLabels("a", "a"), 0);
+  });
+});
+
+describe("GRAPH structure refusals", () => {
+  it("refuses a part not in the list, a negative weight, and passes on an error cell", () => {
+    assert.deepEqual(spilledBeside(`=GRAPH.CLUSTERING(${RANGE}, "squares")`, TWO_TRIANGLES), [["#VALUE!"]]);
+    assert.deepEqual(spilledBeside(`=GRAPH.BRIDGES(${RANGE}, "nodes")`, TWO_TRIANGLES), [["#VALUE!"]]);
+    assert.deepEqual(spilledBeside(`=GRAPH.COMMUNITIES(${RANGE}, 1, "sizes")`, TWO_TRIANGLES), [["#VALUE!"]]);
+    assert.deepEqual(spilledBeside(`=GRAPH.COMMUNITIES(${RANGE}, "x")`, TWO_TRIANGLES), [["#VALUE!"]]);
+    assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:C1)", [["a", "b", 0]]), [["#DIV/0!"]]);
+    assert.deepEqual(
+      spilledBeside("=GRAPH.COMMUNITIES(A1:C2)", [
+        ["a", "b", -1],
+        ["b", "c", 1],
+      ]),
+      [["#NUM!"]],
+    );
+    assert.deepEqual(
+      spilledBeside("=GRAPH.CYCLES(A1:B2)", [
+        ["a", "b"],
+        ["b", "=NA()"],
+      ]),
+      [["#N/A"]],
+    );
+    assert.deepEqual(spilledBeside("=GRAPH.CLUSTERING(A1:B1)", [["", ""]]), [["#N/A"]]);
+  });
+});
+
+function chain(length: number): EdgeList {
+  const nodes = Array.from({ length }, (_unused, at) => at);
+  return { nodes, edges: nodes.slice(1).map((to) => ({ from: to - 1, to, weight: 1 })), weighted: false };
+}
+
+/** A chain closed back to its first node: one cycle, walked from every start in about length² / 2 steps. */
+function ring(length: number): EdgeList {
+  const line = chain(length);
+  return { ...line, edges: [...line.edges, { from: length - 1, to: 0, weight: 1 }] };
+}
+
+const envSeed = Number(process.env.GRAPH_STRUCTURE_SEED);
+const baseSeed = Number.isInteger(envSeed) ? envSeed : 20261214;
+const TRIALS = 200;
+
+function randomGraph(random: Random): EdgeList {
+  const size = pick(random, [2, 4, 6, 9, 12]);
+  const count = pick(random, [1, size, 2 * size]);
+  const edges: Edge[] = Array.from({ length: count }, () => ({
+    from: Math.floor(random() * size),
+    to: Math.floor(random() * size),
+    weight: pick(random, [1, 2, 0.5]),
+  }));
+  const used = [...new Set(edges.flatMap(({ from, to }) => [from, to]))].toSorted((a, b) => a - b);
+  const renumber = (node: number): number => used.indexOf(node);
+  return { nodes: used, edges: edges.map((edge) => ({ ...edge, from: renumber(edge.from), to: renumber(edge.to) })), weighted: true };
+}
+
+const componentCount = (list: EdgeList): number => new Set(componentNumbers(adjacencyOf(list, false))).size;
+
+describe(`GRAPH structure over generated graphs (seed ${baseSeed})`, () => {
+  it("merges only when modularity does not fall, keeps coefficients in [0, 1]", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const list = randomGraph(random);
+      const edges = list.edges;
+      const found = greedyCommunities(list.nodes, edges, 1);
+      assert.ok(found, "positive weights have a total");
+      const alone = list.nodes.map((_node, at) => at + 1);
+      assert.ok(modularity(list.nodes.length, edges, found, 1) >= modularity(list.nodes.length, edges, alone, 1) - 1e-12);
+      const adjacency = adjacencyOf(list, false);
+      [...clustering(adjacency), transitivity(adjacency)].forEach((value) => assert.ok(value >= 0 && value <= 1 + 1e-12, String(value)));
+    });
+  });
+
+  it("disconnects the graph at each bridge, and only there; walks a cycle round each row", () => {
+    forTrials(baseSeed + 1, TRIALS, (random) => {
+      const list = randomGraph(random);
+      const cuts = cutsOf(adjacencyOf(list, false));
+      const before = componentCount(list);
+      list.edges.forEach(({ from, to }) => {
+        const without = {
+          ...list,
+          edges: list.edges.filter((edge) => !(Math.min(edge.from, edge.to) === Math.min(from, to) && Math.max(edge.from, edge.to) === Math.max(from, to))),
+        };
+        const isBridge = cuts.bridges.some(([a, b]) => a === Math.min(from, to) && b === Math.max(from, to));
+        assert.equal(from !== to && componentCount(without) > before, isBridge);
+      });
+      const cycles = simpleCycles(adjacencyOf(list, true), true) ?? [];
+      assert.ok(cycles.length <= MAX_CYCLES);
+      cycles.forEach((cycle) =>
+        cycle.forEach((node, at) => assert.ok(list.edges.some(({ from, to }) => from === node && to === (cycle[(at + 1) % cycle.length] ?? -1)))),
+      );
+    });
+  });
+});
