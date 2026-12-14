@@ -38,7 +38,7 @@ from sklearn.utils.extmath import _randomized_svd
 SEED = 1728
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "cca-nmf-reference.json"
 CCA_CASES = 32
-# Cases with three X and three Y columns fitted to three components, past two canonical deflations.
+# Cases with three to five X columns and three Y columns fitted to three components, past two canonical deflations.
 FULL_CCA_CASES = 4
 NMF_CASES = 32
 # randomized_svd's default oversampling: its range is the whole table while min(rows, columns) <= count + this.
