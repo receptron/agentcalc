@@ -12,7 +12,7 @@ import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
 import { characterBefore, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
-import { acceptsArgumentCount, exceedsLambdaArguments, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
+import { acceptsArgumentCount, exceedsLambdaParameters, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
 
 const IDENTIFIER = new RegExp(`^${NAME_SOURCE}`, "u");
 const IDENTIFIER_BEFORE = new RegExp(`[${NAME_CHARACTERS}$!'"]`, "u");
@@ -96,16 +96,21 @@ export function writtenLambda(text: string): WrittenLambda | null {
   return body !== undefined && body !== "" ? { params: parts.slice(0, -1), body } : null;
 }
 
-/** Whether `text` is a LAMBDA with a parameter that is not a valid name (`LAMBDA(rc, rc)`). */
-export const hasInvalidParameter = (text: string): boolean => !(writtenLambda(text)?.params.every(isValidParameter) ?? true);
+/** Whether `text` is a LAMBDA with more parameters than a LAMBDA takes: #VALUE! wherever it is written, called or
+ *  not, whatever its parameters are named. */
+export const isOverLimitLambda = (text: string): boolean => exceedsLambdaParameters(writtenLambda(text)?.params.length ?? 0);
+
+/** Whether `text` is a LAMBDA with a parameter that is not a valid name (`LAMBDA(rc, rc)`); its count is checked first. */
+export const hasInvalidParameter = (text: string): boolean => !isOverLimitLambda(text) && !(writtenLambda(text)?.params.every(isValidParameter) ?? true);
 
 const isParameter = (parameter: Parameter | null): parameter is Parameter => parameter !== null;
 
-/** The LAMBDA `text` is and nothing more, or null. Its parameters must be valid names, `[name]` for an optional one. */
+/** The LAMBDA `text` is and nothing more, or null. Its parameters must be valid names, `[name]` for an optional one,
+ *  and no more than a LAMBDA takes. */
 export function parseLambda(text: string): Lambda | null {
   const lambda = writtenLambda(text);
   const params = lambda?.params.map(parameterOf) ?? [];
-  return lambda !== null && params.every(isParameter) ? { params, body: lambda.body } : null;
+  return lambda !== null && !exceedsLambdaParameters(params.length) && params.every(isParameter) ? { params, body: lambda.body } : null;
 }
 
 /** The LAMBDA `text` is, written without the brackets around it, or null when it is no LAMBDA. */
@@ -124,8 +129,8 @@ const sameName = (left: string, right: string): boolean => left.toUpperCase() ==
 const givenArguments = (lambda: Lambda, argumentTexts: string[]): string[] =>
   lambda.params.length === 0 && argumentTexts.length === 1 && argumentTexts[0] === "" ? [] : argumentTexts;
 
-// A LAMBDA called with more arguments than it has parameters, or fewer with a required one left out, is
-// #VALUE! where the call is written, so IFERROR around it still answers, as in Excel.
+// A LAMBDA called with more arguments than it has parameters, or fewer with a required one left out, or written
+// with more parameters than a LAMBDA takes, is #VALUE! where the call is written, so IFERROR around it answers.
 const WRONG_ARGUMENT_COUNT = "#VALUE!";
 // A LAMBDA called with a parameter that is not a valid name is #NAME? where the call is written. Left uncalled it
 // is #CALC!, as Excel records for `=LAMBDA(B1,x)`, so the call cannot fall through to the LAMBDA's own answer.
@@ -135,14 +140,9 @@ const INVALID_PARAMETER = "#NAME?";
 // the text with the recursion depth, which the evaluator reads ever more slowly.
 const bracketedOnce = (argument: string): string => `(${stripOuterParens(argument)})`;
 
-/** The LAMBDA as written, uncalled. */
-const writtenLambdaText = ({ params, body }: Lambda): string => `LAMBDA(${[...params.map(writtenParameter), body].join(", ")})`;
-
 /** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, a parameter left
- *  out by the omitted call, or null when the LAMBDA does not take that many arguments. A LAMBDA with more
- *  parameters than LAMBDA takes is left uncalled, so it answers the count error it answers written alone. */
+ *  out by the omitted call, or null when the LAMBDA does not take that many arguments. */
 function inlinedCall(lambda: Lambda, writtenArguments: string[]): string | null {
-  if (exceedsLambdaArguments(lambda.params)) return writtenLambdaText(lambda);
   const argumentTexts = givenArguments(lambda, writtenArguments);
   if (!acceptsArgumentCount(lambda.params, argumentTexts.length)) return null;
   const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT) }));
@@ -228,7 +228,7 @@ const holdsCallableName = (text: string): boolean => {
  *  by (`f(1,2)` with f bound to `SUM` is `SUM(1,2)`), or the identifier as it was. */
 function writtenUse(identifier: string, isCall: boolean, after: string, binding: Binding): string {
   if (!sameName(identifier, binding.name) || after.startsWith("!")) return identifier;
-  if ("lambda" in binding) return isCall ? identifier : writtenLambdaText(binding.lambda);
+  if ("lambda" in binding) return isCall ? identifier : `LAMBDA(${[...binding.lambda.params.map(writtenParameter), binding.lambda.body].join(", ")})`;
   if (!isCall) return binding.text;
   if (binding.keepsCalls === true) return identifier;
   return holdsCallableName(binding.text) ? (bareName(binding.text) ?? identifier) : identifier;
@@ -317,6 +317,10 @@ function inlinedFrom(text: string, from: number): string {
   const lambda = parseLambda(written);
   if (text[close] !== "(" || writtenLambda(written) === null) return inlinedFrom(text, open + 1);
   const end = endOfBracket(text, close);
-  const inlined = lambda ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1))) ?? WRONG_ARGUMENT_COUNT) : INVALID_PARAMETER;
+  const inlined = lambda
+    ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1))) ?? WRONG_ARGUMENT_COUNT)
+    : isOverLimitLambda(written)
+      ? WRONG_ARGUMENT_COUNT
+      : INVALID_PARAMETER;
   return inlinedFrom(text.slice(0, start) + inlined + text.slice(end), start);
 }

@@ -12,7 +12,7 @@ import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
 import { bareName, hasInvalidParameter, parseLambda, substituteNames, type Binding, type Lambda } from "../nameBinding";
 import { CALLED_VALUE, DEFERRED_CALL, HELD_VALUE, isCellReferenceName, isValidName, OMITTED_ARGUMENT } from "../boundNames";
-import { acceptsArgumentCount, exceedsLambdaArguments, isOmittedText, isValidParameter, LAMBDA_MOST_ARGUMENTS } from "../lambdaParameters";
+import { acceptsArgumentCount, exceedsLambdaParameters, isOmittedText, isValidParameter } from "../lambdaParameters";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
 import {
@@ -151,9 +151,14 @@ const letHandler: FunctionHandler = (args, context) => {
 };
 
 // A LAMBDA that is not called has no value to show (Excel's #CALC!), even with a parameter written as a cell
-// reference, as Excel's recordings show (`=LAMBDA(B1,x)`). Any other parameter that is not a valid name is #NAME?.
+// reference, as Excel's recordings show (`=LAMBDA(B1,x)`). Any other parameter that is not a valid name is #NAME?,
+// and more parameters than a LAMBDA takes #VALUE!, as Excel documents, whatever they are named.
 const isUncalledParameter = (written: string): boolean => isValidParameter(written) || isCellReferenceName(written.trim());
-const lambdaHandler: FunctionHandler = (args) => (args.slice(0, -1).every(isUncalledParameter) ? CALC_ERROR : NAME_ERROR);
+const lambdaHandler: FunctionHandler = (args) => {
+  const parameters = args.slice(0, -1);
+  if (exceedsLambdaParameters(parameters.length)) return VALUE_ERROR;
+  return parameters.every(isUncalledParameter) ? CALC_ERROR : NAME_ERROR;
+};
 
 /** An array argument whose elements a LAMBDA is given: each element's text, by row and column. */
 interface ElementSource {
@@ -218,23 +223,14 @@ function functionName(text: string): string | null {
   return name !== null && FUNCTION_NAME.test(name) && functionRegistry.hasFunction(name) ? name : null;
 }
 
-/** What a LAMBDA with more parameters than LAMBDA takes answers wherever it is read as a model or a callee: the
- *  count error it answers written alone (the evaluator reports it), else #VALUE!. */
-export function overLimitLambda(written: string, context: FunctionContext): SpreadsheetError {
-  const answer = context.evaluateFormula(written);
-  return isSpreadsheetErrorValue(answer) ? answer : VALUE_ERROR;
-}
-
 /** What a function argument is, given `parameterCount` values: a LAMBDA of that many parameters, or the name
  *  of a function that takes that many (Excel's eta-reduced LAMBDA, `SUM`). #NAME? for a LAMBDA with a
- *  parameter that is not a valid name, #VALUE! when it is neither. A LAMBDA with more parameters than LAMBDA
- *  takes is read uncalled, so it answers the count error it answers written alone. */
+ *  parameter that is not a valid name, #VALUE! when it is neither. */
 function functionArgument(arg: string, parameterCount: number, context: FunctionContext, read = settledValueOf): Callee | SpreadsheetError {
   // A LAMBDA handed in as a parameter's argument comes bracketed.
   const written = stripOuterParens(arg);
   if (hasInvalidParameter(written)) return NAME_ERROR;
   const lambda = parseLambda(written);
-  if (lambda && exceedsLambdaArguments(lambda.params)) return overLimitLambda(written, context);
   if (lambda) return acceptsArgumentCount(lambda.params, parameterCount) ? (texts) => read(lambdaBody(lambda, texts), context) : VALUE_ERROR;
   const name = functionName(arg);
   const definition = name === null ? undefined : functionRegistry.get(name);
@@ -414,7 +410,6 @@ const LET_LAMBDA_FUNCTIONS = [
     name: "LAMBDA",
     handler: lambdaHandler,
     minArgs: 1,
-    maxArgs: LAMBDA_MOST_ARGUMENTS,
     description:
       "A calculation over named parameters, LAMBDA(param1, [optional], …, calculation), called with arguments (LAMBDA(x, x*2)(3)) or given to MAP, BYROW, BYCOL or REDUCE",
     examples: ["LAMBDA(x, x * 2)(3)", "MAP(A2:A9, LAMBDA(x, x * 2))"],

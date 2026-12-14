@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: a LAMBDA with more than 253 parameters is `#VALUE!` wherever it is written, as Excel documents. Before, it was `#ERROR!` written alone but answered when called in place, through a name, by MAP and the other helpers, or by DERIV.TEXT ([#21](https://github.com/receptron/agentcalc/issues/21)).
 - New: `STRUVE`, the Struve functions H_v and L_v of a real order (|v| ≤ 250), as scipy's `special.struve` and `modstruve`, with mpmath's values where scipy is loose. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#83](https://github.com/receptron/agentcalc/issues/83)).
 - New: `INTEG.TEXT`, an antiderivative of a LAMBDA as formula text by a table of rules (polynomials, partial fractions, powers and exponentials of a linear term, EXP, SIN, COS, SINH, COSH and SQRT of a linear term, and a polynomial times EXP, SIN, COS, SINH or COSH by parts), checked against sympy's `integrate`; `#N/A` where the rules do not apply. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#symbolic-derivative-antiderivative-and-taylor-coefficients) ([#81](https://github.com/receptron/agentcalc/issues/81)).
 - New: `NSUM`, `NPRODUCT` and `INVLAPLACE`: infinite sums and products of a LAMBDA by convergence acceleration, as mpmath's `nsum` and `nprod`, and a numeric inverse Laplace transform by the Gaver–Stehfest method ([#80](https://github.com/receptron/agentcalc/issues/80)).
