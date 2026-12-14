@@ -6,7 +6,7 @@
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NA_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { firstErrorCell } from "./completeRows";
 import { labelCodes, longData } from "./long-data-math";
 import { matrixArg } from "./matrix";
@@ -29,7 +29,7 @@ const MATRIX_ARGS = [0, 1, 2];
 /** The matrices of the first three arguments: points, centre and covariance (or shape); an error cell in
  *  any of them is the answer before any is read as numbers. */
 function matricesArg(args: string[], context: FunctionContext): Read<Matrix[]> {
-  const failed = MATRIX_ARGS.map((index) => firstErrorCell(cellGrid(args, context, index))).find((error) => error !== undefined);
+  const failed = MATRIX_ARGS.reduce<SpreadsheetError | undefined>((found, index) => found ?? firstErrorCell(cellGrid(args, context, index)), undefined);
   return failed ?? allRead(MATRIX_ARGS.map((index) => matrixArg(args, context, index)));
 }
 

@@ -6,6 +6,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { symmetricEigen } from "./eigen-math";
 import { cholesky } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 
@@ -75,23 +76,31 @@ function logSumOfSquares(z: readonly number[]): number {
   return 2 * Math.log(largest) + Math.log(z.reduce((total, value) => total + (value / largest) ** 2, 0));
 }
 
-/** scipy's cut-off for a singular covariance (_eigvalsh_to_eps): 10⁶·ε of the largest scale. */
+/** scipy's cut-off for a singular covariance (_eigvalsh_to_eps): 10⁶·ε of the largest eigenvalue. */
 const SINGULAR_SHARE = 1e6 * Number.EPSILON;
 
-/** Whether a pivot is too small to tell from rounding: its square at or below scipy's share of the largest
- *  diagonal entry. A pivot's square is at least the smallest eigenvalue and the diagonal at most the largest,
- *  so every matrix refused here scipy refuses too. */
-function roundedPivot(matrix: Matrix, lower: Matrix): boolean {
-  const largest = matrix.reduce((most, row, i) => Math.max(most, row[i] ?? 0), 0);
-  return lower.some((row, i) => (row[i] ?? 0) ** 2 <= SINGULAR_SHARE * largest);
+/** Whether scipy would call the matrix singular: an eigenvalue at or below its share of the largest. */
+function singular(matrix: Matrix): boolean {
+  const eigen = symmetricEigen(matrix);
+  if (isSpreadsheetErrorValue(eigen)) return true;
+  const largest = eigen.values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  return eigen.values.some((value) => value <= SINGULAR_SHARE * largest);
 }
 
-/** The matrix's log-determinant and quadratic form, or MCHOLESKY's refusal (#VALUE! not symmetric,
- *  #NUM! not positive definite, or positive only by rounding). */
-export function definite(matrix: Matrix): Read<DefiniteMatrix> {
+/** The matrix with each entry divided by the roots of its two diagonal entries: a covariance's correlations,
+ *  so that a rank test on it does not depend on the units or offsets of the columns. */
+function correlations(matrix: Matrix): Matrix {
+  const roots = matrix.map((row, i) => Math.sqrt(row[i] ?? 0));
+  return matrix.map((row, i) => row.map((value, j) => value / ((roots[i] ?? 1) * (roots[j] ?? 1))));
+}
+
+/** The matrix's log-determinant and quadratic form, or MCHOLESKY's refusal (#VALUE! not symmetric, #NUM! not
+ *  positive definite), or #NUM! singular to scipy's tolerance: of the matrix itself, or with perColumn of its
+ *  correlations, for a covariance whose columns were scaled apart. */
+export function definite(matrix: Matrix, perColumn = false): Read<DefiniteMatrix> {
   const lower = cholesky(matrix);
   if (isSpreadsheetErrorValue(lower)) return lower;
-  if (roundedPivot(matrix, lower)) return NUM_ERROR;
+  if (singular(perColumn ? correlations(matrix) : matrix)) return NUM_ERROR;
   const logDeterminant = 2 * lower.reduce((total, row, i) => total + Math.log(row[i] ?? 1), 0);
   const quadratic = (x: readonly number[]): number => forwardSolve(lower, x).reduce((total, value) => total + value * value, 0);
   const logQuadratic = (x: readonly number[]): number => {

@@ -242,9 +242,30 @@ describe("the multivariate functions on dependent columns, error cells and many 
       [0, 1, 1],
     ];
     assert.equal(normalDensities([[0, 0, 0]], [0, 0, 0], dependent), NUM_ERROR);
+    const amplified = [
+      [2, 2, 0],
+      [2, 2 + 2 ** -28, 2 ** -14],
+      [0, 2 ** -14, 1],
+    ];
+    assert.equal(normalDensities([[0, 0, 0]], [0, 0, 0], amplified), NUM_ERROR);
+  });
+  it("does not refuse a sample for the offset of a column", () => {
+    const cross = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+      [0, 0],
+    ];
+    const shifted = cross.map(([first = 0, second = 0]) => [first + 1e6, second]);
+    const t2 = (test: ReturnType<typeof hotellingOneSample>): number => (isSpreadsheetErrorValue(test) ? Number.NaN : test.t2);
+    assert.ok(closeToPandas(t2(hotellingOneSample(shifted, [1e6, 0])), t2(hotellingOneSample(cross, [0, 0]))), "hotelling");
+    const box = boxM([cross, shifted]);
+    assert.ok(!isSpreadsheetErrorValue(box) && Math.abs(box.chisq) < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
   });
   it("answers an error cell in any matrix before a text one", () => {
     assert.deepEqual(spilledBeside("=MVNORM.DIST(E1,F1,1)", [[0, 0, 0, 0, "x", "=NA()"]]), [["#N/A"]]);
+    assert.deepEqual(spilledBeside("=MVNORM.DIST(F1,1/0,1)", [[0, 0, 0, 0, "x", "=NA()"]]), [["#N/A"]]);
   });
   it("answers #DIV/0! for more variables than observations, and Box's M over many groups", () => {
     const wide = [0, 1].map((row) => Array.from({ length: 4096 }, (_value, col) => row + col));

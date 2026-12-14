@@ -37,7 +37,7 @@ const noDegreesLeft = (n: number, variables: readonly (readonly number[])[]): bo
 /** T² = diffᵀ·A⁻¹·diff, then F = T²·(n − k)/(k(n − 1)) on k and n − k degrees of freedom. */
 function hotellingFrom(diff: readonly number[], spread: Matrix, n: number): Read<HotellingTest> {
   const k = diff.length;
-  const factor = definite(spread);
+  const factor = definite(spread, true);
   if (isSpreadsheetErrorValue(factor)) return factor;
   const t2 = factor.quadratic(diff);
   const f = t2 * ((n - k) / (k * (n - 1)));
@@ -106,7 +106,7 @@ interface ScaledCovariance {
 
 /** ln det of a scaled covariance: its matrix's, plus 2·Σ ln s. */
 function logDeterminantOf({ matrix, scales }: ScaledCovariance): Read<number> {
-  const factor = definite(matrix);
+  const factor = definite(matrix, true);
   return isSpreadsheetErrorValue(factor) ? factor : factor.logDeterminant + 2 * scales.reduce((sum, scale) => sum + Math.log(scale), 0);
 }
 
@@ -181,7 +181,7 @@ export function mauchly(rows: readonly number[][]): Read<ChiSquareTest> {
   );
   if (isSpreadsheetErrorValue(projected)) return projected;
   const m = sampleCovariance(projected);
-  const factor = definite(m);
+  const factor = definite(m, true);
   if (isSpreadsheetErrorValue(factor)) return factor;
   const traceOverD = m.reduce((sum, row, i) => sum + (row[i] ?? 0), 0) / d;
   const logW = factor.logDeterminant - d * Math.log(traceOverD);
