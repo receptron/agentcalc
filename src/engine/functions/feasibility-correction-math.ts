@@ -1,7 +1,7 @@
 /**
  * One correction of a point phase 1 found: phase 1 meets every row only to one shared excess t, so a row whose figures
  * are far smaller than another's is met only to the larger row's rounding. The correction moves x by the least-squares
- * step that zeroes the excess of every row x holds (each equality, and each inequality x is on or past), then clips x
+ * step that zeroes the excess of every row x holds (each equality, and each inequality x is past), then clips x
  * into its bounds. The caller keeps it only if it meets every row. Pure.
  */
 
@@ -18,11 +18,11 @@ interface HeldRow {
   excess: number;
 }
 
-/** Each equality, and each inequality x meets with equality or misses, with its excess at x. */
+/** Each equality, and each inequality x misses, with its excess at x: an inequality x meets with equality may go slack. */
 function heldRows(rows: readonly Constraint[], x: readonly number[]): HeldRow[] {
   return rows.flatMap((row) => {
     const excess = dot(row.normal, x) - row.rhs;
-    return row.equality || excess >= 0 ? [{ normal: row.normal, excess }] : [];
+    return row.equality || excess > 0 ? [{ normal: row.normal, excess }] : [];
   });
 }
 

@@ -117,6 +117,10 @@ describe("QUADPROG where rounding meets degeneracy", () => {
     assertClose("=QUADPROG({1,0;0,1},{0,0},,,{1,0;0,1},{1;1E-17})", [1, 1e-17, 0.5]);
   });
 
+  it("let an inequality phase 1 left at equality go slack in the correction", () => {
+    assertClose("=QUADPROG({0,0;0,0},{0,-1},{0,-1},0,{1,0;0,1},{1E17;1})", [1e17, 1, -1]);
+  });
+
   it("read a normal in the span of working normals of very different sizes as dependent", () => {
     assert.deepEqual(spilled("=QUADPROG({0,0,0;0,0,0;0,0,0},{0,0,-1},,,{1,0,0;1,1E-16,0},{0;0})"), [NUM_ERROR.code]);
     assertClose("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,0,-1},,,{1,0,0;1,1E-16,0},{0;0})", [0, 0, 1, -0.5]);
