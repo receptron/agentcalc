@@ -154,6 +154,7 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "(x^1E-16*x - x)*10^14",
       "EXP(0)^x",
       "TRUE^x",
+      "(1 + 1E-14 - (0.1 + 0.2 - 0.3)*180)^x",
       "FALSE^x",
       "(1 + 1/10^20)^x",
     ].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));

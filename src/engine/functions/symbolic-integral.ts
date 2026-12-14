@@ -312,11 +312,34 @@ function powerOfLinear(context: Context, base: Expr, exponent: Expr, n: Fraction
   return raised.denominator === 1n && whole === null ? null : scaled(context, divide(ONE, multiply(raised, slope)), power);
 }
 
-/** A base whose c^u has an antiderivative c^u/(a·LN c): a number read exactly above 0 and not 1, or a lone parameter, name or reference (not TRUE or FALSE). */
+const FLOAT_STEPS: Readonly<Record<string, (a: number, b: number) => number>> = {
+  "+": (a, b) => a + b,
+  "-": (a, b) => a - b,
+  "*": (a, b) => a * b,
+  "/": (a, b) => a / b,
+  "^": (a, b) => a ** b,
+};
+
+/** A node written from numbers alone, evaluated in floating point as the engine does; null for anything else. */
+function floatOf(node: Expr): number | null {
+  if (node.kind === "number") return node.value;
+  if (node.kind === "negate") return outsideNumber(floatOf(node.operand), (value) => -value);
+  if (node.kind !== "arithmetic") return null;
+  const [left, right, step] = [floatOf(node.left), floatOf(node.right), FLOAT_STEPS[node.operator]];
+  return left === null || right === null || step === undefined ? null : step(left, right);
+}
+
+const outsideNumber = (value: number | null, combine: (value: number) => number): number | null => (value === null ? null : combine(value));
+
+/**
+ * A base whose c^u has an antiderivative c^u/(a·LN c): a number above 0 and not 1 both exactly and as the engine
+ * evaluates it (so LN c is no 0), or a lone parameter, name or reference (not TRUE or FALSE).
+ */
 function isExponentialBase(context: Context, base: Expr): boolean {
   if (context.mentions(base)) return false;
   const exact = exactConstant(context, base);
-  if (exact !== null) return exact.numerator > 0n && exact.numerator !== exact.denominator;
+  const evaluated = floatOf(base);
+  if (exact !== null) return exact.numerator > 0n && exact.numerator !== exact.denominator && evaluated !== null && evaluated > 0 && evaluated !== 1;
   return base.kind === "variable" || (base.kind === "constant" && !/^(TRUE|FALSE)$/i.test(base.text));
 }
 
