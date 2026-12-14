@@ -368,9 +368,10 @@ function iccRoundingReach(squares: MeanSquares): (type: IccType) => number {
   return (type) => nudged.reduce((reach, each) => reach + Math.abs(each[type] - base[type]), 0);
 }
 
-/** Whether a shifted table's ICC agrees with the table's: within SHIFT_TOLERANCE, or the reach of rounding. */
+/** Whether a shifted table's ICC agrees with the table's: within SHIFT_TOLERANCE, or the reach of rounding. An ICC
+ *  whose denominator is 0, or comes to 0 within rounding (an unbounded reach), has no value for a shift to keep. */
 const shiftAgrees = (before: number, after: number, reach: number): boolean =>
-  Math.abs(before - after) < Math.max(SHIFT_TOLERANCE, reach) || Number.isNaN(before);
+  !Number.isFinite(before) || !Number.isFinite(reach) || Math.abs(before - after) < Math.max(SHIFT_TOLERANCE, reach);
 
 describe(`generated properties (RELIABILITY_SEED=${SEED})`, () => {
   it("Cronbach's alpha and every ICC do not change when the whole table is shifted, and ICC3 and ICC3k (consistency) do not change when each rater is shifted apart", () => {
