@@ -11,7 +11,7 @@ import { identity, type Matrix } from "./matrix-math";
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
-import { differencedJacobian } from "./vector-difference-math";
+import { differenceError, differencedJacobian } from "./vector-difference-math";
 
 const MAX_ITERATIONS = 200;
 // Converged once the step is this share of max(1, ‖x‖∞). The step's first-order change in f is no test: it can cancel
@@ -23,6 +23,8 @@ const STALLED_STEP_TOLERANCE = 1e-6;
 // The line search compares penalties rounded to a few units in f's last place: a decrease below this share of |f|
 // is one it cannot see.
 const ROUNDING_RESOLUTION = 16 * Number.EPSILON;
+// The rounding-error estimate takes each unit at its worst once; the evaluation of f can stack a few.
+const DIFFERENCE_ERROR_MARGIN = 4;
 // A constraint is met when its violation is within this share of max(1, ‖x‖∞, the largest right-hand side).
 const FEASIBILITY_TOLERANCE = 1e-9;
 // The relaxed subproblem leaving δ this close to 1 makes no progress toward the constraints: they cannot be met.
@@ -253,7 +255,8 @@ type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 function advance(search: Search, state: State): Outcome {
   const { at } = state;
   const step = subproblemStep({ hessian: symmetric(state.hessian), gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
-  if (isSpreadsheetErrorValue(step)) return NUM_ERROR;
+  // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.
+  if (isSpreadsheetErrorValue(step)) return state.fresh ? NUM_ERROR : { next: { ...state, hessian: identity(at.x.length), fresh: true } };
   const feasible = isFeasible(search.problem, at);
   if (!feasible && step.relaxation >= 1 - RELAXATION_STUCK) return restored(search, state) ?? NA_ERROR;
   if (isConverged(state, step, feasible)) return { done: true };
@@ -277,12 +280,17 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
   return { next: { at: next, hessian: learns ? updatedHessian(state.hessian, s, y) : state.hessian, penalties, fresh: false } };
 }
 
+/** With B the identity, d is the gradient projected onto what the rows allow; no longer than the gradient's own
+ *  rounding error, it is that error, and x is stationary as far as differences can tell. */
+const withinDifferenceError = (at: Iterate, step: Step): boolean =>
+  norm(step.d) <= DIFFERENCE_ERROR_MARGIN * norm(differenceError(at.x, at.gradient, at.value));
+
 /** No step lowers the penalty: a short enough step at a feasible point is converged, the learned B's step included
  *  (the identity's can overshoot a steep curvature), and so is an identity step along which the measured curvature
  *  leaves no decrease f's rounding would show; else start B afresh once, and after that restore an infeasible point. */
 function stalled(search: Search, state: State, step: Step, feasible: boolean, missed: Missed): Outcome {
   const short = largest(step.d) <= STALLED_STEP_TOLERANCE * Math.max(1, largest(state.at.x));
-  if (feasible && (short || (state.fresh && unmeasurable(missed, state.at.value)))) return { done: true };
+  if (feasible && (short || (state.fresh && (unmeasurable(missed, state.at.value) || withinDifferenceError(state.at, step))))) return { done: true };
   if (!state.fresh) return { next: { ...state, hessian: identity(state.at.x.length), fresh: true } };
   return feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
 }

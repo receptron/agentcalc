@@ -17,7 +17,7 @@ import { solveQuadraticProgram } from "../../src/engine/functions/quadratic-prog
 import { constrainedMinimum, type ConstraintSet } from "../../src/engine/functions/slsqp-math.ts";
 import { subproblemStep, type SubproblemInput } from "../../src/engine/functions/slsqp-subproblem-math.ts";
 import { restorationStep } from "../../src/engine/functions/slsqp-restoration-math.ts";
-import { differencedJacobian } from "../../src/engine/functions/vector-difference-math.ts";
+import { differenceError, differencedJacobian } from "../../src/engine/functions/vector-difference-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 // How far the engine's objective may sit from scipy's tight run, either way, relative to max(1, |f|): rounding only.
@@ -434,6 +434,19 @@ describe("cases the review once found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1E-8*SUMSQ(p-{30,40})),{0,0},,,,{1,1},1)", [-4.5, 5.5], 2 * 1e-8 * 34.5 ** 2);
     const farFromIt = spilled("=MINIMIZE(LAMBDA(p,p^10),30,,,,1,31)");
     assert.ok(farFromIt[0] !== 30, `a search whose halvings never came near x is no proof: ${JSON.stringify(farFromIt)}`);
+  });
+
+  it("starts B afresh where its learned curvature leaves the subproblem no solution", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,0.001*INDEX(p,1)+20000*INDEX(p,2)^2),{0,1},,,,{-1,0},1000)", [-1000, 0], -1);
+  });
+
+  it("stops where the projected gradient is within its own difference error", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,1000000*(INDEX(p,1)+INDEX(p,2)-1)+(INDEX(p,2)-1)^2),{0,1},,,,,,{1,1},1)", [0, 1], 0);
+    const [steep = 0, flat = 0] = differenceError([1, 1], [1e6, 1], 0);
+    assert.ok(steep > 1e5 * flat && flat > 0, JSON.stringify({ steep, flat }));
+    const [offset = 0] = differenceError([0], [0], 1e6);
+    const [unit = 0] = differenceError([0], [0], 0);
+    assert.ok(offset > unit && unit > 0, JSON.stringify({ offset, unit }));
   });
 
   it("evaluates nothing on a budget too small to start", () => {

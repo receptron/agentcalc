@@ -88,6 +88,15 @@ function nearOrBoth(value: number[], near: Sample, far: () => Sample): Read<numb
   return oneSidedDifference(value, near, isSpreadsheetErrorValue(farther.values) ? near : farther);
 }
 
+/** How far each central-difference partial of a scalar f can be from the true one by rounding alone: the sample
+ *  x ± h rounds by a unit in x's last place, which the slope carries into f, and f itself rounds; both over the step. */
+export function differenceError(x: number[], gradient: number[], value: number): number[] {
+  return x.map((at, k) => {
+    const units = Number.EPSILON * (Math.abs(gradient[k] ?? 0) * Math.max(1, Math.abs(at)) + Math.max(1, Math.abs(value)));
+    return units / (DIFFERENCE_STEP * Math.max(1, Math.abs(at)));
+  });
+}
+
 /** ∂fᵢ/∂xₖ as rows i and columns k; f's error at a step, or #NUM! for a value there that is not finite. */
 export function differencedJacobian(f: VectorValues, x: number[], value: number[], box: VariableBound[]): Read<Matrix> {
   const columns = readAll(x.map((_, index) => column(f, x, value, index, box[index] ?? { lower: -Infinity, upper: Infinity })));
