@@ -10,9 +10,6 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { dot, times, transposed } from "./quadraticProgramGenerator.ts";
 
 export const SLACK = 1e-9;
-// A row the search holds may sit off it by the drift its moves carried, far above SLACK of its terms; counting a slack
-// row as active only loosens the check, while missing a held one fails a right answer.
-const ACTIVE_SLACK = 1e-6;
 // The documented slack resolution: a row slack by less than this share × its coefficient ratio of its terms may be read as active.
 const RESOLUTION_SHARE = 1e-10;
 // An answer reached through several moves is exact to a few ε of each entry; an entry expected 0 must be 0.
@@ -96,73 +93,38 @@ function coefficientRatio(row: readonly number[]): number {
   return sizes.length === 0 ? 1 : Math.max(...sizes) / Math.min(...sizes);
 }
 
-const slackOf = ({ row, rhs }: HeldRow, x: readonly number[]): number => Math.abs(rhs - dot(row, x));
-
-/** Whether the row is met within the documented resolution: RESOLUTION_SHARE × its coefficient ratio of its terms. */
-const isWithinResolution = (held: HeldRow, x: readonly number[]): boolean =>
-  slackOf(held, x) <= rowSlack(held.row, held.rhs, x, RESOLUTION_SHARE * coefficientRatio(held.row));
-
-/** The objective terms (|x_k| × gradient entry k's terms) over the variables the row touches: moving along the row
- *  changes only those, so a variable outside it, fixed or not, does not loosen the row's check. */
-const rowObjectiveTerms = (row: readonly number[], frame: KktFrame): number =>
-  row.reduce((sum, value, k) => (value === 0 ? sum : sum + (frame.terms[k] ?? 0) * Math.abs(frame.x[k] ?? 0)), 0);
-
-/** Complementary slackness: each row counted active is within the documented resolution, or its weight × slack, the
- *  objective it could hide, is within SLACK of the objective terms of the variables it touches. Without this a slack
- *  row with a large weight certifies a point far off. */
-function isComplementary(held: readonly HeldRow[], lambda: readonly number[], frame: KktFrame): boolean {
-  return held.every((row, at) => isWithinResolution(row, frame.x) || (lambda[at] ?? 0) * slackOf(row, frame.x) <= SLACK * rowObjectiveTerms(row.row, frame));
-}
-
-/** The point and the active sides the KKT conditions are read against. */
-interface KktFrame {
-  x: readonly number[];
-  gradient: number[];
-  terms: number[];
-  fixedNormals: number[][];
-}
-
-/** The weights NNLS fits for −gradient over the held rows then the fixed normals, and whether they certify x. */
-function fitsWith(frame: KktFrame, held: readonly HeldRow[]): { certified: boolean; normals: number[][]; weights: unknown } {
-  const normals = [...held.map(({ row }) => [...row]), ...frame.fixedNormals];
-  const zeros = normals.map(() => 0);
-  const fit =
-    normals.length === 0
-      ? { x: [] }
-      : boundedLeastSquares(
-          transposed(normals, frame.x.length),
-          frame.gradient,
-          zeros,
-          normals.map(() => Infinity),
-        );
-  if (isSpreadsheetErrorValue(fit)) return { certified: false, normals, weights: fit };
-  const certified = isCombination(normals, fit.x, frame.gradient, frame.terms) && isComplementary(held, fit.x, frame);
-  return { certified, normals, weights: fit.x };
-}
+/** Whether the row is met within the documented resolution, RESOLUTION_SHARE × its coefficient ratio of its terms:
+ *  the slack an answer may leave on a row it holds. A row slack by more is not active, so it takes no weight. */
+const isWithinResolution = ({ row, rhs }: HeldRow, x: readonly number[]): boolean =>
+  Math.abs(rhs - dot(row, x)) <= rowSlack(row, rhs, x, RESOLUTION_SHARE * coefficientRatio(row));
 
 /** The KKT conditions at x: −(Q·x + c) is a combination of the active normals, ≥ 0 on inequalities, by NNLS, each
- *  entry within SLACK of its own terms, with complementary slackness. The rows within the documented resolution are
- *  tried first, so a slack row never takes a share of a weight; then every row within ACTIVE_SLACK of its own terms,
- *  for one the search holds with more drift. A box side is active within `boxSlack` of x (0: x equals it). */
+ *  entry within SLACK of its own terms. A row is active within the documented resolution, so complementary slackness
+ *  holds by construction; a box side within `boxSlack` of x (0: x equals it). */
 export function checkStationary(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack: BoxSlack = 0): void {
   const n = x.length;
-  const isActive = (row: readonly number[], rhs: number): boolean => Math.abs(dot(row, x) - rhs) <= rowSlack(row, rhs, x, ACTIVE_SLACK);
   const heldRows = problem.inequalities.coefficients
     .map((row, at) => ({ row, rhs: problem.inequalities.rhs[at] ?? 0 }))
-    .filter(({ row, rhs }) => isActive(row, rhs));
+    .filter((row) => isWithinResolution(row, x));
   const unit = (at: number, sign: number): number[] => Array.from({ length: n }, (_, j) => (j === at ? sign : 0));
   const held = (at: number, side: number): boolean => Math.abs((x[at] ?? 0) - side) <= slackAt(boxSlack, at);
   const boxNormals = problem.bounds.flatMap((bound, at) => [...(held(at, bound.lower) ? [unit(at, -1)] : []), ...(held(at, bound.upper) ? [unit(at, 1)] : [])]);
   const signed = problem.equalities.coefficients.flatMap((row) => [row, row.map((value) => -value)]);
+  const normals = [...heldRows.map(({ row }) => [...row]), ...boxNormals, ...signed];
   const gradient = times(problem.q, x).map((value, at) => -(value + (problem.c[at] ?? 0)));
-  const frame: KktFrame = { x, gradient, terms: gradientTerms(problem, x), fixedNormals: [...boxNormals, ...signed] };
-  const resolved = fitsWith(
-    frame,
-    heldRows.filter((row) => isWithinResolution(row, x)),
-  );
-  const outcome = resolved.certified ? resolved : fitsWith(frame, heldRows);
+  const fit =
+    normals.length === 0
+      ? { x: [] }
+      : boundedLeastSquares(
+          transposed(normals, n),
+          gradient,
+          normals.map(() => 0),
+          normals.map(() => Infinity),
+        );
+  const stationary = !isSpreadsheetErrorValue(fit) && isCombination(normals, fit.x, gradient, gradientTerms(problem, x));
+  const weights = isSpreadsheetErrorValue(fit) ? fit : fit.x;
   assert.ok(
-    outcome.certified,
-    `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(outcome.normals)}, λ ${JSON.stringify(outcome.weights)}`,
+    stationary,
+    `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(normals)}, λ ${JSON.stringify(weights)}`,
   );
 }

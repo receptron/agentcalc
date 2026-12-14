@@ -310,6 +310,14 @@ describe("the feasibility and KKT checks hold a row of small figures to its own 
     assert.ok(!isSpreadsheetErrorValue(answer));
     checkStationary(padded, answer.x, "QUADPROG's answer");
     assert.throws(() => checkStationary(padded, [1, 1, fixedAt], "x = [1, 1, 32768], objective −1 against −2 on the free part"));
+    const inRow: QuadraticProgramSpec = {
+      ...padded,
+      inequalities: { coefficients: [[1, 1.03125, 1]], rhs: [fixedAt + 2.0625] },
+    };
+    const inRowAnswer = solveQuadraticProgram(inRow);
+    assert.ok(!isSpreadsheetErrorValue(inRowAnswer));
+    checkStationary(inRow, inRowAnswer.x, "QUADPROG's answer, the fixed variable in the row");
+    assert.throws(() => checkStationary(inRow, [1, 1, fixedAt], "x = [1, 1, 32768], the fixed variable in the slack row"));
   });
 
   it("certify an optimum held by one row beside a redundant row with slack, without splitting the weight", () => {
