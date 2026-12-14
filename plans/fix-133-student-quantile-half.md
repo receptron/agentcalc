@@ -33,8 +33,12 @@ shrinks as p moves away. T.INV, T.INV.2T and every caller of `studentQuantile` /
 - Not taken: accepting a Newton step of zero once t has become a bracket end. It moved the tail-route answers at the
   last digits in both directions against mpmath, and in the middle it did not lower the worst error, which comes from
   the mass itself.
-- Out of scope: the remaining few tens of ulps in the middle. The incomplete beta forms the mass as e^(½ ln x + …),
-  and for t near 1e-16 ln x is far below 0, so its rounding becomes a relative error.
+- Out of scope: the remaining few tens of ulps in the middle from ν near 0.1 up. The incomplete beta forms the mass
+  as e^(½ ln x + …), and for t near 1e-16 ln x is far below 0, so its rounding becomes a relative error.
+- Out of scope: a fractional ν well below 1. There the incomplete beta at the small shape ν/2 cancels for the tail and
+  the mass alike, so main and this change are both accurate only to a few parts in 1e13 down to 1e10 (#152).
+- Out of scope: a root above 2^1023, which only a ν far below 1 reaches. The bracket's doubling stops there, as on
+  main (#151).
 - Out of scope: the mass at a t far below the quantile's reach. It goes to 0 a subnormal step early, and at t near
   the largest double the large-ν route meets `erf` returning NaN for some x above half the largest double (#150).
 - Out of scope: other quantiles with a median of 0. Cauchy, Laplace and logistic are closed forms; the normal is #127.

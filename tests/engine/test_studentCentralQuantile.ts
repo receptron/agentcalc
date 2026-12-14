@@ -12,8 +12,9 @@ import { studentDensity, studentQuantile } from "../../src/engine/functions/dist
 import { erf } from "../../src/engine/functions/engineering-math.ts";
 import { LARGE_DF, studentCentralMass } from "../../src/engine/functions/student-central-mass-math.ts";
 
-// The root inherits the mass's own error. The incomplete beta forms it as e^(½ ln x + …), and near t = 1e-16
-// ln x is below −70, whose rounding e^y carries as a relative error of several tens of ulps.
+// The root inherits the mass's own error. The incomplete beta forms it as e^(½ ln x + …), and near t = 1e-16 ln x
+// is below −70, whose rounding e^y carries as a relative error of several tens of ulps. Generated ν start near ½:
+// below that the beta's small shape ν/2 costs far more digits, in the tail and the mass alike (#152).
 const QUANTILE_TOLERANCE = 2e-14;
 // e^y carries y's absolute error as a relative one, so a mass reached through a logarithm far below 0
 // may be off by a few ulps of that logarithm.
