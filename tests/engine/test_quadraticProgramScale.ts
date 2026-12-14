@@ -5,30 +5,12 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { spilledBeside } from "./formulaAnswers.ts";
 import { activeSetSearch } from "../../src/engine/functions/active-set-math.ts";
 import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue } from "../../src/engine/types.ts";
-import { checkFeasible, checkStationary, scaleOf, SLACK } from "./quadraticProgramChecks.ts";
+import { assertClose, checkFeasible, checkStationary, CLOSE_SHARE, scaleOf, SLACK, spilled } from "./quadraticProgramChecks.ts";
 import { generatedProblem } from "./quadraticProgramGenerator.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
-
-const spilled = (formula: string): CellValue[] => spilledBeside(formula, [[""]]).flat();
-
-// An answer reached through several moves is exact to a few ε of each entry; an entry expected 0 must be 0.
-const CLOSE_SHARE = 64 * Number.EPSILON;
-
-/** The formula spills numbers each within CLOSE_SHARE of its own expected entry, the objective included. */
-function assertClose(formula: string, expected: readonly number[]): void {
-  const actual = spilled(formula);
-  const isNear = (value: CellValue, at: number): boolean => {
-    const target = expected[at] ?? 0;
-    return typeof value === "number" && Math.abs(value - target) <= CLOSE_SHARE * Math.abs(target);
-  };
-  const close = actual.length === expected.length && actual.every(isNear);
-  assert.ok(close, `${formula}: ${JSON.stringify(actual)} vs ${JSON.stringify(expected)}`);
-}
 
 describe("QUADPROG with rows and gradients of very different sizes", () => {
   it("follow a small pull along a row whose other coefficient is huge", () => {
@@ -127,6 +109,10 @@ describe("QUADPROG where rounding meets degeneracy", () => {
     assert.ok(typeof objective === "number" && Math.abs(objective + 0.501) <= CLOSE_SHARE * 0.501, JSON.stringify(answer));
   });
 
+  it("hold a variable the correction carries past its bound there, so the others take up the excess", () => {
+    assertClose("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,0,0},,,{1,1,2;0,1,1},{1;0},{0,1})", [1, 0, 0, 0.5]);
+  });
+
   it("let an inequality phase 1 left at equality go slack in the correction", () => {
     assertClose("=QUADPROG({0,0;0,0},{0,-1},{0,-1},0,{1,0;0,1},{1E17;1})", [1e17, 1, -1]);
   });
@@ -142,6 +128,26 @@ describe("QUADPROG where rounding meets degeneracy", () => {
 
   it("answer a long table of rows without exhausting the stack", () => {
     assert.deepEqual(spilled("=QUADPROG(1,0,SEQUENCE(150000),SEQUENCE(150000))"), [0, 0]);
+  });
+});
+
+describe("the feasibility and KKT checks hold a row of small figures to its own size", () => {
+  const tinyRow: QuadraticProgramSpec = {
+    q: [[0]],
+    c: [-1],
+    inequalities: { coefficients: [[1e-10]], rhs: [1e-10] },
+    equalities: { coefficients: [], rhs: [] },
+    bounds: [{ lower: 0, upper: 2 }],
+  };
+
+  it("pass the optimum", () => {
+    checkFeasible(tinyRow, [1], "x = 1");
+    checkStationary(tinyRow, [1], scaleOf(tinyRow, [1]), "x = 1");
+  });
+
+  it("reject a point past the row and a point with the row slack", () => {
+    assert.throws(() => checkFeasible(tinyRow, [2], "x = 2"));
+    assert.throws(() => checkStationary(tinyRow, [0], scaleOf(tinyRow, [0]), "x = 0"));
   });
 });
 
@@ -202,7 +208,7 @@ describe(`QUADPROG over rescaled generated programs (seed ${SEED}, rerun with QU
       assert.ok(gap <= RESCALED_SHARE * magnitude(problem, point), `${context}: ${answer.fun / objectiveFactor} vs ${original.fun}`);
       const x = answer.x.map((value, j) => value * (variableScales[j] ?? 1));
       const scale = scaleOf(problem, [...x, ...point]);
-      checkFeasible(problem, x, scale, context, SLACK * scale);
+      checkFeasible(problem, x, context, SLACK * scale);
       checkStationary(problem, x, scale, context, SLACK * scale);
     }));
 });
