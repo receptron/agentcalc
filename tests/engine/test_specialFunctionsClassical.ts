@@ -352,11 +352,13 @@ describe("the spherical Bessel functions where x is far past n(n + 1) (mpmath 1.
 });
 
 describe("a phase reduced by whole turns of 2π (mpmath 1.3.0)", () => {
-  it("stays within [−π, π] where the quotient passes 2^53", () => {
+  it("stays within [−π, π] where the quotient passes 2^53, and is NaN from 2^100 where 2π's three doubles run out", () => {
     assert.equal(ddReduceTwoPi(ddOf(1e18)).hi, -1.4521461422284583);
     assert.equal(ddReduceTwoPi(ddOf(-1e18)).hi, 1.4521461422284583);
     assert.equal(ddReduceTwoPi(ddOf(1e22)).hi, -1.020177392559087);
     assert.equal(ddReduceTwoPi(ddOf(123.456)).hi, -2.2077061435917265);
+    assert.equal(ddReduceTwoPi(ddOf(1.2e30)).hi, -2.5504441882968605);
+    assert.ok(Number.isNaN(ddReduceTwoPi(ddOf(1e34)).hi));
   });
 });
 

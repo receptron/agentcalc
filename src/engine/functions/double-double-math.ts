@@ -89,8 +89,15 @@ function lessTurns(a: DoubleDouble): DoubleDouble {
   return ddAdd(ddAdd(lessFirst, ddNegate(ddProduct(q, second))), ddOf(-q * third));
 }
 
-/** a less whole turns of 2π: a pair in [−π, π] carrying a's low bits, reduced again where the first pass leaves turns over. */
+// Past this the three doubles of 2π no longer fix a phase to a double's digits (Payne–Hanek reduction would be
+// needed), and below it the first pass leaves under 2^53 turns, so a second pass is exact.
+const REDUCIBLE_BELOW = 2 ** 100;
+const NOT_REDUCIBLE: DoubleDouble = { hi: Number.NaN, lo: Number.NaN };
+
+/** a less whole turns of 2π: a pair in [−π, π] carrying a's low bits, reduced again where the first pass leaves turns
+ *  over; NaN from |a| = 2^100 (about 1.3E30) up. */
 export function ddReduceTwoPi(a: DoubleDouble): DoubleDouble {
+  if (!(Math.abs(a.hi) < REDUCIBLE_BELOW)) return { ...NOT_REDUCIBLE };
   const once = lessTurns(a);
   return Math.abs(once.hi) > Math.PI ? lessTurns(once) : once;
 }
