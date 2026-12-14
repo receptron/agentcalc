@@ -51,7 +51,11 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
     refused and an exact loss never taken. A move that rounding alone made inward is set aside like one that moved out.
   - The search starts as scipy's bvls does: the least squares of all the variables, each held to the box (the
     bound-based start when that solution is not finite). Freeing bounds one at a time from the box's corner can take
-    more moves than any budget linear in the variables.
+    more moves than any budget linear in the variables. The variable freed next is the bound one whose gradient
+    points furthest into the box in the caller's units, as scipy's bvls picks it.
+  - `scaleExponent` (equilibration.ts, shared) now corrects Math.log2 rounding a value just below a power of two up,
+    so the shift brings the largest entry into [1, 2) as it states; the column shifts here depend on that for exact
+    scale invariance.
   - When freeing a variable with the others fails (the free variables' rounding steps outweigh its gain, or their
     minimum-norm solution leads it out of the box), the variable alone is moved to the least residual along its own
     axis, held to the box, if that lowers the exact residual; the free variables are then solved again and kept only

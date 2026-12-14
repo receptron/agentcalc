@@ -161,15 +161,17 @@ function settled(problem: BoxedProblem, start: ActiveSet): ActiveSet | Spreadshe
   return NUM_ERROR;
 }
 
-/** The bound variable whose gradient points furthest into the box, not one in `tried`; −1 when none does. */
+/** The bound variable whose gradient points furthest into the box in the caller's units, as scipy's bvls picks it,
+ *  not one in `tried`; −1 when none does. Compared as log2 of the shifted entry plus its shift, so a gradient past
+ *  the largest number still ranks. */
 function enteringVariable(problem: BoxedProblem, { x, side }: ActiveSet, tried: Set<number>): number {
   const { descent, noise } = gradientOf(problem, x);
   const pull = (column: number): number => {
     const place = side[column];
     const into = place === "lower" ? (descent[column] ?? 0) : place === "upper" ? -(descent[column] ?? 0) : 0;
-    return tried.has(column) || into <= (noise[column] ?? 0) ? 0 : into;
+    return tried.has(column) || into <= (noise[column] ?? 0) ? -Infinity : Math.log2(into) + (problem.columnShifts[column] ?? 0);
   };
-  return side.reduce((best, _, column) => (pull(column) > 0 && pull(column) > pull(best) ? column : best), -1);
+  return side.reduce((best, _, column) => (pull(column) > -Infinity && pull(column) > pull(best) ? column : best), -1);
 }
 
 /** Whether freeing `column` moves it into the box: Lawson and Hanson's test, without which rounding can cycle. */

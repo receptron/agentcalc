@@ -370,16 +370,22 @@ describe("NNLS and LSQ.LINEAR's search", () => {
   it("does not spend its budget on variables set aside, however often a move elsewhere clears them", () => {
     // The first 60 variables point inward, but each move rounds back to where it was; the next 60 move each time.
     const ones = (count: number, value: number): number[] => Array.from({ length: count }, () => value);
-    const fit = boundedLeastSquares(
-      [
-        [...ones(60, 1), ...ones(60, 0), -1.00000000001],
-        [...ones(60, 0), ...ones(60, 1), 0],
-      ],
+    const a = [
+      [...ones(60, 1), ...ones(60, 0), -1.00000000001],
+      [...ones(60, 0), ...ones(60, 1), 0],
+    ];
+    const [b, lower, upper] = [
       [59999999, 60.000000000008],
       [...ones(60, 1e6), ...ones(60, 1), 1],
       [...ones(60, 2e6), ...ones(60, 1.0000000000001), 2],
-    );
+    ];
+    const fit = boundedLeastSquares(a, b, lower, upper);
     assert.ok(!isSpreadsheetErrorValue(fit) && fit.residualNorm < 1e-9, String(isSpreadsheetErrorValue(fit) ? fit.code : fit.residualNorm));
+    // A last variable whose least squares passes the largest number makes the search start from the bounds, so the
+    // 60 moves each clear the 60 variables set aside before them.
+    const cornered = boundedLeastSquares([...a.map((row) => [...row, 0]), [...ones(121, 0), 1e-300]], [...b, 1e10], [...lower, 0], [...upper, 1]);
+    assert.ok(!isSpreadsheetErrorValue(cornered), "the search ends within its budget");
+    assert.deepEqual(cornered.x, [...fit.x, 1]);
   });
 
   it("steps to a bound across a gap past the largest number", () => {
@@ -427,14 +433,18 @@ describe("NNLS and LSQ.LINEAR's search", () => {
       return column % 2 === 0 ? 2 * scale : -2 * scale;
     };
     const a = d.map((_, row) => d.map((__, column) => entry(row, column)));
-    const fit = boundedLeastSquares(
-      a,
-      d.map((value) => 5 * value),
-      d.map((_, at) => (at === 0 ? -Infinity : 2)),
-      d.map((_, at) => (at === 0 ? Infinity : 4)),
-    );
+    const b = d.map((value) => 5 * value);
+    const [lower, upper] = [d.map((_, at) => (at === 0 ? -Infinity : 2)), d.map((_, at) => (at === 0 ? Infinity : 4))];
+    const optimum = [-138547332, ...d.slice(1).map(() => 4)];
+    const fit = boundedLeastSquares(a, b, lower, upper);
     assert.ok(!isSpreadsheetErrorValue(fit), "the search ends within its budget");
-    assert.deepEqual(fit.x, [-138547332, ...d.slice(1).map(() => 4)]);
+    assert.deepEqual(fit.x, optimum);
+    // A last variable whose clipped least squares puts the others back on their lower bounds: picking the steepest
+    // bound in the caller's units, scipy's choice, still frees the large columns first.
+    const extended = [...a.map((row, at) => [...row, b[at] ?? 0]), [...d.map(() => 0), 1]];
+    const cornered = boundedLeastSquares(extended, [...b, 1], [...lower, -Infinity], [...upper, 0]);
+    assert.ok(!isSpreadsheetErrorValue(cornered), "the search ends within its budget");
+    assert.deepEqual(cornered.x, [...optimum, 0]);
   });
 
   it("adds residual entries below the smallest number into a norm that is not", () => {

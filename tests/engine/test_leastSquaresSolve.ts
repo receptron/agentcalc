@@ -90,6 +90,27 @@ describe(`leastSquaresSolution over generated systems (seed ${SEED})`, () => {
     }));
 });
 
+describe("leastSquaresSolution's column shifts", () => {
+  it("answers the same x for a column whose largest entry lies just below a power of two, in any scale", () => {
+    const x = leastSquaresSolution(
+      [
+        [0.9999999999999999, 1],
+        [0, 0],
+      ],
+      [1, 0],
+    );
+    const scaled = leastSquaresSolution(
+      [
+        [7.999999999999999, 1],
+        [0, 0],
+      ],
+      [1, 0],
+    );
+    assert.ok(Array.isArray(x) && Array.isArray(scaled));
+    assert.deepEqual(scaled, [(x[0] ?? 0) / 8, x[1]]);
+  });
+});
+
 describe("leastSquaresSolution's edges", () => {
   it("answers no x for no columns, and 0 for a zero A or a zero y", () => {
     assert.deepEqual(leastSquaresSolution([[]], [1]), []);
