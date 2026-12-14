@@ -13,7 +13,7 @@ import { isCellArray } from "../cellArray";
 import { shapedValueOf } from "./let-lambda";
 import { derivative } from "./symbolic-derivative";
 import { ExactWriter } from "./symbolic-exact-writer";
-import { ExprStore, treeSize, type Expr } from "./symbolic-expression";
+import { childrenOf, ExprStore, treeSize, type Expr } from "./symbolic-expression";
 import { antiderivative } from "./symbolic-integral";
 import { parseBody } from "./symbolic-parse";
 import { expressionText } from "./symbolic-print";
@@ -91,8 +91,16 @@ const derivTextHandler: FunctionHandler = (args, context) => {
   return boundedText(repeatedDerivative(parsed, parameter, order));
 };
 
-// A name given twice leaves the engine binding it to the later argument, so which one to integrate by is unclear.
+// A name given twice leaves the engine binding it to the later argument, so which one to integrate by is unclear;
+// a parameter named like a function called in the body or the answer would shadow that call, so that is #N/A.
 const hasRepeatedParameter = (parameters: string[]): boolean => new Set(parameters.map((name) => name.toUpperCase())).size !== parameters.length;
+
+const callNamesOf = (node: Expr): string[] => [...(node.kind === "call" ? [node.name.toUpperCase()] : []), ...childrenOf(node).flatMap(callNamesOf)];
+
+const shadowsCall = (parameters: string[], nodes: Expr[]): boolean => {
+  const called = new Set(nodes.flatMap(callNamesOf));
+  return parameters.some((name) => called.has(name.toUpperCase()));
+};
 
 // INTEG.TEXT(lambda, [parameter]): an antiderivative as formula text, #N/A where no rule applies.
 const integTextHandler: FunctionHandler = (args, context) => {
@@ -103,7 +111,9 @@ const integTextHandler: FunctionHandler = (args, context) => {
   if (hasRepeatedParameter(parsed.parameters)) return VALUE_ERROR;
   if (isSpreadsheetErrorValue(withinBudget(parsed.body))) return NUM_ERROR;
   const result = antiderivative(new ExactWriter(parsed.store), parsed.body, parameter);
-  return result === null ? NA_ERROR : boundedText(withinBudget(result));
+  const inBudget = result === null ? NA_ERROR : withinBudget(result);
+  if (isSpreadsheetErrorValue(inBudget)) return inBudget;
+  return shadowsCall(parsed.parameters, [parsed.body, inBudget]) ? NA_ERROR : boundedText(inBudget);
 };
 
 /** A constant leaf's number: a reference's or a name's value, TRUE and FALSE as 1 and 0, a blank as 0. */

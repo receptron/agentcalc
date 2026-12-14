@@ -38,20 +38,25 @@ type Arithmetic = Expr & { kind: "arithmetic" };
 type Polynomial = RationalPolynomial;
 type Integrate = (node: Expr) => Expr | null;
 
-/** A node free of x read as one exact fraction, else null. */
+/** q, or null when its numerator or denominator reaches 10^15. */
+const written = (q: Fraction): Fraction | null => (fits(q.numerator) && fits(q.denominator) ? q : null);
+
+/** A node free of x read as one exact fraction below 10^15 in numerator and denominator, else null. */
 function exactConstant(context: Context, node: Expr): Fraction | null {
   const ratio = context.read(node);
   const [top = fraction(0n)] = ratio?.top ?? [];
   const [bottom] = ratio?.bottom ?? [];
   if (ratio === null || bottom === undefined || ratio.top.length > 1 || ratio.bottom.length !== 1) return null;
-  return divide(top, bottom);
+  return written(divide(top, bottom));
 }
 
 /** A polynomial in x read with exact coefficients, else null. */
 function exactPolynomial(context: Context, node: Expr): Polynomial | null {
   const ratio = context.read(node);
   const [divisor] = ratio?.bottom ?? [];
-  return ratio === null || divisor === undefined || ratio.bottom.length !== 1 ? null : polyScale(ratio.top, divide(ONE, divisor));
+  if (ratio === null || divisor === undefined || ratio.bottom.length !== 1) return null;
+  const polynomial = polyScale(ratio.top, divide(ONE, divisor));
+  return polynomial.every((c) => written(c) !== null) ? polynomial : null;
 }
 
 /** a in u = a·x + b, exactly, when u reads as a polynomial of degree 1; else null. */

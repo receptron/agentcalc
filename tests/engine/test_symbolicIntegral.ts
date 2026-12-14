@@ -156,10 +156,14 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "EXP(0)^x",
       "TRUE^x",
       "1E309",
+      "x^(-100000000/0.0000001)",
       "(1 + 1E-14 - (0.1 + 0.2 - 0.3)*180)^x",
       "FALSE^x",
       "(1 + 1/10^20)^x",
     ].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));
+    // A parameter named like a function called in the body or the answer would shadow the call.
+    ["=INTEG.TEXT(LAMBDA(cos, SIN(cos)))", "=INTEG.TEXT(LAMBDA(x, sin, SIN(x)))"].forEach((formula) => assert.equal(formulaValue(formula), "#N/A", formula));
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(Rate, 6*Rate^2))"), "2*Rate^3");
   });
 });
 
