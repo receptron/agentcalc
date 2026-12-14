@@ -3,7 +3,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { bfgsUpdated, projectedBfgs, type ValueAndGradient } from "../../src/engine/functions/projected-bfgs-math.ts";
+import { bfgsUpdated } from "../../src/engine/functions/bfgs-update-math.ts";
+import { projectedBfgs, type ValueAndGradient } from "../../src/engine/functions/projected-bfgs-math.ts";
 import { forTrials } from "./seededRandom.ts";
 
 // scipy's gtol bounds the projected gradient where the search stops; a quadratic with curvature 2a is then within
@@ -54,6 +55,8 @@ describe("projected BFGS on small problems", () => {
   });
 });
 
+// The gradient at 0 is 2⁵²⁰, whose square, and its product with d = 2⁵²⁰, overflow.
+const STEEP_WEIGHT = 2 ** 519;
 // Steep enough that every step from 1 down to 2⁻¹⁹ projects onto the opposite bound, as far from 0 as the start.
 const STEEP_CURVATURE = 2 ** 22;
 
@@ -123,6 +126,11 @@ describe("projected BFGS's steps and updates", () => {
     const answer = projectedBfgs(diagonalQuadratic([1], [1]), [0], { lower: [], upper: [] });
     near(answer.x, [1], "unbounded");
     near(projectedBfgs(diagonalQuadratic([1], [-1]), [0], { lower: [], upper: [] }).x, [-1], "unbounded below");
+  });
+
+  it("takes the first step 1 / |d| where |d|² and g·d overflow, reaching a steep minimum", () => {
+    const answer = projectedBfgs(diagonalQuadratic([STEEP_WEIGHT], [1]), [0], { lower: [], upper: [] });
+    assert.deepEqual(answer, { x: [1], value: 0, settled: true });
   });
 
   it("clamps the start into the box, and counts a slope pushing out of a bound it sits at as no slope", () => {

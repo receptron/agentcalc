@@ -44,6 +44,8 @@ describe("the largest step inside the box", () => {
 
   it("clamps each coordinate into its bounds, leaving a missing bound open", () => {
     assert.deepEqual(clampedIntoBox([-5, 5, 0.5], { lower: [-1, -1], upper: [1, 1] }), [-1, 1, 0.5]);
+    assert.deepEqual(clampedIntoBox([-2, 5], { lower: [0], upper: [] }), [0, 5]);
+    assert.deepEqual(clampedIntoBox([5, -5], { lower: [], upper: [1] }), [1, -5]);
   });
 });
 
