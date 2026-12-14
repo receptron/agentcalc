@@ -56,7 +56,7 @@ function closeEnough(testCase: SpecialCase, actual: CellValue | undefined): bool
 
 describe("the special functions against scipy.special (and mpmath where scipy is loose)", () => {
   const cases = referenceCases("special-functions-reference.json", isSpecialCase);
-  [...new Set(cases.map((testCase) => testCase.function))].forEach((name) =>
+  [...new Set(cases.map((testCase) => testCase.function))].forEach((name) => {
     it(`${name} over its grid`, () =>
       cases
         .filter((testCase) => testCase.function === name)
@@ -66,8 +66,8 @@ describe("the special functions against scipy.special (and mpmath where scipy is
             closeEnough(testCase, actual),
             `${name}(${testCase.args.join(", ")}): ${String(actual)} vs ${String(testCase.expected)} (${testCase.source ?? "scipy"})`,
           );
-        })),
-  );
+        }));
+  });
 });
 
 /** The error code a formula answers (a calculated sheet holds it as its text), or null for a value. */

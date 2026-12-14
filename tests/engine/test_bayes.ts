@@ -75,7 +75,9 @@ describe("BAYES argument rules", () => {
     ['=BAYES.ABTEST(1, 4, 1, 4, 1, 1, "lift_interval", 0)', ["#NUM!"]],
     ["=BAYES.ABTEST(1, 4, 1, 4, 1, 0)", ["#NUM!"]],
   ];
-  cases.forEach(([formula, expected]) => it(formula, () => assert.deepEqual(answers(formula, [[3]]), expected)));
+  cases.forEach(([formula, expected]) => {
+    it(formula, () => assert.deepEqual(answers(formula, [[3]]), expected));
+  });
 
   it("a flat Poisson prior with an exposure, and equal arms, are well defined", () => {
     assert.deepEqual(answers("=BAYES.POISSON(0, 2)").slice(0, 3), [1, 2, 0.5]);

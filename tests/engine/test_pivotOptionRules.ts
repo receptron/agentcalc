@@ -41,7 +41,7 @@ describe("reading showAs and group", () => {
     assert.deepEqual(problems({ rows: [{ field: "Date", group: "week" }] }), ['pivot 1: a "group" must be one of year, quarter, month']);
     assert.deepEqual(problems({ columns: [{ field: "Date", group: 3 }] }), ['pivot 1: a "group" must be one of year, quarter, month']);
     assert.deepEqual(problems({ values: [{ field: "Sales", showAs: "runningTotal" }] }), [
-      'pivot 1: a value\'s "showAs" must be one of percentOfGrandTotal, percentOfColumnTotal, percentOfRowTotal',
+      'pivot 1: a value\'s "showAs" must be one of percentOfGrandTotal, percentOfColumnTotal, percentOfRowTotal, runningTotalIn, differenceFrom, percentDifferenceFrom',
     ]);
     assert.deepEqual(problems({ rows: [{ group: "year" }] }), ['pivot 1: "rows" must list at least one field name']);
     assert.deepEqual(problems({ columns: [{ field: " " }] }), ['pivot 1: "columns" must be a list of field names']);
@@ -173,14 +173,14 @@ describe("GETPIVOTDATA over a pivot with shares and date groups", () => {
     '=GETPIVOTDATA("Sales",$B$4)',
   ];
 
-  SHARES.forEach((showAs) =>
+  SHARES.forEach((showAs) => {
     it(`reads a cell by its group's label and answers the share the pivot draws (${showAs})`, () => {
       const drawn = calculatedP({ data: SOURCE, pivots: [{ ...pivotShowing(showAs), at: "A1" }] });
       const quarterRow = (label: string): number => drawn.findIndex((line) => line[0] === label);
       const cells = [drawn[quarterRow("2024-Q1")]?.[2], drawn[quarterRow("2024-Q2")]?.[3], drawn.at(-1)?.[1], drawn.at(-1)?.[3]];
       assert.deepEqual(readThrough(pivotShowing(showAs), FORMULAS).slice(0, FORMULAS.length), cells);
-    }),
-  );
+    });
+  });
 
   it("answers what the share is: Tea's first quarter over Tea's total, a quarter's row total over the grand total", () => {
     assert.deepEqual(readThrough(pivotShowing("percentOfColumnTotal"), FORMULAS).slice(0, FORMULAS.length), [40 / 45, 20 / 105, 1, 1]);

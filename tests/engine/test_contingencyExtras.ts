@@ -72,11 +72,11 @@ describe("the arguments", () => {
     ['=CHISQ.CONTINGENCY({0,2;3,4},FALSE,"neyman")', "#DIV/0!"],
     ['=ANOVA2({1,2;3,4},1,"maybe")', "#VALUE!"],
   ];
-  cases.forEach(([formula, expected]) =>
+  cases.forEach(([formula, expected]) => {
     it(`${formula} is ${expected}`, () => {
       assert.equal(valuesOf([`=INDEX(${formula.slice(1)},1,1)`])[0], expected);
-    }),
-  );
+    });
+  });
 
   it("nests the G-test's statistic in INDEX as the spill holds it", () => {
     const formula = 'CHISQ.CONTINGENCY({12,5;3,9},FALSE,"log-likelihood")';

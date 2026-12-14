@@ -123,13 +123,19 @@ describe("the argument rules", () => {
     ["=MINIMIZE.SCALAR(LAMBDA(x, x), 2, 1)", "#NUM!"],
     ['=MINIMIZE.SCALAR(LAMBDA(x, x), 0, "inf")', "#NUM!"],
     ['=MINIMIZE.SCALAR(LAMBDA(x, x), "", 1)', "#NUM!"],
+    ['=MINIMIZE.SCALAR(LAMBDA(x, x), "constructor", 1)', "#VALUE!"],
+    ['=MINIMIZE.SCALAR(LAMBDA(x, x), 0, "__proto__")', "#VALUE!"],
+    ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1}, "constructor")', "#VALUE!"],
+    ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1}, , "__proto__")', "#VALUE!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, x^2), , , 0)", "#NUM!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, x), )", "#NUM!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, LN(x)))", "#NUM!"],
     ["=MAXIMIZE.SCALAR(LAMBDA(x, x^2))", "#NUM!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, NA()), 0, 1)", "#N/A"],
   ];
-  rules.forEach(([formula, expected]) => it(`${formula} is ${expected}`, () => assert.deepEqual(spilled(formula), [expected])));
+  rules.forEach(([formula, expected]) => {
+    it(`${formula} is ${expected}`, () => assert.deepEqual(spilled(formula), [expected]));
+  });
 
   it('bounds of one value hold every coordinate; blank, "inf" and 1E+308 are none', () => {
     assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,-1})), {1, 1}, 0, 2, "l-bfgs-b")').slice(0, 3), [2, 0, 2]);

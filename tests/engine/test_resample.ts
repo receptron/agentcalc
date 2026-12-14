@@ -170,12 +170,28 @@ const GROUPED_DAYS = [
 ];
 
 describe("RESAMPLE's period with no dates answers as pandas 3.1.2 does", () => {
-  it("SUM, COUNT and COUNTA are 0, as pandas' sum, count and nunique", () => {
-    ["SUM", "COUNT", "COUNTA", "sum"].forEach((name) => assert.equal(middleDay(name), 0, name));
+  it("SUM, COUNT, COUNTA and COUNTBLANK are 0, as pandas' sum, count, nunique and count of missing values", () => {
+    ["SUM", "COUNT", "COUNTA", "COUNTBLANK", "sum", "countblank"].forEach((name) => assert.equal(middleDay(name), 0, name));
   });
 
-  it("any other function is #N/A, as pandas' NaN, PRODUCT included", () => {
-    ["AVERAGE", "MAX", "MIN", "MEDIAN", "STDEV", "VAR", "PRODUCT", "COUNTBLANK", "average"].forEach((name) => assert.equal(middleDay(name), "#N/A", name));
+  it("PRODUCT is 1, as pandas' prod", () => {
+    ["PRODUCT", "product"].forEach((name) => assert.equal(middleDay(name), 1, name));
+    assert.deepEqual(
+      spilledBeside('=RESAMPLE(A1:A3,B1:B3,"D",PRODUCT)', [
+        [45292, 2],
+        [45294, 3],
+        [45294.5, 5],
+      ]),
+      [
+        [45292, 2],
+        [45293, 1],
+        [45294, 15],
+      ],
+    );
+  });
+
+  it("any other function is #N/A, as pandas' NaN", () => {
+    ["AVERAGE", "MAX", "MIN", "MEDIAN", "STDEV", "VAR", "average"].forEach((name) => assert.equal(middleDay(name), "#N/A", name));
   });
 
   it("a LAMBDA is still called on one blank cell", () => {
@@ -188,6 +204,7 @@ describe("RESAMPLE's other periods are as before", () => {
     assert.equal(blankMiddleDay("AVERAGE"), "#DIV/0!");
     assert.equal(blankMiddleDay("MAX"), 0);
     assert.equal(blankMiddleDay("SUM"), 0);
+    assert.equal(blankMiddleDay("COUNTBLANK"), 1);
   });
 
   it("by group, only a group's own empty periods answer #N/A", () => {

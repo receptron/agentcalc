@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { registeredFunctionsByCategory } from "agentcalc";
+import { describeFunction as describeAgentcalcFunction, registeredFunctionsByCategory } from "agentcalc";
 import { describeFunctionInput, listFunctionsInput } from "../src/schemas.ts";
 import { ToolInputError } from "../src/toolInputError.ts";
 import { describeFunction, FUNCTIONS_DOCUMENTATION_URL } from "../src/tools/describeFunction.ts";
@@ -45,6 +45,21 @@ describe("describeFunction", () => {
   it("answers every listed function with its category", () => {
     Object.entries(registeredFunctionsByCategory()).forEach(([category, names]) =>
       names.forEach((name) => assert.equal(describeFunction({ name }).category, category)),
+    );
+  });
+
+  it("answers agentcalc's own description, argument counts included", () => {
+    const { documentation, ...described } = describeFunction({ name: "vlookup" });
+    assert.deepEqual(described, describeAgentcalcFunction("VLOOKUP"));
+    assert.deepEqual([described.minArgs, described.maxArgs], [3, 4]);
+    assert.ok(described.description.length > 0);
+    assert.ok(documentation.startsWith(FUNCTIONS_DOCUMENTATION_URL));
+  });
+
+  it("refuses the engine's internal helpers as unknown", () => {
+    assert.throws(
+      () => describeFunction({ name: "LET.VALUE" }),
+      (error) => error instanceof ToolInputError,
     );
   });
 

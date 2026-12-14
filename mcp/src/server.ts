@@ -11,7 +11,7 @@ import { listFunctions } from "./tools/listFunctions.ts";
 
 export const SERVER_NAME = "agentcalc-mcp";
 /** Kept equal to package.json's version by a test. */
-export const SERVER_VERSION = "0.2.0";
+export const SERVER_VERSION = "0.3.0";
 
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 
@@ -72,7 +72,8 @@ export const createServer = (pool: CalculationPool): McpServer => {
   server.registerTool(
     "describe_function",
     {
-      description: "Look up one agentcalc function: its canonical name, category and documentation link, or close names when it is unknown.",
+      description:
+        "Look up one agentcalc function: its canonical name, category, the bounds on its argument count (maxArgs null: no upper bound), a one-line description and a documentation link; close names when it is unknown.",
       inputSchema: describeFunctionShape,
       annotations: READ_ONLY,
     },

@@ -8,7 +8,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import type { CellValue } from "../types";
 
 const LARGEST_EXACT_NUMBER = 2 ** 53;
-const LARGEST_EXACT_BIGINT = BigInt(LARGEST_EXACT_NUMBER);
+export const LARGEST_EXACT_BIGINT = BigInt(LARGEST_EXACT_NUMBER);
 // Digit text up to 2^64 − 1 in size, the range sympy's isprime decides by Miller-Rabin alone.
 const LARGEST_READ = 2n ** 64n - 1n;
 const DIGIT_TEXT = /^-?\d+$/;

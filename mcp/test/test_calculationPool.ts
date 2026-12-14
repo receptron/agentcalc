@@ -80,7 +80,9 @@ describe("CalculationPool", () => {
     assert.equal((await slow).kind, "refused");
     assert.equal((await quick).kind, "answer");
   });
+});
 
+describe("CalculationPool: close", () => {
   it("on close, answers the running and the waiting calls, and refuses later ones", async () => {
     const pool = new CalculationPool({ maxActiveWorkers: 1 });
     const running = evaluate(pool, SLOW_FORMULA);

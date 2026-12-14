@@ -22,7 +22,7 @@ const MAX_TREATMENTS = 255;
 
 /** The blocks of related samples: one per position where every range holds a number, a value from
  *  each range; ranges of different sizes have no pairing (#N/A). */
-function blocksOf(ranges: CellValue[][]): number[][] | SpreadsheetError {
+export function blocksOf(ranges: CellValue[][]): number[][] | SpreadsheetError {
   const size = ranges[0]?.length ?? 0;
   if (ranges.some((range) => range.length !== size)) return NA_ERROR;
   const positions = Array.from({ length: size }, (_, position) => ranges.map((range) => range[position] ?? ""));

@@ -70,7 +70,9 @@ describe("Excel's answers for higher-order LAMBDAs", () => {
     ["=LET(f,LAMBDA(g,n,g(g,n+1)),f(f,1))", [["#NUM!"]]],
     ["=LET(f,LAMBDA(g,n,IF(n>10,n,g(g,n+1))),f(f,1))", [[11]]],
   ];
-  cases.forEach(([formula, expected]) => it(formula, () => assert.deepEqual(answer(formula), expected)));
+  cases.forEach(([formula, expected]) => {
+    it(formula, () => assert.deepEqual(answer(formula), expected));
+  });
 });
 
 const baseSeed = Number(process.env["HIGHER_ORDER_SEED"] ?? Date.now() % 1_000_000);

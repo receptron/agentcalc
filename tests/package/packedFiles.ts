@@ -9,7 +9,9 @@ import path from "node:path";
 const ROOT = path.resolve(import.meta.dirname, "..", "..");
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 
-type PackEntry = { files: { path: string }[] };
+interface PackEntry {
+  files: { path: string }[];
+}
 const isPackEntries = (value: unknown): value is PackEntry[] =>
   Array.isArray(value) && value.every((entry: unknown) => typeof entry === "object" && entry !== null && Array.isArray(Reflect.get(entry, "files")));
 

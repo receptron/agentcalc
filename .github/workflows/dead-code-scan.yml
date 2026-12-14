@@ -36,10 +36,13 @@ jobs:
       - name: Run knip
         run: |
           set -euo pipefail
+          # --no-exit-code keeps findings report-only; a nonzero exit means knip itself could not run.
+          status=0
           {
             echo '## knip'
             echo
             echo '```'
-            yarn knip || true
+            yarn knip --no-exit-code || status=$?
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"

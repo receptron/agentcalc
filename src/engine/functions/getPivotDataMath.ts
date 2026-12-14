@@ -3,15 +3,17 @@
  * rows the field/item pairs select among those the report filters keep (a filter field may be a pair
  * only when it keeps that one item, as Excel takes a page field), and when what they describe is no cell
  * the pivot draws (#REF!, as Excel answers). Names and items compare as GROUPBY's keys do, text without case;
- * a date field's item is its group's label. A value field shown as a share is given the rows of its total. Pure.
+ * a date field's item is its group's label. A value field shown as a share is given the rows of its total. A value
+ * field shown against a base field (a running total or a difference) is #N/A: its value is not one of the source's. Pure.
  */
 
-import { isSpreadsheetErrorValue, REF_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, REF_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import type { PivotFunction, PivotTable, PivotFilter, DateGroup, ShowValuesAs } from "../pivotSpec";
 import { cellIdentity } from "./array-functions-math";
 import { filterKeeps } from "../pivotFilters";
 import { dateGroupKey } from "../pivotDateKey";
+import { isBaseShowValuesAs } from "../pivotOptions";
 
 /** Excel's caption for a value field's function, as in `Sum of Sales`. */
 const CAPTIONS: Readonly<Record<PivotFunction, string>> = {
@@ -152,6 +154,7 @@ export function pivotSelection(pivot: PivotTable, grid: CellArray, dataField: Ce
   const aggregation = pivot.functions[place];
   if (valueColumn < 0 || aggregation === undefined) return REF_ERROR;
   const showAs = pivot.showAs?.[place] ?? null;
+  if (isBaseShowValuesAs(showAs)) return NA_ERROR;
   const selected = selectedRows(pivot, { header, body }, pairs, showAs);
   if (isSpreadsheetErrorValue(selected)) return selected;
   return selected.rows.length === 0 ? REF_ERROR : { ...selected, valueColumn, aggregation, showAs };

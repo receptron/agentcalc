@@ -18,7 +18,7 @@ export const near = (actual: CellValue | undefined, expected: ReferenceCell): bo
 
 /** One test per case of the fixture: the engine's spilled answer cell by cell against scikit-learn's. */
 export function matchesFixture(file: string): void {
-  referenceCases(file, isTableCase).forEach(({ formula, rows, expected }) =>
+  referenceCases(file, isTableCase).forEach(({ formula, rows, expected }) => {
     it(`${formula} over ${rows.length} rows`, () => {
       const actual = answer(formula, rows);
       const wanted = typeof expected === "string" ? [[expected]] : expected;
@@ -26,6 +26,6 @@ export function matchesFixture(file: string): void {
       wanted.forEach((row, r) =>
         row.forEach((cell, c) => assert.ok(near(actual[r]?.[c], cell), `${formula} [${r},${c}]: ${String(actual[r]?.[c])} vs ${cell}`)),
       );
-    }),
-  );
+    });
+  });
 }

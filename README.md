@@ -40,7 +40,7 @@ console.log(formatNumber(1234.5, "#,##0.00")); // 1,234.50
 node quickstart.mjs
 ```
 
-A cell is `{ v, f? }`: `v` is a number, a text, a logical or a formula starting with `=`, and `f` is an optional Excel format code. An error is a value of its own, read with `errorCodeOf` or `isSpreadsheetErrorValue`. CommonJS works too: `const { calculateWorkbook } = require("agentcalc");`.
+A cell is `{ v, f? }`: `v` is a number, a text, a logical or a formula starting with `=`, and `f` is an optional Excel format code. An error comes back as its code, and the calculated sheet's `errorPositions` says which cells hold one; `errorCodeOf` reads the code. With `{ skipFormatting: true }` an error is a value of its own, which `isSpreadsheetErrorValue` recognises. CommonJS works too: `const { calculateWorkbook } = require("agentcalc");`.
 
 To calculate one sheet of a workbook, pass it with the sheets its formulas read:
 
@@ -54,32 +54,23 @@ const sheets = [
 console.log(calculateSheet(sheets[0], sheets).data); // [ [ 42 ] ]
 ```
 
-A workbook can define its own functions in JavaScript. They run in QuickJS, behind their own entry so that the main entry does not load it:
-
-```js
-import { calculateWorkbook } from "agentcalc";
-import { calculateWith, loadCustomFunctions } from "agentcalc/custom-functions";
-
-const sheets = [{ name: "S", data: [[{ v: "=DOUBLE.IT(21)" }]], functions: [{ name: "DOUBLE.IT", params: ["x"], body: "return x * 2;" }] }];
-const functions = await loadCustomFunctions(sheets);
-const [sheet] = calculateWith(functions, () => calculateWorkbook(sheets)); // sheet.data[0][0] is 42
-functions.dispose();
-```
+A workbook can define its own functions in JavaScript. They run in QuickJS, behind their own entry, `agentcalc/custom-functions`, so that the main entry does not load it. [A workbook's own functions](https://github.com/receptron/agentcalc/blob/main/docs/engine.md#a-workbooks-own-functions) shows how to call it and what a function body may do.
 
 ## Documentation
 
-- [docs/engine.md](docs/engine.md): the entry points and how to call the engine.
-- [docs/functions.md](docs/functions.md): every function a formula may call, by category, and how each reads its arguments.
-- [docs/engine.api.md](docs/engine.api.md): the public API, name by name, with types.
+- [API reference](https://receptron.github.io/agentcalc/): every export of `agentcalc` and `agentcalc/custom-functions`, with examples, built from the source by `yarn docs`.
+- [docs/engine.md](https://github.com/receptron/agentcalc/blob/main/docs/engine.md): the entry points, how to call the engine, circular references and a workbook's own functions.
+- [docs/functions.md](https://github.com/receptron/agentcalc/blob/main/docs/functions.md): every function a formula may call, by category, and how each reads its arguments.
+- [docs/engine.api.md](https://github.com/receptron/agentcalc/blob/main/docs/engine.api.md): the public API, name by name, with types.
 - [agentcalc-mcp](https://github.com/receptron/agentcalc/tree/main/mcp#readme): an MCP server that gives an LLM client these formulas over stdio.
 
 ## Stability
 
-`agentcalc` follows semantic versioning for its two public entries, `agentcalc` and `agentcalc/custom-functions`. Every name they export is recorded with its type in [docs/engine.api.md](docs/engine.api.md), and a test fails when the exported surface and that file disagree. A change to the file is a change to the contract, and shows in review: a removal or an incompatible change means a new major version.
+`agentcalc` follows semantic versioning for its two public entries, `agentcalc` and `agentcalc/custom-functions`. Every name they export is recorded with its type in [docs/engine.api.md](https://github.com/receptron/agentcalc/blob/main/docs/engine.api.md), and a test fails when the exported surface and that file disagree. A change to the file is a change to the contract, and shows in review: a removal or an incompatible change means a new major version.
 
 `agentcalc/internal/*` exposes the engine's other modules for the spreadsheet plugin. Those modules are **not** covered by semantic versioning and can change in any release. Use them only with an exact version.
 
-A formula's answer can change in a minor or patch release when it is brought closer to Excel's, or to the library a function follows. Each change is listed in [docs/ChangeLog.md](docs/ChangeLog.md).
+A formula's answer can change in a minor or patch release when it is brought closer to Excel's, or to the library a function follows. Each change is listed in [docs/ChangeLog.md](https://github.com/receptron/agentcalc/blob/main/docs/ChangeLog.md).
 
 ## Releases
 
@@ -93,6 +84,7 @@ yarn build        # dist: ESM, CommonJS and declarations
 yarn test         # the engine suite
 yarn test:dist    # the built entries, imported by package name (after yarn build)
 yarn api:report   # rewrite docs/engine.api.md after a deliberate API change
+yarn docs         # the API reference in api-docs/; a missing doc comment fails it
 ```
 
 The expected answers come from the software each function follows. The scripts under `tests/tools` write the reference fixtures from pandas, scipy, statsmodels and other Python libraries, and the Excel answers come from workbooks Excel itself calculated (see THIRD_PARTY_NOTICES).

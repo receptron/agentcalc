@@ -18,12 +18,12 @@ const isCase = (value: unknown): value is [number, number, number, number] =>
   Array.isArray(value) && value.length === 4 && value.every((entry) => typeof entry === "number");
 
 describe("the noncentral t CDF against scipy's nctdtr and mpmath", () => {
-  referenceCases("noncentral-t-reference.json", isCase).forEach(([t, df, delta, expected]) =>
+  referenceCases("noncentral-t-reference.json", isCase).forEach(([t, df, delta, expected]) => {
     it(`F(${t}; ${df}, ${delta})`, () => {
       const actual = noncentralTCdf(t, df, delta);
       assert.ok(Math.abs(actual - expected) <= ABSOLUTE_TOLERANCE, `${actual} vs ${expected}`);
-    }),
-  );
+    });
+  });
 });
 
 describe("the noncentral t CDF at its edges", () => {
