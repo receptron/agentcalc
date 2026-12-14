@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { boundedLeastSquares } from "../../src/engine/functions/bounded-least-squares-math.ts";
+import { largestMagnitude } from "../../src/engine/functions/equilibration.ts";
 import type { QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -63,10 +64,12 @@ const gradientTerms = (problem: QuadraticProgramSpec, x: readonly number[]): num
   problem.q.map((row, at) => row.reduce((sum, value, j) => sum + Math.abs(value * (x[j] ?? 0)), Math.abs(problem.c[at] ?? 0)));
 
 /** Whether each entry of Nᵀ·λ − g is within SLACK of that entry's gradient terms and of the terms Nᵀ·λ sums there. A
- *  weight below CLOSE_SHARE of the largest is the solve's rounding of 0, and counts as 0. */
+ *  weight whose contribution (weight × its normal's largest entry) is below CLOSE_SHARE of the largest contribution is
+ *  the solve's rounding of 0, and counts as 0; judged by the weight alone, a tiny weight on a large normal would go. */
 function isCombination(normals: readonly number[][], rawLambda: readonly number[], gradient: readonly number[], terms: readonly number[]): boolean {
-  const noise = CLOSE_SHARE * rawLambda.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
-  const lambda = rawLambda.map((value) => (Math.abs(value) <= noise ? 0 : value));
+  const contributions = rawLambda.map((value, at) => Math.abs(value) * largestMagnitude(normals[at] ?? []));
+  const noise = CLOSE_SHARE * Math.max(0, ...contributions);
+  const lambda = rawLambda.map((value, at) => ((contributions[at] ?? 0) <= noise ? 0 : value));
   return gradient.every((value, k) => {
     const parts = normals.map((normal, at) => (normal[k] ?? 0) * (lambda[at] ?? 0));
     const combined = parts.reduce((sum, part) => sum + part, 0);

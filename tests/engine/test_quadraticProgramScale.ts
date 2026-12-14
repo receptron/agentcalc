@@ -266,6 +266,29 @@ describe("the feasibility and KKT checks hold a row of small figures to its own 
     checkStationary(largeCost, [0, 1], "x = [0, 1]");
     assert.throws(() => checkStationary(largeCost, [0, 0], "x = [0, 0]"));
   });
+
+  it("keep a tiny weight on a large normal, and still reject a point the same normals do not certify", () => {
+    const free = { lower: -Infinity, upper: Infinity };
+    const zero = [
+      [0, 0, 0],
+      [0, 0, 0],
+    ];
+    const largeEquality = (c: number[]): QuadraticProgramSpec => ({
+      q: [...zero, [0, 0, 0]],
+      c,
+      inequalities: { coefficients: [[-2, 3, 3]], rhs: [0] },
+      equalities: {
+        coefficients: [
+          [1e7, -3, 3],
+          [-1, 3, 0],
+        ],
+        rhs: [0, 0],
+      },
+      bounds: [free, free, { lower: -Infinity, upper: 0 }],
+    });
+    checkStationary(largeEquality([1, -2, -1]), [0, 0, 0], "−c = row/3 + second equality/3");
+    assert.throws(() => checkStationary(largeEquality([-1, 2, 1]), [0, 0, 0], "the objective falls along the feasible ray"));
+  });
 });
 
 const SEED = Number(process.env["QUADPROG_SCALE_SEED"] ?? Date.now() % 1_000_000);
