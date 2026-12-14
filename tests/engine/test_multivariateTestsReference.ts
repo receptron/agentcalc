@@ -1,6 +1,6 @@
 // MVNORM.DIST, MVT.DIST, HOTELLING.TEST, BOXM.TEST and MAUCHLY.TEST against scipy and pingouin themselves,
 // over the data tests/tools/generate_multivariate_tests_reference.py drew. Numbers at a relative 1e-9
-// (absolute below 1).
+// (a reference of exactly 0 at an absolute 1e-9).
 
 import assert from "node:assert/strict";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
@@ -43,12 +43,15 @@ type MultivariateCase = DensityCase | HotellingCase | BoxMCase | MauchlyCase;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
 const isMatrix = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumberList);
 const isTexts = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === "string");
+const HOTELLING_MODES: readonly HotellingCase["mode"][] = ["zero", "mu", "paired", "two"];
+const isHotellingMode = (value: unknown): boolean => HOTELLING_MODES.some((mode) => mode === value);
 
 const isCase = (value: unknown): value is MultivariateCase => {
   if (!isRecord(value) || !isNumberList(value["answer"] ?? value["normal"])) return false;
   const kind = value["kind"];
-  if (kind === "density") return isMatrix(value["x"]) && isNumberList(value["mean"]) && isMatrix(value["cov"]) && typeof value["df"] === "number";
-  if (kind === "hotelling") return isMatrix(value["x"]) && (value["y"] === null || isMatrix(value["y"])) && typeof value["mode"] === "string";
+  if (kind === "density")
+    return isMatrix(value["x"]) && isNumberList(value["mean"]) && isMatrix(value["cov"]) && typeof value["df"] === "number" && isNumberList(value["student"]);
+  if (kind === "hotelling") return isMatrix(value["x"]) && (value["y"] === null || isMatrix(value["y"])) && isHotellingMode(value["mode"]);
   if (kind === "boxm") return isMatrix(value["data"]) && isTexts(value["groups"]);
   return kind === "mauchly" && isMatrix(value["data"]);
 };
