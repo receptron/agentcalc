@@ -1,6 +1,8 @@
 /**
  * Numbers carried as a mantissa and a power of two (scaledNumber.ts) and added at a common exponent, so
  * terms that each pass the number range still add to an answer within it. Every scaling is exact. Pure.
+ * Not scaledSum.ts's scaledAdd: that adds pairwise on each pair's larger exponent and stays scaled, so a subnormal
+ * mantissa among cancelling parts rounds differently and the two answers can differ in the last digits.
  */
 
 import { exactPartials, roundedSum, withValue } from "./exact-sum-math";
