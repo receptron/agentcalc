@@ -13,6 +13,7 @@ import { tiedHalf } from "../../src/engine/functions/cauchy-fit-math.ts";
 import { fitDistribution, logLikelihood, testAgainst } from "../../src/engine/functions/distribution-fit-math.ts";
 import { FIT_FAMILIES, parametersOf, standardFamily, type FamilyParameters, type FitFamily } from "../../src/engine/functions/distribution-fit-families.ts";
 import { rootOfIncreasing } from "../../src/engine/functions/increasingRoot.ts";
+import { holdsAsPeak } from "../../src/engine/functions/shaped-fits.ts";
 import { kolmogorovStatistic, kolmogorovTail } from "../../src/engine/functions/ks-one-sample-math.ts";
 import { smirnov } from "../../src/engine/functions/ks-smirnov-math.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -343,6 +344,8 @@ const ROUND_OFF = 1e-12;
 // Plus a floor per term: each log-density near 0 still carries an absolute ulp, so a relative bound alone vanishes.
 const roundOffOf = (logLikelihoodValue: number, size: number): number => ROUND_OFF * (Math.abs(logLikelihoodValue) + size);
 
+const logLikelihoodOf = (fit: ReturnType<typeof fitDistribution>): number => ("parameters" in fit ? fit.logLikelihood : Number.NaN);
+
 describe("the spike as the scale shrinks onto a value", () => {
   it("answer #NUM! for a genextreme sample whose climbs only reach the spike at the smallest value", () => {
     // DIST_FIT_SEED=1516 drew this sample: the climb ended at c −2.68 with the scale near 0 and loc at 14.59…;
@@ -370,22 +373,54 @@ describe("the spike as the scale shrinks onto a value", () => {
   it("answer #NUM! where the climb ends on the spike and shrinking the scale toward the smallest value still rises", () => {
     // A close pair elsewhere makes the scale filter's gap tiny; the climb stopped at scale 2.7e−11 on the smallest value.
     assert.deepEqual(fitDistribution([0, 0.0013264546873236413, 0.0013264546873336413, 1], "genextreme", null), NUM_ERROR);
-    // Standardised, this held loc is the smallest value itself: the search sees the spike, and the answer stays #NUM!.
-    assert.deepEqual(fitDistribution([0, 1], "genextreme", -1e-18), NUM_ERROR);
+    // Shrinking halfway already rises here, though a tenth does not: the climb into the spike is not monotone.
+    assert.deepEqual(fitDistribution([8, 8.001335739870134, 8.001335739870145, 9.007], "genextreme", null), NUM_ERROR);
   });
 
-  it("keep a held loc exactly, and answer only a fit that shrinking the scale about it does not beat", () => {
-    // Restoring units once rounded this loc onto 0.1, a value, where the spike lies.
-    const [values, loc] = [[0.1, 0.2], 0.09999999999999999];
-    (["t", "genextreme"] as const).forEach((family) => {
-      const fit = fitDistribution(values, family, loc);
-      assert.ok("parameters" in fit, `${family} ${inspect(fit)}`);
-      assert.equal(fit.parameters.loc, loc, family);
-      [0.9, 0.5, 0.1].forEach((share) => {
-        const shrunk = { ...fit.parameters, scale: fit.parameters.scale * share };
-        assert.ok(logLikelihood(family, shrunk, values) <= fit.logLikelihood, `${family} ${share}`);
-      });
+  it("find the peak at a held loc a few ulps off a value, keep that loc exactly, and answer it only if the scale either way loses", () => {
+    // Searched on standardised data, each of these locs rounded onto the value or lost its peak; searched about the held
+    // loc, the peak is found. At −1e−16 scipy 1.18.1 confirms strict peaks at loglik 27.389225 (t) and 27.676830 (genextreme).
+    const held: [number[], number][] = [
+      [[0, 1], -1e-16],
+      [[0, 1], -1.1e-16],
+      [[0, 1], -1e-18],
+      [[0, 1], -1e-9],
+      [[0.1, 0.2], 0.09999999999999999],
+    ];
+    (["t", "genextreme"] as const).forEach((family) =>
+      held.forEach(([values, loc]) => {
+        const fit = fitDistribution(values, family, loc);
+        assert.ok("parameters" in fit, `${family} ${loc} ${inspect(fit)}`);
+        assert.equal(fit.parameters.loc, loc);
+        [1.1, 1.03, 1.01, 0.99, 0.97, 0.9, 0.5, 0.1].forEach((share) => {
+          const moved = { ...fit.parameters, scale: fit.parameters.scale * share };
+          assert.ok(logLikelihood(family, moved, values) < fit.logLikelihood, `${family} ${loc} ${share}`);
+        });
+      }),
+    );
+    assert.ok(Math.abs(logLikelihoodOf(fitDistribution([0, 1], "t", -1e-16)) - 27.389225) < 1e-5);
+    assert.ok(Math.abs(logLikelihoodOf(fitDistribution([0, 1], "genextreme", -1e-16)) - 27.67683) < 1e-5);
+  });
+
+  it("keep a free peak whose far values form another cluster, which the spike check must not jump into", () => {
+    // A strict local maximum (gradient near 0, Hessian negative definite). Drawing loc toward the far value moves it by
+    // about one unit: with the other cluster at 1 that lands nowhere, with it at −1 it lands on that cluster.
+    const values = [-33.33333333333331, -0.01, 0.997, 0, 1, 0.01, 1.003];
+    const clusterTowardFar = [-33.33333333333331, 0.01, -0.997, 0, -1, -0.01, -1.003];
+    [values, clusterTowardFar].forEach((sample) => {
+      const fit = fitDistribution(sample, "t", null);
+      assert.ok("parameters" in fit, inspect(fit));
+      assert.ok(Math.abs(fit.logLikelihood + 11.386783) < 1e-5, inspect(fit));
     });
+  });
+
+  it("judge a fit a peak only if the scale either way, loc kept, lowers the loglik", () => {
+    const values = [-33.33333333333331, -0.01, 0.997, 0, 1, 0.01, 1.003];
+    const fit = fitDistribution(values, "t", null);
+    assert.ok("parameters" in fit, inspect(fit));
+    assert.equal(holdsAsPeak("t", fit.parameters, values, null), true);
+    // Too small a scale: growing it raises the loglik, which no shrink toward a value would show.
+    assert.equal(holdsAsPeak("t", { ...fit.parameters, scale: fit.parameters.scale * 0.7 }, values, null), false);
   });
 });
 
