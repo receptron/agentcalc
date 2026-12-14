@@ -22,6 +22,8 @@ Every ICC is a function of the mean squares alone (`iccCoefficients`). So the pr
 - A whole-table shift must leave all four (MSB, MSJ, MSE, MSW) unchanged, to rounding relative to the largest of them.
 - A per-rater shift must leave MSB and MSE unchanged, since those are the only two that ICC3 and ICC3k read.
 
+The rounding allowance is relative to the larger of two things: the largest mean square, and the largest shifted rating squared. The rating term matters for a constant table, whose mean squares are all 0 but come out as rounding after a shift.
+
 This checks shift invariance for every ICC without depending on any coefficient's conditioning. A table where a coefficient is undefined no longer fails falsely.
 
 Cronbach's alpha divides by the variance of the row totals (k·MSB), so it has the same weakness. `RELIABILITY_SEED=2573` draws rows whose totals are equal in exact arithmetic, and alpha comes out as rounding. The fix:

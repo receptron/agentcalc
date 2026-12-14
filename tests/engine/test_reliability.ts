@@ -356,7 +356,7 @@ const TRIALS = 30;
 // Shifting every rating by a constant changes only the rounding of the sums.
 const SHIFT_TOLERANCE = 1e-9;
 const RATER_SHIFT = 3;
-// A shift changes the mean squares only by rounding, to about this relative to the largest of them.
+// A shift changes the mean squares only by rounding: about this relative to the larger of them and a rating squared.
 const MEAN_SQUARE_ROUNDING = 1e-13;
 type MeanSquareName = "msb" | "msj" | "mse" | "msw";
 const MEAN_SQUARE_NAMES: readonly MeanSquareName[] = ["msb", "msj", "mse", "msw"];
@@ -364,9 +364,11 @@ const CONSISTENCY_SQUARES: readonly MeanSquareName[] = ["msb", "mse"];
 
 /** The named mean squares that differ between two tables by more than rounding. Every ICC is a function of the mean
  *  squares alone (iccCoefficients), so comparing them checks every ICC's shift invariance without its conditioning:
- *  a coefficient whose denominator nearly cancels would amplify that rounding past any fixed tolerance. */
-function movedSquares(before: MeanSquares, after: MeanSquares, names: readonly MeanSquareName[]): MeanSquareName[] {
-  const scale = Math.max(...MEAN_SQUARE_NAMES.map((name) => Math.abs(before[name])));
+ *  a coefficient whose denominator nearly cancels would amplify that rounding past any fixed tolerance. The shifted
+ *  `ratings` set the rounding's floor, so a table whose mean squares are all 0 is held to its ratings' rounding. */
+function movedSquares(before: MeanSquares, after: MeanSquares, names: readonly MeanSquareName[], ratings: number[][]): MeanSquareName[] {
+  const largestRating = Math.max(...ratings.flat().map(Math.abs));
+  const scale = Math.max(largestRating ** 2, ...MEAN_SQUARE_NAMES.map((name) => Math.abs(before[name])));
   return names.filter((name) => !(Math.abs(before[name] - after[name]) <= MEAN_SQUARE_ROUNDING * scale));
 }
 
@@ -375,7 +377,7 @@ const TOTAL_VARIES_FROM = 1e-3;
 
 /** Whether the row totals vary enough for alpha to be well defined: rows that total the same (MSB 0 in exact terms)
  *  leave alpha to rounding, so a shift may move it anywhere. */
-const totalVaries = (squares: MeanSquares): boolean => squares.msb >= TOTAL_VARIES_FROM * Math.max(...MEAN_SQUARE_NAMES.map((name) => Math.abs(squares[name])));
+const totalVaries = (squares: MeanSquares): boolean => squares.msb > TOTAL_VARIES_FROM * Math.max(...MEAN_SQUARE_NAMES.map((name) => Math.abs(squares[name])));
 
 describe(`generated properties (RELIABILITY_SEED=${SEED})`, () => {
   it("Cronbach's alpha and the mean squares every ICC is computed from do not change when the whole table is shifted, nor those ICC3 and ICC3k (consistency) read when each rater is shifted apart", () => {
@@ -384,10 +386,10 @@ describe(`generated properties (RELIABILITY_SEED=${SEED})`, () => {
       const rows = Array.from({ length: n }, () => Array.from({ length: k }, () => Math.round(random() * 50) / 10));
       const shifted = rows.map((row) => row.map((value) => value + 7));
       const squares = meanSquares(rows);
-      assert.deepEqual(movedSquares(squares, meanSquares(shifted), MEAN_SQUARE_NAMES), [], JSON.stringify(rows));
-      const raterShifted = meanSquares(rows.map((row) => row.map((value, rater) => value + rater * RATER_SHIFT)));
+      assert.deepEqual(movedSquares(squares, meanSquares(shifted), MEAN_SQUARE_NAMES, shifted), [], JSON.stringify(rows));
+      const raterShifted = rows.map((row) => row.map((value, rater) => value + rater * RATER_SHIFT));
       // ICC3 and ICC3k read only msb and mse, which a per-rater shift leaves alone.
-      assert.deepEqual(movedSquares(squares, raterShifted, CONSISTENCY_SQUARES), [], JSON.stringify(rows));
+      assert.deepEqual(movedSquares(squares, meanSquares(raterShifted), CONSISTENCY_SQUARES, raterShifted), [], JSON.stringify(rows));
       const [alpha, alphaShifted] = [cronbachAlpha(rows, 0.95), cronbachAlpha(shifted, 0.95)];
       if (isSpreadsheetErrorValue(alpha) || isSpreadsheetErrorValue(alphaShifted) || !totalVaries(squares)) return;
       assert.ok(Math.abs(alpha.alpha - alphaShifted.alpha) < SHIFT_TOLERANCE * Math.max(1, Math.abs(1 - alpha.alpha)), JSON.stringify(rows));
