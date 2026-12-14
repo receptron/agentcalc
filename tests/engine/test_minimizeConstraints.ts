@@ -132,7 +132,6 @@ describe("the rules beside the search", () => {
     assert.equal(chosenMethod("l-bfgs-b", { lower: [0], upper: [1] }, true), VALUE_ERROR);
   });
 
-
   it("differences a vector function to second order, inside the box and toward its room at an edge", () => {
     const f = (x: number[]): number[] => [(x[0] ?? 0) ** 2, (x[0] ?? 0) * (x[1] ?? 0)];
     const free: VariableBound[] = [
@@ -321,7 +320,6 @@ describe("cases the generated programs once failed", () => {
     assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify(found));
     assert.ok(Math.abs(found.value - exact.fun) <= PROGRAM_TOLERANCE * scale(exact.fun), JSON.stringify({ found, exact }));
   });
-
 });
 
 describe("the restoration step", () => {
