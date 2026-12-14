@@ -4,6 +4,7 @@
  * values given. The rules live in gp-kernel-math.ts and gp-regression-math.ts.
  */
 
+import { fitsInSheet } from "../cellArray";
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, finiteOrNum } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
@@ -129,6 +130,9 @@ function parameterRows(fit: GpFit): FormulaValue {
   return rows.map(([name, value]) => [name, finiteOrNum(value)]);
 }
 
+// The prediction spills the mean and the standard deviation.
+const PREDICTION_COLUMNS = 2;
+
 // GPR(x, y, new_x, [kernel], [noise], [part], [length_scale], [amplitude], [shape])
 const gprHandler: FunctionHandler = (args, context) => {
   const training = trainingArgs(args, context);
@@ -138,6 +142,7 @@ const gprHandler: FunctionHandler = (args, context) => {
   const fit = gpFit(model.settings, training.points, training.values);
   if (isSpreadsheetErrorValue(fit)) return fit;
   if (model.part === "parameters") return parameterRows(fit);
+  if (!fitsInSheet(training.asked.length, PREDICTION_COLUMNS)) return NUM_ERROR;
   return gpPredictions(fit, training.asked).map(({ mean, deviation }) => [finiteOrNum(mean), finiteOrNum(deviation)]);
 };
 

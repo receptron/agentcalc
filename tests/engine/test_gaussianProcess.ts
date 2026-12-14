@@ -5,6 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
+import { MAX_TABLE_CELLS } from "../../src/engine/cellArray.ts";
 import { MAX_PREDICTION_WORK, MAX_TRAINING_POINTS } from "../../src/engine/functions/gaussian-process.ts";
 import { exactSpill, expectClose, field, firstCell, isMatrix, isNumbers, numbersOf, rangeAt, type Cells } from "./latentSheet.ts";
 import { referenceCases } from "./referenceFixture.ts";
@@ -164,7 +165,9 @@ describe("GPR's arguments", () => {
     assert.equal(firstCell(`=GPR({0;1;2}, {1;2}, {0}, "rbf", 0.1, , 1, 1)`, []), "#N/A");
     assert.equal(firstCell(`=GPR({0;1}, {1;2}, {0,1}, "rbf", 0.1, , 1, 1)`, []), "#N/A");
   });
+});
 
+describe("GPR's size limits and argument order", () => {
   it("answers #NUM! past the training-point limit, before y's count is checked", () => {
     const rows = Array.from({ length: MAX_TRAINING_POINTS + 1 }, (_, row) => [row, row % 3]);
     const end = MAX_TRAINING_POINTS + 1;
@@ -178,6 +181,12 @@ describe("GPR's arguments", () => {
     const rows = Array.from({ length: asked }, (_, row) => [row, row % 3, row]);
     const formula = `=GPR(S!A1:A${training}, S!B1:B${training}, S!C1:C${asked}, "rbf", 0.1, , 1, 1)`;
     assert.equal(firstCell(formula, rows), "#NUM!");
+  });
+
+  it("answers #NUM! when the prediction would not fit in a sheet, but still gives the parameters", () => {
+    const tooMany = Math.floor(MAX_TABLE_CELLS / 2) + 1;
+    assert.equal(firstCell(`=GPR({0}, {1}, SEQUENCE(${tooMany}), "rbf", 1, , 1, 1)`, []), "#NUM!");
+    assert.equal(firstCell(`=GPR({0}, {1}, SEQUENCE(${tooMany}), "rbf", 1, "parameters", 1, 1)`, []), "amplitude");
   });
 
   it("checks x and y's counts before reading new_x", () => {
@@ -232,10 +241,10 @@ describe("GPR at the edges", () => {
   it("answers a constant y as its value, with the spread taken as 1, as scikit-learn", () => {
     const sheet: Cells = SMALL.map((row) => [row[0] ?? "", 2, row[2] ?? ""]);
     const answer = exactSpill(`=GPR(${X}, ${Y}, ${NEW}, "rbf", 1, , 1, 1)`, sheet, 3, 2);
-    expectClose(
+    expectRelative(
       answer,
       CONSTANT_Y_DEVIATIONS.map((deviation) => [2, deviation]),
-      PROPERTY_TOLERANCE * 100,
+      REFERENCE_TOLERANCE,
       "constant y",
     );
   });
