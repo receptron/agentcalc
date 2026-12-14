@@ -101,7 +101,8 @@ def near_collinear(n, scale, sign):
 
 def test_case(x, y):
     complement, _ = exact_complement(x, y)
-    return {"kind": "test", "x": x, "y": y, "complement": float(complement), "p": two_sided_p(complement, len(x) - 2)}
+    magnitude = float(mpmath.sqrt(1 - to_mp(complement)))  # |r|, rounded once from 400 bits
+    return {"kind": "test", "x": x, "y": y, "complement": float(complement), "magnitude": magnitude, "p": two_sided_p(complement, len(x) - 2)}
 
 
 def interval_case(x, y, confidence, alternative):

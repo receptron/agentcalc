@@ -15,10 +15,11 @@ const MIN_PAIRS = 2;
 const QUOTIENT_BITS = 64;
 const SMALLEST_NORMAL = 2 ** -1022;
 
-/** 1 − r² rounded once, and its natural logarithm. */
+/** 1 − r² rounded once, its natural logarithm, and |r| = √(r²) rounded once. */
 export interface CorrelationComplement {
   value: number;
   logarithm: number;
+  magnitude: number;
 }
 
 /** `values` as integers over one shared power of two. */
@@ -43,9 +44,33 @@ export function roundedRatio(numerator: bigint, denominator: bigint): number {
   const shift = quotientShift(numerator, denominator);
   const scaled = numerator << BigInt(shift);
   const quotient = scaled / denominator;
-  const inexact = quotient * denominator !== scaled;
+  return roundedWithSticky(quotient, quotient * denominator !== scaled, -shift);
+}
+
+/** integer · 2^power rounded once, where `inexact` says the true value lies strictly above it. */
+function roundedWithSticky(integer: bigint, inexact: boolean, power: number): number {
   // A sticky low bit keeps a remainder from reading as an exact tie.
-  return roundedToDouble({ integer: inexact ? quotient * 2n + 1n : quotient, power: inexact ? -shift - 1 : -shift });
+  return roundedToDouble(inexact ? { integer: integer * 2n + 1n, power: power - 1 } : { integer, power });
+}
+
+/** ⌊√value⌋ by Newton's steps from above, which fall to it and then stop falling. */
+function integerSquareRoot(value: bigint): bigint {
+  if (value < 2n) return value;
+  const step = (guess: bigint): bigint => {
+    const next = (guess + value / guess) >> 1n;
+    return next >= guess ? guess : step(next);
+  };
+  return step(1n << BigInt(Math.ceil(bitLength(value) / 2)));
+}
+
+/** √(numerator / denominator), both positive or the numerator 0, rounded once to a double. */
+export function roundedRootRatio(numerator: bigint, denominator: bigint): number {
+  if (numerator === 0n) return 0;
+  const shift = Math.ceil(quotientShift(numerator, denominator) / 2) + QUOTIENT_BITS;
+  const scaled = numerator << BigInt(2 * shift);
+  const quotient = scaled / denominator;
+  const root = integerSquareRoot(quotient);
+  return roundedWithSticky(root, root * root !== quotient || quotient * denominator !== scaled, -shift);
 }
 
 /** ln(numerator / denominator) from a quotient of at least 64 bits, so a ratio below the doubles keeps its digits. */
@@ -56,7 +81,7 @@ export function ratioLogarithm(numerator: bigint, denominator: bigint): number {
 }
 
 /** The ratio and its logarithm: ln of the rounded ratio while that is a normal number, which is as close. */
-function withLogarithm(numerator: bigint, denominator: bigint): CorrelationComplement {
+function withLogarithm(numerator: bigint, denominator: bigint): { value: number; logarithm: number } {
   const value = roundedRatio(numerator, denominator);
   return { value, logarithm: value >= SMALLEST_NORMAL ? Math.log(value) : ratioLogarithm(numerator, denominator) };
 }
@@ -69,7 +94,7 @@ export function correlationComplement(pairs: NumericPairs): CorrelationComplemen
   const spreads = centredProduct(x, x) * centredProduct(y, y);
   if (spreads === 0n) return DIV_ZERO_ERROR;
   const cross = centredProduct(x, y);
-  return withLogarithm(spreads - cross * cross, spreads);
+  return { ...withLogarithm(spreads - cross * cross, spreads), magnitude: roundedRootRatio(cross * cross, spreads) };
 }
 
 // Past this |r| the exact 1 − r² keeps digits r has lost; nearer 0 r's own logs keep r² better than 1 − r² does.

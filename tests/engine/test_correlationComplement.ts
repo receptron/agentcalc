@@ -9,7 +9,13 @@ import { valuesOf } from "./formulaColumns.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
-import { correlationComplement, ratioLogarithm, roundedRatio, sharperComplement } from "../../src/engine/functions/correlation-complement-math.ts";
+import {
+  correlationComplement,
+  ratioLogarithm,
+  roundedRatio,
+  roundedRootRatio,
+  sharperComplement,
+} from "../../src/engine/functions/correlation-complement-math.ts";
 import { correlation } from "../../src/engine/functions/analysis-math.ts";
 import { correlationTail } from "../../src/engine/functions/correlation-tests-math.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
@@ -17,7 +23,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 
 // The p of an exact 1 − r² carries only the incomplete beta's own error.
 const P_TOLERANCE = 1e-12;
-const ABSOLUTE_FLOOR = 1e-300;
+const ABSOLUTE_FLOOR = Number.MIN_VALUE;
 const BOUND_TOLERANCE = 1e-12;
 // ln of a ratio below the doubles comes from a 64-bit quotient less a multiple of ln 2, each rounded.
 const LOGARITHM_TOLERANCE = 1e-14;
@@ -26,6 +32,7 @@ interface TestCase {
   x: number[];
   y: number[];
   complement: number;
+  magnitude: number;
   p: number;
 }
 interface IntervalCase {
@@ -41,7 +48,8 @@ const isNumbers = (value: unknown): boolean => Array.isArray(value) && value.eve
 const hasNumbers = (value: object, keys: readonly string[]): boolean => keys.every((key) => typeof Reflect.get(value, key) === "number");
 const hasColumns = (value: object, keys: readonly string[]): boolean => keys.every((key) => isNumbers(Reflect.get(value, key)));
 const isKind = (value: unknown, kind: string): value is object => isObject(value) && Reflect.get(value, "kind") === kind;
-const isTestCase = (value: unknown): value is TestCase => isKind(value, "test") && hasColumns(value, ["x", "y"]) && hasNumbers(value, ["complement", "p"]);
+const isTestCase = (value: unknown): value is TestCase =>
+  isKind(value, "test") && hasColumns(value, ["x", "y"]) && hasNumbers(value, ["complement", "magnitude", "p"]);
 const isIntervalCase = (value: unknown): value is IntervalCase =>
   isKind(value, "interval") &&
   hasColumns(value, ["x", "y", "bounds"]) &&
@@ -69,6 +77,15 @@ const isCloseTo = (actual: CellValue | undefined, expected: number, tolerance: n
 describe("correlations within rounding of ±1, against exact arithmetic", () => {
   it("1 − r² is the exact one rounded once", () => {
     testCases.forEach(({ x, y, complement }, index) => assert.equal(complementValue({ ys: x, xs: y }), complement, `case ${index}`));
+  });
+  it("|r| is the exact one rounded once", () => {
+    testCases.forEach(({ x, y, magnitude }, index) => {
+      const complement = correlationComplement({ ys: x, xs: y });
+      assert.ok(
+        !isSpreadsheetErrorValue(complement) && complement.magnitude === magnitude,
+        `case ${index}: ${JSON.stringify(complement)} against ${magnitude}`,
+      );
+    });
   });
   it("answers CORREL.TEST's p", () => {
     testCases.forEach((testCase, index) => {
@@ -112,6 +129,14 @@ describe("CORREL.CI placed from the exact 1 − r²", () => {
     ];
     assert.deepEqual(valuesOf(["=CORREL(A1:A4,B1:B4)"], columns), [1]);
     assert.deepEqual(spilledBeside('=CORREL.CI(A1:A4,B1:B4,0.5,"less")', rowsOf(columns))[0]?.slice(0, 2), [-1, 1]);
+  });
+  it("leaves a bound with no reach at an r that rounds exactly, 3/5", () => {
+    const columns = [
+      [1, -1, 0, 0],
+      [3, -3, 4, -4],
+    ];
+    assert.deepEqual(spilledBeside('=CORREL.CI(A1:A4,B1:B4,0.5,"less")', rowsOf(columns))[0]?.slice(0, 2), [-1, 0.6]);
+    assert.deepEqual(spilledBeside('=CORREL.CI(A1:A4,B1:B4,0.5,"greater")', rowsOf(columns))[0]?.slice(0, 2), [0.6, 1]);
   });
 });
 
@@ -158,6 +183,20 @@ describe("1 − r² worked exactly, directly", () => {
     assert.equal(roundedRatio(0n, 7n), 0);
     assert.equal(roundedRatio(1n, 3n), 1 / 3);
     assert.equal(roundedRatio(1n, 2n ** 1080n), 0);
+  });
+  it("rounds a square root of a ratio once", () => {
+    assert.equal(roundedRootRatio(0n, 9n), 0);
+    assert.equal(roundedRootRatio(9n, 25n), 0.6);
+    assert.equal(roundedRootRatio(2n, 1n), Math.SQRT2);
+    assert.equal(roundedRootRatio(1n, 2n), Math.SQRT1_2);
+    assert.equal(roundedRootRatio(2n ** 2000n, 1n), 2 ** 1000);
+    assert.equal(roundedRootRatio(1n, 2n ** 2000n), 2 ** -1000);
+  });
+  it("rounds a square root past a tie up, whether the root or the division left the remainder", () => {
+    const tieSquared = (2n ** 53n + 1n) ** 2n;
+    assert.equal(roundedRootRatio(tieSquared * 2n ** 86n, 2n ** 192n), 1, "an exact tie goes to even");
+    assert.equal(roundedRootRatio(tieSquared * 2n ** 86n + 1n, 2n ** 192n), 1 + 2 ** -52, "the root's remainder");
+    assert.equal(roundedRootRatio(tieSquared * 2n ** 200n + 1n, 2n ** 306n), 1 + 2 ** -52, "the division's remainder");
   });
   it("is offered only for |r| above one half, where it is the sharper", () => {
     const pairs = { ys: [1, 2, 4, 3], xs: [2, 1, 3, 5] };
