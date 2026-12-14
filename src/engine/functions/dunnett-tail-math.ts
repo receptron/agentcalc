@@ -1,0 +1,87 @@
+/**
+ * The tail of Dunnett's multivariate t: P(some Tⱼ passes the bound), the Tⱼ correlated λⱼλₗ as
+ * comparisons against one control are (λⱼ = √(nⱼ/(nⱼ + n₀))) and sharing ν degrees of freedom. The
+ * product correlation makes Tⱼ = (λⱼW + √(1 − λⱼ²)Eⱼ)/S, W and the Eⱼ independent standard normals and
+ * S = √(χ²_ν/ν), so the tail is a double integral over S and W, worked out by adaptive Gauss-Kronrod
+ * where scipy uses randomised quasi-Monte Carlo. Pure.
+ */
+
+import { normalDensity, normalUpperTail, studentUpperQuantile } from "./distribution-math";
+import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { brentRoot } from "./brent-math";
+import { integrate } from "./quadrature";
+import { scaleBreaks, scaleDensity, sortedBreaks } from "./studentized-range-math";
+
+/** "two-sided" bounds |Tⱼ|; "greater" bounds Tⱼ from above ("less" is "greater" mirrored). */
+export type DunnettSide = "two-sided" | "greater";
+
+// The inner integral is asked for more digits than the outer, as the studentized range's is.
+const INNER_RELATIVE_ERROR = 1e-11;
+const OUTER_RELATIVE_ERROR = 1e-10;
+// Past these many standard deviations W's density holds nothing a p value can show.
+const NORMAL_REACH = 10;
+const NORMAL_STEPS = [-NORMAL_REACH / 2, 0, NORMAL_REACH / 2];
+// Where Šidák's bracket fails to change sign, the search falls back to one from CRITICAL_LOW, doubled up.
+const CRITICAL_LOW = 1e-3;
+const MAX_DOUBLINGS = 60;
+const CRITICAL_XTOL = 1e-14;
+
+/** One comparison's weight on W, λ, and its own spread, √(1 − λ²). */
+interface Loading {
+  shared: number;
+  own: number;
+}
+
+export const loadingsOf = (control: number, sizes: readonly number[]): Loading[] =>
+  sizes.map((size) => {
+    const share = size / (size + control);
+    return { shared: Math.sqrt(share), own: Math.sqrt(control / (size + control)) };
+  });
+
+/** P(Eⱼ falls past the bound) given W = w and the bound b = c·S. */
+function outside(bound: number, w: number, { shared, own }: Loading, side: DunnettSide): number {
+  const above = normalUpperTail((bound - shared * w) / own);
+  return side === "greater" ? above : Math.min(1, above + normalUpperTail((bound + shared * w) / own));
+}
+
+/** 1 − Πⱼ(1 − qⱼ), as −expm1(Σ log1p(−qⱼ)) so that a small tail keeps its digits. */
+const anyOutside = (bound: number, w: number, loadings: readonly Loading[], side: DunnettSide): number =>
+  -Math.expm1(loadings.reduce((sum, loading) => sum + Math.log1p(-outside(bound, w, loading, side)), 0));
+
+/** The tail given S, over W: breaks where each comparison's bound meets W's bulk. */
+function tailGiven(bound: number, loadings: readonly Loading[], side: DunnettSide): number {
+  const turns = loadings.flatMap(({ shared }) => [bound / shared, -bound / shared]);
+  const breaks = sortedBreaks([...NORMAL_STEPS, ...turns], -NORMAL_REACH, NORMAL_REACH);
+  return integrate((w) => normalDensity(w) * anyOutside(bound, w, loadings, side), breaks, INNER_RELATIVE_ERROR);
+}
+
+/** P(some Tⱼ passes c): max |Tⱼ| > c two-sided, max Tⱼ > c greater. */
+export function dunnettTail(c: number, loadings: readonly Loading[], df: number, side: DunnettSide): number {
+  if (side === "two-sided" && c <= 0) return 1;
+  if (!Number.isFinite(c)) return c > 0 ? 0 : 1;
+  const breaks = scaleBreaks(Math.abs(c), df);
+  const tail = integrate((s) => scaleDensity(s, df) * tailGiven(c * s, loadings, side), breaks, OUTER_RELATIVE_ERROR);
+  return Math.min(1, Math.max(0, tail));
+}
+
+/** [one comparison's critical value, Šidák's]: the multivariate t's lies between, its comparisons
+ *  being positively dependent. */
+function sidakBracket(alpha: number, count: number, df: number, side: DunnettSide): [number, number] {
+  const each = -Math.expm1(Math.log1p(-alpha) / count);
+  const quantile = (level: number): number => studentUpperQuantile(side === "two-sided" ? level / 2 : level, df);
+  return [quantile(alpha), quantile(each)];
+}
+
+/** The c whose tail is alpha, by Brent's method in Šidák's bracket (or, should that not change sign, one
+ *  grown from CRITICAL_LOW); one comparison's is Student's quantile itself. NaN when none is found. */
+export function dunnettCritical(alpha: number, loadings: readonly Loading[], df: number, side: DunnettSide): number {
+  const [low, high] = sidakBracket(alpha, loadings.length, df, side);
+  if (loadings.length === 1) return low;
+  // Brent's method evaluates the bracket's ends again, which the sign check has just done.
+  const gaps = new Map<number, number>();
+  const gap = (c: number): number => gaps.get(c) ?? gaps.set(c, Math.log(dunnettTail(c, loadings, df, side)) - Math.log(alpha)).get(c) ?? Number.NaN;
+  const brackets = gap(low) >= 0 && gap(high) <= 0;
+  const upperFrom = (c: number, steps: number): number => (gap(c) > 0 && steps < MAX_DOUBLINGS ? upperFrom(2 * c, steps + 1) : c);
+  const root = brackets ? brentRoot(gap, low, high, CRITICAL_XTOL) : brentRoot(gap, CRITICAL_LOW, upperFrom(high, 0), CRITICAL_XTOL);
+  return isSpreadsheetErrorValue(root) ? Number.NaN : root;
+}
