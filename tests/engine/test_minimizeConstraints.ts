@@ -435,7 +435,10 @@ describe("cases the review once found", () => {
   });
 
   it("finds no slope in a constant f differenced one-sidedly at a bound", () => {
-    assert.deepEqual(differencedJacobian(() => [CONSTANT_OBJECTIVE], [1], [CONSTANT_OBJECTIVE], [{ lower: 1, upper: Infinity }]), [[0]]);
+    assert.deepEqual(
+      differencedJacobian(() => [CONSTANT_OBJECTIVE], [1], [CONSTANT_OBJECTIVE], [{ lower: 1, upper: Infinity }]),
+      [[0]],
+    );
     assertLandsOn("=MINIMIZE(LAMBDA(p,123456),{1},1,,,1,2)", [1], CONSTANT_OBJECTIVE);
   });
 
