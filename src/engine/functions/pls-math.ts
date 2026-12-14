@@ -134,14 +134,25 @@ function modeBStepper(x: Matrix, y: Matrix): Stepper | SpreadsheetError {
   };
 }
 
-/** XᵀY's first singular vectors by the power method, from Y's first column not all within ε of 0; undefined
- *  when every column is. One turn when Y has one column; else until the X weights settle, or the bound. */
+const movesWeights = (turn: PowerStep): boolean => turn.x.some((value) => value !== 0 && Number.isFinite(value));
+
+/** The first turn, from the first of `starts`. In mode B, from the first whose turn moves X's weights off 0: a
+ *  column exactly orthogonal to X leaves them 0, where scikit-learn's pseudo-inverse rounds them off 0 and goes on
+ *  to the leading pair. Mode A keeps the first, as scikit-learn's PLS fails on it too. */
+function firstTurn(starts: Matrix, step: Stepper, modeB: boolean): PowerStep {
+  const first = step(starts[0] ?? []);
+  if (!modeB || movesWeights(first)) return first;
+  return starts.slice(1).reduce<PowerStep | undefined>((found, start) => found ?? [step(start)].find(movesWeights), undefined) ?? first;
+}
+
+/** XᵀY's first singular vectors by the power method, from Y's columns not all within ε of 0; undefined when
+ *  every column is. One turn when Y has one column; else until the X weights settle, or the bound. */
 function firstWeights(x: Matrix, y: Matrix, method: NipalsMethod): Weights | undefined | SpreadsheetError {
-  const start = y.find((column) => column.some((value) => Math.abs(value) > Number.EPSILON));
-  if (!start) return undefined;
+  const starts = y.filter((column) => column.some((value) => Math.abs(value) > Number.EPSILON));
+  if (starts.length === 0) return undefined;
   const step = method.modeB ? modeBStepper(x, y) : modeAStepper(x, y);
   if (isSpreadsheetErrorValue(step)) return step;
-  const state: { step: PowerStep } = { step: step(start) };
+  const state: { step: PowerStep } = { step: firstTurn(starts, step, method.modeB) };
   Array.from({ length: MAX_ITERATIONS - 1 }).some(() => {
     if (y.length === 1) return true;
     const previous = state.step.x;
