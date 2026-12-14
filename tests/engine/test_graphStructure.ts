@@ -127,6 +127,10 @@ describe("GRAPH structure functions over weights", () => {
   });
 });
 
+/** Every pair of `count` nodes, the earlier first. */
+const completePairs = (count: number): [number, number][] =>
+  Array.from({ length: count }, (_unused, from) => Array.from({ length: count - from - 1 }, (_also, at): [number, number] => [from, from + at + 1])).flat();
+
 describe("GRAPH structure functions at the edges", () => {
   it("answers one blank cell for no bridge, no cut node and no cycle", () => {
     const triangle = TWO_TRIANGLES.slice(0, 3);
@@ -169,14 +173,11 @@ describe("GRAPH structure functions at the edges", () => {
   });
 
   it("answers #NUM! past the cycle cap", () => {
-    const nodes = 9;
-    const complete = Array.from({ length: nodes }, (_unused, from) => Array.from({ length: nodes - from - 1 }, (_also, at) => [from, from + at + 1])).flat();
-    const list: EdgeList = {
-      nodes: Array.from({ length: nodes }, (_unused, at) => at),
-      edges: complete.map(([from = 0, to = 0]) => ({ from, to, weight: 1 })),
-      weighted: false,
-    };
+    const complete = completePairs(9);
+    const list: EdgeList = { nodes: [...new Set(complete.flat())], edges: complete.map(([from, to]) => ({ from, to, weight: 1 })), weighted: false };
     assert.equal(simpleCycles(adjacencyOf(list, false), false), undefined);
+    const rows = complete.map(([from, to]): StoredCellValue[] => [from, to]);
+    assert.deepEqual(spilledBeside(`=GRAPH.CYCLES(A1:B${rows.length})`, rows), [["#NUM!"]]);
   });
 
   it("compares labels as Python does", () => {
