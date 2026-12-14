@@ -50,10 +50,14 @@ interface Gradient {
   descent: number[];
   /** A bound on the rounding in each descent entry; a descent entry no larger is indistinguishable from 0. */
   noise: number[];
-  /** `noise` plus what x's own rounding puts in the residual, ε·Σₖ|aᵢₖ·xₖ| in row i: a free variable's descent no
-   *  larger is within limit (a)'s backward error, and chasing it would only trade one rounding of x for another. */
+  /** Limit (a)'s normwise backward error in each descent entry, ε·‖aⱼ‖·(‖r‖ + ‖b‖ + ‖A‖_F·‖x‖): what A and b
+   *  perturbed by ε of their norms can put there. A free variable's descent no larger is not chased: x already
+   *  minimises such a perturbed problem, and a bound that shrank with x would chase an optimum at 0 forever. */
   freeNoise: number[];
 }
+
+/** ‖values‖₂ without overflow or underflow on the way. */
+const normOf = (values: readonly number[]): number => values.reduce((norm, value) => Math.hypot(norm, value), 0);
 
 /** The descent and its rounding bound, each entry times 2^-columnShifts[j], the shift that brings column j's largest
  *  entry into [1, 2): a column of 1E200 against a residual of 1E200 cannot overflow, nor one of 1E-200 underflow. The
@@ -67,11 +71,10 @@ function gradientOf(problem: BoxedProblem, x: number[]): Gradient {
   const residual = residualOf(problem, x);
   const columnOf = (column: number): number[] => a.map((row) => timesPowerOfTwo(row[column] ?? 0, -(columnShifts[column] ?? 0)));
   const columns = x.map((_, column) => columnOf(column));
-  const weighted = (weights: readonly number[]): number[] =>
-    columns.map((entries) => entries.reduce((sum, entry, at) => sum + factor * Math.abs(entry) * (weights[at] ?? 0), 0));
-  const noise = weighted(residual.map(Math.abs));
-  const xRounding = weighted(a.map((row) => row.reduce((sum, entry, column) => sum + Math.abs(entry * (x[column] ?? 0)), 0)));
-  return { descent: columns.map((entries) => exactDot(entries, residual)), noise, freeNoise: noise.map((value, column) => value + (xRounding[column] ?? 0)) };
+  const noise = columns.map((entries) => entries.reduce((sum, entry, at) => sum + factor * Math.abs(entry) * Math.abs(residual[at] ?? 0), 0));
+  const scale = normOf(residual) + normOf(problem.b) + normOf(a.map(normOf)) * normOf(x);
+  const freeNoise = columns.map((entries) => factor * normOf(entries) * scale);
+  return { descent: columns.map((entries) => exactDot(entries, residual)), noise, freeNoise };
 }
 
 /** Where each variable starts: 0, or the bound nearest it when the box excludes 0. Starting on a distant bound

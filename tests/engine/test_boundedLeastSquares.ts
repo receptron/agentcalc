@@ -477,6 +477,29 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     );
   });
 
+  it("stops at an optimum of 0 instead of creeping toward it until the budget runs out", () => {
+    const a = [
+      [1, -2, 0],
+      [3, 1, -1],
+      [0, -1, 0],
+      [0, 1, 0],
+    ];
+    const b = [0, 0, -1, -1];
+    const tiny = 1e-14;
+    [
+      [0, Infinity],
+      [0, 1],
+      [-Infinity, Infinity],
+    ].forEach(([low, high]) => {
+      const fit = boundedLeastSquares(a, b, [low ?? 0, low ?? 0, low ?? 0], [high ?? 0, high ?? 0, high ?? 0]);
+      assert.ok(!isSpreadsheetErrorValue(fit), String(fit));
+      assert.ok(
+        fit.x.every((value) => Math.abs(value) < tiny),
+        JSON.stringify(fit.x),
+      );
+    });
+  });
+
   it("does not chase a free variable's gradient that only x's own rounding leaves, where the residual can reach 0", () => {
     const a = [
       [9.4, 1.1, -0.8, 4.7, 3.3],

@@ -42,10 +42,10 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
   - Stop when no bound's gradient points in, past a bound on its rounding error, ε·Σᵢ |aᵢⱼ·rᵢ| (the
     dot product is exact and rounded once, and each residual entry is rounded once, so this is all the rounding there
     is; it does not grow with the number of rows, so zero rows cannot hide a gradient). A free variable also enters
-    when its own gradient passes that bound plus x's rounding in the residual, ε·Σᵢ|aᵢⱼ|·Σₖ|aᵢₖ·xₖ|, and takes the
+    when its own gradient passes limit (a)'s normwise backward error, ε·‖aⱼ‖·(‖r‖ + ‖b‖ + ‖A‖_F·‖x‖), and takes the
     axis move: an axis move keeps one column's gain without re-solving the others, which can leave them off their
-    stationary point. The extra term is limit (a)'s backward error; without it a system whose residual can reach 0
-    chases the rounding of x until the budget runs out. Each gradient entry is an exact dot product with
+    stationary point. A componentwise bound is not enough here: it shrinks with x, so an optimum at 0 is crept toward
+    by coordinate moves until the budget runs out, and a system whose residual can reach 0 chases the rounding of x. Each gradient entry is an exact dot product with
     its column shifted by a power of two into [1, 2); the residual is not shifted, so a small entry beside a large one
     keeps its gradient.
   - The search's budget counts moves, not candidates: a variable set aside costs none, and at most one per variable
