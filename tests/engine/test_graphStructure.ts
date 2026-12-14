@@ -17,7 +17,7 @@ import {
   modularity,
   weightRefusal,
 } from "../../src/engine/functions/graph-communities-math.ts";
-import { MAX_CYCLE_NODES, MAX_CYCLES, simpleCycles } from "../../src/engine/functions/graph-cycles-math.ts";
+import { MAX_CYCLE_NODES, MAX_CYCLES, MAX_STEPS, simpleCycles } from "../../src/engine/functions/graph-cycles-math.ts";
 import { componentNumbers } from "../../src/engine/functions/graph-structure-math.ts";
 import { pythonSum } from "../../src/engine/functions/python-sum-math.ts";
 import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.ts";
@@ -183,6 +183,23 @@ describe("GRAPH.CYCLES bounds", () => {
   it("lists exactly MAX_CYCLES cycles and refuses one more", () => {
     assert.equal(simpleCycles(adjacencyOf(selfLoops(MAX_CYCLES), true), true)?.length, MAX_CYCLES);
     assert.equal(simpleCycles(adjacencyOf(selfLoops(MAX_CYCLES + 1), true), true), undefined);
+  });
+
+  it("walks exactly MAX_STEPS steps and refuses one more", () => {
+    const chainLength = 2_000;
+    const chainSteps = (chainLength * (chainLength - 1)) / 2;
+    const loopsToFill = MAX_STEPS - chainSteps;
+    const withLoops = (loops: number): EdgeList => {
+      const line = chain(chainLength);
+      const extra = selfLoops(loops);
+      return {
+        nodes: [...line.nodes, ...extra.nodes.map((_node, at) => chainLength + at)],
+        edges: [...line.edges, ...extra.edges.map((edge) => ({ ...edge, from: chainLength + edge.from, to: chainLength + edge.to }))],
+        weighted: false,
+      };
+    };
+    assert.equal(simpleCycles(adjacencyOf(withLoops(loopsToFill), true), true)?.length, loopsToFill);
+    assert.equal(simpleCycles(adjacencyOf(withLoops(loopsToFill + 1), true), true), undefined);
   });
 
   it("refuses long cycles whose nodes together pass MAX_CYCLE_NODES, under the cycle and step caps", () => {
