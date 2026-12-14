@@ -1,5 +1,9 @@
 # ChangeLog
 
+## Unreleased
+
+- Fixed: `DIST.FIT` with genextreme no longer answers a fit collapsed onto the smallest value (a scale near 0, which is no maximum); a sample whose climbs only reach that spike is `#NUM!`, as t's is ([#38](https://github.com/receptron/agentcalc/issues/38)).
+
 ## 1.2.0
 
 - New: AIRY, FRESNEL, SICI, SHICHI, DAWSON, ERFINV, ERFCINV, ERFCX, SPHBESSELJ, SPHBESSELY, HERMITE, LAGUERRE, CHEBYSHEVT, CHEBYSHEVU, GEGENBAUER, JACOBIP and GAUSSNODES, more of scipy.special's real special functions: the Airy functions, the Fresnel, sine and cosine integrals, Dawson's integral, the inverse and scaled error functions, the spherical Bessel functions, the classical orthogonal polynomials and Gauss quadrature rules. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([receptron/GUIChatPluginSpreadsheet#1745](https://github.com/receptron/GUIChatPluginSpreadsheet/issues/1745)).
@@ -23,7 +27,6 @@
 - Fixed: a bound cell that is a reference to a blank cell is no bound, as the docs say, in LINPROG, MILP, MINIMIZE, MAXIMIZE and their `.SCALAR` forms; it was read as 0 ([#39](https://github.com/receptron/agentcalc/issues/39)).
 - Fixed: `TAYLOR` of a function through `TANH` keeps its coefficients where `TANH` saturates or `SINH` and `COSH` overflow (`=TAYLOR(LAMBDA(x,TANH(1000*x)),1,3)` is `1, 0, 0, 0`, not `#NUM!`). TANH's series comes from its own recurrence instead of `SINH`/`COSH`, whose overflow made the whole answer `#NUM!` ([#26](https://github.com/receptron/agentcalc/issues/26), [#61](https://github.com/receptron/agentcalc/pull/61)).
 - Fixed: an unquoted span of sheets may start at a sheet named TRUE or FALSE: `=SUM(FALSE:Sheet2!$D4)` reads as `'FALSE':Sheet2!$D4` does, as LibreOffice reads it, not as the logical value. Where no such sheet exists it is `#REF!`, as the quoted spelling is; it was `#VALUE!` ([#20](https://github.com/receptron/agentcalc/pull/20), [receptron/GUIChatPluginSpreadsheet#1764](https://github.com/receptron/GUIChatPluginSpreadsheet/issues/1764)).
-- Fixed: `DIST.FIT` with genextreme no longer answers a fit collapsed onto the smallest value (a scale near 0, which is no maximum); a sample whose climbs only reach that spike is `#NUM!`, as t's is ([#38](https://github.com/receptron/agentcalc/issues/38)).
 
 ## 1.1.0
 
