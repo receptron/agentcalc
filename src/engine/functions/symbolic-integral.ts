@@ -458,7 +458,8 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
     if (direct !== null) return direct;
     const ratio = context.read(node);
-    if (ratio !== null) return rationalIntegral(context, ratio);
+    const rational = ratio === null ? null : rationalIntegral(context, ratio);
+    if (rational !== null) return rational;
     if (node.kind === "negate") return outside(integrate(node.operand), algebra.negate);
     if (node.kind === "call") return callRule(context, node);
     return node.kind === "arithmetic" ? arithmeticRule(context, integrate, node) : null;

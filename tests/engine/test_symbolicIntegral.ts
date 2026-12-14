@@ -97,6 +97,8 @@ describe("INTEG.TEXT's text", () => {
     assert.equal(integralOf("999999999999999/(x^2 + 4)"), "999999999999999*(1/2*ATAN(1/2*x))");
     // A number is read as the decimal it is written as, so these cancel exactly.
     assert.equal(integralOf("0.1*x"), "1/20*x^2");
+    // A coefficient past 10^15 in the ratio rule falls back to the divisor rule, which writes the body's own numbers.
+    assert.equal(integralOf("x/500000000000000"), "1/2*x^2/500000000000000");
     assert.equal(integralOf("(10000000.000002 - (10000000 + 0.000002))*6248500000*x"), "0");
     // A factor free of x stays where the body has it, so the text multiplies in the body's order and stays in range.
     const ordered = integralOf("1E-200*EXP(690*x)*1E-200*1E150");
@@ -227,6 +229,12 @@ function derivativeMatches(body: string, text: string, point: number): boolean {
   return typeof derivativeText === "string" && closeTo(valueAt(derivativeText, point), expected, DERIVATIVE_AGREEMENT);
 }
 
+/** Whether DERIV.TEXT's F' has a value at the point: x*x^0.5 has none at 0, where its derivative divides by x^0.5. */
+const derivativeDefined = (text: string, at: number): boolean => {
+  const derivativeText = formulaValue(`=DERIV.TEXT(LAMBDA(x, ${text}))`);
+  return typeof derivativeText === "string" && typeof valueAt(derivativeText, at) === "number";
+};
+
 /** F(b) − F(a) against INTEGRATE's value; true where INTEGRATE answers no number. */
 function integralMatches(body: string, text: string, a: number, b: number): boolean {
   const expected = formulaValue(`=INTEGRATE(LAMBDA(x, ${body}), ${a}, ${b})`);
@@ -260,7 +268,7 @@ describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})
   });
 
   // An error is no wrong answer (F may fail where f does), so only the points where F has a value are held.
-  it("any body: #N/A, or an F with F' = f and F(b) − F(a) = INTEGRATE wherever f and F are finite", () => {
+  it("any body: #N/A, or an F with F' = f and F(b) − F(a) = INTEGRATE wherever f, F and F' are finite", () => {
     forTrials(baseSeed + 2, 300, (random) => {
       const body = randomTree(random, TREE_DEPTH);
       const text = integralOf(body);
@@ -268,7 +276,7 @@ describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})
       assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
       const [a, b] = [point(random), point(random)];
       const answered = [a, b].every((at) => typeof valueAt(text, at) === "number");
-      assert.ok(!answered || derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
+      assert.ok(!answered || !derivativeDefined(text, a) || derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
       assert.ok(!answered || !finiteAcross(body, a, b) || integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
     });
   });
