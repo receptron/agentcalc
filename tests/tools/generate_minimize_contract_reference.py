@@ -44,6 +44,7 @@ NORMAL_TERM_CHANCE = 0.3
 START_AT_MINIMUM_CHANCE = 0.3
 # Primal and dual feasibility of a candidate active set, relative to each row's scale.
 KKT_SLACK = 1e-9
+REFINEMENTS = 3
 
 
 def decade(rng, bounds):
@@ -144,6 +145,9 @@ def kkt_point(case, active, rows):
     if count and np.linalg.matrix_rank(np.array(normals)) < count:
         return None
     solution = np.linalg.solve(system, right)
+    # A large linear term makes the right side large beside the rows' levels; refinement recovers the digits.
+    for _ in range(REFINEMENTS):
+        solution = solution + np.linalg.solve(system, right - system @ solution)
     x, multipliers = solution[:size], solution[size + len(case["equalities"]):]
     scales = [abs(a).max() * max(1.0, abs(x).max(), abs(b)) for a, b in rows]
     if any(a @ x - b > KKT_SLACK * s for (a, b), s in zip(rows, scales)):
