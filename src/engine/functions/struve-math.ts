@@ -12,7 +12,7 @@ import { asymptoticSum, besselEnvelope, besselJLattice, besselYReal, type Bounde
 import { ddAdd, ddDivide, ddDivideBy, ddMultiply, ddOf, ddProduct, ddValue, type DoubleDouble } from "./double-double-math";
 import { isNonPositiveInteger } from "./gamma-real-math";
 import { scaledPowOfPair, scaledPowOfScaled, scaledProduct, scaledReciprocalGamma, scaledReciprocalGammaOfPair } from "./scaled-power-math";
-import { normalised, plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 export type StruveKind = "H" | "L";
 
@@ -87,13 +87,19 @@ function finished(sum: ScaledPair, largestLog2: number): SeriesSum {
   return { sum: timesPowerOfTwo(total, sum.exponent), cancellation: 2 ** (largestLog2 - (Math.log2(Math.abs(total)) + sum.exponent)) };
 }
 
+/** x/2 exactly, as a mantissa in [1, 2) on its own exponent, so (x/2)² can multiply a term without leaving the range. */
+function halfOf(x: number): ScaledNumber {
+  const exponent = Math.floor(Math.log2(x)) - 1;
+  return { mantissa: timesPowerOfTwo(x, -1 - exponent), exponent };
+}
+
 /**
  * Σₖ (±1)ᵏ (x/2)^(2k+v+1) / (Γ(k + 3/2)·Γ(k + v + 3/2)), each term from the last by ±(x/2)² over two factors, the
  * terms and the sum each on their own exponent. Below 0, k + v + 3/2 makes the terms fall and rise again as they
  * pass it, so the sum stops only past it, once a term is negligible beside the largest and still falling.
  */
 export function struveSeries(v: number, x: number, sign: number): SeriesSum {
-  const half = normalised({ mantissa: x, exponent: -1 });
+  const half = halfOf(x);
   const square = ddProduct(half.mantissa, half.mantissa);
   const start = seriesStart(v);
   const first = powerOverGammas(half, ddAdd(ddOf(v), ddOf(2 * start + 1)), start + THREE_HALVES, ddAdd(ddOf(v), ddOf(start + THREE_HALVES)));

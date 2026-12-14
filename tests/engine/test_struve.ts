@@ -95,7 +95,7 @@ describe("STRUVE's domain and arguments", () => {
 });
 
 describe("STRUVE at the edges of a double and of its methods", () => {
-  it("keeps its digits where x/2 underflows or is subnormal, and where a term on the way overflows (mpmath, 40 digits)", () => {
+  it("keeps its digits where (x/2)² underflows or x is subnormal, where a term on the way overflows, and at a huge x for an order whose H grows (mpmath)", () => {
     const references: [number, number, StruveKind, number][] = [
       [-2, 1e-200, "H", -6.366197723675813e199],
       [-2, 1e-200, "L", -6.366197723675813e199],
@@ -103,6 +103,10 @@ describe("STRUVE at the edges of a double and of its methods", () => {
       [-0.5, 1.5e-323, "L", 3.0718005745332645e-162],
       [50.5, 68000000, "H", 1.1927696631869741e308],
       [-0.5, 1e17, "H", -1.1720710149675633e-9],
+      [-3.75, 1e-110, "H", -1.3773245598417977e303],
+      [-3.75, 1e-110, "L", -1.3773245598417977e303],
+      [1, 1e20, "H", 0.6366197723608833],
+      [2, 1e20, "H", 2.1220659078919377e19],
     ];
     references.forEach(([v, x, kind, expected]) =>
       assert.ok(Math.abs(struveValue(v, x, kind) - expected) <= TOLERANCE * Math.abs(expected), `${kind} ${v} at ${x}: ${struveValue(v, x, kind)}`),
