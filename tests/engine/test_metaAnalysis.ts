@@ -12,8 +12,8 @@ import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose, rowsOf } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
-import { MAX_DISTINCT_VARIANCES, metaAnalysis, type MetaMethod, type Study } from "../../src/engine/functions/meta-analysis-math.ts";
-import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, REF_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { metaAnalysis, type MetaMethod, type Study } from "../../src/engine/functions/meta-analysis-math.ts";
+import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 interface MetaCase {
@@ -128,12 +128,7 @@ describe("META.ANALYSIS against statsmodels' combine_effects", () => {
   });
 });
 
-const EFFECTS = [-0.89, -1.59, -1.35, -1.44, -0.22];
-const VARIANCES = [0.36, 0.19, 0.42, 0.02, 0.05];
-const LABELS = ["Ann", "Bo", "Cy", "Di", "Ed"];
-const spill = (formula: string, columns: readonly (readonly (number | string)[])[] = [EFFECTS, VARIANCES, LABELS]): CellValue[][] =>
-  spilledBeside(formula, rowsOf(columns));
-const answer = (formula: string, columns?: readonly (readonly (number | string)[])[]): CellValue => spill(formula, columns)[0]?.[0] ?? "";
+import { answer, LABELS, spill } from "./metaAnalysisSheet.ts";
 
 describe("META.ANALYSIS arguments", () => {
   it('takes "dl" by default, a method in any case, and an empty method before labels', () => {
@@ -212,6 +207,23 @@ describe("META.ANALYSIS errors", () => {
 });
 
 describe("META.ANALYSIS studies it cannot pool", () => {
+  it("answers #NUM! for an infinite effect or variance stored in a cell", () => {
+    assert.equal(
+      answer("=META.ANALYSIS(A1:A2,B1:B2)", [
+        [0, 2],
+        [1, Infinity],
+      ]),
+      NUM_ERROR.code,
+    );
+    assert.equal(
+      answer("=META.ANALYSIS(A1:A2,B1:B2)", [
+        [0, -Infinity],
+        [1, 1],
+      ]),
+      NUM_ERROR.code,
+    );
+  });
+
   it("answers #NUM! for a variance at or below 0, and #DIV/0! for fewer than two studies", () => {
     assert.equal(
       answer("=META.ANALYSIS(A1:A3,B1:B3)", [
@@ -488,98 +500,6 @@ describe("META.ANALYSIS at a halfway point and at the largest number", () => {
     // a = 2^512 − 2^459, v = 2^1024 − 3·2^971: τ² = ((2a)² − 2v)/2 is the largest double plus 2^919.
     const [a, v] = [2 ** 512 - 2 ** 459, Number.MAX_VALUE - 2 ** 972];
     (["dl", "pm"] as const).forEach((method) => assert.equal(statistic(tableOf([-a, a], [v, v], method), "tau2"), Number.MAX_VALUE, method));
-  });
-});
-
-describe("META.ANALYSIS's argument order", () => {
-  it("answers an error in effects or variances before an unknown method, and a method's before a label's", () => {
-    assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad")', [["=NA()", ...EFFECTS.slice(1)], VARIANCES, LABELS]), NA_ERROR.code);
-    assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad")', [EFFECTS, [...VARIANCES.slice(0, 4), "=1/0"], LABELS]), DIV_ZERO_ERROR.code);
-    // A scalar that fails answers in its place, after an error cell in an earlier table.
-    assert.equal(answer("=META.ANALYSIS(A1:A1,1/0)", [["=NA()"], [1], ["x"]]), NA_ERROR.code);
-    assert.equal(answer("=META.ANALYSIS(A1:A1,1/0)", [[1], [1], ["x"]]), DIV_ZERO_ERROR.code);
-    assert.equal(
-      answer("=META.ANALYSIS(A1:A2,1/0)", [
-        [1, "=NA()"],
-        [1, 1],
-        ["x", "y"],
-      ]),
-      NA_ERROR.code,
-    );
-    assert.equal(
-      answer("=META.ANALYSIS(NA(),B1:B2)", [
-        [1, 2],
-        [1, 1],
-        ["x", "y"],
-      ]),
-      NA_ERROR.code,
-    );
-    assert.equal(answer("=META.ANALYSIS(A1:A1,UNIQUE(1/0))", [["=NA()"], [1], ["x"]]), NA_ERROR.code);
-    assert.equal(answer("=META.ANALYSIS(A1:A1,UNIQUE(1/0))", [[1], [1], ["x"]]), DIV_ZERO_ERROR.code);
-    assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad",C1:C5)', [EFFECTS, VARIANCES, ["=NA()", ...LABELS.slice(1)]]), VALUE_ERROR.code);
-  });
-});
-
-describe("META.ANALYSIS's missing sheets, blank labels and size", () => {
-  it("fails the whole formula on a sheet that does not exist, ahead of any error cell", () => {
-    assert.equal(
-      answer("=META.ANALYSIS(A1:A2,Missing!B1:B2)", [
-        ["=NA()", 1],
-        [1, 1],
-        ["x", "y"],
-      ]),
-      REF_ERROR.code,
-    );
-    assert.equal(
-      answer("=META.ANALYSIS(NA(),Missing!B1:B2)", [
-        [1, 2],
-        [1, 1],
-        ["x", "y"],
-      ]),
-      REF_ERROR.code,
-    );
-    assert.equal(
-      answer('=META.ANALYSIS(A1:A2,B1:B2,"dl",Missing!C1:C2)', [
-        ["=NA()", 1],
-        [1, 1],
-        ["x", "y"],
-      ]),
-      REF_ERROR.code,
-    );
-  });
-
-  it("keeps a label that spells an error as text, and answers a label that is one", () => {
-    const columns = [
-      [1, 2],
-      [1, 1],
-      ['="#N/A"', "B"],
-    ];
-    assert.equal(spill('=META.ANALYSIS(A1:A2,B1:B2,,{"#N/A";"B"})', columns)[1]?.[0], "#N/A");
-    assert.equal(spill("=META.ANALYSIS(A1:A2,B1:B2,,C1:C2)", columns)[1]?.[0], "#N/A");
-    assert.equal(
-      answer("=META.ANALYSIS(A1:A2,B1:B2,,C1:C2)", [
-        [1, 2],
-        [1, 1],
-        ["=NA()", "B"],
-      ]),
-      NA_ERROR.code,
-    );
-  });
-
-  it("spills a blank label blank and a label of 0 as 0", () => {
-    const table = spill("=META.ANALYSIS(A1:A5,B1:B5,,C1:C5)", [EFFECTS, VARIANCES, ["", 0, "Cy", "Di", "Ed"]]);
-    assert.deepEqual(
-      table.slice(1, 3).map((row) => row[0]),
-      ["", 0],
-    );
-  });
-
-  it("answers #NUM! past the most distinct variances, and pools at the most", () => {
-    const studiesWith = (count: number): Study[] => Array.from({ length: count }, (_, index) => ({ label: index + 1, effect: index % 2, variance: 1 + index }));
-    assert.equal(metaAnalysis(studiesWith(MAX_DISTINCT_VARIANCES + 1), "dl"), NUM_ERROR);
-    assert.ok(Array.isArray(metaAnalysis(studiesWith(MAX_DISTINCT_VARIANCES), "dl")));
-    const equal = Array.from({ length: MAX_DISTINCT_VARIANCES + 1 }, (_, index) => ({ label: index + 1, effect: index % 2, variance: 1 }));
-    assert.ok(Array.isArray(metaAnalysis(equal, "dl")));
   });
 });
 

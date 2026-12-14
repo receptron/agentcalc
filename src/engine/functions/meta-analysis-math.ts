@@ -128,7 +128,7 @@ function statisticRows(freedom: number, { q, iSquared, tau2 }: Heterogeneity): C
 const positiveZero = (cell: CellValue): CellValue => (typeof cell === "number" ? withoutNegativeZero(cell) : cell);
 
 export function metaAnalysis(studies: readonly Study[], method: MetaMethod): CellValue[][] | SpreadsheetError {
-  if (studies.some((study) => !(study.variance > 0))) return NUM_ERROR;
+  if (studies.some((study) => !(study.variance > 0) || !Number.isFinite(study.variance) || !Number.isFinite(study.effect))) return NUM_ERROR;
   if (studies.length < MIN_STUDIES) return DIV_ZERO_ERROR;
   if (new Set(studies.map((study) => study.variance)).size > MAX_DISTINCT_VARIANCES) return NUM_ERROR;
   const exact = exactStudies(

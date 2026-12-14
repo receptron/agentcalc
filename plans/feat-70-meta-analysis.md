@@ -87,6 +87,8 @@ then `fixed` and `random` (pooled effect and its 95% interval; the other weight 
   references, generated (`EXACT_SUMS_SEED`).
 - `tests/engine/test_pooledCells.ts`: DL's bracketed cells against pooling at the exact fraction, generated
   (`POOLED_CELLS_SEED`).
+- `tests/engine/test_metaAnalysisArguments.ts`: error order, labels, missing sheets and the size cap, spilled
+  beside the studies in `tests/engine/metaAnalysisSheet.ts`.
 - `src/engine/functions/meta-analysis-math.ts`: pairing and the table (pure).
 - `src/engine/functions/meta-analysis.ts`: handler and registration; `weightedTable`, `firstError`, `sameShape`
   exported from the AVERAGE.WEIGHTED modules for it.
