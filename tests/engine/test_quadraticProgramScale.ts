@@ -157,6 +157,17 @@ describe("QUADPROG's correction of the phase-1 point", () => {
   it("leave an entry that must stay 0 at 0 rather than at the solve's rounding", () => {
     assertClose("=QUADPROG({0,0,0;0,0,0;0,0,0},{1,1,0},{0,0,1},0,{1,1,-3;0,5,1},{1;0},{0,1})", [1, 0, 0, 1]);
   });
+
+  it("not split a miss onto a row of small figures that another row holds within its rounding", () => {
+    assertClose("=QUADPROG({0,0;0,0},{1,1},,,{0,1;0.1,-1},{0;0.3},{3,4;0,1})", [3, 0, 3]);
+    assertClose("=QUADPROG({0,0;0,0},{1,1},,,{0.1,-1;0,1},{0.3;0},{3,4;0,1})", [3, 0, 3]);
+    assertClose("=QUADPROG({0,0;0,0},{1,1},,,{0,1;1,-10},{0;3},{3,4;0,1})", [3, 0, 3]);
+  });
+
+  it("still answer #N/A when the rows miss by more than their rounding", () => {
+    assert.deepEqual(spilled("=QUADPROG({0,0;0,0},{1,1},,,{0,1;0.1,-1},{0;0.3001},{3,3;0,1})"), [NA_ERROR.code]);
+    assert.deepEqual(spilled("=QUADPROG({0,0;0,0},{1,1},,,{0,1;0.1,-1},{0;0.31},{3,3.05;0,1})"), [NA_ERROR.code]);
+  });
 });
 
 describe("QUADPROG's working set", () => {

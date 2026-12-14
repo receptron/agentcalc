@@ -55,11 +55,20 @@ function meets(constraint: Constraint, point: Point): boolean {
   return constraint.equality ? Math.abs(excess) <= allowed : excess <= allowed;
 }
 
+/** The point's correction that meets every row: zeroing every held row, else only those past their rounding (a row of
+ *  small figures beside one that holds the miss within its rounding); undefined when neither does. */
+function meetingCorrection(rows: readonly Constraint[], bounds: readonly VariableBound[], point: Point): Point | undefined {
+  const meetsEvery = (candidate: Point): boolean => rows.every((row) => meets(row, candidate));
+  const everyHeldRow = correctedPoint(rows, bounds, point);
+  if (meetsEvery(everyHeldRow)) return everyHeldRow;
+  const pastRounding = correctedPoint(rows, bounds, point, "rows past their rounding");
+  return meetsEvery(pastRounding) ? pastRounding : undefined;
+}
+
 /** The point if it meets every row within its own allowance; else its correction, if that does; else the point. */
 export function onEveryRow(rows: readonly Constraint[], bounds: readonly VariableBound[], point: Point): Point {
   if (rows.every((row) => meets(row, point))) return point;
-  const corrected = correctedPoint(rows, bounds, point);
-  return rows.every((row) => meets(row, corrected)) ? corrected : point;
+  return meetingCorrection(rows, bounds, point) ?? point;
 }
 
 /** A point meeting every row (the non-box constraints) and box: #N/A when there is none, #NUM! past the move budget. */
@@ -76,8 +85,7 @@ export function feasibleStart(rows: readonly Constraint[], boxes: readonly Const
   if (isSpreadsheetErrorValue(found)) return found;
   const x = found.x.slice(0, n).map((value, at) => Math.min(bounds[at]?.upper ?? Infinity, Math.max(bounds[at]?.lower ?? -Infinity, value)));
   const point = { x, drift: found.drift.slice(0, n) };
-  const meetsEvery = (candidate: Point): boolean => rows.every((row) => meets(row, candidate));
-  const corrected = correctedPoint(rows, bounds, point);
-  if (meetsEvery(corrected)) return corrected;
-  return meetsEvery(point) ? point : NA_ERROR;
+  const corrected = meetingCorrection(rows, bounds, point);
+  if (corrected !== undefined) return corrected;
+  return rows.every((row) => meets(row, point)) ? point : NA_ERROR;
 }
