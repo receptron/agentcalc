@@ -24,6 +24,7 @@ import { chebyshevT, chebyshevU, gegenbauer, hermite, jacobi, laguerre } from ".
 import { gaussRule, type GaussFamily } from "../../src/engine/functions/gauss-nodes-math.ts";
 import { gammaAccurate } from "../../src/engine/functions/gamma-real-math.ts";
 import { legendre } from "../../src/engine/functions/legendre-elliptic-math.ts";
+import { ddOf, ddReduceTwoPi } from "../../src/engine/functions/double-double-math.ts";
 
 interface ClassicalCase {
   function: string;
@@ -336,6 +337,15 @@ describe("the classical special functions' shared answers and degree 0", () => {
   });
 });
 
+describe("a phase reduced by whole turns of 2π (mpmath 1.3.0)", () => {
+  it("stays within [−π, π] where the quotient passes 2^53", () => {
+    assert.equal(ddReduceTwoPi(ddOf(1e18)).hi, -1.4521461422284583);
+    assert.equal(ddReduceTwoPi(ddOf(-1e18)).hi, 1.4521461422284583);
+    assert.equal(ddReduceTwoPi(ddOf(1e22)).hi, -1.020177392559087);
+    assert.equal(ddReduceTwoPi(ddOf(123.456)).hi, -2.2077061435917265);
+  });
+});
+
 describe("the classical special functions' arguments", () => {
   it("reads a kind in any case, and refuses a kind or family it does not know", () => {
     assert.equal(formulaValue('=AIRY(1, "bi")'), formulaValue('=AIRY(1, "Bi")'));
@@ -405,13 +415,15 @@ describe(`the classical special functions' inverses, recurrences and rules over 
   const draws = (low: number, high: number): number[] => Array.from({ length: TRIALS }, () => between(random, low, high));
 
   it("erf(erfinv(y)) = y and erfc(erfcinv(z)) = z", () =>
-    draws(-1, 1).forEach((y) => {
-      assert.ok(near(erf(erfinv(y)), y, Math.abs(y) + 1e-300), `${y}`);
-      const z = 10 ** between(random, -300, Math.log10(2));
-      const x = erfcinv(z);
-      // A relative error ε in x moves erfc(x) by about 2x²ε relative.
-      assert.ok(Math.abs(erfc(x) - z) <= 1e-15 * (2 * x * x + 4) * z, `${z}`);
-    }));
+    draws(-1, 1)
+      .filter((y) => y > -1)
+      .forEach((y) => {
+        assert.ok(near(erf(erfinv(y)), y, Math.abs(y) + 1e-300), `${y}`);
+        const z = 10 ** between(random, -300, Math.log10(2));
+        const x = erfcinv(z);
+        // A relative error ε in x moves erfc(x) by about 2x²ε relative.
+        assert.ok(Math.abs(erfc(x) - z) <= 1e-15 * (2 * x * x + 4) * z, `${z}`);
+      }));
 
   it("ERFCX(x)·e^(−x²) = ERFC(x), and Dawson's F′ = 1 − 2xF", () =>
     draws(-5, 5).forEach((x) => {

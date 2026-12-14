@@ -81,12 +81,18 @@ export function ddSqrt(x: number): DoubleDouble {
 // 2π as three doubles, so that a large phase reduces with its low bits intact (Cody & Waite's method).
 const TWO_PI_PARTS = [6.283185307179586, 2.4492935982947064e-16, -5.989539619436679e-33] as const;
 
-/** a − q·2π for the whole q nearest a/2π: a pair in [−π, π] carrying a's low bits. */
-export function ddReduceTwoPi(a: DoubleDouble): DoubleDouble {
+/** a − q·2π for the whole q nearest a/2π as a double; past 2^53 that q is only near, and leaves a few turns over. */
+function lessTurns(a: DoubleDouble): DoubleDouble {
   const q = Math.round(a.hi / TWO_PI_PARTS[0]);
   const [first, second, third] = TWO_PI_PARTS;
   const lessFirst = ddAdd(a, ddNegate(ddProduct(q, first)));
   return ddAdd(ddAdd(lessFirst, ddNegate(ddProduct(q, second))), ddOf(-q * third));
+}
+
+/** a less whole turns of 2π: a pair in [−π, π] carrying a's low bits, reduced again where the first pass leaves turns over. */
+export function ddReduceTwoPi(a: DoubleDouble): DoubleDouble {
+  const once = lessTurns(a);
+  return Math.abs(once.hi) > Math.PI ? lessTurns(once) : once;
 }
 
 /** cos(a) for a pair, from the double's cosine and the first-order correction for lo; |lo| must be small, as after ddReduceTwoPi. */
