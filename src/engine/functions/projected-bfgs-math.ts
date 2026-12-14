@@ -69,8 +69,9 @@ interface Trial {
   d: number[];
 }
 
-/** From `step`, halve until the projected step lowers the value enough (Armijo on the step actually taken), at
- *  most `left` more times; null if it never does or the projection leaves no step. */
+/** From `step`, halve until the projected step is a descent and lowers the value enough (Armijo on the step
+ *  actually taken; a projection can turn a descent uphill), at most `left` more times; null if it never does or
+ *  the projection leaves no step. */
 function backtrack(search: Search, trial: Trial, step: number, left: number): Point | null {
   if (left === 0 || search.evaluations >= MAX_EVALUATIONS) return null;
   const { point, d } = trial;
@@ -80,8 +81,10 @@ function backtrack(search: Search, trial: Trial, step: number, left: number): Po
   );
   const moved = x.map((value, i) => value - (point.x[i] ?? 0));
   if (moved.every((change) => change === 0)) return null;
+  const slope = dot(point.gradient, moved);
+  if (slope >= 0) return backtrack(search, trial, step * HALF, left - 1);
   const next = evaluate(search, x);
-  if (next.value <= point.value + SUFFICIENT_DECREASE * dot(point.gradient, moved)) return next;
+  if (next.value <= point.value + SUFFICIENT_DECREASE * slope) return next;
   return backtrack(search, trial, step * HALF, left - 1);
 }
 
@@ -92,18 +95,19 @@ const lineSearch = (search: Search, point: Point, d: number[]): Point | null => 
 
 const identity = (size: number): number[][] => Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_cell, j) => (i === j ? 1 : 0)));
 
-/** The BFGS update of the inverse Hessian from step s and gradient change y, the first one from (s·y / y·y)·I as
- *  L-BFGS-B scales its first matrix; kept as it was unless s·y > ε·|g·s|, L-BFGS-B's own skip. */
-function updated(state: State, s: number[], y: number[], before: Point): number[][] {
+/** The BFGS update of the inverse Hessian from step s and gradient change y, the first one made from (s·y / y·y)·I
+ *  as L-BFGS-B scales its first matrix; skipped, matrix and all, unless s·y > ε·|g·s|, L-BFGS-B's own skip. */
+function updated(state: State, s: number[], y: number[], before: Point): Pick<State, "inverse" | "learned"> {
   const sy = dot(s, y);
-  if (!(sy > Number.EPSILON * Math.abs(dot(before.gradient, s)))) return state.inverse;
+  if (!(sy > Number.EPSILON * Math.abs(dot(before.gradient, s)))) return { inverse: state.inverse, learned: state.learned };
   const scale = sy / dot(y, y);
   const inverse = state.learned ? state.inverse : state.inverse.map((row) => row.map((value) => value * scale));
   const hy = inverse.map((row) => dot(row, y));
   const yhy = dot(y, hy);
-  return inverse.map((row, i) =>
+  const next = inverse.map((row, i) =>
     row.map((value, j) => value + ((sy + yhy) * (s[i] ?? 0) * (s[j] ?? 0)) / sy ** 2 - ((hy[i] ?? 0) * (s[j] ?? 0) + (s[i] ?? 0) * (hy[j] ?? 0)) / sy),
   );
+  return { inverse: next, learned: true };
 }
 
 /** Whether a step from `before` to `after` lowered the value by no more than ftol relative to it. */
@@ -128,7 +132,7 @@ function iterate(search: Search, state: State): State | ProjectedBfgsResult {
   if (barelyLowered(point, next)) return { x: next.x, value: next.value, settled: true };
   const s = next.x.map((value, i) => value - (point.x[i] ?? 0));
   const y = next.gradient.map((value, i) => value - (point.gradient[i] ?? 0));
-  return { point: next, inverse: updated(state, s, y, point), learned: true };
+  return { point: next, ...updated(state, s, y, point) };
 }
 
 const isResult = (value: State | ProjectedBfgsResult): value is ProjectedBfgsResult => "settled" in value;
