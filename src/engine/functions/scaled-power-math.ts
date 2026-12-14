@@ -1,0 +1,80 @@
+/**
+ * Powers and Γ as scaled numbers (mantissa × 2^exponent), for series whose first term is a power over a Γ far past
+ * a double's range. A power is taken in whole chunks each inside the range, so its error grows with the number of
+ * chunks (its size in binary digits over a thousand) rather than with its logarithm, as exp(p·ln b − ln Γ) would.
+ * Pure.
+ */
+
+import type { DoubleDouble } from "./double-double-math";
+import { gammaAccurate, isNonPositiveInteger, sinPi } from "./gamma-real-math";
+import { normalised, scaledExpOfNegative, type ScaledNumber } from "./scaledNumber";
+import { stirlingCorrection } from "./special-functions";
+import { digamma } from "./tinyShapeBeta";
+
+// Each chunk of a power stays below 2^CHUNK_BITS, well inside the range.
+const CHUNK_BITS = 1000;
+// Γ is a plain double up to here (Cephes' MAXGAM, less a margin); past it, Stirling's form on scaled numbers.
+const PLAIN_GAMMA_BELOW = 170;
+const SQRT_TWO_PI = Math.sqrt(2 * Math.PI);
+const HALF = 0.5;
+
+const ONE: ScaledNumber = { mantissa: 1, exponent: 0 };
+
+/** a·b, each brought near 1 first so that the product of the mantissas cannot leave the range. */
+export function scaledProduct(a: ScaledNumber, b: ScaledNumber): ScaledNumber {
+  const [left, right] = [normalised(a), normalised(b)];
+  return normalised({ mantissa: left.mantissa * right.mantissa, exponent: left.exponent + right.exponent });
+}
+
+/** a/b, likewise. */
+export function scaledQuotient(a: ScaledNumber, b: ScaledNumber): ScaledNumber {
+  const [top, bottom] = [normalised(a), normalised(b)];
+  return normalised({ mantissa: top.mantissa / bottom.mantissa, exponent: top.exponent - bottom.exponent });
+}
+
+/** a^n for a whole n ≥ 0, by squaring. */
+function wholePower(a: ScaledNumber, n: number): ScaledNumber {
+  const state = { result: ONE, square: a, left: n };
+  while (state.left > 0) {
+    if (state.left % 2 === 1) state.result = scaledProduct(state.result, state.square);
+    state.square = scaledProduct(state.square, state.square);
+    state.left = Math.floor(state.left / 2);
+  }
+  return state.result;
+}
+
+/** base^power for base > 0: power = m·c + r with c a whole chunk, m whole and r = power − m·c exact. */
+export function scaledPow(base: number, power: number): ScaledNumber {
+  const direct = Math.pow(base, power);
+  if (direct !== 0 && Number.isFinite(direct) && Math.abs(Math.log2(direct)) < CHUNK_BITS) return { mantissa: direct, exponent: 0 };
+  const chunk = Math.max(1, Math.floor(CHUNK_BITS / Math.abs(Math.log2(base))));
+  const whole = Math.trunc(power / chunk);
+  const rest = power - whole * chunk;
+  const chunkPower = { mantissa: Math.pow(base, Math.sign(whole) * chunk), exponent: 0 };
+  return scaledProduct(wholePower(chunkPower, Math.abs(whole)), { mantissa: Math.pow(base, rest), exponent: 0 });
+}
+
+/** Γ(b) for b > 0: the double itself below PLAIN_GAMMA_BELOW, else √(2π)·b^(b−½)·e^(−b)·e^(correction). */
+function scaledGammaPositive(b: number): ScaledNumber {
+  if (b < PLAIN_GAMMA_BELOW) return { mantissa: gammaAccurate(b), exponent: 0 };
+  const power = scaledProduct(scaledPow(b, b - HALF), scaledExpOfNegative(b));
+  return scaledProduct(power, { mantissa: SQRT_TWO_PI * Math.exp(stirlingCorrection(b)), exponent: 0 });
+}
+
+/** base^(p.hi + p.lo) for an exponent carried as a pair, the low part by its first-order factor 1 + p.lo·ln base. */
+export function scaledPowOfPair(base: number, power: DoubleDouble): ScaledNumber {
+  return scaledProduct(scaledPow(base, power.hi), { mantissa: 1 + power.lo * Math.log(base), exponent: 0 });
+}
+
+/** 1/Γ(b.hi + b.lo) for an argument carried as a pair, the low part by its first-order factor 1 − b.lo·ψ(b.hi). */
+export function scaledReciprocalGammaOfPair(b: DoubleDouble): ScaledNumber {
+  const plain = scaledReciprocalGamma(b.hi);
+  return b.lo === 0 ? plain : scaledProduct(plain, { mantissa: 1 - b.lo * digamma(b.hi), exponent: 0 });
+}
+
+/** 1/Γ(b) over the real line: 0 at a pole, and by reflection 1/Γ(b) = sin(πb)·Γ(1 − b)/π below 0. */
+export function scaledReciprocalGamma(b: number): ScaledNumber {
+  if (isNonPositiveInteger(b)) return { mantissa: 0, exponent: 0 };
+  if (b > 0) return scaledQuotient(ONE, scaledGammaPositive(b));
+  return scaledProduct(scaledGammaPositive(1 - b), { mantissa: sinPi(b) / Math.PI, exponent: 0 });
+}
