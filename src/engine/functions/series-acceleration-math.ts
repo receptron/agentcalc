@@ -35,6 +35,9 @@ const LATE_AGREEMENT = 1e-6;
 const WYNN_WINDOW = 15;
 const WYNN_ENDS = [TERMS_READ - 2, TERMS_READ - 1, TERMS_READ];
 const WYNN_AGREEMENT = 1e-12;
+// The rounding Wynn's windows may differ by beside the half-way partial sum: a few units in its last place,
+// well below the 64 additions' worst case, so a divergent tail a large early part carries still shows.
+const WYNN_ROUNDING = 16 * Number.EPSILON;
 // A finite range longer than this is not summed term by term.
 export const MAX_FINITE_TERMS = 1_000_000;
 
@@ -107,7 +110,7 @@ function wynnSum(sums: readonly number[]): number | undefined {
   const settled = (value: number): boolean =>
     Number.isFinite(value) &&
     Number.isFinite(first) &&
-    Math.abs(value - first) <= WYNN_AGREEMENT * Math.abs(value - halfway) + ROUNDING_SLACK * Math.abs(halfway);
+    Math.abs(value - first) <= WYNN_AGREEMENT * Math.abs(value - halfway) + WYNN_ROUNDING * Math.abs(halfway);
   return rest.every(settled) ? rest.at(-1) : undefined;
 }
 
