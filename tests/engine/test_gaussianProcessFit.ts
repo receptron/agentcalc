@@ -130,6 +130,12 @@ const ONE_POINT = { amplitude: LOWEST_AMPLITUDE, likelihood: -0.5 * Math.log(LOW
 // scikit-learn 1.10.0 (measured): a likelihood rising all the way to the length scale's bound, where scipy's line
 // search extrapolates 1, 5, 21, … times the step (dcsrch) and stops on gtol partway.
 const MONOTONE = { lengthScale: 53787.22066930578, likelihood: -0.698930843750627, deviation: 0.3093983250745657 };
+// scikit-learn 1.10.0 (measured): two independent pairs, where the whole first step overshoots and scipy's line
+// search interpolates back (dcstep) where halving would land on a flat stretch far below.
+const TWO_PAIRS = { lengthScale: 0.3609279907290411, likelihood: -12.968802770917046 };
+// scikit-learn 1.10.0 (measured): three such pairs, whose whole first step reaches the lower bound, where the
+// correlation and so the gradient vanish; scipy's line runs only to that bound and interpolates back to a third of it.
+const SIX_POINTS = { lengthScale: 0.3762985526205084, likelihood: -18.640196649243396 };
 // scikit-learn 1.10.0 (measured) with the given length scale and noise through the log/exp round trip: at 1E15 the
 // round-tripped 0.1 sets the two points two units apart, where 0.1 itself would set them together.
 const ROUND_TRIPPED = { amplitude: 0.4992205726191942, likelihood: -2.9081609752547792 };
@@ -141,6 +147,19 @@ describe("GPR fitting's line search and given values, as scikit-learn", () => {
     expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[MONOTONE.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
     const prediction = exactSpill('=GPR({0;3.13}, {1;1}, {8000}, "rbf", 0.05, , , 1)', [], 1, 2);
     expectRelative(prediction, [[1, MONOTONE.deviation]], FITTED_TOLERANCE, "prediction");
+  });
+
+  it("interpolates back from an overshooting first step, as scipy's line search", () => {
+    const byName = parametersOf(exactSpill('=GPR({0;0.02285;100;100.02285}, {0;1;0;1}, {0}, "rbf", 0, "parameters", , 1000)', [], 4, 2));
+    expectRelative([[byName.get("length_scale") ?? ""]], [[TWO_PAIRS.lengthScale]], FITTED_TOLERANCE, "length scale");
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[TWO_PAIRS.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
+  });
+
+  it("searches only as far as the bound the whole first step reaches, as L-BFGS-B", () => {
+    const formula = '=GPR({0;0.03125;10000000;10000000.03125;20000000;20000000.03125}, {0;1;0;1;0;1}, {0}, "rbf", 0, "parameters", , 582)';
+    const byName = parametersOf(exactSpill(formula, [], 4, 2));
+    expectRelative([[byName.get("length_scale") ?? ""]], [[SIX_POINTS.lengthScale]], FITTED_TOLERANCE, "length scale");
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[SIX_POINTS.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
   });
 
   it("fits with the given values as scikit-learn keeps them after the round trip", () => {

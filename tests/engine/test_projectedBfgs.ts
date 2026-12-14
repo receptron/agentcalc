@@ -54,18 +54,18 @@ describe("projected BFGS on small problems", () => {
   });
 });
 
-// Steep enough that every halving from 1 down to 2⁻¹⁹ projects onto the same bound, as far from 0 as the start.
+// Steep enough that every step from 1 down to 2⁻¹⁹ projects onto the opposite bound, as far from 0 as the start.
 const STEEP_CURVATURE = 2 ** 22;
 
 describe("projected BFGS against a bound its whole step overshoots", () => {
-  it("does not spend its trials on halvings that project onto the point just rejected", () => {
+  it("reaches the minimum where the whole step projects onto the opposite bound", () => {
     const f = (x: number[]): ValueAndGradient => ({ value: STEEP_CURVATURE * (x[0] ?? 0) ** 2, gradient: [2 * STEEP_CURVATURE * (x[0] ?? 0)] });
     const answer = projectedBfgs(f, [1], { lower: [-1], upper: [1] });
     assert.ok(answer.settled);
     assert.ok(Math.abs(answer.x[0] ?? 1) <= POINT_TOLERANCE, `${answer.x[0]}`);
   });
 
-  it("backtracks along the segment to the projected point, where a second coordinate changes the projection each time", () => {
+  it("reaches it in two dimensions, a second coordinate changing every projected trial", () => {
     const f = (x: number[]): ValueAndGradient => {
       const [a = 0, b = 0] = x;
       return { value: STEEP_CURVATURE * a * a + b * b, gradient: [2 * STEEP_CURVATURE * a, 2 * b] };
@@ -156,5 +156,27 @@ describe(`generated box-constrained quadratics (seed ${baseSeed}; rerun with PRO
       const gap = answer.value - lowest;
       assert.ok(gap >= 0 && gap <= VALUE_TOLERANCE * Math.max(Math.abs(lowest), 1), `seed ${baseSeed}: ${answer.value} vs ${lowest}`);
     });
+  });
+});
+
+// s·y = 2E154, whose square overflows; the exact update is 2E-154 (V = 1 − (y / s·y)·s = 0, leaving s² / s·y).
+const HUGE_SLOPE_CHANGE = 1e154;
+const TINY_INVERSE = 2e-154;
+// 1 + 1 − 2 in the expanded form, where the exact update is s² / s·y = 2⁻⁵⁴.
+const LARGE_SLOPE_CHANGE = 2 ** 54;
+
+describe("the BFGS update at the edges of the doubles", () => {
+  it("keeps its sign and value where s·y squared would overflow and the expanded form cancels", () => {
+    [false, true].forEach((learned) => {
+      const { inverse } = bfgsUpdated({ inverse: [[1]], learned }, [2], [HUGE_SLOPE_CHANGE], [-HUGE_SLOPE_CHANGE]);
+      const value = inverse[0]?.[0] ?? 0;
+      assert.ok(Math.abs(value - TINY_INVERSE) <= 1e-12 * TINY_INVERSE, `learned ${learned}: ${value}`);
+    });
+  });
+
+  it("keeps the whole update where the expanded form would cancel it to 0", () => {
+    const { inverse } = bfgsUpdated({ inverse: [[1]], learned: true }, [1], [LARGE_SLOPE_CHANGE], [-1]);
+    const value = inverse[0]?.[0] ?? 0;
+    assert.ok(Math.abs(value - 1 / LARGE_SLOPE_CHANGE) <= 1e-12 / LARGE_SLOPE_CHANGE, `${value}`);
   });
 });

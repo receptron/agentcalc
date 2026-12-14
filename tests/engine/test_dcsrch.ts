@@ -1,30 +1,59 @@
-// dcstep's unbracketed extrapolation: its far limit while the slope grows, the cubic or secant step otherwise, and
-// dcsrch's 1.1 to 4 times range.
+// MINPACK-2's dcsrch as L-BFGS-B calls it, on one-dimensional functions whose trial steps follow by hand from
+// dcstep's rules: extrapolation 1, 5, 21, 85 on a line, a quadratic's step clamped to the range, interpolation back
+// from an overshoot, and a bisection where a value is not finite.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { extrapolatedStep, extrapolationRange } from "../../src/engine/functions/line-search-step-math.ts";
+import { dcsrchNext, dcsrchStart, type DcsrchLimits } from "../../src/engine/functions/dcsrch-math.ts";
 
-// (t − 10)² at t = 0 and t = 1: the cubic and the secant both land on its minimum, 10.
-const QUADRATIC_START = { step: 0, value: 100, slope: -20 };
-const QUADRATIC_ONE = { step: 1, value: 81, slope: -18 };
-const QUADRATIC_MINIMUM = 10;
-const STEP_TOLERANCE = 1e-12;
+const LIMITS: DcsrchLimits = { ftol: 1e-3, gtol: 0.9, xtol: 0.1, stpmin: 0, stpmax: 1e10 };
+const MAX_TRIALS = 20;
+const STEP_TOLERANCE = 1e-9;
 
-describe("dcstep's unbracketed extrapolation", () => {
-  it("goes to the far limit while the slope's size grows, as dcstep's fourth case", () => {
-    assert.equal(extrapolatedStep({ step: 0, value: 0, slope: -1 }, { step: 1, value: -2, slope: -2 }, { lower: 2.1, upper: 5 }), 5);
+interface Run {
+  trials: number[];
+  done: boolean;
+}
+
+/** dcsrch's trials on f from step 1 until it stops or `count` trials are made. */
+function run(f: (t: number) => { value: number; slope: number }, count: number = MAX_TRIALS): Run {
+  const trials: number[] = [];
+  const go = (state: ReturnType<typeof dcsrchStart>, left: number): boolean => {
+    if (left === 0) return false;
+    trials.push(state.step);
+    const outcome = dcsrchNext(state, f(state.step), LIMITS);
+    return outcome.done || go(outcome.state, left - 1);
+  };
+  const done = go(dcsrchStart(f(0), 1, LIMITS), count);
+  return { trials, done };
+}
+
+const near = (actual: readonly number[], expected: readonly number[]): boolean =>
+  actual.length === expected.length && actual.every((value, i) => Math.abs(value - (expected[i] ?? 0)) <= STEP_TOLERANCE * Math.max(1, Math.abs(value)));
+
+describe("dcsrch's trial steps", () => {
+  it("extrapolates 1, 5, 21, 85 along a line, its slope never shrinking", () => {
+    const { trials } = run((t) => ({ value: -t, slope: -1 }), 4);
+    assert.deepEqual(trials, [1, 5, 21, 85]);
   });
 
-  it("lands on a quadratic's minimum where the range allows it, and stops at the range's end otherwise", () => {
-    const landed = extrapolatedStep(QUADRATIC_START, QUADRATIC_ONE, { lower: 0, upper: 100 });
-    assert.ok(Math.abs(landed - QUADRATIC_MINIMUM) < STEP_TOLERANCE, `${landed}`);
-    assert.equal(extrapolatedStep(QUADRATIC_START, QUADRATIC_ONE, { lower: 0, upper: 5 }), 5);
-    assert.equal(extrapolatedStep(QUADRATIC_START, QUADRATIC_ONE, { lower: 12, upper: 20 }), 12);
+  it("extrapolates a quadratic's step to the range's end, 5, where the strong Wolfe conditions hold (|−30| ≤ 0.9 · 40)", () => {
+    const result = run((t) => ({ value: (t - 20) ** 2, slope: 2 * (t - 20) }));
+    assert.ok(result.done && near(result.trials, [1, 5]), JSON.stringify(result));
   });
 
-  it("gives dcsrch's range, 1.1 to 4 times the last step further, and so its run 1, 5, 21, 85", () => {
-    assert.ok(Math.abs(extrapolationRange(1, 5).lower - 9.4) < 1e-12);
-    assert.deepEqual([extrapolationRange(0, 1).upper, extrapolationRange(1, 5).upper, extrapolationRange(5, 21).upper], [5, 21, 85]);
+  it("interpolates back from a step that overshoots and stops at the minimum", () => {
+    const result = run((t) => ({ value: 100 * (t - 0.3) ** 2, slope: 200 * (t - 0.3) }));
+    assert.ok(result.done && near(result.trials, [1, 0.3]), JSON.stringify(result));
+  });
+
+  it("bisects toward the start where a value is not finite", () => {
+    const { trials } = run((t) => (t >= 1 ? { value: Infinity, slope: 0 } : { value: (t - 0.3) ** 2, slope: 2 * (t - 0.3) }), 2);
+    assert.deepEqual(trials, [1, 0.5]);
+  });
+
+  it("stops at once where the first step meets the strong Wolfe conditions", () => {
+    const result = run((t) => ({ value: (t - 1) ** 2, slope: 2 * (t - 1) }));
+    assert.ok(result.done && near(result.trials, [1]), JSON.stringify(result));
   });
 });
