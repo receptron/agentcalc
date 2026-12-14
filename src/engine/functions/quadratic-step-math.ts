@@ -45,7 +45,7 @@ export const carried = (u: readonly number[], drift: readonly number[]): number 
 
 // A least-squares solve, an eigen solve or a null space is exact to a few ε of its largest entry: weights against
 // other normals, a direction, and g + Nᵀλ carry that much through each term, and no more.
-const DEPENDENCE_SHARE = 64 * Number.EPSILON;
+export const DEPENDENCE_SHARE = 64 * Number.EPSILON;
 
 /** Each gradient entry's rounding at x: DEPENDENCE_SHARE of Σ_k |Q_jk·x_k| + |c_j|. Where x drifted from its exact
  *  path does not enter: the gradient is evaluated at the x the search holds, so only that sum rounds, and a share as
@@ -158,7 +158,7 @@ const summed = (vectors: readonly number[][], weights: readonly number[], n: num
   Array.from({ length: n }, (_, k) => vectors.reduce((sum, vector, j) => sum + (weights[j] ?? 0) * (vector[k] ?? 0), 0));
 
 /** The step from x with gradient g over the null space Z of the working normals: a ray when a flat direction (curvature
- *  within ROUNDING_SHARE of Q's scale) lowers the objective beyond g's rounding, else the minimiser, the minimum-norm one
+ *  within the eigen solve's rounding, DEPENDENCE_SHARE of Q's scale) lowers the objective beyond g's rounding, else the minimiser, the minimum-norm one
  *  when Q is flat there. */
 export function subspaceStep(curvature: Curvature, basis: Matrix, gradient: readonly number[], noise: readonly number[]): SubspaceStep | SpreadsheetError {
   const n = gradient.length;
@@ -167,7 +167,7 @@ export function subspaceStep(curvature: Curvature, basis: Matrix, gradient: read
   if (isSpreadsheetErrorValue(eigen)) return eigen;
   const directions = transpose(eigen.vectors).map((vector) => times(basis, vector));
   const pulls = directions.map((w) => dot(w, gradient));
-  const flat = eigen.values.map((value) => value <= ROUNDING_SHARE * curvature.scale);
+  const flat = eigen.values.map((value) => value <= DEPENDENCE_SHARE * curvature.scale);
   const spread = eigenvectorSpread(curvature.scale, eigen.values, flat);
   const ray = directions.some((w, j) => flat[j] === true && !isLevelAlong(w, gradient, noise, spread));
   const weights = eigen.values.map((value, j) => {
