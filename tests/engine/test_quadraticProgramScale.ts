@@ -16,14 +16,17 @@ import { forTrials, type Random } from "./seededRandom.ts";
 
 const spilled = (formula: string): CellValue[] => spilledBeside(formula, [[""]]).flat();
 
-// An answer reached through several moves is exact to a few ε of its largest entry, not each entry to its own.
+// An answer reached through several moves is exact to a few ε of each entry; an entry expected 0 must be 0.
 const CLOSE_SHARE = 64 * Number.EPSILON;
 
-/** The formula spills numbers within CLOSE_SHARE of the expected answer's largest entry. */
+/** The formula spills numbers each within CLOSE_SHARE of its own expected entry, the objective included. */
 function assertClose(formula: string, expected: readonly number[]): void {
   const actual = spilled(formula);
-  const allowed = CLOSE_SHARE * expected.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
-  const close = actual.length === expected.length && actual.every((value, at) => typeof value === "number" && Math.abs(value - (expected[at] ?? 0)) <= allowed);
+  const isNear = (value: CellValue, at: number): boolean => {
+    const target = expected[at] ?? 0;
+    return typeof value === "number" && Math.abs(value - target) <= CLOSE_SHARE * Math.abs(target);
+  };
+  const close = actual.length === expected.length && actual.every(isNear);
   assert.ok(close, `${formula}: ${JSON.stringify(actual)} vs ${JSON.stringify(expected)}`);
 }
 
@@ -111,6 +114,16 @@ describe("QUADPROG where rounding meets degeneracy", () => {
 
   it("meet equalities of very different sizes after phase 1", () => {
     assertClose("=QUADPROG({0,0;0,0},{0,0},,,{1,0;0,1},{1E8;0.1})", [1e8, 0.1, 0]);
+    assertClose("=QUADPROG({1,0;0,1},{0,0},,,{1,0;0,1},{1;1E-17})", [1, 1e-17, 0.5]);
+  });
+
+  it("read a normal in the span of working normals of very different sizes as dependent", () => {
+    assert.deepEqual(spilled("=QUADPROG({0,0,0;0,0,0;0,0,0},{0,0,-1},,,{1,0,0;1,1E-16,0},{0;0})"), [NUM_ERROR.code]);
+    assertClose("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,0,-1},,,{1,0,0;1,1E-16,0},{0;0})", [0, 0, 1, -0.5]);
+  });
+
+  it("start without an inequality that only drift could reach", () => {
+    assertClose('=QUADPROG({0,0;0,0},{0,-1},{0,1},5,{1,1E-15},1E15,{"-inf","inf"})', [1e15, 5, -5]);
   });
 
   it("answer a long table of rows without exhausting the stack", () => {

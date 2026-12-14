@@ -8,6 +8,7 @@
 
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { activeSetSearch, constraintNoise, type Constraint, type Point } from "./active-set-math";
+import { correctedPoint } from "./feasibility-correction-math";
 import { dot } from "./linear-algebra-math";
 import type { VariableBound } from "./linear-program-math";
 import { scaleExponent } from "./equilibration";
@@ -68,5 +69,8 @@ export function feasibleStart(rows: readonly Constraint[], boxes: readonly Const
   if (isSpreadsheetErrorValue(found)) return found;
   const x = found.x.slice(0, n).map((value, at) => Math.min(bounds[at]?.upper ?? Infinity, Math.max(bounds[at]?.lower ?? -Infinity, value)));
   const point = { x, drift: found.drift.slice(0, n) };
-  return rows.every((row) => meets(row, point)) ? point : NA_ERROR;
+  const meetsEvery = (candidate: Point): boolean => rows.every((row) => meets(row, candidate));
+  const corrected = correctedPoint(rows, bounds, point);
+  if (meetsEvery(corrected)) return corrected;
+  return meetsEvery(point) ? point : NA_ERROR;
 }

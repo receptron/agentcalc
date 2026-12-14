@@ -47,9 +47,12 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
     gradient and multipliers are read where the working set says x is.
   - Multipliers solve Nᵀλ = −g with each equation shifted by a power of two first: the system is consistent at a
     stationary point, so the solution is unchanged, and equations of very different sizes are not dropped as rank.
+    The independence test solves the same shifted equations, so the two read the same rank.
   - The objective is one exact sum over power-of-two-shifted vectors, so terms that overflow alone but cancel give
     the right value.
-  - The working set starts with the equalities, then the inequalities met within rounding at the start. Each joins
+  - The working set starts with the equalities, then the inequalities met within the rounding of their own terms at
+    the start (not their drift: a row only drift could reach may be well clear of x, and one x truly sits on blocks
+    the first step toward it at length 0). Each joins
     only if its least-squares residual against the set so far passes rounding; a constraint dependent on the working
     set never blocks a step.
   - Each step minimises the objective over the working set's null space Z, on the gradient with its part along the
@@ -63,8 +66,11 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
     `#NUM!`.
 - `quadratic-feasibility-math.ts` (pure): the feasible start, found by the same search on "minimise t with each row's
   excess at most t, x in its boxes, t ≥ 0". Each row is scaled by a power of two first, so a row of tiny coefficients
-  counts as much as any other. The answer is then checked against every original row in its own terms; a failure is
-  `#N/A`. LINPROG's simplex is not used: its tolerances are absolute and would misjudge rows far from 1.
+  counts as much as any other. Phase 1 meets every row only to one shared t, so a row far smaller than another is
+  met only to the larger one's rounding: `feasibility-correction-math.ts` (pure) then moves x by the least-squares
+  step that zeroes the excess of each equality and each inequality x is on or past, clipped into the boxes. The
+  corrected point is kept if it meets every original row in its own terms, else the uncorrected one if it does; a
+  failure is `#N/A`. LINPROG's simplex is not used: its tolerances are absolute and would misjudge rows far from 1.
 - `quadratic-program-math.ts` (pure): reads Q, builds the constraints, and at the optimum sets each variable whose
   bound is in the working set exactly to that bound.
 - `quadratic-programming.ts` registers the function. LINPROG's table reading (`programArgs`) moves verbatim into

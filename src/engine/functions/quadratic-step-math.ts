@@ -95,22 +95,33 @@ function withoutNormalPart(columnsOfNormals: Matrix, direction: readonly number[
   return direction.map((value, k) => value - dot(columnsOfNormals[k] ?? [], weights));
 }
 
+/** The equations Nᵀ·w = v of the working normals, one per variable, each shifted by a power of two to a largest
+ *  coefficient near 1, and the same shift for a right-hand side: a least-squares solve then reads equations of very
+ *  different sizes as the rank they have, and a consistent system keeps its solution and, entry by entry, its residual.
+ *  The independence test and the multipliers both solve these, so both read the same rank. */
+function shiftedEquations(normals: Matrix): { columns: Matrix; shifted: (values: readonly number[]) => number[] } {
+  const exponents = transpose(normals).map((row) => -scaleExponent(row));
+  const shifted = (values: readonly number[]): number[] => values.map((value, k) => timesPowerOfTwo(value, exponents[k] ?? 0));
+  const columns = transpose(normals).map((row, k) => row.map((value) => timesPowerOfTwo(value, exponents[k] ?? 0)));
+  return { columns, shifted };
+}
+
 /** Whether `normal` reaches outside the span of the working normals: some entry of its least-squares residual against
- *  them passes the rounding of that entry's own terms and of the weights. */
+ *  them, over the shifted equations, passes the rounding of that entry's own terms and of the weights. */
 export function isIndependent(normals: Matrix, normal: readonly number[]): boolean {
   if (normals.length === 0) return normal.some((value) => value !== 0);
-  const columns = transpose(normals);
-  const weights = leastSquaresSolution(columns, normal);
+  const { columns, shifted } = shiftedEquations(normals);
+  const target = shifted(normal);
+  const weights = leastSquaresSolution(columns, target);
   if (isSpreadsheetErrorValue(weights)) return false;
   const weightNoise = DEPENDENCE_SHARE * largestMagnitude(weights);
-  return normal.some((value, k) => {
+  return target.some((value, k) => {
     const row = columns[k] ?? [];
     const allowed = ROUNDING_SHARE * Math.abs(value) + productNoise(row, weights) + weightNoise * sumOfMagnitudes(row);
     return Math.abs(value - dot(row, weights)) > allowed;
   });
 }
 
-/** Whether g has no component along a direction w beyond the rounding its entries carry. */
 /** Whether g has no part along w beyond rounding: g's own (Σ|w_k|·η_k), and w's, since a direction computed by an
  *  eigen solve or a null space is exact only to DEPENDENCE_SHARE of its largest entry (that times Σ|g_k|). */
 const isLevelAlong = (w: readonly number[], gradient: readonly number[], noise: readonly number[]): boolean => {
@@ -161,14 +172,11 @@ export interface Multiplier {
 }
 
 /** The multipliers λ with Nᵀ·λ = −g, least squares over the working normals N, each with the rounding g's noise carries
- *  into it through (Nᵀ)⁺: λ_i ≥ 0 on an inequality at the optimum. Each equation (one per variable) is first shifted by
- *  a power of two to a largest coefficient near 1: at a stationary point the system is consistent, so its solution is
- *  unchanged, and equations of very different sizes no longer read as a rank the least-squares solve drops. */
+ *  into it through (Nᵀ)⁺: λ_i ≥ 0 on an inequality at the optimum. The equations are shifted (shiftedEquations): at a
+ *  stationary point the system is consistent, so its solution is unchanged. */
 export function workingMultipliers(normals: Matrix, gradient: readonly number[], noise: readonly number[]): Multiplier[] | SpreadsheetError {
   if (normals.length === 0) return [];
-  const exponents = transpose(normals).map((row) => -scaleExponent(row));
-  const shifted = (values: readonly number[]): number[] => values.map((value, k) => timesPowerOfTwo(value, exponents[k] ?? 0));
-  const columns = transpose(normals).map((row, k) => row.map((value) => timesPowerOfTwo(value, exponents[k] ?? 0)));
+  const { columns, shifted } = shiftedEquations(normals);
   const values = leastSquaresSolution(columns, shifted(gradient.map((value) => -value)));
   if (isSpreadsheetErrorValue(values)) return values;
   const reach = noise.map((_, k) => leastSquaresSolution(columns, shifted(unitVector(noise.length, k))));

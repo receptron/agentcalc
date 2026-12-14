@@ -75,11 +75,13 @@ const gradientAt = (problem: ActiveSetProblem, x: readonly number[]): number[] =
 const reducedAt = (problem: ActiveSetProblem, normals: Matrix, point: Point): NoisyGradient | SpreadsheetError =>
   reducedGradient(normals, { gradient: gradientAt(problem, point.x), noise: gradientNoise(problem, problem.c, point.x) });
 
-/** The constraints the search starts holding: equalities, then those met with equality within rounding at the point,
- *  each only if independent of those before it. */
+/** The constraints the search starts holding: equalities, then those met with equality within the rounding of their own
+ *  terms at the point, each only if independent of those before it. Drift does not make one active: a row the drift
+ *  could reach may still be well clear of x, and one x really sits on is met by the first step toward it (length 0). */
 function startingSet(problem: ActiveSetProblem, point: Point): number[] {
   const isActive = (constraint: Constraint): boolean =>
-    constraint.equality || Math.abs(dot(constraint.normal, point.x) - constraint.rhs) <= constraintNoise(constraint, point);
+    constraint.equality ||
+    Math.abs(dot(constraint.normal, point.x) - constraint.rhs) <= productNoise(constraint.normal, point.x) + ROUNDING_SHARE * Math.abs(constraint.rhs);
   return problem.constraints.reduce<number[]>((working, constraint, index) => {
     if (!isActive(constraint)) return working;
     return isIndependent(normalsOf(problem, working), constraint.normal) ? [...working, index] : working;
