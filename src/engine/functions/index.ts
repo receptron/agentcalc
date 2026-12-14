@@ -64,6 +64,7 @@ import "./distribution-families";
 import "./hypothesis-tests";
 import "./normality-tests";
 import "./correlation-tests";
+import "./partial-correlation";
 import "./group-tests";
 import "./posthoc-tests";
 import "./meta-analysis";

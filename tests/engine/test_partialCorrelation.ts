@@ -1,0 +1,302 @@
+// PARTIAL.CORREL and CORREL.CI, which Excel does not have. Checked against references from exact rational
+// arithmetic, each checked against pingouin's partial_corr and scipy's pearsonr confidence_interval (the fixture
+// written by tests/tools/generate_partial_correlation_reference.py), the argument and error rules both ways, and
+// over generated data for what must hold: one covariate's closed form, invariance to shifting x along a covariate,
+// to scale and to the order of rows, Spearman as Pearson on ranks, and the interval's sides. Generated cases print
+// their seed; rerun one with PARTIAL_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spilledBeside } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { rowsOf } from "./scipyReference.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { fisherInterval } from "../../src/engine/functions/fisher-interval-math.ts";
+import { partialCorrelation, type PartialCorrelation, type PartialMethod } from "../../src/engine/functions/partial-correlation-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+
+const R_TOLERANCE = 1e-14;
+const P_TOLERANCE = 1e-11;
+const INTERVAL_TOLERANCE = 1e-13;
+const PROPERTY_TOLERANCE = 1e-12;
+const ABSOLUTE_FLOOR = 1e-300;
+
+const isClose = (actual: unknown, expected: number, tolerance: number, floor = ABSOLUTE_FLOOR): boolean =>
+  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected) + floor;
+
+interface PartialCase {
+  function: "PARTIAL.CORREL";
+  method: PartialMethod;
+  columns: number[][];
+  n: number;
+  r: number;
+  p: number;
+  lower?: number;
+  upper?: number;
+}
+
+interface IntervalCase {
+  function: "CORREL.CI";
+  columns: number[][];
+  confidence: number;
+  alternative: string;
+  lower: number;
+  upper: number;
+}
+
+const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
+const isColumns = (value: unknown): value is number[][] =>
+  Array.isArray(value) && value.every((column) => Array.isArray(column) && column.every((cell) => typeof cell === "number"));
+const numberAt = (value: object, key: string): boolean => typeof Reflect.get(value, key) === "number";
+const isPartialCase = (value: unknown): value is PartialCase =>
+  isObject(value) &&
+  Reflect.get(value, "function") === "PARTIAL.CORREL" &&
+  isColumns(Reflect.get(value, "columns")) &&
+  ["n", "r", "p"].every((key) => numberAt(value, key));
+const isIntervalCase = (value: unknown): value is IntervalCase =>
+  isObject(value) &&
+  Reflect.get(value, "function") === "CORREL.CI" &&
+  isColumns(Reflect.get(value, "columns")) &&
+  ["confidence", "lower", "upper"].every((key) => numberAt(value, key));
+const isCase = (value: unknown): value is PartialCase | IntervalCase => isPartialCase(value) || isIntervalCase(value);
+
+const cases = referenceCases("partial-correlation-reference.json", isCase);
+const partialCases = cases.filter(isPartialCase);
+const intervalCases = cases.filter(isIntervalCase);
+
+const letter = (column: number): string => String.fromCharCode("A".charCodeAt(0) + column);
+const rowsOfColumns = (columns: readonly (readonly number[])[]): number[][] => (columns[0] ?? []).map((_, row) => columns.map((column) => column[row] ?? 0));
+
+/** The rule's answer for columns [x, y, covariate…], which must not be an error. */
+function ruleAnswer(columns: readonly (readonly number[])[], method: PartialMethod, label: string): PartialCorrelation {
+  const result = partialCorrelation(rowsOfColumns(columns), columns.length, method);
+  if (isSpreadsheetErrorValue(result)) assert.fail(`${label}: ${result}`);
+  return result;
+}
+
+/** PARTIAL.CORREL over columns A (x), B (y) and C on (the covariates), each `height` rows. */
+const partialFormula = (width: number, height: number, method?: string): string =>
+  `=PARTIAL.CORREL(A1:A${height},B1:B${height},C1:${letter(width - 1)}${height}${method === undefined ? "" : `,"${method}"`})`;
+
+const spill = (formula: string, columns: readonly (readonly (number | string)[])[]): CellValue[][] => spilledBeside(formula, rowsOf(columns));
+const answer = (formula: string, columns: readonly (readonly (number | string)[])[]): CellValue => spill(formula, columns)[0]?.[0] ?? "";
+
+function assertPartialRow(row: readonly CellValue[] | undefined, reference: PartialCase): void {
+  const [n, r, lower, upper, p] = row ?? [];
+  const label = `${reference.method} n ${reference.n}`;
+  assert.equal(n, reference.n, label);
+  assert.ok(isClose(r, reference.r, R_TOLERANCE), `${label} r ${String(r)} vs ${reference.r}`);
+  assert.ok(isClose(p, reference.p, P_TOLERANCE), `${label} p ${String(p)} vs ${reference.p}`);
+  if (reference.lower === undefined || reference.upper === undefined) return assert.deepEqual([lower, upper], ["", ""], label);
+  assert.ok(isClose(lower, reference.lower, INTERVAL_TOLERANCE), `${label} lower ${String(lower)} vs ${reference.lower}`);
+  assert.ok(isClose(upper, reference.upper, INTERVAL_TOLERANCE), `${label} upper ${String(upper)} vs ${reference.upper}`);
+}
+
+describe("PARTIAL.CORREL and CORREL.CI against exact references checked against pingouin and scipy", () => {
+  it("PARTIAL.CORREL matches through the rule", () => {
+    partialCases.forEach((reference) => {
+      const result = ruleAnswer(reference.columns, reference.method, `${reference.method} n ${reference.n}`);
+      assertPartialRow([result.n, result.r, ...(result.interval ?? ["", ""]), result.p], reference);
+    });
+  });
+
+  it("PARTIAL.CORREL matches through a formula that spills the header and one row", () => {
+    partialCases.forEach((reference) => {
+      const table = spill(partialFormula(reference.columns.length, reference.n, reference.method), reference.columns);
+      assert.deepEqual(table[0], ["n", "r", "lower", "upper", "pval"]);
+      assert.equal(table.length, 2);
+      assertPartialRow(table[1], reference);
+    });
+  });
+
+  it("CORREL.CI matches through a formula that spills a row", () => {
+    intervalCases.forEach(({ columns, confidence, alternative, lower, upper }) => {
+      const height = columns[0]?.length ?? 0;
+      const [row] = spill(`=CORREL.CI(A1:A${height},B1:B${height},${confidence},"${alternative}")`, columns);
+      const label = `n ${height} ${confidence} ${alternative}`;
+      assert.ok(isClose(row?.[0], lower, INTERVAL_TOLERANCE), `${label} lower ${String(row?.[0])} vs ${lower}`);
+      assert.ok(isClose(row?.[1], upper, INTERVAL_TOLERANCE), `${label} upper ${String(row?.[1])} vs ${upper}`);
+    });
+  });
+
+  it("covers both methods, ties, collinear covariates, the smallest sizes and every alternative", () => {
+    assert.ok(partialCases.some(({ method }) => method === "spearman") && partialCases.some(({ method }) => method === "pearson"));
+    assert.ok(partialCases.some(({ columns }) => columns.some((column) => new Set(column).size < column.length)));
+    assert.ok(partialCases.some(({ columns, n }) => n - (columns.length - 2) === 3));
+    assert.ok(intervalCases.some(({ columns }) => (columns[0]?.length ?? 0) <= 3));
+    assert.deepEqual(new Set(intervalCases.map(({ alternative }) => alternative)), new Set(["two-sided", "less", "greater"]));
+  });
+});
+
+const X = [3.1, 4.7, 1.2, 5.9, 2.2, 6.4, 3.3, 4.1];
+const Y = [2.0, 4.4, 1.9, 5.1, 2.8, 5.2, 2.9, 3.6];
+const Z = [1.0, 2.0, 0.5, 3.0, 1.5, 3.5, 1.0, 2.5];
+const W = [0.3, -1.2, 0.8, 0.1, -0.4, 0.9, 1.4, -0.7];
+const partialOf = (columns: readonly (readonly (number | string)[])[], method?: string): CellValue[][] =>
+  spill(partialFormula(columns.length, columns[0]?.length ?? 0, method), columns);
+const withoutRow = (column: readonly (number | string)[], row: number): (number | string)[] => column.filter((_, index) => index !== row);
+
+describe("PARTIAL.CORREL's rows and arguments", () => {
+  it("leaves out a row with a blank, text or a logical in x, y or a covariate", () => {
+    const expected = partialOf([X, Y, Z, W].map((column) => withoutRow(column, 3)));
+    [
+      [X, Y, Z, W.map((value, row) => (row === 3 ? "" : value))],
+      [X.map((value, row) => (row === 3 ? "text" : value)), Y, Z, W],
+      [X, Y, Z.map((value, row) => (row === 3 ? "" : value)), W],
+    ].forEach((columns) => assert.deepEqual(partialOf(columns), expected));
+    assert.equal(partialOf([X, Y, Z, W].map((column) => withoutRow(column, 3)))[1]?.[0], X.length - 1);
+  });
+
+  it("answers the first error cell of x, then y, then the covariates, before a bad method", () => {
+    const errorAt = (column: readonly number[], formula: string): (number | string)[] => column.map((value, row) => (row === 2 ? formula : value));
+    assert.equal(answer(partialFormula(3, X.length, "kendall"), [errorAt(X, "=NA()"), errorAt(Y, "=1/0"), Z]), "#N/A");
+    assert.equal(answer(partialFormula(3, X.length), [X, errorAt(Y, "=1/0"), errorAt(Z, "=NA()")]), "#DIV/0!");
+    assert.equal(answer(partialFormula(3, X.length), [X, Y, errorAt(Z, "=NA()")]), "#N/A");
+  });
+
+  it("is #N/A when y or the covariates have another number of rows", () => {
+    const n = X.length;
+    assert.equal(answer(`=PARTIAL.CORREL(A1:A${n},B1:B${n - 1},C1:C${n})`, [X, Y, Z]), "#N/A");
+    assert.equal(answer(`=PARTIAL.CORREL(A1:A${n},B1:B${n},C1:C${n - 1})`, [X, Y, Z]), "#N/A");
+  });
+
+  it("reads the method in any case, Spearman's interval blank, and anything else as #VALUE!", () => {
+    assert.deepEqual(partialOf([X, Y, Z], "PEARSON"), partialOf([X, Y, Z]));
+    const spearman = partialOf([X, Y, Z], "Spearman")[1] ?? [];
+    assert.deepEqual([spearman[2], spearman[3]], ["", ""]);
+    assert.equal(typeof spearman[1], "number");
+    ["kendall", "pearsonr", ""].forEach((method) => assert.equal(partialOf([X, Y, Z], method)[0]?.[0], "#VALUE!", method));
+    const n = X.length;
+    assert.deepEqual(spill(`=PARTIAL.CORREL(A1:A${n},B1:B${n},C1:C${n},)`, [X, Y, Z]), partialOf([X, Y, Z]));
+  });
+
+  it("is #DIV/0! without degrees of freedom, and answers from one left", () => {
+    assert.equal(
+      answer(
+        partialFormula(4, 4),
+        [X, Y, Z, W].map((column) => column.slice(0, 4)),
+      ),
+      "#DIV/0!",
+    );
+    const [, row] = partialOf([X, Y, Z, W].map((column) => column.slice(0, 5)));
+    assert.deepEqual([row?.[0], row?.[2], row?.[3]], [5, -1, 1]);
+  });
+
+  it("is #DIV/0! where a column never varies or a covariate is x itself", () => {
+    const constant = X.map(() => 2);
+    [
+      [constant, Y, Z],
+      [X, constant, Z],
+      [X, Y, constant],
+      [X, Y, X],
+      [X, Y, Z, Y],
+    ].forEach((columns) => assert.equal(partialOf(columns)[0]?.[0], "#DIV/0!", JSON.stringify(columns)));
+  });
+
+  it("takes covariates collinear to within rounding as collinear, as pingouin's pseudo-inverse does", () => {
+    const exact = partialOf([X, Y, Z, Z.map((value) => 2 * value)])[1] ?? [];
+    const rounded = partialOf([X, Y, Z, Z.map((value) => 0.1 * value + 0.7)])[1] ?? [];
+    const single = partialOf([X, Y, Z])[1] ?? [];
+    assert.ok(isClose(exact[1], Number(single[1]), PROPERTY_TOLERANCE));
+    assert.ok(isClose(rounded[1], Number(single[1]), PROPERTY_TOLERANCE));
+    assert.ok(Number(exact[4]) > Number(single[4]), "the collinear covariate still costs a degree of freedom");
+  });
+});
+
+describe("CORREL.CI's arguments", () => {
+  const interval = (options: string, columns: readonly (readonly (number | string)[])[] = [X, Y]): CellValue[] =>
+    spill(`=CORREL.CI(A1:A${columns[0]?.length ?? 0},B1:B${columns[0]?.length ?? 0}${options})`, columns)[0] ?? [];
+
+  it("defaults to 0.95 two-sided, reads the alternative in any case, and opens the other side at ±1", () => {
+    assert.deepEqual(interval(""), interval(',0.95,"two-sided"'));
+    assert.deepEqual(interval(',,"LESS"'), interval(',0.95,"less"'));
+    assert.equal(interval(',0.9,"less"')[0], -1);
+    assert.equal(interval(',0.9,"greater"')[1], 1);
+  });
+
+  it("is #NUM! for a confidence outside (0, 1) and #VALUE! for another alternative, after the ranges' errors", () => {
+    [",0", ",1", ",1.5", ",-0.2"].forEach((options) => assert.deepEqual(interval(options), ["#NUM!"], options));
+    assert.deepEqual(interval(',0.9,"sideways"'), ["#VALUE!"]);
+    assert.deepEqual(interval(",2", [X.map((value, row) => (row === 1 ? "=NA()" : value)), Y]), ["#N/A"]);
+  });
+
+  it("is the whole range up to three pairs, #DIV/0! for fewer than two or a constant side, and 1 at r = 1", () => {
+    assert.deepEqual(interval("", [X.slice(0, 3), Y.slice(0, 3)]), [-1, 1]);
+    assert.deepEqual(interval("", [X.slice(0, 1), Y.slice(0, 1)]), ["#DIV/0!"]);
+    assert.deepEqual(interval("", [X, X.map(() => 4)]), ["#DIV/0!"]);
+    assert.deepEqual(interval("", [X, X.map((value) => 2 * value + 1)]), [1, 1]);
+  });
+});
+
+const baseSeed = Number(process.env["PARTIAL_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 40;
+const SIZES = [6, 9, 15, 40];
+
+/** Columns x, y and `covariates` covariates, each drawn around a shared part so they correlate. */
+function columnsOf(random: Random, size: number, covariates: number): number[][] {
+  const draw = (): number[] => Array.from({ length: size }, () => Math.round((random() * 4 - 2) * 1000) / 1000);
+  const shared = draw();
+  return [draw(), draw(), ...Array.from({ length: covariates }, draw)].map((column, index) =>
+    index < 2 ? column.map((value, row) => value + (shared[row] ?? 0)) : column,
+  );
+}
+
+const partialR = (columns: readonly (readonly number[])[]): number => ruleAnswer(columns, "pearson", `seed ${baseSeed}`).r;
+
+const correlationOf = (u: readonly number[], v: readonly number[]): number => {
+  const mean = (w: readonly number[]): number => w.reduce((sum, value) => sum + value, 0) / w.length;
+  const [mu, mv] = [mean(u), mean(v)];
+  const cross = u.reduce((sum, value, row) => sum + (value - mu) * ((v[row] ?? 0) - mv), 0);
+  const square = (w: readonly number[], m: number): number => w.reduce((sum, value) => sum + (value - m) ** 2, 0);
+  return cross / Math.sqrt(square(u, mu) * square(v, mv));
+};
+
+describe(`generated data (seed ${baseSeed}; rerun with PARTIAL_SEED=${baseSeed})`, () => {
+  it("one covariate's r is (r_xy − r_xz·r_yz)/√((1 − r_xz²)(1 − r_yz²))", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const [x = [], y = [], z = []] = columnsOf(random, pick(random, SIZES), 1);
+      const [xy, xz, yz] = [correlationOf(x, y), correlationOf(x, z), correlationOf(y, z)];
+      const closedForm = (xy - xz * yz) / Math.sqrt((1 - xz * xz) * (1 - yz * yz));
+      assert.ok(isClose(partialR([x, y, z]), closedForm, 1e-10, 1e-12), `seed ${baseSeed}`);
+    });
+  });
+
+  it("shifting x along a covariate, scaling x or y, swapping them or reordering rows moves r only as it must", () => {
+    forTrials(baseSeed + 1, TRIALS, (random) => {
+      const columns = columnsOf(random, pick(random, SIZES), pick(random, [1, 2]));
+      const [x = [], y = [], z = [], ...rest] = columns;
+      const r = partialR(columns);
+      const shifted = x.map((value, row) => value + 3 * (z[row] ?? 0) - 1);
+      const reversed = columns.map((column) => [...column].reverse());
+      assert.ok(isClose(partialR([shifted, y, z, ...rest]), r, PROPERTY_TOLERANCE, 1e-13), `seed ${baseSeed} shift`);
+      assert.ok(isClose(partialR([x.map((value) => -4 * value), y, z, ...rest]), -r, PROPERTY_TOLERANCE, 1e-13), `seed ${baseSeed} scale`);
+      assert.ok(isClose(partialR([y, x, z, ...rest]), r, PROPERTY_TOLERANCE, 1e-13), `seed ${baseSeed} swap`);
+      assert.ok(isClose(partialR(reversed), r, PROPERTY_TOLERANCE, 1e-13), `seed ${baseSeed} order`);
+    });
+  });
+
+  it("Spearman is Pearson on RANK.AVG's ranks, through the sheet", () => {
+    forTrials(baseSeed + 2, TRIALS / 4, (random) => {
+      const columns = columnsOf(random, pick(random, SIZES), 1).map((column) => column.map((value) => Math.round(value)));
+      const height = columns[0]?.length ?? 0;
+      const ranked = columns.map((column) =>
+        column.map((value) => (column.filter((other) => other < value).length * 2 + column.filter((other) => other === value).length + 1) / 2),
+      );
+      assert.deepEqual(partialOf(columns, "spearman")[1]?.slice(0, 2), partialOf(ranked)[1]?.slice(0, 2), `seed ${baseSeed} n ${height}`);
+    });
+  });
+
+  it("the interval holds r, and a one-sided bound at c is the two-sided one at 2c − 1", () => {
+    forTrials(baseSeed + 3, TRIALS, (random) => {
+      const [x = [], y = []] = columnsOf(random, pick(random, SIZES), 0);
+      const r = correlationOf(x, y);
+      const confidence = pick(random, [0.8, 0.9, 0.95, 0.99]);
+      const [lower, upper] = fisherInterval(r, x.length, confidence, "two-sided");
+      assert.ok(lower <= r && r <= upper, `seed ${baseSeed}`);
+      const [, upperLess] = fisherInterval(r, x.length, (1 + confidence) / 2, "less");
+      const [lowerGreater] = fisherInterval(r, x.length, (1 + confidence) / 2, "greater");
+      assert.ok(isClose(upperLess, upper, PROPERTY_TOLERANCE, 1e-15) && isClose(lowerGreater, lower, PROPERTY_TOLERANCE, 1e-15), `seed ${baseSeed}`);
+    });
+  });
+});
