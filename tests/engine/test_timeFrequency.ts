@@ -121,6 +121,25 @@ describe("wavelet refusals", () => {
   });
 });
 
+describe("IDWT's sum and layout", () => {
+  it("sums the approximation's part and the detail's apart, so large terms that cancel stay finite", () => {
+    const values = idwt({ approximation: [1e308, 1.78e308], detail: [0, -1.6e308] }, "db2");
+    assert.ok(Array.isArray(values));
+    assertClose(values, [1.2908730895213007e308, 1.7182196869692592e308], "db2 near the largest number, as pywt answers");
+  });
+  it("lays the series out as cA is laid out, whatever cD's shape", () => {
+    const asColumn = spilledBeside('=IDWT(A1:A2,B1:B2,"haar")', [
+      [1, 3],
+      [2, 4],
+    ]);
+    const asRow = spilledBeside('=IDWT(A1:B1,C1:C2,"haar")', [
+      [1, 2, 3],
+      ["", "", 4],
+    ]);
+    assert.deepEqual(asRow, [asColumn.map((row) => row[0] ?? "")]);
+  });
+});
+
 describe("coefficient column refusals", () => {
   it("refuses coefficient columns it cannot read back, and lengths that do not pair", () => {
     assert.deepEqual(
@@ -191,7 +210,11 @@ describe("spill bounds", () => {
   });
   it("refuses a spectrogram with more cells than a sheet, though its columns fit", () => {
     const values = zeros(CELL_BOUND_SERIES);
-    const segment = plan(CELL_BOUND_SEGMENT, CELL_BOUND_SEGMENT - 1, zeros(CELL_BOUND_SEGMENT));
+    const segment = plan(
+      CELL_BOUND_SEGMENT,
+      CELL_BOUND_SEGMENT - 1,
+      zeros(CELL_BOUND_SEGMENT).map(() => 1),
+    );
     assert.equal(spectrogram(values, segment), NUM_ERROR);
   });
 });

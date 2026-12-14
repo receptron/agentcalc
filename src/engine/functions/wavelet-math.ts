@@ -53,16 +53,18 @@ export function dwt(values: readonly number[], name: WaveletName): WaveletPair {
 /** The length IDWT answers from halves of `count`: 2·count − F + 2. */
 export const idwtLength = (count: number, filterLength: number): number => 2 * count - filterLength + 2;
 
-/** One point of the upsampled halves filtered by the reconstruction filters, offset by F − 2 as pywt trims. */
-function reconstructedAt(pair: WaveletPair, filters: WaveletFilters, at: number): number {
-  const full = at + filters.recLow.length - 2;
-  return filters.recLow.reduce((sum, low, j) => {
+/** One point of one upsampled half filtered by its reconstruction filter, offset by F − 2 as pywt trims. */
+function upsampledAt(coefficients: readonly number[], filter: readonly number[], at: number): number {
+  const full = at + filter.length - 2;
+  return filter.reduce((sum, tap, j) => {
     const doubled = full - j;
-    if (doubled < 0 || doubled % 2 !== 0) return sum;
-    const k = doubled / 2;
-    return sum + low * (pair.approximation[k] ?? 0) + (filters.recHigh[j] ?? 0) * (pair.detail[k] ?? 0);
+    return doubled < 0 || doubled % 2 !== 0 ? sum : sum + tap * (coefficients[doubled / 2] ?? 0);
   }, 0);
 }
+
+/** The approximation's part plus the detail's, each summed apart as pywt sums them. */
+const reconstructedAt = (pair: WaveletPair, filters: WaveletFilters, at: number): number =>
+  upsampledAt(pair.approximation, filters.recLow, at) + upsampledAt(pair.detail, filters.recHigh, at);
 
 /** pywt.idwt(approximation, detail, name, "symmetric"): #N/A for halves of different lengths, #NUM! for
  *  halves too short for the filter (2·count − F + 2 ≤ 0), where pywt raises. */
