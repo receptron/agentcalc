@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: `POLYDIV`, `POLYGCD`, `POLYFACTOR` and `APART`, exact polynomial division, greatest common divisor, factorization over the integers and partial fractions over the rationals, as sympy's `div`, `gcd`, `factor_list` and `apart` ([#79](https://github.com/receptron/agentcalc/issues/79)).
 - New: `NELSONAALEN` (the Nelson-Aalen cumulative hazard, as lifelines' `NelsonAalenFitter`) and `RMST` (the restricted mean survival time, as lifelines' `restricted_mean_survival_time`). See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#survival-analysis) ([receptron/GUIChatPluginSpreadsheet#1732](https://github.com/receptron/GUIChatPluginSpreadsheet/issues/1732)).
 - New: eleven number-theory functions, checked against SymPy: `DIVISORS`, `DIVISORSIGMA`, `MOBIUS`, `PRIMEPI`, `PRIMITIVEROOT`, `JACOBISYMBOL`, `CRT` (moduli need not be coprime), `DISCRETELOG`, `FIBONACCI`, `LUCAS` and `PARTITIONS`. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#46](https://github.com/receptron/agentcalc/pull/46)).
 - New: `PLS` (partial least squares, as scikit-learn's `PLSRegression`) and `MDS` (classical multidimensional scaling, as scikit-learn's `ClassicalMDS`). See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#multivariate-analysis) ([#41](https://github.com/receptron/agentcalc/pull/41)).
