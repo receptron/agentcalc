@@ -183,7 +183,7 @@ An error can be written in a formula as it is shown, in any case: `=IF(A1="",#N/
 
 ### Engineering
 
-`BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`, `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `BITAND`, `BITLSHIFT`, `BITOR`, `BITRSHIFT`, `BITXOR`, `BUTTER`, `CHEBY1`, `COHERENCE`, `CONVERT`, `CORRELATE`, `CSD`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `DELTA`, `DETREND`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `FFT`, `FFTFREQ`, `FILTFILT`, `FIRWIN`, `GESTEP`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `HILBERT`, `IFFT`, `LFILTER`, `MEDFILT`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`, `PERIODOGRAM`, `RFFT`, `RFFTFREQ`, `WELCH`, `WINDOW`
+`BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`, `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `BITAND`, `BITLSHIFT`, `BITOR`, `BITRSHIFT`, `BITXOR`, `BUTTER`, `CHEBY1`, `COHERENCE`, `CONVERT`, `CORRELATE`, `CSD`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `DELTA`, `DETREND`, `DWT`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `FFT`, `FFTFREQ`, `FILTFILT`, `FIRWIN`, `GESTEP`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `HILBERT`, `IDWT`, `IFFT`, `LFILTER`, `MEDFILT`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`, `PERIODOGRAM`, `RFFT`, `RFFTFREQ`, `SPECTROGRAM`, `WAVEDEC`, `WAVEREC`, `WELCH`, `WINDOW`
 
 The base conversions follow Excel's fixed widths: 10 characters of binary (10 bits), octal (30 bits) or hexadecimal (40 bits), a negative number in two's complement.
 
@@ -619,6 +619,44 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
 - `RFFT` is FFT's bins 0 … n÷2 of a real series. `FFTFREQ` spills the frequency k/(n·d) of each of FFT's n bins, those past the middle negative as numpy orders them; `RFFTFREQ` the n÷2 + 1 of RFFT's. n is a whole number from 1 to 1,048,576 (`#NUM!` otherwise), d (1 by default) of 0 is `#DIV/0!`.
 - `HILBERT` is the analytic signal x + i·H(x), through the transform with the negative frequencies taken off; part `"envelope"` spills its magnitude along the series instead.
 - `CORRELATE` spills each lag beside Σ a[n + lag]·b[n] at it: mode `"full"` (the default) every lag from −(len(b) − 1) to len(a) − 1, `"same"` the len(a) centred on them as `correlate` keeps them, `"valid"` those where one series lies wholly over the other. Each value is beside the lag it is; for `"same"` with an odd-length a and an even-length b scipy's `correlation_lags` labels the values one lag off from what `correlate` computed.
+
+## Time-frequency analysis
+
+`SPECTROGRAM(x, [fs], [nperseg], [noverlap], [window], [detrend], [scaling])`, `DWT(x, wavelet)`, `IDWT(cA, cD, wavelet)`, `WAVEDEC(x, wavelet, [level])` and `WAVEREC(coeffs, wavelet)` are not Excel functions. They compute what `scipy.signal.spectrogram` (mode `"psd"`) and PyWavelets' `dwt`, `idwt`, `wavedec` and `waverec` (mode `"symmetric"`) compute. Series are read as the time series functions read them. `=SPECTROGRAM(B2:B8193, 1000, 256)`, `=WAVEDEC(B2:B1025, "db4", 3)`, `=WAVEREC(D2:G520, "db4")`.
+
+- `SPECTROGRAM` cuts, detrends, windows and scales its segments as WELCH does, with two different defaults:
+  - the window is scipy's periodic Tukey window with α 0.25;
+  - noverlap is nperseg÷8.
+
+  It keeps each segment's power rather than averaging. It spills a grid:
+  - the corner cell is blank;
+  - the first row holds each segment's centre time, (start + nperseg/2)/fs;
+  - the first column holds the frequencies k·fs/nperseg for k from 0 to ⌊nperseg/2⌋ (the Nyquist frequency when nperseg is even);
+  - the body holds the power of each bin (row) in each segment (column).
+
+  Its other arguments are read and refused as WELCH reads and refuses them.
+
+- A wavelet is one of these names, in any case:
+  - `"haar"`;
+  - `"db1"` … `"db10"`;
+  - `"sym2"` … `"sym10"`;
+  - `"coif1"` … `"coif5"`.
+
+  Any other name, or a left-out wavelet, is `#VALUE!`.
+
+- The series is extended at each end by mirroring it, with the end sample repeated (pywt's `"symmetric"` mode).
+- `DWT` spills one level of the transform: the approximation and detail coefficients, side by side. Each column holds ⌊(n + F − 1)/2⌋ values, where F is the filter length.
+- `IDWT` spills the series that the two halves stand for, laid out as cA is. Its length is 2·len − F + 2.
+  - Halves of different lengths are `#N/A`.
+  - Halves too short for the filter are `#NUM!`.
+- `WAVEDEC` spills one column per array: cA at the level, then cD at the level, down to cD1. Shorter columns are padded below with blanks.
+  - The level defaults to pywt's `dwt_max_level`, ⌊log₂(n/(F − 1))⌋, or 0 when n < F − 1.
+  - A higher level is computed, as pywt computes it (pywt warns).
+  - A level below 0 or not whole is `#NUM!`, and so is a level with more columns than a sheet has.
+- `WAVEREC` reads those columns back, dropping the blanks below each one, and spills the series as a column.
+  - Text that reads as a number counts as that number. A blank above a number, or other text, is `#VALUE!`; an error cell answers that error.
+  - Lengths that do not pair are `#N/A`. As in pywt, an approximation one longer than its detail is trimmed first.
+- A shared rule: an answer wider than 16,384 columns or larger than 1,048,576 cells is `#NUM!`, and so is a value past the largest number.
 
 ## Symbolic derivative and Taylor coefficients
 
