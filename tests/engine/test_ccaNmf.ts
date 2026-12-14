@@ -178,6 +178,28 @@ describe("CCA's arguments", () => {
     );
     assert.equal(firstCell(`=CCA(${X}, S!C1:C8, 1)`, BLOCKS), "#NUM!");
   });
+});
+
+describe("CCA's leading pair from awkward starts and many rows", () => {
+  it("finds the leading pair when Y's first column is exactly orthogonal to X, as scikit-learn's rounding does", () => {
+    const sheet = [
+      [-1, 1, -1],
+      [0, -2, 0],
+      [1, 1, 1],
+    ];
+    assert.equal(firstCell('=CCA(S!A1:A3, S!B1:C3, 1, "correlations")', sheet), 1);
+    expectClose(
+      spilledBlock('=CCA(S!A1:A3, S!B1:C3, 1, "predictions")', sheet, 3, 2),
+      [
+        [0, -1],
+        [0, 0],
+        [0, 1],
+      ],
+      REFERENCE_TOLERANCE,
+      "predictions",
+    );
+    assert.equal(firstCell("=PLS(S!A1:A3, S!B1:C3, 1)", sheet), "#NUM!");
+  });
 
   it("answers a negatively associated pair's canonical correlation as 1", () => {
     assert.equal(firstCell('=CCA({1;2;3}, {3;2;1}, 1, "correlations")', []), 1);
@@ -272,6 +294,11 @@ describe("NMF scaled toward the largest number", () => {
     assert.deepEqual(
       numbersOf(exactSpill("=NMF(S!A1:B2, 1)", scaled, 2, 1)),
       plain.map((row) => row.map((value) => value * 2 ** (POWER_SHIFT / 2))),
+    );
+    const components = numbersOf(exactSpill('=NMF(S!A1:B2, 1, "components")', rows, 1, 2));
+    assert.deepEqual(
+      numbersOf(exactSpill('=NMF(S!A1:B2, 1, "components")', scaled, 1, 2)),
+      components.map((row) => row.map((value) => value * 2 ** (POWER_SHIFT / 2))),
     );
     const error = Number(firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', rows));
     assert.equal(firstCell('=NMF(S!A1:B2, 1, "reconstruction_error")', scaled), error * 2 ** POWER_SHIFT);
