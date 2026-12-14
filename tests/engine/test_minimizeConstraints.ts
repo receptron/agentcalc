@@ -17,6 +17,7 @@ import type { Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { solveQuadraticProgram } from "../../src/engine/functions/quadratic-program-math.ts";
 import { constrainedMinimum, NOT_NUMBERS, type ConstraintSet } from "../../src/engine/functions/slsqp-math.ts";
 import { subproblemStep, type SubproblemInput } from "../../src/engine/functions/slsqp-subproblem-math.ts";
+import { keptEqualities } from "../../src/engine/functions/slsqp-dependent-rows-math.ts";
 import { restorationStep } from "../../src/engine/functions/slsqp-restoration-math.ts";
 import { differencedJacobian } from "../../src/engine/functions/vector-difference-math.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -440,6 +441,120 @@ describe("cases the review once found", () => {
     const once = spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0},0,0,,1,-7E-10)");
     assert.ok(isNumbers(once), String(once));
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0},0,0,,{1;1},{-7E-10;-7E-10})").slice(0, 2), once.slice(0, 2));
+  });
+
+  it("leaves out an equality that repeats another to difference accuracy, from a feasible start or not", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))", [0.5, 0.5], 0.5);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{3,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))", [0.5, 0.5], 0.5);
+  });
+
+  it("follows the step where restoration cannot move, as where a constraint's gradient vanishes", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(SUM(p)-1)^2),{0},,,,,,,,LAMBDA(p,1-SUMSQ(p)))", [1], 0);
+  });
+
+  it("takes a restoration step however short, judged by what it does to the miss", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{5E-11},,,,,,1,0,,LAMBDA(p,1000*SUM(p)+10000000*SUMSQ(p)))", [0], 0);
+  });
+
+  it("restores only to a point where f is finite", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,IF(ABS(SUM(p)-1.235)<0.01,1/0,SUMSQ(p))),{2},,,,,,1,1,,LAMBDA(p,SUMSQ(p)-1))", [1], 1);
+  });
+
+  it("reads many constraint values without spreading them into one call", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0},,,,,,,,LAMBDA(p,SEQUENCE(150000)*0-1))").slice(0, 2), [0, 0]);
+  });
+
+  it("stays within its evaluation budget, inside the line search too", () => {
+    const budget = 7;
+    const found = constrainedMinimum({
+      start: [0],
+      box: [{ lower: -Infinity, upper: Infinity }],
+      objective: ([x = 0]) => (x - 1) ** 2,
+      constraints: { linearEqualities: NO_ROWS, linearInequalities: NO_ROWS, inequalities: ([x = 0]) => (x > 0.1 ? DIV_ZERO_ERROR : [-1]) },
+      evaluations: budget,
+    });
+    assert.ok(!isSpreadsheetErrorValue(found) && found.evaluations <= budget && !found.converged, JSON.stringify(found));
+  });
+});
+
+describe("which equalities the subproblem keeps", () => {
+  it("keeps independent rows, and an incompatible repeat for the relaxation", () => {
+    assert.deepEqual(
+      keptEqualities(
+        [
+          [1, 0],
+          [0, 1],
+        ],
+        [1, 2],
+        0,
+      ),
+      [true, true],
+    );
+    assert.deepEqual(
+      keptEqualities(
+        [
+          [1, 1],
+          [1, 1],
+        ],
+        [0, 1],
+        1e-9,
+      ),
+      [true, true],
+    );
+    assert.deepEqual(keptEqualities([[0, 0]], [1], 1e-9), [true]);
+  });
+
+  it("leaves out a repeat to difference accuracy whose value agrees, and a combination of earlier rows", () => {
+    assert.deepEqual(
+      keptEqualities(
+        [
+          [1, 1],
+          [1, 0.999999999996],
+        ],
+        [2, 2],
+        1e-9,
+      ),
+      [true, false],
+    );
+    assert.deepEqual(
+      keptEqualities(
+        [
+          [1, 0],
+          [0, 1],
+          [2, 3],
+        ],
+        [1, 1, 5],
+        1e-9,
+      ),
+      [true, true, false],
+    );
+    assert.deepEqual(keptEqualities([[0, 0]], [0], 0), [false]);
+    assert.deepEqual(keptEqualities([], [], 0), []);
+  });
+
+  it("gives a left-out row multiplier 0 and its twin the whole of it", () => {
+    const step = subproblemStep({
+      hessian: [
+        [2, 0],
+        [0, 2],
+      ],
+      gradient: [2, 0],
+      box: [
+        { lower: -Infinity, upper: Infinity },
+        { lower: -Infinity, upper: Infinity },
+      ],
+      inequalityValues: [],
+      inequalityGradients: [],
+      equalityValues: [0, 0],
+      equalityGradients: [
+        [1, 1],
+        [1, 0.999999999996],
+      ],
+      meetLevel: 1e-9,
+    });
+    assert.ok(!isSpreadsheetErrorValue(step), String(step));
+    assert.ok(Math.abs((step.d[0] ?? 0) + 0.5) < DIFFERENCE_TOLERANCE && Math.abs((step.d[1] ?? 0) - 0.5) < DIFFERENCE_TOLERANCE, String(step.d));
+    assert.ok(Math.abs((step.equalityMultipliers[0] ?? 0) + 1) < DIFFERENCE_TOLERANCE && step.equalityMultipliers[1] === 0, String(step.equalityMultipliers));
   });
 });
 

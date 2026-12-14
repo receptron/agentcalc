@@ -85,6 +85,8 @@ interface Search {
   // that many numbers.
   counts: Partial<Record<LambdaKind, number>>;
   malformed: boolean;
+  // The budget has no room for another trial point and its Jacobian: the search ends unconverged.
+  spent: boolean;
 }
 
 interface State {
@@ -158,12 +160,30 @@ const penalty = (values: Values, penalties: Values): number =>
     penalties.inequality,
   ) + dot(values.equality.map(Math.abs), penalties.equality);
 
-const largestMiss = (values: Values): number => Math.max(0, ...values.inequality, ...values.equality.map(Math.abs));
+const largestMiss = (values: Values): number =>
+  Math.max(
+    values.inequality.reduce((most, value) => Math.max(most, value), 0),
+    largest(values.equality),
+  );
+
+/** How far a constraint may miss and still count as met at x. */
+function meetLevel(problem: ConstrainedProblem, x: number[]): number {
+  const rhs = [...problem.constraints.linearInequalities.rhs, ...problem.constraints.linearEqualities.rhs];
+  return FEASIBILITY_TOLERANCE * Math.max(1, largest(x), largest(rhs));
+}
 
 /** Whether every constraint is met, each judged on its own miss (a repeated row must not double it). */
-function isFeasible(problem: ConstrainedProblem, at: Iterate): boolean {
-  const rhs = [...problem.constraints.linearInequalities.rhs, ...problem.constraints.linearEqualities.rhs];
-  return largestMiss(at.values) <= FEASIBILITY_TOLERANCE * Math.max(1, largest(at.x), largest(rhs));
+const isFeasible = (problem: ConstrainedProblem, at: Iterate): boolean => largestMiss(at.values) <= meetLevel(problem, at.x);
+
+const pointCost = (problem: ConstrainedProblem): number => 1 + [problem.constraints.inequalities, problem.constraints.equalities].filter(Boolean).length;
+// Central or one-sided, each coordinate's partials take two points.
+const jacobianCost = (problem: ConstrainedProblem): number => 2 * problem.start.length * pointCost(problem);
+
+/** Whether the budget leaves room for a trial point and the Jacobian there; once not, the search is spent. */
+function affordsTrial(search: Search): boolean {
+  const { problem } = search;
+  search.spent ||= search.evaluations + pointCost(problem) + jacobianCost(problem) > problem.evaluations;
+  return !search.spent;
 }
 
 const clipped = (x: number[], box: VariableBound[]): number[] =>
@@ -190,6 +210,7 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
   const start = at.value + penalty(at.values, penalties);
   const slope = Math.min(dot(at.gradient, step.d) - (1 - step.relaxation) * penalty(at.values, penalties), 0);
   for (const share of SHARES) {
+    if (!affordsTrial(search)) return null;
     const x = clipped(
       at.x.map((entry, k) => entry + share * (step.d[k] ?? 0)),
       search.problem.box,
@@ -233,17 +254,25 @@ function isConverged(state: State, step: Step, feasible: boolean): boolean {
 
 type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 
-/** One iteration: the subproblem's step, then the search along it and B's update. */
+/** One iteration: the subproblem's step, then the search along it and B's update. Where the step makes no progress
+ *  toward missed constraints, a restoration step first, and the step itself only when none restores. */
 function advance(search: Search, state: State): Outcome {
   const { at } = state;
-  const step = subproblemStep({ hessian: symmetric(state.hessian), gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
+  const box = shiftedBox(search.problem.box, at.x);
+  const step = subproblemStep({ hessian: symmetric(state.hessian), gradient: at.gradient, box, meetLevel: meetLevel(search.problem, at.x), ...at.linearised });
   if (isSpreadsheetErrorValue(step)) return NUM_ERROR;
   const feasible = isFeasible(search.problem, at);
-  if (!feasible && step.relaxation >= 1 - RELAXATION_STUCK) return restored(search, state);
+  if (!feasible && step.relaxation >= 1 - RELAXATION_STUCK) return restored(search, state) ?? moved(search, state, step) ?? NA_ERROR;
   if (isConverged(state, step, feasible)) return { done: true };
+  return moved(search, state, step) ?? stalled(search, state, step, feasible);
+}
+
+/** The next state along the step, B updated; null when no point along it lowers the penalty. */
+function moved(search: Search, state: State, step: Step): Outcome | null {
+  const { at } = state;
   const penalties = updatedPenalties(state.penalties, step);
   const found = searched(search, state, step, penalties);
-  if (!found) return stalled(search, state, step, feasible);
+  if (!found) return null;
   const next = iterateAt(search, found.x, found.value, found.values);
   if (isSpreadsheetErrorValue(next)) return next;
   const s = next.x.map((entry, k) => entry - (at.x[k] ?? 0));
@@ -258,34 +287,36 @@ function advance(search: Search, state: State): Outcome {
  *  and an infeasible one is restored toward the constraints. */
 function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
   if (!state.fresh) return { next: { ...state, hessian: identity(state.at.x.length), fresh: true } };
-  if (!feasible) return restored(search, state);
+  if (!feasible) return restored(search, state) ?? NA_ERROR;
   return { done: largest(step.d) <= STALLED_STEP_TOLERANCE * Math.max(1, largest(state.at.x)) };
 }
 
 const squaredMiss = (values: Values): number =>
   values.inequality.reduce((total, value) => total + Math.max(value, 0) ** 2, 0) + values.equality.reduce((total, value) => total + value ** 2, 0);
 
-/** The point along a restoration step where the squared miss falls by its sufficient share; null when none does. */
+/** The point along a restoration step where the squared miss falls by its sufficient share and f is finite; null when
+ *  none is. However short the step, what it does to the miss decides. */
 function restoredPoint(search: Search, at: Iterate, d: number[]): { x: number[]; value: number; values: Values } | null {
   const start = squaredMiss(at.values);
   for (const share of SHARES) {
+    if (!affordsTrial(search)) return null;
     const x = clipped(
       at.x.map((entry, k) => entry + share * (d[k] ?? 0)),
       search.problem.box,
     );
     const values = valuesAt(search, x);
-    if (!isSpreadsheetErrorValue(values) && squaredMiss(values) < (1 - ARMIJO * share) * start) return { x, value: objectiveAt(search, x), values };
+    const value = !isSpreadsheetErrorValue(values) && squaredMiss(values) < (1 - ARMIJO * share) * start ? objectiveAt(search, x) : Infinity;
+    if (!isSpreadsheetErrorValue(values) && Number.isFinite(value)) return { x, value, values };
   }
   return null;
 }
 
-/** A Gauss–Newton step toward the constraints from an infeasible point the subproblem cannot move; #N/A when no
- *  such step lowers their miss: the constraints cannot be met from here. */
-function restored(search: Search, state: State): Outcome {
+/** A Gauss–Newton step toward the constraints from an infeasible point; null when no such step lowers their miss. */
+function restored(search: Search, state: State): Outcome | null {
   const { at } = state;
   const d = restorationStep(at.linearised, shiftedBox(search.problem.box, at.x));
-  const found = d && largest(d) > STEP_TOLERANCE * Math.max(1, largest(at.x)) ? restoredPoint(search, at, d) : null;
-  if (!found) return NA_ERROR;
+  const found = d ? restoredPoint(search, at, d) : null;
+  if (!found) return null;
   const next = iterateAt(search, found.x, found.value, found.values);
   return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next } };
 }
@@ -295,13 +326,14 @@ function restored(search: Search, state: State): Outcome {
  *  #NUM! when a gradient or the subproblem fails. A constraint's error at a later point rejects that point, as f's
  *  error counts as +∞. */
 export function constrainedMinimum(problem: ConstrainedProblem): Read<ConstrainedResult> {
-  const search: Search = { problem, evaluations: 0, counts: {}, malformed: false };
+  const search: Search = { problem, evaluations: 0, counts: {}, malformed: false, spent: false };
   const x = clipped(problem.start, problem.box);
   // f first, so that its error at the start is the answer before a constraint's.
   const value = objectiveAt(search, x);
   const values = valuesAt(search, x);
   if (search.malformed) return VALUE_ERROR;
   if (isSpreadsheetErrorValue(values)) return values;
+  if (search.evaluations + jacobianCost(problem) > problem.evaluations) return { x, value, evaluations: search.evaluations, converged: false };
   const first = iterateAt(search, x, value, values);
   if (search.malformed) return VALUE_ERROR;
   if (isSpreadsheetErrorValue(first)) return first;
@@ -316,6 +348,7 @@ export function constrainedMinimum(problem: ConstrainedProblem): Read<Constraine
   for (let iteration = 0; iteration < MAX_ITERATIONS && search.evaluations < problem.evaluations; iteration += 1) {
     const outcome = advance(search, state.current);
     if (search.malformed) return VALUE_ERROR;
+    if (search.spent) return result(search, state.current.at, false);
     if (isSpreadsheetErrorValue(outcome)) return outcome;
     if ("done" in outcome) return result(search, state.current.at, outcome.done);
     state.current = outcome.next;

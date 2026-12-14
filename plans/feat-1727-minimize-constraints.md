@@ -43,8 +43,13 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     = 1 is always feasible because x is in its box. Activity for the multipliers is judged on the rows as relaxed.
   - If δ stays at 1 at a point that misses a constraint, the linearisations are incompatible there. That is not proof
     the constraints are (two curves through one point disagree away from it), so `slsqp-restoration-math.ts` takes a
-    Gauss–Newton step on the missed rows instead, searched on their squared miss. Only when no such step lowers it is
-    the answer `#N/A`.
+    Gauss–Newton step on the missed rows instead, searched on their squared miss however short it is, and only to a
+    point where f is finite. Where it cannot move (a constraint whose gradient vanishes), the subproblem's own step is
+    searched on the penalty. Only when neither moves is the answer `#N/A`.
+  - An equality whose gradient is, to difference accuracy, a combination of the rows before it and whose value
+    agrees is left out of the subproblem (`slsqp-dependent-rows-math.ts`), its multiplier 0. Kept, the two near-twin
+    rows would fix two directions and stop the search on a false minimum. A repeat whose value disagrees is kept:
+    those rows are incompatible, which the relaxation handles.
   - Multipliers come from the subproblem's KKT conditions at d, by bounded least squares (`boundedLeastSquares`) over
     the active rows and box sides, non-negative for inequalities.
   - The step is accepted by a backtracking line search on the L1 exact penalty f + Σ μᵢ·violationᵢ, and only on a
@@ -60,7 +65,10 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     (`vector-difference-math.ts`, the vector form of the quasi-Newton search's rule); linear rows are exact. A
     difference step never leaves the box: each sample is clamped into it, and the formula uses the offsets made.
   - The stopping test: a feasible point and a step short beside x, within the iteration cap and the evaluation
-    budget. The step's first-order change in f is no test: it can cancel to 0 along a long step.
+    budget. The step's first-order change in f is no test: it can cancel to 0 along a long step. A slope below the
+    test's share of |x| therefore stops at the start, as scipy's tolerance on f does (a stated limit).
+  - The budget is checked before every trial point, with room kept for the Jacobian there, so the search never runs
+    past it; out of budget is unconverged (`#NUM!`).
 - `minimize-constraint-args.ts`: reading the four row arguments and the two LAMBDAs, and checking their sizes.
 - `minimize-math.ts` routes `"slsqp"` to the new search and counts its evaluations against the same budget.
 

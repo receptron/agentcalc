@@ -9,6 +9,7 @@ import { boundedLeastSquares } from "./bounded-least-squares-math";
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
 import { solveQuadraticProgram } from "./quadratic-program-math";
+import { keptEqualities } from "./slsqp-dependent-rows-math";
 
 // δ's curvature in the relaxed subproblem, against B's: large, so δ stays 0 whenever the constraints allow.
 const RELAXATION_WEIGHT = 1e6;
@@ -27,6 +28,8 @@ export interface SubproblemInput extends Linearised {
   hessian: Matrix;
   gradient: number[];
   box: VariableBound[];
+  // How far apart two equality values may be and still count as the same constraint (the feasibility level).
+  meetLevel?: number;
 }
 
 /** The step, how far the constraints were relaxed (0: not at all, 1: wholly), and the multipliers at the step. */
@@ -56,8 +59,22 @@ function program(input: SubproblemInput, relaxed: boolean) {
   };
 }
 
-/** The step solving the subproblem, relaxed when the linearised constraints are incompatible; the solve's error when even that fails. */
+/** The step solving the subproblem, relaxed when the linearised constraints are incompatible; the solve's error when
+ *  even that fails. A dependent equality is left out, its multiplier 0. */
 export function subproblemStep(input: SubproblemInput): Step | SpreadsheetError {
+  const kept = keptEqualities(input.equalityGradients, input.equalityValues, input.meetLevel ?? 0);
+  const reduced = {
+    ...input,
+    equalityGradients: input.equalityGradients.filter((_, at) => kept[at] === true),
+    equalityValues: input.equalityValues.filter((_, at) => kept[at] === true),
+  };
+  const step = keptStep(reduced);
+  if (isSpreadsheetErrorValue(step)) return step;
+  const multipliers = step.equalityMultipliers.values();
+  return { ...step, equalityMultipliers: kept.map((isKept) => (isKept ? (multipliers.next().value ?? 0) : 0)) };
+}
+
+function keptStep(input: SubproblemInput): Step | SpreadsheetError {
   const plain = solveQuadraticProgram(program(input, false));
   const relaxed = isSpreadsheetErrorValue(plain) ? solveQuadraticProgram(program(input, true)) : plain;
   if (isSpreadsheetErrorValue(relaxed)) return relaxed;
@@ -107,9 +124,9 @@ function multipliersAt(input: SubproblemInput, d: number[], relaxation: number):
   const free = activeRows.length + input.equalityGradients.length;
   const lower = columns.map((_, at) => (at >= activeRows.length && at < free ? -Infinity : 0));
   const weights = fittedWeights(columns, stationaryTarget(input, d), lower);
-  const positions = active.map((_, at) => active.slice(0, at).filter(Boolean).length);
+  const heldWeights = weights.values();
   return {
-    inequalityMultipliers: active.map((isHeld, at) => (isHeld ? (weights[positions[at] ?? 0] ?? 0) : 0)),
+    inequalityMultipliers: active.map((isHeld) => (isHeld ? (heldWeights.next().value ?? 0) : 0)),
     equalityMultipliers: input.equalityGradients.map((_, at) => weights[activeRows.length + at] ?? 0),
   };
 }
