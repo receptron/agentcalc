@@ -11,7 +11,8 @@ import { inverseLaplace } from "./gaver-stehfest-math";
 import { functionArg, limitArg } from "./lambda-calculus";
 import { finiteProduct, infiniteProduct, twoSidedProduct } from "./infinite-product-math";
 import { twoSum } from "./exact-sum-math";
-import { finiteSum, infiniteSum, isSteppable, termCount, TERMS_READ, twoSidedSum, type Term } from "./series-acceleration-math";
+import { termCount } from "./decimal-range-math";
+import { finiteSum, infiniteSum, isSteppable, TERMS_READ, twoSidedSum, type Term } from "./series-acceleration-math";
 import { isLeftOut, numberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 

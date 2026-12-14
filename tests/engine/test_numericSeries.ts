@@ -11,7 +11,8 @@ import { isObject } from "./referenceTableCase.ts";
 import { seededRandom } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { infiniteSum, isSteppable, termCount } from "../../src/engine/functions/series-acceleration-math.ts";
+import { termCount } from "../../src/engine/functions/decimal-range-math.ts";
+import { infiniteSum, isSteppable } from "../../src/engine/functions/series-acceleration-math.ts";
 import { infiniteProduct, logMagnitude } from "../../src/engine/functions/infinite-product-math.ts";
 import { inverseLaplace, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
 import { binarySplit, overflowingSum, sumAtCommonExponent } from "../../src/engine/functions/scaled-sum-math.ts";
@@ -124,6 +125,12 @@ describe("NSUM, NPRODUCT and INVLAPLACE at their edges", () => {
     assert.equal(termCount(0.5, 0.5), 1);
     assert.equal(termCount(0.14, 1.14), 2);
     assert.equal(termCount(-539.8, -511.8), 29);
+    assert.equal(termCount(0, 1 - 2 ** -51), 1);
+    assert.equal(termCount(2 ** -51, 1), 1);
+    assert.equal(termCount(-9.7, 0.3), 11);
+    assert.equal(termCount(1 + 2 ** -52, 1), 0);
+    assert.equal(termCount(2 ** 51 - 0.5, 2 ** 51 + 2), 3);
+    assert.equal(termCount(5e-324, 1), 1);
   });
 
   it("sums a range whose partial sums pass the number range, and a series whose terms underflow", () => {
@@ -284,6 +291,7 @@ describe("NSUM and NPRODUCT where the terms end or the last index rounds", () =>
     assert.equal(formulaValue("=NSUM(LAMBDA(k, 1), -9.7, 0.3)"), 11);
     assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, 2), -9.7, 0.3)"), 2048);
     assert.equal(formulaValue("=NSUM(LAMBDA(k, 1/0), 1+2^-52, 1)"), 0);
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, 1/(1-k)), 0, 1-2^-51)"), 1);
   });
 });
 

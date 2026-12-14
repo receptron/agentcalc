@@ -11,6 +11,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaledBy, scaleExponent } from "./pairScale";
+import { termCount } from "./decimal-range-math";
 import { exactPartialSums } from "./exact-sum-math";
 import { overflowingSum, sumAtCommonExponent } from "./scaled-sum-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
@@ -239,19 +240,6 @@ const LAST_EXACT_INDEX = 2 ** 53;
 
 /** Whether a finite end can be stepped by 1. */
 export const isSteppable = (end: number): boolean => Math.abs(end) === Infinity || Math.abs(end) <= LAST_EXACT_INDEX;
-
-// How far short of a whole number of steps end − start may round and still reach it: a few roundings of the
-// larger end, but never as much as SLACK_CAP, where a double's spacing (0.5 near 2^51) separates distinct indices.
-const END_SLACK = 4 * Number.EPSILON;
-const SLACK_CAP = 2 ** -20;
-
-/** How many of start, start + 1, … are at most end, as the decimals typed mean them: 4.1 − 1.1 rounds to
- *  2.9999999999999996 and 0.14 + 1 passes 1.14, yet both ranges end on a term. A start past end is empty. */
-export function termCount(start: number, end: number): number {
-  if (start > end) return 0;
-  const slack = Math.min(END_SLACK * Math.max(Math.abs(start), Math.abs(end)), SLACK_CAP);
-  return Math.floor(end - start + slack) + 1;
-}
 
 /** Σ a(k) for k = start, start+1, … up to end; #NUM! past MAX_FINITE_TERMS terms. */
 export function finiteSum(term: Term, start: number, end: number): Read<number> {

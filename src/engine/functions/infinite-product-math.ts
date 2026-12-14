@@ -6,7 +6,8 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { normalised, plainValue, type ScaledNumber } from "./scaledNumber";
-import { infiniteSum, MAX_FINITE_TERMS, termCount, TERMS_READ, type Term } from "./series-acceleration-math";
+import { termCount } from "./decimal-range-math";
+import { infiniteSum, MAX_FINITE_TERMS, TERMS_READ, type Term } from "./series-acceleration-math";
 import type { Read } from "./table-args";
 
 // Between these |f| − 1 is exact (Sterbenz), so log1p keeps the digits Math.log would round away near 1;
