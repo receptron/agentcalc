@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { covarianceGradients } from "../../src/engine/functions/gp-kernel-gradient-math.ts";
-import { asScikitLearnKeepsThem, type Adjustable, type KernelKind, type KernelSettings } from "../../src/engine/functions/gp-kernel-math.ts";
+import { asScikitLearnKeepsThem, correlations, type Adjustable, type KernelKind, type KernelSettings } from "../../src/engine/functions/gp-kernel-math.ts";
 import { gpFit, likelihoodGradient } from "../../src/engine/functions/gp-regression-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
@@ -74,6 +74,21 @@ describe("the rational quadratic's gradient at a length scale near the largest d
 });
 
 describe("the covariance's gradient where the correlation vanishes", () => {
+  it("is zero between repeated points at an α whose double overflows", () => {
+    const settings: KernelSettings = { kind: "rational_quadratic", amplitude: 1, shape: 1e308, lengthScale: 1, noise: 0.1 };
+    const free: Adjustable[] = ["lengthScale", "shape"];
+    covarianceGradients(settings, [[0], [0]], free).forEach((gradient, g) =>
+      assert.deepEqual(
+        gradient,
+        [
+          [0, 0],
+          [0, 0],
+        ],
+        `${free[g]}`,
+      ),
+    );
+  });
+
   it("is zero between points whose distance overflows, never NaN", () => {
     FAR_KERNELS.forEach((settings) => {
       const free: Adjustable[] = settings.kind === "rational_quadratic" ? ["lengthScale", "shape"] : ["lengthScale"];
@@ -122,6 +137,33 @@ describe(`generated kernels (seed ${baseSeed}; rerun with GP_GRADIENT_SEED=${bas
           `seed ${baseSeed} ${settings.kind} ${name}: ${slope} vs ${difference}`,
         );
       });
+    });
+  });
+});
+
+const EXTREME_TRIALS = 500;
+const EXTREME_ROWS = 4;
+const LARGEST_EXPONENT = 308;
+const COORDINATES = [0, 1, -1, 1e-200, 1e150, 8e153, 1e200, 1e300];
+
+/** 10 to a power drawn evenly in ±LARGEST_EXPONENT: a hyperparameter anywhere a double reaches. */
+const extreme = (random: Random): number => 10 ** ((random() * 2 - 1) * LARGEST_EXPONENT);
+
+describe(`generated extreme kernels (seed ${baseSeed}; rerun with GP_GRADIENT_SEED=${baseSeed})`, () => {
+  it("has a finite gradient wherever the kernel's correlations are finite, repeated and far-apart points included", () => {
+    forTrials(baseSeed, EXTREME_TRIALS, (random) => {
+      const points = Array.from({ length: EXTREME_ROWS }, () => [pick(random, COORDINATES)]);
+      const kind = pick(random, KINDS);
+      const shape = kind === "matern" ? pick(random, SMOOTHNESSES) : extreme(random);
+      const settings: KernelSettings = { kind, amplitude: 1, lengthScale: extreme(random), shape, noise: 1 };
+      if (!correlations(settings, points, points).every((row) => row.every(Number.isFinite))) return;
+      const free: Adjustable[] = kind === "rational_quadratic" ? ["lengthScale", "shape"] : ["lengthScale"];
+      covarianceGradients(settings, points, free).forEach((gradient, g) =>
+        assert.ok(
+          gradient.every((row) => row.every(Number.isFinite)),
+          `seed ${baseSeed} ${kind} ${free[g]} ${JSON.stringify({ settings, points })}`,
+        ),
+      );
     });
   });
 });
