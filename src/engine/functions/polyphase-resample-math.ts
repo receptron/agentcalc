@@ -1,0 +1,48 @@
+/**
+ * scipy.signal.resample_poly(x, up, down, window=, padtype="constant"): the series upsampled, low-pass
+ * filtered and downsampled, with the filter's delay taken off so the output lines up with the input.
+ */
+
+import { MAX_TABLE_ROWS } from "../cellArray";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { firwin } from "./fir-design-math";
+import { greatestCommonDivisor } from "./integer-math";
+import { upfirdnSamples } from "./upfirdn-math";
+import type { WindowChoice } from "./window-math";
+
+/** resample_poly's filter reaches ten periods of the faster rate either side, a "reasonable cutoff" for the sinc. */
+const HALF_LENGTH_PER_RATE = 10;
+
+const isPositiveWhole = (value: number): boolean => Number.isInteger(value) && value >= 1;
+
+/** resample_poly's output length: ⌈n·up/down⌉. */
+const outputLength = (inputs: number, up: number, down: number): number => Math.floor((inputs * up + down - 1) / down);
+
+/** The series resampled by up/down (already in lowest terms) through `taps`, whose centre is at `halfLength`. */
+export function resampledThrough(x: readonly number[], up: number, down: number, taps: readonly number[], halfLength: number): number[] | SpreadsheetError {
+  if (up === 1 && down === 1) return [...x];
+  const length = outputLength(x.length, up, down);
+  if (length > MAX_TABLE_ROWS) return NUM_ERROR;
+  const prePad = down - (halfLength % down);
+  const padded = [...Array.from({ length: prePad }, () => 0), ...taps.map((tap) => tap * up)];
+  return upfirdnSamples(padded, x, up, down, Math.floor((halfLength + prePad) / down), length);
+}
+
+/** up/down in lowest terms, or #NUM! unless both are whole numbers of at least 1. */
+function lowestTerms(up: number, down: number): [number, number] | SpreadsheetError {
+  if (!isPositiveWhole(up) || !isPositiveWhole(down)) return NUM_ERROR;
+  const divisor = greatestCommonDivisor([up, down]);
+  return isSpreadsheetErrorValue(divisor) ? divisor : [up / divisor, down / divisor];
+}
+
+/** RESAMPLE.POLY: the filter is firwin(2·10·max(up, down) + 1, 1/max(up, down), window), as scipy designs it. */
+export function resamplePoly(x: readonly number[], upAsked: number, downAsked: number, window: WindowChoice): number[] | SpreadsheetError {
+  const terms = lowestTerms(upAsked, downAsked);
+  if (isSpreadsheetErrorValue(terms)) return terms;
+  const [up, down] = terms;
+  if (up === 1 && down === 1) return [...x];
+  const rate = Math.max(up, down);
+  const halfLength = HALF_LENGTH_PER_RATE * rate;
+  const taps = firwin(2 * halfLength + 1, [1 / rate], window, true);
+  return isSpreadsheetErrorValue(taps) ? taps : resampledThrough(x, up, down, taps, halfLength);
+}
