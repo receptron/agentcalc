@@ -7,7 +7,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { Matrix } from "./matrix-math";
 import { definite } from "./multivariate-sample-math";
-import { logGamma } from "./special-functions";
+import { logBeta, logGamma } from "./special-functions";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -23,12 +23,14 @@ export function normalDensities(points: readonly (readonly number[])[], mean: re
   return points.map((point) => Math.exp(-0.5 * (k * LOG_2PI + factor.logDeterminant + factor.quadratic(deviation(point, mean)))));
 }
 
-/** The Student t density with `df` degrees of freedom at each point; df at or below 0 is #NUM!. */
+/** The Student t density with `df` degrees of freedom at each point; df at or below 0 is #NUM!. ln Γ((df + k)/2) − ln Γ(df/2) is
+ *  taken as ln Γ(k/2) − ln B(df/2, k/2): the two large terms cancel inside logBeta. */
 export function studentDensities(points: readonly (readonly number[])[], location: readonly number[], shape: Matrix, df: number): Read<number[]> {
   if (!(df > 0)) return NUM_ERROR;
   const factor = definite(shape);
   if (isSpreadsheetErrorValue(factor)) return factor;
   const k = location.length;
-  const constant = logGamma((df + k) / 2) - logGamma(df / 2) - (k / 2) * Math.log(df * Math.PI) - factor.logDeterminant / 2;
+  const gammaRatio = logGamma(k / 2) - logBeta(df / 2, k / 2);
+  const constant = gammaRatio - (k / 2) * Math.log(df * Math.PI) - factor.logDeterminant / 2;
   return points.map((point) => Math.exp(constant - ((df + k) / 2) * Math.log1p(factor.quadratic(deviation(point, location)) / df)));
 }

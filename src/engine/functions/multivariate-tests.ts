@@ -11,6 +11,7 @@ import { firstErrorCell } from "./completeRows";
 import { labelCodes, longData } from "./long-data-math";
 import { matrixArg } from "./matrix";
 import type { Matrix } from "./matrix-math";
+import type { CellArray } from "../types";
 import { densityPoints, densityColumn, groupedRows, hotellingTable, chiSquareTable, pairedRows } from "./multivariate-layout-math";
 import { normalDensities, studentDensities } from "./multivariate-density-math";
 import { boxM, hotellingOneSample, hotellingPaired, hotellingTwoSample, mauchly } from "./multivariate-tests-math";
@@ -46,10 +47,25 @@ const studentHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(points) ? points : densityColumn(studentDensities(points, location.flat(), shape, df));
 };
 
+/** The two-sample test, or with a Y of one row (as written, blanks and all) the one-sample test against it. */
+function againstY(x: number[][], args: string[], context: FunctionContext): ReturnType<typeof hotellingTwoSample> {
+  const cells = cellGrid(args, context, 1);
+  if ((cells[0]?.length ?? 0) !== (x[0]?.length ?? 0)) return NA_ERROR;
+  const y = observationsArg(args, context, 1);
+  if (isSpreadsheetErrorValue(y)) return y;
+  if (cells.length > 1) return hotellingTwoSample(x, y);
+  const [mu] = y;
+  return mu ? hotellingOneSample(x, mu) : NA_ERROR;
+}
+
 /** HOTELLING.TEST's test: one-sample against 0 or a row mu, paired, or two-sample. */
 function hotellingTest(args: string[], context: FunctionContext): ReturnType<typeof hotellingTwoSample> {
   const paired = booleanArg(args, context, 2);
   if (isSpreadsheetErrorValue(paired)) return paired;
+  if (paired && !isLeftOut(args, 1)) {
+    const rows = pairedRows(cellGrid(args, context, 0), cellGrid(args, context, 1));
+    return isSpreadsheetErrorValue(rows) ? rows : hotellingPaired(rows.x, rows.y);
+  }
   const x = observationsArg(args, context, 0);
   if (isSpreadsheetErrorValue(x)) return x;
   if (isLeftOut(args, 1))
@@ -57,15 +73,7 @@ function hotellingTest(args: string[], context: FunctionContext): ReturnType<typ
       x,
       (x[0] ?? []).map(() => 0),
     );
-  if (paired) {
-    const rows = pairedRows(cellGrid(args, context, 0), cellGrid(args, context, 1));
-    return isSpreadsheetErrorValue(rows) ? rows : hotellingPaired(rows.x, rows.y);
-  }
-  const y = observationsArg(args, context, 1);
-  if (isSpreadsheetErrorValue(y)) return y;
-  const [first = []] = y;
-  if (first.length !== (x[0]?.length ?? 0)) return NA_ERROR;
-  return y.length === 1 ? hotellingOneSample(x, first) : hotellingTwoSample(x, y);
+  return againstY(x, args, context);
 }
 
 // HOTELLING.TEST(X, [Y or mu], [paired])
@@ -75,14 +83,17 @@ const hotellingHandler: FunctionHandler = (args, context) => {
   return hotellingTable(hotellingTest(args, context));
 };
 
+/** A grid without its first row when has_header is TRUE. */
+const withoutHeader = (cells: CellArray, hasHeader: boolean): CellArray => (hasHeader ? cells.slice(1) : cells);
+
 // BOXM.TEST(data, groups, [has_header])
 const boxMHandler: FunctionHandler = (args, context) => {
-  const failed = firstErrorCell(cellGrid(args, context, 0)) ?? firstErrorCell(cellGrid(args, context, 1));
-  if (failed) return failed;
   const hasHeader = booleanArg(args, context, 2);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const [cells, groups] = [cellGrid(args, context, 0), cellGrid(args, context, 1).flat()];
-  const data = hasHeader ? longData(cells.slice(1), [groups.slice(1)]) : longData(cells, [groups]);
+  const [cells, groups] = [withoutHeader(cellGrid(args, context, 0), hasHeader), withoutHeader(cellGrid(args, context, 1), hasHeader).flat()];
+  const failed = firstErrorCell(cells) ?? firstErrorCell([groups]);
+  if (failed) return failed;
+  const data = longData(cells, [groups]);
   if (isSpreadsheetErrorValue(data)) return data;
   const { codes, count } = labelCodes(data.labels[0] ?? []);
   return chiSquareTable(boxM(groupedRows(data.numbers, codes, count)));
@@ -90,8 +101,6 @@ const boxMHandler: FunctionHandler = (args, context) => {
 
 // MAUCHLY.TEST(data, [has_header])
 const mauchlyHandler: FunctionHandler = (args, context) => {
-  const failed = firstErrorCell(cellGrid(args, context, 0));
-  if (failed) return failed;
   const hasHeader = booleanArg(args, context, 1);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
   const rows = observationsArg(args, context, 0, hasHeader);

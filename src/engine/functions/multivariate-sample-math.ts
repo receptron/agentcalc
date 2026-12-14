@@ -17,9 +17,28 @@ export interface DefiniteMatrix {
   quadratic: (x: readonly number[]) => number;
 }
 
-/** Each column's mean. */
-export const columnMeans = (rows: readonly (readonly number[])[]): number[] =>
-  (rows[0] ?? []).map((_first, col) => rows.reduce((total, row) => total + (row[col] ?? 0), 0) / rows.length);
+/** Each column's mean, accumulated as offsets from the first row so that a constant column's mean is
+ *  exactly its value (summing 0.1 three times and dividing does not give 0.1). */
+export function columnMeans(rows: readonly (readonly number[])[]): number[] {
+  const [first = []] = rows;
+  return first.map((origin, col) => origin + rows.reduce((total, row) => total + ((row[col] ?? 0) - origin), 0) / rows.length);
+}
+
+/** The power of two at or below the largest magnitude among `values` (1 when all are 0): dividing by it is
+ *  exact, so a statistic that does not change with the data's scale comes out the same, but its squares
+ *  neither overflow nor underflow. */
+export function powerOfTwoScale(values: readonly number[]): number {
+  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  return largest > 0 && Number.isFinite(largest) ? 2 ** Math.floor(Math.log2(largest)) : 1;
+}
+
+/** Each column divided by its own scale. */
+export const rescaledColumns = (rows: readonly (readonly number[])[], scales: readonly number[]): number[][] =>
+  rows.map((row) => row.map((value, col) => value / (scales[col] ?? 1)));
+
+/** Each column's power-of-two scale over every row of every block. */
+export const columnScales = (blocks: readonly (readonly (readonly number[])[])[]): number[] =>
+  (blocks[0]?.[0] ?? []).map((_first, col) => powerOfTwoScale(blocks.flatMap((rows) => rows.map((row) => row[col] ?? 0))));
 
 /** The sample covariance of the columns, divided by n − 1. */
 export function sampleCovariance(rows: readonly (readonly number[])[]): Matrix {

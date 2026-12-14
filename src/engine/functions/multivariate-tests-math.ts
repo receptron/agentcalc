@@ -4,11 +4,10 @@
  * Cholesky factor (#NUM! otherwise), where pingouin takes a pseudo-inverse or a determinant. Pure.
  */
 
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { chiSquareUpper, fUpper } from "./distribution-families-math";
-import { transpose } from "./linear-algebra-math";
 import { multiply, type Matrix } from "./matrix-math";
-import { columnMeans, definite, sampleCovariance } from "./multivariate-sample-math";
+import { columnMeans, columnScales, definite, powerOfTwoScale, rescaledColumns, sampleCovariance } from "./multivariate-sample-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -43,10 +42,13 @@ function hotellingFrom(diff: readonly number[], spread: Matrix, n: number): Read
   return { t2, f, df1: k, df2: n - k, pvalue: fUpper(f, k, n - k) };
 }
 
-/** The one-sample test that the column means are `mu`. */
+/** The one-sample test that the column means are `mu`. T² does not change with each column's scale, so the
+ *  columns are brought near 1 first. */
 export function hotellingOneSample(x: readonly number[][], mu: readonly number[]): Read<HotellingTest> {
   if (x.length < 2) return DIV_ZERO_ERROR;
-  return hotellingFrom(difference(columnMeans(x), mu), scaled(sampleCovariance(x), 1 / x.length), x.length);
+  const scales = columnScales([x, [mu]]);
+  const [rows, [centre = []]] = [rescaledColumns(x, scales), rescaledColumns([mu], scales)];
+  return hotellingFrom(difference(columnMeans(rows), centre), scaled(sampleCovariance(rows), 1 / rows.length), rows.length);
 }
 
 /** The paired test: the one-sample test of the row differences against 0. */
@@ -60,9 +62,11 @@ export const hotellingPaired = (x: readonly number[][], y: readonly number[][]):
 export function hotellingTwoSample(x: readonly number[][], y: readonly number[][]): Read<HotellingTest> {
   const [nx, ny] = [x.length, y.length];
   if (nx < 2 || ny < 2) return DIV_ZERO_ERROR;
-  const [sx, sy] = [sampleCovariance(x), sampleCovariance(y)];
+  const scales = columnScales([x, y]);
+  const [xs, ys] = [rescaledColumns(x, scales), rescaledColumns(y, scales)];
+  const [sx, sy] = [sampleCovariance(xs), sampleCovariance(ys)];
   const pooled = sx.map((row, i) => row.map((value, j) => ((nx - 1) * value + (ny - 1) * (sy[i]?.[j] ?? 0)) / (nx + ny - 2)));
-  return hotellingFrom(difference(columnMeans(x), columnMeans(y)), scaled(pooled, 1 / nx + 1 / ny), nx + ny - 1);
+  return hotellingFrom(difference(columnMeans(xs), columnMeans(ys)), scaled(pooled, 1 / nx + 1 / ny), nx + ny - 1);
 }
 
 /** Box's C: one form for groups of equal size, another for unequal ones, as pingouin branches. */
@@ -75,12 +79,15 @@ function boxCorrection(sizes: readonly number[], p: number): number {
   return (polynomial / (6 * (p + 1) * (g - 1))) * (reciprocals - 1 / (total - g));
 }
 
-/** Box's M test that every group's covariance matrix is the same; `groups` holds each group's rows. */
+/** Box's M test that every group's covariance matrix is the same; `groups` holds each group's rows. A group of
+ *  p rows or fewer has a singular covariance, #NUM! however rounding leaves its Cholesky pivots. */
 export function boxM(groups: readonly number[][][]): Read<ChiSquareTest> {
   const p = groups[0]?.[0]?.length ?? 0;
   const total = groups.reduce((sum, rows) => sum + rows.length, 0);
   if (groups.length < 2 || groups.some((rows) => rows.length < 2)) return DIV_ZERO_ERROR;
-  const covariances = groups.map(sampleCovariance);
+  if (groups.some((rows) => rows.length <= p)) return NUM_ERROR;
+  const scales = columnScales(groups);
+  const covariances = groups.map((rows) => sampleCovariance(rescaledColumns(rows, scales)));
   const pooled = covariances
     .map((matrix, at) => scaled(matrix, ((groups[at]?.length ?? 0) - 1) / (total - groups.length)))
     .reduce((sum, matrix) => sum.map((row, i) => row.map((value, j) => value + (matrix[i]?.[j] ?? 0))));
@@ -114,16 +121,22 @@ export function helmertContrasts(k: number): Matrix {
 }
 
 /** Mauchly's test of sphericity of the columns (repeated measures, one row per subject), with R's
- *  second-order p-value as pingouin computes it. Fewer than three columns is #DIV/0!: sphericity holds. */
+ *  second-order p-value as pingouin computes it. Fewer than three columns is #DIV/0!: sphericity holds. The
+ *  contrasts are taken row by row before the covariance, so a large offset per subject cancels there; fewer
+ *  subjects than columns leave the contrasts' covariance singular, #NUM!. */
 export function mauchly(rows: readonly number[][]): Read<ChiSquareTest> {
   const k = rows[0]?.length ?? 0;
   const d = k - 1;
   const residualDf = rows.length - 1;
   if (d < 2 || residualDf < 1) return DIV_ZERO_ERROR;
-  const contrasts = helmertContrasts(k);
-  const product = multiply(transpose(contrasts), sampleCovariance(rows));
-  const m = isSpreadsheetErrorValue(product) ? product : multiply(product, contrasts);
-  if (isSpreadsheetErrorValue(m)) return m;
+  if (residualDf < d) return NUM_ERROR;
+  const scale = powerOfTwoScale(rows.flat());
+  const projected = multiply(
+    rows.map((row) => row.map((value) => value / scale)),
+    helmertContrasts(k),
+  );
+  if (isSpreadsheetErrorValue(projected)) return projected;
+  const m = sampleCovariance(projected);
   const factor = definite(m);
   if (isSpreadsheetErrorValue(factor)) return factor;
   const traceOverD = m.reduce((sum, row, i) => sum + (row[i] ?? 0), 0) / d;

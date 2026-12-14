@@ -12,9 +12,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { normalDensity } from "../../src/engine/functions/distribution-math.ts";
-import { normalDensities } from "../../src/engine/functions/multivariate-density-math.ts";
+import { normalDensities, studentDensities } from "../../src/engine/functions/multivariate-density-math.ts";
 import { boxM, helmertContrasts, hotellingOneSample, mauchly } from "../../src/engine/functions/multivariate-tests-math.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { closeToPandas } from "./pandasReference.ts";
@@ -109,6 +109,55 @@ describe("the multivariate functions at the edges", () => {
   });
 });
 
+describe("the multivariate functions on hard numbers and argument order", () => {
+  it("keeps a constant column singular, and T² and W the same at any scale or subject offset", () => {
+    assert.equal(hotellingOneSample([[0.1], [0.1], [0.1]], [0]), NUM_ERROR);
+    const base = hotellingOneSample([[1], [2], [3]], [0]);
+    [1e200, 1e-200].forEach((scale) => {
+      const scaledTest = hotellingOneSample([[scale], [2 * scale], [3 * scale]], [0]);
+      assert.ok(!isSpreadsheetErrorValue(base) && !isSpreadsheetErrorValue(scaledTest) && scaledTest.t2 === base.t2, String(scale));
+    });
+    const rows = SPHERICAL.map((row) => row.filter((cell): cell is number => typeof cell === "number"));
+    const plain = mauchly(rows);
+    const offset = mauchly(rows.map((row, at) => row.map((value) => value + (at + 1) * 1e9)));
+    assert.ok(
+      !isSpreadsheetErrorValue(plain) && !isSpreadsheetErrorValue(offset) && Math.abs((offset.w ?? Number.NaN) - (plain.w ?? Number.NaN)) < 1e-6,
+      "offset",
+    );
+  });
+  it("refuses a covariance short of rank however rounding leaves it, and keeps the t density at large df", () => {
+    const shortGroup = [
+      [0, 0],
+      [1, 1],
+    ];
+    assert.equal(boxM([shortGroup, X]), NUM_ERROR);
+    assert.equal(mauchly(SPHERICAL.slice(0, 2).map((row) => row.filter((cell): cell is number => typeof cell === "number"))), NUM_ERROR);
+    const flat = studentDensities(
+      [[0, 0]],
+      [0, 0],
+      [
+        [1, 0],
+        [0, 1],
+      ],
+      1e17,
+    );
+    assert.ok(!isSpreadsheetErrorValue(flat) && closeToPandas(flat[0] ?? 0, 1 / (2 * Math.PI)), String(flat));
+  });
+  it("reads Y's form as written, pairs before reading X alone, and skips a header before looking for errors", () => {
+    const oneComplete: StoredCellValue[][] = [...SHEET.slice(0, 6), [1, 2, "", 3, "b"]];
+    assert.deepEqual(spilledBeside("=HOTELLING.TEST(A1:B6,C6:D7)", oneComplete), [["#DIV/0!"]]);
+    assert.deepEqual(spilledBeside("=HOTELLING.TEST(A1:B6,C7:D7)", [...SHEET.slice(0, 6), [1, 2, "", "", "b"]]), [["#N/A"]]);
+    const textOppositeBlank: StoredCellValue[][] = [...SHEET.slice(0, 6), ["x", 1, "", 1, "b"]];
+    assert.deepEqual(
+      spilledBeside("=HOTELLING.TEST(A1:B7,C1:D7,TRUE)", textOppositeBlank),
+      spilledBeside("=HOTELLING.TEST(C1:D7,A1:B7,TRUE)", textOppositeBlank),
+    );
+    const stacked: StoredCellValue[][] = [["=NA()", "v", "=1/0"], ...X.map((row) => [...row, "a"]), ...Y.map((row) => [...row, "b"])];
+    assert.deepEqual(spilledBeside("=BOXM.TEST(A1:B14,C1:C14,TRUE)", stacked), spilledBeside("=BOXM.TEST(A2:B14,C2:C14)", stacked));
+    const headed: StoredCellValue[][] = [["=NA()", "b", "c"], ...SPHERICAL];
+    assert.deepEqual(spilledBeside("=MAUCHLY.TEST(A1:C6,TRUE)", headed), spilledBeside("=MAUCHLY.TEST(A1:C5)", SPHERICAL));
+  });
+});
 const baseSeed = Number(process.env["MULTIVARIATE_TESTS_SEED"] ?? Date.now() % 1_000_000);
 const ROUNDS = 100;
 
@@ -140,7 +189,7 @@ describe(`multivariate properties over generated data (seed ${baseSeed})`, () =>
       const mean = values.reduce((total, value) => total + value, 0) / values.length;
       const variance = values.reduce((total, value) => total + (value - mean) ** 2, 0) / (values.length - 1);
       const test = hotellingOneSample(column, [0]);
-      assert.ok(isSpreadsheetErrorValue(test) || closeToPandas(test.t2, (mean * mean * values.length) / variance), `seed ${baseSeed}`);
+      assert.ok(!isSpreadsheetErrorValue(test) && closeToPandas(test.t2, (mean * mean * values.length) / variance), `seed ${baseSeed}`);
     });
   });
   it("answers Mauchly's test whatever the column order, and Box's whatever the group order", () => {
