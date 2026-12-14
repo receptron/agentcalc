@@ -262,6 +262,16 @@ describe("the multivariate functions on dependent columns, error cells and many 
       [0, 2 ** -14, 1],
     ];
     assert.equal(normalDensities([[0, 0, 0]], [0, 0, 0], amplified), NUM_ERROR);
+    const below = [
+      [1, 0],
+      [0, 1e-10],
+    ];
+    const above = [
+      [1, 0],
+      [0, 1e-9],
+    ];
+    assert.equal(normalDensities([[0, 0]], [0, 0], below), NUM_ERROR);
+    assert.ok(!isSpreadsheetErrorValue(normalDensities([[0, 0]], [0, 0], above)), "above the cutoff");
   });
   it("does not refuse a sample for the offset of a column", () => {
     const cross = [
