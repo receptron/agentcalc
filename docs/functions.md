@@ -650,7 +650,7 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
   - Halves of different lengths are `#N/A`.
   - Halves too short for the filter are `#NUM!`.
 - `WAVEDEC` spills one column per array: cA at the level, then cD at the level, down to cD1. Shorter columns are padded below with blanks.
-  - The level defaults to pywt's `dwt_max_level`, ⌊log₂(n/(F − 1))⌋.
+  - The level defaults to pywt's `dwt_max_level`, ⌊log₂(n/(F − 1))⌋, or 0 when n < F − 1.
   - A higher level is computed, as pywt computes it (pywt warns).
   - A level below 0 or not whole is `#NUM!`, and so is a level with more columns than a sheet has.
 - `WAVEREC` reads those columns back, dropping the blanks below each one, and spills the series as a column.

@@ -160,6 +160,14 @@ describe("coefficient column refusals", () => {
     );
     assert.deepEqual(
       spilledBeside('=WAVEREC(A1:B3,"haar")', [
+        [1, 3],
+        [2, 4],
+        ["", 5],
+      ]),
+      [["#N/A"]],
+    );
+    assert.deepEqual(
+      spilledBeside('=WAVEREC(A1:B3,"haar")', [
         [1, 1],
         [2, ""],
         [3, ""],
@@ -196,6 +204,11 @@ describe("spill bounds", () => {
     const rows = MAX_TABLE_CELLS / SHEET_BOUND_COLUMNS;
     assert.equal(coefficientGrid([...Array.from({ length: SHEET_BOUND_COLUMNS }, () => [0]), zeros(rows)]), NUM_ERROR);
     assert.ok(Array.isArray(coefficientGrid([...Array.from({ length: SHEET_BOUND_COLUMNS - 1 }, () => [0]), zeros(rows)])));
+  });
+  it("refuses coefficients past the largest number", () => {
+    assert.equal(coefficientGrid([[Infinity], [0]]), NUM_ERROR);
+    assert.deepEqual(spilledBeside('=DWT(A1:A2,"haar")', column([1.5e308, 1.5e308])), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside('=WAVEDEC(A1:A2,"haar",1)', column([1.5e308, 1.5e308])), [["#NUM!"]]);
   });
   it("refuses a DWT pair longer than half the sheet's cells", () => {
     const half = MAX_TABLE_CELLS / 2;
