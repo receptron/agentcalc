@@ -130,12 +130,13 @@ const groupCovariances = (groups: readonly number[][][]): ScaledCovariance[] =>
 function pooledCovariance(covariances: readonly ScaledCovariance[], sizes: readonly number[]): ScaledCovariance {
   const total = sizes.reduce((sum, size) => sum + size, 0);
   const scales = (covariances[0]?.scales ?? []).map((_scale, col) => covariances.reduce((most, covariance) => Math.max(most, covariance.scales[col] ?? 1), 0));
+  // Integer degrees of freedom times power-of-two scale ratios: no weight is rounded before the one division.
   const weight = (at: number, i: number, j: number): number => {
     const own = covariances[at]?.scales ?? [];
-    return (((sizes[at] ?? 0) - 1) / (total - sizes.length)) * ((own[i] ?? 1) / (scales[i] ?? 1)) * ((own[j] ?? 1) / (scales[j] ?? 1));
+    return ((sizes[at] ?? 0) - 1) * ((own[i] ?? 1) / (scales[i] ?? 1)) * ((own[j] ?? 1) / (scales[j] ?? 1));
   };
   const matrix = scales.map((_row, i) =>
-    scales.map((_col, j) => compensatedSum(covariances.map((covariance, at) => weight(at, i, j) * (covariance.matrix[i]?.[j] ?? 0)))),
+    scales.map((_col, j) => compensatedSum(covariances.map((covariance, at) => weight(at, i, j) * (covariance.matrix[i]?.[j] ?? 0))) / (total - sizes.length)),
   );
   return { matrix, scales };
 }

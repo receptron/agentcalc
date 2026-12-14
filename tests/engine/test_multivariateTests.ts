@@ -277,6 +277,7 @@ describe("the multivariate functions on dependent columns, error cells and many 
   });
   it("answers an error cell in any matrix before a text one", () => {
     assert.deepEqual(spilledBeside("=MVNORM.DIST(E1,F1,1)", [[0, 0, 0, 0, "x", "=NA()"]]), [["#N/A"]]);
+    assert.deepEqual(spilledBeside("=MVT.DIST(E1,0,1,F1)", [[0, 0, 0, 0, "x", "=NA()"]]), [["#N/A"]]);
     assert.deepEqual(spilledBeside("=MVNORM.DIST(F1,1/0,1)", [[0, 0, 0, 0, "x", "=NA()"]]), [["#N/A"]]);
     assert.deepEqual(spilledBeside("=MVNORM.DIST(A1:F1048576,0,1)", [[0, 0, 0, 0, "x", "=NA()"]]), [["#N/A"]]);
   });
@@ -311,6 +312,17 @@ describe("sums that the order of the rows does not round", () => {
       [-1, -1 + step],
     ];
     const box = boxM(Array.from({ length: PERMUTED_PAIRS }, () => group));
+    assert.ok(!isSpreadsheetErrorValue(box) && box.chisq < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
+  });
+  it("gives Box's M near 0 for identical samples of different sizes", () => {
+    const block = [
+      [1, 1],
+      [-1, -1],
+      [1, 1 - 2 ** -14],
+      [-1, -1 + 2 ** -14],
+    ];
+    const sample = (repeats: number): number[][] => [[0, 0], ...Array.from({ length: repeats }, () => block).flat()];
+    const box = boxM([sample(PERMUTED_PAIRS / 2), sample(PERMUTED_PAIRS)]);
     assert.ok(!isSpreadsheetErrorValue(box) && box.chisq < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
   });
   it("gives Box's M near 0 for one sample in two row orders", () => {

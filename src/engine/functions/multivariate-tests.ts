@@ -53,20 +53,23 @@ function numericMatrix(cells: CellArray | undefined): Read<Matrix> {
   return whole ? numbers : VALUE_ERROR;
 }
 
-/** The matrices of the first three arguments: points, centre and covariance (or shape). An error cell in any
- *  of them is the answer before any is read as numbers, and no argument after it is evaluated. */
-function matricesArg(args: string[], context: FunctionContext): Read<Matrix[]> {
+/** The first three arguments read once: points, centre and covariance (or shape). An error cell in any of them
+ *  is the answer, and no argument after it is evaluated. */
+function scannedMatrices(args: string[], context: FunctionContext): Read<MatrixCells[]> {
   const reads = MATRIX_ARGS.reduce<MatrixCells[]>(
     (done, index) => (done.some((read) => read.error) ? done : [...done, matrixCellsOf(args, context, index)]),
     [],
   );
-  const failed = reads.find((read) => read.error)?.error;
-  return failed ?? allRead(reads.map((read) => numericMatrix(read.cells)));
+  return reads.find((read) => read.error)?.error ?? reads;
 }
+
+/** The scanned arguments as numbers, read only once every argument's error cells have had their turn. */
+const matricesOf = (reads: readonly MatrixCells[]): Read<Matrix[]> => allRead(reads.map((read) => numericMatrix(read.cells)));
 
 // MVNORM.DIST(x, mean, cov)
 const normalHandler: FunctionHandler = (args, context) => {
-  const matrices = matricesArg(args, context);
+  const reads = scannedMatrices(args, context);
+  const matrices = isSpreadsheetErrorValue(reads) ? reads : matricesOf(reads);
   if (isSpreadsheetErrorValue(matrices)) return matrices;
   const [x = [], mean = [], covariance = []] = matrices;
   const points = densityPoints(x, mean, covariance);
@@ -75,10 +78,12 @@ const normalHandler: FunctionHandler = (args, context) => {
 
 // MVT.DIST(x, location, shape, df)
 const studentHandler: FunctionHandler = (args, context) => {
-  const matrices = matricesArg(args, context);
-  if (isSpreadsheetErrorValue(matrices)) return matrices;
+  const reads = scannedMatrices(args, context);
+  if (isSpreadsheetErrorValue(reads)) return reads;
   const df = numberArg(args, context, 3);
   if (isSpreadsheetErrorValue(df)) return df;
+  const matrices = matricesOf(reads);
+  if (isSpreadsheetErrorValue(matrices)) return matrices;
   const [x = [], location = [], shape = []] = matrices;
   const points = densityPoints(x, location, shape);
   return isSpreadsheetErrorValue(points) ? points : densityColumn(studentDensities(points, location.flat(), shape, df));
