@@ -20,7 +20,7 @@ import {
 import { MAX_CYCLE_NODES, MAX_CYCLES, simpleCycles } from "../../src/engine/functions/graph-cycles-math.ts";
 import { componentNumbers } from "../../src/engine/functions/graph-structure-math.ts";
 import { pythonSum } from "../../src/engine/functions/python-sum-math.ts";
-import { MAX_TABLE_CELLS } from "../../src/engine/cellArray.ts";
+import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.ts";
 import { fittedRows, nodeTable, nodeTableFits } from "../../src/engine/functions/graph-node-table.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
@@ -298,6 +298,14 @@ describe("GRAPH structure answers sized before they are built", () => {
     assert.equal(
       fittedRows(MAX_TABLE_CELLS + 1, 1, () => assert.fail("no row is built past the bound")),
       NUM_ERROR,
+    );
+    assert.equal(
+      fittedRows(1, MAX_TABLE_COLUMNS + 1, () => assert.fail("no row is built past the bound")),
+      NUM_ERROR,
+    );
+    assert.deepEqual(
+      fittedRows(1, MAX_TABLE_COLUMNS, () => []),
+      [[]],
     );
     assert.deepEqual(
       fittedRows(2, 2, (at) => [at, at * 2]),
