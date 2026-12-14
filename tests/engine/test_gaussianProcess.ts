@@ -204,11 +204,18 @@ const FAR_POINT = 45035996273704960000000000;
 const FAR_POINT_NEXT = 45035996273704968589934592;
 // scikit-learn 1.10.0 (measured): y {-1E155; 1E155} has an infinite spread, standardises to 0 and keeps this.
 const OVERFLOWING_SPREAD_LML = -2.4827853933135193;
+// scikit-learn 1.10.0 (measured): 496 far-apart points, constant y, amplitude 1/(2π): the terms nearly cancel.
+const CANCELLING_LML = 6.252776074688882e-13;
 // The jitter alone, √1e-10 times y's spread, at a training point with no noise.
 const NOISELESS_DEVIATION = 9.60143258e-6;
 const NOISELESS_TOLERANCE = 1e-5;
 
 describe("GPR where scikit-learn's own arithmetic decides", () => {
+  it("sums the log diagonal in numpy's order, which decides a likelihood whose terms nearly cancel", () => {
+    const formula = '=GPR(SEQUENCE(496,1,0,100), SEQUENCE(496,1,1,0), {0}, "rbf", 0, "parameters", 1, 0.159154942991895)';
+    expectRelative([[exactSpill(formula, [], 4, 2)[3]?.[1] ?? ""]], [[CANCELLING_LML]], REFERENCE_TOLERANCE, "cancelling");
+  });
+
   it("keeps a spread of 1E-15, as scikit-learn keeps a one-target spread that is not exactly 0", () => {
     const answer = exactSpill('=GPR({0;1}, {0;1E-15}, {100}, "rbf", 1, , 1, 1)', [], 1, 2);
     expectRelative(answer, [[NEAR_CONSTANT.mean, NEAR_CONSTANT.deviation]], REFERENCE_TOLERANCE, "near-constant y");

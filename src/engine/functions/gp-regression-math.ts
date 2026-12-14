@@ -9,7 +9,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { crossCovariance, ownVariance, trainingCovariance, type KernelSettings } from "./gp-kernel-math";
 import { cholesky, dot } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
-import { numpyMean, numpyStd } from "./numpy-sum";
+import { numpyMean, numpyStd, numpySum } from "./numpy-sum";
 import { choleskySolved, forwardSubstituted } from "./triangular-solve-math";
 
 // GaussianProcessRegressor's default alpha, added to the training covariance's diagonal.
@@ -38,9 +38,10 @@ function standardisation(values: readonly number[]): { mean: number; spread: num
   return { mean: numpyMean(values), spread: spread === 0 ? 1 : spread };
 }
 
-/** −½ yᵀα − Σ log Lᵢᵢ − n/2 · log 2π on the standardised y. */
+/** −½ yᵀα − Σ log Lᵢᵢ − n/2 · log 2π on the standardised y; the log sum in numpy's pairwise order, since the
+ *  terms can nearly cancel and then the order decides the answer. */
 const logMarginalLikelihood = (lower: Matrix, standardised: readonly number[], weights: readonly number[]): number =>
-  -HALF * dot(standardised, weights) - lower.reduce((sum, row, i) => sum + Math.log(row[i] ?? 0), 0) - (lower.length / 2) * Math.log(2 * Math.PI);
+  -HALF * dot(standardised, weights) - numpySum(lower.map((row, i) => Math.log(row[i] ?? 0))) - (lower.length / 2) * Math.log(2 * Math.PI);
 
 /** The fit through the training points; #NUM! when the covariance is not positive definite, y's mean is not
  *  finite or its spread is not a number. A spread whose squares overflow is infinite, as numpy's is: where each
