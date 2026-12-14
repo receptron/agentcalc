@@ -6,22 +6,22 @@
  * graph-clustering-math.ts, graph-cycles-math.ts and graph-bridges-math.ts.
  */
 
-import { fitsInSheet } from "../cellArray";
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { adjacencyOf, collapsedEdges, edgeListOf, hasNegativeWeight, type EdgeList } from "./edge-list";
 import { cutsOf } from "./graph-bridges-math";
 import { averageClustering, clustering, transitivity, triangles } from "./graph-clustering-math";
-import { greedyCommunities, modularity } from "./graph-communities-math";
+import { greedyCommunities, modularity, weightless } from "./graph-communities-math";
 import { simpleCycles } from "./graph-cycles-math";
-import { nodeTable } from "./graph-node-table";
+import { fittedRows, nodeTable, nodeTableFits } from "./graph-node-table";
 import { booleanArg, cellGrid, optionalNumberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const COMMUNITY_PARTS = ["communities", "modularity"] as const;
 const CLUSTERING_PARTS = ["coefficient", "triangles", "average", "transitivity"] as const;
 const BRIDGE_PARTS = ["bridges", "articulation"] as const;
+const [BRIDGE_COLUMNS, ARTICULATION_COLUMNS] = [2, 1];
 
 const edgesArg = (args: string[], context: FunctionContext): Read<EdgeList> => edgeListOf(cellGrid(args, context, 0));
 
@@ -35,6 +35,8 @@ const communitiesHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(part)) return part;
   if (hasNegativeWeight(list)) return NUM_ERROR;
   const edges = collapsedEdges(list.edges, false);
+  if (weightless(list.nodes.length, edges)) return DIV_ZERO_ERROR;
+  if (part === "communities" && !nodeTableFits(list.nodes.length)) return NUM_ERROR;
   const numbers = greedyCommunities(list.nodes, edges, resolution);
   if (numbers === undefined) return DIV_ZERO_ERROR;
   return part === "communities" ? nodeTable(list.nodes, numbers) : modularity(list.nodes.length, edges, numbers, resolution);
@@ -49,6 +51,7 @@ const clusteringHandler: FunctionHandler = (args, context) => {
   const adjacency = adjacencyOf(list, false);
   if (part === "average") return averageClustering(adjacency);
   if (part === "transitivity") return transitivity(adjacency);
+  if (!nodeTableFits(list.nodes.length)) return NUM_ERROR;
   return nodeTable(list.nodes, part === "coefficient" ? clustering(adjacency) : triangles(adjacency));
 };
 
@@ -61,9 +64,11 @@ const cyclesHandler: FunctionHandler = (args, context) => {
   const cycles = simpleCycles(adjacencyOf(list, directed), directed);
   if (cycles === undefined) return NUM_ERROR;
   if (cycles.length === 0) return [[""]];
-  const width = Math.max(...cycles.map((cycle) => cycle.length));
-  if (!fitsInSheet(cycles.length, width)) return NUM_ERROR;
-  return cycles.map((cycle) => Array.from({ length: width }, (_cell, at): CellValue => (at < cycle.length ? (list.nodes[cycle[at] ?? 0] ?? "") : "")));
+  const width = cycles.reduce((widest, cycle) => Math.max(widest, cycle.length), 0);
+  return fittedRows(cycles.length, width, (row) => {
+    const cycle = cycles[row] ?? [];
+    return Array.from({ length: width }, (_cell, at): CellValue => (at < cycle.length ? (list.nodes[cycle[at] ?? 0] ?? "") : ""));
+  });
 };
 
 // GRAPH.BRIDGES(edges, [part])
@@ -74,8 +79,10 @@ const bridgesHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(part)) return part;
   const cuts = cutsOf(adjacencyOf(list, false));
   const name = (node: number): CellValue => list.nodes[node] ?? "";
-  const rows = part === "bridges" ? cuts.bridges.map(([from, to]) => [name(from), name(to)]) : cuts.articulation.map((node) => [name(node)]);
-  return rows.length === 0 ? [[""]] : rows;
+  const count = part === "bridges" ? cuts.bridges.length : cuts.articulation.length;
+  if (count === 0) return [[""]];
+  if (part === "articulation") return fittedRows(count, ARTICULATION_COLUMNS, (at) => [name(cuts.articulation[at] ?? 0)]);
+  return fittedRows(count, BRIDGE_COLUMNS, (at) => (cuts.bridges[at] ?? []).map(name));
 };
 
 const EDGES = "edges is a two-column (source, target) or three-column (source, target, weight) table";

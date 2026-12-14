@@ -133,10 +133,13 @@ function applyMerge(state: Greedy, merge: Merge): void {
   state.share[u] = 0;
 }
 
+/** Whether the weights sum to 0, where networkx divides by their total. */
+export const weightless = (nodeCount: number, edges: readonly Edge[]): boolean => total(degrees(nodeCount, edges)) === 0;
+
 /** Each node's community, numbered from 1 in order of the communities' first nodes, or undefined when the
  *  weights sum to 0 (networkx divides by the total). `edges` are the collapsed undirected edges. */
 export function greedyCommunities(labels: readonly CellValue[], edges: readonly Edge[], resolution: number): number[] | undefined {
-  if (total(degrees(labels.length, edges)) === 0) return undefined;
+  if (weightless(labels.length, edges)) return undefined;
   const state = startingState(labels.length, edges, resolution);
   for (let merge = bestMerge(state, labels); merge && merge.gain >= 0; merge = bestMerge(state, labels)) applyMerge(state, merge);
   return communityNumbers(labels.length, [...state.members.values()]);
@@ -156,11 +159,29 @@ export function modularity(nodeCount: number, edges: readonly Edge[], community:
   const degreeSum = pythonSum(degree);
   const m = degreeSum / 2;
   const norm = 1 / (degreeSum * degreeSum);
-  const labels = [...new Set(community)];
+  const inside = groupedInOrder(
+    edges.filter(({ from, to }) => community[from] !== undefined && community[from] === community[to]),
+    ({ from }) => community[from] ?? 0,
+  );
+  const degreeOf = groupedInOrder(
+    degree.map((value, node) => ({ value, node })).filter(({ node }) => community[node] !== undefined),
+    ({ node }) => community[node] ?? 0,
+  );
   const contribution = (label: number): number => {
-    const inside = pythonSum(edges.filter(({ from, to }) => community[from] === label && community[to] === label).map(({ weight }) => weight));
-    const communityDegree = pythonSum(degree.filter((_value, node) => community[node] === label));
-    return inside / m - resolution * communityDegree * communityDegree * norm;
+    const communityDegree = pythonSum((degreeOf.get(label) ?? []).map(({ value }) => value));
+    return pythonSum((inside.get(label) ?? []).map(({ weight }) => weight)) / m - resolution * communityDegree * communityDegree * norm;
   };
-  return pythonSum(labels.map(contribution));
+  return pythonSum([...new Set(community)].map(contribution));
+}
+
+/** The items grouped by key in one pass, each group keeping the items' order. */
+function groupedInOrder<T>(items: readonly T[], keyOf: (item: T) => number): Map<number, T[]> {
+  const groups = new Map<number, T[]>();
+  items.forEach((item) => {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  });
+  return groups;
 }

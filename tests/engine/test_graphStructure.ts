@@ -14,7 +14,7 @@ import { MAX_CYCLE_NODES, MAX_CYCLES, simpleCycles } from "../../src/engine/func
 import { componentNumbers } from "../../src/engine/functions/graph-structure-math.ts";
 import { pythonSum } from "../../src/engine/functions/python-sum-math.ts";
 import { MAX_TABLE_CELLS } from "../../src/engine/cellArray.ts";
-import { nodeTable } from "../../src/engine/functions/graph-node-table.ts";
+import { fittedRows, nodeTable, nodeTableFits } from "../../src/engine/functions/graph-node-table.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
@@ -277,6 +277,40 @@ describe("GRAPH structure at sheet size", () => {
       weighted: false,
     };
     assert.ok(triangles(adjacencyOf(star, false)).every((count) => count === 0));
+  });
+});
+
+describe("GRAPH structure answers sized before they are built", () => {
+  it("fits rows to the sheet's cells, building none when they do not fit", () => {
+    const half = MAX_TABLE_CELLS / 2;
+    assert.ok(nodeTableFits(half) && !nodeTableFits(half + 1));
+    assert.equal(
+      fittedRows(half + 1, 2, () => assert.fail("no row is built past the bound")),
+      NUM_ERROR,
+    );
+    assert.equal(
+      fittedRows(MAX_TABLE_CELLS + 1, 1, () => assert.fail("no row is built past the bound")),
+      NUM_ERROR,
+    );
+    assert.deepEqual(
+      fittedRows(2, 2, (at) => [at, at * 2]),
+      [
+        [0, 0],
+        [1, 2],
+      ],
+    );
+  });
+
+  it("scores modularity in one pass per grouping: many communities, and one holding every edge", () => {
+    const loops = selfLoops(100_000);
+    const alone = loops.nodes.map((_node, at) => at + 1);
+    assert.ok(Number.isFinite(modularity(loops.nodes.length, loops.edges, alone, 1)));
+    forTrials(baseSeed + 2, TRIALS, (random) => {
+      const list = randomGraph(random);
+      const edges = collapsedEdges(list.edges, false);
+      const together = list.nodes.map(() => 1);
+      assert.ok(Math.abs(modularity(list.nodes.length, edges, together, 1)) < 1e-12, "one community at resolution 1 scores 0");
+    });
   });
 });
 
