@@ -10,7 +10,6 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetErr
 import { fitsInSheet } from "../cellArray";
 import type { CellArray } from "../types";
 import { correlation, mean } from "./analysis-math";
-import { covariancePastRounding } from "./covarianceBound";
 import { numpyStd } from "./numpy-sum";
 import { alignedRows, type CompleteRows } from "./completeRows";
 import { dot, leadingSign, timesSign, transpose } from "./linear-algebra-math";
@@ -135,6 +134,9 @@ function modeBStepper(x: Matrix, y: Matrix): Stepper | SpreadsheetError {
   };
 }
 
+/** Whether a turn moved X's weights off 0: only an exactly orthogonal start leaves them there. */
+const movesWeights = (turn: PowerStep): boolean => turn.x.some((value) => value !== 0 && Number.isFinite(value));
+
 /** The power method from a first turn: one turn when Y has one column; else until the X weights settle, or the bound. */
 function converged(first: PowerStep, step: Stepper, oneColumn: boolean): PowerStep {
   const state: { step: PowerStep } = { step: first };
@@ -157,20 +159,22 @@ function strongestPair(x: Matrix, y: Matrix, pairs: readonly PowerStep[]): Power
 }
 
 /** XᵀY's first singular vectors by the power method from Y's first column not all within ε of 0; undefined when
- *  every column is. In mode B a first column orthogonal to X defines no direction, where scikit-learn's pseudo-inverse
- *  answers from rounding or fails; the engine then runs every later column that reaches X and keeps the most
- *  correlated pair, the leading one, and #NUM! when none does. Mode A keeps the first, as scikit-learn's PLS fails. */
+ *  every column is. In mode B a first column exactly orthogonal to X leaves the X weights at exactly 0 and defines
+ *  no direction; the engine then runs every later column whose turn moves them and keeps the most correlated pair,
+ *  the leading one, and answers #NUM! when none does. A start that rounding alone moves is followed, as scikit-learn
+ *  follows it. Mode A keeps the first, as scikit-learn's PLS fails on an orthogonal start too. */
 function firstWeights(x: Matrix, y: Matrix, method: NipalsMethod): Weights | undefined | SpreadsheetError {
   const starts = y.filter((column) => column.some((value) => Math.abs(value) > Number.EPSILON));
   if (starts.length === 0) return undefined;
   const step = method.modeB ? modeBStepper(x, y) : modeAStepper(x, y);
   if (isSpreadsheetErrorValue(step)) return step;
   const first = step(starts[0] ?? []);
-  if (!method.modeB || covariancePastRounding(x, first.x, starts[0] ?? [])) return converged(first, step, y.length === 1);
-  const alternatives = starts.slice(1).flatMap((start) => {
-    const turn = step(start);
-    return covariancePastRounding(x, turn.x, start) ? [converged(turn, step, y.length === 1)] : [];
-  });
+  if (!method.modeB || movesWeights(first)) return converged(first, step, y.length === 1);
+  const alternatives = starts
+    .slice(1)
+    .map(step)
+    .filter(movesWeights)
+    .map((turn) => converged(turn, step, y.length === 1));
   return strongestPair(x, y, alternatives) ?? NUM_ERROR;
 }
 
