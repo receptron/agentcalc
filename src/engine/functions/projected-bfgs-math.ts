@@ -1,12 +1,13 @@
 /**
- * A local minimum, within a box, of a function whose gradient is known: BFGS on the inverse Hessian, each step
- * projected into the box with the coordinates held at a bound dropped from it, and a backtracking line search.
+ * A local minimum, within a box, of a function whose gradient is known: BFGS on the inverse Hessian, the coordinates
+ * held at a bound dropped from each step, and L-BFGS-B's line search (dcsrch) towards the step projected into the box.
  * It stops where scipy's L-BFGS-B (as scipy.optimize.minimize calls it by default) stops: the projected gradient
  * within gtol, or a step that lowers the value by no more than ftol relative to it. Pure.
  */
 
 import { dot } from "./linear-algebra-math";
-import { extrapolatedStep, extrapolationRange, type StepRange, type StepSample } from "./line-search-step-math";
+import { boxedDirection, clampedIntoBox, largestFeasibleStep } from "./box-step-math";
+import { dcsrchNext, dcsrchStart, type DcsrchLimits, type DcsrchState } from "./dcsrch-math";
 import type { Box } from "./nelder-mead-math";
 
 export interface ValueAndGradient {
@@ -20,16 +21,12 @@ export interface ProjectedBfgsResult {
   settled: boolean;
 }
 
-// scipy's defaults: gtol, ftol (factr 1e7 times ε), maxfun and maxiter; dcsrch's sufficient-decrease and
-// curvature shares; maxls.
+// scipy's defaults: gtol, ftol (factr 1e7 times ε), maxfun and maxiter; maxls.
 const GRADIENT_TOLERANCE = 1e-5;
 const DECREASE_TOLERANCE = 1e7 * Number.EPSILON;
 const MAX_EVALUATIONS = 15000;
 const MAX_ITERATIONS = 15000;
-const SUFFICIENT_DECREASE = 1e-3;
-const CURVATURE = 0.9;
 const LINE_SEARCH_STEPS = 20;
-const HALF = 0.5;
 
 interface Point extends ValueAndGradient {
   x: number[];
@@ -47,8 +44,6 @@ const evaluate = (search: Search, x: number[]): Point => {
   return { x, ...search.f(x) };
 };
 
-const clamped = (x: readonly number[], box: Box): number[] => x.map((value, i) => Math.min(Math.max(value, box.lower[i] ?? value), box.upper[i] ?? value));
-
 /** scipy's projected gradient: a slope pushing out of the box counts only as far as the bound allows. */
 const projectedGradientSize = ({ x, gradient }: Point, box: Box): number =>
   gradient.reduce((size, slope, i) => {
@@ -56,126 +51,61 @@ const projectedGradientSize = ({ x, gradient }: Point, box: Box): number =>
     return Math.max(size, Math.abs(room));
   }, 0);
 
-/** Whether a move of `change` would push coordinate i through the bound it sits at. */
-const pushesOut = (x: readonly number[], change: number, box: Box, i: number): boolean =>
-  ((x[i] ?? 0) <= (box.lower[i] ?? -Infinity) && change < 0) || ((x[i] ?? 0) >= (box.upper[i] ?? Infinity) && change > 0);
-
 /** Whether coordinate i sits at a bound that the gradient pushes it through: held there for this step. */
 const isHeld = ({ x, gradient }: Point, box: Box, i: number): boolean =>
   ((x[i] ?? 0) <= (box.lower[i] ?? -Infinity) && (gradient[i] ?? 0) > 0) || ((x[i] ?? 0) >= (box.upper[i] ?? Infinity) && (gradient[i] ?? 0) < 0);
 
 /** −H·g over the free coordinates only, the held ones at 0 (their gradient kept out of the others' step, as
- *  L-BFGS-B minimises over the free subspace); null when that is no descent. */
+ *  L-BFGS-B minimises over the free subspace), as a line inside the box; null when that is no descent. */
 function direction(inverse: number[][], point: Point, box: Box): number[] | null {
   const free = point.gradient.map((slope, i) => (isHeld(point, box, i) ? 0 : slope));
   const step = inverse.map((row, i) => (isHeld(point, box, i) ? 0 : -dot(row, free)));
-  return dot(step, free) < 0 ? step : null;
+  return dot(step, free) < 0 ? boxedDirection(point.x, point.gradient, step, box) : null;
 }
 
-interface Trial {
-  point: Point;
-  d: number[];
-}
-
-type Attempt = { next: Point; slope: number; moved: number[] } | "still" | "uphill";
-
-/** The point a step of length `step` along d reaches, projected into the box. */
-const projectedAt = (search: Search, { point, d }: Trial, step: number): number[] =>
-  clamped(
-    point.x.map((value, i) => value + step * (d[i] ?? 0)),
-    search.box,
-  );
-
-/** The projected step of length `step` along d, evaluated unless the projection leaves no step ("still") or
- *  turns it uphill ("uphill"). */
-function attempt(search: Search, trial: Trial, step: number): Attempt {
-  const { point } = trial;
-  const x = projectedAt(search, trial, step);
-  const moved = x.map((value, i) => value - (point.x[i] ?? 0));
-  if (moved.every((change) => change === 0)) return "still";
-  const slope = dot(point.gradient, moved);
-  return slope >= 0 ? "uphill" : { next: evaluate(search, x), slope, moved };
-}
-
-/** Armijo on the step actually taken. */
-const isSufficient = (point: Point, { next, slope }: { next: Point; slope: number }): boolean => next.value <= point.value + SUFFICIENT_DECREASE * slope;
-
-interface Accepted {
-  point: Point;
-  step: number;
-  left: number;
-}
-
-const samePoint = (a: readonly number[], b: readonly number[]): boolean => a.every((value, i) => value === b[i]);
-
-/** From `step`, halve until the projected step is a descent that lowers the value enough, at most `left` more
- *  trials; null if it never does or the projection leaves no step. A halving whose projection lands on the point
- *  just rejected is skipped without a trial: it would be rejected again. */
-function backtrack(search: Search, trial: Trial, step: number, left: number, rejected: readonly number[] = []): Accepted | null {
-  if (left === 0 || search.evaluations >= MAX_EVALUATIONS) return null;
-  const x = projectedAt(search, trial, step);
-  if (rejected.length > 0 && samePoint(x, rejected)) return backtrack(search, trial, step * HALF, left, rejected);
-  const tried = attempt(search, trial, step);
-  if (tried === "still") return null;
-  if (tried !== "uphill" && isSufficient(trial.point, tried)) return { point: tried.next, step, left: left - 1 };
-  return backtrack(search, trial, step * HALF, left - 1, x);
-}
-
-/** The slope along d at `reached`, over the coordinates still free to move there. */
-function slopeAt(search: Search, trial: Trial, reached: Point): number {
-  const along = trial.d.map((value, i) => (pushesOut(reached.x, value, search.box, i) ? 0 : value));
-  return dot(reached.gradient, along);
-}
-
-/** Whether the slope at `reached` is still steeper than CURVATURE of the start's: Wolfe's curvature condition
- *  fails, the step was too short. */
-const isTooShort = (search: Search, trial: Trial, reached: Point): boolean => slopeAt(search, trial, reached) < CURVATURE * dot(trial.point.gradient, trial.d);
-
-interface Extension {
-  best: StepSample;
-  latest: StepSample;
-  reached: Point;
-  range: StepRange;
-  left: number;
-}
-
-/** From a first step accepted whole, lengthen it while it was too short and the longer step still lowers the
- *  value, each next step chosen as scipy's dcsrch extrapolates (dcstep); within the same maxls trials. */
-function extend(search: Search, trial: Trial, extension: Extension): Point {
-  const { best, latest, reached, range, left } = extension;
-  if (left === 0 || search.evaluations >= MAX_EVALUATIONS || !isTooShort(search, trial, reached)) return reached;
-  const step = extrapolatedStep(best, latest, range);
-  const tried = attempt(search, trial, step);
-  if (typeof tried === "string" || !isSufficient(trial.point, tried) || tried.next.value >= reached.value) return reached;
-  const next = { step, value: tried.next.value, slope: slopeAt(search, trial, tried.next) };
-  return extend(search, trial, { best: latest, latest: next, reached: tried.next, range: extrapolationRange(latest.step, step), left: left - 1 });
-}
-
-/** The lengthening after a whole first step, from dcsrch's start: the best step 0, its range 0 to 5 times the step. */
-function extendFromStart(search: Search, trial: Trial, reached: Point): Point {
-  const best = { step: 0, value: trial.point.value, slope: dot(trial.point.gradient, trial.d) };
-  const latest = { step: FIRST_STEP, value: reached.value, slope: slopeAt(search, trial, reached) };
-  const range = { lower: 0, upper: extrapolationRange(0, FIRST_STEP).upper };
-  return extend(search, trial, { best, latest, reached, range, left: LINE_SEARCH_STEPS - 1 });
-}
-
+// L-BFGS-B's dcsrch settings: ftol and gtol (the sufficient-decrease and curvature shares), xtol, and its largest
+// step, 1 on the first iteration when every coordinate is bounded and after it the step to the nearest bound, capped
+// at scipy's `big`.
+const LINE_SEARCH = { ftol: 1e-3, gtol: 0.9, xtol: 0.1, stpmin: 0 };
+const FIRST_ITERATION_MAX_STEP = 1;
+const LATER_MAX_STEP = 1e10;
 // scipy's first trial step when every coordinate is bounded on both sides.
 const FIRST_STEP = 1;
 
-/** After a whole step rejected: halve along the segment to the point it projected to, which stays in the box so
- *  no halving repeats a point, or along d's projection when that step turned uphill. */
-function shortened(search: Search, trial: Trial, whole: Exclude<Attempt, "still">): Point | null {
-  const segment = whole === "uphill" ? trial : { point: trial.point, d: whole.moved };
-  return backtrack(search, segment, HALF, LINE_SEARCH_STEPS - 1)?.point ?? null;
+/** The trial at `step` along d, clamped against rounding past a bound; null where it does not move. */
+function trialAt(search: Search, point: Point, d: readonly number[], step: number): Point | null {
+  const x = clampedIntoBox(
+    point.x.map((value, i) => value + step * (d[i] ?? 0)),
+    search.box,
+  );
+  return x.every((value, i) => value === point.x[i]) ? null : evaluate(search, x);
 }
 
+/** dcsrch's trials from `state`, at most `left` more; the point it stops at, or null if it does not stop. */
+function searchFrom(search: Search, line: Line, state: DcsrchState, left: number): Point | null {
+  if (left === 0 || search.evaluations >= MAX_EVALUATIONS) return null;
+  const tried = trialAt(search, line.point, line.d, state.step);
+  if (tried === null) return null;
+  const outcome = dcsrchNext(state, { value: tried.value, slope: dot(tried.gradient, line.d) }, line.limits);
+  if (outcome.done) return Number.isFinite(tried.value) ? tried : null;
+  return searchFrom(search, line, outcome.state, left - 1);
+}
+
+interface Line {
+  point: Point;
+  d: number[];
+  limits: DcsrchLimits;
+}
+
+/** The largest step: P(x + p) lies in the box, so the step to the nearest bound is at least 1 but for rounding. */
+const maxStep = (search: Search, point: Point, d: readonly number[]): number =>
+  search.iterations === 0 ? FIRST_ITERATION_MAX_STEP : Math.max(FIRST_STEP, largestFeasibleStep(point.x, d, search.box, LATER_MAX_STEP));
+
+/** L-BFGS-B's line search: dcsrch from a first step of 1, within maxls trials. */
 function lineSearch(search: Search, point: Point, d: number[]): Point | null {
-  if (search.evaluations >= MAX_EVALUATIONS) return null;
-  const trial = { point, d };
-  const whole = attempt(search, trial, FIRST_STEP);
-  if (whole === "still") return null;
-  if (whole === "uphill" || !isSufficient(point, whole)) return shortened(search, trial, whole);
-  return search.iterations > 0 ? extendFromStart(search, trial, whole.next) : whole.next;
+  const line = { point, d, limits: { ...LINE_SEARCH, stpmax: maxStep(search, point, d) } };
+  const state = dcsrchStart({ value: point.value, slope: dot(point.gradient, d) }, FIRST_STEP, line.limits);
+  return searchFrom(search, line, state, LINE_SEARCH_STEPS);
 }
 
 const identity = (size: number): number[][] => Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_cell, j) => (i === j ? 1 : 0)));
@@ -186,6 +116,17 @@ export interface InverseHessian {
   learned: boolean;
 }
 
+/** (I − ρ s yᵀ) H (I − ρ y sᵀ) + ρ s sᵀ with ρ = 1 / s·y, each ρ taken with one factor first so no product passes
+ *  the largest double, and no difference of large terms cancels the small result. */
+function productForm(inverse: number[][], s: readonly number[], y: readonly number[], sy: number): number[][] {
+  const size = s.length;
+  const v = Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_cell, j) => (i === j ? 1 : 0) - ((y[i] ?? 0) / sy) * (s[j] ?? 0)));
+  const hv = inverse.map((row) => v[0]?.map((_cell, j) => row.reduce((sum, value, k) => sum + value * (v[k]?.[j] ?? 0), 0)) ?? []);
+  return v.map(
+    (_row, i) => hv[0]?.map((_cell, j) => hv.reduce((sum, row, k) => sum + (v[k]?.[i] ?? 0) * (row[j] ?? 0), 0) + ((s[i] ?? 0) / sy) * (s[j] ?? 0)) ?? [],
+  );
+}
+
 /** The BFGS update of the inverse Hessian from step s and gradient change y, the first one made from (s·y / y·y)·I
  *  as L-BFGS-B scales its first matrix; skipped, matrix and all, unless s·y > ε·|g·s|, L-BFGS-B's own skip. */
 export function bfgsUpdated(state: InverseHessian, s: readonly number[], y: readonly number[], gradientBefore: readonly number[]): InverseHessian {
@@ -193,12 +134,7 @@ export function bfgsUpdated(state: InverseHessian, s: readonly number[], y: read
   if (!(sy > Number.EPSILON * Math.abs(dot(gradientBefore, s)))) return { inverse: state.inverse, learned: state.learned };
   const scale = sy / dot(y, y);
   const inverse = state.learned ? state.inverse : state.inverse.map((row) => row.map((value) => value * scale));
-  const hy = inverse.map((row) => dot(row, y));
-  const yhy = dot(y, hy);
-  const next = inverse.map((row, i) =>
-    row.map((value, j) => value + ((sy + yhy) * (s[i] ?? 0) * (s[j] ?? 0)) / sy ** 2 - ((hy[i] ?? 0) * (s[j] ?? 0) + (s[i] ?? 0) * (hy[j] ?? 0)) / sy),
-  );
-  return { inverse: next, learned: true };
+  return { inverse: productForm(inverse, s, y, sy), learned: true };
 }
 
 /** Whether a step from `before` to `after` lowered the value by no more than ftol relative to it. */
@@ -232,7 +168,7 @@ const isResult = (value: State | ProjectedBfgsResult): value is ProjectedBfgsRes
  *  zero gradient, as scikit-learn's failed likelihood does, and then the search stops there. */
 export function projectedBfgs(f: (x: number[]) => ValueAndGradient, start: number[], box: Box): ProjectedBfgsResult {
   const search: Search = { f, box, evaluations: 0, iterations: 0 };
-  const first = evaluate(search, clamped(start, box));
+  const first = evaluate(search, clampedIntoBox(start, box));
   const state = { current: { point: first, inverse: identity(start.length), learned: false } };
   for (;;) {
     const { point } = state.current;
