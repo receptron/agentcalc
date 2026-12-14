@@ -132,6 +132,8 @@ const BLOCKS: StoredCellValue[][] = [
 const X = "S!A1:B8";
 // A pseudo-inverse formed as rows × rows would need this many squared cells.
 const MANY_ROWS = 20_000;
+// scikit-learn 1.10.0's canonical correlation for the small-covariance table, 1/√26.
+const SMALL_COVARIANCE_CORRELATION = 0.19611613513818407;
 const Y = "S!C1:D8";
 
 describe("CCA's arguments", () => {
@@ -200,6 +202,18 @@ describe("CCA's leading pair from awkward starts and many rows", () => {
     );
     assert.equal(firstCell("=PLS(S!A1:A3, S!B1:C3, 1)", sheet), "#NUM!");
     assert.equal(firstCell('=CCA(S!A1:A3, S!B1:B3, 1, "correlations")', sheet), "#NUM!");
+  });
+
+  it("keeps a small real covariance, however far below the columns' own scale", () => {
+    const sheet = [
+      [0, 1e11, 1e11],
+      [0, -1e11, -1e11],
+      [1, 8, -8],
+      [-1, -8, 8],
+      [0, 40, -40],
+      [0, -40, 40],
+    ];
+    expectClose([[firstCell('=CCA(S!A1:A6, S!B1:C6, 1, "correlations")', sheet)]], [[SMALL_COVARIANCE_CORRELATION]], REFERENCE_TOLERANCE, "correlation");
   });
 
   it("answers #NUM! for blocks with no covariance whatever order rounding takes the rows in", () => {
