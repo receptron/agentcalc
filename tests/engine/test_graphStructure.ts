@@ -436,6 +436,28 @@ describe("GRAPH structure refusals", () => {
   });
 });
 
+describe("GRAPH structure refusal order", () => {
+  const withError: StoredCellValue[][] = [
+    ["a", "b"],
+    ["b", "=NA()"],
+  ];
+  const negative: StoredCellValue[][] = [
+    ["a", "b", -1],
+    ["b", "c", 0],
+  ];
+
+  it("reads the edges first, then each argument in order, then the weights", () => {
+    assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:B2, "x", "sizes")', withError), [["#N/A"]]);
+    assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C2, "x", "sizes")', negative), [["#VALUE!"]]);
+    assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C2, 1, "sizes")', negative), [["#VALUE!"]]);
+    assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:C2, 1)", negative), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside('=GRAPH.CYCLES(A1:B2, "x")', withError), [["#N/A"]]);
+    assert.deepEqual(spilledBeside('=GRAPH.CYCLES(A1:B1, "x")', withError.slice(0, 1)), [["#VALUE!"]]);
+    assert.deepEqual(spilledBeside('=GRAPH.BRIDGES(A1:B2, "nodes")', withError), [["#N/A"]]);
+    assert.deepEqual(spilledBeside('=GRAPH.CLUSTERING(A1:B2, "squares")', withError), [["#N/A"]]);
+  });
+});
+
 function chain(length: number): EdgeList {
   const nodes = Array.from({ length }, (_unused, at) => at);
   return { nodes, edges: nodes.slice(1).map((to) => ({ from: to - 1, to, weight: 1 })), weighted: false };

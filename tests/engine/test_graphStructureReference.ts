@@ -48,6 +48,9 @@ const rangeOf = (edges: readonly (readonly unknown[])[]): string => `A1:${edges[
 const answer = (formula: string, entry: StructureCase): CellValue[][] => spilledBeside(formula, entry.edges);
 const column = (rows: readonly (readonly CellValue[])[], at: number): CellValue[] => rows.map((row) => row[at] ?? "");
 
+/** The distinct endpoints of the edges in order of first appearance, as the node tables list them. */
+const nodesOf = (edges: readonly (readonly Node[])[]): Node[] => [...new Set(edges.flatMap((edge) => edge.slice(0, 2)))];
+
 /** Rows of nodes as the engine spills them, padded with blanks to the widest; an empty answer, one blank cell, reads back as no row. */
 const padded = (rows: readonly (readonly Node[])[]): CellValue[][] => {
   if (rows.length === 0) return [];
@@ -55,8 +58,9 @@ const padded = (rows: readonly (readonly Node[])[]): CellValue[][] => {
   return rows.map((row) => Array.from({ length: width }, (_cell, at) => row[at] ?? ""));
 };
 
-function checkScores(rows: CellValue[][], expected: readonly number[], what: string): void {
+function checkScores(rows: CellValue[][], expected: readonly number[], nodes: readonly Node[], what: string): void {
   assert.equal(rows.length, expected.length, what);
+  assert.deepEqual(column(rows, 0), nodes, `${what}: nodes`);
   expected.forEach((value, at) => assert.ok(close(rows[at]?.[1], value), `${what} ${at}: ${String(rows[at]?.[1])} against ${value}`));
 }
 
@@ -64,13 +68,15 @@ describe("GRAPH structure functions against networkx", () => {
   referenceCases("graph-structure-reference.json", isStructureCase).forEach((entry, index) => {
     const range = rangeOf(entry.edges);
     it(`case ${index}: communities and modularity`, () => {
-      assert.deepEqual(column(answer(`=GRAPH.COMMUNITIES(${range}, ${entry.resolution})`, entry), 1), entry.communities);
+      const communities = answer(`=GRAPH.COMMUNITIES(${range}, ${entry.resolution})`, entry);
+      assert.deepEqual(column(communities, 0), nodesOf(entry.edges));
+      assert.deepEqual(column(communities, 1), entry.communities);
       const [[modularity] = []] = answer(`=GRAPH.COMMUNITIES(${range}, ${entry.resolution}, "modularity")`, entry);
       assert.ok(close(modularity, entry.modularity), `${String(modularity)} against ${entry.modularity}`);
     });
     it(`case ${index}: clustering, triangles, average and transitivity`, () => {
-      checkScores(answer(`=GRAPH.CLUSTERING(${range})`, entry), entry.clustering, "clustering");
-      checkScores(answer(`=GRAPH.CLUSTERING(${range}, "triangles")`, entry), entry.triangles, "triangles");
+      checkScores(answer(`=GRAPH.CLUSTERING(${range})`, entry), entry.clustering, nodesOf(entry.edges), "clustering");
+      checkScores(answer(`=GRAPH.CLUSTERING(${range}, "triangles")`, entry), entry.triangles, nodesOf(entry.edges), "triangles");
       assert.ok(close(answer(`=GRAPH.CLUSTERING(${range}, "average")`, entry)[0]?.[0], entry.average));
       assert.ok(close(answer(`=GRAPH.CLUSTERING(${range}, "transitivity")`, entry)[0]?.[0], entry.transitivity));
     });
