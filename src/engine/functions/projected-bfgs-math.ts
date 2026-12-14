@@ -7,6 +7,9 @@
 
 import { dot } from "./linear-algebra-math";
 import { boxedDirection, clampedIntoBox, lineStepRange } from "./box-step-math";
+import { bfgsUpdated } from "./bfgs-update-math";
+import { scaleExponent } from "./equilibration";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { dcsrchNext, dcsrchStart, type DcsrchLimits, type DcsrchState } from "./dcsrch-math";
 import type { Box } from "./nelder-mead-math";
 
@@ -91,49 +94,19 @@ interface Line {
   limits: DcsrchLimits;
 }
 
-/** L-BFGS-B's line search: dcsrch from lnsrlb's first step, within maxls trials. */
+/** L-BFGS-B's line search: dcsrch from lnsrlb's first step, within maxls trials. dcsrch is unchanged by taking
+ *  d·2⁻ᵉ with every step ·2ᵉ, exactly, so it runs along d shifted to [1, 2) at its largest entry, where g·d cannot
+ *  overflow for a gradient that is a double. */
 function lineSearch(search: Search, point: Point, d: number[]): Point | null {
   const range = lineStepRange(point.x, d, search.box, search.iterations === 0);
-  const line = { point, d, limits: { ...LINE_SEARCH, stpmax: range.largest } };
-  const state = dcsrchStart({ value: point.value, slope: dot(point.gradient, d) }, range.first, line.limits);
+  const exponent = scaleExponent(d);
+  const unit = d.map((value) => timesPowerOfTwo(value, -exponent));
+  const line = { point, d: unit, limits: { ...LINE_SEARCH, stpmax: timesPowerOfTwo(range.largest, exponent) } };
+  const state = dcsrchStart({ value: point.value, slope: dot(point.gradient, unit) }, timesPowerOfTwo(range.first, exponent), line.limits);
   return searchFrom(search, line, state, LINE_SEARCH_STEPS);
 }
 
 const identity = (size: number): number[][] => Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_cell, j) => (i === j ? 1 : 0)));
-
-/** The inverse Hessian, and whether an update has been made to it since it was last the identity. */
-export interface InverseHessian {
-  inverse: number[][];
-  learned: boolean;
-}
-
-/** (I − ρ s yᵀ) H (I − ρ y sᵀ) + ρ s sᵀ with ρ = 1 / s·y, each ρ taken with one factor first so no product passes
- *  the largest double, and no difference of large terms cancels the small result. */
-function productForm(inverse: number[][], s: readonly number[], y: readonly number[], sy: number): number[][] {
-  const size = s.length;
-  const v = Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_cell, j) => (i === j ? 1 : 0) - ((y[i] ?? 0) / sy) * (s[j] ?? 0)));
-  const hv = inverse.map((row) => v[0]?.map((_cell, j) => row.reduce((sum, value, k) => sum + value * (v[k]?.[j] ?? 0), 0)) ?? []);
-  return v.map(
-    (_row, i) => hv[0]?.map((_cell, j) => hv.reduce((sum, row, k) => sum + (v[k]?.[i] ?? 0) * (row[j] ?? 0), 0) + ((s[i] ?? 0) / sy) * (s[j] ?? 0)) ?? [],
-  );
-}
-
-/** s·y / y·y, y divided by its largest entry first so that y·y neither overflows nor underflows; y is not 0. */
-function firstScale(s: readonly number[], y: readonly number[]): number {
-  const largest = y.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
-  const unit = y.map((value) => value / largest);
-  return dot(s, unit) / dot(unit, unit) / largest;
-}
-
-/** The BFGS update of the inverse Hessian from step s and gradient change y, the first one made from (s·y / y·y)·I
- *  as L-BFGS-B scales its first matrix; skipped, matrix and all, unless s·y > ε·|g·s|, L-BFGS-B's own skip. */
-export function bfgsUpdated(state: InverseHessian, s: readonly number[], y: readonly number[], gradientBefore: readonly number[]): InverseHessian {
-  const sy = dot(s, y);
-  if (!(sy > Number.EPSILON * Math.abs(dot(gradientBefore, s)))) return { inverse: state.inverse, learned: state.learned };
-  const scale = firstScale(s, y);
-  const inverse = state.learned ? state.inverse : state.inverse.map((row) => row.map((value) => value * scale));
-  return { inverse: productForm(inverse, s, y, sy), learned: true };
-}
 
 /** Whether a step from `before` to `after` lowered the value by no more than ftol relative to it. */
 const barelyLowered = (before: Point, after: Point): boolean =>

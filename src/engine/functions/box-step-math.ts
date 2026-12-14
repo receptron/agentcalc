@@ -3,11 +3,11 @@
  * whole step of 1 lands on the bounds it reaches and every shorter step stays inside. Pure.
  */
 
-import { dot } from "./linear-algebra-math";
+import { dot, euclidean } from "./linear-algebra-math";
 import type { Box } from "./nelder-mead-math";
 
 export const clampedIntoBox = (x: readonly number[], box: Box): number[] =>
-  x.map((value, i) => Math.min(Math.max(value, box.lower[i] ?? value), box.upper[i] ?? value));
+  x.map((value, i) => Math.min(Math.max(value, box.lower[i] ?? -Infinity), box.upper[i] ?? Infinity));
 
 /** The largest t ≥ 0, at most `cap`, keeping x + t·d inside the box. */
 export function largestFeasibleStep(x: readonly number[], d: readonly number[], box: Box, cap: number): number {
@@ -33,7 +33,7 @@ export function lineStepRange(x: readonly number[], d: readonly number[], box: B
   if (!firstIteration) return { first: WHOLE_STEP, largest: Math.max(WHOLE_STEP, largestFeasibleStep(x, d, box, UNBOUNDED_STEP)) };
   const largest = constrained ? WHOLE_STEP : UNBOUNDED_STEP;
   const boxed = d.every((_value, i) => hasBothBounds(box, i));
-  return { first: boxed ? WHOLE_STEP : Math.min(WHOLE_STEP / Math.sqrt(dot(d, d)), largest), largest };
+  return { first: boxed ? WHOLE_STEP : Math.min(WHOLE_STEP / euclidean(d), largest), largest };
 }
 
 /** L-BFGS-B 3.0's direction for the step p from x: P(x + p) − x while it still descends, else p cut short at the
