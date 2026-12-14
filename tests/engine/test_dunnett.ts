@@ -13,7 +13,8 @@ import { formulaValue, spilledBeside } from "./formulaAnswers.ts";
 import { isClose, rowsOf } from "./scipyReference.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { dunnett, type DunnettAlternative } from "../../src/engine/functions/dunnett-math.ts";
-import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 interface DunnettCase {
@@ -142,6 +143,25 @@ describe("errors and edges of the table", () => {
       assert.equal(spill(`=DUNNETT.TEST(${rangesOf(many)})`, many)[0]?.[0], "#VALUE!", `${count} groups`);
       assert.equal(spill(`=DUNNETT.TEST(${rangesOf(many)},"greater")`, many)[0]?.[0], "#VALUE!", `${count} groups, greater`);
     });
+  });
+
+  it("reads nothing, not even the last argument, when every argument but it is already too many groups", () => {
+    const read: string[] = [];
+    const context: FunctionContext = {
+      functionName: "DUNNETT.TEST",
+      getCellValue: () => 0,
+      getRangeValues: (range) => {
+        read.push(range);
+        return [];
+      },
+      evaluateFormula: (formula) => {
+        read.push(formula);
+        return 0;
+      },
+    };
+    const args = [...Array.from({ length: 13 }, () => "A1:A3"), "SUM(Z1:Z1000000)"];
+    assert.equal(functionRegistry.get("DUNNETT.TEST")?.handler(args, context), VALUE_ERROR);
+    assert.deepEqual(read, []);
   });
 
   it("takes a one-value group as scipy does, its spread zero within the pooled variance", () => {
