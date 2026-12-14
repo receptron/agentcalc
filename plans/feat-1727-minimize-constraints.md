@@ -47,10 +47,11 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     drawn onto it.
   - B is the BFGS approximation of the Lagrangian's Hessian, with Powell's damping so it stays positive definite. When
     the search finds no lower penalty at a feasible point and the step is short, the search has converged, with the
-    learned B or after a reset (the identity's step can overshoot a steep curvature that B's resolved). With B the
-    identity, the step's predicted change in f is −|d|² (no cancellation: the active rows' terms vanish), so it has
-    also converged when |d|² is within f's rounding (16ε·max(1, |f|)), where the line search can see no decrease
-    whatever f's scale. Otherwise B starts afresh once. A second failure ends the search: unconverged at a feasible point, restored toward the rows
+    learned B or after a reset (the identity's step can overshoot a steep curvature that B's resolved). After the
+    reset it has also converged when the failed search itself shows no decrease is measurable: the quadratic through
+    its slope and the whole step's change, t·slope + k·t², falls at most slope²/(4k), and when that is within f's
+    rounding (16ε·max(1, |f|)) no point along d could show a decrease, whatever f's scale. k ≤ 0, or a step where f is
+    not finite, means the slope is not to be trusted and proves nothing. Otherwise B starts afresh once. A second failure ends the search: unconverged at a feasible point, restored toward the rows
     at an infeasible one. B learns nothing from a step no longer
     than the stopping test's, because y over it is difference noise, which the damping would turn into a huge entry.
   - Feasibility is judged on each row's own miss, so a repeated row is no stricter; the L1 penalty still sums. Each
@@ -67,7 +68,7 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   - Restoration answers `#N/A` only when no step lowers the rows' miss; `#NUM!` when it falls only where f is not
     finite, since the rows may be met elsewhere.
   - The stopping test: a feasible point and a step short beside x. The learned B's first-order change in f is no
-    test, because it can cancel to 0 along a long step; the identity's cannot (above).
+    test, because it can cancel to 0 along a long step; the measured decrease bound above is.
   - The budget is checked before every trial point, with room kept for the gradient there, so the search never runs
     past it; out of budget is unconverged (`#NUM!`).
 - `minimize-constraint-args.ts`: reading the four row arguments and checking their sizes.

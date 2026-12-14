@@ -20,8 +20,8 @@ const STEP_TOLERANCE = 1e-10;
 // After the search can no longer lower the penalty, a step this short still counts as converged: it is within the
 // gradient's difference error.
 const STALLED_STEP_TOLERANCE = 1e-6;
-// With B the identity at a feasible point, the step's predicted change in f is −|d|² (the active rows' terms vanish);
-// the line search compares penalties rounded to a few units in f's last place, so below this share of |f| it sees none.
+// The line search compares penalties rounded to a few units in f's last place: a decrease below this share of |f|
+// is one it cannot see.
 const ROUNDING_RESOLUTION = 16 * Number.EPSILON;
 // A constraint is met when its violation is within this share of max(1, ‖x‖∞, the largest right-hand side).
 const FEASIBILITY_TOLERANCE = 1e-9;
@@ -167,23 +167,50 @@ const updatedPenalties = (penalties: Values, step: Step): Values => ({
   equality: step.equalityMultipliers.map((multiplier, at) => updatedPenalty(penalties.equality[at] ?? 0, multiplier)),
 });
 
-/** The point along d where the penalty falls enough, with its values; null when no halving of the step does. */
-function searched(search: Search, state: State, step: Step, penalties: Values): { x: number[]; value: number; values: Values } | null {
+interface Found {
+  x: number[];
+  value: number;
+  values: Values;
+}
+
+/** A search that found no lower penalty: its slope along d and the penalty's change over the whole step (NaN when
+ *  the budget allowed no trial). */
+interface Missed {
+  slope: number;
+  change: number;
+}
+
+const isMissed = (outcome: unknown): outcome is Missed => typeof outcome === "object" && outcome !== null && "slope" in outcome && "change" in outcome;
+
+/** The point along d where the penalty falls enough, with its values; else what the search measured. */
+function searched(search: Search, state: State, step: Step, penalties: Values): Found | Missed {
   const { at } = state;
   const start = at.value + penalty(at.values, penalties);
   const slope = Math.min(dot(at.gradient, step.d) - (1 - step.relaxation) * penalty(at.values, penalties), 0);
+  const missed = { slope, change: NaN };
   for (const share of SHARES) {
-    if (!affordsTrial(search)) return null;
+    if (!affordsTrial(search)) return missed;
     const x = clipped(
       at.x.map((entry, k) => entry + share * (step.d[k] ?? 0)),
       search.problem.box,
     );
     const values = valuesAt(search.problem, x);
     const value = objectiveAt(search, x);
+    const penalised = value + penalty(values, penalties);
+    if (share === 1) missed.change = penalised - start;
     // Strictly lower: a flat penalty at a step's rounding is no progress, and accepting it would repeat the step.
-    if (value + penalty(values, penalties) < start + ARMIJO * share * slope) return { x, value, values };
+    if (penalised < start + ARMIJO * share * slope) return { x, value, values };
   }
-  return null;
+  return missed;
+}
+
+/** Whether no point along the step could lower the penalty by more than f's rounding: the quadratic through the slope
+ *  and the whole step's change, t·slope + k·t², falls at most slope²/(4k). No curvature (k ≤ 0) means the slope is not
+ *  to be trusted, and is no such proof. */
+function unmeasurable(missed: Missed, value: number): boolean {
+  const curvature = missed.change - missed.slope;
+  if (!(Number.isFinite(curvature) && curvature > 0)) return false;
+  return missed.slope ** 2 / (4 * curvature) <= ROUNDING_RESOLUTION * Math.max(1, Math.abs(value));
 }
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
@@ -226,15 +253,16 @@ function advance(search: Search, state: State): Outcome {
   const feasible = isFeasible(search.problem, at);
   if (!feasible && step.relaxation >= 1 - RELAXATION_STUCK) return restored(search, state) ?? NA_ERROR;
   if (isConverged(state, step, feasible)) return { done: true };
-  return moved(search, state, step) ?? stalled(search, state, step, feasible);
+  const outcome = moved(search, state, step);
+  return isMissed(outcome) ? stalled(search, state, step, feasible, outcome) : outcome;
 }
 
-/** The next state along the step, B updated; null when no point along it lowers the penalty. */
-function moved(search: Search, state: State, step: Step): Outcome | null {
+/** The next state along the step, B updated; what the search measured when no point along it lowers the penalty. */
+function moved(search: Search, state: State, step: Step): Outcome | Missed {
   const { at } = state;
   const penalties = updatedPenalties(state.penalties, step);
   const found = searched(search, state, step, penalties);
-  if (!found) return null;
+  if (isMissed(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
   if (isSpreadsheetErrorValue(next)) return next;
   const s = next.x.map((entry, k) => entry - (at.x[k] ?? 0));
@@ -246,12 +274,11 @@ function moved(search: Search, state: State, step: Step): Outcome | null {
 }
 
 /** No step lowers the penalty: a short enough step at a feasible point is converged, the learned B's step included
- *  (the identity's can overshoot a steep curvature), and so is an identity step whose predicted change −|d|² is within
- *  f's rounding, which no search can measure; else start B afresh once, and after that restore an infeasible point. */
-function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
+ *  (the identity's can overshoot a steep curvature), and so is an identity step along which the measured curvature
+ *  leaves no decrease f's rounding would show; else start B afresh once, and after that restore an infeasible point. */
+function stalled(search: Search, state: State, step: Step, feasible: boolean, missed: Missed): Outcome {
   const short = largest(step.d) <= STALLED_STEP_TOLERANCE * Math.max(1, largest(state.at.x));
-  const unmeasurable = state.fresh && dot(step.d, step.d) <= ROUNDING_RESOLUTION * Math.max(1, Math.abs(state.at.value));
-  if (feasible && (short || unmeasurable)) return { done: true };
+  if (feasible && (short || (state.fresh && unmeasurable(missed, state.at.value)))) return { done: true };
   if (!state.fresh) return { next: { ...state, hessian: identity(state.at.x.length), fresh: true } };
   return feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
 }
