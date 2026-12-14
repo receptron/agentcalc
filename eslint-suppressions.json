@@ -4,34 +4,6 @@
       "count": 1
     }
   },
-  "src/engine/evaluator.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/engine/rangeReading.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/engine/sheetEvaluation.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/engine/sheetFinish.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "src/engine/sheetSpills.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "tests/api/test_engineApiReport.ts": {
     "max-lines-per-function": {
       "count": 1

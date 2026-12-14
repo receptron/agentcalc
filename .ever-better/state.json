@@ -2,21 +2,21 @@
   "version": 1,
   "tool": "ever-better",
   "phase": "drain",
-  "updatedAt": "2026-12-13T14:21:44.631Z",
+  "updatedAt": "2026-12-14T02:50:46.823Z",
   "frozenAt": "2026-12-13T11:28:45.014Z",
   "diagnosedAt": null,
   "diagnosedCommit": null,
   "diagnosis": null,
   "rules": {
     "max-lines-per-function": {
-      "baseline": 142,
-      "current": 142,
+      "baseline": 137,
+      "current": 137,
       "status": "draining"
     },
     "complexity": {
-      "baseline": 1,
-      "current": 1,
-      "status": "draining"
+      "baseline": 0,
+      "current": 0,
+      "status": "enforced"
     },
     "max-params": {
       "baseline": 0,
@@ -130,6 +130,20 @@
       "rule": "@typescript-eslint/no-misused-promises",
       "commit": "c6a0d3be3fbc321a924cb6fb7e692cf198ccc789",
       "at": "2026-12-13T14:21:44.627Z"
+    },
+    {
+      "kind": "drained",
+      "text": "split evaluateNamed and the long functions of rangeReading, sheetEvaluation, sheetFinish and sheetSpills into named steps; old and new engines compared side by side over generated workbooks with no mismatch, and each split file broken on purpose was caught",
+      "rule": "max-lines",
+      "commit": "0629e3e3b5ce3542ca573eeb22b4b376ff8d309c",
+      "at": "2026-12-14T02:50:46.644Z"
+    },
+    {
+      "kind": "deferred",
+      "text": "calculator.ts openSheet stays over the limit: its closures share one sheet session, so a safe split needs that session made an object first",
+      "rule": "max-lines",
+      "commit": "0629e3e3b5ce3542ca573eeb22b4b376ff8d309c",
+      "at": "2026-12-14T02:50:46.822Z"
     }
   ]
 }
