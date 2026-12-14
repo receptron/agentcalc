@@ -243,16 +243,16 @@ const lostToCancellation = (estimate: number, sums: readonly number[]): boolean 
   sums.reduce((most, sum) => Math.max(most, Math.abs(sum)), 0) * Number.EPSILON > CANCELLATION_LIMIT * Math.abs(estimate);
 
 /** The sum of TERMS_READ terms scaled near 1: the last partial sum when the last quarter's terms are 0 (flushed, as 1E-295·0.5^k) or, shrinking,
- *  too small to move it (or have stopped moving it over the last BLOCK partial sums); else an accelerated estimate; #NUM! when the terms do not shrink or nothing settles. */
+ *  too small to move it (or have stopped moving it over the last BLOCK partial sums); else an accelerated estimate where their rates are steady (ratesSteady); #NUM! when the terms do not shrink or nothing settles. */
 function settledSum(terms: readonly number[], beta: number): Read<number> {
   const sums = exactPartialSums(terms);
   const last = sums.at(-1) ?? 0;
   const tail = largest(terms, TERMS_READ / 2, TERMS_READ);
   if (endsInZeros(terms)) return last;
-  if (!shrinks(terms) || !ratesSteady(terms.slice(RATES_FROM))) return NUM_ERROR;
+  if (!shrinks(terms)) return NUM_ERROR;
   if (tail <= NEGLIGIBLE * Math.abs(last)) return last;
   if (terms.slice(-BLOCK).every((value) => value !== 0) && sums.slice(TERMS_READ - BLOCK).every((sum) => sum === last)) return last;
-  const estimate = acceleratedSum(sums, terms, beta);
+  const estimate = ratesSteady(terms.slice(RATES_FROM)) ? acceleratedSum(sums, terms, beta) : undefined;
   return estimate !== undefined && !lostToCancellation(estimate, sums) && onTheTailsSide(estimate, terms, sums) ? estimate : NUM_ERROR;
 }
 

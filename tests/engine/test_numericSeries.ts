@@ -315,6 +315,11 @@ describe("NSUM where a power law sits beside a larger geometric part", () => {
     assert.equal(errorOf("=NSUM(LAMBDA(k, 0.99^k*SIGN(MOD(k,22))), 0)"), "#NUM!");
     assert.equal(errorOf("=NSUM(LAMBDA(k, IF(k=99,-1.7,300/k/(k+1))*1E308), 99)"), "#NUM!");
     assert.equal(errorOf("=NSUM(LAMBDA(k, 0.954^k-(77/46*0.999999)*0.923^k), 0)"), "#NUM!");
+    const tinyRatio = 0.00000664768740532562;
+    assert.equal(
+      infiniteSum((k) => tinyRatio ** k, 0),
+      1 / (1 - tinyRatio),
+    );
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^0.9), 1.3E-15)"), "#NUM!");
     const powers = (base: number): number[] => Array.from({ length: 8 }, (_, k) => base ** k / (k + 1));
     assert.deepEqual(
