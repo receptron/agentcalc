@@ -4,6 +4,7 @@
  */
 
 import type { Neighbour } from "./edge-list";
+import { pythonSum } from "./python-sum-math";
 
 /** Each node's neighbours other than itself. */
 const neighbourSets = (adjacency: readonly (readonly Neighbour[])[]): Set<number>[] =>
@@ -31,7 +32,7 @@ export function clustering(adjacency: readonly (readonly Neighbour[])[]): number
 /** The mean of the clustering coefficients over every node. */
 export const averageClustering = (adjacency: readonly (readonly Neighbour[])[]): number => {
   const coefficients = clustering(adjacency);
-  return coefficients.reduce((sum, value) => sum + value, 0) / coefficients.length;
+  return pythonSum(coefficients) / coefficients.length;
 };
 
 /** Three times the triangles over the connected triples, ΣT / Σ d(d − 1)/2; 0 with no triangle. */

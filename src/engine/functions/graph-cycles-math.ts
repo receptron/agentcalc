@@ -72,9 +72,10 @@ const byLengthThenNodes = (left: readonly number[], right: readonly number[]): n
 /** The cycles in canonical form, or undefined past MAX_CYCLES cycles, MAX_STEPS steps or MAX_CYCLE_NODES nodes. */
 export function simpleCycles(adjacency: readonly (readonly Neighbour[])[], directed: boolean): number[][] | undefined {
   const search: Search = { adjacency, directed, cycles: [], steps: 0, kept: 0 };
-  adjacency.forEach((neighbours, start) => {
+  adjacency.some((neighbours, start) => {
     if (neighbours.some(({ to }) => to === start)) keep(search, [start]);
     if (!overrun(search)) cyclesFrom(search, start);
+    return overrun(search);
   });
   return overrun(search) ? undefined : search.cycles.toSorted(byLengthThenNodes);
 }

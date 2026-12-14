@@ -8,7 +8,7 @@ import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { closeToPandas } from "./pandasReference.ts";
 import { adjacencyOf, collapsedEdges, type Edge, type EdgeList } from "../../src/engine/functions/edge-list.ts";
 import { cutsOf } from "../../src/engine/functions/graph-bridges-math.ts";
-import { clustering, transitivity } from "../../src/engine/functions/graph-clustering-math.ts";
+import { averageClustering, clustering, transitivity } from "../../src/engine/functions/graph-clustering-math.ts";
 import { compareLabels, greedyCommunities, modularity } from "../../src/engine/functions/graph-communities-math.ts";
 import { MAX_CYCLE_NODES, MAX_CYCLES, simpleCycles } from "../../src/engine/functions/graph-cycles-math.ts";
 import { componentNumbers } from "../../src/engine/functions/graph-structure-math.ts";
@@ -184,6 +184,67 @@ describe("GRAPH.CYCLES bounds", () => {
     assert.equal(fits?.length, 2 ** levels);
     assert.ok(fits?.every((cycle) => cycle.length === cycleLength(short)));
     assert.equal(simpleCycles(adjacencyOf(chainThenChoices(long, levels), true), true), undefined);
+  });
+});
+
+/** `triangles` disjoint triangles (coefficient 1), then `prisms` disjoint triangular prisms (coefficient 1/3). */
+function trianglesThenPrisms(triangleCount: number, prismCount: number): EdgeList {
+  const triangle = (first: number): [number, number][] => [
+    [first, first + 1],
+    [first + 1, first + 2],
+    [first, first + 2],
+  ];
+  const prism = (first: number): [number, number][] => [
+    ...triangle(first),
+    ...triangle(first + 3),
+    [first, first + 3],
+    [first + 1, first + 4],
+    [first + 2, first + 5],
+  ];
+  const offset = 3 * triangleCount;
+  const pairs = [
+    ...Array.from({ length: triangleCount }, (_unused, at) => triangle(3 * at)).flat(),
+    ...Array.from({ length: prismCount }, (_unused, at) => prism(offset + 6 * at)).flat(),
+  ];
+  const nodes = Array.from({ length: offset + 6 * prismCount }, (_unused, at) => at);
+  return { nodes, edges: pairs.map(([from, to]) => ({ from, to, weight: 1 })), weighted: false };
+}
+
+describe("GRAPH structure as Python orders and sums", () => {
+  it("orders logicals as Python's 0 and 1 among numbers, before text", () => {
+    assert.ok(compareLabels(true, 2) < 0);
+    assert.ok(compareLabels(false, 0.5) < 0);
+    assert.ok(compareLabels(2, true) > 0);
+    assert.ok(compareLabels(1, true) < 0, "a tie Python cannot tell apart: the number first");
+    assert.ok(compareLabels(true, "a") < 0);
+    const ring: StoredCellValue[][] = [
+      [true, 2],
+      [2, 3],
+      [3, 4],
+      [4, true],
+    ];
+    assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:B4, 1.5)", ring), [
+      [true, 1],
+      [2, 1],
+      [3, 2],
+      [4, 2],
+    ]);
+  });
+
+  it("averages clustering with Python's sum, as networkx does", () => {
+    const [triangleCount, prismCount] = [1000, 500];
+    const pythonMean = 0.6666666666666666;
+    assert.equal(averageClustering(adjacencyOf(trianglesThenPrisms(triangleCount, prismCount), false)), pythonMean);
+  });
+
+  it("refuses cycles that fit every search bound but not the sheet", () => {
+    const [loops, ringLength] = [MAX_CYCLES - 1, 105];
+    const rows: StoredCellValue[][] = [
+      ...Array.from({ length: loops }, (_unused, at): StoredCellValue[] => [`s${at}`, `s${at}`]),
+      ...Array.from({ length: ringLength }, (_unused, at): StoredCellValue[] => [`r${at}`, `r${(at + 1) % ringLength}`]),
+    ];
+    assert.deepEqual(spilledBeside(`=GRAPH.CYCLES(A1:B${rows.length}, TRUE)`, rows), [["#NUM!"]]);
+    assert.equal(simpleCycles(adjacencyOf(selfLoops(loops), true), true)?.length, loops);
   });
 });
 

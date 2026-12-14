@@ -27,7 +27,7 @@ interface Greedy {
   resolution: number;
 }
 
-const TYPE_ORDER: Record<string, number> = { number: 0, string: 1, boolean: 2 };
+const TYPE_ORDER: Record<string, number> = { number: 0, boolean: 1, string: 2 };
 
 /** Text as Python compares it: code point by code point, not by UTF-16 code unit. */
 function compareText(left: string, right: string): number {
@@ -37,11 +37,16 @@ function compareText(left: string, right: string): number {
   return at < b.length ? (a[at] ?? 0) - (b[at] ?? 0) : 1;
 }
 
-/** Labels as Python compares them: numbers by value, text by code point; numbers before text before logicals. */
+/** A label as Python compares it with numbers (True is 1), or undefined for text. */
+const numeric = (label: CellValue): number | undefined => (typeof label === "boolean" ? Number(label) : typeof label === "number" ? label : undefined);
+
+/** Labels as Python compares them: numbers and logicals by value, text by code point, text after both.
+ *  Python cannot order a number against text, nor tell TRUE from 1; numbers come first in both cases. */
 export function compareLabels(left: CellValue, right: CellValue): number {
+  const [a, b] = [numeric(left), numeric(right)];
+  if (a !== undefined && b !== undefined && a !== b) return a - b;
   const byType = (TYPE_ORDER[typeof left] ?? 3) - (TYPE_ORDER[typeof right] ?? 3);
-  if (byType !== 0) return byType;
-  if (typeof left === "number" && typeof right === "number") return left - right;
+  if (byType !== 0 || a !== undefined) return byType;
   return compareText(String(left), String(right));
 }
 
