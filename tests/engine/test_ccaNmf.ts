@@ -165,7 +165,7 @@ describe("CCA's arguments", () => {
     assert.equal(typeof firstCell(`=CCA(${X}, ${Y}, 1.9)`, BLOCKS), "number");
   });
 
-  it("bounds the count by the rows alone when they are fewest, and leaves Y's columns out of PLS's bound", () => {
+  it("bounds the count by the rows or X's columns, whichever are fewest, and leaves Y's columns out of PLS's bound", () => {
     const twoRows = [
       [1, 2, 3],
       [4, 5, 7],
@@ -174,6 +174,8 @@ describe("CCA's arguments", () => {
     assert.equal(countBound(twoRows, 1, CCA_METHOD), 1);
     assert.equal(countBound(twoRows, 1, PLS_METHOD), 2);
     assert.equal(countBound([], 3, CCA_METHOD), 0);
+    assert.equal(countBound([[1], [2], [3]], 2, CCA_METHOD), 1);
+    assert.equal(countBound([[1], [2], [3]], 2, PLS_METHOD), 1);
     const sheet = [
       [1, 2, 3, 2, 9, 4],
       [4, 5, 7, 1, 3, 8],
