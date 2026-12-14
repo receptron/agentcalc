@@ -3,6 +3,8 @@
  * The power series of the Airy, Fresnel and Dawson functions alternate or cancel by up to e^36, and summed
  * in these pairs they keep a double's worth of digits after the cancellation. Built on Knuth's TwoSum and
  * Dekker's TwoProduct (Dekker 1971, "A floating-point technique for extending the available precision").
+ * Domain: every operand and product below 2^500 in magnitude and, but for 0, above 2^−500, since Veltkamp's split
+ * multiplies by 2^27 and squares its halves; the special functions' values and phases stay far inside it.
  */
 
 /** hi + lo, with |lo| at most half a unit in the last place of hi. */
@@ -96,8 +98,8 @@ const NOT_REDUCIBLE: DoubleDouble = { hi: Number.NaN, lo: Number.NaN };
 // The first pass leaves under 2^20 turns there, the second at most one, which the third takes off.
 const MAX_PASSES = 3;
 
-/** a less whole turns of 2π: a pair in [−π, π], to about 2^−106·|a|, reduced again while a pass leaves a turn
- *  over; NaN from |a| = 2^70 (about 1.2E21) up. */
+/** a less whole turns of 2π: a pair whose hi is in [−π, π], to about 2^−106·|a|, reduced again while a pass leaves a
+ *  turn over; NaN from |a.hi| = 2^70 (about 1.2E21) up. */
 export function ddReduceTwoPi(a: DoubleDouble): DoubleDouble {
   if (!(Math.abs(a.hi) < REDUCIBLE_BELOW)) return { ...NOT_REDUCIBLE };
   const state = { reduced: lessTurns(a), passes: 1 };
