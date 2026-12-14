@@ -8,10 +8,10 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
 import { alignedRows, type CompleteRows } from "./completeRows";
-import { scaleExponent } from "./equilibration";
 import { dot, euclidean, transpose } from "./linear-algebra-math";
 import { finiteOrNum, type Matrix } from "./matrix-math";
-import { timesPowerOfTwo } from "./scaledNumber";
+import type { ScaledNumber } from "./scaledNumber";
+import { scaledAdd, scaledRatio, scaledSum } from "./scaledSum";
 import { singularValueDecomposition } from "./svd-math";
 
 export type NmfPart = "weights" | "components" | "reconstruction_error";
@@ -22,11 +22,9 @@ const MAX_SWEEPS = 200;
 const VIOLATION_TOLERANCE = 1e-4;
 // _initialize_nmf's eps: entries of the start below it are set to 0.
 const START_FLOOR = 1e-6;
-// Section products this close, as a share of the larger, are a tie: a symmetric table's u = -v makes them equal
+// Section products this close, as a share of the larger, are a tie: a singular pair with u = -v makes them equal
 // but for rounding, which alone decides scikit-learn's pick.
 const TIE_SHARE = 1e-12;
-// A violation grows as the table's scale to this power (an entry times a factor, a factor being its square root).
-const VIOLATION_POWER = 1.5;
 
 interface Factors {
   /** rows × components. */
@@ -102,20 +100,19 @@ function sweptRow(start: readonly number[], gram: Matrix, target: readonly numbe
 
 interface Sweep {
   rows: Matrix;
-  violation: number;
+  violation: ScaledNumber;
 }
 
 /** One sweep of `rows` (one factor) against `other` for `data` ≈ rows · otherᵀ; the violation summed component by
- *  component, as scikit-learn sums it, each term times 2^violationShift so that the sum cannot overflow (exact but
- *  for terms too small to move the sum, so the stopping ratio is unchanged). #NUM! when a product passes the largest number: past it a step's infinities
- *  would clip to a false 0. */
-function sweep(data: Matrix, rows: Matrix, other: Matrix, violationShift: number): Sweep | SpreadsheetError {
+ *  component, as scikit-learn sums it, carried with its own exponent so that it neither overflows nor rounds to 0.
+ *  #NUM! when a product passes the largest number: past it a step's infinities would clip to a false 0. */
+function sweep(data: Matrix, rows: Matrix, other: Matrix): Sweep | SpreadsheetError {
   const otherColumns = transpose(other);
   const gram = otherColumns.map((left) => otherColumns.map((right) => dot(left, right)));
   const targets = data.map((dataRow) => otherColumns.map((column) => dot(dataRow, column)));
   if (![...gram, ...targets].every((row) => row.every(Number.isFinite))) return NUM_ERROR;
   const swept = rows.map((row, i) => sweptRow(row, gram, targets[i] ?? []));
-  const violation = gram.reduce((total, _row, t) => swept.reduce((sum, { violations }) => sum + timesPowerOfTwo(violations[t] ?? 0, violationShift), total), 0);
+  const violation = scaledSum(gram.flatMap((_row, t) => swept.map(({ violations }) => violations[t] ?? 0)));
   return { rows: swept.map(({ row }) => row), violation };
 }
 
@@ -123,20 +120,19 @@ function sweep(data: Matrix, rows: Matrix, other: Matrix, violationShift: number
  *  the bound; running out of sweeps still answers, as scikit-learn answers with a warning. */
 function descended(rows: Matrix, start: Factors): Factors | SpreadsheetError {
   const columns = transpose(rows);
-  const violationShift = -Math.round(VIOLATION_POWER * scaleExponent(rows.flat()));
-  const state: { factors: Factors | SpreadsheetError; first: number } = { factors: start, first: 0 };
+  const state: { factors: Factors | SpreadsheetError; first: ScaledNumber } = { factors: start, first: { mantissa: 0, exponent: 0 } };
   Array.from({ length: MAX_SWEEPS }).some((_, index) => {
     if (isSpreadsheetErrorValue(state.factors)) return true;
-    const onW = sweep(rows, state.factors.w, state.factors.ht, violationShift);
-    const onH = isSpreadsheetErrorValue(onW) ? onW : sweep(columns, state.factors.ht, onW.rows, violationShift);
+    const onW = sweep(rows, state.factors.w, state.factors.ht);
+    const onH = isSpreadsheetErrorValue(onW) ? onW : sweep(columns, state.factors.ht, onW.rows);
     if (isSpreadsheetErrorValue(onW) || isSpreadsheetErrorValue(onH)) {
       state.factors = NUM_ERROR;
       return true;
     }
     state.factors = { w: onW.rows, ht: onH.rows };
-    const violation = onW.violation + onH.violation;
+    const violation = scaledAdd(onW.violation, onH.violation);
     if (index === 0) state.first = violation;
-    return state.first === 0 || violation / state.first <= VIOLATION_TOLERANCE;
+    return state.first.mantissa === 0 || scaledRatio(violation, state.first) <= VIOLATION_TOLERANCE;
   });
   return state.factors;
 }
