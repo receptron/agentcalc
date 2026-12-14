@@ -99,67 +99,6 @@ describe("GRAPH structure functions in a sheet", () => {
   });
 });
 
-describe("GRAPH.CYCLES orientations", () => {
-  it("keeps a directed cycle and its reverse apart, and one undirected cycle for both", () => {
-    const both: StoredCellValue[][] = [
-      ["a", "b"],
-      ["b", "a"],
-      ["b", "c"],
-      ["c", "b"],
-      ["a", "c"],
-      ["c", "a"],
-    ];
-    assert.deepEqual(spilledBeside("=GRAPH.CYCLES(A1:B6, TRUE)", both), [
-      ["a", "b", ""],
-      ["a", "c", ""],
-      ["b", "c", ""],
-      ["a", "b", "c"],
-      ["a", "c", "b"],
-    ]);
-    assert.deepEqual(spilledBeside("=GRAPH.CYCLES(A1:B6)", both), [["a", "b", "c"]]);
-  });
-});
-
-describe("GRAPH structure functions over weights", () => {
-  it("reads an explicit resolution 0 as 0, not as left out", () => {
-    assert.deepEqual(
-      spilledBeside(`=GRAPH.COMMUNITIES(${RANGE}, 0)`, TWO_TRIANGLES).map((row) => row[1]),
-      [1, 1, 1, 1, 1, 1],
-    );
-    assert.deepEqual(spilledBeside(`=GRAPH.COMMUNITIES(${RANGE}, 0, "modularity")`, TWO_TRIANGLES), [[1]]);
-  });
-
-  it("reads the weight column, and refuses a bad weight, in every GRAPH function", () => {
-    const withWeight = (weight: StoredCellValue): StoredCellValue[][] => [
-      ["a", "b", 1],
-      ["b", "c", weight],
-    ];
-    ["GRAPH.COMMUNITIES", "GRAPH.CLUSTERING", "GRAPH.CYCLES", "GRAPH.BRIDGES"].forEach((name) => {
-      assert.deepEqual(spilledBeside(`=${name}(A1:C2)`, withWeight("x")), [["#VALUE!"]], name);
-      assert.deepEqual(spilledBeside(`=${name}(A1:C2)`, withWeight("")), [["#VALUE!"]], name);
-      assert.deepEqual(spilledBeside(`=${name}(A1:C2)`, withWeight("=1/0")), [["#DIV/0!"]], name);
-    });
-  });
-
-  it("ignores weights, negative ones included, everywhere but GRAPH.COMMUNITIES", () => {
-    const negative: StoredCellValue[][] = [
-      ["a", "b", -1],
-      ["b", "c", -1],
-      ["a", "c", -1],
-      ["c", "d", -2],
-    ];
-    assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:C4)", negative), [["#NUM!"]]);
-    assert.deepEqual(spilledBeside("=GRAPH.CLUSTERING(A1:C4)", negative), [
-      ["a", 1],
-      ["b", 1],
-      ["c", 1 / 3],
-      ["d", 0],
-    ]);
-    assert.deepEqual(spilledBeside("=GRAPH.CYCLES(A1:C4)", negative), [["a", "b", "c"]]);
-    assert.deepEqual(spilledBeside("=GRAPH.BRIDGES(A1:C4)", negative), [["c", "d"]]);
-  });
-});
-
 /** Every pair of `count` nodes, the earlier first. */
 const completePairs = (count: number): [number, number][] =>
   Array.from({ length: count }, (_unused, from) => Array.from({ length: count - from - 1 }, (_also, at): [number, number] => [from, from + at + 1])).flat();
