@@ -11,7 +11,8 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaledBy, scaleExponent } from "./pairScale";
-import { timesPowerOfTwo } from "./scaledNumber";
+import { scaledSum } from "./scaled-sum-math";
+import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import type { Read } from "./table-args";
 
 /** A term of the series at an index, or the error the function answers there. */
@@ -150,29 +151,39 @@ function settledSum(terms: readonly number[]): Read<number> {
   return estimate !== undefined && onTheTailsSide(estimate, terms, sums) ? estimate : NUM_ERROR;
 }
 
-/** `rule` of the terms divided by a power of two that brings the largest near 1, multiplied back: exact, so
- *  terms near the largest number sum where their partial sums would pass it. */
-function overScaled(terms: readonly number[], rule: (scaled: readonly number[]) => Read<number>): Read<number> {
-  const exponent = scaleExponent(terms);
+/** `rule` of the terms as a scaled number: the terms as they are while their partial sums stay finite (so
+ *  a small residual of terms that cancel is kept), else divided by a power of two that brings the largest
+ *  near 1, which is exact, with that power carried apart. */
+function overScaled(terms: readonly number[], rule: (scaled: readonly number[]) => Read<number>): Read<ScaledNumber> {
+  const exponent = partialSums(terms).every(Number.isFinite) ? 0 : scaleExponent(terms);
   const sum = rule(scaledBy(terms, exponent));
-  if (isSpreadsheetErrorValue(sum)) return sum;
-  const answer = timesPowerOfTwo(sum, exponent);
+  return isSpreadsheetErrorValue(sum) ? sum : { mantissa: sum, exponent };
+}
+
+/** A scaled sum as a number, #NUM! past the largest. */
+function plainSum(scaled: Read<ScaledNumber>): Read<number> {
+  if (isSpreadsheetErrorValue(scaled)) return scaled;
+  const answer = timesPowerOfTwo(scaled.mantissa, scaled.exponent);
   return Number.isFinite(answer) ? answer : NUM_ERROR;
 }
 
-/** Σ a(k) for k = start, start+1, …, or #NUM! when it does not settle. */
-export function infiniteSum(term: Term, start: number): Read<number> {
+/** Σ a(k) for k = start, start+1, …, scaled, or #NUM! when it does not settle. */
+function scaledInfiniteSum(term: Term, start: number): Read<ScaledNumber> {
   const terms = readTerms(term, start, TERMS_READ);
   return isSpreadsheetErrorValue(terms) ? terms : overScaled(terms, settledSum);
 }
 
-/** Σ a(k) for every whole k, upward from 0 and downward from −1. */
+/** Σ a(k) for k = start, start+1, …, or #NUM! when it does not settle. */
+export const infiniteSum = (term: Term, start: number): Read<number> => plainSum(scaledInfiniteSum(term, start));
+
+/** Σ a(k) for every whole k, upward from 0 and downward from −1, the halves added at a common exponent. */
 export function twoSidedSum(term: Term): Read<number> {
-  const upward = infiniteSum(term, 0);
+  const upward = scaledInfiniteSum(term, 0);
   if (isSpreadsheetErrorValue(upward)) return upward;
-  const downward = infiniteSum((k) => term(-1 - k), 0);
+  const downward = scaledInfiniteSum((k) => term(-1 - k), 0);
   if (isSpreadsheetErrorValue(downward)) return downward;
-  return Number.isFinite(upward + downward) ? upward + downward : NUM_ERROR;
+  const answer = scaledSum([upward, downward]);
+  return Number.isFinite(answer) ? answer : NUM_ERROR;
 }
 
 /** Whether a finite end can be stepped by 1: past 2^53 an index plus 1 is the index itself. */
@@ -191,5 +202,5 @@ export function finiteSum(term: Term, start: number, end: number): Read<number> 
   const count = termCount(start, end);
   if (count > MAX_FINITE_TERMS) return NUM_ERROR;
   const terms = readTerms(term, start, count);
-  return isSpreadsheetErrorValue(terms) ? terms : overScaled(terms, (scaled) => scaled.reduce((sum, value) => sum + value, 0));
+  return isSpreadsheetErrorValue(terms) ? terms : plainSum(overScaled(terms, (scaled) => scaled.reduce((sum, value) => sum + value, 0)));
 }

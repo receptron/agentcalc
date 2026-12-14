@@ -10,7 +10,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { inverseLaplace } from "./gaver-stehfest-math";
 import { functionArg, limitArg } from "./lambda-calculus";
 import { finiteProduct, infiniteProduct, twoSidedProduct } from "./infinite-product-math";
-import { finiteSum, infiniteSum, isSteppable, twoSidedSum, type Term } from "./series-acceleration-math";
+import { finiteSum, infiniteSum, isSteppable, TERMS_READ, twoSidedSum, type Term } from "./series-acceleration-math";
 import { isLeftOut, numberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
@@ -26,12 +26,12 @@ const SUM: SeriesRule = { infinite: infiniteSum, finite: finiteSum, twoSided: tw
 const PRODUCT: SeriesRule = { infinite: infiniteProduct, finite: finiteProduct, twoSided: twoSidedProduct };
 
 /** The series over start … end, either end possibly infinite; a range from +∞ or to −∞, or a finite end past
- *  2^53 (where k + 1 is k), is #NUM!. */
+ *  2^53 (where k + 1 is k), or an infinite range whose terms read pass it, is #NUM!. */
 function overRange(rule: SeriesRule, term: Term, start: number, end: number): Read<number> {
   if (start === Infinity || end === -Infinity || !isSteppable(start) || !isSteppable(end)) return NUM_ERROR;
   if (start > -Infinity && end < Infinity) return rule.finite(term, start, end);
-  if (start > -Infinity) return rule.infinite(term, start);
-  if (end < Infinity) return rule.infinite((k) => term(end - k), 0);
+  if (start > -Infinity) return isSteppable(start + TERMS_READ) ? rule.infinite(term, start) : NUM_ERROR;
+  if (end < Infinity) return isSteppable(end - TERMS_READ) ? rule.infinite((k) => term(end - k), 0) : NUM_ERROR;
   return rule.twoSided(term);
 }
 

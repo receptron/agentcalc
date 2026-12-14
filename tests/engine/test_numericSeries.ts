@@ -12,7 +12,8 @@ import { seededRandom } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { infiniteSum, isSteppable, termCount } from "../../src/engine/functions/series-acceleration-math.ts";
 import { infiniteProduct, logMagnitude } from "../../src/engine/functions/infinite-product-math.ts";
-import { binarySplit, inverseLaplace, scaledSum, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
+import { inverseLaplace, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
+import { binarySplit, scaledSum } from "../../src/engine/functions/scaled-sum-math.ts";
 
 interface SeriesCase {
   formula: string;
@@ -156,6 +157,20 @@ describe("NSUM, NPRODUCT and INVLAPLACE at their edges", () => {
       1.5 * 2 ** 1000,
     );
     assert.equal(scaledSum([]), 0);
+  });
+});
+
+describe("NSUM and NPRODUCT where terms cancel, halves meet and indices end", () => {
+  it("keeps a residual that cancelling terms near the largest number leave, and adds two-sided halves at one exponent", () => {
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k = 1, 1E308, IF(k = 2, -1E308, 1E-20))), 1, 3)"), 1e-20);
+    assert.equal(formulaValue('=NSUM(LAMBDA(k, IF(ABS(k + 0.5) < 2, SIGN(k + 0.5)*1E308, 0)), "-inf")'), 0);
+  });
+
+  it("passes on a factor's error before a zero factor's 0, and refuses an infinite range whose indices pass 2^53", () => {
+    assert.equal(errorOf('=NPRODUCT(LAMBDA(k, IF(k < 0, NA(), IF(k = 0, 0, 2))), "-inf")'), "#N/A");
+    assert.equal(errorOf("=NSUM(LAMBDA(k, IF(k - 2^53 = 0, 1, 0)), 2^53 - 1)"), "#NUM!");
+    assert.equal(errorOf('=NSUM(LAMBDA(k, 0), "-inf", -2^53 + 1)'), "#NUM!");
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, 0), 2^53 - 65)"), 0);
   });
 });
 

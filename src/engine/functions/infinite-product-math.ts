@@ -68,12 +68,14 @@ const bothSeen = (up: Seen, down: Seen): Seen => ({
 });
 
 /** Π f(k) for every whole k, its two halves' log-sums added before the exponential, so neither half's
- *  product passing the number range ends it, and a 0 in either half makes it 0. */
+ *  product passing the number range ends it; a 0 in either half makes it 0, unless a factor answers an error. */
 export function twoSidedProduct(factor: Term): Read<number> {
   const up = logTerms(factor);
   const down = logTerms((k) => factor(-1 - k));
   const [upward, downward] = [infiniteSum(up.term, 0), infiniteSum(down.term, 0)];
   const seen = bothSeen(up.seen, down.seen);
+  const factorError = [upward, downward].find((half) => isSpreadsheetErrorValue(half) && half !== NUM_ERROR);
+  if (factorError !== undefined) return factorError;
   if (isSpreadsheetErrorValue(upward)) return productOf(upward, seen);
   return productOf(isSpreadsheetErrorValue(downward) ? downward : upward + downward, seen);
 }

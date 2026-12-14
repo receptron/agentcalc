@@ -8,7 +8,8 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
-import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { binarySplit, scaledSum } from "./scaled-sum-math";
+import type { ScaledNumber } from "./scaledNumber";
 import type { Read } from "./table-args";
 
 /** F at a real s, or the error it answers there. */
@@ -32,13 +33,6 @@ export function stehfestWeight(k: number, n: number): number {
 
 const WEIGHTS = Array.from({ length: STEHFEST_TERMS }, (_, i) => stehfestWeight(i + 1, STEHFEST_TERMS));
 
-/** x as m·2^e exactly, with |m| near 1 (between 1 and 2 but for Math.log2's rounding), or {0, 0} for 0. */
-export function binarySplit(x: number): ScaledNumber {
-  if (x === 0) return { mantissa: 0, exponent: 0 };
-  const exponent = Math.floor(Math.log2(Math.abs(x)));
-  return { mantissa: timesPowerOfTwo(x, -exponent), exponent };
-}
-
 /** a·b·c as a mantissa near 1 and a binary exponent, never passing the number range. */
 function scaledProduct(a: number, b: number, c: number): ScaledNumber {
   const parts = [a, b, c].map(binarySplit);
@@ -46,14 +40,6 @@ function scaledProduct(a: number, b: number, c: number): ScaledNumber {
     mantissa: parts.reduce((product, part) => product * part.mantissa, 1),
     exponent: parts.reduce((sum, part) => sum + part.exponent, 0),
   };
-}
-
-/** Σ of scaled numbers, each brought to the largest one's exponent before adding, so terms that pass the
- *  number range on their own still sum to an answer within it. */
-export function scaledSum(parts: readonly ScaledNumber[]): number {
-  const top = Math.max(...parts.filter((part) => part.mantissa !== 0).map((part) => part.exponent), 0);
-  const sum = parts.reduce((total, part) => total + timesPowerOfTwo(part.mantissa, part.exponent - top), 0);
-  return timesPowerOfTwo(sum, top);
 }
 
 /** f(t) for t > 0, or the first error F answers; #NUM! for t ≤ 0. */
