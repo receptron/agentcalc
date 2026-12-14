@@ -192,7 +192,10 @@ describe("the multivariate functions at the limits of floating point", () => {
     const identity = [0, 1, 2].map((i) => [0, 1, 2].map((j) => (i === j ? 1 : 0) + 2 ** 52));
     const tests = [mauchly(identity.map((row) => row.map((value) => value - 2 ** 52))), mauchly(identity)];
     tests.forEach((test) =>
-      assert.ok(!isSpreadsheetErrorValue(test) && closeToPandas(test.w ?? 0, 1), String(isSpreadsheetErrorValue(test) ? test.code : test.w)),
+      assert.ok(
+        !isSpreadsheetErrorValue(test) && (test.w ?? 0) <= 1 && test.chisq >= 0 && closeToPandas(test.w ?? 0, 1),
+        String(isSpreadsheetErrorValue(test) ? test.code : test.w),
+      ),
     );
   });
   it("keeps the t density at a huge df and a huge displacement", () => {

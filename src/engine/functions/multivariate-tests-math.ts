@@ -188,7 +188,8 @@ export function mauchly(rows: readonly number[][]): Read<ChiSquareTest> {
   const factor = definite(m);
   if (isSpreadsheetErrorValue(factor)) return factor;
   const traceOverD = m.reduce((sum, row, i) => sum + (row[i] ?? 0), 0) / d;
-  const logW = factor.logDeterminant - d * Math.log(traceOverD);
+  // ln W is at most 0 (the eigenvalues' geometric mean never exceeds their mean); only rounding lifts it.
+  const logW = Math.min(0, factor.logDeterminant - d * Math.log(traceOverD));
   const f = 1 - (2 * d * d + d + 2) / (6 * d * residualDf);
   const w2 = ((d + 2) * (d - 1) * (d - 2) * (2 * d ** 3 + 6 * d * d + 3 * k + 2)) / (288 * (residualDf * d * f) ** 2);
   const chisq = -residualDf * f * logW;
