@@ -78,13 +78,18 @@ interface Trial {
 
 type Attempt = { next: Point; slope: number } | "still" | "uphill";
 
-/** The projected step of length `step` along d, evaluated unless the projection leaves no step ("still") or
- *  turns it uphill ("uphill"). */
-function attempt(search: Search, { point, d }: Trial, step: number): Attempt {
-  const x = clamped(
+/** The point a step of length `step` along d reaches, projected into the box. */
+const projectedAt = (search: Search, { point, d }: Trial, step: number): number[] =>
+  clamped(
     point.x.map((value, i) => value + step * (d[i] ?? 0)),
     search.box,
   );
+
+/** The projected step of length `step` along d, evaluated unless the projection leaves no step ("still") or
+ *  turns it uphill ("uphill"). */
+function attempt(search: Search, trial: Trial, step: number): Attempt {
+  const { point } = trial;
+  const x = projectedAt(search, trial, step);
   const moved = x.map((value, i) => value - (point.x[i] ?? 0));
   if (moved.every((change) => change === 0)) return "still";
   const slope = dot(point.gradient, moved);
@@ -100,14 +105,19 @@ interface Accepted {
   left: number;
 }
 
+const samePoint = (a: readonly number[], b: readonly number[]): boolean => a.every((value, i) => value === b[i]);
+
 /** From `step`, halve until the projected step is a descent that lowers the value enough, at most `left` more
- *  times; null if it never does or the projection leaves no step. */
-function backtrack(search: Search, trial: Trial, step: number, left: number): Accepted | null {
+ *  trials; null if it never does or the projection leaves no step. A halving whose projection lands on the point
+ *  just rejected is skipped without a trial: it would be rejected again. */
+function backtrack(search: Search, trial: Trial, step: number, left: number, rejected: readonly number[] = []): Accepted | null {
   if (left === 0 || search.evaluations >= MAX_EVALUATIONS) return null;
+  const x = projectedAt(search, trial, step);
+  if (rejected.length > 0 && samePoint(x, rejected)) return backtrack(search, trial, step * HALF, left, rejected);
   const tried = attempt(search, trial, step);
   if (tried === "still") return null;
   if (tried !== "uphill" && isSufficient(trial.point, tried)) return { point: tried.next, step, left: left - 1 };
-  return backtrack(search, trial, step * HALF, left - 1);
+  return backtrack(search, trial, step * HALF, left - 1, x);
 }
 
 /** Whether the slope along d (its coordinates still free to move) at `reached` is still steeper than CURVATURE of
