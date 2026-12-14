@@ -322,7 +322,6 @@ const FLOAT_STEPS: Readonly<Record<string, (a: number, b: number) => number>> = 
   "-": (a, b) => a - b,
   "*": (a, b) => a * b,
   "/": (a, b) => a / b,
-  "^": (a, b) => a ** b,
 };
 
 /** A node written from numbers alone, evaluated in floating point as the engine does; null for anything else. */
@@ -331,7 +330,7 @@ function floatOf(node: Expr): number | null {
   if (node.kind === "negate") return outsideNumber(floatOf(node.operand), (value) => -value);
   const power = powerParts(node);
   const [base, exponent] = power === null ? [null, null] : [floatOf(power[0]), floatOf(power[1])];
-  if (power !== null) return base === null || exponent === null ? null : base ** exponent;
+  if (power !== null) return base === null || exponent === null || (base === 0 && exponent <= 0) ? null : base ** exponent;
   if (node.kind !== "arithmetic") return null;
   const [left, right, step] = [floatOf(node.left), floatOf(node.right), FLOAT_STEPS[node.operator]];
   return left === null || right === null || step === undefined ? null : step(left, right);
@@ -341,14 +340,13 @@ const outsideNumber = (value: number | null, combine: (value: number) => number)
 
 /**
  * A base whose c^u has an antiderivative c^u/(a·LN c): a number above 0 and not 1 both exactly and as the engine
- * evaluates it (so LN c is no 0), or a lone parameter, name or reference (not TRUE or FALSE).
+ * evaluates it (so LN c is no 0). A parameter or reference is no base: where it is 0 or 1 the text would fail where the body does not.
  */
 function isExponentialBase(context: Context, base: Expr): boolean {
   if (context.mentions(base)) return false;
   const exact = exactConstant(context, base);
   const evaluated = floatOf(base);
-  if (exact !== null) return exact.numerator > 0n && exact.numerator !== exact.denominator && evaluated !== null && evaluated > 0 && evaluated !== 1;
-  return base.kind === "variable" || (base.kind === "constant" && !/^(TRUE|FALSE)$/i.test(base.text));
+  return exact !== null && exact.numerator > 0n && exact.numerator !== exact.denominator && evaluated !== null && evaluated > 0 && evaluated !== 1;
 }
 
 /** ∫ c^u for a linear u: c^u/(a·LN c). */

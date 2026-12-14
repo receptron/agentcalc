@@ -66,10 +66,10 @@ function wholeValue(ratio: Ratio): bigint | null {
   return value.denominator === 1n ? value.numerator : null;
 }
 
-/** (a/b)ⁿ for a whole n with |n| ≤ MAX_DEGREE, null for a negative power of 0. */
+/** (a/b)ⁿ for a whole n with |n| ≤ MAX_DEGREE, null for 0⁰ and a negative power of 0, which the engine answers #NUM! or #DIV/0!. */
 function wholePower(base: Ratio, exponent: Ratio): Ratio | null {
   const n = wholeValue(exponent);
-  if (n === null || n > MAX_POWER || n < -MAX_POWER) return null;
+  if (n === null || n > MAX_POWER || n < -MAX_POWER || (n === 0n && base.top.length === 0)) return null;
   const magnitude = Number(n < 0n ? -n : n);
   const raised = { top: polyPower(base.top, magnitude), bottom: polyPower(base.bottom, magnitude) };
   if (n >= 0n) return bounded(raised);
