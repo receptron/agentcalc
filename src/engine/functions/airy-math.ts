@@ -41,7 +41,7 @@ const MAX_TERMS = 300;
 const NEGLIGIBLE = 2 ** -110;
 const ASYMPTOTIC_TERMS = 60;
 const ASYMPTOTIC_NEGLIGIBLE = 1e-18;
-// Past this ζ, e^ζ overflows on its own: it is applied in two halves.
+// Past this ζ, e^±ζ leaves the normal range on its own: it is applied in two halves.
 const EXP_HALVES_FROM = 700;
 
 interface MaclaurinSums {
@@ -126,6 +126,14 @@ function growing(zeta: DoubleDouble, scale: number): number {
   return half * correction * half;
 }
 
+/** (before · e^−ζ · after) / divisor; e^−ζ is applied in two halves past EXP_HALVES_FROM so it does not round to a subnormal before the other factors. */
+function decaying(zeta: DoubleDouble, before: number, after: number, divisor: number): number {
+  const correction = 1 - zeta.lo;
+  if (zeta.hi < EXP_HALVES_FROM) return (before * (Math.exp(-zeta.hi) * correction) * after) / divisor;
+  const half = Math.exp(-zeta.hi / 2);
+  return half * ((before * correction * after) / divisor) * half;
+}
+
 const ANY = (): boolean => true;
 const ALTERNATING = (k: number): number => (k % 2 === 0 ? 1 : -1);
 const PLUS = (): number => 1;
@@ -134,11 +142,10 @@ const PLUS = (): number => 1;
 function airyPositive(x: number): AiryValues {
   const zeta = zetaOf(x);
   const quarter = x ** 0.25;
-  const decaying = Math.exp(-zeta.hi) * (1 - zeta.lo);
   const { u, v } = COEFFICIENTS;
   return {
-    ai: (decaying * asymptoticSum(u, zeta.hi, ANY, ALTERNATING)) / (2 * ROOT_PI * quarter),
-    aip: (-quarter * decaying * asymptoticSum(v, zeta.hi, ANY, ALTERNATING)) / (2 * ROOT_PI),
+    ai: decaying(zeta, 1, asymptoticSum(u, zeta.hi, ANY, ALTERNATING), 2 * ROOT_PI * quarter),
+    aip: decaying(zeta, -quarter, asymptoticSum(v, zeta.hi, ANY, ALTERNATING), 2 * ROOT_PI),
     bi: growing(zeta, asymptoticSum(u, zeta.hi, ANY, PLUS) / (ROOT_PI * quarter)),
     bip: growing(zeta, (quarter * asymptoticSum(v, zeta.hi, ANY, PLUS)) / ROOT_PI),
   };

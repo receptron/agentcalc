@@ -338,6 +338,12 @@ describe("the classical special functions' shared answers and degree 0", () => {
     assert.equal(airy(300).ai, 0);
     assert.ok(Number.isNaN(airy(-1e15).bi));
   });
+
+  it("rounds Ai and Ai' to 0 where they are below half the smallest subnormal (mpmath 1.3.0)", () => {
+    assert.equal(airy(107.469).ai, 0);
+    assert.equal(Math.abs(airy(107.7).aip), 0);
+    assert.equal(airy(105).ai, 2.70062041745e-313);
+  });
 });
 
 describe("the spherical Bessel functions where x is far past n(n + 1) (mpmath 1.3.0)", () => {
