@@ -31,11 +31,12 @@ so the small moves are exact; the Hessian must be negative definite and the Newt
 check runs inside the search on every start's climb, so the best climb that passes is answered, and #NUM! only when
 none does.
 
-Three things keep the differences honest (review round 7). A free loc is checked as the search left it, before units
-are restored, since far from zero restoring rounds it to that magnitude's steps and moves the peak. A direction the
-loglik does not change along beyond rounding (t's df far out toward the normal) is left out rather than failing the
-definite test, since the spike never moves along a flat direction. And where genextreme's support ends within a scale
-of a value, the check also tries coordinates that move that end instead of loc, since plain differences cross it.
+Two things keep the differences honest (review rounds 7 and 8). A free loc is checked as the search left it, before
+units are restored, since far from zero restoring rounds it to that magnitude's steps and moves the peak. And where
+genextreme's support ends within a scale of a value, the check also tries coordinates that move that end, by the log of
+its gap to the value, instead of loc (or, with loc held, instead of the scale), since plain differences cross it. A rule
+that left out directions the loglik is flat along was tried and dropped: it let a collapsed t saddle through, whose
+scale alone barely moves the loglik while df and scale together raise it.
 
 Rounds 4 to 6 used a different check first: moves of the scale and of loc toward nearby values that must not raise the
 loglik. Each round found a move it did not try, and the last found a strict maximum it rejected (t on

@@ -16,20 +16,6 @@ interface Derivatives {
 const unit = (size: number, index: number, length: number): number[] => Array.from({ length: size }, (_, k) => (k === index ? length : 0));
 const plus = (a: number[], b: number[]): number[] => a.map((value, k) => value + (b[k] ?? 0));
 
-/** The coordinates along which `f` changes by more than `noise` a `step` either way from the origin; a change that is
- *  not finite counts. */
-export function movingCoordinates(f: (u: number[]) => number, size: number, step: number, noise: number): number[] {
-  const centre = f(Array.from({ length: size }, () => 0));
-  const changes = (k: number) => [step, -step].some((length) => !(Math.abs(f(unit(size, k, length)) - centre) <= noise));
-  return Array.from({ length: size }, (_, k) => k).filter(changes);
-}
-
-/** `f` on the `coordinates` alone, the others held at 0. */
-export const onCoordinates =
-  (f: (u: number[]) => number, size: number, coordinates: number[]) =>
-  (v: number[]): number =>
-    f(Array.from({ length: size }, (_, k) => v[coordinates.indexOf(k)] ?? 0));
-
 /** The gradient and Hessian of `f` at the origin of its `size` coordinates, by central differences of width `step`. */
 export function centralDerivatives(f: (u: number[]) => number, size: number, step: number): Derivatives {
   const origin = Array.from({ length: size }, () => 0);

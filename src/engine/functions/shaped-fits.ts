@@ -12,7 +12,7 @@ import { percentileInclusive } from "./analysis-math";
 import { logDensity, type FamilyParameters, type FitFamily } from "./distribution-fit-families";
 import type { Box } from "./nelder-mead-math";
 import { numpyMean, numpyStd, numpySum } from "./numpy-sum";
-import { centralDerivatives, movingCoordinates, onCoordinates, stepToMaximum } from "./local-peak-math";
+import { centralDerivatives, stepToMaximum } from "./local-peak-math";
 import { simplexMaximum } from "./simplex-fit-math";
 
 type Fitter = (values: number[], loc: number | null) => FamilyParameters | null;
@@ -92,10 +92,8 @@ function climbed(search: Search, data: Standardised, held: number | null, accept
 }
 
 /** The width of the differences the check takes, in its local coordinates: small next to a peak's own width there,
- *  wide enough that rounding in each value's change stays out of them. */
+ *  wide enough that rounding in the loglik stays out of them. */
 const PEAK_STEP = 1e-4;
-/** A change in the loglik within this many rounding steps of the values' log densities is no change at all. */
-const FLAT_ROUNDING_STEPS = 8;
 /** A fit within this Newton step of the exact peak, in the same coordinates, is the climb's peak, its tolerance left. */
 const PEAK_REACH = 1e-3;
 
@@ -123,19 +121,25 @@ function plainChart(peak: FamilyParameters, locHeld: boolean): Chart {
 }
 
 /** genextreme's support ends at loc + scale/c. Where that end lies within a scale of the nearest value, the plain
- *  coordinates' differences cross it or are swamped by it; these move the end instead of loc, by the log of its gap to
- *  that value. None for a held loc or an end farther out. */
+ *  coordinates' differences cross it or are swamped by it; these move the end, by the log of its gap to that value,
+ *  instead of loc (free) or of the scale (held loc, the scale then following from the end). None for an end farther out. */
 function supportEndChart(family: FitFamily, peak: FamilyParameters, shifted: number[], locHeld: boolean): Chart | null {
   const [c = 0] = peak.shapes;
-  if (family !== "genextreme" || locHeld || c === 0) return null;
+  if (family !== "genextreme" || c === 0) return null;
   const nearest = c < 0 ? smallest(shifted) : largest(shifted);
   const gap = Math.abs(nearest - (peak.loc + peak.scale / c));
   if (!(gap > 0 && gap < peak.scale)) return null;
+  const endAt = (u: number) => nearest + Math.sign(c) * gap * Math.exp(u);
+  if (locHeld) {
+    return (u) => {
+      const shape = steppedShape(c, u[0] ?? 0);
+      return { shapes: [shape], loc: peak.loc, scale: shape * (endAt(u[1] ?? 0) - peak.loc) };
+    };
+  }
   return (u) => {
     const shape = steppedShape(c, u[0] ?? 0);
     const scale = peak.scale * Math.exp(u[2] ?? 0);
-    const end = nearest + Math.sign(c) * gap * Math.exp(u[1] ?? 0);
-    return { shapes: [shape], loc: end - scale / shape, scale };
+    return { shapes: [shape], loc: endAt(u[1] ?? 0) - scale / shape, scale };
   };
 }
 
@@ -145,13 +149,10 @@ function supportEndChart(family: FitFamily, peak: FamilyParameters, shifted: num
  *  it does. */
 function isStrictPeakAbout(family: FitFamily, peak: FamilyParameters, shifted: number[], locHeld: boolean): boolean {
   const size = peak.shapes.length + (locHeld ? 1 : 2);
-  const noise = FLAT_ROUNDING_STEPS * Number.EPSILON * numpySum(shifted.map((x) => Math.abs(logDensity(family, peak, x))));
   const charts = [plainChart(peak, locHeld), supportEndChart(family, peak, shifted, locHeld)].filter((chart) => chart !== null);
   return charts.some((chart) => {
     const loglik = (u: number[]) => numpySum(shifted.map((x) => logDensity(family, chart(u), x)));
-    // A flat direction, such as t's df far out toward the normal, is not one the spike rises along: judged without it.
-    const moving = movingCoordinates(loglik, size, PEAK_STEP, noise);
-    const step = moving.length === 0 ? null : stepToMaximum(centralDerivatives(onCoordinates(loglik, size, moving), moving.length, PEAK_STEP));
+    const step = stepToMaximum(centralDerivatives(loglik, size, PEAK_STEP));
     return step !== null && step.every((length) => Math.abs(length) < PEAK_REACH);
   });
 }

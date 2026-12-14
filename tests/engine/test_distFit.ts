@@ -455,7 +455,7 @@ describe("the check that a spike-family fit is a peak", () => {
 });
 
 describe("strict peaks the check's differences must still see", () => {
-  it("keep strict peaks where genextreme's support ends next to a value, its shape is near 0, a fit lies far from zero, or t's df is flat", () => {
+  it("keep strict peaks where genextreme's support ends next to a value, its shape is near 0, or a fit lies far from zero", () => {
     // Each is main's fit, scipy 1.18.1 confirming a strict peak: the check's differences crossed the support end, lost the
     // shape's curvature to the loglik's common part, or met loc rounded to the magnitude's steps.
     const frechet = (n: number, a: number) => Array.from({ length: n }, (_, i) => (-Math.log((i + 0.5) / n)) ** -a);
@@ -467,16 +467,38 @@ describe("strict peaks the check's differences must still see", () => {
       ["genextreme", [0, 1, 2, 4, 8, 16].map((x) => x + 5e14), -16.713642274991297],
       ["t", [0, 1, 2, 4, 8, 17].map((x) => x + 2e15), -18.89757692087796],
     ];
-    // t with df far out toward the normal: flat along df, which the check leaves out (main's fit).
-    const normalLimit = [10000000000001.219, 1e13, 1e13, 9999999999963.057, 9999999999963.057, 10000000000001.627, 10000000000001.627];
-    const limitFit = fitDistribution(normalLimit, "t", null);
-    assert.ok("parameters" in limitFit, inspect(limitFit));
-    assert.equal(limitFit.logLikelihood, -29.80817475417359);
+    // Held loc 1: the widest difference can read the shape's curvature with the wrong sign, and near the support end
+    // only the chart that moves the end sees the peak.
+    const held: [number[], number][] = [
+      [frechet(10, 2.5), -37.66154753029539],
+      [frechet(15, 3), -64.25104003135687],
+      [frechet(20, 3.75), -99.01929971305033],
+      [frechet(20, 4), -102.96396345376607],
+    ];
+    held.forEach(([sample, loglik]) => {
+      const fit = fitDistribution(sample, "genextreme", 1);
+      assert.ok("parameters" in fit, inspect(fit));
+      assert.equal(fit.logLikelihood, loglik);
+    });
     peaks.forEach(([family, sample, loglik]) => {
       const fit = fitDistribution(sample, family, null);
       assert.ok("parameters" in fit, inspect(fit));
       assert.equal(fit.logLikelihood, loglik);
     });
+  });
+
+  it("answer #NUM! for t far from zero where the same data about zero have no t peak either", () => {
+    // The climb runs df out toward the normal, flat along df; about zero main and the branch both answer #NUM!.
+    const sample = [10000000000001.219, 1e13, 1e13, 9999999999963.057, 9999999999963.057, 10000000000001.627, 10000000000001.627];
+    assert.deepEqual(fitDistribution(sample, "t", null), NUM_ERROR);
+    assert.deepEqual(
+      fitDistribution(
+        sample.map((x) => x - 1e13),
+        "t",
+        null,
+      ),
+      NUM_ERROR,
+    );
   });
 
   it("judge a fit a peak only where it is a strict local maximum of the likelihood", () => {
@@ -486,6 +508,11 @@ describe("strict peaks the check's differences must still see", () => {
     assert.equal(isStrictPeak("t", fit.parameters, values, null), true);
     // Too small a scale: growing it raises the loglik.
     assert.equal(isStrictPeak("t", { ...fit.parameters, scale: fit.parameters.scale * 0.7 }, values, null), false);
+    // A collapsed t saddle: scale alone barely moves the loglik, but df and scale together raise it both ways.
+    const saddle = [0, 1.00000001, ...Array.from({ length: 18 }, () => 1)];
+    const collapsed = { shapes: [1 / 19], loc: 0, scale: 1.7850630566266556e-8 };
+    assert.equal(isStrictPeak("t", collapsed, saddle, null), false);
+    assert.equal(isStrictPeak("t", collapsed, saddle, 0), false);
   });
 });
 
