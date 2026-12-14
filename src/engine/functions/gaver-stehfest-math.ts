@@ -61,14 +61,16 @@ function samplesOf(transform: Transform, step: number): number[] | SpreadsheetEr
   return values;
 }
 
-/** f(t) for t > 0, or the first error F answers; #NUM! for t ≤ 0 or where samples pass the bottom of the
- *  number range while others do not (losesSamples). */
+/** f(t) for t > 0 (0 where every sample is 0, even where t is so small that ln 2/t passes the number range), or the
+ *  first error F answers; #NUM! for t ≤ 0 or where samples pass the bottom of the number range while others do
+ *  not (losesSamples). */
 export function inverseLaplace(transform: Transform, t: number): Read<number> {
   if (!(t > 0) || !Number.isFinite(t)) return NUM_ERROR;
   const step = Math.LN2 / t;
   const values = samplesOf(transform, step);
   if (isSpreadsheetErrorValue(values)) return values;
   if (losesSamples(values)) return NUM_ERROR;
+  if (values.every((value) => value === 0)) return 0;
   const answer = sumAtCommonExponent(values.map((value, k) => scaledProduct(WEIGHTS[k] ?? 0, step, value)));
   return Number.isFinite(answer) ? answer : NUM_ERROR;
 }

@@ -149,7 +149,7 @@ const ROUNDING_SLACK = TERMS_READ * Number.EPSILON;
 
 // How much the last quarter's largest term must fall below the third's: terms that change less than this
 // over 16 indices leave the transforms dividing by differences rounded to a few digits (as (1 − 2^−47)^k does).
-const LEAST_SHRINK = 1e-6;
+const LEAST_SHRINK = 1e-5;
 
 // The last quarter is read in blocks this long, whose largest terms must not rise.
 const BLOCK = 4;
