@@ -130,6 +130,8 @@ const givenArguments = (lambda: Lambda, argumentTexts: string[]): string[] =>
 // #VALUE! where the call is written, so IFERROR around it still answers, as in Excel. So is a LAMBDA written with more
 // parameters than a LAMBDA takes, called or not, whatever its parameters are named, as Excel documents.
 const WRONG_ARGUMENT_COUNT = "#VALUE!";
+// Bracketed, so a call of it is a value called and answers #VALUE!, not its arguments' errors.
+const REFUSED_LAMBDA = `(${WRONG_ARGUMENT_COUNT})`;
 // A LAMBDA called with a parameter that is not a valid name is #NAME? where the call is written. Left uncalled it
 // is #CALC!, as Excel records for `=LAMBDA(B1,x)`, so the call cannot fall through to the LAMBDA's own answer.
 const INVALID_PARAMETER = "#NAME?";
@@ -319,8 +321,8 @@ function overLimitLambdasRefused(text: string): string {
     const open = state.text.indexOf("(", start);
     const close = endOfBracket(state.text, open);
     const exceeds = exceedsLambdaParameters(writtenLambda(state.text.slice(start, close))?.params.length ?? 0);
-    state.text = exceeds ? state.text.slice(0, start) + WRONG_ARGUMENT_COUNT + state.text.slice(close) : state.text;
-    state.from = exceeds ? start + WRONG_ARGUMENT_COUNT.length : open + 1;
+    state.text = exceeds ? state.text.slice(0, start) + REFUSED_LAMBDA + state.text.slice(close) : state.text;
+    state.from = exceeds ? start + REFUSED_LAMBDA.length : open + 1;
   }
 }
 

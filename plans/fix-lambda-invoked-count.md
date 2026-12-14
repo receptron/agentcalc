@@ -14,7 +14,7 @@ Excel documents the rule: LAMBDA takes 253 parameters, and one written with more
 
 - `LAMBDA_MOST_PARAMETERS` and the pure `exceedsLambdaParameters` (`lambdaParameters.ts`) hold the limit.
 - `inlineLambdaCalls`, which every formula passes through before anything else reads it, first writes each such
-  LAMBDA as `#VALUE!`, in one loop over the formula (a recursion per LAMBDA runs out of stack on thousands of them). Every reader then sees an error value, not a LAMBDA. A call of it is a value called, which is
+  LAMBDA as `(#VALUE!)`, bracketed so that a call of it answers `#VALUE!` rather than its arguments' errors, in one loop over the formula (a recursion per LAMBDA runs out of stack on thousands of them). Every reader then sees an error value, not a LAMBDA. A call of it is a value called, which is
   that value's error. Its count is read before its parameter names.
 - A workbook name's LAMBDA is written in by its call (`F(5)`) when the names are expanded, before the formula reaches
   that step, so `inlinedCall` also refuses such a LAMBDA.
@@ -50,3 +50,4 @@ the error.
 - A probe over the same forms, naming kinds and counts, written in place and through a workbook name, against main
   differs only above the limit.
 - Mutations: removing the rewrite or the `inlinedCall` guard, or moving the limit to 252 or 254, turns a test red.
+- A backslash at the end of a text is read as an escape when defined names are expanded, on main as here: #159.
