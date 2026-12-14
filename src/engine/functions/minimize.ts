@@ -4,6 +4,7 @@
  * Solver. The rules live in minimize-math.ts, brent-minimize-math.ts, bounded-quasi-newton-math.ts and nelder-mead-math.ts.
  */
 
+import { isBlankElement } from "../blankElement";
 import { isCellArray } from "../cellArray";
 import { toScalarNumber } from "../numericCoercion";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
@@ -12,7 +13,7 @@ import type { CellArray, CellValue, FormulaValue } from "../types";
 import { tableCallee } from "./let-lambda";
 import type { Box } from "./nelder-mead-math";
 import { checkedBox, chosenMethod, MINIMIZE_METHODS, minimizeScalar, minimizeVector, type Sense, type VectorMinimum } from "./minimize-math";
-import { allRead, cellGrid, isLeftOut, isOneCellReference, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { allRead, cellGridKeepingBlanks, isLeftOut, isOneCellReference, optionalNumberArg, tableArg, type Read } from "./table-args";
 import { infiniteWord } from "./infinite-words";
 import { wordArg } from "./wordArg";
 
@@ -41,9 +42,9 @@ function objectiveArg(args: string[], context: FunctionContext, columns: number)
 /** A start cell: a number, its own error, or #VALUE! for anything else. */
 const startCell = (cell: CellValue): Read<number> => (isSpreadsheetErrorValue(cell) || typeof cell === "number" ? cell : VALUE_ERROR);
 
-/** A bound cell: a number (±1E+308 and beyond for none), "inf"/"-inf", or blank for none. */
+/** A bound cell: a number (±1E+308 and beyond for none), "inf"/"-inf", or blank (a cell or a call's blank element) for none. */
 function boundCell(cell: CellValue, context: FunctionContext, none: number): Read<number> {
-  if (cell === "" || cell === null) return none;
+  if (cell === "" || cell === null || isBlankElement(cell)) return none;
   const word = typeof cell === "string" ? infiniteWord(cell) : undefined;
   if (word !== undefined) return word;
   const bound = isSpreadsheetErrorValue(cell) ? cell : toScalarNumber(cell, context);
@@ -54,7 +55,7 @@ function boundCell(cell: CellValue, context: FunctionContext, none: number): Rea
 /** One side's bounds, one per coordinate: the start's shape, or one value for all; another shape is #N/A. */
 function boundsArg(args: string[], context: FunctionContext, index: number, start: CellArray, none: number): Read<number[]> {
   if (isLeftOut(args, index)) return start.flat().map(() => none);
-  const table = cellGrid(args, context, index);
+  const table = cellGridKeepingBlanks(args, context, index);
   const cells = table.flat();
   if (cells.length === 1) return allRead(start.flat().map(() => boundCell(cells[0] ?? "", context, none)));
   const sameShape = table.length === start.length && table.every((row, at) => row.length === (start[at]?.length ?? 0));
