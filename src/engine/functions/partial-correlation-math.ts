@@ -14,6 +14,9 @@ import { exactResidual } from "./exact-residual-math";
 import { fisherInterval, type CorrelationInterval } from "./fisher-interval-math";
 import { leastSquaresSolution } from "./least-squares-solve-math";
 import type { Matrix } from "./matrix-math";
+import { matrixRank } from "./matrix-norm-math";
+import { scaleExponent } from "./equilibration";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 export type PartialMethod = "pearson" | "spearman";
 export const PARTIAL_METHODS: readonly PartialMethod[] = ["pearson", "spearman"];
@@ -45,20 +48,25 @@ const centred = (column: readonly number[]): number[] => {
   return column.map((value) => value - middle);
 };
 
-/** ‖v‖, scaled by its largest entry so that squaring neither overflows nor underflows. */
-function norm(values: readonly number[]): number {
-  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
-  return largest === 0 ? 0 : largest * Math.sqrt(values.reduce((sum, value) => sum + (value / largest) ** 2, 0));
+/** The columns' numerical rank, numpy's matrix_rank cut-off, each column first shifted by a power of two (exact)
+ *  so its largest entry lies in [1, 2), as leastSquaresSolution shifts them: no column's scale decides its rank. */
+function rankOf(columns: readonly (readonly number[])[]): number | SpreadsheetError {
+  const shifted = columns.map((column) => {
+    const shift = scaleExponent(column);
+    return column.map((value) => timesPowerOfTwo(value, -shift));
+  });
+  return matrixRank((shifted[0] ?? []).map((_, row) => shifted.map((column) => column[row] ?? 0)));
 }
 
 /** `values` (centred) less their least-squares fit on the design's columns, each entry rounded once; #DIV/0!
- *  when that leaves no more of them than rounding the fit's coefficients can, numpy lstsq's rank cut-off. */
-function residualsOn(design: Matrix, values: readonly number[]): number[] | SpreadsheetError {
+ *  when they add no direction to the design's, by the same cut-off, so that what is left is rounding alone. */
+function residualsOn(designColumns: readonly (readonly number[])[], designRank: number, values: readonly number[]): number[] | SpreadsheetError {
+  const rank = rankOf([...designColumns, values]);
+  if (isSpreadsheetErrorValue(rank)) return rank;
+  if (rank === designRank) return DIV_ZERO_ERROR;
+  const design: Matrix = values.map((_, row) => designColumns.map((column) => column[row] ?? 0));
   const coefficients = leastSquaresSolution(design, values);
-  if (isSpreadsheetErrorValue(coefficients)) return coefficients;
-  const residuals = exactResidual(design, values, coefficients);
-  const cutOff = Math.max(design.length, design[0]?.length ?? 0) * Number.EPSILON;
-  return norm(residuals) <= cutOff * norm(values) ? DIV_ZERO_ERROR : residuals;
+  return isSpreadsheetErrorValue(coefficients) ? coefficients : exactResidual(design, values, coefficients);
 }
 
 /** The partial correlation of rows [x, y, covariate…], each `width` numbers wide. Too few rows for its
@@ -70,8 +78,10 @@ export function partialCorrelation(rows: readonly (readonly number[])[], width: 
   const columns = columnsOf(rows, width).map((column) => (method === "spearman" ? averageRanks(column) : column));
   if (!columns.every(varies)) return DIV_ZERO_ERROR;
   const [x = [], y = [], ...covariates] = columns.map(centred);
-  const design = rows.map((_, row) => [1, ...covariates.map((column) => column[row] ?? 0)]);
-  const [xResiduals, yResiduals] = [residualsOn(design, x), residualsOn(design, y)];
+  const designColumns = [rows.map(() => 1), ...covariates];
+  const designRank = rankOf(designColumns);
+  if (isSpreadsheetErrorValue(designRank)) return designRank;
+  const [xResiduals, yResiduals] = [residualsOn(designColumns, designRank, x), residualsOn(designColumns, designRank, y)];
   if (isSpreadsheetErrorValue(xResiduals)) return xResiduals;
   if (isSpreadsheetErrorValue(yResiduals)) return yResiduals;
   const r = correlation({ ys: yResiduals, xs: xResiduals });

@@ -153,6 +153,7 @@ describe("PARTIAL.CORREL's rows and arguments", () => {
       [X, Y, Z, W.map((value, row) => (row === 3 ? "" : value))],
       [X.map((value, row) => (row === 3 ? "text" : value)), Y, Z, W],
       [X, Y, Z.map((value, row) => (row === 3 ? "" : value)), W],
+      [X, Y.map((value, row) => (row === 3 ? "=TRUE()" : value)), Z, W],
     ].forEach((columns) => assert.deepEqual(partialOf(columns), expected));
     assert.equal(partialOf([X, Y, Z, W].map((column) => withoutRow(column, 3)))[1]?.[0], X.length - 1);
   });
@@ -202,7 +203,9 @@ describe("PARTIAL.CORREL's rows and arguments", () => {
       [X, Y, Z, Y],
     ].forEach((columns) => assert.equal(partialOf(columns)[0]?.[0], "#DIV/0!", JSON.stringify(columns)));
   });
+});
 
+describe("PARTIAL.CORREL on collinear and degenerate columns", () => {
   it("takes covariates collinear to within rounding as collinear, as pingouin's pseudo-inverse does", () => {
     const exact = partialOf([X, Y, Z, Z.map((value) => 2 * value)])[1] ?? [];
     const rounded = partialOf([X, Y, Z, Z.map((value) => 0.1 * value + 0.7)])[1] ?? [];
@@ -211,9 +214,7 @@ describe("PARTIAL.CORREL's rows and arguments", () => {
     assert.ok(isClose(rounded[1], Number(single[1]), PROPERTY_TOLERANCE));
     assert.ok(Number(exact[4]) > Number(single[4]), "the collinear covariate still costs a degree of freedom");
   });
-});
 
-describe("PARTIAL.CORREL and CORREL.CI on degenerate data and at the edges", () => {
   it("answers r = 1 where y is x plus a covariate, the residuals being equal", () => {
     // pingouin's pseudo-inverse of the singular joint covariance answers −0.5 here.
     const [, row] = partialOf([
@@ -238,6 +239,32 @@ describe("PARTIAL.CORREL and CORREL.CI on degenerate data and at the edges", () 
     assert.equal(partialOf([y, x, x.map((value) => value / 3 + 0.1)])[0]?.[0], "#DIV/0!");
   });
 
+  it("is #DIV/0! where x is an exact combination of covariates whose coefficients are not doubles", () => {
+    const x = [0, 0, 1, -1, 0, 0];
+    const y = [0, 0, 0, 0, 1, -1];
+    assert.equal(partialOf([x, y, [1024, -1024, 0, 0, 0, 0], [1025, -1025, 3, -3, 0, 0]])[0]?.[0], "#DIV/0!");
+  });
+
+  it("answers the same r whatever the scale of x or of a covariate", () => {
+    const single = partialOf([X, Y, Z])[1]?.[1];
+    [1e-200, 1e200].forEach((scale) => {
+      assert.ok(isClose(partialOf([X.map((value) => value * scale), Y, Z])[1]?.[1], Number(single), PROPERTY_TOLERANCE), `x by ${scale}`);
+      assert.ok(isClose(partialOf([X, Y, Z.map((value) => value * scale)])[1]?.[1], Number(single), PROPERTY_TOLERANCE), `z by ${scale}`);
+    });
+  });
+
+  it("answers columns near the largest number", () => {
+    const huge = Number.MAX_VALUE / 2;
+    const [, row] = partialOf([
+      [huge, huge, -huge, -huge],
+      [1, -1, 1, -1],
+      [1, -1, -1, 1],
+    ]);
+    assert.deepEqual([row?.[0], row?.[1], row?.[4]], [4, 0, 1]);
+  });
+});
+
+describe("PARTIAL.CORREL and CORREL.CI at the edges of their arguments", () => {
   it("answers x's error before a covariate's failing calculation", () => {
     const n = X.length;
     const withError = X.map((value, row) => (row === 0 ? "=NA()" : value));
@@ -245,12 +272,15 @@ describe("PARTIAL.CORREL and CORREL.CI on degenerate data and at the edges", () 
     assert.equal(answer(`=PARTIAL.CORREL(A1:A${n},B1:B${n},1/0)`, [X, Y]), "#DIV/0!");
   });
 
-  it("gives a finite interval inside (−1, 1) at the largest confidence below 1", () => {
+  it("gives a finite interval inside (−1, 1) at the largest confidence below 1 and the smallest above 0", () => {
     const largest = 1 - Number.EPSILON / 2;
     const r = correlationOf(X, Y);
     [fisherInterval(r, X.length, largest, "two-sided"), fisherInterval(0, 4, largest, "less"), fisherInterval(0, 4, largest, "greater")].forEach(
       ([lower, upper]) => assert.ok(Number.isFinite(lower) && Number.isFinite(upper) && lower <= upper && lower >= -1 && upper <= 1, `${lower} ${upper}`),
     );
+    const [, tinyUpper] = fisherInterval(0, 4, 1e-20, "less");
+    const [tinyLower] = fisherInterval(0, 4, 1e-20, "greater");
+    assert.ok(Number.isFinite(tinyUpper) && Number.isFinite(tinyLower) && tinyUpper < 0 && tinyLower > 0, `${tinyUpper} ${tinyLower}`);
     const [lower, upper] = fisherInterval(r, X.length, largest, "two-sided");
     assert.ok(lower > -1 && lower < r && r < upper, `${lower} ${r} ${upper}`);
   });
