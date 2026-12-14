@@ -49,6 +49,10 @@ const argText = (value: unknown): string => {
 /** Each column of `answer` within TOLERANCE of the largest magnitude in the expected column. */
 function assertColumns(answer: readonly (readonly CellValue[])[], expected: readonly (readonly number[])[]): void {
   assert.equal(answer.length, expected[0]?.length ?? 0, JSON.stringify(answer.slice(0, 3)));
+  assert.ok(
+    answer.every((row) => row.length === expected.length),
+    `every row ${expected.length} wide`,
+  );
   expected.forEach((column, c) => {
     const largest = Math.max(Number.MIN_VALUE, ...column.map(Math.abs));
     column.forEach((value, r) => {

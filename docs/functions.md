@@ -631,7 +631,7 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
   It keeps each segment's power rather than averaging. It spills a grid:
   - the corner cell is blank;
   - the first row holds each segment's centre time, (start + nperseg/2)/fs;
-  - the first column holds the frequencies from 0 to the Nyquist frequency;
+  - the first column holds the frequencies k·fs/nperseg for k from 0 to ⌊nperseg/2⌋ (the Nyquist frequency when nperseg is even);
   - the body holds the power of each bin (row) in each segment (column).
 
   Its other arguments are read and refused as WELCH reads and refuses them.
