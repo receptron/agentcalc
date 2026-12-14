@@ -10,6 +10,7 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetErr
 import { fitsInSheet } from "../cellArray";
 import type { CellArray } from "../types";
 import { correlation, mean } from "./analysis-math";
+import { covariancePastRounding } from "./covarianceBound";
 import { numpyStd } from "./numpy-sum";
 import { alignedRows, type CompleteRows } from "./completeRows";
 import { dot, leadingSign, timesSign, transpose } from "./linear-algebra-math";
@@ -134,17 +135,6 @@ function modeBStepper(x: Matrix, y: Matrix): Stepper | SpreadsheetError {
   };
 }
 
-/** Whether a first turn from `start` reaches X: Σ start·(X score) is larger than rounding in that sum could make
- *  it, ε times the number of non-zero products times Σ |start·(X score)| (a zero product adds no rounding). A start with no covariance with X leaves the X weights at 0, or at
- *  whatever direction rounding leaves, and defines none; a small but real covariance passes, however small. */
-function reachesX(x: Matrix, start: readonly number[], turn: PowerStep): boolean {
-  const products = blockTimes(x, turn.x).map((score, row) => score * (start[row] ?? 0));
-  const magnitude = products.reduce((sum, product) => sum + Math.abs(product), 0);
-  const covariance = products.reduce((sum, product) => sum + product, 0);
-  const roundedTerms = products.filter((product) => product !== 0).length;
-  return Number.isFinite(magnitude) && Math.abs(covariance) > roundedTerms * Number.EPSILON * magnitude;
-}
-
 /** The power method from a first turn: one turn when Y has one column; else until the X weights settle, or the bound. */
 function converged(first: PowerStep, step: Stepper, oneColumn: boolean): PowerStep {
   const state: { step: PowerStep } = { step: first };
@@ -176,10 +166,10 @@ function firstWeights(x: Matrix, y: Matrix, method: NipalsMethod): Weights | und
   const step = method.modeB ? modeBStepper(x, y) : modeAStepper(x, y);
   if (isSpreadsheetErrorValue(step)) return step;
   const first = step(starts[0] ?? []);
-  if (!method.modeB || reachesX(x, starts[0] ?? [], first)) return converged(first, step, y.length === 1);
+  if (!method.modeB || covariancePastRounding(x, first.x, starts[0] ?? [])) return converged(first, step, y.length === 1);
   const alternatives = starts.slice(1).flatMap((start) => {
     const turn = step(start);
-    return reachesX(x, start, turn) ? [converged(turn, step, y.length === 1)] : [];
+    return covariancePastRounding(x, turn.x, start) ? [converged(turn, step, y.length === 1)] : [];
   });
   return strongestPair(x, y, alternatives) ?? NUM_ERROR;
 }
