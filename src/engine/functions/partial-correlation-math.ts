@@ -9,6 +9,7 @@ import type { CellValue } from "../types";
 import { withoutNegativeZero } from "../negativeZero";
 import { correlation } from "./analysis-math";
 import { correlationTail } from "./correlation-tests-math";
+import { sharperComplement } from "./correlation-complement-math";
 import { averageRanks } from "./descriptive-math";
 import { fisherInterval, type CorrelationInterval } from "./fisher-interval-math";
 import type { Matrix } from "./matrix-math";
@@ -79,10 +80,12 @@ export function partialCorrelation(rows: readonly (readonly number[])[], width: 
   const [xResiduals, yResiduals] = [residualsOn(fit, x), residualsOn(fit, y)];
   if (isSpreadsheetErrorValue(xResiduals)) return xResiduals;
   if (isSpreadsheetErrorValue(yResiduals)) return yResiduals;
-  const r = correlation({ ys: yResiduals, xs: xResiduals });
+  const residuals = { ys: yResiduals, xs: xResiduals };
+  const r = correlation(residuals);
   if (isSpreadsheetErrorValue(r)) return r;
-  const interval = method === "pearson" ? fisherInterval(r, pairs, PARTIAL_CONFIDENCE, "two-sided") : undefined;
-  return { n, r: withoutNegativeZero(r), interval, p: correlationTail(r, pairs) };
+  const complement = sharperComplement(residuals, r);
+  const interval = method === "pearson" ? fisherInterval(r, pairs, PARTIAL_CONFIDENCE, "two-sided", complement) : undefined;
+  return { n, r: withoutNegativeZero(r), interval, p: correlationTail(r, pairs, complement) };
 }
 
 /** The header and the one row of values; Spearman's interval is blank. */
