@@ -143,3 +143,12 @@ describe("GRAPH structure functions over a blank row", () => {
     assert.deepEqual(spilledBeside("=GRAPH.CYCLES(A1:B4)", gapped), [["a", "b", "c"]]);
   });
 });
+
+describe("GRAPH.CYCLES directed flag", () => {
+  it("reads the flag as the logical functions read one", () => {
+    const directed = spilledBeside(`=GRAPH.CYCLES(${RANGE}, TRUE)`, TWO_TRIANGLES);
+    const undirected = spilledBeside(`=GRAPH.CYCLES(${RANGE}, FALSE)`, TWO_TRIANGLES);
+    ["-1", '"TRUE"'].forEach((flag) => assert.deepEqual(spilledBeside(`=GRAPH.CYCLES(${RANGE}, ${flag})`, TWO_TRIANGLES), directed, flag));
+    ["0", '"FALSE"', "C1"].forEach((flag) => assert.deepEqual(spilledBeside(`=GRAPH.CYCLES(${RANGE}, ${flag})`, TWO_TRIANGLES), undirected, flag));
+  });
+});
