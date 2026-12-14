@@ -65,6 +65,11 @@ function checkSpectrogram(each: TimeFrequencyCase): void {
   const written = ["fs", "nperseg", "noverlap", "window", "detrend", "scaling"].map((key) => `,${argText(args[key])}`).join("");
   const [header = [], ...body] = spillBeside(`=SPECTROGRAM(${range(0, 0, x.length)}${written})`, [x]);
   assert.equal(header[0], "");
+  const width = numbers(each["times"]).length + 1;
+  assert.ok(
+    [header, ...body].every((row) => row.length === width),
+    `every row ${width} wide`,
+  );
   assertColumns(
     [header.slice(1)],
     numbers(each["times"]).map((time) => [time]),

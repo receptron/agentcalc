@@ -177,6 +177,15 @@ describe("coefficient column refusals", () => {
       [["#N/A"]],
     );
     assert.deepEqual(spilledBeside('=WAVEREC(A1:A3,"haar")', [[1], [2], [3]]), [[1], [2], [3]]);
+    const firstStepTrimmed = idwt({ approximation: [1], detail: [3] }, "haar");
+    assert.ok(Array.isArray(firstStepTrimmed));
+    assert.deepEqual(
+      spilledBeside('=WAVEREC(A1:B2,"haar")', [
+        [1, 3],
+        [2, ""],
+      ]),
+      column(firstStepTrimmed),
+    );
   });
 });
 
