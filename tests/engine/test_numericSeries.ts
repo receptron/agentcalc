@@ -122,12 +122,15 @@ describe("NSUM, NPRODUCT and INVLAPLACE at their edges", () => {
     assert.equal(termCount(5, 4), 0);
     assert.equal(termCount(5, 3), 0);
     assert.equal(termCount(0.5, 0.5), 1);
+    assert.equal(termCount(0.14, 1.14), 2);
+    assert.equal(termCount(-539.8, -511.8), 29);
   });
 
   it("sums a range whose partial sums pass the number range, and a series whose terms underflow", () => {
     assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k < 3, 1E308, -1E308)), 1, 3)"), 1e308);
     assert.ok(isNear(formulaValue("=NSUM(LAMBDA(k, 0.000001^k), 0)"), 1 / (1 - 1e-6), 1e-15));
     assert.equal(isSteppable(2 ** 53 - 1), true);
+    assert.equal(isSteppable(2 ** 53), true);
     assert.equal(isSteppable(2 ** 53 + 2), false);
     assert.equal(isSteppable(-Infinity), true);
     assert.equal(isSteppable(Number.NaN), false);
@@ -174,10 +177,10 @@ describe("NSUM and NPRODUCT where terms cancel, halves meet and indices end", ()
     assert.equal(errorOf('=NPRODUCT(LAMBDA(k, IF(k < 0, NA(), IF(k = 0, 0, 2))), "-inf")'), "#N/A");
     assert.equal(errorOf("=NSUM(LAMBDA(k, IF(k - 2^53 = 0, 1, 0)), 2^53 - 1)"), "#NUM!");
     assert.equal(errorOf('=NSUM(LAMBDA(k, 0), "-inf", -2^53 + 1)'), "#NUM!");
-    assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 0), A1)", [[2 ** 53 - 64]]), [[0]]);
-    assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 0), A1)", [[2 ** 53 - 63]]), [["#NUM!"]]);
-    assert.deepEqual(spilledBeside('=NSUM(LAMBDA(k, 0), "-inf", A1)', [[-(2 ** 53) + 64]]), [[0]]);
-    assert.deepEqual(spilledBeside('=NSUM(LAMBDA(k, 0), "-inf", A1)', [[-(2 ** 53) + 63]]), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 0), A1)", [[2 ** 53 - 63]]), [[0]]);
+    assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 0), A1)", [[2 ** 53 - 62]]), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside('=NSUM(LAMBDA(k, 0), "-inf", A1)', [[-(2 ** 53) + 63]]), [[0]]);
+    assert.deepEqual(spilledBeside('=NSUM(LAMBDA(k, 0), "-inf", A1)', [[-(2 ** 53) + 62]]), [["#NUM!"]]);
   });
 
   it("refuses a series that hides a divergent part under a large one, and passes on a term's error from either half", () => {
@@ -257,9 +260,6 @@ describe("NSUM and NPRODUCT summed exactly, refused where they cannot be trusted
     assert.equal(errorOf("=NSUM(LAMBDA(k, (k-47.5)^5*0.96^k), 0)"), "#NUM!");
     assert.equal(errorOf("=NSUM(LAMBDA(k, (k-59.5)^9*0.95^k), 0)"), "#NUM!");
     assert.ok(isNear(formulaValue("=NSUM(LAMBDA(k, (k-59.5)*0.5^k), 0)"), -117, SERIES_TOLERANCE));
-    assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k<=40, 1, 0)), 1)"), 40);
-    assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, IF(k<=40, 2, 1)), 1)"), 2 ** 40);
-    assert.ok(isNear(formulaValue("=NSUM(LAMBDA(k, 1E-295*0.5^k), 0)"), 2e-295, SERIES_TOLERANCE));
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2 - 0.3*0.84^k), 1)"), "#NUM!");
     assert.equal(formulaValue("=NSUM(LAMBDA(k, k*0.5^k), 0)"), 2);
     assert.equal(errorOf("=NSUM(LAMBDA(k, IF(MOD(k, 5) = 0, 1/k, 0)), 1)"), "#NUM!");
@@ -270,6 +270,17 @@ describe("NSUM and NPRODUCT summed exactly, refused where they cannot be trusted
     assert.ok(isNear(sum, 1 / (1 - 0.99961), SERIES_TOLERANCE), String(sum));
     assert.equal(errorOf('=NSUM(LAMBDA(k, 1/k^2), "-inf", -376)'), "#NUM!");
     assert.ok(isNear(formulaValue('=NSUM(LAMBDA(k, 0.5^ABS(k)), "-inf", 0)'), 2, SERIES_TOLERANCE));
+  });
+});
+
+describe("NSUM and NPRODUCT where the terms end or the last index rounds", () => {
+  it("takes a series whose last terms are 0 as ended, counts an end reached up to rounding, and steps to 2^53", () => {
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k<=40, 1, 0)), 1)"), 40);
+    assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, IF(k<=40, 2, 1)), 1)"), 2 ** 40);
+    assert.ok(isNear(formulaValue("=NSUM(LAMBDA(k, 1E-295*0.5^k), 0)"), 2e-295, SERIES_TOLERANCE));
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, 1), 0.14, 1.14)"), 2);
+    assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, 2), 0.14, 1.14)"), 4);
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, 1), 2^53-1, 2^53)"), 2);
   });
 });
 

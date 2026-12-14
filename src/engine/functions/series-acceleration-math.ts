@@ -234,15 +234,26 @@ export function twoSidedSum(term: Term): Read<number> {
   return Number.isFinite(answer) ? answer : NUM_ERROR;
 }
 
-/** Whether a finite end can be stepped by 1: past 2^53 an index plus 1 is the index itself. */
-export const isSteppable = (end: number): boolean => Math.abs(end) === Infinity || Math.abs(end) <= Number.MAX_SAFE_INTEGER;
+// Every whole number up to this is a double; past it an index plus 1 can be the index itself.
+const LAST_EXACT_INDEX = 2 ** 53;
+
+/** Whether a finite end can be stepped by 1. */
+export const isSteppable = (end: number): boolean => Math.abs(end) === Infinity || Math.abs(end) <= LAST_EXACT_INDEX;
+
+// How far past end, relative to it, a rounded index start + n may land and still count: a few roundings,
+// but never as much as SLACK_CAP, where a double's spacing (0.5 near 2^51) separates distinct indices.
+const END_SLACK = 4 * Number.EPSILON;
+const SLACK_CAP = 2 ** -20;
+
+const within = (index: number, end: number): boolean => index - end <= Math.min(END_SLACK * Math.abs(end), SLACK_CAP);
 
 /** How many of start, start + 1, … are at most end, counted on start + n itself so that a rounded
- *  end − start (4.1 − 1.1 is 2.9999999999999996) does not drop the last term. */
+ *  end − start (4.1 − 1.1 is 2.9999999999999996) or start + n (0.14 + 1 is 1.1400000000000001) does not drop the last term; an index that rounds onto the one before it (2^53 + 1) is not another. */
 export function termCount(start: number, end: number): number {
   const estimate = Math.max(Math.floor(end - start), -1);
-  if (start + (estimate + 1) <= end) return estimate + 2;
-  return start + estimate <= end ? estimate + 1 : Math.max(estimate, 0);
+  const next = start + (estimate + 1);
+  if (next > start + estimate && within(next, end)) return estimate + 2;
+  return within(start + estimate, end) ? estimate + 1 : Math.max(estimate, 0);
 }
 
 /** Σ a(k) for k = start, start+1, … up to end; #NUM! past MAX_FINITE_TERMS terms. */
