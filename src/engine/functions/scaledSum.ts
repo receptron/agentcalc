@@ -3,18 +3,13 @@
  * could pass the largest number while every term is finite. Pure.
  */
 
-import { scaleExponent } from "./equilibration";
 import { normalised, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
-/** Σ of non-negative terms in order: the plain sum (exponent 0) while it is finite, so to the last digit of the
- *  sum scikit-learn takes; past the largest number, each term first scaled by 2^−e for e the largest term's binary
- *  exponent, which keeps the sum finite for finite terms. */
-export function scaledSum(terms: readonly number[]): ScaledNumber {
-  const plain = terms.reduce((sum, term) => sum + term, 0);
-  if (Number.isFinite(plain)) return { mantissa: plain, exponent: 0 };
-  const exponent = scaleExponent(terms);
-  return { mantissa: terms.reduce((sum, term) => sum + timesPowerOfTwo(term, -exponent), 0), exponent };
-}
+/** Σ of non-negative terms in order, added as plain numbers until an addition would pass the largest number; that
+ *  sum and the rest are then carried on an exponent. So a finite sum is the plain sum (exponent 0), to the last digit
+ *  of the sum scikit-learn takes, and an overflowing one rounds as the same terms halved enough to fit would. */
+export const scaledSum = (terms: readonly number[]): ScaledNumber =>
+  terms.reduce<ScaledNumber>((sum, term) => scaledAdd(sum, { mantissa: term, exponent: 0 }), { mantissa: 0, exponent: 0 });
 
 /** The two on the larger of their exponents, added. */
 function addedOnLargerExponent(left: ScaledNumber, right: ScaledNumber): ScaledNumber {
