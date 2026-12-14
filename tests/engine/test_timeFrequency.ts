@@ -206,6 +206,7 @@ describe("coefficient columns", () => {
     assert.equal(coefficientColumns([["a"]]), VALUE_ERROR);
     assert.equal(coefficientColumns([[NA_ERROR]]), NA_ERROR);
     assert.deepEqual(coefficientColumns([]), []);
+    assert.deepEqual(coefficientColumns([["2.5"], [""]]), [[2.5]]);
   });
 });
 
