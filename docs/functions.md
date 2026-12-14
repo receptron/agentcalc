@@ -654,7 +654,7 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
   - A higher level is computed, as pywt computes it (pywt warns).
   - A level below 0 or not whole is `#NUM!`, and so is a level with more columns than a sheet has.
 - `WAVEREC` reads those columns back, dropping the blanks below each one, and spills the series as a column.
-  - A blank above a number, or a cell that is not a number, is `#VALUE!`.
+  - Text that reads as a number counts as that number. A blank above a number, or other text, is `#VALUE!`; an error cell answers that error.
   - Lengths that do not pair are `#N/A`. As in pywt, an approximation one longer than its detail is trimmed first.
 - A shared rule: an answer wider than 16,384 columns or larger than 1,048,576 cells is `#NUM!`, and so is a value past the largest number.
 
