@@ -77,7 +77,15 @@ function column(f: VectorValues, x: number[], value: number[], index: number, si
   if (central > 0 && central >= oneSided) return centralOrOneSided(sample, value, central);
   if (!(oneSided > 0)) return value.map(() => 0);
   const h = above >= below ? oneSided : -oneSided;
-  return oneSidedDifference(value, sample(h), sample(2 * h));
+  return nearOrBoth(value, sample(h), () => sample(2 * h));
+}
+
+/** The second-order one-sided difference; where the farther sample is outside f's domain, the first-order one from
+ *  the near sample. */
+function nearOrBoth(value: number[], near: Sample, far: () => Sample): Read<number[]> {
+  if (isSpreadsheetErrorValue(near.values)) return near.values;
+  const farther = far();
+  return oneSidedDifference(value, near, isSpreadsheetErrorValue(farther.values) ? near : farther);
 }
 
 /** ∂fᵢ/∂xₖ as rows i and columns k; f's error at a step, or #NUM! for a value there that is not finite. */

@@ -421,6 +421,12 @@ describe("cases the review once found", () => {
       NUM_ERROR,
     );
     assertLandsOn("=MINIMIZE(LAMBDA(p,IF(ABS(p-5E-6)>5E-6,NA(),-p)),{0},,,,{1;-1},{9E-6;0})", [9e-6], -9e-6);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,IF(p>1E-5,NA(),-p)),{0},0,,,1,9E-6)", [9e-6], -9e-6);
+  });
+
+  it("stops where the learned curvature's step is short, which the identity's can overshoot", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,10000*INDEX(p,1)^2+INDEX(p,2)^2),{1,1},,,,,,{3,1},1)", [3 / 10009, 10000 / 10009], 10000 / 10009);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,10000*INDEX(p,1)^2+INDEX(p,2)^2),{2,2},,,,,,{3,2},1)", [3 / 40009, 20000 / 40009], 10000 / 40009);
   });
 
   it("takes no further sample at f's domain edge, so the budget holds", () => {

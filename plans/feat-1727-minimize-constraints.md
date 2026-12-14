@@ -46,8 +46,10 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     strict decrease. Each μᵢ follows Powell's rule applied to twice |λᵢ|, so a point just outside a row is still
     drawn onto it.
   - B is the BFGS approximation of the Lagrangian's Hessian, with Powell's damping so it stays positive definite. When
-    the search finds no lower penalty, B starts afresh once. A second failure ends the search: converged for a short
-    step at a feasible point, restored toward the rows at an infeasible one. B learns nothing from a step no longer
+    the search finds no lower penalty at a feasible point and the step is short, the search has converged, with the
+    learned B or after a reset (the identity's step can overshoot a steep curvature that B's resolved). Otherwise B
+    starts afresh once. A second failure ends the search: unconverged at a feasible point, restored toward the rows
+    at an infeasible one. B learns nothing from a step no longer
     than the stopping test's, because y over it is difference noise, which the damping would turn into a huge entry.
   - Feasibility is judged on each row's own miss, so a repeated row is no stricter; the L1 penalty still sums. Each
     miss a·x − b is summed exactly (`exactDot`). Rounded, large terms could cancel a miss, and exactly dependent rows
@@ -55,8 +57,8 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     it or `#N/A`, because restoration's least squares sees repeated rows (a stated limit).
   - f's gradient is central differences, one-sided to second order at a bound (`vector-difference-math.ts`, the
     vector form of the quasi-Newton search's rule). Each sample is clamped into the box, and the formula uses the
-    offsets made. Where one side is outside f's domain, the difference is first order toward the other, from the
-    sample already taken (no further sample, so the budget and the domain both hold). The one-sided weights act on
+    offsets made. Where one side is outside f's domain (or, at a bound, the farther sample), the difference is first
+    order from the near sample already taken (no further sample, so the budget and the domain both hold). The one-sided weights act on
     differences from f(x), so a constant f has no slope. An f whose change over the step is below its own rounding
     (a large constant added) can still answer `#NUM!` (a stated limit; scipy stops on an absolute change in f).
   - Restoration answers `#N/A` only when no step lowers the rows' miss; `#NUM!` when it falls only where f is not

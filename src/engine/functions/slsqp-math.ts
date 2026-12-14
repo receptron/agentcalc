@@ -242,12 +242,14 @@ function moved(search: Search, state: State, step: Step): Outcome | null {
   return { next: { at: next, hessian: learns ? updatedHessian(state.hessian, s, y) : state.hessian, penalties, fresh: false } };
 }
 
-/** No step lowers the penalty: start B afresh once; after that, a short enough step at a feasible point is converged,
- *  and an infeasible one is restored toward the constraints. */
+/** No step lowers the penalty: a short enough step at a feasible point is converged, the learned B's step included
+ *  (the identity's can overshoot a steep curvature); else start B afresh once, and after that restore an infeasible
+ *  point toward the constraints. */
 function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
+  const short = largest(step.d) <= STALLED_STEP_TOLERANCE * Math.max(1, largest(state.at.x));
+  if (feasible && short) return { done: true };
   if (!state.fresh) return { next: { ...state, hessian: identity(state.at.x.length), fresh: true } };
-  if (!feasible) return restored(search, state) ?? NA_ERROR;
-  return { done: largest(step.d) <= STALLED_STEP_TOLERANCE * Math.max(1, largest(state.at.x)) };
+  return feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
 }
 
 const squaredMiss = (values: Values): number =>
