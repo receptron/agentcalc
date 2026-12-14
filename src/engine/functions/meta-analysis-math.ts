@@ -9,7 +9,6 @@ import { isRangeNumber } from "../numericCoercion";
 import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
-import { normalQuantile } from "./distribution-math";
 import { nearestEndOf } from "./exact-interval-math";
 import { nearestOf, ratio, unitsOf, UNIT_EXPONENT, type Rational } from "./exactRational";
 import { cochranQ, dlTau2, exactStudies, iSquared, pmTau2, ZERO, type ExactStudies } from "./meta-pooling-math";
@@ -27,10 +26,10 @@ export interface Study {
 }
 
 const HEADER: CellValue[] = ["study", "effect", "lower", "upper", "weight_fixed", "weight_random"];
-const ALPHA = 0.05;
 const MIN_STUDIES = 2;
-// The normal quantile at 1 − α/2, as statsmodels' norm.isf(α/2).
-const CRITICAL = -normalQuantile(ALPHA / 2);
+// The normal quantile at 0.975 exactly as statsmodels takes it, norm.isf(0.025) at scipy 1.18.1, which is not
+// the double normalQuantile gives: an interval end on a halfway point rounds as statsmodels' does.
+const CRITICAL = 1.9599639845400545;
 
 const finiteOr = (value: number): CellValue => (Number.isFinite(value) ? value : NUM_ERROR);
 const padded = (row: CellValue[]): CellValue[] => [...row, ...Array.from({ length: HEADER.length - row.length }, () => "")];

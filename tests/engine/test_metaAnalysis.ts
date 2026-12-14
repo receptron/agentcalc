@@ -13,7 +13,6 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose, rowsOf } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { metaAnalysis, type MetaMethod, type Study } from "../../src/engine/functions/meta-analysis-math.ts";
-import { normalQuantile } from "../../src/engine/functions/distribution-math.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -315,7 +314,7 @@ describe("META.ANALYSIS past the largest number", () => {
       assert.ok(isClose(statistic(table, "tau2"), 5e199, FIXTURE_TOLERANCE), method);
       const [, mean, lower] = pooledRow(table, "random");
       assert.equal(mean, 0);
-      assert.ok(isClose(-Number(lower), 1.959963984540054 * 5e99, FIXTURE_TOLERANCE), method);
+      assert.ok(isClose(-Number(lower), 1.9599639845400545 * 5e99, FIXTURE_TOLERANCE), method);
     });
   });
 });
@@ -366,13 +365,13 @@ describe("META.ANALYSIS where rounding a step early would show", () => {
       assert.deepEqual([table[1]?.[5], table[2]?.[5]], [0.5, 0.5]);
       const [, mean, lower] = pooledRow(table, "random");
       assert.equal(mean, 0);
-      assert.ok(isClose(-Number(lower) / 1e154, 1.959963984540054, FIXTURE_TOLERANCE), method);
+      assert.ok(isClose(-Number(lower) / 1e154, 1.9599639845400545, FIXTURE_TOLERANCE), method);
     });
   });
 
   it("rounds the standard error and DL's τ² once, so subnormal variances keep their digits", () => {
     const fixed = pooledRow(tableOf([0, 0], [5e-324, 5e-324], "dl"), "fixed");
-    assert.ok(isClose(-Number(fixed[2]) / 1.959963984540054, Math.sqrt((5e-324 * 2 ** 60) / 2) / 2 ** 30, FIXTURE_TOLERANCE));
+    assert.ok(isClose(-Number(fixed[2]) / 1.9599639845400545, Math.sqrt((5e-324 * 2 ** 60) / 2) / 2 ** 30, FIXTURE_TOLERANCE));
     // Equal weights: Σw − Σw²/Σw = 2w, so τ² = (Q − 2)·v/2 = Σ(yᵢ − ȳ)²/2 − v.
     assert.ok(isClose(statistic(tableOf([0, 0, 1e-10], [5e-324, 5e-324, 5e-324], "dl"), "tau2"), (6 * (1e-10 / 3) ** 2) / 2, FIXTURE_TOLERANCE));
   });
@@ -381,7 +380,7 @@ describe("META.ANALYSIS where rounding a step early would show", () => {
     // (1e20 − 1e20 + 3)/3 = 1, where 3 − 1e20 rounds to −1e20.
     const fixed = pooledRow(tableOf([1e20, -1e20, 3], [1, 1, 1], "dl"), "fixed");
     assert.equal(fixed[1], 1);
-    assert.ok(isClose(fixed[2], 1 - 1.959963984540054 * Math.sqrt(1 / 3), FIXTURE_TOLERANCE));
+    assert.ok(isClose(fixed[2], 1 - 1.9599639845400545 * Math.sqrt(1 / 3), FIXTURE_TOLERANCE));
     // The second weight, 1e-302, is below the smallest double beside the first's 1e50, yet its 1e-202 counts.
     assert.ok(isClose(pooledRow(tableOf([0, 1e150], [1e-50, 1e302], "dl"), "fixed")[1], 1e-202, FIXTURE_TOLERANCE));
   });
@@ -412,7 +411,7 @@ describe("META.ANALYSIS with exact sums", () => {
     const unit = 2 ** 1000;
     const fixed = pooledRow(tableOf([unit, -3 * unit], [unit, 3 * unit], "dl"), "fixed");
     assert.equal(fixed[1], 0);
-    assert.ok(isClose(fixed[3], 1.959963984540054 * Math.sqrt(0.75) * 2 ** 500, FIXTURE_TOLERANCE));
+    assert.ok(isClose(fixed[3], 1.9599639845400545 * Math.sqrt(0.75) * 2 ** 500, FIXTURE_TOLERANCE));
   });
 
   it("rounds PM's subnormal root to the nearer double by the equation's sign at the midpoint", () => {
@@ -453,20 +452,26 @@ describe("META.ANALYSIS's searches and roundings, decided by exact signs", () =>
 
   it("rounds an interval end exactly halfway between two doubles to the even one", () => {
     // Nine unit variances: se = 1/3, mean = 1e16 + 3 − z/3, so the upper end is 1e16 + 3, which ties to 1e16 + 4.
-    const z = 1.959963984540054;
+    const z = 1.9599639845400545;
     const fixed = pooledRow(tableOf([9e16, 27, -z, -z, -z, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1, 1, 1, 1], "dl"), "fixed");
     assert.deepEqual(fixed.slice(1, 4), [1e16 + 2, 1e16 + 2, 1e16 + 4]);
   });
 });
 
 describe("META.ANALYSIS at a halfway point and at the largest number", () => {
-  const z = -normalQuantile(0.025);
+  const z = 1.9599639845400545;
 
   it("rounds a subnormal interval end halfway to the even double, 0", () => {
     // Mean −z + m/2 and se 1: the upper end is m/2, halfway between 0 and m; its mirror's lower end is −m/2.
     const m = Number.MIN_VALUE;
     assert.ok(pooledRow(tableOf([-2 * z, m], [2, 2], "dl"), "fixed")[3] === 0);
     assert.ok(pooledRow(tableOf([2 * z, -m], [2, 2], "dl"), "fixed")[2] === 0);
+  });
+
+  it("takes the critical value as statsmodels does, so an end on 0 is 0", () => {
+    // Two effects z with variances 2: se is 1, so the fixed lower end is z − z, exactly 0.
+    assert.equal(pooledRow(tableOf([z, z], [2, 2], "dl"), "fixed")[2], 0);
+    assert.equal(pooledRow(tableOf([z * 2 ** 500, z * 2 ** 500], [2 ** 1001, 2 ** 1001], "dl"), "fixed")[2], 0);
   });
 
   it("rounds Q and τ² just past the largest double back to it, as a double rounds, for DL and PM alike", () => {

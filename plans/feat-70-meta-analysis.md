@@ -49,8 +49,9 @@ then `fixed` and `random` (pooled effect and its 95% interval; the other weight 
   their values at the bracket's ends, which bound every cell. The bracket is narrowed until each cell's bounds
   round alike, so a cancellation in the random mean is kept (Codex round 4). Only a cell exactly on a halfway
   point gets past the narrowest bracket; there the cells are pooled at τ² in lowest terms, and where that would
-  multiply more digits than a fixed budget (a BigInt has a limit; Codex round 5) the cell is taken as the tie it
-  is and goes to the even double. PM pools at the double shown, its root being irrational in general, as combine_effects pools at
+  multiply more digits than a fixed budget (a BigInt has a limit; Codex round 5) the random rows are `#NUM!`:
+  nothing short of the exact sums tells a tie from a value just beside it (Codex round 6). Only many studies
+  with distinct variances and a mean within a vanishing distance of a halfway point reach it. PM pools at the double shown, its root being irrational in general, as combine_effects pools at
   its own τ².
 - **Shares** are bracketed from 1/Σ carried a fixed number of binary digits, divided in full only where the
   bracket straddles a rounding point (`nearestQuotients`).
@@ -59,6 +60,9 @@ then `fixed` and `random` (pooled effect and its 95% interval; the other weight 
   halfway point between them (half a unit, between two subnormals) is decided exactly by squares, a tie going
   to the even one. A mean between two
   doubles is not rounded before its ends are.
+- **Critical value**: statsmodels' `norm.isf(0.025)` at the pinned scipy, written as a constant: it is not the
+  double `normalQuantile` gives, and an interval end on a halfway point or on 0 rounds as statsmodels' only with
+  statsmodels' value (Codex round 6).
 - **Cost**: grows with the studies times the bits of the variances' significands, and PM costs one exact sum
   per sign; time `tsx` on generated studies to see it. No cap.
 

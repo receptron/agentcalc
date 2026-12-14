@@ -10,7 +10,6 @@
  * Pure.
  */
 
-import { isEvenDouble } from "./double-bits-math";
 import { nearestEndOf } from "./exact-interval-math";
 import { nearestOf, over, plus, ratio, UNIT_EXPONENT, type Rational } from "./exactRational";
 import { inverseSums, nearestQuotients, scaledBy } from "./inverse-sums-math";
@@ -21,8 +20,8 @@ const FIRST_TAU2_BITS = 128n;
 // Past this the cells are pooled at τ² exactly; only a cell lying exactly on a halfway point gets this far.
 const MOST_TAU2_BITS = 1n << 12n;
 // Pooling at τ² exactly multiplies every distinct denominator, each as long as τ²'s and a variance's together;
-// past this many binary digits in all (well inside a BigInt's limit) a cell still undecided is taken to lie on
-// its halfway point, which is how it gets that far, and goes to the even double.
+// past this many binary digits in all (well inside a BigInt's limit, and already slow) a cell still undecided
+// is not settled at all: nothing short of the exact sums tells a tie from a value just beside it.
 const EXACT_POOLING_BITS = 1n << 26n;
 const UNIT = ratio(1n << BigInt(UNIT_EXPONENT), 1n);
 
@@ -102,16 +101,6 @@ function tau2Bracket(tau2: Rational, bits: bigint): [Rational, Rational] {
   return floor * bottom === top ? [overPower(floor), overPower(floor)] : [overPower(floor), overPower(floor + 1n)];
 }
 
-const evenOf = (a: number, b: number): number => (a === b || isEvenDouble(a) ? a : b);
-
-/** Each cell's even one of its two bounds (the same double where they agree). */
-const evenCells = (least: PooledCells, most: PooledCells): PooledCells => ({
-  mean: evenOf(least.mean, most.mean),
-  lower: evenOf(least.lower, most.lower),
-  upper: evenOf(least.upper, most.upper),
-  shares: least.shares.map((share, index) => evenOf(share, most.shares[index] ?? share)),
-});
-
 const bitLength = (value: bigint): bigint => BigInt(value.toString(2).length);
 
 function greatestCommonDivisor(a: bigint, b: bigint): bigint {
@@ -136,9 +125,15 @@ function exactIsAffordable({ variances }: ExactStudies, tau2: Rational, budget: 
 const sameCells = (a: PooledCells, b: PooledCells): boolean =>
   a.mean === b.mean && a.lower === b.lower && a.upper === b.upper && a.shares.every((share, index) => share === b.shares[index]);
 
-/** The cells pooled at an exact τ² (at least 0) that may be a long fraction, as DL's is; `budget` bounds the
- *  binary digits pooling at it exactly may multiply together. */
-export function cellsNear(studies: ExactStudies, tau2: Rational, critical: number, budget = EXACT_POOLING_BITS, bits = FIRST_TAU2_BITS): PooledCells {
+/** The cells pooled at an exact τ² (at least 0) that may be a long fraction, as DL's is; undefined where a cell
+ *  is still undecided at the narrowest bracket and pooling exactly would multiply more than `budget` digits. */
+export function cellsNear(
+  studies: ExactStudies,
+  tau2: Rational,
+  critical: number,
+  budget = EXACT_POOLING_BITS,
+  bits = FIRST_TAU2_BITS,
+): PooledCells | undefined {
   if (tau2.numerator === 0n) return cellsAt(studies, tau2, critical);
   const [low, high] = tau2Bracket(tau2, bits);
   if (low.numerator === high.numerator) return cellsAt(studies, low, critical);
@@ -146,5 +141,5 @@ export function cellsNear(studies: ExactStudies, tau2: Rational, critical: numbe
   if (sameCells(least, most)) return least;
   if (bits < MOST_TAU2_BITS) return cellsNear(studies, tau2, critical, budget, 2n * bits);
   const exact = lowestTerms(tau2);
-  return exactIsAffordable(studies, exact, budget) ? cellsAt(studies, exact, critical) : evenCells(least, most);
+  return exactIsAffordable(studies, exact, budget) ? cellsAt(studies, exact, critical) : undefined;
 }
