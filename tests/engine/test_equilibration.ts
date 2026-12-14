@@ -112,6 +112,20 @@ describe("equilibrated", () => {
     assert.equal(halfScaleExponent([]), 0);
   });
 
+  it("brings the largest entry into [1, 2) at every exponent, a value just below a power of two included", () => {
+    const below = (power: number): number => 2 ** power * (1 - Number.EPSILON / 2);
+    const [lowestNormal, highest] = [-1021, 1022];
+    const exponents = Array.from({ length: highest - lowestNormal + 1 }, (_, at) => at + lowestNormal);
+    exponents.forEach((power) => {
+      [2 ** power, below(power), 2 ** power * 1.5].forEach((value) => {
+        const shifted = value * 2 ** -scaleExponent([value]);
+        assert.ok(shifted >= 1 && shifted < 2, `${value}`);
+      });
+    });
+    assert.equal(scaleExponent([7.999999999999999]), 2);
+    assert.equal(scaleExponent([0.9999999999999999]), -1);
+  });
+
   it("halves the exponent, rounding down, for MCHOLESKY's even shift", () => {
     assert.equal(halfScaleExponent([3, 1]), 0);
     assert.equal(halfScaleExponent([8]), 1);

@@ -146,6 +146,7 @@ import "./lambda-calculus";
 import "./numeric-series";
 import "./minimize";
 import "./linear-programming";
+import "./bounded-least-squares";
 import "./classifiers";
 import "./bayes";
 import "./date";
