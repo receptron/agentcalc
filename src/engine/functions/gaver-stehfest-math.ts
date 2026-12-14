@@ -7,7 +7,7 @@
  * digits only; N = 16 is where truncation and rounding balance for smooth transforms. Pure.
  */
 
-import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { binarySplit, scaledSum } from "./scaled-sum-math";
 import type { ScaledNumber } from "./scaledNumber";
 import type { Read } from "./table-args";
@@ -42,22 +42,33 @@ function scaledProduct(a: number, b: number, c: number): ScaledNumber {
   };
 }
 
-// The largest sample s past which F's values (1/s and the like) would be subnormal, which the spreadsheet's
-// arithmetic may flush to 0: t so small that STEHFEST_TERMS·ln 2/t passes it is #NUM!.
-const LARGEST_SAMPLE = 2 ** 1022;
+const SMALLEST_NORMAL = 2 ** -1022;
 
-/** f(t) for t > 0, or the first error F answers; #NUM! for t ≤ 0 or t so small that a sample passes LARGEST_SAMPLE. */
-export function inverseLaplace(transform: Transform, t: number): Read<number> {
-  if (!(t > 0) || !Number.isFinite(t)) return NUM_ERROR;
-  const step = Math.LN2 / t;
-  if (STEHFEST_TERMS * step > LARGEST_SAMPLE) return NUM_ERROR;
-  const parts: ScaledNumber[] = [];
+/** Whether some samples are below the smallest normal number (0 included) while others are not 0: the
+ *  spreadsheet's arithmetic may flush a subnormal F(s) to 0, and the weights, alternating in sign and large,
+ *  would turn such a loss into a wrong answer. */
+const losesSamples = (values: readonly number[]): boolean => values.some((value) => Math.abs(value) < SMALLEST_NORMAL) && values.some((value) => value !== 0);
+
+/** F(k·ln 2/t) for k = 1 … STEHFEST_TERMS, or the first error F answers or #NUM! for one not finite. */
+function samplesOf(transform: Transform, step: number): number[] | SpreadsheetError {
+  const values: number[] = [];
   for (let k = 1; k <= STEHFEST_TERMS; k += 1) {
     const value = transform(k * step);
     if (isSpreadsheetErrorValue(value)) return value;
     if (!Number.isFinite(value)) return NUM_ERROR;
-    parts.push(scaledProduct(WEIGHTS[k - 1] ?? 0, step, value));
+    values.push(value);
   }
-  const answer = scaledSum(parts);
+  return values;
+}
+
+/** f(t) for t > 0, or the first error F answers; #NUM! for t ≤ 0 or where samples pass the bottom of the
+ *  number range while others do not (losesSamples). */
+export function inverseLaplace(transform: Transform, t: number): Read<number> {
+  if (!(t > 0) || !Number.isFinite(t)) return NUM_ERROR;
+  const step = Math.LN2 / t;
+  const values = samplesOf(transform, step);
+  if (isSpreadsheetErrorValue(values)) return values;
+  if (losesSamples(values)) return NUM_ERROR;
+  const answer = scaledSum(values.map((value, k) => scaledProduct(WEIGHTS[k] ?? 0, step, value)));
   return Number.isFinite(answer) ? answer : NUM_ERROR;
 }

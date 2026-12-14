@@ -13,7 +13,8 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { infiniteSum, isSteppable, termCount } from "../../src/engine/functions/series-acceleration-math.ts";
 import { infiniteProduct, logMagnitude } from "../../src/engine/functions/infinite-product-math.ts";
 import { inverseLaplace, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
-import { binarySplit, exactPartialSums, overflowingSum, scaledSum } from "../../src/engine/functions/scaled-sum-math.ts";
+import { binarySplit, overflowingSum, scaledSum } from "../../src/engine/functions/scaled-sum-math.ts";
+import { exactPartialSums, roundedSum } from "../../src/engine/functions/exact-sum-math.ts";
 
 interface SeriesCase {
   formula: string;
@@ -200,7 +201,9 @@ describe("NSUM and NPRODUCT where terms cancel, halves meet and indices end", ()
     assert.equal(errorOf("=NPRODUCT(LAMBDA(k, IF(k = 1, 0, IF(k = 2, SQRT(-1), 1))), 1)"), "#NUM!");
     assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, IF(k = 1, 0, 1/k)), 1)"), 0);
   });
+});
 
+describe("NSUM and NPRODUCT summed exactly, refused where they cannot be trusted", () => {
   it("adds every partial sum exactly, and refuses terms that barely shrink or that no confirmed transform settles", () => {
     assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k = 2, 1, IF(k = 1, 1E20, -1E20))), 1, 3)"), 1);
     assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k < 3, 1E308, IF(k = 3, 1, IF(k < 6, -1E308, 0)))), 1)"), 1);
@@ -218,6 +221,19 @@ describe("NSUM and NPRODUCT where terms cancel, halves meet and indices end", ()
     assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 1), A1, A2)", [[2 ** 52 - 0.5], [2 ** 52 + 2]]), [["#NUM!"]]);
     assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 1), A1, A2)", [[2 ** 51 - 0.5], [2 ** 51 + 2]]), [[3]]);
     assert.equal(formulaValue("=NSUM(LAMBDA(k, k), 0.5, 3.5)"), 8);
+  });
+
+  it("rounds the exact sum once, keeps a residual across overflowing groups, and refuses rounded indices and lost samples", () => {
+    assert.equal(roundedSum([2 ** -110, 2 ** -53, 1]), 1 + 2 ** -52);
+    assert.deepEqual(exactPartialSums([1, 2 ** -53, 2 ** -110]), [1, 1, 1 + 2 ** -52]);
+    assert.equal(roundedSum([2 ** -53, 1]), 1);
+    assert.equal(roundedSum([]), 0);
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, CHOOSE(k, 1E308, 1E308, -1E308, -1E308, 1, -0.5, -0.5, 1E-20)), 1, 8)"), 1e-20);
+    assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 1), A1, A2)", [[2 ** 51 - 0.75], [2 ** 51 + 1]]), [["#NUM!"]]);
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, k), 0.1, 4.1)"), 10.5);
+    assert.equal(errorOf("=INVLAPLACE(LAMBDA(s, 0.1/s), 1E-306)"), "#NUM!");
+    assert.equal(errorOf("=INVLAPLACE(LAMBDA(s, EXP(-s)), 0.001)"), "#NUM!");
+    assert.equal(formulaValue("=INVLAPLACE(LAMBDA(s, 0), 1)"), 0);
   });
 });
 

@@ -11,7 +11,8 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaledBy, scaleExponent } from "./pairScale";
-import { exactPartialSums, overflowingSum, scaledSum } from "./scaled-sum-math";
+import { exactPartialSums } from "./exact-sum-math";
+import { overflowingSum, scaledSum } from "./scaled-sum-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import type { Read } from "./table-args";
 

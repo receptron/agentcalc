@@ -3,6 +3,7 @@
  * terms that each pass the number range still add to an answer within it. Every scaling is exact. Pure.
  */
 
+import { exactPartials, roundedSum, withValue } from "./exact-sum-math";
 import { scaledBy, scaleExponent } from "./pairScale";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
@@ -23,50 +24,21 @@ export function scaledSum(parts: readonly ScaledNumber[]): number {
 
 const SMALLEST_NORMAL = 2 ** -1022;
 
-/** p and q as their sum's double and its rounding error, exactly (Knuth's TwoSum). */
-function twoSum(p: number, q: number): [number, number] {
-  const sum = p + q;
-  const back = sum - p;
-  return [sum, p - (sum - back) + (q - back)];
-}
-
-/** Partials with value added exactly: each addition's rounding is kept as a further partial (Shewchuk 1997,
- *  the method of Python's math.fsum), so no residual is lost however the larger terms cancel. */
-function withValue(partials: readonly number[], value: number): number[] {
-  const kept: number[] = [];
-  const carried = partials.reduce((sum, partial) => {
-    const [high, low] = twoSum(sum, partial);
-    if (low !== 0) kept.push(low);
-    return high;
-  }, value);
-  return [...kept, carried];
-}
-
-/** The partial sums of values, each the rounded value of the exact sum so far. */
-export function exactPartialSums(values: readonly number[]): number[] {
-  const state: { partials: number[] } = { partials: [] };
-  return values.map((value) => {
-    state.partials = withValue(state.partials, value);
-    return state.partials.reduce((sum, partial) => sum + partial, 0);
-  });
-}
-
-const exactTotal = (values: readonly number[]): number => exactPartialSums(values).at(-1) ?? 0;
-
-/** Σ of the terms, added exactly: in plain doubles while that stays finite, else the terms scaled by the power of two that
- *  brings the largest near 1 and added exactly, those the scaling would make subnormal added
- *  apart, so a residual left when the large terms cancel is kept; Infinity when the sum passes the number range. */
+/** Σ of the terms, added exactly (exact-sum-math.ts); where the exact partials pass the number range on the way, the
+ *  terms the scaling by a power of two would keep normal are added scaled, their partials brought back, and
+ *  the rest added to those, so a residual is kept however the groups cancel; ±Infinity past the range. */
 export function overflowingSum(terms: readonly number[]): number {
-  const plain = exactTotal(terms);
+  const plain = roundedSum(exactPartials(terms));
   if (Number.isFinite(plain)) return plain;
   const exponent = scaleExponent(terms);
   const isSmall = (value: number): boolean => Math.abs(value) < timesPowerOfTwo(SMALLEST_NORMAL, exponent);
-  const large = exactTotal(
+  const large = exactPartials(
     scaledBy(
       terms.filter((value) => !isSmall(value)),
       exponent,
     ),
   );
-  const small = exactTotal(terms.filter(isSmall));
-  return scaledSum([{ mantissa: large, exponent }, binarySplit(small)]);
+  const unscaled = large.map((partial) => timesPowerOfTwo(partial, exponent));
+  if (!unscaled.every(Number.isFinite)) return roundedSum(large) < 0 ? -Infinity : Infinity;
+  return roundedSum(terms.filter(isSmall).reduce<number[]>(withValue, unscaled));
 }

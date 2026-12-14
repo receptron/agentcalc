@@ -10,7 +10,8 @@ import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { inverseLaplace } from "./gaver-stehfest-math";
 import { functionArg, limitArg } from "./lambda-calculus";
 import { finiteProduct, infiniteProduct, twoSidedProduct } from "./infinite-product-math";
-import { finiteSum, infiniteSum, isSteppable, TERMS_READ, twoSidedSum, type Term } from "./series-acceleration-math";
+import { twoSum } from "./exact-sum-math";
+import { finiteSum, infiniteSum, isSteppable, termCount, TERMS_READ, twoSidedSum, type Term } from "./series-acceleration-math";
 import { isLeftOut, numberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
@@ -25,21 +26,24 @@ interface SeriesRule {
 const SUM: SeriesRule = { infinite: infiniteSum, finite: finiteSum, twoSided: twoSidedSum };
 const PRODUCT: SeriesRule = { infinite: infiniteProduct, finite: finiteProduct, twoSided: twoSidedProduct };
 
-// Past this a fractional index k + ½ is no longer a double, so stepping from a fractional start rounds.
-const FRACTIONAL_LIMIT = 2 ** 52;
+// How far an index may round from anchor + k: a decimal start such as 0.1 rounds a little at every step, but
+// a fractional start near 2^52 rounds by a quarter or a half, which would add or drop a term.
+const INDEX_ROUNDING = 2 ** -20;
 
-/** Whether the indices from `anchor` to `last` are each exactly anchor ± a whole number: up to 2^53 from a
- *  whole anchor, and below 2^52 from a fractional one. */
-const stepsExactly = (anchor: number, last: number): boolean =>
-  isSteppable(last) && (Number.isInteger(anchor) || Math.max(Math.abs(anchor), Math.abs(last)) < FRACTIONAL_LIMIT);
+/** Whether the indices anchor, anchor ± 1, … anchor + steps each lie within INDEX_ROUNDING of their value and
+ *  within 2^53: the last one does (its TwoSum error), and the ones between are no larger, so they round less. */
+function stepsExactly(anchor: number, steps: number): boolean {
+  const [last, error] = twoSum(anchor, steps);
+  return Math.abs(error) < INDEX_ROUNDING && isSteppable(last);
+}
 
 /** The series over start … end, either end possibly infinite; a range from +∞ or to −∞, or one whose indices
  *  (the 64 read, for an infinite range) are not exact (stepsExactly), is #NUM!. */
 function overRange(rule: SeriesRule, term: Term, start: number, end: number): Read<number> {
   if (start === Infinity || end === -Infinity || !isSteppable(start) || !isSteppable(end)) return NUM_ERROR;
-  if (start > -Infinity && end < Infinity) return stepsExactly(start, end) ? rule.finite(term, start, end) : NUM_ERROR;
-  if (start > -Infinity) return stepsExactly(start, start + (TERMS_READ - 1)) ? rule.infinite(term, start) : NUM_ERROR;
-  if (end < Infinity) return stepsExactly(end, end - (TERMS_READ - 1)) ? rule.infinite((k) => term(end - k), 0) : NUM_ERROR;
+  if (start > -Infinity && end < Infinity) return stepsExactly(start, termCount(start, end) - 1) ? rule.finite(term, start, end) : NUM_ERROR;
+  if (start > -Infinity) return stepsExactly(start, TERMS_READ - 1) ? rule.infinite(term, start) : NUM_ERROR;
+  if (end < Infinity) return stepsExactly(end, -(TERMS_READ - 1)) ? rule.infinite((k) => term(end - k), 0) : NUM_ERROR;
   return rule.twoSided(term);
 }
 
