@@ -32,5 +32,7 @@ A formula chain (`=A2+1` down a column, or `=SUM(A2:A2)`) recurses through `eval
 calculate before the stack runs out. Review found the first split added such frames (a forwarding arrow, a wrapper around
 the raw-value reader, and helpers around the handler call and the cell reads). They are gone: the handler call and the
 cell reads stay in `evaluateNamed`, the reader is returned by its factory, and `resolveFormulaCell` is reached through a
-getter. To check, register a function that records `new Error().stack`, put it at the end of chains three and four
-levels deep, and compare the frames one level adds against `main`.
+getter. The second round found the same class in other chain shapes: the spill readers are bound to their state rather
+than wrapped, and the call scan is a generator that hands each call back to `evaluateNamed` to evaluate.
+`tests/engine/test_recursionDepth.ts` pins the frames one level adds for each chain shape, so a split that adds one fails
+there.

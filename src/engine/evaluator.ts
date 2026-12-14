@@ -347,10 +347,20 @@ function closingParenEnd(expr: string, argsStartIndex: number): { argsEndIndex: 
 }
 
 type CallStep = { answer: FormulaValue } | { expr: string; searchIndex: number };
+interface Answered {
+  answer: FormulaValue;
+}
+const isAnswered = (step: object): step is Answered => Object.hasOwn(step, "answer");
+/** A call the scan has reached, for the evaluator to evaluate and send back its value. */
+interface PendingCall {
+  expr: string;
+  fullMatch: string;
+  funcStartIndex: number;
+}
 
 /** The call written at `funcStartIndex` evaluated: the expression with it written as its answer and where the scan goes on,
  *  or the formula's answer when the call decides it. */
-function calledAt(expr: string, funcStartIndex: number, argsEndIndex: number, context: EvaluatorContext): CallStep {
+function* calledAt(expr: string, funcStartIndex: number, argsEndIndex: number, context: EvaluatorContext): Generator<PendingCall, CallStep, CellValue> {
   const fullMatch = expr.substring(funcStartIndex, argsEndIndex);
   // A call answering an empty cell is written as its reference, read below as the cell is.
   const blankCell = blankChosenBy(fullMatch, context);
@@ -369,7 +379,7 @@ function calledAt(expr: string, funcStartIndex: number, argsEndIndex: number, co
         context,
       ),
     };
-  const result = callValue(expr, fullMatch, funcStartIndex, context);
+  const result = yield { expr, fullMatch, funcStartIndex };
   // A nested call that errored poisons the expression the same way an
   // errored reference does — substituting it produced `"#NUM!"+1` text.
   // Only the error VALUE counts: text that merely spells an error (CONCAT)
@@ -385,7 +395,7 @@ function calledAt(expr: string, funcStartIndex: number, argsEndIndex: number, co
 }
 
 /** The expression with every call in it evaluated and written as its answer, or the formula's answer when a call decides it. */
-function withCallsEvaluated(formula: string, context: EvaluatorContext): { answer: FormulaValue } | { expr: string } {
+function* callsEvaluated(formula: string, context: EvaluatorContext): Generator<PendingCall, Answered | { expr: string }, CellValue> {
   // Handle simple arithmetic expressions with cell references
   // First, replace any function calls within the expression
   let expr = formula;
@@ -419,8 +429,8 @@ function withCallsEvaluated(formula: string, context: EvaluatorContext): { answe
     const { argsEndIndex, depth } = closingParenEnd(expr, argsStartIndex);
 
     if (depth === 0) {
-      const step = calledAt(expr, funcStartIndex, argsEndIndex, context);
-      if ("answer" in step) return step;
+      const step = yield* calledAt(expr, funcStartIndex, argsEndIndex, context);
+      if (isAnswered(step)) return step;
       expr = step.expr;
       searchIndex = step.searchIndex;
     } else {
@@ -432,10 +442,7 @@ function withCallsEvaluated(formula: string, context: EvaluatorContext): { answe
 
 /** A formula past its calls, ready for its references to be read: answered when it decides itself, else its text
  *  with each bracketed part evaluated, the references in it, and the one reference it is, if it is nothing else. */
-function referencesFound(
-  formulaText: string,
-  context: EvaluatorContext,
-): { answer: FormulaValue } | { expr: string; cellRefs: ReturnType<typeof findCellRefs>; soleRef: string | null } {
+function referencesFound(formulaText: string, context: EvaluatorContext): { expr: string; cellRefs: ReturnType<typeof findCellRefs>; soleRef: string | null } {
   const decided = decidedRange(formulaText);
   if (decided !== undefined) throw rangeFailure(formulaText, decided, context);
 
@@ -567,7 +574,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
   const simpleCall = simpleCallStep(formula, context);
   if (simpleCall !== undefined) {
-    if ("answer" in simpleCall) return simpleCall.answer;
+    if (isAnswered(simpleCall)) return simpleCall.answer;
     // The handler is called here, not in a helper: a formula chain recurses through this frame.
     const { ready } = simpleCall;
     return calledAnswer(ready, ready.func.handler(ready.args, ready.handlerContext), context);
@@ -582,10 +589,12 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
     return evaluateOverArrays(formula, operands, context);
   }
 
-  const calls = withCallsEvaluated(formula, context);
-  if ("answer" in calls) return calls.answer;
-  const found = referencesFound(calls.expr, context);
-  if ("answer" in found) return found.answer;
+  const calls = callsEvaluated(formula, context);
+  // Each call is evaluated here, not in the scan: a formula chain recurses through this frame.
+  let scanned = calls.next();
+  while (scanned.done !== true) scanned = calls.next(callValue(scanned.value.expr, scanned.value.fullMatch, scanned.value.funcStartIndex, context));
+  if (isAnswered(scanned.value)) return scanned.value.answer;
+  const found = referencesFound(scanned.value.expr, context);
   // The cells are read here, not in a helper: a formula chain recurses through these reads.
   if (found.soleRef !== null) return context.getCellValue(found.soleRef);
   const reading = referenceReading(found.expr, context);

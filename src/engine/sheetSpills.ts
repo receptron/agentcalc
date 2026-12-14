@@ -140,7 +140,7 @@ const candidatesUpTo = ({ spillCandidates, pending }: SpillState, row: number): 
   spillCandidates.slice(pending.start, Math.max(pending.start, endOfRowsUpTo(spillCandidates, row)));
 const isEvaluated = ({ evaluated }: SpillState, { row, col }: CellCoordinates): boolean => evaluated.has(`${row},${col}`);
 
-function ensureSpillsReaching(state: SpillState, row: number, col: number, from: CellCoordinates): void {
+function ensureSpillsReaching(state: SpillState, row: number, col: number, from: CellCoordinates = { row, col }): void {
   const { spillCandidates, pending, evaluated, calculating, knownReach, workbookKey, journal } = state;
   if (pending.start >= spillCandidates.length) return;
   const area: ReadArea = { top: from.row, left: from.col, bottom: row, right: col };
@@ -237,7 +237,7 @@ function longestRowLength({ journal, spilledCells, longestRow, calculated }: Spi
   return longestRow.columns;
 }
 
-function sheetExtent(state: SpillState, extentReach: ExtentReach): SheetExtent {
+function sheetExtent(state: SpillState, extentReach: ExtentReach = {}): SheetExtent {
   const row = extentReach.lastRow ?? Infinity;
   const col = extentReach.lastColumn ?? Infinity;
   ensureSpillsReaching(state, row, col, { row, col });
@@ -266,10 +266,11 @@ export function sheetSpills(sources: SpillSources) {
     unspilledTables: state.unspilledTables,
     placeResult: (value: FormulaValue, anchor: CellCoordinates, formulaText: string, readALoop: boolean, refusal: string | null): CellValue =>
       placeResult(state, value, anchor, formulaText, readALoop, refusal),
-    ensureSpillsReaching: (row: number, col: number, from: CellCoordinates = { row, col }): void => ensureSpillsReaching(state, row, col, from),
+    // Bound, not wrapped: a formula chain recurses through these, and a wrapper is one more frame per cell.
+    ensureSpillsReaching: ensureSpillsReaching.bind(null, state),
     spillsPendingReaching: (row: number, col: number): boolean => spillsPendingReaching(state, row, col),
     noteCellUndo: (row: number, col: number): void => noteCellUndo(state, row, col),
     settleDeferredTables: (): boolean => settleDeferredTables(state),
-    sheetExtent: (extentReach: ExtentReach = {}): SheetExtent => sheetExtent(state, extentReach),
+    sheetExtent: sheetExtent.bind(null, state),
   };
 }
