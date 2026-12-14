@@ -377,7 +377,7 @@ describe("the spike as the scale shrinks onto a value", () => {
     assert.deepEqual(fitDistribution([8, 8.001335739870134, 8.001335739870145, 9.007], "genextreme", null), NUM_ERROR);
     // Near 100 the check's small moves of loc are lost to rounding unless they are measured from the value itself.
     assert.deepEqual(fitDistribution([100, 100.0013273, 100.001327300001, 101.007], "genextreme", null), NUM_ERROR);
-    // Three values nearer loc than the smallest: the spike is at the smallest, so it is drawn toward as well.
+    // Three values nearer loc than the smallest, so the climb ends between them and not on the spike's value.
     const a = 3.311311214825908e-15;
     assert.deepEqual(fitDistribution([0, a, 2 * a, 3 * a, 0.02, 1], "genextreme", null), NUM_ERROR);
   });
@@ -422,12 +422,13 @@ describe("the check that a spike-family fit is a peak", () => {
   });
 
   it("answer the best climb that holds as a peak, not #NUM! when a higher one does not", () => {
-    // The highest climb ends on the spike at 1e13 + 1; the next, from the df = 5 start, is a strict peak (scipy 1.18.1,
-    // polished about 1e13: loc 0.45144, Hessian of the negative loglik positive definite).
+    // The highest climb is not a peak; the next is one 0.02 scales off 1e13 + 1 (scipy 1.18.1, polished about 1e13:
+    // df 0.259287, loc 0.999563, scale 0.020441, Hessian of the negative loglik positive definite). Restoring units
+    // rounds loc onto the value, so the loglik is main's, at that loc.
     const sample = [-33.33333333333331, -0.01, 0.98, 0, 1, 0.01, 1.02].map((x) => 1e13 + x);
     const fit = fitDistribution(sample, "t", null);
     assert.ok("parameters" in fit, inspect(fit));
-    assert.ok(Math.abs(fit.logLikelihood + 15.588807) < 1e-5, inspect(fit));
+    assert.equal(fit.logLikelihood, -12.788177943859178);
   });
 
   it("keep a fit far from zero, whose loc can only land on that magnitude's rounding steps", () => {
@@ -450,6 +451,32 @@ describe("the check that a spike-family fit is a peak", () => {
     const fit = fitDistribution([-500000, -500000, -1, -1, -1, 0, 1, 1, 1, 500000, 500000], "t", null);
     assert.ok("parameters" in fit, inspect(fit));
     assert.ok(Math.abs(fit.logLikelihood + 90.801955) < 1e-5, inspect(fit));
+  });
+});
+
+describe("strict peaks the check's differences must still see", () => {
+  it("keep strict peaks where genextreme's support ends next to a value, its shape is near 0, a fit lies far from zero, or t's df is flat", () => {
+    // Each is main's fit, scipy 1.18.1 confirming a strict peak: the check's differences crossed the support end, lost the
+    // shape's curvature to the loglik's common part, or met loc rounded to the magnitude's steps.
+    const frechet = (n: number, a: number) => Array.from({ length: n }, (_, i) => (-Math.log((i + 0.5) / n)) ** -a);
+    const peaks: [FitFamily, number[], number][] = [
+      ["genextreme", frechet(15, 2.5), -57.436951200829846],
+      ["genextreme", frechet(30, 4.5), -167.75433780205495],
+      ["genextreme", [0, 1, 2, 3, 4, 6.64044].map((x) => x * 1e80), -1118.054013919419],
+      ["genextreme", [0, 1, 2, 3, 4, 6.64044].map((x) => x * 1e-138), 1893.7272877167925],
+      ["genextreme", [0, 1, 2, 4, 8, 16].map((x) => x + 5e14), -16.713642274991297],
+      ["t", [0, 1, 2, 4, 8, 17].map((x) => x + 2e15), -18.89757692087796],
+    ];
+    // t with df far out toward the normal: flat along df, which the check leaves out (main's fit).
+    const normalLimit = [10000000000001.219, 1e13, 1e13, 9999999999963.057, 9999999999963.057, 10000000000001.627, 10000000000001.627];
+    const limitFit = fitDistribution(normalLimit, "t", null);
+    assert.ok("parameters" in limitFit, inspect(limitFit));
+    assert.equal(limitFit.logLikelihood, -29.80817475417359);
+    peaks.forEach(([family, sample, loglik]) => {
+      const fit = fitDistribution(sample, family, null);
+      assert.ok("parameters" in fit, inspect(fit));
+      assert.equal(fit.logLikelihood, loglik);
+    });
   });
 
   it("judge a fit a peak only where it is a strict local maximum of the likelihood", () => {

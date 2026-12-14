@@ -25,11 +25,17 @@ review: genextreme `[0, 1]` with loc −1e-8 and t `[0, 1]` with loc −1e-9, bo
 Review round 3 showed the scale filter alone cannot be made exact (a close pair elsewhere shrinks its gap; restoring
 units can round a held loc onto a value). So the final say is a check on each climb's fit (`isStrictPeak`): it must be
 a strict local maximum of the likelihood. The gradient and Hessian are taken by central differences in local coordinates
-(a share of each shape, loc in scales, log scale), measured from the held loc or the value nearest loc so the small
-moves are exact; the Hessian must be negative definite and the Newton step to the exact peak short (`PEAK_REACH`), loc
-allowed its magnitude's rounding steps besides (`LOC_ROUNDING_STEPS`), since far from zero it can only land on those.
-The spike, where the scale shrinks onto a value, has no such point; a genuine peak beside it does. The check runs inside
-the search on every start's climb, so the best climb that passes is answered, and #NUM! only when none does.
+(a share of each shape, at least a unit; loc in scales; log scale), measured from the held loc or the value nearest loc
+so the small moves are exact; the Hessian must be negative definite and the Newton step to the exact peak short
+(`PEAK_REACH`). The spike, where the scale shrinks onto a value, has no such point; a genuine peak beside it does. The
+check runs inside the search on every start's climb, so the best climb that passes is answered, and #NUM! only when
+none does.
+
+Three things keep the differences honest (review round 7). A free loc is checked as the search left it, before units
+are restored, since far from zero restoring rounds it to that magnitude's steps and moves the peak. A direction the
+loglik does not change along beyond rounding (t's df far out toward the normal) is left out rather than failing the
+definite test, since the spike never moves along a flat direction. And where genextreme's support ends within a scale
+of a value, the check also tries coordinates that move that end instead of loc, since plain differences cross it.
 
 Rounds 4 to 6 used a different check first: moves of the scale and of loc toward nearby values that must not raise the
 loglik. Each round found a move it did not try, and the last found a strict maximum it rejected (t on

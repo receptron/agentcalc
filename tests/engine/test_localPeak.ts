@@ -2,7 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { centralDerivatives, stepToMaximum } from "../../src/engine/functions/local-peak-math.ts";
+import { centralDerivatives, movingCoordinates, onCoordinates, stepToMaximum } from "../../src/engine/functions/local-peak-math.ts";
 
 const STEP = 1e-4;
 const close = (actual: number, expected: number, tolerance = 1e-6) => assert.ok(Math.abs(actual - expected) < tolerance, `${actual} vs ${expected}`);
@@ -61,5 +61,45 @@ describe("stepToMaximum", () => {
     ];
     cases.forEach((hessian) => assert.equal(stepToMaximum({ gradient: [0, 0], hessian }), null, JSON.stringify(hessian)));
     assert.equal(stepToMaximum({ gradient: [Number.POSITIVE_INFINITY], hessian: [[-1]] }), null);
+  });
+});
+
+describe("movingCoordinates", () => {
+  // f changes along a, not at all along b, by rounding only along c, and leaves its domain along d.
+  const f = ([a = 0, b = 0, c = 0, d = 0]: number[]) => (d < 0 ? Number.NaN : 5 - a * a + 0 * b + c * 1e-30);
+
+  it("keep a coordinate the function changes along, or leaves its domain along, and drop a flat one", () => {
+    assert.deepEqual(movingCoordinates(f, 4, STEP, 1e-15), [0, 3]);
+  });
+
+  it("count a change no larger than the noise as none, and every coordinate when the noise is not finite", () => {
+    assert.deepEqual(movingCoordinates(f, 4, STEP, 1), [3]);
+    assert.deepEqual(movingCoordinates(f, 4, STEP, Number.NaN), [0, 1, 2, 3]);
+  });
+
+  it("answer no coordinates for none", () => {
+    assert.deepEqual(
+      movingCoordinates(() => 0, 0, STEP, 0),
+      [],
+    );
+  });
+});
+
+describe("onCoordinates", () => {
+  it("call the function with the given coordinates set and the rest at 0", () => {
+    const seen: number[][] = [];
+    const f = (u: number[]) => (seen.push(u), u.reduce((sum, x) => sum + x, 0));
+    assert.equal(onCoordinates(f, 4, [3, 1])([7, 2]), 9);
+    assert.deepEqual(seen, [[0, 2, 0, 7]]);
+  });
+
+  it("let the step to a maximum ignore a flat direction it would otherwise fail on", () => {
+    const f = ([a = 0, b = 0]: number[]) => -(a * a) + 0 * b;
+    assert.equal(stepToMaximum(centralDerivatives(f, 2, STEP)), null);
+    const moving = movingCoordinates(f, 2, STEP, 1e-15);
+    assert.deepEqual(
+      stepToMaximum(centralDerivatives(onCoordinates(f, 2, moving), moving.length, STEP))?.map((x) => Math.abs(x) < 1e-6),
+      [true],
+    );
   });
 });
