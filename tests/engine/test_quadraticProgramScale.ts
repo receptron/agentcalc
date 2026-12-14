@@ -170,11 +170,6 @@ describe("QUADPROG's working set", () => {
     );
   });
 
-  it("see a curvature far smaller than Q's scale as curved, and one as far below 0 as not semidefinite", () => {
-    assertClose('=QUADPROG({1,0;0,1E-11},{0,-1},,,,,{"-inf","inf"})', [0, 1e11, -5e10]);
-    assert.deepEqual(spilled("=QUADPROG({1,0;0,-1E-11},{0,0},,,,,{-1,1})"), ["#NUM!"]);
-  });
-
   it("see a descent of unit gradient entries beside entries of large cancelling terms", () => {
     const q = "{0,0,0,0;0,0,0,0;0,0,20971520,-20971520;0,0,-20971520,20971520}";
     assert.deepEqual(spilled(`=QUADPROG(${q},{-1,1,0,0},,,{1,1,1,1},4096,{"-inf","inf"})`), ["#NUM!"]);

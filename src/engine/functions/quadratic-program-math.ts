@@ -13,7 +13,7 @@ import { symmetricPart } from "./linear-algebra-math";
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
 import { feasibleStart, onEveryRow, unitScaled } from "./quadratic-feasibility-math";
-import { DEPENDENCE_SHARE, unitVector, type Curvature } from "./quadratic-step-math";
+import { ROUNDING_SHARE, unitVector, type Curvature } from "./quadratic-step-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 export interface QuadraticProgramSpec {
@@ -47,8 +47,7 @@ function programRows(spec: QuadraticProgramSpec): Constraint[] {
   return [...rows(spec.equalities, true), ...rows(spec.inequalities, false)];
 }
 
-/** Q's symmetric part and its scale; #VALUE! when Q is not symmetric, #NUM! when it curves down by more than the
- *  eigen solve's rounding (DEPENDENCE_SHARE of its scale). */
+/** Q's symmetric part and its scale; #VALUE! when Q is not symmetric, #NUM! when it curves down by more than rounding. */
 function semidefinite(q: Matrix): Curvature | SpreadsheetError {
   const symmetric = symmetricPart(q);
   if (isSpreadsheetErrorValue(symmetric)) return symmetric;
@@ -56,7 +55,7 @@ function semidefinite(q: Matrix): Curvature | SpreadsheetError {
   if (isSpreadsheetErrorValue(eigen)) return eigen;
   const lowest = eigen.values[0] ?? 0;
   const scale = Math.max(Math.abs(lowest), Math.abs(eigen.values.at(-1) ?? 0));
-  return lowest < -DEPENDENCE_SHARE * scale ? NUM_ERROR : { q: symmetric, scale };
+  return lowest < -ROUNDING_SHARE * scale ? NUM_ERROR : { q: symmetric, scale };
 }
 
 /** u·v summed exactly with u and v each shifted by a power of two to a largest entry near 1, then shifted back: it
