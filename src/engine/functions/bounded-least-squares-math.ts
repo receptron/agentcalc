@@ -55,11 +55,12 @@ interface Gradient {
 /** The descent and its rounding bound, each entry times 2^-columnShifts[j], the shift that brings column j's largest
  *  entry into [1, 2): a column of 1E200 against a residual of 1E200 cannot overflow, nor one of 1E-200 underflow. The
  *  residual is not shifted, so a small entry beside a large one keeps its digits. Each descent entry is an exact dot
- *  product rounded once, and the residual is rounded once, off by at most ε·|rᵢ|; the bound taken is
- *  2·max(m, n)·ε·Σᵢ |aᵢⱼ·rᵢ|, ε applied to each term so the sum cannot overflow. */
+ *  product rounded once, off by ε/2 of itself, and each residual entry is rounded once, off by ε/2·|rᵢ|; the bound
+ *  taken is ε·Σᵢ |aᵢⱼ·rᵢ|, which covers both and does not grow with the number of rows. ε is applied to each term
+ *  so the sum cannot overflow. */
 function gradientOf(problem: BoxedProblem, x: number[]): Gradient {
   const { a, columnShifts } = problem;
-  const factor = 2 * Math.max(a.length, x.length) * Number.EPSILON;
+  const factor = Number.EPSILON;
   const residual = residualOf(problem, x);
   const columnOf = (column: number): number[] => a.map((row) => timesPowerOfTwo(row[column] ?? 0, -(columnShifts[column] ?? 0)));
   const columns = x.map((_, column) => columnOf(column));

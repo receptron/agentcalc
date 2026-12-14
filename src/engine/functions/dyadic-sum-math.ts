@@ -20,9 +20,12 @@ const DOUBLE_BYTES = 8;
 const SIGN_SHIFT = 63n;
 const EXPONENT_MASK = 0x7ffn;
 
+// Scratch space for reading a double's bits, written and read within one call: one buffer, not one per value.
+const BITS_VIEW = new DataView(new ArrayBuffer(DOUBLE_BYTES));
+
 /** A finite double exactly as integer · 2^power. */
 function dyadicOf(value: number): Dyadic {
-  const view = new DataView(new ArrayBuffer(DOUBLE_BYTES));
+  const view = BITS_VIEW;
   view.setFloat64(0, value);
   const bits = view.getBigUint64(0);
   const sign = bits >> SIGN_SHIFT === 1n ? -1n : 1n;
@@ -85,16 +88,23 @@ export function dyadicScaledSum(pieces: readonly (readonly [number, number])[]):
 
 const productOf = (left: Dyadic, right: Dyadic): Dyadic => ({ integer: left.integer * right.integer, power: left.power + right.power });
 
-/** yᵢ − Σⱼ aᵢⱼ·xⱼ exactly. */
-const exactResidualEntry = (y: number, row: readonly number[], x: readonly number[]): Dyadic =>
-  exactTotal([dyadicOf(y), ...row.map((entry, column) => productOf(dyadicOf(-entry), dyadicOf(x[column] ?? 0)))]);
+/** yᵢ − Σⱼ aᵢⱼ·xⱼ exactly, x already read as dyadics. */
+const exactResidualEntry = (y: number, row: readonly number[], x: readonly Dyadic[]): Dyadic =>
+  exactTotal([dyadicOf(y), ...row.map((entry, column) => productOf(dyadicOf(-entry), x[column] ?? { integer: 0n, power: 0 }))]);
 
-/** The sign of ‖y − A·to‖² − ‖y − A·from‖² worked exactly, for finite values: −1, 0 or 1. */
+/** ‖r‖² after less before for one row: (after − before)·(after + before). */
+function rowChange(y: number, row: readonly number[], from: readonly Dyadic[], to: readonly Dyadic[]): Dyadic {
+  const [after, before] = [exactResidualEntry(y, row, to), exactResidualEntry(y, row, from)];
+  const difference = exactTotal([after, { integer: -before.integer, power: before.power }]);
+  return productOf(difference, exactTotal([after, before]));
+}
+
+/** The sign of ‖y − A·to‖² − ‖y − A·from‖² worked exactly, for finite values: −1, 0 or 1. A row whose entries are 0
+ *  in every column that moves is unchanged, and skipped. */
 export function residualChangeSign(a: readonly (readonly number[])[], y: readonly number[], from: readonly number[], to: readonly number[]): number {
-  const squares = a.flatMap((row, at) => {
-    const [after, before] = [exactResidualEntry(y[at] ?? 0, row, to), exactResidualEntry(y[at] ?? 0, row, from)];
-    return [productOf(after, after), productOf({ integer: -before.integer, power: before.power }, before)];
-  });
-  const { integer } = exactTotal(squares);
+  const moved = to.flatMap((value, column) => (value === from[column] ? [] : [column]));
+  const [fromDyadic, toDyadic] = [from.map(dyadicOf), to.map(dyadicOf)];
+  const changes = a.flatMap((row, at) => (moved.some((column) => (row[column] ?? 0) !== 0) ? [rowChange(y[at] ?? 0, row, fromDyadic, toDyadic)] : []));
+  const { integer } = exactTotal(changes);
   return integer < 0n ? -1 : integer > 0n ? 1 : 0;
 }

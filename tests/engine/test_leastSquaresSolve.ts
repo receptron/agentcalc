@@ -111,6 +111,17 @@ describe("leastSquaresSolution's column shifts", () => {
   });
 });
 
+describe("leastSquaresSolution's refinement", () => {
+  it("recovers many small terms that a reflector's floating-point projection loses beside two large ones", () => {
+    // Aᵀ·A = 3 and Aᵀ·y = 65536 exactly; Qᵀ·y summed in floating point drops every 1/256 · 256.
+    const middle = 65_536;
+    const a = [[1], ...Array.from({ length: middle }, () => [1 / 256]), [1]];
+    const y = [2 ** 52, ...Array.from({ length: middle }, () => 256), -(2 ** 52)];
+    const x = leastSquaresSolution(a, y);
+    assert.ok(Array.isArray(x) && Math.abs((x[0] ?? 0) - 65_536 / 3) < 1e-6, JSON.stringify(x));
+  });
+});
+
 describe("leastSquaresSolution's edges", () => {
   it("answers no x for no columns, and 0 for a zero A or a zero y", () => {
     assert.deepEqual(leastSquaresSolution([[]], [1]), []);

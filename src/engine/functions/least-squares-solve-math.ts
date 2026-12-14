@@ -6,12 +6,13 @@
  * singular values all lie above numpy lstsq's cut-off, max(m, n)·ε of the largest, and otherwise by its SVD with that
  * cut-off; a wide A goes to the SVD directly. Where A is rank deficient the x is the minimum-norm one in the shifted
  * columns' units, one minimiser of several. Refinement on the exact residual, while it lowers the residual, then
- * recovers what rounding of the reflectors or of y lost. Pure.
+ * recovers what rounding of the reflectors or of y lost: for a tall A of full rank through the seminormal equations
+ * with Aᵀ·r worked exactly, since a reflector's floating-point sum can drop many small terms beside large ones. Pure.
  */
 
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
-import { exactResidual } from "./exact-residual-math";
+import { exactDot, exactResidual } from "./exact-residual-math";
 import { lowersResidual } from "./residual-change-math";
 import { qrReduction, qrWithProduct } from "./factorization-math";
 import { transpose } from "./linear-algebra-math";
@@ -34,6 +35,16 @@ function backSubstituted(r: Matrix, c: readonly number[]): number[] {
     x[row] = ((c[row] ?? 0) - known) / (r[row]?.[row] ?? 1);
   });
   return x;
+}
+
+/** y with Rᵀ·y = c for an upper-triangular R whose diagonal has no zero. */
+function forwardSubstituted(r: Matrix, c: readonly number[]): number[] {
+  const y = c.map(() => 0);
+  c.forEach((_, row) => {
+    const known = y.reduce((sum, value, column) => (column < row ? sum + (r[column]?.[row] ?? 0) * value : sum), 0);
+    y[row] = ((c[row] ?? 0) - known) / (r[row]?.[row] ?? 1);
+  });
+  return y;
 }
 
 /** Whether every singular value of R lies above rcond times the largest. R's diagonal alone can sit well above its
@@ -60,11 +71,39 @@ function scaledSolution(a: Matrix, y: readonly number[], rcond: number): number[
   return fullRank(r, rcond) ? backSubstituted(r, qty) : minimumNormSolution(r, qty, rcond);
 }
 
-/** A, how its columns are shifted, and the rank cut-off: what every solve of one system shares. */
+/** A, how its columns are shifted, and the rank cut-off: what every solve of one system shares. For a tall A of full
+ *  rank, also A shifted and its R, for refinement through the seminormal equations. */
 interface ShiftedSystem {
   a: Matrix;
   columnShifts: number[];
   rcond: number;
+  seminormal?: { shiftedA: Matrix; r: Matrix };
+}
+
+/** A's columns shifted into [1, 2) and its R, when A is tall and of full rank; undefined otherwise. */
+function seminormalFactor(a: Matrix, columnShifts: readonly number[], rcond: number): ShiftedSystem["seminormal"] {
+  if (a.length < (a[0]?.length ?? 0)) return undefined;
+  const shiftedA = a.map((row) => row.map((value, column) => timesPowerOfTwo(value, -(columnShifts[column] ?? 0))));
+  const { r } = qrReduction(shiftedA, []);
+  return fullRank(r, rcond) ? { shiftedA, r } : undefined;
+}
+
+/** The correction for a residual from Rᵀ·R·d = Aᵀ·residual, Aᵀ·residual worked exactly (Björck's corrected seminormal
+ *  equations). Q·ᵀ applied to the residual sums each reflector's projection in floating point, which can lose many
+ *  small terms beside a large one; the exact Aᵀ·residual cannot. Undefined without a full-rank R. */
+function seminormalCorrection({ seminormal, columnShifts }: ShiftedSystem, residual: readonly number[]): number[] | undefined {
+  if (seminormal === undefined) return undefined;
+  const { shiftedA, r } = seminormal;
+  const shift = targetShift(residual);
+  const target = residual.map((value) => timesPowerOfTwo(value, -shift));
+  const gradient = columnShifts.map((_, column) =>
+    exactDot(
+      shiftedA.map((row) => row[column] ?? 0),
+      target,
+    ),
+  );
+  const d = backSubstituted(r, forwardSubstituted(r, gradient));
+  return d.map((value, column) => (value === 0 ? 0 : timesPowerOfTwo(value, shift - (columnShifts[column] ?? 0))));
 }
 
 /** The exact residual y − A·x of the system as the caller states it, for a candidate x. */
@@ -97,14 +136,19 @@ interface Refinement {
   settled: boolean;
 }
 
-/** One step: x moved by the solution for its exact residual, kept only when that lowers the residual by more than
- *  rounding, judged on the exact change so that a gain hidden under a large unrelated residual still counts. */
+/** x moved by `correction`, when that lowers the residual by more than rounding, judged on the exact change so that a
+ *  gain hidden under a large unrelated residual still counts; undefined otherwise. */
+function corrected(system: ShiftedSystem, step: Refinement, correction: number[] | SpreadsheetError | undefined): number[] | undefined {
+  if (!Array.isArray(correction)) return undefined;
+  const x = step.x.map((value, column) => value + (correction[column] ?? 0));
+  return lowersResidual(system.a, step.residual, step.x, x) ? x : undefined;
+}
+
+/** One step: x moved by a solution for its exact residual, from the seminormal equations first, else from the QR. */
 function refinedOnce(system: ShiftedSystem, residualOf: ResidualOf, step: Refinement): Refinement {
   if (step.settled || step.residual.every((value) => value === 0)) return { ...step, settled: true };
-  const correction = shiftedSolve(system, step.residual);
-  if (!Array.isArray(correction)) return { ...step, settled: true };
-  const x = step.x.map((value, column) => value + (correction[column] ?? 0));
-  return lowersResidual(system.a, step.residual, step.x, x) ? { x, residual: residualOf(x), settled: false } : { ...step, settled: true };
+  const x = corrected(system, step, seminormalCorrection(system, step.residual)) ?? corrected(system, step, shiftedSolve(system, step.residual));
+  return x === undefined ? { ...step, settled: true } : { x, residual: residualOf(x), settled: false };
 }
 
 /** The least-squares x for A (one row per observation) and y, one entry per column of A. `residualOf` gives the exact
@@ -112,11 +156,9 @@ function refinedOnce(system: ShiftedSystem, residualOf: ResidualOf, step: Refine
 export function leastSquaresSolution(a: Matrix, y: readonly number[], residualOf: ResidualOf = (x) => exactResidual(a, y, x)): number[] | SpreadsheetError {
   const width = a[0]?.length ?? 0;
   if (width === 0) return [];
-  const system = {
-    a,
-    columnShifts: Array.from({ length: width }, (_, column) => scaleExponent(a.map((row) => row[column] ?? 0))),
-    rcond: Math.max(a.length, width) * Number.EPSILON,
-  };
+  const columnShifts = Array.from({ length: width }, (_, column) => scaleExponent(a.map((row) => row[column] ?? 0)));
+  const rcond = Math.max(a.length, width) * Number.EPSILON;
+  const system = { a, columnShifts, rcond, seminormal: seminormalFactor(a, columnShifts, rcond) };
   const first = shiftedSolve(system, y);
   if (!Array.isArray(first)) return first;
   const steps = Array.from({ length: REFINEMENT_STEPS });

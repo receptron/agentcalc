@@ -447,6 +447,17 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     assert.deepEqual(cornered.x, [...optimum, 0]);
   });
 
+  it("frees a bound whose gradient is far past rounding, however many zero rows the system has", () => {
+    const zeros = 99_998;
+    const a = [[1, 0], [1, -2], ...Array.from({ length: zeros }, () => [0, 0])];
+    const b = [1 - 2 ** 35, 1 + 2 ** 35, ...Array.from({ length: zeros }, () => 0)];
+    const fit = boundedLeastSquares(a, b, [0, 0], [Infinity, Infinity]);
+    assert.ok(!isSpreadsheetErrorValue(fit));
+    // The exact optimum is [1, 0]; b's entries near 2^35 put rounding of the residual at about 1e-5.
+    const backwardErrorAllowance = 3e-5;
+    assert.ok(Math.abs((fit.x[0] ?? 0) - 1) < backwardErrorAllowance && fit.x[1] === 0, JSON.stringify(fit.x));
+  });
+
   it("answers #NUM!, not an unfinished x, on an input built as a worst case for the search", () => {
     // The system above with its columns in units of 32^k: scipy's bvls stops unconverged on it.
     const d = [1, 2, 2, 8, 8, 32, 32, 128, 128, 512, 512];

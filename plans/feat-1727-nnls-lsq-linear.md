@@ -32,11 +32,14 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
       above the cut-off;
     - refinement solves again for the exact residual while the step lowers it by more than rounding, which recovers what the reflectors'
       rounding or the target's lost. The bounded solver hands it the residual of the whole system, b − A·x with the
-      held variables in, since the target it passes, b − A·x_held, is itself rounded.
+      held variables in, since the target it passes, b − A·x_held, is itself rounded. For a tall A of full rank each
+      step first solves Rᵀ·R·d = Aᵀ·r with Aᵀ·r worked exactly (Björck's corrected seminormal equations): applying the
+      reflectors to r sums in floating point and can drop many small terms beside two large ones that cancel.
   - When that solution lies in the box, take it as it is; otherwise step to the nearest bound and fix each variable
     that meets it exactly on it. Neither a share that rounds to 1 nor x + (z − x) can be trusted to land on z.
-  - Stop when no bound's gradient points in, past a bound on its rounding error, 2·max(m, n)·ε·Σᵢ |aᵢⱼ·rᵢ| (the
-    residual is rounded once, so this is all the rounding there is). Each gradient entry is an exact dot product with
+  - Stop when no bound's gradient points in, past a bound on its rounding error, ε·Σᵢ |aᵢⱼ·rᵢ| (the
+    dot product is exact and rounded once, and each residual entry is rounded once, so this is all the rounding there
+    is; it does not grow with the number of rows, so zero rows cannot hide a gradient). Each gradient entry is an exact dot product with
     its column shifted by a power of two into [1, 2); the residual is not shifted, so a small entry beside a large one
     keeps its gradient.
   - The search's budget counts moves, not candidates: a variable set aside costs none, and at most one per variable
