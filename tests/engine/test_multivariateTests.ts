@@ -301,6 +301,18 @@ describe("sums that the order of the rows does not round", () => {
     assert.equal(compensatedSum([1e16, 1, -1e16]), 1);
     assert.equal(compensatedSum([]), 0);
   });
+  it("gives Box's M near 0 over many identical groups with nearly dependent columns", () => {
+    const step = (1 - 2 ** -10) * 2 ** -15;
+    const group = [
+      [0, 0],
+      [1, 1 + step],
+      [-1, -1 - step],
+      [1, 1 - step],
+      [-1, -1 + step],
+    ];
+    const box = boxM(Array.from({ length: PERMUTED_PAIRS }, () => group));
+    assert.ok(!isSpreadsheetErrorValue(box) && box.chisq < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
+  });
   it("gives Box's M near 0 for one sample in two row orders", () => {
     const pairs = (rows: number[][]): number[][] => Array.from({ length: PERMUTED_PAIRS }, () => rows).flat();
     const [wide, narrow] = [

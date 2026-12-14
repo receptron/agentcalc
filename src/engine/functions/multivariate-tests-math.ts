@@ -7,7 +7,16 @@
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { chiSquareUpper, fUpper } from "./distribution-families-math";
 import { multiply, type Matrix } from "./matrix-math";
-import { columnMeans, columnScales, definite, powerOfTwoScale, rescaledColumns, sampleCovariance, translated } from "./multivariate-sample-math";
+import {
+  columnMeans,
+  columnScales,
+  compensatedSum,
+  definite,
+  powerOfTwoScale,
+  rescaledColumns,
+  sampleCovariance,
+  translated,
+} from "./multivariate-sample-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -126,7 +135,7 @@ function pooledCovariance(covariances: readonly ScaledCovariance[], sizes: reado
     return (((sizes[at] ?? 0) - 1) / (total - sizes.length)) * ((own[i] ?? 1) / (scales[i] ?? 1)) * ((own[j] ?? 1) / (scales[j] ?? 1));
   };
   const matrix = scales.map((_row, i) =>
-    scales.map((_col, j) => covariances.reduce((sum, covariance, at) => sum + weight(at, i, j) * (covariance.matrix[i]?.[j] ?? 0), 0)),
+    scales.map((_col, j) => compensatedSum(covariances.map((covariance, at) => weight(at, i, j) * (covariance.matrix[i]?.[j] ?? 0)))),
   );
   return { matrix, scales };
 }
@@ -145,10 +154,7 @@ export function boxM(groups: readonly number[][][]): Read<ChiSquareTest> {
   const logs = read.filter((value): value is number => typeof value === "number");
   const [pooledLog = 0, ...groupLogs] = logs;
   // ln M is at most 0 (ln det is concave and the pooled covariance a weighted mean); only rounding lifts it.
-  const logM = Math.min(
-    0,
-    groupLogs.reduce((sum, logDet, at) => sum + (((sizes[at] ?? 0) - 1) / 2) * (logDet - pooledLog), 0),
-  );
+  const logM = Math.min(0, compensatedSum(groupLogs.map((logDet, at) => (((sizes[at] ?? 0) - 1) / 2) * (logDet - pooledLog))));
   const chisq = -2 * (1 - boxCorrection(sizes, p)) * logM;
   const df = (p * (p + 1) * (groups.length - 1)) / 2;
   return { chisq, df, pvalue: chiSquareUpper(chisq, df) };
