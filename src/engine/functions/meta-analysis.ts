@@ -4,11 +4,11 @@
  * value–weight pair; the rules live in meta-analysis-math.ts and meta-pooling-math.ts.
  */
 
-import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import type { CellArray } from "../types";
+import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { META_METHODS, metaAnalysis, pairingError, studiesOf } from "./meta-analysis-math";
 import { weightedTable } from "./sheets-statistics";
+import { firstError } from "./sheets-statistics-math";
 import { cellGrid, isLeftOut } from "./table-args";
 import { wordArg } from "./wordArg";
 
@@ -17,16 +17,13 @@ const VARIANCES_INDEX = 1;
 const METHOD_INDEX = 2;
 const LABELS_INDEX = 3;
 
-/** A table argument, a scalar that fails read as a one-cell table holding its error. */
-function tableAt(args: string[], context: FunctionContext, index: number): CellArray {
-  const read = weightedTable(args, context, index);
-  return isSpreadsheetErrorValue(read) ? [[read.code]] : read;
-}
-
-/** (effects, variances, [method], [labels]): read in that order, the first error the answer. */
+/** (effects, variances, [method], [labels]): read in that order, the first error the answer: a variance
+ *  scalar that fails answers after an error cell in effects. */
 const metaAnalysisHandler: FunctionHandler = (args, context) => {
-  const effects = tableAt(args, context, EFFECTS_INDEX);
-  const variances = tableAt(args, context, VARIANCES_INDEX);
+  const effects = weightedTable(args, context, EFFECTS_INDEX);
+  if (isSpreadsheetErrorValue(effects)) return effects;
+  const variances = weightedTable(args, context, VARIANCES_INDEX);
+  if (isSpreadsheetErrorValue(variances)) return firstError(effects.flat()) ?? variances;
   const pairing = pairingError(effects, variances);
   if (pairing !== null) return pairing;
   const method = wordArg(args, context, METHOD_INDEX, META_METHODS, "dl");

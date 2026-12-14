@@ -139,7 +139,8 @@ describe("META.ANALYSIS arguments", () => {
   it('takes "dl" by default, a method in any case, and an empty method before labels', () => {
     const dl = spill("=META.ANALYSIS(A1:A5,B1:B5)");
     assert.deepEqual(spill('=META.ANALYSIS(A1:A5,B1:B5,"DL")'), dl);
-    assert.notDeepEqual(spill('=META.ANALYSIS(A1:A5,B1:B5,"Pm")'), dl);
+    assert.deepEqual(spill('=META.ANALYSIS(A1:A5,B1:B5,"Pm")'), spill('=META.ANALYSIS(A1:A5,B1:B5,"pm")'));
+    assert.notDeepEqual(spill('=META.ANALYSIS(A1:A5,B1:B5,"pm")'), dl);
     const labelled = spill("=META.ANALYSIS(A1:A5,B1:B5,,C1:C5)");
     assert.deepEqual(
       labelled.slice(1, 6).map((row) => row[0]),
@@ -490,6 +491,22 @@ describe("META.ANALYSIS's argument order, blank labels and size", () => {
     // A scalar that fails answers in its place, after an error cell in an earlier table.
     assert.equal(answer("=META.ANALYSIS(A1:A1,1/0)", [["=NA()"], [1], ["x"]]), NA_ERROR.code);
     assert.equal(answer("=META.ANALYSIS(A1:A1,1/0)", [[1], [1], ["x"]]), DIV_ZERO_ERROR.code);
+    assert.equal(
+      answer("=META.ANALYSIS(A1:A2,1/0)", [
+        [1, "=NA()"],
+        [1, 1],
+        ["x", "y"],
+      ]),
+      NA_ERROR.code,
+    );
+    assert.equal(
+      answer("=META.ANALYSIS(NA(),B1:B2)", [
+        [1, 2],
+        [1, 1],
+        ["x", "y"],
+      ]),
+      NA_ERROR.code,
+    );
     assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad",C1:C5)', [EFFECTS, VARIANCES, ["=NA()", ...LABELS.slice(1)]]), VALUE_ERROR.code);
   });
 
