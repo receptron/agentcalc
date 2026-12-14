@@ -325,6 +325,24 @@ describe("sums that the order of the rows does not round", () => {
     const box = boxM([sample(PERMUTED_PAIRS / 2), sample(PERMUTED_PAIRS)]);
     assert.ok(!isSpreadsheetErrorValue(box) && box.chisq < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
   });
+});
+
+describe("Box's pooled covariance at the limits of rounding", () => {
+  it("gives Box's M near 0 for three identical groups", () => {
+    const step = 2049 * 2 ** -24;
+    const block = [
+      ...Array.from({ length: 3 }, () => [
+        [2, 2],
+        [-2, -2],
+      ]).flat(),
+      [0, step],
+      [0, -step],
+      ...Array.from({ length: 8 }, () => [0, 0]),
+    ];
+    const group = [[0, 0], ...Array.from({ length: PERMUTED_PAIRS / 8 }, () => block).flat()];
+    const box = boxM([group, group, group]);
+    assert.ok(!isSpreadsheetErrorValue(box) && box.chisq < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
+  });
   it("gives Box's M near 0 for one sample in two row orders", () => {
     const pairs = (rows: number[][]): number[][] => Array.from({ length: PERMUTED_PAIRS }, () => rows).flat();
     const [wide, narrow] = [
