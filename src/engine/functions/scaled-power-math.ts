@@ -86,8 +86,15 @@ export function scaledPowOfScaled(base: ScaledNumber, power: DoubleDouble): Scal
 
 /** 1/Γ(b.hi + b.lo) for an argument carried as a pair, the low part by its first-order factor 1 − b.lo·ψ(b.hi). */
 export function scaledReciprocalGammaOfPair(b: DoubleDouble): ScaledNumber {
+  if (b.lo !== 0 && isNonPositiveInteger(b.hi)) return reciprocalGammaBesidePole(-b.hi, b.lo);
   const plain = scaledReciprocalGamma(b.hi);
   return b.lo === 0 ? plain : scaledProduct(plain, { mantissa: 1 - b.lo * digamma(b.hi), exponent: 0 });
+}
+
+/** 1/Γ(−n + ε) to first order in ε: (−1)^n·n!·ε, from the residue of Γ at −n (DLMF 5.2.1). */
+function reciprocalGammaBesidePole(n: number, offset: number): ScaledNumber {
+  const sign = n % 2 === 0 ? 1 : -1;
+  return scaledProduct(scaledGammaPositive(n + 1), { mantissa: sign * offset, exponent: 0 });
 }
 
 /** 1/Γ(b) over the real line: 0 at a pole, and by reflection 1/Γ(b) = sin(πb)·Γ(1 − b)/π below 0. */

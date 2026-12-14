@@ -58,6 +58,14 @@ describe(`scaled powers and 1/Γ (seed ${SEED})`, () => {
     assert.deepEqual(scaledReciprocalGammaOfPair(ddOf(4.5)), scaledReciprocalGamma(4.5));
     const shifted = plainValue(scaledPowOfPair(10, { hi: 2, lo: 1e-12 }));
     assert.ok(relativeError(shifted, 100 * (1 + 1e-12 * Math.LN10)) < 1e-15);
+    // Beside a pole −n, 1/Γ(−n + ε) = (−1)^n·n!·ε to first order (mpmath: rgamma(-1 + 1e-17) = -1.0e-17).
+    [
+      [0, 1e-17, 1e-17],
+      [-1, 1e-17, -1e-17],
+      [-4, -3e-16, -24 * 3e-16],
+    ].forEach(([hi = 0, lo = 0, expected = 0]) => {
+      assert.ok(relativeError(plainValue(scaledReciprocalGammaOfPair({ hi, lo })), expected) < 1e-13, `${hi} + ${lo}`);
+    });
   });
 
   it("scaledPowOfScaled raises a base held on its own exponent, the plain power where that is in range", () => {
