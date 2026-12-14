@@ -7,7 +7,8 @@ import { normalised, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 /** Σ of non-negative terms in order, added as plain numbers until an addition would pass the largest number; that
  *  sum and the rest are then carried on an exponent. So a finite sum is the plain sum (exponent 0), to the last digit
- *  of the sum scikit-learn takes, and an overflowing one rounds as the same terms halved enough to fit would. */
+ *  of the sum scikit-learn takes, and an overflowing one is the exact sum rounded at each addition, as the same terms
+ *  halved would be where halving keeps them exact (a halved subnormal term rounds first, so it can differ). */
 export const scaledSum = (terms: readonly number[]): ScaledNumber =>
   terms.reduce<ScaledNumber>((sum, term) => scaledAdd(sum, { mantissa: term, exponent: 0 }), { mantissa: 0, exponent: 0 });
 
