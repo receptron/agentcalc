@@ -132,6 +132,11 @@ describe("errors and edges of the table", () => {
       assert.equal(spill(`=DUNNETT.TEST(${ranges})`, lone)[0]?.[0], "#VALUE!", `${count} ranges`);
       assert.equal(spill(`=DUNNETT.TEST(${ranges},"greater")`, lone)[0]?.[0], "#VALUE!", `${count} ranges, greater`);
     });
+    const withError = [[1, "=NA()", 3]];
+    [13, 257].forEach((count) => {
+      const ranges = Array.from({ length: count }, () => "A1:A3").join(",");
+      assert.equal(spill(`=DUNNETT.TEST(${ranges})`, withError)[0]?.[0], "#VALUE!", `${count} ranges holding #N/A`);
+    });
     [13, 14].forEach((count) => {
       const many = groupsOfCount(count);
       assert.equal(spill(`=DUNNETT.TEST(${rangesOf(many)})`, many)[0]?.[0], "#VALUE!", `${count} groups`);
@@ -220,6 +225,12 @@ describe("numerical edges, narrow and extreme", () => {
     // mpmath at 30 digits: 1 − P(T₁ ≤ t, T₂ ≤ t) on one degree of freedom, t ≈ −1e6.
     const table = tableOf([[-1, 1], [-1732050.8075688772], [0]], "greater");
     assert.ok(isClose(numberAt(table, 1, PVAL), 0.9999998654664123, 1e-12));
+  });
+
+  it("answers a finite p where c·s passes the largest number: mpmath's √(2/π)·E[max(X₁, X₂)⁺]/t on one degree of freedom", () => {
+    // S = |Z| on one degree of freedom, flat where s ≈ u/t; mpmath at 30 digits gives 4.348193908027913666e-308.
+    const p = numberAt(tableOf([[-1, 1], [2e307], [0]], "greater"), 1, PVAL);
+    assert.ok(isClose(p, 4.348193908027914e-308, 1e-9), String(p));
   });
 
   it("answers p 1, not NaN, where c·s passes the most negative number", () => {

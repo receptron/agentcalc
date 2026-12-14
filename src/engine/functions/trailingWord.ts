@@ -17,6 +17,12 @@ const MIN_GROUPS = 2;
 const namesWord = (args: string[], context: FunctionContext, at: number): boolean =>
   isLeftOut(args, at) || isSingleValueMatching(args, context, at, (value) => typeof value === "string" || isSpreadsheetErrorValue(value));
 
+/** Whether the last argument is the word: past the second, and naming one. Only that argument is read. */
+const lastNamesWord = (args: string[], context: FunctionContext): boolean => args.length - 1 >= MIN_GROUPS && namesWord(args, context, args.length - 1);
+
+/** How many groups (range1, range2, …, [word]) passes, decided before any range is read. */
+export const groupCountBeforeWord = (args: string[], context: FunctionContext): number => args.length - (lastNamesWord(args, context) ? 1 : 0);
+
 /** (range1, range2, …, [word]): the word is a last argument past the second that names one, read
  *  among `words` in any case (#VALUE! otherwise), `fallback` when there is none; the ranges are read
  *  first, numbers only, and the first error cell among them is the answer. */
@@ -24,7 +30,7 @@ export const overGroupsWithWord =
   <T extends string>(words: readonly T[], fallback: T, rule: (groups: number[][], word: T) => FormulaValue): FunctionHandler =>
   (args, context) => {
     const last = args.length - 1;
-    const named = last >= MIN_GROUPS && namesWord(args, context, last);
+    const named = lastNamesWord(args, context);
     const ranges = readRanges(args, context, named ? last : args.length);
     if (!Array.isArray(ranges)) return ranges;
     const word = named ? wordArg(args, context, last, words, fallback) : fallback;

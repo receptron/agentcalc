@@ -47,7 +47,9 @@ A header, then one row per treatment, numbered from 2 (the control is group 1):
     whose mean equals the control's makes the table `#DIV/0!`, where scipy answers nan;
   - an unknown alternative `#VALUE!`; an error among the values is the answer.
 - The handler refuses more than 12 groups (`#VALUE!`): each p and each root step is a double integral.
-  There is no maxArgs, so every count of groups past twelve reaches the handler.
+  There is no maxArgs, so every count of groups past twelve reaches the handler, which counts the groups
+  (trailingWord's groupCountBeforeWord, reading only the last argument) before reading any range: neither
+  a large range nor an error cell in one comes before the #VALUE!.
 - An interval end is diff + direction·c·se formed exactly (diff exact, c the double it is, se an integer root
   64 binary digits finer than a unit) and rounded once; `#NUM!` only when the end, or diff, is itself past
   the largest number.
@@ -77,7 +79,8 @@ within scipy's own accuracy, and the fixture holds the deterministic values, com
 - Numerical edges: very unequal groups with a far-out tail (checked against the Student bounds, no
   absolute floor; the fixture's p values, from the generator's own quadrature, are compared with no
   absolute floor either); the orthant probability at statistics of 0 with a very narrow step in W; a large
-  negative one-sided bound against mpmath's bivariate probability; c·S overflowing; interval ends whose
+  negative one-sided bound against mpmath's bivariate probability; c·S overflowing, both ways (the
+  positive one against mpmath's √(2/π)·E[max(X₁, X₂)⁺]/t on one degree of freedom); interval ends whose
   parts overflow or are subnormal, beside a normal diff or not.
 - One treatment against scipy's t.sf and t.ppf values, written in the test.
 
