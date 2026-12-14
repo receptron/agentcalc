@@ -14,8 +14,10 @@ export function scaledSum(terms: readonly number[]): ScaledNumber {
   return { mantissa: terms.reduce((sum, term) => sum + timesPowerOfTwo(term, -exponent), 0), exponent };
 }
 
-/** left + right, on the larger of their exponents. */
+/** left + right, on the larger of their exponents; a zero sum adds nothing, its exponent carrying no scale. */
 export function scaledAdd(left: ScaledNumber, right: ScaledNumber): ScaledNumber {
+  if (left.mantissa === 0) return right;
+  if (right.mantissa === 0) return left;
   const exponent = Math.max(left.exponent, right.exponent);
   const onExponent = ({ mantissa, exponent: own }: ScaledNumber): number => timesPowerOfTwo(mantissa, own - exponent);
   return { mantissa: onExponent(left) + onExponent(right), exponent };
