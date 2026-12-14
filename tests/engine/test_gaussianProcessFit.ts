@@ -111,12 +111,21 @@ const AT_BOUND_PREDICTION = [0.5987492669889057, 0.002864142857100235];
 // gtol stays at the start.
 const STEEP = { lengthScale: 9.999999999999997e-6, likelihood: -19997.692685122234 };
 const FLAT_START = { noise: 1, likelihood: -6.675406265664787 };
+// scikit-learn 1.10.0 (measured): the first step throws the amplitude to its upper bound, and the next step from
+// there must be lengthened, as scipy's line search lengthens it, to come back to 1.
+const LONG_WAY_BACK = { amplitude: 1.0000045548908232, likelihood: -2.83788079306286 };
 
 describe("GPR fitting at its edges", () => {
   it("follows the analytic gradient where differences of the likelihood would see none, as scikit-learn", () => {
     const byName = parametersOf(exactSpill('=GPR({0;0.0000001}, {0;1}, {0}, "rbf", 0, "parameters", , 1)', [], 4, 2));
     expectRelative([[byName.get("length_scale") ?? ""]], [[STEEP.lengthScale]], FITTED_TOLERANCE, "length scale");
     expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[STEEP.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
+  });
+
+  it("lengthens a step that leaves the slope steep, coming back from a bound as scikit-learn", () => {
+    const byName = parametersOf(exactSpill('=GPR({0;0.00005}, {0;1}, {0}, "rbf", 0, "parameters")', [], 4, 2));
+    expectRelative([[byName.get("amplitude") ?? ""]], [[LONG_WAY_BACK.amplitude]], FITTED_TOLERANCE, "amplitude");
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[LONG_WAY_BACK.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
   });
 
   it("stays at the start where scipy's projected-gradient test already holds there, as scikit-learn", () => {

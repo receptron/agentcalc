@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { projectedBfgs, type ValueAndGradient } from "../../src/engine/functions/projected-bfgs-math.ts";
+import { bfgsUpdated, projectedBfgs, type ValueAndGradient } from "../../src/engine/functions/projected-bfgs-math.ts";
 import { forTrials } from "./seededRandom.ts";
 
 // scipy's gtol bounds the projected gradient where the search stops; a quadratic with curvature 2a is then within
@@ -18,6 +18,9 @@ const diagonalQuadratic =
     value: x.reduce((sum, value, i) => sum + (weights[i] ?? 0) * (value - (centre[i] ?? 0)) ** 2, 0),
     gradient: x.map((value, i) => 2 * (weights[i] ?? 0) * (value - (centre[i] ?? 0))),
   });
+
+const nearMatrix = (actual: readonly (readonly number[])[], expected: readonly (readonly number[])[], label: string): void =>
+  expected.forEach((row, i) => near(actual[i] ?? [], row, `${label} row ${i}`));
 
 const near = (actual: readonly number[], expected: readonly number[], label: string): void =>
   expected.forEach((value, i) => assert.ok(Math.abs((actual[i] ?? Number.NaN) - value) <= POINT_TOLERANCE, `${label} [${i}]: ${actual[i]} vs ${value}`));
@@ -49,7 +52,9 @@ describe("projected BFGS on small problems", () => {
     const failed = (): ValueAndGradient => ({ value: Infinity, gradient: [0, 0] });
     assert.deepEqual(projectedBfgs(failed, [3, 4], WIDE), { x: [3, 4], value: Infinity, settled: true });
   });
+});
 
+describe("projected BFGS's steps and updates", () => {
   it("never accepts a step that projection turns uphill", () => {
     const f = (x: number[]): ValueAndGradient => {
       const [a = 0, b = 0] = x;
@@ -61,18 +66,35 @@ describe("projected BFGS on small problems", () => {
     assert.equal(answer.value, f(answer.x).value);
   });
 
-  it("scales the first update actually made, after one skipped for want of curvature", () => {
-    const tried: number[][] = [];
-    const f = (x: number[]): ValueAndGradient => {
-      const [a = 0, b = 0] = x;
-      tried.push([a, b]);
-      const [value, slope] = b <= 1 ? [-b - b * b, -1 - 2 * b] : [-2 - 3 * (b - 1) + (b - 1) ** 2, -3 + 2 * (b - 1)];
-      return { value: -a + value, gradient: [-1, slope] };
+  it("skips an update without curvature, matrix and flag alike, and scales the first one made by s·y / y·y", () => {
+    const start = {
+      inverse: [
+        [1, 0],
+        [0, 1],
+      ],
+      learned: false,
     };
-    projectedBfgs(f, [0, 0], WIDE);
-    const after = tried.findIndex(([a, b]) => a === 2 && b === 4) + 1;
-    assert.ok(after > 0, JSON.stringify(tried.slice(0, 4)));
-    assert.ok(Math.abs((tried[after]?.[0] ?? 0) - (2 + 1 / 9)) <= POINT_TOLERANCE, JSON.stringify(tried[after]));
+    const skipped = bfgsUpdated(start, [1, 1], [0, -2], [-1, -1]);
+    assert.deepEqual(skipped, start);
+    const made = bfgsUpdated(skipped, [1, 3], [0, 6], [-1, -3]);
+    assert.equal(made.learned, true);
+    // By hand: from 0.5·I (s·y 18 over y·y 36) the BFGS formula gives [[11/18, 1/6], [1/6, 1/2]]; from I, unscaled, its corner is 7/6.
+    nearMatrix(
+      made.inverse,
+      [
+        [11 / 18, 1 / 6],
+        [1 / 6, 1 / 2],
+      ],
+      "scaled",
+    );
+    nearMatrix(
+      bfgsUpdated({ inverse: start.inverse, learned: true }, [1, 3], [0, 6], [-1, -3]).inverse,
+      [
+        [7 / 6, 1 / 6],
+        [1 / 6, 1 / 2],
+      ],
+      "unscaled",
+    );
   });
 
   it("clamps the start into the box, and counts a slope pushing out of a bound it sits at as no slope", () => {
