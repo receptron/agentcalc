@@ -102,6 +102,12 @@ function checkWavelet(each: TimeFrequencyCase): void {
       [array],
     ),
   );
+  arrays.forEach((array, c) =>
+    assert.ok(
+      answer.slice(array.length).every((row) => (row[c] ?? "") === ""),
+      `padding below column ${c}`,
+    ),
+  );
   assert.ok(answer.every((row) => row.slice(arrays.length).every((cell) => cell === "")));
 }
 
