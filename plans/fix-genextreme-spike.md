@@ -23,20 +23,20 @@ peak at a small scale is genuine. The same exception applies to t. Found in
 review: genextreme `[0, 1]` with loc −1e-8 and t `[0, 1]` with loc −1e-9, both strict maxima in scipy.
 
 Review round 3 showed the scale filter alone cannot be made exact (a close pair elsewhere shrinks its gap; restoring
-units can round a held loc onto a value). So the final say is a check on each climb's fit (`isStrictPeak`): it must be
-a strict local maximum of the likelihood. The gradient and Hessian are taken by central differences in local coordinates
-(a share of each shape, at least a unit; loc in scales; log scale), measured from the held loc or the value nearest loc
-so the small moves are exact; the Hessian must be negative definite and the Newton step to the exact peak short
-(`PEAK_REACH`). The spike, where the scale shrinks onto a value, has no such point; a genuine peak beside it does. The
-check runs inside the search on every start's climb, so the best climb that passes is answered, and #NUM! only when
-none does.
+units can round a held loc onto a value). So a climb whose scale has collapsed, below a millionth of the data's
+interquartile range (of the range where half or more of the values tie: `isCollapsedScale`), must also pass a check
+(`isStrictPeak`): it must be a strict local maximum of the likelihood. The gradient and Hessian are taken by central
+differences in local coordinates (a share of each shape, at least a unit; loc in scales; log scale), measured from the
+held loc or the value nearest loc; the Hessian must be negative definite and the Newton step to the exact peak short
+(`PEAK_REACH`). The spike, where the scale shrinks onto a value, has no such point. The check runs inside the search on
+every start's climb, so the best climb that passes is answered, and #NUM! only when none does.
 
-Two things keep the differences honest (review rounds 7 and 8). A free loc is checked as the search left it, before
-units are restored, since far from zero restoring rounds it to that magnitude's steps and moves the peak. And where
-genextreme's support ends within a scale of a value, the check also tries coordinates that move that end, by the log of
-its gap to the value, instead of loc (or, with loc held, instead of the scale), since plain differences cross it. A rule
-that left out directions the loglik is flat along was tried and dropped: it let a collapsed t saddle through, whose
-scale alone barely moves the loglik while df and scale together raise it.
+Rounds 7 to 9 ran the check on every climb, and each round found genuine peaks it rejected: genextreme near its
+support end (free and held), a shape near 0, data far from zero, t at large df. Charts, widths and Newton steps fixed
+each and the next round found another, because differences at a fixed width cannot resolve every peak. The collapsed
+scale is what tells the spike apart: on every sample of the review, the spikes' scales are at most about 1e-10 of the
+interquartile range and the genuine peaks' at least about 1e-3, so the check runs only below 1e-6 and every other fit
+is main's. Where no climb about a held loc converges, the held loc is searched as main searches it.
 
 Rounds 4 to 6 used a different check first: moves of the scale and of loc toward nearby values that must not raise the
 loglik. Each round found a move it did not try, and the last found a strict maximum it rejected (t on

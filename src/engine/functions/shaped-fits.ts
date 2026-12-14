@@ -97,76 +97,44 @@ const PEAK_STEP = 1e-4;
 /** A fit within this Newton step of the exact peak, in the same coordinates, is the climb's peak, its tolerance left. */
 const PEAK_REACH = 1e-3;
 
+/** A spike's climb runs the scale down to a numerical floor, many orders of magnitude below the data's spread, while a
+ *  genuine peak's scale is within a few orders of it. Only a fit below this share of the spread must pass the
+ *  strict-peak check, which is fallible at the edges of what differences can resolve. */
+const COLLAPSE_SHARE = 1e-6;
+
+/** Whether a fit's scale is the spike's: below `COLLAPSE_SHARE` of the interquartile range, or of the range where
+ *  half or more of the values tie. */
+export function isCollapsedScale(scale: number, values: number[]): boolean {
+  const [low, high] = [LOWER_QUARTILE, UPPER_QUARTILE].map((k) => percentileInclusive(values, k));
+  const quartileRange = typeof low === "number" && typeof high === "number" ? high - low : 0;
+  const spread = quartileRange > 0 ? quartileRange : largest(values) - smallest(values);
+  return scale < COLLAPSE_SHARE * spread;
+}
+
 /** The value nearest loc: the origin the check measures from, so its small moves are not lost to rounding against a
  *  large loc. */
 const nearestValue = (loc: number, values: number[]): number => values.reduce((best, x) => (Math.abs(x - loc) < Math.abs(best - loc) ? x : best), Infinity);
-
-/** Local coordinates about a fit: u ↦ the parameters there, u = 0 the fit itself. */
-type Chart = (u: number[]) => FamilyParameters;
 
 /** A shape this close to 0 is stepped as if it were this size: shapes are unitless, and near 0 a share of the shape
  *  would be too small a move to change the loglik past its rounding. */
 const SHAPE_FLOOR = 1;
 
-const steppedShape = (shape: number, u: number): number => shape + u * Math.max(Math.abs(shape), SHAPE_FLOOR);
-
-/** A share of each shape, loc in scales unless held, log scale. */
-function plainChart(peak: FamilyParameters, locHeld: boolean): Chart {
-  const count = peak.shapes.length;
-  return (u) => ({
-    shapes: peak.shapes.map((shape, k) => steppedShape(shape, u[k] ?? 0)),
-    loc: peak.loc + (locHeld ? 0 : (u[count] ?? 0) * peak.scale),
-    scale: peak.scale * Math.exp(u.at(-1) ?? 0),
-  });
-}
-
-/** genextreme's support ends at loc + scale/c. Where that end lies within a scale of the nearest value, the plain
- *  coordinates' differences cross it or are swamped by it; these move the end, by the log of its gap to that value,
- *  instead of loc (free) or of the scale (held loc, the scale then following from the end). None for an end farther out. */
-function supportEndChart(family: FitFamily, peak: FamilyParameters, shifted: number[], locHeld: boolean): Chart | null {
-  const [c = 0] = peak.shapes;
-  if (family !== "genextreme" || c === 0) return null;
-  const nearest = c < 0 ? smallest(shifted) : largest(shifted);
-  const gap = Math.abs(nearest - (peak.loc + peak.scale / c));
-  if (!(gap > 0 && gap < peak.scale)) return null;
-  const endAt = (u: number) => nearest + Math.sign(c) * gap * Math.exp(u);
-  if (locHeld) {
-    return (u) => {
-      const shape = steppedShape(c, u[0] ?? 0);
-      return { shapes: [shape], loc: peak.loc, scale: shape * (endAt(u[1] ?? 0) - peak.loc) };
-    };
-  }
-  return (u) => {
-    const shape = steppedShape(c, u[0] ?? 0);
-    const scale = peak.scale * Math.exp(u[2] ?? 0);
-    return { shapes: [shape], loc: endAt(u[1] ?? 0) - scale / shape, scale };
-  };
-}
-
-/** Whether `peak`, with loc measured from the origin the values `shifted` are measured from, is a strict local maximum
- *  of the likelihood: in one of the charts its Hessian is negative definite and the Newton step
- *  to the exact peak short. The spike as the scale shrinks onto a value has no such point, while a genuine peak beside
- *  it does. */
-function isStrictPeakAbout(family: FitFamily, peak: FamilyParameters, shifted: number[], locHeld: boolean): boolean {
-  const size = peak.shapes.length + (locHeld ? 1 : 2);
-  const charts = [plainChart(peak, locHeld), supportEndChart(family, peak, shifted, locHeld)].filter((chart) => chart !== null);
-  return charts.some((chart) => {
-    const loglik = (u: number[]) => numpySum(shifted.map((x) => logDensity(family, chart(u), x)));
-    const step = stepToMaximum(centralDerivatives(loglik, size, PEAK_STEP));
-    return step !== null && step.every((length) => Math.abs(length) < PEAK_REACH);
-  });
-}
-
-/** Whether `peak`, in the data's own units, is a strict local maximum of the likelihood, measured from the held loc or
- *  the value nearest loc. */
+/** Whether `peak`, in the data's own units, is a strict local maximum of the likelihood: its Hessian, by central
+ *  differences in local coordinates (a share of each shape, loc in scales unless held, log scale), negative definite
+ *  and the Newton step to the exact peak short. Measured from the held loc or the value nearest loc, so that the small
+ *  moves are not lost to rounding against a large loc. The spike as the scale shrinks onto a value has no such point. */
 export function isStrictPeak(family: FitFamily, peak: FamilyParameters, values: number[], held: number | null): boolean {
   const origin = held ?? nearestValue(peak.loc, values);
-  return isStrictPeakAbout(
-    family,
-    { ...peak, loc: peak.loc - origin },
-    values.map((x) => x - origin),
-    held !== null,
-  );
+  const shifted = values.map((x) => x - origin);
+  const count = peak.shapes.length;
+  const around = (u: number[]): FamilyParameters => ({
+    shapes: peak.shapes.map((shape, k) => shape + (u[k] ?? 0) * Math.max(Math.abs(shape), SHAPE_FLOOR)),
+    loc: peak.loc - origin + (held === null ? (u[count] ?? 0) * peak.scale : 0),
+    scale: peak.scale * Math.exp(u.at(-1) ?? 0),
+  });
+  const loglik = (u: number[]) => numpySum(shifted.map((x) => logDensity(family, around(u), x)));
+  const step = stepToMaximum(centralDerivatives(loglik, count + (held === null ? 2 : 1), PEAK_STEP));
+  return step !== null && step.every((length) => Math.abs(length) < PEAK_REACH);
 }
 
 /** The data as a held-loc search of a spike family sees them: about the held loc, which the search then holds at
@@ -181,19 +149,12 @@ function restoredClimb(search: Search, data: Standardised, held: number | null, 
   return peak === null ? null : restored(peak, data);
 }
 
-/** A spike family's fit: the best climb that `isStrictPeak`, with a held loc exactly as given. */
+/** A spike family's fit: the best climb whose scale is not collapsed, or that `isStrictPeak`, with a held loc exactly
+ *  as given. */
 function spikeFit(search: Search, values: number[], data: Standardised | null, held: number | null, loc: number | null): FamilyParameters | null {
-  // Checked before loc is restored: far from zero, restoring rounds it to that magnitude's steps.
   const strict: Acceptance = (parameters, standard) => {
-    const origin = loc ?? nearestValue(restored(parameters, standard).loc, values);
-    const fromOrigin = loc === null ? standard.centre - origin + standard.spread * parameters.loc : 0;
-    const peak = { ...restored(parameters, standard), loc: fromOrigin };
-    return isStrictPeakAbout(
-      search.family,
-      peak,
-      values.map((x) => x - origin),
-      loc !== null,
-    );
+    const fit = { ...restored(parameters, standard), loc: loc ?? restored(parameters, standard).loc };
+    return !isCollapsedScale(fit.scale, values) || isStrictPeak(search.family, fit, values, loc);
   };
   const fit = data === null ? null : restoredClimb(search, data, held, strict);
   return fit === null ? null : { ...fit, loc: loc ?? fit.loc };
@@ -202,11 +163,13 @@ function spikeFit(search: Search, values: number[], data: Standardised | null, h
 function searched(search: Search): Fitter {
   return (values, loc) => {
     if (!(largest(values) > smallest(values))) return null;
-    if (search.spikes && loc !== null) return spikeFit(search, values, aboutHeld(values, loc), 0, loc);
     const data = search.unstandardised ? { values, centre: 0, spread: 1 } : standardised(values);
     if (data === null) return null;
     const held = loc === null ? null : (loc - data.centre) / data.spread;
-    return search.spikes ? spikeFit(search, values, data, held, loc) : restoredClimb(search, data, held);
+    if (!search.spikes) return restoredClimb(search, data, held);
+    // A held loc is searched about itself first; where no climb from there converges, it is searched as any held loc.
+    const aboutLoc = loc === null ? null : spikeFit(search, values, aboutHeld(values, loc), 0, loc);
+    return aboutLoc ?? spikeFit(search, values, data, held, loc);
   };
 }
 

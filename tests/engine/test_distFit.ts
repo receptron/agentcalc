@@ -13,7 +13,7 @@ import { tiedHalf } from "../../src/engine/functions/cauchy-fit-math.ts";
 import { fitDistribution, logLikelihood, testAgainst } from "../../src/engine/functions/distribution-fit-math.ts";
 import { FIT_FAMILIES, parametersOf, standardFamily, type FamilyParameters, type FitFamily } from "../../src/engine/functions/distribution-fit-families.ts";
 import { rootOfIncreasing } from "../../src/engine/functions/increasingRoot.ts";
-import { isStrictPeak } from "../../src/engine/functions/shaped-fits.ts";
+import { isCollapsedScale, isStrictPeak } from "../../src/engine/functions/shaped-fits.ts";
 import { kolmogorovStatistic, kolmogorovTail } from "../../src/engine/functions/ks-one-sample-math.ts";
 import { smirnov } from "../../src/engine/functions/ks-smirnov-math.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -375,7 +375,7 @@ describe("the spike as the scale shrinks onto a value", () => {
     assert.deepEqual(fitDistribution([0, 0.0013264546873236413, 0.0013264546873336413, 1], "genextreme", null), NUM_ERROR);
     // Shrinking halfway already rises here, though a tenth does not: the climb into the spike is not monotone.
     assert.deepEqual(fitDistribution([8, 8.001335739870134, 8.001335739870145, 9.007], "genextreme", null), NUM_ERROR);
-    // Near 100 the check's small moves of loc are lost to rounding unless they are measured from the value itself.
+    // The same close pair near 100.
     assert.deepEqual(fitDistribution([100, 100.0013273, 100.001327300001, 101.007], "genextreme", null), NUM_ERROR);
     // Three values nearer loc than the smallest, so the climb ends between them and not on the spike's value.
     const a = 3.311311214825908e-15;
@@ -432,7 +432,7 @@ describe("the check that a spike-family fit is a peak", () => {
   });
 
   it("keep a fit far from zero, whose loc can only land on that magnitude's rounding steps", () => {
-    // main answers these to the bit: the check allows loc its rounding steps, not more.
+    // main answers these to the bit: their scale spans the data, so the check leaves them alone.
     const far = [0, 1, 2, 4, 8, 16].map((x) => 1e14 + x);
     const fits: [FitFamily, number][] = [
       ["t", -18.707643767423747],
@@ -454,10 +454,10 @@ describe("the check that a spike-family fit is a peak", () => {
   });
 });
 
-describe("strict peaks the check's differences must still see", () => {
-  it("keep strict peaks where genextreme's support ends next to a value, its shape is near 0, or a fit lies far from zero", () => {
-    // Each is main's fit, scipy 1.18.1 confirming a strict peak: the check's differences crossed the support end, lost the
-    // shape's curvature to the loglik's common part, or met loc rounded to the magnitude's steps.
+describe("fits at a scale that spans the data, which the strict-peak check leaves alone", () => {
+  it("keep main's fit near genextreme's support end, with its shape near 0, far from zero, or t at large df", () => {
+    // Each is a strict peak (scipy 1.18.1) that differences at one width misjudged: across the support end, with the
+    // shape's curvature lost to rounding, with loc rounded to the magnitude's steps, or along t's df near the normal.
     const frechet = (n: number, a: number) => Array.from({ length: n }, (_, i) => (-Math.log((i + 0.5) / n)) ** -a);
     const peaks: [FitFamily, number[], number][] = [
       ["genextreme", frechet(15, 2.5), -57.436951200829846],
@@ -466,14 +466,15 @@ describe("strict peaks the check's differences must still see", () => {
       ["genextreme", [0, 1, 2, 3, 4, 6.64044].map((x) => x * 1e-138), 1893.7272877167925],
       ["genextreme", [0, 1, 2, 4, 8, 16].map((x) => x + 5e14), -16.713642274991297],
       ["t", [0, 1, 2, 4, 8, 17].map((x) => x + 2e15), -18.89757692087796],
+      ["genextreme", frechet(15, 3.1), -65.46495607029539],
     ];
-    // Held loc 1: the widest difference can read the shape's curvature with the wrong sign, and near the support end
-    // only the chart that moves the end sees the peak.
+    // Held loc 1, near the support end; the last converges only as main searches a held loc.
     const held: [number[], number][] = [
       [frechet(10, 2.5), -37.66154753029539],
       [frechet(15, 3), -64.25104003135687],
       [frechet(20, 3.75), -99.01929971305033],
       [frechet(20, 4), -102.96396345376607],
+      [frechet(50, 6.8), -375.87256364235066],
     ];
     held.forEach(([sample, loglik]) => {
       const fit = fitDistribution(sample, "genextreme", 1);
@@ -487,18 +488,21 @@ describe("strict peaks the check's differences must still see", () => {
     });
   });
 
-  it("answer #NUM! for t far from zero where the same data about zero have no t peak either", () => {
-    // The climb runs df out toward the normal, flat along df; about zero main and the branch both answer #NUM!.
-    const sample = [10000000000001.219, 1e13, 1e13, 9999999999963.057, 9999999999963.057, 10000000000001.627, 10000000000001.627];
-    assert.deepEqual(fitDistribution(sample, "t", null), NUM_ERROR);
-    assert.deepEqual(
-      fitDistribution(
-        sample.map((x) => x - 1e13),
-        "t",
-        null,
-      ),
-      NUM_ERROR,
-    );
+  it("keep t's fit at large df with loc held, where df's curvature cancels out of the differences", () => {
+    const [far, near] = [0.47327168516628315, 0.13090126790484374];
+    const sample = [-far, ...Array.from({ length: 4 }, () => -near), ...Array.from({ length: 4 }, () => near), far];
+    const fit = fitDistribution(sample, "t", 0);
+    assert.ok("parameters" in fit, inspect(fit));
+    assert.equal(fit.logLikelihood, 0.0038016641621974046);
+  });
+
+  it("call a scale collapsed below a millionth of the interquartile range, or of the range where half or more tie", () => {
+    const values = [0, 1, 2, 3, 4];
+    assert.equal(isCollapsedScale(1.9e-6, values), true);
+    assert.equal(isCollapsedScale(2.1e-6, values), false);
+    const tied = [0, 0, 0, 0, 0, 0, 5];
+    assert.equal(isCollapsedScale(4.9e-6, tied), true);
+    assert.equal(isCollapsedScale(5.1e-6, tied), false);
   });
 
   it("judge a fit a peak only where it is a strict local maximum of the likelihood", () => {
