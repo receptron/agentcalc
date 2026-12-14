@@ -86,12 +86,19 @@ describeReference(
   (each) => `${each.x.length} points in ${each.mean.length} dimensions`,
   (each) => {
     const args = `${arrayOf(each.x)},${arrayOf([each.mean])},${arrayOf(each.cov)}`;
+    const [normal, student] = [spilledBeside(`=MVNORM.DIST(${args})`, [[0]]), spilledBeside(`=MVT.DIST(${args},${each.df})`, [[0]])];
+    [normal, student].forEach((rows) =>
+      assert.ok(
+        rows.every((row) => row.length === 1),
+        "one column",
+      ),
+    );
     assertNumbers(
-      spilledBeside(`=MVNORM.DIST(${args})`, [[0]]).map((row) => row[0]),
+      normal.map((row) => row[0]),
       each.normal,
     );
     assertNumbers(
-      spilledBeside(`=MVT.DIST(${args},${each.df})`, [[0]]).map((row) => row[0]),
+      student.map((row) => row[0]),
       each.student,
     );
   },
