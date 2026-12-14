@@ -115,6 +115,26 @@ const FLAT_START = { noise: 1, likelihood: -6.675406265664787 };
 // there must be lengthened, as scipy's line search lengthens it, to come back to 1.
 const LONG_WAY_BACK = { amplitude: 1.0000045548908232, likelihood: -2.83788079306286 };
 
+// scikit-learn 1.10.0 (measured): scipy takes the first iteration's step whole but never lengthens it, so a gradient
+// as small as this one moves the noise only a little before the decrease falls within ftol.
+const FIRST_STEP = { noise: 0.9999888891975224, likelihood: -6.276158528445107 };
+// Two points too far apart for any correlation: with y standardised to ±1, the likelihood peaks at a diagonal of 1.
+const FAR_APART = { amplitude: 0.5, likelihood: -1 - Math.log(2 * Math.PI) };
+
+describe("GPR fitting's first step and vanishing correlations", () => {
+  it("never lengthens the first step, stopping where scikit-learn stops", () => {
+    const byName = parametersOf(exactSpill('=GPR({0}, {1}, {0}, "rbf", , "parameters", 1, 45000)', [], 4, 2));
+    expectRelative([[byName.get("noise") ?? ""]], [[FIRST_STEP.noise]], FITTED_TOLERANCE, "noise");
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[FIRST_STEP.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
+  });
+
+  it("fits the amplitude where the distance between the points overflows", () => {
+    const byName = parametersOf(exactSpill('=GPR({0;1E200}, {0;1}, {0}, "rbf", 0.5, "parameters")', [], 4, 2));
+    expectRelative([[byName.get("amplitude") ?? ""]], [[FAR_APART.amplitude]], FITTED_TOLERANCE, "amplitude");
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[FAR_APART.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
+  });
+});
+
 describe("GPR fitting at its edges", () => {
   it("follows the analytic gradient where differences of the likelihood would see none, as scikit-learn", () => {
     const byName = parametersOf(exactSpill('=GPR({0;0.0000001}, {0;1}, {0}, "rbf", 0, "parameters", , 1)', [], 4, 2));

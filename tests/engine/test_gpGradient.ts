@@ -49,6 +49,24 @@ describe("the likelihood gradient against scikit-learn", () => {
   });
 });
 
+const FAR_POINTS = [[0], [1e200]];
+const FAR_KERNELS: KernelSettings[] = [
+  { kind: "rbf", amplitude: 1, shape: 1, lengthScale: 1, noise: 0.5 },
+  { kind: "matern", amplitude: 1, shape: 0.5, lengthScale: 1, noise: 0.5 },
+  { kind: "rational_quadratic", amplitude: 1, shape: 1, lengthScale: 1, noise: 0.5 },
+];
+
+describe("the covariance's gradient where the correlation vanishes", () => {
+  it("is zero between points whose distance overflows, never NaN", () => {
+    FAR_KERNELS.forEach((settings) => {
+      const free: Adjustable[] = settings.kind === "rational_quadratic" ? ["lengthScale", "shape"] : ["lengthScale"];
+      covarianceGradients(settings, FAR_POINTS, free).forEach((gradient, g) =>
+        assert.deepEqual([gradient[0]?.[1], gradient[1]?.[0]], [0, 0], `${settings.kind} ${free[g]}`),
+      );
+    });
+  });
+});
+
 const baseSeed = Number(process.env["GP_GRADIENT_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 60;
 const MIN_ROWS = 3;
