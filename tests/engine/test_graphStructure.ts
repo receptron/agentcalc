@@ -15,6 +15,7 @@ import {
   greedyCommunities,
   labelRanks,
   modularity,
+  modularityRefused,
   weightRefusal,
 } from "../../src/engine/functions/graph-communities-math.ts";
 import { MAX_CYCLE_NODES, MAX_CYCLES, MAX_STEPS, simpleCycles } from "../../src/engine/functions/graph-cycles-math.ts";
@@ -397,13 +398,25 @@ describe("GRAPH.COMMUNITIES weights that cannot be scored", () => {
     assert.equal(greedyCommunities(["a", "b"], edge(1e-310), 1), undefined);
   });
 
-  it("refuses modularity where squaring the degree sum overflows, as networkx raises there", () => {
+  it("refuses modularity where squaring the degree sum overflows or underflows, as networkx raises there", () => {
     const loops = (weight: number): StoredCellValue[][] => [
       ["a", "a", weight],
       ["b", "b", weight],
     ];
     assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C2, 1, "modularity")', loops(4e153)), [["#NUM!"]]);
     assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C2, 1, "modularity")', loops(1e153)), [[0.5]]);
+    const pairs = (weight: number): StoredCellValue[][] => [
+      ["a", "b", weight],
+      ["c", "d", weight],
+    ];
+    assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C2, 1, "modularity")', pairs(1e-200)), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C2, 1, "modularity")', pairs(1e-150)), [[0.5]]);
+    const pairEdges = (weight: number): Edge[] => [
+      { from: 0, to: 1, weight },
+      { from: 2, to: 3, weight },
+    ];
+    assert.ok(modularityRefused(4, pairEdges(1e-200)) && modularityRefused(4, pairEdges(4e153)));
+    assert.ok(!modularityRefused(4, pairEdges(1e-150)) && !modularityRefused(4, pairEdges(1)));
     assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:C2)", loops(4e153)), [
       ["a", 1],
       ["b", 2],
