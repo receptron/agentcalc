@@ -9,7 +9,7 @@ import { closeToPandas } from "./pandasReference.ts";
 import { adjacencyOf, collapsedEdges, type Edge, type EdgeList } from "../../src/engine/functions/edge-list.ts";
 import { cutsOf } from "../../src/engine/functions/graph-bridges-math.ts";
 import { averageClustering, clustering, transitivity, triangles } from "../../src/engine/functions/graph-clustering-math.ts";
-import { compareLabels, greedyCommunities, modularity } from "../../src/engine/functions/graph-communities-math.ts";
+import { communityNumbers, compareLabels, greedyCommunities, modularity } from "../../src/engine/functions/graph-communities-math.ts";
 import { MAX_CYCLE_NODES, MAX_CYCLES, simpleCycles } from "../../src/engine/functions/graph-cycles-math.ts";
 import { componentNumbers } from "../../src/engine/functions/graph-structure-math.ts";
 import { pythonSum } from "../../src/engine/functions/python-sum-math.ts";
@@ -299,6 +299,17 @@ describe("GRAPH structure answers sized before they are built", () => {
         [1, 2],
       ],
     );
+  });
+
+  it("numbers communities by their earliest node, however large a community is", () => {
+    const size = 500_000;
+    const lone = 3;
+    const big = Array.from({ length: size }, (_unused, at) => size - 1 - at).filter((node) => node !== lone);
+    const numbers = communityNumbers(size, [[lone], big]);
+    assert.equal(numbers[0], 1);
+    assert.equal(numbers[size - 1], 1);
+    assert.equal(numbers[lone], 2);
+    assert.deepEqual(communityNumbers(4, [[3, 1], [2], [0]]), [1, 2, 3, 2]);
   });
 
   it("scores modularity in one pass per grouping: many communities, and one holding every edge", () => {

@@ -146,10 +146,11 @@ export function greedyCommunities(labels: readonly CellValue[], edges: readonly 
 }
 
 /** Each node's community number, communities numbered from 1 by their earliest node. */
-function communityNumbers(nodeCount: number, groups: readonly (readonly number[])[]): number[] {
-  const ordered = groups.toSorted((left, right) => Math.min(...left) - Math.min(...right));
+export function communityNumbers(nodeCount: number, groups: readonly (readonly number[])[]): number[] {
+  const earliest = (group: readonly number[]): number => group.reduce((least, node) => Math.min(least, node), Infinity);
+  const ordered = groups.map((group) => ({ group, first: earliest(group) })).toSorted((left, right) => left.first - right.first);
   const numbers = Array.from({ length: nodeCount }, () => 0);
-  ordered.forEach((group, at) => group.forEach((node) => (numbers[node] = at + 1)));
+  ordered.forEach(({ group }, at) => group.forEach((node) => (numbers[node] = at + 1)));
   return numbers;
 }
 
