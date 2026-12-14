@@ -10,6 +10,7 @@ import { forTrials, type Random } from "./seededRandom.ts";
 
 const LARGE = 1e308;
 const SMALLEST = 2 ** -1074;
+const SMALLEST_MULTIPLE = 4096;
 const TRIALS = 500;
 const MAX_TERMS = 20;
 // Terms between 2^-EXPONENT_SPAN and 2^EXPONENT_SPAN, so that no plain sum leaves the normal numbers.
@@ -43,10 +44,14 @@ describe("scaledSum, scaledAdd and scaledRatio at the edges", () => {
     assert.ok(Number.isNaN(scaledRatio(scaledSum([]), scaledSum([0]))));
   });
 
-  it("adds a zero sum as nothing, on either side", () => {
+  it("adds a zero sum as nothing, on either side, keeping the other's exponent", () => {
     const sum = scaledSum([3, 5]);
     assert.equal(plainValue(scaledAdd(sum, scaledSum([]))), 8);
     assert.equal(plainValue(scaledAdd(scaledSum([]), sum)), 8);
+    const smallest = scaledAdd(scaledSum([SMALLEST]), scaledSum([0]));
+    assert.deepEqual(smallest, scaledSum([SMALLEST]));
+    const larger = scaledAdd(scaledSum([SMALLEST_MULTIPLE * SMALLEST]), scaledSum([SMALLEST_MULTIPLE * SMALLEST]));
+    assert.equal(scaledRatio(smallest, larger), 1 / (2 * SMALLEST_MULTIPLE));
   });
 });
 

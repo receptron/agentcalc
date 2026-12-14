@@ -261,7 +261,7 @@ const NEARER_COMPONENT_POWER = 100;
 // Entries this large make the descent's products pass the largest number.
 const OVERFLOWING_ENTRY = 2 ** 1000;
 
-describe("NMF near the edges of double precision", () => {
+describe("NMF scaled toward the largest number", () => {
   it("answers a table scaled by 2^300 with factors scaled by 2^150 exactly, and its error by 2^300", () => {
     const rows = [
       [1, 2],
@@ -303,7 +303,9 @@ describe("NMF near the edges of double precision", () => {
       nearer.map((row, r) => (r === 0 ? row.map((value) => value * 2 ** ((LARGE_COMPONENT_POWER - NEARER_COMPONENT_POWER) / 2)) : row)),
     );
   });
+});
 
+describe("NMF near the edges of double precision", () => {
   it("answers 1E200 entries, with a finite error where scikit-learn's overflows", () => {
     expectClose(
       exactSpill('=NMF({1E200,2E200;3E200,1E200}, 1, "components")', [], 1, 2),
