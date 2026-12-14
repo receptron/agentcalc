@@ -78,6 +78,16 @@ const assertNumbers = (actual: readonly (CellValue | undefined)[], expected: rea
   });
 };
 
+/** Densities can be far below 1, so they are held to a relative tolerance: a density rounded to 0 fails. */
+const DENSITY_RELATIVE_TOLERANCE = 1e-9;
+const assertDensities = (actual: readonly (CellValue | undefined)[], expected: readonly number[]): void => {
+  assert.equal(actual.length, expected.length);
+  expected.forEach((value, at) => {
+    const cell = actual[at];
+    assert.ok(typeof cell === "number" && Math.abs(cell - value) <= DENSITY_RELATIVE_TOLERANCE * Math.abs(value), `${at}: ${String(cell)} vs ${value}`);
+  });
+};
+
 const values = (table: readonly (readonly CellValue[])[]): CellValue[] => {
   assert.ok(
     table.every((row) => row.length === 2),
@@ -99,11 +109,11 @@ describeReference(
         "one column",
       ),
     );
-    assertNumbers(
+    assertDensities(
       normal.map((row) => row[0]),
       each.normal,
     );
-    assertNumbers(
+    assertDensities(
       student.map((row) => row[0]),
       each.student,
     );
