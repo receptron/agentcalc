@@ -123,10 +123,11 @@ export function isIndependent(normals: Matrix, normal: readonly number[]): boole
 }
 
 /** Whether g has no part along w beyond rounding: g's own (Σ|w_k|·η_k), and w's, since a direction computed by an
- *  eigen solve or a null space is exact only to DEPENDENCE_SHARE of its largest entry (that times Σ|g_k|). */
-const isLevelAlong = (w: readonly number[], gradient: readonly number[], noise: readonly number[]): boolean => {
+ *  eigen solve or a null space is exact only to DEPENDENCE_SHARE of its largest entry (that times Σ|g_k|), and an
+ *  eigenvector only to that times `spread`, Q's scale over the gap to the nearest curved eigenvalue. */
+const isLevelAlong = (w: readonly number[], gradient: readonly number[], noise: readonly number[], spread = 1): boolean => {
   const gradientRounding = w.reduce((sum, value, k) => sum + Math.abs(value) * (noise[k] ?? 0), 0);
-  const directionRounding = DEPENDENCE_SHARE * largestMagnitude(w) * sumOfMagnitudes(gradient);
+  const directionRounding = DEPENDENCE_SHARE * spread * largestMagnitude(w) * sumOfMagnitudes(gradient);
   return Math.abs(dot(w, gradient)) <= gradientRounding + directionRounding;
 };
 
@@ -143,6 +144,13 @@ function reducedHessian(q: Matrix, basis: Matrix): Matrix {
   return product.map((row, i) => row.map((value, j) => value / 2 + (product[j]?.[i] ?? 0) / 2));
 }
 
+/** Q's scale over the smallest curved eigenvalue, at least 1: a flat eigenvector leans on the curved ones by about
+ *  that many times ε (Davis–Kahan), so its level test allows that much more. 1 when no eigenvalue is curved. */
+function eigenvectorSpread(scale: number, values: readonly number[], flat: readonly boolean[]): number {
+  const gap = values.reduce((smallest, value, j) => (flat[j] === true ? smallest : Math.min(smallest, value)), Infinity);
+  return Number.isFinite(gap) && gap > 0 ? Math.max(1, scale / gap) : 1;
+}
+
 const summed = (vectors: readonly number[][], weights: readonly number[], n: number): number[] =>
   Array.from({ length: n }, (_, k) => vectors.reduce((sum, vector, j) => sum + (weights[j] ?? 0) * (vector[k] ?? 0), 0));
 
@@ -157,7 +165,8 @@ export function subspaceStep(curvature: Curvature, basis: Matrix, gradient: read
   const directions = transpose(eigen.vectors).map((vector) => times(basis, vector));
   const pulls = directions.map((w) => dot(w, gradient));
   const flat = eigen.values.map((value) => value <= ROUNDING_SHARE * curvature.scale);
-  const ray = directions.some((w, j) => flat[j] === true && !isLevelAlong(w, gradient, noise));
+  const spread = eigenvectorSpread(curvature.scale, eigen.values, flat);
+  const ray = directions.some((w, j) => flat[j] === true && !isLevelAlong(w, gradient, noise, spread));
   const weights = eigen.values.map((value, j) => {
     if (flat[j] !== ray) return 0;
     return ray ? -(pulls[j] ?? 0) : -(pulls[j] ?? 0) / value;

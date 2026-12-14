@@ -37,7 +37,8 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
     the step's largest entry for the direction). Constraint tests add the drift carried through the row; gradient
     tests do not, since the gradient is evaluated at the x the search holds.
   - A direction from an eigen solve or a null space is exact only to a few ε of its largest entry, so the level test
-    along it allows that times Σ|g|. The reduced gradient's own rounding is a few ε of its terms, not 1E-10, so a
+    along it allows that times Σ|g|; a flat eigenvector, only to that times Q's scale over the gap to the nearest
+    curved eigenvalue. The reduced gradient's own rounding is a few ε of its terms, not 1E-10, so a
     small true pull along a flat direction is not hidden.
   - Each null-space column is refined by taking out its least-squares part along the working normals, which restores
     an entry far smaller than the rest that a one-pass complement drops.
@@ -67,8 +68,9 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
 - `quadratic-feasibility-math.ts` (pure): the feasible start, found by the same search on "minimise t with each row's
   excess at most t, x in its boxes, t ≥ 0". Each row is scaled by a power of two first, so a row of tiny coefficients
   counts as much as any other. Phase 1 meets every row only to one shared t, so a row far smaller than another is
-  met only to the larger one's rounding: `feasibility-correction-math.ts` (pure) then moves x by the least-squares
-  step that zeroes the excess of each equality and each inequality x is on or past, clipped into the boxes. The
+  met only to the larger one's rounding: `feasibility-correction-math.ts` (pure) then moves x by a few
+  least-squares steps on exactly computed excesses, zeroing those of each equality and each inequality x is past
+  (one x meets with equality may go slack), clipped into the boxes. The
   corrected point is kept if it meets every original row in its own terms, else the uncorrected one if it does; a
   failure is `#N/A`. LINPROG's simplex is not used: its tolerances are absolute and would misjudge rows far from 1.
 - `quadratic-program-math.ts` (pure): reads Q, builds the constraints, and at the optimum sets each variable whose

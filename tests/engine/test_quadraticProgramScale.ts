@@ -117,6 +117,16 @@ describe("QUADPROG where rounding meets degeneracy", () => {
     assertClose("=QUADPROG({1,0;0,1},{0,0},,,{1,0;0,1},{1;1E-17})", [1, 1e-17, 0.5]);
   });
 
+  it("meet a redundant equality after the correction's refinement", () => {
+    assertClose("=QUADPROG({0,0;0,0},{0,1},,,{1,0;2,5;0,1},{100000000;200000005;1})", [1e8, 1, 1]);
+  });
+
+  it("see a flat eigenvector's rounding beside a far larger curved eigenvalue as level", () => {
+    const answer = spilled('=QUADPROG({500,500,500;500,501,501;500,501,501},{-1,0,0},,,,,{"-inf","inf"})');
+    const objective = answer.at(-1);
+    assert.ok(typeof objective === "number" && Math.abs(objective + 0.501) <= CLOSE_SHARE * 0.501, JSON.stringify(answer));
+  });
+
   it("let an inequality phase 1 left at equality go slack in the correction", () => {
     assertClose("=QUADPROG({0,0;0,0},{0,-1},{0,-1},0,{1,0;0,1},{1E17;1})", [1e17, 1, -1]);
   });
