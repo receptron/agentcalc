@@ -30,3 +30,12 @@ export function termCount(start: number, end: number): number {
   const places = Math.max(from.places, to.places);
   return Number((atPlaces(to, places) - atPlaces(from, places)) / TEN ** BigInt(places)) + 1;
 }
+
+/** The indices start, start + 1, … as the decimals they stand for (0.14, 1.14, … rather than 0.14 + 1 =
+ *  1.1400000000000001), each the double nearest its decimal; whole starts step by plain addition. */
+export function rangeIndex(start: number): (step: number) => number {
+  if (Number.isInteger(start)) return (step) => start + step;
+  const { units, places } = shortestDecimal(start);
+  const unit = TEN ** BigInt(places);
+  return (step) => Number(`${String(units + BigInt(step) * unit)}e-${String(places)}`);
+}

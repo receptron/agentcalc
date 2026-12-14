@@ -6,7 +6,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { normalised, plainValue, type ScaledNumber } from "./scaledNumber";
-import { termCount } from "./decimal-range-math";
+import { rangeIndex, termCount } from "./decimal-range-math";
 import { infiniteSum, MAX_FINITE_TERMS, TERMS_READ, type Term } from "./series-acceleration-math";
 import type { Read } from "./table-args";
 
@@ -92,8 +92,9 @@ export function finiteProduct(factor: Term, start: number, end: number): Read<nu
   const count = termCount(start, end);
   if (count > MAX_FINITE_TERMS) return NUM_ERROR;
   const state: { product: ScaledNumber } = { product: { mantissa: 1, exponent: 0 } };
+  const index = rangeIndex(start);
   for (let k = 0; k < count; k += 1) {
-    const value = factor(start + k);
+    const value = factor(index(k));
     if (isSpreadsheetErrorValue(value)) return value;
     const scaled = normalised({ mantissa: value, exponent: 0 });
     state.product = normalised({ mantissa: state.product.mantissa * scaled.mantissa, exponent: state.product.exponent + scaled.exponent });

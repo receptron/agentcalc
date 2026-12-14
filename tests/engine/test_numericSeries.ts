@@ -11,7 +11,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { seededRandom } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { termCount } from "../../src/engine/functions/decimal-range-math.ts";
+import { rangeIndex, termCount } from "../../src/engine/functions/decimal-range-math.ts";
 import { infiniteSum, isSteppable } from "../../src/engine/functions/series-acceleration-math.ts";
 import { infiniteProduct, logMagnitude } from "../../src/engine/functions/infinite-product-math.ts";
 import { inverseLaplace, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
@@ -131,6 +131,7 @@ describe("NSUM, NPRODUCT and INVLAPLACE at their edges", () => {
     assert.equal(termCount(1 + 2 ** -52, 1), 0);
     assert.equal(termCount(2 ** 51 - 0.5, 2 ** 51 + 2), 3);
     assert.equal(termCount(5e-324, 1), 1);
+    assert.deepEqual([rangeIndex(0.14)(1), rangeIndex(-9.7)(10), rangeIndex(5)(3), rangeIndex(2 ** -51)(1)], [1.14, 0.3, 8, 1 + 2 ** -51]);
   });
 
   it("sums a range whose partial sums pass the number range, and a series whose terms underflow", () => {
@@ -288,6 +289,7 @@ describe("NSUM where a power law sits beside a larger geometric part", () => {
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2 + 3000*k*0.746^k), 1)"), "#NUM!");
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k + 1E12*0.579^k), 1)"), "#NUM!");
     assert.equal(errorOf("=NSUM(LAMBDA(k, k^18*(-0.573)^k), 1)"), "#NUM!");
+    assert.equal(errorOf("=NSUM(LAMBDA(k, SIN(k)), 0)"), "#NUM!");
   });
 });
 
@@ -303,6 +305,8 @@ describe("NSUM and NPRODUCT where the terms end or the last index rounds", () =>
     assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, 2), -9.7, 0.3)"), 2048);
     assert.equal(formulaValue("=NSUM(LAMBDA(k, 1/0), 1+2^-52, 1)"), 0);
     assert.equal(formulaValue("=NSUM(LAMBDA(k, 1/(1-k)), 0, 1-2^-51)"), 1);
+    assert.ok(isNear(formulaValue("=NSUM(LAMBDA(k, SQRT(1.14-k)), 0.14, 1.14)"), 1, SERIES_TOLERANCE));
+    assert.equal(Math.abs(Number(formulaValue("=NPRODUCT(LAMBDA(k, k-1.14), 0.14, 1.14)"))), 0);
   });
 });
 

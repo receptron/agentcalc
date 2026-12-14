@@ -44,7 +44,9 @@ export function roundedSum(partials: readonly number[]): number {
 /** The partials of values' exact sum. */
 export const exactPartials = (values: readonly number[]): number[] => values.reduce<number[]>(withValue, []);
 
-/** The partial sums of values, each the double nearest the exact sum so far. */
+/** The partial sums of values, each the double nearest the exact sum so far. As with Python's math.fsum, an
+ *  addition may pass the largest number on the way where the exact sum does not (a sum within a rounding of
+ *  it); the series rules scale such terms by a power of two first (overflowingSum), so they never meet it. */
 export function exactPartialSums(values: readonly number[]): number[] {
   const state: { partials: number[] } = { partials: [] };
   return values.map((value) => {

@@ -11,7 +11,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaledBy, scaleExponent } from "./pairScale";
-import { termCount } from "./decimal-range-math";
+import { rangeIndex, termCount } from "./decimal-range-math";
 import { exactPartialSums } from "./exact-sum-math";
 import { overflowingSum, sumAtCommonExponent } from "./scaled-sum-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
@@ -117,8 +117,9 @@ function wynnSum(sums: readonly number[]): number | undefined {
 /** The terms a(start), a(start+1), …, `count` of them, or the first error. */
 function readTerms(term: Term, start: number, count: number): number[] | SpreadsheetError {
   const terms: number[] = [];
+  const index = rangeIndex(start);
   for (let k = 0; k < count; k += 1) {
-    const value = term(start + k);
+    const value = term(index(k));
     if (isSpreadsheetErrorValue(value)) return value;
     if (!Number.isFinite(value)) return NUM_ERROR;
     terms.push(value);
