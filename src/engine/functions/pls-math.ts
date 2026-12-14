@@ -135,13 +135,14 @@ function modeBStepper(x: Matrix, y: Matrix): Stepper | SpreadsheetError {
 }
 
 /** Whether a first turn from `start` reaches X: Σ start·(X score) is larger than rounding in that sum could make
- *  it, rows · ε times Σ |start·(X score)|. A start with no covariance with X leaves the X weights at 0, or at
+ *  it, ε times the number of non-zero products times Σ |start·(X score)| (a zero product adds no rounding). A start with no covariance with X leaves the X weights at 0, or at
  *  whatever direction rounding leaves, and defines none; a small but real covariance passes, however small. */
 function reachesX(x: Matrix, start: readonly number[], turn: PowerStep): boolean {
   const products = blockTimes(x, turn.x).map((score, row) => score * (start[row] ?? 0));
   const magnitude = products.reduce((sum, product) => sum + Math.abs(product), 0);
   const covariance = products.reduce((sum, product) => sum + product, 0);
-  return Number.isFinite(magnitude) && Math.abs(covariance) > products.length * Number.EPSILON * magnitude;
+  const roundedTerms = products.filter((product) => product !== 0).length;
+  return Number.isFinite(magnitude) && Math.abs(covariance) > roundedTerms * Number.EPSILON * magnitude;
 }
 
 /** The power method from a first turn: one turn when Y has one column; else until the X weights settle, or the bound. */
