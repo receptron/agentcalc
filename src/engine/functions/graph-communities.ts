@@ -15,6 +15,7 @@ import { cutsOf } from "./graph-bridges-math";
 import { averageClustering, clustering, transitivity, triangles } from "./graph-clustering-math";
 import { greedyCommunities, modularity } from "./graph-communities-math";
 import { simpleCycles } from "./graph-cycles-math";
+import { nodeTable } from "./graph-node-table";
 import { booleanArg, cellGrid, optionalNumberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
@@ -23,7 +24,6 @@ const CLUSTERING_PARTS = ["coefficient", "triangles", "average", "transitivity"]
 const BRIDGE_PARTS = ["bridges", "articulation"] as const;
 
 const edgesArg = (args: string[], context: FunctionContext): Read<EdgeList> => edgeListOf(cellGrid(args, context, 0));
-const beside = (nodes: readonly CellValue[], values: readonly number[]): CellValue[][] => nodes.map((node, at) => [node, values[at] ?? 0]);
 
 // GRAPH.COMMUNITIES(edges, [resolution], [part])
 const communitiesHandler: FunctionHandler = (args, context) => {
@@ -37,7 +37,7 @@ const communitiesHandler: FunctionHandler = (args, context) => {
   const edges = collapsedEdges(list.edges, false);
   const numbers = greedyCommunities(list.nodes, edges, resolution);
   if (numbers === undefined) return DIV_ZERO_ERROR;
-  return part === "communities" ? beside(list.nodes, numbers) : modularity(list.nodes.length, edges, numbers, resolution);
+  return part === "communities" ? nodeTable(list.nodes, numbers) : modularity(list.nodes.length, edges, numbers, resolution);
 };
 
 // GRAPH.CLUSTERING(edges, [part])
@@ -49,7 +49,7 @@ const clusteringHandler: FunctionHandler = (args, context) => {
   const adjacency = adjacencyOf(list, false);
   if (part === "average") return averageClustering(adjacency);
   if (part === "transitivity") return transitivity(adjacency);
-  return beside(list.nodes, part === "coefficient" ? clustering(adjacency) : triangles(adjacency));
+  return nodeTable(list.nodes, part === "coefficient" ? clustering(adjacency) : triangles(adjacency));
 };
 
 // GRAPH.CYCLES(edges, [directed])

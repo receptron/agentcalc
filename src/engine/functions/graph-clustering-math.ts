@@ -10,12 +10,17 @@ import { pythonSum } from "./python-sum-math";
 const neighbourSets = (adjacency: readonly (readonly Neighbour[])[]): Set<number>[] =>
   adjacency.map((neighbours, node) => new Set(neighbours.map(({ to }) => to).filter((to) => to !== node)));
 
+/** How many members two sets share, walking the smaller so a hub with many leaves stays linear. */
+function sharedCount(left: ReadonlySet<number>, right: ReadonlySet<number>): number {
+  const [small, large] = left.size <= right.size ? [left, right] : [right, left];
+  return [...small].filter((member) => large.has(member)).length;
+}
+
 /** The triangles through each node: the edges among its neighbours. */
 export function triangles(adjacency: readonly (readonly Neighbour[])[]): number[] {
   const sets = neighbourSets(adjacency);
   return sets.map((own) => {
-    const around = [...own];
-    const links = around.reduce((count, w) => count + around.filter((x) => sets[w]?.has(x)).length, 0);
+    const links = [...own].reduce((count, w) => count + sharedCount(own, sets[w] ?? new Set()), 0);
     return links / 2;
   });
 }

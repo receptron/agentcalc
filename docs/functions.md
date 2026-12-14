@@ -751,7 +751,7 @@ The default cutoff is SciPy’s, but rounding in the engine’s one-sided Jacobi
 - `GRAPH.CLUSTERING` spills each node beside its clustering coefficient (edges undirected, weights ignored, self-loops left out). part is `"coefficient"` (the default); `"triangles"` spills each node's triangles, `"average"` answers the mean coefficient over every node and `"transitivity"` three times the triangles over the connected triples, as networkx's `clustering`, `triangles`, `average_clustering` and `transitivity`.
 - `GRAPH.CYCLES` spills every simple cycle, one per row, as networkx's `simple_cycles`: a self-loop is a cycle of one node either way; directed, a cycle of two nodes counts too; undirected (the default), every other cycle has three nodes or more and each is listed once. Each row starts at the cycle's earliest node (undirected, turned so its second node is the earlier neighbour), rows shortest first, then node by node, padded with blanks. No cycle spills one blank cell. Past 10000 cycles, past a million nodes across the cycles, a search too long to finish, or rows too many or too wide for the sheet (more than 1,048,576 cells in all), the answer is `#NUM!`.
 - `GRAPH.BRIDGES` spills each bridge, an edge whose removal disconnects its ends, as its two nodes in order of first appearance (edges undirected), as networkx's `bridges` (part `"bridges"`, the default); part `"articulation"` spills the nodes whose removal leaves more components, as `articulation_points`. Self-loops and parallel edges change neither. None spills one blank cell.
-- A part not in the list is `#VALUE!`.
+- A part not in the list is `#VALUE!`. An answer of more than 1,048,576 cells (a node table past 524,288 nodes) is `#NUM!`.
 
 ## Penalized regression
 

@@ -8,11 +8,14 @@ import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { closeToPandas } from "./pandasReference.ts";
 import { adjacencyOf, collapsedEdges, type Edge, type EdgeList } from "../../src/engine/functions/edge-list.ts";
 import { cutsOf } from "../../src/engine/functions/graph-bridges-math.ts";
-import { averageClustering, clustering, transitivity } from "../../src/engine/functions/graph-clustering-math.ts";
+import { averageClustering, clustering, transitivity, triangles } from "../../src/engine/functions/graph-clustering-math.ts";
 import { compareLabels, greedyCommunities, modularity } from "../../src/engine/functions/graph-communities-math.ts";
 import { MAX_CYCLE_NODES, MAX_CYCLES, simpleCycles } from "../../src/engine/functions/graph-cycles-math.ts";
 import { componentNumbers } from "../../src/engine/functions/graph-structure-math.ts";
 import { pythonSum } from "../../src/engine/functions/python-sum-math.ts";
+import { MAX_TABLE_CELLS } from "../../src/engine/cellArray.ts";
+import { nodeTable } from "../../src/engine/functions/graph-node-table.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const TWO_TRIANGLES: StoredCellValue[][] = [
@@ -248,6 +251,35 @@ describe("GRAPH structure as Python orders and sums", () => {
   });
 });
 
+describe("GRAPH structure at sheet size", () => {
+  it("refuses a node table past the sheet's cells, and answers one that fits", () => {
+    const fitting = MAX_TABLE_CELLS / 2;
+    const nodes = (count: number): number[] => Array.from({ length: count }, (_unused, at) => at);
+    assert.equal(nodeTable(nodes(fitting + 1), []), NUM_ERROR);
+    const table = nodeTable(nodes(fitting), [7]);
+    assert.ok(Array.isArray(table));
+    assert.equal(table.length, fitting);
+    assert.deepEqual(
+      [table[0], table[1]],
+      [
+        [0, 7],
+        [1, 0],
+      ],
+    );
+    assert.deepEqual(nodeTable([], []), []);
+  });
+
+  it("counts a star's triangles without comparing every pair of leaves", () => {
+    const leaves = 200_000;
+    const star: EdgeList = {
+      nodes: Array.from({ length: leaves + 1 }, (_unused, at) => at),
+      edges: Array.from({ length: leaves }, (_unused, at) => ({ from: 0, to: at + 1, weight: 1 })),
+      weighted: false,
+    };
+    assert.ok(triangles(adjacencyOf(star, false)).every((count) => count === 0));
+  });
+});
+
 describe("GRAPH structure refusals", () => {
   it("refuses a part not in the list, a negative weight, and passes on an error cell", () => {
     assert.deepEqual(spilledBeside(`=GRAPH.CLUSTERING(${RANGE}, "squares")`, TWO_TRIANGLES), [["#VALUE!"]]);
@@ -330,8 +362,8 @@ describe(`GRAPH structure over generated graphs (seed ${baseSeed})`, () => {
         const isBridge = cuts.bridges.some(([a, b]) => a === Math.min(from, to) && b === Math.max(from, to));
         assert.equal(from !== to && componentCount(without) > before, isBridge);
       });
-      const cycles = simpleCycles(adjacencyOf(list, true), true) ?? [];
-      assert.ok(cycles.length <= MAX_CYCLES);
+      const cycles = simpleCycles(adjacencyOf(list, true), true);
+      assert.ok(cycles, "a dozen nodes stay inside every bound");
       cycles.forEach((cycle) =>
         cycle.forEach((node, at) => assert.ok(list.edges.some(({ from, to }) => from === node && to === (cycle[(at + 1) % cycle.length] ?? -1)))),
       );
