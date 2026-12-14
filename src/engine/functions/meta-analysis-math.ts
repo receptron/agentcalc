@@ -5,6 +5,7 @@
  * negative I² are taken as 0, the usual DerSimonian-Laird convention, where combine_effects keeps them.
  */
 
+import { withoutNegativeZero } from "../negativeZero";
 import { isRangeNumber } from "../numericCoercion";
 import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
@@ -123,6 +124,9 @@ function statisticRows(freedom: number, { q, iSquared, tau2 }: Heterogeneity): C
 }
 
 /** The table, header first. A variance at or below 0 is #NUM!; fewer than two studies #DIV/0!. */
+// A cell is never −0: a sheet's zero is positive (ATAN2(−1, −0) would be −π).
+const positiveZero = (cell: CellValue): CellValue => (typeof cell === "number" ? withoutNegativeZero(cell) : cell);
+
 export function metaAnalysis(studies: readonly Study[], method: MetaMethod): CellValue[][] | SpreadsheetError {
   if (studies.some((study) => !(study.variance > 0))) return NUM_ERROR;
   if (studies.length < MIN_STUDIES) return DIV_ZERO_ERROR;
@@ -134,5 +138,6 @@ export function metaAnalysis(studies: readonly Study[], method: MetaMethod): Cel
   const fixed = cellsAt(exact, ZERO, CRITICAL);
   const heterogeneity = heterogeneityOf(exact, method);
   const random = heterogeneity.pooledTau2 === undefined ? undefined : cellsNear(exact, heterogeneity.pooledTau2, CRITICAL);
-  return [HEADER, ...studyRows(studies, fixed, random), ...pooledRows(fixed, random), ...statisticRows(studies.length - 1, heterogeneity).map(padded)];
+  const rows = [HEADER, ...studyRows(studies, fixed, random), ...pooledRows(fixed, random), ...statisticRows(studies.length - 1, heterogeneity).map(padded)];
+  return rows.map((row) => row.map(positiveZero));
 }

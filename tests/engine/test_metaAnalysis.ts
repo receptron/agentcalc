@@ -462,6 +462,13 @@ describe("META.ANALYSIS's searches and roundings, decided by exact signs", () =>
 describe("META.ANALYSIS at a halfway point and at the largest number", () => {
   const z = 1.9599639845400545;
 
+  it("spills a zero as +0, never −0", () => {
+    // DL's τ² is 1/3 and the random mean exactly 0; its bracket's lower bound rounds to −0.
+    assert.ok(Object.is(pooledRow(tableOf([-1, 1, -1, 1], [1, 1, 1, 1], "dl"), "random")[1], 0));
+    // The mirrored subnormal tie's lower end, −m/2, rounds to −0.
+    assert.ok(Object.is(pooledRow(tableOf([2 * z, -Number.MIN_VALUE], [2, 2], "dl"), "fixed")[2], 0));
+  });
+
   it("rounds a subnormal interval end halfway to the even double, 0", () => {
     // Mean −z + m/2 and se 1: the upper end is m/2, halfway between 0 and m; its mirror's lower end is −m/2.
     const m = Number.MIN_VALUE;
