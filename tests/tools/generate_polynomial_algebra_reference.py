@@ -86,6 +86,15 @@ def doubles(poly):
     return [as_double(c) for c in coefficients(poly)]
 
 
+def matches_numpy(numpy_values, exact):
+    """numpy's coefficients equal the exact ones: their count once numpy's rounding-sized top terms are
+    trimmed, then each to NUMPY_AGREEMENT (np.allclose alone would broadcast a single coefficient)."""
+    trimmed = list(numpy_values)
+    while len(trimmed) > 1 and abs(trimmed[-1]) <= NUMPY_AGREEMENT:
+        trimmed.pop()
+    return len(trimmed) == len(exact) and np.allclose(trimmed, exact, atol=NUMPY_AGREEMENT)
+
+
 def div_case(rng, rational):
     a = random_polynomial(rng, rng.randint(0, 8), rational)
     b = random_polynomial(rng, rng.randint(0, 5), rational)
@@ -93,9 +102,9 @@ def div_case(rng, rational):
     a_values, b_values = doubles(a), doubles(b)
     q_numpy, r_numpy = np.polynomial.polynomial.polydiv(a_values, b_values)
     q_exact = [float(c) for c in coefficients(quotient)] or [0.0]
-    assert np.allclose(np.trim_zeros(q_numpy, "b") if q_numpy.any() else [0.0], q_exact, atol=NUMPY_AGREEMENT), (a, b)
+    assert matches_numpy(q_numpy, q_exact), (a, b)
     r_exact = [float(c) for c in coefficients(remainder)] or [0.0]
-    assert np.allclose(np.trim_zeros(r_numpy, "b") if r_numpy.any() else [0.0], r_exact, atol=NUMPY_AGREEMENT), (a, b)
+    assert matches_numpy(r_numpy, r_exact), (a, b)
     return {"a": a_values, "b": b_values, "quotient": [text(c) for c in coefficients(quotient)], "remainder": [text(c) for c in coefficients(remainder)]}
 
 
