@@ -256,14 +256,14 @@ describe("the classical special functions where a step nears the end of a double
 
   it("keeps a recurrence whose product passes the largest number though its next term does not", () => {
     const y = formulaValue("=SPHBESSELY(5000, 3696.75)");
-    assert.ok(near(y, -1.5050525643410433e308, 1e-12), String(y));
+    assert.ok(near(y, -1.5050525643410432e308, 1e-12), String(y));
     assert.ok(near(recurrenceStep(2, 1e308, 1.5e308), 5e307, 1e-12));
     assert.equal(recurrenceStep(2, 3, 1), 5);
   });
 
   it("stops Lentz's fraction once its factors are 1 to rounding, so Ci far out keeps its digits", () => {
     const ci = formulaValue('=SICI(6E16, "Ci")');
-    assert.ok(near(ci, 1.3241637417553451e-17, 1e-14), String(ci));
+    assert.ok(near(ci, 1.324163741755345e-17, 1e-14), String(ci));
   });
 
   it("puts an odd symmetric rule's middle node at exactly 0", () => {
