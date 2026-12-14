@@ -10,7 +10,8 @@ import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type S
 import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
 import { normalQuantile } from "./distribution-math";
-import { asVariances, cochranQ, dlTau2, pmTau2, pooled, raised, type Pooled } from "./meta-pooling-math";
+import { nearestOf, unitsOf, UNIT_EXPONENT } from "./exactRational";
+import { cochranQ, dlTau2, exactStudies, iSquared, pmTau2, pooledAt, type ExactStudies, type Pooled } from "./meta-pooling-math";
 import { firstError, sameShape, type ReadTable } from "./sheets-statistics-math";
 import type { Read } from "./table-args";
 
@@ -25,7 +26,6 @@ export interface Study {
 
 const HEADER: CellValue[] = ["study", "effect", "lower", "upper", "weight_fixed", "weight_random"];
 const ALPHA = 0.05;
-const PERCENT = 100;
 const MIN_STUDIES = 2;
 // The normal quantile at 1 − α/2, as statsmodels' norm.isf(α/2).
 const CRITICAL = -normalQuantile(ALPHA / 2);
@@ -55,17 +55,21 @@ export function studiesOf(effects: ReadTable, variances: ReadTable, labels: Read
 }
 
 interface Heterogeneity {
+  /** Q as a double, infinite past the largest one. */
   q: number;
+  iSquared: number;
   tau2: Read<number>;
 }
 
-const tau2Of = (effects: number[], variances: number[], q: number, method: MetaMethod): Read<number> =>
-  method === "dl" ? dlTau2(variances, q) : pmTau2(effects, variances);
+function heterogeneityOf(studies: ExactStudies, method: MetaMethod): Heterogeneity {
+  const exactQ = cochranQ(studies, 0n);
+  const tau2 = method === "dl" ? nearestOf(dlTau2(studies, exactQ), UNIT_EXPONENT) : pmTau2(studies);
+  return { q: nearestOf(exactQ, UNIT_EXPONENT), iSquared: iSquared(studies, exactQ), tau2 };
+}
 
 /** The random-effects pooling with τ² added to every variance; undefined when τ² could not be had. */
-function randomPooling(effects: number[], variances: number[], { q, tau2 }: Heterogeneity): Pooled | undefined {
-  if (!Number.isFinite(q) || isSpreadsheetErrorValue(tau2) || !Number.isFinite(tau2)) return undefined;
-  return pooled(effects, raised(variances, tau2));
+function randomPooling(studies: ExactStudies, tau2: Read<number>): Pooled | undefined {
+  return isSpreadsheetErrorValue(tau2) || !Number.isFinite(tau2) ? undefined : pooledAt(studies, unitsOf(tau2));
 }
 
 function studyRows(studies: readonly Study[], fixed: Pooled, random: Pooled | undefined): CellValue[][] {
@@ -73,7 +77,7 @@ function studyRows(studies: readonly Study[], fixed: Pooled, random: Pooled | un
     study.label,
     ...intervalOf(study.effect, Math.sqrt(study.variance)),
     fixed.shares[index] ?? NUM_ERROR,
-    random === undefined ? NUM_ERROR : finiteOr(random.shares[index] ?? Number.NaN),
+    random === undefined ? NUM_ERROR : (random.shares[index] ?? NUM_ERROR),
   ]);
 }
 
@@ -85,16 +89,15 @@ function pooledRows(fixed: Pooled, random: Pooled | undefined): CellValue[][] {
   ];
 }
 
-/** Q, its degrees of freedom and chi-square p value, I² = max(0, 1 − df/Q) in percent (0 when Q is 0), τ². */
-function statisticRows(freedom: number, { q, tau2 }: Heterogeneity): CellValue[][] {
-  const finiteQ = Number.isFinite(q);
-  const tau2Cell = isSpreadsheetErrorValue(tau2) ? tau2 : finiteOr(tau2);
+/** Q, its degrees of freedom and chi-square p value (0 for a Q past the largest double, as it is), I² in
+ *  percent and τ². */
+function statisticRows(freedom: number, { q, iSquared, tau2 }: Heterogeneity): CellValue[][] {
   return [
     ["Q", finiteOr(q)],
     ["df", freedom],
-    ["pval", finiteQ ? chiSquareUpper(q, freedom) : NUM_ERROR],
-    ["I2 (%)", finiteQ ? (q > freedom ? (1 - freedom / q) * PERCENT : 0) : NUM_ERROR],
-    ["tau2", finiteQ ? tau2Cell : NUM_ERROR],
+    ["pval", Number.isFinite(q) ? chiSquareUpper(q, freedom) : 0],
+    ["I2 (%)", iSquared],
+    ["tau2", isSpreadsheetErrorValue(tau2) ? tau2 : finiteOr(tau2)],
   ];
 }
 
@@ -102,11 +105,12 @@ function statisticRows(freedom: number, { q, tau2 }: Heterogeneity): CellValue[]
 export function metaAnalysis(studies: readonly Study[], method: MetaMethod): CellValue[][] | SpreadsheetError {
   if (studies.some((study) => !(study.variance > 0))) return NUM_ERROR;
   if (studies.length < MIN_STUDIES) return DIV_ZERO_ERROR;
-  const effects = studies.map((study) => study.effect);
-  const variances = studies.map((study) => study.variance);
-  const fixed = pooled(effects, asVariances(variances));
-  const q = cochranQ(effects, asVariances(variances), fixed);
-  const heterogeneity: Heterogeneity = { q, tau2: Number.isFinite(q) ? tau2Of(effects, variances, q, method) : NUM_ERROR };
-  const random = randomPooling(effects, variances, heterogeneity);
+  const exact = exactStudies(
+    studies.map((study) => study.effect),
+    studies.map((study) => study.variance),
+  );
+  const fixed = pooledAt(exact, 0n);
+  const heterogeneity = heterogeneityOf(exact, method);
+  const random = randomPooling(exact, heterogeneity.tau2);
   return [HEADER, ...studyRows(studies, fixed, random), ...pooledRows(fixed, random), ...statisticRows(studies.length - 1, heterogeneity).map(padded)];
 }

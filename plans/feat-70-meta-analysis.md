@@ -29,24 +29,21 @@ then `fixed` and `random` (pooled effect and its 95% interval; the other weight 
   an error cell its error, a row where either is not a number left out. Labels the same shape; without them
   studies are numbered from 1.
 - **Errors**: a variance at or below 0 `#NUM!` (checked first); fewer than two studies `#DIV/0!`; an unknown
-  method `#VALUE!`. A cell past the largest number is `#NUM!`; Q past it makes p, I², τ² and the random rows
-  `#NUM!`.
-- **Numerics**: weights are taken over the largest, vmin/vᵢ, so none overflows; the mean is the heaviest study's
-  effect plus Σ shareᵢ·(yᵢ − it), so equal effects give it exactly and a light far study cannot cancel the heavy
-  one; Q is Σ(((yᵢ − origin) − offset)/√vᵢ)², its residuals taken before the mean is rounded (a mean between two
-  doubles would otherwise double Q), never negative and with no square of a deviation formed alone; the
-  standard error √(vmin/Σ(vmin/vᵢ)) and DL's (Q − (k − 1))·vmin/spread are rounded once from exact fractions, so
-  subnormal variances keep their digits; DL's Σw − Σw²/Σw is Σwᵢ·Σⱼ≠ᵢwⱼ/Σw with the companions' totals from
-  running sums on either side, so a dominant study does not cancel it away; variances raised by τ² are halved,
-  in units of 2, where the sum would pass the largest number.
+  method `#VALUE!`. A cell is `#NUM!` only where its own value passes the largest number; p for such a Q is 0,
+  and τ² past it (or PM's root past it) makes the random rows `#NUM!`.
+- **Numerics**: exact. Effects and variances are whole numbers of 2^−1074, and each weight 1/(v + τ²) is the
+  integer nearest 2^(1074 + 1152)/(V + T), so even a variance near the largest double has a weight 2^128 steps
+  wide. ΣW, ΣW·E, the mean, the shares, the standard error, Q = ΣWᵢ(EᵢΣW − ΣW·E)²/(ΣW)², I², and DL's τ² (with
+  Σw − Σw²/Σw = ((ΣW)² − ΣWᵢ²)/ΣW) are exact fractions over those integers, each rounded to a double once.
+  Nothing is lost to cancellation (a far light study beside a heavy one, effects that cancel), to a mean between
+  two doubles, to underflow (a weight or a subnormal variance) or to overflow (a raised variance). PM's equation
+  has its true sign at every τ², so the search cannot stop on a rounding zero, and Brent stops on two adjacent
+  doubles, subnormal ones included. The cost is linear in the studies.
 
 ## Declined / limits
 
-- A DL τ² loses precision when one study weighs more than about 2¹⁰²² times another (that share is subnormal)
-  and is `#NUM!` when every other share underflows. Getting it would need each weight carried with its own
-  exponent; combine_effects overflows long before either.
+- A compensated (Neumaier) sum for the mean (Codex round 1): superseded by the exact sums.
 - HKSJ (estimated-scale) intervals and t-based intervals: not asked for.
-
 ## Files
 
 - `src/engine/functions/meta-pooling-math.ts`: pooling, Q, DL and PM (pure).

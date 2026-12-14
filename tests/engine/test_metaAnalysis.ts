@@ -291,14 +291,31 @@ describe("META.ANALYSIS at the edges of the double range", () => {
       assert.deepEqual(pooledRow(table, "random").slice(1, 4), pooledRow(table, "fixed").slice(1, 4));
     });
   });
+});
 
-  it("answers #NUM! in the cells whose values pass the largest number", () => {
+describe("META.ANALYSIS past the largest number", () => {
+  it("answers #NUM! only in the cells whose values pass the largest number", () => {
     const table = tableOf([1.7e308, -1.7e308], [1e-300, 1e-300], "dl");
     assert.equal(statistic(table, "Q"), NUM_ERROR);
-    assert.equal(statistic(table, "pval"), NUM_ERROR);
+    assert.equal(statistic(table, "pval"), 0);
+    assert.equal(statistic(table, "I2 (%)"), 100);
     assert.equal(statistic(table, "tau2"), NUM_ERROR);
     assert.deepEqual(pooledRow(table, "random").slice(1, 4), [NUM_ERROR, NUM_ERROR, NUM_ERROR]);
     assert.equal(pooledRow(table, "fixed")[1], 0);
+  });
+
+  it("gives τ² and the random rows where only Q passes the largest number", () => {
+    // Q = (1e100)²/2e-300 = 5e499; two studies' τ² = ((y₁ − y₂)² − v₁ − v₂)/2 = 5e199, so the random standard
+    // error is √((v + τ²)/2) = 5e99.
+    (["dl", "pm"] as const).forEach((method) => {
+      const table = tableOf([-5e99, 5e99], [1e-300, 1e-300], method);
+      assert.equal(statistic(table, "Q"), NUM_ERROR);
+      assert.equal(statistic(table, "pval"), 0);
+      assert.ok(isClose(statistic(table, "tau2"), 5e199, FIXTURE_TOLERANCE), method);
+      const [, mean, lower] = pooledRow(table, "random");
+      assert.equal(mean, 0);
+      assert.ok(isClose(-Number(lower), 1.959963984540054 * 5e99, FIXTURE_TOLERANCE), method);
+    });
   });
 });
 
@@ -357,6 +374,28 @@ describe("META.ANALYSIS where rounding a step early would show", () => {
     assert.ok(isClose(-Number(fixed[2]) / 1.959963984540054, Math.sqrt((5e-324 * 2 ** 60) / 2) / 2 ** 30, FIXTURE_TOLERANCE));
     // Equal weights: Σw − Σw²/Σw = 2w, so τ² = (Q − 2)·v/2 = Σ(yᵢ − ȳ)²/2 − v.
     assert.ok(isClose(statistic(tableOf([0, 0, 1e-10], [5e-324, 5e-324, 5e-324], "dl"), "tau2"), (6 * (1e-10 / 3) ** 2) / 2, FIXTURE_TOLERANCE));
+  });
+
+  it("keeps every study in the mean however the effects cancel", () => {
+    // (1e20 − 1e20 + 3)/3 = 1, where 3 − 1e20 rounds to −1e20.
+    const fixed = pooledRow(tableOf([1e20, -1e20, 3], [1, 1, 1], "dl"), "fixed");
+    assert.equal(fixed[1], 1);
+    assert.ok(isClose(fixed[2], 1 - 1.959963984540054 * Math.sqrt(1 / 3), FIXTURE_TOLERANCE));
+    // The second weight, 1e-302, is below the smallest double beside the first's 1e50, yet its 1e-202 counts.
+    assert.ok(isClose(pooledRow(tableOf([0, 1e150], [1e-50, 1e302], "dl"), "fixed")[1], 1e-202, FIXTURE_TOLERANCE));
+  });
+
+  it("finds PM's root where rounding would make its equation 0 far below it", () => {
+    // L = 2^60, effects −1, 1, −1, 1, 2L, variances 1, 1, 1, 1, L²: the root, by mpmath at 80 digits, is
+    // 1.0312043428088987e18, and the equation at 2^56 is 5.5e-17, not 0.
+    const big = 2 ** 60;
+    const table = tableOf([-1, 1, -1, 1, 2 * big], [1, 1, 1, 1, big * big], "pm");
+    assert.ok(isClose(statistic(table, "tau2"), 1.0312043428088987e18, FIXTURE_TOLERANCE));
+  });
+
+  it("ends PM's search on a subnormal root, the nearer of two adjacent doubles", () => {
+    // Two studies: ((4e-162)² − 2·5e-324)/2 ≈ 3.06e-324, nearer 5e-324 than 0; DL's closed form is the same.
+    (["dl", "pm"] as const).forEach((method) => assert.equal(statistic(tableOf([0, 4e-162], [5e-324, 5e-324], method), "tau2"), Number.MIN_VALUE, method));
   });
 });
 
