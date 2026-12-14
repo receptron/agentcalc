@@ -45,6 +45,10 @@ describe("SPECTROGRAM refusals", () => {
     assert.deepEqual(spilledBeside("=SPECTROGRAM(A1:A3)", [[1], ["a"], [3]]), [["#VALUE!"]]);
     assert.deepEqual(spilledBeside("=SPECTROGRAM(A1:A3)", [[1], ["=1/0"], [3]]), [["#DIV/0!"]]);
   });
+  it("overlaps nperseg÷8 by default, rounded down, so 0 below 8", () => {
+    assert.deepEqual(answer(",1,4")[0], ["", ...Array.from({ length: 10 }, (_, at) => 2 + 4 * at)]);
+    assert.deepEqual(answer(",1,16")[0], ["", 8, 22]);
+  });
   it("truncates a fractional nperseg and noverlap toward 0, and steps past a negative overlap", () => {
     assert.deepEqual(answer(",1,8.9,-1.9"), answer(",1,8,-1"));
     assert.deepEqual(answer(",1,8,-1")[0], ["", 4, 13, 22, 31]);
