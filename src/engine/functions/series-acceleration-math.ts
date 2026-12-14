@@ -156,10 +156,10 @@ function shrinks(terms: readonly number[]): boolean {
 }
 
 /** Whether an estimate lies where the unread terms can take the sum: past the last partial sum on the side
- *  of the second half's terms when they all share a sign, to the rounding of the sums read (ROUNDING_SLACK). Levin's
+ *  of the last quarter's terms when they all share a sign (a sign change earlier, as in 1/k² − 0.3·0.84^k, does not lift it), to the rounding of the sums read (ROUNDING_SLACK). Levin's
  *  transform of a divergent positive series such as Σ k^−0.9 settles on its analytic continuation, below 0. */
 function onTheTailsSide(estimate: number, terms: readonly number[], sums: readonly number[]): boolean {
-  const tail = terms.slice(TERMS_READ / 2);
+  const tail = terms.slice(TERMS_READ - QUARTER);
   const last = sums.at(-1) ?? 0;
   const slack = ROUNDING_SLACK * Math.abs(last);
   if (tail.every((value) => value >= 0)) return estimate >= last - slack;
