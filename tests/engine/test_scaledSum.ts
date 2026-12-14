@@ -72,6 +72,11 @@ describe("scaledSum, scaledAdd and scaledRatio at the edges", () => {
     assert.ok(scaledRatio(scaledSum(terms), first) > 1 / STOP_RATIO_INVERSE);
   });
 
+  it("divides a scaled sum by a plain one near the largest number to the last digit", () => {
+    const numerator = scaledSum([2 ** 1023, 2 ** 1023]);
+    assert.equal(scaledRatio(numerator, scaledSum([1.5 * 2 ** 1023])), 4 / 3);
+  });
+
   it("adds two sums whose plain sum overflows, keeping it finite", () => {
     const sum = scaledAdd(scaledSum([LARGE]), scaledSum([LARGE]));
     assert.ok(Number.isFinite(sum.mantissa));
