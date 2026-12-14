@@ -130,8 +130,10 @@ const BLOCKS: StoredCellValue[][] = [
   [8, 6, 3, 7.9],
 ];
 const X = "S!A1:B8";
-// A pseudo-inverse formed as rows × rows would need this many squared cells.
+// `pseudoInverse` would solve against a rows × rows identity, this many squared cells.
 const MANY_ROWS = 20_000;
+// scikit-learn 1.10.0's canonical correlation where both means round from 2^52 + 1/2 to 2^52.
+const ROUNDED_MEAN_CORRELATION = -0.5;
 // scikit-learn 1.10.0's canonical correlation for the small-covariance table, 1/√26.
 const SMALL_COVARIANCE_CORRELATION = 0.19611613513818407;
 // Products of ±2^43 cancelling to 4, with more zero rows than 2^43·ε allows if every row counted as a rounding.
@@ -346,7 +348,17 @@ describe("CCA's pair as scikit-learn's NIPALS reaches it", () => {
     assert.equal(firstCell('=CCA({1;2;3}, {3;2;1}, 1, "correlations")', []), 1);
   });
 
-  it("fits many rows without forming a rows × rows pseudo-inverse", () => {
+  it("centres on rounded means as scikit-learn does, so one Y column near 2^52 can correlate negatively", () => {
+    const low = 2 ** 52;
+    const high = low + 1;
+    const xs = [low, high, low, high, low, high, low, high];
+    const ys = [low, high, high, low, high, low, high, low];
+    const sheet = xs.map((value, row) => [value, ys[row] ?? 0]);
+    const correlation = Number(firstCell('=CCA(S!A1:A8, S!B1:B8, 1, "correlations")', sheet));
+    assert.ok(Math.abs(correlation - ROUNDED_MEAN_CORRELATION) <= REFERENCE_TOLERANCE, String(correlation));
+  });
+
+  it("fits many rows without a rows × rows identity", () => {
     const rows = Array.from({ length: MANY_ROWS }, (_, index) => [index, 2 * index + (index % 2)]);
     const correlation = Number(firstCell(`=CCA(S!A1:A${MANY_ROWS}, S!B1:B${MANY_ROWS}, 1, "correlations")`, rows));
     assert.ok(Math.abs(correlation - 1) <= PROPERTY_TOLERANCE, String(correlation));
