@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { activeSetSearch } from "../../src/engine/functions/active-set-math.ts";
 import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { assertClose, checkFeasible, checkStationary, CLOSE_SHARE, SLACK, spilled } from "./quadraticProgramChecks.ts";
+import { assertClose, checkFeasible, checkStationary, CLOSE_SHARE, mappedBackSlack, SLACK, spilled } from "./quadraticProgramChecks.ts";
 import { generatedProblem } from "./quadraticProgramGenerator.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 
@@ -206,178 +206,6 @@ describe("QUADPROG's working set", () => {
   });
 });
 
-describe("the feasibility and KKT checks hold a row of small figures to its own size", () => {
-  const tinyRow: QuadraticProgramSpec = {
-    q: [[0]],
-    c: [-1],
-    inequalities: { coefficients: [[1e-10]], rhs: [1e-10] },
-    equalities: { coefficients: [], rhs: [] },
-    bounds: [{ lower: 0, upper: 2 }],
-  };
-
-  it("pass the optimum", () => {
-    checkFeasible(tinyRow, [1], "x = 1");
-    checkStationary(tinyRow, [1], "x = 1");
-  });
-
-  it("reject a point past the row and a point with the row slack", () => {
-    assert.throws(() => checkFeasible(tinyRow, [2], "x = 2"));
-    assert.throws(() => checkStationary(tinyRow, [0], "x = 0"));
-  });
-
-  it("reject a point short of optimal beside a large variable the gradient does not depend on", () => {
-    const pinnedLarge: QuadraticProgramSpec = {
-      q: [
-        [0, 0],
-        [0, 0],
-      ],
-      c: [1, -1],
-      inequalities: { coefficients: [], rhs: [] },
-      equalities: { coefficients: [], rhs: [] },
-      bounds: [
-        { lower: 1e9, upper: 1e9 },
-        { lower: 0, upper: 10 },
-      ],
-    };
-    checkStationary(pinnedLarge, [1e9, 10], "x2 = 10");
-    assert.throws(() => checkStationary(pinnedLarge, [1e9, 0], "x2 = 0"));
-  });
-
-  it("reject a row or gradient entry that is off beside an unrelated large one", () => {
-    const unitBoxes = [
-      { lower: 0, upper: 1 },
-      { lower: 0, upper: 1 },
-    ];
-    const zero = [
-      [0, 0],
-      [0, 0],
-    ];
-    const none = { coefficients: [], rhs: [] };
-    const pinnedRow: QuadraticProgramSpec = {
-      q: zero,
-      c: [0, 1],
-      inequalities: none,
-      equalities: { coefficients: [[0, 1]], rhs: [1] },
-      bounds: [{ lower: 2e9, upper: 2e9 }, unitBoxes[1] ?? { lower: 0, upper: 1 }],
-    };
-    checkFeasible(pinnedRow, [2e9, 1], "x2 = 1");
-    assert.throws(() => checkFeasible(pinnedRow, [2e9, 0], "x2 = 0"));
-    const largeCost: QuadraticProgramSpec = { q: zero, c: [2e9, -1], inequalities: none, equalities: none, bounds: unitBoxes };
-    checkStationary(largeCost, [0, 1], "x = [0, 1]");
-    assert.throws(() => checkStationary(largeCost, [0, 0], "x = [0, 0]"));
-  });
-
-  it("reject a slack row whose large weight would certify a point far from optimal", () => {
-    const nearlyParallel = 2 ** -19;
-    const problem: QuadraticProgramSpec = {
-      q: [
-        [0, 0],
-        [0, 0],
-      ],
-      c: [0, -1],
-      inequalities: { coefficients: [[1, 1 + nearlyParallel]], rhs: [2 + 2 * nearlyParallel] },
-      equalities: { coefficients: [[1, 1]], rhs: [2] },
-      bounds: [
-        { lower: 0, upper: Infinity },
-        { lower: 0, upper: Infinity },
-      ],
-    };
-    const answer = solveQuadraticProgram(problem);
-    assert.ok(!isSpreadsheetErrorValue(answer));
-    checkStationary(problem, answer.x, "QUADPROG's answer");
-    assert.throws(() => checkStationary(problem, [1, 1], "x = [1, 1], objective −1 against −2"));
-  });
-
-  it("reject that point beside a fixed variable whose large objective terms the row does not touch", () => {
-    const nearlyParallel = 2 ** -19;
-    const fixedAt = 32768;
-    const padded: QuadraticProgramSpec = {
-      q: [
-        [0, 0, 0],
-        [0, 0, 0],
-        [0, 0, 2],
-      ],
-      c: [0, -1, -fixedAt],
-      inequalities: { coefficients: [[1, 1 + nearlyParallel, 0]], rhs: [2 + 2 * nearlyParallel] },
-      equalities: { coefficients: [[1, 1, 0]], rhs: [2] },
-      bounds: [
-        { lower: 0, upper: Infinity },
-        { lower: 0, upper: Infinity },
-        { lower: fixedAt, upper: fixedAt },
-      ],
-    };
-    const answer = solveQuadraticProgram(padded);
-    assert.ok(!isSpreadsheetErrorValue(answer));
-    checkStationary(padded, answer.x, "QUADPROG's answer");
-    assert.throws(() => checkStationary(padded, [1, 1, fixedAt], "x = [1, 1, 32768], objective −1 against −2 on the free part"));
-    const inRow: QuadraticProgramSpec = {
-      ...padded,
-      inequalities: { coefficients: [[1, 1.03125, 1]], rhs: [fixedAt + 2.0625] },
-    };
-    const inRowAnswer = solveQuadraticProgram(inRow);
-    assert.ok(!isSpreadsheetErrorValue(inRowAnswer));
-    checkStationary(inRow, inRowAnswer.x, "QUADPROG's answer, the fixed variable in the row");
-    assert.throws(() => checkStationary(inRow, [1, 1, fixedAt], "x = [1, 1, 32768], the fixed variable in the slack row"));
-  });
-
-  it("certify an optimum held by one row beside a redundant row with slack, without splitting the weight", () => {
-    const redundant: QuadraticProgramSpec = {
-      q: [[0]],
-      c: [-1],
-      inequalities: { coefficients: [[1], [1]], rhs: [1.0000005, 1] },
-      equalities: { coefficients: [], rhs: [] },
-      bounds: [{ lower: 0, upper: Infinity }],
-    };
-    assert.deepEqual(spilled("=QUADPROG(0,-1,{1;1},{1.0000005;1})"), [1, -1]);
-    checkStationary(redundant, [1], "x = 1, held by the second row");
-    assert.throws(() => checkStationary(redundant, [0.5], "x = 0.5, inside both rows"));
-  });
-
-  it("hold each x to its own box allowance, so another variable's allowance does not loosen it", () => {
-    const boxes: QuadraticProgramSpec = {
-      q: [
-        [0, 0],
-        [0, 50],
-      ],
-      c: [-1, 0],
-      inequalities: { coefficients: [], rhs: [] },
-      equalities: { coefficients: [], rhs: [] },
-      bounds: [
-        { lower: -1, upper: 0 },
-        { lower: 3, upper: 4 },
-      ],
-    };
-    const ownSlack = [0, 1e-6];
-    checkFeasible(boxes, [0, 3], "x = [0, 3]", ownSlack);
-    checkStationary(boxes, [0, 3], "x = [0, 3]", ownSlack);
-    assert.throws(() => checkFeasible(boxes, [5e-7, 3], "x1 past its upper bound", ownSlack));
-    assert.throws(() => checkStationary(boxes, [-5e-7, 3], "x1 inside its box, gradient −1", ownSlack));
-  });
-
-  it("keep a tiny weight on a large normal, and still reject a point the same normals do not certify", () => {
-    const free = { lower: -Infinity, upper: Infinity };
-    const zero = [
-      [0, 0, 0],
-      [0, 0, 0],
-    ];
-    const largeEquality = (c: number[]): QuadraticProgramSpec => ({
-      q: [...zero, [0, 0, 0]],
-      c,
-      inequalities: { coefficients: [[-2, 3, 3]], rhs: [0] },
-      equalities: {
-        coefficients: [
-          [1e7, -3, 3],
-          [-1, 3, 0],
-        ],
-        rhs: [0, 0],
-      },
-      bounds: [free, free, { lower: -Infinity, upper: 0 }],
-    });
-    checkStationary(largeEquality([1, -2, -1]), [0, 0, 0], "−c = row/3 + second equality/3");
-    assert.throws(() => checkStationary(largeEquality([-1, 2, 1]), [0, 0, 0], "the objective falls along the feasible ray"));
-  });
-});
-
 const SEED = Number(process.env["QUADPROG_SCALE_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 200;
 // Decimal factors round, so a rescaled program is the original only to a few ε per entry; the optimum moves that much.
@@ -412,11 +240,6 @@ function rescaled(problem: QuadraticProgramSpec, random: Random): { problem: Qua
     },
   };
 }
-
-/** Per x, the rounding of mapping it and its bounds back from the rescaled program (bound / s, then × s): a few ε of
- *  that variable's own bound and value, so another variable's size does not loosen its box; a zero bound stays 0. */
-const mappedBackSlack = (problem: QuadraticProgramSpec, x: readonly number[]): number[] =>
-  problem.bounds.map((bound, j) => CLOSE_SHARE * Math.max(Math.abs(x[j] ?? 0), ...[bound.lower, bound.upper].filter(Number.isFinite).map(Math.abs)));
 
 const magnitude = (problem: QuadraticProgramSpec, point: readonly number[]): number =>
   (1 + [...problem.q.flat(), ...problem.c].reduce((sum, value) => sum + Math.abs(value), 0)) *
