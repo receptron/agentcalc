@@ -10,7 +10,7 @@ import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type S
 import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
 import { normalQuantile } from "./distribution-math";
-import { cochranQ, dlTau2, pmTau2, pooled, type Pooled } from "./meta-pooling-math";
+import { asVariances, cochranQ, dlTau2, pmTau2, pooled, raised, type Pooled } from "./meta-pooling-math";
 import { firstError, sameShape, type ReadTable } from "./sheets-statistics-math";
 import type { Read } from "./table-args";
 
@@ -65,10 +65,7 @@ const tau2Of = (effects: number[], variances: number[], q: number, method: MetaM
 /** The random-effects pooling with τ² added to every variance; undefined when τ² could not be had. */
 function randomPooling(effects: number[], variances: number[], { q, tau2 }: Heterogeneity): Pooled | undefined {
   if (!Number.isFinite(q) || isSpreadsheetErrorValue(tau2) || !Number.isFinite(tau2)) return undefined;
-  return pooled(
-    effects,
-    variances.map((variance) => variance + tau2),
-  );
+  return pooled(effects, raised(variances, tau2));
 }
 
 function studyRows(studies: readonly Study[], fixed: Pooled, random: Pooled | undefined): CellValue[][] {
@@ -107,8 +104,8 @@ export function metaAnalysis(studies: readonly Study[], method: MetaMethod): Cel
   if (studies.length < MIN_STUDIES) return DIV_ZERO_ERROR;
   const effects = studies.map((study) => study.effect);
   const variances = studies.map((study) => study.variance);
-  const fixed = pooled(effects, variances);
-  const q = cochranQ(effects, variances, fixed.mean);
+  const fixed = pooled(effects, asVariances(variances));
+  const q = cochranQ(effects, asVariances(variances), fixed);
   const heterogeneity: Heterogeneity = { q, tau2: Number.isFinite(q) ? tau2Of(effects, variances, q, method) : NUM_ERROR };
   const random = randomPooling(effects, variances, heterogeneity);
   return [HEADER, ...studyRows(studies, fixed, random), ...pooledRows(fixed, random), ...statisticRows(studies.length - 1, heterogeneity).map(padded)];

@@ -19,9 +19,10 @@ then `fixed` and `random` (pooled effect and its 95% interval; the other weight 
   example and most meta-analysis software. combine_effects' own default is its iterated PM.
 - **Truncation**: a negative DL τ² is 0 and I² below 0 is 0. combine_effects keeps both negative (the issue
   said it truncates; it does not). Truncating is the DerSimonian-Laird convention the issue asks for.
-- **PM**: the root of the estimating equation by Brent, in [0, Σ(y − ȳ)²/(k − 1)] (the root is below that
-  bound since every weight is below 1/τ²), the bound doubled while rounding leaves the equation above 0 there.
-  combine_effects stops within atol 1e-5 of the equation's value; run tighter its step can overshoot and
+- **PM**: the root of the estimating equation, which falls as τ² grows: `#NUM!` if it is still above 0 at the
+  largest double, else bracketed between two powers of two a factor of 2 apart by a binary search over the
+  exponents, then Brent inside that bracket (over a bracket as wide as Σ(y − ȳ)²/(k − 1) the root can sit in a
+  sliver and Brent runs out of steps). combine_effects stops within atol 1e-5 of the equation's value; run tighter its step can overshoot and
   reset τ² to 0, so the generator finds the root with brentq and has combine_effects compute everything else
   from it.
 - **Pairing**: effects and variances as AVERAGE.WEIGHTED pairs a value and a weight: same shape or `#VALUE!`,
@@ -30,10 +31,14 @@ then `fixed` and `random` (pooled effect and its 95% interval; the other weight 
 - **Errors**: a variance at or below 0 `#NUM!` (checked first); fewer than two studies `#DIV/0!`; an unknown
   method `#VALUE!`. A cell past the largest number is `#NUM!`; Q past it makes p, I², τ² and the random rows
   `#NUM!`.
-- **Numerics**: weights are taken over the largest, vmin/vᵢ, so none overflows; Q is Σ((yᵢ − ȳ)/√vᵢ)², never
-  negative and with no square of a deviation formed alone; the mean is taken from the first effect, so equal
-  effects give it exactly and Q exactly 0; DL's Σw − Σw²/Σw is Σwᵢ·Σⱼ≠ᵢwⱼ/Σw with the companions' totals from
-  running sums on either side, so a dominant study does not cancel it away.
+- **Numerics**: weights are taken over the largest, vmin/vᵢ, so none overflows; the mean is the heaviest study's
+  effect plus Σ shareᵢ·(yᵢ − it), so equal effects give it exactly and a light far study cannot cancel the heavy
+  one; Q is Σ(((yᵢ − origin) − offset)/√vᵢ)², its residuals taken before the mean is rounded (a mean between two
+  doubles would otherwise double Q), never negative and with no square of a deviation formed alone; the
+  standard error √(vmin/Σ(vmin/vᵢ)) and DL's (Q − (k − 1))·vmin/spread are rounded once from exact fractions, so
+  subnormal variances keep their digits; DL's Σw − Σw²/Σw is Σwᵢ·Σⱼ≠ᵢwⱼ/Σw with the companions' totals from
+  running sums on either side, so a dominant study does not cancel it away; variances raised by τ² are halved,
+  in units of 2, where the sum would pass the largest number.
 
 ## Declined / limits
 

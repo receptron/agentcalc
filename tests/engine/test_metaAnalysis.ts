@@ -13,7 +13,6 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose, rowsOf } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { metaAnalysis, type MetaMethod, type Study } from "../../src/engine/functions/meta-analysis-math.ts";
-import { cochranQ, pooled } from "../../src/engine/functions/meta-pooling-math.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -268,7 +267,7 @@ describe("META.ANALYSIS at the edges of the double range", () => {
     assert.equal(statistic(table, "tau2"), NUM_ERROR);
   });
 
-  it("finds PM's τ² for variances far below the effects' spread, where rounding leaves its bound just above the root", () => {
+  it("finds PM's τ² for variances far below the effects' spread, where its root lies a hair below Σ(y − ȳ)²/(k − 1)", () => {
     // Two studies: Q = (y₁ − y₂)²/(v₁ + v₂ + 2τ²) is 1 at τ² = ((y₁ − y₂)² − v₁ − v₂)/2.
     const effects = [-0.12863096175715327, 0.8511799490079284];
     const variances = [2.562162806481961e-20, 5.485484710662981e-18];
@@ -300,6 +299,64 @@ describe("META.ANALYSIS at the edges of the double range", () => {
     assert.equal(statistic(table, "tau2"), NUM_ERROR);
     assert.deepEqual(pooledRow(table, "random").slice(1, 4), [NUM_ERROR, NUM_ERROR, NUM_ERROR]);
     assert.equal(pooledRow(table, "fixed")[1], 0);
+  });
+});
+
+describe("META.ANALYSIS where rounding a step early would show", () => {
+  it("centres on the heaviest study, so a light far study first does not cancel it away", () => {
+    // Weights 5e-41 and 1: ȳ = 1 + 5e-21, Q = (1e20 − ȳ)²/2e40 = 0.5, so τ² is 0.
+    [
+      [
+        [1e20, 1],
+        [2e40, 1],
+      ],
+      [
+        [1, 1e20],
+        [1, 2e40],
+      ],
+    ].forEach(([effects = [], variances = []]) => {
+      const table = tableOf(effects, variances, "dl");
+      assert.equal(pooledRow(table, "fixed")[1], 1);
+      assert.ok(isClose(statistic(table, "Q"), 0.5, FIXTURE_TOLERANCE));
+      assert.equal(statistic(table, "tau2"), 0);
+    });
+  });
+
+  it("takes residuals from the mean unrounded, which lies between two doubles", () => {
+    // ȳ = 1e16 + 1, not a double: the residuals are ∓1, Q = 2, I² = 50%, and τ² = (4 − 2)/2 = 1 either way.
+    (["dl", "pm"] as const).forEach((method) => {
+      const table = tableOf([1e16, 1e16 + 2], [1, 1], method);
+      assert.equal(statistic(table, "Q"), 2);
+      assert.equal(statistic(table, "I2 (%)"), 50);
+      assert.ok(isClose(statistic(table, "tau2"), 1, FIXTURE_TOLERANCE), method);
+    });
+  });
+
+  it("finds PM's root where the effects' spread puts its bound far above it", () => {
+    // The third study's weight is 1e-80, so Q ≈ 16/(2 + 2τ²), which is 2 at τ² = 3.
+    assert.ok(isClose(statistic(tableOf([0, 4, 1e30], [1, 1, 1e80], "pm"), "tau2"), 3, FIXTURE_TOLERANCE));
+  });
+
+  it("keeps PM's bound and the raised variances finite where their sums pass the largest number", () => {
+    // Two studies: τ² = ((y₁ − y₂)² − v₁ − v₂)/2.
+    assert.ok(isClose(statistic(tableOf([0, 1.5e154], [1e307, 1e307], "pm"), "tau2"), 1.5e154 * (1.5e154 / 2) - 1e307, FIXTURE_TOLERANCE));
+    (["dl", "pm"] as const).forEach((method) => {
+      // Q = 2 and τ² = 1e308: each raised variance is 2e308, past the largest number, yet the random shares are
+      // ½ each, the mean 0 and its standard error √(2e308/2) = 1e154.
+      const table = tableOf([-1e154, 1e154], [1e308, 1e308], method);
+      assert.ok(isClose(statistic(table, "tau2"), 1e308, FIXTURE_TOLERANCE), method);
+      assert.deepEqual([table[1]?.[5], table[2]?.[5]], [0.5, 0.5]);
+      const [, mean, lower] = pooledRow(table, "random");
+      assert.equal(mean, 0);
+      assert.ok(isClose(-Number(lower) / 1e154, 1.959963984540054, FIXTURE_TOLERANCE), method);
+    });
+  });
+
+  it("rounds the standard error and DL's τ² once, so subnormal variances keep their digits", () => {
+    const fixed = pooledRow(tableOf([0, 0], [5e-324, 5e-324], "dl"), "fixed");
+    assert.ok(isClose(-Number(fixed[2]) / 1.959963984540054, Math.sqrt((5e-324 * 2 ** 60) / 2) / 2 ** 30, FIXTURE_TOLERANCE));
+    // Equal weights: Σw − Σw²/Σw = 2w, so τ² = (Q − 2)·v/2 = Σ(yᵢ − ȳ)²/2 − v.
+    assert.ok(isClose(statistic(tableOf([0, 0, 1e-10], [5e-324, 5e-324, 5e-324], "dl"), "tau2"), (6 * (1e-10 / 3) ** 2) / 2, FIXTURE_TOLERANCE));
   });
 });
 
@@ -400,9 +457,29 @@ describe(`generated studies, what each table holds (seed ${baseSeed}; rerun with
         assert.ok(Number(statistic(table, "Q")) <= df, `seed ${baseSeed}`);
         return;
       }
-      const raised = variances.map((variance) => variance + tau2);
-      const q = cochranQ(effects, raised, pooled(effects, raised).mean);
+      const q = directQ(effects, variances, tau2);
       assert.ok(Math.abs(q - df) <= 1e-10 * df, `seed ${baseSeed} Q ${q} df ${df}`);
     });
   });
+
+  it("two studies' τ² is PM's closed form, max(0, ((y₁ − y₂)² − v₁ − v₂)/2), and DL's the same", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const { effects, variances } = studiesOf(random);
+      const [y1 = 0, y2 = 0] = effects;
+      const [v1 = 1, v2 = 1] = variances;
+      const expected = Math.max(0, ((y1 - y2) ** 2 - v1 - v2) / 2);
+      (["dl", "pm"] as const).forEach((method) =>
+        assert.ok(isClose(statistic(tableOf([y1, y2], [v1, v2], method), "tau2"), expected, PROPERTY_TOLERANCE, 1e-15), `seed ${baseSeed} ${method}`),
+      );
+    });
+  });
 });
+
+/** Q with every variance raised by τ², straight from its definition: weights 1/(v + τ²), their weighted mean,
+ *  Σw(y − ȳ)². The generated studies are far from the double range's edges, where this is accurate. */
+function directQ(effects: readonly number[], variances: readonly number[], tau2: number): number {
+  const weights = variances.map((variance) => 1 / (variance + tau2));
+  const weightTotal = weights.reduce((sum, weight) => sum + weight, 0);
+  const mean = weights.reduce((sum, weight, index) => sum + weight * (effects[index] ?? 0), 0) / weightTotal;
+  return weights.reduce((sum, weight, index) => sum + weight * ((effects[index] ?? 0) - mean) ** 2, 0);
+}

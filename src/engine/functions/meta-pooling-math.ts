@@ -6,49 +6,83 @@
 
 import { NUM_ERROR } from "../spreadsheet-errors";
 import { brentRoot } from "./brent-math";
+import { nearestOf, nearestRootOf, ratio, unitsOf, UNIT_EXPONENT } from "./exactRational";
 import type { Read } from "./table-args";
 
+/** Variances as `values` in units of `unit`: 1, or 2 where τ² added to them would pass the largest number. */
+export interface Variances {
+  values: readonly number[];
+  unit: number;
+}
+
 export interface Pooled {
+  /** The effect of the heaviest study. */
+  origin: number;
+  /** The mean less the origin, Σ shareᵢ·(yᵢ − origin), not rounded to the grid of the effects. */
+  offset: number;
   mean: number;
   standardError: number;
   /** Each study's share of the weights, adding to 1. */
   shares: number[];
 }
 
-// Doublings of PM's upper bound allowed when rounding leaves its estimating equation just above 0 there.
-const BRACKET_DOUBLINGS = 8;
+const HALVED_UNIT = 2;
+// PM's root is searched for first among the powers of two from the least to past the largest double.
+const LEAST_EXPONENT = -1074;
+const PAST_LARGEST_EXPONENT = 1024;
 
 const total = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
 const smallestOf = (values: readonly number[]): number => values.reduce((least, value) => Math.min(least, value), Number.POSITIVE_INFINITY);
 
-/** The weights 1/vᵢ over the largest of them, vmin/vᵢ, so none overflows however small a variance is. */
-const relativeWeights = (variances: readonly number[]): number[] => {
-  const smallest = smallestOf(variances);
-  return variances.map((variance) => smallest / variance);
-};
+/** The variances as given, in units of 1. */
+export const asVariances = (values: readonly number[]): Variances => ({ values, unit: 1 });
 
-/** Σ shareᵢ·effectᵢ, taken from the first effect so effects that never vary give it exactly, and halved
- *  first when an effect less the first would overflow. */
-function shareWeightedMean(shares: readonly number[], effects: readonly number[]): number {
-  const origin = effects[0] ?? 0;
+/** Every variance raised by τ²; halved first, in units of 2, where a sum would pass the largest number. */
+export function raised(variances: readonly number[], tau2: number): Variances {
+  const values = variances.map((variance) => variance + tau2);
+  if (values.every(Number.isFinite)) return { values, unit: 1 };
+  return { values: variances.map((variance) => variance / HALVED_UNIT + tau2 / HALVED_UNIT), unit: HALVED_UNIT };
+}
+
+/** The weights 1/vᵢ over the largest of them, vmin/vᵢ, so none overflows however small a variance is. */
+function relativeWeights(values: readonly number[]): number[] {
+  const smallest = smallestOf(values);
+  return values.map((value) => smallest / value);
+}
+
+/** The heaviest study's effect and Σ shareᵢ·(yᵢ − it); with the origin 0 and every effect halved first when an
+ *  effect less it would pass the largest number. */
+function centreOf(shares: readonly number[], effects: readonly number[]): { origin: number; offset: number } {
+  const heaviest = shares.reduce((best, share, index) => (share > (shares[best] ?? 0) ? index : best), 0);
+  const origin = effects[heaviest] ?? 0;
   const offsets = effects.map((effect) => effect - origin);
-  if (offsets.every(Number.isFinite)) return origin + total(offsets.map((offset, index) => (shares[index] ?? 0) * offset));
-  return 2 * total(effects.map((effect, index) => (shares[index] ?? 0) * (effect / 2)));
+  if (offsets.every(Number.isFinite)) return { origin, offset: total(offsets.map((offset, index) => (shares[index] ?? 0) * offset)) };
+  return { origin: 0, offset: HALVED_UNIT * total(effects.map((effect, index) => (shares[index] ?? 0) * (effect / HALVED_UNIT))) };
+}
+
+/** 1/√Σw = √(unit·vmin/Σ(vmin/vᵢ)), rounded once from the exact quotient so a subnormal vmin keeps its digits. */
+function standardErrorOf({ values, unit }: Variances, relativeTotal: number): number {
+  const scaled = unitsOf(smallestOf(values)) * BigInt(unit);
+  // nearestRootOf takes its value in squared units, 2^−2·1074.
+  return nearestRootOf(ratio(scaled << BigInt(2 * UNIT_EXPONENT), unitsOf(relativeTotal)), UNIT_EXPONENT);
 }
 
 /** The weighted mean of the effects, weights 1/vᵢ, with its standard error 1/√Σw. */
-export function pooled(effects: readonly number[], variances: readonly number[]): Pooled {
-  const relative = relativeWeights(variances);
+export function pooled(effects: readonly number[], variances: Variances): Pooled {
+  const relative = relativeWeights(variances.values);
   const sum = total(relative);
   const shares = relative.map((weight) => weight / sum);
-  return { mean: shareWeightedMean(shares, effects), standardError: Math.sqrt(smallestOf(variances) / sum), shares };
+  const { origin, offset } = centreOf(shares, effects);
+  return { origin, offset, mean: origin + offset, standardError: standardErrorOf(variances, sum), shares };
 }
 
-/** Cochran's Q, Σ((yᵢ − ȳ)/√vᵢ)² about `mean`: a sum of squares, so never below 0 as Σwy² − (Σwy)²/Σw can
- *  be, and no square of a deviation is formed alone. A deviation past the largest number gives Q infinite,
- *  as it is: its square over any variance is past it too. */
-export const cochranQ = (effects: readonly number[], variances: readonly number[], mean: number): number =>
-  total(effects.map((effect, index) => ((effect - mean) / Math.sqrt(variances[index] ?? Number.NaN)) ** 2));
+/** Cochran's Q, Σ((yᵢ − ȳ)/√vᵢ)², each residual taken as (yᵢ − origin) − offset, so a mean between two doubles
+ *  is not rounded to either first. A sum of squares, never below 0 as Σwy² − (Σwy)²/Σw can be, and a residual
+ *  past the largest number gives Q infinite, as it is. */
+export function cochranQ(effects: readonly number[], { values, unit }: Variances, { origin, offset }: Pooled): number {
+  const terms = effects.map((effect, index) => ((effect - origin - offset) / Math.sqrt(values[index] ?? Number.NaN)) ** 2);
+  return total(terms) / unit;
+}
 
 /** Each weight's companions' total, Σⱼ≠ᵢ wⱼ, from running sums on either side rather than Σw − wᵢ, which
  *  cancels when wᵢ is most of the total. */
@@ -68,44 +102,49 @@ function runningTotals(values: readonly number[]): number[] {
   });
 }
 
-/** DerSimonian-Laird: (Q − (k − 1))/(Σw − Σw²/Σw), taken as 0 below 0. Σw − Σw²/Σw is Σwᵢ·Σⱼ≠ᵢwⱼ/Σw,
- *  in units of 1/vmin; it is 0, so τ² infinite, only when all but one weight is past the smallest double. */
+/** DerSimonian-Laird: (Q − (k − 1))/(Σw − Σw²/Σw), taken as 0 below 0. Σw − Σw²/Σw is Σwᵢ·Σⱼ≠ᵢwⱼ/Σw, a spread
+ *  in units of 1/vmin; τ² = (Q − (k − 1))·vmin/spread is rounded once from the exact product and quotient.
+ *  The spread is 0, so τ² infinite, only when all but one weight is past the smallest double. */
 export function dlTau2(variances: readonly number[], q: number): number {
   const freedom = variances.length - 1;
   if (!(q > freedom)) return 0;
+  if (!Number.isFinite(q)) return Number.POSITIVE_INFINITY;
   const relative = relativeWeights(variances);
   const others = othersOf(relative);
   const spread = total(relative.map((weight, index) => weight * (others[index] ?? 0))) / total(relative);
-  return (q - freedom) * (smallestOf(variances) / spread);
+  if (spread === 0) return Number.POSITIVE_INFINITY;
+  const excess = unitsOf(q) - unitsOf(freedom);
+  return nearestOf(ratio(excess * unitsOf(smallestOf(variances)), unitsOf(spread)), UNIT_EXPONENT);
 }
 
 /** PM's estimating equation at τ²: Q with every variance raised by τ², less k − 1. It falls as τ² grows. */
 const pmExcess =
   (effects: readonly number[], variances: readonly number[]) =>
   (tau2: number): number => {
-    const raised = variances.map((variance) => variance + tau2);
-    return cochranQ(effects, raised, pooled(effects, raised).mean) - (variances.length - 1);
+    const raisedVariances = raised(variances, tau2);
+    return cochranQ(effects, raisedVariances, pooled(effects, raisedVariances)) - (variances.length - 1);
   };
 
-/** Σ(yᵢ − ȳ)²/(k − 1): with every weight below 1/τ², Q at that τ² is at most k − 1, so PM's root is no larger. */
-function rootBound(effects: readonly number[]): number {
-  const scale = effects.reduce((largest, effect) => Math.max(largest, Math.abs(effect)), 0) || 1;
-  const mean = total(effects.map((effect) => effect / scale)) / effects.length;
-  return scale * scale * (total(effects.map((effect) => (effect / scale - mean) ** 2)) / (effects.length - 1));
-}
-
-/** The upper end of PM's search: rootBound, doubled while rounding still leaves the equation above 0. */
-function bracketTop(excess: (tau2: number) => number, bound: number): number {
-  const doublings = Array.from({ length: BRACKET_DOUBLINGS }, (_, step) => bound * 2 ** step);
-  return doublings.find((top) => excess(top) <= 0) ?? Number.NaN;
+/** Two points a factor of 2 apart (or 0 and the least double, or the largest power of two and the largest
+ *  double) with the equation above 0 at the first and not at the second, found among the powers of two: Brent
+ *  then never faces a bracket whose root sits in a sliver of it. */
+function powerBracket(excess: (tau2: number) => number): [number, number] {
+  const at = (exponent: number): number => Math.min(2 ** exponent, Number.MAX_VALUE);
+  const search = (low: number, high: number): [number, number] => {
+    if (high - low <= 1) return [at(low), at(high)];
+    const middle = Math.floor((low + high) / 2);
+    return excess(at(middle)) > 0 ? search(middle, high) : search(low, middle);
+  };
+  return excess(at(LEAST_EXPONENT)) > 0 ? search(LEAST_EXPONENT, PAST_LARGEST_EXPONENT) : [0, at(LEAST_EXPONENT)];
 }
 
 /** Paule-Mandel: the τ² at which Q with the variances raised by it is k − 1, or 0 when Q is at most k − 1
  *  already. The root itself, to Brent's precision, where combine_effects stops within atol 1e-5 of it.
- *  #NUM! when no finite bracket is found. */
+ *  #NUM! when the root is past the largest double: the equation, which falls as τ² grows, is still above 0 there. */
 export function pmTau2(effects: readonly number[], variances: readonly number[]): Read<number> {
   const excess = pmExcess(effects, variances);
   if (!(excess(0) > 0)) return 0;
-  const top = bracketTop(excess, rootBound(effects));
-  return Number.isFinite(top) ? brentRoot(excess, 0, top, Number.MIN_VALUE) : NUM_ERROR;
+  if (excess(Number.MAX_VALUE) > 0) return NUM_ERROR;
+  const [low, high] = powerBracket(excess);
+  return brentRoot(excess, low, high, Number.MIN_VALUE);
 }
