@@ -50,6 +50,7 @@ import "./binning";
 import "./outliers";
 import "./table-profile";
 import "./table-reshape";
+import "./impute";
 import "./table-merge";
 import "./table-compare";
 import "./survival";
