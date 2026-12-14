@@ -9,7 +9,14 @@ import { closeToPandas } from "./pandasReference.ts";
 import { adjacencyOf, collapsedEdges, type Edge, type EdgeList } from "../../src/engine/functions/edge-list.ts";
 import { cutsOf } from "../../src/engine/functions/graph-bridges-math.ts";
 import { averageClustering, clustering, transitivity, triangles } from "../../src/engine/functions/graph-clustering-math.ts";
-import { communityNumbers, compareLabels, greedyCommunities, modularity, weightRefusal } from "../../src/engine/functions/graph-communities-math.ts";
+import {
+  communityNumbers,
+  compareLabels,
+  greedyCommunities,
+  labelRanks,
+  modularity,
+  weightRefusal,
+} from "../../src/engine/functions/graph-communities-math.ts";
 import { MAX_CYCLE_NODES, MAX_CYCLES, simpleCycles } from "../../src/engine/functions/graph-cycles-math.ts";
 import { componentNumbers } from "../../src/engine/functions/graph-structure-math.ts";
 import { pythonSum } from "../../src/engine/functions/python-sum-math.ts";
@@ -322,6 +329,29 @@ describe("GRAPH structure answers sized before they are built", () => {
       const together = list.nodes.map(() => 1);
       assert.ok(Math.abs(modularity(list.nodes.length, edges, together, 1)) < 1e-12, "one community at resolution 1 scores 0");
     });
+  });
+});
+
+const LABEL_POOL: StoredCellValue[] = [0, 1, 2, -3, 0.5, 10, true, false, "a", "b", "B", "ab", "", "\u{10000}", "10", "2", "", " "];
+
+describe("GRAPH.COMMUNITIES ties broken by label rank", () => {
+  it("ranks labels in the order compareLabels gives, over generated label sets", () => {
+    forTrials(baseSeed + 3, TRIALS, (random) => {
+      const labels = LABEL_POOL.filter(() => random() < 0.6);
+      const rank = labelRanks(labels);
+      labels.forEach((left, at) =>
+        labels.forEach((right, other) => assert.equal(Math.sign((rank[at] ?? 0) - (rank[other] ?? 0)), Math.sign(compareLabels(left, right)))),
+      );
+    });
+  });
+
+  it("breaks many ties among long text labels without comparing the text again", () => {
+    const pairs = 1_000;
+    const longLabel = (at: number): string => `${"x".repeat(999)}${String.fromCodePoint(0x4e00 + at)}`;
+    const labels = Array.from({ length: 2 * pairs }, (_unused, at) => longLabel(at));
+    const edges = Array.from({ length: pairs }, (_unused, at) => ({ from: 2 * at, to: 2 * at + 1, weight: 1 }));
+    const numbers = greedyCommunities(labels, edges, 1);
+    assert.deepEqual(numbers?.slice(0, 4), [1, 1, 2, 2]);
   });
 });
 

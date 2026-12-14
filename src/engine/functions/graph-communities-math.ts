@@ -84,21 +84,31 @@ function startingState(nodeCount: number, edges: readonly Edge[], resolution: nu
   return { gains, share, members, resolution };
 }
 
+/** Each node's place among the labels in Python's order, so the merge scan compares numbers, not labels. */
+export function labelRanks(labels: readonly CellValue[]): number[] {
+  const rank = Array.from({ length: labels.length }, () => 0);
+  labels
+    .map((label, node) => ({ label, node }))
+    .toSorted((left, right) => compareLabels(left.label, right.label))
+    .forEach(({ node }, place) => (rank[node] = place));
+  return rank;
+}
+
 /** Whether `candidate` comes before `best` in networkx's heap order. */
-function precedes(candidate: Merge, best: Merge | undefined, labels: readonly CellValue[]): boolean {
+function precedes(candidate: Merge, best: Merge | undefined, rank: readonly number[]): boolean {
   if (!best) return true;
   if (candidate.gain !== best.gain) return candidate.gain > best.gain;
-  const byFrom = compareLabels(labels[candidate.from] ?? "", labels[best.from] ?? "");
-  return byFrom !== 0 ? byFrom < 0 : compareLabels(labels[candidate.into] ?? "", labels[best.into] ?? "") < 0;
+  const byFrom = (rank[candidate.from] ?? 0) - (rank[best.from] ?? 0);
+  return byFrom !== 0 ? byFrom < 0 : (rank[candidate.into] ?? 0) < (rank[best.into] ?? 0);
 }
 
 /** The pair networkx merges next, or undefined when no two communities touch. */
-function bestMerge({ gains }: Greedy, labels: readonly CellValue[]): Merge | undefined {
+function bestMerge({ gains }: Greedy, rank: readonly number[]): Merge | undefined {
   const state: { best: Merge | undefined } = { best: undefined };
   gains.forEach((row, from) =>
     row.forEach((gain, into) => {
       const candidate = { gain, from, into };
-      if (precedes(candidate, state.best, labels)) state.best = candidate;
+      if (precedes(candidate, state.best, rank)) state.best = candidate;
     }),
   );
   return state.best;
@@ -146,7 +156,8 @@ export function weightRefusal(nodeCount: number, edges: readonly Edge[]): "zero"
 export function greedyCommunities(labels: readonly CellValue[], edges: readonly Edge[], resolution: number): number[] | undefined {
   if (weightRefusal(labels.length, edges) !== undefined) return undefined;
   const state = startingState(labels.length, edges, resolution);
-  for (let merge = bestMerge(state, labels); merge && merge.gain >= 0; merge = bestMerge(state, labels)) applyMerge(state, merge);
+  const rank = labelRanks(labels);
+  for (let merge = bestMerge(state, rank); merge && merge.gain >= 0; merge = bestMerge(state, rank)) applyMerge(state, merge);
   return communityNumbers(labels.length, [...state.members.values()]);
 }
 
