@@ -200,6 +200,19 @@ describe("NSUM and NPRODUCT where terms cancel, halves meet and indices end", ()
     assert.equal(errorOf("=NPRODUCT(LAMBDA(k, IF(k = 1, 0, IF(k = 2, SQRT(-1), 1))), 1)"), "#NUM!");
     assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, IF(k = 1, 0, 1/k)), 1)"), 0);
   });
+
+  it("compensates every partial sum, refuses terms that barely shrink, and answers from the second half where the first terms are not yet asymptotic", () => {
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k = 2, 1, IF(k = 1, 1E20, -1E20))), 1, 3)"), 1);
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k < 3, 1E308, IF(k = 3, 1, IF(k < 6, -1E308, 0)))), 1)"), 1);
+    assert.equal(errorOf("=NSUM(LAMBDA(k, (1 - 2^(-47))^k), 0)"), "#NUM!");
+    // Σ 1/(k² + x²) from 1 = (πx·coth πx − 1)/(2x²) (DLMF 4.36.3 at z = ix).
+    const x = 4;
+    const closedForm = ((Math.PI * x) / Math.tanh(Math.PI * x) - 1) / (2 * x * x);
+    const sum = formulaValue("=NSUM(LAMBDA(k, 1/(k*k + 16)), 1)");
+    assert.ok(typeof sum === "number" && Math.abs(sum / closedForm - 1) < 1e-7, String(sum));
+    const product = formulaValue("=NPRODUCT(LAMBDA(k, EXP(1/(k*k + 16))), 1)");
+    assert.ok(typeof product === "number" && Math.abs(Math.log(product) - closedForm) < 1e-7, String(product));
+  });
 });
 
 describe("Gaver–Stehfest's weights", () => {

@@ -23,25 +23,25 @@ export function scaledSum(parts: readonly ScaledNumber[]): number {
 
 const SMALLEST_NORMAL = 2 ** -1022;
 
-const plainTotal = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
-
-/** Σ values with Neumaier's compensation: the rounding of each addition is carried apart and added at the
- *  end, so a residual far below the running sum survives the large terms' cancelling. */
-function compensatedTotal(values: readonly number[]): number {
+/** The partial sums of values with Neumaier's compensation: the rounding of each addition is carried apart
+ *  and added back, so a residual far below the running sum survives the large terms' cancelling. */
+export function compensatedPartialSums(values: readonly number[]): number[] {
   const state = { sum: 0, carried: 0 };
-  values.forEach((value) => {
+  return values.map((value) => {
     const next = state.sum + value;
     state.carried += Math.abs(state.sum) >= Math.abs(value) ? state.sum - next + value : value - next + state.sum;
     state.sum = next;
+    return state.sum + state.carried;
   });
-  return state.sum + state.carried;
 }
 
-/** Σ of the terms: in plain doubles while that stays finite, else the terms scaled by the power of two that
+const compensatedTotal = (values: readonly number[]): number => compensatedPartialSums(values).at(-1) ?? 0;
+
+/** Σ of the terms, compensated: in plain doubles while that stays finite, else the terms scaled by the power of two that
  *  brings the largest near 1 and added with compensation, those the scaling would make subnormal added
  *  apart, so a residual left when the large terms cancel is kept; Infinity when the sum passes the number range. */
 export function overflowingSum(terms: readonly number[]): number {
-  const plain = plainTotal(terms);
+  const plain = compensatedTotal(terms);
   if (Number.isFinite(plain)) return plain;
   const exponent = scaleExponent(terms);
   const isSmall = (value: number): boolean => Math.abs(value) < timesPowerOfTwo(SMALLEST_NORMAL, exponent);
