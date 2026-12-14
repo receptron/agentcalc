@@ -60,6 +60,10 @@ const padded = (rows: readonly (readonly Node[])[]): CellValue[][] => {
 
 function checkScores(rows: CellValue[][], expected: readonly number[], nodes: readonly Node[], what: string): void {
   assert.equal(rows.length, expected.length, what);
+  assert.ok(
+    rows.every((row) => row.length === 2),
+    `${what}: two columns`,
+  );
   assert.deepEqual(column(rows, 0), nodes, `${what}: nodes`);
   expected.forEach((value, at) => assert.ok(close(rows[at]?.[1], value), `${what} ${at}: ${String(rows[at]?.[1])} against ${value}`));
 }
@@ -71,6 +75,7 @@ describe("GRAPH structure functions against networkx", () => {
       const communities = answer(`=GRAPH.COMMUNITIES(${range}, ${entry.resolution})`, entry);
       assert.deepEqual(column(communities, 0), nodesOf(entry.edges));
       assert.deepEqual(column(communities, 1), entry.communities);
+      assert.ok(communities.every((row) => row.length === 2));
       const [[modularity] = []] = answer(`=GRAPH.COMMUNITIES(${range}, ${entry.resolution}, "modularity")`, entry);
       assert.ok(close(modularity, entry.modularity), `${String(modularity)} against ${entry.modularity}`);
     });
