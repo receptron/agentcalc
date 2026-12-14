@@ -24,6 +24,8 @@ export function scaledAdd(left: ScaledNumber, right: ScaledNumber): ScaledNumber
   return { mantissa: onExponent(left) + onExponent(right), exponent };
 }
 
-/** numerator / denominator as a plain number: 0 where it underflows, ±Infinity where it overflows, NaN for 0 / 0. */
+/** numerator / denominator as a plain number: to the last digit where the quotient is a normal number, within one
+ *  of the smallest numbers where it is subnormal (the mantissas' quotient rounds before the exponent is restored), 0
+ *  where it underflows, ±Infinity where it overflows, NaN for 0 / 0. */
 export const scaledRatio = (numerator: ScaledNumber, denominator: ScaledNumber): number =>
   timesPowerOfTwo(numerator.mantissa / denominator.mantissa, numerator.exponent - denominator.exponent);

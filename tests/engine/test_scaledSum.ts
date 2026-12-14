@@ -11,6 +11,8 @@ import { forTrials, type Random } from "./seededRandom.ts";
 const LARGE = 1e308;
 const SMALLEST = 2 ** -1074;
 const SMALLEST_MULTIPLE = 4096;
+// The smallest number over this rounds to 4.5 of it in the mantissas, then to 4, where the plain quotient gives 5.
+const SUBNORMAL_DIVISOR = 2 / 9;
 const TRIALS = 500;
 const MAX_TERMS = 20;
 // Terms between 2^-EXPONENT_SPAN and 2^EXPONENT_SPAN, so that no plain sum leaves the normal numbers.
@@ -38,6 +40,11 @@ describe("scaledSum, scaledAdd and scaledRatio at the edges", () => {
     assert.equal(scaledRatio(tiny, huge), 2 ** -1055);
   });
 
+  it("answers a subnormal ratio within one of the smallest numbers, where its mantissas' quotient rounds first", () => {
+    const ratio = scaledRatio(scaledSum([SMALLEST]), scaledSum([SUBNORMAL_DIVISOR]));
+    assert.ok(Math.abs(ratio - SMALLEST / SUBNORMAL_DIVISOR) <= SMALLEST, String(ratio));
+  });
+
   it("answers Infinity for a ratio past the largest number, 0 below the smallest, and NaN for 0 / 0", () => {
     assert.equal(scaledRatio(scaledSum([2 ** 1000]), scaledSum([2 ** -1000])), Number.POSITIVE_INFINITY);
     assert.equal(scaledRatio(scaledSum([2 ** -1000]), scaledSum([2 ** 1000])), 0);
@@ -61,7 +68,7 @@ const termsOf = (random: Random): number[] =>
   Array.from({ length: Math.floor(random() * MAX_TERMS) }, () => random() * 2 ** Math.round((random() * 2 - 1) * EXPONENT_SPAN));
 
 describe(`generated terms (seed ${baseSeed}; rerun with SCALED_SUM_SEED=${baseSeed})`, () => {
-  it("gives the plain sum, sum of sums and ratio to the last digit", () => {
+  it("gives the plain sum, sum of sums and (normal) ratio to the last digit", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const left = termsOf(random);
       const right = termsOf(random);
