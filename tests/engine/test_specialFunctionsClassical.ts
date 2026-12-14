@@ -321,6 +321,21 @@ describe("the classical polynomials at the ends where they grow without oscillat
   });
 });
 
+describe("the classical special functions' shared answers and degree 0", () => {
+  it("answers NaN at degree 0 for a NaN x, as at every other degree", () => {
+    const degreeZero = [hermite(0, Number.NaN), laguerre(0, Number.NaN, 0.5), chebyshevT(0, Number.NaN), chebyshevU(0, Number.NaN)];
+    assert.ok([...degreeZero, gegenbauer(0, 0.5, Number.NaN), jacobi(0, 0.5, 0.5, Number.NaN)].every(Number.isNaN));
+    assert.equal(hermite(0, 0.3), 1);
+  });
+
+  it("hands each caller its own Airy values, so changing one cannot change a later answer", () => {
+    airy(201).ai = 42;
+    airy(Number.NaN).bi = 17;
+    assert.equal(airy(300).ai, 0);
+    assert.ok(Number.isNaN(airy(-1e15).bi));
+  });
+});
+
 describe("the classical special functions' arguments", () => {
   it("reads a kind in any case, and refuses a kind or family it does not know", () => {
     assert.equal(formulaValue('=AIRY(1, "bi")'), formulaValue('=AIRY(1, "Bi")'));

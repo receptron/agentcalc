@@ -176,8 +176,8 @@ const PHASE_LIMIT = 1e14;
 
 /** Ai(x), Ai′(x), Bi(x) and Bi′(x); NaN or ±∞ where a value is past a double's range or its phase past a pair's. */
 export function airy(x: number): AiryValues {
-  if (Number.isNaN(x) || x < -PHASE_LIMIT) return NOT_A_NUMBER;
+  if (Number.isNaN(x) || x < -PHASE_LIMIT) return { ...NOT_A_NUMBER };
   if (Math.abs(x) <= SERIES_UP_TO) return airyBySeries(x);
-  if (x > DECAYED_FROM) return DECAYED;
+  if (x > DECAYED_FROM) return { ...DECAYED };
   return x > 0 ? airyPositive(x) : airyNegative(-x);
 }

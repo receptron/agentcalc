@@ -62,7 +62,8 @@ function byRecurrence(n: number, first: number, next: Step): number {
   if (!Number.isInteger(n) || n < 0 || n > MAX_DEGREE) return Number.NaN;
   const state = { scaled: { previous: 1, current: first, times: 0 } };
   for (let k = 1; k < n && Number.isFinite(state.scaled.current); k += 1) state.scaled = stepped(k, state.scaled, next);
-  return n === 0 ? 1 : rescaled(state.scaled.current, state.scaled.times);
+  if (n === 0) return Number.isNaN(first) ? Number.NaN : 1;
+  return rescaled(state.scaled.current, state.scaled.times);
 }
 
 /** a·b·c, 0 when any is 0, the largest factor met by the smallest first so that no partial product leaves the range the whole is in. */
