@@ -120,12 +120,24 @@ const LONG_WAY_BACK = { amplitude: 1.0000045548908232, likelihood: -2.8378807930
 const FIRST_STEP = { noise: 0.9999888891975224, likelihood: -6.276158528445107 };
 // Two points too far apart for any correlation: with y standardised to ±1, the likelihood peaks at a diagonal of 1.
 const FAR_APART = { amplitude: 0.5, likelihood: -1 - Math.log(2 * Math.PI) };
+// One point: y standardises to 0, so the likelihood is −½ ln(amplitude + noise + jitter) − ½ ln 2π, highest at the
+// amplitude's lower bound.
+const LOWEST_AMPLITUDE = 1e-5;
+const JITTER = 1e-10;
+const ONE_POINT_NOISE = 0.1;
+const ONE_POINT = { amplitude: LOWEST_AMPLITUDE, likelihood: -0.5 * Math.log(LOWEST_AMPLITUDE + ONE_POINT_NOISE + JITTER) - 0.5 * Math.log(2 * Math.PI) };
 
 describe("GPR fitting's first step and vanishing correlations", () => {
   it("never lengthens the first step, stopping where scikit-learn stops", () => {
     const byName = parametersOf(exactSpill('=GPR({0}, {1}, {0}, "rbf", , "parameters", 1, 45000)', [], 4, 2));
     expectRelative([[byName.get("noise") ?? ""]], [[FIRST_STEP.noise]], FITTED_TOLERANCE, "noise");
     expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[FIRST_STEP.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
+  });
+
+  it("fits the others where the length scale squared underflows to 0", () => {
+    const byName = parametersOf(exactSpill('=GPR({0}, {1}, {0}, "rational_quadratic", 0.1, "parameters", 1E-200)', [], 5, 2));
+    expectRelative([[byName.get("amplitude") ?? ""]], [[ONE_POINT.amplitude]], FITTED_TOLERANCE, "amplitude");
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[ONE_POINT.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
   });
 
   it("fits the amplitude where the distance between the points overflows", () => {

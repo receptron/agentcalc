@@ -54,7 +54,17 @@ describe("projected BFGS on small problems", () => {
   });
 });
 
+// Steep enough that every halving from 1 down to 2⁻¹⁹ projects onto the same bound, as far from 0 as the start.
+const STEEP_CURVATURE = 2 ** 22;
+
 describe("projected BFGS's steps and updates", () => {
+  it("does not spend its trials on halvings that project onto the point just rejected", () => {
+    const f = (x: number[]): ValueAndGradient => ({ value: STEEP_CURVATURE * (x[0] ?? 0) ** 2, gradient: [2 * STEEP_CURVATURE * (x[0] ?? 0)] });
+    const answer = projectedBfgs(f, [1], { lower: [-1], upper: [1] });
+    assert.ok(answer.settled);
+    assert.ok(Math.abs(answer.x[0] ?? 1) <= POINT_TOLERANCE, `${answer.x[0]}`);
+  });
+
   it("never accepts a step that projection turns uphill", () => {
     const f = (x: number[]): ValueAndGradient => {
       const [a = 0, b = 0] = x;
