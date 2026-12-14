@@ -294,6 +294,13 @@ describe("arguments read once", () => {
 });
 
 describe("Mauchly's rank rule", () => {
+  it("keeps the second-order p-value at most 1 with many conditions and few subjects", () => {
+    const conditions = 15;
+    const unit = (at: number): number[] => Array.from({ length: conditions }, (_value, col) => (col === at ? (at === 0 ? 3 : 1) : 0));
+    const rows = [...Array.from({ length: conditions }, (_row, at) => unit(at)), unit(-1), unit(-1)];
+    const test = mauchly(rows);
+    assert.ok(!isSpreadsheetErrorValue(test) && test.pvalue === 1, String(isSpreadsheetErrorValue(test) ? test.code : test.pvalue));
+  });
   it("judges Mauchly's contrasts by a rule that no choice of contrasts or order of conditions changes", () => {
     const dependent = [
       [0, 0, 0, 0],

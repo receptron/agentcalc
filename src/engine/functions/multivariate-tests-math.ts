@@ -195,5 +195,6 @@ export function mauchly(rows: readonly number[][]): Read<ChiSquareTest> {
   const chisq = -residualDf * f * logW;
   const df = (d * (d + 1)) / 2 - 1;
   const [p1, p2] = [chiSquareUpper(chisq, df), chiSquareUpper(chisq, df + 4)];
-  return { w: Math.exp(logW), chisq, df, pvalue: p1 + w2 * (p2 - p1) };
+  // The second-order term can carry pingouin's approximation past 1; a probability stops there.
+  return { w: Math.exp(logW), chisq, df, pvalue: Math.min(1, p1 + w2 * (p2 - p1)) };
 }
