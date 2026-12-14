@@ -45,14 +45,23 @@ function rebalanced(state: RecurrenceState): RecurrenceState {
   return small ? { previous: previous * RESCALE, current: current * RESCALE, times: times - 1 } : state;
 }
 
+type Step = (k: number, current: number, previous: number) => number;
+
+/** One step of the recurrence from a rebalanced state; a step that overflows from finite values is taken again
+ *  with both scaled down, so that a scaling up (or a large x) cannot end a recurrence whose answer fits. */
+function stepped(k: number, state: RecurrenceState, next: Step): RecurrenceState {
+  const { previous, current, times } = rebalanced(state);
+  const following = next(k, current, previous);
+  if (Number.isFinite(following) || !Number.isFinite(current)) return { previous: current, current: following, times };
+  const [lowered, loweredPrevious] = [current / RESCALE, previous / RESCALE];
+  return { previous: lowered, current: next(k, lowered, loweredPrevious), times: times + 1 };
+}
+
 /** P₀ = 1, P₁ = `first`, and Pₖ₊₁ = next(k, Pₖ, Pₖ₋₁) up to Pₙ; NaN for a degree outside 0 … MAX_DEGREE. */
-function byRecurrence(n: number, first: number, next: (k: number, current: number, previous: number) => number): number {
+function byRecurrence(n: number, first: number, next: Step): number {
   if (!Number.isInteger(n) || n < 0 || n > MAX_DEGREE) return Number.NaN;
   const state = { scaled: { previous: 1, current: first, times: 0 } };
-  for (let k = 1; k < n && Number.isFinite(state.scaled.current); k += 1) {
-    const { previous, current, times } = rebalanced(state.scaled);
-    state.scaled = { previous: current, current: next(k, current, previous), times };
-  }
+  for (let k = 1; k < n && Number.isFinite(state.scaled.current); k += 1) state.scaled = stepped(k, state.scaled, next);
   return n === 0 ? 1 : rescaled(state.scaled.current, state.scaled.times);
 }
 

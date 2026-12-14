@@ -293,6 +293,8 @@ describe("the classical special functions where a step nears the end of a double
     // C_n^(α)(x) → 2α·Tₙ(x)/n as α → 0 (DLMF 18.7.25), which the closed-form Tₙ gives here.
     const small = formulaValue("=GEGENBAUER(1000000, 2.23E-308, 1.0000000001)");
     assert.ok(typeof small === "number" && near(small, (2 * 2.23e-308 * chebyshevT(1000000, 1.0000000001)) / 1000000, 1e-7), String(small));
+    // mpmath 1.3.0: 2.66666666666666658E150; a step that overflows after scaling up is taken again scaled down.
+    assert.ok(near(formulaValue("=GEGENBAUER(3, 1E-300, 1E150)"), 2.6666666666666665e150, 1e-15));
   });
 
   it("puts an odd symmetric rule's middle node at exactly 0", () => {
