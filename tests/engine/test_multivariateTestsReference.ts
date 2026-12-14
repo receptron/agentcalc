@@ -78,7 +78,13 @@ const assertNumbers = (actual: readonly (CellValue | undefined)[], expected: rea
   });
 };
 
-const values = (table: readonly (readonly CellValue[])[]): CellValue[] => table.map((row) => row[1]);
+const values = (table: readonly (readonly CellValue[])[]): CellValue[] => {
+  assert.ok(
+    table.every((row) => row.length === 2),
+    "two columns",
+  );
+  return table.map((row) => row[1]);
+};
 
 describeReference(
   "MVNORM.DIST and MVT.DIST against scipy",

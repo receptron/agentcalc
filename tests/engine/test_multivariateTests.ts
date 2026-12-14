@@ -56,6 +56,10 @@ const SPHERICAL: StoredCellValue[][] = [
 ];
 
 const assertValues = (table: readonly (readonly CellValue[])[], names: readonly string[], expected: readonly number[]): void => {
+  assert.ok(
+    table.every((row) => row.length === 2),
+    "two columns",
+  );
   assert.deepEqual(
     table.map((row) => row[0]),
     names,
