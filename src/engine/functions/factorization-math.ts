@@ -67,10 +67,9 @@ function reflectRows(m: Matrix, { v, tau }: Reflector, first: number, fromCol: n
   });
 }
 
-/** R from the reflectors of each column, then H₁·H₂·…·H_k applied to the requested columns of I. */
-function qrColumns(matrix: Matrix, complement: boolean): Qr {
-  const rows = matrix.length;
-  const k = Math.min(rows, matrix[0]?.length ?? 0);
+/** R (all rows) and the reflectors of each column in turn, H_k·…·H₁·A = R. */
+function householderReduction(matrix: Matrix): { r: Matrix; reflectors: Reflector[] } {
+  const k = Math.min(matrix.length, matrix[0]?.length ?? 0);
   const r = matrix.map((row) => [...row]);
   const reflectors = Array.from({ length: k }, (_, j) => {
     const reflector = reflectorOf(r.slice(j).map((row) => row[j] ?? 0));
@@ -78,10 +77,26 @@ function qrColumns(matrix: Matrix, complement: boolean): Qr {
     r.slice(j).forEach((row, i) => (row[j] = i === 0 ? reflector.beta : 0));
     return reflector;
   });
+  return { r, reflectors };
+}
+
+/** Q·M for Q = H₁·H₂·…·H_k, the reflectors applied in reverse to M's rows. */
+function timesReflectors(m: Matrix, reflectors: readonly Reflector[]): Matrix {
+  const k = reflectors.length;
+  reflectors.toReversed().forEach((reflector, offset) => reflectRows(m, reflector, k - 1 - offset, 0));
+  return m;
+}
+
+/** R from the reflectors of each column, then H₁·H₂·…·H_k applied to the requested columns of I. */
+function qrColumns(matrix: Matrix, complement: boolean): Qr {
+  const { r, reflectors } = householderReduction(matrix);
+  const k = reflectors.length;
   const start = complement ? k : 0;
-  const length = complement ? rows - k : k;
-  const q = matrix.map((_, i) => Array.from({ length }, (_cell, j) => (i === start + j ? 1 : 0)));
-  reflectors.toReversed().forEach((reflector, offset) => reflectRows(q, reflector, k - 1 - offset, 0));
+  const length = complement ? matrix.length - k : k;
+  const q = timesReflectors(
+    matrix.map((_, i) => Array.from({ length }, (_cell, j) => (i === start + j ? 1 : 0))),
+    reflectors,
+  );
   return { q, r: r.slice(0, k) };
 }
 
@@ -93,6 +108,37 @@ export function qrFactorization(matrix: Matrix): Qr {
 /** The remaining columns of Q, spanning the orthogonal complement of independent input columns. */
 export function orthogonalComplement(matrix: Matrix): Matrix {
   return qrColumns(matrix, true).q;
+}
+
+/** R of A = Q·R and a map z ↦ Q·z, z one entry per row of R: the reflectors applied to (z, 0, …, 0), so Q is never
+ *  formed and a long A costs time linear in its rows. */
+export function qrWithProduct(matrix: Matrix): { r: Matrix; timesQ: (z: readonly number[]) => number[] } {
+  const { r, reflectors } = householderReduction(matrix);
+  const timesQ = (z: readonly number[]): number[] =>
+    timesReflectors(
+      matrix.map((_, at) => [z[at] ?? 0]),
+      reflectors,
+    ).map(([value]) => value ?? 0);
+  return { r: r.slice(0, reflectors.length), timesQ };
+}
+
+/** R of A = Q·R and Qᵀ·ys, by the reflectors qrFactorization uses applied to [A | ys]; Q itself is never formed,
+ *  so a tall A costs time linear in its rows. Before each reflector the row with the column's largest entry is swapped
+ *  to the top (Powell and Reid's row pivoting): a reflector led by a small entry would subtract a multiple of one ys
+ *  entry from another and lose a small one beside a large one. Reordering equations leaves least squares unchanged. */
+export function qrReduction(matrix: Matrix, ys: readonly number[]): { r: Matrix; qty: number[] } {
+  const width = matrix[0]?.length ?? 0;
+  const k = Math.min(matrix.length, width);
+  const augmented = matrix.map((row, at) => [...row, ys[at] ?? 0]);
+  Array.from({ length: k }, (_, j) => j).forEach((j) => {
+    const pivot = pivotRow(augmented, j);
+    [augmented[j], augmented[pivot]] = [augmented[pivot] ?? [], augmented[j] ?? []];
+    const reflector = reflectorOf(augmented.slice(j).map((row) => row[j] ?? 0));
+    reflectRows(augmented, reflector, j, j);
+    augmented.slice(j).forEach((row, i) => (row[j] = i === 0 ? reflector.beta : 0));
+  });
+  const top = augmented.slice(0, k);
+  return { r: top.map((row) => row.slice(0, width)), qty: top.map((row) => row[width] ?? 0) };
 }
 
 /** The row at or below `k` whose entry in column k has the largest magnitude, the first of ties (idamax). */

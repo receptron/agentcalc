@@ -2,7 +2,7 @@
  *  method) and ask for the test's detail. */
 
 import { requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { readRanges } from "./hypothesis-tests";
 import { rangeNumbers } from "./statistical";
@@ -18,14 +18,24 @@ const namesWord = (args: string[], context: FunctionContext, at: number): boolea
   isLeftOut(args, at) || isSingleValueMatching(args, context, at, (value) => typeof value === "string" || isSpreadsheetErrorValue(value));
 
 /** (range1, range2, …, [word]): the word is a last argument past the second that names one, read
- *  among `words` in any case (#VALUE! otherwise), `fallback` when there is none; the ranges are read
+ *  among `words` in any case (#VALUE! otherwise), `fallback` when there is none; more groups than
+ *  `maxGroups` is #VALUE!, from that same decision and before the handler reads any range (or the last
+ *  argument, where every argument but it is already too many); the ranges are read
  *  first, numbers only, and the first error cell among them is the answer. */
 export const overGroupsWithWord =
-  <T extends string>(words: readonly T[], fallback: T, rule: (groups: number[][], word: T) => FormulaValue): FunctionHandler =>
+  <T extends string>(
+    words: readonly T[],
+    fallback: T,
+    rule: (groups: number[][], word: T) => FormulaValue,
+    maxGroups = Number.POSITIVE_INFINITY,
+  ): FunctionHandler =>
   (args, context) => {
     const last = args.length - 1;
+    if (last > maxGroups) return VALUE_ERROR;
     const named = last >= MIN_GROUPS && namesWord(args, context, last);
-    const ranges = readRanges(args, context, named ? last : args.length);
+    const groupCount = named ? last : args.length;
+    if (groupCount > maxGroups) return VALUE_ERROR;
+    const ranges = readRanges(args, context, groupCount);
     if (!Array.isArray(ranges)) return ranges;
     const word = named ? wordArg(args, context, last, words, fallback) : fallback;
     return isSpreadsheetErrorValue(word) ? word : rule(ranges.map(rangeNumbers), word);

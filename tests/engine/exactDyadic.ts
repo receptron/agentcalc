@@ -113,3 +113,13 @@ export function atMost(left: Dyadic, right: Dyadic): boolean {
   const { integers } = onCommonPower([left, right]);
   return (integers[0] ?? 0n) <= (integers[1] ?? 0n);
 }
+
+/** `left` · `right`, exactly. */
+export function exactProduct(left: number, right: number): Dyadic {
+  const [u, v] = [dyadicOf(left), dyadicOf(right)];
+  return { integer: u.integer * v.integer, power: u.power + v.power };
+}
+
+/** start + Σ uₖ·vₖ, exactly. */
+export const exactSumOfProducts = (start: number, u: readonly number[], v: readonly number[]): Dyadic =>
+  u.reduce((sum, entry, at) => exactSum(sum, exactProduct(entry, v[at] ?? 0)), dyadicOf(start));
