@@ -45,6 +45,10 @@ describe("SPECTROGRAM refusals", () => {
     assert.deepEqual(spilledBeside("=SPECTROGRAM(A1:A3)", [[1], ["a"], [3]]), [["#VALUE!"]]);
     assert.deepEqual(spilledBeside("=SPECTROGRAM(A1:A3)", [[1], ["=1/0"], [3]]), [["#DIV/0!"]]);
   });
+  it("truncates a fractional nperseg and noverlap toward 0, and steps past a negative overlap", () => {
+    assert.deepEqual(answer(",1,8.9,-1.9"), answer(",1,8,-1"));
+    assert.deepEqual(answer(",1,8,-1")[0], ["", 4, 13, 22, 31]);
+  });
   it("spills the corner blank, the times along the top and the frequencies down the side", () => {
     const grid = answer(",4,8,0");
     assert.deepEqual(grid[0]?.slice(0, 3), ["", 1, 3]);
