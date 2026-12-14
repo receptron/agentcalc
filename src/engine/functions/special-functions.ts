@@ -6,6 +6,7 @@
  * against values computed at 50 digits.
  */
 
+import { LOG_HALF_SMALLEST, lowerFrontLift, lowerTailFromFront } from "./beta-lower-front-math";
 import { exactLambda } from "./exactLambda";
 import { log1pmx } from "./log1pmx";
 import { betaNearMean, isNearBetaMean } from "./largeShapeBeta";
@@ -76,8 +77,8 @@ function logBetaOfHugeShapes(p: number, q: number): number {
   return LN_SQRT_2PI + remainders - HALF * Math.log(p) - p * Math.log1p(q / p) - (q - HALF) * Math.log1p(p / q);
 }
 
-// ln of the smallest positive double: a front below e to this is 0.
-const LOG_SMALLEST = Math.log(Number.MIN_VALUE);
+// A front below e to this is 0.
+const LOG_SMALLEST = LOG_HALF_SMALLEST;
 // The rounding of a sum of three terms, each to half an ulp, with room for ln B's own error.
 const LOG_FRONT_ROUNDING = 8 * Number.EPSILON;
 
@@ -165,10 +166,10 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   if (nearMean !== null) return nearMean;
   if (bySeries) return 1 - betaPowerSeries(complement, logComplement, logX, b, a);
   const logFront = a * logX + b * logComplement - logBeta(a, b);
-  if (frontVanishes(logFront, a * logX, b * logComplement, a, b) || stirlingFrontVanishes(logFront, x, complement, a, b)) return belowTurn ? 0 : 1;
-  const front = Math.exp(logFront);
-  if (belowTurn) return (front * betaContinuedFraction(x, a, b)) / a;
-  return 1 - (front * betaContinuedFraction(complement, b, a)) / b;
+  const lift = belowTurn ? lowerFrontLift(a) : 0;
+  if (frontVanishes(logFront + lift, a * logX, b * logComplement, a, b) || stirlingFrontVanishes(logFront, x, complement, a, b)) return belowTurn ? 0 : 1;
+  if (belowTurn) return lowerTailFromFront(logFront, betaContinuedFraction(x, a, b), a);
+  return 1 - (Math.exp(logFront) * betaContinuedFraction(complement, b, a)) / b;
 }
 
 const stirlingDifference = (p: number, q: number): number => stirlingCorrection(p) + stirlingCorrection(q) - stirlingCorrection(p + q);
