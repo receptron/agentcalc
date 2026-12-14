@@ -31,6 +31,9 @@ const LEVIN_AGREEMENT = 2e-9;
 const LEVIN_SETTLING = 30;
 // How closely the estimate from the second half must settle and agree with the one from the first.
 const LATE_AGREEMENT = 1e-6;
+// How closely the two Levin estimates must agree: the documented accuracy for a polynomial factor, as an early
+// estimate can settle off (k·cos(0.0013k)·0.946^k by 1.5E-6) within LATE_AGREEMENT of the late one.
+const CONFIRMATION_AGREEMENT = 1e-7;
 // Wynn's window of partial sums, the windows compared, and their agreement.
 const WYNN_WINDOW = 15;
 const WYNN_ENDS = [TERMS_READ - 2, TERMS_READ - 1, TERMS_READ];
@@ -90,7 +93,7 @@ function levinFrom(sums: readonly number[], terms: readonly number[], start: num
  *  geometric tail, which Levin's holds only to about 3E-8 when its ratio is near 1); else Levin's estimate from
  *  the first nonzero term, confirmed by the one from the second half: a low
  *  order reads only the first terms, so a series that changes after them would be settled early. Started
- *  that late the transform holds fewer digits, so the confirmation settles and agrees to LATE_AGREEMENT.
+ *  that late the transform holds fewer digits, so the confirmation settles to LATE_AGREEMENT and must agree to CONFIRMATION_AGREEMENT.
  *  The second half's transform alone is never the answer: unconfirmed, it can
  *  settle well away from the sum. The confirming estimate must lie on the tail's side too (onTheTailsSide). Levin's weights divide by the terms, so a 0 after the first nonzero term
  *  (a sign change landing on an index) leaves only Wynn's. */
@@ -100,7 +103,7 @@ function acceleratedSum(sums: readonly number[], terms: readonly number[], beta:
   if (wynnEstimate !== undefined || terms.findLastIndex((value) => value === 0) > start) return wynnEstimate;
   const early = levinFrom(sums, terms, start, LEVIN_AGREEMENT, beta);
   const late = levinFrom(sums, terms, Math.max(start, TERMS_READ / 2), LATE_AGREEMENT, beta);
-  return early !== undefined && late !== undefined && agree(early, late, LATE_AGREEMENT) && onTheTailsSide(late, terms, sums) ? early : undefined;
+  return early !== undefined && late !== undefined && agree(early, late, CONFIRMATION_AGREEMENT) && onTheTailsSide(late, terms, sums) ? early : undefined;
 }
 
 /** Wynn's estimate when the windows ending at WYNN_ENDS agree, judged against what they add past the half-way
