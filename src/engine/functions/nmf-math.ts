@@ -105,13 +105,15 @@ interface Sweep {
 
 /** One sweep of `rows` (one factor) against `other` for `data` ≈ rows · otherᵀ; the violation summed component by
  *  component, as scikit-learn sums it, carried with its own exponent so that it neither overflows nor rounds to 0.
- *  #NUM! when a product passes the largest number: past it a step's infinities would clip to a false 0. */
+ *  #NUM! when a product or a gradient passes the largest number: past it a step's infinities would clip to a
+ *  false 0, and an infinite violation would make the next sweep's look settled. */
 function sweep(data: Matrix, rows: Matrix, other: Matrix): Sweep | SpreadsheetError {
   const otherColumns = transpose(other);
   const gram = otherColumns.map((left) => otherColumns.map((right) => dot(left, right)));
   const targets = data.map((dataRow) => otherColumns.map((column) => dot(dataRow, column)));
   if (![...gram, ...targets].every((row) => row.every(Number.isFinite))) return NUM_ERROR;
   const swept = rows.map((row, i) => sweptRow(row, gram, targets[i] ?? []));
+  if (!swept.every(({ violations }) => violations.every(Number.isFinite))) return NUM_ERROR;
   const violation = scaledSum(gram.flatMap((_row, t) => swept.map(({ violations }) => violations[t] ?? 0)));
   return { rows: swept.map(({ row }) => row), violation };
 }
