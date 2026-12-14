@@ -4,12 +4,7 @@
  * Python's math.fsum rounds them. Pure.
  */
 
-/** p and q as their sum's double and its rounding error, exactly (Knuth's TwoSum). */
-export function twoSum(p: number, q: number): [number, number] {
-  const sum = p + q;
-  const back = sum - p;
-  return [sum, p - (sum - back) + (q - back)];
-}
+import { twoSum } from "./double-double-math";
 
 /** Partials, smallest first, with value added exactly: each addition's rounding is kept as a further partial,
  *  so no residual is lost however the larger terms cancel. Once the sum passes the number range it is that
