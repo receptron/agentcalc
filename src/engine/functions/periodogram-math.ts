@@ -14,7 +14,7 @@ export type Scaling = (typeof SCALINGS)[number];
 export const DETRENDS = ["constant", "linear", "none"] as const;
 export type Detrend = (typeof DETRENDS)[number];
 
-// scipy fits the linear trend by least squares, not np.mean, so the line's level keeps a plain sum.
+// The linear level (scipy fits it by least squares) and a mean whose np.mean sum overflows have no numpy sum to match.
 const mean = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 
 /** The values less their least-squares line on the index 0, 1, …, as scipy.signal.detrend(type="linear"). */
@@ -27,25 +27,25 @@ function linearlyDetrended(values: readonly number[]): number[] {
   return values.map((value, index) => value - level - slope * (index - centre));
 }
 
-// np.mean adds pairwise; a left-to-right sum of equal large values drifts off them, and the residual's square overflows.
 const centred = (values: readonly number[]): number[] => {
-  const level = numpyMean(values);
+  const level = mean(values);
   return values.map((value) => value - level);
 };
 
-/** The values less np.mean taken on them as they are, as scipy does; null where that sum overflows. Scaling
- *  first would round values far below the largest, and the pairwise sum would cancel differently. */
-function centredAsGiven(values: readonly number[]): number[] | null {
+/** The values less np.mean taken on them as they are, as scipy does: pairwise, where a left-to-right sum of
+ *  equal large values drifts off them. Null where that sum overflows (numpy answers nan). */
+function centredAsNumpy(values: readonly number[]): number[] | null {
   const level = numpyMean(values);
   return Number.isFinite(level) ? values.map((value) => value - level) : null;
 }
 
-/** The values with the trend `detrend` names taken off. Where a mean or covariance of the values as given would
- *  overflow, it is worked on them brought near 1 by a power of two (exact) and shifted back. */
+/** The values with the trend `detrend` names taken off. The constant one is numpy's where numpy has one;
+ *  otherwise it is worked on the values brought near 1 by a power of two (exact) and shifted back, so a mean
+ *  or covariance of values near the largest number does not overflow. */
 export function detrended(values: readonly number[], detrend: Detrend): number[] {
   if (detrend === "none") return [...values];
-  const asGiven = detrend === "constant" ? centredAsGiven(values) : null;
-  if (asGiven) return asGiven;
+  const asNumpy = detrend === "constant" ? centredAsNumpy(values) : null;
+  if (asNumpy) return asNumpy;
   const exponent = scaleExponent(values);
   const scaled = scaledBy(values, exponent);
   const taken = detrend === "linear" ? linearlyDetrended(scaled) : centred(scaled);

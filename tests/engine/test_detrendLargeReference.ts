@@ -68,23 +68,15 @@ const nameOf = (each: DetrendCase): string => `${each.function} of ${each.x.leng
 
 describeReference("The constant detrend of large series against scipy.signal", pandasReference("detrend-large-reference.json", isDetrendCase), nameOf, check);
 
-const NEAR_LARGEST = 1.7e308;
-const LEVEL_LENGTH = 16;
+const HALF_LARGEST = 2 ** 1023;
 
-describe("the constant detrend where np.mean's own sum overflows", () => {
-  const level = Array.from({ length: LEVEL_LENGTH }, () => [NEAR_LARGEST]);
-  it("takes the mean of the values brought near 1 instead, so a level series detrends to zeros (scipy answers nan)", () => {
-    assert.deepEqual(
-      spilledBeside('=DETREND(A1:A16,"constant")', level).flat(),
-      level.map(() => 0),
+describe("the constant detrend where np.mean's own sum overflows (numpy answers nan)", () => {
+  it("keeps the left-to-right mean of the values brought near 1, so a cancelling series keeps its small entries", () => {
+    const h = HALF_LARGEST;
+    const answer = spilledBeside(
+      '=DETREND(A1:A8,"constant")',
+      [h, h, -h, -h, h, 0, -h, 8].map((value) => [value]),
     );
-  });
-  it("so its periodogram is zeros, not #NUM!", () => {
-    const powers = spilledBeside("=PERIODOGRAM(A1:A16)", level).map((row) => row[1]);
-    assert.deepEqual(
-      powers,
-      powers.map(() => 0),
-    );
-    assert.equal(powers.length, LEVEL_LENGTH / 2 + 1);
+    assert.deepEqual(answer.flat(), [h, h, -h, -h, h, -1, -h, 7]);
   });
 });
