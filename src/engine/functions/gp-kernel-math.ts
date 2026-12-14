@@ -73,3 +73,15 @@ export const crossCovariance = (settings: KernelSettings, asked: Matrix, points:
 
 /** A new point's own variance: the amplitude plus the white noise. */
 export const ownVariance = (settings: KernelSettings): number => settings.amplitude + settings.noise;
+
+const roundTripped = (value: number): number => Math.exp(Math.log(value));
+
+/** The settings as scikit-learn's kernel holds them after fit: every adjustable hyperparameter set back from its
+ *  log (kernel_.theta), so 0.1 becomes 0.10000000000000002; Matérn's ν is not adjustable and stays. */
+export const asScikitLearnKeepsThem = (settings: KernelSettings): KernelSettings => ({
+  kind: settings.kind,
+  amplitude: roundTripped(settings.amplitude),
+  lengthScale: roundTripped(settings.lengthScale),
+  shape: settings.kind === "rational_quadratic" ? roundTripped(settings.shape) : settings.shape,
+  noise: roundTripped(settings.noise),
+});

@@ -14,8 +14,6 @@ import { choleskySolved, forwardSubstituted } from "./triangular-solve-math";
 
 // GaussianProcessRegressor's default alpha, added to the training covariance's diagonal.
 const JITTER = 1e-10;
-// sklearn's _handle_zeros_in_scale: a spread below this is taken as 1.
-const CONSTANT_SPREAD = 10 * Number.EPSILON;
 const HALF = 0.5;
 
 export interface GpFit {
@@ -33,10 +31,11 @@ export interface GpPrediction {
   deviation: number;
 }
 
-/** y's mean and spread as normalize_y takes them: numpy's mean and population std, a spread near 0 taken as 1. */
+/** y's mean and spread as normalize_y takes them: numpy's mean and population std, a spread of exactly 0 taken as
+ *  1 (_handle_zeros_in_scale on the scalar spread of one target; its 10ε cut applies to arrays only). */
 function standardisation(values: readonly number[]): { mean: number; spread: number } {
   const spread = numpyStd(values);
-  return { mean: numpyMean(values), spread: spread < CONSTANT_SPREAD ? 1 : spread };
+  return { mean: numpyMean(values), spread: spread === 0 ? 1 : spread };
 }
 
 /** −½ yᵀα − Σ log Lᵢᵢ − n/2 · log 2π on the standardised y. */

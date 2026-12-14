@@ -7,12 +7,11 @@
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, finiteOrNum } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
-import { KERNEL_KINDS, MATERN_SMOOTHNESSES, type KernelKind, type KernelSettings } from "./gp-kernel-math";
+import { asScikitLearnKeepsThem, KERNEL_KINDS, MATERN_SMOOTHNESSES, type KernelKind, type KernelSettings } from "./gp-kernel-math";
 import { gpFit, gpPredictions, type GpFit } from "./gp-regression-math";
 import { matrixArg } from "./matrix";
 import type { Matrix } from "./matrix-math";
 import { isLeftOut, numberArg, type Read } from "./table-args";
-import { seriesArg } from "./time-series";
 import { wordArg } from "./wordArg";
 
 type GprPart = "prediction" | "parameters";
@@ -37,17 +36,25 @@ interface Training {
   asked: Matrix;
 }
 
+/** y: one column or one row, every cell a number (#VALUE! otherwise, numeric text included). */
+function valuesArg(args: string[], context: FunctionContext): Read<number[]> {
+  const rows = matrixArg(args, context, 1);
+  if (isSpreadsheetErrorValue(rows)) return rows;
+  if (rows.every((row) => row.length === 1)) return rows.flat();
+  return rows.length === 1 ? (rows[0] ?? []) : VALUE_ERROR;
+}
+
 /** x, y and new_x: x and y of different counts, or new_x of another width, is #N/A; too many points #NUM!. */
 function trainingArgs(args: string[], context: FunctionContext): Read<Training> {
   const points = matrixArg(args, context, 0);
   if (isSpreadsheetErrorValue(points)) return points;
-  const values = seriesArg(args, context, 1);
+  const values = valuesArg(args, context);
   if (isSpreadsheetErrorValue(values)) return values;
   const asked = matrixArg(args, context, 2);
   if (isSpreadsheetErrorValue(asked)) return asked;
   const width = points[0]?.length ?? 0;
-  if (values.values.length !== points.length || asked.some((row) => row.length !== width)) return NA_ERROR;
-  return points.length > MAX_TRAINING_POINTS ? NUM_ERROR : { points, values: values.values, asked };
+  if (values.length !== points.length || asked.some((row) => row.length !== width)) return NA_ERROR;
+  return points.length > MAX_TRAINING_POINTS ? NUM_ERROR : { points, values, asked };
 }
 
 /** A hyperparameter that is held fixed: left out is #N/A (fitting it is not available yet); `valid` decides #NUM!. */
@@ -69,17 +76,37 @@ function shapeArg(args: string[], context: FunctionContext, kind: KernelKind): R
   return fixedArg(args, context, SHAPE_PLACE, (value) => MATERN_SMOOTHNESSES.includes(value));
 }
 
-function settingsArgs(args: string[], context: FunctionContext): Read<KernelSettings> {
-  const kind = wordArg(args, context, KERNEL_PLACE, KERNEL_KINDS, "rbf");
-  if (isSpreadsheetErrorValue(kind)) return kind;
-  const noise = fixedArg(args, context, NOISE_PLACE, (value) => value >= 0);
-  if (isSpreadsheetErrorValue(noise)) return noise;
+interface Scales {
+  lengthScale: number;
+  amplitude: number;
+  shape: number;
+}
+
+/** length_scale, amplitude and shape, in that order. */
+function scalesArgs(args: string[], context: FunctionContext, kind: KernelKind): Read<Scales> {
   const lengthScale = fixedArg(args, context, LENGTH_SCALE_PLACE, isPositive);
   if (isSpreadsheetErrorValue(lengthScale)) return lengthScale;
   const amplitude = fixedArg(args, context, AMPLITUDE_PLACE, isPositive);
   if (isSpreadsheetErrorValue(amplitude)) return amplitude;
   const shape = shapeArg(args, context, kind);
-  return isSpreadsheetErrorValue(shape) ? shape : { kind, amplitude, lengthScale, shape, noise };
+  return isSpreadsheetErrorValue(shape) ? shape : { lengthScale, amplitude, shape };
+}
+
+interface Model {
+  settings: KernelSettings;
+  part: GprPart;
+}
+
+/** kernel, noise, part, then the scales, each read in its place so the first bad argument is the answer. */
+function modelArgs(args: string[], context: FunctionContext): Read<Model> {
+  const kind = wordArg(args, context, KERNEL_PLACE, KERNEL_KINDS, "rbf");
+  if (isSpreadsheetErrorValue(kind)) return kind;
+  const noise = fixedArg(args, context, NOISE_PLACE, (value) => value >= 0);
+  if (isSpreadsheetErrorValue(noise)) return noise;
+  const part = wordArg(args, context, PART_PLACE, GPR_PARTS, "prediction");
+  if (isSpreadsheetErrorValue(part)) return part;
+  const scales = scalesArgs(args, context, kind);
+  return isSpreadsheetErrorValue(scales) ? scales : { settings: asScikitLearnKeepsThem({ kind, noise, ...scales }), part };
 }
 
 /** The hyperparameters and the log marginal likelihood, a labelled row each. */
@@ -100,13 +127,11 @@ function parameterRows(fit: GpFit): FormulaValue {
 const gprHandler: FunctionHandler = (args, context) => {
   const training = trainingArgs(args, context);
   if (isSpreadsheetErrorValue(training)) return training;
-  const settings = settingsArgs(args, context);
-  if (isSpreadsheetErrorValue(settings)) return settings;
-  const part = wordArg(args, context, PART_PLACE, GPR_PARTS, "prediction");
-  if (isSpreadsheetErrorValue(part)) return part;
-  const fit = gpFit(settings, training.points, training.values);
+  const model = modelArgs(args, context);
+  if (isSpreadsheetErrorValue(model)) return model;
+  const fit = gpFit(model.settings, training.points, training.values);
   if (isSpreadsheetErrorValue(fit)) return fit;
-  if (part === "parameters") return parameterRows(fit);
+  if (model.part === "parameters") return parameterRows(fit);
   return gpPredictions(fit, training.asked).map(({ mean, deviation }) => [finiteOrNum(mean), finiteOrNum(deviation)]);
 };
 
