@@ -41,7 +41,7 @@ describe("reading showAs and group", () => {
     assert.deepEqual(problems({ rows: [{ field: "Date", group: "week" }] }), ['pivot 1: a "group" must be one of year, quarter, month']);
     assert.deepEqual(problems({ columns: [{ field: "Date", group: 3 }] }), ['pivot 1: a "group" must be one of year, quarter, month']);
     assert.deepEqual(problems({ values: [{ field: "Sales", showAs: "runningTotal" }] }), [
-      'pivot 1: a value\'s "showAs" must be one of percentOfGrandTotal, percentOfColumnTotal, percentOfRowTotal',
+      'pivot 1: a value\'s "showAs" must be one of percentOfGrandTotal, percentOfColumnTotal, percentOfRowTotal, runningTotalIn, differenceFrom, percentDifferenceFrom',
     ]);
     assert.deepEqual(problems({ rows: [{ group: "year" }] }), ['pivot 1: "rows" must list at least one field name']);
     assert.deepEqual(problems({ columns: [{ field: " " }] }), ['pivot 1: "columns" must be a list of field names']);
