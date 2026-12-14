@@ -3,7 +3,6 @@
  * far into the lower tail, where Φ itself underflows, and its inverse answers x from log Φ(x).
  */
 
-import { centralNormalQuantileOfLog, isCentralLogProbability } from "./central-normal-quantile-math";
 import { normalCdf, normalQuantile } from "./distribution-math";
 
 /** Above this, log Φ(x) is −Φ(−x) to the last digit. */
@@ -55,7 +54,6 @@ function tailQuantile(y: number): number {
 export function normalQuantileOfLog(y: number): number {
   if (y === -Infinity) return -Infinity;
   if (y < TAIL_LOG) return tailQuantile(y);
-  if (isCentralLogProbability(y)) return centralNormalQuantileOfLog(y);
   if (y > Math.log1p(-Math.exp(TAIL_LOG))) return -normalQuantile(-Math.expm1(y));
   return normalQuantile(Math.exp(y));
 }

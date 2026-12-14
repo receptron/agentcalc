@@ -1,6 +1,6 @@
 // The normal quantile near ½, where the answer is small and Φ(z) − p cannot resolve it. Checked three ways:
-//   - fixtures/distribution-reference.json, √2·erfinv(2p − 1) at 50 digits for the double p, and for the
-//     double ln p, the engine reads (tests/tools/generate_distribution_reference.py)
+//   - fixtures/distribution-reference.json's centralNormalQuantile, √2·erfinv(2p − 1) at 50 digits for the
+//     double p the engine reads (tests/tools/generate_distribution_reference.py)
 //   - the series √(2π)·d·(1 + πd²/3 + 7π²d⁴/30) in d = p − ½ over generated p (seed printed; rerun with
 //     CENTRAL_QUANTILE_SEED=<seed>)
 //   - monotonicity and the mirror across ½ over the same generated p
@@ -8,12 +8,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import {
-  centralNormalQuantile,
-  centralNormalQuantileOfLog,
-  isCentralLogProbability,
-  isCentralProbability,
-} from "../../src/engine/functions/central-normal-quantile-math.ts";
+import { centralNormalQuantile, isCentralProbability } from "../../src/engine/functions/central-normal-quantile-math.ts";
 import { normalQuantile } from "../../src/engine/functions/distribution-math.ts";
 import { normalQuantileOfLog } from "../../src/engine/functions/log-normal-tail-math.ts";
 import { valuesOf } from "./formulaColumns.ts";
@@ -21,8 +16,6 @@ import { seededRandom } from "./seededRandom.ts";
 
 // A few units in the last place: erfinv's Newton steps settle within that of the root.
 const RELATIVE_TOLERANCE = 1e-15;
-// From ln p, expm1 and erfinv each add their own last-place error to the answer's.
-const LOG_TOLERANCE = 2e-15;
 const TRIALS = 400;
 // Below this |d| the series' first omitted term, (πd²)³ of the answer, is under the tolerance.
 const SERIES_RANGE = 1e-3;
@@ -61,19 +54,21 @@ describe("the normal quantile near ½ against 50-digit references", () => {
     assertClose(sheetValue, reference.z, "NORM.S.INV");
   });
 
-  it("matches through the log form, at the inverse of the double ln p it is handed", () => {
-    referenceCases("centralNormalQuantileOfLog", "y").forEach(({ input, z }) =>
-      assertClose(normalQuantileOfLog(input), z, `normalQuantileOfLog y=${input}`, LOG_TOLERANCE),
-    );
+  // As scipy's ndtri_exp, the log form inverts the rounded e^y; callers such as truncnorm rely on e^(ln ½) being ½.
+  it("answers the log form in the middle as the quantile of the rounded e^y", () => {
+    referenceCases("centralNormalQuantile", "p").forEach(({ input }) => {
+      const y = Math.log(input);
+      assert.equal(normalQuantileOfLog(y), normalQuantile(Math.exp(y)), `y=${y}`);
+    });
+    const [symmetric, fromZero] = valuesOf(['=DIST("truncnorm",0.5,{-10,10,0,1E20},"ppf")', '=DIST("truncnorm",1E-20,{0,10,0,1E20},"ppf")']);
+    assert.equal(symmetric, 0);
+    assert.ok(typeof fromZero === "number" && fromZero >= 0, String(fromZero));
   });
 
   it("is 0, not −0, at ½ and NaN for NaN", () => {
     assert.ok(Object.is(normalQuantile(0.5), 0));
     assert.ok(Object.is(centralNormalQuantile(0.5), 0));
     assert.ok(Number.isNaN(centralNormalQuantile(Number.NaN)));
-    assert.ok(Number.isNaN(centralNormalQuantileOfLog(Number.NaN)) && !isCentralLogProbability(Number.NaN));
-    // −Math.LN2 is a little above ln ½, so its quantile is small and positive, not 0.
-    assert.ok(centralNormalQuantileOfLog(-Math.LN2) > 0 && centralNormalQuantileOfLog(-Math.LN2) < Number.EPSILON);
   });
 
   it("takes the middle exactly from ¼ to ¾", () => {
@@ -84,15 +79,6 @@ describe("the normal quantile near ½ against 50-digit references", () => {
     // The Halley steps outside agree to a few ulps, not in order: they already reverse between neighbours there.
     assertClose(normalQuantile(below), normalQuantile(0.25), "at ¼");
     assertClose(normalQuantile(above), normalQuantile(0.75), "at ¾");
-  });
-
-  it("takes the log form's middle exactly from ln ¼ to ln ¾", () => {
-    const [from, to] = [Math.log(0.25), Math.log(0.75)];
-    const [below, above] = [from - Number.EPSILON, to + Number.EPSILON / 4];
-    [from, -Math.LN2, to].forEach((y) => assert.ok(isCentralLogProbability(y), String(y)));
-    [below, above, 0, Number.NEGATIVE_INFINITY].forEach((y) => assert.ok(!isCentralLogProbability(y), String(y)));
-    assertClose(normalQuantileOfLog(below), normalQuantileOfLog(from), "at ln ¼", LOG_TOLERANCE);
-    assertClose(normalQuantileOfLog(above), normalQuantileOfLog(to), "at ln ¾", LOG_TOLERANCE);
   });
 });
 

@@ -10,10 +10,9 @@ Regenerate with:  uv run tests/tools/generate_distribution_reference.py
 """
 
 import json
-import math
 from pathlib import Path
 
-from mpmath import mp, mpf, beta, erfinv, exp, log, loggamma, ncdf, npdf, sqrt
+from mpmath import mp, mpf, beta, erfinv, log, loggamma, ncdf, npdf, sqrt
 
 mp.dps = 50
 
@@ -142,7 +141,7 @@ def num(value):
 
 
 def main():
-    out = {"t": [], "tQuantile": [], "normal": [], "normalQuantile": [], "centralNormalQuantile": [], "centralNormalQuantileOfLog": [], "tTest": [], "logGamma": [], "logBeta": []}
+    out = {"t": [], "tQuantile": [], "normal": [], "normalQuantile": [], "centralNormalQuantile": [], "tTest": [], "logGamma": [], "logBeta": []}
     for x in GAMMA_ARGS:
         out["logGamma"].append({"x": x, "value": num(loggamma(mpf(x)))})
     for a, b in BETA_ARGS:
@@ -184,8 +183,6 @@ def main():
     for p in CENTRAL_PS:
         read = float(mpf(p))
         out["centralNormalQuantile"].append({"p": read, "z": num(sqrt(2) * erfinv(2 * mpf(read) - 1))})
-        logged = math.log(read)  # the double ln p the engine is handed, and its exact inverse
-        out["centralNormalQuantileOfLog"].append({"y": logged, "z": num(sqrt(2) * erfinv(2 * exp(mpf(logged)) - 1))})
     for first, second in SAMPLES:
         for test_type in (1, 2, 3):
             t, df = t_test(first, second, test_type)
