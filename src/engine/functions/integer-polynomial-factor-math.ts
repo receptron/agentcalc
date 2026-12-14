@@ -29,12 +29,24 @@ export interface IntegerFactor {
   multiplicity: number;
 }
 
-// The primes tried for Zassenhaus's method, and how many suitable ones are compared for the fewest factors.
-const PRIMES = [
-  3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 101, 103, 107, 109, 113, 127, 131, 137, 139, 149, 151, 157, 163,
-  167, 173, 179, 181, 191, 193, 197, 199,
-];
+// The odd primes tried for Zassenhaus's method, below 2^15 so that a product of two residues stays exact in a double,
+// and how many suitable ones are compared for the fewest factors.
+const PRIME_LIMIT = 2 ** 15;
 const PRIMES_COMPARED = 5;
+
+/** The odd primes below `limit`, by Eratosthenes' sieve. */
+function oddPrimesBelow(limit: number): number[] {
+  const composite = Array.from({ length: limit }, () => false);
+  return Array.from({ length: limit }, (_, n) => n).filter((n) => {
+    if (n < 3 || n % 2 === 0 || composite[n]) return false;
+    Array.from({ length: Math.max(0, Math.ceil((limit - n * n) / n)) }, (_, k) => n * n + k * n).forEach((multiple) => {
+      composite[multiple] = true;
+    });
+    return true;
+  });
+}
+
+const PRIMES = oddPrimesBelow(PRIME_LIMIT);
 // Past this many subsets the search gives up, so a sheet always finishes.
 const MAX_SUBSETS = 200_000;
 
@@ -120,8 +132,13 @@ function squareFreeParts(f: IntegerPolynomial): IntegerFactor[] {
 
 /** The primes, up to PRIMES_COMPARED of them, that keep f square-free and its degree mod p, with f's factors there. */
 function modularFactorings(f: IntegerPolynomial): { p: number; factors: ModularPolynomial[] }[] {
-  const candidates = PRIMES.filter((p) => (f.at(-1) ?? 0n) % BigInt(p) !== 0n).map((p) => ({ p, image: monicMod(fromCoefficients(f, p), p) }));
-  const squareFree = candidates.filter(({ p, image }) => gcdMod(image, derivativeMod(image, p), p).length === 1).slice(0, PRIMES_COMPARED);
+  const squareFree: { p: number; image: ModularPolynomial }[] = [];
+  for (const p of PRIMES) {
+    if (squareFree.length >= PRIMES_COMPARED) break;
+    if ((f.at(-1) ?? 0n) % BigInt(p) === 0n) continue;
+    const image = monicMod(fromCoefficients(f, p), p);
+    if (gcdMod(image, derivativeMod(image, p), p).length === 1) squareFree.push({ p, image });
+  }
   return squareFree.map(({ p, image }) => ({ p, factors: berlekampFactors(image, p) }));
 }
 
@@ -198,9 +215,10 @@ function liftingBound(f: IntegerPolynomial): bigint {
   return 2n * abs(f.at(-1) ?? 1n) * (1n << BigInt(f.length - 1)) * norm + 1n;
 }
 
+/** ⌈√n⌉ in BigInt alone: Newton's step from 2^⌈bits/2⌉, which is at least √n, so it falls to ⌊√n⌋. */
 function bigSquareRootCeiling(n: bigint): bigint {
   if (n < 2n) return n;
-  const state = { x: BigInt(Math.ceil(Math.sqrt(Number(n)))) + 1n };
+  const state = { x: 1n << BigInt(Math.ceil(n.toString(2).length / 2)) };
   while (state.x * state.x > n) state.x = (state.x + n / state.x) / 2n;
   return state.x * state.x === n ? state.x : state.x + 1n;
 }

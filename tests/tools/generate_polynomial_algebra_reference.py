@@ -94,7 +94,8 @@ def div_case(rng, rational):
     q_numpy, r_numpy = np.polynomial.polynomial.polydiv(a_values, b_values)
     q_exact = [float(c) for c in coefficients(quotient)] or [0.0]
     assert np.allclose(np.trim_zeros(q_numpy, "b") if q_numpy.any() else [0.0], q_exact, atol=NUMPY_AGREEMENT), (a, b)
-    assert r_numpy is not None
+    r_exact = [float(c) for c in coefficients(remainder)] or [0.0]
+    assert np.allclose(np.trim_zeros(r_numpy, "b") if r_numpy.any() else [0.0], r_exact, atol=NUMPY_AGREEMENT), (a, b)
     return {"a": a_values, "b": b_values, "quotient": [text(c) for c in coefficients(quotient)], "remainder": [text(c) for c in coefficients(remainder)]}
 
 

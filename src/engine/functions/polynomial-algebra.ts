@@ -23,7 +23,8 @@ const DIVISION_PARTS = ["quotient", "remainder"] as const;
 /** An exact polynomial argument with the series it came from, or the error reading it. */
 function polynomialArg(args: string[], context: Parameters<FunctionHandler>[1], index: number): { series: Series; exact: Fraction[] } | SpreadsheetError {
   const series = seriesArg(args, context, index);
-  return isSpreadsheetErrorValue(series) ? series : { series, exact: exactCoefficients(series.values) };
+  if (isSpreadsheetErrorValue(series)) return series;
+  return series.values.every(Number.isFinite) ? { series, exact: exactCoefficients(series.values) } : NUM_ERROR;
 }
 
 /** A grid answer, or the first #NUM! in it. */

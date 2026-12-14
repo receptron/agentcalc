@@ -13,7 +13,7 @@ import { seededRandom, type Random } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { Fraction } from "../../src/engine/functions/rational-math.ts";
-import { factorPrimitive, rationalContent } from "../../src/engine/functions/integer-polynomial-factor-math.ts";
+import { contentOf, factorPrimitive, rationalContent } from "../../src/engine/functions/integer-polynomial-factor-math.ts";
 import { partialFractions } from "../../src/engine/functions/partial-fraction-math.ts";
 import {
   fraction,
@@ -187,6 +187,21 @@ describe("POLYFACTOR and APART against sympy's factor_list and apart", () => {
       );
     });
   });
+
+  // (x − 5)…(x + 5) times a degree-10 factor and −1: no prime below 200 keeps it square-free.
+  it("factors a polynomial whose small primes are all unsuitable", () => {
+    const coefficients = [
+      0, -1606268664000, -200562959606400, 15260035488060, 564199652275656, -39997973573435, -572148860963706, 40807666436326, 262990612091672, -17820415044934,
+      -61629990866019, 3715733109449, 7616722751908, -375835051669, -477239449919, 17343534954, 12009964509, -286139610, 59010344, -94989, -5208045, -152,
+    ];
+    const rows = spilled(`=POLYFACTOR(${literal(coefficients)})`);
+    assert.deepEqual(rows[0]?.slice(0, 2), [1, -1]);
+    assert.deepEqual(
+      rows.slice(1, 12).map((row) => row.slice(0, 3)),
+      [-5, -4, -3, -2, -1, 0, 1, 2, 3, 4, 5].map((constant) => [1, constant, 1]),
+    );
+    assert.deepEqual(rows[12], [1, -111546435, -13927983306, 896464085, 18795380286, -1406341946, -4829027339, 291668309, 227432131, 103349, 5208045, 152]);
+  });
 });
 
 describe("the exact polynomial functions' layout and errors", () => {
@@ -231,6 +246,10 @@ describe("the exact polynomial functions' layout and errors", () => {
     assert.equal(errorOf(`=POLYDIV(${highPower}, {1, 3})`), "#NUM!");
     assert.equal(errorOf(`=POLYFACTOR(${literal([...Array.from({ length: 61 }, () => 0), 1])})`), "#NUM!");
     assert.equal(errorOf(`=APART({1}, ${literal([1, ...Array.from({ length: 61 }, () => 0), 1])})`), "#NUM!");
+    assert.equal(errorOf("=POLYFACTOR({0, 1E+200, 1})"), "#NUM!");
+    assert.equal(errorOf("=APART(1, {0, 1E+200, 1})"), "#NUM!");
+    assert.deepEqual(spilledBeside("=POLYDIV(A1, A1)", [[Infinity]]), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside("=POLYGCD(A1, 2)", [[Infinity]]), [["#NUM!"]]);
   });
 
   it("is refused with too few or too many arguments", () => {
@@ -308,7 +327,10 @@ describe(`the exact polynomial functions over generated polynomials (seed ${SEED
         [content],
       );
       assert.ok(sameValue(product, polynomial), `seed ${SEED}`);
-      (factors ?? []).forEach(({ factor }) => assert.ok((factor.at(-1) ?? 0n) > 0n, `seed ${SEED}`));
+      (factors ?? []).forEach(({ factor }) => {
+        assert.ok((factor.at(-1) ?? 0n) > 0n, `seed ${SEED}`);
+        assert.equal(contentOf(factor), 1n, `seed ${SEED}: ${factor.join(",")} is not primitive`);
+      });
     });
   });
 
@@ -316,6 +338,9 @@ describe(`the exact polynomial functions over generated polynomials (seed ${SEED
     Array.from({ length: TRIALS }).forEach(() => {
       const [numerator, denominator] = [randomPolynomial(random, Math.floor(random() * 6)), randomProduct(random)];
       const terms = partialFractions(numerator, denominator) ?? [];
+      terms.forEach((term) =>
+        assert.equal(polyDivide(denominator, polyPower(term.base, term.power)).remainder.length, 0, `seed ${SEED}: a base power that does not divide`),
+      );
       const sum = terms.reduce<Fraction[]>(
         (acc, term) => polyAdd(acc, polyMultiply(term.numerator, polyDivide(denominator, polyPower(term.base, term.power)).quotient)),
         [],
