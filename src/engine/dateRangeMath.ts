@@ -111,13 +111,23 @@ function business(span: Span, multiple: number, holidays: number[]): Answer {
 }
 
 /** Builds the ascending column, rolling only the supplied origin before applying the multiple. */
-export function dateRange(start: number | undefined, end: number | undefined, periods: number | undefined, freq: Frequency, holidays: number[]): Answer {
+/** #VALUE! unless exactly two of start, end and periods are given; #NUM! for a bound outside the calendar or a bad count. */
+function argumentError(start: number | undefined, end: number | undefined, periods: number | undefined): SpreadsheetError | null {
   const supplied = start ?? end;
   if (supplied === undefined || [start, end, periods].filter((value) => value !== undefined).length !== 2) return VALUE_ERROR;
+  // A bound just before the calendar must not round into it.
+  if (!inCalendar(supplied) || (end !== undefined && !inCalendar(end))) return NUM_ERROR;
+  if (periods !== undefined && (!Number.isInteger(periods) || periods < 0 || periods > MAX_DATES)) return NUM_ERROR;
+  return null;
+}
+
+export function dateRange(start: number | undefined, end: number | undefined, periods: number | undefined, freq: Frequency, holidays: number[]): Answer {
+  const supplied = start ?? end;
+  const error = argumentError(start, end, periods);
+  if (error !== null || supplied === undefined) return error ?? VALUE_ERROR;
   const origin = millisecondsOf(supplied);
   const bound = end === undefined ? undefined : millisecondsOf(end);
   if (!inCalendar(wholeDay(origin)) || (bound !== undefined && !inCalendar(wholeDay(bound)))) return NUM_ERROR;
-  if (periods !== undefined && (!Number.isInteger(periods) || periods < 0 || periods > MAX_DATES)) return NUM_ERROR;
   if (periods === 0 || (bound !== undefined && origin > bound)) return CALC_ERROR;
   const span = { origin, direction: start === undefined ? -1 : 1, end: bound, periods };
   if (freq.kind === "business") return business(span, freq.multiple, holidays.filter(inCalendar));

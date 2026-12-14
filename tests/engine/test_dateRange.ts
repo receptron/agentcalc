@@ -90,6 +90,9 @@ describe("DATE.RANGE formulas", () => {
     assert.deepEqual(answer('DATE(2026,1,1)+0.5,DATE(2026,1,31)+0.25,,"ME"'), ["#CALC!"]);
     assert.deepEqual(answer('DATE(2026,1,1)+0.5,DATE(2026,1,9)+0.25,,"W-FRI"'), [serialFromCivil(2026, 1, 2) + 0.5]);
   });
+});
+
+describe("DATE.RANGE holidays and display", () => {
   it("rejects logical and empty text holidays in one cell but skips blank cells", () => {
     const formula = '=1*DATE.RANGE(46023,,2,"B",A1)';
     for (const value of [true, false, '=""']) {
@@ -105,6 +108,10 @@ describe("DATE.RANGE formulas", () => {
         .includes(serialFromCivil(2026, 1, 19)),
     );
     assert.deepEqual(answer('DATE(2026,1,19),,2,"B",HOLIDAYS("US",2026)'), [serialFromCivil(2026, 1, 20), serialFromCivil(2026, 1, 21)]);
+  });
+  it("drops a fractional holiday by its day and reads a holiday written as date text", () => {
+    assert.deepEqual(answer('46023,46024,,"B",46023.75'), [46024]);
+    assert.deepEqual(answer('46023,,2,"B","2026-01-01"'), [46024, 46027]);
   });
   it("accepts a single holiday, an array, a range and HOLIDAYS", () => {
     for (const input of ["A1", "A1:A3", `{${JAN};${JAN};${JAN + 2}}`, 'HOLIDAYS("US",2026)']) {
@@ -174,6 +181,8 @@ const failures: Record<string, string[]> = {
     "1,,1.5",
     ",2,1.5",
     ",1,2",
+    "0.999999999,,1",
+    "1,0.999999999",
     `${LAST_SERIAL},,2`,
     `${LAST_SERIAL},,2,"B"`,
     `${LAST_SERIAL},,2,"YE"`,
