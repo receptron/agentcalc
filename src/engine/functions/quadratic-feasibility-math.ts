@@ -2,7 +2,7 @@
  * QUADPROG's starting point: a point meeting every row and box, or #N/A when there is none. Found by the active-set
  * search itself on the feasibility program "minimise t over (x, t) with each row's excess at most t, x in its boxes,
  * t ≥ 0", from x clipped into its boxes. Each row is first scaled by a power of two (exactly) to a largest coefficient
- * in [1, 2), so a row of tiny coefficients counts as much as any other. The answer is then checked against every row in
+ * in [1, 2) (unitScaled), so a row of tiny coefficients counts as much as any other. The answer is then checked against every row in
  * its own terms. Pure.
  */
 
@@ -10,21 +10,27 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } f
 import { activeSetSearch, constraintNoise, type Constraint, type Point } from "./active-set-math";
 import { dot } from "./linear-algebra-math";
 import type { VariableBound } from "./linear-program-math";
-import { largestMagnitude } from "./equilibration";
+import { scaleExponent } from "./equilibration";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { ROUNDING_SHARE, unitVector } from "./quadratic-step-math";
 
-/** The power of two at or below a row's largest coefficient; 1 for a row of zeros. */
-function rowScale(normal: readonly number[]): number {
-  const largest = largestMagnitude(normal);
-  return largest === 0 || !Number.isFinite(largest) ? 1 : 2 ** Math.floor(Math.log2(largest));
+/** The row with its normal and rhs shifted by one power of two to a largest coefficient in [1, 2): the same constraint,
+ *  whose products neither overflow nor underflow where x does not. A row of zeros is kept. */
+export function unitScaled(constraint: Constraint): Constraint {
+  const exponent = -scaleExponent(constraint.normal);
+  return {
+    ...constraint,
+    normal: constraint.normal.map((value) => timesPowerOfTwo(value, exponent)),
+    rhs: timesPowerOfTwo(constraint.rhs, exponent),
+  };
 }
 
 /** A row, scaled, with t subtracted: normal·x − t ≤ rhs; an equality gives the row and its negation. */
 function relaxedRows(constraint: Constraint): Constraint[] {
-  const scale = rowScale(constraint.normal);
+  const scaled = unitScaled(constraint);
   const relaxed = (sign: number): Constraint => ({
-    normal: [...constraint.normal.map((value) => (sign * value) / scale), -1],
-    rhs: (sign * constraint.rhs) / scale,
+    normal: [...scaled.normal.map((value) => sign * value), -1],
+    rhs: sign * scaled.rhs,
     equality: false,
   });
   return constraint.equality ? [relaxed(1), relaxed(-1)] : [relaxed(1)];
@@ -37,7 +43,7 @@ const boxRow = (constraint: Constraint): Constraint => ({ ...constraint, normal:
 function relaxedStart(rows: readonly Constraint[], bounds: readonly VariableBound[]): Point {
   const x = bounds.map((bound) => Math.min(bound.upper, Math.max(bound.lower, 0)));
   const excess = rows.map((row) => dot(row.normal, [...x, 0]) - row.rhs);
-  const t = Math.max(0, ...excess);
+  const t = excess.reduce((largest, value) => Math.max(largest, value), 0);
   return { x: [...x, t], drift: [...x.map(() => 0), ROUNDING_SHARE * t] };
 }
 

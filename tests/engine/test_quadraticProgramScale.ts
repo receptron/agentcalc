@@ -7,8 +7,11 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { activeSetSearch } from "../../src/engine/functions/active-set-math.ts";
+import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
+import { generatedProblem } from "./quadraticProgramGenerator.ts";
+import { forTrials, type Random } from "./seededRandom.ts";
 
 const spilled = (formula: string): CellValue[] => spilledBeside(formula, [[""]]).flat();
 
@@ -51,4 +54,93 @@ describe("QUADPROG at the ends of the number range", () => {
   it("keep the objective finite where Q·x alone would overflow", () => {
     assert.deepEqual(spilled("=QUADPROG(1,-1.4E154)"), [1.4e154, -9.8e307]);
   });
+
+  it("sum an objective whose terms overflow but cancel", () => {
+    assert.deepEqual(spilled("=QUADPROG({0,0;0,0},{1E308,-1E308},,,,,{2,2})"), [2, 2, 0]);
+  });
+
+  it("read a row and a bound at the largest number", () => {
+    assert.deepEqual(spilled("=QUADPROG(1,0,,,1.7976931348623157E308,1.7976931348623157E308)"), [1, 0.5]);
+  });
+
+  it("stop at a row whose products overflow or underflow", () => {
+    assert.deepEqual(spilled("=QUADPROG(1,-1E110,1E200,1E200)"), [0.9999999999999999, -9.999999999999999e109]);
+    assert.deepEqual(spilled("=QUADPROG(0,-1E-200,1E-200,1E-200)"), [1, -1e-200]);
+  });
+});
+
+describe("QUADPROG where rounding meets degeneracy", () => {
+  it("see a semidefinite Q's flat eigenvector as level when only its rounding pulls", () => {
+    const answer = spilled('=QUADPROG({2,1,1;1,1,1;1,1,1},{-1,0,0},,,,,{"-inf","inf"})');
+    const objective = answer.at(-1);
+    assert.ok(typeof objective === "number" && Math.abs(objective + 0.5) <= 1e-12, JSON.stringify(answer));
+  });
+
+  it("keep a variable a long move did not touch off its far bound", () => {
+    assert.deepEqual(spilled('=QUADPROG({0,0;0,1},{0,0},,,{1,0},1E12,{"-inf","inf";-5,5})'), [1e12, 0, 0]);
+  });
+
+  it("hold a row independent where a working normal has no entry", () => {
+    assert.deepEqual(spilled("=QUADPROG({0,0;0,0},{0,-1},{1E15,1},1,{1,0},0,{0,10})"), [0, 1, -1]);
+    assert.deepEqual(spilled("=QUADPROG({0,0;0,0},{0,-1},{1E15,1},1)"), [0, 1, -1]);
+  });
+
+  it("answer a long table of rows without exhausting the stack", () => {
+    assert.deepEqual(spilled("=QUADPROG(1,0,SEQUENCE(150000),SEQUENCE(150000))"), [0, 0]);
+  });
+});
+
+const SEED = Number(process.env["QUADPROG_SCALE_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 200;
+// Decimal factors round, so a rescaled program is the original only to a few ε per entry; the optimum moves that much.
+const RESCALED_SHARE = 1e-7;
+const ROW_DECADES = 12;
+const OBJECTIVE_DECADES = 8;
+// Wider variable scales would push Q's condition past the curvature that counts as none, a stated limit.
+const VARIABLE_DECADES = 1;
+
+const decade = (random: Random, decades: number): number => 10 ** (Math.floor(random() * (2 * decades + 1)) - decades);
+
+/** The same program with each row, the objective and each variable (x = s·y) rescaled by powers of ten. */
+function rescaled(problem: QuadraticProgramSpec, random: Random): { problem: QuadraticProgramSpec; objectiveFactor: number } {
+  const objectiveFactor = decade(random, OBJECTIVE_DECADES);
+  const s = problem.c.map(() => decade(random, VARIABLE_DECADES));
+  const rows = (given: QuadraticProgramSpec["inequalities"]): QuadraticProgramSpec["inequalities"] => {
+    const factors = given.rhs.map(() => decade(random, ROW_DECADES));
+    return {
+      coefficients: given.coefficients.map((row, i) => row.map((value, j) => (factors[i] ?? 1) * (s[j] ?? 1) * value)),
+      rhs: given.rhs.map((value, i) => (factors[i] ?? 1) * value),
+    };
+  };
+  return {
+    objectiveFactor,
+    problem: {
+      q: problem.q.map((row, j) => row.map((value, k) => objectiveFactor * ((s[j] ?? 1) * (s[k] ?? 1)) * value)),
+      c: problem.c.map((value, j) => objectiveFactor * (s[j] ?? 1) * value),
+      inequalities: rows(problem.inequalities),
+      equalities: rows(problem.equalities),
+      bounds: problem.bounds.map((bound, j) => ({ lower: bound.lower / (s[j] ?? 1), upper: bound.upper / (s[j] ?? 1) })),
+    },
+  };
+}
+
+const magnitude = (problem: QuadraticProgramSpec, point: readonly number[]): number =>
+  (1 + [...problem.q.flat(), ...problem.c].reduce((sum, value) => sum + Math.abs(value), 0)) *
+  (1 + point.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0)) ** 2;
+
+describe(`QUADPROG over rescaled generated programs (seed ${SEED}, rerun with QUADPROG_SCALE_SEED)`, () => {
+  it("answers a program rescaled by powers of ten as it answers the original", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const { problem, point } = generatedProblem(random);
+      const original = solveQuadraticProgram(problem);
+      const { problem: scaled, objectiveFactor } = rescaled(problem, random);
+      const answer = solveQuadraticProgram(scaled);
+      const context = `seed ${SEED} ${JSON.stringify(scaled)}`;
+      if (isSpreadsheetErrorValue(original) || isSpreadsheetErrorValue(answer)) {
+        assert.equal(isSpreadsheetErrorValue(answer) ? answer.code : "solved", isSpreadsheetErrorValue(original) ? original.code : "solved", context);
+        return;
+      }
+      const gap = Math.abs(answer.fun / objectiveFactor - original.fun);
+      assert.ok(gap <= RESCALED_SHARE * magnitude(problem, point), `${context}: ${answer.fun / objectiveFactor} vs ${original.fun}`);
+    }));
 });

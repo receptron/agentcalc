@@ -111,15 +111,17 @@ function firstBlocking(problem: ActiveSetProblem, state: SearchState, direction:
   return independent.toSorted((left, right) => left.length - right.length || left.index - right.index)[0];
 }
 
-/** The point moved `length` along `direction`. A direction comes out of the null space as a whole vector, so each entry
- *  can be off by rounding of the step's largest entry, not only its own: every entry's drift grows by that and by the
- *  rounding of its sum. A move of length 0 changes nothing. */
+// A direction comes out of the null space as a whole vector: each entry is exact to a few ε of its largest entry.
+const DIRECTION_SHARE = 64 * Number.EPSILON;
+
+/** The point moved `length` along `direction`: each entry's drift grows by ROUNDING_SHARE of its own sum and step, and
+ *  by the direction's rounding (DIRECTION_SHARE of the largest step entry). A move of length 0 changes nothing. */
 function moved(point: Point, direction: readonly number[], length: number): Point {
   const step = direction.map((value) => length * value);
   const largestStep = largestMagnitude(step);
   if (largestStep === 0) return point;
   const x = point.x.map((value, at) => value + (step[at] ?? 0));
-  const drift = point.drift.map((value, at) => value + ROUNDING_SHARE * (Math.abs(x[at] ?? 0) + largestStep));
+  const drift = point.drift.map((value, at) => value + ROUNDING_SHARE * (Math.abs(x[at] ?? 0) + Math.abs(step[at] ?? 0)) + DIRECTION_SHARE * largestStep);
   return { x, drift };
 }
 

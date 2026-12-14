@@ -7,11 +7,14 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { activeSetSearch, type Constraint, type SearchState } from "./active-set-math";
 import { symmetricEigen } from "./eigen-math";
-import { dot, symmetricPart } from "./linear-algebra-math";
+import { scaleExponent } from "./equilibration";
+import { exactDot } from "./exact-residual-math";
+import { symmetricPart } from "./linear-algebra-math";
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
-import { feasibleStart } from "./quadratic-feasibility-math";
-import { ROUNDING_SHARE, times, unitVector, type Curvature } from "./quadratic-step-math";
+import { feasibleStart, unitScaled } from "./quadratic-feasibility-math";
+import { ROUNDING_SHARE, unitVector, type Curvature } from "./quadratic-step-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 export interface QuadraticProgramSpec {
   q: Matrix;
@@ -55,8 +58,23 @@ function semidefinite(q: Matrix): Curvature | SpreadsheetError {
   return lowest < -ROUNDING_SHARE * scale ? NUM_ERROR : { q: symmetric, scale };
 }
 
+/** u·v summed exactly with u and v each shifted by a power of two to a largest entry near 1, then shifted back: it
+ *  overflows only when the sum does, and terms that cancel cancel exactly. */
+function shiftedDot(u: readonly number[], v: readonly number[]): number {
+  const uExponent = scaleExponent(u);
+  const vExponent = scaleExponent(v);
+  const shift = (values: readonly number[], exponent: number): number[] => values.map((value) => timesPowerOfTwo(value, -exponent));
+  return timesPowerOfTwo(exactDot(shift(u, uExponent), shift(v, vExponent)), uExponent + vExponent);
+}
+
+/** ½·xᵀ·Q·x + c·x as one exact sum, x·(Q·x/2) and c·x together. */
+function objectiveAt(q: Matrix, c: readonly number[], x: readonly number[]): number {
+  const halfCurvature = q.map((row) => shiftedDot(row, x) / 2);
+  return shiftedDot([...x, ...x], [...halfCurvature, ...c]);
+}
+
 /** x with each variable whose box side is held set to it exactly, the rest kept in their boxes against rounding, and
- *  the objective there, worked as x·(Q·(x/2) + c) so it overflows only when the answer does. */
+ *  the objective there. */
 function optimumOf(
   curvature: Curvature,
   spec: QuadraticProgramSpec,
@@ -68,11 +86,7 @@ function optimumOf(
     const bound = constraints[index]?.bound;
     if (bound !== undefined) x[bound.variable] = bound.value;
   });
-  const halfGradient = times(
-    curvature.q,
-    x.map((value) => value / 2),
-  ).map((value, at) => value + (spec.c[at] ?? 0));
-  const fun = dot(x, halfGradient);
+  const fun = objectiveAt(curvature.q, spec.c, x);
   return [...x, fun].every(Number.isFinite) ? { x: x.map((value) => value + 0), fun: fun + 0 } : NUM_ERROR;
 }
 
@@ -86,7 +100,8 @@ export function solveQuadraticProgram(spec: QuadraticProgramSpec): QuadraticOpti
   const start = feasibleStart(rows, boxes, spec.bounds);
   if (isSpreadsheetErrorValue(start)) return start;
   // Boxes before the inequalities: where both hold x at the same place, the working set keeps the box and x is set to it.
-  const constraints = [...rows.filter((row) => row.equality), ...boxes, ...rows.filter((row) => !row.equality)];
+  const scaled = rows.map(unitScaled);
+  const constraints = [...scaled.filter((row) => row.equality), ...boxes, ...scaled.filter((row) => !row.equality)];
   const found = activeSetSearch({ ...curvature, c: spec.c, constraints }, start);
   if (found === "unbounded") return NUM_ERROR;
   return isSpreadsheetErrorValue(found) ? found : optimumOf(curvature, spec, constraints, found);

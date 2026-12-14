@@ -31,8 +31,17 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
   - Every rounding test is componentwise: a quantity is compared with the terms it was computed from (for u·v,
     ROUNDING_SHARE·Σ|uᵢvᵢ|), never with one scale for the whole program. A huge coefficient in one row or one
     gradient entry therefore cannot hide a small one elsewhere.
-  - The point carries a per-entry drift: the rounding its moves have left in it. Constraint tests add the drift
-    carried through the row; gradient tests do not, since the gradient is evaluated at the x the search holds.
+  - Every non-box row is shifted by a power of two to a largest coefficient in [1, 2) before either search, so its
+    products neither overflow nor underflow where x does not.
+  - The point carries a per-entry drift: the rounding its moves have left in it (its own sum and step, and a few ε of
+    the step's largest entry for the direction). Constraint tests add the drift carried through the row; gradient
+    tests do not, since the gradient is evaluated at the x the search holds.
+  - A direction from an eigen solve or a null space is exact only to a few ε of its largest entry, so the level test
+    along it allows that times Σ|g|.
+  - Multipliers solve Nᵀλ = −g with each equation shifted by a power of two first: the system is consistent at a
+    stationary point, so the solution is unchanged, and equations of very different sizes are not dropped as rank.
+  - The objective is one exact sum over power-of-two-shifted vectors, so terms that overflow alone but cancel give
+    the right value.
   - The working set starts with the equalities, then the inequalities met within rounding at the start. Each joins
     only if its least-squares residual against the set so far passes rounding; a constraint dependent on the working
     set never blocks a step.
@@ -65,7 +74,9 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
   - infeasible and unbounded programs, by cvxpy's status;
   - drawn programs whose start sits on more constraints than variables, with equal bounds among them.
 - `tests/engine/test_quadraticProgramScale.ts`: programs whose numbers are far from 1 (a huge coefficient beside a
-  small one, tiny rows, bounds near ±1E17, an objective near overflow), each answer worked out by hand.
+  small one, tiny rows, bounds near ±1E17, an objective near overflow), each answer worked out by hand; and a
+  property (`QUADPROG_SCALE_SEED`): a generated program with its rows, objective and variables rescaled by powers of
+  ten answers as the original does.
 - The argument rules, both ways: shapes, blanks, errors in cells, asymmetric Q, indefinite Q, infeasible, unbounded.
 - Generated properties with a printed seed (`QUADPROG_SEED`):
   - for a box-only program with Q = LᵀL positive definite, the objective matches LSQ.LINEAR on the equivalent

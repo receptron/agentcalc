@@ -8,6 +8,8 @@
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { symmetricEigen } from "./eigen-math";
 import { orthogonalComplement } from "./factorization-math";
+import { largestMagnitude, scaleExponent } from "./equilibration";
+import { timesPowerOfTwo } from "./scaledNumber";
 import { dot, transpose } from "./linear-algebra-math";
 import { leastSquaresSolution } from "./least-squares-solve-math";
 import type { Matrix } from "./matrix-math";
@@ -70,9 +72,11 @@ export function nullSpace(normals: Matrix, n: number): Matrix {
   return orthogonalComplement(Array.from({ length: n }, (_, at) => normals.map((normal) => normal[at] ?? 0)));
 }
 
-// The least-squares weights of a normal against others are exact to a few ε of the normal's own size; a residual entry
-// within this share of its largest entry can be their rounding.
+// The least-squares weights of a normal against others are exact to a few ε of the largest weight; a residual entry
+// can carry that much through each working normal's entry in its place, and no more.
 const DEPENDENCE_SHARE = 64 * Number.EPSILON;
+
+const sumOfMagnitudes = (values: readonly number[]): number => values.reduce((sum, value) => sum + Math.abs(value), 0);
 
 /** Whether `normal` reaches outside the span of the working normals: some entry of its least-squares residual against
  *  them passes the rounding of that entry's own terms and of the weights. */
@@ -81,16 +85,22 @@ export function isIndependent(normals: Matrix, normal: readonly number[]): boole
   const columns = transpose(normals);
   const weights = leastSquaresSolution(columns, normal);
   if (isSpreadsheetErrorValue(weights)) return false;
-  const weightNoise = DEPENDENCE_SHARE * Math.max(...normal.map(Math.abs));
+  const weightNoise = DEPENDENCE_SHARE * largestMagnitude(weights);
   return normal.some((value, k) => {
     const row = columns[k] ?? [];
-    return Math.abs(value - dot(row, weights)) > ROUNDING_SHARE * Math.abs(value) + productNoise(row, weights) + weightNoise;
+    const allowed = ROUNDING_SHARE * Math.abs(value) + productNoise(row, weights) + weightNoise * sumOfMagnitudes(row);
+    return Math.abs(value - dot(row, weights)) > allowed;
   });
 }
 
 /** Whether g has no component along a direction w beyond the rounding its entries carry. */
-const isLevelAlong = (w: readonly number[], gradient: readonly number[], noise: readonly number[]): boolean =>
-  Math.abs(dot(w, gradient)) <= w.reduce((sum, value, k) => sum + Math.abs(value) * (noise[k] ?? 0), 0);
+/** Whether g has no part along w beyond rounding: g's own (Σ|w_k|·η_k), and w's, since a direction computed by an
+ *  eigen solve or a null space is exact only to DEPENDENCE_SHARE of its largest entry (that times Σ|g_k|). */
+const isLevelAlong = (w: readonly number[], gradient: readonly number[], noise: readonly number[]): boolean => {
+  const gradientRounding = w.reduce((sum, value, k) => sum + Math.abs(value) * (noise[k] ?? 0), 0);
+  const directionRounding = DEPENDENCE_SHARE * largestMagnitude(w) * sumOfMagnitudes(gradient);
+  return Math.abs(dot(w, gradient)) <= gradientRounding + directionRounding;
+};
 
 /** Whether x is stationary over the null space: g has no component along any basis direction beyond its rounding. */
 export function isStationary(basis: Matrix, gradient: readonly number[], noise: readonly number[]): boolean {
@@ -134,16 +144,17 @@ export interface Multiplier {
 }
 
 /** The multipliers λ with Nᵀ·λ = −g, least squares over the working normals N, each with the rounding g's noise carries
- *  into it through (Nᵀ)⁺: λ_i ≥ 0 on an inequality at the optimum. */
+ *  into it through (Nᵀ)⁺: λ_i ≥ 0 on an inequality at the optimum. Each equation (one per variable) is first shifted by
+ *  a power of two to a largest coefficient near 1: at a stationary point the system is consistent, so its solution is
+ *  unchanged, and equations of very different sizes no longer read as a rank the least-squares solve drops. */
 export function workingMultipliers(normals: Matrix, gradient: readonly number[], noise: readonly number[]): Multiplier[] | SpreadsheetError {
   if (normals.length === 0) return [];
-  const columns = transpose(normals);
-  const values = leastSquaresSolution(
-    columns,
-    gradient.map((value) => -value),
-  );
+  const exponents = transpose(normals).map((row) => -scaleExponent(row));
+  const shifted = (values: readonly number[]): number[] => values.map((value, k) => timesPowerOfTwo(value, exponents[k] ?? 0));
+  const columns = transpose(normals).map((row, k) => row.map((value) => timesPowerOfTwo(value, exponents[k] ?? 0)));
+  const values = leastSquaresSolution(columns, shifted(gradient.map((value) => -value)));
   if (isSpreadsheetErrorValue(values)) return values;
-  const reach = noise.map((_, k) => leastSquaresSolution(columns, unitVector(noise.length, k)));
+  const reach = noise.map((_, k) => leastSquaresSolution(columns, shifted(unitVector(noise.length, k))));
   const failed = reach.find(isSpreadsheetErrorValue);
   if (failed !== undefined) return failed;
   return values.map((value, i) => ({
