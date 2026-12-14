@@ -1,0 +1,51 @@
+/**
+ * Expression constructors that never fold two numbers or merge powers, so every number written is one the caller chose
+ * and no floating-point step changes it. Only exact identities are taken: ±0, ×0, ×1, ÷1, ^1 and a double negation. Pure.
+ */
+
+import type { Expr, ExprStore } from "./symbolic-expression";
+
+const isNumber = (node: Expr, value: number): boolean => node.kind === "number" && node.value === value;
+
+export class ExactWriter {
+  constructor(readonly store: ExprStore) {}
+
+  number = (value: number): Expr => (value < 0 ? this.store.negateNode(this.store.number(-value)) : this.store.number(value));
+
+  negate = (operand: Expr): Expr => {
+    if (operand.kind === "negate") return operand.operand;
+    return isNumber(operand, 0) ? operand : this.store.negateNode(operand);
+  };
+
+  add = (left: Expr, right: Expr): Expr => {
+    if (isNumber(left, 0)) return right;
+    if (isNumber(right, 0)) return left;
+    return right.kind === "negate" ? this.store.arithmetic("-", left, right.operand) : this.store.arithmetic("+", left, right);
+  };
+
+  subtract = (left: Expr, right: Expr): Expr => {
+    if (isNumber(right, 0)) return left;
+    if (isNumber(left, 0)) return this.negate(right);
+    return right.kind === "negate" ? this.store.arithmetic("+", left, right.operand) : this.store.arithmetic("-", left, right);
+  };
+
+  multiply = (left: Expr, right: Expr): Expr => {
+    if (isNumber(left, 0) || isNumber(right, 0)) return this.store.number(0);
+    if (isNumber(left, 1)) return right;
+    if (isNumber(right, 1)) return left;
+    if (left.kind === "negate") return this.negate(this.multiply(left.operand, right));
+    if (right.kind === "negate") return this.negate(this.multiply(left, right.operand));
+    return this.store.arithmetic("*", left, right);
+  };
+
+  divide = (left: Expr, right: Expr): Expr => {
+    if (isNumber(right, 1)) return left;
+    if (left.kind === "negate") return this.negate(this.divide(left.operand, right));
+    if (right.kind === "negate") return this.negate(this.divide(left, right.operand));
+    return this.store.arithmetic("/", left, right);
+  };
+
+  power = (base: Expr, exponent: Expr): Expr => (isNumber(exponent, 1) ? base : this.store.arithmetic("^", base, exponent));
+
+  call = (name: string, ...args: Expr[]): Expr => this.store.call(name, args);
+}

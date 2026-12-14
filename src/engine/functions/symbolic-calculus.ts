@@ -1,18 +1,20 @@
 /**
- * DERIV.TEXT and TAYLOR: not Excel or Google Sheets functions. DERIV.TEXT writes the derivative of a LAMBDA's
- * body as formula text; TAYLOR spills the Taylor coefficients f⁽ᵏ⁾(x0)/k! by Taylor-mode automatic
- * differentiation over the same expression. A body using anything outside the supported functions is
- * #VALUE!, so neither answer is ever silently wrong.
+ * DERIV.TEXT, INTEG.TEXT and TAYLOR: not Excel or Google Sheets functions. DERIV.TEXT writes the derivative of
+ * a LAMBDA's body as formula text and INTEG.TEXT an antiderivative (#N/A where its rules do not apply); TAYLOR
+ * spills the Taylor coefficients f⁽ᵏ⁾(x0)/k! by Taylor-mode automatic differentiation over the same expression.
+ * A body using anything outside the supported functions is #VALUE!, so no answer is ever silently wrong.
  */
 
 import { parseLambda } from "../nameBinding";
 import { stripOuterParens } from "../outerParens";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import { isCellArray } from "../cellArray";
 import { shapedValueOf } from "./let-lambda";
 import { derivative } from "./symbolic-derivative";
-import { ExprStore, treeSize, type Expr } from "./symbolic-expression";
+import { ExactWriter } from "./symbolic-exact-writer";
+import { childrenOf, ExprStore, treeSize, type Expr } from "./symbolic-expression";
+import { antiderivative } from "./symbolic-integral";
 import { parseBody } from "./symbolic-parse";
 import { expressionText } from "./symbolic-print";
 import { Algebra } from "./symbolic-simplify";
@@ -60,14 +62,22 @@ function parameterArg(args: string[], context: FunctionContext, parameters: stri
   return named ?? VALUE_ERROR;
 }
 
+const withinBudget = (node: Expr): Read<Expr> => (node.depth > MAX_DEPTH || treeSize(node, MAX_NODES) > MAX_NODES ? NUM_ERROR : node);
+
 /** The `order`th derivative, or #NUM! once it outgrows the node budget. */
 function repeatedDerivative(parsed: Parsed, parameter: string, order: number): Read<Expr> {
   const algebra = new Algebra(parsed.store);
-  return Array.from({ length: order }).reduce<Read<Expr>>((current) => {
-    if (isSpreadsheetErrorValue(current)) return current;
-    const next = derivative(algebra, current, parameter);
-    return next.depth > MAX_DEPTH || treeSize(next, MAX_NODES) > MAX_NODES ? NUM_ERROR : next;
-  }, parsed.body);
+  return Array.from({ length: order }).reduce<Read<Expr>>(
+    (current) => (isSpreadsheetErrorValue(current) ? current : withinBudget(derivative(algebra, current, parameter))),
+    parsed.body,
+  );
+}
+
+/** The expression as formula text, #NUM! past Excel's longest cell text. */
+function boundedText(node: Read<Expr>): Read<string> {
+  if (isSpreadsheetErrorValue(node)) return node;
+  const text = expressionText(node);
+  return text.length > MAX_TEXT_LENGTH ? NUM_ERROR : text;
 }
 
 // DERIV.TEXT(lambda, [parameter], [order]): the derivative as formula text over the LAMBDA's parameters.
@@ -78,10 +88,32 @@ const derivTextHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(parameter)) return parameter;
   const order = orderArg(args, context, 2, MAX_TEXT_ORDER, 1);
   if (isSpreadsheetErrorValue(order)) return order;
-  const result = repeatedDerivative(parsed, parameter, order);
-  if (isSpreadsheetErrorValue(result)) return result;
-  const text = expressionText(result);
-  return text.length > MAX_TEXT_LENGTH ? NUM_ERROR : text;
+  return boundedText(repeatedDerivative(parsed, parameter, order));
+};
+
+// A name given twice leaves the engine binding it to the later argument, so which one to integrate by is unclear;
+// a parameter named like a function called in the body or the answer would shadow that call, so that is #N/A.
+const hasRepeatedParameter = (parameters: string[]): boolean => new Set(parameters.map((name) => name.toUpperCase())).size !== parameters.length;
+
+const callNamesOf = (node: Expr): string[] => [...(node.kind === "call" ? [node.name.toUpperCase()] : []), ...childrenOf(node).flatMap(callNamesOf)];
+
+const shadowsCall = (parameters: string[], nodes: Expr[]): boolean => {
+  const called = new Set(nodes.flatMap(callNamesOf));
+  return parameters.some((name) => called.has(name.toUpperCase()));
+};
+
+// INTEG.TEXT(lambda, [parameter]): an antiderivative as formula text, #N/A where no rule applies.
+const integTextHandler: FunctionHandler = (args, context) => {
+  const parsed = parsedLambda(args, context);
+  if (isSpreadsheetErrorValue(parsed)) return parsed;
+  const parameter = parameterArg(args, context, parsed.parameters);
+  if (isSpreadsheetErrorValue(parameter)) return parameter;
+  if (hasRepeatedParameter(parsed.parameters)) return VALUE_ERROR;
+  if (isSpreadsheetErrorValue(withinBudget(parsed.body))) return NUM_ERROR;
+  const result = antiderivative(new ExactWriter(parsed.store), parsed.body, parameter);
+  const inBudget = result === null ? NA_ERROR : withinBudget(result);
+  if (isSpreadsheetErrorValue(inBudget)) return inBudget;
+  return shadowsCall(parsed.parameters, [parsed.body, inBudget]) ? NA_ERROR : boundedText(inBudget);
 };
 
 /** A constant leaf's number: a reference's or a name's value, TRUE and FALSE as 1 and 0, a blank as 0. */
@@ -119,6 +151,17 @@ functionRegistry.register({
   description:
     "Writes the derivative of a LAMBDA's body as formula text over its parameters, by parameter (the first when left out) to order 1-10: operators, POWER, EXP, LN, LOG, SQRT, the trigonometric and hyperbolic functions and their inverses, ABS, SIGN and IF; correct but not fully simplified; references and names are constants; #VALUE! for anything else (not an Excel function)",
   examples: ["DERIV.TEXT(LAMBDA(x, x^2))", 'DERIV.TEXT(LAMBDA(x, y, x*SIN(y)), "y", 2)'],
+});
+
+functionRegistry.register({
+  name: "INTEG.TEXT",
+  handler: integTextHandler,
+  minArgs: 1,
+  maxArgs: 2,
+  category: "Mathematical",
+  description:
+    "Writes an antiderivative of a LAMBDA's body as formula text, by parameter (the first when left out), without the constant of integration: polynomials, linearity, powers of a linear term (x^-1 as LN(ABS(x))), c^x, EXP, SIN, COS, SINH, COSH and SQRT of a linear term, a polynomial times EXP, SIN, COS, SINH or COSH by parts, and ratios of polynomials through partial fractions; #N/A where those rules do not apply, #VALUE! for a body DERIV.TEXT cannot read (not an Excel function)",
+  examples: ["INTEG.TEXT(LAMBDA(x, x*EXP(2*x)))", "INTEG.TEXT(LAMBDA(x, 1/(x^2+1)))", 'INTEG.TEXT(LAMBDA(x, y, y*x^2), "x")'],
 });
 
 functionRegistry.register({
