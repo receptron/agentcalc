@@ -1,7 +1,9 @@
 // MINIMIZE and MAXIMIZE with linear constraints (method "slsqp"), checked against scipy 1.18.1's SLSQP
 // (fixtures/minimize-constraints-reference.json, from tests/tools/generate_minimize_constraints_reference.py):
 // f(x) agrees with scipy's tight run up to rounding, either way (lower would mean x misses the constraints),
-// with x beside scipy's. Then the argument rules both ways, the rules of the search, and generated properties
+// with x beside scipy's. The contract on scaled, ill-conditioned programs (fixtures/minimize-contract-reference.json,
+// from tests/tools/generate_minimize_contract_reference.py [--seed N]): where scipy reaches the minimum the engine
+// does, and elsewhere it answers the minimum or #NUM!, never another point. Then the argument rules both ways, the rules of the search, and generated properties
 // against QUADPROG and an exact projection, which print their seed; rerun one with MINIMIZE_SLSQP_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -78,6 +80,33 @@ describe("MINIMIZE with constraints agrees with scipy's SLSQP", () => {
         const expected = reference.x_best[at] ?? Number.NaN;
         assert.ok(Math.abs(entry - expected) <= LOCATION_TOLERANCE * scale(expected), `x ${String(x)} against ${String(reference.x_best)}`);
       });
+    });
+  });
+});
+
+interface ContractCase {
+  formula: string;
+  x: number[];
+  scipy_kkt: boolean;
+}
+
+const isContractCase = (value: unknown): value is ContractCase =>
+  isObject(value) && typeof field(value, "formula") === "string" && isNumbers(field(value, "x")) && typeof field(value, "scipy_kkt") === "boolean";
+
+const contractCases = referenceCases("minimize-contract-reference.json", isContractCase);
+const isNear = (answer: readonly unknown[], expected: readonly number[]): boolean =>
+  expected.every((value, at) => {
+    const entry = answer[at];
+    return typeof entry === "number" && Math.abs(entry - value) <= LOCATION_TOLERANCE * scale(value);
+  });
+
+describe("the contract on scaled, ill-conditioned programs: scipy's minimum is ours, and no answer is another point", () => {
+  contractCases.forEach((reference) => {
+    it(reference.formula, () => {
+      const answer = spilled(reference.formula);
+      if (isNear(answer, reference.x)) return;
+      assert.ok(!reference.scipy_kkt, `scipy reached ${String(reference.x)}; the engine answered ${String(answer)}`);
+      assert.deepEqual(answer, ["#NUM!"], `not the minimum ${String(reference.x)}`);
     });
   });
 });
@@ -540,7 +569,68 @@ const rowsMiss = (rows: LinearRows, x: number[], equal: boolean): number =>
     return Math.max(most, equal ? Math.abs(level) : level);
   }, 0);
 
+// The scaled programs: f, each row and each variable are scaled by factors drawn across these decades either way.
+const OBJECTIVE_DECADES = 6;
+const ROW_DECADES = 3;
+const VARIABLE_DECADES = 2;
+// Units of f's rounding its evaluation can stack; a program whose minimum f cannot place to the tolerance is skipped.
+const RESOLVE_MARGIN = 4;
+
+const decade = (random: Random, spread: number): number => 10 ** uniform(random, spread);
+const halfQuadratic = (q: Matrix, y: number[]): number =>
+  0.5 *
+  dot(
+    y,
+    q.map((row) => dot(row, y)),
+  );
+
+/** randomProgram with x = D·y, f scaled by s and each row by its own factor: the same minimum, ill-conditioned. */
+function scaledProgram(random: Random) {
+  const program = randomProgram(random);
+  const variables = program.c.map(() => decade(random, VARIABLE_DECADES));
+  const factor = decade(random, OBJECTIVE_DECADES);
+  const scaledRows = (rows: LinearRows): LinearRows => {
+    const factors = rows.rhs.map(() => decade(random, ROW_DECADES));
+    return {
+      coefficients: rows.coefficients.map((row, at) => row.map((entry, k) => (entry * (factors[at] ?? 1)) / (variables[k] ?? 1))),
+      rhs: rows.rhs.map((level, at) => level * (factors[at] ?? 1)),
+    };
+  };
+  const bounds = program.bounds.map((bound, at) => ({ lower: bound.lower * (variables[at] ?? 1), upper: bound.upper * (variables[at] ?? 1) }));
+  const unscaled = (x: number[]): number[] => x.map((entry, at) => entry / (variables[at] ?? 1));
+  const objective = (x: number[]): number => factor * (halfQuadratic(program.q, unscaled(x)) + dot(program.c, unscaled(x)));
+  const constraints: ConstraintSet = { linearInequalities: scaledRows(program.inequalities), linearEqualities: scaledRows(program.equalities) };
+  return { program, variables, factor, bounds, unscaled, objective, constraints };
+}
+
+/** Whether f's rounding still places each x_k to the tolerance: f's curvature along x_k is at least s·floor/(2·D_k²). */
+function resolvable(scaled: ReturnType<typeof scaledProgram>, x: number[]): boolean {
+  const y = scaled.unscaled(x);
+  const terms = scaled.factor * Math.max(1, Math.abs(halfQuadratic(scaled.program.q, y)) + Math.abs(dot(scaled.program.c, y)));
+  return x.every((entry, at) => {
+    const curvature = (scaled.factor * CURVATURE_FLOOR) / (2 * (scaled.variables[at] ?? 1) ** 2);
+    return Math.sqrt((RESOLVE_MARGIN * Number.EPSILON * terms) / curvature) <= LOCATION_TOLERANCE * scale(entry);
+  });
+}
+
 describe(`generated programs (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=${baseSeed})`, () => {
+  it("on scaled, ill-conditioned programs answers QUADPROG's optimum or #NUM!, never another point", () => {
+    const placed: number[] = [];
+    forTrials(baseSeed + 3, TRIALS, (random) => {
+      const scaled = scaledProgram(random);
+      const exact = solveQuadraticProgram(scaled.program);
+      assert.ok(!isSpreadsheetErrorValue(exact), JSON.stringify(scaled.program));
+      const x = exact.x.map((entry, at) => entry * (scaled.variables[at] ?? 1));
+      if (!resolvable(scaled, x)) return;
+      placed.push(1);
+      const start = x.map(() => 0);
+      const found = constrainedMinimum({ objective: scaled.objective, start, box: scaled.bounds, constraints: scaled.constraints, evaluations: EVALUATIONS });
+      if (found === NUM_ERROR || (!isSpreadsheetErrorValue(found) && !found.converged)) return;
+      assert.ok(!isSpreadsheetErrorValue(found) && isNear(found.x, x), JSON.stringify({ scaled, found, x }));
+    });
+    assert.ok(placed.length > 0, "no program was resolvable");
+  });
+
   it("lands on QUADPROG's optimum of a convex quadratic program, meeting its rows", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const program = randomProgram(random);
