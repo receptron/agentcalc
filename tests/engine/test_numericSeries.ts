@@ -13,7 +13,7 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { infiniteSum, isSteppable, termCount } from "../../src/engine/functions/series-acceleration-math.ts";
 import { infiniteProduct, logMagnitude } from "../../src/engine/functions/infinite-product-math.ts";
 import { inverseLaplace, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
-import { binarySplit, overflowingSum, scaledSum } from "../../src/engine/functions/scaled-sum-math.ts";
+import { binarySplit, exactPartialSums, overflowingSum, scaledSum } from "../../src/engine/functions/scaled-sum-math.ts";
 
 interface SeriesCase {
   formula: string;
@@ -201,13 +201,23 @@ describe("NSUM and NPRODUCT where terms cancel, halves meet and indices end", ()
     assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, IF(k = 1, 0, 1/k)), 1)"), 0);
   });
 
-  it("compensates every partial sum, and refuses terms that barely shrink or that no confirmed transform settles", () => {
+  it("adds every partial sum exactly, and refuses terms that barely shrink or that no confirmed transform settles", () => {
     assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k = 2, 1, IF(k = 1, 1E20, -1E20))), 1, 3)"), 1);
     assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k < 3, 1E308, IF(k = 3, 1, IF(k < 6, -1E308, 0)))), 1)"), 1);
     assert.equal(errorOf("=NSUM(LAMBDA(k, (1 - 2^(-47))^k), 0)"), "#NUM!");
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/(k*k + 16)), 1)"), "#NUM!");
     assert.equal(errorOf("=NSUM(LAMBDA(k, 0.9^k + 1E-6*0.999999^k), 0)"), "#NUM!");
     assert.equal(errorOf("=INVLAPLACE(LAMBDA(s, 1/s), 2E-307)"), "#NUM!");
+  });
+
+  it("keeps a residual through nested cancellation, leaves an interior 0 to Wynn, and refuses fractional indices from 2^52", () => {
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, CHOOSE(k, 1E40, 1E20, 1, -1E20, -1E40)), 1, 5)"), 1);
+    assert.deepEqual(exactPartialSums([1e40, 1e20, 1, -1e20, -1e40]), [1e40, 1e40, 1e40, 1e40, 1]);
+    assert.deepEqual(exactPartialSums([]), []);
+    assert.equal(errorOf("=NSUM(LAMBDA(k, (k - 38)*0.95^k), 0)"), "#NUM!");
+    assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 1), A1, A2)", [[2 ** 52 - 0.5], [2 ** 52 + 2]]), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 1), A1, A2)", [[2 ** 51 - 0.5], [2 ** 51 + 2]]), [[3]]);
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, k), 0.5, 3.5)"), 8);
   });
 });
 

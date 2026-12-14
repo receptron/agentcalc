@@ -25,13 +25,21 @@ interface SeriesRule {
 const SUM: SeriesRule = { infinite: infiniteSum, finite: finiteSum, twoSided: twoSidedSum };
 const PRODUCT: SeriesRule = { infinite: infiniteProduct, finite: finiteProduct, twoSided: twoSidedProduct };
 
-/** The series over start … end, either end possibly infinite; a range from +∞ or to −∞, or a finite end past
- *  2^53 (where k + 1 is k), or an infinite range whose terms read pass it, is #NUM!. */
+// Past this a fractional index k + ½ is no longer a double, so stepping from a fractional start rounds.
+const FRACTIONAL_LIMIT = 2 ** 52;
+
+/** Whether the indices from `anchor` to `last` are each exactly anchor ± a whole number: up to 2^53 from a
+ *  whole anchor, and below 2^52 from a fractional one. */
+const stepsExactly = (anchor: number, last: number): boolean =>
+  isSteppable(last) && (Number.isInteger(anchor) || Math.max(Math.abs(anchor), Math.abs(last)) < FRACTIONAL_LIMIT);
+
+/** The series over start … end, either end possibly infinite; a range from +∞ or to −∞, or one whose indices
+ *  (the 64 read, for an infinite range) are not exact (stepsExactly), is #NUM!. */
 function overRange(rule: SeriesRule, term: Term, start: number, end: number): Read<number> {
   if (start === Infinity || end === -Infinity || !isSteppable(start) || !isSteppable(end)) return NUM_ERROR;
-  if (start > -Infinity && end < Infinity) return rule.finite(term, start, end);
-  if (start > -Infinity) return isSteppable(start + (TERMS_READ - 1)) ? rule.infinite(term, start) : NUM_ERROR;
-  if (end < Infinity) return isSteppable(end - (TERMS_READ - 1)) ? rule.infinite((k) => term(end - k), 0) : NUM_ERROR;
+  if (start > -Infinity && end < Infinity) return stepsExactly(start, end) ? rule.finite(term, start, end) : NUM_ERROR;
+  if (start > -Infinity) return stepsExactly(start, start + (TERMS_READ - 1)) ? rule.infinite(term, start) : NUM_ERROR;
+  if (end < Infinity) return stepsExactly(end, end - (TERMS_READ - 1)) ? rule.infinite((k) => term(end - k), 0) : NUM_ERROR;
   return rule.twoSided(term);
 }
 

@@ -11,7 +11,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaledBy, scaleExponent } from "./pairScale";
-import { compensatedPartialSums, overflowingSum, scaledSum } from "./scaled-sum-math";
+import { exactPartialSums, overflowingSum, scaledSum } from "./scaled-sum-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import type { Read } from "./table-args";
 
@@ -79,13 +79,15 @@ function levinFrom(sums: readonly number[], terms: readonly number[], start: num
   return settledAt < 0 ? undefined : estimates[settledAt];
 }
 
-/** Levin's estimate from the first term after the last 0, confirmed by the one from the second half: a low
+/** Levin's estimate from the first nonzero term, confirmed by the one from the second half: a low
  *  order reads only the first terms, so a series that changes after them would be settled early. Started
  *  that late the transform holds fewer digits, so the confirmation settles and agrees to LATE_AGREEMENT.
  *  Failing that, Wynn's estimate. The second half's transform alone is never the answer: unconfirmed, it can
- *  settle well away from the sum. */
+ *  settle well away from the sum. Levin's weights divide by the terms, so a 0 after the first nonzero term
+ *  (a sign change landing on an index) leaves only Wynn's. */
 function acceleratedSum(sums: readonly number[], terms: readonly number[]): number | undefined {
-  const start = terms.findLastIndex((value) => value === 0) + 1;
+  const start = terms.findIndex((value) => value !== 0);
+  if (terms.findLastIndex((value) => value === 0) > start) return wynnSum(sums);
   const early = levinFrom(sums, terms, start, LEVIN_AGREEMENT);
   const late = levinFrom(sums, terms, Math.max(start, TERMS_READ / 2), LATE_AGREEMENT);
   if (early !== undefined && late !== undefined && agree(early, late, LATE_AGREEMENT)) return early;
@@ -148,7 +150,7 @@ function onTheTailsSide(estimate: number, terms: readonly number[], sums: readon
 /** The sum of TERMS_READ terms scaled near 1: the last partial sum when the later terms are 0 or, shrinking,
  *  too small to move it; else an accelerated estimate; #NUM! when the terms do not shrink or nothing settles. */
 function settledSum(terms: readonly number[]): Read<number> {
-  const sums = compensatedPartialSums(terms);
+  const sums = exactPartialSums(terms);
   const last = sums.at(-1) ?? 0;
   const tail = largest(terms, TERMS_READ / 2, TERMS_READ);
   if (tail === 0) return last;

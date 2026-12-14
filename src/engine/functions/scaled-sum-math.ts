@@ -23,34 +23,50 @@ export function scaledSum(parts: readonly ScaledNumber[]): number {
 
 const SMALLEST_NORMAL = 2 ** -1022;
 
-/** The partial sums of values with Neumaier's compensation: the rounding of each addition is carried apart
- *  and added back, so a residual far below the running sum survives the large terms' cancelling. */
-export function compensatedPartialSums(values: readonly number[]): number[] {
-  const state = { sum: 0, carried: 0 };
+/** p and q as their sum's double and its rounding error, exactly (Knuth's TwoSum). */
+function twoSum(p: number, q: number): [number, number] {
+  const sum = p + q;
+  const back = sum - p;
+  return [sum, p - (sum - back) + (q - back)];
+}
+
+/** Partials with value added exactly: each addition's rounding is kept as a further partial (Shewchuk 1997,
+ *  the method of Python's math.fsum), so no residual is lost however the larger terms cancel. */
+function withValue(partials: readonly number[], value: number): number[] {
+  const kept: number[] = [];
+  const carried = partials.reduce((sum, partial) => {
+    const [high, low] = twoSum(sum, partial);
+    if (low !== 0) kept.push(low);
+    return high;
+  }, value);
+  return [...kept, carried];
+}
+
+/** The partial sums of values, each the rounded value of the exact sum so far. */
+export function exactPartialSums(values: readonly number[]): number[] {
+  const state: { partials: number[] } = { partials: [] };
   return values.map((value) => {
-    const next = state.sum + value;
-    state.carried += Math.abs(state.sum) >= Math.abs(value) ? state.sum - next + value : value - next + state.sum;
-    state.sum = next;
-    return state.sum + state.carried;
+    state.partials = withValue(state.partials, value);
+    return state.partials.reduce((sum, partial) => sum + partial, 0);
   });
 }
 
-const compensatedTotal = (values: readonly number[]): number => compensatedPartialSums(values).at(-1) ?? 0;
+const exactTotal = (values: readonly number[]): number => exactPartialSums(values).at(-1) ?? 0;
 
-/** Σ of the terms, compensated: in plain doubles while that stays finite, else the terms scaled by the power of two that
- *  brings the largest near 1 and added with compensation, those the scaling would make subnormal added
+/** Σ of the terms, added exactly: in plain doubles while that stays finite, else the terms scaled by the power of two that
+ *  brings the largest near 1 and added exactly, those the scaling would make subnormal added
  *  apart, so a residual left when the large terms cancel is kept; Infinity when the sum passes the number range. */
 export function overflowingSum(terms: readonly number[]): number {
-  const plain = compensatedTotal(terms);
+  const plain = exactTotal(terms);
   if (Number.isFinite(plain)) return plain;
   const exponent = scaleExponent(terms);
   const isSmall = (value: number): boolean => Math.abs(value) < timesPowerOfTwo(SMALLEST_NORMAL, exponent);
-  const large = compensatedTotal(
+  const large = exactTotal(
     scaledBy(
       terms.filter((value) => !isSmall(value)),
       exponent,
     ),
   );
-  const small = compensatedTotal(terms.filter(isSmall));
+  const small = exactTotal(terms.filter(isSmall));
   return scaledSum([{ mantissa: large, exponent }, binarySplit(small)]);
 }
