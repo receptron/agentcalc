@@ -383,6 +383,9 @@ describe("PARTIAL.CORREL and CORREL.CI at the edges of their arguments", () => {
     // tanh(Φ⁻¹(c)/√400) at the smallest subnormal c, by mpmath 1.3.0 (findroot of log ncdf, 50 digits), rounded to a double.
     const [, subnormalUpper] = fisherInterval(0, 403, Number.MIN_VALUE, "less");
     assert.ok(isClose(subnormalUpper, -0.9581941036701984, INTERVAL_TOLERANCE), String(subnormalUpper));
+    // tanh(√2·erfinv(c)) at c = 1e-20, by mpmath 1.3.0 (50 digits), rounded to a double: (1 − c)/2 would round to ½.
+    const tinyTwoSided = fisherInterval(0, 4, 1e-20, "two-sided");
+    assert.ok(isClose(tinyTwoSided[1], 1.2533141373155002e-20, INTERVAL_TOLERANCE) && tinyTwoSided[0] === -tinyTwoSided[1], String(tinyTwoSided));
   });
 });
 
