@@ -27,6 +27,10 @@ const OBJECTIVE_SLACK = 1e-9;
 const LOCATION_TOLERANCE = 1e-4;
 // A derivative by differences agrees with the exact one to this share of max(1, |value|).
 const DIFFERENCE_TOLERANCE = 1e-8;
+// Too few evaluations for a whole search: the bound must hold with a sample at f's domain edge failing.
+const EDGE_BUDGET = 6;
+// A constant f large enough that summing its own values into a difference would round into a slope.
+const CONSTANT_OBJECTIVE = 123456;
 // The generated programs: the engine's f beside QUADPROG's, and the constraints met, to this share of max(1, |f|).
 const PROGRAM_TOLERANCE = 1e-7;
 const EVALUATIONS = 100000;
@@ -409,13 +413,34 @@ describe("cases the review once found", () => {
   it("differences f one-sidedly where the other side is outside its domain", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,IF(p<0,NA(),(p-1)^2)),{0},,,,-1,0)", [1], 0);
     const free = [{ lower: -Infinity, upper: Infinity }];
-    const rightOnly = (x: number[]): number[] => [(x[0] ?? 0) < 0 ? Infinity : (x[0] ?? 0) ** 2 + 3 * (x[0] ?? 0)];
+    const rightOnly = (x: number[]): number[] => [(x[0] ?? 0) < 0 ? Infinity : 3 * (x[0] ?? 0)];
     const slope = differencedJacobian((x) => (Number.isFinite(rightOnly(x)[0]) ? rightOnly(x) : NUM_ERROR), [0], [0], free);
     assert.ok(!isSpreadsheetErrorValue(slope) && Math.abs((slope[0]?.[0] ?? 0) - 3) < DIFFERENCE_TOLERANCE, String(slope));
     assert.equal(
       differencedJacobian(() => NUM_ERROR, [0], [0], free),
       NUM_ERROR,
     );
+    assertLandsOn("=MINIMIZE(LAMBDA(p,IF(ABS(p-5E-6)>5E-6,NA(),-p)),{0},,,,{1;-1},{9E-6;0})", [9e-6], -9e-6);
+  });
+
+  it("takes no further sample at f's domain edge, so the budget holds", () => {
+    const calls = { count: 0 };
+    const objective = ([x = 0]: number[]): number => {
+      calls.count += 1;
+      return x < 0 ? Infinity : x;
+    };
+    const constraints: ConstraintSet = { linearInequalities: { coefficients: [[-1]], rhs: [0] }, linearEqualities: { coefficients: [], rhs: [] } };
+    const found = constrainedMinimum({ objective, start: [1], box: [{ lower: -Infinity, upper: Infinity }], constraints, evaluations: EDGE_BUDGET });
+    assert.ok(!isSpreadsheetErrorValue(found) && found.evaluations <= EDGE_BUDGET && calls.count <= EDGE_BUDGET, JSON.stringify(found));
+  });
+
+  it("finds no slope in a constant f differenced one-sidedly at a bound", () => {
+    assert.deepEqual(differencedJacobian(() => [CONSTANT_OBJECTIVE], [1], [CONSTANT_OBJECTIVE], [{ lower: 1, upper: Infinity }]), [[0]]);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,123456),{1},1,,,1,2)", [1], CONSTANT_OBJECTIVE);
+  });
+
+  it("answers #NUM!, not #N/A, when the rows' miss falls only where f is not finite", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,IF(INDEX(p,1)<INDEX(p,2),1/0,SUMSQ(p))),{0,0},,,,{0,-1},-1)"), ["#NUM!"]);
   });
 
   it("stays within its evaluation budget, inside the line search too", () => {

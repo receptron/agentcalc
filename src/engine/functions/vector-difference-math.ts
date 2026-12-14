@@ -52,18 +52,19 @@ function oneSidedDifference(value: number[], near: Sample, far: Sample): Read<nu
   if (h1 === 0) return value.map(() => 0);
   const [nearValues, farValues] = [both[0] ?? [], both[1] ?? []];
   if (h2 === h1) return nearValues.map((entry, row) => (entry - (value[row] ?? 0)) / h1);
-  const [w0, w1, w2] = [-(h1 + h2) / (h1 * h2), h2 / (h1 * (h2 - h1)), -h1 / (h2 * (h2 - h1))];
-  return nearValues.map((entry, row) => w0 * (value[row] ?? 0) + w1 * entry + w2 * (farValues[row] ?? 0));
+  // The weights sum to zero, so they act on differences from f(0): summing f's own large values would cancel into a slope.
+  const [w1, w2] = [h2 / (h1 * (h2 - h1)), -h1 / (h2 * (h2 - h1))];
+  return nearValues.map((entry, row) => w1 * (entry - (value[row] ?? 0)) + w2 * ((farValues[row] ?? 0) - (value[row] ?? 0)));
 }
 
-/** The central difference; where only one side reads (the other outside f's domain), the one-sided difference
- *  toward the side that does. */
+/** The central difference; where only one side reads (the other outside f's domain), the first-order difference
+ *  toward the side that does, from the samples already taken: a further one could leave the domain or the budget. */
 function centralOrOneSided(sample: (offset: number) => Sample, value: number[], central: number): Read<number[]> {
   const [ahead, behind] = [sample(central), sample(-central)];
   const reads = (side: Sample): boolean => !isSpreadsheetErrorValue(side.values);
   if (reads(ahead) === reads(behind)) return centralDifference(ahead, behind, value.length);
   const near = reads(ahead) ? ahead : behind;
-  return oneSidedDifference(value, near, sample(2 * near.offset));
+  return oneSidedDifference(value, near, near);
 }
 
 /** f's partials along coordinate `index`: f's error at a step, or #NUM! for a value that is not finite. */

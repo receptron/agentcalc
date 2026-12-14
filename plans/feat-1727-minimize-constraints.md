@@ -55,7 +55,12 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     it or `#N/A`, because restoration's least squares sees repeated rows (a stated limit).
   - f's gradient is central differences, one-sided to second order at a bound (`vector-difference-math.ts`, the
     vector form of the quasi-Newton search's rule). Each sample is clamped into the box, and the formula uses the
-    offsets made. Where one side is outside f's domain, the difference is one-sided toward the other.
+    offsets made. Where one side is outside f's domain, the difference is first order toward the other, from the
+    sample already taken (no further sample, so the budget and the domain both hold). The one-sided weights act on
+    differences from f(x), so a constant f has no slope. An f whose change over the step is below its own rounding
+    (a large constant added) can still answer `#NUM!` (a stated limit; scipy stops on an absolute change in f).
+  - Restoration answers `#N/A` only when no step lowers the rows' miss; `#NUM!` when it falls only where f is not
+    finite, since the rows may be met elsewhere.
   - The stopping test: a feasible point and a step short beside x. The step's first-order change in f is no test,
     because it can cancel to 0 along a long step.
   - The budget is checked before every trial point, with room kept for the gradient there, so the search never runs

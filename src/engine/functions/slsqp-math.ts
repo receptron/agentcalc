@@ -254,9 +254,11 @@ const squaredMiss = (values: Values): number =>
   values.inequality.reduce((total, value) => total + Math.max(value, 0) ** 2, 0) + values.equality.reduce((total, value) => total + value ** 2, 0);
 
 /** The point along a restoration step where the squared miss falls by its sufficient share and f is finite; null when
- *  none is. However short the step, what it does to the miss decides. */
-function restoredPoint(search: Search, at: Iterate, d: number[]): { x: number[]; value: number; values: Values } | null {
+ *  the miss falls nowhere, #NUM! when it falls only where f is not finite (the rows may be met elsewhere). However
+ *  short the step, what it does to the miss decides. */
+function restoredPoint(search: Search, at: Iterate, d: number[]): Read<{ x: number[]; value: number; values: Values }> | null {
   const start = squaredMiss(at.values);
+  const misses = { fell: false };
   for (const share of SHARES) {
     if (!affordsTrial(search)) return null;
     const x = clipped(
@@ -264,10 +266,12 @@ function restoredPoint(search: Search, at: Iterate, d: number[]): { x: number[];
       search.problem.box,
     );
     const values = valuesAt(search.problem, x);
-    const value = squaredMiss(values) < (1 - ARMIJO * share) * start ? objectiveAt(search, x) : Infinity;
+    const falls = squaredMiss(values) < (1 - ARMIJO * share) * start;
+    misses.fell ||= falls;
+    const value = falls ? objectiveAt(search, x) : Infinity;
     if (Number.isFinite(value)) return { x, value, values };
   }
-  return null;
+  return misses.fell ? NUM_ERROR : null;
 }
 
 /** A Gauss–Newton step toward the constraints from an infeasible point; null when no such step lowers their miss. */
@@ -275,7 +279,7 @@ function restored(search: Search, state: State): Outcome | null {
   const { at } = state;
   const d = restorationStep(at.linearised, shiftedBox(search.problem.box, at.x));
   const found = d ? restoredPoint(search, at, d) : null;
-  if (!found) return null;
+  if (!found || isSpreadsheetErrorValue(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
   return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next } };
 }
