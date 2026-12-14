@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.10"
+# requires-python = ">=3.12,!=3.14.1"
 # dependencies = ["networkx==3.7"]
 # ///
 """Reference answers for GRAPH.COMMUNITIES, GRAPH.CLUSTERING, GRAPH.CYCLES and GRAPH.BRIDGES, from networkx

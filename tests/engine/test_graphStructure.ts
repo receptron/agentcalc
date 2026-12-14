@@ -23,7 +23,7 @@ import { pythonSum } from "../../src/engine/functions/python-sum-math.ts";
 import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.ts";
 import { fittedRows, nodeTable, nodeTableFits } from "../../src/engine/functions/graph-node-table.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { StoredCellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
 const TWO_TRIANGLES: StoredCellValue[][] = [
   ["a", "b"],
@@ -87,8 +87,11 @@ describe("GRAPH structure functions in a sheet", () => {
 describe("GRAPH structure functions at the edges", () => {
   it("answers one blank cell for no bridge, no cut node and no cycle", () => {
     const triangle = TWO_TRIANGLES.slice(0, 3);
+    const shape = (call: string): CellValue[][] => spilledBeside(`=ROWS(${call})*10+COLUMNS(${call})`, triangle);
+    assert.deepEqual(shape("GRAPH.BRIDGES(A1:B3)"), [[11]]);
+    assert.deepEqual(shape('GRAPH.BRIDGES(A1:B3, "articulation")'), [[11]]);
+    assert.deepEqual(shape("GRAPH.CYCLES(A1:B3, TRUE)"), [[11]]);
     assert.deepEqual(spilledBeside("=GRAPH.BRIDGES(A1:B3)", triangle), []);
-    assert.deepEqual(spilledBeside('=GRAPH.BRIDGES(A1:B3, "articulation")', triangle), []);
     assert.deepEqual(
       spilledBeside("=GRAPH.CYCLES(A1:B2)", [
         ["a", "b"],
