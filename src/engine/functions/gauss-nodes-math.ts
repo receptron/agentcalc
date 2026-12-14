@@ -113,6 +113,14 @@ function polished(recurrence: Recurrence, n: number, start: number): [number, nu
   return [node.x, weight];
 }
 
+/** The starts with an odd symmetric rule's middle one exactly 0: its weight is even, so that node is 0, and
+ *  Newton's step from 0 stays there (an odd orthonormal polynomial is 0 at 0 exactly). */
+function centred(family: GaussFamily, starts: readonly number[]): number[] {
+  const middle = (starts.length - 1) / 2;
+  const symmetric = family !== "laguerre" && Number.isInteger(middle);
+  return starts.map((start, index) => (symmetric && index === middle ? 0 : start));
+}
+
 /** The n-point rule of `family` (α for Laguerre), nodes ascending; null outside 1 ≤ n ≤ MAX_NODES or α ≤ −1. */
 export function gaussRule(family: GaussFamily, n: number, alpha: number): GaussRule | null {
   if (!Number.isInteger(n) || n < 1 || n > MAX_NODES || (family === "laguerre" && !(alpha > -1))) return null;
@@ -123,6 +131,6 @@ export function gaussRule(family: GaussFamily, n: number, alpha: number): GaussR
     (found, index) => [...found, eigenvalue(recurrence, n, index, [found.at(-1) ?? bounds[0], bounds[1]])],
     [],
   );
-  const pairs = starts.map((start) => polished(recurrence, n, start));
+  const pairs = centred(family, starts).map((start) => polished(recurrence, n, start));
   return { nodes: pairs.map(([x]) => x), weights: pairs.map(([, w]) => w) };
 }

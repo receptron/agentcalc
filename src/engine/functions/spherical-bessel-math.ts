@@ -17,6 +17,8 @@ const MILLER_SPREAD = 40;
 const RESCALE_ABOVE = 1e100;
 // The power series's prefactor is carried as a mantissa times a power of this.
 const SCALE = 2 ** 300;
+// A recurrence step whose product passes the largest number though its difference does not is taken at a quarter.
+const STEP_SHRINK = 4;
 
 /** x^n/(2n + 1)!! as mantissa · SCALE^power, so a partial product past a double's range does not end it. */
 function seriesPrefactor(n: number, x: number): { mantissa: number; power: number } {
@@ -51,11 +53,18 @@ function seriesJ(n: number, x: number): number {
   return scaledBy(prefactor.mantissa * state.sum, prefactor.power);
 }
 
+/** c·current − previous, at a quarter scale (exact) when c·current alone overflows. */
+export function recurrenceStep(c: number, current: number, previous: number): number {
+  const direct = c * current - previous;
+  if (Number.isFinite(direct)) return direct;
+  return ((c / STEP_SHRINK) * current - previous / STEP_SHRINK) * STEP_SHRINK;
+}
+
 /** fₙ by the recurrence upward from f₀ and f₁. */
 function upward(n: number, x: number, first: number, second: number): number {
   const state = { previous: first, current: second };
   for (let k = 1; k < n && Number.isFinite(state.current); k += 1) {
-    const next = ((2 * k + 1) / x) * state.current - state.previous;
+    const next = recurrenceStep((2 * k + 1) / x, state.current, state.previous);
     state.previous = state.current;
     state.current = next;
   }

@@ -19,7 +19,7 @@ import { fresnel } from "../../src/engine/functions/fresnel-math.ts";
 import { shichi, sici } from "../../src/engine/functions/sine-cosine-integral-math.ts";
 import { dawson, erfcinv, erfcx, erfinv } from "../../src/engine/functions/error-function-extras-math.ts";
 import { erf, erfc } from "../../src/engine/functions/engineering-math.ts";
-import { sphericalJ, sphericalY } from "../../src/engine/functions/spherical-bessel-math.ts";
+import { recurrenceStep, sphericalJ, sphericalY } from "../../src/engine/functions/spherical-bessel-math.ts";
 import { chebyshevT, chebyshevU, gegenbauer, hermite, jacobi, laguerre } from "../../src/engine/functions/orthogonal-polynomial-math.ts";
 import { gaussRule, type GaussFamily } from "../../src/engine/functions/gauss-nodes-math.ts";
 import { gammaAccurate } from "../../src/engine/functions/gamma-real-math.ts";
@@ -247,6 +247,29 @@ describe("the classical special functions at the edges of a double's range", () 
     assert.equal(errorOf("=SPHBESSELJ(1000001, 0)"), "#NUM!");
     assert.equal(errorOf("=GAUSSNODES(, 2)"), "#VALUE!");
     assert.equal(errorOf('=GAUSSNODES("laguerre", 2, 171)'), "#NUM!");
+  });
+});
+
+describe("the classical special functions where a step nears the end of a double (mpmath 1.3.0)", () => {
+  const near = (actual: CellValue, expected: number, relative: number): boolean =>
+    typeof actual === "number" && Math.abs(actual - expected) <= relative * Math.abs(expected);
+
+  it("keeps a recurrence whose product passes the largest number though its next term does not", () => {
+    const y = formulaValue("=SPHBESSELY(5000, 3696.75)");
+    assert.ok(near(y, -1.5050525643410433e308, 1e-12), String(y));
+    assert.ok(near(recurrenceStep(2, 1e308, 1.5e308), 5e307, 1e-12));
+    assert.equal(recurrenceStep(2, 3, 1), 5);
+  });
+
+  it("stops Lentz's fraction once its factors are 1 to rounding, so Ci far out keeps its digits", () => {
+    const ci = formulaValue('=SICI(6E16, "Ci")');
+    assert.ok(near(ci, 1.3241637417553451e-17, 1e-14), String(ci));
+  });
+
+  it("puts an odd symmetric rule's middle node at exactly 0", () => {
+    assert.equal(formulaValue('=INDEX(GAUSSNODES("legendre", 45), 23, 1)'), 0);
+    assert.equal(formulaValue('=INDEX(GAUSSNODES("hermite", 7), 4, 1)'), 0);
+    assert.equal(errorOf('=1/INDEX(GAUSSNODES("legendre", 45), 23, 1)'), "#DIV/0!");
   });
 });
 

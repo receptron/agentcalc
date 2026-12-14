@@ -20,6 +20,9 @@ const EULER_GAMMA = 0.5772156649015329;
 const MAX_TERMS = 1000;
 const EPSILON = 1e-17;
 const TINY = 1e-300;
+// Lentz's factors settle to 1 within a few roundings; a threshold below that never stops them, and the
+// roundings of every step after it pile up in the product.
+const SETTLED = Number.EPSILON;
 // Si and Ci by their series up to here; by the fraction past it, which is the more accurate for Ci from 2 on.
 const CIRCULAR_SERIES_UPTO = 2;
 // Shi and Chi by their series (all terms positive) up to here; from Ei and E₁ past it.
@@ -52,7 +55,7 @@ function e1OfImaginary(x: number): Complex {
     state.c = add(state.b, multiply({ re: an, im: 0 }, reciprocal(state.c)));
     const step = multiply(state.c, state.d);
     result.value = multiply(result.value, step);
-    if (Math.abs(step.re - 1) + Math.abs(step.im) <= EPSILON) break;
+    if (Math.abs(step.re - 1) + Math.abs(step.im) <= SETTLED) break;
   }
   return multiply(result.value, { re: Math.cos(x), im: -Math.sin(x) });
 }
