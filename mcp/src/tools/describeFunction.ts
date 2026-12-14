@@ -1,4 +1,4 @@
-import { isRegisteredFunction, registeredFunctionsByCategory } from "agentcalc";
+import { describeFunction as describeAgentcalcFunction, registeredFunctionsByCategory, type FunctionDescription } from "agentcalc";
 import { MAX_SUGGESTIONS } from "../limits.ts";
 import type { DescribeFunctionInput } from "../schemas.ts";
 import { ToolInputError } from "../toolInputError.ts";
@@ -7,15 +7,10 @@ export const FUNCTIONS_DOCUMENTATION_URL = "https://github.com/receptron/agentca
 /** Letters of an unknown name a suggestion must start with when no name contains it. */
 const SUGGESTION_PREFIX_LENGTH = 3;
 
-export interface DescribeFunctionAnswer {
-  name: string;
-  /** null for a built-in name the published list leaves out. */
-  category: string | null;
+/** agentcalc's own description of the function, and a link to its category in the documentation. */
+export interface DescribeFunctionAnswer extends FunctionDescription {
   documentation: string;
-  note: string;
 }
-
-const NOTE = "agentcalc's public API publishes each function's name and category but not its arguments or a description; the documentation link describes it.";
 
 // GitHub's heading anchor: lower case, punctuation dropped, each space a hyphen ("Date & Time" -> "date--time").
 const headingAnchor = (heading: string): string =>
@@ -38,9 +33,7 @@ const unknownFunction = (wanted: string, names: readonly string[]): ToolInputErr
 
 export const describeFunction = (input: DescribeFunctionInput): DescribeFunctionAnswer => {
   const wanted = input.name.trim().toUpperCase();
-  const categories = Object.entries(registeredFunctionsByCategory());
-  const category = categories.find(([, names]) => names.includes(wanted))?.[0] ?? null;
-  if (category === null && !isRegisteredFunction(wanted)) throw unknownFunction(wanted, categories.flatMap(([, names]) => names).toSorted());
-  const documentation = category === null ? FUNCTIONS_DOCUMENTATION_URL : `${FUNCTIONS_DOCUMENTATION_URL}#${headingAnchor(category)}`;
-  return { name: wanted, category, documentation, note: NOTE };
+  const described = describeAgentcalcFunction(wanted);
+  if (described === undefined) throw unknownFunction(wanted, Object.values(registeredFunctionsByCategory()).flat().toSorted());
+  return { ...described, documentation: `${FUNCTIONS_DOCUMENTATION_URL}#${headingAnchor(described.category)}` };
 };

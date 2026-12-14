@@ -77,7 +77,11 @@ import { normalizeData } from "./normalizeData";
 // computes its target sheet only to READ values, so the display-formatting pass
 // is skipped there — a date must stay a serial, not become "03/04/2025" that a
 // downstream parseFloat reads as 3 (issue #2332).
-export type SheetCalculateOptions = CalculateOptions & { skipFormatting?: boolean };
+/** How a calculation reads date text, and whether it applies the cells' format codes to the answers. */
+export type SheetCalculateOptions = CalculateOptions & {
+  /** Answer each value as calculated, without applying its cell's format code, so a date stays a serial number. */
+  skipFormatting?: boolean;
+};
 
 /** The date order a sheet is calculated in: the workbook's own when its sheet carries one, else the calculation's. */
 function sheetDateOrder(sheet: SheetData, options: CalculateOptions): { preferDDMMYYYY: boolean; monthFirstDates: boolean } {
@@ -87,11 +91,18 @@ function sheetDateOrder(sheet: SheetData, options: CalculateOptions): { preferDD
 }
 
 /**
- * Calculate formulas in a single sheet
+ * Calculates one sheet of a workbook.
  *
- * @param sheet - Sheet data to calculate
- * @param allSheets - All sheets for cross-sheet references
- * @returns Calculated sheet with formulas evaluated
+ * @param sheet - The sheet to calculate.
+ * @param allSheets - Every sheet of the workbook, `sheet` included, for formulas that read other sheets. Left out, only `sheet` is known.
+ * @param options - How date text is read, and whether format codes are applied.
+ * @returns The sheet's values, formulas and problems.
+ *
+ * @example
+ * ```ts
+ * const sheets = [{ name: "T", data: [["=X!A1*2"]] }, { name: "X", data: [[21]] }];
+ * calculateSheet(sheets[0], sheets).data; // [[42]]
+ * ```
  */
 export function calculateSheet(sheet: SheetData, allSheets?: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet {
   const order = sheetDateOrder(sheet, options);
@@ -614,10 +625,20 @@ function openSheet(
 }
 
 /**
- * Calculate all sheets in a workbook
+ * Calculates every sheet of a workbook. Formulas may read any sheet.
  *
- * @param sheets - Array of sheets to calculate
- * @returns Array of calculated sheets
+ * @param sheets - The workbook's sheets, in tab order.
+ * @param options - How date text is read, and whether format codes are applied.
+ * @returns Each sheet calculated, in the order given.
+ *
+ * @example
+ * ```ts
+ * const [summary] = calculateWorkbook([
+ *   { name: "Summary", data: [[{ v: "=Data!A1*10" }, { v: 0.25, f: "0.00%" }]] },
+ *   { name: "Data", data: [[5]] },
+ * ]);
+ * summary.data[0]; // [50, "25.00%"]
+ * ```
  */
 export function calculateWorkbook(sheets: SheetData[], options: SheetCalculateOptions = {}): CalculatedSheet[] {
   return sheets.map((sheet) => calculateSheet(sheet, sheets, options));

@@ -32,7 +32,7 @@ function wholeArgs(args: string[], context: FunctionContext, count: number): big
 }
 
 /** A handler over `count` integers: `rule` answers a value, or null where there is none (#NUM!). */
-const wholeHandler =
+export const wholeHandler =
   (count: number, rule: (values: bigint[]) => CellValue | CellArray | null): FunctionHandler =>
   (args, context) => {
     const values = wholeArgs(args, context, count);
@@ -89,7 +89,7 @@ const rationalHandler: FunctionHandler = (args, context) => {
   return wholeAnswer(part === "numerator" ? fraction.numerator : fraction.denominator);
 };
 
-interface NumberTheoryFunction {
+export interface NumberTheoryFunction {
   name: string;
   handler: FunctionHandler;
   minArgs: number;

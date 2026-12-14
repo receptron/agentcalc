@@ -1,0 +1,6979 @@
+{
+  "seed": 14902,
+  "cases": [
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 45825, 45],
+        ["North", "Tea", 45094, 103],
+        ["East", "Coffee", 46002, 65],
+        ["North", "Tea", 45518, 113],
+        ["West", "Tea", 46013, 12],
+        ["North", "Tea", 45997, 67],
+        ["East", "Tea", 45737, 196],
+        ["West", "Coffee", 45195, 112],
+        ["West", "Tea", 45685, 113],
+        ["West", "Coffee", 45991, 54],
+        ["West", "Coffee", 45803, 131],
+        ["North", "Coffee", 44982, 172],
+        ["East", "Tea", 45592, 105],
+        ["North", "Coffee", 45908, 49],
+        ["West", "Tea", 45668, 11],
+        ["East", "Coffee", 45368, 34],
+        ["West", "Coffee", 45124, 183],
+        ["North", "Coffee", 45676, 40],
+        ["East", "Coffee", 45647, 83],
+        ["North", "Tea", 45572, 99],
+        ["East", "Coffee", 45613, 156],
+        ["West", "Coffee", 45719, 190]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          },
+          "Region"
+        ],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "differenceFrom",
+            "baseField": "Region",
+            "baseItem": "(previous)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "West"],
+          "column": [],
+          "value": 11.0
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "North"],
+          "column": [],
+          "value": -43.0
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "North"],
+          "column": [],
+          "value": -129.0
+        },
+        {
+          "row": [2025, "West"],
+          "column": [],
+          "value": 123.0
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Tea", 45148, 50],
+        ["West", "Tea", 45927, 4],
+        ["North", "Coffee", 45842, 144],
+        ["East", "Tea", 45109, 126],
+        ["East", "Coffee", 45896, 199],
+        ["North", "Coffee", 45798, 36],
+        ["North", "Tea", 45096, 84],
+        ["East", "Tea", 45583, 7],
+        ["West", "Coffee", 45785, 137],
+        ["West", "Coffee", 45905, 84],
+        ["East", "Tea", 45790, 98],
+        ["West", "Coffee", 44954, 98],
+        ["West", "Coffee", 45815, 57],
+        ["North", "Tea", 45584, 47],
+        ["East", "Coffee", 45671, 163],
+        ["West", "Tea", 45215, 53],
+        ["North", "Coffee", 45405, 90],
+        ["East", "Coffee", 45541, 146],
+        ["East", "Tea", 45744, 131],
+        ["East", "Coffee", 45984, 15],
+        ["North", "Coffee", 45350, 157],
+        ["West", "Coffee", 45559, 46]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MIN",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Region",
+            "baseItem": "(previous)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": ["Coffee"],
+          "value": 1.4
+        },
+        {
+          "row": ["North"],
+          "column": ["Tea"],
+          "value": 5.714285714285714
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": 4.142857142857143
+        },
+        {
+          "row": ["West"],
+          "column": ["Coffee"],
+          "value": 0.2777777777777778
+        },
+        {
+          "row": ["West"],
+          "column": ["Tea"],
+          "value": -0.9148936170212766
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": -0.8888888888888888
+        },
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Tea", 45808, 20],
+        ["West", "Coffee", 45956, 96],
+        ["East", "Coffee", 45830, 36],
+        ["East", "Tea", 45671, 105],
+        ["West", "Coffee", 45631, 46],
+        ["East", "Coffee", 44955, 61],
+        ["North", "Coffee", 45530, 77],
+        ["East", "Tea", 45103, 108],
+        ["North", "Coffee", 45318, 12],
+        ["East", "Coffee", 45672, 54],
+        ["East", "Tea", 45011, 115],
+        ["North", "Coffee", 45150, 125],
+        ["East", "Coffee", 44978, 49],
+        ["West", "Tea", 46007, 58],
+        ["North", "Tea", 45641, 115]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "SUM",
+            "showAs": "differenceFrom",
+            "baseField": "Date",
+            "baseItem": 2024
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": 208.0
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": 119.0
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Coffee", 45989, 23],
+        ["North", "Tea", 45517, 81],
+        ["North", "Tea", 45990, 87],
+        ["East", "Tea", 45167, 184],
+        ["North", "Tea", 45150, 156],
+        ["North", "Tea", 44991, 194],
+        ["East", "Tea", 45504, 104],
+        ["West", "Tea", 45377, 136],
+        ["East", "Tea", 45574, 102],
+        ["North", "Coffee", 45357, 86],
+        ["West", "Coffee", 45780, 125],
+        ["North", "Coffee", 45954, 111],
+        ["West", "Tea", 45484, 131],
+        ["North", "Coffee", 45046, 105],
+        ["East", "Tea", 45114, 40],
+        ["North", "Coffee", 45814, 192],
+        ["North", "Tea", 45122, 190],
+        ["East", "Tea", 45745, 196],
+        ["North", "Coffee", 45006, 69],
+        ["North", "Coffee", 45843, 60],
+        ["East", "Tea", 45465, 143],
+        ["East", "Tea", 45785, 7],
+        ["West", "Coffee", 45572, 120]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "COUNT",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Region",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": [],
+          "value": -0.2727272727272727
+        },
+        {
+          "row": ["East"],
+          "column": [2023],
+          "value": -0.6
+        },
+        {
+          "row": ["East"],
+          "column": [2024],
+          "value": 0.5
+        },
+        {
+          "row": ["East"],
+          "column": [2025],
+          "value": -0.25
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": 1.75
+        },
+        {
+          "row": ["North"],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [2024],
+          "value": -0.3333333333333333
+        },
+        {
+          "row": ["North"],
+          "column": [2025],
+          "value": 3.0
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [2024],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [2025],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [2024],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [2025],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Coffee", 45377, 57],
+        ["North", "Tea", 45576, 140],
+        ["North", "Tea", 45097, 180],
+        ["West", "Coffee", 45919, 43],
+        ["West", "Tea", 45011, 49],
+        ["North", "Tea", 45690, 20],
+        ["West", "Coffee", 45742, 35],
+        ["West", "Coffee", 45096, 116],
+        ["North", "Tea", 44931, 96],
+        ["East", "Coffee", 45102, 2],
+        ["East", "Tea", 45504, 19],
+        ["East", "Coffee", 45031, 174],
+        ["East", "Coffee", 45110, 67],
+        ["East", "Tea", 45268, 108],
+        ["North", "Coffee", 45995, 30],
+        ["West", "Coffee", 45467, 115],
+        ["West", "Tea", 44946, 36],
+        ["West", "Tea", 45703, 13],
+        ["East", "Coffee", 45999, 76],
+        ["East", "Coffee", 45164, 138],
+        ["North", "Coffee", 45569, 141]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          },
+          "Region"
+        ],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "AVERAGE",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Region",
+            "baseItem": "West"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "East"],
+          "column": ["Coffee"],
+          "value": -0.1788793103448276
+        },
+        {
+          "row": [2023, "East"],
+          "column": ["Tea"],
+          "value": 1.5411764705882354
+        },
+        {
+          "row": [2023, "East"],
+          "column": [],
+          "value": 0.4597014925373134
+        },
+        {
+          "row": [2023, "North"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2023, "North"],
+          "column": ["Tea"],
+          "value": 2.2470588235294118
+        },
+        {
+          "row": [2023, "North"],
+          "column": [],
+          "value": 1.0597014925373134
+        },
+        {
+          "row": [2023, "West"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2023, "West"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2023, "West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "East"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2024, "East"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2024, "East"],
+          "column": [],
+          "value": -0.8347826086956521
+        },
+        {
+          "row": [2024, "North"],
+          "column": ["Coffee"],
+          "value": -0.1391304347826087
+        },
+        {
+          "row": [2024, "North"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2024, "North"],
+          "column": [],
+          "value": -0.02028985507246373
+        },
+        {
+          "row": [2024, "West"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2024, "West"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2024, "West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "East"],
+          "column": ["Coffee"],
+          "value": 0.9487179487179487
+        },
+        {
+          "row": [2025, "East"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2025, "East"],
+          "column": [],
+          "value": 1.5054945054945057
+        },
+        {
+          "row": [2025, "North"],
+          "column": ["Coffee"],
+          "value": -0.23076923076923078
+        },
+        {
+          "row": [2025, "North"],
+          "column": ["Tea"],
+          "value": 0.5384615384615384
+        },
+        {
+          "row": [2025, "North"],
+          "column": [],
+          "value": -0.17582417582417578
+        },
+        {
+          "row": [2025, "West"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2025, "West"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2025, "West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Coffee", 45552, 75],
+        ["West", "Tea", 44986, 155],
+        ["East", "Tea", 45170, 195],
+        ["North", "Coffee", 45886, 95],
+        ["East", "Coffee", 45464, 20],
+        ["East", "Tea", 45336, 157],
+        ["North", "Coffee", 45316, 136],
+        ["North", "Tea", 45792, 191],
+        ["East", "Coffee", 45517, 43],
+        ["North", "Coffee", 45805, 30],
+        ["North", "Coffee", 45697, 22],
+        ["North", "Tea", 45914, 141],
+        ["East", "Coffee", 44981, 7],
+        ["East", "Tea", 45551, 176],
+        ["North", "Tea", 45363, 145],
+        ["West", "Coffee", 45197, 129],
+        ["North", "Coffee", 44946, 63]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "COUNT",
+            "showAs": "differenceFrom",
+            "baseField": "Product",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": 3.0
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["Coffee"],
+          "value": 1.0
+        },
+        {
+          "row": [2023],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["Coffee"],
+          "value": 1.0
+        },
+        {
+          "row": [2024],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["Coffee"],
+          "value": 1.0
+        },
+        {
+          "row": [2025],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Tea", 45026, 58],
+        ["West", "Tea", 45967, 197],
+        ["East", "Tea", 44951, 25],
+        ["North", "Coffee", 45074, 97],
+        ["East", "Tea", 45923, 168],
+        ["West", "Tea", 45698, 139],
+        ["East", "Tea", 45796, 161],
+        ["West", "Coffee", 45682, 90],
+        ["North", "Coffee", 44975, 143],
+        ["West", "Coffee", 45469, 62]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "AVERAGE",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Region",
+            "baseItem": "East"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": 0.01694915254237288
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": -0.07457627118644065
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Coffee", 44943, 70],
+        ["North", "Coffee", 45647, 191],
+        ["East", "Coffee", 45863, 76],
+        ["West", "Coffee", 45123, 31],
+        ["North", "Tea", 46004, 157],
+        ["East", "Coffee", 45428, 24],
+        ["West", "Tea", 45512, 49],
+        ["East", "Tea", 45107, 146],
+        ["West", "Tea", 45293, 53],
+        ["North", "Coffee", 45143, 98],
+        ["West", "Tea", 45756, 151],
+        ["North", "Coffee", 45024, 35],
+        ["North", "Tea", 45181, 138],
+        ["East", "Coffee", 45382, 195],
+        ["West", "Tea", 45432, 49],
+        ["East", "Tea", 45735, 17],
+        ["East", "Coffee", 45128, 122],
+        ["West", "Coffee", 45828, 29],
+        ["North", "Tea", 45530, 127]
+      ],
+      "pivot": {
+        "rows": [
+          "Product",
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": ["Region"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "SUM",
+            "showAs": "differenceFrom",
+            "baseField": "Region",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee", 2023],
+          "column": ["East"],
+          "value": 59.0
+        },
+        {
+          "row": ["Coffee", 2023],
+          "column": ["North"],
+          "value": 102.0
+        },
+        {
+          "row": ["Coffee", 2023],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": ["Coffee", 2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Coffee", 2024],
+          "column": ["East"],
+          "value": 28.0
+        },
+        {
+          "row": ["Coffee", 2024],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": ["Coffee", 2024],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": ["Coffee", 2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Coffee", 2025],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": ["Coffee", 2025],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": ["Coffee", 2025],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": ["Coffee", 2025],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Coffee"],
+          "column": ["East"],
+          "value": 163.0
+        },
+        {
+          "row": ["Coffee"],
+          "column": ["North"],
+          "value": 264.0
+        },
+        {
+          "row": ["Coffee"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2023],
+          "column": ["East"],
+          "value": 8.0
+        },
+        {
+          "row": ["Tea", 2023],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2023],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2024],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2024],
+          "column": ["North"],
+          "value": -24.0
+        },
+        {
+          "row": ["Tea", 2024],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2025],
+          "column": ["East"],
+          "value": -140.0
+        },
+        {
+          "row": ["Tea", 2025],
+          "column": ["North"],
+          "value": 6.0
+        },
+        {
+          "row": ["Tea", 2025],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2025],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea"],
+          "column": ["East"],
+          "value": -259.0
+        },
+        {
+          "row": ["Tea"],
+          "column": ["North"],
+          "value": 120.0
+        },
+        {
+          "row": ["Tea"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["East"],
+          "value": -96.0
+        },
+        {
+          "row": [],
+          "column": ["North"],
+          "value": 384.0
+        },
+        {
+          "row": [],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Tea", 45492, 74],
+        ["East", "Tea", 45878, 129],
+        ["North", "Coffee", 45529, 2],
+        ["West", "Tea", 45090, 24],
+        ["East", "Tea", 45768, 55],
+        ["West", "Tea", 45590, 31],
+        ["North", "Tea", 45772, 136],
+        ["East", "Tea", 45837, 69],
+        ["West", "Tea", 45329, 7],
+        ["North", "Coffee", 45459, 32]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "AVERAGE",
+            "showAs": "runningTotalIn",
+            "baseField": "Region"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": [],
+          "value": 84.33333333333333
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": 141.0
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": 175.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Coffee", 45247, 168],
+        ["East", "Tea", 45547, 51],
+        ["East", "Tea", 45652, 178],
+        ["West", "Coffee", 45654, 138],
+        ["East", "Coffee", 45916, 85],
+        ["West", "Coffee", 46013, 115],
+        ["North", "Tea", 45034, 159],
+        ["North", "Tea", 45805, 92],
+        ["East", "Coffee", 45391, 124],
+        ["East", "Coffee", 45959, 20],
+        ["North", "Tea", 45957, 74],
+        ["North", "Tea", 45157, 131],
+        ["West", "Coffee", 45173, 97],
+        ["North", "Tea", 45628, 33]
+      ],
+      "pivot": {
+        "rows": [
+          "Region",
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Date",
+            "baseItem": "(previous)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East", 2024],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["East", 2024],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["East", 2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["East", 2025],
+          "column": ["Coffee"],
+          "value": -0.31451612903225806
+        },
+        {
+          "row": ["East", 2025],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["East", 2025],
+          "column": [],
+          "value": -0.5224719101123596
+        },
+        {
+          "row": ["East"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North", 2023],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["North", 2023],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["North", 2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North", 2024],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["North", 2024],
+          "column": ["Tea"],
+          "value": -0.7924528301886793
+        },
+        {
+          "row": ["North", 2024],
+          "column": [],
+          "value": -0.8035714285714286
+        },
+        {
+          "row": ["North", 2025],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["North", 2025],
+          "column": ["Tea"],
+          "value": 1.7878787878787878
+        },
+        {
+          "row": ["North", 2025],
+          "column": [],
+          "value": 1.7878787878787878
+        },
+        {
+          "row": ["North"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West", 2023],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["West", 2023],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["West", 2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West", 2024],
+          "column": ["Coffee"],
+          "value": 0.422680412371134
+        },
+        {
+          "row": ["West", 2024],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["West", 2024],
+          "column": [],
+          "value": 0.422680412371134
+        },
+        {
+          "row": ["West", 2025],
+          "column": ["Coffee"],
+          "value": -0.16666666666666666
+        },
+        {
+          "row": ["West", 2025],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["West", 2025],
+          "column": [],
+          "value": -0.16666666666666666
+        },
+        {
+          "row": ["West"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Coffee", 45743, 41],
+        ["North", "Tea", 45057, 25],
+        ["North", "Tea", 45161, 3],
+        ["West", "Coffee", 45861, 38],
+        ["West", "Coffee", 45742, 26],
+        ["East", "Coffee", 45784, 10],
+        ["East", "Tea", 46017, 146],
+        ["East", "Tea", 45171, 61],
+        ["North", "Coffee", 45003, 91],
+        ["East", "Tea", 45139, 156],
+        ["North", "Coffee", 45701, 120],
+        ["North", "Coffee", 45059, 200],
+        ["North", "Tea", 45158, 78],
+        ["West", "Coffee", 45033, 117],
+        ["East", "Tea", 45232, 197],
+        ["North", "Coffee", 45160, 139],
+        ["North", "Tea", 45215, 63],
+        ["East", "Tea", 45566, 200],
+        ["North", "Tea", 45952, 151],
+        ["East", "Coffee", 44986, 193],
+        ["North", "Tea", 45837, 128],
+        ["East", "Coffee", 45805, 31],
+        ["North", "Coffee", 45779, 135],
+        ["North", "Tea", 45837, 75],
+        ["West", "Coffee", 45983, 97]
+      ],
+      "pivot": {
+        "rows": ["Product"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Product",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": 0.0
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Coffee", 45390, 119],
+        ["East", "Tea", 45813, 140],
+        ["North", "Tea", 45260, 157],
+        ["North", "Coffee", 45749, 190],
+        ["West", "Coffee", 45759, 130],
+        ["West", "Tea", 45689, 118],
+        ["East", "Coffee", 45981, 80],
+        ["North", "Coffee", 44971, 60]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Region",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": [],
+          "value": -0.2631578947368421
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": 0.46153846153846156
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Coffee", 44962, 28],
+        ["West", "Tea", 45245, 167],
+        ["North", "Tea", 45007, 112],
+        ["West", "Tea", 45476, 165],
+        ["West", "Tea", 45870, 121],
+        ["North", "Tea", 44978, 167],
+        ["East", "Coffee", 45181, 87],
+        ["West", "Coffee", 45668, 97],
+        ["West", "Tea", 46013, 134],
+        ["East", "Coffee", 45921, 46],
+        ["West", "Coffee", 45815, 148],
+        ["East", "Coffee", 45988, 149],
+        ["East", "Tea", 45307, 23],
+        ["North", "Tea", 45743, 58],
+        ["West", "Coffee", 45101, 40],
+        ["North", "Coffee", 45664, 32],
+        ["West", "Tea", 45336, 57],
+        ["North", "Coffee", 45113, 171],
+        ["East", "Tea", 45496, 37],
+        ["East", "Tea", 45651, 6],
+        ["East", "Tea", 45860, 111],
+        ["West", "Tea", 45658, 88],
+        ["North", "Coffee", 45184, 170]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": ["Region"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "COUNT",
+            "showAs": "differenceFrom",
+            "baseField": "Date",
+            "baseItem": 2024
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["East"],
+          "value": -1.0
+        },
+        {
+          "row": [2023],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["West"],
+          "value": 0.0
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": 3.0
+        },
+        {
+          "row": [2024],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["East"],
+          "value": 0.0
+        },
+        {
+          "row": [2025],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["West"],
+          "value": 3.0
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": 5.0
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Tea", 45051, 70],
+        ["West", "Tea", 45266, 80],
+        ["West", "Coffee", 45507, 67],
+        ["North", "Coffee", 45326, 128],
+        ["North", "Coffee", 44948, 192],
+        ["North", "Coffee", 44935, 1]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          },
+          "Region"
+        ],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "AVERAGE",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Region",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "North"],
+          "column": [],
+          "value": 0.0958333333333334
+        },
+        {
+          "row": [2023, "West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "North"],
+          "column": [],
+          "value": 0.9104477611940298
+        },
+        {
+          "row": [2024, "West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Coffee", 45022, 26],
+        ["North", "Tea", 46001, 176],
+        ["East", "Coffee", 45665, 1],
+        ["North", "Tea", 45383, 52],
+        ["East", "Coffee", 45418, 47],
+        ["West", "Tea", 45310, 136],
+        ["North", "Tea", 45966, 118],
+        ["North", "Coffee", 45363, 23],
+        ["East", "Tea", 45666, 12],
+        ["West", "Coffee", 45794, 1],
+        ["North", "Coffee", 45233, 154],
+        ["East", "Coffee", 45079, 108],
+        ["North", "Tea", 45368, 103],
+        ["West", "Coffee", 45766, 164],
+        ["East", "Coffee", 45481, 67],
+        ["West", "Coffee", 45466, 86],
+        ["North", "Tea", 45987, 158],
+        ["West", "Tea", 45686, 139],
+        ["North", "Tea", 45491, 20]
+      ],
+      "pivot": {
+        "rows": [
+          "Region",
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "COUNT",
+            "showAs": "differenceFrom",
+            "baseField": "Date",
+            "baseItem": "(previous)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East", 2023],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["East", 2023],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["East", 2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["East", 2024],
+          "column": ["Coffee"],
+          "value": 1.0
+        },
+        {
+          "row": ["East", 2024],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["East", 2024],
+          "column": [],
+          "value": 1.0
+        },
+        {
+          "row": ["East", 2025],
+          "column": ["Coffee"],
+          "value": -1.0
+        },
+        {
+          "row": ["East", 2025],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["East", 2025],
+          "column": [],
+          "value": 0.0
+        },
+        {
+          "row": ["East"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North", 2023],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["North", 2023],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["North", 2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North", 2024],
+          "column": ["Coffee"],
+          "value": -1.0
+        },
+        {
+          "row": ["North", 2024],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["North", 2024],
+          "column": [],
+          "value": 2.0
+        },
+        {
+          "row": ["North", 2025],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["North", 2025],
+          "column": ["Tea"],
+          "value": 0.0
+        },
+        {
+          "row": ["North", 2025],
+          "column": [],
+          "value": -1.0
+        },
+        {
+          "row": ["North"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West", 2024],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["West", 2024],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["West", 2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West", 2025],
+          "column": ["Coffee"],
+          "value": 1.0
+        },
+        {
+          "row": ["West", 2025],
+          "column": ["Tea"],
+          "value": 0.0
+        },
+        {
+          "row": ["West", 2025],
+          "column": [],
+          "value": 1.0
+        },
+        {
+          "row": ["West"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Coffee", 45806, 185],
+        ["East", "Tea", 45216, 135],
+        ["East", "Coffee", 45162, 130],
+        ["East", "Tea", 45424, 160],
+        ["North", "Tea", 45054, 97],
+        ["North", "Tea", 45301, 89],
+        ["North", "Coffee", 45042, 171],
+        ["West", "Tea", 45274, 157],
+        ["North", "Coffee", 45663, 7],
+        ["North", "Tea", 45283, 71],
+        ["West", "Tea", 45381, 33],
+        ["East", "Coffee", 45996, 27],
+        ["West", "Coffee", 45477, 122],
+        ["West", "Coffee", 45881, 148],
+        ["West", "Tea", 45726, 182],
+        ["West", "Coffee", 45284, 122],
+        ["West", "Tea", 45251, 42],
+        ["East", "Tea", 45385, 146],
+        ["West", "Tea", 45883, 90],
+        ["North", "Tea", 45157, 120],
+        ["West", "Tea", 45839, 44],
+        ["East", "Tea", 45915, 190],
+        ["East", "Coffee", 45659, 136],
+        ["West", "Coffee", 45230, 151]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "SUM",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Region",
+            "baseItem": "North"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": [],
+          "value": 0.24864864864864866
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": 0.4743243243243243
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Tea", 45123, 14],
+        ["West", "Tea", 45493, 40],
+        ["East", "Coffee", 45811, 141],
+        ["North", "Coffee", 45039, 48],
+        ["North", "Coffee", 45584, 131],
+        ["West", "Coffee", 45260, 76],
+        ["West", "Tea", 45630, 90],
+        ["West", "Coffee", 45561, 113],
+        ["West", "Tea", 45331, 148],
+        ["West", "Coffee", 45634, 191],
+        ["East", "Tea", 45568, 165],
+        ["North", "Coffee", 45401, 49],
+        ["North", "Coffee", 45141, 29],
+        ["West", "Tea", 46002, 99],
+        ["North", "Coffee", 45201, 86],
+        ["North", "Tea", 45089, 81],
+        ["East", "Tea", 45581, 175],
+        ["West", "Tea", 45311, 168]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          },
+          "Region"
+        ],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "SUM",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Date",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "East"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2023, "East"],
+          "column": ["Tea"],
+          "value": -0.9588235294117647
+        },
+        {
+          "row": [2023, "East"],
+          "column": [],
+          "value": -0.9588235294117647
+        },
+        {
+          "row": [2023, "North"],
+          "column": ["Coffee"],
+          "value": -0.09444444444444444
+        },
+        {
+          "row": [2023, "North"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2023, "North"],
+          "column": [],
+          "value": 0.35555555555555557
+        },
+        {
+          "row": [2023, "West"],
+          "column": ["Coffee"],
+          "value": -0.75
+        },
+        {
+          "row": [2023, "West"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2023, "West"],
+          "column": [],
+          "value": -0.8986666666666666
+        },
+        {
+          "row": [2023],
+          "column": ["Coffee"],
+          "value": -0.506198347107438
+        },
+        {
+          "row": [2023],
+          "column": ["Tea"],
+          "value": -0.8791348600508906
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": -0.7370078740157481
+        },
+        {
+          "row": [2024, "East"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2024, "East"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2024, "East"],
+          "column": [],
+          "value": 1.4113475177304964
+        },
+        {
+          "row": [2024, "North"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2024, "North"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2024, "North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "West"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2024, "West"],
+          "column": ["Tea"],
+          "value": 3.505050505050505
+        },
+        {
+          "row": [2024, "West"],
+          "column": [],
+          "value": 6.575757575757576
+        },
+        {
+          "row": [2024],
+          "column": ["Coffee"],
+          "value": 2.4326241134751774
+        },
+        {
+          "row": [2024],
+          "column": ["Tea"],
+          "value": 6.9393939393939394
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": 4.291666666666667
+        },
+        {
+          "row": [2025, "East"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2025, "East"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2025, "East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "West"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2025, "West"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2025, "West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Tea", 45303, 102],
+        ["West", "Coffee", 45037, 148],
+        ["West", "Coffee", 45952, 151],
+        ["East", "Tea", 45503, 143],
+        ["East", "Tea", 46021, 74],
+        ["North", "Coffee", 45957, 187],
+        ["West", "Tea", 45049, 146],
+        ["East", "Tea", 45829, 66],
+        ["North", "Coffee", 45694, 53],
+        ["West", "Tea", 45435, 156],
+        ["North", "Coffee", 45248, 141],
+        ["East", "Coffee", 45440, 55],
+        ["North", "Tea", 45110, 112],
+        ["North", "Tea", 45778, 82],
+        ["East", "Coffee", 45353, 186],
+        ["East", "Tea", 45123, 52],
+        ["East", "Coffee", 45017, 129],
+        ["West", "Coffee", 45418, 105],
+        ["North", "Coffee", 45248, 24],
+        ["West", "Tea", 45260, 151],
+        ["North", "Tea", 45452, 112],
+        ["East", "Coffee", 45643, 38],
+        ["East", "Coffee", 45806, 168],
+        ["North", "Coffee", 45403, 120]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "AVERAGE",
+            "showAs": "runningTotalIn",
+            "baseField": "Date"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [2023],
+          "value": 90.5
+        },
+        {
+          "row": ["East"],
+          "column": [2024],
+          "value": 196.0
+        },
+        {
+          "row": ["East"],
+          "column": [2025],
+          "value": 298.6666666666667
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [2023],
+          "value": 92.33333333333333
+        },
+        {
+          "row": ["North"],
+          "column": [2024],
+          "value": 208.33333333333331
+        },
+        {
+          "row": ["North"],
+          "column": [2025],
+          "value": 315.66666666666663
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [2023],
+          "value": 148.33333333333334
+        },
+        {
+          "row": ["West"],
+          "column": [2024],
+          "value": 269.33333333333337
+        },
+        {
+          "row": ["West"],
+          "column": [2025],
+          "value": 420.33333333333337
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [2023],
+          "value": 112.875
+        },
+        {
+          "row": [],
+          "column": [2024],
+          "value": 225.875
+        },
+        {
+          "row": [],
+          "column": [2025],
+          "value": 337.44642857142856
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Tea", 45281, 122],
+        ["West", "Coffee", 45568, 111],
+        ["North", "Tea", 45294, 149],
+        ["West", "Coffee", 45379, 143],
+        ["West", "Tea", 45200, 33],
+        ["North", "Coffee", 45420, 42]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          },
+          "Region"
+        ],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Date",
+            "baseItem": 2023
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "North"],
+          "column": [],
+          "value": 0.22131147540983606
+        },
+        {
+          "row": [2024, "West"],
+          "column": [],
+          "value": 3.3333333333333335
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": 0.22131147540983606
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 46020, 135],
+        ["East", "Coffee", 45189, 120],
+        ["East", "Coffee", 45930, 114],
+        ["East", "Tea", 45226, 154],
+        ["North", "Tea", 45385, 163],
+        ["West", "Tea", 45449, 55],
+        ["East", "Coffee", 45906, 191],
+        ["North", "Tea", 45389, 50],
+        ["East", "Coffee", 45886, 55],
+        ["West", "Coffee", 45499, 128],
+        ["North", "Tea", 45885, 52],
+        ["West", "Coffee", 45064, 135],
+        ["East", "Coffee", 45036, 80],
+        ["North", "Coffee", 45107, 179]
+      ],
+      "pivot": {
+        "rows": [
+          "Product",
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "COUNT",
+            "showAs": "differenceFrom",
+            "baseField": "Date",
+            "baseItem": "(previous)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee", 2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Coffee", 2024],
+          "column": [],
+          "value": -3.0
+        },
+        {
+          "row": ["Coffee", 2025],
+          "column": [],
+          "value": 3.0
+        },
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2024],
+          "column": [],
+          "value": 2.0
+        },
+        {
+          "row": ["Tea", 2025],
+          "column": [],
+          "value": -2.0
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 45654, 95],
+        ["East", "Tea", 45986, 182],
+        ["North", "Coffee", 45218, 48],
+        ["East", "Tea", 45828, 35],
+        ["West", "Tea", 45712, 119],
+        ["North", "Coffee", 45981, 96],
+        ["West", "Coffee", 45918, 108],
+        ["North", "Coffee", 45581, 50],
+        ["East", "Tea", 45487, 37],
+        ["North", "Tea", 45005, 133],
+        ["East", "Tea", 45780, 196],
+        ["West", "Coffee", 46014, 19],
+        ["North", "Coffee", 45516, 41],
+        ["East", "Tea", 45197, 41],
+        ["East", "Coffee", 45471, 107],
+        ["East", "Coffee", 45657, 93],
+        ["West", "Coffee", 45104, 98],
+        ["North", "Coffee", 45766, 36],
+        ["West", "Tea", 45424, 110],
+        ["North", "Coffee", 45400, 161],
+        ["West", "Tea", 45610, 58],
+        ["East", "Coffee", 45713, 102],
+        ["West", "Tea", 45412, 160],
+        ["East", "Coffee", 45935, 157],
+        ["West", "Coffee", 44949, 143]
+      ],
+      "pivot": {
+        "rows": ["Product"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "AVERAGE",
+            "showAs": "differenceFrom",
+            "baseField": "Product",
+            "baseItem": "(previous)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": 16.83333333333333
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 44950, 95],
+        ["East", "Coffee", 45950, 133],
+        ["West", "Coffee", 45142, 181],
+        ["North", "Coffee", 45310, 13],
+        ["East", "Coffee", 45990, 177],
+        ["East", "Tea", 45439, 186],
+        ["East", "Coffee", 45324, 19],
+        ["North", "Tea", 45185, 65],
+        ["North", "Coffee", 45358, 21],
+        ["West", "Coffee", 45769, 111],
+        ["East", "Tea", 45365, 39],
+        ["West", "Coffee", 45672, 7],
+        ["West", "Tea", 45560, 4],
+        ["West", "Tea", 45841, 160],
+        ["East", "Tea", 45617, 144],
+        ["East", "Tea", 45197, 192]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Region",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": ["Coffee"],
+          "value": 7.428571428571429
+        },
+        {
+          "row": ["East"],
+          "column": ["Tea"],
+          "value": 1.9538461538461538
+        },
+        {
+          "row": ["East"],
+          "column": [],
+          "value": 1.9538461538461538
+        },
+        {
+          "row": ["North"],
+          "column": ["Coffee"],
+          "value": -0.8839779005524862
+        },
+        {
+          "row": ["North"],
+          "column": ["Tea"],
+          "value": -0.59375
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": -0.6408839779005525
+        },
+        {
+          "row": ["West"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Coffee", 45449, 190],
+        ["North", "Coffee", 45549, 161],
+        ["East", "Tea", 45114, 122],
+        ["West", "Tea", 45105, 124],
+        ["West", "Tea", 45630, 145],
+        ["West", "Tea", 45628, 160],
+        ["North", "Coffee", 45739, 45],
+        ["North", "Tea", 45753, 102],
+        ["North", "Coffee", 45831, 40],
+        ["East", "Coffee", 45543, 129],
+        ["East", "Coffee", 45408, 139],
+        ["East", "Tea", 45553, 178],
+        ["East", "Coffee", 45438, 32],
+        ["West", "Tea", 45606, 72],
+        ["North", "Tea", 45639, 187],
+        ["West", "Coffee", 45081, 2],
+        ["East", "Tea", 45487, 138],
+        ["West", "Coffee", 45633, 102],
+        ["East", "Tea", 45310, 78]
+      ],
+      "pivot": {
+        "rows": ["Product", "Region"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "AVERAGE",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Region",
+            "baseItem": "East"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee", "East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Coffee", "North"],
+          "column": [],
+          "value": -0.3306122448979592
+        },
+        {
+          "row": ["Coffee", "West"],
+          "column": [],
+          "value": -0.5755102040816327
+        },
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea", "East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea", "North"],
+          "column": [],
+          "value": 0.12015503875968993
+        },
+        {
+          "row": ["Tea", "West"],
+          "column": [],
+          "value": -0.029069767441860465
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 45577, 3],
+        ["West", "Tea", 45333, 150],
+        ["West", "Coffee", 45441, 115],
+        ["West", "Tea", 45343, 15],
+        ["West", "Coffee", 45431, 123],
+        ["North", "Tea", 45708, 160],
+        ["North", "Coffee", 45373, 2],
+        ["East", "Coffee", 45413, 24],
+        ["North", "Tea", 45256, 25],
+        ["East", "Tea", 45938, 90],
+        ["East", "Tea", 44947, 124],
+        ["North", "Coffee", 45563, 95],
+        ["East", "Coffee", 45743, 60]
+      ],
+      "pivot": {
+        "rows": ["Product"],
+        "columns": ["Region"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MIN",
+            "showAs": "differenceFrom",
+            "baseField": "Region",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee"],
+          "column": ["East"],
+          "value": 22.0
+        },
+        {
+          "row": ["Coffee"],
+          "column": ["North"],
+          "value": -1.0
+        },
+        {
+          "row": ["Coffee"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea"],
+          "column": ["East"],
+          "value": 65.0
+        },
+        {
+          "row": ["Tea"],
+          "column": ["North"],
+          "value": 10.0
+        },
+        {
+          "row": ["Tea"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["East"],
+          "value": 22.0
+        },
+        {
+          "row": [],
+          "column": ["North"],
+          "value": -1.0
+        },
+        {
+          "row": [],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Tea", 45242, 172],
+        ["East", "Coffee", 45122, 62],
+        ["North", "Tea", 44930, 79],
+        ["East", "Coffee", 45651, 86],
+        ["West", "Tea", 45278, 159],
+        ["North", "Tea", 45090, 107],
+        ["West", "Tea", 45953, 64],
+        ["East", "Tea", 45476, 53],
+        ["East", "Coffee", 45739, 8],
+        ["West", "Coffee", 45798, 88],
+        ["West", "Coffee", 44985, 74],
+        ["West", "Tea", 45250, 138],
+        ["East", "Tea", 45725, 1],
+        ["East", "Coffee", 45783, 14],
+        ["North", "Tea", 45238, 49],
+        ["West", "Coffee", 45665, 83],
+        ["East", "Coffee", 45839, 192],
+        ["North", "Tea", 45349, 154],
+        ["West", "Tea", 45950, 99],
+        ["West", "Coffee", 45360, 64],
+        ["North", "Tea", 45288, 25]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          },
+          "Product"
+        ],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MIN",
+            "showAs": "runningTotalIn",
+            "baseField": "Product"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": [],
+          "value": 62.0
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": [],
+          "value": 87.0
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": [],
+          "value": 64.0
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": [],
+          "value": 117.0
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": [],
+          "value": 8.0
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": [],
+          "value": 9.0
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Tea", 45617, 120],
+        ["West", "Tea", 45317, 13],
+        ["East", "Tea", 45782, 56],
+        ["East", "Coffee", 45324, 80],
+        ["North", "Tea", 45634, 150],
+        ["West", "Tea", 45918, 150],
+        ["North", "Coffee", 45366, 70],
+        ["East", "Tea", 45198, 119],
+        ["North", "Coffee", 45417, 28]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MIN",
+            "showAs": "differenceFrom",
+            "baseField": "Date",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["Tea"],
+          "value": 106.0
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": 106.0
+        },
+        {
+          "row": [2024],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["Tea"],
+          "value": -43.0
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": -43.0
+        },
+        {
+          "row": [2025],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Tea", 45442, 39],
+        ["North", "Tea", 45349, 130],
+        ["North", "Coffee", 45296, 199],
+        ["East", "Tea", 45486, 27],
+        ["West", "Tea", 45728, 182],
+        ["West", "Tea", 45590, 89],
+        ["East", "Coffee", 45371, 44],
+        ["East", "Tea", 45733, 160],
+        ["East", "Tea", 45917, 56],
+        ["North", "Tea", 44945, 21]
+      ],
+      "pivot": {
+        "rows": ["Product"],
+        "columns": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "SUM",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Date",
+            "baseItem": "(previous)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Coffee"],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": ["Coffee"],
+          "column": [2024],
+          "value": null
+        },
+        {
+          "row": ["Coffee"],
+          "column": [2025],
+          "value": null
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea"],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": ["Tea"],
+          "column": [2024],
+          "value": 12.571428571428571
+        },
+        {
+          "row": ["Tea"],
+          "column": [2025],
+          "value": 0.39649122807017545
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [2024],
+          "value": 24.142857142857142
+        },
+        {
+          "row": [],
+          "column": [2025],
+          "value": -0.24621212121212122
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Coffee", 45863, 72],
+        ["West", "Tea", 45939, 60],
+        ["East", "Tea", 45011, 29],
+        ["North", "Tea", 45976, 20],
+        ["West", "Coffee", 45776, 198],
+        ["East", "Coffee", 44942, 15],
+        ["East", "Tea", 45303, 121],
+        ["West", "Coffee", 45068, 140],
+        ["West", "Coffee", 45563, 91]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          },
+          "Region"
+        ],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "SUM",
+            "showAs": "runningTotalIn",
+            "baseField": "Product"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": 516.0
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": 746.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "East"],
+          "column": ["Coffee"],
+          "value": 15.0
+        },
+        {
+          "row": [2023, "East"],
+          "column": ["Tea"],
+          "value": 44.0
+        },
+        {
+          "row": [2023, "East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "West"],
+          "column": ["Coffee"],
+          "value": 140.0
+        },
+        {
+          "row": [2023, "West"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2023, "West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["Coffee"],
+          "value": 155.0
+        },
+        {
+          "row": [2023],
+          "column": ["Tea"],
+          "value": 184.0
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "East"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2024, "East"],
+          "column": ["Tea"],
+          "value": 121.0
+        },
+        {
+          "row": [2024, "East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "West"],
+          "column": ["Coffee"],
+          "value": 91.0
+        },
+        {
+          "row": [2024, "West"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2024, "West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["Coffee"],
+          "value": 91.0
+        },
+        {
+          "row": [2024],
+          "column": ["Tea"],
+          "value": 212.0
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "East"],
+          "column": ["Coffee"],
+          "value": 72.0
+        },
+        {
+          "row": [2025, "East"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2025, "East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "North"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2025, "North"],
+          "column": ["Tea"],
+          "value": 20.0
+        },
+        {
+          "row": [2025, "North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "West"],
+          "column": ["Coffee"],
+          "value": 198.0
+        },
+        {
+          "row": [2025, "West"],
+          "column": ["Tea"],
+          "value": 258.0
+        },
+        {
+          "row": [2025, "West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["Coffee"],
+          "value": 270.0
+        },
+        {
+          "row": [2025],
+          "column": ["Tea"],
+          "value": 350.0
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Coffee", 45986, 22],
+        ["East", "Coffee", 44960, 34],
+        ["West", "Coffee", 45689, 8],
+        ["North", "Coffee", 45033, 161],
+        ["North", "Coffee", 45070, 39],
+        ["East", "Tea", 45495, 137],
+        ["North", "Coffee", 45125, 99],
+        ["East", "Tea", 45133, 19],
+        ["West", "Coffee", 45381, 36],
+        ["North", "Tea", 45433, 67],
+        ["North", "Tea", 45098, 169],
+        ["North", "Coffee", 45209, 151],
+        ["West", "Coffee", 45611, 122],
+        ["North", "Coffee", 45549, 86],
+        ["North", "Coffee", 45766, 60],
+        ["East", "Coffee", 45269, 61],
+        ["East", "Coffee", 45918, 49],
+        ["West", "Coffee", 45608, 99],
+        ["West", "Coffee", 45628, 123],
+        ["East", "Tea", 45296, 113]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "COUNT",
+            "showAs": "differenceFrom",
+            "baseField": "Region",
+            "baseItem": "(previous)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": ["Coffee"],
+          "value": 2.0
+        },
+        {
+          "row": ["North"],
+          "column": ["Tea"],
+          "value": -1.0
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": 1.0
+        },
+        {
+          "row": ["West"],
+          "column": ["Coffee"],
+          "value": -1.0
+        },
+        {
+          "row": ["West"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": -3.0
+        },
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Tea", 45726, 85],
+        ["East", "Tea", 45178, 46],
+        ["East", "Tea", 45213, 171],
+        ["East", "Tea", 45847, 10],
+        ["North", "Coffee", 45352, 4],
+        ["East", "Tea", 45384, 62],
+        ["North", "Coffee", 45945, 167],
+        ["North", "Coffee", 44953, 40]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": ["Region"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "runningTotalIn",
+            "baseField": "Region"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["East"],
+          "value": 171.0
+        },
+        {
+          "row": [],
+          "column": ["North"],
+          "value": 338.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["East"],
+          "value": 171.0
+        },
+        {
+          "row": [2023],
+          "column": ["North"],
+          "value": 211.0
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["East"],
+          "value": 62.0
+        },
+        {
+          "row": [2024],
+          "column": ["North"],
+          "value": 66.0
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["East"],
+          "value": 10.0
+        },
+        {
+          "row": [2025],
+          "column": ["North"],
+          "value": 177.0
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Tea", 45027, 87],
+        ["East", "Coffee", 45667, 11],
+        ["North", "Coffee", 45595, 16],
+        ["West", "Tea", 45856, 37],
+        ["East", "Coffee", 45563, 25],
+        ["West", "Tea", 45885, 95],
+        ["North", "Coffee", 45197, 37],
+        ["East", "Coffee", 45676, 183],
+        ["West", "Tea", 45777, 41],
+        ["West", "Coffee", 45870, 1],
+        ["West", "Coffee", 45674, 158],
+        ["West", "Tea", 45722, 19],
+        ["East", "Coffee", 45220, 4],
+        ["East", "Coffee", 45454, 19],
+        ["North", "Coffee", 45196, 94],
+        ["North", "Tea", 45154, 146],
+        ["North", "Coffee", 45656, 53],
+        ["East", "Coffee", 45951, 47],
+        ["West", "Coffee", 46013, 58],
+        ["North", "Coffee", 45780, 154],
+        ["North", "Tea", 45572, 153],
+        ["West", "Coffee", 45602, 140],
+        ["West", "Tea", 45227, 102],
+        ["North", "Tea", 45779, 156]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MIN",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Date",
+            "baseItem": "(previous)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["Coffee"],
+          "value": 3.0
+        },
+        {
+          "row": [2024],
+          "column": ["Tea"],
+          "value": 0.7586206896551724
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": 3.0
+        },
+        {
+          "row": [2025],
+          "column": ["Coffee"],
+          "value": -0.9375
+        },
+        {
+          "row": [2025],
+          "column": ["Tea"],
+          "value": -0.8758169934640523
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": -0.9375
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Coffee", 45647, 54],
+        ["North", "Coffee", 45890, 60],
+        ["East", "Tea", 45874, 84],
+        ["North", "Coffee", 45820, 15],
+        ["East", "Coffee", 45705, 177],
+        ["East", "Coffee", 45342, 86],
+        ["West", "Coffee", 45560, 166],
+        ["East", "Coffee", 45542, 170],
+        ["West", "Tea", 45278, 156],
+        ["North", "Tea", 45886, 183]
+      ],
+      "pivot": {
+        "rows": [
+          "Region",
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MIN",
+            "showAs": "differenceFrom",
+            "baseField": "Date",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East", 2024],
+          "column": ["Coffee"],
+          "value": -91.0
+        },
+        {
+          "row": ["East", 2024],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["East", 2024],
+          "column": [],
+          "value": 2.0
+        },
+        {
+          "row": ["East", 2025],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["East", 2025],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["East", 2025],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North", 2024],
+          "column": ["Coffee"],
+          "value": 39.0
+        },
+        {
+          "row": ["North", 2024],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["North", 2024],
+          "column": [],
+          "value": 39.0
+        },
+        {
+          "row": ["North", 2025],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["North", 2025],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["North", 2025],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West", 2023],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["West", 2023],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["West", 2023],
+          "column": [],
+          "value": -10.0
+        },
+        {
+          "row": ["West", 2024],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["West", 2024],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["West", 2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 45633, 82],
+        ["North", "Coffee", 45616, 121],
+        ["West", "Tea", 45728, 121],
+        ["West", "Tea", 45422, 59],
+        ["East", "Coffee", 45250, 119],
+        ["West", "Tea", 44958, 29],
+        ["West", "Tea", 46005, 18],
+        ["East", "Tea", 45600, 105],
+        ["North", "Coffee", 45795, 14],
+        ["West", "Tea", 45591, 39],
+        ["East", "Coffee", 45223, 108],
+        ["West", "Coffee", 45191, 119],
+        ["North", "Tea", 45149, 131],
+        ["East", "Coffee", 45231, 64],
+        ["West", "Tea", 44998, 42],
+        ["East", "Tea", 45716, 38],
+        ["East", "Tea", 45543, 153],
+        ["East", "Tea", 45785, 148],
+        ["East", "Coffee", 45651, 22],
+        ["East", "Coffee", 45426, 135]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Product",
+            "baseItem": "Tea"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": -0.11764705882352941
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["Coffee"],
+          "value": -0.0916030534351145
+        },
+        {
+          "row": [2023],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["Coffee"],
+          "value": -0.11764705882352941
+        },
+        {
+          "row": [2024],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["Coffee"],
+          "value": -0.9054054054054054
+        },
+        {
+          "row": [2025],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Tea", 45943, 161],
+        ["North", "Tea", 45527, 107],
+        ["West", "Coffee", 45293, 31],
+        ["North", "Tea", 45671, 150],
+        ["West", "Coffee", 45403, 93],
+        ["East", "Tea", 45053, 106],
+        ["East", "Tea", 45961, 77],
+        ["East", "Coffee", 45463, 194],
+        ["West", "Tea", 45528, 178],
+        ["West", "Coffee", 45746, 64],
+        ["North", "Coffee", 45667, 151],
+        ["West", "Coffee", 44950, 113],
+        ["East", "Tea", 45322, 118],
+        ["East", "Tea", 45700, 139],
+        ["West", "Coffee", 45300, 70],
+        ["West", "Coffee", 45473, 135],
+        ["East", "Coffee", 45077, 199],
+        ["West", "Coffee", 45611, 139],
+        ["West", "Coffee", 45020, 136],
+        ["West", "Tea", 45153, 94],
+        ["East", "Tea", 45341, 96],
+        ["East", "Tea", 45016, 173]
+      ],
+      "pivot": {
+        "rows": ["Product", "Region"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "SUM",
+            "showAs": "runningTotalIn",
+            "baseField": "Product"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee", "East"],
+          "column": [],
+          "value": 393.0
+        },
+        {
+          "row": ["Coffee", "North"],
+          "column": [],
+          "value": 151.0
+        },
+        {
+          "row": ["Coffee", "West"],
+          "column": [],
+          "value": 781.0
+        },
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": 1325.0
+        },
+        {
+          "row": ["Tea", "East"],
+          "column": [],
+          "value": 1102.0
+        },
+        {
+          "row": ["Tea", "North"],
+          "column": [],
+          "value": 569.0
+        },
+        {
+          "row": ["Tea", "West"],
+          "column": [],
+          "value": 1053.0
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": 2724.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Tea", 45830, 10],
+        ["West", "Tea", 45841, 38],
+        ["East", "Coffee", 45132, 125],
+        ["East", "Tea", 45306, 40],
+        ["North", "Tea", 45684, 16],
+        ["West", "Tea", 45592, 187],
+        ["East", "Coffee", 45771, 136],
+        ["West", "Tea", 45698, 36],
+        ["West", "Tea", 45033, 165],
+        ["East", "Coffee", 46007, 95],
+        ["North", "Coffee", 45486, 147],
+        ["East", "Coffee", 45010, 197],
+        ["East", "Tea", 45222, 13],
+        ["West", "Tea", 45141, 24],
+        ["East", "Coffee", 45688, 13],
+        ["North", "Coffee", 45127, 106],
+        ["East", "Tea", 45896, 162],
+        ["West", "Coffee", 44951, 71],
+        ["North", "Tea", 45724, 102],
+        ["West", "Coffee", 45324, 166],
+        ["North", "Tea", 45207, 172]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          },
+          "Product"
+        ],
+        "columns": ["Region"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "COUNT",
+            "showAs": "runningTotalIn",
+            "baseField": "Region"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["East"],
+          "value": 8.0
+        },
+        {
+          "row": [],
+          "column": ["North"],
+          "value": 13.0
+        },
+        {
+          "row": [],
+          "column": ["West"],
+          "value": 21.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": ["East"],
+          "value": 2.0
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": ["North"],
+          "value": 3.0
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": ["West"],
+          "value": 4.0
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": ["East"],
+          "value": 1.0
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": ["North"],
+          "value": 2.0
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": ["West"],
+          "value": 4.0
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["East"],
+          "value": 3.0
+        },
+        {
+          "row": [2023],
+          "column": ["North"],
+          "value": 5.0
+        },
+        {
+          "row": [2023],
+          "column": ["West"],
+          "value": 8.0
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": ["North"],
+          "value": 1.0
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": ["West"],
+          "value": 2.0
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": ["East"],
+          "value": 1.0
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": ["West"],
+          "value": 2.0
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["East"],
+          "value": 1.0
+        },
+        {
+          "row": [2024],
+          "column": ["North"],
+          "value": 2.0
+        },
+        {
+          "row": [2024],
+          "column": ["West"],
+          "value": 4.0
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": ["East"],
+          "value": 3.0
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": ["East"],
+          "value": 1.0
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": ["North"],
+          "value": 3.0
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": ["West"],
+          "value": 6.0
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["East"],
+          "value": 4.0
+        },
+        {
+          "row": [2025],
+          "column": ["North"],
+          "value": 6.0
+        },
+        {
+          "row": [2025],
+          "column": ["West"],
+          "value": 9.0
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Tea", 45746, 97],
+        ["West", "Tea", 45507, 8],
+        ["East", "Coffee", 45876, 171],
+        ["North", "Tea", 45526, 109],
+        ["North", "Tea", 45941, 192],
+        ["North", "Coffee", 45827, 73],
+        ["West", "Tea", 46001, 166],
+        ["North", "Tea", 45661, 149],
+        ["North", "Coffee", 45821, 4],
+        ["East", "Coffee", 45071, 155],
+        ["North", "Coffee", 44950, 91],
+        ["East", "Coffee", 45781, 133],
+        ["East", "Tea", 45235, 152],
+        ["East", "Coffee", 45172, 92],
+        ["North", "Tea", 45979, 74],
+        ["West", "Tea", 44946, 125],
+        ["East", "Coffee", 45170, 143],
+        ["East", "Coffee", 45201, 176],
+        ["East", "Coffee", 45079, 42],
+        ["East", "Coffee", 45347, 92],
+        ["North", "Coffee", 46020, 162],
+        ["North", "Tea", 45533, 57],
+        ["West", "Coffee", 45834, 171],
+        ["North", "Coffee", 45249, 133]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          },
+          "Product"
+        ],
+        "columns": ["Region"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "SUM",
+            "showAs": "differenceFrom",
+            "baseField": "Date",
+            "baseItem": "(previous)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": ["East"],
+          "value": -516.0
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": [],
+          "value": -740.0
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": ["West"],
+          "value": -117.0
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": [],
+          "value": -103.0
+        },
+        {
+          "row": [2024],
+          "column": ["East"],
+          "value": -668.0
+        },
+        {
+          "row": [2024],
+          "column": ["North"],
+          "value": -58.0
+        },
+        {
+          "row": [2024],
+          "column": ["West"],
+          "value": -117.0
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": -843.0
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": ["East"],
+          "value": 212.0
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": [],
+          "value": 622.0
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": ["North"],
+          "value": 249.0
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": ["West"],
+          "value": 158.0
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": [],
+          "value": 504.0
+        },
+        {
+          "row": [2025],
+          "column": ["East"],
+          "value": 309.0
+        },
+        {
+          "row": [2025],
+          "column": ["North"],
+          "value": 488.0
+        },
+        {
+          "row": [2025],
+          "column": ["West"],
+          "value": 329.0
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": 1126.0
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 45701, 66],
+        ["East", "Coffee", 45638, 121],
+        ["North", "Coffee", 45305, 120],
+        ["North", "Coffee", 45615, 27],
+        ["East", "Tea", 45908, 44],
+        ["North", "Coffee", 45065, 114],
+        ["North", "Coffee", 45808, 30],
+        ["North", "Tea", 45528, 83],
+        ["North", "Coffee", 45797, 86],
+        ["North", "Tea", 45227, 176],
+        ["North", "Tea", 45167, 198],
+        ["East", "Tea", 45282, 191],
+        ["North", "Tea", 45996, 92],
+        ["East", "Coffee", 44986, 39],
+        ["North", "Coffee", 45944, 20],
+        ["West", "Tea", 45356, 164]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MIN",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Region",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": [],
+          "value": 0.95
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": -0.696969696969697
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Tea", 45994, 40],
+        ["West", "Tea", 45614, 33],
+        ["North", "Coffee", 45683, 24],
+        ["East", "Tea", 45077, 181],
+        ["East", "Tea", 45005, 91],
+        ["West", "Tea", 45819, 74],
+        ["East", "Coffee", 45414, 42],
+        ["East", "Tea", 45671, 25],
+        ["West", "Tea", 45696, 102],
+        ["East", "Tea", 45236, 199],
+        ["North", "Coffee", 44938, 154],
+        ["West", "Coffee", 45810, 26],
+        ["North", "Coffee", 45799, 73],
+        ["East", "Coffee", 45418, 14],
+        ["East", "Tea", 45774, 43],
+        ["West", "Tea", 45919, 67]
+      ],
+      "pivot": {
+        "rows": ["Product"],
+        "columns": ["Region"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "differenceFrom",
+            "baseField": "Region",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee"],
+          "column": ["East"],
+          "value": -112.0
+        },
+        {
+          "row": ["Coffee"],
+          "column": ["North"],
+          "value": 128.0
+        },
+        {
+          "row": ["Coffee"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea"],
+          "column": ["East"],
+          "value": 159.0
+        },
+        {
+          "row": ["Tea"],
+          "column": ["North"],
+          "value": -62.0
+        },
+        {
+          "row": ["Tea"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["East"],
+          "value": 45.0
+        },
+        {
+          "row": [],
+          "column": ["North"],
+          "value": 52.0
+        },
+        {
+          "row": [],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 45877, 152],
+        ["West", "Tea", 45712, 163],
+        ["East", "Tea", 45943, 193],
+        ["West", "Coffee", 44958, 192],
+        ["West", "Coffee", 45944, 147],
+        ["West", "Coffee", 45862, 89],
+        ["East", "Tea", 45794, 161],
+        ["West", "Tea", 45676, 185],
+        ["West", "Tea", 45804, 107],
+        ["East", "Tea", 44948, 99],
+        ["North", "Tea", 45152, 1],
+        ["North", "Tea", 45827, 183],
+        ["North", "Coffee", 45981, 71],
+        ["West", "Tea", 45479, 191],
+        ["East", "Coffee", 45358, 193],
+        ["North", "Coffee", 46000, 163],
+        ["North", "Tea", 45300, 88],
+        ["West", "Coffee", 45797, 123],
+        ["West", "Tea", 45412, 4],
+        ["East", "Coffee", 45142, 153],
+        ["West", "Tea", 45825, 145],
+        ["West", "Coffee", 45330, 192],
+        ["North", "Tea", 45644, 150]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": ["Region"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Date",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["East"],
+          "value": -0.20725388601036268
+        },
+        {
+          "row": [2023],
+          "column": ["North"],
+          "value": -0.9933333333333333
+        },
+        {
+          "row": [2023],
+          "column": ["West"],
+          "value": 0.0
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": -0.0051813471502590676
+        },
+        {
+          "row": [2024],
+          "column": ["East"],
+          "value": 0.0
+        },
+        {
+          "row": [2024],
+          "column": ["North"],
+          "value": -0.18032786885245902
+        },
+        {
+          "row": [2024],
+          "column": ["West"],
+          "value": 0.03783783783783784
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": 0.0
+        },
+        {
+          "row": [2025],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Tea", 44950, 103],
+        ["East", "Coffee", 45702, 194],
+        ["North", "Tea", 45496, 134],
+        ["North", "Coffee", 45651, 89],
+        ["West", "Coffee", 45132, 19],
+        ["East", "Coffee", 45163, 152],
+        ["North", "Tea", 45691, 169],
+        ["West", "Tea", 45698, 79],
+        ["West", "Tea", 46001, 34]
+      ],
+      "pivot": {
+        "rows": [
+          "Product",
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "AVERAGE",
+            "showAs": "differenceFrom",
+            "baseField": "Date",
+            "baseItem": "(previous)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee", 2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Coffee", 2024],
+          "column": [],
+          "value": 3.5
+        },
+        {
+          "row": ["Coffee", 2025],
+          "column": [],
+          "value": 105.0
+        },
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2024],
+          "column": [],
+          "value": 31.0
+        },
+        {
+          "row": ["Tea", 2025],
+          "column": [],
+          "value": -40.0
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Tea", 44983, 178],
+        ["East", "Tea", 45430, 169],
+        ["West", "Tea", 45706, 194],
+        ["North", "Coffee", 45301, 38],
+        ["North", "Coffee", 45328, 105],
+        ["North", "Coffee", 45131, 155]
+      ],
+      "pivot": {
+        "rows": ["Region", "Product"],
+        "columns": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "SUM",
+            "showAs": "runningTotalIn",
+            "baseField": "Date"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East", "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["East", "Tea"],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": ["East", "Tea"],
+          "column": [2024],
+          "value": 169.0
+        },
+        {
+          "row": ["East", "Tea"],
+          "column": [2025],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [2024],
+          "value": 169.0
+        },
+        {
+          "row": ["East"],
+          "column": [2025],
+          "value": null
+        },
+        {
+          "row": ["North", "Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North", "Coffee"],
+          "column": [2023],
+          "value": 155.0
+        },
+        {
+          "row": ["North", "Coffee"],
+          "column": [2024],
+          "value": 298.0
+        },
+        {
+          "row": ["North", "Coffee"],
+          "column": [2025],
+          "value": null
+        },
+        {
+          "row": ["North", "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North", "Tea"],
+          "column": [2023],
+          "value": 178.0
+        },
+        {
+          "row": ["North", "Tea"],
+          "column": [2024],
+          "value": null
+        },
+        {
+          "row": ["North", "Tea"],
+          "column": [2025],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [2023],
+          "value": 333.0
+        },
+        {
+          "row": ["North"],
+          "column": [2024],
+          "value": 476.0
+        },
+        {
+          "row": ["North"],
+          "column": [2025],
+          "value": null
+        },
+        {
+          "row": ["West", "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West", "Tea"],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": ["West", "Tea"],
+          "column": [2024],
+          "value": null
+        },
+        {
+          "row": ["West", "Tea"],
+          "column": [2025],
+          "value": 194.0
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [2024],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [2025],
+          "value": 194.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [2023],
+          "value": 333.0
+        },
+        {
+          "row": [],
+          "column": [2024],
+          "value": 645.0
+        },
+        {
+          "row": [],
+          "column": [2025],
+          "value": 839.0
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 45388, 43],
+        ["North", "Coffee", 45515, 152],
+        ["East", "Coffee", 45879, 68],
+        ["North", "Tea", 45627, 66],
+        ["West", "Coffee", 45181, 75],
+        ["East", "Coffee", 45052, 15],
+        ["East", "Coffee", 45687, 26],
+        ["West", "Coffee", 45242, 93],
+        ["East", "Tea", 45298, 156],
+        ["East", "Tea", 45893, 4],
+        ["West", "Coffee", 44927, 172],
+        ["West", "Coffee", 45109, 104],
+        ["North", "Coffee", 45684, 192],
+        ["North", "Tea", 45554, 53],
+        ["West", "Coffee", 45168, 17],
+        ["East", "Coffee", 45112, 128],
+        ["East", "Tea", 45559, 70],
+        ["East", "Coffee", 45809, 17],
+        ["East", "Tea", 45310, 165],
+        ["East", "Coffee", 45012, 9],
+        ["East", "Coffee", 45162, 35]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "COUNT",
+            "showAs": "runningTotalIn",
+            "baseField": "Region"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": [],
+          "value": 11.0
+        },
+        {
+          "row": ["East"],
+          "column": [2023],
+          "value": 4.0
+        },
+        {
+          "row": ["East"],
+          "column": [2024],
+          "value": 3.0
+        },
+        {
+          "row": ["East"],
+          "column": [2025],
+          "value": 4.0
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": 15.0
+        },
+        {
+          "row": ["North"],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [2024],
+          "value": 6.0
+        },
+        {
+          "row": ["North"],
+          "column": [2025],
+          "value": 5.0
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": 21.0
+        },
+        {
+          "row": ["West"],
+          "column": [2023],
+          "value": 9.0
+        },
+        {
+          "row": ["West"],
+          "column": [2024],
+          "value": 7.0
+        },
+        {
+          "row": ["West"],
+          "column": [2025],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [2024],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [2025],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Tea", 45486, 19],
+        ["West", "Tea", 45368, 109],
+        ["East", "Tea", 45636, 178],
+        ["North", "Coffee", 45593, 88],
+        ["East", "Tea", 45436, 76],
+        ["East", "Coffee", 45695, 108],
+        ["West", "Coffee", 45164, 70],
+        ["West", "Tea", 44979, 12],
+        ["West", "Coffee", 45166, 186],
+        ["East", "Coffee", 45770, 126],
+        ["West", "Coffee", 45901, 126],
+        ["East", "Tea", 45553, 79],
+        ["West", "Coffee", 45547, 28],
+        ["West", "Coffee", 45483, 15],
+        ["West", "Tea", 45539, 7],
+        ["East", "Tea", 45991, 165],
+        ["North", "Coffee", 45251, 11],
+        ["North", "Tea", 45754, 62],
+        ["East", "Coffee", 44985, 118],
+        ["North", "Tea", 45695, 70],
+        ["East", "Coffee", 45628, 177],
+        ["East", "Coffee", 45109, 41],
+        ["East", "Tea", 44980, 53],
+        ["East", "Tea", 45274, 200],
+        ["West", "Coffee", 46012, 119],
+        ["North", "Coffee", 45765, 103]
+      ],
+      "pivot": {
+        "rows": ["Product"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "SUM",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Product",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": 0.27766990291262134
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Coffee", 45625, 192],
+        ["West", "Tea", 44933, 136],
+        ["North", "Coffee", 45512, 45],
+        ["North", "Tea", 45010, 87],
+        ["East", "Coffee", 45831, 135],
+        ["East", "Coffee", 45999, 143],
+        ["West", "Tea", 45561, 143],
+        ["North", "Coffee", 45743, 193],
+        ["North", "Tea", 45772, 112],
+        ["East", "Coffee", 44930, 162]
+      ],
+      "pivot": {
+        "rows": ["Product", "Region"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "COUNT",
+            "showAs": "differenceFrom",
+            "baseField": "Region",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee", "East"],
+          "column": [],
+          "value": 0.0
+        },
+        {
+          "row": ["Coffee", "North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea", "North"],
+          "column": [],
+          "value": 0.0
+        },
+        {
+          "row": ["Tea", "West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Coffee", 45968, 81],
+        ["North", "Tea", 44957, 160],
+        ["West", "Tea", 45061, 101],
+        ["West", "Tea", 45075, 191],
+        ["West", "Coffee", 45301, 174],
+        ["East", "Coffee", 45460, 134],
+        ["West", "Tea", 45361, 169],
+        ["West", "Tea", 45639, 115],
+        ["West", "Coffee", 45973, 141],
+        ["North", "Coffee", 45326, 53],
+        ["East", "Tea", 45859, 107]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          },
+          "Region"
+        ],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "COUNT",
+            "showAs": "runningTotalIn",
+            "baseField": "Date"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "North"],
+          "column": [],
+          "value": 1.0
+        },
+        {
+          "row": [2023, "West"],
+          "column": [],
+          "value": 2.0
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": 3.0
+        },
+        {
+          "row": [2024, "East"],
+          "column": [],
+          "value": 1.0
+        },
+        {
+          "row": [2024, "North"],
+          "column": [],
+          "value": 2.0
+        },
+        {
+          "row": [2024, "West"],
+          "column": [],
+          "value": 5.0
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": 8.0
+        },
+        {
+          "row": [2025, "East"],
+          "column": [],
+          "value": 3.0
+        },
+        {
+          "row": [2025, "West"],
+          "column": [],
+          "value": 6.0
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": 11.0
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Tea", 45668, 182],
+        ["North", "Tea", 45295, 113],
+        ["East", "Coffee", 45864, 74],
+        ["North", "Coffee", 45521, 145],
+        ["East", "Coffee", 45283, 137],
+        ["West", "Tea", 45484, 2],
+        ["West", "Tea", 45819, 166],
+        ["East", "Coffee", 44970, 33],
+        ["East", "Tea", 46003, 196],
+        ["North", "Tea", 44979, 5],
+        ["North", "Tea", 45553, 93],
+        ["West", "Coffee", 44963, 149],
+        ["North", "Coffee", 45337, 7],
+        ["West", "Coffee", 45650, 3],
+        ["North", "Tea", 45522, 195]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "percentDifferenceFrom",
+            "baseField": "Date",
+            "baseItem": "(next)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": -0.2358974358974359
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": -0.00510204081632653
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Tea", 45924, 189],
+        ["North", "Coffee", 45982, 19],
+        ["West", "Tea", 45408, 2],
+        ["West", "Tea", 45103, 131],
+        ["East", "Tea", 45307, 54],
+        ["East", "Coffee", 44930, 2],
+        ["West", "Tea", 45334, 141],
+        ["West", "Coffee", 45109, 110],
+        ["East", "Coffee", 45246, 59],
+        ["East", "Coffee", 45131, 74],
+        ["North", "Coffee", 44942, 102],
+        ["North", "Coffee", 45273, 145],
+        ["East", "Coffee", 45911, 84],
+        ["West", "Tea", 45382, 190],
+        ["East", "Coffee", 45399, 48],
+        ["North", "Coffee", 45537, 4],
+        ["West", "Coffee", 45757, 187],
+        ["North", "Coffee", 45500, 55],
+        ["West", "Tea", 45230, 195],
+        ["East", "Coffee", 45205, 163],
+        ["East", "Coffee", 45344, 83]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "differenceFrom",
+            "baseField": "Region",
+            "baseItem": "(previous)"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": -44.0
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": 50.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Tea", 45945, 193],
+        ["North", "Coffee", 45262, 47],
+        ["North", "Tea", 45342, 10],
+        ["North", "Coffee", 45116, 194],
+        ["North", "Tea", 45141, 16],
+        ["West", "Tea", 45179, 194],
+        ["North", "Coffee", 45432, 2],
+        ["West", "Tea", 46007, 78],
+        ["West", "Tea", 45094, 15],
+        ["East", "Coffee", 45829, 191],
+        ["East", "Tea", 45428, 132],
+        ["West", "Tea", 44942, 185]
+      ],
+      "pivot": {
+        "rows": [
+          "Product",
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MIN",
+            "showAs": "differenceFrom",
+            "baseField": "Product",
+            "baseItem": "Coffee"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee", 2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Coffee", 2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Coffee", 2025],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["Tea", 2023],
+          "column": [],
+          "value": -32.0
+        },
+        {
+          "row": ["Tea", 2024],
+          "column": [],
+          "value": 8.0
+        },
+        {
+          "row": ["Tea", 2025],
+          "column": [],
+          "value": -113.0
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": 8.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Coffee", 45532, 25],
+        ["North", "Coffee", 45727, 144],
+        ["East", "Coffee", 45612, 180],
+        ["East", "Coffee", 45378, 178],
+        ["West", "Coffee", 45803, 27],
+        ["West", "Tea", 45163, 178],
+        ["North", "Tea", 45254, 23],
+        ["North", "Coffee", 45159, 103],
+        ["West", "Coffee", 45371, 102],
+        ["North", "Tea", 45539, 35],
+        ["North", "Tea", 45965, 27],
+        ["East", "Tea", 45827, 6],
+        ["North", "Coffee", 44955, 44],
+        ["East", "Coffee", 45826, 187],
+        ["East", "Tea", 45644, 167],
+        ["North", "Tea", 45512, 24],
+        ["East", "Tea", 45293, 87],
+        ["West", "Tea", 45914, 167],
+        ["East", "Tea", 45063, 200],
+        ["North", "Tea", 45708, 130],
+        ["West", "Tea", 45087, 142]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          },
+          "Product"
+        ],
+        "columns": ["Region"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MIN",
+            "showAs": "runningTotalIn",
+            "baseField": "Region"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["East"],
+          "value": 6.0
+        },
+        {
+          "row": [],
+          "column": ["North"],
+          "value": 29.0
+        },
+        {
+          "row": [],
+          "column": ["West"],
+          "value": 56.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": ["North"],
+          "value": 44.0
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": ["East"],
+          "value": 200.0
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": ["North"],
+          "value": 223.0
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": ["West"],
+          "value": 365.0
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["East"],
+          "value": 200.0
+        },
+        {
+          "row": [2023],
+          "column": ["North"],
+          "value": 223.0
+        },
+        {
+          "row": [2023],
+          "column": ["West"],
+          "value": 365.0
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": ["East"],
+          "value": 25.0
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": ["West"],
+          "value": 127.0
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": ["East"],
+          "value": 87.0
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": ["North"],
+          "value": 111.0
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["East"],
+          "value": 25.0
+        },
+        {
+          "row": [2024],
+          "column": ["North"],
+          "value": 49.0
+        },
+        {
+          "row": [2024],
+          "column": ["West"],
+          "value": 151.0
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": ["East"],
+          "value": 187.0
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": ["North"],
+          "value": 331.0
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": ["West"],
+          "value": 358.0
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": ["East"],
+          "value": 6.0
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": ["North"],
+          "value": 33.0
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": ["West"],
+          "value": 200.0
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["East"],
+          "value": 6.0
+        },
+        {
+          "row": [2025],
+          "column": ["North"],
+          "value": 33.0
+        },
+        {
+          "row": [2025],
+          "column": ["West"],
+          "value": 60.0
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Tea", 45886, 27],
+        ["North", "Tea", 45854, 75],
+        ["North", "Tea", 45298, 16],
+        ["East", "Tea", 45430, 116],
+        ["North", "Tea", 45796, 93],
+        ["West", "Coffee", 45022, 60],
+        ["North", "Tea", 45291, 119],
+        ["North", "Tea", 45848, 79],
+        ["West", "Tea", 45869, 178],
+        ["East", "Coffee", 45490, 94],
+        ["East", "Tea", 45609, 120],
+        ["North", "Tea", 45781, 44]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "runningTotalIn",
+            "baseField": "Region"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": ["Coffee"],
+          "value": 94.0
+        },
+        {
+          "row": ["East"],
+          "column": ["Tea"],
+          "value": 120.0
+        },
+        {
+          "row": ["East"],
+          "column": [],
+          "value": 120.0
+        },
+        {
+          "row": ["North"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": ["Tea"],
+          "value": 239.0
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": 239.0
+        },
+        {
+          "row": ["West"],
+          "column": ["Coffee"],
+          "value": 154.0
+        },
+        {
+          "row": ["West"],
+          "column": ["Tea"],
+          "value": 417.0
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": 417.0
+        },
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 45534, 169],
+        ["East", "Coffee", 45585, 106],
+        ["North", "Tea", 45395, 119],
+        ["West", "Coffee", 45223, 122],
+        ["West", "Coffee", 45235, 14],
+        ["West", "Coffee", 44969, 145],
+        ["North", "Tea", 45443, 94],
+        ["West", "Coffee", 45041, 7],
+        ["East", "Coffee", 45805, 81],
+        ["North", "Coffee", 44979, 55],
+        ["North", "Coffee", 45231, 111],
+        ["North", "Coffee", 45354, 111],
+        ["North", "Coffee", 45551, 129],
+        ["West", "Tea", 45957, 147],
+        ["East", "Tea", 45063, 132]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "SUM",
+            "showAs": "runningTotalIn",
+            "baseField": "Region"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": ["Coffee"],
+          "value": 187.0
+        },
+        {
+          "row": ["East"],
+          "column": ["Tea"],
+          "value": 132.0
+        },
+        {
+          "row": ["East"],
+          "column": [],
+          "value": 319.0
+        },
+        {
+          "row": ["North"],
+          "column": ["Coffee"],
+          "value": 593.0
+        },
+        {
+          "row": ["North"],
+          "column": ["Tea"],
+          "value": 345.0
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": 938.0
+        },
+        {
+          "row": ["West"],
+          "column": ["Coffee"],
+          "value": 1050.0
+        },
+        {
+          "row": ["West"],
+          "column": ["Tea"],
+          "value": 492.0
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": 1542.0
+        },
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Tea", 45386, 125],
+        ["North", "Coffee", 45991, 109],
+        ["North", "Tea", 45586, 50],
+        ["North", "Coffee", 45490, 64],
+        ["East", "Coffee", 45920, 59],
+        ["North", "Tea", 45463, 168],
+        ["West", "Tea", 45797, 9],
+        ["West", "Tea", 45179, 34],
+        ["West", "Tea", 45108, 166],
+        ["West", "Tea", 45307, 83],
+        ["East", "Coffee", 45946, 103],
+        ["North", "Coffee", 45681, 179],
+        ["North", "Coffee", 45186, 68],
+        ["West", "Tea", 45081, 166],
+        ["East", "Coffee", 44993, 24],
+        ["East", "Coffee", 45435, 166],
+        ["West", "Tea", 45740, 135],
+        ["East", "Tea", 45112, 83],
+        ["West", "Tea", 45808, 145],
+        ["East", "Coffee", 45238, 73],
+        ["East", "Tea", 45184, 59],
+        ["East", "Coffee", 45565, 81],
+        ["North", "Coffee", 45636, 32],
+        ["West", "Tea", 45718, 41],
+        ["North", "Tea", 45759, 54],
+        ["East", "Tea", 45046, 103],
+        ["West", "Coffee", 44949, 157]
+      ],
+      "pivot": {
+        "rows": ["Region", "Product"],
+        "columns": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MIN",
+            "showAs": "runningTotalIn",
+            "baseField": "Date"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East", "Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["East", "Coffee"],
+          "column": [2023],
+          "value": 24.0
+        },
+        {
+          "row": ["East", "Coffee"],
+          "column": [2024],
+          "value": 105.0
+        },
+        {
+          "row": ["East", "Coffee"],
+          "column": [2025],
+          "value": 164.0
+        },
+        {
+          "row": ["East", "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["East", "Tea"],
+          "column": [2023],
+          "value": 59.0
+        },
+        {
+          "row": ["East", "Tea"],
+          "column": [2024],
+          "value": null
+        },
+        {
+          "row": ["East", "Tea"],
+          "column": [2025],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [2023],
+          "value": 24.0
+        },
+        {
+          "row": ["East"],
+          "column": [2024],
+          "value": 105.0
+        },
+        {
+          "row": ["East"],
+          "column": [2025],
+          "value": 164.0
+        },
+        {
+          "row": ["North", "Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North", "Coffee"],
+          "column": [2023],
+          "value": 68.0
+        },
+        {
+          "row": ["North", "Coffee"],
+          "column": [2024],
+          "value": 100.0
+        },
+        {
+          "row": ["North", "Coffee"],
+          "column": [2025],
+          "value": 209.0
+        },
+        {
+          "row": ["North", "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North", "Tea"],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": ["North", "Tea"],
+          "column": [2024],
+          "value": 50.0
+        },
+        {
+          "row": ["North", "Tea"],
+          "column": [2025],
+          "value": 104.0
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [2023],
+          "value": 68.0
+        },
+        {
+          "row": ["North"],
+          "column": [2024],
+          "value": 100.0
+        },
+        {
+          "row": ["North"],
+          "column": [2025],
+          "value": 154.0
+        },
+        {
+          "row": ["West", "Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West", "Coffee"],
+          "column": [2023],
+          "value": 157.0
+        },
+        {
+          "row": ["West", "Coffee"],
+          "column": [2024],
+          "value": null
+        },
+        {
+          "row": ["West", "Coffee"],
+          "column": [2025],
+          "value": null
+        },
+        {
+          "row": ["West", "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West", "Tea"],
+          "column": [2023],
+          "value": 34.0
+        },
+        {
+          "row": ["West", "Tea"],
+          "column": [2024],
+          "value": 117.0
+        },
+        {
+          "row": ["West", "Tea"],
+          "column": [2025],
+          "value": 126.0
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [2023],
+          "value": 34.0
+        },
+        {
+          "row": ["West"],
+          "column": [2024],
+          "value": 117.0
+        },
+        {
+          "row": ["West"],
+          "column": [2025],
+          "value": 126.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [2023],
+          "value": 24.0
+        },
+        {
+          "row": [],
+          "column": [2024],
+          "value": 56.0
+        },
+        {
+          "row": [],
+          "column": [2025],
+          "value": 65.0
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Tea", 45894, 160],
+        ["North", "Coffee", 44931, 131],
+        ["North", "Tea", 45636, 131],
+        ["East", "Coffee", 45162, 107],
+        ["East", "Coffee", 45951, 146],
+        ["West", "Coffee", 45878, 47],
+        ["West", "Tea", 45411, 113],
+        ["East", "Tea", 44944, 18],
+        ["East", "Coffee", 45633, 196],
+        ["East", "Coffee", 45754, 77],
+        ["East", "Coffee", 45725, 176],
+        ["East", "Tea", 45712, 25]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "differenceFrom",
+            "baseField": "Date",
+            "baseItem": 2023
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": 65.0
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": 45.0
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Tea", 45366, 137],
+        ["North", "Coffee", 45207, 40],
+        ["East", "Tea", 45465, 113],
+        ["East", "Coffee", 45311, 85],
+        ["East", "Coffee", 45745, 199],
+        ["East", "Tea", 45640, 159],
+        ["West", "Tea", 45875, 77],
+        ["West", "Tea", 45019, 146],
+        ["West", "Coffee", 45259, 146],
+        ["North", "Coffee", 45309, 146],
+        ["West", "Coffee", 44998, 41],
+        ["West", "Coffee", 45897, 123],
+        ["East", "Coffee", 45702, 131],
+        ["East", "Coffee", 45757, 153],
+        ["North", "Coffee", 45645, 90],
+        ["West", "Coffee", 45453, 195],
+        ["East", "Tea", 45513, 183],
+        ["North", "Coffee", 45734, 115],
+        ["East", "Tea", 45652, 48],
+        ["East", "Coffee", 45770, 32],
+        ["West", "Coffee", 45160, 43],
+        ["North", "Tea", 45914, 105],
+        ["North", "Coffee", 45901, 42],
+        ["East", "Tea", 45478, 84],
+        ["East", "Tea", 45413, 179],
+        ["West", "Tea", 45640, 79],
+        ["North", "Tea", 45940, 74]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          },
+          "Product"
+        ],
+        "columns": ["Region"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "COUNT",
+            "showAs": "differenceFrom",
+            "baseField": "Date",
+            "baseItem": 2024
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": ["North"],
+          "value": -1.0
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": ["West"],
+          "value": 2.0
+        },
+        {
+          "row": [2023, "Coffee"],
+          "column": [],
+          "value": 0.0
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": ["West"],
+          "value": 0.0
+        },
+        {
+          "row": [2023, "Tea"],
+          "column": [],
+          "value": -7.0
+        },
+        {
+          "row": [2023],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["North"],
+          "value": -1.0
+        },
+        {
+          "row": [2023],
+          "column": ["West"],
+          "value": 2.0
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": -7.0
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2024, "Coffee"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2024, "Tea"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["West"],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": ["East"],
+          "value": 3.0
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": ["North"],
+          "value": 0.0
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": ["West"],
+          "value": 0.0
+        },
+        {
+          "row": [2025, "Coffee"],
+          "column": [],
+          "value": 3.0
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": ["East"],
+          "value": null
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": ["North"],
+          "value": null
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": ["West"],
+          "value": 0.0
+        },
+        {
+          "row": [2025, "Tea"],
+          "column": [],
+          "value": -5.0
+        },
+        {
+          "row": [2025],
+          "column": ["East"],
+          "value": -4.0
+        },
+        {
+          "row": [2025],
+          "column": ["North"],
+          "value": 2.0
+        },
+        {
+          "row": [2025],
+          "column": ["West"],
+          "value": 0.0
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": -2.0
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 45389, 171],
+        ["East", "Tea", 44943, 167],
+        ["West", "Coffee", 45473, 99],
+        ["East", "Tea", 45161, 200],
+        ["East", "Coffee", 45595, 60],
+        ["East", "Coffee", 45133, 36],
+        ["West", "Tea", 45523, 45],
+        ["East", "Tea", 44935, 20],
+        ["West", "Coffee", 45296, 8],
+        ["North", "Coffee", 45166, 66],
+        ["North", "Tea", 45473, 96],
+        ["East", "Tea", 45866, 20],
+        ["East", "Coffee", 45357, 187],
+        ["West", "Coffee", 45497, 192],
+        ["East", "Coffee", 44937, 10],
+        ["East", "Tea", 45352, 68],
+        ["East", "Coffee", 45419, 88],
+        ["East", "Coffee", 46014, 109],
+        ["East", "Tea", 45954, 71],
+        ["West", "Coffee", 45300, 3],
+        ["East", "Tea", 46022, 174],
+        ["West", "Coffee", 45883, 4],
+        ["North", "Coffee", 45118, 174],
+        ["North", "Tea", 45356, 39],
+        ["West", "Tea", 45205, 128],
+        ["North", "Coffee", 45491, 170],
+        ["West", "Coffee", 45912, 63],
+        ["West", "Coffee", 45402, 190],
+        ["North", "Tea", 45249, 37],
+        ["North", "Coffee", 45988, 98]
+      ],
+      "pivot": {
+        "rows": ["Product", "Region"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "AVERAGE",
+            "showAs": "runningTotalIn",
+            "baseField": "Product"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["Coffee", "East"],
+          "column": [],
+          "value": 81.66666666666667
+        },
+        {
+          "row": ["Coffee", "North"],
+          "column": [],
+          "value": 127.0
+        },
+        {
+          "row": ["Coffee", "West"],
+          "column": [],
+          "value": 91.25
+        },
+        {
+          "row": ["Coffee"],
+          "column": [],
+          "value": 96.0
+        },
+        {
+          "row": ["Tea", "East"],
+          "column": [],
+          "value": 184.52380952380952
+        },
+        {
+          "row": ["Tea", "North"],
+          "column": [],
+          "value": 184.33333333333334
+        },
+        {
+          "row": ["Tea", "West"],
+          "column": [],
+          "value": 177.75
+        },
+        {
+          "row": ["Tea"],
+          "column": [],
+          "value": 184.75
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["North", "Coffee", 44964, 9],
+        ["North", "Coffee", 45353, 34],
+        ["West", "Tea", 45355, 61],
+        ["East", "Coffee", 45047, 23],
+        ["North", "Tea", 45914, 92],
+        ["East", "Coffee", 45268, 48],
+        ["North", "Coffee", 46006, 46],
+        ["North", "Tea", 45844, 93],
+        ["North", "Tea", 45222, 133],
+        ["North", "Coffee", 45919, 169],
+        ["East", "Coffee", 45776, 117],
+        ["West", "Coffee", 45339, 173],
+        ["North", "Tea", 45084, 23],
+        ["North", "Tea", 45760, 146],
+        ["East", "Tea", 45357, 157],
+        ["West", "Coffee", 45815, 151],
+        ["North", "Coffee", 45092, 145],
+        ["North", "Tea", 45592, 30],
+        ["East", "Coffee", 45235, 35]
+      ],
+      "pivot": {
+        "rows": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "AVERAGE",
+            "showAs": "differenceFrom",
+            "baseField": "Product",
+            "baseItem": "Tea"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": -5.51136363636364
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": ["Coffee"],
+          "value": -26.0
+        },
+        {
+          "row": [2023],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2023],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": ["Coffee"],
+          "value": 20.83333333333333
+        },
+        {
+          "row": [2024],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2024],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": ["Coffee"],
+          "value": 10.416666666666671
+        },
+        {
+          "row": [2025],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [2025],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 45494, 82],
+        ["East", "Tea", 45885, 170],
+        ["East", "Tea", 45614, 112],
+        ["North", "Tea", 45946, 179],
+        ["North", "Coffee", 45025, 84],
+        ["East", "Tea", 45809, 91],
+        ["East", "Coffee", 45486, 96],
+        ["North", "Coffee", 45036, 171],
+        ["North", "Coffee", 45878, 137],
+        ["West", "Coffee", 45939, 148],
+        ["West", "Tea", 45404, 156],
+        ["North", "Tea", 44993, 63],
+        ["North", "Coffee", 45670, 21],
+        ["North", "Coffee", 45117, 34],
+        ["West", "Tea", 45603, 148],
+        ["North", "Coffee", 45309, 9],
+        ["East", "Tea", 45499, 68],
+        ["North", "Tea", 46000, 67],
+        ["West", "Tea", 45634, 96],
+        ["East", "Tea", 45700, 131],
+        ["East", "Tea", 45350, 165],
+        ["North", "Coffee", 45157, 15],
+        ["East", "Tea", 45831, 171],
+        ["East", "Coffee", 45815, 66],
+        ["West", "Coffee", 45872, 175],
+        ["North", "Coffee", 45475, 112]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MIN",
+            "showAs": "runningTotalIn",
+            "baseField": "Region"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": [],
+          "value": 66.0
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": 75.0
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": 157.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Tea", 45162, 55],
+        ["East", "Tea", 45761, 123],
+        ["North", "Tea", 45927, 191],
+        ["North", "Coffee", 45764, 28],
+        ["North", "Coffee", 45074, 77],
+        ["East", "Coffee", 45772, 142],
+        ["West", "Tea", 44983, 39],
+        ["North", "Coffee", 45720, 127],
+        ["West", "Coffee", 45777, 76],
+        ["North", "Tea", 45400, 164],
+        ["East", "Tea", 45737, 6],
+        ["West", "Tea", 45662, 160],
+        ["East", "Coffee", 45468, 4]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": [],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "MAX",
+            "showAs": "runningTotalIn",
+            "baseField": "Region"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": [],
+          "value": 142.0
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": 333.0
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": 493.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["West", "Coffee", 45656, 32],
+        ["North", "Tea", 45774, 164],
+        ["West", "Coffee", 44979, 189],
+        ["North", "Tea", 45416, 140],
+        ["East", "Tea", 45244, 146],
+        ["West", "Tea", 45090, 117],
+        ["West", "Coffee", 45924, 49],
+        ["East", "Coffee", 45481, 61],
+        ["North", "Tea", 45973, 190]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": ["Product"],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "SUM",
+            "showAs": "runningTotalIn",
+            "baseField": "Region"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": ["Coffee"],
+          "value": 61.0
+        },
+        {
+          "row": ["East"],
+          "column": ["Tea"],
+          "value": 146.0
+        },
+        {
+          "row": ["East"],
+          "column": [],
+          "value": 207.0
+        },
+        {
+          "row": ["North"],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": ["Tea"],
+          "value": 640.0
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": 701.0
+        },
+        {
+          "row": ["West"],
+          "column": ["Coffee"],
+          "value": 331.0
+        },
+        {
+          "row": ["West"],
+          "column": ["Tea"],
+          "value": 757.0
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": 1088.0
+        },
+        {
+          "row": [],
+          "column": ["Coffee"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": ["Tea"],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        }
+      ]
+    },
+    {
+      "data": [
+        ["Region", "Product", "Date", "Sales"],
+        ["East", "Coffee", 45796, 196],
+        ["North", "Tea", 45259, 103],
+        ["West", "Tea", 45806, 94],
+        ["North", "Tea", 45840, 150],
+        ["West", "Tea", 45527, 64],
+        ["West", "Tea", 45143, 108],
+        ["East", "Coffee", 45783, 151],
+        ["North", "Tea", 45170, 4],
+        ["East", "Coffee", 45894, 3],
+        ["East", "Tea", 45526, 108],
+        ["North", "Tea", 45279, 67]
+      ],
+      "pivot": {
+        "rows": ["Region"],
+        "columns": [
+          {
+            "field": "Date",
+            "group": "year"
+          }
+        ],
+        "values": [
+          {
+            "field": "Sales",
+            "function": "COUNT",
+            "showAs": "runningTotalIn",
+            "baseField": "Date"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "row": ["East"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [2023],
+          "value": null
+        },
+        {
+          "row": ["East"],
+          "column": [2024],
+          "value": 1.0
+        },
+        {
+          "row": ["East"],
+          "column": [2025],
+          "value": 4.0
+        },
+        {
+          "row": ["North"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [2023],
+          "value": 3.0
+        },
+        {
+          "row": ["North"],
+          "column": [2024],
+          "value": null
+        },
+        {
+          "row": ["North"],
+          "column": [2025],
+          "value": 4.0
+        },
+        {
+          "row": ["West"],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": ["West"],
+          "column": [2023],
+          "value": 1.0
+        },
+        {
+          "row": ["West"],
+          "column": [2024],
+          "value": 2.0
+        },
+        {
+          "row": ["West"],
+          "column": [2025],
+          "value": 3.0
+        },
+        {
+          "row": [],
+          "column": [],
+          "value": null
+        },
+        {
+          "row": [],
+          "column": [2023],
+          "value": 4.0
+        },
+        {
+          "row": [],
+          "column": [2024],
+          "value": 6.0
+        },
+        {
+          "row": [],
+          "column": [2025],
+          "value": 11.0
+        }
+      ]
+    }
+  ]
+}

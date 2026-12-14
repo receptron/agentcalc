@@ -7,9 +7,13 @@ import type { CellCoordinates } from "./cellCoordinates";
 
 /** The cells a read covers, by their first and last row and column. */
 export interface ReadArea {
+  /** The first row, 0-based. */
   top: number;
+  /** The first column, 0-based. */
   left: number;
+  /** The last row, 0-based, included. */
   bottom: number;
+  /** The last column, 0-based, included. */
   right: number;
 }
 
