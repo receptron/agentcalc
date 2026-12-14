@@ -84,7 +84,8 @@ export function scaledPowOfScaled(base: ScaledNumber, power: DoubleDouble): Scal
   return scaledProduct(scaledPowOfPair(mantissa, power), { mantissa: 2 ** (bits.hi - whole + bits.lo), exponent: whole });
 }
 
-/** 1/Γ(b.hi + b.lo) for an argument carried as a pair, the low part by its first-order factor 1 − b.lo·ψ(b.hi). */
+/** 1/Γ(b.hi + b.lo) for an argument carried as a pair, the low part by its first-order factor 1 − b.lo·ψ(b.hi). STRUVE's
+ *  pairs (v plus a half-integer, |v| ≤ 250) are exact wherever they are negative, so there b.lo is 0 and no pole is near. */
 export function scaledReciprocalGammaOfPair(b: DoubleDouble): ScaledNumber {
   if (b.lo !== 0 && isNonPositiveInteger(b.hi)) return reciprocalGammaBesidePole(-b.hi, b.lo);
   const plain = scaledReciprocalGamma(b.hi);

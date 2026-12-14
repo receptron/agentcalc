@@ -14,7 +14,8 @@ import {
 } from "../../src/engine/functions/scaled-power-math.ts";
 import { plainValue, type ScaledNumber } from "../../src/engine/functions/scaledNumber.ts";
 import { cosPi, gammaAccurate, sinPi } from "../../src/engine/functions/gamma-real-math.ts";
-import { ddDivide, ddMultiply, ddOf, ddValue } from "../../src/engine/functions/double-double-math.ts";
+import { ddAdd, ddDivide, ddMultiply, ddOf, ddValue } from "../../src/engine/functions/double-double-math.ts";
+import { MAX_ORDER } from "../../src/engine/functions/struve-math.ts";
 import { asymptoticSum, besselEnvelope, besselJLattice, besselYReal } from "../../src/engine/functions/bessel-lattice-math.ts";
 
 const SEED = Number(process.env["STRUVE_NUMERICS_SEED"] ?? Date.now() % 1_000_000);
@@ -68,6 +69,17 @@ describe(`scaled powers and 1/Γ (seed ${SEED})`, () => {
       [-170, 2 ** -46, 1.031340789169728e293],
     ].forEach(([hi = 0, lo = 0, expected = 0]) => {
       assert.ok(relativeError(plainValue(scaledReciprocalGammaOfPair({ hi, lo })), expected) < 1e-15, `${hi} + ${lo}`);
+    });
+  });
+
+  it("STRUVE's pair arguments to 1/Γ, v plus a half-integer, are exact wherever they are negative", () => {
+    Array.from({ length: TRIALS }, () => between(random, -MAX_ORDER, MAX_ORDER)).forEach((drawn) => {
+      // Half the draws sit a few ulps from a pole −n − ½, where an inexact pair would matter most.
+      const v = random() < 0.5 ? drawn : Math.round(drawn) - 0.5 + Math.round(between(random, -4, 4)) * 2 ** -44;
+      Array.from({ length: 2 * MAX_ORDER + 4 }, (_, k) => k + 0.5).forEach((addend) => {
+        const pair = ddAdd(ddOf(v), ddOf(addend));
+        if (pair.hi < 0) assert.equal(pair.lo, 0, `${v} + ${addend}`);
+      });
     });
   });
 
