@@ -68,6 +68,15 @@ const intervalCases = cases.filter(isIntervalCase);
 const letter = (column: number): string => String.fromCharCode("A".charCodeAt(0) + column);
 const rowsOfColumns = (columns: readonly (readonly number[])[]): number[][] => (columns[0] ?? []).map((_, row) => columns.map((column) => column[row] ?? 0));
 
+/** Pearson's r by its textbook formula, independently of the engine. */
+const correlationOf = (u: readonly number[], v: readonly number[]): number => {
+  const mean = (w: readonly number[]): number => w.reduce((sum, value) => sum + value, 0) / w.length;
+  const [mu, mv] = [mean(u), mean(v)];
+  const cross = u.reduce((sum, value, row) => sum + (value - mu) * ((v[row] ?? 0) - mv), 0);
+  const square = (w: readonly number[], m: number): number => w.reduce((sum, value) => sum + (value - m) ** 2, 0);
+  return cross / Math.sqrt(square(u, mu) * square(v, mv));
+};
+
 /** The rule's answer for columns [x, y, covariate…], which must not be an error. */
 function ruleAnswer(columns: readonly (readonly number[])[], method: PartialMethod, label: string): PartialCorrelation {
   const result = partialCorrelation(rowsOfColumns(columns), columns.length, method);
@@ -204,6 +213,49 @@ describe("PARTIAL.CORREL's rows and arguments", () => {
   });
 });
 
+describe("PARTIAL.CORREL and CORREL.CI on degenerate data and at the edges", () => {
+  it("answers r = 1 where y is x plus a covariate, the residuals being equal", () => {
+    // pingouin's pseudo-inverse of the singular joint covariance answers −0.5 here.
+    const [, row] = partialOf([
+      [1, -1, 0, 0, 0, 0],
+      [1, 0, -1, 0, 0, 0],
+      [0, 1, -1, 0, 0, 0],
+    ]);
+    assert.deepEqual([row?.[1], row?.[4]], [1, 0]);
+  });
+
+  it("keeps a covariate far from 0 as its own direction rather than a multiple of the intercept", () => {
+    const twice = (values: readonly number[]): number[] => [...values, ...values];
+    const offset = 1e15;
+    const [, row] = partialOf([twice([2, 0, 0, -2]), twice([2, 0, -2, 0]), twice([1, 1, -1, -1].map((value) => offset + value))]);
+    assert.ok(Math.abs(Number(row?.[1])) < PROPERTY_TOLERANCE, String(row?.[1]));
+  });
+
+  it("is #DIV/0! where x or y lies in the covariates' span though the fit's coefficients round", () => {
+    const x = [-2, -1, 0, 1, 2];
+    const y = [4, 1, 0, 1, 4];
+    assert.equal(partialOf([x, y, x.map((value) => 3 * value)])[0]?.[0], "#DIV/0!");
+    assert.equal(partialOf([y, x, x.map((value) => value / 3 + 0.1)])[0]?.[0], "#DIV/0!");
+  });
+
+  it("answers x's error before a covariate's failing calculation", () => {
+    const n = X.length;
+    const withError = X.map((value, row) => (row === 0 ? "=NA()" : value));
+    assert.equal(answer(`=PARTIAL.CORREL(A1:A${n},B1:B${n},1/0)`, [withError, Y]), "#N/A");
+    assert.equal(answer(`=PARTIAL.CORREL(A1:A${n},B1:B${n},1/0)`, [X, Y]), "#DIV/0!");
+  });
+
+  it("gives a finite interval inside (−1, 1) at the largest confidence below 1", () => {
+    const largest = 1 - Number.EPSILON / 2;
+    const r = correlationOf(X, Y);
+    [fisherInterval(r, X.length, largest, "two-sided"), fisherInterval(0, 4, largest, "less"), fisherInterval(0, 4, largest, "greater")].forEach(
+      ([lower, upper]) => assert.ok(Number.isFinite(lower) && Number.isFinite(upper) && lower <= upper && lower >= -1 && upper <= 1, `${lower} ${upper}`),
+    );
+    const [lower, upper] = fisherInterval(r, X.length, largest, "two-sided");
+    assert.ok(lower > -1 && lower < r && r < upper, `${lower} ${r} ${upper}`);
+  });
+});
+
 describe("CORREL.CI's arguments", () => {
   const interval = (options: string, columns: readonly (readonly (number | string)[])[] = [X, Y]): CellValue[] =>
     spill(`=CORREL.CI(A1:A${columns[0]?.length ?? 0},B1:B${columns[0]?.length ?? 0}${options})`, columns)[0] ?? [];
@@ -244,14 +296,6 @@ function columnsOf(random: Random, size: number, covariates: number): number[][]
 
 const partialR = (columns: readonly (readonly number[])[]): number => ruleAnswer(columns, "pearson", `seed ${baseSeed}`).r;
 
-const correlationOf = (u: readonly number[], v: readonly number[]): number => {
-  const mean = (w: readonly number[]): number => w.reduce((sum, value) => sum + value, 0) / w.length;
-  const [mu, mv] = [mean(u), mean(v)];
-  const cross = u.reduce((sum, value, row) => sum + (value - mu) * ((v[row] ?? 0) - mv), 0);
-  const square = (w: readonly number[], m: number): number => w.reduce((sum, value) => sum + (value - m) ** 2, 0);
-  return cross / Math.sqrt(square(u, mu) * square(v, mv));
-};
-
 describe(`generated data (seed ${baseSeed}; rerun with PARTIAL_SEED=${baseSeed})`, () => {
   it("one covariate's r is (r_xy − r_xz·r_yz)/√((1 − r_xz²)(1 − r_yz²))", () => {
     forTrials(baseSeed, TRIALS, (random) => {
@@ -278,12 +322,14 @@ describe(`generated data (seed ${baseSeed}; rerun with PARTIAL_SEED=${baseSeed})
 
   it("Spearman is Pearson on RANK.AVG's ranks, through the sheet", () => {
     forTrials(baseSeed + 2, TRIALS / 4, (random) => {
-      const columns = columnsOf(random, pick(random, SIZES), 1).map((column) => column.map((value) => Math.round(value)));
+      const columns = columnsOf(random, pick(random, SIZES), 1).map((column) => column.map((value) => Math.round(2 * value) / 2));
       const height = columns[0]?.length ?? 0;
       const ranked = columns.map((column) =>
         column.map((value) => (column.filter((other) => other < value).length * 2 + column.filter((other) => other === value).length + 1) / 2),
       );
-      assert.deepEqual(partialOf(columns, "spearman")[1]?.slice(0, 2), partialOf(ranked)[1]?.slice(0, 2), `seed ${baseSeed} n ${height}`);
+      const [spearman, pearson] = [partialOf(columns, "spearman")[1] ?? [], partialOf(ranked)[1] ?? []];
+      assert.ok(typeof spearman[1] === "number", `seed ${baseSeed} n ${height}: ${String(spearman[1])}`);
+      assert.deepEqual(spearman.slice(0, 2), pearson.slice(0, 2), `seed ${baseSeed} n ${height}`);
     });
   });
 

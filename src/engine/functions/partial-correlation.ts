@@ -17,13 +17,23 @@ import { wordArg } from "./wordArg";
 
 const DEFAULT_CONFIDENCE = 0.95;
 
+/** The argument's cells, or its first error cell. Each argument is read only once those before it hold no error,
+ *  so a later argument's failing calculation cannot answer for an earlier error. */
+function errorFreeGrid(args: string[], context: FunctionContext, index: number): CellArray | SpreadsheetError {
+  const grid = cellGrid(args, context, index);
+  return firstErrorCell(grid) ?? grid;
+}
+
 /** x, y and the covariates side by side, one row per observation: the first error cell of x, then y, then the
  *  covariates is the answer, and x, y or covariates of another length #N/A. */
 function observations(args: string[], context: FunctionContext): CompleteRows | SpreadsheetError {
-  const [xs, ys] = [cellGrid(args, context, 0).flat(), cellGrid(args, context, 1).flat()];
-  const covariates = cellGrid(args, context, 2);
-  const failed = firstErrorCell([xs, ys]) ?? firstErrorCell(covariates);
-  if (failed) return failed;
+  const xGrid = errorFreeGrid(args, context, 0);
+  if (isSpreadsheetErrorValue(xGrid)) return xGrid;
+  const yGrid = errorFreeGrid(args, context, 1);
+  if (isSpreadsheetErrorValue(yGrid)) return yGrid;
+  const covariates = errorFreeGrid(args, context, 2);
+  if (isSpreadsheetErrorValue(covariates)) return covariates;
+  const [xs, ys] = [xGrid.flat(), yGrid.flat()];
   if (ys.length !== xs.length || covariates.length !== xs.length) return NA_ERROR;
   const table: CellArray = xs.map((x, row): CellValue[] => [x, ys[row] ?? "", ...(covariates[row] ?? [])]);
   return completeRows(table);

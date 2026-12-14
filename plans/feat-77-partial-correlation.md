@@ -29,11 +29,16 @@ Neither is an Excel function.
   answer what pingouin's pseudo-inverse answers (its rank-deficiency warning is not repeated). Covariates
   collinear only to within rounding count as collinear too: `leastSquaresSolution` cuts singular values at
   numpy lstsq's cut-off, as pinv does. Exact arithmetic would read the rounding as a new direction instead.
+  Every column is first centred on its midpoint, so a covariate far from 0 is not cut as a multiple of the
+  intercept (pingouin standardises first for the same reason).
+- **Singular joint data**: where y is x plus a covariate (or the like), the residuals are equal and r is 1;
+  pingouin's pseudo-inverse of the singular joint covariance answers something else there.
   Spearman takes the residuals of the average ranks, as pingouin ranks before it standardises.
 - **k**: the covariate columns, all of them, also when collinear, as pingouin counts them.
 - **p**: two-sided, I_{1−r²}((n − k − 2)/2, ½), `correlationTail` at n − k pairs. pingouin answers 0
   whenever r² is `isclose` to 1; the engine answers the tail itself there.
-- **Interval**: Fisher's z, tanh(atanh(r) ± z/√(m − 3)), with m = n − k for PARTIAL.CORREL (as pingouin's
+- **Interval**: Fisher's z, tanh(atanh(r) ± z/√(m − 3)), z taken from the upper tail at (1 − confidence)/2, which
+  is exact where scipy's 0.5 + confidence/2 rounds (to 1, at the largest confidence below 1), with m = n − k for PARTIAL.CORREL (as pingouin's
   `compute_esci(nx=n − k)`) and m = n for CORREL.CI; m ≤ 3 is (−1, 1), as scipy answers.
   PARTIAL.CORREL's interval is two-sided at pingouin's fixed level; for Spearman it is left blank, as the issue asks, until a
   reference is named for it. pingouin rounds its interval for display; the engine does not.
@@ -41,8 +46,10 @@ Neither is an Excel function.
   `"two-sided"` (the default), `"less"` (lower −1) or `"greater"` (upper 1), any case, else `#VALUE!`.
   r is CORREL's.
 - **Errors**: n − k − 2 ≤ 0 is `#DIV/0!`; so is a column of x, y or a covariate with fewer than two
-  distinct values among the kept rows (pingouin answers NaN), and residuals of x or y that are exactly 0
-  (a covariate that is x or y; pingouin raises). A bad method is `#VALUE!`, after the ranges are read.
+  distinct values among the kept rows (pingouin answers NaN), and x or y within the covariates' span: a residual
+  no larger than the rank cut-off times the column's own size, which rounding the fit's coefficients can leave
+  (a covariate that is x or y, where pingouin raises, or a multiple of x). A bad method is `#VALUE!`, after the ranges are read. x, y and the covariates are read in turn, each only when
+  the ones before hold no error, so a later failing calculation cannot answer for an earlier error.
 
 ## Files
 

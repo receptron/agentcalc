@@ -36,22 +36,42 @@ const columnsOf = (rows: readonly (readonly number[])[], width: number): number[
 
 const varies = (column: readonly number[]): boolean => column.some((value) => value !== column[0]);
 
-/** `values` less their least-squares fit on the design's columns, each entry rounded once. */
+// A column's offset is the intercept's business: centred, a covariate far from 0 keeps its own direction
+// under the solver's rank cut-off instead of reading as a multiple of the intercept. Any centre serves, the
+// intercept being in the design; halving before adding keeps the midpoint and each difference finite.
+const centred = (column: readonly number[]): number[] => {
+  const [low, high] = column.reduce(([least, most], value) => [Math.min(least, value), Math.max(most, value)], [Infinity, -Infinity]);
+  const middle = low / 2 + high / 2;
+  return column.map((value) => value - middle);
+};
+
+/** ‖v‖, scaled by its largest entry so that squaring neither overflows nor underflows. */
+function norm(values: readonly number[]): number {
+  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  return largest === 0 ? 0 : largest * Math.sqrt(values.reduce((sum, value) => sum + (value / largest) ** 2, 0));
+}
+
+/** `values` (centred) less their least-squares fit on the design's columns, each entry rounded once; #DIV/0!
+ *  when that leaves no more of them than rounding the fit's coefficients can, numpy lstsq's rank cut-off. */
 function residualsOn(design: Matrix, values: readonly number[]): number[] | SpreadsheetError {
   const coefficients = leastSquaresSolution(design, values);
-  return isSpreadsheetErrorValue(coefficients) ? coefficients : exactResidual(design, values, coefficients);
+  if (isSpreadsheetErrorValue(coefficients)) return coefficients;
+  const residuals = exactResidual(design, values, coefficients);
+  const cutOff = Math.max(design.length, design[0]?.length ?? 0) * Number.EPSILON;
+  return norm(residuals) <= cutOff * norm(values) ? DIV_ZERO_ERROR : residuals;
 }
 
 /** The partial correlation of rows [x, y, covariate…], each `width` numbers wide. Too few rows for its
- *  degrees of freedom, a column that never varies, or residuals that are all 0 are #DIV/0!. */
+ *  degrees of freedom, a column that never varies, or x or y within rounding of the covariates' span are #DIV/0!. */
 export function partialCorrelation(rows: readonly (readonly number[])[], width: number, method: PartialMethod): PartialCorrelation | SpreadsheetError {
   const n = rows.length;
   const pairs = n - (width - OWN_COLUMNS);
   if (pairs - OWN_COLUMNS <= 0) return DIV_ZERO_ERROR;
   const columns = columnsOf(rows, width).map((column) => (method === "spearman" ? averageRanks(column) : column));
   if (!columns.every(varies)) return DIV_ZERO_ERROR;
-  const design = rows.map((_, row) => [1, ...columns.slice(OWN_COLUMNS).map((column) => column[row] ?? 0)]);
-  const [xResiduals, yResiduals] = [residualsOn(design, columns[0] ?? []), residualsOn(design, columns[1] ?? [])];
+  const [x = [], y = [], ...covariates] = columns.map(centred);
+  const design = rows.map((_, row) => [1, ...covariates.map((column) => column[row] ?? 0)]);
+  const [xResiduals, yResiduals] = [residualsOn(design, x), residualsOn(design, y)];
   if (isSpreadsheetErrorValue(xResiduals)) return xResiduals;
   if (isSpreadsheetErrorValue(yResiduals)) return yResiduals;
   const r = correlation({ ys: yResiduals, xs: xResiduals });
