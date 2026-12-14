@@ -6,6 +6,8 @@
  * power of 0), which the caller answers as #NUM!. Pure.
  */
 
+import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
+
 export type Series = readonly number[];
 
 const indices = (length: number): number[] => Array.from({ length }, (_, k) => k);
@@ -96,6 +98,27 @@ export function sineCosine(a: Series, hyperbolic: boolean): { sine: Series; cosi
     { sine: [], cosine: [] },
   );
   return pairs;
+}
+
+/** ln sech²(x), formed without 1 − tanh²(x), which cancels to 0 once tanh rounds to ±1. */
+const logSechSquared = (x: number): number => Math.log(4) - 2 * Math.abs(x) - 2 * Math.log1p(Math.exp(-2 * Math.abs(x)));
+
+const negated = (value: SignedLog): SignedLog => ({ sign: -value.sign, log: value.log });
+
+/**
+ * tanh(a) by t′ = u·a′ with u = 1 − t², u₀ = sech²(a₀): t_k = Σ (j/k) a_j u_{k−j}, u_m = −Σ t_i t_{m−i}. Run in signed
+ * logs, so a coefficient is non-finite only when it is itself past double range, as tanh's value never is.
+ */
+export function tanhSeries(a: Series): Series {
+  const logSlope = logSechSquared(at(a, 0));
+  const slope: SignedLog = logSlope === Number.NEGATIVE_INFINITY ? ZERO_LOG : { sign: 1, log: logSlope };
+  const tanh = indices(a.length).reduce<SignedLog[]>((sofar, k) => {
+    if (k === 0) return [toSignedLog(Math.tanh(at(a, 0)))];
+    const term = (m: number): SignedLog => sofar[m] ?? ZERO_LOG;
+    const u = (m: number): SignedLog => (m === 0 ? slope : negated(signedLogSum(indices(m + 1).map((i) => signedLogTimes(term(i), term(m - i))))));
+    return [...sofar, signedLogSum(indices(k).map((i) => signedLogTimes(signedLogTimes(toSignedLog(at(a, i + 1)), toSignedLog((i + 1) / k)), u(k - i - 1))))];
+  }, []);
+  return tanh.map(fromSignedLog);
 }
 
 /** The series whose derivative is `derivative` and whose value at x0 is `start`: c_k = d_{k−1}/k. */
