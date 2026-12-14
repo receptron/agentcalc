@@ -268,8 +268,6 @@ describe("NSUM and NPRODUCT summed exactly, refused where they cannot be trusted
     assert.equal(errorOf("=NSUM(LAMBDA(k, (k-59.5)^9*0.95^k), 0)"), "#NUM!");
     assert.ok(isNear(formulaValue("=NSUM(LAMBDA(k, (k-59.5)*0.5^k), 0)"), -117, SERIES_TOLERANCE));
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2 - 0.3*0.84^k), 1)"), "#NUM!");
-    assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k + 245000*0.78^k), 1)"), "#NUM!");
-    assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2 + 4100*0.78^k), 1)"), "#NUM!");
     assert.equal(formulaValue("=NSUM(LAMBDA(k, k*0.5^k), 0)"), 2);
     assert.equal(errorOf("=NSUM(LAMBDA(k, IF(MOD(k, 5) = 0, 1/k, 0)), 1)"), "#NUM!");
   });
@@ -279,6 +277,15 @@ describe("NSUM and NPRODUCT summed exactly, refused where they cannot be trusted
     assert.ok(isNear(sum, 1 / (1 - 0.99961), SERIES_TOLERANCE), String(sum));
     assert.equal(errorOf('=NSUM(LAMBDA(k, 1/k^2), "-inf", -376)'), "#NUM!");
     assert.ok(isNear(formulaValue('=NSUM(LAMBDA(k, 0.5^ABS(k)), "-inf", 0)'), 2, SERIES_TOLERANCE));
+  });
+});
+
+describe("NSUM where a power law sits beside a larger geometric part", () => {
+  it("refuses a sum whose transforms miss the power law's tail, or that diverges", () => {
+    assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k + 245000*0.78^k), 1)"), "#NUM!");
+    assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2 + 4100*0.78^k), 1)"), "#NUM!");
+    assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k + 8E9*0.3^k), 1)"), "#NUM!");
+    assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2 + 3000*k*0.746^k), 1)"), "#NUM!");
   });
 });
 

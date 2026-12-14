@@ -98,10 +98,17 @@ function acceleratedSum(sums: readonly number[], terms: readonly number[], beta:
   return early !== undefined && late !== undefined && agree(early, late, LATE_AGREEMENT) && onTheTailsSide(late, terms, sums) ? early : undefined;
 }
 
-/** Wynn's estimate when the windows ending at WYNN_ENDS agree. */
+/** Wynn's estimate when the windows ending at WYNN_ENDS agree, judged against what they add past the half-way
+ *  partial sum (plus its rounding), not against the whole sum: a large early part (8E9·0.3^k beside 1/k) would
+ *  otherwise hide windows that disagree about a divergent tail. */
 function wynnSum(sums: readonly number[]): number | undefined {
   const [first = Number.NaN, ...rest] = WYNN_ENDS.map((end) => wynn(sums.slice(Math.max(0, end - WYNN_WINDOW), end)));
-  return rest.every((value) => agree(value, first, WYNN_AGREEMENT)) ? rest.at(-1) : undefined;
+  const halfway = sums[TERMS_READ / 2 - 1] ?? 0;
+  const settled = (value: number): boolean =>
+    Number.isFinite(value) &&
+    Number.isFinite(first) &&
+    Math.abs(value - first) <= WYNN_AGREEMENT * Math.abs(value - halfway) + ROUNDING_SLACK * Math.abs(halfway);
+  return rest.every(settled) ? rest.at(-1) : undefined;
 }
 
 /** The terms a(start), a(start+1), …, `count` of them, or the first error. */
@@ -159,15 +166,21 @@ function shrinks(terms: readonly number[]): boolean {
 /** Whether the last quarter's terms are all 0: the series has ended (IF(k <= 40, 1, 0)) or its terms have underflowed. */
 const endsInZeros = (terms: readonly number[]): boolean => largest(terms, TERMS_READ - QUARTER, TERMS_READ) === 0;
 
+// How many of the last ratios must not fall for the remainder bound: a power law emerging from a geometric part
+// beside it can dip once early in the last quarter.
+const RISING_RATIOS = 8;
 // How far below the remainder bound an estimate may fall: the bound is from rounded ratios.
 const FLOOR_MARGIN = 1e-6;
 
-/** The least the unread terms can add, in size, when the last quarter's term ratios ρ never fall (log-convex
+/** The least the unread terms can add, in size, when the last RISING_RATIOS term ratios ρ never fall (log-convex
  *  terms, as a power of k or a power law beside a geometric term): later ratios are at least the last ρ, so
  *  the remainder is at least |a|·ρ/(1 − ρ). 0 where the ratios fall (k^p·r^k) and nothing is bounded. */
 function remainderFloor(tail: readonly number[]): number {
   const sizes = tail.map(Math.abs);
-  const ratios = sizes.slice(1).map((size, i) => size / (sizes[i] ?? 1));
+  const ratios = sizes
+    .slice(1)
+    .map((size, i) => size / (sizes[i] ?? 1))
+    .slice(-RISING_RATIOS);
   const rising = ratios.every((ratio, i) => i === 0 || ratio >= (ratios[i - 1] ?? 0));
   const ratio = ratios.at(-1) ?? 1;
   if (!rising || !(ratio > 0 && ratio < 1)) return 0;
