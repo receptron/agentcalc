@@ -42,11 +42,13 @@ function standardisation(values: readonly number[]): { mean: number; spread: num
 const logMarginalLikelihood = (lower: Matrix, standardised: readonly number[], weights: readonly number[]): number =>
   -HALF * dot(standardised, weights) - lower.reduce((sum, row, i) => sum + Math.log(row[i] ?? 0), 0) - (lower.length / 2) * Math.log(2 * Math.PI);
 
-/** The fit through the training points; #NUM! when the covariance is not positive definite or y's spread is
- *  not finite. */
+/** The fit through the training points; #NUM! when the covariance is not positive definite, y's mean is not
+ *  finite or its spread is not a number. A spread whose squares overflow is infinite, as numpy's is: y then
+ *  standardises to 0, the log marginal likelihood stays finite and the predictions are not numbers, as in
+ *  scikit-learn. */
 export function gpFit(settings: KernelSettings, points: Matrix, values: readonly number[]): GpFit | SpreadsheetError {
   const { mean, spread } = standardisation(values);
-  if (!Number.isFinite(mean) || !Number.isFinite(spread)) return NUM_ERROR;
+  if (!Number.isFinite(mean) || Number.isNaN(spread)) return NUM_ERROR;
   const standardised = values.map((value) => (value - mean) / spread);
   const covariance = trainingCovariance(settings, points).map((row, i) => row.map((value, j) => (i === j ? value + JITTER : value)));
   const lower = cholesky(covariance);
@@ -55,11 +57,12 @@ export function gpFit(settings: KernelSettings, points: Matrix, values: readonly
   return { settings, points, lower, weights, mean, spread, logMarginalLikelihood: logMarginalLikelihood(lower, standardised, weights) };
 }
 
-/** The predictive mean and standard deviation at each asked point; a variance rounding below 0 is 0, as
- *  scikit-learn clips it. */
+/** The predictive mean and standard deviation at each asked point, one point at a time so the memory is the
+ *  training points', not asked × training; a variance rounding below 0 is 0, as scikit-learn clips it. */
 export function gpPredictions(fit: GpFit, asked: Matrix): GpPrediction[] {
   const own = ownVariance(fit.settings);
-  return crossCovariance(fit.settings, asked, fit.points).map((row) => {
+  return asked.map((point) => {
+    const row = crossCovariance(fit.settings, [point], fit.points)[0] ?? [];
     const reach = forwardSubstituted(fit.lower, row);
     const variance = Math.max(own - dot(reach, reach), 0);
     return { mean: fit.spread * dot(row, fit.weights) + fit.mean, deviation: Math.sqrt(variance * fit.spread ** 2) };

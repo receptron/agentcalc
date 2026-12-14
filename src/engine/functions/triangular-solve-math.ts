@@ -5,11 +5,11 @@
 
 import type { Matrix } from "./matrix-math";
 
-/** z with L·z = b, row by row from the top. */
+/** z with L·z = b, row by row from the top: row i meets the i values of z found so far. */
 export function forwardSubstituted(lower: Matrix, b: readonly number[]): number[] {
   const z: number[] = [];
   lower.forEach((row, i) => {
-    const known = row.slice(0, i).reduce((sum, value, j) => sum + value * (z[j] ?? 0), 0);
+    const known = z.reduce((sum, value, j) => sum + (row[j] ?? 0) * value, 0);
     z.push(((b[i] ?? 0) - known) / (row[i] ?? 0));
   });
   return z;

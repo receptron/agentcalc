@@ -20,6 +20,9 @@ const GPR_PARTS: readonly GprPart[] = ["prediction", "parameters"];
 
 // The fit is cubic in the training points; past this many it is #NUM!.
 export const MAX_TRAINING_POINTS = 500;
+// Each prediction is a triangular solve, square in the training points; past this many multiply-adds in all,
+// new points × training points², it is #NUM!.
+export const MAX_PREDICTION_WORK = 2 ** 28;
 // scikit-learn's Matern default ν.
 const DEFAULT_SMOOTHNESS = 1.5;
 
@@ -44,17 +47,20 @@ function valuesArg(args: string[], context: FunctionContext): Read<number[]> {
   return rows.length === 1 ? (rows[0] ?? []) : VALUE_ERROR;
 }
 
-/** x, y and new_x: x and y of different counts, or new_x of another width, is #N/A; too many points #NUM!. */
+/** x, y and new_x, each checked as soon as it is read: more than the limit of points is #NUM!, x and y of
+ *  different counts #N/A, new_x of another width #N/A, more prediction work than the limit #NUM!. */
 function trainingArgs(args: string[], context: FunctionContext): Read<Training> {
   const points = matrixArg(args, context, 0);
   if (isSpreadsheetErrorValue(points)) return points;
+  if (points.length > MAX_TRAINING_POINTS) return NUM_ERROR;
   const values = valuesArg(args, context);
   if (isSpreadsheetErrorValue(values)) return values;
+  if (values.length !== points.length) return NA_ERROR;
   const asked = matrixArg(args, context, 2);
   if (isSpreadsheetErrorValue(asked)) return asked;
   const width = points[0]?.length ?? 0;
-  if (values.length !== points.length || asked.some((row) => row.length !== width)) return NA_ERROR;
-  return points.length > MAX_TRAINING_POINTS ? NUM_ERROR : { points, values, asked };
+  if (asked.some((row) => row.length !== width)) return NA_ERROR;
+  return asked.length * points.length ** 2 > MAX_PREDICTION_WORK ? NUM_ERROR : { points, values, asked };
 }
 
 /** A hyperparameter that is held fixed: left out is #N/A (fitting it is not available yet); `valid` decides #NUM!. */
