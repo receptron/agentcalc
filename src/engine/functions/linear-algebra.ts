@@ -1,8 +1,9 @@
 /**
- * MSOLVE, MEIGEN, MSVD, MCHOLESKY, MRANK, MTRACE and MNORM: not Excel or Google Sheets functions;
- * they answer what numpy.linalg's solve, eigh, svd, cholesky, matrix_rank, trace and norm do. A matrix
- * is read as MINVERSE reads one (a cell that is not a number #VALUE!, an error cell that error); the
- * rules live in linear-algebra-math.ts, eigen-math.ts, svd-math.ts and matrix-norm-math.ts.
+ * MSOLVE, MEIGEN, MSVD, MCHOLESKY, MRANK, MTRACE, MNORM, MKRON, MCOND, MNULL and MORTH: not Excel or Google
+ * Sheets functions; they answer what numpy.linalg's solve, eigh, svd, cholesky, matrix_rank, trace, norm and
+ * cond, numpy's kron and scipy.linalg's null_space and orth do. A matrix is read as MINVERSE reads one (a cell
+ * that is not a number #VALUE!, an error cell that error); the rules live in linear-algebra-math.ts,
+ * eigen-math.ts, svd-math.ts, matrix-norm-math.ts and matrix-subspace-math.ts.
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
@@ -13,6 +14,7 @@ import type { Matrix } from "./matrix-math";
 import { cholesky, solveSystem, trace } from "./linear-algebra-math";
 import { symmetricEigen, type Eigen } from "./eigen-math";
 import { singularValueDecomposition, type Svd } from "./svd-math";
+import { conditionNumber, kroneckerProduct, subspaceBasis } from "./matrix-subspace-math";
 import { matrixNorm, matrixRank, type NormOrder } from "./matrix-norm-math";
 import { isLeftOut, numberArg, type Read } from "./table-args";
 
@@ -38,10 +40,10 @@ export function choiceArg<T extends string>(args: string[], context: FunctionCon
   return choice ?? VALUE_ERROR;
 }
 
-/** MNORM's ord: a number, or "fro", "nuc", "inf" or "-inf" in any case; Frobenius when left out. */
-function orderArg(args: string[], context: FunctionContext): Read<NormOrder> {
+/** MNORM and MCOND's order: a number, or "fro", "nuc", "inf" or "-inf" in any case; the caller supplies the default. */
+function orderArg(args: string[], context: FunctionContext, fallback: NormOrder): Read<NormOrder> {
   const value = optionalValue(args, context, 1);
-  if (value === undefined) return "fro";
+  if (value === undefined) return fallback;
   if (isSpreadsheetErrorValue(value) || typeof value === "number") return value;
   return (typeof value === "string" ? NAMED_ORDERS.get(value.toLowerCase()) : undefined) ?? VALUE_ERROR;
 }
@@ -89,10 +91,7 @@ const msolve = withMatrix(
   (a, b) => solveSystem(a, b),
 );
 
-const mrank = withMatrix(
-  (args, context) => (isLeftOut(args, 1) ? undefined : numberArg(args, context, 1)),
-  (matrix, tolerance) => matrixRank(matrix, tolerance),
-);
+const toleranceArg = (args: string[], context: FunctionContext): Read<number> | undefined => (isLeftOut(args, 1) ? undefined : numberArg(args, context, 1));
 
 const MATRIX_SPILL = { minArgs: 1, category: "Mathematical", spills: true };
 const MATRIX_NUMBER = { minArgs: 1, category: "Mathematical", spills: false };
@@ -136,7 +135,7 @@ const MATRIX_NUMBER = { minArgs: 1, category: "Mathematical", spills: false };
   {
     ...MATRIX_NUMBER,
     name: "MRANK",
-    handler: mrank,
+    handler: withMatrix(toleranceArg, matrixRank),
     maxArgs: 2,
     description: "Returns the rank of a matrix, the count of its singular values above tol, as numpy.linalg.matrix_rank",
     examples: ["MRANK(A1:C4)", "MRANK(A1:C4, 1E-8)"],
@@ -152,9 +151,42 @@ const MATRIX_NUMBER = { minArgs: 1, category: "Mathematical", spills: false };
   {
     ...MATRIX_NUMBER,
     name: "MNORM",
-    handler: withMatrix(orderArg, matrixNorm),
+    handler: withMatrix((args, context) => orderArg(args, context, "fro"), matrixNorm),
     maxArgs: 2,
     description: 'Returns a matrix or vector norm as numpy.linalg.norm: Frobenius by default; ord 1, -1, 2, -2, "inf", "-inf", "fro" or "nuc"',
     examples: ["MNORM(A1:C3)", "MNORM(A1:A10, 1)", 'MNORM(A1:C3, "nuc")'],
+  },
+  {
+    ...MATRIX_SPILL,
+    name: "MKRON",
+    handler: withMatrix((args, context) => matrixArg(args, context, 1), kroneckerProduct),
+    minArgs: 2,
+    maxArgs: 2,
+    description: "Returns the Kronecker product of two matrices as numpy.kron (not an Excel function)",
+    examples: ["MKRON(A1:B2, D1:F3)"],
+  },
+  {
+    ...MATRIX_NUMBER,
+    name: "MCOND",
+    handler: withMatrix((args, context) => orderArg(args, context, 2), conditionNumber),
+    maxArgs: 2,
+    description: "Returns the condition number as numpy.linalg.cond, using the 2-norm by default (not an Excel function)",
+    examples: ["MCOND(A1:C4)", 'MCOND(A1:C3, "inf")'],
+  },
+  {
+    ...MATRIX_SPILL,
+    name: "MNULL",
+    handler: withMatrix(toleranceArg, (matrix, rcond) => subspaceBasis(matrix, "null", rcond)),
+    maxArgs: 2,
+    description: "Returns an orthonormal basis of the null space as scipy.linalg.null_space (not an Excel function)",
+    examples: ["MNULL(A1:D3)", "MNULL(A1:D3, 1E-8)"],
+  },
+  {
+    ...MATRIX_SPILL,
+    name: "MORTH",
+    handler: withMatrix(toleranceArg, (matrix, rcond) => subspaceBasis(matrix, "range", rcond)),
+    maxArgs: 2,
+    description: "Returns an orthonormal basis of the column space as scipy.linalg.orth (not an Excel function)",
+    examples: ["MORTH(A1:C4)", "MORTH(A1:C4, 1E-8)"],
   },
 ].forEach((definition) => functionRegistry.register(definition));
