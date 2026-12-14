@@ -20,6 +20,8 @@ const TRIALS = 300;
 // How far a generated optimum may leave its box, break a gradient condition, or lose to a sampled point.
 const SLACK = 1e-9;
 const SAMPLED_POINTS = 30;
+// Far above the linear solve's time on a loaded machine, far below the cubic one it replaced, which took minutes.
+const LINEAR_TIME_BUDGET_MS = 10_000;
 
 interface ReferenceCase {
   label: string;
@@ -207,8 +209,9 @@ describe("NNLS and LSQ.LINEAR on large systems and at bounds", () => {
   });
 
   // The SVD's cost grew with the cube of the rows: this case once took minutes.
-  it("solve many rows of a rank-deficient system in time linear in the rows", { timeout: 60_000 }, () => {
+  it("solve many rows of a rank-deficient system in time linear in the rows", () => {
     const rows = 2_000;
+    const started_ms = performance.now();
     const fit = boundedLeastSquares(
       Array.from({ length: rows }, () => [1, 1]),
       Array.from({ length: rows }, () => 1),
@@ -216,6 +219,8 @@ describe("NNLS and LSQ.LINEAR on large systems and at bounds", () => {
       [Infinity, Infinity],
     );
     assert.ok(!isSpreadsheetErrorValue(fit) && near((fit.x[0] ?? 0) + (fit.x[1] ?? 0), 1), JSON.stringify(fit));
+    // A timeout cannot fire while the solver holds the event loop, so the time is asserted after it returns.
+    assert.ok(performance.now() - started_ms < LINEAR_TIME_BUDGET_MS);
   });
 
   it("solve a column too long to spread into one call", () => {

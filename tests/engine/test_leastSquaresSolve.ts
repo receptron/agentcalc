@@ -14,6 +14,8 @@ const SEED = Number(process.env["LEAST_SQUARES_SEED"] ?? Date.now() % 1_000_000)
 const TRIALS = 200;
 // Relative to the problem's scale: rounding in a factorization of these small, well-conditioned systems.
 const CLOSE = 1e-9;
+// Far above the linear solve's time on a loaded machine, far below the cubic one it replaced.
+const LINEAR_TIME_BUDGET_MS = 10_000;
 
 const solved = (a: number[][], y: number[]): number[] => {
   const x = leastSquaresSolution(a, y);
@@ -221,14 +223,17 @@ describe("qrReduction", () => {
       assert.ok(norm(qty) <= norm(y) * (1 + 1e-12), `seed ${SEED} |Qᵀy|`);
     }));
 
-  it("solves a wide rank-deficient system in time linear in its width", { timeout: 30_000 }, () => {
+  it("solves a wide rank-deficient system in time linear in its width", () => {
     // The SVD of the whole of A once completed an n × n basis: cubic in the columns.
     const width = 3_000;
+    const started_ms = performance.now();
     const x = leastSquaresSolution(
       [0, 1].map(() => Array.from({ length: width }, () => 1)),
       [1, 1],
     );
     assert.ok(Array.isArray(x) && x.every((value) => Math.abs(value - 1 / width) < 1e-15), "minimum norm");
+    // A timeout cannot fire while the solve holds the event loop, so the time is asserted after it returns.
+    assert.ok(performance.now() - started_ms < LINEAR_TIME_BUDGET_MS);
   });
 
   it("leads each reflector with the column's largest entry, so a small target entry beside a large one is kept", () => {
