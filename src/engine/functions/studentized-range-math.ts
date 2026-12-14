@@ -55,7 +55,7 @@ function rangeTailDensity(z: number, w: number, k: number): number {
   return k * normalDensity(z) * bottom.lower * powerDifferenceRatio(top.lower, bottom.lower, Math.max(0, inside), k - 1);
 }
 
-const sortedBreaks = (points: number[], low: number, high: number): number[] =>
+export const sortedBreaks = (points: number[], low: number, high: number): number[] =>
   [...new Set([low, ...points.filter((point) => point > low && point < high), high])].toSorted((left, right) => left - right);
 
 /** P(range of k standard normals > w). */
@@ -83,14 +83,14 @@ const stirlingRest = (h: number): number => (h >= STIRLING_FROM ? 0.5 * Math.log
 const logShape = (s: number): number => (s * s < SMALL_SQUARE ? 2 * Math.log(s) - (s * s - 1) : log1pmx((s - 1) * (s + 1)));
 
 /** The density of s = √(χ²_ν / ν), as ln 2 + (h ln h − h − ln Γ(h)) + h·(ln s² − (s² − 1)) − ln s with h = ν/2. */
-function scaleDensity(s: number, df: number): number {
+export function scaleDensity(s: number, df: number): number {
   if (s <= 0) return 0;
   const h = df / 2;
   return Math.exp(Math.LN2 + stirlingRest(h) + h * logShape(s) - Math.log(s));
 }
 
 /** Where s's density and the range's tail at q·s meet, given q/√2: around s's mode, and toward 0 for a large q. */
-function scaleBreaks(halfRange: number, df: number): number[] {
+export function scaleBreaks(halfRange: number, df: number): number[] {
   const mode = Math.sqrt(Math.max(0, df - 1) / df);
   const spread = 1 / Math.sqrt(2 * df);
   const product = Math.sqrt(Math.max(0.5, df - 1)) / Math.hypot(Math.sqrt(df), halfRange);
