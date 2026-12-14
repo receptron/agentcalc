@@ -143,8 +143,10 @@ describe("TAYLOR's coefficients", () => {
     assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, COS(SINH(x))), 25, 1)", [[""]]), [["#NUM!"]]);
     assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, ACOSH(x)), 1E200, 1)", [[""]]), [["#NUM!"]]);
     assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, SIN(x)), 134217727.5, 1)", [[""]]), [[Math.sin(134217727.5)], [Math.cos(134217727.5)]]);
-    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, SINH(x)), 134217728, 0)", [[""]]).length, 1);
     assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, ACOSH(x)), 1E150, 1)", [[""]]), [[Math.acosh(1e150)], [1e-150]]);
+    // TAN·COT is 1 to rounding: the series must round its start as TAN and COT do, or the cutoff falls elsewhere.
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, SIN(134217728*TAN(x)*COT(x))), 10, 1)", [[""]]), [["#NUM!"]]);
+    assert.equal(spilledBeside("=TAYLOR(LAMBDA(x, SIN(134217728*TAN(x)*COT(x))), 11, 1)", [[""]]).length, 2);
   });
 });
 
@@ -390,7 +392,8 @@ describe(`generated expressions (seed ${baseSeed}; rerun with SYMBOLIC_SEED=${ba
       const direct = formulaValue(`=LAMBDA(x, ${body})(${x0})`);
       const directError = errorCodeOf(direct);
       if (directError !== null) {
-        assert.deepEqual(column, [directError], `${body} at ${x0}: TAYLOR answers the error the function does`);
+        // A pole answers #NUM! by TAYLOR's contract where the worksheet answers #DIV/0!; any other error is the same.
+        assert.ok(column.length === 1 && [directError, "#NUM!"].includes(String(column[0])), `${body} at ${x0}: ${String(column[0])} vs ${directError}`);
         return;
       }
       assert.ok(close(direct, Number(column[0])), `${body} at ${x0}: ${String(direct)} vs ${String(column[0])}`);

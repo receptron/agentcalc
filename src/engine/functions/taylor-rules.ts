@@ -58,13 +58,17 @@ const reciprocalRoot =
   (a: Series, walk: Walk): Series | null =>
     powerSeries(radicand(a, walk), -1 / 2);
 
+/** The series with its start set to the worksheet function's own value (TAN's Math.tan, not sin/cos), so a function
+ *  applied to it decides its domain on the same number the worksheet does. */
+const startingAt = (series: Series | null, value: number): Series | null => (series === null ? null : [value, ...series.slice(1)]);
+
 const trigonometric =
-  (pick: (sine: Series, cosine: Series) => Series | null, hyperbolic = false): SeriesRule =>
+  (pick: (sine: Series, cosine: Series, start: number) => Series | null, hyperbolic = false): SeriesRule =>
   ([a]) => {
     if (a === undefined) return VALUE_ERROR;
     if (!hyperbolic && !isCircularArgument(a[0] ?? 0)) return NUM_ERROR;
     const { sine, cosine } = sineCosine(a, hyperbolic);
-    return orNum(pick(sine, cosine));
+    return orNum(pick(sine, cosine, a[0] ?? 0));
   };
 
 /** The sign of a series' start, or null at 0 where ABS and SIGN are not analytic. */
@@ -79,8 +83,8 @@ export const SERIES_RULES: Readonly<Record<string, SeriesRule>> = {
   POWER: ([base, exponent]) => (base === undefined || exponent === undefined ? VALUE_ERROR : power(base, exponent)),
   SIN: trigonometric((sine) => sine),
   COS: trigonometric((_sine, cosine) => cosine),
-  TAN: trigonometric((sine, cosine) => divideSeries(sine, cosine)),
-  COT: trigonometric((sine, cosine) => divideSeries(cosine, sine)),
+  TAN: trigonometric((sine, cosine, start) => startingAt(divideSeries(sine, cosine), Math.tan(start))),
+  COT: trigonometric((sine, cosine, start) => startingAt(divideSeries(cosine, sine), 1 / Math.tan(start))),
   SEC: trigonometric((_sine, cosine) => divideSeries(constantSeries(1, cosine.length), cosine)),
   CSC: trigonometric((sine) => divideSeries(constantSeries(1, sine.length), sine)),
   SINH: trigonometric((sine) => sine, true),
