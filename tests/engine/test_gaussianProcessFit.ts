@@ -127,6 +127,30 @@ const JITTER = 1e-10;
 const ONE_POINT_NOISE = 0.1;
 const ONE_POINT = { amplitude: LOWEST_AMPLITUDE, likelihood: -0.5 * Math.log(LOWEST_AMPLITUDE + ONE_POINT_NOISE + JITTER) - 0.5 * Math.log(2 * Math.PI) };
 
+// scikit-learn 1.10.0 (measured): a likelihood rising all the way to the length scale's bound, where scipy's line
+// search extrapolates 1, 5, 21, … times the step (dcsrch) and stops on gtol partway.
+const MONOTONE = { lengthScale: 53787.22066930578, likelihood: -0.698930843750627, deviation: 0.3093983250745657 };
+// scikit-learn 1.10.0 (measured) with the given length scale and noise through the log/exp round trip: at 1E15 the
+// round-tripped 0.1 sets the two points two units apart, where 0.1 itself would set them together.
+const ROUND_TRIPPED = { amplitude: 0.4992205726191942, likelihood: -2.9081609752547792 };
+
+describe("GPR fitting's line search and given values, as scikit-learn", () => {
+  it("lengthens as scipy's line search extrapolates, stopping where scikit-learn stops", () => {
+    const byName = parametersOf(exactSpill('=GPR({0;3.13}, {1;1}, {8000}, "rbf", 0.05, "parameters", , 1)', [], 4, 2));
+    expectRelative([[byName.get("length_scale") ?? ""]], [[MONOTONE.lengthScale]], FITTED_TOLERANCE, "length scale");
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[MONOTONE.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
+    const prediction = exactSpill('=GPR({0;3.13}, {1;1}, {8000}, "rbf", 0.05, , , 1)', [], 1, 2);
+    expectRelative(prediction, [[1, MONOTONE.deviation]], FITTED_TOLERANCE, "prediction");
+  });
+
+  it("fits with the given values as scikit-learn keeps them after the round trip", () => {
+    const sheet: Cells = [[1e15], [1e15 + 0.125]];
+    const byName = parametersOf(exactSpill('=GPR(S!A1:A2, {0;1}, {0}, "rbf", 0.5, "parameters", 0.1)', sheet, 4, 2));
+    expectRelative([[byName.get("amplitude") ?? ""]], [[ROUND_TRIPPED.amplitude]], FITTED_TOLERANCE, "amplitude");
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[ROUND_TRIPPED.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
+  });
+});
+
 describe("GPR fitting's first step and vanishing correlations", () => {
   it("never lengthens the first step, stopping where scikit-learn stops", () => {
     const byName = parametersOf(exactSpill('=GPR({0}, {1}, {0}, "rbf", , "parameters", 1, 45000)', [], 4, 2));
