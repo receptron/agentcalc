@@ -100,6 +100,14 @@ describe("GRAPH structure functions in a sheet", () => {
 });
 
 describe("GRAPH structure functions over weights", () => {
+  it("reads an explicit resolution 0 as 0, not as left out", () => {
+    assert.deepEqual(
+      spilledBeside(`=GRAPH.COMMUNITIES(${RANGE}, 0)`, TWO_TRIANGLES).map((row) => row[1]),
+      [1, 1, 1, 1, 1, 1],
+    );
+    assert.deepEqual(spilledBeside(`=GRAPH.COMMUNITIES(${RANGE}, 0, "modularity")`, TWO_TRIANGLES), [[1]]);
+  });
+
   it("ignores weights, negative ones included, everywhere but GRAPH.COMMUNITIES", () => {
     const negative: StoredCellValue[][] = [
       ["a", "b", -1],
