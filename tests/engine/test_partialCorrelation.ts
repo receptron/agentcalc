@@ -21,6 +21,8 @@ const P_TOLERANCE = 1e-11;
 const INTERVAL_TOLERANCE = 1e-13;
 const PROPERTY_TOLERANCE = 1e-12;
 const ABSOLUTE_FLOOR = 1e-300;
+// Long enough that a matrix as wide as the rows would not fit in memory.
+const LONG_ROWS = 50000;
 
 const isClose = (actual: unknown, expected: number, tolerance: number, floor = ABSOLUTE_FLOOR): boolean =>
   typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected) + floor;
@@ -243,27 +245,40 @@ describe("PARTIAL.CORREL on collinear and degenerate columns", () => {
     const x = [0, 0, 1, -1, 0, 0];
     const y = [0, 0, 0, 0, 1, -1];
     assert.equal(partialOf([x, y, [1024, -1024, 0, 0, 0, 0], [1025, -1025, 3, -3, 0, 0]])[0]?.[0], "#DIV/0!");
-    // Projected off the covariates' basis, this exact integer combination leaves a few ulps, though under rows·ε.
-    const combination = [-160914, 538132, -391476, 532086, 142568];
-    const covariates = [
-      [-462, -437, 297, -228, -568],
-      [-933, 738, -562, 975, -348],
+    // Exact integer combinations: projected once, the first leaves more than rows·ε of its norm (the second projection
+    // takes it under); projected twice, the second still leaves a few ε (under rows·ε).
+    const projectedOnceOver = [3600, -4638, -1200, -2484, 2982, 234];
+    const onceCovariates = [
+      [51, -68, -44, -78, 44, -15],
+      [-81, 99, -36, -44, -63, -48],
     ];
-    assert.equal(partialOf([combination, [1, -1, 1, -1, 3], ...covariates])[0]?.[0], "#DIV/0!");
+    assert.equal(partialOf([projectedOnceOver, [1, -1, 1, -1, 3, 0], ...onceCovariates])[0]?.[0], "#DIV/0!", "projected once");
+    const fewUlps = [-543, 3039, -8675, 11745, 9036, -7782, -4917, 2213];
+    const ulpCovariates = [
+      [-84, -38, -5, -75, -77, 24, -76, -41],
+      [-16, -27, -43, 53, 78, 57, -44, 4],
+      [-53, 21, -72, 46, 3, -96, -79, -6],
+    ];
+    assert.equal(partialOf([fewUlps, [1, -1, 1, -1, 3, 0, 2, -2], ...ulpCovariates])[0]?.[0], "#DIV/0!", "a few ε");
   });
 });
 
+/** Eight rows' orthogonal contrasts: pair p is 1 and −1 at rows 2p and 2p + 1, 0 elsewhere. */
+const pairContrast = (pair: number): number[] => [0, 1, 2, 3].flatMap((index) => (index === pair ? [1, -1] : [0, 0]));
+const [a, b, c, d] = [0, 1, 2, 3].map(pairContrast);
+const plus = (u: readonly number[], v: readonly number[], weight: number): number[] => u.map((value, row) => value + weight * (v[row] ?? 0));
+
 describe("PARTIAL.CORREL on near-collinear covariates and extreme columns", () => {
   it("answers x's genuine residual though appending x alone would not raise the rank past near-collinear covariates", () => {
-    const contrast = (pair: number): number[] => [0, 1, 2, 3].flatMap((index) => (index === pair ? [1, -1] : [0, 0]));
-    const [a, b, c, d] = [0, 1, 2, 3].map(contrast);
-    const plus = (u: readonly number[], v: readonly number[], weight: number): number[] => u.map((value, row) => value + weight * (v[row] ?? 0));
     const [, row] = partialOf([plus(b, c, 1e-5), d, a, plus(a, b, 1e-10)]);
     assert.deepEqual([row?.[0], row?.[1], row?.[4]], [8, 0, 1]);
     // A covariate direction far above the rank cut-off is held fixed, however small beside the others.
     const [, held] = partialOf([plus(b, d, 1), plus(b, c, 1), a, plus(a, b, 1e-12)]);
     assert.ok(Math.abs(Number(held[1])) < PROPERTY_TOLERANCE, String(held[1]));
     assert.equal(partialOf([b, plus(c, d, 1), a, plus(a, b, 1e-12)])[0]?.[0], "#DIV/0!", "x is that direction itself");
+    // One a few ε beside the others, under numpy's rows·ε cut-off, is no direction: b stays in both residuals.
+    const [, dropped] = partialOf([plus(b, d, 1), plus(b, c, 1), a, plus(a, b, 2 ** -50)]);
+    assert.ok(isClose(dropped[1], 0.5, PROPERTY_TOLERANCE), String(dropped[1]));
   });
 
   it("answers the same r whatever the scale of x or of a covariate", () => {
@@ -282,6 +297,25 @@ describe("PARTIAL.CORREL on near-collinear covariates and extreme columns", () =
       [1, -1, -1, 1],
     ]);
     assert.deepEqual([row?.[0], row?.[1], row?.[4]], [4, 0, 1]);
+  });
+});
+
+describe("PARTIAL.CORREL on ill-conditioned and long designs", () => {
+  it("keeps a residual far smaller than the near-collinear covariates' fitted coefficients would round", () => {
+    const x = plus(plus(b, a, 1e-6), c, 1e-7);
+    const { r } = ruleAnswer([x, plus(c, d, 1), a, plus(a, b, 1e-10)], "pearson", "residual 1e-7 c");
+    assert.ok(isClose(r, Math.SQRT1_2, PROPERTY_TOLERANCE), String(r));
+  });
+
+  it("answers a long range with a duplicated covariate without forming a square of its rows", () => {
+    const rows = LONG_ROWS;
+    const [x, y, z] = [(i: number): number => Math.sin(i), (i: number): number => Math.cos(1.3 * i), (i: number): number => (i % 7) - 3].map((at) =>
+      Array.from({ length: rows }, (_, i) => at(i)),
+    );
+    const twice = ruleAnswer([x, y, z, z], "pearson", "duplicated covariate");
+    const once = ruleAnswer([x, y, z], "pearson", "single covariate");
+    assert.equal(twice.n, rows);
+    assert.ok(isClose(twice.r, once.r, PROPERTY_TOLERANCE), `${twice.r} vs ${once.r}`);
   });
 });
 
