@@ -193,6 +193,7 @@ import "./changepoints";
 import "./vector-autoreg";
 import "./garch";
 import "./graph";
+import "./graph-communities";
 import "./geometry";
 
 export { functionRegistry } from "../registry";

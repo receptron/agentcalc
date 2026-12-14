@@ -1,5 +1,9 @@
 # ChangeLog
 
+## Unreleased
+
+- New: `GRAPH.COMMUNITIES` (greedy modularity communities), `GRAPH.CLUSTERING` (clustering coefficients, triangles, transitivity), `GRAPH.CYCLES` (every simple cycle) and `GRAPH.BRIDGES` (bridges and articulation points), checked against networkx. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#graphs-over-an-edge-list) ([#75](https://github.com/receptron/agentcalc/issues/75)).
+
 ## 1.2.0
 
 - New: AIRY, FRESNEL, SICI, SHICHI, DAWSON, ERFINV, ERFCINV, ERFCX, SPHBESSELJ, SPHBESSELY, HERMITE, LAGUERRE, CHEBYSHEVT, CHEBYSHEVU, GEGENBAUER, JACOBIP and GAUSSNODES, more of scipy.special's real special functions: the Airy functions, the Fresnel, sine and cosine integrals, Dawson's integral, the inverse and scaled error functions, the spherical Bessel functions, the classical orthogonal polynomials and Gauss quadrature rules. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([receptron/GUIChatPluginSpreadsheet#1745](https://github.com/receptron/GUIChatPluginSpreadsheet/issues/1745)).
