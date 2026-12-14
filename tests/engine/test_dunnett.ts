@@ -126,6 +126,12 @@ describe("errors and edges of the table", () => {
 
   it("answers #VALUE! past twelve groups, before any integral, with or without an alternative", () => {
     const groupsOfCount = (count: number): number[][] => Array.from({ length: count }, (_, index) => [index, index + 1, index + 3]);
+    const lone = [[1, 2, 3]];
+    [257, 300].forEach((count) => {
+      const ranges = Array.from({ length: count }, () => "A1:A3").join(",");
+      assert.equal(spill(`=DUNNETT.TEST(${ranges})`, lone)[0]?.[0], "#VALUE!", `${count} ranges`);
+      assert.equal(spill(`=DUNNETT.TEST(${ranges},"greater")`, lone)[0]?.[0], "#VALUE!", `${count} ranges, greater`);
+    });
     [13, 14].forEach((count) => {
       const many = groupsOfCount(count);
       assert.equal(spill(`=DUNNETT.TEST(${rangesOf(many)})`, many)[0]?.[0], "#VALUE!", `${count} groups`);

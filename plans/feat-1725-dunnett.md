@@ -31,10 +31,12 @@ A header, then one row per treatment, numbered from 2 (the control is group 1):
   small p keeps its digits. Deterministic, where scipy integrates by randomised quasi-Monte Carlo.
   The W range reaches past λⱼ·b, where W sits given the comparison past b (far out for λ near 1 and a
   large b), with breaks around each comparison's turn (where its bound meets W) at multiples of its step
-  width √(1 − λ²)/λ, which for λ near 1 is far narrower than W's bulk; a bound past the largest number
+  width √(1 − λ²)/λ where that width is below 1 (for λ near 1 it is far narrower than W's bulk); breaks
+  closer than half the narrowest width merge, so nearly equal comparisons do not multiply the pieces; a bound past the largest number
   (c·S overflowing) is passed by none, one below the most negative by all. W's bulk keeps breaks out to
   ±10 however far the peaks stretch the range. The tail is clamped between one comparison's Student tail and the Bonferroni sum, bounds
-  that hold exactly; one treatment is Student's tail itself.
+  that hold exactly; where they meet (one treatment, or a tail of 0 or 1) the tail is that, without the
+  integral.
 - The critical value: Brent's root of ln p(c) − ln 0.05 inside Šidák's bracket (one comparison's Student
   quantile below, Šidák's above, since the comparisons are positively dependent); a bracket that does not
   change sign falls back to one grown by doubling. One treatment is Student's quantile itself.
@@ -45,7 +47,7 @@ A header, then one row per treatment, numbered from 2 (the control is group 1):
     whose mean equals the control's makes the table `#DIV/0!`, where scipy answers nan;
   - an unknown alternative `#VALUE!`; an error among the values is the answer.
 - The handler refuses more than 12 groups (`#VALUE!`): each p and each root step is a double integral.
-  maxArgs is the other post-hoc functions' wide one, so every form of too many groups reaches the handler.
+  There is no maxArgs, so every count of groups past twelve reaches the handler.
 - An interval end is diff + direction·c·se formed exactly (diff exact, c the double it is, se an integer root
   64 binary digits finer than a unit) and rounded once; `#NUM!` only when the end, or diff, is itself past
   the largest number.

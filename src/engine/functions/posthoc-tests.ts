@@ -62,8 +62,7 @@ const POSTHOC_TESTS = [
     name: "DUNNETT.TEST",
     handler: dunnettHandler,
     minArgs: 2,
-    // The handler refuses past MAX_DUNNETT_GROUPS, so that every form of too many groups is #VALUE!.
-    maxArgs: MAX_GROUPS + 1,
+    // No maxArgs: the handler refuses past MAX_DUNNETT_GROUPS, so that every count of groups past it is #VALUE!.
     description:
       'Dunnett\'s test of each treatment against a control (the first range): group (the control is 1), diff (the treatment\'s mean less the control\'s), statistic, pval and the 95% simultaneous interval lower, upper (the side a one-sided test leaves open blank), at most 12 groups, as scipy\'s dunnett, its p value integrated deterministically; alternative "two-sided" (the default), "less" or "greater"; spills (not an Excel function)',
     examples: ["DUNNETT.TEST(A2:A20, B2:B20, C2:C20)", 'DUNNETT.TEST(A2:A20, B2:B20, C2:C20, "greater")'],
