@@ -403,6 +403,18 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     assert.equal(spilled(formula)[1], 120);
   });
 
+  it("moves a variable alone when re-solving the free ones would undo its gain", () => {
+    // x2's box is 4E-32 wide; re-solving x1 moves it a last place, which costs more than x2 gains.
+    const formula = '=LSQ.LINEAR({9,1,1;1,0,1}, {1;-50}, {"-inf",1E-32,5.55111512312578E-17}, {"inf",5E-32,"inf"})';
+    assert.equal(spilled(formula)[1], 5e-32);
+    const cancelling = "=NNLS({1,-1,2,-2,0;0,1E-10,0,0,0;0,0,1,0,-1;0,0,0,1,-1;0,0,0,0,1}, {1;1;1E-7;1E-7;-2E-7})";
+    assert.deepEqual(spilled(cancelling).slice(2), [1e-7, 1e-7, 0, 2e-7]);
+  });
+
+  it("moves a variable alone when the free variables' minimum-norm solution leads it out of the box", () => {
+    assert.deepEqual(spilled("=LSQ.LINEAR({1,-1,1}, 5, {1E20,0,1})"), [1e20, 1e20, 5, 0]);
+  });
+
   it("adds residual entries below the smallest number into a norm that is not", () => {
     assert.equal(spilled("=LSQ.LINEAR({1.5E-162;1.5E-162;1.5E-162;1.5E-162}, {0;0;0;0}, 1.5E-162)")[1], Number.MIN_VALUE);
   });

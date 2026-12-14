@@ -49,6 +49,10 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
     cannot tell (its gain within the bound, as when a rounding step of a large free variable rides along) is decided by
     the exact sign of ‖b − A·next‖² − ‖b − A·current‖² in BigInt (`residualChangeSign`), so an exact gain is never
     refused and an exact loss never taken. A move that rounding alone made inward is set aside like one that moved out.
+  - When freeing a variable with the others fails (the free variables' rounding steps outweigh its gain, or their
+    minimum-norm solution leads it out of the box), the variable alone is moved to the least residual along its own
+    axis, held to the box, if that lowers the exact residual; the free variables are then solved again and kept only
+    if that lowers it further. Every move taken lowers the exact residual, so no active set recurs.
   - x and the bounds stay in the caller's units throughout, so no bound can over- or underflow by scaling.
   - Residuals and dot products come from `exact-residual-math.ts`: each product split into its rounding and its exact
     error (Dekker), the row summed exactly (Shewchuk's partials, as Python's math.fsum) and rounded once. Entries past

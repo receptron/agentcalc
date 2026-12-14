@@ -12,7 +12,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
 import { residualChangeSign } from "./dyadic-sum-math";
-import { exactDot, exactResidual } from "./exact-residual-math";
+import { exactDot, exactResidual, sumOfProducts } from "./exact-residual-math";
 import { lowersResidual, residualNorm as normOfResidual } from "./residual-change-math";
 import { leastSquaresSolution } from "./least-squares-solve-math";
 import type { Matrix } from "./matrix-math";
@@ -188,7 +188,44 @@ const progresses = (problem: BoxedProblem, current: ActiveSet, next: ActiveSet):
   lowersResidual(problem.a, residualOf(problem, current.x), current.x, next.x) ||
   (next.x.every(Number.isFinite) && residualChangeSign(problem.a, problem.b, current.x, next.x) < 0);
 
-/** The active set at the optimum: free one variable at a time until no bound's gradient points into the box. */
+/** The set after freeing `column` and solving the free variables, when that moves it inward and lowers the exact
+ *  residual; undefined when it does not. In exact arithmetic it always would; a move that rounding alone made inward
+ *  may not, and accepting it would let the same active sets recur. */
+function freedMove(problem: BoxedProblem, set: ActiveSet, column: number): ActiveSet | SpreadsheetError | undefined {
+  const inward = movesInward(problem, set, column);
+  if (typeof inward !== "boolean") return inward;
+  if (!inward) return undefined;
+  const next = settled(problem, { x: set.x, side: set.side.with(column, "free") });
+  if (isSpreadsheetErrorValue(next)) return next;
+  return progresses(problem, set, next) ? next : undefined;
+}
+
+/** `column` alone moved to the least residual along its own axis, held to the box; undefined when it does not move.
+ *  Worked on the column shifted near 1, so its squared norm cannot overflow or underflow. */
+function alongAxis(problem: BoxedProblem, { x, side }: ActiveSet, column: number): ActiveSet | undefined {
+  const shift = problem.columnShifts[column] ?? 0;
+  const entries = problem.a.map((row) => timesPowerOfTwo(row[column] ?? 0, -shift));
+  const curvature = sumOfProducts(0, entries, entries);
+  const from = x[column] ?? 0;
+  const target = from + timesPowerOfTwo(exactDot(entries, residualOf(problem, x)) / curvature, -shift);
+  const place: Side = target <= (problem.lower[column] ?? -Infinity) ? "lower" : target >= (problem.upper[column] ?? Infinity) ? "upper" : "free";
+  const value = clampedTo(problem, column, place, target);
+  if (!(curvature > 0) || !Number.isFinite(value) || value === from) return undefined;
+  return { x: x.with(column, value), side: side.with(column, place) };
+}
+
+/** The fallback when freeing `column` with the others fails: where the others' rounding steps outweigh its gain (a
+ *  large free variable re-solved), or their minimum-norm solution leads it out of the box, `column` alone still
+ *  lowers the residual. The free variables are then solved again, kept only if that lowers it further. */
+function axisMove(problem: BoxedProblem, set: ActiveSet, column: number): ActiveSet | undefined {
+  const alone = alongAxis(problem, set, column);
+  if (alone === undefined || !progresses(problem, set, alone)) return undefined;
+  const resettled = settled(problem, alone);
+  return !isSpreadsheetErrorValue(resettled) && progresses(problem, alone, resettled) ? resettled : alone;
+}
+
+/** The active set at the optimum: free one variable at a time until no bound's gradient points into the box. Every
+ *  move taken lowers the exact residual, so no set recurs; a variable no move improves is set aside. */
 function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
   const first = settled(problem, startingSet(problem));
   if (isSpreadsheetErrorValue(first)) return first;
@@ -197,16 +234,12 @@ function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
   for (let pass = 0; state.moves < moves && pass < (moves + 1) * (first.x.length + 1); pass += 1) {
     const column = enteringVariable(problem, state.set, state.tried);
     if (column < 0) return state.set;
-    const inward = movesInward(problem, state.set, column);
-    if (typeof inward !== "boolean") return inward;
-    if (!inward) state.tried.add(column);
-    const next = inward ? settled(problem, { x: state.set.x, side: state.set.side.with(column, "free") }) : state.set;
-    if (isSpreadsheetErrorValue(next)) return next;
-    // In exact arithmetic freeing an inward variable lowers the residual; a move that rounding alone made inward may
-    // not, and accepting it lets the same active sets recur. Such a variable is set aside like one that moved out.
-    const progressed = inward && progresses(problem, state.set, next);
-    if (inward && !progressed) state.tried.add(column);
-    if (progressed) {
+    const freed = freedMove(problem, state.set, column);
+    if (isSpreadsheetErrorValue(freed)) return freed;
+    const next = freed ?? axisMove(problem, state.set, column);
+    if (next === undefined) {
+      state.tried.add(column);
+    } else {
       state.set = next;
       state.tried.clear();
       state.moves += 1;
