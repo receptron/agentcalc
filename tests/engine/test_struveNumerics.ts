@@ -48,6 +48,8 @@ describe(`scaled powers and 1/Γ (seed ${SEED})`, () => {
     });
     // Γ(1E-310) overflows, but 1/Γ(b) = b/Γ(1 + b) does not.
     assert.ok(relativeError(plainValue(scaledReciprocalGamma(1e-310)), 1e-310) < 1e-13);
+    // 1 − b rounds away part of b just above a pole; mpmath: rgamma(-127.99999999999999) = 5.479996650060368939e201.
+    assert.ok(relativeError(plainValue(scaledReciprocalGamma(-127.99999999999999)), 5.479996650060369e201) < 1e-15);
     [0, -1, -7, -250].forEach((pole) => assert.equal(scaledReciprocalGamma(pole).mantissa, 0, `${pole}`));
     // ln Γ(1000) = 5905.220423209181…, so 1/Γ(1000) is 2^(−5905.22…/ln 2).
     assert.ok(Math.abs(bits(scaledReciprocalGamma(1000)) + 5905.220423209181 / Math.LN2) < 1e-9);

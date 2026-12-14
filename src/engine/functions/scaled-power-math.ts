@@ -5,7 +5,7 @@
  * Pure.
  */
 
-import { ddMultiply, ddOf, type DoubleDouble } from "./double-double-math";
+import { ddMultiply, ddOf, twoSum, type DoubleDouble } from "./double-double-math";
 import { gammaAccurate, isNonPositiveInteger, sinPi } from "./gamma-real-math";
 import { normalised, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { stirlingCorrection } from "./special-functions";
@@ -102,5 +102,7 @@ export function scaledReciprocalGamma(b: number): ScaledNumber {
   if (isNonPositiveInteger(b)) return { mantissa: 0, exponent: 0 };
   if (b > 0 && b < 1) return scaledProduct({ mantissa: b, exponent: 0 }, scaledQuotient(ONE, scaledGammaPositive(1 + b)));
   if (b > 0) return scaledQuotient(ONE, scaledGammaPositive(b));
-  return scaledProduct(scaledGammaPositive(1 - b), { mantissa: sinPi(b) / Math.PI, exponent: 0 });
+  const [reflected, roundedAway] = twoSum(1, -b);
+  const gamma = scaledProduct(scaledGammaPositive(reflected), { mantissa: 1 + roundedAway * digamma(reflected), exponent: 0 });
+  return scaledProduct(gamma, { mantissa: sinPi(b) / Math.PI, exponent: 0 });
 }

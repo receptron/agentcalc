@@ -78,7 +78,9 @@ def true_value(v, x, kind):
     value, check = mp_value(v, x, kind, DIGITS), mp_value(v, x, kind, CHECK_DIGITS)
     if value is None or check is None:
         return None
-    if mpmath.isinf(value) or abs(value) > LARGEST:
+    past_range = [mpmath.isinf(each) or abs(each) > LARGEST for each in (value, check)]
+    if any(past_range):
+        assert all(past_range), (v, x, kind)
         return math.inf
     assert abs(value - check) <= AGREEMENT * max(abs(check), mpmath.mpf(10) ** -300), (v, x, kind)
     return value
