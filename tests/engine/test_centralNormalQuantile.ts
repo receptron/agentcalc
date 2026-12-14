@@ -105,7 +105,8 @@ describe(`the normal quantile near ½ over generated p (seed ${baseSeed}; rerun 
     });
   });
 
-  it("rises with p and mirrors across ½", () => {
+  // Rises at the grid's spacing; between adjacent doubles erfinv's last place can reverse, as Halley's did more often.
+  it("rises with p over a grid and mirrors across ½", () => {
     const random = seededRandom(baseSeed + 1);
     const ps = Array.from({ length: TRIALS }, () => 0.5 + random() / 4).sort((first, second) => first - second);
     const zs = ps.map(normalQuantile);

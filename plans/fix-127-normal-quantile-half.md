@@ -27,7 +27,7 @@ point's error as a relative error. NORM.S.INV, NORM.INV, `normalQuantileOfLog` a
 - `tests/tools/generate_distribution_reference.py` adds `centralNormalQuantile`, √2·erfinv(2p − 1) at 50 digits taken at the double p the engine reads (near ½ the decimal and the double differ in the answer's leading digits), matched through `normalQuantile` and NORM.S.INV at a few ulps. The log form is checked to equal the quantile of the rounded e^y, with truncnorm's symmetric median and its lower support end as regressions.
 - Over generated p near ½ (seed printed; `CENTRAL_QUANTILE_SEED`):
   - the series √(2π)·d·(1 + πd²/3 + 7π²d⁴/30) in d = p − ½;
-  - monotonicity inside the middle;
+  - monotonicity inside the middle, at the generated grid's spacing. Between adjacent doubles neither the Halley path nor erfinv is monotone; erfinv reverses less often (counted over runs of consecutive doubles, before and after);
   - the exact mirror across ½.
 - Edges:
   - +0 at ½;
