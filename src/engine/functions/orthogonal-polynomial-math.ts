@@ -2,7 +2,7 @@
  * HERMITE, LAGUERRE, CHEBYSHEVT, CHEBYSHEVU, GEGENBAUER and JACOBIP's numerics: the classical orthogonal
  * polynomials of a whole degree n (scipy.special.eval_hermite, eval_genlaguerre, eval_chebyt, eval_chebyu,
  * eval_gegenbauer and eval_jacobi), each by its three-term recurrence in the degree (DLMF 18.9.1–18.9.2,
- * Table 18.9.1; A&S 22.7). NaN for a fractional or negative degree, a degree past MAX_DEGREE, or a parameter
+ * Table 18.9.1; A&S 22.7), Chebyshev's from a high degree by its closed form (DLMF 18.5.1–18.5.2). NaN for a fractional or negative degree, a degree past MAX_DEGREE, or a parameter
  * outside the range where the family is orthogonal (α > −1 for Laguerre and Jacobi's α and β, α > −1/2 for
  * Gegenbauer) or past MAX_PARAMETER. Pure.
  */
@@ -67,11 +67,40 @@ export const laguerre = (n: number, x: number, alpha: number): number =>
       )
     : Number.NaN;
 
-/** The Chebyshev polynomial of the first kind Tₙ(x): Tₖ₊₁ = 2xTₖ − Tₖ₋₁. */
-export const chebyshevT = (n: number, x: number): number => byRecurrence(n, x, (_, current, previous) => productOfThree(2, x, current) - previous);
+// From this degree Tₙ and Uₙ come from their closed forms, whose rounding grows as n·acosh|x| where the
+// recurrence's grows as n² near |x| = 1; every finite Tₙ this high has acosh|x| below 1, and below it the
+// recurrence is exact on more inputs (a short decimal x).
+const CLOSED_FORM_FROM = 1000;
 
-/** The Chebyshev polynomial of the second kind Uₙ(x): Uₖ₊₁ = 2xUₖ − Uₖ₋₁, U₁ = 2x. */
-export const chebyshevU = (n: number, x: number): number => byRecurrence(n, 2 * x, (_, current, previous) => productOfThree(2, x, current) - previous);
+const isClosedFormDegree = (n: number): boolean => Number.isInteger(n) && n >= CLOSED_FORM_FROM && n <= MAX_DEGREE;
+const parity = (n: number, x: number): number => (x < 0 && n % 2 === 1 ? -1 : 1);
+
+/** Tₙ(x) = cos nθ at x = cos θ, cosh nt at |x| = cosh t (DLMF 18.5.1), on |x| with Tₙ(−x) = (−1)ⁿTₙ(x). */
+function chebyshevTClosed(n: number, x: number): number {
+  const magnitude = Math.abs(x);
+  return parity(n, x) * (magnitude <= 1 ? Math.cos(n * Math.acos(magnitude)) : Math.cosh(n * Math.acosh(magnitude)));
+}
+
+/** Uₙ(x) = sin (n + 1)θ / sin θ at x = cos θ (DLMF 18.5.2), and e^(nt)·(1 − e^(−2(n+1)t))/(1 − e^(−2t)) at |x| = cosh t,
+ *  the sinh ratio written so that its numerator does not overflow before the quotient. */
+function chebyshevUClosed(n: number, x: number): number {
+  const magnitude = Math.abs(x);
+  if (magnitude === 1) return parity(n, x) * (n + 1);
+  if (magnitude < 1) {
+    const theta = Math.acos(magnitude);
+    return (parity(n, x) * Math.sin((n + 1) * theta)) / Math.sin(theta);
+  }
+  const t = Math.acosh(magnitude);
+  return parity(n, x) * Math.exp(n * t) * (Math.expm1(-2 * (n + 1) * t) / Math.expm1(-2 * t));
+}
+
+/** The Chebyshev polynomial of the first kind Tₙ(x): Tₖ₊₁ = 2xTₖ − Tₖ₋₁, or its closed form for a high degree. */
+export const chebyshevT = (n: number, x: number): number =>
+  isClosedFormDegree(n) ? chebyshevTClosed(n, x) : byRecurrence(n, x, (_, current, previous) => productOfThree(2, x, current) - previous);
+
+/** The Chebyshev polynomial of the second kind Uₙ(x): Uₖ₊₁ = 2xUₖ − Uₖ₋₁, U₁ = 2x, or its closed form for a high degree. */
+export const chebyshevU = (n: number, x: number): number =>
+  isClosedFormDegree(n) ? chebyshevUClosed(n, x) : byRecurrence(n, 2 * x, (_, current, previous) => productOfThree(2, x, current) - previous);
 
 /** The Gegenbauer polynomial Cₙ^(α)(x), α > −1/2: (k + 1)Cₖ₊₁ = 2(k + α)xCₖ − (k − 1 + 2α)Cₖ₋₁, k − 1 taken
  *  first so that a small α is not lost at k = 1. */

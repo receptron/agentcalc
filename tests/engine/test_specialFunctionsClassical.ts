@@ -261,7 +261,7 @@ describe("the classical special functions where a step nears the end of a double
     assert.equal(recurrenceStep(2, 3, 1), 5);
   });
 
-  it("stops Lentz's fraction once its factors are 1 to rounding, so Ci far out keeps its digits", () => {
+  it("answers Ci far out to its digits, from the auxiliary functions' asymptotic series past 1E8 and Lentz's fraction below", () => {
     const ci = formulaValue('=SICI(6E16, "Ci")');
     assert.ok(near(ci, 1.324163741755345e-17, 1e-14), String(ci));
     const farCi = formulaValue('=SICI(1.5146E+308, "Ci")');
@@ -269,6 +269,15 @@ describe("the classical special functions where a step nears the end of a double
     const [below, above] = [sici(99999999), sici(1e8)];
     assert.ok(Math.abs(below.cosine - 8.091447258041267e-9) <= 1e-14 * 8.1e-9, String(below.cosine));
     assert.ok(Math.abs(above.sine - 1.5707963304287473) <= 1e-15, String(above.sine));
+  });
+
+  it("takes Chebyshev polynomials of a high degree from their closed forms, which hold their digits near |x| = 1", () => {
+    assert.ok(near(chebyshevT(1000000, 1.00000000000001), 1.0100086583447923, 1e-14));
+    assert.ok(near(chebyshevU(1000000, 1.00000000000001), 1003335.0086734225, 1e-14));
+    assert.ok(near(chebyshevT(999, 0.999999999), 0.9990021650180049, 1e-11));
+    assert.ok(near(chebyshevT(1000, 0.999999999), 0.9990001666836619, 1e-14));
+    assert.equal(chebyshevU(1001, -1), -1002);
+    assert.equal(chebyshevT(1000, Number.NaN), Number.NaN);
   });
 
   it("puts an odd symmetric rule's middle node at exactly 0", () => {
