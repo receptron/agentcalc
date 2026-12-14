@@ -15,13 +15,13 @@ import { integrateFunction, type Quadrature, type Sample } from "./lambda-quadra
 import { tableCallee } from "./let-lambda";
 import { derivativeAt, type DerivativeOrder } from "./richardson-math";
 import { isLeftOut, numberArg, numberCellsArg, optionalNumberArg, type Read } from "./table-args";
+import { infiniteWord } from "./infinite-words";
 import { wordArg } from "./wordArg";
 
 // quad's default epsabs and epsrel, √ε rounded as scipy writes it.
 const QUAD_TOLERANCE = 1.49e-8;
 // A limit this large or larger stands for infinity, as 1E+308 is the largest a cell can be written.
 const INFINITE_LIMIT = 1e308;
-const INFINITE_WORDS: Readonly<Record<string, number>> = { inf: Infinity, "+inf": Infinity, "-inf": -Infinity };
 const [LOWER_INDEX, UPPER_INDEX, TOLERANCE_INDEX, PART_INDEX] = [1, 2, 3, 4];
 const ORDER_INDEX = 2;
 const [INNER_LOWER_INDEX, INNER_UPPER_INDEX, DOUBLE_TOLERANCE_INDEX, DOUBLE_PART_INDEX] = [3, 4, 5, 6];
@@ -45,7 +45,7 @@ const asLimit = (limit: number): number => (Math.abs(limit) >= INFINITE_LIMIT ? 
 /** A limit: a number, ±infinity from ±1E+308 on, or the text "inf" / "-inf" in any case. */
 function limitArg(args: string[], context: FunctionContext, index: number): Read<number> {
   const value = context.evaluateFormula(requiredArg(context, args, index));
-  const word = typeof value === "string" ? INFINITE_WORDS[value.trim().toLowerCase()] : undefined;
+  const word = typeof value === "string" ? infiniteWord(value) : undefined;
   if (word !== undefined) return word;
   const limit = isSpreadsheetErrorValue(value) ? value : toScalarNumber(value, context);
   return isSpreadsheetErrorValue(limit) ? limit : asLimit(limit);

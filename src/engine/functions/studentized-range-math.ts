@@ -22,6 +22,9 @@ const STIRLING_FROM = 10;
 const LN_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
 const SCALE_SPREADS = [-8, -4, -2, 0, 2, 4, 8, 16, 40];
 const SMALL_SCALE_SHARES = [0.125, 0.25, 0.5, 0.75];
+/** Multiples of the point where s's density meets the range's tail: for a large q and few degrees of
+ *  freedom the mass spreads over several of them, which one wide interval's nodes would step over. */
+const PRODUCT_MULTIPLES = [0.5, 1, 2, 4, 8, 16, 32];
 const SMALL_SQUARE = 0.5;
 
 /** Σ_{j<m} a^j c^(m−1−j) with a = b + c, so that a^m − c^m = b times it, without the cancellation
@@ -58,6 +61,8 @@ const sortedBreaks = (points: number[], low: number, high: number): number[] =>
 /** P(range of k standard normals > w). */
 export function rangeUpperTail(w: number, k: number): number {
   if (w <= 0) return 1;
+  // A range past the largest number is never exceeded; integrating out to it would give NaN.
+  if (w === Number.POSITIVE_INFINITY) return 0;
   const peak = w / 2;
   const breaks = sortedBreaks(
     [-NORMAL_REACH / 2, 0, NORMAL_REACH / 2, peak - NORMAL_REACH / 2, peak, peak + NORMAL_REACH / 2],
@@ -84,26 +89,35 @@ function scaleDensity(s: number, df: number): number {
   return Math.exp(Math.LN2 + stirlingRest(h) + h * logShape(s) - Math.log(s));
 }
 
-/** Where s's density and the range's tail at q·s meet: around s's mode, and toward 0 for a large q. */
-function scaleBreaks(q: number, df: number): number[] {
+/** Where s's density and the range's tail at q·s meet, given q/√2: around s's mode, and toward 0 for a large q. */
+function scaleBreaks(halfRange: number, df: number): number[] {
   const mode = Math.sqrt(Math.max(0, df - 1) / df);
   const spread = 1 / Math.sqrt(2 * df);
-  const product = Math.sqrt(Math.max(0.5, df - 1) / (df + (q * q) / 2));
+  const product = Math.sqrt(Math.max(0.5, df - 1)) / Math.hypot(Math.sqrt(df), halfRange);
   const points = [
     ...SCALE_SPREADS.map((count) => mode + count * spread),
     ...SMALL_SCALE_SHARES.map((share) => share * mode),
-    product / 2,
-    product,
-    2 * product,
+    ...PRODUCT_MULTIPLES.map((multiple) => multiple * product),
   ];
   return sortedBreaks(points, 0, mode + (SCALE_SPREADS.at(-1) ?? 0) * spread);
+}
+
+/** ∫ s's density × the range's tail at rangeAt(s), over the breaks for q/√2 = halfRange. */
+function tailOver(rangeAt: (s: number) => number, halfRange: number, k: number, df: number): number {
+  const tail = integrate((s) => scaleDensity(s, df) * rangeUpperTail(rangeAt(s), k), scaleBreaks(halfRange, df), OUTER_RELATIVE_ERROR);
+  return Math.min(1, Math.max(0, tail));
 }
 
 /** P(Q > q) for the studentized range of k groups with ν degrees of freedom. */
 export function studentizedRangeUpper(q: number, k: number, df: number): number {
   if (q <= 0) return 1;
-  const tail = integrate((s) => scaleDensity(s, df) * rangeUpperTail(q * s, k), scaleBreaks(q, df), OUTER_RELATIVE_ERROR);
-  return Math.min(1, Math.max(0, tail));
+  return tailOver((s) => q * s, q / Math.SQRT2, k, df);
+}
+
+/** P(Q > √2·t), never forming √2·t, which passes the largest number for a t that does not. */
+export function studentizedRangeUpperAtRootTwo(t: number, k: number, df: number): number {
+  if (t <= 0) return 1;
+  return tailOver((s) => Math.SQRT2 * (t * s), t, k, df);
 }
 
 interface Point {

@@ -67,8 +67,8 @@ function reflectRows(m: Matrix, { v, tau }: Reflector, first: number, fromCol: n
   });
 }
 
-/** numpy.linalg.qr(A): R from the reflectors of each column in turn, Q = H₁·H₂·…·H_k applied to I's first k columns. */
-export function qrFactorization(matrix: Matrix): Qr {
+/** R from the reflectors of each column, then H₁·H₂·…·H_k applied to the requested columns of I. */
+function qrColumns(matrix: Matrix, complement: boolean): Qr {
   const rows = matrix.length;
   const k = Math.min(rows, matrix[0]?.length ?? 0);
   const r = matrix.map((row) => [...row]);
@@ -78,9 +78,21 @@ export function qrFactorization(matrix: Matrix): Qr {
     r.slice(j).forEach((row, i) => (row[j] = i === 0 ? reflector.beta : 0));
     return reflector;
   });
-  const q = identity(rows).map((row) => row.slice(0, k));
+  const start = complement ? k : 0;
+  const length = complement ? rows - k : k;
+  const q = matrix.map((_, i) => Array.from({ length }, (_cell, j) => (i === start + j ? 1 : 0)));
   reflectors.toReversed().forEach((reflector, offset) => reflectRows(q, reflector, k - 1 - offset, 0));
   return { q, r: r.slice(0, k) };
+}
+
+/** Reduced QR as numpy.linalg.qr(A), with the first min(rows, columns) columns of Q. */
+export function qrFactorization(matrix: Matrix): Qr {
+  return qrColumns(matrix, false);
+}
+
+/** The remaining columns of Q, spanning the orthogonal complement of independent input columns. */
+export function orthogonalComplement(matrix: Matrix): Matrix {
+  return qrColumns(matrix, true).q;
 }
 
 /** The row at or below `k` whose entry in column k has the largest magnitude, the first of ties (idamax). */

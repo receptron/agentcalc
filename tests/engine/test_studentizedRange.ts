@@ -72,6 +72,7 @@ describe("the range of two normal values", () => {
   it("is certain to exceed 0 or less", () => {
     assert.equal(rangeUpperTail(0, 3), 1);
     assert.equal(rangeUpperTail(-1, 3), 1);
+    assert.equal(rangeUpperTail(Number.POSITIVE_INFINITY, 3), 0);
   });
 });
 
@@ -80,6 +81,17 @@ describe("the studentized range", () => {
     ([1, 2] as const).forEach((df) =>
       [0.5, 2, 6, 30, 200].forEach((q) => assert.ok(isClose(studentizedRangeUpper(q, 2, df), 2 * studentTail(q / Math.SQRT2, df), 1e-9), `${q} ${df}`)),
     );
+  });
+
+  it("keeps the whole tail of a large q over few degrees of freedom, where its mass lies within a few 1/q of 0", () => {
+    // Student's upper tails at 1 and 2 degrees of freedom, written without the cancellation of 0.5 − F(t).
+    // At 2 degrees of freedom the tail is about 1/T², so past T near 1e154 it is no longer a normal number.
+    const FAR_CASES: readonly [number, 1 | 2][] = [1e3, 1e4, 1e6, 1e160, 1e300, 1e307]
+      .map((t): [number, 1 | 2] => [t, 1])
+      .concat([1e3, 1e4, 1e6, 1e100].map((t): [number, 1 | 2] => [t, 2]));
+    const farTail = (t: number, df: 1 | 2): number =>
+      df === 1 ? Math.atan(1 / t) / Math.PI : 1 / (Math.hypot(Math.SQRT2, t) * (Math.hypot(Math.SQRT2, t) + t));
+    FAR_CASES.forEach(([t, df]) => assert.ok(isClose(studentizedRangeUpper(Math.SQRT2 * t, 2, df), 2 * farTail(t, df), 1e-12), `${t} ${df}`));
   });
 
   it("answers an mpmath evaluation of the double integral, where scipy is off in the tenth digit", () => {

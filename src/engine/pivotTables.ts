@@ -11,6 +11,7 @@ import { isOnExcelGrid } from "./excelGrid";
 import { readPivotFilters } from "./pivotFilters";
 import { DATE_GROUPS, PIVOT_FUNCTIONS, SHOW_VALUES_AS, type DateGroup, type PivotFunction, type PivotTable, type ShowValuesAs } from "./pivotSpec";
 import { isDateGroup, isShowValuesAs } from "./pivotOptions";
+import { readPivotBases } from "./pivotBases";
 
 const DEFAULT_FUNCTION: PivotFunction = "SUM";
 
@@ -114,10 +115,12 @@ function pivotOf(raw: unknown): PivotTable | string {
   if (columns === null) return '"columns" must be a list of field names';
   const values = valuesOf(raw["values"]);
   if (typeof values === "string") return values;
+  const bases = readPivotBases(raw["values"], values.showAs, [...rows.names, ...columns.names]);
+  if (typeof bases === "string") return bases;
   const filters = readPivotFilters(raw["filters"], [...rows.names, ...columns.names]);
   if (typeof filters === "string") return filters;
   const groups = { ...(isGrouped(rows.groups) ? { rowGroups: rows.groups } : {}), ...(isGrouped(columns.groups) ? { columnGroups: columns.groups } : {}) };
-  return { ...placement, rows: rows.names, columns: columns.names, ...values, filters, ...groups };
+  return { ...placement, rows: rows.names, columns: columns.names, ...values, ...bases, filters, ...groups };
 }
 
 /** The pivots `raw` holds, and a sentence for each entry left out (`pivot 2: …`). */
