@@ -294,6 +294,11 @@ describe("NSUM where a power law sits beside a larger geometric part", () => {
     assert.equal(errorOf("=NSUM(LAMBDA(k, k^18*(-0.573)^k), 1)"), "#NUM!");
     assert.equal(errorOf("=NSUM(LAMBDA(k, SIN(k)), 0)"), "#NUM!");
   });
+
+  it("sums a geometric series whose transform lands a rounding short of its exact remainder", () => {
+    const ratio = 0.752258576033637;
+    assert.ok(isNear(formulaValue(`=NSUM(LAMBDA(k, ${String(ratio)}^k), 0)`), 1 / (1 - ratio), 1e-12));
+  });
 });
 
 describe("NSUM and NPRODUCT where the terms end or the last index rounds", () => {

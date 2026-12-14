@@ -175,6 +175,9 @@ const endsInZeros = (terms: readonly number[]): boolean => largest(terms, TERMS_
 const RISING_RATIOS = 8;
 // How far below the remainder bound an estimate may fall: the bound is from rounded ratios.
 const FLOOR_MARGIN = 1e-6;
+// How far, of the estimate, an estimate may miss the remainder floor: a transform's own error (3E-14 of Σ 0.75^k,
+// whose floor is its exact remainder); 1E-10 let divergent 1/k + c·q^k with a large c through.
+const FLOOR_TOLERANCE = 1e-12;
 
 /** The least the unread terms can add, in size, when the last RISING_RATIOS term ratios ρ never fall (log-convex
  *  terms, as a power of k or a power law beside a geometric term): later ratios are at least the last ρ, so
@@ -200,7 +203,7 @@ function remainderFloor(tail: readonly number[]): number {
 function onTheTailsSide(estimate: number, terms: readonly number[], sums: readonly number[]): boolean {
   const tail = terms.slice(TERMS_READ - QUARTER);
   const last = sums.at(-1) ?? 0;
-  const slack = ROUNDING_SLACK * Math.abs(last);
+  const slack = Math.max(ROUNDING_SLACK * Math.abs(last), FLOOR_TOLERANCE * Math.abs(estimate));
   if (tail.every((value) => value >= 0)) return estimate >= last + remainderFloor(tail) - slack;
   if (tail.every((value) => value <= 0)) return estimate <= last - remainderFloor(tail) + slack;
   return tail.every((value, i) => i === 0 || Math.sign(value) === -Math.sign(tail[i - 1] ?? 0));
