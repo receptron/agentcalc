@@ -13,7 +13,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { forTrials } from "./seededRandom.ts";
 import { aggregateRaters, fleissKappa, kendallW, KRIPPENDORFF_LEVELS, krippendorffAlpha } from "../../src/engine/functions/rater-agreement-math.ts";
 import { countRows, labelRows, unitRatings } from "../../src/engine/functions/rating-table-math.ts";
-import { cronbachAlpha, ICC_TYPES, iccCoefficients, meanSquares } from "../../src/engine/functions/reliability-math.ts";
+import { cronbachAlpha, ICC_TYPES, iccCoefficients, meanSquares, type IccType, type MeanSquares } from "../../src/engine/functions/reliability-math.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
@@ -356,6 +356,21 @@ const TRIALS = 30;
 // Shifting every rating by a constant changes only the rounding of the sums.
 const SHIFT_TOLERANCE = 1e-9;
 const RATER_SHIFT = 3;
+// The mean squares of a shifted table agree with the table's to about this, relative to each.
+const MEAN_SQUARE_ROUNDING = 1e-13;
+const MEAN_SQUARE_NAMES: readonly ("msb" | "msj" | "mse" | "msw")[] = ["msb", "msj", "mse", "msw"];
+
+/** How far each ICC can move when every mean square moves by MEAN_SQUARE_ROUNDING of itself: where a coefficient's
+ *  denominator nearly cancels (ICC(A,k) of −2246), that is far past SHIFT_TOLERANCE though nothing is wrong. */
+function iccRoundingReach(squares: MeanSquares): (type: IccType) => number {
+  const base = iccCoefficients(squares);
+  const nudged = MEAN_SQUARE_NAMES.map((name) => iccCoefficients({ ...squares, [name]: squares[name] * (1 + MEAN_SQUARE_ROUNDING) }));
+  return (type) => nudged.reduce((reach, each) => reach + Math.abs(each[type] - base[type]), 0);
+}
+
+/** Whether a shifted table's ICC agrees with the table's: within SHIFT_TOLERANCE, or the reach of rounding. */
+const shiftAgrees = (before: number, after: number, reach: number): boolean =>
+  Math.abs(before - after) < Math.max(SHIFT_TOLERANCE, reach) || Number.isNaN(before);
 
 describe(`generated properties (RELIABILITY_SEED=${SEED})`, () => {
   it("Cronbach's alpha and every ICC do not change when the whole table is shifted, and ICC3 and ICC3k (consistency) do not change when each rater is shifted apart", () => {
@@ -367,12 +382,13 @@ describe(`generated properties (RELIABILITY_SEED=${SEED})`, () => {
       const alphaShifted = cronbachAlpha(shifted, 0.95);
       if (isSpreadsheetErrorValue(alpha) || isSpreadsheetErrorValue(alphaShifted)) return;
       assert.ok(Math.abs(alpha.alpha - alphaShifted.alpha) < SHIFT_TOLERANCE);
-      const icc = iccCoefficients(meanSquares(rows));
+      const squares = meanSquares(rows);
+      const [icc, reach] = [iccCoefficients(squares), iccRoundingReach(squares)];
       const iccShifted = iccCoefficients(meanSquares(shifted));
-      ICC_TYPES.forEach((type) => assert.ok(Math.abs(icc[type] - iccShifted[type]) < SHIFT_TOLERANCE || Number.isNaN(icc[type]), type));
+      ICC_TYPES.forEach((type) => assert.ok(shiftAgrees(icc[type], iccShifted[type], reach(type)), `${type}: ${icc[type]} vs ${iccShifted[type]}`));
       const raterShifted = iccCoefficients(meanSquares(rows.map((row) => row.map((value, rater) => value + rater * RATER_SHIFT))));
       ICC_TYPES.filter((type) => type.startsWith("icc3")).forEach((type) =>
-        assert.ok(Math.abs(icc[type] - raterShifted[type]) < SHIFT_TOLERANCE || Number.isNaN(icc[type]), type),
+        assert.ok(shiftAgrees(icc[type], raterShifted[type], reach(type)), `${type}: ${icc[type]} vs ${raterShifted[type]}`),
       );
     });
   });
