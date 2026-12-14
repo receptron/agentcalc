@@ -130,6 +130,8 @@ describe("NSUM, NPRODUCT and INVLAPLACE at their edges", () => {
     assert.equal(isSteppable(2 ** 53 - 1), true);
     assert.equal(isSteppable(2 ** 53 + 2), false);
     assert.equal(isSteppable(-Infinity), true);
+    assert.equal(isSteppable(Number.NaN), false);
+    assert.deepEqual(spilledBeside("=NSUM(LAMBDA(k, 0.5^ABS(k)), A1)", [[Number.NaN]]), [["#NUM!"]]);
   });
 
   it("makes a product with a factor of 0 zero, and keeps small, large and negative factors", () => {

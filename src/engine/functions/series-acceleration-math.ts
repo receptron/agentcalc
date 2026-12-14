@@ -214,7 +214,7 @@ export function twoSidedSum(term: Term): Read<number> {
 }
 
 /** Whether a finite end can be stepped by 1: past 2^53 an index plus 1 is the index itself. */
-export const isSteppable = (end: number): boolean => !Number.isFinite(end) || Math.abs(end) <= Number.MAX_SAFE_INTEGER;
+export const isSteppable = (end: number): boolean => Math.abs(end) === Infinity || Math.abs(end) <= Number.MAX_SAFE_INTEGER;
 
 /** How many of start, start + 1, … are at most end, counted on start + n itself so that a rounded
  *  end − start (4.1 − 1.1 is 2.9999999999999996) does not drop the last term. */

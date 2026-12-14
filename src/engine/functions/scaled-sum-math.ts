@@ -27,8 +27,8 @@ const SMALLEST_NORMAL = 2 ** -1022;
 /** Σ of the terms, added exactly (exact-sum-math.ts); where the exact partials pass the number range on the way, the
  *  terms the scaling by a power of two would keep normal are added scaled, their partials brought back, and
  *  the rest added to those, so a residual is kept however the groups cancel. Where a partial alone passes the
- *  range the sum is the scaled one rounded and brought back, the small terms only breaking a tie (their sign
- *  as the least subnormal): beside a sum that large they cannot move it further. */
+ *  range the sum is the scaled one rounded and brought back, the small terms counted by the sign of their
+ *  total only (as the least subnormal), which can misround where large terms near the split cancel against them. */
 export function overflowingSum(terms: readonly number[]): number {
   const plain = roundedSum(exactPartials(terms));
   if (Number.isFinite(plain)) return plain;
