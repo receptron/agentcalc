@@ -4,15 +4,15 @@
  * spectrogram-math.ts, wavelet-math.ts and coefficient-columns-math.ts.
  */
 
-import { fitsInSheet, MAX_TABLE_COLUMNS } from "../cellArray";
+import { MAX_TABLE_COLUMNS } from "../cellArray";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { coefficientColumns, paddedColumns } from "./coefficient-columns-math";
+import { coefficientColumns, coefficientGrid, seriesSpill } from "./coefficient-columns-math";
 import { segmentPlan, type PlanDefaults } from "./segment-plan-arg";
 import { spectrogram } from "./spectrogram-math";
 import { isLeftOut, optionalNumberArg, type Read } from "./table-args";
-import { alongSeries, seriesArg } from "./time-series";
+import { seriesArg } from "./time-series";
 import { DECOMPOSITION_LOW_PASS, WAVELET_NAMES, type WaveletName } from "./wavelet-filters";
 import { dwt, idwt, maxLevel, wavedec, waverec } from "./wavelet-math";
 import { wordArg } from "./wordArg";
@@ -37,9 +37,6 @@ function levelArg(args: string[], context: FunctionContext, count: number, name:
   return Number.isInteger(level) && level >= 0 && level + 1 <= MAX_TABLE_COLUMNS ? level : NUM_ERROR;
 }
 
-const finiteOrError = <T extends CellValue[][]>(rows: T): T | typeof NUM_ERROR =>
-  rows.every((row) => row.every((cell) => typeof cell !== "number" || Number.isFinite(cell))) ? rows : NUM_ERROR;
-
 const spectrogramHandler: FunctionHandler = (args, context) => {
   const series = seriesArg(args, context, 0);
   if (isSpreadsheetErrorValue(series)) return series;
@@ -53,7 +50,7 @@ const dwtHandler: FunctionHandler = (args, context) => {
   const name = waveletArg(args, context, 1);
   if (isSpreadsheetErrorValue(name)) return name;
   const { approximation, detail } = dwt(series.values, name);
-  return finiteOrError(approximation.map((value, at) => [value, detail[at] ?? 0]));
+  return coefficientGrid([approximation, detail]);
 };
 
 const idwtHandler: FunctionHandler = (args, context) => {
@@ -65,7 +62,7 @@ const idwtHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(name)) return name;
   const values = idwt({ approximation: approximation.values, detail: detail.values }, name);
   if (isSpreadsheetErrorValue(values)) return values;
-  return values.every(Number.isFinite) && fitsInSheet(values.length, 1) ? alongSeries(approximation, values) : NUM_ERROR;
+  return seriesSpill(values, approximation.isRow);
 };
 
 const wavedecHandler: FunctionHandler = (args, context) => {
@@ -76,8 +73,7 @@ const wavedecHandler: FunctionHandler = (args, context) => {
   const level = levelArg(args, context, series.values.length, name);
   if (isSpreadsheetErrorValue(level)) return level;
   const arrays = wavedec(series.values, name, level);
-  const rows = arrays.reduce((longest, array) => Math.max(longest, array.length), 0);
-  return fitsInSheet(rows, arrays.length) ? finiteOrError(paddedColumns(arrays)) : NUM_ERROR;
+  return coefficientGrid(arrays);
 };
 
 const waverecHandler: FunctionHandler = (args, context) => {
@@ -89,7 +85,7 @@ const waverecHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(name)) return name;
   const values = waverec(columns, name);
   if (isSpreadsheetErrorValue(values)) return values;
-  return values.every(Number.isFinite) && fitsInSheet(values.length, 1) ? values.map((value) => [value]) : NUM_ERROR;
+  return seriesSpill(values, false);
 };
 
 const WAVELET_WORDS = 'haar, db1 … db10, sym2 … sym10 or coif1 … coif5, mode "symmetric"';

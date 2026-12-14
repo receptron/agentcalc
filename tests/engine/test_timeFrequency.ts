@@ -4,8 +4,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
-import { MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.ts";
-import { coefficientColumns, paddedColumns } from "../../src/engine/functions/coefficient-columns-math.ts";
+import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.ts";
+import { coefficientColumns, coefficientGrid, paddedColumns, seriesSpill } from "../../src/engine/functions/coefficient-columns-math.ts";
 import { spectrogram } from "../../src/engine/functions/spectrogram-math.ts";
 import { WAVELET_NAMES } from "../../src/engine/functions/wavelet-filters.ts";
 import { dwt, idwt, maxLevel, wavedec, waveletFilters, waverec } from "../../src/engine/functions/wavelet-math.ts";
@@ -19,6 +19,11 @@ const TRIALS = 40;
 const CLOSE = 1e-9;
 const column = (values: readonly StoredCellValue[]): StoredCellValue[][] => values.map((value) => [value]);
 const series = (random: Random, length: number): number[] => Array.from({ length }, () => Math.round((random() * 20 - 10) * 1e4) / 1e4);
+// 16 columns of 65,536 rows fill the sheet exactly; a 17th column passes the width bound but not the cell bound.
+const SHEET_BOUND_COLUMNS = 16;
+// 16,128 points in 128-point segments a step apart: 16,001 segments, a grid of 66 by 16,002, too many cells.
+const CELL_BOUND_SERIES = 16128;
+const CELL_BOUND_SEGMENT = 128;
 const plan = (length: number, overlap: number, window: number[]): SegmentPlan => ({ length, overlap, window, detrend: "constant", fs: 1, scaling: "density" });
 
 function assertClose(actual: readonly number[], expected: readonly number[], what: string): void {
@@ -163,6 +168,67 @@ describe("coefficient columns", () => {
     assert.equal(coefficientColumns([["a"]]), VALUE_ERROR);
     assert.equal(coefficientColumns([[NA_ERROR]]), NA_ERROR);
     assert.deepEqual(coefficientColumns([]), []);
+  });
+});
+
+describe("spill bounds", () => {
+  const zeros = (length: number): number[] => Array.from({ length }, () => 0);
+  it("refuses a coefficient grid with more cells than a sheet, though its columns fit", () => {
+    const rows = MAX_TABLE_CELLS / SHEET_BOUND_COLUMNS;
+    assert.equal(coefficientGrid([...Array.from({ length: SHEET_BOUND_COLUMNS }, () => [0]), zeros(rows)]), NUM_ERROR);
+    assert.ok(Array.isArray(coefficientGrid([...Array.from({ length: SHEET_BOUND_COLUMNS - 1 }, () => [0]), zeros(rows)])));
+  });
+  it("refuses a DWT pair longer than half the sheet's cells", () => {
+    const half = MAX_TABLE_CELLS / 2;
+    assert.equal(coefficientGrid([zeros(half + 1), zeros(half + 1)]), NUM_ERROR);
+    assert.ok(Array.isArray(coefficientGrid([zeros(half), zeros(half)])));
+  });
+  it("bounds a row spill by the sheet's columns and a column spill by its cells", () => {
+    assert.equal(seriesSpill(zeros(MAX_TABLE_COLUMNS + 1), true), NUM_ERROR);
+    assert.deepEqual(seriesSpill(zeros(MAX_TABLE_COLUMNS), true), [zeros(MAX_TABLE_COLUMNS)]);
+    assert.deepEqual(seriesSpill(zeros(MAX_TABLE_COLUMNS + 1), false), column(zeros(MAX_TABLE_COLUMNS + 1)));
+    assert.equal(seriesSpill([1, Infinity], false), NUM_ERROR);
+  });
+  it("refuses a spectrogram with more cells than a sheet, though its columns fit", () => {
+    const values = zeros(CELL_BOUND_SERIES);
+    const segment = plan(CELL_BOUND_SEGMENT, CELL_BOUND_SEGMENT - 1, zeros(CELL_BOUND_SEGMENT));
+    assert.equal(spectrogram(values, segment), NUM_ERROR);
+  });
+});
+
+describe("SPECTROGRAM at the ends of the number line", () => {
+  const ones = (length: number, value: number): SegmentPlan => ({
+    ...plan(
+      length,
+      0,
+      Array.from({ length }, () => value),
+    ),
+  });
+  it("keeps a frequency whose bin·fs would overflow, as numpy's rfftfreq does", () => {
+    const grid = spectrogram([0, 0, 0, 0], { ...ones(4, 1), fs: 1e308, scaling: "spectrum" });
+    assert.ok(Array.isArray(grid));
+    assertClose(
+      grid.slice(1).map((row) => Number(row[0])),
+      [0, 2.5e307, 5e307],
+      "frequencies",
+    );
+  });
+  it("refuses a centre time past the largest number", () => {
+    assert.equal(
+      spectrogram(
+        Array.from({ length: 512 }, () => 0),
+        { ...ones(512, 1), fs: 1e-306 },
+      ),
+      NUM_ERROR,
+    );
+  });
+  it("scales before doubling, so a scale whose double overflows still answers 0 power", () => {
+    const grid = spectrogram([0, 0, 0], { ...ones(3, 0.3), fs: 4e-308 });
+    assert.ok(Array.isArray(grid));
+    assert.deepEqual(
+      grid.slice(1).map((row) => row[1]),
+      [0, 0],
+    );
   });
 });
 

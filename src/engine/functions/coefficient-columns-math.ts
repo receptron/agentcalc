@@ -6,13 +6,29 @@
 import { isEmptyCell } from "../cellEmpty";
 import { holdsNumber } from "../numericCoercion";
 import { toNumber } from "../registry";
-import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { fitsInSheet } from "../cellArray";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 
 /** Arrays side by side as columns, each padded with "" to the longest. */
 export function paddedColumns(arrays: readonly (readonly number[])[]): CellValue[][] {
   const rows = arrays.reduce((longest, array) => Math.max(longest, array.length), 0);
   return Array.from({ length: rows }, (_, row) => arrays.map((array) => array[row] ?? ""));
+}
+
+const allFinite = (arrays: readonly (readonly number[])[]): boolean => arrays.every((array) => array.every(Number.isFinite));
+
+/** paddedColumns, or #NUM! when the grid is larger than a sheet or holds a number past the largest. */
+export function coefficientGrid(arrays: readonly (readonly number[])[]): CellValue[][] | SpreadsheetError {
+  const rows = arrays.reduce((longest, array) => Math.max(longest, array.length), 0);
+  return fitsInSheet(rows, arrays.length) && allFinite(arrays) ? paddedColumns(arrays) : NUM_ERROR;
+}
+
+/** A series as one column, or one row when `isRow`; #NUM! past the sheet or past the largest number. */
+export function seriesSpill(values: readonly number[], isRow: boolean): CellValue[][] | SpreadsheetError {
+  const fits = isRow ? fitsInSheet(1, values.length) : fitsInSheet(values.length, 1);
+  if (!fits || !allFinite([values])) return NUM_ERROR;
+  return isRow ? [[...values]] : values.map((value) => [value]);
 }
 
 /** One column's numbers, the blanks below it dropped; #VALUE! for an empty column, a blank above a number,

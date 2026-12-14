@@ -40,10 +40,19 @@ export function segmentTransform(values: readonly number[], start: number, plan:
 
 /** The scale of each bin: density 1/(fs·Σw²), spectrum 1/(Σw)², doubled where the bin stands for its negative too. */
 export function binScale(plan: SegmentPlan, bin: number): number {
+  const scale = windowScale(plan);
+  return isEdgeBin(plan, bin) ? scale : 2 * scale;
+}
+
+/** The window's normalisation, before the one-sided doubling: 1/(fs·Σw²) for density, 1/(Σw)² for spectrum. */
+export function windowScale(plan: SegmentPlan): number {
   const sum = plan.window.reduce((total, value) => total + (plan.scaling === "density" ? value * value : value), 0);
-  const scale = plan.scaling === "density" ? 1 / (plan.fs * sum) : 1 / (sum * sum);
-  const isEdge = bin === 0 || (plan.length % 2 === 0 && bin * 2 === plan.length);
-  return isEdge ? scale : 2 * scale;
+  return plan.scaling === "density" ? 1 / (plan.fs * sum) : 1 / (sum * sum);
+}
+
+/** Whether a one-sided bin is DC or Nyquist, the two that are not doubled. */
+export function isEdgeBin(plan: SegmentPlan, bin: number): boolean {
+  return bin === 0 || (plan.length % 2 === 0 && bin * 2 === plan.length);
 }
 
 /** Adds conj(X)·Y of one segment into the running sums of the first `bins` bins. */
