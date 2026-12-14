@@ -363,13 +363,29 @@ describe("NMF's arguments", () => {
     assert.equal(answer[1]?.[0], "");
     assert.ok([0, 2, 3].every((row) => typeof answer[row]?.[0] === "number"));
   });
+});
 
+describe("NMF on degenerate tables", () => {
   it("answers an all-zero table with zero factors, and a rank-one table's second component as zeros", () => {
     assert.deepEqual(exactSpill("=NMF({0,0;0,0;0,0}, 2)", [], 3, 2), [
       [0, 0],
       [0, 0],
       [0, 0],
     ]);
+    assert.deepEqual(exactSpill('=NMF({0,0;0,0;0,0}, 2, "components")', [], 2, 2), [
+      [0, 0],
+      [0, 0],
+    ]);
+    expectClose(
+      exactSpill("=NMF({1,2;2,4;3,6}, 2)", [], 3, 2),
+      [
+        [0.7730551756939451, 0],
+        [1.5461103513878902, 0],
+        [2.3191655270818354, 0],
+      ],
+      REFERENCE_TOLERANCE,
+      "rank one weights",
+    );
     expectClose(
       exactSpill('=NMF({1,2;2,4;3,6}, 2, "components")', [], 2, 2),
       [
@@ -510,6 +526,7 @@ describe("NMF near the edges of double precision", () => {
 
   it("answers 1E-200 entries with zero factors, as scikit-learn's start floor of 1E-6 leaves them, and the table's own norm as the error", () => {
     assert.deepEqual(exactSpill('=NMF({1E-200,2E-200;3E-200,1E-200}, 1, "components")', [], 1, 2), [[0, 0]]);
+    assert.deepEqual(exactSpill("=NMF({1E-200,2E-200;3E-200,1E-200}, 1)", [], 2, 1), [[0], [0]]);
     const error = Number(firstCell('=NMF({1E-200,2E-200;3E-200,1E-200}, 1, "reconstruction_error")', []));
     assert.ok(Math.abs(error / (Math.sqrt(15) * 1e-200) - 1) <= PROPERTY_TOLERANCE, String(error));
   });
