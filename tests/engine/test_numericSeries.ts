@@ -11,7 +11,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { seededRandom } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { rangeIndex, termCount } from "../../src/engine/functions/decimal-range-math.ts";
+import { indexRoundsOff, rangeIndex, termCount } from "../../src/engine/functions/decimal-range-math.ts";
 import { infiniteSum, isSteppable } from "../../src/engine/functions/series-acceleration-math.ts";
 import { infiniteProduct, logMagnitude } from "../../src/engine/functions/infinite-product-math.ts";
 import { inverseLaplace, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
@@ -132,6 +132,9 @@ describe("NSUM, NPRODUCT and INVLAPLACE at their edges", () => {
     assert.equal(termCount(2 ** 51 - 0.5, 2 ** 51 + 2), 3);
     assert.equal(termCount(5e-324, 1), 1);
     assert.deepEqual([rangeIndex(0.14)(1), rangeIndex(-9.7)(10), rangeIndex(5)(3), rangeIndex(2 ** -51)(1)], [1.14, 0.3, 8, 1 + 2 ** -51]);
+    const offBy20Bits = (start: number, steps: number): boolean => indexRoundsOff(start, steps, 20);
+    assert.deepEqual([offBy20Bits(0.14, 1), offBy20Bits(-9.7, 10), offBy20Bits(8589934591.2, 1)], [false, false, false]);
+    assert.deepEqual([offBy20Bits(2 ** 35 + 0.2, 0), offBy20Bits(2 ** 34 + 0.2, 2 ** 34), offBy20Bits(2 ** 49 + 0.25, 0)], [true, true, true]);
   });
 
   it("sums a range whose partial sums pass the number range, and a series whose terms underflow", () => {
@@ -307,6 +310,9 @@ describe("NSUM and NPRODUCT where the terms end or the last index rounds", () =>
     assert.equal(formulaValue("=NSUM(LAMBDA(k, 1/(1-k)), 0, 1-2^-51)"), 1);
     assert.ok(isNear(formulaValue("=NSUM(LAMBDA(k, SQRT(1.14-k)), 0.14, 1.14)"), 1, SERIES_TOLERANCE));
     assert.equal(Math.abs(Number(formulaValue("=NPRODUCT(LAMBDA(k, k-1.14), 0.14, 1.14)"))), 0);
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, 1), 8589934591.2, 8589934592.2)"), 2);
+    assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, 2), 8589934591.2, 8589934592.2)"), 4);
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, 0), 8589934591.2)"), 0);
   });
 });
 

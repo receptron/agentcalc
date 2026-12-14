@@ -10,8 +10,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { inverseLaplace } from "./gaver-stehfest-math";
 import { functionArg, limitArg } from "./lambda-calculus";
 import { finiteProduct, infiniteProduct, twoSidedProduct } from "./infinite-product-math";
-import { twoSum } from "./exact-sum-math";
-import { termCount } from "./decimal-range-math";
+import { indexRoundsOff, rangeIndex, termCount } from "./decimal-range-math";
 import { finiteSum, infiniteSum, isSteppable, TERMS_READ, twoSidedSum, type Term } from "./series-acceleration-math";
 import { isLeftOut, numberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
@@ -27,15 +26,14 @@ interface SeriesRule {
 const SUM: SeriesRule = { infinite: infiniteSum, finite: finiteSum, twoSided: twoSidedSum };
 const PRODUCT: SeriesRule = { infinite: infiniteProduct, finite: finiteProduct, twoSided: twoSidedProduct };
 
-// How far an index may round from anchor + k: a decimal start such as 0.1 rounds a little at every step, but
-// a fractional start near 2^52 rounds by a quarter or a half, which would add or drop a term.
-const INDEX_ROUNDING = 2 ** -20;
+// How far, as a power of 2, an index may round from its decimal: a decimal start such as 0.1 rounds a little at
+// every step, but a fractional start near 2^52 rounds by a quarter or a half, which would add or drop a term.
+const INDEX_ROUNDING_BITS = 20;
 
-/** Whether the indices anchor, anchor ± 1, … anchor + steps each lie within INDEX_ROUNDING of their value and
- *  within 2^53: the last one does (its TwoSum error), and the ones between are no larger, so they round less. */
+/** Whether the indices anchor, anchor ± 1, … anchor + steps (read as decimals, as rangeIndex reads them) each lie
+ *  within 2^−INDEX_ROUNDING_BITS of their decimal and within 2^53. */
 function stepsExactly(anchor: number, steps: number): boolean {
-  const [last, error] = twoSum(anchor, steps);
-  return Math.abs(error) < INDEX_ROUNDING && isSteppable(last);
+  return !indexRoundsOff(anchor, steps, INDEX_ROUNDING_BITS) && isSteppable(rangeIndex(anchor)(steps));
 }
 
 /** The series over start … end, either end possibly infinite; a range from +∞ or to −∞, or one whose indices

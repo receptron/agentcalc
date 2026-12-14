@@ -39,3 +39,34 @@ export function rangeIndex(start: number): (step: number) => number {
   const unit = TEN ** BigInt(places);
   return (step) => Number(`${String(units + BigInt(step) * unit)}e-${String(places)}`);
 }
+
+const MANTISSA_BITS = 52;
+const TWO = 2n;
+
+/** value as an exact fraction numerator / 2^shift (value a finite double of size at least 1). */
+function binaryFraction(value: number): { numerator: bigint; shift: number } {
+  const guess = Math.max(0, MANTISSA_BITS - Math.floor(Math.log2(Math.abs(value))));
+  // log2 may round up just below a power of 2, leaving one binary place uncounted.
+  const shift = Number.isInteger(value * 2 ** guess) ? guess : guess + 1;
+  return { numerator: BigInt(value * 2 ** shift), shift };
+}
+
+/** Whether the double nearest a decimal differs from it by 2^−bits or more (bits at most 52, so never below 1). */
+function roundsBy(decimal: Decimal, bits: number): boolean {
+  const value = Number(`${String(decimal.units)}e-${String(decimal.places)}`);
+  if (Math.abs(value) < 1) return false;
+  const { numerator, shift } = binaryFraction(value);
+  const tens = TEN ** BigInt(decimal.places);
+  const difference = decimal.units * TWO ** BigInt(shift) - numerator * tens;
+  const size = difference < 0n ? -difference : difference;
+  return size * TWO ** BigInt(bits) >= tens * TWO ** BigInt(shift);
+}
+
+/** Whether start + steps, as a decimal, or start itself is a double 2^−bits or more from its decimal. The indices
+ *  between need no check: each is nearer 0 than one of the two, where the doubles' grid is finer and contains
+ *  the coarser one, so its rounding is no larger. */
+export function indexRoundsOff(start: number, steps: number, bits: number): boolean {
+  const first = shortestDecimal(start);
+  const last = { units: first.units + BigInt(steps) * TEN ** BigInt(first.places), places: first.places };
+  return roundsBy(first, bits) || roundsBy(last, bits);
+}
