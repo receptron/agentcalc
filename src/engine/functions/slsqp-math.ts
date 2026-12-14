@@ -11,7 +11,7 @@ import { identity, type Matrix } from "./matrix-math";
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
-import { differenceError, differencedJacobian } from "./vector-difference-math";
+import { DIFFERENCE_STEP, differenceError, differencedJacobian } from "./vector-difference-math";
 
 const MAX_ITERATIONS = 200;
 // Converged once the step is this share of max(1, ‖x‖∞). The step's first-order change in f is no test: it can cancel
@@ -36,6 +36,9 @@ const PENALTY_MARGIN = 2;
 const HALVINGS = 40;
 const HALF = 0.5;
 const SHARES = Array.from({ length: HALVINGS }, (_, halvings) => HALF ** halvings);
+// The halvings from here down move x by so little that what they see is f's rounding.
+const NOISE_HALVINGS = 30;
+const NOISE_SHARE = HALF ** NOISE_HALVINGS;
 // Powell's damping: the curvature sᵀy kept at least this share of sᵀBs, by mixing in this share of B·s.
 const DAMPING_SHARE = 0.2;
 const DAMPING_MIX = 0.8;
@@ -181,6 +184,7 @@ interface Missed {
   slope: number;
   change: number;
   shortest: number;
+  noise: number;
 }
 
 const isMissed = (outcome: unknown): outcome is Missed => typeof outcome === "object" && outcome !== null && "slope" in outcome && "change" in outcome;
@@ -190,7 +194,8 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
   const { at } = state;
   const start = at.value + penalty(at.values, penalties);
   const slope = Math.min(dot(at.gradient, step.d) - (1 - step.relaxation) * penalty(at.values, penalties), 0);
-  const missed = { slope, change: NaN, shortest: NaN };
+  const missed = { slope, change: NaN, shortest: NaN, noise: 0 };
+  const near = DIFFERENCE_STEP * Math.max(1, largest(at.x));
   for (const share of SHARES) {
     if (!affordsTrial(search)) return { ...missed, shortest: NaN };
     const x = clipped(
@@ -202,6 +207,9 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
     const penalised = value + penalty(values, penalties);
     if (share === 1) missed.change = penalised - start;
     missed.shortest = penalised - start;
+    // Within the difference step and this far down the halvings, f's true change is far below its rounding: what is
+    // seen is f's noise, which cancelling terms inside f can make much larger than a unit of |f|.
+    if (share <= NOISE_SHARE && share * largest(step.d) <= near) missed.noise = Math.max(missed.noise, Math.abs(penalised - start));
     // Strictly lower: a flat penalty at a step's rounding is no progress, and accepting it would repeat the step.
     if (penalised < start + ARMIJO * share * slope) return { x, value, values };
   }
@@ -212,8 +220,7 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
  *  where the penalty no longer changes beyond it (else they never came near x), and the quadratic through the slope
  *  and the whole step's change, t·slope + k·t², falls at most slope²/(4k). No curvature (k ≤ 0) means the slope is not
  *  to be trusted, and is no such proof. */
-function unmeasurable(missed: Missed, value: number): boolean {
-  const resolution = ROUNDING_RESOLUTION * Math.max(1, Math.abs(value));
+function unmeasurable(missed: Missed, resolution: number): boolean {
   const curvature = missed.change - missed.slope;
   if (!(Math.abs(missed.shortest) <= resolution && Number.isFinite(curvature) && curvature > 0)) return false;
   return missed.slope ** 2 / (4 * curvature) <= resolution;
@@ -282,15 +289,19 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
 
 /** With B the identity, d is the gradient projected onto what the rows allow; no longer than the gradient's own
  *  rounding error, it is that error, and x is stationary as far as differences can tell. */
-const withinDifferenceError = (at: Iterate, step: Step): boolean =>
-  norm(step.d) <= DIFFERENCE_ERROR_MARGIN * norm(differenceError(at.x, at.gradient, at.value));
+const withinDifferenceError = (at: Iterate, step: Step, resolution: number): boolean =>
+  norm(step.d) <= DIFFERENCE_ERROR_MARGIN * norm(differenceError(at.x, at.gradient, resolution));
+
+/** f's rounding near x: the noise the failed search saw, or at least a few units of |f|. */
+const resolutionOf = (missed: Missed, value: number): number => Math.max(ROUNDING_RESOLUTION * Math.max(1, Math.abs(value)), missed.noise);
 
 /** No step lowers the penalty: a short enough step at a feasible point is converged, the learned B's step included
  *  (the identity's can overshoot a steep curvature), and so is an identity step along which the measured curvature
  *  leaves no decrease f's rounding would show; else start B afresh once, and after that restore an infeasible point. */
 function stalled(search: Search, state: State, step: Step, feasible: boolean, missed: Missed): Outcome {
   const short = largest(step.d) <= STALLED_STEP_TOLERANCE * Math.max(1, largest(state.at.x));
-  if (feasible && (short || (state.fresh && (unmeasurable(missed, state.at.value) || withinDifferenceError(state.at, step))))) return { done: true };
+  const resolution = resolutionOf(missed, state.at.value);
+  if (feasible && (short || (state.fresh && (unmeasurable(missed, resolution) || withinDifferenceError(state.at, step, resolution))))) return { done: true };
   if (!state.fresh) return { next: { ...state, hessian: identity(state.at.x.length), fresh: true } };
   return feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
 }

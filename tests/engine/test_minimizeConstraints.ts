@@ -444,9 +444,10 @@ describe("cases the review once found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1000000*(INDEX(p,1)+INDEX(p,2)-1)+(INDEX(p,2)-1)^2),{0,1},,,,,,{1,1},1)", [0, 1], 0);
     const [steep = 0, flat = 0] = differenceError([1, 1], [1e6, 1], 0);
     assert.ok(steep > 1e5 * flat && flat > 0, JSON.stringify({ steep, flat }));
-    const [offset = 0] = differenceError([0], [0], 1e6);
-    const [unit = 0] = differenceError([0], [0], 0);
-    assert.ok(offset > unit && unit > 0, JSON.stringify({ offset, unit }));
+    const [noisy = 0] = differenceError([0], [0], 1e-9);
+    const [quiet = 0] = differenceError([0], [0], 1e-15);
+    assert.ok(noisy > 1e5 * quiet && quiet > 0, JSON.stringify({ noisy, quiet }));
+    assert.deepEqual(differenceError([0], [0], 0), [0]);
   });
 
   it("evaluates nothing on a budget too small to start", () => {
