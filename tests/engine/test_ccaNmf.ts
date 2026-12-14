@@ -137,6 +137,9 @@ const SMALL_COVARIANCE_CORRELATION = 0.19611613513818407;
 // Products of ±2^43 cancelling to 4, with more zero rows than 2^43·ε allows if every row counted as a rounding.
 const CANCELLING_POWER = 43;
 const ZERO_ROWS = 1021;
+// Four rows of ±2^40 products whose covariance survives only in the Y columns' difference, repeated.
+const REPEATED_POWER = 40;
+const REPEATS = 4096;
 const Y = "S!C1:D8";
 
 describe("CCA's arguments", () => {
@@ -235,6 +238,24 @@ describe("CCA's start where the covariance is near rounding", () => {
     assert.equal(typeof firstCell(formula(padded.length), padded), "number");
   });
 
+  it("keeps a covariance far below the products' magnitudes however many times the rows repeat", () => {
+    const large = 2 ** REPEATED_POWER;
+    const rows = [
+      [1, large + 1025, large - 1025],
+      [-1, large - 1025, large + 1025],
+      [1, -large - 1023, -large + 1023],
+      [-1, -large + 1023, -large - 1023],
+    ];
+    const repeated = [...Array.from({ length: REPEATS }, () => rows).flat(), [0, 0, 0]];
+    const formula = (height: number): string => `=CCA(S!A1:A${height}, S!B1:C${height}, 1, "correlations")`;
+    const once = firstCell(formula(rows.length), rows);
+    const many = firstCell(formula(repeated.length), repeated);
+    assert.equal(typeof once, "number");
+    assert.equal(typeof many, "number");
+  });
+});
+
+describe("CCA with no covariance at all", () => {
   it("answers #NUM! for blocks with no covariance whatever order rounding takes the rows in", () => {
     const x = [1, 1, -1, 1, -1, 1, -1, -1];
     const y = [1e20, 1, -1, -1e20, 1, -1, 0, 0];
