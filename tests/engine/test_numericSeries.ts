@@ -255,6 +255,8 @@ describe("NSUM and NPRODUCT summed exactly, refused where they cannot be trusted
 
   it("refuses terms that grow again within the last quarter, and takes a sum the last terms no longer move", () => {
     assert.equal(errorOf("=NSUM(LAMBDA(k, (k-47.5)^5*0.96^k), 0)"), "#NUM!");
+    assert.equal(errorOf("=NSUM(LAMBDA(k, (k-59.5)^9*0.95^k), 0)"), "#NUM!");
+    assert.ok(isNear(formulaValue("=NSUM(LAMBDA(k, 1E-295*0.5^k), 0)"), 2e-295, SERIES_TOLERANCE));
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2 - 0.3*0.84^k), 1)"), "#NUM!");
     assert.equal(formulaValue("=NSUM(LAMBDA(k, k*0.5^k), 0)"), 2);
     assert.equal(errorOf("=NSUM(LAMBDA(k, IF(MOD(k, 5) = 0, 1/k, 0)), 1)"), "#NUM!");
