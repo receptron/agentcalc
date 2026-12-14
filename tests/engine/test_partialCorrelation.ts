@@ -388,6 +388,20 @@ describe("PARTIAL.CORREL and CORREL.CI at the edges of their arguments", () => {
     assert.ok(isClose(tinyTwoSided[1], 1.2533141373155002e-20, INTERVAL_TOLERANCE) && tinyTwoSided[0] === -tinyTwoSided[1], String(tinyTwoSided));
   });
 
+  it("keeps a one-sided bound's digits at a confidence near one half", () => {
+    // tanh(√2·erfinv(2c − 1)) over four pairs, by mpmath 1.3.0 (50 digits), rounded to a double.
+    const references: readonly (readonly [confidence: number, bound: number])[] = [
+      [0.500000001, 2.5066282037387115e-9],
+      [0.49999, -2.506628274371014e-5],
+      [0.6, 0.24806240017628864],
+    ];
+    references.forEach(([confidence, bound]) => {
+      const [, upper] = fisherInterval(0, 4, confidence, "less");
+      const [lower] = fisherInterval(0, 4, confidence, "greater");
+      assert.ok(isClose(upper, bound, INTERVAL_TOLERANCE) && lower === -upper, `${confidence}: ${lower} ${upper}`);
+    });
+  });
+
   it("rounds a two-sided interval at a subnormal confidence once, to the nearest subnormal", () => {
     // tanh(√2·erfinv(c)/√5) by mpmath 1.3.0 (60 digits), rounded to the nearest multiple of the smallest subnormal.
     assert.deepEqual(fisherInterval(0, 8, Number.MIN_VALUE, "two-sided"), [-Number.MIN_VALUE, Number.MIN_VALUE]);

@@ -51,7 +51,7 @@ Neither is an Excel function.
   whenever r² is `isclose` to 1; the engine answers the tail itself there.
 - **Interval**: Fisher's z, tanh(atanh(r) ± z/√(m − 3)), the two-sided z √2·erfinv(confidence) up to one half (where (1 − confidence)/2 would round to ½; for a confidence so small that this is confidence·√(π/2) to the last bit, the reach is that one product over √(m − 3), so a subnormal confidence rounds once) and taken at (1 − confidence)/2 above it, which is exact
   where scipy's 0.5 + confidence/2 rounds (to 1, at the largest confidence below 1), and the one-sided z at
-  confidence itself (through its logarithm, so a subnormal confidence keeps its digits), where 1 − confidence would round to 1 for a tiny confidence, with m = n − k for PARTIAL.CORREL (as pingouin's
+  confidence itself (√2·erfinv(2·confidence − 1) between a quarter and three quarters, where 2·confidence − 1 is exact and log-Φ cannot resolve the quantile — the shared normalQuantile loss is agentcalc#127 — and through its logarithm elsewhere, so a subnormal confidence keeps its digits), where 1 − confidence would round to 1 for a tiny confidence, with m = n − k for PARTIAL.CORREL (as pingouin's
   `compute_esci(nx=n − k)`) and m = n for CORREL.CI; m ≤ 3 is (−1, 1), as scipy answers.
   PARTIAL.CORREL's interval is two-sided at pingouin's fixed level; for Spearman it is left blank, as the issue asks, until a
   reference is named for it. pingouin rounds its interval for display; the engine does not.
