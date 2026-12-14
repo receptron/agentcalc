@@ -49,10 +49,13 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     the search finds no lower penalty, B starts afresh once. A second failure ends the search: converged for a short
     step at a feasible point, restored toward the rows at an infeasible one. B learns nothing from a step no longer
     than the stopping test's, because y over it is difference noise, which the damping would turn into a huge entry.
-  - Feasibility is judged on each row's own miss, so a repeated row is no stricter; the L1 penalty still sums.
+  - Feasibility is judged on each row's own miss, so a repeated row is no stricter; the L1 penalty still sums. Each
+    miss a·x − b is summed exactly (`exactDot`). Rounded, large terms could cancel a miss, and exactly dependent rows
+    could disagree, which leaves no step. Rows that contradict by less than the tolerance may answer a point within
+    it or `#N/A`, because restoration's least squares sees repeated rows (a stated limit).
   - f's gradient is central differences, one-sided to second order at a bound (`vector-difference-math.ts`, the
     vector form of the quasi-Newton search's rule). Each sample is clamped into the box, and the formula uses the
-    offsets made.
+    offsets made. Where one side is outside f's domain, the difference is one-sided toward the other.
   - The stopping test: a feasible point and a step short beside x. The step's first-order change in f is no test,
     because it can cancel to 0 along a long step.
   - The budget is checked before every trial point, with room kept for the gradient there, so the search never runs

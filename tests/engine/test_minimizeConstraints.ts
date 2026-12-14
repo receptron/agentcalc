@@ -401,6 +401,23 @@ describe("cases the review once found", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.00001*SUMSQ(p)+INDEX(p,2)),{0.5,0},,,,{1,0;-1,0},{0;-1})"), ["#N/A"]);
   });
 
+  it("measures a row's miss exactly, so large terms neither cancel it nor make dependent rows disagree", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,1,1,1,1},1,1,,{18000000,18000000,1.000000003,-18000000,-18000000},1)"), ["#N/A"]);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{2,3},,,,,,{1,2;7,14},{1;7})", [0.2, 0.4], 0.2);
+  });
+
+  it("differences f one-sidedly where the other side is outside its domain", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,IF(p<0,NA(),(p-1)^2)),{0},,,,-1,0)", [1], 0);
+    const free = [{ lower: -Infinity, upper: Infinity }];
+    const rightOnly = (x: number[]): number[] => [(x[0] ?? 0) < 0 ? Infinity : (x[0] ?? 0) ** 2 + 3 * (x[0] ?? 0)];
+    const slope = differencedJacobian((x) => (Number.isFinite(rightOnly(x)[0]) ? rightOnly(x) : NUM_ERROR), [0], [0], free);
+    assert.ok(!isSpreadsheetErrorValue(slope) && Math.abs((slope[0]?.[0] ?? 0) - 3) < DIFFERENCE_TOLERANCE, String(slope));
+    assert.equal(
+      differencedJacobian(() => NUM_ERROR, [0], [0], free),
+      NUM_ERROR,
+    );
+  });
+
   it("stays within its evaluation budget, inside the line search too", () => {
     const budget = 7;
     const found = constrainedMinimum({

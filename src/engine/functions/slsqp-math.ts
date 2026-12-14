@@ -6,6 +6,7 @@
 
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { LinearRows, VariableBound } from "./linear-program-math";
+import { exactDot } from "./exact-residual-math";
 import { identity, type Matrix } from "./matrix-math";
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
@@ -86,7 +87,8 @@ interface State {
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, index) => total + value * (b[index] ?? 0), 0);
 const norm = (values: number[]): number => Math.sqrt(dot(values, values));
 const largest = (values: number[]): number => values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
-const rowValues = (rows: LinearRows, x: number[]): number[] => rows.coefficients.map((row, at) => dot(row, x) - (rows.rhs[at] ?? 0));
+// a·x − b accumulated exactly: rounded, large terms can cancel a miss, or make exactly dependent rows disagree.
+const rowValues = (rows: LinearRows, x: number[]): number[] => rows.coefficients.map((row, at) => exactDot([...row, rows.rhs[at] ?? 0], [...x, -1]));
 
 /** The constraint values at x, inequalities (≤ 0) and equalities (= 0). */
 const valuesAt = (problem: ConstrainedProblem, x: number[]): Values => ({

@@ -56,6 +56,16 @@ function oneSidedDifference(value: number[], near: Sample, far: Sample): Read<nu
   return nearValues.map((entry, row) => w0 * (value[row] ?? 0) + w1 * entry + w2 * (farValues[row] ?? 0));
 }
 
+/** The central difference; where only one side reads (the other outside f's domain), the one-sided difference
+ *  toward the side that does. */
+function centralOrOneSided(sample: (offset: number) => Sample, value: number[], central: number): Read<number[]> {
+  const [ahead, behind] = [sample(central), sample(-central)];
+  const reads = (side: Sample): boolean => !isSpreadsheetErrorValue(side.values);
+  if (reads(ahead) === reads(behind)) return centralDifference(ahead, behind, value.length);
+  const near = reads(ahead) ? ahead : behind;
+  return oneSidedDifference(value, near, sample(2 * near.offset));
+}
+
 /** f's partials along coordinate `index`: f's error at a step, or #NUM! for a value that is not finite. */
 function column(f: VectorValues, x: number[], value: number[], index: number, side: VariableBound): Read<number[]> {
   const at = x[index] ?? 0;
@@ -63,7 +73,7 @@ function column(f: VectorValues, x: number[], value: number[], index: number, si
   const standard = DIFFERENCE_STEP * Math.max(1, Math.abs(at));
   const [central, oneSided] = [Math.min(standard, below, above), Math.min(standard, Math.max(below, above) / 2)];
   const sample = (offset: number): Sample => sampled(f, x, index, offset, side);
-  if (central > 0 && central >= oneSided) return centralDifference(sample(central), sample(-central), value.length);
+  if (central > 0 && central >= oneSided) return centralOrOneSided(sample, value, central);
   if (!(oneSided > 0)) return value.map(() => 0);
   const h = above >= below ? oneSided : -oneSided;
   return oneSidedDifference(value, sample(h), sample(2 * h));
