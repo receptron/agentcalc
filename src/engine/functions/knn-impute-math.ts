@@ -14,8 +14,7 @@ import { unitsOf } from "./exactRational";
 /** A row's cells as exact units, undefined where missing. */
 export type UnitRow = readonly (bigint | undefined)[];
 
-export const unitRows = (rows: readonly (readonly number[])[]): UnitRow[] =>
-  rows.map((row) => row.map((value) => (Number.isNaN(value) ? undefined : unitsOf(value))));
+export const unitRow = (row: readonly number[]): UnitRow => row.map((value) => (Number.isNaN(value) ? undefined : unitsOf(value)));
 
 /** nan_euclidean's square over the columns two rows share, as Σ squared differences and the count shared;
  *  the distance² is columns / shared · that sum, so two distances compare by crossing the counts. */
@@ -42,10 +41,11 @@ export function compareDistance(a: SharedSquares, b: SharedSquares): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
 
-/** The other rows sharing a column with row `at`, nearest first and rows at one distance in row order. */
-export function donorOrder(rows: readonly UnitRow[], at: number): number[] {
-  const self = rows[at] ?? [];
-  const reach = rows.map((row) => sharedSquares(self, row));
+/** The other rows sharing a column with row `at`, nearest first and rows at one distance in row order.
+ *  Only row `at` is held in exact units; each other row is converted as it is measured. */
+export function donorOrder(rows: readonly (readonly number[])[], at: number): number[] {
+  const self = unitRow(rows[at] ?? []);
+  const reach = rows.map((row) => sharedSquares(self, unitRow(row)));
   const none: SharedSquares = { squares: 0n, shared: 0n };
   return rows
     .map((_, index) => index)

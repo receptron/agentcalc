@@ -8,7 +8,7 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { IMPUTE_METHODS, KNN_WORK_LIMIT, imputed, isImputeMethod, knnWork, medianOf, mostFrequentOf } from "../../src/engine/functions/impute-math.ts";
-import { compareDistance, donorOrder, sharedSquares, unitRows } from "../../src/engine/functions/knn-impute-math.ts";
+import { compareDistance, donorOrder, sharedSquares, unitRow } from "../../src/engine/functions/knn-impute-math.ts";
 import { UNIT_EXPONENT } from "../../src/engine/functions/exactRational.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
@@ -232,17 +232,18 @@ describe("the rules' parts", () => {
 
 describe("knn's donors", () => {
   it("orders donors by nan_euclidean exactly, over the shared columns, none shared out of reach", () => {
-    const units = unitRows([
+    const rows = [
       [0, 0],
       [3, 4],
       [0, Number.NaN],
       [Number.NaN, 1],
-    ]);
+    ];
+    const units = rows.map(unitRow);
     assert.deepEqual(sharedSquares(units[0] ?? [], units[1] ?? []), { squares: 25n * UNIT_SQUARED, shared: 2n });
     assert.deepEqual(sharedSquares(units[2] ?? [], units[3] ?? []), { squares: 0n, shared: 0n });
     // Distance² 2·9 against 1·16 (columns / shared · Σ): the half-shared row is the farther.
     assert.equal(compareDistance({ squares: 9n, shared: 1n }, { squares: 16n, shared: 2n }), 1);
-    assert.deepEqual(donorOrder(units, 2), [0, 1]);
+    assert.deepEqual(donorOrder(rows, 2), [0, 1]);
   });
 });
 
@@ -313,6 +314,19 @@ describe("knn's order and its work limit", () => {
     const table = (width: number): CellValue[][] =>
       Array.from({ length: 64 }, (_, row) => Array.from({ length: width }, (_, column) => (row < 50 && column === 0 ? "" : row + column)));
     assert.deepEqual(imputed(table(3120), "knn", 1), NUM_ERROR);
+    // The same boundary on a small table, its limit given: the limit itself is answered, one less is not.
+    const small = [
+      [1, ""],
+      [2, 20],
+      [4, 40],
+    ];
+    const work = knnWork(1, 3, 2);
+    assert.deepEqual(imputed(small, "knn", 1, work), [
+      [1, 20],
+      [2, 20],
+      [4, 40],
+    ]);
+    assert.deepEqual(imputed(small, "knn", 1, work - 1), NUM_ERROR);
   });
 
   it("takes nearer rows first and rows at one distance in row order", () => {
