@@ -17,7 +17,7 @@
  */
 
 import { partialFractions, type PartialFraction } from "./partial-fraction-math";
-import type { Fraction } from "./rational-math";
+import { fractionText, type Fraction } from "./rational-math";
 import { add, divide, fraction, multiply, negate, ONE, polyDerivative, polyScale, subtract, type RationalPolynomial } from "./rational-polynomial-math";
 import { LARGEST_WRITTEN, ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
@@ -27,6 +27,8 @@ import type { ExactWriter } from "./symbolic-exact-writer";
 const MAX_PARTS_DEGREE = 50;
 // A flattened product is rebuilt as a chain of this many factors at most, so its depth stays within the readers' reach.
 const MAX_PRODUCT_FACTORS = 64;
+// Partial fractions of a denominator past this degree take seconds and rarely split into linear and quadratic factors.
+const MAX_FRACTION_DEGREE = 30;
 const MINUS_ONE = fraction(-1n);
 
 interface Context {
@@ -34,6 +36,8 @@ interface Context {
   x: Expr;
   mentions: (node: Expr) => boolean;
   read: RatioReader;
+  // Partial fractions already worked, by ratio: a sum read at every level of a chain is the same ratio each time.
+  rationals: Map<string, Expr | null>;
 }
 
 type Arithmetic = Expr & { kind: "arithmetic" };
@@ -210,7 +214,8 @@ function partialFractionTerm(context: Context, term: PartialFraction): Expr | nu
 }
 
 /** ∫ N/D for polynomials with exact numeric coefficients, through APART (a polynomial when D is a number). */
-function rationalIntegral(context: Context, { top, bottom }: Ratio): Expr | null {
+function partialFractionIntegral(context: Context, { top, bottom }: Ratio): Expr | null {
+  if (bottom.length - 1 > MAX_FRACTION_DEGREE) return null;
   const terms = partialFractions(top, bottom);
   if (terms === null) return null;
   return terms.reduce<Expr | null>((sum, term) => {
@@ -442,6 +447,16 @@ function arithmeticRule(context: Context, integrate: Integrate, node: Arithmetic
   }
 }
 
+/** A ratio as text, equal for equal ratios. */
+const ratioKey = ({ top, bottom }: Ratio): string => [top, bottom].map((p) => p.map(fractionText).join(",")).join("/");
+
+/** ∫ N/D, each ratio's partial fractions worked once per antiderivative. */
+function rationalIntegral(context: Context, ratio: Ratio): Expr | null {
+  const key = ratioKey(ratio);
+  if (!context.rationals.has(key)) context.rationals.set(key, partialFractionIntegral(context, ratio));
+  return context.rationals.get(key) ?? null;
+}
+
 /** A number written that is no finite number (1E309), which no text could write back. */
 const hasNonFinite = (node: Expr): boolean => (node.kind === "number" ? !Number.isFinite(node.value) : childrenOf(node).some(hasNonFinite));
 
@@ -456,7 +471,7 @@ function powerParts(node: Expr): [Expr, Expr] | null {
 export function antiderivative(algebra: ExactWriter, body: Expr, name: string): Expr | null {
   if (hasNonFinite(body)) return null;
   const mentions = mentionsOf(name);
-  const context: Context = { algebra, x: algebra.store.variable(name), mentions, read: ratioReader(mentions) };
+  const context: Context = { algebra, x: algebra.store.variable(name), mentions, read: ratioReader(mentions), rationals: new Map() };
   const integrate: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
     const parts = powerParts(node);

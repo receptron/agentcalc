@@ -203,6 +203,9 @@ describe("the arguments", () => {
     assert.equal(integralOf("1/(x - 1)^70"), "#N/A");
     // A power past degree 60 is declined before it is expanded.
     assert.equal(integralOf("((x + 1)^50)^60 + x + x + x + x"), "#N/A");
+    // Partial fractions stop at a denominator of degree 30, and a ratio met again down a chain is not worked again.
+    assert.equal(integralOf(`1/(x^30 + (x + 1)^24 + (x - 2)^15 + 1)${"+0".repeat(150)}`), "#N/A");
+    assert.equal(integralOf("1/(x^60 + (x + 1)^49 + 1) + 0 + 0 + 0 + 0"), "#N/A");
     // A product of many factors is declined before it is rebuilt as one deep chain or tried factor by factor.
     const group = `(${Array.from({ length: 64 }, () => "x").join("*")})`;
     assert.equal(integralOf(Array.from({ length: 128 }, () => group).join("*")), "#N/A");
