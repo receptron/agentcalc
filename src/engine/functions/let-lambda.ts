@@ -12,7 +12,7 @@ import { parseRangeBounds } from "../formulaRefs";
 import { isFormulaError } from "../formulaError";
 import { bareName, hasInvalidParameter, parseLambda, substituteNames, type Binding, type Lambda } from "../nameBinding";
 import { CALLED_VALUE, DEFERRED_CALL, HELD_VALUE, isCellReferenceName, isValidName, OMITTED_ARGUMENT } from "../boundNames";
-import { acceptsArgumentCount, exceedsLambdaParameters, isOmittedText, isValidParameter, LAMBDA_MOST_PARAMETERS } from "../lambdaParameters";
+import { acceptsArgumentCount, isOmittedText, isValidParameter } from "../lambdaParameters";
 import { indexToColumn } from "../parser";
 import { takesArgumentCount } from "../functionArity";
 import {
@@ -226,7 +226,6 @@ function functionArgument(arg: string, parameterCount: number, context: Function
   const written = stripOuterParens(arg);
   if (hasInvalidParameter(written)) return NAME_ERROR;
   const lambda = parseLambda(written);
-  if (lambda && exceedsLambdaParameters(lambda.params.length)) return VALUE_ERROR;
   if (lambda) return acceptsArgumentCount(lambda.params, parameterCount) ? (texts) => read(lambdaBody(lambda, texts), context) : VALUE_ERROR;
   const name = functionName(arg);
   const definition = name === null ? undefined : functionRegistry.get(name);
@@ -406,9 +405,7 @@ const LET_LAMBDA_FUNCTIONS = [
     name: "LAMBDA",
     handler: lambdaHandler,
     minArgs: 1,
-    maxArgs: LAMBDA_MOST_PARAMETERS + 1,
-    // Excel answers #VALUE! for a LAMBDA written with more parameters than it takes, rather than refusing the formula.
-    beyondMostArguments: VALUE_ERROR,
+    maxArgs: 254,
     description:
       "A calculation over named parameters, LAMBDA(param1, [optional], …, calculation), called with arguments (LAMBDA(x, x*2)(3)) or given to MAP, BYROW, BYCOL or REDUCE",
     examples: ["LAMBDA(x, x * 2)(3)", "MAP(A2:A9, LAMBDA(x, x * 2))"],

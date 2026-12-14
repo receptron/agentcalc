@@ -1,43 +1,48 @@
-# fix: a LAMBDA with more parameters than LAMBDA takes is #VALUE! in every form (#21)
+# fix: a LAMBDA with more parameters than LAMBDA takes is #VALUE! wherever a formula writes it (#21)
 
 ## Problem
 
 LAMBDA was registered with at most 254 arguments, so `=LAMBDA(v_1, …, v_254, v_1)` written alone was refused by the
 registry's count check (`#ERROR!`). But a LAMBDA called where it is written, `=LAMBDA(…)(…)`, or through a name, is
-inlined into its body as text (`nameBinding.ts`). The array helpers (MAP, BYROW, …) and the symbolic functions
-(DERIV.TEXT, …) read it without evaluating it. None of those paths went through the registry, so they answered.
+inlined into its body as text (`nameBinding.ts`). The array helpers (MAP, BYROW, …), the symbolic functions
+(DERIV.TEXT, …) and the information functions (TYPE, ISERROR, …) read it without evaluating it. None of those paths
+went through the registry, so they answered.
 
 ## Fix
 
 Excel documents the rule: LAMBDA takes 253 parameters, and one written with more is `#VALUE!`.
 
 - `LAMBDA_MOST_PARAMETERS` and the pure `exceedsLambdaParameters` (`lambdaParameters.ts`) hold the limit.
-- `parseLambda` still reads such a LAMBDA as a LAMBDA, so the IF and CHOOSE choice and function-value classifiers
-  answer as on main. The places that call or read it answer `#VALUE!`:
-  - `inlinedCall`, through which every call is inlined (in place, LET or LAMBDA names, defined names, the choices
-    IF and CHOOSE distribute a call to);
-  - `functionArgument`, which reads the array helpers' LAMBDA and CURVEFIT's;
-  - `parsedLambda`, the symbolic functions' reader.
-- The registry gets `beyondMostArguments`: what a call with more arguments than `maxArgs` answers instead of being
-  refused. LAMBDA keeps `maxArgs` 254 (what `describeFunction` reports) and sets it to `#VALUE!`, so LAMBDA alone
-  answers `#VALUE!` at every count over the limit.
-- The count is checked before the parameter names. `hasInvalidParameter` is false for such a LAMBDA, and the
-  in-place call writes `#VALUE!` rather than `#NAME?`.
+- `inlineLambdaCalls`, which every formula passes through before anything else reads it, first writes each such
+  LAMBDA as `#VALUE!`. Every reader then sees an error value, not a LAMBDA. A call of it is a value called, which is
+  that value's error. Its count is read before its parameter names.
+- A workbook name's LAMBDA is written in by its call (`F(5)`) when the names are expanded, before the formula reaches
+  that step, so `inlinedCall` also refuses such a LAMBDA.
+- LAMBDA's registered maximum stays 254, which is what `describeFunction` reports. The rewrite turns any LAMBDA past
+  it into `#VALUE!` before the registry reads the call.
+
+## Why one rewrite, not a check per reader
+
+Review found three readers that took such a LAMBDA before any count check: inlining, the IF and CHOOSE choice
+classifier, and the information functions. Each was fixed where it read. Writing the LAMBDA as `#VALUE!` before
+any reader sees it covers readers nobody has listed. It is also what Excel's documentation describes: the LAMBDA is
+the error.
 
 ## Scope
 
-A LAMBDA with a parameter that is not a valid name, in an IF or CHOOSE choice, keeps a call from being distributed
-over the choices (`#CALC!`). That is so on main at any count, and is left as it is.
+- A LAMBDA a formula writes, and a workbook name's LAMBDA. Text in quotes is left alone.
+- Not changed: a LAMBDA with a line break before its calculation is `#ERROR!` written alone or given to MAP at any
+  count, as on main (the evaluator's simple-call pattern does not cross a line).
 
 ## Verification
 
 - Tests (`tests/engine/test_lambdaArgumentCount.ts`), with the limit written as 253 rather than read from the code:
-  - At 254 and 255 parameters, with optional, required and invalid names, every form is `#VALUE!`.
-  - IF and CHOOSE choices: chosen is `#VALUE!`, unchosen answers the other choice.
-  - IFERROR catches it and TYPE reports it.
+  - At 254 and 255 parameters, with optional, required and invalid names, every way of writing, calling or reading
+    it is `#VALUE!`, through a workbook name as well.
+  - Where it is inspected, caught or left unchosen, it answers what a `#VALUE!` answers.
   - At 253, every form answers as before.
-- `test_describeFunction.ts` pins LAMBDA's `maxArgs` at 254, and checks that past its maximum a function answers its
-  `beyondMostArguments` or is refused.
-- A probe over the same forms, naming kinds and counts against main differs only above the limit.
-- Mutations: each guard removed, the registry field or its evaluator check removed, and the limit moved to 252 or
-  254: each turns a test red.
+- `test_describeFunction.ts` pins LAMBDA's `maxArgs` at 254 and lists LAMBDA among the functions that check their
+  own count.
+- A probe over the same forms, naming kinds and counts, written in place and through a workbook name, against main
+  differs only above the limit.
+- Mutations: removing the rewrite or the `inlinedCall` guard, or moving the limit to 252 or 254, turns a test red.

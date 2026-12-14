@@ -17,18 +17,18 @@ const describedOrFail = (name: string): FunctionDescription => {
 };
 
 /** `=name(1, …)` with `count` arguments: its answer, and whether the engine refused it for its argument count. */
-const callWith = (name: string, count: number): { answer: unknown; isError: boolean; countRefused: boolean } => {
+const callWith = (name: string, count: number): { isError: boolean; countRefused: boolean } => {
   const formula = `=${name}(${Array.from({ length: count }, () => "1").join(",")})`;
   const [sheet] = calculateWorkbook([{ name: "S", data: [[formula]] }], { skipFormatting: true });
   return {
-    answer: sheet?.data[0]?.[0],
     isError: isSpreadsheetErrorValue(sheet?.data[0]?.[0]),
     countRefused: (sheet?.errors ?? []).some(({ error }) => /requires at least|accepts at most/.test(error)),
   };
 };
 
-// These answer a reference and check their count where they resolve it: a wrong count answers #VALUE! without the count message.
-const COUNT_CHECKED_BY_THE_FUNCTION = new Set(["ANCHORARRAY", "INDIRECT", "OFFSET", "TRIMRANGE"]);
+// These answer a reference and check their count where they resolve it: a wrong count answers #VALUE! without the count
+// message. So does LAMBDA, whose parameters past its limit make it #VALUE! before the registry reads the call, as in Excel.
+const COUNT_CHECKED_BY_THE_FUNCTION = new Set(["ANCHORARRAY", "INDIRECT", "LAMBDA", "OFFSET", "TRIMRANGE"]);
 // A function with no upper bound must still take this many arguments past its lower one.
 const ARGUMENTS_BEYOND_ANY_BOUND = 40;
 
@@ -36,13 +36,6 @@ const assertCountRefused = (name: string, count: number): void => {
   const { isError, countRefused } = callWith(name, count);
   const refused = COUNT_CHECKED_BY_THE_FUNCTION.has(name) ? isError : countRefused;
   assert.ok(refused, `${name} with ${count} arguments is not refused for its count`);
-};
-
-/** Past its maximum, a function answers what its definition says (LAMBDA's #VALUE!), else the formula is refused. */
-const assertBeyondMostRefused = (name: string, count: number): void => {
-  const beyond = functionRegistry.get(name)?.beyondMostArguments;
-  if (beyond === undefined) assertCountRefused(name, count);
-  else assert.equal(callWith(name, count).answer, beyond, `${name} with ${count} arguments`);
 };
 
 describe("describeFunction", () => {
@@ -93,7 +86,7 @@ describe("describeFunction", () => {
       assert.equal(callWith(name, minArgs).countRefused, false, `${name} with ${minArgs} arguments`);
       const most = maxArgs ?? minArgs + ARGUMENTS_BEYOND_ANY_BOUND;
       assert.equal(callWith(name, most).countRefused, false, `${name} with ${most} arguments`);
-      if (maxArgs !== null) assertBeyondMostRefused(name, maxArgs + 1);
+      if (maxArgs !== null) assertCountRefused(name, maxArgs + 1);
     });
   });
 });

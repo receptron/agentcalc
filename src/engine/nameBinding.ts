@@ -96,12 +96,8 @@ export function writtenLambda(text: string): WrittenLambda | null {
   return body !== undefined && body !== "" ? { params: parts.slice(0, -1), body } : null;
 }
 
-/** Whether `text` is a LAMBDA with more parameters than a LAMBDA takes: #VALUE! wherever it is called or read,
- *  whatever its parameters are named. */
-export const isOverLimitLambda = (text: string): boolean => exceedsLambdaParameters(writtenLambda(text)?.params.length ?? 0);
-
-/** Whether `text` is a LAMBDA with a parameter that is not a valid name (`LAMBDA(rc, rc)`); its count is checked first. */
-export const hasInvalidParameter = (text: string): boolean => !isOverLimitLambda(text) && !(writtenLambda(text)?.params.every(isValidParameter) ?? true);
+/** Whether `text` is a LAMBDA with a parameter that is not a valid name (`LAMBDA(rc, rc)`). */
+export const hasInvalidParameter = (text: string): boolean => !(writtenLambda(text)?.params.every(isValidParameter) ?? true);
 
 const isParameter = (parameter: Parameter | null): parameter is Parameter => parameter !== null;
 
@@ -128,8 +124,9 @@ const sameName = (left: string, right: string): boolean => left.toUpperCase() ==
 const givenArguments = (lambda: Lambda, argumentTexts: string[]): string[] =>
   lambda.params.length === 0 && argumentTexts.length === 1 && argumentTexts[0] === "" ? [] : argumentTexts;
 
-// A LAMBDA called with more arguments than it has parameters, or fewer with a required one left out, or written
-// with more parameters than a LAMBDA takes, is #VALUE! where the call is written, so IFERROR around it answers.
+// A LAMBDA called with more arguments than it has parameters, or fewer with a required one left out, is
+// #VALUE! where the call is written, so IFERROR around it still answers, as in Excel. So is a LAMBDA written with more
+// parameters than a LAMBDA takes, called or not, whatever its parameters are named, as Excel documents.
 const WRONG_ARGUMENT_COUNT = "#VALUE!";
 // A LAMBDA called with a parameter that is not a valid name is #NAME? where the call is written. Left uncalled it
 // is #CALC!, as Excel records for `=LAMBDA(B1,x)`, so the call cannot fall through to the LAMBDA's own answer.
@@ -140,7 +137,8 @@ const INVALID_PARAMETER = "#NAME?";
 const bracketedOnce = (argument: string): string => `(${stripOuterParens(argument)})`;
 
 /** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, a parameter left
- *  out by the omitted call, or null when the LAMBDA does not take that many arguments or has too many parameters. */
+ *  out by the omitted call, or null when the LAMBDA does not take that many arguments or has too many parameters
+ *  (a defined name's LAMBDA, written in by its call before the formula is read). */
 function inlinedCall(lambda: Lambda, writtenArguments: string[]): string | null {
   if (exceedsLambdaParameters(lambda.params.length)) return null;
   const argumentTexts = givenArguments(lambda, writtenArguments);
@@ -306,7 +304,18 @@ export function unbracketCalledLambdas(text: string): string {
 /** `text` with every `LAMBDA(…)(…)` call replaced by the LAMBDA's body over the arguments, or by
  *  #VALUE! when it does not take those arguments. A LAMBDA not called is left as written; brackets
  *  around a LAMBDA, and a LAMBDA a call answers, do not keep it from being called. */
-export const inlineLambdaCalls = (text: string): string => inlinedFrom(unbracketCalledLambdas(text), 0);
+export const inlineLambdaCalls = (text: string): string => inlinedFrom(overLimitLambdasRefused(unbracketCalledLambdas(text), 0), 0);
+
+/** `text` with each LAMBDA written with more parameters than a LAMBDA takes written as #VALUE!, before anything reads
+ *  it as a LAMBDA, a function value or a call: called, it is a value called, which is that value's error. */
+function overLimitLambdasRefused(text: string, from: number): string {
+  const start = nextLambda(text, from);
+  if (start === -1) return text;
+  const open = text.indexOf("(", start);
+  const close = endOfBracket(text, open);
+  if (!exceedsLambdaParameters(writtenLambda(text.slice(start, close))?.params.length ?? 0)) return overLimitLambdasRefused(text, open + 1);
+  return overLimitLambdasRefused(text.slice(0, start) + WRONG_ARGUMENT_COUNT + text.slice(close), start + WRONG_ARGUMENT_COUNT.length);
+}
 
 function inlinedFrom(text: string, from: number): string {
   const start = nextLambda(text, from);
@@ -317,10 +326,6 @@ function inlinedFrom(text: string, from: number): string {
   const lambda = parseLambda(written);
   if (text[close] !== "(" || writtenLambda(written) === null) return inlinedFrom(text, open + 1);
   const end = endOfBracket(text, close);
-  const inlined = lambda
-    ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1))) ?? WRONG_ARGUMENT_COUNT)
-    : isOverLimitLambda(written)
-      ? WRONG_ARGUMENT_COUNT
-      : INVALID_PARAMETER;
+  const inlined = lambda ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1))) ?? WRONG_ARGUMENT_COUNT) : INVALID_PARAMETER;
   return inlinedFrom(text.slice(0, start) + inlined + text.slice(end), start);
 }

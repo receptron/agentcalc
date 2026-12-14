@@ -6,6 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue } from "./formulaAnswers.ts";
+import { SpreadsheetEngine, type SheetData } from "../../src/engine/index.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { exceedsLambdaParameters } from "../../src/engine/lambdaParameters.ts";
 
@@ -42,53 +43,78 @@ function lambdaOf(count: number, naming: Naming, body = "x"): string {
 
 const fives = (count: number): string => Array.from({ length: count }, () => "5").join(",");
 
-/** Each way a LAMBDA is written, called or read, and what it answers there. */
+/** What `formula` answers with the workbook name F standing for `lambda`. */
+function answerNamed(formula: string, lambda: string): unknown {
+  const sheets: SheetData[] = [{ name: "S", data: [[{ v: formula }]], names: [{ name: "F", refersTo: `=${lambda}` }] }];
+  return new SpreadsheetEngine().calculateWorkbook(sheets)[0]?.data[0]?.[0];
+}
+
+/** Each way a LAMBDA is written, called or read, as a formula: each answers #VALUE! for one over the limit. */
 const USES: readonly (readonly [string, (lambda: string, count: number) => string])[] = [
   ["alone", (lambda) => `=${lambda}`],
   ["called with one argument", (lambda) => `=${lambda}(5)`],
   ["called with every argument", (lambda, count) => `=${lambda}(${fives(count)})`],
+  ["called in brackets", (lambda) => `=(${lambda})(5)`],
   ["called through LET", (lambda) => `=LET(y,${lambda},y(5))`],
   ["called inside arithmetic", (lambda) => `=${lambda}(5)+1`],
+  ["chosen by IF and called", (lambda) => `=IF(TRUE,${lambda},LAMBDA(x,x))(5)`],
+  ["chosen by CHOOSE and called", (lambda) => `=CHOOSE(1,${lambda},LAMBDA(x,x))(5)`],
   ["given to MAP", (lambda) => `=MAP({5},${lambda})`],
   ["given to BYROW", (lambda) => `=BYROW({5},${lambda})`],
   ["read by DERIV.TEXT", (lambda) => `=DERIV.TEXT(${lambda.replace(/,x\)$/, ",x*x)")})`],
   ["read by CURVEFIT", (lambda) => `=CURVEFIT({1,2,3},{2,4,6},${lambda})`],
 ];
 
+/** The same through a workbook name F. */
+const NAMED_USES: readonly string[] = ["=F", "=F(5)", "=LET(g,F,g(5))", "=MAP({5},F)"];
+
+/** What a #VALUE! answers where it is inspected, caught or left unchosen. */
+const AS_AN_ERROR: readonly (readonly [(lambda: string) => string, unknown])[] = [
+  [(lambda) => `=TYPE(${lambda})`, 16],
+  [(lambda) => `=TYPE((${lambda}))`, 16],
+  [(lambda) => `=LET(y,${lambda},TYPE(y))`, 16],
+  [(lambda) => `=ISERROR(${lambda})`, true],
+  [(lambda) => `=ERROR.TYPE(${lambda})`, 3],
+  [(lambda) => `=TYPE(${lambda}(5))`, 16],
+  [(lambda) => `=IFERROR(${lambda},99)`, 99],
+  [(lambda) => `=IFERROR(${lambda}(5)+1,99)`, 99],
+  [(lambda) => `=IFERROR(LET(y,${lambda},SUM(y(5))),99)`, 99],
+  [(lambda) => `=IF(FALSE,${lambda},LAMBDA(x,x))(5)`, 5],
+  [(lambda) => `=CHOOSE(2,${lambda},LAMBDA(x,x))(5)`, 5],
+  [(lambda) => `=LET(f,IF(FALSE,${lambda},LAMBDA(x,x)),f(5))`, 5],
+  [(lambda) => `=IF(FALSE,${lambda},ABS)(-5)`, 5],
+  [(lambda) => `=LET(y,${lambda},1)`, 1],
+];
+
 describe("a LAMBDA with more parameters than a LAMBDA takes", () => {
   (["optional", "required", "invalid"] as const).forEach((naming) => {
     [MOST_PARAMETERS + 1, MOST_PARAMETERS + 2].forEach((count) => {
+      const lambda = lambdaOf(count, naming);
       it(`is #VALUE! wherever it is written, ${count} parameters named ${naming}`, () => {
-        USES.forEach(([use, formula]) => assert.equal(formulaValue(formula(lambdaOf(count, naming), count)), "#VALUE!", use));
+        USES.forEach(([use, formula]) => assert.equal(formulaValue(formula(lambda, count)), "#VALUE!", use));
+        NAMED_USES.forEach((formula) => assert.equal(answerNamed(formula, lambda), "#VALUE!", formula));
+      });
+
+      it(`answers as a #VALUE! does where it is inspected, caught or not chosen, ${count} parameters named ${naming}`, () => {
+        AS_AN_ERROR.forEach(([formula, expected]) => assert.equal(formulaValue(formula(lambda)), expected, formula(lambda).slice(0, 30)));
+        assert.equal(answerNamed("=TYPE(F)", lambda), 16);
       });
     });
   });
 
-  it("calls the choice IF or CHOOSE makes, chosen or not", () => {
+  it("is left as written inside a text", () => {
     const lambda = lambdaOf(MOST_PARAMETERS + 1, "optional");
-    [`=IF(FALSE,${lambda},LAMBDA(x,x))(5)`, `=CHOOSE(2,${lambda},LAMBDA(x,x))(5)`, `=LET(f,IF(FALSE,${lambda},LAMBDA(x,x)),f(5))`].forEach((formula) =>
-      assert.equal(formulaValue(formula), 5, formula),
-    );
-    assert.equal(formulaValue(`=IF(FALSE,${lambda},ABS)(-5)`), 5);
-    [`=IF(TRUE,${lambda},LAMBDA(x,x))(5)`, `=CHOOSE(1,${lambda},LAMBDA(x,x))(5)`, `=LET(f,IF(TRUE,${lambda},LAMBDA(x,x)),f(5))`].forEach((formula) =>
-      assert.equal(formulaValue(formula), "#VALUE!", formula),
-    );
-  });
-
-  it("is an error IFERROR catches and TYPE reports, not a function value", () => {
-    const lambda = lambdaOf(MOST_PARAMETERS + 1, "optional");
-    assert.equal(formulaValue(`=IFERROR(${lambda}(5),99)`), 99);
-    assert.equal(formulaValue(`=IFERROR(${lambda}(5)+1,99)`), 99);
-    assert.equal(formulaValue(`=IFERROR(LET(y,${lambda},SUM(y(5))),99)`), 99);
-    assert.equal(formulaValue(`=TYPE(${lambda}(5))`), 16);
+    assert.equal(formulaValue(`=LEN("${lambda}")`), lambda.length);
   });
 
   it("answers as before at the most parameters a LAMBDA takes", () => {
     const optional = lambdaOf(MOST_PARAMETERS, "optional");
     assert.equal(formulaValue(`=${optional}`), "#CALC!");
-    [`=${optional}(5)`, `=LET(y,${optional},y(5))`, `=MAP({5},${optional})`, `=BYROW({5},${optional})`].forEach((formula) =>
+    assert.equal(formulaValue(`=TYPE(${optional})`), 128);
+    [`=${optional}(5)`, `=LET(y,${optional},y(5))`, `=MAP({5},${optional})`, `=BYROW({5},${optional})`, `=IF(TRUE,${optional},ABS)(5)`].forEach((formula) =>
       assert.equal(formulaValue(formula), 5, formula),
     );
+    ["=F(5)", "=MAP({5},F)"].forEach((formula) => assert.equal(answerNamed(formula, optional), 5, formula));
     assert.equal(formulaValue(`=${lambdaOf(MOST_PARAMETERS, "required")}(${fives(MOST_PARAMETERS)})`), 5);
     assert.equal(formulaValue(`=DERIV.TEXT(${lambdaOf(MOST_PARAMETERS, "required", "x*x")})`), "x + x");
     const invalid = lambdaOf(MOST_PARAMETERS, "invalid");
