@@ -1,23 +1,27 @@
-# fix: the ICC shift-invariance property allows for a coefficient's own conditioning (#98)
+# fix: the ICC shift-invariance property compares the mean squares, not the ill-conditioned ratios (#98)
 
 ## Observed
 
-`RELIABILITY_SEED=396401` fails "Cronbach's alpha and every ICC do not change when the whole table is shifted…" in
-`tests/engine/test_reliability.ts`: ICC2k before and after adding 7 to every rating differ by more than
-`SHIFT_TOLERANCE` (1e-9).
+`RELIABILITY_SEED=396401` fails "Cronbach's alpha and every ICC do not change when the whole table is shifted…" in `tests/engine/test_reliability.ts`. ICC2k before and after adding 7 to every rating differ by more than `SHIFT_TOLERANCE`.
 
 ## Cause: a test defect, not a code one
 
-The failing table (5 subjects, 4 raters) has MSB = 0.2855, MSJ = 1.4845, MSE = 2.9062, so ICC(A,k)'s denominator
-MSB + (MSJ − MSE)/n is 0.0012, a thousandth of its terms. ICC2k there is −2246.29, and the shifted table's mean
-squares agree with the table's to about 1e-15 of themselves (the shift only changes the rounding of the sums), which
-that cancellation amplifies to 1.3e-9 in ICC2k: 6e-13 of its size. Both answers are as accurate as the inputs allow;
-the property's fixed absolute tolerance is what fails. `meanSquares` already works from deviations about the means.
+In the failing table, ICC(A,k)'s denominator MSB + (MSJ − MSE)/n is about a thousandth of its terms. A shift changes the mean squares only by rounding, but that cancellation amplifies the rounding past the property's fixed absolute tolerance. Both answers are as accurate as their inputs allow. `meanSquares` already works from deviations about the means.
+
+Review turned up two more seeds of the same kind, and both also fail on main:
+
+- `RELIABILITY_SEED=1885`: the denominator is exactly 0, so ICC2k is −Infinity before the shift and finite after it.
+- `RELIABILITY_SEED=33023`: the denominator is exactly 0 in exact arithmetic, and rounding puts it either side.
+
+Any tolerance on the ratios themselves has to guess each coefficient's conditioning.
 
 ## Fix
 
-The property compares each ICC within the larger of SHIFT_TOLERANCE and the coefficient's reach under rounding:
-how far it moves when each mean square moves by 1e-13 of itself (`iccRoundingReach`, from `iccCoefficients`
-itself, so the test repeats no formula). A well-conditioned coefficient keeps the 1e-9 tolerance; one whose
-denominator nearly cancels gets the room its conditioning needs. The seed already prints, in a console line and the
-suite's title, with the variable to rerun it.
+Every ICC is a function of the mean squares alone (`iccCoefficients`). So the property now checks the mean squares themselves:
+
+- A whole-table shift must leave all four (MSB, MSJ, MSE, MSW) unchanged, to rounding relative to the largest of them.
+- A per-rater shift must leave MSB and MSE unchanged, since those are the only two that ICC3 and ICC3k read.
+
+This checks shift invariance for every ICC without depending on any coefficient's conditioning. A table where a coefficient is undefined no longer fails falsely.
+
+The seed already prints, both in a console line and in the suite's title, so a failing case can be rerun.
