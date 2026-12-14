@@ -99,6 +99,7 @@ describe("INTEG.TEXT's text", () => {
     assert.equal(integralOf("0.1*x"), "1/20*x^2");
     // A coefficient past 10^15 in the ratio rule falls back to the divisor rule, which writes the body's own numbers.
     assert.equal(integralOf("x/500000000000000"), "1/2*x^2/500000000000000");
+    assert.equal(integralOf("100000001*x*EXP(100000001*x)"), "x*EXP(100000001*x) - 1/100000001*EXP(100000001*x)");
     assert.equal(integralOf("(10000000.000002 - (10000000 + 0.000002))*6248500000*x"), "0");
     // A factor free of x stays where the body has it, so the text multiplies in the body's order and stays in range.
     const ordered = integralOf("1E-200*EXP(690*x)*1E-200*1E150");

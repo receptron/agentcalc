@@ -389,7 +389,8 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
 /**
  * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c, so the text multiplies in the body's own
  * order and no step overflows or underflows where the body does not; with x on both sides, the factors free of x go
- * in front in the body's order and the rest are integrated together.
+ * in front in the body's order and the rest are integrated together, else (a coefficient past 10^15 on the way) all
+ * the factors are integrated together.
  */
 function productRule(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
@@ -401,7 +402,8 @@ function productRule(context: Context, integrate: Integrate, node: Arithmetic): 
     factors.filter((factor) => !mentions(factor)),
   );
   const integral = varyingProduct(context, integrate, factors.filter(mentions));
-  return constant === null ? integral : outside(integral, (inner) => algebra.multiply(constant, inner));
+  if (constant === null) return integral;
+  return outside(integral, (inner) => algebra.multiply(constant, inner)) ?? varyingProduct(context, integrate, factors);
 }
 
 /** ∫ a/b: (∫a)/b for a divisor free of x, else c·∫b⁻¹ for a numerator free of x. */
