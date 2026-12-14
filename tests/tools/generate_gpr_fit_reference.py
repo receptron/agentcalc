@@ -89,8 +89,10 @@ def kernel_case():
 
 
 def held(value):
-    """scikit-learn's start for a free hyperparameter, or its fixed bounds for a given one."""
-    return (1.0, (1e-5, 1e5)) if value is None else (value, "fixed")
+    """scikit-learn's start for a free hyperparameter, or its fixed bounds for a given one. A given value goes
+    through the log/exp round trip first, as the engine applies it to every hyperparameter given (scikit-learn's
+    theta setter skips fixed ones, so it would otherwise keep the value as written)."""
+    return (1.0, (1e-5, 1e5)) if value is None else (float(np.exp(np.log(value))), "fixed")
 
 
 def sklearn_kernel(settings):
