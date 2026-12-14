@@ -177,6 +177,7 @@ import "./complex";
 import "./fourier";
 import "./digital-filters";
 import "./spectral";
+import "./time-frequency";
 import "./database";
 import "./workbook-info";
 import "./cell-info";

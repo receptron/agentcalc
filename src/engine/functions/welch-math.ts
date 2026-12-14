@@ -27,19 +27,19 @@ export interface Spectrum extends ComplexSeries {
 }
 
 /** Where each segment starts: (n − noverlap) // step of them, every step points. */
-function segmentStarts(count: number, { length, overlap }: SegmentPlan): number[] {
+export function segmentStarts(count: number, { length, overlap }: SegmentPlan): number[] {
   const step = length - overlap;
   return Array.from({ length: Math.floor((count - overlap) / step) }, (_, index) => index * step);
 }
 
 /** A segment's transform: detrended, then multiplied by the window. */
-function segmentTransform(values: readonly number[], start: number, plan: SegmentPlan): ComplexSeries {
+export function segmentTransform(values: readonly number[], start: number, plan: SegmentPlan): ComplexSeries {
   const piece = detrended(values.slice(start, start + plan.length), plan.detrend).map((value, index) => value * (plan.window[index] ?? 0));
   return fourierTransform({ re: piece, im: piece.map(() => 0) }, false);
 }
 
 /** The scale of each bin: density 1/(fs·Σw²), spectrum 1/(Σw)², doubled where the bin stands for its negative too. */
-function binScale(plan: SegmentPlan, bin: number): number {
+export function binScale(plan: SegmentPlan, bin: number): number {
   const sum = plan.window.reduce((total, value) => total + (plan.scaling === "density" ? value * value : value), 0);
   const scale = plan.scaling === "density" ? 1 / (plan.fs * sum) : 1 / (sum * sum);
   const isEdge = bin === 0 || (plan.length % 2 === 0 && bin * 2 === plan.length);

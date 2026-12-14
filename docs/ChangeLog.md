@@ -1,5 +1,9 @@
 # ChangeLog
 
+## Unreleased
+
+- New: `SPECTROGRAM` (as scipy's `signal.spectrogram`, mode `"psd"`), `DWT`, `IDWT`, `WAVEDEC` and `WAVEREC` (the discrete wavelet transform as PyWavelets' `dwt`, `idwt`, `wavedec` and `waverec`; Haar, Daubechies, Symlets and Coiflets, mode `"symmetric"`). See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#time-frequency-analysis) ([#71](https://github.com/receptron/agentcalc/issues/71)).
+
 ## 1.2.0
 
 - New: AIRY, FRESNEL, SICI, SHICHI, DAWSON, ERFINV, ERFCINV, ERFCX, SPHBESSELJ, SPHBESSELY, HERMITE, LAGUERRE, CHEBYSHEVT, CHEBYSHEVU, GEGENBAUER, JACOBIP and GAUSSNODES, more of scipy.special's real special functions: the Airy functions, the Fresnel, sine and cosine integrals, Dawson's integral, the inverse and scaled error functions, the spherical Bessel functions, the classical orthogonal polynomials and Gauss quadrature rules. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([receptron/GUIChatPluginSpreadsheet#1745](https://github.com/receptron/GUIChatPluginSpreadsheet/issues/1745)).
