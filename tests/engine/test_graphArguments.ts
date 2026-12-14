@@ -56,6 +56,22 @@ describe("GRAPH structure functions over weights", () => {
       assert.deepEqual(spilledBeside(`=${name}(A1:C2)`, withWeight("x")), [["#VALUE!"]], name);
       assert.deepEqual(spilledBeside(`=${name}(A1:C2)`, withWeight("")), [["#VALUE!"]], name);
       assert.deepEqual(spilledBeside(`=${name}(A1:C2)`, withWeight("=1/0")), [["#DIV/0!"]], name);
+      assert.deepEqual(
+        spilledBeside(`=${name}(A1:B2)`, [
+          ["a", "b"],
+          ["b", ""],
+        ]),
+        [["#VALUE!"]],
+        name,
+      );
+      assert.deepEqual(
+        spilledBeside(`=${name}(A1:D2)`, [
+          ["a", "b", 1, 1],
+          ["b", "c", 1, 1],
+        ]),
+        [["#VALUE!"]],
+        name,
+      );
     });
   });
 
