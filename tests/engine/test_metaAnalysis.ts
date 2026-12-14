@@ -652,7 +652,8 @@ describe(`generated studies, what each table holds (seed ${baseSeed}; rerun with
       const tau2 = Number(statistic(table, "tau2"));
       const df = effects.length - 1;
       if (tau2 === 0) {
-        assert.ok(Number(statistic(table, "Q")) <= df, `seed ${baseSeed}`);
+        // Q from the doubles directly, not the engine's exact sums, so an understated Q is caught.
+        assert.ok(directQ(effects, variances, 0) <= df * (1 + 1e-10), `seed ${baseSeed}`);
         return;
       }
       const q = directQ(effects, variances, tau2);
