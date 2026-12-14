@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: `GRAPH.COMMUNITIES` (greedy modularity communities), `GRAPH.CLUSTERING` (clustering coefficients, triangles, transitivity), `GRAPH.CYCLES` (every simple cycle) and `GRAPH.BRIDGES` (bridges and articulation points), checked against networkx. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#graphs-over-an-edge-list) ([#75](https://github.com/receptron/agentcalc/issues/75)).
 - New: `SPECTROGRAM` (as scipy's `signal.spectrogram`, mode `"psd"`), `DWT`, `IDWT`, `WAVEDEC` and `WAVEREC` (the discrete wavelet transform as PyWavelets' `dwt`, `idwt`, `wavedec` and `waverec`; Haar, Daubechies, Symlets and Coiflets, mode `"symmetric"`). See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#time-frequency-analysis) ([#71](https://github.com/receptron/agentcalc/issues/71)).
 
 ## 1.2.0

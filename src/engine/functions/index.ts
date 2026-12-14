@@ -66,6 +66,7 @@ import "./normality-tests";
 import "./correlation-tests";
 import "./group-tests";
 import "./posthoc-tests";
+import "./meta-analysis";
 import "./tost";
 import "./anova";
 import "./repeated-measures";
@@ -193,6 +194,7 @@ import "./changepoints";
 import "./vector-autoreg";
 import "./garch";
 import "./graph";
+import "./graph-communities";
 import "./geometry";
 
 export { functionRegistry } from "../registry";
