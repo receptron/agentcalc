@@ -13,6 +13,9 @@ type Read<T> = T | SpreadsheetError;
 
 const LOG_2PI = Math.log(2 * Math.PI);
 
+/** ln(1 + eᵗ), without overflow for large t. */
+const log1pExp = (t: number): number => (t > 0 ? t + Math.log1p(Math.exp(-t)) : Math.log1p(Math.exp(t)));
+
 const deviation = (point: readonly number[], centre: readonly number[]): number[] => point.map((value, at) => value - (centre[at] ?? 0));
 
 /** The normal density at each point, or the covariance's refusal. */
@@ -31,6 +34,7 @@ export function studentDensities(points: readonly (readonly number[])[], locatio
   if (isSpreadsheetErrorValue(factor)) return factor;
   const k = location.length;
   const gammaRatio = logGamma(k / 2) - logBeta(df / 2, k / 2);
-  const constant = gammaRatio - (k / 2) * Math.log(df * Math.PI) - factor.logDeterminant / 2;
-  return points.map((point) => Math.exp(constant - ((df + k) / 2) * Math.log1p(factor.quadratic(deviation(point, location)) / df)));
+  const logDf = Math.log(df);
+  const constant = gammaRatio - (k / 2) * (logDf + Math.log(Math.PI)) - factor.logDeterminant / 2;
+  return points.map((point) => Math.exp(constant - ((df + k) / 2) * log1pExp(factor.logQuadratic(deviation(point, location)) - logDf)));
 }

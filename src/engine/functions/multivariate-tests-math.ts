@@ -7,7 +7,7 @@
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { chiSquareUpper, fUpper } from "./distribution-families-math";
 import { multiply, type Matrix } from "./matrix-math";
-import { columnMeans, columnScales, definite, powerOfTwoScale, rescaledColumns, sampleCovariance } from "./multivariate-sample-math";
+import { columnMeans, columnScales, definite, powerOfTwoScale, rescaledColumns, sampleCovariance, translated } from "./multivariate-sample-math";
 
 type Read<T> = T | SpreadsheetError;
 
@@ -42,28 +42,38 @@ function hotellingFrom(diff: readonly number[], spread: Matrix, n: number): Read
   return { t2, f, df1: k, df2: n - k, pvalue: fUpper(f, k, n - k) };
 }
 
-/** The one-sample test that the column means are `mu`. T² does not change with each column's scale, so the
- *  columns are brought near 1 first. */
+/** `blocks` moved so that X's first row is the origin, then each column divided by its power-of-two scale:
+ *  T² changes with neither, and the means and spreads no longer round away against a large common value. */
+function normalised(blocks: readonly (readonly (readonly number[])[])[]): number[][][] {
+  const origin = blocks[0]?.[0] ?? [];
+  const moved = blocks.map((rows) => translated(rows, origin));
+  const scales = columnScales(moved);
+  return moved.map((rows) => rescaledColumns(rows, scales));
+}
+
+/** The one-sample test that the column means are `mu`. */
 export function hotellingOneSample(x: readonly number[][], mu: readonly number[]): Read<HotellingTest> {
   if (x.length < 2) return DIV_ZERO_ERROR;
-  const scales = columnScales([x, [mu]]);
-  const [rows, [centre = []]] = [rescaledColumns(x, scales), rescaledColumns([mu], scales)];
+  const [rows = [], [centre = []] = []] = normalised([x, [mu]]);
   return hotellingFrom(difference(columnMeans(rows), centre), scaled(sampleCovariance(rows), 1 / rows.length), rows.length);
 }
 
-/** The paired test: the one-sample test of the row differences against 0. */
-export const hotellingPaired = (x: readonly number[][], y: readonly number[][]): Read<HotellingTest> =>
-  hotellingOneSample(
-    x.map((row, at) => difference(row, y[at] ?? [])),
+/** The paired test: the one-sample test of the row differences against 0, both sides scaled alike first so
+ *  that the differences cannot overflow. */
+export function hotellingPaired(x: readonly number[][], y: readonly number[][]): Read<HotellingTest> {
+  const scales = columnScales([x, y]);
+  const [xs, ys] = [rescaledColumns(x, scales), rescaledColumns(y, scales)];
+  return hotellingOneSample(
+    xs.map((row, at) => difference(row, ys[at] ?? [])),
     (x[0] ?? []).map(() => 0),
   );
+}
 
 /** The two-sample test with the pooled covariance, n = nx + ny − 1 as pingouin counts it. */
 export function hotellingTwoSample(x: readonly number[][], y: readonly number[][]): Read<HotellingTest> {
   const [nx, ny] = [x.length, y.length];
   if (nx < 2 || ny < 2) return DIV_ZERO_ERROR;
-  const scales = columnScales([x, y]);
-  const [xs, ys] = [rescaledColumns(x, scales), rescaledColumns(y, scales)];
+  const [xs = [], ys = []] = normalised([x, y]);
   const [sx, sy] = [sampleCovariance(xs), sampleCovariance(ys)];
   const pooled = sx.map((row, i) => row.map((value, j) => ((nx - 1) * value + (ny - 1) * (sy[i]?.[j] ?? 0)) / (nx + ny - 2)));
   return hotellingFrom(difference(columnMeans(xs), columnMeans(ys)), scaled(pooled, 1 / nx + 1 / ny), nx + ny - 1);
@@ -121,18 +131,19 @@ export function helmertContrasts(k: number): Matrix {
 }
 
 /** Mauchly's test of sphericity of the columns (repeated measures, one row per subject), with R's
- *  second-order p-value as pingouin computes it. Fewer than three columns is #DIV/0!: sphericity holds. The
- *  contrasts are taken row by row before the covariance, so a large offset per subject cancels there; fewer
- *  subjects than columns leave the contrasts' covariance singular, #NUM!. */
+ *  second-order p-value as pingouin computes it. Fewer than three columns is #DIV/0!: sphericity holds. Each
+ *  row is taken less its first condition (the contrasts ignore a constant, so a subject's offset goes exactly)
+ *  and projected before the covariance. Fewer subjects than columns leave that covariance singular, #NUM!. */
 export function mauchly(rows: readonly number[][]): Read<ChiSquareTest> {
   const k = rows[0]?.length ?? 0;
   const d = k - 1;
   const residualDf = rows.length - 1;
   if (d < 2 || residualDf < 1) return DIV_ZERO_ERROR;
   if (residualDf < d) return NUM_ERROR;
-  const scale = powerOfTwoScale(rows.flat());
+  const relative = rows.map((row) => row.map((value) => value - (row[0] ?? 0)));
+  const scale = powerOfTwoScale(relative.flat());
   const projected = multiply(
-    rows.map((row) => row.map((value) => value / scale)),
+    relative.map((row) => row.map((value) => value / scale)),
     helmertContrasts(k),
   );
   if (isSpreadsheetErrorValue(projected)) return projected;

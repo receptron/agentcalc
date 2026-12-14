@@ -13,7 +13,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { normalDensity } from "../../src/engine/functions/distribution-math.ts";
 import { normalDensities, studentDensities } from "../../src/engine/functions/multivariate-density-math.ts";
-import { boxM, helmertContrasts, hotellingOneSample, mauchly } from "../../src/engine/functions/multivariate-tests-math.ts";
+import { powerOfTwoScale } from "../../src/engine/functions/multivariate-sample-math.ts";
+import { boxM, helmertContrasts, hotellingOneSample, hotellingPaired, mauchly } from "../../src/engine/functions/multivariate-tests-math.ts";
+import { logGamma } from "../../src/engine/functions/special-functions.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
@@ -156,6 +158,41 @@ describe("the multivariate functions on hard numbers and argument order", () => 
     assert.deepEqual(spilledBeside("=BOXM.TEST(A1:B14,C1:C14,TRUE)", stacked), spilledBeside("=BOXM.TEST(A2:B14,C2:C14)", stacked));
     const headed: StoredCellValue[][] = [["=NA()", "b", "c"], ...SPHERICAL];
     assert.deepEqual(spilledBeside("=MAUCHLY.TEST(A1:C6,TRUE)", headed), spilledBeside("=MAUCHLY.TEST(A1:C5)", SPHERICAL));
+  });
+});
+
+describe("the multivariate functions at the limits of floating point", () => {
+  it("refuses columns that only rounding keeps apart, and keeps a mean between representable numbers", () => {
+    const twin = [
+      [1, 1],
+      [1, 1],
+      [0, 0],
+      [-2, -2],
+    ];
+    assert.equal(hotellingOneSample(twin, [0, 0]), NUM_ERROR);
+    const near = hotellingOneSample([[2 ** 52], [2 ** 52 + 1]], [2 ** 52]);
+    assert.ok(!isSpreadsheetErrorValue(near) && near.t2 === 1, String(isSpreadsheetErrorValue(near) ? near.code : near.t2));
+    const paired = hotellingPaired([[Number.MAX_VALUE], [0]], [[-Number.MAX_VALUE], [0]]);
+    assert.ok(!isSpreadsheetErrorValue(paired) && paired.t2 === 1, "paired");
+    assert.equal(powerOfTwoScale([Number.MAX_VALUE]), 2 ** 1023);
+  });
+  it("gives W = 1 on a spherical design however large its common value", () => {
+    const identity = [0, 1, 2].map((i) => [0, 1, 2].map((j) => (i === j ? 1 : 0) + 2 ** 52));
+    const tests = [mauchly(identity.map((row) => row.map((value) => value - 2 ** 52))), mauchly(identity)];
+    tests.forEach((test) =>
+      assert.ok(!isSpreadsheetErrorValue(test) && closeToPandas(test.w ?? 0, 1), String(isSpreadsheetErrorValue(test) ? test.code : test.w)),
+    );
+  });
+  it("keeps the t density at a huge df and a huge displacement", () => {
+    const [[atHugeDf] = []] = spilledBeside("=MVT.DIST(0,0,1,1E308)", SHEET);
+    assert.ok(typeof atHugeDf === "number" && closeToPandas(atHugeDf, normalDensity(0)), String(atHugeDf));
+    const far = studentDensities([[1e160]], [0], [[1]], 0.5);
+    const logExpected = logGamma(0.75) - logGamma(0.25) - 0.5 * Math.log(0.5 * Math.PI) - 0.75 * (Math.log(2) + 2 * Math.log(1e160));
+    assert.ok(!isSpreadsheetErrorValue(far) && closeToPandas(Math.log(far[0] ?? 0), logExpected), String(far));
+  });
+  it("answers #DIV/0! for an X whose every row has a blank, beside a Y as wide", () => {
+    const blankX: StoredCellValue[][] = SHEET.map((row) => ["", ...row.slice(1)]);
+    assert.deepEqual(spilledBeside("=HOTELLING.TEST(A1:B7,C1:D7)", blankX), [["#DIV/0!"]]);
   });
 });
 const baseSeed = Number(process.env["MULTIVARIATE_TESTS_SEED"] ?? Date.now() % 1_000_000);

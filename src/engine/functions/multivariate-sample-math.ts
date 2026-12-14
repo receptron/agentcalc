@@ -1,21 +1,30 @@
 /**
  * What the multivariate tests and densities share: column means, the sample covariance (n − 1, as
  * numpy's cov), and a positive definite matrix's Cholesky factor used for its log-determinant and the
- * quadratic form xᵀA⁻¹x. A matrix MCHOLESKY refuses is refused here the same way. Pure.
+ * quadratic form xᵀA⁻¹x. A matrix MCHOLESKY refuses is refused here the same way, and so is one whose
+ * factor only rounding keeps positive. Pure.
  */
 
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { cholesky } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 
 type Read<T> = T | SpreadsheetError;
+
+const LARGEST_EXPONENT = 1023;
 
 /** A positive definite matrix through its Cholesky factor. */
 export interface DefiniteMatrix {
   logDeterminant: number;
   /** xᵀA⁻¹x. */
   quadratic: (x: readonly number[]) => number;
+  /** ln(xᵀA⁻¹x), finite where the form itself would overflow; −Infinity at 0. */
+  logQuadratic: (x: readonly number[]) => number;
 }
+
+/** Each row less `origin`. */
+export const translated = (rows: readonly (readonly number[])[], origin: readonly number[]): number[][] =>
+  rows.map((row) => row.map((value, col) => value - (origin[col] ?? 0)));
 
 /** Each column's mean, accumulated as offsets from the first row so that a constant column's mean is
  *  exactly its value (summing 0.1 three times and dividing does not give 0.1). */
@@ -29,7 +38,7 @@ export function columnMeans(rows: readonly (readonly number[])[]): number[] {
  *  neither overflow nor underflow. */
 export function powerOfTwoScale(values: readonly number[]): number {
   const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
-  return largest > 0 && Number.isFinite(largest) ? 2 ** Math.floor(Math.log2(largest)) : 1;
+  return largest > 0 && Number.isFinite(largest) ? 2 ** Math.min(Math.floor(Math.log2(largest)), LARGEST_EXPONENT) : 1;
 }
 
 /** Each column divided by its own scale. */
@@ -40,10 +49,12 @@ export const rescaledColumns = (rows: readonly (readonly number[])[], scales: re
 export const columnScales = (blocks: readonly (readonly (readonly number[])[])[]): number[] =>
   (blocks[0]?.[0] ?? []).map((_first, col) => powerOfTwoScale(blocks.flatMap((rows) => rows.map((row) => row[col] ?? 0))));
 
-/** The sample covariance of the columns, divided by n − 1. */
+/** The sample covariance of the columns, divided by n − 1, worked in offsets from the first row so that a
+ *  large common value does not round the spread away. */
 export function sampleCovariance(rows: readonly (readonly number[])[]): Matrix {
-  const means = columnMeans(rows);
-  const centred = rows.map((row) => row.map((value, col) => value - (means[col] ?? 0)));
+  const offsets = translated(rows, rows[0] ?? []);
+  const means = columnMeans(offsets);
+  const centred = translated(offsets, means);
   return means.map((_mean, i) => means.map((_other, j) => centred.reduce((total, row) => total + (row[i] ?? 0) * (row[j] ?? 0), 0) / (rows.length - 1)));
 }
 
@@ -57,12 +68,25 @@ function forwardSolve(lower: Matrix, x: readonly number[]): number[] {
   return z;
 }
 
+/** ln Σz², each z divided by the largest first so that the squares cannot overflow. */
+function logSumOfSquares(z: readonly number[]): number {
+  const largest = z.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  if (largest === 0 || !Number.isFinite(largest)) return Math.log(largest);
+  return 2 * Math.log(largest) + Math.log(z.reduce((total, value) => total + (value / largest) ** 2, 0));
+}
+
+/** Whether a pivot is positive only through rounding: its square within k·ε of its diagonal entry. */
+const roundedPivot = (matrix: Matrix, lower: Matrix): boolean =>
+  lower.some((row, i) => (row[i] ?? 0) ** 2 <= matrix.length * Number.EPSILON * (matrix[i]?.[i] ?? 0));
+
 /** The matrix's log-determinant and quadratic form, or MCHOLESKY's refusal (#VALUE! not symmetric,
- *  #NUM! not positive definite). */
+ *  #NUM! not positive definite, or positive only by rounding). */
 export function definite(matrix: Matrix): Read<DefiniteMatrix> {
   const lower = cholesky(matrix);
   if (isSpreadsheetErrorValue(lower)) return lower;
+  if (roundedPivot(matrix, lower)) return NUM_ERROR;
   const logDeterminant = 2 * lower.reduce((total, row, i) => total + Math.log(row[i] ?? 1), 0);
   const quadratic = (x: readonly number[]): number => forwardSolve(lower, x).reduce((total, value) => total + value * value, 0);
-  return { logDeterminant, quadratic };
+  const logQuadratic = (x: readonly number[]): number => logSumOfSquares(forwardSolve(lower, x));
+  return { logDeterminant, quadratic, logQuadratic };
 }

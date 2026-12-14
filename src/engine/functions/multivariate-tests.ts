@@ -47,10 +47,11 @@ const studentHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(points) ? points : densityColumn(studentDensities(points, location.flat(), shape, df));
 };
 
-/** The two-sample test, or with a Y of one row (as written, blanks and all) the one-sample test against it. */
+/** The two-sample test, or with a Y of one row the one-sample test against it; Y's form and both widths
+ *  are read as written, before rows with a blank are left out. */
 function againstY(x: number[][], args: string[], context: FunctionContext): ReturnType<typeof hotellingTwoSample> {
   const cells = cellGrid(args, context, 1);
-  if ((cells[0]?.length ?? 0) !== (x[0]?.length ?? 0)) return NA_ERROR;
+  if ((cells[0]?.length ?? 0) !== (cellGrid(args, context, 0)[0]?.length ?? 0)) return NA_ERROR;
   const y = observationsArg(args, context, 1);
   if (isSpreadsheetErrorValue(y)) return y;
   if (cells.length > 1) return hotellingTwoSample(x, y);
