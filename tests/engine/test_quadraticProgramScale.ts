@@ -267,6 +267,27 @@ describe("the feasibility and KKT checks hold a row of small figures to its own 
     assert.throws(() => checkStationary(largeCost, [0, 0], "x = [0, 0]"));
   });
 
+  it("reject a slack row whose large weight would certify a point far from optimal", () => {
+    const nearlyParallel = 2 ** -19;
+    const problem: QuadraticProgramSpec = {
+      q: [
+        [0, 0],
+        [0, 0],
+      ],
+      c: [0, -1],
+      inequalities: { coefficients: [[1, 1 + nearlyParallel]], rhs: [2 + 2 * nearlyParallel] },
+      equalities: { coefficients: [[1, 1]], rhs: [2] },
+      bounds: [
+        { lower: 0, upper: Infinity },
+        { lower: 0, upper: Infinity },
+      ],
+    };
+    const answer = solveQuadraticProgram(problem);
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    checkStationary(problem, answer.x, "QUADPROG's answer");
+    assert.throws(() => checkStationary(problem, [1, 1], "x = [1, 1], objective −1 against −2"));
+  });
+
   it("hold each x to its own box allowance, so another variable's allowance does not loosen it", () => {
     const boxes: QuadraticProgramSpec = {
       q: [

@@ -13,6 +13,8 @@ export const SLACK = 1e-9;
 // A row the search holds may sit off it by the drift its moves carried, far above SLACK of its terms; counting a slack
 // row as active only loosens the check, while missing a held one fails a right answer.
 const ACTIVE_SLACK = 1e-6;
+// The documented slack resolution: a row slack by less than this share × its coefficient ratio of its terms may be read as active.
+const RESOLUTION_SHARE = 1e-10;
 // An answer reached through several moves is exact to a few ε of each entry; an entry expected 0 must be 0.
 export const CLOSE_SHARE = 64 * Number.EPSILON;
 
@@ -83,18 +85,42 @@ function isCombination(normals: readonly number[][], rawLambda: readonly number[
   });
 }
 
+interface HeldRow {
+  row: readonly number[];
+  rhs: number;
+}
+
+/** A row's largest coefficient over its smallest nonzero one; 1 for a row of zeros. */
+function coefficientRatio(row: readonly number[]): number {
+  const sizes = row.map(Math.abs).filter((value) => value > 0);
+  return sizes.length === 0 ? 1 : Math.max(...sizes) / Math.min(...sizes);
+}
+
+/** Complementary slackness for the inequalities counted as active: each sits within the documented resolution
+ *  (RESOLUTION_SHARE × its coefficient ratio of its terms), or its weight × slack, the objective it could hide, is
+ *  within SLACK of the objective's terms. Without this a slack row with a large weight certifies a point far off. */
+function isComplementary(held: readonly HeldRow[], lambda: readonly number[], x: readonly number[], objectiveTerms: number): boolean {
+  return held.every(({ row, rhs }, at) => {
+    const slack = Math.abs(rhs - dot(row, x));
+    const resolution = rowSlack(row, rhs, x, RESOLUTION_SHARE * coefficientRatio(row));
+    return slack <= resolution || (lambda[at] ?? 0) * slack <= SLACK * objectiveTerms;
+  });
+}
+
 /** The KKT conditions at x: −(Q·x + c) is a combination of the active normals, ≥ 0 on inequalities, by NNLS, each
- *  entry within SLACK of its own terms. A row is active within ACTIVE_SLACK of its own terms; a box side within
- *  `boxSlack` of x (0: x equals it). */
+ *  entry within SLACK of its own terms, with complementary slackness on the inequalities. A row is active within
+ *  ACTIVE_SLACK of its own terms; a box side within `boxSlack` of x (0: x equals it). */
 export function checkStationary(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack: BoxSlack = 0): void {
   const n = x.length;
   const isActive = (row: readonly number[], rhs: number): boolean => Math.abs(dot(row, x) - rhs) <= rowSlack(row, rhs, x, ACTIVE_SLACK);
-  const inequalityNormals = problem.inequalities.coefficients.filter((row, at) => isActive(row, problem.inequalities.rhs[at] ?? 0));
+  const heldRows = problem.inequalities.coefficients
+    .map((row, at) => ({ row, rhs: problem.inequalities.rhs[at] ?? 0 }))
+    .filter(({ row, rhs }) => isActive(row, rhs));
   const unit = (at: number, sign: number): number[] => Array.from({ length: n }, (_, j) => (j === at ? sign : 0));
   const held = (at: number, side: number): boolean => Math.abs((x[at] ?? 0) - side) <= slackAt(boxSlack, at);
   const boxNormals = problem.bounds.flatMap((bound, at) => [...(held(at, bound.lower) ? [unit(at, -1)] : []), ...(held(at, bound.upper) ? [unit(at, 1)] : [])]);
   const signed = problem.equalities.coefficients.flatMap((row) => [row, row.map((value) => -value)]);
-  const normals = [...inequalityNormals, ...boxNormals, ...signed];
+  const normals = [...heldRows.map(({ row }) => [...row]), ...boxNormals, ...signed];
   const gradient = times(problem.q, x).map((value, at) => -(value + (problem.c[at] ?? 0)));
   const fit =
     normals.length === 0
@@ -105,7 +131,9 @@ export function checkStationary(problem: QuadraticProgramSpec, x: readonly numbe
           normals.map(() => 0),
           normals.map(() => Infinity),
         );
-  const stationary = !isSpreadsheetErrorValue(fit) && isCombination(normals, fit.x, gradient, gradientTerms(problem, x));
+  const terms = gradientTerms(problem, x);
+  const objectiveTerms = terms.reduce((sum, value, k) => sum + value * Math.abs(x[k] ?? 0), 0);
+  const stationary = !isSpreadsheetErrorValue(fit) && isCombination(normals, fit.x, gradient, terms) && isComplementary(heldRows, fit.x, x, objectiveTerms);
   const weights = isSpreadsheetErrorValue(fit) ? fit : fit.x;
   assert.ok(
     stationary,
