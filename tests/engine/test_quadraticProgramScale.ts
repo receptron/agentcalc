@@ -288,6 +288,19 @@ describe("the feasibility and KKT checks hold a row of small figures to its own 
     assert.throws(() => checkStationary(problem, [1, 1], "x = [1, 1], objective −1 against −2"));
   });
 
+  it("certify an optimum held by one row beside a redundant row with slack, without splitting the weight", () => {
+    const redundant: QuadraticProgramSpec = {
+      q: [[0]],
+      c: [-1],
+      inequalities: { coefficients: [[1], [1]], rhs: [1.0000005, 1] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [{ lower: 0, upper: Infinity }],
+    };
+    assert.deepEqual(spilled("=QUADPROG(0,-1,{1;1},{1.0000005;1})"), [1, -1]);
+    checkStationary(redundant, [1], "x = 1, held by the second row");
+    assert.throws(() => checkStationary(redundant, [0.5], "x = 0.5, inside both rows"));
+  });
+
   it("hold each x to its own box allowance, so another variable's allowance does not loosen it", () => {
     const boxes: QuadraticProgramSpec = {
       q: [
