@@ -62,7 +62,9 @@ describe("scaledSum, scaledAdd and scaledRatio at the edges", () => {
     const larger = scaledAdd(scaledSum([SMALLEST_MULTIPLE * SMALLEST]), scaledSum([SMALLEST_MULTIPLE * SMALLEST]));
     assert.equal(scaledRatio(smallest, larger), 1 / (2 * SMALLEST_MULTIPLE));
   });
+});
 
+describe("scaledSum and scaledRatio rounding near the largest number", () => {
   it("gives a finite sum to the last digit of the plain sum where scaling would round it differently", () => {
     const terms = [1.5 * 2 ** -110, ...Array.from({ length: ROUNDING_TERMS }, (_, i) => 2 ** (-57 + 53 * i))];
     const plain = terms.reduce((sum, term) => sum + term, 0);
@@ -70,6 +72,14 @@ describe("scaledSum, scaledAdd and scaledRatio at the edges", () => {
     assert.equal(plainValue(scaledSum(terms)), plain);
     const first = scaledSum([STOP_RATIO_INVERSE * 2 ** 1003]);
     assert.ok(scaledRatio(scaledSum(terms), first) > 1 / STOP_RATIO_INVERSE);
+  });
+
+  it("rounds an overflowing sum as the same terms halved, keeping the stopping comparison", () => {
+    const terms = [1.5 * 2 ** -90, ...Array.from({ length: ROUNDING_TERMS }, (_, i) => 2 ** (-37 + 53 * i)), 2 ** 1023 * (1 + Number.EPSILON)];
+    const current = (1 / STOP_RATIO_INVERSE + 2 ** -66) * 2 ** 1023;
+    const ratioOf = (scale: number): number => scaledRatio(scaledSum([current * scale, current * scale]), scaledSum(terms.map((term) => term * scale)));
+    assert.equal(ratioOf(1), ratioOf(1 / 2));
+    assert.ok(ratioOf(1 / 2) <= 1 / STOP_RATIO_INVERSE);
   });
 
   it("divides a scaled sum by a plain one near the largest number to the last digit", () => {
