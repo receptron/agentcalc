@@ -267,7 +267,7 @@ describe("the multivariate functions on dependent columns, error cells and many 
     const t2 = (test: ReturnType<typeof hotellingOneSample>): number => (isSpreadsheetErrorValue(test) ? Number.NaN : test.t2);
     assert.ok(closeToPandas(t2(hotellingOneSample(shifted, [1e6, 0])), t2(hotellingOneSample(cross, [0, 0]))), "hotelling");
     const box = boxM([cross, shifted]);
-    assert.ok(!isSpreadsheetErrorValue(box) && Math.abs(box.chisq) < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
+    assert.ok(!isSpreadsheetErrorValue(box) && box.chisq >= 0 && box.chisq < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
   });
   it("answers an error cell in any matrix before a text one", () => {
     assert.deepEqual(spilledBeside("=MVNORM.DIST(E1,F1,1)", [[0, 0, 0, 0, "x", "=NA()"]]), [["#N/A"]]);
@@ -279,7 +279,7 @@ describe("the multivariate functions on dependent columns, error cells and many 
     assert.equal(hotellingOneSample(wide, wide[0] ?? []), DIV_ZERO_ERROR);
     const many = Array.from({ length: 200_000 }, (_group, at) => [[at], [at + 1]]);
     const box = boxM(many);
-    assert.ok(!isSpreadsheetErrorValue(box) && Math.abs(box.chisq) < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
+    assert.ok(!isSpreadsheetErrorValue(box) && box.chisq >= 0 && box.chisq < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
   });
 });
 describe("arguments read once", () => {

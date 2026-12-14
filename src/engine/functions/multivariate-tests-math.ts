@@ -144,7 +144,11 @@ export function boxM(groups: readonly number[][][]): Read<ChiSquareTest> {
   if (failed !== undefined && isSpreadsheetErrorValue(failed)) return failed;
   const logs = read.filter((value): value is number => typeof value === "number");
   const [pooledLog = 0, ...groupLogs] = logs;
-  const logM = groupLogs.reduce((sum, logDet, at) => sum + (((sizes[at] ?? 0) - 1) / 2) * (logDet - pooledLog), 0);
+  // ln M is at most 0 (ln det is concave and the pooled covariance a weighted mean); only rounding lifts it.
+  const logM = Math.min(
+    0,
+    groupLogs.reduce((sum, logDet, at) => sum + (((sizes[at] ?? 0) - 1) / 2) * (logDet - pooledLog), 0),
+  );
   const chisq = -2 * (1 - boxCorrection(sizes, p)) * logM;
   const df = (p * (p + 1) * (groups.length - 1)) / 2;
   return { chisq, df, pvalue: chiSquareUpper(chisq, df) };
