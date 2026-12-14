@@ -34,7 +34,9 @@ const LATE_AGREEMENT = 1e-6;
 // Wynn's window of partial sums, the windows compared, and their agreement.
 const WYNN_WINDOW = 15;
 const WYNN_ENDS = [TERMS_READ - 2, TERMS_READ - 1, TERMS_READ];
-const WYNN_AGREEMENT = 1e-12;
+// Wynn's windows must agree to this fraction of what they add past the half-way partial sum: a tighter test sends
+// two nearly equal ratios (Σ cos(0.003k)·0.91^k, windows a billionth apart on that) to Levin, which settles 7.7E-7 off.
+const WYNN_AGREEMENT = 1e-9;
 // The rounding Wynn's windows may differ by beside the half-way partial sum: a few units in its last place,
 // well below the 64 additions' worst case, so a divergent tail a large early part carries still shows.
 const WYNN_ROUNDING = 16 * Number.EPSILON;
@@ -84,7 +86,7 @@ function levinFrom(sums: readonly number[], terms: readonly number[], start: num
   return settledAt < 0 ? undefined : estimates[settledAt];
 }
 
-/** Wynn's estimate where its windows agree to WYNN_AGREEMENT, a test far stricter than Levin's (and exact for a
+/** Wynn's estimate where its windows agree to WYNN_AGREEMENT, a test far stricter than Levin's on the sum (and exact for a
  *  geometric tail, which Levin's holds only to about 3E-8 when its ratio is near 1); else Levin's estimate from
  *  the first nonzero term, confirmed by the one from the second half: a low
  *  order reads only the first terms, so a series that changes after them would be settled early. Started

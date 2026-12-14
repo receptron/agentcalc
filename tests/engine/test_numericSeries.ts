@@ -299,6 +299,13 @@ describe("NSUM where a power law sits beside a larger geometric part", () => {
     const ratio = 0.752258576033637;
     assert.ok(isNear(formulaValue(`=NSUM(LAMBDA(k, ${String(ratio)}^k), 0)`), 1 / (1 - ratio), 1e-12));
   });
+
+  it("sums a cosine times a geometric term, two nearly equal ratios, to its closed form", () => {
+    const [angle, ratio] = [0.003, 0.91];
+    const closedForm = (1 - ratio * Math.cos(angle)) / (1 - 2 * ratio * Math.cos(angle) + ratio * ratio);
+    const sum = formulaValue(`=NSUM(LAMBDA(k, COS(${String(angle)}*k)*${String(ratio)}^k), 0)`);
+    assert.ok(isNear(sum, closedForm, 1e-8), String(sum));
+  });
 });
 
 describe("NSUM and NPRODUCT where the terms end or the last index rounds", () => {
