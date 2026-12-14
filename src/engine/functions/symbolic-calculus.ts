@@ -91,12 +91,16 @@ const derivTextHandler: FunctionHandler = (args, context) => {
   return boundedText(repeatedDerivative(parsed, parameter, order));
 };
 
+// A name given twice leaves the engine binding it to the later argument, so which one to integrate by is unclear.
+const hasRepeatedParameter = (parameters: string[]): boolean => new Set(parameters.map((name) => name.toUpperCase())).size !== parameters.length;
+
 // INTEG.TEXT(lambda, [parameter]): an antiderivative as formula text, #N/A where no rule applies.
 const integTextHandler: FunctionHandler = (args, context) => {
   const parsed = parsedLambda(args, context);
   if (isSpreadsheetErrorValue(parsed)) return parsed;
   const parameter = parameterArg(args, context, parsed.parameters);
   if (isSpreadsheetErrorValue(parameter)) return parameter;
+  if (hasRepeatedParameter(parsed.parameters)) return VALUE_ERROR;
   if (isSpreadsheetErrorValue(withinBudget(parsed.body))) return NUM_ERROR;
   const result = antiderivative(new ExactWriter(parsed.store), parsed.body, parameter);
   return result === null ? NA_ERROR : boundedText(withinBudget(result));

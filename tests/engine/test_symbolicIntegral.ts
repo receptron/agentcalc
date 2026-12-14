@@ -89,6 +89,7 @@ describe("INTEG.TEXT's text", () => {
     assert.equal(integralOf("A1*x"), "A1*(1/2*x^2)");
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*x*EXP(x)))"), "y*(x*EXP(x) - EXP(x))");
     assert.equal(integralOf("2^x"), "2^x/LN(2)");
+    assert.equal(integralOf("POWER(2, 2)^x"), "POWER(2, 2)^x/LN(POWER(2, 2))");
     assert.equal(integralOf("POWER(x, 3)"), "1/4*x^4");
     // A power of a linear term is integrated whole, not expanded into terms that cancel.
     assert.equal(integralOf("(x - 1)^50"), "1/51*(x - 1)^51");
@@ -154,6 +155,7 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "(x^1E-16*x - x)*10^14",
       "EXP(0)^x",
       "TRUE^x",
+      "1E309",
       "(1 + 1E-14 - (0.1 + 0.2 - 0.3)*180)^x",
       "FALSE^x",
       "(1 + 1/10^20)^x",
@@ -162,7 +164,7 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
 });
 
 describe("the arguments", () => {
-  it("answer #VALUE! for a body DERIV.TEXT cannot read, a bad parameter name or a LAMBDA of the wrong shape", () => {
+  it("answer #VALUE! for a body DERIV.TEXT cannot read, a bad or repeated parameter name or a LAMBDA of the wrong shape", () => {
     [
       "=INTEG.TEXT(LAMBDA(x, SUM(x)))",
       '=INTEG.TEXT(LAMBDA(x, x & "a"))',
@@ -171,6 +173,8 @@ describe("the arguments", () => {
       "=INTEG.TEXT(LAMBDA(1))",
       "=INTEG.TEXT(5)",
       "=INTEG.TEXT(LAMBDA(x, SIN(x, 2)))",
+      "=INTEG.TEXT(LAMBDA(x, x, 1))",
+      "=INTEG.TEXT(LAMBDA(x, X, 1))",
     ].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula));
   });
 

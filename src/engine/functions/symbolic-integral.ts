@@ -20,7 +20,7 @@ import { partialFractions, type PartialFraction } from "./partial-fraction-math"
 import type { Fraction } from "./rational-math";
 import { add, divide, fraction, multiply, negate, ONE, polyDerivative, polyScale, subtract, type RationalPolynomial } from "./rational-polynomial-math";
 import { LARGEST_WRITTEN, ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
-import { mentionsOf, type Expr } from "./symbolic-expression";
+import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
 
 // Repeated integration by parts takes a polynomial factor of at most this degree.
@@ -324,6 +324,9 @@ const FLOAT_STEPS: Readonly<Record<string, (a: number, b: number) => number>> = 
 function floatOf(node: Expr): number | null {
   if (node.kind === "number") return node.value;
   if (node.kind === "negate") return outsideNumber(floatOf(node.operand), (value) => -value);
+  const power = powerParts(node);
+  const [base, exponent] = power === null ? [null, null] : [floatOf(power[0]), floatOf(power[1])];
+  if (power !== null) return base === null || exponent === null ? null : base ** exponent;
   if (node.kind !== "arithmetic") return null;
   const [left, right, step] = [floatOf(node.left), floatOf(node.right), FLOAT_STEPS[node.operator]];
   return left === null || right === null || step === undefined ? null : step(left, right);
@@ -429,6 +432,9 @@ function arithmeticRule(context: Context, integrate: Integrate, node: Arithmetic
   }
 }
 
+/** A number written that is no finite number (1E309), which no text could write back. */
+const hasNonFinite = (node: Expr): boolean => (node.kind === "number" ? !Number.isFinite(node.value) : childrenOf(node).some(hasNonFinite));
+
 /** base and exponent of ^ or POWER, else null. */
 function powerParts(node: Expr): [Expr, Expr] | null {
   if (node.kind === "arithmetic" && node.operator === "^") return [node.left, node.right];
@@ -438,6 +444,7 @@ function powerParts(node: Expr): [Expr, Expr] | null {
 
 /** An antiderivative of `body` in the parameter `name`, or null when no rule applies; a power of a linear term is integrated as one, not expanded, so its values do not cancel. */
 export function antiderivative(algebra: ExactWriter, body: Expr, name: string): Expr | null {
+  if (hasNonFinite(body)) return null;
   const mentions = mentionsOf(name);
   const context: Context = { algebra, x: algebra.store.variable(name), mentions, read: ratioReader(mentions) };
   const integrate: Integrate = (node) => {
