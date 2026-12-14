@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { inverseSums, nearestQuotients, scaledBy } from "../../src/engine/functions/inverse-sums-math.ts";
 import { nearestEndOf } from "../../src/engine/functions/exact-interval-math.ts";
+import { nearestFallingRoot, type SignAt } from "../../src/engine/functions/falling-root-math.ts";
 import { integerRoot, nearestOf, plus, ratio, unitsOf, UNIT_EXPONENT, type Rational } from "../../src/engine/functions/exactRational.ts";
 
 const seed = Number(process.env["EXACT_SUMS_SEED"] ?? Date.now() % 1_000_000);
@@ -101,6 +102,12 @@ describe("nearestQuotients", () => {
 });
 
 describe("nearestEndOf", () => {
+  it("rounds an end exactly halfway to the even double, whichever way it points", () => {
+    // From 1e16 (even), ±2·√(1/4) = ±1 lands halfway to 1e16 ± 2, both odd: each end ties back to 1e16.
+    const quarter = ratio(1n << BigInt(2 * UNIT_EXPONENT), 4n);
+    [-1, 1].forEach((direction) => assert.equal(nearestEndOf(ratio(unitsOf(1e16), 1n), quarter, 2, direction), 1e16, String(direction)));
+  });
+
   it("takes the root finer where its first bracket straddles a halfway point", () => {
     // The centre sits half a step of the first bracket (2^−64 units) below halfway, so the end lies above
     // halfway exactly when √s's next binary digit there is 1; the first bracket's ends round apart either way.
@@ -136,6 +143,40 @@ describe("nearestEndOf", () => {
         assert.equal(end, referenceEnd(centre, spreadSquared, CRITICAL, direction));
         assert.equal(-end, nearestEndOf(ratio(-centre.numerator, centre.denominator), spreadSquared, CRITICAL, -direction));
       });
+    });
+  });
+});
+
+/** The sign of root − x: a function that falls through 0 at `root` (units of 2^−1074). */
+const fallingThrough =
+  (root: Rational): SignAt =>
+  (units) => {
+    const difference = root.numerator * units.denominator - units.numerator * root.denominator;
+    return Number(difference > 0n) - Number(difference < 0n);
+  };
+
+describe("nearestFallingRoot", () => {
+  it("rounds the root to the nearest double from any start, ties to even", () => {
+    const third = ratio(unitsOf(1), 3n);
+    [-1074, -500, 0, 500, 1023].forEach((start) => assert.equal(nearestFallingRoot(fallingThrough(third), start), 1 / 3, String(start)));
+    // Halfway between 1 and 1 + 2^−52 ties to 1; halfway above it, to 1 + 2^−51.
+    assert.equal(nearestFallingRoot(fallingThrough(ratio(HALFWAY_UNITS, 1n)), 0), 1);
+    assert.equal(nearestFallingRoot(fallingThrough(ratio(HALFWAY_UNITS + (unitsOf(1) >> 52n), 1n)), 0), 1 + 2 ** -51);
+  });
+
+  it("finds roots at the ends of the doubles, and none past the largest", () => {
+    assert.equal(nearestFallingRoot(fallingThrough(ratio(1n, 3n)), 0), 0);
+    assert.equal(nearestFallingRoot(fallingThrough(ratio(2n, 3n)), 0), Number.MIN_VALUE);
+    assert.equal(nearestFallingRoot(fallingThrough(ratio(unitsOf(Number.MAX_VALUE), 1n)), 0), Number.MAX_VALUE);
+    assert.equal(nearestFallingRoot(fallingThrough(ratio(unitsOf(Number.MAX_VALUE) + 1n, 1n)), 0), undefined);
+  });
+
+  it(`answers the root rounded once (seed ${seed}; rerun with EXACT_SUMS_SEED=${seed})`, () => {
+    forTrials(seed, TRIALS, (random) => {
+      const root = ratio(1n + randomBits(random, 1 + Math.floor(random() * 2 * MAX_POWER)), 1n + randomBits(random, 1 + Math.floor(random() * MAX_POWER)));
+      const start = Math.floor((random() * 2 - 1) * MAX_POWER);
+      const pastLargest = root.numerator > unitsOf(Number.MAX_VALUE) * root.denominator;
+      assert.equal(nearestFallingRoot(fallingThrough(root), start), pastLargest ? undefined : nearestOf(root, UNIT_EXPONENT));
     });
   });
 });

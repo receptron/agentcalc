@@ -434,6 +434,30 @@ describe("META.ANALYSIS with exact sums", () => {
   });
 });
 
+describe("META.ANALYSIS's searches and roundings, decided by exact signs", () => {
+  it("finds PM's root where its equation at 0 underflows a double", () => {
+    // Two studies: τ² = ((y₁ − y₂)² − v₁ − v₂)/2 = 2^−101 + 2^−1201, nearest 2^−101.
+    assert.equal(statistic(tableOf([-(2 ** -600), 2 ** 500], [2 ** -100, 2 ** 1000], "pm"), "tau2"), 2 ** -101);
+  });
+
+  it("finds PM's root where the bracket and the equation are both tiny", () => {
+    // a = (4/3)·2^−600: τ² = ((1 + a)² − 2^−700 − 1)/2 = a + a²/2 − 2^−701, nearest a.
+    const a = (4 / 3) * 2 ** -600;
+    assert.equal(statistic(tableOf([-a, 1], [2 ** -700, 1], "pm"), "tau2"), a);
+  });
+
+  it("pools the random rows at DL's exact τ², keeping a cancellation", () => {
+    assert.equal(pooledRow(tableOf([-(2 ** 150), 2 ** 300], [1, 2 ** 600], "dl"), "random")[1], -0.5);
+  });
+
+  it("rounds an interval end exactly halfway between two doubles to the even one", () => {
+    // Nine unit variances: se = 1/3, mean = 1e16 + 3 − z/3, so the upper end is 1e16 + 3, which ties to 1e16 + 4.
+    const z = 1.959963984540054;
+    const fixed = pooledRow(tableOf([9e16, 27, -z, -z, -z, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1, 1, 1, 1], "dl"), "fixed");
+    assert.deepEqual(fixed.slice(1, 4), [1e16 + 2, 1e16 + 2, 1e16 + 4]);
+  });
+});
+
 const baseSeed = Number(process.env["META_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 40;
 const MAX_STUDIES = 12;

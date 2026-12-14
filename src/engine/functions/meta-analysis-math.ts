@@ -12,7 +12,8 @@ import { chiSquareUpper } from "./distribution-families-math";
 import { normalQuantile } from "./distribution-math";
 import { nearestEndOf } from "./exact-interval-math";
 import { nearestOf, ratio, unitsOf, UNIT_EXPONENT, type Rational } from "./exactRational";
-import { cochranQ, dlTau2, exactStudies, finerTau2, iSquared, pmTau2, pooledAt, type ExactStudies, type Pooled } from "./meta-pooling-math";
+import { cochranQ, dlTau2, exactStudies, iSquared, pmTau2, ZERO, type ExactStudies } from "./meta-pooling-math";
+import { cellsAt, cellsNear, type PooledCells } from "./pooled-cells-math";
 import { firstError, sameShape, type ReadTable } from "./sheets-statistics-math";
 import type { Read } from "./table-args";
 
@@ -63,12 +64,10 @@ interface Heterogeneity {
   q: number;
   iSquared: number;
   tau2: Read<number>;
-  /** τ² as the random rows pool at it, in units of 2^−1074: DL's to 64 binary digits more than a double,
-   *  PM's the double shown; undefined when τ² could not be had. */
+  /** τ² as the random rows pool at it, in units of 2^−1074: DL's exact fraction, PM's the double shown;
+   *  undefined when τ² could not be had. */
   pooledTau2: Rational | undefined;
 }
-
-const ZERO = ratio(0n, 1n);
 
 function heterogeneityOf(studies: ExactStudies, method: MetaMethod): Heterogeneity {
   const exactQ = cochranQ(studies, ZERO);
@@ -76,13 +75,13 @@ function heterogeneityOf(studies: ExactStudies, method: MetaMethod): Heterogenei
   if (method === "dl") {
     const exactTau2 = dlTau2(studies, exactQ);
     const tau2 = nearestOf(exactTau2, UNIT_EXPONENT);
-    return { ...statistics, tau2, pooledTau2: Number.isFinite(tau2) ? finerTau2(exactTau2) : undefined };
+    return { ...statistics, tau2, pooledTau2: Number.isFinite(tau2) ? exactTau2 : undefined };
   }
   const tau2 = pmTau2(studies);
   return { ...statistics, tau2, pooledTau2: isSpreadsheetErrorValue(tau2) ? undefined : ratio(unitsOf(tau2), 1n) };
 }
 
-function studyRows(studies: readonly Study[], fixed: Pooled, random: Pooled | undefined): CellValue[][] {
+function studyRows(studies: readonly Study[], fixed: PooledCells, random: PooledCells | undefined): CellValue[][] {
   return studies.map((study, index) => [
     study.label,
     ...studyIntervalOf(study),
@@ -91,10 +90,12 @@ function studyRows(studies: readonly Study[], fixed: Pooled, random: Pooled | un
   ]);
 }
 
-function pooledRows(fixed: Pooled, random: Pooled | undefined): CellValue[][] {
-  const randomRow = random === undefined ? [NUM_ERROR, NUM_ERROR, NUM_ERROR] : intervalOf(random.mean, random.meanVariance);
+const pooledInterval = ({ mean, lower, upper }: PooledCells): CellValue[] => [mean, lower, upper].map(finiteOr);
+
+function pooledRows(fixed: PooledCells, random: PooledCells | undefined): CellValue[][] {
+  const randomRow = random === undefined ? [NUM_ERROR, NUM_ERROR, NUM_ERROR] : pooledInterval(random);
   return [
-    ["fixed", ...intervalOf(fixed.mean, fixed.meanVariance), 1, ""],
+    ["fixed", ...pooledInterval(fixed), 1, ""],
     ["random", ...randomRow, "", 1],
   ];
 }
@@ -119,8 +120,8 @@ export function metaAnalysis(studies: readonly Study[], method: MetaMethod): Cel
     studies.map((study) => study.effect),
     studies.map((study) => study.variance),
   );
-  const fixed = pooledAt(exact, ZERO);
+  const fixed = cellsAt(exact, ZERO, CRITICAL);
   const heterogeneity = heterogeneityOf(exact, method);
-  const random = heterogeneity.pooledTau2 === undefined ? undefined : pooledAt(exact, heterogeneity.pooledTau2);
+  const random = heterogeneity.pooledTau2 === undefined ? undefined : cellsNear(exact, heterogeneity.pooledTau2, CRITICAL);
   return [HEADER, ...studyRows(studies, fixed, random), ...pooledRows(fixed, random), ...statisticRows(studies.length - 1, heterogeneity).map(padded)];
 }
