@@ -71,6 +71,8 @@ function wholePower(base: Ratio, exponent: Ratio): Ratio | null {
   const n = wholeValue(exponent);
   if (n === null || n > MAX_POWER || n < -MAX_POWER || (n === 0n && base.top.length === 0)) return null;
   const magnitude = Number(n < 0n ? -n : n);
+  const degreeAfter = (p: RationalPolynomial): number => Math.max(p.length - 1, 0) * magnitude;
+  if (degreeAfter(base.top) > MAX_DEGREE || degreeAfter(base.bottom) > MAX_DEGREE) return null;
   const raised = { top: polyPower(base.top, magnitude), bottom: polyPower(base.bottom, magnitude) };
   if (n >= 0n) return bounded(raised);
   return base.top.length === 0 ? null : bounded({ top: raised.bottom, bottom: raised.top });
@@ -100,9 +102,9 @@ function callRatio(read: RatioReader, node: Expr & { kind: "call" }): Ratio | nu
   return isPower && base !== undefined && exponent !== undefined ? powerOf(read, base, exponent) : null;
 }
 
-/** The reader of nodes as ratios of polynomials in the variable `isX` names. */
+/** The reader of nodes as ratios of polynomials in the variable `isX` names, each node read once. */
 export function ratioReader(isX: (node: Expr) => boolean): RatioReader {
-  const read: RatioReader = (node) => {
+  const unmemoised: RatioReader = (node) => {
     if (node.kind === "number") {
       const value = decimalFraction(node.value);
       return value === null ? null : bounded({ top: trim([value]), bottom: [ONE] });
@@ -114,6 +116,15 @@ export function ratioReader(isX: (node: Expr) => boolean): RatioReader {
     }
     if (node.kind === "call") return callRatio(read, node);
     return node.kind === "arithmetic" ? combined(read, node) : null;
+  };
+  // Nodes are interned, so each is read once however often the rules ask for it.
+  const memo = new Map<Expr, Ratio | null>();
+  const read: RatioReader = (node) => {
+    const known = memo.get(node);
+    if (known !== undefined) return known;
+    const ratio = unmemoised(node);
+    memo.set(node, ratio);
+    return ratio;
   };
   return read;
 }
