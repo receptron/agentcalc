@@ -53,7 +53,13 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     rounding (16ε·max(1, |f|)) no point along d could show a decrease, whatever f's scale. It counts only when the
     halvings reached shares where the penalty no longer changes beyond that rounding; else they never came near x
     (a steep f such as p^10 overshoots at every share), and the search stays unconverged. k ≤ 0, or a step where f is
-    not finite, means the slope is not to be trusted and proves nothing. Otherwise B starts afresh once. A second failure ends the search: unconverged at a feasible point, restored toward the rows
+    not finite, means the slope is not to be trusted and proves nothing. f's rounding there is the larger of
+    16ε·max(1, |f|) and the noise the line search measured: the largest change over shares at most 2⁻³⁰ whose move is
+    within a difference step (large terms of f that cancel make it far noisier than ε·|f|). With the reset B, a step
+    within four times the gradient's own difference error (`differenceError`: per component, ε·|g|·max(1, |x|) plus
+    f's noise, over the difference step) is also converged, since no step that small is distinguishable from the
+    gradient's noise. Otherwise B starts afresh once. A subproblem that fails with the learned B (Powell damping can
+    leave a curvature QUADPROG reads as flat) is solved once more with B the identity before the search gives up. A second failure ends the search: unconverged at a feasible point, restored toward the rows
     at an infeasible one. B learns nothing from a step no longer
     than the stopping test's, because y over it is difference noise, which the damping would turn into a huge entry.
   - Feasibility is judged on each row's own miss, so a repeated row is no stricter; the L1 penalty still sums. Each
@@ -91,7 +97,16 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   Tests compare f(x) with scipy's tight run, either way, and x with scipy's. Infeasible cases expect `#N/A`. scipy
   1.18.1 reports them as a line-search stop (status 8), not as incompatible constraints (status 4), so the generator
   shows infeasibility itself, by the least total violation.
+- The contract (decided on #1727): where scipy 1.18.1's SLSQP reaches a feasible KKT point, MINIMIZE lands within
+  1E-4 of it; where scipy fails, MINIMIZE answers the right point or `#NUM!`, never another point.
+  `tests/tools/generate_minimize_contract_reference.py` (`uv run ... [--seed N]`, prints its seed) draws strictly
+  convex quadratics scaled and ill-conditioned across decades (objective, curvature, rows, a large term along a row's
+  normal, starts at the minimum), takes the exact minimum from the KKT system, and records whether scipy reached it
+  in `tests/engine/fixtures/minimize-contract-reference.json`. A case is drawn again when a shift past the tolerance
+  changes f by less than its rounding (a stated limit: no method that evaluates f can place x there).
 - `tests/engine/test_minimizeConstraints.ts`:
+  - the contract fixture, and a seeded property on the same contract against QUADPROG, over random programs with
+    their objective, rows and variables scaled across decades;
   - the argument rules both ways: shapes, blanks, method choice, and a tenth argument refused;
   - the pure rules: method choice, differences, the subproblem's step, multipliers and relaxation, the restoration
     step;
