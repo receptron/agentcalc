@@ -128,6 +128,7 @@ import "./matrix";
 import "./linear-algebra";
 import "./multivariate";
 import "./latent-variables";
+import "./gaussian-process";
 import "./clustering";
 import "./cluster-evaluation";
 import "./risk-metrics";
