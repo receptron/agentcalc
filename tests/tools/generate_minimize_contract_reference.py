@@ -6,7 +6,8 @@
 
 Writes tests/engine/fixtures/minimize-contract-reference.json, which tests/engine/test_minimizeConstraints.ts reads.
 Each case is a strictly convex quadratic s*SUM(w*(p-c)^2) + SUM(l*p) under linear rows (and sometimes a box), with s,
-w, the row scales and a linear term along a row's normal drawn across decades. Its exact minimum comes from the KKT
+w (down to nearly flat), the row scales and a linear term along a row's normal drawn across decades, and some
+started at their own minimum. Its exact minimum comes from the KKT
 system of the one active set that is primal and dual feasible. scipy's SLSQP (default options) is run from the same
 start and "scipy_kkt" records whether it reached that minimum. The contract: where scipy_kkt, the engine must answer
 the minimum; elsewhere it may answer the minimum or #NUM!, and never another point.
@@ -32,13 +33,15 @@ LOCATION_TOLERANCE = 1e-4
 # Decades drawn for the objective's scale, the curvature spread and the row scales; rows stay below the stated
 # limit, where one unit in x's last place moves a row past the feasibility tolerance.
 OBJECTIVE_DECADES = (-6, 6)
-CURVATURE_DECADES = (0, 4)
+CURVATURE_DECADES = (-6, 4)
 ROW_DECADES = (-2, 5)
 NORMAL_TERM_DECADES = (0, 6)
 SPREAD = 2.0
 BOX_CHANCE = 0.3
 EQUALITY_CHANCE = 0.4
 NORMAL_TERM_CHANCE = 0.3
+# A search started at its own minimum must stop there; the stall tests are what decide it.
+START_AT_MINIMUM_CHANCE = 0.3
 # Primal and dual feasibility of a candidate active set, relative to each row's scale.
 KKT_SLACK = 1e-9
 
@@ -181,6 +184,8 @@ def main():
     for _ in range(CASES):
         case = problem(rng)
         exact = exact_minimum(case)
+        if rng.uniform() < START_AT_MINIMUM_CHANCE:
+            case["start"] = exact.copy()
         reached, status = scipy_reaches(case, exact)
         cases.append({
             "formula": formula(case),
