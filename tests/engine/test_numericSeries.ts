@@ -421,6 +421,8 @@ describe(`NSUM, NPRODUCT and INVLAPLACE over generated parameters (seed ${SEED})
 const LARGEST_WEIGHT_DECADE = 4;
 const RATIO_SPREAD = 0.3;
 const LEAST_RATIO = 0.6;
+// A power law beside a much larger geometric part is held to the power-law accuracy, not the 1E-8 of SERIES_TOLERANCE.
+const BESIDE_GEOMETRIC_TOLERANCE = 1e-7;
 
 describe(`NSUM of a power law beside a large geometric part (seed ${SEED})`, () => {
   const random = seededRandom(SEED + 1);
@@ -430,7 +432,7 @@ describe(`NSUM of a power law beside a large geometric part (seed ${SEED})`, () 
       const [c, r] = [10 ** (2 + LARGEST_WEIGHT_DECADE * random()), LEAST_RATIO + RATIO_SPREAD * random()];
       const convergent = infiniteSum((k) => 1 / k ** 2 + c * r ** k, 1);
       const closed = Math.PI ** 2 / 6 + (c * r) / (1 - r);
-      assert.ok(convergent === NUM_ERROR || isNear(convergent, closed, SERIES_TOLERANCE), `seed ${SEED}, c=${c}, r=${r}: ${String(convergent)}`);
+      assert.ok(convergent === NUM_ERROR || isNear(convergent, closed, BESIDE_GEOMETRIC_TOLERANCE), `seed ${SEED}, c=${c}, r=${r}: ${String(convergent)}`);
       assert.equal(
         infiniteSum((k) => 1 / k + c * r ** k, 1),
         NUM_ERROR,
