@@ -216,7 +216,32 @@ describe("GRAPH.CYCLES bounds", () => {
     assert.ok(fits?.every((cycle) => cycle.length === cycleLength(short)));
     assert.equal(simpleCycles(adjacencyOf(chainThenChoices(long, levels), true), true), undefined);
   });
+
+  it("keeps exactly MAX_CYCLE_NODES nodes across its cycles and refuses one more", () => {
+    const exact = [chainThenChoices(95, 13), chainThenChoices(7, 5)];
+    const found = simpleCycles(adjacencyOf(disjoint(exact), true), true);
+    assert.equal(
+      found?.reduce((total, cycle) => total + cycle.length, 0),
+      MAX_CYCLE_NODES,
+    );
+    assert.equal(simpleCycles(adjacencyOf(disjoint([...exact, selfLoops(1)]), true), true), undefined);
+  });
 });
+
+/** The graphs side by side, each one's nodes numbered after the previous ones'. */
+function disjoint(lists: readonly EdgeList[]): EdgeList {
+  return lists.reduce<EdgeList>(
+    (union, list) => {
+      const offset = union.nodes.length;
+      return {
+        nodes: [...union.nodes, ...list.nodes.map((_node, at) => offset + at)],
+        edges: [...union.edges, ...list.edges.map((edge) => ({ ...edge, from: offset + edge.from, to: offset + edge.to }))],
+        weighted: false,
+      };
+    },
+    { nodes: [], edges: [], weighted: false },
+  );
+}
 
 /** `triangles` disjoint triangles (coefficient 1), then `prisms` disjoint triangular prisms (coefficient 1/3). */
 function trianglesThenPrisms(triangleCount: number, prismCount: number): EdgeList {
