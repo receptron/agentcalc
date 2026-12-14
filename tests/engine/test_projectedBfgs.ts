@@ -57,7 +57,7 @@ describe("projected BFGS on small problems", () => {
 // Steep enough that every halving from 1 down to 2⁻¹⁹ projects onto the same bound, as far from 0 as the start.
 const STEEP_CURVATURE = 2 ** 22;
 
-describe("projected BFGS's steps and updates", () => {
+describe("projected BFGS against a bound its whole step overshoots", () => {
   it("does not spend its trials on halvings that project onto the point just rejected", () => {
     const f = (x: number[]): ValueAndGradient => ({ value: STEEP_CURVATURE * (x[0] ?? 0) ** 2, gradient: [2 * STEEP_CURVATURE * (x[0] ?? 0)] });
     const answer = projectedBfgs(f, [1], { lower: [-1], upper: [1] });
@@ -65,6 +65,18 @@ describe("projected BFGS's steps and updates", () => {
     assert.ok(Math.abs(answer.x[0] ?? 1) <= POINT_TOLERANCE, `${answer.x[0]}`);
   });
 
+  it("backtracks along the segment to the projected point, where a second coordinate changes the projection each time", () => {
+    const f = (x: number[]): ValueAndGradient => {
+      const [a = 0, b = 0] = x;
+      return { value: STEEP_CURVATURE * a * a + b * b, gradient: [2 * STEEP_CURVATURE * a, 2 * b] };
+    };
+    const answer = projectedBfgs(f, [1, 1], { lower: [-1, -1], upper: [1, 1] });
+    assert.ok(answer.settled);
+    near(answer.x, [0, 0], "minimum");
+  });
+});
+
+describe("projected BFGS's steps and updates", () => {
   it("never accepts a step that projection turns uphill", () => {
     const f = (x: number[]): ValueAndGradient => {
       const [a = 0, b = 0] = x;

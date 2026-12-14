@@ -56,6 +56,23 @@ const FAR_KERNELS: KernelSettings[] = [
   { kind: "rational_quadratic", amplitude: 1, shape: 1, lengthScale: 1, noise: 0.5 },
 ];
 
+// A length scale whose square times 2·base passes the largest double, while r = d / (2αl²) is 1/2: k = 2/3.
+const HUGE_SCALE = 8e153;
+const HALF_RATIO = 0.5;
+const HUGE_CORRELATION = (1 + HALF_RATIO) ** -1;
+const HUGE_TERMS = [HUGE_CORRELATION * 2 * (HALF_RATIO / (1 + HALF_RATIO)), HUGE_CORRELATION * (HALF_RATIO / (1 + HALF_RATIO) - Math.log(1 + HALF_RATIO))];
+
+describe("the rational quadratic's gradient at a length scale near the largest double", () => {
+  it("is the analytic derivative, with no intermediate product overflowing", () => {
+    const settings: KernelSettings = { kind: "rational_quadratic", amplitude: 1, shape: 1, lengthScale: HUGE_SCALE, noise: 0.1 };
+    const free: Adjustable[] = ["lengthScale", "shape"];
+    covarianceGradients(settings, [[0], [HUGE_SCALE]], free).forEach((gradient, g) => {
+      const expected = HUGE_TERMS[g] ?? 0;
+      assert.ok(Math.abs((gradient[0]?.[1] ?? 0) - expected) <= REFERENCE_TOLERANCE * Math.abs(expected), `${free[g]}: ${gradient[0]?.[1]} vs ${expected}`);
+    });
+  });
+});
+
 describe("the covariance's gradient where the correlation vanishes", () => {
   it("is zero between points whose distance overflows, never NaN", () => {
     FAR_KERNELS.forEach((settings) => {
