@@ -74,9 +74,12 @@ const CLOSED_FORM_FROM = 1000;
 
 const isClosedFormDegree = (n: number): boolean => Number.isInteger(n) && n >= CLOSED_FORM_FROM && n <= MAX_DEGREE;
 const parity = (n: number, x: number): number => (x < 0 && n % 2 === 1 ? -1 : 1);
+// Tₙ(0) = Uₙ(0) = cos(nπ/2) exactly, which the closed forms' rounded angles miss: 0 for odd n, else (−1)^(n/2).
+const atZero = (n: number): number => (n % 2 === 1 ? 0 : (-1) ** (n / 2));
 
 /** Tₙ(x) = cos nθ at x = cos θ, cosh nt at |x| = cosh t (DLMF 18.5.1), on |x| with Tₙ(−x) = (−1)ⁿTₙ(x). */
 function chebyshevTClosed(n: number, x: number): number {
+  if (x === 0) return atZero(n);
   const magnitude = Math.abs(x);
   return parity(n, x) * (magnitude <= 1 ? Math.cos(n * Math.acos(magnitude)) : Math.cosh(n * Math.acosh(magnitude)));
 }
@@ -84,6 +87,7 @@ function chebyshevTClosed(n: number, x: number): number {
 /** Uₙ(x) = sin (n + 1)θ / sin θ at x = cos θ (DLMF 18.5.2), and e^(nt)·(1 − e^(−2(n+1)t))/(1 − e^(−2t)) at |x| = cosh t,
  *  the sinh ratio written so that its numerator does not overflow before the quotient. */
 function chebyshevUClosed(n: number, x: number): number {
+  if (x === 0) return atZero(n);
   const magnitude = Math.abs(x);
   if (magnitude === 1) return parity(n, x) * (n + 1);
   if (magnitude < 1) {

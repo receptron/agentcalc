@@ -278,6 +278,15 @@ describe("the classical special functions where a step nears the end of a double
     assert.ok(near(chebyshevT(1000, 0.999999999), 0.9990001666836619, 1e-14));
     assert.equal(chebyshevU(1001, -1), -1002);
     assert.equal(chebyshevT(1000, Number.NaN), Number.NaN);
+    assert.deepEqual(
+      [1001, 1002, 1004].map((n) => [chebyshevT(n, 0), chebyshevU(n, 0)]),
+      [
+        [0, 0],
+        [-1, -1],
+        [1, 1],
+      ],
+    );
+    assert.equal(formulaValue("=1/CHEBYSHEVT(1001, 0)"), "#DIV/0!");
   });
 
   it("puts an odd symmetric rule's middle node at exactly 0", () => {
