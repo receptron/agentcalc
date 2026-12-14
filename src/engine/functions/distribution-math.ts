@@ -4,6 +4,7 @@
  * The spreadsheet rules (argument checks, #NUM!) live in distributions.ts.
  */
 
+import { centralNormalQuantile, isCentralProbability } from "./central-normal-quantile-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 import { sampleMean } from "./sampleMean";
 
@@ -54,6 +55,7 @@ function acklamLowerQuantile(p: number): number {
 export function normalQuantile(p: number): number {
   // 1 − p is exact for p ≥ 1/2, so the upper half is the mirror of the lower one.
   if (p > 0.5) return negate(normalQuantile(1 - p));
+  if (isCentralProbability(p)) return centralNormalQuantile(p);
   const state = { z: acklamLowerQuantile(p) };
   for (let step = 0; step < 3; step += 1) {
     const error = normalCdf(state.z) - p;
