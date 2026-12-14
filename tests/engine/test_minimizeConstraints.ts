@@ -432,6 +432,8 @@ describe("cases the review once found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,100000*SUMSQ(p)),{0,0},,,,{-3,-4},-1)", [0.12, 0.16], 4000);
     assertLandsOn("=MINIMIZE(LAMBDA(p,1E8*SUMSQ(p)),{0,0},,,,,,{3,4},1)", [0.12, 0.16], 4000000);
     assertLandsOn("=MINIMIZE(LAMBDA(p,1E-8*SUMSQ(p-{30,40})),{0,0},,,,{1,1},1)", [-4.5, 5.5], 2 * 1e-8 * 34.5 ** 2);
+    const farFromIt = spilled("=MINIMIZE(LAMBDA(p,p^10),30,,,,1,31)");
+    assert.ok(farFromIt[0] !== 30, `a search whose halvings never came near x is no proof: ${JSON.stringify(farFromIt)}`);
   });
 
   it("evaluates nothing on a budget too small to start", () => {

@@ -50,14 +50,19 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     learned B or after a reset (the identity's step can overshoot a steep curvature that B's resolved). After the
     reset it has also converged when the failed search itself shows no decrease is measurable: the quadratic through
     its slope and the whole step's change, t·slope + k·t², falls at most slope²/(4k), and when that is within f's
-    rounding (16ε·max(1, |f|)) no point along d could show a decrease, whatever f's scale. k ≤ 0, or a step where f is
+    rounding (16ε·max(1, |f|)) no point along d could show a decrease, whatever f's scale. It counts only when the
+    halvings reached shares where the penalty no longer changes beyond that rounding; else they never came near x
+    (a steep f such as p^10 overshoots at every share), and the search stays unconverged. k ≤ 0, or a step where f is
     not finite, means the slope is not to be trusted and proves nothing. Otherwise B starts afresh once. A second failure ends the search: unconverged at a feasible point, restored toward the rows
     at an infeasible one. B learns nothing from a step no longer
     than the stopping test's, because y over it is difference noise, which the damping would turn into a huge entry.
   - Feasibility is judged on each row's own miss, so a repeated row is no stricter; the L1 penalty still sums. Each
     miss a·x − b is summed exactly (`exactDot`). Rounded, large terms could cancel a miss, and exactly dependent rows
     could disagree, which leaves no step. Rows that contradict by less than the tolerance may answer a point within
-    it or `#N/A`, because restoration's least squares sees repeated rows (a stated limit).
+    it or `#N/A`, because restoration's least squares sees repeated rows (a stated limit). So may a row whose
+    coefficients are large enough that one unit in x's last place moves it past the tolerance: restoration's
+    correction then rounds away (a stated limit; scaling the tolerance by the row's coefficients would instead accept
+    the cancelled miss that exact summation now rejects). Divide such a row by its largest coefficient.
   - f's gradient is central differences, one-sided to second order at a bound (`vector-difference-math.ts`, the
     vector form of the quasi-Newton search's rule). Each sample is clamped into the box, and the formula uses the
     offsets made. Where one side is outside f's domain (or, at a bound, the farther sample), the difference is first

@@ -173,11 +173,12 @@ interface Found {
   values: Values;
 }
 
-/** A search that found no lower penalty: its slope along d and the penalty's change over the whole step (NaN when
- *  the budget allowed no trial). */
+/** A search that found no lower penalty: its slope along d and the penalty's change over the whole step and over the
+ *  shortest share tried (NaN when the budget allowed no trial, or stopped the halvings). */
 interface Missed {
   slope: number;
   change: number;
+  shortest: number;
 }
 
 const isMissed = (outcome: unknown): outcome is Missed => typeof outcome === "object" && outcome !== null && "slope" in outcome && "change" in outcome;
@@ -187,9 +188,9 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
   const { at } = state;
   const start = at.value + penalty(at.values, penalties);
   const slope = Math.min(dot(at.gradient, step.d) - (1 - step.relaxation) * penalty(at.values, penalties), 0);
-  const missed = { slope, change: NaN };
+  const missed = { slope, change: NaN, shortest: NaN };
   for (const share of SHARES) {
-    if (!affordsTrial(search)) return missed;
+    if (!affordsTrial(search)) return { ...missed, shortest: NaN };
     const x = clipped(
       at.x.map((entry, k) => entry + share * (step.d[k] ?? 0)),
       search.problem.box,
@@ -198,19 +199,22 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
     const value = objectiveAt(search, x);
     const penalised = value + penalty(values, penalties);
     if (share === 1) missed.change = penalised - start;
+    missed.shortest = penalised - start;
     // Strictly lower: a flat penalty at a step's rounding is no progress, and accepting it would repeat the step.
     if (penalised < start + ARMIJO * share * slope) return { x, value, values };
   }
   return missed;
 }
 
-/** Whether no point along the step could lower the penalty by more than f's rounding: the quadratic through the slope
+/** Whether no point along the step could lower the penalty by more than f's rounding: the halvings reached shares
+ *  where the penalty no longer changes beyond it (else they never came near x), and the quadratic through the slope
  *  and the whole step's change, t·slope + k·t², falls at most slope²/(4k). No curvature (k ≤ 0) means the slope is not
  *  to be trusted, and is no such proof. */
 function unmeasurable(missed: Missed, value: number): boolean {
+  const resolution = ROUNDING_RESOLUTION * Math.max(1, Math.abs(value));
   const curvature = missed.change - missed.slope;
-  if (!(Number.isFinite(curvature) && curvature > 0)) return false;
-  return missed.slope ** 2 / (4 * curvature) <= ROUNDING_RESOLUTION * Math.max(1, Math.abs(value));
+  if (!(Math.abs(missed.shortest) <= resolution && Number.isFinite(curvature) && curvature > 0)) return false;
+  return missed.slope ** 2 / (4 * curvature) <= resolution;
 }
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
