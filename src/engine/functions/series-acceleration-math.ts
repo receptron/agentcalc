@@ -109,10 +109,15 @@ function acceleratedSum(sums: readonly number[], terms: readonly number[], beta:
 function wynnSum(sums: readonly number[]): number | undefined {
   const [first = Number.NaN, ...rest] = WYNN_ENDS.map((end) => wynn(sums.slice(Math.max(0, end - WYNN_WINDOW), end)));
   const halfway = sums[TERMS_READ / 2 - 1] ?? 0;
-  const settled = (value: number): boolean =>
-    Number.isFinite(value) &&
-    Number.isFinite(first) &&
-    Math.abs(value - first) <= WYNN_AGREEMENT * Math.abs(value - halfway) + WYNN_ROUNDING * Math.abs(halfway);
+  const settled = (value: number): boolean => {
+    const [gap, past] = [Math.abs(value - first), Math.abs(value - halfway)];
+    return (
+      Number.isFinite(gap) &&
+      Number.isFinite(past) &&
+      gap <= WYNN_AGREEMENT * past + WYNN_ROUNDING * Math.abs(halfway) &&
+      gap <= WYNN_AGREEMENT * Math.abs(value)
+    );
+  };
   return rest.every(settled) ? rest.at(-1) : undefined;
 }
 
@@ -174,12 +179,13 @@ const RATIO_NOISE = 1e-9;
 // Where the rates are read from: two terms before the second half, so a jump at its first index has a ratio on each side.
 const RATES_FROM = TERMS_READ / 2 - 2;
 
-/** Whether nonzero terms of one sign, or of signs that alternate at every step, change by a ratio that only rises or
- *  only falls (a power law, a geometric part, their sums and products). A rate that jumps back, as
- *  0.98^(k − MOD(k, 22)/2), shows a pattern the transforms read from one stretch of it and extrapolate wrongly.
- *  Terms that change sign otherwise or reach 0 are judged elsewhere. */
+/** Whether the nonzero terms, of one sign or of signs that alternate from one to the next, change by a ratio that
+ *  only rises or only falls (a power law, a geometric part, their sums and products). A rate that jumps back, as
+ *  0.98^(k − MOD(k, 22)/2), or a 0 that recurs, as 0.99^k·SIGN(MOD(k, 22)), shows a pattern the transforms read
+ *  from one stretch of it and extrapolate wrongly. Terms that change sign otherwise are judged elsewhere. */
 export function ratesSteady(terms: readonly number[]): boolean {
-  const ratios = terms.slice(1).map((value, i) => value / (terms[i] ?? 1));
+  const nonzero = terms.filter((value) => value !== 0);
+  const ratios = nonzero.slice(1).map((value, i) => value / (nonzero[i] ?? 1));
   if (!(ratios.every((ratio) => ratio > 0) || ratios.every((ratio) => ratio < 0))) return true;
   const steps = ratios.slice(1).map((ratio, i) => (ratio - (ratios[i] ?? 0)) / ratio);
   return steps.every((step) => step >= -RATIO_NOISE) || steps.every((step) => step <= RATIO_NOISE);
