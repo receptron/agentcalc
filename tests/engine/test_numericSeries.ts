@@ -245,6 +245,13 @@ describe("NSUM and NPRODUCT summed exactly, refused where they cannot be trusted
     assert.deepEqual(spilledBeside("=NPRODUCT(LAMBDA(k, 2), A1, A2)", [[-4503599627370495.5], [-4503599627370496]]), [[1]]);
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2), 376)"), "#NUM!");
   });
+
+  it("takes Wynn's settled estimate before Levin's, and reads a range from −∞ from its first index", () => {
+    const sum = formulaValue("=NSUM(LAMBDA(k, 0.99961^k), 0)");
+    assert.ok(isNear(sum, 1 / (1 - 0.99961), SERIES_TOLERANCE), String(sum));
+    assert.equal(errorOf('=NSUM(LAMBDA(k, 1/k^2), "-inf", -376)'), "#NUM!");
+    assert.ok(isNear(formulaValue('=NSUM(LAMBDA(k, 0.5^ABS(k)), "-inf", 0)'), 2, SERIES_TOLERANCE));
+  });
 });
 
 describe("Gaver–Stehfest's weights", () => {

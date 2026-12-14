@@ -38,13 +38,14 @@ function stepsExactly(anchor: number, steps: number): boolean {
 }
 
 /** The series over start … end, either end possibly infinite; a range from +∞ or to −∞, or one whose indices
- *  (the 64 read, for an infinite range) are not exact (stepsExactly), is #NUM!. */
+ *  (the 64 read, for an infinite range) are not exact (stepsExactly), is #NUM!. A range from −∞ is read as
+ *  a(−k) for k from −end up, so its first index (Levin's β) is |end| as an upward range's is its start. */
 function overRange(rule: SeriesRule, term: Term, start: number, end: number): Read<number> {
   if (start === Infinity || end === -Infinity || !isSteppable(start) || !isSteppable(end)) return NUM_ERROR;
   if (start > -Infinity && end < Infinity)
     return termCount(start, end) === 0 || stepsExactly(start, termCount(start, end) - 1) ? rule.finite(term, start, end) : NUM_ERROR;
   if (start > -Infinity) return stepsExactly(start, TERMS_READ - 1) ? rule.infinite(term, start) : NUM_ERROR;
-  if (end < Infinity) return stepsExactly(end, -(TERMS_READ - 1)) ? rule.infinite((k) => term(end - k), 0) : NUM_ERROR;
+  if (end < Infinity) return stepsExactly(end, -(TERMS_READ - 1)) ? rule.infinite((k) => term(-k), -end) : NUM_ERROR;
   return rule.twoSided(term);
 }
 
