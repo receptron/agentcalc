@@ -4,7 +4,14 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { covarianceGradients } from "../../src/engine/functions/gp-kernel-gradient-math.ts";
-import { asScikitLearnKeepsThem, correlations, type Adjustable, type KernelKind, type KernelSettings } from "../../src/engine/functions/gp-kernel-math.ts";
+import {
+  asScikitLearnKeepsThem,
+  correlations,
+  squaredDistance,
+  type Adjustable,
+  type KernelKind,
+  type KernelSettings,
+} from "../../src/engine/functions/gp-kernel-math.ts";
 import { gpFit, likelihoodGradient } from "../../src/engine/functions/gp-regression-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
@@ -89,6 +96,12 @@ describe("the covariance's gradient where the correlation vanishes", () => {
     );
   });
 
+  it("is scikit-learn's between distinct points at an α whose double overflows", () => {
+    const settings: KernelSettings = { kind: "rational_quadratic", amplitude: 1, shape: 1e308, lengthScale: 1, noise: 1 };
+    const [lengthTerm] = covarianceGradients(settings, [[0], [1]], ["lengthScale"]);
+    assert.equal(lengthTerm?.[0]?.[1], 1);
+  });
+
   it("is zero between points whose distance overflows, never NaN", () => {
     FAR_KERNELS.forEach((settings) => {
       const free: Adjustable[] = settings.kind === "rational_quadratic" ? ["lengthScale", "shape"] : ["lengthScale"];
@@ -146,6 +159,27 @@ const EXTREME_ROWS = 4;
 const LARGEST_EXPONENT = 308;
 const COORDINATES = [0, 1, -1, 1e-200, 1e150, 8e153, 1e200, 1e300];
 
+interface ScikitLearnTerms {
+  length: number;
+  shape: number;
+  /** k · (|α · log(base)| + |d / (2 l² · base)|): the α term's two summands cancel, so its rounding is relative to them. */
+  shapeScale: number;
+}
+
+/** scikit-learn's rational quadratic terms for one pair, as it writes them; null where an intermediate is not finite
+ *  or is 0, so the comparison is made only where its own arithmetic stands. */
+function scikitLearnTerms(d: number, k: number, { lengthScale, shape }: KernelSettings): ScikitLearnTerms | null {
+  const squared = lengthScale ** 2;
+  const base = 1 + d / (2 * shape * squared);
+  const parts = [squared, base, squared * base, 2 * squared * base];
+  if (!parts.every((part) => Number.isFinite(part) && part > 0)) return null;
+  const [logged, fraction] = [shape * Math.log(base), d / (2 * squared * base)];
+  const terms = { length: (d * k) / (squared * base), shape: k * (fraction - logged), shapeScale: k * (Math.abs(logged) + Math.abs(fraction)) };
+  return Object.values(terms).every(Number.isFinite) ? terms : null;
+}
+
+const agrees = (actual: number, expected: number, scale: number): boolean => Math.abs(actual - expected) <= REFERENCE_TOLERANCE * scale;
+
 /** 10 to a power drawn evenly in ±LARGEST_EXPONENT: a hyperparameter anywhere a double reaches. */
 const extreme = (random: Random): number => 10 ** ((random() * 2 - 1) * LARGEST_EXPONENT);
 
@@ -163,6 +197,27 @@ describe(`generated extreme kernels (seed ${baseSeed}; rerun with GP_GRADIENT_SE
           gradient.every((row) => row.every(Number.isFinite)),
           `seed ${baseSeed} ${kind} ${free[g]} ${JSON.stringify({ settings, points })}`,
         ),
+      );
+    });
+  });
+
+  it("equals scikit-learn's rational quadratic terms wherever its own arithmetic stays finite", () => {
+    forTrials(baseSeed, EXTREME_TRIALS, (random) => {
+      const points = Array.from({ length: EXTREME_ROWS }, () => [pick(random, COORDINATES)]);
+      const settings: KernelSettings = { kind: "rational_quadratic", amplitude: 1, lengthScale: extreme(random), shape: extreme(random), noise: 1 };
+      const k = correlations(settings, points, points);
+      const [lengthTerms, shapeTerms] = covarianceGradients(settings, points, ["lengthScale", "shape"]);
+      points.forEach((left, i) =>
+        points.forEach((right, j) => {
+          const expected = i === j ? null : scikitLearnTerms(squaredDistance(left, right), k[i]?.[j] ?? 0, settings);
+          if (expected === null) return;
+          const actual = [lengthTerms?.[i]?.[j] ?? Number.NaN, shapeTerms?.[i]?.[j] ?? Number.NaN];
+          const lengthAgrees = agrees(actual[0] ?? 0, expected.length, Math.abs(expected.length));
+          assert.ok(
+            lengthAgrees && agrees(actual[1] ?? 0, expected.shape, expected.shapeScale),
+            `seed ${baseSeed} ${JSON.stringify({ settings, i, j, points, actual, expected })}`,
+          );
+        }),
       );
     });
   });
