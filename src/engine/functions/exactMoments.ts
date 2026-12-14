@@ -27,5 +27,14 @@ export function exactMoments(values: readonly number[]): ExactMoments {
 /** A rational number of units as the nearest double. */
 export const unitsValue = (value: Rational): number => nearestOf(value, UNIT_EXPONENT);
 
+/** The mean of finite values as the double nearest its exact value: no sum overflows or cancels. */
+export const exactMean = (values: readonly number[]): number =>
+  unitsValue(
+    ratio(
+      values.reduce((total, value) => total + unitsOf(value), 0n),
+      BigInt(values.length),
+    ),
+  );
+
 /** The square root of a rational number of units squared, as the nearest double. */
 export const unitsRoot = (value: Rational): number => nearestRootOf(value, UNIT_EXPONENT);
