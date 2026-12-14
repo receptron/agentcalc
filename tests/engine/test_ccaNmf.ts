@@ -202,6 +202,15 @@ describe("CCA's leading pair from awkward starts and many rows", () => {
     assert.equal(firstCell('=CCA(S!A1:A3, S!B1:B3, 1, "correlations")', sheet), "#NUM!");
   });
 
+  it("answers #NUM! for blocks with no covariance whatever order rounding takes the rows in", () => {
+    const x = [1, 1, -1, 1, -1, 1, -1, -1];
+    const y = [1e20, 1, -1, -1e20, 1, -1, 0, 0];
+    const reordered = [0, 3, 1, 4, 2, 5, 6, 7];
+    const sheet = (order: readonly number[]): number[][] => order.map((row) => [x[row] ?? 0, y[row] ?? 0]);
+    assert.equal(firstCell('=CCA(S!A1:A8, S!B1:B8, 1, "x_weights")', sheet([0, 1, 2, 3, 4, 5, 6, 7])), "#NUM!");
+    assert.equal(firstCell('=CCA(S!A1:A8, S!B1:B8, 1, "x_weights")', sheet(reordered)), "#NUM!");
+  });
+
   it("keeps the most correlated pair when the later columns start from different pairs", () => {
     const sheet = [
       [-1, 0, 1, 0, -1],
