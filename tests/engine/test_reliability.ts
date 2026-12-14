@@ -362,22 +362,24 @@ type MeanSquareName = "msb" | "msj" | "mse" | "msw";
 const MEAN_SQUARE_NAMES: readonly MeanSquareName[] = ["msb", "msj", "mse", "msw"];
 const CONSISTENCY_SQUARES: readonly MeanSquareName[] = ["msb", "mse"];
 
+/** What rounding is measured against: the larger of the largest mean square and the largest rating squared. */
+const roundingScale = (squares: MeanSquares, ratings: number[][]): number =>
+  Math.max(Math.max(...ratings.flat().map(Math.abs)) ** 2, ...MEAN_SQUARE_NAMES.map((name) => Math.abs(squares[name])));
+
 /** The named mean squares that differ between two tables by more than rounding. Every ICC is a function of the mean
  *  squares alone (iccCoefficients), so comparing them checks every ICC's shift invariance without its conditioning:
- *  a coefficient whose denominator nearly cancels would amplify that rounding past any fixed tolerance. The shifted
- *  `ratings` set the rounding's floor, so a table whose mean squares are all 0 is held to its ratings' rounding. */
+ *  a coefficient whose denominator nearly cancels would amplify that rounding past any fixed tolerance. */
 function movedSquares(before: MeanSquares, after: MeanSquares, names: readonly MeanSquareName[], ratings: number[][]): MeanSquareName[] {
-  const largestRating = Math.max(...ratings.flat().map(Math.abs));
-  const scale = Math.max(largestRating ** 2, ...MEAN_SQUARE_NAMES.map((name) => Math.abs(before[name])));
+  const scale = roundingScale(before, ratings);
   return names.filter((name) => !(Math.abs(before[name] - after[name]) <= MEAN_SQUARE_ROUNDING * scale));
 }
 
-// Alpha divides by the total's variance (k·MSB); below this share of the largest mean square it is too near 0 to compare.
+// Alpha divides by the total's variance (k·MSB); below this share of roundingScale it is too near 0 to compare.
 const TOTAL_VARIES_FROM = 1e-3;
 
 /** Whether the row totals vary enough for alpha to be well defined: rows that total the same (MSB 0 in exact terms)
  *  leave alpha to rounding, so a shift may move it anywhere. */
-const totalVaries = (squares: MeanSquares): boolean => squares.msb > TOTAL_VARIES_FROM * Math.max(...MEAN_SQUARE_NAMES.map((name) => Math.abs(squares[name])));
+const totalVaries = (squares: MeanSquares, ratings: number[][]): boolean => squares.msb > TOTAL_VARIES_FROM * roundingScale(squares, ratings);
 
 describe(`generated properties (RELIABILITY_SEED=${SEED})`, () => {
   it("Cronbach's alpha and the mean squares every ICC is computed from do not change when the whole table is shifted, nor those ICC3 and ICC3k (consistency) read when each rater is shifted apart", () => {
@@ -391,9 +393,19 @@ describe(`generated properties (RELIABILITY_SEED=${SEED})`, () => {
       // ICC3 and ICC3k read only msb and mse, which a per-rater shift leaves alone.
       assert.deepEqual(movedSquares(squares, meanSquares(raterShifted), CONSISTENCY_SQUARES, raterShifted), [], JSON.stringify(rows));
       const [alpha, alphaShifted] = [cronbachAlpha(rows, 0.95), cronbachAlpha(shifted, 0.95)];
-      if (isSpreadsheetErrorValue(alpha) || isSpreadsheetErrorValue(alphaShifted) || !totalVaries(squares)) return;
+      if (isSpreadsheetErrorValue(alpha) || isSpreadsheetErrorValue(alphaShifted) || !totalVaries(squares, rows)) return;
       assert.ok(Math.abs(alpha.alpha - alphaShifted.alpha) < SHIFT_TOLERANCE * Math.max(1, Math.abs(1 - alpha.alpha)), JSON.stringify(rows));
     });
+  });
+
+  it("leaves alpha uncompared where the row totals are equal, rounding noise in the mean squares included", () => {
+    const constant = Array.from({ length: 7 }, () => [0.3, 0.3, 0.3]);
+    const equalTotals = [
+      [4.3, 1.4],
+      [4.2, 1.5],
+      [1.1, 4.6],
+    ];
+    [constant, equalTotals].forEach((rows) => assert.equal(totalVaries(meanSquares(rows), rows), false, JSON.stringify(rows)));
   });
 
   it("Kendall's W lies in [0, 1] and does not change when a rater's scores are rescaled", () => {

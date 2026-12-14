@@ -28,7 +28,7 @@ This checks shift invariance for every ICC without depending on any coefficient'
 
 Cronbach's alpha divides by the variance of the row totals (k·MSB), so it has the same weakness. `RELIABILITY_SEED=2573` draws rows whose totals are equal in exact arithmetic, and alpha comes out as rounding. The fix:
 
-- Alpha is compared only where MSB is at least `TOTAL_VARIES_FROM` of the largest mean square.
+- Alpha is compared only where MSB is more than `TOTAL_VARIES_FROM` of the rounding scale (the larger of the largest mean square and the largest rating squared), so rounding noise in a constant table does not count as variance.
 - The tolerance is relative to |1 − alpha|, because the rounding moves alpha in proportion to that.
 - The mean-square checks run before alpha. An alpha error (`RELIABILITY_SEED=3225`, where the totals never vary) no longer skips them.
 
