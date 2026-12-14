@@ -75,9 +75,16 @@ function logSumOfSquares(z: readonly number[]): number {
   return 2 * Math.log(largest) + Math.log(z.reduce((total, value) => total + (value / largest) ** 2, 0));
 }
 
-/** Whether a pivot is positive only through rounding: its square within k·ε of its diagonal entry. */
-const roundedPivot = (matrix: Matrix, lower: Matrix): boolean =>
-  lower.some((row, i) => (row[i] ?? 0) ** 2 <= matrix.length * Number.EPSILON * (matrix[i]?.[i] ?? 0));
+/** scipy's cut-off for a singular covariance (_eigvalsh_to_eps): 10⁶·ε of the largest scale. */
+const SINGULAR_SHARE = 1e6 * Number.EPSILON;
+
+/** Whether a pivot is too small to tell from rounding: its square at or below scipy's share of the largest
+ *  diagonal entry. A pivot's square is at least the smallest eigenvalue and the diagonal at most the largest,
+ *  so every matrix refused here scipy refuses too. */
+function roundedPivot(matrix: Matrix, lower: Matrix): boolean {
+  const largest = matrix.reduce((most, row, i) => Math.max(most, row[i] ?? 0), 0);
+  return lower.some((row, i) => (row[i] ?? 0) ** 2 <= SINGULAR_SHARE * largest);
+}
 
 /** The matrix's log-determinant and quadratic form, or MCHOLESKY's refusal (#VALUE! not symmetric,
  *  #NUM! not positive definite, or positive only by rounding). */

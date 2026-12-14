@@ -23,7 +23,7 @@ import {
   mauchly,
 } from "../../src/engine/functions/multivariate-tests-math.ts";
 import { logGamma } from "../../src/engine/functions/special-functions.ts";
-import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { closeToPandas } from "./pandasReference.ts";
@@ -228,6 +228,30 @@ describe("the multivariate functions where samples differ wildly in size or scal
     assert.ok(!isSpreadsheetErrorValue(step), "mauchly");
     const tiny = studentDensities([[1e200]], [0], [[1e-250]], 0.1);
     assert.ok(!isSpreadsheetErrorValue(tiny) && (tiny[0] ?? 0) > 0, String(tiny));
+  });
+});
+
+/** Equal covariances give M = 0; summing many groups' log determinants leaves rounding of this order. */
+const ROUNDING_CHISQ = 1e-4;
+
+describe("the multivariate functions on dependent columns, error cells and many groups", () => {
+  it("refuses a covariance whose columns are linearly dependent, as scipy does", () => {
+    const dependent = [
+      [8, 8, 0],
+      [8, 9, 1],
+      [0, 1, 1],
+    ];
+    assert.equal(normalDensities([[0, 0, 0]], [0, 0, 0], dependent), NUM_ERROR);
+  });
+  it("answers an error cell in any matrix before a text one", () => {
+    assert.deepEqual(spilledBeside("=MVNORM.DIST(E1,F1,1)", [[0, 0, 0, 0, "x", "=NA()"]]), [["#N/A"]]);
+  });
+  it("answers #DIV/0! for more variables than observations, and Box's M over many groups", () => {
+    const wide = [0, 1].map((row) => Array.from({ length: 4096 }, (_value, col) => row + col));
+    assert.equal(hotellingOneSample(wide, wide[0] ?? []), DIV_ZERO_ERROR);
+    const many = Array.from({ length: 200_000 }, (_group, at) => [[at], [at + 1]]);
+    const box = boxM(many);
+    assert.ok(!isSpreadsheetErrorValue(box) && Math.abs(box.chisq) < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
   });
 });
 const baseSeed = Number(process.env["MULTIVARIATE_TESTS_SEED"] ?? Date.now() % 1_000_000);

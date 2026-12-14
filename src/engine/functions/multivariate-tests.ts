@@ -24,8 +24,14 @@ function observationsArg(args: string[], context: FunctionContext, index: number
   return isSpreadsheetErrorValue(data) ? data : data.numbers;
 }
 
-/** The matrices of the first three arguments: points, centre and covariance (or shape). */
-const matricesArg = (args: string[], context: FunctionContext): Read<Matrix[]> => allRead([0, 1, 2].map((index) => matrixArg(args, context, index)));
+const MATRIX_ARGS = [0, 1, 2];
+
+/** The matrices of the first three arguments: points, centre and covariance (or shape); an error cell in
+ *  any of them is the answer before any is read as numbers. */
+function matricesArg(args: string[], context: FunctionContext): Read<Matrix[]> {
+  const failed = MATRIX_ARGS.map((index) => firstErrorCell(cellGrid(args, context, index))).find((error) => error !== undefined);
+  return failed ?? allRead(MATRIX_ARGS.map((index) => matrixArg(args, context, index)));
+}
 
 // MVNORM.DIST(x, mean, cov)
 const normalHandler: FunctionHandler = (args, context) => {

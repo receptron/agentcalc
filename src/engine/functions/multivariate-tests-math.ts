@@ -31,10 +31,12 @@ export interface ChiSquareTest {
 const difference = (left: readonly number[], right: readonly number[]): number[] => left.map((value, at) => value - (right[at] ?? 0));
 const scaled = (matrix: Matrix, factor: number): Matrix => matrix.map((row) => row.map((value) => value * factor));
 
+/** Whether n observations leave no degrees of freedom for k variables: checked before any covariance is built. */
+const noDegreesLeft = (n: number, variables: readonly (readonly number[])[]): boolean => n - (variables[0]?.length ?? 0) <= 0;
+
 /** T² = diffᵀ·A⁻¹·diff, then F = T²·(n − k)/(k(n − 1)) on k and n − k degrees of freedom. */
 function hotellingFrom(diff: readonly number[], spread: Matrix, n: number): Read<HotellingTest> {
   const k = diff.length;
-  if (n - k <= 0) return DIV_ZERO_ERROR;
   const factor = definite(spread);
   if (isSpreadsheetErrorValue(factor)) return factor;
   const t2 = factor.quadratic(diff);
@@ -57,7 +59,7 @@ function scaledBlocks(blocks: readonly (readonly (readonly number[])[])[]): numb
 
 /** The one-sample test that the column means are `mu`. */
 export function hotellingOneSample(x: readonly number[][], mu: readonly number[]): Read<HotellingTest> {
-  if (x.length < 2) return DIV_ZERO_ERROR;
+  if (x.length < 2 || noDegreesLeft(x.length, x)) return DIV_ZERO_ERROR;
   const [rows = [], [centre = []] = []] = scaledBlocks([x, [mu]]);
   const { origin, offset } = centreOf(rows);
   return hotellingFrom(difference(offset, difference(centre, origin)), scaled(sampleCovariance(rows), 1 / rows.length), rows.length);
@@ -77,7 +79,7 @@ export function hotellingPaired(x: readonly number[][], y: readonly number[][]):
 /** The two-sample test with the pooled covariance, n = nx + ny − 1 as pingouin counts it. */
 export function hotellingTwoSample(x: readonly number[][], y: readonly number[][]): Read<HotellingTest> {
   const [nx, ny] = [x.length, y.length];
-  if (nx < 2 || ny < 2) return DIV_ZERO_ERROR;
+  if (nx < 2 || ny < 2 || noDegreesLeft(nx + ny - 1, x)) return DIV_ZERO_ERROR;
   const [xs = [], ys = []] = scaledBlocks([x, y]);
   const [sx, sy] = [sampleCovariance(xs), sampleCovariance(ys)];
   const pooled = sx.map((row, i) => row.map((value, j) => ((nx - 1) * value + (ny - 1) * (sy[i]?.[j] ?? 0)) / (nx + ny - 2)));
@@ -118,7 +120,7 @@ const groupCovariances = (groups: readonly number[][][]): ScaledCovariance[] =>
 /** The pooled covariance Σ (n_g − 1)·S_g / (N − g), at the largest of the groups' scales per column. */
 function pooledCovariance(covariances: readonly ScaledCovariance[], sizes: readonly number[]): ScaledCovariance {
   const total = sizes.reduce((sum, size) => sum + size, 0);
-  const scales = (covariances[0]?.scales ?? []).map((_scale, col) => Math.max(...covariances.map((covariance) => covariance.scales[col] ?? 1)));
+  const scales = (covariances[0]?.scales ?? []).map((_scale, col) => covariances.reduce((most, covariance) => Math.max(most, covariance.scales[col] ?? 1), 0));
   const weight = (at: number, i: number, j: number): number => {
     const own = covariances[at]?.scales ?? [];
     return (((sizes[at] ?? 0) - 1) / (total - sizes.length)) * ((own[i] ?? 1) / (scales[i] ?? 1)) * ((own[j] ?? 1) / (scales[j] ?? 1));
