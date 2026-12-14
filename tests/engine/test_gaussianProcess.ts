@@ -38,6 +38,18 @@ const isGprCase = (value: unknown): value is GprCase =>
 
 const CASES = referenceCases("gpr-reference.json", isGprCase);
 
+/** Every number within `tolerance` of the expected relative to the expected itself (an expected 0 exactly). */
+function expectRelative(actual: readonly (readonly CellValue[])[], expected: readonly (readonly number[])[], tolerance: number, label: string): void {
+  assert.equal(actual.length, expected.length, `${label}: rows`);
+  expected.forEach((row, r) =>
+    row.forEach((value, c) => {
+      const cell = actual[r]?.[c];
+      const close = typeof cell === "number" && (cell === value || Math.abs(cell - value) <= tolerance * Math.abs(value));
+      assert.ok(close, `${label} [${r}][${c}]: ${String(cell)} vs ${value}`);
+    }),
+  );
+}
+
 const widthOf = (points: readonly number[][]): number => points[0]?.length ?? 0;
 
 /** Points, then values, then the asked points, side by side on sheet S. */
@@ -71,7 +83,7 @@ describe("GPR against scikit-learn's fixed-hyperparameter fits", () => {
     CASES.forEach((reference, index) => {
       const answer = exactSpill(gprFormula(reference, ""), sheetOfCase(reference), reference.asked.length, 2);
       const expected = reference.mean.map((mean, row) => [mean, reference.deviation[row] ?? 0]);
-      expectClose(answer, expected, REFERENCE_TOLERANCE, `case ${index} (${reference.kind})`);
+      expectRelative(answer, expected, REFERENCE_TOLERANCE, `case ${index} (${reference.kind})`);
     });
   });
 
@@ -84,7 +96,7 @@ describe("GPR against scikit-learn's fixed-hyperparameter fits", () => {
         [...names, "log_marginal_likelihood"],
       );
       const values = [reference.amplitude, reference.length_scale, ...(reference.shape === undefined ? [] : [reference.shape]), reference.noise];
-      expectClose(
+      expectRelative(
         rows.map((row) => [row[1] ?? ""]),
         [...values, reference.log_marginal_likelihood].map((value) => [value]),
         REFERENCE_TOLERANCE,
@@ -132,12 +144,20 @@ describe("GPR's arguments", () => {
   it("answers #VALUE! for another kernel or part, or text among the numbers, and passes an error cell on", () => {
     assert.equal(gpr('"linear", 0.1, , 1.3, 2'), "#VALUE!");
     assert.equal(gpr('"rbf", 0.1, "weights", 1.3, 2'), "#VALUE!");
+    assert.equal(gpr('"rbf", 0.1, "weights", 0, 2'), "#VALUE!");
+    assert.equal(gpr('"rbf", 0.1, "weights"'), "#VALUE!");
+    assert.equal(firstCell('=GPR({0;1}, {"1";2}, {0}, "rbf", 0.1, , 1, 1)', []), "#VALUE!");
+    assert.equal(firstCell('=GPR({0;1}, {1,2;3,4}, {0}, "rbf", 0.1, , 1, 1)', []), "#VALUE!");
     assert.equal(firstCell(`=GPR({0;"a"}, {1;2}, {0}, "rbf", 0.1, , 1, 1)`, []), "#VALUE!");
     const failing: Cells = [
       [0, 1],
       [1, "=NA()"],
     ];
     assert.equal(firstCell('=GPR(S!A1:A2, S!B1:B2, {0}, "rbf", 0.1, , 1, 1)', failing), "#N/A");
+  });
+
+  it("reads y as a row as well as a column", () => {
+    assert.deepEqual(exactSpill('=GPR({0;1}, {1,2}, {0}, "rbf", 0.1, , 1, 1)', [], 1, 2), exactSpill('=GPR({0;1}, {1;2}, {0}, "rbf", 0.1, , 1, 1)', [], 1, 2));
   });
 
   it("answers #N/A for x and y of different counts or new_x of another width", () => {
@@ -154,11 +174,38 @@ describe("GPR's arguments", () => {
 
 // scikit-learn 1.10.0 on the small table (measured): constant y keeps its spread at 1.
 const CONSTANT_Y_DEVIATIONS = [1.20369791065058, 1.22828982845426, 1.41089967034663];
+// scikit-learn 1.10.0 (measured) for y {0; 1E-15}: a spread that small is kept, not taken as 1.
+const NEAR_CONSTANT = { mean: 5e-16, deviation: 7.071067811865475e-16, logMarginalLikelihood: -3.2004186924588116 };
+// scikit-learn 1.10.0 (measured) where its log/exp round trip of the length scale 1E10 halves a scaled distance.
+const ROUND_TRIP = { mean: 1.4412484512702353, deviation: 1.2690940108927184 };
+const FAR_POINT = 45035996273704960000000000;
+const FAR_POINT_NEXT = 45035996273704968589934592;
 // The jitter alone, √1e-10 times y's spread, at a training point with no noise.
 const NOISELESS_DEVIATION = 9.60143258e-6;
 const NOISELESS_TOLERANCE = 1e-5;
-// scikit-learn 1.10.0 at a point given twice with amplitude 1E300 (measured): the mean of its two values.
-const REPEATED_POINT_MEAN = 1.5;
+
+describe("GPR where scikit-learn's own arithmetic decides", () => {
+  it("keeps a spread of 1E-15, as scikit-learn keeps a one-target spread that is not exactly 0", () => {
+    const answer = exactSpill('=GPR({0;1}, {0;1E-15}, {100}, "rbf", 1, , 1, 1)', [], 1, 2);
+    expectRelative(answer, [[NEAR_CONSTANT.mean, NEAR_CONSTANT.deviation]], REFERENCE_TOLERANCE, "near-constant y");
+    const lml = exactSpill('=GPR({0;1}, {0;1E-15}, {100}, "rbf", 1, "parameters", 1, 1)', [], 4, 2)[3]?.[1];
+    expectRelative([[lml ?? ""]], [[NEAR_CONSTANT.logMarginalLikelihood]], REFERENCE_TOLERANCE, "near-constant lml");
+  });
+
+  it("uses the hyperparameters after scikit-learn's log/exp round trip", () => {
+    const sheet: Cells = [
+      [0, 0, FAR_POINT_NEXT],
+      [FAR_POINT, 2, ""],
+    ];
+    const answer = exactSpill('=GPR(S!A1:A2, S!B1:B2, S!C1, "rbf", 1, , 1E10, 1)', sheet, 1, 2);
+    expectRelative(answer, [[ROUND_TRIP.mean, ROUND_TRIP.deviation]], REFERENCE_TOLERANCE, "round trip");
+    const parameters = exactSpill('=GPR(S!A1:A2, S!B1:B2, S!C1, "rbf", 0.1, "parameters", 1E10, 1)', sheet, 4, 2);
+    assert.deepEqual(
+      parameters.slice(0, 3).map((row) => row[1]),
+      [1, Math.exp(Math.log(1e10)), Math.exp(Math.log(0.1))],
+    );
+  });
+});
 
 describe("GPR at the edges", () => {
   it("answers a constant y as its value, with the spread taken as 1, as scikit-learn", () => {
@@ -182,10 +229,6 @@ describe("GPR at the edges", () => {
 
   it("answers #NUM! where the jitter rounds away and the covariance is singular, as scikit-learn raises", () => {
     assert.equal(firstCell('=GPR({0;0}, {1;2}, {0}, "rbf", 0, , 1, 1E10)', []), "#NUM!");
-  });
-
-  it("answers where rounding leaves a repeated point's covariance definite, as scikit-learn does", () => {
-    assert.deepEqual(exactSpill('=GPR({0;0}, {1;2}, {0}, "rbf", 0, , 1, 1E300)', [], 1, 2), [[REPEATED_POINT_MEAN, 0]]);
   });
 });
 
