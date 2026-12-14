@@ -17,6 +17,7 @@ import {
   isStationary,
   nullSpace,
   productNoise,
+  sumOfProducts,
   reducedGradient,
   ROUNDING_SHARE,
   subspaceStep,
@@ -97,36 +98,57 @@ function leavingConstraint(problem: ActiveSetProblem, state: SearchState): numbe
   return leaving.length === 0 ? undefined : Math.min(...leaving);
 }
 
+/** A constraint the step meets: its index, the share of the step that reaches it, and that share's rounding (a few ε
+ *  of the terms of normal·x − rhs, over the approach). */
+interface Blocking {
+  index: number;
+  length: number;
+  lengthNoise: number;
+}
+
+// A direction or a blocking distance is exact to a few ε of its largest term.
+const DIRECTION_SHARE = 64 * Number.EPSILON;
+
 /** The first constraint outside the working set that the step meets beyond rounding, and the share of the step that
  *  reaches it; ties to the lowest-numbered. A constraint dependent on the working set is never met: the step keeps every
  *  working normal level, so any approach it shows is the step's own rounding. */
-function firstBlocking(problem: ActiveSetProblem, state: SearchState, direction: readonly number[]): { index: number; length: number } | undefined {
+function firstBlocking(problem: ActiveSetProblem, state: SearchState, direction: readonly number[]): Blocking | undefined {
   const normals = normalsOf(problem, state.working);
   const ratios = problem.constraints.flatMap((constraint, index) => {
     const approach = dot(constraint.normal, direction);
     if (state.working.includes(index) || !(approach > productNoise(constraint.normal, direction))) return [];
-    return [{ index, length: Math.max(0, constraint.rhs - dot(constraint.normal, state.x)) / approach }];
+    const lengthNoise = (DIRECTION_SHARE * (sumOfProducts(constraint.normal, state.x) + Math.abs(constraint.rhs))) / approach;
+    return [{ index, length: Math.max(0, constraint.rhs - dot(constraint.normal, state.x)) / approach, lengthNoise }];
   });
   const independent = ratios.filter(({ index }) => isIndependent(normals, problem.constraints[index]?.normal ?? []));
   return independent.toSorted((left, right) => left.length - right.length || left.index - right.index)[0];
 }
 
-// A direction comes out of the null space as a whole vector: each entry is exact to a few ε of its largest entry.
-const DIRECTION_SHARE = 64 * Number.EPSILON;
-
-/** The point moved `length` along `direction`: each moved entry's drift grows by ROUNDING_SHARE of its own sum and step,
- *  and by the direction's rounding (DIRECTION_SHARE of the largest step entry). An entry the step leaves exactly
- *  unmoved keeps its drift: no rounding reached it. A move of length 0 changes nothing. */
-function moved(point: Point, direction: readonly number[], length: number): Point {
+/** The point moved `length` (rounded by up to `lengthNoise`) along `direction`: each moved entry's drift grows by
+ *  ROUNDING_SHARE of its own sum and step, by the direction's rounding (DIRECTION_SHARE of the largest step entry) and
+ *  by the length's rounding along its own entry. An entry the step leaves exactly unmoved keeps its drift: no rounding
+ *  reached it. A move of length 0 changes nothing. */
+function moved(point: Point, direction: readonly number[], length: number, lengthNoise = 0): Point {
   const step = direction.map((value) => length * value);
   const largestStep = largestMagnitude(step);
   if (largestStep === 0) return point;
   const x = point.x.map((value, at) => value + (step[at] ?? 0));
   const drift = point.drift.map((value, at) => {
     const own = step[at] ?? 0;
-    return own === 0 ? value : value + ROUNDING_SHARE * (Math.abs(x[at] ?? 0) + Math.abs(own)) + DIRECTION_SHARE * largestStep;
+    if (own === 0) return value;
+    const rounding = ROUNDING_SHARE * (Math.abs(x[at] ?? 0) + Math.abs(own)) + DIRECTION_SHARE * largestStep;
+    return value + rounding + lengthNoise * Math.abs(direction[at] ?? 0);
   });
   return { x, drift };
+}
+
+/** The point with each variable a working box side holds set to it: x is within rounding of it already, and the
+ *  gradient and multipliers must be read where the working set says x is. */
+function heldAtBounds(problem: ActiveSetProblem, state: SearchState): number[] {
+  return state.working.reduce<number[]>((x, index) => {
+    const bound = problem.constraints[index]?.bound;
+    return bound === undefined ? x : x.map((value, at) => (at === bound.variable ? bound.value : value));
+  }, state.x);
 }
 
 /** At a subspace minimum: drop a constraint, or step on if x has drifted off stationary; "optimal" when neither. */
@@ -159,7 +181,8 @@ function advance(problem: ActiveSetProblem, state: SearchState): "moved" | "opti
     Object.assign(state, { ...moved(state, step.direction, 1), atMinimum: true });
     return "moved";
   }
-  Object.assign(state, { ...moved(state, step.direction, blocking.length), working: [...state.working, blocking.index] });
+  Object.assign(state, { ...moved(state, step.direction, blocking.length, blocking.lengthNoise), working: [...state.working, blocking.index] });
+  state.x = heldAtBounds(problem, state);
   return "moved";
 }
 
@@ -167,6 +190,7 @@ function advance(problem: ActiveSetProblem, state: SearchState): "moved" | "opti
  *  lowers the objective without end; #NUM! past the move budget. */
 export function activeSetSearch(problem: ActiveSetProblem, start: Point): SearchState | "unbounded" | SpreadsheetError {
   const state: SearchState = { ...start, working: startingSet(problem, start), atMinimum: false };
+  state.x = heldAtBounds(problem, state);
   const moves = moveBudget(start.x.length, problem.constraints.length);
   for (let move = 0; move < moves; move += 1) {
     const outcome = advance(problem, state);

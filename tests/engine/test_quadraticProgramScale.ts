@@ -16,6 +16,17 @@ import { forTrials, type Random } from "./seededRandom.ts";
 
 const spilled = (formula: string): CellValue[] => spilledBeside(formula, [[""]]).flat();
 
+// An answer reached through several moves is exact to a few ε of its largest entry, not each entry to its own.
+const CLOSE_SHARE = 64 * Number.EPSILON;
+
+/** The formula spills numbers within CLOSE_SHARE of the expected answer's largest entry. */
+function assertClose(formula: string, expected: readonly number[]): void {
+  const actual = spilled(formula);
+  const allowed = CLOSE_SHARE * expected.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
+  const close = actual.length === expected.length && actual.every((value, at) => typeof value === "number" && Math.abs(value - (expected[at] ?? 0)) <= allowed);
+  assert.ok(close, `${formula}: ${JSON.stringify(actual)} vs ${JSON.stringify(expected)}`);
+}
+
 describe("QUADPROG with rows and gradients of very different sizes", () => {
   it("follow a small pull along a row whose other coefficient is huge", () => {
     assert.deepEqual(spilled("=QUADPROG({1,0;0,1},{0,-2},{1E11,1},1)"), [0, 1, -1.5]);
@@ -37,7 +48,7 @@ describe("QUADPROG's feasibility in each row's own terms", () => {
   });
 
   it("meet an equality of tiny coefficients", () => {
-    assert.deepEqual(spilled("=QUADPROG(1,0,,,1E-10,1E-8)"), [100, 5000]);
+    assertClose("=QUADPROG(1,0,,,1E-10,1E-8)", [100, 5000]);
   });
 });
 
@@ -78,13 +89,28 @@ describe("QUADPROG where rounding meets degeneracy", () => {
   });
 
   it("keep a variable a long move did not touch off its far bound", () => {
-    assert.deepEqual(spilled('=QUADPROG({0,0;0,1},{0,0},,,{1,0},1E12,{"-inf","inf";-5,5})'), [1e12, 0, 0]);
-    assert.deepEqual(spilled('=QUADPROG({0,0;0,1},{0,0},,,{1,0},1E17,{"-inf","inf";-5,5})'), [1e17, 0, 0]);
+    assertClose('=QUADPROG({0,0;0,1},{0,0},,,{1,0},1E12,{"-inf","inf";-5,5})', [1e12, 0, 0]);
+    assertClose('=QUADPROG({0,0;0,1},{0,0},,,{1,0},1E17,{"-inf","inf";-5,5})', [1e17, 0, 0]);
+    assertClose('=QUADPROG({0,0;0,1},{0,0},,,{1,1E-15},1E15,{"-inf","inf";-5,5})', [1e15, 0, 0]);
   });
 
   it("hold a row independent where a working normal has no entry", () => {
     assert.deepEqual(spilled("=QUADPROG({0,0;0,0},{0,-1},{1E15,1},1,{1,0},0,{0,10})"), [0, 1, -1]);
     assert.deepEqual(spilled("=QUADPROG({0,0;0,0},{0,-1},{1E15,1},1)"), [0, 1, -1]);
+  });
+
+  it("see a small pull along a flat direction past what the working normals' projection rounds", () => {
+    assert.deepEqual(spilled('=QUADPROG({1,0,0;0,0,0;0,0,0},{-1,0,-1E-12},,,{1,1,1},0,{"-inf","inf"})'), [NUM_ERROR.code]);
+    assertClose('=QUADPROG({1,0,0;0,0,0;0,0,0},{-1,0,-1E-12},,,{1,1,1},0,{"-inf","inf";"-inf","inf";"-inf",1E12})', [1, -1000000000001, 1e12, -1.5]);
+  });
+
+  it("keep a null-space direction's entry far smaller than the rest", () => {
+    assertClose('=QUADPROG({1,0;0,1},{-1,0},,,{1,1E17},0,{"-inf","inf"})', [1, -1e-17, -0.5]);
+    assertClose('=QUADPROG({0,0;0,0},{-1,0},,,{1,1E17},0,{-1,"inf"})', [1e17, -1, -1e17]);
+  });
+
+  it("meet equalities of very different sizes after phase 1", () => {
+    assertClose("=QUADPROG({0,0;0,0},{0,0},,,{1,0;0,1},{1E8;0.1})", [1e8, 0.1, 0]);
   });
 
   it("answer a long table of rows without exhausting the stack", () => {
@@ -139,9 +165,11 @@ describe(`QUADPROG over rescaled generated programs (seed ${SEED}, rerun with QU
       const { problem: scaled, objectiveFactor, variableScales } = rescaled(problem, random);
       const answer = solveQuadraticProgram(scaled);
       const context = `seed ${SEED} ${JSON.stringify(scaled)}`;
+      // A generated program has finite boxes round a feasible point: it is feasible and bounded, so neither may fail.
       if (isSpreadsheetErrorValue(original) || isSpreadsheetErrorValue(answer)) {
-        assert.equal(isSpreadsheetErrorValue(answer) ? answer.code : "solved", isSpreadsheetErrorValue(original) ? original.code : "solved", context);
-        return;
+        assert.fail(
+          `${context}: ${isSpreadsheetErrorValue(original) ? original.code : "solved"} / ${isSpreadsheetErrorValue(answer) ? answer.code : "solved"}`,
+        );
       }
       const gap = Math.abs(answer.fun / objectiveFactor - original.fun);
       assert.ok(gap <= RESCALED_SHARE * magnitude(problem, point), `${context}: ${answer.fun / objectiveFactor} vs ${original.fun}`);

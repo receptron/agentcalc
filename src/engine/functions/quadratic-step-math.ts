@@ -33,8 +33,12 @@ export interface Curvature {
 export const times = (matrix: Matrix, vector: readonly number[]): number[] => matrix.map((row) => dot(row, vector));
 
 /** ROUNDING_SHARE of Σ|uᵢ·vᵢ|: how far u·v can be from its exact value, generously. */
-export const productNoise = (u: readonly number[], v: readonly number[]): number =>
-  ROUNDING_SHARE * u.reduce((sum, value, at) => sum + Math.abs(value * (v[at] ?? 0)), 0);
+export const productNoise = (u: readonly number[], v: readonly number[]): number => ROUNDING_SHARE * sumOfProducts(u, v);
+
+/** Σ|uᵢ·vᵢ|: the size of the terms u·v sums. */
+export function sumOfProducts(u: readonly number[], v: readonly number[]): number {
+  return u.reduce((sum, value, at) => sum + Math.abs(value * (v[at] ?? 0)), 0);
+}
 
 /** Σ|uᵢ|·driftᵢ: how far u·x can move when each xᵢ is off by up to driftᵢ. */
 export const carried = (u: readonly number[], drift: readonly number[]): number => u.reduce((sum, value, at) => sum + Math.abs(value) * (drift[at] ?? 0), 0);
@@ -44,6 +48,12 @@ export const carried = (u: readonly number[], drift: readonly number[]): number 
 export function gradientNoise(curvature: Curvature, c: readonly number[], x: readonly number[]): number[] {
   return curvature.q.map((row, j) => productNoise(row, x) + ROUNDING_SHARE * Math.abs(c[j] ?? 0));
 }
+
+// A least-squares solve, an eigen solve or a null space is exact to a few ε of its largest entry: weights against
+// other normals, a direction, and g + Nᵀλ carry that much through each term, and no more.
+const DEPENDENCE_SHARE = 64 * Number.EPSILON;
+
+const sumOfMagnitudes = (values: readonly number[]): number => values.reduce((sum, value) => sum + Math.abs(value), 0);
 
 /** A gradient and each entry's rounding. */
 export interface NoisyGradient {
@@ -63,20 +73,27 @@ export function reducedGradient(normals: Matrix, raw: NoisyGradient): NoisyGradi
   const columns = transpose(normals);
   return {
     gradient: raw.gradient.map((value, k) => value + dot(columns[k] ?? [], lambda)),
-    noise: raw.noise.map((value, k) => value + ROUNDING_SHARE * Math.abs(raw.gradient[k] ?? 0) + productNoise(columns[k] ?? [], lambda)),
+    noise: raw.noise.map((value, k) => value + DEPENDENCE_SHARE * (Math.abs(raw.gradient[k] ?? 0) + sumOfProducts(columns[k] ?? [], lambda))),
   };
 }
 
 /** An orthonormal basis of the directions every normal is perpendicular to, one column each; n×n identity for none. */
 export function nullSpace(normals: Matrix, n: number): Matrix {
-  return orthogonalComplement(Array.from({ length: n }, (_, at) => normals.map((normal) => normal[at] ?? 0)));
+  const columnsOfNormals = Array.from({ length: n }, (_, at) => normals.map((normal) => normal[at] ?? 0));
+  const basis = orthogonalComplement(columnsOfNormals);
+  if (normals.length === 0 || (basis[0]?.length ?? 0) === 0) return basis;
+  const refined = transpose(basis).map((direction) => withoutNormalPart(columnsOfNormals, direction));
+  return transpose(refined);
 }
 
-// The least-squares weights of a normal against others are exact to a few ε of the largest weight; a residual entry
-// can carry that much through each working normal's entry in its place, and no more.
-const DEPENDENCE_SHARE = 64 * Number.EPSILON;
-
-const sumOfMagnitudes = (values: readonly number[]): number => values.reduce((sum, value) => sum + Math.abs(value), 0);
+/** The direction less its least-squares part along the normals (the columns of `columnsOfNormals`): a complement
+ *  computed in one pass drops an entry far smaller than the rest, which a normal with entries of very different sizes
+ *  still feels; the refined least-squares solve restores it. */
+function withoutNormalPart(columnsOfNormals: Matrix, direction: readonly number[]): number[] {
+  const weights = leastSquaresSolution(columnsOfNormals, direction);
+  if (isSpreadsheetErrorValue(weights)) return [...direction];
+  return direction.map((value, k) => value - dot(columnsOfNormals[k] ?? [], weights));
+}
 
 /** Whether `normal` reaches outside the span of the working normals: some entry of its least-squares residual against
  *  them passes the rounding of that entry's own terms and of the weights. */

@@ -37,7 +37,14 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
     the step's largest entry for the direction). Constraint tests add the drift carried through the row; gradient
     tests do not, since the gradient is evaluated at the x the search holds.
   - A direction from an eigen solve or a null space is exact only to a few ε of its largest entry, so the level test
-    along it allows that times Σ|g|.
+    along it allows that times Σ|g|. The reduced gradient's own rounding is a few ε of its terms, not 1E-10, so a
+    small true pull along a flat direction is not hidden.
+  - Each null-space column is refined by taking out its least-squares part along the working normals, which restores
+    an entry far smaller than the rest that a one-pass complement drops.
+  - A blocking distance's rounding (a few ε of the terms of normal·x − rhs, over the approach) is added to the drift of
+    each moved entry.
+  - Whenever a box side is in the working set (at the start or on joining), x is set onto it at once, so the
+    gradient and multipliers are read where the working set says x is.
   - Multipliers solve Nᵀλ = −g with each equation shifted by a power of two first: the system is consistent at a
     stationary point, so the solution is unchanged, and equations of very different sizes are not dropped as rank.
   - The objective is one exact sum over power-of-two-shifted vectors, so terms that overflow alone but cancel give
