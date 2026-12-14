@@ -5,7 +5,7 @@
  * scaled to the J_μ and J_μ₊₁ found directly. Each value comes with a bound on its error. Pure.
  */
 
-import { ddAdd, ddCos, ddDivideBy, ddMultiply, ddNegate, ddOf, ddReduceTwoPi, ddSin, ddValue, type DoubleDouble } from "./double-double-math";
+import { ddAdd, ddCos, ddDivideBy, ddMultiply, ddNegate, ddOf, ddReduceTwoPi, ddSin, ddValue, REDUCIBLE_BELOW, type DoubleDouble } from "./double-double-math";
 import { cosPi, sinPi } from "./gamma-real-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -23,6 +23,10 @@ const STARTING_ROUNDINGS = 8;
 // A step of the recurrence in pairs rounds to about this, relative to the larger solution.
 const PAIR_ROUNDING = 2 ** -100;
 const PI_PAIR: DoubleDouble = { hi: Math.PI, lo: 1.2246467991473532e-16 };
+const TWO_OVER_PI = 2 / Math.PI;
+// Past REDUCIBLE_BELOW only Y's size is known: within the envelope times Hankel's P and Q, which are 1 and 0 to far
+// below a double's rounding for an order whose square is far below x; twice the envelope bounds it.
+const SWING_BOUND = 2;
 // The phase x − (μ/2 + ¼)π, reduced by whole turns in pairs, is known to about 2^−106·x (ddReduceTwoPi); a few roundings more.
 const PHASE_ROUNDING = 2 ** -104;
 // Miller's recurrence starts this far past the larger of x and the highest order wanted, plus MILLER_SPREAD·√ of it.
@@ -32,7 +36,7 @@ const MILLER_SPREAD = 13;
 const RESCALE_PAST = 500;
 
 /** √(2/(πx)), the size of J and Y's oscillation. */
-export const besselEnvelope = (x: number): number => Math.sqrt(2 / (Math.PI * x));
+export const besselEnvelope = (x: number): number => Math.sqrt(TWO_OVER_PI / x);
 
 interface AsymptoticSum {
   sum: number;
@@ -73,8 +77,6 @@ function hankel(mu: number, x: number): HankelValues {
   const p = asymptoticSum(1, ratio, (k) => (k % 2 === 0 ? BY_PAIRS(k) : 0));
   const q = asymptoticSum(1, ratio, (k) => (k % 2 === 1 ? BY_PAIRS(k) : 0));
   const [cos, sin, envelope] = [ddCos(phase), ddSin(phase), besselEnvelope(x)];
-  // Past what ddReduceTwoPi can reduce only the size is known: 0, off by at most the whole swing.
-  if (Number.isNaN(phase.hi)) return { j: 0, y: 0, least: envelope * (Math.abs(p.sum) + Math.abs(q.sum)) };
   return { j: envelope * (cos * p.sum - sin * q.sum), y: envelope * (sin * p.sum + cos * q.sum), least: envelope * Math.max(p.least, q.least) };
 }
 
@@ -159,9 +161,10 @@ function besselJPastTurning(order: number, x: number): Bounded {
   return { value, error: relative * Math.abs(value) };
 }
 
-/** Y_v(x) for real v: upwards from the lattice for v ≥ 0, and for v = −ν < 0 by
+/** Y_v(x) for real v whose square is far below x past REDUCIBLE_BELOW: upwards from the lattice for v ≥ 0, and for v = −ν < 0 by
  *  Y_−ν = sin(νπ)J_ν + cos(νπ)Y_ν (DLMF 10.4.5 rearranged), with J_ν by Miller's method once ν is past x. */
 export function besselYReal(v: number, x: number): Bounded {
+  if (x >= REDUCIBLE_BELOW) return { value: 0, error: SWING_BOUND * besselEnvelope(x) };
   const up = upwards(Math.abs(v), x);
   if (v >= 0) return { value: up.y, error: up.error };
   const j = -v <= x ? { value: up.j, error: up.error } : besselJPastTurning(-v, x);

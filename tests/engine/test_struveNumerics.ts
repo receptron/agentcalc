@@ -13,7 +13,7 @@ import {
   scaledReciprocalGammaOfPair,
 } from "../../src/engine/functions/scaled-power-math.ts";
 import { plainValue, type ScaledNumber } from "../../src/engine/functions/scaledNumber.ts";
-import { gammaAccurate } from "../../src/engine/functions/gamma-real-math.ts";
+import { cosPi, gammaAccurate, sinPi } from "../../src/engine/functions/gamma-real-math.ts";
 import { ddDivide, ddMultiply, ddOf, ddValue } from "../../src/engine/functions/double-double-math.ts";
 import { asymptoticSum, besselEnvelope, besselJLattice, besselYReal } from "../../src/engine/functions/bessel-lattice-math.ts";
 
@@ -94,7 +94,7 @@ describe(`pair division and the Bessel lattice (seed ${SEED})`, () => {
     Array.from({ length: TRIALS }, () => [between(random, 0, 40), 10 ** between(random, 1.4, 2.5)]).forEach(([order = 0, x = 30]) => {
       const steps = Math.round(order);
       const j = besselJLattice(order - steps, x, steps).values[steps] ?? Number.NaN;
-      const expected = Math.sin(Math.PI * order) * j + Math.cos(Math.PI * order) * besselYReal(order, x).value;
+      const expected = sinPi(order) * j + cosPi(order) * besselYReal(order, x).value;
       const { value, error } = besselYReal(-order, x);
       assert.ok(Math.abs(value - expected) <= 1e-12 * Math.max(Math.abs(expected), besselEnvelope(x)) + error, `ν ${order}, x ${x}`);
     }));

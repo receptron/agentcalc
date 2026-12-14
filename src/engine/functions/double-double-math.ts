@@ -102,7 +102,7 @@ function lessTurns(a: DoubleDouble): DoubleDouble {
 
 // A pass subtracts in pairs, which hold about 2^−106 of |a|, so the remainder is known to that: past 2^70 that is
 // more than 2^−36, too coarse for a phase, and NaN is the answer.
-const REDUCIBLE_BELOW = 2 ** 70;
+export const REDUCIBLE_BELOW = 2 ** 70;
 const NOT_REDUCIBLE: DoubleDouble = { hi: Number.NaN, lo: Number.NaN };
 // The first pass leaves under 2^20 turns there, the second at most one, which the third takes off.
 const MAX_PASSES = 3;

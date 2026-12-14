@@ -111,6 +111,8 @@ describe("STRUVE at the edges of a double and of its methods", () => {
       [1, 1e20, "H", 0.6366197723608833],
       [2, 1e20, "H", 2.1220659078919377e19],
       [1.5, 1e22, "H", 39894228040.14327],
+      [2, 1e301, "H", 2.1220659078919378e300],
+      [1.46875, 1e308, "H", 9.793039174978535e143],
     ];
     references.forEach(([v, x, kind, expected]) =>
       assert.ok(Math.abs(struveValue(v, x, kind) - expected) <= TOLERANCE * Math.abs(expected), `${kind} ${v} at ${x}: ${struveValue(v, x, kind)}`),
