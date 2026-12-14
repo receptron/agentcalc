@@ -6,10 +6,14 @@
 import { bareSheetNameAt } from "./sheetReference";
 import { NAME_CHARACTERS } from "./nameCharacters";
 
+/** What a token is: a text literal, a quoted sheet name, an error literal, a word (a function, name, address or bare sheet name), a number, or anything else (operators, brackets, spaces). */
 export type FormulaTokenKind = "text" | "sheet" | "error" | "word" | "number" | "other";
 
+/** One piece of a formula's text. */
 export interface FormulaToken {
+  /** What the piece is. */
   kind: FormulaTokenKind;
+  /** The piece as written. */
   text: string;
 }
 

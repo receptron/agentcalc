@@ -48,8 +48,8 @@ const createMockContext = (
       const compMatch = formula.match(/^(\d+(?:\.\d+)?)\s*([<>=!]+)\s*(\d+(?:\.\d+)?)$/);
       if (compMatch) {
         const [, left, op, right] = compMatch;
-        const l = Number(left),
-          r = Number(right);
+        const l = Number(left);
+        const r = Number(right);
         switch (op) {
           case ">":
             return l > r;
