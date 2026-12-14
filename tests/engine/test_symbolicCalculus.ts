@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { formulaValue, spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { ExprStore, treeSize } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
@@ -132,6 +133,18 @@ describe("TAYLOR's coefficients", () => {
     // 0^0 is #NUM! in Excel, so x^0 has no value at 0.
     ["=TAYLOR(LAMBDA(x, x^0), 0, 1)", "=TAYLOR(LAMBDA(x, POWER(x, 0)), 0, 1)"].forEach((formula) => assert.equal(formulaValue(formula), "#NUM!", formula));
     assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, x^0), 2, 1)", [[""]]), [[1], [0]]);
+  });
+
+  it("is #NUM! where the function itself is #NUM! at x0, though analytic there, and a number just inside", () => {
+    // SIN, COS, TAN, COT, SEC and CSC refuse 2^27 or more; ACOSH refuses an x whose square overflows.
+    ["SIN(x)", "COS(x)", "TAN(x)", "COT(x)", "SEC(x)", "CSC(-x)", "COS(SINH(x))"].forEach((body) =>
+      assert.deepEqual(spilledBeside(`=TAYLOR(LAMBDA(x, ${body}), 134217728, 2)`, [[""]]), [["#NUM!"]], body),
+    );
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, COS(SINH(x))), 25, 1)", [[""]]), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, ACOSH(x)), 1E200, 1)", [[""]]), [["#NUM!"]]);
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, SIN(x)), 134217727.5, 1)", [[""]]), [[Math.sin(134217727.5)], [Math.cos(134217727.5)]]);
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, SINH(x)), 134217728, 0)", [[""]]).length, 1);
+    assert.deepEqual(spilledBeside("=TAYLOR(LAMBDA(x, ACOSH(x)), 1E150, 1)", [[""]]), [[Math.acosh(1e150)], [1e-150]]);
   });
 });
 
@@ -360,6 +373,12 @@ function randomBody(random: Random, depth: number): string {
   ]);
 }
 
+/** The error code a value is (a calculated sheet holds it as its text), or null for any other value. */
+function errorCodeOf(value: unknown): string | null {
+  if (isSpreadsheetErrorValue(value)) return value.code;
+  return typeof value === "string" && value.startsWith("#") ? value : null;
+}
+
 const baseSeed = Number(process.env["SYMBOLIC_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated expressions (seed ${baseSeed}; rerun with SYMBOLIC_SEED=${baseSeed})`, () => {
@@ -368,7 +387,13 @@ describe(`generated expressions (seed ${baseSeed}; rerun with SYMBOLIC_SEED=${ba
       const body = randomBody(random, 3);
       const x0 = Math.round((random() * 2 - 1) * 100) / 100;
       const column = spilledBeside(`=TAYLOR(LAMBDA(x, ${body}), ${x0}, 3)`, [[""]]).map(([value]) => value);
-      assert.ok(close(formulaValue(`=LAMBDA(x, ${body})(${x0})`), Number(column[0])), `${body} at ${x0}`);
+      const direct = formulaValue(`=LAMBDA(x, ${body})(${x0})`);
+      const directError = errorCodeOf(direct);
+      if (directError !== null) {
+        assert.deepEqual(column, [directError], `${body} at ${x0}: TAYLOR answers the error the function does`);
+        return;
+      }
+      assert.ok(close(direct, Number(column[0])), `${body} at ${x0}: ${String(direct)} vs ${String(column[0])}`);
       [1, 2, 3].forEach((order) => {
         const text = derivativeText(body, order);
         const factorial = [1, 1, 2, 6][order] ?? 1;
