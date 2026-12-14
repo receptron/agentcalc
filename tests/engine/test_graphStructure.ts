@@ -129,6 +129,18 @@ describe("GRAPH structure functions over weights", () => {
     assert.deepEqual(spilledBeside(`=GRAPH.COMMUNITIES(${RANGE}, 0, "modularity")`, TWO_TRIANGLES), [[1]]);
   });
 
+  it("reads the weight column, and refuses a bad weight, in every GRAPH function", () => {
+    const withWeight = (weight: StoredCellValue): StoredCellValue[][] => [
+      ["a", "b", 1],
+      ["b", "c", weight],
+    ];
+    ["GRAPH.COMMUNITIES", "GRAPH.CLUSTERING", "GRAPH.CYCLES", "GRAPH.BRIDGES"].forEach((name) => {
+      assert.deepEqual(spilledBeside(`=${name}(A1:C2)`, withWeight("x")), [["#VALUE!"]], name);
+      assert.deepEqual(spilledBeside(`=${name}(A1:C2)`, withWeight("")), [["#VALUE!"]], name);
+      assert.deepEqual(spilledBeside(`=${name}(A1:C2)`, withWeight("=1/0")), [["#DIV/0!"]], name);
+    });
+  });
+
   it("ignores weights, negative ones included, everywhere but GRAPH.COMMUNITIES", () => {
     const negative: StoredCellValue[][] = [
       ["a", "b", -1],
