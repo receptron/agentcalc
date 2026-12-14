@@ -187,12 +187,15 @@ function plainSum(scaled: Read<ScaledNumber>): Read<number> {
   return Number.isFinite(answer) ? answer : NUM_ERROR;
 }
 
-/** Σ a(k) for k = start, start+1, …, scaled, or #NUM! when it does not settle. Levin's β is the first index
+/** Σ a(k) for k = start, start+1, …, scaled, or #NUM! when it does not settle. The terms are judged to shrink as read, before a
+ *  scaling that could flush a growing tail to 0. Levin's β is the first index
  *  from 1 up, so a power-law tail such as 1/k² read from k = 376 is modelled in powers of 1/k, as it is. */
 function scaledInfiniteSum(term: Term, start: number): Read<ScaledNumber> {
   const terms = readTerms(term, start, TERMS_READ);
+  if (isSpreadsheetErrorValue(terms)) return terms;
+  if (largest(terms, TERMS_READ / 2, TERMS_READ) > 0 && !shrinks(terms)) return NUM_ERROR;
   const beta = Math.max(1, start);
-  return isSpreadsheetErrorValue(terms) ? terms : overScaled(terms, (scaled) => settledSum(scaled, beta));
+  return overScaled(terms, (scaled) => settledSum(scaled, beta));
 }
 
 /** Σ a(k) for k = start, start+1, …, or #NUM! when it does not settle. */

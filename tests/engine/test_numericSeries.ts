@@ -246,6 +246,11 @@ describe("NSUM and NPRODUCT summed exactly, refused where they cannot be trusted
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2), 376)"), "#NUM!");
   });
 
+  it("judges the terms to shrink before scaling them, so a growing tail flushed by the scaling is still #NUM!", () => {
+    assert.equal(errorOf("=NSUM(LAMBDA(k, IF(k=1, 1E308, 1E-40*2^k)), 1)"), "#NUM!");
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k=1, 1E308, 0)), 1)"), 1e308);
+  });
+
   it("takes Wynn's settled estimate before Levin's, and reads a range from −∞ from its first index", () => {
     const sum = formulaValue("=NSUM(LAMBDA(k, 0.99961^k), 0)");
     assert.ok(isNear(sum, 1 / (1 - 0.99961), SERIES_TOLERANCE), String(sum));
