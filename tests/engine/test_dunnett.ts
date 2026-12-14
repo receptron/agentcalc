@@ -210,10 +210,30 @@ describe("numerical edges, narrow and extreme", () => {
     assert.ok(isClose(numberAt(tableOf([[0], half, half], "greater"), 1, PVAL), exact, 1e-9));
   });
 
+  it("keeps the normal mass of a large negative one-sided bound: mpmath's bivariate Cauchy probability", () => {
+    // mpmath at 30 digits: 1 − P(T₁ ≤ t, T₂ ≤ t) on one degree of freedom, t ≈ −1e6.
+    const table = tableOf([[-1, 1], [-1732050.8075688772], [0]], "greater");
+    assert.ok(isClose(numberAt(table, 1, PVAL), 0.9999998654664123, 1e-12));
+  });
+
   it("answers p 1, not NaN, where c·s passes the most negative number", () => {
     const table = tableOf([[-1, 1], [-1e308], [0]], "greater");
     assert.equal(numberAt(table, 1, PVAL), 1);
     assert.ok(Number.isFinite(numberAt(table, 2, PVAL)));
+  });
+
+  it("keeps a subnormal se beside a normal diff", () => {
+    // diff = x + m/2 and se = m/2 exactly; the ends round once, to x − 2m and x + 3m.
+    const [x, m] = [2 ** -1022, Number.MIN_VALUE];
+    const row =
+      tableOf(
+        [
+          [0, 0],
+          [x, x + m],
+        ],
+        "two-sided",
+      )[1] ?? [];
+    assert.deepEqual(row.slice(LOWER), [x - 2 * m, x + 3 * m]);
   });
 
   it("keeps a subnormal interval's digits", () => {
@@ -231,16 +251,19 @@ describe("numerical edges, narrow and extreme", () => {
 });
 
 describe("one treatment is Student's t", () => {
-  it("has the two-sided p of T.DIST.2T and the critical value of T.INV.2T", () => {
-    const [control, treatment] = [
-      [4.1, 5.3, 6.2, 5.0, 4.4],
-      [6.3, 5.9, 7.4, 6.6],
-    ];
-    const [, diff = 0, statistic = 0, pval, lower = 0] = tableOf([control, treatment], "two-sided")[1] ?? [];
-    const df = control.length + treatment.length - 2;
-    assert.ok(isClose(pval, Number(formulaValue(`=T.DIST.2T(${Math.abs(Number(statistic))},${df})`)), 1e-9));
-    const critical = Number(formulaValue(`=T.INV.2T(0.05,${df})`));
-    assert.ok(isClose((Number(diff) - Number(lower)) / (Number(diff) / Number(statistic)), critical, 1e-9));
+  it("has Student's two-sided p and critical value, as scipy's t.sf and t.ppf give them", () => {
+    // scipy 1.18.1 on 7 degrees of freedom: 2·t.sf(3.091619818204138, 7) and t.ppf(0.975, 7).
+    const [, diff = 0, statistic = 0, pval, lower = 0] =
+      tableOf(
+        [
+          [4.1, 5.3, 6.2, 5.0, 4.4],
+          [6.3, 5.9, 7.4, 6.6],
+        ],
+        "two-sided",
+      )[1] ?? [];
+    assert.ok(isClose(statistic, 3.091619818204138, 1e-12));
+    assert.ok(isClose(pval, 0.017527107543033247, 1e-9));
+    assert.ok(isClose((Number(diff) - Number(lower)) / (Number(diff) / Number(statistic)), 2.364624251592784, 1e-9));
   });
 });
 

@@ -22,6 +22,8 @@ const OUTER_RELATIVE_ERROR = 1e-10;
 // holds nothing a p value can show.
 const NORMAL_REACH = 10;
 const NORMAL_STEPS = [-NORMAL_REACH / 2, 0, NORMAL_REACH / 2];
+// W's bulk keeps its own breaks out to NORMAL_REACH, whatever range the peaks stretch W's to.
+const BULK_BREAKS = [-NORMAL_REACH, ...NORMAL_STEPS, NORMAL_REACH];
 /** Multiples of a comparison's step width, √(1 − λ²)/λ, around where its bound meets W: for λ near 1 the
  *  step is far narrower than a piece of W's bulk, and quadrature nodes would step over it. */
 const TURN_WIDTHS = [-16, -8, -4, -2, -1, 0, 1, 2, 4, 8, 16];
@@ -62,7 +64,7 @@ function breaksOver(bound: number, loadings: readonly Loading[]): number[] {
     [bound / shared, -bound / shared].flatMap((turn) => TURN_WIDTHS.map((width) => turn + (width * own) / shared)),
   );
   const aroundPeaks = peaks.flatMap((peak) => NORMAL_STEPS.map((step) => peak + step));
-  return sortedBreaks([...NORMAL_STEPS, ...aroundPeaks, ...turns], -reach, reach);
+  return sortedBreaks([...BULK_BREAKS, ...aroundPeaks, ...turns], -reach, reach);
 }
 
 /** The tail given S, over W. A bound past the largest number (c·S overflowing) is passed by no comparison,

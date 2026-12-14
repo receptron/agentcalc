@@ -9,8 +9,8 @@
 import { DIV_ZERO_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { dunnettCritical, dunnettTail, loadingsOf, type DunnettSide } from "./dunnett-tail-math";
-import { unitsRoot, unitsValue } from "./exactMoments";
-import { nearestOf, nearestRootOf, over, plus, ratio, times, unitsOf, UNIT_EXPONENT, type Rational } from "./exactRational";
+import { unitsValue } from "./exactMoments";
+import { integerRoot, nearestOf, nearestRootOf, over, plus, ratio, times, unitsOf, UNIT_EXPONENT, type Rational } from "./exactRational";
 
 export type DunnettAlternative = "two-sided" | "less" | "greater";
 export const DUNNETT_ALTERNATIVES: readonly DunnettAlternative[] = ["two-sided", "less", "greater"];
@@ -20,12 +20,10 @@ const CONFIDENCE_LEVEL = 0.95;
 const DUNNETT_HEADER: CellValue[] = ["group", "diff", "statistic", "pval", "lower", "upper"];
 // The control is group 1; treatments are numbered after it.
 const FIRST_TREATMENT = 2;
-// An interval end whose parts overflow is formed this many binary orders down, and one whose parts are
-// below the normal doubles (where they have lost digits) this many up, then scaled back.
-const DOWN_BITS = 64;
-const UP_BITS = 600;
-// Below this, diff and c·se have lost digits or are about to: 2^-1022 is the smallest normal double.
-const SMALLEST_NORMAL = 2 ** -1022;
+// The interval's √(se²) is taken this many binary digits finer than a unit, so the end, formed exactly from
+// it, the exact diff and the critical value, is rounded once.
+const ROOT_EXTRA_BITS = 64n;
+const UNIT_DENOMINATOR = 1n << BigInt(UNIT_EXPONENT);
 
 /** A group's count, Σu and Σu², u its values in units of 2^-1074. */
 interface GroupSums {
@@ -74,21 +72,14 @@ function statisticOf(difference: Rational, errorSquared: Rational): number {
 
 const finiteOr = (value: number): CellValue => (Number.isFinite(value) ? value : NUM_ERROR);
 
-/** diff + direction·c·se with diff and se taken 2^bits times larger, scaled back. */
-function scaledEnd(difference: Rational, errorSquared: Rational, critical: number, direction: number, bits: number): number {
-  const end = nearestOf(difference, UNIT_EXPONENT - bits) + direction * critical * nearestRootOf(errorSquared, UNIT_EXPONENT - bits);
-  return end * 2 ** -bits;
-}
-
-/** diff + direction·c·se: formed DOWN_BITS binary orders down where diff, se or c·se overflow, so an end
- *  that is itself a double is answered (#NUM! otherwise), and UP_BITS up where both parts are below the
- *  normal doubles, so a subnormal end keeps the digits it can hold. */
+/** diff + direction·c·se, rounded once: diff exact, c the double it is, se to ROOT_EXTRA_BITS more binary
+ *  digits than a unit; #NUM! where the end is past the largest number. */
 function endOf(difference: Rational, errorSquared: Rational, critical: number, direction: number): CellValue {
-  const [diff, allowance] = [unitsValue(difference), critical * unitsRoot(errorSquared)];
-  const direct = diff + direction * allowance;
-  if (!Number.isFinite(direct)) return finiteOr(scaledEnd(difference, errorSquared, critical, direction, -DOWN_BITS));
-  const subnormal = Math.max(Math.abs(diff), Math.abs(allowance)) < SMALLEST_NORMAL;
-  return subnormal ? scaledEnd(difference, errorSquared, critical, direction, UP_BITS) : direct;
+  if (!Number.isFinite(critical)) return NUM_ERROR;
+  const finerError = integerRoot((errorSquared.numerator << (2n * ROOT_EXTRA_BITS)) / errorSquared.denominator);
+  const allowance = ratio(BigInt(direction) * unitsOf(critical) * finerError, UNIT_DENOMINATOR);
+  const finerDifference = ratio(difference.numerator << ROOT_EXTRA_BITS, difference.denominator);
+  return finiteOr(nearestOf(plus(finerDifference, allowance), UNIT_EXPONENT + Number(ROOT_EXTRA_BITS)));
 }
 
 /** The interval's ends, the side the alternative leaves open blank. */
