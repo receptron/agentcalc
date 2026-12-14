@@ -39,9 +39,6 @@ const WEIGHT_TOLERANCE = 1e-6;
 const RESIDUAL_EPSILONS = 10;
 // scikit-learn's _pinv2_old: singular values at or below this many epsilons times the largest count as zero.
 const PINV_EPSILONS = 1e6;
-// A start column correlating with its X score no further than this from 0 is taken as orthogonal to X: rounding
-// alone is of order rows · ε relative, and a real canonical correlation this small is below what the fit can resolve.
-const LEAST_START_CORRELATION = 1e-10;
 
 interface ScaledBlock {
   /** Each column centred and divided by its spread. */
@@ -137,11 +134,14 @@ function modeBStepper(x: Matrix, y: Matrix): Stepper | SpreadsheetError {
   };
 }
 
-/** Whether a first turn from `start` reaches X: its X score correlates with the start past rounding. A start whose
- *  covariance with X is 0 leaves the X weights 0, or at whatever direction rounding leaves, and defines none. */
+/** Whether a first turn from `start` reaches X: Σ start·(X score) is larger than rounding in that sum could make
+ *  it, rows · ε times Σ |start·(X score)|. A start with no covariance with X leaves the X weights at 0, or at
+ *  whatever direction rounding leaves, and defines none; a small but real covariance passes, however small. */
 function reachesX(x: Matrix, start: readonly number[], turn: PowerStep): boolean {
-  const value = correlation({ xs: blockTimes(x, turn.x), ys: [...start] });
-  return !isSpreadsheetErrorValue(value) && Math.abs(value) > LEAST_START_CORRELATION;
+  const products = blockTimes(x, turn.x).map((score, row) => score * (start[row] ?? 0));
+  const magnitude = products.reduce((sum, product) => sum + Math.abs(product), 0);
+  const covariance = products.reduce((sum, product) => sum + product, 0);
+  return Number.isFinite(magnitude) && Math.abs(covariance) > products.length * Number.EPSILON * magnitude;
 }
 
 /** The power method from a first turn: one turn when Y has one column; else until the X weights settle, or the bound. */
