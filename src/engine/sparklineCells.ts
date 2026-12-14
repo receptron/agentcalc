@@ -7,8 +7,11 @@ import type { CellCoordinates } from "./cellCoordinates";
 
 /** A cell and the chart drawn in it. */
 export interface SparklineCell {
+  /** The row, 0-based. */
   row: number;
+  /** The column, 0-based. */
   col: number;
+  /** The chart to draw. */
   chart: SparklineChart;
 }
 

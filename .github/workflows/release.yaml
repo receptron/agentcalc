@@ -41,6 +41,7 @@ jobs:
       - run: yarn run typecheck
       - run: yarn run lint
       - run: yarn run format:check
+      - run: yarn run docs
 
   test:
     name: Test (shard ${{ matrix.shard }})

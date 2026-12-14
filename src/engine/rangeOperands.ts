@@ -6,6 +6,7 @@
  * A call or a name is known only once evaluated, so it decides nothing here. Pure.
  */
 
+import { mayStartSheetSpan } from "./sheetSpanStart";
 import { isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { endKind, type EndKind } from "./referenceRuns";
 import { isOnExcelGrid } from "./excelGrid";
@@ -223,9 +224,10 @@ function pairEnds(operands: readonly RangeOperand[]): Set<number> {
   return ends;
 }
 
-/** Whether `operand` is a span's first sheet (`Jan` of `Jan:Mar!A1`): a lone name (no cell, no logical) before an end on a sheet. */
+/** Whether `operand` is a span's first sheet (`Jan` of `Jan:Mar!A1`): a lone name, TRUE or FALSE (no cell) before an end on a sheet. */
 function startsSheetSpan(tokens: readonly FormulaToken[], operand: RangeOperand, next: RangeOperand): boolean {
-  const lone = operand.first === operand.last && isNamePart(tokens[operand.first]) && operand.kind === "name" && operand.end !== "cell";
+  const token = tokens[operand.first];
+  const lone = operand.first === operand.last && isNamePart(token) && mayStartSheetSpan({ ...operand, text: token?.text ?? "" });
   const onSheet = next.last === next.first + 2 && isOther(tokens[next.first + 1], SHEET_MARK);
   return lone && onSheet;
 }

@@ -1,6 +1,6 @@
 # Using the engine
 
-The package's entry points, and how to call the engine.
+The package's entry points, how to call the engine, and the parts of a calculation that are not a function.
 
 ## Package exports
 
@@ -20,26 +20,39 @@ describeFunction("vlookup"); // { name: "VLOOKUP", category: "Lookup & Reference
 
 `agentcalc` is the calculation engine: no framework, no `node:` module and no runtime dependency, so it runs in a browser, a worker or plain Node. It calculates a workbook, formats a value with an Excel format code, cuts a formula into tokens, reads A1 addresses, lists the functions, and carries the types and error values those use.
 
+The README's [quick start](https://github.com/receptron/agentcalc#quick-start) calculates a workbook with `calculateWorkbook` and one sheet with `calculateSheet`. A cell is `{ v, f? }`: `v` a number, text, a logical or a formula starting with `=`, and `f` an optional Excel format code; a bare value or `null` works too. An error comes back as its code (`"#DIV/0!"`), and the calculated sheet's `errorPositions` lists the cells that hold one, so text typed as `#DIV/0!` is told apart. With `skipFormatting` an error is a value of its own, which `isSpreadsheetErrorValue` recognises; `errorCodeOf` reads the code in either case.
+
+A cell with a format code is answered as the text the format shows (a logical, and a number in General, stay as they are). `skipFormatting` answers the value as calculated instead, so a date stays a serial number:
+
 ```ts
-import { calculateWorkbook, errorCodeOf, formatNumber, type SheetData } from "agentcalc";
+import { calculateWorkbook } from "agentcalc";
 
-const workbook: SheetData[] = [
-  { name: "Data", data: [[{ v: 2 }], [{ v: 3 }], [{ v: "=SUM(A1:A2)" }]] },
-  { name: "Summary", data: [[{ v: "=Data!A3*10" }, { v: "=1/0" }, { v: 0.25, f: "0.00%" }]] },
-];
-
-const [data, summary] = calculateWorkbook(workbook);
-data.data[2][0]; // 5
-summary.data[0][0]; // 50
-errorCodeOf(summary.data[0][1]); // "#DIV/0!"
-summary.data[0][2]; // "25.00%": a cell with a format code is answered as its display text
-calculateWorkbook(workbook, { skipFormatting: true })[1].data[0][2]; // 0.25
-formatNumber(1234.5, "#,##0.00"); // "1,234.50"
+const workbook = [{ name: "S", data: [[{ v: 0.25, f: "0.00%" }]] }];
+calculateWorkbook(workbook)[0].data[0][0]; // "25.00%"
+calculateWorkbook(workbook, { skipFormatting: true })[0].data[0][0]; // 0.25
 ```
 
-A cell is `{ v, f? }`: `v` a number, text, a logical or a formula starting with `=`, and `f` an optional Excel format code; a bare value or `null` works too. An error answers as a value of its own, read with `errorCodeOf` or `isSpreadsheetErrorValue`, never as text that spells it. `preferDDMMYYYY` and `monthFirstDates` set how date text is read; `prefersDayFirst(locale)` gives the first for a locale.
+`preferDDMMYYYY` and `monthFirstDates` set how date text is read, for the calculation or for one sheet that carries them; `prefersDayFirst(locale)` gives the first for a locale.
 
-A workbook's own JavaScript functions sit behind their own entry, so the engine entry does not load QuickJS:
+Besides its cells, a sheet may carry `tables` and `names` ([Tables and structured references](functions.md#tables-and-structured-references), [Defined names](functions.md#defined-names)), `pivots` (each placed at its anchor cell before the sheet is calculated when that cell is free, and read by GETPIVOTDATA), `dataTables` (Excel's what-if data tables, their results filled in before the sheet is calculated), `arrayFormulas` (formulas entered with Ctrl+Shift+Enter, each the range its top-left cell's answer fills) and `iterativeCalculation` (below). Every field is in the [API reference](https://receptron.github.io/agentcalc/).
+
+## Circular references and iterative calculation
+
+A circular reference (cells that read each other round in a loop, a cell reading itself, a range holding its own cell, or a loop through `INDIRECT` or `OFFSET` or other sheets) shows `#REF!` in every cell of the loop, as Google Sheets does, and a cell reading one takes the error. The calculated sheet's `circularLoops` lists each loop's cells:
+
+```ts
+import { calculateWorkbook, errorCodeOf } from "agentcalc";
+
+const [sheet] = calculateWorkbook([{ name: "C", data: [[{ v: "=B1" }, { v: "=A1" }]] }]);
+sheet.data[0].map(errorCodeOf); // [ "#REF!", "#REF!" ]
+sheet.circularLoops; // [ [ { sheet: "C", row: 0, col: 0 }, { sheet: "C", row: 0, col: 1 } ] ]
+```
+
+Iterative calculation, Excel's "Enable iterative calculation", is for a model that is circular on purpose (interest on an average balance). A sheet's `iterativeCalculation: { enabled: true, maxIterations: 100, maxChange: 0.001 }` turns it on; the first sheet holding one sets it for the workbook, and a count or change left out, or out of Excel's range, takes Excel's default. The circular references are then calculated together, pass after pass, until no loop cell changes by more than `maxChange` in a pass, and never more than `maxIterations` passes. A pass goes sheet by sheet in workbook order, as Microsoft documents, and each sheet's loop cells row by row, left to right. A loop cell reads the value a cell before it got in this pass, and the value a cell after it got in the last pass (0 at the start): with `=B1+1` in A1 and `=A1*10` in B1, one pass gives 1 and 10. The calculated sheet's `iteration` says whether the loops converged and in how many iterations.
+
+## A workbook's own functions
+
+A workbook can define functions of its own, for an analysis no built-in function does. Each sheet may carry a `functions` list, and a function defined on any sheet is callable from every sheet of that workbook. They sit behind their own entry, so the engine entry does not load QuickJS:
 
 ```ts
 import { calculateWorkbook } from "agentcalc";
@@ -51,6 +64,16 @@ const [sheet] = calculateWith(functions, () => calculateWorkbook(sheets)); // sh
 functions.dispose();
 ```
 
+- A function body is JavaScript, run in [QuickJS](https://github.com/justjake/quickjs-emscripten) (WebAssembly) with no DOM, network, file system or timers, at most 50 ms per call, 2 s per calculation and 16 MB of memory. A body is at most 20,000 characters. Each function has a global scope of its own.
+- A function body has no regular expressions: compiling a pattern is work no time limit can stop. A body that holds a literal (`/^a+$/`) does not load, and one that builds a pattern while it runs (`new RegExp(...)`, `'text'.match('b')`, `.search`, `.matchAll`) shows `#VALUE!`. String methods that take plain text (`split(',')`, `replace('x', 'y')`, `replaceAll`, `indexOf`, `includes`) still work, and a formula has `REGEXTEST`, `REGEXEXTRACT` and `REGEXREPLACE`.
+- A range argument arrives as rows of cells (an array of arrays, a blank cell as `null`); a single cell and any other argument as its value. An empty text, in a range or alone, arrives as `null` too. A whole column or row (`A:A`, `2:2`) arrives as the range it covers in its sheet's data (in a formula with several, as far as the tallest or widest of their sheets). An argument that is an error is passed on without calling the function, and one of more than 100,000 cells is `#VALUE!` without calling it.
+- Return a number, text or `true`/`false`, or a table: an array of rows (`[[1, 2], [3, 4]]`), which spills like any table. A flat array is one column, and short rows are filled with `#N/A`. A time-out or a non-finite number shows `#NUM!` (an error thrown with the message `interrupted` reads as a time-out); any other thrown error, an empty text, an empty array or any other return value shows `#VALUE!`. In a table, `null` or `undefined` is a blank cell and any other value that is not a number, text or a logical is a `#VALUE!` cell.
+- A name is letters and digits, starting with a letter, parts joined by dots (`MOVING.AVG`), and cannot be a built-in function's. The definitions that cannot be used are in the loaded set's `problems`, each with its reason; an entry not shaped like a definition (no `body`, say) is skipped without one.
+- Each workbook's functions get a QuickJS instance of their own, so a failure in one (an abort while freeing a runtime that ran out of time) cannot affect another. `dispose()` frees it.
+- QuickJS loads only for a workbook that defines functions: `loadCustomFunctions` loads it, and a calculation run inside `calculateWith` uses the set it loaded.
+
 Import both entries the same way, both with `import` or both with `require`: each module format carries its own copy of the function registry, so functions loaded through one are not seen by a calculation through the other.
+
+## The API report
 
 Every name these two entries publish, with its type, is recorded in [docs/engine.api.md](engine.api.md). A test fails when the surface changes and that file does not; after a deliberate change, `yarn api:report` rewrites it, and the change shows in review.

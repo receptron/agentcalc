@@ -12,14 +12,14 @@ import type { CellArray, CellValue, FormulaValue } from "../types";
 import { tableCallee } from "./let-lambda";
 import type { Box } from "./nelder-mead-math";
 import { checkedBox, chosenMethod, MINIMIZE_METHODS, minimizeScalar, minimizeVector, type Sense, type VectorMinimum } from "./minimize-math";
-import { allRead, isLeftOut, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { allRead, cellGrid, isLeftOut, isOneCellReference, optionalNumberArg, tableArg, type Read } from "./table-args";
+import { infiniteWord } from "./infinite-words";
 import { wordArg } from "./wordArg";
 
 // minimize_scalar's Brent xtol, also the bounded method's xatol here (fminbound's own 1E-5 is coarser than a sheet shows).
 const SCALAR_TOLERANCE = 1.48e-8;
 // A bound this large or larger stands for none, as 1E+308 is the largest a cell can be written.
 export const INFINITE_BOUND = 1e308;
-export const INFINITE_WORDS: Readonly<Record<string, number>> = { inf: Infinity, "+inf": Infinity, "-inf": -Infinity };
 const [LOWER_INDEX, UPPER_INDEX, TOLERANCE_INDEX] = [1, 2, 3];
 const [START_INDEX, LOWER_BOUNDS_INDEX, UPPER_BOUNDS_INDEX, METHOD_INDEX] = [1, 2, 3, 4];
 
@@ -44,7 +44,7 @@ const startCell = (cell: CellValue): Read<number> => (isSpreadsheetErrorValue(ce
 /** A bound cell: a number (±1E+308 and beyond for none), "inf"/"-inf", or blank for none. */
 function boundCell(cell: CellValue, context: FunctionContext, none: number): Read<number> {
   if (cell === "" || cell === null) return none;
-  const word = typeof cell === "string" ? INFINITE_WORDS[cell.trim().toLowerCase()] : undefined;
+  const word = typeof cell === "string" ? infiniteWord(cell) : undefined;
   if (word !== undefined) return word;
   const bound = isSpreadsheetErrorValue(cell) ? cell : toScalarNumber(cell, context);
   if (isSpreadsheetErrorValue(bound)) return bound;
@@ -54,7 +54,7 @@ function boundCell(cell: CellValue, context: FunctionContext, none: number): Rea
 /** One side's bounds, one per coordinate: the start's shape, or one value for all; another shape is #N/A. */
 function boundsArg(args: string[], context: FunctionContext, index: number, start: CellArray, none: number): Read<number[]> {
   if (isLeftOut(args, index)) return start.flat().map(() => none);
-  const table = tableArg(args, context, index);
+  const table = cellGrid(args, context, index);
   const cells = table.flat();
   if (cells.length === 1) return allRead(start.flat().map(() => boundCell(cells[0] ?? "", context, none)));
   const sameShape = table.length === start.length && table.every((row, at) => row.length === (start[at]?.length ?? 0));
@@ -94,14 +94,22 @@ const minimizeHandler =
     return isSpreadsheetErrorValue(minimum) ? minimum : spilled(startTable, minimum);
   };
 
+/** One end of MINIMIZE.SCALAR's interval: a reference to one blank cell stays blank (no bound), where evaluating it reads 0.
+ *  A range of several cells is evaluated as before, without reading its cells a second time. */
+function endCell(args: string[], context: FunctionContext, index: number): CellValue {
+  const arg = requiredArg(context, args, index).trim();
+  const oneCell = isOneCellReference(arg) ? context.getRangeGrid?.(arg) : undefined;
+  return oneCell === undefined ? context.evaluateFormula(arg) : (oneCell[0]?.[0] ?? "");
+}
+
 /** MINIMIZE.SCALAR's interval: none, or both ends (both of them no bound is none, as for MINIMIZE); one alone is #VALUE!. */
 function intervalArg(args: string[], context: FunctionContext): Read<readonly [number, number] | undefined> {
   const [lowerLeftOut, upperLeftOut] = [isLeftOut(args, LOWER_INDEX), isLeftOut(args, UPPER_INDEX)];
   if (lowerLeftOut && upperLeftOut) return undefined;
   if (lowerLeftOut || upperLeftOut) return VALUE_ERROR;
-  const lower = boundCell(context.evaluateFormula(requiredArg(context, args, LOWER_INDEX)), context, -Infinity);
+  const lower = boundCell(endCell(args, context, LOWER_INDEX), context, -Infinity);
   if (isSpreadsheetErrorValue(lower)) return lower;
-  const upper = boundCell(context.evaluateFormula(requiredArg(context, args, UPPER_INDEX)), context, Infinity);
+  const upper = boundCell(endCell(args, context, UPPER_INDEX), context, Infinity);
   if (isSpreadsheetErrorValue(upper)) return upper;
   return lower <= upper && !Number.isFinite(lower) && !Number.isFinite(upper) ? undefined : [lower, upper];
 }
