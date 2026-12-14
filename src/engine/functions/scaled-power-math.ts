@@ -91,10 +91,10 @@ export function scaledReciprocalGammaOfPair(b: DoubleDouble): ScaledNumber {
   return b.lo === 0 ? plain : scaledProduct(plain, { mantissa: 1 - b.lo * digamma(b.hi), exponent: 0 });
 }
 
-/** 1/Γ(−n + ε) to first order in ε: (−1)^n·n!·ε, from the residue of Γ at −n (DLMF 5.2.1). */
+/** 1/Γ(−n + ε) to second order in ε: (−1)^n·n!·ε·(1 − ε·ψ(n + 1)), by the recurrence Γ(ε − n) = Γ(1 + ε)/((ε − n)⋯(ε − 1)ε) (DLMF 5.5.1). */
 function reciprocalGammaBesidePole(n: number, offset: number): ScaledNumber {
   const sign = n % 2 === 0 ? 1 : -1;
-  return scaledProduct(scaledGammaPositive(n + 1), { mantissa: sign * offset, exponent: 0 });
+  return scaledProduct(scaledGammaPositive(n + 1), { mantissa: sign * offset * (1 - offset * digamma(n + 1)), exponent: 0 });
 }
 
 /** 1/Γ(b) over the real line: 0 at a pole, and by reflection 1/Γ(b) = sin(πb)·Γ(1 − b)/π below 0. */
