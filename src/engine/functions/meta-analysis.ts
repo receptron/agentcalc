@@ -5,6 +5,7 @@
  */
 
 import { failureAsValue } from "../argumentFailure";
+import { invalidRefError } from "../formulaError";
 import { namesMissingSheet } from "../rangeArguments";
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
@@ -20,11 +21,14 @@ const METHOD_INDEX = 2;
 const LABELS_INDEX = 3;
 
 /** (effects, variances, [method], [labels]): read in that order, the first error the answer: variances that
- *  fail to calculate answer after an error cell in effects. */
+ *  fail to calculate answer after an error cell in effects. A sheet the workbook lacks, in any argument, is the
+ *  whole formula's #REF!, as SUM's and CORREL's are, whatever an earlier argument holds. */
 const metaAnalysisHandler: FunctionHandler = (args, context) => {
+  const missingSheet = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
+  const missing = args.find(missingSheet);
+  if (missing !== undefined) throw invalidRefError(missing);
   const effects = weightedTable(args, context, EFFECTS_INDEX);
   if (isSpreadsheetErrorValue(effects)) return effects;
-  const missingSheet = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
   const variances = failureAsValue(() => weightedTable(args, context, VARIANCES_INDEX), missingSheet)(args[VARIANCES_INDEX] ?? "");
   if (isSpreadsheetErrorValue(variances)) return firstError(effects.flat()) ?? variances;
   const pairing = pairingError(effects, variances);

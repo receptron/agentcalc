@@ -484,7 +484,7 @@ describe("META.ANALYSIS at a halfway point and at the largest number", () => {
   });
 });
 
-describe("META.ANALYSIS's argument order, blank labels and size", () => {
+describe("META.ANALYSIS's argument order", () => {
   it("answers an error in effects or variances before an unknown method, and a method's before a label's", () => {
     assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad")', [["=NA()", ...EFFECTS.slice(1)], VARIANCES, LABELS]), NA_ERROR.code);
     assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad")', [EFFECTS, [...VARIANCES.slice(0, 4), "=1/0"], LABELS]), DIV_ZERO_ERROR.code);
@@ -509,7 +509,12 @@ describe("META.ANALYSIS's argument order, blank labels and size", () => {
     );
     assert.equal(answer("=META.ANALYSIS(A1:A1,UNIQUE(1/0))", [["=NA()"], [1], ["x"]]), NA_ERROR.code);
     assert.equal(answer("=META.ANALYSIS(A1:A1,UNIQUE(1/0))", [[1], [1], ["x"]]), DIV_ZERO_ERROR.code);
-    // A sheet that does not exist fails the whole formula, ahead of any error cell.
+    assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad",C1:C5)', [EFFECTS, VARIANCES, ["=NA()", ...LABELS.slice(1)]]), VALUE_ERROR.code);
+  });
+});
+
+describe("META.ANALYSIS's missing sheets, blank labels and size", () => {
+  it("fails the whole formula on a sheet that does not exist, ahead of any error cell", () => {
     assert.equal(
       answer("=META.ANALYSIS(A1:A2,Missing!B1:B2)", [
         ["=NA()", 1],
@@ -518,7 +523,22 @@ describe("META.ANALYSIS's argument order, blank labels and size", () => {
       ]),
       REF_ERROR.code,
     );
-    assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad",C1:C5)', [EFFECTS, VARIANCES, ["=NA()", ...LABELS.slice(1)]]), VALUE_ERROR.code);
+    assert.equal(
+      answer("=META.ANALYSIS(NA(),Missing!B1:B2)", [
+        [1, 2],
+        [1, 1],
+        ["x", "y"],
+      ]),
+      REF_ERROR.code,
+    );
+    assert.equal(
+      answer('=META.ANALYSIS(A1:A2,B1:B2,"dl",Missing!C1:C2)', [
+        ["=NA()", 1],
+        [1, 1],
+        ["x", "y"],
+      ]),
+      REF_ERROR.code,
+    );
   });
 
   it("spills a blank label blank and a label of 0 as 0", () => {
