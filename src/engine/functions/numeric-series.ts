@@ -2,14 +2,15 @@
  * NSUM, NPRODUCT and INVLAPLACE: not Excel or Google Sheets functions; a numeric infinite sum and product of
  * a LAMBDA's terms, as mpmath's nsum and nprod, and its numeric inverse Laplace transform by the
  * Gaver–Stehfest method, as mpmath's invertlaplace(method="stehfest"). The rules live in
- * series-acceleration-math.ts and gaver-stehfest-math.ts.
+ * series-acceleration-math.ts, infinite-product-math.ts and gaver-stehfest-math.ts.
  */
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { inverseLaplace } from "./gaver-stehfest-math";
 import { functionArg, limitArg } from "./lambda-calculus";
-import { finiteProduct, finiteSum, infiniteProduct, infiniteSum, type Term } from "./series-acceleration-math";
+import { finiteProduct, infiniteProduct } from "./infinite-product-math";
+import { finiteSum, infiniteSum, type Term } from "./series-acceleration-math";
 import { isLeftOut, numberArg, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 

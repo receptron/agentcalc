@@ -31,6 +31,14 @@ export function stehfestWeight(k: number, n: number): number {
 
 const WEIGHTS = Array.from({ length: STEHFEST_TERMS }, (_, i) => stehfestWeight(i + 1, STEHFEST_TERMS));
 
+/** a·b·c with the largest factor met by the smallest first, so a product in range is not lost to an
+ *  intermediate one past it (F(s) near 1E305 at s near 1E-305, where step·F is about 1). */
+export function orderedProduct(a: number, b: number, c: number): number {
+  if (a === 0 || b === 0 || c === 0) return 0;
+  const [smallest = 0, middle = 0, largest = 0] = [a, b, c].sort((x, y) => Math.abs(x) - Math.abs(y));
+  return smallest * largest * middle;
+}
+
 /** f(t) for t > 0, or the first error F answers; #NUM! for t ≤ 0. */
 export function inverseLaplace(transform: Transform, t: number): Read<number> {
   if (!(t > 0) || !Number.isFinite(t)) return NUM_ERROR;
@@ -39,8 +47,7 @@ export function inverseLaplace(transform: Transform, t: number): Read<number> {
   for (let k = 1; k <= STEHFEST_TERMS; k += 1) {
     const value = transform(k * step);
     if (isSpreadsheetErrorValue(value)) return value;
-    state.sum += (WEIGHTS[k - 1] ?? 0) * value;
+    state.sum += orderedProduct(WEIGHTS[k - 1] ?? 0, step, value);
   }
-  const answer = step * state.sum;
-  return Number.isFinite(answer) ? answer : NUM_ERROR;
+  return Number.isFinite(state.sum) ? state.sum : NUM_ERROR;
 }

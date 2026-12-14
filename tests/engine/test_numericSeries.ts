@@ -10,8 +10,9 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom } from "./seededRandom.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { infiniteProduct, infiniteSum } from "../../src/engine/functions/series-acceleration-math.ts";
-import { inverseLaplace, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
+import { infiniteSum, termCount } from "../../src/engine/functions/series-acceleration-math.ts";
+import { infiniteProduct, logMagnitude } from "../../src/engine/functions/infinite-product-math.ts";
+import { inverseLaplace, orderedProduct, stehfestWeight, STEHFEST_TERMS } from "../../src/engine/functions/gaver-stehfest-math.ts";
 
 interface SeriesCase {
   formula: string;
@@ -21,8 +22,8 @@ interface SeriesCase {
 const isSeriesCase = (value: unknown): value is SeriesCase =>
   isObject(value) && typeof Reflect.get(value, "formula") === "string" && typeof Reflect.get(value, "expected") === "number";
 
-// NSUM and NPRODUCT settle about ten digits on a slowly converging series (Levin's transform in double
-// precision); Gaver–Stehfest in double precision holds a few digits, so its allowance is absolute and relative.
+// NSUM and NPRODUCT settle to about 1E-8 relative on a slowly converging series (Levin's transform in
+// double precision); Gaver–Stehfest in double precision holds a few digits, so its allowance is absolute and relative.
 const SERIES_TOLERANCE = 1e-8;
 const LAPLACE_RELATIVE = 2e-3;
 const LAPLACE_ABSOLUTE = 5e-5;
@@ -38,7 +39,7 @@ const errorOf = (formula: string): string | null => {
 describe("NSUM, NPRODUCT and INVLAPLACE against mpmath", () => {
   const cases = referenceCases("numeric-series-reference.json", isSeriesCase);
 
-  it("sums and multiplies each series to within ten digits", () =>
+  it("sums and multiplies each series to within 1E-8 relative", () =>
     cases
       .filter(({ formula }) => !formula.startsWith("=INVLAPLACE"))
       .forEach(({ formula, expected }) =>
@@ -76,6 +77,10 @@ describe("NSUM, NPRODUCT and INVLAPLACE's ranges, words and errors", () => {
       '=NSUM(LAMBDA(k, 1), 1, "-inf")',
       "=NPRODUCT(LAMBDA(k, 2), 1)",
       "=NSUM(LAMBDA(k, 1), 1, 2000000)",
+      "=NSUM(LAMBDA(k, 1/k^0.9), 1)",
+      "=NSUM(LAMBDA(k, IF(k < 20, 1/k^2, 0.5)), 1)",
+      "=NSUM(LAMBDA(k, IF(MOD(k, 5) = 0, 1/k, 0)), 1)",
+      "=NPRODUCT(LAMBDA(k, -1), 1)",
     ].forEach((formula) => assert.equal(errorOf(formula), "#NUM!", formula));
   });
 
@@ -98,6 +103,35 @@ describe("NSUM, NPRODUCT and INVLAPLACE's ranges, words and errors", () => {
       "=INVLAPLACE(LAMBDA(s, s))",
       '=INVLAPLACE(LAMBDA(s, s), 1, "stehfest", 1)',
     ].forEach((formula) => assert.equal(errorOf(formula), "#ERROR!", formula));
+  });
+});
+
+describe("NSUM, NPRODUCT and INVLAPLACE at their edges", () => {
+  it("counts a fractional range by its own steps, so a rounded end − start keeps the last term", () => {
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, 1), 1.1, 4.1)"), 4);
+    assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, 2), 1.1, 4.1)"), 16);
+    assert.equal(termCount(1.1, 4.1), 4);
+    assert.equal(termCount(1, 100), 100);
+    assert.equal(termCount(5, 4), 0);
+    assert.equal(termCount(5, 3), 0);
+    assert.equal(termCount(0.5, 0.5), 1);
+  });
+
+  it("makes a product with a factor of 0 zero, and keeps small, large and negative factors", () => {
+    assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, IF(k = 1, 0, 2)), 1)"), 0);
+    assert.ok(isNear(formulaValue("=NPRODUCT(LAMBDA(k, IF(k = 1, 1E-20, 1)), 1)"), 1e-20, 1e-14));
+    assert.ok(isNear(formulaValue("=NPRODUCT(LAMBDA(k, IF(k = 1, 1E-16, 1)), 1)"), 1e-16, 1e-14));
+    assert.ok(isNear(formulaValue("=NPRODUCT(LAMBDA(k, IF(k < 3, 1E-200, 1E200)), 1, 4)"), 1, 1e-14));
+    assert.ok(isNear(formulaValue("=NPRODUCT(LAMBDA(k, IF(k = 1, -2, 1 + 1/k^2)), 1)"), -Math.sinh(Math.PI) / Math.PI, SERIES_TOLERANCE));
+    assert.equal(logMagnitude(1 + 2 ** -40), Math.log1p(2 ** -40));
+    assert.equal(logMagnitude(-1e-300), Math.log(1e-300));
+  });
+
+  it("inverts at a t so large or small that a weighted sample passes the number range", () => {
+    assert.ok(isNear(formulaValue("=INVLAPLACE(LAMBDA(s, 1/s), 1E305)"), 1, LAPLACE_RELATIVE));
+    assert.ok(isNear(formulaValue("=INVLAPLACE(LAMBDA(s, 1/s), 1E-305)"), 1, LAPLACE_RELATIVE));
+    assert.ok(isNear(orderedProduct(1e9, 1e-305, 1e305), 1e9, 1e-15));
+    assert.equal(orderedProduct(0, Infinity, 1), 0);
   });
 });
 
