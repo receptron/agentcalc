@@ -6,7 +6,7 @@
  */
 
 import { dot } from "./linear-algebra-math";
-import { boxedDirection, clampedIntoBox, largestFeasibleStep } from "./box-step-math";
+import { boxedDirection, clampedIntoBox, lineStepRange } from "./box-step-math";
 import { dcsrchNext, dcsrchStart, type DcsrchLimits, type DcsrchState } from "./dcsrch-math";
 import type { Box } from "./nelder-mead-math";
 
@@ -47,7 +47,7 @@ const evaluate = (search: Search, x: number[]): Point => {
 /** scipy's projected gradient: a slope pushing out of the box counts only as far as the bound allows. */
 const projectedGradientSize = ({ x, gradient }: Point, box: Box): number =>
   gradient.reduce((size, slope, i) => {
-    const room = slope < 0 ? Math.max((x[i] ?? 0) - (box.upper[i] ?? 0), slope) : Math.min((x[i] ?? 0) - (box.lower[i] ?? 0), slope);
+    const room = slope < 0 ? Math.max((x[i] ?? 0) - (box.upper[i] ?? Infinity), slope) : Math.min((x[i] ?? 0) - (box.lower[i] ?? -Infinity), slope);
     return Math.max(size, Math.abs(room));
   }, 0);
 
@@ -63,14 +63,8 @@ function direction(inverse: number[][], point: Point, box: Box): number[] | null
   return dot(step, free) < 0 ? boxedDirection(point.x, point.gradient, step, box) : null;
 }
 
-// L-BFGS-B's dcsrch settings: ftol and gtol (the sufficient-decrease and curvature shares), xtol, and its largest
-// step, 1 on the first iteration when every coordinate is bounded and after it the step to the nearest bound, capped
-// at scipy's `big`.
+// L-BFGS-B's dcsrch settings: ftol and gtol (the sufficient-decrease and curvature shares) and xtol.
 const LINE_SEARCH = { ftol: 1e-3, gtol: 0.9, xtol: 0.1, stpmin: 0 };
-const FIRST_ITERATION_MAX_STEP = 1;
-const LATER_MAX_STEP = 1e10;
-// scipy's first trial step when every coordinate is bounded on both sides.
-const FIRST_STEP = 1;
 
 /** The trial at `step` along d, clamped against rounding past a bound; null where it does not move. */
 function trialAt(search: Search, point: Point, d: readonly number[], step: number): Point | null {
@@ -97,14 +91,11 @@ interface Line {
   limits: DcsrchLimits;
 }
 
-/** The largest step: P(x + p) lies in the box, so the step to the nearest bound is at least 1 but for rounding. */
-const maxStep = (search: Search, point: Point, d: readonly number[]): number =>
-  search.iterations === 0 ? FIRST_ITERATION_MAX_STEP : Math.max(FIRST_STEP, largestFeasibleStep(point.x, d, search.box, LATER_MAX_STEP));
-
-/** L-BFGS-B's line search: dcsrch from a first step of 1, within maxls trials. */
+/** L-BFGS-B's line search: dcsrch from lnsrlb's first step, within maxls trials. */
 function lineSearch(search: Search, point: Point, d: number[]): Point | null {
-  const line = { point, d, limits: { ...LINE_SEARCH, stpmax: maxStep(search, point, d) } };
-  const state = dcsrchStart({ value: point.value, slope: dot(point.gradient, d) }, FIRST_STEP, line.limits);
+  const range = lineStepRange(point.x, d, search.box, search.iterations === 0);
+  const line = { point, d, limits: { ...LINE_SEARCH, stpmax: range.largest } };
+  const state = dcsrchStart({ value: point.value, slope: dot(point.gradient, d) }, range.first, line.limits);
   return searchFrom(search, line, state, LINE_SEARCH_STEPS);
 }
 
@@ -127,12 +118,19 @@ function productForm(inverse: number[][], s: readonly number[], y: readonly numb
   );
 }
 
+/** s·y / y·y, y divided by its largest entry first so that y·y neither overflows nor underflows; y is not 0. */
+function firstScale(s: readonly number[], y: readonly number[]): number {
+  const largest = y.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  const unit = y.map((value) => value / largest);
+  return dot(s, unit) / dot(unit, unit) / largest;
+}
+
 /** The BFGS update of the inverse Hessian from step s and gradient change y, the first one made from (s·y / y·y)·I
  *  as L-BFGS-B scales its first matrix; skipped, matrix and all, unless s·y > ε·|g·s|, L-BFGS-B's own skip. */
 export function bfgsUpdated(state: InverseHessian, s: readonly number[], y: readonly number[], gradientBefore: readonly number[]): InverseHessian {
   const sy = dot(s, y);
   if (!(sy > Number.EPSILON * Math.abs(dot(gradientBefore, s)))) return { inverse: state.inverse, learned: state.learned };
-  const scale = sy / dot(y, y);
+  const scale = firstScale(s, y);
   const inverse = state.learned ? state.inverse : state.inverse.map((row) => row.map((value) => value * scale));
   return { inverse: productForm(inverse, s, y, sy), learned: true };
 }
