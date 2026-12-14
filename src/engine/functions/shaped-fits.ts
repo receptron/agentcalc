@@ -186,8 +186,9 @@ export function spikeShape(values: number[]): number {
   return -(values.length - copies) / copies;
 }
 
-/** Whether genextreme's shape c can be a peak on these values and not the spike. The bound binds only where loc
- *  can shrink with the scale toward the smallest value: loc free, or held on it. */
+/** Whether genextreme's shape c is outside the region where the likelihood rises without bound (the bound itself is
+ *  kept: there it still rises, but toward a finite limit). The bound binds only where loc can shrink with the scale
+ *  toward the smallest value: loc free, or held on it. */
 export function isPeakShape(c: number, values: number[], held: number | null): boolean {
   const shrinksToMinimum = held === null || held === smallest(values);
   return c <= UNBOUNDED_SHAPE && (!shrinksToMinimum || c >= spikeShape(values));

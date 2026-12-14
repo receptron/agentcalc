@@ -410,7 +410,7 @@ describe("genextreme's shape bound, below which only the spike rises", () => {
       const loglik = (share: number) =>
         values.reduce((sum, x) => sum + logDensity("genextreme", { shapes: [c], loc: loc * share, scale: scale * share }, x), 0);
       const [now, shrunk] = [loglik(1), loglik(0.5)];
-      assert.ok(!(Number.isFinite(now) && Number.isFinite(shrunk)) || shrunk >= now, inspect({ values, c, loc, scale, now, shrunk }));
+      assert.ok(!Number.isFinite(now) || (Number.isFinite(shrunk) && shrunk >= now), inspect({ values, c, loc, scale, now, shrunk }));
     });
   });
 });
