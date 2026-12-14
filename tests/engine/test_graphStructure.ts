@@ -417,6 +417,8 @@ describe("GRAPH.COMMUNITIES weights that cannot be scored", () => {
     ];
     assert.ok(modularityRefused(4, pairEdges(1e-200)) && modularityRefused(4, pairEdges(4e153)));
     assert.ok(!modularityRefused(4, pairEdges(1e-150)) && !modularityRefused(4, pairEdges(1)));
+    assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C1, 1, "modularity")', [["a", "b", 1e-155]]), [["#NUM!"]]);
+    assert.ok(modularityRefused(2, [{ from: 0, to: 1, weight: 1e-155 }]) && !modularityRefused(2, [{ from: 0, to: 1, weight: 1e-150 }]));
     assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:C2)", loops(4e153)), [
       ["a", 1],
       ["b", 2],

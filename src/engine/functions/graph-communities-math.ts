@@ -171,7 +171,7 @@ export function communityNumbers(nodeCount: number, groups: readonly (readonly n
 }
 
 /** Whether networkx's modularity fails on these weights: squaring the degree sum overflows (OverflowError),
- *  or underflows to 0 so its reciprocal divides by zero (ZeroDivisionError). */
+ *  or leaves a number whose reciprocal is not finite (ZeroDivisionError at 0, an infinite modularity just above it). */
 export function modularityRefused(nodeCount: number, edges: readonly Edge[]): boolean {
   const squared = pythonSum(degrees(nodeCount, edges)) ** 2;
   return !Number.isFinite(squared) || !Number.isFinite(1 / squared);
