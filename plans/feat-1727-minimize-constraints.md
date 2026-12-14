@@ -16,12 +16,12 @@ with the same arguments:
   given. Asking for another method with a constraint is `#VALUE!`, as `"bfgs"` with bounds already is.
 - The spill is unchanged: x, then f(x) and the evaluations used.
 - Errors:
-  - `#VALUE!` when the rows' sizes disagree with x, a constraint LAMBDA answers a non-number, or it later answers
-    another count of values than at the start;
+  - `#VALUE!` when the rows' sizes disagree with x, or a constraint LAMBDA answers a non-number (at the start or
+    later) or later another count of values than at the start;
   - a constraint LAMBDA's own error at the start is the answer, after f's; at a later point it rejects that point (as
     f's error counts as +∞), except at a difference step, where it is the answer;
-  - `#N/A` when the constraints cannot be met: the relaxed subproblem has no step toward them, or the search can lower
-    their violation no further. QUADPROG answers an infeasible program the same way;
+  - `#N/A` when the constraints cannot be met: no Gauss–Newton step toward them lowers their miss. QUADPROG answers
+    an infeasible program the same way;
   - `#NUM!` when the search does not converge.
 
 Also in this PR: MINIMIZE's bounds reader keeps a blank from a call such as TAKE as no bound. It read it as 0 (the
@@ -40,8 +40,11 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     constraints linearised at x and the box shifted by x. It uses QUADPROG's solver (`solveQuadraticProgram`).
   - When the linearised constraints are incompatible, the subproblem is relaxed as Kraft relaxes it: one more
     variable δ in [0, 1] scales every constraint value by (1 − δ), and the objective adds a large multiple of δ². δ
-    = 1 is always feasible because x is in its box. If δ stays at 1 at a point that misses a constraint, the
-    constraints are incompatible there, and the answer is `#N/A`.
+    = 1 is always feasible because x is in its box. Activity for the multipliers is judged on the rows as relaxed.
+  - If δ stays at 1 at a point that misses a constraint, the linearisations are incompatible there. That is not proof
+    the constraints are (two curves through one point disagree away from it), so `slsqp-restoration-math.ts` takes a
+    Gauss–Newton step on the missed rows instead, searched on their squared miss. Only when no such step lowers it is
+    the answer `#N/A`.
   - Multipliers come from the subproblem's KKT conditions at d, by bounded least squares (`boundedLeastSquares`) over
     the active rows and box sides, non-negative for inequalities.
   - The step is accepted by a backtracking line search on the L1 exact penalty f + Σ μᵢ·violationᵢ, and only on a
@@ -50,12 +53,14 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     constraint could never be moved onto it; the generated ball projections found this.
   - B is the BFGS approximation of the Lagrangian's Hessian, with Powell's damping so it stays positive definite. When
     the search finds no lower penalty, B starts afresh once; a second failure ends the search, converged for a short
-    step at a feasible point and `#N/A` at an infeasible one.
+    step at a feasible point, and restores toward the constraints at an infeasible one. B learns nothing from a step
+    no longer than the stopping test's: y over it is difference noise, which the damping would turn into a huge entry.
+  - Feasibility is judged on each constraint's own miss, so a repeated row is no stricter; the L1 penalty still sums.
   - Gradients of f and of the LAMBDA constraints are central differences, one-sided to second order at a bound
     (`vector-difference-math.ts`, the vector form of the quasi-Newton search's rule); linear rows are exact. A
-    difference step never leaves the box.
-  - The stopping test: a feasible point and a step either short beside x or with a first-order change in f below
-    rounding beside f, within the iteration cap and the evaluation budget.
+    difference step never leaves the box: each sample is clamped into it, and the formula uses the offsets made.
+  - The stopping test: a feasible point and a step short beside x, within the iteration cap and the evaluation
+    budget. The step's first-order change in f is no test: it can cancel to 0 along a long step.
 - `minimize-constraint-args.ts`: reading the four row arguments and the two LAMBDAs, and checking their sizes.
 - `minimize-math.ts` routes `"slsqp"` to the new search and counts its evaluations against the same budget.
 

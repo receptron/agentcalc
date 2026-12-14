@@ -62,9 +62,8 @@ export function subproblemStep(input: SubproblemInput): Step | SpreadsheetError 
   const relaxed = isSpreadsheetErrorValue(plain) ? solveQuadraticProgram(program(input, true)) : plain;
   if (isSpreadsheetErrorValue(relaxed)) return relaxed;
   const n = input.gradient.length;
-  const d = relaxed.x.slice(0, n);
-  const multipliers = multipliersAt(input, d);
-  return { d, relaxation: relaxed.x[n] ?? 0, ...multipliers };
+  const [d, relaxation] = [relaxed.x.slice(0, n), relaxed.x[n] ?? 0];
+  return { d, relaxation, ...multipliersAt(input, d, relaxation) };
 }
 
 /** Whether c + J·d is within ACTIVE_SHARE of its terms (|c| and each |Jₖ·dₖ|). */
@@ -98,18 +97,20 @@ function fittedWeights(columns: Matrix, target: number[], lower: number[]): numb
 }
 
 /** The multipliers at d: B·d + ∇f + Σ λᵢ·∇cᵢ + box terms = 0 by least squares, λ ≥ 0 on active inequalities and box
- *  sides, free on equalities, 0 on inactive inequalities. */
-function multipliersAt(input: SubproblemInput, d: number[]): Pick<Step, "inequalityMultipliers" | "equalityMultipliers"> {
-  const active = input.inequalityGradients.map((row, at) => isActive(row, input.inequalityValues[at] ?? 0, d));
-  const held = input.inequalityGradients.filter((_, at) => active[at] === true);
-  const columns = [...held, ...input.equalityGradients, ...boxNormals(input.box, d)];
-  const free = held.length + input.equalityGradients.length;
-  const lower = columns.map((_, at) => (at >= held.length && at < free ? -Infinity : 0));
+ *  sides, free on equalities, 0 on inactive inequalities. A row is active as the subproblem held it: a violated
+ *  inequality relaxed by δ, its value scaled by (1 − δ). */
+function multipliersAt(input: SubproblemInput, d: number[], relaxation: number): Pick<Step, "inequalityMultipliers" | "equalityMultipliers"> {
+  const held = (value: number): number => value - relaxation * Math.max(value, 0);
+  const active = input.inequalityGradients.map((row, at) => isActive(row, held(input.inequalityValues[at] ?? 0), d));
+  const activeRows = input.inequalityGradients.filter((_, at) => active[at] === true);
+  const columns = [...activeRows, ...input.equalityGradients, ...boxNormals(input.box, d)];
+  const free = activeRows.length + input.equalityGradients.length;
+  const lower = columns.map((_, at) => (at >= activeRows.length && at < free ? -Infinity : 0));
   const weights = fittedWeights(columns, stationaryTarget(input, d), lower);
   const positions = active.map((_, at) => active.slice(0, at).filter(Boolean).length);
   return {
     inequalityMultipliers: active.map((isHeld, at) => (isHeld ? (weights[positions[at] ?? 0] ?? 0) : 0)),
-    equalityMultipliers: input.equalityGradients.map((_, at) => weights[held.length + at] ?? 0),
+    equalityMultipliers: input.equalityGradients.map((_, at) => weights[activeRows.length + at] ?? 0),
   };
 }
 

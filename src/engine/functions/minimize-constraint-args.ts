@@ -5,13 +5,12 @@
 
 import { isCellArray } from "../cellArray";
 import { requiredArg, type FunctionContext } from "../registry";
-import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import type { CellArray, FormulaValue } from "../types";
 import { tableCallee } from "./let-lambda";
 import { rowsArg } from "./linear-program-args";
-import type { ConstraintSet } from "./slsqp-math";
+import { NOT_NUMBERS, type ConstraintSet, type ConstraintValues } from "./slsqp-math";
 import { isLeftOut, tableArg, type Read } from "./table-args";
-import type { VectorValues } from "./vector-difference-math";
 
 const [A_UB_INDEX, B_UB_INDEX, A_EQ_INDEX, B_EQ_INDEX, G_UB_INDEX, G_EQ_INDEX] = [5, 6, 7, 8, 9, 10];
 const CONSTRAINT_INDEXES = [A_UB_INDEX, B_UB_INDEX, A_EQ_INDEX, B_EQ_INDEX, G_UB_INDEX, G_EQ_INDEX];
@@ -20,18 +19,18 @@ const CONSTRAINT_INDEXES = [A_UB_INDEX, B_UB_INDEX, A_EQ_INDEX, B_EQ_INDEX, G_UB
 export const shapedTable = (x: number[], columns: number): CellArray =>
   Array.from({ length: x.length / columns }, (_, row) => x.slice(row * columns, (row + 1) * columns));
 
-/** What a constraint LAMBDA answers: its numbers in reading order, its own error, or #VALUE! for anything else. */
-export function constraintAnswer(value: FormulaValue): Read<number[]> {
+/** What a constraint LAMBDA answers: its numbers in reading order, its own error, or NOT_NUMBERS for anything else. */
+export function constraintAnswer(value: FormulaValue): Read<number[]> | typeof NOT_NUMBERS {
   const cells = isCellArray(value) ? value.flat() : [value];
   const failed = cells.find(isSpreadsheetErrorValue);
   if (failed !== undefined) return failed;
   return cells.length > 0 && cells.every((cell) => typeof cell === "number" && Number.isFinite(cell))
     ? cells.filter((cell) => typeof cell === "number")
-    : VALUE_ERROR;
+    : NOT_NUMBERS;
 }
 
 /** The LAMBDA at `index` as constraint values. */
-function lambdaValues(args: string[], context: FunctionContext, index: number, columns: number): Read<VectorValues | undefined> {
+function lambdaValues(args: string[], context: FunctionContext, index: number, columns: number): Read<ConstraintValues | undefined> {
   if (isLeftOut(args, index)) return undefined;
   const callee = tableCallee(requiredArg(context, args, index), 1, context);
   if (isSpreadsheetErrorValue(callee)) return callee;

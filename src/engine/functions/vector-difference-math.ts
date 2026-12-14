@@ -12,8 +12,6 @@ export type VectorValues = (x: number[]) => Read<number[]>;
 
 const DIFFERENCE_STEP = Math.cbrt(Number.EPSILON);
 
-const moved = (x: number[], index: number, offset: number): number[] => x.map((entry, position) => (position === index ? entry + offset : entry));
-
 const finite = (values: Read<number[]>): Read<number[]> => (isSpreadsheetErrorValue(values) || values.every(Number.isFinite) ? values : NUM_ERROR);
 
 /** The first error among `reads`, or each read's values. */
@@ -22,24 +20,53 @@ function readAll(reads: Read<number[]>[]): Read<number[][]> {
   return failed ?? reads.filter((read): read is number[] => !isSpreadsheetErrorValue(read));
 }
 
+interface Sample {
+  values: Read<number[]>;
+  offset: number;
+}
+
+/** f with coordinate `index` moved by `offset`, the moved coordinate kept in its side (at + offset can round past a
+ *  side the room was measured to), and the offset the move really made. */
+function sampled(f: VectorValues, x: number[], index: number, offset: number, side: VariableBound): Sample {
+  const at = x[index] ?? 0;
+  const target = Math.min(Math.max(at + offset, side.lower), side.upper);
+  const point = x.map((entry, position) => (position === index ? target : entry));
+  return { values: finite(f(point)), offset: target - at };
+}
+
+/** (f(a) − f(b)) / (a − b) for two samples on either side. */
+function centralDifference(ahead: Sample, behind: Sample, size: number): Read<number[]> {
+  const both = readAll([ahead.values, behind.values]);
+  if (isSpreadsheetErrorValue(both)) return both;
+  const width = ahead.offset - behind.offset;
+  if (!(width > 0)) return Array.from({ length: size }, () => 0);
+  return (both[0] ?? []).map((entry, row) => (entry - (both[1]?.[row] ?? 0)) / width);
+}
+
+/** The derivative at 0 from f(0) and two samples on one side, to second order for any two offsets (the three-point
+ *  formula, h₁ and 2h₁ being the usual case); one sample alone gives the first-order difference. */
+function oneSidedDifference(value: number[], near: Sample, far: Sample): Read<number[]> {
+  const both = readAll([near.values, far.values]);
+  if (isSpreadsheetErrorValue(both)) return both;
+  const [h1, h2] = [near.offset, far.offset];
+  if (h1 === 0) return value.map(() => 0);
+  const [nearValues, farValues] = [both[0] ?? [], both[1] ?? []];
+  if (h2 === h1) return nearValues.map((entry, row) => (entry - (value[row] ?? 0)) / h1);
+  const [w0, w1, w2] = [-(h1 + h2) / (h1 * h2), h2 / (h1 * (h2 - h1)), -h1 / (h2 * (h2 - h1))];
+  return nearValues.map((entry, row) => w0 * (value[row] ?? 0) + w1 * entry + w2 * (farValues[row] ?? 0));
+}
+
 /** f's partials along coordinate `index`: f's error at a step, or #NUM! for a value that is not finite. */
 function column(f: VectorValues, x: number[], value: number[], index: number, side: VariableBound): Read<number[]> {
   const at = x[index] ?? 0;
   const [below, above] = [at - side.lower, side.upper - at];
   const standard = DIFFERENCE_STEP * Math.max(1, Math.abs(at));
   const [central, oneSided] = [Math.min(standard, below, above), Math.min(standard, Math.max(below, above) / 2)];
-  if (central > 0 && central >= oneSided) {
-    const both = readAll([finite(f(moved(x, index, central))), finite(f(moved(x, index, -central)))]);
-    if (isSpreadsheetErrorValue(both)) return both;
-    const [ahead, behind] = both;
-    return (ahead ?? []).map((entry, row) => (entry - (behind?.[row] ?? 0)) / (2 * central));
-  }
+  const sample = (offset: number): Sample => sampled(f, x, index, offset, side);
+  if (central > 0 && central >= oneSided) return centralDifference(sample(central), sample(-central), value.length);
   if (!(oneSided > 0)) return value.map(() => 0);
   const h = above >= below ? oneSided : -oneSided;
-  const both = readAll([finite(f(moved(x, index, h))), finite(f(moved(x, index, 2 * h)))]);
-  if (isSpreadsheetErrorValue(both)) return both;
-  const [near, far] = both;
-  return (near ?? []).map((entry, row) => (4 * entry - (far?.[row] ?? 0) - 3 * (value[row] ?? 0)) / (2 * h));
+  return oneSidedDifference(value, sample(h), sample(2 * h));
 }
 
 /** ∂fᵢ/∂xₖ as rows i and columns k; f's error at a step, or #NUM! for a value there that is not finite. */
