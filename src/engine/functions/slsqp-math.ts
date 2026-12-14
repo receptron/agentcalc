@@ -20,6 +20,9 @@ const STEP_TOLERANCE = 1e-10;
 // After the search can no longer lower the penalty, a step this short still counts as converged: it is within the
 // gradient's difference error.
 const STALLED_STEP_TOLERANCE = 1e-6;
+// With B the identity at a feasible point, the step's predicted change in f is −|d|² (the active rows' terms vanish);
+// the line search compares penalties rounded to a few units in f's last place, so below this share of |f| it sees none.
+const ROUNDING_RESOLUTION = 16 * Number.EPSILON;
 // A constraint is met when its violation is within this share of max(1, ‖x‖∞, the largest right-hand side).
 const FEASIBILITY_TOLERANCE = 1e-9;
 // The relaxed subproblem leaving δ this close to 1 makes no progress toward the constraints: they cannot be met.
@@ -243,11 +246,12 @@ function moved(search: Search, state: State, step: Step): Outcome | null {
 }
 
 /** No step lowers the penalty: a short enough step at a feasible point is converged, the learned B's step included
- *  (the identity's can overshoot a steep curvature); else start B afresh once, and after that restore an infeasible
- *  point toward the constraints. */
+ *  (the identity's can overshoot a steep curvature), and so is an identity step whose predicted change −|d|² is within
+ *  f's rounding, which no search can measure; else start B afresh once, and after that restore an infeasible point. */
 function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
   const short = largest(step.d) <= STALLED_STEP_TOLERANCE * Math.max(1, largest(state.at.x));
-  if (feasible && short) return { done: true };
+  const unmeasurable = state.fresh && dot(step.d, step.d) <= ROUNDING_RESOLUTION * Math.max(1, Math.abs(state.at.value));
+  if (feasible && (short || unmeasurable)) return { done: true };
   if (!state.fresh) return { next: { ...state, hessian: identity(state.at.x.length), fresh: true } };
   return feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
 }
@@ -291,9 +295,9 @@ function restored(search: Search, state: State): Outcome | null {
 export function constrainedMinimum(problem: ConstrainedProblem): Read<ConstrainedResult> {
   const search: Search = { problem, evaluations: 0, spent: false };
   const x = clipped(problem.start, problem.box);
+  if (1 + gradientCost(problem) > problem.evaluations) return { x, value: NaN, evaluations: 0, converged: false };
   const value = objectiveAt(search, x);
   const values = valuesAt(problem, x);
-  if (search.evaluations + gradientCost(problem) > problem.evaluations) return { x, value, evaluations: search.evaluations, converged: false };
   const first = iterateAt(search, x, value, values);
   if (isSpreadsheetErrorValue(first)) return first;
   const state = {

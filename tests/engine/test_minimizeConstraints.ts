@@ -424,6 +424,23 @@ describe("cases the review once found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,IF(p>1E-5,NA(),-p)),{0},0,,,1,9E-6)", [9e-6], -9e-6);
   });
 
+  it("stops where no search could measure a decrease in f, and not before", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,100000*SUMSQ(p)),{0,0},0,10,,{-1,-1},-1)", [0.5, 0.5], 50000);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,1000000+(p-1)^2),{1},1,,,1,2)", [1], 1000000);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,0.000001*SUMSQ(p-{3,4})),{0,0},,,,{1,1},1)", [0, 1], 0.000018);
+  });
+
+  it("evaluates nothing on a budget too small to start", () => {
+    const calls = { count: 0 };
+    const objective = ([x = 0]: number[]): number => {
+      calls.count += 1;
+      return x * x;
+    };
+    const constraints: ConstraintSet = { linearInequalities: { coefficients: [[1]], rhs: [2] }, linearEqualities: { coefficients: [], rhs: [] } };
+    const found = constrainedMinimum({ objective, start: [1], box: [{ lower: 0, upper: 2 }], constraints, evaluations: 0 });
+    assert.ok(!isSpreadsheetErrorValue(found) && !found.converged && found.evaluations === 0 && calls.count === 0, JSON.stringify(found));
+  });
+
   it("stops where the learned curvature's step is short, which the identity's can overshoot", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,10000*INDEX(p,1)^2+INDEX(p,2)^2),{1,1},,,,,,{3,1},1)", [3 / 10009, 10000 / 10009], 10000 / 10009);
     assertLandsOn("=MINIMIZE(LAMBDA(p,10000*INDEX(p,1)^2+INDEX(p,2)^2),{2,2},,,,,,{3,2},1)", [3 / 40009, 20000 / 40009], 10000 / 40009);

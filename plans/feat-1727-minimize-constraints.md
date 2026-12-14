@@ -47,8 +47,10 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     drawn onto it.
   - B is the BFGS approximation of the Lagrangian's Hessian, with Powell's damping so it stays positive definite. When
     the search finds no lower penalty at a feasible point and the step is short, the search has converged, with the
-    learned B or after a reset (the identity's step can overshoot a steep curvature that B's resolved). Otherwise B
-    starts afresh once. A second failure ends the search: unconverged at a feasible point, restored toward the rows
+    learned B or after a reset (the identity's step can overshoot a steep curvature that B's resolved). With B the
+    identity, the step's predicted change in f is −|d|² (no cancellation: the active rows' terms vanish), so it has
+    also converged when |d|² is within f's rounding (16ε·max(1, |f|)), where the line search can see no decrease
+    whatever f's scale. Otherwise B starts afresh once. A second failure ends the search: unconverged at a feasible point, restored toward the rows
     at an infeasible one. B learns nothing from a step no longer
     than the stopping test's, because y over it is difference noise, which the damping would turn into a huge entry.
   - Feasibility is judged on each row's own miss, so a repeated row is no stricter; the L1 penalty still sums. Each
@@ -59,12 +61,13 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     vector form of the quasi-Newton search's rule). Each sample is clamped into the box, and the formula uses the
     offsets made. Where one side is outside f's domain (or, at a bound, the farther sample), the difference is first
     order from the near sample already taken (no further sample, so the budget and the domain both hold). The one-sided weights act on
-    differences from f(x), so a constant f has no slope. An f whose change over the step is below its own rounding
-    (a large constant added) can still answer `#NUM!` (a stated limit; scipy stops on an absolute change in f).
+    differences from f(x), so a constant f has no slope. f must be finite one difference step around the points
+    visited, inside the box; a domain ending closer than that to the feasible points can answer `#NUM!` (a stated
+    limit: give the domain as bounds).
   - Restoration answers `#N/A` only when no step lowers the rows' miss; `#NUM!` when it falls only where f is not
     finite, since the rows may be met elsewhere.
-  - The stopping test: a feasible point and a step short beside x. The step's first-order change in f is no test,
-    because it can cancel to 0 along a long step.
+  - The stopping test: a feasible point and a step short beside x. The learned B's first-order change in f is no
+    test, because it can cancel to 0 along a long step; the identity's cannot (above).
   - The budget is checked before every trial point, with room kept for the gradient there, so the search never runs
     past it; out of budget is unconverged (`#NUM!`).
 - `minimize-constraint-args.ts`: reading the four row arguments and checking their sizes.
