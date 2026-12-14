@@ -11,9 +11,10 @@ x_loadings_, y_loadings_, and each component's canonical correlation, numpy's co
 case whose fit warns (Y's residual vanishing early, or the power method's bound) is drawn again.
 
 NMF: scikit-learn's NMF(n_components, init="nndsvd", solver="cd") on the complete rows of a non-negative
-table: fit_transform's W, components_ and reconstruction_err_. nndsvd's randomized SVD is exact, and the
-answer the same for every random state, only while min(rows, columns) <= n_components + 10, so tables stay
-within that; each case is fitted under two global seeds and dropped unless both agree. A table whose nndsvd
+table: fit_transform's W, components_ and reconstruction_err_. nndsvd's randomized SVD covers the whole space only
+while min(rows, columns) <= n_components + 10, so tables stay within that; even there repeated singular
+values leave their directions to the random state, so each case is fitted under two global seeds and dropped
+unless both agree. A table whose nndsvd
 start meets a tie between a singular pair's positive and negative sections (a symmetric table's u = -v) is
 dropped too: rounding alone decides scikit-learn's pick there. A fit that runs out of sweeps is kept:
 scikit-learn answers it, with a warning.
