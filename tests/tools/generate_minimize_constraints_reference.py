@@ -9,8 +9,8 @@ compares the engine against:
 - "x_best"/"fun_best": scipy.optimize.minimize(method="SLSQP") at the tightest ftol it succeeds at, where the engine's x must land
   within the tests' tolerance; "fun_default" is scipy's objective at its default options.
 - "infeasible": no point meets the constraints (shown by the least violation, see INFEASIBLE), and the engine must answer #N/A.
-Each formula's LAMBDAs are the same functions as the Python ones beside them. The engine reads a LAMBDA
-inequality as g(x) <= 0, as it reads A_ub.x <= b_ub; scipy's "ineq" is fun(x) >= 0, so it is given -g.
+Each formula's LAMBDA is the same function as the Python one beside it. The engine reads A_ub.x <= b_ub; scipy's
+"ineq" is fun(x) >= 0, so it is given b_ub - A_ub.x.
 Every feasible case has one constrained minimum in reach of the start, so the location is well defined.
 Regenerate with:  uv run tests/tools/generate_minimize_constraints_reference.py
 """
@@ -44,15 +44,6 @@ def linear_eq(a, b):
     return {"type": "eq", "fun": lambda p: a @ p - b}
 
 
-def at_most_zero(g):
-    """g(x) <= 0 as scipy's ineq -g(x) >= 0."""
-    return {"type": "ineq", "fun": lambda p: -np.atleast_1d(g(p))}
-
-
-def equal_zero(h):
-    return {"type": "eq", "fun": lambda p: np.atleast_1d(h(p))}
-
-
 # (formula, objective, start, bounds or None, constraints, sense); sense -1 is MAXIMIZE.
 CASES = [
     (
@@ -72,27 +63,19 @@ CASES = [
         1,
     ),
     (
-        "=MINIMIZE(LAMBDA(p, INDEX(p,1)+INDEX(p,2)), {0.5,0}, , , , , , , , LAMBDA(p, SUMSQ(p)-1))",
-        lambda p: p[0] + p[1],
-        [0.5, 0],
+        "=MINIMIZE(LAMBDA(p, INDEX(p,1)^4+INDEX(p,2)^2), {2,0}, , , , , , {1,1}, 1)",
+        lambda p: p[0] ** 4 + p[1] ** 2,
+        [2, 0],
         None,
-        [at_most_zero(lambda p: p[0] ** 2 + p[1] ** 2 - 1)],
+        [linear_eq([[1, 1]], [1])],
         1,
     ),
     (
-        "=MINIMIZE(LAMBDA(p, INDEX(p,1)+2*INDEX(p,2)), {1,0}, , , , , , , , , LAMBDA(p, SUMSQ(p)-1))",
-        lambda p: p[0] + 2 * p[1],
-        [1, 0],
-        None,
-        [equal_zero(lambda p: p[0] ** 2 + p[1] ** 2 - 1)],
-        1,
-    ),
-    (
-        "=MINIMIZE(LAMBDA(p, 100*(INDEX(p,2)-INDEX(p,1)^2)^2+(1-INDEX(p,1))^2), {0,0}, , , , , , , , LAMBDA(p, SUMSQ(p)-1))",
+        "=MINIMIZE(LAMBDA(p, 100*(INDEX(p,2)-INDEX(p,1)^2)^2+(1-INDEX(p,1))^2), {0,0}, , , , {1,2}, 1)",
         rosen,
         [0, 0],
         None,
-        [at_most_zero(lambda p: p[0] ** 2 + p[1] ** 2 - 1)],
+        [linear([[1, 2]], [1])],
         1,
     ),
     (
@@ -112,21 +95,11 @@ CASES = [
         1,
     ),
     (
-        "=MINIMIZE(LAMBDA(p, INDEX(p,1)*INDEX(p,4)*(INDEX(p,1)+INDEX(p,2)+INDEX(p,3))+INDEX(p,3)), {1,5,5,1}, 1, 5, , , , , ,"
-        " LAMBDA(p, 25-PRODUCT(p)), LAMBDA(p, SUMSQ(p)-40))",
-        lambda p: p[0] * p[3] * (p[0] + p[1] + p[2]) + p[2],
-        [1, 5, 5, 1],
-        [(1, 5)] * 4,
-        [at_most_zero(lambda p: 25 - p[0] * p[1] * p[2] * p[3]), equal_zero(lambda p: p[0] ** 2 + p[1] ** 2 + p[2] ** 2 + p[3] ** 2 - 40)],
-        1,
-    ),
-    (
-        "=MINIMIZE(LAMBDA(p, EXP(INDEX(p,1))+EXP(-INDEX(p,2))), {0,0}, , , , , , , ,"
-        " LAMBDA(p, HSTACK(INDEX(p,1)^2-INDEX(p,2), INDEX(p,2)-2)))",
+        "=MINIMIZE(LAMBDA(p, EXP(INDEX(p,1))+EXP(-INDEX(p,2))), {0,0}, , , , {-1,1}, 2)",
         lambda p: math.exp(p[0]) + math.exp(-p[1]),
         [0, 0],
         None,
-        [at_most_zero(lambda p: np.array([p[0] ** 2 - p[1], p[1] - 2]))],
+        [linear([[-1, 1]], [2])],
         1,
     ),
     (
@@ -149,9 +122,9 @@ INFEASIBLE = [
         lambda p: max(p[0], 0) + max(1 - p[0], 0),
     ),
     (
-        "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {0,0}, , , , , , , , LAMBDA(p, HSTACK(SUMSQ(p)-1, 3-INDEX(p,1)-INDEX(p,2))))",
+        "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {0,0}, , , , {1,1;-1,-1}, {1;-3})",
         [0, 0],
-        lambda p: max(p[0] ** 2 + p[1] ** 2 - 1, 0) + max(3 - p[0] - p[1], 0),
+        lambda p: max(p[0] + p[1] - 1, 0) + max(3 - p[0] - p[1], 0),
     ),
     (
         "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1,1}, 0, , , , , {1,1}, -1)",

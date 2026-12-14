@@ -1,4 +1,4 @@
-// MINIMIZE and MAXIMIZE with constraints (method "slsqp"), checked against scipy 1.18.1's SLSQP
+// MINIMIZE and MAXIMIZE with linear constraints (method "slsqp"), checked against scipy 1.18.1's SLSQP
 // (fixtures/minimize-constraints-reference.json, from tests/tools/generate_minimize_constraints_reference.py):
 // f(x) agrees with scipy's tight run up to rounding, either way (lower would mean x misses the constraints),
 // with x beside scipy's. Then the argument rules both ways, the rules of the search, and generated properties
@@ -10,17 +10,15 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
-import { constraintAnswer } from "../../src/engine/functions/minimize-constraint-args.ts";
 import { chosenMethod } from "../../src/engine/functions/minimize-math.ts";
 import type { LinearRows, VariableBound } from "../../src/engine/functions/linear-program-math.ts";
 import type { Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { solveQuadraticProgram } from "../../src/engine/functions/quadratic-program-math.ts";
-import { constrainedMinimum, NOT_NUMBERS, type ConstraintSet } from "../../src/engine/functions/slsqp-math.ts";
+import { constrainedMinimum, type ConstraintSet } from "../../src/engine/functions/slsqp-math.ts";
 import { subproblemStep, type SubproblemInput } from "../../src/engine/functions/slsqp-subproblem-math.ts";
-import { keptEqualities } from "../../src/engine/functions/slsqp-dependent-rows-math.ts";
 import { restorationStep } from "../../src/engine/functions/slsqp-restoration-math.ts";
 import { differencedJacobian } from "../../src/engine/functions/vector-difference-math.ts";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 // How far the engine's objective may sit from scipy's tight run, either way, relative to max(1, |f|): rounding only.
 const OBJECTIVE_SLACK = 1e-9;
@@ -94,7 +92,7 @@ describe("the constraint arguments", () => {
   });
 
   it("leaves a call without constraints as it was, and spills down a column for a column start", () => {
-    assert.deepEqual(spilled(`=MINIMIZE(${objective}, {3,-1}, , , , , , , , , )`), spilled(`=MINIMIZE(${objective}, {3,-1})`));
+    assert.deepEqual(spilled(`=MINIMIZE(${objective}, {3,-1}, , , , , , , )`), spilled(`=MINIMIZE(${objective}, {3,-1})`));
     const column = spilledBeside(`=MINIMIZE(${objective}, {3;-1}, , , , , , {1,1}, 1)`, [[""]]);
     assert.equal(column.length, 4);
     assert.ok(column.every((row) => row.length === 1));
@@ -110,20 +108,9 @@ describe("the constraint arguments", () => {
     assert.deepEqual(blank, spilled(`=MINIMIZE(${objective}, {3,-1}, , , , {0,-1}, -1)`));
   });
 
-  it("answers a constraint LAMBDA's own error at the start, and #VALUE! for one that answers no number", () => {
-    assert.deepEqual(spilled(`=MINIMIZE(${objective}, {3,-1}, , , , , , , , LAMBDA(p, 1/0))`), ["#DIV/0!"]);
-    assert.deepEqual(spilled(`=MINIMIZE(${objective}, {3,-1}, , , , , , , , , LAMBDA(p, "one"))`), ["#VALUE!"]);
-    assert.deepEqual(spilled(`=MINIMIZE(${objective}, {3,-1}, , , , , , , , 5)`), ["#VALUE!"]);
-    // The objective's error comes first.
-    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p, NA()), {3,-1}, , , , , , , , LAMBDA(p, 1/0))`), ["#N/A"]);
-  });
-
-  it("is #VALUE! when a constraint LAMBDA changes how many values it answers", () => {
-    // IF would broadcast its scalar side to the array's shape; TAKE answers one value up to 1 and two past it.
-    const changing = "LAMBDA(p, TAKE({1,1}*(INDEX(p,1)-5), 1, IF(INDEX(p,1)>1, 2, 1)))";
-    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p, (INDEX(p,1)-3)^2), {0}, , , , , , , , ${changing})`), ["#VALUE!"]);
-    const steady = "LAMBDA(p, TAKE({1,1}*(INDEX(p,1)-5), 1, 2))";
-    assert.ok(isNumbers(spilled(`=MINIMIZE(LAMBDA(p, (INDEX(p,1)-3)^2), {0}, , , , , , , , ${steady})`)));
+  it("takes no argument past b_eq, and answers the objective's error at the start", () => {
+    assert.deepEqual(spilled(`=MINIMIZE(${objective}, {3,-1}, , , , , , ${equality}, LAMBDA(p, SUM(p)-1))`), ["#ERROR!"]);
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p, NA()), {3,-1}, , , , , , ${equality})`), ["#N/A"]);
   });
 
   it("keeps x in its box with the constraints, and MAXIMIZE answers f, not −f", () => {
@@ -145,22 +132,6 @@ describe("the rules beside the search", () => {
     assert.equal(chosenMethod("l-bfgs-b", { lower: [0], upper: [1] }, true), VALUE_ERROR);
   });
 
-  it("reads a constraint LAMBDA's answer as its numbers in reading order", () => {
-    assert.deepEqual(constraintAnswer(3), [3]);
-    assert.deepEqual(
-      constraintAnswer([
-        [1, 2],
-        [3, 4],
-      ]),
-      [1, 2, 3, 4],
-    );
-    assert.equal(constraintAnswer(DIV_ZERO_ERROR), DIV_ZERO_ERROR);
-    assert.equal(constraintAnswer([[1, NA_ERROR]]), NA_ERROR);
-    assert.equal(constraintAnswer("one"), NOT_NUMBERS);
-    assert.equal(constraintAnswer([[1, "one"]]), NOT_NUMBERS);
-    assert.equal(constraintAnswer([[1, true]]), NOT_NUMBERS);
-    assert.equal(constraintAnswer([]), NOT_NUMBERS);
-  });
 
   it("differences a vector function to second order, inside the box and toward its room at an edge", () => {
     const f = (x: number[]): number[] => [(x[0] ?? 0) ** 2, (x[0] ?? 0) * (x[1] ?? 0)];
@@ -302,23 +273,23 @@ describe("the step's subproblem", () => {
   });
 });
 
-/** min ‖x − target‖² over ‖x‖ ≤ radius, from 0, and its exact answer. */
-function ballProjection(target: number[], radius: number) {
-  const length = Math.sqrt(dot(target, target));
-  const expected = length <= radius ? target : target.map((entry) => (radius * entry) / length);
-  const objective = (x: number[]): number => x.reduce((total, entry, at) => total + (entry - (target[at] ?? 0)) ** 2, 0);
-  const constraints: ConstraintSet = { linearInequalities: NO_ROWS, linearEqualities: NO_ROWS, inequalities: (x) => [dot(x, x) - radius ** 2] };
+/** min √(1 + ‖x − target‖²), an increasing function of the distance, over a·x ≤ b, from 0, and its exact answer:
+ *  the Euclidean projection of target onto the half-space. */
+function halfSpaceProjection(target: number[], normal: number[], rhs: number) {
+  const excess = Math.max(dot(normal, target) - rhs, 0) / dot(normal, normal);
+  const expected = target.map((entry, at) => entry - excess * (normal[at] ?? 0));
+  const objective = (x: number[]): number => Math.sqrt(1 + x.reduce((total, entry, at) => total + (entry - (target[at] ?? 0)) ** 2, 0));
+  const constraints: ConstraintSet = { linearInequalities: { coefficients: [normal], rhs: [rhs] }, linearEqualities: NO_ROWS };
   const box = target.map(() => ({ lower: -Infinity, upper: Infinity }));
   const found = constrainedMinimum({ objective, start: target.map(() => 0), box, constraints, evaluations: EVALUATIONS });
   return { found, expected };
 }
 
-const assertProjected = (target: number[], radius: number): void => {
-  const { found, expected } = ballProjection(target, radius);
-  assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify({ target, radius, found }));
-  found.x.forEach((entry, at) =>
-    assert.ok(Math.abs(entry - (expected[at] ?? 0)) <= PROGRAM_TOLERANCE * scale(radius), JSON.stringify({ target, radius, found })),
-  );
+const assertProjected = (target: number[], normal: number[], rhs: number): void => {
+  const { found, expected } = halfSpaceProjection(target, normal, rhs);
+  const context = JSON.stringify({ target, normal, rhs, found });
+  assert.ok(!isSpreadsheetErrorValue(found) && found.converged, context);
+  found.x.forEach((entry, at) => assert.ok(Math.abs(entry - (expected[at] ?? 0)) <= PROGRAM_TOLERANCE * scale(expected[at] ?? 0), context));
 };
 
 describe("cases the generated programs once failed", () => {
@@ -351,12 +322,6 @@ describe("cases the generated programs once failed", () => {
     assert.ok(Math.abs(found.value - exact.fun) <= PROGRAM_TOLERANCE * scale(exact.fun), JSON.stringify({ found, exact }));
   });
 
-  // Just outside the ball, a penalty weight equal to |λ| changed the penalty along d by only −dᵀBd, below rounding:
-  // no step could lower it, and a step back to the same point was accepted until the iteration cap (or #NUM!).
-  it("moves a point just outside a constraint onto it", () => {
-    assertProjected([1.0552710862830281, -1.6185406669974327, 1.2290896559134126], 1.3084336020983756);
-    assertProjected([-0.884437725879252, 1.993146225810051, -1.9450979251414537, -0.5957511598244309], 2.017011766321957);
-  });
 });
 
 describe("the restoration step", () => {
@@ -411,20 +376,7 @@ describe("cases the review once found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,INDEX(p,1)+0.01*INDEX(p,2)),{0,0},-1,1,,,,{0.000005,0},5E-10)", [0.0001, -1], -0.0099, DIFFERENCE_TOLERANCE);
   });
 
-  it("keeps the multiplier of a row the relaxed subproblem holds", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0.2},0,2,,,,,,LAMBDA(p,1-SUMSQ(p)))", [1], 1);
-  });
-
-  it("moves toward constraints whose linearisations disagree, rather than calling them unmeetable", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{2},0,3,,,,1,1,,LAMBDA(p,SUMSQ(p)+INDEX(p,1)-2))", [1], 1);
-  });
-
-  it("is #VALUE! for a constraint LAMBDA that answers no number at a later point", () => {
-    assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p,(INDEX(p,1)-3)^2),{0},,,,,,,,LAMBDA(p,IF(INDEX(p,1)>4,"bad",-1)))'), ["#VALUE!"]);
-  });
-
   it("samples differences inside the box even where the room left rounds", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{-0.000001},-0.000001,0.0000001,,,,,,LAMBDA(p,-SQRT(0.0000001-INDEX(p,1))))", [0], 0);
     const seen: number[] = [];
     const watched = (x: number[]): number[] => {
       seen.push(x[0] ?? Number.NaN);
@@ -443,25 +395,12 @@ describe("cases the review once found", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0},0,0,,{1;1},{-7E-10;-7E-10})").slice(0, 2), once.slice(0, 2));
   });
 
-  it("leaves out an equality that repeats another to difference accuracy, from a feasible start or not", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))", [0.5, 0.5], 0.5);
-    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{3,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))", [0.5, 0.5], 0.5);
+  it("keeps two distinct exact equalities however close", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1;1,1.00000015},{1;1})", [1, 0], 1);
   });
 
-  it("follows the step where restoration cannot move, as where a constraint's gradient vanishes", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,(SUM(p)-1)^2),{0},,,,,,,,LAMBDA(p,1-SUMSQ(p)))", [1], 0);
-  });
-
-  it("takes a restoration step however short, judged by what it does to the miss", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{5E-11},,,,,,1,0,,LAMBDA(p,1000*SUM(p)+10000000*SUMSQ(p)))", [0], 0);
-  });
-
-  it("restores only to a point where f is finite", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,IF(ABS(SUM(p)-1.235)<0.01,1/0,SUMSQ(p))),{2},,,,,,1,1,,LAMBDA(p,SUMSQ(p)-1))", [1], 1);
-  });
-
-  it("reads many constraint values without spreading them into one call", () => {
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0},,,,,,,,LAMBDA(p,SEQUENCE(150000)*0-1))").slice(0, 2), [0, 0]);
+  it("answers #N/A for contradictory rows even where f falls along a free coordinate", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.00001*SUMSQ(p)+INDEX(p,2)),{0.5,0},,,,{1,0;-1,0},{0;-1})"), ["#N/A"]);
   });
 
   it("stays within its evaluation budget, inside the line search too", () => {
@@ -469,92 +408,11 @@ describe("cases the review once found", () => {
     const found = constrainedMinimum({
       start: [0],
       box: [{ lower: -Infinity, upper: Infinity }],
-      objective: ([x = 0]) => (x - 1) ** 2,
-      constraints: { linearEqualities: NO_ROWS, linearInequalities: NO_ROWS, inequalities: ([x = 0]) => (x > 0.1 ? DIV_ZERO_ERROR : [-1]) },
+      objective: ([x = 0]) => (x > 0.1 ? Infinity : (x - 1) ** 2),
+      constraints: { linearEqualities: NO_ROWS, linearInequalities: NO_ROWS },
       evaluations: budget,
     });
     assert.ok(!isSpreadsheetErrorValue(found) && found.evaluations <= budget && !found.converged, JSON.stringify(found));
-  });
-});
-
-describe("which equalities the subproblem keeps", () => {
-  it("keeps independent rows, and an incompatible repeat for the relaxation", () => {
-    assert.deepEqual(
-      keptEqualities(
-        [
-          [1, 0],
-          [0, 1],
-        ],
-        [1, 2],
-        0,
-      ),
-      [true, true],
-    );
-    assert.deepEqual(
-      keptEqualities(
-        [
-          [1, 1],
-          [1, 1],
-        ],
-        [0, 1],
-        1e-9,
-      ),
-      [true, true],
-    );
-    assert.deepEqual(keptEqualities([[0, 0]], [1], 1e-9), [true]);
-  });
-
-  it("leaves out a repeat to difference accuracy whose value agrees, and a combination of earlier rows", () => {
-    assert.deepEqual(
-      keptEqualities(
-        [
-          [1, 1],
-          [1, 0.999999999996],
-        ],
-        [2, 2],
-        1e-9,
-      ),
-      [true, false],
-    );
-    assert.deepEqual(
-      keptEqualities(
-        [
-          [1, 0],
-          [0, 1],
-          [2, 3],
-        ],
-        [1, 1, 5],
-        1e-9,
-      ),
-      [true, true, false],
-    );
-    assert.deepEqual(keptEqualities([[0, 0]], [0], 0), [false]);
-    assert.deepEqual(keptEqualities([], [], 0), []);
-  });
-
-  it("gives a left-out row multiplier 0 and its twin the whole of it", () => {
-    const step = subproblemStep({
-      hessian: [
-        [2, 0],
-        [0, 2],
-      ],
-      gradient: [2, 0],
-      box: [
-        { lower: -Infinity, upper: Infinity },
-        { lower: -Infinity, upper: Infinity },
-      ],
-      inequalityValues: [],
-      inequalityGradients: [],
-      equalityValues: [0, 0],
-      equalityGradients: [
-        [1, 1],
-        [1, 0.999999999996],
-      ],
-      meetLevel: 1e-9,
-    });
-    assert.ok(!isSpreadsheetErrorValue(step), String(step));
-    assert.ok(Math.abs((step.d[0] ?? 0) + 0.5) < DIFFERENCE_TOLERANCE && Math.abs((step.d[1] ?? 0) - 0.5) < DIFFERENCE_TOLERANCE, String(step.d));
-    assert.ok(Math.abs((step.equalityMultipliers[0] ?? 0) + 1) < DIFFERENCE_TOLERANCE && step.equalityMultipliers[1] === 0, String(step.equalityMultipliers));
   });
 });
 
@@ -622,10 +480,10 @@ describe(`generated programs (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=$
     });
   });
 
-  it("projects a point onto a ball: the point itself inside, r·t/‖t‖ outside", () => {
+  it("projects a point onto a half-space under a curved f: the point itself inside, t − (a·t − b)·a/‖a‖² outside", () => {
     forTrials(baseSeed + 1, TRIALS, (random) => {
       const size = 1 + count(random, MAX_SIZE - 1);
-      assertProjected(vector(random, size, SPREAD), 0.5 + random() * SPREAD);
+      assertProjected(vector(random, size, SPREAD), vector(random, size, 1), uniform(random, SPREAD));
     });
   });
 

@@ -4,7 +4,7 @@
  * on the L1 penalty f + Σ μᵢ·violationᵢ, and B follows the Lagrangian's curvature by Powell-damped BFGS. Pure.
  */
 
-import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import { identity, type Matrix } from "./matrix-math";
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
@@ -36,16 +36,9 @@ const DAMPING_MIX = 0.8;
 // An update is also skipped unless s·y exceeds this share of |s|·|y|, as the quasi-Newton search does.
 const CURVATURE_FLOOR = 1e-10;
 
-/** What a constraint LAMBDA answers that is not its values: anything but numbers, which ends the search with #VALUE!
- *  (its own error, by contrast, only rejects the point). */
-export const NOT_NUMBERS = "not numbers";
-export type ConstraintValues = (x: number[]) => Read<number[]> | typeof NOT_NUMBERS;
-
 export interface ConstraintSet {
   linearInequalities: LinearRows;
   linearEqualities: LinearRows;
-  inequalities?: ConstraintValues;
-  equalities?: ConstraintValues;
 }
 
 export interface ConstrainedProblem {
@@ -76,15 +69,9 @@ interface Iterate {
   linearised: Linearised;
 }
 
-type LambdaKind = "inequalities" | "equalities";
-
 interface Search {
   problem: ConstrainedProblem;
   evaluations: number;
-  // How many values each constraint LAMBDA answered at the start, and whether one has answered something other than
-  // that many numbers.
-  counts: Partial<Record<LambdaKind, number>>;
-  malformed: boolean;
   // The budget has no room for another trial point and its Jacobian: the search ends unconverged.
   spent: boolean;
 }
@@ -101,55 +88,27 @@ const norm = (values: number[]): number => Math.sqrt(dot(values, values));
 const largest = (values: number[]): number => values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
 const rowValues = (rows: LinearRows, x: number[]): number[] => rows.coefficients.map((row, at) => dot(row, x) - (rows.rhs[at] ?? 0));
 
-/** A constraint LAMBDA's values at x; #VALUE! once it answers anything but numbers, or another count than at the
- *  start, which ends the search. */
-function lambdaAt(search: Search, kind: LambdaKind, x: number[]): Read<number[]> {
-  const f = search.problem.constraints[kind];
-  if (!f) return [];
-  search.evaluations += 1;
-  const values = f(x);
-  if (isSpreadsheetErrorValue(values)) return values;
-  if (values !== NOT_NUMBERS) search.counts[kind] ??= values.length;
-  if (values !== NOT_NUMBERS && values.length === search.counts[kind]) return values;
-  search.malformed = true;
-  return VALUE_ERROR;
-}
-
-/** The constraint values at x, inequalities (≤ 0) and equalities (= 0): linear rows first, then the LAMBDAs'. */
-function valuesAt(search: Search, x: number[]): Read<Values> {
-  const set = search.problem.constraints;
-  const inequality = lambdaAt(search, "inequalities", x);
-  if (isSpreadsheetErrorValue(inequality)) return inequality;
-  const equality = lambdaAt(search, "equalities", x);
-  if (isSpreadsheetErrorValue(equality)) return equality;
-  return { inequality: [...rowValues(set.linearInequalities, x), ...inequality], equality: [...rowValues(set.linearEqualities, x), ...equality] };
-}
+/** The constraint values at x, inequalities (≤ 0) and equalities (= 0). */
+const valuesAt = (problem: ConstrainedProblem, x: number[]): Values => ({
+  inequality: rowValues(problem.constraints.linearInequalities, x),
+  equality: rowValues(problem.constraints.linearEqualities, x),
+});
 
 function objectiveAt(search: Search, x: number[]): number {
   search.evaluations += 1;
   return search.problem.objective(x);
 }
 
-/** A constraint LAMBDA's rows of the Jacobian, by differences; linear rows are exact. */
-const lambdaRows = (search: Search, kind: LambdaKind, x: number[], values: number[]): Read<Matrix> =>
-  values.length === 0 ? [] : differencedJacobian((point) => lambdaAt(search, kind, point), x, values, search.problem.box);
-
-/** f, its gradient and the constraints linearised at x; a constraint LAMBDA's error at a difference step, or #NUM! for a
- *  gradient that is not finite. */
+/** f, its gradient (#NUM! when not finite) and the constraints linearised at x, which for linear rows is exact. */
 function iterateAt(search: Search, x: number[], value: number, values: Values): Read<Iterate> {
   const { constraints, box } = search.problem;
   const gradient = differencedJacobian((point) => [objectiveAt(search, point)], x, [value], box);
   if (isSpreadsheetErrorValue(gradient)) return gradient;
-  const linear = [constraints.linearInequalities.coefficients.length, constraints.linearEqualities.coefficients.length];
-  const inequalityRows = lambdaRows(search, "inequalities", x, values.inequality.slice(linear[0]));
-  if (isSpreadsheetErrorValue(inequalityRows)) return inequalityRows;
-  const equalityRows = lambdaRows(search, "equalities", x, values.equality.slice(linear[1]));
-  if (isSpreadsheetErrorValue(equalityRows)) return equalityRows;
   const linearised = {
     inequalityValues: values.inequality,
-    inequalityGradients: [...constraints.linearInequalities.coefficients, ...inequalityRows],
+    inequalityGradients: constraints.linearInequalities.coefficients,
     equalityValues: values.equality,
-    equalityGradients: [...constraints.linearEqualities.coefficients, ...equalityRows],
+    equalityGradients: constraints.linearEqualities.coefficients,
   };
   return { x, value, values, gradient: gradient[0] ?? [], linearised };
 }
@@ -175,14 +134,13 @@ function meetLevel(problem: ConstrainedProblem, x: number[]): number {
 /** Whether every constraint is met, each judged on its own miss (a repeated row must not double it). */
 const isFeasible = (problem: ConstrainedProblem, at: Iterate): boolean => largestMiss(at.values) <= meetLevel(problem, at.x);
 
-const pointCost = (problem: ConstrainedProblem): number => 1 + [problem.constraints.inequalities, problem.constraints.equalities].filter(Boolean).length;
-// Central or one-sided, each coordinate's partials take two points.
-const jacobianCost = (problem: ConstrainedProblem): number => 2 * problem.start.length * pointCost(problem);
+// Central or one-sided, each coordinate's partial of f takes two evaluations.
+const gradientCost = (problem: ConstrainedProblem): number => 2 * problem.start.length;
 
-/** Whether the budget leaves room for a trial point and the Jacobian there; once not, the search is spent. */
+/** Whether the budget leaves room for a trial point and the gradient there; once not, the search is spent. */
 function affordsTrial(search: Search): boolean {
   const { problem } = search;
-  search.spent ||= search.evaluations + pointCost(problem) + jacobianCost(problem) > problem.evaluations;
+  search.spent ||= search.evaluations + 1 + gradientCost(problem) > problem.evaluations;
   return !search.spent;
 }
 
@@ -215,10 +173,10 @@ function searched(search: Search, state: State, step: Step, penalties: Values): 
       at.x.map((entry, k) => entry + share * (step.d[k] ?? 0)),
       search.problem.box,
     );
-    const values = valuesAt(search, x);
+    const values = valuesAt(search.problem, x);
     const value = objectiveAt(search, x);
     // Strictly lower: a flat penalty at a step's rounding is no progress, and accepting it would repeat the step.
-    if (!isSpreadsheetErrorValue(values) && value + penalty(values, penalties) < start + ARMIJO * share * slope) return { x, value, values };
+    if (value + penalty(values, penalties) < start + ARMIJO * share * slope) return { x, value, values };
   }
   return null;
 }
@@ -254,15 +212,14 @@ function isConverged(state: State, step: Step, feasible: boolean): boolean {
 
 type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 
-/** One iteration: the subproblem's step, then the search along it and B's update. Where the step makes no progress
- *  toward missed constraints, a restoration step first, and the step itself only when none restores. */
+/** One iteration: the subproblem's step, then the search along it and B's update; where the step makes no progress
+ *  toward missed constraints, a restoration step instead. */
 function advance(search: Search, state: State): Outcome {
   const { at } = state;
-  const box = shiftedBox(search.problem.box, at.x);
-  const step = subproblemStep({ hessian: symmetric(state.hessian), gradient: at.gradient, box, meetLevel: meetLevel(search.problem, at.x), ...at.linearised });
+  const step = subproblemStep({ hessian: symmetric(state.hessian), gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
   if (isSpreadsheetErrorValue(step)) return NUM_ERROR;
   const feasible = isFeasible(search.problem, at);
-  if (!feasible && step.relaxation >= 1 - RELAXATION_STUCK) return restored(search, state) ?? moved(search, state, step) ?? NA_ERROR;
+  if (!feasible && step.relaxation >= 1 - RELAXATION_STUCK) return restored(search, state) ?? NA_ERROR;
   if (isConverged(state, step, feasible)) return { done: true };
   return moved(search, state, step) ?? stalled(search, state, step, feasible);
 }
@@ -304,9 +261,9 @@ function restoredPoint(search: Search, at: Iterate, d: number[]): { x: number[];
       at.x.map((entry, k) => entry + share * (d[k] ?? 0)),
       search.problem.box,
     );
-    const values = valuesAt(search, x);
-    const value = !isSpreadsheetErrorValue(values) && squaredMiss(values) < (1 - ARMIJO * share) * start ? objectiveAt(search, x) : Infinity;
-    if (!isSpreadsheetErrorValue(values) && Number.isFinite(value)) return { x, value, values };
+    const values = valuesAt(search.problem, x);
+    const value = squaredMiss(values) < (1 - ARMIJO * share) * start ? objectiveAt(search, x) : Infinity;
+    if (Number.isFinite(value)) return { x, value, values };
   }
   return null;
 }
@@ -321,21 +278,15 @@ function restored(search: Search, state: State): Outcome | null {
   return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next } };
 }
 
-/** The constrained minimum from the start (moved into the box): a constraint's error at the start, #VALUE! when a
- *  constraint LAMBDA answers anything but numbers or changes its count, #N/A when the constraints cannot be met,
- *  #NUM! when a gradient or the subproblem fails. A constraint's error at a later point rejects that point, as f's
- *  error counts as +∞. */
+/** The constrained minimum from the start (moved into the box): #N/A when the constraints cannot be met, #NUM! when a
+ *  gradient or the subproblem fails, unconverged when the budget runs out. */
 export function constrainedMinimum(problem: ConstrainedProblem): Read<ConstrainedResult> {
-  const search: Search = { problem, evaluations: 0, counts: {}, malformed: false, spent: false };
+  const search: Search = { problem, evaluations: 0, spent: false };
   const x = clipped(problem.start, problem.box);
-  // f first, so that its error at the start is the answer before a constraint's.
   const value = objectiveAt(search, x);
-  const values = valuesAt(search, x);
-  if (search.malformed) return VALUE_ERROR;
-  if (isSpreadsheetErrorValue(values)) return values;
-  if (search.evaluations + jacobianCost(problem) > problem.evaluations) return { x, value, evaluations: search.evaluations, converged: false };
+  const values = valuesAt(problem, x);
+  if (search.evaluations + gradientCost(problem) > problem.evaluations) return { x, value, evaluations: search.evaluations, converged: false };
   const first = iterateAt(search, x, value, values);
-  if (search.malformed) return VALUE_ERROR;
   if (isSpreadsheetErrorValue(first)) return first;
   const state = {
     current: {
@@ -347,7 +298,6 @@ export function constrainedMinimum(problem: ConstrainedProblem): Read<Constraine
   };
   for (let iteration = 0; iteration < MAX_ITERATIONS && search.evaluations < problem.evaluations; iteration += 1) {
     const outcome = advance(search, state.current);
-    if (search.malformed) return VALUE_ERROR;
     if (search.spent) return result(search, state.current.at, false);
     if (isSpreadsheetErrorValue(outcome)) return outcome;
     if ("done" in outcome) return result(search, state.current.at, outcome.done);
