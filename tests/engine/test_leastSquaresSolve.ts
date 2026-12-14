@@ -120,6 +120,16 @@ describe("leastSquaresSolution's refinement", () => {
     const x = leastSquaresSolution(a, y);
     assert.ok(Array.isArray(x) && Math.abs((x[0] ?? 0) - 65_536 / 3) < 1e-6, JSON.stringify(x));
   });
+
+  it("recovers them as well when a zero column makes A rank deficient", () => {
+    const middle = 65_536;
+    const a = [[1, 0], ...Array.from({ length: middle }, () => [1 / 256, 0]), [1, 0]];
+    const y = [1, ...Array.from({ length: middle }, () => 2 ** -44), -1];
+    const x = leastSquaresSolution(a, y);
+    const optimum = 2 ** -36 / 3;
+    const relativeTolerance = 1e-12;
+    assert.ok(Array.isArray(x) && Math.abs((x[0] ?? 0) - optimum) < relativeTolerance * optimum && x[1] === 0, JSON.stringify(x));
+  });
 });
 
 describe("leastSquaresSolution's edges", () => {

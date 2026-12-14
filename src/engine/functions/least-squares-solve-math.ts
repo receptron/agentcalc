@@ -71,29 +71,46 @@ function scaledSolution(a: Matrix, y: readonly number[], rcond: number): number[
   return fullRank(r, rcond) ? backSubstituted(r, qty) : minimumNormSolution(r, qty, rcond);
 }
 
-/** A, how its columns are shifted, and the rank cut-off: what every solve of one system shares. For a tall A of full
- *  rank, also A shifted and its R, for refinement through the seminormal equations. */
+/** A tall A's columns shifted into [1, 2), its R, and whether R lies above the rank cut-off. */
+interface SeminormalFactor {
+  shiftedA: Matrix;
+  r: Matrix;
+  fullRank: boolean;
+}
+
+/** A, how its columns are shifted, and the rank cut-off: what every solve of one system shares. For a tall A, also
+ *  its factor for refinement through the seminormal equations. */
 interface ShiftedSystem {
   a: Matrix;
   columnShifts: number[];
   rcond: number;
-  seminormal?: { shiftedA: Matrix; r: Matrix };
+  seminormal?: SeminormalFactor;
 }
 
-/** A's columns shifted into [1, 2) and its R, when A is tall and of full rank; undefined otherwise. */
-function seminormalFactor(a: Matrix, columnShifts: readonly number[], rcond: number): ShiftedSystem["seminormal"] {
+/** A's columns shifted into [1, 2) and its R, when A is tall; undefined for a wide A. */
+function seminormalFactor(a: Matrix, columnShifts: readonly number[], rcond: number): SeminormalFactor | undefined {
   if (a.length < (a[0]?.length ?? 0)) return undefined;
   const shiftedA = a.map((row) => row.map((value, column) => timesPowerOfTwo(value, -(columnShifts[column] ?? 0))));
   const { r } = qrReduction(shiftedA, []);
-  return fullRank(r, rcond) ? { shiftedA, r } : undefined;
+  return { shiftedA, r, fullRank: fullRank(r, rcond) };
+}
+
+/** d = R⁺·z for the minimum-norm z with Rᵀ·z = g, which is A⁺·r when g = Aᵀ·r and A = Q·R: by substitution when R is
+ *  of full rank, else by its SVD with the rank cut-off, so a dropped direction stays dropped. */
+function seminormalStep({ r, fullRank: isFullRank }: SeminormalFactor, gradient: number[], rcond: number): number[] | undefined {
+  if (isFullRank) return backSubstituted(r, forwardSubstituted(r, gradient));
+  const z = minimumNormSolution(transpose(r), gradient, rcond);
+  if (!Array.isArray(z)) return undefined;
+  const d = minimumNormSolution(r, z, rcond);
+  return Array.isArray(d) ? d : undefined;
 }
 
 /** The correction for a residual from Rᵀ·R·d = Aᵀ·residual, Aᵀ·residual worked exactly (Björck's corrected seminormal
  *  equations). Q·ᵀ applied to the residual sums each reflector's projection in floating point, which can lose many
- *  small terms beside a large one; the exact Aᵀ·residual cannot. Undefined without a full-rank R. */
-function seminormalCorrection({ seminormal, columnShifts }: ShiftedSystem, residual: readonly number[]): number[] | undefined {
+ *  small terms beside a large one; the exact Aᵀ·residual cannot. Undefined for a wide A. */
+function seminormalCorrection({ seminormal, columnShifts, rcond }: ShiftedSystem, residual: readonly number[]): number[] | undefined {
   if (seminormal === undefined) return undefined;
-  const { shiftedA, r } = seminormal;
+  const { shiftedA } = seminormal;
   const shift = targetShift(residual);
   const target = residual.map((value) => timesPowerOfTwo(value, -shift));
   const gradient = columnShifts.map((_, column) =>
@@ -102,8 +119,8 @@ function seminormalCorrection({ seminormal, columnShifts }: ShiftedSystem, resid
       target,
     ),
   );
-  const d = backSubstituted(r, forwardSubstituted(r, gradient));
-  return d.map((value, column) => (value === 0 ? 0 : timesPowerOfTwo(value, shift - (columnShifts[column] ?? 0))));
+  const d = seminormalStep(seminormal, gradient, rcond);
+  return d?.map((value, column) => (value === 0 ? 0 : timesPowerOfTwo(value, shift - (columnShifts[column] ?? 0))));
 }
 
 /** The exact residual y − A·x of the system as the caller states it, for a candidate x. */
