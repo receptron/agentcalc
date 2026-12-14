@@ -3,7 +3,7 @@
  * Si(x) = ∫₀ˣ sin t/t dt, Ci(x) = γ + ln x + ∫₀ˣ (cos t − 1)/t dt, and their hyperbolic forms Shi and Chi.
  * Near 0 by their power series (A&S 5.2.14, 5.2.16, DLMF 6.6.5–6.6.6); Si and Ci further out from the
  * continued fraction of E₁(ix) = −Ci(x) + i(Si(x) − π/2) (A&S 5.1.22, 5.2.23, evaluated by Lentz's
- * method), and Shi and Chi from (Ei(x) ± E₁(x))/2. Si and Shi are odd; for x < 0, Ci and Chi answer the
+ * method), past 1E8 from the auxiliary functions' asymptotic series (A&S 5.2.38–5.2.39), and Shi and Chi from (Ei(x) ± E₁(x))/2. Si and Shi are odd; for x < 0, Ci and Chi answer the
  * real part, Ci(|x|) and Chi(|x|), as scipy does. Pure.
  */
 
@@ -60,7 +60,26 @@ function e1OfImaginary(x: number): Complex {
   return multiply(result.value, { re: Math.cos(x), im: -Math.sin(x) });
 }
 
+// From here the auxiliary functions' asymptotic series, to its x^−4 terms, is exact to rounding (the next is
+// 6!/x⁶ relative), where Lentz's factors round about 1 without settling.
+const AUXILIARY_FROM = 1e8;
+// f(x) ≈ (1/x)·Σ (−1)ᵏ(2k)!/x²ᵏ and g(x) ≈ (1/x²)·Σ (−1)ᵏ(2k + 1)!/x²ᵏ (A&S 5.2.38–5.2.39; DLMF 6.12.3–6.12.4).
+const F_SERIES = [1, -2, 24];
+const G_SERIES = [1, -6, 120];
+
+const inPowers = (coefficients: readonly number[], y: number): number => coefficients.reduceRight((sum, c) => sum * y + c, 0);
+
+/** Si = π/2 − f·cos x − g·sin x and Ci = f·sin x − g·cos x (A&S 5.2.8–5.2.9), for large x. */
+function siciAuxiliary(x: number): SineCosineValues {
+  const inverse = 1 / x;
+  const inverseSquare = inverse * inverse;
+  const f = inverse * inPowers(F_SERIES, inverseSquare);
+  const g = inverse * inverse * inPowers(G_SERIES, inverseSquare);
+  return { sine: Math.PI / 2 - f * Math.cos(x) - g * Math.sin(x), cosine: f * Math.sin(x) - g * Math.cos(x) };
+}
+
 function siciPositive(x: number): SineCosineValues {
+  if (x >= AUXILIARY_FROM) return siciAuxiliary(x);
   if (x <= CIRCULAR_SERIES_UPTO) {
     const { odd, even } = seriesParts(x, -1);
     return { sine: odd, cosine: EULER_GAMMA + Math.log(x) + even };

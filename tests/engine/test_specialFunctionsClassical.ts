@@ -264,6 +264,11 @@ describe("the classical special functions where a step nears the end of a double
   it("stops Lentz's fraction once its factors are 1 to rounding, so Ci far out keeps its digits", () => {
     const ci = formulaValue('=SICI(6E16, "Ci")');
     assert.ok(near(ci, 1.324163741755345e-17, 1e-14), String(ci));
+    const farCi = formulaValue('=SICI(1.5146E+308, "Ci")');
+    assert.ok(near(farCi, -6.55118496442341e-309, 1e-14), String(farCi));
+    const [below, above] = [sici(99999999), sici(1e8)];
+    assert.ok(Math.abs(below.cosine - 8.091447258041267e-9) <= 1e-14 * 8.1e-9, String(below.cosine));
+    assert.ok(Math.abs(above.sine - 1.5707963304287473) <= 1e-15, String(above.sine));
   });
 
   it("puts an odd symmetric rule's middle node at exactly 0", () => {
