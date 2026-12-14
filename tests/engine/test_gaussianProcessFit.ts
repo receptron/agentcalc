@@ -1,0 +1,213 @@
+// GPR fitting the hyperparameters left out, against scikit-learn 1.10.0's default optimizer
+// (tests/tools/generate_gpr_fit_reference.py writes the fixtures), its limits, and generated properties of a
+// maximum: no small move of a fitted hyperparameter raises the likelihood, and none falls below the start's.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue } from "../../src/engine/types.ts";
+import { MAX_FITTED_POINTS } from "../../src/engine/functions/gaussian-process.ts";
+import { exactSpill, field, firstCell, isMatrix, isNumbers, type Cells } from "./latentSheet.ts";
+import { expectRelative, gprRanges, sheetOf } from "./gprSheet.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+
+// The likelihood is what the two searches maximise, and they agree on it closely; the hyperparameters and the
+// answers that follow from them only as closely as two searches stop on a flat top.
+const LIKELIHOOD_TOLERANCE = 1e-9;
+const FITTED_TOLERANCE = 1e-4;
+
+type Given = number | null;
+
+interface FitCase {
+  kind: string;
+  amplitude: Given;
+  length_scale: Given;
+  noise: Given;
+  shape?: Given;
+  points: number[][];
+  values: number[];
+  asked: number[][];
+  fitted: Record<string, number>;
+  mean: number[];
+  deviation: number[];
+  log_marginal_likelihood: number;
+}
+
+const isGiven = (value: unknown): value is Given => value === null || typeof value === "number";
+
+const isFitted = (value: unknown): value is Record<string, number> => isObject(value) && Object.values(value).every((entry) => typeof entry === "number");
+
+const isFitCase = (value: unknown): value is FitCase =>
+  isObject(value) &&
+  ["amplitude", "length_scale", "noise"].every((name) => isGiven(field(value, name))) &&
+  typeof field(value, "kind") === "string" &&
+  typeof field(value, "log_marginal_likelihood") === "number" &&
+  isFitted(field(value, "fitted")) &&
+  [field(value, "values"), field(value, "mean"), field(value, "deviation")].every(isNumbers) &&
+  isMatrix(field(value, "points")) &&
+  isMatrix(field(value, "asked"));
+
+const CASES = referenceCases("gpr-fit-reference.json", isFitCase);
+
+const given = (value: Given | undefined): string => (value === null || value === undefined ? "" : String(value));
+
+function fitFormula(reference: FitCase, part: string): string {
+  const shape = reference.shape === undefined ? [] : [given(reference.shape)];
+  const settings = [`"${reference.kind}"`, given(reference.noise), part, given(reference.length_scale), given(reference.amplitude), ...shape];
+  return `=GPR(${gprRanges(reference.points, reference.values, reference.asked)}, ${settings.join(", ")})`;
+}
+
+const sheetOfCase = (reference: FitCase): Cells => sheetOf(reference.points, reference.values, reference.asked);
+
+const shapeName = (kind: string): string[] => (kind === "rbf" ? [] : [kind === "matern" ? "nu" : "alpha"]);
+
+/** The parameters spill as name → value. */
+const parametersOf = (rows: CellValue[][]): Map<CellValue, CellValue> => new Map(rows.map((row) => [row[0] ?? "", row[1] ?? ""]));
+
+describe("GPR against scikit-learn's fitted hyperparameters", () => {
+  it("reaches scikit-learn's log marginal likelihood and its hyperparameters", () => {
+    CASES.forEach((reference, index) => {
+      const names = ["amplitude", "length_scale", ...shapeName(reference.kind), "noise"];
+      const rows = exactSpill(fitFormula(reference, '"parameters"'), sheetOfCase(reference), names.length + 1, 2);
+      const label = `case ${index} (${reference.kind})`;
+      assert.deepEqual(
+        rows.map((row) => row[0]),
+        [...names, "log_marginal_likelihood"],
+      );
+      const byName = parametersOf(rows);
+      expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[reference.log_marginal_likelihood]], LIKELIHOOD_TOLERANCE, label);
+      Object.entries(reference.fitted).forEach(([name, value]) => {
+        expectRelative([[byName.get(name === "shape" ? "alpha" : name) ?? ""]], [[value]], FITTED_TOLERANCE, `${label} ${name}`);
+      });
+    });
+  });
+
+  it("predicts as scikit-learn does with them", () => {
+    CASES.forEach((reference, index) => {
+      const answer = exactSpill(fitFormula(reference, ""), sheetOfCase(reference), reference.asked.length, 2);
+      const expected = reference.mean.map((mean, row) => [mean, reference.deviation[row] ?? 0]);
+      expectRelative(answer, expected, FITTED_TOLERANCE, `case ${index} (${reference.kind})`);
+    });
+  });
+});
+
+const X = "SEQUENCE(8,1,0)";
+const Y = "SIN(SEQUENCE(8,1,0))";
+// scikit-learn 1.10.0 (measured) on sin at 0…7 with everything fitted: the noise stops at its lower bound
+// (with a ConvergenceWarning) and the rest settles.
+const AT_BOUND = { amplitude: 4.582765146728753, length_scale: 2.327809080340077, noise: 9.999999999999997e-6, likelihood: -3.0063098620353426 };
+const AT_BOUND_PREDICTION = [0.5987492669889057, 0.002864142857100235];
+
+describe("GPR fitting at its edges", () => {
+  it("fits every hyperparameter left out, stopping at scikit-learn's bound as scikit-learn does", () => {
+    const byName = parametersOf(exactSpill(`=GPR(${X}, ${Y}, {2.5}, "rbf", , "parameters")`, [], 4, 2));
+    const expected: [string, number][] = [
+      ["amplitude", AT_BOUND.amplitude],
+      ["length_scale", AT_BOUND.length_scale],
+      ["noise", AT_BOUND.noise],
+    ];
+    expected.forEach(([name, value]) => expectRelative([[byName.get(name) ?? ""]], [[value]], FITTED_TOLERANCE, name));
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[AT_BOUND.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
+    const prediction = exactSpill(`=GPR(${X}, ${Y}, {2.5})`, [], 1, 2);
+    expectRelative(prediction, [AT_BOUND_PREDICTION], FITTED_TOLERANCE, "prediction");
+  });
+
+  it("answers #NUM! past the fitting limit when a hyperparameter is left out, and fits up to it", () => {
+    const past = MAX_FITTED_POINTS + 1;
+    const sheet: Cells = Array.from({ length: past }, (_, row) => [row, Math.sin(row)]);
+    assert.equal(firstCell(`=GPR(S!A1:A${past}, S!B1:B${past}, {0.5}, "rbf", 0.1, , , 1)`, sheet), "#NUM!");
+    assert.equal(typeof firstCell(`=GPR(S!A1:A${past}, S!B1:B${past}, {0.5}, "rbf", 0.1, , 2, 1)`, sheet), "number");
+    const limit = MAX_FITTED_POINTS;
+    assert.equal(typeof firstCell(`=GPR(S!A1:A${limit}, S!B1:B${limit}, {0.5}, "rbf", 0.1, , , 1)`, sheet), "number");
+  });
+
+  it("holds the hyperparameters given and fits only the rest", () => {
+    const byName = parametersOf(exactSpill(`=GPR(${X}, ${Y}, {2.5}, "rational_quadratic", 0.01, "parameters", , 2)`, [], 5, 2));
+    assert.equal(byName.get("amplitude"), Math.exp(Math.log(2)));
+    assert.equal(byName.get("noise"), Math.exp(Math.log(0.01)));
+    assert.notEqual(byName.get("length_scale"), 1);
+    assert.notEqual(byName.get("alpha"), 1);
+  });
+});
+
+const baseSeed = Number(process.env["GPR_FIT_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 12;
+const MIN_ROWS = 4;
+const EXTRA_ROWS = 8;
+const X_RANGE = 10;
+const Y_RANGE = 20;
+const HUNDREDTHS = 100;
+const HALF = 0.5;
+// A move of this much in a log hyperparameter, and the relative rise in the likelihood a settled search may leave.
+const LOG_STEP = 0.01;
+const RISE_TOLERANCE = 1e-7;
+const LOWER_BOUND = 1e-5;
+const UPPER_BOUND = 1e5;
+const KINDS = ['"rbf"', '"matern"', '"rational_quadratic"'];
+
+const hundredths = (value: number): number => Math.round(value * HUNDREDTHS) / HUNDREDTHS;
+
+const drawnSheet = (random: Random): Cells =>
+  Array.from({ length: MIN_ROWS + Math.floor(random() * EXTRA_ROWS) }, () => [hundredths(random() * X_RANGE), hundredths((random() - HALF) * Y_RANGE)]);
+
+interface Fitted {
+  values: Map<CellValue, CellValue>;
+  likelihood: number;
+}
+
+const ORDER = ["noise", "length_scale", "amplitude"];
+
+/** The parameters spill's height: three hyperparameters, a shape but for the RBF, and the likelihood. */
+const rowsOf = (kind: string): number => (kind === '"rbf"' ? 4 : 5);
+
+function likelihoodAt(kind: string, end: number, sheet: Cells, settings: Map<string, number>): number {
+  const scales = ORDER.map((name) => String(settings.get(name)));
+  const shape = settings.has("alpha") ? [String(settings.get("alpha"))] : [];
+  const args = [`S!A1:A${end}`, `S!B1:B${end}`, "{0}", kind, scales[0], '"parameters"', scales[1], scales[2], ...shape];
+  const value = parametersOf(exactSpill(`=GPR(${args.join(", ")})`, sheet, rowsOf(kind), 2)).get("log_marginal_likelihood");
+  return typeof value === "number" ? value : -Infinity;
+}
+
+function fittedAt(kind: string, end: number, sheet: Cells): Fitted {
+  const rows = exactSpill(`=GPR(S!A1:A${end}, S!B1:B${end}, {0}, ${kind}, , "parameters")`, sheet, rowsOf(kind), 2);
+  const values = parametersOf(rows);
+  const likelihood = values.get("log_marginal_likelihood");
+  return { values, likelihood: typeof likelihood === "number" ? likelihood : Number.NaN };
+}
+
+const freeNames = (kind: string): string[] => [...ORDER, ...(kind === '"rational_quadratic"' ? ["alpha"] : [])];
+
+function numericSettings(fitted: Fitted, kind: string): Map<string, number> {
+  return new Map(freeNames(kind).map((name) => [name, Number(fitted.values.get(name))]));
+}
+
+describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed})`, () => {
+  it("fits to a maximum: no small move of a hyperparameter within the bounds raises the likelihood", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const sheet = drawnSheet(random);
+      const kind = pick(random, KINDS);
+      const fitted = fittedAt(kind, sheet.length, sheet);
+      const settings = numericSettings(fitted, kind);
+      const reached = likelihoodAt(kind, sheet.length, sheet, settings);
+      freeNames(kind).forEach((name) =>
+        [-LOG_STEP, LOG_STEP].forEach((step) => {
+          const moved = (settings.get(name) ?? 1) * Math.exp(step);
+          if (moved < LOWER_BOUND || moved > UPPER_BOUND) return;
+          const likelihood = likelihoodAt(kind, sheet.length, sheet, new Map([...settings, [name, moved]]));
+          assert.ok(likelihood <= reached + RISE_TOLERANCE * Math.abs(reached), `seed ${baseSeed} ${kind} ${name} ${step}: ${likelihood} > ${reached}`);
+        }),
+      );
+    });
+  });
+
+  it("never ends below the likelihood at scikit-learn's start", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const sheet = drawnSheet(random);
+      const kind = pick(random, KINDS);
+      const start = new Map(freeNames(kind).map((name) => [name, 1]));
+      const fitted = fittedAt(kind, sheet.length, sheet);
+      assert.ok(fitted.likelihood >= likelihoodAt(kind, sheet.length, sheet, start), `seed ${baseSeed} ${kind}`);
+    });
+  });
+});
