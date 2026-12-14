@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: `INTEG.TEXT`, an antiderivative of a LAMBDA as formula text by a table of rules (polynomials, partial fractions, powers and exponentials of a linear term, EXP, SIN, COS, SINH, COSH and SQRT of a linear term, and a polynomial times EXP, SIN, COS, SINH or COSH by parts), checked against sympy's `integrate`; `#N/A` where the rules do not apply. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#symbolic-derivative-antiderivative-and-taylor-coefficients) ([#81](https://github.com/receptron/agentcalc/issues/81)).
 - New: `NSUM`, `NPRODUCT` and `INVLAPLACE`: infinite sums and products of a LAMBDA by convergence acceleration, as mpmath's `nsum` and `nprod`, and a numeric inverse Laplace transform by the Gaver–Stehfest method ([#80](https://github.com/receptron/agentcalc/issues/80)).
 - New: `GRAPH.COMMUNITIES` (greedy modularity communities), `GRAPH.CLUSTERING` (clustering coefficients, triangles, transitivity), `GRAPH.CYCLES` (every simple cycle) and `GRAPH.BRIDGES` (bridges and articulation points), checked against networkx. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#graphs-over-an-edge-list) ([#75](https://github.com/receptron/agentcalc/issues/75)).
 
