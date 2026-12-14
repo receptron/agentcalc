@@ -3,6 +3,7 @@
 // last bit, so a level series answers scipy's zeros, and where scipy's own power overflows the answer is #NUM!.
 
 import assert from "node:assert/strict";
+import { describe, it } from "node:test";
 import type { CellValue } from "../../src/engine/types.ts";
 import { complexOf } from "./complexAnswer.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
@@ -66,3 +67,24 @@ function check(each: DetrendCase): void {
 const nameOf = (each: DetrendCase): string => `${each.function} of ${each.x.length} values from ${each.x[0] ?? Number.NaN}`;
 
 describeReference("The constant detrend of large series against scipy.signal", pandasReference("detrend-large-reference.json", isDetrendCase), nameOf, check);
+
+const NEAR_LARGEST = 1.7e308;
+const LEVEL_LENGTH = 16;
+
+describe("the constant detrend where np.mean's own sum overflows", () => {
+  const level = Array.from({ length: LEVEL_LENGTH }, () => [NEAR_LARGEST]);
+  it("takes the mean of the values brought near 1 instead, so a level series detrends to zeros (scipy answers nan)", () => {
+    assert.deepEqual(
+      spilledBeside('=DETREND(A1:A16,"constant")', level).flat(),
+      level.map(() => 0),
+    );
+  });
+  it("so its periodogram is zeros, not #NUM!", () => {
+    const powers = spilledBeside("=PERIODOGRAM(A1:A16)", level).map((row) => row[1]);
+    assert.deepEqual(
+      powers,
+      powers.map(() => 0),
+    );
+    assert.equal(powers.length, LEVEL_LENGTH / 2 + 1);
+  });
+});

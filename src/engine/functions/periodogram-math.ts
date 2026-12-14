@@ -33,10 +33,19 @@ const centred = (values: readonly number[]): number[] => {
   return values.map((value) => value - level);
 };
 
-/** The values with the trend `detrend` names taken off, worked on them brought near 1 by a power of two
- *  (exact), so a mean or covariance of values near the largest number does not overflow. */
+/** The values less np.mean taken on them as they are, as scipy does; null where that sum overflows. Scaling
+ *  first would round values far below the largest, and the pairwise sum would cancel differently. */
+function centredAsGiven(values: readonly number[]): number[] | null {
+  const level = numpyMean(values);
+  return Number.isFinite(level) ? values.map((value) => value - level) : null;
+}
+
+/** The values with the trend `detrend` names taken off. Where a mean or covariance of the values as given would
+ *  overflow, it is worked on them brought near 1 by a power of two (exact) and shifted back. */
 export function detrended(values: readonly number[], detrend: Detrend): number[] {
   if (detrend === "none") return [...values];
+  const asGiven = detrend === "constant" ? centredAsGiven(values) : null;
+  if (asGiven) return asGiven;
   const exponent = scaleExponent(values);
   const scaled = scaledBy(values, exponent);
   const taken = detrend === "linear" ? linearlyDetrended(scaled) : centred(scaled);

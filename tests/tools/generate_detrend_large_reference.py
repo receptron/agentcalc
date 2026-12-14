@@ -57,7 +57,10 @@ def main():
     # Any ripple the mantissa can hold at these levels squares past the largest float, in scipy too.
     flat = [case for level, n in levels for case in spectral_cases(series(rng, level, n, False), "constant")]
     rippled = [detrend_case(series(rng, level, n, True)) for level, n in levels]
-    cases = flat + rippled
+    # Values far below the largest beside it: np.mean takes them as given, unrounded by any scaling.
+    q = 2.0**-52
+    mixed = [detrend_case([24.0, -9 * q, -24.0, 8.25 * q, 2.0**1022, -(2.0**1022), 0.0, 0.0])]
+    cases = flat + rippled + mixed
     OUT.write_text(json.dumps({"seed": SEED, "cases": finite_or_null(cases)}, allow_nan=False) + "\n")
 
 
