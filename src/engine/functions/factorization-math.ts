@@ -87,15 +87,27 @@ function timesReflectors(m: Matrix, reflectors: readonly Reflector[]): Matrix {
   return m;
 }
 
-/** numpy.linalg.qr(A): R from the reflectors of each column in turn, Q = H₁·H₂·…·H_k applied to I's first k columns. */
-export function qrFactorization(matrix: Matrix): Qr {
+/** R from the reflectors of each column, then H₁·H₂·…·H_k applied to the requested columns of I. */
+function qrColumns(matrix: Matrix, complement: boolean): Qr {
   const { r, reflectors } = householderReduction(matrix);
   const k = reflectors.length;
+  const start = complement ? k : 0;
+  const length = complement ? matrix.length - k : k;
   const q = timesReflectors(
-    identity(matrix.length).map((row) => row.slice(0, k)),
+    matrix.map((_, i) => Array.from({ length }, (_cell, j) => (i === start + j ? 1 : 0))),
     reflectors,
   );
   return { q, r: r.slice(0, k) };
+}
+
+/** Reduced QR as numpy.linalg.qr(A), with the first min(rows, columns) columns of Q. */
+export function qrFactorization(matrix: Matrix): Qr {
+  return qrColumns(matrix, false);
+}
+
+/** The remaining columns of Q, spanning the orthogonal complement of independent input columns. */
+export function orthogonalComplement(matrix: Matrix): Matrix {
+  return qrColumns(matrix, true).q;
 }
 
 /** R of A = Q·R and a map z ↦ Q·z, z one entry per row of R: the reflectors applied to (z, 0, …, 0), so Q is never
