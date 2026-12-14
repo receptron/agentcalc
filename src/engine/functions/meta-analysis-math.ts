@@ -57,8 +57,9 @@ export function studiesOf(effects: ReadTable, variances: ReadTable, labels: Read
   const pairing = pairingError(effects, variances);
   if (pairing !== null) return pairing;
   if (labels !== null && !sameShape(effects, labels)) return VALUE_ERROR;
-  const error = firstError(labels?.flat() ?? []);
-  if (error !== null) return error;
+  // A label is text, so only an error value is an error: a label that spells one ("#N/A") is kept.
+  const error = (labels?.flat() ?? []).find(isSpreadsheetErrorValue);
+  if (error !== undefined) return error;
   const flatVariances = variances.flat();
   const flatLabels = labels?.flat();
   const kept = effects.flat().flatMap((effect, index) => {

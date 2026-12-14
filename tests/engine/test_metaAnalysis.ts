@@ -197,9 +197,9 @@ describe("META.ANALYSIS errors", () => {
       answer("=META.ANALYSIS(A1:A2,B1:B2,,C1:C2)", [
         [1, 2],
         [0.1, 0.2],
-        ["a", "#REF!"],
+        ["a", "=NA()"],
       ]),
-      "#REF!",
+      "#N/A",
     );
     assert.equal(
       answer("=META.ANALYSIS(NA(),B1:B2)", [
@@ -538,6 +538,24 @@ describe("META.ANALYSIS's missing sheets, blank labels and size", () => {
         ["x", "y"],
       ]),
       REF_ERROR.code,
+    );
+  });
+
+  it("keeps a label that spells an error as text, and answers a label that is one", () => {
+    const columns = [
+      [1, 2],
+      [1, 1],
+      ['="#N/A"', "B"],
+    ];
+    assert.equal(spill('=META.ANALYSIS(A1:A2,B1:B2,,{"#N/A";"B"})', columns)[1]?.[0], "#N/A");
+    assert.equal(spill("=META.ANALYSIS(A1:A2,B1:B2,,C1:C2)", columns)[1]?.[0], "#N/A");
+    assert.equal(
+      answer("=META.ANALYSIS(A1:A2,B1:B2,,C1:C2)", [
+        [1, 2],
+        [1, 1],
+        ["=NA()", "B"],
+      ]),
+      NA_ERROR.code,
     );
   });
 
