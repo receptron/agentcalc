@@ -19,8 +19,8 @@ const namesWord = (args: string[], context: FunctionContext, at: number): boolea
 
 /** (range1, range2, …, [word]): the word is a last argument past the second that names one, read
  *  among `words` in any case (#VALUE! otherwise), `fallback` when there is none; more groups than
- *  `maxGroups` is #VALUE!, from that same decision and before any range is read (before the last
- *  argument too, where every argument but it is already too many); the ranges are read
+ *  `maxGroups` is #VALUE!, from that same decision and before the handler reads any range (or the last
+ *  argument, where every argument but it is already too many); the ranges are read
  *  first, numbers only, and the first error cell among them is the answer. */
 export const overGroupsWithWord =
   <T extends string>(

@@ -49,8 +49,12 @@ A header, then one row per treatment, numbered from 2 (the control is group 1):
 - The handler refuses more than 12 groups (`#VALUE!`): each p and each root step is a double integral.
   There is no maxArgs, so every count of groups past twelve reaches the handler; overGroupsWithWord takes
   an optional group limit, checked from the same decision about the last argument that sets how many
-  ranges are read, before any is read: neither a large range nor an error cell in one comes before the
-  #VALUE!, and a volatile last argument cannot make the count checked differ from the count read.
+  ranges are read, before the handler reads any: neither a large range nor an error cell in one comes
+  before the #VALUE!, and a volatile last argument cannot make the count checked differ from the count
+  read. (The evaluator resolves an argument that chooses a reference before any handler runs, for every
+  function; that is outside this rule.)
+- Not changed here: overGroupsWithWord evaluates a computed last argument once to classify it and again to
+  read it, as it does on main for every group test; filed as receptron/agentcalc#102.
 - An interval end is diff + direction·c·se formed exactly (diff exact, c the double it is, se an integer root
   64 binary digits finer than a unit) and rounded once; `#NUM!` only when the end, or diff, is itself past
   the largest number.

@@ -35,7 +35,7 @@ const rankTest = (rule: typeof dunn): FunctionHandler =>
   overGroupsWithWord(ADJUSTMENTS, NO_ADJUSTMENT, (groups, word) => rule(groups, word === NO_ADJUSTMENT ? null : adjustMethod(word)));
 
 /** (control, treatment1, …, [alternative]): more groups than MAX_DUNNETT_GROUPS is #VALUE!, decided before
- *  any range is read, so neither a large range nor an error cell in one comes first. */
+ *  the handler reads any range, so neither a large range nor an error cell in one comes first. */
 const dunnettHandler = overGroupsWithWord(DUNNETT_ALTERNATIVES, "two-sided", dunnett, MAX_DUNNETT_GROUPS);
 
 const nemenyiHandler: FunctionHandler = (args, context) => {
