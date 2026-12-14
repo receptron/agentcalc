@@ -155,6 +155,9 @@ function shrinks(terms: readonly number[]): boolean {
   );
 }
 
+/** Whether the last quarter's terms are all 0: the series has ended (IF(k <= 40, 1, 0)) or its terms have underflowed. */
+const endsInZeros = (terms: readonly number[]): boolean => largest(terms, TERMS_READ - QUARTER, TERMS_READ) === 0;
+
 /** Whether an estimate lies where the unread terms can take the sum: past the last partial sum on the side
  *  of the last quarter's terms when they all share a sign (a sign change earlier, as in 1/k² − 0.3·0.84^k, does not lift it); terms there that change sign other than at every step (a polynomial factor's root) are refused, to the rounding of the sums read (ROUNDING_SLACK). Levin's
  *  transform of a divergent positive series such as Σ k^−0.9 settles on its analytic continuation, below 0. */
@@ -173,7 +176,7 @@ function settledSum(terms: readonly number[], beta: number): Read<number> {
   const sums = exactPartialSums(terms);
   const last = sums.at(-1) ?? 0;
   const tail = largest(terms, TERMS_READ / 2, TERMS_READ);
-  if (largest(terms, TERMS_READ - QUARTER, TERMS_READ) === 0) return last;
+  if (endsInZeros(terms)) return last;
   if (!shrinks(terms)) return NUM_ERROR;
   if (tail <= NEGLIGIBLE * Math.abs(last)) return last;
   if (terms.slice(-BLOCK).every((value) => value !== 0) && sums.slice(TERMS_READ - BLOCK).every((sum) => sum === last)) return last;
@@ -211,7 +214,7 @@ function plainSum(scaled: Read<ScaledNumber>): Read<number> {
 function scaledInfiniteSum(term: Term, start: number): Read<ScaledNumber> {
   const terms = readTerms(term, start, TERMS_READ);
   if (isSpreadsheetErrorValue(terms)) return terms;
-  if (largest(terms, TERMS_READ / 2, TERMS_READ) > 0 && !shrinks(terms)) return NUM_ERROR;
+  if (!endsInZeros(terms) && !shrinks(terms)) return NUM_ERROR;
   const beta = Math.max(1, start);
   return overScaled(terms, (scaled) => settledSum(scaled, beta));
 }
