@@ -57,9 +57,15 @@ export function checkFeasible(problem: QuadraticProgramSpec, x: readonly number[
   );
 }
 
-/** The KKT conditions at x: −(Q·x + c) is a combination of the active normals, ≥ 0 on inequalities, by NNLS. A row is
- *  active within ACTIVE_SLACK of its own terms; a box side within `boxSlack` of x (0: x equals it). */
-export function checkStationary(problem: QuadraticProgramSpec, x: readonly number[], scale: number, label: string, boxSlack = 0): void {
+/** Σ over the gradient's entries of their own terms (Σ_j |Q_ij·x_j| + |c_i|): a variable that does not enter the
+ *  gradient does not loosen the check however large it is. */
+const gradientTerms = (problem: QuadraticProgramSpec, x: readonly number[]): number =>
+  problem.q.reduce((sum, row, at) => sum + row.reduce((rowSum, value, j) => rowSum + Math.abs(value * (x[j] ?? 0)), Math.abs(problem.c[at] ?? 0)), 0);
+
+/** The KKT conditions at x: −(Q·x + c) is a combination of the active normals, ≥ 0 on inequalities, by NNLS, within
+ *  SLACK of the gradient's own terms. A row is active within ACTIVE_SLACK of its own terms; a box side within
+ *  `boxSlack` of x (0: x equals it). */
+export function checkStationary(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack = 0): void {
   const n = x.length;
   const isActive = (row: readonly number[], rhs: number): boolean => Math.abs(dot(row, x) - rhs) <= rowSlack(row, rhs, x, ACTIVE_SLACK);
   const inequalityNormals = problem.inequalities.coefficients.filter((row, at) => isActive(row, problem.inequalities.rhs[at] ?? 0));
@@ -82,5 +88,5 @@ export function checkStationary(problem: QuadraticProgramSpec, x: readonly numbe
           normals.map(() => Infinity),
         );
   const norm = typeof residual === "number" ? residual : isSpreadsheetErrorValue(residual) ? Infinity : residual.residualNorm;
-  assert.ok(norm <= SLACK * scale, `${label} KKT residual ${norm}`);
+  assert.ok(norm <= SLACK * gradientTerms(problem, x), `${label} KKT residual ${norm}`);
 }

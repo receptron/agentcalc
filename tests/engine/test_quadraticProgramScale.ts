@@ -127,6 +127,17 @@ describe("QUADPROG where rounding meets degeneracy", () => {
     assertClose("=QUADPROG({0,0;0,0},{1,1},{-3,0;0,-15;0,-10000000},{-3000000000;-15;-9999999})", [1e9, 1, 1e9 + 1]);
   });
 
+  it("keep correcting after each release until the strongest inequality alone is met", () => {
+    assertClose("=QUADPROG({0,0;0,0},{1,1},{-3,0;0,-1;0,-1;0,-1;0,-1},{-3000000000;-1;-0.99999999;-0.99999996;-0.99999984})", [1e9, 1, 1e9 + 1]);
+  });
+
+  it("let a variable the correction set on a bound leave it once the rows pull it inward", () => {
+    assertClose(
+      '=QUADPROG({0,0,0;0,0,0;0,0,0},{1,1,1},{-3,0,0;0,-1,1;0,1,-2},{-3000000000;0;-1.0000001},,,{0,"inf";0,"inf";1,"inf"})',
+      [1e9, 1.0000001, 1.0000001, 1000000002.0000002],
+    );
+  });
+
   it("let an inequality phase 1 left at equality go slack in the correction", () => {
     assertClose("=QUADPROG({0,0;0,0},{0,-1},{0,-1},0,{1,0;0,1},{1E17;1})", [1e17, 1, -1]);
   });
@@ -156,12 +167,30 @@ describe("the feasibility and KKT checks hold a row of small figures to its own 
 
   it("pass the optimum", () => {
     checkFeasible(tinyRow, [1], "x = 1");
-    checkStationary(tinyRow, [1], scaleOf(tinyRow, [1]), "x = 1");
+    checkStationary(tinyRow, [1], "x = 1");
   });
 
   it("reject a point past the row and a point with the row slack", () => {
     assert.throws(() => checkFeasible(tinyRow, [2], "x = 2"));
-    assert.throws(() => checkStationary(tinyRow, [0], scaleOf(tinyRow, [0]), "x = 0"));
+    assert.throws(() => checkStationary(tinyRow, [0], "x = 0"));
+  });
+
+  it("reject a point short of optimal beside a large variable the gradient does not depend on", () => {
+    const pinnedLarge: QuadraticProgramSpec = {
+      q: [
+        [0, 0],
+        [0, 0],
+      ],
+      c: [1, -1],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [
+        { lower: 1e9, upper: 1e9 },
+        { lower: 0, upper: 10 },
+      ],
+    };
+    checkStationary(pinnedLarge, [1e9, 10], "x2 = 10");
+    assert.throws(() => checkStationary(pinnedLarge, [1e9, 0], "x2 = 0"));
   });
 });
 
@@ -223,6 +252,6 @@ describe(`QUADPROG over rescaled generated programs (seed ${SEED}, rerun with QU
       const x = answer.x.map((value, j) => value * (variableScales[j] ?? 1));
       const scale = scaleOf(problem, [...x, ...point]);
       checkFeasible(problem, x, context, SLACK * scale);
-      checkStationary(problem, x, scale, context, SLACK * scale);
+      checkStationary(problem, x, context, SLACK * scale);
     }));
 });

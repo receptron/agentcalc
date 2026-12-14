@@ -190,7 +190,7 @@ function spec(q: number[][], c: number[], lower: number[], upper: number[]): Qua
 function checkOptimal(problem: QuadraticProgramSpec, point: number[], optimum: QuadraticOptimum, random: Random): void {
   const scale = scaleOf(problem, [...optimum.x, ...point]);
   checkFeasible(problem, optimum.x, `seed ${SEED}`);
-  checkStationary(problem, optimum.x, scale, `seed ${SEED}`);
+  checkStationary(problem, optimum.x, `seed ${SEED}`);
   assert.ok(Math.abs(objective(problem, optimum.x) - optimum.fun) <= SLACK * scale * scale, `seed ${SEED} objective is that of x`);
   Array.from({ length: SAMPLED_POINTS }).forEach(() => {
     const share = random();
