@@ -4,26 +4,24 @@
  * end's side of the halfway point between those two is decided exactly, by squares (on it, ties to even). Pure.
  */
 
-import { isEvenDouble } from "./double-bits-math";
+import { isEvenDouble, OVERFLOW_UNITS } from "./double-bits-math";
 import { integerRoot, nearestOf, plus, ratio, unitsOf, UNIT_EXPONENT, type Rational } from "./exactRational";
 
 // √s is bracketed this many binary digits finer than a unit, more by c's own digits above 1: the bracket's
 // width is then below a unit, so its ends round at most one double apart.
 const EXTRA_BITS = 64n;
 const UNIT_SHIFT = BigInt(UNIT_EXPONENT);
-// The largest double is 2^1024 − 2^971; from 2^970 above it, halfway to 2^1024, a double rounds to infinity.
-const HALF_TOP_STEP_EXPONENT = 970;
-const OVERFLOW_UNITS = unitsOf(Number.MAX_VALUE) + (1n << BigInt(HALF_TOP_STEP_EXPONENT + UNIT_EXPONENT));
 
 const bitLength = (value: bigint): bigint => BigInt(value.toString(2).length);
 const magnitude = (value: bigint): bigint => (value < 0n ? -value : value);
 const signOf = (value: bigint): number => Number(value > 0n) - Number(value < 0n);
 
-/** The halfway point between two adjacent doubles, in units of 2^−1074; an infinite one stands for 2^1024. */
-function halfwayUnits(low: number, high: number): bigint {
-  if (high === Infinity) return OVERFLOW_UNITS;
-  if (low === -Infinity) return -OVERFLOW_UNITS;
-  return (unitsOf(low) + unitsOf(high)) / 2n;
+/** Twice the halfway point between two adjacent doubles, in units of 2^−1074 (the halfway point between two
+ *  subnormal doubles is half a unit); an infinite one stands for where rounding overflows. */
+function twiceHalfway(low: number, high: number): bigint {
+  if (high === Infinity) return 2n * OVERFLOW_UNITS;
+  if (low === -Infinity) return -2n * OVERFLOW_UNITS;
+  return unitsOf(low) + unitsOf(high);
 }
 
 /** The sign of gap + step·√s/2^1074, gap in units of 2^−1074 and s (above 0) in units of 2^−2148. */
@@ -45,7 +43,7 @@ export function nearestEndOf(centre: Rational, spreadSquared: Rational, critical
   const [first, second] = [endWith(root), endWith(root + 1n)];
   if (first === second) return first;
   const [low, high] = first < second ? [first, second] : [second, first];
-  const gap = ratio(centre.numerator - halfwayUnits(low, high) * centre.denominator, centre.denominator);
+  const gap = ratio(2n * centre.numerator - twiceHalfway(low, high) * centre.denominator, 2n * centre.denominator);
   const side = sumSign(gap, step, spreadSquared);
   if (side === 0) return isEvenDouble(low) ? low : high;
   return side > 0 ? high : low;

@@ -13,6 +13,7 @@ import { spilledBeside } from "./formulaAnswers.ts";
 import { isClose, rowsOf } from "./scipyReference.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { metaAnalysis, type MetaMethod, type Study } from "../../src/engine/functions/meta-analysis-math.ts";
+import { normalQuantile } from "../../src/engine/functions/distribution-math.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -455,6 +456,25 @@ describe("META.ANALYSIS's searches and roundings, decided by exact signs", () =>
     const z = 1.959963984540054;
     const fixed = pooledRow(tableOf([9e16, 27, -z, -z, -z, 0, 0, 0, 0], [1, 1, 1, 1, 1, 1, 1, 1, 1], "dl"), "fixed");
     assert.deepEqual(fixed.slice(1, 4), [1e16 + 2, 1e16 + 2, 1e16 + 4]);
+  });
+});
+
+describe("META.ANALYSIS at a halfway point and at the largest number", () => {
+  const z = -normalQuantile(0.025);
+
+  it("rounds a subnormal interval end halfway to the even double, 0", () => {
+    // Mean −z + m/2 and se 1: the upper end is m/2, halfway between 0 and m; its mirror's lower end is −m/2.
+    const m = Number.MIN_VALUE;
+    assert.ok(pooledRow(tableOf([-2 * z, m], [2, 2], "dl"), "fixed")[3] === 0);
+    assert.ok(pooledRow(tableOf([2 * z, -m], [2, 2], "dl"), "fixed")[2] === 0);
+  });
+
+  it("rounds Q and τ² just past the largest double back to it, as a double rounds, for DL and PM alike", () => {
+    // Q = 2^1024/(1 + 2^−53), within half a step of the largest double.
+    assert.equal(statistic(tableOf([0, 2 ** 512], [1, 2 ** -53], "dl"), "Q"), Number.MAX_VALUE);
+    // a = 2^512 − 2^459, v = 2^1024 − 3·2^971: τ² = ((2a)² − 2v)/2 is the largest double plus 2^919.
+    const [a, v] = [2 ** 512 - 2 ** 459, Number.MAX_VALUE - 2 ** 972];
+    (["dl", "pm"] as const).forEach((method) => assert.equal(statistic(tableOf([-a, a], [v, v], method), "tau2"), Number.MAX_VALUE, method));
   });
 });
 

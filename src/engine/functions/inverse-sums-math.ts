@@ -60,8 +60,20 @@ export function nearestQuotients(dividend: Rational, denominators: readonly bigi
   });
 }
 
+/** The columns of the terms sharing each denominator, added: a denominator met many times (equal variances)
+ *  then enters the products once. */
+function mergedByDenominator(denominators: readonly bigint[], columns: (index: number) => bigint[]): Map<bigint, bigint[]> {
+  const merged = new Map<bigint, bigint[]>();
+  denominators.forEach((denominator, index) => {
+    const own = columns(index);
+    const earlier = merged.get(denominator);
+    merged.set(denominator, earlier === undefined ? own : earlier.map((value, column) => value + (own[column] ?? 0n)));
+  });
+  return merged;
+}
+
 /** Σ columns(i)[j] / denominators[i] for each column j, exactly; at least one positive denominator. */
 export function inverseSums(denominators: readonly bigint[], columns: (index: number) => bigint[]): InverseSums {
-  const leaves = denominators.map((denominator, index) => leafOf(denominator, columns(index)));
+  const leaves = [...mergedByDenominator(denominators, columns)].map(([denominator, numerators]) => leafOf(denominator, numerators));
   return sumsBetween(leaves, 0, leaves.length);
 }

@@ -7,6 +7,7 @@ import { forTrials, type Random } from "./seededRandom.ts";
 import { inverseSums, nearestQuotients, scaledBy } from "../../src/engine/functions/inverse-sums-math.ts";
 import { nearestEndOf } from "../../src/engine/functions/exact-interval-math.ts";
 import { nearestFallingRoot, type SignAt } from "../../src/engine/functions/falling-root-math.ts";
+import { OVERFLOW_UNITS } from "../../src/engine/functions/double-bits-math.ts";
 import { integerRoot, nearestOf, plus, ratio, unitsOf, UNIT_EXPONENT, type Rational } from "../../src/engine/functions/exactRational.ts";
 
 const seed = Number(process.env["EXACT_SUMS_SEED"] ?? Date.now() % 1_000_000);
@@ -39,6 +40,13 @@ describe("inverseSums", () => {
     const powers = inverseSums([1n, 2n, 1n << 1100n], () => [1n]);
     assert.equal(powers.denominator, 1n);
     assert.ok(sameValue(scaledBy(powers.numerators[0] ?? 0n, powers.denominator, powers.exponent), ratio((3n << 1099n) + 1n, 1n << 1100n)));
+  });
+
+  it("adds the terms of a denominator met more than once together", () => {
+    const sums = inverseSums([3n, 5n, 3n, 3n << 600n, 5n], (index) => [BigInt(index + 1)]);
+    const expected = ratio(1n * 5n + 3n * 5n + 2n * 3n + 5n * 3n, 15n);
+    assert.ok(sameValue(scaledBy(sums.numerators[0] ?? 0n, sums.denominator, sums.exponent), plus(expected, ratio(4n, 3n << 600n))));
+    assert.equal(sums.denominator, 3n * 5n * 3n);
   });
 
   it("keeps a numerator column of 0 and negative numerators exact", () => {
@@ -164,19 +172,21 @@ describe("nearestFallingRoot", () => {
     assert.equal(nearestFallingRoot(fallingThrough(ratio(HALFWAY_UNITS + (unitsOf(1) >> 52n), 1n)), 0), 1 + 2 ** -51);
   });
 
-  it("finds roots at the ends of the doubles, and none past the largest", () => {
+  it("finds roots at the ends of the doubles, and none where the root rounds to infinity", () => {
     assert.equal(nearestFallingRoot(fallingThrough(ratio(1n, 3n)), 0), 0);
     assert.equal(nearestFallingRoot(fallingThrough(ratio(2n, 3n)), 0), Number.MIN_VALUE);
     assert.equal(nearestFallingRoot(fallingThrough(ratio(unitsOf(Number.MAX_VALUE), 1n)), 0), Number.MAX_VALUE);
-    assert.equal(nearestFallingRoot(fallingThrough(ratio(unitsOf(Number.MAX_VALUE) + 1n, 1n)), 0), undefined);
+    // Halfway from the largest double to 2^1024 rounds to infinity; just below it, to the largest.
+    assert.equal(nearestFallingRoot(fallingThrough(ratio(OVERFLOW_UNITS - 1n, 1n)), 0), Number.MAX_VALUE);
+    assert.equal(nearestFallingRoot(fallingThrough(ratio(OVERFLOW_UNITS, 1n)), 0), undefined);
   });
 
   it(`answers the root rounded once (seed ${seed}; rerun with EXACT_SUMS_SEED=${seed})`, () => {
     forTrials(seed, TRIALS, (random) => {
       const root = ratio(1n + randomBits(random, 1 + Math.floor(random() * 2 * MAX_POWER)), 1n + randomBits(random, 1 + Math.floor(random() * MAX_POWER)));
       const start = Math.floor((random() * 2 - 1) * MAX_POWER);
-      const pastLargest = root.numerator > unitsOf(Number.MAX_VALUE) * root.denominator;
-      assert.equal(nearestFallingRoot(fallingThrough(root), start), pastLargest ? undefined : nearestOf(root, UNIT_EXPONENT));
+      const nearest = nearestOf(root, UNIT_EXPONENT);
+      assert.equal(nearestFallingRoot(fallingThrough(root), start), nearest === Infinity ? undefined : nearest);
     });
   });
 });

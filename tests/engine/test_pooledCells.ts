@@ -21,6 +21,21 @@ describe("cellsNear", () => {
     assert.deepEqual(cellsNear(studies, ratio(unitsOf(0.75), 1n), CRITICAL), cellsAt(studies, ratio(unitsOf(0.75), 1n), CRITICAL));
   });
 
+  it("settles a random mean exactly halfway between two doubles, exactly or, past the budget, to the even one", () => {
+    // Four studies of equal variance v: the mean is the halfway point at every τ², and DL's τ² is 4/3 − v, no
+    // fraction over a power of two, so no bracket decides it: pooled exactly it ties to the even double, and
+    // past the budget it is taken as the tie it is. 1e16 is even and 1e16 + 2 odd; 1e16 + 4 is even again.
+    [
+      [1e16, 1e16 + 2, 1e16],
+      [1e16 + 2, 1e16 + 4, 1e16 + 4],
+    ].forEach(([below = 0, above = 0, even = 0]) => {
+      const studies = exactStudies([below, above, below, above], [0.1, 0.1, 0.1, 0.1]);
+      const tau2 = dlTau2(studies, cochranQ(studies, ZERO));
+      assert.equal(cellsNear(studies, tau2, CRITICAL).mean, even);
+      assert.deepEqual(cellsNear(studies, tau2, CRITICAL, 0n), cellsNear(studies, tau2, CRITICAL));
+    });
+  });
+
   it("keeps the cancellation that a rounded τ² loses", () => {
     // A = 2^150, B = 2^300, effects −A, B, variances 1, B²: DL's τ² is AB + (B − 1)/2 and the random mean
     // (1 − B)/(2(A + B)) rounds to −0.5; pooled at AB it would be −1.

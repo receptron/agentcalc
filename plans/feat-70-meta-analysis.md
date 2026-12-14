@@ -24,7 +24,8 @@ then `fixed` and `random` (pooled effect and its 95% interval; the other weight 
   exact sign alone (`falling-root-math.ts`): galloping over powers of two out from the largest variance's
   (a τ² far from the variances makes every exact weight long), then halving the doubles between, ordered as
   their bit patterns, down to two adjacent ones, and rounding by the sign at the halfway point between them
-  (on it, ties to even). Nothing underflows, stalls or runs out of steps, and the count of signs is bounded.
+  (on it, ties to even). A root past the largest double rounds to it short of halfway to 2^1024, as any
+  result does, and is `#NUM!` from there, for PM, DL's τ² and Q alike (Codex round 5). Nothing underflows, stalls or runs out of steps, and the count of signs is bounded.
   (Codex round 4 replaced Brent, whose interpolation underflowed on tiny brackets and whose double-valued
   equation could underflow to a false 0.) combine_effects stops within atol 1e-5 of the equation's value; run
   tighter its step can overshoot and reset τ² to 0, so the generator finds the root with brentq and has
@@ -39,21 +40,24 @@ then `fixed` and `random` (pooled effect and its 95% interval; the other weight 
   variance's change at the far ends of the range). Effects, variances and τ² are whole numbers (or, for τ²,
   fractions) of 2^−1074, and Σ1/dᵢ, ΣEᵢ/dᵢ and ΣEᵢ²/dᵢ (dᵢ = V + T) are exact fractions sharing one
   denominator, added in pairs with each dᵢ's powers of two taken out first, so a denominator costs its
-  significand's bits (`inverse-sums-math.ts`). Q = ΣwE² − (ΣwE)²/Σw, I² and DL's τ² are exact fractions of
+  significand's bits, and terms sharing a denominator are added first (`inverse-sums-math.ts`). Q = ΣwE² − (ΣwE)²/Σw, I² and DL's τ² are exact fractions of
   those, each rounded once.
 - **Pooled cells** (`pooled-cells-math.ts`): at 0 (fixed) and at PM's double the mean, 1/Σw and the shares are
   exact. DL's τ² is an exact fraction whose denominator is as long as all the weights together, so pooling at
   it directly would make every weight as long: it is bracketed between two fractions over a power of two, and
   since every weight falls as τ² grows, Σw and the sums of the effects above and below 0 are each bounded by
   their values at the bracket's ends, which bound every cell. The bracket is narrowed until each cell's bounds
-  round alike, and pooled exactly as a last resort, so a cancellation in the random mean is kept (Codex
-  round 4). PM pools at the double shown, its root being irrational in general, as combine_effects pools at
+  round alike, so a cancellation in the random mean is kept (Codex round 4). Only a cell exactly on a halfway
+  point gets past the narrowest bracket; there the cells are pooled at τ² in lowest terms, and where that would
+  multiply more digits than a fixed budget (a BigInt has a limit; Codex round 5) the cell is taken as the tie it
+  is and goes to the even double. PM pools at the double shown, its root being irrational in general, as combine_effects pools at
   its own τ².
 - **Shares** are bracketed from 1/Σ carried a fixed number of binary digits, divided in full only where the
   bracket straddles a rounding point (`nearestQuotients`).
 - **Interval ends** (`exact-interval-math.ts`), the studies' and the pooled ones: the exact centre ± z·√s, √s
   bracketed so finely that the ends round to one double or two adjacent ones; then the end's side of the
-  halfway point between them is decided exactly by squares, a tie going to the even one. A mean between two
+  halfway point between them (half a unit, between two subnormals) is decided exactly by squares, a tie going
+  to the even one. A mean between two
   doubles is not rounded before its ends are.
 - **Cost**: grows with the studies times the bits of the variances' significands, and PM costs one exact sum
   per sign; time `tsx` on generated studies to see it. No cap.

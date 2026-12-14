@@ -6,7 +6,7 @@
  * underflows, stalls or runs out of steps, and the count of signs is bounded by the doubles' bit width. Pure.
  */
 
-import { bitsOf, fromBits, isEvenDouble } from "./double-bits-math";
+import { bitsOf, fromBits, isEvenDouble, OVERFLOW_UNITS } from "./double-bits-math";
 import { ratio, unitsOf, type Rational } from "./exactRational";
 
 /** The function's sign at a point in units of 2^−1074: 1, 0 or −1. */
@@ -55,10 +55,11 @@ function nearestBetween(signAt: SignAt, low: number, high: number): number {
   return halfway > 0 ? high : low;
 }
 
-/** The double nearest the root, searched for from 2^startExponent; undefined when the sign is still above 0
- *  at the largest double. */
+/** The double nearest the root, searched for from 2^startExponent; undefined where the root rounds to
+ *  infinity, at or past halfway from the largest double to 2^1024 (between, it rounds to the largest). */
 export function nearestFallingRoot(signAt: SignAt, startExponent: number): number | undefined {
   const first = Math.max(LEAST_EXPONENT, Math.min(startExponent, PAST_LARGEST_EXPONENT - 1));
   const bracket = signAt(unitsAt(powerAt(first))) > 0 ? gallopUp(signAt, first, 1) : gallopDown(signAt, first, 1);
-  return bracket === undefined ? undefined : nearestBetween(signAt, bracket[0], bracket[1]);
+  if (bracket !== undefined) return nearestBetween(signAt, bracket[0], bracket[1]);
+  return signAt(ratio(OVERFLOW_UNITS, 1n)) < 0 ? Number.MAX_VALUE : undefined;
 }
