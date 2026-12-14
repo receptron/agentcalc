@@ -171,13 +171,16 @@ function shrinks(terms: readonly number[]): boolean {
 
 // How far, relative, a term ratio may step against the others' direction: their rounding, well below any real turn.
 const RATIO_NOISE = 1e-9;
+// Where the rates are read from: two terms before the second half, so a jump at its first index has a ratio on each side.
+const RATES_FROM = TERMS_READ / 2 - 2;
 
-/** Whether nonzero terms of one sign change by a ratio that only rises or only falls (a power law, a geometric part,
- *  their sums and products). A rate that jumps back, as 0.98^(k − MOD(k, 22)/2), shows a pattern the transforms
- *  read from one stretch of it and extrapolate wrongly. Terms that change sign or reach 0 are judged elsewhere. */
+/** Whether nonzero terms of one sign, or of signs that alternate at every step, change by a ratio that only rises or
+ *  only falls (a power law, a geometric part, their sums and products). A rate that jumps back, as
+ *  0.98^(k − MOD(k, 22)/2), shows a pattern the transforms read from one stretch of it and extrapolate wrongly.
+ *  Terms that change sign otherwise or reach 0 are judged elsewhere. */
 export function ratesSteady(terms: readonly number[]): boolean {
-  if (!(terms.every((value) => value > 0) || terms.every((value) => value < 0))) return true;
   const ratios = terms.slice(1).map((value, i) => value / (terms[i] ?? 1));
+  if (!(ratios.every((ratio) => ratio > 0) || ratios.every((ratio) => ratio < 0))) return true;
   const steps = ratios.slice(1).map((ratio, i) => (ratio - (ratios[i] ?? 0)) / ratio);
   return steps.every((step) => step >= -RATIO_NOISE) || steps.every((step) => step <= RATIO_NOISE);
 }
@@ -240,7 +243,7 @@ function settledSum(terms: readonly number[], beta: number): Read<number> {
   const last = sums.at(-1) ?? 0;
   const tail = largest(terms, TERMS_READ / 2, TERMS_READ);
   if (endsInZeros(terms)) return last;
-  if (!shrinks(terms) || !ratesSteady(terms.slice(TERMS_READ / 2))) return NUM_ERROR;
+  if (!shrinks(terms) || !ratesSteady(terms.slice(RATES_FROM))) return NUM_ERROR;
   if (tail <= NEGLIGIBLE * Math.abs(last)) return last;
   if (terms.slice(-BLOCK).every((value) => value !== 0) && sums.slice(TERMS_READ - BLOCK).every((sum) => sum === last)) return last;
   const estimate = acceleratedSum(sums, terms, beta);
