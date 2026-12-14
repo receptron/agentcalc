@@ -3,9 +3,9 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { boxedDirection, clampedIntoBox, largestFeasibleStep } from "../../src/engine/functions/box-step-math.ts";
+import { boxedDirection, clampedIntoBox, largestFeasibleStep, lineStepRange } from "../../src/engine/functions/box-step-math.ts";
 import { dot } from "../../src/engine/functions/linear-algebra-math.ts";
-import { forTrials } from "./seededRandom.ts";
+import { forTrials, pick } from "./seededRandom.ts";
 
 const UNIT = { lower: [-1, -1], upper: [1, 1] };
 
@@ -47,6 +47,24 @@ describe("the largest step inside the box", () => {
   });
 });
 
+describe("lnsrlb's first and largest steps", () => {
+  it("starts at 1 with a largest step of 1 on the first iteration when every coordinate is bounded on both sides", () => {
+    assert.deepEqual(lineStepRange([0, 0], [3, 4], UNIT, true), { first: 1, largest: 1 });
+  });
+
+  it("starts at 1 / |d| on the first iteration otherwise, within 1 if any coordinate is bounded and 1E10 if none is", () => {
+    assert.deepEqual(lineStepRange([0, 0], [3, 4], { lower: [-1], upper: [] }, true), { first: 0.2, largest: 1 });
+    assert.deepEqual(lineStepRange([0, 0], [0.3, 0.4], { lower: [-1], upper: [] }, true), { first: 1, largest: 1 });
+    assert.deepEqual(lineStepRange([0, 0], [3, 4], { lower: [], upper: [] }, true), { first: 0.2, largest: 1e10 });
+  });
+
+  it("starts at 1 after the first iteration, up to the nearest bound and never below 1", () => {
+    assert.deepEqual(lineStepRange([0, 0.5], [0.25, 0.25], UNIT, false), { first: 1, largest: 2 });
+    assert.deepEqual(lineStepRange([0, 0], [3, 4], { lower: [], upper: [] }, false), { first: 1, largest: 1e10 });
+    assert.deepEqual(lineStepRange([0, 0], [2, 0], UNIT, false), { first: 1, largest: 1 });
+  });
+});
+
 const baseSeed = Number(process.env["BOX_STEP_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 500;
 const MAX_SIZE = 4;
@@ -55,16 +73,37 @@ const HALF = 0.5;
 const SAMPLES = [0, 0.25, 0.5, 0.75, 1];
 // x + t·d recomputed in doubles may pass a bound by a rounding error of the bound's size.
 const ROUNDING = 1e-12;
+// A share of coordinates started on a bound, where the projection and the cut-short step differ most.
+const PINNED_SHARE = 0.3;
+
+/** A random box of 1 to MAX_SIZE coordinates, a point in it, a gradient and a step; some coordinates pinned. */
+function drawCase(random: () => number): { box: { lower: number[]; upper: number[] }; x: number[]; gradient: number[]; p: number[] } {
+  const size = 1 + Math.floor(random() * MAX_SIZE);
+  const draw = (): number[] => Array.from({ length: size }, () => (random() - HALF) * RANGE);
+  const [a, b] = [draw(), draw()];
+  const box = { lower: a.map((value, i) => Math.min(value, b[i] ?? value)), upper: a.map((value, i) => Math.max(value, b[i] ?? value)) };
+  const inside = clampedIntoBox(draw(), box);
+  const x = inside.map((value, i) => (random() < PINNED_SHARE ? pick(random, [box.lower[i] ?? value, box.upper[i] ?? value]) : value));
+  return { box, x, gradient: draw(), p: draw() };
+}
 
 describe(`generated boxes (seed ${baseSeed}; rerun with BOX_STEP_SEED=${baseSeed})`, () => {
-  it("gives a line that descends and stays inside for every step up to 1, which reaches the projected point", () => {
+  it("is the projected point while that descends, else p cut short at its first bound, else none", () => {
     forTrials(baseSeed, TRIALS, (random) => {
-      const size = 1 + Math.floor(random() * MAX_SIZE);
-      const draw = (): number[] => Array.from({ length: size }, () => (random() - HALF) * RANGE);
-      const [a, b] = [draw(), draw()];
-      const box = { lower: a.map((value, i) => Math.min(value, b[i] ?? value)), upper: a.map((value, i) => Math.max(value, b[i] ?? value)) };
-      const x = clampedIntoBox(draw(), box);
-      const [gradient, p] = [draw(), draw()];
+      const { box, x, gradient, p } = drawCase(random);
+      const projected = p.map((change, i) => Math.min(Math.max((x[i] ?? 0) + change, box.lower[i] ?? 0), box.upper[i] ?? 0) - (x[i] ?? 0));
+      const shares = p.map((change, i) =>
+        change > 0 ? ((box.upper[i] ?? 0) - (x[i] ?? 0)) / change : change < 0 ? ((box.lower[i] ?? 0) - (x[i] ?? 0)) / change : 1,
+      );
+      const truncated = p.map((change) => change * Math.min(1, ...shares));
+      const expected = dot(gradient, projected) < 0 ? projected : dot(gradient, truncated) < 0 ? truncated : null;
+      assert.deepEqual(boxedDirection(x, gradient, p, box), expected, `seed ${baseSeed}`);
+    });
+  });
+
+  it("gives a line that descends and stays inside for every step up to 1", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const { box, x, gradient, p } = drawCase(random);
       const d = boxedDirection(x, gradient, p, box);
       if (d === null) return;
       assert.ok(dot(gradient, d) < 0, `seed ${baseSeed}: ascent`);

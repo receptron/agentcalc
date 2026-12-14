@@ -119,6 +119,12 @@ describe("projected BFGS's steps and updates", () => {
     );
   });
 
+  it("leaves a coordinate without bounds free, its gradient in the stopping test", () => {
+    const answer = projectedBfgs(diagonalQuadratic([1], [1]), [0], { lower: [], upper: [] });
+    near(answer.x, [1], "unbounded");
+    near(projectedBfgs(diagonalQuadratic([1], [-1]), [0], { lower: [], upper: [] }).x, [-1], "unbounded below");
+  });
+
   it("clamps the start into the box, and counts a slope pushing out of a bound it sits at as no slope", () => {
     const answer = projectedBfgs(diagonalQuadratic([1], [-5]), [3], { lower: [0], upper: [1] });
     assert.deepEqual(answer.x, [0]);
@@ -162,6 +168,14 @@ describe(`generated box-constrained quadratics (seed ${baseSeed}; rerun with PRO
 // s·y = 2E154, whose square overflows; the exact update is 2E-154 (V = 1 − (y / s·y)·s = 0, leaving s² / s·y).
 const HUGE_SLOPE_CHANGE = 1e154;
 const TINY_INVERSE = 2e-154;
+// y·y = 2¹⁰⁴⁰ overflows, where the scale is 2⁻⁵²⁰; and with s = 2⁻⁵⁰⁰, y = 2⁻⁵⁶⁰, y·y underflows to 0 while s·y = 2⁻¹⁰⁶⁰
+// is a subnormal above L-BFGS-B's skip (g·s = 2⁻¹¹⁰⁰ underflows to 0), where the scale is 2⁶⁰. Either way the
+// untouched second coordinate keeps the scaled diagonal, and the first gets s² / s·y, the same value.
+const LARGE_EXPONENT = 520;
+const SMALL_STEP_EXPONENT = 500;
+const SMALL_SLOPE_EXPONENT = 560;
+const TINY_GRADIENT_EXPONENT = 600;
+const SCALE_EXPONENT = 60;
 // 1 + 1 − 2 in the expanded form, where the exact update is s² / s·y = 2⁻⁵⁴.
 const LARGE_SLOPE_CHANGE = 2 ** 54;
 
@@ -171,6 +185,27 @@ describe("the BFGS update at the edges of the doubles", () => {
       const { inverse } = bfgsUpdated({ inverse: [[1]], learned }, [2], [HUGE_SLOPE_CHANGE], [-HUGE_SLOPE_CHANGE]);
       const value = inverse[0]?.[0] ?? 0;
       assert.ok(Math.abs(value - TINY_INVERSE) <= 1e-12 * TINY_INVERSE, `learned ${learned}: ${value}`);
+    });
+  });
+
+  it("scales the first update by s·y / y·y where y·y alone would overflow or underflow", () => {
+    [
+      { s: [1, 0], y: [2 ** LARGE_EXPONENT, 0], gradient: [-1, 0], scale: 2 ** -LARGE_EXPONENT },
+      { s: [2 ** -SMALL_STEP_EXPONENT, 0], y: [2 ** -SMALL_SLOPE_EXPONENT, 0], gradient: [-(2 ** -TINY_GRADIENT_EXPONENT), 0], scale: 2 ** SCALE_EXPONENT },
+    ].forEach(({ s, y, gradient, scale }) => {
+      const { inverse } = bfgsUpdated(
+        {
+          inverse: [
+            [1, 0],
+            [0, 1],
+          ],
+          learned: false,
+        },
+        s,
+        y,
+        gradient,
+      );
+      [inverse[0]?.[0] ?? 0, inverse[1]?.[1] ?? 0].forEach((value, i) => assert.ok(Math.abs(value - scale) <= 1e-12 * scale, `${scale} [${i}]: ${value}`));
     });
   });
 
