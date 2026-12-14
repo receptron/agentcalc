@@ -385,6 +385,18 @@ describe("GRAPH.COMMUNITIES ties broken by label rank", () => {
 });
 
 describe("GRAPH.COMMUNITIES weights that cannot be scored", () => {
+  it("keeps a zero-weight edge among positive ones and merges on a zero gain, as networkx does", () => {
+    const edges: StoredCellValue[][] = [
+      ["a", "b", 1],
+      ["b", "c", 0],
+    ];
+    assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:C2)", edges), [
+      ["a", 1],
+      ["b", 1],
+      ["c", 1],
+    ]);
+    assert.deepEqual(spilledBeside('=GRAPH.COMMUNITIES(A1:C2, 1, "modularity")', edges), [[0]]);
+  });
   it("refuses a total whose reciprocal or itself overflows, rather than answering from NaN gains", () => {
     const tiny: StoredCellValue[][] = [["a", "b", 1e-310]];
     assert.deepEqual(spilledBeside("=GRAPH.COMMUNITIES(A1:C1)", tiny), [["#NUM!"]]);
