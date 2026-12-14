@@ -281,6 +281,9 @@ describe("NSUM and NPRODUCT where the terms end or the last index rounds", () =>
     assert.equal(formulaValue("=NSUM(LAMBDA(k, 1), 0.14, 1.14)"), 2);
     assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, 2), 0.14, 1.14)"), 4);
     assert.equal(formulaValue("=NSUM(LAMBDA(k, 1), 2^53-1, 2^53)"), 2);
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, 1), -9.7, 0.3)"), 11);
+    assert.equal(formulaValue("=NPRODUCT(LAMBDA(k, 2), -9.7, 0.3)"), 2048);
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, 1/0), 1+2^-52, 1)"), 0);
   });
 });
 
@@ -298,6 +301,11 @@ const TRIALS = 40;
 
 // Late starts drawn for the tail property: from 2 up to this many.
 const LATE_STARTS = 5000;
+
+// Decimal ranges drawn for the term-count property: places after the point, and the reach of each end in steps.
+const MOST_PLACES = 4;
+const RANGE_REACH = 1000;
+const RANGE_TRIALS = 2000;
 
 describe(`NSUM, NPRODUCT and INVLAPLACE over generated parameters (seed ${SEED})`, () => {
   const random = seededRandom(SEED);
@@ -324,6 +332,16 @@ describe(`NSUM, NPRODUCT and INVLAPLACE over generated parameters (seed ${SEED})
       const start = 2 + Math.floor(LATE_STARTS * random());
       const tail = infiniteSum((k) => 1 / (k * (k + 1)), start);
       assert.ok(tail === NUM_ERROR || isNear(tail, 1 / start, SERIES_TOLERANCE), `seed ${SEED}, start=${start}: ${String(tail)}`);
+    }));
+
+  it("counts the terms of a decimal range as its decimals mean, though the doubles round", () =>
+    Array.from({ length: RANGE_TRIALS }).forEach(() => {
+      const places = Math.floor(MOST_PLACES * random());
+      const scale = 10 ** places;
+      const [first, last] = [0, 0].map(() => Math.round((2 * random() - 1) * RANGE_REACH * scale));
+      const [start, end] = [first ?? 0, last ?? 0].map((scaled) => Number((scaled / scale).toFixed(places)));
+      const exact = (last ?? 0) < (first ?? 0) ? 0 : Math.floor(((last ?? 0) - (first ?? 0)) / scale) + 1;
+      assert.equal(termCount(start ?? 0, end ?? 0), exact, `seed ${SEED}, ${String(start)} to ${String(end)}`);
     }));
 
   it("inverts a/(s(s+a)) to 1 − e^(−at)", () =>
