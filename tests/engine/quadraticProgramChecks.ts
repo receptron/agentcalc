@@ -102,11 +102,16 @@ const slackOf = ({ row, rhs }: HeldRow, x: readonly number[]): number => Math.ab
 const isWithinResolution = (held: HeldRow, x: readonly number[]): boolean =>
   slackOf(held, x) <= rowSlack(held.row, held.rhs, x, RESOLUTION_SHARE * coefficientRatio(held.row));
 
+/** The objective terms (|x_k| × gradient entry k's terms) over the variables the row touches: moving along the row
+ *  changes only those, so a variable outside it, fixed or not, does not loosen the row's check. */
+const rowObjectiveTerms = (row: readonly number[], frame: KktFrame): number =>
+  row.reduce((sum, value, k) => (value === 0 ? sum : sum + (frame.terms[k] ?? 0) * Math.abs(frame.x[k] ?? 0)), 0);
+
 /** Complementary slackness: each row counted active is within the documented resolution, or its weight × slack, the
- *  objective it could hide, is within SLACK of the objective's terms. Without this a slack row with a large weight
- *  certifies a point far off. */
-function isComplementary(held: readonly HeldRow[], lambda: readonly number[], x: readonly number[], objectiveTerms: number): boolean {
-  return held.every((row, at) => isWithinResolution(row, x) || (lambda[at] ?? 0) * slackOf(row, x) <= SLACK * objectiveTerms);
+ *  objective it could hide, is within SLACK of the objective terms of the variables it touches. Without this a slack
+ *  row with a large weight certifies a point far off. */
+function isComplementary(held: readonly HeldRow[], lambda: readonly number[], frame: KktFrame): boolean {
+  return held.every((row, at) => isWithinResolution(row, frame.x) || (lambda[at] ?? 0) * slackOf(row, frame.x) <= SLACK * rowObjectiveTerms(row.row, frame));
 }
 
 /** The point and the active sides the KKT conditions are read against. */
@@ -131,8 +136,7 @@ function fitsWith(frame: KktFrame, held: readonly HeldRow[]): { certified: boole
           normals.map(() => Infinity),
         );
   if (isSpreadsheetErrorValue(fit)) return { certified: false, normals, weights: fit };
-  const objectiveTerms = frame.terms.reduce((sum, value, k) => sum + value * Math.abs(frame.x[k] ?? 0), 0);
-  const certified = isCombination(normals, fit.x, frame.gradient, frame.terms) && isComplementary(held, fit.x, frame.x, objectiveTerms);
+  const certified = isCombination(normals, fit.x, frame.gradient, frame.terms) && isComplementary(held, fit.x, frame);
   return { certified, normals, weights: fit.x };
 }
 

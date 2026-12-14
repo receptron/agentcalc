@@ -288,6 +288,30 @@ describe("the feasibility and KKT checks hold a row of small figures to its own 
     assert.throws(() => checkStationary(problem, [1, 1], "x = [1, 1], objective −1 against −2"));
   });
 
+  it("reject that point beside a fixed variable whose large objective terms the row does not touch", () => {
+    const nearlyParallel = 2 ** -19;
+    const fixedAt = 32768;
+    const padded: QuadraticProgramSpec = {
+      q: [
+        [0, 0, 0],
+        [0, 0, 0],
+        [0, 0, 2],
+      ],
+      c: [0, -1, -fixedAt],
+      inequalities: { coefficients: [[1, 1 + nearlyParallel, 0]], rhs: [2 + 2 * nearlyParallel] },
+      equalities: { coefficients: [[1, 1, 0]], rhs: [2] },
+      bounds: [
+        { lower: 0, upper: Infinity },
+        { lower: 0, upper: Infinity },
+        { lower: fixedAt, upper: fixedAt },
+      ],
+    };
+    const answer = solveQuadraticProgram(padded);
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    checkStationary(padded, answer.x, "QUADPROG's answer");
+    assert.throws(() => checkStationary(padded, [1, 1, fixedAt], "x = [1, 1, 32768], objective −1 against −2 on the free part"));
+  });
+
   it("certify an optimum held by one row beside a redundant row with slack, without splitting the weight", () => {
     const redundant: QuadraticProgramSpec = {
       q: [[0]],
