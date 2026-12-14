@@ -259,8 +259,23 @@ function handlerContextOf(normalizedFuncName: string, func: FunctionDefinition, 
   };
 }
 
-/** A formula that is one call of a registered function (`SUM(A1:A3)`), answered; undefined when it is not one. */
-function simpleCallAnswer(formula: string, context: EvaluatorContext): FormulaValue | undefined {
+/** A registered function's call, ready for its handler: made by the caller, so the handler adds no frame to a recursion. */
+interface ReadyCall {
+  name: string;
+  func: FunctionDefinition;
+  args: string[];
+  handlerContext: FunctionContext;
+}
+
+/** A handler's answer as the call answers it: a table only from a function that may answer one. */
+function calledAnswer({ name, func }: ReadyCall, result: FormulaValue, context: EvaluatorContext): FormulaValue {
+  const answer = finiteAnswer(result);
+  if (func.spills !== true && !answersChosenArgument(name)) return scalarOf(answer);
+  return answerKeepingOneCell(answer, context.keepsOneCellTable === true && keepsOneCellAnswer(name));
+}
+
+/** A formula that is one call of a registered function (`SUM(A1:A3)`): answered, or its call made ready; undefined when it is not one. */
+function simpleCallStep(formula: string, context: EvaluatorContext): { answer: FormulaValue } | { ready: ReadyCall } | undefined {
   // Check if it's a SIMPLE function call (not a complex expression)
   // We need to ensure the formula is JUST a function, not "FUNC(...) + something"
   const [, funcName, argsStr] = formula.match(SIMPLE_CALL) ?? [];
@@ -275,23 +290,19 @@ function simpleCallAnswer(formula: string, context: EvaluatorContext): FormulaVa
       // Given an array where it takes one value, it answers element by element (`ABS(A1:A3)`).
       const lifted = liftedOperands(normalizedFuncName, formula);
       const withReferences = referencedOperands(formula, lifted, context);
-      if (withReferences !== formula) return evaluateKeepingBlanks(withReferences, context);
+      if (withReferences !== formula) return { answer: evaluateKeepingBlanks(withReferences, context) };
       const matchOverArray = normalizedFuncName === "MATCH" && lifted.length > 0 ? matchOverArrayCall(funcName, argsStr, formula, context) : null;
-      if (matchOverArray !== null) return evaluateKeepingBlanks(matchOverArray, context);
+      if (matchOverArray !== null) return { answer: evaluateKeepingBlanks(matchOverArray, context) };
       const liftedValue =
         lifted.length > 0
           ? evaluateCallOverArrays(formula, lifted, context, errorElementsFor(normalizedFuncName), blankAnswerFor(normalizedFuncName, context))
           : null;
-      if (liftedValue !== null) return liftedValue;
+      if (liftedValue !== null) return { answer: liftedValue };
 
       const args = checkedArguments(normalizedFuncName, func, argsStr, context);
       const readAhead: ReadAhead = new Map();
-      if (refusesLogicalAhead(normalizedFuncName, args, context, readAhead)) return VALUE_ERROR;
-
-      // Execute function with context. Only a function that says it may answer a table answers one.
-      const result = finiteAnswer(func.handler(args, handlerContextOf(normalizedFuncName, func, context, readAhead)));
-      if (func.spills !== true && !answersChosenArgument(normalizedFuncName)) return scalarOf(result);
-      return answerKeepingOneCell(result, context.keepsOneCellTable === true && keepsOneCellAnswer(normalizedFuncName));
+      if (refusesLogicalAhead(normalizedFuncName, args, context, readAhead)) return { answer: VALUE_ERROR };
+      return { ready: { name: normalizedFuncName, func, args, handlerContext: handlerContextOf(normalizedFuncName, func, context, readAhead) } };
     }
 
     // A balanced `NAME(...)` spanning the whole formula whose NAME is not a
@@ -419,39 +430,35 @@ function withCallsEvaluated(formula: string, context: EvaluatorContext): { answe
   return { expr };
 }
 
-/** The expression with its references read in, or a lone reference's value. */
-function withReferencesRead(formulaText: string, context: EvaluatorContext): { answer: FormulaValue } | { expr: string; blankSides: boolean[] | null } {
-  let expr = formulaText;
-  const decided = decidedRange(expr);
-  if (decided !== undefined) throw rangeFailure(expr, decided, context);
+/** A formula past its calls, ready for its references to be read: answered when it decides itself, else its text
+ *  with each bracketed part evaluated, the references in it, and the one reference it is, if it is nothing else. */
+function referencesFound(
+  formulaText: string,
+  context: EvaluatorContext,
+): { answer: FormulaValue } | { expr: string; cellRefs: ReturnType<typeof findCellRefs>; soleRef: string | null } {
+  const decided = decidedRange(formulaText);
+  if (decided !== undefined) throw rangeFailure(formulaText, decided, context);
 
   // An error written among the operands is the answer, as an errored call's is.
-  const writtenError = firstWrittenErrorAt(expr);
-  if (writtenError !== undefined) throw failureAt(expr, writtenError.at, propagatedError(writtenError.code), context);
+  const writtenError = firstWrittenErrorAt(formulaText);
+  if (writtenError !== undefined) throw failureAt(formulaText, writtenError.at, propagatedError(writtenError.code), context);
 
   // A bracketed part is a value of its own, as a call is: `("a"="b")&"x"` joins the comparison's
   // answer, where the whole formula used to come back as its text.
-  expr = withGroupsEvaluated(expr, context);
+  const expr = withGroupsEvaluated(formulaText, context);
 
-  // Then replace cell references with their values. Detection skips quoted
-  // string literals so a `"A1"` constant is not read as a reference.
-  const cellRefs = findCellRefs(expr);
+  // Detection skips quoted string literals so a `"A1"` constant is not read as a reference.
+  // A formula that is nothing but one reference (surrounding whitespace and brackets included) is read
+  // as that cell's value: rendered into an expression, a text's escapes would survive into the result.
+  return { expr, cellRefs: findCellRefs(expr), soleRef: loneReference(expr) };
+}
 
-  // A formula that is nothing but one reference returns that cell's value
-  // directly. Rendering it into an expression first would mean escaping the
-  // text, and the escapes would survive into the result — `=A1` on a cell
-  // holding `say "hi"` would come back `say \"hi\"`. Surrounding whitespace
-  // (`= A1`, `=A1 `) is part of "nothing but one reference", so compare the
-  // span against the trimmed expression rather than the raw one.
-  // Brackets that wrap all of it change nothing: `=(A1)` is A1's value too.
-  const soleRef = loneReference(expr);
-  if (soleRef !== null) return { answer: context.getCellValue(soleRef) };
-
-  const expressionWithRefs = expr;
-  const blankSides = blankComparisonSides(expressionWithRefs, context);
+/** The reader that writes each reference's value into `expr`, noting the errors it meets, and the blank sides of a comparison. */
+function referenceReading(expr: string, context: EvaluatorContext) {
+  const blankSides = blankComparisonSides(expr, context);
   const erroredRefs: { start: number; code: SpreadsheetErrorCode }[] = [];
-  expr = substituteCellRefs(expr, cellRefs, (ref, start) => {
-    if (standsAloneInConcat(expressionWithRefs, start, start + ref.length) && context.isCellEmpty?.(ref)) return '""';
+  const read = (ref: string, start: number): string => {
+    if (standsAloneInConcat(expr, start, start + ref.length) && context.isCellEmpty?.(ref)) return '""';
     const value = context.getCellValue(ref);
     // A referenced cell holding an error poisons the whole expression:
     // rendering it would produce `"#DIV/0!"+1` garbage, so propagate the error
@@ -461,11 +468,15 @@ function withReferencesRead(formulaText: string, context: EvaluatorContext): { a
     const code = cellErrorCode(value, isTypedCell(ref, context));
     if (code !== null) erroredRefs.unshift({ start, code });
     return renderOperand(value);
-  });
+  };
+  return { expr, blankSides, erroredRefs, read };
+}
+
+/** The expression with its references read: the first errored reference is the answer, else blank elements read as 0. */
+function readExpression(substituted: string, { expr, erroredRefs }: ReturnType<typeof referenceReading>, context: EvaluatorContext): string {
   const [firstErroredRef] = erroredRefs;
-  if (firstErroredRef) throw failureAt(expressionWithRefs, firstErroredRef.start, propagatedError(firstErroredRef.code), context);
-  expr = blankElementCallsAsZero(expr);
-  return { expr, blankSides };
+  if (firstErroredRef) throw failureAt(expr, firstErroredRef.start, propagatedError(firstErroredRef.code), context);
+  return blankElementCallsAsZero(substituted);
 }
 
 /** An expression of values (its calls and references read in) answered as Excel's arithmetic, comparison and join do. */
@@ -514,6 +525,15 @@ function arithmeticAnswer(text: string, blankSides: boolean[] | null, context: E
   return leftoverAnswer(expr);
 }
 
+/** A formula answered by how it is written alone, reading nothing: a union, a lone string literal or a lone error. */
+function writtenAnswer(trimmed: string): FormulaValue | undefined {
+  // A union of references (`(A1,B1)`) has no value of its own: only a function that reads its areas can use it.
+  if (isUnion(trimmed)) return VALUE_ERROR;
+  if (isLoneLiteral(trimmed)) return literalText(trimmed);
+  const loneError = loneWrittenError(trimmed);
+  return loneError === undefined ? undefined : spreadsheetError(loneError);
+}
+
 /** `evaluateKeepingBlanks` past the defined names, which are written in. */
 function evaluateNamed(writtenFormula: string, context: EvaluatorContext): FormulaValue {
   // A LAMBDA called where it is written (`LAMBDA(x, x*2)(3)`) is its body over the arguments.
@@ -529,12 +549,8 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   // A formula that is one string literal is its text. Only one: `"a"="b"` also
   // starts and ends with a quote, and is a comparison.
   const trimmed = formula.trim();
-  // A union of references (`(A1,B1)`) has no value of its own: only a function that reads its areas can use it.
-  if (isUnion(trimmed)) return VALUE_ERROR;
-  if (isLoneLiteral(trimmed)) return literalText(trimmed);
-
-  const loneError = loneWrittenError(trimmed);
-  if (loneError !== undefined) return spreadsheetError(loneError);
+  const written = writtenAnswer(trimmed);
+  if (written !== undefined) return written;
   // A range decided by a value or an error is that answer, whichever reader the formula would go on to.
   const decidedAtStart = decidedRange(formula);
   if (decidedAtStart !== undefined) throw rangeFailure(formula, decidedAtStart, context);
@@ -549,8 +565,13 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
   const bracketedCall = callInBrackets(trimmed);
   if (bracketedCall !== null) return evaluateKeepingBlanks(bracketedCall, context);
 
-  const simpleCall = simpleCallAnswer(formula, context);
-  if (simpleCall !== undefined) return simpleCall;
+  const simpleCall = simpleCallStep(formula, context);
+  if (simpleCall !== undefined) {
+    if ("answer" in simpleCall) return simpleCall.answer;
+    // The handler is called here, not in a helper: a formula chain recurses through this frame.
+    const { ready } = simpleCall;
+    return calledAnswer(ready, ready.func.handler(ready.args, ready.handlerContext), context);
+  }
 
   // An expression over arrays (`A1:A3*2`, `{1,2}&"x"`) answers a table, element by element.
   // A range waiting on a call's answer is no array: the calls are evaluated in turn below and the range then decided.
@@ -563,7 +584,11 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
   const calls = withCallsEvaluated(formula, context);
   if ("answer" in calls) return calls.answer;
-  const read = withReferencesRead(calls.expr, context);
-  if ("answer" in read) return read.answer;
-  return arithmeticAnswer(read.expr, read.blankSides, context);
+  const found = referencesFound(calls.expr, context);
+  if ("answer" in found) return found.answer;
+  // The cells are read here, not in a helper: a formula chain recurses through these reads.
+  if (found.soleRef !== null) return context.getCellValue(found.soleRef);
+  const reading = referenceReading(found.expr, context);
+  const substituted = substituteCellRefs(found.expr, found.cellRefs, reading.read);
+  return arithmeticAnswer(readExpression(substituted, reading, context), reading.blankSides, context);
 }

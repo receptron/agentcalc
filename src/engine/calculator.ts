@@ -245,43 +245,47 @@ function readText(data: RawReading["data"], text: string, position?: CellPositio
   return isCodeText(text) ? text : (parseNumericString(text) ?? text);
 }
 
-// Helper to extract raw value from cell with recursive formula evaluation
-function rawValueOf(reading: RawReading, cell: any, position?: CellPosition): CellValue {
-  if (reading.trace.recording && position) noteReadAt(reading, position.row, position.col);
-  // A formula already calculated holds its answer, which reads as it was answered: its "" stays
-  // "" and its text "1,200" stays text, as they read before it was calculated.
-  if (position && isCalculatedFormula(reading, position)) return cell;
+/** The reader of a cell's raw value, evaluating a formula it meets: the reader itself, so a read nested in a
+ *  formula chain costs one stack frame, as it did inline. */
+function rawValueReader(reading: RawReading): (cell: any, position?: CellPosition) => CellValue {
+  const read = (cell: any, position?: CellPosition): CellValue => {
+    if (reading.trace.recording && position) noteReadAt(reading, position.row, position.col);
+    // A formula already calculated holds its answer, which reads as it was answered: its "" stays
+    // "" and its text "1,200" stays text, as they read before it was calculated.
+    if (position && isCalculatedFormula(reading, position)) return cell;
 
-  // Handle null/undefined cells - treat as 0
-  if (cell === null || cell === undefined) return 0;
+    // Handle null/undefined cells - treat as 0
+    if (cell === null || cell === undefined) return 0;
 
-  // An already-calculated cell can hold a formula error; it stays an error.
-  if (isSpreadsheetErrorValue(cell)) return cell;
+    // An already-calculated cell can hold a formula error; it stays an error.
+    if (isSpreadsheetErrorValue(cell)) return cell;
 
-  if (typeof cell === "number") return cell;
+    if (typeof cell === "number") return cell;
 
-  // Text that is a number as typed ("1,200", "25%", "$1,000") reads as that number; any other text
-  // stays text — "2023-01" is not 2023, "Tokyo, Japan" is not 0, and a code ("007", a 20-digit ID)
-  // is not the number it spells. An empty string is 0; a text of spaces is text.
-  if (typeof cell === "string") return readText(reading.data, cell, position);
+    // Text that is a number as typed ("1,200", "25%", "$1,000") reads as that number; any other text
+    // stays text — "2023-01" is not 2023, "Tokyo, Japan" is not 0, and a code ("007", a 20-digit ID)
+    // is not the number it spells. An empty string is 0; a text of spaces is text.
+    if (typeof cell === "string") return readText(reading.data, cell, position);
 
-  // Handle new cell format {v, f}; a cell without `v` holds nothing.
-  if (isObj(cell)) {
-    const value = "v" in cell ? cell.v : undefined;
-    // If value is a string starting with "=", it's a formula
-    if (typeof value === "string" && value.startsWith("=")) {
-      // Only evaluatable when we know the cell's position (for recursion +
-      // circular tracking); otherwise treat as 0.
-      return position ? reading.resolveFormulaCell(value, position) : 0;
+    // Handle new cell format {v, f}; a cell without `v` holds nothing.
+    if (isObj(cell)) {
+      const value = "v" in cell ? cell.v : undefined;
+      // If value is a string starting with "=", it's a formula
+      if (typeof value === "string" && value.startsWith("=")) {
+        // Only evaluatable when we know the cell's position (for recursion +
+        // circular tracking); otherwise treat as 0.
+        return position ? reading.resolveFormulaCell(value, position) : 0;
+      }
+      // The walk copies a plain `v` into the grid as it is, so it is read by the same rules here: a
+      // cell the formula reaches before the walk does reads as it will after ("5%" as 0.05, null as 0).
+      return read(value, position);
     }
-    // The walk copies a plain `v` into the grid as it is, so it is read by the same rules here: a
-    // cell the formula reaches before the walk does reads as it will after ("5%" as 0.05, null as 0).
-    return rawValueOf(reading, value, position);
-  }
 
-  // Try to parse cell as number, but preserve strings
-  const num = parseFloat(cell);
-  return isNaN(num) ? cell : num;
+    // Try to parse cell as number, but preserve strings
+    const num = parseFloat(cell);
+    return isNaN(num) ? cell : num;
+  };
+  return read;
 }
 
 /** In an iterated calculation, a loop cell a formula reads before its turn in the pass, or one that
@@ -332,7 +336,7 @@ function preparedSheet(sheet: SheetData, allSheets: SheetData[] | undefined, pre
   const nameScope = sheetNameScope(processedAllSheets ?? [sheet], sheetName);
   /** A formula's body with the defined names it uses written in, before Excel's reading of it. */
   const withNames = (body: string): string => (nameScope === null ? body : withDefinedNames(body, nameScope));
-  return { data, processedAllSheets, sheetNames, sheetNamed, withTables, nameScope, withNames };
+  return { data, processedAllSheets, sheetName, sheetNames, sheetNamed, withTables, nameScope, withNames };
 }
 
 /** Open `sheet` in `opened`: everything a cell of it needs to be calculated, nothing calculated yet.
@@ -348,8 +352,7 @@ function openSheet(
   const preferDDMMYYYY = options.preferDDMMYYYY ?? false;
   const monthFirstDates = options.monthFirstDates ?? false;
   const skipFormatting = options.skipFormatting ?? false;
-  const sheetName = sheet.name;
-  const { data, processedAllSheets, sheetNames, sheetNamed, withTables, nameScope, withNames } = preparedSheet(sheet, allSheets, preferDDMMYYYY);
+  const { data, processedAllSheets, sheetName, sheetNames, sheetNamed, withTables, nameScope, withNames } = preparedSheet(sheet, allSheets, preferDDMMYYYY);
   const errors: CalculationError[] = [];
   const formulas: FormulaInfo[] = [];
 
@@ -510,9 +513,12 @@ function openSheet(
     evaluated,
     spilledCells,
     traceKeyOf,
-    resolveFormulaCell: (formulaText, position) => resolveFormulaCell(formulaText, position),
+    // A getter, not a forwarding function: the read calls resolveFormulaCell itself, with no frame between.
+    get resolveFormulaCell() {
+      return resolveFormulaCell;
+    },
   };
-  const getRawValue = (cell: Parameters<typeof rawValueOf>[1], position?: CellPosition): CellValue => rawValueOf(rawReading, cell, position);
+  const getRawValue = rawValueReader(rawReading);
 
   // Resolve a possibly cross-sheet reference to the grid it reads from. Another sheet is opened in
   // the same calculation (once) and read cell by cell; null means the named sheet does not exist — the

@@ -24,3 +24,13 @@ mismatches, so it does exercise the moved code.
 
 `openSheet` shares one sheet session among many closures; splitting it safely needs that session made an object
 first. Logged as deferred in the ever-better log.
+
+## Recursion depth
+
+A formula chain (`=A2+1` down a column, or `=SUM(A2:A2)`) recurses through `evaluateNamed`, the raw-value reader and
+`resolveFormulaCell` once per cell, so every frame a split adds on that path shortens the longest chain the engine can
+calculate before the stack runs out. Review found the first split added such frames (a forwarding arrow, a wrapper around
+the raw-value reader, and helpers around the handler call and the cell reads). They are gone: the handler call and the
+cell reads stay in `evaluateNamed`, the reader is returned by its factory, and `resolveFormulaCell` is reached through a
+getter. To check, register a function that records `new Error().stack`, put it at the end of chains three and four
+levels deep, and compare the frames one level adds against `main`.
