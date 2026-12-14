@@ -6,7 +6,7 @@
  * singular values all lie above numpy lstsq's cut-off, max(m, n)·ε of the largest, and otherwise by its SVD with that
  * cut-off; a wide A goes to the SVD directly. Where A is rank deficient the x is the minimum-norm one in the shifted
  * columns' units, one minimiser of several. Refinement on the exact residual, while it lowers the residual, then
- * recovers what rounding of the reflectors or of y lost: for a tall A of full rank through the seminormal equations
+ * recovers what rounding of the reflectors or of y lost, first through the seminormal equations
  * with Aᵀ·r worked exactly, since a reflector's floating-point sum can drop many small terms beside large ones. Pure.
  */
 
@@ -71,45 +71,45 @@ function scaledSolution(a: Matrix, y: readonly number[], rcond: number): number[
   return fullRank(r, rcond) ? backSubstituted(r, qty) : minimumNormSolution(r, qty, rcond);
 }
 
-/** A tall A's columns shifted into [1, 2), its R, and whether R lies above the rank cut-off. */
+/** A's columns shifted into [1, 2), its R, and whether R is square and lies above the rank cut-off. */
 interface SeminormalFactor {
   shiftedA: Matrix;
   r: Matrix;
   fullRank: boolean;
 }
 
-/** A, how its columns are shifted, and the rank cut-off: what every solve of one system shares. For a tall A, also
- *  its factor for refinement through the seminormal equations. */
+/** A, how its columns are shifted, and the rank cut-off: what every solve of one system shares, with
+ *  the factor for refinement through the seminormal equations. */
 interface ShiftedSystem {
   a: Matrix;
   columnShifts: number[];
   rcond: number;
-  seminormal?: SeminormalFactor;
+  seminormal: SeminormalFactor;
 }
 
-/** A's columns shifted into [1, 2) and its R, when A is tall; undefined for a wide A. */
-function seminormalFactor(a: Matrix, columnShifts: readonly number[], rcond: number): SeminormalFactor | undefined {
-  if (a.length < (a[0]?.length ?? 0)) return undefined;
+/** A's columns shifted into [1, 2) and its R: square for a tall A, trapezoidal for a wide one, which is never of full
+ *  column rank and so always takes the SVD step. */
+function seminormalFactor(a: Matrix, columnShifts: readonly number[], rcond: number): SeminormalFactor {
   const shiftedA = a.map((row) => row.map((value, column) => timesPowerOfTwo(value, -(columnShifts[column] ?? 0))));
   const { r } = qrReduction(shiftedA, []);
-  return { shiftedA, r, fullRank: fullRank(r, rcond) };
+  const wide = a.length < (a[0]?.length ?? 0);
+  return { shiftedA, r, fullRank: !wide && fullRank(r, rcond) };
 }
 
 /** d = R⁺·z for the minimum-norm z with Rᵀ·z = g, which is A⁺·r when g = Aᵀ·r and A = Q·R: by substitution when R is
  *  of full rank, else by its SVD with the rank cut-off, so a dropped direction stays dropped. */
 function seminormalStep({ r, fullRank: isFullRank }: SeminormalFactor, gradient: number[], rcond: number): number[] | undefined {
   if (isFullRank) return backSubstituted(r, forwardSubstituted(r, gradient));
-  const z = minimumNormSolution(transpose(r), gradient, rcond);
+  const z = scaledSolution(transpose(r), gradient, rcond);
   if (!Array.isArray(z)) return undefined;
-  const d = minimumNormSolution(r, z, rcond);
+  const d = scaledSolution(r, z, rcond);
   return Array.isArray(d) ? d : undefined;
 }
 
 /** The correction for a residual from Rᵀ·R·d = Aᵀ·residual, Aᵀ·residual worked exactly (Björck's corrected seminormal
  *  equations). Q·ᵀ applied to the residual sums each reflector's projection in floating point, which can lose many
- *  small terms beside a large one; the exact Aᵀ·residual cannot. Undefined for a wide A. */
+ *  small terms beside a large one; the exact Aᵀ·residual cannot. Undefined when the solve fails. */
 function seminormalCorrection({ seminormal, columnShifts, rcond }: ShiftedSystem, residual: readonly number[]): number[] | undefined {
-  if (seminormal === undefined) return undefined;
   const { shiftedA } = seminormal;
   const shift = targetShift(residual);
   const target = residual.map((value) => timesPowerOfTwo(value, -shift));

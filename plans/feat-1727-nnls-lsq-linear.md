@@ -35,7 +35,8 @@ LSQ.LINEAR first, then QUADPROG, then SLSQP constraints in MINIMIZE. This PR is 
       held variables in, since the target it passes, b − A·x_held, is itself rounded. For a tall A of full rank each
       step first solves Rᵀ·R·d = Aᵀ·r with Aᵀ·r worked exactly (Björck's corrected seminormal equations): applying the
       reflectors to r sums in floating point and can drop many small terms beside two large ones that cancel. Where R
-      is rank deficient the step is d = R⁺·z for the minimum-norm z with Rᵀ·z = Aᵀ·r, both by SVD with the cut-off.
+      is rank deficient, and for a wide A whose R is trapezoidal, the step is d = R⁺·z for the minimum-norm z with
+      Rᵀ·z = Aᵀ·r, both through the same shape-aware solve with the cut-off.
   - When that solution lies in the box, take it as it is; otherwise step to the nearest bound and fix each variable
     that meets it exactly on it. Neither a share that rounds to 1 nor x + (z − x) can be trusted to land on z.
   - Stop when no bound's gradient points in, past a bound on its rounding error, ε·Σᵢ |aᵢⱼ·rᵢ| (the

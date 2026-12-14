@@ -458,6 +458,22 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     assert.ok(Math.abs((fit.x[0] ?? 0) - 1) < backwardErrorAllowance && fit.x[1] === 0, JSON.stringify(fit.x));
   });
 
+  it("meets the optimum on a wide, rank-deficient system whose rows cancel almost exactly", () => {
+    const width = 16_384;
+    const row = Array.from({ length: width }, () => 1);
+    const fit = boundedLeastSquares(
+      [row, row],
+      [8_796_093_022_209, -8_796_093_022_207],
+      row.map(() => 0),
+      row.map(() => Infinity),
+    );
+    assert.ok(!isSpreadsheetErrorValue(fit));
+    // Any x ≥ 0 summing to 1 is optimal; scipy 1.18.1 nnls sums to 1.0000447.
+    const total = fit.x.reduce((sum, value) => sum + value, 0);
+    const sumTolerance = 1e-4;
+    assert.ok(Math.abs(total - 1) < sumTolerance, String(total));
+  });
+
   it("answers #NUM!, not an unfinished x, on an input built as a worst case for the search", () => {
     // The system above with its columns in units of 32^k: scipy's bvls stops unconverged on it.
     const d = [1, 2, 2, 8, 8, 32, 32, 128, 128, 512, 512];
