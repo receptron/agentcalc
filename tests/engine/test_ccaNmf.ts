@@ -302,6 +302,27 @@ describe("CCA with no covariance at all", () => {
     ];
     assert.equal(firstCell('=CCA(S!A1:B6, S!C1:E6, 1, "correlations")', sheet), 1);
   });
+});
+
+describe("CCA's pair as scikit-learn's NIPALS reaches it", () => {
+  it("stays in the pair its start lies in, and leaves out a direction below the pseudo-inverse's cut, as scikit-learn", () => {
+    const invariant = [
+      [-1, 0, -1, 0],
+      [1, 0, 1, 0],
+      [0, -1, 0, -1],
+      [0, 1, 0, 1],
+      [0, 0, -1, 0],
+      [0, 0, 1, 0],
+    ];
+    const belowCut = [
+      [1, 1, 1],
+      [-1, -1, -1],
+      [1e-11, -1e-11, 1],
+      [-1e-11, 1e-11, -1],
+    ];
+    const correlations = [firstCell('=CCA(S!A1:B6, S!C1:D6, 1, "correlations")', invariant), firstCell('=CCA(S!A1:B4, S!C1:C4, 1, "correlations")', belowCut)];
+    expectClose([correlations], [[Math.SQRT1_2, Math.SQRT1_2]], REFERENCE_TOLERANCE, "correlations");
+  });
 
   it("answers a negatively associated pair's canonical correlation as 1", () => {
     assert.equal(firstCell('=CCA({1;2;3}, {3;2;1}, 1, "correlations")', []), 1);
