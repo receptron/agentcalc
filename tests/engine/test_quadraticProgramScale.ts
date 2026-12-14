@@ -113,6 +113,10 @@ describe("QUADPROG where rounding meets degeneracy", () => {
     assertClose("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,0,0},,,{1,1,2;0,1,1},{1;0},{0,1})", [1, 0, 0, 0.5]);
   });
 
+  it("zero an inequality the correction carries x past", () => {
+    assertClose("=QUADPROG({0,0,0;0,0,0;0,0,0},{1,1,1},{0,0,3;-3,0,0;0,2,0},{3;-3E10;2},{0,-2,-3},-5)", [1e10, 1, 1, 1e10 + 2]);
+  });
+
   it("let an inequality phase 1 left at equality go slack in the correction", () => {
     assertClose("=QUADPROG({0,0;0,0},{0,-1},{0,-1},0,{1,0;0,1},{1E17;1})", [1e17, 1, -1]);
   });
