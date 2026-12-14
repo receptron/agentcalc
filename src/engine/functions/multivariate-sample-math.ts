@@ -27,11 +27,24 @@ export interface DefiniteMatrix {
 export const translated = (rows: readonly (readonly number[])[], origin: readonly number[]): number[][] =>
   rows.map((row) => row.map((value, col) => value - (origin[col] ?? 0)));
 
+/** Σ values with Neumaier's compensation, so that the order of the terms does not round the total. */
+export function compensatedSum(values: readonly number[]): number {
+  const { sum, carry } = values.reduce(
+    (state, value) => {
+      const total = state.sum + value;
+      const lost = Math.abs(state.sum) >= Math.abs(value) ? state.sum - total + value : value - total + state.sum;
+      return { sum: total, carry: state.carry + lost };
+    },
+    { sum: 0, carry: 0 },
+  );
+  return sum + carry;
+}
+
 /** Each column's mean, accumulated as offsets from the first row so that a constant column's mean is
  *  exactly its value (summing 0.1 three times and dividing does not give 0.1). */
 export function columnMeans(rows: readonly (readonly number[])[]): number[] {
   const [first = []] = rows;
-  return first.map((origin, col) => origin + rows.reduce((total, row) => total + ((row[col] ?? 0) - origin), 0) / rows.length);
+  return first.map((origin, col) => origin + compensatedSum(rows.map((row) => (row[col] ?? 0) - origin)) / rows.length);
 }
 
 /** The power of two at or below the largest magnitude among `values` (1 when all are 0): dividing by it is
@@ -56,7 +69,7 @@ export function sampleCovariance(rows: readonly (readonly number[])[]): Matrix {
   const offsets = translated(rows, rows[0] ?? []);
   const means = columnMeans(offsets);
   const centred = translated(offsets, means);
-  return means.map((_mean, i) => means.map((_other, j) => centred.reduce((total, row) => total + (row[i] ?? 0) * (row[j] ?? 0), 0) / (rows.length - 1)));
+  return means.map((_mean, i) => means.map((_other, j) => compensatedSum(centred.map((row) => (row[i] ?? 0) * (row[j] ?? 0))) / (rows.length - 1)));
 }
 
 /** z with L·z = x, L lower triangular. */

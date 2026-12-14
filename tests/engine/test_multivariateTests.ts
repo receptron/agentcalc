@@ -13,7 +13,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { normalDensity } from "../../src/engine/functions/distribution-math.ts";
 import { normalDensities, studentDensities } from "../../src/engine/functions/multivariate-density-math.ts";
-import { powerOfTwoScale } from "../../src/engine/functions/multivariate-sample-math.ts";
+import { compensatedSum, powerOfTwoScale } from "../../src/engine/functions/multivariate-sample-math.ts";
 import {
   boxM,
   helmertContrasts,
@@ -240,6 +240,9 @@ describe("the multivariate functions where samples differ wildly in size or scal
 /** Enough draws that both of RANDBETWEEN(1, 2)'s answers turn up. */
 const VOLATILE_TRIALS = 30;
 
+/** Enough rows, and a step small enough beside 1, that adding in order rounds each square. */
+const [PERMUTED_PAIRS, NARROW_STEP] = [65_536, 0.00003213];
+
 /** Equal covariances give M = 0; summing many groups' log determinants leaves rounding of this order. */
 const ROUNDING_CHISQ = 1e-4;
 
@@ -290,6 +293,31 @@ describe("arguments read once", () => {
     const answers = [1, 2].map((rows) => JSON.stringify(spilledBeside(`=HOTELLING.TEST(A1:A6,SEQUENCE(${rows}))`, SHEET)));
     const trials = Array.from({ length: VOLATILE_TRIALS }, () => JSON.stringify(spilledBeside("=HOTELLING.TEST(A1:A6,SEQUENCE(RANDBETWEEN(1,2)))", SHEET)));
     trials.forEach((answer) => assert.ok(answers.includes(answer), answer));
+  });
+});
+
+describe("sums that the order of the rows does not round", () => {
+  it("adds with compensation", () => {
+    assert.equal(compensatedSum([1e16, 1, -1e16]), 1);
+    assert.equal(compensatedSum([]), 0);
+  });
+  it("gives Box's M near 0 for one sample in two row orders", () => {
+    const pairs = (rows: number[][]): number[][] => Array.from({ length: PERMUTED_PAIRS }, () => rows).flat();
+    const [wide, narrow] = [
+      pairs([
+        [1, 1],
+        [-1, -1],
+      ]),
+      pairs([
+        [0, NARROW_STEP],
+        [0, -NARROW_STEP],
+      ]),
+    ];
+    const box = boxM([
+      [[0, 0], ...wide, ...narrow],
+      [[0, 0], ...narrow, ...wide],
+    ]);
+    assert.ok(!isSpreadsheetErrorValue(box) && box.chisq < ROUNDING_CHISQ, String(isSpreadsheetErrorValue(box) ? box.code : box.chisq));
   });
 });
 
