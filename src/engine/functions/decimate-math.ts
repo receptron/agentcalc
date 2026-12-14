@@ -32,15 +32,15 @@ function iirDecimated(x: readonly number[], q: number, order: number, zeroPhase:
 function firDecimated(x: readonly number[], q: number, order: number, zeroPhase: boolean): number[] | SpreadsheetError {
   const taps = firwin(order + 1, [1 / q], "hamming", true);
   if (isSpreadsheetErrorValue(taps)) return taps;
-  if (zeroPhase) return resampledThrough(x, 1, q, taps, Math.floor((taps.length - 1) / 2));
-  return upfirdnSamples(taps, x, 1, q, 0, Math.ceil(x.length / q));
+  if (zeroPhase) return resampledThrough(x, 1, q, taps, Math.floor((taps.length - 1) / 2), x.length);
+  return upfirdnSamples(taps, x, { up: 1, down: q }, 0, Math.ceil(x.length / q));
 }
 
-/** DECIMATE: #NUM! for a q or n that is not a whole number of at least 1, or a filter scipy cannot design;
+/** DECIMATE: #NUM! for a q that is not a whole number of at least 1, an n not a whole number of at least 0, or a filter scipy cannot design;
  *  #N/A for a zero-phase IIR run on a series no longer than its padding, as scipy refuses it. */
 export function decimated(x: readonly number[], q: number, order: number | undefined, filter: DecimateFilter, zeroPhase: boolean): number[] | SpreadsheetError {
   if (!Number.isInteger(q) || q < 1) return NUM_ERROR;
-  if (order !== undefined && (!Number.isInteger(order) || order < 1)) return NUM_ERROR;
+  if (order !== undefined && (!Number.isInteger(order) || order < 0)) return NUM_ERROR;
   if (filter === "iir") return iirDecimated(x, q, order ?? IIR_ORDER, zeroPhase);
   return firDecimated(x, q, order ?? 2 * FIR_HALF_LENGTH_PER_Q * q, zeroPhase);
 }

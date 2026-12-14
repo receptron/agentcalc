@@ -3,7 +3,6 @@
  * filtered and downsampled, with the filter's delay taken off so the output lines up with the input.
  */
 
-import { MAX_TABLE_ROWS } from "../cellArray";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { firwin } from "./fir-design-math";
 import { greatestCommonDivisor } from "./integer-math";
@@ -18,15 +17,26 @@ const isPositiveWhole = (value: number): boolean => Number.isInteger(value) && v
 /** resample_poly's output length: ⌈n·up/down⌉. */
 const outputLength = (inputs: number, up: number, down: number): number => Math.floor((inputs * up + down - 1) / down);
 
-/** The series resampled by up/down (already in lowest terms) through `taps`, whose centre is at `halfLength`. */
-export function resampledThrough(x: readonly number[], up: number, down: number, taps: readonly number[], halfLength: number): number[] | SpreadsheetError {
+/** The series resampled by up/down (already in lowest terms) through `taps`, whose centre is at `halfLength`:
+ *  #NUM! for more than `limit` values, before any filtering. */
+export function resampledThrough(
+  x: readonly number[],
+  up: number,
+  down: number,
+  taps: readonly number[],
+  halfLength: number,
+  limit: number,
+): number[] | SpreadsheetError {
   if (up === 1 && down === 1) return [...x];
   const length = outputLength(x.length, up, down);
-  if (length > MAX_TABLE_ROWS) return NUM_ERROR;
+  if (length > limit) return NUM_ERROR;
   const prePad = down - (halfLength % down);
-  const padded = [...Array.from({ length: prePad }, () => 0), ...taps.map((tap) => tap * up)];
-  return upfirdnSamples(padded, x, up, down, Math.floor((halfLength + prePad) / down), length);
+  const scaled = taps.map((tap) => tap * up);
+  return upfirdnSamples(scaled, x, { up, down }, Math.floor((halfLength + prePad) / down), length, prePad);
 }
+
+/** up/down is 1/1 in lowest terms: scipy hands the series back before it reads the window. */
+export const isIdentityRate = (up: number, down: number): boolean => isPositiveWhole(up) && up === down;
 
 /** up/down in lowest terms, or #NUM! unless both are whole numbers of at least 1. */
 function lowestTerms(up: number, down: number): [number, number] | SpreadsheetError {
@@ -36,7 +46,7 @@ function lowestTerms(up: number, down: number): [number, number] | SpreadsheetEr
 }
 
 /** RESAMPLE.POLY: the filter is firwin(2·10·max(up, down) + 1, 1/max(up, down), window), as scipy designs it. */
-export function resamplePoly(x: readonly number[], upAsked: number, downAsked: number, window: WindowChoice): number[] | SpreadsheetError {
+export function resamplePoly(x: readonly number[], upAsked: number, downAsked: number, window: WindowChoice, limit: number): number[] | SpreadsheetError {
   const terms = lowestTerms(upAsked, downAsked);
   if (isSpreadsheetErrorValue(terms)) return terms;
   const [up, down] = terms;
@@ -44,5 +54,5 @@ export function resamplePoly(x: readonly number[], upAsked: number, downAsked: n
   const rate = Math.max(up, down);
   const halfLength = HALF_LENGTH_PER_RATE * rate;
   const taps = firwin(2 * halfLength + 1, [1 / rate], window, true);
-  return isSpreadsheetErrorValue(taps) ? taps : resampledThrough(x, up, down, taps, halfLength);
+  return isSpreadsheetErrorValue(taps) ? taps : resampledThrough(x, up, down, taps, halfLength, limit);
 }

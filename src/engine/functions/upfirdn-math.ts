@@ -3,9 +3,21 @@
  * (up − 1 zeros after each value), filtered by the taps, and every `down`-th sample of that kept.
  */
 
-/** Output sample `k`: Σ taps[k·down − i·up] · x[i], over the i where that tap exists, oldest value first as scipy adds. */
-export function upfirdnAt(taps: readonly number[], x: readonly number[], up: number, down: number, k: number): number {
-  const position = k * down;
+import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+
+/** Multiply-adds past this would hang the sheet: an explicit FIR order can ask for taps without bound. */
+export const MAX_UPFIRDN_PRODUCTS = 100_000_000;
+
+/** Upsample by `up`, keep every `down`-th sample. */
+export interface RateChange {
+  up: number;
+  down: number;
+}
+
+/** Output sample `k` of the taps behind `delay` zeros (never built): Σ taps[k·down − delay − i·up] · x[i], over
+ *  the i where that tap exists, oldest value first as scipy adds. */
+export function upfirdnAt(taps: readonly number[], x: readonly number[], { up, down }: RateChange, k: number, delay = 0): number {
+  const position = k * down - delay;
   const first = Math.max(0, Math.ceil((position - taps.length + 1) / up));
   const last = Math.min(x.length - 1, Math.floor(position / up));
   return Array.from({ length: Math.max(0, last - first + 1) }, (_, offset) => first + offset).reduce(
@@ -14,6 +26,16 @@ export function upfirdnAt(taps: readonly number[], x: readonly number[], up: num
   );
 }
 
-/** The first `count` samples of upfirdn(taps, x, up, down) from sample `start` on. */
-export const upfirdnSamples = (taps: readonly number[], x: readonly number[], up: number, down: number, start: number, count: number): number[] =>
-  Array.from({ length: count }, (_, k) => upfirdnAt(taps, x, up, down, start + k));
+/** `count` samples of upfirdn(taps, x, up, down) from sample `start` on; #NUM! past MAX_UPFIRDN_PRODUCTS, each
+ *  sample taking at most ⌈taps/up⌉ of them. */
+export function upfirdnSamples(
+  taps: readonly number[],
+  x: readonly number[],
+  rate: RateChange,
+  start: number,
+  count: number,
+  delay = 0,
+): number[] | SpreadsheetError {
+  if (count * Math.ceil(taps.length / rate.up) > MAX_UPFIRDN_PRODUCTS) return NUM_ERROR;
+  return Array.from({ length: count }, (_, k) => upfirdnAt(taps, x, rate, start + k, delay));
+}

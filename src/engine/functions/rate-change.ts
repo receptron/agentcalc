@@ -4,11 +4,12 @@
  * and upfirdn-math.ts.
  */
 
+import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "../cellArray";
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { DECIMATE_FILTERS, decimated } from "./decimate-math";
-import { resamplePoly } from "./polyphase-resample-math";
+import { isIdentityRate, resamplePoly } from "./polyphase-resample-math";
 import { allRead, booleanArg, isLeftOut, numberArg, type Read } from "./table-args";
 import { alongSeries, seriesArg, type Series } from "./time-series";
 import { windowArg } from "./window-arg";
@@ -23,10 +24,12 @@ const resamplePolyHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(series)) return series;
   const rates = allRead([numberArg(args, context, 1), numberArg(args, context, 2)]);
   if (isSpreadsheetErrorValue(rates)) return rates;
+  const [up = 1, down = 1] = rates;
+  if (isIdentityRate(up, down)) return alongSeries(series, series.values);
   const window = windowArg(args, context, 3, { kaiser: DEFAULT_KAISER_BETA });
   if (isSpreadsheetErrorValue(window)) return window;
-  const [up = 1, down = 1] = rates;
-  return spilled(series, resamplePoly(series.values, up, down, window));
+  const limit = series.isRow ? MAX_TABLE_COLUMNS : MAX_TABLE_ROWS;
+  return spilled(series, resamplePoly(series.values, up, down, window, limit));
 };
 
 const orderArg = (args: string[], context: FunctionContext): Read<number | undefined> => (isLeftOut(args, 2) ? undefined : numberArg(args, context, 2));
@@ -61,7 +64,7 @@ const decimateHandler: FunctionHandler = (args, context) => {
     minArgs: 2,
     maxArgs: 5,
     description:
-      'Every q-th value of a series after an anti-aliasing low-pass filter, as scipy.signal.decimate(x, q, n, ftype, zero_phase): ftype "iir" (the default, Chebyshev type I of order n = 8) or "fir" (firwin of n + 1 taps, n = 20·q by default); zero_phase TRUE (the default) filters forward and back; spills along the series (not an Excel function)',
+      'Every q-th value of a series after an anti-aliasing low-pass filter, as scipy.signal.decimate(x, q, n, ftype, zero_phase): ftype "iir" (the default, Chebyshev type I of order n = 8) or "fir" (firwin of n + 1 taps, n = 20·q by default); zero_phase TRUE (the default) runs an IIR filter forward and back, and takes an FIR filter\'s delay of (taps − 1)÷2 off, as resample_poly does; spills along the series (not an Excel function)',
     examples: ["DECIMATE(B2:B10001, 10)", 'DECIMATE(B2:B10001, 4, , "fir", FALSE)'],
   },
 ].forEach((definition) => functionRegistry.register({ ...definition, category: "Engineering", spills: true }));

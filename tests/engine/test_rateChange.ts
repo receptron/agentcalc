@@ -1,26 +1,44 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MAX_TABLE_ROWS } from "../../src/engine/cellArray.ts";
+import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "../../src/engine/cellArray.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { resampledThrough } from "../../src/engine/functions/polyphase-resample-math.ts";
-import { upfirdnSamples } from "../../src/engine/functions/upfirdn-math.ts";
+import { MAX_UPFIRDN_PRODUCTS, upfirdnSamples } from "../../src/engine/functions/upfirdn-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
 const RAMP_LENGTH = 40;
 /** sosfiltfilt pads an order-8 design's four sections by 3·(2·4 + 1) values; scipy refuses a series no longer. */
 const IIR_PAD = 27;
+/** FIRWIN's largest number of taps. */
+const MAX_TAPS = 100_000;
 
 const ramp = (length: number): number[][] => Array.from({ length }, (_, at) => [at + 1]);
 const answer = (formula: string, length = RAMP_LENGTH): CellValue[][] => spilledBeside(formula, ramp(length));
 
 describe("upfirdn", () => {
   it("upsamples with zeros, convolves, and keeps every down-th sample", () => {
-    assert.deepEqual(upfirdnSamples([1, 2, 3], [1, 1], 2, 1, 0, 5), [1, 2, 4, 2, 3]);
-    assert.deepEqual(upfirdnSamples([1, 2, 3], [1, 1], 2, 2, 0, 3), [1, 4, 3]);
+    assert.deepEqual(upfirdnSamples([1, 2, 3], [1, 1], { up: 2, down: 1 }, 0, 5), [1, 2, 4, 2, 3]);
+    assert.deepEqual(upfirdnSamples([1, 2, 3], [1, 1], { up: 2, down: 2 }, 0, 3), [1, 4, 3]);
   });
   it("answers 0 where no tap meets a value", () => {
-    assert.deepEqual(upfirdnSamples([1], [5], 1, 1, 3, 2), [0, 0]);
+    assert.deepEqual(upfirdnSamples([1], [5], { up: 1, down: 1 }, 3, 2), [0, 0]);
+  });
+  it("reads the taps behind a delay of zeros without building them", () => {
+    assert.deepEqual(upfirdnSamples([1, 2, 3], [1, 1], { up: 2, down: 1 }, 0, 7, 2), [0, 0, 1, 2, 4, 2, 3]);
+    assert.deepEqual(upfirdnSamples([1, 2], [1, 2, 3, 4], { up: 1, down: 1 }, 1e9, 1, 1e9), [1]);
+  });
+  it("refuses more multiply-adds than its bound, before any", () => {
+    assert.equal(
+      upfirdnSamples(
+        Array.from({ length: MAX_TAPS }, () => 1),
+        [1],
+        { up: 1, down: 1 },
+        0,
+        MAX_UPFIRDN_PRODUCTS / MAX_TAPS + 1,
+      ),
+      NUM_ERROR,
+    );
   });
 });
 
@@ -29,8 +47,17 @@ describe("RESAMPLE.POLY", () => {
     ["0,1", "1,0", "-2,1", "1.5,1", "1,2.5"].forEach((rates) => assert.deepEqual(answer(`=RESAMPLE.POLY(A1:A40,${rates})`), [["#NUM!"]], rates));
     assert.deepEqual(answer('=RESAMPLE.POLY(A1:A40,2,1,"nosuchwindow")'), [["#VALUE!"]]);
   });
-  it("gives the series back unchanged when up/down is 1 in lowest terms", () => {
+  it("gives the series back unchanged when up/down is 1 in lowest terms, the window unread as scipy leaves it", () => {
     assert.deepEqual(answer("=RESAMPLE.POLY(A1:A40,3,3)"), ramp(RAMP_LENGTH));
+    assert.deepEqual(answer('=RESAMPLE.POLY(A1:A40,3,3,"nosuchwindow")'), ramp(RAMP_LENGTH));
+  });
+  it("refuses a row longer than the sheet's columns, which a column of that length is not", () => {
+    const values = Array.from({ length: MAX_TABLE_COLUMNS / 2 + 1 }, (_, at) => at % 7);
+    assert.deepEqual(spilledBeside("=RESAMPLE.POLY(A1:LCC1,2,1)", [values]), [["#NUM!"]]);
+    assert.deepEqual(
+      resampledThrough(values, 2, 1, [1], 0, MAX_TABLE_ROWS),
+      values.flatMap((value) => [2 * value, 0]),
+    );
   });
   it("answers ⌈n·up/down⌉ values, the same for 4/6 as for 2/3", () => {
     const twoThirds = answer("=RESAMPLE.POLY(A1:A40,2,3)");
@@ -38,7 +65,7 @@ describe("RESAMPLE.POLY", () => {
     assert.deepEqual(answer("=RESAMPLE.POLY(A1:A40,4,6)"), twoThirds);
   });
   it("refuses an output longer than a sheet, before filtering", () => {
-    assert.deepEqual(resampledThrough([1, 2], MAX_TABLE_ROWS, 1, [1], 0), NUM_ERROR);
+    assert.deepEqual(resampledThrough([1, 2], MAX_TABLE_ROWS, 1, [1], 0, MAX_TABLE_ROWS), NUM_ERROR);
   });
   it("spills a row series along its row", () => {
     const column = answer("=RESAMPLE.POLY(A1:A40,3,2)").map((row) => row[0]);
@@ -47,9 +74,16 @@ describe("RESAMPLE.POLY", () => {
 });
 
 describe("DECIMATE", () => {
-  it("refuses q or n below 1 or not whole, and a filter type or flag it does not know", () => {
-    ["0", "1.5", "2,0", "2,2.5"].forEach((args) => assert.deepEqual(answer(`=DECIMATE(A1:A40,${args})`), [["#NUM!"]], args));
+  it("refuses q below 1, n below 0, either not whole, and a filter type or flag it does not know", () => {
+    ["0", "1.5", "2,-1", "2,2.5"].forEach((args) => assert.deepEqual(answer(`=DECIMATE(A1:A40,${args})`), [["#NUM!"]], args));
     ['2,,"cheby"', '2,,"iir","maybe"'].forEach((args) => assert.deepEqual(answer(`=DECIMATE(A1:A40,${args})`), [["#VALUE!"]], args));
+  });
+  it("designs an order-0 FIR filter as the single tap 1, as scipy does", () => {
+    assert.deepEqual(answer('=DECIMATE(A1:A4,2,0,"fir")', 4), [[1], [3]]);
+  });
+  it("answers a q far past the series with one value, never building the padding", () => {
+    const one = answer('=DECIMATE(A1:A4,1000000000,2,"fir")', 4);
+    assert.ok(one.length === 1 && typeof one[0]?.[0] === "number");
   });
   it("refuses an FIR q of 1, whose cutoff is the Nyquist frequency, as firwin does", () => {
     assert.deepEqual(answer('=DECIMATE(A1:A40,1,,"fir")'), [["#NUM!"]]);

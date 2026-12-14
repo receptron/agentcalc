@@ -50,7 +50,7 @@ def resample_case(rng):
 def decimate_args(rng):
     ftype = None if rng.random() < 0.4 else str(rng.choice(["iir", "fir"]))
     fir = ftype == "fir"
-    order = None if rng.random() < 0.6 else int(rng.integers(2, 61)) if fir else int(rng.integers(1, 11))
+    order = None if rng.random() < 0.6 else int(rng.integers(0, 61)) if fir else int(rng.integers(0, 11))
     zero_phase = None if rng.random() < 0.4 else bool(rng.random() < 0.5)
     return {"q": int(rng.integers(1, MAX_Q + 1)), "n": order, "ftype": ftype, "zero_phase": zero_phase}
 

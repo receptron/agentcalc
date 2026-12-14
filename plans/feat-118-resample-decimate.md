@@ -30,8 +30,12 @@ These were read from scipy 1.18.1's source.
 - `polyphase-resample-math.ts`:
   - `resampledThrough(x, up, down, taps, half)` is the shared core;
   - `resamplePoly` reduces the rates and designs the taps with the existing `firwin`.
-  - The work is about 20·max(n, output) products whatever the rates. Only an output longer than a sheet is
-    refused (#NUM!), before any filtering.
+  - The default designs take about 20·max(n, output) products whatever the rates. An explicit FIR order for
+    DECIMATE can ask for any number of taps, so `upfirdnSamples` refuses work past `MAX_UPFIRDN_PRODUCTS`. An
+    output longer than the sheet allows along the series is refused too. Both refusals are #NUM!, before any
+    filtering.
+  - The leading zeros are a delay on the taps' index, never built (review round 1).
+  - A 1/1 rate hands the series back before the window is read, as scipy does.
 - `decimate-math.ts` reuses `designIir`, `filterForwardBackward` / `runFilter`, `firwin` and `resampledThrough`.
   Their refusals carry through: #N/A for a series no longer than sosfiltfilt's padding, #NUM! for a design
   scipy cannot make, such as an FIR q of 1.
