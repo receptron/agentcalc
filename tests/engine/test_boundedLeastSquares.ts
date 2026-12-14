@@ -127,11 +127,11 @@ describe("NNLS and LSQ.LINEAR under rounding", () => {
     assert.equal(boundedLeastSquares([[1e308]], [-1.7e308], [2], [3]), NUM_ERROR);
     // A·x = 2E308 passes it, but b − A·x = −3E307 does not.
     const past = boundedLeastSquares([[1e308]], [1.7e308], [2], [3]);
-    assert.ok(!isSpreadsheetErrorValue(past) && Math.abs(past.residualNorm / 3e307 - 1) < 1e-15, String(past));
+    assert.ok(!isSpreadsheetErrorValue(past) && Math.abs(past.residualNorm / 3e307 - 1) < 1e-15, JSON.stringify(past));
     // The answer x1 = -2.5 makes a₁·x₁ = -2.5·2^1023, past the largest number; the residual is not.
     const top = 2 ** 1023;
     const bound = boundedLeastSquares([[top, 1.99 * top]], [0], [-2.5, 1.9], [Infinity, 1.95]);
-    assert.ok(!isSpreadsheetErrorValue(bound), String(bound));
+    assert.ok(!isSpreadsheetErrorValue(bound), JSON.stringify(bound));
     assert.deepEqual(bound.x, [-2.5, 1.9]);
     assert.ok(Math.abs(bound.residualNorm / ((1.99 * 1.9 - 2.5) * top) - 1) < 1e-15, String(bound.residualNorm));
     // The bounds ±3 do not bind: x = 1 is the answer, and A·x stays in range.
@@ -367,7 +367,9 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     const [x] = spilled("=LSQ.LINEAR({2;1}, {1.6E308;1.6E308}, 1)");
     assert.ok(typeof x === "number" && Math.abs(x / 9.6e307 - 1) < 1e-14, String(x));
   });
+});
 
+describe("NNLS and LSQ.LINEAR's search budget", () => {
   it("does not spend its budget on variables set aside, however often a move elsewhere clears them", () => {
     // The first 60 variables point inward, but each move rounds back to where it was; the next 60 move each time.
     const ones = (count: number, value: number): number[] => Array.from({ length: count }, () => value);
@@ -410,7 +412,9 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     const formula = '=LSQ.LINEAR({1,1,-1;1,0,0;0,0,1}, {1E33;0;0}, {"-inf",1,72057594037928000}, {"inf",120,"inf"})';
     assert.equal(spilled(formula)[1], 120);
   });
+});
 
+describe("NNLS and LSQ.LINEAR's axis moves and start", () => {
   it("moves a variable alone when re-solving the free ones would undo its gain", () => {
     // x2's box is 4E-32 wide; re-solving x1 moves it a last place, which costs more than x2 gains.
     const formula = '=LSQ.LINEAR({9,1,1;1,0,1}, {1;-50}, {"-inf",1E-32,5.55111512312578E-17}, {"inf",5E-32,"inf"})';
@@ -447,7 +451,9 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     assert.ok(!isSpreadsheetErrorValue(cornered), "the search ends within its budget");
     assert.deepEqual(cornered.x, [...optimum, 0]);
   });
+});
 
+describe("NNLS and LSQ.LINEAR's stopping tests", () => {
   it("frees a bound whose gradient is far past rounding, however many zero rows the system has", () => {
     const zeros = 99_998;
     const a = [[1, 0], [1, -2], ...Array.from({ length: zeros }, () => [0, 0])];
@@ -491,7 +497,7 @@ describe("NNLS and LSQ.LINEAR's search", () => {
       const lower = [low ?? 0, low ?? 0, low ?? 0];
       const upper = [high ?? 0, high ?? 0, high ?? 0];
       const fit = boundedLeastSquares(a, b, lower, upper);
-      assert.ok(!isSpreadsheetErrorValue(fit), `${high}: ${String(fit)}`);
+      assert.ok(!isSpreadsheetErrorValue(fit), `${high}: ${JSON.stringify(fit)}`);
       assert.ok(
         fit.x.every((value, column) => value >= (lower[column] ?? 0) && value <= (upper[column] ?? 0)),
         JSON.stringify(fit.x),
@@ -501,7 +507,9 @@ describe("NNLS and LSQ.LINEAR's search", () => {
       assert.ok(fit.residualNorm <= firstSolveResidual, String(fit.residualNorm));
     });
   });
+});
 
+describe("NNLS and LSQ.LINEAR near an optimum the rounding of x hides", () => {
   it("stops at an optimum of 0 instead of creeping toward it until the budget runs out", () => {
     const a = [
       [1, -2, 0],
@@ -517,7 +525,7 @@ describe("NNLS and LSQ.LINEAR's search", () => {
       [-Infinity, Infinity],
     ].forEach(([low, high]) => {
       const fit = boundedLeastSquares(a, b, [low ?? 0, low ?? 0, low ?? 0], [high ?? 0, high ?? 0, high ?? 0]);
-      assert.ok(!isSpreadsheetErrorValue(fit), String(fit));
+      assert.ok(!isSpreadsheetErrorValue(fit), JSON.stringify(fit));
       assert.ok(
         fit.x.every((value) => Math.abs(value) < tiny),
         JSON.stringify(fit.x),
@@ -531,11 +539,13 @@ describe("NNLS and LSQ.LINEAR's search", () => {
       [-6.5, -9, -5.1, 5, 9.5],
     ];
     const fit = boundedLeastSquares(a, [-9.9, -8.8], [-1, 1, 0, -Infinity, 0], [0, Infinity, 2, 0, 2]);
-    assert.ok(!isSpreadsheetErrorValue(fit), String(fit));
+    assert.ok(!isSpreadsheetErrorValue(fit), JSON.stringify(fit));
     const residualTolerance = 1e-12;
     assert.ok(fit.residualNorm < residualTolerance, String(fit.residualNorm));
   });
+});
 
+describe("NNLS and LSQ.LINEAR on wide systems", () => {
   it("meets the optimum on a wide, rank-deficient system whose rows cancel almost exactly", () => {
     const width = 16_384;
     const row = Array.from({ length: width }, () => 1);
