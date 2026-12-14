@@ -50,6 +50,31 @@ describe("projected BFGS on small problems", () => {
     assert.deepEqual(projectedBfgs(failed, [3, 4], WIDE), { x: [3, 4], value: Infinity, settled: true });
   });
 
+  it("never accepts a step that projection turns uphill", () => {
+    const f = (x: number[]): ValueAndGradient => {
+      const [a = 0, b = 0] = x;
+      return { value: -a - b + 0.75 * b * b - b * b * (b - 1) ** 2, gradient: [-1, -1 + 1.5 * b - 2 * b * (b - 1) ** 2 - 2 * b * b * (b - 1)] };
+    };
+    const firstIterate = f([1, 1]).value;
+    const answer = projectedBfgs(f, [0, 0], { lower: [-10, -10], upper: [1.05246, 10] });
+    assert.ok(answer.value < firstIterate, `${answer.value} vs ${firstIterate}`);
+    assert.equal(answer.value, f(answer.x).value);
+  });
+
+  it("scales the first update actually made, after one skipped for want of curvature", () => {
+    const tried: number[][] = [];
+    const f = (x: number[]): ValueAndGradient => {
+      const [a = 0, b = 0] = x;
+      tried.push([a, b]);
+      const [value, slope] = b <= 1 ? [-b - b * b, -1 - 2 * b] : [-2 - 3 * (b - 1) + (b - 1) ** 2, -3 + 2 * (b - 1)];
+      return { value: -a + value, gradient: [-1, slope] };
+    };
+    projectedBfgs(f, [0, 0], WIDE);
+    const after = tried.findIndex(([a, b]) => a === 2 && b === 4) + 1;
+    assert.ok(after > 0, JSON.stringify(tried.slice(0, 4)));
+    assert.ok(Math.abs((tried[after]?.[0] ?? 0) - (2 + 1 / 9)) <= POINT_TOLERANCE, JSON.stringify(tried[after]));
+  });
+
   it("clamps the start into the box, and counts a slope pushing out of a bound it sits at as no slope", () => {
     const answer = projectedBfgs(diagonalQuadratic([1], [-5]), [3], { lower: [0], upper: [1] });
     assert.deepEqual(answer.x, [0]);
