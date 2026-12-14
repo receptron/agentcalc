@@ -48,7 +48,8 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
     gradient and multipliers are read where the working set says x is.
   - Multipliers solve Nᵀλ = −g with each equation shifted by a power of two first: the system is consistent at a
     stationary point, so the solution is unchanged, and equations of very different sizes are not dropped as rank.
-    The independence test solves the same shifted equations, so the two read the same rank.
+    The independence test solves the same shifted equations, so the two read the same rank, and allows each residual
+    entry only the solve's rounding (64ε of its terms and of the weights): the normals are exact inputs.
   - The objective is one exact sum over power-of-two-shifted vectors, so terms that overflow alone but cancel give
     the right value.
   - The working set starts with the equalities, then the inequalities met within the rounding of their own terms at

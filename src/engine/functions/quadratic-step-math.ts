@@ -107,7 +107,9 @@ function shiftedEquations(normals: Matrix): { columns: Matrix; shifted: (values:
 }
 
 /** Whether `normal` reaches outside the span of the working normals: some entry of its least-squares residual against
- *  them, over the shifted equations, passes the rounding of that entry's own terms and of the weights. */
+ *  them, over the shifted equations, passes the solve's rounding of that entry's own terms and of the weights. The
+ *  normals are the program's own figures, exact, so only the solve rounds: ROUNDING_SHARE, the search's drift in x,
+ *  would read a row that large cancelling weights leave just outside the span as inside it. */
 export function isIndependent(normals: Matrix, normal: readonly number[]): boolean {
   if (normals.length === 0) return normal.some((value) => value !== 0);
   const { columns, shifted } = shiftedEquations(normals);
@@ -117,7 +119,7 @@ export function isIndependent(normals: Matrix, normal: readonly number[]): boole
   const weightNoise = DEPENDENCE_SHARE * largestMagnitude(weights);
   return target.some((value, k) => {
     const row = columns[k] ?? [];
-    const allowed = ROUNDING_SHARE * Math.abs(value) + productNoise(row, weights) + weightNoise * sumOfMagnitudes(row);
+    const allowed = DEPENDENCE_SHARE * (Math.abs(value) + sumOfProducts(row, weights)) + weightNoise * sumOfMagnitudes(row);
     return Math.abs(value - dot(row, weights)) > allowed;
   });
 }

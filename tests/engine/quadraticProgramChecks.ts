@@ -34,19 +34,20 @@ export const scaleOf = (problem: QuadraticProgramSpec, x: readonly number[]): nu
   Math.max(1, ...problem.q.flat().map(Math.abs), ...problem.c.map(Math.abs)) * Math.max(1, ...x.map(Math.abs)) * x.length;
 
 /** `share` of the row's own terms at x (Σ|a_k·x_k| + |b|), so a row of small figures is held to its own size, plus
- *  SLACK of Σ|a_k|·max|x|: an entry rounded to near 0 beside large ones carries that much into the row. */
+ *  CLOSE_SHARE of Σ|a_k|·max|x|: an entry the search reached through solves on the others is off by a few ε of their
+ *  size, not its own, so one rounded to near 0 beside large ones carries that much into the row, and no more. */
 function rowSlack(row: readonly number[], rhs: number, x: readonly number[], share = SLACK): number {
   const ownTerms = row.reduce((sum, value, k) => sum + Math.abs(value * (x[k] ?? 0)), 0) + Math.abs(rhs);
   const largestEntry = x.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
   const entryRounding = row.reduce((sum, value) => sum + Math.abs(value), 0) * largestEntry;
-  return share * ownTerms + SLACK * entryRounding;
+  return share * ownTerms + CLOSE_SHARE * entryRounding;
 }
 
 /** x meets every row within SLACK of the row's own terms, and its box within `boxSlack` (0: exactly). */
 export function checkFeasible(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack = 0): void {
   problem.inequalities.coefficients.forEach((row, at) => {
     const rhs = problem.inequalities.rhs[at] ?? 0;
-    assert.ok(dot(row, x) - rhs <= rowSlack(row, rhs, x), `${label} row ${at}`);
+    assert.ok(dot(row, x) - rhs <= rowSlack(row, rhs, x), `${label} row ${at} at x ${JSON.stringify(x)}`);
   });
   problem.equalities.coefficients.forEach((row, at) => {
     const rhs = problem.equalities.rhs[at] ?? 0;
@@ -57,13 +58,25 @@ export function checkFeasible(problem: QuadraticProgramSpec, x: readonly number[
   );
 }
 
-/** Σ over the gradient's entries of their own terms (Σ_j |Q_ij·x_j| + |c_i|): a variable that does not enter the
- *  gradient does not loosen the check however large it is. */
-const gradientTerms = (problem: QuadraticProgramSpec, x: readonly number[]): number =>
-  problem.q.reduce((sum, row, at) => sum + row.reduce((rowSum, value, j) => rowSum + Math.abs(value * (x[j] ?? 0)), Math.abs(problem.c[at] ?? 0)), 0);
+/** Each gradient entry's own terms, Σ_j |Q_ij·x_j| + |c_i|: one entry's size does not loosen the check on another. */
+const gradientTerms = (problem: QuadraticProgramSpec, x: readonly number[]): number[] =>
+  problem.q.map((row, at) => row.reduce((sum, value, j) => sum + Math.abs(value * (x[j] ?? 0)), Math.abs(problem.c[at] ?? 0)));
 
-/** The KKT conditions at x: −(Q·x + c) is a combination of the active normals, ≥ 0 on inequalities, by NNLS, within
- *  SLACK of the gradient's own terms. A row is active within ACTIVE_SLACK of its own terms; a box side within
+/** Whether each entry of Nᵀ·λ − g is within SLACK of that entry's gradient terms and of the terms Nᵀ·λ sums there. A
+ *  weight below CLOSE_SHARE of the largest is the solve's rounding of 0, and counts as 0. */
+function isCombination(normals: readonly number[][], rawLambda: readonly number[], gradient: readonly number[], terms: readonly number[]): boolean {
+  const noise = CLOSE_SHARE * rawLambda.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
+  const lambda = rawLambda.map((value) => (Math.abs(value) <= noise ? 0 : value));
+  return gradient.every((value, k) => {
+    const parts = normals.map((normal, at) => (normal[k] ?? 0) * (lambda[at] ?? 0));
+    const combined = parts.reduce((sum, part) => sum + part, 0);
+    const size = parts.reduce((sum, part) => sum + Math.abs(part), terms[k] ?? 0);
+    return Math.abs(combined - value) <= SLACK * size;
+  });
+}
+
+/** The KKT conditions at x: −(Q·x + c) is a combination of the active normals, ≥ 0 on inequalities, by NNLS, each
+ *  entry within SLACK of its own terms. A row is active within ACTIVE_SLACK of its own terms; a box side within
  *  `boxSlack` of x (0: x equals it). */
 export function checkStationary(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack = 0): void {
   const n = x.length;
@@ -78,15 +91,19 @@ export function checkStationary(problem: QuadraticProgramSpec, x: readonly numbe
   const signed = problem.equalities.coefficients.flatMap((row) => [row, row.map((value) => -value)]);
   const normals = [...inequalityNormals, ...boxNormals, ...signed];
   const gradient = times(problem.q, x).map((value, at) => -(value + (problem.c[at] ?? 0)));
-  const residual =
+  const fit =
     normals.length === 0
-      ? Math.hypot(...gradient)
+      ? { x: [] }
       : boundedLeastSquares(
           transposed(normals, n),
           gradient,
           normals.map(() => 0),
           normals.map(() => Infinity),
         );
-  const norm = typeof residual === "number" ? residual : isSpreadsheetErrorValue(residual) ? Infinity : residual.residualNorm;
-  assert.ok(norm <= SLACK * gradientTerms(problem, x), `${label} KKT residual ${norm}`);
+  const stationary = !isSpreadsheetErrorValue(fit) && isCombination(normals, fit.x, gradient, gradientTerms(problem, x));
+  const weights = isSpreadsheetErrorValue(fit) ? fit : fit.x;
+  assert.ok(
+    stationary,
+    `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(normals)}, λ ${JSON.stringify(weights)}`,
+  );
 }

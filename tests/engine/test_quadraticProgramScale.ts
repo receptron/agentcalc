@@ -108,7 +108,9 @@ describe("QUADPROG where rounding meets degeneracy", () => {
     const objective = answer.at(-1);
     assert.ok(typeof objective === "number" && Math.abs(objective + 0.501) <= CLOSE_SHARE * 0.501, JSON.stringify(answer));
   });
+});
 
+describe("QUADPROG's correction of the phase-1 point", () => {
   it("hold a variable the correction carries past its bound there, so the others take up the excess", () => {
     assertClose("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,0,0},,,{1,1,2;0,1,1},{1;0},{0,1})", [1, 0, 0, 0.5]);
   });
@@ -139,10 +141,13 @@ describe("QUADPROG where rounding meets degeneracy", () => {
   });
 
   it("move a variable off its bound when holding another there needs it to", () => {
-    assertClose(
-      "=QUADPROG({0,0,0,0;0,0,0,0;0,0,0,0;0,0,0,0},{1,1,1,1},{-3,0,0,0},-3000000000,{0,1,-1,1;0,-3,2,-1},{1.0000001;-2},1)",
-      [1e9, 1, 1.0000001, 1.0000002, 1000000003.0000003],
-    );
+    assertClose("=QUADPROG({0,0,0,0;0,0,0,0;0,0,0,0;0,0,0,0},{1,1,1,1},{-3,0,0,0},-3000000000,{0,1,-1,1;0,-3,2,-1},{1.0000001;-2},1)", [
+      1e9,
+      1,
+      1.0000001,
+      1.0000002,
+      1e9 + 3.0000003,
+    ]);
   });
 
   it("correct the other variables beside a fixed one", () => {
@@ -151,6 +156,18 @@ describe("QUADPROG where rounding meets degeneracy", () => {
 
   it("leave an entry that must stay 0 at 0 rather than at the solve's rounding", () => {
     assertClose("=QUADPROG({0,0,0;0,0,0;0,0,0},{1,1,0},{0,0,1},0,{1,1,-3;0,5,1},{1;0},{0,1})", [1, 0, 0, 1]);
+  });
+});
+
+describe("QUADPROG's working set", () => {
+  it("hold a blocking row that large cancelling weights leave just outside the working normals' span", () => {
+    assertClose('=QUADPROG({1,0,0;0,1,0;0,0,1},{0,0,-6},{0,100,101},1,{1,1,0;33554432,33554433,1},{0;0},{"-inf","inf"})', [1, -1, 1, -4.5]);
+    const linear = spilled('=QUADPROG({0,0,0;0,0,0;0,0,0},{0,0,-1},{0,100,101},1,{1,1,0;33554432,33554433,1},{0;0},{"-inf","inf"})');
+    const expected = [1, -1, 1, -1];
+    assert.ok(
+      linear.length === expected.length && linear.every((value, at) => typeof value === "number" && Math.abs(value - (expected[at] ?? 0)) <= SLACK),
+      JSON.stringify(linear),
+    );
   });
 
   it("let an inequality phase 1 left at equality go slack in the correction", () => {
@@ -206,6 +223,30 @@ describe("the feasibility and KKT checks hold a row of small figures to its own 
     };
     checkStationary(pinnedLarge, [1e9, 10], "x2 = 10");
     assert.throws(() => checkStationary(pinnedLarge, [1e9, 0], "x2 = 0"));
+  });
+
+  it("reject a row or gradient entry that is off beside an unrelated large one", () => {
+    const unitBoxes = [
+      { lower: 0, upper: 1 },
+      { lower: 0, upper: 1 },
+    ];
+    const zero = [
+      [0, 0],
+      [0, 0],
+    ];
+    const none = { coefficients: [], rhs: [] };
+    const pinnedRow: QuadraticProgramSpec = {
+      q: zero,
+      c: [0, 1],
+      inequalities: none,
+      equalities: { coefficients: [[0, 1]], rhs: [1] },
+      bounds: [{ lower: 2e9, upper: 2e9 }, unitBoxes[1] ?? { lower: 0, upper: 1 }],
+    };
+    checkFeasible(pinnedRow, [2e9, 1], "x2 = 1");
+    assert.throws(() => checkFeasible(pinnedRow, [2e9, 0], "x2 = 0"));
+    const largeCost: QuadraticProgramSpec = { q: zero, c: [2e9, -1], inequalities: none, equalities: none, bounds: unitBoxes };
+    checkStationary(largeCost, [0, 1], "x = [0, 1]");
+    assert.throws(() => checkStationary(largeCost, [0, 0], "x = [0, 0]"));
   });
 });
 
