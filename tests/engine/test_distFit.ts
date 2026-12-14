@@ -11,8 +11,16 @@ import assert from "node:assert/strict";
 import { inspect } from "node:util";
 import { tiedHalf } from "../../src/engine/functions/cauchy-fit-math.ts";
 import { fitDistribution, logLikelihood, testAgainst } from "../../src/engine/functions/distribution-fit-math.ts";
-import { FIT_FAMILIES, parametersOf, standardFamily, type FamilyParameters, type FitFamily } from "../../src/engine/functions/distribution-fit-families.ts";
+import {
+  FIT_FAMILIES,
+  logDensity,
+  parametersOf,
+  standardFamily,
+  type FamilyParameters,
+  type FitFamily,
+} from "../../src/engine/functions/distribution-fit-families.ts";
 import { rootOfIncreasing } from "../../src/engine/functions/increasingRoot.ts";
+import { isPeakShape, spikeShape } from "../../src/engine/functions/shaped-fits.ts";
 import { kolmogorovStatistic, kolmogorovTail } from "../../src/engine/functions/ks-one-sample-math.ts";
 import { smirnov } from "../../src/engine/functions/ks-smirnov-math.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -357,11 +365,53 @@ describe("genextreme's spike as the support's lower end closes on the smallest v
     assert.deepEqual(fitDistribution([tied, 1000001.8306096494, 1000000.5459417582, tied, tied], "genextreme", null), NUM_ERROR);
   });
 
+  it("answer #NUM! where the closest pair holds the smallest value and the spike's scale still spans the gap", () => {
+    // c −2.78 is below −(n − 1): shrinking loc and scale toward 0 raises the loglik however small the scale.
+    assert.deepEqual(fitDistribution([0, 0.0005081007454562537, 1], "genextreme", null), NUM_ERROR);
+    assert.deepEqual(fitDistribution([0, 0.0005081007454562537, 1], "genextreme", 0), NUM_ERROR);
+  });
+
   it("keep a peak at a small scale when loc is held below the smallest value, where no spike can form", () => {
-    // scipy 1.18.1 finds a strict maximum there.
+    // scipy 1.18.1 finds a strict maximum there, loglik 10.502495, at c −9.32: below −(n − 1), which binds only a
+    // loc that can move with the scale.
     const fit = fitDistribution([0, 1], "genextreme", -1e-8);
     assert.ok("parameters" in fit, inspect(fit));
-    assert.equal(fit.logLikelihood, 10.502495051201276);
+    assert.ok(fit.parameters.scale < 1e-6, inspect(fit));
+    assert.ok(Math.abs(fit.logLikelihood - 10.502495) < 1e-6, inspect(fit));
+  });
+});
+
+describe("genextreme's shape bound, below which only the spike rises", () => {
+  it("put the bound at −(n − k)/k for k copies of the smallest value", () => {
+    assert.equal(spikeShape([0, 1, 2]), -2);
+    assert.equal(spikeShape([5, 5, 5, 6, 9]), -2 / 3);
+    assert.equal(spikeShape([3, 1, 2, 1]), -1);
+  });
+
+  it("apply the bound with loc free or held on the smallest value, and not with loc held elsewhere", () => {
+    const values = [0, 1, 2];
+    assert.equal(isPeakShape(-2, values, null), true);
+    assert.equal(isPeakShape(-2.000001, values, null), false);
+    assert.equal(isPeakShape(-2.000001, values, 0), false);
+    assert.equal(isPeakShape(-9, values, -0.5), true);
+    assert.equal(isPeakShape(-9, values, 1), true);
+    assert.equal(isPeakShape(1.000001, values, -0.5), false);
+  });
+
+  it("find that below the bound, loc and scale shrinking toward the smallest value never lower the loglik", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: ROUNDS }).forEach(() => {
+      const size = 2 + Math.floor(random() * 6);
+      const copies = 1 + Math.floor(random() * (size - 1));
+      const values = [...Array.from({ length: copies }, () => 0), ...Array.from({ length: size - copies }, () => 0.01 + random() * 10)];
+      const c = spikeShape(values) - 1e-3 - random() * 5;
+      const scale = 10 ** (random() * 7 - 6);
+      const loc = -random() * (scale / -c) - scale / c;
+      const loglik = (share: number) =>
+        values.reduce((sum, x) => sum + logDensity("genextreme", { shapes: [c], loc: loc * share, scale: scale * share }, x), 0);
+      const [now, shrunk] = [loglik(1), loglik(1 - 1e-6)];
+      assert.ok(!(Number.isFinite(now) && Number.isFinite(shrunk)) || shrunk >= now, inspect({ values, c, loc, scale, now, shrunk }));
+    });
   });
 });
 

@@ -10,27 +10,31 @@ without bound. The fit is no maximum. scipy 1.18.1 stops in the same place, and 
 
 ## Fix
 
-genextreme's `regular` (the search's admissibility filter) now also asks what t's already does on main: the scale
-must span the values (`spansValues`: at least a millionth of the smallest gap between different values). A sample
-whose climbs only reach the spike is `#NUM!`, as t's is.
+genextreme's `regular` (the search's admissibility filter) rejects a shape below `spikeShape`: −(n − k)/k, for
+k copies of the smallest value. Translate that value to 0 and shrink loc and scale together by t. Each copy adds −1
+to d loglik / d log t, and each other value adds less than −1/c while the value is inside the support. So for c below
+the bound the slope is negative everywhere: shrinking always raises the likelihood, and no peak exists there, only
+the spike. This rule replaces a scale test (t's `spansValues` on main). Review round 11 found a three-point sample
+whose spike stopped just above that test's cutoff ([0, 0.000508…, 1]); the shape bound has no cutoff to stop above.
 
-The spike needs loc on a value, so a held loc off every value (as the search sees the standardised data) skips the
-scale test: `[0, 1]` with loc held at −1e-8 keeps its strict peak at a small scale. `regular` receives the held loc
-for that. A loc held on the smallest value gets the test, so the #38 sample with loc held there is `#NUM!` too.
+The argument needs loc to move with the scale, so the bound applies with loc free or held on the smallest value
+(`isPeakShape`). With loc held elsewhere, the fit is main's: `[0, 1]` with loc held at −1e-8 keeps its strict peak at
+c −9.32.
 
 ## Scope (split in review)
 
 Review rounds 1 to 10 grew this PR into a general strict-peak check for t and genextreme, a held-loc search
 redesign and a collapsed-scale gate. Each round found more edge cases, and round 10 found two regressions in the
 narrowed version. Following the round-10 checkpoint, the PR was cut back to the filter above. The rest is recorded
-for separate work in #116. Its known gaps are shared with t's filter on main:
-
-- **A close pair elsewhere.** It shrinks the smallest gap, so the spike's scale can pass the test.
-- **A held loc near, but not on, a value.** It is searched as main searches it.
+for separate work in #116: t's own spike filter, and held-loc fits that are not maxima.
 
 ## Verification
 
-- The #38 sample is `#NUM!` with loc free or held on 14.594…, and a three-value tie found by the scans is `#NUM!`. A
-  genuine small-scale peak with loc held below the minimum is kept. Each of the three parts of the filter is broken
-  on purpose, and each break turns a test red.
-- Seeded scans of clustered samples, against main: the only difference is the tied-value spike, now `#NUM!`.
+- **Tests.** The #38 sample is `#NUM!` with loc free or held on 14.594…, and so are round 11's three-point sample
+  and a three-value tie found by the scans. A genuine small-scale peak with loc held below the minimum is kept.
+  Unit tests pin `spikeShape` and `isPeakShape`. A seeded property test checks the argument above: below the bound,
+  shrinking never lowers the loglik. Moved above the bound, the same test fails.
+- **Mutations.** Each was applied and the suite run: removing the bound; applying it only to free loc; applying it to
+  every held loc; ignoring ties; loosening it; tightening it. Each turns a test red.
+- **Against main.** In seeded scans of clustered samples, the only difference from main is the tied-value spike, now
+  `#NUM!`.

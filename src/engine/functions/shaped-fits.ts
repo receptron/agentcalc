@@ -127,7 +127,6 @@ function smallestGap(values: number[]): number {
 
 /** At a scale this far below every gap between values, a value's density no longer feels the others. */
 const SPIKE_SHARE = 1e-6;
-const spansValues = (scale: number, values: number[]): boolean => scale >= SPIKE_SHARE * smallestGap(values);
 
 /** t's likelihood has no maximum: loc on a value and the scale and df shrinking together raise it without
  *  bound. A climb that ends there has fallen into that spike; only a peak at a scale that spans values counts. */
@@ -135,7 +134,7 @@ const t: Search = {
   family: "t",
   unpack: locScaleVector(Math.exp),
   starts: locStarts(tStarts),
-  regular: ({ scale }, { values }) => spansValues(scale, values),
+  regular: ({ scale }, { values }) => scale >= SPIKE_SHARE * smallestGap(values),
 };
 
 const sampleLoglik = (family: FitFamily, parameters: FamilyParameters, values: number[]): number =>
@@ -178,17 +177,28 @@ const triang: Search = {
   bounds: (held) => (held === null ? { lower: [0, -Infinity, -Infinity], upper: [1, Infinity, Infinity] } : { lower: [0, -Infinity], upper: [1, Infinity] }),
 };
 
-/** genextreme's starts at Gumbel's moments, one per shape. Past c of 1 the density at the upper end is unbounded;
- *  below c of −(n − 1), loc at the smallest value and the scale shrinking bring the support's lower end up to it
- *  from below and raise the likelihood without bound, as t's spike does. That spike needs loc on a value, so with
- *  loc held off every value (as the search sees them) a peak at any scale counts; otherwise only one at a scale
- *  that spans values, t's test. */
+/** The shape below which loc and scale shrinking together toward the smallest value always raise genextreme's
+ *  likelihood: each of its k copies adds −1 to the slope in log of that shrink and each other value less than −1/c,
+ *  so for c below −(n − k)/k there is no peak, only the spike as the support's lower end closes on that value. */
+export function spikeShape(values: number[]): number {
+  const least = smallest(values);
+  const copies = values.filter((x) => x === least).length;
+  return -(values.length - copies) / copies;
+}
+
+/** Whether genextreme's shape c can be a peak on these values and not the spike. The bound binds only where loc
+ *  can shrink with the scale toward the smallest value: loc free, or held on it. */
+export function isPeakShape(c: number, values: number[], held: number | null): boolean {
+  const shrinksToMinimum = held === null || held === smallest(values);
+  return c <= UNBOUNDED_SHAPE && (!shrinksToMinimum || c >= spikeShape(values));
+}
+
+/** genextreme's starts at Gumbel's moments, one per shape. Past c of 1 the density at the upper end is unbounded. */
 const genextreme: Search = {
   family: "genextreme",
   unpack: locScaleVector(ownShape),
   starts: locStarts(() => EXTREME_START_SHAPES.map((c) => [c, -EULER_GAMMA * GUMBEL_SCALE, Math.log(GUMBEL_SCALE)])),
-  regular: ({ shapes: [c = Number.NaN], scale }, { values }, held) =>
-    c <= UNBOUNDED_SHAPE && ((held !== null && !values.includes(held)) || spansValues(scale, values)),
+  regular: ({ shapes: [c = Number.NaN] }, { values }, held) => isPeakShape(c, values, held),
 };
 
 /** genpareto's starts: the excesses over loc have mean scale / (1 − c) on standardised data. */
