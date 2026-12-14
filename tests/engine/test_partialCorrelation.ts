@@ -243,6 +243,27 @@ describe("PARTIAL.CORREL on collinear and degenerate columns", () => {
     const x = [0, 0, 1, -1, 0, 0];
     const y = [0, 0, 0, 0, 1, -1];
     assert.equal(partialOf([x, y, [1024, -1024, 0, 0, 0, 0], [1025, -1025, 3, -3, 0, 0]])[0]?.[0], "#DIV/0!");
+    // Projected off the covariates' basis, this exact integer combination leaves a few ulps, though under rows·ε.
+    const combination = [-160914, 538132, -391476, 532086, 142568];
+    const covariates = [
+      [-462, -437, 297, -228, -568],
+      [-933, 738, -562, 975, -348],
+    ];
+    assert.equal(partialOf([combination, [1, -1, 1, -1, 3], ...covariates])[0]?.[0], "#DIV/0!");
+  });
+});
+
+describe("PARTIAL.CORREL on near-collinear covariates and extreme columns", () => {
+  it("answers x's genuine residual though appending x alone would not raise the rank past near-collinear covariates", () => {
+    const contrast = (pair: number): number[] => [0, 1, 2, 3].flatMap((index) => (index === pair ? [1, -1] : [0, 0]));
+    const [a, b, c, d] = [0, 1, 2, 3].map(contrast);
+    const plus = (u: readonly number[], v: readonly number[], weight: number): number[] => u.map((value, row) => value + weight * (v[row] ?? 0));
+    const [, row] = partialOf([plus(b, c, 1e-5), d, a, plus(a, b, 1e-10)]);
+    assert.deepEqual([row?.[0], row?.[1], row?.[4]], [8, 0, 1]);
+    // A covariate direction far above the rank cut-off is held fixed, however small beside the others.
+    const [, held] = partialOf([plus(b, d, 1), plus(b, c, 1), a, plus(a, b, 1e-12)]);
+    assert.ok(Math.abs(Number(held[1])) < PROPERTY_TOLERANCE, String(held[1]));
+    assert.equal(partialOf([b, plus(c, d, 1), a, plus(a, b, 1e-12)])[0]?.[0], "#DIV/0!", "x is that direction itself");
   });
 
   it("answers the same r whatever the scale of x or of a covariate", () => {

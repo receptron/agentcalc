@@ -14,7 +14,8 @@ import { exactResidual } from "./exact-residual-math";
 import { fisherInterval, type CorrelationInterval } from "./fisher-interval-math";
 import { leastSquaresSolution } from "./least-squares-solve-math";
 import type { Matrix } from "./matrix-math";
-import { matrixRank } from "./matrix-norm-math";
+import { dot, euclidean } from "./linear-algebra-math";
+import { subspaceBasis } from "./matrix-subspace-math";
 import { scaleExponent } from "./equilibration";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -56,17 +57,22 @@ const unitScaled = (column: readonly number[]): number[] => {
   return column.map((value) => timesPowerOfTwo(value, -shift));
 };
 
-/** The columns' numerical rank, by numpy's matrix_rank cut-off. */
-const rankOf = (columns: readonly (readonly number[])[]): number | SpreadsheetError =>
-  matrixRank((columns[0] ?? []).map((_, row) => columns.map((column) => column[row] ?? 0)));
+/** What is left of `values` once projected off an orthonormal basis. */
+const projectedOff = (basis: Matrix, values: readonly number[]): number[] => {
+  const weights = (basis[0] ?? []).map((_, column) =>
+    dot(
+      basis.map((row) => row[column] ?? 0),
+      values,
+    ),
+  );
+  return values.map((value, row) => value - dot(basis[row] ?? [], weights));
+};
 
-/** `values` (centred) less their least-squares fit on the design's columns, each entry rounded once; #DIV/0!
- *  when they add no direction to the design's, by the same cut-off, so that what is left is rounding alone. */
-function residualsOn(designColumns: readonly (readonly number[])[], designRank: number, values: readonly number[]): number[] | SpreadsheetError {
-  const rank = rankOf([...designColumns, values]);
-  if (isSpreadsheetErrorValue(rank)) return rank;
-  if (rank === designRank) return DIV_ZERO_ERROR;
-  const design: Matrix = values.map((_, row) => designColumns.map((column) => column[row] ?? 0));
+/** `values` (centred) less their least-squares fit on the design, each entry rounded once; #DIV/0! when nothing of
+ *  them lies off the design's range (scipy's orth at numpy's matrix_rank cut-off) beyond rounding of their norm. */
+function residualsOn(design: Matrix, basis: Matrix, values: readonly number[]): number[] | SpreadsheetError {
+  // Rows outnumber the design's columns (degrees of freedom are left), so rows·ε is numpy's max(m, n)·ε.
+  if (euclidean(projectedOff(basis, values)) <= design.length * Number.EPSILON * euclidean(values)) return DIV_ZERO_ERROR;
   const coefficients = leastSquaresSolution(design, values);
   return isSpreadsheetErrorValue(coefficients) ? coefficients : exactResidual(design, values, coefficients);
 }
@@ -80,10 +86,10 @@ export function partialCorrelation(rows: readonly (readonly number[])[], width: 
   const columns = columnsOf(rows, width).map((column) => (method === "spearman" ? averageRanks(column) : column));
   if (!columns.every(varies)) return DIV_ZERO_ERROR;
   const [x = [], y = [], ...covariates] = columns.map((column) => unitScaled(centred(column)));
-  const designColumns = [rows.map(() => 1), ...covariates];
-  const designRank = rankOf(designColumns);
-  if (isSpreadsheetErrorValue(designRank)) return designRank;
-  const [xResiduals, yResiduals] = [residualsOn(designColumns, designRank, x), residualsOn(designColumns, designRank, y)];
+  const design: Matrix = rows.map((_, row) => [1, ...covariates.map((column) => column[row] ?? 0)]);
+  const basis = subspaceBasis(design, "range");
+  if (isSpreadsheetErrorValue(basis)) return basis;
+  const [xResiduals, yResiduals] = [residualsOn(design, basis, x), residualsOn(design, basis, y)];
   if (isSpreadsheetErrorValue(xResiduals)) return xResiduals;
   if (isSpreadsheetErrorValue(yResiduals)) return yResiduals;
   const r = correlation({ ys: yResiduals, xs: xResiduals });

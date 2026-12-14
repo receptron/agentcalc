@@ -33,7 +33,7 @@ Neither is an Excel function.
   numpy lstsq's cut-off, as pinv does. Exact arithmetic would read the rounding as a new direction instead.
   Every column is first centred on its midpoint, so a covariate far from 0 is not cut as a multiple of the
   intercept (pingouin standardises first for the same reason), then shifted by a power of two to unit scale, and
-  the rank test and the fit both work on those columns, so no coefficient between columns of far different
+  the span test and the fit both work on those columns, so no coefficient between columns of far different
   scales underflows or overflows; r does not change with a column's scale, so nothing is shifted back.
 - **Singular joint data**: where y is x plus a covariate (or the like), the residuals are equal and r is 1;
   pingouin's pseudo-inverse of the singular joint covariance answers something else there.
@@ -52,9 +52,11 @@ Neither is an Excel function.
   r is CORREL's.
 - **Errors**: n − k − 2 ≤ 0 is `#DIV/0!`; so is a column of x, y or a covariate with fewer than two
   distinct values among the kept rows (pingouin answers NaN), and x or y within the covariates' span: one that
-  adds no direction to the design by numpy's matrix_rank cut-off, every column first shifted by a power of two
-  as the solver shifts them, so that what a residual would hold is rounding of the fit's coefficients alone
-  (a covariate that is x or y, where pingouin raises, or an exact combination whose coefficients are not doubles). A bad method is `#VALUE!`, after the ranges are read. x, y and the covariates are read in turn, each only when
+  leaves nothing beyond rows·ε of its norm when projected off an orthonormal basis of the design's range (scipy's
+  orth at numpy's matrix_rank cut-off), so that what a residual would hold is rounding alone (a covariate that is x
+  or y, where pingouin raises, or an exact combination whose coefficients are not doubles). Projecting, rather than
+  comparing the rank with and without x, keeps a genuine residual beside near-collinear covariates, whose retained
+  direction can drop under the cut-off once x is appended. A bad method is `#VALUE!`, after the ranges are read. x, y and the covariates are read in turn, each only when
   the ones before hold no error, so a later failing calculation cannot answer for an earlier error.
 
 ## Files
