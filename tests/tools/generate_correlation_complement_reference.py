@@ -126,6 +126,10 @@ def main():
             cases += sensitive_interval(*near_collinear(rng.randint(4, 6), scale, sign))
     tiny = ([1, -1, 0, 0], [1, -1, 1e-16, -1e-16])
     cases += [test_case(*tiny), interval_case(*tiny, SENSITIVE_CONFIDENCE, "less")]
+    # Three pairs, where p = (2/π)·atan(d/√3) is representable though 1 − r² is below the doubles.
+    cases += [test_case([1, -1, 0], [1, -1, d]) for d in (1e-161, 1e-200)]
+    # A zero reach (confidence ½, one-sided) leaves the bound at r itself, which rounds to 1 here.
+    cases.append(interval_case([1, -1, 0, 0], [1, -1, 1e-8, -1e-8], 0.5, "less"))
     for x in ([96, -96, 25, -25], [78725, 17854, 49531, 23136]):  # exact ratios: the issue's second example and another
         y = [v * 1e9 for v in x]
         cases.append(test_case(x, y))

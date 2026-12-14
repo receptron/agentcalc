@@ -5,7 +5,7 @@
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { correlation } from "./analysis-math";
-import { sharperComplement } from "./correlation-complement-math";
+import { sharperComplement, type CorrelationComplement } from "./correlation-complement-math";
 import { kendall, kendallTotals, spearman } from "./descriptive-math";
 import { normalUpperTail } from "./distribution-math";
 import type { NumericPairs } from "./numericPairs";
@@ -27,8 +27,8 @@ const PAIRS_WITHOUT_FREEDOM = 2;
 const KENDALL_EXACT_SIZE = 33;
 
 /** ln(1 − r²) and ln r²: from `complement` (1 − r² itself) where it is given, else through r's logs. */
-function tailLogs(r: number, complement: number | undefined): [number, number] {
-  if (complement !== undefined) return [Math.log(complement), Math.log1p(-complement)];
+function tailLogs(r: number, complement: CorrelationComplement | undefined): [number, number] {
+  if (complement !== undefined) return [complement.logarithm, Math.log1p(-complement.value)];
   const clamped = withinSignedUnitInterval(r);
   return [Math.log1p(clamped) + Math.log1p(-clamped), 2 * Math.log(Math.abs(clamped))];
 }
@@ -36,7 +36,7 @@ function tailLogs(r: number, complement: number | undefined): [number, number] {
 /** The two-sided p of a correlation r over n pairs, I_{1−r²}((n − 2)/2, ½): Student's t with n − 2
  *  degrees of freedom at t = r·√((n − 2)/(1 − r²)), taken through logs so 1 − r² keeps its digits; given
  *  `complement`, 1 − r² known to more digits than r, from that. */
-export function correlationTail(r: number, n: number, complement?: number): number {
+export function correlationTail(r: number, n: number, complement?: CorrelationComplement): number {
   const [logComplement, logSquare] = tailLogs(r, complement);
   return regularizedBetaFromLogs(logComplement, logSquare, (n - PAIRS_WITHOUT_FREEDOM) / 2, 0.5);
 }

@@ -9,16 +9,18 @@ import { valuesOf } from "./formulaColumns.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
-import { correlationComplement, roundedRatio, sharperComplement } from "../../src/engine/functions/correlation-complement-math.ts";
+import { correlationComplement, ratioLogarithm, roundedRatio, sharperComplement } from "../../src/engine/functions/correlation-complement-math.ts";
 import { correlation } from "../../src/engine/functions/analysis-math.ts";
 import { correlationTail } from "../../src/engine/functions/correlation-tests-math.ts";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
 // The p of an exact 1 − r² carries only the incomplete beta's own error.
 const P_TOLERANCE = 1e-12;
 const ABSOLUTE_FLOOR = 1e-300;
 const BOUND_TOLERANCE = 1e-12;
+// ln of a ratio below the doubles comes from a 64-bit quotient less a multiple of ln 2, each rounded.
+const LOGARITHM_TOLERANCE = 1e-14;
 
 interface TestCase {
   x: number[];
@@ -56,12 +58,17 @@ const correlationTest = ({ x, y }: { x: readonly number[]; y: readonly number[] 
   valuesOf([`=CORREL.TEST(A1:A${x.length},B1:B${x.length})`], [[...x], [...y]])[0] ?? null;
 const intervalRow = ({ x, y, confidence, alternative }: IntervalCase): CellValue[] =>
   spilledBeside(`=CORREL.CI(A1:A${x.length},B1:B${x.length},${confidence},"${alternative}")`, rowsOf([x, y]))[0] ?? [];
+/** 1 − r² rounded, or the error. */
+const complementValue = (pairs: { ys: readonly number[]; xs: readonly number[] }): number | SpreadsheetError => {
+  const complement = correlationComplement({ ys: [...pairs.ys], xs: [...pairs.xs] });
+  return isSpreadsheetErrorValue(complement) ? complement : complement.value;
+};
 const isCloseTo = (actual: CellValue | undefined, expected: number, tolerance: number): boolean =>
   typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected) + ABSOLUTE_FLOOR;
 
 describe("correlations within rounding of ±1, against exact arithmetic", () => {
   it("1 − r² is the exact one rounded once", () => {
-    testCases.forEach(({ x, y, complement }, index) => assert.equal(correlationComplement({ ys: x, xs: y }), complement, `case ${index}`));
+    testCases.forEach(({ x, y, complement }, index) => assert.equal(complementValue({ ys: x, xs: y }), complement, `case ${index}`));
   });
   it("answers CORREL.TEST's p", () => {
     testCases.forEach((testCase, index) => {
@@ -97,6 +104,17 @@ describe("the issue's examples", () => {
   });
 });
 
+describe("CORREL.CI placed from the exact 1 − r²", () => {
+  it("leaves a bound with no reach exactly at r, which rounds to 1 here as CORREL does", () => {
+    const columns = [
+      [1, -1, 0, 0],
+      [1, -1, 1e-8, -1e-8],
+    ];
+    assert.deepEqual(valuesOf(["=CORREL(A1:A4,B1:B4)"], columns), [1]);
+    assert.deepEqual(spilledBeside('=CORREL.CI(A1:A4,B1:B4,0.5,"less")', rowsOf(columns))[0]?.slice(0, 2), [-1, 1]);
+  });
+});
+
 describe("1 − r² worked exactly, directly", () => {
   it("is #DIV/0! for fewer than two pairs, a side that never varies, or a value that is not finite", () => {
     [
@@ -106,20 +124,30 @@ describe("1 − r² worked exactly, directly", () => {
       { ys: [1, 2, 3], xs: [5, 5, 5] },
       { ys: [1, 2, Number.POSITIVE_INFINITY], xs: [1, 2, 3] },
       { ys: [1, 2, 3], xs: [1, Number.NaN, 3] },
-    ].forEach((pairs) => assert.equal(correlationComplement(pairs), DIV_ZERO_ERROR, JSON.stringify(pairs)));
+    ].forEach((pairs) => assert.equal(complementValue(pairs), DIV_ZERO_ERROR, JSON.stringify(pairs)));
   });
   it("is 0 for data in an exact ratio, 1 for uncorrelated data, and the same either way round", () => {
-    assert.equal(correlationComplement({ ys: [78725, 17854, 49531, 23136].map((value) => value * 1e9), xs: [78725, 17854, 49531, 23136] }), 0);
-    assert.equal(correlationComplement({ ys: [1, -1, 1, -1], xs: [1, 1, -1, -1] }), 1);
-    assert.equal(correlationComplement({ ys: [1, 2, 4, 3], xs: [2, 1, 3, 5] }), correlationComplement({ ys: [2, 1, 3, 5], xs: [1, 2, 4, 3] }));
+    assert.equal(complementValue({ ys: [78725, 17854, 49531, 23136].map((value) => value * 1e9), xs: [78725, 17854, 49531, 23136] }), 0);
+    assert.equal(complementValue({ ys: [1, -1, 1, -1], xs: [1, 1, -1, -1] }), 1);
+    assert.equal(complementValue({ ys: [1, 2, 4, 3], xs: [2, 1, 3, 5] }), complementValue({ ys: [2, 1, 3, 5], xs: [1, 2, 4, 3] }));
   });
   it("keeps its digits at the ends of the number range and over many pairs", () => {
-    assert.equal(correlationComplement({ ys: [1e300, 2e300, 3e300], xs: [1e-300, 2e-300, 4e-300] }), 1 / 28);
-    assert.equal(correlationComplement({ ys: [1, 2, 4], xs: [5e-324, 1e-323, 2e-323] }), 0);
+    assert.equal(complementValue({ ys: [1e300, 2e300, 3e300], xs: [1e-300, 2e-300, 4e-300] }), 1 / 28);
+    assert.equal(complementValue({ ys: [1, 2, 4], xs: [5e-324, 1e-323, 2e-323] }), 0);
     const repeats = 2000;
     const xs = Array.from({ length: repeats }, () => [1, 1, -1, -1]).flat();
     const ys = Array.from({ length: repeats }, () => [1.75, 0.25, -0.25, -1.75]).flat();
-    assert.equal(correlationComplement({ ys, xs }), 0.36);
+    assert.equal(complementValue({ ys, xs }), 0.36);
+  });
+  it("keeps the logarithm of a 1 − r² below the doubles", () => {
+    const small = 1e-200;
+    const complement = correlationComplement({ ys: [1, -1, 0], xs: [1, -1, small] });
+    assert.ok(!isSpreadsheetErrorValue(complement) && complement.value === 0, JSON.stringify(complement));
+    const expected = 2 * Math.log(small) - Math.log(3);
+    assert.ok(Math.abs(complement.logarithm - expected) <= LOGARITHM_TOLERANCE * Math.abs(expected), `${complement.logarithm} against ${expected}`);
+    assert.equal(ratioLogarithm(0n, 5n), Number.NEGATIVE_INFINITY);
+    const tiny = -2000 * Math.LN2;
+    assert.ok(Math.abs(ratioLogarithm(1n, 2n ** 2000n) - tiny) <= LOGARITHM_TOLERANCE * -tiny);
   });
   it("rounds its ratio once, a remainder past a tie included", () => {
     const [tieAbove1, beyond] = [2n ** 53n + 1n, 2n ** 150n];
@@ -134,7 +162,7 @@ describe("1 − r² worked exactly, directly", () => {
   it("is offered only for |r| above one half, where it is the sharper", () => {
     const pairs = { ys: [1, 2, 4, 3], xs: [2, 1, 3, 5] };
     [0, 0.5, -0.5, Number.NaN].forEach((r) => assert.equal(sharperComplement(pairs, r), undefined, String(r)));
-    assert.equal(sharperComplement(pairs, 0.6), correlationComplement(pairs));
+    assert.deepEqual(sharperComplement(pairs, 0.6), correlationComplement(pairs));
     assert.equal(sharperComplement({ ys: [1, 1], xs: [1, 2] }, 0.9), undefined);
   });
 });
@@ -180,7 +208,7 @@ describe(`generated pairs (seed ${baseSeed}; rerun with CORRELATION_COMPLEMENT_S
   });
   it("is the same either way round, in [0, 1], and within rounding of 1 − r²", () => {
     withCorrelation(baseSeed + 2, (pairs, r) => {
-      const [complement, swapped] = [correlationComplement(pairs), correlationComplement({ ys: pairs.xs, xs: pairs.ys })];
+      const [complement, swapped] = [complementValue(pairs), complementValue({ ys: pairs.xs, xs: pairs.ys })];
       assert.equal(complement, swapped);
       assert.ok(typeof complement === "number" && complement >= 0 && complement <= 1, JSON.stringify(pairs));
       assert.ok(Math.abs(complement - (1 - r) * (1 + r)) <= AGREEMENT, `${complement} against r = ${r}`);

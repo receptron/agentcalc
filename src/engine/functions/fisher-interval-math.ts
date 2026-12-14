@@ -6,6 +6,7 @@
 import { normalUpperQuantile } from "./distribution-math";
 import { erfinv } from "./error-function-extras-math";
 import { normalQuantileOfLog } from "./log-normal-tail-math";
+import type { CorrelationComplement } from "./correlation-complement-math";
 import type { FisherAlternative } from "./fisher-exact-math";
 
 export type CorrelationInterval = [lower: number, upper: number];
@@ -36,10 +37,12 @@ const PAIRS_WITHOUT_INTERVAL = 3;
 const WHOLE_RANGE: CorrelationInterval = [-1, 1];
 
 /** r and atanh(r) = sign·(ln(1 + |r|) − ½ ln(1 − r²)): from `complement`, 1 − r² itself, where it is given. */
-function fisherPoint(r: number, complement: number | undefined): { r: number; z: number } {
+function fisherPoint(r: number, complement: CorrelationComplement | undefined): { r: number; z: number } {
   if (complement === undefined) return { r, z: Math.atanh(r) };
-  const [sign, magnitude] = [Math.sign(r), Math.sqrt(1 - complement)];
-  return { r: sign * magnitude, z: sign * (Math.log1p(magnitude) - Math.log(complement) / 2) };
+  const { value, logarithm } = complement;
+  // √(1 − q) as 1 − q/(1 + √(1 − q)), so that a q of an ulp or less rounds once, not twice.
+  const [sign, magnitude] = [Math.sign(r), 1 - value / (1 + Math.sqrt(1 - value))];
+  return { r: sign * magnitude, z: sign * (Math.log1p(magnitude) - logarithm / 2) };
 }
 
 /** tanh(atanh(r) + reach) kept on reach's side of r, which the atanh round trip can cross by an ulp. */
@@ -60,7 +63,7 @@ export function fisherInterval(
   pairs: number,
   confidence: number,
   alternative: FisherAlternative,
-  complement?: number,
+  complement?: CorrelationComplement,
 ): CorrelationInterval {
   if (pairs <= PAIRS_WITHOUT_INTERVAL) return [...WHOLE_RANGE];
   const { r, z } = fisherPoint(correlation, complement);
