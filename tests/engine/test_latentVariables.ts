@@ -5,8 +5,23 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import {
+  between,
+  exactSpill,
+  expectClose,
+  expectTwoBlockCase,
+  field,
+  firstCell,
+  isMatrix,
+  isNumbers,
+  isTwoBlockCase,
+  numbersOf,
+  rangeAt,
+  spilledBlock,
+  yWidthOf,
+  type TwoBlockCase,
+} from "./latentSheet.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
@@ -19,24 +34,6 @@ const MDS_TOLERANCE = 1e-8;
 const PROPERTY_TOLERANCE = 1e-7;
 const SUBNORMAL_TOLERANCE = 1e-4;
 
-type Cells = (number | string)[][];
-
-interface PlsCase {
-  kind: "pls";
-  x: Cells;
-  y: Cells;
-  kept: number[];
-  count: number;
-  coefficients: number[][];
-  intercept: number[];
-  predictions: number[][];
-  xScores: number[][];
-  yScores: number[][];
-  xWeights: number[][];
-  xLoadings: number[][];
-  yLoadings: number[][];
-}
-
 interface MdsCase {
   kind: "mds";
   distances: number[][];
@@ -45,22 +42,7 @@ interface MdsCase {
   eigenvalues: number[];
 }
 
-const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
-const isMatrix = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumbers);
-const isCells = (value: unknown): value is Cells =>
-  Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "number" || typeof cell === "string"));
-const field = (value: object, name: string): unknown => Reflect.get(value, name);
-const PLS_MATRICES = ["coefficients", "predictions", "xScores", "yScores", "xWeights", "xLoadings", "yLoadings"];
-
-const isPlsCase = (value: unknown): value is PlsCase =>
-  isObject(value) &&
-  field(value, "kind") === "pls" &&
-  isCells(field(value, "x")) &&
-  isCells(field(value, "y")) &&
-  isNumbers(field(value, "kept")) &&
-  isNumbers(field(value, "intercept")) &&
-  typeof field(value, "count") === "number" &&
-  PLS_MATRICES.every((name) => isMatrix(field(value, name)));
+const isPlsCase = isTwoBlockCase("pls");
 
 const isMdsCase = (value: unknown): value is MdsCase =>
   isObject(value) &&
@@ -69,88 +51,14 @@ const isMdsCase = (value: unknown): value is MdsCase =>
   isNumbers(field(value, "eigenvalues")) &&
   ["distances", "embedding"].every((name) => isMatrix(field(value, name)));
 
-const isAnyCase = (value: unknown): value is PlsCase | MdsCase => isPlsCase(value) || isMdsCase(value);
+const isAnyCase = (value: unknown): value is TwoBlockCase | MdsCase => isPlsCase(value) || isMdsCase(value);
 const CASES = referenceCases("latent-reference.json", isAnyCase);
 const PLS_CASES = CASES.filter(isPlsCase);
 const MDS_CASES = CASES.filter(isMdsCase);
 
-const COLUMN_LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
-const letter = (index: number): string => COLUMN_LETTERS.charAt(index);
-/** The range on sheet S of `width` columns from column `from`, `height` rows from row 1. */
-const rangeAt = (from: number, width: number, height: number): string => `S!${letter(from)}1:${letter(from + width - 1)}${height}`;
-
-/** The `height` × `width` block a formula on its own sheet spills from A1, with the data on sheet S. */
-function spilledBlock(formula: string, rows: readonly (readonly StoredCellValue[])[], height: number, width: number): CellValue[][] {
-  const sheets = new SpreadsheetEngine().calculateWorkbook([
-    { name: "S", data: rows.map((row) => row.map((v) => ({ v }))) },
-    { name: "F", data: [[{ v: formula }]] },
-  ]);
-  const answer = sheets[1]?.data ?? [];
-  return Array.from({ length: height }, (_, row) => Array.from({ length: width }, (_cell, col) => answer[row]?.[col] ?? ""));
-}
-
-/** The `height` × `width` block, after checking the spill ends there: the row below and the column beside it blank. */
-function exactSpill(formula: string, rows: readonly (readonly StoredCellValue[])[], height: number, width: number): CellValue[][] {
-  const wider = spilledBlock(formula, rows, height + 1, width + 1);
-  assert.ok(
-    wider.every((row, index) => row[width] === "" && (index < height || row.every((cell) => cell === ""))),
-    `${formula} spills ${height} × ${width}`,
-  );
-  return wider.slice(0, height).map((row) => row.slice(0, width));
-}
-
-const firstCell = (formula: string, rows: readonly (readonly StoredCellValue[])[]): CellValue => spilledBlock(formula, rows, 1, 1)[0]?.[0] ?? "";
-
-/** Every number within `tolerance` of the expected, relative to the larger of 1 and its magnitude. */
-function expectClose(actual: readonly (readonly CellValue[])[], expected: readonly (readonly number[])[], tolerance: number, label: string): void {
-  assert.equal(actual.length, expected.length, `${label}: rows`);
-  expected.forEach((row, r) =>
-    row.forEach((value, c) => {
-      const cell = actual[r]?.[c];
-      assert.ok(
-        typeof cell === "number" && Math.abs(cell - value) <= tolerance * Math.max(1, Math.abs(value)),
-        `${label} [${r}][${c}]: ${String(cell)} vs ${value}`,
-      );
-    }),
-  );
-}
-
-const plsSheet = ({ x, y }: PlsCase): Cells => x.map((row, index) => [...row, ...(y[index] ?? [])]);
-const xWidthOf = ({ x }: PlsCase): number => x[0]?.length ?? 0;
-const yWidthOf = ({ y }: PlsCase): number => y[0]?.length ?? 0;
-const plsFormula = (reference: PlsCase, part: string): string =>
-  `=PLS(${rangeAt(0, xWidthOf(reference), reference.x.length)}, ${rangeAt(xWidthOf(reference), yWidthOf(reference), reference.y.length)}, ${reference.count}, "${part}")`;
-
-const plsPart = (reference: PlsCase, part: string, height: number, width: number): CellValue[][] =>
-  exactSpill(plsFormula(reference, part), plsSheet(reference), height, width);
-
-/** The rows of a per-row answer at the kept rows, after checking every other row is blank. */
-function keptRows(answer: CellValue[][], { kept }: PlsCase): CellValue[][] {
-  answer.forEach((row, index) => {
-    if (!kept.includes(index))
-      assert.ok(
-        row.every((cell) => cell === ""),
-        `row ${index} left out answers blank`,
-      );
-  });
-  return kept.map((index) => answer[index] ?? []);
-}
-
-function expectPlsCase(reference: PlsCase, index: number): void {
-  const label = `PLS case ${index}`;
-  const [xWidth, yWidth, height, count] = [xWidthOf(reference), yWidthOf(reference), reference.x.length, reference.count];
-  expectClose(plsPart(reference, "coefficients", xWidth + 1, yWidth), [reference.intercept, ...reference.coefficients], PLS_TOLERANCE, `${label} coefficients`);
-  expectClose(keptRows(plsPart(reference, "predictions", height, yWidth), reference), reference.predictions, PLS_TOLERANCE, `${label} predictions`);
-  expectClose(keptRows(plsPart(reference, "x_scores", height, count), reference), reference.xScores, PLS_TOLERANCE, `${label} x_scores`);
-  expectClose(keptRows(plsPart(reference, "y_scores", height, count), reference), reference.yScores, PLS_TOLERANCE, `${label} y_scores`);
-  expectClose(plsPart(reference, "x_weights", xWidth, count), reference.xWeights, PLS_TOLERANCE, `${label} x_weights`);
-  expectClose(plsPart(reference, "x_loadings", xWidth, count), reference.xLoadings, PLS_TOLERANCE, `${label} x_loadings`);
-  expectClose(plsPart(reference, "y_loadings", yWidth, count), reference.yLoadings, PLS_TOLERANCE, `${label} y_loadings`);
-}
-
 describe("PLS against scikit-learn's PLSRegression", () => {
   it("answers each case's coefficients, predictions, scores, weights and loadings", () => {
-    PLS_CASES.forEach(expectPlsCase);
+    PLS_CASES.forEach(expectTwoBlockCase("PLS", PLS_TOLERANCE));
   });
 
   it("covers one and several Y columns, one and several components, rows left out and a constant first Y column", () => {
@@ -406,15 +314,6 @@ const CELL_STEPS = 100;
 const randomRows = (random: Random, rows: number, columns: number): number[][] =>
   Array.from({ length: rows }, () => Array.from({ length: columns }, () => Math.round((random() * 2 - 1) * CELL_RANGE * CELL_STEPS) / CELL_STEPS));
 
-/** The block's numbers, after checking every cell holds one (a cell past the spill reads as blank). */
-const numbersOf = (block: CellValue[][]): number[][] =>
-  block.map((row) =>
-    row.map((cell) => {
-      assert.equal(typeof cell, "number", `a number, not ${String(cell)}`);
-      return Number(cell);
-    }),
-  );
-const between = (random: Random, low: number, high: number): number => low + Math.floor(random() * (high - low + 1));
 const near = (actual: number, expected: number, scale = 1): boolean => Math.abs(actual - expected) <= PROPERTY_TOLERANCE * Math.max(scale, Math.abs(expected));
 
 /** A random X of `columns` columns, then a Y column linear in it plus noise. */
