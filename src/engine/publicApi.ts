@@ -43,7 +43,7 @@ export type { CellCoordinates } from "./cellCoordinates";
 export type { DataTable, TableBlock } from "./dataTables";
 export type { ErrorPosition } from "./errorPositions";
 export type { SparklineChart, SparklineChartType, SparklineColorKey, SparklineNumberKey, SparklineOptions } from "./functions/sparklineChart";
-export type { DateGroup, PivotFilter, PivotFunction, PivotItem, PivotTable, ShowValuesAs } from "./pivotSpec";
+export type { DateGroup, PivotBase, PivotFilter, PivotFunction, PivotItem, PivotTable, ShowValuesAs } from "./pivotSpec";
 export type { SparklineCell } from "./sparklineCells";
 export type { SpillArea } from "./spillAreas";
 export type { ReadArea } from "./spillProbe";

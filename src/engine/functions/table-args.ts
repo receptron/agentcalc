@@ -3,7 +3,9 @@
  * a spilling call's table, or one value as a 1×1 table), and numbers and flags that may be left out.
  */
 
-import { numberArgumentAt, flagArgument, answersTable, requiredArg, type FunctionContext } from "../registry";
+import { numberArgumentAt, flagArgument, answersTable, isFunctionValueName, requiredArg, type FunctionContext } from "../registry";
+import { isBareFunctionName } from "../functionValues";
+import { parseRangeBounds } from "../formulaRefs";
 import { rowsOfRange } from "../cellArray";
 import { toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -49,10 +51,21 @@ export const tableArg = (args: string[], context: FunctionContext, index: number
 export const tableArgKeepingBlanks = (args: string[], context: FunctionContext, index: number): CellArray =>
   tableArgReading(args, context, index, (arg) => (context.evaluateOrFail ?? context.evaluateFormula)(arg), calledTableKeepingBlanks);
 
+/** Whether `arg` is read as cells: a function's bare name (`DAYS360`) is spelled like an address but is a value. */
+export const isGridReference = (arg: string): boolean => isSoleReference(arg) && !isBareFunctionName(arg, isFunctionValueName);
+
+/** Whether `arg` reads as cells and names one cell: `A1`, `Sheet1!A1`, or a range from a cell to itself (`A1:A1`). */
+export function isOneCellReference(arg: string): boolean {
+  if (!isGridReference(arg)) return false;
+  if (!arg.slice(arg.lastIndexOf("!") + 1).includes(":")) return true;
+  const bounds = parseRangeBounds(arg);
+  return bounds !== null && bounds.startCol === bounds.endCol && bounds.startRow === bounds.endRow;
+}
+
 /** A table argument's cells; a reference's blank cells stay blank rather than reading as 0. */
 export function cellGrid(args: string[], context: FunctionContext, index: number): CellArray {
   const arg = requiredArg(context, args, index).trim();
-  return isSoleReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
+  return isGridReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
 }
 
 /** A table argument whose single value is read even when its calculation fails: `EXPAND(1/0,2,2)`

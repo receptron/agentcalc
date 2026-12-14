@@ -95,6 +95,10 @@ describe("LINPROG and MILP arguments", () => {
     ["=LINPROG({1,1}, , , , , {1,2,3})", ["#VALUE!"]],
     ['=LINPROG({1,1}, , , , , {"inf",3})', ["#VALUE!"]],
     ['=LINPROG({1,1}, , , , , {0,"-inf"})', ["#VALUE!"]],
+    ['=LINPROG({1}, , , , , {"constructor",5})', ["#VALUE!"]],
+    ['=LINPROG({1}, , , , , {"__proto__",5})', ["#VALUE!"]],
+    ['=LINPROG({1}, , , , , {0,"constructor"})', ["#VALUE!"]],
+    ['=MILP({1}, , , , , {"__proto__",5})', ["#VALUE!"]],
     ["=LINPROG({1,1}, , , , , {2,1})", ["#NUM!"]],
     ["=LINPROG({1}, , , , , TRUE)", ["#VALUE!"]],
     ['=LINPROG({1}, , , , , {"3",5})', ["#VALUE!"]],
@@ -124,6 +128,22 @@ describe("LINPROG and MILP arguments", () => {
     assert.deepEqual(spilledBeside("=LINPROG(A1:B1, A2:B3, C2:C3)", rows).flat(), [4, 0.6666666666666666, -5.333333333333333]);
     assert.deepEqual(spilledBeside("=LINPROG(A1:B1, A2:B3, C1:C2)", rows).flat(), [0, 1.3333333333333333, -2.6666666666666665]);
     assert.deepEqual(spilledBeside("=LINPROG(A1:B1, A2:B3, C2:C3)", [[-1, "=NA()", ""], ...rows.slice(1)]).flat(), ["#N/A"]);
+  });
+
+  it('reads a referenced blank bound cell as no bound, as a literal "-inf" / "inf" is', () => {
+    const rows = [["", "", 5]];
+    assert.deepEqual(spilledBeside("=LINPROG({1}, , , , , A1:B1)", rows).flat(), spilledBeside('=LINPROG({1}, , , , , {"-inf","inf"})', rows).flat());
+    assert.deepEqual(spilledBeside("=LINPROG({1}, , , , , A1:B1)", rows).flat(), ["#NUM!"]);
+    assert.deepEqual(spilledBeside("=LINPROG({1}, , , , , A1)", rows).flat(), ["#NUM!"]);
+    assert.deepEqual(spilledBeside("=MILP({1}, , , , , A1:B1)", rows).flat(), ["#NUM!"]);
+    assert.deepEqual(spilledBeside("=LINPROG({-1}, , , , , B1:C1)", rows).flat(), [5, -5]);
+    // A blank read as 0 answers differently here: an upper bound of 0 holds x at 0, a lower of 0 is above −5.
+    assert.deepEqual(spilledBeside("=LINPROG({-1}, , , , , A1:B1)", rows).flat(), ["#NUM!"]);
+    assert.deepEqual(spilledBeside("=LINPROG({-1}, , , , , A1:B1)", [["", -5]]).flat(), [-5, 5]);
+  });
+
+  it("reads a function's bare name as a bounds argument as a value, not as cells: #VALUE!, as before blanks were kept", () => {
+    ["DAYS360", "ATAN2"].forEach((name) => assert.deepEqual(spilledBeside(`=LINPROG({1}, , , , , ${name})`, [[""]]).flat(), ["#VALUE!"], name));
   });
 
   it("reads the bounds' shapes and integrality's directly", () => {

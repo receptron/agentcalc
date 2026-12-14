@@ -30,7 +30,7 @@ const asItIs = (value: number): number => value;
  *  the one the argument's own leading call carries (a date function's included); null for none. */
 export function shownFormat(value: number, arg: string, context: FunctionContext): string | null {
   const text = arg.trim();
-  return isSoleReference(text) ? (context.shownFormatAt?.(text, value) ?? null) : shownFormatOf(text, context.preferDDMMYYYY === true);
+  return isSoleReference(text) ? (context.shownFormatAt?.(text, value) ?? null) : shownFormatOf(text, context.preferDDMMYYYY === true, value);
 }
 
 /** A number as text, as it shows (Google: "existing formatting retained"). */
