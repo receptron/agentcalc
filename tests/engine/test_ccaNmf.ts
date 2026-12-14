@@ -385,6 +385,14 @@ const SMALL_COMPONENT_POWER = -36;
 const NEARER_COMPONENT_POWER = 100;
 // Entries this large make the descent's products pass the largest number.
 const OVERFLOWING_ENTRY = 2 ** 1000;
+// One row of 1,016 entries (A1:AMB1): the small ones round away in the target but add to the gram sum, so the
+// first gram-times-weight product overflows while the target stays finite.
+const GRADIENT_OVERFLOW_SCALE = 0.396850262992045;
+const GRADIENT_OVERFLOW_POWER = 682;
+const LEADING_LARGE = 9;
+const SMALL_ENTRIES = 1000;
+const TRAILING_LARGE = 7;
+const SMALL_SHARE = 2.7e-8;
 
 describe("NMF scaled toward the largest number", () => {
   it("answers a table scaled by 2^300 with factors scaled by 2^150 exactly, and its error by 2^300", () => {
@@ -453,6 +461,16 @@ describe("NMF near the edges of double precision", () => {
       [0, 1],
     ];
     ["weights", "components", "reconstruction_error"].forEach((part) => assert.equal(firstCell(`=NMF(S!A1:B2, 1, "${part}")`, rows), "#NUM!", part));
+  });
+
+  it("answers #NUM! for every part when a gradient passes the largest number though its products do not", () => {
+    const large = GRADIENT_OVERFLOW_SCALE * 2 ** GRADIENT_OVERFLOW_POWER;
+    const row = [
+      ...Array.from({ length: LEADING_LARGE }, () => large),
+      ...Array.from({ length: SMALL_ENTRIES }, () => large * SMALL_SHARE),
+      ...Array.from({ length: TRAILING_LARGE }, () => large),
+    ];
+    ["weights", "components", "reconstruction_error"].forEach((part) => assert.equal(firstCell(`=NMF(S!A1:AMB1, 1, "${part}")`, [row]), "#NUM!", part));
   });
 
   it("keeps a weight far below the largest entry, as scikit-learn's descent finds it", () => {
