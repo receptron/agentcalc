@@ -253,6 +253,12 @@ describe("NSUM and NPRODUCT summed exactly, refused where they cannot be trusted
     assert.equal(formulaValue("=NSUM(LAMBDA(k, IF(k=1, 1E308, 0)), 1)"), 1e308);
   });
 
+  it("refuses terms that grow again within the last quarter, and takes a sum the last terms no longer move", () => {
+    assert.equal(errorOf("=NSUM(LAMBDA(k, (k-47.5)^5*0.96^k), 0)"), "#NUM!");
+    assert.equal(formulaValue("=NSUM(LAMBDA(k, k*0.5^k), 0)"), 2);
+    assert.equal(errorOf("=NSUM(LAMBDA(k, IF(MOD(k, 5) = 0, 1/k, 0)), 1)"), "#NUM!");
+  });
+
   it("takes Wynn's settled estimate before Levin's, and reads a range from −∞ from its first index", () => {
     const sum = formulaValue("=NSUM(LAMBDA(k, 0.99961^k), 0)");
     assert.ok(isNear(sum, 1 / (1 - 0.99961), SERIES_TOLERANCE), String(sum));

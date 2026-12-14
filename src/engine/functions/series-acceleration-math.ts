@@ -129,13 +129,30 @@ const ROUNDING_SLACK = TERMS_READ * Number.EPSILON;
 // over 16 indices leave the transforms dividing by differences rounded to a few digits (as (1 − 2^−47)^k does).
 const LEAST_SHRINK = 1e-6;
 
+// The last quarter is read in blocks this long, whose largest terms must not rise.
+const BLOCK = 4;
+const BLOCKS = QUARTER / BLOCK;
+
+/** Whether the largest term of each block of the last quarter is no larger than the block's before: a
+ *  polynomial factor that has passed its root and grows again (k − 57.5)⁵·0.95^k is caught here. */
+function envelopeFalls(terms: readonly number[]): boolean {
+  const blockStart = (block: number): number => TERMS_READ - QUARTER + BLOCK * block;
+  return Array.from({ length: BLOCKS - 1 }, (_, i) => i + 1).every(
+    (block) => largest(terms, blockStart(block), blockStart(block) + BLOCK) <= largest(terms, blockStart(block - 1), blockStart(block)),
+  );
+}
+
 /** Whether the terms shrink: the second half's largest below the first half's, and the last quarter's
  *  below the third's by LEAST_SHRINK, so a series that settles early and then stops shrinking, or that
  *  shrinks too slowly to extrapolate, is not taken as settled. */
 function shrinks(terms: readonly number[]): boolean {
   const half = TERMS_READ / 2;
   const lastQuarter = largest(terms, TERMS_READ - QUARTER, TERMS_READ);
-  return largest(terms, half, TERMS_READ) < largest(terms, 0, half) && lastQuarter < (1 - LEAST_SHRINK) * largest(terms, half, TERMS_READ - QUARTER);
+  return (
+    envelopeFalls(terms) &&
+    largest(terms, half, TERMS_READ) < largest(terms, 0, half) &&
+    lastQuarter < (1 - LEAST_SHRINK) * largest(terms, half, TERMS_READ - QUARTER)
+  );
 }
 
 /** Whether an estimate lies where the unread terms can take the sum: past the last partial sum on the side
@@ -151,7 +168,7 @@ function onTheTailsSide(estimate: number, terms: readonly number[], sums: readon
 }
 
 /** The sum of TERMS_READ terms scaled near 1: the last partial sum when the later terms are 0 or, shrinking,
- *  too small to move it; else an accelerated estimate; #NUM! when the terms do not shrink or nothing settles. */
+ *  too small to move it (or have stopped moving it over the last BLOCK partial sums); else an accelerated estimate; #NUM! when the terms do not shrink or nothing settles. */
 function settledSum(terms: readonly number[], beta: number): Read<number> {
   const sums = exactPartialSums(terms);
   const last = sums.at(-1) ?? 0;
@@ -159,6 +176,7 @@ function settledSum(terms: readonly number[], beta: number): Read<number> {
   if (tail === 0) return last;
   if (!shrinks(terms)) return NUM_ERROR;
   if (tail <= NEGLIGIBLE * Math.abs(last)) return last;
+  if (terms.slice(-BLOCK).every((value) => value !== 0) && sums.slice(TERMS_READ - BLOCK).every((sum) => sum === last)) return last;
   const estimate = acceleratedSum(sums, terms, beta);
   return estimate !== undefined && onTheTailsSide(estimate, terms, sums) ? estimate : NUM_ERROR;
 }
