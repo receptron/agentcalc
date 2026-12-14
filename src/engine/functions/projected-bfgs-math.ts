@@ -19,12 +19,14 @@ export interface ProjectedBfgsResult {
   settled: boolean;
 }
 
-// scipy's defaults: gtol, ftol (factr 1e7 times ε), maxfun and maxiter; dcsrch's sufficient-decrease share; maxls.
+// scipy's defaults: gtol, ftol (factr 1e7 times ε), maxfun and maxiter; dcsrch's sufficient-decrease and
+// curvature shares; maxls.
 const GRADIENT_TOLERANCE = 1e-5;
 const DECREASE_TOLERANCE = 1e7 * Number.EPSILON;
 const MAX_EVALUATIONS = 15000;
 const MAX_ITERATIONS = 15000;
 const SUFFICIENT_DECREASE = 1e-3;
+const CURVATURE = 0.9;
 const LINE_SEARCH_STEPS = 20;
 const HALF = 0.5;
 
@@ -52,6 +54,10 @@ const projectedGradientSize = ({ x, gradient }: Point, box: Box): number =>
     return Math.max(size, Math.abs(room));
   }, 0);
 
+/** Whether a move of `change` would push coordinate i through the bound it sits at. */
+const pushesOut = (x: readonly number[], change: number, box: Box, i: number): boolean =>
+  ((x[i] ?? 0) <= (box.lower[i] ?? -Infinity) && change < 0) || ((x[i] ?? 0) >= (box.upper[i] ?? Infinity) && change > 0);
+
 /** Whether coordinate i sits at a bound that the gradient pushes it through: held there for this step. */
 const isHeld = ({ x, gradient }: Point, box: Box, i: number): boolean =>
   ((x[i] ?? 0) <= (box.lower[i] ?? -Infinity) && (gradient[i] ?? 0) > 0) || ((x[i] ?? 0) >= (box.upper[i] ?? Infinity) && (gradient[i] ?? 0) < 0);
@@ -69,37 +75,80 @@ interface Trial {
   d: number[];
 }
 
-/** From `step`, halve until the projected step is a descent and lowers the value enough (Armijo on the step
- *  actually taken; a projection can turn a descent uphill), at most `left` more times; null if it never does or
- *  the projection leaves no step. */
-function backtrack(search: Search, trial: Trial, step: number, left: number): Point | null {
-  if (left === 0 || search.evaluations >= MAX_EVALUATIONS) return null;
-  const { point, d } = trial;
+type Attempt = { next: Point; slope: number } | "still" | "uphill";
+
+/** The projected step of length `step` along d, evaluated unless the projection leaves no step ("still") or
+ *  turns it uphill ("uphill"). */
+function attempt(search: Search, { point, d }: Trial, step: number): Attempt {
   const x = clamped(
     point.x.map((value, i) => value + step * (d[i] ?? 0)),
     search.box,
   );
   const moved = x.map((value, i) => value - (point.x[i] ?? 0));
-  if (moved.every((change) => change === 0)) return null;
+  if (moved.every((change) => change === 0)) return "still";
   const slope = dot(point.gradient, moved);
-  if (slope >= 0) return backtrack(search, trial, step * HALF, left - 1);
-  const next = evaluate(search, x);
-  if (next.value <= point.value + SUFFICIENT_DECREASE * slope) return next;
+  return slope >= 0 ? "uphill" : { next: evaluate(search, x), slope };
+}
+
+/** Armijo on the step actually taken. */
+const isSufficient = (point: Point, { next, slope }: { next: Point; slope: number }): boolean => next.value <= point.value + SUFFICIENT_DECREASE * slope;
+
+interface Accepted {
+  point: Point;
+  step: number;
+  left: number;
+}
+
+/** From `step`, halve until the projected step is a descent that lowers the value enough, at most `left` more
+ *  times; null if it never does or the projection leaves no step. */
+function backtrack(search: Search, trial: Trial, step: number, left: number): Accepted | null {
+  if (left === 0 || search.evaluations >= MAX_EVALUATIONS) return null;
+  const tried = attempt(search, trial, step);
+  if (tried === "still") return null;
+  if (tried !== "uphill" && isSufficient(trial.point, tried)) return { point: tried.next, step, left: left - 1 };
   return backtrack(search, trial, step * HALF, left - 1);
+}
+
+/** Whether the slope along d (its coordinates still free to move) at `reached` is still steeper than CURVATURE of
+ *  the start's: Wolfe's curvature condition fails, the step was too short. */
+function isTooShort(search: Search, trial: Trial, reached: Point): boolean {
+  const along = trial.d.map((value, i) => (pushesOut(reached.x, value, search.box, i) ? 0 : value));
+  return dot(reached.gradient, along) < CURVATURE * dot(trial.point.gradient, trial.d);
+}
+
+/** From a first step accepted whole, double it while it was too short and doubling still lowers the value, as
+ *  scipy's line search lengthens a step that leaves the slope steep; within the same maxls trials. */
+function extend(search: Search, trial: Trial, accepted: Accepted): Point {
+  const { point: reached, step, left } = accepted;
+  if (left === 0 || search.evaluations >= MAX_EVALUATIONS || !isTooShort(search, trial, reached)) return reached;
+  const tried = attempt(search, trial, step / HALF);
+  if (typeof tried === "string" || !isSufficient(trial.point, tried) || tried.next.value >= reached.value) return reached;
+  return extend(search, trial, { point: tried.next, step: step / HALF, left: left - 1 });
 }
 
 // scipy's first trial step when every coordinate is bounded on both sides.
 const FIRST_STEP = 1;
 
-const lineSearch = (search: Search, point: Point, d: number[]): Point | null => backtrack(search, { point, d }, FIRST_STEP, LINE_SEARCH_STEPS);
+function lineSearch(search: Search, point: Point, d: number[]): Point | null {
+  const trial = { point, d };
+  const accepted = backtrack(search, trial, FIRST_STEP, LINE_SEARCH_STEPS);
+  if (accepted === null) return null;
+  return accepted.step === FIRST_STEP ? extend(search, trial, accepted) : accepted.point;
+}
 
 const identity = (size: number): number[][] => Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_cell, j) => (i === j ? 1 : 0)));
 
+/** The inverse Hessian, and whether an update has been made to it since it was last the identity. */
+export interface InverseHessian {
+  inverse: number[][];
+  learned: boolean;
+}
+
 /** The BFGS update of the inverse Hessian from step s and gradient change y, the first one made from (s·y / y·y)·I
  *  as L-BFGS-B scales its first matrix; skipped, matrix and all, unless s·y > ε·|g·s|, L-BFGS-B's own skip. */
-function updated(state: State, s: number[], y: number[], before: Point): Pick<State, "inverse" | "learned"> {
+export function bfgsUpdated(state: InverseHessian, s: readonly number[], y: readonly number[], gradientBefore: readonly number[]): InverseHessian {
   const sy = dot(s, y);
-  if (!(sy > Number.EPSILON * Math.abs(dot(before.gradient, s)))) return { inverse: state.inverse, learned: state.learned };
+  if (!(sy > Number.EPSILON * Math.abs(dot(gradientBefore, s)))) return { inverse: state.inverse, learned: state.learned };
   const scale = sy / dot(y, y);
   const inverse = state.learned ? state.inverse : state.inverse.map((row) => row.map((value) => value * scale));
   const hy = inverse.map((row) => dot(row, y));
@@ -132,7 +181,7 @@ function iterate(search: Search, state: State): State | ProjectedBfgsResult {
   if (barelyLowered(point, next)) return { x: next.x, value: next.value, settled: true };
   const s = next.x.map((value, i) => value - (point.x[i] ?? 0));
   const y = next.gradient.map((value, i) => value - (point.gradient[i] ?? 0));
-  return { point: next, ...updated(state, s, y, point) };
+  return { point: next, ...bfgsUpdated(state, s, y, point.gradient) };
 }
 
 const isResult = (value: State | ProjectedBfgsResult): value is ProjectedBfgsResult => "settled" in value;
