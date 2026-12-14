@@ -8,8 +8,8 @@ import { fitsInSheet } from "../cellArray";
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, finiteOrNum } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
-import { asScikitLearnKeepsThem, KERNEL_KINDS, MATERN_SMOOTHNESSES, type KernelKind } from "./gp-kernel-math";
-import { gpFitted, type Adjustable, type HeldSettings } from "./gp-fitting-math";
+import { asScikitLearnKeepsThem, KERNEL_KINDS, MATERN_SMOOTHNESSES, type Adjustable, type KernelKind } from "./gp-kernel-math";
+import { gpFitted, type HeldSettings } from "./gp-fitting-math";
 import { gpPredictions, type GpFit } from "./gp-regression-math";
 import { matrixArg } from "./matrix";
 import type { Matrix } from "./matrix-math";
@@ -25,8 +25,9 @@ export const MAX_TRAINING_POINTS = 500;
 // Each prediction is a triangular solve, square in the training points; past this many multiply-adds in all,
 // new points × training points², it is #NUM!.
 export const MAX_PREDICTION_WORK = 2 ** 28;
-// Fitting evaluates the likelihood, a cubic fit, hundreds of times; past this many points a hyperparameter left out is #NUM!.
-export const MAX_FITTED_POINTS = 50;
+// Fitting evaluates the likelihood and its gradient, each cubic in the points, tens of times; past this many points
+// a hyperparameter left out is #NUM!.
+export const MAX_FITTED_POINTS = 100;
 // scikit-learn's Matern default ν.
 const DEFAULT_SMOOTHNESS = 1.5;
 
@@ -89,7 +90,7 @@ function shapeArg(args: string[], context: FunctionContext, kind: KernelKind): R
 type Hyperparameters = Record<Adjustable, number | null>;
 
 // scikit-learn's theta order.
-const ADJUSTABLES: readonly Adjustable[] = ["amplitude", "lengthScale", "shape", "noise"];
+const ADJUSTABLES: readonly Adjustable[] = ["amplitude", "shape", "lengthScale", "noise"];
 // The value a free hyperparameter holds until the fit replaces it.
 const UNFITTED = 1;
 
@@ -171,7 +172,7 @@ functionRegistry.register({
   category: "Statistical",
   spills: true,
   description:
-    'Gaussian process regression of y on the points x (a row each) as scikit-learn\'s GaussianProcessRegressor with ConstantKernel()*kernel+WhiteKernel() and normalize_y: kernel "rbf" (the default), "matern" (shape ν 0.5, 1.5 or 2.5) or "rational_quadratic" (shape α), each of noise, length_scale, amplitude and α held at the value given or, left out, fitted by maximising the log marginal likelihood (at most 50 points); part "prediction" (the default) spills the predictive mean and standard deviation at each row of new_x, "parameters" the hyperparameters and log marginal likelihood (not an Excel function)',
+    'Gaussian process regression of y on the points x (a row each) as scikit-learn\'s GaussianProcessRegressor with ConstantKernel()*kernel+WhiteKernel() and normalize_y: kernel "rbf" (the default), "matern" (shape ν 0.5, 1.5 or 2.5) or "rational_quadratic" (shape α), each of noise, length_scale, amplitude and α held at the value given or, left out, fitted by maximising the log marginal likelihood (at most 100 points); part "prediction" (the default) spills the predictive mean and standard deviation at each row of new_x, "parameters" the hyperparameters and log marginal likelihood (not an Excel function)',
   examples: [
     'GPR(A2:A40, B2:B40, D2:D200, "rbf", 0.1, , 1.5, 2)',
     "GPR(A2:A40, B2:B40, D2:D200)",
