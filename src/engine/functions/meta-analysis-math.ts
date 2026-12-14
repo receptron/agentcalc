@@ -10,8 +10,9 @@ import { DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type S
 import type { CellValue } from "../types";
 import { chiSquareUpper } from "./distribution-families-math";
 import { normalQuantile } from "./distribution-math";
-import { nearestOf, unitsOf, UNIT_EXPONENT } from "./exactRational";
-import { cochranQ, dlTau2, exactStudies, iSquared, pmTau2, pooledAt, type ExactStudies, type Pooled } from "./meta-pooling-math";
+import { nearestEndOf } from "./exact-interval-math";
+import { nearestOf, ratio, unitsOf, UNIT_EXPONENT, type Rational } from "./exactRational";
+import { cochranQ, dlTau2, exactStudies, finerTau2, iSquared, pmTau2, pooledAt, type ExactStudies, type Pooled } from "./meta-pooling-math";
 import { firstError, sameShape, type ReadTable } from "./sheets-statistics-math";
 import type { Read } from "./table-args";
 
@@ -32,11 +33,14 @@ const CRITICAL = -normalQuantile(ALPHA / 2);
 
 const finiteOr = (value: number): CellValue => (Number.isFinite(value) ? value : NUM_ERROR);
 const padded = (row: CellValue[]): CellValue[] => [...row, ...Array.from({ length: HEADER.length - row.length }, () => "")];
-const intervalOf = (centre: number, spread: number): CellValue[] => [
-  finiteOr(centre),
-  finiteOr(centre - CRITICAL * spread),
-  finiteOr(centre + CRITICAL * spread),
+/** centre and centre ∓ z·√spreadSquared, each rounded once: centre in units of 2^−1074, spreadSquared in 2^−2148. */
+const intervalOf = (centre: Rational, spreadSquared: Rational): CellValue[] => [
+  finiteOr(nearestOf(centre, UNIT_EXPONENT)),
+  finiteOr(nearestEndOf(centre, spreadSquared, CRITICAL, -1)),
+  finiteOr(nearestEndOf(centre, spreadSquared, CRITICAL, 1)),
 ];
+const studyIntervalOf = (study: Study): CellValue[] =>
+  intervalOf(ratio(unitsOf(study.effect), 1n), ratio(unitsOf(study.variance) << BigInt(UNIT_EXPONENT), 1n));
 
 /** The studies of an effects and a variances table of one shape, cell by cell, with the labels beside them
  *  (a study's number from 1 when there are none): a row where either is not a number is left out. A
@@ -59,32 +63,38 @@ interface Heterogeneity {
   q: number;
   iSquared: number;
   tau2: Read<number>;
+  /** τ² as the random rows pool at it, in units of 2^−1074: DL's to 64 binary digits more than a double,
+   *  PM's the double shown; undefined when τ² could not be had. */
+  pooledTau2: Rational | undefined;
 }
+
+const ZERO = ratio(0n, 1n);
 
 function heterogeneityOf(studies: ExactStudies, method: MetaMethod): Heterogeneity {
-  const exactQ = cochranQ(studies, 0n);
-  const tau2 = method === "dl" ? nearestOf(dlTau2(studies, exactQ), UNIT_EXPONENT) : pmTau2(studies);
-  return { q: nearestOf(exactQ, UNIT_EXPONENT), iSquared: iSquared(studies, exactQ), tau2 };
-}
-
-/** The random-effects pooling with τ² added to every variance; undefined when τ² could not be had. */
-function randomPooling(studies: ExactStudies, tau2: Read<number>): Pooled | undefined {
-  return isSpreadsheetErrorValue(tau2) || !Number.isFinite(tau2) ? undefined : pooledAt(studies, unitsOf(tau2));
+  const exactQ = cochranQ(studies, ZERO);
+  const statistics = { q: nearestOf(exactQ, UNIT_EXPONENT), iSquared: iSquared(studies, exactQ) };
+  if (method === "dl") {
+    const exactTau2 = dlTau2(studies, exactQ);
+    const tau2 = nearestOf(exactTau2, UNIT_EXPONENT);
+    return { ...statistics, tau2, pooledTau2: Number.isFinite(tau2) ? finerTau2(exactTau2) : undefined };
+  }
+  const tau2 = pmTau2(studies);
+  return { ...statistics, tau2, pooledTau2: isSpreadsheetErrorValue(tau2) ? undefined : ratio(unitsOf(tau2), 1n) };
 }
 
 function studyRows(studies: readonly Study[], fixed: Pooled, random: Pooled | undefined): CellValue[][] {
   return studies.map((study, index) => [
     study.label,
-    ...intervalOf(study.effect, Math.sqrt(study.variance)),
+    ...studyIntervalOf(study),
     fixed.shares[index] ?? NUM_ERROR,
     random === undefined ? NUM_ERROR : (random.shares[index] ?? NUM_ERROR),
   ]);
 }
 
 function pooledRows(fixed: Pooled, random: Pooled | undefined): CellValue[][] {
-  const randomRow = random === undefined ? [NUM_ERROR, NUM_ERROR, NUM_ERROR] : intervalOf(random.mean, random.standardError);
+  const randomRow = random === undefined ? [NUM_ERROR, NUM_ERROR, NUM_ERROR] : intervalOf(random.mean, random.meanVariance);
   return [
-    ["fixed", ...intervalOf(fixed.mean, fixed.standardError), 1, ""],
+    ["fixed", ...intervalOf(fixed.mean, fixed.meanVariance), 1, ""],
     ["random", ...randomRow, "", 1],
   ];
 }
@@ -109,8 +119,8 @@ export function metaAnalysis(studies: readonly Study[], method: MetaMethod): Cel
     studies.map((study) => study.effect),
     studies.map((study) => study.variance),
   );
-  const fixed = pooledAt(exact, 0n);
+  const fixed = pooledAt(exact, ZERO);
   const heterogeneity = heterogeneityOf(exact, method);
-  const random = randomPooling(exact, heterogeneity.tau2);
+  const random = heterogeneity.pooledTau2 === undefined ? undefined : pooledAt(exact, heterogeneity.pooledTau2);
   return [HEADER, ...studyRows(studies, fixed, random), ...pooledRows(fixed, random), ...statisticRows(studies.length - 1, heterogeneity).map(padded)];
 }

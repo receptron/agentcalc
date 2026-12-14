@@ -399,6 +399,41 @@ describe("META.ANALYSIS where rounding a step early would show", () => {
   });
 });
 
+describe("META.ANALYSIS with exact sums", () => {
+  it("finds PM's τ² where a raised variance's change is far below its weight's", () => {
+    // L = 2^500, effects −1, L, variances 1, L²: two studies' closed form gives τ² = ((L + 1)² − 1 − L²)/2 = L.
+    const big = 2 ** 500;
+    (["dl", "pm"] as const).forEach((method) => assert.equal(statistic(tableOf([-1, big], [1, big * big], method), "tau2"), big, method));
+  });
+
+  it("gives a mean of exactly 0 where the weighted effects cancel exactly", () => {
+    // V = 2^1000, effects V, −3V, variances V, 3V: Σw·y = 1 − 1 = 0, and 1/Σw = 3V/4.
+    const unit = 2 ** 1000;
+    const fixed = pooledRow(tableOf([unit, -3 * unit], [unit, 3 * unit], "dl"), "fixed");
+    assert.equal(fixed[1], 0);
+    assert.ok(isClose(fixed[3], 1.959963984540054 * Math.sqrt(0.75) * 2 ** 500, FIXTURE_TOLERANCE));
+  });
+
+  it("rounds PM's subnormal root to the nearer double by the equation's sign at the midpoint", () => {
+    // Exactly τ² = 217/512 of the least double, nearer 0 than it: both methods answer 0.
+    (["dl", "pm"] as const).forEach((method) =>
+      assert.equal(statistic(tableOf([0, 1.6875 * 2 ** -537], [Number.MIN_VALUE, Number.MIN_VALUE], method), "tau2"), 0, method),
+    );
+  });
+
+  it("pools at DL's τ² finer than the double shown", () => {
+    // τ² is 33/128 of the least double, shown as 0, yet the first study's random share is 289/450, not 2/3.
+    const table = tableOf([0, 1.875 * 2 ** -537], [Number.MIN_VALUE, 2 * Number.MIN_VALUE], "dl");
+    assert.equal(statistic(table, "tau2"), 0);
+    assert.deepEqual([table[1]?.[4], table[1]?.[5]], [2 / 3, 289 / 450]);
+  });
+
+  it("forms each interval end from the unrounded mean, rounding it once", () => {
+    // The mean is 1e16 + 1, halfway between two doubles; its ends ∓0.69 round to 1e16 and 1e16 + 2.
+    assert.deepEqual(pooledRow(tableOf([1e16, 1e16 + 2], [0.25, 0.25], "dl"), "fixed").slice(1, 4), [1e16, 1e16, 1e16 + 2]);
+  });
+});
+
 const baseSeed = Number(process.env["META_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 40;
 const MAX_STUDIES = 12;
