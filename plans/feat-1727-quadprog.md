@@ -104,7 +104,7 @@ A_ub·x ≤ b_ub, A_eq·x = b_eq and a box per variable, for a symmetric positiv
 - Stated limit: numbers within about 1E±150 of overflow or underflow (in coefficients, bounds or intermediate
   products) may answer `#NUM!` or lose precision, as may an objective cancelling terms near 1E16.
 - Stated limit: deciding entries within one program (coefficients in a row or column, gradient entries, the
-  weights combining one constraint from others) that differ by more than about 1E12 may answer as a nearby
+  weights combining one constraint from others) that differ by more than about 1E8 may answer as a nearby
   program would (`#N/A`, `#NUM!`, or its optimum).
 - The argument rules, both ways: shapes, blanks, errors in cells, asymmetric Q, indefinite Q, infeasible, unbounded.
 - Generated properties with a printed seed (`QUADPROG_SEED`):

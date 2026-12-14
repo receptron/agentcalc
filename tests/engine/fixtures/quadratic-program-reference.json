@@ -48,7 +48,7 @@
       "status": "optimal",
       "fun": -4.999999999998693,
       "x": [2.999999999999959, 0.9999999999993667],
-      "unique": false
+      "unique": true
     },
     {
       "label": "degenerate vertex",
@@ -64,7 +64,7 @@
       "status": "optimal",
       "fun": -1.9999999999975093,
       "x": [1.99999999999963, -1.9999979405398567],
-      "unique": false
+      "unique": true
     },
     {
       "label": "one variable",
