@@ -230,7 +230,7 @@ describe("numerical edges, narrow and extreme", () => {
   it("answers a finite p where c·s passes the largest number: mpmath's √(2/π)·E[max(X₁, X₂)⁺]/t on one degree of freedom", () => {
     // S = |Z| on one degree of freedom, flat where s ≈ u/t; mpmath at 30 digits gives 4.348193908027913666e-308.
     const p = numberAt(tableOf([[-1, 1], [2e307], [0]], "greater"), 1, PVAL);
-    assert.ok(isClose(p, 4.348193908027914e-308, 1e-9), String(p));
+    assert.ok(isClose(p, 4.348193908027914e-308, 1e-9, 0), String(p));
   });
 
   it("answers p 1, not NaN, where c·s passes the most negative number", () => {

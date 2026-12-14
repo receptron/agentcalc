@@ -9,7 +9,7 @@
  */
 
 import { functionRegistry, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { DUNNETT_ALTERNATIVES, dunnett } from "./dunnett-math";
 import { gamesHowell } from "./games-howell-math";
 import { overSamples, readRanges } from "./hypothesis-tests";
@@ -17,7 +17,7 @@ import { nemenyi } from "./nemenyi-math";
 import { blocksOf } from "./normality-tests";
 import { ADJUST_METHOD_NAMES, adjustMethod } from "./padjust-math";
 import { conover, dunn } from "./rank-posthoc-math";
-import { groupCountBeforeWord, overGroupsWithWord } from "./trailingWord";
+import { overGroupsWithWord } from "./trailingWord";
 
 // Each pair costs a double integral (the studentized range with finite df), as TUKEY.HSD's does.
 const MAX_GAMES_HOWELL_GROUPS = 12;
@@ -34,12 +34,9 @@ const ADJUSTMENTS = [NO_ADJUSTMENT, ...ADJUST_METHOD_NAMES];
 const rankTest = (rule: typeof dunn): FunctionHandler =>
   overGroupsWithWord(ADJUSTMENTS, NO_ADJUSTMENT, (groups, word) => rule(groups, word === NO_ADJUSTMENT ? null : adjustMethod(word)));
 
-const dunnettOverGroups = overGroupsWithWord(DUNNETT_ALTERNATIVES, "two-sided", dunnett);
-
 /** (control, treatment1, …, [alternative]): more groups than MAX_DUNNETT_GROUPS is #VALUE!, decided before
  *  any range is read, so neither a large range nor an error cell in one comes first. */
-const dunnettHandler: FunctionHandler = (args, context) =>
-  groupCountBeforeWord(args, context) > MAX_DUNNETT_GROUPS ? VALUE_ERROR : dunnettOverGroups(args, context);
+const dunnettHandler = overGroupsWithWord(DUNNETT_ALTERNATIVES, "two-sided", dunnett, MAX_DUNNETT_GROUPS);
 
 const nemenyiHandler: FunctionHandler = (args, context) => {
   const ranges = readRanges(args, context, args.length);

@@ -2,7 +2,7 @@
  *  method) and ask for the test's detail. */
 
 import { requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { readRanges } from "./hypothesis-tests";
 import { rangeNumbers } from "./statistical";
@@ -17,21 +17,23 @@ const MIN_GROUPS = 2;
 const namesWord = (args: string[], context: FunctionContext, at: number): boolean =>
   isLeftOut(args, at) || isSingleValueMatching(args, context, at, (value) => typeof value === "string" || isSpreadsheetErrorValue(value));
 
-/** Whether the last argument is the word: past the second, and naming one. Only that argument is read. */
-const lastNamesWord = (args: string[], context: FunctionContext): boolean => args.length - 1 >= MIN_GROUPS && namesWord(args, context, args.length - 1);
-
-/** How many groups (range1, range2, …, [word]) passes, decided before any range is read. */
-export const groupCountBeforeWord = (args: string[], context: FunctionContext): number => args.length - (lastNamesWord(args, context) ? 1 : 0);
-
 /** (range1, range2, …, [word]): the word is a last argument past the second that names one, read
- *  among `words` in any case (#VALUE! otherwise), `fallback` when there is none; the ranges are read
+ *  among `words` in any case (#VALUE! otherwise), `fallback` when there is none; more groups than
+ *  `maxGroups` is #VALUE!, from that same decision and before any range is read; the ranges are read
  *  first, numbers only, and the first error cell among them is the answer. */
 export const overGroupsWithWord =
-  <T extends string>(words: readonly T[], fallback: T, rule: (groups: number[][], word: T) => FormulaValue): FunctionHandler =>
+  <T extends string>(
+    words: readonly T[],
+    fallback: T,
+    rule: (groups: number[][], word: T) => FormulaValue,
+    maxGroups = Number.POSITIVE_INFINITY,
+  ): FunctionHandler =>
   (args, context) => {
     const last = args.length - 1;
-    const named = lastNamesWord(args, context);
-    const ranges = readRanges(args, context, named ? last : args.length);
+    const named = last >= MIN_GROUPS && namesWord(args, context, last);
+    const groupCount = named ? last : args.length;
+    if (groupCount > maxGroups) return VALUE_ERROR;
+    const ranges = readRanges(args, context, groupCount);
     if (!Array.isArray(ranges)) return ranges;
     const word = named ? wordArg(args, context, last, words, fallback) : fallback;
     return isSpreadsheetErrorValue(word) ? word : rule(ranges.map(rangeNumbers), word);

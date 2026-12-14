@@ -47,9 +47,10 @@ A header, then one row per treatment, numbered from 2 (the control is group 1):
     whose mean equals the control's makes the table `#DIV/0!`, where scipy answers nan;
   - an unknown alternative `#VALUE!`; an error among the values is the answer.
 - The handler refuses more than 12 groups (`#VALUE!`): each p and each root step is a double integral.
-  There is no maxArgs, so every count of groups past twelve reaches the handler, which counts the groups
-  (trailingWord's groupCountBeforeWord, reading only the last argument) before reading any range: neither
-  a large range nor an error cell in one comes before the #VALUE!.
+  There is no maxArgs, so every count of groups past twelve reaches the handler; overGroupsWithWord takes
+  an optional group limit, checked from the same decision about the last argument that sets how many
+  ranges are read, before any is read: neither a large range nor an error cell in one comes before the
+  #VALUE!, and a volatile last argument cannot make the count checked differ from the count read.
 - An interval end is diff + direction·c·se formed exactly (diff exact, c the double it is, se an integer root
   64 binary digits finer than a unit) and rounded once; `#NUM!` only when the end, or diff, is itself past
   the largest number.
