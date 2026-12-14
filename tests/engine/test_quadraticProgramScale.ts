@@ -176,6 +176,14 @@ describe("QUADPROG's working set", () => {
     assertClose(`=QUADPROG(${q},{-1,1,0,0},,,{1,1,1,1},4096,{-1,5000})`, [4099, -1, -1, -1, -4100]);
   });
 
+  it("keep a variable held on its bound while the optimum is put back on its equalities", () => {
+    assertClose('=QUADPROG({0,0,0;0,0,0;0,0,0},{-1,0,0},,,{1,-1,8;1,-1,8.00000000002;0,0,1},{0;0;0},{"-inf",1;"-inf","inf";"-inf","inf"})', [1, 1, 0, -1]);
+  });
+
+  it("see a blocking row whose approach cancels from large terms", () => {
+    assertClose('=QUADPROG({0,0;0,0},{-1,-1},{8589934592,-8589934591;-8589934591,8589934592},{1;1},,,{"-inf","inf"})', [1, 1, -2]);
+  });
+
   it("put the optimum back on a dependent equality the search's directions drifted off", () => {
     assertClose('=QUADPROG({0,0,0;0,0,0;0,0,0},{-1,0,0},{1,0,0},1,{1,-1,6;1,-1,6.000000001;0,0,1},{0;0;0},{"-inf","inf"})', [1, 1, 0, -1]);
   });

@@ -111,6 +111,10 @@ interface Blocking {
 // A direction or a blocking distance is exact to a few ε of its largest term.
 const DIRECTION_SHARE = 64 * Number.EPSILON;
 
+/** The rounding of normal·direction: a few ε of its terms. The normal is the program's own, exact, so ROUNDING_SHARE
+ *  (the search's drift) would discard a genuine blocker whose approach cancels from large terms. */
+const approachNoise = (normal: readonly number[], direction: readonly number[]): number => DIRECTION_SHARE * sumOfProducts(normal, direction);
+
 /** The first constraint outside the working set that the step meets beyond rounding, and the share of the step that
  *  reaches it; ties to the lowest-numbered. A constraint dependent on the working set is never met: the step keeps every
  *  working normal level, so any approach it shows is the step's own rounding. */
@@ -118,7 +122,7 @@ function firstBlocking(problem: ActiveSetProblem, state: SearchState, direction:
   const normals = normalsOf(problem, state.working);
   const ratios = problem.constraints.flatMap((constraint, index) => {
     const approach = dot(constraint.normal, direction);
-    if (state.working.includes(index) || !(approach > productNoise(constraint.normal, direction))) return [];
+    if (state.working.includes(index) || !(approach > approachNoise(constraint.normal, direction))) return [];
     const lengthNoise = (DIRECTION_SHARE * (sumOfProducts(constraint.normal, state.x) + Math.abs(constraint.rhs))) / approach;
     return [{ index, length: Math.max(0, constraint.rhs - dot(constraint.normal, state.x)) / approach, lengthNoise }];
   });

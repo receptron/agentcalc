@@ -73,19 +73,29 @@ function objectiveAt(q: Matrix, c: readonly number[], x: readonly number[]): num
   return shiftedDot([...x, ...x], [...halfCurvature, ...c]);
 }
 
-/** x with each variable whose box side is held set to it exactly, the rest kept in their boxes against rounding, and
- *  the objective there. */
+/** Each variable's box, narrowed to the one value of a box side the working set holds it on. */
+function heldBoxes(bounds: readonly VariableBound[], constraints: readonly Constraint[], working: readonly number[]): VariableBound[] {
+  const boxes = bounds.map((bound) => ({ ...bound }));
+  working.forEach((index) => {
+    const bound = constraints[index]?.bound;
+    if (bound !== undefined) boxes[bound.variable] = { lower: bound.value, upper: bound.value };
+  });
+  return boxes;
+}
+
+/** x set exactly on each box side the working set holds, the rest kept in their boxes against rounding, then put
+ *  back on any row it misses beyond its allowance with those variables kept where they are; and the objective there. */
 function optimumOf(
   curvature: Curvature,
   spec: QuadraticProgramSpec,
-  constraints: readonly Constraint[],
+  rows: readonly Constraint[],
+  held: readonly VariableBound[],
   state: SearchState,
 ): QuadraticOptimum | SpreadsheetError {
-  const x = state.x.map((value, at) => Math.min(spec.bounds[at]?.upper ?? Infinity, Math.max(spec.bounds[at]?.lower ?? -Infinity, value)));
-  state.working.forEach((index) => {
-    const bound = constraints[index]?.bound;
-    if (bound !== undefined) x[bound.variable] = bound.value;
-  });
+  const inBox = state.x.map((value, at) => Math.min(held[at]?.upper ?? Infinity, Math.max(held[at]?.lower ?? -Infinity, value)));
+  // The search's directions are exact only to the solve's rounding, which a dependent equality it does not hold can
+  // feel far beyond its own terms; the same correction as phase 1 then puts x back on every row.
+  const { x } = onEveryRow(rows, held, { x: inBox, drift: state.drift });
   const fun = objectiveAt(curvature.q, spec.c, x);
   return [...x, fun].every(Number.isFinite) ? { x: x.map((value) => value + 0), fun: fun + 0 } : NUM_ERROR;
 }
@@ -105,7 +115,5 @@ export function solveQuadraticProgram(spec: QuadraticProgramSpec): QuadraticOpti
   const found = activeSetSearch({ ...curvature, c: spec.c, constraints }, start);
   if (found === "unbounded") return NUM_ERROR;
   if (isSpreadsheetErrorValue(found)) return found;
-  // The search's directions are exact only to the solve's rounding, which a dependent equality it does not hold can
-  // feel far beyond its own terms; the same correction as phase 1 then puts x back on every row.
-  return optimumOf(curvature, spec, constraints, { ...found, ...onEveryRow(rows, spec.bounds, found) });
+  return optimumOf(curvature, spec, rows, heldBoxes(spec.bounds, constraints, found.working), found);
 }

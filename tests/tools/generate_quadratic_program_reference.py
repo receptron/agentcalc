@@ -7,8 +7,8 @@
 Run: uv run tests/tools/generate_quadratic_program_reference.py
 
 Each case is a formula with array arguments and cvxpy's answer: "optimal" with the objective ½·xᵀ·Q·x + c·x and x,
-"infeasible" or "unbounded". With Q positive definite the minimiser is unique and x is pinned; with Q only
-semidefinite just the objective is. Hand-written cases cover the issue's minimum-variance shape, equalities alone, a
+"infeasible" or "unbounded". x is pinned where the minimiser is unique: with Q positive definite, or where the rows
+and boxes leave one optimal point (a hand-written case marks that itself); otherwise just the objective is. Hand-written cases cover the issue's minimum-variance shape, equalities alone, a
 plain linear program (Q = 0), a degenerate vertex, and each failure; generated ones draw Q = BᵀB (+ I when definite),
 c, rows that a drawn point meets (some at equality) and boxes around it.
 """
