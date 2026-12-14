@@ -12,6 +12,7 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../sp
 import { isCellArray } from "../cellArray";
 import { shapedValueOf } from "./let-lambda";
 import { derivative } from "./symbolic-derivative";
+import { ExactWriter } from "./symbolic-exact-writer";
 import { ExprStore, treeSize, type Expr } from "./symbolic-expression";
 import { antiderivative } from "./symbolic-integral";
 import { parseBody } from "./symbolic-parse";
@@ -97,7 +98,7 @@ const integTextHandler: FunctionHandler = (args, context) => {
   const parameter = parameterArg(args, context, parsed.parameters);
   if (isSpreadsheetErrorValue(parameter)) return parameter;
   if (isSpreadsheetErrorValue(withinBudget(parsed.body))) return NUM_ERROR;
-  const result = antiderivative(new Algebra(parsed.store), parsed.body, parameter);
+  const result = antiderivative(new ExactWriter(parsed.store), parsed.body, parameter);
   return result === null ? NA_ERROR : boundedText(withinBudget(result));
 };
 

@@ -2,7 +2,7 @@
  * A LAMBDA body read as a ratio of two polynomials in x with exact rational coefficients, for INTEG.TEXT's
  * partial fractions: numbers, x, negation, +, −, *, / and whole powers (negative ones too, by ^ or POWER). A number is read
  * only when RATIONAL's fraction is that number exactly, so no coefficient moves. Anything else, or a degree past
- * MAX_DEGREE on either side, is null. Pure.
+ * MAX_DEGREE on either side, or a coefficient whose numerator or denominator reaches 10^15, is null. Pure.
  */
 
 import { exactFraction, limitDenominator, type Fraction } from "./rational-math";
@@ -13,6 +13,8 @@ import type { Expr } from "./symbolic-expression";
 const MAX_DEGREE = 60;
 const MAX_POWER = BigInt(MAX_DEGREE);
 const READ_MAX_DENOMINATOR = 1_000_000n;
+// The engine reads a written number to 15 significant digits, so a whole number past this is not one it keeps.
+export const LARGEST_WRITTEN = 10n ** 15n - 1n;
 
 export interface Ratio {
   top: RationalPolynomial;
@@ -32,22 +34,26 @@ function exactSmallFraction(value: number): Fraction | null {
   return Number(read.numerator) / Number(read.denominator) === value ? read : null;
 }
 
-const withinDegree = (ratio: Ratio): Ratio | null => (ratio.top.length - 1 > MAX_DEGREE || ratio.bottom.length - 1 > MAX_DEGREE ? null : ratio);
+const isWritten = (q: Fraction): boolean => q.numerator <= LARGEST_WRITTEN && -q.numerator <= LARGEST_WRITTEN && q.denominator <= LARGEST_WRITTEN;
+
+/** The ratio, or null past MAX_DEGREE or with a coefficient the engine could not hold as written. */
+const bounded = (ratio: Ratio): Ratio | null =>
+  ratio.top.length - 1 > MAX_DEGREE || ratio.bottom.length - 1 > MAX_DEGREE || !ratio.top.every(isWritten) || !ratio.bottom.every(isWritten) ? null : ratio;
 
 const sameCoefficients = (a: RationalPolynomial, b: RationalPolynomial): boolean =>
   a.length === b.length && a.every((q, k) => q.numerator === b[k]?.numerator && q.denominator === b[k]?.denominator);
 
 /** a/b + c/d, over b alone when b and d are the same. */
 function sum(a: Ratio, b: Ratio): Ratio | null {
-  if (sameCoefficients(a.bottom, b.bottom)) return { top: polyAdd(a.top, b.top), bottom: a.bottom };
-  return withinDegree({ top: polyAdd(polyMultiply(a.top, b.bottom), polyMultiply(b.top, a.bottom)), bottom: polyMultiply(a.bottom, b.bottom) });
+  if (sameCoefficients(a.bottom, b.bottom)) return bounded({ top: polyAdd(a.top, b.top), bottom: a.bottom });
+  return bounded({ top: polyAdd(polyMultiply(a.top, b.bottom), polyMultiply(b.top, a.bottom)), bottom: polyMultiply(a.bottom, b.bottom) });
 }
 
 const negated = (a: Ratio): Ratio => ({ top: polyScale(a.top, MINUS_ONE), bottom: a.bottom });
 
 /** a/b ÷ c/d, null when c/d is 0. */
 const quotient = (a: Ratio, b: Ratio): Ratio | null =>
-  b.top.length === 0 ? null : withinDegree({ top: polyMultiply(a.top, b.bottom), bottom: polyMultiply(a.bottom, b.top) });
+  b.top.length === 0 ? null : bounded({ top: polyMultiply(a.top, b.bottom), bottom: polyMultiply(a.bottom, b.top) });
 
 /** The whole number a constant ratio exactly is, else null. */
 function wholeValue(ratio: Ratio): bigint | null {
@@ -64,8 +70,8 @@ function wholePower(base: Ratio, exponent: Ratio): Ratio | null {
   if (n === null || n > MAX_POWER || n < -MAX_POWER) return null;
   const magnitude = Number(n < 0n ? -n : n);
   const raised = { top: polyPower(base.top, magnitude), bottom: polyPower(base.bottom, magnitude) };
-  if (n >= 0n) return withinDegree(raised);
-  return base.top.length === 0 ? null : withinDegree({ top: raised.bottom, bottom: raised.top });
+  if (n >= 0n) return bounded(raised);
+  return base.top.length === 0 ? null : bounded({ top: raised.bottom, bottom: raised.top });
 }
 
 /** base^exponent read, for ^ and POWER alike. */
@@ -81,7 +87,7 @@ function combined(read: RatioReader, node: Arithmetic): Ratio | null {
   if (left === null || right === null) return null;
   if (node.operator === "+") return sum(left, right);
   if (node.operator === "-") return sum(left, negated(right));
-  if (node.operator === "*") return withinDegree({ top: polyMultiply(left.top, right.top), bottom: polyMultiply(left.bottom, right.bottom) });
+  if (node.operator === "*") return bounded({ top: polyMultiply(left.top, right.top), bottom: polyMultiply(left.bottom, right.bottom) });
   return quotient(left, right);
 }
 
@@ -97,7 +103,7 @@ export function ratioReader(isX: (node: Expr) => boolean): RatioReader {
   const read: RatioReader = (node) => {
     if (node.kind === "number") {
       const value = exactSmallFraction(node.value);
-      return value === null ? null : { top: trim([value]), bottom: [ONE] };
+      return value === null ? null : bounded({ top: trim([value]), bottom: [ONE] });
     }
     if (node.kind === "variable") return isX(node) ? { top: X, bottom: [ONE] } : null;
     if (node.kind === "negate") {

@@ -1,6 +1,6 @@
 /**
  * INTEG.TEXT's rule table: an antiderivative of a LAMBDA body with respect to one parameter, built through
- * Algebra's simplifying constructors, or null when no rule applies (so the answer is #N/A, never a wrong one).
+ * ExactWriter's non-folding constructors, or null when no rule applies (so the answer is #N/A, never a wrong one).
  * The rules, each a textbook one (Abramowitz & Stegun 3.3 for the table of integrals):
  * - a term free of x is c·x; linearity over +, −, negation and a factor or divisor free of x;
  * - a ratio of polynomials with exact coefficients (a polynomial among them) through APART's partial fractions:
@@ -19,18 +19,16 @@
 import { partialFractions, type PartialFraction } from "./partial-fraction-math";
 import type { Fraction } from "./rational-math";
 import { add, divide, fraction, multiply, negate, ONE, polyDerivative, polyScale, subtract, type RationalPolynomial } from "./rational-polynomial-math";
-import { ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
+import { LARGEST_WRITTEN, ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { mentionsOf, type Expr } from "./symbolic-expression";
-import type { Algebra } from "./symbolic-simplify";
+import type { ExactWriter } from "./symbolic-exact-writer";
 
 // Repeated integration by parts takes a polynomial factor of at most this degree.
 const MAX_PARTS_DEGREE = 50;
-// The engine reads a written number to 15 significant digits, so a whole number is written only below 10^15.
-const LARGEST_EXACT = 10n ** 15n - 1n;
 const MINUS_ONE = fraction(-1n);
 
 interface Context {
-  algebra: Algebra;
+  algebra: ExactWriter;
   x: Expr;
   mentions: (node: Expr) => boolean;
   read: RatioReader;
@@ -62,23 +60,29 @@ function slopeOf(context: Context, u: Expr): Fraction | null {
   return polynomial?.length === 2 ? (polynomial[1] ?? null) : null;
 }
 
-const fits = (n: bigint): boolean => (n < 0n ? -n : n) <= LARGEST_EXACT;
+const fits = (n: bigint): boolean => (n < 0n ? -n : n) <= LARGEST_WRITTEN;
 
 /** A fraction as an expression, n or the quotient n/d; null past 10^15. */
-function fractionExpr(algebra: Algebra, q: Fraction): Expr | null {
+function fractionExpr(algebra: ExactWriter, q: Fraction): Expr | null {
   if (!fits(q.numerator) || !fits(q.denominator)) return null;
   const top = algebra.number(Number(q.numerator));
   return q.denominator === 1n ? top : algebra.divide(top, algebra.number(Number(q.denominator)));
 }
 
+/** xᵏ written plainly: 1, x, or x^k. */
+function monomial(context: Context, k: number): Expr {
+  if (k === 0) return context.algebra.number(1);
+  return k === 1 ? context.x : context.algebra.power(context.x, context.algebra.number(k));
+}
+
 /** Σ cₖxᵏ as an expression, highest power first; null when a coefficient is past 10^15. */
 function polynomialExpr(context: Context, p: Polynomial): Expr | null {
-  const { algebra, x } = context;
+  const { algebra } = context;
   const terms = p.map((c, k) => ({ c, k })).filter(({ c }) => c.numerator !== 0n);
   return terms.toReversed().reduce<Expr | null>((sum, { c, k }) => {
     const coefficient = fractionExpr(algebra, c);
     if (sum === null || coefficient === null) return null;
-    return algebra.add(sum, algebra.multiply(coefficient, algebra.power(x, algebra.number(k))));
+    return algebra.add(sum, algebra.multiply(coefficient, monomial(context, k)));
   }, algebra.number(0));
 }
 
@@ -112,20 +116,32 @@ function integerRoot(n: bigint): bigint | null {
   return [guess - 1n, guess, guess + 1n].find((root) => root >= 0n && root * root === n) ?? null;
 }
 
-/** √q written exactly when q is a square of a fraction, else as SQRT(q); null past 10^15. */
-function rootExpr(algebra: Algebra, q: Fraction): Expr | null {
+/** √q as a fraction when q is the square of one, else null. */
+function rootFraction(q: Fraction): Fraction | null {
   const [top, bottom] = [integerRoot(q.numerator), integerRoot(q.denominator)];
-  if (top !== null && bottom !== null) return fractionExpr(algebra, fraction(top, bottom));
-  const inside = fractionExpr(algebra, q);
-  return inside === null ? null : algebra.call("SQRT", inside);
+  return top === null || bottom === null ? null : fraction(top, bottom);
+}
+
+/** ∫ 1/q with √|D| = r a fraction, in u = q′/r: (2/r)·ATAN(u) when D < 0, (1/r)·LN|(u − 1)/(u + 1)| when D > 0. */
+function rationalRootQuadratic(context: Context, base: Polynomial, discriminant: Fraction, r: Fraction): Expr | null {
+  const { algebra } = context;
+  const u = polynomialExpr(context, polyScale(polyDerivative(base), divide(ONE, r)));
+  const scale = fractionExpr(algebra, divide(fraction(2n), r));
+  if (u === null || scale === null) return null;
+  if (discriminant.numerator < 0n) return algebra.multiply(scale, algebra.call("ATAN", u));
+  const one = algebra.number(1);
+  return scaledLog(context, divide(ONE, r), algebra.divide(algebra.subtract(u, one), algebra.add(u, one)), true);
 }
 
 /** ∫ 1/q for q = c₂x² + c₁x + c₀ with discriminant D: an ATAN when D < 0, a LN of a ratio when D > 0. */
 function reciprocalQuadratic(context: Context, base: Polynomial, discriminant: Fraction): Expr | null {
   const { algebra } = context;
+  const exactRoot = rootFraction(magnitude(discriminant));
+  if (exactRoot !== null) return rationalRootQuadratic(context, base, discriminant, exactRoot);
   const slope = polynomialExpr(context, polyDerivative(base));
-  const root = rootExpr(algebra, magnitude(discriminant));
-  if (slope === null || root === null) return null;
+  const inside = fractionExpr(algebra, magnitude(discriminant));
+  if (slope === null || inside === null) return null;
+  const root = algebra.call("SQRT", inside);
   if (discriminant.numerator < 0n) return algebra.multiply(algebra.divide(algebra.number(2), root), algebra.call("ATAN", algebra.divide(slope, root)));
   const ratio = algebra.divide(algebra.subtract(slope, root), algebra.add(slope, root));
   return algebra.divide(algebra.call("LN", algebra.call("ABS", ratio)), root);
@@ -320,12 +336,12 @@ function powerOfLinear(context: Context, base: Expr, exponent: Expr, n: Fraction
   return raised.denominator === 1n && whole === null ? null : scaled(context, divide(ONE, multiply(raised, slope)), power);
 }
 
-/** A base whose c^u has an antiderivative c^u/(a·LN c): free of x, and when it reads exactly, above 0 and not 1. */
+/** A base whose c^u has an antiderivative c^u/(a·LN c): a number read exactly above 0 and not 1, or a lone parameter or reference. */
 function isExponentialBase(context: Context, base: Expr): boolean {
   if (context.mentions(base)) return false;
   const exact = exactConstant(context, base);
   if (exact !== null) return exact.numerator > 0n && exact.numerator !== exact.denominator;
-  return !isNumberOnly(base);
+  return base.kind === "variable" || base.kind === "constant";
 }
 
 /** ∫ c^u for a linear u: c^u/(a·LN c). */
@@ -345,7 +361,7 @@ function powerRule(context: Context, base: Expr, exponent: Expr): Expr | null {
 /** The factors of nested products, left to right. */
 const factorsOf = (node: Expr): Expr[] => (node.kind === "arithmetic" && node.operator === "*" ? [...factorsOf(node.left), ...factorsOf(node.right)] : [node]);
 
-const productOf = (algebra: Algebra, factors: Expr[]): Expr | null =>
+const productOf = (algebra: ExactWriter, factors: Expr[]): Expr | null =>
   factors.reduce<Expr | null>((product, factor) => (product === null ? factor : algebra.multiply(product, factor)), null);
 
 /** ∫ of a product of factors in x: as a ratio of polynomials, else one factor g(u) and the rest an exact polynomial. */
@@ -416,12 +432,22 @@ function arithmeticRule(context: Context, integrate: Integrate, node: Arithmetic
   }
 }
 
-/** An antiderivative of `body` in the parameter `name`, or null when no rule applies. */
-export function antiderivative(algebra: Algebra, body: Expr, name: string): Expr | null {
+/** base and exponent of ^ or POWER, else null. */
+function powerParts(node: Expr): [Expr, Expr] | null {
+  if (node.kind === "arithmetic" && node.operator === "^") return [node.left, node.right];
+  const [base, exponent] = node.kind === "call" && node.name.toUpperCase() === "POWER" && node.args.length === 2 ? node.args : [];
+  return base === undefined || exponent === undefined ? null : [base, exponent];
+}
+
+/** An antiderivative of `body` in the parameter `name`, or null when no rule applies; a power of a linear term is integrated as one, not expanded, so its values do not cancel. */
+export function antiderivative(algebra: ExactWriter, body: Expr, name: string): Expr | null {
   const mentions = mentionsOf(name);
   const context: Context = { algebra, x: algebra.store.variable(name), mentions, read: ratioReader(mentions) };
   const integrate: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
+    const parts = powerParts(node);
+    const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
+    if (direct !== null) return direct;
     const ratio = context.read(node);
     if (ratio !== null) return rationalIntegral(context, ratio);
     if (node.kind === "negate") return outside(integrate(node.operand), algebra.negate);

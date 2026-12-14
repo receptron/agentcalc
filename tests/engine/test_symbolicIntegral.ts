@@ -66,30 +66,34 @@ describe("INTEG.TEXT agrees with sympy's integrate on every interval", () => {
 
 describe("INTEG.TEXT's text", () => {
   it("leaves out the constant, writes x^-1 as LN(ABS(x)) and works over the LAMBDA's own parameter names", () => {
-    assert.equal(integralOf("x*EXP(2*x)"), "x*EXP(2*x)/2 - EXP(2*x)/4");
+    assert.equal(integralOf("x*EXP(2*x)"), "1/2*x*EXP(2*x) - 1/4*EXP(2*x)");
     assert.equal(integralOf("x^-1"), "LN(ABS(x))");
     assert.equal(integralOf("3*x^2 - 2*x + 5"), "x^3 - x^2 + 5*x");
     assert.equal(integralOf("7"), "7*x");
     assert.equal(integralOf("0"), "0");
     assert.equal(integralOf("SIN(x)*x"), "-(x*COS(x)) + SIN(x)");
-    assert.equal(integralOf("x/(x^2 + 1)"), "LN(x^2 + 1)/2");
-    assert.equal(integralOf("1/(4*x^2 + 9)"), "2*ATAN(8*x/12)/12");
+    assert.equal(integralOf("x/(x^2 + 1)"), "1/2*LN(x^2 + 1)");
+    assert.equal(integralOf("1/(4*x^2 + 9)"), "1/6*ATAN(2/3*x)");
     assert.equal(integralOf("x^(1/3)"), "3/4*(x*x^(1/3))");
     // x·x^(1/3) keeps the odd root, so F has a value wherever f does: F(−8) = 12.
     assert.equal(valueAt("3/4*(x*x^(1/3))", -8), 12);
-    assert.equal(integralOf("1/(POWER(x, 2) + 1)"), "ATAN(2*x/2)");
+    assert.equal(integralOf("1/(POWER(x, 2) + 1)"), "ATAN(x)");
     assert.equal(integralOf("POWER(x, 2)*EXP(x)"), "x^2*EXP(x) - 2*x*EXP(x) + 2*EXP(x)");
-    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*(x*x)))"), "y*(x^3/3)");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*(x*x)))"), "y*(1/3*x^3)");
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(Rate, 6*Rate^2))"), "2*Rate^3");
-    assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "X")'), "y*(x^3/3)");
-    assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "y")'), "x^2*(y^2/2)");
+    assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "X")'), "y*(1/3*x^3)");
+    assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "y")'), "x^2*(1/2*y^2)");
   });
 
   it("keeps a reference, a name or another parameter as a constant", () => {
-    assert.equal(integralOf("A1*x"), "A1*(x^2/2)");
+    assert.equal(integralOf("A1*x"), "A1*(1/2*x^2)");
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*x*EXP(x)))"), "y*(x*EXP(x) - EXP(x))");
     assert.equal(integralOf("2^x"), "2^x/LN(2)");
-    assert.equal(integralOf("POWER(x, 3)"), "x^4/4");
+    assert.equal(integralOf("POWER(x, 3)"), "1/4*x^4");
+    // A power of a linear term is integrated whole, not expanded into terms that cancel.
+    assert.equal(integralOf("(x - 1)^50"), "1/51*(x - 1)^51");
+    // No two numbers are folded, so a coefficient below 10^15 is never multiplied past it.
+    assert.equal(integralOf("999999999999999/(x^2 + 4)"), "999999999999999*(1/2*ATAN(1/2*x))");
   });
 
   it("reads -x^2 as Excel does, (-x)^2", () => {
@@ -140,6 +144,11 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "(1 - 1)^x",
       "1E-200*EXP(690*x)*1E-200*1E150",
       "0.123456789*x",
+      "(1E23 - 10^23)*x",
+      "(x^1E-16*x - x)*10^14",
+      "EXP(0)^x",
+      "(1 + 1/10^20)^x",
+      "x*(2^60^60^60^60^60^60)",
     ].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));
   });
 });
