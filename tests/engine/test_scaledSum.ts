@@ -14,6 +14,7 @@ const SMALLEST_MULTIPLE = 4096;
 // The smallest number over this rounds to 4.5 of it in the mantissas, then to 4, where the plain quotient gives 5.
 const SUBNORMAL_DIVISOR = 2 / 9;
 const ROUNDING_TERMS = 21;
+const SUBNORMAL_ROUNDING_TERMS = 39;
 const STOP_RATIO_INVERSE = 10_000;
 const TRIALS = 500;
 const MAX_TERMS = 20;
@@ -80,6 +81,17 @@ describe("scaledSum and scaledRatio rounding near the largest number", () => {
     const ratioOf = (scale: number): number => scaledRatio(scaledSum([current * scale, current * scale]), scaledSum(terms.map((term) => term * scale)));
     assert.equal(ratioOf(1), ratioOf(1 / 2));
     assert.ok(ratioOf(1 / 2) <= 1 / STOP_RATIO_INVERSE);
+  });
+
+  it("keeps an overflowing sum's subnormal first term, which halving the terms would round away", () => {
+    const terms = [
+      2 ** -1044 + SMALLEST,
+      ...Array.from({ length: SUBNORMAL_ROUNDING_TERMS }, (_, i) => 2 ** (-991 + 53 * i)),
+      2 ** 1023 * (1 + Number.EPSILON),
+    ];
+    const largest = scaledSum([2 ** 1023]);
+    assert.equal(scaledRatio(scaledSum(terms), largest), 2 * (1 + Number.EPSILON));
+    assert.equal(scaledRatio(scaledSum(terms.map((term) => term / 2)), largest), 1);
   });
 
   it("divides a scaled sum by a plain one near the largest number to the last digit", () => {
