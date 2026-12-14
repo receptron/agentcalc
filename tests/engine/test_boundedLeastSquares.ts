@@ -10,6 +10,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { boundedLeastSquares, type BoundedFit } from "../../src/engine/functions/bounded-least-squares-math.ts";
+import { residualChangeSign } from "../../src/engine/functions/dyadic-sum-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -456,6 +457,35 @@ describe("NNLS and LSQ.LINEAR's search", () => {
     // The exact optimum is [1, 0]; b's entries near 2^35 put rounding of the residual at about 1e-5.
     const backwardErrorAllowance = 3e-5;
     assert.ok(Math.abs((fit.x[0] ?? 0) - 1) < backwardErrorAllowance && fit.x[1] === 0, JSON.stringify(fit.x));
+  });
+
+  it("leaves no free variable whose own axis still lowers the residual after an axis move", () => {
+    const a = [
+      [1e-16, 0, 0],
+      [1, -1, -1],
+      [0, -1e-8, 1],
+    ];
+    const b = [1, 0, -1e-8];
+    const fit = boundedLeastSquares(a, b, [0, 0, 0], [3, 3, 3]);
+    assert.ok(!isSpreadsheetErrorValue(fit));
+    const nudge = 5e-9;
+    fit.x.forEach((value, column) =>
+      [nudge, -nudge].forEach((delta) => {
+        const moved = fit.x.with(column, Math.min(3, Math.max(0, value + delta)));
+        assert.notEqual(residualChangeSign(a, b, fit.x, moved), -1, `x${column} ${delta}: ${JSON.stringify(fit.x)}`);
+      }),
+    );
+  });
+
+  it("does not chase a free variable's gradient that only x's own rounding leaves, where the residual can reach 0", () => {
+    const a = [
+      [9.4, 1.1, -0.8, 4.7, 3.3],
+      [-6.5, -9, -5.1, 5, 9.5],
+    ];
+    const fit = boundedLeastSquares(a, [-9.9, -8.8], [-1, 1, 0, -Infinity, 0], [0, Infinity, 2, 0, 2]);
+    assert.ok(!isSpreadsheetErrorValue(fit), String(fit));
+    const residualTolerance = 1e-12;
+    assert.ok(fit.residualNorm < residualTolerance, String(fit.residualNorm));
   });
 
   it("meets the optimum on a wide, rank-deficient system whose rows cancel almost exactly", () => {

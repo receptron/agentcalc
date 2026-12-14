@@ -50,6 +50,9 @@ interface Gradient {
   descent: number[];
   /** A bound on the rounding in each descent entry; a descent entry no larger is indistinguishable from 0. */
   noise: number[];
+  /** `noise` plus what x's own rounding puts in the residual, ε·Σₖ|aᵢₖ·xₖ| in row i: a free variable's descent no
+   *  larger is within limit (a)'s backward error, and chasing it would only trade one rounding of x for another. */
+  freeNoise: number[];
 }
 
 /** The descent and its rounding bound, each entry times 2^-columnShifts[j], the shift that brings column j's largest
@@ -64,10 +67,11 @@ function gradientOf(problem: BoxedProblem, x: number[]): Gradient {
   const residual = residualOf(problem, x);
   const columnOf = (column: number): number[] => a.map((row) => timesPowerOfTwo(row[column] ?? 0, -(columnShifts[column] ?? 0)));
   const columns = x.map((_, column) => columnOf(column));
-  return {
-    descent: columns.map((entries) => exactDot(entries, residual)),
-    noise: columns.map((entries) => entries.reduce((sum, entry, at) => sum + factor * Math.abs(entry) * Math.abs(residual[at] ?? 0), 0)),
-  };
+  const weighted = (weights: readonly number[]): number[] =>
+    columns.map((entries) => entries.reduce((sum, entry, at) => sum + factor * Math.abs(entry) * (weights[at] ?? 0), 0));
+  const noise = weighted(residual.map(Math.abs));
+  const xRounding = weighted(a.map((row) => row.reduce((sum, entry, column) => sum + Math.abs(entry * (x[column] ?? 0)), 0)));
+  return { descent: columns.map((entries) => exactDot(entries, residual)), noise, freeNoise: noise.map((value, column) => value + (xRounding[column] ?? 0)) };
 }
 
 /** Where each variable starts: 0, or the bound nearest it when the box excludes 0. Starting on a distant bound
@@ -162,15 +166,18 @@ function settled(problem: BoxedProblem, start: ActiveSet): ActiveSet | Spreadshe
   return NUM_ERROR;
 }
 
-/** The bound variable whose gradient points furthest into the box in the caller's units, as scipy's bvls picks it,
- *  not one in `tried`; −1 when none does. Compared as log2 of the shifted entry plus its shift, so a gradient past
- *  the largest number still ranks. */
+/** The variable whose gradient points furthest into the box in the caller's units, as scipy's bvls picks a bound one,
+ *  not one in `tried`; −1 when none does. A free variable counts too: an axis move keeps its own column's gain without
+ *  re-solving the others, which can leave them off their stationary point. Compared as log2 of the shifted entry plus
+ *  its shift, so a gradient past the largest number still ranks. */
 function enteringVariable(problem: BoxedProblem, { x, side }: ActiveSet, tried: Set<number>): number {
-  const { descent, noise } = gradientOf(problem, x);
+  const { descent, noise, freeNoise } = gradientOf(problem, x);
   const pull = (column: number): number => {
     const place = side[column];
-    const into = place === "lower" ? (descent[column] ?? 0) : place === "upper" ? -(descent[column] ?? 0) : 0;
-    return tried.has(column) || into <= (noise[column] ?? 0) ? -Infinity : Math.log2(into) + (problem.columnShifts[column] ?? 0);
+    const along = descent[column] ?? 0;
+    const into = place === "lower" ? along : place === "upper" ? -along : Math.abs(along);
+    const floor = (place === "free" ? freeNoise : noise)[column] ?? 0;
+    return tried.has(column) || into <= floor ? -Infinity : Math.log2(into) + (problem.columnShifts[column] ?? 0);
   };
   return side.reduce((best, _, column) => (pull(column) > -Infinity && pull(column) > pull(best) ? column : best), -1);
 }
@@ -251,7 +258,7 @@ function optimalSet(problem: BoxedProblem): ActiveSet | SpreadsheetError {
   for (let pass = 0; state.moves < moves && pass < (moves + 1) * (first.x.length + 1); pass += 1) {
     const column = enteringVariable(problem, state.set, state.tried);
     if (column < 0) return state.set;
-    const freed = freedMove(problem, state.set, column);
+    const freed = state.set.side[column] === "free" ? undefined : freedMove(problem, state.set, column);
     if (isSpreadsheetErrorValue(freed)) return freed;
     const next = freed ?? axisMove(problem, state.set, column);
     if (next === undefined) {
