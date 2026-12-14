@@ -149,13 +149,27 @@ function converged(first: PowerStep, step: Stepper, oneColumn: boolean): PowerSt
   return state.step;
 }
 
-/** The pair whose X and Y scores correlate most; the earlier on a tie, undefined for none. */
-function strongestPair(x: Matrix, y: Matrix, pairs: readonly PowerStep[]): PowerStep | undefined {
-  const strength = (pair: PowerStep): number => {
-    const value = correlation({ xs: blockTimes(x, pair.x), ys: blockTimes(y, pair.y) });
-    return isSpreadsheetErrorValue(value) ? Number.NEGATIVE_INFINITY : value;
-  };
-  return pairs.reduce<PowerStep | undefined>((best, pair) => (best && strength(best) >= strength(pair) ? best : pair), undefined);
+interface RankedPair {
+  pair: PowerStep;
+  strength: number;
+}
+
+/** How strongly a pair's X and Y scores correlate; −∞ where the correlation is an error. */
+function pairStrength(x: Matrix, y: Matrix, pair: PowerStep): number {
+  const value = correlation({ xs: blockTimes(x, pair.x), ys: blockTimes(y, pair.y) });
+  return isSpreadsheetErrorValue(value) ? Number.NEGATIVE_INFINITY : value;
+}
+
+/** The converged pair from each start whose turn moves the X weights, run one at a time and only the most correlated
+ *  kept (the earlier on a tie); undefined for none. */
+function strongestStart(x: Matrix, y: Matrix, starts: readonly number[][], run: (start: number[]) => PowerStep | undefined): PowerStep | undefined {
+  const best = starts.reduce<RankedPair | undefined>((kept, start) => {
+    const pair = run(start);
+    if (!pair) return kept;
+    const strength = pairStrength(x, y, pair);
+    return kept && kept.strength >= strength ? kept : { pair, strength };
+  }, undefined);
+  return best?.pair;
 }
 
 /** XᵀY's first singular vectors by the power method from Y's first column not all within ε of 0; undefined when
@@ -170,12 +184,11 @@ function firstWeights(x: Matrix, y: Matrix, method: NipalsMethod): Weights | und
   if (isSpreadsheetErrorValue(step)) return step;
   const first = step(starts[0] ?? []);
   if (!method.modeB || movesWeights(first)) return converged(first, step, y.length === 1);
-  const alternatives = starts
-    .slice(1)
-    .map(step)
-    .filter(movesWeights)
-    .map((turn) => converged(turn, step, y.length === 1));
-  return strongestPair(x, y, alternatives) ?? NUM_ERROR;
+  const run = (start: number[]): PowerStep | undefined => {
+    const turn = step(start);
+    return movesWeights(turn) ? converged(turn, step, y.length === 1) : undefined;
+  };
+  return strongestStart(x, y, starts.slice(1), run) ?? NUM_ERROR;
 }
 
 interface Component {
