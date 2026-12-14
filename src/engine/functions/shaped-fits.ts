@@ -129,13 +129,17 @@ function smallestGap(values: number[]): number {
 const SPIKE_SHARE = 1e-6;
 const spansValues = (scale: number, values: number[]): boolean => scale >= SPIKE_SHARE * smallestGap(values);
 
+/** The spike needs loc on a value; loc held off every value (as the search sees them) has none, and any peak counts. */
+const peakCounts = (scale: number, values: number[], held: number | null): boolean => (held !== null && !values.includes(held)) || spansValues(scale, values);
+
 /** t's likelihood has no maximum: loc on a value and the scale and df shrinking together raise it without
- *  bound. A climb that ends there has fallen into that spike; only a peak at a scale that spans values counts. */
+ *  bound. A climb that ends there has fallen into that spike; only a peak at a scale that spans values counts,
+ *  unless loc is held off every value. */
 const t: Search = {
   family: "t",
   unpack: locScaleVector(Math.exp),
   starts: locStarts(tStarts),
-  regular: ({ scale }, { values }) => spansValues(scale, values),
+  regular: ({ scale }, { values }, held) => peakCounts(scale, values, held),
 };
 
 const sampleLoglik = (family: FitFamily, parameters: FamilyParameters, values: number[]): number =>
@@ -181,13 +185,12 @@ const triang: Search = {
 /** genextreme's starts at Gumbel's moments, one per shape. Past c of 1 the density at the upper end is unbounded;
  *  below c of −(n − 1), loc at the smallest value and the scale shrinking bring the support's lower end up to it
  *  from below and raise the likelihood without bound, as t's spike does. Only a peak at a scale that spans values
- *  counts, unless loc is held below the smallest value, where the lower end cannot reach it. */
+ *  counts, unless loc is held off every value. */
 const genextreme: Search = {
   family: "genextreme",
   unpack: locScaleVector(ownShape),
   starts: locStarts(() => EXTREME_START_SHAPES.map((c) => [c, -EULER_GAMMA * GUMBEL_SCALE, Math.log(GUMBEL_SCALE)])),
-  regular: ({ shapes: [c = Number.NaN], scale }, { values }, held) =>
-    c <= UNBOUNDED_SHAPE && ((held !== null && held < smallest(values)) || spansValues(scale, values)),
+  regular: ({ shapes: [c = Number.NaN], scale }, { values }, held) => c <= UNBOUNDED_SHAPE && peakCounts(scale, values, held),
 };
 
 /** genpareto's starts: the excesses over loc have mean scale / (1 − c) on standardised data. */

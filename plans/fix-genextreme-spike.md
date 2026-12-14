@@ -18,8 +18,10 @@ scale that spans the values, so the answer is #NUM!, as the docs list for a fit 
 ## Fix
 
 genextreme's `regular` also asks that the scale span the values, the same test t uses (`spansValues`), unless loc
-is held below the smallest value: there the lower end cannot reach it and no spike can form, so a peak at a small
-scale is genuine (`[0, 1]` with loc −1e-8, found in review).
+is held off every value (in the search's standardised coordinates): the spike needs loc on a value, so there a
+peak at a small scale is genuine. The same exception applies to t, whose filter was otherwise unchanged. Found in
+review: genextreme `[0, 1]` with loc −1e-8 and t `[0, 1]` with loc −1e-9, both strict maxima in scipy. A held loc
+that standardises onto a value (−1e-18 on `[0, 1]`) is on it as far as the search can tell, and stays #NUM!.
 
 ## Tests
 

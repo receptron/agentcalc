@@ -364,6 +364,13 @@ describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
     assert.deepEqual(fitDistribution(sample, "genextreme", sample[1] ?? Number.NaN), NUM_ERROR);
   });
 
+  it("keep a t peak at a small scale when loc is held off every value, where no spike can form", () => {
+    // scipy 1.18.1 finds a strict maximum there, loglik 12.297625.
+    const fit = fitDistribution([0, 1], "t", -1e-9);
+    assert.ok("parameters" in fit, inspect(fit));
+    assert.ok(Math.abs(fit.logLikelihood - 12.297625) < 1e-5, inspect(fit));
+  });
+
   it("keep a genextreme peak at a small scale when loc is held below the smallest value, where no spike can form", () => {
     // The score is 0 and the Hessian negative definite there: c −9.31636, scale 1.21147e−8, loglik 10.502495.
     const fit = fitDistribution([0, 1], "genextreme", -1e-8);
