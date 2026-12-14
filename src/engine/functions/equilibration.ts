@@ -28,7 +28,10 @@ export const largestMagnitude = (values: readonly number[]): number => values.re
  *  largest entry into [1, 2) exactly, so no product or sum of the entries overflows. */
 export function scaleExponent(values: readonly number[]): number {
   const largest = largestMagnitude(values);
-  return largest > 0 && Number.isFinite(largest) ? Math.floor(Math.log2(largest)) : 0;
+  if (!(largest > 0) || !Number.isFinite(largest)) return 0;
+  // Math.log2 rounds a value just below a power of two up to that power's exponent.
+  const guess = Math.floor(Math.log2(largest));
+  return timesPowerOfTwo(largest, -guess) < 1 ? guess - 1 : guess;
 }
 
 /** Half the exponent scaleExponent gives, rounded down: shifting by 4 to its negative is exact and brings

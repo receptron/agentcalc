@@ -17,7 +17,7 @@ const [DURATIONS_AT, EVENTS_AT, GROUPS_AT] = [0, 1, 2];
 const PARTS = ["table", "median"] as const;
 
 /** A column argument's cells in reading order, its first cell left out under a header. */
-const columnArg = (args: string[], context: FunctionContext, at: number, hasHeader: boolean): CellValue[] =>
+export const columnArg = (args: string[], context: FunctionContext, at: number, hasHeader: boolean): CellValue[] =>
   cellGrid(args, context, at)
     .flat()
     .slice(hasHeader ? 1 : 0);

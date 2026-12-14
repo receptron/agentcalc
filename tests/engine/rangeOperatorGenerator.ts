@@ -228,10 +228,25 @@ function chainOperands(random: Random): Operand[] {
   return operands;
 }
 
-/** A generated formula holding one range chain, and the same place holding what that chain answers. */
+/** Whether `operand` is TRUE written before an end on a sheet (`TRUE:Sheet1!B2`), which reads as the first sheet of a span. */
+const startsLogicalSpan = (operand: Operand, next: Operand | undefined): boolean =>
+  operand.form === "token" && operand.text === "TRUE" && next?.sheet !== undefined && (next.form === "qualified" || next.form === "area");
+
+/** The chain written with `spacing` before and after each `:`, its first operand quoted when `quoteFirst`. */
+function writtenChain(operands: readonly Operand[], spacing: readonly string[], quoteFirst: boolean): string {
+  return operands.map((each, index) => (index === 0 ? (quoteFirst ? `'${each.text}'` : each.text) : `${spacing[index] ?? ""}${each.text}`)).join("");
+}
+
+/** A generated formula holding one range chain, and the same place holding what that chain answers. A chain that TRUE
+ *  starts as a span of sheets answers what it answers quoted (`'TRUE':Sheet1!B2`), as a span from any name does; later in
+ *  a chain, TRUE before a sheet joins a span to more, which the model already answers #VALUE!. */
 export function generatedChain(random: Random): GeneratedChain {
   const operands = chainOperands(random);
-  const written = operands.map((each, index) => (index === 0 ? each.text : `${pick(random, SPACES)}:${pick(random, SPACES)}${each.text}`)).join("");
+  const spacing = operands.map((_, index) => (index === 0 ? "" : `${pick(random, SPACES)}:${pick(random, SPACES)}`));
+  const written = writtenChain(operands, spacing, false);
   const place = pick(random, PLACES);
-  return { formula: place(written), predicted: place(rangeAnswer(operands) ?? written) };
+  const [first, second] = operands;
+  const startsSpan = first !== undefined && startsLogicalSpan(first, second);
+  const predicted = startsSpan ? writtenChain(operands, spacing, true) : (rangeAnswer(operands) ?? written);
+  return { formula: place(written), predicted: place(predicted) };
 }

@@ -123,6 +123,10 @@ describe("the argument rules", () => {
     ["=MINIMIZE.SCALAR(LAMBDA(x, x), 2, 1)", "#NUM!"],
     ['=MINIMIZE.SCALAR(LAMBDA(x, x), 0, "inf")', "#NUM!"],
     ['=MINIMIZE.SCALAR(LAMBDA(x, x), "", 1)', "#NUM!"],
+    ['=MINIMIZE.SCALAR(LAMBDA(x, x), "constructor", 1)', "#VALUE!"],
+    ['=MINIMIZE.SCALAR(LAMBDA(x, x), 0, "__proto__")', "#VALUE!"],
+    ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1}, "constructor")', "#VALUE!"],
+    ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1}, , "__proto__")', "#VALUE!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, x^2), , , 0)", "#NUM!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, x), )", "#NUM!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, LN(x)))", "#NUM!"],
@@ -143,6 +147,53 @@ describe("the argument rules", () => {
     const [x] = spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, "", "inf", "bfgs")');
     assert.ok(typeof x === "number" && Math.abs(x - 3) < LOCATION_TOLERANCE, String(x));
     assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, "-inf", 1E+308)'), spilled("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
+  });
+
+  it("reads a referenced blank bound cell as no bound, as a blank written in the formula is", () => {
+    const rows = [["", "", 5, -5, 0]];
+    const beside = (formula: string): unknown[] => spilledBeside(formula, rows).flat();
+    assert.deepEqual(beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, A1, B1)"), beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
+    assert.deepEqual(beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, A1:A1)"), beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
+    assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), A1, B1)"), beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))"));
+    // Each pair also differs from the answer with the blank read as 0, so a 0 cannot pass for no bound.
+    const blankLower = beside("=MINIMIZE.SCALAR(LAMBDA(x, (x+3)^2), A1, C1)");
+    assert.deepEqual(blankLower, beside('=MINIMIZE.SCALAR(LAMBDA(x, (x+3)^2), "-inf", 5)'));
+    assert.notDeepEqual(blankLower, beside("=MINIMIZE.SCALAR(LAMBDA(x, (x+3)^2), 0, 5)"));
+    const blankUpper = beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), D1, A1)");
+    assert.deepEqual(blankUpper, beside('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, "inf")'));
+    assert.notDeepEqual(blankUpper, beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, 0)"));
+    // The numeric side of a one-cell reference keeps its number: x ≈ 5 on [−5, 5], x ≈ [−5, 3] with a lower of −5.
+    const finite = beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-7)^2), D1:D1, C1)");
+    assert.deepEqual(finite, beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-7)^2), -5, 5)"));
+    assert.notDeepEqual(finite, beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-7)^2), 0, 5)"));
+    const lowerOnly = beside("=MINIMIZE(LAMBDA(p, SUMSQ(p-{-7,3})), {1,1}, D1, A1)");
+    assert.deepEqual(lowerOnly, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p-{-7,3})), {1,1}, -5, "inf")'));
+    assert.notDeepEqual(lowerOnly, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p-{-7,3})), {1,1}, 0, "inf")'));
+    assert.notDeepEqual(lowerOnly, beside("=MINIMIZE(LAMBDA(p, SUMSQ(p-{-7,3})), {1,1}, -5, 0)"));
+    // A stored 0 is a bound of 0, not a blank: x ≈ 0 on [0, 5], where a blank lower bound would leave x ≈ −3.
+    const storedZero = beside("=MINIMIZE.SCALAR(LAMBDA(x, (x+3)^2), E1, C1)");
+    assert.deepEqual(storedZero, beside("=MINIMIZE.SCALAR(LAMBDA(x, (x+3)^2), 0, 5)"));
+    assert.notDeepEqual(storedZero, beside('=MINIMIZE.SCALAR(LAMBDA(x, (x+3)^2), "-inf", 5)'));
+    // A range from a cell to itself is that cell, at either end.
+    assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), A1:A1, B1:B1)"), beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))"));
+    assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), D1:D1, A1:A1)"), beside('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, "inf")'));
+    // A bound range of several cells keeps its blank among numbers: x ≈ [3, 5], as {"", 5}, not [0, 5] as {0, 5}.
+    const twoSides = beside("=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,7})), {1,1}, , B1:C1)");
+    assert.deepEqual(twoSides, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,7})), {1,1}, , {"",5})'));
+    assert.notDeepEqual(twoSides, beside("=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,7})), {1,1}, , {0,5})"));
+    assert.ok(
+      twoSides.every((cell) => typeof cell === "number"),
+      String(twoSides),
+    );
+    const blankVector = beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, D1, A1)");
+    assert.notDeepEqual(blankVector, beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, -5, 0)"));
+  });
+
+  it("reads a function's bare name as a bound or an end as a value, not as cells", () => {
+    ["DAYS360", "ATAN2"].forEach((name) => {
+      assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1}, ${name})`), ["#CALC!"], name);
+      assert.deepEqual(spilled(`=MINIMIZE.SCALAR(LAMBDA(x, x^2), ${name}, 5)`), ["#CALC!"], name);
+    });
   });
 
   it("MINIMIZE.SCALAR with both ends no bound runs Brent's method, as with none", () => {
