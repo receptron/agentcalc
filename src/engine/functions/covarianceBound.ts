@@ -29,7 +29,7 @@ export function compensatedSum(values: readonly number[]): number {
 /** Whether Σᵢ startᵢ · Σⱼ weightⱼ · columnⱼ[i] is larger than rounding in its inputs could leave: (columns + 2) · ε
  *  times Σᵢ |startᵢ| · Σⱼ |weightⱼ · columnⱼ[i]|. The sum is compensated, so the number of rows adds no allowance. */
 export function covariancePastRounding(columns: Matrix, weights: readonly number[], start: readonly number[]): boolean {
-  const terms = start.map((value, row) => columns.map((column, j) => (weights[j] ?? 0) * (column[row] ?? 0)));
+  const terms = start.map((_, row) => columns.map((column, j) => (weights[j] ?? 0) * (column[row] ?? 0)));
   const products = terms.map((rowTerms, row) => (start[row] ?? 0) * rowTerms.reduce((sum, term) => sum + term, 0));
   const magnitude = terms.reduce((sum, rowTerms, row) => sum + Math.abs(start[row] ?? 0) * rowTerms.reduce((inner, term) => inner + Math.abs(term), 0), 0);
   const allowance = (columns.length + ROUNDINGS_BEYOND_COLUMNS) * Number.EPSILON * magnitude;
