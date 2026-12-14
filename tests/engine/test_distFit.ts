@@ -13,7 +13,7 @@ import { tiedHalf } from "../../src/engine/functions/cauchy-fit-math.ts";
 import { fitDistribution, logLikelihood, testAgainst } from "../../src/engine/functions/distribution-fit-math.ts";
 import { FIT_FAMILIES, parametersOf, standardFamily, type FamilyParameters, type FitFamily } from "../../src/engine/functions/distribution-fit-families.ts";
 import { rootOfIncreasing } from "../../src/engine/functions/increasingRoot.ts";
-import { holdsAsPeak, spikeAnchors } from "../../src/engine/functions/shaped-fits.ts";
+import { isStrictPeak } from "../../src/engine/functions/shaped-fits.ts";
 import { kolmogorovStatistic, kolmogorovTail } from "../../src/engine/functions/ks-one-sample-math.ts";
 import { smirnov } from "../../src/engine/functions/ks-smirnov-math.ts";
 import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -377,6 +377,9 @@ describe("the spike as the scale shrinks onto a value", () => {
     assert.deepEqual(fitDistribution([8, 8.001335739870134, 8.001335739870145, 9.007], "genextreme", null), NUM_ERROR);
     // Near 100 the check's small moves of loc are lost to rounding unless they are measured from the value itself.
     assert.deepEqual(fitDistribution([100, 100.0013273, 100.001327300001, 101.007], "genextreme", null), NUM_ERROR);
+    // Three values nearer loc than the smallest: the spike is at the smallest, so it is drawn toward as well.
+    const a = 3.311311214825908e-15;
+    assert.deepEqual(fitDistribution([0, a, 2 * a, 3 * a, 0.02, 1], "genextreme", null), NUM_ERROR);
   });
 
   it("find the peak at a held loc a few ulps off a value, keep that loc exactly, and answer it only if the scale either way loses", () => {
@@ -418,21 +421,44 @@ describe("the check that a spike-family fit is a peak", () => {
     });
   });
 
-  it("draw a free loc toward at most a few distinct values, so the check's work does not grow with the crowd near loc", () => {
-    const n = 4000;
-    const dense = Array.from({ length: n }, (_, i) => -Math.log(-Math.log((i + 0.5) / n)));
-    const anchors = spikeAnchors({ shapes: [0], loc: 0, scale: 1 }, [...dense, ...dense]);
-    assert.ok(anchors.length > 0 && anchors.length <= 3, inspect(anchors));
-    assert.equal(new Set(anchors).size, anchors.length);
+  it("answer the best climb that holds as a peak, not #NUM! when a higher one does not", () => {
+    // The highest climb ends on the spike at 1e13 + 1; the next, from the df = 5 start, is a strict peak (scipy 1.18.1,
+    // polished about 1e13: loc 0.45144, Hessian of the negative loglik positive definite).
+    const sample = [-33.33333333333331, -0.01, 0.98, 0, 1, 0.01, 1.02].map((x) => 1e13 + x);
+    const fit = fitDistribution(sample, "t", null);
+    assert.ok("parameters" in fit, inspect(fit));
+    assert.ok(Math.abs(fit.logLikelihood + 15.588807) < 1e-5, inspect(fit));
   });
 
-  it("judge a fit a peak only if the scale either way, loc kept, lowers the loglik", () => {
+  it("keep a fit far from zero, whose loc can only land on that magnitude's rounding steps", () => {
+    // main answers these to the bit: the check allows loc its rounding steps, not more.
+    const far = [0, 1, 2, 4, 8, 16].map((x) => 1e14 + x);
+    const fits: [FitFamily, number][] = [
+      ["t", -18.707643767423747],
+      ["genextreme", -16.712491038506712],
+    ];
+    fits.forEach(([family, loglik]) => {
+      const fit = fitDistribution(far, family, null);
+      assert.ok("parameters" in fit, inspect(fit));
+      assert.equal(fit.logLikelihood, loglik);
+    });
+  });
+
+  it("keep a strict peak that sits beside a spike", () => {
+    // The spike at ±1 rises past this peak only once the scale has shrunk a tenth, across a valley. scipy 1.18.1 solves
+    // the score equations to df 0.15375964, scale 0.73999343, loglik −90.801955, the Hessian negative definite.
+    const fit = fitDistribution([-500000, -500000, -1, -1, -1, 0, 1, 1, 1, 500000, 500000], "t", null);
+    assert.ok("parameters" in fit, inspect(fit));
+    assert.ok(Math.abs(fit.logLikelihood + 90.801955) < 1e-5, inspect(fit));
+  });
+
+  it("judge a fit a peak only where it is a strict local maximum of the likelihood", () => {
     const values = [-33.33333333333331, -0.01, 0.997, 0, 1, 0.01, 1.003];
     const fit = fitDistribution(values, "t", null);
     assert.ok("parameters" in fit, inspect(fit));
-    assert.equal(holdsAsPeak("t", fit.parameters, values, null), true);
-    // Too small a scale: growing it raises the loglik, which no shrink toward a value would show.
-    assert.equal(holdsAsPeak("t", { ...fit.parameters, scale: fit.parameters.scale * 0.7 }, values, null), false);
+    assert.equal(isStrictPeak("t", fit.parameters, values, null), true);
+    // Too small a scale: growing it raises the loglik.
+    assert.equal(isStrictPeak("t", { ...fit.parameters, scale: fit.parameters.scale * 0.7 }, values, null), false);
   });
 });
 

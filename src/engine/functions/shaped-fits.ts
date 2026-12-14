@@ -12,6 +12,7 @@ import { percentileInclusive } from "./analysis-math";
 import { logDensity, type FamilyParameters, type FitFamily } from "./distribution-fit-families";
 import type { Box } from "./nelder-mead-math";
 import { numpyMean, numpyStd, numpySum } from "./numpy-sum";
+import { centralDerivatives, stepToMaximum } from "./local-peak-math";
 import { simplexMaximum } from "./simplex-fit-math";
 
 type Fitter = (values: number[], loc: number | null) => FamilyParameters | null;
@@ -35,7 +36,7 @@ interface Search {
   regular?: (parameters: FamilyParameters, data: Standardised, held: number | null) => boolean;
   /** Search the data as they are: an end placed on a value must not move off it in the trip back. */
   unstandardised?: boolean;
-  /** The likelihood has a spike as the scale shrinks onto a value: the fit must also pass `holdsAsPeak`, and a held loc is searched about itself. */
+  /** The likelihood has a spike as the scale shrinks onto a value: the fit must also pass `isStrictPeak`, and a held loc is searched about itself. */
   spikes?: boolean;
 }
 
@@ -78,52 +79,46 @@ const restored = ({ shapes, loc, scale }: FamilyParameters, { centre, spread }: 
   scale: spread * scale,
 });
 
-function climbed(search: Search, data: Standardised, held: number | null): FamilyParameters | null {
+/** The best of the climbs that end regular and, in the data's own units, `accepted`. */
+function climbed(search: Search, data: Standardised, held: number | null, accepted: (fit: FamilyParameters) => boolean = () => true): FamilyParameters | null {
   const { family, unpack, regular = () => true } = search;
   const likelihood = (v: number[]) => numpySum(data.values.map((u) => logDensity(family, unpack(v, held, data), u)));
-  const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), (v) => regular(unpack(v, held, data), data, held));
+  const admissible = (v: number[]) => regular(unpack(v, held, data), data, held) && accepted(restored(unpack(v, held, data), data));
+  const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), admissible);
   return best === null ? null : unpack(best, held, data);
 }
 
-/** Shares of the scale, loc kept, that a peak loses loglik at either way. */
-const PEAK_SHARES = [1.1, 1.03, 0.97, 0.9];
-/** Shares of the scale along the climb into a spike, near to far: that climb need not be monotone. */
-const SPIKE_SHARES = [0.97, 0.9, 0.7, 0.5, 0.3, 0.1];
-/** A spike the fit can climb into lies at a value within this many scales of loc; farther ones are other peaks. The
- *  spike at genextreme's end needs its c past ±1, which puts that end within one scale. */
-const SPIKE_REACH = 2;
-/** Rounding in a loglik stays below this share of it; a spike's rise does not. */
-const LOGLIK_ROUNDING = 1e-12;
+/** The width of the differences the check takes, in its local coordinates (a share of each shape, loc in scales, log
+ *  scale): small next to a peak's own width there, wide enough that rounding in the loglik stays out of them. */
+const PEAK_STEP = 1e-4;
+/** A shape this close to 0 is stepped as if it were this size. */
+const SHAPE_FLOOR = 1e-3;
+/** A fit within this Newton step of the exact peak, in the same coordinates, is the climb's peak, its tolerance left. */
+const PEAK_REACH = 1e-3;
+/** Rounding steps of loc's magnitude a restored loc can be off by: loc is put back as centre + spread·loc. */
+const LOC_ROUNDING_STEPS = 8;
 
-/** The most values a free loc is drawn toward on the path into a spike: the nearest few, so the check costs a fixed
- *  number of passes over the data however many values crowd round loc. */
-const SPIKE_ANCHORS = 3;
-
-/** The distinct values a free loc can be drawn onto as the scale shrinks: those within reach, nearest first. */
-export function spikeAnchors({ loc, scale }: FamilyParameters, values: number[]): number[] {
-  const near = [...new Set(values.filter((x) => Math.abs(x - loc) <= SPIKE_REACH * scale))];
-  return near.sort((a, b) => Math.abs(a - loc) - Math.abs(b - loc)).slice(0, SPIKE_ANCHORS);
-}
-
-/** The value nearest loc: the origin the check measures from, so the small moves it makes are not lost to rounding
- *  against a large loc. */
+/** The value nearest loc: the origin the check measures from, so its small moves are not lost to rounding against a
+ *  large loc. */
 const nearestValue = (loc: number, values: number[]): number => values.reduce((best, x) => (Math.abs(x - loc) < Math.abs(best - loc) ? x : best), Infinity);
 
-/** Whether `peak`, in the data's own units, is a peak the spike cannot beat: the scale moved a little either way
- *  lowers the loglik, and so does shrinking it with a free loc drawn toward a nearby value at the same rate (the path
- *  into the spike). Measured from the held loc or the value nearest loc, where those moves are exact. */
-export function holdsAsPeak(family: FitFamily, peak: FamilyParameters, values: number[], held: number | null): boolean {
+/** Whether `peak`, in the data's own units, is a strict local maximum of the likelihood: its Hessian negative
+ *  definite and the Newton step to the exact peak short. The spike as the scale shrinks onto a value has no such
+ *  point, while a genuine peak beside it does. Measured from the held loc or the value nearest loc. */
+export function isStrictPeak(family: FitFamily, peak: FamilyParameters, values: number[], held: number | null): boolean {
   const origin = held ?? nearestValue(peak.loc, values);
   const shifted = values.map((x) => x - origin);
-  const loc = peak.loc - origin;
-  const loglik = (parameters: FamilyParameters) => numpySum(shifted.map((x) => logDensity(family, parameters, x)));
-  const fitted = loglik({ ...peak, loc });
-  const ceiling = fitted + LOGLIK_ROUNDING * Math.abs(fitted);
-  const beats = (at: number, share: number) => loglik({ ...peak, loc: at, scale: peak.scale * share }) > ceiling;
-  const anchors = held === null ? spikeAnchors({ ...peak, loc }, shifted) : [loc];
-  return (
-    !PEAK_SHARES.some((share) => beats(loc, share)) && !SPIKE_SHARES.some((share) => anchors.some((anchor) => beats(anchor + (loc - anchor) * share, share)))
-  );
+  const count = peak.shapes.length;
+  const around = (u: number[]): FamilyParameters => ({
+    shapes: peak.shapes.map((shape, k) => shape + (u[k] ?? 0) * Math.max(Math.abs(shape), SHAPE_FLOOR)),
+    loc: peak.loc - origin + (held === null ? (u[count] ?? 0) * peak.scale : 0),
+    scale: peak.scale * Math.exp(u.at(-1) ?? 0),
+  });
+  const loglik = (u: number[]) => numpySum(shifted.map((x) => logDensity(family, around(u), x)));
+  const step = stepToMaximum(centralDerivatives(loglik, count + (held === null ? 2 : 1), PEAK_STEP));
+  // Far from zero loc can only land on its magnitude's rounding steps, so its own step may be that much longer.
+  const locReach = PEAK_REACH + (LOC_ROUNDING_STEPS * Number.EPSILON * Math.abs(peak.loc)) / peak.scale;
+  return step !== null && step.every((length, k) => Math.abs(length) < (held === null && k === count ? locReach : PEAK_REACH));
 }
 
 /** The data as a held-loc search of a spike family sees them: about the held loc, which the search then holds at
@@ -133,17 +128,16 @@ function aboutHeld(values: number[], held: number): Standardised | null {
   return spread > 0 ? { values: values.map((x) => (x - held) / spread), centre: held, spread } : null;
 }
 
-function restoredClimb(search: Search, data: Standardised, held: number | null): FamilyParameters | null {
-  const peak = climbed(search, data, held);
+function restoredClimb(search: Search, data: Standardised, held: number | null, accepted?: (fit: FamilyParameters) => boolean): FamilyParameters | null {
+  const peak = climbed(search, data, held, accepted);
   return peak === null ? null : restored(peak, data);
 }
 
-/** A spike family's fit: only a peak that `holdsAsPeak`, with a held loc exactly as given. */
+/** A spike family's fit: the best climb that `isStrictPeak`, with a held loc exactly as given. */
 function spikeFit(search: Search, values: number[], data: Standardised | null, held: number | null, loc: number | null): FamilyParameters | null {
-  const fit = data === null ? null : restoredClimb(search, data, held);
-  if (fit === null) return null;
-  const exact = { ...fit, loc: loc ?? fit.loc };
-  return holdsAsPeak(search.family, exact, values, loc) ? exact : null;
+  const exact = (fit: FamilyParameters): FamilyParameters => ({ ...fit, loc: loc ?? fit.loc });
+  const fit = data === null ? null : restoredClimb(search, data, held, (candidate) => isStrictPeak(search.family, exact(candidate), values, loc));
+  return fit === null ? null : exact(fit);
 }
 
 function searched(search: Search): Fitter {

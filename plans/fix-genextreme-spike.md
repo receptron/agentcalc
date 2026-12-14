@@ -23,20 +23,26 @@ peak at a small scale is genuine. The same exception applies to t. Found in
 review: genextreme `[0, 1]` with loc −1e-8 and t `[0, 1]` with loc −1e-9, both strict maxima in scipy.
 
 Review round 3 showed the scale filter alone cannot be made exact (a close pair elsewhere shrinks its gap; restoring
-units can round a held loc onto a value). So the final say is a check on the fit (`holdsAsPeak`), measured from the
-held loc or the value nearest loc so its small moves are exact even far from zero: the scale moved a little either way
-(`PEAK_SHARES`) must not raise the loglik beyond rounding, and nor may shrinking it far (`SPIKE_SHARES`) with a free loc
-drawn at the same rate toward one of the nearest distinct values within `SPIKE_REACH` scales (at most
-`SPIKE_ANCHORS` of them, so the check is a fixed number of passes over the data); else the fit is #NUM!. Drawing loc
-toward a far value can cross into another cluster and reject a genuine peak, so far values are left out: the spike at
-genextreme's end needs c past ±1, which puts that end within one scale.
+units can round a held loc onto a value). So the final say is a check on each climb's fit (`isStrictPeak`): it must be
+a strict local maximum of the likelihood. The gradient and Hessian are taken by central differences in local coordinates
+(a share of each shape, loc in scales, log scale), measured from the held loc or the value nearest loc so the small
+moves are exact; the Hessian must be negative definite and the Newton step to the exact peak short (`PEAK_REACH`), loc
+allowed its magnitude's rounding steps besides (`LOC_ROUNDING_STEPS`), since far from zero it can only land on those.
+The spike, where the scale shrinks onto a value, has no such point; a genuine peak beside it does. The check runs inside
+the search on every start's climb, so the best climb that passes is answered, and #NUM! only when none does.
+
+Rounds 4 to 6 used a different check first: moves of the scale and of loc toward nearby values that must not raise the
+loglik. Each round found a move it did not try, and the last found a strict maximum it rejected (t on
+`[-5e5,-5e5,-1,-1,-1,0,1,1,1,5e5,5e5]`, which scipy confirms): a strict maximum can sit next to an unbounded spike, so
+no list of moves that must not beat a fit can tell them apart. The local test replaced it.
 
 A held loc is searched on the data shifted to it (`(x − loc) / spread`, loc held at 0), so restoring units cannot
 round it onto a value and a loc a few ulps off one still finds the peak scipy confirms (the test pins it). The starts
 are unchanged: they depend on the spread, not the centre.
 
-Left as it is: the search keeps only its best start, so if that fails the check the fit is #NUM! even should a lower
-start pass. No sample showing it has been found.
+Left as it is: far from zero (around 1e14) the fitted loc is restored from standardised units at that magnitude's
+rounding step, so the fit is that close to the peak and no closer. main answers those samples bit for bit the same
+(pinned in the test); restoring more precisely touches every location-scale family, so it is a change of its own.
 
 ## Tests
 
