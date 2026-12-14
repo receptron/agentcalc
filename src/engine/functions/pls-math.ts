@@ -105,7 +105,7 @@ const modeAStepper =
 
 type Applier = (vector: readonly number[]) => number[];
 
-/** pinv(block)·vector as V·Σ⁺·(Uᵀ·vector) from the block's thin SVD, never forming the rows × rows pseudo-inverse;
+/** pinv(block)·vector as V·Σ⁺·(Uᵀ·vector) from the block's thin SVD, not through `pseudoInverse`, whose rows × rows identity right-hand side a tall block cannot afford;
  *  singular values at or below the cut times the largest count as 0. #NUM! when the SVD does not settle. */
 function pseudoInverseApplier(columns: Matrix): Applier | SpreadsheetError {
   const svd = singularValueDecomposition(transpose(columns));
