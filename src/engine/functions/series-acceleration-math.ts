@@ -205,6 +205,14 @@ function onTheTailsSide(estimate: number, terms: readonly number[], sums: readon
   return tail.every((value, i) => i === 0 || Math.sign(value) === -Math.sign(tail[i - 1] ?? 0));
 }
 
+// How much of an estimate the rounding of the partial sums may be: a tenth of the 1E-8 the sums are held to.
+const CANCELLATION_LIMIT = 1e-9;
+
+/** Whether the partial sums are so much larger than the estimate (terms that cancel, as k^18·(−0.573)^k) that
+ *  their rounding alone, a unit in the last place of the largest, is more than CANCELLATION_LIMIT of it. */
+const lostToCancellation = (estimate: number, sums: readonly number[]): boolean =>
+  sums.reduce((most, sum) => Math.max(most, Math.abs(sum)), 0) * Number.EPSILON > CANCELLATION_LIMIT * Math.abs(estimate);
+
 /** The sum of TERMS_READ terms scaled near 1: the last partial sum when the last quarter's terms are 0 (flushed, as 1E-295·0.5^k) or, shrinking,
  *  too small to move it (or have stopped moving it over the last BLOCK partial sums); else an accelerated estimate; #NUM! when the terms do not shrink or nothing settles. */
 function settledSum(terms: readonly number[], beta: number): Read<number> {
@@ -216,7 +224,7 @@ function settledSum(terms: readonly number[], beta: number): Read<number> {
   if (tail <= NEGLIGIBLE * Math.abs(last)) return last;
   if (terms.slice(-BLOCK).every((value) => value !== 0) && sums.slice(TERMS_READ - BLOCK).every((sum) => sum === last)) return last;
   const estimate = acceleratedSum(sums, terms, beta);
-  return estimate !== undefined && onTheTailsSide(estimate, terms, sums) ? estimate : NUM_ERROR;
+  return estimate !== undefined && !lostToCancellation(estimate, sums) && onTheTailsSide(estimate, terms, sums) ? estimate : NUM_ERROR;
 }
 
 /** `rule` of the terms as a scaled number: the terms as they are while their sum stays finite and they are

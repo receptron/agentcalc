@@ -287,6 +287,7 @@ describe("NSUM where a power law sits beside a larger geometric part", () => {
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k + 8E9*0.3^k), 1)"), "#NUM!");
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k^2 + 3000*k*0.746^k), 1)"), "#NUM!");
     assert.equal(errorOf("=NSUM(LAMBDA(k, 1/k + 1E12*0.579^k), 1)"), "#NUM!");
+    assert.equal(errorOf("=NSUM(LAMBDA(k, k^18*(-0.573)^k), 1)"), "#NUM!");
   });
 });
 
