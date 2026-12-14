@@ -61,6 +61,7 @@ describe("GRAPH structure functions in a sheet", () => {
     ]);
     const [[score] = []] = spilledBeside(`=GRAPH.COMMUNITIES(${RANGE}, 1, "modularity")`, TWO_TRIANGLES);
     assert.ok(typeof score === "number" && closeToPandas(score, 5 / 14), String(score));
+    assert.deepEqual(spilledBeside(`=GRAPH.COMMUNITIES(${RANGE}, , "modularity")`, TWO_TRIANGLES), [[score]]);
   });
 
   it("answers clustering, triangles, average and transitivity", () => {
