@@ -208,8 +208,9 @@ const HALF = 0.5;
 // A move of this much in a log hyperparameter, and the relative rise in the likelihood a settled search may leave.
 const LOG_STEP = 0.01;
 const RISE_TOLERANCE = 1e-7;
-const LOWER_BOUND = 1e-5;
-const UPPER_BOUND = 1e5;
+// scikit-learn's bounds as the search reaches them, through its log/exp round trip.
+const LOWER_BOUND = Math.exp(Math.log(1e-5));
+const UPPER_BOUND = Math.exp(Math.log(1e5));
 const KINDS = ['"rbf"', '"matern"', '"rational_quadratic"'];
 
 const hundredths = (value: number): number => Math.round(value * HUNDREDTHS) / HUNDREDTHS;
@@ -250,7 +251,7 @@ function numericSettings(fitted: Fitted, kind: string): Map<string, number> {
   return new Map(
     freeNames(kind).map((name) => {
       const value = fitted.values.get(name);
-      assert.ok(typeof value === "number" && Number.isFinite(value), `seed ${baseSeed}: fitted ${name} ${String(value)}`);
+      assert.ok(typeof value === "number" && value >= LOWER_BOUND && value <= UPPER_BOUND, `seed ${baseSeed}: fitted ${name} ${String(value)}`);
       return [name, value];
     }),
   );

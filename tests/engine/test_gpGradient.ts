@@ -96,6 +96,14 @@ describe("the covariance's gradient where the correlation vanishes", () => {
     );
   });
 
+  it("is scikit-learn's α term where 2 · base overflows though base does not", () => {
+    const settings: KernelSettings = { kind: "rational_quadratic", amplitude: 1, shape: 0.5, lengthScale: 1e-4, noise: 1 };
+    const [shapeTerm] = covarianceGradients(settings, [[0], [1e150]], ["shape"]);
+    const k = correlations(settings, [[0], [1e150]], [[0], [1e150]])[0]?.[1] ?? 0;
+    const expected = scikitLearnTerms(1e300, k, settings);
+    assert.ok(expected !== null && agrees(shapeTerm?.[0]?.[1] ?? 0, expected.shape, expected.shapeScale), `${shapeTerm?.[0]?.[1]} vs ${expected?.shape}`);
+  });
+
   it("is scikit-learn's between distinct points at an α whose double overflows", () => {
     const settings: KernelSettings = { kind: "rational_quadratic", amplitude: 1, shape: 1e308, lengthScale: 1, noise: 1 };
     const [lengthTerm] = covarianceGradients(settings, [[0], [1]], ["lengthScale"]);
