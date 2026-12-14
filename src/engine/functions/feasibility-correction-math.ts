@@ -71,9 +71,9 @@ function isPastRounding(state: Correction, row: Constraint): boolean {
   return (row.equality ? Math.abs(excess) : excess) > constraintNoise(row, state);
 }
 
-/** The rows that have been past their rounding, this x included. */
+/** The rows that have been past their rounding, this x included; tracked only when a step zeroes just those. */
 const pastRoundingSoFar = (rows: readonly Constraint[], state: Correction): boolean[] =>
-  rows.map((row, at) => state.pastRounding[at] === true || isPastRounding(state, row));
+  state.target === "every held row" ? state.pastRounding : rows.map((row, at) => state.pastRounding[at] === true || isPastRounding(state, row));
 
 /** Whether a step zeroes the row: it is held, and, when only rows past their rounding are zeroed, it has been. */
 const isZeroedBy = (state: Correction, at: number): boolean =>
@@ -124,20 +124,23 @@ const rowStops = (rows: readonly Constraint[], state: Correction, step: readonly
   });
 
 /** One step, up to the first inequality it reaches (zeroed from then on); the whole step when none. A held inequality
- *  the step leaves clear of is released. Whether the held rows changed comes with it. */
+ *  the step leaves clear of is released. Whether the rows a step zeroes changed (held, or newly past their rounding)
+ *  comes with it. */
 function corrected(rows: readonly Constraint[], bounds: readonly VariableBound[], state: Correction): { next: Correction; changed: boolean } {
-  const step = stepFor(rows, bounds, { ...state, pastRounding: pastRoundingSoFar(rows, state) });
+  const pastRounding = pastRoundingSoFar(rows, state);
+  const step = stepFor(rows, bounds, { ...state, pastRounding });
   const first = rowStops(rows, state, step).reduce<Stop | undefined>(
     (earliest, stop) => (earliest === undefined || stop.share < earliest.share ? stop : earliest),
     undefined,
   );
   const moved = movedBy(bounds, state.x, step, first?.share ?? 1);
   const zeroing = state.zeroing.map((isZeroed, at) => at === first?.row || (isZeroed && !isClearOf(rows[at] ?? EMPTY_ROW, moved)));
-  const next = { ...state, x: moved, drift: driftAfter(state, moved), zeroing, pastRounding: pastRoundingSoFar(rows, state) };
-  return { next, changed: zeroing.some((isZeroed, at) => isZeroed !== state.zeroing[at]) };
+  const next = { ...state, x: moved, drift: driftAfter(state, moved), zeroing, pastRounding };
+  const differs = (now: readonly boolean[], before: readonly boolean[]): boolean => now.some((value, at) => value !== before[at]);
+  return { next, changed: differs(zeroing, state.zeroing) || differs(pastRounding, state.pastRounding) };
 }
 
-/** Steps until CORRECTION_STEPS in a row change no held row, or MOST_CORRECTION_STEPS in all. */
+/** Steps until CORRECTION_STEPS in a row change no zeroed row, or MOST_CORRECTION_STEPS in all. */
 function correctedUntilSettled(
   rows: readonly Constraint[],
   bounds: readonly VariableBound[],

@@ -110,6 +110,24 @@ describe("QUADPROG where rounding meets degeneracy", () => {
   });
 });
 
+/** Row 1 is 0.1·x1 − x2 = 0.3 with x1 fixed at 3 (met only within its rounding); each later row ties x_k to x_{k+1}
+ *  (−x_k + 2·x_{k+1} = 0) and the last sets 2·x_n = 0, so every x after the first is 0 and the objective is 3. */
+function zeroChainFormula(n: number): string {
+  const entry = (row: number, k: number): number => {
+    if (row === 0) return k === 0 ? 0.1 : k === 1 ? -1 : 0;
+    if (row === n - 1) return k === row ? 2 : 0;
+    return k === row ? -1 : k === row + 1 ? 2 : 0;
+  };
+  const table = (cell: (row: number, k: number) => number | string): string =>
+    Array.from({ length: n }, (_, row) => Array.from({ length: n }, (_, k) => cell(row, k)).join(",")).join(";");
+  const rhs = Array.from({ length: n }, (_, row) => (row === 0 ? 0.3 : 0)).join(";");
+  const bounds = Array.from({ length: n }, (_, row) => (row === 0 ? "3,3" : "0,1")).join(";");
+  const ones = Array.from({ length: n }, () => 1).join(",");
+  return ["=QUADPROG({", table(() => 0), "},{", ones, "},,,{", table(entry), "},{", rhs, "},{", bounds, "})"].join("");
+}
+
+const ZERO_CHAIN_LENGTHS = [3, 5, 8, 12];
+
 describe("QUADPROG's correction of the phase-1 point", () => {
   it("hold a variable the correction carries past its bound there, so the others take up the excess", () => {
     assertClose("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,0,0},,,{1,1,2;0,1,1},{1;0},{0,1})", [1, 0, 0, 0.5]);
@@ -171,6 +189,10 @@ describe("QUADPROG's correction of the phase-1 point", () => {
       "=QUADPROG({0,0,0,0;0,0,0,0;0,0,0,0;0,0,0,0},{1,1,1,1},,,{0.1,-1,0,0;0,-1,2,0;0,0,-1,3;0,0,0,2},{0.3;0;0;0},{3,3;0,1;0,1;0,1})",
       [3, 0, 0, 0, 3],
     );
+  });
+
+  it("keep correcting while each step finds a further row of a chain past its rounding", () => {
+    ZERO_CHAIN_LENGTHS.forEach((n) => assertClose(zeroChainFormula(n), [3, ...Array.from({ length: n - 1 }, () => 0), 3]));
   });
 
   it("still answer #N/A when the rows miss by more than their rounding", () => {
