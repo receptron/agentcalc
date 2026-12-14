@@ -33,15 +33,54 @@ export const objective = (problem: QuadraticProgramSpec, x: readonly number[]): 
 export const scaleOf = (problem: QuadraticProgramSpec, x: readonly number[]): number =>
   Math.max(1, ...problem.q.flat().map(Math.abs), ...problem.c.map(Math.abs)) * Math.max(1, ...x.map(Math.abs)) * x.length;
 
-/** `share` of the row's own terms at x (Σ|a_k·x_k| + |b|), so a row of small figures is held to its own size, plus
- *  CLOSE_SHARE of Σ|a_k|·max|x|: an entry the search reached through solves on the others is off by a few ε of their
- *  size, not its own, so one rounded to near 0 beside large ones carries that much into the row, and no more. */
-function rowSlack(row: readonly number[], rhs: number, x: readonly number[], share = SLACK): number {
-  const ownTerms = row.reduce((sum, value, k) => sum + Math.abs(value * (x[k] ?? 0)), 0) + Math.abs(rhs);
-  const largestEntry = x.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0);
-  const entryRounding = row.reduce((sum, value) => sum + Math.abs(value), 0) * largestEntry;
-  return share * ownTerms + CLOSE_SHARE * entryRounding;
+const ownTermsOf = (row: readonly number[], rhs: number, x: readonly number[]): number =>
+  row.reduce((sum, value, k) => sum + Math.abs(value * (x[k] ?? 0)), 0) + Math.abs(rhs);
+
+const coefficientSum = (row: readonly number[]): number => row.reduce((sum, value) => sum + Math.abs(value), 0);
+
+/** The largest of `sizes` over the row's nonzero entries. */
+const largestOver = (row: readonly number[], sizes: readonly number[]): number =>
+  row.reduce((largest, value, k) => (value === 0 ? largest : Math.max(largest, sizes[k] ?? 0)), 0);
+
+/** A row's largest coefficient over its smallest nonzero one; 1 for a row of zeros. */
+function coefficientRatio(row: readonly number[]): number {
+  const sizes = row.map(Math.abs).filter((value) => value > 0);
+  return sizes.length === 0 ? 1 : Math.max(...sizes) / Math.min(...sizes);
 }
+
+/** Whether an inequality holds x within the documented resolution on its own entries' rounding alone: a row the
+ *  search could have solved on, so it links its variables. */
+function holdsOnOwnEntries(row: readonly number[], rhs: number, x: readonly number[]): boolean {
+  const ownRounding = CLOSE_SHARE * coefficientSum(row) * largestOver(row, x.map(Math.abs));
+  return Math.abs(rhs - dot(row, x)) <= RESOLUTION_SHARE * coefficientRatio(row) * ownTermsOf(row, rhs, x) + ownRounding;
+}
+
+const nonzeroAt = (row: readonly number[]): number[] => row.flatMap((value, k) => (value === 0 ? [] : [k]));
+
+/** The variable groups the search solves together: each pair Q links, each equality, and each inequality that holds
+ *  x on its own entries. A slack row is not in any solve, so it links nothing. */
+function solvedGroups(problem: QuadraticProgramSpec, x: readonly number[]): number[][] {
+  const linked = problem.q.flatMap((row, j) => row.flatMap((value, k) => (value === 0 || j === k ? [] : [[j, k]])));
+  const held = problem.inequalities.coefficients.filter((row, at) => holdsOnOwnEntries(row, problem.inequalities.rhs[at] ?? 0, x));
+  return [...linked, ...problem.equalities.coefficients.map(nonzeroAt), ...held.map(nonzeroAt)];
+}
+
+/** Per x_k, the largest |x_j| solved together with it, through any chain of groups: an entry the search reached
+ *  through solves on those is off by a few ε of their size, not its own. A variable in no solve with x_k adds nothing. */
+function coupledSizes(problem: QuadraticProgramSpec, x: readonly number[]): number[] {
+  const groups = solvedGroups(problem, x);
+  const spread = (sizes: number[]): number[] =>
+    groups.reduce((current, group) => {
+      const largest = Math.max(0, ...group.map((k) => current[k] ?? 0));
+      return current.map((size, k) => (group.includes(k) ? largest : size));
+    }, sizes);
+  return x.reduce<number[]>((sizes) => spread(sizes), x.map(Math.abs));
+}
+
+/** `share` of the row's own terms at x (Σ|a_k·x_k| + |b|), so a row of small figures is held to its own size, plus
+ *  CLOSE_SHARE of Σ|a_k| × the largest coupled size among its entries: the rounding its entries carry, and no more. */
+const rowSlack = (row: readonly number[], rhs: number, x: readonly number[], sizes: readonly number[], share: number): number =>
+  share * ownTermsOf(row, rhs, x) + CLOSE_SHARE * coefficientSum(row) * largestOver(row, sizes);
 
 /** How far x may sit from one side of its box and still count as on it, per side: one side's bound does not loosen
  *  the other. */
@@ -57,13 +96,14 @@ const slackAt = (boxSlack: BoxSlack, at: number, side: keyof SideSlack): number 
 
 /** x meets every row within SLACK of the row's own terms, and its box within `boxSlack` (0: exactly). */
 export function checkFeasible(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack: BoxSlack = 0): void {
+  const sizes = coupledSizes(problem, x);
   problem.inequalities.coefficients.forEach((row, at) => {
     const rhs = problem.inequalities.rhs[at] ?? 0;
-    assert.ok(dot(row, x) - rhs <= rowSlack(row, rhs, x), `${label} row ${at} at x ${JSON.stringify(x)}`);
+    assert.ok(dot(row, x) - rhs <= rowSlack(row, rhs, x, sizes, SLACK), `${label} row ${at} at x ${JSON.stringify(x)}`);
   });
   problem.equalities.coefficients.forEach((row, at) => {
     const rhs = problem.equalities.rhs[at] ?? 0;
-    assert.ok(Math.abs(dot(row, x) - rhs) <= rowSlack(row, rhs, x), `${label} equality ${at}`);
+    assert.ok(Math.abs(dot(row, x) - rhs) <= rowSlack(row, rhs, x, sizes, SLACK), `${label} equality ${at}`);
   });
   problem.bounds.forEach((bound, at) =>
     assert.ok(
@@ -97,40 +137,21 @@ interface HeldRow {
   rhs: number;
 }
 
-/** A row's largest coefficient over its smallest nonzero one; 1 for a row of zeros. */
-function coefficientRatio(row: readonly number[]): number {
-  const sizes = row.map(Math.abs).filter((value) => value > 0);
-  return sizes.length === 0 ? 1 : Math.max(...sizes) / Math.min(...sizes);
-}
-
-/** Whether x_j and x_k are solved together: the same variable, linked by Q, or both in one row. */
-function isCoupled(problem: QuadraticProgramSpec, j: number, k: number): boolean {
-  const rows = [...problem.inequalities.coefficients, ...problem.equalities.coefficients];
-  return j === k || (problem.q[j]?.[k] ?? 0) !== 0 || rows.some((row) => (row[j] ?? 0) !== 0 && (row[k] ?? 0) !== 0);
-}
-
-/** The largest |x_j| solved together with an entry of the row: an entry the search reached through solves on those
- *  is off by a few ε of their size, not its own; a variable coupled to none of the row's entries adds nothing. */
-const coupledSize = (problem: QuadraticProgramSpec, row: readonly number[], x: readonly number[]): number =>
-  x.reduce((largest, value, j) => (row.some((entry, k) => entry !== 0 && isCoupled(problem, j, k)) ? Math.max(largest, Math.abs(value)) : largest), 0);
-
 /** Whether the row is met within the documented resolution, RESOLUTION_SHARE × its coefficient ratio of its terms,
- *  plus the rounding its entries carry (CLOSE_SHARE of Σ|a_k| × coupledSize): the slack an answer may leave on a row
- *  it holds. A row slack by more is not active, so it takes no weight. */
-function isWithinResolution(problem: QuadraticProgramSpec, { row, rhs }: HeldRow, x: readonly number[]): boolean {
-  const ownTerms = row.reduce((sum, value, k) => sum + Math.abs(value * (x[k] ?? 0)), 0) + Math.abs(rhs);
-  const entryRounding = CLOSE_SHARE * row.reduce((sum, value) => sum + Math.abs(value), 0) * coupledSize(problem, row, x);
-  return Math.abs(rhs - dot(row, x)) <= RESOLUTION_SHARE * coefficientRatio(row) * ownTerms + entryRounding;
-}
+ *  plus the rounding its entries carry: the slack an answer may leave on a row it holds. A row slack by more is not
+ *  active, so it takes no weight. */
+const isWithinResolution = ({ row, rhs }: HeldRow, x: readonly number[], sizes: readonly number[]): boolean =>
+  Math.abs(rhs - dot(row, x)) <= rowSlack(row, rhs, x, sizes, RESOLUTION_SHARE * coefficientRatio(row));
 
 /** The KKT conditions at x: −(Q·x + c) is a combination of the active normals, ≥ 0 on inequalities, by NNLS, each
  *  entry within SLACK of its own terms. A row is active within the documented resolution, so complementary slackness
  *  holds by construction; a box side within `boxSlack` of x (0: x equals it). */
 export function checkStationary(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack: BoxSlack = 0): void {
   const n = x.length;
+  const sizes = coupledSizes(problem, x);
   const heldRows = problem.inequalities.coefficients
     .map((row, at) => ({ row, rhs: problem.inequalities.rhs[at] ?? 0 }))
-    .filter((row) => isWithinResolution(problem, row, x));
+    .filter((row) => isWithinResolution(row, x, sizes));
   const unit = (at: number, sign: number): number[] => Array.from({ length: n }, (_, j) => (j === at ? sign : 0));
   const held = (at: number, bound: number, side: keyof SideSlack): boolean => Math.abs((x[at] ?? 0) - bound) <= slackAt(boxSlack, at, side);
   const boxNormals = problem.bounds.flatMap((bound, at) => [

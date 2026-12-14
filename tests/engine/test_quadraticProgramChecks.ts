@@ -167,6 +167,61 @@ describe("the KKT check reads activity from the rows that hold x and the variabl
   });
 });
 
+const NEARLY_PARALLEL = 2 ** -22;
+const FIXED_LARGE = 2 ** 24;
+const zeroQ = [
+  [0, 0, 0],
+  [0, 0, 0],
+  [0, 0, 0],
+];
+const besideFixedLarge = [
+  { lower: 0, upper: Infinity },
+  { lower: 0, upper: Infinity },
+  { lower: FIXED_LARGE, upper: FIXED_LARGE },
+];
+
+describe("the checks link variables only through what the search solves together", () => {
+  it("do not link a fixed variable through a row slack at x", () => {
+    const redundantLink: QuadraticProgramSpec = {
+      q: zeroQ,
+      c: [0, -1, 0],
+      inequalities: {
+        coefficients: [
+          [1, 1 + NEARLY_PARALLEL, 0],
+          [1, 0, 1],
+        ],
+        rhs: [2 + 2 * NEARLY_PARALLEL, 2 * FIXED_LARGE],
+      },
+      equalities: { coefficients: [[1, 1, 0]], rhs: [2] },
+      bounds: besideFixedLarge,
+    };
+    const answer = solveQuadraticProgram(redundantLink);
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    checkStationary(redundantLink, answer.x, "QUADPROG's answer");
+    assert.throws(() => checkStationary(redundantLink, [1, 1, FIXED_LARGE], "x = [1, 1, 2^24], objective −1 against −2"));
+  });
+
+  it("hold an equality to the variables it is solved with, not a fixed one beside it", () => {
+    const twoEqualities: QuadraticProgramSpec = {
+      q: zeroQ,
+      c: [0, 1, 0],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: {
+        coefficients: [
+          [1, 1, 0],
+          [1, 1 + NEARLY_PARALLEL, 0],
+        ],
+        rhs: [2, 2],
+      },
+      bounds: besideFixedLarge,
+    };
+    const answer = solveQuadraticProgram(twoEqualities);
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    checkFeasible(twoEqualities, answer.x, "QUADPROG's answer");
+    assert.throws(() => checkFeasible(twoEqualities, [1, 1, FIXED_LARGE], "x = [1, 1, 2^24], the second equality off"));
+  });
+});
+
 describe("the box checks give each variable and each side its own allowance", () => {
   it("give each box side its own allowance, so a far upper bound does not loosen the lower one", () => {
     const small = 2 ** -22;
