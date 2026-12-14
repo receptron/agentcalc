@@ -187,7 +187,7 @@ const CLASSICAL_FUNCTIONS: ClassicalFunction[] = [
     minArgs: 2,
     maxArgs: 3,
     description:
-      "The Laguerre polynomial Lₙ(x), or the generalized Lₙ^(α)(x) for α > −1, of a whole degree n ≥ 0, as scipy.special.eval_laguerre and eval_genlaguerre (not an Excel function)",
+      "The Laguerre polynomial Lₙ(x), or the generalized Lₙ^(α)(x) for −1 < α ≤ 1,000,000, of a whole degree n ≥ 0, as scipy.special.eval_laguerre and eval_genlaguerre (not an Excel function)",
     examples: ["LAGUERRE(3, 0.5)", "LAGUERRE(3, 0.5, 1.5)"],
   },
   {
@@ -211,7 +211,7 @@ const CLASSICAL_FUNCTIONS: ClassicalFunction[] = [
     handler: special(3, ([n = 0, alpha = 0, x = 0]) => gegenbauer(n, alpha, x)),
     minArgs: 3,
     maxArgs: 3,
-    description: "The Gegenbauer polynomial Cₙ^(α)(x) of a whole degree n ≥ 0, α > −1/2, as scipy.special.eval_gegenbauer (not an Excel function)",
+    description: "The Gegenbauer polynomial Cₙ^(α)(x) of a whole degree n ≥ 0, −1/2 < α ≤ 1,000,000, as scipy.special.eval_gegenbauer (not an Excel function)",
     examples: ["GEGENBAUER(3, 1.5, 0.4)"],
   },
   {
@@ -219,7 +219,7 @@ const CLASSICAL_FUNCTIONS: ClassicalFunction[] = [
     handler: special(4, ([n = 0, alpha = 0, beta = 0, x = 0]) => jacobi(n, alpha, beta, x)),
     minArgs: 4,
     maxArgs: 4,
-    description: "The Jacobi polynomial Pₙ^(α,β)(x) of a whole degree n ≥ 0, α, β > −1, as scipy.special.eval_jacobi (not an Excel function)",
+    description: "The Jacobi polynomial Pₙ^(α,β)(x) of a whole degree n ≥ 0, −1 < α, β ≤ 1,000,000, as scipy.special.eval_jacobi (not an Excel function)",
     examples: ["JACOBIP(3, 0.5, 1.5, 0.2)"],
   },
   {

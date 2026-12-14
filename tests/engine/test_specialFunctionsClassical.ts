@@ -207,14 +207,21 @@ describe("the classical special functions at the edges of a double's range", () 
   });
 
   // Closed forms: Pₙ^(α,β) from its explicit sum (DLMF 18.5.8), C₂^(α)(0) = −α, L₁^(α)(x) = 1 + α − x.
-  it("keeps large and near-boundary parameters, and a large argument at degree 1", () => {
+  it("keeps parameters up to 1E+6 and near their lower bound, and a small or large argument at degree 1", () => {
     assert.ok(close(formulaValue("=JACOBIP(2, -0.9999999999999999, -0.9999999999999998, 0.5)"), -0.1875, 1e-9));
-    assert.ok(close(formulaValue("=JACOBIP(2, 1E+110, 1E+110, 0)"), -2.5e109), String(formulaValue("=JACOBIP(2, 1E+110, 1E+110, 0)")));
+    assert.ok(close(formulaValue("=JACOBIP(2, 1E+6, 1E+6, 0)"), -250000.5), String(formulaValue("=JACOBIP(2, 1E+6, 1E+6, 0)")));
     assert.equal(formulaValue("=JACOBIP(1, 0, 0, 1E+308)"), 1e308);
-    assert.equal(formulaValue("=JACOBIP(1, 1E+20, 0, -1)"), -1);
-    assert.equal(formulaValue("=GEGENBAUER(2, 1E+308, 0)"), -1e308);
-    assert.equal(formulaValue("=LAGUERRE(1, 1E+20, 1E+20)"), 1);
+    assert.equal(formulaValue("=JACOBIP(1, 1E+6, 0, -1)"), -1);
+    assert.equal(formulaValue("=JACOBIP(1, 3, 3, 1E-20)"), 4e-20);
+    assert.equal(formulaValue("=GEGENBAUER(2, 1E+6, 0)"), -1e6);
+    assert.equal(formulaValue("=LAGUERRE(1, 1E+6, 1E+6)"), 1);
+    assert.equal(formulaValue("=LAGUERRE(1, 1, 1E-20)"), 1e-20);
   });
+
+  it("refuses a parameter past 1E+6", () =>
+    ["=JACOBIP(2, 1E+110, 1E+110, 0)", "=JACOBIP(1, 0, 1000001, 0)", "=GEGENBAUER(2, 1E+308, 0)", "=LAGUERRE(1, 1E+20, 1E+20)"].forEach((formula) =>
+      assert.equal(errorOf(formula), "#NUM!", formula),
+    ));
 
   it("answers far into the tails (mpmath 1.3.0)", () => {
     assert.ok(close(formulaValue("=ERFCX(1.5E+308)"), 3.761263890318373e-309, 1e-6), String(formulaValue("=ERFCX(1.5E+308)")));
