@@ -487,6 +487,9 @@ describe("META.ANALYSIS's argument order, blank labels and size", () => {
   it("answers an error in effects or variances before an unknown method, and a method's before a label's", () => {
     assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad")', [["=NA()", ...EFFECTS.slice(1)], VARIANCES, LABELS]), NA_ERROR.code);
     assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad")', [EFFECTS, [...VARIANCES.slice(0, 4), "=1/0"], LABELS]), DIV_ZERO_ERROR.code);
+    // A scalar that fails answers in its place, after an error cell in an earlier table.
+    assert.equal(answer("=META.ANALYSIS(A1:A1,1/0)", [["=NA()"], [1], ["x"]]), NA_ERROR.code);
+    assert.equal(answer("=META.ANALYSIS(A1:A1,1/0)", [[1], [1], ["x"]]), DIV_ZERO_ERROR.code);
     assert.equal(answer('=META.ANALYSIS(A1:A5,B1:B5,"bad",C1:C5)', [EFFECTS, VARIANCES, ["=NA()", ...LABELS.slice(1)]]), VALUE_ERROR.code);
   });
 
@@ -501,6 +504,7 @@ describe("META.ANALYSIS's argument order, blank labels and size", () => {
   it("answers #NUM! past the most distinct variances, and pools at the most", () => {
     const studiesWith = (count: number): Study[] => Array.from({ length: count }, (_, index) => ({ label: index + 1, effect: index % 2, variance: 1 + index }));
     assert.equal(metaAnalysis(studiesWith(MAX_DISTINCT_VARIANCES + 1), "dl"), NUM_ERROR);
+    assert.ok(Array.isArray(metaAnalysis(studiesWith(MAX_DISTINCT_VARIANCES), "dl")));
     const equal = Array.from({ length: MAX_DISTINCT_VARIANCES + 1 }, (_, index) => ({ label: index + 1, effect: index % 2, variance: 1 }));
     assert.ok(Array.isArray(metaAnalysis(equal, "dl")));
   });

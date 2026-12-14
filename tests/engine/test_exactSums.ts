@@ -21,8 +21,12 @@ const UNIT_DENOMINATOR = 1n << BigInt(UNIT_EXPONENT);
 
 const sameValue = (a: Rational, b: Rational): boolean => a.numerator * b.denominator === b.numerator * a.denominator;
 const naiveSum = (terms: readonly Rational[]): Rational => terms.reduce(plus, ratio(0n, 1n));
+const WORD_BITS = 30;
 const randomBits = (random: Random, bits: number): bigint =>
-  Array.from({ length: Math.ceil(bits / 30) }, () => BigInt(Math.floor(random() * 2 ** 30))).reduce((sum, word) => (sum << 30n) | word, 0n);
+  Array.from({ length: Math.ceil(bits / WORD_BITS) }, () => BigInt(Math.floor(random() * 2 ** WORD_BITS))).reduce(
+    (sum, word) => (sum << BigInt(WORD_BITS)) | word,
+    0n,
+  );
 const denominatorOf = (random: Random): bigint =>
   ((randomBits(random, 1 + Math.floor(random() * MAX_ODD_BITS)) << 1n) | 1n) << BigInt(Math.floor(random() * MAX_POWER));
 

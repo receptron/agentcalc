@@ -4,7 +4,8 @@
  * value–weight pair; the rules live in meta-analysis-math.ts and meta-pooling-math.ts.
  */
 
-import { functionRegistry, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
+import type { CellArray } from "../types";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { META_METHODS, metaAnalysis, pairingError, studiesOf } from "./meta-analysis-math";
 import { weightedTable } from "./sheets-statistics";
@@ -16,12 +17,16 @@ const VARIANCES_INDEX = 1;
 const METHOD_INDEX = 2;
 const LABELS_INDEX = 3;
 
+/** A table argument, a scalar that fails read as a one-cell table holding its error. */
+function tableAt(args: string[], context: FunctionContext, index: number): CellArray {
+  const read = weightedTable(args, context, index);
+  return isSpreadsheetErrorValue(read) ? [[read.code]] : read;
+}
+
 /** (effects, variances, [method], [labels]): read in that order, the first error the answer. */
 const metaAnalysisHandler: FunctionHandler = (args, context) => {
-  const effects = weightedTable(args, context, EFFECTS_INDEX);
-  if (isSpreadsheetErrorValue(effects)) return effects;
-  const variances = weightedTable(args, context, VARIANCES_INDEX);
-  if (isSpreadsheetErrorValue(variances)) return variances;
+  const effects = tableAt(args, context, EFFECTS_INDEX);
+  const variances = tableAt(args, context, VARIANCES_INDEX);
   const pairing = pairingError(effects, variances);
   if (pairing !== null) return pairing;
   const method = wordArg(args, context, METHOD_INDEX, META_METHODS, "dl");
