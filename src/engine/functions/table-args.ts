@@ -68,6 +68,10 @@ export function cellGrid(args: string[], context: FunctionContext, index: number
   return isGridReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
 }
 
+/** A table argument with its blanks kept, whether they come from a reference or from a call such as TAKE. */
+export const cellGridKeepingBlanks = (args: string[], context: FunctionContext, index: number): CellArray =>
+  isSoleReference((args[index] ?? "").trim()) ? cellGrid(args, context, index) : tableArgKeepingBlanks(args, context, index);
+
 /** A table argument whose single value is read even when its calculation fails: `EXPAND(1/0,2,2)`
  *  reads #DIV/0! as it reads `NA()`. */
 export const placedTableArg = (args: string[], context: FunctionContext, index: number): CellArray =>

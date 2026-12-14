@@ -8,8 +8,7 @@ import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, FormulaValue } from "../types";
 import { boundedLeastSquares } from "./bounded-least-squares-math";
 import { boundValue, rowsArg } from "./linear-program-args";
-import { isSoleReference } from "../spillCandidate";
-import { allRead, cellGrid, isLeftOut, tableArg, tableArgKeepingBlanks, type Read } from "./table-args";
+import { allRead, cellGridKeepingBlanks, isLeftOut, tableArg, type Read } from "./table-args";
 
 const [LOWER_INDEX, UPPER_INDEX] = [2, 3];
 
@@ -27,14 +26,10 @@ function systemArgs(args: string[], context: FunctionContext): Read<LeastSquares
   return isSpreadsheetErrorValue(rows) ? rows : { a: rows.coefficients, b: rows.rhs };
 }
 
-/** A bounds argument with its blanks kept, whether they come from a reference or from a call such as TAKE. */
-const boundsTable = (args: string[], context: FunctionContext, index: number): CellArray =>
-  isSoleReference((args[index] ?? "").trim()) ? cellGrid(args, context, index) : tableArgKeepingBlanks(args, context, index);
-
 /** One bound for every x, or one per x along a row or a column; left out or a blank cell, `none`. */
 function boundsLine(args: string[], context: FunctionContext, index: number, count: number, none: number): Read<number[]> {
   if (isLeftOut(args, index)) return Array.from({ length: count }, () => none);
-  const table = boundsTable(args, context, index);
+  const table = cellGridKeepingBlanks(args, context, index);
   if (table.length > 1 && table.some((row) => row.length > 1)) return VALUE_ERROR;
   const cells = table.flat();
   const values = allRead(cells.map((cell) => boundValue(cell, none)));
