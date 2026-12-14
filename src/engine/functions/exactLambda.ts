@@ -5,33 +5,11 @@
  * are carried as exact pairs of doubles (Dekker's and Knuth's error-free transforms) instead.
  */
 
-// Veltkamp's splitter for doubles: 2^27 + 1.
-const SPLITTER = 134217729;
+import { twoProduct, twoSum } from "./double-double-math";
+
 const HALF = 0.5;
 const SPLIT_LIMIT = 2 ** 990;
 const RESCALE = 2 ** 600;
-
-/** p and q as their sum's double and the rounding error, exactly (Knuth's TwoSum). */
-function twoSum(p: number, q: number): [number, number] {
-  const sum = p + q;
-  const back = sum - p;
-  return [sum, p - (sum - back) + (q - back)];
-}
-
-/** p into a high and a low half whose products are exact. */
-function split(p: number): [number, number] {
-  const scaled = SPLITTER * p;
-  const high = scaled - (scaled - p);
-  return [high, p - high];
-}
-
-/** p·q as its double and the rounding error, exactly (Dekker's TwoProduct). */
-function twoProduct(p: number, q: number): [number, number] {
-  const product = p * q;
-  const [ph, pl] = split(p);
-  const [qh, ql] = split(q);
-  return [product, ph * qh - product + ph * ql + pl * qh + pl * ql];
-}
 
 /** (a + b)·t exactly as far as the result needs: the product's double and what is left over. */
 function scaledSum(a: number, b: number, t: number): [number, number] {

@@ -88,7 +88,7 @@ export function shiftedLeft(value: number, shift: number): number | SpreadsheetE
 
 // Below this x erfc is 1 − erf's series, and erf is that series; from it on erfc is its continued
 // fraction, which needs fewer terms the farther x is from 0, and erf is 1 − erfc.
-const FRACTION_FROM = 0.75;
+export const FRACTION_FROM = 0.75;
 const SERIES_TERMS = 40;
 // From this |x| on, a difference of two bounds on one side of 0 is taken between erfc's tails.
 const TAIL_FROM = 0.5;
@@ -110,7 +110,7 @@ function erfSeries(x: number): number {
 const HALF_PRECISION_BITS = 26;
 
 /** e^(−x²) without the rounding of x² itself, which in the far tail costs digits in proportion to x². */
-function expMinusSquare(x: number): number {
+export function expMinusSquare(x: number): number {
   const scale = 2 ** (HALF_PRECISION_BITS - Math.ceil(Math.log2(x)));
   const high = Math.trunc(x * scale) / scale;
   const low = x - high;
@@ -128,7 +128,7 @@ const FRACTION_TERMS = 500;
 const ROOT_PI = Math.sqrt(Math.PI);
 
 /** 1 / (e^(x²)·erfc(x)·√π) for x ≥ FRACTION_FROM: x + (1/2)/(x + 1/(x + (3/2)/(x + …))), from the last term. */
-const erfcFraction = (x: number): number =>
+export const erfcFraction = (x: number): number =>
   Array.from({ length: FRACTION_TERMS }, (_, index) => FRACTION_TERMS - index).reduce((tail, k) => x + k / 2 / tail, x);
 
 /** erfc(x) for x ≥ 0, without underflow before the answer itself does. */
