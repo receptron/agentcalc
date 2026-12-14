@@ -9,7 +9,7 @@ import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import type { CellArray, FormulaValue } from "../types";
 import { boundsArg, boundValue, integralityArg, lineArg, rowsArg } from "./linear-program-args";
 import { solveLinearProgram, type LinearOptimum, type LinearProgramSpec } from "./linear-program-math";
-import { booleanArg, isLeftOut, tableArg, type Read } from "./table-args";
+import { booleanArg, cellGrid, isLeftOut, tableArg, type Read } from "./table-args";
 
 const [A_UB_INDEX, B_UB_INDEX, A_EQ_INDEX, B_EQ_INDEX, BOUNDS_INDEX, LAST_INDEX] = [1, 2, 3, 4, 5, 6];
 const NON_NEGATIVE = { lower: 0, upper: Infinity };
@@ -24,7 +24,8 @@ function programArgs(args: string[], context: FunctionContext, c: number[]): Rea
   if (isSpreadsheetErrorValue(inequalities)) return inequalities;
   const equalities = rowsArg(at(A_EQ_INDEX), at(B_EQ_INDEX), c.length);
   if (isSpreadsheetErrorValue(equalities)) return equalities;
-  const boundsTable = at(BOUNDS_INDEX);
+  // A blank bound cell is no bound, so the bounds keep a reference's blanks, which tableArg reads as 0.
+  const boundsTable = isLeftOut(args, BOUNDS_INDEX) ? undefined : cellGrid(args, context, BOUNDS_INDEX);
   const bounds = boundsTable === undefined ? c.map(() => NON_NEGATIVE) : boundsArg(boundsTable, c.length, boundValue);
   if (isSpreadsheetErrorValue(bounds)) return bounds;
   return { c, inequalities, equalities, bounds, whole: c.map(() => false) };
