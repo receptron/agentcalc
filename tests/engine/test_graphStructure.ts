@@ -38,6 +38,18 @@ const TWO_TRIANGLES: StoredCellValue[][] = [
 const RANGE = "A1:B7";
 
 describe("GRAPH structure functions in a sheet", () => {
+  it("answers each default part the same written out, in any case, as left out", () => {
+    [
+      ["GRAPH.COMMUNITIES", ", 1", '"communities"'],
+      ["GRAPH.CLUSTERING", "", '"coefficient"'],
+      ["GRAPH.BRIDGES", "", '"bridges"'],
+    ].forEach(([name = "", before = "", word = ""]) => {
+      const omitted = spilledBeside(`=${name}(${RANGE})`, TWO_TRIANGLES);
+      assert.deepEqual(spilledBeside(`=${name}(${RANGE}${before}, ${word})`, TWO_TRIANGLES), omitted, word);
+      assert.deepEqual(spilledBeside(`=${name}(${RANGE}${before}, ${word.toUpperCase()})`, TWO_TRIANGLES), omitted, word);
+    });
+  });
+
   it("splits two triangles joined by a bridge, as networkx does", () => {
     assert.deepEqual(spilledBeside(`=GRAPH.COMMUNITIES(${RANGE})`, TWO_TRIANGLES), [
       ["a", 1],
