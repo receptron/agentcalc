@@ -387,6 +387,20 @@ describe("PARTIAL.CORREL and CORREL.CI at the edges of their arguments", () => {
     const tinyTwoSided = fisherInterval(0, 4, 1e-20, "two-sided");
     assert.ok(isClose(tinyTwoSided[1], 1.2533141373155002e-20, INTERVAL_TOLERANCE) && tinyTwoSided[0] === -tinyTwoSided[1], String(tinyTwoSided));
   });
+
+  it("rounds a two-sided interval at a subnormal confidence once, to the nearest subnormal", () => {
+    // tanh(√2·erfinv(c)/√5) by mpmath 1.3.0 (60 digits), rounded to the nearest multiple of the smallest subnormal.
+    assert.deepEqual(fisherInterval(0, 8, Number.MIN_VALUE, "two-sided"), [-Number.MIN_VALUE, Number.MIN_VALUE]);
+    const SUBNORMAL_UNITS = 9183;
+    assert.deepEqual(fisherInterval(0, 8, 2 ** -1060, "two-sided"), [-SUBNORMAL_UNITS * Number.MIN_VALUE, SUBNORMAL_UNITS * Number.MIN_VALUE]);
+    assert.deepEqual(
+      spill("=CORREL.CI(A1:A8,B1:B8,5E-324)", [
+        [1, -1, 0, 0, 0, 0, 0, 0],
+        [0, 0, 1, -1, 0, 0, 0, 0],
+      ])[0],
+      [-Number.MIN_VALUE, Number.MIN_VALUE],
+    );
+  });
 });
 
 describe("CORREL.CI's arguments", () => {

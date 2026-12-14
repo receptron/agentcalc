@@ -15,6 +15,12 @@ const HALF = 0.5;
 /** The z with P(|Z| ≤ z) = confidence. */
 const centralQuantile = (confidence: number): number => (confidence <= HALF ? Math.SQRT2 * erfinv(confidence) : normalUpperQuantile((1 - confidence) / 2));
 
+// Below this √2·erfinv(c) is c·√(π/2) to the last bit; one product keeps a subnormal confidence from rounding twice.
+const LINEAR_QUANTILE_BELOW = 2 ** -27;
+
+const twoSidedReach = (confidence: number, pairsBeyond: number): number =>
+  confidence < LINEAR_QUANTILE_BELOW ? confidence * Math.sqrt(Math.PI / (2 * pairsBeyond)) : centralQuantile(confidence) * (1 / Math.sqrt(pairsBeyond));
+
 // atanh(r) has standard error 1/√(m − 3); with this many pairs or fewer scipy answers the whole range.
 const PAIRS_WITHOUT_INTERVAL = 3;
 const WHOLE_RANGE: CorrelationInterval = [-1, 1];
@@ -27,11 +33,11 @@ const WHOLE_RANGE: CorrelationInterval = [-1, 1];
 export function fisherInterval(r: number, pairs: number, confidence: number, alternative: FisherAlternative): CorrelationInterval {
   if (pairs <= PAIRS_WITHOUT_INTERVAL) return [...WHOLE_RANGE];
   const z = Math.atanh(r);
-  const standardError = 1 / Math.sqrt(pairs - PAIRS_WITHOUT_INTERVAL);
   if (alternative === "two-sided") {
-    const reach = centralQuantile(confidence) * standardError;
+    const reach = twoSidedReach(confidence, pairs - PAIRS_WITHOUT_INTERVAL);
     return [Math.tanh(z - reach), Math.tanh(z + reach)];
   }
+  const standardError = 1 / Math.sqrt(pairs - PAIRS_WITHOUT_INTERVAL);
   const reach = normalQuantileOfLog(Math.log(confidence)) * standardError;
   return alternative === "less" ? [-1, Math.tanh(z + reach)] : [Math.tanh(z - reach), 1];
 }
