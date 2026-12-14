@@ -42,10 +42,15 @@ function scaledProduct(a: number, b: number, c: number): ScaledNumber {
   };
 }
 
-/** f(t) for t > 0, or the first error F answers; #NUM! for t ≤ 0. */
+// The largest sample s past which F's values (1/s and the like) would be subnormal, which the spreadsheet's
+// arithmetic may flush to 0: t so small that STEHFEST_TERMS·ln 2/t passes it is #NUM!.
+const LARGEST_SAMPLE = 2 ** 1022;
+
+/** f(t) for t > 0, or the first error F answers; #NUM! for t ≤ 0 or t so small that a sample passes LARGEST_SAMPLE. */
 export function inverseLaplace(transform: Transform, t: number): Read<number> {
   if (!(t > 0) || !Number.isFinite(t)) return NUM_ERROR;
   const step = Math.LN2 / t;
+  if (STEHFEST_TERMS * step > LARGEST_SAMPLE) return NUM_ERROR;
   const parts: ScaledNumber[] = [];
   for (let k = 1; k <= STEHFEST_TERMS; k += 1) {
     const value = transform(k * step);

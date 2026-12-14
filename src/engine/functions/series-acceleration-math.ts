@@ -82,15 +82,14 @@ function levinFrom(sums: readonly number[], terms: readonly number[], start: num
 /** Levin's estimate from the first term after the last 0, confirmed by the one from the second half: a low
  *  order reads only the first terms, so a series that changes after them would be settled early. Started
  *  that late the transform holds fewer digits, so the confirmation settles and agrees to LATE_AGREEMENT.
- *  Failing that, Wynn's estimate; and where the full transform never settled (first terms not yet in their
- *  asymptotic form, as 1/(k² + 16)), the second half's alone. One that settled and then disagreed is refused.
- */
+ *  Failing that, Wynn's estimate. The second half's transform alone is never the answer: unconfirmed, it can
+ *  settle well away from the sum. */
 function acceleratedSum(sums: readonly number[], terms: readonly number[]): number | undefined {
   const start = terms.findLastIndex((value) => value === 0) + 1;
   const early = levinFrom(sums, terms, start, LEVIN_AGREEMENT);
   const late = levinFrom(sums, terms, Math.max(start, TERMS_READ / 2), LATE_AGREEMENT);
   if (early !== undefined && late !== undefined && agree(early, late, LATE_AGREEMENT)) return early;
-  return wynnSum(sums) ?? (early === undefined ? late : undefined);
+  return wynnSum(sums);
 }
 
 /** Wynn's estimate when the windows ending at WYNN_ENDS agree. */
