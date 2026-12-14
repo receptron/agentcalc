@@ -57,7 +57,8 @@ Neither is an Excel function.
   reference is named for it. pingouin rounds its interval for display; the engine does not.
 - **CORREL.CI options**: scipy's default confidence when left out, strictly between 0 and 1, else `#NUM!`; alternative
   `"two-sided"` (the default), `"less"` (lower −1) or `"greater"` (upper 1), any case, else `#VALUE!`.
-  r is CORREL's.
+  r is CORREL's, from the pairs CORREL reads, except that y is read only once x holds no error (so y's failing
+  calculation cannot answer for x's error).
 - **Errors**: n − k − 2 ≤ 0 is `#DIV/0!`; so is a column of x, y or a covariate with fewer than two
   distinct values among the kept rows (pingouin answers NaN), and x or y within the covariates' span: one that
   leaves a refined residual within rows·ε of the larger of its norm and the design's largest singular value (what

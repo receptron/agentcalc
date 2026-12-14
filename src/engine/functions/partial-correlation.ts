@@ -3,15 +3,15 @@
  * functions. The rules live in partial-correlation-math.ts and fisher-interval-math.ts.
  */
 
-import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
+import { blankAwareRangeReader, functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
-import { correlation } from "./analysis-math";
+import { correlation, numericPairs } from "./analysis-math";
 import { completeRows, firstErrorCell, type CompleteRows } from "./completeRows";
 import { fisherInterval } from "./fisher-interval-math";
 import { FISHER_ALTERNATIVES } from "./fisher-exact-math";
 import { PARTIAL_METHODS, partialCorrelation, partialCorrelationTable } from "./partial-correlation-math";
-import { pairsFrom } from "./statistical-analysis";
+import type { NumericPairs } from "./numericPairs";
 import { cellGrid, optionalNumberArg } from "./table-args";
 import { wordArg } from "./wordArg";
 
@@ -48,10 +48,21 @@ const partialCorrelationHandler: FunctionHandler = (args, context) => {
   return isSpreadsheetErrorValue(result) ? result : partialCorrelationTable(result);
 };
 
+/** CORREL's pairs of the first two arguments, as CORREL reads them, except that the second side is read only once
+ *  the first holds no error, so its failing calculation cannot answer for the first side's error. */
+function pairsInOrder(args: string[], context: FunctionContext): NumericPairs | SpreadsheetError {
+  const readRaw = blankAwareRangeReader(context);
+  const first = readRaw(requiredArg(context, args, 0));
+  const firstError = first.find(isSpreadsheetErrorValue);
+  if (firstError !== undefined) return firstError;
+  const second = readRaw(requiredArg(context, args, 1));
+  return second.find(isSpreadsheetErrorValue) ?? numericPairs(first, second);
+}
+
 // CORREL.CI: lower and upper in a row; confidence strictly between 0 and 1, else #NUM!.
 const correlationIntervalHandler: FunctionHandler = (args, context) => {
-  const pairs = pairsFrom(args, context);
-  if (!("ys" in pairs)) return pairs;
+  const pairs = pairsInOrder(args, context);
+  if (isSpreadsheetErrorValue(pairs)) return pairs;
   const confidence = optionalNumberArg(args, context, 2, DEFAULT_CONFIDENCE);
   if (isSpreadsheetErrorValue(confidence)) return confidence;
   const alternative = wordArg(args, context, 3, FISHER_ALTERNATIVES, "two-sided");

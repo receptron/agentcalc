@@ -398,6 +398,10 @@ describe("CORREL.CI's arguments", () => {
     [",0", ",1", ",1.5", ",-0.2"].forEach((options) => assert.deepEqual(interval(options), ["#NUM!"], options));
     assert.deepEqual(interval(',0.9,"sideways"'), ["#VALUE!"]);
     assert.deepEqual(interval(",2", [X.map((value, row) => (row === 1 ? "=NA()" : value)), Y]), ["#N/A"]);
+    const n = X.length;
+    const withError = X.map((value, row) => (row === 0 ? "=NA()" : value));
+    assert.equal(answer(`=CORREL.CI(A1:A${n},UNIQUE(1/0))`, [withError]), "#N/A", "x's error before y's failing calculation");
+    assert.equal(answer(`=CORREL.CI(A1:A${n},UNIQUE(1/0))`, [X]), "#DIV/0!");
   });
 
   it("is the whole range up to three pairs, #DIV/0! for fewer than two or a constant side, and 1 at r = 1", () => {
