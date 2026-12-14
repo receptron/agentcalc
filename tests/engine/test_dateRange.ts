@@ -77,6 +77,9 @@ describe("DATE.RANGE formulas", () => {
     assert.deepEqual(answer(`${JAN}.5,${JAN + 2}.25`), [JAN + 0.5, JAN + 1.5]);
     assert.deepEqual(answer("59,61"), [59, 60, 61]);
     assert.deepEqual(answer('59,,2,"ME"'), [60, 91]);
+    // Excel's 1900-01-01 is a Sunday and its 29 Feb 1900 (serial 60) a Wednesday.
+    assert.deepEqual(answer('1,,2,"B"'), [2, 3]);
+    assert.deepEqual(answer('59,,3,"B"'), [59, 60, 61]);
     assert.deepEqual(answer(`${JAN}.5,${JAN + 4}.25,,"B"`), [JAN + 0.5, JAN + 1.5]);
     assert.deepEqual(answer(`${LAST_SERIAL},,2,"s"`), [LAST_SERIAL, (LAST_SERIAL * SECONDS_PER_DAY + 1) / SECONDS_PER_DAY]);
   });
@@ -247,6 +250,7 @@ function anchored(day: number, alias: string, holidays: number[]): boolean {
 }
 
 const TRIALS = 40;
+const MAX_TRIAL_STEPS = 400;
 function checkEndpoint(start: number, end: number, freq: string, steps: number, literal = false): void {
   const args = `${start},${end},,"${freq}"`;
   // Numeric cells retain the full serial even when a formula literal would lose significant digits.
@@ -271,7 +275,7 @@ it("reads both bounds to the nearest millisecond", () => {
 for (const [alias, seconds] of Object.entries({ h: 3600, min: 60, s: 1 })) {
   it(`DATE.RANGE includes both endpoints over whole ${alias} steps (seed ${SEED})`, () => {
     forTrials(SEED, TRIALS, (random) => {
-      const steps = Math.floor(random() * 400);
+      const steps = Math.floor(random() * MAX_TRIAL_STEPS);
       const multiple = pick(random, [1, 2, 7, 15]);
       const duration = steps * multiple * seconds;
       const start = 1 + Math.floor(random() * (LAST_SERIAL * SECONDS_PER_DAY - duration)) / SECONDS_PER_DAY;
