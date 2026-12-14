@@ -56,20 +56,38 @@ function orthogonalize(work: Matrix, vColumns: Matrix, sweepWork: SweepWork): bo
   return sweepUntilSettled(sweep, sweepWork);
 }
 
+// A coordinate's squared residual estimated as 1 − Σ b_i² differs from the projected one's by rounding and the
+// basis's loss of orthogonality, each a few ε per row and basis vector; this many of those marks a near-tie.
+const TIE_ROUNDINGS = 64;
+
 /** `vector` less its projections on `basis`, twice over. */
 function residual(vector: number[], basis: readonly number[][]): number[] {
-  return Array.from({ length: PROJECTIONS }).reduce<number[]>(
-    (current) => basis.reduce((remaining, unit) => remaining.map((value, index) => value - dot(unit, remaining) * (unit[index] ?? 0)), current),
-    vector,
-  );
+  const projectedOff = (remaining: number[], unit: readonly number[]): number[] => {
+    const along = dot(unit, remaining);
+    return remaining.map((value, index) => value - along * (unit[index] ?? 0));
+  };
+  return Array.from({ length: PROJECTIONS }).reduce<number[]>((current) => basis.reduce(projectedOff, current), vector);
 }
 
-/** A unit vector orthogonal to `basis`: the unit coordinate vector with the largest residual, normalised. */
+/** Each unit coordinate vector's squared residual off the orthonormal `basis`, 1 − Σ b_i², without projecting it. */
+const estimatedResiduals = (basis: readonly number[][], length: number): number[] =>
+  Array.from({ length }, (_, index) => 1 - basis.reduce((sum, unit) => sum + (unit[index] ?? 0) ** 2, 0));
+
+const unitVector = (index: number, length: number): number[] => Array.from({ length }, (_, at) => (at === index ? 1 : 0));
+
+/** A unit vector orthogonal to `basis`: the first unit coordinate vector with the largest residual, normalised. Only
+ *  the coordinates whose estimate is within rounding of the largest are projected, so no rows × rows table is built. */
 function completion(basis: readonly number[][], length: number): number[] {
-  const residuals = identity(length).map((unit) => residual(unit, basis));
-  const best = residuals.reduce((longest, candidate) => (euclidean(candidate) > euclidean(longest) ? candidate : longest));
-  const size = euclidean(best);
-  return best.map((value) => value / size);
+  const estimates = estimatedResiduals(basis, length);
+  const largest = estimates.reduce((most, estimate) => Math.max(most, estimate), -Infinity);
+  const band = TIE_ROUNDINGS * Number.EPSILON * length * (basis.length + 1);
+  const best = estimates.reduce<{ vector: number[]; size: number } | null>((longest, estimate, index) => {
+    if (estimate < largest - band) return longest;
+    const vector = residual(unitVector(index, length), basis);
+    const size = euclidean(vector);
+    return longest === null || size > longest.size ? { vector, size } : longest;
+  }, null) ?? { vector: unitVector(0, length), size: 1 };
+  return best.vector.map((value) => value / best.size);
 }
 
 /** The left vectors uⱼ = wⱼ/σⱼ in σ's order; one whose σ is at or below σmax·ε is completed instead. */
