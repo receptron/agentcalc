@@ -1,0 +1,232 @@
+// GPR against scikit-learn 1.10.0's GaussianProcessRegressor with fixed hyperparameters
+// (tests/tools/generate_gpr_reference.py writes the fixtures), its argument rules both ways, and
+// generated properties of normalize_y and of points far from the data.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue } from "../../src/engine/types.ts";
+import { MAX_TRAINING_POINTS } from "../../src/engine/functions/gaussian-process.ts";
+import { exactSpill, expectClose, field, firstCell, isMatrix, isNumbers, numbersOf, rangeAt, type Cells } from "./latentSheet.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+
+const REFERENCE_TOLERANCE = 1e-9;
+const PROPERTY_TOLERANCE = 1e-9;
+
+interface GprCase {
+  kind: string;
+  amplitude: number;
+  length_scale: number;
+  noise: number;
+  shape?: number;
+  points: number[][];
+  values: number[];
+  asked: number[][];
+  mean: number[];
+  deviation: number[];
+  log_marginal_likelihood: number;
+}
+
+const isGprCase = (value: unknown): value is GprCase =>
+  isObject(value) &&
+  ["amplitude", "length_scale", "noise", "log_marginal_likelihood"].every((name) => typeof field(value, name) === "number") &&
+  typeof field(value, "kind") === "string" &&
+  [field(value, "values"), field(value, "mean"), field(value, "deviation")].every(isNumbers) &&
+  isMatrix(field(value, "points")) &&
+  isMatrix(field(value, "asked"));
+
+const CASES = referenceCases("gpr-reference.json", isGprCase);
+
+const widthOf = (points: readonly number[][]): number => points[0]?.length ?? 0;
+
+/** Points, then values, then the asked points, side by side on sheet S. */
+const sheetOf = (points: number[][], values: number[], asked: number[][]): Cells =>
+  Array.from({ length: Math.max(points.length, asked.length) }, (_, row) => [
+    ...(points[row] ?? Array.from({ length: widthOf(points) }, () => "")),
+    values[row] ?? "",
+    ...(asked[row] ?? []),
+  ]);
+
+const settingsText = (reference: GprCase): string =>
+  [
+    `"${reference.kind}"`,
+    reference.noise,
+    "PART",
+    reference.length_scale,
+    reference.amplitude,
+    ...(reference.shape === undefined ? [] : [reference.shape]),
+  ].join(", ");
+
+function gprFormula(reference: GprCase, part: string): string {
+  const width = widthOf(reference.points);
+  const ranges = [rangeAt(0, width, reference.points.length), rangeAt(width, 1, reference.values.length), rangeAt(width + 1, width, reference.asked.length)];
+  return `=GPR(${ranges.join(", ")}, ${settingsText(reference).replace("PART", part)})`;
+}
+
+const sheetOfCase = (reference: GprCase): Cells => sheetOf(reference.points, reference.values, reference.asked);
+
+describe("GPR against scikit-learn's fixed-hyperparameter fits", () => {
+  it("matches the predictive mean and standard deviation at every asked point", () => {
+    CASES.forEach((reference, index) => {
+      const answer = exactSpill(gprFormula(reference, ""), sheetOfCase(reference), reference.asked.length, 2);
+      const expected = reference.mean.map((mean, row) => [mean, reference.deviation[row] ?? 0]);
+      expectClose(answer, expected, REFERENCE_TOLERANCE, `case ${index} (${reference.kind})`);
+    });
+  });
+
+  it("matches the log marginal likelihood and labels the hyperparameters", () => {
+    CASES.forEach((reference, index) => {
+      const names = ["amplitude", "length_scale", ...(reference.kind === "rbf" ? [] : [reference.kind === "matern" ? "nu" : "alpha"]), "noise"];
+      const rows = exactSpill(gprFormula(reference, '"parameters"'), sheetOfCase(reference), names.length + 1, 2);
+      assert.deepEqual(
+        rows.map((row) => row[0]),
+        [...names, "log_marginal_likelihood"],
+      );
+      const values = [reference.amplitude, reference.length_scale, ...(reference.shape === undefined ? [] : [reference.shape]), reference.noise];
+      expectClose(
+        rows.map((row) => [row[1] ?? ""]),
+        [...values, reference.log_marginal_likelihood].map((value) => [value]),
+        REFERENCE_TOLERANCE,
+        `case ${index} parameters`,
+      );
+    });
+  });
+});
+
+const SMALL: Cells = [
+  [0, 1, 0],
+  [1, 2, 1.7],
+  [2.5, 0.5, 6],
+  [4, 3, ""],
+];
+const X = "S!A1:A4";
+const Y = "S!B1:B4";
+const NEW = "S!C1:C3";
+const gpr = (settings: string): CellValue => firstCell(`=GPR(${X}, ${Y}, ${NEW}, ${settings})`, SMALL);
+
+describe("GPR's arguments", () => {
+  it("answers #N/A for a hyperparameter left out, which only fitting could supply", () => {
+    assert.equal(firstCell(`=GPR(${X}, ${Y}, ${NEW})`, SMALL), "#N/A");
+    assert.equal(gpr('"rbf", , , 1.3, 2'), "#N/A");
+    assert.equal(gpr('"rbf", 0.1, , , 2'), "#N/A");
+    assert.equal(gpr('"rbf", 0.1, , 1.3'), "#N/A");
+    assert.equal(gpr('"rational_quadratic", 0.1, , 1.3, 2'), "#N/A");
+  });
+
+  it("takes Matérn's ν as 1.5 when left out, and only 0.5, 1.5 or 2.5", () => {
+    const sheet = exactSpill(`=GPR(${X}, ${Y}, ${NEW}, "matern", 0.1, , 1.3, 2)`, SMALL, 3, 2);
+    assert.deepEqual(sheet, exactSpill(`=GPR(${X}, ${Y}, ${NEW}, "matern", 0.1, , 1.3, 2, 1.5)`, SMALL, 3, 2));
+    assert.equal(gpr('"matern", 0.1, , 1.3, 2, 2'), "#NUM!");
+    assert.equal(gpr('"rbf", 0.1, , 1.3, 2, 1'), "#VALUE!");
+  });
+
+  it("answers #NUM! for a non-positive amplitude, length scale or α, and a negative noise", () => {
+    assert.equal(gpr('"rbf", 0.1, , 1.3, 0'), "#NUM!");
+    assert.equal(gpr('"rbf", 0.1, , 0, 2'), "#NUM!");
+    assert.equal(gpr('"rbf", -0.1, , 1.3, 2'), "#NUM!");
+    assert.equal(gpr('"rational_quadratic", 0.1, , 1.3, 2, 0'), "#NUM!");
+    assert.equal(typeof gpr('"rbf", 0, , 1.3, 2'), "number");
+  });
+
+  it("answers #VALUE! for another kernel or part, or text among the numbers, and passes an error cell on", () => {
+    assert.equal(gpr('"linear", 0.1, , 1.3, 2'), "#VALUE!");
+    assert.equal(gpr('"rbf", 0.1, "weights", 1.3, 2'), "#VALUE!");
+    assert.equal(firstCell(`=GPR({0;"a"}, {1;2}, {0}, "rbf", 0.1, , 1, 1)`, []), "#VALUE!");
+    const failing: Cells = [
+      [0, 1],
+      [1, "=NA()"],
+    ];
+    assert.equal(firstCell('=GPR(S!A1:A2, S!B1:B2, {0}, "rbf", 0.1, , 1, 1)', failing), "#N/A");
+  });
+
+  it("answers #N/A for x and y of different counts or new_x of another width", () => {
+    assert.equal(firstCell(`=GPR({0;1;2}, {1;2}, {0}, "rbf", 0.1, , 1, 1)`, []), "#N/A");
+    assert.equal(firstCell(`=GPR({0;1}, {1;2}, {0,1}, "rbf", 0.1, , 1, 1)`, []), "#N/A");
+  });
+
+  it("answers #NUM! past the training-point limit", () => {
+    const rows = Array.from({ length: MAX_TRAINING_POINTS + 1 }, (_, row) => [row, row % 3]);
+    const end = MAX_TRAINING_POINTS + 1;
+    assert.equal(firstCell(`=GPR(S!A1:A${end}, S!B1:B${end}, {0}, "rbf", 0.1, , 1, 1)`, rows), "#NUM!");
+  });
+});
+
+// scikit-learn 1.10.0 on the small table (measured): constant y keeps its spread at 1.
+const CONSTANT_Y_DEVIATIONS = [1.20369791065058, 1.22828982845426, 1.41089967034663];
+// The jitter alone, √1e-10 times y's spread, at a training point with no noise.
+const NOISELESS_DEVIATION = 9.60143258e-6;
+const NOISELESS_TOLERANCE = 1e-5;
+// scikit-learn 1.10.0 at a point given twice with amplitude 1E300 (measured): the mean of its two values.
+const REPEATED_POINT_MEAN = 1.5;
+
+describe("GPR at the edges", () => {
+  it("answers a constant y as its value, with the spread taken as 1, as scikit-learn", () => {
+    const sheet: Cells = SMALL.map((row) => [row[0] ?? "", 2, row[2] ?? ""]);
+    const answer = exactSpill(`=GPR(${X}, ${Y}, ${NEW}, "rbf", 1, , 1, 1)`, sheet, 3, 2);
+    expectClose(
+      answer,
+      CONSTANT_Y_DEVIATIONS.map((deviation) => [2, deviation]),
+      PROPERTY_TOLERANCE * 100,
+      "constant y",
+    );
+  });
+
+  it("passes through the training values with no noise, its spread the jitter's", () => {
+    const answer = numbersOf(exactSpill(`=GPR(${X}, ${Y}, ${X}, "rbf", 0, , 1, 1)`, SMALL, 4, 2));
+    answer.forEach(([mean = 0, deviation = 0], row) => {
+      assert.ok(Math.abs(mean - Number(SMALL[row]?.[1])) <= NOISELESS_TOLERANCE, `mean ${row}: ${mean}`);
+      assert.ok(Math.abs(deviation / NOISELESS_DEVIATION - 1) <= NOISELESS_TOLERANCE, `deviation ${row}: ${deviation}`);
+    });
+  });
+
+  it("answers #NUM! where the jitter rounds away and the covariance is singular, as scikit-learn raises", () => {
+    assert.equal(firstCell('=GPR({0;0}, {1;2}, {0}, "rbf", 0, , 1, 1E10)', []), "#NUM!");
+  });
+
+  it("answers where rounding leaves a repeated point's covariance definite, as scikit-learn does", () => {
+    assert.deepEqual(exactSpill('=GPR({0;0}, {1;2}, {0}, "rbf", 0, , 1, 1E300)', [], 1, 2), [[REPEATED_POINT_MEAN, 0]]);
+  });
+});
+
+const baseSeed = Number(process.env["GPR_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 20;
+const KINDS = ['"rbf"', '"matern", 0.1, , 1.2, 1.5, 0.5', '"rational_quadratic", 0.1, , 1.2, 1.5, 0.8'];
+const FAR = 1e6;
+
+const drawnSheet = (random: Random): Cells =>
+  Array.from({ length: 3 + Math.floor(random() * 10) }, (_, row) => [Math.round(random() * 1000) / 100, Math.round(random() * 2000 - 1000) / 100, row]);
+
+const settingsOf = (kind: string): string => (kind === '"rbf"' ? '"rbf", 0.1, , 1.2, 1.5' : kind);
+
+describe(`generated tables (seed ${baseSeed}; rerun with GPR_SEED=${baseSeed})`, () => {
+  it("scales and shifts the answer with y, as normalize_y makes it", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const sheet = drawnSheet(random);
+      const settings = settingsOf(pick(random, KINDS));
+      const end = sheet.length;
+      const plain = numbersOf(exactSpill(`=GPR(S!A1:A${end}, S!B1:B${end}, S!C1:C${end}, ${settings})`, sheet, end, 2));
+      const moved = sheet.map(([x = 0, y = 0, asked = 0]) => [x, -3 * Number(y) + 7, asked]);
+      const answer = exactSpill(`=GPR(S!A1:A${end}, S!B1:B${end}, S!C1:C${end}, ${settings})`, moved, end, 2);
+      expectClose(
+        answer,
+        plain.map(([mean = 0, deviation = 0]) => [-3 * mean + 7, 3 * deviation]),
+        PROPERTY_TOLERANCE,
+        `seed ${baseSeed}`,
+      );
+    });
+  });
+
+  it("answers y's mean and √(amplitude + noise) times its spread far from the data", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const sheet = drawnSheet(random);
+      const end = sheet.length;
+      const answer = numbersOf(exactSpill(`=GPR(S!A1:A${end}, S!B1:B${end}, {${FAR}}, "rbf", 0.1, , 1.2, 1.5)`, sheet, 1, 2));
+      const ys = sheet.map((row) => Number(row[1]));
+      const mean = ys.reduce((sum, y) => sum + y, 0) / ys.length;
+      const spread = Math.sqrt(ys.reduce((sum, y) => sum + (y - mean) ** 2, 0) / ys.length);
+      const expected = [mean, Math.sqrt(1.5 + 0.1) * (spread < 10 * Number.EPSILON ? 1 : spread)];
+      expectClose(answer, [expected], PROPERTY_TOLERANCE, `seed ${baseSeed}`);
+    });
+  });
+});
