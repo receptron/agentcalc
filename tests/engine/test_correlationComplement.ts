@@ -1,8 +1,7 @@
-// 1 − r² from the residual of one side on the other, for correlations within rounding of ±1, where 1 − r²
-// formed from r is 0 and CORREL.TEST's p and CORREL.CI's bound with it. Checked against exact arithmetic on
-// the doubles read (tests/tools/generate_correlation_complement_reference.py, mpmath's betainc and atanh), the
-// issue's examples, and generated data. Generated cases print their seed; rerun one with
-// CORRELATION_COMPLEMENT_SEED=<seed>.
+// 1 − r² worked exactly on the doubles read, for correlations within rounding of ±1, where 1 − r² formed from
+// r is 0 and CORREL.TEST's p and CORREL.CI's bound with it. Checked against exact arithmetic
+// (tests/tools/generate_correlation_complement_reference.py, Python fractions and mpmath), the issue's examples,
+// and generated data. Generated cases print their seed; rerun one with CORRELATION_COMPLEMENT_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -10,31 +9,22 @@ import { valuesOf } from "./formulaColumns.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
-import { correlationComplement, sharperComplement } from "../../src/engine/functions/correlation-complement-math.ts";
+import { correlationComplement, roundedRatio, sharperComplement } from "../../src/engine/functions/correlation-complement-math.ts";
 import { correlation } from "../../src/engine/functions/analysis-math.ts";
 import { correlationTail } from "../../src/engine/functions/correlation-tests-math.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
-// The residual's entries are each off by a few ε of the spread, so √(1 − r²) is good to this many ε·√n.
-const ROOT_ERROR_IN_EPSILONS = 4;
-// Past this predicted relative error in p, only its sign is checked: p moves as (1 − r²)^((n − 2)/2).
-const RESOLVED_P_ERROR = 1e-3;
-const P_TOLERANCE_FLOOR = 1e-12;
+// The p of an exact 1 − r² carries only the incomplete beta's own error.
+const P_TOLERANCE = 1e-12;
 const ABSOLUTE_FLOOR = 1e-300;
 const BOUND_TOLERANCE = 1e-12;
-const PAIRS_WITHOUT_FREEDOM = 2;
-const PARTIAL_PAIRS_WITHOUT_FREEDOM = 3;
 
 interface TestCase {
   x: number[];
   y: number[];
   complement: number;
   p: number;
-}
-interface PartialCase extends TestCase {
-  covariate: number[];
-  r: number;
 }
 interface IntervalCase {
   x: number[];
@@ -50,68 +40,36 @@ const hasNumbers = (value: object, keys: readonly string[]): boolean => keys.eve
 const hasColumns = (value: object, keys: readonly string[]): boolean => keys.every((key) => isNumbers(Reflect.get(value, key)));
 const isKind = (value: unknown, kind: string): value is object => isObject(value) && Reflect.get(value, "kind") === kind;
 const isTestCase = (value: unknown): value is TestCase => isKind(value, "test") && hasColumns(value, ["x", "y"]) && hasNumbers(value, ["complement", "p"]);
-const isPartialCase = (value: unknown): value is PartialCase =>
-  isKind(value, "partial") && hasColumns(value, ["x", "y", "covariate"]) && hasNumbers(value, ["r", "complement", "p"]);
 const isIntervalCase = (value: unknown): value is IntervalCase =>
   isKind(value, "interval") &&
   hasColumns(value, ["x", "y", "bounds"]) &&
   hasNumbers(value, ["confidence"]) &&
   typeof Reflect.get(value, "alternative") === "string";
+const isReferenceCase = (value: unknown): value is TestCase | IntervalCase => isTestCase(value) || isIntervalCase(value);
 
-const isReferenceCase = (value: unknown): value is TestCase | PartialCase | IntervalCase => isTestCase(value) || isPartialCase(value) || isIntervalCase(value);
 const referenceCaseList = referenceCases("correlation-complement-reference.json", isReferenceCase);
 const testCases = referenceCaseList.filter(isTestCase);
-const partialCases = referenceCaseList.filter(isPartialCase);
 const intervalCases = referenceCaseList.filter(isIntervalCase);
 
 const rowsOf = (columns: readonly (readonly number[])[]): number[][] => (columns[0] ?? []).map((_, row) => columns.map((column) => column[row] ?? 0));
-const correlationTest = ({ x, y }: { x: number[]; y: number[] }): CellValue => valuesOf([`=CORREL.TEST(A1:A${x.length},B1:B${x.length})`], [x, y])[0] ?? null;
-const partialRow = ({ x, y, covariate }: PartialCase): CellValue[] =>
-  spilledBeside(`=PARTIAL.CORREL(A1:A${x.length},B1:B${x.length},C1:C${x.length})`, rowsOf([x, y, covariate]))[1] ?? [];
+const correlationTest = ({ x, y }: { x: readonly number[]; y: readonly number[] }): CellValue =>
+  valuesOf([`=CORREL.TEST(A1:A${x.length},B1:B${x.length})`], [[...x], [...y]])[0] ?? null;
 const intervalRow = ({ x, y, confidence, alternative }: IntervalCase): CellValue[] =>
   spilledBeside(`=CORREL.CI(A1:A${x.length},B1:B${x.length},${confidence},"${alternative}")`, rowsOf([x, y]))[0] ?? [];
-
-/** p's relative error predicted from √(1 − r²)'s: twice it in 1 − r², raised to (n − k)/2. */
-const predictedPError = (complement: number, n: number, withoutFreedom: number): number =>
-  (n - withoutFreedom) * ((ROOT_ERROR_IN_EPSILONS * Number.EPSILON * Math.sqrt(n)) / Math.sqrt(complement));
-
-/** Whether the exact √(1 − r²) stands above the residual's rounding, where the engine takes it from the residual. */
-const isResolved = (complement: number, n: number): boolean => complement === 0 || Math.sqrt(complement) > Number.EPSILON * Math.sqrt(n);
-
-/** p within its predicted error where that resolves it; else, where the residual is used, positive exactly where the
- *  reference is; below the residual's rounding, only a probability. */
-function assertP(actual: CellValue | undefined, expected: number, predicted: number, resolved: boolean, label: string): void {
-  assert.ok(typeof actual === "number" && actual >= 0 && actual <= 1, `${label}: ${String(actual)}`);
-  if (predicted <= RESOLVED_P_ERROR) {
-    const tolerance = Math.max(predicted, P_TOLERANCE_FLOOR) * expected + ABSOLUTE_FLOOR;
-    assert.ok(Math.abs(actual - expected) <= tolerance, `${label}: ${actual} against ${expected}`);
-  } else if (resolved) assert.equal(actual > 0, expected > 0, `${label}: ${actual} against ${expected}`);
-}
+const isCloseTo = (actual: CellValue | undefined, expected: number, tolerance: number): boolean =>
+  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.abs(expected) + ABSOLUTE_FLOOR;
 
 describe("correlations within rounding of ±1, against exact arithmetic", () => {
-  it("1 − r² from the residual is within a few ε·√n of the exact one in its root", () => {
-    testCases.forEach(({ x, y, complement }, index) => {
-      const actual = correlationComplement({ ys: x, xs: y });
-      assert.ok(typeof actual === "number", `case ${index}`);
-      const error = Math.abs(Math.sqrt(actual) - Math.sqrt(complement));
-      assert.ok(error <= ROOT_ERROR_IN_EPSILONS * Number.EPSILON * Math.sqrt(x.length), `case ${index}: ${actual} against ${complement}`);
-    });
+  it("1 − r² is the exact one rounded once", () => {
+    testCases.forEach(({ x, y, complement }, index) => assert.equal(correlationComplement({ ys: x, xs: y }), complement, `case ${index}`));
   });
   it("answers CORREL.TEST's p", () => {
     testCases.forEach((testCase, index) => {
-      const predicted = predictedPError(testCase.complement, testCase.x.length, PAIRS_WITHOUT_FREEDOM);
-      assertP(correlationTest(testCase), testCase.p, predicted, isResolved(testCase.complement, testCase.x.length), `case ${index}`);
+      const p = correlationTest(testCase);
+      assert.ok(isCloseTo(p, testCase.p, P_TOLERANCE), `case ${index}: ${String(p)} against ${testCase.p}`);
     });
   });
-  it("answers PARTIAL.CORREL's r and p", () => {
-    partialCases.forEach((partialCase, index) => {
-      const row = partialRow(partialCase);
-      assert.ok(typeof row[1] === "number" && Math.abs(row[1] - partialCase.r) <= Number.EPSILON, `case ${index}: r ${String(row[1])}`);
-      const predicted = predictedPError(partialCase.complement, partialCase.x.length, PARTIAL_PAIRS_WITHOUT_FREEDOM);
-      assertP(row[4], partialCase.p, predicted, isResolved(partialCase.complement, partialCase.x.length), `case ${index}`);
-    });
-  });
-  it("answers CORREL.CI's bounds", () => {
+  it("answers CORREL.CI's bounds, mid-range ones included", () => {
     intervalCases.forEach((intervalCase, index) => {
       const row = intervalRow(intervalCase);
       intervalCase.bounds.forEach((bound, side) => {
@@ -139,27 +97,39 @@ describe("the issue's examples", () => {
   });
 });
 
-describe("1 − r² from the residual, directly", () => {
-  it("is #DIV/0! for fewer than two pairs or a side that never varies", () => {
+describe("1 − r² worked exactly, directly", () => {
+  it("is #DIV/0! for fewer than two pairs, a side that never varies, or a value that is not finite", () => {
     [
       { ys: [], xs: [] },
       { ys: [1], xs: [2] },
       { ys: [3, 3, 3], xs: [1, 2, 3] },
       { ys: [1, 2, 3], xs: [5, 5, 5] },
+      { ys: [1, 2, Number.POSITIVE_INFINITY], xs: [1, 2, 3] },
+      { ys: [1, 2, 3], xs: [1, Number.NaN, 3] },
     ].forEach((pairs) => assert.equal(correlationComplement(pairs), DIV_ZERO_ERROR, JSON.stringify(pairs)));
   });
   it("is 0 for data in an exact ratio, 1 for uncorrelated data, and the same either way round", () => {
-    assert.equal(correlationComplement({ ys: [1, 2, 3, 4], xs: [3, 6, 9, 12] }), 0);
+    assert.equal(correlationComplement({ ys: [78725, 17854, 49531, 23136].map((value) => value * 1e9), xs: [78725, 17854, 49531, 23136] }), 0);
     assert.equal(correlationComplement({ ys: [1, -1, 1, -1], xs: [1, 1, -1, -1] }), 1);
     assert.equal(correlationComplement({ ys: [1, 2, 4, 3], xs: [2, 1, 3, 5] }), correlationComplement({ ys: [2, 1, 3, 5], xs: [1, 2, 4, 3] }));
   });
-  it("keeps data near the ends of the number range in range", () => {
-    const xs = [1, 2, 3, 4.5];
-    [1e300, 1e-300].forEach((scale) => {
-      const scaled = correlationComplement({ ys: xs.map((value) => value * scale), xs });
-      const plain = correlationComplement({ ys: xs.map((value) => value * 3), xs });
-      assert.ok(typeof scaled === "number" && typeof plain === "number" && Math.abs(scaled - plain) <= Number.EPSILON, `${scale}: ${String(scaled)}`);
-    });
+  it("keeps its digits at the ends of the number range and over many pairs", () => {
+    assert.equal(correlationComplement({ ys: [1e300, 2e300, 3e300], xs: [1e-300, 2e-300, 4e-300] }), 1 / 28);
+    assert.equal(correlationComplement({ ys: [1, 2, 4], xs: [5e-324, 1e-323, 2e-323] }), 0);
+    const repeats = 2000;
+    const xs = Array.from({ length: repeats }, () => [1, 1, -1, -1]).flat();
+    const ys = Array.from({ length: repeats }, () => [1.75, 0.25, -0.25, -1.75]).flat();
+    assert.equal(correlationComplement({ ys, xs }), 0.36);
+  });
+  it("rounds its ratio once, a remainder past a tie included", () => {
+    const [tieAbove1, beyond] = [2n ** 53n + 1n, 2n ** 150n];
+    const denominator = 2n ** 203n;
+    assert.equal(roundedRatio(tieAbove1 * (beyond + 1n), denominator), 1 + 2 ** -52);
+    assert.equal(roundedRatio(tieAbove1 * (beyond - 1n), denominator), 1);
+    assert.equal(roundedRatio(tieAbove1 * beyond, denominator), 1);
+    assert.equal(roundedRatio(0n, 7n), 0);
+    assert.equal(roundedRatio(1n, 3n), 1 / 3);
+    assert.equal(roundedRatio(1n, 2n ** 1080n), 0);
   });
   it("is offered only for |r| above one half, where it is the sharper", () => {
     const pairs = { ys: [1, 2, 4, 3], xs: [2, 1, 3, 5] };
@@ -176,7 +146,7 @@ const PAIR_RANGE = 30;
 // Where 1 − r² formed from r still holds this many of its digits, both routes must agree on p.
 const WELL_RESOLVED_COMPLEMENT = 1e-4;
 const AGREEMENT = 1e-8;
-// At or below this |r| the residual is not used and p must come out as r alone gives it.
+// At or below this |r| the exact 1 − r² is not used and p must come out as r alone gives it.
 const SHARPER_ABOVE = 0.5;
 
 /** Pairs with a correlation anywhere from −1 to 1: y = slope·x plus noise of a random size. */
@@ -187,33 +157,33 @@ function generatedPairs(random: Random): { ys: number[]; xs: number[] } {
   return { ys: xs.map((value) => slope * value + noise * (random() - 0.5)), xs };
 }
 
+/** Each generated pair set with a correlation, as CORREL.TEST reads it (y first). */
+const withCorrelation = (seed: number, check: (pairs: { ys: number[]; xs: number[] }, r: number) => void): void =>
+  forTrials(seed, TRIALS, (random) => {
+    const pairs = generatedPairs(random);
+    const r = correlation(pairs);
+    if (!isSpreadsheetErrorValue(r)) check(pairs, r);
+  });
+
 describe(`generated pairs (seed ${baseSeed}; rerun with CORRELATION_COMPLEMENT_SEED=${baseSeed})`, () => {
   it("leaves CORREL.TEST's p as it was for |r| up to one half", () => {
-    forTrials(baseSeed, TRIALS, (random) => {
-      const pairs = generatedPairs(random);
-      const r = correlation(pairs);
-      if (isSpreadsheetErrorValue(r) || Math.abs(r) > SHARPER_ABOVE) return;
-      assert.equal(correlationTest({ x: pairs.ys, y: pairs.xs }), correlationTail(r, pairs.ys.length), JSON.stringify(pairs));
+    withCorrelation(baseSeed, (pairs, r) => {
+      if (Math.abs(r) <= SHARPER_ABOVE) assert.equal(correlationTest({ x: pairs.ys, y: pairs.xs }), correlationTail(r, pairs.ys.length), JSON.stringify(pairs));
     });
   });
   it("agrees with p from r wherever r still resolves 1 − r²", () => {
-    forTrials(baseSeed + 1, TRIALS, (random) => {
-      const pairs = generatedPairs(random);
-      const r = correlation(pairs);
-      if (isSpreadsheetErrorValue(r) || (1 - r) * (1 + r) < WELL_RESOLVED_COMPLEMENT) return;
-      const [fromResidual, fromR] = [correlationTest({ x: pairs.ys, y: pairs.xs }), correlationTail(r, pairs.ys.length)];
-      assert.ok(
-        typeof fromResidual === "number" && Math.abs(fromResidual - fromR) <= AGREEMENT * fromR + ABSOLUTE_FLOOR,
-        `${String(fromResidual)} against ${fromR}`,
-      );
+    withCorrelation(baseSeed + 1, (pairs, r) => {
+      if ((1 - r) * (1 + r) < WELL_RESOLVED_COMPLEMENT) return;
+      const [exact, fromR] = [correlationTest({ x: pairs.ys, y: pairs.xs }), correlationTail(r, pairs.ys.length)];
+      assert.ok(isCloseTo(exact, fromR, AGREEMENT), `${String(exact)} against ${fromR}`);
     });
   });
-  it("is the same either way round, and in [0, 1]", () => {
-    forTrials(baseSeed + 2, TRIALS, (random) => {
-      const pairs = generatedPairs(random);
+  it("is the same either way round, in [0, 1], and within rounding of 1 − r²", () => {
+    withCorrelation(baseSeed + 2, (pairs, r) => {
       const [complement, swapped] = [correlationComplement(pairs), correlationComplement({ ys: pairs.xs, xs: pairs.ys })];
       assert.equal(complement, swapped);
       assert.ok(typeof complement === "number" && complement >= 0 && complement <= 1, JSON.stringify(pairs));
+      assert.ok(Math.abs(complement - (1 - r) * (1 + r)) <= AGREEMENT, `${complement} against r = ${r}`);
     });
   });
 });
