@@ -290,6 +290,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
           evaluateTableKeepingBlanks: context.evaluateTableKeepingBlanks && failureAsValue(context.evaluateTableKeepingBlanks, failsWhole),
           evaluateOrFail: readAheadFirst(readAhead, context.evaluateFormula),
           getRangeGrid: context.getRangeGrid,
+          getRangeGridCells: context.getRangeGridCells,
           valueOnlyRange: context.valueOnlyRange,
           isCellEmpty: context.isCellEmpty,
           isBlankReference: (arg) => {
