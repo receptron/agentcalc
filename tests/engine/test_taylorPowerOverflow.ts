@@ -59,11 +59,12 @@ describe(`powers of a series starting near the largest double (seed ${SEED})`, (
     );
   });
 
-  it("keeps a coefficient that is a normal number where only k·a_0, a product or the start's power leaves the range", () => {
+  it("keeps a coefficient that is a normal number where only k·a_0, a product or the weight (r+1)·j leaves the range", () => {
     const cases: [readonly number[], number, number, number][] = [
       [[1e308, 0, 3e-16], 0.5, 2, 1.5e-170],
       [[1e308, 0, 1e-16], 0.5, 2, 5e-171],
-      [[1e290, 1.7e308], -1.12, 1, -3.017636638445745e-307],
+      [[1, 0, 1e-308], 1e308, 2, 1],
+      [[1e308, 0, 1e308], 1.2e-16, 2, 1.2000000000001021e-16],
       [[1e308, 0, 1e308], 0.9999, 2, 9.314436115620576e307],
     ];
     cases.forEach(([series, r, k, expected]) => {
@@ -73,6 +74,12 @@ describe(`powers of a series starting near the largest double (seed ${SEED})`, (
         `(${series.join(", ")})^${r}: p_${k} = ${answer}`,
       );
     });
+  });
+
+  it("leaves the plain answer where the scaled route is not sound: a start whose power is not a normal number, or an infinite term", () => {
+    assert.deepEqual(powerSeries([1e290, 1.7e308], -1.12), [0, Number.NaN]);
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(0.75+x)^2500),0,2)", [[0]]), [4.4994401489e-313, 1.49981338296874e-309, 2.4986890960259178e-306]);
+    ["ACOSH", "ASINH"].forEach((name) => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x, ${name}(1E154+1E154*x)), 0, 2)`, [[0]]), ["#NUM!"]));
   });
 
   it("keeps the plain recurrence's rounding at an ordinary start", () => {
