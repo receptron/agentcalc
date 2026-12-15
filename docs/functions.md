@@ -614,7 +614,7 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
 `RESAMPLE.POLY(x, up, down, [window])` and `DECIMATE(x, q, [n], [ftype], [zero_phase])` are not Excel functions. They compute what `scipy.signal.resample_poly` (padtype `"constant"`) and `scipy.signal.decimate` compute, for bringing a series to another sampling rate without the aliasing that taking every q-th point would cause. Series are read as the time series functions read them, and the answer spills along the series. `=RESAMPLE.POLY(B2:B1001, 3, 2)`, `=DECIMATE(B2:B10001, 10)`.
 
 - `RESAMPLE.POLY` upsamples by up, applies a low-pass FIR filter and downsamples by down. It answers ⌈n·up/down⌉ values, lined up with the input, with zeros taken beyond its ends. up/down is reduced to lowest terms first, and 1/1 gives the series back without reading window, as scipy does. The filter is `FIRWIN(2·10·max(up, down) + 1, 1/max(up, down), window)` times up. window is a name as WELCH takes it, or a number read as Kaiser's β; it is Kaiser with β 5 by default.
-- `DECIMATE` filters against aliasing and keeps every q-th value from the first, ⌈n/q⌉ of them.
+- `DECIMATE` filters against aliasing and keeps every q-th value from the first, ⌈length(x)/q⌉ of them.
   - ftype `"iir"` (the default) is a Chebyshev type I filter of order n (8 by default) with 0.05 dB of ripple and its cutoff at 0.8/q of the Nyquist frequency.
   - `"fir"` is `FIRWIN(n + 1, 1/q)` with a Hamming window, n being 20·q by default.
   - zero_phase TRUE (the default) runs the IIR filter forward and back as FILTFILT does, and takes the FIR filter's delay of (taps − 1)÷2 off through RESAMPLE.POLY. An even number of taps is left half a step late, as scipy leaves it. FALSE filters once, as LFILTER does.

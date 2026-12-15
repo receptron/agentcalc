@@ -5,7 +5,6 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { firwin } from "./fir-design-math";
-import { greatestCommonDivisor } from "./integer-math";
 import { upfirdnSamples } from "./upfirdn-math";
 import type { WindowChoice } from "./window-math";
 
@@ -38,11 +37,15 @@ export function resampledThrough(
 /** up/down is 1/1 in lowest terms: scipy hands the series back before it reads the window. */
 export const isIdentityRate = (up: number, down: number): boolean => isPositiveWhole(up) && up === down;
 
+/** Euclid on whole numbers: `%` of two doubles is exact, so this divisor is exact at any size, where Excel's
+ *  GCD rounds to 15 digits first. */
+export const exactCommonDivisor = (a: number, b: number): number => (b === 0 ? a : exactCommonDivisor(b, a % b));
+
 /** up/down in lowest terms, or #NUM! unless both are whole numbers of at least 1. */
 function lowestTerms(up: number, down: number): [number, number] | SpreadsheetError {
   if (!isPositiveWhole(up) || !isPositiveWhole(down)) return NUM_ERROR;
-  const divisor = greatestCommonDivisor([up, down]);
-  return isSpreadsheetErrorValue(divisor) ? divisor : [up / divisor, down / divisor];
+  const divisor = exactCommonDivisor(up, down);
+  return [up / divisor, down / divisor];
 }
 
 /** RESAMPLE.POLY: the filter is firwin(2·10·max(up, down) + 1, 1/max(up, down), window), as scipy designs it. */

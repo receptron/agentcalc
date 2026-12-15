@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "../../src/engine/cellArray.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { resampledThrough } from "../../src/engine/functions/polyphase-resample-math.ts";
+import { exactCommonDivisor, resampledThrough } from "../../src/engine/functions/polyphase-resample-math.ts";
 import { MAX_UPFIRDN_PRODUCTS, upfirdnSamples } from "../../src/engine/functions/upfirdn-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
@@ -63,6 +63,16 @@ describe("RESAMPLE.POLY", () => {
     const twoThirds = answer("=RESAMPLE.POLY(A1:A40,2,3)");
     assert.equal(twoThirds.length, Math.ceil((RAMP_LENGTH * 2) / 3));
     assert.deepEqual(answer("=RESAMPLE.POLY(A1:A40,4,6)"), twoThirds);
+  });
+  it("reduces whole rates past 15 digits exactly, where Excel's GCD would round them", () => {
+    // A typed literal keeps 15 digits, as in Excel, so the 16-digit rate is computed.
+    assert.deepEqual(answer("=RESAMPLE.POLY(A1:A4,600000000000003,2*600000000000003)", 4), answer("=RESAMPLE.POLY(A1:A4,1,2)", 4));
+  });
+  it("finds the exact common divisor of whole numbers, coprime and at the largest safe integer too", () => {
+    assert.equal(exactCommonDivisor(1200000000000006, 600000000000003), 600000000000003);
+    assert.equal(exactCommonDivisor(Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER - 1), 1);
+    assert.equal(exactCommonDivisor(7, 7), 7);
+    assert.equal(exactCommonDivisor(12, 18), 6);
   });
   it("refuses an output longer than a sheet, before filtering", () => {
     assert.deepEqual(resampledThrough([1, 2], MAX_TABLE_ROWS, 1, [1], 0, MAX_TABLE_ROWS), NUM_ERROR);

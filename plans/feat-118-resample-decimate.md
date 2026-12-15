@@ -21,7 +21,7 @@ These were read from scipy 1.18.1's source.
 - `decimate`, "iir": `cheby1(n, 0.05, 0.8/q, output="sos")`, n = 8 by default. Then sosfiltfilt (zero phase) or
   sosfilt, and every q-th value.
 - `decimate`, "fir": `firwin(n + 1, 1/q, window="hamming")`, n = 20·q by default. For zero phase it calls
-  resample_poly(x, 1, q, window=taps); otherwise it keeps upfirdn's first ⌈n/q⌉ samples.
+  resample_poly(x, 1, q, window=taps); otherwise it keeps upfirdn's first ⌈length(x)/q⌉ samples.
 
 ## Design
 
@@ -29,7 +29,8 @@ These were read from scipy 1.18.1's source.
   oldest value first, as scipy's loop adds. Its cost is the taps that meet each output, not the upsampled length.
 - `polyphase-resample-math.ts`:
   - `resampledThrough(x, up, down, taps, half)` is the shared core;
-  - `resamplePoly` reduces the rates and designs the taps with the existing `firwin`.
+  - `resamplePoly` reduces the rates by an exact Euclid (`exactCommonDivisor`; the engine's Excel GCD rounds to
+    15 digits, review round 2) and designs the taps with the existing `firwin`.
   - The default designs take about 20·max(n, output) products whatever the rates. An explicit FIR order for
     DECIMATE can ask for any number of taps, so `upfirdnSamples` refuses work past `MAX_UPFIRDN_PRODUCTS`. An
     output longer than the sheet allows along the series is refused too. Both refusals are #NUM!, before any
@@ -59,6 +60,6 @@ resample_poly's other padtypes and an array of taps as its window, and a `dlti` 
   - the output-length refusal;
   - a row series;
   - the #N/A edge at the padding length;
-  - ⌈n/q⌉ for every filter.
+  - ⌈length(x)/q⌉ for every filter.
 - Mutations: no ×up on the taps, a pad one longer, a half length of 9·max, a ripple of 0.06 dB, keeping every
   q-th from the second, and swapped FIR phase paths. Each fails the reference test.

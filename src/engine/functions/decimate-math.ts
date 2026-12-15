@@ -28,7 +28,7 @@ function iirDecimated(x: readonly number[], q: number, order: number, zeroPhase:
   return isSpreadsheetErrorValue(filtered) ? filtered : everyQth(filtered, q);
 }
 
-/** Zero phase goes through resample_poly with the taps as its filter, as scipy does; otherwise upfirdn's first ⌈n/q⌉. */
+/** Zero phase goes through resample_poly with the taps as its filter, as scipy does; otherwise upfirdn's first ⌈length(x)/q⌉. */
 function firDecimated(x: readonly number[], q: number, order: number, zeroPhase: boolean): number[] | SpreadsheetError {
   const taps = firwin(order + 1, [1 / q], "hamming", true);
   if (isSpreadsheetErrorValue(taps)) return taps;
