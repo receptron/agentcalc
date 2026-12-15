@@ -160,6 +160,28 @@ describe("a LAMBDA made by the arguments written in", () => {
   });
 });
 
+describe("a LAMBDA made by the arguments written in, called in turn", () => {
+  const optionals = (count: number): string => Array.from({ length: count }, (_, index) => `[v_${index}]`).join(",");
+  const parameters = (count: number): string => `x,${optionals(count - 1)},42`;
+  const manySiblings = Array.from({ length: SIBLING_LAMBDAS }, () => "LAMBDA(1)").join("+");
+
+  it("consumes the call after it, so its arguments are never read", () => {
+    const made = (count: number): string => `LAMBDA(fn,fn(${parameters(count)}))(LAMBDA)`;
+    assert.equal(formulaValue(`=${made(MOST_PARAMETERS + 1)}(${manySiblings})`), "#VALUE!");
+    assert.equal(formulaValue(`=IFERROR(${made(MOST_PARAMETERS + 1)}(${manySiblings}),99)`), 99);
+    assert.equal(answerNamed(`=IFERROR(F(LAMBDA)(${manySiblings}),99)`, `LAMBDA(fn,fn(${parameters(MOST_PARAMETERS + 1)}))`), 99);
+    assert.equal(answerNamed(`=IFERROR(F()(${manySiblings}),99)`, `LAMBDA(LAMBDA(${parameters(MOST_PARAMETERS + 1)}))`), 99);
+    assert.equal(formulaValue(`=${made(MOST_PARAMETERS)}(${manySiblings})`), 42);
+    assert.equal(answerNamed(`=F()(${manySiblings})`, `LAMBDA(LAMBDA(${parameters(MOST_PARAMETERS)}))`), 42);
+  });
+
+  it("is counted on the formula as read, so a name's quoted comma is not a parameter", () => {
+    // In a workbook name the text is still Excel's: a backslash does not escape its closing quote.
+    const quoted = `LAMBDA(LAMBDA(x,${optionals(MOST_PARAMETERS - 1)},"a\\"&",b)")(5))`;
+    assert.equal(answerNamed("=F()", quoted), "a\\,b)");
+  });
+});
+
 describe("a refused call called in turn", () => {
   it("answers #VALUE! when what it is called for is called in turn", () => {
     const curried = (count: number): string => lambdaOf(count, "optional", "LAMBDA(y,x+y)");

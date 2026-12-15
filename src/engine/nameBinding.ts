@@ -147,8 +147,7 @@ function inlinedCall(lambda: Lambda, writtenArguments: string[]): string | null 
   const argumentTexts = givenArguments(lambda, writtenArguments);
   if (!acceptsArgumentCount(lambda.params, argumentTexts.length)) return null;
   const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT) }));
-  // The arguments written in can make a LAMBDA the text did not hold (`LAMBDA(fn, fn(…))(LAMBDA)`): refuse it too.
-  return overLimitLambdasRefused(asCalledText(substituteNames(lambda.body, bindings)));
+  return asCalledText(substituteNames(lambda.body, bindings));
 }
 
 /** The name a LET or LAMBDA argument in a name's position binds (`[y]` binds y). */
@@ -399,5 +398,9 @@ function inlinedFrom(text: string, from: number): string {
   if (text[close] !== "(" || writtenLambda(written) === null) return inlinedFrom(text, open + 1);
   const end = endOfBracket(text, close);
   const inlined = lambda ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1))) ?? REFUSED_CALL) : INVALID_PARAMETER;
-  return inlinedFrom(text.slice(0, start) + inlined + text.slice(end), start);
+  const calledAfter = text[end] === "(" ? endOfBracket(text, end) : end;
+  // The arguments written in can make a LAMBDA the formula did not hold (`LAMBDA(fn, fn(…))(LAMBDA)`): refuse it
+  // here, on the evaluated text, with the call written after it.
+  const spliced = overLimitLambdasRefused(inlined + text.slice(end, calledAfter));
+  return inlinedFrom(text.slice(0, start) + spliced + text.slice(calledAfter), start);
 }
