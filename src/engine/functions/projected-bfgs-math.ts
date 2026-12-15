@@ -4,7 +4,9 @@
  * It stops where scipy's L-BFGS-B (as scipy.optimize.minimize calls it by default) stops: the projected gradient
  * within gtol, or a step that lowers the value by no more than ftol relative to it. A gradient so large that its
  * slope along the shifted step is no double (within a factor of 2 or so of the largest) overflows L-BFGS-B's own
- * arithmetic as well; the search then ends where it is, unsettled, rather than claim a minimum. Pure.
+ * arithmetic as well; the search then ends where it is, unsettled, rather than claim a minimum.
+ * Contract: L-BFGS-B's own arithmetic. Inputs whose intermediates are not doubles even after the power-of-two
+ * fallbacks are outside it. Pure.
  */
 
 import { dot } from "./linear-algebra-math";

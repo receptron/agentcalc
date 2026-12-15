@@ -1,9 +1,11 @@
 /**
  * BFGS's update of the inverse Hessian as L-BFGS-B makes it: the plain formulas wherever s·y, y·y, g·s and s·y / y·y
- * are finite, so the result is their double; and only where one is not, the same formulas on s, y and g each
- * shifted by the power of two that brings its largest entry into [1, 2), so an overflowing dot product no longer
- * loses the update. The shifts are exact, but a product of two shifted entries far apart in size can underflow,
- * which is why they are the fallback and not the rule. Pure.
+ * are finite and so is every entry they give, so the result is their double; and only where one is not, the same
+ * formulas on s, y and g each shifted by the power of two that brings its largest entry into [1, 2), so an
+ * overflowing dot product or quotient no longer loses the update. The shifts are exact, but a product of two shifted
+ * entries far apart in size can underflow, which is why they are the fallback and not the rule.
+ * Contract: L-BFGS-B's own arithmetic. Inputs whose intermediates are not doubles even after the fallback, or whose
+ * rounding the textbook product form magnifies (an H scaled far from the new curvature), are outside it. Pure.
  */
 
 import { dot } from "./linear-algebra-math";
@@ -29,12 +31,13 @@ const shifted = (v: readonly number[]): Shifted => {
   return { unit: v.map((value) => shiftedBy(value, -exponent)), exponent };
 };
 
-/** s, y and g as they are where the plain formulas stay finite, else each shifted. */
-function terms(s: readonly number[], y: readonly number[], g: readonly number[]): Shifted[] {
+/** Whether s·y, y·y, g·s and s·y / y·y, the plain formulas' dot products and scale, are all doubles. */
+function plainTermsFinite(s: readonly number[], y: readonly number[], g: readonly number[]): boolean {
   const [sy, yy] = [dot(s, y), dot(y, y)];
-  const plain = [sy, yy, dot(g, s), sy / yy].every(Number.isFinite);
-  return plain ? [s, y, g].map((unit) => ({ unit, exponent: 0 })) : [s, y, g].map(shifted);
+  return [sy, yy, dot(g, s), sy / yy].every(Number.isFinite);
 }
+
+const allFinite = (matrix: readonly (readonly number[])[]): boolean => matrix.every((row) => row.every(Number.isFinite));
 
 /** L-BFGS-B's skip test s·y > ε·|g·s|, with both sides divided by |s| |y|; a curvature that is no finite number is
  *  skipped too. */
@@ -57,12 +60,25 @@ function productForm(inverse: number[][], s: Shifted, y: Shifted, curvature: num
 /** The BFGS update of the inverse Hessian from step s and gradient change y, the first one made from (s·y / y·y)·I
  *  as L-BFGS-B scales its first matrix; skipped, matrix and all, unless s·y > ε·|g·s|, L-BFGS-B's own skip. */
 export function bfgsUpdated(state: InverseHessian, s: readonly number[], y: readonly number[], gradientBefore: readonly number[]): InverseHessian {
-  const [step, change, gradient] = terms(s, y, gradientBefore);
-  if (step === undefined || change === undefined || gradient === undefined || !hasCurvature(step, change, gradient)) {
-    return { inverse: state.inverse, learned: state.learned };
-  }
+  const plain = plainTermsFinite(s, y, gradientBefore) ? updatedIn(state, s, y, gradientBefore, plainTerm) : undefined;
+  const inverse = plain === undefined || (plain !== null && !allFinite(plain)) ? updatedIn(state, s, y, gradientBefore, shifted) : plain;
+  return inverse === null ? { inverse: state.inverse, learned: state.learned } : { inverse, learned: true };
+}
+
+const plainTerm = (v: readonly number[]): Shifted => ({ unit: v, exponent: 0 });
+
+/** The updated inverse with s, y and g taken as `asTerm` gives them; null where L-BFGS-B's skip test skips it. */
+function updatedIn(
+  state: InverseHessian,
+  s: readonly number[],
+  y: readonly number[],
+  g: readonly number[],
+  asTerm: (v: readonly number[]) => Shifted,
+): number[][] | null {
+  const [step, change, gradient] = [asTerm(s), asTerm(y), asTerm(g)];
+  if (!hasCurvature(step, change, gradient)) return null;
   const curvature = dot(step.unit, change.unit);
   const scale = shiftedBy(curvature / dot(change.unit, change.unit), step.exponent - change.exponent);
   const inverse = state.learned ? state.inverse : state.inverse.map((row) => row.map((value) => value * scale));
-  return { inverse: productForm(inverse, step, change, curvature), learned: true };
+  return productForm(inverse, step, change, curvature);
 }
