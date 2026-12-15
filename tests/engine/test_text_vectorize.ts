@@ -296,7 +296,8 @@ const READING_CASES: readonly (readonly [string, string, SheetRows, CellValue[][
       ["a", 1],
     ],
   ],
-  // JavaScript's matching, as the docs say: one character on after an empty match, and the last repeat's group.
+  // JavaScript's matching, as the docs say: ASCII \w, one character on after an empty match, the last repeat's group.
+  ["\\w is ASCII: an accent ends the word and Japanese is no word", '=NGRAMS("café 東京", 1, , , "\\w+")', [], [["caf", 1]]],
   ["after an empty match the next starts one on", '=NGRAMS("a", 1, , , "^|a")', [], [["", 1]]],
   ["a repeated group keeps the last repeat's capture", '=NGRAMS("ab", 1, , , "(?:(a)|b){2}")', [], [["", 1]]],
 ];
