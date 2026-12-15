@@ -1,11 +1,14 @@
 // A format code holding a character outside the Basic Multilingual Plane (two UTF-16 units) reads it as the same
 // kind of character inside the plane: an emoji as a symbol printed as it stands, an astral letter (𠮷) as a letter
-// printed as text. Generated codes must answer alike with the astral character and with a two-unit stand-in of its
-// kind in its place.
+// printed as text, and either one whole after `\`, `_` or `*`. Codes generated from the pieces below (no mark that
+// consumes one character) must answer alike with the astral character and with a two-unit stand-in of its kind.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { textLetterRun } from "../../src/engine/formatCodeLetters.ts";
+import { formatNumber } from "../../src/engine/formatter.ts";
+import { cellFormatCode } from "../../src/engine/cellFormatCode.ts";
+import { parseDatePattern } from "../../src/engine/textDateFormat.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 
 const EMOJI = "😀";
@@ -89,5 +92,34 @@ describe("TEXT with a character outside the Basic Multilingual Plane in its form
       const withStandIn = `${code.slice(0, at)}${standIn}${code.slice(at)}`;
       assert.equal(text(value, withMark), text(value, withStandIn).replaceAll(standIn, mark), `TEXT(${value},"${withMark}")`);
     });
+  });
+});
+
+describe("a character outside the Basic Multilingual Plane after a format mark", () => {
+  it("skips the whole character after `_` and prints the whole one after `\\`", () => {
+    const cases: [number, string, string][] = [
+      [5, `_${EMOJI}${ASTRAL_LETTER}`, ` ${ASTRAL_LETTER}`],
+      [5, `0_${EMOJI}`, "5 "],
+      [5, `\\${ASTRAL_LETTER}`, ASTRAL_LETTER],
+    ];
+    cases.forEach(([value, code, written]) => {
+      assert.equal(text(String(value), code), JSON.stringify([[written]]), code);
+      assert.equal(formatNumber(value, code), written, code);
+    });
+  });
+
+  it("reads an escaped or plain astral character in a date code as one literal", () => {
+    assert.deepEqual(parseDatePattern(`yyyy\\${EMOJI}`), [
+      { kind: "year", width: 4 },
+      { kind: "literal", text: EMOJI },
+    ]);
+    assert.deepEqual(parseDatePattern(`yyyy${ASTRAL_LETTER}`), [
+      { kind: "year", width: 4 },
+      { kind: "literal", text: ASTRAL_LETTER },
+    ]);
+  });
+
+  it("counts the decimals of CELL's format code past a marked astral character", () => {
+    ["_", "\\", "*"].forEach((mark) => assert.equal(cellFormatCode(`0.0${mark}${ASTRAL_LETTER}0`), "F2", mark));
   });
 });

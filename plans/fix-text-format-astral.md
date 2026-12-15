@@ -13,11 +13,17 @@
 - `isTextLetters` steps by UTF-16 unit. Half of a surrogate pair is neither a letter nor a code character.
 - `textLetterRun` reads the code point at `start` and answers the run in UTF-16 units, so the date reader
   (`textDateFormat.ts` `readTextLetters`, which slices by that length) takes an astral letter whole.
+- The marks that consume one character take the whole character: `_` and `\` in `formatSections.ts` `tokenAt` (as `*`
+  already did; `=TEXT(5,"0_😀")` wrote half an emoji), `\` in `textDateFormat.ts` `readLiteral`, and `cellFormatCode.ts`
+  `WRITTEN_TEXT` (the `u` flag), so CELL counts `0.0_𠮷0` as two decimals like `0.0_漢0`. `localeNames.ts` and
+  `doubleByteNumerals.ts` strip one unit after `\` too; a leftover low half cannot match a tag, so they are left alone.
 
 ## Verification
 
 - `tests/engine/test_textFormatAstral.ts`: the cases above, `textLetterRun`'s units, and generated format codes that
   must answer alike with an astral character and with a two-unit stand-in of its kind (`⭐☆` for an emoji, `漢字` for
-  an astral letter). Reverting either file alone turns it red.
-- Differential run of old and new over generated format codes and values: every code without an astral character
-  answers the same; with one, the new code answers as the stand-in does.
+  an astral letter). Reverting any one source file alone turns it red.
+- Differential run of old and new over generated format codes and values, marks included: every code without an astral
+  character answers the same; with one, the new code answers as a stand-in of its kind does (one character after a
+  mark, two elsewhere). The guarantee is for well-formed text: a code with lone surrogates (`"\uD842*x\uDFB7"`) can
+  join them once a fill is removed.

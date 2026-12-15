@@ -162,8 +162,10 @@ const readLiteral = (pattern: string, scan: Scan): number => {
     return end + 1;
   }
   if (char === "\\") {
-    scan.tokens.push({ kind: "literal", text: pattern[scan.index + 1] ?? "" });
-    return scan.index + 2;
+    const codePoint = pattern.codePointAt(scan.index + 1);
+    const escaped = codePoint === undefined ? "" : String.fromCodePoint(codePoint);
+    scan.tokens.push({ kind: "literal", text: escaped });
+    return scan.index + 1 + Math.max(1, escaped.length);
   }
   if (DECLINED_CHARACTER.test(char)) scan.declined = true;
   scan.tokens.push({ kind: "literal", text: char });
