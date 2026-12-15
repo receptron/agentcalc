@@ -105,7 +105,13 @@ describe("the scaled route of a power's recurrence", () => {
       "=TAYLOR(LAMBDA(x,(3+0.1*x+1E150*x^2+x^3+1E308*x^4)^1),0,4)",
       // 4·a_2·p_0 is subnormal, so p_2 keeps few digits though every coefficient is a normal number.
       "=TAYLOR(LAMBDA(x,(1E-150+1.2345E-20*x^2+1E308*x^3)^2),0,3)",
+      // A first product or a quotient rounded into the subnormal range or to 0.
+      "=TAYLOR(LAMBDA(x,(1E200+5E-324*x+1E150*x^2)^1.5),0,2)",
+      "=TAYLOR(LAMBDA(x,(1E100+1E-249*x+1E308*x^2)^0.25),0,3)",
+      "=TAYLOR(LAMBDA(x,(1E100+1E-248*x+1E308*x^2)^0.25),0,3)",
     ].forEach((formula) => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"], formula));
+    // A scaled coefficient below the normal numbers would be rounded twice (#167): main's answer stands.
+    assert.deepEqual(powerSeries([2 ** 1023, 0, 1.4052341443621771e-169], 0.5), [9.480751908109177e153, 0, 0]);
     // A tiny exponent's plain weight cancels (#170): its plain answer stands, not a scaled one built on it.
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E308+1E308*x+1E308*x^2)^1E-17),0,2)", [[0]]), [1.000000000000007, 0, 0]);
     // (1000 + 1E102·x + 1E-100·x²)³: the x⁴ coefficient 3·a_1²·a_2 + 3·a_0·a_2² is answered.
