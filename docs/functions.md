@@ -183,7 +183,7 @@ An error can be written in a formula as it is shown, in any case: `=IF(A1="",#N/
 
 ### Engineering
 
-`BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`, `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `BITAND`, `BITLSHIFT`, `BITOR`, `BITRSHIFT`, `BITXOR`, `BUTTER`, `CHEBY1`, `COHERENCE`, `CONVERT`, `CORRELATE`, `CSD`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `DELTA`, `DETREND`, `DWT`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `FFT`, `FFTFREQ`, `FILTFILT`, `FIRWIN`, `GESTEP`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `HILBERT`, `IDWT`, `IFFT`, `LFILTER`, `MEDFILT`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`, `PERIODOGRAM`, `RFFT`, `RFFTFREQ`, `SPECTROGRAM`, `WAVEDEC`, `WAVEREC`, `WELCH`, `WINDOW`
+`BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`, `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `BITAND`, `BITLSHIFT`, `BITOR`, `BITRSHIFT`, `BITXOR`, `BUTTER`, `CHEBY1`, `COHERENCE`, `CONVERT`, `CORRELATE`, `CSD`, `CWT`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `DELTA`, `DETREND`, `DWT`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `FFT`, `FFTFREQ`, `FILTFILT`, `FIRWIN`, `GESTEP`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `HILBERT`, `IDWT`, `IFFT`, `LFILTER`, `MEDFILT`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`, `PERIODOGRAM`, `RFFT`, `RFFTFREQ`, `SPECTROGRAM`, `WAVEDEC`, `WAVEREC`, `WELCH`, `WINDOW`
 
 The base conversions follow Excel's fixed widths: 10 characters of binary (10 bits), octal (30 bits) or hexadecimal (40 bits), a negative number in two's complement.
 
@@ -658,6 +658,12 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
 - `WAVEREC` reads those columns back, dropping the blanks below each one, and spills the series as a column.
   - Text that reads as a number counts as that number. A blank above a number, or other text, is `#VALUE!`; an error cell answers that error.
   - Lengths that do not pair are `#N/A`. As in pywt, an approximation one longer than its detail is trimmed first.
+- `CWT(x, scales, wavelet, [sampling_period])` is the continuous wavelet transform as PyWavelets' `cwt` computes it by convolution. It is not an Excel function.
+  - wavelet is `"morl"` (Morlet) or `"mexh"` (Mexican hat), in any case. Any other name, or a left-out wavelet, is `#VALUE!`.
+  - Each wavelet is sampled as pywt samples it, on 2¹² points over [−8, 8], and integrated by a running sum. Each scale reads that integral at its own step, and the coefficients are −√scale times the differences of the series convolved with it, the middle n kept.
+  - It spills one row per scale. The first cell is the scale's frequency: the wavelet's central frequency (13/16 for Morlet, 1/4 for the Mexican hat, as pywt finds them) over scale·sampling_period, which is 1 by default. A coefficient per point follows. A row series gives the same rows.
+  - A scale or sampling period that is not above 0 is `#NUM!`. So is a scale too small for the wavelet's grid, which pywt refuses as "Selected scale too small". So are rows wider than a sheet, and convolutions of more than 100,000,000 products, a bound the engine sets so one formula cannot hang the sheet.
+  - Within those bounds, wherever pywt gives a finite answer, CWT gives the same to rounding. Where pywt's sums overflow to NaN or infinity, the answer is `#NUM!` or the exact transform's value.
 - A shared rule: an answer wider than 16,384 columns or larger than 1,048,576 cells is `#NUM!`, and so is a value past the largest number.
 
 ## Symbolic derivative and Taylor coefficients

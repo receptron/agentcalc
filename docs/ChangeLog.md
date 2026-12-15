@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: `CWT`, the continuous wavelet transform as PyWavelets' `cwt` with the Morlet and Mexican hat wavelets. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#time-frequency-analysis) ([#118](https://github.com/receptron/agentcalc/issues/118)).
 - New: `NSUM`, `NPRODUCT` and `INVLAPLACE`: infinite sums and products of a LAMBDA by convergence acceleration, as mpmath's `nsum` and `nprod`, and a numeric inverse Laplace transform by the Gaver–Stehfest method ([#80](https://github.com/receptron/agentcalc/issues/80)).
 - New: `GRAPH.COMMUNITIES` (greedy modularity communities), `GRAPH.CLUSTERING` (clustering coefficients, triangles, transitivity), `GRAPH.CYCLES` (every simple cycle) and `GRAPH.BRIDGES` (bridges and articulation points), checked against networkx. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#graphs-over-an-edge-list) ([#75](https://github.com/receptron/agentcalc/issues/75)).
 - New: `SPECTROGRAM` (as scipy's `signal.spectrogram`, mode `"psd"`), `DWT`, `IDWT`, `WAVEDEC` and `WAVEREC` (the discrete wavelet transform as PyWavelets' `dwt`, `idwt`, `wavedec` and `waverec`; Haar, Daubechies, Symlets and Coiflets, mode `"symmetric"`). See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#time-frequency-analysis) ([#71](https://github.com/receptron/agentcalc/issues/71)).
