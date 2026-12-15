@@ -12,13 +12,14 @@ two-argument ERF.
 
 - The rule lives in `expMinusSquare`, so the fix goes there and reaches every caller: `erf` (through `erfc` past the
   series), `erfc`, and ERFCX's and DAWSON's uses in `error-function-extras-math.ts`.
-- ERFCX below −26.6 already overflows to `#NUM!`, and DAWSON's series stops at 6, so neither changes what it answers.
+- ERFCX at such an x: the numeric `erfcx` moves from NaN to +∞, but the formula already answered `#NUM!` there (it overflows
+  below −26.6) and still does. DAWSON's series stops at 6, so it never reaches the split.
 - No other function in `src` splits a square this way.
 
 ## Fix
 
-When low is 0 the cross term is exactly 1. Every other input takes the same arithmetic as before, so no other answer
-moves in any bit.
+When low is 0 the cross term is taken as exactly 1, which is what `exp(−0)` gave wherever 2·high was finite. Every
+other input gives the same result bits as before.
 
 ## Verification
 
