@@ -276,10 +276,46 @@ describe("INTEG.TEXT's rule for TAN, COT, SEC, CSC and TANH of a linear u", () =
   });
 
   it("answers #N/A for a polynomial factor, a power other than a square, or a slope that is not exact, and #VALUE! for a call DERIV.TEXT does not read", () => {
-    ["x*TAN(x)", "TAN(x)^3", "SEC(x)^-2", "TANH(x)^2", "x*SEC(x)^2", "TAN(x^2)", "TAN(0*x + 1)", "TAN(y*x)", "TANH(x)*COS(x)"].forEach((body) =>
+    ["x*TAN(x)", "TAN(x)^3", "SEC(x)^-2", "x*TANH(x)^2", "x^2*SEC(x)^2", "TAN(x^2)", "TAN(0*x + 1)", "TAN(y*x)", "TANH(x)*COS(x)"].forEach((body) =>
       assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body),
     );
     ["COTH(x)", "SECH(x)", "CSCH(x)"].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#VALUE!", body));
+  });
+});
+
+describe("INTEG.TEXT by parts for a polynomial of degree at most 1 times SEC², CSC², SEC·TAN or CSC·COT, and TANH²", () => {
+  it("writes W(x)·F(u) and the logarithm of F, folding their signs", () => {
+    assert.equal(integralOf("x*SEC(x)^2"), "x*TAN(x) + LN(ABS(COS(x)))");
+    assert.equal(integralOf("SEC(x)^2*x"), "x*TAN(x) + LN(ABS(COS(x)))");
+    assert.equal(integralOf("x*SEC(x)*SEC(x)"), "x*TAN(x) + LN(ABS(COS(x)))");
+    assert.equal(integralOf("(2*x + 3)*SEC(2*x + 1)^2"), "(x + 3/2)*TAN(2*x + 1) + 1/2*LN(ABS(COS(2*x + 1)))");
+    assert.equal(integralOf("x*CSC(x)^2"), "-(x*COT(x)) + LN(ABS(SIN(x)))");
+    assert.equal(integralOf("x*SEC(x)*TAN(x)"), "x*SEC(x) - LN(ABS(TAN(x/2 + PI()/4)))");
+    assert.equal(integralOf("TAN(3*x)*SEC(3*x)*(x - 1)"), "(1/3*x - 1/3)*SEC(3*x) - 1/9*LN(ABS(TAN(3*x/2 + PI()/4)))");
+    assert.equal(integralOf("x*CSC(x)*COT(x)"), "-(x*CSC(x)) + LN(ABS(TAN(x/2)))");
+    assert.equal(integralOf("x/2*SEC(x/3)^2"), "3/2*x*TAN(x/3) + 9/2*LN(ABS(COS(x/3)))");
+  });
+
+  it("writes a constant times SEC·TAN or CSC·COT, and TANH², without a logarithm", () => {
+    assert.equal(integralOf("SEC(x)*TAN(x)"), "SEC(x)");
+    assert.equal(integralOf("CSC(2*x)*COT(2*x)"), "-(1/2)*CSC(2*x)");
+    assert.equal(integralOf("TANH(x)^2"), "x - TANH(x)");
+    assert.equal(integralOf("TANH(2*x + 1)^2"), "x - 1/2*TANH(2*x + 1)");
+    assert.equal(integralOf("3*TANH(x)^2"), "3*(x - TANH(x))");
+  });
+
+  it("answers #N/A past degree 1, for two arguments, or for a product it does not integrate", () => {
+    [
+      "x^2*SEC(x)^2",
+      "x*SEC(x)*TAN(2*x)",
+      "x*SEC(x + 1)*TAN(x)",
+      "x*SEC(x)^3",
+      "x*TAN(x)^2",
+      "x*TANH(x)^2",
+      "x*COS(x)*SEC(x)^2",
+      "x*SEC(x)*COT(x)",
+      "x*SEC(x^2)^2",
+    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
 });
 
@@ -575,6 +611,35 @@ describe(`generated TAN, COT, SEC and CSC bodies (seed ${baseSeed}; rerun with I
       const at = Math.round((random() * 2 - 1) * WIDE_RANGE * 100) / 100;
       assert.ok(typeof valueAt(body, at) !== "number" || typeof valueAt(text, at) === "number", `seed ${baseSeed}: ${body}: ${text} at ${at}`);
       assert.ok(derivativeMatches(body, text, at), `seed ${baseSeed}: ${body}: F' of ${text} at ${at}`);
+    });
+  });
+});
+
+// g(u) a product the by-parts rule takes, u on one branch across [−4, 4].
+const SECANT_PRODUCTS: readonly ((random: Random) => string)[] = [
+  (random) => {
+    const u = `${pick(random, [0.25, -0.25])}*x + ${pick(random, [0, 0.25, -0.25])}`;
+    return pick(random, [`SEC(${u})^2`, `SEC(${u})*TAN(${u})`, `TAN(${u})*SEC(${u})`]);
+  },
+  (random) => {
+    const u = `${pick(random, [0.125, -0.125])}*x + ${pick(random, [1, 1.5, 2])}`;
+    return pick(random, [`CSC(${u})^2`, `CSC(${u})*COT(${u})`, `COT(${u})*CSC(${u})`]);
+  },
+];
+const TANH_SHARE = 0.2;
+// p·g(u) for p of degree at most 1, or TANH² of a linear u, which takes no polynomial factor.
+const secantPartsBody = (random: Random): string =>
+  random() < TANH_SHARE ? `TANH(${linear(random)})^2` : `(${coefficient(random)}*x + ${coefficient(random)})*${pick(random, SECANT_PRODUCTS)(random)}`;
+
+describe(`generated polynomial times SEC², CSC², SEC·TAN, CSC·COT and TANH² bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
+  it("always integrated, with F' = f and F(b) − F(a) = INTEGRATE on a branch", () => {
+    forTrials(baseSeed + 7, 60, (random) => {
+      const body = generatedBody(random, [secantPartsBody]);
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      const [a, b] = [point(random), point(random)];
+      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
+      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
     });
   });
 });
