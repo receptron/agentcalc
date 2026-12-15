@@ -12,7 +12,7 @@ const SPLIT_LIMIT = 2 ** 990;
 const RESCALE = 2 ** 600;
 
 /** (a + b)·t exactly as far as the result needs: the product's double and what is left over. */
-function scaledSum(a: number, b: number, t: number): [number, number] {
+function sumTimes(a: number, b: number, t: number): [number, number] {
   const [sum, sumError] = twoSum(a, b);
   const [product, productError] = twoProduct(sum, t);
   return [product, productError + sumError * t];
@@ -24,9 +24,9 @@ export function exactLambda(a: number, b: number, x: number, y: number): number 
   // so very large shapes are taken down by an exact power of two and the answer taken back up.
   if (Math.max(a, b) > SPLIT_LIMIT && Number.isFinite(a) && Number.isFinite(b)) return RESCALE * exactLambda(a / RESCALE, b / RESCALE, x, y);
   if (x <= HALF) {
-    const [product, rest] = scaledSum(a, b, x);
+    const [product, rest] = sumTimes(a, b, x);
     return a - product - rest;
   }
-  const [product, rest] = scaledSum(a, b, y);
+  const [product, rest] = sumTimes(a, b, y);
   return product - b + rest;
 }

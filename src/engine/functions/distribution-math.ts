@@ -4,8 +4,11 @@
  * The spreadsheet rules (argument checks, #NUM!) live in distributions.ts.
  */
 
+import { centralNormalQuantile, isCentralProbability } from "./central-normal-quantile-math";
+import { logsOfRatioShare } from "./ratio-share-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 import { sampleMean } from "./sampleMean";
+import { LARGE_DF, studentCentralMass } from "./student-central-mass-math";
 
 const SQRT_2PI = Math.sqrt(2 * Math.PI);
 
@@ -13,9 +16,6 @@ const SQRT_2PI = Math.sqrt(2 * Math.PI);
 const negate = (x: number): number => (x === 0 ? 0 : -x);
 const RELATIVE_STEP = 1e-15;
 const MAX_ITERATIONS = 200;
-// From here up the large-ν approximation is the more accurate one (measured against the asymptotic
-// expansion of the t tail); below, the incomplete beta keeps its digits.
-const LARGE_DF = 1e8;
 
 // ---------------------------------------------------------------- normal
 
@@ -54,6 +54,7 @@ function acklamLowerQuantile(p: number): number {
 export function normalQuantile(p: number): number {
   // 1 − p is exact for p ≥ 1/2, so the upper half is the mirror of the lower one.
   if (p > 0.5) return negate(normalQuantile(1 - p));
+  if (isCentralProbability(p)) return centralNormalQuantile(p);
   const state = { z: acklamLowerQuantile(p) };
   for (let step = 0; step < 3; step += 1) {
     const error = normalCdf(state.z) - p;
@@ -78,16 +79,6 @@ export function studentDensity(t: number, df: number): number {
   return Math.exp(studentLogDensity(t, df));
 }
 
-/** ln x and ln(1 − x) for x = r / (1 + r), from ln r alone, so neither overflows nor rounds to 0. */
-export function logsOfRatioShare(logRatio: number): { logX: number; logComplement: number } {
-  if (logRatio > 0) {
-    const tail = Math.log1p(Math.exp(-logRatio));
-    return { logX: -tail, logComplement: -logRatio - tail };
-  }
-  const tail = Math.log1p(Math.exp(logRatio));
-  return { logX: logRatio - tail, logComplement: -tail };
-}
-
 /** P(T > t). For t ≥ 0 it is ½ · I_x(ν/2, ½) with x = ν / (ν + t²) = r / (1 + r), r = ν / t².
  *  It goes through ln r, so t² never overflows and 1 − x keeps its digits for a small t. */
 export function studentUpperTail(t: number, df: number): number {
@@ -110,29 +101,48 @@ function largeDfUpperTail(t: number, df: number): number {
 /** P(T ≤ t). */
 export const studentCdf = (t: number, df: number): number => studentUpperTail(-t, df);
 
-/** A t ≥ 0 whose upper tail is at most q, found by doubling from 1. */
-function upperBracket(q: number, df: number): number {
+/** The equation a quantile solves: measure(t) = target, where the measure falls (the upper tail) or rises (the
+ *  mass between 0 and t) as t grows. */
+interface QuantileEquation {
+  measure: (t: number, df: number) => number;
+  target: number;
+  falling: boolean;
+}
+
+/** From q = ¼ up the tail holds too few relative digits for a small t, so the quantile solves the mass
+ *  P(0 < T < t) = ½ − q instead, which is exact there. */
+const quantileEquation = (q: number): QuantileEquation =>
+  isCentralProbability(q) ? { measure: studentCentralMass, target: 0.5 - q, falling: false } : { measure: studentUpperTail, target: q, falling: true };
+
+const directionOf = (equation: QuantileEquation): number => (equation.falling ? 1 : -1);
+/** Whether a measure of `value` puts t below the root. */
+const isBelowRoot = (equation: QuantileEquation, value: number): boolean => directionOf(equation) * (value - equation.target) > 0;
+
+/** A t ≥ 0 at or above the root, found by doubling from 1. */
+function upperBracket(equation: QuantileEquation, df: number): number {
   const state = { high: 1 };
-  while (studentUpperTail(state.high, df) > q && state.high < Number.MAX_VALUE / 2) state.high *= 2;
+  while (isBelowRoot(equation, equation.measure(state.high, df)) && state.high < Number.MAX_VALUE / 2) state.high *= 2;
   return state.high;
 }
 
-/** One safeguarded Newton step on ln P(T > t) = ln q, kept inside [low, high]. */
-function newtonStep(t: number, q: number, df: number, bracket: { low: number; high: number }): number {
-  const tail = studentUpperTail(t, df);
-  if (tail > q) bracket.low = t;
+/** One safeguarded Newton step on ln measure(t) = ln target, kept inside [low, high]. */
+function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: { low: number; high: number }): number {
+  const value = equation.measure(t, df);
+  const direction = directionOf(equation);
+  if (isBelowRoot(equation, value)) bracket.low = t;
   else bracket.high = t;
-  const next = t + ((Math.log(tail) - Math.log(q)) * tail) / studentDensity(t, df);
+  const next = t + (direction * (Math.log(value) - Math.log(equation.target)) * value) / studentDensity(t, df);
   return next > bracket.low && next < bracket.high && Number.isFinite(next) ? next : (bracket.low + bracket.high) / 2;
 }
 
 /** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2. */
 function studentUpperQuantileHalf(q: number, df: number): number {
   if (q === 0.5) return 0;
-  const bracket = { low: 0, high: upperBracket(q, df) };
+  const equation = quantileEquation(q);
+  const bracket = { low: 0, high: upperBracket(equation, df) };
   const state = { t: Math.min(Math.max(normalUpperQuantile(q), 0), bracket.high) };
   for (let step = 0; step < MAX_ITERATIONS; step += 1) {
-    const next = newtonStep(state.t, q, df, bracket);
+    const next = newtonStep(state.t, equation, df, bracket);
     const converged = Math.abs(next - state.t) <= RELATIVE_STEP * Math.abs(next);
     state.t = next;
     if (converged) break;

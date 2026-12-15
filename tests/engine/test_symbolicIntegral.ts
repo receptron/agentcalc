@@ -1,0 +1,333 @@
+// INTEG.TEXT, which Excel and Google Sheets do not have. Checked against sympy 1.14.0's integrate
+// (fixtures/symbolic-integral-reference.json, from tests/tools/generate_symbolic_integral_reference.py, where each
+// value is also checked against scipy's quad): INTEG.TEXT's text, re-entered as a LAMBDA, gives F(b) − F(a) on
+// each interval. Then the text's shape, the bodies its rules leave alone (#N/A, never a wrong answer), the
+// argument rules, and generated bodies both inside and outside the rules: F' must be f at random points (by
+// DERIV.TEXT) and F(b) − F(a) must be INTEGRATE's value. They print their seed (rerun with INTEG_SEED=<seed>).
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { formulaValue } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+
+// F(b) − F(a) from a few dozen operations against sympy's 30-digit value.
+const AGREEMENT = 1e-9;
+// F' is DERIV.TEXT's text of F, so its rounding is that of two texts' worth of operations.
+const DERIVATIVE_AGREEMENT = 1e-8;
+// INTEGRATE's own default tolerance is 1.49E-8.
+const QUADRATURE_AGREEMENT = 1e-7;
+
+type Interval = [number, number, number];
+
+interface IntegralCase {
+  body: string;
+  intervals: Interval[];
+}
+
+const isInterval = (value: unknown): value is Interval => Array.isArray(value) && value.length === 3 && value.every((item) => typeof item === "number");
+
+const isIntegralCase = (value: unknown): value is IntegralCase =>
+  isObject(value) &&
+  typeof Reflect.get(value, "body") === "string" &&
+  Array.isArray(Reflect.get(value, "intervals")) &&
+  Reflect.get(value, "intervals").every(isInterval);
+
+const cases = referenceCases("symbolic-integral-reference.json", isIntegralCase);
+
+const closeTo = (actual: unknown, expected: number, tolerance: number): boolean =>
+  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected));
+
+/** INTEG.TEXT's answer for a body in x. */
+const integralOf = (body: string): unknown => formulaValue(`=INTEG.TEXT(LAMBDA(x, ${body}))`);
+
+/** The text's value at `point`, re-entered as a LAMBDA. */
+const valueAt = (text: string, point: number): unknown => formulaValue(`=LAMBDA(x, ${text})(${point})`);
+
+/** F(b) − F(a) for the text F. */
+function difference(text: string, a: number, b: number): unknown {
+  const [upper, lower] = [valueAt(text, b), valueAt(text, a)];
+  return typeof upper === "number" && typeof lower === "number" ? upper - lower : `${String(lower)}…${String(upper)}`;
+}
+
+describe("INTEG.TEXT agrees with sympy's integrate on every interval", () => {
+  cases.forEach(({ body, intervals }) => {
+    it(body, () => {
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `${body}: ${String(text)}`);
+      intervals.forEach(([a, b, expected]) => {
+        const actual = difference(text, a, b);
+        assert.ok(closeTo(actual, expected, AGREEMENT), `${body} on [${a}, ${b}]: ${text} gives ${String(actual)} vs ${expected}`);
+      });
+    });
+  });
+});
+
+describe("INTEG.TEXT's text", () => {
+  it("leaves out the constant, writes x^-1 as LN(ABS(x)) and works over the LAMBDA's own parameter names", () => {
+    assert.equal(integralOf("x*EXP(2*x)"), "1/2*x*EXP(2*x) - 1/4*EXP(2*x)");
+    assert.equal(integralOf("x^-1"), "LN(ABS(x))");
+    assert.equal(integralOf("3*x^2 - 2*x + 5"), "x^3 - x^2 + 5*x");
+    assert.equal(integralOf("7"), "7*x");
+    assert.equal(integralOf("0"), "0");
+    assert.equal(integralOf("SIN(x)*x"), "-(x*COS(x)) + SIN(x)");
+    assert.equal(integralOf("x/(x^2 + 1)"), "1/2*LN(x^2 + 1)");
+    assert.equal(integralOf("1/(4*x^2 + 9)"), "1/6*ATAN(2/3*x)");
+    assert.equal(integralOf("x^(1/3)"), "3/4*(x*x^(1/3))");
+    // x·x^(1/3) keeps the odd root, so F has a value wherever f does: F(−8) = 12.
+    assert.equal(valueAt("3/4*(x*x^(1/3))", -8), 12);
+    assert.equal(integralOf("1/(POWER(x, 2) + 1)"), "ATAN(x)");
+    assert.equal(integralOf("POWER(x, 2)*EXP(x)"), "x^2*EXP(x) - 2*x*EXP(x) + 2*EXP(x)");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*(x*x)))"), "y*(1/3*x^3)");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(Rate, 6*Rate^2))"), "2*Rate^3");
+    assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "X")'), "y*(1/3*x^3)");
+    assert.equal(formulaValue('=INTEG.TEXT(LAMBDA(x, y, y*x^2), "y")'), "1/2*y^2*x^2");
+  });
+
+  it("keeps a reference, a name or another parameter as a constant", () => {
+    assert.equal(integralOf("A1*x"), "A1*(1/2*x^2)");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*x*EXP(x)))"), "y*(x*EXP(x) - EXP(x))");
+    assert.equal(integralOf("2^x"), "2^x/LN(2)");
+    assert.equal(integralOf("POWER(2, 2)^x"), "POWER(2, 2)^x/LN(POWER(2, 2))");
+    assert.equal(integralOf("POWER(x, 3)"), "1/4*x^4");
+    // A power of a linear term is integrated whole, not expanded into terms that cancel.
+    assert.equal(integralOf("(x - 1)^50"), "1/51*(x - 1)^51");
+    // No two numbers are folded, so a coefficient below 10^15 is never multiplied past it.
+    assert.equal(integralOf("999999999999999/(x^2 + 4)"), "999999999999999*(1/2*ATAN(1/2*x))");
+    // A number is read as the decimal it is written as, so these cancel exactly.
+    assert.equal(integralOf("0.1*x"), "1/20*x^2");
+    // A coefficient past 10^15 in the ratio rule falls back to the divisor rule, which writes the body's own numbers.
+    assert.equal(integralOf("x/500000000000000"), "1/2*x^2/500000000000000");
+    // Two ratios that print alike as fractions are still told apart.
+    assert.equal(integralOf("0.5/(5 + x) + EXP(x) + 1/(0.4 + x)"), "1/2*LN(ABS(x + 5)) + EXP(x) + LN(ABS(5*x + 2))");
+    assert.equal(integralOf("100000001*x*EXP(100000001*x)"), "x*EXP(100000001*x) - 1/100000001*EXP(100000001*x)");
+    assert.equal(integralOf("(10000000.000002 - (10000000 + 0.000002))*6248500000*x"), "0");
+    // A factor free of x stays where the body has it, so the text multiplies in the body's order and stays in range.
+    const ordered = integralOf("1E-200*EXP(690*x)*1E-200*1E150");
+    assert.equal(ordered, "1e-200*(1/690*EXP(690*x))*1e-200*1e+150");
+    const atOne = (Math.exp(690) / 690) * 1e-250;
+    // A constant is never expanded, so nested powers cost nothing to read: the body's own constant is kept.
+    assert.equal(integralOf("x*(2^60^60^60^60^60^60)"), "1/2*x^2*(((((2^60)^60)^60)^60)^60)^60");
+    assert.ok(Math.abs(Number(valueAt(String(ordered), 1)) / atOne - 1) < AGREEMENT, String(ordered));
+  });
+
+  it("reads -x^2 as Excel does, (-x)^2", () => {
+    assert.equal(integralOf("(x + 1)/(-x^2 - 1)"), "LN(ABS(x - 1))");
+  });
+});
+
+describe("the bodies outside INTEG.TEXT's rules", () => {
+  it("answer #N/A, including a step or a comparison that would make a straight-line rule wrong", () => {
+    [
+      "EXP(x^2)",
+      "SIN(x)^2",
+      "SIN(x)*COS(x)",
+      "EXP(x)*SIN(x)",
+      "1/(x^3 + 2)",
+      "ABS(x)",
+      "SIGN(x)",
+      "LN(x)",
+      "x*LN(x)",
+      "TAN(x)",
+      "ATAN(x)",
+      "SQRT(x)*x",
+      "SQRT(x^2 + 1)",
+      "1/SQRT(x)",
+      "x^x",
+      "SIN(SIN(x))",
+      "EXP(x + SIGN(x))",
+      "EXP(x + (x > 0))",
+      "(x > 0)*EXP(x)",
+      "SIGN(x)*EXP(x)",
+      "IF(x > 0, x, 0)",
+      "IF(x > 0, x, 0)*COS(x)",
+      "(x + SIGN(x))^2*EXP(x)",
+      "x^2/x*EXP(x)",
+      "(x^2)^0.5",
+      "1/(x + SIGN(x))",
+      "EXP(x)/x",
+      // A slope, an exponent or a coefficient must be an exact number: a parameter, rounding or a coefficient past 10^15 is no straight line.
+      "EXP(y*x)",
+      "EXP(0.1*x + 0.2*x - 0.3*x)",
+      "x^1E16",
+      "(x^((10^18 + 1)/10^18) - x)*10^18",
+      "x*EXP(100000001*x)",
+      "1/(x^2 + 1E200*x + 1)",
+      "10^15*x^1E15",
+      "(2 - 1)^x",
+      "(1 - 1)^x",
+      "(x^1E-16*x - x)*10^14",
+      "EXP(0)^x",
+      "TRUE^x",
+      "1E309",
+      "y^x",
+      "(1 + 0^0)^x",
+      "x^POWER(0, 0)",
+      "x^(-100000000/0.0000001)",
+      "(1 + 1E-14 - (0.1 + 0.2 - 0.3)*180)^x",
+      "FALSE^x",
+      "(1 + 1/10^20)^x",
+    ].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));
+    // A parameter named like a function called in the body or the answer would shadow the call.
+    ["=INTEG.TEXT(LAMBDA(cos, SIN(cos)))", "=INTEG.TEXT(LAMBDA(x, sin, SIN(x)))"].forEach((formula) => assert.equal(formulaValue(formula), "#N/A", formula));
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(Rate, 6*Rate^2))"), "2*Rate^3");
+  });
+});
+
+describe("the arguments", () => {
+  it("answer #VALUE! for a body DERIV.TEXT cannot read, a bad or repeated parameter name or a LAMBDA of the wrong shape", () => {
+    [
+      "=INTEG.TEXT(LAMBDA(x, SUM(x)))",
+      '=INTEG.TEXT(LAMBDA(x, x & "a"))',
+      '=INTEG.TEXT(LAMBDA(x, x^2), "z")',
+      "=INTEG.TEXT(LAMBDA(x, x^2), 1)",
+      "=INTEG.TEXT(LAMBDA(1))",
+      "=INTEG.TEXT(5)",
+      "=INTEG.TEXT(LAMBDA(x, SIN(x, 2)))",
+      "=INTEG.TEXT(LAMBDA(x, x, 1))",
+      "=INTEG.TEXT(LAMBDA(x, X, 1))",
+    ].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula));
+  });
+
+  it("refuses a wrong argument count", () => {
+    ["=INTEG.TEXT()", '=INTEG.TEXT(LAMBDA(x, x), "x", 1)'].forEach((formula) => assert.ok(String(formulaValue(formula)).startsWith("#"), formula));
+  });
+
+  it("answers #NUM! for an answer past the size budget, and #N/A where a coefficient would reach 10^15", () => {
+    const sum = Array.from({ length: 150 }, (_, k) => `x^17*EXP(x + ${k})`).join(" + ");
+    assert.equal(integralOf(sum), "#NUM!");
+    const seventeen = integralOf("x^17*EXP(x)");
+    assert.ok(typeof seventeen === "string" && seventeen.includes("355687428096000*EXP(x)"), String(seventeen));
+    // 18! is past 10^15, and the engine reads a written number to 15 digits, so the sum is not written.
+    assert.equal(integralOf("x^18*EXP(x)"), "#N/A");
+    assert.equal(integralOf("x^51*EXP(x)"), "#N/A");
+    assert.equal(integralOf("1/(x - 1)^70"), "#N/A");
+    // A power past degree 60 is declined before it is expanded.
+    assert.equal(integralOf("((x + 1)^50)^60 + x + x + x + x"), "#N/A");
+    // Partial fractions stop at a denominator of degree 30, and a ratio met again down a chain is not worked again.
+    assert.equal(integralOf(`1/(x^30 + (x + 1)^24 + (x - 2)^15 + 1)${"+0".repeat(150)}`), "#N/A");
+    assert.equal(integralOf("1/(x^60 + (x + 1)^49 + 1) + 0 + 0 + 0 + 0"), "#N/A");
+    assert.equal(integralOf(`1/(x^30 + (x + 1)^24 + (x - 2)^15 + 1)${"+1".repeat(150)}`), "#N/A");
+    // A product of many factors is declined before it is rebuilt as one deep chain or tried factor by factor.
+    const group = `(${Array.from({ length: 64 }, () => "x").join("*")})`;
+    assert.equal(integralOf(Array.from({ length: 128 }, () => group).join("*")), "#N/A");
+    const linear = (k: number): string => `(${Array.from({ length: 32 }, (_, i) => `(x+${32 * k + i})`).join("*")})`;
+    assert.equal(integralOf(Array.from({ length: 32 }, (_, k) => linear(k)).join("*")), "#N/A");
+  });
+});
+
+// Generated bodies inside the rules: a sum of terms, each a coefficient times one shape below.
+const SMALL = [1, 2, 3, 0.5, 1.5, -1, -2, -0.5];
+const FUNCTIONS = ["EXP", "SIN", "COS", "SINH", "COSH"];
+
+const coefficient = (random: Random): string => `(${pick(random, SMALL)})`;
+const linear = (random: Random): string => `(${pick(random, SMALL)}*x + ${pick(random, SMALL)})`;
+const polynomial = (random: Random): string => `(${coefficient(random)}*x^${pick(random, [1, 2, 3])} + ${coefficient(random)}*x + ${coefficient(random)})`;
+
+const ENTIRE_SHAPES: readonly ((random: Random) => string)[] = [
+  (random) => `x^${pick(random, [0, 1, 2, 3, 4])}`,
+  (random) => `${linear(random)}^${pick(random, [2, 3, 5])}`,
+  (random) => `${pick(random, FUNCTIONS)}(${linear(random)})`,
+  (random) => `${polynomial(random)}*${pick(random, FUNCTIONS)}(${linear(random)}/2)`,
+  (random) => `${pick(random, FUNCTIONS)}(${linear(random)})*${polynomial(random)}`,
+  (random) => `${pick(random, [2, 3, 0.5])}^${linear(random)}`,
+];
+
+/** A sum of one to three terms, each a coefficient times a shape. */
+const generatedBody = (random: Random, shapes: readonly ((random: Random) => string)[]): string =>
+  Array.from({ length: 1 + Math.floor(random() * 3) }, () => `${coefficient(random)}*${pick(random, shapes)(random)}`).join(" + ");
+
+/** F' against f at a point, both through the engine; true where f has no value there. */
+function derivativeMatches(body: string, text: string, point: number): boolean {
+  const expected = valueAt(body, point);
+  if (typeof expected !== "number") return true;
+  const derivativeText = formulaValue(`=DERIV.TEXT(LAMBDA(x, ${text}))`);
+  return typeof derivativeText === "string" && closeTo(valueAt(derivativeText, point), expected, DERIVATIVE_AGREEMENT);
+}
+
+/** Whether DERIV.TEXT's F' has a value at the point: x*x^0.5 has none at 0, where its derivative divides by x^0.5. */
+const derivativeDefined = (text: string, at: number): boolean => {
+  const derivativeText = formulaValue(`=DERIV.TEXT(LAMBDA(x, ${text}))`);
+  return typeof derivativeText === "string" && typeof valueAt(derivativeText, at) === "number";
+};
+
+/** F(b) − F(a) against INTEGRATE's value; true where INTEGRATE answers no number. */
+function integralMatches(body: string, text: string, a: number, b: number): boolean {
+  const expected = formulaValue(`=INTEGRATE(LAMBDA(x, ${body}), ${a}, ${b})`);
+  return typeof expected !== "number" || closeTo(difference(text, a, b), expected, QUADRATURE_AGREEMENT);
+}
+
+const POINT_RANGE = 4;
+const point = (random: Random): number => Math.round((random() * 2 - 1) * POINT_RANGE * 100) / 100;
+
+const baseSeed = Number(process.env["INTEG_SEED"] ?? Date.now() % 1_000_000);
+
+describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
+  it("inside the rules: always integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
+    forTrials(baseSeed, 60, (random) => {
+      const body = generatedBody(random, ENTIRE_SHAPES);
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      const [a, b] = [point(random), point(random)];
+      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
+      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+    });
+  });
+
+  it("ratios of polynomials: always integrated, with F' = f away from the poles", () => {
+    forTrials(baseSeed + 1, 40, (random) => {
+      const body = rationalBody(random);
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      [point(random), point(random)].forEach((at) => assert.ok(derivativeMatches(body, text, at), `seed ${baseSeed}: ${body}: F' of ${text} at ${at}`));
+    });
+  });
+
+  // An error is no wrong answer (F may fail where f does), so only the points where F has a value are held.
+  it("any body: #N/A, or an F with F' = f and F(b) − F(a) = INTEGRATE wherever f, F and F' are finite", () => {
+    forTrials(baseSeed + 2, 300, (random) => {
+      const body = randomTree(random, TREE_DEPTH);
+      const text = integralOf(body);
+      if (text === "#N/A" || text === "#NUM!") return;
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      const [a, b] = [point(random), point(random)];
+      const answered = [a, b].every((at) => typeof valueAt(text, at) === "number");
+      assert.ok(!answered || !derivativeDefined(text, a) || derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
+      assert.ok(!answered || !finiteAcross(body, a, b) || integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+    });
+  });
+});
+
+// Generated ratios: a polynomial over a product of linear and quadratic factors.
+const factor = (random: Random): string =>
+  random() < 0.5 ? `(x - ${pick(random, SMALL)})` : `(x^2 + ${pick(random, SMALL)}*x + ${pick(random, [1, 2, 3, 5])})`;
+const rationalBody = (random: Random): string =>
+  `${polynomial(random)}/(${Array.from({ length: 1 + Math.floor(random() * 3) }, () => factor(random)).join("*")})`;
+
+// Generated trees over everything DERIV.TEXT reads, steps and comparisons included.
+const TREE_DEPTH = 3;
+const TREE_CALLS = ["EXP", "SIN", "COS", "SINH", "COSH", "SQRT", "ABS", "SIGN", "LN", "TAN", "ATAN"];
+const OPERATORS = ["+", "-", "*", "/", "^"];
+
+function randomTree(random: Random, depth: number): string {
+  const shape = depth === 0 ? 0 : Math.floor(random() * 5);
+  const below = (): string => randomTree(random, depth - 1);
+  if (shape === 0) return random() < 0.6 ? "x" : String(pick(random, SMALL));
+  if (shape === 1) return `${pick(random, TREE_CALLS)}(${below()})`;
+  if (shape === 2) return `(${below()} > ${below()})`;
+  if (shape === 3) return `IF(${below()} > 0, ${below()}, ${below()})`;
+  const operator = pick(random, OPERATORS);
+  return operator === "^" ? `(${below()})^${pick(random, [2, 3, -1, 0.5])}` : `(${below()} ${operator} ${below()})`;
+}
+
+const GRID = 40;
+// Past this the quadrature of a near-singular f is no check on F.
+const LARGEST_SAMPLE = 1e6;
+
+/** f finite and moderate on a grid over [a, b], so INTEGRATE's value is a fair check. */
+function finiteAcross(body: string, a: number, b: number): boolean {
+  return Array.from({ length: GRID + 1 }, (_, k) => valueAt(body, a + ((b - a) * k) / GRID)).every(
+    (value) => typeof value === "number" && Math.abs(value) < LARGEST_SAMPLE,
+  );
+}

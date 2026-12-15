@@ -1,10 +1,10 @@
 /**
  * TAYLOR's rule for each supported function on truncated Taylor series. #NUM! where the function is not
  * analytic at x0 (ABS or SIGN of 0, LN of 0, a fractional power of 0, an inverse function at the edge of
- * its domain, a pole). Pure.
+ * its domain, a pole), and where the function itself is #NUM! there (a circular function of 2^27 or more). Pure.
  */
 
-import { NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import {
   addSeries,
   constantSeries,
@@ -23,6 +23,7 @@ import {
   type Series,
   tanhSeries,
 } from "./taylor-series-math";
+import { arcCosine, arcSine, inverseHyperbolicCosine, inverseHyperbolicTangent, isCircularArgument } from "./trigonometry-math";
 
 export type Outcome = Series | SpreadsheetError;
 export const isSeries = (outcome: Outcome): outcome is Series => Array.isArray(outcome);
@@ -38,11 +39,13 @@ type SeriesRule = (args: Series[], walk: Walk) => Outcome;
 const one = (walk: Walk): Series => constantSeries(1, walk.length);
 const square = (a: Series): Series => multiplySeries(a, a);
 
-/** An inverse function from its derivative a′·g(a): the integral of that series from f(a_0). */
-function inverse(start: (a0: number) => number, derivativeFactor: (a: Series, walk: Walk) => Series | null): SeriesRule {
+/** An inverse function from its derivative a′·g(a): the integral of that series from f(a_0), f being the worksheet
+ *  function itself, so TAYLOR answers its error wherever the function does. */
+function inverse(start: (a0: number) => number | SpreadsheetError, derivativeFactor: (a: Series, walk: Walk) => Series | null): SeriesRule {
   return ([a], walk) => {
     if (a === undefined) return VALUE_ERROR;
     const value = start(a[0] ?? 0);
+    if (isSpreadsheetErrorValue(value)) return value;
     const factor = derivativeFactor(a, walk);
     if (!Number.isFinite(value) || factor === null) return NUM_ERROR;
     return integratedSeries(value, multiplySeries(derivedSeries(a), factor));
@@ -55,12 +58,17 @@ const reciprocalRoot =
   (a: Series, walk: Walk): Series | null =>
     powerSeries(radicand(a, walk), -1 / 2);
 
+/** The series with its start set to the worksheet function's own value (TAN's Math.tan, not sin/cos), so a function
+ *  applied to it decides its domain on the same number the worksheet does. */
+const startingAt = (series: Series | null, value: number): Series | null => (series === null ? null : [value, ...series.slice(1)]);
+
 const trigonometric =
-  (pick: (sine: Series, cosine: Series) => Series | null, hyperbolic = false): SeriesRule =>
+  (pick: (sine: Series, cosine: Series, start: number) => Series | null, hyperbolic = false): SeriesRule =>
   ([a]) => {
     if (a === undefined) return VALUE_ERROR;
+    if (!hyperbolic && !isCircularArgument(a[0] ?? 0)) return NUM_ERROR;
     const { sine, cosine } = sineCosine(a, hyperbolic);
-    return orNum(pick(sine, cosine));
+    return orNum(pick(sine, cosine, a[0] ?? 0));
   };
 
 /** The sign of a series' start, or null at 0 where ABS and SIGN are not analytic. */
@@ -75,18 +83,18 @@ export const SERIES_RULES: Readonly<Record<string, SeriesRule>> = {
   POWER: ([base, exponent]) => (base === undefined || exponent === undefined ? VALUE_ERROR : power(base, exponent)),
   SIN: trigonometric((sine) => sine),
   COS: trigonometric((_sine, cosine) => cosine),
-  TAN: trigonometric((sine, cosine) => divideSeries(sine, cosine)),
-  COT: trigonometric((sine, cosine) => divideSeries(cosine, sine)),
+  TAN: trigonometric((sine, cosine, start) => startingAt(divideSeries(sine, cosine), Math.tan(start))),
+  COT: trigonometric((sine, cosine, start) => startingAt(divideSeries(cosine, sine), 1 / Math.tan(start))),
   SEC: trigonometric((_sine, cosine) => divideSeries(constantSeries(1, cosine.length), cosine)),
   CSC: trigonometric((sine) => divideSeries(constantSeries(1, sine.length), sine)),
   SINH: trigonometric((sine) => sine, true),
   COSH: trigonometric((_sine, cosine) => cosine, true),
   TANH: ([a]) => (a === undefined ? VALUE_ERROR : tanhSeries(a)),
   ASIN: inverse(
-    Math.asin,
+    arcSine,
     reciprocalRoot((a, walk) => subtractSeries(one(walk), square(a))),
   ),
-  ACOS: inverse(Math.acos, (a, walk) => {
+  ACOS: inverse(arcCosine, (a, walk) => {
     const root = reciprocalRoot((b, w) => subtractSeries(one(w), square(b)))(a, walk);
     return root === null ? null : negateSeries(root);
   }),
@@ -96,10 +104,10 @@ export const SERIES_RULES: Readonly<Record<string, SeriesRule>> = {
     reciprocalRoot((a, walk) => addSeries(square(a), one(walk))),
   ),
   ACOSH: inverse(
-    Math.acosh,
+    inverseHyperbolicCosine,
     reciprocalRoot((a, walk) => subtractSeries(square(a), one(walk))),
   ),
-  ATANH: inverse(Math.atanh, (a, walk) => divideSeries(one(walk), subtractSeries(one(walk), square(a)))),
+  ATANH: inverse(inverseHyperbolicTangent, (a, walk) => divideSeries(one(walk), subtractSeries(one(walk), square(a)))),
   ABS: ([a]) => {
     const sign = a === undefined ? null : startSign(a);
     return a === undefined || sign === null ? NUM_ERROR : scaleSeries(a, sign);

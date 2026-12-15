@@ -14,7 +14,7 @@ import { allRead, type Read } from "./table-args";
 
 /** A coefficient cell: a number, 0 when blank, its own error, else #VALUE!. */
 function coefficientCell(cell: CellValue): Read<number> {
-  if (cell === "" || isBlankElement(cell)) return 0;
+  if (isBlankElement(cell)) return 0;
   return isSpreadsheetErrorValue(cell) || typeof cell === "number" ? cell : VALUE_ERROR;
 }
 
@@ -26,12 +26,17 @@ export function lineArg(table: CellArray): Read<number[]> {
   return isLine(table) ? allRead(table.flat().map(coefficientCell)) : VALUE_ERROR;
 }
 
+/** A matrix's coefficients, every row `width` wide; another width is #VALUE!. */
+export function matrixArg(matrix: CellArray, width: number): Read<number[][]> {
+  if (matrix.some((row) => row.length !== width)) return VALUE_ERROR;
+  return allRead(matrix.map((row) => allRead(row.map(coefficientCell))));
+}
+
 /** A matrix of `width` columns and its right side, one value per row; both absent is no rows, one alone #VALUE!. */
 export function rowsArg(matrix: CellArray | undefined, rhs: CellArray | undefined, width: number): Read<LinearRows> {
   if (matrix === undefined && rhs === undefined) return { coefficients: [], rhs: [] };
   if (matrix === undefined || rhs === undefined) return VALUE_ERROR;
-  if (matrix.some((row) => row.length !== width)) return VALUE_ERROR;
-  const coefficients = allRead(matrix.map((row) => allRead(row.map(coefficientCell))));
+  const coefficients = matrixArg(matrix, width);
   if (isSpreadsheetErrorValue(coefficients)) return coefficients;
   const sides = lineArg(rhs);
   if (isSpreadsheetErrorValue(sides)) return sides;

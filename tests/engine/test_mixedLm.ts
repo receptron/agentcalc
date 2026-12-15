@@ -286,12 +286,20 @@ describe("the pure pieces", () => {
   });
 });
 
-const SEED = Number(process.env["MIXEDLM_SEED"] ?? Date.now() % 1_000_000);
+const SEED = Number(process.env["MIXEDLM_SEED"] ?? "20261215");
 const TRIALS = 12;
+// y is drawn at a size from 10^-3 to 10^3, so fitMixed's division by max|y| goes both ways.
+const SIZE_DECADES = 3;
 const gauss = (random: Random): number => Math.sqrt(-2 * Math.log(1 - random())) * Math.cos(2 * Math.PI * random());
 
-/** A random-intercept design: groups of a few rows, one x, a group effect. */
+/** A random-intercept design: groups of a few rows, one x, a group effect, y at a random size. */
 function randomDesign(random: Random, reml: boolean): MixedDesign {
+  const size = 10 ** (SIZE_DECADES * (2 * random() - 1));
+  const design = unitDesign(random, reml);
+  return { ...design, ys: design.ys.map((y) => y * size) };
+}
+
+function unitDesign(random: Random, reml: boolean): MixedDesign {
   const groups = 3 + Math.floor(random() * 5);
   const sizes = Array.from({ length: groups }, () => 2 + Math.floor(random() * 5));
   const effects = sizes.map(() => gauss(random) * (0.2 + random()));
@@ -315,9 +323,11 @@ describe(`generated properties (MIXEDLM_SEED=${SEED})`, () => {
       assert.ok("psi" in fit, `fit (seed ${SEED})`);
       const variance = fit.psi[0]?.[0] ?? 0;
       if (variance > BOUNDARY) near(fit.curvature.gradient[0] ?? 0, 0, 1e-6, `gradient (seed ${SEED})`);
+      // fit.profile is the likelihood of y / max|y|, which differs from y's by a constant: compare on y's.
+      const best = profileAt(design, fit.psi)?.value ?? Number.NaN;
       [0, 0.5, 0.9, 1.1, 2].forEach((share) => {
         const other = profileAt(design, [[variance * share + (share === 0 ? 0 : 1e-3)]]);
-        assert.ok((other?.value ?? Number.NEGATIVE_INFINITY) <= fit.profile.value + ROUNDING, `share ${share} (seed ${SEED})`);
+        assert.ok((other?.value ?? Number.NEGATIVE_INFINITY) <= best + ROUNDING * Math.max(1, Math.abs(best)), `share ${share} (seed ${SEED})`);
       });
     });
   });
