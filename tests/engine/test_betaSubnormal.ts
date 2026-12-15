@@ -185,7 +185,7 @@ describe("lowerTailFromFront", () => {
       [3.7, 4],
       [1000.2, 1000],
     ].forEach(([units, expected]) => {
-      const logX = Math.log(units * Number.MIN_VALUE) / a;
+      const logX = (Math.log(units) + Math.log(Number.MIN_VALUE)) / a;
       assert.equal(regularizedBetaFromLogs(logX, 0, a, 1), expected * Number.MIN_VALUE, `${units} smallest doubles`);
     });
     // x^a is 0.5005 smallest doubles: a front formed on the subnormals' grid would round it to 0.

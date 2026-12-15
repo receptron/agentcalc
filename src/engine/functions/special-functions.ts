@@ -151,7 +151,7 @@ function betaPowerSeries(y: number, logY: number, logOneMinusY: number, p: numbe
 }
 
 /** scale · I_x(a, b) from ln x and ln(1 − x). Taking logs lets a caller pass an x, or a 1 − x, too small
- *  for a double (t above 1e154 in the t distribution) without the front factor collapsing to 0. The scale, at most 1
+ *  for a double (t above 1e154 in the t distribution) without the front factor collapsing to 0. The scale, above 0 and at most 1
  *  (the vanishing tests do not allow for a larger one), is applied before the continued fraction's lower answer is
  *  rounded, so a caller's ½ for a t tail does not round it twice; the other routes multiply their rounded answer. */
 export function regularizedBetaFromLogs(logX: number, logComplement: number, a: number, b: number, scale = 1): number {

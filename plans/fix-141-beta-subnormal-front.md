@@ -35,7 +35,7 @@ a front lifted by it was still discarded.
   normal, and only the second rounds. The answer is capped at the scale on both paths, since a tiny a magnifies ln
   front's own rounding past 1.
 
-`regularizedBetaFromLogs(logX, logComplement, a, b, scale = 1)` returns scale · I, for a scale up to 1 (the
+`regularizedBetaFromLogs(logX, logComplement, a, b, scale = 1)` returns scale · I, for a scale above 0 and up to 1 (the
 vanishing tests do not allow for a larger one, and no caller passes one). On the continued fraction's lower path the
 scale is applied before the single final rounding; the other routes (tiny shape, near the mean, the series, the upper
 side) multiply their rounded answer, which is the caller's old `scale * beta` bit for bit and can still round a
