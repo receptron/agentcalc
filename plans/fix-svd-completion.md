@@ -27,7 +27,7 @@ thousand rows took minutes, and tens of thousands exhaust the heap.
   this change.
 - Cost of one completion, for m rows, b vectors before it and k coordinates projected: time in proportion to
   m·b·(k + b), and extra memory in proportion to m beside the basis. For a fixed column count, k is a handful except on
-  ties: when every coordinate ties (an all-zero column, or a basis whose rows all weigh the same), and when the basis is
+  ties: when every coordinate ties (an empty basis, as for an all-zero matrix, or a basis whose rows all weigh the same), and when the basis is
   not trusted, k is every row, so time grows with m² rather than m³ and memory stays linear. On a square matrix the
   basis itself grows with m, so a full tie there stays cubic for one completion. An empty basis (an all-zero matrix)
   ties every coordinate too. Rows whose weights differ by less than the band (a long, slowly varying column) keep
