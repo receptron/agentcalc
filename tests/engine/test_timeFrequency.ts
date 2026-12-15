@@ -387,6 +387,13 @@ describe("SPECTROGRAM modes at numpy's edges", () => {
       assert.deepEqual(["complex", "magnitude", "angle"].map(atBinOne), ["-2.5E-301i", 2.5e-301, -Math.PI / 2], String(large));
     });
   });
+  it("works a series near overflow scaled down, so partial sums that would overflow cancel exactly", () => {
+    const column = [[1e308], [-1e308], [1e308], [-1e308]];
+    const angles = spilledBeside('=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","angle")', column)
+      .slice(1)
+      .map((row) => row[1]);
+    assert.deepEqual(angles, [0, 0, 0]);
+  });
   it("unwraps keeping the first phase as given, a −0 included, as numpy does", () => {
     assert.ok(Object.is(unwrapped([-0])[0], -0));
     assert.deepEqual(unwrapped([-0, 4]), [-0, 4 - 2 * Math.PI]);
