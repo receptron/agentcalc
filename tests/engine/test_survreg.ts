@@ -32,6 +32,8 @@ const AGREEMENT: Record<Distribution, Agreement> = {
 };
 // Rounding in a normal tail, the engine's against erfc's.
 const TAIL_ROUNDING = 1e-12;
+// A move in a parameter that must lower the likelihood at a maximum, yet stay above its rounding.
+const NUDGE = 1e-6;
 // A spread of 1e-12 is known to a part in 1e4 of itself once the durations round to doubles.
 const RATIO_LOG_SIGMA = 1e-4;
 // Below this a p is subnormal and keeps only an absolute precision.
@@ -404,6 +406,57 @@ describe("the line taken out of the log times", () => {
   });
 });
 
+/** The log-normal log-likelihood at (β, β₀, log σ), one covariate. */
+function logNormalLikelihood(
+  durations: readonly number[],
+  events: readonly number[],
+  xs: readonly number[],
+  [slope = 0, intercept = 0, logSigma = 0]: readonly number[],
+): number {
+  const sigma = Math.exp(logSigma);
+  return durations.reduce((sum, duration, i) => {
+    const z = (Math.log(duration) - slope * (xs[i] ?? 0) - intercept) / sigma;
+    const share = events[i] ? -(z * z) / 2 - Math.log(Math.sqrt(2 * Math.PI) * sigma * duration) : Math.log(erfc(z / Math.SQRT2) / 2);
+    return sum + share;
+  }, 0);
+}
+
+describe("Newton settling where the start is far from the answer", () => {
+  it("fits four events beside a censored subject far below, as the events alone", () => {
+    const table = spilledBeside(`=SURVREG({1;4;4;16;1}, {1;1;1;1;0}, {0;0;1;1;1e12}, "lognormal")`, ALONE);
+    near(numberAt(table, 1, 1), Math.log(4), SAME_MAXIMUM, "slope");
+    near(numberAt(table, 2, 1), Math.LN2, SAME_MAXIMUM, "intercept");
+    near(numberAt(table, 3, 1), Math.log(Math.LN2), SAME_MAXIMUM, "log(sigma)");
+    const STEP = 1.000000000001;
+    const tight = spilledBeside(`=SURVREG({1;${STEP};1;${STEP};0.1}, {1;1;1;1;0}, {0;0;1;1;0}, "lognormal")`, ALONE);
+    near(numberAt(tight, 3, 1), Math.log(Math.log(STEP) / 2), RATIO_LOG_SIGMA, "tight log(sigma)");
+  });
+
+  it("settles at a stationary point beside a censored subject far above", () => {
+    const [durations, events, xs] = [
+      [1, 1.000001, 1, 1.000001, 10],
+      [1, 1, 1, 1, 0],
+      [0, 0, 1, 1, 0],
+    ];
+    const table = spilledBeside(`=SURVREG({${durations.join(";")}}, {${events.join(";")}}, {${xs.join(";")}}, "lognormal")`, ALONE);
+    const fitted = [1, 2, 3].map((row) => numberAt(table, row, 1));
+    const best = logNormalLikelihood(durations, events, xs, fitted);
+    near(numberAt(table, 4, 1), best, SAME_MAXIMUM, "log-likelihood");
+    fitted.forEach((_, j) =>
+      [-1, 1].forEach((sign) => {
+        const moved = fitted.map((value, h) => (h === j ? value + sign * NUDGE : value));
+        assert.ok(logNormalLikelihood(durations, events, xs, moved) < best, `parameter ${j} nudged ${sign}`);
+      }),
+    );
+  });
+
+  it("refuses durations on an exact line in one of two covariates", () => {
+    DISTRIBUTIONS.forEach((distribution) =>
+      assert.equal(formulaValue(`=SURVREG({1;2;4;8}, {1;1;1;1}, {0,0;1,6;2,13;3,18}, "${distribution}")`), "#NUM!", distribution),
+    );
+  });
+});
+
 describe("covariates near the largest number", () => {
   it("scales covariates of mixed sign whose deviations overflow, and slope errors near the largest number", () => {
     const medians = spilledColumnBeside(`=SURVREG({2;1;2;4}, {1;1;1;1}, {-1.5e308;1.5e308;1.5e308;1.5e308}, "lognormal", "predict")`, ALONE);
@@ -530,10 +583,11 @@ describe(`generated cohorts (seed ${baseSeed}; rerun with SURVREG_SEED=${baseSee
       const [base, shifted] = [run(0, "summary"), run(shift, "summary")];
       const label = `${distribution} shift ${shift}`;
       near(numberAt(shifted, 1, 1), numberAt(base, 1, 1), SAME_MAXIMUM, `${label} slope`);
-      near(numberAt(shifted, 2, 1), numberAt(base, 2, 1) - shift * numberAt(base, 1, 1), SAME_MAXIMUM * Math.abs(shift), `${label} intercept`);
+      const interceptGap = numberAt(shifted, 2, 1) - (numberAt(base, 2, 1) - shift * numberAt(base, 1, 1));
+      assert.ok(Math.abs(interceptGap) <= SAME_MAXIMUM * Math.max(1, Math.abs(shift)), `${label} intercept: off by ${interceptGap}`);
       near(numberAt(shifted, 4, 1), numberAt(base, 4, 1), SAME_MAXIMUM, `${label} log-likelihood`);
       const [before, after] = [run(0, "predict"), run(shift, "predict")];
-      before.forEach((_, r) => near(numberAt(after, r, 0), numberAt(before, r, 0), SAME_MAXIMUM * Math.abs(shift), `${label} median ${r}`));
+      before.forEach((_, r) => near(numberAt(after, r, 0), numberAt(before, r, 0), SAME_MAXIMUM, `${label} median ${r}`));
     });
   });
 });

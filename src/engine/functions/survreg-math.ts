@@ -9,7 +9,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { maximise, zeroCurvature, type Curvature } from "./newton-math";
+import { maximise, zeroCurvature, type Curvature, type Maximum } from "./newton-math";
 import type { Matrix } from "./matrix-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
 import {
@@ -18,6 +18,7 @@ import {
   originalErrors,
   covariateStandardOf,
   relativeLogs,
+  residualsOf,
   residualStandardOf,
   standardised,
   lineOf,
@@ -130,7 +131,7 @@ function scaledSubjects(subjects: readonly AftSubject[]): Read<{ scaled: ScaledS
   const line = logTimeLine(columns, logs, events);
   if (isSpreadsheetErrorValue(line)) return line;
   const { slopes: trend, level } = line;
-  const residuals = logs.map((y, i) => y - level - trend.reduce((sum, slope, j) => sum + slope * (columns[j]?.[i] ?? 0), 0));
+  const residuals = residualsOf(columns, logs, line);
   const residual = residualStandardOf(residuals, events, logs);
   if (isSpreadsheetErrorValue(residual)) return residual;
   const time = { centre: reference + level + residual.centre, spread: residual.spread };
@@ -148,6 +149,23 @@ function dataLogLikelihood(scaledValue: number, subjects: readonly AftSubject[],
   return scaledValue - events.length * Math.log(timeSpread) - events.reduce((sum, subject) => sum + Math.log(subject.duration), 0);
 }
 
+// Newton's tolerance is absolute, so it is only relative where c is near 1: a fit settling with c outside this
+// factor of 1 is refitted with the log times rescaled by c, at most REFITS times.
+const SETTLED_SCALE = 2;
+const REFITS = 3;
+
+/** The maximum, refitted on log times rescaled by the fitted c until c settles near 1, with the product of the
+ *  rescalings (the time spread is divided by it). */
+function settledMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[], start: number[], refits: number): Read<{ maximum: Maximum; factor: number }> {
+  const maximum = maximise({ at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0 }, start);
+  if (isSpreadsheetErrorValue(maximum)) return maximum;
+  const c = maximum.theta.at(-1) ?? 1;
+  if (refits === 0 || Math.abs(Math.log(c)) <= Math.log(SETTLED_SCALE)) return { maximum, factor: 1 };
+  const rescaled = scaled.map((subject) => ({ ...subject, y: subject.y * c }));
+  const refit = settledMaximum(law, rescaled, [...maximum.theta.slice(0, -1), 1], refits - 1);
+  return isSpreadsheetErrorValue(refit) ? refit : { maximum: refit.maximum, factor: refit.factor * c };
+}
+
 /** The maximum likelihood fit; #NUM! with fewer subjects than regression coefficients, when Newton does not settle
  *  (a law's scale running to 0 or infinity, separated data) or the covariates are not identified. */
 export function fitAft(subjects: readonly AftSubject[], distribution: Distribution): Read<AftFit> {
@@ -155,9 +173,10 @@ export function fitAft(subjects: readonly AftSubject[], distribution: Distributi
   if ((subjects[0]?.x.length ?? 0) + 1 > subjects.length) return NUM_ERROR;
   const prepared = scaledSubjects(subjects);
   if (isSpreadsheetErrorValue(prepared)) return prepared;
-  const { scaled, scale } = prepared;
-  const maximum = maximise({ at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0 }, startOf(scaled));
-  if (isSpreadsheetErrorValue(maximum)) return maximum;
+  const settledFit = settledMaximum(law, prepared.scaled, startOf(prepared.scaled), REFITS);
+  if (isSpreadsheetErrorValue(settledFit)) return settledFit;
+  const { maximum, factor } = settledFit;
+  const scale = { ...prepared.scale, time: { ...prepared.scale.time, spread: prepared.scale.time.spread / factor } };
   const c = maximum.theta.at(-1) ?? 0;
   const phi = maximum.theta.map((value, j) => (j === maximum.theta.length - 1 ? -Math.log(c) : value / c));
   const fit: ScaledFit = { ...scale, phi, covariance: sandwich(jacobian(maximum.theta), maximum.covariance) };

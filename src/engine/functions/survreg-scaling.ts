@@ -115,7 +115,7 @@ export interface Line {
 
 /** The least-squares line of y on the columns and a constant, over the rows kept; #NUM! where they are collinear.
  *  The constant is fitted rather than assumed away, as a centred column need not sum to 0 once rounded. */
-export function lineOf(columns: readonly (readonly number[])[], y: readonly number[], kept: readonly boolean[]): Line | SpreadsheetError {
+function leastSquares(columns: readonly (readonly number[])[], y: readonly number[], kept: readonly boolean[]): Line | SpreadsheetError {
   const rows = y.map((_, i) => i).filter((i) => kept[i]);
   const design = [...columns, y.map(() => 1)].map((column) => rows.map((i) => column[i] ?? 0));
   const gram = design.map((left) => design.map((right) => left.reduce((sum, value, r) => sum + value * (right[r] ?? 0), 0)));
@@ -125,6 +125,21 @@ export function lineOf(columns: readonly (readonly number[])[], y: readonly numb
   const coefficients = covariance.map((row) => row.reduce((sum, value, h) => sum + value * (moments[h] ?? 0), 0));
   return { slopes: coefficients.slice(0, columns.length), level: coefficients[columns.length] ?? 0 };
 }
+
+/** y less the line at each row. */
+export const residualsOf = (columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] =>
+  y.map((value, i) => value - level - slopes.reduce((sum, slope, j) => sum + slope * (columns[j]?.[i] ?? 0), 0));
+
+/** The least-squares line, refined once by fitting its own residuals: the normal equations leave rounding of the
+ *  order of the Gram matrix's condition, which the second fit, on residuals near 0, takes out. */
+export function lineOf(columns: readonly (readonly number[])[], y: readonly number[], kept: readonly boolean[]): Line | SpreadsheetError {
+  const first = leastSquares(columns, y, kept);
+  if (isSpreadsheetErrorValue(first)) return first;
+  const correction = leastSquares(columns, residualsOf(columns, y, first), kept);
+  if (isSpreadsheetErrorValue(correction)) return correction;
+  return { slopes: first.slopes.map((slope, j) => slope + (correction.slopes[j] ?? 0)), level: first.level + correction.level };
+}
+
 /** A column's centre in its spreads, formed as a ratio first so that neither product overflows. */
 const centreOverSpread = ({ centre, spread }: Standard): number => centre / spread;
 
