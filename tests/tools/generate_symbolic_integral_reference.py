@@ -86,6 +86,14 @@ CASES = [
     ("x^2*ASINH(2*x)", x**2 * sp.asinh(2 * x), [(-1, 2)]),
     ("ASINH(x - 1)", sp.asinh(x - 1), [(0, 3)]),
     ("5*LN(x) - ATAN(x)/2", 5 * sp.log(x) - sp.atan(x) / 2, [(1, 2)]),
+    ("EXP(x)*SIN(x)", sp.exp(x) * sp.sin(x), [(-1, 2)]),
+    ("EXP(x)*COS(x)", sp.exp(x) * sp.cos(x), [(0, 3)]),
+    ("COS(3*x)*EXP(2*x)", sp.cos(3 * x) * sp.exp(2 * x), [(-1, 1)]),
+    ("EXP(-x/2)*SIN(4*x + 1)", sp.exp(-x / 2) * sp.sin(4 * x + 1), [(0, 5)]),
+    ("3*EXP(1 - x)*SIN(x/2 + 1)", 3 * sp.exp(1 - x) * sp.sin(x / 2 + 1), [(-2, 2)]),
+    ("SIN(2 - 3*x)*EXP(0.5*x)", sp.sin(2 - 3 * x) * sp.exp(x / 2), [(-1, 3)]),
+    ("EXP(2*x - 1)*COS(x/3)/4", sp.exp(2 * x - 1) * sp.cos(x / 3) / 4, [(0, 1)]),
+    ("x^2 + EXP(x)*SIN(2*x)", x**2 + sp.exp(x) * sp.sin(2 * x), [(-1, 1)]),
 ]
 
 
