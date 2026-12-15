@@ -283,22 +283,18 @@ describe("calling a workbook's functions", () => {
   // Reading what a function returned or threw must not run its code outside the deadline. The clock
   // ticks once per read, and QuickJS reads it once per fixed run of instructions, so the time a call
   // takes on this clock is the work it did, the same on any machine.
-  it("does not serialize a returned object, nor read what a function threw", () => {
+  it("does not serialize a returned object, and stops a thrown object's getter at the call's deadline", () => {
     const quick = onTickingClock(() => calculate([[{ v: "=THROWS()" }]]));
     const long = onTickingClock(() => calculate([[{ v: "=LONG.THROW()" }]]));
     assert.deepEqual([cellAt(quick.result, 0, 0), cellAt(long.result, 0, 0)], ["#VALUE!", "#VALUE!"]);
-    // The thrown object's getter never runs: the call costs what one that throws at once does.
-    assert.equal(long.elapsed_ms, quick.elapsed_ms);
-    // A call that does not finish is stopped at its deadline, and costs exactly that more.
-    const spin = onTickingClock(() => calculate([[{ v: "=SPIN()" }]]));
-    assert.equal(cellAt(spin.result, 0, 0), "#NUM!");
-    assert.equal(spin.elapsed_ms - quick.elapsed_ms, CALL_DEADLINE_MS);
+    // The getter runs, and costs the call exactly its deadline more than a call that throws at once.
+    assert.equal(long.elapsed_ms - quick.elapsed_ms, CALL_DEADLINE_MS);
     const { result, elapsed_ms } = onTickingClock(() => calculate([[{ v: "=TO.JSON()" }, { v: "=SLOW.GETTER()" }, { v: "=SLOW.THROW()" }]]));
     assert.deepEqual(
       [0, 1, 2].map((col) => cellAt(result, 0, col)),
       ["#VALUE!", "#VALUE!", "#VALUE!"],
     );
-    // None of the three runs code past returning or throwing: together they cost what three quick calls do.
+    // Only SLOW.THROW's getter runs, and only to its call's deadline: the other two cost what a quick call does.
     assert.ok(elapsed_ms - long.elapsed_ms <= 2 * quick.elapsed_ms, `${elapsed_ms} ms on the ticking clock`);
   });
 
@@ -412,17 +408,32 @@ describe("the functions are the workbook's alone", () => {
   });
 
   it('tells a time-out from a function\'s own error that says "interrupted"', async () => {
-    const functions = [spec("SAYS.INTERRUPTED", [], "throw new Error('interrupted');"), spec("SPIN", [], "while (true) {}")];
+    const functions = [
+      spec("SAYS.INTERRUPTED", [], "throw new Error('interrupted');"),
+      spec("SPIN", [], "while (true) {}"),
+      // The executor's stop is caught by the Promise, and the function goes on to throw its own error.
+      spec("LATE.THROW", [], "new Promise(() => { while (true) {} }); throw new Error('ordinary');"),
+    ];
     const set = await loadCustomFunctions([{ functions }]);
-    const sheet = { name: "Data", functions, data: [[{ v: "=SAYS.INTERRUPTED()" }, { v: "=SPIN()" }]] };
+    const sheet = { name: "Data", functions, data: [[{ v: "=SAYS.INTERRUPTED()" }, { v: "=SPIN()" }, { v: "=LATE.THROW()" }]] };
     const out = calculateWith(set, () => new SpreadsheetEngine().calculate(sheet, [sheet])).data;
-    assert.deepEqual([cellAt(out, 0, 0), cellAt(out, 0, 1)], ["#VALUE!", "#NUM!"]);
+    assert.deepEqual(
+      [0, 1, 2].map((col) => cellAt(out, 0, col)),
+      ["#VALUE!", "#NUM!", "#VALUE!"],
+    );
     set.dispose();
   });
 
-  it('reports what a body threw while loading, even when it says "interrupted"', async () => {
-    const set = await loadCustomFunctions([{ functions: [spec("SAYS", [], "}); throw new Error('interrupted'); (function () {")] }]);
-    assert.deepEqual(set.problems, [{ name: "SAYS", reason: "does not compile: interrupted" }]);
+  it('reports what a body threw while loading, even "interrupted" or after a stop it went past', async () => {
+    const functions = [
+      spec("SAYS", [], "}); throw new Error('interrupted'); (function () {"),
+      spec("LATE", [], "}); new Promise(() => { while (true) {} }); throw new Error('ordinary'); (function () {"),
+    ];
+    const set = await loadCustomFunctions([{ functions }]);
+    assert.deepEqual(set.problems, [
+      { name: "SAYS", reason: "does not compile: interrupted" },
+      { name: "LATE", reason: "does not compile: ordinary" },
+    ]);
     set.dispose();
   });
 

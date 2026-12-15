@@ -143,7 +143,8 @@ function buildSet(module: QuickJSWASMModule, usable: Map<string, CustomFunctionS
     const compiled = underInterrupt(runtime, afterSteps(LOAD_STEP_LIMIT), (interrupted) => {
       const result = vm.evalCode(functionSource(spec));
       if (!result.error) return { fn: result.value };
-      return { error: loadFailure(vm, result.error, interrupted()) };
+      const message = messageOf(vm, result.error);
+      return { error: isTimeOut(message, interrupted()) ? NEVER_FINISHES : loadError(message) };
     });
     if ("error" in compiled) {
       problems.push({ name: spec.name, reason: `does not compile: ${compiled.error}` });
@@ -205,25 +206,20 @@ function callInVm({ vm, runtime, caller, fn }: CompiledCall, json: string, calcu
     const argsHandle = vm.newString(json);
     const result = vm.callFunction(caller, vm.undefined, fn, argsHandle);
     argsHandle.dispose();
-    // What was thrown is not read: its message cannot tell a time-out from a function's own throw, and reading it can run code.
-    if (result.error) {
-      result.error.dispose();
-      return interrupted() ? NUM_ERROR : VALUE_ERROR;
-    }
+    if (result.error) return isTimeOut(messageOf(vm, result.error), interrupted()) ? NUM_ERROR : VALUE_ERROR;
     const encoded = vm.typeof(result.value) === "string" ? vm.getString(result.value) : null;
     result.value.dispose();
     return encoded === null ? VALUE_ERROR : decodedResult(encoded);
   });
 }
 
+// What QuickJS's interrupt throws.
+const INTERRUPTED = "interrupted";
 const NEVER_FINISHES = "it runs code that does not finish while loading";
 
-/** Why a body did not load: stopped, or what it threw. */
-function loadFailure(vm: QuickJSContext, error: QuickJSHandle, interrupted: boolean): string {
-  if (!interrupted) return loadError(messageOf(vm, error));
-  error.dispose();
-  return NEVER_FINISHES;
-}
+/** Whether a run that threw `message` was stopped by its interrupt: a function may throw that message itself, and a
+ *  stop inside a Promise's executor is caught there and the run goes on, so neither fact alone tells. */
+const isTimeOut = (message: string, interrupted: boolean): boolean => interrupted && message === INTERRUPTED;
 
 /** Why a body that was not stopped did not load, as the problem reports it. */
 const loadError = (message: string): string => {
