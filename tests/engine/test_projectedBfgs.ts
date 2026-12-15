@@ -70,6 +70,10 @@ const WIDE_CENTRE_OFFSET = 5.5;
 const WIDE_FLOOR = 3e9;
 const SCIPY_WIDE_STEP = 4;
 const SCIPY_WIDE_VALUE = 3000000001.125;
+// (x − 2⁵⁴ − 2.0625)² in [2⁵⁴, 2⁵⁴ + 8]: scipy 1.18.1 calls f at these offsets and ends abnormally at 2⁵⁴ + 4.
+const REPEAT_CENTRE_OFFSET = 2.0625;
+const REPEAT_ROOM = 8;
+const SCIPY_REPEAT_CALLS = [0, 4, 0, 4, 0, 4];
 // The gradient at 0 is 2⁵²⁰, whose square, and its product with d = 2⁵²⁰, overflow.
 const STEEP_WEIGHT = 2 ** 519;
 // Steep enough that every step from 1 down to 2⁻¹⁹ projects onto the opposite bound, as far from 0 as the start.
@@ -178,6 +182,19 @@ describe("projected BFGS's whole step and its start", () => {
     };
     const answer = projectedBfgs(rounded, [start], { lower: [-Infinity], upper: [Infinity] });
     assert.deepEqual(answer, { x: [start + SCIPY_WIDE_STEP], value: SCIPY_WIDE_VALUE, settled: true });
+  });
+
+  it("reuses the last point evaluated when a trial rounds onto it, calling f where scipy's L-BFGS-B calls it", () => {
+    // Interpolating back from start + 4 proposes start + 2.0625, which rounds to start + 4 again.
+    const calls: number[] = [];
+    const repeated = (x: number[]): ValueAndGradient => {
+      calls.push((x[0] ?? 0) - FAR_START);
+      const offset = (x[0] ?? 0) - FAR_START - REPEAT_CENTRE_OFFSET;
+      return { value: offset ** 2, gradient: [2 * offset] };
+    };
+    const answer = projectedBfgs(repeated, [FAR_START], { lower: [FAR_START], upper: [FAR_START + REPEAT_ROOM] });
+    assert.deepEqual(calls, SCIPY_REPEAT_CALLS);
+    assert.deepEqual(answer, { x: [FAR_START + SCIPY_FAR_STEP], value: (SCIPY_FAR_STEP - REPEAT_CENTRE_OFFSET) ** 2, settled: false });
   });
 
   it("clamps the start into the box, and counts a slope pushing out of a bound it sits at as no slope", () => {
