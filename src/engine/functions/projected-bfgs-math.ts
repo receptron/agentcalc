@@ -73,8 +73,9 @@ function direction(inverse: number[][], point: Point, box: Box): BoxedLine | nul
 // L-BFGS-B's dcsrch settings: ftol and gtol (the sufficient-decrease and curvature shares) and xtol.
 const LINE_SEARCH = { ftol: 1e-3, gtol: 0.9, xtol: 0.1, stpmin: 0 };
 
-/** The trial at `step` along d, clamped against rounding past a bound; null where it does not move. */
-function trialAt(search: Search, line: Line, step: number): Point | null {
+/** The trial at `step` along d, clamped against rounding past a bound. One that rounds back to the start is still
+ *  handed to dcsrch, so it can extrapolate past it as L-BFGS-B does, with the start's value as scipy's cache gives it. */
+function trialAt(search: Search, line: Line, step: number): Point {
   const x =
     step === line.wholeStep
       ? line.endpoint
@@ -82,14 +83,13 @@ function trialAt(search: Search, line: Line, step: number): Point | null {
           line.point.x.map((value, i) => value + step * (line.d[i] ?? 0)),
           search.box,
         );
-  return x.every((value, i) => value === line.point.x[i]) ? null : evaluate(search, x);
+  return x.every((value, i) => value === line.point.x[i]) ? line.point : evaluate(search, x);
 }
 
 /** dcsrch's trials from `state`, at most `left` more; the point it stops at, or null if it does not stop. */
 function searchFrom(search: Search, line: Line, state: DcsrchState, left: number): Point | null {
   if (left === 0 || search.evaluations >= MAX_EVALUATIONS) return null;
   const tried = trialAt(search, line, state.step);
-  if (tried === null) return null;
   const outcome = dcsrchNext(state, { value: tried.value, slope: dot(tried.gradient, line.d) }, line.limits);
   if (outcome.done) return Number.isFinite(tried.value) ? tried : null;
   return searchFrom(search, line, outcome.state, left - 1);
