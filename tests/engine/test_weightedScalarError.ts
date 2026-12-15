@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 import { valueBelow } from "./formulaAnswers.ts";
 
 const ROWS = [
-  [1, 2],
-  [3, 4],
-  [5, 6],
+  [1, 2, "=1/0"],
+  [3, 4, ""],
+  [5, 6, ""],
 ];
 
 const FAILING_CALLS: readonly (readonly [string, string])[] = [
@@ -40,6 +40,21 @@ describe("a weighted statistic's argument that answers one error", () => {
       answers(`=META.ANALYSIS(A1:A3,B1:B3,"dl",${call})`, error);
     });
     answers('=META.ANALYSIS(A1:A3,B1:B3,"dl",NA())', "#N/A");
+  });
+
+  it("answers an error cell in the values before the weights' failure, and a missing sheet before both", () => {
+    ["AVERAGE.WEIGHTED", "MEDIAN.WEIGHTED", "STDEV.WEIGHTED"].forEach((name) => {
+      answers(`=${name}(C1:C1,SEQUENCE(NA()))`, "#DIV/0!");
+      answers(`=${name}(SEQUENCE(NA()),Missing!B1:B3)`, "#REF!");
+      answers(`=${name}(NA(),Missing!B1)`, "#REF!");
+    });
+  });
+
+  it("keeps a reference's one error cell for the shape check, where a call's one error answers", () => {
+    answers("=AVERAGE.WEIGHTED(C1:C1,B1:B3)", "#VALUE!");
+    answers('=META.ANALYSIS(A1:A3,B1:B3,"dl",C1:C1)', "#VALUE!");
+    answers("=AVERAGE.WEIGHTED(MAKEARRAY(1,1,LAMBDA(r,c,NA())),B1:B3)", "#N/A");
+    answers('=META.ANALYSIS(A1:A3,B1:B3,"dl",MAKEARRAY(1,1,LAMBDA(r,c,NA())))', "#N/A");
   });
 
   it("keeps the shape check for a table that is not one error", () => {

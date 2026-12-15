@@ -12,13 +12,19 @@ Reproduced on main: `=AVERAGE.WEIGHTED(SEQUENCE(NA()),B1:B2)` and `=META.ANALYSI
 
 ## Fix
 
-- `soleError(table)` (table-args.ts) returns the table's only cell when it is an error.
+- `soleErrorOf(table)` (soleError.ts, already used by the stacking functions) returns the table's only cell when it
+  is an error.
 - `weightedTable` returns it for a call. A reference still reads its cells: a one-cell range holding an error goes to
   the shape check and then the first-error rule, as before.
 - META.ANALYSIS reads labels through `cellGridOrError`: `cellGrid`, except that an argument other than a reference that
   answers one error answers that error.
 
-So the first error is the answer, as it already is for CORREL, COVARIANCE.S and FORECAST.LINEAR.
+- `pairsAt` keeps the first error first: when the weights fail, an error cell already in the values answers before
+  them, as META.ANALYSIS does for its variances. When the values fail, a missing sheet named by the weights is
+  still the whole formula's `#REF!`, as it is when the values read fine.
+
+So the first error is the answer, as it already is for CORREL, COVARIANCE.S and FORECAST.LINEAR. A value written
+directly that fails (`NA()`) beside a missing sheet now answers `#REF!` too, where it answered its own error.
 
 ## Scope
 
