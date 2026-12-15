@@ -84,9 +84,24 @@ export function studentDensity(t: number, df: number): number {
 export function studentUpperTail(t: number, df: number): number {
   if (t === 0) return 0.5;
   if (df >= LARGE_DF) return largeDfUpperTail(t, df);
-  const { logX, logComplement } = logsOfRatioShare(Math.log(df) - 2 * Math.log(Math.abs(t)));
-  const half = 0.5 * regularizedBetaFromLogs(logX, logComplement, df / 2, 0.5);
+  const half = studentTailBeta(t, df, HALF_TAIL);
   return t >= 0 ? half : 1 - half;
+}
+
+const HALF_TAIL = 0.5;
+
+/** scale · I_x(ν/2, ½), x = ν / (ν + t²): P(|T| > |t|) at a scale of 1, one tail at ½, the scale applied before a
+ *  subnormal tail is rounded. */
+function studentTailBeta(t: number, df: number, scale: number): number {
+  const { logX, logComplement } = logsOfRatioShare(Math.log(df) - 2 * Math.log(Math.abs(t)));
+  return regularizedBetaFromLogs(logX, logComplement, df / 2, HALF_TAIL, scale);
+}
+
+/** P(|T| > t) for t ≥ 0, taken whole rather than as twice the one tail, which would round a subnormal tail twice. */
+export function studentTwoTail(t: number, df: number): number {
+  if (t === 0) return 1;
+  if (df >= LARGE_DF) return 2 * largeDfUpperTail(t, df);
+  return studentTailBeta(t, df, 1);
 }
 
 /** P(T > t) for a large ν by Abramowitz & Stegun 26.7.8: the normal tail at

@@ -151,31 +151,32 @@ function betaPowerSeries(y: number, logY: number, logOneMinusY: number, p: numbe
   return (Math.exp(p * logY + q * logOneMinusY - logBeta(p, q)) / p) * state.sum;
 }
 
-/** I_x(a, b) from ln x and ln(1 − x). Taking logs lets a caller pass an x, or a 1 − x, too small
- *  for a double (t above 1e154 in the t distribution) without the front factor collapsing to 0. */
-export function regularizedBetaFromLogs(logX: number, logComplement: number, a: number, b: number): number {
+/** scale · I_x(a, b) from ln x and ln(1 − x). Taking logs lets a caller pass an x, or a 1 − x, too small
+ *  for a double (t above 1e154 in the t distribution) without the front factor collapsing to 0. The scale is applied
+ *  before a subnormal answer is rounded, so a caller's factor (½ for a t tail) does not round it a second time. */
+export function regularizedBetaFromLogs(logX: number, logComplement: number, a: number, b: number, scale = 1): number {
   if (logX === -Infinity) return 0;
-  if (logComplement === -Infinity) return 1;
+  if (logComplement === -Infinity) return scale;
   const x = Math.exp(logX);
   const complement = Math.exp(logComplement);
   // 1 − (the series) cancels as the answer shrinks; the reach bounds the digits it can lose.
   const bySeries = Math.max(a, b) >= SERIES_SHAPE && complement * (a + b) <= SERIES_REACH;
   const belowTurn = x < turningPoint(a, b);
   const tail = tinyShapeTail(complement, logComplement, a, b, bySeries || !belowTurn);
-  if (tail !== null) return tail;
+  if (tail !== null) return scale * tail;
   const nearMean = betaNearItsMean(x, complement, a, b);
-  if (nearMean !== null) return nearMean;
-  if (bySeries) return 1 - betaPowerSeries(complement, logComplement, logX, b, a);
+  if (nearMean !== null) return scale * nearMean;
+  if (bySeries) return scale * (1 - betaPowerSeries(complement, logComplement, logX, b, a));
   const logFront = a * logX + b * logComplement - logBeta(a, b);
   const lift = belowTurn ? lowerAnswerLift(logComplement, a, b) + ROUND_UP_ROOM : 0;
-  if (frontVanishes(logFront + lift, a * logX, b * logComplement, a, b) || stirlingFrontVanishes(logFront, x, complement, a, b)) return belowTurn ? 0 : 1;
+  if (frontVanishes(logFront + lift, a * logX, b * logComplement, a, b) || stirlingFrontVanishes(logFront, x, complement, a, b)) return belowTurn ? 0 : scale;
   if (belowTurn) {
-    const lower = lowerTailFromFront(logFront, betaContinuedFraction(x, a, b), a);
+    const lower = lowerTailFromFront(logFront, betaContinuedFraction(x, a, b), a, scale);
     // The fraction's bound can be vast for shapes near the largest number, whose fraction then overflows; a front
     // that vanished by the test without the lift then keeps that answer.
     return Number.isNaN(lower) && frontVanishes(logFront, a * logX, b * logComplement, a, b) ? 0 : lower;
   }
-  return 1 - (Math.exp(logFront) * betaContinuedFraction(complement, b, a)) / b;
+  return scale * (1 - (Math.exp(logFront) * betaContinuedFraction(complement, b, a)) / b);
 }
 
 const stirlingDifference = (p: number, q: number): number => stirlingCorrection(p) + stirlingCorrection(q) - stirlingCorrection(p + q);

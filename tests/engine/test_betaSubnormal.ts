@@ -12,6 +12,7 @@ import { closeTo } from "./closeness.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { evenTerm, oddTerm } from "../../src/engine/functions/beta-fraction-terms-math.ts";
+import { studentTwoTail, studentUpperTail } from "../../src/engine/functions/distribution-math.ts";
 import { LOG_HALF_SMALLEST, lowerAnswerLift, lowerFrontLift, lowerTailFromFront } from "../../src/engine/functions/beta-lower-front-math.ts";
 import { logBeta, regularizedBetaFromLogs } from "../../src/engine/functions/special-functions.ts";
 
@@ -19,6 +20,7 @@ import { logBeta, regularizedBetaFromLogs } from "../../src/engine/functions/spe
 const RELATIVE_TOLERANCE = 1e-12;
 const HALF = 0.5;
 const TRIALS = 400;
+const SMALLEST_NORMAL = 2 ** -1022;
 
 interface SubnormalCase {
   logX: number;
@@ -69,6 +71,13 @@ describe("regularizedBetaFromLogs at the bottom of the doubles", () => {
   it("lifts a subnormal front by a tiny first shape into a normal answer", () => {
     // I_x(a, b) → b/(a + b) as both shapes go to 0.
     closeTo(Number(formulaValue("=BETA.DIST(0.25,5E-324,5E-324,TRUE)")), HALF, 1e-12, "a = b = the smallest double");
+    closeTo(Number(formulaValue("=BETA.DIST(0.25,1.5E-323,1.5E-323,TRUE)")), HALF, 1e-12, "a = b = 3 smallest doubles");
+  });
+
+  it("never answers above 1 when a tiny first shape magnifies ln front's rounding", () => {
+    // I_x(a, 1) = x^a, just below 1 for a tiny a.
+    assert.equal(formulaValue("=BETA.DIST(0.25,2E-323,1,TRUE)"), 1);
+    assert.equal(formulaValue("=BETA.DIST(0.25,2E-323,1,TRUE)>1"), false);
   });
 
   it("still answers 0 far below the doubles and 1 on the upper side", () => {
@@ -128,6 +137,38 @@ describe("evenTerm and oddTerm", () => {
   it("pass NaN through", () => {
     assert.ok(Number.isNaN(evenTerm(1, Number.NaN, 1, 1)));
     assert.ok(Number.isNaN(oddTerm(1, Number.NaN, 1, 1)));
+  });
+});
+
+describe("a caller's scale, applied before a subnormal answer is rounded", () => {
+  it("rounds the t tails once", () => {
+    // P(T > t) → 3/t⁴ at ν = 4: 0.658 smallest doubles one-tailed, 1.317 two-tailed, so the smallest double for both.
+    assert.deepEqual(valuesOf(["=T.DIST.RT(9.8E80,4)", "=T.DIST.2T(9.8E80,4)"]), [Number.MIN_VALUE, Number.MIN_VALUE]);
+  });
+
+  it("is the same as scaling afterwards wherever the answer is a normal double", () => {
+    [
+      [Math.log(0.3), Math.log1p(-0.3), 2, 0.5],
+      [Math.log(0.9), Math.log1p(-0.9), 2, 0.5],
+      [-700, -Math.exp(-700), HALF, 0.5],
+      // The tiny-second-shape expansion, Temme's expansion near the mean, and the power series in 1 − x.
+      [Math.log(0.99), Math.log(0.01), 2, 1e-10],
+      [Math.log(0.5), Math.log(0.5), 1e6, 1e6],
+      [Math.log1p(-1e-6), Math.log(1e-6), 3, 1e5],
+    ].forEach(([logX, logComplement, a, b]) => {
+      assert.equal(regularizedBetaFromLogs(logX, logComplement, a, b, HALF), HALF * regularizedBetaFromLogs(logX, logComplement, a, b));
+    });
+    assert.equal(regularizedBetaFromLogs(0, Number.NEGATIVE_INFINITY, 2, 3, HALF), HALF);
+    assert.equal(regularizedBetaFromLogs(-1e-300, Math.log(1e-300), 3, HALF, HALF), HALF);
+    // Far above the mean with large shapes, where the upper side's front vanishes.
+    [1e6, 1e300].forEach((shape) => assert.equal(regularizedBetaFromLogs(Math.log(0.9), Math.log(0.1), shape, shape, HALF), HALF));
+    assert.equal(regularizedBetaFromLogs(Number.NEGATIVE_INFINITY, 0, 2, 3, HALF), 0);
+  });
+
+  it("keeps a scaled subnormal answer that scaling afterwards would round to 0", () => {
+    const logX = Math.log(4) - 2 * Math.log(9.8e80);
+    assert.equal(HALF * regularizedBetaFromLogs(logX, 0, 2, 0.5), 0);
+    assert.equal(regularizedBetaFromLogs(logX, 0, 2, 0.5, HALF), Number.MIN_VALUE);
   });
 });
 
@@ -199,6 +240,25 @@ describe(`generated shapes (seed ${baseSeed}; rerun with BETA_SUBNORMAL_SEED=${b
       const logComplement = Math.log1p(-Math.exp(logX));
       const label = `seed ${baseSeed}: b = ${b}, ln x = ${logX}`;
       closeTo(regularizedBetaFromLogs(logX, logComplement, 1, b), -Math.expm1(b * logComplement), 1e-12, label);
+    });
+  });
+
+  it("scaled by ½, agree with half the series' leading term", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const { a, b, target } = drawCase(random);
+      const logX = logXFor(target, a, b);
+      const leading = Math.exp(a * logX - Math.log(a) - logBeta(a, b) - Math.log(Number.MIN_VALUE));
+      assertSubnormal(regularizedBetaFromLogs(logX, 0, a, b, HALF), HALF * leading, `seed ${baseSeed}: a = ${a}, b = ${b}, target ${target}`);
+    });
+  });
+
+  it("give a two-tailed t equal to twice the one tail wherever that tail is a normal double", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const t = 10 ** (-2 + 200 * random());
+      const df = 10 ** (-1 + 5 * random());
+      const oneTail = studentUpperTail(t, df);
+      if (oneTail < SMALLEST_NORMAL) return;
+      assert.equal(studentTwoTail(t, df), 2 * oneTail, `seed ${baseSeed}: t = ${t}, df = ${df}`);
     });
   });
 

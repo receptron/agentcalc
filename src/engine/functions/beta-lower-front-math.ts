@@ -32,11 +32,13 @@ export const lowerAnswerLift = (logComplement: number, a: number, b: number): nu
 const scaleBitsOf = (logFront: number): number =>
   logFront >= LOG_SMALLEST_NORMAL ? 0 : Math.min(MAX_SCALE_BITS, Math.ceil((LOG_SMALLEST_NORMAL - logFront) / Math.LN2));
 
-/** front · fraction / a from ln front. A front below the normal doubles is formed 2^k larger and scaled back only
- *  after the division, so the answer is rounded once at its own size instead of after the front's own rounding. */
-export function lowerTailFromFront(logFront: number, fraction: number, a: number): number {
+/** scale · front · fraction / a from ln front. A front below the normal doubles is formed 2^k larger and scaled back
+ *  only after the division and the caller's scale, so the answer is rounded once at its own size instead of after
+ *  the front's own rounding or after a subnormal answer is scaled. */
+export function lowerTailFromFront(logFront: number, fraction: number, a: number, scale = 1): number {
   const bits = scaleBitsOf(logFront);
-  if (bits === 0) return (Math.exp(logFront) * fraction) / a;
+  if (bits === 0) return scale * ((Math.exp(logFront) * fraction) / a);
   const scaledFront = Math.exp(logFront + bits * LN2_HIGH) * Math.exp(bits * LN2_LOW);
-  return ((scaledFront * fraction) / a) * 2 ** -bits;
+  // Divided by a tiny a, ln front's own rounding can carry the answer past 1, which a probability cannot reach.
+  return Math.min(scale, ((scaledFront * fraction) / a) * scale * 2 ** -bits);
 }
