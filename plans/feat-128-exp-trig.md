@@ -6,15 +6,21 @@ stays open for the rest.
 
 ## Contract
 
-For linear u = a·x + b and v = c·x + d with exact coefficients, and with (a, c) ≠ (0, 0):
+For linear u = a·x + b and v = c·x + d with exact coefficients, a ≠ 0 and c ≠ 0:
 
 | Body            | Text                                           |
 | --------------- | ---------------------------------------------- |
 | `EXP(u)*SIN(v)` | `EXP(u)*(a/(a²+c²)*SIN(v) - c/(a²+c²)*COS(v))` |
 | `EXP(u)*COS(v)` | `EXP(u)*(c/(a²+c²)*SIN(v) + a/(a²+c²)*COS(v))` |
 
-- The two factors may come in either order. A factor free of x goes in front, as in the core table: `3*SIN(x)*EXP(x)`
-  is three times the text for `EXP(x)*SIN(x)`.
+- The two factors may come in either order.
+- **Factors free of x.** They go in front, multiplied together in the body's order, as in the core table:
+  `3*SIN(x)*EXP(x)` is three times the text for `EXP(x)*SIN(x)`.
+  - `y*EXP(x)*y*SIN(x)` is written `y*y*(…)`, as the core table writes `y*x*y*EXP(x)`. So `y*y` can overflow
+    where the body's interleaved product does not. This is the core table's documented order, not changed here.
+- **Zero slope.** A zero slope, as in `EXP(0*x + 1)*SIN(x)`, is `#N/A`, just as `EXP(0*x + 1)` and `x*EXP(0*x + 1)` are
+  in the core table. The linear-call reader takes only u of degree 1. The pure coefficient function still accepts a
+  single zero slope, and declines only (0, 0).
 - **Calls kept as written.** `EXP(u)` and `SIN(v)` or `COS(v)` are the body's own nodes, so the text has a value
   wherever the body does. The only step the text adds is multiplying EXP(u) by a sum of bounded terms.
 - **Exact coefficients.** a, c, a² + c² and both written coefficients must keep every numerator and denominator below

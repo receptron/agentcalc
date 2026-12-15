@@ -155,9 +155,17 @@ describe("INTEG.TEXT's exponential-times-sine rule", () => {
     // a² + c² is a coefficient worked on the way, so it keeps below 10^15 too.
     assert.equal(integralOf("EXP(100000000*x)*SIN(100000000*x)"), "#N/A");
     // The rule takes exactly the two factors: a polynomial, a third call or another kind of growth is a later family.
-    ["x*EXP(x)*SIN(x)", "EXP(x)*SIN(x)*COS(x)", "EXP(x)*EXP(x)*SIN(x)", "2^x*SIN(x)", "SINH(x)*SIN(x)", "EXP(x)*SIN(x^2)", "EXP(x + SIGN(x))*COS(x)"].forEach(
-      (body) => assert.equal(integralOf(body), "#N/A", body),
-    );
+    [
+      "x*EXP(x)*SIN(x)",
+      "EXP(x)*SIN(x)*COS(x)",
+      "EXP(x)*EXP(x)*SIN(x)",
+      "2^x*SIN(x)",
+      "SINH(x)*SIN(x)",
+      "EXP(x)*SIN(x^2)",
+      "EXP(x + SIGN(x))*COS(x)",
+      "EXP(0*x + 1)*SIN(x)",
+      "EXP(x)*COS(0*x + 1)",
+    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
 });
 
