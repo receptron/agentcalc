@@ -146,13 +146,36 @@ describe("INTEG.TEXT's logarithm and inverse-function rule", () => {
   });
 });
 
+describe("INTEG.TEXT's exponential-times-sine rule", () => {
+  it("integrates EXP of a linear u times SIN or COS of a linear v, in either order, keeping both calls' arguments", () => {
+    assert.equal(integralOf("EXP(x)*SIN(x)"), "EXP(x)*(1/2*SIN(x) - 1/2*COS(x))");
+    assert.equal(integralOf("COS(3*x)*EXP(2*x)"), "EXP(2*x)*(3/13*SIN(3*x) + 2/13*COS(3*x))");
+    assert.equal(integralOf("EXP(0.5*x)*COS(x)"), "EXP(0.5*x)*(4/5*SIN(x) + 2/5*COS(x))");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*EXP(-x)*SIN(x)))"), "y*(EXP(-x)*(-(1/2*SIN(x)) - 1/2*COS(x)))");
+    // a² + c² is a coefficient worked on the way, so it keeps below 10^15 too.
+    assert.equal(integralOf("EXP(100000000*x)*SIN(100000000*x)"), "#N/A");
+    // The rule takes exactly the two factors: a polynomial, a third call or another kind of growth is a later family.
+    [
+      "x*EXP(x)*SIN(x)",
+      "EXP(x)*SIN(x)*COS(x)",
+      "EXP(x)*EXP(x)*SIN(x)",
+      "2^x*SIN(x)",
+      "SINH(x)*SIN(x)",
+      "EXP(x)*SIN(x^2)",
+      "EXP(x + SIGN(x))*COS(x)",
+      "EXP(0*x + 1)*SIN(x)",
+      "EXP(x)*COS(0*x + 1)",
+    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+});
+
 describe("the bodies outside INTEG.TEXT's rules", () => {
   it("answer #N/A, including a step or a comparison that would make a straight-line rule wrong", () => {
     [
       "EXP(x^2)",
       "SIN(x)^2",
       "SIN(x)*COS(x)",
-      "EXP(x)*SIN(x)",
+      "x*EXP(x)*SIN(x)",
       "1/(x^3 + 2)",
       "ABS(x)",
       "SIGN(x)",
@@ -266,6 +289,8 @@ const ENTIRE_SHAPES: readonly ((random: Random) => string)[] = [
   (random) => `${polynomial(random)}*${pick(random, FUNCTIONS)}(${linear(random)}/2)`,
   (random) => `${pick(random, FUNCTIONS)}(${linear(random)})*${polynomial(random)}`,
   (random) => `${pick(random, [2, 3, 0.5])}^${linear(random)}`,
+  (random) => `EXP(${linear(random)}/2)*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})*EXP(${linear(random)}/2)`,
 ];
 
 // A logarithm or inverse function whose u stays inside its domain for every point in [−4, 4].

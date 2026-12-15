@@ -160,7 +160,7 @@ functionRegistry.register({
   maxArgs: 2,
   category: "Mathematical",
   description:
-    "Writes an antiderivative of a LAMBDA's body as formula text, by parameter (the first when left out), without the constant of integration: polynomials, linearity, powers of a linear term (x^-1 as LN(ABS(x))), c^x, EXP, SIN, COS, SINH, COSH and SQRT of a linear term, a polynomial times EXP, SIN, COS, SINH or COSH by parts, LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS and ASINH of a linear term alone or times a polynomial by parts, and ratios of polynomials through partial fractions; #N/A where those rules do not apply, #VALUE! for a body DERIV.TEXT cannot read (not an Excel function)",
+    "Writes an antiderivative of a LAMBDA's body as formula text, by parameter (the first when left out), without the constant of integration: polynomials, linearity, powers of a linear term (x^-1 as LN(ABS(x))), c^x, EXP, SIN, COS, SINH, COSH and SQRT of a linear term, a polynomial times EXP, SIN, COS, SINH or COSH by parts, LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS and ASINH of a linear term alone or times a polynomial by parts, EXP times SIN or COS of linear terms, and ratios of polynomials through partial fractions; #N/A where those rules do not apply, #VALUE! for a body DERIV.TEXT cannot read (not an Excel function)",
   examples: ["INTEG.TEXT(LAMBDA(x, x*EXP(2*x)))", "INTEG.TEXT(LAMBDA(x, 1/(x^2+1)))", 'INTEG.TEXT(LAMBDA(x, y, y*x^2), "x")'],
 });
 

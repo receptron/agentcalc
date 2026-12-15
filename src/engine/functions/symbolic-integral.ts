@@ -12,12 +12,14 @@
  * - a polynomial times EXP, SIN, COS, SINH or COSH of a linear u, by parts repeated:
  *   ∫p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, Gⱼ the j-th antiderivative of g;
  * - LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS and ASINH of a linear u, alone or times a polynomial, by parts
- *   (symbolic-integral-inverse.ts).
+ *   (symbolic-integral-inverse.ts);
+ * - EXP(u) times SIN(v) or COS(v) for linear u and v, by parts twice (exp-trig-integral-math.ts).
  * Every number written is exact: u, n and p are read as exact fractions (the ratio reader), every coefficient
  * is worked in BigInt and written only while it fits 10^15, so neither rounding nor a hidden step (SIGN, a
  * comparison, IF) can pass for a straight line. The constant of integration is left out, as sympy leaves it. Pure.
  */
 
+import { expTrigCoefficients, type TrigName } from "./exp-trig-integral-math";
 import { integratedPolynomial } from "./inverse-integral-math";
 import { partialFractions, type PartialFraction } from "./partial-fraction-math";
 import type { Fraction } from "./rational-math";
@@ -401,12 +403,39 @@ const factorsOf = (node: Expr): Expr[] => (node.kind === "arithmetic" && node.op
 const productOf = (algebra: ExactWriter, factors: Expr[]): Expr | null =>
   factors.reduce<Expr | null>((product, factor) => (product === null ? factor : algebra.multiply(product, factor)), null);
 
-/** ∫ of a product of factors in x: as a ratio of polynomials, else one factor g(u) and the rest an exact polynomial. */
+const callName = (node: Expr): string | null => (node.kind === "call" ? node.name.toUpperCase() : null);
+
+const isTrigName = (name: string | null): name is TrigName => name === "SIN" || name === "COS";
+
+/** ∫EXP(u)·SIN(v) or ∫EXP(u)·COS(v), the two factors in either order, as EXP(u)·(s·SIN(v) + k·COS(v)); else null. */
+function expTrigProduct(context: Context, varying: Expr[]): Expr | null {
+  const [first, second] = varying;
+  if (varying.length !== 2 || first === undefined || second === undefined) return null;
+  const [exponential, trig] = callName(first) === "EXP" ? [first, second] : [second, first];
+  const name = callName(trig);
+  const growth = linearCall(context, exponential);
+  const wave = linearCall(context, trig);
+  if (callName(exponential) !== "EXP" || !isTrigName(name) || growth === null || wave === null) return null;
+  const parts = expTrigCoefficients(growth.slope, wave.slope, name);
+  const { algebra } = context;
+  const sine = parts === null || written(parts.norm) === null ? null : fractionExpr(algebra, parts.sine);
+  const cosine = parts === null ? null : fractionExpr(algebra, parts.cosine);
+  if (sine === null || cosine === null) return null;
+  const waves = algebra.add(algebra.multiply(sine, algebra.call("SIN", wave.u)), algebra.multiply(cosine, algebra.call("COS", wave.u)));
+  return algebra.multiply(algebra.call("EXP", growth.u), waves);
+}
+
+/**
+ * ∫ of a product of factors in x: as a ratio of polynomials, EXP times SIN or COS, else one factor g(u) and the rest
+ * an exact polynomial.
+ */
 function varyingProduct(context: Context, integrate: Integrate, varying: Expr[]): Expr | null {
   const whole = productOf(context.algebra, varying);
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.read(whole);
   if (ratio !== null) return rationalIntegral(context, ratio);
+  const pair = expTrigProduct(context, varying);
+  if (pair !== null) return pair;
   const rules = varying.map((factor) => partsRuleOf(context, factor));
   const index = rules.findIndex((rule) => rule !== null);
   const rule = rules[index];
