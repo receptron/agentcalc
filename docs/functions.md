@@ -185,7 +185,7 @@ An error can be written in a formula as it is shown, in any case: `=IF(A1="",#N/
 
 ### Engineering
 
-`BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`, `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `BITAND`, `BITLSHIFT`, `BITOR`, `BITRSHIFT`, `BITXOR`, `BUTTER`, `CHEBY1`, `COHERENCE`, `CONVERT`, `CORRELATE`, `CSD`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `DECIMATE`, `DELTA`, `DETREND`, `DWT`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `FFT`, `FFTFREQ`, `FILTFILT`, `FIRWIN`, `GESTEP`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `HILBERT`, `IDWT`, `IFFT`, `LFILTER`, `MEDFILT`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`, `PERIODOGRAM`, `RESAMPLE.POLY`, `RFFT`, `RFFTFREQ`, `SPECTROGRAM`, `WAVEDEC`, `WAVEREC`, `WELCH`, `WINDOW`
+`BESSELI`, `BESSELJ`, `BESSELK`, `BESSELY`, `BIN2DEC`, `BIN2HEX`, `BIN2OCT`, `BITAND`, `BITLSHIFT`, `BITOR`, `BITRSHIFT`, `BITXOR`, `BUTTER`, `CHEBY1`, `COHERENCE`, `CONVERT`, `CORRELATE`, `CSD`, `CWT`, `DEC2BIN`, `DEC2HEX`, `DEC2OCT`, `DECIMATE`, `DELTA`, `DETREND`, `DWT`, `ERF`, `ERF.PRECISE`, `ERFC`, `ERFC.PRECISE`, `FFT`, `FFTFREQ`, `FILTFILT`, `FIRWIN`, `GESTEP`, `HEX2BIN`, `HEX2DEC`, `HEX2OCT`, `HILBERT`, `IDWT`, `IFFT`, `LFILTER`, `MEDFILT`, `OCT2BIN`, `OCT2DEC`, `OCT2HEX`, `PERIODOGRAM`, `RESAMPLE.POLY`, `RFFT`, `RFFTFREQ`, `SPECTROGRAM`, `WAVEDEC`, `WAVEREC`, `WELCH`, `WINDOW`
 
 The base conversions follow Excel's fixed widths: 10 characters of binary (10 bits), octal (30 bits) or hexadecimal (40 bits), a negative number in two's complement.
 
@@ -195,7 +195,7 @@ The Bessel functions take an integer order (a fraction is truncated) and answer 
 
 IMLOG (a complex number's logarithm in a given positive base), IMTANH and IMCOTH come from Google Sheets.
 
-A complex number is text, as in Excel: "3+4i", "3-4j", "4i", "i", "-2.5". Each part is read as VALUE reads text (so "3 + 4i", "3%+4i" and "3+-4i" are read too) and written as General writes a number, and the answer keeps the inputs' suffix (i or j; mixing them is `#VALUE!`, `#NUM!` in IMSUB and IMDIV). IMSUM and IMPRODUCT take ranges and arrays, a blank cell as 0, but not a union.
+A complex number is text, as in Excel: "3+4i", "3-4j", "4i", "i", "-2.5". Each part is read as VALUE reads text (so "3 + 4i", "3%+4i" and "3+-4i" are read too) and written as General writes a number, and the answer keeps the inputs' suffix (i or j; mixing them is `#VALUE!`, `#NUM!` in IMSUB and IMDIV). IMSUM and IMPRODUCT take ranges and arrays, a blank cell as 0, but not a union. The text an IM function writes reads back as each part at its 15 digits, with two limits that are Excel's and apply to the part at 15 digits: one below the smallest normal number reads back as 0 (`=COMPLEX(1,0-EXP(-720))` is "1-0i", and the smallest normal number itself is written 2.2250738585072E-308, just below it), and a part that reaches 1E+308 at 15 digits is written but not read back, since VALUE reads no number past 9.99999999999999E+307.
 
 ### Database
 
@@ -638,7 +638,7 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
 
 ## Time-frequency analysis
 
-`SPECTROGRAM(x, [fs], [nperseg], [noverlap], [window], [detrend], [scaling])`, `DWT(x, wavelet)`, `IDWT(cA, cD, wavelet)`, `WAVEDEC(x, wavelet, [level])` and `WAVEREC(coeffs, wavelet)` are not Excel functions. They compute what `scipy.signal.spectrogram` (mode `"psd"`) and PyWavelets' `dwt`, `idwt`, `wavedec` and `waverec` (mode `"symmetric"`) compute. Series are read as the time series functions read them. `=SPECTROGRAM(B2:B8193, 1000, 256)`, `=WAVEDEC(B2:B1025, "db4", 3)`, `=WAVEREC(D2:G520, "db4")`.
+`SPECTROGRAM(x, [fs], [nperseg], [noverlap], [window], [detrend], [scaling], [mode])`, `DWT(x, wavelet)`, `IDWT(cA, cD, wavelet)`, `WAVEDEC(x, wavelet, [level])` and `WAVEREC(coeffs, wavelet)` are not Excel functions. They compute what `scipy.signal.spectrogram` and PyWavelets' `dwt`, `idwt`, `wavedec` and `waverec` (mode `"symmetric"`) compute. Series are read as the time series functions read them. `=SPECTROGRAM(B2:B8193, 1000, 256)`, `=WAVEDEC(B2:B1025, "db4", 3)`, `=WAVEREC(D2:G520, "db4")`.
 
 - `SPECTROGRAM` cuts, detrends, windows and scales its segments as WELCH does, with two different defaults:
   - the window is scipy's periodic Tukey window with α 0.25;
@@ -648,9 +648,18 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
   - the corner cell is blank;
   - the first row holds each segment's centre time, (start + nperseg/2)/fs;
   - the first column holds the frequencies k·fs/nperseg for k from 0 to ⌊nperseg/2⌋ (the Nyquist frequency when nperseg is even);
-  - the body holds the power of each bin (row) in each segment (column).
+  - the body holds each bin's (row) value in each segment (column), as mode says.
 
   Its other arguments are read and refused as WELCH reads and refuses them.
+
+- mode is one of:
+  - `"psd"` (the default): the power of each bin;
+  - `"complex"`: the segment's transform as complex text, scaled by the square root of the psd's scale and not doubled;
+  - `"magnitude"`: that complex value's modulus;
+  - `"angle"`: its angle, from −π to π;
+  - `"phase"`: the angle unwrapped down each segment's frequencies, as `numpy.unwrap`.
+
+  Unlike FFT, these modes keep a part of the transform too small to tell from its rounding, as scipy does, since the angle depends on it. The 0 Hz and Nyquist bins have no imaginary part, as numpy's `rfft` gives none. Where a bin lies on the negative real axis, its angle is π or −π by the sign of an imaginary part that is 0 or rounding. That sign comes from how the transform is computed, so the angle there, and "phase" after it, can differ from scipy's by a whole turn. More generally, where a part of a bin is no larger than the rounding of the sums (residue, or a value near the smallest double), that part is decided by rounding, and so is the angle it moves: the angle can differ from scipy's, and "phase" after it by a whole turn where that moves a jump across π. So is a part of a bin near the smallest double: it is the exact transform rounded once, which can differ from scipy's by one smallest double (`[0, m, 0, m, 0, 0, 0, 0]` with m the smallest double gives −m·i at bin 1, the exact −√2·m·i rounded, where scipy gives −2m·i), and every mode scales that difference. Two more answers are decided by a single rounding: where the angle of the next bin jumps by exactly π, or so nearly π that the rounding of the sums decides which side of π the jump falls, "phase" can unwrap it either way and differ from scipy's by a whole turn; and a bin within about one unit in the last place of the largest number can overflow to `#NUM!` where scipy's differently rounded sums stay finite. Wherever scipy gives a finite answer, these modes give the same to rounding, except for those angles, those parts and bins, and the complex text, which is written as COMPLEX writes it. Where scipy's sums overflow to NaN or infinity, the answer is either `#NUM!` or the exact transform's value: a bin whose sums overflow is worked again with the series divided by a power of two, and the answer is `#NUM!` if that bin is past the largest number there too. Scaling by the square root of the scale can overflow a part too. scipy then answers a value with an infinite or NaN part, and its angle is NaN or the angle of that infinity (such as −π/2), decided by where its sums overflow. "angle" and "phase" instead take the angle of the bin before scaling, the exact one, which a positive scale leaves the same. Any other mode is `#VALUE!`.
 
 - A wavelet is one of these names, in any case:
   - `"haar"`;
@@ -658,7 +667,7 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
   - `"sym2"` … `"sym10"`;
   - `"coif1"` … `"coif5"`.
 
-  Any other name, or a left-out wavelet, is `#VALUE!`.
+  Any other name, or an empty wavelet argument (`=DWT(x,)`), is `#VALUE!`; leaving the argument out is too few arguments (`#ERROR!`).
 
 - The series is extended at each end by mirroring it, with the end sample repeated (pywt's `"symmetric"` mode).
 - `DWT` spills one level of the transform: the approximation and detail coefficients, side by side. Each column holds ⌊(n + F − 1)/2⌋ values, where F is the filter length.
@@ -672,6 +681,12 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
 - `WAVEREC` reads those columns back, dropping the blanks below each one, and spills the series as a column.
   - Text that reads as a number counts as that number. A blank above a number, or other text, is `#VALUE!`; an error cell answers that error.
   - Lengths that do not pair are `#N/A`. As in pywt, an approximation one longer than its detail is trimmed first.
+- `CWT(x, scales, wavelet, [sampling_period])` is the continuous wavelet transform as PyWavelets' `cwt` computes it by convolution. It is not an Excel function.
+  - wavelet is `"morl"` (Morlet) or `"mexh"` (Mexican hat), in any case. Any other name, or an empty wavelet argument (`=CWT(x,scales,)`), is `#VALUE!`; leaving the argument out is too few arguments (`#ERROR!`).
+  - Each wavelet is sampled as pywt samples it, on 2¹² points over [−8, 8], and integrated by a running sum. Each scale reads that integral at its own step, and the coefficients are −√scale times the differences of the series convolved with it, the middle n kept.
+  - It spills one row per scale. The first cell is the scale's frequency: the wavelet's central frequency (13/16 for Morlet, 1/4 for the Mexican hat, as pywt finds them) over scale·sampling_period, which is 1 by default. A coefficient per point follows. A row series gives the same rows.
+  - A scale that is not above 0 is `#NUM!`, and so is a sampling period of 0, which makes pywt's frequencies infinite. A negative sampling period gives negative frequencies, as pywt gives them. A scale too small for the wavelet's grid is `#NUM!`, as pywt refuses it ("Selected scale too small"), and so are rows wider than a sheet, and convolutions of more than 100,000,000 products, counted exactly as `np.convolve` takes them, a bound the engine sets so one formula cannot hang the sheet.
+  - Within those bounds, wherever pywt gives a finite answer, CWT gives the same to rounding. Where pywt's sums overflow to NaN or infinity, the answer is `#NUM!` or the exact transform's value. Each sum is taken in np.convolve's order, the longer of the series and the kernel walked forward, and taken again divided down where only that order overflows. numpy adds a longer sum in blocks, so where the terms of a sum cancel to below their own rounding, what is left is decided by that rounding and can differ from pywt's.
 - A shared rule: an answer wider than 16,384 columns or larger than 1,048,576 cells is `#NUM!`, and so is a value past the largest number.
 
 ## Symbolic derivative, antiderivative and Taylor coefficients
