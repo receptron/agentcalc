@@ -516,7 +516,10 @@ describe("cases the review once found", () => {
 
   it("stops at a start that is already the minimum, with a hundred coordinates, within the budget", () => {
     const answer = spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),SEQUENCE(1,100,0,0),,,,SEQUENCE(1,100,1,0),1)");
-    assert.deepEqual(answer.slice(0, 101), Array.from({ length: 101 }, () => 0));
+    assert.deepEqual(
+      answer.slice(0, 101),
+      Array.from({ length: 101 }, () => 0),
+    );
   });
 
   it("evaluates nothing on a budget too small to start", () => {

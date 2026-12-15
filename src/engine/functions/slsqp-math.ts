@@ -313,7 +313,8 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
  *  Otherwise B starts afresh once, and after that a feasible point is unconverged (#NUM!) and an infeasible one is
  *  restored. */
 function stalled(search: Search, state: State, step: Step, missed: { feasible: boolean; kraftSettled: boolean }): Outcome {
-  if (missed.feasible && (missed.kraftSettled || kraftHolds(state, step))) return state.updates === 0 ? { done: true } : (descended(search, state) ?? { done: true });
+  if (missed.feasible && (missed.kraftSettled || kraftHolds(state, step)))
+    return state.updates === 0 ? { done: true } : (descended(search, state) ?? { done: true });
   if (state.updates > 0) return { next: afresh(state) };
   return missed.feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
 }
