@@ -101,7 +101,7 @@ interface Accepted {
 
 /** dcsrch's trials from `state`, at most `left` more; the point it stops at, or null if it does not stop. */
 function searchFrom(search: Search, line: Line, state: DcsrchState, left: number): Accepted | null {
-  if (left === 0 || search.evaluations >= MAX_EVALUATIONS) return null;
+  if (left === 0) return null;
   const tried = trialAt(search, line, state.step);
   const outcome = dcsrchNext(state, { value: tried.value, slope: dot(tried.gradient, line.d) }, line.limits);
   if (!outcome.done) return searchFrom(search, line, outcome.state, left - 1);
@@ -144,6 +144,10 @@ interface State {
   learned: boolean;
 }
 
+/** scipy's maxiter and maxfun, checked as it checks them: after each accepted step and before any convergence test,
+ *  so a line search runs to its end even past maxfun. */
+const budgetSpent = (search: Search): boolean => search.iterations >= MAX_ITERATIONS || search.evaluations > MAX_EVALUATIONS;
+
 /** One iteration: the next state, a finished result, or a fresh start of the inverse Hessian when its step fails. */
 function iterate(search: Search, state: State): State | ProjectedBfgsResult {
   const { point } = state;
@@ -154,6 +158,8 @@ function iterate(search: Search, state: State): State | ProjectedBfgsResult {
     return { x: point.x, value: point.value, settled: false };
   }
   const next = accepted.point;
+  search.iterations += 1;
+  if (budgetSpent(search)) return { x: next.x, value: next.value, settled: false };
   if (barelyLowered(point, next)) return { x: next.x, value: next.value, settled: true };
   const y = next.gradient.map((value, i) => value - (point.gradient[i] ?? 0));
   return { point: next, ...bfgsUpdated(state, accepted.s, y, point.gradient) };
@@ -170,10 +176,8 @@ export function projectedBfgs(f: (x: number[]) => ValueAndGradient, start: numbe
   for (;;) {
     const { point } = state.current;
     if (projectedGradientSize(point, box) <= GRADIENT_TOLERANCE) return { x: point.x, value: point.value, settled: true };
-    if (search.iterations >= MAX_ITERATIONS) return { x: point.x, value: point.value, settled: false };
     const next = iterate(search, state.current);
     if (isResult(next)) return next;
     state.current = next;
-    search.iterations += 1;
   }
 }
