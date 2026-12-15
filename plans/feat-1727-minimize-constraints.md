@@ -110,6 +110,8 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   and where it stopped in `tests/engine/fixtures/minimize-contract-reference.json`. Where scipy does not reach it,
   the test accepts the minimum, scipy's stop (where scipy reports success), a point whose f is within 1E-6 of the
   minimum's, or `#NUM!`. A case is drawn again when a shift past the tolerance changes f by less than its rounding.
+  Since the scipy-step re-difference runs before the tenth-trial test, a few such cases (scipy succeeding at a point
+  that is not KKT, |x| near 1E10) answer `#NUM!` instead of the minimum; accepted on #1727 as within the contract.
 - `tests/engine/test_minimizeConstraints.ts`:
   - the contract fixture, and a seeded property on the same contract against QUADPROG, over random programs with
     their objective, rows and variables scaled across decades;
