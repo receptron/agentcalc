@@ -14,12 +14,12 @@ import { isObject } from "./referenceTableCase.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { chosenMethod } from "../../src/engine/functions/minimize-math.ts";
 import type { LinearRows, VariableBound } from "../../src/engine/functions/linear-program-math.ts";
-import { identity, type Matrix } from "../../src/engine/functions/matrix-math.ts";
+import type { Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { solveQuadraticProgram } from "../../src/engine/functions/quadratic-program-math.ts";
 import { constrainedMinimum, type ConstraintSet } from "../../src/engine/functions/slsqp-math.ts";
 import { subproblemStep, type SubproblemInput } from "../../src/engine/functions/slsqp-subproblem-math.ts";
 import { restorationStep } from "../../src/engine/functions/slsqp-restoration-math.ts";
-import { differenceError, differencedJacobian } from "../../src/engine/functions/vector-difference-math.ts";
+import { differencedJacobian } from "../../src/engine/functions/vector-difference-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 // How far the engine's objective may sit from scipy's tight run, either way, relative to max(1, |f|): rounding only.
@@ -469,14 +469,21 @@ describe("cases the review once found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,0.001*INDEX(p,1)+20000*INDEX(p,2)^2),{0,1},,,,{-1,0},1000)", [-1000, 0], -1);
   });
 
-  it("stops where the projected gradient is within its own difference error", () => {
+  it("stops at its minimum where large terms of f cancel and leave its gradient noisy", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1000000*(INDEX(p,1)+INDEX(p,2)-1)+(INDEX(p,2)-1)^2),{0,1},,,,,,{1,1},1)", [0, 1], 0);
-    const [steep = 0, flat = 0] = differenceError([1, 1], [1e6, 1], 0);
-    assert.ok(steep > 1e5 * flat && flat > 0, JSON.stringify({ steep, flat }));
-    const [noisy = 0] = differenceError([0], [0], 1e-9);
-    const [quiet = 0] = differenceError([0], [0], 1e-15);
-    assert.ok(noisy > 1e5 * quiet && quiet > 0, JSON.stringify({ noisy, quiet }));
-    assert.deepEqual(differenceError([0], [0], 0), [0]);
+  });
+
+  it("stops on each coordinate's own scale, not the largest one's", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(x,520*(INDEX(x,1,2)-1)^2),{300000000,0},,,,,,{1,0},300000000)", [300000000, 1], 0);
+  });
+
+  it("does not take real curvature in the line search for rounding, and leaves the start", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(x,10000000000000*INDEX(x,1,1)^2+(INDEX(x,1,2)-2)^2),{1E-10,0},,,,{0,1},1)", [0, 1], 1);
+  });
+
+  it("learns curvature from short steps too, so a steep f reaches its equality within the budget", () => {
+    const scale = 1e10 + 1;
+    assertLandsOn("=MINIMIZE(LAMBDA(x,1000000000*SUMSQ(x)),{0,0},,,,,,{100000,1},1)", [1e5 / scale, 1 / scale], 1e9 / scale);
   });
 
   it("evaluates nothing on a budget too small to start", () => {
@@ -613,33 +620,6 @@ function resolvable(scaled: ReturnType<typeof scaledProgram>, x: number[]): bool
   });
 }
 
-// The search's step test: a step within this share of max(1, |x|) is converged.
-const STEP_TEST = 1e-10;
-// The stated limit allows for the gradient's differences and the subproblem's rounding by this factor.
-const STEP_LIMIT_SLACK = 2;
-
-const shiftedRows = (rows: LinearRows, x: number[]): LinearRows => ({
-  coefficients: rows.coefficients,
-  rhs: rows.rhs.map((level, at) => level - dot(rows.coefficients[at] ?? [], x)),
-});
-
-/** The stated limit: with B the identity, the step at x (the slope projected onto the rows) is within the step test, so
- *  the search stops at x as scipy's does. */
-function withinStepLimit(scaled: ReturnType<typeof scaledProgram>, x: number[]): boolean {
-  const y = scaled.unscaled(x);
-  const gradient = scaled.program.q.map((row, at) => (scaled.factor * (dot(row, y) + (scaled.program.c[at] ?? 0))) / (scaled.variables[at] ?? 1));
-  const step = solveQuadraticProgram({
-    q: identity(x.length),
-    c: gradient,
-    inequalities: shiftedRows(scaled.constraints.linearInequalities, x),
-    equalities: shiftedRows(scaled.constraints.linearEqualities, x),
-    bounds: scaled.bounds.map((bound, at) => ({ lower: bound.lower - (x[at] ?? 0), upper: bound.upper - (x[at] ?? 0) })),
-  });
-  if (isSpreadsheetErrorValue(step)) return false;
-  const largest = (values: number[]): number => Math.max(...values.map(Math.abs));
-  return largest(step.x) <= STEP_LIMIT_SLACK * STEP_TEST * Math.max(1, largest(x));
-}
-
 describe(`generated programs (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=${baseSeed})`, () => {
   it("on scaled, ill-conditioned programs answers QUADPROG's optimum or #NUM!, never another point", () => {
     const placed: number[] = [];
@@ -654,7 +634,7 @@ describe(`generated programs (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=$
       const found = constrainedMinimum({ objective: scaled.objective, start, box: scaled.bounds, constraints: scaled.constraints, evaluations: EVALUATIONS });
       if (found === NUM_ERROR || (!isSpreadsheetErrorValue(found) && !found.converged)) return;
       assert.ok(!isSpreadsheetErrorValue(found), JSON.stringify({ scaled, found, x }));
-      assert.ok(isNear(found.x, x) || withinStepLimit(scaled, found.x), JSON.stringify({ scaled, found, x }));
+      assert.ok(isNear(found.x, x), JSON.stringify({ scaled, found, x }));
     });
     assert.ok(placed.length > 0, "no program was resolvable");
   });

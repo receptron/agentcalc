@@ -10,7 +10,7 @@ import type { Read } from "./table-args";
 
 export type VectorValues = (x: number[]) => Read<number[]>;
 
-export const DIFFERENCE_STEP = Math.cbrt(Number.EPSILON);
+const DIFFERENCE_STEP = Math.cbrt(Number.EPSILON);
 
 const finite = (values: Read<number[]>): Read<number[]> => (isSpreadsheetErrorValue(values) || values.every(Number.isFinite) ? values : NUM_ERROR);
 
@@ -86,16 +86,6 @@ function nearOrBoth(value: number[], near: Sample, far: () => Sample): Read<numb
   if (isSpreadsheetErrorValue(near.values)) return near.values;
   const farther = far();
   return oneSidedDifference(value, near, isSpreadsheetErrorValue(farther.values) ? near : farther);
-}
-
-/** How far each central-difference partial of a scalar f can be from the true one by rounding alone: the sample
- *  x ± h rounds by a unit in x's last place, which the slope carries into f, and f itself rounds by `valueNoise`;
- *  both over the step. */
-export function differenceError(x: number[], gradient: number[], valueNoise: number): number[] {
-  return x.map((at, k) => {
-    const rounding = Number.EPSILON * Math.abs(gradient[k] ?? 0) * Math.max(1, Math.abs(at)) + valueNoise;
-    return rounding / (DIFFERENCE_STEP * Math.max(1, Math.abs(at)));
-  });
 }
 
 /** ∂fᵢ/∂xₖ as rows i and columns k; f's error at a step, or #NUM! for a value there that is not finite. */
