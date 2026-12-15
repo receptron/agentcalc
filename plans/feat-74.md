@@ -28,8 +28,8 @@ TFIDF takes stop_words and token_pattern too, so the two read a corpus the same 
 - **NGRAMS** spills term | count, the most frequent first, a tie by term; top keeps the first top rows.
 - **TFIDF** spills a header row of the vocabulary over one row of weights per document; given top, each
   document's top heaviest terms instead, a tie by term, blank past the terms it holds.
-- **Weights**: smooth idf, ln((1 + n) / (1 + df)) + 1, rows scaled to unit length; an empty document's row
-  is all 0. The squares are summed in first-appearance order, scikit-learn's stored order. Compared within
+- **Weights**: smooth idf, ln((1 + n) / (1 + df)) + 1, rows scaled to unit length; a document with no term
+  has a row of 0s. The squares are summed in first-appearance order, scikit-learn's stored order. Compared within
   1e-15, as numpy's log may differ in the last bit.
 - **Errors**: argument errors in order; `#NUM!` for n or top not a whole number from 1, or an answer
   larger than a sheet; `#CALC!` for an empty vocabulary (scikit-learn's "empty vocabulary").
