@@ -20,21 +20,22 @@ export const isTangentName = (name: string): name is TangentName => TANGENT_NAME
 
 /** ∫f(u)² du = sign·call(u) − (minusU ? u : 0), from tan² = sec² − 1, cot² = csc² − 1, (tan)′ = sec², (cot)′ = −csc². */
 export interface SquareAntiderivative {
-  call: "TAN" | "COT";
-  sign: 1 | -1;
+  readonly call: "TAN" | "COT";
+  readonly sign: 1 | -1;
   /** Whether the antiderivative has −u, the integral of the −1 in tan² = sec² − 1 or cot² = csc² − 1. */
-  minusU: boolean;
+  readonly minusU: boolean;
 }
 
-const SQUARES: Readonly<Record<string, SquareAntiderivative>> = {
-  TAN: { call: "TAN", sign: 1, minusU: true },
-  SEC: { call: "TAN", sign: 1, minusU: false },
-  CSC: { call: "COT", sign: -1, minusU: false },
-  COT: { call: "COT", sign: -1, minusU: true },
-};
+// A Map, so a name such as "constructor" finds nothing; frozen entries, so no caller can change a later answer.
+const SQUARES: ReadonlyMap<string, SquareAntiderivative> = new Map([
+  ["TAN", Object.freeze<SquareAntiderivative>({ call: "TAN", sign: 1, minusU: true })],
+  ["SEC", Object.freeze<SquareAntiderivative>({ call: "TAN", sign: 1, minusU: false })],
+  ["CSC", Object.freeze<SquareAntiderivative>({ call: "COT", sign: -1, minusU: false })],
+  ["COT", Object.freeze<SquareAntiderivative>({ call: "COT", sign: -1, minusU: true })],
+]);
 
 /** The antiderivative of the square of TAN, SEC, CSC or COT; null for any other name. */
-export const squareAntiderivative = (name: string): SquareAntiderivative | null => SQUARES[name] ?? null;
+export const squareAntiderivative = (name: string): SquareAntiderivative | null => SQUARES.get(name) ?? null;
 
 const HALF_ANGLE_DIVISOR = 2;
 const QUARTER_TURN_DIVISOR = 4;

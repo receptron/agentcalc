@@ -79,7 +79,11 @@ const SQUARE_AGREEMENT = 1e-12;
 describe(`squareAntiderivative (seed ${SEED}; rerun with TANGENT_SEED=${SEED})`, () => {
   it("takes the squares of TAN, SEC, CSC and COT, in capitals, and nothing else", () => {
     SQUARED.forEach((name) => assert.ok(squareAntiderivative(name) !== null, name));
-    ["TANH", "SIN", "COS", "tan", "ATAN", "COTH", ""].forEach((name) => assert.equal(squareAntiderivative(name), null, name));
+    ["TANH", "SIN", "COS", "tan", "ATAN", "COTH", "", "constructor", "__proto__", "toString", "hasOwnProperty"].forEach((name) =>
+      assert.equal(squareAntiderivative(name), null, name),
+    );
+    // Every answer is frozen, so a caller cannot change what a later call, or the engine, reads.
+    SQUARED.forEach((name) => assert.ok(Object.isFrozen(squareAntiderivative(name)), name));
   });
 
   it("differentiates back to the square: sign·call′(u) − [u] = f(u)²", () => {
