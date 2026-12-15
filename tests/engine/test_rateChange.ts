@@ -10,8 +10,8 @@ import { spilledBeside } from "./formulaAnswers.ts";
 const RAMP_LENGTH = 40;
 /** sosfiltfilt pads an order-8 design's four sections by 3·(2·4 + 1) values; scipy refuses a series no longer. */
 const IIR_PAD = 27;
-/** FIRWIN's largest number of taps. */
-const MAX_TAPS = 100_000;
+/** Taps and series this long, each output taking every tap, need far more products than the bound allows. */
+const SIDE_PAST_BOUND = 20_000;
 /** A three-tap Hamming low-pass with its cutoff near 0: the edge tap, 0.08 of the 1.16 the window sums to. */
 const HAMMING_EDGE_TAP = 0.08 / 1.16;
 
@@ -30,16 +30,16 @@ describe("upfirdn", () => {
     assert.deepEqual(upfirdnSamples([1, 2, 3], [1, 1], { up: 2, down: 1 }, 0, 7, 2), [0, 0, 1, 2, 4, 2, 3]);
     assert.deepEqual(upfirdnSamples([1, 2], [1, 2, 3, 4], { up: 1, down: 1 }, 1e9, 1, 1e9), [1]);
   });
-  it("refuses more multiply-adds than its bound, before any", () => {
-    assert.equal(
-      upfirdnSamples(
-        Array.from({ length: MAX_TAPS }, () => 1),
-        [1],
-        { up: 1, down: 1 },
-        0,
-        MAX_UPFIRDN_PRODUCTS / MAX_TAPS + 1,
-      ),
-      NUM_ERROR,
+  it("refuses more multiply-adds than its bound, counted exactly before any", () => {
+    assert.ok(SIDE_PAST_BOUND * SIDE_PAST_BOUND > MAX_UPFIRDN_PRODUCTS);
+    const ones = Array.from({ length: SIDE_PAST_BOUND }, () => 1);
+    assert.equal(upfirdnSamples(ones, ones, { up: 1, down: 1 }, SIDE_PAST_BOUND, SIDE_PAST_BOUND), NUM_ERROR);
+  });
+  it("counts only the products that meet the series, so a long filter over a short series runs", () => {
+    const zeros = Array.from({ length: 2001 }, () => [0]);
+    assert.deepEqual(
+      spilledBeside('=DECIMATE(A1:A2001,2,99999,"fir")', zeros),
+      Array.from({ length: 1001 }, () => [0]),
     );
   });
 });
