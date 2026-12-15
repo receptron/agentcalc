@@ -231,6 +231,41 @@ describe("INTEG.TEXT's rule for a polynomial times EXP·SIN, EXP·COS or a produ
   });
 });
 
+const POLE_DISTANCE = 1e-6;
+// The first-order term ln(ε/2) is off from the exact value by about ε²/12, far below this.
+const POLE_AGREEMENT = 1e-9;
+const PAST_COSH_RANGE = 1000;
+// About 1.3E-6 past −π/2, written in the 15 digits the engine reads a literal to.
+const NEAR_SEC_POLE = -1.570795;
+
+describe("INTEG.TEXT's rule for TAN, COT, SEC, CSC and TANH of a linear u", () => {
+  it("writes the logarithm over the body's own u, divided by the slope", () => {
+    assert.equal(integralOf("TAN(x)"), "-LN(ABS(COS(x)))");
+    assert.equal(integralOf("COT(2*x + 1)"), "1/2*LN(ABS(SIN(2*x + 1)))");
+    assert.equal(integralOf("CSC(-x)"), "-LN(ABS(TAN(-(x/2))))");
+    assert.equal(integralOf("SEC(x/3)"), "3*LN(ABS(TAN(x/3/2 + PI()/4)))");
+    assert.equal(integralOf("TANH(2*x)"), "1/2*(ABS(2*x) + LN((1 + EXP(-(2*ABS(2*x))))/2))");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*SEC(x)))"), "y*LN(ABS(TAN(x/2 + PI()/4)))");
+  });
+
+  it("keeps its digits near a pole of SEC and CSC, and stays finite where COSH would overflow", () => {
+    // ln|sec u + tan u| at u = −π/2 + ε is ln(ε/2) to first order; SEC + TAN would subtract two numbers near 1/ε.
+    const near = Number(valueAt(String(integralOf("SEC(x)")), NEAR_SEC_POLE));
+    assert.ok(Math.abs(near - Math.log((NEAR_SEC_POLE + Math.PI / 2) / 2)) < POLE_AGREEMENT, String(near));
+    const nearZero = Number(valueAt(String(integralOf("CSC(x)")), POLE_DISTANCE));
+    assert.ok(Math.abs(nearZero - Math.log(POLE_DISTANCE / 2)) < POLE_AGREEMENT, String(nearZero));
+    // COSH overflows from about 710 on; ln cosh u is |u| − ln 2 there.
+    assert.equal(valueAt(String(integralOf("TANH(x)")), PAST_COSH_RANGE), PAST_COSH_RANGE - Math.LN2);
+    assert.equal(valueAt(String(integralOf("TANH(x)")), -PAST_COSH_RANGE), PAST_COSH_RANGE - Math.LN2);
+  });
+
+  it("answers #N/A for a polynomial factor, a power, a slope that is not exact, or a call it does not read", () => {
+    ["x*TAN(x)", "TAN(x)^2", "SEC(x)^2", "TAN(x^2)", "TAN(0*x + 1)", "TAN(y*x)", "TANH(x)*COS(x)", "COTH(x)"].forEach((body) =>
+      assert.ok(String(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`)).startsWith("#"), body),
+    );
+  });
+});
+
 describe("the bodies outside INTEG.TEXT's rules", () => {
   it("answer #N/A, including a step or a comparison that would make a straight-line rule wrong", () => {
     [
@@ -243,7 +278,7 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "SIGN(x)",
       "LN(x^2)",
       "EXP(x)*LN(x)",
-      "TAN(x)",
+      "x*TAN(x)",
       "ACOSH(x)",
       "SQRT(x)*x",
       "SQRT(x^2 + 1)",
@@ -358,6 +393,7 @@ const ENTIRE_SHAPES: readonly ((random: Random) => string)[] = [
   (random) => `${polynomial(random)}*EXP(${linear(random)}/2)*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
   (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})^2*${polynomial(random)}`,
   (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})*${polynomial(random)}*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `TANH(${linear(random)})`,
 ];
 
 // A logarithm or inverse function whose u stays inside its domain for every point in [−4, 4].
@@ -370,6 +406,15 @@ const INVERSE_CALLS: readonly ((random: Random) => string)[] = [
   (random) => `${pick(random, ["ASIN", "ACOS"])}(${pick(random, [0.25, -0.25])}*x)`,
 ];
 const inverseCall = (random: Random): string => pick(random, INVERSE_CALLS)(random);
+
+// TAN, COT, SEC or CSC whose u stays on one branch, between two poles, for every point in [−4, 4].
+const TANGENT_CALLS: readonly ((random: Random) => string)[] = [
+  (random) => `${pick(random, ["TAN", "SEC"])}(${pick(random, [0.25, -0.25])}*x + ${pick(random, [0, 0.25, -0.25])})`,
+  (random) => `${pick(random, ["COT", "CSC"])}(${pick(random, [0.125, -0.125])}*x + ${pick(random, [1, 1.5, 2])})`,
+];
+const tangentCall = (random: Random): string => pick(random, TANGENT_CALLS)(random);
+// Any branch: the text must have a value wherever the body does, poles crossed.
+const WIDE_RANGE = 50;
 
 const INVERSE_SHAPES: readonly ((random: Random) => string)[] = [
   inverseCall,
@@ -492,3 +537,27 @@ function finiteAcross(body: string, a: number, b: number): boolean {
     (value) => typeof value === "number" && Math.abs(value) < LARGEST_SAMPLE,
   );
 }
+
+describe(`generated TAN, COT, SEC and CSC bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
+  it("TAN, COT, SEC and CSC of a linear u: always integrated, with F' = f and F(b) − F(a) = INTEGRATE on a branch", () => {
+    forTrials(baseSeed + 5, 60, (random) => {
+      const body = generatedBody(random, [tangentCall]);
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      const [a, b] = [point(random), point(random)];
+      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
+      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+    });
+  });
+
+  it("TAN, COT, SEC and CSC on any branch: the text has a value wherever the body does, and F' = f there", () => {
+    forTrials(baseSeed + 6, 60, (random) => {
+      const body = `${pick(random, ["TAN", "COT", "SEC", "CSC"])}(${linear(random)})`;
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      const at = Math.round((random() * 2 - 1) * WIDE_RANGE * 100) / 100;
+      assert.ok(typeof valueAt(body, at) !== "number" || typeof valueAt(text, at) === "number", `seed ${baseSeed}: ${body}: ${text} at ${at}`);
+      assert.ok(derivativeMatches(body, text, at), `seed ${baseSeed}: ${body}: F' of ${text} at ${at}`);
+    });
+  });
+});
