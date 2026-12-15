@@ -104,6 +104,14 @@ CASES = [
     ("3*SIN(x - 1)*COS(0.5*x + 1)", 3 * sp.sin(x - 1) * sp.cos(x / 2 + 1), [(-1, 3)]),
     ("COS(3*x)^2*SIN(x)", sp.cos(3 * x) ** 2 * sp.sin(x), [(0, 2)]),
     ("SIN(x)^5 - COS(x)^4/2", sp.sin(x) ** 5 - sp.cos(x) ** 4 / 2, [(-1, 2)]),
+    ("x*EXP(x)*SIN(x)", x * sp.exp(x) * sp.sin(x), [(-1, 2)]),
+    ("(x^2 + 1)*EXP(-x)*COS(2*x)", (x**2 + 1) * sp.exp(-x) * sp.cos(2 * x), [(0, 3)]),
+    ("COS(x/2 + 1)*x^3*EXP(x/3)", sp.cos(x / 2 + 1) * x**3 * sp.exp(x / 3), [(-2, 1)]),
+    ("x*SIN(x)^2", x * sp.sin(x) ** 2, [(0, 3)]),
+    ("(x^2 - 1)*SIN(x)*COS(x)", (x**2 - 1) * sp.sin(x) * sp.cos(x), [(-1, 2)]),
+    ("x*COS(x)*COS(x + 1)", x * sp.cos(x) * sp.cos(x + 1), [(0, 2)]),
+    ("(2*x - 3)*COS(3*x)^3", (2 * x - 3) * sp.cos(3 * x) ** 3, [(-1, 1)]),
+    ("SIN(2*x)*x^2*SIN(x - 1)/4", sp.sin(2 * x) * x**2 * sp.sin(x - 1) / 4, [(0, 2.5)]),
 ]
 
 

@@ -14,7 +14,7 @@ import type { CellValue, FormulaValue, RowHiding } from "./types";
 import { parseNumericString, toScalarNumber } from "./numericCoercion";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { ValueOnlyRange } from "./valueOnlyRange";
-import type { CriteriaCells, SparseGrid } from "./sparseCells";
+import type { CriteriaCells, GridCells, SparseGrid } from "./sparseCells";
 import type { ReadArea } from "./spillProbe";
 import type { PivotFound } from "./pivotLookup";
 import { isSpreadsheetErrorValue, SPREADSHEET_ERRORS, type SpreadsheetError } from "./spreadsheet-errors";
@@ -81,6 +81,8 @@ export interface FunctionContext {
   evaluateTableKeepingBlanks?: ((formula: string) => FormulaValue) | undefined;
   /** A reference's cells row by row, a blank one as "", or the table a call answers. */
   getRangeGrid?: ((range: string) => CellValue[][]) | undefined;
+  /** `getRangeGrid`, with the positions where a reference holds a formula's empty text, from one read. */
+  getRangeGridCells?: ((range: string) => GridCells) | undefined;
   /** A reference whose every cell holds a stored text or number (no formula, no blank), read as
    *  `getRangeValuesRaw` reads it, with an index for exact matches; null for any other argument.
    *  Nothing in a calculation changes such cells, so the reading is made once. */
