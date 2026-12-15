@@ -131,6 +131,9 @@ cases.append(answered(["The and of", "it is"], 1, 3, "english", None))
 HEAVY_REPEATS, LIGHT_TERMS = 8192, 512
 heavy = " ".join(["zz"] * HEAVY_REPEATS + [f"a{at:03d}" for at in range(LIGHT_TERMS)])
 cases.append(answered([heavy, "zz", "zz"], 1, None, None, None))
+# The same terms with the heavy one last in its document but first in the corpus: the order is corpus-wide.
+light_first = " ".join([f"a{at:03d}" for at in range(LIGHT_TERMS)] + ["zz"] * HEAVY_REPEATS)
+cases.append(answered(["zz", light_first, "zz"], 1, None, None, None))
 payload = {"englishStopWords": sorted(ENGLISH_STOP_WORDS), "cases": cases}
 (FIXTURES / "text-vectorize-reference.json").write_text(json.dumps(payload, ensure_ascii=False) + "\n")
 print(f"wrote {len(cases)} cases, {sum(c['empty'] for c in cases)} with an empty vocabulary")

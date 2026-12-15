@@ -198,6 +198,15 @@ const corpus: SheetRows = [["Data data report"], ["The report, the data"], [""]]
 /** Each refusal in the order the docs give it. */
 const ERROR_CASES: readonly (readonly [string, SheetRows, string])[] = [
   ["=NGRAMS(S!A1:A2, 1/0)", [["ok go"], ["=NA()"]], "#N/A"],
+  // Row by row: B1's error comes before A2's.
+  [
+    "=NGRAMS(S!A1:B2)",
+    [
+      ["ok", "=NA()"],
+      ["=1/0", "go"],
+    ],
+    "#N/A",
+  ],
   ["=NGRAMS(S!A1:A3, 1/0, NA())", corpus, "#DIV/0!"],
   ["=TFIDF(S!A1:A3, 1, NA(), 1/0)", corpus, "#N/A"],
   // Text that is no number, as Excel reads a number argument, before the count checks.
@@ -297,6 +306,15 @@ const READING_CASES: readonly (readonly [string, string, SheetRows, CellValue[][
     [["cat", 1]],
   ]),
   ["an empty document holds the empty term a pattern matching empty text yields", '=TFIDF("", 1, , , "^")', [], [[""], [1]]],
+  [
+    "a two-column range is read row by row",
+    "=TFIDF(S!A1:B2, 1, 1)",
+    [
+      ["alpha", "beta"],
+      ["gamma", "delta"],
+    ],
+    [["alpha"], ["beta"], ["gamma"], ["delta"]],
+  ],
   ["a TRUE beside other words is a word", '=NGRAMS("the cat", 1, , {TRUE,"cat"})', [], [["the", 1]]],
   ["a computed blank is no stop word", '=NGRAMS("b", 1, , EXPAND("x", 2, 1, ), "(a)|b")', [], [["", 1]]],
   // A blank cell and an empty text read alike, so an empty text is no stop word either (scikit-learn takes [""] as one).
