@@ -11,6 +11,7 @@ import { toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { failureAsValue } from "../argumentFailure";
 import { soleErrorOf } from "./soleError";
+import { emptyTextAsError } from "./emptyTextAsError";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 
@@ -79,6 +80,15 @@ export function cellGridOrError(args: string[], context: FunctionContext, index:
 /** A table argument with its blanks kept, whether they come from a reference or from a call such as TAKE. */
 export const cellGridKeepingBlanks = (args: string[], context: FunctionContext, index: number): CellArray =>
   isSoleReference((args[index] ?? "").trim()) ? cellGrid(args, context, index) : tableArgKeepingBlanks(args, context, index);
+
+/** `grid`, read from argument `index`, with the cells of a reference that hold empty text ("" a formula answers) as
+ *  #VALUE!, so a reader that takes "" for a blank cell does not take text for one; another argument's grid, a ""
+ *  written in the formula or answered by a call, is returned as it is. */
+export function referenceEmptyTextAsError(args: string[], context: FunctionContext, index: number, grid: CellArray): CellArray {
+  const arg = (args[index] ?? "").trim();
+  const emptyText = isGridReference(arg) ? context.getCriteriaRangeCells?.(arg).emptyText : undefined;
+  return emptyText === undefined ? grid : emptyTextAsError(grid, emptyText);
+}
 
 /** A table argument whose single value is read even when its calculation fails: `EXPAND(1/0,2,2)`
  *  reads #DIV/0! as it reads `NA()`. */

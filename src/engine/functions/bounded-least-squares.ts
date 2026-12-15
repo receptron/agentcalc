@@ -8,7 +8,7 @@ import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, FormulaValue } from "../types";
 import { boundedLeastSquares } from "./bounded-least-squares-math";
 import { boundValue, rowsArg } from "./linear-program-args";
-import { allRead, cellGridKeepingBlanks, isLeftOut, tableArg, type Read } from "./table-args";
+import { allRead, cellGridKeepingBlanks, isLeftOut, referenceEmptyTextAsError, tableArg, type Read } from "./table-args";
 
 const [LOWER_INDEX, UPPER_INDEX] = [2, 3];
 
@@ -29,7 +29,7 @@ function systemArgs(args: string[], context: FunctionContext): Read<LeastSquares
 /** One bound for every x, or one per x along a row or a column; left out or a blank cell, `none`. */
 function boundsLine(args: string[], context: FunctionContext, index: number, count: number, none: number): Read<number[]> {
   if (isLeftOut(args, index)) return Array.from({ length: count }, () => none);
-  const table = cellGridKeepingBlanks(args, context, index);
+  const table = referenceEmptyTextAsError(args, context, index, cellGridKeepingBlanks(args, context, index));
   if (table.length > 1 && table.some((row) => row.length > 1)) return VALUE_ERROR;
   const cells = table.flat();
   const values = allRead(cells.map((cell) => boundValue(cell, none)));
