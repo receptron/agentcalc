@@ -48,6 +48,8 @@ A single SIN(u) or COS(u) and a polynomial times one of them keep the core table
 
 **Precision.** The text is exact mathematics evaluated in floating point. Terms can cancel where the body is small, as a sum of high-frequency terms does near a zero of the body. That is the same documented cancellation as the core table's expanded polynomials.
 
+**Factors free of x.** They are pulled in front by the core table's `productRule`, unchanged here, which flattens the product. So `SIN(x)*(y*(y*(1/y))*(1/y))*SIN(x)` is written `y*y*(1/y)*(1/y)*(…)`, and `y*y` can underflow to 0 or overflow where the body does not. Main does the same for `x*(y*(y*(1/y))*(1/y))*EXP(x)`. That pre-existing defect is #205, not part of this family.
+
 ## Sources
 
 The product-to-sum formulas are Abramowitz & Stegun 4.3.31–4.3.33.
