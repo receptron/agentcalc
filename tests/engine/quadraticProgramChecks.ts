@@ -117,18 +117,31 @@ export function checkFeasible(problem: QuadraticProgramSpec, x: readonly number[
 const gradientTerms = (problem: QuadraticProgramSpec, x: readonly number[]): number[] =>
   problem.q.map((row, at) => row.reduce((sum, value, j) => sum + Math.abs(value * (x[j] ?? 0)), Math.abs(problem.c[at] ?? 0)));
 
-/** Whether each entry of Nᵀ·λ − g is within SLACK of that entry's gradient terms and of the terms Nᵀ·λ sums there. A
- *  weight whose contribution (weight × its normal's largest entry) is below CLOSE_SHARE of the largest contribution is
- *  the solve's rounding of 0, and counts as 0; judged by the weight alone, a tiny weight on a large normal would go. */
-function isCombination(normals: readonly number[][], rawLambda: readonly number[], gradient: readonly number[], terms: readonly number[]): boolean {
+/** Per gradient entry, CLOSE_SHARE of Σ_j |Q_kj| × x_j's coupled size: the rounding Q·x carries from entries the
+ *  search reached through solves on larger ones, as rowSlack allows a row. */
+const gradientRounding = (problem: QuadraticProgramSpec, sizes: readonly number[]): number[] =>
+  problem.q.map((row) => CLOSE_SHARE * row.reduce((sum, value, j) => sum + Math.abs(value) * (sizes[j] ?? 0), 0));
+
+/** What a gradient entry may be off by: SLACK of its own terms (`terms`), plus the rounding it carries (`rounding`). */
+interface GradientAllowance {
+  terms: readonly number[];
+  rounding: readonly number[];
+}
+
+/** Whether each entry of Nᵀ·λ − g is within SLACK of that entry's gradient terms and of the terms Nᵀ·λ sums there,
+ *  plus the entry's rounding. A weight whose contribution (weight × its normal's largest entry) is below CLOSE_SHARE of
+ *  the largest contribution or of the largest gradient term is the rounding of 0, fitted to the solve's or the
+ *  gradient's residue, and counts as 0; judged by the weight alone, a tiny weight on a large normal would go. Zeroing a
+ *  weight cannot certify a point: the weights left must still meet every entry. */
+function isCombination(normals: readonly number[][], rawLambda: readonly number[], gradient: readonly number[], allowance: GradientAllowance): boolean {
   const contributions = rawLambda.map((value, at) => Math.abs(value) * largestMagnitude(normals[at] ?? []));
-  const noise = CLOSE_SHARE * Math.max(0, ...contributions);
+  const noise = CLOSE_SHARE * Math.max(0, ...contributions, ...allowance.terms);
   const lambda = rawLambda.map((value, at) => ((contributions[at] ?? 0) <= noise ? 0 : value));
   return gradient.every((value, k) => {
     const parts = normals.map((normal, at) => (normal[k] ?? 0) * (lambda[at] ?? 0));
     const combined = parts.reduce((sum, part) => sum + part, 0);
-    const size = parts.reduce((sum, part) => sum + Math.abs(part), terms[k] ?? 0);
-    return Math.abs(combined - value) <= SLACK * size;
+    const size = parts.reduce((sum, part) => sum + Math.abs(part), allowance.terms[k] ?? 0);
+    return Math.abs(combined - value) <= SLACK * size + (allowance.rounding[k] ?? 0);
   });
 }
 
@@ -144,7 +157,7 @@ const isWithinResolution = ({ row, rhs }: HeldRow, x: readonly number[], sizes: 
   Math.abs(rhs - dot(row, x)) <= rowSlack(row, rhs, x, sizes, RESOLUTION_SHARE * coefficientRatio(row));
 
 /** The KKT conditions at x: −(Q·x + c) is a combination of the active normals, ≥ 0 on inequalities, by NNLS, each
- *  entry within SLACK of its own terms. A row is active within the documented resolution, so complementary slackness
+ *  entry within SLACK of its own terms plus the rounding it carries. A row is active within the documented resolution, so complementary slackness
  *  holds by construction; a box side within `boxSlack` of x (0: x equals it). */
 export function checkStationary(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack: BoxSlack = 0): void {
   const n = x.length;
@@ -170,7 +183,8 @@ export function checkStationary(problem: QuadraticProgramSpec, x: readonly numbe
           normals.map(() => 0),
           normals.map(() => Infinity),
         );
-  const stationary = !isSpreadsheetErrorValue(fit) && isCombination(normals, fit.x, gradient, gradientTerms(problem, x));
+  const allowance = { terms: gradientTerms(problem, x), rounding: gradientRounding(problem, sizes) };
+  const stationary = !isSpreadsheetErrorValue(fit) && isCombination(normals, fit.x, gradient, allowance);
   const weights = isSpreadsheetErrorValue(fit) ? fit : fit.x;
   assert.ok(
     stationary,

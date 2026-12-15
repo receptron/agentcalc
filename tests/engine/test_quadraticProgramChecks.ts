@@ -298,3 +298,60 @@ describe("the KKT check weighs a multiplier by its contribution", () => {
     assert.throws(() => checkStationary(largeEquality([-1, 2, 1]), [0, 0, 0], "the objective falls along the feasible ray"));
   });
 });
+
+describe("the KKT check allows a gradient its rounding", () => {
+  it("take no weight fitted to a gradient that is 0 up to its rounding, and still reject a point off the optimum", () => {
+    // QUADPROG_SEED=103238, trial 8: x₂ is the double next to 2/25, so −(Q·x + c) is [0, 2⁻⁵²], its rounding.
+    const rounded: QuadraticProgramSpec = {
+      q: [
+        [0, 0],
+        [0, 25],
+      ],
+      c: [0, -2],
+      inequalities: {
+        coefficients: [
+          [4, 2],
+          [-5, -2],
+          [-1, -3],
+          [2, 4],
+        ],
+        rhs: [-9, 14, 7, -5],
+      },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [
+        { lower: -3, upper: 0 },
+        { lower: -1, upper: 1 },
+      ],
+    };
+    const answer = solveQuadraticProgram(rounded);
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    checkStationary(rounded, answer.x, "QUADPROG's answer");
+    checkStationary(rounded, [-2.66, 0.08], "x = [−2.66, 0.08], held by the row 2·x₁ + 4·x₂ ≤ −5");
+    assert.throws(() => checkStationary(rounded, [-2.7, 0.07], "x₂ = 0.07, the gradient −0.25 along x₂"));
+  });
+
+  it("allow a gradient entry the rounding of an x solved through a row with a larger one, and no more", () => {
+    // x₁ is 0 solved through the row −4·x₁ − 3·x₂ ≤ −9 at x₂ = 3, so it carries a few ε of 3, and so does 25·x₁.
+    const throughRow: QuadraticProgramSpec = {
+      q: [
+        [25, 0],
+        [0, 25],
+      ],
+      c: [0, -3],
+      inequalities: {
+        coefficients: [
+          [-4, -3],
+          [-4, -1],
+        ],
+        rhs: [-9, -1],
+      },
+      equalities: { coefficients: [[0, -5]], rhs: [-15] },
+      bounds: [
+        { lower: -2, upper: 2 },
+        { lower: 1, upper: 4 },
+      ],
+    };
+    checkStationary(throughRow, [2.275957200481571e-16, 3], "x₁ the rounding of 0");
+    assert.throws(() => checkStationary(throughRow, [1e-6, 3], "x₁ = 1e-6, the row slack and the gradient −2.5e-5"));
+  });
+});
