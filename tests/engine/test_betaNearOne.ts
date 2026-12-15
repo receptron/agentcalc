@@ -16,8 +16,12 @@ import { regularizedBetaFromLogs } from "../../src/engine/functions/special-func
 const REFERENCE_TOLERANCE = 2e-13;
 // The closed forms' own exp(a ln x) carries a·ln x's rounding, a few hundred ulps of the exponent at most.
 const CLOSED_FORM_TOLERANCE = 1e-12;
-// The exact sums against the engine: its front x^a (1 − x)^b / B(a, b) carries a·ln x's rounding.
+// The exact sums against the engine: the fraction's own error, plus the front exp(a ln x + b ln(1 − x) − ln B(a, b)),
+// whose exponent carries a few ulps of its largest term, so the relative error grows with a·|ln x| and b·|ln(1 − x)|.
 const EXACT_TOLERANCE = 2e-13;
+const EXPONENT_ULPS = 4;
+const exactTolerance = (a: number, b: number, x: number): number =>
+  EXACT_TOLERANCE + EXPONENT_ULPS * Number.EPSILON * (a * Math.abs(Math.log(x)) + b * Math.abs(Math.log1p(-x)));
 const TRIALS = 400;
 const DYADIC_BITS = 30;
 const DYADIC = 2 ** DYADIC_BITS;
@@ -174,7 +178,7 @@ describe(`generated x near 1 (seed ${baseSeed}; rerun with BETA_NEAR_ONE_SEED=${
       // Below the normal range only absolute closeness holds: the front there keeps fewer bits than a double.
       if (expected < SMALLEST_NORMAL)
         assert.ok(Math.abs(answer - expected) <= EXACT_TOLERANCE * SMALLEST_NORMAL, `seed ${baseSeed}: a = ${a}, b = ${b}: ${answer} vs ${expected}`);
-      else closeTo(answer, expected, EXACT_TOLERANCE, `seed ${baseSeed}: a = ${a}, b = ${b}, x = ${numerator} / 2^${DYADIC_BITS}`);
+      else closeTo(answer, expected, exactTolerance(a, b, x), `seed ${baseSeed}: a = ${a}, b = ${b}, x = ${numerator} / 2^${DYADIC_BITS}`);
     });
   });
 });

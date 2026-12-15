@@ -31,7 +31,7 @@ export function oddLevelFromComplement(m: number, complement: number, a: number,
   return (a * (2 * m + 1 - b) + m * (3 * m + 2 - b) + (a + m) * (a + b + m) * complement) / ((a + 2 * m) * (a + 2 * m + 1));
 }
 
-/** Whether the fraction is taken from 1 − x. Its first denominator D = 1 − (a + b) x / (a + 1) is (a + b) x / (a + 1) minus 1
+/** Whether the fraction is taken from 1 − x. Its first denominator D = 1 − (a + b) x / (a + 1) is 1 minus (a + b) x / (a + 1)
  *  in the usual form, and ((a + b)(1 − x) + (1 − b)) / (a + 1) from the complement: taken where the usual form's terms are
  *  many times D, so it cancels badly, and the complement's are the smaller. */
 export function takesFractionFromComplement(x: number, complement: number, a: number, b: number): boolean {
