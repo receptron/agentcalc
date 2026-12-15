@@ -62,7 +62,7 @@ function widthOf(algebra: ExactWriter, u: Expr, epsilon: Fraction, delta: Fracti
   return epsilon.numerator < 0n ? algebra.subtract(constant, square) : algebra.add(square, constant);
 }
 
-/** Whether every coefficient worked on the way keeps its numerator and denominator below 10^15, as the core table requires. */
+/** Whether the named polynomials keep every numerator and denominator below 10^15, past which a written number reads back rounded. */
 const writable = (...polynomials: RationalPolynomial[]): boolean =>
   polynomials.every((p) =>
     p.every(({ numerator, denominator }) => (numerator < 0n ? -numerator : numerator) <= LARGEST_WRITTEN && denominator <= LARGEST_WRITTEN),
