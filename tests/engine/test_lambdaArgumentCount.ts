@@ -123,6 +123,33 @@ describe("a LAMBDA with more parameters than a LAMBDA takes", () => {
   it("is looked for without a call per LAMBDA written", () => {
     const siblings = Array.from({ length: SIBLING_LAMBDAS }, () => "LAMBDA(1)").join("+");
     assert.equal(formulaValue(`=LAMBDA(x,42)(${siblings})`), 42);
+    const refused = lambdaOf(MOST_PARAMETERS + 1, "optional", "42");
+    assert.equal(formulaValue(`=${refused}(${siblings})`), "#VALUE!");
+    assert.equal(formulaValue(`=IFERROR(${refused}(${siblings}),99)`), 99);
+  });
+
+  it("counts parameters, not the calculation", () => {
+    assert.equal(exceedsLambdaParameters(0), false);
+    assert.equal(exceedsLambdaParameters(MOST_PARAMETERS), false);
+    assert.equal(exceedsLambdaParameters(MOST_PARAMETERS + 1), true);
+  });
+});
+
+describe("a refused call called in turn", () => {
+  it("answers #VALUE! when what it is called for is called in turn", () => {
+    const curried = (count: number): string => lambdaOf(count, "optional", "LAMBDA(y,x+y)");
+    const parameters = lambdaOf(MOST_PARAMETERS + 1, "optional", "LAMBDA(y,x+y)").replace(/^LAMBDA\(|\)$/g, "");
+    [
+      ["=F(5)(1)", "#VALUE!", 6],
+      ["=IFERROR(F(5)(1),99)", 99, 6],
+      ["=IF(FALSE,F(5)(1),42)", 42, 42],
+      ["=(F)(5)(1)", "#VALUE!", 6],
+    ].forEach(([formula, over, at]) => {
+      assert.equal(answerNamed(String(formula), curried(MOST_PARAMETERS + 1)), over, String(formula));
+      assert.equal(answerNamed(String(formula), curried(MOST_PARAMETERS)), at, `${String(formula)} at the limit`);
+    });
+    assert.equal(formulaValue(`=${curried(MOST_PARAMETERS + 1)}(5)(1)`), "#VALUE!");
+    assert.equal(formulaValue(`=LET(fn,LAMBDA,g,fn(${parameters}),g(5)(NA()))`), "#VALUE!");
   });
 
   it("answers as before at the most parameters a LAMBDA takes", () => {
@@ -140,10 +167,19 @@ describe("a LAMBDA with more parameters than a LAMBDA takes", () => {
     [`=${invalid}(5)`, `=LET(y,${invalid},y(5))`, `=MAP({5},${invalid})`].forEach((formula) => assert.equal(formulaValue(formula), "#NAME?", formula));
   });
 
-  it("counts parameters, not the calculation", () => {
-    assert.equal(exceedsLambdaParameters(0), false);
-    assert.equal(exceedsLambdaParameters(MOST_PARAMETERS), false);
-    assert.equal(exceedsLambdaParameters(MOST_PARAMETERS + 1), true);
+  it("refuses a call of the wrong count through a name, called in turn, as #VALUE!", () => {
+    const named = (formula: string): unknown => answerNamed(formula, "LAMBDA(x,LAMBDA(y,x+y))");
+    assert.equal(named("=F(1,2)(3)"), "#VALUE!");
+    assert.equal(named("=IFERROR(F(1,2)(3),99)"), 99);
+    assert.equal(named("=F(1)(3)"), 4);
+    assert.equal(formulaValue("=LAMBDA(x,LAMBDA(y,y))(1,2)(NA())"), "#VALUE!");
+    assert.equal(formulaValue("=ERROR.TYPE(LAMBDA(x,LAMBDA(y,y))(1,2)(NA()))"), 3);
+  });
+
+  it("is missing its calculation, not refused, when the last argument is empty", () => {
+    const opened = lambdaOf(MOST_PARAMETERS + 1, "optional").replace(/x\)$/, "");
+    assert.equal(formulaValue(`=${opened})`), "#CALC!");
+    assert.equal(formulaValue(`=${opened} )`), "#CALC!");
   });
 });
 
