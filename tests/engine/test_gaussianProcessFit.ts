@@ -248,8 +248,9 @@ const X_RANGE = 10;
 const Y_RANGE = 20;
 const HUNDREDTHS = 100;
 const HALF = 0.5;
-// A move of this much in a log hyperparameter, and the relative rise in the likelihood a settled search may leave.
-const LOG_STEP = 0.01;
+// Moves of these sizes in a log hyperparameter, the smaller ones for a peak closer than the largest, and the
+// relative rise in the likelihood a settled search may leave.
+const LOG_STEPS = [0.01, 0.003, 0.001];
 const RISE_TOLERANCE = 1e-7;
 // scikit-learn's bounds as the search reaches them, through its log/exp round trip.
 const LOWER_BOUND = Math.exp(Math.log(1e-5));
@@ -300,11 +301,11 @@ function numericSettings(fitted: Fitted, kind: string): Map<string, number> {
   );
 }
 
-/** A move of LOG_STEP in one log hyperparameter, clamped into the bounds, that raises the likelihood beyond
+/** A move of one of LOG_STEPS in one log hyperparameter, clamped into the bounds, that raises the likelihood beyond
  *  RISE_TOLERANCE; null where none does. A move the bounds leave at its start is no move. */
 function risingMove(kind: string, sheet: Cells, settings: Map<string, number>): string | null {
   const reached = likelihoodAt(kind, sheet.length, sheet, settings);
-  const moves = freeNames(kind).flatMap((name) => [-LOG_STEP, LOG_STEP].map((step) => ({ name, step })));
+  const moves = freeNames(kind).flatMap((name) => LOG_STEPS.flatMap((size) => [-size, size]).map((step) => ({ name, step })));
   const rising = moves.find(({ name, step }) => {
     const current = settings.get(name) ?? 1;
     const moved = Math.min(Math.max(current * Math.exp(step), LOWER_BOUND), UPPER_BOUND);
@@ -316,6 +317,8 @@ function risingMove(kind: string, sheet: Cells, settings: Map<string, number>): 
 
 // Half a percent above the lower bound, so a full LOG_STEP down crosses it.
 const NEAR_LOWER_AMPLITUDE = 1.005e-5;
+// Noise and amplitude summing to 1.002, a fifth of a percent past the variance that maximises the likelihood.
+const NEAR_PEAK_SHARE = 0.501;
 
 describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed})`, () => {
   it("fits to a maximum: no small move of a hyperparameter within the bounds raises the likelihood", () => {
@@ -335,6 +338,17 @@ describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed
       ["amplitude", NEAR_LOWER_AMPLITUDE],
     ]);
     assert.equal(risingMove('"rbf"', sheet, settings), "amplitude -0.01");
+  });
+
+  it("would catch a point whose peak is closer than the largest move", () => {
+    // The covariance is all but diagonal, with variance 1.002 against the likelihood's peak at 1.
+    const sheet: Cells = [-1, 1, -1, 1].map((y, x) => [x, y]);
+    const settings = new Map([
+      ["noise", NEAR_PEAK_SHARE],
+      ["length_scale", LOWER_BOUND],
+      ["amplitude", NEAR_PEAK_SHARE],
+    ]);
+    assert.equal(risingMove('"rbf"', sheet, settings), "noise -0.003");
   });
 
   it("never ends below the likelihood at scikit-learn's start", () => {
