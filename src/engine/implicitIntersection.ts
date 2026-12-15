@@ -12,6 +12,7 @@ import { columnToIndex, indexToColumn } from "./parser";
 import type { CellCoordinates } from "./cellCoordinates";
 import { UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
+import { codeUnits } from "./codeUnits";
 
 /** A rectangle by its first and last row (1-based) and column (0-based). */
 export interface Rectangle {
@@ -73,18 +74,20 @@ function intersectedText(prefix: string, body: string, cell: CellCoordinates | u
 /** `text` with the inside of each Excel literal and quoted sheet name blanked to `_`, the length kept. */
 function blankedExcelLiterals(text: string): string {
   const state = { quote: "" };
-  return Array.from(text, (char) => {
-    const inside = state.quote !== "";
-    if (char === state.quote) state.quote = "";
-    else if (!inside && (char === '"' || char === "'")) state.quote = char;
-    return inside && state.quote !== "" ? "_" : char;
-  }).join("");
+  return codeUnits(text)
+    .map((char) => {
+      const inside = state.quote !== "";
+      if (char === state.quote) state.quote = "";
+      else if (!inside && (char === '"' || char === "'")) state.quote = char;
+      return inside && state.quote !== "" ? "_" : char;
+    })
+    .join("");
 }
 
 /** Index just past the `)` that closes the bracket opening at `open` in blanked text, or the text's end. */
 function pastClosingBracket(blanked: string, open: number): number {
   const depth = { value: 0 };
-  const close = Array.from(blanked.slice(open)).findIndex((char) => {
+  const close = codeUnits(blanked.slice(open)).findIndex((char) => {
     depth.value += char === "(" ? 1 : char === ")" ? -1 : 0;
     return depth.value === 0;
   });
