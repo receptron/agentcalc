@@ -177,12 +177,10 @@ describe("a power whose plain products underflow", () => {
     assert.equal(powerSeries([2 ** -1022, 3 * Number.MIN_VALUE], -0.5)?.[1], -3 * 2 ** 458);
     // A loss of 2^-1076 against a sum of 2^-1024: p_2 is (1 + ε)·2^-425, which the plain step rounded to 2^-425.
     assert.equal(powerSeries([2 ** -600, 0, (1 + Number.EPSILON) * 2 ** -724], 0.5)?.[2], (1 + Number.EPSILON) * 2 ** -425);
-    // The permit rejects some steps whose loss was harmless: (1·1E-320)·p_(k−2) is inexact, so later coefficients are
-    // the scaled route's, within its bound, where the plain ones were a few units in the last place closer.
-    const harmless = powerSeries([1, 1, 1e-320, 0.3, 0.7, 0.2], 0.5) ?? [];
-    [1, 0.5, -0.125, 0.2125, 0.23593749999999997, 0.008593750000000015].forEach((value, k) =>
-      assert.ok(Math.abs((harmless[k] ?? NaN) - value) <= RELATIVE_TOLERANCE * Math.abs(value), JSON.stringify(harmless)),
-    );
+    // The permit rejects some steps whose loss was harmless: at k = 5, (−2·1E-320)·p_3 is inexact. The series is then
+    // the scaled route's, within its bound, where main's plain p_4 and p_5 (0.23593749999999997, 0.008593750000000022)
+    // were closer to the true 0.23593749999999997 and 0.008593750000000015.
+    assert.deepEqual(powerSeries([1, 1, 1e-320, 0.3, 0.7, 0.2], 0.5), [1, 0.5, -0.125, 0.2125, 0.2359375, 0.008593750000000004]);
   });
 
   it("recovers a sum that cancels only after its products were rounded, and keeps one that cancels exactly", () => {

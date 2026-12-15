@@ -93,7 +93,8 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   return scaledPower(a, r, p0) ?? plain.series;
 }
 
-/** The plain recurrence, and whether every step of it stayed in range and lost no bits below the normal numbers. */
+/** The plain recurrence, and whether every step of it stayed in range and no product in it lost bits below the normal
+ *  numbers (the quotient by k·a_0 is left to the plain answer, as the scaled route has none to give there). */
 function plainPower(a: Series, r: number, p0: number): { series: Series; precise: boolean } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const precise = indices(a.length - 1).every((i) => {
@@ -115,7 +116,8 @@ function lostBitsBelowNormal(a: Series, p: readonly number[], k: number, r: numb
   });
 }
 
-/** Whether u·v, rounded, lies below the normal numbers and differs from the exact product. */
+/** Whether u·v, rounded, lies below the normal numbers and differs from the exact product. Tininess is judged after
+ *  rounding: a product rounded up to the smallest normal is off by at most the rounding unit, as a normal one is. */
 function inexactBelowNormal(u: number, v: number): boolean {
   const product = u * v;
   if (Math.abs(product) >= SMALLEST_NORMAL || u === 0 || v === 0) return false;

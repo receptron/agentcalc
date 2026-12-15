@@ -16,9 +16,12 @@ The scaled route is also taken where a step loses bits below the normal numbers.
   the normal numbers, w·a_j or (w·a_j)·p_{k−j}, is exact there (`lostBitsBelowNormal`, checked against the exact
   product's pieces). Any loss, however small, takes the scaled route. An earlier version compared an estimate of
   the loss with the sum's rounding; reviews found a new gap in each estimate, so the rule was inverted.
-- The permit rejects some safe steps: a loss too small to change the plain answer still moves the later
-  coefficients to the scaled route's, which are within its error bound but can be a few units in the last place
-  away from the plain ones. A test states this.
+- The permit rejects some safe steps: a loss too small to change the plain answer still sends the whole series to
+  the scaled route. That route takes a step plainly only where every product is normal or 0, so its scaled steps
+  can start before the first loss (at an exact subnormal product), and its coefficients are within its error bound
+  but can be a few units in the last place from the plain ones. A test states this.
+- Tininess is judged after rounding: a product that rounds up to the smallest normal is off by at most the
+  rounding unit, as any normal product is, so it is not a loss below the normal numbers.
 - A sum that cancels exactly keeps its 0. A cancellation caused only by rounded products is recovered where the
   scaled route vouches for the whole series; where it cannot, every coefficient is the plain recurrence's, as
   before.
