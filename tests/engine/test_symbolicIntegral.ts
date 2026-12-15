@@ -154,10 +154,10 @@ describe("INTEG.TEXT's exponential-times-sine rule", () => {
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*EXP(-x)*SIN(x)))"), "y*(EXP(-x)*(-(1/2*SIN(x)) - 1/2*COS(x)))");
     // a² + c² is a coefficient worked on the way, so it keeps below 10^15 too.
     assert.equal(integralOf("EXP(100000000*x)*SIN(100000000*x)"), "#N/A");
-    // The rule takes exactly the two factors: a polynomial, a third call or another kind of growth is a later family.
+    // The rule takes one EXP and one SIN or COS, and an exact polynomial besides: a third call or another growth is not.
     [
-      "x*EXP(x)*SIN(x)",
       "EXP(x)*SIN(x)*COS(x)",
+      "LN(x)*EXP(x)*SIN(x)",
       "EXP(x)*EXP(x)*SIN(x)",
       "2^x*SIN(x)",
       "SINH(x)*SIN(x)",
@@ -183,7 +183,7 @@ describe("INTEG.TEXT's rule for powers and products of SIN and COS", () => {
     assert.equal(integralOf("x*SIN(x)"), "-(x*COS(x)) + SIN(x)");
   });
 
-  it("answers #N/A for a polynomial factor, another function, a power that is not a whole number from 1, or a total power past the cap", () => {
+  it("answers #N/A for another function, a power that is not a whole number from 1, or a total power past the cap", () => {
     assert.ok(String(integralOf("SIN(x)^12")).startsWith("231/1024*x - 99/512*SIN(2*x)"));
     // A thousand terms are summed in halves, so the text stays within the depth budget.
     const doubling = Array.from({ length: 11 }, (_, k) => `COS(${2 ** k}*x)`).join("*");
@@ -192,7 +192,7 @@ describe("INTEG.TEXT's rule for powers and products of SIN and COS", () => {
     assert.equal(integralOf("COS(x - 70000000)*COS(x + 70000000)"), "#N/A");
     assert.equal(integralOf("COS(x - 60000000)*COS(x + 60000000)"), "1/2*COS(120000000)*x + 1/4*SIN(2*x)");
     [
-      "x*SIN(x)^2",
+      "LN(x)*SIN(x)^2",
       "SIN(x)^-1",
       "SIN(x)^0.5",
       "SIN(x)^x",
@@ -207,13 +207,37 @@ describe("INTEG.TEXT's rule for powers and products of SIN and COS", () => {
   });
 });
 
+describe("INTEG.TEXT's rule for a polynomial times EXP·SIN, EXP·COS or a product of SIN and COS", () => {
+  it("integrates by parts through the exact expansion, the polynomial in any position", () => {
+    assert.equal(integralOf("x*EXP(x)*SIN(x)"), "EXP(x)*(1/2*x*SIN(x) + (-(1/2*x) + 1/2)*COS(x))");
+    assert.equal(integralOf("x*SIN(x)^2"), "1/4*x^2 + (-(1/4*x*SIN(2*x)) - 1/8*COS(2*x))");
+    assert.equal(integralOf("(x^2 - 1)*SIN(x)*COS(x)"), "(-(1/4*x^2) + 1/4)*COS(2*x) + 1/4*x*SIN(2*x) + 1/8*COS(2*x)");
+    // A constant angle leaves its SIN or COS beside ∫p.
+    assert.equal(integralOf("x*COS(x)*COS(x + 1)"), "COS(1)*(1/4*x^2) + (1/4*x*SIN(2*x + 1) + 1/8*COS(2*x + 1))");
+    // Without a polynomial, the texts of the earlier rules are kept.
+    assert.equal(integralOf("EXP(x)*SIN(x)"), "EXP(x)*(1/2*SIN(x) - 1/2*COS(x))");
+    assert.equal(integralOf("x*SIN(x)"), "-(x*COS(x)) + SIN(x)");
+  });
+
+  it("answers #N/A for a zero polynomial, a degree past the parts cap, another factor or a constant angle past the limit", () => {
+    [
+      "(x - x)*SIN(x)^2",
+      "(x - x)*EXP(x)*SIN(x)",
+      "x^51*SIN(x)^2",
+      "x^51*EXP(x)*COS(x)",
+      "x*EXP(x)*SIN(x)*COS(x)",
+      "x*COS(x - 70000000)*COS(x + 70000000)",
+    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+});
+
 describe("the bodies outside INTEG.TEXT's rules", () => {
   it("answer #N/A, including a step or a comparison that would make a straight-line rule wrong", () => {
     [
       "EXP(x^2)",
-      "x*SIN(x)^2",
+      "LN(x)*SIN(x)^2",
       "TAN(x)*COS(x)",
-      "x*EXP(x)*SIN(x)",
+      "x*EXP(x)*SIN(x)*COS(x)",
       "1/(x^3 + 2)",
       "ABS(x)",
       "SIGN(x)",
@@ -331,6 +355,9 @@ const ENTIRE_SHAPES: readonly ((random: Random) => string)[] = [
   (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})*EXP(${linear(random)}/2)`,
   (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})^${pick(random, [2, 3, 4])}`,
   (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})^${pick(random, [1, 2])}*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `${polynomial(random)}*EXP(${linear(random)}/2)*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})^2*${polynomial(random)}`,
+  (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})*${polynomial(random)}*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
 ];
 
 // A logarithm or inverse function whose u stays inside its domain for every point in [−4, 4].

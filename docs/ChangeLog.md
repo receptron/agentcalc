@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: `INTEG.TEXT` integrates a polynomial times `EXP`·`SIN` or `EXP`·`COS` of linear arguments, and a polynomial times a product of `SIN` and `COS` powers, such as `x*EXP(x)*SIN(x)` and `x*SIN(x)^2`. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `INTEG.TEXT` integrates whole powers and products of `SIN` and `COS` of linear arguments, such as `SIN(x)^2` and `SIN(2*x)*COS(3*x)`. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `INTEG.TEXT` integrates `EXP` of a linear argument times `SIN` or `COS` of a linear argument. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `INTEG.TEXT` integrates `LN`, `LOG`, `LOG10`, `ATAN`, `ATANH`, `ASIN`, `ACOS` and `ASINH` of a linear argument, alone or times a polynomial, by parts. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
