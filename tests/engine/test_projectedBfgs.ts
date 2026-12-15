@@ -74,6 +74,10 @@ const SCIPY_WIDE_VALUE = 3000000001.125;
 const REPEAT_CENTRE_OFFSET = 2.0625;
 const REPEAT_ROOM = 8;
 const SCIPY_REPEAT_CALLS = [0, 4, 0, 4, 0, 4];
+// −x in [0, 1E13]: each line extrapolates to 1E10, and scipy 1.18.1 stops past maxfun after finishing the line.
+const RAMP_UPPER = 1e13;
+const SCIPY_RAMP_END = 8340000000001;
+const SCIPY_RAMP_CALLS = 15014;
 // The gradient at 0 is 2⁵²⁰, whose square, and its product with d = 2⁵²⁰, overflow.
 const STEEP_WEIGHT = 2 ** 519;
 // Steep enough that every step from 1 down to 2⁻¹⁹ projects onto the opposite bound, as far from 0 as the start.
@@ -195,6 +199,17 @@ describe("projected BFGS's whole step and its start", () => {
     const answer = projectedBfgs(repeated, [FAR_START], { lower: [FAR_START], upper: [FAR_START + REPEAT_ROOM] });
     assert.deepEqual(calls, SCIPY_REPEAT_CALLS);
     assert.deepEqual(answer, { x: [FAR_START + SCIPY_FAR_STEP], value: (SCIPY_FAR_STEP - REPEAT_CENTRE_OFFSET) ** 2, settled: false });
+  });
+
+  it("finishes the line search under way when maxfun runs out, stopping where scipy's L-BFGS-B stops", () => {
+    const calls = { count: 0 };
+    const descent = (x: number[]): ValueAndGradient => {
+      calls.count += 1;
+      return { value: -(x[0] ?? 0), gradient: [-1] };
+    };
+    const answer = projectedBfgs(descent, [0], { lower: [0], upper: [RAMP_UPPER] });
+    assert.deepEqual(answer, { x: [SCIPY_RAMP_END], value: -SCIPY_RAMP_END, settled: false });
+    assert.equal(calls.count, SCIPY_RAMP_CALLS);
   });
 
   it("clamps the start into the box, and counts a slope pushing out of a bound it sits at as no slope", () => {
