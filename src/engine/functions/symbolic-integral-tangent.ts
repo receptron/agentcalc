@@ -4,7 +4,7 @@
  * - ∫tan u = −ln|cos u| and ∫cot u = ln|sin u|;
  * - ∫csc u = ln|tan(u/2)| and ∫sec u = ln|tan(u/2 + π/4)|: the half-angle forms keep their digits near a pole, where
  *   ln|csc u + cot u| and ln|sec u + tan u| would subtract two numbers near 1/ε;
- * - ∫tanh u = ln cosh u, written |u| + ln((1 + e^(−2|u|))/2) so the text stays finite where COSH(u) would overflow.
+ * - ∫tanh u = ln cosh u, written |u| + ln((1 + (e^(−|u|))²)/2) so the text stays finite where COSH(u) would overflow.
  * Pure: it only builds expressions with the writer it is given.
  */
 
@@ -25,10 +25,10 @@ const logAbs = (algebra: ExactWriter, inner: Expr): Expr => algebra.call("LN", a
 
 const halfAngle = (algebra: ExactWriter, u: Expr): Expr => algebra.divide(u, algebra.number(HALF_ANGLE_DIVISOR));
 
-/** |u| + LN((1 + EXP(−2|u|))/2), which is ln cosh u. */
+/** |u| + LN((1 + EXP(−|u|)²)/2), which is ln cosh u; squaring EXP(−|u|) keeps −2|u| from overflowing. */
 function logCosh(algebra: ExactWriter, u: Expr): Expr {
   const size = algebra.call("ABS", u);
-  const decay = algebra.call("EXP", algebra.negate(algebra.multiply(algebra.number(DOUBLING), size)));
+  const decay = algebra.power(algebra.call("EXP", algebra.negate(size)), algebra.number(DOUBLING));
   const mean = algebra.divide(algebra.add(algebra.number(1), decay), algebra.number(DOUBLING));
   return algebra.add(size, algebra.call("LN", mean));
 }

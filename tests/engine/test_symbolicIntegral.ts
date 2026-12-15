@@ -237,6 +237,10 @@ const POLE_AGREEMENT = 1e-9;
 const PAST_COSH_RANGE = 1000;
 // About 1.3E-6 past −π/2, written in the 15 digits the engine reads a literal to.
 const NEAR_SEC_POLE = -1.570795;
+// Twice the smallest normal double is the least u whose half the engine keeps; a u below it halves to 0.
+const SMALLEST_HALVABLE = 5e-308;
+const BELOW_HALVABLE = 4e-308;
+const LARGE_DOUBLE = 1e308;
 
 describe("INTEG.TEXT's rule for TAN, COT, SEC, CSC and TANH of a linear u", () => {
   it("writes the logarithm over the body's own u, divided by the slope", () => {
@@ -244,7 +248,7 @@ describe("INTEG.TEXT's rule for TAN, COT, SEC, CSC and TANH of a linear u", () =
     assert.equal(integralOf("COT(2*x + 1)"), "1/2*LN(ABS(SIN(2*x + 1)))");
     assert.equal(integralOf("CSC(-x)"), "-LN(ABS(TAN(-(x/2))))");
     assert.equal(integralOf("SEC(x/3)"), "3*LN(ABS(TAN(x/3/2 + PI()/4)))");
-    assert.equal(integralOf("TANH(2*x)"), "1/2*(ABS(2*x) + LN((1 + EXP(-(2*ABS(2*x))))/2))");
+    assert.equal(integralOf("TANH(2*x)"), "1/2*(ABS(2*x) + LN((1 + EXP(-ABS(2*x))^2)/2))");
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*SEC(x)))"), "y*LN(ABS(TAN(x/2 + PI()/4)))");
   });
 
@@ -257,12 +261,20 @@ describe("INTEG.TEXT's rule for TAN, COT, SEC, CSC and TANH of a linear u", () =
     // COSH overflows from about 710 on; ln cosh u is |u| − ln 2 there.
     assert.equal(valueAt(String(integralOf("TANH(x)")), PAST_COSH_RANGE), PAST_COSH_RANGE - Math.LN2);
     assert.equal(valueAt(String(integralOf("TANH(x)")), -PAST_COSH_RANGE), PAST_COSH_RANGE - Math.LN2);
+    // EXP(−|u|) is squared rather than raised to −2|u|, which would overflow at the largest doubles.
+    assert.equal(valueAt(String(integralOf("TANH(x)")), LARGE_DOUBLE), LARGE_DOUBLE);
   });
 
-  it("answers #N/A for a polynomial factor, a power, a slope that is not exact, or a call it does not read", () => {
-    ["x*TAN(x)", "TAN(x)^2", "SEC(x)^2", "TAN(x^2)", "TAN(0*x + 1)", "TAN(y*x)", "TANH(x)*COS(x)", "COTH(x)"].forEach((body) =>
-      assert.ok(String(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`)).startsWith("#"), body),
+  it("documents CSC's one gap: a u so small that u/2 is rounded to 0 by the engine's arithmetic", () => {
+    assert.equal(valueAt(String(integralOf("CSC(x)")), SMALLEST_HALVABLE), Math.log(SMALLEST_HALVABLE / 2));
+    assert.equal(valueAt(String(integralOf("CSC(x)")), BELOW_HALVABLE), "#NUM!");
+  });
+
+  it("answers #N/A for a polynomial factor, a power or a slope that is not exact, and #VALUE! for a call DERIV.TEXT does not read", () => {
+    ["x*TAN(x)", "TAN(x)^2", "SEC(x)^2", "TAN(x^2)", "TAN(0*x + 1)", "TAN(y*x)", "TANH(x)*COS(x)"].forEach((body) =>
+      assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body),
     );
+    ["COTH(x)", "SECH(x)", "CSCH(x)"].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#VALUE!", body));
   });
 });
 

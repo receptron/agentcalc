@@ -50,7 +50,7 @@ describe(`tangentAntiderivative (seed ${SEED}; rerun with TANGENT_SEED=${SEED})`
     assert.equal(antiderivativeText("COT"), "LN(ABS(SIN(u)))");
     assert.equal(antiderivativeText("CSC"), "LN(ABS(TAN(u/2)))");
     assert.equal(antiderivativeText("SEC"), "LN(ABS(TAN(u/2 + PI()/4)))");
-    assert.equal(antiderivativeText("TANH"), "ABS(u) + LN((1 + EXP(-(2*ABS(u))))/2)");
+    assert.equal(antiderivativeText("TANH"), "ABS(u) + LN((1 + EXP(-ABS(u))^2)/2)");
   });
 
   it("differentiates back to its function wherever the function is moderate", () => {
