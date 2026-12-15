@@ -184,7 +184,13 @@ describe("INTEG.TEXT's rule for powers and products of SIN and COS", () => {
   });
 
   it("answers #N/A for a polynomial factor, another function, a power that is not a whole number from 1, or a total power past the cap", () => {
-    assert.equal(typeof integralOf("SIN(x)^12"), "string");
+    assert.ok(String(integralOf("SIN(x)^12")).startsWith("231/1024*x - 99/512*SIN(2*x)"));
+    // A thousand terms are summed in halves, so the text stays within the depth budget.
+    const doubling = Array.from({ length: 11 }, (_, k) => `COS(${2 ** k}*x)`).join("*");
+    assert.ok(String(integralOf(doubling)).startsWith("1/699392*SIN(683*x)"));
+    // A constant angle SIN and COS refuse (2^27 and past) would make the text #NUM! at every x.
+    assert.equal(integralOf("COS(x - 70000000)*COS(x + 70000000)"), "#N/A");
+    assert.equal(integralOf("COS(x - 60000000)*COS(x + 60000000)"), "1/2*COS(120000000)*x + 1/4*SIN(2*x)");
     [
       "x*SIN(x)^2",
       "SIN(x)^-1",

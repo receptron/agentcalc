@@ -27,7 +27,12 @@ Each angle is normalized: α > 0, or α = 0 and β ≥ 0, using sin(−θ) = −
 - c·SIN(αx + β) becomes −c/α·COS(αx + β), and d·COS(αx + β) becomes d/α·SIN(αx + β).
 - A term with α = 0 is a constant times x. For example, the ½ in sin²x = ½ − ½·cos 2x gives ½·x.
 
-**The text.** The angles are written as exact polynomials, `2*x + 2` for 2·(x + 1). So the text does not keep the body's call arguments as written. This is safe because SIN and COS have a value everywhere.
+**The text.** The angles are written as exact polynomials, `2*x + 2` for 2·(x + 1). So the text does not keep the body's call arguments as written.
+
+- **Argument limit.** The engine's SIN and COS answer `#NUM!` from 2^27 on (`CIRCULAR_ARGUMENT_LIMIT`).
+  - A written angle is a sum of the body's angles, so it can reach that limit where none of the body's angles does. Then the text is `#NUM!` where the body has a value, as with the core table's floating-point steps.
+  - A constant angle at or past the limit would make the text `#NUM!` at every x, so that answer is `#N/A` (`COS(x - 70000000)*COS(x + 70000000)`).
+- **Depth.** The terms are summed in halves, so a sum of many terms stays within the depth budget.
 
 **Exact coefficients.** Every coefficient, slope and intercept that is written must keep its numerator and denominator below 10^15, or the answer is `#N/A`, as in the core table. Work inside one step is exact BigInt arithmetic.
 

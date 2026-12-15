@@ -44,6 +44,7 @@ import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
 import { integratedTrigTerms, linearizedTrigProduct, type TrigFactor, type TrigTerm } from "./trig-product-math";
+import { isCircularArgument } from "./trigonometry-math";
 
 // Repeated integration by parts takes a polynomial factor of at most this degree.
 const MAX_PARTS_DEGREE = 50;
@@ -453,11 +454,17 @@ function trigFactorOf(context: Context, node: Expr): TrigFactor | null {
   return { kind, slope, intercept, power: Number(power.numerator) };
 }
 
-/** c·kind(slope·x + intercept), or c·kind(intercept)·x for a term without slope (c·x for COS(0)); null past 10^15. */
+const fractionValue = (q: Fraction): number => Number(q.numerator) / Number(q.denominator);
+
+/**
+ * c·kind(slope·x + intercept), or c·kind(intercept)·x for a term without slope (c·x for COS(0)); null past 10^15, or
+ * for a constant angle SIN and COS refuse, as the text would be #NUM! at every x.
+ */
 function trigTermExpr(context: Context, term: TrigTerm, timesX: boolean): Expr | null {
   const { algebra } = context;
   const coefficient = fractionExpr(algebra, term.coefficient);
   if (timesX && isZero(term.intercept)) return coefficient === null ? null : algebra.multiply(coefficient, context.x);
+  if (timesX && !isCircularArgument(fractionValue(term.intercept))) return null;
   const angle = polynomialExpr(context, trim([term.intercept, term.slope]));
   if (coefficient === null || angle === null) return null;
   const wave = algebra.multiply(coefficient, algebra.call(term.kind, angle));
@@ -471,7 +478,16 @@ function trigProduct(context: Context, varying: Expr[]): Expr | null {
   if (terms === null) return null;
   const { terms: waves, linear } = integratedTrigTerms(terms);
   const pieces = [...linear.map((term) => trigTermExpr(context, term, true)), ...waves.map((term) => trigTermExpr(context, term, false))];
-  return pieces.reduce<Expr | null>((sum, term) => (sum === null || term === null ? null : context.algebra.add(sum, term)), context.algebra.number(0));
+  const known = pieces.filter((piece): piece is Expr => piece !== null);
+  return known.length === pieces.length ? balancedSum(context.algebra, known) : null;
+}
+
+/** Σ terms split in halves, so a sum of many terms stays shallow: its depth grows with the logarithm of the count. */
+function balancedSum(algebra: ExactWriter, terms: readonly Expr[]): Expr {
+  const [only] = terms;
+  if (terms.length <= 1) return only ?? algebra.number(0);
+  const middle = Math.ceil(terms.length / 2);
+  return algebra.add(balancedSum(algebra, terms.slice(0, middle)), balancedSum(algebra, terms.slice(middle)));
 }
 
 /**
