@@ -107,6 +107,7 @@ import "./fuzzy-text";
 import "./byte-text";
 import "./unicode-text";
 import "./regex";
+import "./text-vectorize";
 import "./sheets-text";
 import "./sheets-statistics";
 import "./weighted-statistics";
