@@ -113,14 +113,11 @@ describe("the incomplete beta with a huge second shape", () => {
     );
   });
 
-  it("stays #NUM! where x rounds to 1 and the fraction is taken past its turning point, rather than leaving [0, 1]", () => {
-    ["=BINOM.DIST(0,1E308,4E-307,TRUE)", "=BINOM.DIST(0,5E307,8E-307,TRUE)", "=BINOM.DIST(3,1E307,1.7E-306,TRUE)"].forEach((formula) => {
-      assert.equal(formulaValue(formula), "#NUM!", formula);
-    });
-  });
-
-  it("answers where x rounds to 1 but the fraction is taken before its turning point", () => {
-    // P(Poisson(n p) <= k) by mpmath at 50 digits; BINOM.DIST differs from it by a relative amount of order p.
+  it("answers where x rounds to 1, on either side of the rounded x's turning point", () => {
+    // (1 − p)^n, and P(Poisson(n p) <= k) by mpmath at 50 digits; BINOM.DIST differs from the latter by a relative O(p).
+    closeTo(Number(formulaValue("=BINOM.DIST(0,1E308,4E-307,TRUE)")), 4.248354255291589e-18, REFERENCE_TOLERANCE, "n = 1E308");
+    closeTo(Number(formulaValue("=BINOM.DIST(0,5E307,8E-307,TRUE)")), 4.248354255291589e-18, REFERENCE_TOLERANCE, "n = 5E307");
+    closeTo(Number(formulaValue("=BINOM.DIST(3,1E307,1.7E-306,TRUE)")), 0.00004062658881367843, REFERENCE_TOLERANCE, "k = 3");
     closeTo(Number(formulaValue("=BINOM.DIST(17,1E307,1.7E-306,TRUE)")), 0.5640229116722582, REFERENCE_TOLERANCE, "k = 17");
     closeTo(Number(formulaValue("=BINOM.DIST(30,1E307,1.7E-306,TRUE)")), 0.9985516461373988, REFERENCE_TOLERANCE, "k = 30");
   });

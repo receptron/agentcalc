@@ -10,6 +10,7 @@ import { coefficientsFor } from "./beta-fraction-coefficients-math";
 import { betaFractionHugeFirstShape } from "./beta-fraction-huge-shape-math";
 import { betaFractionNearOne, takesFractionFromComplement } from "./beta-fraction-near-one-math";
 import { ROUND_UP_ROOM, lowerAnswerLift, lowerTailFromFront } from "./beta-lower-front-math";
+import { isBelowTurningPoint, turningPoint } from "./beta-side-math";
 import { exactLambda } from "./exactLambda";
 import { log1pmx } from "./log1pmx";
 import { betaNearMean, isNearBetaMean } from "./largeShapeBeta";
@@ -84,13 +85,6 @@ function logBetaOfHugeShapes(p: number, q: number): number {
 const LOG_SMALLEST = Math.log(Number.MIN_VALUE);
 // The rounding of a sum of three terms, each to half an ulp, with room for ln B's own error.
 const LOG_FRONT_ROUNDING = 8 * Number.EPSILON;
-
-/** (a + 1) / (a + b + 2), where the fraction switches sides; for shapes whose sum is past the largest
- *  number, as 1 / (1 + (b + 1)/(a + 1)), which does not overflow. */
-function turningPoint(a: number, b: number): number {
-  const total = a + b + 2;
-  return Number.isFinite(total) ? (a + 1) / total : 1 / (1 + (b + 1) / (a + 1));
-}
 
 /** Whether the continued fraction's front x^a (1−x)^b / B(a, b) is below the smallest double even
  *  allowing for the rounding of its three terms. Far from the mean with shapes near the largest
@@ -173,7 +167,7 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   const complement = Math.exp(logComplement);
   // 1 − (the series) cancels as the answer shrinks; the reach bounds the digits it can lose.
   const bySeries = Math.max(a, b) >= SERIES_SHAPE && complement * (a + b) <= SERIES_REACH;
-  const belowTurn = x < turningPoint(a, b);
+  const belowTurn = isBelowTurningPoint(x, complement, a, b);
   const tail = tinyShapeTail(complement, logComplement, a, b, bySeries || !belowTurn);
   if (tail !== null) return scale * tail;
   // A tiny a by symmetry, I_x(a, b) = 1 − I_(1−x)(b, a): the fraction below loses about −ln a ulps in its front.
