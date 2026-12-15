@@ -6,6 +6,7 @@
  * against values computed at 50 digits.
  */
 
+import { SMALLEST_NORMAL } from "../decimalText";
 import { ROUND_UP_ROOM, lowerAnswerLift, lowerTailFromFront } from "./beta-lower-front-math";
 import { exactLambda } from "./exactLambda";
 import { log1pmx } from "./log1pmx";
@@ -202,12 +203,28 @@ function lowerGammaSeries(a: number, x: number): number {
     state.term *= x / (a + n);
     state.sum += state.term;
   }
-  return state.sum * Math.exp(-x + a * Math.log(x) - logGamma(a));
+  return timesExp(state.sum, -x + a * Math.log(x) - logGamma(a));
+}
+
+// ln 2 split as fdlibm splits it: the high part has its low bits clear, so a multiple of it adds to an exponent exactly.
+const LN2_HIGH = 6.9314718036912381649e-1;
+const LN2_LOW = 1.90821492927058770002e-10;
+// A shift by 2^this lifts every subnormal product, and a front far below them, into the normal range.
+const SUBNORMAL_SHIFT_BITS = 128;
+
+/** factor · e^logFront rounded once. Where the product is subnormal, e^logFront rounded there first and then
+ *  scaled would round twice (a tail of half a unit rounding up to the smallest subnormal), so it is formed
+ *  2^SUBNORMAL_SHIFT_BITS higher, in the normal range, and only the last scaling down rounds into the subnormals. */
+function timesExp(factor: number, logFront: number): number {
+  const product = factor * Math.exp(logFront);
+  if (Math.abs(product) >= SMALLEST_NORMAL) return product;
+  const lifted = factor * Math.exp(logFront + SUBNORMAL_SHIFT_BITS * LN2_HIGH) * Math.exp(SUBNORMAL_SHIFT_BITS * LN2_LOW);
+  return lifted * 2 ** -SUBNORMAL_SHIFT_BITS;
 }
 
 /** Q(a, x) by Lentz's continued fraction, accurate for x >= a + 1. */
 function upperGammaFraction(a: number, x: number): number {
-  return Math.exp(-x + a * Math.log(x) - logGamma(a)) * upperGammaFractionSum(a, x);
+  return timesExp(upperGammaFractionSum(a, x), -x + a * Math.log(x) - logGamma(a));
 }
 
 /** Q(a, x) · eˣ / (xᵃ / Γ(a)): the continued fraction alone, which does not underflow for a large x. */
