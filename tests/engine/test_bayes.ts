@@ -127,6 +127,13 @@ const closedForms = (rateA: number, rateB: number, level: number): number[] => [
   logRatioQuantile(rateA, rateB, (1 + level) / 2),
 ];
 
+describe("BAYES.ABTEST's quadrature probability", () => {
+  it("stays a probability where its integrand is just below 1 and the sum rounds past it", () => {
+    const [probability] = answers("=BAYES.ABTEST(0,2,2,2,1.5,2.220446049250313E-15)");
+    assert.ok(typeof probability === "number" && probability <= 1, `${String(probability)}`);
+  });
+});
+
 describe("BAYES.ABTEST against closed forms for heavy-tailed Beta(α, 1) arms", () => {
   HEAVY_TAILED_PRIORS.forEach((prior) =>
     HEAVY_TAILED_SUCCESSES.forEach(([successesA, successesB]) => {
