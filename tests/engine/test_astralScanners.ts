@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { codeUnits } from "../../src/engine/codeUnits.ts";
 import { enclosingCalls } from "../../src/engine/choiceRanges.ts";
+import { withIntersectionsResolved } from "../../src/engine/implicitIntersection.ts";
 import { laterArguments } from "../../src/engine/gridSizedReading.ts";
 import { closingBracket } from "../../src/engine/referenceCalls.ts";
 import { tokenizeOperators } from "../../src/engine/translateFormula.ts";
@@ -42,6 +43,8 @@ describe("formula scanners past a character outside the Basic Multilingual Plane
   it("keeps the implicit intersection's reference in place after an emoji", () => {
     assert.equal(answer(`="${EMOJI}"&@A1:A2`), `[["${EMOJI}p"]]`);
     assert.equal(answer(`="${EMOJI}("&@A1:A2`), `[["${EMOJI}(p"]]`);
+    // An astral sheet name stays outside the blanked literals, so the bracket scanner meets it.
+    assert.equal(withIntersectionsResolved("@(𠮷!A1:A2)+1", { row: 0, col: 3 }), "𠮷!A1+1");
   });
 
   it("tokenizes quoted text with an emoji whole", () => {
