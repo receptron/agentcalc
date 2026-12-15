@@ -80,7 +80,7 @@ describe(`inverse-integral polynomial steps (seed ${SEED})`, () => {
   });
 
   it("logParts of the zero polynomial is zero", () => {
-    assert.deepEqual(logParts([], [ONE, ONE]), { shifted: [], remainder: [] });
+    assert.deepEqual(logParts([], [ONE, ONE]), { shifted: [], remainder: [], quotient: [] });
   });
 });
 
@@ -94,9 +94,9 @@ describe(`inverse-integral remainders in t = u (seed ${SEED})`, () => {
       same(polyAdd(polyMultiply(polyDerivative(polynomial), width), linear), q);
       assert.deepEqual(polynomial[0] ?? ZERO, ZERO);
     });
-    assert.deepEqual(quadraticParts([], ONE), { polynomial: [], log: ZERO, inverse: ZERO });
+    assert.deepEqual(quadraticParts([], ONE), { quotient: [], polynomial: [], log: ZERO, inverse: ZERO });
     // ∫(t² + 1)/(1 + t²) = t.
-    assert.deepEqual(quadraticParts([ONE, ZERO, ONE], ONE), { polynomial: [ZERO, ONE], log: ZERO, inverse: ZERO });
+    assert.deepEqual(quadraticParts([ONE, ZERO, ONE], ONE), { quotient: [ONE], polynomial: [ZERO, ONE], log: ZERO, inverse: ZERO });
   });
 
   it("rootParts: S′·w + ε·t·S + λ = Q for every shape", () => {

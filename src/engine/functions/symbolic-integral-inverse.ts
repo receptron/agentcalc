@@ -13,6 +13,7 @@ import type { Fraction } from "./rational-math";
 import { divide, fraction, negate, ONE, polyAdd, polyScale, ZERO, type RationalPolynomial } from "./rational-polynomial-math";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import type { Expr } from "./symbolic-expression";
+import { LARGEST_WRITTEN } from "./symbolic-rational-reader";
 
 const LOG_BASE = 10;
 const MINUS_ONE = fraction(-1n);
@@ -61,6 +62,12 @@ function widthOf(algebra: ExactWriter, u: Expr, epsilon: Fraction, delta: Fracti
   return epsilon.numerator < 0n ? algebra.subtract(constant, square) : algebra.add(square, constant);
 }
 
+/** Whether every coefficient worked on the way keeps its numerator and denominator below 10^15, as the core table requires. */
+const writable = (...polynomials: RationalPolynomial[]): boolean =>
+  polynomials.every((p) =>
+    p.every(({ numerator, denominator }) => (numerator < 0n ? -numerator : numerator) <= LARGEST_WRITTEN && denominator <= LARGEST_WRITTEN),
+  );
+
 /** A polynomial in t = u, written in x. */
 const inX = (tools: InverseTools, p: RationalPolynomial, { line }: LinearArgument): Expr | null => tools.polynomial(composedWithLinear(p, line));
 
@@ -68,7 +75,8 @@ const inX = (tools: InverseTools, p: RationalPolynomial, { line }: LinearArgumen
 function logRule(tools: InverseTools, argument: LinearArgument, scale: Expr | null): PartsRule {
   const { algebra } = tools;
   return (p) => {
-    const { shifted, remainder } = logParts(p, argument.line);
+    const { shifted, remainder, quotient } = logParts(p, argument.line);
+    if (!writable(integratedPolynomial(p), shifted, quotient, remainder)) return null;
     const [factor, rest] = [tools.polynomial(shifted), tools.polynomial(remainder)];
     if (factor === null || rest === null) return null;
     return algebra.subtract(algebra.multiply(factor, argument.call), scale === null ? rest : algebra.divide(rest, scale));
@@ -80,7 +88,9 @@ function rationalRule(tools: InverseTools, argument: LinearArgument, epsilon: Fr
   const { algebra } = tools;
   return (p) => {
     const integral = integratedPolynomial(p);
-    const { polynomial, log, inverse } = quadraticParts(composedWithLinear(integral, argument.backToX), epsilon);
+    const inU = composedWithLinear(integral, argument.backToX);
+    const { quotient, polynomial, log, inverse } = quadraticParts(inU, epsilon);
+    if (!writable(integral, inU, quotient, polynomial, [log, inverse])) return null;
     const factor = tools.polynomial(polyAdd(integral, [negate(inverse)]));
     const rest = inX(tools, polynomial, argument);
     const logFactor = tools.polynomial([log]);
@@ -95,7 +105,9 @@ function rootRule(tools: InverseTools, argument: LinearArgument, { epsilon, delt
   const { algebra } = tools;
   return (p) => {
     const integral = integratedPolynomial(p);
-    const { root, inverse } = rootParts(composedWithLinear(integral, argument.backToX), epsilon, delta);
+    const inU = composedWithLinear(integral, argument.backToX);
+    const { root, inverse } = rootParts(inU, epsilon, delta);
+    if (!writable(integral, inU, root, [inverse])) return null;
     const factor = tools.polynomial(polyAdd(integral, [negate(inverse)]));
     const rootFactor = inX(tools, polyScale(root, sign), argument);
     if (factor === null || rootFactor === null) return null;

@@ -38,6 +38,8 @@ export interface LogParts {
   shifted: Fraction[];
   /** ∫P̃/(x − r): the polynomial subtracted. */
   remainder: Fraction[];
+  /** P̃/(x − r), the polynomial integrated into the remainder. */
+  quotient: Fraction[];
 }
 
 /** ∫p·LN(u) for u = [b, a] (a ≠ 0) as P̃·LN(u) − remainder. */
@@ -46,7 +48,7 @@ export function logParts(p: RationalPolynomial, [b = ZERO, a = ZERO]: RationalPo
   const root = divide(subtract(ZERO, b), a);
   const shifted = trim(integral.map((c, k) => (k === 0 ? subtract(c, polynomialAt(integral, root)) : c)));
   const { quotient } = polyDivide(shifted, [subtract(ZERO, root), fraction(1n)]);
-  return { shifted, remainder: trim(integratedPolynomial(quotient)) };
+  return { shifted, remainder: trim(integratedPolynomial(quotient)), quotient };
 }
 
 export interface RootParts {
@@ -70,7 +72,9 @@ export function rootParts(q: RationalPolynomial, epsilon: Fraction, delta: Fract
 }
 
 export interface QuadraticParts {
-  /** ∫D(t), D the quotient of Q by w. */
+  /** D, the quotient of Q by w. */
+  quotient: Fraction[];
+  /** ∫D(t). */
   polynomial: Fraction[];
   /** α/(2ε), the factor of LN(w(t)). */
   log: Fraction;
@@ -82,5 +86,5 @@ export interface QuadraticParts {
 export function quadraticParts(q: RationalPolynomial, epsilon: Fraction): QuadraticParts {
   const { quotient, remainder } = polyDivide(q, [ONE, ZERO, epsilon]);
   const [beta = ZERO, alpha = ZERO] = remainder;
-  return { polynomial: trim(integratedPolynomial(quotient)), log: divide(alpha, multiply(fraction(2n), epsilon)), inverse: beta };
+  return { quotient, polynomial: trim(integratedPolynomial(quotient)), log: divide(alpha, multiply(fraction(2n), epsilon)), inverse: beta };
 }

@@ -136,6 +136,8 @@ describe("INTEG.TEXT's text", () => {
     assert.equal(typeof valueAt(String(integralOf("ATANH(1.4 - 0.1*x)")), 4), "number");
     // A zero polynomial is declined, as 0 would have a value where LN(x) has none.
     assert.equal(integralOf("(x - x)*LN(x)"), "#N/A");
+    // Every coefficient worked on the way keeps below 10^15: Q(t) = 1250000000000000*t^2 here.
+    assert.equal(integralOf("x*ASIN(x/50000000)"), "#N/A");
   });
 });
 
@@ -303,6 +305,8 @@ function integralMatches(body: string, text: string, a: number, b: number): bool
 }
 
 const POINT_RANGE = 4;
+// A point inside [−POINT_RANGE, POINT_RANGE] by this factor stays off the ends, where u = ±1.
+const INTERIOR = 0.99;
 const point = (random: Random): number => Math.round((random() * 2 - 1) * POINT_RANGE * 100) / 100;
 
 const baseSeed = Number(process.env["INTEG_SEED"] ?? Date.now() % 1_000_000);
@@ -324,7 +328,8 @@ describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})
       const body = generatedBody(random, INVERSE_SHAPES);
       const text = integralOf(body);
       assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
-      const [a, b] = [point(random), point(random)];
+      // DERIV.TEXT's F′ divides by √(1 − u²), so the derivative is compared inside the range, where |u| < 1.
+      const [a, b] = [point(random) * INTERIOR, point(random)];
       assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
       assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
       // Wherever the body has a value, the text has one, the ends of the range included.
