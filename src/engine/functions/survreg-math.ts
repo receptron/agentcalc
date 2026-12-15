@@ -22,7 +22,6 @@ import {
   residualStandardOf,
   standardised,
   lineOf,
-  type Line,
   type Scale,
   type ScaledFit,
 } from "./survreg-scaling";
@@ -80,9 +79,10 @@ function curvatureAt(law: ErrorLaw, subjects: readonly ScaledSubject[], theta: r
 }
 
 /** The start on the fitted scale: no effects, and c small enough that no |u| exceeds 1, where the laws'
- *  curvature (e^u for the Weibull) is still of the order of the others. */
+ *  curvature (e^u for the Weibull) is still of the order of the others. A subject censored below the rest is left
+ *  out: its survival is near 1 under every law, and counting it could start c too small to reach in Newton's steps. */
 function startOf(subjects: readonly ScaledSubject[]): number[] {
-  const reach = subjects.reduce((top, subject) => Math.max(top, Math.abs(subject.y)), 1);
+  const reach = subjects.reduce((top, subject) => (subject.event || subject.y > 0 ? Math.max(top, Math.abs(subject.y)) : top), 1);
   return [...design(subjects[0]?.x ?? []).map(() => 0), 1 / reach];
 }
 
@@ -103,44 +103,30 @@ function jacobian(theta: readonly number[]): Matrix {
 const sandwich = (outer: Matrix, inner: Matrix): Matrix =>
   outer.map((left) => outer.map((right) => left.reduce((sum, a, j) => sum + a * (inner[j] ?? []).reduce((part, b, h) => part + b * (right[h] ?? 0), 0), 0)));
 
-/** The line of the log times on the covariates: the events' where they identify it (an early censored subject
- *  barely moves the fit, so it should not bend the line), else every subject's; #NUM! where the covariates are
- *  collinear. */
-function logTimeLine(columns: readonly number[][], logs: readonly number[], events: readonly boolean[]): Read<Line> {
-  const observed = lineOf(columns, logs, events);
-  if (!isSpreadsheetErrorValue(observed)) return observed;
-  const all = lineOf(
-    columns,
-    logs,
-    logs.map(() => true),
-  );
-  return isSpreadsheetErrorValue(all) ? NUM_ERROR : all;
-}
-
-/** The subjects on the fitted scale (survreg-scaling.ts), with the scale; #NUM! where the covariates are collinear. */
-function scaledSubjects(subjects: readonly AftSubject[]): Read<{ scaled: ScaledSubject[]; scale: Scale }> {
+/** The subjects on the fitted scale (survreg-scaling.ts), with the scale: the covariates standardised and the log
+ *  times' line fitted over the basis rows; #NUM! where the covariates are collinear there. */
+function scaledSubjects(subjects: readonly AftSubject[], basis: readonly boolean[]): Read<{ scaled: ScaledSubject[]; scale: Scale }> {
   const events = subjects.map((subject) => subject.event);
   const covariates = (subjects[0]?.x ?? []).map((_, j) =>
     covariateStandardOf(
       subjects.map((subject) => subject.x[j] ?? 0),
-      events,
+      basis,
     ),
   );
   const columns = covariates.map((standard, j) => subjects.map((subject) => standardised(subject.x[j] ?? 0, standard)));
   const { logs, reference } = relativeLogs(subjects.map((subject) => subject.duration));
-  const line = logTimeLine(columns, logs, events);
-  if (isSpreadsheetErrorValue(line)) return line;
-  const { slopes: trend, level } = line;
+  const line = lineOf(columns, logs, basis);
+  if (isSpreadsheetErrorValue(line)) return NUM_ERROR;
   const residuals = residualsOf(columns, logs, line);
   const residual = residualStandardOf(residuals, events, logs);
   if (isSpreadsheetErrorValue(residual)) return residual;
-  const time = { centre: reference + level + residual.centre, spread: residual.spread };
+  const time = { centre: reference + line.level + residual.centre, spread: residual.spread };
   const scaled = subjects.map((subject, i) => ({
     y: standardised(residuals[i] ?? 0, residual),
     event: subject.event,
     x: columns.map((column) => column[i] ?? 0),
   }));
-  return { scaled, scale: { covariates, time, trend } };
+  return { scaled, scale: { covariates, time, trend: line.slopes } };
 }
 
 /** The log-likelihood on the data's scale: each event's density in t carries 1/(r·t) beside the fitted scale's. */
@@ -149,40 +135,87 @@ function dataLogLikelihood(scaledValue: number, subjects: readonly AftSubject[],
   return scaledValue - events.length * Math.log(timeSpread) - events.reduce((sum, subject) => sum + Math.log(subject.duration), 0);
 }
 
-// Newton's tolerance is absolute, so it is only relative where c is near 1: a fit settling with c outside this
-// factor of 1 is refitted with the log times rescaled by c, at most REFITS times.
-const SETTLED_SCALE = 2;
-const REFITS = 3;
-
-/** The maximum, refitted on log times rescaled by the fitted c until c settles near 1, with the product of the
- *  rescalings (the time spread is divided by it). */
-function settledMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[], start: number[], refits: number): Read<{ maximum: Maximum; factor: number }> {
-  const maximum = maximise({ at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0 }, start);
-  if (isSpreadsheetErrorValue(maximum)) return maximum;
-  const c = maximum.theta.at(-1) ?? 1;
-  if (refits === 0 || Math.abs(Math.log(c)) <= Math.log(SETTLED_SCALE)) return { maximum, factor: 1 };
-  const rescaled = scaled.map((subject) => ({ ...subject, y: subject.y * c }));
-  const refit = settledMaximum(law, rescaled, [...maximum.theta.slice(0, -1), 1], refits - 1);
-  return isSpreadsheetErrorValue(refit) ? refit : { maximum: refit.maximum, factor: refit.factor * c };
+/** The rescaling of a fit: each covariate's factor and the log times' (c). */
+interface Rescaling {
+  covariates: number[];
+  time: number;
 }
 
-/** The maximum likelihood fit; #NUM! with fewer subjects than regression coefficients, when Newton does not settle
- *  (a law's scale running to 0 or infinity, separated data) or the covariates are not identified. */
-export function fitAft(subjects: readonly AftSubject[], distribution: Distribution): Read<AftFit> {
-  const law = ERROR_LAWS[distribution];
-  if ((subjects[0]?.x.length ?? 0) + 1 > subjects.length) return NUM_ERROR;
-  const prepared = scaledSubjects(subjects);
+const maximumOn = (law: ErrorLaw, scaled: readonly ScaledSubject[], start: number[]): Read<Maximum> =>
+  maximise({ at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0 }, start);
+
+/** The rescaling that brings each slope's standard error and c to 1. */
+function rescalingOf(maximum: Maximum, width: number): Rescaling {
+  const covariates = Array.from({ length: width }, (_, j) => {
+    const error = Math.sqrt(maximum.covariance[j]?.[j] ?? Number.NaN);
+    return Number.isFinite(error) && error > 0 ? error : 1;
+  });
+  return { covariates, time: maximum.theta.at(-1) ?? 1 };
+}
+
+const rescaledSubjects = (scaled: readonly ScaledSubject[], { covariates, time }: Rescaling): ScaledSubject[] =>
+  scaled.map((subject) => ({ y: subject.y * time, event: subject.event, x: subject.x.map((value, j) => value * (covariates[j] ?? 1)) }));
+
+/** θ in the rescaled fit's terms: b_j over its factor, c over the time's, the intercept as it is. */
+const rescaledTheta = (theta: readonly number[], { covariates, time }: Rescaling): number[] =>
+  theta.map((value, j) => (j < covariates.length ? value / (covariates[j] ?? 1) : j === theta.length - 1 ? value / time : value));
+
+/** The maximum refitted once on subjects rescaled so that each slope's standard error and c are 1: Newton's step
+ *  tolerance is absolute, so the first fit can stop short where a parameter is far smaller than 1 (c started tiny,
+ *  a covariate standardised far out); in the rescaled terms the tolerance is a share of each standard error. */
+function settledMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[], maximum: Maximum): Read<{ maximum: Maximum; rescaling: Rescaling }> {
+  const rescaling = rescalingOf(maximum, scaled[0]?.x.length ?? 0);
+  const refit = maximumOn(law, rescaledSubjects(scaled, rescaling), rescaledTheta(maximum.theta, rescaling));
+  return isSpreadsheetErrorValue(refit) ? refit : { maximum: refit, rescaling };
+}
+
+/** The scale the settled maximum lies on: each covariate's spread and the time spread divided by their factors,
+ *  and the line per standardised unit with them. */
+function rescaledScale(scale: Scale, { covariates, time }: Rescaling): Scale {
+  return {
+    covariates: scale.covariates.map((standard, j) => ({ centre: standard.centre, spread: standard.spread / (covariates[j] ?? 1) })),
+    time: { centre: scale.time.centre, spread: scale.time.spread / time },
+    trend: scale.trend.map((slope, j) => slope / (covariates[j] ?? 1)),
+  };
+}
+
+/** The settled fit on one preparation of the subjects, carried to the data's scale. */
+function fitOn(law: ErrorLaw, subjects: readonly AftSubject[], basis: readonly boolean[]): Read<AftFit> {
+  const prepared = scaledSubjects(subjects, basis);
   if (isSpreadsheetErrorValue(prepared)) return prepared;
-  const settledFit = settledMaximum(law, prepared.scaled, startOf(prepared.scaled), REFITS);
+  const first = maximumOn(law, prepared.scaled, startOf(prepared.scaled));
+  if (isSpreadsheetErrorValue(first)) return first;
+  const settledFit = settledMaximum(law, prepared.scaled, first);
   if (isSpreadsheetErrorValue(settledFit)) return settledFit;
-  const { maximum, factor } = settledFit;
-  const scale = { ...prepared.scale, time: { ...prepared.scale.time, spread: prepared.scale.time.spread / factor } };
+  const { maximum } = settledFit;
+  const scale = rescaledScale(prepared.scale, settledFit.rescaling);
   const c = maximum.theta.at(-1) ?? 0;
   const phi = maximum.theta.map((value, j) => (j === maximum.theta.length - 1 ? -Math.log(c) : value / c));
   const fit: ScaledFit = { ...scale, phi, covariance: sandwich(jacobian(maximum.theta), maximum.covariance) };
   const original = originalCoefficients(fit);
   const coefficients = original.map((value, j) => (j === original.length - 1 ? law.shapeSign * value : value));
   return { coefficients, errors: originalErrors(fit), logLikelihood: dataLogLikelihood(maximum.value, subjects, scale.time.spread), scaled: fit };
+}
+
+/** The maximum likelihood fit; #NUM! with fewer subjects than regression coefficients, when Newton does not settle
+ *  (a law's scale running to 0 or infinity, separated data) or the covariates are not identified. The fit is
+ *  prepared on the events first (a censored subject far from them barely moves the fit, so it should not set the
+ *  scale or the line), then, where that start does not settle (a censored subject far above the events' line pulls
+ *  the answer far from it), on every subject. */
+export function fitAft(subjects: readonly AftSubject[], distribution: Distribution): Read<AftFit> {
+  const law = ERROR_LAWS[distribution];
+  if ((subjects[0]?.x.length ?? 0) + 1 > subjects.length) return NUM_ERROR;
+  const onEvents = fitOn(
+    law,
+    subjects,
+    subjects.map((subject) => subject.event),
+  );
+  if (!isSpreadsheetErrorValue(onEvents)) return onEvents;
+  return fitOn(
+    law,
+    subjects,
+    subjects.map(() => true),
+  );
 }
 
 // AIC is twice the parameters less twice the log-likelihood.

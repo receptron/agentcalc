@@ -450,6 +450,47 @@ describe("Newton settling where the start is far from the answer", () => {
     );
   });
 
+  it("settles where a censored subject has a far larger covariate than the events", () => {
+    const [durations, events, xs] = [
+      [1, 4, 1, 4, 1],
+      [1, 1, 1, 1, 0],
+      [0, 0, 1e-12, 1e-12, 1],
+    ];
+    const table = spilledBeside(`=SURVREG({${durations.join(";")}}, {${events.join(";")}}, {${xs.join(";")}}, "lognormal")`, ALONE);
+    const fitted = [1, 2, 3].map((row) => numberAt(table, row, 1));
+    const best = logNormalLikelihood(durations, events, xs, fitted);
+    const steeper = fitted.map((value, j) => (j === 0 ? value + 1 : value));
+    assert.ok(logNormalLikelihood(durations, events, xs, steeper) <= best, `slope ${fitted[0] ?? Number.NaN} is not a maximum`);
+  });
+});
+
+describe("censored subjects far from the events", () => {
+  it("fits beside censored subjects far below and far above the events' line", () => {
+    const four = spilledBeside(`=SURVREG({1;4;4;16}, {1;1;1;1}, {0;0;1;1}, "lognormal")`, ALONE);
+    const below = spilledBeside(`=SURVREG({1;4;4;16;1}, {1;1;1;1;0}, {0;0;1;1;1e50}, "lognormal")`, ALONE);
+    [1, 2, 3, 4].forEach((row) => near(numberAt(below, row, 1), numberAt(four, row, 1), SAME_MAXIMUM, `1e50 row ${row}`));
+    const [durations, events, xs] = [
+      [1, 4, 4, 16, 2, 8],
+      [1, 1, 1, 1, 0, 0],
+      [-1, -1, 1, 1, -1e6, 1e6],
+    ];
+    const table = spilledBeside(`=SURVREG({${durations.join(";")}}, {${events.join(";")}}, {${xs.join(";")}}, "lognormal")`, ALONE);
+    const fitted = [1, 2, 3].map((row) => numberAt(table, row, 1));
+    near(numberAt(table, 4, 1), logNormalLikelihood(durations, events, xs, fitted), SAME_MAXIMUM, "log-likelihood at the fit");
+    fitted.forEach((_, j) =>
+      [-1, 1].forEach((sign) => {
+        const moved = fitted.map((value, h) => (h === j ? value + sign * NUDGE * (j === 0 ? 1e-6 : 1) : value));
+        assert.ok(logNormalLikelihood(durations, events, xs, moved) < numberAt(table, 4, 1), `parameter ${j} nudged ${sign}`);
+      }),
+    );
+  });
+
+  it("refuses durations near the largest number on an exact geometric line", () => {
+    ["1e232;1.5e232;2.25e232", `${2 ** 764};${1.5 * 2 ** 764};${2.25 * 2 ** 764}`].forEach((durations) =>
+      assert.equal(formulaValue(`=SURVREG({${durations}}, {1;1;1}, {0;1;2}, "lognormal")`), "#NUM!", durations),
+    );
+  });
+
   it("refuses durations on an exact line in one of two covariates", () => {
     DISTRIBUTIONS.forEach((distribution) =>
       assert.equal(formulaValue(`=SURVREG({1;2;4;8}, {1;1;1;1}, {0,0;1,6;2,13;3,18}, "${distribution}")`), "#NUM!", distribution),

@@ -95,10 +95,16 @@ export function standardised(value: number, { centre, spread }: Standard): numbe
 // Within this ratio of t₀ the difference t − t₀ is exact (Sterbenz), so log1p keeps what a difference of logs loses.
 const NEAR_RATIO = 2;
 
-/** log(t/t₀): log1p((t − t₀)/t₀) near t₀, a difference of logs elsewhere, where neither rounds away. */
+// The smallest normal number: a ratio below it has lost digits to underflow.
+const SMALLEST_NORMAL = 2 ** -1022;
+
+/** log(t/t₀): log1p((t − t₀)/t₀) near t₀, else the log of the ratio (rounded once, not twice as a difference of
+ *  two large logs would be), else, where the ratio overflows or underflows, a difference of logs. */
 function logRatio(duration: number, first: number): number {
   const near = duration <= first * NEAR_RATIO && duration * NEAR_RATIO >= first;
-  return near ? Math.log1p((duration - first) / first) : Math.log(duration) - Math.log(first);
+  if (near) return Math.log1p((duration - first) / first);
+  const ratio = duration / first;
+  return Number.isFinite(ratio) && ratio >= SMALLEST_NORMAL ? Math.log(ratio) : Math.log(duration) - Math.log(first);
 }
 
 /** Each duration's log relative to the first, and that first's log. */
