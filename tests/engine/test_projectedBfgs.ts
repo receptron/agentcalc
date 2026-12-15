@@ -64,6 +64,12 @@ const FAR_START = 2 ** 54;
 const FAR_CENTRE_OFFSET = 8;
 const FAR_FLOOR = 2 ** 50;
 const SCIPY_FAR_STEP = 4;
+// 3E9 + (x − 2⁵³ − 2 − 5.5)²/2 from 2⁵³ + 2, where the doubles are 2 apart: scipy 1.18.1 ends at the start + 4.
+const WIDE_START = 2 ** 53 + 2;
+const WIDE_CENTRE_OFFSET = 5.5;
+const WIDE_FLOOR = 3e9;
+const SCIPY_WIDE_STEP = 4;
+const SCIPY_WIDE_VALUE = 3000000001.125;
 // The gradient at 0 is 2⁵²⁰, whose square, and its product with d = 2⁵²⁰, overflow.
 const STEEP_WEIGHT = 2 ** 519;
 // Steep enough that every step from 1 down to 2⁻¹⁹ projects onto the opposite bound, as far from 0 as the start.
@@ -161,6 +167,17 @@ describe("projected BFGS's whole step and its start", () => {
     };
     const answer = projectedBfgs(shallow, [FAR_START], { lower: [-Infinity], upper: [Infinity] });
     assert.deepEqual(answer, { x: [FAR_START + SCIPY_FAR_STEP], value: FAR_FLOOR + (SCIPY_FAR_STEP - FAR_CENTRE_OFFSET) ** 2 / 2, settled: true });
+  });
+
+  it("updates with the step stp·d, not the rounded move between the points, as scipy's L-BFGS-B", () => {
+    // From 2⁵³ + 2 the first step adds 1, which rounds to 2: learning from 2 gives the inverse Hessian 1, from 1 it is 0.5.
+    const start = WIDE_START;
+    const rounded = (x: number[]): ValueAndGradient => {
+      const offset = (x[0] ?? 0) - start - WIDE_CENTRE_OFFSET;
+      return { value: WIDE_FLOOR + offset ** 2 / 2, gradient: [offset] };
+    };
+    const answer = projectedBfgs(rounded, [start], { lower: [-Infinity], upper: [Infinity] });
+    assert.deepEqual(answer, { x: [start + SCIPY_WIDE_STEP], value: SCIPY_WIDE_VALUE, settled: true });
   });
 
   it("clamps the start into the box, and counts a slope pushing out of a bound it sits at as no slope", () => {
