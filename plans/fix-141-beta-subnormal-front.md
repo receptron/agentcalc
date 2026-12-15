@@ -64,6 +64,9 @@ above 1. On the main this branch started from, a subnormal front divided by a ti
   `#NUM!` into values above 1. Filed as #176, which now covers both sides.
 - The fraction's own error near x = 1 with a huge first shape (its first denominator cancels) is main's too and is
   filed as #179. Rounding once can carry that error across a subnormal boundary where main's coarse front hid it.
+- Inverses at a subnormal target probability compare it with the rounded CDF, so a target within half a unit of it is
+  decided by that rounding: `=BINOM.INV(64,0.9999912157575701,5E-324)` is now 0 where 1 is right (main's 1 came from
+  its CDF of 0), and `=BETA.INV(5E-324,1,5E-324)` was wrong on main too. Filed as #183.
 - The issue's first example, I at x = 1.25e-647 with a = b = ½, is below half the smallest double by mpmath, so 0 is
   its correctly rounded answer; the test pins that rather than the issue's estimate.
 
@@ -75,7 +78,8 @@ above 1. On the main this branch started from, a subnormal front divided by a ti
   rounding boundary (0 or the smallest, 1 or 2 units, far above), for shapes below and above 1.
 - The issue's examples, including CORREL.TEST on a sheet; 0 far below the doubles and 1 on the upper side.
 - The helpers, both directions, with NaN, −∞ and a zero fraction; the answer bound; k past 1022.
-- The scale: the t tails on a sheet, equal to scaling afterwards wherever the answer is normal, on every route.
+- The scale: the t tails on a sheet, equal to scaling afterwards on every route wherever the lower front and the answer
+  are normal (a subnormal front is shifted by a k that depends on the scale, so a normal answer may differ in its last bit).
 - Review's example against I_x(1, b) = 1 − (1 − x)^b at a subnormal b.
 - Generated shapes (seed printed, `BETA_SUBNORMAL_SEED`): agreement with the series' leading term to half a
   subnormal plus relative rounding, at first shapes below and above 1, also scaled by ½; I_x(1, b) at a subnormal b;

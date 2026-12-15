@@ -133,7 +133,7 @@ describe("a caller's scale, applied before a subnormal answer is rounded", () =>
     assert.deepEqual(valuesOf(["=T.DIST.RT(9.8E80,4)", "=T.DIST.2T(9.8E80,4)"]), [Number.MIN_VALUE, Number.MIN_VALUE]);
   });
 
-  it("is the same as scaling afterwards wherever the answer is a normal double", () => {
+  it("is the same as scaling afterwards wherever the lower front and the answer are normal doubles", () => {
     [
       [Math.log(0.3), Math.log1p(-0.3), 2, 0.5],
       [Math.log(0.9), Math.log1p(-0.9), 2, 0.5],

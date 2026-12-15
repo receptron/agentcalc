@@ -19,8 +19,8 @@ import mpmath
 PRECISION_BITS = 400
 FIXTURE = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "beta-subnormal-reference.json"
 SMALLEST = mpmath.mpf(2) ** -1074
-# Multiples of the smallest double: either side of a half (0 or the smallest), of 1, and far above.
-RATIOS = [0.3, 0.45, 0.55, 0.7, 1.4, 2.6, 7.3, 1e3, 1e9]
+# Multiples of the smallest double: either side of a half (0 or the smallest), of 1½ (1 or 2 units), and far above.
+RATIOS = [0.3, 0.45, 0.55, 0.7, 1.4, 1.6, 2.6, 7.3, 1e3, 1e9]
 SMALL_FIRST_SHAPES = [0.5, 0.25, 0.9, 0.05]
 LARGE_FIRST_SHAPES = [1.0, 2.0]
 SECOND_SHAPES = [0.5, 3.0, 200.0]
