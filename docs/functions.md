@@ -643,7 +643,7 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
   - `"angle"`: its angle, from −π to π;
   - `"phase"`: the angle unwrapped down each segment's frequencies, as `numpy.unwrap`.
 
-  Unlike FFT, these modes keep a part of the transform too small to tell from its rounding, as scipy does, since the angle depends on it. The 0 Hz and Nyquist bins have no imaginary part, as numpy's `rfft` gives none. Any other mode is `#VALUE!`.
+  Unlike FFT, these modes keep a part of the transform too small to tell from its rounding, as scipy does, since the angle depends on it. The 0 Hz and Nyquist bins have no imaginary part, as numpy's `rfft` gives none. Where a bin lies on the negative real axis, its angle is π or −π by the sign of an imaginary part that is 0 or rounding. That sign comes from how the transform is computed, so the angle there, and "phase" after it, can differ from scipy's by a whole turn. Any other mode is `#VALUE!`.
 
 - A wavelet is one of these names, in any case:
   - `"haar"`;
