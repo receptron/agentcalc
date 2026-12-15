@@ -14,7 +14,10 @@ import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const SEED = Number(process.env["COMPLEX_ROUND_TRIP_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 5000;
-const SMALLEST_NORMAL = 2 ** -1022;
+// The binary exponents of the normal doubles, so an arbitrary part may be any of them.
+const SMALLEST_NORMAL_EXPONENT = -1022;
+const LARGEST_EXPONENT = 1023;
+const SMALLEST_NORMAL = 2 ** SMALLEST_NORMAL_EXPONENT;
 // The smallest number whose text VALUE refuses: an exponent of 308.
 const UNREAD_FROM = 1e308;
 // How far either side of a limit the boundary parts are drawn, relative to it: a few units in the 15th digit.
@@ -33,7 +36,7 @@ function anyPart(random: Random): number {
   if (kind === "smallestNormal") return sign * around(SMALLEST_NORMAL, random);
   if (kind === "top") return sign * around(UNREAD_FROM, random);
   if (kind === "largest") return sign * Number.MAX_VALUE;
-  return sign * (1 + random()) * 2 ** Math.floor((random() * 2 - 1) * 1020);
+  return sign * (1 + random()) * 2 ** (SMALLEST_NORMAL_EXPONENT + Math.floor(random() * (LARGEST_EXPONENT - SMALLEST_NORMAL_EXPONENT + 1)));
 }
 
 /** What `part`'s text reads back as: the part at 15 digits, 0 below the smallest normal number, null from 1E+308 up. */
