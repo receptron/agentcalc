@@ -117,13 +117,14 @@ function stirlingFrontVanishes(logFront: number, x: number, complement: number, 
   return logRoot - f - remainders + LOG_FRONT_ROUNDING * Math.abs(f) < LOG_SMALLEST;
 }
 
-// From the square root of the largest double the shape's products overflow and, with x above ½, the even coefficients,
-// of order 1 / a², fall below the smallest double yet still count; below it main's fraction is kept bit for bit.
+// Past the square root of the largest double (whose own square is still finite) the shape's products overflow and,
+// with x above ½, the even coefficients, of order 1 / a², fall below the smallest double yet still count; up to it
+// main's fraction is kept bit for bit.
 const HUGE_FIRST_SHAPE = Math.sqrt(Number.MAX_VALUE);
 
 /** Lentz's evaluation of the incomplete beta continued fraction. */
 function betaContinuedFraction(x: number, complement: number, a: number, b: number): number {
-  if (a >= HUGE_FIRST_SHAPE && x > HALF) return betaFractionHugeFirstShape(x, complement, a, b);
+  if (a > HUGE_FIRST_SHAPE && x > HALF) return betaFractionHugeFirstShape(x, complement, a, b);
   if (takesFractionFromComplement(x, complement, a, b)) return betaFractionNearOne(x, complement, a, b);
   const state = { c: 1, d: 1 / clamp(1 - ((a + b) * x) / (a + 1)), result: 0 };
   state.result = state.d;

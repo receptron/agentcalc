@@ -23,9 +23,11 @@
   are formed from 1 − x, regrouped as in the near-one fraction.
 - `betaContinuedFraction` takes that route for a first shape of at least `HUGE_FIRST_SHAPE` with x above ½, where 1 − x
   is the exact one of the two. With x at or below ½ the regrouped first level, (p + q)(1 − x) + 1 − q, cancels when q
-  is huge too, and main's form is kept. `HUGE_FIRST_SHAPE` is the square root of the largest double, where main's
-  products first overflow; a first version started lower and moved finite answers by an ulp (review round 1,
-  `=BETA.DIST(2.0861E-150,1,1E150,TRUE)`, now pinned exactly).
+  is huge too, and main's form is kept. The route takes shapes strictly above `HUGE_FIRST_SHAPE`, the square root of
+  the largest double, whose own square is still finite; the next shape up is where main's products first overflow.
+  Earlier versions started lower, or included the root itself, and moved finite answers by an ulp (review rounds 1
+  and 2, `=BETA.DIST(2.0861E-150,1,1E150,TRUE)` and `=BETA.DIST(1.51203E-154,1,2^512*(1-2^(-53)),TRUE)`, both now
+  pinned exactly).
 
 ## Verification
 

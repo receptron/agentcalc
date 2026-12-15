@@ -93,6 +93,16 @@ describe("the incomplete beta with a huge second shape", () => {
 
   it("keeps main's answer exactly where its products stay finite, up to the square root of the largest double", () => {
     assert.equal(formulaValue("=BETA.DIST(2.0861E-150,1,1E150,TRUE)"), 0.8758295424881631);
+    // The square root of the largest double squares to a finite number, so main's products still hold there.
+    assert.equal(formulaValue("=BETA.DIST(1.51203E-154,1,2^512*(1-2^(-53)),TRUE)"), 0.8683094968340811);
+    const firstOverflowing = 2 ** 512;
+    const x = 1.51203e-154;
+    closeTo(
+      regularizedBetaFromLogs(Math.log(x), Math.log1p(-x), 1, firstOverflowing),
+      -Math.expm1(firstOverflowing * Math.log1p(-x)),
+      REFERENCE_TOLERANCE,
+      "2^512",
+    );
   });
 
   it("is unchanged below the turning point where the products stay finite", () => {
