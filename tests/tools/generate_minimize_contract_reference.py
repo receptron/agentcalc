@@ -10,8 +10,10 @@ w (down to nearly flat), the row scales and a linear term along a row's normal d
 started at their own minimum; a case is drawn again unless double precision determines its minimum to the location
 tolerance (no evaluation of f could do better, see resolvable). Its exact minimum comes from the KKT
 system of the one active set that is primal and dual feasible. scipy's SLSQP (default options) is run from the same
-start and "scipy_kkt" records whether it reached that minimum. The contract: where scipy_kkt, the engine must answer
-the minimum; elsewhere it may answer the minimum or #NUM!, and never another point.
+start: "scipy_kkt" records whether it reached that minimum, and "scipy_x" / "scipy_success" where it stopped. The
+contract: where scipy_kkt, the engine must answer the minimum; elsewhere it may answer the minimum, the point scipy
+stops at (where it reports success), a point whose f is within Kraft's absolute accuracy of the minimum's (his tests
+cannot tell them apart, so scipy's stopping may land on either), or #NUM!.
 Regenerate with:  uv run tests/tools/generate_minimize_contract_reference.py [--seed N]
 """
 
@@ -191,7 +193,7 @@ def scipy_reaches(case, exact):
     constraints += [{"type": "eq", "fun": lambda p, a=a, b=b: a @ p - b} for a, b in zip(case["equalities"], case["rhs_eq"])]
     run = minimize(objective(case), case["start"], method="SLSQP", bounds=case["box"], constraints=constraints)
     near = bool(np.all(np.abs(run.x - exact) <= LOCATION_TOLERANCE * np.maximum(1.0, np.abs(exact))))
-    return bool(run.success) and near, int(run.status)
+    return bool(run.success) and near, run
 
 
 def main():
@@ -208,13 +210,15 @@ def main():
             continue
         if rng.uniform() < START_AT_MINIMUM_CHANCE:
             case["start"] = exact.copy()
-        reached, status = scipy_reaches(case, exact)
+        reached, run = scipy_reaches(case, exact)
         cases.append({
             "formula": formula(case),
             "x": exact.tolist(),
             "fun": objective(case)(exact),
             "scipy_kkt": reached,
-            "scipy_status": status,
+            "scipy_status": int(run.status),
+            "scipy_success": bool(run.success),
+            "scipy_x": run.x.tolist(),
         })
     OUT.write_text(json.dumps({"scipy": "1.18.1", "seed": seed, "cases": cases}, indent=2) + "\n")
     print(f"{sum(c['scipy_kkt'] for c in cases)} of {len(cases)} reached by scipy")

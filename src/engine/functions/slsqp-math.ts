@@ -27,6 +27,10 @@ const ARMIJO = 1e-4;
 const PENALTY_MARGIN = 2;
 const HALVINGS = 40;
 const HALF = 0.5;
+// Kraft's search shrinks the share by no more than this at a trial, and after this many trials takes the last one and
+// applies its stopping tests to it: where no point lowers the penalty, those tests decide whether x is stationary.
+const SHRINK_FLOOR = 0.1;
+const KRAFT_TRIALS = 10;
 const SHARES = Array.from({ length: HALVINGS }, (_, halvings) => HALF ** halvings);
 // Powell's damping: the curvature sᵀy kept at least this share of sᵀBs, by mixing in this share of B·s.
 const DAMPING_SHARE = 0.2;
@@ -172,25 +176,55 @@ interface Found {
   values: Values;
 }
 
-/** The point along d where the penalty falls enough, with its values; null when none does within the halvings or the
- *  budget. */
-function searched(search: Search, state: State, step: Step, penalties: Values): Found | null {
-  const { at } = state;
-  const start = at.value + penalty(at.values, penalties);
-  const slope = Math.min(dot(at.gradient, step.d) - (1 - step.relaxation) * penalty(at.values, penalties), 0);
-  for (const share of SHARES) {
-    if (!affordsTrial(search)) return null;
-    const x = clipped(
-      at.x.map((entry, k) => entry + share * (step.d[k] ?? 0)),
-      search.problem.box,
-    );
-    const values = valuesAt(search.problem, x);
-    const value = objectiveAt(search, x);
-    // Strictly lower: a flat penalty at a step's rounding is no progress, and accepting it would repeat the step.
-    if (value + penalty(values, penalties) < start + ARMIJO * share * slope) return { x, value, values };
-  }
-  return null;
+/** No point along d lowered the penalty; `kraftSettled` when Kraft's tests hold for the trial his search would take. */
+interface Missed {
+  kraftSettled: boolean;
 }
+
+/** The next share after a trial at `share` changed the penalty by `change`: as Kraft's search does, the minimum of the
+ *  quadratic through the slope and that change, kept between SHRINK_FLOOR and half of the share. */
+function nextShare(share: number, slope: number, change: number): number {
+  const curvature = (change - slope * share) / share ** 2;
+  const interpolated = curvature > 0 ? -slope / (2 * curvature) : HALF * share;
+  return Math.max(SHRINK_FLOOR * share, Math.min(HALF * share, interpolated));
+}
+
+interface Trial extends Found {
+  change: number;
+}
+
+const trialAt = (search: Search, at: Iterate, step: Step, share: number, penalties: Values): Trial => {
+  const x = clipped(
+    at.x.map((entry, k) => entry + share * (step.d[k] ?? 0)),
+    search.problem.box,
+  );
+  const values = valuesAt(search.problem, x);
+  const value = objectiveAt(search, x);
+  return { x, value, values, change: value + penalty(values, penalties) - (at.value + penalty(at.values, penalties)) };
+};
+
+/** Kraft's stopping tests on a trial: the change in f, or the step to it, below ACCURACY. */
+const kraftSettledAt = (at: Iterate, step: Step, share: number, trial: Trial): boolean =>
+  Math.abs(trial.value - at.value) < ACCURACY || share * norm(step.d) < ACCURACY;
+
+/** The point along d where the penalty falls enough, with its values; Missed when none does within the trials or the
+ *  budget. */
+function searched(search: Search, state: State, step: Step, penalties: Values): Found | Missed {
+  const { at } = state;
+  const slope = Math.min(dot(at.gradient, step.d) - (1 - step.relaxation) * penalty(at.values, penalties), 0);
+  const progress = { share: 1, kraftSettled: false };
+  for (const index of SHARES.keys()) {
+    if (!affordsTrial(search)) return { kraftSettled: false };
+    const trial = trialAt(search, at, step, progress.share, penalties);
+    // Strictly lower: a flat penalty at a step's rounding is no progress, and accepting it would repeat the step.
+    if (trial.change < ARMIJO * progress.share * slope) return { x: trial.x, value: trial.value, values: trial.values };
+    if (index === KRAFT_TRIALS - 1) progress.kraftSettled = kraftSettledAt(at, step, progress.share, trial);
+    progress.share = nextShare(progress.share, slope, trial.change);
+  }
+  return { kraftSettled: progress.kraftSettled };
+}
+
+const isMissed = (outcome: Outcome | Found | Missed): outcome is Missed => "kraftSettled" in outcome;
 
 /** Kraft's test before the search: the first-order change along d and each multiplier times its row's value, below
  *  ACCURACY (feasibility is judged apart, on each row's own miss). */
@@ -199,6 +233,10 @@ const kraftStationary = (at: Iterate, step: Step): boolean =>
     dot(step.inequalityMultipliers.map(Math.abs), at.values.inequality.map(Math.abs)) +
     dot(step.equalityMultipliers.map(Math.abs), at.values.equality.map(Math.abs)) <
   ACCURACY;
+
+/** Kraft's tests at x: after the step that reached it, or before this one (its first-order change, or the step itself,
+ *  below ACCURACY: a steep f's change never falls below it where its step does). */
+const kraftHolds = (state: State, step: Step): boolean => state.settled || kraftStationary(state.at, step) || norm(step.d) < ACCURACY;
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
 const lagrangianGradient = (at: Iterate, step: Step): number[] =>
@@ -239,8 +277,9 @@ function advance(search: Search, state: State): Outcome {
   const feasible = isFeasible(search.problem, at);
   if (!feasible && step.relaxation >= 1 - RELAXATION_STUCK) return restored(search, state) ?? NA_ERROR;
   // After the descent check moved x, B's own step comes next, so the search is not reduced to steepest descent.
-  if (feasible && !state.probed && (state.settled || kraftStationary(at, step))) return descended(search, state) ?? { done: true };
-  return moved(search, state, step) ?? stalled(search, state, step, feasible);
+  if (feasible && !state.probed && kraftHolds(state, step)) return descended(search, state) ?? { done: true };
+  const outcome = moved(search, state, step);
+  return isMissed(outcome) ? stalled(search, state, step, { feasible, kraftSettled: outcome.kraftSettled }) : outcome;
 }
 
 /** The descent check before answering: one search along the projected gradient (the step with B the identity). A
@@ -251,15 +290,16 @@ function descended(search: Search, state: State): Outcome | null {
   if (isSpreadsheetErrorValue(step)) return null;
   const outcome = moved(search, state, step);
   if (search.spent) return { done: false };
-  return outcome && "next" in outcome ? { next: { ...outcome.next, settled: false, probed: true } } : outcome;
+  if (isMissed(outcome)) return null;
+  return "next" in outcome ? { next: { ...outcome.next, settled: false, probed: true } } : outcome;
 }
 
-/** The next state along the step, B updated by damped BFGS; null when no point along it lowers the penalty. */
-function moved(search: Search, state: State, step: Step): Outcome | null {
+/** The next state along the step, B updated by damped BFGS; Missed when no point along it lowers the penalty. */
+function moved(search: Search, state: State, step: Step): Outcome | Missed {
   const { at } = state;
   const penalties = updatedPenalties(state.penalties, step);
   const found = searched(search, state, step, penalties);
-  if (!found) return null;
+  if (isMissed(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
   if (isSpreadsheetErrorValue(next)) return next;
   const s = next.x.map((entry, k) => entry - (at.x[k] ?? 0));
@@ -268,12 +308,14 @@ function moved(search: Search, state: State, step: Step): Outcome | null {
   return { next: { at: next, hessian: updatedHessian(state.hessian, s, y), penalties, updates: state.updates + 1, settled, probed: false } };
 }
 
-/** No step lowers the penalty: B starts afresh once. With the identity too, a feasible point is converged where
- *  Kraft's tests hold there (what scipy stops at), else unconverged (#NUM!); an infeasible one is restored. */
-function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
+/** No step lowers the penalty. A feasible point is stationary where Kraft's tests hold at it or at the trial his search
+ *  would take; there the descent check decides (with B already the identity, the search just made was that check).
+ *  Otherwise B starts afresh once, and after that a feasible point is unconverged (#NUM!) and an infeasible one is
+ *  restored. */
+function stalled(search: Search, state: State, step: Step, missed: { feasible: boolean; kraftSettled: boolean }): Outcome {
+  if (missed.feasible && (missed.kraftSettled || kraftHolds(state, step))) return state.updates === 0 ? { done: true } : (descended(search, state) ?? { done: true });
   if (state.updates > 0) return { next: afresh(state) };
-  if (feasible) return { done: state.settled || kraftStationary(state.at, step) };
-  return restored(search, state) ?? NA_ERROR;
+  return missed.feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
 }
 
 const squaredMiss = (values: Values): number =>
