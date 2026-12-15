@@ -112,6 +112,9 @@ describe("the scaled route of a power's recurrence", () => {
     ].forEach((formula) => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"], formula));
     // A scaled coefficient below the normal numbers would be rounded twice (#167): main's answer stands.
     assert.deepEqual(powerSeries([2 ** 1023, 0, 1.4052341443621771e-169], 0.5), [9.480751908109177e153, 0, 0]);
+    // A nonzero scaled coefficient that rounds to 0, and one past the largest number, are not answers either.
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,1E150*SQRT(1E308+1E-200*x^2+1E307*x^3)),0,3)", [[0]]), ["#NUM!"]);
+    assert.deepEqual(powerSeries([1, 1e155, 0, 1], 2), [1, 2e155, Infinity, Number.NaN]);
     // A tiny exponent's plain weight cancels (#170): its plain answer stands, not a scaled one built on it.
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E308+1E308*x+1E308*x^2)^1E-17),0,2)", [[0]]), [1.000000000000007, 0, 0]);
     // (1000 + 1E102·x + 1E-100·x²)³: the x⁴ coefficient 3·a_1²·a_2 + 3·a_0·a_2² is answered.

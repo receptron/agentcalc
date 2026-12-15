@@ -120,11 +120,11 @@ function scaledPower(a: Series, r: number, p0: number): Series | null {
   return terms === null || !terms.every(withinLimit) ? null : vouchedAnswers(terms);
 }
 
-/** The coefficients as doubles, or null where one falls below the normal numbers: rounded a second time there, it
- *  would keep few digits (#167). */
+/** The coefficients as doubles, or null where a nonzero one is not a normal number: rounded a second time below
+ *  them it would keep few digits or none (#167), and past them it is not an answer. */
 function vouchedAnswers(terms: readonly PowerTerm[]): Series | null {
   const answers = terms.map((term) => plainValue(term.value));
-  return answers.every((value) => value === 0 || isNormal(value)) ? answers : null;
+  return terms.every((term, k) => term.value.mantissa === 0 || isNormal(answers[k] ?? 0)) ? answers : null;
 }
 
 /** p_k by the plain formula while every step so far stayed in range, so it keeps its rounding; by the scaled one
@@ -155,7 +155,7 @@ function plainStepKeepsPrecision(a: Series, p: readonly number[], k: number, r: 
   return kept && keptProduct([total, k * at(a, 0)], total / (k * at(a, 0)));
 }
 
-const isNormal = (value: number): boolean => Math.abs(value) >= SMALLEST_NORMAL;
+const isNormal = (value: number): boolean => Number.isFinite(value) && Math.abs(value) >= SMALLEST_NORMAL;
 const keptProduct = (operands: readonly number[], result: number): boolean => (result === 0 ? operands.includes(0) : isNormal(result));
 
 const finiteScaledOf = (value: number): ScaledNumber => (Number.isFinite(value) ? scaledOf(value) : { mantissa: Number.NaN, exponent: 0 });

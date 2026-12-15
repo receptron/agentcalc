@@ -39,7 +39,7 @@ The route answers only when:
   a normal number, never a value lost to underflow or kept with few digits;
 - every coefficient's bound, the plain ones before the overflow included, is exactly 0 or below
   `SCALED_ERROR_LIMIT` times a nonzero coefficient;
-- every coefficient it answers is 0 or a normal number, so none is rounded a second time below them.
+- every coefficient it answers is exactly 0 or a finite normal number, so none is rounded a second time below them.
 
 Otherwise the plain recurrence's whole answer stands, as on `main`. So the answer is either `main`'s, or a series
 whose every scaled coefficient is vouched for. Cases where the route declines:
