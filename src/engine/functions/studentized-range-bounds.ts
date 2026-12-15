@@ -15,7 +15,7 @@ const logPairs = (k: number): number => Math.log((k * (k - 1)) / 2);
 /** ln of an upper bound on P(range of k standard normals > w); −∞ where w² passes the largest number. */
 export const logRangeTailBound = (w: number, k: number): number => logPairs(k) - (w * w) / 4;
 
-/** ln(1 + u²) without forming u² where it would overflow. */
+/** ln(1 + u²), finite for every finite u: past 1 it is 2 ln|u| + ln(1 + 1/u²), whose last term is 0 where u² overflows. */
 export function log1pSquare(u: number): number {
   const size = Math.abs(u);
   return size <= 1 ? Math.log1p(size * size) : 2 * Math.log(size) + Math.log1p(1 / (size * size));

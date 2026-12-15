@@ -20,6 +20,7 @@ const DEGREES = [1, 2, 5, 30];
 const MAX_T_DIGITS = 8;
 // The integrated tail carries a relative error far below this.
 const SLACK = 1e-6;
+const SKIPPED_PASS_LIMIT_MS = 10_000;
 
 const draws = (count: number): number[] => {
   const values: number[] = [];
@@ -65,22 +66,27 @@ describe("the studentized range's tail bounds", () => {
     });
   });
 
-  it("round to 0 only below half the smallest subnormal", () => {
+  it("round to 0 only a nat below half the smallest subnormal", () => {
+    const half = Math.log(Number.MIN_VALUE) - Math.LN2;
     assert.equal(roundsToZero(Math.log(Number.MIN_VALUE)), false);
-    assert.equal(roundsToZero(Math.log(Number.MIN_VALUE / 2) - 1.5), true);
+    assert.equal(roundsToZero(half - 0.5), false);
+    assert.equal(roundsToZero(half - 1.5), true);
     assert.equal(roundsToZero(-Infinity), true);
     assert.equal(roundsToZero(Number.NaN), false);
   });
 
-  it("take ln(1 + u²) without overflowing u²", () => {
+  it("take ln(1 + u²) finite for every finite u", () => {
     [0, 1e-200, 0.5, 1, 3, 1e10].forEach((u) => assert.ok(Math.abs(log1pSquare(u) - Math.log1p(u * u)) <= 1e-15 * Math.max(1, Math.log1p(u * u)), `${u}`));
     assert.equal(log1pSquare(-3), log1pSquare(3));
     assert.ok(Math.abs(log1pSquare(1e200) - 2 * Math.log(1e200)) < 1e-12);
     assert.equal(logStudentizedTailBound(1e200, 2, 1) > Math.log(Number.MIN_VALUE), true);
   });
 
+  // The second pass here takes tens of seconds; the bound answers in a small fraction of this limit.
   it("answer 0 quickly where the tail is far below the smallest subnormal", () => {
+    const start_ms = performance.now();
     assert.equal(studentizedRangeUpperAtRootTwo(1e195, 2, 2), 0);
     assert.equal(rangeUpperTail(Math.sqrt(3552), 2), 0);
+    assert.ok(performance.now() - start_ms < SKIPPED_PASS_LIMIT_MS, `${performance.now() - start_ms} ms`);
   });
 });

@@ -29,9 +29,9 @@ const SMALL_SCALE_SHARES = [0.125, 0.25, 0.5, 0.75];
 const PRODUCT_MULTIPLES = [0.5, 1, 2, 4, 8, 16, 32];
 const SMALL_SQUARE = 0.5;
 // A tail below the smallest normal double is integrated again with its integrand times 2^LIFT_BITS and scaled back
-// once, so it rounds once where its pieces underflowed. The quadrature's rules are relative, so they decide alike on
-// an integrand whose values stay normal; the second pass is a new integration because underflow changed the first. Enough to keep every piece that
-// matters normal, small enough that k times the largest density stays far from overflow.
+// once, so it rounds once instead of underflowing in its pieces. The second pass is a new integration, its own
+// subdivision included: underflow in the first pass's values changed that pass's decisions. 2^LIFT_BITS keeps the
+// pieces that matter normal, and k times the largest density times it stays far from overflow.
 const LIFT_BITS = 256;
 const LIFT = 2 ** LIFT_BITS;
 const UNLIFT = 2 ** -LIFT_BITS;
@@ -74,7 +74,7 @@ export function rangeUpperTail(w: number, k: number): number {
   return roundsToZero(logRangeTailBound(w, k)) ? 0 : liftedRangeTail(w, k, LIFT) * UNLIFT;
 }
 
-/** P(range of k standard normals > w) times `lift`, its integrand lifted so no piece of a tiny tail underflows. */
+/** P(range of k standard normals > w) times `lift`, its integrand lifted so the pieces of a tiny tail that matter stay normal. */
 function liftedRangeTail(w: number, k: number, lift: number): number {
   if (w <= 0) return lift;
   // A range past the largest number is never exceeded; integrating out to it would give NaN.
@@ -125,7 +125,7 @@ function tailOver(rangeAt: (s: number) => number, halfRange: number, k: number, 
   return roundsToZero(logStudentizedTailBound(halfRange, k, df)) ? 0 : liftedTailOver(rangeAt, halfRange, k, df, LIFT) * UNLIFT;
 }
 
-/** `tailOver` times `lift`, the inner tail lifted by it, so neither integral's pieces underflow. */
+/** `tailOver` times `lift`, the inner tail lifted by it, so the pieces of either integral that matter stay normal. */
 function liftedTailOver(rangeAt: (s: number) => number, halfRange: number, k: number, df: number, lift: number): number {
   const inner = (s: number): number => liftedRangeTail(rangeAt(s), k, lift);
   const tail = integrate((s) => scaleDensity(s, df) * inner(s), scaleBreaks(halfRange, df), OUTER_RELATIVE_ERROR);
