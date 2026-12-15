@@ -207,6 +207,13 @@ describe("lowerTailFromFront", () => {
     assert.equal(lowerTailFromFront(-709.6245479197241, 1, 13.861295707989484), 95145034933199 * Number.MIN_VALUE);
   });
 
+  it("keeps a front in the lowest normal binade whole when the scale would halve it into the subnormals", () => {
+    // Halved by the scale and divided by ½, the answer is the front itself; the second is one the split ln 2 would round differently.
+    [-708.3964185322641 + 3 * 2 ** -27, -708.3963804091692].forEach((logFront) => {
+      assert.equal(lowerTailFromFront(logFront, 1, HALF, HALF), Math.exp(logFront));
+    });
+  });
+
   it("keeps a normal front's last bits where only the answer is subnormal", () => {
     // e^logFront · scale is exact and 2^-shift a normal double, so their product is the answer rounded once from the
     // same front; routing any power of 2 through ln front would round its last bits away.

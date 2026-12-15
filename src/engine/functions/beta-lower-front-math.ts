@@ -36,9 +36,9 @@ export const lowerAnswerLift = (logComplement: number, a: number, b: number): nu
 const scaleBitsOf = (logValue: number): number =>
   logValue >= LOG_SMALLEST_NORMAL ? 0 : Math.min(MAX_SCALE_BITS, Math.ceil((LOG_SMALLEST_NORMAL - logValue) / Math.LN2) + HEADROOM_BITS);
 
-/** e^logFront · 2^frontBits through the split ln 2, or e^logFront when the front is a normal double already. */
-const raisedFront = (logFront: number, frontBits: number): number =>
-  frontBits === 0 ? Math.exp(logFront) : Math.exp(logFront + frontBits * LN2_HIGH) * Math.exp(frontBits * LN2_LOW);
+/** e^logFront · 2^bits: through the split ln 2 for a front below the normal doubles, else exactly from e^logFront. */
+const raisedFront = (logFront: number, bits: number): number =>
+  logFront >= LOG_SMALLEST_NORMAL ? Math.exp(logFront) * 2 ** bits : Math.exp(logFront + bits * LN2_HIGH) * Math.exp(bits * LN2_LOW);
 
 /** value · 2^bits, exact while it stays finite. */
 const shiftedUp = (value: number, bits: number): number => value * 2 ** Math.min(bits, MAX_STEP_BITS) * 2 ** Math.max(0, bits - MAX_STEP_BITS);
@@ -46,12 +46,12 @@ const shiftedUp = (value: number, bits: number): number => value * 2 ** Math.min
 /** value · 2^−bits: the first step exact for any answer that does not vanish, so only the second rounds. */
 const shiftedDown = (value: number, bits: number): number => value * 2 ** -Math.max(0, bits - MAX_STEP_BITS) * 2 ** -Math.min(bits, MAX_STEP_BITS);
 
-/** scale · front · fraction / a from ln front, for a scale of ½ or 1. A front below the normal doubles is formed 2^k
- *  larger and a is taken 2^k larger with it, so the division is the one rounding of the answer, as it was for a normal
- *  front; the scale, a power of 2, is exact before it. Only where a · 2^k overflows is the quotient scaled back.
+/** scale · front · fraction / a from ln front, for a scale of ½ or 1. Where scale · front is below the normal doubles,
+ *  the front is formed 2^k larger and a is taken 2^k larger with it, so the scale is exact and the division is the one
+ *  rounding of the answer, as it was for a normal front. Only where a · 2^k overflows is the quotient scaled back.
  *  It is capped at the scale: divided by a tiny a, ln front's own rounding can carry it past 1. */
 export function lowerTailFromFront(logFront: number, fraction: number, a: number, scale = 1): number {
-  const frontBits = scaleBitsOf(logFront);
+  const frontBits = scaleBitsOf(logFront + Math.log(scale));
   const numerator = raisedFront(logFront, frontBits) * fraction * scale;
   const denominator = shiftedUp(a, frontBits);
   const answer = Number.isFinite(denominator) ? numerator / denominator : shiftedDown(numerator / a, frontBits);

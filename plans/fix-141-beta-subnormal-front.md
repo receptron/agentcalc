@@ -26,13 +26,15 @@ a front lifted by it was still discarded.
 - `ROUND_UP_ROOM`: on the lower side the vanishing threshold is half the smallest double, below which e^y rounds to
   0 rather than up to the smallest. An exact tie at half is decided by the logarithms' own rounding and may come out
   either way. The upper side keeps the old threshold, so its answers are main's.
-- `lowerTailFromFront(logFront, fraction, a, scale)`: a front below the normal doubles is formed 2^k larger, with k
-  bringing it into the normal range with a bit to spare, and a is taken 2^k larger with it (an exact power of 2, in
+- `lowerTailFromFront(logFront, fraction, a, scale)`: where scale · front is below the normal doubles, the front is formed 2^k larger, with k
+  bringing scale · front into the normal range with a bit to spare, and a is taken 2^k larger with it (an exact power of 2, in
   two steps since k may pass 1022). The division by a is then the one rounding of the answer, as it already was for a
   normal front, and the scale, ½ or 1, is applied exactly before it. Scaling the quotient back afterwards instead
   rounded twice wherever the answer is subnormal: once at the doubles' full precision, again on the subnormals' grid.
   Where a · 2^k overflows, the answer is far below the doubles unless the fraction is vast, and the quotient is
-  scaled back as a fallback. k·ln 2 is added to ln front in fdlibm's split form; below k's cap the sum lands just above
+  scaled back as a fallback. A normal front that only the scale of ½ would take below the normal doubles is formed as is
+  and multiplied by 2^k exactly, so the halving cannot drop its last bit. For a front below the normal doubles, k·ln 2
+  is added to ln front in fdlibm's split form; below k's cap the sum lands just above
   ln of the smallest normal double, in a binade no finer than the front's, so the addition is exact. At the cap
   (a front below about e^−2125) it is not, which matters only where a vast fraction or a tiny a lifts such a front
   back into the doubles. The answer is capped at the scale, since a tiny a magnifies ln front's own rounding past 1.
@@ -46,7 +48,8 @@ whole through `studentTwoTail` rather than doubling the half tail. Multiplying a
 it a second time: `=T.DIST.RT(9.8E80,4)` came out 0. Other callers that scale a beta tail afterwards are left to #178.
 
 The continued fraction, its coefficients and the upper side are main's. Where the lower side's front is a normal
-double, the arithmetic is main's, (front · fraction) / a, with the scale applied before the division and the cap at 1;
+double, the arithmetic is main's, (front · fraction) / a, with the scale applied before the division (exactly, a front in the
+lowest normal binade first taken 2^k larger with a) and the cap at 1;
 at a scale of 1 that is main bit for bit apart from the cap. Answers move only where the lower side's front is below
 the normal doubles, where a scaled answer is subnormal, near the vanishing threshold, or where main's answer was
 above 1. On the main this branch started from, a subnormal front divided by a tiny first shape gave
