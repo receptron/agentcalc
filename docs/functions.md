@@ -195,7 +195,7 @@ The Bessel functions take an integer order (a fraction is truncated) and answer 
 
 IMLOG (a complex number's logarithm in a given positive base), IMTANH and IMCOTH come from Google Sheets.
 
-A complex number is text, as in Excel: "3+4i", "3-4j", "4i", "i", "-2.5". Each part is read as VALUE reads text (so "3 + 4i", "3%+4i" and "3+-4i" are read too) and written as General writes a number, and the answer keeps the inputs' suffix (i or j; mixing them is `#VALUE!`, `#NUM!` in IMSUB and IMDIV). IMSUM and IMPRODUCT take ranges and arrays, a blank cell as 0, but not a union. The text an IM function writes reads back as each part to its 15 digits, with two limits that are Excel's: a part below the smallest normal number is written as 0 with its sign (`=COMPLEX(1,0-EXP(-720))` is "1-0i") and reads back as 0, and a part from 1E+308 up is written but not read back, since VALUE reads no number past 9.99999999999999E+307.
+A complex number is text, as in Excel: "3+4i", "3-4j", "4i", "i", "-2.5". Each part is read as VALUE reads text (so "3 + 4i", "3%+4i" and "3+-4i" are read too) and written as General writes a number, and the answer keeps the inputs' suffix (i or j; mixing them is `#VALUE!`, `#NUM!` in IMSUB and IMDIV). IMSUM and IMPRODUCT take ranges and arrays, a blank cell as 0, but not a union. The text an IM function writes reads back as each part at its 15 digits, with two limits that are Excel's and apply to the part at 15 digits: one below the smallest normal number reads back as 0 (`=COMPLEX(1,0-EXP(-720))` is "1-0i", and the smallest normal number itself is written 2.2250738585072E-308, just below it), and a part that reaches 1E+308 at 15 digits is written but not read back, since VALUE reads no number past 9.99999999999999E+307.
 
 ### Database
 
