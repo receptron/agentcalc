@@ -108,7 +108,7 @@ describe("a character outside the Basic Multilingual Plane after a format mark",
     });
   });
 
-  it("reads an escaped or plain astral character in a date code as one literal", () => {
+  it("reads an escaped astral character or a plain astral letter in a date code as one literal", () => {
     assert.deepEqual(parseDatePattern(`yyyy\\${EMOJI}`), [
       { kind: "year", width: 4 },
       { kind: "literal", text: EMOJI },
