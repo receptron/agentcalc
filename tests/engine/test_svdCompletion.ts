@@ -1,7 +1,7 @@
 // The SVD's left vectors for singular values at or below σmax·ε are completed: each is the residual of the first unit
 // coordinate vector with the largest residual off the vectors before it, normalised. The generated check rebuilds
 // that pick by projecting every coordinate, here in the test, and accepts any coordinate whose residual is within
-// rounding of the largest. Rerun with SVD_COMPLETION_SEED=<seed>.
+// rounding of the largest; the fixtures name the coordinate. Rerun with SVD_COMPLETION_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -15,6 +15,8 @@ const MOST_ROWS = 40;
 const MOST_COLUMNS = 5;
 const CLOSE = 1e-12;
 const LARGE_ROWS = 20_000;
+const NEAR_EPSILON_SHARE = 0.25;
+const NEAR_EPSILON_SIZES = 4;
 
 const column = (matrix: Matrix, index: number): number[] => matrix.map((row) => row[index] ?? 0);
 const dotOf = (left: readonly number[], right: readonly number[]): number => left.reduce((sum, value, at) => sum + value * (right[at] ?? 0), 0);
@@ -44,8 +46,21 @@ function isLargestResidual(completed: readonly number[], basis: readonly number[
 const entry = (random: Random, kind: number): number =>
   kind === 0 ? Math.floor(random() * 5) - 2 : kind === 1 ? random() * 2 - 1 : 2 ** (Math.floor(random() * 60) - 30);
 
-/** A tall matrix made rank-deficient one of several ways: a repeated, zero, constant or scaled column, or all zeros. */
+const HALF_EPSILON = Number.EPSILON / 2;
+
+/** A block of entries near ε in size beside a 1: Jacobi stops rotating before the block's columns are orthogonal, so
+ *  the vectors before a completed one can be far from orthonormal. */
+function nearEpsilonBlock(random: Random): Matrix {
+  const size = 3 + Math.floor(random() * NEAR_EPSILON_SIZES);
+  return Array.from({ length: size }, (_, row) =>
+    Array.from({ length: size }, (_, at) => (row === 0 && at === 0 ? 1 : row === 0 || at === 0 ? 0 : Math.floor(random() * 4) * HALF_EPSILON)),
+  );
+}
+
+/** A tall matrix made rank-deficient one of several ways: a repeated, zero, constant or scaled column, all zeros, or a
+ *  near-ε block. */
 function deficientMatrix(random: Random): Matrix {
+  if (random() < NEAR_EPSILON_SHARE) return nearEpsilonBlock(random);
   const [rows, columns, kind, how] = [
     1 + Math.floor(random() * MOST_ROWS),
     1 + Math.floor(random() * MOST_COLUMNS),
@@ -102,5 +117,62 @@ describe("the SVD's completed left vectors", () => {
     before.forEach((unit) => assert.ok(Math.abs(dotOf(unit, completed)) <= CLOSE));
     // The first row's value is the smallest, so its coordinate has the largest residual.
     assert.ok(completed.every((value) => Math.abs(value) <= Math.abs(completed[0] ?? 0)));
+  });
+});
+
+// Each is [matrix, the coordinate each completed vector is the residual of]: the first with the strictly largest
+// residual, as the vectors before it are projected off twice.
+const FIXTURES: readonly (readonly [string, Matrix, readonly number[]])[] = [
+  [
+    "an exact tie off a vector",
+    [
+      [1, 0],
+      [1, 0],
+      [2, 0],
+    ],
+    [0],
+  ],
+  [
+    "a near tie off a vector",
+    [
+      [1, 0],
+      [1 + 3e-12, 0],
+      [2, 0],
+    ],
+    [0],
+  ],
+  [
+    "the reverse near tie",
+    [
+      [1 + 3e-12, 0],
+      [1, 0],
+      [2, 0],
+    ],
+    [1],
+  ],
+  [
+    "vectors near ε in size, far from orthogonal",
+    [
+      [1, 0, 0, 0],
+      [0, HALF_EPSILON, 2 * HALF_EPSILON, 0],
+      [0, 2 * HALF_EPSILON, 0, 0],
+      [0, 2 * HALF_EPSILON, HALF_EPSILON, 0],
+    ],
+    [3],
+  ],
+];
+
+describe("the SVD's completed left vectors, for named matrices", () => {
+  FIXTURES.forEach(([name, matrix, coordinates]) => {
+    it(`are the residual of the first coordinate with the largest residual: ${name}`, () => {
+      const completions = completedColumns(matrix);
+      assert.equal(completions.length, coordinates.length);
+      completions.forEach(({ completed, before }, at) => {
+        const residual = residualOf(coordinates[at] ?? -1, completed.length, before);
+        const size = lengthOf(residual);
+        const sign = Math.sign(dotOf(residual, completed));
+        residual.forEach((value, row) => assert.ok(Math.abs((sign * value) / size - (completed[row] ?? 0)) <= CLOSE, `${name}, row ${row}`));
+      });
+    });
   });
 });
