@@ -71,7 +71,8 @@ export interface BoxedLine {
 }
 
 /** L-BFGS-B 3.0's line for the step p from x: to P(x + p) while that still descends, else p cut short at the first
- *  bound it meets; null when neither descends. */
+ *  bound it meets; null when neither descends. Either way d is the endpoint minus x, as L-BFGS-B takes d = z − x,
+ *  so its slope is that of the point a whole step evaluates. */
 export function boxedLine(x: readonly number[], gradient: readonly number[], p: readonly number[], box: Box): BoxedLine | null {
   const reached = clampedIntoBox(
     x.map((value, i) => value + (p[i] ?? 0)),
@@ -81,8 +82,9 @@ export function boxedLine(x: readonly number[], gradient: readonly number[], p: 
   if (dot(gradient, projected) < 0) return { direction: projected, endpoint: reached };
   const limit = feasibleLimit(x, p, box, WHOLE_STEP);
   const truncated = p.map((value) => value * limit.step);
-  if (!(dot(gradient, truncated) < 0)) return null;
-  return { direction: truncated, endpoint: cutShortEndpoint(x, p, truncated, limit, box) };
+  const endpoint = cutShortEndpoint(x, p, truncated, limit, box);
+  const direction = endpoint.map((value, i) => value - (x[i] ?? 0));
+  return dot(gradient, direction) < 0 ? { direction, endpoint } : null;
 }
 
 /** x + the cut-short step, with the coordinate that cut it set to its bound exactly, as L-BFGS-B's subsm sets it,
