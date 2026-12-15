@@ -89,4 +89,8 @@ describe(`DIST ppf (seed ${SEED})`, () => {
   it("answers the support's lower end for truncnorm far into its lower tail at a large scale", () => {
     expectAll([[`=DIST("truncnorm",1E-20,{0.05859375,10,-5.859375E18,1E20},"ppf")`, 0]]);
   });
+
+  it("answers the support's upper end for truncnorm at the last q below 1", () => {
+    expectAll([[`=DIST("truncnorm",1-2^(-53),{-0.00390625,0.001953125},"ppf")`, 0.001953125]]);
+  });
 });

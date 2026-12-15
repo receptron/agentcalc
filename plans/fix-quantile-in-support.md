@@ -22,5 +22,5 @@ miss: `=DIST("truncnorm",1E-20,{0.05859375,10,-5.859375E18,1E20},"ppf")` answere
 - `tests/engine/test_quantileInSupport.ts`, with a printed seed (`QUANTILE_SUPPORT_SEED`):
   - `intoSupport` keeps inside values, moves outside ones to the nearer end, and leaves NaN.
   - Every family's ppf answers inside its support over the same generator.
-  - The issue's formula answers 0.
+  - The issue's formula answers 0, and a truncnorm at the last q below 1 answers its upper end exactly.
 - The old code fails the property and the formula.
