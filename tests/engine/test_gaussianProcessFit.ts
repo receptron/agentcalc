@@ -124,6 +124,10 @@ const LONG_WAY_BACK = { amplitude: 1.0000045548908232, likelihood: -2.8378807930
 // scikit-learn 1.10.0 (measured): scipy takes the first iteration's step whole but never lengthens it, so a gradient
 // as small as this one moves the noise only a little before the decrease falls within ftol.
 const FIRST_STEP = { noise: 0.9999888891975224, likelihood: -6.276158528445107 };
+// One deterministic step from the start, 1.1E-5 away from it, so it is pinned far tighter than a fitted value.
+const FIRST_STEP_TOLERANCE = 1e-12;
+// scikit-learn 1.10.0 keeps amplitude and length scale at 1 there; its log_marginal_likelihood at them.
+const OVERFLOWING_SLOPE_LIKELIHOOD = -1.5501949941797866;
 // Two points too far apart for any correlation: with y standardised to ±1, the likelihood peaks at a diagonal of 1.
 const FAR_APART = { amplitude: 0.5, likelihood: -1 - Math.log(2 * Math.PI) };
 // One point: y standardises to 0, so the likelihood is −½ ln(amplitude + noise + jitter) − ½ ln 2π, highest at the
@@ -179,7 +183,9 @@ describe("GPR fitting's line search and given values, as scikit-learn", () => {
 describe("GPR fitting's first step and vanishing correlations", () => {
   it("never lengthens the first step, stopping where scikit-learn stops", () => {
     const byName = parametersOf(exactSpill('=GPR({0}, {1}, {0}, "rbf", , "parameters", 1, 45000)', [], 4, 2));
-    expectRelative([[byName.get("noise") ?? ""]], [[FIRST_STEP.noise]], FITTED_TOLERANCE, "noise");
+    const noise = byName.get("noise");
+    assert.ok(typeof noise === "number" && noise < 1, `noise ${String(noise)} never left the start`);
+    expectRelative([[noise]], [[FIRST_STEP.noise]], FIRST_STEP_TOLERANCE, "noise");
     expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[FIRST_STEP.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
   });
 
@@ -213,6 +219,14 @@ describe("GPR fitting at its edges", () => {
     const byName = parametersOf(exactSpill('=GPR({0}, {1}, {0}, "rbf", , "parameters", 1, 100000)', [], 4, 2));
     assert.equal(byName.get("noise"), FLAT_START.noise);
     expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[FLAT_START.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
+  });
+
+  it("stays at the start where the slope along the first step overflows, as scikit-learn", () => {
+    // 2α overflows, so the correlation is 1 and the length scale's gradient is near the largest double.
+    const formula = '=GPR({0;1E154}, {1;1}, {0}, "rational_quadratic", 0.25, "parameters", , , 1E308)';
+    const byName = parametersOf(exactSpill(formula, [], 5, 2));
+    assert.deepEqual([byName.get("amplitude"), byName.get("length_scale")], [1, 1]);
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[OVERFLOWING_SLOPE_LIKELIHOOD]], LIKELIHOOD_TOLERANCE, "likelihood");
   });
 
   it("fits every hyperparameter left out, stopping at scikit-learn's bound as scikit-learn does", () => {
