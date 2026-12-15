@@ -33,7 +33,7 @@ const closedForm = (start: number, slope: number, r: number): number[] =>
 const nearLargest = (random: Random): number => 10 ** (NEAR_LARGEST_DECADE + random() * (LARGEST_DECADE - NEAR_LARGEST_DECADE));
 const nearSmallest = (random: Random): number => 10 ** -(NEAR_LARGEST_DECADE + random() * (LARGEST_DECADE - NEAR_LARGEST_DECADE));
 
-/** Each coefficient of (start + slope·x)^r agrees with the closed form, wherever that is a normal number. */
+/** Each coefficient of (start + slope·x)^r that is a normal number agrees with the closed form. */
 function matchesClosedForm(start: number, slope: number, r: number): void {
   const answer = powerSeries([start, slope, ...Array.from({ length: ORDER - 2 }, () => 0)], r);
   const label = `seed ${SEED}: (${start} + ${slope}x)^${r} = ${JSON.stringify(answer)}`;
@@ -55,9 +55,13 @@ describe(`powers of a series starting near the largest double (seed ${SEED})`, (
   });
 
   it("match the closed form where the start is near the smallest normal double instead", () => {
+    // A series with a nonzero coefficient below the normal numbers is left as the plain recurrence answers it whole,
+    // so only series whose every coefficient is 0 or normal are drawn.
     forTrials(SEED + 1, TRIALS, (random) => {
-      const start = nearSmallest(random);
-      matchesClosedForm(start, start * (2 * random() - 1), randomExponent(random));
+      const [start, r] = [nearSmallest(random), randomExponent(random)];
+      const slope = start * (2 * random() - 1);
+      const allNormal = closedForm(start, slope, r).every((value) => value === 0 || Math.abs(value) >= SMALLEST_NORMAL);
+      if (allNormal) matchesClosedForm(start, slope, r);
     });
   });
 
@@ -171,6 +175,13 @@ describe("a power whose plain products underflow", () => {
     assert.equal(powerSeries([2 ** -1022, Number.MIN_VALUE], 0.5)?.[1], 2 ** -564);
     // −0.5·3·MIN_VALUE rounds to −2·MIN_VALUE, then is multiplied by 2^511: p_1 is −3·2^458.
     assert.equal(powerSeries([2 ** -1022, 3 * Number.MIN_VALUE], -0.5)?.[1], -3 * 2 ** 458);
+  });
+
+  it("compares the exact loss with the sum's rounding, not the loss rounded first", () => {
+    // At k = 2 the losses 2^-1248 and 2^-1076 together pass ε·|sum| = 2^-1076 by less than the loss's own rounding.
+    assert.equal(powerSeries([2 ** -600, 2 ** -773, (1 + Number.EPSILON) * 2 ** -724], 0.5)?.[2], (1 + Number.EPSILON) * 2 ** -425);
+    // Without the first term the loss is exactly the sum's rounding, and the plain answer stands.
+    assert.equal(powerSeries([2 ** -600, 0, (1 + Number.EPSILON) * 2 ** -724], 0.5)?.[2], 2 ** -425);
   });
 
   it("recovers a sum that cancels only after its products were rounded, and keeps one that cancels exactly", () => {

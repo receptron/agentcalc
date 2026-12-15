@@ -106,33 +106,30 @@ function plainPower(a: Series, r: number, p0: number): { series: Series; precise
   return { series: steps, precise };
 }
 
-/** What the plain step for p_k lost to products of nonzero factors rounded below the normal numbers: for each term
- *  whose w·a_j or (w·a_j)·p_{k−j} landed there, its exact distance from w·a_j·p_{k−j}, all kept scaled so the loss
- *  itself cannot underflow. */
-function underflowLoss(a: Series, p: readonly number[], k: number, r: number): ScaledNumber {
-  const pieces = indices(k).flatMap((i): Piece[] => {
+/** What the plain step for p_k lost to products of nonzero factors rounded below the normal numbers, as exact
+ *  pieces: for each term whose w·a_j or (w·a_j)·p_{k−j} landed there, its distance from w·a_j·p_{k−j}. */
+function underflowLoss(a: Series, p: readonly number[], k: number, r: number): Piece[] {
+  return indices(k).flatMap((i): Piece[] => {
     const j = i + 1;
     const [weight, term, earlier] = [(r + 1) * j - k, at(a, j), at(p, k - j)];
     const weighted = weight * term;
     const lost = lostBelowNormal([weight, term], weighted) || lostBelowNormal([weighted, earlier], weighted * earlier);
-    return lost ? [productError(weight, term, earlier)] : [];
+    return lost ? productError(weight, term, earlier) : [];
   });
-  return scaledSum(pieces);
 }
 
-/** |w·a·p − (w·a)·p as rounded|, rounded once and kept scaled. */
-function productError(weight: number, term: number, earlier: number): Piece {
+/** |w·a·p − (w·a)·p as rounded| as exact pieces: the residual's, negated where the residual is negative. */
+function productError(weight: number, term: number, earlier: number): Piece[] {
   const exact = productPieces(scaledOf(weight), scaledOf(term)).flatMap(([value, power]) => productPieces(scaledOf(value, power), scaledOf(earlier)));
-  const error = scaledSum([...exact, [-(weight * term * earlier), 0]]);
-  return [Math.abs(error.mantissa), error.exponent];
+  const residual: Piece[] = [...exact, [-(weight * term * earlier), 0]];
+  return scaledSum(residual).mantissa < 0 ? residual.map(([value, power]): Piece => [-value, power]) : residual;
 }
 
-/** Whether `loss` is no more than the rounding of `total`, ε·|total|; with a total of 0 only no loss is. */
-function withinRoundingOf(loss: ScaledNumber, total: number): boolean {
-  if (loss.mantissa === 0) return true;
-  if (total === 0) return false;
-  const size = scaledOf(Math.abs(total));
-  return timesPowerOfTwo(loss.mantissa / size.mantissa, loss.exponent - size.exponent) <= ROUNDING;
+/** Whether the exact loss is no more than the rounding of `total`, ε·|total|: the sign of their difference, rounded
+ *  once. With a total of 0 only no loss is. */
+function withinRoundingOf(loss: readonly Piece[], total: number): boolean {
+  const budget = productPieces(scaledOf(Math.abs(total)), scaledOf(ROUNDING)).map(([value, power]): Piece => [-value, power]);
+  return scaledSum([...loss, ...budget]).mantissa <= 0;
 }
 
 const lostBelowNormal = (operands: readonly number[], result: number): boolean => !operands.includes(0) && Math.abs(result) < SMALLEST_NORMAL;

@@ -14,8 +14,8 @@ The scaled route is also taken where a step's underflow costs more than its sum'
 
 - `underflowLoss` measures what a plain step lost to products of nonzero factors rounded below the normal
   numbers: for each term whose w·a_j or (w·a_j)·p_{k−j} landed there, its exact distance from w·a_j·p_{k−j},
-  summed and kept as a scaled number so the loss itself cannot underflow.
-- A step whose loss is no more than its sum's rounding (ε·|sum|, compared in scaled form) still counts as
+  kept as exact pieces so the loss itself cannot underflow or round.
+- A step whose loss is no more than its sum's rounding (ε·|sum|), decided by the sign of their exact difference rounded once, still counts as
   precise, so a product that lands exactly on a subnormal, or loses less than that, leaves the answer bit for bit
   as it was. A sum of 0 counts as precise only where nothing was lost: a cancellation that is exact stays 0, and
   one that happened only because the products were rounded is recovered.
