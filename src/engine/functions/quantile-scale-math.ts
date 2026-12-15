@@ -61,10 +61,11 @@ function uniformValue(x: number, share: number, fit: Fitted): number {
   return x === highest(fit) ? 1 : share;
 }
 
-/** scipy's norm.ppf: the infinities at 0 and 1, NaN for NaN. */
+/** scipy's norm.ppf: the infinities at exactly 0 and 1, NaN outside them (an overflowed share) and for NaN. */
 function normalPpf(share: number): number {
-  if (Number.isNaN(share)) return share;
-  return share <= 0 ? Number.NEGATIVE_INFINITY : share >= 1 ? Number.POSITIVE_INFINITY : normalQuantile(share);
+  if (share === 0) return Number.NEGATIVE_INFINITY;
+  if (share === 1) return Number.POSITIVE_INFINITY;
+  return share > 0 && share < 1 ? normalQuantile(share) : Number.NaN;
 }
 
 /** The normal output: within BOUNDS_THRESHOLD of the lowest quantile 0, of the highest 1, then Φ⁻¹, clipped

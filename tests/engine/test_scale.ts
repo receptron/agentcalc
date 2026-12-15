@@ -99,85 +99,83 @@ describe("SCALE matches scikit-learn 1.10.0", () => {
   });
 });
 
-const sheetAnswer = (formula: string, rows: (number | string)[][], height: number, width: number): CellValue[][] => exactSpill(formula, rows, height, width);
+type SheetRows = (number | string)[][];
 
-const data = [
+const sheetAnswer = (formula: string, rows: SheetRows, height: number, width: number): CellValue[][] => exactSpill(formula, rows, height, width);
+
+const data: SheetRows = [
   [1, 10],
   [2, 30],
   [4, 20],
 ];
+const withFirstRow = (extra: (number | string)[]): SheetRows => data.map((row, at) => (at === 0 ? [...row, ...extra] : row));
+
+/** Each refusal in the order the docs give: the data's error, the method's, then range's. */
+const ERROR_CASES: readonly (readonly [string, SheetRows, string])[] = [
+  [
+    '=SCALE(S!A1:B2, "nope")',
+    [
+      [1, 2],
+      [3, "=NA()"],
+    ],
+    "#N/A",
+  ],
+  ['=SCALE(S!A1:B3, "zscore", S!C1:D1)', withFirstRow(["=NA()", 1]), "#VALUE!"],
+  ['=SCALE(S!A1:B3, 1/0, "x")', data, "#DIV/0!"],
+  ["=SCALE(S!A1:B3, )", data, "#VALUE!"],
+  ...["{0,1,2}", "{1}", '{"a",1}', "{FALSE,TRUE}", '{"0",1}', "0"].map((range): [string, SheetRows, string] => [
+    `=SCALE(S!A1:B3, "minmax", ${range})`,
+    data,
+    "#VALUE!",
+  ]),
+  ['=SCALE(S!A1:B3, "minmax", S!C1:D1)', withFirstRow(["=NA()", 1]), "#N/A"],
+  ...["maxabs", "quantile", "quantile_normal"].map((method): [string, SheetRows, string] => [`=SCALE(S!A1:B3, "${method}", {0,1})`, data, "#VALUE!"]),
+  ...["minmax {1,1}", "minmax {2,1}", "robust {80,20}", "robust {-1,50}", "robust {50,101}"].map((spec): [string, SheetRows, string] => {
+    const [method, range] = spec.split(" ");
+    return [`=SCALE(S!A1:B3, "${method}", ${range})`, data, "#NUM!"];
+  }),
+  [
+    '=SCALE(S!A1:B2, "robust")',
+    [
+      ["a", 1],
+      [2, ""],
+    ],
+    "#NUM!",
+  ],
+];
 
 describe("SCALE's argument errors", () => {
-  it("answers the first error cell of the data, before the method's", () => {
-    assert.equal(
-      firstCell('=SCALE(S!A1:B2, "nope")', [
-        [1, 2],
-        [3, "=NA()"],
-      ]),
-      "#N/A",
-    );
-  });
-
-  it("refuses a method it does not know, and a method's error is the answer", () => {
-    assert.equal(firstCell('=SCALE(S!A1:B3, "zscore")', data), "#VALUE!");
-    assert.equal(firstCell("=SCALE(S!A1:B3, 1/0)", data), "#DIV/0!");
-  });
-
-  it("reads a method in any case, and refuses a blank one", () => {
-    assert.deepEqual(sheetAnswer('=SCALE(S!A1:B3, "MinMax")', data, 3, 2), sheetAnswer('=SCALE(S!A1:B3, "minmax")', data, 3, 2));
-    assert.equal(firstCell("=SCALE(S!A1:B3, )", data), "#VALUE!");
-  });
-
-  it("takes a range of exactly two numbers, a logical or text refused", () => {
-    ["{0,1,2}", "{1}", '{"a",1}', "{FALSE,TRUE}", '{"0",1}', "0"].forEach((range) =>
-      assert.equal(firstCell(`=SCALE(S!A1:B3, "minmax", ${range})`, data), "#VALUE!", range),
-    );
-  });
-
-  it("reads a range from two cells, and answers an error cell in it", () => {
-    const withRange = data.map((row, at): (number | string)[] => (at === 0 ? [...row, -1, 1] : row));
-    assert.deepEqual(sheetAnswer('=SCALE(S!A1:B3, "minmax", S!C1:D1)', withRange, 3, 2), sheetAnswer('=SCALE(S!A1:B3, "minmax", {-1,1})', data, 3, 2));
-    const withError = data.map((row, at): (number | string)[] => (at === 0 ? [...row, "=NA()", 1] : row));
-    assert.equal(firstCell('=SCALE(S!A1:B3, "minmax", S!C1:D1)', withError), "#N/A");
-  });
-
-  it("refuses a range for maxabs and the quantile methods", () => {
-    ["maxabs", "quantile", "quantile_normal"].forEach((method) => assert.equal(firstCell(`=SCALE(S!A1:B3, "${method}", {0,1})`, data), "#VALUE!", method));
-  });
-
-  it("refuses the ranges scikit-learn refuses", () => {
-    [
-      ["minmax", "{1,1}"],
-      ["minmax", "{2,1}"],
-      ["robust", "{80,20}"],
-      ["robust", "{-1,50}"],
-      ["robust", "{50,101}"],
-    ].forEach(([method, range]) => assert.equal(firstCell(`=SCALE(S!A1:B3, "${method}", ${range})`, data), "#NUM!", `${method} ${range}`));
-  });
-
-  it("is #NUM! with no complete row", () => {
-    assert.equal(
-      firstCell('=SCALE(S!A1:B2, "robust")', [
-        ["a", 1],
-        [2, ""],
-      ]),
-      "#NUM!",
-    );
+  it("answers each refusal as the docs order them", () => {
+    ERROR_CASES.forEach(([formula, rows, expected]) => assert.equal(firstCell(formula, rows), expected, formula));
   });
 });
 
-describe("SCALE's reading of the table", () => {
-  it("leaves a row out as PCA does, answering it blank and fitting without it", () => {
-    const withGap = [
-      [1, 10],
-      ["x", 99],
-      [2, 30],
-      [4, 20],
-    ];
-    const answer = sheetAnswer('=SCALE(S!A1:B4, "minmax")', withGap, 4, 2);
-    assert.deepEqual(answer[1], ["", ""]);
-    assert.deepEqual([answer[0], answer[2], answer[3]], sheetAnswer('=SCALE(S!A1:B3, "minmax")', data, 3, 2));
+/** A row that is not all numbers answers blank, and the others scale as if it were not there. */
+function expectRowLeftOut(): void {
+  const withGap: SheetRows = [
+    [1, 10],
+    ["x", 99],
+    [2, 30],
+    [4, 20],
+  ];
+  const answer = sheetAnswer('=SCALE(S!A1:B4, "minmax")', withGap, 4, 2);
+  assert.deepEqual(answer[1], ["", ""]);
+  assert.deepEqual([answer[0], answer[2], answer[3]], sheetAnswer('=SCALE(S!A1:B3, "minmax")', data, 3, 2));
+}
+
+describe("SCALE's reading of its arguments", () => {
+  it("reads a method in any case", () => {
+    assert.deepEqual(sheetAnswer('=SCALE(S!A1:B3, "MinMax")', data, 3, 2), sheetAnswer('=SCALE(S!A1:B3, "minmax")', data, 3, 2));
   });
+
+  it("reads a range from two cells as from an array", () => {
+    assert.deepEqual(
+      sheetAnswer('=SCALE(S!A1:B3, "minmax", S!C1:D1)', withFirstRow([-1, 1]), 3, 2),
+      sheetAnswer('=SCALE(S!A1:B3, "minmax", {-1,1})', data, 3, 2),
+    );
+  });
+
+  it("leaves a row out as PCA does, answering it blank and fitting without it", expectRowLeftOut);
 
   it("scales a single cell as scikit-learn does a single row", () => {
     assert.deepEqual(sheetAnswer('=SCALE(5, "minmax", {-1,1})', [], 1, 1), [[-1]]);
@@ -224,8 +222,10 @@ function expectOrderKept(column: readonly number[], scaled: readonly number[], l
 
 // scikit-learn's ten-epsilon cut: a spread or magnitude below it is divided by 1, so no end is promised.
 const CONSTANT_SCALE = 10 * Number.EPSILON;
-// minmax's x · scale + offset lands on its ends to within rounding.
-const END_TOLERANCE = 1e-12;
+// minmax's x · scale + offset rounds twice; allow a few epsilons of the largest term it adds.
+const ROUNDING_EPSILONS = 8;
+// QuantileTransformer's BOUNDS_THRESHOLD: a normal output within it of the lowest quantile takes the low end.
+const BOUNDS_THRESHOLD = 1e-7;
 // The normal score's clip, Φ⁻¹(1e-7 − ε) and its mirror, lies between these.
 const NORMAL_CLIP_INNER = 5.199;
 const NORMAL_CLIP_OUTER = 5.2;
@@ -241,16 +241,24 @@ const least = (column: readonly number[]): number => column.reduce((low, value) 
 const greatest = (column: readonly number[]): number => column.reduce((high, value) => Math.max(high, value), Number.NEGATIVE_INFINITY);
 const scaledOf = ({ column, scaled }: Ends, value: number): number => scaled[column.indexOf(value)] ?? Number.NaN;
 const spreadOf = (column: readonly number[]): number => greatest(column) - least(column);
-const isNear = (actual: number, expected: number): boolean => Math.abs(actual - expected) <= END_TOLERANCE;
 
-/** minmax: the least at low and the greatest at high, every value between. */
+/** The rounding minmax may leave: epsilons of its largest product and of the range's ends. */
+function minMaxAllowance({ column, range }: Ends): number {
+  const [low, high] = range ?? [0, 1];
+  const factor = (high - low) / spreadOf(column);
+  const largestProduct = Math.max(Math.abs(least(column)), Math.abs(greatest(column))) * factor;
+  return ROUNDING_EPSILONS * Number.EPSILON * (largestProduct + Math.abs(low) + Math.abs(high));
+}
+
+/** minmax: the least at low and the greatest at high, every value between, to within rounding. */
 function expectMinMaxEnds(ends: Ends): void {
-  const [low, high] = ends.range ?? [0, 1];
   if (spreadOf(ends.column) < CONSTANT_SCALE) return;
-  assert.ok(isNear(scaledOf(ends, least(ends.column)), low), `${ends.label}: least at ${low}`);
-  assert.ok(isNear(scaledOf(ends, greatest(ends.column)), high), `${ends.label}: greatest at ${high}`);
+  const [low, high] = ends.range ?? [0, 1];
+  const allowance = minMaxAllowance(ends);
+  assert.ok(Math.abs(scaledOf(ends, least(ends.column)) - low) <= allowance, `${ends.label}: least at ${low}`);
+  assert.ok(Math.abs(scaledOf(ends, greatest(ends.column)) - high) <= allowance, `${ends.label}: greatest at ${high}`);
   assert.ok(
-    ends.scaled.every((value) => value >= low - END_TOLERANCE && value <= high + END_TOLERANCE),
+    ends.scaled.every((value) => value >= low - allowance && value <= high + allowance),
     `${ends.label}: within the range`,
   );
 }
@@ -279,10 +287,13 @@ function expectQuantileEnds(ends: Ends): void {
 
 const isClip = (value: number, sign: number): boolean => sign * value > NORMAL_CLIP_INNER && sign * value < NORMAL_CLIP_OUTER;
 
-/** quantile_normal: the least at the low clip, the greatest at the high one when the column varies. */
+/** quantile_normal: the least at the low clip; the greatest at the high one unless it too is within
+ *  BOUNDS_THRESHOLD of the least, where the low end's test comes first. */
 function expectNormalEnds(ends: Ends): void {
-  assert.ok(isClip(scaledOf(ends, least(ends.column)), -1), `${ends.label}: least clipped low`);
-  if (spreadOf(ends.column) > 0) assert.ok(isClip(scaledOf(ends, greatest(ends.column)), 1), `${ends.label}: greatest clipped high`);
+  const [low, high] = [least(ends.column), greatest(ends.column)];
+  assert.ok(isClip(scaledOf(ends, low), -1), `${ends.label}: least clipped low`);
+  const highSign = high - BOUNDS_THRESHOLD < low ? -1 : 1;
+  assert.ok(isClip(scaledOf(ends, high), highSign), `${ends.label}: greatest clipped ${highSign > 0 ? "high" : "low"}`);
   assert.ok(
     ends.scaled.every((value) => Math.abs(value) < NORMAL_CLIP_OUTER),
     `${ends.label}: within the clip`,
@@ -297,30 +308,31 @@ const EXPECT_ENDS: Readonly<Record<ScaleMethod, (ends: Ends) => void>> = {
   quantile_normal: expectNormalEnds,
 };
 
-describe(`generated columns (seed ${baseSeed}; rerun with SCALE_SEED=${baseSeed})`, () => {
-  it("every method keeps the column's order and its ends", () => {
-    forTrials(baseSeed, TRIALS, (random) => {
-      const column = generatedColumn(random);
-      const method = pick(random, SCALE_METHODS);
-      const range = generatedRange(random, method);
-      const label = `${method} ${range ? range.join(",") : ""} of [${column.join(", ")}]`;
-      const scaled = scaledColumn(column, method, range);
-      assert.ok(scaled.every(Number.isFinite), `${label}: finite`);
-      expectOrderKept(column, scaled, label);
-      EXPECT_ENDS[method]({ column, scaled, range, label });
-    });
-  });
+/** One generated column through a random method: finite, in order, and at the method's ends. */
+function checkGeneratedColumn(random: Random): void {
+  const column = generatedColumn(random);
+  const method = pick(random, SCALE_METHODS);
+  const range = generatedRange(random, method);
+  const label = `${method} ${range ? range.join(",") : ""} of [${column.join(", ")}]`;
+  const scaled = scaledColumn(column, method, range);
+  assert.ok(scaled.every(Number.isFinite), `${label}: finite`);
+  expectOrderKept(column, scaled, label);
+  EXPECT_ENDS[method]({ column, scaled, range, label });
+}
 
-  it("a column that never varies scales to 0 under minmax, robust and quantile", () => {
-    forTrials(baseSeed + 1, TRIALS, (random) => {
-      const value = pick(random, VALUE_POOL);
-      const column = Array.from({ length: 1 + Math.floor(random() * MAX_HEIGHT) }, () => value);
-      CONSTANT_ZERO_METHODS.forEach((method) =>
-        assert.ok(
-          scaledColumn(column, method, undefined).every((scaled) => scaled === 0),
-          `${method} of ${value}`,
-        ),
-      );
-    });
-  });
+/** One generated constant column: 0 under each of CONSTANT_ZERO_METHODS. */
+function checkConstantColumn(random: Random): void {
+  const value = pick(random, VALUE_POOL);
+  const column = Array.from({ length: 1 + Math.floor(random() * MAX_HEIGHT) }, () => value);
+  CONSTANT_ZERO_METHODS.forEach((method) =>
+    assert.ok(
+      scaledColumn(column, method, undefined).every((scaled) => scaled === 0),
+      `${method} of ${value}`,
+    ),
+  );
+}
+
+describe(`generated columns (seed ${baseSeed}; rerun with SCALE_SEED=${baseSeed})`, () => {
+  it("every method keeps the column's order and its ends", () => forTrials(baseSeed, TRIALS, checkGeneratedColumn));
+  it("a column that never varies scales to 0 under minmax, robust and quantile", () => forTrials(baseSeed + 1, TRIALS, checkConstantColumn));
 });

@@ -30,6 +30,10 @@ FIXTURES = Path(__file__).resolve().parents[1] / "engine" / "fixtures"
 SEED = 76
 HEIGHTS = [1, 2, 3, 5, 8, 20, 37, 599, 600, 601, 1200]
 INTERP_CASES = 60
+# Two machine epsilons: steps that keep a column's spread under scikit-learn's ten-epsilon cut.
+TINY_SPREAD_STEP = 2 * np.finfo(float).eps
+# Either side of a slope that overflows between two quantiles, so a share passes 1 (scipy's ppf: NaN).
+OVERFLOWING_SLOPE_TAIL = 1498
 
 random.seed(SEED)
 
@@ -49,7 +53,7 @@ def constant_column(height):
 
 def tiny_spread_column(height):
     base = round(random.uniform(1, 2), 3)
-    return [base + random.randint(0, 2) * 4.440892098500626e-16 for _ in range(height)]
+    return [base + random.randint(0, 2) * TINY_SPREAD_STEP for _ in range(height)]
 
 
 def huge_column(height):
@@ -116,6 +120,10 @@ def scale_cases():
     cases.append(scale_case([[1e-16]] * 3, "maxabs", None))
     cases.append(scale_case([[1e10]] * 3, "quantile_normal", None))
     cases.extend(scale_case([[1e308]] * height, "robust", None) for height in (599, 601))
+    steep = [-1.0] * OVERFLOWING_SLOPE_TAIL + [1e-305, 1.0000001e-305, 1.0000002e-305, 1.0000002e-305] + [1.0] * OVERFLOWING_SLOPE_TAIL
+    cases.extend(scale_case([[value] for value in steep], method, None) for method in ("quantile", "quantile_normal"))
+    # Two values closer than BOUNDS_THRESHOLD: both meet the lower bound test, which wins.
+    cases.append(scale_case([[0.0], [1e-9]], "quantile_normal", None))
     return cases
 
 
