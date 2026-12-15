@@ -91,9 +91,9 @@ describe("past the turning point of the usual evaluation", () => {
   });
 });
 
-// Taken by symmetry from the expansion in the second shape: relative error, in units of EPSILON, up to its narrow reach.
+// Taken by symmetry from the expansion in the second shape: relative error, in units of EPSILON, up to its narrow shape cap.
 const ROUTE_RELATIVE_EPSILONS = 2;
-const EXPANSION_REACH = 1e-7;
+const EXPANSION_SHAPE_CAP = 1e-7;
 
 interface TinyFirstShapeCase {
   a: number;
@@ -113,13 +113,13 @@ const tinyFirstShapeBeta = ({ a, b, x }: TinyFirstShapeCase): number => regulari
 describe("a tiny first shape below the turning point (fixtures/tiny-first-shape-beta-reference.json)", () => {
   const cases = referenceCases("tiny-first-shape-beta-reference.json", isTinyFirstShapeCase);
 
-  it("never passes 1, within the expansion's reach or past it", () => {
+  it("never passes 1, within the expansion's shape cap or past it", () => {
     cases.forEach((reference) => assert.ok(tinyFirstShapeBeta(reference) <= 1, `${JSON.stringify(reference)}: ${tinyFirstShapeBeta(reference)}`));
   });
 
-  it("matches mpmath within the expansion's reach", () => {
+  it("matches mpmath up to the expansion's shape cap", () => {
     cases
-      .filter(({ a }) => a <= EXPANSION_REACH)
+      .filter(({ a }) => a <= EXPANSION_SHAPE_CAP)
       .forEach((reference) => {
         const expected = Number(reference.value);
         const answer = tinyFirstShapeBeta(reference);
@@ -132,7 +132,7 @@ describe("a tiny first shape below the turning point (fixtures/tiny-first-shape-
     assert.equal(formulaValue("=BETA.DIST(0.1,1E-300,2,TRUE)"), 1);
   });
 
-  it("keeps the correctly rounded answer just past the reach", () => {
+  it("keeps the correctly rounded answer just past the shape cap", () => {
     assert.equal(formulaValue("=BETA.DIST(0.075,1.63E-5,8,TRUE)"), 0.9999923714933607);
   });
 });
