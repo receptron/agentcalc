@@ -1,8 +1,6 @@
 import type { InterruptHandler } from "quickjs-emscripten-core";
 
-/** An interrupt handler that remembers whether it stopped the run. A stopped run throws an error whose message a
- *  function's own code can also throw (`throw new Error("interrupted")`), so whether a run was stopped is read
- *  from here and never from what was thrown. */
+/** An interrupt handler that remembers whether it ever answered "stop" during the run it guards. */
 export function recordingInterrupts(shouldInterrupt: InterruptHandler): { handler: InterruptHandler; fired: () => boolean } {
   const record = { fired: false };
   const handler: InterruptHandler = (runtime) => {

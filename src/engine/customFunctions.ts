@@ -66,10 +66,18 @@ const CALLER_SOURCE = `(fn, args) => {
     : typeof v === "boolean" ? ["b", v]
     : v === null || v === undefined ? ["z"]
     : ["e", "#VALUE!"];
-  const result = fn(...JSON.parse(args));
-  if (!Array.isArray(result)) return JSON.stringify(["v", cell(result)]);
-  return JSON.stringify(["t", result.map((row) => (Array.isArray(row) ? row.map(cell) : [cell(row)]))]);
+  try {
+    const result = fn(...JSON.parse(args));
+    if (!Array.isArray(result)) return JSON.stringify(["v", cell(result)]);
+    return JSON.stringify(["t", result.map((row) => (Array.isArray(row) ? row.map(cell) : [cell(row)]))]);
+  } catch (thrown) {
+    return [thrown];
+  }
 }`;
+
+/** `source` evaluated as [true, its value], or [false, what it threw]: only the interrupt's stop, which no catch can
+ *  hold, escapes. */
+const caughtSource = (source: string): string => `(() => { try { return [true, ${source}]; } catch (thrown) { return [false, thrown]; } })()`;
 
 // An optional sheet before a reference: `Data!`, `'My data'!`.
 const SHEET = "(?:(?:'(?:[^']|'')+'|[^!'\"(),]+)!)?";
@@ -141,10 +149,11 @@ function buildSet(module: QuickJSWASMModule, usable: Map<string, CustomFunctionS
     // A body that closes its function early runs code right here, so loading is bounded too: by
     // the work done, not a clock, or a slow machine would report a sound function as broken.
     const compiled = underInterrupt(runtime, afterSteps(LOAD_STEP_LIMIT), (interrupted) => {
-      const result = vm.evalCode(functionSource(spec));
-      if (!result.error) return { fn: result.value };
-      const message = messageOf(vm, result.error);
-      return { error: isTimeOut(message, interrupted()) ? NEVER_FINISHES : loadError(message) };
+      const result = vm.evalCode(caughtSource(functionSource(spec)));
+      if (!result.error) return loaded(vm, result.value);
+      if (!interrupted()) return { error: loadError(messageOf(vm, result.error)) };
+      result.error.dispose();
+      return { error: NEVER_FINISHES };
     });
     if ("error" in compiled) {
       problems.push({ name: spec.name, reason: `does not compile: ${compiled.error}` });
@@ -206,20 +215,33 @@ function callInVm({ vm, runtime, caller, fn }: CompiledCall, json: string, calcu
     const argsHandle = vm.newString(json);
     const result = vm.callFunction(caller, vm.undefined, fn, argsHandle);
     argsHandle.dispose();
-    if (result.error) return isTimeOut(messageOf(vm, result.error), interrupted()) ? NUM_ERROR : VALUE_ERROR;
-    const encoded = vm.typeof(result.value) === "string" ? vm.getString(result.value) : null;
-    result.value.dispose();
-    return encoded === null ? VALUE_ERROR : decodedResult(encoded);
+    if (!result.error) return callAnswer(vm, result.value);
+    // The caller catches whatever the function throws, so only the interrupt's stop escapes it.
+    result.error.dispose();
+    return interrupted() ? NUM_ERROR : VALUE_ERROR;
   });
 }
 
-// What QuickJS's interrupt throws.
-const INTERRUPTED = "interrupted";
-const NEVER_FINISHES = "it runs code that does not finish while loading";
+/** What the caller answered: its encoded result, or #VALUE! for what the function threw, whose message is still read,
+ *  under the call's deadline, as a getter on it may run. */
+function callAnswer(vm: QuickJSContext, answer: QuickJSHandle): FormulaValue {
+  const kind = vm.typeof(answer);
+  const encoded = kind === "string" ? vm.getString(answer) : null;
+  if (kind === "object") messageOf(vm, vm.getProp(answer, 0));
+  answer.dispose();
+  return encoded === null ? VALUE_ERROR : decodedResult(encoded);
+}
 
-/** Whether a run that threw `message` was stopped by its interrupt: a function may throw that message itself, and a
- *  stop inside a Promise's executor is caught there and the run goes on, so neither fact alone tells. */
-const isTimeOut = (message: string, interrupted: boolean): boolean => interrupted && message === INTERRUPTED;
+/** A load that finished: the function, or why it did not compile, from what `caughtSource` caught. */
+function loaded(vm: QuickJSContext, outcome: QuickJSHandle): { fn: QuickJSHandle } | { error: string } {
+  const [succeeded, item] = [vm.getProp(outcome, 0), vm.getProp(outcome, 1)];
+  const isFunction = vm.dump(succeeded) === true;
+  succeeded.dispose();
+  outcome.dispose();
+  return isFunction ? { fn: item } : { error: loadError(messageOf(vm, item)) };
+}
+
+const NEVER_FINISHES = "it runs code that does not finish while loading";
 
 /** Why a body that was not stopped did not load, as the problem reports it. */
 const loadError = (message: string): string => {

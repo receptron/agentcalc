@@ -407,19 +407,23 @@ describe("the functions are the workbook's alone", () => {
     await assertOnlyBodyRejected("ESCAPE", "}); while (true) {} (function () {");
   });
 
-  it('tells a time-out from a function\'s own error that says "interrupted"', async () => {
+  it('tells a time-out from a function\'s own error, even one that says "interrupted"', async () => {
     const functions = [
       spec("SAYS.INTERRUPTED", [], "throw new Error('interrupted');"),
       spec("SPIN", [], "while (true) {}"),
-      // The executor's stop is caught by the Promise, and the function goes on to throw its own error.
+      // A stop caught by a Promise or an async function lets the function go on to throw its own error.
       spec("LATE.THROW", [], "new Promise(() => { while (true) {} }); throw new Error('ordinary');"),
+      spec("LATE.SAYS", [], "new Promise(() => { while (true) {} }); throw new Error('interrupted');"),
+      spec("ASYNC.SAYS", [], "(async () => { while (true) {} })(); throw new Error('interrupted');"),
+      // The stop comes while the thrown error's message is read, after the function threw.
+      spec("GETTER.SAYS", [], "throw { get message() { new Promise(() => { while (true) {} }); return 'interrupted'; } };"),
     ];
     const set = await loadCustomFunctions([{ functions }]);
-    const sheet = { name: "Data", functions, data: [[{ v: "=SAYS.INTERRUPTED()" }, { v: "=SPIN()" }, { v: "=LATE.THROW()" }]] };
+    const sheet = { name: "Data", functions, data: [functions.map(({ name }) => ({ v: `=${name}()` }))] };
     const out = calculateWith(set, () => new SpreadsheetEngine().calculate(sheet, [sheet])).data;
     assert.deepEqual(
-      [0, 1, 2].map((col) => cellAt(out, 0, col)),
-      ["#VALUE!", "#NUM!", "#VALUE!"],
+      functions.map((_, col) => cellAt(out, 0, col)),
+      ["#VALUE!", "#NUM!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!"],
     );
     set.dispose();
   });
@@ -428,12 +432,14 @@ describe("the functions are the workbook's alone", () => {
     const functions = [
       spec("SAYS", [], "}); throw new Error('interrupted'); (function () {"),
       spec("LATE", [], "}); new Promise(() => { while (true) {} }); throw new Error('ordinary'); (function () {"),
+      spec("ASYNC", [], "}); (async () => { while (true) {} })(); throw new Error('interrupted'); (function () {"),
+      spec("GETTER", [], "}); throw { get message() { new Promise(() => { while (true) {} }); return 'interrupted'; } }; (function () {"),
     ];
     const set = await loadCustomFunctions([{ functions }]);
-    assert.deepEqual(set.problems, [
-      { name: "SAYS", reason: "does not compile: interrupted" },
-      { name: "LATE", reason: "does not compile: ordinary" },
-    ]);
+    assert.deepEqual(
+      set.problems,
+      functions.map(({ name }, at) => ({ name, reason: `does not compile: ${at === 1 ? "ordinary" : "interrupted"}` })),
+    );
     set.dispose();
   });
 
