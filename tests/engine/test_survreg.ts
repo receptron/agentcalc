@@ -1,0 +1,300 @@
+// SURVREG, which Excel and Google Sheets do not have, against lifelines' WeibullAFTFitter, LogNormalAFTFitter and
+// LogLogisticAFTFitter (fixtures/survreg-reference.json, from tests/tools/generate_survreg_reference.py). lifelines
+// minimises by quasi-Newton or Newton-CG to its own tolerance, so the two agree to that tolerance (AGREEMENT), not to rounding.
+// Then the laws' derivatives, the argument rules both ways, and generated properties, which print their seed;
+// rerun them with SURVREG_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { DISTRIBUTIONS, ERROR_LAWS, type Distribution } from "../../src/engine/functions/survreg-laws.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+
+/** How closely lifelines' fit is expected to match: relative, per quantity. */
+interface Agreement {
+  coefficient: number;
+  error: number;
+  likelihood: number;
+  median: number;
+}
+
+// lifelines stops its minimisers to their own tolerances. On the log-logistic's flat likelihood even Newton-CG
+// restarted stops short (by up to about a part in a thousand in a coefficient), and lifelines' own formula is
+// higher at SURVREG's answer than at its own; there the log-likelihood must be no lower than lifelines'.
+const AGREEMENT: Record<Distribution, Agreement> = {
+  weibull: { coefficient: 1e-5, error: 1e-5, likelihood: 1e-10, median: 1e-4 },
+  lognormal: { coefficient: 1e-5, error: 1e-5, likelihood: 1e-10, median: 1e-4 },
+  loglogistic: { coefficient: 2e-3, error: 1e-3, likelihood: 1e-6, median: 2e-3 },
+};
+// Rounding in a log-likelihood summed over the subjects.
+const LIKELIHOOD_ROUNDING = 1e-12;
+// The same maximum reached from different starts.
+const SAME_MAXIMUM = 1e-8;
+const HEADER = ["coef", "std err", "z", "P>|z|", "[0.025", "0.975]"];
+const SHAPE_NAMES: Record<Distribution, string> = { weibull: "log(rho)", lognormal: "log(sigma)", loglogistic: "log(beta)" };
+
+interface SurvregCase {
+  distribution: Distribution;
+  durations: number[];
+  events: number[];
+  covariates: number[][];
+  coefficients: number[];
+  standard_errors: number[];
+  log_likelihood: number;
+  aic: number;
+  medians: number[];
+}
+
+const field = (value: object, name: string): unknown => Reflect.get(value, name);
+const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
+const isMatrix = (value: unknown): value is number[][] => Array.isArray(value) && value.every(isNumbers);
+const isDistribution = (value: unknown): value is Distribution => DISTRIBUTIONS.some((name) => name === value);
+const isSurvregCase = (value: unknown): value is SurvregCase =>
+  isObject(value) &&
+  isDistribution(field(value, "distribution")) &&
+  isNumbers(field(value, "durations")) &&
+  isNumbers(field(value, "events")) &&
+  isMatrix(field(value, "covariates")) &&
+  isNumbers(field(value, "coefficients")) &&
+  isNumbers(field(value, "standard_errors")) &&
+  isNumbers(field(value, "medians")) &&
+  typeof field(value, "log_likelihood") === "number" &&
+  typeof field(value, "aic") === "number";
+
+const cases = referenceCases("survreg-reference.json", isSurvregCase);
+
+const LETTER_A = 65;
+const columnLetter = (index: number): string => String.fromCodePoint(LETTER_A + index);
+
+/** Durations in A, events in B, covariates from C. */
+function sheetOf(durations: readonly StoredCellValue[], events: readonly StoredCellValue[], covariates: readonly (readonly StoredCellValue[])[]) {
+  const n = durations.length;
+  const k = covariates[0]?.length ?? 0;
+  const rows = durations.map((duration, r): StoredCellValue[] => [duration, events[r] ?? "", ...(covariates[r] ?? [])]);
+  return { rows, args: `A1:A${n}, B1:B${n}, C1:${columnLetter(k + 1)}${n}` };
+}
+
+const numberAt = (table: CellValue[][], row: number, col: number): number => {
+  const cell = table[row]?.[col];
+  assert.equal(typeof cell, "number", `cell ${row},${col} is ${String(cell)}`);
+  return typeof cell === "number" ? cell : Number.NaN;
+};
+
+const near = (actual: number, expected: number, tolerance: number, label: string): void =>
+  assert.ok(Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected)), `${label}: ${actual} vs ${expected}`);
+
+describe("SURVREG against lifelines' AFT fitters", () => {
+  cases.forEach((reference, index) => {
+    const { rows, args } = sheetOf(reference.durations, reference.events, reference.covariates);
+    const formula = `=SURVREG(${args}, "${reference.distribution}")`;
+    const label = `case ${index}: ${reference.distribution}, ${reference.durations.length} rows, ${reference.covariates[0]?.length ?? 0} covariates`;
+    it(`${label}: summary`, () => {
+      const table = spilledBeside(formula, rows);
+      const k = reference.coefficients.length;
+      assert.deepEqual(table[0], [reference.distribution, ...HEADER]);
+      assert.deepEqual(
+        table.slice(k - 2, k + 1).map((row) => row[0]),
+        [`x${k - 2}`, "Intercept", SHAPE_NAMES[reference.distribution]],
+      );
+      const agreement = AGREEMENT[reference.distribution];
+      reference.coefficients.forEach((value, j) => {
+        near(numberAt(table, j + 1, 1), value, agreement.coefficient, `coef ${j}`);
+        near(numberAt(table, j + 1, 2), reference.standard_errors[j] ?? Number.NaN, agreement.error, `se ${j}`);
+      });
+      assert.equal(table[k + 1]?.[0], "Log-likelihood");
+      const logLikelihood = numberAt(table, k + 1, 1);
+      near(logLikelihood, reference.log_likelihood, agreement.likelihood, "log-likelihood");
+      const floor = reference.log_likelihood - LIKELIHOOD_ROUNDING * Math.max(1, Math.abs(reference.log_likelihood));
+      assert.ok(logLikelihood >= floor, `log-likelihood ${logLikelihood} below lifelines' ${reference.log_likelihood}`);
+      assert.equal(table[k + 2]?.[0], "AIC");
+      near(numberAt(table, k + 2, 1), reference.aic, agreement.likelihood, "AIC");
+    });
+    it(`${label}: predicted medians`, () => {
+      const column = spilledColumnBeside(`=SURVREG(${args}, "${reference.distribution}", "predict")`, rows);
+      const { median: tolerance } = AGREEMENT[reference.distribution];
+      reference.medians.forEach((median, r) => near(Number(column[r]), median, tolerance, `median ${r}`));
+    });
+  });
+});
+
+// A step this small leaves the central difference's error below the tolerance it is checked to.
+const STEP = 1e-5;
+const DIFFERENCE_TOLERANCE = 1e-6;
+const SIDES: readonly ("event" | "censored")[] = ["event", "censored"];
+
+describe("survreg-laws", () => {
+  const points = [-30, -8, -2, -0.5, 0, 0.3, 1, 2.5, 6];
+  DISTRIBUTIONS.forEach((distribution) => {
+    const law = ERROR_LAWS[distribution];
+    SIDES.forEach((side) => {
+      it(`${distribution} ${side}: the slopes are the derivatives of the value`, () => {
+        points.forEach((u) => {
+          const at = (v: number) => law[side](v);
+          const first = (at(u + STEP).value - at(u - STEP).value) / (2 * STEP);
+          const second = (at(u + STEP).first - at(u - STEP).first) / (2 * STEP);
+          near(at(u).first, first, DIFFERENCE_TOLERANCE, `${u} first`);
+          near(at(u).second, second, DIFFERENCE_TOLERANCE, `${u} second`);
+        });
+      });
+    });
+    it(`${distribution}: the median halves the survival`, () => {
+      near(Math.exp(law.censored(law.median).value), 0.5, 1e-15, "survival at the median");
+    });
+  });
+
+  it("keeps the normal survival's slopes finite far into the upper tail, where Q underflows", () => {
+    const far = ERROR_LAWS.lognormal.censored(40);
+    assert.ok(Number.isFinite(far.value) && far.value < -800);
+    near(far.first, -40.0249, 1e-5, "Mills ratio");
+    assert.ok(far.second < 0 && far.second > -1);
+  });
+});
+
+/** A small cohort with overlap between the covariate and the durations. */
+const SMALL = {
+  durations: [5, 8, 3, 12, 7, 9, 4, 15, 6, 10, 2, 11],
+  events: [1, 1, 0, 1, 1, 0, 1, 1, 1, 0, 1, 1],
+  covariates: [[1.2], [0.4], [1.9], [0.1], [1.5], [0.7], [0.2], [-0.3], [1.1], [0.5], [2.2], [0.9]],
+};
+
+const firstCell = (formula: string, rows: StoredCellValue[][]): string => String(spilledBeside(formula, rows)[0]?.[0] ?? "");
+
+describe("the argument rules", () => {
+  const { rows, args } = sheetOf(SMALL.durations, SMALL.events, SMALL.covariates);
+  const withRow = (row: StoredCellValue[]): StoredCellValue[][] => [row, ...rows.slice(1)];
+
+  it("fits the Weibull by default and reads the distribution and part without regard to case", () => {
+    const table = spilledBeside(`=SURVREG(${args})`, rows);
+    assert.deepEqual(spilledBeside(`=SURVREG(${args}, "WEIBULL", "Summary")`, rows), table);
+    assert.equal(table[0]?.[0], "weibull");
+    assert.equal(table.length, 1 + 3 + 2);
+  });
+
+  it("leaves a subject with a blank cell out of the fit, and predicts it unless a covariate is blank", () => {
+    const whole = spilledBeside(`=SURVREG(${args}, "lognormal")`, rows);
+    const gapped = [...rows.slice(0, 3), ["", "", 1], [4, 1, ""], ...rows.slice(3)];
+    const range = "A1:A14, B1:B14, C1:C14";
+    assert.deepEqual(spilledBeside(`=SURVREG(${range}, "lognormal")`, gapped), whole);
+    const predicted = spilledColumnBeside(`=SURVREG(${range}, "lognormal", "predict")`, gapped);
+    assert.equal(predicted.length, 14);
+    assert.equal(typeof predicted[3], "number");
+    assert.equal(predicted[4], "");
+  });
+
+  it("predicts a longer median where the covariate's coefficient lengthens the time", () => {
+    const slope = numberAt(spilledBeside(`=SURVREG(${args}, "loglogistic")`, rows), 1, 1);
+    const predicted = spilledColumnBeside(`=SURVREG(${args}, "loglogistic", "predict")`, rows);
+    const [atLargerX, atSmallerX] = [10, 2].map((r) => Number(predicted[r]));
+    assert.equal((atLargerX ?? 0) > (atSmallerX ?? 0), slope > 0, `slope ${slope}`);
+  });
+
+  it("answers the errors of its arguments", () => {
+    const expectations: [string, StoredCellValue[][], string][] = [
+      [`=SURVREG(${args}, "gamma")`, rows, "#VALUE!"],
+      [`=SURVREG(${args}, , "median")`, rows, "#VALUE!"],
+      [`=SURVREG(${args})`, withRow([0, 1, 0.5]), "#NUM!"],
+      [`=SURVREG(${args})`, withRow([-1, 1, 0.5]), "#NUM!"],
+      [`=SURVREG(${args})`, withRow([5, 2, 0.5]), "#VALUE!"],
+      [`=SURVREG(${args})`, withRow([5, 1, "high"]), "#VALUE!"],
+      [`=SURVREG(${args})`, withRow(["five", 1, 0.5]), "#VALUE!"],
+      [`=SURVREG(${args})`, withRow([5, 1, "=NA()"]), "#N/A"],
+      [`=SURVREG(${args}, "gamma")`, withRow([5, 1, "=NA()"]), "#N/A"],
+      [`=SURVREG(${args}, "gamma")`, withRow([0, 1, 0.5]), "#NUM!"],
+      ["=SURVREG(A1:A12, B1:B11, C1:C12)", rows, "#N/A"],
+      ["=SURVREG(A1:A12, B1:B12, C1:C11)", rows, "#N/A"],
+    ];
+    expectations.forEach(([formula, data, expected]) => assert.equal(firstCell(formula, data), expected, formula));
+  });
+});
+
+describe("the fits with no answer", () => {
+  const { rows, args } = sheetOf(SMALL.durations, SMALL.events, SMALL.covariates);
+
+  it("answers #DIV/0! with no event, and #NUM! where the fit has no maximum or the covariates are not identified", () => {
+    const censored = rows.map((row) => [row[0] ?? 0, 0, row[2] ?? 0]);
+    assert.equal(firstCell(`=SURVREG(${args})`, censored), "#DIV/0!");
+    const equal = rows.map((row) => [7, 1, row[2] ?? 0]);
+    DISTRIBUTIONS.forEach((distribution) => assert.equal(firstCell(`=SURVREG(${args}, "${distribution}")`, equal), "#NUM!", distribution));
+    const constant = rows.map((row) => [row[0] ?? 0, row[1] ?? 0, 3]);
+    assert.equal(firstCell(`=SURVREG(${args})`, constant), "#NUM!");
+    const twice = sheetOf(
+      SMALL.durations,
+      SMALL.events,
+      SMALL.covariates.map(([x = 0]) => [x, 2 * x]),
+    );
+    assert.equal(firstCell(`=SURVREG(${twice.args})`, twice.rows), "#NUM!");
+  });
+
+  it("answers #NUM! for a predicted median past the largest number, and 0 for one below the smallest", () => {
+    const slope = numberAt(spilledBeside(`=SURVREG(${args})`, rows), 1, 1);
+    const FAR = 1e6;
+    const extremes = [...rows, ["", "", Math.sign(slope) * FAR], ["", "", -Math.sign(slope) * FAR]];
+    const predicted = spilledColumnBeside(`=SURVREG(A1:A14, B1:B14, C1:C14, , "predict")`, extremes);
+    assert.deepEqual(predicted.slice(12), ["#NUM!", 0]);
+  });
+});
+
+// A seed drawn from the clock, when none is given, is below this.
+const SEED_RANGE = 1_000_000;
+const baseSeed = Number(process.env["SURVREG_SEED"] ?? Date.now() % SEED_RANGE);
+const TRIALS = 8;
+
+/** A cohort drawn from a Weibull AFT model with one covariate, some subjects censored. */
+function cohort(random: Random): { durations: number[]; events: number[]; covariates: number[][] } {
+  const n = 15 + Math.floor(random() * 40);
+  const covariates = Array.from({ length: n }, () => [Math.round((random() * 4 - 2) * 100) / 100]);
+  const durations = covariates.map(([x = 0]) => Math.round(Math.exp(1 + 0.4 * x) * (-Math.log(random())) ** 0.7 * 1000) / 1000 + 0.001);
+  const events = durations.map((_, r) => (r === 0 || random() < 0.8 ? 1 : 0));
+  return { durations, events, covariates };
+}
+
+describe(`generated cohorts (seed ${baseSeed}; rerun with SURVREG_SEED=${baseSeed})`, () => {
+  it("scaling every duration by k moves only the intercept, by log k, and the log-likelihood by −events·log k", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const distribution = pick(random, DISTRIBUTIONS);
+      const data = cohort(random);
+      const k = pick(random, [0.001, 0.5, 7, 1e4]);
+      const fitted = (scale: number) => {
+        const { rows, args } = sheetOf(
+          data.durations.map((d) => d * scale),
+          data.events,
+          data.covariates,
+        );
+        return spilledBeside(`=SURVREG(${args}, "${distribution}")`, rows);
+      };
+      const [base, scaled] = [fitted(1), fitted(k)];
+      const label = `${distribution} k=${k}`;
+      near(numberAt(scaled, 1, 1), numberAt(base, 1, 1), SAME_MAXIMUM, `${label} slope`);
+      near(numberAt(scaled, 2, 1), numberAt(base, 2, 1) + Math.log(k), SAME_MAXIMUM, `${label} intercept`);
+      near(numberAt(scaled, 3, 1), numberAt(base, 3, 1), SAME_MAXIMUM, `${label} shape`);
+      const events = data.events.reduce((sum, event) => sum + event, 0);
+      near(numberAt(scaled, 4, 1), numberAt(base, 4, 1) - events * Math.log(k), SAME_MAXIMUM, `${label} log-likelihood`);
+    });
+  });
+
+  it("shifting the covariate moves only the intercept, and the medians not at all", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const distribution = pick(random, DISTRIBUTIONS);
+      const data = cohort(random);
+      const shift = pick(random, [-50, 3, 1000]);
+      const run = (offset: number, part: string) => {
+        const { rows, args } = sheetOf(
+          data.durations,
+          data.events,
+          data.covariates.map(([x = 0]) => [x + offset]),
+        );
+        return spilledBeside(`=SURVREG(${args}, "${distribution}", "${part}")`, rows);
+      };
+      const [base, shifted] = [run(0, "summary"), run(shift, "summary")];
+      const label = `${distribution} shift ${shift}`;
+      near(numberAt(shifted, 1, 1), numberAt(base, 1, 1), SAME_MAXIMUM, `${label} slope`);
+      near(numberAt(shifted, 2, 1), numberAt(base, 2, 1) - shift * numberAt(base, 1, 1), SAME_MAXIMUM * Math.abs(shift), `${label} intercept`);
+      near(numberAt(shifted, 4, 1), numberAt(base, 4, 1), SAME_MAXIMUM, `${label} log-likelihood`);
+      const [before, after] = [run(0, "predict"), run(shift, "predict")];
+      before.forEach((_, r) => near(numberAt(after, r, 0), numberAt(before, r, 0), SAME_MAXIMUM * Math.abs(shift), `${label} median ${r}`));
+    });
+  });
+});
