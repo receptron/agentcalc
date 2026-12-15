@@ -45,6 +45,15 @@ describe("the step's point projected into the box", () => {
     assert.deepEqual(line?.endpoint, [-TINY_BOUND, 1]);
   });
 
+  it("takes the cut-short direction from the endpoint, and none where rounding turns that uphill", () => {
+    // A quarter of p is [1, 0.5, 2] with slope −0.25, but 2⁵⁴ + 1 rounds to 2⁵⁴: the endpoint moves [0, 0.5, 2], slope +0.75.
+    const far = 2 ** 54;
+    const box = { lower: [0, -10, -10], upper: [far + 8, 10, 2] };
+    assert.equal(boxedLine([far, 0, 0], [-1, 2.5, -0.25], [4, 2, 8], box), null);
+    // Here the projection climbs (−40 + 80 − 22) and the endpoint's move descends (20 − 22).
+    assert.deepEqual(boxedLine([far, 0, 0], [-10, 40, -11], [4, 2, 8], box), { direction: [0, 0.5, 2], endpoint: [far, 0.5, 2] });
+  });
+
   it("is null when no step along p descends", () => {
     assert.equal(boxedDirection([0, 0], [1, 1], [1, 1], UNIT), null);
     assert.equal(boxedDirection([1, 1], [-1, -1], [1, 1], UNIT), null);
@@ -116,6 +125,20 @@ function drawCase(random: () => number): { box: { lower: number[]; upper: number
   return { box, x, gradient: draw(), p: draw() };
 }
 
+/** The cut-short endpoint minus x: x + share·p clamped, with the first coordinate whose share is the smallest,
+ *  when that is below 1, on its bound. */
+function cutShortDirection(x: readonly number[], p: readonly number[], box: { lower: number[]; upper: number[] }, shares: readonly number[]): number[] {
+  const share = Math.min(1, ...shares);
+  const limiting = share < 1 ? shares.indexOf(share) : -1;
+  return p.map((change, i) => {
+    const bound = change > 0 ? (box.upper[i] ?? 0) : (box.lower[i] ?? 0);
+    const reached = i === limiting ? bound : Math.min(Math.max((x[i] ?? 0) + change * share, box.lower[i] ?? 0), box.upper[i] ?? 0);
+    return reached - (x[i] ?? 0);
+  });
+}
+
+const descending = (gradient: readonly number[], d: number[]): number[] | null => (dot(gradient, d) < 0 ? d : null);
+
 describe(`generated boxes (seed ${baseSeed}; rerun with BOX_STEP_SEED=${baseSeed})`, () => {
   it("is the projected point while that descends, else p cut short at its first bound, else none", () => {
     forTrials(baseSeed, TRIALS, (random) => {
@@ -124,8 +147,7 @@ describe(`generated boxes (seed ${baseSeed}; rerun with BOX_STEP_SEED=${baseSeed
       const shares = p.map((change, i) =>
         change > 0 ? ((box.upper[i] ?? 0) - (x[i] ?? 0)) / change : change < 0 ? ((box.lower[i] ?? 0) - (x[i] ?? 0)) / change : 1,
       );
-      const truncated = p.map((change) => change * Math.min(1, ...shares));
-      const expected = dot(gradient, projected) < 0 ? projected : dot(gradient, truncated) < 0 ? truncated : null;
+      const expected = dot(gradient, projected) < 0 ? projected : descending(gradient, cutShortDirection(x, p, box, shares));
       assert.deepEqual(boxedDirection(x, gradient, p, box), expected, `seed ${baseSeed}`);
     });
   });
@@ -133,9 +155,12 @@ describe(`generated boxes (seed ${baseSeed}; rerun with BOX_STEP_SEED=${baseSeed
   it("gives a line that descends and stays inside for every step up to 1", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const { box, x, gradient, p } = drawCase(random);
-      const d = boxedDirection(x, gradient, p, box);
-      if (d === null) return;
+      const line = boxedLine(x, gradient, p, box);
+      if (line === null) return;
+      const d = line.direction;
       assert.ok(dot(gradient, d) < 0, `seed ${baseSeed}: ascent`);
+      const reached = line.endpoint.map((value, i) => value - (x[i] ?? 0));
+      assert.ok(dot(gradient, reached) < 0, `seed ${baseSeed}: the endpoint climbs`);
       SAMPLES.forEach((t) =>
         d.forEach((change, i) => {
           const value = (x[i] ?? 0) + t * change;
