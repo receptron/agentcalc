@@ -94,7 +94,8 @@ function powerFromNonzero(a: Series, r: number): Series | null {
 }
 
 /** The plain recurrence, and whether every step of it stayed in range and no product in it lost bits below the normal
- *  numbers (the quotient by k·a_0 is left to the plain answer, as the scaled route has none to give there). */
+ *  numbers. A quotient by k·a_0 that loses bits does not by itself send the series to the scaled route; once a product
+ *  does, the scaled route checks every quotient too. */
 function plainPower(a: Series, r: number, p0: number): { series: Series; precise: boolean } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const precise = indices(a.length - 1).every((i) => {
@@ -127,7 +128,7 @@ function inexactBelowNormal(u: number, v: number): boolean {
 const plainSum = (a: Series, p: readonly number[], k: number, r: number): number => sum(1, k, (j) => ((r + 1) * j - k) * at(a, j) * at(p, k - j));
 const plainStep = (a: Series, p: readonly number[], k: number, r: number): number => plainSum(a, p, k, r) / (k * at(a, 0));
 
-/** The series with every step from the first that overflows or rounds a product below the normal numbers taken in
+/** The series with every step from the first whose products or quotient do not all keep their precision taken in
  *  scaled arithmetic, or null where that route is not sound: a
  *  start whose power is not a normal number, a term that is not finite, or a coefficient it cannot bound. */
 function scaledPower(a: Series, r: number, p0: number): Series | null {
