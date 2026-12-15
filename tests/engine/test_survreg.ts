@@ -6,7 +6,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
+import { formulaValue, spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
@@ -43,6 +43,10 @@ interface SurvregCase {
   covariates: number[][];
   coefficients: number[];
   standard_errors: number[];
+  z: number[];
+  p: number[];
+  lower: number[];
+  upper: number[];
   log_likelihood: number;
   aic: number;
   medians: number[];
@@ -59,7 +63,7 @@ const isSurvregCase = (value: unknown): value is SurvregCase =>
   isNumbers(field(value, "events")) &&
   isMatrix(field(value, "covariates")) &&
   isNumbers(field(value, "coefficients")) &&
-  isNumbers(field(value, "standard_errors")) &&
+  ["standard_errors", "z", "p", "lower", "upper"].every((name) => isNumbers(field(value, name))) &&
   isNumbers(field(value, "medians")) &&
   typeof field(value, "log_likelihood") === "number" &&
   typeof field(value, "aic") === "number";
@@ -103,6 +107,10 @@ describe("SURVREG against lifelines' AFT fitters", () => {
       reference.coefficients.forEach((value, j) => {
         near(numberAt(table, j + 1, 1), value, agreement.coefficient, `coef ${j}`);
         near(numberAt(table, j + 1, 2), reference.standard_errors[j] ?? Number.NaN, agreement.error, `se ${j}`);
+        const inference = agreement.coefficient + agreement.error;
+        [reference.z, reference.p, reference.lower, reference.upper].forEach((column, offset) =>
+          near(numberAt(table, j + 1, offset + 3), column[j] ?? Number.NaN, inference, `${HEADER[offset + 2] ?? ""} ${j}`),
+        );
       });
       assert.equal(table[k + 1]?.[0], "Log-likelihood");
       const logLikelihood = numberAt(table, k + 1, 1);
@@ -228,6 +236,41 @@ describe("the fits with no answer", () => {
     assert.equal(firstCell(`=SURVREG(${twice.args})`, twice.rows), "#NUM!");
   });
 
+  it("answers #NUM! for a covariate that separates a censored subject, whatever its units", () => {
+    [1, 1e12].forEach((far) => {
+      const separated: StoredCellValue[][] = [
+        [Math.exp(-1), 1, 0],
+        [Math.E, 1, 0],
+        [1, 0, far],
+      ];
+      assert.equal(firstCell(`=SURVREG(A1:A3, B1:B3, C1:C3, "lognormal")`, separated), "#NUM!", `covariate ${far}`);
+    });
+  });
+
+  it("fits a covariate far from 0 as it fits the same covariate centred", () => {
+    const OFFSET = 1e6;
+    const data: StoredCellValue[][] = [1, 4, 1, 4].map((duration, r) => [duration, 1, OFFSET + (r < 2 ? -1 : 1)]);
+    const table = spilledBeside(`=SURVREG(A1:A4, B1:B4, C1:C4, "lognormal")`, data);
+    near(numberAt(table, 1, 1), 0, SAME_MAXIMUM, "slope");
+    near(numberAt(table, 2, 1), Math.LN2, SAME_MAXIMUM, "intercept");
+    near(numberAt(table, 3, 1), Math.log(Math.LN2), SAME_MAXIMUM, "log(sigma)");
+    spilledColumnBeside(`=SURVREG(A1:A4, B1:B4, C1:C4, "lognormal", "predict")`, data).forEach((median) => near(Number(median), 2, SAME_MAXIMUM, "median"));
+  });
+
+  it("answers #NUM! with fewer subjects than regression coefficients, before building the information", () => {
+    assert.equal(formulaValue("=SURVREG(1, 1, SEQUENCE(1, 16384))"), "#NUM!");
+    assert.equal(formulaValue("=SURVREG({1;2}, {1;1}, {1,2;3,5})"), "#NUM!");
+  });
+
+  it("answers the column lengths' #N/A before an error cell, as COXPH does", () => {
+    const data: StoredCellValue[][] = [
+      ["=1/0", 1, 0.5],
+      [2, 1, 0.7],
+    ];
+    assert.equal(firstCell("=SURVREG(A1:A2, B1:B2, C1:C1)", data), "#N/A");
+    assert.equal(firstCell("=SURVREG(A1:A2, B1:B2, C1:C2)", data), "#DIV/0!");
+  });
+
   it("answers #NUM! for a predicted median past the largest number, and 0 for one below the smallest", () => {
     const slope = numberAt(spilledBeside(`=SURVREG(${args})`, rows), 1, 1);
     const FAR = 1e6;
@@ -279,7 +322,7 @@ describe(`generated cohorts (seed ${baseSeed}; rerun with SURVREG_SEED=${baseSee
     forTrials(baseSeed, TRIALS, (random) => {
       const distribution = pick(random, DISTRIBUTIONS);
       const data = cohort(random);
-      const shift = pick(random, [-50, 3, 1000]);
+      const shift = pick(random, [-50, 3, 1000, 1e6]);
       const run = (offset: number, part: string) => {
         const { rows, args } = sheetOf(
           data.durations,

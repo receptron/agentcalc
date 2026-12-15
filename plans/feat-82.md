@@ -25,15 +25,19 @@ on the scale, the shape a constant.
 - `survreg-math.ts`: the fit. Newton's method (`newton-math.ts`' damped `maximise`) runs in b = β/σ, c = 1/σ,
   where the log-likelihood is concave for these log-concave laws, so the maximum is unique and reached from
   any start. Coefficients and covariance go back to (β, β₀, shape) by the delta method (exact at a stationary
-  point). AIC = 2k − 2ℓ.
+  point). AIC = 2k − 2ℓ. Newton runs on the covariates centred and scaled (constant ones left as they are), so
+  neither a covariate's offset nor its units decide whether it settles or the information looks singular; the
+  map back to the original covariates is linear and carried through the covariance.
 - `survreg.ts`: the handler; durations, events and covariates read through COXPH's `coxSubjects`.
 
 ## Errors
 
-- Argument errors in the order COXPH answers them: the first error cell, then the column lengths (#N/A), a
-  negative duration (#NUM!), an event flag or covariate that is not one (#VALUE!).
+- Argument errors in the order COXPH answers them: columns of different lengths (#N/A), then the first error cell,
+  then per subject a negative duration (#NUM!) or an event flag or covariate that is not one (#VALUE!).
 - A duration of 0 is #NUM! (its logarithm is taken).
 - An unknown distribution or part is #VALUE! (read after the data, as COXPH reads ties).
+- Fewer subjects than regression coefficients (covariates and intercept) is #NUM!, before the information matrix
+  is built.
 - No event is #DIV/0! (as COXPH); a fit that does not settle (σ running to 0, all durations equal, separated
   data) or covariates that are not identified (a constant or collinear column) #NUM!.
 - A predicted median that overflows is #NUM!.

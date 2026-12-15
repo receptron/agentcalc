@@ -13,7 +13,8 @@ fitted with its defaults (an intercept, the shape a constant). Durations are dra
 not always the one fitted, then censored at random; some are rounded to whole numbers so that times tie.
 
 Recorded: the coefficients in SURVREG's order (each covariate, the intercept, then the shape parameter lifelines
-fits: log ρ, log σ or log β), their standard errors, the log-likelihood, AIC and each subject's predicted median
+fits: log ρ, log σ or log β), their standard errors, z, p and 95% limits (lifelines' summary), the log-likelihood,
+AIC and each subject's predicted median
 (predict_median). lifelines' default minimisers stop short of the maximum (by up to a part in a thousand in a
 coefficient for the log-logistic), so the script sets the fitter's minimiser to Newton-CG with step tolerance
 XTOL, as lifelines' own "try an alternate minimizer" advice does, keeps whichever of that fit and the default
@@ -117,6 +118,10 @@ def fit(distribution, durations, events, rows):
     return {
         "coefficients": [float(fitter.params_.loc[label]) for label in labels],
         "standard_errors": [float(fitter.standard_errors_.loc[label]) for label in labels],
+        "z": [float(fitter.summary.loc[label, "z"]) for label in labels],
+        "p": [float(fitter.summary.loc[label, "p"]) for label in labels],
+        "lower": [float(fitter.summary.loc[label, "coef lower 95%"]) for label in labels],
+        "upper": [float(fitter.summary.loc[label, "coef upper 95%"]) for label in labels],
         "log_likelihood": float(fitter.log_likelihood_),
         "aic": float(fitter.AIC_),
         "medians": [float(m) for m in medians],

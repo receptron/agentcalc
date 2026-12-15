@@ -54,11 +54,13 @@ function curvatureAt(law: ErrorLaw, subjects: readonly AftSubject[], theta: read
   return state;
 }
 
+const meanOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
+
 /** The start: no covariate effect, the intercept at the mean log time and σ its spread (1 when there is none). */
 function startOf(subjects: readonly AftSubject[]): number[] {
   const logs = subjects.map((subject) => subject.logTime);
-  const mean = logs.reduce((sum, value) => sum + value, 0) / logs.length;
-  const spread = Math.sqrt(logs.reduce((sum, value) => sum + (value - mean) ** 2, 0) / logs.length);
+  const mean = meanOf(logs);
+  const spread = Math.sqrt(meanOf(logs.map((value) => (value - mean) ** 2)));
   const c = spread > 0 ? 1 / spread : 1;
   return [...(subjects[0]?.x ?? []).map(() => 0), mean * c, c];
 }
@@ -80,15 +82,58 @@ function jacobian(theta: readonly number[], shapeSign: number): Matrix {
 const sandwich = (outer: Matrix, inner: Matrix): Matrix =>
   outer.map((left) => outer.map((right) => left.reduce((sum, a, j) => sum + a * (inner[j] ?? []).reduce((part, b, h) => part + b * (right[h] ?? 0), 0), 0)));
 
-/** The maximum likelihood fit; #NUM! when Newton does not settle (a law's scale running to 0 or infinity) or the
- *  covariates are not identified. */
+/** A covariate's centre and spread; a constant one centres to 0s (spread 1), which leaves the information singular
+ *  and is refused as not identified. */
+interface Standard {
+  centre: number;
+  spread: number;
+}
+
+function standardsOf(subjects: readonly AftSubject[]): Standard[] {
+  return (subjects[0]?.x ?? []).map((_, j) => {
+    const column = subjects.map((subject) => subject.x[j] ?? 0);
+    const centre = meanOf(column);
+    const spread = Math.sqrt(meanOf(column.map((value) => (value - centre) ** 2)));
+    return { centre, spread: spread > 0 ? spread : 1 };
+  });
+}
+
+/** The subjects with each covariate centred and scaled, so that neither its offset nor its units decide whether
+ *  Newton settles or the information looks singular. */
+const standardised = (subjects: readonly AftSubject[], standards: readonly Standard[]): AftSubject[] =>
+  subjects.map((subject) => ({ ...subject, x: subject.x.map((value, j) => (value - (standards[j]?.centre ?? 0)) / (standards[j]?.spread ?? 1)) }));
+
+/** The linear map from the standardised design's (b, c) to the original's: b_j/spread_j, the intercept less
+ *  Σ b_j·centre_j/spread_j, c unchanged. */
+function unstandardising(standards: readonly Standard[]): Matrix {
+  const width = standards.length;
+  return Array.from({ length: width + 2 }, (_, j) =>
+    Array.from({ length: width + 2 }, (_cell, h) => {
+      const standard = standards[h];
+      if (j === width && standard) return -standard.centre / standard.spread;
+      if (j === h) return j < width ? 1 / (standard?.spread ?? 1) : 1;
+      return 0;
+    }),
+  );
+}
+
+const times = (matrix: Matrix, vector: readonly number[]): number[] => matrix.map((row) => row.reduce((sum, value, h) => sum + value * (vector[h] ?? 0), 0));
+
+/** The maximum likelihood fit; #NUM! with fewer subjects than regression coefficients, when Newton does not settle
+ *  (a law's scale running to 0 or infinity, separated data) or the covariates are not identified. */
 export function fitAft(subjects: readonly AftSubject[], distribution: Distribution): Read<AftFit> {
   const law = ERROR_LAWS[distribution];
-  const maximum = maximise({ at: (theta) => curvatureAt(law, subjects, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0 }, startOf(subjects));
+  const standards = standardsOf(subjects);
+  if (standards.length + 1 > subjects.length) return NUM_ERROR;
+  const fitted = standardised(subjects, standards);
+  const maximum = maximise({ at: (theta) => curvatureAt(law, fitted, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0 }, startOf(fitted));
   if (isSpreadsheetErrorValue(maximum)) return maximum;
-  const c = maximum.theta.at(-1) ?? 0;
-  const coefficients = maximum.theta.map((value, j) => (j === maximum.theta.length - 1 ? -law.shapeSign * Math.log(c) : value / c));
-  return { coefficients, covariance: sandwich(jacobian(maximum.theta, law.shapeSign), maximum.covariance), logLikelihood: maximum.value };
+  const map = unstandardising(standards);
+  const theta = times(map, maximum.theta);
+  const c = theta.at(-1) ?? 0;
+  const coefficients = theta.map((value, j) => (j === theta.length - 1 ? -law.shapeSign * Math.log(c) : value / c));
+  const covariance = sandwich(jacobian(theta, law.shapeSign), sandwich(map, maximum.covariance));
+  return { coefficients, covariance, logLikelihood: maximum.value };
 }
 
 // AIC is twice the parameters less twice the log-likelihood.
