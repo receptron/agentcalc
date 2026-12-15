@@ -68,6 +68,20 @@ export function cellGrid(args: string[], context: FunctionContext, index: number
   return isGridReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
 }
 
+/** The error a table argument other than a reference answers as its only cell (`NA()`, `SEQUENCE(NA())`), so that a
+ *  shape check does not stand in for it: the first error is the answer, as CORREL's is. */
+export function soleError(table: CellArray): SpreadsheetError | null {
+  const sole = table.length === 1 && table[0]?.length === 1 ? table[0][0] : undefined;
+  return isSpreadsheetErrorValue(sole) ? sole : null;
+}
+
+/** `cellGrid`, except that an argument other than a reference answering one error answers that error. */
+export function cellGridOrError(args: string[], context: FunctionContext, index: number): CellArray | SpreadsheetError {
+  const grid = cellGrid(args, context, index);
+  const arg = requiredArg(context, args, index).trim();
+  return isGridReference(arg) ? grid : (soleError(grid) ?? grid);
+}
+
 /** A table argument with its blanks kept, whether they come from a reference or from a call such as TAKE. */
 export const cellGridKeepingBlanks = (args: string[], context: FunctionContext, index: number): CellArray =>
   isSoleReference((args[index] ?? "").trim()) ? cellGrid(args, context, index) : tableArgKeepingBlanks(args, context, index);

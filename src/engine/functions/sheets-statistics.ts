@@ -19,7 +19,7 @@ import { rowsOfRange } from "../cellArray";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
 import { isBetween, weightedAverage, weightedPairs, type Weighted } from "./sheets-statistics-math";
-import { allRead, isLeftOut, tableArg, type Read } from "./table-args";
+import { allRead, isLeftOut, soleError, tableArg, type Read } from "./table-args";
 import { collectNumbersOrError } from "./statistical";
 import { sampleStdev } from "./statistical-math";
 import { confidenceT } from "./distributions";
@@ -56,7 +56,10 @@ export function weightedTable(args: string[], context: FunctionContext, index: n
   const arg = requiredArg(context, args, index);
   const cells = referenceCells(arg, context);
   if (cells !== null) return cells;
-  if (answersTable(arg)) return tableArg(args, context, index);
+  if (answersTable(arg)) {
+    const table = tableArg(args, context, index);
+    return soleError(table) ?? table;
+  }
   const number = numberArgumentAt(context, args, index);
   return isSpreadsheetErrorValue(number) ? number : [[number]];
 }
