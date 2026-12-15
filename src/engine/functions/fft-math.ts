@@ -179,13 +179,20 @@ export const fourierTransform = (series: ComplexSeries, inverse: boolean, work: 
 /** numpy.fft.fft with every part as the butterflies leave it: no part below the rounding is made 0, so a
  *  small part that is exact keeps its sign and its angle. A tiny series is worked multiplied up by a power of
  *  two, exactly, so subnormal parts keep their digits through Bluestein's chirps. A bin whose sums overflow is
- *  taken from the series worked again divided down, or is NaN where it overflows there too. */
-export function unroundedFourierTransform(series: ComplexSeries, work: TransformWork = { butterflies: 0 }): ComplexSeries {
+ *  taken from the series worked again divided down, or is NaN where it overflows there too; `reworked` marks
+ *  those bins, whose sums overflow in numpy as well. */
+export function unroundedFourierTransform(series: ComplexSeries, work: TransformWork = { butterflies: 0 }): ReworkedTransform {
   const lift = Math.min(0, largestExponent([...series.re, ...series.im]));
   const direct = shiftedThrough(series, lift, (scaled) => forward(scaled, work));
-  if (isFiniteSeries(direct) || !isFiniteSeries(series)) return direct;
+  const reworked = direct.re.map((re, k) => !(Number.isFinite(re) && Number.isFinite(direct.im[k])));
+  if (isFiniteSeries(direct) || !isFiniteSeries(series)) return { ...direct, reworked: reworked.map(() => false) };
   const lowered = shiftedThrough(series, overflowExponent(series), (scaled) => forward(scaled, work));
-  return finiteBinsFrom([direct, lowered]);
+  return { ...finiteBinsFrom([direct, lowered]), reworked };
+}
+
+/** A transform with, for each bin, whether it was worked again because its direct sums overflow. */
+export interface ReworkedTransform extends ComplexSeries {
+  reworked: boolean[];
 }
 
 const isFiniteSeries = ({ re, im }: ComplexSeries): boolean => re.every(Number.isFinite) && im.every(Number.isFinite);

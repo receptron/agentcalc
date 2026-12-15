@@ -425,13 +425,29 @@ describe("SPECTROGRAM angles where the scaling overflows", () => {
       assert.ok(typeof angles[1] === "number" && Math.abs(angles[1] - MPMATH_OVERFLOW_ANGLE) < 1e-12, `${mode}: ${String(angles[1])}`);
     });
   });
-  it("takes a scaled bin's angle after scaling, and the unscaled bin's where scaling overflows a part", () => {
-    assert.equal(scaledBinAngle({ re: 3, im: -4 }, 2), Math.atan2(-8, 6));
-    assert.equal(scaledBinAngle({ re: -1e308, im: -6.9e307 }, 2), Math.atan2(-6.9e307, -1e308));
-    assert.equal(scaledBinAngle({ re: 1e308, im: 1e307 }, Number.POSITIVE_INFINITY), Math.atan2(1e307, 1e308));
-    assert.ok(Object.is(scaledBinAngle({ re: -1, im: -0 }, 1e-300), -Math.PI));
-    assert.equal(scaledBinAngle({ re: Number.MIN_VALUE, im: Number.MIN_VALUE }, 0.5), 0);
-    [Number.NaN, Number.POSITIVE_INFINITY].forEach((part) => assert.ok(Number.isNaN(scaledBinAngle({ re: part, im: 1e308 }, 10)), String(part)));
+  it("answers scipy's angle of infinities where numpy's sums stay finite and only the scaling overflows", () => {
+    const column = [[2e307], [6e307], [-2e307], [-4e307]];
+    const atBins = (mode: string): CellValue[] =>
+      spilledBeside(`=SPECTROGRAM(A1:A4,0.0625,4,0,"boxcar","none","density","${mode}")`, column)
+        .slice(1)
+        .map((row) => row[1] ?? "");
+    assert.deepEqual(atBins("angle"), [0, -Math.PI / 2, Math.PI]);
+    assert.deepEqual(atBins("phase"), [0, -Math.PI / 2, -Math.PI]);
+  });
+  it("marks the bins worked again because their direct sums overflow", () => {
+    assert.deepEqual(unroundedFourierTransform({ re: [1e308, -1e308, 1e308, -1e308], im: [0, 0, 0, 0] }).reworked, [true, false, true, false]);
+    assert.deepEqual(unroundedFourierTransform({ re: [1, 2, 3], im: [0, 0, 0] }).reworked, [false, false, false]);
+  });
+  it("takes a scaled bin's angle after scaling, and a reworked bin's before a scaling that overflows", () => {
+    [false, true].forEach((reworked) => {
+      assert.equal(scaledBinAngle({ re: 3, im: -4 }, 2, reworked), Math.atan2(-8, 6));
+      assert.ok(Object.is(scaledBinAngle({ re: -1, im: -0 }, 1e-300, reworked), -Math.PI));
+      assert.equal(scaledBinAngle({ re: Number.MIN_VALUE, im: Number.MIN_VALUE }, 0.5, reworked), 0);
+    });
+    assert.equal(scaledBinAngle({ re: 4e307, im: -1e308 }, 2, false), -Math.PI / 2);
+    assert.equal(scaledBinAngle({ re: 4e307, im: -1e308 }, 2, true), Math.atan2(-1e308, 4e307));
+    assert.equal(scaledBinAngle({ re: 1e308, im: 1e307 }, Number.POSITIVE_INFINITY, true), Math.atan2(1e307, 1e308));
+    [Number.NaN, Number.POSITIVE_INFINITY].forEach((part) => assert.ok(Number.isNaN(scaledBinAngle({ re: part, im: 1e308 }, 10, true)), String(part)));
   });
 });
 
