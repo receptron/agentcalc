@@ -13,7 +13,8 @@
  *   ∫p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, Gⱼ the j-th antiderivative of g;
  * - LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS and ASINH of a linear u, alone or times a polynomial, by parts
  *   (symbolic-integral-inverse.ts);
- * - EXP(u) times SIN(v) or COS(v) for linear u and v, by parts twice (exp-trig-integral-math.ts).
+ * - EXP(u) times SIN(v) or COS(v) for linear u and v, by parts twice (exp-trig-integral-math.ts);
+ * - whole powers and products of SIN and COS of linear angles, by the product-to-sum formulas (trig-product-math.ts).
  * Every number written is exact: u, n and p are read as exact fractions (the ratio reader), every coefficient
  * is worked in BigInt and written only while it fits 10^15, so neither rounding nor a hidden step (SIGN, a
  * comparison, IF) can pass for a straight line. The constant of integration is left out, as sympy leaves it. Pure.
@@ -23,11 +24,27 @@ import { expTrigCoefficients, type TrigName } from "./exp-trig-integral-math";
 import { integratedPolynomial } from "./inverse-integral-math";
 import { partialFractions, type PartialFraction } from "./partial-fraction-math";
 import type { Fraction } from "./rational-math";
-import { add, divide, fraction, multiply, negate, ONE, polyDerivative, polyScale, subtract, type RationalPolynomial } from "./rational-polynomial-math";
+import {
+  add,
+  divide,
+  fraction,
+  isZero,
+  multiply,
+  negate,
+  ONE,
+  polyDerivative,
+  polyScale,
+  subtract,
+  trim,
+  ZERO,
+  type RationalPolynomial,
+} from "./rational-polynomial-math";
 import { LARGEST_WRITTEN, ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
+import { integratedTrigTerms, linearizedTrigProduct, type TrigFactor, type TrigTerm } from "./trig-product-math";
+import { isCircularArgument } from "./trigonometry-math";
 
 // Repeated integration by parts takes a polynomial factor of at most this degree.
 const MAX_PARTS_DEGREE = 50;
@@ -425,16 +442,64 @@ function expTrigProduct(context: Context, varying: Expr[]): Expr | null {
   return algebra.multiply(algebra.call("EXP", growth.u), waves);
 }
 
+/** SIN(u) or COS(u) of a linear u, to a whole constant power or alone, as a factor; else null. */
+function trigFactorOf(context: Context, node: Expr): TrigFactor | null {
+  const [base, exponent] = powerParts(node) ?? [node, null];
+  const power = exponent === null ? ONE : exactConstant(context, exponent);
+  const kind = callName(base);
+  const [u] = base.kind === "call" && base.args.length === 1 ? base.args : [];
+  const line = u === undefined ? null : exactPolynomial(context, u);
+  if (!isTrigName(kind) || power === null || power.denominator !== 1n || line?.length !== 2) return null;
+  const [intercept = ZERO, slope = ZERO] = line;
+  return { kind, slope, intercept, power: Number(power.numerator) };
+}
+
+const fractionValue = (q: Fraction): number => Number(q.numerator) / Number(q.denominator);
+
 /**
- * ∫ of a product of factors in x: as a ratio of polynomials, EXP times SIN or COS, else one factor g(u) and the rest
- * an exact polynomial.
+ * c·kind(slope·x + intercept), or c·kind(intercept)·x for a term without slope (c·x for COS(0)); null past 10^15, or
+ * for a constant angle SIN and COS refuse, as the text would be #NUM! at every x.
+ */
+function trigTermExpr(context: Context, term: TrigTerm, timesX: boolean): Expr | null {
+  const { algebra } = context;
+  const coefficient = fractionExpr(algebra, term.coefficient);
+  if (timesX && isZero(term.intercept)) return coefficient === null ? null : algebra.multiply(coefficient, context.x);
+  if (timesX && !isCircularArgument(fractionValue(term.intercept))) return null;
+  const angle = polynomialExpr(context, trim([term.intercept, term.slope]));
+  if (coefficient === null || angle === null) return null;
+  const wave = algebra.multiply(coefficient, algebra.call(term.kind, angle));
+  return timesX ? algebra.multiply(wave, context.x) : wave;
+}
+
+/** ∫ of a product of powers of SIN and COS of linear angles, through its product-to-sum expansion; else null. */
+function trigProduct(context: Context, varying: Expr[]): Expr | null {
+  const factors = varying.map((node) => trigFactorOf(context, node)).filter((factor): factor is TrigFactor => factor !== null);
+  const terms = factors.length === varying.length ? linearizedTrigProduct(factors) : null;
+  if (terms === null) return null;
+  const { terms: waves, linear } = integratedTrigTerms(terms);
+  const pieces = [...linear.map((term) => trigTermExpr(context, term, true)), ...waves.map((term) => trigTermExpr(context, term, false))];
+  const known = pieces.filter((piece): piece is Expr => piece !== null);
+  return known.length === pieces.length ? balancedSum(context.algebra, known) : null;
+}
+
+/** Σ terms split in halves, so a sum of many terms stays shallow: its depth grows with the logarithm of the count. */
+function balancedSum(algebra: ExactWriter, terms: readonly Expr[]): Expr {
+  const [only] = terms;
+  if (terms.length <= 1) return only ?? algebra.number(0);
+  const middle = Math.ceil(terms.length / 2);
+  return algebra.add(balancedSum(algebra, terms.slice(0, middle)), balancedSum(algebra, terms.slice(middle)));
+}
+
+/**
+ * ∫ of a product of factors in x: as a ratio of polynomials, EXP times SIN or COS, powers and products of SIN and COS,
+ * else one factor g(u) and the rest an exact polynomial.
  */
 function varyingProduct(context: Context, integrate: Integrate, varying: Expr[]): Expr | null {
   const whole = productOf(context.algebra, varying);
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.read(whole);
   if (ratio !== null) return rationalIntegral(context, ratio);
-  const pair = expTrigProduct(context, varying);
+  const pair = expTrigProduct(context, varying) ?? trigProduct(context, varying);
   if (pair !== null) return pair;
   const rules = varying.map((factor) => partsRuleOf(context, factor));
   const index = rules.findIndex((rule) => rule !== null);
@@ -546,6 +611,8 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
     if (direct !== null) return direct;
+    const trigPower = parts === null ? null : trigProduct(context, [node]);
+    if (trigPower !== null) return trigPower;
     const ratio = context.read(node);
     const rational = ratio === null ? null : rationalIntegral(context, ratio);
     if (rational !== null) return rational;

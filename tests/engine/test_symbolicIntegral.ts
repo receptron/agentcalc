@@ -169,12 +169,50 @@ describe("INTEG.TEXT's exponential-times-sine rule", () => {
   });
 });
 
+describe("INTEG.TEXT's rule for powers and products of SIN and COS", () => {
+  it("expands the product into SIN and COS of exact angles and integrates term by term", () => {
+    assert.equal(integralOf("SIN(x)^2"), "1/2*x - 1/4*SIN(2*x)");
+    assert.equal(integralOf("SIN(x)*COS(x)"), "-(1/4*COS(2*x))");
+    assert.equal(integralOf("COS(2*x + 1)^3"), "3/8*SIN(2*x + 1) + 1/24*SIN(6*x + 3)");
+    assert.equal(integralOf("POWER(SIN(x), 4)"), "3/8*x - 1/4*SIN(2*x) + 1/32*SIN(4*x)");
+    // Angles that cancel to a constant leave a constant times x.
+    assert.equal(integralOf("SIN(x - 1)*COS(x + 1)"), "-(1/2*SIN(2)*x) - 1/4*COS(2*x)");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, 3*SIN(x)*y*COS(x)))"), "-(3*y*(1/4*COS(2*x)))");
+    // A lone SIN or COS, or one times a polynomial, keeps the core table's text.
+    assert.equal(integralOf("SIN(x)"), "-COS(x)");
+    assert.equal(integralOf("x*SIN(x)"), "-(x*COS(x)) + SIN(x)");
+  });
+
+  it("answers #N/A for a polynomial factor, another function, a power that is not a whole number from 1, or a total power past the cap", () => {
+    assert.ok(String(integralOf("SIN(x)^12")).startsWith("231/1024*x - 99/512*SIN(2*x)"));
+    // A thousand terms are summed in halves, so the text stays within the depth budget.
+    const doubling = Array.from({ length: 11 }, (_, k) => `COS(${2 ** k}*x)`).join("*");
+    assert.ok(String(integralOf(doubling)).startsWith("1/699392*SIN(683*x)"));
+    // A constant angle SIN and COS refuse (2^27 and past) would make the text #NUM! at every x.
+    assert.equal(integralOf("COS(x - 70000000)*COS(x + 70000000)"), "#N/A");
+    assert.equal(integralOf("COS(x - 60000000)*COS(x + 60000000)"), "1/2*COS(120000000)*x + 1/4*SIN(2*x)");
+    [
+      "x*SIN(x)^2",
+      "SIN(x)^-1",
+      "SIN(x)^0.5",
+      "SIN(x)^x",
+      "SIN(x)^0",
+      "SIN(x)^13",
+      "SIN(x)^6*COS(x)^7",
+      "TAN(x)*SIN(x)",
+      "SIN(x)*SINH(x)",
+      "SIN(x^2)*COS(x)",
+      "SIN(0*x + 1)*COS(x)",
+    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+});
+
 describe("the bodies outside INTEG.TEXT's rules", () => {
   it("answer #N/A, including a step or a comparison that would make a straight-line rule wrong", () => {
     [
       "EXP(x^2)",
-      "SIN(x)^2",
-      "SIN(x)*COS(x)",
+      "x*SIN(x)^2",
+      "TAN(x)*COS(x)",
       "x*EXP(x)*SIN(x)",
       "1/(x^3 + 2)",
       "ABS(x)",
@@ -291,6 +329,8 @@ const ENTIRE_SHAPES: readonly ((random: Random) => string)[] = [
   (random) => `${pick(random, [2, 3, 0.5])}^${linear(random)}`,
   (random) => `EXP(${linear(random)}/2)*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
   (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})*EXP(${linear(random)}/2)`,
+  (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})^${pick(random, [2, 3, 4])}`,
+  (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})^${pick(random, [1, 2])}*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
 ];
 
 // A logarithm or inverse function whose u stays inside its domain for every point in [−4, 4].
