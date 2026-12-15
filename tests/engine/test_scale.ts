@@ -1,0 +1,267 @@
+// SCALE against scikit-learn 1.10.0's scalers and numpy's interp (tests/tools/generate_scale_reference.py writes
+// the fixtures), its argument rules, and generated properties every method keeps: order, and its ends.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import type { CellValue } from "../../src/engine/types.ts";
+import { numpyInterp } from "../../src/engine/functions/numpy-interp-math.ts";
+import { columnScaler, SCALE_METHODS, scaledRows, type ScaleMethod, type ScaleRange } from "../../src/engine/functions/scale-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { exactSpill, field, firstCell, isMatrix, isNumbers } from "./latentSheet.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+
+// quantile_normal's Φ⁻¹ is the engine's, not scipy's ndtri bit for bit; every other method is the same arithmetic.
+const NORMAL_TOLERANCE = 1e-12;
+// Fixture tables up to this height are also run through a sheet; the taller ones through the rule alone.
+const SHEET_HEIGHT_LIMIT = 40;
+
+interface ScaleCase {
+  data: number[][];
+  method: ScaleMethod;
+  range: ScaleRange | null;
+  expected: (number | null)[][];
+}
+
+/** null stands for NaN, which JSON cannot hold. */
+interface InterpCase {
+  knots: (number | null)[];
+  values: number[];
+  xs: number[];
+  expected: (number | null)[];
+}
+
+const nanFromNull = (value: number | null): number => value ?? Number.NaN;
+
+const isScaleMethod = (value: unknown): value is ScaleMethod => SCALE_METHODS.some((method) => method === value);
+const isRange = (value: unknown): value is ScaleRange => isNumbers(value) && value.length === 2;
+const isNumbersOrNulls = (value: unknown): value is (number | null)[] =>
+  Array.isArray(value) && value.every((cell) => cell === null || typeof cell === "number");
+const isAnswerRows = (value: unknown): value is (number | null)[][] => Array.isArray(value) && value.every(isNumbersOrNulls);
+const isScaleCase = (value: unknown): value is ScaleCase =>
+  isObject(value) &&
+  isMatrix(field(value, "data")) &&
+  isScaleMethod(field(value, "method")) &&
+  (field(value, "range") === null || isRange(field(value, "range"))) &&
+  isAnswerRows(field(value, "expected"));
+const isInterpCase = (value: unknown): value is InterpCase =>
+  isObject(value) &&
+  isNumbersOrNulls(field(value, "knots")) &&
+  isNumbers(field(value, "values")) &&
+  isNumbers(field(value, "xs")) &&
+  isNumbersOrNulls(field(value, "expected"));
+
+const SCALE_CASES = referenceCases("scale-reference.json", isScaleCase);
+const INTERP_CASES = referenceCases("numpy-interp-reference.json", isInterpCase);
+
+const rangeText = (range: ScaleRange | null): string => (range ? `, {${range.join(",")}}` : "");
+const caseLabel = ({ data, method, range }: ScaleCase): string => `${data.length}×${data[0]?.length ?? 0} ${method}${rangeText(range)}`;
+
+/** The expected cell: null is #NUM!; quantile_normal within NORMAL_TOLERANCE, every other method exact. */
+function expectCell(actual: CellValue, expected: number | null, method: ScaleMethod, label: string): void {
+  if (expected === null) return assert.equal(actual, "#NUM!", label);
+  assert.equal(typeof actual, "number", label);
+  if (method !== "quantile_normal") return assert.equal(actual, expected, label);
+  assert.ok(Math.abs(Number(actual) - expected) <= NORMAL_TOLERANCE * Math.max(1, Math.abs(expected)), `${label}: ${actual} vs ${expected}`);
+}
+
+function expectRows(actual: readonly (readonly CellValue[])[], scaleCase: ScaleCase, label: string): void {
+  assert.equal(actual.length, scaleCase.expected.length, `${label}: rows`);
+  scaleCase.expected.forEach((row, r) => row.forEach((cell, c) => expectCell(actual[r]?.[c] ?? "", cell, scaleCase.method, `${label} [${r}][${c}]`)));
+}
+
+const ruleRows = ({ data, method, range }: ScaleCase): CellValue[][] => {
+  const scaler = columnScaler(method, range ?? undefined);
+  assert.ok(!isSpreadsheetErrorValue(scaler), `${method} takes ${rangeText(range)}`);
+  return scaledRows(data, scaler).map((row) => row.map((cell) => (isSpreadsheetErrorValue(cell) ? cell.code : cell)));
+};
+
+const dataRange = (rows: readonly (readonly unknown[])[]): string => `S!A1:${"ABC".charAt((rows[0]?.length ?? 1) - 1)}${rows.length}`;
+const sheetFormula = ({ data, method, range }: ScaleCase): string => `=SCALE(${dataRange(data)}, "${method}"${rangeText(range)})`;
+
+describe("SCALE matches scikit-learn 1.10.0", () => {
+  it("through the rule, every fixture table", () => {
+    SCALE_CASES.forEach((scaleCase) => expectRows(ruleRows(scaleCase), scaleCase, caseLabel(scaleCase)));
+  });
+
+  it("through a sheet, the shorter tables", () => {
+    SCALE_CASES.filter(({ data }) => data.length <= SHEET_HEIGHT_LIMIT).forEach((scaleCase) => {
+      const answer = exactSpill(sheetFormula(scaleCase), scaleCase.data, scaleCase.data.length, scaleCase.data[0]?.length ?? 0);
+      expectRows(answer, scaleCase, `sheet ${caseLabel(scaleCase)}`);
+    });
+  });
+
+  it("numpy's interp over repeated and NaN knots, exactly, point after point", () => {
+    INTERP_CASES.forEach(({ knots, values, xs, expected }) =>
+      assert.deepEqual(numpyInterp(xs, knots.map(nanFromNull), values), expected.map(nanFromNull), `interp over [${knots.join(",")}]`),
+    );
+  });
+});
+
+const sheetAnswer = (formula: string, rows: (number | string)[][], height: number, width: number): CellValue[][] => exactSpill(formula, rows, height, width);
+
+const data = [
+  [1, 10],
+  [2, 30],
+  [4, 20],
+];
+
+describe("SCALE's argument errors", () => {
+  it("answers the first error cell of the data, before the method's", () => {
+    assert.equal(
+      firstCell('=SCALE(S!A1:B2, "nope")', [
+        [1, 2],
+        [3, "=NA()"],
+      ]),
+      "#N/A",
+    );
+  });
+
+  it("refuses a method it does not know, and a method's error is the answer", () => {
+    assert.equal(firstCell('=SCALE(S!A1:B3, "zscore")', data), "#VALUE!");
+    assert.equal(firstCell("=SCALE(S!A1:B3, 1/0)", data), "#DIV/0!");
+  });
+
+  it("reads a method in any case, and a blank method as minmax", () => {
+    assert.deepEqual(sheetAnswer('=SCALE(S!A1:B3, "MinMax")', data, 3, 2), sheetAnswer("=SCALE(S!A1:B3, )", data, 3, 2));
+  });
+
+  it("takes a range of exactly two numbers", () => {
+    ["{0,1,2}", "{1}", '{"a",1}'].forEach((range) => assert.equal(firstCell(`=SCALE(S!A1:B3, "minmax", ${range})`, data), "#VALUE!", range));
+  });
+
+  it("refuses a range for maxabs and the quantile methods", () => {
+    ["maxabs", "quantile", "quantile_normal"].forEach((method) => assert.equal(firstCell(`=SCALE(S!A1:B3, "${method}", {0,1})`, data), "#VALUE!", method));
+  });
+
+  it("refuses the ranges scikit-learn refuses", () => {
+    [
+      ["minmax", "{1,1}"],
+      ["minmax", "{2,1}"],
+      ["robust", "{80,20}"],
+      ["robust", "{-1,50}"],
+      ["robust", "{50,101}"],
+    ].forEach(([method, range]) => assert.equal(firstCell(`=SCALE(S!A1:B3, "${method}", ${range})`, data), "#NUM!", `${method} ${range}`));
+  });
+
+  it("is #NUM! with no complete row", () => {
+    assert.equal(
+      firstCell('=SCALE(S!A1:B2, "robust")', [
+        ["a", 1],
+        [2, ""],
+      ]),
+      "#NUM!",
+    );
+  });
+});
+
+describe("SCALE's reading of the table", () => {
+  it("leaves a row out as PCA does, answering it blank and fitting without it", () => {
+    const withGap = [
+      [1, 10],
+      ["x", 99],
+      [2, 30],
+      [4, 20],
+    ];
+    const answer = sheetAnswer('=SCALE(S!A1:B4, "minmax")', withGap, 4, 2);
+    assert.deepEqual(answer[1], ["", ""]);
+    assert.deepEqual([answer[0], answer[2], answer[3]], sheetAnswer('=SCALE(S!A1:B3, "minmax")', data, 3, 2));
+  });
+
+  it("scales a single cell as scikit-learn does a single row", () => {
+    assert.deepEqual(sheetAnswer('=SCALE(5, "minmax", {-1,1})', [], 1, 1), [[-1]]);
+    assert.deepEqual(sheetAnswer('=SCALE(5, "maxabs")', [], 1, 1), [[1]]);
+    assert.deepEqual(sheetAnswer('=SCALE(5, "robust")', [], 1, 1), [[0]]);
+  });
+});
+
+// ------------------------------------------------------------------ generated properties
+
+const baseSeed = Number(process.env["SCALE_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 200;
+const MAX_HEIGHT = 30;
+const VALUE_POOL = [-1e6, -3.5, -1, -0.25, 0, 0, 1e-9, 0.5, 1, 2, 2, 7, 1e3, 4.2e7];
+
+function generatedColumn(random: Random): number[] {
+  const height = 1 + Math.floor(random() * MAX_HEIGHT);
+  const spread = random() < 0.5;
+  return Array.from({ length: height }, () => (spread ? (random() - 0.5) * 10 ** Math.floor(random() * 6) : pick(random, VALUE_POOL)));
+}
+
+const generatedRange = (random: Random, method: ScaleMethod): ScaleRange | undefined => {
+  if (method === "minmax") return random() < 0.5 ? undefined : [-1 - Math.floor(random() * 3), 1 + Math.floor(random() * 3)];
+  if (method === "robust") return random() < 0.5 ? undefined : [Math.floor(random() * 50), 50 + Math.floor(random() * 51)];
+  return undefined;
+};
+
+function scaledColumn(column: readonly number[], method: ScaleMethod, range: ScaleRange | undefined): number[] {
+  const scaler = columnScaler(method, range);
+  assert.ok(!isSpreadsheetErrorValue(scaler), method);
+  return scaler(column);
+}
+
+/** A larger value never scales below a smaller one, and equal values scale alike. */
+function expectOrderKept(column: readonly number[], scaled: readonly number[], label: string): void {
+  column.forEach((x, i) =>
+    column.forEach((y, j) => {
+      if (x < y) assert.ok((scaled[i] ?? Number.NaN) <= (scaled[j] ?? Number.NaN), `${label}: ${x} < ${y}`);
+      if (x === y) assert.equal(scaled[i], scaled[j], `${label}: ${x} twice`);
+    }),
+  );
+}
+
+const atLeast = (column: readonly number[]): number => Math.min(...column);
+const atMost = (column: readonly number[]): number => Math.max(...column);
+const positionOf = (column: readonly number[], value: number): number => column.indexOf(value);
+
+/** Each method's ends: quantile's least 0 and greatest 1, maxabs's largest magnitude ±1, every value within. */
+function expectEnds(column: readonly number[], scaled: readonly number[], method: ScaleMethod, label: string): void {
+  const [low, high] = [scaled[positionOf(column, atLeast(column))] ?? Number.NaN, scaled[positionOf(column, atMost(column))] ?? Number.NaN];
+  if (method === "quantile") {
+    assert.equal(low, 0, `${label}: least`);
+    if (atLeast(column) < atMost(column)) assert.equal(high, 1, `${label}: greatest`);
+    assert.ok(
+      scaled.every((value) => value >= 0 && value <= 1),
+      `${label}: within 0 to 1`,
+    );
+  }
+  if (method === "maxabs")
+    assert.ok(
+      scaled.every((value) => Math.abs(value) <= 1),
+      `${label}: within ±1`,
+    );
+  if (method === "quantile_normal")
+    assert.ok(
+      scaled.every((value) => Math.abs(value) < 6),
+      `${label}: clipped`,
+    );
+}
+
+describe(`generated columns (seed ${baseSeed}; rerun with SCALE_SEED=${baseSeed})`, () => {
+  it("every method keeps the column's order and its ends", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const column = generatedColumn(random);
+      const method = pick(random, SCALE_METHODS);
+      const range = generatedRange(random, method);
+      const label = `${method} ${range ? range.join(",") : ""} of [${column.join(", ")}]`;
+      const scaled = scaledColumn(column, method, range);
+      assert.ok(scaled.every(Number.isFinite), `${label}: finite`);
+      expectOrderKept(column, scaled, label);
+      expectEnds(column, scaled, method, label);
+    });
+  });
+
+  it("a column that never varies scales to 0 under minmax, robust and quantile", () => {
+    forTrials(baseSeed + 1, TRIALS, (random) => {
+      const value = pick(random, VALUE_POOL);
+      const column = Array.from({ length: 1 + Math.floor(random() * MAX_HEIGHT) }, () => value);
+      (["minmax", "robust", "quantile"] as const).forEach((method) =>
+        assert.ok(
+          scaledColumn(column, method, undefined).every((scaled) => scaled === 0),
+          `${method} of ${value}`,
+        ),
+      );
+    });
+  });
+});
