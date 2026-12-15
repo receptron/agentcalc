@@ -192,6 +192,19 @@ describe("lowerTailFromFront", () => {
     assert.equal(regularizedBetaFromLogs(-1.4902644392032161e308, 0, a, 1), Number.MIN_VALUE);
   });
 
+  it("keeps a normal front's last bits when only the answer needs scaling", () => {
+    // e^logFront · scale is exact and 2^-shift a normal double, so their product is the answer rounded once from the
+    // same front; routing the answer's bits through ln front would round its last bits away.
+    [-1.5 - 2 ** -52, -7.25 - 2 ** -50, -33.3].forEach((logFront) => {
+      [1020, 1022].forEach((shift) => {
+        [HALF, 1].forEach((scale) => {
+          const roundedOnce = Math.exp(logFront) * scale * 2 ** -shift;
+          assert.equal(lowerTailFromFront(logFront, 1, 2 ** shift, scale), roundedOnce, `ln front ${logFront}, a = 2^${shift}`);
+        });
+      });
+    });
+  });
+
   it("scales back past 2^-1074 in two steps rather than through a power of 2 that is 0", () => {
     const logFront = -1480;
     const units = Math.exp(logFront - Math.log(Number.MIN_VALUE) - Math.log(Number.MIN_VALUE));

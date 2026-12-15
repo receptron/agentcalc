@@ -27,16 +27,19 @@ a front lifted by it was still discarded.
   0 rather than up to the smallest. An exact tie at half is decided by the logarithms' own rounding and may come out
   either way. The upper side keeps the old threshold, so its answers are main's.
 - `lowerTailFromFront(logFront, fraction, a, scale)`: where the front or the answer (scale · front · fraction / a) is
-  below the normal doubles, the front is formed 2^k larger, with k bringing both into the normal range, then divided,
-  scaled, and scaled back by an exact power of 2, so the answer is rounded once. k·ln 2 is added in fdlibm's split
-  form, which is exact for a front's logarithm below 2^11 in size; past that the answer is far below the doubles
-  unless the first shape is tiny. k may pass 1022 (a tiny first shape lifts a front that far below the doubles back
+  below the normal doubles, the front is formed 2^k larger, with k bringing both into the normal range with a bit to
+  spare, then divided, scaled, and scaled back by an exact power of 2, so the answer is rounded once. The front's own
+  bits go through its logarithm: k·ln 2 is added in fdlibm's split form, and the sum lands just above ln of the
+  smallest normal double, in a binade no finer than the front's, so the addition is exact. Any more bits the answer
+  needs multiply the formed front as an exact power of 2; since the fraction is at least 1 on the lower side, that
+  stays finite for a scale of at least ½. Adding the answer's bits through the logarithm too rounded a normal front's
+  last bits away, which main had kept. k may pass 1022 (a tiny first shape lifts a front that far below the doubles back
   into the subnormals), so 2^-k is applied in two normal steps: the first leaves any answer that does not vanish
   normal, and only the second rounds. The answer is capped at the scale on both paths, since a tiny a magnifies ln
   front's own rounding past 1.
 
-`regularizedBetaFromLogs(logX, logComplement, a, b, scale = 1)` returns scale · I, for a scale above 0 and up to 1 (the
-vanishing tests do not allow for a larger one, and no caller passes one). On the continued fraction's lower path the
+`regularizedBetaFromLogs(logX, logComplement, a, b, scale = 1)` returns scale · I, for a scale from ½ to 1 (the
+vanishing tests do not allow for a larger one, nor the lower front's scaling for a smaller; the callers pass ½ and 1). On the continued fraction's lower path the
 scale is applied before the single final rounding; the other routes (tiny shape, near the mean, the series, the upper
 side) multiply their rounded answer, which is the caller's old `scale * beta` bit for bit and can still round a
 subnormal answer twice there. The t distribution passes ½ (`studentUpperTail`), and T.DIST.2T takes the beta
