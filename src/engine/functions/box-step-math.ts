@@ -48,16 +48,34 @@ export function lineStepRange(x: readonly number[], d: readonly number[], box: B
   return { first: boxed ? WHOLE_STEP : Math.min(reciprocalLength(d), largest), largest };
 }
 
-/** L-BFGS-B 3.0's direction for the step p from x: P(x + p) − x while it still descends, else p cut short at the
- *  first bound it meets; null when neither descends. */
-export function boxedDirection(x: readonly number[], gradient: readonly number[], p: readonly number[], box: Box): number[] | null {
+/** A search line: its direction d, and the point a whole step reaches, kept as computed because x + d can round
+ *  away from it when x is far larger than the bound it reaches. */
+export interface BoxedLine {
+  direction: number[];
+  endpoint: number[];
+}
+
+/** L-BFGS-B 3.0's line for the step p from x: to P(x + p) while that still descends, else p cut short at the first
+ *  bound it meets; null when neither descends. */
+export function boxedLine(x: readonly number[], gradient: readonly number[], p: readonly number[], box: Box): BoxedLine | null {
   const reached = clampedIntoBox(
     x.map((value, i) => value + (p[i] ?? 0)),
     box,
   );
   const projected = reached.map((value, i) => value - (x[i] ?? 0));
-  if (dot(gradient, projected) < 0) return projected;
+  if (dot(gradient, projected) < 0) return { direction: projected, endpoint: reached };
   const share = largestFeasibleStep(x, p, box, 1);
   const truncated = p.map((value) => value * share);
-  return dot(gradient, truncated) < 0 ? truncated : null;
+  if (!(dot(gradient, truncated) < 0)) return null;
+  return {
+    direction: truncated,
+    endpoint: clampedIntoBox(
+      x.map((value, i) => value + (truncated[i] ?? 0)),
+      box,
+    ),
+  };
 }
+
+/** boxedLine's direction alone. */
+export const boxedDirection = (x: readonly number[], gradient: readonly number[], p: readonly number[], box: Box): number[] | null =>
+  boxedLine(x, gradient, p, box)?.direction ?? null;

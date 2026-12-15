@@ -10,7 +10,7 @@
  */
 
 import { dot } from "./linear-algebra-math";
-import { boxedDirection, clampedIntoBox, lineStepRange } from "./box-step-math";
+import { boxedLine, clampedIntoBox, lineStepRange, type BoxedLine } from "./box-step-math";
 import { bfgsUpdated } from "./bfgs-update-math";
 import { scaleExponent } from "./equilibration";
 import { timesPowerOfTwo } from "./scaledNumber";
@@ -64,48 +64,57 @@ const isHeld = ({ x, gradient }: Point, box: Box, i: number): boolean =>
 
 /** −H·g over the free coordinates only, the held ones at 0 (their gradient kept out of the others' step, as
  *  L-BFGS-B minimises over the free subspace), as a line inside the box; null when that is no descent. */
-function direction(inverse: number[][], point: Point, box: Box): number[] | null {
+function direction(inverse: number[][], point: Point, box: Box): BoxedLine | null {
   const free = point.gradient.map((slope, i) => (isHeld(point, box, i) ? 0 : slope));
   const step = inverse.map((row, i) => (isHeld(point, box, i) ? 0 : -dot(row, free)));
-  return dot(step, free) < 0 ? boxedDirection(point.x, point.gradient, step, box) : null;
+  return dot(step, free) < 0 ? boxedLine(point.x, point.gradient, step, box) : null;
 }
 
 // L-BFGS-B's dcsrch settings: ftol and gtol (the sufficient-decrease and curvature shares) and xtol.
 const LINE_SEARCH = { ftol: 1e-3, gtol: 0.9, xtol: 0.1, stpmin: 0 };
 
 /** The trial at `step` along d, clamped against rounding past a bound; null where it does not move. */
-function trialAt(search: Search, point: Point, d: readonly number[], step: number): Point | null {
-  const x = clampedIntoBox(
-    point.x.map((value, i) => value + step * (d[i] ?? 0)),
-    search.box,
-  );
-  return x.every((value, i) => value === point.x[i]) ? null : evaluate(search, x);
+function trialAt(search: Search, line: Line, step: number): Point | null {
+  const x =
+    step === line.wholeStep
+      ? line.endpoint
+      : clampedIntoBox(
+          line.point.x.map((value, i) => value + step * (line.d[i] ?? 0)),
+          search.box,
+        );
+  return x.every((value, i) => value === line.point.x[i]) ? null : evaluate(search, x);
 }
 
 /** dcsrch's trials from `state`, at most `left` more; the point it stops at, or null if it does not stop. */
 function searchFrom(search: Search, line: Line, state: DcsrchState, left: number): Point | null {
   if (left === 0 || search.evaluations >= MAX_EVALUATIONS) return null;
-  const tried = trialAt(search, line.point, line.d, state.step);
+  const tried = trialAt(search, line, state.step);
   if (tried === null) return null;
   const outcome = dcsrchNext(state, { value: tried.value, slope: dot(tried.gradient, line.d) }, line.limits);
   if (outcome.done) return Number.isFinite(tried.value) ? tried : null;
   return searchFrom(search, line, outcome.state, left - 1);
 }
 
+/** The line dcsrch runs on: d shifted by a power of two, the step that undoes the shift (a whole step, which
+ *  reaches `endpoint` exactly, as lnsrlb copies its point z at stp = 1), and dcsrch's limits in shifted steps. */
 interface Line {
   point: Point;
   d: number[];
+  wholeStep: number;
+  endpoint: number[];
   limits: DcsrchLimits;
 }
 
 /** L-BFGS-B's line search: dcsrch from lnsrlb's first step, within maxls trials. dcsrch is unchanged by taking
  *  d·2⁻ᵉ with every step ·2ᵉ, exactly, so it runs along d shifted to [1, 2) at its largest entry, where g·d cannot
  *  overflow for a gradient that is a double. */
-function lineSearch(search: Search, point: Point, d: number[]): Point | null {
+function lineSearch(search: Search, point: Point, boxed: BoxedLine): Point | null {
+  const d = boxed.direction;
   const range = lineStepRange(point.x, d, search.box, search.iterations === 0);
   const exponent = scaleExponent(d);
   const unit = d.map((value) => timesPowerOfTwo(value, -exponent));
-  const line = { point, d: unit, limits: { ...LINE_SEARCH, stpmax: timesPowerOfTwo(range.largest, exponent) } };
+  const limits = { ...LINE_SEARCH, stpmax: timesPowerOfTwo(range.largest, exponent) };
+  const line = { point, d: unit, wholeStep: timesPowerOfTwo(1, exponent), endpoint: boxed.endpoint, limits };
   const state = dcsrchStart({ value: point.value, slope: dot(point.gradient, unit) }, timesPowerOfTwo(range.first, exponent), line.limits);
   return searchFrom(search, line, state, LINE_SEARCH_STEPS);
 }
