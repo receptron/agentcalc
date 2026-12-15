@@ -62,6 +62,15 @@ describe("regularizedBetaFromLogs at the bottom of the doubles", () => {
     );
   });
 
+  it("keeps the upper side's threshold, where its fraction would overflow", () => {
+    assert.deepEqual(valuesOf(["=BETA.DIST(7.514E-306,1,1E308,TRUE)"]), [1]);
+  });
+
+  it("lifts a subnormal front by a tiny first shape into a normal answer", () => {
+    // I_x(a, b) → b/(a + b) as both shapes go to 0.
+    closeTo(Number(formulaValue("=BETA.DIST(0.25,5E-324,5E-324,TRUE)")), HALF, 1e-12, "a = b = the smallest double");
+  });
+
   it("still answers 0 far below the doubles and 1 on the upper side", () => {
     assert.equal(regularizedBetaFromLogs(-1e6, 0, HALF, 3), 0);
     // Both shapes near the largest number, x well below the mean a/(a + b) in standard deviations: the fraction's
@@ -185,6 +194,7 @@ describe(`generated shapes (seed ${baseSeed}; rerun with BETA_SUBNORMAL_SEED=${b
   it("match 1 − (1 − x)^b at a second shape near the largest number", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const b = 1e300 + 1.7e308 * random();
+      // b·x below the turning point near 2: the lower side (past it, the upper side is a separate issue).
       const logX = Math.log(1e-3 + 1.9 * random()) - Math.log(b);
       const logComplement = Math.log1p(-Math.exp(logX));
       const label = `seed ${baseSeed}: b = ${b}, ln x = ${logX}`;

@@ -7,12 +7,15 @@
 
 /** ln of half the smallest positive double: e to anything above it rounds up to the smallest, below it to 0. */
 export const LOG_HALF_SMALLEST = Math.log(Number.MIN_VALUE) - Math.LN2;
+/** The room, in logarithms, between half the smallest double and the smallest, which a lower answer rounds up across.
+ *  An exact tie at half is decided by the logarithms' own rounding, so it may come out either way. */
+export const ROUND_UP_ROOM = Math.LN2;
 // ln of the smallest normal double: from here down e^y is subnormal and keeps fewer digits.
 const LOG_SMALLEST_NORMAL = Math.log(2 ** -1022);
 // The largest power of 2 whose reciprocal is itself a normal double, so scaling by it is exact.
 const MAX_SCALE_BITS = 1022;
-// ln 2 split as fdlibm does: the high part has 32 significant bits, so k times it, and its sum with a front's
-// logarithm, are exact; adding k·ln 2 whole would round away the logarithm's last bits.
+// ln 2 split as fdlibm does: the high part has 32 significant bits, so k times it is exact, and so is its sum with a
+// front's logarithm below 2^11 in size; adding k·ln 2 whole would round away the logarithm's last bits there.
 const LN2_HIGH = 6.9314718036912381649e-1;
 const LN2_LOW = 1.90821492927058770002e-10;
 

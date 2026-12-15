@@ -24,23 +24,26 @@ overflow before x scales them back (∞ · x, or ∞ · 0 when x underflowed): `
   −max(1, b)·ln(1 − x), the bound of the fraction from (1−t)^(b−1) ≤ max(1, (1−x)^(b−1)) on [0, x]. The vanishing
   test adds it on the lower side, so a front is 0 only when the answer itself is below half the smallest double.
   Where that bound is vast (both shapes near the largest number) and the fraction then overflows to NaN, a front
-  below the doubles even after 1/a keeps its old answer, 0.
-- `LOG_HALF_SMALLEST`: the vanishing threshold is now half the smallest double, below which e^y rounds to 0 rather
-  than up to the smallest.
+  that vanished by the old test keeps its old answer, 0.
+- `ROUND_UP_ROOM`: on the lower side the vanishing threshold is half the smallest double, below which e^y rounds to
+  0 rather than up to the smallest. An exact tie at half is decided by the logarithms' own rounding and may come out
+  either way. The upper side keeps the old threshold, so its answers are main's.
 - `lowerTailFromFront(logFront, fraction, a)`: a front below the normal doubles is formed 2^k larger, divided, and
-  scaled back by an exact power of 2, so the answer is rounded once. k·ln 2 is added in fdlibm's split form so the
-  logarithm's own bits are not rounded away.
+  scaled back by an exact power of 2, so the answer is rounded once. k·ln 2 is added in fdlibm's split form, which is
+  exact for a front's logarithm below 2^11 in size; past that the answer is far below the doubles unless the first
+  shape is tiny.
 
 `src/engine/functions/beta-fraction-terms-math.ts`: the fraction's even and odd coefficients, taken as before and,
 only when that comes out past the doubles, again with x applied before the large shape.
 
 Fronts in the normal range take the same arithmetic as before, bit for bit, and every coefficient that was finite
-is unchanged; outside the subnormals the only answers that move are ones that were NaN on main.
+is unchanged. Answers move only where main had a subnormal or 0, or NaN. An answer main gave as 0 can now be normal:
+a subnormal front divided by a tiny first shape (`=BETA.DIST(0.25,5E-324,5E-324,TRUE)` is now ½, as it should be).
 
 ## Scope
 
-- Only the lower side changes. On the upper side the answer is 1 − (something below the doubles), which is 1 either
-  way.
+- Only the lower side changes. The upper side keeps main's threshold and arithmetic. Its own overflow for a shape near
+  the largest number past the turning point (`#NUM!` on main too) needs a different evaluation there, filed as #176.
 - The issue's first example, I at x = 1.25e-647 with a = b = ½, is below half the smallest double by mpmath, so 0 is
   its correctly rounded answer; the test pins that rather than the issue's estimate.
 - For a front so far below the doubles that k reaches its cap (the reciprocal of 2^k must stay normal), the answer
