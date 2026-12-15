@@ -7,7 +7,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { WAVELET_NAMES } from "../../src/engine/functions/wavelet-filters.ts";
+import { unwrapped } from "../../src/engine/functions/phase-unwrap-math.ts";
 import { waveletFilters } from "../../src/engine/functions/wavelet-math.ts";
+import { complexOf } from "./complexAnswer.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { describeReference, pandasReference } from "./pandasReference.ts";
 
@@ -67,7 +69,8 @@ function checkSpectrogram(each: TimeFrequencyCase): void {
   const x = numbers(each["x"]);
   const args = recordOf(each["args"]);
   const written = ["fs", "nperseg", "noverlap", "window", "detrend", "scaling"].map((key) => `,${argText(args[key])}`).join("");
-  const [header = [], ...body] = spillBeside(`=SPECTROGRAM(${range(0, 0, x.length)}${written})`, [x]);
+  const mode = typeof each["mode"] === "string" ? `,"${each["mode"]}"` : "";
+  const [header = [], ...body] = spillBeside(`=SPECTROGRAM(${range(0, 0, x.length)}${written}${mode})`, [x]);
   assert.equal(header[0], "");
   const width = numbers(each["times"]).length + 1;
   assert.ok(
@@ -78,9 +81,28 @@ function checkSpectrogram(each: TimeFrequencyCase): void {
     [header.slice(1)],
     numbers(each["times"]).map((time) => [time]),
   );
-  const power = lists(each["power"]);
-  const columns = power[0]?.map((_, t) => power.map((row) => row[t] ?? Number.NaN)) ?? [];
-  assertColumns(body, [numbers(each["frequencies"]), ...columns]);
+  if (each["mode"] === "complex") return checkComplexBody(body, each);
+  assertColumns(body, [numbers(each["frequencies"]), ...timeColumns(lists(each["power"] ?? each["values"]))]);
+}
+
+/** scipy's grid (frequency rows, time columns) as one list per time. */
+const timeColumns = (grid: readonly number[][]): number[][] => grid[0]?.map((_, t) => grid.map((row) => row[t] ?? Number.NaN)) ?? [];
+
+/** Mode "complex": each body cell complex text, its real and imaginary parts checked as columns of their own. */
+function checkComplexBody(body: readonly (readonly CellValue[])[], each: TimeFrequencyCase): void {
+  const parts = body.map((row) => row.slice(1).map((cell) => complexOf(cell)));
+  assertColumns(
+    body.map((row) => [row[0] ?? ""]),
+    [numbers(each["frequencies"])],
+  );
+  assertColumns(
+    parts.map((row) => row.map((part) => part.re)),
+    timeColumns(lists(each["re"])),
+  );
+  assertColumns(
+    parts.map((row) => row.map((part) => part.im)),
+    timeColumns(lists(each["im"])),
+  );
 }
 
 function checkWavelet(each: TimeFrequencyCase): void {
@@ -127,7 +149,7 @@ const check = (each: TimeFrequencyCase): void => (each.function === "SPECTROGRAM
 
 const nameOf = (each: TimeFrequencyCase): string => {
   const lengths = ["x", "approximation"].filter((key) => Array.isArray(each[key])).map((key) => `${key} ${numbers(each[key]).length}`);
-  const rest = ["args", "wavelet", "level", "error"].filter((key) => key in each).map((key) => `${key} ${JSON.stringify(each[key])}`);
+  const rest = ["mode", "args", "wavelet", "level", "error"].filter((key) => key in each).map((key) => `${key} ${JSON.stringify(each[key])}`);
   return `${each.function} ${[...lengths, ...rest].join(", ")}`;
 };
 
@@ -146,5 +168,16 @@ describe("wavelet filters against pywt's four", () => {
         ["dec_lo", "dec_hi", "rec_lo", "rec_hi"].map((key) => numbers(expected[key])),
       );
     });
+  });
+});
+
+describe("phase unwrapping against numpy.unwrap", () => {
+  const parsed: unknown = JSON.parse(readFileSync(new URL(`./fixtures/${FIXTURE}`, import.meta.url), "utf8"));
+  const unwraps = recordOf(parsed)["unwraps"];
+  const cases = Array.isArray(unwraps) ? unwraps.map(recordOf) : [];
+  it("has the fixture's cases", () => assert.ok(cases.length > 0));
+  cases.forEach((each, index) => {
+    const phases = numbers(each["phases"]);
+    it(`case ${index}: ${phases.length} phases, numpy's answer to the last bit`, () => assert.deepEqual(unwrapped(phases), numbers(each["unwrapped"])));
   });
 });

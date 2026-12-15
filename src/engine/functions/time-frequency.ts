@@ -10,7 +10,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-
 import type { CellValue } from "../types";
 import { coefficientColumns, coefficientGrid, seriesSpill } from "./coefficient-columns-math";
 import { segmentPlan, type PlanDefaults } from "./segment-plan-arg";
-import { spectrogram } from "./spectrogram-math";
+import { SPECTROGRAM_MODES, spectrogram } from "./spectrogram-math";
 import { isLeftOut, optionalNumberArg, type Read } from "./table-args";
 import { seriesArg } from "./time-series";
 import { DECOMPOSITION_LOW_PASS, WAVELET_NAMES, type WaveletName } from "./wavelet-filters";
@@ -21,6 +21,8 @@ import { wordArg } from "./wordArg";
 const TUKEY_ALPHA = 0.25;
 const OVERLAP_FRACTION = 8;
 const SPECTROGRAM_DEFAULTS: PlanDefaults = { window: { tukey: TUKEY_ALPHA }, overlapOf: (length) => Math.floor(length / OVERLAP_FRACTION) };
+// x, fs, nperseg, noverlap, window, detrend, scaling, then mode.
+const MODE_AT = 7;
 
 /** The wavelet at `at`, required: a name WAVELET_NAMES holds, in any case; #VALUE! otherwise. */
 function waveletArg(args: string[], context: FunctionContext, at: number): Read<WaveletName> {
@@ -41,7 +43,9 @@ const spectrogramHandler: FunctionHandler = (args, context) => {
   const series = seriesArg(args, context, 0);
   if (isSpreadsheetErrorValue(series)) return series;
   const plan = segmentPlan(args, context, 1, series.values.length, SPECTROGRAM_DEFAULTS);
-  return isSpreadsheetErrorValue(plan) ? plan : spectrogram(series.values, plan);
+  if (isSpreadsheetErrorValue(plan)) return plan;
+  const mode = wordArg(args, context, MODE_AT, SPECTROGRAM_MODES, "psd");
+  return isSpreadsheetErrorValue(mode) ? mode : spectrogram(series.values, plan, mode);
 };
 
 const dwtHandler: FunctionHandler = (args, context) => {
@@ -95,10 +99,10 @@ const WAVELET_WORDS = 'haar, db1 … db10, sym2 … sym10 or coif1 … coif5, mo
     name: "SPECTROGRAM",
     handler: spectrogramHandler,
     minArgs: 1,
-    maxArgs: 7,
+    maxArgs: 8,
     description:
-      "Returns the power spectral density of each segment, as scipy.signal.spectrogram in mode \"psd\": arguments after x as WELCH's, but the window defaults to Tukey's with α 0.25 and noverlap to nperseg/8; spills a grid with the segment times along the first row and the frequencies down the first column",
-    examples: ["SPECTROGRAM(B2:B8193, 1000, 256)", 'SPECTROGRAM(B2:B8193, 1000, 512, 384, "hann")'],
+      'Returns each segment\'s power spectral density (mode "psd", the default), or its scaled short-time Fourier transform as complex text ("complex"), that transform\'s modulus ("magnitude"), its angle ("angle"), or the angle unwrapped down the frequencies ("phase"), as scipy.signal.spectrogram: arguments after x as WELCH\'s, but the window defaults to Tukey\'s with α 0.25 and noverlap to nperseg/8; spills a grid with the segment times along the first row and the frequencies down the first column',
+    examples: ["SPECTROGRAM(B2:B8193, 1000, 256)", 'SPECTROGRAM(B2:B8193, 1000, 512, 384, "hann")', 'SPECTROGRAM(B2:B8193, 1000, 256, , , , , "magnitude")'],
   },
   {
     name: "DWT",
