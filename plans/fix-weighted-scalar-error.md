@@ -19,9 +19,11 @@ Reproduced on main: `=AVERAGE.WEIGHTED(SEQUENCE(NA()),B1:B2)` and `=META.ANALYSI
 - META.ANALYSIS reads labels through `cellGridOrError`: `cellGrid`, except that an argument other than a reference that
   answers one error answers that error.
 
-- `pairsAt` keeps the first error first: when the weights fail, an error cell already in the values answers before
-  them, as META.ANALYSIS does for its variances. When the values fail, a missing sheet named by the weights is
-  still the whole formula's `#REF!`, as it is when the values read fine.
+- `pairsAt` keeps the first error first, as META.ANALYSIS does:
+  - a direct reference to a sheet the workbook lacks, in the values or the weights, is the whole formula's `#REF!`,
+    checked before either is read;
+  - when the weights fail, whether they answer an error or their calculation throws (`UNIQUE(1/0)`), an error cell
+    already in the values answers before them.
 
 So the first error is the answer, as it already is for CORREL, COVARIANCE.S and FORECAST.LINEAR. A value written
 directly that fails (`NA()`) beside a missing sheet now answers `#REF!` too, where it answered its own error.
@@ -37,5 +39,5 @@ directly that fails (`NA()`) beside a missing sheet now answers `#REF!` too, whe
 
 - `tests/engine/test_weightedScalarError.ts` covers each failing call (`SEQUENCE(0)`, `SEQUENCE(NA())`,
   `SEQUENCE(1/0)`, an empty `FILTER`, `INDEX(…,NA())`, `LET`) in the values and the weights of the four weighted
-  statistics, and in META.ANALYSIS's effects, variances and labels. A table that is not one error keeps the shape
+  statistics (both positions for each), and in META.ANALYSIS's effects, variances and labels. A table that is not one error keeps the shape
   check. The test fails on main.

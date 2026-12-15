@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 import { valueBelow } from "./formulaAnswers.ts";
 
 const ROWS = [
-  [1, 2, "=1/0"],
-  [3, 4, ""],
-  [5, 6, ""],
+  [1, 2, "=1/0", "=NA()"],
+  [3, 4, "", ""],
+  [5, 6, "", ""],
 ];
 
 const FAILING_CALLS: readonly (readonly [string, string])[] = [
@@ -28,8 +28,11 @@ describe("a weighted statistic's argument that answers one error", () => {
       answers(`=AVERAGE.WEIGHTED(${call},B1:B3)`, error);
       answers(`=AVERAGE.WEIGHTED(A1:A3,${call})`, error);
       answers(`=MEDIAN.WEIGHTED(${call},B1:B3)`, error);
+      answers(`=MEDIAN.WEIGHTED(A1:A3,${call})`, error);
+      answers(`=STDEV.WEIGHTED(${call},B1:B3)`, error);
       answers(`=STDEV.WEIGHTED(A1:A3,${call})`, error);
       answers(`=PERCENTILE.WEIGHTED(${call},B1:B3,0.5)`, error);
+      answers(`=PERCENTILE.WEIGHTED(A1:A3,${call},0.5)`, error);
     });
   });
 
@@ -45,6 +48,9 @@ describe("a weighted statistic's argument that answers one error", () => {
   it("answers an error cell in the values before the weights' failure, and a missing sheet before both", () => {
     ["AVERAGE.WEIGHTED", "MEDIAN.WEIGHTED", "STDEV.WEIGHTED"].forEach((name) => {
       answers(`=${name}(C1:C1,SEQUENCE(NA()))`, "#DIV/0!");
+      answers(`=${name}(C1:C1,UNIQUE(1/0))`, "#DIV/0!");
+      answers(`=${name}(D1:D1,UNIQUE(1/0))`, "#N/A");
+      answers(`=${name}(UNIQUE(1/0),Missing!B1)`, "#REF!");
       answers(`=${name}(SEQUENCE(NA()),Missing!B1:B3)`, "#REF!");
       answers(`=${name}(NA(),Missing!B1)`, "#REF!");
     });
@@ -54,6 +60,8 @@ describe("a weighted statistic's argument that answers one error", () => {
     answers("=AVERAGE.WEIGHTED(C1:C1,B1:B3)", "#VALUE!");
     answers('=META.ANALYSIS(A1:A3,B1:B3,"dl",C1:C1)', "#VALUE!");
     answers("=AVERAGE.WEIGHTED(MAKEARRAY(1,1,LAMBDA(r,c,NA())),B1:B3)", "#N/A");
+    answers("=AVERAGE.WEIGHTED(MAKEARRAY(2,1,LAMBDA(r,c,NA())),B1:B3)", "#VALUE!");
+    answers('=META.ANALYSIS(A1:A3,B1:B3,"dl",MAKEARRAY(2,1,LAMBDA(r,c,NA())))', "#VALUE!");
     answers('=META.ANALYSIS(A1:A3,B1:B3,"dl",MAKEARRAY(1,1,LAMBDA(r,c,NA())))', "#N/A");
   });
 
