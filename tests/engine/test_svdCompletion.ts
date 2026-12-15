@@ -142,6 +142,15 @@ const FIXTURES: readonly (readonly [string, Matrix, readonly number[]])[] = [
     [0],
   ],
   [
+    "a winner whose estimate is second, within rounding",
+    [
+      [1 + 2 * Number.EPSILON, 0],
+      [1, 0],
+      [2, 0],
+    ],
+    [0],
+  ],
+  [
     "the reverse near tie",
     [
       [1 + 3e-12, 0],
@@ -170,7 +179,7 @@ describe("the SVD's completed left vectors, for named matrices", () => {
       completions.forEach(({ completed, before }, at) => {
         const residual = residualOf(coordinates[at] ?? -1, completed.length, before);
         const size = lengthOf(residual);
-        const sign = Math.sign(dotOf(residual, completed));
+        const sign = dotOf(residual, completed) < 0 ? -1 : 1;
         residual.forEach((value, row) => assert.ok(Math.abs((sign * value) / size - (completed[row] ?? 0)) <= CLOSE, `${name}, row ${row}`));
       });
     });
