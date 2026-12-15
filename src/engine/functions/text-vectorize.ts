@@ -109,7 +109,7 @@ const tfidfHandler: FunctionHandler = (args, context) => {
 };
 
 const SHARED_ARGUMENTS =
-  "Each cell of texts is a document (a blank cell an empty one), lowercased and split into words of two or more letters, digits or underscores as scikit-learn's default token pattern splits them, or by token_pattern (REGEX syntax); stop_words TRUE leaves out scikit-learn's English stop words, or give a range of words; n words per term (default 1)";
+  "Each cell of texts is a document (a blank cell an empty one), lowercased and split into words of two or more letters, numbers (digits, fractions, numerals) or underscores as scikit-learn's default token pattern splits them, or by token_pattern (REGEX syntax); stop_words TRUE leaves out scikit-learn's English stop words, or give a range of words; n words per term (default 1)";
 
 functionRegistry.register({
   name: "NGRAMS",
