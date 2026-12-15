@@ -75,9 +75,17 @@ describe("regularizedBetaFromLogs at the bottom of the doubles", () => {
   });
 
   it("never answers above 1 when a tiny first shape magnifies ln front's rounding", () => {
-    // I_x(a, 1) = x^a, just below 1 for a tiny a.
-    assert.equal(formulaValue("=BETA.DIST(0.25,2E-323,1,TRUE)"), 1);
-    assert.equal(formulaValue("=BETA.DIST(0.25,2E-323,1,TRUE)>1"), false);
+    // I_x(a, 1) = x^a, just below 1 for a tiny a; the second also has a normal front and a second shape near the largest.
+    ["=BETA.DIST(0.25,2E-323,1,TRUE)", "=BETA.DIST(9E-309,1E-300,1E308,TRUE)"].forEach((formula) => {
+      assert.equal(formulaValue(formula), 1, formula);
+      assert.equal(formulaValue(`${formula}>1`), false, formula);
+    });
+  });
+
+  it("does not turn the upper side's overflow into a wrong finite answer", () => {
+    // (1 − p)^n by mpmath; the upper side at a shape near the largest number past the turning point overflows.
+    const answer = formulaValue("=BINOM.DIST(0,1E308,4E-307,TRUE)");
+    assert.ok(answer === "#NUM!" || (typeof answer === "number" && Math.abs(answer / 4.2483542552916e-18 - 1) < 1e-12), `${String(answer)}`);
   });
 
   it("still answers 0 far below the doubles and 1 on the upper side", () => {
@@ -194,6 +202,11 @@ describe("lowerTailFromFront", () => {
     assert.equal(lowerTailFromFront(logFront, 1, 0.25), 2 * Number.MIN_VALUE);
   });
 
+  it("keeps the quotient normal too, so a large a does not round it twice", () => {
+    // e^−708.49 / 4 is 1025316315376795.24 smallest doubles by mpmath; the front alone needs only k = 1.
+    assert.equal(lowerTailFromFront(-708.49, 1, 4), 1025316315376795 * Number.MIN_VALUE);
+  });
+
   it("passes 0, an endless front and NaN through", () => {
     assert.equal(lowerTailFromFront(Number.NEGATIVE_INFINITY, 1, HALF), 0);
     assert.equal(lowerTailFromFront(LOG_HALF_SMALLEST - 1, 0, HALF), 0);
@@ -268,6 +281,19 @@ describe(`generated shapes (seed ${baseSeed}; rerun with BETA_SUBNORMAL_SEED=${b
       const logX = logXFor(target, a, b);
       const [lower, upper] = [logX, logX + 0.01].map((value) => regularizedBetaFromLogs(value, 0, a, b));
       assert.ok(lower <= upper, `seed ${baseSeed}: a = ${a}, b = ${b}, ln x = ${logX}`);
+    });
+  });
+});
+
+describe(`generated larger first shapes (seed ${baseSeed}; rerun with BETA_SUBNORMAL_SEED=${baseSeed})`, () => {
+  it("agree with the series' leading term at a first shape from 1 to 10, where the quotient needs scaling too", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const { b, target } = drawCase(random);
+      // Up to 10, x stays far below the doubles' unit, so the leading term is the answer.
+      const a = 1 + 9 * random();
+      const logX = logXFor(target, a, b);
+      const leading = Math.exp(a * logX - Math.log(a) - logBeta(a, b) - Math.log(Number.MIN_VALUE));
+      assertSubnormal(regularizedBetaFromLogs(logX, 0, a, b), leading, `seed ${baseSeed}: a = ${a}, b = ${b}, target ${target}`);
     });
   });
 });

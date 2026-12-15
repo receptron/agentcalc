@@ -97,7 +97,8 @@ function studentTailBeta(t: number, df: number, scale: number): number {
   return regularizedBetaFromLogs(logX, logComplement, df / 2, HALF_TAIL, scale);
 }
 
-/** P(|T| > t) for t ≥ 0, taken whole rather than as twice the one tail, which would round a subnormal tail twice. */
+/** P(|T| > t) for t ≥ 0, taken whole rather than as twice the one tail, which would round a subnormal tail twice.
+ *  From LARGE_DF up it is still twice the normal-approximation tail, so a subnormal answer there is rounded twice. */
 export function studentTwoTail(t: number, df: number): number {
   if (t === 0) return 1;
   if (df >= LARGE_DF) return 2 * largeDfUpperTail(t, df);

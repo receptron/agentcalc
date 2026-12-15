@@ -32,13 +32,17 @@ export const lowerAnswerLift = (logComplement: number, a: number, b: number): nu
 const scaleBitsOf = (logFront: number): number =>
   logFront >= LOG_SMALLEST_NORMAL ? 0 : Math.min(MAX_SCALE_BITS, Math.ceil((LOG_SMALLEST_NORMAL - logFront) / Math.LN2));
 
-/** scale · front · fraction / a from ln front. A front below the normal doubles is formed 2^k larger and scaled back
- *  only after the division and the caller's scale, so the answer is rounded once at its own size instead of after
- *  the front's own rounding or after a subnormal answer is scaled. */
+/** The power of 2 that brings both the front and the answer, scale · front · fraction / a, into the normal doubles,
+ *  so neither the front nor the quotient is rounded on the subnormals' grid before the last step. */
+const scaleBitsFor = (logFront: number, fraction: number, a: number, scale: number): number =>
+  Math.max(scaleBitsOf(logFront), scaleBitsOf(logFront + Math.log(fraction) - Math.log(a) + Math.log(scale)));
+
+/** scale · front · fraction / a from ln front. Where the front or the answer is below the normal doubles, the front
+ *  is formed 2^k larger and scaled back only after the division and the caller's scale, so the answer is rounded once
+ *  at its own size. It is capped at the scale: divided by a tiny a, ln front's own rounding can carry it past 1. */
 export function lowerTailFromFront(logFront: number, fraction: number, a: number, scale = 1): number {
-  const bits = scaleBitsOf(logFront);
-  if (bits === 0) return scale * ((Math.exp(logFront) * fraction) / a);
+  const bits = scaleBitsFor(logFront, fraction, a, scale);
+  if (bits === 0) return Math.min(scale, scale * ((Math.exp(logFront) * fraction) / a));
   const scaledFront = Math.exp(logFront + bits * LN2_HIGH) * Math.exp(bits * LN2_LOW);
-  // Divided by a tiny a, ln front's own rounding can carry the answer past 1, which a probability cannot reach.
   return Math.min(scale, ((scaledFront * fraction) / a) * scale * 2 ** -bits);
 }

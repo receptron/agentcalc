@@ -28,10 +28,12 @@ overflow before x scales them back (∞ · x, or ∞ · 0 when x underflowed): `
 - `ROUND_UP_ROOM`: on the lower side the vanishing threshold is half the smallest double, below which e^y rounds to
   0 rather than up to the smallest. An exact tie at half is decided by the logarithms' own rounding and may come out
   either way. The upper side keeps the old threshold, so its answers are main's.
-- `lowerTailFromFront(logFront, fraction, a)`: a front below the normal doubles is formed 2^k larger, divided, and
-  scaled back by an exact power of 2, so the answer is rounded once. k·ln 2 is added in fdlibm's split form, which is
-  exact for a front's logarithm below 2^11 in size; past that the answer is far below the doubles unless the first
-  shape is tiny.
+- `lowerTailFromFront(logFront, fraction, a, scale)`: where the front or the answer (scale · front · fraction / a) is
+  below the normal doubles, the front is formed 2^k larger, with k bringing both into the normal range, then divided,
+  scaled, and scaled back by an exact power of 2, so the answer is rounded once. k·ln 2 is added in fdlibm's split
+  form, which is exact for a front's logarithm below 2^11 in size; past that the answer is far below the doubles
+  unless the first shape is tiny. The answer is capped at the scale on both paths, since a tiny a magnifies ln
+  front's own rounding past 1.
 
 `regularizedBetaFromLogs(logX, logComplement, a, b, scale = 1)` returns scale · I. On the lower side's subnormal path
 the scale is applied before the single final rounding; everywhere else it multiplies the answer, which is the
@@ -40,15 +42,17 @@ whole through `studentTwoTail` rather than doubling the half tail. Multiplying a
 it a second time: `=T.DIST.RT(9.8E80,4)`, 0.66 smallest doubles, came out 0. Other callers that scale a beta tail
 afterwards are left to #178.
 
-`src/engine/functions/beta-fraction-terms-math.ts`: the fraction's even and odd coefficients, taken as before and,
-only when that comes out past the doubles, again with x applied before the large shape.
+`src/engine/functions/beta-fraction-terms-math.ts`: the fraction's even and odd coefficients. On the lower side
+only, a coefficient that comes out past the doubles is taken again with x applied before the large shape. The upper
+side keeps the direct coefficients: there x is near 1, the retry does not make the fraction converge, and it turned
+main's NaN into wrong finite answers (`=BINOM.DIST(0,1E308,4E-307,TRUE)` came out above 1).
 
-Fronts in the normal range take the same arithmetic as before, bit for bit, and every coefficient that was finite
-is unchanged. Answers move only where the lower side's front is below the normal doubles (main formed it as a
-subnormal, on the coarse grid), near the vanishing threshold, or where main's answer was NaN. Such a front divided by
-a tiny first shape can give a normal answer, and that answer moves too: `=BETA.DIST(0.25,5E-324,5E-324,TRUE)` was 0
-and `=BETA.DIST(0.25,1.5E-323,1.5E-323,TRUE)` was ⅓ on main, both now ½ as they should be. The lower answer is capped
-at 1 on that path, since a tiny a also magnifies ln front's own rounding.
+Where the lower side's front and answer are both normal doubles, the arithmetic is as before, bit for bit, apart from
+the cap at 1, and every coefficient that was finite is unchanged; the upper side is main's. Answers move only where
+the lower side's front or answer is below the normal doubles, near the vanishing threshold, where main's answer was
+NaN, or where it was above 1. A subnormal front divided by a tiny first shape can give a normal answer, which moves
+too: `=BETA.DIST(0.25,5E-324,5E-324,TRUE)` was 0 and `=BETA.DIST(0.25,1.5E-323,1.5E-323,TRUE)` was ⅓ on main, both now
+½ as they should be.
 
 ## Scope
 
