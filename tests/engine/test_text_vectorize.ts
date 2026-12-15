@@ -30,6 +30,8 @@ import { forTrials, pick, type Random } from "./seededRandom.ts";
 const WEIGHT_TOLERANCE = 1e-15;
 // Fixture corpora up to this many documents are also run through a sheet.
 const SHEET_DOCUMENTS_LIMIT = 12;
+// A case label shows its texts up to this many characters.
+const LABEL_TEXT_LIMIT = 120;
 
 type StopWords = null | "english" | string[];
 
@@ -87,7 +89,7 @@ function analysisOf({ n, stopWords, pattern }: VectorizeCase): Analysis {
 }
 
 const caseLabel = ({ texts, n, top, stopWords, pattern }: VectorizeCase): string =>
-  `${texts.length} texts, n ${n}, top ${top}, stop ${JSON.stringify(stopWords)}, pattern ${pattern}: ${JSON.stringify(texts).slice(0, 120)}`;
+  `${texts.length} texts, n ${n}, top ${top}, stop ${JSON.stringify(stopWords)}, pattern ${pattern}: ${JSON.stringify(texts).slice(0, LABEL_TEXT_LIMIT)}`;
 
 /** The fixture's sparse weights as a dense row over the vocabulary. */
 const denseRow = (pairs: readonly [number, number][], width: number): number[] => {
@@ -198,6 +200,9 @@ const ERROR_CASES: readonly (readonly [string, SheetRows, string])[] = [
   ["=NGRAMS(S!A1:A2, 1/0)", [["ok go"], ["=NA()"]], "#N/A"],
   ["=NGRAMS(S!A1:A3, 1/0, NA())", corpus, "#DIV/0!"],
   ["=TFIDF(S!A1:A3, 1, NA(), 1/0)", corpus, "#N/A"],
+  // Text that is no number, as Excel reads a number argument, before the count checks.
+  ['=NGRAMS(S!A1:A3, "bad", 0)', corpus, "#VALUE!"],
+  ['=TFIDF(S!A1:A3, 0, "bad")', corpus, "#VALUE!"],
   ['=NGRAMS(S!A1:A3, 1, 2, S!B1:B2, "(")', corpus.map((row, at) => [...row, ["x", "=NA()", ""][at] ?? ""]), "#N/A"],
   ['=NGRAMS(S!A1:A3, 0, 2, , "(")', corpus, "#VALUE!"],
   ['=TFIDF(S!A1:A3, 1, , , "(a)(b)")', corpus, "#VALUE!"],

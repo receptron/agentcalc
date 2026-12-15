@@ -1,5 +1,5 @@
 # /// script
-# requires-python = ">=3.11"
+# requires-python = "==3.13.*"
 # dependencies = ["numpy==2.5.5", "scipy==1.18.1", "scikit-learn==1.10.0"]
 # ///
 """Reference answers for NGRAMS and TFIDF.
