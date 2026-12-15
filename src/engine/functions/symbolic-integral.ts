@@ -13,14 +13,14 @@
  *   ∫p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, Gⱼ the j-th antiderivative of g;
  * - LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS and ASINH of a linear u, alone or times a polynomial, by parts
  *   (symbolic-integral-inverse.ts);
- * - EXP(u) times SIN(v) or COS(v) for linear u and v, by parts twice (exp-trig-integral-math.ts);
- * - whole powers and products of SIN and COS of linear angles, by the product-to-sum formulas (trig-product-math.ts).
+ * - EXP(u) times SIN(v) or COS(v) for linear u and v, alone or times a polynomial, by parts (exp-trig-integral-math.ts);
+ * - whole powers and products of SIN and COS of linear angles, by the product-to-sum formulas (trig-product-math.ts), alone or times a polynomial, then by parts.
  * Every number written is exact: u, n and p are read as exact fractions (the ratio reader), every coefficient
  * is worked in BigInt and written only while it fits 10^15, so neither rounding nor a hidden step (SIGN, a
  * comparison, IF) can pass for a straight line. The constant of integration is left out, as sympy leaves it. Pure.
  */
 
-import { expTrigCoefficients, type TrigName } from "./exp-trig-integral-math";
+import { expTrigPolynomials, type TrigName } from "./exp-trig-integral-math";
 import { integratedPolynomial } from "./inverse-integral-math";
 import { partialFractions, type PartialFraction } from "./partial-fraction-math";
 import type { Fraction } from "./rational-math";
@@ -424,22 +424,63 @@ const callName = (node: Expr): string | null => (node.kind === "call" ? node.nam
 
 const isTrigName = (name: string | null): name is TrigName => name === "SIN" || name === "COS";
 
-/** ∫EXP(u)·SIN(v) or ∫EXP(u)·COS(v), the two factors in either order, as EXP(u)·(s·SIN(v) + k·COS(v)); else null. */
-function expTrigProduct(context: Context, varying: Expr[]): Expr | null {
-  const [first, second] = varying;
-  if (varying.length !== 2 || first === undefined || second === undefined) return null;
-  const [exponential, trig] = callName(first) === "EXP" ? [first, second] : [second, first];
-  const name = callName(trig);
-  const growth = linearCall(context, exponential);
-  const wave = linearCall(context, trig);
-  if (callName(exponential) !== "EXP" || !isTrigName(name) || growth === null || wave === null) return null;
-  const parts = expTrigCoefficients(growth.slope, wave.slope, name);
+/** The factors not taken, multiplied, as an exact nonzero polynomial ([1] when none are left); else null. */
+function polynomialRest(context: Context, varying: Expr[], taken: (k: number) => boolean): Polynomial | null {
+  const rest = productOf(
+    context.algebra,
+    varying.filter((_, k) => !taken(k)),
+  );
+  if (rest === null) return [ONE];
+  const p = exactPolynomial(context, rest);
+  return p === null || p.length === 0 || p.length - 1 > MAX_PARTS_DEGREE ? null : p;
+}
+
+interface ExpTrigFactors {
+  growth: LinearCall;
+  wave: LinearCall;
+  name: TrigName;
+  p: Polynomial;
+}
+
+/** One EXP(u) and one SIN(v) or COS(v) of linear u and v among the factors, the rest an exact polynomial; else null. */
+function expTrigFactorsOf(context: Context, varying: Expr[]): ExpTrigFactors | null {
+  const exponentials = varying.flatMap((node, k) => (callName(node) === "EXP" ? [k] : []));
+  const waves = varying.flatMap((node, k) => (isTrigName(callName(node)) ? [k] : []));
+  const [e] = exponentials;
+  const [t] = waves;
+  if (exponentials.length !== 1 || waves.length !== 1 || e === undefined || t === undefined) return null;
+  const [exponential, trig] = [varying[e], varying[t]];
+  const name = trig === undefined ? null : callName(trig);
+  const growth = exponential === undefined ? null : linearCall(context, exponential);
+  const wave = trig === undefined ? null : linearCall(context, trig);
+  const p = polynomialRest(context, varying, (k) => k === e || k === t);
+  return !isTrigName(name) || growth === null || wave === null || p === null ? null : { growth, wave, name, p };
+}
+
+/** S(x)·SIN(v) + C(x)·COS(v), each part left out when its polynomial is 0; null past 10^15. */
+function wavesExpr(context: Context, v: Expr, sine: Polynomial, cosine: Polynomial): Expr | null {
   const { algebra } = context;
-  const sine = parts === null || written(parts.norm) === null ? null : fractionExpr(algebra, parts.sine);
-  const cosine = parts === null ? null : fractionExpr(algebra, parts.cosine);
-  if (sine === null || cosine === null) return null;
-  const waves = algebra.add(algebra.multiply(sine, algebra.call("SIN", wave.u)), algebra.multiply(cosine, algebra.call("COS", wave.u)));
-  return algebra.multiply(algebra.call("EXP", growth.u), waves);
+  const parts = [
+    { kind: "SIN", factor: sine },
+    { kind: "COS", factor: cosine },
+  ].filter(({ factor }) => factor.length > 0);
+  const terms = parts.map(({ kind, factor }) => {
+    const [constant] = factor;
+    const scale = factor.length === 1 && constant !== undefined ? fractionExpr(algebra, constant) : polynomialExpr(context, factor);
+    return scale === null ? null : algebra.multiply(scale, algebra.call(kind, v));
+  });
+  const known = terms.filter((term): term is Expr => term !== null);
+  return known.length === terms.length && known.length > 0 ? balancedSum(algebra, known) : null;
+}
+
+/** ∫p·EXP(u)·SIN(v) or ∫p·EXP(u)·COS(v), the factors in any order, as EXP(u)·(S(x)·SIN(v) + C(x)·COS(v)); else null. */
+function expTrigProduct(context: Context, varying: Expr[]): Expr | null {
+  const factors = expTrigFactorsOf(context, varying);
+  if (factors === null) return null;
+  const { growth, wave, name, p } = factors;
+  const parts = expTrigPolynomials(p, growth.slope, wave.slope, name);
+  const waves = parts === null || written(parts.norm) === null ? null : wavesExpr(context, wave.u, parts.sine, parts.cosine);
+  return waves === null ? null : context.algebra.multiply(context.algebra.call("EXP", growth.u), waves);
 }
 
 /** SIN(u) or COS(u) of a linear u, to a whole constant power or alone, as a factor; else null. */
@@ -471,15 +512,51 @@ function trigTermExpr(context: Context, term: TrigTerm, timesX: boolean): Expr |
   return timesX ? algebra.multiply(wave, context.x) : wave;
 }
 
-/** ∫ of a product of powers of SIN and COS of linear angles, through its product-to-sum expansion; else null. */
-function trigProduct(context: Context, varying: Expr[]): Expr | null {
-  const factors = varying.map((node) => trigFactorOf(context, node)).filter((factor): factor is TrigFactor => factor !== null);
-  const terms = factors.length === varying.length ? linearizedTrigProduct(factors) : null;
-  if (terms === null) return null;
+/** ∫ Σ terms without a polynomial factor: each term integrated in closed form. */
+function trigSumIntegral(context: Context, terms: TrigTerm[]): Expr | null {
   const { terms: waves, linear } = integratedTrigTerms(terms);
   const pieces = [...linear.map((term) => trigTermExpr(context, term, true)), ...waves.map((term) => trigTermExpr(context, term, false))];
   const known = pieces.filter((piece): piece is Expr => piece !== null);
   return known.length === pieces.length ? balancedSum(context.algebra, known) : null;
+}
+
+/** ∫p·c·kind(αx + β): by parts for α ≠ 0, else c·kind(β)·P(x) with P = ∫p (c·P(x) for COS(0)). */
+function polynomialTrigTerm(context: Context, p: Polynomial, term: TrigTerm): Expr | null {
+  const scaled = polyScale(p, term.coefficient);
+  const cycle = CYCLES[term.kind];
+  const angle = polynomialExpr(context, trim([term.intercept, term.slope]));
+  if (!isZero(term.slope)) return cycle === undefined || angle === null ? null : byParts(context, scaled, { cycle, u: angle, slope: term.slope });
+  const integral = polynomialExpr(context, integratedPolynomial(scaled));
+  if (integral === null || isZero(term.intercept)) return integral;
+  return angle === null || !isCircularArgument(fractionValue(term.intercept))
+    ? null
+    : context.algebra.multiply(context.algebra.call(term.kind, angle), integral);
+}
+
+/** ∫p·Σ terms for a polynomial p: term by term, stopping at the first term without an answer. */
+function polynomialTrigSum(context: Context, p: Polynomial, terms: TrigTerm[]): Expr | null {
+  const pieces: Expr[] = [];
+  const complete = terms.every((term) => {
+    const piece = polynomialTrigTerm(context, p, term);
+    if (piece !== null) pieces.push(piece);
+    return piece !== null;
+  });
+  return complete ? balancedSum(context.algebra, pieces) : null;
+}
+
+/**
+ * ∫ of a product of powers of SIN and COS of linear angles, through its product-to-sum expansion, alone or times an
+ * exact polynomial; a polynomial times a single SIN or COS is left to the parts rule, whose text it keeps; else null.
+ */
+function trigProduct(context: Context, varying: Expr[]): Expr | null {
+  const read = varying.map((node) => trigFactorOf(context, node));
+  const factors = read.filter((factor): factor is TrigFactor => factor !== null);
+  const degree = factors.reduce((sum, { power }) => sum + power, 0);
+  const p = polynomialRest(context, varying, (k) => read[k] !== null);
+  const alone = factors.length === varying.length;
+  const terms = factors.length === 0 || p === null || (!alone && degree < 2) ? null : linearizedTrigProduct(factors);
+  if (terms === null || p === null) return null;
+  return alone ? trigSumIntegral(context, terms) : polynomialTrigSum(context, p, terms);
 }
 
 /** Σ terms split in halves, so a sum of many terms stays shallow: its depth grows with the logarithm of the count. */
