@@ -399,8 +399,15 @@ function inlinedFrom(text: string, from: number): string {
   const end = endOfBracket(text, close);
   const inlined = lambda ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1))) ?? REFUSED_CALL) : INVALID_PARAMETER;
   const calledAfter = text[end] === "(" ? endOfBracket(text, end) : end;
-  // The arguments written in can make a LAMBDA the formula did not hold (`LAMBDA(fn, fn(…))(LAMBDA)`): refuse it
-  // here, on the evaluated text, with the call written after it.
-  const spliced = overLimitLambdasRefused(inlined + text.slice(end, calledAfter));
-  return inlinedFrom(text.slice(0, start) + spliced + text.slice(calledAfter), start);
+  return inlinedFrom(text.slice(0, start) + splicedCall(inlined, text.slice(end, calledAfter)) + text.slice(calledAfter), start);
 }
+
+/** An inlined call and the call written right after it. The arguments written in can make a LAMBDA the formula did not
+ *  hold (`LAMBDA(fn, fn(…))(LAMBDA)`): refused here. A call that answers the refusal takes the next call with it, as a
+ *  called #VALUE! answers #VALUE!, so that call's arguments are never read. */
+function splicedCall(inlined: string, calledAfter: string): string {
+  if (calledAfter !== "" && answersRefusal(overLimitLambdasRefused(inlined))) return REFUSED_CALL;
+  return overLimitLambdasRefused(inlined + calledAfter);
+}
+
+const answersRefusal = (text: string): boolean => stripOuterParens(text) === stripOuterParens(REFUSED_CALL);

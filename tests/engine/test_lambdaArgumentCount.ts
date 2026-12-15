@@ -175,6 +175,16 @@ describe("a LAMBDA made by the arguments written in, called in turn", () => {
     assert.equal(answerNamed(`=F()(${manySiblings})`, `LAMBDA(LAMBDA(${parameters(MOST_PARAMETERS)}))`), 42);
   });
 
+  it("takes the call after it with it when a call returns it already refused", () => {
+    const over = lambdaOf(MOST_PARAMETERS + 1, "optional", "42");
+    [`LAMBDA(${over})()`, `LAMBDA(x,x)(${over})`].forEach((returning) => {
+      assert.equal(formulaValue(`=IFERROR(${returning}(${manySiblings}),99)`), 99, returning.slice(0, 12));
+      assert.equal(formulaValue(`=ERROR.TYPE(${returning}(NA()))`), 3, returning.slice(0, 12));
+    });
+    const legal = lambdaOf(MOST_PARAMETERS, "optional", "42");
+    assert.equal(formulaValue(`=LAMBDA(x,x)(${legal})(${manySiblings})`), 42);
+  });
+
   it("is counted on the formula as read, so a name's quoted comma is not a parameter", () => {
     // In a workbook name the text is still Excel's: a backslash does not escape its closing quote.
     const quoted = `LAMBDA(LAMBDA(x,${optionals(MOST_PARAMETERS - 1)},"a\\"&",b)")(5))`;
