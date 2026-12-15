@@ -60,6 +60,10 @@ describe("projected BFGS on small problems", () => {
 const CUBE = 3;
 const SMALL_SLOPE = 1e-6;
 const FAR_START = 2 ** 54;
+// 2⁵⁰ + (x − 2⁵⁴ − 8)²/2 from 2⁵⁴: scipy 1.18.1's L-BFGS-B ends at 2⁵⁴ + 4 with the value 2⁵⁰ + 8.
+const FAR_CENTRE_OFFSET = 8;
+const FAR_FLOOR = 2 ** 50;
+const SCIPY_FAR_STEP = 4;
 // The gradient at 0 is 2⁵²⁰, whose square, and its product with d = 2⁵²⁰, overflow.
 const STEEP_WEIGHT = 2 ** 519;
 // Steep enough that every step from 1 down to 2⁻¹⁹ projects onto the opposite bound, as far from 0 as the start.
@@ -147,6 +151,16 @@ describe("projected BFGS's whole step and its start", () => {
     };
     const answer = projectedBfgs(cubic, [FAR_START], { lower: [-1], upper: [FAR_START] });
     assert.deepEqual(answer.x, [-1]);
+  });
+
+  it("hands dcsrch a first trial that rounds back to the start, and stops where scipy's L-BFGS-B stops", () => {
+    // From 2⁵⁴, d = 8 and the first step 1/8 adds 1, which rounds away; dcsrch extrapolates to 5, which rounds to 4.
+    const shallow = (x: number[]): ValueAndGradient => {
+      const offset = (x[0] ?? 0) - (FAR_START + FAR_CENTRE_OFFSET);
+      return { value: FAR_FLOOR + offset ** 2 / 2, gradient: [offset] };
+    };
+    const answer = projectedBfgs(shallow, [FAR_START], { lower: [-Infinity], upper: [Infinity] });
+    assert.deepEqual(answer, { x: [FAR_START + SCIPY_FAR_STEP], value: FAR_FLOOR + (SCIPY_FAR_STEP - FAR_CENTRE_OFFSET) ** 2 / 2, settled: true });
   });
 
   it("clamps the start into the box, and counts a slope pushing out of a bound it sits at as no slope", () => {
