@@ -638,7 +638,7 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
 
 ## Time-frequency analysis
 
-`SPECTROGRAM(x, [fs], [nperseg], [noverlap], [window], [detrend], [scaling])`, `DWT(x, wavelet)`, `IDWT(cA, cD, wavelet)`, `WAVEDEC(x, wavelet, [level])` and `WAVEREC(coeffs, wavelet)` are not Excel functions. They compute what `scipy.signal.spectrogram` (mode `"psd"`) and PyWavelets' `dwt`, `idwt`, `wavedec` and `waverec` (mode `"symmetric"`) compute. Series are read as the time series functions read them. `=SPECTROGRAM(B2:B8193, 1000, 256)`, `=WAVEDEC(B2:B1025, "db4", 3)`, `=WAVEREC(D2:G520, "db4")`.
+`SPECTROGRAM(x, [fs], [nperseg], [noverlap], [window], [detrend], [scaling], [mode])`, `DWT(x, wavelet)`, `IDWT(cA, cD, wavelet)`, `WAVEDEC(x, wavelet, [level])` and `WAVEREC(coeffs, wavelet)` are not Excel functions. They compute what `scipy.signal.spectrogram` and PyWavelets' `dwt`, `idwt`, `wavedec` and `waverec` (mode `"symmetric"`) compute. Series are read as the time series functions read them. `=SPECTROGRAM(B2:B8193, 1000, 256)`, `=WAVEDEC(B2:B1025, "db4", 3)`, `=WAVEREC(D2:G520, "db4")`.
 
 - `SPECTROGRAM` cuts, detrends, windows and scales its segments as WELCH does, with two different defaults:
   - the window is scipy's periodic Tukey window with α 0.25;
@@ -648,9 +648,18 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
   - the corner cell is blank;
   - the first row holds each segment's centre time, (start + nperseg/2)/fs;
   - the first column holds the frequencies k·fs/nperseg for k from 0 to ⌊nperseg/2⌋ (the Nyquist frequency when nperseg is even);
-  - the body holds the power of each bin (row) in each segment (column).
+  - the body holds each bin's (row) value in each segment (column), as mode says.
 
   Its other arguments are read and refused as WELCH reads and refuses them.
+
+- mode is one of:
+  - `"psd"` (the default): the power of each bin;
+  - `"complex"`: the segment's transform as complex text, scaled by the square root of the psd's scale and not doubled;
+  - `"magnitude"`: that complex value's modulus;
+  - `"angle"`: its angle, from −π to π;
+  - `"phase"`: the angle unwrapped down each segment's frequencies, as `numpy.unwrap`.
+
+  Unlike FFT, these modes keep a part of the transform too small to tell from its rounding, as scipy does, since the angle depends on it. The 0 Hz and Nyquist bins have no imaginary part, as numpy's `rfft` gives none. Where a bin lies on the negative real axis, its angle is π or −π by the sign of an imaginary part that is 0 or rounding. That sign comes from how the transform is computed, so the angle there, and "phase" after it, can differ from scipy's by a whole turn. More generally, where a part of a bin is no larger than the rounding of the sums (residue, or a value near the smallest double), that part is decided by rounding, and so is the angle it moves: the angle can differ from scipy's, and "phase" after it by a whole turn where that moves a jump across π. So is a part of a bin near the smallest double: it is the exact transform rounded once, which can differ from scipy's by one smallest double (`[0, m, 0, m, 0, 0, 0, 0]` with m the smallest double gives −m·i at bin 1, the exact −√2·m·i rounded, where scipy gives −2m·i), and every mode scales that difference. Two more answers are decided by a single rounding: where the angle of the next bin jumps by exactly π, or so nearly π that the rounding of the sums decides which side of π the jump falls, "phase" can unwrap it either way and differ from scipy's by a whole turn; and a bin within about one unit in the last place of the largest number can overflow to `#NUM!` where scipy's differently rounded sums stay finite. Wherever scipy gives a finite answer, these modes give the same to rounding, except for those angles, those parts and bins, and the complex text, which is written as COMPLEX writes it. Where scipy's sums overflow to NaN or infinity, the answer is either `#NUM!` or the exact transform's value: a bin whose sums overflow is worked again with the series divided by a power of two, and the answer is `#NUM!` if that bin is past the largest number there too. Scaling by the square root of the scale can overflow a part too. scipy then answers a value with an infinite or NaN part, and its angle is NaN or the angle of that infinity (such as −π/2), decided by where its sums overflow. "angle" and "phase" instead take the angle of the bin before scaling, the exact one, which a positive scale leaves the same. Any other mode is `#VALUE!`.
 
 - A wavelet is one of these names, in any case:
   - `"haar"`;
