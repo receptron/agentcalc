@@ -252,6 +252,8 @@ const HALF = 0.5;
 // relative rise in the likelihood a settled search may leave.
 const LOG_STEPS = [0.01, 0.003, 0.001];
 const RISE_TOLERANCE = 1e-7;
+// The fit reports the likelihood of the very settings it prints, so only the last bits may differ.
+const REPORTED_TOLERANCE = 1e-12;
 // scikit-learn's bounds as the search reaches them, through its log/exp round trip.
 const LOWER_BOUND = Math.exp(Math.log(1e-5));
 const UPPER_BOUND = Math.exp(Math.log(1e5));
@@ -320,12 +322,21 @@ const NEAR_LOWER_AMPLITUDE = 1.005e-5;
 // Noise and amplitude summing to 1.002, a fifth of a percent past the variance that maximises the likelihood.
 const NEAR_PEAK_SHARE = 0.501;
 
+/** The likelihood recomputed at the fitted hyperparameters, checked to be the one the fit reports. */
+function recomputedLikelihood(kind: string, sheet: Cells, fitted: Fitted): number {
+  const recomputed = likelihoodAt(kind, sheet.length, sheet, numericSettings(fitted, kind));
+  const gap = Math.abs(recomputed - fitted.likelihood);
+  assert.ok(gap <= REPORTED_TOLERANCE * Math.abs(recomputed), `seed ${baseSeed} ${kind}: reported ${fitted.likelihood}, recomputed ${recomputed}`);
+  return recomputed;
+}
+
 describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed})`, () => {
   it("fits to a maximum: no small move of a hyperparameter within the bounds raises the likelihood", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const sheet = drawnSheet(random);
       const kind = pick(random, KINDS);
       const fitted = fittedAt(kind, sheet.length, sheet);
+      recomputedLikelihood(kind, sheet, fitted);
       assert.equal(risingMove(kind, sheet, numericSettings(fitted, kind)), null, `seed ${baseSeed} ${kind}`);
     });
   });
@@ -351,13 +362,30 @@ describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed
     assert.equal(risingMove('"rbf"', sheet, settings), "noise -0.003");
   });
 
+  it("would catch a fit that reports a likelihood its hyperparameters do not have", () => {
+    // All but diagonal with variance 1, so no single move rises, but its likelihood is below the start's.
+    const sheet: Cells = [
+      [0, -1],
+      [0.01, -1],
+      [9, 1],
+      [9.01, 1],
+    ];
+    const start = likelihoodAt('"rbf"', sheet.length, sheet, new Map(ORDER.map((name) => [name, 1])));
+    const values = new Map<CellValue, CellValue>([
+      ["noise", HALF],
+      ["length_scale", LOWER_BOUND],
+      ["amplitude", HALF],
+    ]);
+    assert.throws(() => recomputedLikelihood('"rbf"', sheet, { values, likelihood: start }), /reported/);
+  });
+
   it("never ends below the likelihood at scikit-learn's start", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const sheet = drawnSheet(random);
       const kind = pick(random, KINDS);
       const start = new Map(freeNames(kind).map((name) => [name, 1]));
       const fitted = fittedAt(kind, sheet.length, sheet);
-      assert.ok(fitted.likelihood >= likelihoodAt(kind, sheet.length, sheet, start), `seed ${baseSeed} ${kind}`);
+      assert.ok(recomputedLikelihood(kind, sheet, fitted) >= likelihoodAt(kind, sheet.length, sheet, start), `seed ${baseSeed} ${kind}`);
     });
   });
 });
