@@ -25,7 +25,8 @@ Reproduced on main: `=AVERAGE.WEIGHTED(SEQUENCE(NA()),B1:B2)` and `=META.ANALYSI
   - the values and the weights are read through `failureAsValue`, so a calculation that throws (`UNIQUE(1/0)`) is
     an error value in its place: an error cell already in the values answers before a weights failure, and an
     earlier pair's error before a later pair's;
-  - AVERAGE.WEIGHTED checks every pair's arguments for a missing sheet before reading any.
+  - AVERAGE.WEIGHTED, PERCENTILE.WEIGHTED and STDEV.WEIGHTED check every argument (every pair, and k or
+    ddof) for a missing sheet before reading any.
 
 So the first error is the answer, as it already is for CORREL, COVARIANCE.S and FORECAST.LINEAR. A value written
 directly that fails (`NA()`) beside a missing sheet now answers `#REF!` too, where it answered its own error.
