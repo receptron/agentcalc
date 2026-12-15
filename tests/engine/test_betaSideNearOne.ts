@@ -87,7 +87,7 @@ describe("the incomplete beta where x rounds to 1", () => {
   });
 
   it("agrees with the Poisson limit for a larger second shape, within the front's own rounding", () => {
-    // P(Poisson(568) <= 568) by mpmath at 50 digits. The front's exponent keeps a few ulps of b |ln(1 − x)|.
+    // P(Poisson(n p) <= k) by mpmath at 50 digits. The front's exponent keeps a few ulps of b |ln(1 − x)|.
     const [k, n, p] = [568, 1e280, 5.872e-278];
     const tolerance = (k + 1) * Math.abs(Math.log(p)) * Number.EPSILON;
     closeTo(Number(formulaValue(`=BINOM.DIST(${k},${n},${p},TRUE)`)), 0.22096593760327596, tolerance, "k = 568");
