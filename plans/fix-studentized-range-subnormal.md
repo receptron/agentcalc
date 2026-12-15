@@ -28,8 +28,8 @@ this, a tail far below the subnormals took the slow second pass only to answer 0
   formulas. It fails on `main`.
 - Differential run of the old and new code over generated groups, ranges and degrees of freedom: every tail at
   or above the smallest normal double is bit-identical; only subnormal results change.
-- The quantile's search starts its bracket at q = k; where that tail was subnormal it used to be 0 (a gap of −∞) and
-  is now the right value, so the search can take a different path to an answer within the same convergence width.
+- The quantile's search starts its bracket at q = k; where that tail is subnormal the old endpoint could be 0 (a gap of
+  −∞) or an inaccurate positive subnormal, and it is now the right value, so the search can take a different path to an answer within the same convergence width.
   Measured at TUKEY.HSD's α over a grid of group counts and degrees of freedom, only a case with many of both moved,
   by one unit in the last place.
 - `tests/engine/test_studentizedRangeBounds.ts`: the bounds lie above the integrated tail over generated inputs and

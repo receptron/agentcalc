@@ -12,7 +12,7 @@ const ROOM = 1;
 
 const logPairs = (k: number): number => Math.log((k * (k - 1)) / 2);
 
-/** ln of an upper bound on P(range of k standard normals > w); −∞ where w² passes the largest number. */
+/** ln of an upper bound on P(range of k standard normals > w), for w ≥ 0 (a negative w would square to a false bound); −∞ where w² passes the largest number. */
 export const logRangeTailBound = (w: number, k: number): number => logPairs(k) - (w * w) / 4;
 
 /** ln(1 + u²), finite for every finite u: past 1 it is 2 ln|u| + ln(1 + 1/u²), whose last term is 0 where u² overflows. */
@@ -21,7 +21,7 @@ export function log1pSquare(u: number): number {
   return size <= 1 ? Math.log1p(size * size) : 2 * Math.log(size) + Math.log1p(1 / (size * size));
 }
 
-/** ln of an upper bound on P(Q > √2·t) for k groups and ν = df degrees of freedom. */
+/** ln of an upper bound on P(Q > √2·t) for k groups and ν = df degrees of freedom, for t ≥ 0 (a negative t would square to a false bound). */
 export const logStudentizedTailBound = (t: number, k: number, df: number): number => logPairs(k) - (df / 2) * log1pSquare(t / Math.sqrt(df));
 
 /** Whether a tail with this log bound is certain to round to 0. */
