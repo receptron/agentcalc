@@ -19,6 +19,7 @@ Writes tests/engine/fixtures/bayes-reference.json, which tests/engine/test_bayes
   to four units in the last place.
 - A/B with B's β = 1, whose CDF is x^m, so P(B > A) = 1 − E[A^m], a finite product: exact, by fractions.
 - A/B with B = Beta(a + 1, b) beside A = Beta(a, b): P(B > A) = 1/2 + B(2a, 2b) / (a·B(a, b)²), by mpmath.
+- A/B with A = Beta(a, 1), whose CDF is x^a: P(B > A) = E[B^a] = B(1 + 2a, n) / B(1 + a, n) for B = Beta(a + 1, n).
 Regenerate with:  uv run tests/tools/generate_bayes_reference.py
 """
 
@@ -243,6 +244,15 @@ def shifted_case(a, b):
     return {"formula": "=BAYES.ABTEST(0, 0, 1, 1, %s, %s)" % (repr(float(a)), repr(float(b))), "expected": [value]}
 
 
+def moment_case(a, n):
+    """A = Beta(a, 1) from the prior alone, B = Beta(a + 1, n) after one success in n trials. A's CDF is x^a, so
+    P(pB > pA) = E[B^a] = B(1 + 2a, n) / B(1 + a, n). A tiny a beside a huge n."""
+    mp.mp.dps = MP_DIGITS
+    a, n = mp.mpf(a), mp.mpf(n)
+    value = float(mp.exp(mp.loggamma(1 + 2 * a) - mp.loggamma(1 + 2 * a + n) - mp.loggamma(1 + a) + mp.loggamma(1 + a + n)))
+    return {"formula": "=BAYES.ABTEST(0, 0, 1, %s, %s, 1)" % (repr(float(n)), repr(float(a))), "expected": [value]}
+
+
 BINOMIALS = [(12, 40), (0, 10), (10, 10), (3, 7, (2, 8), 0.9), (480, 1000, (0.5, 0.5)), (7, 9, (1, 1), 0.5), (25000, 100000, (3.5, 1.25), 0.99)]
 POISSONS = [(37, 12), (0, 3), (4, 0.5, (2, 1), 0.9), (12000, 300, (0.5, 0.1)), (1, 2, (1, 1), 0.99)]
 NORMAL_RNG = np.random.default_rng(91)
@@ -277,6 +287,7 @@ NEAR_ONE_ULPS = 4
 # Both arms' α is the prior's a, here 1E9: A's density is a sharp peak, integrated over x.
 CLOSED_FORM_ABTESTS = [(10**9, 3, 10**9)]
 SHIFTED_ABTESTS = [(2**-10, 1e15)]
+MOMENT_ABTESTS = [(2**-16, 1e15)]
 
 NEAR_ONE_ABTESTS = [
     (0, 2, 2, 2, (100.5, 1e-9)),
@@ -293,6 +304,7 @@ def main():
     cases += [mp_near_one_case(*c) for c in NEAR_ONE_ABTESTS]
     cases += [closed_form_case(*c) for c in CLOSED_FORM_ABTESTS]
     cases += [shifted_case(*c) for c in SHIFTED_ABTESTS]
+    cases += [moment_case(*c) for c in MOMENT_ABTESTS]
     OUT.write_text(json.dumps({"scipy": "1.18.1", "mpmath": "1.3.0", "cases": cases}, indent=2) + "\n")
     print(f"wrote {len(cases)} cases to {OUT}")
 

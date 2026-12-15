@@ -2,21 +2,26 @@
 
 ## Problem
 
-`quadratureBBeatsA` integrates A's density times P(pB > x). When the answer is near 1, the integrand is near 1
-over most of A's mass and the quadrature's sum of terms near 1 loses the low digits:
+`quadratureBBeatsA` integrates A's density times P(pB > x). When the answer is near 1, the factor P(pB > x) is
+near 1 over most of A's mass, and the quadrature answer was observed to miss in its low digits:
 `=BAYES.ABTEST(0,2,2,2,100.5,1E-9)` and `=BAYES.ABTEST(0,1,1,1,1.5,1E-14)` miss mpmath's values by many units in
 the last place.
 
 ## Fix
 
-Where A's β is below 3, its density gathers toward 1 and `overBeta` integrates over t = logit(x). There the
-upper-tail integral is computed first, and when it is past one half the answer is 1 − ∫ f_A(x) P(pB ≤ x) dx
-instead. On generated shapes in that region the complement measured closer to the answer near 1; this was
-measured, not proved (see Verification). `gathersTowardOne` names the region.
+The rule is a permit, measured rather than proved. Where both A's and B's β are below 3 (`hasSmallBeta`) and the
+upper-tail integral is past 0.99 (`NEAR_ONE`), the answer is 1 − ∫ f_A(x) P(pB ≤ x) dx instead. In the
+old-against-new run against mpmath, no input in that region came out further from the reference.
 
-Elsewhere the complement measured worse in places, so the upper integral stands: over x, where A's density can be
-a sharp peak (`=BAYES.ABTEST(0,2,0,0,1E9,1)`), and over logit(x) where only A's α is small and its β is huge
-(`=BAYES.ABTEST(0,0,1,1,0.0009765625,1E15)`, `=BAYES.ABTEST(0,1E12,0,0,0.5,1E12)`).
+Everywhere else the upper integral stands, because the complement measured worse in places outside the permit:
+
+- over x, where A's density can be a sharp peak (`=BAYES.ABTEST(0,2,0,0,1E9,1)`);
+- where only A's α is small (`=BAYES.ABTEST(0,0,1,1,0.0009765625,1E15)`, `=BAYES.ABTEST(0,1E12,0,0,0.5,1E12)`);
+- where B's β is huge (`=BAYES.ABTEST(0,0,1,1E15,0.0000152587890625,1)`);
+- and between one half and 0.99.
+
+Three review rounds each found a region where the complement regressed, so the rule was inverted. The permit
+rejects some inputs where the complement would have helped, and that is deliberate.
 
 The exact finite sum (`exactBBeatsA`) is out of scope: it adds positive terms and does not take this path.
 
@@ -27,5 +32,6 @@ The exact finite sum (`exactBBeatsA`) is out of scope: it adds positive terms an
 - `=BAYES.ABTEST(0,2,0,0,1E9,1)` against its exact closed form (B's CDF is x^m, so the answer is 1 − E[A^m], a
   finite product) at the suite's quadrature tolerance. It passes on `main` and fails if the complement is used over x.
 - `=BAYES.ABTEST(0,0,1,1,0.0009765625,1E15)` against 1/2 + B(2a, 2b)/(a·B(a, b)²), its value for B = Beta(a + 1, b)
-  beside A = Beta(a, b). It passes on `main` and fails if the complement is used wherever the route is logit.
+  beside A = Beta(a, b), and `=BAYES.ABTEST(0,0,1,1E15,2^-16,1)` against E[B^a] = B(1 + 2a, n)/B(1 + a, n). Both
+  pass on `main` and fail on the heads that took the complement there.
 - Old and new answers were compared on generated shapes against an mpmath reference for inputs where they differ.
