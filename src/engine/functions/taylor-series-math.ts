@@ -81,31 +81,50 @@ interface Weight {
   readonly uncertainty: ScaledNumber;
 }
 
-/** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. Where no step of
- *  that leaves the number range it is the answer, bit for bit; otherwise the scaled route answers where it can
- *  vouch for every coefficient, and the plain recurrence's answer stands where it cannot. */
+/** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. Where every step
+ *  of that keeps its precision it is the answer, bit for bit; where one overflows, or loses more than its sum's
+ *  rounding to products rounded below the normal numbers, the scaled route answers where it can vouch for every
+ *  coefficient, and the plain recurrence's answer stands where it cannot. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
   const plain = plainPower(a, r, p0);
-  if (!plain.overflowed) return plain.series;
+  if (plain.precise) return plain.series;
   return scaledPower(a, r, p0) ?? plain.series;
 }
 
-/** The plain recurrence, and whether any step of it left the number range. */
-function plainPower(a: Series, r: number, p0: number): { series: Series; overflowed: boolean } {
+/** The plain recurrence, and whether every step of it stayed in range and lost no more than its sum's rounding
+ *  below the normal numbers. */
+function plainPower(a: Series, r: number, p0: number): { series: Series; precise: boolean } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
-  const overflowed = indices(a.length - 1).some((i) => {
+  const precise = indices(a.length - 1).every((i) => {
     const k = i + 1;
-    return !Number.isFinite(plainSum(a, steps, k, r)) || !Number.isFinite(k * at(a, 0));
+    const total = plainSum(a, steps, k, r);
+    const inRange = Number.isFinite(total) && Number.isFinite(k * at(a, 0));
+    return inRange && underflowLoss(a, steps, k, r) <= ROUNDING * Math.abs(total);
   });
-  return { series: steps, overflowed };
+  return { series: steps, precise };
 }
+
+/** A bound on what the plain step for p_k lost to products of nonzero factors rounded below the normal numbers:
+ *  each is off by at most the smallest subnormal, and a weighted term w·a_j off by that is then multiplied by
+ *  p_{k−j}. */
+function underflowLoss(a: Series, p: readonly number[], k: number, r: number): number {
+  return sum(1, k, (j) => {
+    const [weight, term, earlier] = [(r + 1) * j - k, at(a, j), at(p, k - j)];
+    const weighted = weight * term;
+    const first = lostBelowNormal([weight, term], weighted) ? Number.MIN_VALUE * Math.abs(earlier) : 0;
+    return first + (lostBelowNormal([weighted, earlier], weighted * earlier) ? Number.MIN_VALUE : 0);
+  });
+}
+
+const lostBelowNormal = (operands: readonly number[], result: number): boolean => !operands.includes(0) && Math.abs(result) < SMALLEST_NORMAL;
 
 const plainSum = (a: Series, p: readonly number[], k: number, r: number): number => sum(1, k, (j) => ((r + 1) * j - k) * at(a, j) * at(p, k - j));
 const plainStep = (a: Series, p: readonly number[], k: number, r: number): number => plainSum(a, p, k, r) / (k * at(a, 0));
 
-/** The series with every step that overflows taken in scaled arithmetic, or null where that route is not sound: a
+/** The series with every step from the first that overflows or rounds a product below the normal numbers taken in
+ *  scaled arithmetic, or null where that route is not sound: a
  *  start whose power is not a normal number, a term that is not finite, or a coefficient it cannot bound. */
 function scaledPower(a: Series, r: number, p0: number): Series | null {
   if (Math.abs(p0) < SMALLEST_NORMAL || !a.every(Number.isFinite)) return null;
@@ -121,20 +140,20 @@ function scaledPower(a: Series, r: number, p0: number): Series | null {
 }
 
 /** The coefficients as doubles, or null where a nonzero one is not a normal number: rounded a second time below
- *  them it would keep few digits or none (#167), and past them it is not an answer. */
+ *  them it would keep few digits or none, and past them it is not an answer. */
 function vouchedAnswers(terms: readonly PowerTerm[]): Series | null {
   const answers = terms.map((term) => plainValue(term.value));
   return terms.every((term, k) => term.value.mantissa === 0 || isNormal(answers[k] ?? 0)) ? answers : null;
 }
 
-/** p_k by the plain formula while every step so far stayed in range, so it keeps its rounding; by the scaled one
- *  after, or null where the scaled one's error bound is not below the limit. */
+/** p_k by the plain formula while every step so far stayed in range and kept its precision, so it keeps its
+ *  rounding; by the scaled one after, or null where the scaled one's error bound is not below the limit. */
 function powerCoefficient(a: Series, built: readonly PowerTerm[], k: number, r: number): PowerTerm | null {
   const values = built.map((term) => plainValue(term.value));
   const plain = plainSum(a, values, k, r);
   const denominator = k * at(a, 0);
-  if (built.every((term) => term.plain) && Number.isFinite(plain) && Number.isFinite(denominator)) {
-    if (!plainStepKeepsPrecision(a, values, k, r)) return null;
+  const inRange = Number.isFinite(plain) && Number.isFinite(denominator);
+  if (built.every((term) => term.plain) && inRange && plainStepKeepsPrecision(a, values, k, r)) {
     const term = bounded(a, built, k, finiteScaledOf(plain / denominator), (j) => plainWeight(r, j, k), (3 + k) * ROUNDING);
     return { ...term, plain: true };
   }
