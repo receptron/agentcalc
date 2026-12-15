@@ -45,4 +45,36 @@ The issue is four functions with no shared rule. Taken as the recommended option
 
 ## PR 2: POLYFEATURES, SPLINEFEATURES, KFOLD
 
-To be planned in this file when PR 1 is merged.
+### Design
+
+- `polynomial-features-math.ts`: the columns in `PolynomialFeatures._combinations` order, named as
+  `get_feature_names_out` names them, and each row's products built the way the dense `transform` builds them:
+  each degree's block is the previous degree's terms times one feature, including the interaction-only `break`.
+- `numpy-linspace-math.ts`: numpy 2.5.5's `linspace` over vectors. It decides `y * step` or `y / div * delta`
+  for all columns at once, so a constant column changes how its neighbours' knots are spaced.
+- `spline-features-math.ts`: `SplineTransformer`'s uniform knots, extended by `degree` either side. scipy
+  1.18.1's `_find_interval` and `_deBoor_D` are ported step for step, and each column is summed against the
+  identity coefficients as `_evaluate_spline` sums it. extrapolation="constant" leaves zeros outside the
+  fitted range; that happens only when overflow turns the knots to NaN.
+- `kfold-math.ts`: `KFold`'s fold sizes. The shuffle is the engine's existing `permutation` over
+  `mersenneTwister(seed)`, i.e. `RandomState(seed).shuffle`.
+
+### Decisions (recommended options, recorded)
+
+- KFOLD numbers folds 1 to k (accepted by the coordinator). The seed is read as SAMPLE reads one: truncated,
+  from 0 to 2^32 − 1. When it is left out, the rows are not shuffled (`shuffle=False`).
+- A count that is not a whole number (degree, n_knots, n, k) is `#NUM!`, where scikit-learn raises.
+- POLYFEATURES answers a header row (`1`, `x0`, `x0^2`, `x0 x1`), as the issue asks. With interaction_only,
+  a degree above the column count is cut to it, since those degrees add no column.
+- SPLINEFEATURES takes a table, as scikit-learn does, with each column's block side by side and no header.
+  n_knots and degree are required, as the issue's signature has them.
+- Rows are read as PCA reads them. A non-finite product is `#NUM!`.
+
+### Tests
+
+`tests/tools/generate_features_reference.py` writes the fixtures, and `tests/engine/test_features.ts` checks:
+- every fixture, exactly, through the rule and through a sheet;
+- linspace vectors directly;
+- the argument errors in their documented order, and the reading of each argument;
+- seeded properties (`FEATURES_SEED`): each polynomial column equals the product its name gives; each varying
+  column's splines are non-negative and sum to 1; fold sizes match the n // k rule.
