@@ -57,7 +57,7 @@ export function normalQuantile(p: number): number {
   // 1 − p is exact for p ≥ 1/2, so the upper half is the mirror of the lower one.
   if (p > 0.5) return negate(normalQuantile(1 - p));
   if (isCentralProbability(p)) return centralNormalQuantile(p);
-  // Φ rounds to a subnormal's few bits, so Newton on Φ cannot refine there; log Φ keeps its digits.
+  // A deep subnormal Φ keeps too few bits for Halley steps on Φ to refine the start; log Φ keeps its digits.
   if (p > 0 && p < SMALLEST_NORMAL) return normalQuantileOfLog(Math.log(p));
   const state = { z: acklamLowerQuantile(p) };
   for (let step = 0; step < 3; step += 1) {

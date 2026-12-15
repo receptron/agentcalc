@@ -70,7 +70,7 @@ const reference = parsed;
 // Tighter than the distributions need: the tails multiply exp(ln B) by small numbers, so the
 // log functions are held to what double precision can give.
 const LOG_TOLERANCE = 1e-13;
-// Φ holds a few bits below the normal doubles; the quantile is taken from log Φ there.
+// Below the normal doubles the quantile is taken from log Φ; the relative check allows about two steps there.
 const SUBNORMAL_QUANTILE_ULPS = 4;
 
 const assertLogClose = (actual: number, expected: number, label: string): void => {
