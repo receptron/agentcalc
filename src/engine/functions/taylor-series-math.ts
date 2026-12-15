@@ -6,6 +6,8 @@
  * power of 0), which the caller answers as #NUM!. Pure.
  */
 
+import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
+import { plainValue, type ScaledNumber } from "./scaledNumber";
 import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
 
 export type Series = readonly number[];
@@ -58,23 +60,62 @@ export function lnSeries(a: Series): Series | null {
   return recurrence(a.length, (l, k) => (k === 0 ? Math.log(a0) : (at(a, k) - sum(1, k - 1, (j) => j * at(l, j) * at(a, k - j)) / k) / a0));
 }
 
+// Below this a^r's start is subnormal or 0 and has lost digits the later coefficients need.
+const SMALLEST_NORMAL = 2.2250738585072014e-308;
+
+/** A coefficient of a^r: its plain value, the same value scaled apart from its exponent, and whether the plain value
+ *  is the coefficient itself (false once a step of the plain recurrence has left the number range). */
+interface PowerTerm {
+  readonly value: number;
+  readonly scaled: ScaledNumber;
+  readonly exact: boolean;
+}
+
+const plainTerm = (value: number): PowerTerm => ({ value, scaled: scaledOf(value), exact: true });
+const scaledTerm = (scaled: ScaledNumber): PowerTerm => ({ value: plainValue(scaled), scaled, exact: false });
+
 /** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const a0 = at(a, 0);
   const p0 = a0 ** r;
   if (!Number.isFinite(p0)) return null;
-  return recurrence(a.length, (p, k) => (k === 0 ? p0 : powerCoefficient(a, p, k, r)));
+  const first = Math.abs(p0) < SMALLEST_NORMAL ? scaledTerm(scaledPower(a0, r)) : plainTerm(p0);
+  const terms = indices(a.length - 1).reduce<PowerTerm[]>((built, i) => [...built, powerCoefficient(a, built, i + 1, r)], [first]);
+  return terms.map((term) => term.value);
 }
 
-/** p_k of a^r. For a start near the largest number a_j p_{k−j} or k a_0 can overflow where p_k does not; only
- *  there is each term divided by a_0 before it is summed, so every other coefficient keeps its rounding. */
-function powerCoefficient(a: Series, p: readonly number[], k: number, r: number): number {
-  const a0 = at(a, 0);
-  const weight = (j: number): number => (r + 1) * j - k;
-  const plain = sum(1, k, (j) => weight(j) * at(a, j) * at(p, k - j));
-  const denominator = k * a0;
-  if (Number.isFinite(plain) && Number.isFinite(denominator)) return plain / denominator;
-  return sum(1, k, (j) => weight(j) * (at(a, j) / a0) * at(p, k - j)) / k;
+/** a_0^r scaled, for a start whose power leaves the normal numbers: a_0 = m·2^e, so a_0^r = m^r · 2^(e·r). r is split so that
+ *  e·r's leading part is exact (e has at most 11 bits, a single-precision r_high 24), and its fraction is not lost. */
+function scaledPower(a0: number, r: number): ScaledNumber {
+  const { mantissa, exponent } = scaledOf(a0);
+  const single = Math.fround(r);
+  const high = Number.isFinite(single) ? single : r;
+  const whole = Math.floor(exponent * high);
+  const fraction = exponent * high - whole + exponent * (r - high);
+  return scaledOf(mantissa ** r * 2 ** fraction, whole);
+}
+
+/** p_k by the plain formula, so it keeps its rounding, unless that formula leaves the number range (a start near the
+ *  largest number overflows k·a_0 or a_j·p_{k−j}) or an earlier coefficient already did. */
+function powerCoefficient(a: Series, built: readonly PowerTerm[], k: number, r: number): PowerTerm {
+  if (built.every((term) => term.exact)) {
+    const plain = sum(1, k, (j) => ((r + 1) * j - k) * at(a, j) * (built[k - j]?.value ?? 0));
+    const denominator = k * at(a, 0);
+    if (Number.isFinite(plain) && Number.isFinite(denominator)) return plainTerm(plain / denominator);
+  }
+  return scaledTerm(scaledPowerCoefficient(a, built, k, r));
+}
+
+/** Σ_{j=1}^{k} ((r+1) j − k)/k · (a_j/a_0) · p_{k−j}, every factor scaled apart and the sum rounded once. */
+function scaledPowerCoefficient(a: Series, built: readonly PowerTerm[], k: number, r: number): ScaledNumber {
+  const start = scaledOf(at(a, 0));
+  const pieces = indices(k).flatMap((i) => {
+    const j = i + 1;
+    const term = scaledOf(at(a, j));
+    const factor = scaledOf((((r + 1) * j - k) / k) * (term.mantissa / start.mantissa), term.exponent - start.exponent);
+    return productPieces(factor, built[k - j]?.scaled ?? scaledOf(0));
+  });
+  return scaledSum(pieces);
 }
 
 /** a^n for a whole n ≥ 0 by repeated squaring, which needs no a_0 ≠ 0. */

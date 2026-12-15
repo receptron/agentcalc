@@ -1,7 +1,8 @@
 /**
  * A power of a series whose start is near the largest double: a_j·p_{k−j} and k·a_0 overflow there while the
- * coefficient p_k does not, which once made TAYLOR answer 0 or #NUM!. Checked against the closed form of
- * (A + B·x)^r. Rerun with TAYLOR_POWER_SEED=<seed>.
+ * coefficient p_k does not, which once made TAYLOR answer 0 or #NUM!; so does a start whose power leaves the normal
+ * numbers. Checked against the closed form of (A + B·x)^r and against mpmath's values (100 digits) for single
+ * coefficients. Rerun with TAYLOR_POWER_SEED=<seed>.
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -52,6 +53,29 @@ describe(`powers of a series starting near the largest double (seed ${SEED})`, (
   it("answers TAYLOR's coefficients where they once came back 0 or #NUM!", () => {
     const acosh = spilledColumnBeside("=TAYLOR(LAMBDA(x, ACOSH(1E154+1E153*x)), 0, 3)", [[0]]);
     assert.ok(Math.abs(Number(acosh[3]) - 1 / 3000) <= RELATIVE_TOLERANCE / 3000, `${JSON.stringify(acosh)}`);
-    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x, SQRT(1E308+1E307*x)), 0, 3)", [[0]]), [1e154, 5e152, -1.2499999999999999e151, 6.25e149]);
+    const root = spilledColumnBeside("=TAYLOR(LAMBDA(x, SQRT(1E308+1E307*x)), 0, 3)", [[0]]);
+    [1e154, 5e152, -1.25e151, 6.25e149].forEach((value, k) =>
+      assert.ok(Math.abs(Number(root[k]) - value) <= RELATIVE_TOLERANCE * Math.abs(value), `${JSON.stringify(root)}`),
+    );
+  });
+
+  it("keeps a coefficient that is a normal number where only k·a_0, a product or the start's power leaves the range", () => {
+    const cases: [readonly number[], number, number, number][] = [
+      [[1e308, 0, 3e-16], 0.5, 2, 1.5e-170],
+      [[1e308, 0, 1e-16], 0.5, 2, 5e-171],
+      [[1e290, 1.7e308], -1.12, 1, -3.017636638445745e-307],
+      [[1e308, 0, 1e308], 0.9999, 2, 9.314436115620576e307],
+    ];
+    cases.forEach(([series, r, k, expected]) => {
+      const answer = powerSeries(series, r)?.[k];
+      assert.ok(
+        answer !== undefined && Math.abs(answer - expected) <= RELATIVE_TOLERANCE * Math.abs(expected),
+        `(${series.join(", ")})^${r}: p_${k} = ${answer}`,
+      );
+    });
+  });
+
+  it("keeps the plain recurrence's rounding at an ordinary start", () => {
+    assert.equal(powerSeries([3, 3], 0.5)?.[1], 0.8660254037844387);
   });
 });
