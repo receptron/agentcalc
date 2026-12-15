@@ -2,7 +2,9 @@
  * A local minimum, within a box, of a function whose gradient is known: BFGS on the inverse Hessian, the coordinates
  * held at a bound dropped from each step, and L-BFGS-B's line search (dcsrch) towards the step projected into the box.
  * It stops where scipy's L-BFGS-B (as scipy.optimize.minimize calls it by default) stops: the projected gradient
- * within gtol, or a step that lowers the value by no more than ftol relative to it. Pure.
+ * within gtol, or a step that lowers the value by no more than ftol relative to it. A gradient so large that its
+ * slope along the shifted step is no double (within a factor of 2 or so of the largest) overflows L-BFGS-B's own
+ * arithmetic as well; the search then ends where it is, unsettled, rather than claim a minimum. Pure.
  */
 
 import { dot } from "./linear-algebra-math";

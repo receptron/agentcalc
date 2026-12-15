@@ -3,7 +3,9 @@
  * whole step of 1 lands on the bounds it reaches and every shorter step stays inside. Pure.
  */
 
-import { dot, euclidean } from "./linear-algebra-math";
+import { dot } from "./linear-algebra-math";
+import { scaleExponent } from "./equilibration";
+import { timesPowerOfTwo } from "./scaledNumber";
 import type { Box } from "./nelder-mead-math";
 
 export const clampedIntoBox = (x: readonly number[], box: Box): number[] =>
@@ -25,6 +27,16 @@ const WHOLE_STEP = 1;
 const hasBound = (box: Box, i: number): boolean => Number.isFinite(box.lower[i] ?? Infinity) || Number.isFinite(box.upper[i] ?? Infinity);
 const hasBothBounds = (box: Box, i: number): boolean => Number.isFinite(box.lower[i] ?? Infinity) && Number.isFinite(box.upper[i] ?? Infinity);
 
+/** 1 / |d| as lnsrlb takes it, 1 / √(d·d), where d·d is a positive double; otherwise from d shifted so its largest
+ *  entry is in [1, 2), the shift then undone on the reciprocal, so neither the square nor the length overflows. */
+function reciprocalLength(d: readonly number[]): number {
+  const squared = dot(d, d);
+  if (squared > 0 && Number.isFinite(squared)) return WHOLE_STEP / Math.sqrt(squared);
+  const exponent = scaleExponent(d);
+  const unit = d.map((value) => timesPowerOfTwo(value, -exponent));
+  return timesPowerOfTwo(WHOLE_STEP / Math.sqrt(dot(unit, unit)), -exponent);
+}
+
 /** lnsrlb's first trial step and largest step along d from x: on the first iteration the largest is 1 if any
  *  coordinate is bounded, and the first step 1 / |d| unless every coordinate is bounded on both sides; after it,
  *  a step of 1 and the step to the nearest bound, at least 1 since x + d lies in the box but for rounding. */
@@ -33,7 +45,7 @@ export function lineStepRange(x: readonly number[], d: readonly number[], box: B
   if (!firstIteration) return { first: WHOLE_STEP, largest: Math.max(WHOLE_STEP, largestFeasibleStep(x, d, box, UNBOUNDED_STEP)) };
   const largest = constrained ? WHOLE_STEP : UNBOUNDED_STEP;
   const boxed = d.every((_value, i) => hasBothBounds(box, i));
-  return { first: boxed ? WHOLE_STEP : Math.min(WHOLE_STEP / euclidean(d), largest), largest };
+  return { first: boxed ? WHOLE_STEP : Math.min(reciprocalLength(d), largest), largest };
 }
 
 /** L-BFGS-B 3.0's direction for the step p from x: P(x + p) − x while it still descends, else p cut short at the
