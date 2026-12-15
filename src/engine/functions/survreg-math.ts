@@ -20,7 +20,8 @@ import {
   residualStandardOf,
   standardised,
   standardOf,
-  trendOf,
+  lineOf,
+  type Line,
   type Scale,
   type ScaledFit,
 } from "./survreg-scaling";
@@ -101,20 +102,31 @@ function jacobian(theta: readonly number[]): Matrix {
 const sandwich = (outer: Matrix, inner: Matrix): Matrix =>
   outer.map((left) => outer.map((right) => left.reduce((sum, a, j) => sum + a * (inner[j] ?? []).reduce((part, b, h) => part + b * (right[h] ?? 0), 0), 0)));
 
+/** The line of the log times on the covariates: the events' where they identify it (an early censored subject
+ *  barely moves the fit, so it should not bend the line), else every subject's; #NUM! where the covariates are
+ *  collinear. */
+function logTimeLine(columns: readonly number[][], logs: readonly number[], events: readonly boolean[]): Read<Line> {
+  const observed = lineOf(columns, logs, events);
+  if (!isSpreadsheetErrorValue(observed)) return observed;
+  const all = lineOf(
+    columns,
+    logs,
+    logs.map(() => true),
+  );
+  return isSpreadsheetErrorValue(all) ? NUM_ERROR : all;
+}
+
 /** The subjects on the fitted scale (survreg-scaling.ts), with the scale; #NUM! where the covariates are collinear. */
 function scaledSubjects(subjects: readonly AftSubject[]): Read<{ scaled: ScaledSubject[]; scale: Scale }> {
   const covariates = (subjects[0]?.x ?? []).map((_, j) => standardOf(subjects.map((subject) => subject.x[j] ?? 0)));
   const columns = covariates.map((standard, j) => subjects.map((subject) => standardised(subject.x[j] ?? 0, standard)));
   const { logs, reference } = relativeLogs(subjects.map((subject) => subject.duration));
-  const trend = trendOf(columns, logs);
-  if (isSpreadsheetErrorValue(trend)) return NUM_ERROR;
-  const level = standardOf(logs).centre;
+  const events = subjects.map((subject) => subject.event);
+  const line = logTimeLine(columns, logs, events);
+  if (isSpreadsheetErrorValue(line)) return line;
+  const { slopes: trend, level } = line;
   const residuals = logs.map((y, i) => y - level - trend.reduce((sum, slope, j) => sum + slope * (columns[j]?.[i] ?? 0), 0));
-  const residual = residualStandardOf(
-    residuals,
-    subjects.map((subject) => subject.event),
-    logs,
-  );
+  const residual = residualStandardOf(residuals, events, logs);
   if (isSpreadsheetErrorValue(residual)) return residual;
   const time = { centre: reference + level + residual.centre, spread: residual.spread };
   const scaled = subjects.map((subject, i) => ({

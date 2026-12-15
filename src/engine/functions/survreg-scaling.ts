@@ -61,21 +61,26 @@ export function standardOf(values: readonly number[]): Standard {
   return { centre, spread: spread > 0 ? spread : 1 };
 }
 
-// Residuals below this share of the log times are rounding: the line passes through every duration.
-const RESIDUAL_FLOOR = 1e-12;
+// Residuals within this many units in the last place of the log times are rounding: the line passes through every
+// duration.
+const RESIDUAL_ROUNDING = 64;
 
 /** The standard of the residual log times: the events' where they vary (early censoring, which barely moves the
  *  fit, would otherwise set the scale), else all subjects'; #NUM! where the residuals are rounding, as the
  *  likelihood then grows without bound as σ → 0. */
 export function residualStandardOf(residuals: readonly number[], events: readonly boolean[], logs: readonly number[]): Standard | SpreadsheetError {
-  const floor = RESIDUAL_FLOOR * largestOf(logs);
+  const floor = RESIDUAL_ROUNDING * Number.EPSILON * largestOf(logs);
   const all = momentsOf(residuals);
   if (!(all.spread > floor)) return NUM_ERROR;
   const observed = momentsOf(residuals.filter((_, i) => events[i]));
   return observed.spread > floor ? observed : all;
 }
 
-export const standardised = (value: number, { centre, spread }: Standard): number => (value - centre) / spread;
+/** (x − m)/s; where x − m overflows, each divided first, which keeps what the exact difference cannot. */
+export function standardised(value: number, { centre, spread }: Standard): number {
+  const offset = value - centre;
+  return Number.isFinite(offset) ? offset / spread : value / spread - centre / spread;
+}
 
 // Within this ratio of t₀ the difference t − t₀ is exact (Sterbenz), so log1p keeps what a difference of logs loses.
 const NEAR_RATIO = 2;
@@ -92,16 +97,24 @@ export function relativeLogs(durations: readonly number[]): { logs: number[]; re
   return { logs: durations.map((duration) => logRatio(duration, first)), reference: Math.log(first) };
 }
 
-/** The least-squares slopes of y on the standardised, centred columns; #NUM! where the columns are collinear. */
-export function trendOf(columns: readonly (readonly number[])[], y: readonly number[]): number[] | SpreadsheetError {
-  if (columns.length === 0) return [];
-  const gram = columns.map((left) => columns.map((right) => left.reduce((sum, value, i) => sum + value * (right[i] ?? 0), 0)));
-  const covariance = inverse(gram);
-  if (isSpreadsheetErrorValue(covariance)) return covariance;
-  const moments = columns.map((column) => column.reduce((sum, value, i) => sum + value * (y[i] ?? 0), 0));
-  return covariance.map((row) => row.reduce((sum, value, h) => sum + value * (moments[h] ?? 0), 0));
+/** A least-squares line: its slope per column and its level. */
+export interface Line {
+  slopes: number[];
+  level: number;
 }
 
+/** The least-squares line of y on the columns and a constant, over the rows kept; #NUM! where they are collinear.
+ *  The constant is fitted rather than assumed away, as a centred column need not sum to 0 once rounded. */
+export function lineOf(columns: readonly (readonly number[])[], y: readonly number[], kept: readonly boolean[]): Line | SpreadsheetError {
+  const rows = y.map((_, i) => i).filter((i) => kept[i]);
+  const design = [...columns, y.map(() => 1)].map((column) => rows.map((i) => column[i] ?? 0));
+  const gram = design.map((left) => design.map((right) => left.reduce((sum, value, r) => sum + value * (right[r] ?? 0), 0)));
+  const covariance = inverse(gram);
+  if (isSpreadsheetErrorValue(covariance)) return covariance;
+  const moments = design.map((column) => column.reduce((sum, value, r) => sum + value * (y[rows[r] ?? 0] ?? 0), 0));
+  const coefficients = covariance.map((row) => row.reduce((sum, value, h) => sum + value * (moments[h] ?? 0), 0));
+  return { slopes: coefficients.slice(0, columns.length), level: coefficients[columns.length] ?? 0 };
+}
 /** A column's centre in its spreads, formed as a ratio first so that neither product overflows. */
 const centreOverSpread = ({ centre, spread }: Standard): number => centre / spread;
 

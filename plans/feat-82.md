@@ -29,10 +29,12 @@ on the scale, the shape a constant.
   curvature e^u would otherwise swamp the rest).
 - `survreg-scaling.ts`: the fit runs on covariates centred and scaled (moments formed in ratios, so they neither
   overflow nor underflow; a constant column keeps spread 1) and on log times taken relative to one duration (log1p,
-  so durations far from 1 keep their differences), less their least-squares line on the covariates, scaled by the
+  so durations far from 1 keep their differences), less their least-squares line (with its constant) on the covariates — the events' line where they identify it, else
+  all subjects' — scaled by the
   spread of what is left: the log time is then uncorrelated with the covariates, so a strong effect does not tie
   the scale to the slopes in the information. The scale is the events' residual spread where they vary (early
-  censoring barely moves the fit), and residuals that are only rounding (durations on an exact line) are `#NUM!`.
+  censoring barely moves the fit), and residuals within 64 units in the last place of the log times (durations on an exact line) are `#NUM!`. A
+  covariate whose distance from its centre overflows is standardised by dividing each first.
   Durations within a factor 2 of the first use log1p, others a difference of logs. Offsets and units do not decide
   whether Newton settles. Coefficients
   and errors go back to the data's scale row by row (a huge slope error does not overflow into the others), and

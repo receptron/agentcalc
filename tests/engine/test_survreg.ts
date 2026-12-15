@@ -32,6 +32,8 @@ const AGREEMENT: Record<Distribution, Agreement> = {
 };
 // Rounding in a normal tail, the engine's against erfc's.
 const TAIL_ROUNDING = 1e-12;
+// A spread of 1e-12 is known to a part in 1e4 of itself once the durations round to doubles.
+const RATIO_LOG_SIGMA = 1e-4;
 // Below this a p is subnormal and keeps only an absolute precision.
 const SMALLEST_NORMAL = 2 ** -1022;
 // Rounding in a log-likelihood summed over the subjects.
@@ -359,6 +361,52 @@ describe("rounding, row order and censoring", () => {
     near(numberAt(table, 1, 1), 0, SAME_MAXIMUM, "slope");
     near(numberAt(table, 2, 1), Math.log(1.00001) / 2, SAME_MAXIMUM, "intercept");
     near(numberAt(table, 3, 1), Math.log(Math.log(1.00001) / 2), SAME_MAXIMUM, "log(sigma)");
+  });
+
+  it("fits a tight spread of events beside early censoring in one group only", () => {
+    const table = spilledBeside(`=SURVREG({1;1.000001;1;1.000001;0.1}, {1;1;1;1;0}, {0;0;1;1;0}, "lognormal")`, ALONE);
+    near(numberAt(table, 1, 1), 0, SAME_MAXIMUM, "slope");
+    near(numberAt(table, 3, 1), Math.log(Math.log(1.000001) / 2), SAME_MAXIMUM, "log(sigma)");
+  });
+});
+
+describe("the line taken out of the log times", () => {
+  it("fits a covariate that only censored subjects vary, censored on both sides", () => {
+    DISTRIBUTIONS.forEach((distribution) => {
+      const table = spilledBeside(`=SURVREG({1;2;5;5}, {1;1;0;0}, {0;0;1;-1}, "${distribution}")`, ALONE);
+      near(numberAt(table, 1, 1), 0, SAME_MAXIMUM, `${distribution} slope, by symmetry`);
+    });
+  });
+
+  it("fits residuals far below 1e-12 of the log times", () => {
+    const STEP = 1.000000000001;
+    const data: StoredCellValue[][] = [1, STEP, 4, 4 * STEP].map((duration, r) => [duration, 1, r < 2 ? 0 : 1]);
+    const table = spilledBeside(`=SURVREG(A1:A4, B1:B4, C1:C4, "lognormal")`, data);
+    near(numberAt(table, 1, 1), Math.log(4), SAME_MAXIMUM, "slope");
+    near(numberAt(table, 3, 1), Math.log(Math.log(STEP) / 2), RATIO_LOG_SIGMA, "log(sigma)");
+  });
+
+  it("fits an unbalanced covariate beside an offset its mean cannot carry", () => {
+    const OFFSET = 1e15;
+    const fitted = (offset: number) => {
+      const data: StoredCellValue[][] = [1, 1.000001, 4].map((duration, r) => [duration, 1, offset + (r < 2 ? 0 : 1)]);
+      return spilledBeside(`=SURVREG(A1:A3, B1:B3, C1:C3, "lognormal")`, data);
+    };
+    const [centred, far] = [fitted(0), fitted(OFFSET)];
+    near(numberAt(far, 1, 1), numberAt(centred, 1, 1), SAME_MAXIMUM, "slope");
+    near(numberAt(far, 3, 1), numberAt(centred, 3, 1), SAME_MAXIMUM, "log(sigma)");
+  });
+
+  it("predicts a held-out covariate whose distance from the centre overflows", () => {
+    const data: StoredCellValue[][] = [
+      [1, 1, 1e308],
+      [4, 1, 1e308],
+      [4, 1, 1.5e308],
+      [16, 1, 1.5e308],
+      ["", "", -1e308],
+    ];
+    const medians = spilledColumnBeside(`=SURVREG(A1:A5, B1:B5, C1:C5, "lognormal", "predict")`, data);
+    [2, 2, 8, 8, 2 ** -7].forEach((median, r) => near(Number(medians[r]), median, SAME_MAXIMUM, `median ${r}`));
   });
 
   it("keeps the intercept's error finite beside a covariate near the largest number", () => {
