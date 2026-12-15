@@ -6,7 +6,8 @@
 enough apart, exp(−k) is 0 and the polynomial can overflow: an infinite distance (the squared distance overflows
 first), or for ν 2.5 a finite distance whose k² passes the largest double. Infinity · 0 is NaN, the Cholesky
 refuses the matrix, and GPR answers `#NUM!` held or fitted. scikit-learn's own formula gives the same NaN; the
-limit, which the RBF and ν 0.5 reach exactly, is 0.
+limit is 0, which the RBF and ν 0.5 give exactly for those same points (where the polynomial does not overflow,
+exp(−k) = 0 already gave 0 before this change).
 
 ## Fix
 
