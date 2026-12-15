@@ -117,9 +117,9 @@ function stirlingFrontVanishes(logFront: number, x: number, complement: number, 
   return logRoot - f - remainders + LOG_FRONT_ROUNDING * Math.abs(f) < LOG_SMALLEST;
 }
 
-// Past it, with x above ½, the fraction's even coefficients, of order 1 / a², fall below the smallest double yet still
-// count; there 1 − x is the exact one of the two, which the regrouped levels are formed from.
-const HUGE_FIRST_SHAPE = 1e150;
+// From the square root of the largest double the shape's products overflow and, with x above ½, the even coefficients,
+// of order 1 / a², fall below the smallest double yet still count; below it main's fraction is kept bit for bit.
+const HUGE_FIRST_SHAPE = Math.sqrt(Number.MAX_VALUE);
 
 /** Lentz's evaluation of the incomplete beta continued fraction. */
 function betaContinuedFraction(x: number, complement: number, a: number, b: number): number {

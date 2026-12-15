@@ -33,9 +33,9 @@ const isHugeShapeCase = (value: unknown): value is HugeShapeCase =>
 
 describe("the fraction's coefficients", () => {
   it("are main's products, operation for operation, where neither product overflows", () => {
-    // a = 5, b = 7, x = 0.3, m = 2.
-    assert.equal(evenCoefficient(2, 0.3, 5, 7), (2 * (7 - 2) * 0.3) / ((5 + 3) * (5 + 4)));
-    assert.equal(oddCoefficient(2, 0.3, 5, 7), (-(5 + 2) * (5 + 7 + 2) * 0.3) / ((5 + 4) * (5 + 5)));
+    // Inputs where the product and ratio orders round differently, so only the product order passes.
+    assert.equal(evenCoefficient(2, 0.1, 5, 7), 0.013888888888888888);
+    assert.equal(oddCoefficient(1, 0.1, 2, 7), -0.15);
   });
 
   it("stay finite as ratios where the products overflow", () => {
@@ -89,6 +89,10 @@ describe("the incomplete beta with a huge second shape", () => {
         0,
       ),
     );
+  });
+
+  it("keeps main's answer exactly where its products stay finite, up to the square root of the largest double", () => {
+    assert.equal(formulaValue("=BETA.DIST(2.0861E-150,1,1E150,TRUE)"), 0.8758295424881631);
   });
 
   it("is unchanged below the turning point where the products stay finite", () => {

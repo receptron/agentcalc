@@ -23,7 +23,9 @@
   are formed from 1 − x, regrouped as in the near-one fraction.
 - `betaContinuedFraction` takes that route for a first shape of at least `HUGE_FIRST_SHAPE` with x above ½, where 1 − x
   is the exact one of the two. With x at or below ½ the regrouped first level, (p + q)(1 − x) + 1 − q, cancels when q
-  is huge too, and main's form is kept.
+  is huge too, and main's form is kept. `HUGE_FIRST_SHAPE` is the square root of the largest double, where main's
+  products first overflow; a first version started lower and moved finite answers by an ulp (review round 1,
+  `=BETA.DIST(2.0861E-150,1,1E150,TRUE)`, now pinned exactly).
 
 ## Verification
 
@@ -32,10 +34,12 @@
   shapes up to the largest double, first shapes ½ to 7.5, b x from 2 to 40 on both sides of the turning point.
 - Closed forms I_x(1, b) and I_x(2, b) at generated huge b; the fraction alone against its closed forms at q = 1, 2.
 - The issue's sheet examples; a both-huge case below the turning point that stays +0.
-- Pure-function tests in both directions: main's products where finite, ratios where they overflow, NaN.
+- Pure-function tests in both directions: main's products where finite (at inputs where the two orders round
+  differently), ratios where they overflow, NaN.
 - Differential against main over generated shapes: answers change only where main was non-finite, and every changed
   answer the series can score agrees with it within the front's own rounding.
-- Mutants caught: the route off, the x > ½ condition dropped, either coefficient's fallback removed, the contracted
+- Mutants caught: the route off, the x > ½ condition dropped, the threshold lowered, either coefficient taken by the
+  ratio order where the product is finite, either coefficient's fallback removed, the contracted
   numerators zeroed.
 
 ## Scope
