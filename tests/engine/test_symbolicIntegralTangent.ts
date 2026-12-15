@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isTangentName, tangentAntiderivative, type TangentName } from "../../src/engine/functions/symbolic-integral-tangent.ts";
+import { isTangentName, squareAntiderivative, tangentAntiderivative, type TangentName } from "../../src/engine/functions/symbolic-integral-tangent.ts";
 import { ExactWriter } from "../../src/engine/functions/symbolic-exact-writer.ts";
 import { ExprStore } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
@@ -63,6 +63,35 @@ describe(`tangentAntiderivative (seed ${SEED}; rerun with TANGENT_SEED=${SEED})`
       const text = texts.get(name) ?? "";
       const slope = (valueAt(text, u + STEP) - valueAt(text, u - STEP)) / (2 * STEP);
       assert.ok(Math.abs(slope - expected) < AGREEMENT * Math.max(1, Math.abs(expected)), `seed ${SEED}: ${name} at ${u}: ${slope} vs ${expected}`);
+    });
+  });
+});
+
+// The derivative of each call squareAntiderivative names, as a function of u.
+const DERIVATIVES: Readonly<Record<string, (u: number) => number>> = {
+  TAN: (u) => 1 / Math.cos(u) ** 2,
+  COT: (u) => -1 / Math.sin(u) ** 2,
+};
+const SQUARED: readonly TangentName[] = ["TAN", "SEC", "CSC", "COT"];
+// The two sides are equal in exact arithmetic; in doubles both are near f(u)² and agree to a few ulps of it.
+const SQUARE_AGREEMENT = 1e-12;
+
+describe(`squareAntiderivative (seed ${SEED}; rerun with TANGENT_SEED=${SEED})`, () => {
+  it("takes the squares of TAN, SEC, CSC and COT, in capitals, and nothing else", () => {
+    SQUARED.forEach((name) => assert.ok(squareAntiderivative(name) !== null, name));
+    ["TANH", "SIN", "COS", "tan", "ATAN", "COTH", ""].forEach((name) => assert.equal(squareAntiderivative(name), null, name));
+  });
+
+  it("differentiates back to the square: sign·call′(u) − [u] = f(u)²", () => {
+    forTrials(SEED + 1, TRIALS, (random) => {
+      const name = pick(random, SQUARED);
+      const u = (random() * 2 - 1) * RANGE;
+      const rule = squareAntiderivative(name);
+      assert.ok(rule !== null);
+      const square = FUNCTIONS[name](u) ** 2;
+      const derivative = rule.sign * (DERIVATIVES[rule.call]?.(u) ?? Number.NaN) - (rule.minusU ? 1 : 0);
+      if (!Number.isFinite(square) || square > LARGEST_SLOPE ** 2) return;
+      assert.ok(Math.abs(derivative - square) <= SQUARE_AGREEMENT * Math.max(1, square), `seed ${SEED}: ${name} at ${u}: ${derivative} vs ${square}`);
     });
   });
 });
