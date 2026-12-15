@@ -14,23 +14,29 @@ subnormal. `lowerGammaSeries` has the same shape: a series sum times an exponent
 
 `timesExp(factor, logFront)` in `special-functions.ts`:
 
-- If the plain product is normal, return it unchanged; nothing outside the subnormal range changes.
-- Otherwise form the product 2^SUBNORMAL_SHIFT_BITS higher, where it is normal: e^(logFront + k·ln 2), with
-  ln 2 split into a high part whose multiples are exact and a low part applied as a separate factor. Then
-  scale by 2^−k, which is exact except for the one rounding into the subnormals.
+- If e^logFront is normal, or the factor is 1, the plain product is rounded once already; return it.
+- Otherwise e^logFront has been rounded into the subnormals with few significant bits. Form the product
+  2^SUBNORMAL_SHIFT_BITS higher instead, where it is normal: e^(logFront + k·ln 2), with ln 2 split into a
+  high part whose multiples add to the exponent exactly and a low part applied as a separate factor. Then
+  scale by 2^−k, so the only rounding into the subnormals is the last one.
+
+A product far enough below the smallest subnormal still rounds to 0, as it should. The lift is not taken
+where it is not needed, because its extra roundings in the normal range can cost a unit near the normal
+boundary.
 
 Both `upperGammaFraction` and `lowerGammaSeries` go through it.
 
 ## Verification
 
 - `tests/engine/test_gammaSubnormalTail.ts`, with references from
-  `tests/tools/generate_gamma_subnormal_reference.py` (mpmath): tails drawn log-uniformly over the
-  subnormal range for several shapes, plus the issue's case. The issue's formula is checked exactly.
-  Removing the lift or the low-part correction turns the suite red.
-- Against mpmath over generated subnormal tails (upper and lower), the old and new answers agree in most
-  cases and differ by a unit either way elsewhere; the new code has no larger error than the old one.
-  A version that used `Math.LN2` without the split was measurably worse near the normal boundary, so the
-  split stays.
+  `tests/tools/generate_gamma_subnormal_reference.py` (mpmath, rounded once on the subnormal grid): Q and P
+  for tails drawn log-uniformly over the subnormal range for several shapes, plus the issue's case. A case
+  whose true tail is clear of a halfway point must be the correctly rounded value; the rest are held to a
+  unit and a relative tolerance. The issue's formula is checked exactly.
+- Against mpmath over generated subnormal tails, densest near the normal boundary, old and new agree in
+  most cases. Where they differ the new answer is more often the closer one, and it is never worse by
+  more than a unit. A version using `Math.LN2` without the split, and one that lifted every subnormal
+  product, were measurably worse near the boundary.
 
 ## Out of scope
 

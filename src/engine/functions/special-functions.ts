@@ -209,15 +209,16 @@ function lowerGammaSeries(a: number, x: number): number {
 // ln 2 split as fdlibm splits it: the high part has its low bits clear, so a multiple of it adds to an exponent exactly.
 const LN2_HIGH = 6.9314718036912381649e-1;
 const LN2_LOW = 1.90821492927058770002e-10;
-// A shift by 2^this lifts every subnormal product, and a front far below them, into the normal range.
+// A shift by 2^this lifts every subnormal front, and a product far below them, into the normal range.
 const SUBNORMAL_SHIFT_BITS = 128;
 
-/** factor · e^logFront rounded once. Where the product is subnormal, e^logFront rounded there first and then
- *  scaled would round twice (a tail of half a unit rounding up to the smallest subnormal), so it is formed
- *  2^SUBNORMAL_SHIFT_BITS higher, in the normal range, and only the last scaling down rounds into the subnormals. */
+/** factor · e^logFront rounded once. Where e^logFront is subnormal it has already been rounded with few
+ *  significant bits, and the product would round again (a tail of half a unit rounding up to the smallest
+ *  subnormal); there the product is formed 2^SUBNORMAL_SHIFT_BITS higher, in the normal range, and scaled down.
+ *  Where e^logFront is normal, or the factor is 1, the plain product rounds once already. */
 function timesExp(factor: number, logFront: number): number {
-  const product = factor * Math.exp(logFront);
-  if (Math.abs(product) >= SMALLEST_NORMAL) return product;
+  const front = Math.exp(logFront);
+  if (front >= SMALLEST_NORMAL || factor === 1) return factor * front;
   const lifted = factor * Math.exp(logFront + SUBNORMAL_SHIFT_BITS * LN2_HIGH) * Math.exp(SUBNORMAL_SHIFT_BITS * LN2_LOW);
   return lifted * 2 ** -SUBNORMAL_SHIFT_BITS;
 }
