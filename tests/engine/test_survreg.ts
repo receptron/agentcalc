@@ -168,6 +168,9 @@ const SMALL = {
   covariates: [[1.2], [0.4], [1.9], [0.1], [1.5], [0.7], [0.2], [-0.3], [1.1], [0.5], [2.2], [0.9]],
 };
 
+// A sheet with nothing for a formula that takes all its data inline.
+const ALONE: StoredCellValue[][] = [[""]];
+
 const firstCell = (formula: string, rows: StoredCellValue[][]): string => String(spilledBeside(formula, rows)[0]?.[0] ?? "");
 
 describe("the argument rules", () => {
@@ -246,7 +249,9 @@ describe("the fits with no answer", () => {
       assert.equal(firstCell(`=SURVREG(A1:A3, B1:B3, C1:C3, "lognormal")`, separated), "#NUM!", `covariate ${far}`);
     });
   });
+});
 
+describe("data far from the usual scale", () => {
   it("fits a covariate far from 0 as it fits the same covariate centred", () => {
     const OFFSET = 1e6;
     const data: StoredCellValue[][] = [1, 4, 1, 4].map((duration, r) => [duration, 1, OFFSET + (r < 2 ? -1 : 1)]);
@@ -256,6 +261,43 @@ describe("the fits with no answer", () => {
     near(numberAt(table, 3, 1), Math.log(Math.LN2), SAME_MAXIMUM, "log(sigma)");
     spilledColumnBeside(`=SURVREG(A1:A4, B1:B4, C1:C4, "lognormal", "predict")`, data).forEach((median) => near(Number(median), 2, SAME_MAXIMUM, "median"));
   });
+
+  it("fits durations far from 1 as it fits the same durations rescaled", () => {
+    const BIG = 1e6;
+    const near1 = spilledBeside(`=SURVREG({1;1.00001;1;1.00001}, {1;1;1;1}, {0;0;1;1}, "lognormal")`, ALONE);
+    const far = spilledBeside(`=SURVREG({${BIG};${BIG + 10};${BIG};${BIG + 10}}, {1;1;1;1}, {0;0;1;1}, "lognormal")`, ALONE);
+    near(numberAt(far, 1, 1), 0, SAME_MAXIMUM, "slope");
+    near(numberAt(far, 2, 1), numberAt(near1, 2, 1) + Math.log(BIG), SAME_MAXIMUM, "intercept");
+    near(numberAt(far, 3, 1), numberAt(near1, 3, 1), SAME_MAXIMUM, "log(sigma)");
+    near(numberAt(far, 4, 1), numberAt(near1, 4, 1) - 4 * Math.log(BIG), SAME_MAXIMUM, "log-likelihood");
+  });
+
+  it("settles the Weibull where a few durations stand far out from the rest", () => {
+    const ROWS = 5000;
+    const data: StoredCellValue[][] = Array.from({ length: ROWS }, (_, r) => [r < 2 ? 2 : 1, 1, r % 2]);
+    const table = spilledBeside(`=SURVREG(A1:A${ROWS}, B1:B${ROWS}, C1:C${ROWS})`, data);
+    assert.ok(Math.abs(numberAt(table, 1, 1)) < 1e-3, `slope ${String(table[1]?.[1])}`);
+    assert.equal(typeof table[3]?.[1], "number");
+  });
+
+  it("predicts from a covariate far from 0 without its offset cancelling against the intercept", () => {
+    const OFFSET = 1e15;
+    const data: StoredCellValue[][] = [1, 4, 4, 16].map((duration, r) => [duration, 1, OFFSET + (r < 2 ? 0 : 1)]);
+    const answer = spilledColumnBeside(`=SURVREG(A1:A4, B1:B4, C1:C4, "lognormal", "predict")`, data);
+    [2, 2, 8, 8].forEach((median, r) => near(Number(answer[r]), median, SAME_MAXIMUM, `median ${r}`));
+  });
+
+  it("keeps every standard error finite where only one of them is huge", () => {
+    const TINY = 1e-155;
+    const table = spilledBeside(`=SURVREG({1;4;4;16}, {1;1;1;1}, {0;0;${TINY};${TINY}}, "lognormal")`, ALONE);
+    near(numberAt(table, 1, 2), Math.LN2 / TINY, SAME_MAXIMUM, "slope error");
+    [2, 3].forEach((row) => assert.equal(typeof table[row]?.[2], "number", `row ${row}`));
+    near(numberAt(table, 3, 2), Math.SQRT1_2 / 2, SAME_MAXIMUM, "log(sigma) error");
+  });
+});
+
+describe("sizes, error order and overflow", () => {
+  const { rows, args } = sheetOf(SMALL.durations, SMALL.events, SMALL.covariates);
 
   it("answers #NUM! with fewer subjects than regression coefficients, before building the information", () => {
     assert.equal(formulaValue("=SURVREG(1, 1, SEQUENCE(1, 16384))"), "#NUM!");

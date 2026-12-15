@@ -25,9 +25,12 @@ on the scale, the shape a constant.
 - `survreg-math.ts`: the fit. Newton's method (`newton-math.ts`' damped `maximise`) runs in b = β/σ, c = 1/σ,
   where the log-likelihood is concave for these log-concave laws, so the maximum is unique and reached from
   any start. Coefficients and covariance go back to (β, β₀, shape) by the delta method (exact at a stationary
-  point). AIC = 2k − 2ℓ. Newton runs on the covariates centred and scaled (constant ones left as they are), so
-  neither a covariate's offset nor its units decide whether it settles or the information looks singular; the
-  map back to the original covariates is linear and carried through the covariance.
+  point). AIC = 2k − 2ℓ. Newton starts with no effects and c small enough that no |u| exceeds 1 (the Weibull's
+  curvature e^u would otherwise swamp the rest).
+- `survreg-scaling.ts`: the fit runs on covariates and log times centred and scaled (a constant column keeps spread
+  1), so neither offsets nor units decide whether Newton settles or the information looks singular. Coefficients
+  and errors go back to the data's scale row by row (a huge slope error does not overflow into the others), and
+  medians are evaluated on the fitted scale, where a covariate far from 0 does not cancel against the intercept.
 - `survreg.ts`: the handler; durations, events and covariates read through COXPH's `coxSubjects`.
 
 ## Errors
