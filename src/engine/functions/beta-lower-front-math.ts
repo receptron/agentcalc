@@ -20,6 +20,11 @@ const LN2_LOW = 1.90821492927058770002e-10;
  *  shape of 1 or more never makes a front count as vanished sooner than before. */
 export const lowerFrontLift = (a: number): number => (a < 1 ? -Math.log(a) : 0);
 
+/** An upper bound, in logarithms, on how far the lower answer I = front · fraction / a stands above its front.
+ *  The fraction is a·I/front = a∫₀ˣ t^(a−1)(1−t)^(b−1) dt / (x^a (1−x)^b), at most (1−x)^−max(1, b) since
+ *  (1−t)^(b−1) is at most 1 for b ≥ 1 and at most (1−x)^(b−1) for b < 1. */
+export const lowerAnswerLift = (logComplement: number, a: number, b: number): number => lowerFrontLift(a) - Math.max(1, b) * logComplement;
+
 /** The power of 2 that brings e^logFront up into the normal doubles (0 when it is there already). */
 const scaleBitsOf = (logFront: number): number =>
   logFront >= LOG_SMALLEST_NORMAL ? 0 : Math.min(MAX_SCALE_BITS, Math.ceil((LOG_SMALLEST_NORMAL - logFront) / Math.LN2));

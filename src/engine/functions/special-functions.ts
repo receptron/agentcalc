@@ -6,7 +6,8 @@
  * against values computed at 50 digits.
  */
 
-import { LOG_HALF_SMALLEST, lowerFrontLift, lowerTailFromFront } from "./beta-lower-front-math";
+import { evenTerm, oddTerm } from "./beta-fraction-terms-math";
+import { LOG_HALF_SMALLEST, lowerAnswerLift, lowerFrontLift, lowerTailFromFront } from "./beta-lower-front-math";
 import { exactLambda } from "./exactLambda";
 import { log1pmx } from "./log1pmx";
 import { betaNearMean, isNearBetaMean } from "./largeShapeBeta";
@@ -119,11 +120,11 @@ function betaContinuedFraction(x: number, a: number, b: number): number {
   const state = { c: 1, d: 1 / clamp(1 - ((a + b) * x) / (a + 1)), result: 0 };
   state.result = state.d;
   for (let m = 1; m <= MAX_ITERATIONS; m += 1) {
-    const even = (m * (b - m) * x) / ((a + 2 * m - 1) * (a + 2 * m));
+    const even = evenTerm(m, x, a, b);
     state.d = 1 / clamp(1 + even * state.d);
     state.c = clamp(1 + even / state.c);
     state.result *= state.d * state.c;
-    const odd = (-(a + m) * (a + b + m) * x) / ((a + 2 * m) * (a + 2 * m + 1));
+    const odd = oddTerm(m, x, a, b);
     state.d = 1 / clamp(1 + odd * state.d);
     state.c = clamp(1 + odd / state.c);
     const step = state.d * state.c;
@@ -166,9 +167,14 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   if (nearMean !== null) return nearMean;
   if (bySeries) return 1 - betaPowerSeries(complement, logComplement, logX, b, a);
   const logFront = a * logX + b * logComplement - logBeta(a, b);
-  const lift = belowTurn ? lowerFrontLift(a) : 0;
+  const lift = belowTurn ? lowerAnswerLift(logComplement, a, b) : 0;
   if (frontVanishes(logFront + lift, a * logX, b * logComplement, a, b) || stirlingFrontVanishes(logFront, x, complement, a, b)) return belowTurn ? 0 : 1;
-  if (belowTurn) return lowerTailFromFront(logFront, betaContinuedFraction(x, a, b), a);
+  if (belowTurn) {
+    const lower = lowerTailFromFront(logFront, betaContinuedFraction(x, a, b), a);
+    // The fraction's bound can be vast for shapes near the largest number, whose fraction then overflows; a front
+    // below the doubles even after 1/a then keeps its old answer.
+    return Number.isNaN(lower) && frontVanishes(logFront + lowerFrontLift(a), a * logX, b * logComplement, a, b) ? 0 : lower;
+  }
   return 1 - (Math.exp(logFront) * betaContinuedFraction(complement, b, a)) / b;
 }
 

@@ -9,21 +9,33 @@ rounds to the smallest double.
 
 Measuring the fix against mpmath showed a second loss on the same path: a front formed as a subnormal is rounded to
 the subnormals' coarse grid before the division, and a shape below 1 magnifies that rounding, so subnormal answers
-were off by whole units of the smallest double (several units for small a).
+were off by whole units of the smallest double.
+
+Review then found two more on the same guard. The fraction a·I/front itself can exceed 1 (most at a tiny second
+shape), so a front lifted by it was still discarded. And with b near the largest number the fraction's coefficients
+overflow before x scales them back (∞ · x, or ∞ · 0 when x underflowed): `=BETA.DIST(1E-310,1,1E308,TRUE)` was
+`#NUM!` on main, and the lower threshold would have widened that band.
 
 ## Fix
 
 `src/engine/functions/beta-lower-front-math.ts`, used by the lower side of `regularizedBetaFromLogs`:
 
-- `lowerFrontLift(a)`: −ln a for a below 1, else 0. The vanishing test adds it on the lower side, so a front is 0
-  only when the answer itself would be.
+- `lowerAnswerLift(logComplement, a, b)`: an upper bound on ln(answer / front), −ln a for a below 1 plus
+  −max(1, b)·ln(1 − x), the bound of the fraction from (1−t)^(b−1) ≤ max(1, (1−x)^(b−1)) on [0, x]. The vanishing
+  test adds it on the lower side, so a front is 0 only when the answer itself is below half the smallest double.
+  Where that bound is vast (both shapes near the largest number) and the fraction then overflows to NaN, a front
+  below the doubles even after 1/a keeps its old answer, 0.
 - `LOG_HALF_SMALLEST`: the vanishing threshold is now half the smallest double, below which e^y rounds to 0 rather
   than up to the smallest.
 - `lowerTailFromFront(logFront, fraction, a)`: a front below the normal doubles is formed 2^k larger, divided, and
   scaled back by an exact power of 2, so the answer is rounded once. k·ln 2 is added in fdlibm's split form so the
   logarithm's own bits are not rounded away.
 
-Fronts in the normal range take the same arithmetic as before, bit for bit.
+`src/engine/functions/beta-fraction-terms-math.ts`: the fraction's even and odd coefficients, taken as before and,
+only when that comes out past the doubles, again with x applied before the large shape.
+
+Fronts in the normal range take the same arithmetic as before, bit for bit, and every coefficient that was finite
+is unchanged; outside the subnormals the only answers that move are ones that were NaN on main.
 
 ## Scope
 
@@ -41,6 +53,11 @@ Fronts in the normal range take the same arithmetic as before, bit for bit.
 - mpmath fixture (`tests/tools/generate_beta_subnormal_reference.py`, mpmath 1.3.0): answers on either side of each
   rounding boundary (0 or the smallest, 1 or 2 units, far above), for shapes below and above 1.
 - The issue's examples, including CORREL.TEST on a sheet; 0 far below the doubles and 1 on the upper side.
-- The two helpers, both directions, with NaN, −∞ and a zero fraction.
+- The helpers, both directions, with NaN, −∞, a zero fraction, x = 0 and an overflowing shape; the answer bound.
+- Review's examples against I_x(1, b) = 1 − (1 − x)^b, including BETA.DIST at b = 1E308 on a sheet.
 - Generated shapes (seed printed, `BETA_SUBNORMAL_SEED`): agreement with the series' leading term to half a
-  subnormal plus relative rounding, and monotone in x.
+  subnormal plus relative rounding; I_x(1, b) at a subnormal b and at b near the largest number; monotone in x.
+
+The formerly-NaN answers at b near the largest number were checked against the series summed in mpmath at a
+precision high enough for ln Γ(b) − ln Γ(a + b) (mpmath's own betainc, and the same series at the fixture's
+precision, lose every digit there).

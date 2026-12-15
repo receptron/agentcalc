@@ -1,14 +1,18 @@
 // The incomplete beta where its answer is a subnormal double (#141): a front x^a (1−x)^b / B(a, b) below the
-// doubles is still lifted by 1/a, and a front between half the smallest double and the smallest rounds up to it.
+// doubles is still lifted by 1/a and by the fraction, a front between half the smallest double and the smallest
+// rounds up to it, and a second shape near the largest number no longer overflows the fraction.
 // Reference multiples of the smallest double come from mpmath (tests/tools/generate_beta_subnormal_reference.py).
 // Generated cases print their seed; rerun one with BETA_SUBNORMAL_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { valuesOf } from "./formulaColumns.ts";
+import { formulaValue } from "./formulaAnswers.ts";
+import { closeTo } from "./closeness.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
-import { LOG_HALF_SMALLEST, lowerFrontLift, lowerTailFromFront } from "../../src/engine/functions/beta-lower-front-math.ts";
+import { evenTerm, oddTerm } from "../../src/engine/functions/beta-fraction-terms-math.ts";
+import { LOG_HALF_SMALLEST, lowerAnswerLift, lowerFrontLift, lowerTailFromFront } from "../../src/engine/functions/beta-lower-front-math.ts";
 import { logBeta, regularizedBetaFromLogs } from "../../src/engine/functions/special-functions.ts";
 
 // The answer's own error, relative, on top of the half a subnormal its rounding may take.
@@ -60,16 +64,70 @@ describe("regularizedBetaFromLogs at the bottom of the doubles", () => {
 
   it("still answers 0 far below the doubles and 1 on the upper side", () => {
     assert.equal(regularizedBetaFromLogs(-1e6, 0, HALF, 3), 0);
+    // Both shapes near the largest number, x well below the mean a/(a + b) in standard deviations: the fraction's
+    // bound is vast there and the fraction overflows, so the front alone decides.
+    assert.equal(regularizedBetaFromLogs(-328.49670574069023, -Math.exp(-328.49670574069023), 5.9320131990337644e165, 1.6968693788629025e308), 0);
     assert.equal(regularizedBetaFromLogs(-1e-300, Math.log(1e-300), 3, HALF), 1);
   });
 });
 
-describe("lowerFrontLift", () => {
+describe("lowerFrontLift and lowerAnswerLift", () => {
   it("is −ln a below a shape of 1 and 0 from 1 up", () => {
     assert.equal(lowerFrontLift(HALF), Math.LN2);
     assert.equal(lowerFrontLift(1), 0);
     assert.equal(lowerFrontLift(3), 0);
-    assert.ok(Number.isNaN(lowerFrontLift(Number.NaN)) || lowerFrontLift(Number.NaN) === 0);
+  });
+
+  it("adds the fraction's bound, −max(1, b)·ln(1 − x)", () => {
+    const logComplement = Math.log1p(-0.42);
+    assert.equal(lowerAnswerLift(logComplement, 1, Number.MIN_VALUE), -logComplement);
+    assert.equal(lowerAnswerLift(logComplement, HALF, 3), Math.LN2 - 3 * logComplement);
+    assert.equal(lowerAnswerLift(0, 2, 5), 0);
+    assert.ok(Number.isNaN(lowerAnswerLift(Number.NaN, 1, 1)));
+  });
+
+  it("bounds the answer above its front", () => {
+    [
+      [0.42, 1, 1e-6],
+      [0.6, 0.3, 0.2],
+      [0.01, 4, 50],
+      [0.3, 100, 1e-3],
+    ].forEach(([x, a, b]) => {
+      const [logX, logComplement] = [Math.log(x), Math.log1p(-x)];
+      const logFront = a * logX + b * logComplement - logBeta(a, b);
+      const answer = regularizedBetaFromLogs(logX, logComplement, a, b);
+      assert.ok(Math.log(answer) <= logFront + lowerAnswerLift(logComplement, a, b) + 1e-12, `x = ${x}, a = ${a}, b = ${b}`);
+    });
+  });
+});
+
+describe("evenTerm and oddTerm", () => {
+  it("are the fraction's coefficients wherever they are finite", () => {
+    const [m, x, a, b] = [3, 0.2, 1.5, 7];
+    assert.equal(evenTerm(m, x, a, b), (m * (b - m) * x) / ((a + 2 * m - 1) * (a + 2 * m)));
+    assert.equal(oddTerm(m, x, a, b), (-(a + m) * (a + b + m) * x) / ((a + 2 * m) * (a + 2 * m + 1)));
+  });
+
+  it("apply x first when the shapes' product overflows", () => {
+    const hugeShape = 1e308;
+    closeTo(evenTerm(2, 1e-310, 1, hugeShape), (2 * (hugeShape * 1e-310)) / (4 * 5), 1e-15, "even");
+    closeTo(oddTerm(1, 1e-310, 1, hugeShape), (-2 * (hugeShape * 1e-310)) / (3 * 4), 1e-15, "odd");
+    assert.equal(Math.abs(oddTerm(1, 0, 1, hugeShape)), 0);
+    assert.equal(Math.abs(evenTerm(2, 0, 1, hugeShape)), 0);
+  });
+
+  it("pass NaN through", () => {
+    assert.ok(Number.isNaN(evenTerm(1, Number.NaN, 1, 1)));
+    assert.ok(Number.isNaN(oddTerm(1, Number.NaN, 1, 1)));
+  });
+});
+
+describe("regularizedBetaFromLogs against I_x(1, b) = 1 − (1 − x)^b", () => {
+  it("answers Codex's examples", () => {
+    // b·x is 0.69 smallest doubles at b = 1e308, x = e^−1454, and −ln 0.58 of them at b the smallest double.
+    assert.equal(regularizedBetaFromLogs(-1454, 0, 1, 1e308), Number.MIN_VALUE);
+    assert.equal(regularizedBetaFromLogs(Math.log(0.42), Math.log1p(-0.42), 1, Number.MIN_VALUE), Number.MIN_VALUE);
+    closeTo(Number(formulaValue("=BETA.DIST(1E-310,1,1E308,TRUE)")), -Math.expm1(1e308 * Math.log1p(-1e-310)), 1e-13, "b = 1e308");
   });
 });
 
@@ -112,6 +170,25 @@ describe(`generated shapes (seed ${baseSeed}; rerun with BETA_SUBNORMAL_SEED=${b
       // The leading term's own rounding is that of ln x times a, a few hundred ulps of the exponent.
       const answer = regularizedBetaFromLogs(logX, 0, a, b);
       assertSubnormal(answer, leading, `seed ${baseSeed}: a = ${a}, b = ${b}, target ${target}`);
+    });
+  });
+
+  it("match 1 − (1 − x)^b at a tiny second shape, where the fraction lifts the front", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const units = 10 ** (6 * random());
+      const x = 0.01 + 0.59 * random();
+      const answer = regularizedBetaFromLogs(Math.log(x), Math.log1p(-x), 1, units * Number.MIN_VALUE);
+      assertSubnormal(answer, Math.round(units) * -Math.log1p(-x), `seed ${baseSeed}: b = ${Math.round(units)} smallest, x = ${x}`);
+    });
+  });
+
+  it("match 1 − (1 − x)^b at a second shape near the largest number", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const b = 1e300 + 1.7e308 * random();
+      const logX = Math.log(1e-3 + 1.9 * random()) - Math.log(b);
+      const logComplement = Math.log1p(-Math.exp(logX));
+      const label = `seed ${baseSeed}: b = ${b}, ln x = ${logX}`;
+      closeTo(regularizedBetaFromLogs(logX, logComplement, 1, b), -Math.expm1(b * logComplement), 1e-12, label);
     });
   });
 
