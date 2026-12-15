@@ -45,7 +45,8 @@ describe("the studentized range's upper tail in the subnormal range", () => {
     const { kind, k, df, x, expected, exact } = reference;
     it(`${kind} k ${k}${df === null ? "" : ` df ${df}`} at ${x} is ${exact ? "" : "about "}${expected}`, () => {
       const allowed = exact ? 0 : 1 + RELATIVE_TOLERANCE[kind] * (expected / SMALLEST_SUBNORMAL);
-      assert.ok(unitsApart(tailOf(reference), expected) <= allowed, `${tailOf(reference)}`);
+      const answer = tailOf(reference);
+      assert.ok(unitsApart(answer, expected) <= allowed, `${answer}`);
     });
   });
 

@@ -10,10 +10,15 @@ comes out 0. `NEMENYI.TEST`, `GAMESHOWELL.TEST` and `TUKEY.HSD` then report a p-
 ## Fix
 
 A tail at or above the smallest normal double is returned exactly as before. Below it, the same integral is run
-again with its integrand multiplied by 2^256 and the result multiplied by 2^-256 once. The quadrature's decisions
-use only relative tolerances, so scaling by a power of two is exact and changes none of them; the result is rounded
-once into the subnormals instead of underflowing piece by piece. The outer integral (finite degrees of freedom)
-lifts the inner tail the same way, so neither underflows.
+again with its integrand multiplied by 2^256 and the result multiplied by 2^-256 once, so it is rounded once into the
+subnormals instead of underflowing piece by piece. The quadrature's rules are relative, so they decide alike on an
+integrand whose values stay normal; the second pass is a new integration because underflow changed the decisions of
+the first. The outer integral (finite degrees of freedom) lifts the inner tail the same way, so neither underflows.
+
+A tail whose upper bound is below half the smallest subnormal is 0 without the second pass
+(`studentized-range-bounds.ts`): the range passes w only if a pair differs by more than w, so the tail is at most
+k(k − 1)/2 · exp(−w²/4), and with ν degrees of freedom at most k(k − 1)/2 · (1 + t²/ν)^(−ν/2) for t = q/√2. Without
+this, a tail far below the subnormals took the slow second pass only to answer 0.
 
 ## Verification
 
@@ -24,4 +29,6 @@ lifts the inner tail the same way, so neither underflows.
   formulas. It fails on `main`.
 - Differential run of the old and new code over generated groups, ranges and degrees of freedom: every result at
   or above the smallest normal double is bit-identical; only subnormal results change.
+- `tests/engine/test_studentizedRangeBounds.ts`: the bounds lie above the integrated tail over generated inputs and
+  never mark a reference tail as rounding to 0; ln(1 + u²) does not overflow; a tail far below the subnormals is 0.
 - A finite-df tail in this range takes seconds before and after the change; the test keeps few such cases.

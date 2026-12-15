@@ -6,6 +6,7 @@
 
 import { SMALLEST_NORMAL } from "../decimalText";
 import { normalDensity, normalUpperTail } from "./distribution-math";
+import { logRangeTailBound, logStudentizedTailBound, roundsToZero } from "./studentized-range-bounds";
 import { log1pmx } from "./log1pmx";
 import { integrate } from "./quadrature";
 import { logGamma, stirlingCorrection } from "./special-functions";
@@ -28,7 +29,8 @@ const SMALL_SCALE_SHARES = [0.125, 0.25, 0.5, 0.75];
 const PRODUCT_MULTIPLES = [0.5, 1, 2, 4, 8, 16, 32];
 const SMALL_SQUARE = 0.5;
 // A tail below the smallest normal double is integrated again with its integrand times 2^LIFT_BITS and scaled back
-// once: the scaling is exact, so it rounds once where its pieces underflowed. Enough to keep every piece that
+// once, so it rounds once where its pieces underflowed. The quadrature's rules are relative, so they decide alike on
+// an integrand whose values stay normal; the second pass is a new integration because underflow changed the first. Enough to keep every piece that
 // matters normal, small enough that k times the largest density stays far from overflow.
 const LIFT_BITS = 256;
 const LIFT = 2 ** LIFT_BITS;
@@ -68,7 +70,8 @@ export const sortedBreaks = (points: number[], low: number, high: number): numbe
 /** P(range of k standard normals > w). */
 export function rangeUpperTail(w: number, k: number): number {
   const plain = liftedRangeTail(w, k, 1);
-  return plain >= SMALLEST_NORMAL ? plain : liftedRangeTail(w, k, LIFT) * UNLIFT;
+  if (plain >= SMALLEST_NORMAL) return plain;
+  return roundsToZero(logRangeTailBound(w, k)) ? 0 : liftedRangeTail(w, k, LIFT) * UNLIFT;
 }
 
 /** P(range of k standard normals > w) times `lift`, its integrand lifted so no piece of a tiny tail underflows. */
@@ -118,7 +121,8 @@ export function scaleBreaks(halfRange: number, df: number): number[] {
 /** ∫ s's density × the range's tail at rangeAt(s), over the breaks for q/√2 = halfRange. */
 function tailOver(rangeAt: (s: number) => number, halfRange: number, k: number, df: number): number {
   const plain = liftedTailOver(rangeAt, halfRange, k, df, 1);
-  return plain >= SMALLEST_NORMAL ? plain : liftedTailOver(rangeAt, halfRange, k, df, LIFT) * UNLIFT;
+  if (plain >= SMALLEST_NORMAL) return plain;
+  return roundsToZero(logStudentizedTailBound(halfRange, k, df)) ? 0 : liftedTailOver(rangeAt, halfRange, k, df, LIFT) * UNLIFT;
 }
 
 /** `tailOver` times `lift`, the inner tail lifted by it, so neither integral's pieces underflow. */

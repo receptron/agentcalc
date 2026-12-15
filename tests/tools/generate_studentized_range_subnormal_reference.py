@@ -7,8 +7,8 @@ between half the smallest subnormal and the smallest normal number; draws that l
 - "range" cases, P(range of k standard normals > w) (infinite degrees of freedom, as NEMENYI.TEST reads it):
   the union over the k(k - 1)/2 pairs of |Z_i - Z_j| > w, so for k = 2 exactly erfc(w / 2), and for k = 3 the
   inclusion-exclusion leading term 3 erfc(w / 2). Each overlap of two pair events is at most
-  P(N(0, 3/2) > w) = erfc(w / sqrt(3)) / 2, relative to erfc(w / 2) about exp(-w^2 / 12): below 1e-50 for every w
-  whose tail is subnormal (w > 37), far below the rounding that decides a case. (mpmath's quad over the double
+  P(N(0, 3/2) > w) = erfc(w / sqrt(3)) / 2, relative to erfc(w / 2) about exp(-w^2 / 12): below 1e-50 from
+  w = 38 (the subnormal tails start past w = 53), far below the rounding that decides a case. (mpmath's quad over the double
   integral was tried and is off in the 14th digit here, which a correctly rounded subnormal can see.)
 - "studentized" cases, P(Q > sqrt(2) t) for k = 2 and df degrees of freedom: P(|T_df| > t), the regularized
   incomplete beta I_{df / (df + t^2)}(df / 2, 1 / 2).
@@ -45,7 +45,7 @@ ISSUE_CASES = [("range", 2, None, math.sqrt(2962)), ("studentized", 2, 2, 4.5e16
 
 
 # Below this w an overlap of two pair events could reach the 1e-50 the k = 3 leading term is trusted to.
-OVERLAP_FREE_FROM = 37
+OVERLAP_FREE_FROM = 38
 
 
 def range_tail(k, w):
