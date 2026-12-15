@@ -13,6 +13,7 @@ import type { CellCoordinates } from "./cellCoordinates";
 import { UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { codeUnits } from "./codeUnits";
+import { characterBefore } from "./nameCharacters";
 
 /** A rectangle by its first and last row (1-based) and column (0-based). */
 export interface Rectangle {
@@ -143,7 +144,7 @@ function plainOperandAt(formula: string, blanked: string, at: number, cell: Cell
 /** A SINGLE call starting at `at` whose argument is a lone reference, as the cell it picks; null otherwise. */
 function singleCallAt(formula: string, blanked: string, at: number, cell: CellCoordinates | undefined): Rewritten | null {
   const opening = SINGLE_CALL_AT.exec(blanked.slice(at));
-  if (!opening || NAME_CHARACTER.test(blanked[at - 1] ?? "")) return null;
+  if (!opening || NAME_CHARACTER.test(characterBefore(blanked, at))) return null;
   const open = at + opening[0].length - 1;
   const end = pastClosingBracket(blanked, open);
   const lone = loneReference(formula.slice(open + 1, end - 1));

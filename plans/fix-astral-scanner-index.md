@@ -22,11 +22,13 @@ implicit intersection's rewrite cut the formula in the wrong place.
 
 ## Verification
 
-- `tests/engine/test_astralScanners.ts`: the issue's formulas, a unit case for each exported scanner, and generated
+- `tests/engine/test_astralScanners.ts`: the issue's formulas, a case for each scanner that its old code fails, and generated
   formulas that must answer alike with an emoji and with a two-unit stand-in in quoted text. Reverting any one of the
   eight scanners to its old code turns the file red.
 - Differential run of old and new over generated formulas: every formula without an astral character answers the
   same; with one, the new code answers as the stand-in does, and the old code did not in many of them.
 - `argumentCuts`, `enclosingCalls`, `closingBracket` and `pastClosingBracket` are tested directly here. They are
-  reached from formulas by an astral character outside quotes, such as an unquoted sheet name (`=INDEX(𠮷!A1:A2,2)`);
-  inside quotes the literal blanking removes it first.
+  reached from formulas by an astral character outside double-quoted text, such as a sheet name, unquoted
+  (`=INDEX(𠮷!A1:A2,2)`) or single-quoted (`argumentCuts` sees `'𠮷'!A1`); text in double quotes is blanked
+  first. `argumentCuts` and `pastClosingBracket` are private and covered through `laterArguments` and
+  `withIntersectionsResolved`.

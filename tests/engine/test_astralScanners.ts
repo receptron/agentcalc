@@ -1,6 +1,6 @@
 // Formula scanners index the formula by UTF-16 unit, so a character outside the Basic Multilingual Plane (an emoji,
-// two units) moves nothing past it. Each scanner is checked with such a character before and inside the span it
-// scans, and generated formulas must answer alike with an emoji and with a two-unit stand-in in its place.
+// two units) moves nothing past it. Each scanner has a case that its old code-point stepping fails, and generated
+// formulas must answer alike with an emoji and with a two-unit stand-in in its place.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -9,8 +9,9 @@ import { enclosingCalls } from "../../src/engine/choiceRanges.ts";
 import { withIntersectionsResolved } from "../../src/engine/implicitIntersection.ts";
 import { laterArguments } from "../../src/engine/gridSizedReading.ts";
 import { closingBracket } from "../../src/engine/referenceCalls.ts";
+import { bareSheetNameAt } from "../../src/engine/sheetReference.ts";
 import { tokenizeOperators } from "../../src/engine/translateFormula.ts";
-import { spilledBeside } from "./formulaAnswers.ts";
+import { spilledBeside, valuesOn } from "./formulaAnswers.ts";
 
 const EMOJI = "😀";
 const STAND_IN = "Qz";
@@ -87,5 +88,21 @@ describe("formula scanners past a character outside the Basic Multilingual Plane
       const withStandIn = shape(STAND_IN);
       assert.equal(answer(withEmoji), answer(withStandIn).replaceAll(STAND_IN, EMOJI), withEmoji);
     });
+  });
+});
+
+describe("names beside a character outside the Basic Multilingual Plane", () => {
+  it("does not read a name ending in SINGLE after an astral letter as the SINGLE function", () => {
+    const sheets = [
+      { name: "𠮷", data: [[{ v: 8 }]] },
+      { name: "𠮷𠮷", data: [[{ v: 9 }]] },
+    ];
+    assert.deepEqual(valuesOn(sheets, ["=LET(𠮷SINGLE,LAMBDA(x,42),𠮷SINGLE(𠮷!A1))", "=SINGLE(𠮷!A1)"]), [42, 8]);
+  });
+
+  it("does not read the end of a longer sheet name after an astral letter as a sheet name", () => {
+    assert.equal(bareSheetNameAt("𠮷S!A1", 2), null);
+    assert.equal(bareSheetNameAt("𠮷S!A1", 0), "𠮷S");
+    assert.equal(bareSheetNameAt("+S!A1", 1), "S");
   });
 });
