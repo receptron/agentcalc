@@ -1,5 +1,5 @@
 /**
- * The continued fraction of I_x(a, b) for x past ½, evaluated from 1 − x. Its odd coefficients are
+ * The continued fraction of I_x(a, b) where its usual evaluation cancels. Its odd coefficients are
  * −(a + m)(a + b + m) x / ((a + 2m)(a + 2m + 1)), close to −1 when a is large and x near 1, so every
  * 1 + (odd coefficient) in Lentz's recurrence cancels down to about 1 − x, and the digits lost grow with a.
  * Here 1 + odd is formed from 1 − x directly, with nothing to cancel while b stays below 2m + 1, and
@@ -9,6 +9,9 @@
 const EPSILON = 1e-16;
 const TINY = 1e-300;
 const MAX_ITERATIONS = 2000;
+// How many times its own size the usual first denominator's terms may be before the cancellation is worth avoiding:
+// below it the usual form's loss is within the front's own rounding (measured against exact binomial sums), and its arithmetic is kept.
+const CANCELLATION_FROM = 1024;
 
 /** Lentz's guard: a denominator that reaches 0 is moved off it. */
 const clamp = (value: number): number => (Math.abs(value) < TINY ? TINY : value);
@@ -26,6 +29,16 @@ interface LentzState {
 export function oddLevelFromComplement(m: number, complement: number, a: number, b: number): number {
   if (m === 0) return ((a + b) * complement + 1 - b) / (a + 1);
   return (a * (2 * m + 1 - b) + m * (3 * m + 2 - b) + (a + m) * (a + b + m) * complement) / ((a + 2 * m) * (a + 2 * m + 1));
+}
+
+/** Whether the fraction is taken from 1 − x. Its first denominator D = 1 − (a + b) x / (a + 1) is (a + b) x / (a + 1) minus 1
+ *  in the usual form, and ((a + b)(1 − x) + (1 − b)) / (a + 1) from the complement: taken where the usual form's terms are
+ *  many times D, so it cancels badly, and the complement's are the smaller. */
+export function takesFractionFromComplement(x: number, complement: number, a: number, b: number): boolean {
+  const denominator = Math.abs((a + 1) * oddLevelFromComplement(0, complement, a, b));
+  const usualTerms = (a + b) * x;
+  const complementTerms = (a + b) * complement + Math.abs(1 - b);
+  return usualTerms > CANCELLATION_FROM * denominator && complementTerms < usualTerms;
 }
 
 /** One step of Lentz's recurrence for coefficient k, given 1 + k: C = 1 + k / C′ and D = 1 / (1 + k D′), with

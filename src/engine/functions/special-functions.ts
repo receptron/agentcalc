@@ -6,7 +6,7 @@
  * against values computed at 50 digits.
  */
 
-import { betaFractionNearOne } from "./beta-fraction-near-one-math";
+import { betaFractionNearOne, takesFractionFromComplement } from "./beta-fraction-near-one-math";
 import { ROUND_UP_ROOM, lowerAnswerLift, lowerTailFromFront } from "./beta-lower-front-math";
 import { exactLambda } from "./exactLambda";
 import { log1pmx } from "./log1pmx";
@@ -115,12 +115,9 @@ function stirlingFrontVanishes(logFront: number, x: number, complement: number, 
   return logRoot - f - remainders + LOG_FRONT_ROUNDING * Math.abs(f) < LOG_SMALLEST;
 }
 
-// Past it 1 − x is the more exact of the two, and the fraction is taken from it; up to it the usual form keeps every bit.
-const NEAR_ONE_FROM = 0.5;
-
 /** Lentz's evaluation of the incomplete beta continued fraction. */
 function betaContinuedFraction(x: number, complement: number, a: number, b: number): number {
-  if (x > NEAR_ONE_FROM) return betaFractionNearOne(x, complement, a, b);
+  if (takesFractionFromComplement(x, complement, a, b)) return betaFractionNearOne(x, complement, a, b);
   const state = { c: 1, d: 1 / clamp(1 - ((a + b) * x) / (a + 1)), result: 0 };
   state.result = state.d;
   for (let m = 1; m <= MAX_ITERATIONS; m += 1) {
