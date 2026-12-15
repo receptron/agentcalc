@@ -12,14 +12,24 @@ import type { CellValue } from "../types";
 import { maximise, zeroCurvature, type Curvature } from "./newton-math";
 import type { Matrix } from "./matrix-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
-import { logTimeAt, originalCoefficients, originalErrors, standardised, standardOf, UNSCALED, type ScaledFit } from "./survreg-scaling";
+import {
+  logTimeAt,
+  originalCoefficients,
+  originalErrors,
+  relativeLogs,
+  standardised,
+  standardOf,
+  trendOf,
+  type Scale,
+  type ScaledFit,
+} from "./survreg-scaling";
 import { testedRow, testedTable } from "./tested-coefficients-math";
 
 type Read<T> = T | SpreadsheetError;
 
-/** One subject: the logarithm of its duration, whether it ended by the event, and its covariates. */
+/** One subject: its duration (above 0), whether it ended by the event, and its covariates. */
 export interface AftSubject {
-  logTime: number;
+  duration: number;
   event: boolean;
   x: number[];
 }
@@ -33,18 +43,25 @@ export interface AftFit {
   scaled: ScaledFit;
 }
 
+/** A subject on the fitted scale: its standardised log time y, its event and its standardised covariates. */
+interface ScaledSubject {
+  y: number;
+  event: boolean;
+  x: number[];
+}
+
 /** The covariates followed by the intercept's 1. */
 const design = (x: readonly number[]): number[] => [...x, 1];
 
 /** One subject's share of the log-likelihood (less the −log t of each event, added back once the fit is done),
  *  gradient and information at θ = (b, c), u = c·y − x̃·b. */
-function addSubject(state: Curvature, law: ErrorLaw, subject: AftSubject, theta: readonly number[]): void {
+function addSubject(state: Curvature, law: ErrorLaw, subject: ScaledSubject, theta: readonly number[]): void {
   const row = design(subject.x);
   const c = theta[row.length] ?? 0;
-  const u = c * subject.logTime - row.reduce((sum, value, j) => sum + value * (theta[j] ?? 0), 0);
+  const u = c * subject.y - row.reduce((sum, value, j) => sum + value * (theta[j] ?? 0), 0);
   const { value, first, second } = subject.event ? law.event(u) : law.censored(u);
   const events = subject.event ? 1 : 0;
-  const slopes = [...row.map((value) => -value), subject.logTime];
+  const slopes = [...row.map((value) => -value), subject.y];
   state.value += value + events * Math.log(c);
   slopes.forEach((slope, j) => (state.gradient[j] = (state.gradient[j] ?? 0) + first * slope));
   state.gradient[row.length] = (state.gradient[row.length] ?? 0) + events / c;
@@ -53,16 +70,16 @@ function addSubject(state: Curvature, law: ErrorLaw, subject: AftSubject, theta:
   if (corner) corner[row.length] = (corner[row.length] ?? 0) + events / (c * c);
 }
 
-function curvatureAt(law: ErrorLaw, subjects: readonly AftSubject[], theta: readonly number[]): Curvature {
+function curvatureAt(law: ErrorLaw, subjects: readonly ScaledSubject[], theta: readonly number[]): Curvature {
   const state = zeroCurvature(theta.length);
   subjects.forEach((subject) => addSubject(state, law, subject, theta));
   return state;
 }
 
-/** The start on the standardised scale: no effects, and c small enough that no |u| exceeds 1, where the laws'
+/** The start on the fitted scale: no effects, and c small enough that no |u| exceeds 1, where the laws'
  *  curvature (e^u for the Weibull) is still of the order of the others. */
-function startOf(subjects: readonly AftSubject[]): number[] {
-  const reach = subjects.reduce((top, subject) => Math.max(top, Math.abs(subject.logTime)), 1);
+function startOf(subjects: readonly ScaledSubject[]): number[] {
+  const reach = subjects.reduce((top, subject) => Math.max(top, Math.abs(subject.y)), 1);
   return [...design(subjects[0]?.x ?? []).map(() => 0), 1 / reach];
 }
 
@@ -83,22 +100,24 @@ function jacobian(theta: readonly number[]): Matrix {
 const sandwich = (outer: Matrix, inner: Matrix): Matrix =>
   outer.map((left) => outer.map((right) => left.reduce((sum, a, j) => sum + a * (inner[j] ?? []).reduce((part, b, h) => part + b * (right[h] ?? 0), 0), 0)));
 
-/** The subjects on the standardised scale, with the standards used. */
-function scaledSubjects(subjects: readonly AftSubject[]): { scaled: AftSubject[]; covariates: ScaledFit["covariates"]; time: ScaledFit["time"] } {
+/** The subjects on the fitted scale (survreg-scaling.ts), with the scale; #NUM! where the covariates are collinear. */
+function scaledSubjects(subjects: readonly AftSubject[]): Read<{ scaled: ScaledSubject[]; scale: Scale }> {
   const covariates = (subjects[0]?.x ?? []).map((_, j) => standardOf(subjects.map((subject) => subject.x[j] ?? 0)));
-  const time = standardOf(subjects.map((subject) => subject.logTime));
-  const scaled = subjects.map((subject) => ({
-    event: subject.event,
-    logTime: standardised(subject.logTime, time),
-    x: subject.x.map((value, j) => standardised(value, covariates[j] ?? UNSCALED)),
-  }));
-  return { scaled, covariates, time };
+  const columns = covariates.map((standard, j) => subjects.map((subject) => standardised(subject.x[j] ?? 0, standard)));
+  const { logs, reference } = relativeLogs(subjects.map((subject) => subject.duration));
+  const trend = trendOf(columns, logs);
+  if (isSpreadsheetErrorValue(trend)) return NUM_ERROR;
+  const level = standardOf(logs).centre;
+  const residuals = logs.map((y, i) => y - level - trend.reduce((sum, slope, j) => sum + slope * (columns[j]?.[i] ?? 0), 0));
+  const time = { centre: reference + level, spread: standardOf(residuals).spread };
+  const scaled = subjects.map((subject, i) => ({ y: (residuals[i] ?? 0) / time.spread, event: subject.event, x: columns.map((column) => column[i] ?? 0) }));
+  return { scaled, scale: { covariates, time, trend } };
 }
 
-/** The log-likelihood on the data's scale: each event's density in t carries 1/(s_y·t) beside the fitted scale's. */
+/** The log-likelihood on the data's scale: each event's density in t carries 1/(r·t) beside the fitted scale's. */
 function dataLogLikelihood(scaledValue: number, subjects: readonly AftSubject[], timeSpread: number): number {
   const events = subjects.filter((subject) => subject.event);
-  return scaledValue - events.length * Math.log(timeSpread) - events.reduce((sum, subject) => sum + subject.logTime, 0);
+  return scaledValue - events.length * Math.log(timeSpread) - events.reduce((sum, subject) => sum + Math.log(subject.duration), 0);
 }
 
 /** The maximum likelihood fit; #NUM! with fewer subjects than regression coefficients, when Newton does not settle
@@ -106,15 +125,17 @@ function dataLogLikelihood(scaledValue: number, subjects: readonly AftSubject[],
 export function fitAft(subjects: readonly AftSubject[], distribution: Distribution): Read<AftFit> {
   const law = ERROR_LAWS[distribution];
   if ((subjects[0]?.x.length ?? 0) + 1 > subjects.length) return NUM_ERROR;
-  const { scaled, covariates, time } = scaledSubjects(subjects);
+  const prepared = scaledSubjects(subjects);
+  if (isSpreadsheetErrorValue(prepared)) return prepared;
+  const { scaled, scale } = prepared;
   const maximum = maximise({ at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0 }, startOf(scaled));
   if (isSpreadsheetErrorValue(maximum)) return maximum;
   const c = maximum.theta.at(-1) ?? 0;
   const phi = maximum.theta.map((value, j) => (j === maximum.theta.length - 1 ? -Math.log(c) : value / c));
-  const fit: ScaledFit = { phi, covariance: sandwich(jacobian(maximum.theta), maximum.covariance), covariates, time };
+  const fit: ScaledFit = { ...scale, phi, covariance: sandwich(jacobian(maximum.theta), maximum.covariance) };
   const original = originalCoefficients(fit);
   const coefficients = original.map((value, j) => (j === original.length - 1 ? law.shapeSign * value : value));
-  return { coefficients, errors: originalErrors(fit), logLikelihood: dataLogLikelihood(maximum.value, subjects, time.spread), scaled: fit };
+  return { coefficients, errors: originalErrors(fit), logLikelihood: dataLogLikelihood(maximum.value, subjects, scale.time.spread), scaled: fit };
 }
 
 // AIC is twice the parameters less twice the log-likelihood.

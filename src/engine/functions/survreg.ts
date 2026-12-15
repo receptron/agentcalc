@@ -22,7 +22,7 @@ function aftSubjects(durations: readonly CellValue[], events: readonly CellValue
   const subjects = coxSubjects(durations, events, covariates, null);
   if (isSpreadsheetErrorValue(subjects)) return subjects;
   if (subjects.some((subject) => subject.duration === 0)) return NUM_ERROR;
-  return subjects.map(({ duration, event, x }) => ({ logTime: Math.log(duration), event, x }));
+  return subjects.map(({ duration, event, x }) => ({ duration, event, x }));
 }
 
 /** Each row's median survival time: blank where a covariate is blank, #VALUE! where one is not a number. */

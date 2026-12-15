@@ -10,6 +10,7 @@ import { formulaValue, spilledBeside, spilledColumnBeside } from "./formulaAnswe
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { erfc } from "../../src/engine/functions/engineering-math.ts";
 import { DISTRIBUTIONS, ERROR_LAWS, type Distribution } from "../../src/engine/functions/survreg-laws.ts";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
@@ -29,6 +30,10 @@ const AGREEMENT: Record<Distribution, Agreement> = {
   lognormal: { coefficient: 1e-5, error: 1e-5, likelihood: 1e-10, median: 1e-4 },
   loglogistic: { coefficient: 2e-3, error: 1e-3, likelihood: 1e-6, median: 2e-3 },
 };
+// Rounding in a normal tail, the engine's against erfc's.
+const TAIL_ROUNDING = 1e-12;
+// Below this a p is subnormal and keeps only an absolute precision.
+const SMALLEST_NORMAL = 2 ** -1022;
 // Rounding in a log-likelihood summed over the subjects.
 const LIKELIHOOD_ROUNDING = 1e-12;
 // The same maximum reached from different starts.
@@ -111,6 +116,9 @@ describe("SURVREG against lifelines' AFT fitters", () => {
         [reference.z, reference.p, reference.lower, reference.upper].forEach((column, offset) =>
           near(numberAt(table, j + 1, offset + 3), column[j] ?? Number.NaN, inference, `${HEADER[offset + 2] ?? ""} ${j}`),
         );
+        const z = numberAt(table, j + 1, 3);
+        const p = numberAt(table, j + 1, 4);
+        assert.ok(Math.abs(p - erfc(Math.abs(z) / Math.SQRT2)) <= TAIL_ROUNDING * Math.max(p, SMALLEST_NORMAL), `p ${j}: ${p} for z ${z}`);
       });
       assert.equal(table[k + 1]?.[0], "Log-likelihood");
       const logLikelihood = numberAt(table, k + 1, 1);
@@ -293,6 +301,54 @@ describe("data far from the usual scale", () => {
     near(numberAt(table, 1, 2), Math.LN2 / TINY, SAME_MAXIMUM, "slope error");
     [2, 3].forEach((row) => assert.equal(typeof table[row]?.[2], "number", `row ${row}`));
     near(numberAt(table, 3, 2), Math.SQRT1_2 / 2, SAME_MAXIMUM, "log(sigma) error");
+  });
+});
+
+describe("magnitudes and tight fits", () => {
+  it("fits covariates of any magnitude, the slope scaling inversely", () => {
+    [1e200, 1e-200].forEach((size) => {
+      const data: StoredCellValue[][] = [1, 4, 4, 16].map((duration, r) => [duration, 1, r < 2 ? 0 : size]);
+      const table = spilledBeside(`=SURVREG(A1:A4, B1:B4, C1:C4, "lognormal")`, data);
+      near(numberAt(table, 1, 1) * size, 2 * Math.LN2, SAME_MAXIMUM, `${size} slope`);
+      near(numberAt(table, 2, 1), Math.LN2, SAME_MAXIMUM, `${size} intercept`);
+      const medians = spilledColumnBeside(`=SURVREG(A1:A4, B1:B4, C1:C4, "lognormal", "predict")`, data);
+      [2, 2, 8, 8].forEach((median, r) => near(Number(medians[r]), median, SAME_MAXIMUM, `${size} median ${r}`));
+    });
+  });
+
+  it("fits a strong effect with a tight spread, as least squares does for uncensored log-normal times", () => {
+    const STEP = 1.000001;
+    const data: StoredCellValue[][] = [1, STEP, 4, 4 * STEP].map((duration, r) => [duration, 1, r < 2 ? 0 : 1]);
+    const table = spilledBeside(`=SURVREG(A1:A4, B1:B4, C1:C4, "lognormal")`, data);
+    near(numberAt(table, 1, 1), Math.log(4), SAME_MAXIMUM, "slope");
+    near(numberAt(table, 3, 1), Math.log(Math.log(STEP) / 2), SAME_MAXIMUM, "log(sigma)");
+  });
+
+  it("keeps the differences of durations far from 1", () => {
+    const BIG = 1e50;
+    const RATIO = 1.00000000000001;
+    // The ratio is a few units in the last place of 1e50, so log σ carries that rounding.
+    const RATIO_ROUNDING = 1e-3;
+    const fitted = (scale: number) => {
+      const data: StoredCellValue[][] = [1, RATIO, 1, RATIO].map((ratio, r) => [ratio * scale, 1, r < 2 ? 0 : 1]);
+      return spilledBeside(`=SURVREG(A1:A4, B1:B4, C1:C4, "lognormal")`, data);
+    };
+    const [unit, far] = [fitted(1), fitted(BIG)];
+    near(numberAt(far, 2, 1), numberAt(unit, 2, 1) + Math.log(BIG), SAME_MAXIMUM, "intercept");
+    near(numberAt(far, 3, 1), numberAt(unit, 3, 1), RATIO_ROUNDING, "log(sigma)");
+  });
+
+  it("predicts a far held-out covariate that has no effect", () => {
+    const TINY = 1e-100;
+    const data: StoredCellValue[][] = [
+      [1, 1, -TINY],
+      [4, 1, -TINY],
+      [1, 1, TINY],
+      [4, 1, TINY],
+      ["", "", 1e250],
+    ];
+    const medians = spilledColumnBeside(`=SURVREG(A1:A5, B1:B5, C1:C5, "lognormal", "predict")`, data);
+    medians.forEach((median, r) => near(Number(median), 2, SAME_MAXIMUM, `median ${r}`));
   });
 });
 
