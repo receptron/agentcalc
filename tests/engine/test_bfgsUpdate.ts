@@ -38,7 +38,9 @@ describe(`generated updates (seed ${baseSeed}; rerun with BFGS_UPDATE_SEED=${bas
       const inverse = m.map((row) => row.map((_value, j) => dot(row, m[j] ?? [])));
       const state = { inverse, learned: random() < HALF };
       const [s, y, g] = [vector(), vector(), vector()];
-      assert.deepEqual(bfgsUpdated(state, s, y, g), plainUpdate(state, s, y, g), `seed ${baseSeed}`);
+      const plain = plainUpdate(state, s, y, g);
+      if (!allEntriesFinite(plain.inverse)) return;
+      assert.deepEqual(bfgsUpdated(state, s, y, g), plain, `seed ${baseSeed}`);
     });
   });
 });
@@ -79,6 +81,49 @@ describe("the BFGS update with entries far apart in size", () => {
     assert.equal(inverse[1]?.[1], MIXED.corner);
   });
 });
+
+// s·y = 2⁻¹⁰⁵⁰ and y·y = 1 are doubles, but y₂ / s·y = 2¹⁰⁵⁰ is not; the exact update, worked by hand from
+// H = 2⁻¹⁰⁵⁰·I and V = [[0, 0], [−2⁴⁵⁰, 1]], is VᵀHV + ρssᵀ with every entry a power of two.
+const QUOTIENT_OVERFLOW = {
+  s: [2 ** -600, 0],
+  y: [2 ** -450, 1],
+  g: [-(2 ** -450), 0],
+  inverse: [
+    [2 ** -149, -(2 ** -600)],
+    [-(2 ** -600), 2 ** -1050],
+  ],
+};
+// The same shape with s 2¹⁰⁰ times larger: s·y = 2⁻⁹⁵⁰ leaves every plain quotient a double, so the plain formulas decide.
+const QUOTIENT_FINITE = { s: [2 ** -500, 0], y: [2 ** -450, 1], g: [-(2 ** -450), 0] };
+
+describe("the BFGS update where a plain quotient overflows", () => {
+  it("falls back to the shifted terms, and gives the exact update", () => {
+    const start = {
+      inverse: [
+        [1, 0],
+        [0, 1],
+      ],
+      learned: false,
+    };
+    const { inverse } = bfgsUpdated(start, QUOTIENT_OVERFLOW.s, QUOTIENT_OVERFLOW.y, QUOTIENT_OVERFLOW.g);
+    assert.deepEqual(inverse, QUOTIENT_OVERFLOW.inverse);
+  });
+
+  it("keeps the plain formulas' double where every quotient is one", () => {
+    const start = {
+      inverse: [
+        [1, 0],
+        [0, 1],
+      ],
+      learned: false,
+    };
+    const { s, y, g } = QUOTIENT_FINITE;
+    assert.deepEqual(bfgsUpdated(start, s, y, g), plainUpdate(start, s, y, g));
+    assert.ok(allEntriesFinite(plainUpdate(start, s, y, g).inverse));
+  });
+});
+
+const allEntriesFinite = (matrix: number[][]): boolean => matrix.every((row) => row.every(Number.isFinite));
 
 describe("the BFGS update where a plain dot product overflows", () => {
   it("keeps the update where s·y itself overflows", () => {
