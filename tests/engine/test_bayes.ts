@@ -129,7 +129,7 @@ const closedForms = (rateA: number, rateB: number, level: number): number[] => [
   logRatioQuantile(rateA, rateB, (1 + level) / 2),
 ];
 
-/** Units in the last place a quadrature answer may sit from an exact one, measured against main's. */
+/** Units in the last place a quadrature answer in [½, 1) may sit from an exact one; one unit there is ε / 2. */
 const BETA_ONE_ULPS = 4;
 
 describe("BAYES.ABTEST's quadrature probability", () => {
@@ -142,7 +142,7 @@ describe("BAYES.ABTEST's quadrature probability", () => {
     const [rateA, rateB] = [1000.5, 1000.5 + 9004500000];
     const [probability] = answers(`=BAYES.ABTEST(0,0,9004500000,9004500000,${rateA},1)`);
     const exact = closedForms(rateA, rateB, LIFT_LEVEL)[0] ?? Number.NaN;
-    assert.ok(Math.abs(Number(probability) - exact) <= BETA_ONE_ULPS * Number.EPSILON * exact, `${String(probability)} vs ${exact}`);
+    assert.ok(Math.abs(Number(probability) - exact) <= (BETA_ONE_ULPS * Number.EPSILON) / 2, `${String(probability)} vs ${exact}`);
   });
 });
 

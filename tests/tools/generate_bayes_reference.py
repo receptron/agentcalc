@@ -19,6 +19,7 @@ Writes tests/engine/fixtures/bayes-reference.json, which tests/engine/test_bayes
   to four units in the last place.
 - A/B with B's β = 1, whose CDF is x^m, so P(B > A) = 1 − E[A^m], a finite product: exact, by fractions.
 - A/B with B = Beta(a + 1, b) beside A = Beta(a, b): P(B > A) = 1/2 + B(2a, 2b) / (a·B(a, b)²), by mpmath.
+- A/B with A = Beta(a, b), B = Beta(a + n, b) near 1: a series in the CDF of 1 − A, averaged over 1 − B.
 - A/B with A = Beta(a, 1), whose CDF is x^a: P(B > A) = E[B^a] = B(1 + 2a, n) / B(1 + a, n) for B = Beta(a + 1, n).
 Regenerate with:  uv run tests/tools/generate_bayes_reference.py
 """
@@ -253,6 +254,21 @@ def moment_case(a, n):
     return {"formula": "=BAYES.ABTEST(0, 0, 1, %s, %s, 1)" % (repr(float(n)), repr(float(a))), "expected": [value]}
 
 
+def series_case(a, b, n):
+    """A = Beta(a, b) from the prior alone, B = Beta(a + n, b) after n successes in n trials, near 1 with B's beta not
+    tiny. Expanding (1 - t)^(-a) in the CDF of 1 - A and averaging over 1 - B gives
+    P(pB > pA) = 1 - sum_j (1 - a)_j B(2b + j, c) / ((b + j) j! B(a, b) B(b, c)), c = n + a; the terms fall fast here."""
+    mp.mp.dps = MP_DIGITS
+    a, b, c = mp.mpf(a), mp.mpf(b), mp.mpf(n) + mp.mpf(a)
+    tail = mp.fsum(
+        mp.rf(1 - a, j) * mp.beta(2 * b + j, c) / ((b + j) * mp.factorial(j) * mp.beta(a, b) * mp.beta(b, c))
+        for j in range(SERIES_TERMS)
+    )
+    value = float(1 - tail)
+    formula = "=BAYES.ABTEST(0, 0, %s, %s, %s, %s)" % (n, n, repr(float(a)), repr(float(b)))
+    return {"formula": formula, "expected": [value], "tolerance": NEAR_ONE_ULPS * math.ulp(value) / value}
+
+
 BINOMIALS = [(12, 40), (0, 10), (10, 10), (3, 7, (2, 8), 0.9), (480, 1000, (0.5, 0.5)), (7, 9, (1, 1), 0.5), (25000, 100000, (3.5, 1.25), 0.99)]
 POISSONS = [(37, 12), (0, 3), (4, 0.5, (2, 1), 0.9), (12000, 300, (0.5, 0.1)), (1, 2, (1, 1), 0.99)]
 NORMAL_RNG = np.random.default_rng(91)
@@ -282,7 +298,7 @@ SINGULAR_ABTESTS = [
     (4, 5, 794, 800, (0.2, 0.2), True),
 ]
 
-# A tiny β for B puts P(pB > pA) within a few digits of 1; there the answer is held to four units in the last place.
+# In these cases a tiny β for B (beside A's larger α) puts P(pB > pA) within a few digits of 1; there the answer is held to four units in the last place.
 NEAR_ONE_ULPS = 4
 # Both arms' α is the prior's a, here 1E9: A's density is a sharp peak, integrated over x.
 CLOSED_FORM_ABTESTS = [(10**9, 3, 10**9)]
@@ -293,6 +309,10 @@ NEAR_ONE_ABTESTS = [
     (0, 2, 2, 2, (100.5, 1e-9)),
     (0, 1, 1, 1, (1.5, 1e-14)),
 ]
+# Near 1 with B's beta small but outside the complement's permit: the upper integral must keep its digits.
+KEPT_UPPER_ABTESTS = [(0, 1, 1, 1, (5.5, 2**-13))]
+SERIES_ABTESTS = [(0.5, 0.75, 100000000)]
+SERIES_TERMS = 40
 
 
 def main():
@@ -305,6 +325,8 @@ def main():
     cases += [closed_form_case(*c) for c in CLOSED_FORM_ABTESTS]
     cases += [shifted_case(*c) for c in SHIFTED_ABTESTS]
     cases += [moment_case(*c) for c in MOMENT_ABTESTS]
+    cases += [mp_near_one_case(*c) for c in KEPT_UPPER_ABTESTS]
+    cases += [series_case(*c) for c in SERIES_ABTESTS]
     OUT.write_text(json.dumps({"scipy": "1.18.1", "mpmath": "1.3.0", "cases": cases}, indent=2) + "\n")
     print(f"wrote {len(cases)} cases to {OUT}")
 

@@ -18,9 +18,9 @@ export const EXACT_TERMS = 10000;
 const FIRST_HALF_WIDTH = 1;
 const BRACKET_DOUBLINGS = 11;
 const ROOT_TOLERANCE = 1e-13;
+/** An empirical filter on B's β for the complement (see quadratureBBeatsA); the issue's cases sit far below it. */
+const TINY_BETA = 2 ** -20;
 /** Above this the upper integral is near enough to 1 for the complement to be tried (see quadratureBBeatsA). */
-/** B's β below this puts nearly all its mass at 1, so P(pB ≤ x) is the small tail (the issue's region). */
-const TINY_BETA = 1e-3;
 const NEAR_ONE = 0.99;
 
 /** P(pB > pA) by the finite sum over B's whole α (Evan Miller's formula). */
@@ -40,7 +40,7 @@ const summable = (shape: BetaShape): boolean => Number.isInteger(shape.alpha) &&
  *  A permit, measured rather than proved: where A's β is below 3, B's below TINY_BETA and that integral is past
  *  NEAR_ONE, the answer is 1 − ∫ f_A(x) P(pB ≤ x) dx instead, which on generated shapes there was never further from
  *  the reference. Everywhere else the upper integral stands, because the complement measured worse in places outside
- *  it: over x, where only A's α is small, where B's β is huge or only below 1, and between one half and NEAR_ONE. */
+ *  it: over x, where only A's α is small, where B's β is huge or merely small, and between one half and NEAR_ONE. */
 export function quadratureBBeatsA(a: BetaShape, b: BetaShape): number {
   const upper = overBeta(a, b, (point) => upperTailAt(point, b));
   const probability = hasSmallBeta(a) && b.beta < TINY_BETA && upper > NEAR_ONE ? 1 - overBeta(a, b, (point) => cdfAt(point, b)) : upper;

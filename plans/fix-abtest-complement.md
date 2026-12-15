@@ -9,8 +9,8 @@ the last place.
 
 ## Fix
 
-The rule is a permit, measured rather than proved. Where A's β is below 3 (`hasSmallBeta`), B's β is tiny (`TINY_BETA`: nearly all of B's mass sits at 1, so P(pB ≤ x) is the small tail; the issue's
-region) and the upper-tail
+The rule is a permit, measured rather than proved. Where A's β is below 3 (`hasSmallBeta`), B's β is below `TINY_BETA` (an empirical filter: the issue's cases sit far
+below it, and the complement measured worse above it) and the upper-tail
 integral is past 0.99 (`NEAR_ONE`), the answer is 1 − ∫ f_A(x) P(pB ≤ x) dx instead. In the
 old-against-new run against mpmath, no input in that region came out further from the reference.
 
@@ -18,11 +18,11 @@ Everywhere else the upper integral stands, because the complement measured worse
 
 - over x, where A's density can be a sharp peak (`=BAYES.ABTEST(0,2,0,0,1E9,1)`);
 - where only A's α is small (`=BAYES.ABTEST(0,0,1,1,0.0009765625,1E15)`, `=BAYES.ABTEST(0,1E12,0,0,0.5,1E12)`);
-- where B's β is huge (`=BAYES.ABTEST(0,0,1,1E15,0.0000152587890625,1)`) or only below 1 (`=BAYES.ABTEST(0,0,9004500000,9004500000,1000.5,1)`, whose answer is m/(a + m), and
-  `=BAYES.ABTEST(0,0,100000000,100000000,0.5,0.75)`);
+- where B's β is huge (`=BAYES.ABTEST(0,0,1,1E15,0.0000152587890625,1)`) or merely small (`=BAYES.ABTEST(0,0,9004500000,9004500000,1000.5,1)`, whose answer is m/(a + m);
+  `=BAYES.ABTEST(0,0,100000000,100000000,0.5,0.75)`, against a series; `=BAYES.ABTEST(0,1,1,1,5.5,2^-13)`, by mpmath);
 - and between one half and 0.99.
 
-Five review rounds each found a region where the complement regressed, so the rule was inverted. The permit
+Six review rounds each found a region where the complement regressed, so the rule was inverted. The permit
 rejects some inputs where the complement would have helped, and that is deliberate.
 
 The exact finite sum (`exactBBeatsA`) is out of scope: it adds positive terms and does not take this path.
