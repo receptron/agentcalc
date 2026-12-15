@@ -12,8 +12,10 @@ export const LOG_HALF_SMALLEST = Math.log(Number.MIN_VALUE) - Math.LN2;
 export const ROUND_UP_ROOM = Math.LN2;
 // ln of the smallest normal double: from here down e^y is subnormal and keeps fewer digits.
 const LOG_SMALLEST_NORMAL = Math.log(2 ** -1022);
-// The largest power of 2 whose reciprocal is itself a normal double, so scaling by it is exact.
-const MAX_SCALE_BITS = 1022;
+// The largest power of 2 whose reciprocal is itself a normal double. Scaling back takes two such steps: the first
+// leaves any answer that does not vanish (at least a quarter of the smallest double) normal, so only the second rounds.
+const MAX_STEP_BITS = 1022;
+const MAX_SCALE_BITS = 2 * MAX_STEP_BITS;
 // ln 2 split as fdlibm does: the high part has 32 significant bits, so k times it is exact, and so is its sum with a
 // front's logarithm below 2^11 in size; adding k·ln 2 whole would round away the logarithm's last bits there.
 const LN2_HIGH = 6.9314718036912381649e-1;
@@ -44,5 +46,6 @@ export function lowerTailFromFront(logFront: number, fraction: number, a: number
   const bits = scaleBitsFor(logFront, fraction, a, scale);
   if (bits === 0) return Math.min(scale, scale * ((Math.exp(logFront) * fraction) / a));
   const scaledFront = Math.exp(logFront + bits * LN2_HIGH) * Math.exp(bits * LN2_LOW);
-  return Math.min(scale, ((scaledFront * fraction) / a) * scale * 2 ** -bits);
+  const lastStep = Math.min(bits, MAX_STEP_BITS);
+  return Math.min(scale, ((scaledFront * fraction) / a) * scale * 2 ** (lastStep - bits) * 2 ** -lastStep);
 }

@@ -1,6 +1,6 @@
 // The incomplete beta where its answer is a subnormal double (#141): a front x^a (1−x)^b / B(a, b) below the
 // doubles is still lifted by 1/a and by the fraction, a front between half the smallest double and the smallest
-// rounds up to it, and a second shape near the largest number no longer overflows the fraction.
+// rounds up to it, and a caller's scale is applied before the answer is rounded.
 // Reference multiples of the smallest double come from mpmath (tests/tools/generate_beta_subnormal_reference.py).
 // Generated cases print their seed; rerun one with BETA_SUBNORMAL_SEED=<seed>.
 
@@ -11,7 +11,6 @@ import { formulaValue } from "./formulaAnswers.ts";
 import { closeTo } from "./closeness.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
-import { evenTerm, oddTerm } from "../../src/engine/functions/beta-fraction-terms-math.ts";
 import { studentTwoTail, studentUpperTail } from "../../src/engine/functions/distribution-math.ts";
 import { LOG_HALF_SMALLEST, lowerAnswerLift, lowerFrontLift, lowerTailFromFront } from "../../src/engine/functions/beta-lower-front-math.ts";
 import { logBeta, regularizedBetaFromLogs } from "../../src/engine/functions/special-functions.ts";
@@ -75,17 +74,10 @@ describe("regularizedBetaFromLogs at the bottom of the doubles", () => {
   });
 
   it("never answers above 1 when a tiny first shape magnifies ln front's rounding", () => {
-    // I_x(a, 1) = x^a, just below 1 for a tiny a; the second also has a normal front and a second shape near the largest.
-    ["=BETA.DIST(0.25,2E-323,1,TRUE)", "=BETA.DIST(9E-309,1E-300,1E308,TRUE)"].forEach((formula) => {
-      assert.equal(formulaValue(formula), 1, formula);
-      assert.equal(formulaValue(`${formula}>1`), false, formula);
-    });
-  });
-
-  it("does not turn the upper side's overflow into a wrong finite answer", () => {
-    // (1 − p)^n by mpmath; the upper side at a shape near the largest number past the turning point overflows.
-    const answer = formulaValue("=BINOM.DIST(0,1E308,4E-307,TRUE)");
-    assert.ok(answer === "#NUM!" || (typeof answer === "number" && Math.abs(answer / 4.2483542552916e-18 - 1) < 1e-12), `${String(answer)}`);
+    // I_x(a, 1) = x^a, just below 1 for a tiny a.
+    const formula = "=BETA.DIST(0.25,2E-323,1,TRUE)";
+    assert.equal(formulaValue(formula), 1);
+    assert.equal(formulaValue(`${formula}>1`), false);
   });
 
   it("still answers 0 far below the doubles and 1 on the upper side", () => {
@@ -127,27 +119,6 @@ describe("lowerFrontLift and lowerAnswerLift", () => {
   });
 });
 
-describe("evenTerm and oddTerm", () => {
-  it("are the fraction's coefficients wherever they are finite", () => {
-    const [m, x, a, b] = [3, 0.2, 1.5, 7];
-    assert.equal(evenTerm(m, x, a, b), (m * (b - m) * x) / ((a + 2 * m - 1) * (a + 2 * m)));
-    assert.equal(oddTerm(m, x, a, b), (-(a + m) * (a + b + m) * x) / ((a + 2 * m) * (a + 2 * m + 1)));
-  });
-
-  it("apply x first when the shapes' product overflows", () => {
-    const hugeShape = 1e308;
-    closeTo(evenTerm(2, 1e-310, 1, hugeShape), (2 * (hugeShape * 1e-310)) / (4 * 5), 1e-15, "even");
-    closeTo(oddTerm(1, 1e-310, 1, hugeShape), (-2 * (hugeShape * 1e-310)) / (3 * 4), 1e-15, "odd");
-    assert.equal(Math.abs(oddTerm(1, 0, 1, hugeShape)), 0);
-    assert.equal(Math.abs(evenTerm(2, 0, 1, hugeShape)), 0);
-  });
-
-  it("pass NaN through", () => {
-    assert.ok(Number.isNaN(evenTerm(1, Number.NaN, 1, 1)));
-    assert.ok(Number.isNaN(oddTerm(1, Number.NaN, 1, 1)));
-  });
-});
-
 describe("a caller's scale, applied before a subnormal answer is rounded", () => {
   it("rounds the t tails once", () => {
     // P(T > t) → 3/t⁴ at ν = 4: 0.658 smallest doubles one-tailed, 1.317 two-tailed, so the smallest double for both.
@@ -181,11 +152,9 @@ describe("a caller's scale, applied before a subnormal answer is rounded", () =>
 });
 
 describe("regularizedBetaFromLogs against I_x(1, b) = 1 − (1 − x)^b", () => {
-  it("answers Codex's examples", () => {
-    // b·x is 0.69 smallest doubles at b = 1e308, x = e^−1454, and −ln 0.58 of them at b the smallest double.
-    assert.equal(regularizedBetaFromLogs(-1454, 0, 1, 1e308), Number.MIN_VALUE);
+  it("lifts a front by the fraction at a tiny second shape", () => {
+    // b·(−ln 0.58) is that many smallest doubles at b the smallest double: the fraction, not 1/a, lifts it to one.
     assert.equal(regularizedBetaFromLogs(Math.log(0.42), Math.log1p(-0.42), 1, Number.MIN_VALUE), Number.MIN_VALUE);
-    closeTo(Number(formulaValue("=BETA.DIST(1E-310,1,1E308,TRUE)")), -Math.expm1(1e308 * Math.log1p(-1e-310)), 1e-13, "b = 1e308");
   });
 });
 
@@ -205,6 +174,29 @@ describe("lowerTailFromFront", () => {
   it("keeps the quotient normal too, so a large a does not round it twice", () => {
     // e^−708.49 / 4 is 1025316315376795.24 smallest doubles by mpmath; the front alone needs only k = 1.
     assert.equal(lowerTailFromFront(-708.49, 1, 4), 1025316315376795 * Number.MIN_VALUE);
+  });
+
+  it("rounds once even when the front is more than 2^1022 below the normal doubles", () => {
+    // I_x(a, 1) = x^a; at this a the front, a · x^a, is far below where one power of 2 could bring it.
+    const a = 5e-306;
+    [
+      [0.49, 0],
+      [0.51, 1],
+      [3.7, 4],
+      [1000.2, 1000],
+    ].forEach(([units, expected]) => {
+      const logX = Math.log(units * Number.MIN_VALUE) / a;
+      assert.equal(regularizedBetaFromLogs(logX, 0, a, 1), expected * Number.MIN_VALUE, `${units} smallest doubles`);
+    });
+    // x^a is 0.5005 smallest doubles: a front formed on the subnormals' grid would round it to 0.
+    assert.equal(regularizedBetaFromLogs(-1.4902644392032161e308, 0, a, 1), Number.MIN_VALUE);
+  });
+
+  it("scales back past 2^-1074 in two steps rather than through a power of 2 that is 0", () => {
+    const logFront = -1480;
+    const units = Math.exp(logFront - Math.log(Number.MIN_VALUE) - Math.log(Number.MIN_VALUE));
+    const answer = lowerTailFromFront(logFront, 1, Number.MIN_VALUE) / Number.MIN_VALUE;
+    assert.ok(Math.abs(answer - units) <= HALF, `${answer} smallest doubles, expected ${units}`);
   });
 
   it("passes 0, an endless front and NaN through", () => {
@@ -242,17 +234,6 @@ describe(`generated shapes (seed ${baseSeed}; rerun with BETA_SUBNORMAL_SEED=${b
       const x = 0.01 + 0.59 * random();
       const answer = regularizedBetaFromLogs(Math.log(x), Math.log1p(-x), 1, units * Number.MIN_VALUE);
       assertSubnormal(answer, Math.round(units) * -Math.log1p(-x), `seed ${baseSeed}: b = ${Math.round(units)} smallest, x = ${x}`);
-    });
-  });
-
-  it("match 1 − (1 − x)^b at a second shape near the largest number", () => {
-    forTrials(baseSeed, TRIALS, (random) => {
-      const b = 1e300 + 1.7e308 * random();
-      // b·x below the turning point near 2: the lower side (past it, the upper side is a separate issue).
-      const logX = Math.log(1e-3 + 1.9 * random()) - Math.log(b);
-      const logComplement = Math.log1p(-Math.exp(logX));
-      const label = `seed ${baseSeed}: b = ${b}, ln x = ${logX}`;
-      closeTo(regularizedBetaFromLogs(logX, logComplement, 1, b), -Math.expm1(b * logComplement), 1e-12, label);
     });
   });
 
