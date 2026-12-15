@@ -130,6 +130,7 @@ import "./query";
 import "./matrix";
 import "./linear-algebra";
 import "./multivariate";
+import "./scale";
 import "./latent-variables";
 import "./gaussian-process";
 import "./clustering";
