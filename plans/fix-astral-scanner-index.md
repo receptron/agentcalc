@@ -27,8 +27,7 @@ implicit intersection's rewrite cut the formula in the wrong place.
   eight scanners to its old code turns the file red.
 - Differential run of old and new over generated formulas: every formula without an astral character answers the
   same; with one, the new code answers as the stand-in does, and the old code did not in many of them.
-- `argumentCuts`, `enclosingCalls`, `closingBracket` and `pastClosingBracket` are tested directly here. They are
-  reached from formulas by an astral character outside double-quoted text, such as a sheet name, unquoted
-  (`=INDEX(𠮷!A1:A2,2)`) or single-quoted (`argumentCuts` sees `'𠮷'!A1`); text in double quotes is blanked
-  first. `argumentCuts` and `pastClosingBracket` are private and covered through `laterArguments` and
-  `withIntersectionsResolved`.
+- `enclosingCalls` and `closingBracket` are tested by calling them; `argumentCuts` and `pastClosingBracket`, private,
+  through `laterArguments` and `withIntersectionsResolved`. All four are reached from formulas by an astral character
+  outside double-quoted text, such as a sheet name, unquoted (`=INDEX(𠮷!A1:A2,2)`) or single-quoted (`argumentCuts`
+  sees `'𠮷'!A1`); text in double quotes is blanked first.
