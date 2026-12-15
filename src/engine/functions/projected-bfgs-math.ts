@@ -86,13 +86,20 @@ function trialAt(search: Search, line: Line, step: number): Point {
   return x.every((value, i) => value === line.point.x[i]) ? line.point : evaluate(search, x);
 }
 
+/** Where a line search stops, and the step it took there as L-BFGS-B keeps it for the update: stp·d, not the
+ *  difference of the two points, which rounding can change. */
+interface Accepted {
+  point: Point;
+  s: number[];
+}
+
 /** dcsrch's trials from `state`, at most `left` more; the point it stops at, or null if it does not stop. */
-function searchFrom(search: Search, line: Line, state: DcsrchState, left: number): Point | null {
+function searchFrom(search: Search, line: Line, state: DcsrchState, left: number): Accepted | null {
   if (left === 0 || search.evaluations >= MAX_EVALUATIONS) return null;
   const tried = trialAt(search, line, state.step);
   const outcome = dcsrchNext(state, { value: tried.value, slope: dot(tried.gradient, line.d) }, line.limits);
-  if (outcome.done) return Number.isFinite(tried.value) ? tried : null;
-  return searchFrom(search, line, outcome.state, left - 1);
+  if (!outcome.done) return searchFrom(search, line, outcome.state, left - 1);
+  return Number.isFinite(tried.value) ? { point: tried, s: line.d.map((value) => state.step * value) } : null;
 }
 
 /** The line dcsrch runs on: d shifted by a power of two, the step that undoes the shift (a whole step, which
@@ -108,7 +115,7 @@ interface Line {
 /** L-BFGS-B's line search: dcsrch from lnsrlb's first step, within maxls trials. dcsrch is unchanged by taking
  *  d·2⁻ᵉ with every step ·2ᵉ, exactly, so it runs along d shifted to [1, 2) at its largest entry, where g·d cannot
  *  overflow for a gradient that is a double. */
-function lineSearch(search: Search, point: Point, boxed: BoxedLine): Point | null {
+function lineSearch(search: Search, point: Point, boxed: BoxedLine): Accepted | null {
   const d = boxed.direction;
   const range = lineStepRange(point.x, d, search.box, search.iterations === 0);
   const exponent = scaleExponent(d);
@@ -135,15 +142,15 @@ interface State {
 function iterate(search: Search, state: State): State | ProjectedBfgsResult {
   const { point } = state;
   const d = direction(state.inverse, point, search.box);
-  const next = d === null ? null : lineSearch(search, point, d);
-  if (next === null) {
+  const accepted = d === null ? null : lineSearch(search, point, d);
+  if (accepted === null) {
     if (state.learned) return { point, inverse: identity(point.x.length), learned: false };
     return { x: point.x, value: point.value, settled: false };
   }
+  const next = accepted.point;
   if (barelyLowered(point, next)) return { x: next.x, value: next.value, settled: true };
-  const s = next.x.map((value, i) => value - (point.x[i] ?? 0));
   const y = next.gradient.map((value, i) => value - (point.gradient[i] ?? 0));
-  return { point: next, ...bfgsUpdated(state, s, y, point.gradient) };
+  return { point: next, ...bfgsUpdated(state, accepted.s, y, point.gradient) };
 }
 
 const isResult = (value: State | ProjectedBfgsResult): value is ProjectedBfgsResult => "settled" in value;
