@@ -19,15 +19,19 @@ here: the continued fraction did.
 ## Fix
 
 By symmetry, I_x(a, b) = 1 − I_(1−x)(b, a), whose _second_ shape is the tiny one, so the existing expansion
-`tinyShapeTail` answers it. Below the turning point the route now asks it first, at the wide reach it already uses where
-the usual evaluation loses digits. 1 − (a small number) does not cancel.
+`tinyShapeTail` answers it. Below the turning point the route now asks it first, at its narrow reach. The wide reach
+fixed more answers but let the expansion's own truncation show in answers the continued fraction already rounds
+correctly, as `=BETA.DIST(0.075,1.63E-5,8,TRUE)`. 1 − (a small number) does not cancel.
+
+BAYES.ABTEST's quadrature probability is bounded to [0, 1], as its exact sum already is: with its integrand now just
+below 1 rather than a little further, the sum could round past 1.
 
 ## Verification
 
-- Reference values from mpmath at 50 digits, through `tests/tools/generate_tiny_first_shape_beta_reference.py`; the
-  test in `tests/engine/test_tinyShapeBeta.ts` holds every case within a few ulps and never above 1, and fails on the
-  old code.
-- Old and new side by side against mpmath over generated shapes and x, across all shapes and in the band the wide
-  reach adds: no answer outside [0, 1] remains, every answer that moved beyond rounding moved toward mpmath, and a few
-  in the added band move by a rounding step.
-- The issue's formula answers 1.
+- Reference values from mpmath at 50 digits, through `tests/tools/generate_tiny_first_shape_beta_reference.py`, drawn
+  past the expansion's reach and with fixed cases (the issue's, and the one just past the reach). The test in
+  `tests/engine/test_tinyShapeBeta.ts` holds every case at or below 1, those within the reach close to mpmath, and the
+  fixed case at its correctly rounded answer. It fails on the old code and on the wide reach.
+- `tests/engine/test_bayes.ts` holds the BAYES.ABTEST probability at or below 1; it fails without the bound.
+- Old and new side by side against mpmath over generated shapes and x: no answer outside [0, 1] remains, and no answer
+  moved further from mpmath.

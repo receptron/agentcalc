@@ -91,8 +91,9 @@ describe("past the turning point of the usual evaluation", () => {
   });
 });
 
-// Taken by symmetry from the expansion in the second shape, the answer is correctly rounded.
-const TINY_FIRST_SHAPE_ULPS = 2;
+// Taken by symmetry from the expansion in the second shape: relative error, in units of EPSILON, up to its narrow reach.
+const ROUTE_RELATIVE_EPSILONS = 2;
+const EXPANSION_REACH = 1e-7;
 
 interface TinyFirstShapeCase {
   a: number;
@@ -107,20 +108,31 @@ const isTinyFirstShapeCase = (value: unknown): value is TinyFirstShapeCase =>
   ["a", "b", "x"].every((key) => typeof Reflect.get(value, key) === "number") &&
   typeof Reflect.get(value, "value") === "string";
 
+const tinyFirstShapeBeta = ({ a, b, x }: TinyFirstShapeCase): number => regularizedBetaFromLogs(Math.log(x), Math.log1p(-x), a, b);
+
 describe("a tiny first shape below the turning point (fixtures/tiny-first-shape-beta-reference.json)", () => {
   const cases = referenceCases("tiny-first-shape-beta-reference.json", isTinyFirstShapeCase);
 
-  it("matches mpmath within a few ulps and never passes 1", () => {
-    cases.forEach(({ a, b, x, value }) => {
-      const answer = regularizedBetaFromLogs(Math.log(x), Math.log1p(-x), a, b);
-      const expected = Number(value);
-      assert.ok(answer <= 1, `I_${x}(${a}, ${b}) = ${answer}`);
-      assert.ok(Math.abs(answer - expected) <= TINY_FIRST_SHAPE_ULPS * Number.EPSILON * expected, `I_${x}(${a}, ${b}) = ${answer}, not ${value}`);
-    });
+  it("never passes 1, within the expansion's reach or past it", () => {
+    cases.forEach((reference) => assert.ok(tinyFirstShapeBeta(reference) <= 1, `${JSON.stringify(reference)}: ${tinyFirstShapeBeta(reference)}`));
+  });
+
+  it("matches mpmath within the expansion's reach", () => {
+    cases
+      .filter(({ a }) => a <= EXPANSION_REACH)
+      .forEach((reference) => {
+        const expected = Number(reference.value);
+        const answer = tinyFirstShapeBeta(reference);
+        assert.ok(Math.abs(answer - expected) <= ROUTE_RELATIVE_EPSILONS * Number.EPSILON * expected, `${JSON.stringify(reference)}: ${answer}`);
+      });
   });
 
   it("answers 1 in BETA.DIST where the issue saw a value above it", () => {
     assert.equal(formulaValue("=BETA.DIST(1E-300,1E-300,2,TRUE)"), 1);
     assert.equal(formulaValue("=BETA.DIST(0.1,1E-300,2,TRUE)"), 1);
+  });
+
+  it("keeps the correctly rounded answer just past the reach", () => {
+    assert.equal(formulaValue("=BETA.DIST(0.075,1.63E-5,8,TRUE)"), 0.9999923714933607);
   });
 });
