@@ -15,8 +15,9 @@ only because a normal exponential was multiplied by a small factor is rounded on
 
 `timesExp(factor, logFront)` in `special-functions.ts` returns the plain product unless all of these hold:
 
-- the product is subnormal, so a normal answer is never recomputed;
-- the exponential is subnormal, so it has been rounded early;
+- the product is below the smallest normal in magnitude, rounded zero included, so a normal answer is never
+  recomputed;
+- the exponential is below the smallest normal, rounded zero included, so it has been rounded early;
 - the factor is not 1, so there is a second rounding at all;
 - the lift's own error, a few ulps of the product, is below the plain product's early rounding, half a unit
   times the factor. Near the normal boundary it is not, and the plain product is kept.

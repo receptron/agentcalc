@@ -220,7 +220,8 @@ const LIFT_ERROR_ULPS = 2;
  *  half a unit again): a tail of half a unit could round up to the smallest subnormal. The product formed
  *  2^SUBNORMAL_SHIFT_BITS higher, in the normal range, and scaled down rounds once into the subnormals but
  *  carries a few ulps of its own, which near the normal boundary are more than the plain product's error.
- *  So the lift is taken only where the product is subnormal and the lift's error is the smaller; a factor of 1
+ *  So the lift is taken only where the product is below the smallest normal (rounded zero included) and the
+ *  lift's error is the smaller; a factor of 1
  *  leaves one rounding already. */
 function timesExp(factor: number, logFront: number): number {
   const front = Math.exp(logFront);

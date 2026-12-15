@@ -56,6 +56,11 @@ describe("the gamma tails in the subnormal range", () => {
     cases.forEach(([a, x, expected]) => assert.equal(regularizedGammaLower(a, x), expected, `P(${a}, ${x})`));
   });
 
+  it("lifts a product that the plain product rounds to zero", () => {
+    // mpmath: 0.550… units, so one unit; the plain product rounds the subnormal front first and gets 0.
+    assert.equal(regularizedGammaUpper(2e-323, 1.29), Number.MIN_VALUE);
+  });
+
   it("keeps a complement of P that is 1 at 0 rather than below it", () => {
     assert.equal(formulaValue("=GAMMAINC(2.38E-308,0.51,TRUE)"), 0);
   });
