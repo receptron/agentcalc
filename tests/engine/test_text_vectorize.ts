@@ -212,6 +212,10 @@ const ERROR_CASES: readonly (readonly [string, SheetRows, string])[] = [
   ['=TFIDF("a", 1, 16385)', [], "#NUM!"],
   ["=NGRAMS(S!A1:A3, 5)", corpus, "#CALC!"],
   ["=TFIDF(S!A1:A3, 1, , TRUE)", [["the of"], ["a"], [""]], "#CALC!"],
+  // One document of 16,385 distinct characters (CJK from U+4E00), one token each: past the columns only.
+  ['=TFIDF(CONCAT(UNICHAR(SEQUENCE(16385, 1, 19968))), 1, , , ".")', [], "#NUM!"],
+  // The widest table that fits: its last term is the last character, U+4E00 + 16383.
+  ['=INDEX(TFIDF(CONCAT(UNICHAR(SEQUENCE(16384, 1, 19968))), 1, , , "."), 1, 16384)', [], "\u8DFF"],
   // One term per document: a vocabulary one column wider than a sheet, while NGRAMS' rows still fit.
   ['=TFIDF(SEQUENCE(16385), 1, , , "\\d+")', [], "#NUM!"],
   ['=INDEX(NGRAMS(SEQUENCE(16385), 1, , , "\\d+"), 16385, 1)', [], "9999"],
