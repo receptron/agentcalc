@@ -35,29 +35,44 @@ TINY_SPREAD_STEP = 2 * np.finfo(float).eps
 # Either side of a slope that overflows between two quantiles, so a share passes 1 (scipy's ppf: NaN).
 OVERFLOWING_SLOPE_TAIL = 1498
 
+# Column draws, as typed data would hold them: a spread column is normal(0, SPREAD_SD) times 10 to a power
+# within ±SPREAD_POWER, rounded to TYPED_DIGITS; a tied one whole numbers within ±TIE_LIMIT; a constant one a
+# value within ±CONSTANT_LIMIT to CONSTANT_DIGITS; a tiny-spread one a base in [1, 2) plus up to
+# TINY_SPREAD_STEPS steps; a huge one a magnitude between 1 and HUGE_FACTOR times HUGE_SCALE.
+SPREAD_SD = 10
+SPREAD_POWER = 2
+TYPED_DIGITS = 6
+TIE_LIMIT = 3
+CONSTANT_LIMIT = 5
+CONSTANT_DIGITS = 3
+TINY_SPREAD_STEPS = 2
+HUGE_FACTOR = 1.7
+HUGE_SCALE = 1e308
+MAX_WIDTH = 3
+
 random.seed(SEED)
 
 
 def spread_column(height):
-    return [round(random.gauss(0, 10) * 10**random.randint(-2, 2), 6) for _ in range(height)]
+    return [round(random.gauss(0, SPREAD_SD) * 10 ** random.randint(-SPREAD_POWER, SPREAD_POWER), TYPED_DIGITS) for _ in range(height)]
 
 
 def tied_column(height):
-    return [float(random.randint(-3, 3)) for _ in range(height)]
+    return [float(random.randint(-TIE_LIMIT, TIE_LIMIT)) for _ in range(height)]
 
 
 def constant_column(height):
-    value = round(random.uniform(-5, 5), 3)
+    value = round(random.uniform(-CONSTANT_LIMIT, CONSTANT_LIMIT), CONSTANT_DIGITS)
     return [value] * height
 
 
 def tiny_spread_column(height):
-    base = round(random.uniform(1, 2), 3)
-    return [base + random.randint(0, 2) * TINY_SPREAD_STEP for _ in range(height)]
+    base = round(random.uniform(1, 2), CONSTANT_DIGITS)
+    return [base + random.randint(0, TINY_SPREAD_STEPS) * TINY_SPREAD_STEP for _ in range(height)]
 
 
 def huge_column(height):
-    return [random.choice([1, -1]) * random.uniform(1, 1.7) * 1e308 for _ in range(height)]
+    return [random.choice([1, -1]) * random.uniform(1, HUGE_FACTOR) * HUGE_SCALE for _ in range(height)]
 
 
 ORDINARY_COLUMN_KINDS = [spread_column, tied_column, constant_column, tiny_spread_column]
@@ -66,7 +81,7 @@ HUGE_COLUMN_SHARE = 0.1
 
 
 def table(height):
-    width = random.randint(1, 3)
+    width = random.randint(1, MAX_WIDTH)
     kinds = [random.choice(ORDINARY_COLUMN_KINDS) if random.random() < 1 - HUGE_COLUMN_SHARE else huge_column for _ in range(width)]
     columns = [kind(height) for kind in kinds]
     return [list(row) for row in zip(*columns)]
@@ -134,17 +149,33 @@ def scale_cases():
     return cases
 
 
+# Interp draws: up to MAX_KNOTS knots on halves within ±KNOT_HALVES / 2; past numpy's linear-search length a
+# NAN_RUN_CHANCE of a run of up to MAX_NAN_RUN NaN knots inside; values within ±VALUE_LIMIT to VALUE_DIGITS;
+# POINTS points on quarters within ±POINT_QUARTERS / 4, then the first FIRST_KNOTS_ASKED knots themselves.
+MAX_KNOTS = 40
+KNOT_HALVES = 12
+LINEAR_SEARCH_KNOTS = 4
+NAN_RUN_CHANCE = 0.4
+MAX_NAN_RUN = 4
+VALUE_LIMIT = 3
+VALUE_DIGITS = 4
+POINTS = 30
+POINT_QUARTERS = 28
+FIRST_KNOTS_ASKED = 3
+
+
 def interp_case():
     """Knots rising with repeats; in some cases a run of NaN knots, as an overflowed quantile leaves, where the
     answer depends on the search numpy carries from one point to the next."""
-    count = random.randint(1, 40)
-    knots = sorted(float(random.randint(-12, 12)) / 2 for _ in range(count))
-    if count > 4 and random.random() < 0.4:
+    count = random.randint(1, MAX_KNOTS)
+    knots = sorted(float(random.randint(-KNOT_HALVES, KNOT_HALVES)) / 2 for _ in range(count))
+    if count > LINEAR_SEARCH_KNOTS and random.random() < NAN_RUN_CHANCE:
         start = random.randint(1, count - 2)
-        for at in range(start, min(start + random.randint(1, 4), count - 1)):
+        for at in range(start, min(start + random.randint(1, MAX_NAN_RUN), count - 1)):
             knots[at] = math.nan
-    values = [round(random.uniform(-3, 3), 4) for _ in range(count)]
-    xs = [float(random.randint(-28, 28)) / 4 for _ in range(30)] + [k for k in knots[:3] if math.isfinite(k)]
+    values = [round(random.uniform(-VALUE_LIMIT, VALUE_LIMIT), VALUE_DIGITS) for _ in range(count)]
+    points = [float(random.randint(-POINT_QUARTERS, POINT_QUARTERS)) / 4 for _ in range(POINTS)]
+    xs = points + [k for k in knots[:FIRST_KNOTS_ASKED] if math.isfinite(k)]
     answers = np.interp(xs, knots, values).tolist()
     return {"knots": [finite_or_none(k) for k in knots], "values": values, "xs": xs, "expected": [finite_or_none(a) for a in answers]}
 

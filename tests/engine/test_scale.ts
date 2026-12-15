@@ -166,6 +166,12 @@ function expectRowLeftOut(): void {
   assert.deepEqual([answer[0], answer[2], answer[3]], sheetAnswer('=SCALE(S!A1:B3, "minmax")', data, 3, 2));
 }
 
+const SINGLE_CELL_CASES: readonly (readonly [string, number])[] = [
+  ['=SCALE(5, "minmax", {-1,1})', -1],
+  ['=SCALE(5, "maxabs")', 1],
+  ['=SCALE(5, "robust")', 0],
+];
+
 describe("SCALE's reading of its arguments", () => {
   it("reads a method in any case", () => {
     assert.deepEqual(sheetAnswer('=SCALE(S!A1:B3, "MinMax")', data, 3, 2), sheetAnswer('=SCALE(S!A1:B3, "minmax")', data, 3, 2));
@@ -180,10 +186,12 @@ describe("SCALE's reading of its arguments", () => {
 
   it("leaves a row out as PCA does, answering it blank and fitting without it", expectRowLeftOut);
 
+  it("reads a computed array's blank as 0, as PCA does", () => {
+    assert.deepEqual(sheetAnswer('=SCALE(EXPAND({5},2,1,), "minmax")', [], 2, 1), [[1], [0]]);
+  });
+
   it("scales a single cell as scikit-learn does a single row", () => {
-    assert.deepEqual(sheetAnswer('=SCALE(5, "minmax", {-1,1})', [], 1, 1), [[-1]]);
-    assert.deepEqual(sheetAnswer('=SCALE(5, "maxabs")', [], 1, 1), [[1]]);
-    assert.deepEqual(sheetAnswer('=SCALE(5, "robust")', [], 1, 1), [[0]]);
+    SINGLE_CELL_CASES.forEach(([formula, expected]) => assert.deepEqual(sheetAnswer(formula, [], 1, 1), [[expected]], formula));
   });
 });
 
