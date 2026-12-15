@@ -49,6 +49,9 @@ describe("the SLSQP subproblem's scaling", () => {
     assert.deepEqual(unscaledStep([], []), []);
   });
 
+});
+
+describe("the SLSQP subproblem's scaling, applied", () => {
   it("scales the gradient, the rows' columns and the box so the subproblem is the same one in d' = D⁻¹·d", () => {
     const input = {
       hessian: [

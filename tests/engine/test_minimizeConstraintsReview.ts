@@ -1,0 +1,186 @@
+// MINIMIZE with linear constraints: the cases review rounds found, each kept as a regression.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { assertLandsOn, DIFFERENCE_TOLERANCE, isNumbers, NO_ROWS, spilled } from "./minimizeConstraintsShared.ts";
+import { constrainedMinimum, type ConstraintSet } from "../../src/engine/functions/slsqp-math.ts";
+import { differencedJacobian } from "../../src/engine/functions/vector-difference-math.ts";
+import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+
+// Too few evaluations for a whole search: the bound must hold with a sample at f's domain edge failing.
+const EDGE_BUDGET = 6;
+// A constant f large enough that summing its own values into a difference would round into a slope.
+const CONSTANT_OBJECTIVE = 123456;
+
+describe("cases the review once found", () => {
+  it("does not stop where the step's change in f cancels to 0 but the step is long", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,INDEX(p,1)+0.01*INDEX(p,2)),{0,0},-1,1,,,,{0.000005,0},5E-10)", [0.0001, -1], -0.0099, DIFFERENCE_TOLERANCE);
+  });
+
+  it("samples differences inside the box even where the room left rounds", () => {
+    const seen: number[] = [];
+    const watched = (x: number[]): number[] => {
+      seen.push(x[0] ?? Number.NaN);
+      return [x[0] ?? 0];
+    };
+    differencedJacobian(watched, [-0.000001], [-0.000001], [{ lower: -0.000001, upper: 0.0000001 }]);
+    assert.ok(
+      seen.every((at) => at >= -0.000001 && at <= 0.0000001),
+      String(seen),
+    );
+  });
+
+  it("judges each constraint's miss on its own, so a repeated row does not double it", () => {
+    const once = spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0},0,0,,1,-7E-10)");
+    assert.ok(isNumbers(once), String(once));
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0},0,0,,{1;1},{-7E-10;-7E-10})").slice(0, 2), once.slice(0, 2));
+  });
+
+  it("keeps two distinct exact equalities however close", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1;1,1.00000015},{1;1})", [1, 0], 1);
+  });
+
+  it("answers #N/A for contradictory rows even where f falls along a free coordinate", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.00001*SUMSQ(p)+INDEX(p,2)),{0.5,0},,,,{1,0;-1,0},{0;-1})"), ["#N/A"]);
+  });
+
+  it("measures a row's miss exactly, so large terms neither cancel it nor make dependent rows disagree", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,1,1,1,1},1,1,,{18000000,18000000,1.000000003,-18000000,-18000000},1)"), ["#N/A"]);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{2,3},,,,,,{1,2;7,14},{1;7})", [0.2, 0.4], 0.2);
+  });
+
+  it("differences f one-sidedly where the other side is outside its domain", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,IF(p<0,NA(),(p-1)^2)),{0},,,,-1,0)", [1], 0);
+    const free = [{ lower: -Infinity, upper: Infinity }];
+    const rightOnly = (x: number[]): number[] => [(x[0] ?? 0) < 0 ? Infinity : 3 * (x[0] ?? 0)];
+    const slope = differencedJacobian((x) => (Number.isFinite(rightOnly(x)[0]) ? rightOnly(x) : NUM_ERROR), [0], [0], free);
+    assert.ok(!isSpreadsheetErrorValue(slope) && Math.abs((slope[0]?.[0] ?? 0) - 3) < DIFFERENCE_TOLERANCE, String(slope));
+    assert.equal(
+      differencedJacobian(() => NUM_ERROR, [0], [0], free),
+      NUM_ERROR,
+    );
+    assertLandsOn("=MINIMIZE(LAMBDA(p,IF(ABS(p-5E-6)>5E-6,NA(),-p)),{0},,,,{1;-1},{9E-6;0})", [9e-6], -9e-6);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,IF(p>1E-5,NA(),-p)),{0},0,,,1,9E-6)", [9e-6], -9e-6);
+  });
+
+});
+
+describe("cases the review once found: where the search stops", () => {
+  it("stops where no search could measure a decrease in f, and not before", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,100000*SUMSQ(p)),{0,0},0,10,,{-1,-1},-1)", [0.5, 0.5], 50000);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,1000000+(p-1)^2),{1},1,,,1,2)", [1], 1000000);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,0.000001*SUMSQ(p-{3,4})),{0,0},,,,{1,1},1)", [0, 1], 0.000018);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,10000*SUMSQ(p)),{0,0},,,,,,{3,4},1)", [0.12, 0.16], 400);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,100000*SUMSQ(p)),{0,0},,,,{-3,-4},-1)", [0.12, 0.16], 4000);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,1E8*SUMSQ(p)),{0,0},,,,,,{3,4},1)", [0.12, 0.16], 4000000);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,1E-8*SUMSQ(p-{30,40})),{0,0},,,,{1,1},1)", [-4.5, 5.5], 2 * 1e-8 * 34.5 ** 2);
+    const farFromIt = spilled("=MINIMIZE(LAMBDA(p,p^10),30,,,,1,31)");
+    assert.ok(farFromIt[0] !== 30, `a search whose halvings never came near x is no proof: ${JSON.stringify(farFromIt)}`);
+  });
+
+  it("starts B afresh where its learned curvature leaves the subproblem no solution", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,0.001*INDEX(p,1)+20000*INDEX(p,2)^2),{0,1},,,,{-1,0},1000)", [-1000, 0], -1);
+  });
+
+  it("stops at its minimum where large terms of f cancel and leave its gradient noisy", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,1000000*(INDEX(p,1)+INDEX(p,2)-1)+(INDEX(p,2)-1)^2),{0,1},,,,,,{1,1},1)", [0, 1], 0);
+  });
+
+  it("stops on each coordinate's own scale, not the largest one's", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(x,520*(INDEX(x,1,2)-1)^2),{300000000,0},,,,,,{1,0},300000000)", [300000000, 1], 0);
+  });
+
+  it("does not take real curvature in the line search for rounding, and leaves the start", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(x,10000000000000*INDEX(x,1,1)^2+(INDEX(x,1,2)-2)^2),{1E-10,0},,,,{0,1},1)", [0, 1], 1);
+  });
+
+  it("learns curvature from short steps too, so a steep f reaches its equality within the budget", () => {
+    const scale = 1e10 + 1;
+    assertLandsOn("=MINIMIZE(LAMBDA(x,1000000000*SUMSQ(x)),{0,0},,,,,,{100000,1},1)", [1e5 / scale, 1 / scale], 1e9 / scale);
+  });
+
+});
+
+describe("cases the contract rounds found", () => {
+  it("checks for descent before answering, so a kink in f does not pass for a minimum", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,100*((INDEX(p,1)+1-INDEX(p,2)/20)^2+INDEX(p,2)/20+1E10*MAX(0,INDEX(p,1)-8E-6)^2)),{0,20},,,,,,{0,1},0)", [-1, 0], 0);
+  });
+
+  it("lands where an equality fixes a coordinate of far larger curvature", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2+1E12*INDEX(p,2)^2),{0,0},,,,,,{0,1},0)", [1, 0], 0);
+  });
+
+  it("lands where nothing fixes the coordinate of far larger curvature", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,1E11*INDEX(p,1)^2+INDEX(p,2)^2),{1,1},,,,{1,0},2)", [0, 0], 0);
+  });
+
+  it("differences f again with a shorter step before a stalled point is unconverged", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUM(p)+1E11*MAX(0,INDEX(p,1)-2*INDEX(p,2))^3),{0,0},,,,{0,-1},1,{1,-2},0)", [-2, -1], -3);
+  });
+
+  it("stops where f's differences vanish at a kink, as scipy does (a documented limit)", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.001*(MAX(p)-0.5*SUM(p))),{0,0,0},,,,{1,1,1},3)").slice(0, 4), [0, 0, 0, 0]);
+  });
+
+});
+
+describe("cases the review once found: the budget and f's domain", () => {
+  it("stops at a start that is already the minimum, with a hundred coordinates, within the budget", () => {
+    const answer = spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),SEQUENCE(1,100,0,0),,,,SEQUENCE(1,100,1,0),1)");
+    assert.deepEqual(
+      answer.slice(0, 101),
+      Array.from({ length: 101 }, () => 0),
+    );
+  });
+
+  it("evaluates nothing on a budget too small to start", () => {
+    const calls = { count: 0 };
+    const objective = ([x = 0]: number[]): number => {
+      calls.count += 1;
+      return x * x;
+    };
+    const constraints: ConstraintSet = { linearInequalities: { coefficients: [[1]], rhs: [2] }, linearEqualities: { coefficients: [], rhs: [] } };
+    const found = constrainedMinimum({ objective, start: [1], box: [{ lower: 0, upper: 2 }], constraints, evaluations: 0 });
+    assert.ok(!isSpreadsheetErrorValue(found) && !found.converged && found.evaluations === 0 && calls.count === 0, JSON.stringify(found));
+  });
+
+  it("stops where the learned curvature's step is short, which the identity's can overshoot", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,10000*INDEX(p,1)^2+INDEX(p,2)^2),{1,1},,,,,,{3,1},1)", [3 / 10009, 10000 / 10009], 10000 / 10009);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,10000*INDEX(p,1)^2+INDEX(p,2)^2),{2,2},,,,,,{3,2},1)", [3 / 40009, 20000 / 40009], 10000 / 40009);
+  });
+
+  it("takes no further sample at f's domain edge, so the budget holds", () => {
+    const calls = { count: 0 };
+    const objective = ([x = 0]: number[]): number => {
+      calls.count += 1;
+      return x < 0 ? Infinity : x;
+    };
+    const constraints: ConstraintSet = { linearInequalities: { coefficients: [[-1]], rhs: [0] }, linearEqualities: { coefficients: [], rhs: [] } };
+    const found = constrainedMinimum({ objective, start: [1], box: [{ lower: -Infinity, upper: Infinity }], constraints, evaluations: EDGE_BUDGET });
+    assert.ok(!isSpreadsheetErrorValue(found) && found.evaluations <= EDGE_BUDGET && calls.count <= EDGE_BUDGET, JSON.stringify(found));
+  });
+
+  it("finds no slope in a constant f differenced one-sidedly at a bound", () => {
+    assert.deepEqual(
+      differencedJacobian(() => [CONSTANT_OBJECTIVE], [1], [CONSTANT_OBJECTIVE], [{ lower: 1, upper: Infinity }]),
+      [[0]],
+    );
+    assertLandsOn("=MINIMIZE(LAMBDA(p,123456),{1},1,,,1,2)", [1], CONSTANT_OBJECTIVE);
+  });
+
+  it("answers #NUM!, not #N/A, when the rows' miss falls only where f is not finite", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,IF(INDEX(p,1)<INDEX(p,2),1/0,SUMSQ(p))),{0,0},,,,{0,-1},-1)"), ["#NUM!"]);
+  });
+
+  it("stays within its evaluation budget, inside the line search too", () => {
+    const budget = 7;
+    const found = constrainedMinimum({
+      start: [0],
+      box: [{ lower: -Infinity, upper: Infinity }],
+      objective: ([x = 0]) => (x > 0.1 ? Infinity : (x - 1) ** 2),
+      constraints: { linearEqualities: NO_ROWS, linearInequalities: NO_ROWS },
+      evaluations: budget,
+    });
+    assert.ok(!isSpreadsheetErrorValue(found) && found.evaluations <= budget && !found.converged, JSON.stringify(found));
+  });
+});
