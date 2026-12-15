@@ -1,0 +1,27 @@
+# Fix: the studentized range's tail is 0 where it is a subnormal number (#47)
+
+## Problem
+
+`studentized-range-math.ts` integrates the range's upper tail as k · φ(z) · P(z − w < Z < z) · (…) and, for finite
+degrees of freedom, that tail against the scale's density. Where the tail is below the smallest normal double, the
+integrand's pieces underflow before they are summed, so a representable tail (down to the smallest subnormal)
+comes out 0. `NEMENYI.TEST`, `GAMESHOWELL.TEST` and `TUKEY.HSD` then report a p-value of 0.
+
+## Fix
+
+A tail at or above the smallest normal double is returned exactly as before. Below it, the same integral is run
+again with its integrand multiplied by 2^256 and the result multiplied by 2^-256 once. The quadrature's decisions
+use only relative tolerances, so scaling by a power of two is exact and changes none of them; the result is rounded
+once into the subnormals instead of underflowing piece by piece. The outer integral (finite degrees of freedom)
+lifts the inner tail the same way, so neither underflows.
+
+## Verification
+
+- `tests/engine/test_studentizedRangeSubnormal.ts` against `fixtures/studentized-range-subnormal-reference.json`
+  (from `tests/tools/generate_studentized_range_subnormal_reference.py`, mpmath): k = 2 against erfc(w / 2), k = 3
+  against 3 erfc(w / 2) (the pair overlaps are far below the rounding there), and k = 2 with finite degrees of
+  freedom against P(|T_df| > t). Cases clear of a halfway point must be correctly rounded. Also the issue's two
+  formulas. It fails on `main`.
+- Differential run of the old and new code over generated groups, ranges and degrees of freedom: every result at
+  or above the smallest normal double is bit-identical; only subnormal results change.
+- A finite-df tail in this range takes seconds before and after the change; the test keeps few such cases.
