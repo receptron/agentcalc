@@ -26,10 +26,9 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
 - Constraints take their own argument positions after method, so existing calls keep their meaning.
 - LAMBDA constraints are split out to #148. Their differenced gradients can be nearly dependent or nearly zero, and
   that needs a rank decision in the subproblem. The review rounds' filters around QUADPROG did not converge.
-- The stopping rule (decided on #1727 after contract round 1, which found three more shapes of the |x|- and
-  |f|-scaled tests failing): Kraft's tests as scipy runs them, then a KKT check on f's curvature measured at the
-  point. The check differences f's Hessian rather than trusting the learned B, which overstates curvature in
-  directions it has not explored (it stopped a tiny-scale f early). The slope limit those tests carried is gone.
+- The stopping rule (decided on #1727, option (1), after contract round 2 broke the measured-curvature check with a
+  kink, a steep coordinate and a budget the Hessian could not fit): match scipy's stopping and the contract with it.
+  Only Kraft's tests stop the search, plus one descent check before answering. The differenced Hessian is gone.
 
 ## How
 
@@ -46,20 +45,20 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   - Multipliers come from the subproblem's KKT conditions at d, by bounded least squares (`boundedLeastSquares`) over
     the active rows and box sides, non-negative for inequalities.
   - The step is accepted by a backtracking line search on the L1 exact penalty f + Σ μᵢ·violationᵢ, and only on a
-    strict decrease. Each μᵢ follows Powell's rule applied to twice |λᵢ|, so a point just outside a row is still
-    drawn onto it.
+    strict decrease. Each trial shrinks the share as Kraft's does, to the minimum of the quadratic through the slope
+    and the change, kept between a tenth and half of the share. Each μᵢ follows Powell's rule applied to twice |λᵢ|,
+    so a point just outside a row is still drawn onto it.
   - B is the BFGS approximation of the Lagrangian's Hessian, with Powell's damping so it stays positive definite,
     updated on every accepted step. A subproblem that fails with the learned B (damping can leave a curvature QUADPROG
     reads as flat) is solved once more with B the identity before the search gives up.
-  - Stopping. Kraft's tests gate it, as scipy runs them with acc = 1E-6: after a step, |f − f0| or ‖s‖ below acc;
-    before one, |∇f·d| + Σ|λᵢ·cᵢ| below acc; feasibility is judged on each row's own miss. Those tests are absolute,
-    so they hold far from the minimum of a small f, and a learned B can overstate curvature in directions it has not
-    explored. So at a candidate the search differences f's Hessian (from its differenced gradient, about 4n² more
-    evaluations, inside the budget), takes each eigenvalue by its size (a convex model, still measuring how far a
-    nonconvex f's slope is from vanishing), and solves the subproblem with it. Converged where that step moves no
-    coordinate by more than 1E-8 of max(1, |x_k|); otherwise the search goes on with that curvature as B.
-  - When no point along the step lowers the penalty at a feasible point, the same check is made with 1E-5 (a tenth of
-    the location the answer promises), since f's rounding then hides a smaller step; past it, the answer is
+  - Stopping. Kraft's tests, as scipy runs them with acc = 1E-6: after a step, |f − f0| or ‖s‖ below acc; before
+    one, |∇f·d| + Σ|λᵢ·cᵢ| or ‖d‖ below acc; feasibility is judged on each row's own miss. Where they hold at a
+    feasible point, a descent check runs once: the line search along the projected gradient (the subproblem's step
+    with B the identity). If it lowers the penalty, the search goes on from that point, with B's own step next; if
+    not, the point is the answer. This catches a learned B that stops short (a kink in f), which scipy does not.
+  - When no point along the step lowers the penalty at a feasible point, the point is stationary where Kraft's tests
+    hold at it, or at the tenth trial of the search (the point Kraft's search takes when it gives up), and the descent
+    check then decides. Otherwise B starts afresh once; a feasible point that stalls again with the identity is
     unconverged (`#NUM!`). At an infeasible point, B starts afresh once, then restoration is tried.
   - Feasibility is judged on each row's own miss, so a repeated row is no stricter; the L1 penalty still sums. Each
     miss a·x − b is summed exactly (`exactDot`). Rounded, large terms could cancel a miss, and exactly dependent rows
@@ -94,13 +93,16 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   Tests compare f(x) with scipy's tight run, either way, and x with scipy's. Infeasible cases expect `#N/A`. scipy
   1.18.1 reports them as a line-search stop (status 8), not as incompatible constraints (status 4), so the generator
   shows infeasibility itself, by the least total violation.
-- The contract (decided on #1727): where scipy 1.18.1's SLSQP reaches a feasible KKT point, MINIMIZE lands within
-  1E-4 of it; where scipy fails, MINIMIZE answers the right point or `#NUM!`, never another point.
+- The contract (decided on #1727, option (1)): where scipy 1.18.1's SLSQP reaches a feasible KKT point, MINIMIZE
+  lands within 1E-4 of it; elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. A wrong point that
+  scipy also stops at is a documented limit, listed in docs/functions.md: an f within 1E-6 of its minimum's (Kraft's
+  tests are absolute), and an f whose rounding cannot place x.
   `tests/tools/generate_minimize_contract_reference.py` (`uv run ... [--seed N]`, prints its seed) draws strictly
   convex quadratics scaled and ill-conditioned across decades (objective, curvature, rows, a large term along a row's
   normal, starts at the minimum), takes the exact minimum from the KKT system, and records whether scipy reached it
-  in `tests/engine/fixtures/minimize-contract-reference.json`. A case is drawn again when a shift past the tolerance
-  changes f by less than its rounding (a stated limit: no method that evaluates f can place x there).
+  and where it stopped in `tests/engine/fixtures/minimize-contract-reference.json`. Where scipy does not reach it,
+  the test accepts the minimum, scipy's stop (where scipy reports success), a point whose f is within 1E-6 of the
+  minimum's, or `#NUM!`. A case is drawn again when a shift past the tolerance changes f by less than its rounding.
 - `tests/engine/test_minimizeConstraints.ts`:
   - the contract fixture, and a seeded property on the same contract against QUADPROG, over random programs with
     their objective, rows and variables scaled across decades;
