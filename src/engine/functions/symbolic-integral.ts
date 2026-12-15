@@ -15,6 +15,7 @@
  *   (symbolic-integral-inverse.ts);
  * - EXP(u) times SIN(v) or COS(v) for linear u and v, alone or times a polynomial, by parts (exp-trig-integral-math.ts);
  * - whole powers and products of SIN and COS of linear angles, by the product-to-sum formulas (trig-product-math.ts), alone or times a polynomial, then by parts.
+ * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a (symbolic-integral-tangent.ts).
  * Every number written is exact: u, n and p are read as exact fractions (the ratio reader), every coefficient
  * is worked in BigInt and written only while it fits 10^15, so neither rounding nor a hidden step (SIGN, a
  * comparison, IF) can pass for a straight line. The constant of integration is left out, as sympy leaves it. Pure.
@@ -43,6 +44,7 @@ import { LARGEST_WRITTEN, ratioReader, type Ratio, type RatioReader } from "./sy
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
+import { isTangentName, tangentAntiderivative, type TangentName } from "./symbolic-integral-tangent";
 import { integratedTrigTerms, linearizedTrigProduct, type TrigFactor, type TrigTerm } from "./trig-product-math";
 import { isCircularArgument } from "./trigonometry-math";
 
@@ -322,12 +324,19 @@ function rootRule(context: Context, u: Expr): Expr | null {
   return slope === null ? null : scaled(context, divide(fraction(2n), multiply(fraction(3n), slope)), algebra.power(u, threeHalves));
 }
 
-/** ∫ for a call: POWER as ^, SQRT and the cycling functions of a linear u. */
+/** ∫ TAN, COT, SEC, CSC or TANH of a linear u: G(u)/a (symbolic-integral-tangent.ts). */
+function tangentRule(context: Context, name: TangentName, u: Expr): Expr | null {
+  const slope = slopeOf(context, u);
+  return slope === null ? null : scaled(context, divide(ONE, slope), tangentAntiderivative(context.algebra, name, u));
+}
+
+/** ∫ for a call: POWER as ^, SQRT, TAN and its kin, and the cycling functions of a linear u. */
 function callRule(context: Context, node: Expr & { kind: "call" }): Expr | null {
   const name = node.name.toUpperCase();
   const [first, second] = node.args;
   if (name === "POWER" && node.args.length === 2 && first !== undefined && second !== undefined) return powerRule(context, first, second);
   if (name === "SQRT" && node.args.length === 1 && first !== undefined) return rootRule(context, first);
+  if (isTangentName(name) && node.args.length === 1 && first !== undefined) return tangentRule(context, name, first);
   const rule = partsRuleOf(context, node);
   return rule === null ? null : rule([ONE]);
 }
