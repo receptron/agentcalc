@@ -286,6 +286,16 @@ const READING_CASES: readonly (readonly [string, string, SheetRows, CellValue[][
     ],
   ],
   ["a computed blank is no stop word", '=NGRAMS("b", 1, , EXPAND("x", 2, 1, ), "(a)|b")', [], [["", 1]]],
+  // A blank cell and an empty text read alike, so an empty text is no stop word either (scikit-learn takes [""] as one).
+  [
+    "an empty text is no stop word",
+    '=NGRAMS("ab", 1, , {""}, "(a)|b")',
+    [],
+    [
+      ["", 1],
+      ["a", 1],
+    ],
+  ],
   // JavaScript's matching, as the docs say: one character on after an empty match, and the last repeat's group.
   ["after an empty match the next starts one on", '=NGRAMS("a", 1, , , "^|a")', [], [["", 1]]],
   ["a repeated group keeps the last repeat's capture", '=NGRAMS("ab", 1, , , "(?:(a)|b){2}")', [], [["", 1]]],
