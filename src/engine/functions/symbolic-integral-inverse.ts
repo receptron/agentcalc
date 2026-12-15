@@ -89,8 +89,8 @@ function rationalRule(tools: InverseTools, argument: LinearArgument, epsilon: Fr
   return (p) => {
     const integral = integratedPolynomial(p);
     const inU = composedWithLinear(integral, argument.backToX);
-    const { quotient, polynomial, log, inverse } = quadraticParts(inU, epsilon);
-    if (!writable(integral, inU, quotient, polynomial, [log, inverse])) return null;
+    const { remainder, quotient, polynomial, log, inverse } = quadraticParts(inU, epsilon);
+    if (!writable(integral, inU, remainder, quotient, polynomial, [log, inverse])) return null;
     const factor = tools.polynomial(polyAdd(integral, [negate(inverse)]));
     const rest = inX(tools, polynomial, argument);
     const logFactor = tools.polynomial([log]);
@@ -146,7 +146,10 @@ export function inversePartsRule(tools: InverseTools, node: Expr): PartsRule | n
   const line = u === undefined ? null : tools.linearOf(u);
   const [intercept = ZERO, slope = ONE] = line ?? [];
   if (u === undefined || line === null) return null;
-  const argument = { call: node, u, line, backToX: [negate(divide(intercept, slope)), divide(ONE, slope)] };
+  const backToX = [negate(divide(intercept, slope)), divide(ONE, slope)];
+  // x = (t − b)/a is worked on the way too, and r = −b/a is the root the LN rule shifts to.
+  if (!writable(backToX)) return null;
+  const argument = { call: node, u, line, backToX };
   const rule = ruleFor(tools, node.name.toUpperCase(), node.args, argument);
   return rule === null ? null : (p) => (p.length === 0 ? null : rule(p));
 }

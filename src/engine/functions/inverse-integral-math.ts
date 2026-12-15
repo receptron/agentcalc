@@ -72,6 +72,8 @@ export function rootParts(q: RationalPolynomial, epsilon: Fraction, delta: Fract
 }
 
 export interface QuadraticParts {
+  /** αt + β, the remainder of Q by w. */
+  remainder: Fraction[];
   /** D, the quotient of Q by w. */
   quotient: Fraction[];
   /** ∫D(t). */
@@ -86,5 +88,5 @@ export interface QuadraticParts {
 export function quadraticParts(q: RationalPolynomial, epsilon: Fraction): QuadraticParts {
   const { quotient, remainder } = polyDivide(q, [ONE, ZERO, epsilon]);
   const [beta = ZERO, alpha = ZERO] = remainder;
-  return { quotient, polynomial: trim(integratedPolynomial(quotient)), log: divide(alpha, multiply(fraction(2n), epsilon)), inverse: beta };
+  return { remainder, quotient, polynomial: trim(integratedPolynomial(quotient)), log: divide(alpha, multiply(fraction(2n), epsilon)), inverse: beta };
 }

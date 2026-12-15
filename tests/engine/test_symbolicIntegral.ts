@@ -115,7 +115,9 @@ describe("INTEG.TEXT's text", () => {
   it("reads -x^2 as Excel does, (-x)^2", () => {
     assert.equal(integralOf("(x + 1)/(-x^2 - 1)"), "LN(ABS(x - 1))");
   });
+});
 
+describe("INTEG.TEXT's logarithm and inverse-function rule", () => {
   it("integrates a logarithm or an inverse function of a linear u by parts, keeping the call as the body writes it", () => {
     assert.equal(integralOf("LN(x)"), "x*LN(x) - x");
     // P is shifted to vanish at the root of u, so no LN(ABS(u)) term appears beside LN(u).
@@ -138,6 +140,9 @@ describe("INTEG.TEXT's text", () => {
     assert.equal(integralOf("(x - x)*LN(x)"), "#N/A");
     // Every coefficient worked on the way keeps below 10^15: Q(t) = 1250000000000000*t^2 here.
     assert.equal(integralOf("x*ASIN(x/50000000)"), "#N/A");
+    // The remainder 1100000000000000*t, and x = 10*t - 1000000000000000, are such coefficients too.
+    assert.equal(integralOf("(900000000000000 - 600000000000000*x^2)*ATAN(x)"), "#N/A");
+    assert.equal(integralOf("(x - x + 0.5)*ATAN(0.1*x + 100000000000000)"), "#N/A");
   });
 });
 
