@@ -35,9 +35,11 @@ overflow before x scales them back (∞ · x, or ∞ · 0 when x underflowed): `
   unless the first shape is tiny. The answer is capped at the scale on both paths, since a tiny a magnifies ln
   front's own rounding past 1.
 
-`regularizedBetaFromLogs(logX, logComplement, a, b, scale = 1)` returns scale · I. On the lower side's subnormal path
-the scale is applied before the single final rounding; everywhere else it multiplies the answer, which is the
-caller's old `scale * beta` bit for bit. The t distribution passes ½ (`studentUpperTail`), and T.DIST.2T takes the beta
+`regularizedBetaFromLogs(logX, logComplement, a, b, scale = 1)` returns scale · I, for a scale up to 1 (the
+vanishing tests do not allow for a larger one, and no caller passes one). On the continued fraction's lower path the
+scale is applied before the single final rounding; the other routes (tiny shape, near the mean, the series, the upper
+side) multiply their rounded answer, which is the caller's old `scale * beta` bit for bit and can still round a
+subnormal answer twice there. The t distribution passes ½ (`studentUpperTail`), and T.DIST.2T takes the beta
 whole through `studentTwoTail` rather than doubling the half tail. Multiplying a subnormal tail by ½ afterwards rounded
 it a second time: `=T.DIST.RT(9.8E80,4)`, 0.66 smallest doubles, came out 0. Other callers that scale a beta tail
 afterwards are left to #178.
@@ -55,6 +57,9 @@ too: `=BETA.DIST(0.25,5E-324,5E-324,TRUE)` was 0 and `=BETA.DIST(0.25,1.5E-323,1
 ½ as they should be.
 
 ## Scope
+
+- The fraction's own error near x = 1 with a huge first shape (its first denominator cancels) is main's too and is
+  filed as #179. Rounding once can carry that error across a subnormal boundary where main's coarse front hid it.
 
 - Only the lower side changes. The upper side keeps main's threshold and arithmetic. Its own overflow for a shape near
   the largest number past the turning point (`#NUM!` on main too) needs a different evaluation there, filed as #176.
