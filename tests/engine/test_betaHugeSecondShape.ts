@@ -10,7 +10,7 @@ import { formulaValue } from "./formulaAnswers.ts";
 import { closeTo } from "./closeness.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials } from "./seededRandom.ts";
-import { evenCoefficient, oddCoefficient } from "../../src/engine/functions/beta-fraction-coefficients-math.ts";
+import { coefficientsFor, evenCoefficient, oddCoefficient } from "../../src/engine/functions/beta-fraction-coefficients-math.ts";
 import { betaFractionHugeFirstShape } from "../../src/engine/functions/beta-fraction-huge-shape-math.ts";
 import { regularizedBetaFromLogs } from "../../src/engine/functions/special-functions.ts";
 
@@ -47,6 +47,14 @@ describe("the fraction's coefficients", () => {
   it("are NaN for a NaN input", () => {
     assert.ok(Number.isNaN(oddCoefficient(1, Number.NaN, 1e200, 3)));
     assert.ok(Number.isNaN(evenCoefficient(1, 0.5, Number.NaN, 3)));
+  });
+
+  it("keep the products' overflow past the turning point, and avoid it before", () => {
+    const [m, x, a, b] = [1, 4e-307, 1, 1e308];
+    assert.ok(!Number.isFinite(coefficientsFor(true).odd(m, x, a, b)));
+    assert.ok(Number.isFinite(coefficientsFor(false).odd(m, x, a, b)));
+    assert.equal(coefficientsFor(true).even(2, 0.1, 5, 7), evenCoefficient(2, 0.1, 5, 7));
+    assert.equal(coefficientsFor(true).odd(1, 0.1, 2, 7), oddCoefficient(1, 0.1, 2, 7));
   });
 });
 
@@ -103,6 +111,18 @@ describe("the incomplete beta with a huge second shape", () => {
       REFERENCE_TOLERANCE,
       "2^512",
     );
+  });
+
+  it("stays #NUM! where x rounds to 1 and the fraction is taken past its turning point, rather than leaving [0, 1]", () => {
+    ["=BINOM.DIST(0,1E308,4E-307,TRUE)", "=BINOM.DIST(0,5E307,8E-307,TRUE)", "=BINOM.DIST(3,1E307,1.7E-306,TRUE)"].forEach((formula) => {
+      assert.equal(formulaValue(formula), "#NUM!", formula);
+    });
+  });
+
+  it("answers where x rounds to 1 but the fraction is taken before its turning point", () => {
+    // P(Poisson(n p) <= k) by mpmath at 50 digits; BINOM.DIST differs from it by a relative amount of order p.
+    closeTo(Number(formulaValue("=BINOM.DIST(17,1E307,1.7E-306,TRUE)")), 0.5640229116722582, REFERENCE_TOLERANCE, "k = 17");
+    closeTo(Number(formulaValue("=BINOM.DIST(30,1E307,1.7E-306,TRUE)")), 0.9985516461373988, REFERENCE_TOLERANCE, "k = 30");
   });
 
   it("is unchanged below the turning point where the products stay finite", () => {

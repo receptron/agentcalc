@@ -6,7 +6,7 @@
  * against values computed at 50 digits.
  */
 
-import { evenCoefficient, oddCoefficient } from "./beta-fraction-coefficients-math";
+import { coefficientsFor } from "./beta-fraction-coefficients-math";
 import { betaFractionHugeFirstShape } from "./beta-fraction-huge-shape-math";
 import { betaFractionNearOne, takesFractionFromComplement } from "./beta-fraction-near-one-math";
 import { ROUND_UP_ROOM, lowerAnswerLift, lowerTailFromFront } from "./beta-lower-front-math";
@@ -126,14 +126,15 @@ const HUGE_FIRST_SHAPE = Math.sqrt(Number.MAX_VALUE);
 function betaContinuedFraction(x: number, complement: number, a: number, b: number): number {
   if (a > HUGE_FIRST_SHAPE && x > HALF) return betaFractionHugeFirstShape(x, complement, a, b);
   if (takesFractionFromComplement(x, complement, a, b)) return betaFractionNearOne(x, complement, a, b);
+  const coefficients = coefficientsFor(x > turningPoint(a, b));
   const state = { c: 1, d: 1 / clamp(1 - ((a + b) * x) / (a + 1)), result: 0 };
   state.result = state.d;
   for (let m = 1; m <= MAX_ITERATIONS; m += 1) {
-    const even = evenCoefficient(m, x, a, b);
+    const even = coefficients.even(m, x, a, b);
     state.d = 1 / clamp(1 + even * state.d);
     state.c = clamp(1 + even / state.c);
     state.result *= state.d * state.c;
-    const odd = oddCoefficient(m, x, a, b);
+    const odd = coefficients.odd(m, x, a, b);
     state.d = 1 / clamp(1 + odd * state.d);
     state.c = clamp(1 + odd / state.c);
     const step = state.d * state.c;

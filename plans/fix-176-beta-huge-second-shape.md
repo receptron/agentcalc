@@ -16,7 +16,10 @@
 
 - `src/engine/functions/beta-fraction-coefficients-math.ts`, pure: `evenCoefficient` and `oddCoefficient` take main's
   product form, operation for operation, where neither product overflows; otherwise a product of ratios near 1.
-  Main's loop takes its coefficients from them.
+  Main's loop takes its coefficients from them, through `coefficientsFor`: with x past the fraction's own turning
+  point it takes the plain products instead, so an overflow there stays non-finite as on main. Only a caller whose x
+  rounded to 1 asks for the fraction there (#193), and the overflow-safe form then gave answers outside [0, 1] where
+  main had `#NUM!` (review round 3, `=BINOM.DIST(0,1E308,4E-307,TRUE)`).
 - `src/engine/functions/beta-fraction-huge-shape-math.ts`, pure: `betaFractionHugeFirstShape` evaluates the fraction's
   even contraction, 1 / (L₀ − n₁ / (L₁ − n₂ / …)) with L_k = 1 + d_(2k) + d_(2k+1) and n_k = d_(2k−1) d_(2k), every
   level scaled by p: levels p L_k and numerators p² n_k are of order 1, and the fraction is p / (p L₀ − …). The levels
@@ -40,12 +43,15 @@
   differently), ratios where they overflow, NaN.
 - Differential against main over generated shapes: answers change only where main was non-finite, and every changed
   answer the series can score agrees with it within the front's own rounding.
-- Mutants caught: the route off, the x > ½ condition dropped, the threshold lowered, either coefficient taken by the
+- A sweep where x rounds to 1 (a huge, b small, a (1 − x) moderate): no answer leaves [0, 1] that main kept inside,
+  and the answers that were `#NUM!` agree with the Poisson limit Q(b, a (1 − x)).
+- Mutants caught: the turning-point selection off (overflow-safe everywhere, or products everywhere), the route off, the x > ½ condition dropped, the threshold lowered, either coefficient taken by the
   ratio order where the product is finite, either coefficient's fallback removed, the contracted
   numerators zeroed.
 
 ## Scope
 
 - With the huge shape first and 1 − x below half an ulp of 1, x rounds to 1 and the side is chosen wrongly (#193).
-  Main does the same, down to moderate shapes; left to that issue.
+  Main does the same, down to moderate shapes; left to that issue. This change keeps `#NUM!` where main had it there,
+  and answers where x rounds to 1 but the fraction is still before its turning point.
 - The upper side's 1 − front · F / b still cancels for small answers, as on main.
