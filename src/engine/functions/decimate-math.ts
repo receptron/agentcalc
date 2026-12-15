@@ -8,7 +8,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { filterForwardBackward, runFilter } from "./filter-run-math";
 import { firwin } from "./fir-design-math";
 import { designIir } from "./iir-design-math";
-import { resampledThrough } from "./polyphase-resample-math";
+import { isWholeRate, resampledThrough } from "./polyphase-resample-math";
 import { upfirdnSamples } from "./upfirdn-math";
 
 export const DECIMATE_FILTERS = ["iir", "fir"] as const;
@@ -36,11 +36,11 @@ function firDecimated(x: readonly number[], q: number, order: number, zeroPhase:
   return upfirdnSamples(taps, x, { up: 1, down: q }, 0, Math.ceil(x.length / q));
 }
 
-/** DECIMATE: #NUM! for a q that is not a whole number of at least 1, an n not a whole number of at least 0, or a filter scipy cannot design;
+/** DECIMATE: #NUM! for a q not a whole number from 1 to 2^53 − 1, an n not one from 0 to 2^53 − 1, or a filter scipy cannot design;
  *  #N/A for a zero-phase IIR run on a series no longer than its padding, as scipy refuses it. */
 export function decimated(x: readonly number[], q: number, order: number | undefined, filter: DecimateFilter, zeroPhase: boolean): number[] | SpreadsheetError {
-  if (!Number.isInteger(q) || q < 1) return NUM_ERROR;
-  if (order !== undefined && (!Number.isInteger(order) || order < 0)) return NUM_ERROR;
+  if (!isWholeRate(q)) return NUM_ERROR;
+  if (order !== undefined && (!Number.isSafeInteger(order) || order < 0)) return NUM_ERROR;
   if (filter === "iir") return iirDecimated(x, q, order ?? IIR_ORDER, zeroPhase);
   return firDecimated(x, q, order ?? 2 * FIR_HALF_LENGTH_PER_Q * q, zeroPhase);
 }

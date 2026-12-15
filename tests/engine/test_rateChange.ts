@@ -12,6 +12,8 @@ const RAMP_LENGTH = 40;
 const IIR_PAD = 27;
 /** FIRWIN's largest number of taps. */
 const MAX_TAPS = 100_000;
+/** A three-tap Hamming low-pass with its cutoff near 0: the edge tap, 0.08 of the 1.16 the window sums to. */
+const HAMMING_EDGE_TAP = 0.08 / 1.16;
 
 const ramp = (length: number): number[][] => Array.from({ length }, (_, at) => [at + 1]);
 const answer = (formula: string, length = RAMP_LENGTH): CellValue[][] => spilledBeside(formula, ramp(length));
@@ -46,6 +48,9 @@ describe("RESAMPLE.POLY", () => {
   it("refuses up or down below 1 or not whole, and a window it does not know", () => {
     ["0,1", "1,0", "-2,1", "1.5,1", "1,2.5"].forEach((rates) => assert.deepEqual(answer(`=RESAMPLE.POLY(A1:A40,${rates})`), [["#NUM!"]], rates));
     assert.deepEqual(answer('=RESAMPLE.POLY(A1:A40,2,1,"nosuchwindow")'), [["#VALUE!"]]);
+  });
+  it("refuses a bad rate before it reads the window, as scipy does", () => {
+    assert.deepEqual(answer('=RESAMPLE.POLY(A1:A40,0,2,"nosuchwindow")'), [["#NUM!"]]);
   });
   it("gives the series back unchanged when up/down is 1 in lowest terms, the window unread as scipy leaves it", () => {
     assert.deepEqual(answer("=RESAMPLE.POLY(A1:A40,3,3)"), ramp(RAMP_LENGTH));
@@ -94,6 +99,11 @@ describe("DECIMATE", () => {
   it("answers a q far past the series with one value, never building the padding", () => {
     const one = answer('=DECIMATE(A1:A4,1000000000,2,"fir")', 4);
     assert.ok(one.length === 1 && typeof one[0]?.[0] === "number");
+  });
+  it("keeps a q up to the largest safe integer exact, and refuses one past it", () => {
+    const centred = spilledBeside(`=DECIMATE(A1:A2,${Number.MAX_SAFE_INTEGER},2,"fir")`, [[0], [1]])[0]?.[0];
+    assert.ok(typeof centred === "number" && Math.abs(centred - HAMMING_EDGE_TAP) < 1e-12, String(centred));
+    assert.deepEqual(spilledBeside('=DECIMATE(A1:A2,1E20,2,"fir")', [[0], [1]]), [["#NUM!"]]);
   });
   it("refuses an FIR q of 1, whose cutoff is the Nyquist frequency, as firwin does", () => {
     assert.deepEqual(answer('=DECIMATE(A1:A40,1,,"fir")'), [["#NUM!"]]);

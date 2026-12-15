@@ -6,10 +6,10 @@
 
 import { MAX_TABLE_COLUMNS, MAX_TABLE_ROWS } from "../cellArray";
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { DECIMATE_FILTERS, decimated } from "./decimate-math";
-import { isIdentityRate, resamplePoly } from "./polyphase-resample-math";
+import { isIdentityRate, isWholeRate, resamplePoly } from "./polyphase-resample-math";
 import { allRead, booleanArg, isLeftOut, numberArg, type Read } from "./table-args";
 import { alongSeries, seriesArg, type Series } from "./time-series";
 import { windowArg } from "./window-arg";
@@ -25,6 +25,7 @@ const resamplePolyHandler: FunctionHandler = (args, context) => {
   const rates = allRead([numberArg(args, context, 1), numberArg(args, context, 2)]);
   if (isSpreadsheetErrorValue(rates)) return rates;
   const [up = 1, down = 1] = rates;
+  if (!isWholeRate(up) || !isWholeRate(down)) return NUM_ERROR;
   if (isIdentityRate(up, down)) return alongSeries(series, series.values);
   const window = windowArg(args, context, 3, { kaiser: DEFAULT_KAISER_BETA });
   if (isSpreadsheetErrorValue(window)) return window;
