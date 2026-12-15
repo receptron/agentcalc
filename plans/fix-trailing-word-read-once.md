@@ -35,4 +35,4 @@ classified on one value and read as another.
 - Behaviour: the old and new `trailingWord.ts` / `wordArg.ts` were run side by side on generated formulas (every
   entry point, two to four groups, and last arguments that are words in any case, unknown words, empty, booleans,
   numbers, errors, cell and range references, arrays and computed values, with and without a detail flag after
-  them). Every answer was identical.
+  them). Every answer was identical. A volatile last argument (`RAND()` inside it) is the intended exception: it is now classified and read as one value, where `main` could classify one draw and read another.
