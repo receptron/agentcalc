@@ -12,6 +12,8 @@ const UNIT = { lower: [-1, -1], upper: [1, 1] };
 const HUGE_MANTISSA = 1.5;
 const HUGE_EXPONENT = 1023;
 const HUGE_ENTRY = HUGE_MANTISSA * 2 ** HUGE_EXPONENT;
+// Below half the spacing of the doubles at 1, so 1 minus a step to it rounds to the step's length.
+const TINY_BOUND = 2 ** -54;
 
 describe("the step's point projected into the box", () => {
   it("runs to the bound the whole step overshoots, the other coordinate as stepped", () => {
@@ -34,6 +36,13 @@ describe("the step's point projected into the box", () => {
     assert.deepEqual(line?.endpoint, [-1]);
     assert.notEqual(far + (line?.direction[0] ?? 0), -1);
     assert.deepEqual(boxedLine([0, 0], [1, 3], [2, -2], { lower: [-1, -0.5], upper: [10, 1] })?.endpoint, [0.5, -0.5]);
+  });
+
+  it("puts the coordinate that cuts the step short on its bound, where x + share·p rounds away from it", () => {
+    // P(x + p) − x = [−1, 2] climbs (−1 + 1.5); half of p reaches x₁'s bound −2⁻⁵⁴, but 1 + 0.5·(−2) is 0.
+    const line = boxedLine([1, 0], [1, 0.75], [-2, 2], { lower: [-TINY_BOUND, -1], upper: [1, 3] });
+    assert.deepEqual(line?.direction, [-1, 1]);
+    assert.deepEqual(line?.endpoint, [-TINY_BOUND, 1]);
   });
 
   it("is null when no step along p descends", () => {
