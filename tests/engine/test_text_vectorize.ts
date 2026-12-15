@@ -219,6 +219,11 @@ const ERROR_CASES: readonly (readonly [string, SheetRows, string])[] = [
   // One term per document: a vocabulary one column wider than a sheet, while NGRAMS' rows still fit.
   ['=TFIDF(SEQUENCE(16385), 1, , , "\\d+")', [], "#NUM!"],
   ['=INDEX(NGRAMS(SEQUENCE(16385), 1, , , "\\d+"), 16385, 1)', [], "9999"],
+  // Past the cell limit alone: 1,025 × 1,024 with the header; and documents × top before the empty vocabulary.
+  ['=TFIDF(SEQUENCE(1024), 1, , , "\\d+")', [], "#NUM!"],
+  ["=TFIDF(SEQUENCE(65), 2, 16384)", [], "#NUM!"],
+  // NGRAMS past the cell limit: 524,289 terms in two columns.
+  ['=NGRAMS(SEQUENCE(524289), 1, , , "\\d+")', [], "#NUM!"],
 ];
 
 describe("NGRAMS' and TFIDF's argument errors", () => {
