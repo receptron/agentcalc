@@ -1,0 +1,57 @@
+/**
+ * A power of a series whose start is near the largest double: a_j·p_{k−j} and k·a_0 overflow there while the
+ * coefficient p_k does not, which once made TAYLOR answer 0 or #NUM!. Checked against the closed form of
+ * (A + B·x)^r. Rerun with TAYLOR_POWER_SEED=<seed>.
+ */
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { powerSeries } from "../../src/engine/functions/taylor-series-math.ts";
+import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { forTrials, type Random } from "./seededRandom.ts";
+
+const SEED = Number(process.env["TAYLOR_POWER_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 5_000;
+const ORDER = 6;
+const NEAR_LARGEST_DECADE = 300;
+const LARGEST_DECADE = Math.log10(Number.MAX_VALUE);
+// r is 0.1 to 0.9 in size: A^r near the largest double stays normal, and r stays clear of the integers where the
+// recurrence's weight (r + 1)·j − k cancels.
+const EXPONENT_LEAST = 0.1;
+const EXPONENT_SPAN = 0.8;
+// Below this a coefficient is subnormal and holds fewer digits than a relative bound allows.
+const SMALLEST_NORMAL = 2.2250738585072014e-308;
+const RELATIVE_TOLERANCE = 1e-13;
+
+/** The coefficients of (A + B·x)^r: A^r · C(r, k) · (B/A)^k. */
+const closedForm = (start: number, slope: number, r: number): number[] =>
+  Array.from({ length: ORDER }, (_, k) => k).reduce<number[]>((built, k) => {
+    built.push(k === 0 ? start ** r : (built[k - 1] ?? 0) * ((r - k + 1) / k) * (slope / start));
+    return built;
+  }, []);
+
+const nearLargest = (random: Random): number => 10 ** (NEAR_LARGEST_DECADE + random() * (LARGEST_DECADE - NEAR_LARGEST_DECADE));
+
+describe(`powers of a series starting near the largest double (seed ${SEED})`, () => {
+  it("match the closed form of (A + B·x)^r", () => {
+    forTrials(SEED, TRIALS, (random) => {
+      const start = nearLargest(random);
+      const slope = start * (2 * random() - 1);
+      const r = (random() < 0.5 ? -1 : 1) * (EXPONENT_LEAST + random() * EXPONENT_SPAN);
+      const series = [start, slope, ...Array.from({ length: ORDER - 2 }, () => 0)];
+      const answer = powerSeries(series, r);
+      const expected = closedForm(start, slope, r);
+      const label = `seed ${SEED}: (${start} + ${slope}x)^${r} = ${JSON.stringify(answer)}`;
+      assert.ok(answer !== null, label);
+      expected.forEach(
+        (value, k) =>
+          Math.abs(value) < SMALLEST_NORMAL || assert.ok(Math.abs((answer[k] ?? NaN) - value) <= RELATIVE_TOLERANCE * Math.abs(value), `${label}, k = ${k}`),
+      );
+    });
+  });
+
+  it("answers TAYLOR's coefficients where they once came back 0 or #NUM!", () => {
+    const acosh = spilledColumnBeside("=TAYLOR(LAMBDA(x, ACOSH(1E154+1E153*x)), 0, 3)", [[0]]);
+    assert.ok(Math.abs(Number(acosh[3]) - 1 / 3000) <= RELATIVE_TOLERANCE / 3000, `${JSON.stringify(acosh)}`);
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x, SQRT(1E308+1E307*x)), 0, 3)", [[0]]), [1e154, 5e152, -1.2499999999999999e151, 6.25e149]);
+  });
+});

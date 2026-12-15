@@ -63,7 +63,18 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   const a0 = at(a, 0);
   const p0 = a0 ** r;
   if (!Number.isFinite(p0)) return null;
-  return recurrence(a.length, (p, k) => (k === 0 ? p0 : sum(1, k, (j) => ((r + 1) * j - k) * at(a, j) * at(p, k - j)) / (k * a0)));
+  return recurrence(a.length, (p, k) => (k === 0 ? p0 : powerCoefficient(a, p, k, r)));
+}
+
+/** p_k of a^r. For a start near the largest number a_j p_{k−j} or k a_0 can overflow where p_k does not; only
+ *  there is each term divided by a_0 before it is summed, so every other coefficient keeps its rounding. */
+function powerCoefficient(a: Series, p: readonly number[], k: number, r: number): number {
+  const a0 = at(a, 0);
+  const weight = (j: number): number => (r + 1) * j - k;
+  const plain = sum(1, k, (j) => weight(j) * at(a, j) * at(p, k - j));
+  const denominator = k * a0;
+  if (Number.isFinite(plain) && Number.isFinite(denominator)) return plain / denominator;
+  return sum(1, k, (j) => weight(j) * (at(a, j) / a0) * at(p, k - j)) / k;
 }
 
 /** a^n for a whole n ≥ 0 by repeated squaring, which needs no a_0 ≠ 0. */

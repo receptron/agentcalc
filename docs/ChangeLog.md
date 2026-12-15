@@ -12,6 +12,7 @@
 - Fixed: `DIST`'s `"ppf"` stays inside the family's support: for truncnorm near q = 0 or 1, a quantile rounded past an end of the support, by far at a large scale ([#136](https://github.com/receptron/agentcalc/issues/136)).
 - Fixed: the SVD of a tall rank-deficient matrix no longer builds a rows × rows table to complete its basis, so MSVD, MPINV, MLSTSQ, CCA, NMF and the other functions on it answer a matrix of tens of thousands of rows rather than running out of memory, with the same values as before ([#53](https://github.com/receptron/agentcalc/issues/53)).
 - Fixed: `ERF`, `ERFC`, `ERF.PRECISE` and `ERFC.PRECISE` answered `#NUM!` for some arguments above half the largest number, rather than ±1, 0 or 2 ([#150](https://github.com/receptron/agentcalc/issues/150)).
+- Fixed: `TAYLOR` of a power (`SQRT`, `^`, and functions built on them such as `ACOSH`) of a series starting near the largest number answered 0 or `#NUM!` for coefficients that are finite, as `=TAYLOR(LAMBDA(x, SQRT(1E308+1E307*x)), 0, 3)`; every other coefficient is unchanged (#145).
 - Fixed: `DIST.FIT` with genextreme no longer answers a fit collapsed onto the smallest value (a scale near 0, which is no maximum); a sample whose climbs only reach that spike is `#NUM!`, as t's is ([#38](https://github.com/receptron/agentcalc/issues/38)).
 
 ## 1.2.0
