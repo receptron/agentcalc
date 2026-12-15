@@ -49,11 +49,21 @@ function rootMeanSquare(values: readonly number[]): number {
   return largest === 0 ? 0 : largest * Math.sqrt(meanOf(values.map((value) => (value / largest) ** 2)));
 }
 
-/** The mean and root mean square deviation, 0 for a constant column. */
+/** The mean and root mean square deviation, 0 for a constant column; where a deviation overflows, the deviations
+ *  are formed in units of the largest value (an exact difference keeps more where it is finite). */
 function momentsOf(values: readonly number[]): Standard {
   const largest = largestOf(values);
   const centre = largest === 0 ? 0 : largest * meanOf(values.map((value) => value / largest));
-  return { centre, spread: rootMeanSquare(values.map((value) => value - centre)) };
+  const offsets = values.map((value) => value - centre);
+  if (offsets.every(Number.isFinite)) return { centre, spread: rootMeanSquare(offsets) };
+  return { centre, spread: largest * rootMeanSquare(values.map((value) => value / largest - centre / largest)) };
+}
+
+/** A covariate's standard over the events where they vary in it (a censored subject far from the rest barely moves
+ *  the fit, so it should not squeeze the others together), else over every subject. */
+export function covariateStandardOf(values: readonly number[], events: readonly boolean[]): Standard {
+  const observed = momentsOf(values.filter((_, i) => events[i]));
+  return observed.spread > 0 ? observed : standardOf(values);
 }
 
 export function standardOf(values: readonly number[]): Standard {
@@ -140,7 +150,7 @@ function linearError(weights: readonly number[], covariance: Matrix): number {
 /** The standard errors of the coefficients on the data's scale, in originalCoefficients' order. */
 export function originalErrors({ phi, covariance, covariates, time }: ScaledFit): number[] {
   const width = covariates.length;
-  const slopeErrors = covariates.map((standard, j) => (time.spread / standard.spread) * Math.sqrt(covariance[j]?.[j] ?? Number.NaN));
+  const slopeErrors = covariates.map((standard, j) => (time.spread * Math.sqrt(covariance[j]?.[j] ?? Number.NaN)) / standard.spread);
   const interceptWeights = phi.map((_, j) => {
     if (j === width) return time.spread;
     const standard = covariates[j];

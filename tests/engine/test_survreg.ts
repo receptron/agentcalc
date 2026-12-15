@@ -378,6 +378,12 @@ describe("the line taken out of the log times", () => {
     });
   });
 
+  it("leaves the fit unchanged beside a censored subject far below and far out", () => {
+    const events = spilledBeside(`=SURVREG({1;4;1.0001;4.0004}, {1;1;1;1}, {0;0;1;1}, "lognormal")`, ALONE);
+    const beside = spilledBeside(`=SURVREG({1;4;1.0001;4.0004;1}, {1;1;1;1;0}, {0;0;1;1;1000000}, "lognormal")`, ALONE);
+    [1, 2, 3].forEach((row) => near(numberAt(beside, row, 1), numberAt(events, row, 1), SAME_MAXIMUM, `row ${row}`));
+  });
+
   it("fits residuals far below 1e-12 of the log times", () => {
     const STEP = 1.000000000001;
     const data: StoredCellValue[][] = [1, STEP, 4, 4 * STEP].map((duration, r) => [duration, 1, r < 2 ? 0 : 1]);
@@ -395,6 +401,19 @@ describe("the line taken out of the log times", () => {
     const [centred, far] = [fitted(0), fitted(OFFSET)];
     near(numberAt(far, 1, 1), numberAt(centred, 1, 1), SAME_MAXIMUM, "slope");
     near(numberAt(far, 3, 1), numberAt(centred, 3, 1), SAME_MAXIMUM, "log(sigma)");
+  });
+});
+
+describe("covariates near the largest number", () => {
+  it("scales covariates of mixed sign whose deviations overflow, and slope errors near the largest number", () => {
+    const medians = spilledColumnBeside(`=SURVREG({2;1;2;4}, {1;1;1;1}, {-1.5e308;1.5e308;1.5e308;1.5e308}, "lognormal", "predict")`, ALONE);
+    medians.forEach((median, r) => near(Number(median), 2, SAME_MAXIMUM, `median ${r}`));
+    const TINY = 4e-308;
+    const fitted = (size: number) => {
+      const data: StoredCellValue[][] = [0, 0, 0, 0, 1, 1, 1, 1].map((group, r) => [r % 2 === 0 ? 1 : 10000, 1, group * size]);
+      return spilledBeside(`=SURVREG(A1:A8, B1:B8, C1:C8, "lognormal")`, data);
+    };
+    near(numberAt(fitted(TINY), 1, 2) * TINY, numberAt(fitted(1), 1, 2), SAME_MAXIMUM, "slope error");
   });
 
   it("predicts a held-out covariate whose distance from the centre overflows", () => {

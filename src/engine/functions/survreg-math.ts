@@ -16,10 +16,10 @@ import {
   logTimeAt,
   originalCoefficients,
   originalErrors,
+  covariateStandardOf,
   relativeLogs,
   residualStandardOf,
   standardised,
-  standardOf,
   lineOf,
   type Line,
   type Scale,
@@ -118,10 +118,15 @@ function logTimeLine(columns: readonly number[][], logs: readonly number[], even
 
 /** The subjects on the fitted scale (survreg-scaling.ts), with the scale; #NUM! where the covariates are collinear. */
 function scaledSubjects(subjects: readonly AftSubject[]): Read<{ scaled: ScaledSubject[]; scale: Scale }> {
-  const covariates = (subjects[0]?.x ?? []).map((_, j) => standardOf(subjects.map((subject) => subject.x[j] ?? 0)));
+  const events = subjects.map((subject) => subject.event);
+  const covariates = (subjects[0]?.x ?? []).map((_, j) =>
+    covariateStandardOf(
+      subjects.map((subject) => subject.x[j] ?? 0),
+      events,
+    ),
+  );
   const columns = covariates.map((standard, j) => subjects.map((subject) => standardised(subject.x[j] ?? 0, standard)));
   const { logs, reference } = relativeLogs(subjects.map((subject) => subject.duration));
-  const events = subjects.map((subject) => subject.event);
   const line = logTimeLine(columns, logs, events);
   if (isSpreadsheetErrorValue(line)) return line;
   const { slopes: trend, level } = line;

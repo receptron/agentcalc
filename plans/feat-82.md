@@ -27,7 +27,7 @@ on the scale, the shape a constant.
   any start. Coefficients and covariance go back to (β, β₀, shape) by the delta method (exact at a stationary
   point). AIC = 2k − 2ℓ. Newton starts with no effects and c small enough that no |u| exceeds 1 (the Weibull's
   curvature e^u would otherwise swamp the rest).
-- `survreg-scaling.ts`: the fit runs on covariates centred and scaled (moments formed in ratios, so they neither
+- `survreg-scaling.ts`: the fit runs on covariates centred and scaled over the events where they vary in them, else over all subjects (moments formed in ratios, so they neither
   overflow nor underflow; a constant column keeps spread 1) and on log times taken relative to one duration (log1p,
   so durations far from 1 keep their differences), less their least-squares line (with its constant) on the covariates — the events' line where they identify it, else
   all subjects' — scaled by the
