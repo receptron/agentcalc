@@ -27,6 +27,7 @@ import {
   studentDensity,
   studentQuantile,
   studentUpperQuantile,
+  studentTwoTail,
   studentUpperTail,
   summarize,
   welchT,
@@ -51,7 +52,7 @@ const tDist: FunctionHandler = (args, context) => {
 
 const tDistTwoTailed = ([x = 0, rawDf = 0]: number[]): Result => {
   const df = degreesOfFreedom(rawDf);
-  return df === null || x < 0 ? NUM_ERROR : 2 * studentUpperTail(x, df);
+  return df === null || x < 0 ? NUM_ERROR : studentTwoTail(x, df);
 };
 
 const tDistRightTailed = ([x = 0, rawDf = 0]: number[]): Result => {
