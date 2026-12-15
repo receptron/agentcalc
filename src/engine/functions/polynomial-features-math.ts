@@ -28,17 +28,6 @@ export function polynomialSettings(options: PolynomialOptions, features: number,
   return fitsInSheet(height + 1, polynomialWidth(features, settings)) ? settings : NUM_ERROR;
 }
 
-/** The features of each output column, a feature repeated once per power, in scikit-learn's order. */
-type Combination = readonly number[];
-
-/** The combinations of `size` features from `from` up, ascending, with repeats unless interaction_only. */
-function combinationsFrom(features: number, size: number, from: number, interactionOnly: boolean): Combination[] {
-  if (size === 0) return [[]];
-  return Array.from({ length: Math.max(features - from, 0) }, (_at, at) => from + at).flatMap((first) =>
-    combinationsFrom(features, size - 1, interactionOnly ? first + 1 : first, interactionOnly).map((rest) => [first, ...rest]),
-  );
-}
-
 /** C(n, k), stopping once it passes `limit`, as a count of columns need be known no further. */
 function boundedBinomial(n: number, k: number, limit: number): number {
   const steps = Array.from({ length: Math.min(k, n - k) }, (_at, at) => at);
@@ -56,23 +45,40 @@ export function polynomialWidth(features: number, { degree, interactionOnly, inc
   }, bias);
 }
 
-/** The output columns' feature combinations: the bias's empty one first, then degree by degree. */
-function polynomialCombinations(features: number, { degree, interactionOnly, includeBias }: PolynomialOptions): Combination[] {
-  const degrees = Array.from({ length: degree }, (_at, at) => at + 1);
-  const terms = degrees.flatMap((size) => combinationsFrom(features, size, 0, interactionOnly));
-  return includeBias ? [[], ...terms] : terms;
+/** A column's product as its name grows: the finished terms, then the last feature and its power so far. */
+interface NamedTerm {
+  head: string;
+  last: number;
+  power: number;
 }
 
-/** A combination's name: `x{i}^{power}` (`x{i}` for a first power) joined by spaces, the bias "1". */
-function combinationName(combination: Combination): string {
-  if (combination.length === 0) return "1";
-  const powers = new Map<number, number>();
-  combination.forEach((feature) => powers.set(feature, (powers.get(feature) ?? 0) + 1));
-  return [...powers].map(([feature, power]) => (power === 1 ? `x${feature}` : `x${feature}^${power}`)).join(" ");
-}
+/** `x{i}^{power}` (`x{i}` for a first power) after the finished terms, joined by spaces. */
+const termName = ({ head, last, power }: NamedTerm): string => {
+  const lastTerm = power === 1 ? `x${last}` : `x${last}^${power}`;
+  return head === "" ? lastTerm : `${head} ${lastTerm}`;
+};
 
-/** The header scikit-learn's `get_feature_names_out` gives, column by column. */
-export const polynomialNames = (features: number, options: PolynomialOptions): string[] => polynomialCombinations(features, options).map(combinationName);
+/** A term times one more feature, which is never below its last: that feature's power up, or a new term. */
+const timesFeature = (term: NamedTerm, feature: number): NamedTerm =>
+  feature === term.last ? { ...term, power: term.power + 1 } : { head: termName(term), last: feature, power: 1 };
+
+/** The next degree's terms in scikit-learn's order: each term times every feature from its last (past it
+ *  when interaction_only) up, as `combinations_w_r` and `combinations` list them. */
+const nextDegree = (terms: readonly NamedTerm[], features: number, interactionOnly: boolean): NamedTerm[] =>
+  terms.flatMap((term) => {
+    const from = interactionOnly ? term.last + 1 : term.last;
+    return Array.from({ length: Math.max(features - from, 0) }, (_at, at) => timesFeature(term, from + at));
+  });
+
+/** The header scikit-learn's `get_feature_names_out` gives, column by column: "1" for the bias, then each
+ *  degree's products, built degree by degree so a long name is never rebuilt from its features. */
+export function polynomialNames(features: number, { degree, interactionOnly, includeBias }: PolynomialOptions): string[] {
+  const firstDegree = Array.from({ length: degree > 0 ? features : 0 }, (_at, feature): NamedTerm => ({ head: "", last: feature, power: 1 }));
+  const blocks: NamedTerm[][] = [firstDegree];
+  Array.from({ length: Math.max(degree - 1, 0) }).forEach(() => blocks.push(nextDegree(blocks[blocks.length - 1] ?? [], features, interactionOnly)));
+  const names = blocks.flatMap((block) => block.map(termName));
+  return includeBias ? ["1", ...names] : names;
+}
 
 /** Where each feature's run of terms starts in the previous degree's block, and where the block ends. */
 interface Block {

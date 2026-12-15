@@ -4,6 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { foldNumbers } from "../../src/engine/functions/kfold-math.ts";
 import { linspaceColumns } from "../../src/engine/functions/numpy-linspace-math.ts";
@@ -127,8 +128,10 @@ describe("SPLINEFEATURES matches scikit-learn 1.10.0", () => {
       assert.deepEqual(sheetNulls(answer), expected, splineLabel(splineCase));
     });
   });
+});
 
-  it("numpy's linspace over vectors, a zero step among them included, exactly", () => {
+describe("numpy 2.5.5's linspace, which SPLINEFEATURES places its knots with", () => {
+  it("over vectors, a zero step among them included, exactly", () => {
     LINSPACE_CASES.forEach(({ starts, stops, count, expected }) =>
       assert.deepEqual(nullsForNonFinite(linspaceColumns(starts, stops, count)), expected, `linspace [${starts.join(",")}] to [${stops.join(",")}], ${count}`),
     );
@@ -173,10 +176,11 @@ const oneCompleteRow: SheetRows = [
 /** Each refusal in the order the docs give it. */
 const ERROR_CASES: readonly (readonly [string, SheetRows, string])[] = [
   ["=POLYFEATURES(S!A1:B2, 1/0)", withError, "#N/A"],
-  ["=POLYFEATURES(S!A1:B3, 1/0, 1/0)", data, "#DIV/0!"],
+  ["=POLYFEATURES(S!A1:B3, 1/0, NA())", data, "#DIV/0!"],
+  ["=POLYFEATURES(S!A1:B3, 2, NA(), 1/0)", data, "#N/A"],
   ['=POLYFEATURES(S!A1:B3, 2, "x", 1/0)', data, "#VALUE!"],
   ["=POLYFEATURES(S!A1:B3, 2, FALSE, 1/0)", data, "#DIV/0!"],
-  ...["-1", "1.5", "16385", "0, FALSE, FALSE"].map((degree): [string, SheetRows, string] => [`=POLYFEATURES(S!A1:B3, ${degree})`, data, "#NUM!"]),
+  ...["-1", "1.5", "16384", "16385", "0, FALSE, FALSE"].map((degree): [string, SheetRows, string] => [`=POLYFEATURES(S!A1:B3, ${degree})`, data, "#NUM!"]),
   [
     "=POLYFEATURES(S!A1:B2, 2)",
     [
@@ -238,7 +242,9 @@ describe("POLYFEATURES', SPLINEFEATURES' and KFOLD's reading of their arguments"
       [1, 0, 0],
     ]);
   });
+});
 
+describe("POLYFEATURES' degree and flags", () => {
   it("cuts an interaction-only degree past the columns, as the extra degrees add no column", () => {
     const answer = exactSpill("=POLYFEATURES(S!A1:B3, 1000000000, TRUE)", data, 4, 4);
     assert.deepEqual(answer, exactSpill("=POLYFEATURES(S!A1:B3, 2, TRUE)", data, 4, 4));
@@ -248,6 +254,14 @@ describe("POLYFEATURES', SPLINEFEATURES' and KFOLD's reading of their arguments"
     assert.deepEqual(exactSpill("=POLYFEATURES(S!A1:B3, 2)", data, 4, 6), exactSpill("=POLYFEATURES(S!A1:B3, 2, FALSE, TRUE)", data, 4, 6));
   });
 
+  it("answers the widest degree a sheet holds, one column's 16383, with every name", () => {
+    const answer = exactSpill(`=POLYFEATURES(1, ${MAX_TABLE_COLUMNS - 1})`, [], 2, MAX_TABLE_COLUMNS);
+    assert.deepEqual([answer[0]?.[1], answer[0]?.[2], answer[0]?.[MAX_TABLE_COLUMNS - 1]], ["x0", "x0^2", `x0^${MAX_TABLE_COLUMNS - 1}`]);
+    assert.ok(answer[1]?.every((cell) => cell === 1));
+  });
+});
+
+describe("KFOLD's seed", () => {
   it("reads a seed as SAMPLE does, truncated", () => {
     assert.deepEqual(exactSpill("=KFOLD(20, 4, 42.9)", [], 20, 1), exactSpill("=KFOLD(20, 4, 42)", [], 20, 1));
   });
@@ -255,7 +269,9 @@ describe("POLYFEATURES', SPLINEFEATURES' and KFOLD's reading of their arguments"
 
 // ------------------------------------------------------------------ generated properties
 
-const baseSeed = Number(process.env["FEATURES_SEED"] ?? Date.now() % 1_000_000);
+// A seed drawn from the clock, when none is given, is below this.
+const SEED_RANGE = 1_000_000;
+const baseSeed = Number(process.env["FEATURES_SEED"] ?? Date.now() % SEED_RANGE);
 const TRIALS = 200;
 const MOST_COLUMNS = 4;
 const MOST_ROWS = 12;
