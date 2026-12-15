@@ -6,7 +6,9 @@
 
 import { fitsInSheet } from "../cellArray";
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { convolutionProducts, termsAt } from "./convolution-work-math";
 import { fourierTransform } from "./fft-math";
+import { orderedDot } from "./ordered-dot-math";
 
 export const CWT_WAVELETS = ["morl", "mexh"] as const;
 export type CwtWavelet = (typeof CWT_WAVELETS)[number];
@@ -64,16 +66,22 @@ function kernelLength(scale: number): number {
   return below.length === 0 ? 0 : Math.max(...below) + 1;
 }
 
+/** The first position of the full convolution cwt keeps: ⌊(kernel length − 2)/2⌋. */
+const keptStart = (kernelLength: number): number => Math.floor((kernelLength - 2) / 2);
+
 function scaledKernel(integral: readonly number[], scale: number): Kernel {
   const length = kernelLength(scale);
   return { length, at: (position) => integral[Math.trunc((length - 1 - position) / (scale * STEP))] ?? 0 };
 }
 
-/** np.convolve(x, kernel) at position k. */
+/** np.convolve(x, kernel) at position k, finite wherever its true value is. */
 function convolutionAt(x: readonly number[], kernel: Kernel, k: number): number {
   const first = Math.max(0, k - kernel.length + 1);
-  const last = Math.min(x.length - 1, k);
-  return Array.from({ length: Math.max(0, last - first + 1) }, (_, offset) => first + offset).reduce((sum, i) => sum + (x[i] ?? 0) * kernel.at(k - i), 0);
+  return orderedDot(
+    termsAt(x.length, kernel.length, k),
+    (term) => x[first + term] ?? 0,
+    (term) => kernel.at(k - first - term),
+  );
 }
 
 /** One scale's row of coefficients: −√scale times the convolution's differences, the middle n kept; null where
@@ -81,25 +89,29 @@ function convolutionAt(x: readonly number[], kernel: Kernel, k: number): number 
 function coefficientsAt(x: readonly number[], integral: readonly number[], scale: number): number[] | null {
   const kernel = scaledKernel(integral, scale);
   if (kernel.length < 2) return null;
-  const start = Math.floor((kernel.length - 2) / 2);
+  const start = keptStart(kernel.length);
   const convolution = Array.from({ length: x.length + 1 }, (_, k) => convolutionAt(x, kernel, start + k));
   const root = Math.sqrt(scale);
   return x.map((_, k) => -root * ((convolution[k + 1] ?? 0) - (convolution[k] ?? 0)));
 }
 
-/** The products the convolutions take: per scale, n + 1 sums of at most min(n, kernel length) terms. */
-const productsFor = (length: number, scales: readonly number[]): number =>
-  scales.reduce((total, scale) => total + (length + 1) * Math.min(length, Math.ceil(scale * DOMAIN + 1)), 0);
+/** The products the convolutions take: per scale, the terms of the n + 1 positions kept. */
+export const productsFor = (length: number, scales: readonly number[]): number =>
+  scales.reduce((total, scale) => {
+    const kernel = kernelLength(scale);
+    return total + convolutionProducts(length, kernel, keptStart(kernel), length + 1);
+  }, 0);
 
 export interface WaveletTransform {
   coefficients: number[][];
   frequencies: number[];
 }
 
-/** CWT: #NUM! for a scale not above 0 or too small for the wavelet's grid, a sampling period not above 0,
- *  a grid past the sheet, or more products than MAX_CWT_PRODUCTS. */
+/** CWT: #NUM! for a scale not above 0 or too small for the wavelet's grid, a sampling period of 0 (pywt's
+ *  frequencies are then infinite; a negative one it takes as given), a grid past the sheet, or more products
+ *  than MAX_CWT_PRODUCTS. */
 export function cwt(x: readonly number[], scales: readonly number[], wavelet: CwtWavelet, samplingPeriod: number): WaveletTransform | SpreadsheetError {
-  if (scales.some((scale) => !(scale > 0) || !Number.isFinite(scale)) || !(samplingPeriod > 0) || !Number.isFinite(samplingPeriod)) return NUM_ERROR;
+  if (scales.some((scale) => !(scale > 0) || !Number.isFinite(scale)) || samplingPeriod === 0 || !Number.isFinite(samplingPeriod)) return NUM_ERROR;
   if (!fitsInSheet(scales.length, x.length + 1) || productsFor(x.length, scales) > MAX_CWT_PRODUCTS) return NUM_ERROR;
   const integral = integratedWavelet(wavelet);
   const rows = scales.map((scale) => coefficientsAt(x, integral, scale));

@@ -30,10 +30,12 @@ the same transform with different rounding.
     that meet the series. Its length is found from an estimate checked one either side. A differential of the
     lazy kernel against the built one over generated scales found no difference.
   - `cwt(x, scales, wavelet, samplingPeriod)` answers the coefficients and frequencies, or #NUM!:
-    - for a scale or sampling period not above 0;
+    - for a scale not above 0, or a sampling period of 0 (a negative one gives negative frequencies, as pywt);
     - for a scale too small for the grid;
     - for rows wider than a sheet;
-    - for more than `MAX_CWT_PRODUCTS` products, counted before any work.
+    - for more than `MAX_CWT_PRODUCTS` products, counted exactly (`convolution-work-math.ts`) before any work.
+  - Each convolution sum is taken in order by `orderedDot` (`ordered-dot-math.ts`), and again with the series
+    divided by a power of two where only that order overflows, so a sum pywt answers finite is finite here too.
 - `cwt.ts` registers `CWT(x, scales, wavelet, [sampling_period])` in Engineering. wavelet is required, as in pywt,
   and read in any case. It spills one row per scale: the frequency, then a coefficient per point.
 
