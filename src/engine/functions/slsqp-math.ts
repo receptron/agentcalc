@@ -8,23 +8,23 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } f
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import { exactDot } from "./exact-residual-math";
 import { identity, type Matrix } from "./matrix-math";
+import { symmetricEigen } from "./eigen-math";
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
-import { DIFFERENCE_STEP, differenceError, differencedJacobian } from "./vector-difference-math";
+import { differencedJacobian } from "./vector-difference-math";
 
 const MAX_ITERATIONS = 200;
-// Converged once the step is this share of max(1, ‖x‖∞). The step's first-order change in f is no test: it can cancel
-// to 0 along a long step that trades one coordinate against another.
-const STEP_TOLERANCE = 1e-10;
-// After the search can no longer lower the penalty, a step this short still counts as converged: it is within the
-// gradient's difference error.
-const STALLED_STEP_TOLERANCE = 1e-6;
-// The line search compares penalties rounded to a few units in f's last place: a decrease below this share of |f|
-// is one it cannot see.
-const ROUNDING_RESOLUTION = 16 * Number.EPSILON;
-// The rounding-error estimate takes each unit at its worst once; the evaluation of f can stack a few.
-const DIFFERENCE_ERROR_MARGIN = 4;
+// Kraft's stopping tests, with scipy's default acc: the change in f or the step, and the first-order change along the
+// step with the multipliers' share, below it.
+const ACCURACY = 1e-6;
+// Kraft's tests are absolute, so they hold far from a minimum of a small f, and a learned B can overstate curvature
+// where it has not explored: an answer must also be stationary by f's measured curvature, its step moving no
+// coordinate by more than this share of max(1, |x_k|).
+const STATIONARY_SHARE = 1e-8;
+// Where no point along that step lowers f (its change there is within f's rounding), the step may be up to this share:
+// a tenth of the location the answer promises.
+const STALLED_SHARE = 1e-5;
 // A constraint is met when its violation is within this share of max(1, ‖x‖∞, the largest right-hand side).
 const FEASIBILITY_TOLERANCE = 1e-9;
 // The relaxed subproblem leaving δ this close to 1 makes no progress toward the constraints: they cannot be met.
@@ -36,9 +36,6 @@ const PENALTY_MARGIN = 2;
 const HALVINGS = 40;
 const HALF = 0.5;
 const SHARES = Array.from({ length: HALVINGS }, (_, halvings) => HALF ** halvings);
-// The halvings from here down move x by so little that what they see is f's rounding.
-const NOISE_HALVINGS = 30;
-const NOISE_SHARE = HALF ** NOISE_HALVINGS;
 // Powell's damping: the curvature sᵀy kept at least this share of sᵀBs, by mixing in this share of B·s.
 const DAMPING_SHARE = 0.2;
 const DAMPING_MIX = 0.8;
@@ -89,7 +86,12 @@ interface State {
   at: Iterate;
   hessian: Matrix;
   penalties: Values;
-  fresh: boolean;
+  // BFGS updates since B last started as the identity.
+  updates: number;
+  // Kraft's test after the step that reached at: |Δf| or ‖s‖ below ACCURACY.
+  settled: boolean;
+  // B is f's curvature measured at `at`, not yet moved from.
+  measured: boolean;
 }
 
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, index) => total + value * (b[index] ?? 0), 0);
@@ -178,52 +180,81 @@ interface Found {
   values: Values;
 }
 
-/** A search that found no lower penalty: its slope along d and the penalty's change over the whole step and over the
- *  shortest share tried (NaN when the budget allowed no trial, or stopped the halvings). */
-interface Missed {
-  slope: number;
-  change: number;
-  shortest: number;
-  noise: number;
-}
-
-const isMissed = (outcome: unknown): outcome is Missed => typeof outcome === "object" && outcome !== null && "slope" in outcome && "change" in outcome;
-
-/** The point along d where the penalty falls enough, with its values; else what the search measured. */
-function searched(search: Search, state: State, step: Step, penalties: Values): Found | Missed {
+/** The point along d where the penalty falls enough, with its values; null when none does within the halvings or the
+ *  budget. */
+function searched(search: Search, state: State, step: Step, penalties: Values): Found | null {
   const { at } = state;
   const start = at.value + penalty(at.values, penalties);
   const slope = Math.min(dot(at.gradient, step.d) - (1 - step.relaxation) * penalty(at.values, penalties), 0);
-  const missed = { slope, change: NaN, shortest: NaN, noise: 0 };
-  const near = DIFFERENCE_STEP * Math.max(1, largest(at.x));
   for (const share of SHARES) {
-    if (!affordsTrial(search)) return { ...missed, shortest: NaN };
+    if (!affordsTrial(search)) return null;
     const x = clipped(
       at.x.map((entry, k) => entry + share * (step.d[k] ?? 0)),
       search.problem.box,
     );
     const values = valuesAt(search.problem, x);
     const value = objectiveAt(search, x);
-    const penalised = value + penalty(values, penalties);
-    if (share === 1) missed.change = penalised - start;
-    missed.shortest = penalised - start;
-    // Within the difference step and this far down the halvings, f's true change is far below its rounding: what is
-    // seen is f's noise, which cancelling terms inside f can make much larger than a unit of |f|.
-    if (share <= NOISE_SHARE && share * largest(step.d) <= near) missed.noise = Math.max(missed.noise, Math.abs(penalised - start));
     // Strictly lower: a flat penalty at a step's rounding is no progress, and accepting it would repeat the step.
-    if (penalised < start + ARMIJO * share * slope) return { x, value, values };
+    if (value + penalty(values, penalties) < start + ARMIJO * share * slope) return { x, value, values };
   }
-  return missed;
+  return null;
 }
 
-/** Whether no point along the step could lower the penalty by more than f's rounding: the halvings reached shares
- *  where the penalty no longer changes beyond it (else they never came near x), and the quadratic through the slope
- *  and the whole step's change, t·slope + k·t², falls at most slope²/(4k). No curvature (k ≤ 0) means the slope is not
- *  to be trusted, and is no such proof. */
-function unmeasurable(missed: Missed, resolution: number): boolean {
-  const curvature = missed.change - missed.slope;
-  if (!(Math.abs(missed.shortest) <= resolution && Number.isFinite(curvature) && curvature > 0)) return false;
-  return missed.slope ** 2 / (4 * curvature) <= resolution;
+/** Kraft's test before the search: the first-order change along d and each multiplier times its row's value, below
+ *  ACCURACY (feasibility is judged apart, on each row's own miss). */
+const kraftStationary = (at: Iterate, step: Step): boolean =>
+  Math.abs(dot(at.gradient, step.d)) +
+    dot(step.inequalityMultipliers.map(Math.abs), at.values.inequality.map(Math.abs)) +
+    dot(step.equalityMultipliers.map(Math.abs), at.values.equality.map(Math.abs)) <
+  ACCURACY;
+
+/** Whether the step moves no coordinate past this share of max(1, |x_k|). */
+const isWithin = (at: Iterate, step: Step, share: number): boolean =>
+  step.d.every((entry, k) => Math.abs(entry) <= share * Math.max(1, Math.abs(at.x[k] ?? 0)));
+
+/** f's differenced gradient at x, from f(x) and samples around it. */
+function gradientAt(search: Search, x: number[]): Read<number[]> {
+  const sample = (point: number[]): Read<number[]> => [objectiveAt(search, point)];
+  const value = objectiveAt(search, x);
+  const jacobian = differencedJacobian(sample, x, [value], search.problem.box);
+  return isSpreadsheetErrorValue(jacobian) ? jacobian : (jacobian[0] ?? []);
+}
+
+/** f's Hessian at an iterate, differenced from its differenced gradient (for linear rows, the Lagrangian's); null when
+ *  the budget cannot afford it (the search is then spent) or a gradient around x fails. */
+function measuredCurvature(search: Search, at: Iterate): Matrix | null {
+  const { problem } = search;
+  const gradientCost = 1 + 2 * at.x.length;
+  search.spent ||= search.evaluations + 2 * at.x.length * gradientCost > problem.evaluations;
+  if (search.spent) return null;
+  const hessian = differencedJacobian((x) => gradientAt(search, x), at.x, at.gradient, problem.box);
+  return isSpreadsheetErrorValue(hessian) ? null : convexified(symmetric(hessian));
+}
+
+/** H with each eigenvalue replaced by its size: the subproblem needs a convex model, and a saddle or a nonconvex f's
+ *  curvature still says how far x is from a point where the slope vanishes. Null when H has no decomposition. */
+function convexified(hessian: Matrix): Matrix | null {
+  const eigen = symmetricEigen(hessian);
+  if (isSpreadsheetErrorValue(eigen)) return null;
+  const sizes = eigen.values.map(Math.abs);
+  const vectors = eigen.vectors;
+  return hessian.map((_, i) => hessian.map((__, j) => sizes.reduce((total, size, k) => total + size * (vectors[i]?.[k] ?? 0) * (vectors[j]?.[k] ?? 0), 0)));
+}
+
+/** The step with f's measured curvature: how far x is from the minimum of its quadratic model, with the rows. */
+const measuredStep = (search: Search, at: Iterate, hessian: Matrix): Step | null => {
+  const step = subproblemStep({ hessian, gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
+  return isSpreadsheetErrorValue(step) ? null : step;
+};
+
+/** At a feasible point: converged where the step with the measured curvature moves no coordinate past the share; else
+ *  the next state with B that curvature (when it gives a step), so the search continues by Newton's steps. */
+function measured(search: Search, state: State, share: number): Outcome | null {
+  const hessian = measuredCurvature(search, state.at);
+  const step = hessian ? measuredStep(search, state.at, hessian) : null;
+  if (!hessian || !step) return null;
+  if (isWithin(state.at, step, share)) return { done: true };
+  return { next: { ...state, hessian, updates: state.at.x.length, settled: false, measured: true } };
 }
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
@@ -250,60 +281,49 @@ function updatedHessian(hessian: Matrix, s: number[], y: number[]): Matrix {
 
 const symmetric = (matrix: Matrix): Matrix => matrix.map((row, i) => row.map((entry, j) => (entry + (matrix[j]?.[i] ?? entry)) / 2));
 
-function isConverged(state: State, step: Step, feasible: boolean): boolean {
-  if (!feasible || step.relaxation > 0) return false;
-  return largest(step.d) <= STEP_TOLERANCE * Math.max(1, largest(state.at.x));
-}
-
 type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 
+const afresh = (state: State): State => ({ ...state, hessian: identity(state.at.x.length), updates: 0, measured: false });
+
 /** One iteration: the subproblem's step, then the search along it and B's update; where the step makes no progress
- *  toward missed constraints, a restoration step instead. */
+ *  toward missed constraints, a restoration step instead. Converged where Kraft's tests hold and x is stationary. */
 function advance(search: Search, state: State): Outcome {
   const { at } = state;
   const step = subproblemStep({ hessian: symmetric(state.hessian), gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
   // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.
-  if (isSpreadsheetErrorValue(step)) return state.fresh ? NUM_ERROR : { next: { ...state, hessian: identity(at.x.length), fresh: true } };
+  if (isSpreadsheetErrorValue(step)) return state.updates === 0 ? NUM_ERROR : { next: afresh(state) };
   const feasible = isFeasible(search.problem, at);
   if (!feasible && step.relaxation >= 1 - RELAXATION_STUCK) return restored(search, state) ?? NA_ERROR;
-  if (isConverged(state, step, feasible)) return { done: true };
-  const outcome = moved(search, state, step);
-  return isMissed(outcome) ? stalled(search, state, step, feasible, outcome) : outcome;
+  const kraft = state.settled || kraftStationary(at, step);
+  if (feasible && kraft) {
+    if (state.measured && isWithin(at, step, STATIONARY_SHARE)) return { done: true };
+    const checked = state.measured ? null : measured(search, state, STATIONARY_SHARE);
+    if (checked || search.spent) return checked ?? { done: false };
+  }
+  return moved(search, state, step) ?? stalled(search, state, step, feasible);
 }
 
-/** The next state along the step, B updated; what the search measured when no point along it lowers the penalty. */
-function moved(search: Search, state: State, step: Step): Outcome | Missed {
+/** The next state along the step, B updated by damped BFGS; null when no point along it lowers the penalty. */
+function moved(search: Search, state: State, step: Step): Outcome | null {
   const { at } = state;
   const penalties = updatedPenalties(state.penalties, step);
   const found = searched(search, state, step, penalties);
-  if (isMissed(found)) return found;
+  if (!found) return null;
   const next = iterateAt(search, found.x, found.value, found.values);
   if (isSpreadsheetErrorValue(next)) return next;
   const s = next.x.map((entry, k) => entry - (at.x[k] ?? 0));
   const y = lagrangianGradient(next, step).map((entry, k) => entry - (lagrangianGradient(at, step)[k] ?? 0));
-  // A step no longer than the stopping test's is rounding: y over it is the gradient's difference noise, and Powell's
-  // damping would turn that into a huge entry of B, so B learns nothing from it.
-  const learns = largest(s) > STEP_TOLERANCE * Math.max(1, largest(at.x));
-  return { next: { at: next, hessian: learns ? updatedHessian(state.hessian, s, y) : state.hessian, penalties, fresh: false } };
+  const settled = Math.abs(next.value - at.value) < ACCURACY || norm(s) < ACCURACY;
+  return { next: { at: next, hessian: updatedHessian(state.hessian, s, y), penalties, updates: state.updates + 1, settled, measured: false } };
 }
 
-/** With B the identity, d is the gradient projected onto what the rows allow; no longer than the gradient's own
- *  rounding error, it is that error, and x is stationary as far as differences can tell. */
-const withinDifferenceError = (at: Iterate, step: Step, resolution: number): boolean =>
-  norm(step.d) <= DIFFERENCE_ERROR_MARGIN * norm(differenceError(at.x, at.gradient, resolution));
-
-/** f's rounding near x: the noise the failed search saw, or at least a few units of |f|. */
-const resolutionOf = (missed: Missed, value: number): number => Math.max(ROUNDING_RESOLUTION * Math.max(1, Math.abs(value)), missed.noise);
-
-/** No step lowers the penalty: a short enough step at a feasible point is converged, the learned B's step included
- *  (the identity's can overshoot a steep curvature), and so is an identity step along which the measured curvature
- *  leaves no decrease f's rounding would show; else start B afresh once, and after that restore an infeasible point. */
-function stalled(search: Search, state: State, step: Step, feasible: boolean, missed: Missed): Outcome {
-  const short = largest(step.d) <= STALLED_STEP_TOLERANCE * Math.max(1, largest(state.at.x));
-  const resolution = resolutionOf(missed, state.at.value);
-  if (feasible && (short || (state.fresh && (unmeasurable(missed, resolution) || withinDifferenceError(state.at, step, resolution))))) return { done: true };
-  if (!state.fresh) return { next: { ...state, hessian: identity(state.at.x.length), fresh: true } };
-  return feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
+/** No step lowers the penalty. At a feasible point, converged where the step with f's measured curvature is within
+ *  STALLED_SHARE (f's rounding hides the rest), else the search goes on with that curvature; where it was already
+ *  measured here, unconverged (#NUM!). An infeasible point starts B afresh once, then is restored. */
+function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
+  if (feasible) return state.measured ? { done: isWithin(state.at, step, STALLED_SHARE) } : (measured(search, state, STALLED_SHARE) ?? { done: false });
+  if (state.updates > 0) return { next: afresh(state) };
+  return restored(search, state) ?? NA_ERROR;
 }
 
 const squaredMiss = (values: Values): number =>
@@ -337,7 +357,7 @@ function restored(search: Search, state: State): Outcome | null {
   const found = d ? restoredPoint(search, at, d) : null;
   if (!found || isSpreadsheetErrorValue(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
-  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next } };
+  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, measured: false } };
 }
 
 /** The constrained minimum from the start (moved into the box): #N/A when the constraints cannot be met, #NUM! when a
@@ -355,7 +375,9 @@ export function constrainedMinimum(problem: ConstrainedProblem): Read<Constraine
       at: first,
       hessian: identity(x.length),
       penalties: { inequality: values.inequality.map(() => 0), equality: values.equality.map(() => 0) },
-      fresh: true,
+      updates: 0,
+      settled: false,
+      measured: false,
     },
   };
   for (let iteration = 0; iteration < MAX_ITERATIONS && search.evaluations < problem.evaluations; iteration += 1) {
