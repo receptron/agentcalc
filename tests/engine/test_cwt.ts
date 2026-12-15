@@ -57,6 +57,7 @@ describe("CWT refusals", () => {
   it("refuses a wavelet it does not know or left out, and reads one in any case", () => {
     ['"db4"', '"cmor"', "1", '""', ""].forEach((name) => assert.deepEqual(answer(`=CWT(A1:A30,{1,2},${name})`), [["#VALUE!"]], name));
     assert.deepEqual(answer('=CWT(A1:A30,{1,2},"MORL")'), answer('=CWT(A1:A30,{1,2},"morl")'));
+    assert.deepEqual(answer("=CWT(A1:A30,{1,2})"), [["#ERROR!"]]);
   });
   it("refuses rows wider than the sheet and more products than its bound, before convolving", () => {
     assert.equal(
