@@ -62,24 +62,38 @@ export function lnSeries(a: Series): Series | null {
 
 // Below this a^r's start has left the normal numbers, and the scaled route is not taken (the plain answer stands).
 const SMALLEST_NORMAL = 2.2250738585072014e-308;
+// The scaled route answers only a coefficient whose error bound, relative to it, is below this; past it cancellation
+// has consumed the digits the earlier, rounded coefficients carried, and the answer is #NUM! as the plain route's.
+const SCALED_ERROR_LIMIT = 2 ** -40;
+const ROUNDING = Number.EPSILON;
 
-/** A coefficient of a^r: its plain value, the same value scaled apart from its exponent, and whether the plain value
- *  is the coefficient itself (false once the scaled route has been taken). */
+/** A coefficient of a^r: its plain value, the same value scaled apart from its exponent, whether the plain value is the
+ *  coefficient itself (false once the scaled route has been taken), and a bound on its relative error. */
 interface PowerTerm {
   readonly value: number;
   readonly scaled: ScaledNumber;
   readonly exact: boolean;
+  readonly error: number;
 }
 
-const plainTerm = (value: number): PowerTerm => ({ value, scaled: Number.isFinite(value) ? scaledOf(value) : { mantissa: value, exponent: 0 }, exact: true });
-const scaledTerm = (scaled: ScaledNumber): PowerTerm => ({ value: plainValue(scaled), scaled, exact: false });
-const UNKNOWN_TERM: PowerTerm = { value: Number.NaN, scaled: { mantissa: Number.NaN, exponent: 0 }, exact: false };
+const plainTerm = (value: number, error: number): PowerTerm => ({
+  value,
+  scaled: Number.isFinite(value) ? scaledOf(value) : { mantissa: value, exponent: 0 },
+  exact: true,
+  error,
+});
+const scaledTerm = (scaled: ScaledNumber, error: number): PowerTerm => ({ value: plainValue(scaled), scaled, exact: false, error });
+const UNKNOWN_TERM: PowerTerm = { value: Number.NaN, scaled: { mantissa: Number.NaN, exponent: 0 }, exact: false, error: Number.POSITIVE_INFINITY };
+
+/** A weight and a bound on its relative error. */
+type Weight = readonly [ScaledNumber, number];
 
 /** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
-  const terms = indices(a.length - 1).reduce<PowerTerm[]>((built, i) => [...built, powerCoefficient(a, built, i + 1, r)], [plainTerm(p0)]);
+  const first = plainTerm(p0, 2 * ROUNDING);
+  const terms = indices(a.length - 1).reduce<PowerTerm[]>((built, i) => [...built, powerCoefficient(a, built, i + 1, r)], [first]);
   return terms.map((term) => term.value);
 }
 
@@ -89,10 +103,22 @@ function powerCoefficient(a: Series, built: readonly PowerTerm[], k: number, r: 
   const exactSoFar = built.every((term) => term.exact);
   const plain = sum(1, k, (j) => ((r + 1) * j - k) * at(a, j) * (built[k - j]?.value ?? 0));
   const denominator = k * at(a, 0);
-  if (exactSoFar && Number.isFinite(plain) && Number.isFinite(denominator)) return plainTerm(plain / denominator);
-  if (!scalable(a, built, k)) return exactSoFar ? plainTerm(plain / denominator) : UNKNOWN_TERM;
-  return scaledTerm(scaledPowerCoefficient(a, built, k, r));
+  const plainAnswer = (): PowerTerm => plainTerm(plain / denominator, coefficientError(a, built, k, plainWeight(r, k), finiteScaled(plain)));
+  if (exactSoFar && Number.isFinite(plain) && Number.isFinite(denominator)) return plainAnswer();
+  if (!scalable(a, built, k)) return exactSoFar ? plainAnswer() : UNKNOWN_TERM;
+  const scaled = scaledPowerCoefficient(a, built, k, r);
+  return scaled.error <= SCALED_ERROR_LIMIT ? scaled : UNKNOWN_TERM;
 }
+
+const finiteScaled = (value: number): ScaledNumber => (Number.isFinite(value) ? scaledOf(value) : { mantissa: Number.NaN, exponent: 0 });
+
+/** The plain weight (r+1)·j − k, whose error is that of r+1 times j over what is left after subtracting k. */
+const plainWeight =
+  (r: number, k: number) =>
+  (j: number): Weight => {
+    const weight = (r + 1) * j - k;
+    return [finiteScaled(weight), weight === 0 ? 0 : (ROUNDING * (Math.abs(r + 1) * j + k)) / Math.abs(weight)];
+  };
 
 /** The scaled route is taken only from a start whose power is a normal number, over finite series terms and finite
  *  earlier coefficients. */
@@ -103,21 +129,41 @@ const scalable = (a: Series, built: readonly PowerTerm[], k: number): boolean =>
 
 /** p_k = Σ_{j=1}^{k} (r·j + j − k) · a_j · p_{k−j} / (k·a_0), every product exact and the sum rounded once, so a
  *  weight or a sum that is exactly 0 stays 0. a^1 is a itself, which the separate roundings would not reproduce. */
-function scaledPowerCoefficient(a: Series, built: readonly PowerTerm[], k: number, r: number): ScaledNumber {
-  if (r === 1) return scaledOf(at(a, k));
+function scaledPowerCoefficient(a: Series, built: readonly PowerTerm[], k: number, r: number): PowerTerm {
+  if (r === 1) return scaledTerm(scaledOf(at(a, k)), 0);
+  const weightOf = (j: number): Weight => [powerWeight(r, j, k), ROUNDING];
   const pieces = indices(k).flatMap((i) => {
     const j = i + 1;
-    const weighted = productPieces(powerWeight(r, j, k), scaledOf(at(a, j)));
+    const weighted = productPieces(weightOf(j)[0], scaledOf(at(a, j)));
     return weighted.flatMap(([value, power]) => productPieces(scaledOf(value, power), built[k - j]?.scaled ?? scaledOf(0)));
   });
   const numerator = scaledSum(pieces);
   const start = scaledOf(at(a, 0));
   const denominator = scaledOf(k * start.mantissa, start.exponent);
-  return scaledOf(numerator.mantissa / denominator.mantissa, numerator.exponent - denominator.exponent);
+  const value = scaledOf(numerator.mantissa / denominator.mantissa, numerator.exponent - denominator.exponent);
+  return scaledTerm(value, coefficientError(a, built, k, weightOf, numerator));
 }
 
 /** r·j + (j − k) rounded once: never (r+1)·j − k, which overflows for a large r and loses a small one. */
 const powerWeight = (r: number, j: number, k: number): ScaledNumber => scaledSum([...productPieces(scaledOf(r), scaledOf(j)), [j - k, 0]]);
+
+/** A bound on p_k's relative error: each term's size times the errors it carries (its weight's, its earlier
+ *  coefficient's, its own roundings), over the size of their sum. Cancellation in the sum is what makes it large. */
+function coefficientError(a: Series, built: readonly PowerTerm[], k: number, weightOf: (j: number) => Weight, total: ScaledNumber): number {
+  const spreads = indices(k).map((i) => termSpread(weightOf(i + 1), scaledOf(at(a, i + 1)), built[k - i - 1] ?? UNKNOWN_TERM));
+  if (spreads.some(([value]) => !Number.isFinite(value)) || !Number.isFinite(total.mantissa)) return Number.POSITIVE_INFINITY;
+  const spread = scaledSum(spreads);
+  if (spread.mantissa === 0) return 2 * ROUNDING;
+  if (total.mantissa === 0) return Number.POSITIVE_INFINITY;
+  return plainValue({ mantissa: spread.mantissa / Math.abs(total.mantissa), exponent: spread.exponent - total.exponent }) + 2 * ROUNDING;
+}
+
+/** |w·a_j·p_{k−j}| times the relative errors it carries, as a piece; 0 for a term that is 0. */
+function termSpread([weight, weightError]: Weight, term: ScaledNumber, earlier: PowerTerm): [number, number] {
+  const size = Math.abs(weight.mantissa * term.mantissa * earlier.scaled.mantissa);
+  if (size === 0) return [0, 0];
+  return [size * (weightError + earlier.error + 3 * ROUNDING), weight.exponent + term.exponent + earlier.scaled.exponent];
+}
 
 /** a^n for a whole n ≥ 0 by repeated squaring, which needs no a_0 ≠ 0. */
 function wholePower(a: Series, n: number): Series {

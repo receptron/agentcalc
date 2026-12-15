@@ -58,7 +58,9 @@ describe(`powers of a series starting near the largest double (seed ${SEED})`, (
       assert.ok(Math.abs(Number(root[k]) - value) <= RELATIVE_TOLERANCE * Math.abs(value), `${JSON.stringify(root)}`),
     );
   });
+});
 
+describe("the scaled route of a power's recurrence", () => {
   it("keeps a coefficient that is a normal number where only k·a_0, a product or the weight (r+1)·j leaves the range", () => {
     const cases: [readonly number[], number, number, number][] = [
       [[1e308, 0, 3e-16], 0.5, 2, 1.5e-170],
@@ -86,6 +88,18 @@ describe(`powers of a series starting near the largest double (seed ${SEED})`, (
     assert.equal(powerSeries([1e55, 1e60, 0, 0, 0, 0, 0], 5)?.[6], 0);
     assert.deepEqual(powerSeries([1, 1e155, 1.1e155, 0], 1), [1, 1e155, 1.1e155, 0]);
     assert.deepEqual(powerSeries([1e308, 1.1e307, 2e307, 0], 1), [1e308, 1.1e307, 2e307, 0]);
+  });
+
+  it("answers #NUM! where cancellation consumes the digits of the earlier, rounded coefficients", () => {
+    [
+      "=TAYLOR(LAMBDA(x,(1+1E154*x+1E-150*x^2)^2),0,5)",
+      "=TAYLOR(LAMBDA(x,(1+1E154*x+x^2)^2),0,4)",
+      "=TAYLOR(LAMBDA(x,SQRT(2^501*(1+5*2^258*x+25*2^514*x^2+x^3))),0,3)",
+      "=TAYLOR(LAMBDA(x,(1E308+1E308*x+1E308*x^2)^1.2E-16),0,2)",
+    ].forEach((formula) => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"], formula));
+    // (1000 + 1E102·x + 1E-100·x²)³: the x⁴ coefficient 3·a_1²·a_2 + 3·a_0·a_2² is still answered, the cancelling ones are not.
+    const cube = powerSeries([1000, 1e102, 1e-100, 0, 0], 3);
+    assert.ok(cube !== null && Math.abs((cube[4] ?? 0) - 3e104) <= RELATIVE_TOLERANCE * 3e104, JSON.stringify(cube));
   });
 
   it("keeps the plain recurrence's rounding at an ordinary start", () => {
