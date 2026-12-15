@@ -8,7 +8,8 @@ Writes tests/engine/fixtures/minimize-contract-reference.json, which tests/engin
 Each case is a strictly convex quadratic s*SUM(w*(p-c)^2) + SUM(l*p) under linear rows (and sometimes a box), with s,
 w (down to nearly flat), the row scales and a linear term along a row's normal drawn across decades, and some
 started at their own minimum; a case is drawn again unless double precision determines its minimum to the location
-tolerance (no evaluation of f could do better, see resolvable). Its exact minimum comes from the KKT
+tolerance, through f and through scipy's difference step (no evaluation of f could do better, and where f's rounding
+swamps its slope the noise decides where any SLSQP stops; see resolvable). Its exact minimum comes from the KKT
 system of the one active set that is primal and dual feasible. scipy's SLSQP (default options) is run from the same
 start: "scipy_kkt" records whether it reached that minimum, and "scipy_x" / "scipy_success" where it stopped. The
 contract: where scipy_kkt, the engine must answer the minimum; elsewhere it may answer the minimum, the point scipy
@@ -177,15 +178,21 @@ def exact_minimum(case):
 
 def resolvable(case, exact):
     """Whether double precision determines the minimum to the location tolerance: along each coordinate, the shift
-    whose change in f stays within f's rounding (its terms' size times a few units) is inside the tolerance, unless
-    the rows and the box pin every coordinate (a vertex)."""
+    whose change in f stays within f's rounding (its terms' size times a few units) is inside the tolerance, and so
+    is the shift that rounding's slope over scipy's difference step makes, unless the rows and the box pin every
+    coordinate (a vertex)."""
     rows = all_rows(case)
     pinned = sum(abs(a @ exact - b) <= KKT_SLACK * abs(a).max() * max(1.0, abs(exact).max(), abs(b)) for a, b in rows)
     if pinned + len(case["equalities"]) >= len(exact):
         return True
     terms = case["scale"] * np.sum(case["weights"] * (exact - case["centre"]) ** 2) + np.sum(np.abs(case["linear"] * exact))
     shifts = np.sqrt(RESOLVE_MARGIN * np.finfo(float).eps * max(1.0, terms) / (case["scale"] * case["weights"]))
-    return bool(np.all(shifts <= LOCATION_TOLERANCE * np.maximum(1.0, np.abs(exact))))
+    # scipy's forward difference sees f's rounding over its step √ε as a slope of about √ε times f's terms; where the
+    # curvature turns that slope into a shift past the tolerance, the noise decides where any SLSQP stops.
+    slope_noise = RESOLVE_MARGIN * np.sqrt(np.finfo(float).eps) * max(1.0, terms)
+    noise_shifts = slope_noise / (2 * case["scale"] * case["weights"])
+    room = LOCATION_TOLERANCE * np.maximum(1.0, np.abs(exact))
+    return bool(np.all(shifts <= room) and np.all(noise_shifts <= room))
 
 
 def scipy_reaches(case, exact):
