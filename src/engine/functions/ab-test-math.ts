@@ -6,7 +6,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
-import { cdfAt, meanOf, overBeta, overLogit, scaledPoint, upperTailAt, type BetaShape } from "./beta-quadrature-math";
+import { cdfAt, gathersTowardOne, meanOf, overBeta, scaledPoint, upperTailAt, type BetaShape } from "./beta-quadrature-math";
 import { brentRoot } from "./brent-math";
 import { logBeta } from "./special-functions";
 import { allRead, type Read } from "./table-args";
@@ -34,12 +34,12 @@ function exactBBeatsA(a: BetaShape, b: BetaShape): number {
 const summable = (shape: BetaShape): boolean => Number.isInteger(shape.alpha) && shape.alpha <= EXACT_TERMS;
 
 /** P(pB > pA) by the quadrature ∫ f_A(x) P(pB > x) dx, whatever the shapes; its rounding is kept inside [0, 1] as the exact sum's is.
- *  Over logit(x), past one half it is 1 − ∫ f_A(x) P(pB ≤ x) dx instead: there the answer's spacing is finer than the
- *  quadrature's error on an integral near 1, and its error on the smaller integral is smaller. Over x, where a sharp
- *  peak of A's density can leave the complement's quadrature less accurate, the upper integral stands. */
+ *  Where A's β is below 3, so its density gathers toward 1, past one half it is 1 − ∫ f_A(x) P(pB ≤ x) dx instead: on
+ *  generated shapes there that was measured closer to the answer near 1 (measured, not proved). Elsewhere the complement
+ *  measured worse in places, over x and where only A's α is small, so the upper integral stands. */
 export function quadratureBBeatsA(a: BetaShape, b: BetaShape): number {
   const upper = overBeta(a, b, (point) => upperTailAt(point, b));
-  const probability = overLogit(a) && upper > HALF ? 1 - overBeta(a, b, (point) => cdfAt(point, b)) : upper;
+  const probability = gathersTowardOne(a) && upper > HALF ? 1 - overBeta(a, b, (point) => cdfAt(point, b)) : upper;
   return Math.min(1, Math.max(0, probability));
 }
 

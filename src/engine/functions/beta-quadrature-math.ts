@@ -68,7 +68,10 @@ function logitBreaks(a: BetaShape, interior: readonly number[]): number[] {
 }
 
 /** Whether ∫ over A's density is taken over t = logit(x), as it is for a shape below SMOOTH_SHAPE. */
-export const overLogit = (a: BetaShape): boolean => Math.min(a.alpha, a.beta) < SMOOTH_SHAPE;
+const overLogit = (a: BetaShape): boolean => Math.min(a.alpha, a.beta) < SMOOTH_SHAPE;
+
+/** Whether A's β is below SMOOTH_SHAPE, so its density gathers toward 1 and ∫ over it is taken over logit(x). */
+export const gathersTowardOne = (a: BetaShape): boolean => a.beta < SMOOTH_SHAPE;
 
 /** ∫ A's density · g(point) over (0, 1). */
 export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {

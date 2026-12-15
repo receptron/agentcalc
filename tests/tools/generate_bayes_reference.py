@@ -17,7 +17,8 @@ Writes tests/engine/fixtures/bayes-reference.json, which tests/engine/test_bayes
   Carlo draw).
 - A/B where P(B > A) is within a few digits of 1: the same mpmath quadrature over the complement, held
   to four units in the last place.
-- A/B with B's β = 1, whose CDF is x^α, so P(B > A) is a finite product of A's moments: exact, by fractions.
+- A/B with B's β = 1, whose CDF is x^m, so P(B > A) = 1 − E[A^m], a finite product: exact, by fractions.
+- A/B with B = Beta(a + 1, b) beside A = Beta(a, b): P(B > A) = 1/2 + B(2a, 2b) / (a·B(a, b)²), by mpmath.
 Regenerate with:  uv run tests/tools/generate_bayes_reference.py
 """
 
@@ -232,6 +233,16 @@ def closed_form_case(n, k, m):
     return {"formula": call, "expected": [float(1 - complement)]}
 
 
+def shifted_case(a, b):
+    """A = Beta(a, b) from the prior alone, B = Beta(a + 1, b) after one success in one trial. Integrating the incomplete
+    beta's recurrence gives P(pB > pA) = 1/2 + B(2a, 2b) / (a·B(a, b)²). A tiny a beside a huge b."""
+    mp.mp.dps = MP_DIGITS
+    a, b = mp.mpf(a), mp.mpf(b)
+    log_ratio = mp.loggamma(2 * a) + mp.loggamma(2 * b) - mp.loggamma(2 * a + 2 * b) - mp.log(a) - 2 * (mp.loggamma(a) + mp.loggamma(b) - mp.loggamma(a + b))
+    value = float(mp.mpf(1) / 2 + mp.exp(log_ratio))
+    return {"formula": "=BAYES.ABTEST(0, 0, 1, 1, %s, %s)" % (repr(float(a)), repr(float(b))), "expected": [value]}
+
+
 BINOMIALS = [(12, 40), (0, 10), (10, 10), (3, 7, (2, 8), 0.9), (480, 1000, (0.5, 0.5)), (7, 9, (1, 1), 0.5), (25000, 100000, (3.5, 1.25), 0.99)]
 POISSONS = [(37, 12), (0, 3), (4, 0.5, (2, 1), 0.9), (12000, 300, (0.5, 0.1)), (1, 2, (1, 1), 0.99)]
 NORMAL_RNG = np.random.default_rng(91)
@@ -265,6 +276,7 @@ SINGULAR_ABTESTS = [
 NEAR_ONE_ULPS = 4
 # Both arms' α is the prior's a, here 1E9: A's density is a sharp peak, integrated over x.
 CLOSED_FORM_ABTESTS = [(10**9, 3, 10**9)]
+SHIFTED_ABTESTS = [(2**-10, 1e15)]
 
 NEAR_ONE_ABTESTS = [
     (0, 2, 2, 2, (100.5, 1e-9)),
@@ -280,6 +292,7 @@ def main():
     cases += [case for c in SINGULAR_ABTESTS for case in mp_ab_cases(*c)]
     cases += [mp_near_one_case(*c) for c in NEAR_ONE_ABTESTS]
     cases += [closed_form_case(*c) for c in CLOSED_FORM_ABTESTS]
+    cases += [shifted_case(*c) for c in SHIFTED_ABTESTS]
     OUT.write_text(json.dumps({"scipy": "1.18.1", "mpmath": "1.3.0", "cases": cases}, indent=2) + "\n")
     print(f"wrote {len(cases)} cases to {OUT}")
 
