@@ -121,6 +121,13 @@ CASES = [
     ("TANH(x/2)", sp.tanh(x / 2), [(-40, 60)]),
     ("3*TAN(x) - SEC(2*x)", 3 * sp.tan(x) - sp.sec(2 * x), [(-0.7, 0.7)]),
     ("COT(x)/2 + CSC(x)", sp.cot(x) / 2 + sp.csc(x), [(0.5, 3)]),
+    ("TAN(x)^2", sp.tan(x) ** 2, [(-1, 1.5), (2, 4)]),
+    # sympy 1.14.0 leaves sec(2*x + 1)**2 unintegrated; 1/cos(2*x + 1)**2 is the same function, and quad checks it.
+    ("SEC(2*x + 1)^2", 1 / sp.cos(2 * x + 1) ** 2, [(-1, 0.25)]),
+    ("SEC(2*x)^2", sp.sec(2 * x) ** 2, [(-0.7, 0.7)]),
+    ("CSC(x/3)^2", sp.csc(x / 3) ** 2, [(0.5, 9)]),
+    ("POWER(COT(-x), 2)", sp.cot(-x) ** 2, [(-3, -0.5)]),
+    ("3*TAN(x)^2 - SEC(x)^2/2", 3 * sp.tan(x) ** 2 - sp.sec(x) ** 2 / 2, [(-1.4, 1.4)]),
 ]
 
 
