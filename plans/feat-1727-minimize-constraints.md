@@ -58,8 +58,14 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     not, the point is the answer. This catches a learned B that stops short (a kink in f), which scipy does not.
   - When no point along the step lowers the penalty at a feasible point, the point is stationary where Kraft's tests
     hold at it, or at the tenth trial of the search (the point Kraft's search takes when it gives up), and the descent
-    check then decides. Otherwise B starts afresh once; a feasible point that stalls again with the identity is
-    unconverged (`#NUM!`). At an infeasible point, B starts afresh once, then restoration is tried.
+    check then decides. Otherwise B starts afresh once; a feasible point that stalls again with the identity has its
+    gradient differenced once more with scipy's step, √ε of max(1, |x_k|) (the usual cube-root step's truncation
+    error can turn a slope around where f's third derivative is large), and past that it is unconverged (`#NUM!`). At
+    an infeasible point, B starts afresh once, then restoration is tried.
+  - Each subproblem is solved in coordinates scaled by powers of two (`slsqp-scaling-math.ts`, pure) that bring B's
+    diagonal into [1, 4). QUADPROG reads curvature below 1E-10 of Q's scale as flat, so a B learned on one steep
+    coordinate would read as unbounded and reset on every step; Kraft's LDLᵀ solve has no such test. A power of two
+    rounds nothing, and the multipliers are fitted on the unscaled subproblem.
   - Feasibility is judged on each row's own miss, so a repeated row is no stricter; the L1 penalty still sums. Each
     miss a·x − b is summed exactly (`exactDot`). Rounded, large terms could cancel a miss, and exactly dependent rows
     could disagree, which leaves no step. Rows that contradict by less than the tolerance may answer a point within
@@ -96,7 +102,7 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
 - The contract (decided on #1727, option (1)): where scipy 1.18.1's SLSQP reaches a feasible KKT point, MINIMIZE
   lands within 1E-4 of it; elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. A wrong point that
   scipy also stops at is a documented limit, listed in docs/functions.md: an f within 1E-6 of its minimum's (Kraft's
-  tests are absolute), and an f whose rounding cannot place x.
+  tests are absolute), an f whose rounding cannot place x, and a nonsmooth f whose differences vanish at a kink.
   `tests/tools/generate_minimize_contract_reference.py` (`uv run ... [--seed N]`, prints its seed) draws strictly
   convex quadratics scaled and ill-conditioned across decades (objective, curvature, rows, a large term along a row's
   normal, starts at the minimum), takes the exact minimum from the KKT system, and records whether scipy reached it
