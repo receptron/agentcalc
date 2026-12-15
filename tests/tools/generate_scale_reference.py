@@ -60,12 +60,14 @@ def huge_column(height):
     return [random.choice([1, -1]) * random.uniform(1, 1.7) * 1e308 for _ in range(height)]
 
 
-COLUMN_KINDS = [spread_column, tied_column, constant_column, tiny_spread_column, huge_column]
+ORDINARY_COLUMN_KINDS = [spread_column, tied_column, constant_column, tiny_spread_column]
+# One column in this many is drawn huge instead of ordinary.
+HUGE_COLUMN_SHARE = 0.1
 
 
 def table(height):
     width = random.randint(1, 3)
-    kinds = [random.choice(COLUMN_KINDS[:4]) if random.random() < 0.9 else huge_column for _ in range(width)]
+    kinds = [random.choice(ORDINARY_COLUMN_KINDS) if random.random() < 1 - HUGE_COLUMN_SHARE else huge_column for _ in range(width)]
     columns = [kind(height) for kind in kinds]
     return [list(row) for row in zip(*columns)]
 
@@ -93,6 +95,11 @@ METHODS = [
     ("quantile", None),
     ("quantile_normal", None),
 ]
+# Tables this tall or taller take the methods whose rules depend on the height (nanmedian's switch, the 1000
+# quantiles) and one of the others drawn at random, rather than every method.
+FULL_COVERAGE_HEIGHT = 100
+TALL_METHODS = [("robust", None), ("quantile", None), ("quantile_normal", None)]
+TALL_EXTRA_METHODS = [("minmax", None), ("minmax", [-1, 1]), ("minmax", [2, 7.5]), ("maxabs", None)]
 
 
 def finite_or_none(value):
@@ -111,7 +118,7 @@ def scale_cases():
     cases = []
     for height in HEIGHTS:
         data = table(height)
-        methods = METHODS if height < 100 else [random.choice(METHODS[:4]), ("robust", None), ("quantile", None), ("quantile_normal", None)]
+        methods = METHODS if height < FULL_COVERAGE_HEIGHT else [random.choice(TALL_EXTRA_METHODS), *TALL_METHODS]
         cases.extend(scale_case(data, method, scale_range) for method, scale_range in methods)
     middle_huge = [[1.0], [1.5e308], [1.6e308]]
     cases.append(scale_case(middle_huge, "robust", None))

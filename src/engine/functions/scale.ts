@@ -8,7 +8,7 @@ import { functionRegistry, type FunctionContext, type FunctionHandler } from "..
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import { alignedRows, completeRows, firstErrorCell } from "./completeRows";
 import { columnScaler, SCALE_METHODS, scaledRows, type ScaleMethod, type ScaleRange } from "./scale-math";
-import { cellGrid, isLeftOut, type Read } from "./table-args";
+import { cellGrid, cellGridKeepingBlanks, isLeftOut, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const METHOD_AT = 1;
@@ -18,7 +18,7 @@ const RANGE_AT = 2;
  *  another count of cells or a cell that is no number (a logical or text included) is #VALUE!. */
 function rangeArg(args: string[], context: FunctionContext): Read<ScaleRange> | undefined {
   if (isLeftOut(args, RANGE_AT)) return undefined;
-  const cells = cellGrid(args, context, RANGE_AT);
+  const cells = cellGridKeepingBlanks(args, context, RANGE_AT);
   const failed = firstErrorCell(cells);
   if (failed) return failed;
   const [low, high, ...rest] = cells.flat();

@@ -68,7 +68,10 @@ function expectCell(actual: CellValue, expected: number | null, method: ScaleMet
 
 function expectRows(actual: readonly (readonly CellValue[])[], scaleCase: ScaleCase, label: string): void {
   assert.equal(actual.length, scaleCase.expected.length, `${label}: rows`);
-  scaleCase.expected.forEach((row, r) => row.forEach((cell, c) => expectCell(actual[r]?.[c] ?? "", cell, scaleCase.method, `${label} [${r}][${c}]`)));
+  scaleCase.expected.forEach((row, r) => {
+    assert.equal(actual[r]?.length, row.length, `${label} [${r}]: width`);
+    row.forEach((cell, c) => expectCell(actual[r]?.[c] ?? "", cell, scaleCase.method, `${label} [${r}][${c}]`));
+  });
 }
 
 const ruleRows = ({ data, method, range }: ScaleCase): CellValue[][] => {
@@ -123,7 +126,7 @@ const ERROR_CASES: readonly (readonly [string, SheetRows, string])[] = [
   ['=SCALE(S!A1:B3, "zscore", S!C1:D1)', withFirstRow(["=NA()", 1]), "#VALUE!"],
   ['=SCALE(S!A1:B3, 1/0, "x")', data, "#DIV/0!"],
   ["=SCALE(S!A1:B3, )", data, "#VALUE!"],
-  ...["{0,1,2}", "{1}", '{"a",1}', "{FALSE,TRUE}", '{"0",1}', "0"].map((range): [string, SheetRows, string] => [
+  ...["{0,1,2}", "{1}", '{"a",1}', "{FALSE,TRUE}", '{"0",1}', "0", "EXPAND({-1},2,1,)"].map((range): [string, SheetRows, string] => [
     `=SCALE(S!A1:B3, "minmax", ${range})`,
     data,
     "#VALUE!",
