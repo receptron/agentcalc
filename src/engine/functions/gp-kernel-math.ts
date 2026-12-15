@@ -14,6 +14,9 @@ export const KERNEL_KINDS: readonly KernelKind[] = ["rbf", "matern", "rational_q
 
 export const MATERN_SMOOTHNESSES: readonly number[] = [0.5, 1.5, 2.5];
 
+/** A hyperparameter scikit-learn can fit (Matérn's ν is not one). */
+export type Adjustable = "amplitude" | "lengthScale" | "shape" | "noise";
+
 export interface KernelSettings {
   kind: KernelKind;
   amplitude: number;
@@ -30,10 +33,10 @@ const MATERN_TWICE_FACTOR = Math.sqrt(5);
 const MATERN_TWICE_CUBE_DIVISOR = 3;
 const HALF = 0.5;
 
-const squaredDistance = (left: readonly number[], right: readonly number[]): number =>
+export const squaredDistance = (left: readonly number[], right: readonly number[]): number =>
   left.reduce((sum, value, index) => sum + (value - (right[index] ?? 0)) ** 2, 0);
 
-const scaled = (points: Matrix, lengthScale: number): Matrix => points.map((point) => point.map((value) => value / lengthScale));
+export const scaled = (points: Matrix, lengthScale: number): Matrix => points.map((point) => point.map((value) => value / lengthScale));
 
 /** scikit-learn's Matern for ν 0.5, 1.5 and 2.5, from the distance over the length scale. */
 function maternAt(distance: number, smoothness: number): number {
@@ -47,7 +50,7 @@ function maternAt(distance: number, smoothness: number): number {
 }
 
 /** k between each point of `left` (rows) and each of `right` (columns), before the amplitude. */
-function correlations(settings: KernelSettings, left: Matrix, right: Matrix): Matrix {
+export function correlations(settings: KernelSettings, left: Matrix, right: Matrix): Matrix {
   const { kind, lengthScale, shape } = settings;
   if (kind === "rational_quadratic") {
     const divisor = 2 * shape * lengthScale ** 2;

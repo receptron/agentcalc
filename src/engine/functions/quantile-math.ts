@@ -21,7 +21,7 @@ export const QUANTILE_METHODS = [
   "median_unbiased",
   "normal_unbiased",
 ] as const;
-type QuantileMethod = (typeof QUANTILE_METHODS)[number];
+export type QuantileMethod = (typeof QUANTILE_METHODS)[number];
 
 /** A method's answer from the sorted values (at least one) at q. */
 type QuantileRule = (sorted: readonly number[], q: number) => number;
@@ -105,5 +105,9 @@ const RULES: Readonly<Record<QuantileMethod, QuantileRule>> = {
 export function quantile(values: readonly number[], q: number, method: QuantileMethod): number | SpreadsheetError {
   if (values.length === 0 || !(q >= 0 && q <= 1)) return NUM_ERROR;
   const sorted = values.toSorted((a, b) => a - b);
-  return finiteOrNum(RULES[method](sorted, q));
+  return finiteOrNum(sortedQuantile(sorted, q, method));
 }
+
+/** numpy's quantile at q (0 to 1) by `method` of values already sorted rising (at least one), as numpy
+ *  computes it: an answer past the largest number stays infinite. */
+export const sortedQuantile = (sorted: readonly number[], q: number, method: QuantileMethod): number => RULES[method](sorted, q);
