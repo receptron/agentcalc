@@ -163,29 +163,33 @@ describe("a power whose plain products underflow", () => {
     );
   });
 
-  it("keeps the plain recurrence's rounding where an underflowed product loses no more than its sum's rounding", () => {
-    assert.deepEqual(powerSeries([1, 1, 1e-320, 0.3, 0.7, 0.2], 0.5), [1, 0.5, -0.125, 0.2125, 0.23593749999999997, 0.008593750000000022]);
-    // A product that lands exactly on a subnormal loses nothing, and one that loses less than its sum's rounding.
+  it("keeps the plain recurrence's rounding where every product that underflows is exact", () => {
     assert.deepEqual(powerSeries([3 * 2 ** -540, 2 ** -530, 0.1], 1), [8.33534531056904e-163, 2.8451311993408992e-160, 0.10000000000000002]);
-    assert.deepEqual(powerSeries([3 * 2 ** -540, (2 ** 49 + 0.25) * 2 ** -534, 0.1], 1), [8.33534531056904e-163, 1.0010415475915511e-146, 0.10000000000000002]);
+    // Exact first products (multiples of MIN_VALUE), then normal second ones whose rounding cancellation magnifies.
+    const m = Number.MIN_VALUE;
+    assert.equal(powerSeries([2 ** -1022, 450359962737050 * m, 34227357168016 * m], -0.5)?.[2], -3.3519519824869082e149);
   });
 
-  it("counts a loss too small for a double, and a first product's loss carried by p_(k−j)", () => {
-    // 0.5·MIN_VALUE and its loss both round to 0; p_1 is 2^-564.
+  it("takes any step that loses bits below the normal numbers on the scaled route, however little", () => {
+    // 0.5·MIN_VALUE rounds to 0; p_1 is 2^-564.
     assert.equal(powerSeries([2 ** -1022, Number.MIN_VALUE], 0.5)?.[1], 2 ** -564);
     // −0.5·3·MIN_VALUE rounds to −2·MIN_VALUE, then is multiplied by 2^511: p_1 is −3·2^458.
     assert.equal(powerSeries([2 ** -1022, 3 * Number.MIN_VALUE], -0.5)?.[1], -3 * 2 ** 458);
-  });
-
-  it("compares the exact loss with the sum's rounding, not the loss rounded first", () => {
-    // At k = 2 the losses 2^-1248 and 2^-1076 together pass ε·|sum| = 2^-1076 by less than the loss's own rounding.
-    assert.equal(powerSeries([2 ** -600, 2 ** -773, (1 + Number.EPSILON) * 2 ** -724], 0.5)?.[2], (1 + Number.EPSILON) * 2 ** -425);
-    // Without the first term the loss is exactly the sum's rounding, and the plain answer stands.
-    assert.equal(powerSeries([2 ** -600, 0, (1 + Number.EPSILON) * 2 ** -724], 0.5)?.[2], 2 ** -425);
+    // A loss of 2^-1076 against a sum of 2^-1024: p_2 is (1 + ε)·2^-425, which the plain step rounded to 2^-425.
+    assert.equal(powerSeries([2 ** -600, 0, (1 + Number.EPSILON) * 2 ** -724], 0.5)?.[2], (1 + Number.EPSILON) * 2 ** -425);
+    // The permit rejects some steps whose loss was harmless: (1·1E-320)·p_(k−2) is inexact, so later coefficients are
+    // the scaled route's, within its bound, where the plain ones were a few units in the last place closer.
+    const harmless = powerSeries([1, 1, 1e-320, 0.3, 0.7, 0.2], 0.5) ?? [];
+    [1, 0.5, -0.125, 0.2125, 0.23593749999999997, 0.008593750000000015].forEach((value, k) =>
+      assert.ok(Math.abs((harmless[k] ?? NaN) - value) <= RELATIVE_TOLERANCE * Math.abs(value), JSON.stringify(harmless)),
+    );
   });
 
   it("recovers a sum that cancels only after its products were rounded, and keeps one that cancels exactly", () => {
     assert.equal(powerSeries([2 ** -700, 2 ** -710, 1.0625 * 2 ** -722], 0.5)?.[2], 2 ** -377);
     assert.equal(powerSeries([2 ** -700, 2 ** -710, 2 ** -722], 0.5)?.[2], 0);
+    // Recovered only where the scaled route vouches for the whole series: a later coefficient that cancels with an
+    // uncertain residue leaves every coefficient as the plain recurrence answers it.
+    assert.equal(powerSeries([2 ** -700, 2 ** -710, 1.0625 * 2 ** -722, 2 ** -737], 0.5)?.[2], 0);
   });
 });

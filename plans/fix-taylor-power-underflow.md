@@ -10,15 +10,18 @@ a step overflows.
 
 ## Fix
 
-The scaled route is also taken where a step's underflow costs more than its sum's rounding.
+The scaled route is also taken where a step loses bits below the normal numbers.
 
-- `underflowLoss` measures what a plain step lost to products of nonzero factors rounded below the normal
-  numbers: for each term whose w·a_j or (w·a_j)·p_{k−j} landed there, its exact distance from w·a_j·p_{k−j},
-  kept as exact pieces so the loss itself cannot underflow or round.
-- A step whose loss is no more than its sum's rounding (ε·|sum|), decided by the sign of their exact difference rounded once, still counts as
-  precise, so a product that lands exactly on a subnormal, or loses less than that, leaves the answer bit for bit
-  as it was. A sum of 0 counts as precise only where nothing was lost: a cancellation that is exact stays 0, and
-  one that happened only because the products were rounded is recovered.
+- The rule is a permit: a plain step keeps its answer only if every product of nonzero factors that lands below
+  the normal numbers, w·a_j or (w·a_j)·p_{k−j}, is exact there (`lostBitsBelowNormal`, checked against the exact
+  product's pieces). Any loss, however small, takes the scaled route. An earlier version compared an estimate of
+  the loss with the sum's rounding; reviews found a new gap in each estimate, so the rule was inverted.
+- The permit rejects some safe steps: a loss too small to change the plain answer still moves the later
+  coefficients to the scaled route's, which are within its error bound but can be a few units in the last place
+  away from the plain ones. A test states this.
+- A sum that cancels exactly keeps its 0. A cancellation caused only by rounded products is recovered where the
+  scaled route vouches for the whole series; where it cannot, every coefficient is the plain recurrence's, as
+  before.
 - Inside the scaled route, a step whose plain products do not all keep their precision is taken in scaled
   arithmetic instead of making the route give up. Every later step is scaled, the error bound and the
   normal-results check are unchanged, and where they cannot vouch for a coefficient the plain answer stands.
@@ -26,11 +29,11 @@ The scaled route is also taken where a step's underflow costs more than its sum'
 ## Verification
 
 - `tests/engine/test_taylorPowerOverflow.ts` pins, failing on `main`: the issue's coefficient; generated
-  (A + B·x)^r near the smallest normal double against the closed form; the two squares
-  (1E-150+1E-150x+1E308x²+1E308x³)² and (1E-150+1.2345E-20x²+1E308x³)², and (1E200+5E-324x+1E150x²)^1.5, which
-  were `#NUM!` (pinned so by #145's tests) and now give the recurrence's values; a loss too small for a double; a
-  first product's loss carried by p_(k−j); a sum that cancels only after rounding.
-- It also pins, passing on `main` as well: products that underflow without losing more than the sum's rounding
-  keep the plain answer bit for bit, and an exact cancellation stays 0.
+  (A + B·x)^r near the smallest normal double, whose every coefficient is 0 or normal, against the closed form;
+  the two squares (1E-150+1E-150x+1E308x²+1E308x³)² and (1E-150+1.2345E-20x²+1E308x³)², and
+  (1E200+5E-324x+1E150x²)^1.5, which were `#NUM!` (pinned so by #145's tests) and now give the recurrence's values;
+  losses of a single bit or less, including one a double cannot hold.
+- It also pins, passing on `main` as well: steps whose underflowing products are exact keep the plain answer bit
+  for bit, an exact cancellation stays 0, and a series the scaled route cannot vouch for stays whole.
 - Old and new `powerSeries` were run side by side on generated series (`diff145.ts` from #145) and every changed
   coefficient was scored against the recurrence in mpmath at 80 digits.

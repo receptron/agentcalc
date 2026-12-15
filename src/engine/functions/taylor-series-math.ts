@@ -6,7 +6,7 @@
  * power of 0), which the caller answers as #NUM!. Pure.
  */
 
-import { productPieces, scaledOf, scaledSum, type Piece } from "./exact-residual-math";
+import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
 import { plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
 
@@ -82,8 +82,8 @@ interface Weight {
 }
 
 /** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. Where every step
- *  of that keeps its precision it is the answer, bit for bit; where one overflows, or loses more than its sum's
- *  rounding to products rounded below the normal numbers, the scaled route answers where it can vouch for every
+ *  of that keeps its precision it is the answer, bit for bit; where one overflows, or loses bits to a product
+ *  rounded below the normal numbers, the scaled route answers where it can vouch for every
  *  coefficient, and the plain recurrence's answer stands where it cannot. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
@@ -93,46 +93,34 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   return scaledPower(a, r, p0) ?? plain.series;
 }
 
-/** The plain recurrence, and whether every step of it stayed in range and lost no more than its sum's rounding
- *  below the normal numbers. */
+/** The plain recurrence, and whether every step of it stayed in range and lost no bits below the normal numbers. */
 function plainPower(a: Series, r: number, p0: number): { series: Series; precise: boolean } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const precise = indices(a.length - 1).every((i) => {
     const k = i + 1;
-    const total = plainSum(a, steps, k, r);
-    const inRange = Number.isFinite(total) && Number.isFinite(k * at(a, 0));
-    return inRange && withinRoundingOf(underflowLoss(a, steps, k, r), total);
+    const inRange = Number.isFinite(plainSum(a, steps, k, r)) && Number.isFinite(k * at(a, 0));
+    return inRange && !lostBitsBelowNormal(a, steps, k, r);
   });
   return { series: steps, precise };
 }
 
-/** What the plain step for p_k lost to products of nonzero factors rounded below the normal numbers, as exact
- *  pieces: for each term whose w·a_j or (w·a_j)·p_{k−j} landed there, its distance from w·a_j·p_{k−j}. */
-function underflowLoss(a: Series, p: readonly number[], k: number, r: number): Piece[] {
-  return indices(k).flatMap((i): Piece[] => {
+/** Whether a product of the plain step for p_k, w·a_j or (w·a_j)·p_{k−j}, landed below the normal numbers and lost
+ *  bits there. Only a step with none keeps the plain answer: the rule permits exact underflow and nothing else, so
+ *  any loss, however small, takes the scaled route, which vouches for what it answers. */
+function lostBitsBelowNormal(a: Series, p: readonly number[], k: number, r: number): boolean {
+  return indices(k).some((i) => {
     const j = i + 1;
     const [weight, term, earlier] = [(r + 1) * j - k, at(a, j), at(p, k - j)];
-    const weighted = weight * term;
-    const lost = lostBelowNormal([weight, term], weighted) || lostBelowNormal([weighted, earlier], weighted * earlier);
-    return lost ? productError(weight, term, earlier) : [];
+    return inexactBelowNormal(weight, term) || inexactBelowNormal(weight * term, earlier);
   });
 }
 
-/** |w·a·p − (w·a)·p as rounded| as exact pieces: the residual's, negated where the residual is negative. */
-function productError(weight: number, term: number, earlier: number): Piece[] {
-  const exact = productPieces(scaledOf(weight), scaledOf(term)).flatMap(([value, power]) => productPieces(scaledOf(value, power), scaledOf(earlier)));
-  const residual: Piece[] = [...exact, [-(weight * term * earlier), 0]];
-  return scaledSum(residual).mantissa < 0 ? residual.map(([value, power]): Piece => [-value, power]) : residual;
+/** Whether u·v, rounded, lies below the normal numbers and differs from the exact product. */
+function inexactBelowNormal(u: number, v: number): boolean {
+  const product = u * v;
+  if (Math.abs(product) >= SMALLEST_NORMAL || u === 0 || v === 0) return false;
+  return scaledSum([...productPieces(scaledOf(u), scaledOf(v)), [-product, 0]]).mantissa !== 0;
 }
-
-/** Whether the exact loss is no more than the rounding of `total`, ε·|total|: the sign of their difference, rounded
- *  once. With a total of 0 only no loss is. */
-function withinRoundingOf(loss: readonly Piece[], total: number): boolean {
-  const budget = productPieces(scaledOf(Math.abs(total)), scaledOf(ROUNDING)).map(([value, power]): Piece => [-value, power]);
-  return scaledSum([...loss, ...budget]).mantissa <= 0;
-}
-
-const lostBelowNormal = (operands: readonly number[], result: number): boolean => !operands.includes(0) && Math.abs(result) < SMALLEST_NORMAL;
 
 const plainSum = (a: Series, p: readonly number[], k: number, r: number): number => sum(1, k, (j) => ((r + 1) * j - k) * at(a, j) * at(p, k - j));
 const plainStep = (a: Series, p: readonly number[], k: number, r: number): number => plainSum(a, p, k, r) / (k * at(a, 0));
