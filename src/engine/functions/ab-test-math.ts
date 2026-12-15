@@ -19,8 +19,8 @@ const FIRST_HALF_WIDTH = 1;
 const BRACKET_DOUBLINGS = 11;
 const ROOT_TOLERANCE = 1e-13;
 /** Above this the upper integral is near enough to 1 for the complement to be tried (see quadratureBBeatsA). */
-/** B's β below this makes its density singular at 1, so P(pB > x) is near 1 for almost every x. */
-const SINGULAR_BETA = 1;
+/** B's β below this puts nearly all its mass at 1, so P(pB ≤ x) is the small tail (the issue's region). */
+const TINY_BETA = 1e-3;
 const NEAR_ONE = 0.99;
 
 /** P(pB > pA) by the finite sum over B's whole α (Evan Miller's formula). */
@@ -37,13 +37,13 @@ function exactBBeatsA(a: BetaShape, b: BetaShape): number {
 const summable = (shape: BetaShape): boolean => Number.isInteger(shape.alpha) && shape.alpha <= EXACT_TERMS;
 
 /** P(pB > pA) by the quadrature ∫ f_A(x) P(pB > x) dx, whatever the shapes; its rounding is kept inside [0, 1] as the exact sum's is.
- *  A permit, measured rather than proved: where A's β is below 3, B's below SINGULAR_BETA and that integral is past
+ *  A permit, measured rather than proved: where A's β is below 3, B's below TINY_BETA and that integral is past
  *  NEAR_ONE, the answer is 1 − ∫ f_A(x) P(pB ≤ x) dx instead, which on generated shapes there was never further from
  *  the reference. Everywhere else the upper integral stands, because the complement measured worse in places outside
- *  it: over x, where only A's α is small, where B's β is huge or 1, and between one half and NEAR_ONE. */
+ *  it: over x, where only A's α is small, where B's β is huge or only below 1, and between one half and NEAR_ONE. */
 export function quadratureBBeatsA(a: BetaShape, b: BetaShape): number {
   const upper = overBeta(a, b, (point) => upperTailAt(point, b));
-  const probability = hasSmallBeta(a) && b.beta < SINGULAR_BETA && upper > NEAR_ONE ? 1 - overBeta(a, b, (point) => cdfAt(point, b)) : upper;
+  const probability = hasSmallBeta(a) && b.beta < TINY_BETA && upper > NEAR_ONE ? 1 - overBeta(a, b, (point) => cdfAt(point, b)) : upper;
   return Math.min(1, Math.max(0, probability));
 }
 
