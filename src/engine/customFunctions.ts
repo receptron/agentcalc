@@ -66,10 +66,12 @@ const CALLER_SOURCE = `(fn, args) => {
     : typeof v === "boolean" ? ["b", v]
     : v === null || v === undefined ? ["z"]
     : ["e", "#VALUE!"];
+  // Only a caught throw answers an object: a replaced JSON.stringify can answer anything.
+  const text = (encoded) => (typeof encoded === "string" ? encoded : undefined);
   try {
     const result = fn(...JSON.parse(args));
-    if (!Array.isArray(result)) return JSON.stringify(["v", cell(result)]);
-    return JSON.stringify(["t", result.map((row) => (Array.isArray(row) ? row.map(cell) : [cell(row)]))]);
+    if (!Array.isArray(result)) return text(JSON.stringify(["v", cell(result)]));
+    return text(JSON.stringify(["t", result.map((row) => (Array.isArray(row) ? row.map(cell) : [cell(row)]))]));
   } catch (thrown) {
     return [thrown];
   }

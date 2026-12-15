@@ -30,7 +30,15 @@ Two earlier attempts in the review show why neither half works alone:
   otherwise its message; a caught throw reports its message.
 - What a function threw is still read (its `message`, under the call's deadline) as on main, so a getter on a
   thrown object runs exactly as it did.
+- The caller answers an object only from its catch: an encoding that is not a string (a replaced `JSON.stringify`)
+  answers `undefined`, so nothing is read from it.
 - `docs/engine.md`: the parenthesis saying `interrupted` reads as a time-out is gone.
+
+## Outside the parity rule
+
+- The load step budget: the catch boundary costs a few instructions, so a body whose escaped code runs to within
+  that margin of the limit now reaches it. The budget bounds the work done; it never promised a particular count.
+- Stack text a function can read (`new Error().stack`): positions and frames differ because of the wrapping.
 
 ## Tests
 

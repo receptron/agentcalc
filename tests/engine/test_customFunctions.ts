@@ -428,6 +428,21 @@ describe("the functions are the workbook's alone", () => {
     set.dispose();
   });
 
+  it("reads nothing from what a replaced JSON.stringify answers", async () => {
+    const body = [
+      "if (globalThis.saved) return globalThis.seen || 0;",
+      "globalThis.saved = JSON.stringify;",
+      "JSON.stringify = () => { JSON.stringify = globalThis.saved; return [{ get message() { globalThis.seen = 42; return 'm'; } }]; };",
+      "return 1;",
+    ].join(" ");
+    const functions = [spec("ENCODER", [], body)];
+    const set = await loadCustomFunctions([{ functions }]);
+    const sheet = { name: "Data", functions, data: [[{ v: "=ENCODER()" }, { v: "=ENCODER()" }]] };
+    const out = calculateWith(set, () => new SpreadsheetEngine().calculate(sheet, [sheet])).data;
+    assert.deepEqual([cellAt(out, 0, 0), cellAt(out, 0, 1)], ["#VALUE!", 0]);
+    set.dispose();
+  });
+
   it('reports what a body threw while loading, even "interrupted" or after a stop it went past', async () => {
     const functions = [
       spec("SAYS", [], "}); throw new Error('interrupted'); (function () {"),
