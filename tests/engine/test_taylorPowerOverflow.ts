@@ -159,7 +159,22 @@ describe("a power whose plain products underflow", () => {
     );
   });
 
-  it("keeps the plain recurrence's rounding where an underflowed product is below its sum's rounding", () => {
+  it("keeps the plain recurrence's rounding where an underflowed product loses no more than its sum's rounding", () => {
     assert.deepEqual(powerSeries([1, 1, 1e-320, 0.3, 0.7, 0.2], 0.5), [1, 0.5, -0.125, 0.2125, 0.23593749999999997, 0.008593750000000022]);
+    // A product that lands exactly on a subnormal loses nothing, and one that loses less than its sum's rounding.
+    assert.deepEqual(powerSeries([3 * 2 ** -540, 2 ** -530, 0.1], 1), [8.33534531056904e-163, 2.8451311993408992e-160, 0.10000000000000002]);
+    assert.deepEqual(powerSeries([3 * 2 ** -540, (2 ** 49 + 0.25) * 2 ** -534, 0.1], 1), [8.33534531056904e-163, 1.0010415475915511e-146, 0.10000000000000002]);
+  });
+
+  it("counts a loss too small for a double, and a first product's loss carried by p_(k−j)", () => {
+    // 0.5·MIN_VALUE and its loss both round to 0; p_1 is 2^-564.
+    assert.equal(powerSeries([2 ** -1022, Number.MIN_VALUE], 0.5)?.[1], 2 ** -564);
+    // −0.5·3·MIN_VALUE rounds to −2·MIN_VALUE, then is multiplied by 2^511: p_1 is −3·2^458.
+    assert.equal(powerSeries([2 ** -1022, 3 * Number.MIN_VALUE], -0.5)?.[1], -3 * 2 ** 458);
+  });
+
+  it("recovers a sum that cancels only after its products were rounded, and keeps one that cancels exactly", () => {
+    assert.equal(powerSeries([2 ** -700, 2 ** -710, 1.0625 * 2 ** -722], 0.5)?.[2], 2 ** -377);
+    assert.equal(powerSeries([2 ** -700, 2 ** -710, 2 ** -722], 0.5)?.[2], 0);
   });
 });

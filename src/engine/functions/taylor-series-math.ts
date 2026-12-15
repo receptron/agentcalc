@@ -6,7 +6,7 @@
  * power of 0), which the caller answers as #NUM!. Pure.
  */
 
-import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
+import { productPieces, scaledOf, scaledSum, type Piece } from "./exact-residual-math";
 import { plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
 
@@ -101,21 +101,38 @@ function plainPower(a: Series, r: number, p0: number): { series: Series; precise
     const k = i + 1;
     const total = plainSum(a, steps, k, r);
     const inRange = Number.isFinite(total) && Number.isFinite(k * at(a, 0));
-    return inRange && underflowLoss(a, steps, k, r) <= ROUNDING * Math.abs(total);
+    return inRange && withinRoundingOf(underflowLoss(a, steps, k, r), total);
   });
   return { series: steps, precise };
 }
 
-/** A bound on what the plain step for p_k lost to products of nonzero factors rounded below the normal numbers:
- *  each is off by at most the smallest subnormal, and a weighted term w·a_j off by that is then multiplied by
- *  p_{k−j}. */
-function underflowLoss(a: Series, p: readonly number[], k: number, r: number): number {
-  return sum(1, k, (j) => {
+/** What the plain step for p_k lost to products of nonzero factors rounded below the normal numbers: for each term
+ *  whose w·a_j or (w·a_j)·p_{k−j} landed there, its exact distance from w·a_j·p_{k−j}, all kept scaled so the loss
+ *  itself cannot underflow. */
+function underflowLoss(a: Series, p: readonly number[], k: number, r: number): ScaledNumber {
+  const pieces = indices(k).flatMap((i): Piece[] => {
+    const j = i + 1;
     const [weight, term, earlier] = [(r + 1) * j - k, at(a, j), at(p, k - j)];
     const weighted = weight * term;
-    const first = lostBelowNormal([weight, term], weighted) ? Number.MIN_VALUE * Math.abs(earlier) : 0;
-    return first + (lostBelowNormal([weighted, earlier], weighted * earlier) ? Number.MIN_VALUE : 0);
+    const lost = lostBelowNormal([weight, term], weighted) || lostBelowNormal([weighted, earlier], weighted * earlier);
+    return lost ? [productError(weight, term, earlier)] : [];
   });
+  return scaledSum(pieces);
+}
+
+/** |w·a·p − (w·a)·p as rounded|, rounded once and kept scaled. */
+function productError(weight: number, term: number, earlier: number): Piece {
+  const exact = productPieces(scaledOf(weight), scaledOf(term)).flatMap(([value, power]) => productPieces(scaledOf(value, power), scaledOf(earlier)));
+  const error = scaledSum([...exact, [-(weight * term * earlier), 0]]);
+  return [Math.abs(error.mantissa), error.exponent];
+}
+
+/** Whether `loss` is no more than the rounding of `total`, ε·|total|; with a total of 0 only no loss is. */
+function withinRoundingOf(loss: ScaledNumber, total: number): boolean {
+  if (loss.mantissa === 0) return true;
+  if (total === 0) return false;
+  const size = scaledOf(Math.abs(total));
+  return timesPowerOfTwo(loss.mantissa / size.mantissa, loss.exponent - size.exponent) <= ROUNDING;
 }
 
 const lostBelowNormal = (operands: readonly number[], result: number): boolean => !operands.includes(0) && Math.abs(result) < SMALLEST_NORMAL;
