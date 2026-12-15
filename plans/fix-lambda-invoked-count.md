@@ -20,6 +20,8 @@ Excel documents the rule: LAMBDA takes 253 parameters, and one written with more
   LAMBDA whose last argument is empty is left to answer `#CALC!` for its missing calculation.
 - Every call refused, for its count or its parameters, is written `(#VALUE!)`, bracketed: a call that follows it calls
   the error and answers `#VALUE!`, rather than breaking the formula or answering its arguments' errors.
+- The text `inlinedCall` returns is refused the same way, since the arguments written in can make a LAMBDA the
+  formula did not hold (`LAMBDA(fn, fn(…))(LAMBDA)`).
 - A workbook name's LAMBDA is written in by its call (`F(5)`) when the names are expanded, before the formula reaches
   that step, so `inlinedCall` also refuses such a LAMBDA.
 - LAMBDA's registered maximum stays 254, which is what `describeFunction` reports. The rewrite turns any LAMBDA past
@@ -55,3 +57,5 @@ the error.
   differs only above the limit.
 - Mutations: removing the rewrite or the `inlinedCall` guard, or moving the limit to 252 or 254, turns a test red.
 - A backslash at the end of a text is read as an escape when defined names are expanded, on main as here: #159.
+- A call after a call holding thousands of LAMBDAs exhausts the stack in the inlining step, on main as here: #160.
+- A LAMBDA followed by a space and a bracket is not a call, at any count, as on main.

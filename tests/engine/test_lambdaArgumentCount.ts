@@ -135,6 +135,31 @@ describe("a LAMBDA with more parameters than a LAMBDA takes", () => {
   });
 });
 
+describe("a LAMBDA made by the arguments written in", () => {
+  it("is refused when the arguments written in make it (LAMBDA given as a value)", () => {
+    const parameters = (count: number, first: string): string =>
+      lambdaOf(count, "optional")
+        .replace(/^LAMBDA\(x/, `LAMBDA(${first}`)
+        .replace(/^LAMBDA\(|\)$/g, "");
+    const made = (count: number, first = "x"): string => `LAMBDA(fn,fn(${parameters(count, first)}))(LAMBDA)`;
+    const over = made(MOST_PARAMETERS + 1);
+    [
+      `=${over}`,
+      `=${over}(5)`,
+      `=${made(MOST_PARAMETERS + 1, "B1")}(5)`,
+      `=MAP({5},${over})`,
+      `=REDUCE(3,{5},${over})`,
+      `=MAKEARRAY(1,1,${over})`,
+      `=DERIV.TEXT(${over})`,
+    ].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula.slice(0, 20)));
+    assert.equal(formulaValue(`=TYPE(${over})`), 16);
+    assert.equal(formulaValue(`=IF(FALSE,${over},ABS)(-5)`), 5);
+    assert.equal(answerNamed("=TYPE(F(LAMBDA))", `LAMBDA(fn,fn(${parameters(MOST_PARAMETERS + 1, "x")}))`), 16);
+    assert.equal(formulaValue(`=${made(MOST_PARAMETERS)}(5)`), 5);
+    assert.equal(formulaValue(`=TYPE(${made(MOST_PARAMETERS)})`), 128);
+  });
+});
+
 describe("a refused call called in turn", () => {
   it("answers #VALUE! when what it is called for is called in turn", () => {
     const curried = (count: number): string => lambdaOf(count, "optional", "LAMBDA(y,x+y)");

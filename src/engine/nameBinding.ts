@@ -147,7 +147,8 @@ function inlinedCall(lambda: Lambda, writtenArguments: string[]): string | null 
   const argumentTexts = givenArguments(lambda, writtenArguments);
   if (!acceptsArgumentCount(lambda.params, argumentTexts.length)) return null;
   const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT) }));
-  return asCalledText(substituteNames(lambda.body, bindings));
+  // The arguments written in can make a LAMBDA the text did not hold (`LAMBDA(fn, fn(…))(LAMBDA)`): refuse it too.
+  return overLimitLambdasRefused(asCalledText(substituteNames(lambda.body, bindings)));
 }
 
 /** The name a LET or LAMBDA argument in a name's position binds (`[y]` binds y). */
