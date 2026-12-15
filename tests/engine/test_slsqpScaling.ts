@@ -48,7 +48,6 @@ describe("the SLSQP subproblem's scaling", () => {
     assert.deepEqual(diagonalExponents([]), []);
     assert.deepEqual(unscaledStep([], []), []);
   });
-
 });
 
 describe("the SLSQP subproblem's scaling, applied", () => {

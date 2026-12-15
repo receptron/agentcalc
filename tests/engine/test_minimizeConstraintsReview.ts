@@ -62,7 +62,6 @@ describe("cases the review once found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,IF(ABS(p-5E-6)>5E-6,NA(),-p)),{0},,,,{1;-1},{9E-6;0})", [9e-6], -9e-6);
     assertLandsOn("=MINIMIZE(LAMBDA(p,IF(p>1E-5,NA(),-p)),{0},0,,,1,9E-6)", [9e-6], -9e-6);
   });
-
 });
 
 describe("cases the review once found: where the search stops", () => {
@@ -98,7 +97,6 @@ describe("cases the review once found: where the search stops", () => {
     const scale = 1e10 + 1;
     assertLandsOn("=MINIMIZE(LAMBDA(x,1000000000*SUMSQ(x)),{0,0},,,,,,{100000,1},1)", [1e5 / scale, 1 / scale], 1e9 / scale);
   });
-
 });
 
 describe("cases the contract rounds found", () => {
@@ -121,7 +119,6 @@ describe("cases the contract rounds found", () => {
   it("stops where f's differences vanish at a kink, as scipy does (a documented limit)", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.001*(MAX(p)-0.5*SUM(p))),{0,0,0},,,,{1,1,1},3)").slice(0, 4), [0, 0, 0, 0]);
   });
-
 });
 
 describe("cases the review once found: the budget and f's domain", () => {

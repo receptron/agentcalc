@@ -41,7 +41,6 @@ interface InfeasibleCase {
   infeasible: true;
 }
 
-
 const isReferenceCase = (value: unknown): value is FeasibleCase | InfeasibleCase => {
   if (!isObject(value) || typeof field(value, "formula") !== "string") return false;
   if (field(value, "infeasible") === true) return true;
@@ -277,7 +276,6 @@ describe("the step's subproblem", () => {
       assert.ok(Math.abs((step.equalityMultipliers[0] ?? 0) - value) < DIFFERENCE_TOLERANCE, String(step.equalityMultipliers));
     });
   });
-
 });
 
 describe("the step's subproblem where its rows conflict", () => {
@@ -550,7 +548,6 @@ describe(`generated programs (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=$
       );
     });
   });
-
 });
 
 describe(`generated programs with exact answers (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=${baseSeed})`, () => {
