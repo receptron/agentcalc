@@ -40,7 +40,7 @@ thousand rows took minutes, and tens of thousands exhaust the heap.
   all-zero matrices, near-ties and wide matrices, with integer, real and power-of-two entries, and blocks of entries
   near ε beside a 1 at scales down to subnormal and up near overflow. Every result was identical. Without the
   departure check the near-ε blocks differ, and with the band set to 0 the other matrices do.
-- `tests/engine/test_svdCompletion.ts` keeps that generator and the property: each completed column is the normalised
+- `tests/engine/test_svdCompletion.ts` keeps the tall and square part of that generator, at ordinary scales, and the property: each completed column is the normalised
   residual of a coordinate whose residual is within rounding of the largest, checked by the test's own projection. Named
   matrices pin the exact coordinate: an exact tie and near ties off a vector, and a near-ε block whose basis is far from
   orthogonal. A 20,000-row matrix checks the cost.
