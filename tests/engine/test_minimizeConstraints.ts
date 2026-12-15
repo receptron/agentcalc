@@ -312,7 +312,8 @@ const assertProjected = (target: number[], normal: number[], rhs: number): void 
   const { found, expected } = halfSpaceProjection(target, normal, rhs);
   const context = JSON.stringify({ target, normal, rhs, found });
   assert.ok(!isSpreadsheetErrorValue(found) && found.converged, context);
-  found.x.forEach((entry, at) => assert.ok(Math.abs(entry - (expected[at] ?? 0)) <= PROGRAM_TOLERANCE * scale(expected[at] ?? 0), context));
+  // scipy's √ε forward difference turns the slope's sign out to 1.8E-7–4.0E-7 from these optima (seeds 100–146), so x gets the contract's tolerance.
+  found.x.forEach((entry, at) => assert.ok(Math.abs(entry - (expected[at] ?? 0)) <= LOCATION_TOLERANCE * scale(expected[at] ?? 0), context));
 };
 
 describe("cases the generated programs once failed", () => {
@@ -455,13 +456,16 @@ function scaledProgram(random: Random) {
   return { program, variables, factor, bounds, unscaled, objective, constraints };
 }
 
-/** Whether f's rounding still places each x_k to the tolerance: f's curvature along x_k is at least s·floor/(2·D_k²). */
+/** Whether f's rounding still places each x_k to the tolerance: f's curvature along x_k is at least s·floor/(2·D_k²).
+ *  As in the contract generator, so is the shift that rounding's slope over scipy's difference step √ε makes. */
 function resolvable(scaled: ReturnType<typeof scaledProgram>, x: number[]): boolean {
   const y = scaled.unscaled(x);
   const terms = scaled.factor * Math.max(1, Math.abs(halfQuadratic(scaled.program.q, y)) + Math.abs(dot(scaled.program.c, y)));
+  const slopeNoise = RESOLVE_MARGIN * Math.sqrt(Number.EPSILON) * terms;
   return x.every((entry, at) => {
     const curvature = (scaled.factor * CURVATURE_FLOOR) / (2 * (scaled.variables[at] ?? 1) ** 2);
-    return Math.sqrt((RESOLVE_MARGIN * Number.EPSILON * terms) / curvature) <= LOCATION_TOLERANCE * scale(entry);
+    const room = LOCATION_TOLERANCE * scale(entry);
+    return Math.sqrt((RESOLVE_MARGIN * Number.EPSILON * terms) / curvature) <= room && slopeNoise / (2 * curvature) <= room;
   });
 }
 

@@ -113,7 +113,10 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   the test accepts the minimum, scipy's stop (where scipy reports success), a point whose f is within 1E-6 of the
   minimum's, or `#NUM!`. A case is drawn again when a shift past the tolerance changes f by less than its rounding,
   or when f's rounding over scipy's step, as a slope, would shift x past the tolerance (decided on #1727: there the
-  noise decides where any SLSQP stops).
+  noise decides where any SLSQP stops). The in-test `resolvable` filter of the scaled property skips the same cases.
+- The half-space projection property holds x to the contract's 1E-4·max(1, |x|), not 1E-7 (decided on #1727): on its
+  seeds 100, 107, 123, 127 and 146 at 8d78a715, √ε forward differences turn the slope's sign out to 1.8E-7–4.0E-7 from
+  the optimum (noise over curvature 2.1E-7–4.9E-7), where scipy itself misses by 1E-5–2E-3. The 1E-7 test on f stays.
 - `tests/tools/generate_forward_difference_reference.py` writes `tests/engine/fixtures/forward-difference-reference.json`:
   scipy's approx_derivative gradients at points across decades and either sign, with bounds on none, one or both
   sides, at or beside the point and narrower than the step. `tests/engine/test_forwardDifference.ts` matches them to
