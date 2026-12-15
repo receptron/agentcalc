@@ -90,16 +90,29 @@ describe("the scaled route of a power's recurrence", () => {
     assert.deepEqual(powerSeries([1e308, 1.1e307, 2e307, 0], 1), [1e308, 1.1e307, 2e307, 0]);
   });
 
-  it("answers #NUM! where cancellation consumes the digits of the earlier, rounded coefficients", () => {
+  it("answers as the plain recurrence does where it cannot bound a coefficient's error", () => {
+    // Cancellation, an uncertain zero and a weight rounded to 0 each leave a coefficient the scaled route cannot vouch
+    // for; the plain recurrence's answer stands, #NUM! here.
     [
       "=TAYLOR(LAMBDA(x,(1+1E154*x+1E-150*x^2)^2),0,5)",
       "=TAYLOR(LAMBDA(x,(1+1E154*x+x^2)^2),0,4)",
       "=TAYLOR(LAMBDA(x,SQRT(2^501*(1+5*2^258*x+25*2^514*x^2+x^3))),0,3)",
-      "=TAYLOR(LAMBDA(x,(1E308+1E308*x+1E308*x^2)^1.2E-16),0,2)",
+      "=TAYLOR(LAMBDA(x,SQRT(2^500+2^630*(1+2^(-30))*x+2^758*(1+2^(-29))*x^2+2^780*x^3)),0,3)",
+      "=TAYLOR(LAMBDA(x,(1E100+1E167*x+1E210*x^3)^(1+2^(-52))),0,3)",
     ].forEach((formula) => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"], formula));
-    // (1000 + 1E102·x + 1E-100·x²)³: the x⁴ coefficient 3·a_1²·a_2 + 3·a_0·a_2² is still answered, the cancelling ones are not.
+    // A tiny exponent's plain weight cancels (#170): its plain answer stands, not a scaled one built on it.
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E308+1E308*x+1E308*x^2)^1E-17),0,2)", [[0]]), [1.000000000000007, 0, 0]);
+    // (1000 + 1E102·x + 1E-100·x²)³: the x⁴ coefficient 3·a_1²·a_2 + 3·a_0·a_2² is answered.
     const cube = powerSeries([1000, 1e102, 1e-100, 0, 0], 3);
     assert.ok(cube !== null && Math.abs((cube[4] ?? 0) - 3e104) <= RELATIVE_TOLERANCE * 3e104, JSON.stringify(cube));
+  });
+
+  it("keeps a spill whose plain recurrence was finite where the scaled route declines", () => {
+    // −0.000666666666666666676 at 100 digits; the reciprocal root's quadratic term cancels.
+    ["ACOSH", "ASINH"].forEach((name) => {
+      const spill = spilledColumnBeside(`=TAYLOR(LAMBDA(x,${name}(1E154+1E153*x+1E152*x^2)),0,3)`, [[0]]);
+      assert.ok(Math.abs(Number(spill[3]) + 1 / 1500) <= RELATIVE_TOLERANCE / 1500, `${name}: ${JSON.stringify(spill)}`);
+    });
   });
 
   it("keeps the plain recurrence's rounding at an ordinary start", () => {

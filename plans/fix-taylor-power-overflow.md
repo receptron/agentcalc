@@ -18,33 +18,32 @@
 
 ## Fix
 
-The plain formula is kept wherever every step stays in range, so those coefficients keep their rounding bit for bit.
+Where no step of the plain recurrence leaves the number range, its answer is returned unchanged, bit for bit.
 
-The rule names what is permitted rather than what is excluded. A coefficient takes the scaled route only when:
+Where a step does, a scaled route is tried:
 
-- its sum or k·a_0 overflows, or an earlier coefficient already took the route; and
-- the start's power is a normal number; and
-- every series term and earlier coefficient it reads is finite.
+- Coefficients up to the first overflow are the plain recurrence's; every one after is formed in scaled arithmetic.
+- The weight r·j + (j − k) is rounded once from exact pieces, never formed as (r+1)·j − k, which overflows for a
+  large r.
+- Each term weight · a_j · p_{k−j} is formed from exact products of factors held as a mantissa and a power of two
+  (`scaledNumber.ts`, `productPieces`). The sum is rounded once (`scaledSum`) and divided once by k·a_0. a^1 copies a.
+- Every coefficient carries a bound on its absolute error. It counts each weight's error (for a plain weight, its
+  distance from r·j + (j − k), which covers (r+1)·j − k cancelling for a tiny r), each earlier coefficient's error
+  (an uncertain zero included), and the roundings.
 
-Anywhere else the plain answer stands, `#NUM!` included. That rejects some sound cases on purpose: an underflowed
-start (#167) and an infinite term from another rule (#169).
+The route answers only when:
 
-On the scaled route:
+- the start's power is a normal number;
+- every series term is finite;
+- every scaled coefficient's bound is below `SCALED_ERROR_LIMIT` times the coefficient.
 
-- the weight r·j + (j − k) is rounded once from exact pieces (never formed as (r+1)·j − k, which overflows for a
-  large r);
-- each term weight · a_j · p_{k−j} is formed from exact products of those represented factors, held as a mantissa
-  and a power of two (`scaledNumber.ts`, `productPieces`);
-- the sum is rounded once (`scaledSum`) and divided once by k·a_0;
-- a^1 copies a.
+Otherwise the plain recurrence's whole answer stands, as on `main`. So the answer is either `main`'s, or a series
+whose every scaled coefficient is vouched for. Cases where the route declines:
 
-So a weight or a sum that is exactly 0 for the represented factors stays 0.
-
-Every coefficient carries a bound on its relative error: each term's size times the errors it carries (its weight's,
-its earlier coefficient's, its own roundings), over the size of the sum. The plain weight's bound includes the
-cancellation of (r+1)·j − k for a tiny r (#170). The bound changes no plain answer. The scaled route answers only
-where the bound is below `SCALED_ERROR_LIMIT`. Past it, cancellation has consumed the digits that the earlier,
-rounded coefficients carried, and the coefficient is `#NUM!`, as on `main`.
+- an underflowed start (#167);
+- an infinite term (#169);
+- cancellation that consumes the earlier coefficients' digits;
+- a tiny exponent's plain weight (#170).
 
 ## Verification
 
@@ -64,8 +63,8 @@ rounded coefficients carried, and the coefficient is `#NUM!`, as on `main`.
   - the issue's formulas;
   - the plain rounding at an ordinary start.
 
-  - `#NUM!` where cancellation consumes the earlier coefficients' digits, and an accurate coefficient beside them.
+  - the plain answer where the route cannot bound a coefficient (cancellation, an uncertain zero, a weight rounded to
+    0), including a finite spill (ACOSH of a quadratic) kept rather than turned into #NUM!.
 
-  It fails on the old code, on each earlier version of this PR, on a version that always scales, on one without the
-  permit check, on one that forms the weight as (r+1)·j, on one that divides each factor apart, on one without the
-  identity copy, on one without the error limit, and on one without the plain weight's error.
+  It fails on the old code, on each earlier version of this PR, and on versions without the fallback to the plain
+  answer, without the error limit, ignoring an uncertain zero, or ignoring a weight's error.
