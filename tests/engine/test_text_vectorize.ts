@@ -214,6 +214,9 @@ const ERROR_CASES: readonly (readonly [string, SheetRows, string])[] = [
   ['=TFIDF(S!A1:A3, 0, "bad")', corpus, "#VALUE!"],
   ['=NGRAMS(S!A1:A3, 1, 2, S!B1:B2, "(")', corpus.map((row, at) => [...row, ["x", "=NA()", ""][at] ?? ""]), "#N/A"],
   ['=NGRAMS(S!A1:A3, 0, 2, , "(")', corpus, "#VALUE!"],
+  // An error as token_pattern is the answer, after stop_words' error and before the count checks.
+  ['=NGRAMS("ok", 0, , , NA())', [], "#N/A"],
+  ['=TFIDF("ok", 1, , 1/0, NA())', [], "#DIV/0!"],
   ['=TFIDF(S!A1:A3, 1, , , "(a)(b)")', corpus, "#VALUE!"],
   ...["0", "1.5", "-1", "1, 0", "1, 2.5"].map((spec): [string, SheetRows, string] => [`=NGRAMS(S!A1:A3, ${spec})`, corpus, "#NUM!"]),
   ...["0", "1, 0"].map((spec): [string, SheetRows, string] => [`=TFIDF(S!A1:A3, ${spec})`, corpus, "#NUM!"]),
