@@ -4,7 +4,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { assertLandsOn, DIFFERENCE_TOLERANCE, isNumbers, NO_ROWS, spilled } from "./minimizeConstraintsShared.ts";
 import { constrainedMinimum, type ConstraintSet } from "../../src/engine/functions/slsqp-math.ts";
-import { differencedJacobian } from "../../src/engine/functions/vector-difference-math.ts";
+import { forwardGradient } from "../../src/engine/functions/forward-difference-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 // Too few evaluations for a whole search: the bound must hold with a sample at f's domain edge failing.
@@ -19,11 +19,11 @@ describe("cases the review once found", () => {
 
   it("samples differences inside the box even where the room left rounds", () => {
     const seen: number[] = [];
-    const watched = (x: number[]): number[] => {
+    const watched = (x: number[]): number => {
       seen.push(x[0] ?? Number.NaN);
-      return [x[0] ?? 0];
+      return x[0] ?? 0;
     };
-    differencedJacobian(watched, [-0.000001], [-0.000001], [{ lower: -0.000001, upper: 0.0000001 }]);
+    forwardGradient(watched, [-0.000001], -0.000001, [{ lower: -0.000001, upper: 0.0000001 }]);
     assert.ok(
       seen.every((at) => at >= -0.000001 && at <= 0.0000001),
       String(seen),
@@ -52,11 +52,11 @@ describe("cases the review once found", () => {
   it("differences f one-sidedly where the other side is outside its domain", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,IF(p<0,NA(),(p-1)^2)),{0},,,,-1,0)", [1], 0);
     const free = [{ lower: -Infinity, upper: Infinity }];
-    const rightOnly = (x: number[]): number[] => [(x[0] ?? 0) < 0 ? Infinity : 3 * (x[0] ?? 0)];
-    const slope = differencedJacobian((x) => (Number.isFinite(rightOnly(x)[0]) ? rightOnly(x) : NUM_ERROR), [0], [0], free);
-    assert.ok(!isSpreadsheetErrorValue(slope) && Math.abs((slope[0]?.[0] ?? 0) - 3) < DIFFERENCE_TOLERANCE, String(slope));
+    const leftOnly = (x: number[]): number => ((x[0] ?? 0) > 0 ? Infinity : 3 * (x[0] ?? 0));
+    const slope = forwardGradient(leftOnly, [0], 0, free);
+    assert.ok(!isSpreadsheetErrorValue(slope) && Math.abs((slope[0] ?? 0) - 3) < DIFFERENCE_TOLERANCE, String(slope));
     assert.equal(
-      differencedJacobian(() => NUM_ERROR, [0], [0], free),
+      forwardGradient(() => Number.NaN, [0], 0, free),
       NUM_ERROR,
     );
     assertLandsOn("=MINIMIZE(LAMBDA(p,IF(ABS(p-5E-6)>5E-6,NA(),-p)),{0},,,,{1;-1},{9E-6;0})", [9e-6], -9e-6);
@@ -112,16 +112,29 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1E11*INDEX(p,1)^2+INDEX(p,2)^2),{1,1},,,,{1,0},2)", [0, 0], 0);
   });
 
-  it("differences f again with a shorter step before a stalled point is unconverged", () => {
+  it("differences f with scipy's step, so a large higher derivative turns no slope around", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUM(p)+1E11*MAX(0,INDEX(p,1)-2*INDEX(p,2))^3),{0,0},,,,{0,-1},1,{1,-2},0)", [-2, -1], -3);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(INDEX(p,1)+1)^2+3E15*MAX(0,INDEX(p,1)-2*INDEX(p,2))^4),{0,0},,,,,,{1,-2},0)", [-1, -0.5], 0);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(INDEX(p,1)+1)^2+2.574E15*MAX(0,INDEX(p,1)-2*INDEX(p,2))^4),{0,0},,,,,,{1,-2},0)", [-1, -0.5], 0);
   });
 
-  it("differences f again before its search's last trial can pass a point whose slope the usual step turned around", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,(INDEX(p,1)+1)^2+3E15*MAX(0,INDEX(p,1)-2*INDEX(p,2))^4),{0,0},,,,,,{1,-2},0)", [-1, -0.5], 0);
+  it("differences f with scipy's absolute step, not one scaled by |x|", () => {
+    const formula = "=MINIMIZE(LAMBDA(p,(INDEX(p,2)-1)^2+1000000*MAX(0,INDEX(p,1)-1000000-INDEX(p,2))^4),{1000000,0},,,,,,{1,-1},1000000)";
+    assertLandsOn(formula, [1000001, 1], 0);
+  });
+
+  it("moves on where f's rounding hides the slope at x, as Kraft's search does", () => {
+    const quadratic = "159.78911267424022*SUMPRODUCT({7.581963351201993},(p-{-0.1772905725197087})^2)+SUMPRODUCT({-19368765.103859387},p)";
+    const formula = `=MINIMIZE(LAMBDA(p,${quadratic}),{-0.22945958859068183},,,,{-154.60388573829835;-0.7612160287514168},{245.4424092692913;0.8479641203224071})`;
+    assertLandsOn(formula, [7993.434826030003], -77409763809.465);
   });
 
   it("stops where its step is below x's own rounding, as scipy does (a documented limit)", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,1E-11*p),1000000000,,,,-1,0)").slice(0, 2), [1e9, 0.01]);
+  });
+
+  it("stops where f's improvement is below f's own rounding, as scipy does (a documented limit)", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,100+1E-8*p),1000,,,,-1,0)").slice(0, 2), [1000, 100.00001]);
   });
 
   it("stops where f's differences vanish at a kink, as scipy does (a documented limit)", () => {
@@ -167,8 +180,8 @@ describe("cases the review once found: the budget and f's domain", () => {
 
   it("finds no slope in a constant f differenced one-sidedly at a bound", () => {
     assert.deepEqual(
-      differencedJacobian(() => [CONSTANT_OBJECTIVE], [1], [CONSTANT_OBJECTIVE], [{ lower: 1, upper: Infinity }]),
-      [[0]],
+      forwardGradient(() => CONSTANT_OBJECTIVE, [1], CONSTANT_OBJECTIVE, [{ lower: 1, upper: Infinity }]),
+      [0],
     );
     assertLandsOn("=MINIMIZE(LAMBDA(p,123456),{1},1,,,1,2)", [1], CONSTANT_OBJECTIVE);
   });

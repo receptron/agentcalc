@@ -20,7 +20,6 @@ import { solveQuadraticProgram } from "../../src/engine/functions/quadratic-prog
 import { constrainedMinimum, type ConstraintSet } from "../../src/engine/functions/slsqp-math.ts";
 import { subproblemStep, type SubproblemInput } from "../../src/engine/functions/slsqp-subproblem-math.ts";
 import { restorationStep } from "../../src/engine/functions/slsqp-restoration-math.ts";
-import { differencedJacobian } from "../../src/engine/functions/vector-difference-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 // How far the engine's objective may sit from scipy's tight run, either way, relative to max(1, |f|): rounding only.
@@ -169,45 +168,6 @@ describe("the rules beside the search", () => {
     assert.equal(chosenMethod(undefined, { lower: [0], upper: [1] }, false), "l-bfgs-b");
     assert.equal(chosenMethod("nelder-mead", undefined, true), VALUE_ERROR);
     assert.equal(chosenMethod("l-bfgs-b", { lower: [0], upper: [1] }, true), VALUE_ERROR);
-  });
-
-  it("differences a vector function to second order, inside the box and toward its room at an edge", () => {
-    const f = (x: number[]): number[] => [(x[0] ?? 0) ** 2, (x[0] ?? 0) * (x[1] ?? 0)];
-    const free: VariableBound[] = [
-      { lower: -Infinity, upper: Infinity },
-      { lower: -Infinity, upper: Infinity },
-    ];
-    const close = (found: Matrix | typeof NUM_ERROR, expected: Matrix): void => {
-      assert.ok(!isSpreadsheetErrorValue(found));
-      found.forEach((row, i) =>
-        row.forEach((entry, k) => assert.ok(Math.abs(entry - (expected[i]?.[k] ?? 0)) <= DIFFERENCE_TOLERANCE * scale(entry), `${i},${k}`)),
-      );
-    };
-    close(differencedJacobian(f, [1, 2], f([1, 2]), free), [
-      [2, 0],
-      [2, 1],
-    ]);
-    const seen: number[][] = [];
-    const watched = (x: number[]): number[] => {
-      seen.push(x);
-      return f(x);
-    };
-    const edge: VariableBound[] = [
-      { lower: 1, upper: Infinity },
-      { lower: 2, upper: 2 },
-    ];
-    close(differencedJacobian(watched, [1, 2], f([1, 2]), edge), [
-      [2, 0],
-      [2, 0],
-    ]);
-    assert.ok(
-      seen.every(([first, second]) => (first ?? 0) >= 1 && second === 2),
-      "never steps out of the box",
-    );
-    assert.equal(
-      differencedJacobian(() => NUM_ERROR, [1], [0], [{ lower: -Infinity, upper: Infinity }]),
-      NUM_ERROR,
-    );
   });
 });
 
