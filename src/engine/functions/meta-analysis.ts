@@ -12,7 +12,7 @@ import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { META_METHODS, metaAnalysis, pairingError, studiesOf } from "./meta-analysis-math";
 import { weightedTable } from "./sheets-statistics";
 import { firstError } from "./sheets-statistics-math";
-import { cellGrid, isLeftOut } from "./table-args";
+import { cellGridOrError, isLeftOut } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const EFFECTS_INDEX = 0;
@@ -35,7 +35,8 @@ const metaAnalysisHandler: FunctionHandler = (args, context) => {
   if (pairing !== null) return pairing;
   const method = wordArg(args, context, METHOD_INDEX, META_METHODS, "dl");
   if (isSpreadsheetErrorValue(method)) return method;
-  const labels = isLeftOut(args, LABELS_INDEX) ? null : cellGrid(args, context, LABELS_INDEX);
+  const labels = isLeftOut(args, LABELS_INDEX) ? null : cellGridOrError(args, context, LABELS_INDEX);
+  if (isSpreadsheetErrorValue(labels)) return labels;
   const studies = studiesOf(effects, variances, labels);
   return isSpreadsheetErrorValue(studies) ? studies : metaAnalysis(studies, method);
 };

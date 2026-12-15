@@ -7,7 +7,7 @@
 import { functionRegistry, numberArgumentAt, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { Weighted } from "./sheets-statistics-math";
-import { pairsAt } from "./sheets-statistics";
+import { pairsAt, throwOnMissingSheet } from "./sheets-statistics";
 import { isLeftOut } from "./table-args";
 import { weightedMedian, weightedPercentile, weightedStdev } from "./weighted-statistics-math";
 
@@ -21,6 +21,7 @@ const DEFAULT_DDOF = 0;
 const withNumber =
   (index: number, rule: (pairs: Weighted[], number: number) => number | SpreadsheetError, fallback?: number): FunctionHandler =>
   (args, context: FunctionContext) => {
+    throwOnMissingSheet(args, context);
     const pairs = pairsAt(args, context, 0);
     if (isSpreadsheetErrorValue(pairs)) return pairs;
     const number = fallback !== undefined && isLeftOut(args, index) ? fallback : numberArgumentAt(context, args, index);
