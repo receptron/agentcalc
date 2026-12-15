@@ -19,6 +19,12 @@ export function parameterOf(written: string): Parameter | null {
 
 export const isValidParameter = (written: string): boolean => parameterOf(written) !== null;
 
+/** The most parameters a LAMBDA takes, as Excel documents; one written with more is #VALUE!. */
+export const LAMBDA_MOST_PARAMETERS = 253;
+
+/** Whether a LAMBDA written with `count` parameters has more than a LAMBDA takes. */
+export const exceedsLambdaParameters = (count: number): boolean => count > LAMBDA_MOST_PARAMETERS;
+
 /** The parameter as a LAMBDA writes it. */
 export const writtenParameter = ({ name, optional }: Parameter): string => (optional ? `[${name}]` : name);
 

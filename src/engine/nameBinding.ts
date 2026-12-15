@@ -12,7 +12,7 @@ import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
 import { characterBefore, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
-import { acceptsArgumentCount, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
+import { acceptsArgumentCount, exceedsLambdaParameters, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
 
 const IDENTIFIER = new RegExp(`^${NAME_SOURCE}`, "u");
 const IDENTIFIER_BEFORE = new RegExp(`[${NAME_CHARACTERS}$!'"]`, "u");
@@ -37,8 +37,10 @@ export type Binding = ({ name: string; text: string; keepsCalls?: boolean } | { 
 /** Index just past the quoted text opening at `start` (either quote), honouring `\` escapes. */
 function endOfQuoted(text: string, start: number): number {
   const quote = text[start];
-  const close = Array.from(text.slice(start + 1)).findIndex((char, offset) => char === quote && !isEscapedAt(text, start + 1 + offset));
-  return close === -1 ? text.length : start + close + 2;
+  // By UTF-16 unit, as the callers index: a quote is never half of a surrogate pair.
+  const state = { index: start + 1 };
+  while (state.index < text.length && !(text[state.index] === quote && !isEscapedAt(text, state.index))) state.index += 1;
+  return Math.min(state.index + 1, text.length);
 }
 
 /** The first index from `from`, outside quoted text, at which `found` holds; -1 when there is none. */
@@ -125,8 +127,10 @@ const givenArguments = (lambda: Lambda, argumentTexts: string[]): string[] =>
   lambda.params.length === 0 && argumentTexts.length === 1 && argumentTexts[0] === "" ? [] : argumentTexts;
 
 // A LAMBDA called with more arguments than it has parameters, or fewer with a required one left out, is
-// #VALUE! where the call is written, so IFERROR around it still answers, as in Excel.
-const WRONG_ARGUMENT_COUNT = "#VALUE!";
+// #VALUE! where the call is written, so IFERROR around it still answers, as in Excel. So is a LAMBDA written with more
+// parameters than a LAMBDA takes, called or not, whatever its parameters are named, as Excel documents. Bracketed, so
+// a call that follows (`F(1, 2)(3)`) calls the error and answers #VALUE! rather than breaking the formula.
+const REFUSED_CALL = "(#VALUE!)";
 // A LAMBDA called with a parameter that is not a valid name is #NAME? where the call is written. Left uncalled it
 // is #CALC!, as Excel records for `=LAMBDA(B1,x)`, so the call cannot fall through to the LAMBDA's own answer.
 const INVALID_PARAMETER = "#NAME?";
@@ -136,8 +140,10 @@ const INVALID_PARAMETER = "#NAME?";
 const bracketedOnce = (argument: string): string => `(${stripOuterParens(argument)})`;
 
 /** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, a parameter left
- *  out by the omitted call, or null when the LAMBDA does not take that many arguments. */
+ *  out by the omitted call, or null when the LAMBDA does not take that many arguments or has too many parameters
+ *  (a defined name's LAMBDA, written in by its call before the formula is read). */
 function inlinedCall(lambda: Lambda, writtenArguments: string[]): string | null {
+  if (exceedsLambdaParameters(lambda.params.length)) return null;
   const argumentTexts = givenArguments(lambda, writtenArguments);
   if (!acceptsArgumentCount(lambda.params, argumentTexts.length)) return null;
   const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT) }));
@@ -175,7 +181,7 @@ function rewrittenCall(text: string, start: number, name: string, binding: Bindi
       binding.lambda,
       args.map((arg) => substituteName(arg, binding)),
     );
-    return { replacement: inlined ?? WRONG_ARGUMENT_COUNT, end };
+    return { replacement: inlined ?? REFUSED_CALL, end };
   }
   if ("text" in binding && sameName(name, binding.name) && binding.keepsCalls !== true && !holdsCallableName(binding.text)) {
     return {
@@ -301,7 +307,86 @@ export function unbracketCalledLambdas(text: string): string {
 /** `text` with every `LAMBDA(…)(…)` call replaced by the LAMBDA's body over the arguments, or by
  *  #VALUE! when it does not take those arguments. A LAMBDA not called is left as written; brackets
  *  around a LAMBDA, and a LAMBDA a call answers, do not keep it from being called. */
-export const inlineLambdaCalls = (text: string): string => inlinedFrom(unbracketCalledLambdas(text), 0);
+export const inlineLambdaCalls = (text: string): string => inlinedFrom(overLimitLambdasRefused(unbracketCalledLambdas(text)), 0);
+
+/** `text` with each LAMBDA written with more parameters than a LAMBDA takes, and the call written right after it,
+ *  written as #VALUE! before anything reads it as a LAMBDA, a function value or a call. */
+function overLimitLambdasRefused(text: string): string {
+  const pieces: string[] = [];
+  const state = { from: 0 };
+  overLimitLambdas(text)
+    .toSorted((left, right) => left.start - right.start)
+    .forEach(({ start, end }) => {
+      if (start < state.from) return;
+      pieces.push(text.slice(state.from, start), REFUSED_CALL);
+      state.from = text[end] === "(" ? endOfBracket(text, end) : end;
+    });
+  pieces.push(text.slice(state.from));
+  return pieces.join("");
+}
+
+/** Where a LAMBDA is written in a formula: its first character and the index past its closing bracket. */
+interface LambdaSpan {
+  start: number;
+  end: number;
+}
+
+/** A bracket open while `text` is read: the LAMBDA it belongs to (its start, or -1), how many commas it holds at its
+ *  own level, and whether anything is written after the last of them. */
+interface OpenBracket {
+  lambdaStart: number;
+  commas: number;
+  lastArgumentWritten: boolean;
+}
+
+/** Where each LAMBDA written with more parameters than a LAMBDA takes starts and ends, read in one pass, quotes skipped:
+ *  a formula can nest or line up thousands of LAMBDAs. */
+function overLimitLambdas(text: string): LambdaSpan[] {
+  const found: LambdaSpan[] = [];
+  const brackets: OpenBracket[] = [];
+  const state = { index: 0 };
+  while (state.index < text.length) state.index = pastCharacter(text, state.index, brackets, found);
+  return found;
+}
+
+const LAMBDA_OPENING = /LAMBDA\s*\(/iy;
+
+/** The index of the bracket of a `LAMBDA(` written at `index`, or -1. */
+function lambdaBracketAt(text: string, index: number): number {
+  if (IDENTIFIER_BEFORE.test(characterBefore(text, index))) return -1;
+  LAMBDA_OPENING.lastIndex = index;
+  return LAMBDA_OPENING.test(text) ? LAMBDA_OPENING.lastIndex - 1 : -1;
+}
+
+/** Closes the innermost bracket at `index`, noting it in `found` when it closes a LAMBDA with too many parameters. */
+function closeBracket(index: number, brackets: OpenBracket[], found: LambdaSpan[]): void {
+  const closed = brackets.pop();
+  if (closed === undefined || closed.lambdaStart === -1 || !closed.lastArgumentWritten) return;
+  if (exceedsLambdaParameters(closed.commas)) found.push({ start: closed.lambdaStart, end: index + 1 });
+}
+
+/** Counts the character at `index` toward the innermost bracket's arguments. */
+function countIn(innermost: OpenBracket | undefined, char: string): void {
+  if (innermost === undefined) return;
+  if (char === ",") Object.assign(innermost, { commas: innermost.commas + 1, lastArgumentWritten: false });
+  else if (char.trim() !== "") innermost.lastArgumentWritten = true;
+}
+
+/** Reads the character at `index` into `brackets`, noting in `found` a LAMBDA it closes that has too many parameters;
+ *  the index after it, past a quoted text or a `LAMBDA(` it starts. */
+function pastCharacter(text: string, index: number, brackets: OpenBracket[], found: LambdaSpan[]): number {
+  const char = text[index] ?? "";
+  if (char === ")" || char === "}") {
+    closeBracket(index, brackets, found);
+    return index + 1;
+  }
+  countIn(brackets.at(-1), char);
+  if (char === '"' || char === "'") return endOfQuoted(text, index);
+  const lambdaBracket = char === "L" || char === "l" ? lambdaBracketAt(text, index) : -1;
+  if (lambdaBracket === -1 && char !== "(" && char !== "{") return index + 1;
+  brackets.push({ lambdaStart: lambdaBracket === -1 ? -1 : index, commas: 0, lastArgumentWritten: false });
+  return (lambdaBracket === -1 ? index : lambdaBracket) + 1;
+}
 
 function inlinedFrom(text: string, from: number): string {
   const start = nextLambda(text, from);
@@ -312,6 +397,17 @@ function inlinedFrom(text: string, from: number): string {
   const lambda = parseLambda(written);
   if (text[close] !== "(" || writtenLambda(written) === null) return inlinedFrom(text, open + 1);
   const end = endOfBracket(text, close);
-  const inlined = lambda ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1))) ?? WRONG_ARGUMENT_COUNT) : INVALID_PARAMETER;
-  return inlinedFrom(text.slice(0, start) + inlined + text.slice(end), start);
+  const inlined = lambda ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1))) ?? REFUSED_CALL) : INVALID_PARAMETER;
+  const calledAfter = text[end] === "(" ? endOfBracket(text, end) : end;
+  return inlinedFrom(text.slice(0, start) + splicedCall(inlined, text.slice(end, calledAfter)) + text.slice(calledAfter), start);
 }
+
+/** An inlined call and the call written right after it. The arguments written in can make a LAMBDA the formula did not
+ *  hold (`LAMBDA(fn, fn(…))(LAMBDA)`): refused here. A call that answers the refusal takes the next call with it, as a
+ *  called #VALUE! answers #VALUE!, so that call's arguments are never read. */
+function splicedCall(inlined: string, calledAfter: string): string {
+  if (calledAfter !== "" && answersRefusal(overLimitLambdasRefused(inlined))) return REFUSED_CALL;
+  return overLimitLambdasRefused(inlined + calledAfter);
+}
+
+const answersRefusal = (text: string): boolean => stripOuterParens(text) === stripOuterParens(REFUSED_CALL);
