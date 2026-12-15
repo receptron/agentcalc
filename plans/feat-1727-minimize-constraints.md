@@ -29,6 +29,9 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
 - The stopping rule (decided on #1727, option (1), after contract round 2 broke the measured-curvature check with a
   kink, a steep coordinate and a budget the Hessian could not fit): match scipy's stopping and the contract with it.
   Only Kraft's tests stop the search, plus one descent check before answering. The differenced Hessian is gone.
+- The gradient and the line search (decided on #1727 after contract round e3): difference f exactly as scipy's
+  SLSQP does, and search as Kraft's slsqp.c does. Each earlier fix put a re-difference on one stopping path and the
+  next round found another; with scipy's gradient and Kraft's search, the paths are scipy's own.
 
 ## How
 
@@ -44,10 +47,12 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     point where f is finite. When no such step lowers the miss, the answer is `#N/A`.
   - Multipliers come from the subproblem's KKT conditions at d, by bounded least squares (`boundedLeastSquares`) over
     the active rows and box sides, non-negative for inequalities.
-  - The step is accepted by a backtracking line search on the L1 exact penalty f + Σ μᵢ·violationᵢ, and only on a
-    strict decrease. Each trial shrinks the share as Kraft's does, to the minimum of the quadratic through the slope
-    and the change, kept between a tenth and half of the share. Each μᵢ follows Powell's rule applied to twice |λᵢ|,
-    so a point just outside a row is still drawn onto it.
+  - The line search is Kraft's (scipy 1.18.1's slsqp.c) on the L1 exact penalty f + Σ μᵢ·violationᵢ: a trial is
+    taken where the penalty falls by a tenth of its first-order change; each next share is the minimum of the
+    quadratic through that change, and no less than a tenth of the share; the eleventh trial is taken whatever it
+    does, B updated there. A step that is no descent direction resets B. The descent check takes only a trial that
+    lowers the penalty. Each μᵢ follows Powell's rule applied to twice |λᵢ|, so a point just outside a row is still
+    drawn onto it.
   - B is the BFGS approximation of the Lagrangian's Hessian, with Powell's damping so it stays positive definite,
     updated on every accepted step. A subproblem that fails with the learned B (damping can leave a curvature QUADPROG
     reads as flat) is solved once more with B the identity before the search gives up.
@@ -56,12 +61,9 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     feasible point, a descent check runs once: the line search along the projected gradient (the subproblem's step
     with B the identity). If it lowers the penalty, the search goes on from that point, with B's own step next; if
     not, the point is the answer. This catches a learned B that stops short (a kink in f), which scipy does not.
-  - When no point along the step lowers the penalty at a feasible point where Kraft's tests do not hold by its own
-    gradient, that gradient is first differenced once more with scipy's step, √ε of max(1, |x_k|): the usual
-    cube-root step's truncation error can turn a slope around where f's higher derivatives are large. Then the point
-    is stationary where Kraft's tests hold at it, or at the tenth trial of the search (the point Kraft's search takes
-    when it gives up), and the descent check decides. Otherwise B starts afresh once, and a feasible point that
-    stalls again is unconverged (`#NUM!`). At an infeasible point, B starts afresh once, then restoration is tried.
+  - Where the step is no descent direction at a feasible point, the point is stationary where Kraft's tests hold,
+    and the descent check decides. Otherwise B starts afresh once, and a feasible point where the identity's step is
+    still none is unconverged (`#NUM!`). At an infeasible point, B starts afresh once, then restoration is tried.
   - Each subproblem is solved in coordinates scaled by powers of two (`slsqp-scaling-math.ts`, pure) that bring B's
     diagonal into [1, 4). QUADPROG reads curvature below 1E-10 of Q's scale as flat, so a B learned on one steep
     coordinate would read as unbounded and reset on every step; Kraft's LDLᵀ solve has no such test. A power of two
@@ -73,13 +75,13 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     coefficients are large enough that one unit in x's last place moves it past the tolerance: restoration's
     correction then rounds away (a stated limit; scaling the tolerance by the row's coefficients would instead accept
     the cancelled miss that exact summation now rejects). Divide such a row by its largest coefficient.
-  - f's gradient is central differences, one-sided to second order at a bound (`vector-difference-math.ts`, the
-    vector form of the quasi-Newton search's rule). Each sample is clamped into the box, and the formula uses the
-    offsets made. Where one side is outside f's domain (or, at a bound, the farther sample), the difference is first
-    order from the near sample already taken (no further sample, so the budget and the domain both hold). The one-sided weights act on
-    differences from f(x), so a constant f has no slope. f must be finite one difference step around the points
-    visited, inside the box; a domain ending closer than that to the feasible points can answer `#NUM!` (a stated
-    limit: give the domain as bounds).
+  - f's gradient is forward differences exactly as scipy's SLSQP takes them (`forward-difference-math.ts`, pure):
+    approx_derivative's "2-point" with the absolute step √ε, or √ε·max(1, |x_k|) toward x_k's sign where √ε rounds
+    away, fitted to the box by `_adjust_scheme_to_bounds` ("1-sided": turned back where only the other side has room,
+    else the whole room on the larger side), divided by the step that really lands. Where f is not finite ahead, the
+    same step is taken back (scipy would stop); f must be finite one step on one side of the points visited, inside
+    the box (a stated limit: give the domain as bounds). f's rounding over the step reads as a slope of about √ε·|f|;
+    where that swamps f's slope, x is found only to where the noise leaves it, as in scipy (a stated limit).
   - Restoration answers `#N/A` only when no step lowers the rows' miss; `#NUM!` when it falls only where f is not
     finite, since the rows may be met elsewhere.
   - The budget is checked before every trial point, with room kept for the gradient there, so the search never runs
@@ -102,16 +104,20 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
 - The contract (decided on #1727, option (1)): where scipy 1.18.1's SLSQP reaches a feasible KKT point, MINIMIZE
   lands within 1E-4 of it; elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. A wrong point that
   scipy also stops at is a documented limit, listed in docs/functions.md: an f within 1E-6 of its minimum's (Kraft's
-  tests are absolute), an f whose rounding cannot place x, a nonsmooth f whose differences vanish at a kink, and a
-  step below x's own rounding.
+  tests are absolute), an f whose rounding cannot place x, a nonsmooth f whose differences vanish at a kink, a step
+  below x's own rounding, and an improvement in f below f's own rounding.
   `tests/tools/generate_minimize_contract_reference.py` (`uv run ... [--seed N]`, prints its seed) draws strictly
   convex quadratics scaled and ill-conditioned across decades (objective, curvature, rows, a large term along a row's
   normal, starts at the minimum), takes the exact minimum from the KKT system, and records whether scipy reached it
   and where it stopped in `tests/engine/fixtures/minimize-contract-reference.json`. Where scipy does not reach it,
   the test accepts the minimum, scipy's stop (where scipy reports success), a point whose f is within 1E-6 of the
-  minimum's, or `#NUM!`. A case is drawn again when a shift past the tolerance changes f by less than its rounding.
-  Since the scipy-step re-difference runs before the tenth-trial test, a few such cases (scipy succeeding at a point
-  that is not KKT, |x| near 1E10) answer `#NUM!` instead of the minimum; accepted on #1727 as within the contract.
+  minimum's, or `#NUM!`. A case is drawn again when a shift past the tolerance changes f by less than its rounding,
+  or when f's rounding over scipy's step, as a slope, would shift x past the tolerance (decided on #1727: there the
+  noise decides where any SLSQP stops).
+- `tests/tools/generate_forward_difference_reference.py` writes `tests/engine/fixtures/forward-difference-reference.json`:
+  scipy's approx_derivative gradients at points across decades and either sign, with bounds on none, one or both
+  sides, at or beside the point and narrower than the step. `tests/engine/test_forwardDifference.ts` matches them to
+  the bit, and tests the step, the box, f's domain and #NUM! by hand.
 - `tests/engine/test_minimizeConstraints.ts`:
   - the contract fixture, and a seeded property on the same contract against QUADPROG, over random programs with
     their objective, rows and variables scaled across decades;
