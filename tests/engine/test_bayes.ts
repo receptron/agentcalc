@@ -8,7 +8,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 import { EXACT_TERMS, expectedLossOfB, liftInterval, probabilityBBetter, quadratureBBeatsA } from "../../src/engine/functions/ab-test-math.ts";
-import { meanOf, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
+import { cdfAt, meanOf, overBeta, upperTailAt, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
 import { betaPosterior, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
@@ -22,6 +22,7 @@ interface ReferenceCase {
   formula: string;
   expected: number[];
   data?: number[][];
+  tolerance?: number;
 }
 
 const isNumberRows = (value: unknown): value is number[][] =>
@@ -31,8 +32,9 @@ const isNumbers = (value: unknown): value is number[] => Array.isArray(value) &&
 
 const isReferenceCase = (value: unknown): value is ReferenceCase => {
   if (!isObject(value)) return false;
-  const [formula, expected, data] = ["formula", "expected", "data"].map((key) => Reflect.get(value, key));
-  return typeof formula === "string" && isNumbers(expected) && (data === undefined || isNumberRows(data));
+  const [formula, expected, data, tolerance] = ["formula", "expected", "data", "tolerance"].map((key) => Reflect.get(value, key));
+  const known = typeof formula === "string" && isNumbers(expected) && (data === undefined || isNumberRows(data));
+  return known && (tolerance === undefined || typeof tolerance === "number");
 };
 
 const answers = (formula: string, data: StoredCellValue[][] = [[0]]): unknown[] => spilledBeside(formula, data).flat();
@@ -40,10 +42,10 @@ const close = (found: unknown, expected: number, tolerance: number): boolean =>
   typeof found === "number" && Math.abs(found - expected) <= tolerance * Math.max(Math.abs(expected), Number.MIN_VALUE);
 
 describe("BAYES functions against scipy", () => {
-  referenceCases("bayes-reference.json", isReferenceCase).forEach(({ formula, expected, data }) => {
+  referenceCases("bayes-reference.json", isReferenceCase).forEach(({ formula, expected, data, tolerance: given }) => {
     it(formula, () => {
       const found = answers(formula, data);
-      const tolerance = formula.startsWith("=BAYES.ABTEST") ? QUADRATURE_AGREEMENT : RELATIVE_AGREEMENT;
+      const tolerance = given ?? (formula.startsWith("=BAYES.ABTEST") ? QUADRATURE_AGREEMENT : RELATIVE_AGREEMENT);
       assert.equal(found.length, expected.length);
       expected.forEach((value, index) => assert.ok(close(found[index], value, tolerance), `${index}: ${String(found[index])} vs ${value}`));
     });
@@ -127,10 +129,50 @@ const closedForms = (rateA: number, rateB: number, level: number): number[] => [
   logRatioQuantile(rateA, rateB, (1 + level) / 2),
 ];
 
+/** Units in the last place a quadrature answer in [½, 1) may sit from an exact one; one unit there is ε / 2. */
+const BETA_ONE_ULPS = 4;
+
 describe("BAYES.ABTEST's quadrature probability", () => {
-  it("stays a probability where its integrand is just below 1 and the sum rounds past it", () => {
-    const [probability] = answers("=BAYES.ABTEST(0,2,2,2,1.5,2.220446049250313E-15)");
+  it("stays a probability where its upper-tail factor is just below 1 and the sum rounds past it", () => {
+    const [probability] = answers("=BAYES.ABTEST(0,9,2,2,1.5,2.220446049250313E-15)");
     assert.ok(typeof probability === "number" && probability <= 1, `${String(probability)}`);
+  });
+
+  it("keeps the upper integral for two Beta(α, 1) arms, where its answer is m / (a + m)", () => {
+    const [rateA, rateB] = [1000.5, 1000.5 + 9004500000];
+    const [probability] = answers(`=BAYES.ABTEST(0,0,9004500000,9004500000,${rateA},1)`);
+    const exact = closedForms(rateA, rateB, LIFT_LEVEL)[0] ?? Number.NaN;
+    assert.ok(Math.abs(Number(probability) - exact) <= (BETA_ONE_ULPS * Number.EPSILON) / 2, `${String(probability)} vs ${exact}`);
+  });
+});
+
+const TINY = 2 ** -21;
+const upperIntegral = (a: BetaShape, b: BetaShape): number => overBeta(a, b, (point) => upperTailAt(point, b));
+const complementIntegral = (a: BetaShape, b: BetaShape): number => 1 - overBeta(a, b, (point) => cdfAt(point, b));
+
+/** Shapes each just outside one condition of the complement's permit, where the two integrals differ. */
+const OUTSIDE_PERMIT: readonly (readonly [string, BetaShape, BetaShape])[] = [
+  ["A's β not below 3", { alpha: 1e9, beta: 3 + TINY }, { alpha: 1e9, beta: TINY }],
+  ["B's β not tiny", { alpha: 5.5, beta: 1 + 2 ** -13 }, { alpha: 6.5, beta: 2 ** -13 }],
+  ["the upper integral not past 0.99", { alpha: 1.5, beta: TINY }, { alpha: 1.5, beta: TINY }],
+  ["B's α below 1", { alpha: 1 + 164 * 2 ** -50, beta: 1 + 2 ** -50 }, { alpha: 164 * 2 ** -50, beta: 2 ** -50 }],
+];
+
+describe("BAYES.ABTEST's choice between the upper integral and its complement", () => {
+  OUTSIDE_PERMIT.forEach(([condition, a, b]) => {
+    it(`keeps the upper integral where ${condition}`, () => {
+      assert.notEqual(upperIntegral(a, b), complementIntegral(a, b));
+      assert.equal(quadratureBBeatsA(a, b), upperIntegral(a, b));
+    });
+  });
+
+  it("takes the complement inside the permit, as in the issue's =BAYES.ABTEST(0,1,1,1,1.5,1E-14)", () => {
+    const [a, b] = [
+      { alpha: 1.5, beta: 1 + 1e-14 },
+      { alpha: 2.5, beta: 1e-14 },
+    ];
+    assert.notEqual(upperIntegral(a, b), complementIntegral(a, b));
+    assert.equal(quadratureBBeatsA(a, b), complementIntegral(a, b));
   });
 });
 

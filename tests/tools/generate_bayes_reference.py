@@ -15,10 +15,17 @@ Writes tests/engine/fixtures/bayes-reference.json, which tests/engine/test_bayes
   double resolves, or just above 1, whose density has a cusp there: the same three answers by
   mpmath's tanh-sinh quadrature at high precision (lift intervals again checked against a Monte
   Carlo draw).
+- A/B where P(B > A) is within a few digits of 1: the same mpmath quadrature over the complement, held
+  to four units in the last place.
+- A/B with B's β = 1, whose CDF is x^m, so P(B > A) = 1 − E[A^m], a finite product: exact, by fractions.
+- A/B with B = Beta(a + 1, b) beside A = Beta(a, b): P(B > A) = 1/2 + B(2a, 2b) / (a·B(a, b)²), by mpmath.
+- A/B with A = Beta(a, b), B = Beta(a + n, b) near 1: a series in the CDF of 1 − A, averaged over 1 − B.
+- A/B with A = Beta(a, 1), whose CDF is x^a: P(B > A) = E[B^a] = B(1 + 2a, n) / B(1 + a, n) for B = Beta(a + 1, n).
 Regenerate with:  uv run tests/tools/generate_bayes_reference.py
 """
 
 import json
+from fractions import Fraction
 import math
 from pathlib import Path
 
@@ -207,6 +214,61 @@ def mp_ab_cases(sa, ta, sb, tb, prior, with_lift):
     return cases
 
 
+def mp_near_one_case(sa, ta, sb, tb, prior):
+    """P(pB > pA) within a few digits of 1, held to four units in the last place."""
+    mp.mp.dps = MP_DIGITS
+    a, b = mp_arms(sa, ta, sb, tb, prior)
+    prob = 1 - over_logit(a, lambda x, c: mp_cdf(x, c, b))
+    call = "=BAYES.ABTEST(%s)" % ", ".join(repr(v) for v in (sa, ta, sb, tb, *prior))
+    value = float(prob)
+    return {"formula": call, "expected": [value], "tolerance": NEAR_ONE_ULPS * math.ulp(value) / value}
+
+
+def closed_form_case(n, k, m):
+    """A = Beta(n, k), B = Beta(m, 1) from the prior (n, 1) and k − 1 failures of A, none of B: B's CDF is x^m, so
+    P(pB > pA) = 1 − E[A^m] = 1 − Π_{i<k} (n + i) / (n + m + i), exactly. Large shapes, integrated over x."""
+    complement = Fraction(1)
+    for i in range(k):
+        complement *= Fraction(n + i, n + m + i)
+    call = "=BAYES.ABTEST(0, %d, 0, 0, %d, 1)" % (k - 1, n)
+    assert n == m, "the prior's a is both arms' α"
+    return {"formula": call, "expected": [float(1 - complement)]}
+
+
+def shifted_case(a, b):
+    """A = Beta(a, b) from the prior alone, B = Beta(a + 1, b) after one success in one trial. Integrating the incomplete
+    beta's recurrence gives P(pB > pA) = 1/2 + B(2a, 2b) / (a·B(a, b)²). A tiny a beside a huge b."""
+    mp.mp.dps = MP_DIGITS
+    a, b = mp.mpf(a), mp.mpf(b)
+    log_ratio = mp.loggamma(2 * a) + mp.loggamma(2 * b) - mp.loggamma(2 * a + 2 * b) - mp.log(a) - 2 * (mp.loggamma(a) + mp.loggamma(b) - mp.loggamma(a + b))
+    value = float(mp.mpf(1) / 2 + mp.exp(log_ratio))
+    return {"formula": "=BAYES.ABTEST(0, 0, 1, 1, %s, %s)" % (repr(float(a)), repr(float(b))), "expected": [value]}
+
+
+def moment_case(a, n):
+    """A = Beta(a, 1) from the prior alone, B = Beta(a + 1, n) after one success in n trials. A's CDF is x^a, so
+    P(pB > pA) = E[B^a] = B(1 + 2a, n) / B(1 + a, n). A tiny a beside a huge n."""
+    mp.mp.dps = MP_DIGITS
+    a, n = mp.mpf(a), mp.mpf(n)
+    value = float(mp.exp(mp.loggamma(1 + 2 * a) - mp.loggamma(1 + 2 * a + n) - mp.loggamma(1 + a) + mp.loggamma(1 + a + n)))
+    return {"formula": "=BAYES.ABTEST(0, 0, 1, %s, %s, 1)" % (repr(float(n)), repr(float(a))), "expected": [value]}
+
+
+def series_case(a, b, n):
+    """A = Beta(a, b) from the prior alone, B = Beta(a + n, b) after n successes in n trials, near 1 with B's beta not
+    tiny. Expanding (1 - t)^(a - 1) in the CDF of 1 - A and averaging over 1 - B gives
+    P(pB > pA) = 1 - sum_j (1 - a)_j B(2b + j, c) / ((b + j) j! B(a, b) B(b, c)), c = n + a; the terms fall fast here."""
+    mp.mp.dps = MP_DIGITS
+    a, b, c = mp.mpf(a), mp.mpf(b), mp.mpf(n) + mp.mpf(a)
+    tail = mp.fsum(
+        mp.rf(1 - a, j) * mp.beta(2 * b + j, c) / ((b + j) * mp.factorial(j) * mp.beta(a, b) * mp.beta(b, c))
+        for j in range(SERIES_TERMS)
+    )
+    value = float(1 - tail)
+    formula = "=BAYES.ABTEST(0, 0, %s, %s, %s, %s)" % (n, n, repr(float(a)), repr(float(b)))
+    return {"formula": formula, "expected": [value], "tolerance": NEAR_ONE_ULPS * math.ulp(value) / value}
+
+
 BINOMIALS = [(12, 40), (0, 10), (10, 10), (3, 7, (2, 8), 0.9), (480, 1000, (0.5, 0.5)), (7, 9, (1, 1), 0.5), (25000, 100000, (3.5, 1.25), 0.99)]
 POISSONS = [(37, 12), (0, 3), (4, 0.5, (2, 1), 0.9), (12000, 300, (0.5, 0.1)), (1, 2, (1, 1), 0.99)]
 NORMAL_RNG = np.random.default_rng(91)
@@ -236,6 +298,22 @@ SINGULAR_ABTESTS = [
     (4, 5, 794, 800, (0.2, 0.2), True),
 ]
 
+# In these cases a tiny β for B (beside A's larger α) puts P(pB > pA) within a few digits of 1; there the answer is held to four units in the last place.
+NEAR_ONE_ULPS = 4
+# Both arms' α is the prior's a, here 1E9: A's density is a sharp peak, integrated over x.
+CLOSED_FORM_ABTESTS = [(10**9, 3, 10**9)]
+SHIFTED_ABTESTS = [(2**-10, 1e15)]
+MOMENT_ABTESTS = [(2**-16, 1e15)]
+
+NEAR_ONE_ABTESTS = [
+    (0, 2, 2, 2, (100.5, 1e-9)),
+    (0, 1, 1, 1, (1.5, 1e-14)),
+]
+# Near 1 with B's beta small but outside the complement's permit: the upper integral must keep its digits.
+KEPT_UPPER_ABTESTS = [(0, 1, 1, 1, (5.5, 2**-13)), (1, 2, 0, 0, (164 * 2**-50, 2**-50))]
+SERIES_ABTESTS = [(0.5, 0.75, 100000000)]
+SERIES_TERMS = 40
+
 
 def main():
     cases = [binomial_case(*c) for c in BINOMIALS]
@@ -243,6 +321,12 @@ def main():
     cases += [normal_case(*c) for c in NORMALS]
     cases += [case for c in ABTESTS for case in ab_cases(*c)]
     cases += [case for c in SINGULAR_ABTESTS for case in mp_ab_cases(*c)]
+    cases += [mp_near_one_case(*c) for c in NEAR_ONE_ABTESTS]
+    cases += [closed_form_case(*c) for c in CLOSED_FORM_ABTESTS]
+    cases += [shifted_case(*c) for c in SHIFTED_ABTESTS]
+    cases += [moment_case(*c) for c in MOMENT_ABTESTS]
+    cases += [mp_near_one_case(*c) for c in KEPT_UPPER_ABTESTS]
+    cases += [series_case(*c) for c in SERIES_ABTESTS]
     OUT.write_text(json.dumps({"scipy": "1.18.1", "mpmath": "1.3.0", "cases": cases}, indent=2) + "\n")
     print(f"wrote {len(cases)} cases to {OUT}")
 

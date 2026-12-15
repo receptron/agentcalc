@@ -6,7 +6,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
-import { cdfAt, meanOf, overBeta, scaledPoint, upperTailAt, type BetaShape } from "./beta-quadrature-math";
+import { cdfAt, hasSmallBeta, meanOf, overBeta, scaledPoint, upperTailAt, type BetaShape } from "./beta-quadrature-math";
 import { brentRoot } from "./brent-math";
 import { logBeta } from "./special-functions";
 import { allRead, type Read } from "./table-args";
@@ -18,6 +18,10 @@ export const EXACT_TERMS = 10000;
 const FIRST_HALF_WIDTH = 1;
 const BRACKET_DOUBLINGS = 11;
 const ROOT_TOLERANCE = 1e-13;
+/** An empirical filter on B's β for the complement (see quadratureBBeatsA); the issue's cases sit far below it. */
+const TINY_BETA = 2 ** -20;
+/** Above this the upper integral is near enough to 1 for the complement to be tried (see quadratureBBeatsA). */
+const NEAR_ONE = 0.99;
 
 /** P(pB > pA) by the finite sum over B's whole α (Evan Miller's formula). */
 function exactBBeatsA(a: BetaShape, b: BetaShape): number {
@@ -32,15 +36,16 @@ function exactBBeatsA(a: BetaShape, b: BetaShape): number {
 
 const summable = (shape: BetaShape): boolean => Number.isInteger(shape.alpha) && shape.alpha <= EXACT_TERMS;
 
-/** P(pB > pA) by the quadrature ∫ f_A(x) P(pB > x) dx, whatever the shapes; its rounding is kept inside [0, 1] as the exact sum's is. */
-export const quadratureBBeatsA = (a: BetaShape, b: BetaShape): number =>
-  Math.min(
-    1,
-    Math.max(
-      0,
-      overBeta(a, b, (point) => upperTailAt(point, b)),
-    ),
-  );
+/** P(pB > pA) by the quadrature ∫ f_A(x) P(pB > x) dx, whatever the shapes; its rounding is kept inside [0, 1] as the exact sum's is.
+ *  A permit, measured rather than proved: where A's β is below 3, B's β below TINY_BETA and B's α at least 1, and that integral is past
+ *  NEAR_ONE, the answer is 1 − ∫ f_A(x) P(pB ≤ x) dx instead, which on generated shapes there was never further from
+ *  the reference. Everywhere else the upper integral stands, because the complement measured worse in places outside
+ *  it: over x, where only A's α is small, where B's β is huge or merely small or B's α is below 1, and between one half and NEAR_ONE. */
+export function quadratureBBeatsA(a: BetaShape, b: BetaShape): number {
+  const upper = overBeta(a, b, (point) => upperTailAt(point, b));
+  const probability = hasSmallBeta(a) && b.beta < TINY_BETA && b.alpha >= 1 && upper > NEAR_ONE ? 1 - overBeta(a, b, (point) => cdfAt(point, b)) : upper;
+  return Math.min(1, Math.max(0, probability));
+}
 
 /** P(pB > pA): the exact sum when either α is whole and within EXACT_TERMS, else the quadrature. */
 export function probabilityBBetter(a: BetaShape, b: BetaShape): number {
