@@ -111,6 +111,11 @@ def scale_cases():
         cases.extend(scale_case(data, method, scale_range) for method, scale_range in methods)
     middle_huge = [[1.0], [1.5e308], [1.6e308]]
     cases.append(scale_case(middle_huge, "robust", None))
+    # Constant columns past ordinary sizes: a magnitude below the ten-epsilon cut, one the 1e-7 bounds cannot
+    # move, and a huge middle on each side of nanmedian's 600-row switch (the masked median doubles it).
+    cases.append(scale_case([[1e-16]] * 3, "maxabs", None))
+    cases.append(scale_case([[1e10]] * 3, "quantile_normal", None))
+    cases.extend(scale_case([[1e308]] * height, "robust", None) for height in (599, 601))
     return cases
 
 

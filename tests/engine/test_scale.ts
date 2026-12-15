@@ -63,7 +63,7 @@ function expectCell(actual: CellValue, expected: number | null, method: ScaleMet
   if (expected === null) return assert.equal(actual, "#NUM!", label);
   assert.equal(typeof actual, "number", label);
   if (method !== "quantile_normal") return assert.equal(actual, expected, label);
-  assert.ok(Math.abs(Number(actual) - expected) <= NORMAL_TOLERANCE * Math.max(1, Math.abs(expected)), `${label}: ${actual} vs ${expected}`);
+  assert.ok(Math.abs(Number(actual) - expected) <= NORMAL_TOLERANCE, `${label}: ${actual} vs ${expected}`);
 }
 
 function expectRows(actual: readonly (readonly CellValue[])[], scaleCase: ScaleCase, label: string): void {
@@ -123,12 +123,22 @@ describe("SCALE's argument errors", () => {
     assert.equal(firstCell("=SCALE(S!A1:B3, 1/0)", data), "#DIV/0!");
   });
 
-  it("reads a method in any case, and a blank method as minmax", () => {
-    assert.deepEqual(sheetAnswer('=SCALE(S!A1:B3, "MinMax")', data, 3, 2), sheetAnswer("=SCALE(S!A1:B3, )", data, 3, 2));
+  it("reads a method in any case, and refuses a blank one", () => {
+    assert.deepEqual(sheetAnswer('=SCALE(S!A1:B3, "MinMax")', data, 3, 2), sheetAnswer('=SCALE(S!A1:B3, "minmax")', data, 3, 2));
+    assert.equal(firstCell("=SCALE(S!A1:B3, )", data), "#VALUE!");
   });
 
-  it("takes a range of exactly two numbers", () => {
-    ["{0,1,2}", "{1}", '{"a",1}'].forEach((range) => assert.equal(firstCell(`=SCALE(S!A1:B3, "minmax", ${range})`, data), "#VALUE!", range));
+  it("takes a range of exactly two numbers, a logical or text refused", () => {
+    ["{0,1,2}", "{1}", '{"a",1}', "{FALSE,TRUE}", '{"0",1}', "0"].forEach((range) =>
+      assert.equal(firstCell(`=SCALE(S!A1:B3, "minmax", ${range})`, data), "#VALUE!", range),
+    );
+  });
+
+  it("reads a range from two cells, and answers an error cell in it", () => {
+    const withRange = data.map((row, at): (number | string)[] => (at === 0 ? [...row, -1, 1] : row));
+    assert.deepEqual(sheetAnswer('=SCALE(S!A1:B3, "minmax", S!C1:D1)', withRange, 3, 2), sheetAnswer('=SCALE(S!A1:B3, "minmax", {-1,1})', data, 3, 2));
+    const withError = data.map((row, at): (number | string)[] => (at === 0 ? [...row, "=NA()", 1] : row));
+    assert.equal(firstCell('=SCALE(S!A1:B3, "minmax", S!C1:D1)', withError), "#N/A");
   });
 
   it("refuses a range for maxabs and the quantile methods", () => {
@@ -212,32 +222,80 @@ function expectOrderKept(column: readonly number[], scaled: readonly number[], l
   );
 }
 
-const atLeast = (column: readonly number[]): number => Math.min(...column);
-const atMost = (column: readonly number[]): number => Math.max(...column);
-const positionOf = (column: readonly number[], value: number): number => column.indexOf(value);
+// scikit-learn's ten-epsilon cut: a spread or magnitude below it is divided by 1, so no end is promised.
+const CONSTANT_SCALE = 10 * Number.EPSILON;
+// minmax's x · scale + offset lands on its ends to within rounding.
+const END_TOLERANCE = 1e-12;
+// The normal score's clip, Φ⁻¹(1e-7 − ε) and its mirror, lies between these.
+const NORMAL_CLIP_INNER = 5.199;
+const NORMAL_CLIP_OUTER = 5.2;
 
-/** Each method's ends: quantile's least 0 and greatest 1, maxabs's largest magnitude ±1, every value within. */
-function expectEnds(column: readonly number[], scaled: readonly number[], method: ScaleMethod, label: string): void {
-  const [low, high] = [scaled[positionOf(column, atLeast(column))] ?? Number.NaN, scaled[positionOf(column, atMost(column))] ?? Number.NaN];
-  if (method === "quantile") {
-    assert.equal(low, 0, `${label}: least`);
-    if (atLeast(column) < atMost(column)) assert.equal(high, 1, `${label}: greatest`);
-    assert.ok(
-      scaled.every((value) => value >= 0 && value <= 1),
-      `${label}: within 0 to 1`,
-    );
-  }
-  if (method === "maxabs")
-    assert.ok(
-      scaled.every((value) => Math.abs(value) <= 1),
-      `${label}: within ±1`,
-    );
-  if (method === "quantile_normal")
-    assert.ok(
-      scaled.every((value) => Math.abs(value) < 6),
-      `${label}: clipped`,
-    );
+interface Ends {
+  column: readonly number[];
+  scaled: readonly number[];
+  range: ScaleRange | undefined;
+  label: string;
 }
+
+const least = (column: readonly number[]): number => column.reduce((low, value) => Math.min(low, value), Number.POSITIVE_INFINITY);
+const greatest = (column: readonly number[]): number => column.reduce((high, value) => Math.max(high, value), Number.NEGATIVE_INFINITY);
+const scaledOf = ({ column, scaled }: Ends, value: number): number => scaled[column.indexOf(value)] ?? Number.NaN;
+const spreadOf = (column: readonly number[]): number => greatest(column) - least(column);
+const isNear = (actual: number, expected: number): boolean => Math.abs(actual - expected) <= END_TOLERANCE;
+
+/** minmax: the least at low and the greatest at high, every value between. */
+function expectMinMaxEnds(ends: Ends): void {
+  const [low, high] = ends.range ?? [0, 1];
+  if (spreadOf(ends.column) < CONSTANT_SCALE) return;
+  assert.ok(isNear(scaledOf(ends, least(ends.column)), low), `${ends.label}: least at ${low}`);
+  assert.ok(isNear(scaledOf(ends, greatest(ends.column)), high), `${ends.label}: greatest at ${high}`);
+  assert.ok(
+    ends.scaled.every((value) => value >= low - END_TOLERANCE && value <= high + END_TOLERANCE),
+    `${ends.label}: within the range`,
+  );
+}
+
+/** maxabs: the largest magnitude exactly ±1, every value within. */
+function expectMaxAbsEnds(ends: Ends): void {
+  const magnitudes = ends.column.map(Math.abs);
+  const largest = greatest(magnitudes);
+  if (largest < CONSTANT_SCALE) return;
+  assert.equal(Math.abs(ends.scaled[magnitudes.indexOf(largest)] ?? Number.NaN), 1, `${ends.label}: largest magnitude ±1`);
+  assert.ok(
+    ends.scaled.every((value) => Math.abs(value) <= 1),
+    `${ends.label}: within ±1`,
+  );
+}
+
+/** quantile: the least 0 and, when the column varies, the greatest 1, every value between. */
+function expectQuantileEnds(ends: Ends): void {
+  assert.equal(scaledOf(ends, least(ends.column)), 0, `${ends.label}: least`);
+  if (spreadOf(ends.column) > 0) assert.equal(scaledOf(ends, greatest(ends.column)), 1, `${ends.label}: greatest`);
+  assert.ok(
+    ends.scaled.every((value) => value >= 0 && value <= 1),
+    `${ends.label}: within 0 to 1`,
+  );
+}
+
+const isClip = (value: number, sign: number): boolean => sign * value > NORMAL_CLIP_INNER && sign * value < NORMAL_CLIP_OUTER;
+
+/** quantile_normal: the least at the low clip, the greatest at the high one when the column varies. */
+function expectNormalEnds(ends: Ends): void {
+  assert.ok(isClip(scaledOf(ends, least(ends.column)), -1), `${ends.label}: least clipped low`);
+  if (spreadOf(ends.column) > 0) assert.ok(isClip(scaledOf(ends, greatest(ends.column)), 1), `${ends.label}: greatest clipped high`);
+  assert.ok(
+    ends.scaled.every((value) => Math.abs(value) < NORMAL_CLIP_OUTER),
+    `${ends.label}: within the clip`,
+  );
+}
+
+const EXPECT_ENDS: Readonly<Record<ScaleMethod, (ends: Ends) => void>> = {
+  minmax: expectMinMaxEnds,
+  maxabs: expectMaxAbsEnds,
+  robust: () => undefined,
+  quantile: expectQuantileEnds,
+  quantile_normal: expectNormalEnds,
+};
 
 describe(`generated columns (seed ${baseSeed}; rerun with SCALE_SEED=${baseSeed})`, () => {
   it("every method keeps the column's order and its ends", () => {
@@ -249,7 +307,7 @@ describe(`generated columns (seed ${baseSeed}; rerun with SCALE_SEED=${baseSeed}
       const scaled = scaledColumn(column, method, range);
       assert.ok(scaled.every(Number.isFinite), `${label}: finite`);
       expectOrderKept(column, scaled, label);
-      expectEnds(column, scaled, method, label);
+      EXPECT_ENDS[method]({ column, scaled, range, label });
     });
   });
 

@@ -6,28 +6,34 @@
 
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
-import { alignedRows, completeRows } from "./completeRows";
-import { columnScaler, SCALE_METHODS, scaledRows, type ScaleRange } from "./scale-math";
-import { allRead, cellGrid, isLeftOut, numberCellsArg, type Read } from "./table-args";
+import { alignedRows, completeRows, firstErrorCell } from "./completeRows";
+import { columnScaler, SCALE_METHODS, scaledRows, type ScaleMethod, type ScaleRange } from "./scale-math";
+import { cellGrid, isLeftOut, type Read } from "./table-args";
 import { wordArg } from "./wordArg";
 
 const METHOD_AT = 1;
 const RANGE_AT = 2;
 
-/** The range argument: two numbers, undefined when left out; another count of cells is #VALUE!. */
+/** The range argument: two cells holding numbers, undefined when left out; an error cell is the answer, and
+ *  another count of cells or a cell that is no number (a logical or text included) is #VALUE!. */
 function rangeArg(args: string[], context: FunctionContext): Read<ScaleRange> | undefined {
   if (isLeftOut(args, RANGE_AT)) return undefined;
-  const numbers = allRead(numberCellsArg(args, context, RANGE_AT).flat());
-  if (isSpreadsheetErrorValue(numbers)) return numbers;
-  const [low, high] = numbers;
-  return numbers.length === 2 && low !== undefined && high !== undefined ? [low, high] : VALUE_ERROR;
+  const cells = cellGrid(args, context, RANGE_AT);
+  const failed = firstErrorCell(cells);
+  if (failed) return failed;
+  const [low, high, ...rest] = cells.flat();
+  return typeof low === "number" && typeof high === "number" && rest.length === 0 ? [low, high] : VALUE_ERROR;
 }
+
+/** The method, which may not be left out. */
+const methodArg = (args: string[], context: FunctionContext): Read<ScaleMethod> =>
+  isLeftOut(args, METHOD_AT) ? VALUE_ERROR : wordArg(args, context, METHOD_AT, SCALE_METHODS, "minmax");
 
 // SCALE(data, method, [range])
 const scaleHandler: FunctionHandler = (args, context) => {
   const data = completeRows(cellGrid(args, context, 0));
   if (isSpreadsheetErrorValue(data)) return data;
-  const method = wordArg(args, context, METHOD_AT, SCALE_METHODS, "minmax");
+  const method = methodArg(args, context);
   if (isSpreadsheetErrorValue(method)) return method;
   const range = rangeArg(args, context);
   if (isSpreadsheetErrorValue(range)) return range;
