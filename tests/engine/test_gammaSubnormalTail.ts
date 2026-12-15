@@ -44,6 +44,22 @@ describe("the gamma tails in the subnormal range", () => {
     });
   });
 
+  // Near the normal boundary the plain product is the more accurate, and a normal product is never recomputed:
+  // these are the answers before the lift existed, correctly rounded where the product is subnormal.
+  it("is the plain product near the normal boundary", () => {
+    const cases: [number, number, number][] = [
+      [0.98, 1.1857172076e-314, 2.270479078817483e-308],
+      [0.98, 1.1236613876e-314, 2.1539655482269514e-308],
+      [1.01, 2.410054885877217e-305, 2.157729991290768e-308],
+      [1.1, 1.879586798799294e-280, 1.9130894009612675e-308],
+    ];
+    cases.forEach(([a, x, expected]) => assert.equal(regularizedGammaLower(a, x), expected, `P(${a}, ${x})`));
+  });
+
+  it("keeps a complement of P that is 1 at 0 rather than below it", () => {
+    assert.equal(formulaValue("=GAMMAINC(2.38E-308,0.51,TRUE)"), 0);
+  });
+
   it("is 0 for CHISQ.DIST.RT where the tail is under half the smallest subnormal", () => {
     assert.equal(formulaValue("=CHISQ.DIST.RT(1490.2666015625,2)"), 0);
   });

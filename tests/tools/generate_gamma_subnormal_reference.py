@@ -27,7 +27,7 @@ SUBNORMAL_BITS = 1074
 # Ten times the relative tolerance the test allows.
 EXACT_MARGIN = 1e-11
 UPPER_SHAPES = [0.5, 1, 1.5, 2, 3.5, 5, 10]
-LOWER_SHAPES = [1.5, 2, 3.5, 5, 10, 40]
+LOWER_SHAPES = [0.98, 1.01, 1.1, 1.5, 2, 3.5, 5, 10, 40]
 DRAWS = 40
 # The issue's case: exp(-745.13330078125) is just under half the smallest subnormal and rounds to 0.
 ISSUE_CASES = [("upper", 1, 745.13330078125)]
