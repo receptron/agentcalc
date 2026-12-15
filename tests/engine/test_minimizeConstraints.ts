@@ -87,11 +87,20 @@ describe("MINIMIZE with constraints agrees with scipy's SLSQP", () => {
 interface ContractCase {
   formula: string;
   x: number[];
+  fun: number;
   scipy_kkt: boolean;
+  scipy_success: boolean;
+  scipy_x: number[];
 }
 
 const isContractCase = (value: unknown): value is ContractCase =>
-  isObject(value) && typeof field(value, "formula") === "string" && isNumbers(field(value, "x")) && typeof field(value, "scipy_kkt") === "boolean";
+  isObject(value) &&
+  typeof field(value, "formula") === "string" &&
+  isNumbers(field(value, "x")) &&
+  typeof field(value, "fun") === "number" &&
+  typeof field(value, "scipy_kkt") === "boolean" &&
+  typeof field(value, "scipy_success") === "boolean" &&
+  isNumbers(field(value, "scipy_x"));
 
 const contractCases = referenceCases("minimize-contract-reference.json", isContractCase);
 const isNear = (answer: readonly unknown[], expected: readonly number[]): boolean =>
@@ -99,14 +108,25 @@ const isNear = (answer: readonly unknown[], expected: readonly number[]): boolea
     const entry = answer[at];
     return typeof entry === "number" && Math.abs(entry - value) <= LOCATION_TOLERANCE * scale(value);
   });
+// Kraft's stopping tests are absolute, with scipy's default acc: a point whose f is this close to the minimum's is one
+// they cannot tell from it.
+const KRAFT_ACCURACY = 1e-6;
 
-describe("the contract on scaled, ill-conditioned programs: scipy's minimum is ours, and no answer is another point", () => {
+/** Where scipy does not reach the minimum, what its stopping could answer: the point it stops at, or one whose f is
+ *  within Kraft's accuracy of the minimum's. */
+const isWhereScipyStops = (answer: readonly unknown[], reference: ContractCase): boolean => {
+  const value = answer[reference.x.length];
+  return (reference.scipy_success && isNear(answer, reference.scipy_x)) || (typeof value === "number" && Math.abs(value - reference.fun) < KRAFT_ACCURACY);
+};
+
+describe("the contract on scaled, ill-conditioned programs: scipy's minimum is ours, and elsewhere scipy's stop or #NUM!", () => {
   contractCases.forEach((reference) => {
     it(reference.formula, () => {
       const answer = spilled(reference.formula);
       if (isNear(answer, reference.x)) return;
       assert.ok(!reference.scipy_kkt, `scipy reached ${String(reference.x)}; the engine answered ${String(answer)}`);
-      assert.deepEqual(answer, ["#NUM!"], `not the minimum ${String(reference.x)}`);
+      if (isWhereScipyStops(answer, reference)) return;
+      assert.deepEqual(answer, ["#NUM!"], `neither the minimum ${String(reference.x)} nor scipy's stop ${String(reference.scipy_x)}`);
     });
   });
 });
