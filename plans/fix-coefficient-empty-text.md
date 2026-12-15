@@ -9,8 +9,9 @@ reader, took `=""` as 0 too.
 
 ## Settled question
 
-A referenced blank cell does not reach this reader as `""`: `tableArg` reads it as 0, and a reader that keeps
-blanks hands it over as the blank element. So the reader can tell the two apart, and the fix belongs in it.
+A referenced blank cell does not reach this reader as `""`. The coefficient tables are read by `tableArg`, which
+reads a blank as 0, and a call result that keeps its blanks gives the blank element. So this reader can tell
+the two apart, and the fix belongs in it. (The bounds are read differently: see below.)
 
 ## Fix
 
@@ -18,8 +19,10 @@ blanks hands it over as the blank element. So the reader can tell the two apart,
 
 ## Out of scope
 
-Bound cells (`boundValue`) still read `""` as no bound. `boundsArg` pads a single lower bound with `""` for "no
-upper", so changing them needs the padding changed with it. That is a separate change, filed on its own.
+Bound cells (`boundValue`) still read `""` as no bound. There a referenced blank arrives as `""` too
+(`cellGridKeepingBlanks` reads a direct reference with `keepBlanks: true`), and `boundsArg` pads a lone lower bound
+with `""`. So a fix has to tell a referenced blank from empty text where the bounds are read, and change the
+padding with it. Filed as #181.
 
 ## Verification
 
