@@ -1,0 +1,59 @@
+# feat-82: SURVREG, parametric accelerated failure time models
+
+Issue: receptron/agentcalc#82 (split from receptron/GUIChatPluginSpreadsheet#1732).
+
+## What
+
+`SURVREG(durations, events, covariates, [distribution], [part])`: the accelerated failure time regression
+log T = x·β + β₀ + σ·W that lifelines 0.30.3 fits with `WeibullAFTFitter` (W the smallest extreme value),
+`LogNormalAFTFitter` (W normal) and `LogLogisticAFTFitter` (W logistic), each with its defaults: an intercept
+on the scale, the shape a constant.
+
+- `part` "summary" (the default): a row per covariate (x1, x2, …), the intercept and the shape parameter as
+  lifelines reports it (log(rho), log(sigma), log(beta)), each with the coefficient, standard error, z, p and
+  95% interval (the engine's statsmodels-style table, z reference); then the log-likelihood and AIC. The
+  corner cell names the distribution.
+- `part` "predict": a column, one row per covariate row, the median survival time lifelines' `predict_median`
+  gives. A row with a blank covariate is blank; a row whose duration or event is blank (left out of the fit)
+  is still predicted, so new subjects can be scored beside the data.
+
+## Rules (pure, own files)
+
+- `survreg-laws.ts`: each law's log density and log survival at a standardised log time u with the first two
+  derivatives in u, its median, and the sign that turns log σ into lifelines' shape parameter. The normal
+  survival's slopes go through the Mills ratio √(2/π)/erfcx(u/√2), finite where Q(u) underflows.
+- `survreg-math.ts`: the fit. Newton's method (`newton-math.ts`' damped `maximise`) runs in b = β/σ, c = 1/σ,
+  where the log-likelihood is concave for these log-concave laws, so the maximum is unique and reached from
+  any start. Coefficients and covariance go back to (β, β₀, shape) by the delta method (exact at a stationary
+  point). AIC = 2k − 2ℓ.
+- `survreg.ts`: the handler; durations, events and covariates read through COXPH's `coxSubjects`.
+
+## Errors
+
+- Argument errors in the order COXPH answers them: the first error cell, then the column lengths (#N/A), a
+  negative duration (#NUM!), an event flag or covariate that is not one (#VALUE!).
+- A duration of 0 is #NUM! (its logarithm is taken).
+- An unknown distribution or part is #VALUE! (read after the data, as COXPH reads ties).
+- No event is #DIV/0! (as COXPH); a fit that does not settle (σ running to 0, all durations equal, separated
+  data) or covariates that are not identified (a constant or collinear column) #NUM!.
+- A predicted median that overflows is #NUM!.
+
+## Ground truth
+
+`tests/tools/generate_survreg_reference.py` (PEP 723: lifelines 0.30.3, pandas 2.3.3, `uv run`): seeded
+samples drawn from all three models and fitted with each. lifelines' default minimisers stop short of the
+maximum (the log-logistic's by up to a part in a thousand in a coefficient), so the script also fits with
+Newton-CG (lifelines' own fitter, its minimiser switched as lifelines' convergence advice suggests) and keeps
+the higher log-likelihood.
+
+## Tests (`tests/engine/test_survreg.ts`)
+
+- Every fixture case through the sheet: coefficients, standard errors, log-likelihood, AIC and medians to a
+  stated tolerance.
+- Argument rules and errors both ways; the laws' derivatives against finite differences.
+- Seeded properties (SURVREG_SEED): scaling all durations by k moves only the intercept by log k and the
+  log-likelihood by −(events)·log k; shifting a covariate moves only the intercept.
+
+## Docs
+
+`docs/functions.md` (list entry and paragraph) and the registry description.
