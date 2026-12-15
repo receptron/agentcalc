@@ -19,9 +19,9 @@ TFIDF takes stop_words and token_pattern too, so the two read a corpus the same 
 - **Default token pattern** `(?u)\b\w\w+\b` is written as `[\p{L}\p{N}_]{2,}`: Python's `\w` is
   `str.isalnum` or `_`, so a combining mark ends a run, and a run of Chinese or Japanese is one token.
 - **token_pattern** uses REGEX's syntax (`compiledPattern`). With one capturing group the group is the
-  token, as `re.findall` returns it; more than one group is `#VALUE!` (scikit-learn raises). REGEX's `\w`
-  is ASCII, the next match starts one character on after an empty one, and a repeated group keeps the last
-  repeat's capture. The fixtures use only patterns where Python and JavaScript agree; tests pin the rest.
+  token, as `re.findall` returns it; more than one group is `#VALUE!` (scikit-learn raises). REGEX matches as
+  JavaScript does, for example: `\w`, `\d` and `\b` are ASCII, the next match starts one character on after an empty one, and a repeated group keeps the last
+  repeat's capture. The fixtures use only patterns where Python and JavaScript agree; tests pin the named ones.
 - **stop_words**: TRUE (as one value, not a range) is scikit-learn's English list (copied verbatim, checked against the fixture); FALSE
   or left out is none; a range or array is a custom list compared with the lowercased tokens as written.
 - **Order**: the vocabulary is sorted by code point (Python's string order), not UTF-16 unit.
