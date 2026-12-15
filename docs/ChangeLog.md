@@ -12,6 +12,7 @@
 - New: `SPECTROGRAM` (as scipy's `signal.spectrogram`, mode `"psd"`), `DWT`, `IDWT`, `WAVEDEC` and `WAVEREC` (the discrete wavelet transform as PyWavelets' `dwt`, `idwt`, `wavedec` and `waverec`; Haar, Daubechies, Symlets and Coiflets, mode `"symmetric"`). See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#time-frequency-analysis) ([#71](https://github.com/receptron/agentcalc/issues/71)).
 - Fixed: TAYLOR answers `#NUM!` where its function does at x0 though analytic there: `SIN`, `COS`, `TAN`, `COT`, `SEC` and `CSC` of 2^27 or more, and `ACOSH` of a number whose square overflows ([#101](https://github.com/receptron/agentcalc/issues/101)).
 - Fixed: the constant detrend of PERIODOGRAM, WELCH, CSD, COHERENCE, SPECTROGRAM and DETREND takes the mean as numpy does, adding pairwise, so a level series near the largest number answers scipy's zeros rather than `#NUM!` ([#124](https://github.com/receptron/agentcalc/issues/124)).
+- Fixed: `DIST.FIT` with genextreme no longer answers a fit collapsed onto the smallest value (a scale near 0, which is no maximum); a sample whose climbs only reach that spike is `#NUM!`, as t's is ([#38](https://github.com/receptron/agentcalc/issues/38)).
 
 ## 1.2.0
 
