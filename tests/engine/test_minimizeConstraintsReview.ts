@@ -116,6 +116,14 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUM(p)+1E11*MAX(0,INDEX(p,1)-2*INDEX(p,2))^3),{0,0},,,,{0,-1},1,{1,-2},0)", [-2, -1], -3);
   });
 
+  it("differences f again before its search's last trial can pass a point whose slope the usual step turned around", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(INDEX(p,1)+1)^2+3E15*MAX(0,INDEX(p,1)-2*INDEX(p,2))^4),{0,0},,,,,,{1,-2},0)", [-1, -0.5], 0);
+  });
+
+  it("stops where its step is below x's own rounding, as scipy does (a documented limit)", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,1E-11*p),1000000000,,,,-1,0)").slice(0, 2), [1e9, 0.01]);
+  });
+
   it("stops where f's differences vanish at a kink, as scipy does (a documented limit)", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.001*(MAX(p)-0.5*SUM(p))),{0,0,0},,,,{1,1,1},3)").slice(0, 4), [0, 0, 0, 0]);
   });

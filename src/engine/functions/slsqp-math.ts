@@ -315,15 +315,18 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
   return { next: { at: next, hessian: updatedHessian(state.hessian, s, y), penalties, updates: state.updates + 1, settled, probed: false, refined: false } };
 }
 
-/** No step lowers the penalty. A feasible point is stationary where Kraft's tests hold at it or at the trial his search
- *  would take; there the descent check decides (with B already the identity, the search just made was that check).
- *  Otherwise B starts afresh once; after that a feasible point's gradient is differenced again with scipy's step, and
- *  past that it is unconverged (#NUM!). An infeasible one is restored. */
+/** No step lowers the penalty. At a feasible point where Kraft's tests do not hold by its own gradient, that gradient is
+ *  differenced again with scipy's step first (once), since a large higher derivative can turn the usual step's slope
+ *  around. Then a feasible point is stationary where Kraft's tests hold at it or at the trial his search would take,
+ *  and the descent check decides (with B already the identity, the search just made was that check). Otherwise B
+ *  starts afresh once, and after that a feasible point is unconverged (#NUM!); an infeasible one is restored. */
 function stalled(search: Search, state: State, step: Step, missed: { feasible: boolean; kraftSettled: boolean }): Outcome {
-  if (missed.feasible && (missed.kraftSettled || kraftHolds(state, step)))
-    return state.updates === 0 ? { done: true } : (descended(search, state) ?? { done: true });
+  const stationaryHere = missed.feasible && kraftHolds(state, step);
+  const again = missed.feasible && !stationaryHere ? refined(search, state) : null;
+  if (again || search.spent) return again ?? { done: false };
+  if (stationaryHere || (missed.feasible && missed.kraftSettled)) return state.updates === 0 ? { done: true } : (descended(search, state) ?? { done: true });
   if (state.updates > 0) return { next: afresh(state) };
-  return missed.feasible ? (refined(search, state) ?? { done: false }) : (restored(search, state) ?? NA_ERROR);
+  return missed.feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
 }
 
 /** The state with `at`'s gradient differenced again with scipy's step; null where it already was, or the budget
