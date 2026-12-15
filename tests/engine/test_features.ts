@@ -256,7 +256,8 @@ describe("POLYFEATURES' degree and flags", () => {
 
   it("answers the widest degree a sheet holds, one column's 16383, with every name", () => {
     const answer = exactSpill(`=POLYFEATURES(1, ${MAX_TABLE_COLUMNS - 1})`, [], 2, MAX_TABLE_COLUMNS);
-    assert.deepEqual([answer[0]?.[1], answer[0]?.[2], answer[0]?.[MAX_TABLE_COLUMNS - 1]], ["x0", "x0^2", `x0^${MAX_TABLE_COLUMNS - 1}`]);
+    const powers = Array.from({ length: MAX_TABLE_COLUMNS - 2 }, (_at, at) => `x0^${at + 2}`);
+    assert.deepEqual(answer[0], ["1", "x0", ...powers]);
     assert.ok(answer[1]?.every((cell) => cell === 1));
   });
 });

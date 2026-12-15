@@ -58,6 +58,11 @@ HUGE_SCALE = 1e200
 OVERFLOWING_SPREAD = 1e308
 OVERFLOWING_KNOTS = 4
 OVERFLOWING_DEGREE = 3
+# Two values a subnormal step apart: the knot spacing is so small that the de Boor weight overflows to inf,
+# so the basis is NaN (#NUM!) in that column only, beside an ordinary column.
+SUBNORMAL_SPACED_TABLE = [[3e-308, 1.5], [3.1e-308, -2.0], [3.05e-308, 4.0]]
+SUBNORMAL_KNOTS = 2
+SUBNORMAL_DEGREES = [1, 2, 3]
 # The chance of each flag being TRUE.
 FLAG_CHANCE = 0.5
 KINDS = ["spread", "spread", "spread", "tied", "constant", "tiny", "huge"]
@@ -131,6 +136,7 @@ def overflowing_table(height):
 
 def spline_cases():
     cases = [spline_case(overflowing_table(height), OVERFLOWING_KNOTS, OVERFLOWING_DEGREE) for height in SPLINE_HEIGHTS]
+    cases += [spline_case(SUBNORMAL_SPACED_TABLE, SUBNORMAL_KNOTS, degree) for degree in SUBNORMAL_DEGREES]
     while len(cases) < SPLINE_CASES:
         data = table(rng.choice(SPLINE_WIDTHS), rng.choice(SPLINE_HEIGHTS))
         cases.append(spline_case(data, rng.choice(SPLINE_KNOTS), rng.choice(SPLINE_DEGREES)))
