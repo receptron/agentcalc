@@ -9,6 +9,7 @@ import { boundedLeastSquares } from "./bounded-least-squares-math";
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
 import { solveQuadraticProgram } from "./quadratic-program-math";
+import { diagonalExponents, scaledSubproblem, unscaledStep } from "./slsqp-scaling-math";
 // δ's curvature in the relaxed subproblem, against B's: large, so δ stays 0 whenever the constraints allow.
 const RELAXATION_WEIGHT = 1e6;
 // A row counts as active at d when c + J·d is within this share of its terms; its multiplier may then be nonzero.
@@ -57,11 +58,13 @@ function program(input: SubproblemInput, relaxed: boolean) {
 
 /** The step solving the subproblem, relaxed when the linearised constraints are incompatible; the solve's error when even that fails. */
 export function subproblemStep(input: SubproblemInput): Step | SpreadsheetError {
-  const plain = solveQuadraticProgram(program(input, false));
-  const relaxed = isSpreadsheetErrorValue(plain) ? solveQuadraticProgram(program(input, true)) : plain;
+  const exponents = diagonalExponents(input.hessian);
+  const scaled = scaledSubproblem(input, exponents);
+  const plain = solveQuadraticProgram(program(scaled, false));
+  const relaxed = isSpreadsheetErrorValue(plain) ? solveQuadraticProgram(program(scaled, true)) : plain;
   if (isSpreadsheetErrorValue(relaxed)) return relaxed;
   const n = input.gradient.length;
-  const [d, relaxation] = [relaxed.x.slice(0, n), relaxed.x[n] ?? 0];
+  const [d, relaxation] = [unscaledStep(relaxed.x.slice(0, n), exponents), relaxed.x[n] ?? 0];
   return { d, relaxation, ...multipliersAt(input, d, relaxation) };
 }
 
