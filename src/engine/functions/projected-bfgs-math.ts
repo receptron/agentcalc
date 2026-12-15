@@ -44,11 +44,17 @@ interface Search {
   box: Box;
   evaluations: number;
   iterations: number;
+  last: Point | null;
 }
 
+/** f at x, counted; a point equal to the last one evaluated reuses it uncounted, as scipy's objective cache does. */
 const evaluate = (search: Search, x: number[]): Point => {
+  const { last } = search;
+  if (last !== null && x.every((value, i) => value === last.x[i])) return last;
   search.evaluations += 1;
-  return { x, ...search.f(x) };
+  const point = { x, ...search.f(x) };
+  search.last = point;
+  return point;
 };
 
 /** scipy's projected gradient: a slope pushing out of the box counts only as far as the bound allows. */
@@ -74,7 +80,7 @@ function direction(inverse: number[][], point: Point, box: Box): BoxedLine | nul
 const LINE_SEARCH = { ftol: 1e-3, gtol: 0.9, xtol: 0.1, stpmin: 0 };
 
 /** The trial at `step` along d, clamped against rounding past a bound. One that rounds back to the start is still
- *  handed to dcsrch, so it can extrapolate past it as L-BFGS-B does, with the start's value as scipy's cache gives it. */
+ *  handed to dcsrch, so it can extrapolate past it as L-BFGS-B does. */
 function trialAt(search: Search, line: Line, step: number): Point {
   const x =
     step === line.wholeStep
@@ -83,7 +89,7 @@ function trialAt(search: Search, line: Line, step: number): Point {
           line.point.x.map((value, i) => value + step * (line.d[i] ?? 0)),
           search.box,
         );
-  return x.every((value, i) => value === line.point.x[i]) ? line.point : evaluate(search, x);
+  return evaluate(search, x);
 }
 
 /** Where a line search stops, and the step it took there as L-BFGS-B keeps it for the update: stp·d, not the
@@ -158,7 +164,7 @@ const isResult = (value: State | ProjectedBfgsResult): value is ProjectedBfgsRes
 /** A local minimum of f from `start` (clamped into the box). A value that is no finite number should come with a
  *  zero gradient, as scikit-learn's failed likelihood does, and then the search stops there. */
 export function projectedBfgs(f: (x: number[]) => ValueAndGradient, start: number[], box: Box): ProjectedBfgsResult {
-  const search: Search = { f, box, evaluations: 0, iterations: 0 };
+  const search: Search = { f, box, evaluations: 0, iterations: 0, last: null };
   const first = evaluate(search, clampedIntoBox(start, box));
   const state = { current: { point: first, inverse: identity(start.length), learned: false } };
   for (;;) {
