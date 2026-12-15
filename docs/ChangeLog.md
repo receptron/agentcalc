@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: `CWT`, the continuous wavelet transform as PyWavelets' `cwt` with the Morlet and Mexican hat wavelets. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#time-frequency-analysis) ([#118](https://github.com/receptron/agentcalc/issues/118)).
 - New: `RESAMPLE.POLY` and `DECIMATE`, a series brought to another sampling rate as scipy's `signal.resample_poly` and `signal.decimate` do. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#changing-the-sampling-rate) ([#118](https://github.com/receptron/agentcalc/issues/118)).
 - New: `STRUVE`, the Struve functions H_v and L_v of a real order (|v| ≤ 250), as scipy's `special.struve` and `modstruve`, with mpmath's values where scipy is loose. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#83](https://github.com/receptron/agentcalc/issues/83)).
 - New: `INTEG.TEXT`, an antiderivative of a LAMBDA as formula text by a table of rules (polynomials, partial fractions, powers and exponentials of a linear term, EXP, SIN, COS, SINH, COSH and SQRT of a linear term, and a polynomial times EXP, SIN, COS, SINH or COSH by parts), checked against sympy's `integrate`; `#N/A` where the rules do not apply. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#symbolic-derivative-antiderivative-and-taylor-coefficients) ([#81](https://github.com/receptron/agentcalc/issues/81)).
