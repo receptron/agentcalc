@@ -6,6 +6,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { MAX_FITTED_POINTS } from "../../src/engine/functions/gaussian-process.ts";
+import { KERNEL_KINDS } from "../../src/engine/functions/gp-kernel-math.ts";
+import { gpFit } from "../../src/engine/functions/gp-regression-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { exactSpill, field, firstCell, isMatrix, isNumbers, type Cells } from "./latentSheet.ts";
 import { expectRelative, gprRanges, sheetOf } from "./gprSheet.ts";
 import { referenceCases } from "./referenceFixture.ts";
@@ -16,6 +19,8 @@ import { forTrials, pick, type Random } from "./seededRandom.ts";
 // answers that follow from them only as closely as two searches stop on a flat top.
 const LIKELIHOOD_TOLERANCE = 1e-9;
 const FITTED_TOLERANCE = 1e-4;
+// Matérn's ν where none is given, as scikit-learn's default; it is never fitted.
+const DEFAULT_NU = 1.5;
 
 type Given = number | null;
 
@@ -87,6 +92,7 @@ describe("GPR against scikit-learn's fitted hyperparameters", () => {
       Object.entries(reference.fitted).forEach(([name, value]) => {
         expectRelative([[byName.get(name === "shape" ? "alpha" : name) ?? ""]], [[value]], FITTED_TOLERANCE, `${label} ${name}`);
       });
+      if (reference.kind === "matern") assert.equal(byName.get("nu"), reference.shape ?? DEFAULT_NU, `${label} nu`);
     });
   });
 
@@ -274,12 +280,31 @@ const ORDER = ["noise", "length_scale", "amplitude"];
 /** The parameters spill's height: three hyperparameters, a shape but for the RBF, and the likelihood. */
 const rowsOf = (kind: string): number => (kind === '"rbf"' ? 4 : 5);
 
-function likelihoodAt(kind: string, end: number, sheet: Cells, settings: Map<string, number>): number {
-  const scales = ORDER.map((name) => String(settings.get(name)));
-  const shape = settings.has("alpha") ? [String(settings.get("alpha"))] : [];
-  const args = [`S!A1:A${end}`, `S!B1:B${end}`, "{0}", kind, scales[0], '"parameters"', scales[1], scales[2], ...shape];
-  const value = parametersOf(exactSpill(`=GPR(${args.join(", ")})`, sheet, rowsOf(kind), 2)).get("log_marginal_likelihood");
-  assert.ok(typeof value === "number" && Number.isFinite(value), `seed ${baseSeed}: ${args.join(", ")} gives ${String(value)}`);
+const numberIn = (row: readonly (number | string)[], column: number): number => {
+  const value = row[column];
+  return typeof value === "number" ? value : Number.NaN;
+};
+
+/** The likelihood at `settings` from the fit itself, the doubles as they are: a formula would read them back
+ *  through 15 significant digits and the log/exp round trip, which can move them. */
+function likelihoodAt(kind: string, sheet: Cells, settings: Map<string, number>): number {
+  const settingsLabel = JSON.stringify([...settings]);
+  const kernel = KERNEL_KINDS.find((name) => `"${name}"` === kind);
+  assert.ok(kernel !== undefined, `unknown kernel ${kind}`);
+  const kernelSettings = {
+    kind: kernel,
+    amplitude: settings.get("amplitude") ?? Number.NaN,
+    lengthScale: settings.get("length_scale") ?? Number.NaN,
+    shape: settings.get("alpha") ?? DEFAULT_NU,
+    noise: settings.get("noise") ?? Number.NaN,
+  };
+  const fit = gpFit(
+    kernelSettings,
+    sheet.map((row) => [numberIn(row, 0)]),
+    sheet.map((row) => numberIn(row, 1)),
+  );
+  const value = isSpreadsheetErrorValue(fit) ? Number.NaN : fit.logMarginalLikelihood;
+  assert.ok(Number.isFinite(value), `seed ${baseSeed}: ${kind} ${settingsLabel} gives ${String(value)}`);
   return value;
 }
 
@@ -288,6 +313,7 @@ function fittedAt(kind: string, end: number, sheet: Cells): Fitted {
   const values = parametersOf(rows);
   const likelihood = values.get("log_marginal_likelihood");
   assert.ok(typeof likelihood === "number" && Number.isFinite(likelihood), `seed ${baseSeed}: fitted ${String(likelihood)}`);
+  if (kind === '"matern"') assert.equal(values.get("nu"), DEFAULT_NU, `seed ${baseSeed}: Matérn's ν`);
   return { values, likelihood };
 }
 
@@ -306,13 +332,13 @@ function numericSettings(fitted: Fitted, kind: string): Map<string, number> {
 /** A move of one of LOG_STEPS in one log hyperparameter, clamped into the bounds, that raises the likelihood beyond
  *  RISE_TOLERANCE; null where none does. A move the bounds leave at its start is no move. */
 function risingMove(kind: string, sheet: Cells, settings: Map<string, number>): string | null {
-  const reached = likelihoodAt(kind, sheet.length, sheet, settings);
+  const reached = likelihoodAt(kind, sheet, settings);
   const moves = freeNames(kind).flatMap((name) => LOG_STEPS.flatMap((size) => [-size, size]).map((step) => ({ name, step })));
   const rising = moves.find(({ name, step }) => {
     const current = settings.get(name) ?? 1;
     const moved = Math.min(Math.max(current * Math.exp(step), LOWER_BOUND), UPPER_BOUND);
     if (moved === current) return false;
-    return likelihoodAt(kind, sheet.length, sheet, new Map([...settings, [name, moved]])) > reached + RISE_TOLERANCE * Math.abs(reached);
+    return likelihoodAt(kind, sheet, new Map([...settings, [name, moved]])) > reached + RISE_TOLERANCE * Math.abs(reached);
   });
   return rising === undefined ? null : `${rising.name} ${rising.step}`;
 }
@@ -324,7 +350,7 @@ const NEAR_PEAK_SHARE = 0.501;
 
 /** The likelihood recomputed at the fitted hyperparameters, checked to be the one the fit reports. */
 function recomputedLikelihood(kind: string, sheet: Cells, fitted: Fitted): number {
-  const recomputed = likelihoodAt(kind, sheet.length, sheet, numericSettings(fitted, kind));
+  const recomputed = likelihoodAt(kind, sheet, numericSettings(fitted, kind));
   const gap = Math.abs(recomputed - fitted.likelihood);
   assert.ok(gap <= REPORTED_TOLERANCE * Math.abs(recomputed), `seed ${baseSeed} ${kind}: reported ${fitted.likelihood}, recomputed ${recomputed}`);
   return recomputed;
@@ -370,7 +396,7 @@ describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed
       [9, 1],
       [9.01, 1],
     ];
-    const start = likelihoodAt('"rbf"', sheet.length, sheet, new Map(ORDER.map((name) => [name, 1])));
+    const start = likelihoodAt('"rbf"', sheet, new Map(ORDER.map((name) => [name, 1])));
     const values = new Map<CellValue, CellValue>([
       ["noise", HALF],
       ["length_scale", LOWER_BOUND],
@@ -385,7 +411,7 @@ describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed
       const kind = pick(random, KINDS);
       const start = new Map(freeNames(kind).map((name) => [name, 1]));
       const fitted = fittedAt(kind, sheet.length, sheet);
-      assert.ok(recomputedLikelihood(kind, sheet, fitted) >= likelihoodAt(kind, sheet.length, sheet, start), `seed ${baseSeed} ${kind}`);
+      assert.ok(recomputedLikelihood(kind, sheet, fitted) >= likelihoodAt(kind, sheet, start), `seed ${baseSeed} ${kind}`);
     });
   });
 });
