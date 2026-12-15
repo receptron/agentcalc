@@ -13,14 +13,38 @@ describe("the SLSQP subproblem's scaling", () => {
       [2e11, 3],
       [3, 0.01],
     ]);
-    const scaled = scaledSubproblem({ hessian: [[2e11, 3], [3, 0.01]], gradient: [1, 1], box: [free, free], inequalityGradients: [], equalityGradients: [] }, exponents);
+    const scaled = scaledSubproblem(
+      {
+        hessian: [
+          [2e11, 3],
+          [3, 0.01],
+        ],
+        gradient: [1, 1],
+        box: [free, free],
+        inequalityGradients: [],
+        equalityGradients: [],
+      },
+      exponents,
+    );
     scaled.hessian.forEach((row, k) => assert.ok((row[k] ?? 0) >= 1 && (row[k] ?? 0) < 4, String(row[k])));
     assert.equal(scaled.hessian[0]?.[1], scaled.hessian[1]?.[0]);
   });
 
   it("leaves a coordinate alone where B's diagonal is 0, negative zero or not finite, and handles no coordinates", () => {
-    assert.deepEqual(diagonalExponents([[0, 0], [0, -0]]), [0, 0]);
-    assert.deepEqual(diagonalExponents([[Infinity, 0], [0, Number.NaN]]), [0, 0]);
+    assert.deepEqual(
+      diagonalExponents([
+        [0, 0],
+        [0, -0],
+      ]),
+      [0, 0],
+    );
+    assert.deepEqual(
+      diagonalExponents([
+        [Infinity, 0],
+        [0, Number.NaN],
+      ]),
+      [0, 0],
+    );
     assert.deepEqual(diagonalExponents([]), []);
     assert.deepEqual(unscaledStep([], []), []);
   });

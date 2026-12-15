@@ -252,7 +252,16 @@ describe("the step's subproblem", () => {
     assert.ok(!isSpreadsheetErrorValue(step));
     assert.deepEqual(step.d, [-1, -1]);
     assert.deepEqual(step.inequalityMultipliers, [0]);
-    const boxed = subproblemStep(plain({ hessian: steep, gradient: [2e11, 2], box: [{ lower: -0.5, upper: 1 }, { lower: -Infinity, upper: Infinity }] }));
+    const boxed = subproblemStep(
+      plain({
+        hessian: steep,
+        gradient: [2e11, 2],
+        box: [
+          { lower: -0.5, upper: 1 },
+          { lower: -Infinity, upper: Infinity },
+        ],
+      }),
+    );
     assert.ok(!isSpreadsheetErrorValue(boxed));
     assert.deepEqual(boxed.d, [-0.5, -1]);
   });
