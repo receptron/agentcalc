@@ -256,7 +256,7 @@ def moment_case(a, n):
 
 def series_case(a, b, n):
     """A = Beta(a, b) from the prior alone, B = Beta(a + n, b) after n successes in n trials, near 1 with B's beta not
-    tiny. Expanding (1 - t)^(-a) in the CDF of 1 - A and averaging over 1 - B gives
+    tiny. Expanding (1 - t)^(a - 1) in the CDF of 1 - A and averaging over 1 - B gives
     P(pB > pA) = 1 - sum_j (1 - a)_j B(2b + j, c) / ((b + j) j! B(a, b) B(b, c)), c = n + a; the terms fall fast here."""
     mp.mp.dps = MP_DIGITS
     a, b, c = mp.mpf(a), mp.mpf(b), mp.mpf(n) + mp.mpf(a)
@@ -310,7 +310,7 @@ NEAR_ONE_ABTESTS = [
     (0, 1, 1, 1, (1.5, 1e-14)),
 ]
 # Near 1 with B's beta small but outside the complement's permit: the upper integral must keep its digits.
-KEPT_UPPER_ABTESTS = [(0, 1, 1, 1, (5.5, 2**-13))]
+KEPT_UPPER_ABTESTS = [(0, 1, 1, 1, (5.5, 2**-13)), (1, 2, 0, 0, (164 * 2**-50, 2**-50))]
 SERIES_ABTESTS = [(0.5, 0.75, 100000000)]
 SERIES_TERMS = 40
 

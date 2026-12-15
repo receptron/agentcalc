@@ -8,7 +8,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 import { EXACT_TERMS, expectedLossOfB, liftInterval, probabilityBBetter, quadratureBBeatsA } from "../../src/engine/functions/ab-test-math.ts";
-import { meanOf, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
+import { cdfAt, meanOf, overBeta, upperTailAt, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
 import { betaPosterior, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
@@ -133,7 +133,7 @@ const closedForms = (rateA: number, rateB: number, level: number): number[] => [
 const BETA_ONE_ULPS = 4;
 
 describe("BAYES.ABTEST's quadrature probability", () => {
-  it("stays a probability where its integrand is just below 1 and the sum rounds past it", () => {
+  it("stays a probability where its upper-tail factor is just below 1 and the sum rounds past it", () => {
     const [probability] = answers("=BAYES.ABTEST(0,9,2,2,1.5,2.220446049250313E-15)");
     assert.ok(typeof probability === "number" && probability <= 1, `${String(probability)}`);
   });
@@ -143,6 +143,36 @@ describe("BAYES.ABTEST's quadrature probability", () => {
     const [probability] = answers(`=BAYES.ABTEST(0,0,9004500000,9004500000,${rateA},1)`);
     const exact = closedForms(rateA, rateB, LIFT_LEVEL)[0] ?? Number.NaN;
     assert.ok(Math.abs(Number(probability) - exact) <= (BETA_ONE_ULPS * Number.EPSILON) / 2, `${String(probability)} vs ${exact}`);
+  });
+});
+
+const TINY = 2 ** -21;
+const upperIntegral = (a: BetaShape, b: BetaShape): number => overBeta(a, b, (point) => upperTailAt(point, b));
+const complementIntegral = (a: BetaShape, b: BetaShape): number => 1 - overBeta(a, b, (point) => cdfAt(point, b));
+
+/** Shapes each just outside one condition of the complement's permit, where the two integrals differ. */
+const OUTSIDE_PERMIT: readonly (readonly [string, BetaShape, BetaShape])[] = [
+  ["A's β not below 3", { alpha: 1e9, beta: 3 + TINY }, { alpha: 1e9, beta: TINY }],
+  ["B's β not tiny", { alpha: 5.5, beta: 1 + 2 ** -13 }, { alpha: 6.5, beta: 2 ** -13 }],
+  ["the upper integral not past 0.99", { alpha: 1.5, beta: TINY }, { alpha: 1.5, beta: TINY }],
+  ["B's α below 1", { alpha: 1 + 164 * 2 ** -50, beta: 1 + 2 ** -50 }, { alpha: 164 * 2 ** -50, beta: 2 ** -50 }],
+];
+
+describe("BAYES.ABTEST's choice between the upper integral and its complement", () => {
+  OUTSIDE_PERMIT.forEach(([condition, a, b]) => {
+    it(`keeps the upper integral where ${condition}`, () => {
+      assert.notEqual(upperIntegral(a, b), complementIntegral(a, b));
+      assert.equal(quadratureBBeatsA(a, b), upperIntegral(a, b));
+    });
+  });
+
+  it("takes the complement inside the permit, as in the issue's =BAYES.ABTEST(0,1,1,1,1.5,1E-14)", () => {
+    const [a, b] = [
+      { alpha: 1.5, beta: 1 + 1e-14 },
+      { alpha: 2.5, beta: 1e-14 },
+    ];
+    assert.notEqual(upperIntegral(a, b), complementIntegral(a, b));
+    assert.equal(quadratureBBeatsA(a, b), complementIntegral(a, b));
   });
 });
 

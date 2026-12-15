@@ -37,13 +37,13 @@ function exactBBeatsA(a: BetaShape, b: BetaShape): number {
 const summable = (shape: BetaShape): boolean => Number.isInteger(shape.alpha) && shape.alpha <= EXACT_TERMS;
 
 /** P(pB > pA) by the quadrature ∫ f_A(x) P(pB > x) dx, whatever the shapes; its rounding is kept inside [0, 1] as the exact sum's is.
- *  A permit, measured rather than proved: where A's β is below 3, B's below TINY_BETA and that integral is past
+ *  A permit, measured rather than proved: where A's β is below 3, B's β below TINY_BETA and B's α at least 1, and that integral is past
  *  NEAR_ONE, the answer is 1 − ∫ f_A(x) P(pB ≤ x) dx instead, which on generated shapes there was never further from
  *  the reference. Everywhere else the upper integral stands, because the complement measured worse in places outside
- *  it: over x, where only A's α is small, where B's β is huge or merely small, and between one half and NEAR_ONE. */
+ *  it: over x, where only A's α is small, where B's β is huge or merely small or B's α is below 1, and between one half and NEAR_ONE. */
 export function quadratureBBeatsA(a: BetaShape, b: BetaShape): number {
   const upper = overBeta(a, b, (point) => upperTailAt(point, b));
-  const probability = hasSmallBeta(a) && b.beta < TINY_BETA && upper > NEAR_ONE ? 1 - overBeta(a, b, (point) => cdfAt(point, b)) : upper;
+  const probability = hasSmallBeta(a) && b.beta < TINY_BETA && b.alpha >= 1 && upper > NEAR_ONE ? 1 - overBeta(a, b, (point) => cdfAt(point, b)) : upper;
   return Math.min(1, Math.max(0, probability));
 }
 
