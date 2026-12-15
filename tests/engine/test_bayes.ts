@@ -22,6 +22,7 @@ interface ReferenceCase {
   formula: string;
   expected: number[];
   data?: number[][];
+  tolerance?: number;
 }
 
 const isNumberRows = (value: unknown): value is number[][] =>
@@ -31,8 +32,9 @@ const isNumbers = (value: unknown): value is number[] => Array.isArray(value) &&
 
 const isReferenceCase = (value: unknown): value is ReferenceCase => {
   if (!isObject(value)) return false;
-  const [formula, expected, data] = ["formula", "expected", "data"].map((key) => Reflect.get(value, key));
-  return typeof formula === "string" && isNumbers(expected) && (data === undefined || isNumberRows(data));
+  const [formula, expected, data, tolerance] = ["formula", "expected", "data", "tolerance"].map((key) => Reflect.get(value, key));
+  const known = typeof formula === "string" && isNumbers(expected) && (data === undefined || isNumberRows(data));
+  return known && (tolerance === undefined || typeof tolerance === "number");
 };
 
 const answers = (formula: string, data: StoredCellValue[][] = [[0]]): unknown[] => spilledBeside(formula, data).flat();
@@ -40,10 +42,10 @@ const close = (found: unknown, expected: number, tolerance: number): boolean =>
   typeof found === "number" && Math.abs(found - expected) <= tolerance * Math.max(Math.abs(expected), Number.MIN_VALUE);
 
 describe("BAYES functions against scipy", () => {
-  referenceCases("bayes-reference.json", isReferenceCase).forEach(({ formula, expected, data }) => {
+  referenceCases("bayes-reference.json", isReferenceCase).forEach(({ formula, expected, data, tolerance: given }) => {
     it(formula, () => {
       const found = answers(formula, data);
-      const tolerance = formula.startsWith("=BAYES.ABTEST") ? QUADRATURE_AGREEMENT : RELATIVE_AGREEMENT;
+      const tolerance = given ?? (formula.startsWith("=BAYES.ABTEST") ? QUADRATURE_AGREEMENT : RELATIVE_AGREEMENT);
       assert.equal(found.length, expected.length);
       expected.forEach((value, index) => assert.ok(close(found[index], value, tolerance), `${index}: ${String(found[index])} vs ${value}`));
     });

@@ -15,6 +15,8 @@ Writes tests/engine/fixtures/bayes-reference.json, which tests/engine/test_bayes
   double resolves, or just above 1, whose density has a cusp there: the same three answers by
   mpmath's tanh-sinh quadrature at high precision (lift intervals again checked against a Monte
   Carlo draw).
+- A/B where P(B > A) is within a few digits of 1: the same mpmath quadrature over the complement, held
+  to a few units in the last place.
 Regenerate with:  uv run tests/tools/generate_bayes_reference.py
 """
 
@@ -207,6 +209,15 @@ def mp_ab_cases(sa, ta, sb, tb, prior, with_lift):
     return cases
 
 
+def mp_near_one_case(sa, ta, sb, tb, prior):
+    """P(pB > pA) within a few digits of 1, held to a few units in the last place: a sum of terms near 1 loses more."""
+    mp.mp.dps = MP_DIGITS
+    a, b = mp_arms(sa, ta, sb, tb, prior)
+    prob = 1 - over_logit(a, lambda x, c: mp_cdf(x, c, b))
+    call = "=BAYES.ABTEST(%s)" % ", ".join(repr(v) for v in (sa, ta, sb, tb, *prior))
+    return {"formula": call, "expected": [float(prob)], "tolerance": NEAR_ONE_TOLERANCE}
+
+
 BINOMIALS = [(12, 40), (0, 10), (10, 10), (3, 7, (2, 8), 0.9), (480, 1000, (0.5, 0.5)), (7, 9, (1, 1), 0.5), (25000, 100000, (3.5, 1.25), 0.99)]
 POISSONS = [(37, 12), (0, 3), (4, 0.5, (2, 1), 0.9), (12000, 300, (0.5, 0.1)), (1, 2, (1, 1), 0.99)]
 NORMAL_RNG = np.random.default_rng(91)
@@ -236,6 +247,13 @@ SINGULAR_ABTESTS = [
     (4, 5, 794, 800, (0.2, 0.2), True),
 ]
 
+# A tiny β for B puts P(pB > pA) within a few digits of 1; there the answer is held to four units in the last place.
+NEAR_ONE_TOLERANCE = 4 * 2.0**-52
+NEAR_ONE_ABTESTS = [
+    (0, 2, 2, 2, (100.5, 1e-9)),
+    (0, 1, 1, 1, (1.5, 1e-14)),
+]
+
 
 def main():
     cases = [binomial_case(*c) for c in BINOMIALS]
@@ -243,6 +261,7 @@ def main():
     cases += [normal_case(*c) for c in NORMALS]
     cases += [case for c in ABTESTS for case in ab_cases(*c)]
     cases += [case for c in SINGULAR_ABTESTS for case in mp_ab_cases(*c)]
+    cases += [mp_near_one_case(*c) for c in NEAR_ONE_ABTESTS]
     OUT.write_text(json.dumps({"scipy": "1.18.1", "mpmath": "1.3.0", "cases": cases}, indent=2) + "\n")
     print(f"wrote {len(cases)} cases to {OUT}")
 
