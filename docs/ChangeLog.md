@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: `INTEG.TEXT` integrates whole powers and products of `SIN` and `COS` of linear arguments, such as `SIN(x)^2` and `SIN(2*x)*COS(3*x)`. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `INTEG.TEXT` integrates `EXP` of a linear argument times `SIN` or `COS` of a linear argument. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `INTEG.TEXT` integrates `LN`, `LOG`, `LOG10`, `ATAN`, `ATANH`, `ASIN`, `ACOS` and `ASINH` of a linear argument, alone or times a polynomial, by parts. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `CWT`, the continuous wavelet transform as PyWavelets' `cwt` with the Morlet and Mexican hat wavelets. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#time-frequency-analysis) ([#118](https://github.com/receptron/agentcalc/issues/118)).
