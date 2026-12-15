@@ -31,6 +31,10 @@ const HALF = 0.5;
 // applies its stopping tests to it: where no point lowers the penalty, those tests decide whether x is stationary.
 const SHRINK_FLOOR = 0.1;
 const KRAFT_TRIALS = 10;
+// scipy's difference step for SLSQP. The usual step, the cube root of ε, balances rounding against truncation for a
+// smooth f, but a large third derivative can turn its slope around; before a stalled point is unconverged, its
+// gradient is differenced again with this one.
+const SCIPY_DIFFERENCE_STEP = Math.sqrt(Number.EPSILON);
 const SHARES = Array.from({ length: HALVINGS }, (_, halvings) => HALF ** halvings);
 // Powell's damping: the curvature sᵀy kept at least this share of sᵀBs, by mixing in this share of B·s.
 const DAMPING_SHARE = 0.2;
@@ -88,6 +92,8 @@ interface State {
   settled: boolean;
   // The descent check moved x to `at`: B's own step comes next.
   probed: boolean;
+  // `at`'s gradient was differenced again with scipy's step.
+  refined: boolean;
 }
 
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, index) => total + value * (b[index] ?? 0), 0);
@@ -107,10 +113,11 @@ function objectiveAt(search: Search, x: number[]): number {
   return search.problem.objective(x);
 }
 
-/** f, its gradient (#NUM! when not finite) and the constraints linearised at x, which for linear rows is exact. */
-function iterateAt(search: Search, x: number[], value: number, values: Values): Read<Iterate> {
+/** f, its gradient (#NUM! when not finite; differenced with `step`, or the usual one) and the constraints linearised at
+ *  x, which for linear rows is exact. */
+function iterateAt(search: Search, x: number[], value: number, values: Values, step?: number): Read<Iterate> {
   const { constraints, box } = search.problem;
-  const gradient = differencedJacobian((point) => [objectiveAt(search, point)], x, [value], box);
+  const gradient = differencedJacobian((point) => [objectiveAt(search, point)], x, [value], box, step);
   if (isSpreadsheetErrorValue(gradient)) return gradient;
   const linearised = {
     inequalityValues: values.inequality,
@@ -305,18 +312,29 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
   const s = next.x.map((entry, k) => entry - (at.x[k] ?? 0));
   const y = lagrangianGradient(next, step).map((entry, k) => entry - (lagrangianGradient(at, step)[k] ?? 0));
   const settled = Math.abs(next.value - at.value) < ACCURACY || norm(s) < ACCURACY;
-  return { next: { at: next, hessian: updatedHessian(state.hessian, s, y), penalties, updates: state.updates + 1, settled, probed: false } };
+  return { next: { at: next, hessian: updatedHessian(state.hessian, s, y), penalties, updates: state.updates + 1, settled, probed: false, refined: false } };
 }
 
 /** No step lowers the penalty. A feasible point is stationary where Kraft's tests hold at it or at the trial his search
  *  would take; there the descent check decides (with B already the identity, the search just made was that check).
- *  Otherwise B starts afresh once, and after that a feasible point is unconverged (#NUM!) and an infeasible one is
- *  restored. */
+ *  Otherwise B starts afresh once; after that a feasible point's gradient is differenced again with scipy's step, and
+ *  past that it is unconverged (#NUM!). An infeasible one is restored. */
 function stalled(search: Search, state: State, step: Step, missed: { feasible: boolean; kraftSettled: boolean }): Outcome {
   if (missed.feasible && (missed.kraftSettled || kraftHolds(state, step)))
     return state.updates === 0 ? { done: true } : (descended(search, state) ?? { done: true });
   if (state.updates > 0) return { next: afresh(state) };
-  return missed.feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
+  return missed.feasible ? (refined(search, state) ?? { done: false }) : (restored(search, state) ?? NA_ERROR);
+}
+
+/** The state with `at`'s gradient differenced again with scipy's step; null where it already was, or the budget
+ *  cannot afford it (the search is then spent), or a sample there fails. */
+function refined(search: Search, state: State): Outcome | null {
+  if (state.refined) return null;
+  search.spent ||= search.evaluations + gradientCost(search.problem) > search.problem.evaluations;
+  if (search.spent) return null;
+  const { at } = state;
+  const again = iterateAt(search, at.x, at.value, at.values, SCIPY_DIFFERENCE_STEP);
+  return isSpreadsheetErrorValue(again) ? null : { next: { ...state, at: again, refined: true } };
 }
 
 const squaredMiss = (values: Values): number =>
@@ -350,7 +368,7 @@ function restored(search: Search, state: State): Outcome | null {
   const found = d ? restoredPoint(search, at, d) : null;
   if (!found || isSpreadsheetErrorValue(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
-  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, probed: false } };
+  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, probed: false, refined: false } };
 }
 
 /** The constrained minimum from the start (moved into the box): #N/A when the constraints cannot be met, #NUM! when a
@@ -371,6 +389,7 @@ export function constrainedMinimum(problem: ConstrainedProblem): Read<Constraine
       updates: 0,
       settled: false,
       probed: false,
+      refined: false,
     },
   };
   for (let iteration = 0; iteration < MAX_ITERATIONS && search.evaluations < problem.evaluations; iteration += 1) {

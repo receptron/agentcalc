@@ -68,10 +68,10 @@ function centralOrOneSided(sample: (offset: number) => Sample, value: number[], 
 }
 
 /** f's partials along coordinate `index`: f's error at a step, or #NUM! for a value that is not finite. */
-function column(f: VectorValues, x: number[], value: number[], index: number, side: VariableBound): Read<number[]> {
+function column(f: VectorValues, x: number[], value: number[], index: number, side: VariableBound, step: number): Read<number[]> {
   const at = x[index] ?? 0;
   const [below, above] = [at - side.lower, side.upper - at];
-  const standard = DIFFERENCE_STEP * Math.max(1, Math.abs(at));
+  const standard = step * Math.max(1, Math.abs(at));
   const [central, oneSided] = [Math.min(standard, below, above), Math.min(standard, Math.max(below, above) / 2)];
   const sample = (offset: number): Sample => sampled(f, x, index, offset, side);
   if (central > 0 && central >= oneSided) return centralOrOneSided(sample, value, central);
@@ -88,9 +88,9 @@ function nearOrBoth(value: number[], near: Sample, far: () => Sample): Read<numb
   return oneSidedDifference(value, near, isSpreadsheetErrorValue(farther.values) ? near : farther);
 }
 
-/** ∂fᵢ/∂xₖ as rows i and columns k; f's error at a step, or #NUM! for a value there that is not finite. */
-export function differencedJacobian(f: VectorValues, x: number[], value: number[], box: VariableBound[]): Read<Matrix> {
-  const columns = readAll(x.map((_, index) => column(f, x, value, index, box[index] ?? { lower: -Infinity, upper: Infinity })));
+/** ∂fᵢ/∂xₖ as rows i and columns k, each step `step` of max(1, |xₖ|); f's error at a step, or #NUM! for a value there that is not finite. */
+export function differencedJacobian(f: VectorValues, x: number[], value: number[], box: VariableBound[], step = DIFFERENCE_STEP): Read<Matrix> {
+  const columns = readAll(x.map((_, index) => column(f, x, value, index, box[index] ?? { lower: -Infinity, upper: Infinity }, step)));
   if (isSpreadsheetErrorValue(columns)) return columns;
   return value.map((_, row) => columns.map((entries) => entries[row] ?? 0));
 }
