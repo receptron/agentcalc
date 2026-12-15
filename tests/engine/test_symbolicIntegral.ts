@@ -117,20 +117,72 @@ describe("INTEG.TEXT's text", () => {
   });
 });
 
+describe("INTEG.TEXT's logarithm and inverse-function rule", () => {
+  it("integrates a logarithm or an inverse function of a linear u by parts, keeping the call as the body writes it", () => {
+    assert.equal(integralOf("LN(x)"), "x*LN(x) - x");
+    // P is shifted to vanish at the root of u, so no LN(ABS(u)) term appears beside LN(u).
+    assert.equal(integralOf("LN(2*x + 1)"), "(x + 1/2)*LN(2*x + 1) - x");
+    assert.equal(integralOf("x^2*LOG(x, 2)"), "1/3*x^3*LOG(x, 2) - 1/9*x^3/LN(2)");
+    assert.equal(integralOf("LOG(x)"), "x*LOG(x) - x/LN(10)");
+    assert.equal(integralOf("ATAN(x)"), "x*ATAN(x) - 1/2*LN(x^2 + 1)");
+    assert.equal(integralOf("ASIN(x)"), "x*ASIN(x) + SQRT(1 - x^2)");
+    assert.equal(integralOf("x*ACOS(x)"), "(1/2*x^2 - 1/4)*ACOS(x) - 1/4*x*SQRT(1 - x^2)");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, LOG(x, y)))"), "x*LOG(x, y) - x/LN(y)");
+    // The body has no value where u ≤ 0, and neither has the text.
+    assert.equal(valueAt("x*LN(x) - x", -1), "#NUM!");
+    // u is written into SQRT(1 - u^2) and LN(1 - u^2) as the body has it, so where the body rounds u to ±1 or just
+    // inside, the text has a value too: ASIN(0.1*16 - 0.6) is π/2, and ATANH(1.4 - 0.1*4) is finite.
+    const asin = integralOf("ASIN(0.1*x - 0.6)");
+    assert.equal(asin, "(x - 6)*ASIN(0.1*x - 0.6) + 10*SQRT(1 - (0.1*x - 0.6)^2)");
+    assert.ok(closeTo(valueAt(String(asin), 16), 5 * Math.PI, AGREEMENT), String(asin));
+    assert.equal(typeof valueAt(String(integralOf("ATANH(1.4 - 0.1*x)")), 4), "number");
+    // A zero polynomial is declined, as 0 would have a value where LN(x) has none.
+    assert.equal(integralOf("(x - x)*LN(x)"), "#N/A");
+    // Every coefficient worked on the way keeps below 10^15: Q(t) = 1250000000000000*t^2 here.
+    assert.equal(integralOf("x*ASIN(x/50000000)"), "#N/A");
+    // The remainder 1100000000000000*t, and x = 10*t - 1000000000000000, are such coefficients too.
+    assert.equal(integralOf("(900000000000000 - 600000000000000*x^2)*ATAN(x)"), "#N/A");
+    assert.equal(integralOf("(x - x + 0.5)*ATAN(0.1*x + 100000000000000)"), "#N/A");
+  });
+});
+
+describe("INTEG.TEXT's exponential-times-sine rule", () => {
+  it("integrates EXP of a linear u times SIN or COS of a linear v, in either order, keeping both calls' arguments", () => {
+    assert.equal(integralOf("EXP(x)*SIN(x)"), "EXP(x)*(1/2*SIN(x) - 1/2*COS(x))");
+    assert.equal(integralOf("COS(3*x)*EXP(2*x)"), "EXP(2*x)*(3/13*SIN(3*x) + 2/13*COS(3*x))");
+    assert.equal(integralOf("EXP(0.5*x)*COS(x)"), "EXP(0.5*x)*(4/5*SIN(x) + 2/5*COS(x))");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*EXP(-x)*SIN(x)))"), "y*(EXP(-x)*(-(1/2*SIN(x)) - 1/2*COS(x)))");
+    // a² + c² is a coefficient worked on the way, so it keeps below 10^15 too.
+    assert.equal(integralOf("EXP(100000000*x)*SIN(100000000*x)"), "#N/A");
+    // The rule takes exactly the two factors: a polynomial, a third call or another kind of growth is a later family.
+    [
+      "x*EXP(x)*SIN(x)",
+      "EXP(x)*SIN(x)*COS(x)",
+      "EXP(x)*EXP(x)*SIN(x)",
+      "2^x*SIN(x)",
+      "SINH(x)*SIN(x)",
+      "EXP(x)*SIN(x^2)",
+      "EXP(x + SIGN(x))*COS(x)",
+      "EXP(0*x + 1)*SIN(x)",
+      "EXP(x)*COS(0*x + 1)",
+    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+});
+
 describe("the bodies outside INTEG.TEXT's rules", () => {
   it("answer #N/A, including a step or a comparison that would make a straight-line rule wrong", () => {
     [
       "EXP(x^2)",
       "SIN(x)^2",
       "SIN(x)*COS(x)",
-      "EXP(x)*SIN(x)",
+      "x*EXP(x)*SIN(x)",
       "1/(x^3 + 2)",
       "ABS(x)",
       "SIGN(x)",
-      "LN(x)",
-      "x*LN(x)",
+      "LN(x^2)",
+      "EXP(x)*LN(x)",
       "TAN(x)",
-      "ATAN(x)",
+      "ACOSH(x)",
       "SQRT(x)*x",
       "SQRT(x^2 + 1)",
       "1/SQRT(x)",
@@ -149,6 +201,11 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "EXP(x)/x",
       // A slope, an exponent or a coefficient must be an exact number: a parameter, rounding or a coefficient past 10^15 is no straight line.
       "EXP(y*x)",
+      "LN(y*x)",
+      "LOG(x, x)",
+      "LN(x + SIGN(x))",
+      "LN(x)*ATAN(x)",
+      "ASIN(0.1*x + 0.2*x - 0.3*x)",
       "EXP(0.1*x + 0.2*x - 0.3*x)",
       "x^1E16",
       "(x^((10^18 + 1)/10^18) - x)*10^18",
@@ -232,6 +289,25 @@ const ENTIRE_SHAPES: readonly ((random: Random) => string)[] = [
   (random) => `${polynomial(random)}*${pick(random, FUNCTIONS)}(${linear(random)}/2)`,
   (random) => `${pick(random, FUNCTIONS)}(${linear(random)})*${polynomial(random)}`,
   (random) => `${pick(random, [2, 3, 0.5])}^${linear(random)}`,
+  (random) => `EXP(${linear(random)}/2)*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})*EXP(${linear(random)}/2)`,
+];
+
+// A logarithm or inverse function whose u stays inside its domain for every point in [−4, 4].
+const INVERSE_CALLS: readonly ((random: Random) => string)[] = [
+  (random) => `${pick(random, ["LN", "LOG10"])}(${pick(random, [0.5, 1, -0.5, -1])}*x + 5)`,
+  (random) => `LOG(${pick(random, [0.5, 1])}*x + 5, ${pick(random, [2, 3, 0.5])})`,
+  (random) => `${pick(random, ["ATAN", "ASINH"])}(${linear(random)})`,
+  (random) => `${pick(random, ["ASIN", "ACOS", "ATANH"])}(x/8 + ${pick(random, [0, 0.25, -0.25])})`,
+  // u reaches ±1 at the ends of [−4, 4], where ASIN and ACOS still have a value.
+  (random) => `${pick(random, ["ASIN", "ACOS"])}(${pick(random, [0.25, -0.25])}*x)`,
+];
+const inverseCall = (random: Random): string => pick(random, INVERSE_CALLS)(random);
+
+const INVERSE_SHAPES: readonly ((random: Random) => string)[] = [
+  inverseCall,
+  (random) => `${polynomial(random)}*${inverseCall(random)}`,
+  (random) => `${inverseCall(random)}*x^${pick(random, [1, 2, 3])}`,
 ];
 
 /** A sum of one to three terms, each a coefficient times a shape. */
@@ -259,6 +335,8 @@ function integralMatches(body: string, text: string, a: number, b: number): bool
 }
 
 const POINT_RANGE = 4;
+// A point inside [−POINT_RANGE, POINT_RANGE] by this factor stays off the ends, where u = ±1.
+const INTERIOR = 0.99;
 const point = (random: Random): number => Math.round((random() * 2 - 1) * POINT_RANGE * 100) / 100;
 
 const baseSeed = Number(process.env["INTEG_SEED"] ?? Date.now() % 1_000_000);
@@ -272,6 +350,22 @@ describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})
       const [a, b] = [point(random), point(random)];
       assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
       assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+    });
+  });
+
+  it("logarithms and inverse functions times a polynomial: always integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
+    forTrials(baseSeed + 3, 60, (random) => {
+      const body = generatedBody(random, INVERSE_SHAPES);
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      // DERIV.TEXT's F′ divides by √(1 − u²), so the derivative is compared inside the range, where |u| < 1.
+      const [a, b] = [point(random) * INTERIOR, point(random)];
+      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
+      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+      // Wherever the body has a value, the text has one, the ends of the range included.
+      [a, b, -POINT_RANGE, POINT_RANGE].forEach((at) =>
+        assert.ok(typeof valueAt(body, at) !== "number" || typeof valueAt(text, at) === "number", `seed ${baseSeed}: ${body}: ${text} at ${at}`),
+      );
     });
   });
 
@@ -307,7 +401,7 @@ const rationalBody = (random: Random): string =>
 
 // Generated trees over everything DERIV.TEXT reads, steps and comparisons included.
 const TREE_DEPTH = 3;
-const TREE_CALLS = ["EXP", "SIN", "COS", "SINH", "COSH", "SQRT", "ABS", "SIGN", "LN", "TAN", "ATAN"];
+const TREE_CALLS = ["EXP", "SIN", "COS", "SINH", "COSH", "SQRT", "ABS", "SIGN", "LN", "LOG10", "TAN", "ATAN", "ASIN", "ACOS", "ATANH", "ASINH", "ACOSH"];
 const OPERATORS = ["+", "-", "*", "/", "^"];
 
 function randomTree(random: Random, depth: number): string {

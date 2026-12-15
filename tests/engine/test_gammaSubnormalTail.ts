@@ -1,8 +1,10 @@
-// The gamma tails Q(a, x) and P(a, x) in the subnormal range: their exponential front and their continued
-// fraction or series are combined before the product is rounded into the subnormals, so the answer is rounded
-// once. A case whose true tail is clear of a halfway point (marked exact) must be the correctly rounded value;
-// one near a halfway point may round either way, within a unit and the relative tolerance. The reference values
-// are mpmath's (fixtures/gamma-subnormal-reference.json, from tests/tools/generate_gamma_subnormal_reference.py).
+// The gamma tails Q(a, x) and P(a, x) in the subnormal range. Where the exponential front is itself subnormal and
+// the lift is the more accurate, the front and the continued fraction or series are combined before the product is
+// rounded into the subnormals, so a tail just under half the smallest subnormal is 0; near the normal boundary the
+// plain product is kept. A case whose true tail is clear of a halfway point (marked exact) must be the correctly
+// rounded value; one near a halfway point may round either way, within a unit and the relative tolerance. The
+// reference values are mpmath's (fixtures/gamma-subnormal-reference.json, from
+// tests/tools/generate_gamma_subnormal_reference.py).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -39,7 +41,7 @@ describe("the gamma tails in the subnormal range", () => {
     const { tail, a, x, expected, exact } = reference;
     it(`${tail === "upper" ? "Q" : "P"}(${a}, ${x}) is ${exact ? "" : "about "}${expected}`, () => {
       const answer = tailOf(reference);
-      const allowed = exact ? 0 : 1 + (RELATIVE_TOLERANCE * expected) / SMALLEST_SUBNORMAL;
+      const allowed = exact ? 0 : 1 + RELATIVE_TOLERANCE * (expected / SMALLEST_SUBNORMAL);
       assert.ok(unitsApart(answer, expected) <= allowed, `${answer}`);
     });
   });

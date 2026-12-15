@@ -147,9 +147,14 @@ describe("Tukey's window as scipy builds it", () => {
 
 describe("wavelet refusals", () => {
   const x = column([1, 2, 3, 4, 5, 6, 7, 8]);
-  it("refuses a wavelet it does not know or left out, and reads one in any case", () => {
+  it("refuses a wavelet it does not know or an empty one, and reads one in any case", () => {
     ['"db11"', '"bior1.3"', "4", '""', ""].forEach((name) => assert.deepEqual(spilledBeside(`=DWT(A1:A8,${name})`, x), [["#VALUE!"]], name));
     assert.deepEqual(spilledBeside('=DWT(A1:A8,"HAAR")', x), spilledBeside('=DWT(A1:A8,"haar")', x));
+  });
+  it("answers a left-out wavelet as too few arguments", () => {
+    ["=DWT(A1:A8)", "=IDWT(A1:A4,A5:A8)", "=WAVEDEC(A1:A8)", "=WAVEREC(A1:A8)"].forEach((formula) =>
+      assert.deepEqual(spilledBeside(formula, x), [["#ERROR!"]], formula),
+    );
   });
   it("refuses halves of different lengths (#N/A) or too short for the filter (#NUM!)", () => {
     assert.deepEqual(

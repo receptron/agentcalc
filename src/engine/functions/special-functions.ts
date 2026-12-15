@@ -7,6 +7,7 @@
  */
 
 import { SMALLEST_NORMAL } from "../decimalText";
+import { betaFractionNearOne, takesFractionFromComplement } from "./beta-fraction-near-one-math";
 import { ROUND_UP_ROOM, lowerAnswerLift, lowerTailFromFront } from "./beta-lower-front-math";
 import { exactLambda } from "./exactLambda";
 import { log1pmx } from "./log1pmx";
@@ -116,7 +117,8 @@ function stirlingFrontVanishes(logFront: number, x: number, complement: number, 
 }
 
 /** Lentz's evaluation of the incomplete beta continued fraction. */
-function betaContinuedFraction(x: number, a: number, b: number): number {
+function betaContinuedFraction(x: number, complement: number, a: number, b: number): number {
+  if (takesFractionFromComplement(x, complement, a, b)) return betaFractionNearOne(x, complement, a, b);
   const state = { c: 1, d: 1 / clamp(1 - ((a + b) * x) / (a + 1)), result: 0 };
   state.result = state.d;
   for (let m = 1; m <= MAX_ITERATIONS; m += 1) {
@@ -177,12 +179,12 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   const lift = belowTurn ? lowerAnswerLift(logComplement, a, b) + ROUND_UP_ROOM : 0;
   if (frontVanishes(logFront + lift, a * logX, b * logComplement, a, b) || stirlingFrontVanishes(logFront, x, complement, a, b)) return belowTurn ? 0 : scale;
   if (belowTurn) {
-    const lower = lowerTailFromFront(logFront, betaContinuedFraction(x, a, b), a, scale);
+    const lower = lowerTailFromFront(logFront, betaContinuedFraction(x, complement, a, b), a, scale);
     // The fraction's bound can be vast for shapes near the largest number, whose fraction then overflows; a front
     // that vanished by the test without the lift then keeps that answer.
     return Number.isNaN(lower) && frontVanishes(logFront, a * logX, b * logComplement, a, b) ? 0 : lower;
   }
-  return scale * (1 - (Math.exp(logFront) * betaContinuedFraction(complement, b, a)) / b);
+  return scale * (1 - (Math.exp(logFront) * betaContinuedFraction(complement, x, b, a)) / b);
 }
 
 const stirlingDifference = (p: number, q: number): number => stirlingCorrection(p) + stirlingCorrection(q) - stirlingCorrection(p + q);
@@ -232,7 +234,7 @@ function timesExp(factor: number, logFront: number): number {
 }
 
 /** Whether the lift's rounding error is below the plain product's first rounding (half a unit times the factor),
- *  both in units of the smallest subnormal, so neither side underflows. */
+ *  both in units of the smallest subnormal; the lift's side is taken in units so that it does not underflow. */
 function liftIsCloser(factor: number, product: number): boolean {
   return LIFT_ERROR_ULPS * (Math.abs(product) / Number.MIN_VALUE) * Number.EPSILON < HALF * Math.abs(factor);
 }
