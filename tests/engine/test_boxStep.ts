@@ -8,6 +8,10 @@ import { dot } from "../../src/engine/functions/linear-algebra-math.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 
 const UNIT = { lower: [-1, -1], upper: [1, 1] };
+// |d| = 1.5 · 2¹⁰²³ · √2 passes the largest double, while 1 / |d| ≈ 5.2E-309 is a subnormal one.
+const HUGE_MANTISSA = 1.5;
+const HUGE_EXPONENT = 1023;
+const HUGE_ENTRY = HUGE_MANTISSA * 2 ** HUGE_EXPONENT;
 
 describe("the step's point projected into the box", () => {
   it("runs to the bound the whole step overshoots, the other coordinate as stepped", () => {
@@ -58,6 +62,12 @@ describe("lnsrlb's first and largest steps", () => {
     assert.deepEqual(lineStepRange([0, 0], [3, 4], { lower: [-1], upper: [] }, true), { first: 0.2, largest: 1 });
     assert.deepEqual(lineStepRange([0, 0], [0.3, 0.4], { lower: [-1], upper: [] }, true), { first: 1, largest: 1 });
     assert.deepEqual(lineStepRange([0, 0], [3, 4], { lower: [], upper: [] }, true), { first: 0.2, largest: 1e10 });
+  });
+
+  it("starts at a representable 1 / |d| where |d| itself overflows", () => {
+    const { first } = lineStepRange([0, 0], [HUGE_ENTRY, HUGE_ENTRY], { lower: [], upper: [] }, true);
+    const expected = (1 / HUGE_MANTISSA / Math.SQRT2) * 2 ** -HUGE_EXPONENT;
+    assert.ok(first > 0 && Math.abs(first - expected) <= Number.MIN_VALUE, `${first} vs ${expected}`);
   });
 
   it("starts at 1 after the first iteration, up to the nearest bound and never below 1", () => {
