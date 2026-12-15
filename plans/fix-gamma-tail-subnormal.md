@@ -19,7 +19,7 @@ only because a normal exponential was multiplied by a small factor is rounded on
   recomputed;
 - the exponential is below the smallest normal, rounded zero included, so it has been rounded early;
 - the factor is not 1, so there is a second rounding at all;
-- the lift's own error, a few ulps of the product, is below the plain product's early rounding, half a unit
+- the lift's estimated error, a few ulps of the product, is below the plain product's early rounding, half a unit
   times the factor. Near the normal boundary it is not, and the plain product is kept.
 
 The lift forms the product 2^SUBNORMAL_SHIFT_BITS higher, where it is normal: e^(logFront + k·ln 2), with ln 2

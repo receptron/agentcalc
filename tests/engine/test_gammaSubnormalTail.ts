@@ -1,5 +1,5 @@
 // The gamma tails Q(a, x) and P(a, x) in the subnormal range. Where the exponential front is itself subnormal and
-// the lift is the more accurate, the front and the continued fraction or series are combined before the product is
+// the lift's estimated error is the smaller, the front and the continued fraction or series are combined before the product is
 // rounded into the subnormals, so a tail just under half the smallest subnormal is 0; near the normal boundary the
 // plain product is kept. A case whose true tail is clear of a halfway point (marked exact) must be the correctly
 // rounded value; one near a halfway point may round either way, within a unit and the relative tolerance. The
@@ -46,7 +46,7 @@ describe("the gamma tails in the subnormal range", () => {
     });
   });
 
-  // Near the normal boundary the plain product is the more accurate, and a normal product is never recomputed:
+  // Near the normal boundary the plain product's estimated error is the smaller, and a normal product is never recomputed:
   // these are the answers before the lift existed, correctly rounded where the product is subnormal.
   it("is the plain product near the normal boundary", () => {
     const cases: [number, number, number][] = [

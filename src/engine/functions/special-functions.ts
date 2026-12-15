@@ -217,13 +217,13 @@ const SUBNORMAL_SHIFT_BITS = 128;
 // two multiplications and the low part of ln 2.
 const LIFT_ERROR_ULPS = 2;
 
-/** factor · e^logFront, rounded into the subnormals once where that is the more accurate way.
+/** factor · e^logFront, rounded into the subnormals once where that is estimated to be the more accurate way.
  *  The plain product rounds twice where e^logFront is itself subnormal (half a unit, times the factor, and then
  *  half a unit again): a tail of half a unit could round up to the smallest subnormal. The product formed
  *  2^SUBNORMAL_SHIFT_BITS higher, in the normal range, and scaled down rounds once into the subnormals but
  *  carries a few ulps of its own, which near the normal boundary are more than the plain product's error.
  *  So the lift is taken only where the product is below the smallest normal (rounded zero included) and the
- *  lift's error is the smaller; a factor of 1
+ *  lift's estimated error is the smaller (an estimate: near a halfway point either way can be a unit off); a factor of 1
  *  leaves one rounding already. */
 function timesExp(factor: number, logFront: number): number {
   const front = Math.exp(logFront);
@@ -233,7 +233,7 @@ function timesExp(factor: number, logFront: number): number {
   return lifted * 2 ** -SUBNORMAL_SHIFT_BITS;
 }
 
-/** Whether the lift's rounding error is below the plain product's first rounding (half a unit times the factor),
+/** Whether the lift's estimated rounding error is below the plain product's first rounding (half a unit times the factor),
  *  both in units of the smallest subnormal; the lift's side is taken in units so that it does not underflow. */
 function liftIsCloser(factor: number, product: number): boolean {
   return LIFT_ERROR_ULPS * (Math.abs(product) / Number.MIN_VALUE) * Number.EPSILON < HALF * Math.abs(factor);
