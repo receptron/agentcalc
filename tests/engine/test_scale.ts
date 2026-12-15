@@ -194,17 +194,28 @@ const TRIALS = 200;
 const CONSTANT_ZERO_METHODS: readonly ScaleMethod[] = ["minmax", "robust", "quantile"];
 const MAX_HEIGHT = 30;
 const VALUE_POOL = [-1e6, -3.5, -1, -0.25, 0, 0, 1e-9, 0.5, 1, 2, 2, 7, 1e3, 4.2e7];
+// Half the columns, and half the ranges, are drawn one way and half the other.
+const EVEN_CHANCE = 0.5;
+// A spread value is uniform in ±½ times 10 to a whole power below this.
+const SPREAD_POWERS = 6;
+// minmax's generated range runs from −1 − (below this) to 1 + (below this).
+const MINMAX_WIDENING = 3;
+// robust's generated range: a low percentile at most the median, a high one from it up to 100.
+const MEDIAN_PERCENT = 50;
+const PERCENT_LIMIT = 100;
+
+const wholeBelow = (random: Random, limit: number): number => Math.floor(random() * limit);
 
 function generatedColumn(random: Random): number[] {
-  const height = 1 + Math.floor(random() * MAX_HEIGHT);
-  const spread = random() < 0.5;
-  return Array.from({ length: height }, () => (spread ? (random() - 0.5) * 10 ** Math.floor(random() * 6) : pick(random, VALUE_POOL)));
+  const height = 1 + wholeBelow(random, MAX_HEIGHT);
+  const spread = random() < EVEN_CHANCE;
+  return Array.from({ length: height }, () => (spread ? (random() - EVEN_CHANCE) * 10 ** wholeBelow(random, SPREAD_POWERS) : pick(random, VALUE_POOL)));
 }
 
 const generatedRange = (random: Random, method: ScaleMethod): ScaleRange | undefined => {
-  if (method === "minmax") return random() < 0.5 ? undefined : [-1 - Math.floor(random() * 3), 1 + Math.floor(random() * 3)];
-  if (method === "robust") return random() < 0.5 ? undefined : [Math.floor(random() * 50), 50 + Math.floor(random() * 51)];
-  return undefined;
+  if (method === "minmax") return random() < EVEN_CHANCE ? undefined : [-1 - wholeBelow(random, MINMAX_WIDENING), 1 + wholeBelow(random, MINMAX_WIDENING)];
+  if (method !== "robust" || random() < EVEN_CHANCE) return undefined;
+  return [wholeBelow(random, MEDIAN_PERCENT), MEDIAN_PERCENT + wholeBelow(random, PERCENT_LIMIT - MEDIAN_PERCENT + 1)];
 };
 
 function scaledColumn(column: readonly number[], method: ScaleMethod, range: ScaleRange | undefined): number[] {
