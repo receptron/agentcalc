@@ -20,16 +20,17 @@ TFIDF takes stop_words and token_pattern too, so the two read a corpus the same 
   `str.isalnum` or `_`, so a combining mark ends a run, and a run of Chinese or Japanese is one token.
 - **token_pattern** uses REGEX's syntax (`compiledPattern`). With one capturing group the group is the
   token, as `re.findall` returns it; more than one group is `#VALUE!` (scikit-learn raises). REGEX's `\w`
-  is ASCII, so the fixtures run custom patterns over ASCII corpora only.
-- **stop_words**: TRUE is scikit-learn's English list (copied verbatim, checked against the fixture); FALSE
+  is ASCII, the next match starts one character on after an empty one, and a repeated group keeps the last
+  repeat's capture. The fixtures use only patterns where Python and JavaScript agree; tests pin the rest.
+- **stop_words**: TRUE (as one value, not a range) is scikit-learn's English list (copied verbatim, checked against the fixture); FALSE
   or left out is none; a range or array is a custom list compared with the lowercased tokens as written.
 - **Order**: the vocabulary is sorted by code point (Python's string order), not UTF-16 unit.
 - **NGRAMS** spills term | count, the most frequent first, a tie by term; top keeps the first top rows.
 - **TFIDF** spills a header row of the vocabulary over one row of weights per document; given top, each
   document's top heaviest terms instead, a tie by term, blank past the terms it holds.
 - **Weights**: smooth idf, ln((1 + n) / (1 + df)) + 1, rows scaled to unit length; an empty document's row
-  is all 0. Compared with scikit-learn within 1e-15, as numpy's log and summing order may differ in the
-  last bit.
+  is all 0. The squares are summed in first-appearance order, scikit-learn's stored order. Compared within
+  1e-15, as numpy's log may differ in the last bit.
 - **Errors**: argument errors in order; `#NUM!` for n or top not a whole number from 1, or an answer
   larger than a sheet; `#CALC!` for an empty vocabulary (scikit-learn's "empty vocabulary").
 - **README**: the issue asks for the CJK note there. The README carries no per-function detail and links to

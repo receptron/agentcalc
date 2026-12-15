@@ -22,7 +22,7 @@ import {
   type CountMatrix,
 } from "../../src/engine/functions/text-vectorize-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { exactSpill, field, firstCell, spilledBlock } from "./latentSheet.ts";
+import { exactSpill, field, firstCell } from "./latentSheet.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
@@ -115,18 +115,17 @@ function checkRuleCase(vectorizeCase: VectorizeCase): void {
   assert.ok(!isSpreadsheetErrorValue(matrix), label);
   assert.deepEqual(rankedTermCounts(matrix).slice(0, vectorizeCase.top ?? undefined), vectorizeCase.counts, label);
   assert.deepEqual(matrix.vocabulary, vectorizeCase.vocabulary, label);
+  checkRuleWeights(matrix, vectorizeCase, label);
+}
+
+function checkRuleWeights(matrix: CountMatrix, { weights: expected, top, topTerms: tops }: VectorizeCase, label: string): void {
   const weights = tfidfWeights(matrix);
-  expectWeights(
-    weights.map((row) => weightRow(row, matrix.vocabulary)),
-    vectorizeCase.weights ?? [],
-    matrix.vocabulary.length,
-    label,
-  );
-  const { top } = vectorizeCase;
+  const rows = weights.map((row) => weightRow(row, matrix.vocabulary));
+  expectWeights(rows, expected ?? [], matrix.vocabulary.length, label);
   if (top !== null)
     assert.deepEqual(
       weights.map((row) => topTerms(row, top)),
-      vectorizeCase.topTerms,
+      tops,
       label,
     );
 }
@@ -152,6 +151,14 @@ function sheetFormula(name: string, { texts, n, top, stopWords, pattern }: Vecto
 
 const sheetRows = ({ texts }: VectorizeCase): string[][] => texts.map((text) => [text]);
 
+/** The answer's block, after checking its size with ROWS and COLUMNS: a spilled block reads a cell the
+ *  answer lacks as blank, so the block alone cannot tell a blank-padded answer from a short one. */
+function sizedSpill(formula: string, rows: SheetRows, height: number, width: number): CellValue[][] {
+  const inner = formula.slice(1);
+  assert.deepEqual([firstCell(`=ROWS(${inner})`, rows), firstCell(`=COLUMNS(${inner})`, rows)], [height, width], `${formula} is ${height} × ${width}`);
+  return exactSpill(formula, rows, height, width);
+}
+
 function checkSheetCase(vectorizeCase: VectorizeCase): void {
   const label = caseLabel(vectorizeCase);
   const rows = sheetRows(vectorizeCase);
@@ -160,10 +167,14 @@ function checkSheetCase(vectorizeCase: VectorizeCase): void {
     return assert.equal(firstCell(sheetFormula("TFIDF", vectorizeCase), rows), "#CALC!", label);
   }
   const counts = vectorizeCase.counts ?? [];
-  assert.deepEqual(exactSpill(sheetFormula("NGRAMS", vectorizeCase), rows, counts.length, 2), counts, `NGRAMS ${label}`);
+  assert.deepEqual(sizedSpill(sheetFormula("NGRAMS", vectorizeCase), rows, counts.length, 2), counts, `NGRAMS ${label}`);
+  checkSheetTfidf(vectorizeCase, rows, label);
+}
+
+function checkSheetTfidf(vectorizeCase: VectorizeCase, rows: SheetRows, label: string): void {
   const vocabulary = vectorizeCase.vocabulary ?? [];
   const { top, topTerms: tops } = vectorizeCase;
-  const tfidf = exactSpill(sheetFormula("TFIDF", vectorizeCase), rows, top === null ? rows.length + 1 : rows.length, top ?? vocabulary.length);
+  const tfidf = sizedSpill(sheetFormula("TFIDF", vectorizeCase), rows, top === null ? rows.length + 1 : rows.length, top ?? vocabulary.length);
   if (top !== null) return assert.deepEqual(tfidf, tops, `TFIDF ${label}`);
   assert.deepEqual(tfidf[0], vocabulary, `TFIDF ${label}`);
   expectWeights(tfidf.slice(1), vectorizeCase.weights ?? [], vocabulary.length, `TFIDF ${label}`);
@@ -192,6 +203,8 @@ const ERROR_CASES: readonly (readonly [string, SheetRows, string])[] = [
   ['=TFIDF(S!A1:A3, 1, , , "(a)(b)")', corpus, "#VALUE!"],
   ...["0", "1.5", "-1", "1, 0", "1, 2.5"].map((spec): [string, SheetRows, string] => [`=NGRAMS(S!A1:A3, ${spec})`, corpus, "#NUM!"]),
   ...["0", "1, 0"].map((spec): [string, SheetRows, string] => [`=TFIDF(S!A1:A3, ${spec})`, corpus, "#NUM!"]),
+  // Top terms past the sheet's columns before the empty vocabulary.
+  ['=TFIDF("a", 1, 16385)', [], "#NUM!"],
   ["=NGRAMS(S!A1:A3, 5)", corpus, "#CALC!"],
   ["=TFIDF(S!A1:A3, 1, , TRUE)", [["the of"], ["a"], [""]], "#CALC!"],
   // One term per document: a vocabulary one column wider than a sheet, while NGRAMS' rows still fit.
@@ -205,40 +218,75 @@ describe("NGRAMS' and TFIDF's argument errors", () => {
   });
 });
 
-describe("NGRAMS' and TFIDF's reading of their arguments", () => {
-  it("reads a number as its text and a blank cell as an empty document", () => {
-    assert.deepEqual(exactSpill("=NGRAMS(S!A1:A3)", [["2024 sales"], ["2024"], [""]], 2, 2), [
+/** Each formula over its sheet, and the whole answer it spills. */
+const READING_CASES: readonly (readonly [string, string, SheetRows, CellValue[][]])[] = [
+  [
+    "a number is its text",
+    "=NGRAMS(S!A1:A3)",
+    [["2024 sales"], ["2024"], [""]],
+    [
       ["2024", 2],
       ["sales", 1],
-    ]);
-    assert.deepEqual(exactSpill("=TFIDF(S!A1:A2, 1, 1)", [["sales"], [""]], 2, 1), [["sales"], [""]]);
-  });
-
-  it("takes a pattern's one group as the token", () => {
-    assert.deepEqual(exactSpill('=NGRAMS("a1 b22 a3", 1, , , "([a-z])\\d+")', [], 2, 2), [
+    ],
+  ],
+  [
+    "a blank cell is an empty document, padded with blanks",
+    "=TFIDF(S!A1:A2, 1, 3)",
+    [["sales"], [""]],
+    [
+      ["sales", "", ""],
+      ["", "", ""],
+    ],
+  ],
+  [
+    "a pattern's one group is the token",
+    '=NGRAMS("a1 b22 a3", 1, , , "([a-z])\\d+")',
+    [],
+    [
       ["a", 2],
       ["b", 1],
-    ]);
-  });
-
-  it("splits Japanese with a pattern, which the default leaves as one token", () => {
-    assert.deepEqual(exactSpill('=NGRAMS("日本語 の テキスト")', [], 2, 2), [
-      ["テキスト", 1],
-      ["日本語", 1],
-    ]);
-    assert.deepEqual(spilledBlock('=NGRAMS("日本語のテキスト")', [], 1, 2), [["日本語のテキスト", 1]]);
-    assert.deepEqual(exactSpill('=NGRAMS("日本語", 1, , , "\\p{Script=Han}")', [], 3, 2), [
+    ],
+  ],
+  ["the default pattern leaves Japanese as one token", '=NGRAMS("日本語のテキスト")', [], [["日本語のテキスト", 1]]],
+  [
+    "a pattern splits Japanese",
+    '=NGRAMS("日本語", 1, , , "\\p{Script=Han}")',
+    [],
+    [
       ["日", 1],
       ["本", 1],
       ["語", 1],
-    ]);
-  });
-
-  it("compares custom stop words with the lowercased tokens as written", () => {
-    assert.deepEqual(exactSpill('=NGRAMS(S!A1:A3, 1, , {"Report","the"})', corpus, 2, 2), [
+    ],
+  ],
+  [
+    "custom stop words compare as written",
+    '=NGRAMS(S!A1:A3, 1, , {"Report","the"})',
+    corpus,
+    [
       ["data", 3],
       ["report", 2],
-    ]);
+    ],
+  ],
+  [
+    "a logical in a range is a word, not the switch",
+    '=NGRAMS("the cat", 1, , S!A1:A1)',
+    [["=TRUE()"]],
+    [
+      ["cat", 1],
+      ["the", 1],
+    ],
+  ],
+  ["a computed blank is no stop word", '=NGRAMS("b", 1, , EXPAND("x", 2, 1, ), "(a)|b")', [], [["", 1]]],
+  // JavaScript's matching, as the docs say: one character on after an empty match, and the last repeat's group.
+  ["after an empty match the next starts one on", '=NGRAMS("a", 1, , , "^|a")', [], [["", 1]]],
+  ["a repeated group keeps the last repeat's capture", '=NGRAMS("ab", 1, , , "(?:(a)|b){2}")', [], [["", 1]]],
+];
+
+describe("NGRAMS' and TFIDF's reading of their arguments", () => {
+  READING_CASES.forEach(([title, formula, rows, expected]) => {
+    it(title, () => {
+      assert.deepEqual(sizedSpill(formula, rows, expected.length, expected[0]?.length ?? 0), expected);
+    });
   });
 });
 

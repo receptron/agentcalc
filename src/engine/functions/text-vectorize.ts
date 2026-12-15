@@ -5,11 +5,10 @@
 
 import { functionRegistry, toString, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
-import type { CellValue } from "../types";
 import { firstErrorCell } from "./completeRows";
 import { ENGLISH_STOP_WORDS } from "./english-stop-words";
 import { compiledPattern } from "./regex-math";
-import { cellGridKeepingBlanks, isLeftOut, numberArg, optionalNumberArg, type Read } from "./table-args";
+import { cellGridKeepingBlanks, isLeftOut, isOneValueArgument, numberArg, optionalNumberArg, type Read } from "./table-args";
 import { textArg } from "./text-characters";
 import {
   countMatrix,
@@ -34,16 +33,21 @@ function textsArg(args: string[], context: FunctionContext): Read<string[]> {
   return firstErrorCell(cells) ?? cells.flat().map(toString);
 }
 
-/** The stop words: none when left out or FALSE, scikit-learn's English list for TRUE, or the words in the
- *  cells given (blank cells left out). */
+/** The stop words: none when left out or FALSE, scikit-learn's English list for TRUE, or the words a value,
+ *  range or array gives (blanks left out); a logical in a range or array is a word, not the switch. */
 function stopWordsArg(args: string[], context: FunctionContext): Read<ReadonlySet<string>> {
   if (isLeftOut(args, STOP_WORDS_AT)) return NO_STOP_WORDS;
   const cells = cellGridKeepingBlanks(args, context, STOP_WORDS_AT);
   const failed = firstErrorCell(cells);
   if (failed) return failed;
-  const words: CellValue[] = cells.flat();
-  if (words.length === 1 && typeof words[0] === "boolean") return words[0] ? ENGLISH_STOP_WORDS : NO_STOP_WORDS;
-  return new Set(words.filter((word) => word !== "").map(toString));
+  const [only] = cells.flat();
+  if (isOneValueArgument((args[STOP_WORDS_AT] ?? "").trim()) && typeof only === "boolean") return only ? ENGLISH_STOP_WORDS : NO_STOP_WORDS;
+  return new Set(
+    cells
+      .flat()
+      .map(toString)
+      .filter((word) => word !== ""),
+  );
 }
 
 /** The token pattern: scikit-learn's default when left out, else a REGEX pattern with at most one group. */
@@ -93,11 +97,13 @@ const ngramsHandler: FunctionHandler = (args, context) => {
 const tfidfHandler: FunctionHandler = (args, context) => {
   const reading = readingArgs(args, context);
   if (isSpreadsheetErrorValue(reading)) return reading;
+  const { top } = reading;
+  const topFits = top === undefined ? true : sheetSized(reading.texts.length, top);
+  if (isSpreadsheetErrorValue(topFits)) return topFits;
   const matrix = countMatrix(reading.texts, reading.analysis);
   if (isSpreadsheetErrorValue(matrix)) return matrix;
-  const { top } = reading;
-  const fits = top === undefined ? sheetSized(reading.texts.length + 1, matrix.vocabulary.length) : sheetSized(reading.texts.length, top);
-  if (isSpreadsheetErrorValue(fits)) return fits;
+  const tableFits = top === undefined ? sheetSized(reading.texts.length + 1, matrix.vocabulary.length) : true;
+  if (isSpreadsheetErrorValue(tableFits)) return tableFits;
   const weights = tfidfWeights(matrix);
   if (top !== undefined) return weights.map((row) => topTerms(row, top));
   return [matrix.vocabulary, ...weights.map((row) => weightRow(row, matrix.vocabulary))];

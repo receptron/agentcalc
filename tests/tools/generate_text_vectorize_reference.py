@@ -126,6 +126,11 @@ cases = [case() for _ in range(CASES)]
 cases.append(answered(["a b c", "", "I x"], 1, None, None, None))
 # Only stop words: no term once they are left out.
 cases.append(answered(["The and of", "it is"], 1, 3, "english", None))
+# One heavy term first and many light ones after it: summing the squares in another order than the stored
+# one (first appearance) rounds the row's length differently.
+HEAVY_REPEATS, LIGHT_TERMS = 8192, 512
+heavy = " ".join(["zz"] * HEAVY_REPEATS + [f"a{at:03d}" for at in range(LIGHT_TERMS)])
+cases.append(answered([heavy, "zz", "zz"], 1, None, None, None))
 payload = {"englishStopWords": sorted(ENGLISH_STOP_WORDS), "cases": cases}
 (FIXTURES / "text-vectorize-reference.json").write_text(json.dumps(payload, ensure_ascii=False) + "\n")
 print(f"wrote {len(cases)} cases, {sum(c['empty'] for c in cases)} with an empty vocabulary")

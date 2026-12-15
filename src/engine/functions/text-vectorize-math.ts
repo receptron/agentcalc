@@ -75,20 +75,20 @@ export function rankedTermCounts({ counts }: CountMatrix): [string, number][] {
   return [...totals].sort(([leftTerm, left], [rightTerm, right]) => right - left || codePointOrder(leftTerm, rightTerm));
 }
 
-/** The smooth idf of each term: ln((1 + documents) / (1 + documents holding it)) + 1. */
-function smoothIdf(counts: readonly Map<string, number>[]): Map<string, number> {
-  const holding = counts.reduce((held, count) => {
+/** How many texts hold each term, keyed in the order the terms first appear in the texts. */
+const documentFrequencies = (counts: readonly Map<string, number>[]): Map<string, number> =>
+  counts.reduce((held, count) => {
     count.forEach((_count, term) => held.set(term, (held.get(term) ?? 0) + 1));
     return held;
   }, new Map<string, number>());
-  const documents = counts.length + 1;
-  return new Map(Array.from(holding, ([term, held]) => [term, Math.log(documents / (held + 1)) + 1]));
-}
 
-/** Each text's TF-IDF weight of each term it holds: count × idf, divided by the text's Euclidean length. */
-export function tfidfWeights({ vocabulary, counts }: CountMatrix): Map<string, number>[] {
-  const idf = smoothIdf(counts);
-  const order = new Map(vocabulary.map((term, at) => [term, at]));
+/** Each text's TF-IDF weight of each term it holds: count × smooth idf, ln((1 + texts) / (1 + texts
+ *  holding it)) + 1, divided by the text's Euclidean length. The squares are summed in the order the terms
+ *  first appear in the texts, the order scikit-learn's matrix stores them in, so the rounding matches. */
+export function tfidfWeights({ counts }: CountMatrix): Map<string, number>[] {
+  const frequencies = documentFrequencies(counts);
+  const idf = new Map(Array.from(frequencies, ([term, held]) => [term, Math.log((counts.length + 1) / (held + 1)) + 1]));
+  const order = new Map(Array.from(frequencies.keys(), (term, at) => [term, at]));
   return counts.map((count) => {
     const held = [...count.keys()].sort((left, right) => (order.get(left) ?? 0) - (order.get(right) ?? 0));
     const weights = held.map((term) => (count.get(term) ?? 0) * (idf.get(term) ?? 0));
