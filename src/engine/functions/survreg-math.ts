@@ -17,6 +17,7 @@ import {
   originalCoefficients,
   originalErrors,
   relativeLogs,
+  residualStandardOf,
   standardised,
   standardOf,
   trendOf,
@@ -109,8 +110,18 @@ function scaledSubjects(subjects: readonly AftSubject[]): Read<{ scaled: ScaledS
   if (isSpreadsheetErrorValue(trend)) return NUM_ERROR;
   const level = standardOf(logs).centre;
   const residuals = logs.map((y, i) => y - level - trend.reduce((sum, slope, j) => sum + slope * (columns[j]?.[i] ?? 0), 0));
-  const time = { centre: reference + level, spread: standardOf(residuals).spread };
-  const scaled = subjects.map((subject, i) => ({ y: (residuals[i] ?? 0) / time.spread, event: subject.event, x: columns.map((column) => column[i] ?? 0) }));
+  const residual = residualStandardOf(
+    residuals,
+    subjects.map((subject) => subject.event),
+    logs,
+  );
+  if (isSpreadsheetErrorValue(residual)) return residual;
+  const time = { centre: reference + level + residual.centre, spread: residual.spread };
+  const scaled = subjects.map((subject, i) => ({
+    y: standardised(residuals[i] ?? 0, residual),
+    event: subject.event,
+    x: columns.map((column) => column[i] ?? 0),
+  }));
   return { scaled, scale: { covariates, time, trend } };
 }
 

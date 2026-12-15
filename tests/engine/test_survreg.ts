@@ -337,6 +337,37 @@ describe("magnitudes and tight fits", () => {
     near(numberAt(far, 2, 1), numberAt(unit, 2, 1) + Math.log(BIG), SAME_MAXIMUM, "intercept");
     near(numberAt(far, 3, 1), numberAt(unit, 3, 1), RATIO_ROUNDING, "log(sigma)");
   });
+});
+
+describe("rounding, row order and censoring", () => {
+  it("refuses durations on an exact line, where σ runs to 0", () => {
+    DISTRIBUTIONS.forEach((distribution) => assert.equal(formulaValue(`=SURVREG({1;2;4;8}, {1;1;1;1}, {0;1;2;3}, "${distribution}")`), "#NUM!", distribution));
+  });
+
+  it("predicts the same medians whichever duration comes first", () => {
+    const ROOT = Math.sqrt(1e15);
+    ["{1e15;1;1e15;1}", "{1;1e15;1;1e15}"].forEach((durations) => {
+      const medians = spilledColumnBeside(`=SURVREG(${durations}, {1;1;1;1}, {0;0;1;1}, "lognormal", "predict")`, ALONE);
+      medians.forEach((median, r) => near(Number(median), ROOT, SAME_MAXIMUM, `${durations} median ${r}`));
+    });
+    const far = spilledColumnBeside(`=SURVREG({1e18;1;1e18;1}, {1;1;1;1}, {0;0;1;1}, "lognormal", "predict")`, ALONE);
+    near(Number(far[0]), 1e9, SAME_MAXIMUM, "1e18 median");
+  });
+
+  it("fits a tight spread of events beside early censoring", () => {
+    const table = spilledBeside(`=SURVREG({1;1.00001;1;1.00001;0.1;0.1}, {1;1;1;1;0;0}, {0;0;1;1;0;1}, "lognormal")`, ALONE);
+    near(numberAt(table, 1, 1), 0, SAME_MAXIMUM, "slope");
+    near(numberAt(table, 2, 1), Math.log(1.00001) / 2, SAME_MAXIMUM, "intercept");
+    near(numberAt(table, 3, 1), Math.log(Math.log(1.00001) / 2), SAME_MAXIMUM, "log(sigma)");
+  });
+
+  it("keeps the intercept's error finite beside a covariate near the largest number", () => {
+    const table = spilledBeside(`=SURVREG({1;10000;1;10000}, {1;1;1;1}, {0;0;1e308;1e308}, "lognormal")`, ALONE);
+    near(numberAt(table, 2, 2), Math.log(100) / Math.SQRT2, SAME_MAXIMUM, "intercept error");
+    [3, 4, 5, 6].forEach((column) => assert.equal(typeof table[2]?.[column], "number", `column ${column}`));
+    const strong = spilledBeside(`=SURVREG({1;2;10000;20000}, {1;1;1;1}, {0;0;1e308;1e308}, "lognormal")`, ALONE);
+    near(numberAt(strong, 2, 1), Math.log(2) / 2, SAME_MAXIMUM, "intercept beside a strong effect");
+  });
 
   it("predicts a far held-out covariate that has no effect", () => {
     const TINY = 1e-100;

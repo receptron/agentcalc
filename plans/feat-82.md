@@ -31,7 +31,10 @@ on the scale, the shape a constant.
   overflow nor underflow; a constant column keeps spread 1) and on log times taken relative to one duration (log1p,
   so durations far from 1 keep their differences), less their least-squares line on the covariates, scaled by the
   spread of what is left: the log time is then uncorrelated with the covariates, so a strong effect does not tie
-  the scale to the slopes in the information. Offsets and units do not decide whether Newton settles. Coefficients
+  the scale to the slopes in the information. The scale is the events' residual spread where they vary (early
+  censoring barely moves the fit), and residuals that are only rounding (durations on an exact line) are `#NUM!`.
+  Durations within a factor 2 of the first use log1p, others a difference of logs. Offsets and units do not decide
+  whether Newton settles. Coefficients
   and errors go back to the data's scale row by row (a huge slope error does not overflow into the others), and
   medians are evaluated on the fitted scale (a covariate with no effect adds nothing, however far it lies).
 - `survreg.ts`: the handler; durations, events and covariates read through COXPH's `coxSubjects`.

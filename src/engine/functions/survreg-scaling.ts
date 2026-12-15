@@ -14,7 +14,7 @@
  * intercept. Pure.
  */
 
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { inverse, type Matrix } from "./matrix-math";
 
 /** A column's centre and spread; a constant column keeps spread 1, so that it centres to 0s. */
@@ -49,20 +49,47 @@ function rootMeanSquare(values: readonly number[]): number {
   return largest === 0 ? 0 : largest * Math.sqrt(meanOf(values.map((value) => (value / largest) ** 2)));
 }
 
-export function standardOf(values: readonly number[]): Standard {
+/** The mean and root mean square deviation, 0 for a constant column. */
+function momentsOf(values: readonly number[]): Standard {
   const largest = largestOf(values);
   const centre = largest === 0 ? 0 : largest * meanOf(values.map((value) => value / largest));
-  const spread = rootMeanSquare(values.map((value) => value - centre));
+  return { centre, spread: rootMeanSquare(values.map((value) => value - centre)) };
+}
+
+export function standardOf(values: readonly number[]): Standard {
+  const { centre, spread } = momentsOf(values);
   return { centre, spread: spread > 0 ? spread : 1 };
+}
+
+// Residuals below this share of the log times are rounding: the line passes through every duration.
+const RESIDUAL_FLOOR = 1e-12;
+
+/** The standard of the residual log times: the events' where they vary (early censoring, which barely moves the
+ *  fit, would otherwise set the scale), else all subjects'; #NUM! where the residuals are rounding, as the
+ *  likelihood then grows without bound as σ → 0. */
+export function residualStandardOf(residuals: readonly number[], events: readonly boolean[], logs: readonly number[]): Standard | SpreadsheetError {
+  const floor = RESIDUAL_FLOOR * largestOf(logs);
+  const all = momentsOf(residuals);
+  if (!(all.spread > floor)) return NUM_ERROR;
+  const observed = momentsOf(residuals.filter((_, i) => events[i]));
+  return observed.spread > floor ? observed : all;
 }
 
 export const standardised = (value: number, { centre, spread }: Standard): number => (value - centre) / spread;
 
-/** Each duration's log relative to the first, and that first's log: log(t/t₀) as log1p((t − t₀)/t₀), whose
- *  argument is exact where t is near t₀. */
+// Within this ratio of t₀ the difference t − t₀ is exact (Sterbenz), so log1p keeps what a difference of logs loses.
+const NEAR_RATIO = 2;
+
+/** log(t/t₀): log1p((t − t₀)/t₀) near t₀, a difference of logs elsewhere, where neither rounds away. */
+function logRatio(duration: number, first: number): number {
+  const near = duration <= first * NEAR_RATIO && duration * NEAR_RATIO >= first;
+  return near ? Math.log1p((duration - first) / first) : Math.log(duration) - Math.log(first);
+}
+
+/** Each duration's log relative to the first, and that first's log. */
 export function relativeLogs(durations: readonly number[]): { logs: number[]; reference: number } {
   const first = durations[0] ?? 1;
-  return { logs: durations.map((duration) => Math.log1p((duration - first) / first)), reference: Math.log(first) };
+  return { logs: durations.map((duration) => logRatio(duration, first)), reference: Math.log(first) };
 }
 
 /** The least-squares slopes of y on the standardised, centred columns; #NUM! where the columns are collinear. */
@@ -75,14 +102,18 @@ export function trendOf(columns: readonly (readonly number[])[], y: readonly num
   return covariance.map((row) => row.reduce((sum, value, h) => sum + value * (moments[h] ?? 0), 0));
 }
 
+/** A column's centre in its spreads, formed as a ratio first so that neither product overflows. */
+const centreOverSpread = ({ centre, spread }: Standard): number => centre / spread;
+
 /** Each covariate's effect on the log time per standardised unit: r·β′_j + γ_j. */
 const effectsOf = ({ phi, covariates, time, trend }: ScaledFit): number[] => covariates.map((_, j) => time.spread * (phi[j] ?? 0) + (trend[j] ?? 0));
 
 /** The coefficients on the data's scale: each covariate's, the intercept, then log σ. */
 export function originalCoefficients(fit: ScaledFit): number[] {
   const { phi, covariates, time } = fit;
-  const slopes = effectsOf(fit).map((effect, j) => effect / (covariates[j]?.spread ?? 1));
-  const shifted = slopes.reduce((sum, slope, j) => sum + slope * (covariates[j]?.centre ?? 0), 0);
+  const effects = effectsOf(fit);
+  const slopes = effects.map((effect, j) => effect / (covariates[j]?.spread ?? 1));
+  const shifted = effects.reduce((sum, effect, j) => sum + effect * centreOverSpread(covariates[j] ?? UNSCALED), 0);
   const intercept = time.centre + time.spread * (phi[covariates.length] ?? 0) - shifted;
   return [...slopes, intercept, (phi[covariates.length + 1] ?? 0) + Math.log(time.spread)];
 }
@@ -100,7 +131,7 @@ export function originalErrors({ phi, covariance, covariates, time }: ScaledFit)
   const interceptWeights = phi.map((_, j) => {
     if (j === width) return time.spread;
     const standard = covariates[j];
-    return standard ? (-time.spread * standard.centre) / standard.spread : 0;
+    return standard ? -time.spread * centreOverSpread(standard) : 0;
   });
   return [...slopeErrors, linearError(interceptWeights, covariance), Math.sqrt(covariance[width + 1]?.[width + 1] ?? Number.NaN)];
 }
