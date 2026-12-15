@@ -12,13 +12,12 @@ export const LOG_HALF_SMALLEST = Math.log(Number.MIN_VALUE) - Math.LN2;
 export const ROUND_UP_ROOM = Math.LN2;
 // ln of the smallest normal double: from here down e^y is subnormal and keeps fewer digits.
 const LOG_SMALLEST_NORMAL = Math.log(2 ** -1022);
-// The largest power of 2 whose reciprocal is itself a normal double. Scaling back takes two such steps: the first
-// leaves any answer that does not vanish (at least a quarter of the smallest double) normal, so only the second rounds.
+// The largest power of 2 whose reciprocal is itself a normal double; a shift by up to twice it takes two such steps.
 const MAX_STEP_BITS = 1022;
 const MAX_SCALE_BITS = 2 * MAX_STEP_BITS;
-// ln 2 split as fdlibm does: the high part has 32 significant bits, so k times it is exact. Its sum with ln front is
-// exact too, because k is the front's own and the sum lands just above ln of the smallest normal double, in a binade no
-// finer than the front's; adding k·ln 2 whole would round away the logarithm's last bits there.
+// ln 2 split as fdlibm does: the high part has 32 significant bits, so k times it is exact. Below k's cap its sum with
+// ln front is exact too: the sum lands just above ln of the smallest normal double, in a binade no finer than the
+// front's. Adding k·ln 2 whole would round away the logarithm's last bits there.
 const LN2_HIGH = 6.9314718036912381649e-1;
 const LN2_LOW = 1.90821492927058770002e-10;
 // One bit above the normal threshold, so the low part of ln 2, applied after the exponential, cannot drop it below.
@@ -41,18 +40,20 @@ const scaleBitsOf = (logValue: number): number =>
 const raisedFront = (logFront: number, frontBits: number): number =>
   frontBits === 0 ? Math.exp(logFront) : Math.exp(logFront + frontBits * LN2_HIGH) * Math.exp(frontBits * LN2_LOW);
 
-/** scale · front · fraction / a from ln front, for a scale from ½ to 1. Where the front or the answer is below the
- *  normal doubles, the front is formed 2^k larger (its own bits through the logarithm, any more the answer needs as an
- *  exact power of 2) and scaled back only after the division and the scale, so the answer is rounded once. Since the
- *  fraction is at least 1, that larger front stays finite. It is capped at the scale: divided by a tiny a, ln front's
- *  own rounding can carry it past 1. */
+/** value · 2^bits, exact while it stays finite. */
+const shiftedUp = (value: number, bits: number): number => value * 2 ** Math.min(bits, MAX_STEP_BITS) * 2 ** Math.max(0, bits - MAX_STEP_BITS);
+
+/** value · 2^−bits: the first step exact for any answer that does not vanish, so only the second rounds. */
+const shiftedDown = (value: number, bits: number): number => value * 2 ** -Math.max(0, bits - MAX_STEP_BITS) * 2 ** -Math.min(bits, MAX_STEP_BITS);
+
+/** scale · front · fraction / a from ln front, for a scale of ½ or 1. A front below the normal doubles is formed 2^k
+ *  larger and a is taken 2^k larger with it, so the division is the one rounding of the answer, as it was for a normal
+ *  front; the scale, a power of 2, is exact before it. Only where a · 2^k overflows is the quotient scaled back.
+ *  It is capped at the scale: divided by a tiny a, ln front's own rounding can carry it past 1. */
 export function lowerTailFromFront(logFront: number, fraction: number, a: number, scale = 1): number {
   const frontBits = scaleBitsOf(logFront);
-  const answerBits = scaleBitsOf(logFront + Math.log(fraction) - Math.log(a) + Math.log(scale));
-  if (frontBits === 0 && answerBits === 0) return Math.min(scale, scale * ((Math.exp(logFront) * fraction) / a));
-  const extraBits = Math.min(Math.max(0, answerBits - frontBits), MAX_STEP_BITS);
-  const bits = frontBits + extraBits;
-  const lastStep = Math.min(bits, MAX_STEP_BITS);
-  const quotient = ((raisedFront(logFront, frontBits) * 2 ** extraBits * fraction) / a) * scale;
-  return Math.min(scale, quotient * 2 ** (lastStep - bits) * 2 ** -lastStep);
+  const numerator = raisedFront(logFront, frontBits) * fraction * scale;
+  const denominator = shiftedUp(a, frontBits);
+  const answer = Number.isFinite(denominator) ? numerator / denominator : shiftedDown(numerator / a, frontBits);
+  return Math.min(scale, answer);
 }

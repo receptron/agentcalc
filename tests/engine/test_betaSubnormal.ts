@@ -78,6 +78,14 @@ describe("regularizedBetaFromLogs at the bottom of the doubles", () => {
     const formula = "=BETA.DIST(0.25,2E-323,1,TRUE)";
     assert.equal(formulaValue(formula), 1);
     assert.equal(formulaValue(`${formula}>1`), false);
+    // The helper itself on both paths: e^ln(a) / a, a subnormal front and a normal one, each rounds past 1 uncapped.
+    assert.equal(lowerTailFromFront(Math.log(2e-323), 1, 2e-323), 1);
+    assert.equal(lowerTailFromFront(Math.log(1e-300), 1, 1e-300), 1);
+  });
+
+  it("divides a normal front by a once, as main did, where the answer is subnormal", () => {
+    // x^13 is 571726910392962.89855 smallest doubles by exact power; scaling the quotient back rounded it twice.
+    assert.equal(formulaValue("=BETA.DIST(1.842720570460944E-24,13,1,TRUE)"), 571726910392963 * Number.MIN_VALUE);
   });
 
   it("still answers 0 far below the doubles and 1 on the upper side", () => {
@@ -193,9 +201,15 @@ describe("lowerTailFromFront", () => {
     assert.equal(regularizedBetaFromLogs(-1.4902644392032161e308, 0, a, 1), Number.MIN_VALUE);
   });
 
-  it("keeps a normal front's last bits when only the answer needs scaling", () => {
+  it("divides a subnormal front, formed larger, by a taken as much larger, so the division rounds once", () => {
+    // e^−709.6245479197241 / 13.861295707989484 is 95145034933198.52 smallest doubles by mpmath; scaling the
+    // quotient back afterwards rounded it twice, to …198.
+    assert.equal(lowerTailFromFront(-709.6245479197241, 1, 13.861295707989484), 95145034933199 * Number.MIN_VALUE);
+  });
+
+  it("keeps a normal front's last bits where only the answer is subnormal", () => {
     // e^logFront · scale is exact and 2^-shift a normal double, so their product is the answer rounded once from the
-    // same front; routing the answer's bits through ln front would round its last bits away.
+    // same front; routing any power of 2 through ln front would round its last bits away.
     [-1.5 - 2 ** -52, -7.25 - 2 ** -50, -33.3].forEach((logFront) => {
       [1020, 1022].forEach((shift) => {
         [HALF, 1].forEach((scale) => {
@@ -206,7 +220,7 @@ describe("lowerTailFromFront", () => {
     });
   });
 
-  it("scales back past 2^-1074 in two steps rather than through a power of 2 that is 0", () => {
+  it("takes a front more than 2^1022 below the normal doubles, and a with it, in two steps", () => {
     const logFront = -1480;
     const units = Math.exp(logFront - Math.log(Number.MIN_VALUE) - Math.log(Number.MIN_VALUE));
     const answer = lowerTailFromFront(logFront, 1, Number.MIN_VALUE) / Number.MIN_VALUE;
