@@ -667,7 +667,7 @@ In each, ranges of different sizes are `#N/A`; a subject with a blank duration, 
   - `"sym2"` … `"sym10"`;
   - `"coif1"` … `"coif5"`.
 
-  Any other name, or a left-out wavelet, is `#VALUE!`.
+  Any other name, or an empty wavelet argument (`=DWT(x,)`), is `#VALUE!`; leaving the argument out is too few arguments (`#ERROR!`).
 
 - The series is extended at each end by mirroring it, with the end sample repeated (pywt's `"symmetric"` mode).
 - `DWT` spills one level of the transform: the approximation and detail coefficients, side by side. Each column holds ⌊(n + F − 1)/2⌋ values, where F is the filter length.
