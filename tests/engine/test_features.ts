@@ -193,6 +193,8 @@ const ERROR_CASES: readonly (readonly [string, SheetRows, string])[] = [
   ['=SPLINEFEATURES(S!A1:B3, "x", 1/0)', data, "#VALUE!"],
   ["=SPLINEFEATURES(S!A1:B3, 3, 1/0)", data, "#DIV/0!"],
   ...["1, 3", "2.5, 3", "3, -1", "3, 0.5", "16384, 2"].map((spec): [string, SheetRows, string] => [`=SPLINEFEATURES(S!A1:B3, ${spec})`, data, "#NUM!"]),
+  ["=POLYFEATURES(SEQUENCE(64), 16383)", [], "#NUM!"],
+  ["=SPLINEFEATURES(SEQUENCE(65), 16384, 1)", [], "#NUM!"],
   ["=SPLINEFEATURES(S!A1:B2, 3, 2)", oneCompleteRow, "#NUM!"],
   ['=KFOLD("x", 1/0)', [], "#VALUE!"],
   ["=KFOLD(10, 1/0, NA())", [], "#DIV/0!"],
