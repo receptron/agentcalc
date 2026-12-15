@@ -11,14 +11,29 @@ import type { Box } from "./nelder-mead-math";
 export const clampedIntoBox = (x: readonly number[], box: Box): number[] =>
   x.map((value, i) => Math.min(Math.max(value, box.lower[i] ?? -Infinity), box.upper[i] ?? Infinity));
 
-/** The largest t ≥ 0, at most `cap`, keeping x + t·d inside the box. */
-export function largestFeasibleStep(x: readonly number[], d: readonly number[], box: Box, cap: number): number {
-  return d.reduce((largest, change, i) => {
-    if (change === 0) return largest;
-    const room = change < 0 ? (box.lower[i] ?? -Infinity) - (x[i] ?? 0) : (box.upper[i] ?? Infinity) - (x[i] ?? 0);
-    return Math.min(largest, Math.max(0, room / change));
-  }, cap);
+/** The largest step and the first coordinate that limits it below the cap, NO_LIMIT when none does. */
+interface FeasibleLimit {
+  step: number;
+  index: number;
 }
+
+const NO_LIMIT = -1;
+
+const boundAhead = (box: Box, change: number, i: number): number => (change < 0 ? (box.lower[i] ?? -Infinity) : (box.upper[i] ?? Infinity));
+
+function feasibleLimit(x: readonly number[], d: readonly number[], box: Box, cap: number): FeasibleLimit {
+  return d.reduce<FeasibleLimit>(
+    (limit, change, i) => {
+      if (change === 0) return limit;
+      const step = Math.min(limit.step, Math.max(0, (boundAhead(box, change, i) - (x[i] ?? 0)) / change));
+      return { step, index: step < limit.step ? i : limit.index };
+    },
+    { step: cap, index: NO_LIMIT },
+  );
+}
+
+/** The largest t ≥ 0, at most `cap`, keeping x + t·d inside the box. */
+export const largestFeasibleStep = (x: readonly number[], d: readonly number[], box: Box, cap: number): number => feasibleLimit(x, d, box, cap).step;
 
 // scipy's `big`, the largest step on a line no bound limits.
 const UNBOUNDED_STEP = 1e10;
@@ -64,16 +79,20 @@ export function boxedLine(x: readonly number[], gradient: readonly number[], p: 
   );
   const projected = reached.map((value, i) => value - (x[i] ?? 0));
   if (dot(gradient, projected) < 0) return { direction: projected, endpoint: reached };
-  const share = largestFeasibleStep(x, p, box, 1);
-  const truncated = p.map((value) => value * share);
+  const limit = feasibleLimit(x, p, box, WHOLE_STEP);
+  const truncated = p.map((value) => value * limit.step);
   if (!(dot(gradient, truncated) < 0)) return null;
-  return {
-    direction: truncated,
-    endpoint: clampedIntoBox(
-      x.map((value, i) => value + (truncated[i] ?? 0)),
-      box,
-    ),
-  };
+  return { direction: truncated, endpoint: cutShortEndpoint(x, p, truncated, limit, box) };
+}
+
+/** x + the cut-short step, with the coordinate that cut it set to its bound exactly, as L-BFGS-B's subsm sets it,
+ *  since x + share·p can round away from that bound. */
+function cutShortEndpoint(x: readonly number[], p: readonly number[], truncated: readonly number[], limit: FeasibleLimit, box: Box): number[] {
+  const endpoint = clampedIntoBox(
+    x.map((value, i) => value + (truncated[i] ?? 0)),
+    box,
+  );
+  return endpoint.map((value, i) => (i === limit.index ? boundAhead(box, p[i] ?? 0, i) : value));
 }
 
 /** boxedLine's direction alone. */
