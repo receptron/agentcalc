@@ -2,7 +2,7 @@
  * ISBETWEEN and AVERAGE.WEIGHTED, from Google Sheets: the rules over values already read.
  */
 
-import { errorCodeOf, spreadsheetError, DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, DIV_ZERO_ERROR, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { isRangeNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
 
@@ -28,10 +28,8 @@ export interface Weighted {
 /** A table as a range reads it, a blank cell as null. */
 export type ReadTable = readonly (readonly (CellValue | null)[])[];
 
-export const firstError = (cells: readonly (CellValue | null)[]): SpreadsheetError | null => {
-  const code = cells.map(errorCodeOf).find((found) => found !== null);
-  return code === undefined || code === null ? null : spreadsheetError(code);
-};
+/** The first cell that is an error value. Text that spells an error code is text, as ISTEXT and SUM read it. */
+export const firstError = (cells: readonly (CellValue | null)[]): SpreadsheetError | null => cells.find(isSpreadsheetErrorValue) ?? null;
 
 export const sameShape = (left: ReadTable, right: ReadTable): boolean =>
   left.length === right.length && left.every((row, index) => row.length === (right[index]?.length ?? -1));

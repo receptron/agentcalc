@@ -32,8 +32,15 @@ function exactBBeatsA(a: BetaShape, b: BetaShape): number {
 
 const summable = (shape: BetaShape): boolean => Number.isInteger(shape.alpha) && shape.alpha <= EXACT_TERMS;
 
-/** P(pB > pA) by the quadrature ∫ f_A(x) P(pB > x) dx, whatever the shapes. */
-export const quadratureBBeatsA = (a: BetaShape, b: BetaShape): number => overBeta(a, b, (point) => upperTailAt(point, b));
+/** P(pB > pA) by the quadrature ∫ f_A(x) P(pB > x) dx, whatever the shapes; its rounding is kept inside [0, 1] as the exact sum's is. */
+export const quadratureBBeatsA = (a: BetaShape, b: BetaShape): number =>
+  Math.min(
+    1,
+    Math.max(
+      0,
+      overBeta(a, b, (point) => upperTailAt(point, b)),
+    ),
+  );
 
 /** P(pB > pA): the exact sum when either α is whole and within EXACT_TERMS, else the quadrature. */
 export function probabilityBBetter(a: BetaShape, b: BetaShape): number {

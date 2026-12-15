@@ -10,6 +10,7 @@ import { normalCdf, normalQuantile } from "./distribution-math";
 import { LOCATION_SCALE_FAMILIES } from "./location-scale-families";
 import { SHAPED_FAMILIES } from "./shaped-families";
 import { logGamma, regularizedGammaLower, regularizedGammaUpper } from "./special-functions";
+import { intoSupport } from "./support-clamp";
 import { truncnorm } from "./truncnorm-family";
 import { HALF_LINE, WHOLE_LINE, type Shapes, type StandardFamily } from "./standard-family";
 
@@ -158,11 +159,11 @@ function survival(family: FitFamily, { shapes, loc, scale }: FamilyParameters, x
   return y >= upper ? 0 : FAMILIES[family].sf(y, shapes);
 }
 
-/** scipy's `ppf(q, *params)`: the support's ends at 0 and 1, NaN outside [0, 1]. */
+/** scipy's `ppf(q, *params)`: the support's ends at 0 and 1, NaN outside [0, 1], and never outside the support. */
 function quantile(family: FitFamily, { shapes, loc, scale }: FamilyParameters, q: number): number {
   if (!(q >= 0 && q <= 1)) return Number.NaN;
   const [lower, upper] = FAMILIES[family].support(shapes);
-  const y = q === 0 ? lower : q === 1 ? upper : FAMILIES[family].ppf(q, shapes);
+  const y = q === 0 ? lower : q === 1 ? upper : intoSupport(FAMILIES[family].ppf(q, shapes), lower, upper);
   return loc + scale * y;
 }
 

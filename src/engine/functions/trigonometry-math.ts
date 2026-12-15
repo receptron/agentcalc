@@ -47,7 +47,7 @@ export const toDegrees = (radians: number): number => (radians / Math.PI) * DEGR
 // SIN(134217728) is #NUM! (recorded). The hyperbolic reciprocals have no such limit (COTH(9999999999999) is 1).
 export const CIRCULAR_ARGUMENT_LIMIT = 2 ** 27;
 
-const isCircularArgument = (x: number): boolean => Math.abs(x) < CIRCULAR_ARGUMENT_LIMIT;
+export const isCircularArgument = (x: number): boolean => Math.abs(x) < CIRCULAR_ARGUMENT_LIMIT;
 
 export const sine = within(isCircularArgument, Math.sin);
 export const cosine = within(isCircularArgument, Math.cos);

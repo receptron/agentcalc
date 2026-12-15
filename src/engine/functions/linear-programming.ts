@@ -7,29 +7,12 @@
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import type { CellArray, FormulaValue } from "../types";
-import { boundsArg, boundValue, integralityArg, lineArg, rowsArg } from "./linear-program-args";
-import { solveLinearProgram, type LinearOptimum, type LinearProgramSpec } from "./linear-program-math";
-import { booleanArg, cellGrid, isLeftOut, tableArg, type Read } from "./table-args";
+import { integralityArg, lineArg } from "./linear-program-args";
+import { solveLinearProgram, type LinearOptimum } from "./linear-program-math";
+import { programArgs } from "./linear-program-table-args";
+import { booleanArg, isLeftOut, tableArg, type Read } from "./table-args";
 
-const [A_UB_INDEX, B_UB_INDEX, A_EQ_INDEX, B_EQ_INDEX, BOUNDS_INDEX, LAST_INDEX] = [1, 2, 3, 4, 5, 6];
-const NON_NEGATIVE = { lower: 0, upper: Infinity };
-
-const optionalTable = (args: string[], context: FunctionContext, index: number): CellArray | undefined =>
-  isLeftOut(args, index) ? undefined : tableArg(args, context, index);
-
-/** The program's c, rows and bounds (every variable 0 or more when bounds are left out), all continuous. */
-function programArgs(args: string[], context: FunctionContext, c: number[]): Read<LinearProgramSpec> {
-  const at = (index: number): CellArray | undefined => optionalTable(args, context, index);
-  const inequalities = rowsArg(at(A_UB_INDEX), at(B_UB_INDEX), c.length);
-  if (isSpreadsheetErrorValue(inequalities)) return inequalities;
-  const equalities = rowsArg(at(A_EQ_INDEX), at(B_EQ_INDEX), c.length);
-  if (isSpreadsheetErrorValue(equalities)) return equalities;
-  // A blank bound cell is no bound, so the bounds keep a reference's blanks, which tableArg reads as 0.
-  const boundsTable = isLeftOut(args, BOUNDS_INDEX) ? undefined : cellGrid(args, context, BOUNDS_INDEX);
-  const bounds = boundsTable === undefined ? c.map(() => NON_NEGATIVE) : boundsArg(boundsTable, c.length, boundValue);
-  if (isSpreadsheetErrorValue(bounds)) return bounds;
-  return { c, inequalities, equalities, bounds, whole: c.map(() => false) };
-}
+const LAST_INDEX = 6;
 
 /** x, then the objective, then any marginals: down a column when c is one, else along a row. */
 function spilled(cTable: CellArray, optimum: LinearOptimum, duals: boolean): CellArray {

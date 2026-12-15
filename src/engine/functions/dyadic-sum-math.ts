@@ -7,7 +7,7 @@
 
 import { timesPowerOfTwo } from "./scaledNumber";
 
-interface Dyadic {
+export interface Dyadic {
   integer: bigint;
   power: number;
 }
@@ -24,7 +24,7 @@ const EXPONENT_MASK = 0x7ffn;
 const BITS_VIEW = new DataView(new ArrayBuffer(DOUBLE_BYTES));
 
 /** A finite double exactly as integer · 2^power. */
-function dyadicOf(value: number): Dyadic {
+export function dyadicOf(value: number): Dyadic {
   const view = BITS_VIEW;
   view.setFloat64(0, value);
   const bits = view.getBigUint64(0);
@@ -35,7 +35,7 @@ function dyadicOf(value: number): Dyadic {
   return { integer: sign * (fraction | (1n << BigInt(MANTISSA_BITS))), power: field - EXPONENT_BIAS };
 }
 
-const bitLength = (value: bigint): number => value.toString(2).length;
+export const bitLength = (value: bigint): number => value.toString(2).length;
 
 /** `magnitude` / 2^`drop` rounded to the nearest integer, ties to even; a drop of 0 or less loses nothing. */
 function roundedShift(magnitude: bigint, drop: number): bigint {
@@ -47,7 +47,7 @@ function roundedShift(magnitude: bigint, drop: number): bigint {
 }
 
 /** The double nearest integer · 2^power; ±Infinity past the largest number. */
-function roundedToDouble({ integer, power }: Dyadic): number {
+export function roundedToDouble({ integer, power }: Dyadic): number {
   if (integer === 0n) return 0;
   const magnitude = integer < 0n ? -integer : integer;
   const kept = Math.max(bitLength(magnitude) - 1 + power - (PRECISION - 1), SMALLEST_POWER);

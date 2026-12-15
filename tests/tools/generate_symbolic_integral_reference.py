@@ -1,0 +1,94 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["sympy==1.14.0", "scipy==1.18.1", "numpy==2.5.5", "mpmath==1.3.0"]
+# ///
+"""Reference answers for INTEG.TEXT, from sympy 1.14.0's integrate, checked against scipy 1.18.1's quad.
+
+Writes tests/engine/fixtures/symbolic-integral-reference.json, which tests/engine/test_symbolicIntegral.ts
+compares the engine against. Each case is a LAMBDA body in Excel's syntax beside the same function in sympy's,
+with intervals [a, b] inside its domain and F(b) − F(a) for sympy's antiderivative F, worked to 30 digits.
+Two antiderivatives differ by a constant on an interval, so the test compares these differences, not text.
+Each difference is checked against quad's integral of f; a case where they disagree past AGREEMENT stops the
+script. Excel's unary minus binds before ^, so a negated power is written -(x^2) in the bodies.
+Regenerate with:  uv run tests/tools/generate_symbolic_integral_reference.py
+"""
+
+import json
+from pathlib import Path
+
+import sympy as sp
+from scipy.integrate import quad
+
+OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "symbolic-integral-reference.json"
+x = sp.Symbol("x", real=True)
+AGREEMENT = 1e-9
+DIGITS = 30
+
+# (Excel body over x, sympy expression, intervals inside the domain)
+CASES = [
+    ("x*EXP(2*x)", x * sp.exp(2 * x), [(-1, 1), (0, 2)]),
+    ("3*x^2 - 2*x + 5", 3 * x**2 - 2 * x + 5, [(-1, 2), (0.5, 3)]),
+    ("7", sp.Integer(7), [(-2, 1)]),
+    ("x^-1", 1 / x, [(1, 3), (-3, -0.5)]),
+    ("1/(2*x + 3)", 1 / (2 * x + 3), [(0, 2), (-5, -2)]),
+    ("(3*x - 1)^5", (3 * x - 1) ** 5, [(-1, 1)]),
+    ("(2*x + 1)^-2", (2 * x + 1) ** -2, [(0, 3)]),
+    ("x^2.5", x**2.5, [(0.5, 2)]),
+    ("x^(1/3)", x ** sp.Rational(1, 3), [(0.5, 4)]),
+    ("SQRT(4*x + 1)", sp.sqrt(4 * x + 1), [(0, 2)]),
+    ("2^x", 2**x, [(-1, 3)]),
+    ("3^(2*x - 1)", 3 ** (2 * x - 1), [(0, 1)]),
+    ("EXP(-x/2)", sp.exp(-x / 2), [(0, 4)]),
+    ("SIN(3*x)", sp.sin(3 * x), [(0, 1), (-2, 0.5)]),
+    ("COS(2*x + 1)", sp.cos(2 * x + 1), [(0, 2)]),
+    ("SINH(x/3)", sp.sinh(x / 3), [(-1, 2)]),
+    ("COSH(2 - x)", sp.cosh(2 - x), [(0, 3)]),
+    ("5*EXP(x) - 3*COS(x)/2 + x", 5 * sp.exp(x) - sp.Rational(3, 2) * sp.cos(x) + x, [(-1, 1)]),
+    ("x^2*SIN(x)", x**2 * sp.sin(x), [(0, 3)]),
+    ("SIN(x)*x", sp.sin(x) * x, [(-1, 2)]),
+    ("(x^3 - x)*COS(2*x)", (x**3 - x) * sp.cos(2 * x), [(-1, 1.5)]),
+    ("x*SINH(x)", x * sp.sinh(x), [(0, 2)]),
+    ("x^4*EXP(-x)", x**4 * sp.exp(-x), [(0, 5)]),
+    ("(2*x + 1)^2*COSH(x)", (2 * x + 1) ** 2 * sp.cosh(x), [(-1, 1)]),
+    ("x^3*EXP(x/2 - 1)", x**3 * sp.exp(x / 2 - 1), [(-2, 2)]),
+    ("1/(x^2 - 1)", 1 / (x**2 - 1), [(2, 4), (-0.5, 0.5)]),
+    ("(x^3 + 1)/(x^2 + 1)", (x**3 + 1) / (x**2 + 1), [(-1, 2)]),
+    ("1/(x^2 + x + 1)", 1 / (x**2 + x + 1), [(-2, 2)]),
+    ("(2*x + 3)/(x^2 - 2)", (2 * x + 3) / (x**2 - 2), [(2, 3), (-1, 1)]),
+    ("1/(x*(x + 1)^2)", 1 / (x * (x + 1) ** 2), [(1, 2)]),
+    ("x/((x - 1)*(x^2 + 4))", x / ((x - 1) * (x**2 + 4)), [(2, 3)]),
+    ("1/(-2 - x^2)", 1 / (-2 - x**2), [(-1, 3)]),
+    ("(x^2 + 1)/(x^4 - 1)", (x**2 + 1) / (x**4 - 1), [(2, 3)]),
+    ("(x^4 + 2*x)/(3*x^2 - 2*x + 5)", (x**4 + 2 * x) / (3 * x**2 - 2 * x + 5), [(-1, 2)]),
+    ("1/(x^2 - x - 1)", 1 / (x**2 - x - 1), [(2, 4)]),
+    ("2/(1 + x)^3 + 1/x^2", 2 / (1 + x) ** 3 + 1 / x**2, [(1, 2)]),
+    ("1/(x^2 + 1)^2", 1 / (x**2 + 1) ** 2, [(-1, 2)]),
+    ("(x + 3)/(x^2 + x + 1)^3", (x + 3) / (x**2 + x + 1) ** 3, [(-2, 1)]),
+    ("1/(x^2 - 2)^2", 1 / (x**2 - 2) ** 2, [(2, 3)]),
+    ("(x^3 - 1)/(x^2 + 4)^2/(x + 1)", (x**3 - 1) / (x**2 + 4) ** 2 / (x + 1), [(0, 2)]),
+    ("0.5*x - 0.25*x^2", sp.Rational(1, 2) * x - sp.Rational(1, 4) * x**2, [(0, 1)]),
+]
+
+
+def antiderivative_difference(f, a, b):
+    """F(b) − F(a) for sympy's antiderivative F, to DIGITS digits; its real part, as sympy writes LN(ABS(u)) as log(u)."""
+    big_f = sp.integrate(f, x)
+    if big_f.has(sp.Integral):
+        raise ValueError(f"sympy leaves {f} unintegrated")
+    difference = sp.N(big_f.subs(x, sp.nsimplify(b)) - big_f.subs(x, sp.nsimplify(a)), DIGITS)
+    return float(sp.re(difference))
+
+
+def checked(body, f, a, b):
+    value = antiderivative_difference(f, a, b)
+    numeric, _ = quad(sp.lambdify(x, f, "math"), a, b, epsabs=1e-13, epsrel=1e-13)
+    if abs(value - numeric) > AGREEMENT * max(1.0, abs(value)):
+        raise ValueError(f"{body} on [{a}, {b}]: sympy {value} vs quad {numeric}")
+    return [a, b, value]
+
+
+def case(body, f, intervals):
+    return {"body": body, "intervals": [checked(body, f, a, b) for a, b in intervals]}
+
+
+OUT.write_text(json.dumps({"cases": [case(*row) for row in CASES]}, indent=1, allow_nan=False) + "\n")
