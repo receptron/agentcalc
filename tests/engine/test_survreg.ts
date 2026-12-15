@@ -465,6 +465,19 @@ describe("Newton settling where the start is far from the answer", () => {
 });
 
 describe("censored subjects far from the events", () => {
+  it("keeps the events' tight spread beside a censored duration far below", () => {
+    const STEP = 1.000000000001;
+    const four = spilledBeside(`=SURVREG({1;${STEP};1;${STEP}}, {1;1;1;1}, {-1;-1;1;1}, "lognormal")`, ALONE);
+    const beside = spilledBeside(`=SURVREG({1;${STEP};1;${STEP};1e-30}, {1;1;1;1;0}, {-1;-1;1;1;0}, "lognormal")`, ALONE);
+    [1, 2, 3].forEach((row) => near(numberAt(beside, row, 1), numberAt(four, row, 1), SAME_MAXIMUM, `row ${row}`));
+  });
+
+  it("predicts beside covariates at the largest number as beside their units", () => {
+    const unit = spilledColumnBeside(`=SURVREG({1;4;4;16}, {1;1;1;1}, {-1;-1;1;1}, "lognormal", "predict")`, ALONE);
+    const huge = spilledColumnBeside(`=SURVREG({1;4;4;16}, {1;1;1;1}, {-1e308;-1e308;1e308;1e308}, "lognormal", "predict")`, ALONE);
+    unit.forEach((median, r) => near(Number(huge[r]), Number(median), SAME_MAXIMUM, `median ${r}`));
+  });
+
   it("fits beside censored subjects far below and far above the events' line", () => {
     const four = spilledBeside(`=SURVREG({1;4;4;16}, {1;1;1;1}, {0;0;1;1}, "lognormal")`, ALONE);
     const below = spilledBeside(`=SURVREG({1;4;4;16;1}, {1;1;1;1;0}, {0;0;1;1;1e50}, "lognormal")`, ALONE);

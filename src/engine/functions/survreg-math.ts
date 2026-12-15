@@ -144,13 +144,16 @@ interface Rescaling {
 const maximumOn = (law: ErrorLaw, scaled: readonly ScaledSubject[], start: number[]): Read<Maximum> =>
   maximise({ at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0 }, start);
 
-/** The rescaling that brings each slope's standard error and c to 1. */
-function rescalingOf(maximum: Maximum, width: number): Rescaling {
-  const covariates = Array.from({ length: width }, (_, j) => {
-    const error = Math.sqrt(maximum.covariance[j]?.[j] ?? Number.NaN);
-    return Number.isFinite(error) && error > 0 ? error : 1;
-  });
-  return { covariates, time: maximum.theta.at(-1) ?? 1 };
+/** A factor that keeps spread/factor a representable spread, else 1. */
+const representable = (factor: number, spread: number): number => {
+  const rescaled = spread / factor;
+  return Number.isFinite(factor) && factor > 0 && Number.isFinite(rescaled) && rescaled > 0 ? factor : 1;
+};
+
+/** The rescaling that brings each slope's standard error and c to 1, where the spreads they divide stay representable. */
+function rescalingOf(maximum: Maximum, scale: Scale): Rescaling {
+  const covariates = scale.covariates.map((standard, j) => representable(Math.sqrt(maximum.covariance[j]?.[j] ?? Number.NaN), standard.spread));
+  return { covariates, time: representable(maximum.theta.at(-1) ?? 1, scale.time.spread) };
 }
 
 const rescaledSubjects = (scaled: readonly ScaledSubject[], { covariates, time }: Rescaling): ScaledSubject[] =>
@@ -163,8 +166,8 @@ const rescaledTheta = (theta: readonly number[], { covariates, time }: Rescaling
 /** The maximum refitted once on subjects rescaled so that each slope's standard error and c are 1: Newton's step
  *  tolerance is absolute, so the first fit can stop short where a parameter is far smaller than 1 (c started tiny,
  *  a covariate standardised far out); in the rescaled terms the tolerance is a share of each standard error. */
-function settledMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[], maximum: Maximum): Read<{ maximum: Maximum; rescaling: Rescaling }> {
-  const rescaling = rescalingOf(maximum, scaled[0]?.x.length ?? 0);
+function settledMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[], maximum: Maximum, scale: Scale): Read<{ maximum: Maximum; rescaling: Rescaling }> {
+  const rescaling = rescalingOf(maximum, scale);
   const refit = maximumOn(law, rescaledSubjects(scaled, rescaling), rescaledTheta(maximum.theta, rescaling));
   return isSpreadsheetErrorValue(refit) ? refit : { maximum: refit, rescaling };
 }
@@ -185,7 +188,7 @@ function fitOn(law: ErrorLaw, subjects: readonly AftSubject[], basis: readonly b
   if (isSpreadsheetErrorValue(prepared)) return prepared;
   const first = maximumOn(law, prepared.scaled, startOf(prepared.scaled));
   if (isSpreadsheetErrorValue(first)) return first;
-  const settledFit = settledMaximum(law, prepared.scaled, first);
+  const settledFit = settledMaximum(law, prepared.scaled, first, prepared.scale);
   if (isSpreadsheetErrorValue(settledFit)) return settledFit;
   const { maximum } = settledFit;
   const scale = rescaledScale(prepared.scale, settledFit.rescaling);

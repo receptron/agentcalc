@@ -77,13 +77,13 @@ const RESIDUAL_ROUNDING = 64;
 
 /** The standard of the residual log times: the events' where they vary (early censoring, which barely moves the
  *  fit, would otherwise set the scale), else all subjects'; #NUM! where the residuals are rounding, as the
- *  likelihood then grows without bound as σ → 0. */
+ *  likelihood then grows without bound as σ → 0. Each floor is the rounding of the log times it is measured over. */
 export function residualStandardOf(residuals: readonly number[], events: readonly boolean[], logs: readonly number[]): Standard | SpreadsheetError {
-  const floor = RESIDUAL_ROUNDING * Number.EPSILON * largestOf(logs);
+  const floorOver = (kept: readonly boolean[]): number => RESIDUAL_ROUNDING * Number.EPSILON * largestOf(logs.filter((_, i) => kept[i]));
   const all = momentsOf(residuals);
-  if (!(all.spread > floor)) return NUM_ERROR;
+  if (!(all.spread > floorOver(logs.map(() => true)))) return NUM_ERROR;
   const observed = momentsOf(residuals.filter((_, i) => events[i]));
-  return observed.spread > floor ? observed : all;
+  return observed.spread > floorOver(events) ? observed : all;
 }
 
 /** (x − m)/s; where x − m overflows, each divided first, which keeps what the exact difference cannot. */
