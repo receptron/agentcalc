@@ -322,12 +322,14 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
  *  starts afresh once, and after that a feasible point is unconverged (#NUM!); an infeasible one is restored. */
 function stalled(search: Search, state: State, step: Step, missed: { feasible: boolean; kraftSettled: boolean }): Outcome {
   const stationaryHere = missed.feasible && kraftHolds(state, step);
-  const again = missed.feasible && !stationaryHere ? refined(search, state) : null;
-  if (again || search.spent) return again ?? { done: false };
+  const again = missed.feasible && !stationaryHere && affordsGradient(search) ? refined(search, state) : null;
+  if (again) return again;
   if (stationaryHere || (missed.feasible && missed.kraftSettled)) return state.updates === 0 ? { done: true } : (descended(search, state) ?? { done: true });
   if (state.updates > 0) return { next: afresh(state) };
   return missed.feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
 }
+
+const affordsGradient = (search: Search): boolean => search.evaluations + gradientCost(search.problem) <= search.problem.evaluations;
 
 /** The state with `at`'s gradient differenced again with scipy's step; null where it already was, or the budget
  *  cannot afford it (the search is then spent), or a sample there fails. */
