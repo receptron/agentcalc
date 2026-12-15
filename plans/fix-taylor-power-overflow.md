@@ -29,10 +29,12 @@ The rule names what is permitted rather than what is excluded. A coefficient tak
 Anywhere else the plain answer stands, `#NUM!` included. That rejects some sound cases on purpose: an underflowed
 start (#167) and an infinite term from another rule (#169).
 
-On the scaled route each term is formed as (r·j/k + (j − k)/k) · (a_j/a_0) · p_{k−j}, with every factor held as a
-mantissa and a power of two (`scaledNumber.ts`), and the products are summed exactly and rounded once
-(`productPieces`, `scaledSum`). The weight is never formed as (r+1)·j, which overflows for a large r and loses a small
-one.
+On the scaled route the weight r·j + (j − k) is formed exactly from its pieces (never as (r+1)·j − k, which
+overflows for a large r), each term weight · a_j · p_{k−j} is formed from exact products of factors held as a
+mantissa and a power of two (`scaledNumber.ts`, `productPieces`), the sum is rounded once (`scaledSum`), and it is
+divided once by k·a_0. So a weight or a sum that is exactly 0 stays 0, and a^1 copies a.
+
+A tiny r already loses its weight on the plain path, (r+1)·j − k cancelling, at any start; that is #170.
 
 ## Verification
 
@@ -48,8 +50,10 @@ one.
   - single coefficients against mpmath (a mixed-scale square root, a sum that overflows before k divides it, a large
     and a small exponent);
   - that the plain answer stands for an underflowed start and an infinite term;
+  - an exact zero and the identity power on the scaled route;
   - the issue's formulas;
   - the plain rounding at an ordinary start.
 
   It fails on the old code, on each earlier version of this PR, on a version that always scales, on one without the
-  permit check, and on one that forms the weight as (r+1)·j.
+  permit check, on one that forms the weight as (r+1)·j, on one that divides each factor apart, and on one without
+  the identity copy.

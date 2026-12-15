@@ -82,6 +82,12 @@ describe(`powers of a series starting near the largest double (seed ${SEED})`, (
     ["ACOSH", "ASINH"].forEach((name) => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x, ${name}(1E154+1E154*x)), 0, 2)`, [[0]]), ["#NUM!"]));
   });
 
+  it("keeps an exact zero and the identity power on the scaled route", () => {
+    assert.equal(powerSeries([1e55, 1e60, 0, 0, 0, 0, 0], 5)?.[6], 0);
+    assert.deepEqual(powerSeries([1, 1e155, 1.1e155, 0], 1), [1, 1e155, 1.1e155, 0]);
+    assert.deepEqual(powerSeries([1e308, 1.1e307, 2e307, 0], 1), [1e308, 1.1e307, 2e307, 0]);
+  });
+
   it("keeps the plain recurrence's rounding at an ordinary start", () => {
     assert.equal(powerSeries([3, 3], 0.5)?.[1], 0.8660254037844387);
   });

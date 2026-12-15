@@ -101,19 +101,23 @@ const scalable = (a: Series, built: readonly PowerTerm[], k: number): boolean =>
   indices(k + 1).every((j) => Number.isFinite(at(a, j))) &&
   built.every((term) => Number.isFinite(term.scaled.mantissa));
 
-/** Σ_{j=1}^{k} (r·j/k + (j − k)/k) · (a_j/a_0) · p_{k−j}: the weight is formed without (r+1)·j, which overflows for a
- *  large r and loses a small one, every factor is scaled apart, and the exact products are summed and rounded once. */
+/** p_k = Σ_{j=1}^{k} (r·j + j − k) · a_j · p_{k−j} / (k·a_0), every product exact and the sum rounded once, so a
+ *  weight or a sum that is exactly 0 stays 0. a^1 is a itself, which the separate roundings would not reproduce. */
 function scaledPowerCoefficient(a: Series, built: readonly PowerTerm[], k: number, r: number): ScaledNumber {
-  const start = scaledOf(at(a, 0));
+  if (r === 1) return scaledOf(at(a, k));
   const pieces = indices(k).flatMap((i) => {
     const j = i + 1;
-    const weight = scaledOf(r * (j / k) + (j - k) / k);
-    const term = scaledOf(at(a, j));
-    const factor = scaledOf(weight.mantissa * (term.mantissa / start.mantissa), weight.exponent + term.exponent - start.exponent);
-    return productPieces(factor, built[k - j]?.scaled ?? scaledOf(0));
+    const weighted = productPieces(powerWeight(r, j, k), scaledOf(at(a, j)));
+    return weighted.flatMap(([value, power]) => productPieces(scaledOf(value, power), built[k - j]?.scaled ?? scaledOf(0)));
   });
-  return scaledSum(pieces);
+  const numerator = scaledSum(pieces);
+  const start = scaledOf(at(a, 0));
+  const denominator = scaledOf(k * start.mantissa, start.exponent);
+  return scaledOf(numerator.mantissa / denominator.mantissa, numerator.exponent - denominator.exponent);
 }
+
+/** r·j + (j − k) rounded once: never (r+1)·j − k, which overflows for a large r and loses a small one. */
+const powerWeight = (r: number, j: number, k: number): ScaledNumber => scaledSum([...productPieces(scaledOf(r), scaledOf(j)), [j - k, 0]]);
 
 /** a^n for a whole n ≥ 0 by repeated squaring, which needs no a_0 ≠ 0. */
 function wholePower(a: Series, n: number): Series {
