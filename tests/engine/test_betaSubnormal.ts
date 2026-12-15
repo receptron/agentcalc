@@ -130,8 +130,9 @@ describe("a caller's scale, applied before a subnormal answer is rounded", () =>
       [Math.log(0.3), Math.log1p(-0.3), 2, 0.5],
       [Math.log(0.9), Math.log1p(-0.9), 2, 0.5],
       [-700, -Math.exp(-700), HALF, 0.5],
-      // The tiny-second-shape expansion, Temme's expansion near the mean, and the power series in 1 − x.
+      // The tiny-second-shape expansion, the tiny-first-shape one, Temme's expansion near the mean, the power series.
       [Math.log(0.99), Math.log(0.01), 2, 1e-10],
+      [Math.log(1e-300), Math.log1p(-1e-300), 1e-300, 2],
       [Math.log(0.5), Math.log(0.5), 1e6, 1e6],
       [Math.log1p(-1e-6), Math.log(1e-6), 3, 1e5],
     ].forEach(([logX, logComplement, a, b]) => {

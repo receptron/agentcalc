@@ -14,7 +14,7 @@ import { allRead, type Read } from "./table-args";
 
 /** A coefficient cell: a number, 0 when blank, its own error, else #VALUE!. */
 function coefficientCell(cell: CellValue): Read<number> {
-  if (cell === "" || isBlankElement(cell)) return 0;
+  if (isBlankElement(cell)) return 0;
   return isSpreadsheetErrorValue(cell) || typeof cell === "number" ? cell : VALUE_ERROR;
 }
 

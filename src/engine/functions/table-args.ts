@@ -10,6 +10,7 @@ import { rowsOfRange } from "../cellArray";
 import { toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { failureAsValue } from "../argumentFailure";
+import { soleErrorOf } from "./soleError";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 
@@ -66,6 +67,13 @@ export function isOneCellReference(arg: string): boolean {
 export function cellGrid(args: string[], context: FunctionContext, index: number): CellArray {
   const arg = requiredArg(context, args, index).trim();
   return isGridReference(arg) && context.getRangeGrid ? context.getRangeGrid(arg) : tableArg(args, context, index);
+}
+
+/** `cellGrid`, except that an argument other than a reference answering one error answers that error. */
+export function cellGridOrError(args: string[], context: FunctionContext, index: number): CellArray | SpreadsheetError {
+  const grid = cellGrid(args, context, index);
+  const arg = requiredArg(context, args, index).trim();
+  return isGridReference(arg) ? grid : (soleErrorOf(grid) ?? grid);
 }
 
 /** A table argument with its blanks kept, whether they come from a reference or from a call such as TAKE. */

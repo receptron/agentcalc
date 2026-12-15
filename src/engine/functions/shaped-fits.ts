@@ -32,7 +32,7 @@ interface Search {
   starts: (data: Standardised, held: number | null) => number[][];
   bounds?: (held: number | null) => Box;
   /** Where the likelihood has a proper peak, given the parameters on the data searched; a climb that ends elsewhere does not count. */
-  regular?: (parameters: FamilyParameters, data: Standardised) => boolean;
+  regular?: (parameters: FamilyParameters, data: Standardised, held: number | null) => boolean;
   /** Search the data as they are: an end placed on a value must not move off it in the trip back. */
   unstandardised?: boolean;
 }
@@ -79,7 +79,7 @@ const restored = ({ shapes, loc, scale }: FamilyParameters, { centre, spread }: 
 function climbed(search: Search, data: Standardised, held: number | null): FamilyParameters | null {
   const { family, unpack, regular = () => true } = search;
   const likelihood = (v: number[]) => numpySum(data.values.map((u) => logDensity(family, unpack(v, held, data), u)));
-  const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), (v) => regular(unpack(v, held, data), data));
+  const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), (v) => regular(unpack(v, held, data), data, held));
   return best === null ? null : unpack(best, held, data);
 }
 
@@ -177,12 +177,29 @@ const triang: Search = {
   bounds: (held) => (held === null ? { lower: [0, -Infinity, -Infinity], upper: [1, Infinity, Infinity] } : { lower: [0, -Infinity], upper: [1, Infinity] }),
 };
 
-/** genextreme's starts at Gumbel's moments, one per shape. */
+/** The shape below which loc and scale shrinking together toward the smallest value always raise genextreme's
+ *  likelihood: each of its k copies adds −1 to the slope in log of that shrink and each other value less than −1/c,
+ *  so for c below −(n − k)/k there is no peak, only the spike as the support's lower end closes on that value. */
+export function spikeShape(values: number[]): number {
+  const least = smallest(values);
+  const copies = values.filter((x) => x === least).length;
+  return -(values.length - copies) / copies;
+}
+
+/** Whether genextreme's shape c is outside the region where the likelihood rises without bound (the bound itself is
+ *  kept: there it still rises, but toward a finite limit). The bound binds only where loc can shrink with the scale
+ *  toward the smallest value: loc free, or held on it. */
+export function isPeakShape(c: number, values: number[], held: number | null): boolean {
+  const shrinksToMinimum = held === null || held === smallest(values);
+  return c <= UNBOUNDED_SHAPE && (!shrinksToMinimum || c >= spikeShape(values));
+}
+
+/** genextreme's starts at Gumbel's moments, one per shape. Past c of 1 the density at the upper end is unbounded. */
 const genextreme: Search = {
   family: "genextreme",
   unpack: locScaleVector(ownShape),
   starts: locStarts(() => EXTREME_START_SHAPES.map((c) => [c, -EULER_GAMMA * GUMBEL_SCALE, Math.log(GUMBEL_SCALE)])),
-  regular: ({ shapes: [c = Number.NaN] }) => c <= UNBOUNDED_SHAPE,
+  regular: ({ shapes: [c = Number.NaN] }, { values }, held) => isPeakShape(c, values, held),
 };
 
 /** genpareto's starts: the excesses over loc have mean scale / (1 − c) on standardised data. */

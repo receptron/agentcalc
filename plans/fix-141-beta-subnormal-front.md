@@ -40,7 +40,7 @@ a front lifted by it was still discarded.
 
 `regularizedBetaFromLogs(logX, logComplement, a, b, scale = 1)` returns scale · I, for a scale from ½ to 1 (the
 vanishing tests do not allow for a larger one, nor the lower front's scaling for a smaller; the callers pass ½ and 1). On the continued fraction's lower path the
-scale is applied before the single final rounding; the other routes (tiny shape, near the mean, the series, the upper
+scale is applied before the single final rounding; the other routes (either tiny shape, near the mean, the series, the upper
 side) multiply their rounded answer, which is the caller's old `scale * beta` bit for bit and can still round a
 subnormal answer twice there. The t distribution passes ½ (`studentUpperTail`), and T.DIST.2T takes the beta
 whole through `studentTwoTail` rather than doubling the half tail. Multiplying a subnormal tail by ½ afterwards rounded
