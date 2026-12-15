@@ -52,3 +52,6 @@ These were measured on scipy 1.18.1.
   - a negative series' edge bins have the angle π.
 - Mutations: the scale without its square root, a phase not unwrapped, and unwrap without numpy's −π rule each
   fail the reference test.
+- Where scaling by the square root of the scale overflows a part of a finite bin, "angle" and "phase" take
+  the angle before scaling (the pure rule `scaledBinAngle` in scaled-angle-math.ts): scipy answers NaN or an
+  angle of infinities there, which the contract leaves to `#NUM!` or the exact angle.

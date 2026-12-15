@@ -8,6 +8,7 @@ import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.t
 import { coefficientColumns, coefficientGrid, paddedColumns, seriesSpill } from "../../src/engine/functions/coefficient-columns-math.ts";
 import { unroundedFourierTransform } from "../../src/engine/functions/fft-math.ts";
 import { unwrapped } from "../../src/engine/functions/phase-unwrap-math.ts";
+import { scaledBinAngle } from "../../src/engine/functions/scaled-angle-math.ts";
 import { spectrogram } from "../../src/engine/functions/spectrogram-math.ts";
 import { WAVELET_NAMES } from "../../src/engine/functions/wavelet-filters.ts";
 import { dwt, idwt, maxLevel, wavedec, waveletFilters, waverec } from "../../src/engine/functions/wavelet-math.ts";
@@ -22,6 +23,8 @@ const TRIALS = 40;
 const CLOSE = 1e-9;
 /** scipy 1.18.1: each density-scaled magnitude bin of [MIN_VALUE, 0, 0] at fs 1E-300, MIN_VALUE·√(1/(fs·3)). */
 const SCIPY_SUBNORMAL_DENSITY = 2.8524893362379e-174;
+/** mpmath at 200 bits: the angle of bin 1 of [-4E306, 1.6E308, 2.2E307], which scipy 1.18.1 answers NaN at fs 0.1, density. */
+const MPMATH_OVERFLOW_ANGLE = -2.242421326537513;
 const column = (values: readonly StoredCellValue[]): StoredCellValue[][] => values.map((value) => [value]);
 const series = (random: Random, length: number): number[] => Array.from({ length }, () => Math.round((random() * 20 - 10) * 1e4) / 1e4);
 // 16 columns of 65,536 rows fill the sheet exactly; a 17th column passes the width bound but not the cell bound.
@@ -408,6 +411,31 @@ describe("SPECTROGRAM modes at numpy's edges", () => {
       [[1e308], [2 ** -1070], [1e308], [0]],
     ].forEach((column) => assert.deepEqual(spilledBeside('=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","angle")', column), [["#NUM!"]], String(column)));
   });
+});
+
+describe("SPECTROGRAM angles where the scaling overflows", () => {
+  it("answers the exact angle where only the density scaling overflows a part, where scipy answers NaN", () => {
+    const column = [[-4e306], [1.6e308], [2.2e307]];
+    ["angle", "phase"].forEach((mode) => {
+      const angles = spilledBeside(`=SPECTROGRAM(A1:A3,0.1,3,0,"boxcar","none","density","${mode}")`, column)
+        .slice(1)
+        .map((row) => row[1]);
+      assert.equal(angles.length, 2, mode);
+      assert.equal(angles[0], 0, mode);
+      assert.ok(typeof angles[1] === "number" && Math.abs(angles[1] - MPMATH_OVERFLOW_ANGLE) < 1e-12, `${mode}: ${String(angles[1])}`);
+    });
+  });
+  it("takes a scaled bin's angle after scaling, and the unscaled bin's where scaling overflows a part", () => {
+    assert.equal(scaledBinAngle({ re: 3, im: -4 }, 2), Math.atan2(-8, 6));
+    assert.equal(scaledBinAngle({ re: -1e308, im: -6.9e307 }, 2), Math.atan2(-6.9e307, -1e308));
+    assert.equal(scaledBinAngle({ re: 1e308, im: 1e307 }, Number.POSITIVE_INFINITY), Math.atan2(1e307, 1e308));
+    assert.ok(Object.is(scaledBinAngle({ re: -1, im: -0 }, 1e-300), -Math.PI));
+    assert.equal(scaledBinAngle({ re: Number.MIN_VALUE, im: Number.MIN_VALUE }, 0.5), 0);
+    [Number.NaN, Number.POSITIVE_INFINITY].forEach((part) => assert.ok(Number.isNaN(scaledBinAngle({ re: part, im: 1e308 }, 10)), String(part)));
+  });
+});
+
+describe("SPECTROGRAM modes near the smallest double", () => {
   it("keeps a subnormal series' digits through Bluestein's chirps, as scipy does", () => {
     const magnitudes = spilledBeside('=SPECTROGRAM(A1:A3,1E-300,3,0,"boxcar","none","density","magnitude")', [[Number.MIN_VALUE], [0], [0]])
       .slice(1)

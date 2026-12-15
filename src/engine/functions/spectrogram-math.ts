@@ -11,14 +11,15 @@ import type { CellValue } from "../types";
 import { writeComplex } from "./complex-math";
 import { unroundedFourierTransform } from "./fft-math";
 import { unwrapped } from "./phase-unwrap-math";
+import { scaledBinAngle, type ComplexBin } from "./scaled-angle-math";
 import { isEdgeBin, segmentStarts, segmentTransform, windowedSegment, windowScale, type SegmentPlan } from "./welch-math";
 
 export const SPECTROGRAM_MODES = ["psd", "complex", "magnitude", "angle", "phase"] as const;
 export type SpectrogramMode = (typeof SPECTROGRAM_MODES)[number];
 
-interface Bin {
-  re: number;
-  im: number;
+interface ScaledColumn {
+  bins: ComplexBin[];
+  factor: number;
 }
 
 /** The power of each one-sided bin of the segment starting at `start`: |X|² scaled, then doubled, in scipy's order. */
@@ -31,27 +32,26 @@ function segmentPower(values: readonly number[], start: number, plan: SegmentPla
   });
 }
 
-/** Each one-sided bin of the segment's transform times √scale, small parts kept as the butterflies leave them,
- *  as their angle depends on them. The edge bins' imaginary part is +0, as numpy's rfft leaves it. */
-function segmentBins(values: readonly number[], start: number, plan: SegmentPlan, bins: number): Bin[] {
+/** Each one-sided bin of the segment's transform, with √scale to scale it by; small parts kept as the
+ *  butterflies leave them, as their angle depends on them. The edge bins' imaginary part is +0, as numpy's rfft
+ *  leaves it. */
+function segmentBins(values: readonly number[], start: number, plan: SegmentPlan, bins: number): ScaledColumn {
   const piece = windowedSegment(values, start, plan);
   const { re, im } = unroundedFourierTransform({ re: piece, im: piece.map(() => 0) });
-  const root = Math.sqrt(windowScale(plan));
-  return Array.from({ length: bins }, (_, bin) => ({
-    re: (re[bin] ?? 0) * root,
-    im: isEdgeBin(plan, bin) ? 0 : (im[bin] ?? 0) * root,
-  }));
+  const unscaled = Array.from({ length: bins }, (_, bin) => ({ re: re[bin] ?? 0, im: isEdgeBin(plan, bin) ? 0 : (im[bin] ?? 0) }));
+  return { bins: unscaled, factor: Math.sqrt(windowScale(plan)) };
 }
 
-const angleOf = (bin: Bin): number => Math.atan2(bin.im, bin.re);
+const scaledBins = ({ bins, factor }: ScaledColumn): ComplexBin[] => bins.map((bin) => ({ re: bin.re * factor, im: bin.im * factor }));
 
 /** One segment's column in `mode`; null where a part of a complex bin is past the largest number. */
 function segmentColumn(values: readonly number[], start: number, plan: SegmentPlan, bins: number, mode: SpectrogramMode): CellValue[] | null {
   if (mode === "psd") return segmentPower(values, start, plan, bins);
   const column = segmentBins(values, start, plan, bins);
-  if (mode === "complex") return column.every((bin) => Number.isFinite(bin.re) && Number.isFinite(bin.im)) ? column.map((bin) => writeComplex(bin, "i")) : null;
-  if (mode === "magnitude") return column.map((bin) => Math.hypot(bin.re, bin.im));
-  const angles = column.map(angleOf);
+  const scaled = scaledBins(column);
+  if (mode === "complex") return scaled.every((bin) => Number.isFinite(bin.re) && Number.isFinite(bin.im)) ? scaled.map((bin) => writeComplex(bin, "i")) : null;
+  if (mode === "magnitude") return scaled.map((bin) => Math.hypot(bin.re, bin.im));
+  const angles = column.bins.map((bin) => scaledBinAngle(bin, column.factor));
   return mode === "phase" ? unwrapped(angles) : angles;
 }
 
