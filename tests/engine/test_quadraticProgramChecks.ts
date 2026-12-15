@@ -1,0 +1,300 @@
+/**
+ * The QUADPROG test checkers (feasibility and KKT) against hand-built points: each accepts the optimum and rejects
+ * a point that is off, so a loose allowance cannot let a wrong answer through.
+ */
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { checkFeasible, checkStationary, mappedBackSlack, spilled } from "./quadraticProgramChecks.ts";
+
+describe("the feasibility and KKT checks hold a row of small figures to its own size", () => {
+  const tinyRow: QuadraticProgramSpec = {
+    q: [[0]],
+    c: [-1],
+    inequalities: { coefficients: [[1e-10]], rhs: [1e-10] },
+    equalities: { coefficients: [], rhs: [] },
+    bounds: [{ lower: 0, upper: 2 }],
+  };
+
+  it("pass the optimum", () => {
+    checkFeasible(tinyRow, [1], "x = 1");
+    checkStationary(tinyRow, [1], "x = 1");
+  });
+
+  it("reject a point past the row and a point with the row slack", () => {
+    assert.throws(() => checkFeasible(tinyRow, [2], "x = 2"));
+    assert.throws(() => checkStationary(tinyRow, [0], "x = 0"));
+  });
+
+  it("reject a point short of optimal beside a large variable the gradient does not depend on", () => {
+    const pinnedLarge: QuadraticProgramSpec = {
+      q: [
+        [0, 0],
+        [0, 0],
+      ],
+      c: [1, -1],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [
+        { lower: 1e9, upper: 1e9 },
+        { lower: 0, upper: 10 },
+      ],
+    };
+    checkStationary(pinnedLarge, [1e9, 10], "x2 = 10");
+    assert.throws(() => checkStationary(pinnedLarge, [1e9, 0], "x2 = 0"));
+  });
+});
+
+describe("the feasibility and KKT checks hold each entry to its own size beside a large one", () => {
+  it("reject a row or gradient entry that is off beside an unrelated large one", () => {
+    const unitBoxes = [
+      { lower: 0, upper: 1 },
+      { lower: 0, upper: 1 },
+    ];
+    const zero = [
+      [0, 0],
+      [0, 0],
+    ];
+    const none = { coefficients: [], rhs: [] };
+    const pinnedRow: QuadraticProgramSpec = {
+      q: zero,
+      c: [0, 1],
+      inequalities: none,
+      equalities: { coefficients: [[0, 1]], rhs: [1] },
+      bounds: [{ lower: 2e9, upper: 2e9 }, unitBoxes[1] ?? { lower: 0, upper: 1 }],
+    };
+    checkFeasible(pinnedRow, [2e9, 1], "x2 = 1");
+    assert.throws(() => checkFeasible(pinnedRow, [2e9, 0], "x2 = 0"));
+    const largeCost: QuadraticProgramSpec = { q: zero, c: [2e9, -1], inequalities: none, equalities: none, bounds: unitBoxes };
+    checkStationary(largeCost, [0, 1], "x = [0, 1]");
+    assert.throws(() => checkStationary(largeCost, [0, 0], "x = [0, 0]"));
+  });
+});
+
+describe("the KKT check takes no weight on a row slack beyond the documented resolution", () => {
+  it("reject a slack row whose large weight would certify a point far from optimal", () => {
+    const nearlyParallel = 2 ** -19;
+    const problem: QuadraticProgramSpec = {
+      q: [
+        [0, 0],
+        [0, 0],
+      ],
+      c: [0, -1],
+      inequalities: { coefficients: [[1, 1 + nearlyParallel]], rhs: [2 + 2 * nearlyParallel] },
+      equalities: { coefficients: [[1, 1]], rhs: [2] },
+      bounds: [
+        { lower: 0, upper: Infinity },
+        { lower: 0, upper: Infinity },
+      ],
+    };
+    const answer = solveQuadraticProgram(problem);
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    checkStationary(problem, answer.x, "QUADPROG's answer");
+    assert.throws(() => checkStationary(problem, [1, 1], "x = [1, 1], objective −1 against −2"));
+  });
+
+  it("reject that point beside a fixed variable whose large objective terms the row does not touch", () => {
+    const nearlyParallel = 2 ** -19;
+    const fixedAt = 32768;
+    const padded: QuadraticProgramSpec = {
+      q: [
+        [0, 0, 0],
+        [0, 0, 0],
+        [0, 0, 2],
+      ],
+      c: [0, -1, -fixedAt],
+      inequalities: { coefficients: [[1, 1 + nearlyParallel, 0]], rhs: [2 + 2 * nearlyParallel] },
+      equalities: { coefficients: [[1, 1, 0]], rhs: [2] },
+      bounds: [
+        { lower: 0, upper: Infinity },
+        { lower: 0, upper: Infinity },
+        { lower: fixedAt, upper: fixedAt },
+      ],
+    };
+    const answer = solveQuadraticProgram(padded);
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    checkStationary(padded, answer.x, "QUADPROG's answer");
+    assert.throws(() => checkStationary(padded, [1, 1, fixedAt], "x = [1, 1, 32768], objective −1 against −2 on the free part"));
+    const inRow: QuadraticProgramSpec = {
+      ...padded,
+      inequalities: { coefficients: [[1, 1.03125, 1]], rhs: [fixedAt + 2.0625] },
+    };
+    const inRowAnswer = solveQuadraticProgram(inRow);
+    assert.ok(!isSpreadsheetErrorValue(inRowAnswer));
+    checkStationary(inRow, inRowAnswer.x, "QUADPROG's answer, the fixed variable in the row");
+    assert.throws(() => checkStationary(inRow, [1, 1, fixedAt], "x = [1, 1, 32768], the fixed variable in the slack row"));
+  });
+});
+
+describe("the KKT check reads activity from the rows that hold x and the variables they touch", () => {
+  it("certify an optimum held by one row beside a redundant row with slack, without splitting the weight", () => {
+    const redundant: QuadraticProgramSpec = {
+      q: [[0]],
+      c: [-1],
+      inequalities: { coefficients: [[1], [1]], rhs: [1.0000005, 1] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [{ lower: 0, upper: Infinity }],
+    };
+    assert.deepEqual(spilled("=QUADPROG(0,-1,{1;1},{1.0000005;1})"), [1, -1]);
+    checkStationary(redundant, [1], "x = 1, held by the second row");
+    assert.throws(() => checkStationary(redundant, [0.5], "x = 0.5, inside both rows"));
+  });
+
+  it("read a row's activity from the variables solved with it, so a large uncoupled one does not widen it", () => {
+    const nearlyParallel = 2 ** -22;
+    const large = 2 ** 24;
+    const outside: QuadraticProgramSpec = {
+      q: [
+        [0, 0, 0],
+        [0, 0, 0],
+        [0, 0, 0],
+      ],
+      c: [0, -1, 0],
+      inequalities: { coefficients: [[1, 1 + nearlyParallel, 0]], rhs: [2 + 2 * nearlyParallel] },
+      equalities: { coefficients: [[1, 1, 0]], rhs: [2] },
+      bounds: [
+        { lower: 0, upper: Infinity },
+        { lower: 0, upper: Infinity },
+        { lower: large, upper: large },
+      ],
+    };
+    const answer = solveQuadraticProgram(outside);
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    checkStationary(outside, answer.x, "QUADPROG's answer");
+    assert.throws(() => checkStationary(outside, [1, 1, large], "x = [1, 1, 2^24], objective −1 against −2"));
+  });
+});
+
+const NEARLY_PARALLEL = 2 ** -22;
+const FIXED_LARGE = 2 ** 24;
+const zeroQ = [
+  [0, 0, 0],
+  [0, 0, 0],
+  [0, 0, 0],
+];
+const besideFixedLarge = [
+  { lower: 0, upper: Infinity },
+  { lower: 0, upper: Infinity },
+  { lower: FIXED_LARGE, upper: FIXED_LARGE },
+];
+
+describe("the checks link variables only through what the search solves together", () => {
+  it("do not link a fixed variable through a row slack at x", () => {
+    const redundantLink: QuadraticProgramSpec = {
+      q: zeroQ,
+      c: [0, -1, 0],
+      inequalities: {
+        coefficients: [
+          [1, 1 + NEARLY_PARALLEL, 0],
+          [1, 0, 1],
+        ],
+        rhs: [2 + 2 * NEARLY_PARALLEL, 2 * FIXED_LARGE],
+      },
+      equalities: { coefficients: [[1, 1, 0]], rhs: [2] },
+      bounds: besideFixedLarge,
+    };
+    const answer = solveQuadraticProgram(redundantLink);
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    checkStationary(redundantLink, answer.x, "QUADPROG's answer");
+    assert.throws(() => checkStationary(redundantLink, [1, 1, FIXED_LARGE], "x = [1, 1, 2^24], objective −1 against −2"));
+  });
+
+  it("hold an equality to the variables it is solved with, not a fixed one beside it", () => {
+    const twoEqualities: QuadraticProgramSpec = {
+      q: zeroQ,
+      c: [0, 1, 0],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: {
+        coefficients: [
+          [1, 1, 0],
+          [1, 1 + NEARLY_PARALLEL, 0],
+        ],
+        rhs: [2, 2],
+      },
+      bounds: besideFixedLarge,
+    };
+    const answer = solveQuadraticProgram(twoEqualities);
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    checkFeasible(twoEqualities, answer.x, "QUADPROG's answer");
+    assert.throws(() => checkFeasible(twoEqualities, [1, 1, FIXED_LARGE], "x = [1, 1, 2^24], the second equality off"));
+  });
+});
+
+describe("the box checks give each variable and each side its own allowance", () => {
+  it("give each box side its own allowance, so a far upper bound does not loosen the lower one", () => {
+    const small = 2 ** -22;
+    const far = 2 ** 24;
+    const sides: QuadraticProgramSpec = {
+      q: [
+        [0, 0],
+        [0, 0],
+      ],
+      c: [0, 1],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [[1, -small]], rhs: [1] },
+      bounds: [
+        { lower: 1, upper: far },
+        { lower: -2, upper: 2 },
+      ],
+    };
+    const answer = solveQuadraticProgram(sides);
+    assert.ok(!isSpreadsheetErrorValue(answer));
+    checkFeasible(sides, answer.x, "QUADPROG's answer", mappedBackSlack(sides, answer.x));
+    checkStationary(sides, answer.x, "QUADPROG's answer", mappedBackSlack(sides, answer.x));
+    const offOptimal = [1 + small, 1];
+    assert.throws(() => checkStationary(sides, offOptimal, "x2 = 1, objective 1 against −2", mappedBackSlack(sides, offOptimal)));
+    const belowLower = [1 - small, -1];
+    assert.throws(() => checkFeasible(sides, belowLower, "x1 below its lower bound", mappedBackSlack(sides, belowLower)));
+  });
+
+  it("hold each x to its own box allowance, so another variable's allowance does not loosen it", () => {
+    const boxes: QuadraticProgramSpec = {
+      q: [
+        [0, 0],
+        [0, 50],
+      ],
+      c: [-1, 0],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [
+        { lower: -1, upper: 0 },
+        { lower: 3, upper: 4 },
+      ],
+    };
+    const ownSlack = [
+      { lower: 0, upper: 0 },
+      { lower: 1e-6, upper: 1e-6 },
+    ];
+    checkFeasible(boxes, [0, 3], "x = [0, 3]", ownSlack);
+    checkStationary(boxes, [0, 3], "x = [0, 3]", ownSlack);
+    assert.throws(() => checkFeasible(boxes, [5e-7, 3], "x1 past its upper bound", ownSlack));
+    assert.throws(() => checkStationary(boxes, [-5e-7, 3], "x1 inside its box, gradient −1", ownSlack));
+  });
+});
+
+describe("the KKT check weighs a multiplier by its contribution", () => {
+  it("keep a tiny weight on a large normal, and still reject a point the same normals do not certify", () => {
+    const free = { lower: -Infinity, upper: Infinity };
+    const zero = [
+      [0, 0, 0],
+      [0, 0, 0],
+    ];
+    const largeEquality = (c: number[]): QuadraticProgramSpec => ({
+      q: [...zero, [0, 0, 0]],
+      c,
+      inequalities: { coefficients: [[-2, 3, 3]], rhs: [0] },
+      equalities: {
+        coefficients: [
+          [1e7, -3, 3],
+          [-1, 3, 0],
+        ],
+        rhs: [0, 0],
+      },
+      bounds: [free, free, { lower: -Infinity, upper: 0 }],
+    });
+    checkStationary(largeEquality([1, -2, -1]), [0, 0, 0], "−c = row/3 + second equality/3");
+    assert.throws(() => checkStationary(largeEquality([-1, 2, 1]), [0, 0, 0], "the objective falls along the feasible ray"));
+  });
+});

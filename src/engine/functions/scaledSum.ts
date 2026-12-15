@@ -1,6 +1,8 @@
 /**
  * Sums carried as mantissa × 2^exponent, for running totals (a descent's violation) whose plain sum
  * could pass the largest number while every term is finite. Pure.
+ * Not scaled-sum-math.ts's sumAtCommonExponent: that brings every part to the largest exponent before one plain
+ * sum, so it cannot carry a running total past the range, and it rounds a subnormal mantissa differently.
  */
 
 import { normalised, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";

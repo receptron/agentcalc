@@ -11,6 +11,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { LINEAR_WORK_BUDGET, solveLinearProgram, type LinearProgramSpec, type VariableBound } from "../../src/engine/functions/linear-program-math.ts";
 import { boundsArg, integralityArg, rowsArg } from "../../src/engine/functions/linear-program-args.ts";
+import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -142,6 +143,13 @@ describe("LINPROG and MILP arguments", () => {
     assert.deepEqual(spilledBeside("=LINPROG({-1}, , , , , A1:B1)", [["", -5]]).flat(), [-5, 5]);
   });
 
+  it("reads a blank bound from a call such as TAKE as no bound too", () => {
+    const rows = [["", "", 5]];
+    assert.deepEqual(spilledBeside("=LINPROG({-1}, , , , , TAKE(A1:B1,1))", rows).flat(), ["#NUM!"]);
+    assert.deepEqual(spilledBeside("=MILP({-1}, , , , , TAKE(A1:B1,1))", rows).flat(), ["#NUM!"]);
+    assert.deepEqual(spilledBeside("=LINPROG({-1}, , , , , TAKE(B1:C1,1))", rows).flat(), [5, -5]);
+  });
+
   it("reads a function's bare name as a bounds argument as a value, not as cells: #VALUE!, as before blanks were kept", () => {
     ["DAYS360", "ATAN2"].forEach((name) => assert.deepEqual(spilledBeside(`=LINPROG({1}, , , , , ${name})`, [[""]]).flat(), ["#VALUE!"], name));
   });
@@ -156,7 +164,8 @@ describe("LINPROG and MILP arguments", () => {
     assert.equal(boundsArg([], 1, plainBound), VALUE_ERROR);
     assert.deepEqual(integralityArg([[1]], 3), [true, true, true]);
     assert.deepEqual(integralityArg([[0], [1]], 2), [false, true]);
-    assert.deepEqual(integralityArg([[""]], 1), [false]);
+    assert.deepEqual(integralityArg([[BLANK_ELEMENT]], 1), [false]);
+    assert.equal(integralityArg([[""]], 1), VALUE_ERROR);
     assert.equal(integralityArg([[0.5]], 1), VALUE_ERROR);
     assert.deepEqual(rowsArg(undefined, undefined, 2), { coefficients: [], rhs: [] });
     assert.equal(rowsArg([[1, 2]], undefined, 2), VALUE_ERROR);
