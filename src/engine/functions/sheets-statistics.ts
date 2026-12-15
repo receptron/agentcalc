@@ -68,22 +68,28 @@ export function weightedTable(args: string[], context: FunctionContext, index: n
   return isSpreadsheetErrorValue(number) ? number : [[number]];
 }
 
+/** Throws the whole formula's #REF! for the first argument that is a direct reference to a sheet the workbook lacks. */
+export function throwOnMissingSheet(args: readonly string[], context: FunctionContext): void {
+  const missing = args.find((arg) => namesMissingSheet(arg, context.sheetNames));
+  if (missing !== undefined) throw invalidRefError(missing);
+}
+
 /** The pairs of the values and weights at `index` and `index + 1`, the first error the answer: an error cell in the
  *  values before the weights' failure. A direct reference to a sheet the workbook lacks, in either, is the whole
  *  formula's #REF!, whatever the other holds. */
 export function pairsAt(args: string[], context: FunctionContext, index: number): Weighted[] | SpreadsheetError {
-  const missingSheet = (arg: string): boolean => namesMissingSheet(arg, context.sheetNames);
-  const missing = [args[index] ?? "", args[index + 1] ?? ""].find(missingSheet);
-  if (missing !== undefined) throw invalidRefError(missing);
-  const values = weightedTable(args, context, index);
+  throwOnMissingSheet([args[index] ?? "", args[index + 1] ?? ""], context);
+  const read = (at: number): CellArray | SpreadsheetError => failureAsValue(() => weightedTable(args, context, at))(args[at] ?? "");
+  const values = read(index);
   if (isSpreadsheetErrorValue(values)) return values;
-  const weights = failureAsValue(() => weightedTable(args, context, index + 1), missingSheet)(args[index + 1] ?? "");
+  const weights = read(index + 1);
   return isSpreadsheetErrorValue(weights) ? (firstError(values.flat()) ?? weights) : weightedPairs(values, weights);
 }
 
 // AVERAGE.WEIGHTED(values, weights, [additional values, additional weights], …)
 const averageWeightedHandler: FunctionHandler = (args, context) => {
   if (args.length % 2 !== 0) throw new Error("AVERAGE.WEIGHTED requires values and weights in pairs");
+  throwOnMissingSheet(args, context);
   const read = Array.from({ length: args.length / 2 }, (_, pair) => pairsAt(args, context, pair * 2));
   const error = read.find(isSpreadsheetErrorValue);
   if (error !== undefined) return error;

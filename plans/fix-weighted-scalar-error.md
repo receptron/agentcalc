@@ -22,8 +22,10 @@ Reproduced on main: `=AVERAGE.WEIGHTED(SEQUENCE(NA()),B1:B2)` and `=META.ANALYSI
 - `pairsAt` keeps the first error first, as META.ANALYSIS does:
   - a direct reference to a sheet the workbook lacks, in the values or the weights, is the whole formula's `#REF!`,
     checked before either is read;
-  - when the weights fail, whether they answer an error or their calculation throws (`UNIQUE(1/0)`), an error cell
-    already in the values answers before them.
+  - the values and the weights are read through `failureAsValue`, so a calculation that throws (`UNIQUE(1/0)`) is
+    an error value in its place: an error cell already in the values answers before a weights failure, and an
+    earlier pair's error before a later pair's;
+  - AVERAGE.WEIGHTED checks every pair's arguments for a missing sheet before reading any.
 
 So the first error is the answer, as it already is for CORREL, COVARIANCE.S and FORECAST.LINEAR. A value written
 directly that fails (`NA()`) beside a missing sheet now answers `#REF!` too, where it answered its own error.

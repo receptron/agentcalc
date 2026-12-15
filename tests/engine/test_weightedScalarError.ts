@@ -56,6 +56,11 @@ describe("a weighted statistic's argument that answers one error", () => {
     });
   });
 
+  it("answers the first pair's error before a later pair's, and a missing sheet in any pair first", () => {
+    answers("=AVERAGE.WEIGHTED(1,UNIQUE(1/0),UNIQUE(NA()+0),1)", "#DIV/0!");
+    answers("=AVERAGE.WEIGHTED(UNIQUE(1/0),1,Missing!A1,1)", "#REF!");
+  });
+
   it("keeps a reference's one error cell for the shape check, where a call's one error answers", () => {
     answers("=AVERAGE.WEIGHTED(C1:C1,B1:B3)", "#VALUE!");
     answers('=META.ANALYSIS(A1:A3,B1:B3,"dl",C1:C1)', "#VALUE!");
