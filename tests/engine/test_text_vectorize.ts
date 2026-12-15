@@ -303,6 +303,7 @@ const READING_CASES: readonly (readonly [string, string, SheetRows, CellValue[][
   ],
   // JavaScript's matching, as the docs say: ASCII \w, one character on after an empty match, the last repeat's group.
   ["\\w is ASCII: an accent ends the word and Japanese is no word", '=NGRAMS("café 東京", 1, , , "\\w+")', [], [["caf", 1]]],
+  ["with (?i) a letter folding to ASCII is a word character", '=NGRAMS("ſ é", 1, , , "(?i)\\w+")', [], [["ſ", 1]]],
   // Python would also take １２３, and would find no boundary between é and 1.
   [
     "\\d and \\b are ASCII",
