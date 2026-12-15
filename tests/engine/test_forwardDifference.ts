@@ -29,8 +29,7 @@ const isGradientCase = (value: unknown): value is GradientCase =>
 /** The generator's f, summed in the same order so it rounds alike to the bit. */
 const f = (x: number[]): number => x.reduce((total, v) => total + (3 * v + 5e-4 * (v * v) + 1e-9 * (v * v * v)), 0);
 const FREE: VariableBound = { lower: -Infinity, upper: Infinity };
-const boxOf = (entry: GradientCase): VariableBound[] =>
-  entry.x.map((_, k) => ({ lower: entry.lower[k] ?? -Infinity, upper: entry.upper[k] ?? Infinity }));
+const boxOf = (entry: GradientCase): VariableBound[] => entry.x.map((_, k) => ({ lower: entry.lower[k] ?? -Infinity, upper: entry.upper[k] ?? Infinity }));
 
 describe("the forward-difference gradient against scipy's", () => {
   const cases = referenceCases("forward-difference-reference.json", isGradientCase);
@@ -67,7 +66,10 @@ describe("the forward-difference gradient where f or the box is awkward", () => 
     };
     const side = { lower: -0.000001, upper: 0.0000001 };
     forwardGradient(watched, [-0.000001], -0.000001, [side]);
-    assert.ok(seen.every((value) => value >= side.lower && value <= side.upper), String(seen));
+    assert.ok(
+      seen.every((value) => value >= side.lower && value <= side.upper),
+      String(seen),
+    );
     const points: number[][] = [];
     const product = (x: number[]): number => {
       points.push(x);
@@ -84,8 +86,14 @@ describe("the forward-difference gradient where f or the box is awkward", () => 
       points.every(([first, second]) => (first ?? 0) >= 1 && second === 2),
       "never steps out of the box",
     );
-    assert.deepEqual(forwardGradient(() => 123456, [1], 123456, [{ lower: 1, upper: 1 }]), [0]);
-    assert.deepEqual(forwardGradient(() => 123456, [1], 123456, [{ lower: 1, upper: Infinity }]), [0]);
+    assert.deepEqual(
+      forwardGradient(() => 123456, [1], 123456, [{ lower: 1, upper: 1 }]),
+      [0],
+    );
+    assert.deepEqual(
+      forwardGradient(() => 123456, [1], 123456, [{ lower: 1, upper: Infinity }]),
+      [0],
+    );
   });
 
   it("steps back where f is not finite ahead, and is #NUM! where it is finite on neither side", () => {
