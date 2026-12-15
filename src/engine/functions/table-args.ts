@@ -81,14 +81,20 @@ export function cellGridOrError(args: string[], context: FunctionContext, index:
 export const cellGridKeepingBlanks = (args: string[], context: FunctionContext, index: number): CellArray =>
   isSoleReference((args[index] ?? "").trim()) ? cellGrid(args, context, index) : tableArgKeepingBlanks(args, context, index);
 
-/** `grid`, read from argument `index`, with the cells of a reference that hold empty text ("" a formula answers) as
- *  #VALUE!, so a reader that takes "" for a blank cell does not take text for one; another argument's grid, a ""
- *  written in the formula or answered by a call, is returned as it is. */
-export function referenceEmptyTextAsError(args: string[], context: FunctionContext, index: number, grid: CellArray): CellArray {
-  const arg = (args[index] ?? "").trim();
-  const emptyText = isGridReference(arg) ? context.getCriteriaRangeCells?.(arg).emptyText : undefined;
-  return emptyText === undefined ? grid : emptyTextAsError(grid, emptyText);
+/** A reference's cells, those holding empty text ("" a formula answers) as #VALUE!, so a reader that takes "" for a
+ *  blank cell does not take text for one; undefined for any other argument, or without the reader. */
+export function referenceCellsEmptyTextAsError(arg: string, context: FunctionContext): CellArray | undefined {
+  const cells = isGridReference(arg) ? context.getRangeGridCells?.(arg) : undefined;
+  return cells === undefined ? undefined : emptyTextAsError(cells.grid, cells.emptyText);
 }
+
+/** Argument `index` as `read` gives it, except that a reference is read with its empty text as #VALUE!: a "" written
+ *  in the formula, or in a table a call answers, stays "" (IF or CHOOSE answering a reference answers the reference). */
+export function cellsEmptyTextAsError(args: string[], context: FunctionContext, index: number, read: TableRead): CellArray {
+  return referenceCellsEmptyTextAsError((args[index] ?? "").trim(), context) ?? read(args, context, index);
+}
+
+type TableRead = (args: string[], context: FunctionContext, index: number) => CellArray;
 
 /** A table argument whose single value is read even when its calculation fails: `EXPAND(1/0,2,2)`
  *  reads #DIV/0! as it reads `NA()`. */

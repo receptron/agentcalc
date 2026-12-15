@@ -12,7 +12,17 @@ import type { CellArray, CellValue, FormulaValue } from "../types";
 import { tableCallee } from "./let-lambda";
 import type { Box } from "./nelder-mead-math";
 import { checkedBox, chosenMethod, MINIMIZE_METHODS, minimizeScalar, minimizeVector, type Sense, type VectorMinimum } from "./minimize-math";
-import { allRead, cellGrid, isLeftOut, isOneCellReference, optionalNumberArg, referenceEmptyTextAsError, tableArg, type Read } from "./table-args";
+import {
+  allRead,
+  cellGrid,
+  isLeftOut,
+  isOneCellReference,
+  optionalNumberArg,
+  cellsEmptyTextAsError,
+  referenceCellsEmptyTextAsError,
+  tableArg,
+  type Read,
+} from "./table-args";
 import { infiniteWord } from "./infinite-words";
 import { wordArg } from "./wordArg";
 
@@ -54,7 +64,7 @@ function boundCell(cell: CellValue, context: FunctionContext, none: number): Rea
 /** One side's bounds, one per coordinate: the start's shape, or one value for all; another shape is #N/A. */
 function boundsArg(args: string[], context: FunctionContext, index: number, start: CellArray, none: number): Read<number[]> {
   if (isLeftOut(args, index)) return start.flat().map(() => none);
-  const table = referenceEmptyTextAsError(args, context, index, cellGrid(args, context, index));
+  const table = cellsEmptyTextAsError(args, context, index, cellGrid);
   const cells = table.flat();
   if (cells.length === 1) return allRead(start.flat().map(() => boundCell(cells[0] ?? "", context, none)));
   const sameShape = table.length === start.length && table.every((row, at) => row.length === (start[at]?.length ?? 0));
@@ -98,8 +108,8 @@ const minimizeHandler =
  *  A range of several cells is evaluated as before, without reading its cells a second time. */
 function endCell(args: string[], context: FunctionContext, index: number): CellValue {
   const arg = requiredArg(context, args, index).trim();
-  const oneCell = isOneCellReference(arg) ? context.getRangeGrid?.(arg) : undefined;
-  return oneCell === undefined ? context.evaluateFormula(arg) : (referenceEmptyTextAsError(args, context, index, oneCell)[0]?.[0] ?? "");
+  const oneCell = isOneCellReference(arg) ? (referenceCellsEmptyTextAsError(arg, context) ?? context.getRangeGrid?.(arg)) : undefined;
+  return oneCell === undefined ? context.evaluateFormula(arg) : (oneCell[0]?.[0] ?? "");
 }
 
 /** MINIMIZE.SCALAR's interval: none, or both ends (both of them no bound is none, as for MINIMIZE); one alone is #VALUE!. */

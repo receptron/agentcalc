@@ -38,6 +38,13 @@ describe("a bound holding empty text", () => {
     assert.equal(answers("=MINIMIZE.SCALAR(LAMBDA(x, (x+2)^2), A1, B1)", [EMPTY_TEXT, "5"]), '[["#VALUE!"]]');
   });
 
+  it("is #VALUE! through IF or CHOOSE answering the reference, and not through a call answering a table", () => {
+    assert.equal(answers("=LINPROG({-1}, , , , , IF(TRUE, A1:B1, 0))", [EMPTY_TEXT, "5"]), '[["#VALUE!"]]');
+    assert.equal(answers("=LINPROG({-1}, , , , , CHOOSE(1, A1:B1, 0))", [EMPTY_TEXT, "5"]), '[["#VALUE!"]]');
+    assert.equal(answers("=LINPROG({-1}, , , , , IF(TRUE, TAKE(A1:B1, 1), 0))", [EMPTY_TEXT, "5"]), "[[5,-5]]");
+    assert.equal(answers("=MAXIMIZE(LAMBDA(x, -(x+2)^2), 0, A1)", [EMPTY_TEXT]), '[["#VALUE!"]]');
+  });
+
   it('leaves a "" written in the formula no bound, as a blank cell is', () => {
     assert.equal(answers("=LINPROG({-1}, , , , , A1:B1)", ["", "5"]), answers('=LINPROG({-1}, , , , , {"", 5})', [""]));
     assert.equal(answers('=LSQ.LINEAR({1;1}, {-2;3}, "")', [""]), answers("=LSQ.LINEAR({1;1}, {-2;3})", [""]));
