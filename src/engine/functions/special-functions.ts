@@ -161,6 +161,9 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   const belowTurn = x < turningPoint(a, b);
   const tail = tinyShapeTail(complement, logComplement, a, b, bySeries || !belowTurn);
   if (tail !== null) return tail;
+  // A tiny a by symmetry, I_x(a, b) = 1 − I_(1−x)(b, a): the fraction below loses about −ln a ulps in its front.
+  const head = belowTurn ? tinyShapeTail(x, logX, b, a, true) : null;
+  if (head !== null) return 1 - head;
   const nearMean = betaNearItsMean(x, complement, a, b);
   if (nearMean !== null) return nearMean;
   if (bySeries) return 1 - betaPowerSeries(complement, logComplement, logX, b, a);

@@ -11,6 +11,7 @@
 - Fixed: the constant detrend of PERIODOGRAM, WELCH, CSD, COHERENCE, SPECTROGRAM and DETREND takes the mean as numpy does, adding pairwise, so a level series near the largest number answers scipy's zeros rather than `#NUM!` ([#124](https://github.com/receptron/agentcalc/issues/124)).
 - Fixed: the SVD of a tall rank-deficient matrix no longer builds a rows × rows table to complete its basis, so MSVD, MPINV, MLSTSQ, CCA, NMF and the other functions on it answer a matrix of tens of thousands of rows rather than running out of memory, with the same values as before ([#53](https://github.com/receptron/agentcalc/issues/53)).
 - Fixed: `ERF`, `ERFC`, `ERF.PRECISE` and `ERFC.PRECISE` answered `#NUM!` for some arguments above half the largest number, rather than ±1, 0 or 2 ([#150](https://github.com/receptron/agentcalc/issues/150)).
+- Fixed: `BETA.DIST` (and the shared incomplete beta) answered a little above 1 for a first shape near the smallest numbers, as `=BETA.DIST(1E-300,1E-300,2,TRUE)`; such shapes are now taken by symmetry through the tiny-shape expansion, which matches mpmath (#154).
 - Fixed: `DIST.FIT` with genextreme no longer answers a fit collapsed onto the smallest value (a scale near 0, which is no maximum); a sample whose climbs only reach that spike is `#NUM!`, as t's is ([#38](https://github.com/receptron/agentcalc/issues/38)).
 
 ## 1.2.0
