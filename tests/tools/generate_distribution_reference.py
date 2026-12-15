@@ -27,6 +27,8 @@ CENTRAL_PS = ["0.25", "0.3", "0.4", "0.49", "0.4999", "0.499999", "0.49999999", 
               "0.49999999999999", "0.49999999999999994", "0.5000000001", "0.500001", "0.6", "0.75"]
 TS = [0, 0.001, 0.1, 0.5, 1, 1.5, 2, 2.5, 3, 4, 5, 7, 10, 20, 50, 100, 1000]
 ZS = [0, 0.001, 0.25, 0.5, 1, 1.333333, 1.96, 2.5, 3, 4, 5, 6, 8, 10, 15, 20, 30, 37]
+# Below the normal doubles Φ holds a few bits, so these are held to units in the last place, at the double read.
+SUBNORMAL_PS = [5e-324, 1e-320, 1e-315, 1e-310, 2.2e-308]
 PS = ["1e-300", "1e-100", "1e-20", "1e-10", "1e-6", "0.0001", "0.001", "0.01", "0.025", "0.05", "0.1", "0.2", "0.3", "0.4", "0.45", "0.49", "0.5"]
 
 
@@ -141,7 +143,7 @@ def num(value):
 
 
 def main():
-    out = {"t": [], "tQuantile": [], "normal": [], "normalQuantile": [], "centralNormalQuantile": [], "tTest": [], "logGamma": [], "logBeta": []}
+    out = {"t": [], "tQuantile": [], "normal": [], "normalQuantile": [], "subnormalNormalQuantile": [], "centralNormalQuantile": [], "tTest": [], "logGamma": [], "logBeta": []}
     for x in GAMMA_ARGS:
         out["logGamma"].append({"x": x, "value": num(loggamma(mpf(x)))})
     for a, b in BETA_ARGS:
@@ -180,6 +182,8 @@ def main():
             out["normal"].append({"z": float(value), "upper": num(1 - ncdf(value)) if value <= 0 else num(ncdf(-value)), "density": num(npdf(value))})
     for p in PS + UPPER_PS:
         out["normalQuantile"].append({"p": float(mpf(p)), "z": num(normal_quantile(p))})
+    for p in SUBNORMAL_PS:
+        out["subnormalNormalQuantile"].append({"p": p, "z": num(normal_quantile(mpf(p)))})
     for p in CENTRAL_PS:
         read = float(mpf(p))
         out["centralNormalQuantile"].append({"p": read, "z": num(sqrt(2) * erfinv(2 * mpf(read) - 1))})
