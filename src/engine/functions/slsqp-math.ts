@@ -8,7 +8,6 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } f
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import { exactDot } from "./exact-residual-math";
 import { identity, type Matrix } from "./matrix-math";
-import { symmetricEigen } from "./eigen-math";
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
@@ -18,13 +17,6 @@ const MAX_ITERATIONS = 200;
 // Kraft's stopping tests, with scipy's default acc: the change in f or the step, and the first-order change along the
 // step with the multipliers' share, below it.
 const ACCURACY = 1e-6;
-// Kraft's tests are absolute, so they hold far from a minimum of a small f, and a learned B can overstate curvature
-// where it has not explored: an answer must also be stationary by f's measured curvature, its step moving no
-// coordinate by more than this share of max(1, |x_k|).
-const STATIONARY_SHARE = 1e-8;
-// Where no point along that step lowers f (its change there is within f's rounding), the step may be up to this share:
-// a tenth of the location the answer promises.
-const STALLED_SHARE = 1e-5;
 // A constraint is met when its violation is within this share of max(1, ‖x‖∞, the largest right-hand side).
 const FEASIBILITY_TOLERANCE = 1e-9;
 // The relaxed subproblem leaving δ this close to 1 makes no progress toward the constraints: they cannot be met.
@@ -90,8 +82,8 @@ interface State {
   updates: number;
   // Kraft's test after the step that reached at: |Δf| or ‖s‖ below ACCURACY.
   settled: boolean;
-  // B is f's curvature measured at `at`, not yet moved from.
-  measured: boolean;
+  // The descent check moved x to `at`: B's own step comes next.
+  probed: boolean;
 }
 
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, index) => total + value * (b[index] ?? 0), 0);
@@ -208,55 +200,6 @@ const kraftStationary = (at: Iterate, step: Step): boolean =>
     dot(step.equalityMultipliers.map(Math.abs), at.values.equality.map(Math.abs)) <
   ACCURACY;
 
-/** Whether the step moves no coordinate past this share of max(1, |x_k|). */
-const isWithin = (at: Iterate, step: Step, share: number): boolean =>
-  step.d.every((entry, k) => Math.abs(entry) <= share * Math.max(1, Math.abs(at.x[k] ?? 0)));
-
-/** f's differenced gradient at x, from f(x) and samples around it. */
-function gradientAt(search: Search, x: number[]): Read<number[]> {
-  const sample = (point: number[]): Read<number[]> => [objectiveAt(search, point)];
-  const value = objectiveAt(search, x);
-  const jacobian = differencedJacobian(sample, x, [value], search.problem.box);
-  return isSpreadsheetErrorValue(jacobian) ? jacobian : (jacobian[0] ?? []);
-}
-
-/** f's Hessian at an iterate, differenced from its differenced gradient (for linear rows, the Lagrangian's); null when
- *  the budget cannot afford it (the search is then spent) or a gradient around x fails. */
-function measuredCurvature(search: Search, at: Iterate): Matrix | null {
-  const { problem } = search;
-  const gradientCost = 1 + 2 * at.x.length;
-  search.spent ||= search.evaluations + 2 * at.x.length * gradientCost > problem.evaluations;
-  if (search.spent) return null;
-  const hessian = differencedJacobian((x) => gradientAt(search, x), at.x, at.gradient, problem.box);
-  return isSpreadsheetErrorValue(hessian) ? null : convexified(symmetric(hessian));
-}
-
-/** H with each eigenvalue replaced by its size: the subproblem needs a convex model, and a saddle or a nonconvex f's
- *  curvature still says how far x is from a point where the slope vanishes. Null when H has no decomposition. */
-function convexified(hessian: Matrix): Matrix | null {
-  const eigen = symmetricEigen(hessian);
-  if (isSpreadsheetErrorValue(eigen)) return null;
-  const sizes = eigen.values.map(Math.abs);
-  const vectors = eigen.vectors;
-  return hessian.map((_, i) => hessian.map((__, j) => sizes.reduce((total, size, k) => total + size * (vectors[i]?.[k] ?? 0) * (vectors[j]?.[k] ?? 0), 0)));
-}
-
-/** The step with f's measured curvature: how far x is from the minimum of its quadratic model, with the rows. */
-const measuredStep = (search: Search, at: Iterate, hessian: Matrix): Step | null => {
-  const step = subproblemStep({ hessian, gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
-  return isSpreadsheetErrorValue(step) ? null : step;
-};
-
-/** At a feasible point: converged where the step with the measured curvature moves no coordinate past the share; else
- *  the next state with B that curvature (when it gives a step), so the search continues by Newton's steps. */
-function measured(search: Search, state: State, share: number): Outcome | null {
-  const hessian = measuredCurvature(search, state.at);
-  const step = hessian ? measuredStep(search, state.at, hessian) : null;
-  if (!hessian || !step) return null;
-  if (isWithin(state.at, step, share)) return { done: true };
-  return { next: { ...state, hessian, updates: state.at.x.length, settled: false, measured: true } };
-}
-
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
 const lagrangianGradient = (at: Iterate, step: Step): number[] =>
   at.gradient.map(
@@ -283,10 +226,11 @@ const symmetric = (matrix: Matrix): Matrix => matrix.map((row, i) => row.map((en
 
 type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 
-const afresh = (state: State): State => ({ ...state, hessian: identity(state.at.x.length), updates: 0, measured: false });
+const afresh = (state: State): State => ({ ...state, hessian: identity(state.at.x.length), updates: 0 });
 
 /** One iteration: the subproblem's step, then the search along it and B's update; where the step makes no progress
- *  toward missed constraints, a restoration step instead. Converged where Kraft's tests hold and x is stationary. */
+ *  toward missed constraints, a restoration step instead. Where Kraft's tests hold at a feasible point, the descent
+ *  check decides. */
 function advance(search: Search, state: State): Outcome {
   const { at } = state;
   const step = subproblemStep({ hessian: symmetric(state.hessian), gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
@@ -294,13 +238,20 @@ function advance(search: Search, state: State): Outcome {
   if (isSpreadsheetErrorValue(step)) return state.updates === 0 ? NUM_ERROR : { next: afresh(state) };
   const feasible = isFeasible(search.problem, at);
   if (!feasible && step.relaxation >= 1 - RELAXATION_STUCK) return restored(search, state) ?? NA_ERROR;
-  const kraft = state.settled || kraftStationary(at, step);
-  if (feasible && kraft) {
-    if (state.measured && isWithin(at, step, STATIONARY_SHARE)) return { done: true };
-    const checked = state.measured ? null : measured(search, state, STATIONARY_SHARE);
-    if (checked || search.spent) return checked ?? { done: false };
-  }
+  // After the descent check moved x, B's own step comes next, so the search is not reduced to steepest descent.
+  if (feasible && !state.probed && (state.settled || kraftStationary(at, step))) return descended(search, state) ?? { done: true };
   return moved(search, state, step) ?? stalled(search, state, step, feasible);
+}
+
+/** The descent check before answering: one search along the projected gradient (the step with B the identity). A
+ *  lower penalty there means x is no minimum yet, and the search goes on from that point; null when none is lower. */
+function descended(search: Search, state: State): Outcome | null {
+  const { at } = state;
+  const step = subproblemStep({ hessian: identity(at.x.length), gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
+  if (isSpreadsheetErrorValue(step)) return null;
+  const outcome = moved(search, state, step);
+  if (search.spent) return { done: false };
+  return outcome && "next" in outcome ? { next: { ...outcome.next, settled: false, probed: true } } : outcome;
 }
 
 /** The next state along the step, B updated by damped BFGS; null when no point along it lowers the penalty. */
@@ -314,15 +265,14 @@ function moved(search: Search, state: State, step: Step): Outcome | null {
   const s = next.x.map((entry, k) => entry - (at.x[k] ?? 0));
   const y = lagrangianGradient(next, step).map((entry, k) => entry - (lagrangianGradient(at, step)[k] ?? 0));
   const settled = Math.abs(next.value - at.value) < ACCURACY || norm(s) < ACCURACY;
-  return { next: { at: next, hessian: updatedHessian(state.hessian, s, y), penalties, updates: state.updates + 1, settled, measured: false } };
+  return { next: { at: next, hessian: updatedHessian(state.hessian, s, y), penalties, updates: state.updates + 1, settled, probed: false } };
 }
 
-/** No step lowers the penalty. At a feasible point, converged where the step with f's measured curvature is within
- *  STALLED_SHARE (f's rounding hides the rest), else the search goes on with that curvature; where it was already
- *  measured here, unconverged (#NUM!). An infeasible point starts B afresh once, then is restored. */
+/** No step lowers the penalty: B starts afresh once. With the identity too, a feasible point is converged where
+ *  Kraft's tests hold there (what scipy stops at), else unconverged (#NUM!); an infeasible one is restored. */
 function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
-  if (feasible) return state.measured ? { done: isWithin(state.at, step, STALLED_SHARE) } : (measured(search, state, STALLED_SHARE) ?? { done: false });
   if (state.updates > 0) return { next: afresh(state) };
+  if (feasible) return { done: state.settled || kraftStationary(state.at, step) };
   return restored(search, state) ?? NA_ERROR;
 }
 
@@ -357,7 +307,7 @@ function restored(search: Search, state: State): Outcome | null {
   const found = d ? restoredPoint(search, at, d) : null;
   if (!found || isSpreadsheetErrorValue(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
-  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, measured: false } };
+  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, probed: false } };
 }
 
 /** The constrained minimum from the start (moved into the box): #N/A when the constraints cannot be met, #NUM! when a
@@ -377,7 +327,7 @@ export function constrainedMinimum(problem: ConstrainedProblem): Read<Constraine
       penalties: { inequality: values.inequality.map(() => 0), equality: values.equality.map(() => 0) },
       updates: 0,
       settled: false,
-      measured: false,
+      probed: false,
     },
   };
   for (let iteration = 0; iteration < MAX_ITERATIONS && search.evaluations < problem.evaluations; iteration += 1) {

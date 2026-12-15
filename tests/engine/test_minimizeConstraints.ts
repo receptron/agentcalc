@@ -486,6 +486,19 @@ describe("cases the review once found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(x,1000000000*SUMSQ(x)),{0,0},,,,,,{100000,1},1)", [1e5 / scale, 1 / scale], 1e9 / scale);
   });
 
+  it("checks for descent before answering, so a kink in f does not pass for a minimum", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,100*((INDEX(p,1)+1-INDEX(p,2)/20)^2+INDEX(p,2)/20+1E10*MAX(0,INDEX(p,1)-8E-6)^2)),{0,20},,,,,,{0,1},0)", [-1, 0], 0);
+  });
+
+  it("lands where an equality fixes a coordinate of far larger curvature", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(INDEX(p,1)-1)^2+1E12*INDEX(p,2)^2),{0,0},,,,,,{0,1},0)", [1, 0], 0);
+  });
+
+  it("stops at a start that is already the minimum, with a hundred coordinates, within the budget", () => {
+    const answer = spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),SEQUENCE(1,100,0,0),,,,SEQUENCE(1,100,1,0),1)");
+    assert.deepEqual(answer.slice(0, 101), Array.from({ length: 101 }, () => 0));
+  });
+
   it("evaluates nothing on a budget too small to start", () => {
     const calls = { count: 0 };
     const objective = ([x = 0]: number[]): number => {
