@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New: `INTEG.TEXT` integrates `LN`, `LOG`, `LOG10`, `ATAN`, `ATANH`, `ASIN`, `ACOS` and `ASINH` of a linear argument, alone or times a polynomial, by parts. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `CWT`, the continuous wavelet transform as PyWavelets' `cwt` with the Morlet and Mexican hat wavelets. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#time-frequency-analysis) ([#118](https://github.com/receptron/agentcalc/issues/118)).
 - New: `RESAMPLE.POLY` and `DECIMATE`, a series brought to another sampling rate as scipy's `signal.resample_poly` and `signal.decimate` do. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md#changing-the-sampling-rate) ([#118](https://github.com/receptron/agentcalc/issues/118)).
 - New: `STRUVE`, the Struve functions H_v and L_v of a real order (|v| ≤ 250), as scipy's `special.struve` and `modstruve`, with mpmath's values where scipy is loose. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#83](https://github.com/receptron/agentcalc/issues/83)).
