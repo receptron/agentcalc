@@ -4,6 +4,7 @@
  * other by Bluestein's chirp-z method over a power of two. Pure.
  */
 
+import { scaleExponent as largestExponent } from "./equilibration";
 import { scaleExponent } from "./pairScale";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -176,11 +177,25 @@ export const fourierTransform = (series: ComplexSeries, inverse: boolean, work: 
   nearOne(series, (scaled) => withoutRounding(inverse ? inverseOf(scaled, work) : forward(scaled, work)));
 
 /** numpy.fft.fft with every part as the butterflies leave it: no part below the rounding is made 0, so a
- *  small part that is exact keeps its sign and its angle. */
+ *  small part that is exact keeps its sign and its angle. Unlike numpy, a series near overflow is worked
+ *  divided by a power of two, only as far as its sums need. */
 export const unroundedFourierTransform = (series: ComplexSeries, work: TransformWork = { butterflies: 0 }): ComplexSeries =>
-  nearOne(series, (scaled) => forward(scaled, work));
+  shiftedThrough(series, overflowExponent(series), (scaled) => forward(scaled, work));
 
-function nearOne(series: ComplexSeries, transform: (scaled: ComplexSeries) => ComplexSeries): ComplexSeries {
-  const exponent = scaleExponent([...series.re, ...series.im]);
+const nearOne = (series: ComplexSeries, transform: (scaled: ComplexSeries) => ComplexSeries): ComplexSeries =>
+  shiftedThrough(series, scaleExponent([...series.re, ...series.im]), transform);
+
+function shiftedThrough(series: ComplexSeries, exponent: number, transform: (scaled: ComplexSeries) => ComplexSeries): ComplexSeries {
   return shiftedSeries(transform(shiftedSeries(series, -exponent)), exponent);
+}
+
+const LARGEST_EXPONENT = 1023;
+/** Bluestein convolves over m < 2n points, so a sum can reach about n·m² times the largest part. */
+const GROWTH_POWERS_OF_TWICE_LENGTH = 3;
+
+/** The power of two keeping every sum of the transform finite: 0 unless the series is near overflow, so a
+ *  tiny part is never pushed below the smallest double. */
+function overflowExponent(series: ComplexSeries): number {
+  const growth = GROWTH_POWERS_OF_TWICE_LENGTH * Math.ceil(Math.log2(2 * Math.max(series.re.length, 1)));
+  return Math.max(0, largestExponent([...series.re, ...series.im]) - (LARGEST_EXPONENT - growth - 1));
 }

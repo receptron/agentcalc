@@ -26,6 +26,9 @@ These were measured on scipy 1.18.1.
   bin's angle (review round 1). Without the clean-up, a length that is not a power of two leaves rounding in
   the edge bins' imaginary part, so those are set to +0 as numpy's rfft leaves them. psd keeps the shared
   transform, and `fourierTransform` composes the same steps as before.
+- `unroundedFourierTransform` also scales by a power of two only when the series is near overflow, as far as
+  its sums need: scaling toward 1, as FFT does, underflowed a tiny exact part beside large ones (review round
+  2). The complex text format's handling of subnormal and near-overflow parts is shared, and tracked in #174.
   - There is no split option, because a grid has no single direction to split along.
 - `phase-unwrap-math.ts` is a pure port of `numpy.unwrap` (discont π, period 2π), numpy's float `mod`
   included.

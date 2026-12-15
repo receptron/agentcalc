@@ -380,6 +380,13 @@ describe("SPECTROGRAM modes at numpy's edges", () => {
       [0, -Math.PI / 2, 0],
     );
   });
+  it("keeps a tiny exact part beside parts near overflow, as scipy does without scaling", () => {
+    [1e100, 1e300].forEach((large) => {
+      const column = [[large], [1e-300], [large], [0]];
+      const atBinOne = (mode: string): CellValue | undefined => spilledBeside(`=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","${mode}")`, column)[2]?.[1];
+      assert.deepEqual(["complex", "magnitude", "angle"].map(atBinOne), ["-2.5E-301i", 2.5e-301, -Math.PI / 2], String(large));
+    });
+  });
   it("unwraps keeping the first phase as given, a −0 included, as numpy does", () => {
     assert.ok(Object.is(unwrapped([-0])[0], -0));
     assert.deepEqual(unwrapped([-0, 4]), [-0, 4 - 2 * Math.PI]);
