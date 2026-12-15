@@ -19,7 +19,6 @@ export type SpectrogramMode = (typeof SPECTROGRAM_MODES)[number];
 
 interface ScaledColumn {
   bins: ComplexBin[];
-  reworked: boolean[];
   factor: number;
 }
 
@@ -38,9 +37,9 @@ function segmentPower(values: readonly number[], start: number, plan: SegmentPla
  *  leaves it. */
 function segmentBins(values: readonly number[], start: number, plan: SegmentPlan, bins: number): ScaledColumn {
   const piece = windowedSegment(values, start, plan);
-  const { re, im, reworked } = unroundedFourierTransform({ re: piece, im: piece.map(() => 0) });
+  const { re, im } = unroundedFourierTransform({ re: piece, im: piece.map(() => 0) });
   const unscaled = Array.from({ length: bins }, (_, bin) => ({ re: re[bin] ?? 0, im: isEdgeBin(plan, bin) ? 0 : (im[bin] ?? 0) }));
-  return { bins: unscaled, reworked: reworked.slice(0, bins), factor: Math.sqrt(windowScale(plan)) };
+  return { bins: unscaled, factor: Math.sqrt(windowScale(plan)) };
 }
 
 const scaledBins = ({ bins, factor }: ScaledColumn): ComplexBin[] => bins.map((bin) => ({ re: bin.re * factor, im: bin.im * factor }));
@@ -52,7 +51,7 @@ function segmentColumn(values: readonly number[], start: number, plan: SegmentPl
   const scaled = scaledBins(column);
   if (mode === "complex") return scaled.every((bin) => Number.isFinite(bin.re) && Number.isFinite(bin.im)) ? scaled.map((bin) => writeComplex(bin, "i")) : null;
   if (mode === "magnitude") return scaled.map((bin) => Math.hypot(bin.re, bin.im));
-  const angles = column.bins.map((bin, at) => scaledBinAngle(bin, column.factor, column.reworked[at] ?? false));
+  const angles = column.bins.map((bin) => scaledBinAngle(bin, column.factor));
   return mode === "phase" ? unwrapped(angles) : angles;
 }
 
