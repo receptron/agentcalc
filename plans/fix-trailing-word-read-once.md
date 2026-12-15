@@ -24,8 +24,7 @@ classified on one value and read as another.
   (not a word or a flag) is still read by the range reader after the classification read; that path is the
   shared range reading, not the trailing word.
 - Other functions that evaluate a computed last argument twice (found by the same recording context: VLOOKUP,
-  HLOOKUP, AGGREGATE, IMSUM, IMPRODUCT, OLS, ANOVA.RM, FIRWIN) have their own argument readers: #187, a
-  separate issue.
+  HLOOKUP, AGGREGATE, IMSUM, IMPRODUCT, ANOVA.RM) have their own argument readers: #196, a separate issue.
 
 ## Tests
 
