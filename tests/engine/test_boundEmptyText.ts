@@ -1,7 +1,7 @@
 /**
  * A bound cell of LINPROG, MILP, QUADPROG, LSQ.LINEAR, MINIMIZE and MINIMIZE.SCALAR: a blank cell is no bound, and
- * a cell holding empty text (`=""`) is text, so #VALUE!, as other text is. ISTEXT calls it text and ISBLANK does
- * not call it blank. A "" written in the formula is a blank written there, no bound, as before.
+ * a cell holding empty text (`=""`) is text that is not a number, so #VALUE!. ISTEXT calls it text and ISBLANK
+ * does not call it blank. A "" written in the formula is a blank written there, no bound, as before.
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";

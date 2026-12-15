@@ -3,7 +3,8 @@
 ## Problem
 
 LINPROG, MILP, QUADPROG, LSQ.LINEAR, MINIMIZE and MINIMIZE.SCALAR read a bound cell holding `=""` as no bound.
-The function list says a blank cell is no bound and other text is `#VALUE!`; `=""` is text (ISTEXT is TRUE).
+The function list says a blank cell is no bound; `=""` is text (ISTEXT is TRUE) that is not a number, so not a
+bound.
 
 A referenced blank cell and a cell holding `=""` both reach the bound readers as `""`, because the reference
 read with blanks kept writes a blank as `""`.
@@ -16,8 +17,9 @@ read with blanks kept writes a blank as `""`.
 - `emptyTextAsError(grid, emptyText)` (pure, `emptyTextAsError.ts`): the cells at those places, in reading order,
   become `#VALUE!`.
 - `cellsEmptyTextAsError(args, context, index, read)` (`table-args.ts`) reads a reference argument that way and
-  any other argument with `read`, as before. LINPROG/MILP/QUADPROG's bounds, LSQ.LINEAR's bounds, MINIMIZE's
-  (and MAXIMIZE's) bounds, and MINIMIZE.SCALAR's (and MAXIMIZE.SCALAR's) one-cell interval ends read through it.
+  any other argument with `read`, as before. LINPROG/MILP/QUADPROG's bounds, LSQ.LINEAR's bounds and MINIMIZE's
+  (and MAXIMIZE's) bounds read through it. MINIMIZE.SCALAR's (and MAXIMIZE.SCALAR's) one-cell interval ends read
+  through `referenceCellsEmptyTextAsError(arg, context)`, the same step for one reference.
 
 The readers themselves are unchanged. A `""` written in the formula keeps meaning a blank written there, which is
 no bound: `MINIMIZE(…, "", "inf")`, `MINIMIZE.SCALAR(…, "", 1)` and `{"", 5}` as LINPROG's bounds are pinned by
