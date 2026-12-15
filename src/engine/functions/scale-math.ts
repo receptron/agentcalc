@@ -9,8 +9,8 @@ import type { CellValue } from "../types";
 import { quantileScaled } from "./quantile-scale-math";
 import { sortedQuantile } from "./quantile-math";
 
-export const SCALE_METHODS = ["minmax", "maxabs", "robust", "quantile", "quantile_normal"] as const;
-export type ScaleMethod = (typeof SCALE_METHODS)[number];
+export type ScaleMethod = "minmax" | "maxabs" | "robust" | "quantile" | "quantile_normal";
+export const SCALE_METHODS: readonly ScaleMethod[] = ["minmax", "maxabs", "robust", "quantile", "quantile_normal"];
 
 /** Two numbers: minmax's output range, or robust's quantile range in percent. */
 export type ScaleRange = readonly [number, number];

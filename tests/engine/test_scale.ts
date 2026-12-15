@@ -180,6 +180,7 @@ describe("SCALE's reading of the table", () => {
 
 const baseSeed = Number(process.env["SCALE_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 200;
+const CONSTANT_ZERO_METHODS: readonly ScaleMethod[] = ["minmax", "robust", "quantile"];
 const MAX_HEIGHT = 30;
 const VALUE_POOL = [-1e6, -3.5, -1, -0.25, 0, 0, 1e-9, 0.5, 1, 2, 2, 7, 1e3, 4.2e7];
 
@@ -256,7 +257,7 @@ describe(`generated columns (seed ${baseSeed}; rerun with SCALE_SEED=${baseSeed}
     forTrials(baseSeed + 1, TRIALS, (random) => {
       const value = pick(random, VALUE_POOL);
       const column = Array.from({ length: 1 + Math.floor(random() * MAX_HEIGHT) }, () => value);
-      (["minmax", "robust", "quantile"] as const).forEach((method) =>
+      CONSTANT_ZERO_METHODS.forEach((method) =>
         assert.ok(
           scaledColumn(column, method, undefined).every((scaled) => scaled === 0),
           `${method} of ${value}`,
