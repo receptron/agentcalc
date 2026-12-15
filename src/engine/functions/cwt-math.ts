@@ -6,7 +6,7 @@
 
 import { fitsInSheet } from "../cellArray";
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { convolutionProducts, termsAt } from "./convolution-work-math";
+import { convolutionProducts, convolutionTermOrder, termsAt } from "./convolution-work-math";
 import { fourierTransform } from "./fft-math";
 import { orderedDot } from "./ordered-dot-math";
 
@@ -77,10 +77,12 @@ function scaledKernel(integral: readonly number[], scale: number): Kernel {
 /** np.convolve(x, kernel) at position k, finite wherever its true value is. */
 function convolutionAt(x: readonly number[], kernel: Kernel, k: number): number {
   const first = Math.max(0, k - kernel.length + 1);
+  const count = termsAt(x.length, kernel.length, k);
+  const order = convolutionTermOrder(x.length, kernel.length, count);
   return orderedDot(
-    termsAt(x.length, kernel.length, k),
-    (term) => x[first + term] ?? 0,
-    (term) => kernel.at(k - first - term),
+    count,
+    (term) => x[first + order(term)] ?? 0,
+    (term) => kernel.at(k - first - order(term)),
   );
 }
 

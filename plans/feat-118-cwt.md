@@ -36,6 +36,9 @@ the same transform with different rounding.
     - for more than `MAX_CWT_PRODUCTS` products, counted exactly (`convolution-work-math.ts`) before any work.
   - Each convolution sum is taken in order by `orderedDot` (`ordered-dot-math.ts`), and again with the series
     divided by a power of two where only that order overflows, so a sum pywt answers finite is finite here too.
+  - The order is np.convolve's: it walks the longer operand forward, so a kernel longer than the series takes
+    the series backward (`convolutionTermOrder`). numpy's dot adds longer sums in blocks, which is not copied;
+    a remainder below the rounding of its terms can differ from pywt's.
 - `cwt.ts` registers `CWT(x, scales, wavelet, [sampling_period])` in Engineering. wavelet is required, as in pywt,
   and read in any case. It spills one row per scale: the frequency, then a coefficient per point.
 

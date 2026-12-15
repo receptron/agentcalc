@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.ts";
-import { convolutionProducts, termsAt } from "../../src/engine/functions/convolution-work-math.ts";
+import { convolutionProducts, convolutionTermOrder, termsAt } from "../../src/engine/functions/convolution-work-math.ts";
 import { centralFrequency, cwt, MAX_CWT_PRODUCTS, productsFor } from "../../src/engine/functions/cwt-math.ts";
 import { orderedDot } from "../../src/engine/functions/ordered-dot-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -17,6 +17,11 @@ const BOUND_SCALE = 625;
 const PRODUCTS_AT_BOUND_SCALE = 75_010_000;
 /** pywt 1.10.0: cwt([0, 1.5E308, 1.5E308, 1.5E308, -1.5E308], [5], "mexh"), finite though a sum in order overflows. */
 const PYWT_ORDER_OVERFLOW = [1.048635177998328e308, 1.2304748215800902e308, 1.249444280872791e308, 1.136587444349594e308, 8.922905372870558e307];
+/** pywt 1.10.0, "mexh" at scale 2048 (a kernel longer than the series): [1, 2^80, −2^80, 0, 0, 0] and its mirror. */
+const PYWT_SWAP_SCALE = 2048;
+const PYWT_SWAP_BIG = 2 ** 80;
+const PYWT_SWAP_FORWARD = [0, 0, 0, 0, 0, 0.15335942324363452];
+const PYWT_SWAP_MIRRORED = [1.8540016644043765e23, 0.1532985404525523, 0, 0, 0, 0];
 
 const wave = Array.from({ length: LENGTH }, (_, at) => Math.sin(at / 3) + at / 10);
 const answer = (formula: string): CellValue[][] =>
@@ -92,6 +97,27 @@ describe("CWT products and their sums", () => {
     assert.equal(orderedDot(3, of([-1.5e308, -1.5e308, 1.5e308]), of([2, 2, 2])), Number.NEGATIVE_INFINITY);
     assert.equal(orderedDot(2, of([Number.MAX_VALUE, Number.MAX_VALUE]), one), Number.POSITIVE_INFINITY);
     assert.equal(orderedDot(2, of([Number.MAX_VALUE, -Number.MAX_VALUE]), of([2, 2])), 0);
+  });
+});
+
+describe("CWT summation order", () => {
+  it("walks the series forward unless the kernel is longer, as np.convolve swaps its operands", () => {
+    const terms = (seriesLength: number, kernelLength: number, count: number): number[] =>
+      Array.from({ length: count }, (_, term) => convolutionTermOrder(seriesLength, kernelLength, count)(term));
+    assert.deepEqual(terms(5, 3, 3), [0, 1, 2]);
+    assert.deepEqual(terms(4, 4, 4), [0, 1, 2, 3]);
+    assert.deepEqual(terms(3, 5, 3), [2, 1, 0]);
+    assert.deepEqual(terms(3, 5, 1), [0]);
+    assert.deepEqual(terms(3, 5, 0), []);
+  });
+  it("cancels large terms in pywt's order where the kernel is longer than the series", () => {
+    const row = (x: number[]): number[] => {
+      const transform = cwt(x, [PYWT_SWAP_SCALE], "mexh", 1);
+      assert.ok(typeof transform === "object" && "coefficients" in transform);
+      return (transform.coefficients[0] ?? []).map((value) => value + 0);
+    };
+    assert.deepEqual(row([1, PYWT_SWAP_BIG, -PYWT_SWAP_BIG, 0, 0, 0]), PYWT_SWAP_FORWARD);
+    assert.deepEqual(row([0, 0, 0, -PYWT_SWAP_BIG, PYWT_SWAP_BIG, 1]), PYWT_SWAP_MIRRORED);
   });
 });
 
