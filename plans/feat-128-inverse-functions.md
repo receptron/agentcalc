@@ -1,0 +1,50 @@
+# feat: INTEG.TEXT for logarithms and inverse functions (part of #128)
+
+#128 lists seven families of rules beyond INTEG.TEXT's core table, and is sized L with "can be split by family". This PR takes the first family: logarithms and inverse functions, alone and times a polynomial. The other families stay open on #128:
+
+- EXP times SIN/COS, and powers and products of trigonometric functions;
+- TAN, COT, SEC, CSC and TANH;
+- substitution;
+- quadratics under SQRT;
+- irreducible denominators of degree 3 or more;
+- by-parts coefficients past 2^53.
+
+## Contract
+
+For u = a·x + b, with a and b read exactly (the existing ratio reader, every number below 10^15), and p a polynomial with exact coefficients of degree up to 50 (p = 1 for the function alone), INTEG.TEXT writes ∫p·f(u) dx by parts. The integral is ∫p·f(u) = P·f(u) − ∫P·a·f′(u), with P = ∫p.
+
+| f                                                          | f′(u)        | written                                                                  |
+| ---------------------------------------------------------- | ------------ | ------------------------------------------------------------------------ |
+| LN(u); LOG(u, c), c free of x; LOG(u) and LOG10(u), c = 10 | 1/(u·LN c)   | P̃·f(u) − (∫P̃/(x − r))/LN(c), P̃ = P − P(r), r = −b/a (no division for LN) |
+| ATAN(u)                                                    | 1/(1 + u²)   | P·ATAN(u) − ∫a·P/(1 + u²), by the existing partial-fraction rule         |
+| ATANH(u)                                                   | 1/(1 − u²)   | P·ATANH(u) − ∫a·P/(1 − u²), likewise                                     |
+| ASIN(u), ACOS(u)                                           | ±1/√(1 − u²) | (P − λ)·f(u) ∓ S(u)·SQRT(1 − u²)                                         |
+| ASINH(u)                                                   | 1/√(u² + 1)  | (P − λ)·ASINH(u) − S(u)·SQRT(u² + 1)                                     |
+
+Here S and λ solve ∫Q(t)/√w(t) dt = S(t)·√w(t) + λ·g(t), with Q(t) = P((t − b)/a), w = εt² + δ and g′ = 1/√w. Differentiating gives the identity S′·w + ε·t·S + λ = Q, solved exactly from the top coefficient down. The same form works for ACOS, whose f = −g + π/2, because the constant is dropped.
+
+- **Where the text has a value.** The call is kept as the body writes it (`LN(2*x + 1)`, `LOG(x, y)`). So the text has a value exactly where the body does: LN and LOG need u > 0, ASIN and ACOS need |u| ≤ 1 (SQRT(1 − u²) is defined there too), and ATANH needs |u| < 1, where the LN(ABS(·)) terms from partial fractions are finite.
+- **Exact coefficients.** Every coefficient is worked as an exact fraction and written only while it fits 10^15. Otherwise the answer is `#N/A`, as in the core table.
+- **What is `#N/A`.** A slope that is not exact (`LN(y*x)`, `ASIN(0.1*x + 0.2*x - 0.3*x)`), a step inside u (`LN(x + SIGN(x))`), a LOG base in x (`LOG(x, x)`), two transcendental factors (`EXP(x)*LN(x)`, `LN(x)*ATAN(x)`), and a u that is not linear (`LN(x^2)`).
+- **Left out: ACOSH.** sympy 1.14.0 leaves `acosh(x + 2)` and `x*acosh(2*x)` unintegrated, even rewritten as logarithms or with `manual=True`. There is no ground truth to hold the rule to, so ACOSH stays `#N/A`.
+- **Left out: ACOT and ACOTH.** DERIV.TEXT's parser does not read them, so the body is `#VALUE!` before any rule runs.
+
+## Sources
+
+The by-parts identity, the antiderivative of a polynomial over a linear factor, and the derivatives of the inverse functions are the textbook ones (Abramowitz & Stegun 4.4 and 4.6 for the derivatives). The S, λ recurrence is derived above by differentiating, not transcribed.
+
+## Implementation
+
+- `src/engine/functions/inverse-integral-math.ts` holds the pure exact-polynomial steps: `integratedPolynomial` (moved here from symbolic-integral.ts), `polynomialAt`, `composedWithLinear`, `logParts` and `rootParts`.
+- `src/engine/functions/symbolic-integral-inverse.ts` holds the rule over expressions. The writer, the linear reader, the polynomial writer and the ratio integrator are injected.
+- In `symbolic-integral.ts`, `partsRuleOf` gives a by-parts rule for a factor g(u): the cycling functions as before, then the inverse ones. `callRule` and `varyingProduct` use it in place of `linearCall`. A differential run gave identical text for every body: old and new code over seeded generated bodies without the new functions.
+
+## Tests
+
+- `tests/tools/generate_symbolic_integral_reference.py` adds sympy 1.14.0 cases for each new function, alone and times polynomials, each checked against scipy's quad. Every existing value is unchanged.
+- In `tests/engine/test_symbolicIntegral.ts`:
+  - text-shape cases;
+  - a seeded generated test of logarithms and inverse functions times polynomials (F′ = f by DERIV.TEXT, and F(b) − F(a) = INTEGRATE);
+  - the new functions added to the random-tree test;
+  - `#N/A` cases for the bodies listed above.
+- `tests/engine/test_inverseIntegralMath.ts` checks each pure step by the identity that defines it, over generated exact polynomials, plus the edge inputs (the zero polynomial and constants).

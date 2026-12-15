@@ -10,18 +10,22 @@
  * - powers of a linear u = a·x + b: uⁿ → uⁿ⁺¹/((n + 1)a), u⁻¹ → LN(ABS(u))/a; c^u → c^u/(a·LN c);
  * - EXP, SIN, COS, SINH, COSH and SQRT of a linear u, divided by a;
  * - a polynomial times EXP, SIN, COS, SINH or COSH of a linear u, by parts repeated:
- *   ∫p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, Gⱼ the j-th antiderivative of g.
+ *   ∫p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, Gⱼ the j-th antiderivative of g;
+ * - LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS and ASINH of a linear u, alone or times a polynomial, by parts
+ *   (symbolic-integral-inverse.ts).
  * Every number written is exact: u, n and p are read as exact fractions (the ratio reader), every coefficient
  * is worked in BigInt and written only while it fits 10^15, so neither rounding nor a hidden step (SIGN, a
  * comparison, IF) can pass for a straight line. The constant of integration is left out, as sympy leaves it. Pure.
  */
 
+import { integratedPolynomial } from "./inverse-integral-math";
 import { partialFractions, type PartialFraction } from "./partial-fraction-math";
 import type { Fraction } from "./rational-math";
 import { add, divide, fraction, multiply, negate, ONE, polyDerivative, polyScale, subtract, type RationalPolynomial } from "./rational-polynomial-math";
 import { LARGEST_WRITTEN, ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
+import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
 
 // Repeated integration by parts takes a polynomial factor of at most this degree.
 const MAX_PARTS_DEGREE = 50;
@@ -99,9 +103,6 @@ function polynomialExpr(context: Context, p: Polynomial): Expr | null {
     return algebra.add(sum, algebra.multiply(coefficient, monomial(context, k)));
   }, algebra.number(0));
 }
-
-/** ∫ Σ cₖxᵏ = Σ cₖxᵏ⁺¹/(k + 1). */
-const integratedPolynomial = (p: Polynomial): Polynomial => [fraction(0n), ...p.map((c, k) => divide(c, fraction(BigInt(k + 1))))];
 
 /** k·LN(ABS(u)) or k·LN(u), with k a fraction. */
 function scaledLog(context: Context, k: Fraction, u: Expr, absolute: boolean): Expr | null {
@@ -308,8 +309,30 @@ function callRule(context: Context, node: Expr & { kind: "call" }): Expr | null 
   const [first, second] = node.args;
   if (name === "POWER" && node.args.length === 2 && first !== undefined && second !== undefined) return powerRule(context, first, second);
   if (name === "SQRT" && node.args.length === 1 && first !== undefined) return rootRule(context, first);
+  const rule = partsRuleOf(context, node);
+  return rule === null ? null : rule([ONE]);
+}
+
+/** The tools the inverse-function rule works with, over this antiderivative's x. */
+function inverseTools(context: Context): InverseTools {
+  return {
+    algebra: context.algebra,
+    mentions: context.mentions,
+    linearOf: (u) => {
+      const line = exactPolynomial(context, u);
+      return line?.length === 2 ? line : null;
+    },
+    polynomial: (p) => polynomialExpr(context, p),
+    ratioIntegral: (top, bottom) => rationalIntegral(context, { top, bottom }),
+  };
+}
+
+/** ∫p·g(u) for g(u) a cycling function or an inverse function of a linear u, as a rule over p; else null. */
+function partsRuleOf(context: Context, node: Expr): PartsRule | null {
   const call = linearCall(context, node);
-  return call === null ? null : byParts(context, [ONE], call);
+  if (call !== null) return (p) => byParts(context, p, call);
+  const inverse = inversePartsRule(inverseTools(context), node);
+  return inverse === null ? null : (p) => (p.length - 1 > MAX_PARTS_DEGREE ? null : inverse(p));
 }
 
 /**
@@ -385,17 +408,17 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.read(whole);
   if (ratio !== null) return rationalIntegral(context, ratio);
-  const calls = varying.map((factor) => linearCall(context, factor));
-  const index = calls.findIndex((call) => call !== null);
-  const call = calls[index];
+  const rules = varying.map((factor) => partsRuleOf(context, factor));
+  const index = rules.findIndex((rule) => rule !== null);
+  const rule = rules[index];
   // With two g(u) factors the rest is no polynomial, so only a lone one is tried, and the rest is built once.
-  if (call === undefined || call === null || calls.some((other, k) => k !== index && other !== null)) return null;
+  if (rule === undefined || rule === null || rules.some((other, k) => k !== index && other !== null)) return null;
   const rest = productOf(
     context.algebra,
     varying.filter((_, k) => k !== index),
   );
   const p = rest === null ? null : exactPolynomial(context, rest);
-  return p === null ? null : byParts(context, p, call);
+  return p === null ? null : rule(p);
 }
 
 /**

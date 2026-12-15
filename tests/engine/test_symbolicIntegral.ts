@@ -115,6 +115,20 @@ describe("INTEG.TEXT's text", () => {
   it("reads -x^2 as Excel does, (-x)^2", () => {
     assert.equal(integralOf("(x + 1)/(-x^2 - 1)"), "LN(ABS(x - 1))");
   });
+
+  it("integrates a logarithm or an inverse function of a linear u by parts, keeping the call as the body writes it", () => {
+    assert.equal(integralOf("LN(x)"), "x*LN(x) - x");
+    // P is shifted to vanish at the root of u, so no LN(ABS(u)) term appears beside LN(u).
+    assert.equal(integralOf("LN(2*x + 1)"), "(x + 1/2)*LN(2*x + 1) - x");
+    assert.equal(integralOf("x^2*LOG(x, 2)"), "1/3*x^3*LOG(x, 2) - 1/9*x^3/LN(2)");
+    assert.equal(integralOf("LOG(x)"), "x*LOG(x) - x/LN(10)");
+    assert.equal(integralOf("ATAN(x)"), "x*ATAN(x) - 1/2*LN(x^2 + 1)");
+    assert.equal(integralOf("ASIN(x)"), "x*ASIN(x) + SQRT(-(x^2) + 1)");
+    assert.equal(integralOf("x*ACOS(x)"), "(1/2*x^2 - 1/4)*ACOS(x) - 1/4*x*SQRT(-(x^2) + 1)");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, LOG(x, y)))"), "x*LOG(x, y) - x/LN(y)");
+    // The body has no value where u ≤ 0, and neither has the text.
+    assert.equal(valueAt("x*LN(x) - x", -1), "#NUM!");
+  });
 });
 
 describe("the bodies outside INTEG.TEXT's rules", () => {
@@ -127,10 +141,10 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "1/(x^3 + 2)",
       "ABS(x)",
       "SIGN(x)",
-      "LN(x)",
-      "x*LN(x)",
+      "LN(x^2)",
+      "EXP(x)*LN(x)",
       "TAN(x)",
-      "ATAN(x)",
+      "ACOSH(x)",
       "SQRT(x)*x",
       "SQRT(x^2 + 1)",
       "1/SQRT(x)",
@@ -149,6 +163,11 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "EXP(x)/x",
       // A slope, an exponent or a coefficient must be an exact number: a parameter, rounding or a coefficient past 10^15 is no straight line.
       "EXP(y*x)",
+      "LN(y*x)",
+      "LOG(x, x)",
+      "LN(x + SIGN(x))",
+      "LN(x)*ATAN(x)",
+      "ASIN(0.1*x + 0.2*x - 0.3*x)",
       "EXP(0.1*x + 0.2*x - 0.3*x)",
       "x^1E16",
       "(x^((10^18 + 1)/10^18) - x)*10^18",
@@ -234,6 +253,21 @@ const ENTIRE_SHAPES: readonly ((random: Random) => string)[] = [
   (random) => `${pick(random, [2, 3, 0.5])}^${linear(random)}`,
 ];
 
+// A logarithm or inverse function whose u stays inside its domain for every point in [−4, 4].
+const INVERSE_CALLS: readonly ((random: Random) => string)[] = [
+  (random) => `${pick(random, ["LN", "LOG10"])}(${pick(random, [0.5, 1, -0.5, -1])}*x + 5)`,
+  (random) => `LOG(${pick(random, [0.5, 1])}*x + 5, ${pick(random, [2, 3, 0.5])})`,
+  (random) => `${pick(random, ["ATAN", "ASINH"])}(${linear(random)})`,
+  (random) => `${pick(random, ["ASIN", "ACOS", "ATANH"])}(x/8 + ${pick(random, [0, 0.25, -0.25])})`,
+];
+const inverseCall = (random: Random): string => pick(random, INVERSE_CALLS)(random);
+
+const INVERSE_SHAPES: readonly ((random: Random) => string)[] = [
+  inverseCall,
+  (random) => `${polynomial(random)}*${inverseCall(random)}`,
+  (random) => `${inverseCall(random)}*x^${pick(random, [1, 2, 3])}`,
+];
+
 /** A sum of one to three terms, each a coefficient times a shape. */
 const generatedBody = (random: Random, shapes: readonly ((random: Random) => string)[]): string =>
   Array.from({ length: 1 + Math.floor(random() * 3) }, () => `${coefficient(random)}*${pick(random, shapes)(random)}`).join(" + ");
@@ -275,6 +309,17 @@ describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})
     });
   });
 
+  it("logarithms and inverse functions times a polynomial: always integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
+    forTrials(baseSeed + 3, 60, (random) => {
+      const body = generatedBody(random, INVERSE_SHAPES);
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      const [a, b] = [point(random), point(random)];
+      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
+      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+    });
+  });
+
   it("ratios of polynomials: always integrated, with F' = f away from the poles", () => {
     forTrials(baseSeed + 1, 40, (random) => {
       const body = rationalBody(random);
@@ -307,7 +352,7 @@ const rationalBody = (random: Random): string =>
 
 // Generated trees over everything DERIV.TEXT reads, steps and comparisons included.
 const TREE_DEPTH = 3;
-const TREE_CALLS = ["EXP", "SIN", "COS", "SINH", "COSH", "SQRT", "ABS", "SIGN", "LN", "TAN", "ATAN"];
+const TREE_CALLS = ["EXP", "SIN", "COS", "SINH", "COSH", "SQRT", "ABS", "SIGN", "LN", "LOG10", "TAN", "ATAN", "ASIN", "ACOS", "ATANH", "ASINH", "ACOSH"];
 const OPERATORS = ["+", "-", "*", "/", "^"];
 
 function randomTree(random: Random, depth: number): string {
