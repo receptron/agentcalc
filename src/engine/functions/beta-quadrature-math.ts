@@ -67,10 +67,13 @@ function logitBreaks(a: BetaShape, interior: readonly number[]): number[] {
   return sortedUnique([low, centre, ...inside, high]);
 }
 
+/** Whether ∫ over A's density is taken over t = logit(x), as it is for a shape below SMOOTH_SHAPE. */
+export const overLogit = (a: BetaShape): boolean => Math.min(a.alpha, a.beta) < SMOOTH_SHAPE;
+
 /** ∫ A's density · g(point) over (0, 1). */
 export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
   const interior = interiorBreaks(a, b, scale);
-  if (Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE) {
+  if (!overLogit(a)) {
     const integrand = (x: number): number => (x <= 0 || x >= 1 ? 0 : betaDensity(x, a.alpha, a.beta) * g(pointAtX(x)));
     return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);
   }

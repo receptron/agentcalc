@@ -16,11 +16,13 @@ Writes tests/engine/fixtures/bayes-reference.json, which tests/engine/test_bayes
   mpmath's tanh-sinh quadrature at high precision (lift intervals again checked against a Monte
   Carlo draw).
 - A/B where P(B > A) is within a few digits of 1: the same mpmath quadrature over the complement, held
-  to a few units in the last place.
+  to four units in the last place.
+- A/B with B's β = 1, whose CDF is x^α, so P(B > A) is a finite product of A's moments: exact, by fractions.
 Regenerate with:  uv run tests/tools/generate_bayes_reference.py
 """
 
 import json
+from fractions import Fraction
 import math
 from pathlib import Path
 
@@ -210,12 +212,24 @@ def mp_ab_cases(sa, ta, sb, tb, prior, with_lift):
 
 
 def mp_near_one_case(sa, ta, sb, tb, prior):
-    """P(pB > pA) within a few digits of 1, held to a few units in the last place: a sum of terms near 1 loses more."""
+    """P(pB > pA) within a few digits of 1, held to four units in the last place."""
     mp.mp.dps = MP_DIGITS
     a, b = mp_arms(sa, ta, sb, tb, prior)
     prob = 1 - over_logit(a, lambda x, c: mp_cdf(x, c, b))
     call = "=BAYES.ABTEST(%s)" % ", ".join(repr(v) for v in (sa, ta, sb, tb, *prior))
-    return {"formula": call, "expected": [float(prob)], "tolerance": NEAR_ONE_TOLERANCE}
+    value = float(prob)
+    return {"formula": call, "expected": [value], "tolerance": NEAR_ONE_ULPS * math.ulp(value) / value}
+
+
+def closed_form_case(n, k, m):
+    """A = Beta(n, k), B = Beta(m, 1) from the prior (n, 1) and k − 1 failures of A, none of B: B's CDF is x^m, so
+    P(pB > pA) = 1 − E[A^m] = 1 − Π_{i<k} (n + i) / (n + m + i), exactly. Large shapes, integrated over x."""
+    complement = Fraction(1)
+    for i in range(k):
+        complement *= Fraction(n + i, n + m + i)
+    call = "=BAYES.ABTEST(0, %d, 0, 0, %d, 1)" % (k - 1, n)
+    assert n == m, "the prior's a is both arms' α"
+    return {"formula": call, "expected": [float(1 - complement)]}
 
 
 BINOMIALS = [(12, 40), (0, 10), (10, 10), (3, 7, (2, 8), 0.9), (480, 1000, (0.5, 0.5)), (7, 9, (1, 1), 0.5), (25000, 100000, (3.5, 1.25), 0.99)]
@@ -248,7 +262,10 @@ SINGULAR_ABTESTS = [
 ]
 
 # A tiny β for B puts P(pB > pA) within a few digits of 1; there the answer is held to four units in the last place.
-NEAR_ONE_TOLERANCE = 4 * 2.0**-52
+NEAR_ONE_ULPS = 4
+# Both arms' α is the prior's a, here 1E9: A's density is a sharp peak, integrated over x.
+CLOSED_FORM_ABTESTS = [(10**9, 3, 10**9)]
+
 NEAR_ONE_ABTESTS = [
     (0, 2, 2, 2, (100.5, 1e-9)),
     (0, 1, 1, 1, (1.5, 1e-14)),
@@ -262,6 +279,7 @@ def main():
     cases += [case for c in ABTESTS for case in ab_cases(*c)]
     cases += [case for c in SINGULAR_ABTESTS for case in mp_ab_cases(*c)]
     cases += [mp_near_one_case(*c) for c in NEAR_ONE_ABTESTS]
+    cases += [closed_form_case(*c) for c in CLOSED_FORM_ABTESTS]
     OUT.write_text(json.dumps({"scipy": "1.18.1", "mpmath": "1.3.0", "cases": cases}, indent=2) + "\n")
     print(f"wrote {len(cases)} cases to {OUT}")
 
