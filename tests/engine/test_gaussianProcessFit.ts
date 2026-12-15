@@ -300,23 +300,41 @@ function numericSettings(fitted: Fitted, kind: string): Map<string, number> {
   );
 }
 
+/** A move of LOG_STEP in one log hyperparameter, clamped into the bounds, that raises the likelihood beyond
+ *  RISE_TOLERANCE; null where none does. A move the bounds leave at its start is no move. */
+function risingMove(kind: string, sheet: Cells, settings: Map<string, number>): string | null {
+  const reached = likelihoodAt(kind, sheet.length, sheet, settings);
+  const moves = freeNames(kind).flatMap((name) => [-LOG_STEP, LOG_STEP].map((step) => ({ name, step })));
+  const rising = moves.find(({ name, step }) => {
+    const current = settings.get(name) ?? 1;
+    const moved = Math.min(Math.max(current * Math.exp(step), LOWER_BOUND), UPPER_BOUND);
+    if (moved === current) return false;
+    return likelihoodAt(kind, sheet.length, sheet, new Map([...settings, [name, moved]])) > reached + RISE_TOLERANCE * Math.abs(reached);
+  });
+  return rising === undefined ? null : `${rising.name} ${rising.step}`;
+}
+
+// Half a percent above the lower bound, so a full LOG_STEP down crosses it.
+const NEAR_LOWER_AMPLITUDE = 1.005e-5;
+
 describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed})`, () => {
   it("fits to a maximum: no small move of a hyperparameter within the bounds raises the likelihood", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const sheet = drawnSheet(random);
       const kind = pick(random, KINDS);
       const fitted = fittedAt(kind, sheet.length, sheet);
-      const settings = numericSettings(fitted, kind);
-      const reached = likelihoodAt(kind, sheet.length, sheet, settings);
-      freeNames(kind).forEach((name) =>
-        [-LOG_STEP, LOG_STEP].forEach((step) => {
-          const moved = (settings.get(name) ?? 1) * Math.exp(step);
-          if (moved < LOWER_BOUND || moved > UPPER_BOUND) return;
-          const likelihood = likelihoodAt(kind, sheet.length, sheet, new Map([...settings, [name, moved]]));
-          assert.ok(likelihood <= reached + RISE_TOLERANCE * Math.abs(reached), `seed ${baseSeed} ${kind} ${name} ${step}: ${likelihood} > ${reached}`);
-        }),
-      );
+      assert.equal(risingMove(kind, sheet, numericSettings(fitted, kind)), null, `seed ${baseSeed} ${kind}`);
     });
+  });
+
+  it("would catch a point below its maximum where the rising move is cut short by a bound", () => {
+    const sheet: Cells = [0, 1, 2, 3].map((x) => [x, 1]);
+    const settings = new Map([
+      ["noise", LOWER_BOUND],
+      ["length_scale", LOWER_BOUND],
+      ["amplitude", NEAR_LOWER_AMPLITUDE],
+    ]);
+    assert.equal(risingMove('"rbf"', sheet, settings), "amplitude -0.01");
   });
 
   it("never ends below the likelihood at scikit-learn's start", () => {

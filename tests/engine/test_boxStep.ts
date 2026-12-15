@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { boxedDirection, clampedIntoBox, largestFeasibleStep, lineStepRange } from "../../src/engine/functions/box-step-math.ts";
+import { boxedDirection, boxedLine, clampedIntoBox, largestFeasibleStep, lineStepRange } from "../../src/engine/functions/box-step-math.ts";
 import { dot } from "../../src/engine/functions/linear-algebra-math.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 
@@ -26,6 +26,14 @@ describe("the step's point projected into the box", () => {
     // g·p = 2 − 6 descends, but P(x + p) − x = [2, −0.5] climbs (2 − 1.5); a quarter of p reaches x₂'s bound.
     const d = boxedDirection([0, 0], [1, 3], [2, -2], { lower: [-1, -0.5], upper: [10, 1] });
     assert.deepEqual(d, [0.5, -0.5]);
+  });
+
+  it("keeps the endpoint as projected, where x + d would round away from it", () => {
+    const far = 2 ** 54;
+    const line = boxedLine([far], [1], [-2 * far], { lower: [-1], upper: [far] });
+    assert.deepEqual(line?.endpoint, [-1]);
+    assert.notEqual(far + (line?.direction[0] ?? 0), -1);
+    assert.deepEqual(boxedLine([0, 0], [1, 3], [2, -2], { lower: [-1, -0.5], upper: [10, 1] })?.endpoint, [0.5, -0.5]);
   });
 
   it("is null when no step along p descends", () => {

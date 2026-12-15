@@ -55,6 +55,11 @@ describe("projected BFGS on small problems", () => {
   });
 });
 
+// x³ + 1E-6·x from 2⁵⁴ in [−1, 2⁵⁴]: the whole step's projected point is −1, but 2⁵⁴ + (−1 − 2⁵⁴) rounds to 0,
+// where the gradient is only 1E-6; the minimum is the lower bound.
+const CUBE = 3;
+const SMALL_SLOPE = 1e-6;
+const FAR_START = 2 ** 54;
 // The gradient at 0 is 2⁵²⁰, whose square, and its product with d = 2⁵²⁰, overflow.
 const STEEP_WEIGHT = 2 ** 519;
 // Steep enough that every step from 1 down to 2⁻¹⁹ projects onto the opposite bound, as far from 0 as the start.
@@ -131,6 +136,17 @@ describe("projected BFGS's steps and updates", () => {
   it("takes the first step 1 / |d| where |d|² and g·d overflow, reaching a steep minimum", () => {
     const answer = projectedBfgs(diagonalQuadratic([STEEP_WEIGHT], [1]), [0], { lower: [], upper: [] });
     assert.deepEqual(answer, { x: [1], value: 0, settled: true });
+  });
+});
+
+describe("projected BFGS's whole step and its start", () => {
+  it("reaches the projected point of a whole step exactly, though x + d rounds away from it", () => {
+    const cubic = (x: number[]): ValueAndGradient => {
+      const at = x[0] ?? 0;
+      return { value: at ** CUBE + SMALL_SLOPE * at, gradient: [CUBE * at ** 2 + SMALL_SLOPE] };
+    };
+    const answer = projectedBfgs(cubic, [FAR_START], { lower: [-1], upper: [FAR_START] });
+    assert.deepEqual(answer.x, [-1]);
   });
 
   it("clamps the start into the box, and counts a slope pushing out of a bound it sits at as no slope", () => {
