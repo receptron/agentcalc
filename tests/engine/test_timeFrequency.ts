@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.ts";
 import { coefficientColumns, coefficientGrid, paddedColumns, seriesSpill } from "../../src/engine/functions/coefficient-columns-math.ts";
+import { unroundedFourierTransform } from "../../src/engine/functions/fft-math.ts";
 import { unwrapped } from "../../src/engine/functions/phase-unwrap-math.ts";
 import { spectrogram } from "../../src/engine/functions/spectrogram-math.ts";
 import { WAVELET_NAMES } from "../../src/engine/functions/wavelet-filters.ts";
@@ -19,6 +20,8 @@ import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const TRIALS = 40;
 const CLOSE = 1e-9;
+/** scipy 1.18.1: each density-scaled magnitude bin of [MIN_VALUE, 0, 0] at fs 1E-300, MIN_VALUE·√(1/(fs·3)). */
+const SCIPY_SUBNORMAL_DENSITY = 2.8524893362379e-174;
 const column = (values: readonly StoredCellValue[]): StoredCellValue[][] => values.map((value) => [value]);
 const series = (random: Random, length: number): number[] => Array.from({ length }, () => Math.round((random() * 20 - 10) * 1e4) / 1e4);
 // 16 columns of 65,536 rows fill the sheet exactly; a 17th column passes the width bound but not the cell bound.
@@ -392,12 +395,24 @@ describe("SPECTROGRAM modes at numpy's edges", () => {
     const atBinOne = (mode: string): CellValue | undefined => spilledBeside(`=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","${mode}")`, column)[2]?.[1];
     assert.deepEqual(["magnitude", "angle", "phase"].map(atBinOne), [2 ** -1072, -Math.PI / 2, -Math.PI / 2]);
   });
-  it("works a series near overflow scaled down, so partial sums that would overflow cancel exactly", () => {
-    const column = [[1e308], [-1e308], [1e308], [-1e308]];
-    const angles = spilledBeside('=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","angle")', column)
+  it("takes an overflowing bin from the series worked divided down, and NaN where it overflows there too", () => {
+    const { re } = unroundedFourierTransform({ re: [1e308, -1e308, 1e308, -1e308], im: [0, 0, 0, 0] });
+    assert.equal(re[0], 0);
+    assert.equal(re[1], 0);
+    assert.ok(Number.isNaN(re[2]));
+  });
+  it("is #NUM! where scipy's own answer overflows, never a finite angle of an overflowed bin", () => {
+    [
+      [[1e308], [-1e308], [1e308], [-1e308]],
+      [[1e308], [1e308], [-1e308], [0]],
+      [[1e308], [2 ** -1070], [1e308], [0]],
+    ].forEach((column) => assert.deepEqual(spilledBeside('=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","angle")', column), [["#NUM!"]], String(column)));
+  });
+  it("keeps a subnormal series' digits through Bluestein's chirps, as scipy does", () => {
+    const magnitudes = spilledBeside('=SPECTROGRAM(A1:A3,1E-300,3,0,"boxcar","none","density","magnitude")', [[Number.MIN_VALUE], [0], [0]])
       .slice(1)
       .map((row) => row[1]);
-    assert.deepEqual(angles, [0, 0, 0]);
+    magnitudes.forEach((magnitude) => assert.ok(typeof magnitude === "number" && Math.abs(magnitude / SCIPY_SUBNORMAL_DENSITY - 1) < 1e-12, String(magnitude)));
   });
   it("unwraps keeping the first phase as given, a −0 included, as numpy does", () => {
     assert.ok(Object.is(unwrapped([-0])[0], -0));

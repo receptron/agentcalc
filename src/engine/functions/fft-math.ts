@@ -177,15 +177,28 @@ export const fourierTransform = (series: ComplexSeries, inverse: boolean, work: 
   nearOne(series, (scaled) => withoutRounding(inverse ? inverseOf(scaled, work) : forward(scaled, work)));
 
 /** numpy.fft.fft with every part as the butterflies leave it: no part below the rounding is made 0, so a
- *  small part that is exact keeps its sign and its angle. Only where numpy's own sums would overflow is the
- *  series worked again divided by a power of two. */
+ *  small part that is exact keeps its sign and its angle. A tiny series is worked multiplied up by a power of
+ *  two, exactly, so subnormal parts keep their digits through Bluestein's chirps. A bin whose sums overflow is
+ *  taken from the series worked again divided down, or is NaN where it overflows there too. */
 export function unroundedFourierTransform(series: ComplexSeries, work: TransformWork = { butterflies: 0 }): ComplexSeries {
-  const direct = forward(series, work);
+  const lift = Math.min(0, largestExponent([...series.re, ...series.im]));
+  const direct = shiftedThrough(series, lift, (scaled) => forward(scaled, work));
   if (isFiniteSeries(direct) || !isFiniteSeries(series)) return direct;
-  return shiftedThrough(series, overflowExponent(series), (scaled) => forward(scaled, work));
+  const lowered = shiftedThrough(series, overflowExponent(series), (scaled) => forward(scaled, work));
+  return finiteBinsFrom([direct, lowered]);
 }
 
 const isFiniteSeries = ({ re, im }: ComplexSeries): boolean => re.every(Number.isFinite) && im.every(Number.isFinite);
+
+/** Each bin from the first transform where both its parts are finite, else NaN. */
+function finiteBinsFrom(transforms: readonly ComplexSeries[]): ComplexSeries {
+  const length = transforms[0]?.re.length ?? 0;
+  const bins = Array.from({ length }, (_, k) => {
+    const finite = transforms.find(({ re, im }) => Number.isFinite(re[k]) && Number.isFinite(im[k]));
+    return finite === undefined ? { re: Number.NaN, im: Number.NaN } : { re: finite.re[k] ?? 0, im: finite.im[k] ?? 0 };
+  });
+  return { re: bins.map((bin) => bin.re), im: bins.map((bin) => bin.im) };
+}
 
 const nearOne = (series: ComplexSeries, transform: (scaled: ComplexSeries) => ComplexSeries): ComplexSeries =>
   shiftedThrough(series, scaleExponent([...series.re, ...series.im]), transform);
