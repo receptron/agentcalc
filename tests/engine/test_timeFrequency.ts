@@ -412,6 +412,7 @@ describe("SPECTROGRAM modes at numpy's edges", () => {
     const magnitudes = spilledBeside('=SPECTROGRAM(A1:A3,1E-300,3,0,"boxcar","none","density","magnitude")', [[Number.MIN_VALUE], [0], [0]])
       .slice(1)
       .map((row) => row[1]);
+    assert.equal(magnitudes.length, 2);
     magnitudes.forEach((magnitude) => assert.ok(typeof magnitude === "number" && Math.abs(magnitude / SCIPY_SUBNORMAL_DENSITY - 1) < 1e-12, String(magnitude)));
   });
   it("unwraps keeping the first phase as given, a −0 included, as numpy does", () => {
