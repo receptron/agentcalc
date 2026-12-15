@@ -99,6 +99,12 @@ describe("the scaled route of a power's recurrence", () => {
       "=TAYLOR(LAMBDA(x,SQRT(2^501*(1+5*2^258*x+25*2^514*x^2+x^3))),0,3)",
       "=TAYLOR(LAMBDA(x,SQRT(2^500+2^630*(1+2^(-30))*x+2^758*(1+2^(-29))*x^2+2^780*x^3)),0,3)",
       "=TAYLOR(LAMBDA(x,(1E100+1E167*x+1E210*x^3)^(1+2^(-52))),0,3)",
+      // A plain product underflowing before the overflow, and plain coefficients the retry would expose.
+      "=TAYLOR(LAMBDA(x,(1E-150+1E-150*x+1E308*x^2+1E308*x^3)^2),0,3)",
+      "=TAYLOR(LAMBDA(x,(1+1E20*x+1E-20*x^2+2E307*x^5)^2),0,5)",
+      "=TAYLOR(LAMBDA(x,(3+0.1*x+1E150*x^2+x^3+1E308*x^4)^1),0,4)",
+      // 4·a_2·p_0 is subnormal, so p_2 keeps few digits though every coefficient is a normal number.
+      "=TAYLOR(LAMBDA(x,(1E-150+1.2345E-20*x^2+1E308*x^3)^2),0,3)",
     ].forEach((formula) => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"], formula));
     // A tiny exponent's plain weight cancels (#170): its plain answer stands, not a scaled one built on it.
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E308+1E308*x+1E308*x^2)^1E-17),0,2)", [[0]]), [1.000000000000007, 0, 0]);

@@ -29,13 +29,15 @@ Where a step does, a scaled route is tried:
   (`scaledNumber.ts`, `productPieces`). The sum is rounded once (`scaledSum`) and divided once by k·a_0. a^1 copies a.
 - Every coefficient carries a bound on its absolute error. It counts each weight's error (for a plain weight, its
   distance from r·j + (j − k), which covers (r+1)·j − k cancelling for a tiny r), each earlier coefficient's error
-  (an uncertain zero included), and the roundings.
+  (an uncertain zero included), the roundings, and for plain doubles up to half the smallest number for each rounding
+  that may have lost a value near 0 to underflow.
 
 The route answers only when:
 
 - the start's power is a normal number;
 - every series term is finite;
-- every scaled coefficient's bound is below `SCALED_ERROR_LIMIT` times the coefficient.
+- every coefficient's bound, the plain ones before the overflow included, is below `SCALED_ERROR_LIMIT` times the
+  coefficient.
 
 Otherwise the plain recurrence's whole answer stands, as on `main`. So the answer is either `main`'s, or a series
 whose every scaled coefficient is vouched for. Cases where the route declines:

@@ -75,6 +75,15 @@ interface PowerTerm {
   readonly plain: boolean;
 }
 
+/** What a coefficient's arithmetic may lose: `rounding` relative to each term's size, and `underflows` roundings that
+ *  can each lose up to half the smallest number outright, where a product or sum of plain doubles nears 0. */
+interface Losses {
+  readonly rounding: number;
+  readonly underflows: number;
+}
+// Half the smallest number, 2^UNDERFLOW_POWER: the most one rounding of a plain double can lose near 0.
+const UNDERFLOW_POWER = -1075;
+
 /** A weight of the recurrence with a bound on its absolute error. */
 interface Weight {
   readonly value: ScaledNumber;
@@ -117,7 +126,7 @@ function scaledPower(a: Series, r: number, p0: number): Series | null {
     },
     [first],
   );
-  return terms === null ? null : terms.map((term) => plainValue(term.value));
+  return terms === null || !terms.every(withinLimit) ? null : terms.map((term) => plainValue(term.value));
 }
 
 /** p_k by the plain formula while every step so far stayed in range, so it keeps its rounding; by the scaled one
@@ -127,11 +136,21 @@ function powerCoefficient(a: Series, built: readonly PowerTerm[], k: number, r: 
   const plain = plainSum(a, values, k, r);
   const denominator = k * at(a, 0);
   if (built.every((term) => term.plain) && Number.isFinite(plain) && Number.isFinite(denominator)) {
-    const term = bounded(a, built, k, finiteScaledOf(plain / denominator), (j) => plainWeight(r, j, k), (3 + k) * ROUNDING);
+    const term = bounded(a, built, k, finiteScaledOf(plain / denominator), (j) => plainWeight(r, j, k), {
+      rounding: (3 + k) * ROUNDING,
+      underflows: plainUnderflows(a, values, k, r),
+    });
     return { ...term, plain: true };
   }
   const term = scaledPowerCoefficient(a, built, k, r);
   return withinLimit(term) ? term : null;
+}
+
+/** Roundings of plain doubles that can lose up to half the smallest number: two products and a sum for each term whose
+ *  factors are all nonzero, and the division after them; a term with a zero factor is exactly 0. */
+function plainUnderflows(a: Series, p: readonly number[], k: number, r: number): number {
+  const live = indices(k).filter((i) => [(r + 1) * (i + 1) - k, at(a, i + 1), at(p, k - i - 1)].every((factor) => factor !== 0)).length;
+  return live === 0 ? 0 : 3 * live + 1;
 }
 
 const finiteScaledOf = (value: number): ScaledNumber => (Number.isFinite(value) ? scaledOf(value) : { mantissa: Number.NaN, exponent: 0 });
@@ -165,7 +184,7 @@ function scaledPowerCoefficient(a: Series, built: readonly PowerTerm[], k: numbe
     const weighted = productPieces(weightOf(j).value, scaledOf(at(a, j)));
     return weighted.flatMap(([value, power]) => productPieces(scaledOf(value, power), built[k - j]?.value ?? ZERO));
   });
-  return bounded(a, built, k, overStart(scaledSum(pieces), a, k), weightOf, 2 * ROUNDING);
+  return bounded(a, built, k, overStart(scaledSum(pieces), a, k), weightOf, { rounding: 2 * ROUNDING, underflows: 0 });
 }
 
 /** r·j + (j − k) rounded once: never (r+1)·j − k, which overflows for a large r and loses a small one. */
@@ -179,7 +198,7 @@ function overStart(numerator: ScaledNumber, a: Series, k: number): ScaledNumber 
 
 /** p_k with a bound on its error: Σ_j |a_j|·(Δw_j·|p_{k−j}| + |w_j|·Δp_{k−j}) over |k·a_0|, plus `rounding` of each
  *  term's size and of p_k. An uncertain zero, in a weight or an earlier coefficient, still counts. */
-function bounded(a: Series, built: readonly PowerTerm[], k: number, value: ScaledNumber, weightOf: (j: number) => Weight, rounding: number): PowerTerm {
+function bounded(a: Series, built: readonly PowerTerm[], k: number, value: ScaledNumber, weightOf: (j: number) => Weight, losses: Losses): PowerTerm {
   const pieces = indices(k).flatMap((i) => {
     const j = i + 1;
     const weight = weightOf(j);
@@ -188,10 +207,11 @@ function bounded(a: Series, built: readonly PowerTerm[], k: number, value: Scale
     return [
       timesAll([term, weight.uncertainty, absolute(earlier.value)]),
       timesAll([term, absolute(weight.value), earlier.uncertainty]),
-      timesAll([term, absolute(weight.value), absolute(earlier.value)], rounding),
+      timesAll([term, weight.uncertainty, earlier.uncertainty]),
+      timesAll([term, absolute(weight.value), absolute(earlier.value)], losses.rounding),
     ];
   });
-  const spread = overStart(scaledSum(pieces), a, k);
+  const spread = absolute(overStart(scaledSum([...pieces, [losses.underflows, UNDERFLOW_POWER]]), a, k));
   const own = { mantissa: 2 * ROUNDING * Math.abs(value.mantissa), exponent: value.exponent };
   return {
     plain: false,
@@ -212,11 +232,12 @@ function timesAll(factors: readonly ScaledNumber[], by = 1): [number, number] {
   return factors.reduce<[number, number]>(([mantissa, exponent], factor) => [mantissa * factor.mantissa, exponent + factor.exponent], [by, 0]);
 }
 
-/** Whether a coefficient's error bound is finite and below the limit times its size; an exact 0 passes. */
+/** Whether a coefficient's error bound is finite and below the limit times its size, or below the smallest number
+ *  (an exact 0 whose bound only counts roundings that cannot show). */
 function withinLimit(term: PowerTerm): boolean {
   const { value, uncertainty } = term;
   if (!Number.isFinite(value.mantissa) || !Number.isFinite(uncertainty.mantissa)) return false;
-  if (uncertainty.mantissa === 0) return true;
+  if (plainValue(uncertainty) <= Number.MIN_VALUE) return true;
   if (value.mantissa === 0) return false;
   return timesPowerOfTwo(uncertainty.mantissa / Math.abs(value.mantissa), uncertainty.exponent - value.exponent) <= SCALED_ERROR_LIMIT;
 }
