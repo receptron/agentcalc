@@ -387,6 +387,11 @@ describe("SPECTROGRAM modes at numpy's edges", () => {
       assert.deepEqual(["complex", "magnitude", "angle"].map(atBinOne), ["-2.5E-301i", 2.5e-301, -Math.PI / 2], String(large));
     });
   });
+  it("leaves a series near overflow unscaled while numpy's sums stay finite, keeping a subnormal part", () => {
+    const column = [[2 ** 1022], [2 ** -1070], [2 ** 1022], [0]];
+    const atBinOne = (mode: string): CellValue | undefined => spilledBeside(`=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","${mode}")`, column)[2]?.[1];
+    assert.deepEqual(["magnitude", "angle", "phase"].map(atBinOne), [2 ** -1072, -Math.PI / 2, -Math.PI / 2]);
+  });
   it("works a series near overflow scaled down, so partial sums that would overflow cancel exactly", () => {
     const column = [[1e308], [-1e308], [1e308], [-1e308]];
     const angles = spilledBeside('=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","angle")', column)
