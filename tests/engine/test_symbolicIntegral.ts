@@ -123,11 +123,19 @@ describe("INTEG.TEXT's text", () => {
     assert.equal(integralOf("x^2*LOG(x, 2)"), "1/3*x^3*LOG(x, 2) - 1/9*x^3/LN(2)");
     assert.equal(integralOf("LOG(x)"), "x*LOG(x) - x/LN(10)");
     assert.equal(integralOf("ATAN(x)"), "x*ATAN(x) - 1/2*LN(x^2 + 1)");
-    assert.equal(integralOf("ASIN(x)"), "x*ASIN(x) + SQRT(-(x^2) + 1)");
-    assert.equal(integralOf("x*ACOS(x)"), "(1/2*x^2 - 1/4)*ACOS(x) - 1/4*x*SQRT(-(x^2) + 1)");
+    assert.equal(integralOf("ASIN(x)"), "x*ASIN(x) + SQRT(1 - x^2)");
+    assert.equal(integralOf("x*ACOS(x)"), "(1/2*x^2 - 1/4)*ACOS(x) - 1/4*x*SQRT(1 - x^2)");
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, LOG(x, y)))"), "x*LOG(x, y) - x/LN(y)");
     // The body has no value where u ≤ 0, and neither has the text.
     assert.equal(valueAt("x*LN(x) - x", -1), "#NUM!");
+    // u is written into SQRT(1 - u^2) and LN(1 - u^2) as the body has it, so where the body rounds u to ±1 or just
+    // inside, the text has a value too: ASIN(0.1*16 - 0.6) is π/2, and ATANH(1.4 - 0.1*4) is finite.
+    const asin = integralOf("ASIN(0.1*x - 0.6)");
+    assert.equal(asin, "(x - 6)*ASIN(0.1*x - 0.6) + 10*SQRT(1 - (0.1*x - 0.6)^2)");
+    assert.ok(closeTo(valueAt(String(asin), 16), 5 * Math.PI, AGREEMENT), String(asin));
+    assert.equal(typeof valueAt(String(integralOf("ATANH(1.4 - 0.1*x)")), 4), "number");
+    // A zero polynomial is declined, as 0 would have a value where LN(x) has none.
+    assert.equal(integralOf("(x - x)*LN(x)"), "#N/A");
   });
 });
 
@@ -259,6 +267,8 @@ const INVERSE_CALLS: readonly ((random: Random) => string)[] = [
   (random) => `LOG(${pick(random, [0.5, 1])}*x + 5, ${pick(random, [2, 3, 0.5])})`,
   (random) => `${pick(random, ["ATAN", "ASINH"])}(${linear(random)})`,
   (random) => `${pick(random, ["ASIN", "ACOS", "ATANH"])}(x/8 + ${pick(random, [0, 0.25, -0.25])})`,
+  // u reaches ±1 at the ends of [−4, 4], where ASIN and ACOS still have a value.
+  (random) => `${pick(random, ["ASIN", "ACOS"])}(${pick(random, [0.25, -0.25])}*x)`,
 ];
 const inverseCall = (random: Random): string => pick(random, INVERSE_CALLS)(random);
 
@@ -317,6 +327,10 @@ describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})
       const [a, b] = [point(random), point(random)];
       assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
       assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+      // Wherever the body has a value, the text has one, the ends of the range included.
+      [a, b, -POINT_RANGE, POINT_RANGE].forEach((at) =>
+        assert.ok(typeof valueAt(body, at) !== "number" || typeof valueAt(text, at) === "number", `seed ${baseSeed}: ${body}: ${text} at ${at}`),
+      );
     });
   });
 

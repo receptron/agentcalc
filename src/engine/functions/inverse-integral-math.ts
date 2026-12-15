@@ -1,13 +1,27 @@
 /**
  * The exact polynomial steps of ∫p·f(u) by parts for an inverse function f of a linear u = a·x + b, with P = ∫p:
  * - f = LN: ∫p·LN(u) = P̃·LN(u) − ∫P̃/(x − r), r = −b/a the root of u and P̃ = P − P(r), so P̃/(x − r) is a polynomial;
+ * - f′ = 1/w(t), w = 1 + εt² (ATAN, ATANH): Q = D·w + αt + β, so ∫Q/w dt = ∫D + α/(2ε)·LN(w) + β·f(t);
  * - f′ = 1/√w(t), w = εt² + δ (ASIN, ACOS, ASINH): ∫Q(t)/√w(t) dt = S(t)·√w(t) + λ·f(t), where differentiating
  *   gives S′·w + ε·t·S + λ = Q, solved from the top coefficient down.
  * Every coefficient is an exact fraction. Pure.
  */
 
 import type { Fraction } from "./rational-math";
-import { add, divide, fraction, multiply, polyAdd, polyDivide, polyMultiply, subtract, trim, ZERO, type RationalPolynomial } from "./rational-polynomial-math";
+import {
+  add,
+  divide,
+  fraction,
+  multiply,
+  ONE,
+  polyAdd,
+  polyDivide,
+  polyMultiply,
+  subtract,
+  trim,
+  ZERO,
+  type RationalPolynomial,
+} from "./rational-polynomial-math";
 
 /** ∫ Σ cₖxᵏ = Σ cₖxᵏ⁺¹/(k + 1), with no constant term. */
 export const integratedPolynomial = (p: RationalPolynomial): Fraction[] => [fraction(0n), ...p.map((c, k) => divide(c, fraction(BigInt(k + 1))))];
@@ -53,4 +67,20 @@ export function rootParts(q: RationalPolynomial, epsilon: Fraction, delta: Fract
   });
   const inverse = subtract(q[0] ?? ZERO, multiply(delta, coefficients[1] ?? ZERO));
   return { root: trim(coefficients), inverse };
+}
+
+export interface QuadraticParts {
+  /** ∫D(t), D the quotient of Q by w. */
+  polynomial: Fraction[];
+  /** α/(2ε), the factor of LN(w(t)). */
+  log: Fraction;
+  /** β, the factor of f(t). */
+  inverse: Fraction;
+}
+
+/** ∫Q(t)/(1 + εt²) dt = ∫D + α/(2ε)·LN(1 + εt²) + β·f(t), f′ = 1/(1 + εt²); ε ≠ 0. */
+export function quadraticParts(q: RationalPolynomial, epsilon: Fraction): QuadraticParts {
+  const { quotient, remainder } = polyDivide(q, [ONE, ZERO, epsilon]);
+  const [beta = ZERO, alpha = ZERO] = remainder;
+  return { polynomial: trim(integratedPolynomial(quotient)), log: divide(alpha, multiply(fraction(2n), epsilon)), inverse: beta };
 }

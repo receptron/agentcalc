@@ -13,18 +13,17 @@
 
 For u = a·x + b, with a and b read exactly (the existing ratio reader, every number below 10^15), and p a polynomial with exact coefficients of degree up to 50 (p = 1 for the function alone), INTEG.TEXT writes ∫p·f(u) dx by parts. The integral is ∫p·f(u) = P·f(u) − ∫P·a·f′(u), with P = ∫p.
 
-| f                                                          | f′(u)        | written                                                                  |
-| ---------------------------------------------------------- | ------------ | ------------------------------------------------------------------------ |
-| LN(u); LOG(u, c), c free of x; LOG(u) and LOG10(u), c = 10 | 1/(u·LN c)   | P̃·f(u) − (∫P̃/(x − r))/LN(c), P̃ = P − P(r), r = −b/a (no division for LN) |
-| ATAN(u)                                                    | 1/(1 + u²)   | P·ATAN(u) − ∫a·P/(1 + u²), by the existing partial-fraction rule         |
-| ATANH(u)                                                   | 1/(1 − u²)   | P·ATANH(u) − ∫a·P/(1 − u²), likewise                                     |
-| ASIN(u), ACOS(u)                                           | ±1/√(1 − u²) | (P − λ)·f(u) ∓ S(u)·SQRT(1 − u²)                                         |
-| ASINH(u)                                                   | 1/√(u² + 1)  | (P − λ)·ASINH(u) − S(u)·SQRT(u² + 1)                                     |
+| f                                                          | f′(u)        | written                                                                       |
+| ---------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------- |
+| LN(u); LOG(u, c), c free of x; LOG(u) and LOG10(u), c = 10 | 1/(u·LN c)   | P̃·f(u) − (∫P̃/(x − r))/LN(c), P̃ = P − P(r), r = −b/a (no division for LN)      |
+| ATAN(u), ATANH(u)                                          | 1/(1 ± u²)   | (P − β)·f(u) − D̃(u) − α/(±2)·LN(1 ± u²), from Q = D·(1 ± t²) + αt + β, D̃ = ∫D |
+| ASIN(u), ACOS(u)                                           | ±1/√(1 − u²) | (P − λ)·f(u) ∓ S(u)·SQRT(1 − u²)                                              |
+| ASINH(u)                                                   | 1/√(u² + 1)  | (P − λ)·ASINH(u) − S(u)·SQRT(u² + 1)                                          |
 
-Here S and λ solve ∫Q(t)/√w(t) dt = S(t)·√w(t) + λ·g(t), with Q(t) = P((t − b)/a), w = εt² + δ and g′ = 1/√w. Differentiating gives the identity S′·w + ε·t·S + λ = Q, solved exactly from the top coefficient down. The same form works for ACOS, whose f = −g + π/2, because the constant is dropped.
+Q(t) = P((t − b)/a) throughout. For ATAN and ATANH, dividing Q by w gives ∫Q/w dt = ∫D + α/(2ε)·LN(w) + β·f(t). For the roots, S and λ solve ∫Q(t)/√w(t) dt = S(t)·√w(t) + λ·g(t), with w = εt² + δ and g′ = 1/√w. Differentiating gives the identity S′·w + ε·t·S + λ = Q, solved exactly from the top coefficient down. The same form works for ACOS, whose f = −g + π/2, because the constant is dropped.
 
-- **Where the text has a value.** The call is kept as the body writes it (`LN(2*x + 1)`, `LOG(x, y)`). So the text has a value exactly where the body does: LN and LOG need u > 0, ASIN and ACOS need |u| ≤ 1 (SQRT(1 − u²) is defined there too), and ATANH needs |u| < 1, where the LN(ABS(·)) terms from partial fractions are finite.
-- **Exact coefficients.** Every coefficient is worked as an exact fraction and written only while it fits 10^15. Otherwise the answer is `#N/A`, as in the core table.
+- **Where the text has a value.** The call, and u inside `LN(1 ± u^2)` and `SQRT(…)`, are written as the body writes them (`LN(2*x + 1)`, `SQRT(1 - (0.1*x - 0.6)^2)`), never expanded into a polynomial in x. So wherever the body has a value, the text has one. LN and LOG need u > 0. ASIN and ACOS need |u| ≤ 1, and as the engine evaluates them, |u| ≤ 1 gives 1 − u² ≥ 0. ATANH needs |u| < 1, which gives 1 − u² > 0. This holds even where the body rounds u (u = 0.1·16 − 0.6 evaluates to exactly 1). The converse is not claimed: a constant factor 0 folds to 0, as `0*SQRT(x)` does in the core table. A polynomial factor that is the zero polynomial (`(x - x)*LN(x)`) is declined (`#N/A`), as it was for SQRT.
+- **Exact coefficients.** Every coefficient is worked as an exact fraction and written only while it fits 10^15; otherwise the answer is `#N/A`, as in the core table. No polynomial in x is built from u² (the remainder is worked in t = u), so a large slope such as `ATANH(100000000*x)` is written without passing 10^15.
 - **What is `#N/A`.** A slope that is not exact (`LN(y*x)`, `ASIN(0.1*x + 0.2*x - 0.3*x)`), a step inside u (`LN(x + SIGN(x))`), a LOG base in x (`LOG(x, x)`), two transcendental factors (`EXP(x)*LN(x)`, `LN(x)*ATAN(x)`), and a u that is not linear (`LN(x^2)`).
 - **Left out: ACOSH.** sympy 1.14.0 leaves `acosh(x + 2)` and `x*acosh(2*x)` unintegrated, even rewritten as logarithms or with `manual=True`. There is no ground truth to hold the rule to, so ACOSH stays `#N/A`.
 - **Left out: ACOT and ACOTH.** DERIV.TEXT's parser does not read them, so the body is `#VALUE!` before any rule runs.
@@ -35,8 +34,8 @@ The by-parts identity, the antiderivative of a polynomial over a linear factor, 
 
 ## Implementation
 
-- `src/engine/functions/inverse-integral-math.ts` holds the pure exact-polynomial steps: `integratedPolynomial` (moved here from symbolic-integral.ts), `polynomialAt`, `composedWithLinear`, `logParts` and `rootParts`.
-- `src/engine/functions/symbolic-integral-inverse.ts` holds the rule over expressions. The writer, the linear reader, the polynomial writer and the ratio integrator are injected.
+- `src/engine/functions/inverse-integral-math.ts` holds the pure exact-polynomial steps: `integratedPolynomial` (moved here from symbolic-integral.ts), `polynomialAt`, `composedWithLinear`, `logParts`, `quadraticParts` and `rootParts`.
+- `src/engine/functions/symbolic-integral-inverse.ts` holds the rule over expressions. The writer, the linear reader and the polynomial writer are injected.
 - In `symbolic-integral.ts`, `partsRuleOf` gives a by-parts rule for a factor g(u): the cycling functions as before, then the inverse ones. `callRule` and `varyingProduct` use it in place of `linearCall`. A differential run gave identical text for every body: old and new code over seeded generated bodies without the new functions.
 
 ## Tests

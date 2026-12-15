@@ -4,7 +4,14 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { composedWithLinear, integratedPolynomial, logParts, polynomialAt, rootParts } from "../../src/engine/functions/inverse-integral-math.ts";
+import {
+  composedWithLinear,
+  integratedPolynomial,
+  logParts,
+  polynomialAt,
+  quadraticParts,
+  rootParts,
+} from "../../src/engine/functions/inverse-integral-math.ts";
 import type { Fraction } from "../../src/engine/functions/rational-math.ts";
 import {
   add,
@@ -74,6 +81,22 @@ describe(`inverse-integral polynomial steps (seed ${SEED})`, () => {
 
   it("logParts of the zero polynomial is zero", () => {
     assert.deepEqual(logParts([], [ONE, ONE]), { shifted: [], remainder: [] });
+  });
+});
+
+describe(`inverse-integral remainders in t = u (seed ${SEED})`, () => {
+  it("quadraticParts: D·w + 2ε·(log)·t + β = Q, D the derivative of the polynomial part, for w = 1 + εt²", () => {
+    forTrials(SEED + 4, TRIALS, (random) => {
+      const [q, epsilon] = [somePolynomial(random), pick(random, [ONE, MINUS_ONE, fraction(4n, 9n)])];
+      const { polynomial, log, inverse } = quadraticParts(q, epsilon);
+      const width = [ONE, ZERO, epsilon];
+      const linear = [inverse, multiply(fraction(2n), multiply(epsilon, log))];
+      same(polyAdd(polyMultiply(polyDerivative(polynomial), width), linear), q);
+      assert.deepEqual(polynomial[0] ?? ZERO, ZERO);
+    });
+    assert.deepEqual(quadraticParts([], ONE), { polynomial: [], log: ZERO, inverse: ZERO });
+    // ∫(t² + 1)/(1 + t²) = t.
+    assert.deepEqual(quadraticParts([ONE, ZERO, ONE], ONE), { polynomial: [ZERO, ONE], log: ZERO, inverse: ZERO });
   });
 
   it("rootParts: S′·w + ε·t·S + λ = Q for every shape", () => {

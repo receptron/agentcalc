@@ -323,7 +323,6 @@ function inverseTools(context: Context): InverseTools {
       return line?.length === 2 ? line : null;
     },
     polynomial: (p) => polynomialExpr(context, p),
-    ratioIntegral: (top, bottom) => rationalIntegral(context, { top, bottom }),
   };
 }
 
