@@ -101,9 +101,17 @@ describe("DECIMATE", () => {
     assert.ok(one.length === 1 && typeof one[0]?.[0] === "number");
   });
   it("keeps a q up to the largest safe integer exact, and refuses one past it", () => {
-    const centred = spilledBeside(`=DECIMATE(A1:A2,${Number.MAX_SAFE_INTEGER},2,"fir")`, [[0], [1]])[0]?.[0];
+    const centred = spilledBeside('=DECIMATE(A1:A2,2^53-1,2,"fir")', [[0], [1]])[0]?.[0];
     assert.ok(typeof centred === "number" && Math.abs(centred - HAMMING_EDGE_TAP) < 1e-12, String(centred));
-    assert.deepEqual(spilledBeside('=DECIMATE(A1:A2,1E20,2,"fir")', [[0], [1]]), [["#NUM!"]]);
+    ["1E20", "2^53"].forEach((q) => assert.deepEqual(spilledBeside(`=DECIMATE(A1:A2,${q},2,"fir")`, [[0], [1]]), [["#NUM!"]], q));
+  });
+  it("keeps FIRWIN's and CHEBY1's bounds: refuses past them, designs just inside", () => {
+    const zeros = [[0], [0], [0], [0]];
+    ["=RESAMPLE.POLY(A1:A4,1,5000)", '=DECIMATE(A1:A4,5000,,"fir")', '=DECIMATE(A1:A4,2,101,"iir",FALSE)'].forEach((formula) =>
+      assert.deepEqual(spilledBeside(formula, zeros), [["#NUM!"]], formula),
+    );
+    assert.deepEqual(spilledBeside("=RESAMPLE.POLY(A1:A4,1,4999)", zeros), [[0]]);
+    assert.deepEqual(spilledBeside('=DECIMATE(A1:A4,2,100,"iir",FALSE)', zeros), [[0], [0]]);
   });
   it("refuses an FIR q of 1, whose cutoff is the Nyquist frequency, as firwin does", () => {
     assert.deepEqual(answer('=DECIMATE(A1:A40,1,,"fir")'), [["#NUM!"]]);
