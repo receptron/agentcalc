@@ -250,6 +250,11 @@ describe("INTEG.TEXT's rule for TAN, COT, SEC, CSC and TANH of a linear u", () =
     assert.equal(integralOf("SEC(x/3)"), "3*LN(ABS(TAN(x/3/2 + PI()/4)))");
     assert.equal(integralOf("TANH(2*x)"), "1/2*(ABS(2*x) + LN((1 + EXP(-ABS(2*x))^2)/2))");
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*SEC(x)))"), "y*LN(ABS(TAN(x/2 + PI()/4)))");
+    assert.equal(integralOf("TAN(x)^2"), "TAN(x) - x");
+    assert.equal(integralOf("SEC(2*x + 1)^2"), "1/2*TAN(2*x + 1)");
+    assert.equal(integralOf("CSC(x/3)^2"), "-3*COT(x/3)");
+    assert.equal(integralOf("POWER(COT(-x), 2)"), "COT(-x) - x");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*COT(x)^2))"), "y*(-COT(x) - x)");
   });
 
   it("keeps its digits near a pole of SEC and CSC, and stays finite where COSH would overflow", () => {
@@ -270,8 +275,8 @@ describe("INTEG.TEXT's rule for TAN, COT, SEC, CSC and TANH of a linear u", () =
     assert.equal(valueAt(String(integralOf("CSC(x)")), BELOW_HALVABLE), "#NUM!");
   });
 
-  it("answers #N/A for a polynomial factor, a power or a slope that is not exact, and #VALUE! for a call DERIV.TEXT does not read", () => {
-    ["x*TAN(x)", "TAN(x)^2", "SEC(x)^2", "TAN(x^2)", "TAN(0*x + 1)", "TAN(y*x)", "TANH(x)*COS(x)"].forEach((body) =>
+  it("answers #N/A for a polynomial factor, a power other than a square, or a slope that is not exact, and #VALUE! for a call DERIV.TEXT does not read", () => {
+    ["x*TAN(x)", "TAN(x)^3", "SEC(x)^-2", "TANH(x)^2", "x*SEC(x)^2", "TAN(x^2)", "TAN(0*x + 1)", "TAN(y*x)", "TANH(x)*COS(x)"].forEach((body) =>
       assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body),
     );
     ["COTH(x)", "SECH(x)", "CSCH(x)"].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#VALUE!", body));
@@ -553,7 +558,7 @@ function finiteAcross(body: string, a: number, b: number): boolean {
 describe(`generated TAN, COT, SEC and CSC bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
   it("TAN, COT, SEC and CSC of a linear u: always integrated, with F' = f and F(b) − F(a) = INTEGRATE on a branch", () => {
     forTrials(baseSeed + 5, 60, (random) => {
-      const body = generatedBody(random, [tangentCall]);
+      const body = generatedBody(random, [tangentCall, (inner) => `${tangentCall(inner)}^2`]);
       const text = integralOf(body);
       assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
       const [a, b] = [point(random), point(random)];
@@ -564,7 +569,7 @@ describe(`generated TAN, COT, SEC and CSC bodies (seed ${baseSeed}; rerun with I
 
   it("TAN, COT, SEC and CSC on any branch: the text has a value wherever the body does, and F' = f there", () => {
     forTrials(baseSeed + 6, 60, (random) => {
-      const body = `${pick(random, ["TAN", "COT", "SEC", "CSC"])}(${linear(random)})`;
+      const body = `${pick(random, ["TAN", "COT", "SEC", "CSC"])}(${linear(random)})${pick(random, ["", "^2"])}`;
       const text = integralOf(body);
       assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
       const at = Math.round((random() * 2 - 1) * WIDE_RANGE * 100) / 100;
