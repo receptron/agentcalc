@@ -290,6 +290,13 @@ const READING_CASES: readonly (readonly [string, string, SheetRows, CellValue[][
       ["the", 1],
     ],
   ],
+  ...["LET(x, TRUE, x)", 'IF(FALSE, {"unused"}, TRUE)', "{TRUE}"].map((switchOn): [string, string, SheetRows, CellValue[][]] => [
+    `a computed TRUE is the switch: ${switchOn}`,
+    `=NGRAMS("the cat", 1, , ${switchOn})`,
+    [],
+    [["cat", 1]],
+  ]),
+  ["a TRUE beside other words is a word", '=NGRAMS("the cat", 1, , {TRUE,"cat"})', [], [["the", 1]]],
   ["a computed blank is no stop word", '=NGRAMS("b", 1, , EXPAND("x", 2, 1, ), "(a)|b")', [], [["", 1]]],
   // A blank cell and an empty text read alike, so an empty text is no stop word either (scikit-learn takes [""] as one).
   [

@@ -4,11 +4,12 @@
  */
 
 import { functionRegistry, toString, type FunctionContext, type FunctionHandler } from "../registry";
+import { isSoleReference } from "../spillCandidate";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import { firstErrorCell } from "./completeRows";
 import { ENGLISH_STOP_WORDS } from "./english-stop-words";
 import { compiledPattern } from "./regex-math";
-import { cellGridKeepingBlanks, isLeftOut, isOneValueArgument, numberArg, optionalNumberArg, type Read } from "./table-args";
+import { cellGridKeepingBlanks, isLeftOut, numberArg, optionalNumberArg, type Read } from "./table-args";
 import { textArg } from "./text-characters";
 import {
   countMatrix,
@@ -34,20 +35,18 @@ function textsArg(args: string[], context: FunctionContext): Read<string[]> {
 }
 
 /** The stop words: none when left out or FALSE, scikit-learn's English list for TRUE, or the words a value,
- *  range or array gives (blanks left out); a logical in a range or array is a word, not the switch. */
+ *  range or array gives (blanks left out). A lone logical is the switch unless a cell reference gives it,
+ *  where it is a word. */
 function stopWordsArg(args: string[], context: FunctionContext): Read<ReadonlySet<string>> {
   if (isLeftOut(args, STOP_WORDS_AT)) return NO_STOP_WORDS;
   const cells = cellGridKeepingBlanks(args, context, STOP_WORDS_AT);
   const failed = firstErrorCell(cells);
   if (failed) return failed;
-  const [only] = cells.flat();
-  if (isOneValueArgument((args[STOP_WORDS_AT] ?? "").trim()) && typeof only === "boolean") return only ? ENGLISH_STOP_WORDS : NO_STOP_WORDS;
-  return new Set(
-    cells
-      .flat()
-      .map(toString)
-      .filter((word) => word !== ""),
-  );
+  const words = cells.flat();
+  const [only] = words;
+  const isSwitch = words.length === 1 && typeof only === "boolean" && !isSoleReference((args[STOP_WORDS_AT] ?? "").trim());
+  if (isSwitch) return only ? ENGLISH_STOP_WORDS : NO_STOP_WORDS;
+  return new Set(words.map(toString).filter((word) => word !== ""));
 }
 
 /** The token pattern: scikit-learn's default when left out, else a REGEX pattern with at most one group. */

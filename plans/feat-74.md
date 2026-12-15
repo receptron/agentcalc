@@ -22,7 +22,7 @@ TFIDF takes stop_words and token_pattern too, so the two read a corpus the same 
   token, as `re.findall` returns it; more than one group is `#VALUE!` (scikit-learn raises). REGEX matches as
   JavaScript does, for example: `\w`, `\d` and `\b` are ASCII, the next match starts one character on after an empty one, and a repeated group keeps the last
   repeat's capture. The fixtures use only patterns where Python and JavaScript agree; tests pin the named ones.
-- **stop_words**: TRUE (as one value, not a range) is scikit-learn's English list (copied verbatim, checked against the fixture); FALSE
+- **stop_words**: a lone TRUE (typed or computed, not read from a cell reference) is scikit-learn's English list (copied verbatim, checked against the fixture); FALSE
   or left out is none; a range or array is a custom list compared with the lowercased tokens as written.
 - **Order**: the vocabulary is sorted by code point (Python's string order), not UTF-16 unit.
 - **NGRAMS** spills term | count, the most frequent first, a tie by term; top keeps the first top rows.
