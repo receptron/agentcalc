@@ -1,6 +1,6 @@
-// A series function reading its series through `cellLineArg` reads a calculation failing with #N/A as a written NA():
-// the function's own rule for a missing point, or for a later argument, then decides. Rerun the generated part with
-// SERIES_NA_SEED=<seed>.
+// A series function reading #N/A in its series as a missing point reads a calculation failing with #N/A as a written
+// NA(), and answers by its own rules from there; CUT, QCUT and GARCH, which answer an #N/A in the series, let the
+// failure through as before. Rerun the generated part with SERIES_NA_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -21,7 +21,7 @@ const firstAnswer = (formula: string): CellValue => {
 /** The function called with `series` first and then `rest`, which may be empty. */
 const call = (fn: string, series: string, rest: string): string => `=${fn}(${[series, rest].filter((part) => part !== "").join(",")})`;
 
-// The issue's table: a written NA() and a calculated #N/A, with an argument after the series the function rejects.
+// The issue's table: each answers a calculated #N/A as it answers a written NA().
 const ISSUE_CASES: readonly [fn: string, rest: string, expected: CellValue][] = [
   ["ARIMA", "{1,0,0}", "#NUM!"],
   ["ARIMA.FILTER", "{1,0,0},{5,0.6,1.2}", "#NUM!"],
@@ -41,13 +41,16 @@ describe("a calculated #N/A as a series reads as a written NA()", () => {
       assert.equal(firstAnswer(call(fn, "NA()+1", rest)), expected);
     });
   });
+  it("CUT, QCUT and GARCH, which answer an #N/A in their series, still fail with a calculated one", () => {
+    ["CUT(NA()+1,2)", "QCUT(NA()+1,2)", "GARCH(NA()+1)"].forEach((call) => assert.equal(firstAnswer(`=DUPLICATED(${call})`), "#N/A", call));
+  });
   it("a calculation failing with another error still answers that error", () => {
     assert.equal(firstAnswer(call("ETS", "1/0", '"ANN"')), "#DIV/0!");
     assert.equal(firstAnswer(call("SHIFT", "1/0", '"x"')), "#DIV/0!");
   });
 });
 
-const LATER_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
+const MISSING_POINT_READERS: Readonly<Record<string, readonly string[]>> = {
   ARIMA: ["{1,0,0}", "{0,0,0}", '"x"'],
   "ARIMA.FILTER": ["{1,0,0},{5,0.6,1.2}", '{1,0,0},"x"'],
   "STATESPACE.LEVEL": ["", "2", '"x"'],
@@ -57,19 +60,18 @@ const LATER_ARGUMENTS: Readonly<Record<string, readonly string[]>> = {
   EWM: ["0", "0.5", "2", '"x"'],
   RANKS: ["", '"bad"', '"min"'],
   SHIFT: ["1", '"x"', "-2"],
-  CUT: ["2", '"x"', "{0,3,10}"],
-  QCUT: ["2", '"x"'],
-  GARCH: ["", '"x"'],
+  FILLNA: ["0", '"ffill"', '"bfill"'],
+  INTERPOLATE: [""],
 };
 const NA_FAILURES = ["NA()+1", "NA()*2", "-NA()", 'NA()&""', "ABS(NA())"];
 const TRIALS = 150;
 const baseSeed = Number(process.env["SERIES_NA_SEED"] ?? Date.now() % 1_000_000);
 
-describe(`every cellLineArg function reads a calculated #N/A as NA() (SERIES_NA_SEED=${baseSeed})`, () => {
+describe(`every function reading #N/A as a missing point reads a calculated #N/A as NA() (SERIES_NA_SEED=${baseSeed})`, () => {
   it("answers alike for the two, whatever the later arguments", () => {
     forTrials(baseSeed, TRIALS, (random) => {
-      const fn = pick(random, Object.keys(LATER_ARGUMENTS));
-      const rest = pick(random, LATER_ARGUMENTS[fn] ?? [""]);
+      const fn = pick(random, Object.keys(MISSING_POINT_READERS));
+      const rest = pick(random, MISSING_POINT_READERS[fn] ?? [""]);
       const failing = call(fn, pick(random, NA_FAILURES), rest);
       assert.deepEqual(firstAnswer(failing), firstAnswer(call(fn, "NA()", rest)), `${failing} (SERIES_NA_SEED=${baseSeed})`);
     });
