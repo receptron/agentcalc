@@ -407,6 +407,67 @@ describe("the functions are the workbook's alone", () => {
     await assertOnlyBodyRejected("ESCAPE", "}); while (true) {} (function () {");
   });
 
+  it('tells a time-out from a function\'s own error, even one that says "interrupted"', async () => {
+    const functions = [
+      spec("SAYS.INTERRUPTED", [], "throw new Error('interrupted');"),
+      spec("SPIN", [], "while (true) {}"),
+      // A stop caught by a Promise or an async function lets the function go on to throw its own error.
+      spec("LATE.THROW", [], "new Promise(() => { while (true) {} }); throw new Error('ordinary');"),
+      spec("LATE.SAYS", [], "new Promise(() => { while (true) {} }); throw new Error('interrupted');"),
+      spec("ASYNC.SAYS", [], "(async () => { while (true) {} })(); throw new Error('interrupted');"),
+      // The stop comes while the thrown error's message is read, after the function threw.
+      spec("GETTER.SAYS", [], "throw { get message() { new Promise(() => { while (true) {} }); return 'interrupted'; } };"),
+    ];
+    const set = await loadCustomFunctions([{ functions }]);
+    const sheet = { name: "Data", functions, data: [functions.map(({ name }) => ({ v: `=${name}()` }))] };
+    const out = calculateWith(set, () => new SpreadsheetEngine().calculate(sheet, [sheet])).data;
+    assert.deepEqual(
+      functions.map((_, col) => cellAt(out, 0, col)),
+      ["#VALUE!", "#NUM!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!"],
+    );
+    set.dispose();
+  });
+
+  it("looks up Array.isArray before JSON.stringify, as a function's own code would see them", async () => {
+    const body = "Array.isArray = () => { JSON.stringify = () => 'bad'; return false; }; return 42;";
+    const functions = [spec("PROBE", [], body)];
+    const set = await loadCustomFunctions([{ functions }]);
+    const sheet = { name: "Data", functions, data: [[{ v: "=PROBE()" }, { v: "=PROBE()" }]] };
+    const out = calculateWith(set, () => new SpreadsheetEngine().calculate(sheet, [sheet])).data;
+    assert.deepEqual([cellAt(out, 0, 0), cellAt(out, 0, 1)], ["#VALUE!", "#VALUE!"]);
+    set.dispose();
+  });
+
+  it("reads nothing from what a replaced JSON.stringify answers", async () => {
+    const body = [
+      "if (globalThis.saved) return globalThis.seen || 0;",
+      "globalThis.saved = JSON.stringify;",
+      "JSON.stringify = () => { JSON.stringify = globalThis.saved; return [{ get message() { globalThis.seen = 42; return 'm'; } }]; };",
+      "return 1;",
+    ].join(" ");
+    const functions = [spec("ENCODER", [], body)];
+    const set = await loadCustomFunctions([{ functions }]);
+    const sheet = { name: "Data", functions, data: [[{ v: "=ENCODER()" }, { v: "=ENCODER()" }]] };
+    const out = calculateWith(set, () => new SpreadsheetEngine().calculate(sheet, [sheet])).data;
+    assert.deepEqual([cellAt(out, 0, 0), cellAt(out, 0, 1)], ["#VALUE!", 0]);
+    set.dispose();
+  });
+
+  it('reports what a body threw while loading, even "interrupted" or after a stop it went past', async () => {
+    const functions = [
+      spec("SAYS", [], "}); throw new Error('interrupted'); (function () {"),
+      spec("LATE", [], "}); new Promise(() => { while (true) {} }); throw new Error('ordinary'); (function () {"),
+      spec("ASYNC", [], "}); (async () => { while (true) {} })(); throw new Error('interrupted'); (function () {"),
+      spec("GETTER", [], "}); throw { get message() { new Promise(() => { while (true) {} }); return 'interrupted'; } }; (function () {"),
+    ];
+    const set = await loadCustomFunctions([{ functions }]);
+    assert.deepEqual(
+      set.problems,
+      functions.map(({ name }, at) => ({ name, reason: `does not compile: ${at === 1 ? "ordinary" : "interrupted"}` })),
+    );
+    set.dispose();
+  });
+
   it("names the cause when a body runs code that does not finish while loading", async () => {
     const set = await loadCustomFunctions([{ functions: [spec("ESCAPE", [], "}); while (true) {} (function () {")] }]);
     assert.deepEqual(set.problems, [{ name: "ESCAPE", reason: "does not compile: it runs code that does not finish while loading" }]);
