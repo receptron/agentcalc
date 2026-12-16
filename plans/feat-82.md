@@ -34,11 +34,12 @@ on the scale, the shape a constant.
   the first. The log times' line is refined once by fitting its
   own residuals, so an exact line leaves residuals at rounding.
 - `survreg-scaling.ts`: the fit runs on covariates centred and scaled over the events where they vary in them, else over all subjects (moments formed in ratios, so they neither
-  overflow nor underflow; a constant column keeps spread 1) and on log times taken relative to one duration (log1p,
+  overflow nor underflow; a constant column keeps spread 1) and on log times taken relative to the first event's duration (log1p,
   so durations far from 1 keep their differences), less their least-squares line (with its constant) on the covariates — the events' line where they identify it, else
   all subjects' — scaled by the
   spread of what is left: the log time is then uncorrelated with the covariates, so a strong effect does not tie
-  the scale to the slopes in the information. The scale is the events' residual spread where they vary (early
+  the scale to the slopes in the information. The scale is the events' residual spread where they vary, else that of the events with the subjects censored at
+  or above the lowest event, else everyone's (early
   censoring barely moves the fit), and residuals within 64 units in the last place of the log times they are measured over (durations on an exact line) are `#NUM!`. A
   covariate whose distance from its centre overflows is standardised by dividing each first.
   Durations within a factor 2 of the first use log1p, others a difference of logs. Offsets and units do not decide

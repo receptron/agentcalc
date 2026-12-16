@@ -470,6 +470,16 @@ describe("censored subjects far from the events", () => {
     const four = spilledBeside(`=SURVREG({1;${STEP};1;${STEP}}, {1;1;1;1}, {-1;-1;1;1}, "lognormal")`, ALONE);
     const beside = spilledBeside(`=SURVREG({1;${STEP};1;${STEP};1e-30}, {1;1;1;1;0}, {-1;-1;1;1;0}, "lognormal")`, ALONE);
     [1, 2, 3].forEach((row) => near(numberAt(beside, row, 1), numberAt(four, row, 1), SAME_MAXIMUM, `row ${row}`));
+    const first = spilledBeside(`=SURVREG({1e-30;1;${STEP};1;${STEP}}, {0;1;1;1;1}, {0;-1;-1;1;1}, "lognormal")`, ALONE);
+    [1, 2, 3].forEach((row) => near(numberAt(first, row, 1), numberAt(four, row, 1), SAME_MAXIMUM, `censored first, row ${row}`));
+  });
+
+  it("scales tied events by the subjects censored just above them, not by early censoring", () => {
+    DISTRIBUTIONS.forEach((distribution) => {
+      const without = spilledBeside(`=SURVREG({1;1;1;1;1.000001}, {1;1;1;1;0}, {-1;-1;1;1;0}, "${distribution}")`, ALONE);
+      const beside = spilledBeside(`=SURVREG({1;1;1;1;1.000001;0.1}, {1;1;1;1;0;0}, {-1;-1;1;1;0;0}, "${distribution}")`, ALONE);
+      [1, 2, 3, 4].forEach((row) => near(numberAt(beside, row, 1), numberAt(without, row, 1), SAME_MAXIMUM, `${distribution} row ${row}`));
+    });
   });
 
   it("predicts beside covariates at the largest number as beside their units", () => {

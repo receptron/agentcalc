@@ -75,15 +75,17 @@ export function standardOf(values: readonly number[]): Standard {
 // duration.
 const RESIDUAL_ROUNDING = 64;
 
-/** The standard of the residual log times: the events' where they vary (early censoring, which barely moves the
- *  fit, would otherwise set the scale), else all subjects'; #NUM! where the residuals are rounding, as the
+/** The standard of the residual log times over the first rows that vary beyond rounding: the events', then the
+ *  events' with the subjects censored at or above the lowest event (early censoring, which barely moves the fit,
+ *  would otherwise set the scale), then all subjects'; #NUM! where even all residuals are rounding, as the
  *  likelihood then grows without bound as σ → 0. Each floor is the rounding of the log times it is measured over. */
 export function residualStandardOf(residuals: readonly number[], events: readonly boolean[], logs: readonly number[]): Standard | SpreadsheetError {
   const floorOver = (kept: readonly boolean[]): number => RESIDUAL_ROUNDING * Number.EPSILON * largestOf(logs.filter((_, i) => kept[i]));
-  const all = momentsOf(residuals);
-  if (!(all.spread > floorOver(logs.map(() => true)))) return NUM_ERROR;
-  const observed = momentsOf(residuals.filter((_, i) => events[i]));
-  return observed.spread > floorOver(events) ? observed : all;
+  const everyone = logs.map(() => true);
+  const lowestEvent = residuals.reduce((low, value, i) => (events[i] ? Math.min(low, value) : low), Number.POSITIVE_INFINITY);
+  const informative = residuals.map((value, i) => (events[i] ?? false) || value >= lowestEvent);
+  const varying = [events, informative, everyone].find((kept) => momentsOf(residuals.filter((_, i) => kept[i])).spread > floorOver(kept));
+  return varying ? momentsOf(residuals.filter((_, i) => varying[i])) : NUM_ERROR;
 }
 
 /** (x − m)/s; where x − m overflows, each divided first, which keeps what the exact difference cannot. */
@@ -107,9 +109,10 @@ function logRatio(duration: number, first: number): number {
   return Number.isFinite(ratio) && ratio >= SMALLEST_NORMAL ? Math.log(ratio) : Math.log(duration) - Math.log(first);
 }
 
-/** Each duration's log relative to the first, and that first's log. */
-export function relativeLogs(durations: readonly number[]): { logs: number[]; reference: number } {
-  const first = durations[0] ?? 1;
+/** Each duration's log relative to the reference duration (an event's, so that the events' logs are near 0 and their
+ *  rounding small), and the reference's log. */
+export function relativeLogs(durations: readonly number[], referenceIndex: number): { logs: number[]; reference: number } {
+  const first = durations[referenceIndex] ?? 1;
   return { logs: durations.map((duration) => logRatio(duration, first)), reference: Math.log(first) };
 }
 

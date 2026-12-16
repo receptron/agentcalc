@@ -114,7 +114,10 @@ function scaledSubjects(subjects: readonly AftSubject[], basis: readonly boolean
     ),
   );
   const columns = covariates.map((standard, j) => subjects.map((subject) => standardised(subject.x[j] ?? 0, standard)));
-  const { logs, reference } = relativeLogs(subjects.map((subject) => subject.duration));
+  const { logs, reference } = relativeLogs(
+    subjects.map((subject) => subject.duration),
+    Math.max(0, events.indexOf(true)),
+  );
   const line = lineOf(columns, logs, basis);
   if (isSpreadsheetErrorValue(line)) return NUM_ERROR;
   const residuals = residualsOf(columns, logs, line);
