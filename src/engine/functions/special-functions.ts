@@ -6,6 +6,7 @@
  * against values computed at 50 digits.
  */
 
+import { SMALLEST_NORMAL } from "../decimalText";
 import { betaFractionNearOne, takesFractionFromComplement } from "./beta-fraction-near-one-math";
 import { ROUND_UP_ROOM, lowerAnswerLift, lowerTailFromFront } from "./beta-lower-front-math";
 import { exactLambda } from "./exactLambda";
@@ -204,12 +205,43 @@ function lowerGammaSeries(a: number, x: number): number {
     state.term *= x / (a + n);
     state.sum += state.term;
   }
-  return state.sum * Math.exp(-x + a * Math.log(x) - logGamma(a));
+  return timesExp(state.sum, -x + a * Math.log(x) - logGamma(a));
+}
+
+// ln 2 split as fdlibm splits it: the high part has its low bits clear, so a multiple of it adds to an exponent exactly.
+const LN2_HIGH = 6.9314718036912381649e-1;
+const LN2_LOW = 1.90821492927058770002e-10;
+// A shift by 2^this lifts every subnormal front, and a product far below them, into the normal range.
+const SUBNORMAL_SHIFT_BITS = 128;
+// The lifted product's own rounding error, in units in the last place of the product: the exponential, the
+// two multiplications and the low part of ln 2.
+const LIFT_ERROR_ULPS = 2;
+
+/** factor · e^logFront, rounded into the subnormals once where that is estimated to be the more accurate way.
+ *  The plain product rounds twice where e^logFront is itself subnormal (half a unit, times the factor, and then
+ *  half a unit again): a tail of half a unit could round up to the smallest subnormal. The product formed
+ *  2^SUBNORMAL_SHIFT_BITS higher, in the normal range, and scaled down rounds once into the subnormals but
+ *  carries a few ulps of its own, which near the normal boundary are more than the plain product's error.
+ *  So the lift is taken only where the product is below the smallest normal (rounded zero included) and the
+ *  lift's estimated error is the smaller (an estimate: near a halfway point either way can be a unit off); a factor of 1
+ *  leaves one rounding already. */
+function timesExp(factor: number, logFront: number): number {
+  const front = Math.exp(logFront);
+  const product = factor * front;
+  if (Math.abs(product) >= SMALLEST_NORMAL || front >= SMALLEST_NORMAL || factor === 1 || !liftIsCloser(factor, product)) return product;
+  const lifted = factor * Math.exp(logFront + SUBNORMAL_SHIFT_BITS * LN2_HIGH) * Math.exp(SUBNORMAL_SHIFT_BITS * LN2_LOW);
+  return lifted * 2 ** -SUBNORMAL_SHIFT_BITS;
+}
+
+/** Whether the lift's estimated rounding error is below the plain product's first rounding (half a unit times the factor),
+ *  both in units of the smallest subnormal; the lift's side is taken in units so that it does not underflow. */
+function liftIsCloser(factor: number, product: number): boolean {
+  return LIFT_ERROR_ULPS * (Math.abs(product) / Number.MIN_VALUE) * Number.EPSILON < HALF * Math.abs(factor);
 }
 
 /** Q(a, x) by Lentz's continued fraction, accurate for x >= a + 1. */
 function upperGammaFraction(a: number, x: number): number {
-  return Math.exp(-x + a * Math.log(x) - logGamma(a)) * upperGammaFractionSum(a, x);
+  return timesExp(upperGammaFractionSum(a, x), -x + a * Math.log(x) - logGamma(a));
 }
 
 /** Q(a, x) · eˣ / (xᵃ / Γ(a)): the continued fraction alone, which does not underflow for a large x. */
