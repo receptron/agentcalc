@@ -154,10 +154,10 @@ describe("INTEG.TEXT's exponential-times-sine rule", () => {
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*EXP(-x)*SIN(x)))"), "y*(EXP(-x)*(-(1/2*SIN(x)) - 1/2*COS(x)))");
     // a² + c² is a coefficient worked on the way, so it keeps below 10^15 too.
     assert.equal(integralOf("EXP(100000000*x)*SIN(100000000*x)"), "#N/A");
-    // The rule takes exactly the two factors: a polynomial, a third call or another kind of growth is a later family.
+    // The rule takes one EXP and one SIN or COS, and an exact polynomial besides: a third call or another growth is not.
     [
-      "x*EXP(x)*SIN(x)",
       "EXP(x)*SIN(x)*COS(x)",
+      "LN(x)*EXP(x)*SIN(x)",
       "EXP(x)*EXP(x)*SIN(x)",
       "2^x*SIN(x)",
       "SINH(x)*SIN(x)",
@@ -183,7 +183,7 @@ describe("INTEG.TEXT's rule for powers and products of SIN and COS", () => {
     assert.equal(integralOf("x*SIN(x)"), "-(x*COS(x)) + SIN(x)");
   });
 
-  it("answers #N/A for a polynomial factor, another function, a power that is not a whole number from 1, or a total power past the cap", () => {
+  it("answers #N/A for another function, a power that is not a whole number from 1, or a total power past the cap", () => {
     assert.ok(String(integralOf("SIN(x)^12")).startsWith("231/1024*x - 99/512*SIN(2*x)"));
     // A thousand terms are summed in halves, so the text stays within the depth budget.
     const doubling = Array.from({ length: 11 }, (_, k) => `COS(${2 ** k}*x)`).join("*");
@@ -192,7 +192,7 @@ describe("INTEG.TEXT's rule for powers and products of SIN and COS", () => {
     assert.equal(integralOf("COS(x - 70000000)*COS(x + 70000000)"), "#N/A");
     assert.equal(integralOf("COS(x - 60000000)*COS(x + 60000000)"), "1/2*COS(120000000)*x + 1/4*SIN(2*x)");
     [
-      "x*SIN(x)^2",
+      "LN(x)*SIN(x)^2",
       "SIN(x)^-1",
       "SIN(x)^0.5",
       "SIN(x)^x",
@@ -207,19 +207,95 @@ describe("INTEG.TEXT's rule for powers and products of SIN and COS", () => {
   });
 });
 
+describe("INTEG.TEXT's rule for a polynomial times EXP·SIN, EXP·COS or a product of SIN and COS", () => {
+  it("integrates by parts through the exact expansion, the polynomial in any position", () => {
+    assert.equal(integralOf("x*EXP(x)*SIN(x)"), "EXP(x)*(1/2*x*SIN(x) + (-(1/2*x) + 1/2)*COS(x))");
+    assert.equal(integralOf("x*SIN(x)^2"), "1/4*x^2 + (-(1/4*x*SIN(2*x)) - 1/8*COS(2*x))");
+    assert.equal(integralOf("(x^2 - 1)*SIN(x)*COS(x)"), "(-(1/4*x^2) + 1/4)*COS(2*x) + 1/4*x*SIN(2*x) + 1/8*COS(2*x)");
+    // A constant angle leaves its SIN or COS beside ∫p.
+    assert.equal(integralOf("x*COS(x)*COS(x + 1)"), "COS(1)*(1/4*x^2) + (1/4*x*SIN(2*x + 1) + 1/8*COS(2*x + 1))");
+    // Without a polynomial, the texts of the earlier rules are kept.
+    assert.equal(integralOf("EXP(x)*SIN(x)"), "EXP(x)*(1/2*SIN(x) - 1/2*COS(x))");
+    assert.equal(integralOf("x*SIN(x)"), "-(x*COS(x)) + SIN(x)");
+  });
+
+  it("answers #N/A for a zero polynomial, a degree past the parts cap, another factor or a constant angle past the limit", () => {
+    [
+      "(x - x)*SIN(x)^2",
+      "(x - x)*EXP(x)*SIN(x)",
+      "x^51*SIN(x)^2",
+      "x^51*EXP(x)*COS(x)",
+      "x*EXP(x)*SIN(x)*COS(x)",
+      "x*COS(x - 70000000)*COS(x + 70000000)",
+    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+});
+
+const POLE_DISTANCE = 1e-6;
+// The first-order term ln(ε/2) is off from the exact value by about ε²/12, far below this.
+const POLE_AGREEMENT = 1e-9;
+const PAST_COSH_RANGE = 1000;
+// About 1.3E-6 past −π/2, written in the 15 digits the engine reads a literal to.
+const NEAR_SEC_POLE = -1.570795;
+// Twice the smallest normal double is the least u whose half the engine keeps; a u below it halves to 0.
+const SMALLEST_HALVABLE = 5e-308;
+const BELOW_HALVABLE = 4e-308;
+const LARGE_DOUBLE = 1e308;
+
+describe("INTEG.TEXT's rule for TAN, COT, SEC, CSC and TANH of a linear u", () => {
+  it("writes the logarithm over the body's own u, divided by the slope", () => {
+    assert.equal(integralOf("TAN(x)"), "-LN(ABS(COS(x)))");
+    assert.equal(integralOf("COT(2*x + 1)"), "1/2*LN(ABS(SIN(2*x + 1)))");
+    assert.equal(integralOf("CSC(-x)"), "-LN(ABS(TAN(-(x/2))))");
+    assert.equal(integralOf("SEC(x/3)"), "3*LN(ABS(TAN(x/3/2 + PI()/4)))");
+    assert.equal(integralOf("TANH(2*x)"), "1/2*(ABS(2*x) + LN((1 + EXP(-ABS(2*x))^2)/2))");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*SEC(x)))"), "y*LN(ABS(TAN(x/2 + PI()/4)))");
+    assert.equal(integralOf("TAN(x)^2"), "TAN(x) - x");
+    assert.equal(integralOf("SEC(2*x + 1)^2"), "1/2*TAN(2*x + 1)");
+    assert.equal(integralOf("CSC(x/3)^2"), "-3*COT(x/3)");
+    assert.equal(integralOf("POWER(COT(-x), 2)"), "COT(-x) - x");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*COT(x)^2))"), "y*(-COT(x) - x)");
+  });
+
+  it("keeps its digits near a pole of SEC and CSC, and stays finite where COSH would overflow", () => {
+    // ln|sec u + tan u| at u = −π/2 + ε is ln(ε/2) to first order; SEC + TAN would subtract two numbers near 1/ε.
+    const near = Number(valueAt(String(integralOf("SEC(x)")), NEAR_SEC_POLE));
+    assert.ok(Math.abs(near - Math.log((NEAR_SEC_POLE + Math.PI / 2) / 2)) < POLE_AGREEMENT, String(near));
+    const nearZero = Number(valueAt(String(integralOf("CSC(x)")), POLE_DISTANCE));
+    assert.ok(Math.abs(nearZero - Math.log(POLE_DISTANCE / 2)) < POLE_AGREEMENT, String(nearZero));
+    // COSH overflows from about 710 on; ln cosh u is |u| − ln 2 there.
+    assert.equal(valueAt(String(integralOf("TANH(x)")), PAST_COSH_RANGE), PAST_COSH_RANGE - Math.LN2);
+    assert.equal(valueAt(String(integralOf("TANH(x)")), -PAST_COSH_RANGE), PAST_COSH_RANGE - Math.LN2);
+    // EXP(−|u|) is squared rather than raised to −2|u|, which would overflow at the largest doubles.
+    assert.equal(valueAt(String(integralOf("TANH(x)")), LARGE_DOUBLE), LARGE_DOUBLE);
+  });
+
+  it("documents CSC's one gap: a u so small that u/2 is rounded to 0 by the engine's arithmetic", () => {
+    assert.equal(valueAt(String(integralOf("CSC(x)")), SMALLEST_HALVABLE), Math.log(SMALLEST_HALVABLE / 2));
+    assert.equal(valueAt(String(integralOf("CSC(x)")), BELOW_HALVABLE), "#NUM!");
+  });
+
+  it("answers #N/A for a polynomial factor, a power other than a square, or a slope that is not exact, and #VALUE! for a call DERIV.TEXT does not read", () => {
+    ["x*TAN(x)", "TAN(x)^3", "SEC(x)^-2", "TANH(x)^2", "x*SEC(x)^2", "TAN(x^2)", "TAN(0*x + 1)", "TAN(y*x)", "TANH(x)*COS(x)"].forEach((body) =>
+      assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body),
+    );
+    ["COTH(x)", "SECH(x)", "CSCH(x)"].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#VALUE!", body));
+  });
+});
+
 describe("the bodies outside INTEG.TEXT's rules", () => {
   it("answer #N/A, including a step or a comparison that would make a straight-line rule wrong", () => {
     [
       "EXP(x^2)",
-      "x*SIN(x)^2",
+      "LN(x)*SIN(x)^2",
       "TAN(x)*COS(x)",
-      "x*EXP(x)*SIN(x)",
+      "x*EXP(x)*SIN(x)*COS(x)",
       "1/(x^3 + 2)",
       "ABS(x)",
       "SIGN(x)",
       "LN(x^2)",
       "EXP(x)*LN(x)",
-      "TAN(x)",
+      "x*TAN(x)",
       "ACOSH(x)",
       "SQRT(x)*x",
       "SQRT(x^2 + 1)",
@@ -331,6 +407,10 @@ const ENTIRE_SHAPES: readonly ((random: Random) => string)[] = [
   (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})*EXP(${linear(random)}/2)`,
   (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})^${pick(random, [2, 3, 4])}`,
   (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})^${pick(random, [1, 2])}*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `${polynomial(random)}*EXP(${linear(random)}/2)*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})^2*${polynomial(random)}`,
+  (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})*${polynomial(random)}*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `TANH(${linear(random)})`,
 ];
 
 // A logarithm or inverse function whose u stays inside its domain for every point in [−4, 4].
@@ -343,6 +423,15 @@ const INVERSE_CALLS: readonly ((random: Random) => string)[] = [
   (random) => `${pick(random, ["ASIN", "ACOS"])}(${pick(random, [0.25, -0.25])}*x)`,
 ];
 const inverseCall = (random: Random): string => pick(random, INVERSE_CALLS)(random);
+
+// TAN, COT, SEC or CSC whose u stays on one branch, between two poles, for every point in [−4, 4].
+const TANGENT_CALLS: readonly ((random: Random) => string)[] = [
+  (random) => `${pick(random, ["TAN", "SEC"])}(${pick(random, [0.25, -0.25])}*x + ${pick(random, [0, 0.25, -0.25])})`,
+  (random) => `${pick(random, ["COT", "CSC"])}(${pick(random, [0.125, -0.125])}*x + ${pick(random, [1, 1.5, 2])})`,
+];
+const tangentCall = (random: Random): string => pick(random, TANGENT_CALLS)(random);
+// Any branch: the text must have a value wherever the body does, poles crossed.
+const WIDE_RANGE = 50;
 
 const INVERSE_SHAPES: readonly ((random: Random) => string)[] = [
   inverseCall,
@@ -465,3 +554,27 @@ function finiteAcross(body: string, a: number, b: number): boolean {
     (value) => typeof value === "number" && Math.abs(value) < LARGEST_SAMPLE,
   );
 }
+
+describe(`generated TAN, COT, SEC and CSC bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
+  it("TAN, COT, SEC and CSC of a linear u: always integrated, with F' = f and F(b) − F(a) = INTEGRATE on a branch", () => {
+    forTrials(baseSeed + 5, 60, (random) => {
+      const body = generatedBody(random, [tangentCall, (inner) => `${tangentCall(inner)}^2`]);
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      const [a, b] = [point(random), point(random)];
+      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
+      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+    });
+  });
+
+  it("TAN, COT, SEC and CSC on any branch: the text has a value wherever the body does, and F' = f there", () => {
+    forTrials(baseSeed + 6, 60, (random) => {
+      const body = `${pick(random, ["TAN", "COT", "SEC", "CSC"])}(${linear(random)})${pick(random, ["", "^2"])}`;
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      const at = Math.round((random() * 2 - 1) * WIDE_RANGE * 100) / 100;
+      assert.ok(typeof valueAt(body, at) !== "number" || typeof valueAt(text, at) === "number", `seed ${baseSeed}: ${body}: ${text} at ${at}`);
+      assert.ok(derivativeMatches(body, text, at), `seed ${baseSeed}: ${body}: F' of ${text} at ${at}`);
+    });
+  });
+});

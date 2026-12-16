@@ -4,7 +4,7 @@
 import type { ValueOnlyRange } from "./valueOnlyRange";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { CellValue, FormulaValue, RowHiding } from "./types";
-import type { CriteriaCells, SparseGrid } from "./sparseCells";
+import type { CriteriaCells, GridCells, SparseGrid } from "./sparseCells";
 import type { TableShape } from "./arrayExpression";
 import type { ReadArea } from "./spillProbe";
 import type { PivotFound } from "./pivotLookup";
@@ -45,6 +45,7 @@ export interface EvaluatorContext {
    *  stays a table (oneCellTables.ts). */
   keepsOneCellTable?: boolean | undefined;
   getRangeGrid?: ((range: string) => CellValue[][]) | undefined;
+  getRangeGridCells?: ((range: string) => GridCells) | undefined;
   /** A range of stored values only, with its index; see FunctionContext. */
   valueOnlyRange?: ((range: string) => ValueOnlyRange | null) | undefined;
   /** Reading order for an ambiguous slash date; see engine/date-locale.ts. */
