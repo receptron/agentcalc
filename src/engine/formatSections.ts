@@ -40,7 +40,7 @@ const SKIP_MARK = "_";
 
 /** The whole code point after the fill mark at `start`, so a wide fill outside the BMP (`*𠀋`) is one
  *  character; "" at the end of the code. */
-const fillCharacter = (code: string, start: number): string => {
+const characterAfter = (code: string, start: number): string => {
   const codePoint = code.codePointAt(start + 1);
   return codePoint === undefined ? "" : String.fromCodePoint(codePoint);
 };
@@ -74,10 +74,10 @@ function tokenAt(code: string, start: number): CodeToken {
   const char = code[start] ?? "";
   // A `*` with no character before its section ends fills with nothing, and leaves the `;` to split.
   if (char === FILL_MARK && code[start + 1] === ";") return { text: "", isLiteral: true, source: char, end: start + 1 };
-  const unit = code[start + 1] ?? "";
-  if (char === "\\") return markedToken(code, start, unit, unit);
-  if (char === FILL_MARK) return markedToken(code, start, fillCharacter(code, start), fillCharacter(code, start));
-  if (char === SKIP_MARK) return markedToken(code, start, unit, " ");
+  // The whole character after the mark, a surrogate pair kept together.
+  const after = characterAfter(code, start);
+  if (char === "\\" || char === FILL_MARK) return markedToken(code, start, after, after);
+  if (char === SKIP_MARK) return markedToken(code, start, after, " ");
   const bracket = char === "[" ? bracketToken(code, start) : null;
   if (bracket) return bracket;
   // A mark character written in the code itself is literal too, or restoreLiterals would replace it.
