@@ -32,6 +32,8 @@ const AGREEMENT: Record<Distribution, Agreement> = {
 };
 // Rounding in a normal tail, the engine's against erfc's.
 const TAIL_ROUNDING = 1e-12;
+// 1e-321 is stored to about three digits, and the log differences of durations 1e-14 apart to about two.
+const SUBNORMAL_ROUNDING = 1e-4;
 // A move in a parameter that must lower the likelihood at a maximum, yet stay above its rounding.
 const NUDGE = 1e-6;
 // A spread of 1e-12 is known to a part in 1e4 of itself once the durations round to doubles.
@@ -506,6 +508,27 @@ describe("censored subjects far from the events", () => {
         assert.ok(logNormalLikelihood(durations, events, xs, moved) < numberAt(table, 4, 1), `parameter ${j} nudged ${sign}`);
       }),
     );
+  });
+});
+
+describe("spreads at the ends of the doubles", () => {
+  it("keeps a slope exact where rescaling would leave its covariate's spread subnormal", () => {
+    const TINY = 1e-321;
+    const rows: [number, number][] = [
+      [1, 0],
+      [1.00000000000001, 0],
+      [1.00000000000003, TINY],
+      [1.00000000000004, TINY],
+      [1.00000000000001, 0],
+      [1.00000000000004, TINY],
+    ];
+    const data: StoredCellValue[][] = rows.map(([duration, x]) => [duration, 1, x]);
+    const table = spilledBeside(`=SURVREG(A1:A6, B1:B6, C1:C6, "lognormal")`, data);
+    const meanLog = (group: number): number => {
+      const logs = rows.filter(([, x]) => x === group).map(([duration]) => Math.log(duration));
+      return logs.reduce((sum, value) => sum + value, 0) / logs.length;
+    };
+    near(numberAt(table, 1, 1), (meanLog(TINY) - meanLog(0)) / TINY, SUBNORMAL_ROUNDING, "slope");
   });
 
   it("refuses durations near the largest number on an exact geometric line", () => {

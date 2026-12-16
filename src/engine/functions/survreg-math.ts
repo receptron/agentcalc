@@ -147,10 +147,13 @@ interface Rescaling {
 const maximumOn = (law: ErrorLaw, scaled: readonly ScaledSubject[], start: number[]): Read<Maximum> =>
   maximise({ at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0 }, start);
 
-/** A factor that keeps spread/factor a representable spread, else 1. */
+// The smallest normal number: a spread below it has lost digits to underflow.
+const SMALLEST_NORMAL = 2 ** -1022;
+
+/** A factor that keeps spread/factor a finite normal spread, else 1. */
 const representable = (factor: number, spread: number): number => {
   const rescaled = spread / factor;
-  return Number.isFinite(factor) && factor > 0 && Number.isFinite(rescaled) && rescaled > 0 ? factor : 1;
+  return Number.isFinite(factor) && factor > 0 && Number.isFinite(rescaled) && rescaled >= SMALLEST_NORMAL ? factor : 1;
 };
 
 /** The rescaling that brings each slope's standard error and c to 1, where the spreads they divide stay representable. */

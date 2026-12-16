@@ -48,6 +48,16 @@ on the scale, the shape a constant.
   medians are evaluated on the fitted scale (a covariate with no effect adds nothing, however far it lies).
 - `survreg.ts`: the handler; durations, events and covariates read through COXPH's `coxSubjects`.
 
+## Numerical scope
+
+Double precision, with:
+
+- normal (not subnormal) inputs;
+- censored subjects within about 1e12 of the events' spread in covariates and log times;
+- fits that settle within the shared 100-step Newton limit (`newton-math.ts`); outside it the answer is `#NUM!`.
+
+Inputs outside this scope may answer `#NUM!`; review findings outside it are declined with a reason.
+
 ## Errors
 
 - Argument errors in the order COXPH answers them: columns of different lengths (#N/A), then the first error cell,
