@@ -140,6 +140,20 @@ describe("cases the contract rounds found", () => {
   it("stops where f's differences vanish at a kink, as scipy does (a documented limit)", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.001*(MAX(p)-0.5*SUM(p))),{0,0,0},,,,{1,1,1},3)").slice(0, 4), [0, 0, 0, 0]);
   });
+
+  it("weighs the rows by their multipliers, as scipy does, so a step that leaves f unchanged is shortened, not taken", () => {
+    const hinge = "1E10*MAX(0,INDEX(p,1)-0.1+INDEX(p,3)-0.01*(INDEX(p,2)-1))^2";
+    assertLandsOn(`=MINIMIZE(LAMBDA(p,0.25*(INDEX(p,2)-2)^2+69*INDEX(p,1)^2+0.6*INDEX(p,1)+${hinge}+0.125*INDEX(p,3)^2),{0,0,0},,,,,,{1,0,0},0.1)`, [0.1, 2, 0], 0.75);
+  });
+
+  it("stops where f's curvature over the difference step turns its slope around, as scipy does (a documented limit)", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,65536*(INDEX(p,1)-INDEX(p,2))^2-0.0005*SUM(p)),{0,0},,,,{1,1},2,{1,-1},0)").slice(0, 3), [0, 0, 0]);
+  });
+
+  it("stops on a short eleventh trial where a steep coordinate uses up the search, as scipy does (a documented limit)", () => {
+    const [x1, x2, value] = spilled("=MINIMIZE(LAMBDA(p,1E11*INDEX(p,1)^2+(INDEX(p,2)-2)^2),{0,0},,,,{0,1},1)");
+    assert.ok(Math.abs(Number(x1)) < 1e-6 && Math.abs(Number(x2)) < 1e-6 && Number(value) > 4, String([x1, x2, value]));
+  });
 });
 
 describe("cases the review once found: the budget and f's domain", () => {

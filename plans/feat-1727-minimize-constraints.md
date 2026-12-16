@@ -51,8 +51,9 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     taken where the penalty falls by a tenth of its first-order change; each next share is the minimum of the
     quadratic through that change, and no less than a tenth of the share; the eleventh trial is taken whatever it
     does, B updated there. A step that is no descent direction resets B. The descent check takes only a trial that
-    lowers the penalty. Each μᵢ follows Powell's rule applied to twice |λᵢ|, so a point just outside a row is still
-    drawn onto it.
+    lowers the penalty. Each μᵢ follows Powell's rule on |λᵢ|, as scipy's `slsqp.c` does (decided on #1727 after
+    contract round 4: the doubled μ let a full step through that scipy's search shrinks, and Kraft's |Δf| test then
+    stopped short of the minimum; Kraft's eleventh trial now moves a point just outside a row onto it).
   - B is the BFGS approximation of the Lagrangian's Hessian, with Powell's damping so it stays positive definite,
     updated on every accepted step. A subproblem that fails with the learned B (damping can leave a curvature QUADPROG
     reads as flat) is solved once more with B the identity before the search gives up.
@@ -105,7 +106,8 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   lands within 1E-4 of it; elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. A wrong point that
   scipy also stops at is a documented limit, listed in docs/functions.md: an f within 1E-6 of its minimum's (Kraft's
   tests are absolute), an f whose rounding cannot place x, a nonsmooth f whose differences vanish at a kink, a step
-  below x's own rounding, and an improvement in f below f's own rounding.
+  below x's own rounding, an improvement in f below f's own rounding, a curvature over the difference step that
+  outweighs f's slope, and a step below 1E-6 on the eleventh trial where one steep coordinate uses up the search.
   `tests/tools/generate_minimize_contract_reference.py` (`uv run ... [--seed N]`, prints its seed) draws strictly
   convex quadratics scaled and ill-conditioned across decades (objective, curvature, rows, a large term along a row's
   normal, starts at the minimum), takes the exact minimum from the KKT system, and records whether scipy reached it

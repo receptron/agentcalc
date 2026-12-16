@@ -22,9 +22,6 @@ const FEASIBILITY_TOLERANCE = 1e-9;
 // The relaxed subproblem leaving δ this close to 1 makes no progress toward the constraints: they cannot be met.
 const RELAXATION_STUCK = 1e-6;
 const ARMIJO = 1e-4;
-// μ kept this far above |λ|: at μ = |λ| the penalty's first-order change along d is only −dᵀBd, which vanishes below
-// rounding near a solution, so a point just outside a constraint could never be moved onto it.
-const PENALTY_MARGIN = 2;
 const HALVINGS = 40;
 const HALF = 0.5;
 // Kraft's search (scipy's slsqp.c): a trial is taken where the penalty falls by this share of its first-order
@@ -161,10 +158,10 @@ const clipped = (x: number[], box: VariableBound[]): number[] =>
 const shiftedBox = (box: VariableBound[], x: number[]): VariableBound[] =>
   box.map((side, at) => ({ lower: side.lower - (x[at] ?? 0), upper: side.upper - (x[at] ?? 0) }));
 
-/** Powell's rule on PENALTY_MARGIN·|λ|: each μ at least that, and kept above the mean of the old μ and that so it does
- *  not fall at once. */
+/** Powell's rule, as scipy's slsqp.c takes it: each μ at least |λ|, and kept above the mean of the old μ and |λ| so it
+ *  does not fall at once. */
 const updatedPenalty = (penalty: number, multiplier: number): number => {
-  const floor = PENALTY_MARGIN * Math.abs(multiplier);
+  const floor = Math.abs(multiplier);
   return Math.max(floor, (penalty + floor) / 2);
 };
 
