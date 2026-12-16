@@ -349,7 +349,7 @@ describe("rescaling where a covariate's spread is subnormal", () => {
   });
 });
 
-describe("the stop, the medians and the sums behind the likelihood", () => {
+describe("the stop through far parameters and tails", () => {
   it("settles where the parameters are far below 1, as lifelines", () => {
     // lifelines 0.30.3 WeibullAFTFitter, beyond the scope and pinned; Newton stopped after one step while the stop was relative to θ.
     const table = spilledBeside(`=SURVREG({1;4;4;16;2}, {1;1;1;1;0}, {-1;-1;1;1;-2E11}, "weibull")`, ALONE);
@@ -357,13 +357,44 @@ describe("the stop, the medians and the sums behind the likelihood", () => {
     near(numberAt(table, 3, 1), 0.107356520355, SAME_MAXIMUM, "log(rho)");
   });
 
-  it("answers a censored subject 1E11 out, beyond the scope, near its closed form but not to its digits", () => {
-    // Outside the scope (about 1e10 of the events' spread): Newton creeps through the subject's tail, where the slope's
-    // standard error moves by a percent for a step of a millionth of a millionth of it. Closed form: φ(z)/Φ(z) = 4z/K².
-    const CLOSED_FORM_MEDIAN = 1553.18898;
-    const OUT_OF_SCOPE = 1e-2;
-    const medians = spilledColumnBeside(`=SURVREG({1;4;1;4;2},{1;1;1;1;0},{-1;-1;1;1;1E11},"lognormal","predict")`, ALONE);
-    nearRelative(medians[4], CLOSED_FORM_MEDIAN, OUT_OF_SCOPE, "fifth median");
+  it("settles through a censored subject's tail, as the closed form φ(z)/Φ(z) = 4z/K² of symmetric events", () => {
+    // The slope's standard error moves by a percent for a step of a millionth of a millionth of it there. The second
+    // case, 1E11 out, is beyond the scope and pinned.
+    // Each value's tolerance is the share its last given digit carries.
+    const cases: [string, number, number, number][] = [
+      ["{0.1;10;0.1;10;1}, {1;1;1;1;0}, {-1;-1;1;1;1.2E9}", 439364583.654, 0.1323251125, 1e-8],
+      ["{1;4;1;4;2}, {1;1;1;1;0}, {-1;-1;1;1;1E11}", 1553.18898, 0.03590337, 1e-7],
+    ];
+    cases.forEach(([args, median, error, digits]) => {
+      const medians = spilledColumnBeside(`=SURVREG(${args}, "lognormal", "predict")`, ALONE);
+      nearRelative(medians[4], median, digits, `${args} median`);
+      nearRelative(spilledBeside(`=SURVREG(${args}, "lognormal")`, ALONE)[1]?.[2], error, digits, `${args} slope error`);
+    });
+  });
+});
+
+describe("medians near the largest number", () => {
+  it("answers a median whose terms near the largest number cancel, in either order", () => {
+    const BLOCK: [number, number][] = [
+      [0.25, -1],
+      [1, -1],
+      [4, 1],
+      [16, 1],
+    ];
+    const WIDTH = 4;
+    const fitted = Array.from({ length: WIDTH }, (_, j) =>
+      BLOCK.map(([duration, x]): StoredCellValue[] => [duration, 1, ...Array.from({ length: WIDTH }, (_value, h) => (h === j ? x : 0))]),
+    ).flat();
+    const signs = [
+      [1, 1, -1, -1],
+      [1, -1, 1, -1],
+      [-1, -1, 1, 1],
+    ];
+    const rows = [...fitted, ...signs.map((sign): StoredCellValue[] => ["", "", ...sign.map((s) => s * 1e308)])];
+    const last = rows.length;
+    spilledColumnBeside(`=SURVREG(A1:A${last}, B1:B${last}, C1:F${last}, "lognormal", "predict")`, rows)
+      .slice(fitted.length)
+      .forEach((median, i) => nearRelative(median, 2, SAME_MAXIMUM, `prediction ${i}`));
   });
 
   it("answers a representable median in either order of the rows, where its log rounds past the largest", () => {
@@ -382,7 +413,9 @@ describe("the stop, the medians and the sums behind the likelihood", () => {
       assert.ok(Math.abs(Number(median) / Number(reversed[i]) - 1) < SAME_MAXIMUM, `row ${i}: ${String(median)} against ${String(reversed[i])}`);
     });
   });
+});
 
+describe("censored subjects at the edge of rounding and many subjects", () => {
   it("settles where a censored subject far out sits on the edge of the likelihood's rounding, as on shrunken covariates", () => {
     const cases: [string, number][] = [
       ["weibull", 5e10],

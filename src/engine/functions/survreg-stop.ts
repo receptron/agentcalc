@@ -22,8 +22,6 @@ import { RESIDUAL_ROUNDING, unitInLastPlace } from "./survreg-scaling";
 
 // A share of each standard error far below what any answer is read to, and above the rounding of a Newton step.
 export const ERROR_SHARE = 1e-9;
-// Quadratic convergence at least halves each step; a step that does not is still on its way.
-const SHRINKAGE = 2;
 
 /** The largest |step_j| / √covariance_jj; Infinity where a variance is not positive. */
 export const sizeInErrors = ({ step, covariance }: SolvedStep): number =>
@@ -36,13 +34,14 @@ export const sizeInErrors = ({ step, covariance }: SolvedStep): number =>
 export const withinRounding = (step: readonly number[], theta: readonly number[]): boolean =>
   step.every((change, j) => Math.abs(change) <= RESIDUAL_ROUNDING * unitInLastPlace(Math.abs(theta[j] ?? 0)));
 
-/** The stop: within ERROR_SHARE of every standard error and at most half the step before, or within rounding. Both
- *  steps are compared in the earlier step's standard errors: in a tail the errors grow as Newton creeps, so each
- *  step measured in its own would seem to shrink while it does not. */
-export const settledShrinking = (step: readonly number[], theta: readonly number[], covariance: Matrix, previous: SolvedStep | null): boolean => {
+/** The stop: within rounding of θ, or within ERROR_SHARE of every standard error once a step no longer shrinks.
+ *  Newton's steps shrink until rounding stops them, so a step no smaller than the one before marks the end; a fit
+ *  creeping through a censored subject's tail still shrinks its steps however small they are against the errors.
+ *  Both steps are compared in the earlier step's standard errors: in a tail the errors grow as Newton creeps. */
+export const settledWhenStalled = (step: readonly number[], theta: readonly number[], covariance: Matrix, previous: SolvedStep | null): boolean => {
   if (withinRounding(step, theta)) return true;
   if (previous === null || sizeInErrors({ step, covariance }) > ERROR_SHARE) return false;
-  return sizeInErrors({ step, covariance: previous.covariance }) * SHRINKAGE <= sizeInErrors(previous);
+  return sizeInErrors({ step, covariance: previous.covariance }) >= sizeInErrors(previous);
 };
 
 /** outer·inner·outerᵀ. */

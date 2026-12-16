@@ -251,11 +251,18 @@ export function logTimeTerms(fit: ScaledFit, x: readonly number[], quantile: num
 
 const LOG_LARGEST = Math.log(Number.MAX_VALUE);
 
+/** The exact sum of terms as large as the largest number: each is divided by a power of two covering their count
+ *  first (exact, bar terms far below any that matter), so no partial sum overflows, and the sum multiplied back. */
+export function scaledExactSum(terms: readonly number[]): number {
+  const factor = 2 ** Math.ceil(Math.log2(terms.length + 1));
+  return exactSum(terms.map((term) => term / factor)) * factor;
+}
+
 /** e to the sum of the terms (summed exactly); where that overflows by no more than the floor's rounding of the
  *  largest term (the terms come from a fit settled to rounding), the largest number, since the answer is then
  *  representable to within the fit's own precision. */
 export function exponentOfSum(terms: readonly number[]): number {
-  const sum = exactSum(terms);
+  const sum = scaledExactSum(terms);
   const value = Math.exp(sum);
   if (Number.isFinite(value)) return value;
   return sum - LOG_LARGEST <= RESIDUAL_ROUNDING * unitInLastPlace(largestOf(terms)) ? Number.MAX_VALUE : value;

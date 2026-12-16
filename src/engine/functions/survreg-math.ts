@@ -13,7 +13,7 @@ import { exactSum } from "./exact-residual-math";
 import { maximise, zeroCurvature, type Curvature, type Maximum } from "./newton-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
 import { heldLevel, nearestHolding } from "./survreg-start";
-import { IDENTIFICATION_TESTS, type IdentificationTest, reportedJacobian, sandwich, settledShrinking } from "./survreg-stop";
+import { IDENTIFICATION_TESTS, type IdentificationTest, reportedJacobian, sandwich, settledWhenStalled } from "./survreg-stop";
 import {
   exponentOfSum,
   logTimeTerms,
@@ -139,7 +139,7 @@ function dataLogLikelihood(scaledValue: number, subjects: readonly AftSubject[],
 
 const maximumOn = (law: ErrorLaw, scaled: readonly ScaledSubject[], start: number[], test: IdentificationTest): Read<Maximum> =>
   maximise(
-    { at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0, settled: settledShrinking, identified: test },
+    { at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0, settled: settledWhenStalled, identified: test },
     start,
   );
 

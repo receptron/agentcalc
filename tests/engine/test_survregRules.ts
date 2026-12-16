@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { heldLevel, nearestHolding } from "../../src/engine/functions/survreg-start.ts";
-import { exponentOfSum, residualStandardOf, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
+import { exponentOfSum, residualStandardOf, scaledExactSum, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
 import {
   ERROR_SHARE,
   IDENTIFICATION_TESTS,
@@ -13,7 +13,7 @@ import {
   identifiedAsRun,
   reportedJacobian,
   sandwich,
-  settledShrinking,
+  settledWhenStalled,
   sizeInErrors,
   withinRounding,
 } from "../../src/engine/functions/survreg-stop.ts";
@@ -176,38 +176,42 @@ describe("sizeInErrors and withinRounding", () => {
   });
 });
 
-describe("settledShrinking", () => {
+describe("settledWhenStalled", () => {
   const one = diagonal([1]);
   const earlier = (size: number) => ({ step: [size], covariance: one });
+  const share = ERROR_SHARE / 2;
 
-  it("stops a step within the share that is at most half the one before", () => {
-    assert.ok(settledShrinking([ERROR_SHARE / 2], [1], one, earlier(1e-3)));
-    assert.ok(settledShrinking([ERROR_SHARE / 2], [1], one, earlier(ERROR_SHARE)));
+  it("stops a step within the share once it no longer shrinks", () => {
+    assert.ok(settledWhenStalled([share], [1], one, earlier(share)));
+    assert.ok(settledWhenStalled([share], [1], one, earlier(share / 2)));
   });
 
-  it("does not stop a step that has not halved, nor the first step, nor one beyond the share", () => {
-    assert.ok(!settledShrinking([ERROR_SHARE / 2], [1], one, earlier(ERROR_SHARE * 0.99)));
-    assert.ok(!settledShrinking([ERROR_SHARE / 2], [1], one, null));
-    assert.ok(!settledShrinking([ERROR_SHARE * 2], [1], one, earlier(1)));
+  it("does not stop a step still shrinking, nor the first step, nor one beyond the share", () => {
+    assert.ok(!settledWhenStalled([share], [1], one, earlier(1e-3)));
+    assert.ok(!settledWhenStalled([share], [1], one, earlier(share * 1.01)));
+    assert.ok(!settledWhenStalled([share], [1], one, null));
+    assert.ok(!settledWhenStalled([ERROR_SHARE * 2], [1], one, earlier(ERROR_SHARE * 2)));
   });
 
   it("measures the share against each standard error, whatever the parameters' scale", () => {
-    assert.ok(!settledShrinking([1e-20], [1e-11], diagonal([1e-30]), { step: [1], covariance: diagonal([1e-30]) }));
-    assert.ok(settledShrinking([1e-25], [1e-11], diagonal([1e-30]), { step: [1e-20], covariance: diagonal([1e-30]) }));
+    const tiny = diagonal([1e-30]);
+    assert.ok(!settledWhenStalled([1e-20], [1e-11], tiny, { step: [1e-20], covariance: tiny }));
+    assert.ok(settledWhenStalled([1e-25], [1e-11], tiny, { step: [1e-25], covariance: tiny }));
+    assert.ok(!settledWhenStalled([1e-25], [1e-11], tiny, { step: [1e-20], covariance: tiny }));
   });
 
   it("compares both steps in the earlier step's standard errors, so growing errors do not pass for shrinking steps", () => {
-    assert.ok(!settledShrinking([ERROR_SHARE / 2], [1], diagonal([100]), earlier(ERROR_SHARE * 0.6)));
-    assert.ok(settledShrinking([ERROR_SHARE / 2], [1], diagonal([100]), earlier(ERROR_SHARE * 1.2)));
+    assert.ok(settledWhenStalled([share], [1], diagonal([100]), earlier(share * 0.6)));
+    assert.ok(!settledWhenStalled([share], [1], diagonal([100]), earlier(share * 1.2)));
   });
 
   it("stops a step within the rounding of θ, even the first", () => {
-    assert.ok(settledShrinking([Number.EPSILON], [1], one, null));
-    assert.ok(settledShrinking([0], [0], diagonal([0]), null));
+    assert.ok(settledWhenStalled([Number.EPSILON], [1], one, null));
+    assert.ok(settledWhenStalled([0], [0], diagonal([0]), null));
   });
 
   it("does not stop where a variance is not positive", () => {
-    [0, -1, Number.NaN].forEach((variance) => assert.ok(!settledShrinking([ERROR_SHARE / 4], [1], diagonal([variance]), earlier(1)), `${variance}`));
+    [0, -1, Number.NaN].forEach((variance) => assert.ok(!settledWhenStalled([ERROR_SHARE / 4], [1], diagonal([variance]), earlier(1)), `${variance}`));
   });
 });
 
@@ -249,6 +253,24 @@ describe("identification", () => {
 
   it("tries θ first, where the answer carries no cancellation, and the reported parameters only after", () => {
     assert.deepEqual(IDENTIFICATION_TESTS, [identifiedAsRun, identifiedAsReported]);
+  });
+});
+
+describe("scaledExactSum", () => {
+  it("sums terms near the largest number that cancel, in any order", () => {
+    const big = 1.3862943611198905e308;
+    const cases: [number[], number][] = [
+      [[big, big, -big, -big], 0],
+      [[big, -big, big, -big], 0],
+      [[-big, -big, big, big, 1], 1],
+    ];
+    cases.forEach(([terms, sum]) => assert.equal(scaledExactSum(terms), sum, `${terms.join(",")}`));
+  });
+
+  it("sums ordinary terms exactly and overflows a sum past the largest number", () => {
+    assert.equal(scaledExactSum([1e16, 1, -1e16]), 1);
+    assert.equal(scaledExactSum([]), 0);
+    assert.equal(scaledExactSum([Number.MAX_VALUE, Number.MAX_VALUE]), Infinity);
   });
 });
 
