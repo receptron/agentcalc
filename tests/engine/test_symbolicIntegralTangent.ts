@@ -127,19 +127,35 @@ const numberOf = ({ numerator, denominator }: { numerator: bigint; denominator: 
 const smallFraction = (random: () => number) =>
   fraction(BigInt(Math.floor((random() * 2 - 1) * COEFFICIENT_RANGE)), BigInt(1 + Math.floor(random() * COEFFICIENT_RANGE)));
 
+const TAKEN_PRODUCTS: readonly string[][] = [
+  ["SEC", "SEC"],
+  ["CSC", "CSC"],
+  ["SEC", "TAN"],
+  ["TAN", "SEC"],
+  ["CSC", "COT"],
+  ["COT", "CSC"],
+];
+
 describe(`secantProduct and linearSecantParts (seed ${SEED}; rerun with TANGENT_SEED=${SEED})`, () => {
   it("takes SEC², CSC², SEC·TAN and CSC·COT in either order, and no other product", () => {
+    TAKEN_PRODUCTS.forEach((names) => {
+      const product = secantProduct(names);
+      assert.ok(product !== null && Object.isFrozen(product), names.join("*"));
+    });
     [
-      ["SEC", "SEC"],
-      ["CSC", "CSC"],
-      ["SEC", "TAN"],
-      ["TAN", "SEC"],
-      ["CSC", "COT"],
-      ["COT", "CSC"],
-    ].forEach((names) => assert.ok(Object.isFrozen(secantProduct(names)), names.join("*")));
-    [[], ["SEC"], ["TAN", "TAN"], ["SEC", "COT"], ["CSC", "TAN"], ["SEC", "SEC", "SEC"], ["sec", "sec"], ["constructor"], ["__proto__"]].forEach((names) =>
-      assert.equal(secantProduct(names), null, names.join("*")),
-    );
+      [],
+      ["SEC"],
+      ["TAN", "TAN"],
+      ["SEC", "COT"],
+      ["CSC", "TAN"],
+      ["SEC", "SEC", "SEC"],
+      ["sec", "sec"],
+      ["constructor"],
+      ["__proto__"],
+      ["SEC*TAN"],
+      ["SEC*TAN", ""],
+      ["SEC", "TAN*"],
+    ].forEach((names) => assert.equal(secantProduct(names), null, names.join("*")));
   });
 
   it("integrates each product: sign·integrated′(u) = g(u)", () => {

@@ -62,8 +62,11 @@ const SECANT_PRODUCTS: ReadonlyMap<string, SecantProduct> = new Map([
   ["COT*CSC", Object.freeze<SecantProduct>({ integrated: "CSC", sign: -1 })],
 ]);
 
-/** The product the factor names make (in any order, a square as its name twice); null for any other product. */
-export const secantProduct = (names: readonly string[]): SecantProduct | null => SECANT_PRODUCTS.get([...names].sort().join("*")) ?? null;
+const PRODUCT_FACTORS = 2;
+
+/** The product two factor names make (in either order, a square as its name twice); null for anything else. */
+export const secantProduct = (names: readonly string[]): SecantProduct | null =>
+  names.length === PRODUCT_FACTORS && names.every((name) => !name.includes("*")) ? (SECANT_PRODUCTS.get([...names].sort().join("*")) ?? null) : null;
 
 export interface LinearSecantParts {
   /** W(x) = sign·p(x)/a, the factor of integrated(u). */
