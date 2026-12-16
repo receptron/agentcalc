@@ -151,7 +151,9 @@ describe("a censored subject far out in two covariates", () => {
       near(numberAt(original, 5, 1), numberAt(rotated, 5, 1), SAME_MAXIMUM, distribution);
     });
   });
+});
 
+describe("censored subjects far out in several directions or copies", () => {
   it("restarts beyond far censored subjects repeated many times, holding each direction once", () => {
     // Enough copies that a solve over every strong subject, not one per covariate, would not finish.
     const COPIES = 2048;
@@ -199,6 +201,15 @@ describe("a censored subject far out in two covariates", () => {
         const fitted = (rows: StoredCellValue[][]) => spilledBeside(`=SURVREG(A1:A${n}, B1:B${n}, C1:E${n}, "${distribution}")`, rows);
         near(numberAt(fitted(rowsOf((x) => x)), 6, 1), numberAt(fitted(rowsOf(orthogonal)), 6, 1), SAME_MAXIMUM, `${distribution} ${lift}`);
       });
+    });
+  });
+  it("restarts beyond parallel censored subjects of different lengths, holding the stricter", () => {
+    const durations = "{1;4;1;4;1;4;1;4;2;2}, {1;1;1;1;1;1;1;1;0;0}";
+    DISTRIBUTIONS.forEach((distribution) => {
+      const fitted = (covariates: string) => spilledBeside(`=SURVREG(${durations}, ${covariates}, "${distribution}")`, ALONE);
+      const original = fitted("{-1,-1;-1,-1;-1,1;-1,1;1,-1;1,-1;1,1;1,1;1e11,1e11;1e9,1e9}");
+      const rotated = fitted("{-1,0;-1,0;0,-1;0,-1;0,1;0,1;1,0;1,0;1e11,0;1e9,0}");
+      near(numberAt(original, 5, 1), numberAt(rotated, 5, 1), SAME_MAXIMUM, distribution);
     });
   });
 });
@@ -283,6 +294,16 @@ describe("which residuals set the scale", () => {
     designs.forEach((covariates) => {
       const table = spilledBeside(`=SURVREG(${durations}, {${covariates}}, "lognormal")`, ALONE);
       near(numberAt(table, 4, 1), logSigma, PAIR_ROUNDING, `log(sigma) ${covariates}`);
+    });
+  });
+
+  it("fits a residual off an exact event line beside a censored subject whose own terms cancel, as on rotated covariates", () => {
+    const durations = "{1;2;2;4;2.00002;2}, {1;1;1;1;0;0}";
+    DISTRIBUTIONS.forEach((distribution) => {
+      const fitted = (covariates: string) => spilledBeside(`=SURVREG(${durations}, ${covariates}, "${distribution}")`, ALONE);
+      const original = fitted("{-1,-1;-1,1;1,-1;1,1;0,0;1e10,-1e10}");
+      const rotated = fitted("{-2,0;0,-2;0,2;2,0;0,0;0,2e10}");
+      near(numberAt(original, 5, 1), numberAt(rotated, 5, 1), SAME_MAXIMUM, distribution);
     });
   });
 });

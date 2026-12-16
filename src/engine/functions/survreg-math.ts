@@ -10,8 +10,9 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { maximise, zeroCurvature, type Curvature, type Maximum } from "./newton-math";
-import { inverse, type Matrix } from "./matrix-math";
+import type { Matrix } from "./matrix-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
+import { leastHolding } from "./survreg-start";
 import {
   logTimeAt,
   coefficientsPerUnit,
@@ -133,7 +134,7 @@ function scaledSubjects(subjects: readonly AftSubject[], basis: readonly boolean
   const line = lineOf(columns, logs, basis);
   if (isSpreadsheetErrorValue(line)) return NUM_ERROR;
   const residuals = residualsOf(columns, logs, line);
-  const residual = residualStandardOf(residuals, events, termMagnitudes(columns, logs, line));
+  const residual = residualStandardOf(residuals, events, { magnitudes: termMagnitudes(columns, logs, line), basis });
   if (isSpreadsheetErrorValue(residual)) return UNBOUNDED;
   const time = { centre: reference + line.level + residual.centre, spread: residual.spread };
   const scaled = subjects.map((subject, i) => ({
@@ -171,56 +172,23 @@ function standardisedAt(subject: ScaledSubject, theta: readonly number[]): numbe
 const slopeCurvature = (law: ErrorLaw, subject: ScaledSubject, theta: readonly number[]): number =>
   Math.abs(law.censored(standardisedAt(subject, theta)).second) * squaredLength(subject.x);
 
-const dot = (left: readonly number[], right: readonly number[]): number => left.reduce((sum, value, j) => sum + value * (right[j] ?? 0), 0);
-
-/** θ with the least b (no intercept) that puts every held subject log |x̃|² below the line at once, where its
- *  curvature (e^u·|x̃|² at worst) is of one event's order: b = Xᵀ(XXᵀ)⁻¹t; #NUM! where their directions are dependent. */
-function heldBelow(held: readonly ScaledSubject[], start: readonly number[]): number[] | SpreadsheetError {
-  const width = start.length - 2;
-  const c = start.at(-1) ?? 0;
-  const gram = inverse(held.map((left) => held.map((right) => dot(left.x, right.x))));
-  if (isSpreadsheetErrorValue(gram)) return gram;
-  const targets = held.map((subject) => c * subject.y + Math.log(squaredLength(subject.x)));
-  const weights = gram.map((row) => dot(row, targets));
-  return start.map((value, j) => (j < width ? held.reduce((sum, subject, i) => sum + (subject.x[j] ?? 0) * (weights[i] ?? 0), 0) : value));
-}
-
-// A direction whose part outside those already kept is below this share of its length adds no constraint of its own.
-const DEPENDENT_SHARE = 1e-8;
-
-/** x̃ in units of its largest entry, so that its squares neither overflow nor underflow. */
-const unitScaled = (x: readonly number[]): number[] => {
-  const largest = x.reduce((top, value) => Math.max(top, Math.abs(value)), 0);
-  return x.map((value) => (largest > 0 ? value / largest : 0));
-};
-
-/** The subjects, in order, whose covariate directions are independent of those kept before them (Gram–Schmidt), so
- *  that a repeated or redundant subject adds no row and the kept are at most one per covariate. */
-function independentOf(subjects: readonly ScaledSubject[]): ScaledSubject[] {
-  const start: { kept: ScaledSubject[]; basis: number[][] } = { kept: [], basis: [] };
-  return subjects.reduce((state, subject) => {
-    const direction = unitScaled(subject.x);
-    const rest = state.basis.reduce((part, unit) => {
-      const share = dot(part, unit);
-      return part.map((value, j) => value - share * (unit[j] ?? 0));
-    }, direction);
-    const restLength = Math.sqrt(squaredLength(rest));
-    if (!(restLength > DEPENDENT_SHARE * Math.sqrt(squaredLength(direction)))) return state;
-    return { kept: [...state.kept, subject], basis: [...state.basis, rest.map((value) => value / restLength)] };
-  }, start).kept;
-}
-
-/** The start with b moved so that the censored subjects whose curvature in the slopes outweighs all the events' (each
- *  at most of order 1) lie far below the line together (at b = 0 the rank-1 curvature of one far out in covariates
- *  swallows the events'); null where none does or their directions are dependent. */
+/** The fallback start (survreg-start.ts): the maximum without the censored subjects whose curvature in the slopes at
+ *  the start outweighs all the events' (each at most of order 1), its slopes replaced by the least that hold each of
+ *  them log |x̃|² below the line; null where none is that strong or no slopes hold them all. */
 function survivedStart(law: ErrorLaw, subjects: readonly ScaledSubject[], start: number[]): number[] | null {
-  const censored = subjects.filter((subject) => !subject.event);
-  const events = subjects.length - censored.length;
-  const weighed = censored.map((subject) => ({ subject, weight: slopeCurvature(law, subject, start) }));
-  const strong = weighed.filter(({ weight }) => weight > events).toSorted((left, right) => right.weight - left.weight);
-  const held = independentOf(strong.map(({ subject }) => subject));
-  const theta = held.length > 0 ? heldBelow(held, start) : NUM_ERROR;
-  return isSpreadsheetErrorValue(theta) ? null : theta;
+  const events = subjects.filter((subject) => subject.event).length;
+  const isStrong = (subject: ScaledSubject): boolean => !subject.event && slopeCurvature(law, subject, start) > events;
+  const without = maximumOn(
+    law,
+    subjects.filter((subject) => !isStrong(subject)),
+    start,
+  );
+  const reference = isSpreadsheetErrorValue(without) ? start : without.theta;
+  const width = reference.length - 2;
+  const [intercept = 0, c = 0] = reference.slice(width);
+  const held = subjects.filter(isStrong).map((subject) => ({ x: subject.x, target: c * subject.y - intercept + Math.log(squaredLength(subject.x)) }));
+  const b = leastHolding(held, width);
+  return b ? [...b, intercept, c] : null;
 }
 
 /** The maximum from the start, else, where that start's information is singular, from the survived start. */
