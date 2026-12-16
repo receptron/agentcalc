@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue, spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
-import { ALONE, near, numberAt, SAME_MAXIMUM } from "./survregAnswers.ts";
+import { ALONE, near, nearRelative, numberAt, SAME_MAXIMUM } from "./survregAnswers.ts";
 import { DISTRIBUTIONS } from "../../src/engine/functions/survreg-laws.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
@@ -351,10 +351,19 @@ describe("rescaling where a covariate's spread is subnormal", () => {
 
 describe("the stop, the medians and the sums behind the likelihood", () => {
   it("settles where the parameters are far below 1, as lifelines", () => {
-    // lifelines 0.30.3 WeibullAFTFitter; Newton stopped after one step here while the stop was relative to θ.
+    // lifelines 0.30.3 WeibullAFTFitter, beyond the scope and pinned; Newton stopped after one step while the stop was relative to θ.
     const table = spilledBeside(`=SURVREG({1;4;4;16;2}, {1;1;1;1;0}, {-1;-1;1;1;-2E11}, "weibull")`, ALONE);
     near(numberAt(table, 4, 1), -11.293267421348, SAME_MAXIMUM, "log-likelihood");
     near(numberAt(table, 3, 1), 0.107356520355, SAME_MAXIMUM, "log(rho)");
+  });
+
+  it("answers a censored subject 1E11 out, beyond the scope, near its closed form but not to its digits", () => {
+    // Outside the scope (about 1e10 of the events' spread): Newton creeps through the subject's tail, where the slope's
+    // standard error moves by a percent for a step of a millionth of a millionth of it. Closed form: φ(z)/Φ(z) = 4z/K².
+    const CLOSED_FORM_MEDIAN = 1553.18898;
+    const OUT_OF_SCOPE = 1e-2;
+    const medians = spilledColumnBeside(`=SURVREG({1;4;1;4;2},{1;1;1;1;0},{-1;-1;1;1;1E11},"lognormal","predict")`, ALONE);
+    nearRelative(medians[4], CLOSED_FORM_MEDIAN, OUT_OF_SCOPE, "fifth median");
   });
 
   it("answers a representable median in either order of the rows, where its log rounds past the largest", () => {

@@ -27,8 +27,9 @@ on the scale, the shape a constant.
   any start. Coefficients and covariance go back to (β, β₀, shape) by the delta method (exact at a stationary
   point). AIC = 2k − 2ℓ. Newton starts with no effects and c small enough that no |u| exceeds 1 (the Weibull's
   curvature e^u would otherwise swamp the rest).
-  Newton stops when a step moves every parameter by at most a small share of that parameter's standard error (`survreg-stop.ts`), so the stop
-  does not depend on the parameters' scale; a fit that does not settle so within Newton's steps is `#NUM!`. The log-likelihood is an exact sum of its terms.
+  Newton stops when a step moves every parameter by at most a small share of that parameter's standard error and is at most half the step
+  before it, measured in the earlier step's standard errors, or when it is within the rounding of θ (`survreg-stop.ts`); the stop does not
+  depend on the parameters' scale, and a fit that does not settle so within Newton's steps is `#NUM!`. The log-likelihood is an exact sum of its terms.
   A maximum is accepted first where it is identified in the parameters Newton runs in; only where no preparation gives that is one identified in the
   reported parameters (which the log times' line only translates) accepted, since it cancels against the line. A median is e to the exact sum of its
   terms, and the largest number where that overflows by the rounding of its largest term only. The fit is prepared on the
@@ -56,7 +57,7 @@ on the scale, the shape a constant.
 Double precision, with:
 
 - normal (not subnormal) inputs;
-- censored subjects within about 1e12 of the events' spread in covariates and log times;
+- censored subjects within about 1e10 of the events' spread in covariates and log times;
 - fits that settle within the shared 100-step Newton limit (`newton-math.ts`), each step measured against its parameter's standard error; outside it the answer is `#NUM!`.
 
 Inputs outside this scope may answer `#NUM!`; review findings outside it are declined with a reason.

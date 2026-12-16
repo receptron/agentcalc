@@ -13,7 +13,9 @@ import {
   identifiedAsRun,
   reportedJacobian,
   sandwich,
-  withinErrors,
+  settledShrinking,
+  sizeInErrors,
+  withinRounding,
 } from "../../src/engine/functions/survreg-stop.ts";
 import { inverse, type Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -161,29 +163,51 @@ describe("residualStandardOf", () => {
 
 const diagonal = (variances: readonly number[]): Matrix => variances.map((variance, j) => variances.map((_, h) => (j === h ? variance : 0)));
 
-describe("withinErrors", () => {
-  it("stops a step within the share of every standard error", () => {
-    assert.ok(withinErrors([ERROR_SHARE / 2, -ERROR_SHARE / 2], [0, 0], diagonal([1, 1])));
-    assert.ok(withinErrors([1e3], [0], diagonal([1e30])));
+describe("sizeInErrors and withinRounding", () => {
+  it("measures a step by its largest share of a standard error", () => {
+    assert.equal(sizeInErrors({ step: [3, -4], covariance: diagonal([9, 4]) }), 2);
+    [0, -1, Number.NaN].forEach((variance) => assert.equal(sizeInErrors({ step: [0], covariance: diagonal([variance]) }), Infinity, `${variance}`));
   });
 
-  it("stops at the share's edge, on either side of it", () => {
-    assert.ok(withinErrors([ERROR_SHARE], [0], diagonal([1])));
-    assert.ok(!withinErrors([ERROR_SHARE * 2], [0], diagonal([1])));
+  it("holds a step within 16 units in the last place of θ, and no more", () => {
+    assert.ok(withinRounding([16 * Number.EPSILON, 0], [1, 0]));
+    assert.ok(!withinRounding([32 * Number.EPSILON], [1]));
+    assert.ok(!withinRounding([Number.MIN_VALUE], [0]));
+  });
+});
+
+describe("settledShrinking", () => {
+  const one = diagonal([1]);
+  const earlier = (size: number) => ({ step: [size], covariance: one });
+
+  it("stops a step within the share that is at most half the one before", () => {
+    assert.ok(settledShrinking([ERROR_SHARE / 2], [1], one, earlier(1e-3)));
+    assert.ok(settledShrinking([ERROR_SHARE / 2], [1], one, earlier(ERROR_SHARE)));
   });
 
-  it("does not stop a step that is tiny but large against a tiny standard error", () => {
-    assert.ok(!withinErrors([1e-20], [1e-20], diagonal([1e-30])));
-    assert.ok(withinErrors([1e-25], [1e-20], diagonal([1e-30])));
+  it("does not stop a step that has not halved, nor the first step, nor one beyond the share", () => {
+    assert.ok(!settledShrinking([ERROR_SHARE / 2], [1], one, earlier(ERROR_SHARE * 0.99)));
+    assert.ok(!settledShrinking([ERROR_SHARE / 2], [1], one, null));
+    assert.ok(!settledShrinking([ERROR_SHARE * 2], [1], one, earlier(1)));
   });
 
-  it("does not stop where one parameter still moves", () => {
-    assert.ok(!withinErrors([0, 1e-6], [0, 0], diagonal([1, 1])));
+  it("measures the share against each standard error, whatever the parameters' scale", () => {
+    assert.ok(!settledShrinking([1e-20], [1e-11], diagonal([1e-30]), { step: [1], covariance: diagonal([1e-30]) }));
+    assert.ok(settledShrinking([1e-25], [1e-11], diagonal([1e-30]), { step: [1e-20], covariance: diagonal([1e-30]) }));
+  });
+
+  it("compares both steps in the earlier step's standard errors, so growing errors do not pass for shrinking steps", () => {
+    assert.ok(!settledShrinking([ERROR_SHARE / 2], [1], diagonal([100]), earlier(ERROR_SHARE * 0.6)));
+    assert.ok(settledShrinking([ERROR_SHARE / 2], [1], diagonal([100]), earlier(ERROR_SHARE * 1.2)));
+  });
+
+  it("stops a step within the rounding of θ, even the first", () => {
+    assert.ok(settledShrinking([Number.EPSILON], [1], one, null));
+    assert.ok(settledShrinking([0], [0], diagonal([0]), null));
   });
 
   it("does not stop where a variance is not positive", () => {
-    [0, -1, Number.NaN].forEach((variance) => assert.ok(!withinErrors([0], [0], diagonal([variance])), `${variance}`));
-    assert.ok(!withinErrors([0, 0], [0, 0], [[1]]));
+    [0, -1, Number.NaN].forEach((variance) => assert.ok(!settledShrinking([ERROR_SHARE / 4], [1], diagonal([variance]), earlier(1)), `${variance}`));
   });
 });
 

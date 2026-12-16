@@ -35,8 +35,9 @@ export const zeroCurvature = (size: number): Curvature => ({
 export interface Likelihood {
   at: (theta: readonly number[]) => Curvature | null;
   feasible?: (theta: readonly number[]) => boolean;
-  /** When a step (with the inverse information it was solved against) is small enough to stop; LOGIT's when left out. */
-  settled?: (step: readonly number[], theta: readonly number[], covariance: Matrix) => boolean;
+  /** When a step (with the inverse information it was solved against, and the step before it) is small enough to
+   *  stop; LOGIT's when left out. */
+  settled?: (step: readonly number[], theta: readonly number[], covariance: Matrix, previous: SolvedStep | null) => boolean;
   /** Whether the maximum is identified; LOGIT's variance-inflation test when left out. */
   identified?: (information: Matrix, covariance: Matrix, theta: readonly number[]) => boolean;
 }
@@ -48,10 +49,17 @@ export interface Maximum {
   value: number;
 }
 
+/** A Newton step with the inverse information it was solved against. */
+export interface SolvedStep {
+  step: readonly number[];
+  covariance: Matrix;
+}
+
 interface Point {
   theta: number[];
   curvature: Curvature;
   done: boolean;
+  previous: SolvedStep | null;
 }
 
 const allowed = (problem: Likelihood, theta: readonly number[]): boolean => theta.every(Number.isFinite) && (problem.feasible?.(theta) ?? true);
@@ -64,8 +72,8 @@ function accepted(problem: Likelihood, point: Point, step: readonly number[], co
     if (found) return found;
     const theta = point.theta.map((value, j) => value + (step[j] ?? 0) / 2 ** halvings);
     const curvature = allowed(problem, theta) ? problem.at(theta) : null;
-    const done = problem.settled ? problem.settled(step, theta, covariance) : settled(step, theta);
-    return curvature && curvature.value >= floor ? { theta, curvature, done } : null;
+    const done = problem.settled ? problem.settled(step, theta, covariance, point.previous) : settled(step, theta);
+    return curvature && curvature.value >= floor ? { theta, curvature, done, previous: { step, covariance } } : null;
   }, null);
 }
 
@@ -87,7 +95,7 @@ function climb(problem: Likelihood, point: Point, remaining: number): Read<Point
 export function maximise(problem: Likelihood, start: number[]): Read<Maximum> {
   const curvature = allowed(problem, start) ? problem.at(start) : null;
   if (curvature === null) return NUM_ERROR;
-  const final = climb(problem, { theta: start, curvature, done: false }, MAX_STEPS);
+  const final = climb(problem, { theta: start, curvature, done: false, previous: null }, MAX_STEPS);
   if (isSpreadsheetErrorValue(final) || !final.done) return NUM_ERROR;
   const covariance = inverse(final.curvature.information);
   if (isSpreadsheetErrorValue(covariance) || !(problem.identified ?? identified)(final.curvature.information, covariance, final.theta)) return NUM_ERROR;

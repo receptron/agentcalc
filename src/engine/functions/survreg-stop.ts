@@ -2,8 +2,11 @@
  * SURVREG's Newton stop and identification test, both free of the parameterisation Newton runs in. Pure.
  *
  * The stop: a step is done when it moves every parameter by at most a small share of that parameter's standard
- * error. LOGIT's stop compares a step with max(1, |θ|), so a fit whose parameters are far below 1 (a covariate
- * standardised far out, c tiny) stops after one step wherever it is.
+ * error and is at most half the step before it (both in standard errors), or when it is within the rounding of θ.
+ * LOGIT's stop compares a step with max(1, |θ|), so a fit whose parameters are far below 1 (a covariate
+ * standardised far out, c tiny) stops after one step wherever it is; a share alone stops where Newton creeps
+ * through a censored subject's tail in steps small against a standard error that is still wrong, which steps that
+ * do not shrink reveal.
  *
  * Identification: Newton runs in θ = (b, b₀, c) on log times less their line, where b and c can be near collinear
  * only because the line was taken out (a censored subject far out pins b + c·τ, not b). The variance-inflation test
@@ -14,16 +17,33 @@
 
 import { identified } from "./logit-math";
 import type { Matrix } from "./matrix-math";
+import type { SolvedStep } from "./newton-math";
+import { RESIDUAL_ROUNDING, unitInLastPlace } from "./survreg-scaling";
 
 // A share of each standard error far below what any answer is read to, and above the rounding of a Newton step.
 export const ERROR_SHARE = 1e-9;
+// Quadratic convergence at least halves each step; a step that does not is still on its way.
+const SHRINKAGE = 2;
 
-/** Whether every |step_j| is within ERROR_SHARE of √covariance_jj; false where a variance is not positive. */
-export const withinErrors = (step: readonly number[], _theta: readonly number[], covariance: Matrix): boolean =>
-  step.every((change, j) => {
+/** The largest |step_j| / √covariance_jj; Infinity where a variance is not positive. */
+export const sizeInErrors = ({ step, covariance }: SolvedStep): number =>
+  step.reduce((largest, change, j) => {
     const variance = covariance[j]?.[j] ?? Number.NaN;
-    return variance > 0 && Math.abs(change) <= ERROR_SHARE * Math.sqrt(variance);
-  });
+    return variance > 0 ? Math.max(largest, Math.abs(change) / Math.sqrt(variance)) : Infinity;
+  }, 0);
+
+/** Whether every |step_j| is within RESIDUAL_ROUNDING units in the last place of θ_j. */
+export const withinRounding = (step: readonly number[], theta: readonly number[]): boolean =>
+  step.every((change, j) => Math.abs(change) <= RESIDUAL_ROUNDING * unitInLastPlace(Math.abs(theta[j] ?? 0)));
+
+/** The stop: within ERROR_SHARE of every standard error and at most half the step before, or within rounding. Both
+ *  steps are compared in the earlier step's standard errors: in a tail the errors grow as Newton creeps, so each
+ *  step measured in its own would seem to shrink while it does not. */
+export const settledShrinking = (step: readonly number[], theta: readonly number[], covariance: Matrix, previous: SolvedStep | null): boolean => {
+  if (withinRounding(step, theta)) return true;
+  if (previous === null || sizeInErrors({ step, covariance }) > ERROR_SHARE) return false;
+  return sizeInErrors({ step, covariance: previous.covariance }) * SHRINKAGE <= sizeInErrors(previous);
+};
 
 /** outer·inner·outerᵀ. */
 export const sandwich = (outer: Matrix, inner: Matrix): Matrix =>

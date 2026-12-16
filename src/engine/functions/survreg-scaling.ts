@@ -84,7 +84,7 @@ export function standardOf(values: readonly number[]): Standard {
 
 // Residuals within this many units in the last place of the largest term they are formed from are rounding: a line
 // refined to rounding leaves a few, and a departure this close to the largest term cannot be told from rounding.
-const RESIDUAL_ROUNDING = 16;
+export const RESIDUAL_ROUNDING = 16;
 const MANTISSA_BITS = 52;
 
 /** The gap between a positive normal double and the next one up; 0 for 0. */
