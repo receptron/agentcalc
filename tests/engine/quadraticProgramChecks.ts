@@ -123,9 +123,17 @@ function isCombination(normals: readonly number[][], lambda: readonly number[], 
     const parts = normals.map((normal, at) => (normal[k] ?? 0) * (lambda[at] ?? 0));
     const combined = parts.reduce((sum, part) => sum + part, 0);
     const size = parts.reduce((sum, part) => sum + Math.abs(part), terms[k] ?? 0);
-    return Math.abs(combined - value) <= SLACK * size;
+    const exact = normals.every((normal, at) => isNormalProduct(normal[k] ?? 0, lambda[at] ?? 0, parts[at] ?? 0));
+    return exact && Number.isFinite(size) && Math.abs(combined - value) <= SLACK * size;
   });
 }
+
+// Below the smallest normal double a product keeps fewer digits, down to none at all once it underflows to 0.
+const SMALLEST_NORMAL = 2 ** -1022;
+
+/** Whether a coefficient × weight product kept its digits: either factor 0, or a finite normal double. */
+const isNormalProduct = (coefficient: number, weight: number, part: number): boolean =>
+  coefficient === 0 || weight === 0 || (Number.isFinite(part) && Math.abs(part) >= SMALLEST_NORMAL);
 
 /** λ with each weight whose contribution (weight × its normal's largest entry) is at most `noise` as 0: the solve's
  *  rounding of 0. Judged by the weight alone, a tiny weight on a large normal would go. */

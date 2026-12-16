@@ -584,3 +584,40 @@ describe("the KKT check gives an x linked to a larger one no allowance", () => {
     assert.throws(() => checkStationary(chained, [2 ** -48, 2 ** -24, 1], "x₃ = 1, objective 0.5"));
   });
 });
+
+describe("the KKT check takes no certificate its arithmetic cannot hold", () => {
+  const twoBox = { lower: -2, upper: 2 };
+
+  it("reject a point whose gradient terms overflow", () => {
+    const overflowing: QuadraticProgramSpec = {
+      q: [
+        [1e308, 0],
+        [0, 0],
+      ],
+      c: [-9e307, 0],
+      inequalities: { coefficients: [[-1, 1]], rhs: [-1] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [twoBox, twoBox],
+    };
+    assert.throws(() => checkStationary(overflowing, [1, 0], "x = [1, 0], [0.9, −0.2] lower"));
+  });
+
+  it("reject a point whose weight vanishes from an entry by underflow", () => {
+    const underflowing: QuadraticProgramSpec = {
+      q: [
+        [0, 0, 0],
+        [0, 0, 0],
+        [0, 0, 0],
+      ],
+      c: [-(2 ** -600), 0, 1],
+      inequalities: { coefficients: [[1, 2 ** -476, 0]], rhs: [0] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [
+        { lower: -1, upper: 2 ** 544 },
+        { lower: -(2 ** 1020), upper: 1 },
+        { lower: 0, upper: 1 },
+      ],
+    };
+    assert.throws(() => checkStationary(underflowing, [0, 0, 0], "x = [0, 0, 0], [2⁵⁴⁴, −2¹⁰²⁰, 0] lower"));
+  });
+});
