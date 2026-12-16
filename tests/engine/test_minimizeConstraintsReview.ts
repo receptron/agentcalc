@@ -169,6 +169,14 @@ describe("cases the contract rounds found", () => {
   });
 });
 
+describe("limits each subproblem carries from QUADPROG", () => {
+  it("answers as a nearby program would where rows are so nearly dependent that their combining weights span past 1E8", () => {
+    const rows = "{500000,500000;500000,500000.000000005}";
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,SUMSQ(p-{0,1})),{0,0},,,,,,${rows},{0;0})`), ["#NUM!"]);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p-{0,1})),{0,0},,,,,,{500000,500000;0,0.000000005},{0;0})", [0, 0], 1);
+  });
+});
+
 describe("cases the review once found: the budget and f's domain", () => {
   it("stops at a start that is already the minimum, with a hundred coordinates, within the budget", () => {
     const answer = spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),SEQUENCE(1,100,0,0),,,,SEQUENCE(1,100,1,0),1)");
