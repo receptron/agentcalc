@@ -153,9 +153,9 @@ function leastSquares(columns: readonly (readonly number[])[], y: readonly numbe
   return { slopes: coefficients.slice(0, columns.length), level: coefficients[columns.length] ?? 0 };
 }
 
-/** The size of the terms each residual is formed from: |y|, the level and each column's share of the line. */
+/** The largest term each residual is formed from: |y|, the level or a column's share of the line. */
 export const termMagnitudes = (columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] =>
-  y.map((value, i) => Math.abs(value) + Math.abs(level) + slopes.reduce((sum, slope, j) => sum + Math.abs(slope * (columns[j]?.[i] ?? 0)), 0));
+  y.map((value, i) => slopes.reduce((top, slope, j) => Math.max(top, Math.abs(slope * (columns[j]?.[i] ?? 0))), Math.max(Math.abs(value), Math.abs(level))));
 
 /** y less the line at each row. */
 export const residualsOf = (columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] =>

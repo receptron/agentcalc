@@ -116,6 +116,14 @@ describe("residuals a few thousand units in the last place from the line", () =>
     const sigma = Math.log1p(odd - 1) * Math.sqrt((1 - 2 / ROWS) / ROWS);
     near(numberAt(table, 3, 1), Math.log(sigma), SAME_MAXIMUM, "log(sigma)");
   });
+
+  it("fits residuals a few units in the last place of the largest term, not of the terms' sum, as its closed form", () => {
+    // Stored cells keep every digit; a formula literal keeps fifteen, as Excel does.
+    const pair = 1.000000000000012;
+    const cells = [1, pair, 3, 3].map((t, i): StoredCellValue[] => [t, 1, i < 2 ? -1 : 1]);
+    const table = spilledBeside(`=SURVREG(A1:A4, B1:B4, C1:C4, "lognormal")`, cells);
+    near(numberAt(table, 3, 1), Math.log(Math.log1p(pair - 1) / Math.sqrt(8)), SAME_MAXIMUM, "log(sigma)");
+  });
 });
 
 describe("a censored subject far out in two covariates", () => {
@@ -150,6 +158,17 @@ describe("a censored subject far out in two covariates", () => {
       const rotated = fitted("{-1,0;-1,0;0,-1;0,-1;0,1;0,1;1,0;1,0;1e9,0;0,1;0,-1;1,0}");
       near(numberAt(original, 5, 1), numberAt(rotated, 5, 1), SAME_MAXIMUM, distribution);
     });
+  });
+
+  it("restarts beyond censored subjects far out in exactly opposing directions, holding only those still strong", () => {
+    const FAR = 5e11;
+    const corners = [-1, 1].flatMap((a) => [-1, 1].map((b) => [a, b]));
+    const events = corners.flatMap((x) => [1, 1, 1, 1, 1, 1, 1, 16].map((t): number[] => [t, 1, ...x]));
+    const rows = [...events, [1e-5, 0, FAR, FAR], [1e-5, 0, -FAR, -FAR]];
+    const half = ([t = 0, e = 0, a = 0, b = 0]: number[]): StoredCellValue[] => [t, e, (a + b) / 2, (a - b) / 2];
+    const n = rows.length;
+    const fitted = (cells: StoredCellValue[][]) => spilledBeside(`=SURVREG(A1:A${n}, B1:B${n}, C1:D${n}, "lognormal")`, cells);
+    near(numberAt(fitted(rows), 5, 1), numberAt(fitted(rows.map(half)), 5, 1), SAME_MAXIMUM, "lognormal");
   });
 });
 

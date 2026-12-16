@@ -12,7 +12,7 @@ import type { CellValue } from "../types";
 import { maximise, zeroCurvature, type Curvature, type Maximum } from "./newton-math";
 import type { Matrix } from "./matrix-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
-import { leastHolding } from "./survreg-start";
+import { heldLevel, nearestHolding } from "./survreg-start";
 import {
   logTimeAt,
   coefficientsPerUnit,
@@ -173,8 +173,8 @@ const slopeCurvature = (law: ErrorLaw, subject: ScaledSubject, theta: readonly n
   Math.abs(law.censored(standardisedAt(subject, theta)).second) * squaredLength(subject.x);
 
 /** The fallback start (survreg-start.ts): the maximum without the censored subjects whose curvature in the slopes at
- *  the start outweighs all the events' (each at most of order 1), its slopes replaced by the least that hold each of
- *  them log |x̃|² below the line; null where none is that strong or no slopes hold them all. */
+ *  the start outweighs all the events' (each at most of order 1), with the slopes nearest its that hold each of them
+ *  where its own curvature falls to one event's; null where no slopes hold them all. */
 function survivedStart(law: ErrorLaw, subjects: readonly ScaledSubject[], start: number[]): number[] | null {
   const events = subjects.filter((subject) => subject.event).length;
   const isStrong = (subject: ScaledSubject): boolean => !subject.event && slopeCurvature(law, subject, start) > events;
@@ -186,8 +186,11 @@ function survivedStart(law: ErrorLaw, subjects: readonly ScaledSubject[], start:
   const reference = isSpreadsheetErrorValue(without) ? start : without.theta;
   const width = reference.length - 2;
   const [intercept = 0, c = 0] = reference.slice(width);
-  const held = subjects.filter(isStrong).map((subject) => ({ x: subject.x, target: c * subject.y - intercept + Math.log(squaredLength(subject.x)) }));
-  const b = leastHolding(held, width);
+  const lawCurvature = (u: number): number => Math.abs(law.censored(u).second);
+  const held = subjects
+    .filter(isStrong)
+    .map((subject) => ({ x: subject.x, target: c * subject.y - intercept - heldLevel(lawCurvature, squaredLength(subject.x)) }));
+  const b = nearestHolding(held, reference.slice(0, width));
   return b ? [...b, intercept, c] : null;
 }
 

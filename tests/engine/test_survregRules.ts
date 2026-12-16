@@ -3,30 +3,62 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { leastHolding } from "../../src/engine/functions/survreg-start.ts";
+import { heldLevel, nearestHolding } from "../../src/engine/functions/survreg-start.ts";
 import { residualStandardOf } from "../../src/engine/functions/survreg-scaling.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
 const SOLVE_TOLERANCE = 1e-9;
 
-describe("leastHolding", () => {
+// The level is searched to its order of magnitude only.
+const LEVEL_TOLERANCE = 1e-6;
+const weibullCurvature = (u: number): number => Math.exp(u);
+
+describe("heldLevel", () => {
+  it("is −log w for the Weibull's curvature e^u", () => {
+    [2, 1e9, 1e20, 1e300].forEach((weight) => assert.ok(Math.abs(heldLevel(weibullCurvature, weight) + Math.log(weight)) < LEVEL_TOLERANCE, `${weight}`));
+  });
+
+  it("is where a bounded curvature falls to one over the weight", () => {
+    const logistic = (u: number): number => 1 / (1 + Math.exp(-u)) / (1 + Math.exp(u));
+    const weight = 1e12;
+    const level = heldLevel(logistic, weight);
+    assert.ok(Math.abs(Math.log(weight * logistic(level))) < LEVEL_TOLERANCE, `${level}`);
+  });
+
+  it("is 0 where the curvature is already at most one", () => {
+    [1, 0.5, Number.NaN].forEach((weight) => assert.equal(heldLevel(weibullCurvature, weight), 0, `${weight}`));
+    assert.equal(
+      heldLevel(() => 0, 1e9),
+      0,
+    );
+  });
+
+  it("stays finite and below the line where the weight overflows", () => {
+    const level = heldLevel(weibullCurvature, Number.POSITIVE_INFINITY);
+    assert.ok(Number.isFinite(level) && level < 0, `${level}`);
+  });
+});
+
+describe("nearestHolding", () => {
   const near = (actual: readonly number[] | null, expected: readonly number[]): void => {
     assert.ok(actual, "held");
     expected.forEach((value, j) => assert.ok(Math.abs((actual[j] ?? Number.NaN) - value) < SOLVE_TOLERANCE, `${actual} vs ${expected}`));
   };
 
-  it("is the least b on a single row's half-space", () => near(leastHolding([{ x: [3, 4], target: 25 }], 2), [3, 4]));
+  it("is the least b on a single row's half-space", () => near(nearestHolding([{ x: [3, 4], target: 25 }], [0, 0]), [3, 4]));
 
-  it("is 0 where 0 already holds every row", () => near(leastHolding([{ x: [1, 0], target: -1 }], 2), [0, 0]));
+  it("keeps a start that already holds every row", () => near(nearestHolding([{ x: [1, 0], target: 1 }], [2, 5]), [2, 5]));
+
+  it("moves a start least onto a row's half-space", () => near(nearestHolding([{ x: [1, 0], target: 3 }], [2, 5]), [3, 5]));
 
   it("holds the stricter of two parallel rows of different lengths", () => {
     near(
-      leastHolding(
+      nearestHolding(
         [
           { x: [100, 100], target: 10 },
           { x: [1, 1], target: 10 },
         ],
-        2,
+        [0, 0],
       ),
       [5, 5],
     );
@@ -35,23 +67,23 @@ describe("leastHolding", () => {
   it("holds a row repeated many times once", () => {
     const COPIES = 512;
     near(
-      leastHolding(
+      nearestHolding(
         Array.from({ length: COPIES }, () => ({ x: [1, 1], target: 2 })),
-        2,
+        [0, 0],
       ),
       [1, 1],
     );
   });
 
-  it("is null where no row is given or the rows oppose", () => {
-    assert.equal(leastHolding([], 2), null);
+  it("keeps the start where no row is given, and is null where the rows oppose", () => {
+    assert.deepEqual(nearestHolding([], [1, 2]), [1, 2]);
     assert.equal(
-      leastHolding(
+      nearestHolding(
         [
           { x: [1, 0], target: 1 },
           { x: [-1, 0], target: 1 },
         ],
-        2,
+        [0, 0],
       ),
       null,
     );
