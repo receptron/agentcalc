@@ -28,6 +28,8 @@ const LOG10_SUBNORMAL_FROM = -323;
 const LOG10_SUBNORMAL_TO = -300;
 // A subnormal answer rounds to a multiple of the smallest double; the expected one is rounded once too.
 const SUBNORMAL_ROOM = 2 * Number.MIN_VALUE;
+// The scale a t-distribution tail passes.
+const HALF = 0.5;
 const SMALL_SHAPE = 0.25;
 // 1 − x from half the turning point's to twice it, so both sides of the turn are drawn.
 const FRACTION_FROM = 0.5;
@@ -130,6 +132,12 @@ describe("past the turning point with a small second shape (fixtures/beta-small-
     closeTo(regularizedBetaFromLogs(-9.9e-308, Math.log(9.9e-308), 1e307, 3e-17), 6.692994773705317e-18, REFERENCE_TOLERANCE, "a = 1e307");
     assert.equal(regularizedBetaFromLogs(Math.log(0.7525), Math.log1p(-0.7525), 2, Number.MIN_VALUE), Number.MIN_VALUE);
     assert.equal(regularizedBetaFromLogs(Math.log(0.75), Math.log1p(-0.75), 1, 1.5e-323), 2e-323);
+  });
+
+  it("halves a subnormal answer before rounding it, not after (closed form)", () => {
+    const logX = Math.log1p(-0.03);
+    assert.equal(regularizedBetaFromLogs(logX, Math.log(0.03), 2, Number.MIN_VALUE), 3 * Number.MIN_VALUE);
+    assert.equal(regularizedBetaFromLogs(logX, Math.log(0.03), 2, Number.MIN_VALUE, HALF), Number.MIN_VALUE);
   });
 
   it("stays NaN for a NaN ln x, though the route reads only ln(1 − x)", () => {

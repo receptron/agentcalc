@@ -25,6 +25,8 @@ const HALF = 0.5;
 const STIRLING_FROM = 10;
 const EPSILON = 1e-16;
 const MAX_ITERATIONS = 200;
+// Below this −expm1(t) is −t to the last bit; above it the answer stays normal when halved, so halving it is exact.
+const LINEAR_BELOW = 1e-300;
 
 /** (δ(x + b) − δ(x)) / b for δ the remainder of ln Γ past Stirling's formula, x ≥ 10. */
 export type StirlingRiseOverB = (x: number, b: number) => number;
@@ -88,10 +90,13 @@ export function takesSmallShapePastTurn(y: number, a: number, b: number, belowTu
   return !belowTurn && b > 0 && b <= SMALL_SHAPE && a >= SMALLEST_FIRST_SHAPE && a * y <= SPAN && y <= HALF;
 }
 
-/** I_x(a, b) = 1 − I_y(b, a) for a small b, from y = 1 − x and ln y. */
-export function smallShapePastTurn(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB): number {
+/** scale · I_x(a, b) = scale · (1 − I_y(b, a)) for a small b, from y = 1 − x and ln y; scale is ½ or 1. */
+export function smallShapePastTurn(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB, scale = 1): number {
   const series = riseSeries(y, a, b);
   const { top, rest } = riseBesideLogTop(a, b, stirlingRiseOverB);
   const logUpperOverB = logY + Math.log(top + b) - logGammaOnePlusOverB(b) + rest + relativeLog(b * series) * series;
-  return -Math.expm1(b * logUpperOverB);
+  const exponent = b * logUpperOverB;
+  // Scaling a subnormal answer would round it twice, so the scale goes into M first.
+  if (Math.abs(exponent) < LINEAR_BELOW) return -(b * (scale * logUpperOverB));
+  return -scale * Math.expm1(exponent);
 }
