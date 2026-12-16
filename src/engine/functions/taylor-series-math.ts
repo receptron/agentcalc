@@ -81,7 +81,7 @@ interface Weight {
   readonly uncertainty: ScaledNumber;
 }
 
-/** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. Where every step
+/** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} (r j + (j − k)) a_j p_{k−j}. Where every step
  *  of that keeps its precision it is the answer, bit for bit; where one overflows, or loses bits to a product
  *  rounded below the normal numbers, the scaled route answers where it can vouch for every
  *  coefficient, and the plain recurrence's answer stands where it cannot. */
@@ -112,7 +112,7 @@ function plainPower(a: Series, r: number, p0: number): { series: Series; precise
 function lostBitsBelowNormal(a: Series, p: readonly number[], k: number, r: number): boolean {
   return indices(k).some((i) => {
     const j = i + 1;
-    const [weight, term, earlier] = [(r + 1) * j - k, at(a, j), at(p, k - j)];
+    const [weight, term, earlier] = [roundedWeight(r, j, k), at(a, j), at(p, k - j)];
     return inexactBelowNormal(weight, term) || inexactBelowNormal(weight * term, earlier);
   });
 }
@@ -125,7 +125,10 @@ function inexactBelowNormal(u: number, v: number): boolean {
   return scaledSum([...productPieces(scaledOf(u), scaledOf(v)), [-product, 0]]).mantissa !== 0;
 }
 
-const plainSum = (a: Series, p: readonly number[], k: number, r: number): number => sum(1, k, (j) => ((r + 1) * j - k) * at(a, j) * at(p, k - j));
+/** The weight r·j + (j − k) in doubles; (r + 1)·j − k would lose a tiny r, since r + 1 rounds to 1. */
+const roundedWeight = (r: number, j: number, k: number): number => r * j + (j - k);
+
+const plainSum = (a: Series, p: readonly number[], k: number, r: number): number => sum(1, k, (j) => roundedWeight(r, j, k) * at(a, j) * at(p, k - j));
 const plainStep = (a: Series, p: readonly number[], k: number, r: number): number => plainSum(a, p, k, r) / (k * at(a, 0));
 
 /** The series with every step from the first whose products or quotient do not all keep their precision taken in
@@ -171,7 +174,7 @@ function powerCoefficient(a: Series, built: readonly PowerTerm[], k: number, r: 
  *  that lands below the normal numbers is exact. */
 function plainStepKeepsPrecision(a: Series, p: readonly number[], k: number, r: number): boolean {
   const products = indices(k).map((i) => {
-    const [weight, term, earlier] = [(r + 1) * (i + 1) - k, at(a, i + 1), at(p, k - i - 1)];
+    const [weight, term, earlier] = [roundedWeight(r, i + 1, k), at(a, i + 1), at(p, k - i - 1)];
     return { weighted: weight * term, factors: [weight, term], earlier };
   });
   const kept = products.every(({ weighted, factors, earlier }) => keptProduct(factors, weighted) && keptProduct([weighted, earlier], weighted * earlier));
@@ -184,15 +187,15 @@ const keptProduct = (operands: readonly number[], result: number): boolean => (r
 
 const finiteScaledOf = (value: number): ScaledNumber => (Number.isFinite(value) ? scaledOf(value) : { mantissa: Number.NaN, exponent: 0 });
 
-/** The plain weight (r+1)·j − k, whose error is its distance from r·j + (j − k) as rounded once. */
+/** The plain weight, whose error is its distance from r·j + (j − k) as rounded once. */
 function plainWeight(r: number, j: number, k: number): Weight {
   const exact = powerWeight(r, j, k);
   const distance = scaledSum([
-    [(r + 1) * j - k, 0],
+    [roundedWeight(r, j, k), 0],
     [-exact.mantissa, exact.exponent],
   ]);
   return {
-    value: finiteScaledOf((r + 1) * j - k),
+    value: finiteScaledOf(roundedWeight(r, j, k)),
     uncertainty: scaledSum([
       [Math.abs(distance.mantissa), distance.exponent],
       [ROUNDING * Math.abs(exact.mantissa), exact.exponent],
