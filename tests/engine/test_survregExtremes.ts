@@ -398,6 +398,30 @@ describe("rescaling where a covariate's spread is subnormal", () => {
   });
 });
 
+describe("the gradient of nearly parallel covariates", () => {
+  it("fits a censored subject along their narrow direction, as the closed form φ(z)/Φ(z) = 8z/(K² + 1)", () => {
+    // K = 8e9 event spreads along x1 − x2; z solves the closed form, and the median is e^(z·ln 1e34).
+    const Z = 8.990095792426123;
+    const SLOPE_ERROR = 76498.876;
+    const TOLERANCE = 1e-6;
+    const pairs: [number, number][] = [
+      [-1.00002, -0.99998],
+      [-0.99998, -1.00002],
+      [0.99998, 1.00002],
+      [1.00002, 0.99998],
+    ];
+    const events = pairs.flatMap(([a, b]): StoredCellValue[][] => [
+      [1e-34, 1, a, b],
+      [1e34, 1, a, b],
+    ]);
+    const rows: StoredCellValue[][] = [...events, [1, 0, 160000, -160000]];
+    const medians = spilledColumnBeside(`=SURVREG(A1:A9, B1:B9, C1:D9, "lognormal", "predict")`, rows);
+    nearRelative(medians[8], Math.exp(Z * Math.log(1e34)), TOLERANCE, "censored median");
+    const table = spilledBeside(`=SURVREG(A1:A9, B1:B9, C1:D9, "lognormal")`, rows);
+    [1, 2].forEach((row) => nearRelative(numberAt(table, row, 2), SLOPE_ERROR, TOLERANCE, `slope error ${row}`));
+  });
+});
+
 describe("the stop through far parameters and tails", () => {
   it("settles where the parameters are far below 1, as lifelines", () => {
     // lifelines 0.30.3 WeibullAFTFitter, beyond the scope and pinned; Newton stopped after one step while the stop was relative to θ.

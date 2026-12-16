@@ -9,7 +9,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { exactSum } from "./exact-residual-math";
+import { exactSum, sumOfProducts } from "./exact-residual-math";
 import { maximise, zeroCurvature, type Curvature, type Maximum } from "./newton-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
 import { heldLevel, nearestHolding } from "./survreg-start";
@@ -69,28 +69,56 @@ interface ScaledSubject {
 /** The covariates followed by the intercept's 1. */
 const design = (x: readonly number[]): number[] => [...x, 1];
 
-/** Adds one subject's gradient and information at θ = (b, c), u = c·y − x̃·b, and answers its share of the
- *  log-likelihood (less the −log t of each event, added back once the fit is done). */
-function addSubject(state: Curvature, law: ErrorLaw, subject: ScaledSubject, theta: readonly number[]): number {
+/** A subject's share of the log-likelihood (less the −log t of an event, added back once the fit is done) and its
+ *  law's first derivative in u. */
+interface SubjectTerms {
+  share: number;
+  first: number;
+}
+
+/** Adds one subject's information at θ = (b, c), u = c·y − x̃·b, and answers its terms. */
+function addSubject(state: Curvature, law: ErrorLaw, subject: ScaledSubject, theta: readonly number[]): SubjectTerms {
   const row = design(subject.x);
   const c = theta[row.length] ?? 0;
   const u = standardisedAt(subject, theta);
   const { value, first, second } = subject.event ? law.event(u) : law.censored(u);
   const events = subject.event ? 1 : 0;
   const slopes = [...row.map((value) => -value), subject.y];
-  const share = value + events * Math.log(c);
-  slopes.forEach((slope, j) => (state.gradient[j] = (state.gradient[j] ?? 0) + first * slope));
-  state.gradient[row.length] = (state.gradient[row.length] ?? 0) + events / c;
   state.information.forEach((line, j) => line.forEach((_, h) => (line[h] = (line[h] ?? 0) - second * (slopes[j] ?? 0) * (slopes[h] ?? 0))));
   const corner = state.information[row.length];
   if (corner) corner[row.length] = (corner[row.length] ?? 0) + events / (c * c);
-  return share;
+  return { share: value + events * Math.log(c), first };
+}
+
+/** The gradient Σ first·∂u/∂θ (and the events' 1/c), each coordinate summed exactly and rounded once: nearly
+ *  parallel covariates leave a small difference of large contributions that decides a far censored subject's fit. */
+function gradientOf(subjects: readonly ScaledSubject[], firsts: readonly number[], theta: readonly number[]): number[] {
+  const width = theta.length - 1;
+  const events = subjects.filter((subject) => subject.event).length;
+  return theta.map((_, j) =>
+    j === width
+      ? sumOfProducts(
+          events / (theta[width] ?? 0),
+          firsts,
+          subjects.map((subject) => subject.y),
+        )
+      : sumOfProducts(
+          0,
+          firsts,
+          subjects.map((subject) => -(design(subject.x)[j] ?? 0)),
+        ),
+  );
 }
 
 function curvatureAt(law: ErrorLaw, subjects: readonly ScaledSubject[], theta: readonly number[]): Curvature {
   const state = zeroCurvature(theta.length);
-  const shares = subjects.map((subject) => addSubject(state, law, subject, theta));
-  return { ...state, value: exactSum(shares) };
+  const terms = subjects.map((subject) => addSubject(state, law, subject, theta));
+  const gradient = gradientOf(
+    subjects,
+    terms.map((term) => term.first),
+    theta,
+  );
+  return { ...state, gradient, value: exactSum(terms.map((term) => term.share)) };
 }
 
 /** The start on the fitted scale: no effects, and c small enough that no |u| exceeds 1, where the laws'
