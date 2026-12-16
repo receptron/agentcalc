@@ -5,7 +5,7 @@
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { VALUE_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
-import { asSeries, cellLineArg } from "./series-fill";
+import { asSeries, lineWithMissingArg } from "./series-fill";
 import { groupsArg } from "./series-groups";
 import { bySeriesGroups } from "./series-groups-math";
 import { isRankMethod, ranked, shifted, type RankMethod } from "./series-order-math";
@@ -16,7 +16,7 @@ const ONE_PERIOD = 1;
 
 // SHIFT(values, [periods], [fill_value], [by])
 const shiftHandler: FunctionHandler = (args, context) => {
-  const line = cellLineArg(args, context, 0);
+  const line = lineWithMissingArg(args, context, 0);
   if (isSpreadsheetErrorValue(line)) return line;
   const periods = optionalNumberArg(args, context, 1, ONE_PERIOD);
   if (typeof periods !== "number") return periods;
@@ -38,7 +38,7 @@ function methodArg(args: string[], context: FunctionContext): Read<RankMethod> {
 
 // RANKS(values, [method], [ascending], [by], [pct])
 const ranksHandler: FunctionHandler = (args, context) => {
-  const line = cellLineArg(args, context, 0);
+  const line = lineWithMissingArg(args, context, 0);
   if (isSpreadsheetErrorValue(line)) return line;
   const method = methodArg(args, context);
   if (isSpreadsheetErrorValue(method)) return method;
