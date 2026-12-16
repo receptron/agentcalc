@@ -6,7 +6,7 @@
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { EWM_KINDS, EWM_STATISTICS, ewmPoints, exponentiallyWeighted, type EwmSettings } from "./ewm-math";
-import { asSeries, cellLineArg } from "./series-fill";
+import { asSeries, lineWithMissingArg } from "./series-fill";
 import { answersByGroup, pointsAt } from "./series-groups";
 import { booleanArg, numberArg, optionalNumberArg, type Read } from "./table-args";
 import { alongSeries } from "./time-series";
@@ -38,7 +38,7 @@ function ewmSettings(args: string[], context: FunctionContext): Read<EwmSettings
 
 // EWM(values, decay, [kind], [function], [adjust], [min_periods], [by])
 const ewmHandler: FunctionHandler = (args, context) => {
-  const line = cellLineArg(args, context, 0);
+  const line = lineWithMissingArg(args, context, 0);
   if (isSpreadsheetErrorValue(line)) return line;
   const points = ewmPoints(line.cells);
   if (isSpreadsheetErrorValue(points)) return points;
