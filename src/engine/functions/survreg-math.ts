@@ -152,6 +152,30 @@ interface Rescaling {
 const maximumOn = (law: ErrorLaw, scaled: readonly ScaledSubject[], start: number[]): Read<Maximum> =>
   maximise({ at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0 }, start);
 
+const squaredLength = (x: readonly number[]): number => x.reduce((sum, value) => sum + value * value, 0);
+
+/** The start with b along the censored subject farthest out in covariates, log |x̃|² below the line: at b = 0 its
+ *  curvature, of rank 1 and of the order of |x̃|², swallows the events' in the slopes' information; there it is
+ *  e^u·|x̃|² at worst, of the events' order. */
+function survivedStart(subjects: readonly ScaledSubject[], start: readonly number[]): number[] | null {
+  const farthest = subjects.reduce<ScaledSubject | null>(
+    (top, subject) => (!subject.event && squaredLength(subject.x) > squaredLength(top?.x ?? []) ? subject : top),
+    null,
+  );
+  const size = squaredLength(farthest?.x ?? []);
+  if (!farthest) return null;
+  const below = Math.log(size);
+  return start.map((value, j) => (j < farthest.x.length ? (below * (farthest.x[j] ?? 0)) / size : value));
+}
+
+/** The maximum from the start, else, where that start's information is singular, from the survived start. */
+function firstMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[]): Read<Maximum> {
+  const start = startOf(scaled);
+  const first = maximumOn(law, scaled, start);
+  const fallback = isSpreadsheetErrorValue(first) ? survivedStart(scaled, start) : null;
+  return fallback ? maximumOn(law, scaled, fallback) : first;
+}
+
 /** A factor that keeps spread/factor a finite normal spread, else 1. */
 const representable = (factor: number, spread: number): number => {
   const rescaled = spread / factor;
@@ -194,7 +218,7 @@ function rescaledScale(scale: Scale, { covariates, time }: Rescaling): Scale {
 function fitOn(law: ErrorLaw, subjects: readonly AftSubject[], basis: readonly boolean[]): Read<AftFit> {
   const prepared = scaledSubjects(subjects, basis);
   if (isSpreadsheetErrorValue(prepared)) return prepared;
-  const first = maximumOn(law, prepared.scaled, startOf(prepared.scaled));
+  const first = firstMaximum(law, prepared.scaled);
   if (isSpreadsheetErrorValue(first)) return first;
   const settledFit = settledMaximum(law, prepared.scaled, first, prepared.scale);
   if (isSpreadsheetErrorValue(settledFit)) return settledFit;

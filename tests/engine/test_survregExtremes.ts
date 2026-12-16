@@ -109,3 +109,18 @@ describe("residuals a few thousand units in the last place from the line", () =>
     near(numberAt(table, 3, 1), Math.log(sigma), SAME_MAXIMUM, "log(sigma)");
   });
 });
+
+describe("a censored subject far out in two covariates", () => {
+  // Its survival is flat to rounding along its own direction, so the slopes there are known only to their errors.
+  const FLAT_SLOPE = 1e-6;
+  const durations = "{1;4;1;4;1;4;1;4;2}, {1;1;1;1;1;1;1;1;0}";
+  it("fits as the same subjects on rotated covariates, where b = 0 starts singular", () => {
+    DISTRIBUTIONS.forEach((distribution) => {
+      const fitted = (covariates: string) => spilledBeside(`=SURVREG(${durations}, ${covariates}, "${distribution}")`, ALONE);
+      const original = fitted("{-1,-1;-1,-1;-1,1;-1,1;1,-1;1,-1;1,1;1,1;1e9,1e9}");
+      const rotated = fitted("{-1,0;-1,0;0,-1;0,-1;0,1;0,1;1,0;1,0;1e9,0}");
+      [3, 4, 5].forEach((row) => near(numberAt(original, row, 1), numberAt(rotated, row, 1), SAME_MAXIMUM, `${distribution} row ${row}`));
+      [1, 2].forEach((row) => assert.ok(Math.abs(numberAt(original, row, 1)) < FLAT_SLOPE * numberAt(original, row, 2), `${distribution} slope ${row}`));
+    });
+  });
+});

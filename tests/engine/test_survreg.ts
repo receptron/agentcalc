@@ -103,8 +103,8 @@ describe("SURVREG against lifelines' AFT fitters", () => {
       const k = reference.coefficients.length;
       assert.deepEqual(table[0], [reference.distribution, ...HEADER]);
       assert.deepEqual(
-        table.slice(k - 2, k + 1).map((row) => row[0]),
-        [`x${k - 2}`, "Intercept", SHAPE_NAMES[reference.distribution]],
+        table.slice(1, k + 1).map((row) => row[0]),
+        [...Array.from({ length: k - 2 }, (_, j) => `x${j + 1}`), "Intercept", SHAPE_NAMES[reference.distribution]],
       );
       const agreement = AGREEMENT[reference.distribution];
       reference.coefficients.forEach((value, j) => {

@@ -30,7 +30,7 @@ on the scale, the shape a constant.
   Newton's step tolerance is absolute, so every fit is refitted once on subjects rescaled so that each slope's
   standard error and c are 1 where the spreads they divide stay representable (the tolerance is then a share of each standard error). The fit is prepared on the
   events first (covariate standards, the line); where that does not settle it is prepared on every subject. A
-  subject censored below the rest is left out of the start's reach. Far durations take the log of their ratio to
+  subject censored below the rest is left out of the start's reach. Where that start does not settle, Newton starts again with b along the censored subject farthest out in covariates, log |x̃|² below the line (at b = 0 its rank-1 curvature can swallow the events'). Far durations take the log of their ratio to
   the first. The log times' line is refined eight times by fitting its
   own residuals, so an exact line leaves residuals at rounding.
 - `survreg-scaling.ts`: the fit runs on covariates centred and scaled over the events where they vary in them, else over all subjects (moments formed in ratios, so they neither
