@@ -140,6 +140,10 @@ describe("past the turning point with a small second shape (fixtures/beta-small-
     assert.equal(regularizedBetaFromLogs(logX, Math.log(0.03), 2, Number.MIN_VALUE, HALF), Number.MIN_VALUE);
   });
 
+  it("rounds a subnormal I_x(1, b) = −b ln(1 − x) once, off a midpoint the summed parts would land on", () => {
+    assert.equal(regularizedBetaFromLogs(-0.00002144563827264581, -10.749999999999998, 1, 2 * Number.MIN_VALUE), 21 * Number.MIN_VALUE);
+  });
+
   it("stays NaN for a NaN ln x, though the route reads only ln(1 − x)", () => {
     assert.ok(Number.isNaN(regularizedBetaFromLogs(Number.NaN, Math.log(0.25), 1, 0.25)));
   });

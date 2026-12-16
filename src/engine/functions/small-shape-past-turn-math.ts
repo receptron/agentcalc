@@ -90,11 +90,18 @@ export function takesSmallShapePastTurn(y: number, a: number, b: number, belowTu
   return !belowTurn && b > 0 && b <= SMALL_SHAPE && a >= SMALLEST_FIRST_SHAPE && a * y <= SPAN && y <= HALF;
 }
 
-/** scale · I_x(a, b) = scale · (1 − I_y(b, a)) for a small b, from y = 1 − x and ln y; scale is ½ or 1. */
-export function smallShapePastTurn(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB, scale = 1): number {
+/** M = ln I_y(b, a) / b. */
+function upperLogOverB(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB): number {
+  // I_y(b, 1) = y^b: the parts cancel exactly, and summed they can land a subnormal answer on a rounding midpoint.
+  if (a === 1) return logY;
   const series = riseSeries(y, a, b);
   const { top, rest } = riseBesideLogTop(a, b, stirlingRiseOverB);
-  const logUpperOverB = logY + Math.log(top + b) - logGammaOnePlusOverB(b) + rest + relativeLog(b * series) * series;
+  return logY + Math.log(top + b) - logGammaOnePlusOverB(b) + rest + relativeLog(b * series) * series;
+}
+
+/** scale · I_x(a, b) = scale · (1 − I_y(b, a)) for a small b, from y = 1 − x and ln y; scale is ½ or 1. */
+export function smallShapePastTurn(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB, scale = 1): number {
+  const logUpperOverB = upperLogOverB(y, logY, a, b, stirlingRiseOverB);
   const exponent = b * logUpperOverB;
   // Scaling a subnormal answer would round it twice, so the scale goes into M first.
   if (Math.abs(exponent) < LINEAR_BELOW) return -(b * (scale * logUpperOverB));
