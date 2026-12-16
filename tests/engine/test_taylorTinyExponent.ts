@@ -1,6 +1,7 @@
 /**
- * A power with a tiny exponent r: where r + 1 drops bits of r (1 + 1.2e-16 is 1.0000000000000002), the recurrence's
- * weight is formed as r·j + (j − k), which keeps r. Checked against the closed form of (A + B·x)^r, whose factors
+ * A power with a tiny exponent r: where (r + 1)·j − k is off the exact weight by more than the limit (1 + 1.2e-16 is
+ * 1.0000000000000002, which keeps none of r's digits), the recurrence's weight is formed as r·j + (j − k), which
+ * keeps r. Checked against the closed form of (A + B·x)^r, whose factors
  * (r − (k − 1))/k each keep their precision. Rerun with TAYLOR_TINY_SEED=<seed>.
  */
 import { describe, it } from "node:test";
@@ -58,7 +59,7 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
     expected.forEach((value, k) => assertClose(Number(answers[k]), value, `k = ${k}`));
   });
 
-  it("keeps the old form of the weight where r + 1 is exact, whose roundings cancel where the inputs do", () => {
+  it("keeps the weight (r + 1)·j − k wherever it is within the limit of the exact weight, and with it main's answers", () => {
     // (1 + B·x^j + C·x^(2j))^r, whose x^(2j) coefficient r·(C + (r − 1)·B²/2) is exact from fractions.
     const at2j = (j: number, r: number, b: number, c: number): number | undefined =>
       powerSeries(
@@ -68,6 +69,9 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
     assert.ok(at2j(3, -0.26, 2 ** 50, 0.63 * 2 ** 100) === 0);
     assert.equal(at2j(3, -0.26, 2 ** 50, 0.63 * 2 ** 100 + 100 * 2 ** 48), -7318349394477056);
     assert.ok(at2j(5, 2 ** 51 - 30, 1, -(2 ** 51 - 31) / 2) === 0);
+    assert.ok(at2j(7, 0.14, 2 ** 50, 0.43 * 2 ** 100) === 0);
+    // The exact −4472074429978949199 cancels below the rounding of its terms; the sign is what r·j + (j − k) lost.
+    assert.ok((at2j(15, -9007199254741086, 33, 4904419994206522368) ?? 0) < 0);
   });
 
   it(`matches the closed form of (A + B·x)^r (TAYLOR_TINY_SEED=${SEED})`, () => {

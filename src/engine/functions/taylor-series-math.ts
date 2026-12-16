@@ -125,10 +125,18 @@ function inexactBelowNormal(u: number, v: number): boolean {
   return scaledSum([...productPieces(scaledOf(u), scaledOf(v)), [-product, 0]]).mantissa !== 0;
 }
 
-/** The weight r·j + (j − k) in doubles. Formed as (r + 1)·j − k where r + 1 is exact: its roundings all pass through
- *  (r + 1)·j, so a sum that cancels in the represented inputs cancels in it too. Where r + 1 drops bits of r (a tiny r
- *  rounds to 1), that form computes another exponent's power, and r·j + (j − k) keeps r. */
-const roundedWeight = (r: number, j: number, k: number): number => (r + 1 - 1 === r ? (r + 1) * j - k : r * j + (j - k));
+/** The weight r·j + (j − k) in doubles: (r + 1)·j − k wherever that is within the limit of the exact weight, so every
+ *  such answer keeps its rounding, cancellations included. Where it is not (r + 1 drops the low bits of a tiny r, or
+ *  the weight nearly cancels), r·j + (j − k), which keeps r. */
+function roundedWeight(r: number, j: number, k: number): number {
+  const shifted = (r + 1) * j - k;
+  const exact = powerWeight(r, j, k);
+  const off = scaledSum([
+    [shifted, 0],
+    [-exact.mantissa, exact.exponent],
+  ]);
+  return withinLimit({ value: exact, uncertainty: { mantissa: Math.abs(off.mantissa), exponent: off.exponent } }) ? shifted : r * j + (j - k);
+}
 
 const plainSum = (a: Series, p: readonly number[], k: number, r: number): number => sum(1, k, (j) => roundedWeight(r, j, k) * at(a, j) * at(p, k - j));
 const plainStep = (a: Series, p: readonly number[], k: number, r: number): number => plainSum(a, p, k, r) / (k * at(a, 0));
@@ -267,7 +275,7 @@ function timesAll(factors: readonly ScaledNumber[], by = 1): [number, number] {
 }
 
 /** Whether a coefficient's error bound is finite and below the limit times its size; an exact 0 passes. */
-function withinLimit(term: PowerTerm): boolean {
+function withinLimit(term: Weight): boolean {
   const { value, uncertainty } = term;
   if (!Number.isFinite(value.mantissa) || !Number.isFinite(uncertainty.mantissa)) return false;
   if (uncertainty.mantissa === 0) return true;
