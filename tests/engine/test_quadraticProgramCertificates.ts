@@ -362,3 +362,26 @@ describe("the KKT check holds the gradient's own arithmetic too", () => {
     assert.throws(() => checkStationary(vanishing, [0, 0, 2 ** -476], "x₃ = 2⁻⁴⁷⁶, its gradient 2⁻¹⁰⁷⁶ lost"));
   });
 });
+
+describe("the KKT check holds the weights it drops as rounding to that rounding", () => {
+  it("reject a descent left unexplained where the dropped weight acted, beside an entry with large terms", () => {
+    const large = 2 ** 30;
+    const gap = 2 ** -20;
+    const beside: QuadraticProgramSpec = {
+      q: [
+        [large, large, 0],
+        [large, large, 0],
+        [0, 0, 0],
+      ],
+      c: [-1, 1, 0],
+      inequalities: { coefficients: [[1, 1 - gap, 1]], rhs: [gap] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [
+        { lower: -2, upper: 2 },
+        { lower: -2, upper: 2 },
+        { lower: -2, upper: 2 },
+      ],
+    };
+    assert.throws(() => checkStationary(beside, [1, -1, 0], "x = [1, −1, 0], falling along [1, −1, −1]"));
+  });
+});

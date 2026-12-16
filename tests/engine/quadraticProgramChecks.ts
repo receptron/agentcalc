@@ -117,13 +117,13 @@ export function checkFeasible(problem: QuadraticProgramSpec, x: readonly number[
 const gradientTerms = (problem: QuadraticProgramSpec, x: readonly number[]): number[] =>
   problem.q.map((row, at) => row.reduce((sum, value, j) => sum + Math.abs(value * (x[j] ?? 0)), Math.abs(problem.c[at] ?? 0)));
 
-/** Whether each entry of Nᵀ·λ − g is within SLACK of that entry's gradient terms and of the terms Nᵀ·λ sums there. */
-function isCombination(normals: readonly number[][], lambda: readonly number[], gradient: readonly number[], terms: readonly number[]): boolean {
+/** Whether each entry of Nᵀ·λ − g is within `share` of that entry's gradient terms and of the terms Nᵀ·λ sums there. */
+function isCombination(normals: readonly number[][], lambda: readonly number[], gradient: readonly number[], terms: readonly number[], share = SLACK): boolean {
   return gradient.every((value, k) => {
     const parts = normals.map((normal, at) => (normal[k] ?? 0) * (lambda[at] ?? 0));
     const combined = parts.reduce((sum, part) => sum + part, 0);
     const size = parts.reduce((sum, part) => sum + Math.abs(part), terms[k] ?? 0);
-    return Math.abs(combined - value) <= SLACK * size;
+    return Math.abs(combined - value) <= share * size;
   });
 }
 
@@ -138,12 +138,18 @@ const isNormalProduct = (coefficient: number, weight: number): boolean => {
 
 /** isCombination for a λ main's check never tried, held also to arithmetic that keeps its digits: an overflowing
  *  entry size would allow anything there, and a product lost to underflow would hide a residue. */
-function isHeldCombination(normals: readonly number[][], lambda: readonly number[], gradient: readonly number[], terms: readonly number[]): boolean {
+function isHeldCombination(
+  normals: readonly number[][],
+  lambda: readonly number[],
+  gradient: readonly number[],
+  terms: readonly number[],
+  share: number,
+): boolean {
   const finite = gradient.every((_, k) =>
     Number.isFinite(normals.reduce((sum, normal, at) => sum + Math.abs((normal[k] ?? 0) * (lambda[at] ?? 0)), terms[k] ?? 0)),
   );
   const kept = normals.every((normal, at) => normal.every((coefficient) => isNormalProduct(coefficient, lambda[at] ?? 0)));
-  return finite && kept && isCombination(normals, lambda, gradient, terms);
+  return finite && kept && isCombination(normals, lambda, gradient, terms, share);
 }
 
 /** λ with each weight whose contribution (weight × its normal's largest entry) is at most `noise` as 0: the solve's
@@ -167,17 +173,21 @@ function fitLambda(normals: readonly number[][], gradient: number[]): number[] |
 }
 
 /** Whether some λ ≥ 0 certifies x: main's (the fit with the rounding of 0 judged against the largest contribution)
- *  as main judges it, or the fit as it is, or with the rounding of 0 judged against the largest gradient term as
- *  well, each held also to its arithmetic, the gradient's (`gradientKept`) included. A gradient that is 0 up to its
- *  rounding takes no weight, yet a fit may give it one; any λ ≥ 0 that meets every entry certifies x, so trying more
- *  of them loosens nothing. */
+ *  as main judges it; or the fit as it is; or, for a gradient that is 0 up to its rounding, which takes no weight
+ *  though a fit may give it one, the fit with weights at the rounding of the largest gradient term as 0, each entry
+ *  then met within that rounding. The new ones are held also to their arithmetic (`gradientKept` the gradient's). */
 function isCertified(normals: readonly number[][], gradient: number[], terms: readonly number[], gradientKept: boolean): boolean {
   const fitted = fitLambda(normals, gradient);
   if (fitted === null) return false;
   const bySize = (contributions: number[]): number => CLOSE_SHARE * Math.max(0, ...contributions);
   const byGradient = (contributions: number[]): number => CLOSE_SHARE * Math.max(0, ...contributions, ...terms);
   if (isCombination(normals, withoutNoise(normals, fitted, bySize), gradient, terms)) return true;
-  return gradientKept && [fitted, withoutNoise(normals, fitted, byGradient)].some((lambda) => isHeldCombination(normals, lambda, gradient, terms));
+  if (!gradientKept) return false;
+  // SLACK at an entry with large terms would let the dropped weights leave a real descent unexplained elsewhere.
+  return (
+    isHeldCombination(normals, fitted, gradient, terms, SLACK) ||
+    isHeldCombination(normals, withoutNoise(normals, fitted, byGradient), gradient, terms, CLOSE_SHARE)
+  );
 }
 
 /** Whether every Q_kj × x_j product of the gradient kept its digits. */

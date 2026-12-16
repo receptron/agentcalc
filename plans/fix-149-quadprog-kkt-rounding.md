@@ -16,13 +16,13 @@
 
 ## Fix
 
-The fix is in the test checker only. The solver is unchanged, and so is every tolerance: each entry is still held to SLACK of its own terms and of the terms the weights take there.
+The fix is in the test checker only. The solver is unchanged, and so are the tolerances main applies: each entry is held to SLACK of its own terms and of the terms the weights take there.
 
-- What changes is which weights are tried. Any λ ≥ 0 that meets every entry certifies x, so trying more of them loosens nothing.
+- What changes is which weights are tried. SLACK at an entry with large terms can hide a real descent there, which main caught only because its one fit left a weight elsewhere (review round 8), so a candidate that drops weights is held tighter.
 - The check tries the fitted weights in three forms:
   - as fitted;
   - with weights below CLOSE_SHARE of the largest contribution counted as 0 (main's rule);
-  - with weights below CLOSE_SHARE of the largest contribution or of the largest gradient term counted as 0.
+  - with weights below CLOSE_SHARE of the largest contribution or of the largest gradient term counted as 0, each entry then met within CLOSE_SHARE rather than SLACK: dropping them is justified only if the gradient they leave is rounding.
 - Main's candidate is judged exactly as main judges it, so nothing main passes is rejected. The two new candidates must also keep their arithmetic (review rounds 5 and 6): a finite entry size, and every nonzero weight × nonzero coefficient and every Q_kj × x_j of the gradient a normal double (review round 7), since below that a product loses its digits.
 - **A first design** moved x within the rounding it carries (an allowance from `coupledSizes`). Codex review rounds 1 to 4 kept finding wrong points it accepted: a move along Q's null space, past a held bound or row, or through a chain of equalities. That allowance is estimated from x alone, which is #138's problem, so this PR leaves tolerances alone.
 
@@ -39,6 +39,7 @@ tests/engine/test_quadraticProgramCertificates.ts, kept apart from the existing 
   - descents beside steep coefficients, with x₁ on its bound or on a held row;
   - a point that a chain of equalities links to its optimum.
   - a point whose gradient terms overflow, one whose weight vanishes from an entry by underflow, and one whose gradient entry does.
+  - a descent at an entry with large terms, where the dropped weight acted only at an entry with no gradient (review round 8).
 - Main's certificate still passes at either end of the doubles: a subnormal multiplier, and one whose entry size overflows.
 - Every existing reject case still rejects.
 - A sweep compares the old and new checker over generated programs. The new one rejects nothing the old one passed.
