@@ -4,10 +4,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
 import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
-import type { FormulaValue } from "../../src/engine/types.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 
 /** Computed arguments with the value each gives. */
-const VALUES: ReadonlyMap<string, FormulaValue> = new Map<string, FormulaValue>([
+const VALUES: ReadonlyMap<string, CellValue> = new Map<string, CellValue>([
   ["1+1", 2],
   ["2+1", 3],
   ['CONCAT("1","+i")', "1+i"],
