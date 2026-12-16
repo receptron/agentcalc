@@ -23,3 +23,5 @@ failing with any other error is still rethrown and is still the answer.
   `SERIES_NA_SEED=<seed>`. On main the issue's cases and the property fail.
 - A differential against main over generated calls (series failing with `#N/A`, and other series: written `NA()`, other
   errors, arrays, ranges, text): answers differ only where the series fails with `#N/A`.
+- `tests/engine/test_naFailureAsMissing.ts` (#66) pinned that `SHIFT(NA()+1,1,9)` still answered `#N/A`, #66's scope
+  guard; it now pins `9`, the written `NA()` answer. `DUPLICATED`, with its own reader, keeps its pin.
