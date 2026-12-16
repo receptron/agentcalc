@@ -54,16 +54,37 @@ describe("the subproblem in factored coordinates", () => {
     assertSameOptimum(spec({}));
     assertSameOptimum(spec({ inequalities: { coefficients: [[1, 1]], rhs: [0.1] } }));
     assertSameOptimum(spec({ equalities: { coefficients: [[1, -1]], rhs: [0.2] } }));
-    assertSameOptimum(spec({ bounds: [{ lower: -1, upper: 0.05 }, { lower: 0.7, upper: Infinity }] }));
+    assertSameOptimum(
+      spec({
+        bounds: [
+          { lower: -1, upper: 0.05 },
+          { lower: 0.7, upper: Infinity },
+        ],
+      }),
+    );
   });
 
   it("writes each finite box side as a row and a pinned coordinate as one equality", () => {
-    const factored = factoredProgram(spec({ bounds: [{ lower: 0.3, upper: 0.3 }, { lower: -1, upper: Infinity }] }));
+    const factored = factoredProgram(
+      spec({
+        bounds: [
+          { lower: 0.3, upper: 0.3 },
+          { lower: -1, upper: Infinity },
+        ],
+      }),
+    );
     assert.ok(!isSpreadsheetErrorValue(factored));
     assert.equal(factored.program.inequalities.rhs.length, 1);
     assert.deepEqual(factored.program.inequalities.rhs, [1]);
     assert.deepEqual(factored.program.equalities.rhs, [0.3]);
-    const x = solvedThroughFactor(spec({ bounds: [{ lower: 0.3, upper: 0.3 }, { lower: -1, upper: Infinity }] }));
+    const x = solvedThroughFactor(
+      spec({
+        bounds: [
+          { lower: 0.3, upper: 0.3 },
+          { lower: -1, upper: Infinity },
+        ],
+      }),
+    );
     assert.ok(Math.abs((x[0] ?? Number.NaN) - 0.3) <= AGREEMENT, String(x));
   });
 
@@ -81,9 +102,39 @@ describe("the subproblem in factored coordinates", () => {
   });
 
   it("answers #NUM! for a curvature that is not positive definite and #VALUE! for one that is not symmetric", () => {
-    assert.equal(factoredProgram(spec({ q: [[1, 0], [0, -1]] })), NUM_ERROR);
-    assert.equal(factoredProgram(spec({ q: [[1, 1], [1, 1]] })), NUM_ERROR);
-    assert.equal(factoredProgram(spec({ q: [[1, 0.5], [0, 1]] })), VALUE_ERROR);
+    assert.equal(
+      factoredProgram(
+        spec({
+          q: [
+            [1, 0],
+            [0, -1],
+          ],
+        }),
+      ),
+      NUM_ERROR,
+    );
+    assert.equal(
+      factoredProgram(
+        spec({
+          q: [
+            [1, 1],
+            [1, 1],
+          ],
+        }),
+      ),
+      NUM_ERROR,
+    );
+    assert.equal(
+      factoredProgram(
+        spec({
+          q: [
+            [1, 0.5],
+            [0, 1],
+          ],
+        }),
+      ),
+      VALUE_ERROR,
+    );
   });
 
   it("factors an empty program to an empty one", () => {
