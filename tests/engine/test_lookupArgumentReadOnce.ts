@@ -1,5 +1,5 @@
 /** VLOOKUP, HLOOKUP and MATCH calculate an argument written in place once: the check for a written error and the read
- *  that uses it share one value, so a volatile argument is not drawn twice. */
+ *  that uses it share one value within one call of the function. */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "../../src/engine/index.ts";

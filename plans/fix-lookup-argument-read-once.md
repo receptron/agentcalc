@@ -5,7 +5,7 @@
 Excel calculates every argument written in place before a lookup reads any, so the lookups first check the written
 arguments for an error. That check evaluated each one, and the reader that used it (the table, the column or row
 index, the range-lookup flag, the match type) evaluated it again. A pure argument gives the same value twice; a
-volatile one (`RAND()`) could be checked from one draw and read from another, and every call did the work twice.
+volatile one (`RAND()`) could be checked from one draw and read from another within one call, and the handler did the work twice.
 
 ## Change
 
@@ -18,6 +18,9 @@ volatile one (`RAND()`) could be checked from one draw and read from another, an
 
 ## Scope
 
+- The guarantee is per call of the function: its check for a written error and the reader share one value. The
+  evaluator also calculates some arguments before calling a function (MATCH over an array's match type, a computed
+  table argument's `computedRangeError`); that is tracked in #228.
 - #196 also names AGGREGATE, IMSUM, IMPRODUCT and ANOVA.RM; their readers are separate and stay open there. A census
   of every registered function found more outside #196's list; they are filed separately.
 
