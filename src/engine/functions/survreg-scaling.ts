@@ -202,13 +202,13 @@ const effectsOf = ({ phi, covariates, time, trend }: ScaledFit): number[] => cov
  *  intercept and log σ are in their own units. Statistics formed per unit are free of a subnormal slope's rounding. */
 export const coefficientUnits = ({ covariates }: ScaledFit): number[] => [...covariates.map((standard) => standard.spread), 1, 1];
 
-/** The coefficients per coefficientUnits: each covariate's effect per spread, the intercept, then log σ. */
+/** The coefficients per coefficientUnits: each covariate's effect per spread, the intercept (the log time at x = 0 and
+ *  the error law's 0, summed exactly as a median is, so large centres that cancel keep their difference), then log σ. */
 export function coefficientsPerUnit(fit: ScaledFit): number[] {
   const { phi, covariates, time } = fit;
-  const effects = effectsOf(fit);
-  const shifted = effects.reduce((sum, effect, j) => sum + effect * centreOverSpread(covariates[j] ?? UNSCALED), 0);
-  const intercept = time.centre + time.spread * (phi[covariates.length] ?? 0) - shifted;
-  return [...effects, intercept, (phi[covariates.length + 1] ?? 0) + Math.log(time.spread)];
+  const origin = covariates.map(() => 0);
+  const intercept = plainValue(scaledSum(logTimePieces(fit, origin, 0)));
+  return [...effectsOf(fit), intercept, (phi[covariates.length + 1] ?? 0) + Math.log(time.spread)];
 }
 
 /** √(aᵀΣa). The intercept's weights are at most r/ε (a centre over a spread of the same column), so this does not

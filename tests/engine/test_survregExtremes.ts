@@ -62,6 +62,25 @@ describe("rounding in large covariate terms", () => {
     );
   });
 
+  it("reports the intercept beside large centres whose shifts cancel, as the median at 0", () => {
+    const K = 1e15;
+    const cells: [number, number, number][] = [
+      [1, -1, 0],
+      [4, -1, 0],
+      [0.0625, -1, 2],
+      [0.25, -1, 2],
+      [16, 1, 0],
+      [64, 1, 0],
+      [1, 1, 2],
+      [4, 1, 2],
+    ];
+    const rows = cells.map(([duration, a, b]): StoredCellValue[] => [duration, 1, K + a, K + b]);
+    const table = spilledBeside(`=SURVREG(A1:A8, B1:B8, C1:D8, "lognormal")`, rows);
+    near(numberAt(table, 3, 1), Math.log(8), SAME_MAXIMUM, "intercept");
+    const medians = spilledColumnBeside(`=SURVREG(A1:A9, B1:B9, C1:D9, "lognormal", "predict")`, [...rows, ["", "", 0, 0]]);
+    near(Math.log(Number(medians[8])), numberAt(table, 3, 1), SAME_MAXIMUM, "log median at 0");
+  });
+
   it("tests a slope whose coefficient and error are subnormal as it tests the same slope in units", () => {
     const durations = "{1;1.00000000000001;1.00000000000001;1.00000000000002}";
     const far = spilledBeside(`=SURVREG(${durations}, {1;1;1;1}, {-1.1e308;-1.1e308;1.1e308;1.1e308}, "lognormal")`, ALONE);
