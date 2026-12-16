@@ -39,12 +39,9 @@ function lineOf(grid: CellValue[][]): CellLine | SpreadsheetError {
   return isRow || grid.every((row) => row.length === 1) ? { cells: grid.flat(), isRow } : VALUE_ERROR;
 }
 
+/** The series argument as a line of cells. A calculation failing with #N/A is one #N/A cell, as a written `NA()` is, so
+ *  a function reading #N/A as a missing point reads both alike, and its later arguments are still read. */
 export function cellLineArg(args: string[], context: FunctionContext, index: number): CellLine | SpreadsheetError {
-  return lineOf(gridOf(requiredArg(context, args, index), context));
-}
-
-/** `cellLineArg` for a function that fills missing points: a calculation failing with #N/A is one missing point. */
-function lineWithMissingArg(args: string[], context: FunctionContext, index: number): CellLine | SpreadsheetError {
   const arg = requiredArg(context, args, index);
   return lineOf(naFailureAsMissing(() => gridOf(arg, context)));
 }
@@ -97,7 +94,7 @@ function lineByGroup(
 
 // FILLNA(values, value_or_method, [by])
 const fillnaHandler: FunctionHandler = (args, context) => {
-  const line = lineWithMissingArg(args, context, 0);
+  const line = cellLineArg(args, context, 0);
   if (isSpreadsheetErrorValue(line)) return line;
   const choice = fillChoice(args, context);
   if (isSpreadsheetErrorValue(choice)) return choice;
@@ -106,7 +103,7 @@ const fillnaHandler: FunctionHandler = (args, context) => {
 
 // INTERPOLATE(values, [by])
 const interpolateHandler: FunctionHandler = (args, context) => {
-  const line = lineWithMissingArg(args, context, 0);
+  const line = cellLineArg(args, context, 0);
   return isSpreadsheetErrorValue(line) ? line : lineByGroup(args, context, INTERPOLATE_BY_AT, line, interpolated);
 };
 
