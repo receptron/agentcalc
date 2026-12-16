@@ -110,7 +110,7 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
 - The contract (decided on #1727, option (1)): where scipy 1.18.1's SLSQP reaches a feasible KKT point, MINIMIZE
   lands within 1E-4 of it; elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. A wrong point that
   scipy also stops at is a documented limit, listed in docs/functions.md: an f within 1E-6 of its minimum's (Kraft's
-  tests are absolute), an f whose rounding cannot place x, a nonsmooth f whose differences vanish at a kink, a step
+  tests are absolute), an f whose rounding cannot place x, a nonsmooth f whose differences show no descent at a kink (vanishing or uphill), a step
   below x's own rounding, an improvement in f below f's own rounding, a curvature over the difference step that
   outweighs f's slope, and a step below 1E-6 on the eleventh trial where one steep coordinate uses up the search.
   `tests/tools/generate_minimize_contract_reference.py` (`uv run ... [--seed N]`, prints its seed) draws strictly

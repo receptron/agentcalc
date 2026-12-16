@@ -145,6 +145,11 @@ describe("cases the contract rounds found", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.001*(MAX(p)-0.5*SUM(p))),{0,0,0},,,,{1,1,1},3)").slice(0, 4), [0, 0, 0, 0]);
   });
 
+  it("stops where f's differences point uphill at a kink, as scipy does (a documented limit)", () => {
+    const uphill = -4.76837158203125e-7;
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,ABS(INDEX(p,1)-INDEX(p,2))-0.5*SUM(p)),{0,0},,,,{1,1},2)").slice(0, 3), [uphill, uphill, -uphill]);
+  });
+
   it("weighs the rows by their multipliers, as scipy does, so a step that leaves f unchanged is shortened, not taken", () => {
     const hinge = "1E10*MAX(0,INDEX(p,1)-0.1+INDEX(p,3)-0.01*(INDEX(p,2)-1))^2";
     assertLandsOn(
