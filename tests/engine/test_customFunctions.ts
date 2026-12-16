@@ -428,6 +428,16 @@ describe("the functions are the workbook's alone", () => {
     set.dispose();
   });
 
+  it("looks up Array.isArray before JSON.stringify, as a function's own code would see them", async () => {
+    const body = "Array.isArray = () => { JSON.stringify = () => 'bad'; return false; }; return 42;";
+    const functions = [spec("PROBE", [], body)];
+    const set = await loadCustomFunctions([{ functions }]);
+    const sheet = { name: "Data", functions, data: [[{ v: "=PROBE()" }, { v: "=PROBE()" }]] };
+    const out = calculateWith(set, () => new SpreadsheetEngine().calculate(sheet, [sheet])).data;
+    assert.deepEqual([cellAt(out, 0, 0), cellAt(out, 0, 1)], ["#VALUE!", "#VALUE!"]);
+    set.dispose();
+  });
+
   it("reads nothing from what a replaced JSON.stringify answers", async () => {
     const body = [
       "if (globalThis.saved) return globalThis.seen || 0;",

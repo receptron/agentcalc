@@ -31,15 +31,21 @@ Two earlier attempts in the review show why neither half works alone:
 - What a function threw is still read (its `message`, under the call's deadline) as on main, so a getter on a
   thrown object runs exactly as it did.
 - The catch boundary adds no frame and no per-call allocation: at load it is a top-level `try` statement, and the
-  caller checks the encoding once, after the `try`, so stack depth and heap left to a function match main.
+  caller checks the encoding once, after the `try`, so stack depth and heap left to a function match main. A
+  caught throw's array is released before its `message` is read, so the getter has the heap it had on main; and
+  `Array.isArray` is looked up before `JSON.stringify`, in main's order.
 - The caller answers an object only from its catch: an encoding that is not a string (a replaced `JSON.stringify`)
   answers `undefined`, so nothing is read from it.
 - `docs/engine.md`: the parenthesis saying `interrupted` reads as a time-out is gone.
 
 ## Outside the parity rule
 
-- The load step budget: the catch boundary costs a few instructions, so a body whose escaped code runs to within
-  that margin of the limit now reaches it. The budget bounds the work done; it never promised a particular count.
+Parity covers every answer a function gives with resources to spare. How close to a limit it can get first may move
+by the catch boundary's own small cost:
+
+- The load step budget, and the memory or stack edge: the catch boundary costs a few instructions and bytes, so a
+  body that runs to within that margin of a limit now reaches it. The limits bound the work done and the memory held;
+  they never promised a particular count.
 - Stack text a function can read (`new Error().stack`): positions and frames differ because of the wrapping.
 
 ## Tests

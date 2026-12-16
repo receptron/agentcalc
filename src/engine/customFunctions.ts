@@ -69,7 +69,8 @@ const CALLER_SOURCE = `(fn, args) => {
   let encoded;
   try {
     const result = fn(...JSON.parse(args));
-    encoded = JSON.stringify(Array.isArray(result) ? ["t", result.map((row) => (Array.isArray(row) ? row.map(cell) : [cell(row)]))] : ["v", cell(result)]);
+    if (!Array.isArray(result)) encoded = JSON.stringify(["v", cell(result)]);
+    else encoded = JSON.stringify(["t", result.map((row) => (Array.isArray(row) ? row.map(cell) : [cell(row)]))]);
   } catch (thrown) {
     return [thrown];
   }
@@ -229,8 +230,9 @@ function callInVm({ vm, runtime, caller, fn }: CompiledCall, json: string, calcu
 function callAnswer(vm: QuickJSContext, answer: QuickJSHandle): FormulaValue {
   const kind = vm.typeof(answer);
   const encoded = kind === "string" ? vm.getString(answer) : null;
-  if (kind === "object") messageOf(vm, vm.getProp(answer, 0));
+  const thrown = kind === "object" ? vm.getProp(answer, 0) : null;
   answer.dispose();
+  if (thrown) messageOf(vm, thrown);
   return encoded === null ? VALUE_ERROR : decodedResult(encoded);
 }
 
