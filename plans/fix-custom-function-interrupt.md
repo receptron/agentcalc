@@ -30,6 +30,8 @@ Two earlier attempts in the review show why neither half works alone:
   otherwise its message; a caught throw reports its message.
 - What a function threw is still read (its `message`, under the call's deadline) as on main, so a getter on a
   thrown object runs exactly as it did.
+- The catch boundary adds no frame and no per-call allocation: at load it is a top-level `try` statement, and the
+  caller checks the encoding once, after the `try`, so stack depth and heap left to a function match main.
 - The caller answers an object only from its catch: an encoding that is not a string (a replaced `JSON.stringify`)
   answers `undefined`, so nothing is read from it.
 - `docs/engine.md`: the parenthesis saying `interrupted` reads as a time-out is gone.

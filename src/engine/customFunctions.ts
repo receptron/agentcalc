@@ -66,20 +66,20 @@ const CALLER_SOURCE = `(fn, args) => {
     : typeof v === "boolean" ? ["b", v]
     : v === null || v === undefined ? ["z"]
     : ["e", "#VALUE!"];
-  // Only a caught throw answers an object: a replaced JSON.stringify can answer anything.
-  const text = (encoded) => (typeof encoded === "string" ? encoded : undefined);
+  let encoded;
   try {
     const result = fn(...JSON.parse(args));
-    if (!Array.isArray(result)) return text(JSON.stringify(["v", cell(result)]));
-    return text(JSON.stringify(["t", result.map((row) => (Array.isArray(row) ? row.map(cell) : [cell(row)]))]));
+    encoded = JSON.stringify(Array.isArray(result) ? ["t", result.map((row) => (Array.isArray(row) ? row.map(cell) : [cell(row)]))] : ["v", cell(result)]);
   } catch (thrown) {
     return [thrown];
   }
+  // Only a caught throw answers an object: a replaced JSON.stringify can answer anything.
+  return typeof encoded === "string" ? encoded : undefined;
 }`;
 
 /** `source` evaluated as [true, its value], or [false, what it threw]: only the interrupt's stop, which no catch can
- *  hold, escapes. */
-const caughtSource = (source: string): string => `(() => { try { return [true, ${source}]; } catch (thrown) { return [false, thrown]; } })()`;
+ *  hold, escapes. A statement rather than a function, so loading runs in no frame more than it did. */
+const caughtSource = (source: string): string => `try { [true, ${source}]; } catch (thrown) { [false, thrown]; }`;
 
 // An optional sheet before a reference: `Data!`, `'My data'!`.
 const SHEET = "(?:(?:'(?:[^']|'')+'|[^!'\"(),]+)!)?";
