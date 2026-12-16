@@ -9,6 +9,7 @@
 import { SMALLEST_NORMAL } from "../decimalText";
 import { betaFractionNearOne, takesFractionFromComplement } from "./beta-fraction-near-one-math";
 import { ROUND_UP_ROOM, lowerAnswerLift, lowerTailFromFront } from "./beta-lower-front-math";
+import { takesPowerSeries } from "./beta-series-route-math";
 import { exactLambda } from "./exactLambda";
 import { log1pmx } from "./log1pmx";
 import { betaNearMean, isNearBetaMean } from "./largeShapeBeta";
@@ -136,12 +137,6 @@ function betaContinuedFraction(x: number, complement: number, a: number, b: numb
   return state.result;
 }
 
-// Past this shape the continued fraction loses digits as x nears 1 (the t distribution at
-// df = 1e9 lost 8), so a small 1 − x is summed as a power series instead, while (a + b) times it
-// stays within the reach.
-const SERIES_SHAPE = 1e4;
-const SERIES_REACH = 8;
-
 /** I_y(p, q) by the series y^p (1 − y)^q / (p B(p, q)) · Σ (p + q)_n / (p + 1)_n · yⁿ. Every term
  *  is positive, so nothing cancels; it converges once n passes (p + q) y. */
 function betaPowerSeries(y: number, logY: number, logOneMinusY: number, p: number, q: number): number {
@@ -163,10 +158,9 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   if (logComplement === -Infinity) return scale;
   const x = Math.exp(logX);
   const complement = Math.exp(logComplement);
-  // 1 − (the series) cancels as the answer shrinks; the reach bounds the digits it can lose.
-  const bySeries = Math.max(a, b) >= SERIES_SHAPE && complement * (a + b) <= SERIES_REACH;
   const belowTurn = x < turningPoint(a, b);
-  const tail = tinyShapeTail(complement, logComplement, a, b, bySeries || !belowTurn);
+  const bySeries = takesPowerSeries(complement, a, b, belowTurn);
+  const tail = tinyShapeTail(complement, logComplement, a, b, !belowTurn);
   if (tail !== null) return scale * tail;
   // A tiny a by symmetry, I_x(a, b) = 1 − I_(1−x)(b, a): the fraction below loses about −ln a ulps in its front.
   // The narrow reach: at the wide one, the expansion's own truncation shows in answers the fraction rounds correctly.
