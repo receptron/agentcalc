@@ -6,6 +6,7 @@
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { booleanArg, cellGrid, isLeftOut, optionalNumberArg, type Read } from "./table-args";
+import { naFailureAsMissing } from "./naFailureAsMissing";
 import { imputed, isImputeMethod, type ImputeMethod } from "./impute-math";
 
 const DEFAULT_NEIGHBOURS = 5;
@@ -28,7 +29,7 @@ function neighboursArg(args: string[], context: FunctionContext): Read<number> {
 
 // IMPUTE(data, [method], [k], [has_header]): the header row, when there is one, is kept as it is.
 const imputeHandler: FunctionHandler = (args, context) => {
-  const grid = cellGrid(args, context, 0);
+  const grid = naFailureAsMissing(() => cellGrid(args, context, 0));
   const [method, k, hasHeader] = [methodArg(args, context), neighboursArg(args, context), booleanArg(args, context, 3, false)];
   if (isSpreadsheetErrorValue(method) || isSpreadsheetErrorValue(k) || isSpreadsheetErrorValue(hasHeader))
     return [method, k, hasHeader].find(isSpreadsheetErrorValue) ?? VALUE_ERROR;
