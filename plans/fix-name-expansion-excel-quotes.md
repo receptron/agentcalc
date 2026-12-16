@@ -23,18 +23,24 @@ closing quote kept the text open, so a name written inside a later string litera
 
 ## Scope
 
-- The expansion of a cell's formula, as written. The expansion at evaluation time (`evaluator.ts`, a named LAMBDA
-  calling itself, and INDIRECT's text in `referenceCalls.ts`) runs on the evaluator's form and keeps its rule; a
-  definition written into that form is still Excel text, which is #232.
+- The expansion of a cell's formula, as written. Two other callers keep the evaluator's rule, the default: a named
+  LAMBDA calling itself is expanded again at evaluation time (`evaluator.ts`) in a formula already in the evaluator's
+  form, where a definition written in is still Excel text (#232); and INDIRECT (`referenceCalls.ts`) expands the text
+  value it was given, a name or a reference rather than a formula, so quoted text in it is not expected.
 
 ## Tests
 
 - `tests/engine/test_nameExpansionExcelQuotes.ts`: the issue's cases and their neighbours (a doubled quote, a LET, a
   LAMBDA's arguments, a name whose definition holds `\`; definitions whose quoted text holds a comma and the
-  parameter's name, a LAMBDA in brackets called through LET, and one Excel reads as an invalid parameter), and a generated property: writing every `\` as `/` in the
+  parameter's name, a LAMBDA in brackets called through LET, one Excel reads as an invalid parameter, a call of the
+  name inside its own argument's text, a call through a parameter bound to a LAMBDA, a definition using another name
+  outside and inside its quotes, a deferred call, and a LET inside a definition), and a generated property: writing every `\` as `/` in the
   formula and the definitions changes the answer only by the same swap. Rerun with `NAME_QUOTES_SEED=<seed>`.
-- Without the Excel rule in `calculator.ts`, or at any one handoff inside the expansion, the test fails on its
-  assertions; the one exception is the brackets `bracketedOnce` takes off and puts back, which give the same expression
-  under either rule.
+- Removing the rule at one place at a time turns the test red on its assertions: `calculator.ts`; in
+  `definedNameExpansion.ts` the definition's `parseLambda`, the expansion's `substituteNames` and the rule an inner
+  definition inherits; in `nameBinding.ts` the inlined body and its arguments, a text-bound call's arguments, a nested
+  LET or LAMBDA's arguments, `rewrittenCall`'s `endOfBracket` and `splitArguments`, `endOfVerbatim` and `loneLambda`'s
+  strip. Two places take brackets off a LAMBDA or an argument and give the same expression under either rule, so no
+  answer can show them: `bracketedOnce`, and `loneLambda` in a deferred call.
 - A differential against main over generated formulas: answers differ only for formulas or definitions holding `\`
   before a quote, and the property fails on main and holds here.

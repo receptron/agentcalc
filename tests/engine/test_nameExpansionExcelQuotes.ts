@@ -20,6 +20,14 @@ const NAMES: DefinedNameSpec[] = [
   { name: "Gr", refersTo: '=LAMBDA(x,(LAMBDA(y,y&"\\")))' },
   // Excel reads "\" as a parameter here, which is no name; the evaluator's rule would read one parameter and a text.
   { name: "Bad", refersTo: '=LAMBDA(a,"\\",a,"\\")' },
+  // A call of the name being written in, inside a text the argument quotes; and one through a parameter bound to a LAMBDA.
+  { name: "ApplyFn", refersTo: '=LAMBDA(g,g("a\\"&" g(5) "))' },
+  // A definition that is no LAMBDA, using another name outside its quotes and naming it inside them.
+  { name: "Outer", refersTo: '="a\\"&" K "&K' },
+  // A LAMBDA in brackets bound as text and called with a LAMBDA: the call is deferred, its LAMBDAs unbracketed by the rule.
+  { name: "Tb", refersTo: '=(LAMBDA(f,f("a\\"&" f(5) ")))' },
+  // A LET inside the definition: the parameter written into its arguments, not into their quoted text.
+  { name: "Nest", refersTo: '=LAMBDA(p,LET(q,"\\"&" p ",q&p))' },
 ];
 
 /** What `formula` answers in A1 of a sheet defining `names`. */
@@ -40,6 +48,11 @@ const CASES: readonly [formula: string, expected: CellValue][] = [
   ["=Q(7)", "\\,s,7"],
   ["=LET(z,Gr(1),z(1))", "1\\"],
   ["=Bad(1)", "#NAME?"],
+  ['=F("a\\"&" F(5) ")', "a\\ F(5) !"],
+  ["=ApplyFn(LAMBDA(x,x))", "a\\ g(5) "],
+  ["=Outer", "a\\ K 7"],
+  ['=Tb(LAMBDA(s,s&"\\"&" s "))', "a\\ f(5) \\ s "],
+  ["=Nest(1)", "\\ p 1"],
 ];
 
 describe("defined names in a formula's quoted text", () => {
@@ -67,6 +80,11 @@ const PIECES = [
   '""""',
   "Q(7)",
   "LET(z,Gr(1),z(1))",
+  'F("a\\"&" F(5) ")',
+  "ApplyFn(LAMBDA(x,x))",
+  "Outer",
+  'Tb(LAMBDA(s,s&"\\"&" s "))',
+  "Nest(1)",
 ];
 const MAX_PIECES = 5;
 const TRIALS = 200;
