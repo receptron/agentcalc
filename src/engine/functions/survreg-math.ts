@@ -9,6 +9,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
+import { exactSum } from "./exact-residual-math";
 import { maximise, zeroCurvature, type Curvature, type Maximum } from "./newton-math";
 import type { Matrix } from "./matrix-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
@@ -68,27 +69,28 @@ interface ScaledSubject {
 /** The covariates followed by the intercept's 1. */
 const design = (x: readonly number[]): number[] => [...x, 1];
 
-/** One subject's share of the log-likelihood (less the −log t of each event, added back once the fit is done),
- *  gradient and information at θ = (b, c), u = c·y − x̃·b. */
-function addSubject(state: Curvature, law: ErrorLaw, subject: ScaledSubject, theta: readonly number[]): void {
+/** Adds one subject's gradient and information at θ = (b, c), u = c·y − x̃·b, and answers its share of the
+ *  log-likelihood (less the −log t of each event, added back once the fit is done). */
+function addSubject(state: Curvature, law: ErrorLaw, subject: ScaledSubject, theta: readonly number[]): number {
   const row = design(subject.x);
   const c = theta[row.length] ?? 0;
   const u = standardisedAt(subject, theta);
   const { value, first, second } = subject.event ? law.event(u) : law.censored(u);
   const events = subject.event ? 1 : 0;
   const slopes = [...row.map((value) => -value), subject.y];
-  state.value += value + events * Math.log(c);
+  const share = value + events * Math.log(c);
   slopes.forEach((slope, j) => (state.gradient[j] = (state.gradient[j] ?? 0) + first * slope));
   state.gradient[row.length] = (state.gradient[row.length] ?? 0) + events / c;
   state.information.forEach((line, j) => line.forEach((_, h) => (line[h] = (line[h] ?? 0) - second * (slopes[j] ?? 0) * (slopes[h] ?? 0))));
   const corner = state.information[row.length];
   if (corner) corner[row.length] = (corner[row.length] ?? 0) + events / (c * c);
+  return share;
 }
 
 function curvatureAt(law: ErrorLaw, subjects: readonly ScaledSubject[], theta: readonly number[]): Curvature {
   const state = zeroCurvature(theta.length);
-  subjects.forEach((subject) => addSubject(state, law, subject, theta));
-  return state;
+  const shares = subjects.map((subject) => addSubject(state, law, subject, theta));
+  return { ...state, value: exactSum(shares) };
 }
 
 /** The start on the fitted scale: no effects, and c small enough that no |u| exceeds 1, where the laws'
@@ -148,7 +150,7 @@ function scaledSubjects(subjects: readonly AftSubject[], basis: readonly boolean
 /** The log-likelihood on the data's scale: each event's density in t carries 1/(r·t) beside the fitted scale's. */
 function dataLogLikelihood(scaledValue: number, subjects: readonly AftSubject[], timeSpread: number): number {
   const events = subjects.filter((subject) => subject.event);
-  return scaledValue - events.length * Math.log(timeSpread) - events.reduce((sum, subject) => sum + Math.log(subject.duration), 0);
+  return exactSum([scaledValue, -events.length * Math.log(timeSpread), ...events.map((subject) => -Math.log(subject.duration))]);
 }
 
 /** The rescaling of a fit: each covariate's factor and the log times' (c). */
@@ -229,11 +231,13 @@ const rescaledTheta = (theta: readonly number[], { covariates, time }: Rescaling
 
 /** The maximum refitted once on subjects rescaled so that each slope's standard error and c are 1: Newton's step
  *  tolerance is absolute, so the first fit can stop short where a parameter is far smaller than 1 (c started tiny,
- *  a covariate standardised far out); in the rescaled terms the tolerance is a share of each standard error. */
-function settledMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[], maximum: Maximum, scale: Scale): Read<{ maximum: Maximum; rescaling: Rescaling }> {
+ *  a covariate standardised far out); in the rescaled terms the tolerance is a share of each standard error. The
+ *  refit only refines: where it does not settle (a likelihood flat to rounding along a far subject), the first stands. */
+function settledMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[], maximum: Maximum, scale: Scale): { maximum: Maximum; rescaling: Rescaling } {
   const rescaling = rescalingOf(maximum, scale);
   const refit = maximumOn(law, rescaledSubjects(scaled, rescaling), rescaledTheta(maximum.theta, rescaling));
-  return isSpreadsheetErrorValue(refit) ? refit : { maximum: refit, rescaling };
+  if (!isSpreadsheetErrorValue(refit)) return { maximum: refit, rescaling };
+  return { maximum, rescaling: { covariates: rescaling.covariates.map(() => 1), time: 1 } };
 }
 
 /** The scale the settled maximum lies on: each covariate's spread and the time spread divided by their factors,
@@ -253,7 +257,6 @@ function fitOn(law: ErrorLaw, subjects: readonly AftSubject[], basis: readonly b
   const first = firstMaximum(law, prepared.scaled);
   if (isSpreadsheetErrorValue(first)) return first;
   const settledFit = settledMaximum(law, prepared.scaled, first, prepared.scale);
-  if (isSpreadsheetErrorValue(settledFit)) return settledFit;
   const { maximum } = settledFit;
   const scale = rescaledScale(prepared.scale, settledFit.rescaling);
   const c = maximum.theta.at(-1) ?? 0;

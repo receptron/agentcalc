@@ -27,7 +27,7 @@ on the scale, the shape a constant.
   any start. Coefficients and covariance go back to (β, β₀, shape) by the delta method (exact at a stationary
   point). AIC = 2k − 2ℓ. Newton starts with no effects and c small enough that no |u| exceeds 1 (the Weibull's
   curvature e^u would otherwise swamp the rest).
-  Newton's step tolerance is absolute, so every fit is refitted once on subjects rescaled so that each slope's
+  Newton's step tolerance is absolute, so every fit is refitted once (only to refine: where the refit does not settle, the first maximum stands; the log-likelihood is an exact sum of its terms) on subjects rescaled so that each slope's
   standard error and c are 1 where the spreads they divide stay representable (a factor that would overflow a spread, or leave it subnormal, is moved just enough to keep it normal), so the tolerance is a share of each standard error. The fit is prepared on the
   events first (covariate standards, the line); where that does not settle it is prepared on every subject, unless the events' residuals were all rounding, which no preparation can bound. A
   subject censored below the rest is left out of the start's reach. Where that start does not settle, Newton starts again by one rule (survreg-start.ts): the censored subjects whose curvature in the slopes (its law's times |x̃|²) outweighs all the events' are "strong" (at b = 0 its rank-1 curvature can swallow the events'); the fit without them gives the level and scale, and the slopes are those nearest its that hold every strong subject at the u where its own law's curvature times |x̃|² falls to one (bisection on u ≤ 0), a convex QP solved by QUADPROG's solver. Far durations take the log of their ratio to

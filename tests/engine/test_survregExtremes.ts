@@ -348,3 +348,27 @@ describe("rescaling where a covariate's spread is subnormal", () => {
     near(numberAt(subnormal, 1, 3), numberAt(affine, 1, 3), SAME_MAXIMUM, "slope z");
   });
 });
+
+describe("the refit and the sums behind the likelihood", () => {
+  it("keeps the first maximum where the rescaled refit meets a likelihood flat to rounding, as on shrunken covariates", () => {
+    const cases: [string, number][] = [
+      ["weibull", 5e10],
+      ["loglogistic", 1e11],
+    ];
+    cases.forEach(([distribution, far]) => {
+      const fitted = (unit: number) =>
+        spilledBeside(`=SURVREG({1;4;4;16;2}, {1;1;1;1;0}, {${[-1, -1, 1, 1, -far].map((x) => x / unit).join(";")}}, "${distribution}")`, ALONE);
+      near(numberAt(fitted(1), 4, 1), numberAt(fitted(far), 4, 1), SAME_MAXIMUM, distribution);
+      near(numberAt(fitted(1), 1, 3), numberAt(fitted(far), 1, 3), SAME_MAXIMUM, `${distribution} slope z`);
+    });
+  });
+
+  it("sums the likelihood of many subjects without accumulating rounding, as its closed form 0", () => {
+    // Two groups with the same log-time spread around their medians: σ is half the gap, and the log-likelihood is 0.
+    const ROWS = 10000;
+    const LIKELIHOOD_TOLERANCE = 1e-11;
+    const cells = Array.from({ length: ROWS }, (_, i): StoredCellValue[] => [i < ROWS / 2 ? 0.08901605491595148 : 0.657744623479457, 1, i % 2 === 0 ? -1 : 1]);
+    const table = spilledBeside(`=SURVREG(A1:A${ROWS}, B1:B${ROWS}, C1:C${ROWS}, "lognormal")`, cells);
+    assert.ok(Math.abs(Number(numberAt(table, 4, 1))) < LIKELIHOOD_TOLERANCE, `${numberAt(table, 4, 1)}`);
+  });
+});
