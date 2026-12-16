@@ -59,6 +59,14 @@ describe("defined names in a formula's quoted text", () => {
   CASES.forEach(([formula, expected]) => {
     it(`${formula} answers ${JSON.stringify(expected)}`, () => assert.equal(answer(formula), expected));
   });
+  it("skips a sheet name in apostrophes by its own rule, a doubled apostrophe standing for one", () => {
+    const formula = `=Two("a\\",'O''K, K'!A2)&" K "&K`;
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+      { name: "S", data: [[{ v: formula }]], names: NAMES },
+      { name: "O'K, K", data: [[{ v: 0 }], [{ v: 4 }]] },
+    ]);
+    assert.equal(sheet?.data[0]?.[0] ?? null, "a\\4 K 7");
+  });
 });
 
 const PIECES = [
