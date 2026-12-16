@@ -99,6 +99,7 @@ interface ContractCase {
   scipy_kkt: boolean;
   scipy_success: boolean;
   scipy_x: number[];
+  scipy_fun: number;
 }
 
 const isContractCase = (value: unknown): value is ContractCase =>
@@ -108,7 +109,8 @@ const isContractCase = (value: unknown): value is ContractCase =>
   typeof field(value, "fun") === "number" &&
   typeof field(value, "scipy_kkt") === "boolean" &&
   typeof field(value, "scipy_success") === "boolean" &&
-  isNumbers(field(value, "scipy_x"));
+  isNumbers(field(value, "scipy_x")) &&
+  typeof field(value, "scipy_fun") === "number";
 
 const contractCases = referenceCases("minimize-contract-reference.json", isContractCase);
 const isNear = (answer: readonly unknown[], expected: readonly number[]): boolean =>
@@ -121,10 +123,11 @@ const isNear = (answer: readonly unknown[], expected: readonly number[]): boolea
 const KRAFT_ACCURACY = 1e-6;
 
 /** Where scipy does not reach the minimum, what its stopping could answer: the point it stops at, or one whose f is
- *  within Kraft's accuracy of the minimum's. */
+ *  within Kraft's accuracy of that point's or of the minimum's. */
 const isWhereScipyStops = (answer: readonly unknown[], reference: ContractCase): boolean => {
   const value = answer[reference.x.length];
-  return (reference.scipy_success && isNear(answer, reference.scipy_x)) || (typeof value === "number" && Math.abs(value - reference.fun) < KRAFT_ACCURACY);
+  const within = (target: number): boolean => typeof value === "number" && Math.abs(value - target) < KRAFT_ACCURACY;
+  return (reference.scipy_success && (isNear(answer, reference.scipy_x) || within(reference.scipy_fun))) || within(reference.fun);
 };
 
 describe("the contract on scaled, ill-conditioned programs: scipy's minimum is ours, and elsewhere scipy's stop or #NUM!", () => {

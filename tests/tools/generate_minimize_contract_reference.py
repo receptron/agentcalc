@@ -11,10 +11,11 @@ started at their own minimum; a case is drawn again unless double precision dete
 tolerance, through f and through scipy's difference step (no evaluation of f could do better, and where f's rounding
 swamps its slope the noise decides where any SLSQP stops; see resolvable). Its exact minimum comes from the KKT
 system of the one active set that is primal and dual feasible. scipy's SLSQP (default options) is run from the same
-start: "scipy_kkt" records whether it reached that minimum, and "scipy_x" / "scipy_success" where it stopped. The
-contract: where scipy_kkt, the engine must answer the minimum; elsewhere it may answer the minimum, the point scipy
-stops at (where it reports success), a point whose f is within Kraft's absolute accuracy of the minimum's (his tests
-cannot tell them apart, so scipy's stopping may land on either), or #NUM!.
+start: "scipy_kkt" records whether it reached that minimum, and "scipy_x" / "scipy_fun" / "scipy_success" where it
+stopped. The contract: where scipy_kkt, the engine must answer the minimum; elsewhere it may answer the minimum, the
+point scipy stops at or one whose f is within Kraft's absolute accuracy of that point's (where scipy reports
+success), a point whose f is within that accuracy of the minimum's (his tests cannot tell them apart, so scipy's
+stopping may land on any of them), or #NUM!.
 Regenerate with:  uv run tests/tools/generate_minimize_contract_reference.py [--seed N]
 """
 
@@ -226,6 +227,7 @@ def main():
             "scipy_status": int(run.status),
             "scipy_success": bool(run.success),
             "scipy_x": run.x.tolist(),
+            "scipy_fun": float(run.fun),
         })
     OUT.write_text(json.dumps({"scipy": "1.18.1", "seed": seed, "cases": cases}, indent=2) + "\n")
     print(f"{sum(c['scipy_kkt'] for c in cases)} of {len(cases)} reached by scipy")

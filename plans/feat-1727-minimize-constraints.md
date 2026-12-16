@@ -116,7 +116,10 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   1.18.1 reports them as a line-search stop (status 8), not as incompatible constraints (status 4), so the generator
   shows infeasibility itself, by the least total violation.
 - The contract (decided on #1727, option (1)): where scipy 1.18.1's SLSQP reaches a feasible KKT point, MINIMIZE
-  lands within 1E-4 of it; elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. A wrong point that
+  lands within 1E-4 of it; elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. Where scipy stops
+  successfully short of the minimum, a point whose f is within 1E-6 of scipy's stop counts as that stop (decided on
+  #1727 after (B′): contract seeds found small-f programs where both stop on Kraft's absolute |Δf| test at nearby
+  points further apart than 1E-4, and scipy started at MINIMIZE's point stays there; limit (1) applied to scipy's stop). A wrong point that
   scipy also stops at is a documented limit, listed in docs/functions.md: an f within 1E-6 of its minimum's (Kraft's
   tests are absolute), an f whose rounding cannot place x, a nonsmooth f whose differences show no descent at a kink (vanishing or uphill), a step
   below x's own rounding, an improvement in f below f's own rounding, a curvature over the difference step that
@@ -131,8 +134,8 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   convex quadratics scaled and ill-conditioned across decades (objective, curvature, rows, a large term along a row's
   normal, starts at the minimum), takes the exact minimum from the KKT system, and records whether scipy reached it
   and where it stopped in `tests/engine/fixtures/minimize-contract-reference.json`. Where scipy does not reach it,
-  the test accepts the minimum, scipy's stop (where scipy reports success), a point whose f is within 1E-6 of the
-  minimum's, or `#NUM!`. A case is drawn again when a shift past the tolerance changes f by less than its rounding,
+  the test accepts the minimum, scipy's stop or a point whose f is within 1E-6 of its f (where scipy reports
+  success), a point whose f is within 1E-6 of the minimum's, or `#NUM!`. A case is drawn again when a shift past the tolerance changes f by less than its rounding,
   or when f's rounding over scipy's step, as a slope, would shift x past the tolerance (decided on #1727: there the
   noise decides where any SLSQP stops). The in-test `resolvable` filter of the scaled property skips the same cases.
 - The half-space projection property holds x to the contract's 1E-4·max(1, |x|), not 1E-7 (decided on #1727): on its
