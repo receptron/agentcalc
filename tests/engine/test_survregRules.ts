@@ -359,6 +359,12 @@ describe("tripleSum", () => {
     assert.equal(tripleSum(2, [], [], []), 2);
   });
 
+  it("keeps a product whose first two factors make a subnormal number", () => {
+    const [s, a, b] = [Math.exp(-700), 1e-12, 1e9];
+    assert.equal(tripleSum(0, [s], [a], [b]), tripleSum(0, [s], [b], [a]));
+    assert.ok(Math.abs(tripleSum(0, [s], [a], [b]) / -(s * (a * b)) - 1) < Number.EPSILON);
+  });
+
   it("is the same in either order of its two factors", () => {
     const SEED = 82;
     const TRIALS = 200;

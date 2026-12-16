@@ -9,14 +9,15 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { twoProduct } from "./double-double-math";
-import { exactSum, sumOfProducts } from "./exact-residual-math";
+import { exactSum, scaledOf, scaledSum, sumOfProducts } from "./exact-residual-math";
+import { plainValue } from "./scaledNumber";
 import { maximise, type Curvature, type Maximum } from "./newton-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
 import { heldLevel, nearestHolding } from "./survreg-start";
 import { IDENTIFICATION_TESTS, type IdentificationTest, reportedJacobian, sandwich, settledWhenStalled } from "./survreg-stop";
 import {
   exponentOfPieces,
+  productOf,
   logTimePieces,
   coefficientsPerUnit,
   coefficientUnits,
@@ -104,12 +105,14 @@ function curvatureAt(law: ErrorLaw, subjects: readonly ScaledSubject[], theta: r
   return { value: exactSum(terms.map((term) => term.share)), gradient, information };
 }
 
-/** start − Σ sᵢ·aᵢ·bᵢ rounded once: −sᵢ·aᵢ is kept as its two exact parts, so the sum is the same in either order of
- *  a and b and the information symmetric. */
+/** start − Σ sᵢ·aᵢ·bᵢ rounded once: each triple product is kept as its exact parts at a power of two (so no part is
+ *  subnormal or past the largest number), so the sum is the same in either order of a and b and the information
+ *  symmetric. */
 export function tripleSum(start: number, s: readonly number[], a: readonly number[], b: readonly number[]): number {
-  const parts = s.map((value, i) => twoProduct(-value, a[i] ?? 0));
-  const lows = parts.map(([, low]) => (Number.isFinite(low) ? low : 0));
-  return sumOfProducts(start, [...parts.map(([high]) => high), ...lows], [...b, ...b]);
+  const pieces = s.flatMap((value, i) =>
+    productOf(scaledOf(-value), scaledOf(a[i] ?? 0)).flatMap(([part, power]) => productOf(scaledOf(part, power), scaledOf(b[i] ?? 0))),
+  );
+  return plainValue(scaledSum([[start, 0], ...pieces]));
 }
 
 /** The start on the fitted scale: no effects, and c small enough that no |u| exceeds 1, where the laws'
