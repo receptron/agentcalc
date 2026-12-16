@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: `INTEG.TEXT` reads a constant written as arithmetic exactly only where the engine computes the same value up to rounding. An exponent such as `(2+(0.1+0.2-0.3)*2^30*2^24)`, which reads exactly as 2 but which the engine computes as 3, gave the antiderivative of the wrong power; it is now `#N/A`, and such a factor free of x is kept as written ([#219](https://github.com/receptron/agentcalc/issues/219)).
 - Fix: `IMSUM` and `IMPRODUCT` calculate a computed argument that is one value once per call, where they calculated it to tell a value from an array and again to read it (references and arrays were read once already) ([#196](https://github.com/receptron/agentcalc/issues/196)).
 - Fix: `FILLNA`, `INTERPOLATE`, `DROPNA` and `IMPUTE` read a calculated `#N/A` in their table, such as `NA()+1`, as a missing value, as they read a written `NA()`; before, it was their answer. A calculation failing with any other error is still the answer ([#66](https://github.com/receptron/agentcalc/issues/66)).
 - Fix: a workbook function that throws an error whose message is `interrupted` shows `#VALUE!` like any other thrown error, instead of `#NUM!` as if it had timed out; a body that throws it while loading reports that message. The engine now tells a time-out by its own interrupt, which no catch inside the function can hold, rather than by the message ([#56](https://github.com/receptron/agentcalc/issues/56)).

@@ -2,12 +2,14 @@
  * A LAMBDA body read as a ratio of two polynomials in x with exact rational coefficients, for INTEG.TEXT's
  * partial fractions: numbers, x, negation, +, −, *, / and whole powers (negative ones too, by ^ or POWER). A number is read
  * as the decimal it is written as, so no coefficient moves. Anything else, or a degree past
- * MAX_DEGREE on either side, or a coefficient whose numerator or denominator reaches 10^15, is null. Pure.
+ * MAX_DEGREE on either side, or a coefficient whose numerator or denominator reaches 10^15, is null, and so is a part
+ * written from numbers alone whose exact value disagrees with the value the engine computes for it. Pure.
  */
 
 import type { Fraction } from "./rational-math";
 import { divide, fraction, ONE, polyAdd, polyMultiply, polyPower, polyScale, trim, type RationalPolynomial } from "./rational-polynomial-math";
 import type { Expr } from "./symbolic-expression";
+import { agreesWithEngine, floatOf } from "./symbolic-float";
 
 // Past this degree on either side a ratio is left to the other rules.
 const MAX_DEGREE = 60;
@@ -102,9 +104,21 @@ function callRatio(read: RatioReader, node: Expr & { kind: "call" }): Ratio | nu
   return isPower && base !== undefined && exponent !== undefined ? powerOf(read, base, exponent) : null;
 }
 
-/** The reader of nodes as ratios of polynomials in the variable `isX` names, each node read once. */
-export function ratioReader(isX: (node: Expr) => boolean): RatioReader {
-  const unmemoised: RatioReader = (node) => {
+/**
+ * The exact reading of a part written from numbers alone, or null where the engine's own steps do not reach it:
+ * (0.1 + 0.2 − 0.3)·2⁵⁴ reads exactly as 0 but the engine computes 1, and integrating 0 would answer for another body.
+ */
+function agreedConstant(ratio: Ratio | null, value: number): Ratio | null {
+  const [top = fraction(0n)] = ratio?.top ?? [];
+  const [bottom] = ratio?.bottom ?? [];
+  if (ratio === null || bottom === undefined || ratio.top.length > 1 || ratio.bottom.length !== 1) return null;
+  return agreesWithEngine(divide(top, bottom), value) ? ratio : null;
+}
+
+/** One step of reading a node, its parts read by `read`. */
+const readStep =
+  (isX: (node: Expr) => boolean, read: RatioReader): RatioReader =>
+  (node) => {
     if (node.kind === "number") {
       const value = decimalFraction(node.value);
       return value === null ? null : bounded({ top: trim([value]), bottom: [ONE] });
@@ -117,14 +131,29 @@ export function ratioReader(isX: (node: Expr) => boolean): RatioReader {
     if (node.kind === "call") return callRatio(read, node);
     return node.kind === "arithmetic" ? combined(read, node) : null;
   };
-  // Nodes are interned, so each is read once however often the rules ask for it.
+
+// Nodes are interned, so each is read once however often the rules ask for it.
+function memoised(readOnce: RatioReader): RatioReader {
   const memo = new Map<Expr, Ratio | null>();
-  const read: RatioReader = (node) => {
+  return (node) => {
     const known = memo.get(node);
     if (known !== undefined) return known;
-    const ratio = unmemoised(node);
+    const ratio = readOnce(node);
     memo.set(node, ratio);
     return ratio;
   };
+}
+
+/**
+ * The reader of nodes as ratios of polynomials in the variable `isX` names. A whole part written from numbers alone is
+ * read exactly and then checked once against the value the engine computes for it, so a step inside it may cancel as
+ * long as the part as a whole agrees.
+ */
+export function ratioReader(isX: (node: Expr) => boolean): RatioReader {
+  const exact: RatioReader = memoised((node) => readStep(isX, exact)(node));
+  const read: RatioReader = memoised((node) => {
+    const value = node.kind === "number" ? null : floatOf(node);
+    return value === null ? readStep(isX, read)(node) : agreedConstant(exact(node), value);
+  });
   return read;
 }

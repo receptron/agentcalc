@@ -16,7 +16,8 @@
  * - EXP(u) times SIN(v) or COS(v) for linear u and v, alone or times a polynomial, by parts (exp-trig-integral-math.ts);
  * - whole powers and products of SIN and COS of linear angles, by the product-to-sum formulas (trig-product-math.ts), alone or times a polynomial, then by parts.
  * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, and the squares of TAN, SEC, CSC and COT (symbolic-integral-tangent.ts).
- * Every number written is exact: u, n and p are read as exact fractions (the ratio reader), every coefficient
+ * Every number written is exact: u, n and p are read as exact fractions (the ratio reader; a constant written as
+ * arithmetic only where the engine computes the same value, symbolic-float.ts), every coefficient
  * is worked in BigInt and written only while it fits 10^15, so neither rounding nor a hidden step (SIGN, a
  * comparison, IF) can pass for a straight line. The constant of integration is left out, as sympy leaves it. Pure.
  */
@@ -40,6 +41,7 @@ import {
   ZERO,
   type RationalPolynomial,
 } from "./rational-polynomial-math";
+import { floatOf, powerParts } from "./symbolic-float";
 import { LARGEST_WRITTEN, ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
@@ -390,27 +392,6 @@ function powerOfLinear(context: Context, base: Expr, exponent: Expr, n: Fraction
   return raised.denominator === 1n && whole === null ? null : scaled(context, divide(ONE, multiply(raised, slope)), power);
 }
 
-const FLOAT_STEPS: Readonly<Record<string, (a: number, b: number) => number>> = {
-  "+": (a, b) => a + b,
-  "-": (a, b) => a - b,
-  "*": (a, b) => a * b,
-  "/": (a, b) => a / b,
-};
-
-/** A node written from numbers alone, evaluated in floating point as the engine does; null for anything else. */
-function floatOf(node: Expr): number | null {
-  if (node.kind === "number") return node.value;
-  if (node.kind === "negate") return outsideNumber(floatOf(node.operand), (value) => -value);
-  const power = powerParts(node);
-  const [base, exponent] = power === null ? [null, null] : [floatOf(power[0]), floatOf(power[1])];
-  if (power !== null) return base === null || exponent === null || (base === 0 && exponent <= 0) ? null : base ** exponent;
-  if (node.kind !== "arithmetic") return null;
-  const [left, right, step] = [floatOf(node.left), floatOf(node.right), FLOAT_STEPS[node.operator]];
-  return left === null || right === null || step === undefined ? null : step(left, right);
-}
-
-const outsideNumber = (value: number | null, combine: (value: number) => number): number | null => (value === null ? null : combine(value));
-
 /**
  * A base whose c^u has an antiderivative c^u/(a·LN c): a number above 0 and not 1 both exactly and as the engine
  * evaluates it (so LN c is no 0). A parameter or reference is no base: where it is 0 or 1 the text would fail where the body does not.
@@ -685,13 +666,6 @@ function rationalIntegral(context: Context, ratio: Ratio): Expr | null {
 
 /** A number written that is no finite number (1E309), which no text could write back. */
 const hasNonFinite = (node: Expr): boolean => (node.kind === "number" ? !Number.isFinite(node.value) : childrenOf(node).some(hasNonFinite));
-
-/** base and exponent of ^ or POWER, else null. */
-function powerParts(node: Expr): [Expr, Expr] | null {
-  if (node.kind === "arithmetic" && node.operator === "^") return [node.left, node.right];
-  const [base, exponent] = node.kind === "call" && node.name.toUpperCase() === "POWER" && node.args.length === 2 ? node.args : [];
-  return base === undefined || exponent === undefined ? null : [base, exponent];
-}
 
 /** An antiderivative of `body` in the parameter `name`, or null when no rule applies; a power of a linear term is integrated as one, not expanded, so its values do not cancel. */
 export function antiderivative(algebra: ExactWriter, body: Expr, name: string): Expr | null {

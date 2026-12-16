@@ -578,3 +578,36 @@ describe(`generated TAN, COT, SEC and CSC bodies (seed ${baseSeed}; rerun with I
     });
   });
 });
+
+// Rounds to 2 + 1 in the engine: (0.1 + 0.2 − 0.3) is 2⁻⁵⁴ there, not 0.
+const COMPUTED_THREE = "(2+(0.1+0.2-0.3)*2^30*2^24)";
+
+describe("INTEG.TEXT reads a constant written as arithmetic only where the engine computes the same value", () => {
+  it("answers #N/A for a constant the engine computes otherwise: an exponent read as 2 but computed as 3, or a 0 that is not", () => {
+    [
+      `x^${COMPUTED_THREE}`,
+      `POWER(x, ${COMPUTED_THREE})`,
+      `SIN(x)^${COMPUTED_THREE}`,
+      `TAN(x)^${COMPUTED_THREE}`,
+      `x*SIN(x)^${COMPUTED_THREE}`,
+      "x^(1+1E-15-1)",
+      "1/(x^2+(0.1+0.2-0.3))",
+      "(x+1*(0.1+0.2-0.3))^2",
+    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+
+  it("keeps such a factor as written, in front, where it is free of x", () => {
+    assert.equal(integralOf("(0.1+0.2-0.3)*2^54*x"), "(0.1 + 0.2 - 0.3)*2^54*(1/2*x^2)");
+    assert.equal(integralOf("EXP(x)*(1+1E-16-1)"), "EXP(x)*(1 + 1e-16 - 1)");
+  });
+
+  it("still reads a constant the engine reaches up to rounding exactly", () => {
+    assert.equal(integralOf("(0.1+0.2)*x"), "3/20*x^2");
+    assert.equal(integralOf("x^(4/2)"), "1/3*x^3");
+    assert.equal(integralOf("x^(0.1+0.2)"), "10/13*(x*x^(0.1 + 0.2))");
+    assert.equal(integralOf("(x+1)^3*0.1"), "1/40*x^4 + 1/10*x^3 + 3/20*x^2 + 1/10*x");
+    // A step inside may cancel as long as the part as a whole agrees.
+    assert.equal(integralOf("(x+(1-(0.1+0.2-0.3)))^2"), "1/3*(x + (1 - (0.1 + 0.2 - 0.3)))^3");
+    assert.equal(integralOf("x^(((0.1+0.2-0.3)-0.1)-0.2)"), "10/7*(x*x^(0.1 + 0.2 - 0.3 - 0.1 - 0.2))");
+  });
+});
