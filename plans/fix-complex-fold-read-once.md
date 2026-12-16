@@ -3,8 +3,9 @@
 ## Problem
 
 `everyComplex` in `complex.ts` calculates each argument that is not a reference to tell a value from an array. For a
-value it then read the argument again through `complexArgument`, which calculated it a second time. A volatile
-argument (`RAND()`) could be checked from one draw and combined from another, and every call did the work twice.
+value that is not a blank reference it then read the argument again through `complexArgument`, which calculated it a
+second time. A volatile argument (`RAND()`) could be checked from one draw and combined from another. References and
+arrays were read once already.
 
 ## Change
 
@@ -19,7 +20,8 @@ argument (`RAND()`) could be checked from one draw and combined from another, an
 
 ## Tests
 
-- `tests/engine/test_complexFoldReadOnce.ts`: with a recording context, a computed argument of IMSUM and IMPRODUCT is
-  evaluated once (every case is red before this change).
+- `tests/engine/test_complexFoldReadOnce.ts`: a context records every read, in order, with the reader that made it:
+  with `evaluateFormula` alone and with a sheet's `evaluateValue` too, each computed argument is read once (every case
+  is red before this change, and the sheet case is red if only the `evaluateValue` path reads again).
 - Differential run (old `complex.ts` beside the new one over generated IMSUM and IMPRODUCT formulas on a sheet, with
   complex text, numbers, logicals, empty and blank cells, arrays, ranges, unions and errors): identical answers.

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fix: `IMSUM` and `IMPRODUCT` calculate an argument that is one value once per call, where they calculated it to tell a value from an array and again to read it ([#196](https://github.com/receptron/agentcalc/issues/196)).
+- Fix: `IMSUM` and `IMPRODUCT` calculate a computed argument that is one value once per call, where they calculated it to tell a value from an array and again to read it (references and arrays were read once already) ([#196](https://github.com/receptron/agentcalc/issues/196)).
 - New: `INTEG.TEXT` integrates the squares of `TAN`, `SEC`, `CSC` and `COT` of a linear argument, such as `TAN(x)^2` and `SEC(2*x + 1)^2`. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `INTEG.TEXT` integrates `TAN`, `COT`, `SEC`, `CSC` and `TANH` of a linear argument, such as `TAN(x)` and `SEC(2*x + 1)`. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `INTEG.TEXT` integrates a polynomial times `EXP`·`SIN` or `EXP`·`COS` of linear arguments, and a polynomial times a product of `SIN` and `COS` powers, such as `x*EXP(x)*SIN(x)` and `x*SIN(x)^2`. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
