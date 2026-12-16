@@ -168,16 +168,21 @@ function fitLambda(normals: readonly number[][], gradient: number[]): number[] |
 
 /** Whether some λ ≥ 0 certifies x: main's (the fit with the rounding of 0 judged against the largest contribution)
  *  as main judges it, or the fit as it is, or with the rounding of 0 judged against the largest gradient term as
- *  well, each held also to its arithmetic. A gradient that is 0 up to its rounding takes no weight, yet a fit may
- *  give it one; any λ ≥ 0 that meets every entry certifies x, so trying more of them loosens nothing. */
-function isCertified(normals: readonly number[][], gradient: number[], terms: readonly number[]): boolean {
+ *  well, each held also to its arithmetic, the gradient's (`gradientKept`) included. A gradient that is 0 up to its
+ *  rounding takes no weight, yet a fit may give it one; any λ ≥ 0 that meets every entry certifies x, so trying more
+ *  of them loosens nothing. */
+function isCertified(normals: readonly number[][], gradient: number[], terms: readonly number[], gradientKept: boolean): boolean {
   const fitted = fitLambda(normals, gradient);
   if (fitted === null) return false;
   const bySize = (contributions: number[]): number => CLOSE_SHARE * Math.max(0, ...contributions);
   const byGradient = (contributions: number[]): number => CLOSE_SHARE * Math.max(0, ...contributions, ...terms);
   if (isCombination(normals, withoutNoise(normals, fitted, bySize), gradient, terms)) return true;
-  return [fitted, withoutNoise(normals, fitted, byGradient)].some((lambda) => isHeldCombination(normals, lambda, gradient, terms));
+  return gradientKept && [fitted, withoutNoise(normals, fitted, byGradient)].some((lambda) => isHeldCombination(normals, lambda, gradient, terms));
 }
+
+/** Whether every Q_kj × x_j product of the gradient kept its digits. */
+const isKeptGradient = (problem: QuadraticProgramSpec, x: readonly number[]): boolean =>
+  problem.q.every((row) => row.every((value, j) => isNormalProduct(value, x[j] ?? 0)));
 
 interface HeldRow {
   row: readonly number[];
@@ -209,7 +214,7 @@ export function checkStationary(problem: QuadraticProgramSpec, x: readonly numbe
   const normals = [...heldRows.map(({ row }) => [...row]), ...boxNormals, ...signed];
   const gradient = times(problem.q, x).map((value, at) => -(value + (problem.c[at] ?? 0)));
   assert.ok(
-    isCertified(normals, gradient, gradientTerms(problem, x)),
+    isCertified(normals, gradient, gradientTerms(problem, x), isKeptGradient(problem, x)),
     `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(normals)}, fitted λ ${JSON.stringify(fitLambda(normals, gradient))}`,
   );
 }
