@@ -385,3 +385,26 @@ describe("the KKT check holds the weights it drops as rounding to that rounding"
     assert.throws(() => checkStationary(beside, [1, -1, 0], "x = [1, −1, 0], falling along [1, −1, −1]"));
   });
 });
+
+describe("the KKT check holds the fitted weights as they are to rounding too", () => {
+  it("reject a descent the fit leaves within SLACK but well beyond rounding", () => {
+    const wide = 2 ** 30;
+    const steep = 2 ** 48;
+    const nearlyBalanced: QuadraticProgramSpec = {
+      q: [
+        [0, 0, 0],
+        [0, 0, 0],
+        [0, 0, 0],
+      ],
+      c: [-1, -1 - 2 ** -30, steep],
+      inequalities: { coefficients: [[1, 1, 0]], rhs: [0] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [
+        { lower: -wide, upper: wide },
+        { lower: -wide, upper: wide },
+        { lower: 0, upper: 1 },
+      ],
+    };
+    assert.throws(() => checkStationary(nearlyBalanced, [0, 0, 0], "x = [0, 0, 0], falling along [−1, 1, 0]"));
+  });
+});
