@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fix: `AGGREGATE`'s array form (functions 14 to 19) calculates a computed k once per call, where it calculated it to tell its kind, to see whether it lifts the call, and to read it; a volatile k now answers from its first draw ([#196](https://github.com/receptron/agentcalc/issues/196)).
+- Fix: `AGGREGATE`'s array form (functions 14 to 19) no longer calculates k again to decide whether it lifts the call and to read it, when telling k's kind already calculated its value; telling the kind may still calculate parts of k, and an error reading is read again as before ([#233](https://github.com/receptron/agentcalc/issues/233)) ([#196](https://github.com/receptron/agentcalc/issues/196)).
 - Fix: a workbook function that throws an error whose message is `interrupted` shows `#VALUE!` like any other thrown error, instead of `#NUM!` as if it had timed out; a body that throws it while loading reports that message. The engine now tells a time-out by its own interrupt, which no catch inside the function can hold, rather than by the message ([#56](https://github.com/receptron/agentcalc/issues/56)).
 - New: `INTEG.TEXT` integrates the squares of `TAN`, `SEC`, `CSC` and `COT` of a linear argument, such as `TAN(x)^2` and `SEC(2*x + 1)^2`. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
 - New: `INTEG.TEXT` integrates `TAN`, `COT`, `SEC`, `CSC` and `TANH` of a linear argument, such as `TAN(x)` and `SEC(2*x + 1)`. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).

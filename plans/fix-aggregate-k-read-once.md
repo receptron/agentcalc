@@ -1,4 +1,4 @@
-# Fix: AGGREGATE's array form calculates a computed k three times (#196, in part)
+# Fix: AGGREGATE's array form calculates k again after telling its kind (#196, in part)
 
 ## Problem
 
@@ -11,15 +11,19 @@ was drawn three times, and the answer came from the last draw.
 - `readFourth` reads the fourth argument once through `referenced`. When that reading calculated a value, `liftedFourth`
   uses it (still only where the context has `evaluateValue`, as before), and `overArray` reads k from it through the
   same rule `numberArg` applies (`numberWritten`, `toScalarNumber`).
-- A reference, an error reading, or a k that answers a table and is not lifted is read as before.
+- Otherwise k is read as on main: a reference, a k that answers a table and is not lifted, and an error reading.
+  `referenced` answers one kind for a returned error, a caught throw and a failed reference, so a calculated error
+  cannot be kept as the value read yet; that is #233.
 
 ## Scope
 
+- The reads AGGREGATE makes after `referenced` has calculated k's value. `referenced` itself may calculate parts of k
+  before that (a choice's condition, a LET it cannot inline): #233.
 - The array form's k (functions 14 to 19). The reference form (functions 1 to 13) hands its arguments' text to the
   function it runs, which calculates them itself; that stays.
-- The guarantee is per call of AGGREGATE; the evaluator's checks before a call are #228.
-- Answers are unchanged for a k that gives the same value whenever it is calculated. A volatile k now answers from its
-  first draw, where main answered from its last.
+- The evaluator's checks before a call are #228.
+- Answers are unchanged for a k that gives the same value whenever it is calculated. A volatile k whose value
+  `referenced` calculated in one piece now answers from that calculation, where main answered from a later one.
 
 ## Tests
 

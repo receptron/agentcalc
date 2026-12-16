@@ -1,5 +1,5 @@
-/** AGGREGATE's array form calculates a computed k once: the reading that decides whether k lifts the call is the k it
- *  uses, so a volatile k is not drawn again. */
+/** AGGREGATE's array form uses the value telling k's kind calculated: the lift decision and k itself do not calculate k
+ *  again, so a volatile k computed in one piece is drawn once. */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
