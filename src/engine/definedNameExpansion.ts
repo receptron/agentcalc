@@ -5,11 +5,11 @@
  * out one level more each time the call is evaluated; any other name that reaches itself is circular, #REF!. Pure.
  */
 
-import { formulaTokens, isOther, isWhitespace, lastSolidIndex, nextSolidToken, type FormulaToken } from "./formulaTokens";
+import { isOther, isWhitespace, lastSolidIndex, nextSolidToken, type FormulaToken } from "./formulaTokens";
 import { startsColumnRange } from "./sheetlessReferences";
 import { quotedSheetName } from "./sheetNameQuoting";
 import { parseLambda, substituteNames, type Binding } from "./nameBinding";
-import { CELL_FORM, EVALUATOR_FORM, type TextForm } from "./stringLiterals";
+import { CELL_FORM, EVALUATOR_FORM, type TextForm } from "./textForm";
 import {
   hasNames,
   isLambdaBody,
@@ -126,7 +126,7 @@ function hiddenBindings(tokens: readonly FormulaToken[], expansion: Expansion): 
  *  the call, evaluated later on whichever sheet uses it, reads that sheet's name. Spaces before its `(` are dropped,
  *  as a qualified call is read only with its bracket next to the name. */
 function withOwnCallsQualified(text: string, expansion: Expansion): string {
-  const tokens = formulaTokens(text);
+  const tokens = expansion.form.tokens(text);
   const ownOpen = (token: FormulaToken | undefined): DefinedName | undefined => {
     const defined = token?.kind === "word" ? expansion.scope.seen.get(token.text.toUpperCase()) : undefined;
     return defined?.scope === "sheet" && expansion.stack.includes(defined) ? defined : undefined;
@@ -147,7 +147,7 @@ function withOwnCallsQualified(text: string, expansion: Expansion): string {
 
 /** `text` with the names `expansion` sees written in, a name already being written out left as itself. */
 function expandedText(text: string, expansion: Expansion): string {
-  const tokens = formulaTokens(text);
+  const tokens = expansion.form.tokens(text);
   const used = usedNames(tokens, expansion.scope.seen, expansion.scope.table);
   const hidden = hiddenBindings(tokens, expansion);
   if (used.length === 0 && hidden.length === 0) return text;

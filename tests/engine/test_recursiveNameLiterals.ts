@@ -18,6 +18,9 @@ const NAMES: DefinedNameSpec[] = [
   // Another LAMBDA called from inside the recursion, quoting a bracket and a comma.
   { name: "Wrap", refersTo: '=LAMBDA(s,s&"\\"&",)")' },
   { name: "Rw", refersTo: '=LAMBDA(n,IF(n=0,Wrap("x"),Rw(n-1)))' },
+  // Names after a quote written twice: the text must not end at it.
+  { name: "Num", refersTo: "=123" },
+  { name: "Rq", refersTo: '=LAMBDA(n,IF(n=0,"a""b"&Num,Rq(n-1)))' },
 ];
 
 /** What `formula` answers in A1 of a sheet defining `names`. */
@@ -34,21 +37,31 @@ describe("a recursive named LAMBDA reads its quoted text at every level (#232)",
     ["Ree", "a\\b"],
     ["Raa", "a\\"],
     ["Rt", 'a\\"b'],
-    ["Wrap", "x\\,)"],
     ["Rw", "x\\,)"],
+    ["Rq", 'a"b123'],
   ];
   cases.forEach(([name, expected]) => {
     DEPTHS.forEach((depth) => {
-      it(`=${name}(${depth}) answers ${JSON.stringify(expected)}`, () => {
-        const call = name === "Wrap" ? '=Wrap("x")' : `=${name}(${depth})`;
-        assert.equal(answer(call), expected);
-      });
+      it(`=${name}(${depth}) answers ${JSON.stringify(expected)}`, () => assert.equal(answer(`=${name}(${depth})`), expected));
     });
+  });
+
+  it('=Wrap("x"), the LAMBDA Rw calls, answers the same called directly', () => assert.equal(answer('=Wrap("x")'), "x\\,)"));
+
+  it("leaves a sheet's own name and call inside quotes as text, past a quote written twice", () => {
+    const own: DefinedNameSpec[] = [
+      { name: "Foo", refersTo: "=42", scope: "sheet" },
+      { name: "Rs", refersTo: '=LAMBDA(n,IF(n=0,"a"" S!Foo Rs(3) "&Foo,Rs(n-1)))', scope: "sheet" },
+    ];
+    DEPTHS.forEach((depth) => assert.equal(answer(`=Rs(${depth})`, own), 'a" S!Foo Rs(3) 42', `depth ${depth}`));
+    assert.equal(answer('="a"" S!Foo "', own), 'a" S!Foo ', "a cell's own formula");
   });
 });
 
-// The pieces include the parameter's and the name's spellings, which inside quotes are text.
-const PIECES = ["a", "b", '"', "\\", "(", ")", ",", " ", "'", "n", "Rec"];
+// The pieces include the parameter's and the names' spellings, plain, qualified and called, which inside quotes are text.
+const PIECES = ["a", "b", '"', "\\", "(", ")", ",", " ", "'", "n", "Rec", "Tail", "S!Tail", "Rec(1)"];
+const TAIL = "!";
+const SCOPES = ["workbook", "sheet"] as const;
 const SEED = Number(process.env["RECURSIVE_NAME_SEED"] ?? Math.floor(Math.random() * 1_000_000));
 const TRIALS = 200;
 const MAX_LENGTH = 6;
@@ -61,11 +74,15 @@ function generatedText(random: Random): { written: string; contents: string } {
 }
 
 describe(`a recursive named LAMBDA over generated quoted text (seed ${SEED}; rerun with RECURSIVE_NAME_SEED=${SEED})`, () => {
-  it("answers the text's contents at every depth", () => {
+  it("answers the text's contents, and the name used after it, at every depth", () => {
     forTrials(SEED, TRIALS, (random) => {
       const { written, contents } = generatedText(random);
-      const names: DefinedNameSpec[] = [{ name: "Rec", refersTo: `=LAMBDA(n,IF(n=0,${written},Rec(n-1)))` }];
-      DEPTHS.forEach((depth) => assert.equal(answer(`=Rec(${depth})`, names), contents, `${written} at depth ${depth}`));
+      const scope = pick(random, SCOPES);
+      const names: DefinedNameSpec[] = [
+        { name: "Tail", refersTo: `="${TAIL}"`, scope },
+        { name: "Rec", refersTo: `=LAMBDA(n,IF(n=0,${written}&Tail,Rec(n-1)))`, scope },
+      ];
+      DEPTHS.forEach((depth) => assert.equal(answer(`=Rec(${depth})`, names), contents + TAIL, `${scope} ${written} at depth ${depth}`));
     });
   });
 });
