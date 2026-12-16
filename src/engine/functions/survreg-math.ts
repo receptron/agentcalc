@@ -32,6 +32,13 @@ import { testedRow, testedTable } from "./tested-coefficients-math";
 
 type Read<T> = T | SpreadsheetError;
 
+/** A preparation whose residuals are all rounding: the likelihood grows without bound as σ → 0, whatever the basis. */
+interface Unbounded {
+  unbounded: true;
+}
+const UNBOUNDED: Unbounded = { unbounded: true };
+const isUnbounded = (value: object): value is Unbounded => "unbounded" in value;
+
 /** One subject: its duration (above 0), whether it ended by the event, and its covariates. */
 export interface AftSubject {
   duration: number;
@@ -110,7 +117,7 @@ const sandwich = (outer: Matrix, inner: Matrix): Matrix =>
 
 /** The subjects on the fitted scale (survreg-scaling.ts), with the scale: the covariates standardised and the log
  *  times' line fitted over the basis rows; #NUM! where the covariates are collinear there. */
-function scaledSubjects(subjects: readonly AftSubject[], basis: readonly boolean[]): Read<{ scaled: ScaledSubject[]; scale: Scale }> {
+function scaledSubjects(subjects: readonly AftSubject[], basis: readonly boolean[]): Read<{ scaled: ScaledSubject[]; scale: Scale }> | Unbounded {
   const events = subjects.map((subject) => subject.event);
   const covariates = (subjects[0]?.x ?? []).map((_, j) =>
     covariateStandardOf(
@@ -127,7 +134,7 @@ function scaledSubjects(subjects: readonly AftSubject[], basis: readonly boolean
   if (isSpreadsheetErrorValue(line)) return NUM_ERROR;
   const residuals = residualsOf(columns, logs, line);
   const residual = residualStandardOf(residuals, events, termMagnitudes(columns, logs, line));
-  if (isSpreadsheetErrorValue(residual)) return residual;
+  if (isSpreadsheetErrorValue(residual)) return UNBOUNDED;
   const time = { centre: reference + line.level + residual.centre, spread: residual.spread };
   const scaled = subjects.map((subject, i) => ({
     y: standardised(residuals[i] ?? 0, residual),
@@ -178,14 +185,41 @@ function heldBelow(held: readonly ScaledSubject[], start: readonly number[]): nu
   return start.map((value, j) => (j < width ? held.reduce((sum, subject, i) => sum + (subject.x[j] ?? 0) * (weights[i] ?? 0), 0) : value));
 }
 
+// A direction whose part outside those already kept is below this share of its length adds no constraint of its own.
+const DEPENDENT_SHARE = 1e-8;
+
+/** x̃ in units of its largest entry, so that its squares neither overflow nor underflow. */
+const unitScaled = (x: readonly number[]): number[] => {
+  const largest = x.reduce((top, value) => Math.max(top, Math.abs(value)), 0);
+  return x.map((value) => (largest > 0 ? value / largest : 0));
+};
+
+/** The subjects, in order, whose covariate directions are independent of those kept before them (Gram–Schmidt), so
+ *  that a repeated or redundant subject adds no row and the kept are at most one per covariate. */
+function independentOf(subjects: readonly ScaledSubject[]): ScaledSubject[] {
+  const start: { kept: ScaledSubject[]; basis: number[][] } = { kept: [], basis: [] };
+  return subjects.reduce((state, subject) => {
+    const direction = unitScaled(subject.x);
+    const rest = state.basis.reduce((part, unit) => {
+      const share = dot(part, unit);
+      return part.map((value, j) => value - share * (unit[j] ?? 0));
+    }, direction);
+    const restLength = Math.sqrt(squaredLength(rest));
+    if (!(restLength > DEPENDENT_SHARE * Math.sqrt(squaredLength(direction)))) return state;
+    return { kept: [...state.kept, subject], basis: [...state.basis, rest.map((value) => value / restLength)] };
+  }, start).kept;
+}
+
 /** The start with b moved so that the censored subjects whose curvature in the slopes outweighs all the events' (each
  *  at most of order 1) lie far below the line together (at b = 0 the rank-1 curvature of one far out in covariates
  *  swallows the events'); null where none does or their directions are dependent. */
 function survivedStart(law: ErrorLaw, subjects: readonly ScaledSubject[], start: number[]): number[] | null {
   const censored = subjects.filter((subject) => !subject.event);
   const events = subjects.length - censored.length;
-  const strong = censored.filter((subject) => slopeCurvature(law, subject, start) > events);
-  const theta = strong.length > 0 ? heldBelow(strong, start) : NUM_ERROR;
+  const weighed = censored.map((subject) => ({ subject, weight: slopeCurvature(law, subject, start) }));
+  const strong = weighed.filter(({ weight }) => weight > events).toSorted((left, right) => right.weight - left.weight);
+  const held = independentOf(strong.map(({ subject }) => subject));
+  const theta = held.length > 0 ? heldBelow(held, start) : NUM_ERROR;
   return isSpreadsheetErrorValue(theta) ? null : theta;
 }
 
@@ -242,9 +276,9 @@ function rescaledScale(scale: Scale, { covariates, time }: Rescaling): Scale {
 }
 
 /** The settled fit on one preparation of the subjects, carried to the data's scale. */
-function fitOn(law: ErrorLaw, subjects: readonly AftSubject[], basis: readonly boolean[]): Read<AftFit> {
+function fitOn(law: ErrorLaw, subjects: readonly AftSubject[], basis: readonly boolean[]): Read<AftFit> | Unbounded {
   const prepared = scaledSubjects(subjects, basis);
-  if (isSpreadsheetErrorValue(prepared)) return prepared;
+  if (isSpreadsheetErrorValue(prepared) || isUnbounded(prepared)) return prepared;
   const first = firstMaximum(law, prepared.scaled);
   if (isSpreadsheetErrorValue(first)) return first;
   const settledFit = settledMaximum(law, prepared.scaled, first, prepared.scale);
@@ -264,7 +298,8 @@ function fitOn(law: ErrorLaw, subjects: readonly AftSubject[], basis: readonly b
  *  (a law's scale running to 0 or infinity, separated data) or the covariates are not identified. The fit is
  *  prepared on the events first (a censored subject far from them barely moves the fit, so it should not set the
  *  scale or the line), then, where that start does not settle (a censored subject far above the events' line pulls
- *  the answer far from it), on every subject. */
+ *  the answer far from it), on every subject. Where the events' residuals are all rounding (an exact line, with no
+ *  subject censored at or above it) the likelihood is unbounded and no preparation can change that: #NUM!. */
 export function fitAft(subjects: readonly AftSubject[], distribution: Distribution): Read<AftFit> {
   const law = ERROR_LAWS[distribution];
   if ((subjects[0]?.x.length ?? 0) + 1 > subjects.length) return NUM_ERROR;
@@ -273,12 +308,14 @@ export function fitAft(subjects: readonly AftSubject[], distribution: Distributi
     subjects,
     subjects.map((subject) => subject.event),
   );
+  if (isUnbounded(onEvents)) return NUM_ERROR;
   if (!isSpreadsheetErrorValue(onEvents)) return onEvents;
-  return fitOn(
+  const onAll = fitOn(
     law,
     subjects,
     subjects.map(() => true),
   );
+  return isUnbounded(onAll) ? NUM_ERROR : onAll;
 }
 
 // The row's columns in the coefficient's units (coef, std err and the interval); z and p are unitless.

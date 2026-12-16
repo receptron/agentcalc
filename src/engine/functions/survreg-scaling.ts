@@ -87,12 +87,11 @@ const RESIDUAL_ROUNDING = 16;
 /** The standard of the residual log times over the first rows where one departs from their centre beyond its rounding
  *  (one departure is enough: averaged over many rows it would read as rounding): the events', then the
  *  events' with the subjects censored at or above the lowest event (early censoring, which barely moves the fit,
- *  would otherwise set the scale), then all subjects'; #NUM! where even all residuals are rounding, as the
- *  likelihood then grows without bound as σ → 0. The floor is the rounding of the largest term the residuals are
- *  formed from (a log time, the level or a covariate's share of the line), which the fitted line's level and slopes
- *  inherit in every row. */
+ *  would otherwise set the scale); #NUM! where those residuals are all rounding, as the likelihood then grows without
+ *  bound as σ → 0 (a subject censored below the events' line only gains as σ → 0). The floor is the rounding of the
+ *  largest term the residuals are formed from (a log time, the level or a covariate's share of the line), which the
+ *  fitted line's level and slopes inherit in every row. */
 export function residualStandardOf(residuals: readonly number[], events: readonly boolean[], magnitudes: readonly number[]): Standard | SpreadsheetError {
-  const everyone = magnitudes.map(() => true);
   const lowestEvent = residuals.reduce((low, value, i) => (events[i] ? Math.min(low, value) : low), Number.POSITIVE_INFINITY);
   const informative = residuals.map((value, i) => (events[i] ?? false) || value >= lowestEvent);
   const beyondRounding = (kept: readonly boolean[]): boolean => {
@@ -100,7 +99,7 @@ export function residualStandardOf(residuals: readonly number[], events: readonl
     const floor = RESIDUAL_ROUNDING * Number.EPSILON * largestOf(magnitudes.filter((_, i) => kept[i]));
     return residuals.some((value, i) => kept[i] && Math.abs(value - centre) > floor);
   };
-  const varying = [events, informative, everyone].find(beyondRounding);
+  const varying = [events, informative].find(beyondRounding);
   return varying ? momentsOf(residuals.filter((_, i) => varying[i])) : NUM_ERROR;
 }
 

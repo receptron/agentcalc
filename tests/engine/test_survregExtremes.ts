@@ -152,6 +152,24 @@ describe("a censored subject far out in two covariates", () => {
     });
   });
 
+  it("restarts beyond far censored subjects repeated many times, holding each direction once", () => {
+    // Enough copies that a solve over every strong subject, not one per covariate, would not finish.
+    const COPIES = 2048;
+    const events: StoredCellValue[][] = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [1, 4].map((t): StoredCellValue[] => [t, 1, a, b])));
+    const n = events.length + COPIES;
+    DISTRIBUTIONS.forEach((distribution) => {
+      const fitted = (rows: StoredCellValue[][]) => spilledBeside(`=SURVREG(A1:A${n}, B1:B${n}, C1:D${n}, "${distribution}")`, rows);
+      const rowsOf = (map: (row: StoredCellValue[]) => StoredCellValue[], far: StoredCellValue[]) => [
+        ...events.map(map),
+        ...Array.from({ length: COPIES }, () => far),
+      ];
+      const rotate = ([t = 0, e = 0, a = 0, b = 0]: StoredCellValue[]): StoredCellValue[] => [t, e, (Number(a) + Number(b)) / 2, (Number(a) - Number(b)) / 2];
+      const original = fitted(rowsOf((row) => row, [2, 0, 1e9, 1e9]));
+      const rotated = fitted(rowsOf(rotate, [2, 0, 1e9, 0]));
+      near(numberAt(original, 5, 1), numberAt(rotated, 5, 1), SAME_MAXIMUM, distribution);
+    });
+  });
+
   it("restarts beyond censored subjects far out in two independent directions", () => {
     const units = [0, 1, 2, 3].flatMap((j) => [1, -1].map((sign) => [0, 1, 2, 3].map((h) => (h === j ? sign : 0))));
     const covariates = [...units.flatMap((x) => [x, x]), [1e9, 1e9, 0, 0], [0, 0, 1e9, 1e9]];
@@ -212,6 +230,12 @@ describe("rescaling where a covariate's spread is near the largest number", () =
 });
 
 describe("which residuals set the scale", () => {
+  it("refuses events on an exact line beside a subject censored just below it", () => {
+    DISTRIBUTIONS.forEach((distribution) =>
+      assert.equal(formulaValue(`=SURVREG({1;2;4;8;16;0.999999999999}, {1;1;1;1;1;0}, {0;1;2;3;4;0}, "${distribution}")`), "#NUM!", distribution),
+    );
+  });
+
   it("refuses an exact geometric line, whatever the row order, where rounding in the fitted level reaches the centre rows", () => {
     const rows = [
       [10, 1],
