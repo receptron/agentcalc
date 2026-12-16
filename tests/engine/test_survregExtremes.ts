@@ -153,6 +153,21 @@ describe("a censored subject far out in two covariates", () => {
       near(numberAt(fitted(rowsOf((x) => x)), 7, 1), numberAt(fitted(rowsOf(rotate)), 7, 1), SAME_MAXIMUM, distribution);
     });
   });
+
+  it("restarts beyond censored subjects far out in opposing, non-orthogonal directions", () => {
+    const corners = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [-1, 1].map((c) => [a, b, c])));
+    const covariates = [...corners.flatMap((x) => [x, x]), [1e9, 1e9, 0], [-1e9, -1e9, 1e9]];
+    const events = corners.length * 2;
+    const rowsOf = (map: (x: number[]) => number[]): StoredCellValue[][] =>
+      covariates.map((x, r) => [r < events ? 1 + 3 * (r % 2) : 2, r < events ? 1 : 0, ...map(x)]);
+    // An invertible change that makes the two censored directions orthogonal, where one step for each is enough.
+    const orthogonal = ([a = 0, b = 0, c = 0]: number[]): number[] => [(a + b) / 2 + c, (a - b) / 2, c];
+    const n = covariates.length;
+    DISTRIBUTIONS.forEach((distribution) => {
+      const fitted = (rows: StoredCellValue[][]) => spilledBeside(`=SURVREG(A1:A${n}, B1:B${n}, C1:E${n}, "${distribution}")`, rows);
+      near(numberAt(fitted(rowsOf((x) => x)), 6, 1), numberAt(fitted(rowsOf(orthogonal)), 6, 1), SAME_MAXIMUM, distribution);
+    });
+  });
 });
 
 describe("rescaling where a covariate's spread is near the largest number", () => {
@@ -230,5 +245,23 @@ describe("which residuals set the scale", () => {
       const table = spilledBeside(`=SURVREG(${durations}, {${covariates}}, "lognormal")`, ALONE);
       near(numberAt(table, 4, 1), logSigma, PAIR_ROUNDING, `log(sigma) ${covariates}`);
     });
+  });
+});
+
+describe("rescaling where a covariate's spread is subnormal", () => {
+  it("settles as on an affine copy of the covariates, where the first fit's rescaling would leave the spread subnormal", () => {
+    const durations: StoredCellValue[] = [1, 1.00000000000001, 1, 1.00000000000001, 1];
+    const events: StoredCellValue[] = [1, 1, 1, 1, 0];
+    const fitted = (covariates: number[]) =>
+      spilledBeside(
+        `=SURVREG(A1:A5, B1:B5, C1:C5, "lognormal")`,
+        durations.map((duration, r) => [duration, events[r] ?? 0, covariates[r] ?? 0]),
+      );
+    const low = 2.9999999999999686e-308;
+    const high = 3.0000000000000318e-308;
+    const subnormal = fitted([low, low, high, high, 3.0031620201333842e-308]);
+    const affine = fitted([-1, -1, 1, 1, 1e11]);
+    [4, 5].forEach((row) => near(numberAt(subnormal, row, 1), numberAt(affine, row, 1), SAME_MAXIMUM, `row ${row}`));
+    near(numberAt(subnormal, 1, 3), numberAt(affine, 1, 3), SAME_MAXIMUM, "slope z");
   });
 });

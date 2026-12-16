@@ -176,11 +176,15 @@ function survivedStep(law: ErrorLaw, censored: readonly ScaledSubject[], theta: 
   return theta.map((value, j) => (j < strongest.x.length ? value + shift * (strongest.x[j] ?? 0) : value));
 }
 
-/** The start with b moved, once per covariate, along the censored subject of the largest curvature in the slopes then
- *  (at b = 0 the rank-1 curvature of one far out in covariates swallows the events'); null where nothing moved. */
+// Greedy Kaczmarz steps per covariate: each pulls the strongest subject to its place; between far subjects whose
+// directions are not orthogonal a step undoes part of the last, and the error shrinks by about the cosine squared.
+const FALLBACK_STEPS_PER_COVARIATE = 16;
+
+/** The start with b moved step by step, each time along the censored subject then of the largest curvature in the
+ *  slopes (at b = 0 the rank-1 curvature of one far out in covariates swallows the events'); null where nothing moved. */
 function survivedStart(law: ErrorLaw, subjects: readonly ScaledSubject[], start: number[]): number[] | null {
   const censored = subjects.filter((subject) => !subject.event);
-  const sweeps = Array.from({ length: start.length - 2 });
+  const sweeps = Array.from({ length: FALLBACK_STEPS_PER_COVARIATE * (start.length - 2) });
   const moved = sweeps.reduce<number[]>((theta) => survivedStep(law, censored, theta), start);
   return moved.some((value, j) => value !== start[j]) ? moved : null;
 }
@@ -196,10 +200,11 @@ function firstMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[]): Read<Max
 // Half the largest number: a spread divided down to it stays finite through the rounding of the division.
 const LARGEST_SPREAD = Number.MAX_VALUE / 2;
 
-/** The factor, raised where spread/factor would overflow, that keeps spread/factor a finite normal spread, else 1. */
+/** The factor nearest the one asked for that keeps spread/factor a finite normal spread (as far as the rescaling can
+ *  go where the spread is subnormal), else 1. */
 const representable = (factor: number, spread: number): number => {
   if (!(Number.isFinite(factor) && factor > 0)) return 1;
-  const kept = Math.max(factor, spread / LARGEST_SPREAD);
+  const kept = Math.min(Math.max(factor, spread / LARGEST_SPREAD), spread / SMALLEST_NORMAL);
   const rescaled = spread / kept;
   return Number.isFinite(rescaled) && rescaled >= SMALLEST_NORMAL ? kept : 1;
 };
