@@ -180,3 +180,30 @@ describe("rescaling where a covariate's spread is near the largest number", () =
     near(Number(farMedian) / Number(shrunkMedian), 1, SETTLED, "median");
   });
 });
+
+describe("which residuals set the scale", () => {
+  it("refuses an exact geometric line, whatever the row order, where rounding in the fitted level reaches the centre rows", () => {
+    const rows = [
+      [10, 1],
+      [10, 1],
+      [1, 0],
+      [100, 2],
+    ];
+    [rows, [...rows].reverse(), [rows[2], rows[0], rows[3], rows[1]]].forEach((order) => {
+      const durations = order.map((row) => row?.[0]).join(";");
+      const covariates = order.map((row) => row?.[1]).join(";");
+      DISTRIBUTIONS.forEach((distribution) =>
+        assert.equal(formulaValue(`=SURVREG({${durations}}, {1;1;1;1}, {${covariates}}, "${distribution}")`), "#NUM!", `${distribution} ${durations}`),
+      );
+    });
+  });
+
+  it("scales by the censored subjects where the events' residuals are equal, as the Weibull's closed form", () => {
+    // By symmetry the shape solves z = 1 + e^(−z) with z = ρ·log 2, a contraction that settles in these steps.
+    const STEPS = 100;
+    const z = Array.from({ length: STEPS }).reduce<number>((value) => 1 + Math.exp(-value), 1);
+    const table = spilledBeside(`=SURVREG({1;4;4;4}, {1;1;0;0}, {-1,-1;1,1;-1,1;1,-1}, "weibull")`, ALONE);
+    [1, 2].forEach((row) => near(numberAt(table, row, 1), Math.log(2) / 2, SAME_MAXIMUM, `slope ${row}`));
+    near(numberAt(table, 4, 1), Math.log(z / Math.log(2)), SAME_MAXIMUM, "log(rho)");
+  });
+});
