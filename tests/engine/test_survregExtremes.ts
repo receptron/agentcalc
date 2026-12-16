@@ -206,4 +206,29 @@ describe("which residuals set the scale", () => {
     [1, 2].forEach((row) => near(numberAt(table, row, 1), Math.log(2) / 2, SAME_MAXIMUM, `slope ${row}`));
     near(numberAt(table, 4, 1), Math.log(z / Math.log(2)), SAME_MAXIMUM, "log(rho)");
   });
+
+  it("refuses an exact line whose covariate terms cancel, in either form of the design", () => {
+    ["{0,0;1000,1001;1000,999;-2000,-2000}", "{0,0;1000,1;1000,-1;-2000,0}"].forEach((covariates) =>
+      DISTRIBUTIONS.forEach((distribution) =>
+        assert.equal(formulaValue(`=SURVREG({1;2;0.5;1}, {1;1;1;1}, ${covariates}, "${distribution}")`), "#NUM!", `${distribution} ${covariates}`),
+      ),
+    );
+  });
+
+  it("fits pairs 2e-10 apart in log time beside covariate terms of 1e4, as its closed form", () => {
+    // The pairs' differences sit beside log times near log 4, so they are known only to about a part in 1e6.
+    const PAIR_ROUNDING = 1e-5;
+    const durations = "{1;1.0000000002;1;1.0000000002;4;4.0000000008;4;4.0000000008}, {1;1;1;1;1;1;1;1}";
+    const low = Math.log1p(1.0000000002 - 1);
+    const high = Math.log1p((4.0000000008 - 4) / 4);
+    const logSigma = Math.log((low * low + high * high) / 8) / 2;
+    const designs = [
+      "10000,9999;10000,9999;-10000,-10001;-10000,-10001;10000,10001;10000,10001;-10000,-9999;-10000,-9999",
+      "10000,-1;10000,-1;-10000,-1;-10000,-1;10000,1;10000,1;-10000,1;-10000,1",
+    ];
+    designs.forEach((covariates) => {
+      const table = spilledBeside(`=SURVREG(${durations}, {${covariates}}, "lognormal")`, ALONE);
+      near(numberAt(table, 4, 1), logSigma, PAIR_ROUNDING, `log(sigma) ${covariates}`);
+    });
+  });
 });

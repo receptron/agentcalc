@@ -126,7 +126,7 @@ function scaledSubjects(subjects: readonly AftSubject[], basis: readonly boolean
   const line = lineOf(columns, logs, basis);
   if (isSpreadsheetErrorValue(line)) return NUM_ERROR;
   const residuals = residualsOf(columns, logs, line);
-  const residual = residualStandardOf(residuals, events, { magnitudes: termMagnitudes(columns, logs, line), logs });
+  const residual = residualStandardOf(residuals, events, termMagnitudes(columns, logs, line));
   if (isSpreadsheetErrorValue(residual)) return residual;
   const time = { centre: reference + line.level + residual.centre, spread: residual.spread };
   const scaled = subjects.map((subject, i) => ({

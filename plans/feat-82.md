@@ -40,7 +40,7 @@ on the scale, the shape a constant.
   spread of what is left: the log time is then uncorrelated with the covariates, so a strong effect does not tie
   the scale to the slopes in the information. The scale is the events' residual spread where they vary, else that of the events with the subjects censored at
   or above the lowest event, else everyone's (early
-  censoring barely moves the fit), and residuals that each lie within 64 units in the last place of their own terms and of the log times (which the fitted line inherits) of their centre (log times, level and covariate shares; durations on an exact line) are `#NUM!`. A
+  censoring barely moves the fit), and residuals that each lie within 16 units in the last place of the largest term they are formed from (a log time, the level or a covariate's share of the line) of their centre (log times, level and covariate shares; durations on an exact line) are `#NUM!`. A
   covariate whose distance from its centre overflows is standardised by dividing each first; where the root mean square deviation is subnormal, the spread is the largest deviation, which is exact.
   Durations within a factor 2 of the first use log1p, others a difference of logs. Offsets and units do not decide
   whether Newton settles. Coefficients

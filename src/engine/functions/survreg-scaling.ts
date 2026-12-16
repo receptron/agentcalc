@@ -80,30 +80,25 @@ export function standardOf(values: readonly number[]): Standard {
   return { centre, spread: spread > 0 ? spread : 1 };
 }
 
-// A residual within this many units in the last place of the terms it is formed from is rounding: the line passes
-// through its duration.
-const RESIDUAL_ROUNDING = 64;
+// Residuals within this many units in the last place of the largest term they are formed from are rounding: a line
+// refined to rounding leaves a few, and a departure this close to the largest term cannot be told from rounding.
+const RESIDUAL_ROUNDING = 16;
 
 /** The standard of the residual log times over the first rows where one departs from their centre beyond its rounding
  *  (one departure is enough: averaged over many rows it would read as rounding): the events', then the
  *  events' with the subjects censored at or above the lowest event (early censoring, which barely moves the fit,
  *  would otherwise set the scale), then all subjects'; #NUM! where even all residuals are rounding, as the
- *  likelihood then grows without bound as σ → 0. Each residual's floor is the rounding of its own terms (its log
- *  time, the level and each covariate's share of the line) and of the log times, which the fitted line inherits; a
- *  large covariate share in one row does not hide a small row's departure. */
-export function residualStandardOf(
-  residuals: readonly number[],
-  events: readonly boolean[],
-  { magnitudes, logs }: { magnitudes: readonly number[]; logs: readonly number[] },
-): Standard | SpreadsheetError {
+ *  likelihood then grows without bound as σ → 0. The floor is the rounding of the largest term the residuals are
+ *  formed from (a log time, the level or a covariate's share of the line), which the fitted line's level and slopes
+ *  inherit in every row. */
+export function residualStandardOf(residuals: readonly number[], events: readonly boolean[], magnitudes: readonly number[]): Standard | SpreadsheetError {
   const everyone = magnitudes.map(() => true);
   const lowestEvent = residuals.reduce((low, value, i) => (events[i] ? Math.min(low, value) : low), Number.POSITIVE_INFINITY);
   const informative = residuals.map((value, i) => (events[i] ?? false) || value >= lowestEvent);
   const beyondRounding = (kept: readonly boolean[]): boolean => {
     const { centre } = momentsOf(residuals.filter((_, i) => kept[i]));
-    const inherited = largestOf(logs.filter((_, i) => kept[i]));
-    const floorAt = (i: number): number => RESIDUAL_ROUNDING * Number.EPSILON * ((magnitudes[i] ?? 0) + inherited);
-    return residuals.some((value, i) => kept[i] && Math.abs(value - centre) > floorAt(i));
+    const floor = RESIDUAL_ROUNDING * Number.EPSILON * largestOf(magnitudes.filter((_, i) => kept[i]));
+    return residuals.some((value, i) => kept[i] && Math.abs(value - centre) > floor);
   };
   const varying = [events, informative, everyone].find(beyondRounding);
   return varying ? momentsOf(residuals.filter((_, i) => varying[i])) : NUM_ERROR;
