@@ -620,4 +620,16 @@ describe("the KKT check takes no certificate its arithmetic cannot hold", () => 
     };
     assert.throws(() => checkStationary(underflowing, [0, 0, 0], "x = [0, 0, 0], [2⁵⁴⁴, −2¹⁰²⁰, 0] lower"));
   });
+
+  it("still pass main's certificate at either end of the doubles", () => {
+    const single = (c: number): QuadraticProgramSpec => ({
+      q: [[0]],
+      c: [c],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [{ lower: 0, upper: 1 }],
+    });
+    checkStationary(single(2 ** -1023), [0], "a subnormal multiplier, exact");
+    checkStationary(single(1e308), [0], "a multiplier whose entry size overflows, exact");
+  });
 });

@@ -23,7 +23,7 @@ The fix is in the test checker only. The solver is unchanged, and so is every to
   - as fitted;
   - with weights below CLOSE_SHARE of the largest contribution counted as 0 (main's rule);
   - with weights below CLOSE_SHARE of the largest contribution or of the largest gradient term counted as 0.
-- A certificate also fails where its arithmetic cannot hold it: an entry whose size overflows, or a nonzero weight × nonzero coefficient below the smallest normal double, where it loses its digits (review round 5). This only tightens the check.
+- Main's candidate is judged exactly as main judges it, so nothing main passes is rejected. The two new candidates must also keep their arithmetic (review rounds 5 and 6): a finite entry size, and every nonzero weight × nonzero coefficient a normal double, since below that a product loses its digits.
 - **A first design** moved x within the rounding it carries (an allowance from `coupledSizes`). Codex review rounds 1 to 4 kept finding wrong points it accepted: a move along Q's null space, past a held bound or row, or through a chain of equalities. That allowance is estimated from x alone, which is #138's problem, so this PR leaves tolerances alone.
 
 ## Tests
@@ -39,6 +39,7 @@ tests/engine/test_quadraticProgramChecks.ts. Each case is tested both ways.
   - descents beside steep coefficients, with x₁ on its bound or on a held row;
   - a point that a chain of equalities links to its optimum.
   - a point whose gradient terms overflow, and one whose weight vanishes from an entry by underflow.
+- Main's certificate still passes at either end of the doubles: a subnormal multiplier, and one whose entry size overflows.
 - Every existing reject case still rejects.
 - A sweep compares the old and new checker over generated programs. The new one rejects nothing the old one passed.
 - `QUADPROG_SCALE_SEED=592224`, listed on #138 as a KKT case, passes.

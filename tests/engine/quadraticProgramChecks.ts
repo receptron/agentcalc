@@ -123,8 +123,7 @@ function isCombination(normals: readonly number[][], lambda: readonly number[], 
     const parts = normals.map((normal, at) => (normal[k] ?? 0) * (lambda[at] ?? 0));
     const combined = parts.reduce((sum, part) => sum + part, 0);
     const size = parts.reduce((sum, part) => sum + Math.abs(part), terms[k] ?? 0);
-    const exact = normals.every((normal, at) => isNormalProduct(normal[k] ?? 0, lambda[at] ?? 0, parts[at] ?? 0));
-    return exact && Number.isFinite(size) && Math.abs(combined - value) <= SLACK * size;
+    return Math.abs(combined - value) <= SLACK * size;
   });
 }
 
@@ -132,8 +131,20 @@ function isCombination(normals: readonly number[][], lambda: readonly number[], 
 const SMALLEST_NORMAL = 2 ** -1022;
 
 /** Whether a coefficient × weight product kept its digits: either factor 0, or a finite normal double. */
-const isNormalProduct = (coefficient: number, weight: number, part: number): boolean =>
-  coefficient === 0 || weight === 0 || (Number.isFinite(part) && Math.abs(part) >= SMALLEST_NORMAL);
+const isNormalProduct = (coefficient: number, weight: number): boolean => {
+  const part = coefficient * weight;
+  return coefficient === 0 || weight === 0 || (Number.isFinite(part) && Math.abs(part) >= SMALLEST_NORMAL);
+};
+
+/** isCombination for a λ main's check never tried, held also to arithmetic that keeps its digits: an overflowing
+ *  entry size would allow anything there, and a product lost to underflow would hide a residue. */
+function isHeldCombination(normals: readonly number[][], lambda: readonly number[], gradient: readonly number[], terms: readonly number[]): boolean {
+  const finite = gradient.every((_, k) =>
+    Number.isFinite(normals.reduce((sum, normal, at) => sum + Math.abs((normal[k] ?? 0) * (lambda[at] ?? 0)), terms[k] ?? 0)),
+  );
+  const kept = normals.every((normal, at) => normal.every((coefficient) => isNormalProduct(coefficient, lambda[at] ?? 0)));
+  return finite && kept && isCombination(normals, lambda, gradient, terms);
+}
 
 /** λ with each weight whose contribution (weight × its normal's largest entry) is at most `noise` as 0: the solve's
  *  rounding of 0. Judged by the weight alone, a tiny weight on a large normal would go. */
@@ -155,16 +166,17 @@ function fitLambda(normals: readonly number[][], gradient: number[]): number[] |
   return isSpreadsheetErrorValue(fit) ? null : fit.x;
 }
 
-/** The weights to try, each a certificate the entry check judges whole: the fit as it is, with the rounding of 0
- *  judged against the largest contribution, and against the largest gradient term as well. A gradient that is 0 up
- *  to its rounding takes no weight, yet a fit may give it one; any λ ≥ 0 that meets every entry certifies x, so
- *  trying more of them loosens nothing. */
-function candidateLambdas(normals: readonly number[][], gradient: number[], terms: readonly number[]): number[][] {
+/** Whether some λ ≥ 0 certifies x: main's (the fit with the rounding of 0 judged against the largest contribution)
+ *  as main judges it, or the fit as it is, or with the rounding of 0 judged against the largest gradient term as
+ *  well, each held also to its arithmetic. A gradient that is 0 up to its rounding takes no weight, yet a fit may
+ *  give it one; any λ ≥ 0 that meets every entry certifies x, so trying more of them loosens nothing. */
+function isCertified(normals: readonly number[][], gradient: number[], terms: readonly number[]): boolean {
   const fitted = fitLambda(normals, gradient);
-  if (fitted === null) return [];
+  if (fitted === null) return false;
   const bySize = (contributions: number[]): number => CLOSE_SHARE * Math.max(0, ...contributions);
   const byGradient = (contributions: number[]): number => CLOSE_SHARE * Math.max(0, ...contributions, ...terms);
-  return [fitted, withoutNoise(normals, fitted, bySize), withoutNoise(normals, fitted, byGradient)];
+  if (isCombination(normals, withoutNoise(normals, fitted, bySize), gradient, terms)) return true;
+  return [fitted, withoutNoise(normals, fitted, byGradient)].some((lambda) => isHeldCombination(normals, lambda, gradient, terms));
 }
 
 interface HeldRow {
@@ -196,12 +208,9 @@ export function checkStationary(problem: QuadraticProgramSpec, x: readonly numbe
   const signed = problem.equalities.coefficients.flatMap((row) => [row, row.map((value) => -value)]);
   const normals = [...heldRows.map(({ row }) => [...row]), ...boxNormals, ...signed];
   const gradient = times(problem.q, x).map((value, at) => -(value + (problem.c[at] ?? 0)));
-  const terms = gradientTerms(problem, x);
-  const candidates = candidateLambdas(normals, gradient, terms);
-  const stationary = candidates.some((lambda) => isCombination(normals, lambda, gradient, terms));
   assert.ok(
-    stationary,
-    `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(normals)}, λ ${JSON.stringify(candidates[0] ?? null)}`,
+    isCertified(normals, gradient, gradientTerms(problem, x)),
+    `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(normals)}, fitted λ ${JSON.stringify(fitLambda(normals, gradient))}`,
   );
 }
 
