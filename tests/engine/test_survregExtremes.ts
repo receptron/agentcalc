@@ -94,3 +94,18 @@ describe("covariates a few units in the last place apart", () => {
     near(numberAt(table, 1, 1) / slope, 1, SAME_MAXIMUM, "slope");
   });
 });
+
+describe("residuals a few thousand units in the last place from the line", () => {
+  it("refuses durations on an exact line that a single refinement leaves above rounding", () => {
+    assert.equal(formulaValue(`=SURVREG({1;2;4;8}, {1;1;1;1}, {0,0;1,16100;2,32201;3,48300}, "lognormal")`), "#NUM!");
+  });
+
+  it("fits one duration off the line among thousands, as its closed form", () => {
+    const ROWS = 4096;
+    const odd = 1.000000000001;
+    const data: StoredCellValue[][] = Array.from({ length: ROWS }, (_, r) => [r === 2 ? odd : 1 + (r % 2), 1, r % 2]);
+    const table = spilledBeside(`=SURVREG(A1:A${ROWS}, B1:B${ROWS}, C1:C${ROWS}, "lognormal")`, data);
+    const sigma = Math.log1p(odd - 1) * Math.sqrt((1 - 2 / ROWS) / ROWS);
+    near(numberAt(table, 3, 1), Math.log(sigma), SAME_MAXIMUM, "log(sigma)");
+  });
+});

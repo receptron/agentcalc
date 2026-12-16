@@ -84,7 +84,8 @@ export function standardOf(values: readonly number[]): Standard {
 // duration.
 const RESIDUAL_ROUNDING = 64;
 
-/** The standard of the residual log times over the first rows that vary beyond rounding: the events', then the
+/** The standard of the residual log times over the first rows where one departs from their centre beyond rounding
+ *  (one departure is enough: averaged over many rows it would read as rounding): the events', then the
  *  events' with the subjects censored at or above the lowest event (early censoring, which barely moves the fit,
  *  would otherwise set the scale), then all subjects'; #NUM! where even all residuals are rounding, as the
  *  likelihood then grows without bound as σ → 0. Each floor is the rounding of the terms each residual is formed from
@@ -94,7 +95,12 @@ export function residualStandardOf(residuals: readonly number[], events: readonl
   const everyone = magnitudes.map(() => true);
   const lowestEvent = residuals.reduce((low, value, i) => (events[i] ? Math.min(low, value) : low), Number.POSITIVE_INFINITY);
   const informative = residuals.map((value, i) => (events[i] ?? false) || value >= lowestEvent);
-  const varying = [events, informative, everyone].find((kept) => momentsOf(residuals.filter((_, i) => kept[i])).spread > floorOver(kept));
+  const beyondRounding = (kept: readonly boolean[]): boolean => {
+    const { centre } = momentsOf(residuals.filter((_, i) => kept[i]));
+    const floor = floorOver(kept);
+    return residuals.some((value, i) => kept[i] && Math.abs(value - centre) > floor);
+  };
+  const varying = [events, informative, everyone].find(beyondRounding);
   return varying ? momentsOf(residuals.filter((_, i) => varying[i])) : NUM_ERROR;
 }
 
@@ -150,14 +156,29 @@ export const termMagnitudes = (columns: readonly (readonly number[])[], y: reado
 export const residualsOf = (columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] =>
   y.map((value, i) => value - level - slopes.reduce((sum, slope, j) => sum + slope * (columns[j]?.[i] ?? 0), 0));
 
-/** The least-squares line, refined once by fitting its own residuals: the normal equations leave rounding of the
- *  order of the Gram matrix's condition, which the second fit, on residuals near 0, takes out. */
+// Each refinement takes out about the condition's share of what is left, so a few reach rounding below VIF 1e10.
+const REFINEMENTS = 8;
+
+/** The line refined `remaining` times by fitting its own residuals. */
+function refinedLine(
+  columns: readonly (readonly number[])[],
+  y: readonly number[],
+  kept: readonly boolean[],
+  line: Line,
+  remaining: number,
+): Line | SpreadsheetError {
+  const correction = leastSquares(columns, residualsOf(columns, y, line), kept);
+  if (isSpreadsheetErrorValue(correction)) return correction;
+  const next = { slopes: line.slopes.map((slope, j) => slope + (correction.slopes[j] ?? 0)), level: line.level + correction.level };
+  return remaining > 1 ? refinedLine(columns, y, kept, next, remaining - 1) : next;
+}
+
+/** The least-squares line, refined by fitting its own residuals: the normal equations leave rounding of the order of
+ *  the Gram matrix's condition, which fits on residuals near 0 take out. */
 export function lineOf(columns: readonly (readonly number[])[], y: readonly number[], kept: readonly boolean[]): Line | SpreadsheetError {
   const first = leastSquares(columns, y, kept);
   if (isSpreadsheetErrorValue(first)) return first;
-  const correction = leastSquares(columns, residualsOf(columns, y, first), kept);
-  if (isSpreadsheetErrorValue(correction)) return correction;
-  return { slopes: first.slopes.map((slope, j) => slope + (correction.slopes[j] ?? 0)), level: first.level + correction.level };
+  return refinedLine(columns, y, kept, first, REFINEMENTS);
 }
 
 /** A column's centre in its spreads, formed as a ratio first so that neither product overflows. */
