@@ -78,10 +78,11 @@ const RESIDUAL_ROUNDING = 64;
 /** The standard of the residual log times over the first rows that vary beyond rounding: the events', then the
  *  events' with the subjects censored at or above the lowest event (early censoring, which barely moves the fit,
  *  would otherwise set the scale), then all subjects'; #NUM! where even all residuals are rounding, as the
- *  likelihood then grows without bound as σ → 0. Each floor is the rounding of the log times it is measured over. */
-export function residualStandardOf(residuals: readonly number[], events: readonly boolean[], logs: readonly number[]): Standard | SpreadsheetError {
-  const floorOver = (kept: readonly boolean[]): number => RESIDUAL_ROUNDING * Number.EPSILON * largestOf(logs.filter((_, i) => kept[i]));
-  const everyone = logs.map(() => true);
+ *  likelihood then grows without bound as σ → 0. Each floor is the rounding of the terms each residual is formed from
+ *  (its log time, the level and each covariate's share of the line), over the rows it is measured over. */
+export function residualStandardOf(residuals: readonly number[], events: readonly boolean[], magnitudes: readonly number[]): Standard | SpreadsheetError {
+  const floorOver = (kept: readonly boolean[]): number => RESIDUAL_ROUNDING * Number.EPSILON * largestOf(magnitudes.filter((_, i) => kept[i]));
+  const everyone = magnitudes.map(() => true);
   const lowestEvent = residuals.reduce((low, value, i) => (events[i] ? Math.min(low, value) : low), Number.POSITIVE_INFINITY);
   const informative = residuals.map((value, i) => (events[i] ?? false) || value >= lowestEvent);
   const varying = [events, informative, everyone].find((kept) => momentsOf(residuals.filter((_, i) => kept[i])).spread > floorOver(kept));
@@ -135,6 +136,10 @@ function leastSquares(columns: readonly (readonly number[])[], y: readonly numbe
   return { slopes: coefficients.slice(0, columns.length), level: coefficients[columns.length] ?? 0 };
 }
 
+/** The size of the terms each residual is formed from: |y|, the level and each column's share of the line. */
+export const termMagnitudes = (columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] =>
+  y.map((value, i) => Math.abs(value) + Math.abs(level) + slopes.reduce((sum, slope, j) => sum + Math.abs(slope * (columns[j]?.[i] ?? 0)), 0));
+
 /** y less the line at each row. */
 export const residualsOf = (columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] =>
   y.map((value, i) => value - level - slopes.reduce((sum, slope, j) => sum + slope * (columns[j]?.[i] ?? 0), 0));
@@ -155,14 +160,17 @@ const centreOverSpread = ({ centre, spread }: Standard): number => centre / spre
 /** Each covariate's effect on the log time per standardised unit: r·β′_j + γ_j. */
 const effectsOf = ({ phi, covariates, time, trend }: ScaledFit): number[] => covariates.map((_, j) => time.spread * (phi[j] ?? 0) + (trend[j] ?? 0));
 
-/** The coefficients on the data's scale: each covariate's, the intercept, then log σ. */
-export function originalCoefficients(fit: ScaledFit): number[] {
+/** Each coefficient's unit: a slope's is its covariate's spread (the slope is its per-unit value over it); the
+ *  intercept and log σ are in their own units. Statistics formed per unit are free of a subnormal slope's rounding. */
+export const coefficientUnits = ({ covariates }: ScaledFit): number[] => [...covariates.map((standard) => standard.spread), 1, 1];
+
+/** The coefficients per coefficientUnits: each covariate's effect per spread, the intercept, then log σ. */
+export function coefficientsPerUnit(fit: ScaledFit): number[] {
   const { phi, covariates, time } = fit;
   const effects = effectsOf(fit);
-  const slopes = effects.map((effect, j) => effect / (covariates[j]?.spread ?? 1));
   const shifted = effects.reduce((sum, effect, j) => sum + effect * centreOverSpread(covariates[j] ?? UNSCALED), 0);
   const intercept = time.centre + time.spread * (phi[covariates.length] ?? 0) - shifted;
-  return [...slopes, intercept, (phi[covariates.length + 1] ?? 0) + Math.log(time.spread)];
+  return [...effects, intercept, (phi[covariates.length + 1] ?? 0) + Math.log(time.spread)];
 }
 
 /** √(aᵀΣa). The intercept's weights are at most r/ε (a centre over a spread of the same column), so this does not
@@ -171,16 +179,24 @@ function linearError(weights: readonly number[], covariance: Matrix): number {
   return Math.sqrt(weights.reduce((sum, a, j) => sum + a * (covariance[j] ?? []).reduce((part, value, h) => part + value * (weights[h] ?? 0), 0), 0));
 }
 
-/** The standard errors of the coefficients on the data's scale, in originalCoefficients' order. */
-export function originalErrors({ phi, covariance, covariates, time }: ScaledFit): number[] {
+/** The standard errors per coefficientUnits, in coefficientsPerUnit's order. */
+export function errorsPerUnit({ phi, covariance, covariates, time }: ScaledFit): number[] {
   const width = covariates.length;
-  const slopeErrors = covariates.map((standard, j) => (time.spread * Math.sqrt(covariance[j]?.[j] ?? Number.NaN)) / standard.spread);
+  const slopeErrors = covariates.map((_, j) => time.spread * Math.sqrt(covariance[j]?.[j] ?? Number.NaN));
   const interceptWeights = phi.map((_, j) => {
     if (j === width) return time.spread;
     const standard = covariates[j];
     return standard ? -time.spread * centreOverSpread(standard) : 0;
   });
   return [...slopeErrors, linearError(interceptWeights, covariance), Math.sqrt(covariance[width + 1]?.[width + 1] ?? Number.NaN)];
+}
+
+/** An effect per spread times (x − m)/s, in the first order that stays finite: a tiny effect beside a far covariate
+ *  is finite as a slope times the offset where the standardised value overflows. */
+function effectAt(effect: number, value: number, standard: Standard): number {
+  const standardisedTerm = effect * standardised(value, standard);
+  if (Number.isFinite(standardisedTerm)) return standardisedTerm;
+  return (effect / standard.spread) * (value - standard.centre);
 }
 
 /** The log of the time at covariates x where the error law takes `quantile`, formed on the fitted scale; a
@@ -191,7 +207,7 @@ export function logTimeAt(fit: ScaledFit, x: readonly number[], quantile: number
   const effects = effectsOf(fit);
   const predictor = x.reduce((sum, value, j) => {
     const effect = effects[j] ?? 0;
-    return effect === 0 ? sum : sum + effect * standardised(value, covariates[j] ?? UNSCALED);
+    return effect === 0 ? sum : sum + effectAt(effect, value, covariates[j] ?? UNSCALED);
   }, 0);
   return time.centre + predictor + time.spread * ((phi[width] ?? 0) + Math.exp(phi[width + 1] ?? 0) * quantile);
 }

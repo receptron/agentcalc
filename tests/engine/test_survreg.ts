@@ -597,6 +597,34 @@ describe("covariates near the largest number", () => {
   });
 });
 
+describe("rounding in large covariate terms", () => {
+  it("refuses durations on an exact line whose covariate terms cancel", () => {
+    const covariates = "{0,0;300,301;600,600;900,901;1200,1200;1500,1501}";
+    DISTRIBUTIONS.forEach((distribution) =>
+      assert.equal(formulaValue(`=SURVREG({1;2;1;2;1;2}, {1;1;1;1;1;1}, ${covariates}, "${distribution}")`), "#NUM!", distribution),
+    );
+  });
+
+  it("tests a slope whose coefficient and error are subnormal as it tests the same slope in units", () => {
+    const durations = "{1;1.00000000000001;1.00000000000001;1.00000000000002}";
+    const far = spilledBeside(`=SURVREG(${durations}, {1;1;1;1}, {-1.1e308;-1.1e308;1.1e308;1.1e308}, "lognormal")`, ALONE);
+    const unit = spilledBeside(`=SURVREG(${durations}, {1;1;1;1}, {-1;-1;1;1}, "lognormal")`, ALONE);
+    [3, 4].forEach((column) => near(numberAt(far, 1, column), numberAt(unit, 1, column), SAME_MAXIMUM, `column ${column}`));
+  });
+
+  it("predicts a far held-out covariate beside a tiny nonzero effect", () => {
+    const data: StoredCellValue[][] = [
+      [1, 1, -0.125],
+      [1, 1, 0.125],
+      [2, 1, 1e-307],
+      [0.5, 1, -1e-307],
+      ["", "", 5e307],
+    ];
+    const medians = spilledColumnBeside(`=SURVREG(A1:A5, B1:B5, C1:C5, "lognormal", "predict")`, data);
+    near(Number(medians[4]) / 2 ** 320, 1, SAME_MAXIMUM, "held-out median");
+  });
+});
+
 describe("sizes, error order and overflow", () => {
   const { rows, args } = sheetOf(SMALL.durations, SMALL.events, SMALL.covariates);
 

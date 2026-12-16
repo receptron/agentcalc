@@ -14,11 +14,13 @@ import type { Matrix } from "./matrix-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
 import {
   logTimeAt,
-  originalCoefficients,
-  originalErrors,
+  coefficientsPerUnit,
+  coefficientUnits,
+  errorsPerUnit,
   covariateStandardOf,
   relativeLogs,
   residualsOf,
+  termMagnitudes,
   residualStandardOf,
   standardised,
   lineOf,
@@ -36,10 +38,12 @@ export interface AftSubject {
   x: number[];
 }
 
-/** A fit in SURVREG's order (each covariate's coefficient, the intercept, then the shape lifelines reports) with
+/** A fit in SURVREG's order (each covariate's coefficient, the intercept, then the shape lifelines reports), each
+ *  per its unit (a slope is its value per unit over its covariate's spread), with
  *  their standard errors and the log-likelihood, and the fit on the standardised scale that predictions use. */
 export interface AftFit {
   coefficients: number[];
+  units: number[];
   errors: number[];
   logLikelihood: number;
   scaled: ScaledFit;
@@ -121,7 +125,7 @@ function scaledSubjects(subjects: readonly AftSubject[], basis: readonly boolean
   const line = lineOf(columns, logs, basis);
   if (isSpreadsheetErrorValue(line)) return NUM_ERROR;
   const residuals = residualsOf(columns, logs, line);
-  const residual = residualStandardOf(residuals, events, logs);
+  const residual = residualStandardOf(residuals, events, termMagnitudes(columns, logs, line));
   if (isSpreadsheetErrorValue(residual)) return residual;
   const time = { centre: reference + line.level + residual.centre, spread: residual.spread };
   const scaled = subjects.map((subject, i) => ({
@@ -201,9 +205,10 @@ function fitOn(law: ErrorLaw, subjects: readonly AftSubject[], basis: readonly b
   const c = maximum.theta.at(-1) ?? 0;
   const phi = maximum.theta.map((value, j) => (j === maximum.theta.length - 1 ? -Math.log(c) : value / c));
   const fit: ScaledFit = { ...scale, phi, covariance: sandwich(jacobian(maximum.theta), maximum.covariance) };
-  const original = originalCoefficients(fit);
-  const coefficients = original.map((value, j) => (j === original.length - 1 ? law.shapeSign * value : value));
-  return { coefficients, errors: originalErrors(fit), logLikelihood: dataLogLikelihood(maximum.value, subjects, scale.time.spread), scaled: fit };
+  const perUnit = coefficientsPerUnit(fit);
+  const coefficients = perUnit.map((value, j) => (j === perUnit.length - 1 ? law.shapeSign * value : value));
+  const logLikelihood = dataLogLikelihood(maximum.value, subjects, scale.time.spread);
+  return { coefficients, units: coefficientUnits(fit), errors: errorsPerUnit(fit), logLikelihood, scaled: fit };
 }
 
 /** The maximum likelihood fit; #NUM! with fewer subjects than regression coefficients, when Newton does not settle
@@ -227,13 +232,20 @@ export function fitAft(subjects: readonly AftSubject[], distribution: Distributi
   );
 }
 
+// The row's columns in the coefficient's units (coef, std err and the interval); z and p are unitless.
+const UNIT_COLUMNS = new Set([1, 2, 5, 6]);
+
+/** A row formed per unit, its value columns divided by the unit: z and p come from the unrounded ratio. */
+const inUnit = (row: CellValue[], unit: number): CellValue[] =>
+  row.map((cell, column) => (UNIT_COLUMNS.has(column) && typeof cell === "number" ? cell / unit : cell));
+
 // AIC is twice the parameters less twice the log-likelihood.
 const AIC_WEIGHT = 2;
 
 /** SURVREG's summary: per covariate, the intercept and the shape a coefficient row, then the log-likelihood and AIC. */
 export function aftSummary(fit: AftFit, names: readonly CellValue[], distribution: Distribution): CellValue[][] {
   const labels = [...names, "Intercept", ERROR_LAWS[distribution].shapeName];
-  const rows = labels.map((name, j) => testedRow(name, fit.coefficients[j] ?? 0, fit.errors[j] ?? Number.NaN, { df: null }));
+  const rows = labels.map((name, j) => inUnit(testedRow(name, fit.coefficients[j] ?? 0, fit.errors[j] ?? Number.NaN, { df: null }), fit.units[j] ?? 1));
   const aic = AIC_WEIGHT * fit.coefficients.length - AIC_WEIGHT * fit.logLikelihood;
   return testedTable(
     distribution,

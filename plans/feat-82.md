@@ -40,12 +40,12 @@ on the scale, the shape a constant.
   spread of what is left: the log time is then uncorrelated with the covariates, so a strong effect does not tie
   the scale to the slopes in the information. The scale is the events' residual spread where they vary, else that of the events with the subjects censored at
   or above the lowest event, else everyone's (early
-  censoring barely moves the fit), and residuals within 64 units in the last place of the log times they are measured over (durations on an exact line) are `#NUM!`. A
+  censoring barely moves the fit), and residuals within 64 units in the last place of the terms they are formed from (log times, level and covariate shares; durations on an exact line) are `#NUM!`. A
   covariate whose distance from its centre overflows is standardised by dividing each first.
   Durations within a factor 2 of the first use log1p, others a difference of logs. Offsets and units do not decide
   whether Newton settles. Coefficients
-  and errors go back to the data's scale row by row (a huge slope error does not overflow into the others), and
-  medians are evaluated on the fitted scale (a covariate with no effect adds nothing, however far it lies).
+  and errors go back to the data's scale row by row (a huge slope error does not overflow into the others; z and p are formed per covariate spread, so a subnormal slope does not round them), and
+  medians are evaluated on the fitted scale (a covariate with no effect adds nothing, however far it lies; a tiny effect beside a far covariate is taken as slope times offset).
 - `survreg.ts`: the handler; durations, events and covariates read through COXPH's `coxSubjects`.
 
 ## Numerical scope
