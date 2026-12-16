@@ -69,6 +69,11 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     diagonal into [1, 4). QUADPROG reads curvature below 1E-10 of Q's scale as flat, so a B learned on one steep
     coordinate would read as unbounded and reset on every step; Kraft's LDLᵀ solve has no such test. A power of two
     rounds nothing, and the multipliers are fitted on the unscaled subproblem.
+  - The scaled subproblem is then solved in the coordinates y = Lᵀ·d of B's Cholesky factor (`slsqp-factored-math.ts`,
+    pure), where the curvature is the identity, the rows are J·L⁻ᵀ and the box sides are rows: Kraft's least-distance
+    form (decided on #1727 after contract round 5). Diagonal scaling cannot help a B steep along a direction across
+    the coordinates (BFGS on a steep valley), which QUADPROG alone read as flat. A B with no factor is `#NUM!`, and B
+    starts afresh as before.
   - Feasibility is judged on each row's own miss, so a repeated row is no stricter; the L1 penalty still sums. Each
     miss a·x − b is summed exactly (`exactDot`). Rounded, large terms could cancel a miss, and exactly dependent rows
     could disagree, which leaves no step. Rows that contradict by less than the tolerance may answer a point within

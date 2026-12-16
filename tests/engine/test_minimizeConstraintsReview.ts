@@ -112,6 +112,10 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1E11*INDEX(p,1)^2+INDEX(p,2)^2),{1,1},,,,{1,0},2)", [0, 0], 0);
   });
 
+  it("lands in a steep valley across the coordinates, whose learned curvature QUADPROG alone reads as flat", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,1E12*SUM(p)^2+(INDEX(p,1)-1)^2),{0,0},,,,{1,0},5)", [1, -1], 0);
+  });
+
   it("differences f with scipy's step, so a large higher derivative turns no slope around", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUM(p)+1E11*MAX(0,INDEX(p,1)-2*INDEX(p,2))^3),{0,0},,,,{0,-1},1,{1,-2},0)", [-2, -1], -3);
     assertLandsOn("=MINIMIZE(LAMBDA(p,(INDEX(p,1)+1)^2+3E15*MAX(0,INDEX(p,1)-2*INDEX(p,2))^4),{0,0},,,,,,{1,-2},0)", [-1, -0.5], 0);

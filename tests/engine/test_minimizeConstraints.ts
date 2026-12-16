@@ -27,6 +27,15 @@ const OBJECTIVE_SLACK = 1e-9;
 // The generated programs: the engine's f beside QUADPROG's, and the constraints met, to this share of max(1, |f|).
 const PROGRAM_TOLERANCE = 1e-7;
 const EVALUATIONS = 100000;
+// The subproblem is solved through B's Cholesky factor, whose square roots round: a few units of the last place.
+const ROUNDING_UNITS = 4;
+// A B of condition 1E12 places the shallow direction's step only to about 1E-4 of it.
+const VALLEY_TOLERANCE = 1e-3;
+
+const assertWithinRounding = (actual: readonly number[], expected: readonly number[]): void =>
+  expected.forEach((value, at) =>
+    assert.ok(Math.abs((actual[at] ?? Number.NaN) - value) <= ROUNDING_UNITS * Number.EPSILON * Math.max(1, Math.abs(value)), String(actual)),
+  );
 
 interface FeasibleCase {
   formula: string;
@@ -196,7 +205,7 @@ describe("the step's subproblem", () => {
     ];
     const step = subproblemStep(plain({ hessian: steep, gradient: [2e11, 2], inequalityValues: [-1], inequalityGradients: [[1, 0]] }));
     assert.ok(!isSpreadsheetErrorValue(step));
-    assert.deepEqual(step.d, [-1, -1]);
+    assertWithinRounding(step.d, [-1, -1]);
     assert.deepEqual(step.inequalityMultipliers, [0]);
     const boxed = subproblemStep(
       plain({
@@ -209,7 +218,18 @@ describe("the step's subproblem", () => {
       }),
     );
     assert.ok(!isSpreadsheetErrorValue(boxed));
-    assert.deepEqual(boxed.d, [-0.5, -1]);
+    assertWithinRounding(boxed.d, [-0.5, -1]);
+  });
+
+  it("solves a B steep along one direction and shallow across it, as BFGS learns on a steep valley", () => {
+    const valley = [
+      [2e12 + 2, 2e12],
+      [2e12, 2e12],
+    ];
+    const step = subproblemStep(plain({ hessian: valley, gradient: [-5960000002, -5960000000], inequalityValues: [-5], inequalityGradients: [[1, 0]] }));
+    assert.ok(!isSpreadsheetErrorValue(step));
+    const newton = [1, -1 + 5960000000 / 2e12];
+    step.d.forEach((entry, at) => assert.ok(Math.abs(entry - (newton[at] ?? 0)) <= VALLEY_TOLERANCE, String(step.d)));
   });
 
   it("steps to the subproblem's minimum with the multiplier of an active row, and 0 for an inactive one", () => {

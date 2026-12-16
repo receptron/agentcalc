@@ -8,7 +8,8 @@ import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-e
 import { boundedLeastSquares } from "./bounded-least-squares-math";
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
-import { solveQuadraticProgram } from "./quadratic-program-math";
+import { solveQuadraticProgram, type QuadraticProgramSpec } from "./quadratic-program-math";
+import { factoredProgram, unfactored } from "./slsqp-factored-math";
 import { diagonalExponents, scaledSubproblem, unscaledStep } from "./slsqp-scaling-math";
 // δ's curvature in the relaxed subproblem, against B's: large, so δ stays 0 whenever the constraints allow.
 const RELAXATION_WEIGHT = 1e6;
@@ -56,15 +57,23 @@ function program(input: SubproblemInput, relaxed: boolean) {
   };
 }
 
+/** QUADPROG on the program in its curvature's factored coordinates, the answer mapped back. */
+function solvedFactored(spec: QuadraticProgramSpec): number[] | SpreadsheetError {
+  const factored = factoredProgram(spec);
+  if (isSpreadsheetErrorValue(factored)) return factored;
+  const solved = solveQuadraticProgram(factored.program);
+  return isSpreadsheetErrorValue(solved) ? solved : unfactored(factored.lower, solved.x);
+}
+
 /** The step solving the subproblem, relaxed when the linearised constraints are incompatible; the solve's error when even that fails. */
 export function subproblemStep(input: SubproblemInput): Step | SpreadsheetError {
   const exponents = diagonalExponents(input.hessian);
   const scaled = scaledSubproblem(input, exponents);
-  const plain = solveQuadraticProgram(program(scaled, false));
-  const relaxed = isSpreadsheetErrorValue(plain) ? solveQuadraticProgram(program(scaled, true)) : plain;
+  const plain = solvedFactored(program(scaled, false));
+  const relaxed = isSpreadsheetErrorValue(plain) ? solvedFactored(program(scaled, true)) : plain;
   if (isSpreadsheetErrorValue(relaxed)) return relaxed;
   const n = input.gradient.length;
-  const [d, relaxation] = [unscaledStep(relaxed.x.slice(0, n), exponents), relaxed.x[n] ?? 0];
+  const [d, relaxation] = [unscaledStep(relaxed.slice(0, n), exponents), relaxed[n] ?? 0];
   return { d, relaxation, ...multipliersAt(input, d, relaxation) };
 }
 
