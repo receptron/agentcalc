@@ -95,6 +95,29 @@ describe("covariates a few units in the last place apart", () => {
   });
 });
 
+const MANY_COVARIATES = 64;
+
+/** A spreadsheet column's letters, from 0 for A. */
+const columnLetters = (index: number): string =>
+  index < 26 ? String.fromCharCode(65 + index) : `${columnLetters(Math.floor(index / 26) - 1)}${String.fromCharCode(65 + (index % 26))}`;
+
+/** Lognormal SURVREG on ±e_j at durations 1/2 and 2, then −v and v at 1 and `last`, v half ones and half minus
+ *  ones: on log T = ln 2 · Σx exactly when `last` is 1, with many terms cancelling in v's rows. */
+function manyCovariatesTable(last: number): CellValue[][] {
+  const unit = (j: number, sign: number): number[] => Array.from({ length: MANY_COVARIATES }, (_, h) => (h === j ? sign : 0));
+  const half = Array.from({ length: MANY_COVARIATES }, (_, h) => (h < MANY_COVARIATES / 2 ? 1 : -1));
+  const rows: StoredCellValue[][] = [
+    ...Array.from({ length: MANY_COVARIATES }, (_, j) => [
+      [0.5, 1, ...unit(j, -1)],
+      [2, 1, ...unit(j, 1)],
+    ]).flat(),
+    [1, 1, ...half.map((x) => -x)],
+    [last, 1, ...half],
+  ];
+  const lastColumn = columnLetters(1 + MANY_COVARIATES);
+  return spilledBeside(`=SURVREG(A1:A${rows.length}, B1:B${rows.length}, C1:${lastColumn}${rows.length}, "lognormal")`, rows);
+}
+
 describe("residuals a few thousand units in the last place from the line", () => {
   it("fits rows that vary on their own scale beside rows whose terms are far larger", () => {
     const durations = "{1;1.0000000001;0.9999999999;2;0.5;0.5;2}, {1;1;1;1;1;1;1}";
@@ -106,6 +129,13 @@ describe("residuals a few thousand units in the last place from the line", () =>
 
   it("refuses durations on an exact line that a single refinement leaves above rounding", () => {
     assert.equal(formulaValue(`=SURVREG({1;2;4;8}, {1;1;1;1}, {0,0;1,16100;2,32201;3,48300}, "lognormal")`), "#NUM!");
+  });
+
+  it("refuses an exact line in many covariates whose terms cancel, and fits one duration off it as its closed form", () => {
+    assert.equal(manyCovariatesTable(1)[0]?.[0], "#NUM!");
+    // The closed form of the fit with the last duration moved off log T = ln 2 · Σx.
+    const LOG_LIKELIHOOD = 3978.201553795561;
+    near(numberAt(manyCovariatesTable(1.0000000000002), MANY_COVARIATES + 3, 1), LOG_LIKELIHOOD, SAME_MAXIMUM, "log-likelihood");
   });
 
   it("fits one duration off the line among thousands, as its closed form", () => {
@@ -417,6 +447,12 @@ describe("medians from exact products of the slopes", () => {
       [1e15, -999999999999999],
       [-999999999999999, 1e15],
     ]).forEach((median, i) => nearRelative(median, EIGHT, SAME_MAXIMUM, `prediction ${i}`));
+  });
+
+  it("answers the largest number for a log past it by less than the rounding of its products", () => {
+    const durations = [0.0625, 0.25, 1, 4, 1, 4, 16, 64];
+    const [median] = factorialMedians(durations, 1e-17, [[1e308, -9.999999999999998e307]]);
+    assert.equal(median, Number.MAX_VALUE);
   });
 });
 

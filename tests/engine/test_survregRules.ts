@@ -287,6 +287,16 @@ describe("exponentOfPieces", () => {
     assert.equal(exponentOfPieces(sums([1e-300, 709.7827128933841])), Number.MAX_VALUE);
   });
 
+  it("measures a log past the largest number against the rounding of pieces larger still", () => {
+    const withinRounding: Piece[] = [
+      [1, 1080],
+      [-1, 1080],
+      [1, 1027],
+    ];
+    assert.equal(exponentOfPieces(withinRounding), Number.MAX_VALUE);
+    assert.equal(exponentOfPieces([[1, 1027]]), Infinity);
+  });
+
   it("overflows where the sum is beyond the largest by more than its rounding", () => {
     assert.equal(exponentOfPieces(sums([710])), Infinity);
     assert.equal(exponentOfPieces(sums([709, 1])), Infinity);

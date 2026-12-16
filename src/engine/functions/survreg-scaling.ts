@@ -16,7 +16,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
-import { type Piece, productPieces, scaledOf, scaledSum } from "./exact-residual-math";
+import { type Piece, productPieces, scaledOf, scaledSum, sumOfProducts } from "./exact-residual-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { plainValue, type ScaledNumber, timesPowerOfTwo } from "./scaledNumber";
 
@@ -163,9 +163,9 @@ function leastSquares(columns: readonly (readonly number[])[], y: readonly numbe
 export const termMagnitudes = (columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] =>
   y.map((value, i) => slopes.reduce((top, slope, j) => Math.max(top, Math.abs(slope * (columns[j]?.[i] ?? 0))), Math.max(Math.abs(value), Math.abs(level))));
 
-/** y less the line at each row. */
+/** y less the line at each row, rounded once, so that many cancelling terms cannot lift it above the floor. */
 export const residualsOf = (columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] =>
-  y.map((value, i) => value - level - slopes.reduce((sum, slope, j) => sum + slope * (columns[j]?.[i] ?? 0), 0));
+  y.map((value, i) => sumOfProducts(value, [level, ...slopes], [-1, ...columns.map((column) => -(column[i] ?? 0))]));
 
 // Each refinement takes out about the condition's share of what is left, so a few reach rounding below VIF 1e10.
 const REFINEMENTS = 8;
@@ -259,18 +259,19 @@ export function logTimePieces(fit: ScaledFit, x: readonly number[], quantile: nu
 
 const LOG_LARGEST = Math.log(Number.MAX_VALUE);
 
-/** The floor's rounding of the largest piece, which may itself lie past the largest number. */
-const roundingOfLargest = (pieces: readonly Piece[]): number => {
-  const power = pieces.reduce((top, [value, own]) => (value === 0 ? top : Math.max(top, scaleExponent([value]) + own)), -Infinity);
-  return power === -Infinity ? 0 : timesPowerOfTwo(RESIDUAL_ROUNDING, power - MANTISSA_BITS);
-};
+/** The power of two of a unit in the last place of the largest piece, which may itself lie past the largest number. */
+const lastPlaceOfLargest = (pieces: readonly Piece[]): number =>
+  pieces.reduce((top, [value, own]) => (value === 0 ? top : Math.max(top, scaleExponent([value]) + own)), -Infinity) - MANTISSA_BITS;
 
 /** e to the exact sum of the pieces, rounded once; where that overflows by no more than the floor's rounding of the
  *  largest piece (the terms come from a fit settled to rounding), the largest number, since the answer is then
- *  representable to within the fit's own precision. A log past the largest number is not. */
+ *  representable to within the fit's own precision. The excess is measured in that unit, so a log itself past the
+ *  largest number is compared too. */
 export function exponentOfPieces(pieces: readonly Piece[]): number {
-  const sum = plainValue(scaledSum(pieces));
-  const value = Math.exp(sum);
-  if (Number.isFinite(value) || !Number.isFinite(sum)) return value;
-  return sum - LOG_LARGEST <= roundingOfLargest(pieces) ? Number.MAX_VALUE : value;
+  const sum = scaledSum(pieces);
+  const value = Math.exp(plainValue(sum));
+  if (Number.isFinite(value)) return value;
+  const unit = lastPlaceOfLargest(pieces);
+  const excess = timesPowerOfTwo(sum.mantissa, sum.exponent - unit) - timesPowerOfTwo(LOG_LARGEST, -unit);
+  return excess <= RESIDUAL_ROUNDING ? Number.MAX_VALUE : value;
 }
