@@ -48,6 +48,25 @@ describe("a recursive named LAMBDA reads its quoted text at every level (#232)",
 
   it('=Wrap("x"), the LAMBDA Rw calls, answers the same called directly', () => assert.equal(answer('=Wrap("x")'), "x\\,)"));
 
+  it("reads INDIRECT's defined name, a LAMBDA that discards a quoted argument, as with any other argument", () => {
+    ['"a\\"', '"a"', "1", '"a""b"'].forEach((argument) => {
+      const names: DefinedNameSpec[] = [
+        { name: "PickRef", refersTo: "=LAMBDA(x,y,y)" },
+        { name: "Dest", refersTo: `=PickRef(${argument},B1)` },
+      ];
+      const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: '=INDIRECT("Dest")' }, { v: 7 }]], names }]);
+      assert.equal(sheet?.data[0]?.[0], 7, argument);
+    });
+  });
+
+  it("keeps a column range spelled as a name a column range, past a quote written twice", () => {
+    const column: DefinedNameSpec[] = [
+      { name: "B", refersTo: "=99" },
+      { name: "Rb", refersTo: '=LAMBDA(n,IF(n=0,IF(FALSE,"a""b",ISREF(B:B)),Rb(n-1)))' },
+    ];
+    DEPTHS.forEach((depth) => assert.equal(answer(`=Rb(${depth})`, column), true, `depth ${depth}`));
+  });
+
   it("leaves a sheet's own name and call inside quotes as text, past a quote written twice", () => {
     const own: DefinedNameSpec[] = [
       { name: "Foo", refersTo: "=42", scope: "sheet" },
@@ -74,15 +93,17 @@ function generatedText(random: Random): { written: string; contents: string } {
 }
 
 describe(`a recursive named LAMBDA over generated quoted text (seed ${SEED}; rerun with RECURSIVE_NAME_SEED=${SEED})`, () => {
-  it("answers the text's contents, and the name used after it, at every depth", () => {
+  it("answers the text's contents, the name used after it and a column range spelled as a name, at every depth", () => {
     forTrials(SEED, TRIALS, (random) => {
       const { written, contents } = generatedText(random);
       const scope = pick(random, SCOPES);
       const names: DefinedNameSpec[] = [
         { name: "Tail", refersTo: `="${TAIL}"`, scope },
-        { name: "Rec", refersTo: `=LAMBDA(n,IF(n=0,${written}&Tail,Rec(n-1)))`, scope },
+        { name: "B", refersTo: "=99", scope },
+        { name: "Rec", refersTo: `=LAMBDA(n,IF(n=0,${written}&Tail&ISREF(B:B),Rec(n-1)))`, scope },
       ];
-      DEPTHS.forEach((depth) => assert.equal(answer(`=Rec(${depth})`, names), contents + TAIL, `${scope} ${written} at depth ${depth}`));
+      const expected = `${contents}${TAIL}TRUE`;
+      DEPTHS.forEach((depth) => assert.equal(answer(`=Rec(${depth})`, names), expected, `${scope} ${written} at depth ${depth}`));
     });
   });
 });

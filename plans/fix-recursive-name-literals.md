@@ -16,14 +16,20 @@ The expansion carries the form of the text it writes into as a `TextForm` (`text
 the text cuts into tokens (`formulaTokens` for a cell's formula, `evaluatorFormTokens` for the evaluator's), and how text
 written as a cell writes it is put in that form (`internalLiterals` for the evaluator's). `expandedDefinition` puts each
 definition in the form of the text around it before writing it in, and every scan of that text (the names it uses, a
-sheet's own calls qualified, the substitution) reads it in that form.
+sheet's own calls qualified, the substitution and the line ranges it keeps) reads it in that form.
 
 Callers:
 
 - `calculator.ts` expands a cell's formula as written: `CELL_FORM`, as before.
 - `evaluator.ts` (the run-time expansion) and `referenceCalls.ts` (INDIRECT's defined name) use the default,
-  `EVALUATOR_FORM`. INDIRECT keeps a definition only when it is a sole reference, which holds no quoted text, and an
-  apostrophe-quoted sheet name is left as it is by `internalLiterals`, so its answers do not change.
+  `EVALUATOR_FORM`. INDIRECT keeps a definition when what it expands to is a sole reference. A definition that holds no
+  quoted text reads as before. One whose LAMBDA discards a quoted argument written with `\` (`PickRef("a\",B1)`) was
+  misread on main and answered `#REF!`; it now answers the reference, as the same definition does with any other
+  argument.
+- The substitution of names into text (`nameBinding.ts`) carries the `TextForm` too, in place of a bare quote rule, and
+  finds column and row ranges spelled as names (`B:B`) with its tokenizer (`lineRangeOffsets`). Its other callers, the
+  run-time LET and LAMBDA, pass evaluator text and keep the default, `EVALUATOR_FORM`, which now also cuts that text as
+  the evaluator's.
 - `isCircularName` expands a definition as a cell writes it: `CELL_FORM`.
 
 ## Tests
@@ -33,11 +39,14 @@ Callers:
 - the issue's three names at depths 0 to 3;
 - a name that is no LAMBDA, a LAMBDA quoting a bracket and a comma, and a name after a quote written twice, each reached
   from inside the recursion;
-- a sheet's own name and call inside quotes after a quote written twice, which stay text;
+- a sheet's own name and call inside quotes after a quote written twice, which stay text, and a column range spelled
+  as a name after one, which stays a range;
+- INDIRECT's defined name whose LAMBDA discards a quoted argument, which answers alike for every spelling of it;
 - a generated check of a recursive LAMBDA, workbook or sheet scoped, around quoted text made of quotes, `\`, brackets,
-  commas, apostrophes and the names' spellings (plain, qualified and called), followed by a name it uses. It answers the
-  text's contents and the name's value at every depth. Rerun with `RECURSIVE_NAME_SEED=<seed>`.
+  commas, apostrophes and the names' spellings (plain, qualified and called), followed by a name it uses and a column
+  range spelled as a name. It answers the text's contents, the name's value and `TRUE` at every depth. Rerun with `RECURSIVE_NAME_SEED=<seed>`.
 
 On main the recursive cases fail from depth 1 on, and the sheet's own name after a quote written twice is substituted
 inside the text even at depth 0. With `EVALUATOR_FORM` cutting tokens as a cell does, the name-after-a-quote cases and
-the generated check go red.
+the generated check go red; with the substitution's line ranges cut as a cell's, the column-range cases and the
+generated check do.

@@ -105,7 +105,7 @@ function expandedDefinition(defined: DefinedName, expansion: Expansion): string 
 /** The binding `defined` stands for: its LAMBDA, or its bracketed text. */
 function bindingOf(defined: DefinedName, expansion: Expansion): Binding {
   const text = expandedDefinition(defined, expansion);
-  const lambda = isLambdaBody(text) ? parseLambda(text, expansion.form.quotes) : null;
+  const lambda = isLambdaBody(text) ? parseLambda(text, expansion.form) : null;
   if (lambda !== null) return { name: defined.name, lambda, keepsLineRanges: true };
   return { name: defined.name, text: `(${text})`, keepsCalls: expansion.scope.isFunctionName(defined.name), keepsLineRanges: true };
 }
@@ -153,7 +153,7 @@ function expandedText(text: string, expansion: Expansion): string {
   if (used.length === 0 && hidden.length === 0) return text;
   const bound = [...expansion.scope.seen.values()].filter((defined) => used.includes(defined));
   const written = bound.filter((defined) => !isOpen(defined, expansion)).map((defined) => bindingOf(defined, expansion));
-  return substituteNames(withOwnCallsQualified(withQualifiedNamesWritten(tokens, expansion), expansion), [...hidden, ...written], expansion.form.quotes);
+  return substituteNames(withOwnCallsQualified(withQualifiedNamesWritten(tokens, expansion), expansion), [...hidden, ...written], expansion.form);
 }
 
 /** `text`, a formula's body on the sheet `scope` is for, with the defined names it uses written in. `form` is the form
