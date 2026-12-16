@@ -602,6 +602,9 @@ describe(`generated bodies with a unary minus or a trailing constant (seed ${bas
   });
 });
 
+// Deep enough that integrating each inner product once per path, rather than once, would not finish.
+const DEEP_NESTING = 40;
+
 describe("INTEG.TEXT reads a unary minus on a factor and a constant factor written last", () => {
   it("takes a unary minus among the factors out as one sign", () => {
     assert.equal(integralOf("-SIN(x)*COS(x)"), "1/4*COS(2*x)");
@@ -625,5 +628,7 @@ describe("INTEG.TEXT reads a unary minus on a factor and a constant factor writt
 
   it("answers #N/A where the factors are still outside the rules", () => {
     ["-x*TAN(x)", "-LN(x)*SIN(x)", "x*-EXP(x^2)", "EXP(x^2)*3", "-(x*TAN(x))*2"].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+    // Each fallback reaches the same inner products again; they are integrated once, so this answers at once.
+    assert.equal(integralOf(`${"2*-(".repeat(DEEP_NESTING)}ABS(x)${")".repeat(DEEP_NESTING)}`), "#N/A");
   });
 });

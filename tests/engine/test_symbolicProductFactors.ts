@@ -50,10 +50,12 @@ describe(`signedFactorsOf (seed ${SEED}; rerun with FACTORS_SEED=${SEED})`, () =
     assert.deepEqual(read("x*y"), [["x", "y"], false, false]);
   });
 
-  it("leaves a minus inside another operation, or a negative number, where it is", () => {
+  it("leaves a minus inside another operation where it is, and takes one on a number out like any other", () => {
     assert.deepEqual(texts(signedFactorsOf(parsed("(-x + 1)*y")).factors), ["-x + 1", "y"]);
     assert.deepEqual(texts(signedFactorsOf(parsed("(-x)^2*y")).factors), ["(-x)^2", "y"]);
     assert.equal(signedFactorsOf(parsed("x")).signed, false);
+    const number = signedFactorsOf(parsed("-2*y"));
+    assert.deepEqual([texts(number.factors), number.negated], [["2", "y"], true]);
   });
 
   it("multiplies back to the body: ±(product of the factors) = body at seeded points", () => {

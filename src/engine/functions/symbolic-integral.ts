@@ -705,6 +705,18 @@ function powerParts(node: Expr): [Expr, Expr] | null {
   return base === undefined || exponent === undefined ? null : [base, exponent];
 }
 
+// Nodes are interned, so a subtree the product rule's fallbacks reach again is integrated once, not once per path.
+function memoised(integrateOnce: Integrate): Integrate {
+  const integrated = new Map<Expr, Expr | null>();
+  return (node) => {
+    const known = integrated.get(node);
+    if (known !== undefined) return known;
+    const answer = integrateOnce(node);
+    integrated.set(node, answer);
+    return answer;
+  };
+}
+
 /** An antiderivative of `body` in the parameter `name`, or null when no rule applies; a power of a linear term is integrated as one, not expanded, so its values do not cancel. */
 export function antiderivative(algebra: ExactWriter, body: Expr, name: string): Expr | null {
   if (hasNonFinite(body)) return null;
@@ -717,7 +729,7 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     rationals: new Map(),
     failedDenominators: new Set(),
   };
-  const integrate: Integrate = (node) => {
+  const integrateOnce: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
@@ -731,5 +743,6 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     if (node.kind === "call") return callRule(context, node);
     return node.kind === "arithmetic" ? arithmeticRule(context, integrate, node) : null;
   };
+  const integrate = memoised(integrateOnce);
   return integrate(body);
 }

@@ -28,7 +28,8 @@ the rules stay `#N/A`. `-SIN(x)^2` is a power of a negation, not a product, and 
 
 - `src/engine/functions/symbolic-product-factors.ts` (pure): `factorsOf`, moved unchanged, and `signedFactorsOf`.
 - `src/engine/functions/symbolic-integral.ts`: `productRule` falls through to `factorProduct` and then
-  `signedProduct`.
+  `signedProduct`. `integrate` is memoised per node (nodes are interned), so the fallbacks reach each inner product once
+  and a deeply nested product that fails stays fast.
 
 ## Tests
 
