@@ -299,7 +299,7 @@ describe("the KKT check weighs a multiplier by its contribution", () => {
   });
 });
 
-describe("the KKT check allows a gradient its rounding", () => {
+describe("the KKT check tries more than one set of weights", () => {
   it("take no weight fitted to a gradient that is 0 up to its rounding, and still reject a point off the optimum", () => {
     // QUADPROG_SEED=103238, trial 8: x₂ is the double next to 2/25, so −(Q·x + c) is [0, 2⁻⁵²], its rounding.
     const rounded: QuadraticProgramSpec = {
@@ -330,7 +330,7 @@ describe("the KKT check allows a gradient its rounding", () => {
     assert.throws(() => checkStationary(rounded, [-2.7, 0.07], "x₂ = 0.07, the gradient −0.25 along x₂"));
   });
 
-  it("allow a gradient entry the rounding of an x solved through a row with a larger one, and no more", () => {
+  it("pass an x at the rounding of 0 solved through a row with a larger one, and reject one that is off", () => {
     // x₁ is 0 solved through the row −4·x₁ − 3·x₂ ≤ −9 at x₂ = 3, so it carries a few ε of 3, and so does 25·x₁.
     const throughRow: QuadraticProgramSpec = {
       q: [
@@ -356,7 +356,7 @@ describe("the KKT check allows a gradient its rounding", () => {
   });
 });
 
-describe("the KKT check moves x only within the rounding it carries", () => {
+describe("the KKT check certifies a point only with weights that meet every entry", () => {
   it("keep a multiplier as small as the gradient entry it meets", () => {
     const tinyCost: QuadraticProgramSpec = {
       q: [
@@ -375,7 +375,7 @@ describe("the KKT check moves x only within the rounding it carries", () => {
     assert.throws(() => checkStationary(tinyCost, [1, 1], "x₂ = 1, off its bound with the gradient −1e-15"));
   });
 
-  it("explain a residue only as Q times a move of x, so a descent along Q's null space is not hidden", () => {
+  it("reject a descent along Q's null space beside large entries", () => {
     const large = 1e14;
     const nullDescent: QuadraticProgramSpec = {
       q: [
@@ -396,7 +396,7 @@ describe("the KKT check moves x only within the rounding it carries", () => {
     assert.throws(() => checkStationary(nullDescent, [0, 0, 1], "x = [0, 0, 1], objective 0, descent along [1, −1, 0]"));
   });
 
-  it("bound the move before Q multiplies it, so a huge entry does not overflow the allowance", () => {
+  it("reject a point whose gradient is off by a huge amount beside a huge entry", () => {
     const huge: QuadraticProgramSpec = {
       q: [
         [1e300, 1e-10],
@@ -415,8 +415,8 @@ describe("the KKT check moves x only within the rounding it carries", () => {
   });
 });
 
-describe("the KKT check fits the active normals alone first", () => {
-  it("pass a point the active normals meet exactly, which the fit with the moves would leave a residue on", () => {
+describe("the KKT check keeps the fitted weights among those it tries", () => {
+  it("pass a point the fitted weights meet exactly", () => {
     const exactAtNormals: QuadraticProgramSpec = {
       q: [
         [1, 0, 4],
@@ -444,25 +444,8 @@ describe("the KKT check fits the active normals alone first", () => {
   });
 });
 
-describe("the KKT check moves x only to a point its box admits", () => {
-  it("reject a descent that only a move past a held bound would explain", () => {
-    const steep = 2 ** 48;
-    const box = { lower: 0, upper: 2 };
-    const crossing: QuadraticProgramSpec = {
-      q: [
-        [steep * steep, steep],
-        [steep, 1],
-      ],
-      c: [0, 0],
-      inequalities: { coefficients: [], rhs: [] },
-      equalities: { coefficients: [], rhs: [] },
-      bounds: [box, box],
-    };
-    checkStationary(crossing, [0, 0], "x = [0, 0], objective 0");
-    assert.throws(() => checkStationary(crossing, [0, 1], "x = [0, 1], objective 0.5, x₁ held at its lower bound"));
-  });
-
-  it("pass an answer whose weights the fit loses to its own rounding, as a fixed variable's two bounds share an entry", () => {
+describe("the KKT check tries the fitted weights before zeroing any", () => {
+  it("pass an answer whose fixed variable's two bounds share an entry, where zeroing drops a weight it needs", () => {
     const fixedLast: QuadraticProgramSpec = {
       q: [
         [13, -8, 6, -10],
@@ -485,38 +468,119 @@ describe("the KKT check moves x only to a point its box admits", () => {
   });
 });
 
-describe("the KKT check moves x only within QUADPROG's stated span of coefficients", () => {
+describe("the KKT check tries the fitted weights with more than one rule for 0", () => {
+  it("pass a bound multiplier as small as its entry beside a larger one", () => {
+    const box = { lower: 0, upper: 2 };
+    const tinyBound: QuadraticProgramSpec = {
+      q: [
+        [0, 0],
+        [0, 0],
+      ],
+      c: [1, 1e-15],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [box, box],
+    };
+    checkStationary(tinyBound, [0, 0], "x = [0, 0], both lower bounds weighed");
+    assert.throws(() => checkStationary(tinyBound, [0, 1], "x₂ = 1, off its bound with the gradient −1e-15"));
+  });
+
+  it("pass the seed's program with a steeper curvature, where the fit weighs the held row", () => {
+    const steeper: QuadraticProgramSpec = {
+      q: [
+        [0, 0],
+        [0, 147],
+      ],
+      c: [0, -13],
+      inequalities: {
+        coefficients: [
+          [4, 2],
+          [-5, -2],
+          [-1, -3],
+          [2, 4],
+        ],
+        rhs: [-9, 14, 7, -5],
+      },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [
+        { lower: -3, upper: 0 },
+        { lower: -1, upper: 1 },
+      ],
+    };
+    checkStationary(steeper, [-2.6768707482993195, 0.0884353741496598], "QUADPROG's answer, x₂ within an ulp of 13/147");
+    assert.throws(() => checkStationary(steeper, [-2.7, 0.07], "x₂ = 0.07, off the optimum"));
+  });
+});
+
+describe("the KKT check rejects a descent beside steep coefficients", () => {
   const steep = 2 ** 48;
   const box = { lower: 0, upper: 2 };
   const none = { coefficients: [], rhs: [] };
-
-  it("reject a descent a move would explain by keeping a bound's multiplier off that bound", () => {
-    const keptMultiplier: QuadraticProgramSpec = {
-      q: [
-        [steep * steep, -steep],
-        [-steep, 2],
-      ],
-      c: [0, 0],
-      inequalities: none,
-      equalities: none,
-      bounds: [box, box],
-    };
-    checkStationary(keptMultiplier, [0, 0], "x = [0, 0], objective 0");
-    assert.throws(() => checkStationary(keptMultiplier, [0, 1], "x = [0, 1], objective 1"));
+  const steepProgram = (q: number[][], inequalities: QuadraticProgramSpec["inequalities"], first = box): QuadraticProgramSpec => ({
+    q,
+    c: [0, 0],
+    inequalities,
+    equalities: none,
+    bounds: [first, box],
   });
 
-  it("reject a descent a move would explain by crossing a held row", () => {
-    const rowCrossing: QuadraticProgramSpec = {
-      q: [
+  it("reject one along x₂ with x₁ on its bound", () => {
+    const pulling = steepProgram(
+      [
         [steep * steep, steep],
         [steep, 1],
       ],
-      c: [0, 0],
-      inequalities: { coefficients: [[-1, 0]], rhs: [0] },
-      equalities: none,
-      bounds: [{ lower: -2, upper: 2 }, box],
+      none,
+    );
+    checkStationary(pulling, [0, 0], "x = [0, 0], objective 0");
+    assert.throws(() => checkStationary(pulling, [0, 1], "x = [0, 1], objective 0.5, x₁ held at its lower bound"));
+    const pushing = steepProgram(
+      [
+        [steep * steep, -steep],
+        [-steep, 2],
+      ],
+      none,
+    );
+    checkStationary(pushing, [0, 0], "x = [0, 0], objective 0");
+    assert.throws(() => checkStationary(pushing, [0, 1], "x = [0, 1], objective 1"));
+  });
+
+  it("reject one along x₂ with x₁ on a held row", () => {
+    const rowHeld = steepProgram(
+      [
+        [steep * steep, steep],
+        [steep, 1],
+      ],
+      { coefficients: [[-1, 0]], rhs: [0] },
+      { lower: -2, upper: 2 },
+    );
+    checkStationary(rowHeld, [0, 0], "x = [0, 0], objective 0");
+    assert.throws(() => checkStationary(rowHeld, [0, 1], "x = [0, 1], objective 0.5, the row −x₁ ≤ 0 held"));
+  });
+});
+
+describe("the KKT check gives an x linked to a larger one no allowance", () => {
+  it("reject a point a chain of equalities links to its optimum", () => {
+    const link = 2 ** 24;
+    const wide = { lower: -2, upper: 2 };
+    const chained: QuadraticProgramSpec = {
+      q: [
+        [link ** 4, 0, 0],
+        [0, 0, 0],
+        [0, 0, 0],
+      ],
+      c: [0, 0, 0],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: {
+        coefficients: [
+          [link, -1, 0],
+          [0, link, -1],
+        ],
+        rhs: [0, 0],
+      },
+      bounds: [wide, wide, wide],
     };
-    checkStationary(rowCrossing, [0, 0], "x = [0, 0], objective 0");
-    assert.throws(() => checkStationary(rowCrossing, [0, 1], "x = [0, 1], objective 0.5, the row −x₁ ≤ 0 held"));
+    checkStationary(chained, [0, 0, 0], "x = [0, 0, 0], objective 0");
+    assert.throws(() => checkStationary(chained, [2 ** -48, 2 ** -24, 1], "x₃ = 1, objective 0.5"));
   });
 });
