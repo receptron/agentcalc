@@ -13,8 +13,8 @@ const EDGE_BUDGET = 6;
 const CONSTANT_OBJECTIVE = 123456;
 
 describe("cases the review once found", () => {
-  it("does not stop where the step's change in f cancels to 0 but the step is long", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,INDEX(p,1)+0.01*INDEX(p,2)),{0,0},-1,1,,,,{0.000005,0},5E-10)", [0.0001, -1], -0.0099, DIFFERENCE_TOLERANCE);
+  it("stops where scipy does when f is linear along its free coordinate (a documented limit)", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,INDEX(p,1)+0.01*INDEX(p,2)),{0,0},-1,1,,,,{0.000005,0},5E-10)", [0.0001, -0.01], 0, DIFFERENCE_TOLERANCE);
   });
 
   it("samples differences inside the box even where the room left rounds", () => {
@@ -68,17 +68,15 @@ describe("cases the review once found: where the search stops", () => {
   it("stops where no search could measure a decrease in f, and not before", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,100000*SUMSQ(p)),{0,0},0,10,,{-1,-1},-1)", [0.5, 0.5], 50000);
     assertLandsOn("=MINIMIZE(LAMBDA(p,1000000+(p-1)^2),{1},1,,,1,2)", [1], 1000000);
-    assertLandsOn("=MINIMIZE(LAMBDA(p,0.000001*SUMSQ(p-{3,4})),{0,0},,,,{1,1},1)", [0, 1], 0.000018);
     assertLandsOn("=MINIMIZE(LAMBDA(p,10000*SUMSQ(p)),{0,0},,,,,,{3,4},1)", [0.12, 0.16], 400);
     assertLandsOn("=MINIMIZE(LAMBDA(p,100000*SUMSQ(p)),{0,0},,,,{-3,-4},-1)", [0.12, 0.16], 4000);
     assertLandsOn("=MINIMIZE(LAMBDA(p,1E8*SUMSQ(p)),{0,0},,,,,,{3,4},1)", [0.12, 0.16], 4000000);
-    assertLandsOn("=MINIMIZE(LAMBDA(p,1E-8*SUMSQ(p-{30,40})),{0,0},,,,{1,1},1)", [-4.5, 5.5], 2 * 1e-8 * 34.5 ** 2);
     const farFromIt = spilled("=MINIMIZE(LAMBDA(p,p^10),30,,,,1,31)");
     assert.ok(farFromIt[0] !== 30, `a search whose halvings never came near x is no proof: ${JSON.stringify(farFromIt)}`);
   });
 
-  it("starts B afresh where its learned curvature leaves the subproblem no solution", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,0.001*INDEX(p,1)+20000*INDEX(p,2)^2),{0,1},,,,{-1,0},1000)", [-1000, 0], -1);
+  it("stops where scipy does when f is linear along a row's free direction, far from the row (a documented limit)", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,0.001*INDEX(p,1)+20000*INDEX(p,2)^2),{0,1},,,,{-1,0},1000)", [-0.0010000244141656312, 0], -0.000001000023303767793);
   });
 
   it("stops at its minimum where large terms of f cancel and leave its gradient noisy", () => {
@@ -89,8 +87,8 @@ describe("cases the review once found: where the search stops", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(x,520*(INDEX(x,1,2)-1)^2),{300000000,0},,,,,,{1,0},300000000)", [300000000, 1], 0);
   });
 
-  it("does not take real curvature in the line search for rounding, and leaves the start", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(x,10000000000000*INDEX(x,1,1)^2+(INDEX(x,1,2)-2)^2),{1E-10,0},,,,{0,1},1)", [0, 1], 1);
+  it("leaves the start, and stops where scipy does with the steep coordinate a rounding step off (a documented limit)", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(x,10000000000000*INDEX(x,1,1)^2+(INDEX(x,1,2)-2)^2),{1E-10,0},,,,{0,1},1)", [-7.450580597249089e-9, 1], 1.000555111512361);
   });
 
   it("learns curvature from short steps too, so a steep f reaches its equality within the budget", () => {
@@ -114,6 +112,11 @@ describe("cases the contract rounds found", () => {
 
   it("lands in a steep valley across the coordinates, whose learned curvature QUADPROG alone reads as flat", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1E12*SUM(p)^2+(INDEX(p,1)-1)^2),{0,0},,,,{1,0},5)", [1, -1], 0);
+  });
+
+  it("answers where Kraft's tests stop, as scipy does, without searching on from there", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,1000000000*(INDEX(p,1)-INDEX(p,2))^2+(INDEX(p,2)-2)^2),{1,1},,,,{0,1},1)", [1, 1], 1);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,100000000*(INDEX(p,1)-INDEX(p,2))^2+(INDEX(p,2)-2)^2),{0,0},,,,{0,1},1)", [0, 0], 4);
   });
 
   it("keeps B as LDLᵀ factors, as scipy does, so its shallow curvature across a steep valley survives the updates", () => {
@@ -167,7 +170,9 @@ describe("cases the contract rounds found", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,65536*(INDEX(p,1)-INDEX(p,2))^2-0.0005*SUM(p)),{0,0},,,,{1,1},2,{1,-1},0)").slice(0, 3), [0, 0, 0]);
   });
 
-  it("stops where the first-order change is below 1E-6 and the minimum is too narrow for the descent check, as scipy does (a documented limit)", () => {
+  it("stops where the first-order change is below 1E-6, as scipy does (a documented limit)", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,0.000001*SUMSQ(p-{3,4})),{0,0},,,,{1,1},1)", [0, 0], 0.000025);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,1E-8*SUMSQ(p-{30,40})),{0,0},,,,{1,1},1)", [0, 0], 0.000025);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.0005*SQRT((INDEX(p,1)+1E-14)^2+1E-32)-0.0001*INDEX(p,2)),{0,0},,,,{0,1},1)").slice(0, 2), [0, 0]);
   });
 

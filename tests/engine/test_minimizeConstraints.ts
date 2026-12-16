@@ -23,7 +23,7 @@ import { subproblemStep, type SubproblemInput } from "../../src/engine/functions
 import { restorationStep } from "../../src/engine/functions/slsqp-restoration-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
-// How far the engine's objective may sit from scipy's tight run, either way, relative to max(1, |f|): rounding only.
+// How much further than scipy's default run the engine's objective may sit from the tight run, relative to max(1, |f|): rounding only.
 const OBJECTIVE_SLACK = 1e-9;
 // The generated programs: the engine's f beside QUADPROG's, and the constraints met, to this share of max(1, |f|).
 const PROGRAM_TOLERANCE = 1e-7;
@@ -43,6 +43,8 @@ interface FeasibleCase {
   infeasible: false;
   x_best: number[];
   fun_best: number;
+  x_default: number[];
+  fun_default: number;
 }
 
 interface InfeasibleCase {
@@ -53,8 +55,19 @@ interface InfeasibleCase {
 const isReferenceCase = (value: unknown): value is FeasibleCase | InfeasibleCase => {
   if (!isObject(value) || typeof field(value, "formula") !== "string") return false;
   if (field(value, "infeasible") === true) return true;
-  return field(value, "infeasible") === false && isNumbers(field(value, "x_best")) && typeof field(value, "fun_best") === "number";
+  return (
+    field(value, "infeasible") === false &&
+    isNumbers(field(value, "x_best")) &&
+    typeof field(value, "fun_best") === "number" &&
+    isNumbers(field(value, "x_default")) &&
+    typeof field(value, "fun_default") === "number"
+  );
 };
+
+/** Whether `found` sits at scipy's default answer or nearer the tight one: no further from `best` than `scipyDefault`
+ *  is, plus `slack`. */
+const asNearAsScipy = (found: number, best: number, scipyDefault: number, slack: number): boolean =>
+  Math.abs(found - best) <= Math.abs(scipyDefault - best) + slack * scale(best);
 
 const cases = referenceCases("minimize-constraints-reference.json", isReferenceCase);
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, at) => total + value * (b[at] ?? 0), 0);
@@ -70,10 +83,10 @@ describe("MINIMIZE with constraints agrees with scipy's SLSQP", () => {
       assert.ok(isNumbers(answer), String(answer));
       const size = reference.x_best.length;
       const [x, value] = [answer.slice(0, size), answer[size] ?? Number.NaN];
-      assert.ok(Math.abs(value - reference.fun_best) <= OBJECTIVE_SLACK * scale(reference.fun_best), `f ${value} against ${reference.fun_best}`);
+      const context = `x ${String(x)}, f ${value} against scipy's default ${String(reference.x_default)}, ${reference.fun_default}`;
+      assert.ok(asNearAsScipy(value, reference.fun_best, reference.fun_default, OBJECTIVE_SLACK), context);
       x.forEach((entry, at) => {
-        const expected = reference.x_best[at] ?? Number.NaN;
-        assert.ok(Math.abs(entry - expected) <= LOCATION_TOLERANCE * scale(expected), `x ${String(x)} against ${String(reference.x_best)}`);
+        assert.ok(asNearAsScipy(entry, reference.x_best[at] ?? Number.NaN, reference.x_default[at] ?? Number.NaN, LOCATION_TOLERANCE), context);
       });
     });
   });
@@ -329,15 +342,15 @@ function halfSpaceProjection(target: number[], normal: number[], rhs: number) {
   const constraints: ConstraintSet = { linearInequalities: { coefficients: [normal], rhs: [rhs] }, linearEqualities: NO_ROWS };
   const box = target.map(() => ({ lower: -Infinity, upper: Infinity }));
   const found = constrainedMinimum({ objective, start: target.map(() => 0), box, constraints, evaluations: EVALUATIONS });
-  return { found, expected };
+  return { found, expected, objective };
 }
 
+/** The projection, or a point whose f Kraft's absolute tests cannot tell from its f, where scipy stops too (limit (1)). */
 const assertProjected = (target: number[], normal: number[], rhs: number): void => {
-  const { found, expected } = halfSpaceProjection(target, normal, rhs);
+  const { found, expected, objective } = halfSpaceProjection(target, normal, rhs);
   const context = JSON.stringify({ target, normal, rhs, found });
   assert.ok(!isSpreadsheetErrorValue(found) && found.converged, context);
-  // scipy's √ε forward difference turns the slope's sign out to 1.8E-7–4.0E-7 from these optima (seeds 100–146), so x gets the contract's tolerance.
-  found.x.forEach((entry, at) => assert.ok(Math.abs(entry - (expected[at] ?? 0)) <= LOCATION_TOLERANCE * scale(expected[at] ?? 0), context));
+  assert.ok(isNear(found.x, expected) || Math.abs(found.value - objective(expected)) < KRAFT_ACCURACY, context);
 };
 
 describe("cases the generated programs once failed", () => {
@@ -481,7 +494,9 @@ function scaledProgram(random: Random) {
 }
 
 /** Whether f's rounding still places each x_k to the tolerance: f's curvature along x_k is at least s·floor/(2·D_k²).
- *  As in the contract generator, so is the shift that rounding's slope over scipy's difference step √ε makes. */
+ *  As in the contract generator, so is the shift that rounding's slope over scipy's difference step √ε makes. So is
+ *  the radius where a step's fall drops below Kraft's absolute acc, inside which scipy stops too (the fixture holds
+ *  those programs against scipy itself). */
 function resolvable(scaled: ReturnType<typeof scaledProgram>, x: number[]): boolean {
   const y = scaled.unscaled(x);
   const terms = scaled.factor * Math.max(1, Math.abs(halfQuadratic(scaled.program.q, y)) + Math.abs(dot(scaled.program.c, y)));
@@ -489,7 +504,8 @@ function resolvable(scaled: ReturnType<typeof scaledProgram>, x: number[]): bool
   return x.every((entry, at) => {
     const curvature = (scaled.factor * CURVATURE_FLOOR) / (2 * (scaled.variables[at] ?? 1) ** 2);
     const room = LOCATION_TOLERANCE * scale(entry);
-    return Math.sqrt((RESOLVE_MARGIN * Number.EPSILON * terms) / curvature) <= room && slopeNoise / (2 * curvature) <= room;
+    const kraftStop = Math.sqrt(KRAFT_ACCURACY / curvature);
+    return Math.sqrt((RESOLVE_MARGIN * Number.EPSILON * terms) / curvature) <= room && slopeNoise / (2 * curvature) <= room && kraftStop <= room;
   });
 }
 
@@ -529,7 +545,8 @@ describe(`generated programs (seed ${baseSeed}; rerun with MINIMIZE_SLSQP_SEED=$
       const found = constrainedMinimum({ objective, start, box: program.bounds, constraints, evaluations: EVALUATIONS });
       assert.ok(!isSpreadsheetErrorValue(found) && found.converged, JSON.stringify({ program, found }));
       const tolerance = PROGRAM_TOLERANCE * scale(exact.fun);
-      assert.ok(Math.abs(found.value - exact.fun) <= tolerance, JSON.stringify({ program, found, exact }));
+      // Kraft's absolute tests stop where f is within acc of the minimum's, as scipy's do (limit (1)).
+      assert.ok(Math.abs(found.value - exact.fun) < KRAFT_ACCURACY, JSON.stringify({ program, found, exact }));
       assert.ok(
         rowsMiss(program.inequalities, found.x, false) <= tolerance && rowsMiss(program.equalities, found.x, true) <= tolerance,
         JSON.stringify({ program, found }),

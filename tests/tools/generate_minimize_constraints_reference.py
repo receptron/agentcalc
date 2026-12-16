@@ -7,7 +7,8 @@
 Writes tests/engine/fixtures/minimize-constraints-reference.json, which tests/engine/test_minimizeConstraints.ts
 compares the engine against:
 - "x_best"/"fun_best": scipy.optimize.minimize(method="SLSQP") at the tightest ftol it succeeds at, where the engine's x must land
-  within the tests' tolerance; "fun_default" is scipy's objective at its default options.
+  within the tests' tolerance; "x_default"/"fun_default" are scipy's answer at its default options, which the engine
+  must match or improve on toward x_best.
 - "infeasible": no point meets the constraints (shown by the least violation, see INFEASIBLE), and the engine must answer #N/A.
 Each formula's LAMBDA is the same function as the Python one beside it. The engine reads A_ub.x <= b_ub; scipy's
 "ineq" is fun(x) >= 0, so it is given b_ub - A_ub.x.
@@ -165,6 +166,7 @@ def case(formula, objective, start, bounds, constraints, sense):
         "column": ";" in formula.split("}")[0],
         "x_best": tight.x.tolist(),
         "fun_best": sense * float(tight.fun),
+        "x_default": default.x.tolist(),
         "fun_default": sense * float(default.fun),
     }
 
