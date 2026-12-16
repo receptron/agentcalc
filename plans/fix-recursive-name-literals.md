@@ -26,10 +26,10 @@ Callers:
   quoted text reads as before. One whose LAMBDA discards a quoted argument written with `\` (`PickRef("a\",B1)`) was
   misread on main and answered `#REF!`; it now answers the reference, as the same definition does with any other
   argument.
-- The substitution of names into text (`nameBinding.ts`) carries the `TextForm` too, in place of a bare quote rule, and
-  finds column and row ranges spelled as names (`B:B`) with its tokenizer (`lineRangeOffsets`). Its other callers, the
-  run-time LET and LAMBDA, pass evaluator text and keep the default, `EVALUATOR_FORM`, which now also cuts that text as
-  the evaluator's.
+- The substitution of names into text (`nameBinding.ts`) carries the `TextForm` too, in place of a bare quote rule.
+  Only a defined name's substitution (`keepsLineRanges`) looks for column and row ranges spelled as the name (`B:B`),
+  and it now finds them with the form's tokenizer (`lineRangeOffsets`). The run-time LET and LAMBDA bind no such name;
+  they keep the default, `EVALUATOR_FORM`, whose quote rule is the one they used before.
 - `isCircularName` expands a definition as a cell writes it: `CELL_FORM`.
 
 ## Tests
