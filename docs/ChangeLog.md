@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix: `ANOVA.RM` and `MANOVA` read each data argument once per call, where they read it to check for an error cell and again to read its lines; a volatile argument such as `RANDARRAY` now answers from the draw that was checked ([#196](https://github.com/receptron/agentcalc/issues/196)).
+- Fix: a formula that uses a defined name reads its quoted text as Excel writes it, so a `\` before a closing quote no longer runs the text on: `=F(1)&"a\"&" F(5) "` keeps `F(5)` as text instead of calling `F` inside it ([#159](https://github.com/receptron/agentcalc/issues/159)).
 - Fix: `VLOOKUP`, `HLOOKUP` and `MATCH` calculate an argument written in place once per call, where they calculated it to check for an error and again to read it ([#196](https://github.com/receptron/agentcalc/issues/196)).
 - Fix: `ARIMA`, `ARIMA.FILTER`, `STATESPACE.LEVEL`, `ETS`, `HOLTWINTERS`, `THETA`, `EWM`, `RANKS` and `SHIFT` read a series whose calculation fails with `#N/A`, such as `NA()+1`, as a written `NA()`, a missing point; before, it was their answer and their other arguments were never read. A calculation failing with any other error is still the answer ([#218](https://github.com/receptron/agentcalc/issues/218)).
 - Fix: a formula with a LAMBDA call and thousands of uncalled LAMBDAs, such as `LAMBDA(x,x)(1,2)(LAMBDA(1)+…)`, answered `#ERROR!`, which IFERROR could not catch, as the inliner ran out of stack; it now answers the call's value or error ([#160](https://github.com/receptron/agentcalc/issues/160)).
