@@ -167,6 +167,10 @@ describe("cases the contract rounds found", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,65536*(INDEX(p,1)-INDEX(p,2))^2-0.0005*SUM(p)),{0,0},,,,{1,1},2,{1,-1},0)").slice(0, 3), [0, 0, 0]);
   });
 
+  it("stops where the first-order change is below 1E-6 and the minimum is too narrow for the descent check, as scipy does (a documented limit)", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.0005*SQRT((INDEX(p,1)+1E-14)^2+1E-32)-0.0001*INDEX(p,2)),{0,0},,,,{0,1},1)").slice(0, 2), [0, 0]);
+  });
+
   it("stops where f's curvature over the difference step exaggerates its slope past every trial, as scipy does (a documented limit)", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,32768*(INDEX(p,1)-INDEX(p,2))^2+0.00002*SUM(p)),{0,0},-1,1,,,,{1,-1},0)").slice(0, 3), [0, 0, 0]);
   });

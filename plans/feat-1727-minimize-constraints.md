@@ -116,7 +116,8 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   scipy also stops at is a documented limit, listed in docs/functions.md: an f within 1E-6 of its minimum's (Kraft's
   tests are absolute), an f whose rounding cannot place x, a nonsmooth f whose differences show no descent at a kink (vanishing or uphill), a step
   below x's own rounding, an improvement in f below f's own rounding, a curvature over the difference step that
-  outweighs f's slope (turning it around, or exaggerating it so no trial gives a tenth of the predicted fall), and a step below 1E-6 on the eleventh trial where one steep coordinate uses up the search.
+  outweighs f's slope (turning it around, or exaggerating it so no trial gives a tenth of the predicted fall), a
+  first-order change below 1E-6 at a minimum too narrow for the descent check's trial, and a step below 1E-6 on the eleventh trial where one steep coordinate uses up the search.
   Each subproblem also carries QUADPROG's stated limits, even where scipy succeeds (decided on #1727 after contract
   round 6): numbers near the ends of the double range, and rows so nearly dependent that the weights combining one
   from the others leave a coefficient more than about 1E8 smaller than theirs. QUADPROG's rank decision on such rows
