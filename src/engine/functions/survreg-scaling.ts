@@ -16,6 +16,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
+import { exactSum } from "./exact-residual-math";
 import { inverse, type Matrix } from "./matrix-math";
 
 /** A column's centre and spread; a constant column keeps spread 1, so that it centres to 0s. */
@@ -235,15 +236,27 @@ function effectAt(effect: number, value: number, standard: Standard): number {
   return (effect / standard.spread) * (value - standard.centre);
 }
 
-/** The log of the time at covariates x where the error law takes `quantile`, formed on the fitted scale; a
- *  covariate with no effect adds nothing, however far it lies. */
-export function logTimeAt(fit: ScaledFit, x: readonly number[], quantile: number): number {
+/** The terms whose sum is the log of the time at covariates x where the error law takes `quantile`, formed on the
+ *  fitted scale; a covariate with no effect adds nothing, however far it lies. */
+export function logTimeTerms(fit: ScaledFit, x: readonly number[], quantile: number): number[] {
   const { phi, covariates, time } = fit;
   const width = covariates.length;
   const effects = effectsOf(fit);
-  const predictor = x.reduce((sum, value, j) => {
+  const predictor = x.map((value, j) => {
     const effect = effects[j] ?? 0;
-    return effect === 0 ? sum : sum + effectAt(effect, value, covariates[j] ?? UNSCALED);
-  }, 0);
-  return time.centre + predictor + time.spread * ((phi[width] ?? 0) + Math.exp(phi[width + 1] ?? 0) * quantile);
+    return effect === 0 ? 0 : effectAt(effect, value, covariates[j] ?? UNSCALED);
+  });
+  return [time.centre, ...predictor, time.spread * (phi[width] ?? 0), time.spread * Math.exp(phi[width + 1] ?? 0) * quantile];
+}
+
+const LOG_LARGEST = Math.log(Number.MAX_VALUE);
+
+/** e to the sum of the terms (summed exactly); where that overflows by no more than the floor's rounding of the
+ *  largest term (the terms come from a fit settled to rounding), the largest number, since the answer is then
+ *  representable to within the fit's own precision. */
+export function exponentOfSum(terms: readonly number[]): number {
+  const sum = exactSum(terms);
+  const value = Math.exp(sum);
+  if (Number.isFinite(value)) return value;
+  return sum - LOG_LARGEST <= RESIDUAL_ROUNDING * unitInLastPlace(largestOf(terms)) ? Number.MAX_VALUE : value;
 }

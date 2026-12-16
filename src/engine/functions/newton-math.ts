@@ -35,6 +35,10 @@ export const zeroCurvature = (size: number): Curvature => ({
 export interface Likelihood {
   at: (theta: readonly number[]) => Curvature | null;
   feasible?: (theta: readonly number[]) => boolean;
+  /** When a step (with the inverse information it was solved against) is small enough to stop; LOGIT's when left out. */
+  settled?: (step: readonly number[], theta: readonly number[], covariance: Matrix) => boolean;
+  /** Whether the maximum is identified; LOGIT's variance-inflation test when left out. */
+  identified?: (information: Matrix, covariance: Matrix, theta: readonly number[]) => boolean;
 }
 
 /** The maximum: where it lies, the inverse of the information there, and the log-likelihood. */
@@ -54,13 +58,14 @@ const allowed = (problem: Likelihood, theta: readonly number[]): boolean => thet
 
 /** The first of the step, its half, its quarter, … that keeps the likelihood from falling; done when
  *  the whole step is within the tolerance. */
-function accepted(problem: Likelihood, point: Point, step: readonly number[]): Point | null {
+function accepted(problem: Likelihood, point: Point, step: readonly number[], covariance: Matrix): Point | null {
   const floor = point.curvature.value - ROUNDING * (1 + Math.abs(point.curvature.value));
   return Array.from({ length: MAX_HALVINGS }).reduce<Point | null>((found, _, halvings) => {
     if (found) return found;
     const theta = point.theta.map((value, j) => value + (step[j] ?? 0) / 2 ** halvings);
     const curvature = allowed(problem, theta) ? problem.at(theta) : null;
-    return curvature && curvature.value >= floor ? { theta, curvature, done: settled(step, theta) } : null;
+    const done = problem.settled ? problem.settled(step, theta, covariance) : settled(step, theta);
+    return curvature && curvature.value >= floor ? { theta, curvature, done } : null;
   }, null);
 }
 
@@ -69,7 +74,7 @@ function stepFrom(problem: Likelihood, point: Point): Read<Point> {
   const covariance = inverse(point.curvature.information);
   if (isSpreadsheetErrorValue(covariance)) return NUM_ERROR;
   const step = covariance.map((row) => row.reduce((sum, value, j) => sum + value * (point.curvature.gradient[j] ?? 0), 0));
-  return accepted(problem, point, step) ?? NUM_ERROR;
+  return accepted(problem, point, step, covariance) ?? NUM_ERROR;
 }
 
 function climb(problem: Likelihood, point: Point, remaining: number): Read<Point> {
@@ -85,6 +90,6 @@ export function maximise(problem: Likelihood, start: number[]): Read<Maximum> {
   const final = climb(problem, { theta: start, curvature, done: false }, MAX_STEPS);
   if (isSpreadsheetErrorValue(final) || !final.done) return NUM_ERROR;
   const covariance = inverse(final.curvature.information);
-  if (isSpreadsheetErrorValue(covariance) || !identified(final.curvature.information, covariance)) return NUM_ERROR;
+  if (isSpreadsheetErrorValue(covariance) || !(problem.identified ?? identified)(final.curvature.information, covariance, final.theta)) return NUM_ERROR;
   return { theta: final.theta, covariance, value: final.curvature.value };
 }

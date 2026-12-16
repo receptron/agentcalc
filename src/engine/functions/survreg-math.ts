@@ -11,18 +11,18 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import type { CellValue } from "../types";
 import { exactSum } from "./exact-residual-math";
 import { maximise, zeroCurvature, type Curvature, type Maximum } from "./newton-math";
-import type { Matrix } from "./matrix-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
 import { heldLevel, nearestHolding } from "./survreg-start";
+import { IDENTIFICATION_TESTS, type IdentificationTest, reportedJacobian, sandwich, withinErrors } from "./survreg-stop";
 import {
-  logTimeAt,
+  exponentOfSum,
+  logTimeTerms,
   coefficientsPerUnit,
   coefficientUnits,
   errorsPerUnit,
   covariateStandardOf,
   relativeLogs,
   residualsOf,
-  SMALLEST_NORMAL,
   termMagnitudes,
   residualStandardOf,
   standardised,
@@ -101,23 +101,7 @@ function startOf(subjects: readonly ScaledSubject[]): number[] {
   return [...design(subjects[0]?.x ?? []).map(() => 0), 1 / reach];
 }
 
-/** The Jacobian of (β′, β′₀, log σ′) in (b, c): β′ = b/c, log σ′ = −log c. */
-function jacobian(theta: readonly number[]): Matrix {
-  const last = theta.length - 1;
-  const c = theta[last] ?? 0;
-  return theta.map((_, j) =>
-    theta.map((_value, h) => {
-      if (j === last) return h === last ? -1 / c : 0;
-      if (h === last) return -(theta[j] ?? 0) / (c * c);
-      return j === h ? 1 / c : 0;
-    }),
-  );
-}
-
 /** J·Σ·Jᵀ. */
-const sandwich = (outer: Matrix, inner: Matrix): Matrix =>
-  outer.map((left) => outer.map((right) => left.reduce((sum, a, j) => sum + a * (inner[j] ?? []).reduce((part, b, h) => part + b * (right[h] ?? 0), 0), 0)));
-
 /** The subjects on the fitted scale (survreg-scaling.ts), with the scale: the covariates standardised and the log
  *  times' line fitted over the basis rows; #NUM! where the covariates are collinear there. */
 function scaledSubjects(subjects: readonly AftSubject[], basis: readonly boolean[]): Read<{ scaled: ScaledSubject[]; scale: Scale }> | Unbounded {
@@ -153,14 +137,8 @@ function dataLogLikelihood(scaledValue: number, subjects: readonly AftSubject[],
   return exactSum([scaledValue, -events.length * Math.log(timeSpread), ...events.map((subject) => -Math.log(subject.duration))]);
 }
 
-/** The rescaling of a fit: each covariate's factor and the log times' (c). */
-interface Rescaling {
-  covariates: number[];
-  time: number;
-}
-
-const maximumOn = (law: ErrorLaw, scaled: readonly ScaledSubject[], start: number[]): Read<Maximum> =>
-  maximise({ at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0 }, start);
+const maximumOn = (law: ErrorLaw, scaled: readonly ScaledSubject[], start: number[], test: IdentificationTest): Read<Maximum> =>
+  maximise({ at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0, settled: withinErrors, identified: test }, start);
 
 const squaredLength = (x: readonly number[]): number => x.reduce((sum, value) => sum + value * value, 0);
 
@@ -177,13 +155,14 @@ const slopeCurvature = (law: ErrorLaw, subject: ScaledSubject, theta: readonly n
 /** The fallback start (survreg-start.ts): the maximum without the censored subjects whose curvature in the slopes at
  *  the start outweighs all the events' (each at most of order 1), with the slopes nearest its that hold each of them
  *  where its own curvature falls to one event's; null where no slopes hold them all. */
-function survivedStart(law: ErrorLaw, subjects: readonly ScaledSubject[], start: number[]): number[] | null {
+function survivedStart(law: ErrorLaw, subjects: readonly ScaledSubject[], start: number[], test: IdentificationTest): number[] | null {
   const events = subjects.filter((subject) => subject.event).length;
   const isStrong = (subject: ScaledSubject): boolean => !subject.event && slopeCurvature(law, subject, start) > events;
   const without = maximumOn(
     law,
     subjects.filter((subject) => !isStrong(subject)),
     start,
+    test,
   );
   const reference = isSpreadsheetErrorValue(without) ? start : without.theta;
   const width = reference.length - 2;
@@ -197,71 +176,23 @@ function survivedStart(law: ErrorLaw, subjects: readonly ScaledSubject[], start:
 }
 
 /** The maximum from the start, else, where that start's information is singular, from the survived start. */
-function firstMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[]): Read<Maximum> {
+function firstMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[], test: IdentificationTest): Read<Maximum> {
   const start = startOf(scaled);
-  const first = maximumOn(law, scaled, start);
-  const fallback = isSpreadsheetErrorValue(first) ? survivedStart(law, scaled, start) : null;
-  return fallback ? maximumOn(law, scaled, fallback) : first;
-}
-
-// Half the largest number: a spread divided down to it stays finite through the rounding of the division.
-const LARGEST_SPREAD = Number.MAX_VALUE / 2;
-
-/** The factor nearest the one asked for that keeps spread/factor a finite normal spread (as far as the rescaling can
- *  go where the spread is subnormal), else 1. */
-const representable = (factor: number, spread: number): number => {
-  if (!(Number.isFinite(factor) && factor > 0)) return 1;
-  const kept = Math.min(Math.max(factor, spread / LARGEST_SPREAD), spread / SMALLEST_NORMAL);
-  const rescaled = spread / kept;
-  return Number.isFinite(rescaled) && rescaled >= SMALLEST_NORMAL ? kept : 1;
-};
-
-/** The rescaling that brings each slope's standard error and c to 1, where the spreads they divide stay representable. */
-function rescalingOf(maximum: Maximum, scale: Scale): Rescaling {
-  const covariates = scale.covariates.map((standard, j) => representable(Math.sqrt(maximum.covariance[j]?.[j] ?? Number.NaN), standard.spread));
-  return { covariates, time: representable(maximum.theta.at(-1) ?? 1, scale.time.spread) };
-}
-
-const rescaledSubjects = (scaled: readonly ScaledSubject[], { covariates, time }: Rescaling): ScaledSubject[] =>
-  scaled.map((subject) => ({ y: subject.y * time, event: subject.event, x: subject.x.map((value, j) => value * (covariates[j] ?? 1)) }));
-
-/** θ in the rescaled fit's terms: b_j over its factor, c over the time's, the intercept as it is. */
-const rescaledTheta = (theta: readonly number[], { covariates, time }: Rescaling): number[] =>
-  theta.map((value, j) => (j < covariates.length ? value / (covariates[j] ?? 1) : j === theta.length - 1 ? value / time : value));
-
-/** The maximum refitted once on subjects rescaled so that each slope's standard error and c are 1: Newton's step
- *  tolerance is absolute, so the first fit can stop short where a parameter is far smaller than 1 (c started tiny,
- *  a covariate standardised far out); in the rescaled terms the tolerance is a share of each standard error. The
- *  refit only refines: where it does not settle (a likelihood flat to rounding along a far subject), the first stands. */
-function settledMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[], maximum: Maximum, scale: Scale): { maximum: Maximum; rescaling: Rescaling } {
-  const rescaling = rescalingOf(maximum, scale);
-  const refit = maximumOn(law, rescaledSubjects(scaled, rescaling), rescaledTheta(maximum.theta, rescaling));
-  if (!isSpreadsheetErrorValue(refit)) return { maximum: refit, rescaling };
-  return { maximum, rescaling: { covariates: rescaling.covariates.map(() => 1), time: 1 } };
-}
-
-/** The scale the settled maximum lies on: each covariate's spread and the time spread divided by their factors,
- *  and the line per standardised unit with them. */
-function rescaledScale(scale: Scale, { covariates, time }: Rescaling): Scale {
-  return {
-    covariates: scale.covariates.map((standard, j) => ({ centre: standard.centre, spread: standard.spread / (covariates[j] ?? 1) })),
-    time: { centre: scale.time.centre, spread: scale.time.spread / time },
-    trend: scale.trend.map((slope, j) => slope / (covariates[j] ?? 1)),
-  };
+  const first = maximumOn(law, scaled, start, test);
+  const fallback = isSpreadsheetErrorValue(first) ? survivedStart(law, scaled, start, test) : null;
+  return fallback ? maximumOn(law, scaled, fallback, test) : first;
 }
 
 /** The settled fit on one preparation of the subjects, carried to the data's scale. */
-function fitOn(law: ErrorLaw, subjects: readonly AftSubject[], basis: readonly boolean[]): Read<AftFit> | Unbounded {
+function fitOn(law: ErrorLaw, subjects: readonly AftSubject[], basis: readonly boolean[], test: IdentificationTest): Read<AftFit> | Unbounded {
   const prepared = scaledSubjects(subjects, basis);
   if (isSpreadsheetErrorValue(prepared) || isUnbounded(prepared)) return prepared;
-  const first = firstMaximum(law, prepared.scaled);
-  if (isSpreadsheetErrorValue(first)) return first;
-  const settledFit = settledMaximum(law, prepared.scaled, first, prepared.scale);
-  const { maximum } = settledFit;
-  const scale = rescaledScale(prepared.scale, settledFit.rescaling);
+  const maximum = firstMaximum(law, prepared.scaled, test);
+  if (isSpreadsheetErrorValue(maximum)) return maximum;
+  const { scale } = prepared;
   const c = maximum.theta.at(-1) ?? 0;
   const phi = maximum.theta.map((value, j) => (j === maximum.theta.length - 1 ? -Math.log(c) : value / c));
-  const fit: ScaledFit = { ...scale, phi, covariance: sandwich(jacobian(maximum.theta), maximum.covariance) };
+  const fit: ScaledFit = { ...scale, phi, covariance: sandwich(reportedJacobian(maximum.theta), maximum.covariance) };
   const perUnit = coefficientsPerUnit(fit);
   const coefficients = perUnit.map((value, j) => (j === perUnit.length - 1 ? law.shapeSign * value : value));
   const logLikelihood = dataLogLikelihood(maximum.value, subjects, scale.time.spread);
@@ -273,23 +204,33 @@ function fitOn(law: ErrorLaw, subjects: readonly AftSubject[], basis: readonly b
  *  prepared on the events first (a censored subject far from them barely moves the fit, so it should not set the
  *  scale or the line), then, where that start does not settle (a censored subject far above the events' line pulls
  *  the answer far from it), on every subject. Where the events' residuals are all rounding (an exact line, with no
- *  subject censored at or above it) the likelihood is unbounded and no preparation can change that: #NUM!. */
+ *  subject censored at or above it) the likelihood is unbounded and no preparation can change that: #NUM!. Both
+ *  preparations are tried with each identification test in turn (survreg-stop.ts). */
 export function fitAft(subjects: readonly AftSubject[], distribution: Distribution): Read<AftFit> {
   const law = ERROR_LAWS[distribution];
   if ((subjects[0]?.x.length ?? 0) + 1 > subjects.length) return NUM_ERROR;
+  const fit = IDENTIFICATION_TESTS.reduce<Read<AftFit> | Unbounded>(
+    (found, test) => (isSpreadsheetErrorValue(found) ? preparedFit(law, subjects, test) : found),
+    NUM_ERROR,
+  );
+  return isUnbounded(fit) ? NUM_ERROR : fit;
+}
+
+/** The fit prepared on the events, else on every subject; unbounded as soon as the events' preparation is. */
+function preparedFit(law: ErrorLaw, subjects: readonly AftSubject[], test: IdentificationTest): Read<AftFit> | Unbounded {
   const onEvents = fitOn(
     law,
     subjects,
     subjects.map((subject) => subject.event),
+    test,
   );
-  if (isUnbounded(onEvents)) return NUM_ERROR;
-  if (!isSpreadsheetErrorValue(onEvents)) return onEvents;
-  const onAll = fitOn(
+  if (isUnbounded(onEvents) || !isSpreadsheetErrorValue(onEvents)) return onEvents;
+  return fitOn(
     law,
     subjects,
     subjects.map(() => true),
+    test,
   );
-  return isUnbounded(onAll) ? NUM_ERROR : onAll;
 }
 
 // The row's columns in the coefficient's units (coef, std err and the interval); z and p are unitless.
@@ -320,6 +261,6 @@ export function aftSummary(fit: AftFit, names: readonly CellValue[], distributio
 
 /** The median survival time at covariates x, e^(x·β + β₀ + σ·median(W)); #NUM! where it overflows. */
 export function aftMedian(fit: AftFit, x: readonly number[], distribution: Distribution): CellValue {
-  const median = Math.exp(logTimeAt(fit.scaled, x, ERROR_LAWS[distribution].median));
+  const median = exponentOfSum(logTimeTerms(fit.scaled, x, ERROR_LAWS[distribution].median));
   return Number.isFinite(median) ? median : NUM_ERROR;
 }

@@ -1,10 +1,21 @@
-// SURVREG's two rules at the edges of the doubles, as pure functions: where a censored subject far out in covariates
-// is held to start, and when a residual departs from the line beyond its rounding.
+// SURVREG's rules at the edges of the doubles, as pure functions: where a censored subject far out in covariates
+// is held to start, when a residual departs from the line beyond its rounding, when Newton stops, which maximum is
+// identified, and when a median is representable.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { heldLevel, nearestHolding } from "../../src/engine/functions/survreg-start.ts";
-import { residualStandardOf, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
+import { exponentOfSum, residualStandardOf, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
+import {
+  ERROR_SHARE,
+  IDENTIFICATION_TESTS,
+  identifiedAsReported,
+  identifiedAsRun,
+  reportedJacobian,
+  sandwich,
+  withinErrors,
+} from "../../src/engine/functions/survreg-stop.ts";
+import { inverse, type Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
 const SOLVE_TOLERANCE = 1e-9;
@@ -145,5 +156,96 @@ describe("residualStandardOf", () => {
     const events = [true, true, true, false];
     const standard = residualStandardOf([0, 0, 0, -1], events, { magnitudes: ones(4), basis: events });
     assert.ok(isSpreadsheetErrorValue(standard));
+  });
+});
+
+const diagonal = (variances: readonly number[]): Matrix => variances.map((variance, j) => variances.map((_, h) => (j === h ? variance : 0)));
+
+describe("withinErrors", () => {
+  it("stops a step within the share of every standard error", () => {
+    assert.ok(withinErrors([ERROR_SHARE / 2, -ERROR_SHARE / 2], [0, 0], diagonal([1, 1])));
+    assert.ok(withinErrors([1e3], [0], diagonal([1e30])));
+  });
+
+  it("stops at the share's edge, on either side of it", () => {
+    assert.ok(withinErrors([ERROR_SHARE], [0], diagonal([1])));
+    assert.ok(!withinErrors([ERROR_SHARE * 2], [0], diagonal([1])));
+  });
+
+  it("does not stop a step that is tiny but large against a tiny standard error", () => {
+    assert.ok(!withinErrors([1e-20], [1e-20], diagonal([1e-30])));
+    assert.ok(withinErrors([1e-25], [1e-20], diagonal([1e-30])));
+  });
+
+  it("does not stop where one parameter still moves", () => {
+    assert.ok(!withinErrors([0, 1e-6], [0, 0], diagonal([1, 1])));
+  });
+
+  it("does not stop where a variance is not positive", () => {
+    [0, -1, Number.NaN].forEach((variance) => assert.ok(!withinErrors([0], [0], diagonal([variance])), `${variance}`));
+    assert.ok(!withinErrors([0, 0], [0, 0], [[1]]));
+  });
+});
+
+/** The information and its inverse in θ for a fit whose information in the reported parameters is `reported`. */
+function atTheta(reported: Matrix, theta: readonly number[]): { information: Matrix; covariance: Matrix } {
+  const jacobian = reportedJacobian(theta);
+  const information = sandwich(jacobian[0]?.map((_, h) => jacobian.map((row) => row[h] ?? 0)) ?? [], reported);
+  const covariance = inverse(information);
+  if (isSpreadsheetErrorValue(covariance)) throw new Error("singular");
+  return { information, covariance };
+}
+
+describe("identification", () => {
+  it("passes a well-conditioned fit in both parameterisations", () => {
+    const theta = [0.5, 0.2, 1];
+    const { information, covariance } = atTheta(diagonal([1, 1, 1]), theta);
+    assert.ok(identifiedAsRun(information, covariance, theta));
+    assert.ok(identifiedAsReported(information, covariance, theta));
+  });
+
+  it("passes as reported, not as run, where b and c are collinear only through b/c", () => {
+    const theta = [1e6, 0, 1];
+    const { information, covariance } = atTheta(diagonal([1, 1, 1]), theta);
+    assert.ok(!identifiedAsRun(information, covariance, theta));
+    assert.ok(identifiedAsReported(information, covariance, theta));
+  });
+
+  it("fails both where the reported parameters themselves are collinear", () => {
+    const theta = [0.5, 0.2, 1];
+    const collinear = [
+      [1, 1 - 1e-12, 0],
+      [1 - 1e-12, 1, 0],
+      [0, 0, 1],
+    ];
+    const { information, covariance } = atTheta(collinear, theta);
+    assert.ok(!identifiedAsRun(information, covariance, theta));
+    assert.ok(!identifiedAsReported(information, covariance, theta));
+  });
+
+  it("tries θ first, where the answer carries no cancellation, and the reported parameters only after", () => {
+    assert.deepEqual(IDENTIFICATION_TESTS, [identifiedAsRun, identifiedAsReported]);
+  });
+});
+
+describe("exponentOfSum", () => {
+  it("is e to the sum", () => {
+    assert.equal(exponentOfSum([]), 1);
+    assert.equal(exponentOfSum([0]), 1);
+    assert.ok(Math.abs(exponentOfSum([1, 2]) / Math.exp(3) - 1) < SOLVE_TOLERANCE);
+  });
+
+  it("sums the terms exactly", () => {
+    assert.ok(Math.abs(exponentOfSum([1e16, 1, -1e16]) / Math.E - 1) < SOLVE_TOLERANCE);
+  });
+
+  it("answers the largest number where the sum overflows by its rounding only", () => {
+    assert.equal(exponentOfSum([709.7827128933841]), Number.MAX_VALUE);
+    assert.equal(exponentOfSum([1e-300, 709.7827128933841]), Number.MAX_VALUE);
+  });
+
+  it("overflows where the sum is beyond the largest by more than its rounding", () => {
+    assert.equal(exponentOfSum([710]), Infinity);
+    assert.equal(exponentOfSum([709, 1]), Infinity);
   });
 });

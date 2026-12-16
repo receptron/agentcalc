@@ -349,8 +349,32 @@ describe("rescaling where a covariate's spread is subnormal", () => {
   });
 });
 
-describe("the refit and the sums behind the likelihood", () => {
-  it("keeps the first maximum where the rescaled refit meets a likelihood flat to rounding, as on shrunken covariates", () => {
+describe("the stop, the medians and the sums behind the likelihood", () => {
+  it("settles where the parameters are far below 1, as lifelines", () => {
+    // lifelines 0.30.3 WeibullAFTFitter; Newton stopped after one step here while the stop was relative to θ.
+    const table = spilledBeside(`=SURVREG({1;4;4;16;2}, {1;1;1;1;0}, {-1;-1;1;1;-2E11}, "weibull")`, ALONE);
+    near(numberAt(table, 4, 1), -11.293267421348, SAME_MAXIMUM, "log-likelihood");
+    near(numberAt(table, 3, 1), 0.107356520355, SAME_MAXIMUM, "log(rho)");
+  });
+
+  it("answers a representable median in either order of the rows, where its log rounds past the largest", () => {
+    const rows = ["1E-295", "2E-295", "1.7976931348622E308", "1.7976931348622E308"];
+    const xs = [0, 0, 1, 1];
+    const medians = (order: number[]) =>
+      spilledColumnBeside(
+        `=SURVREG({${order.map((i) => rows[i]).join(";")}}, {1;1;1;1}, {${order.map((i) => xs[i]).join(";")}}, "lognormal", "predict")`,
+        ALONE,
+      );
+    const forward = medians([0, 1, 2, 3]);
+    const reversed = medians([3, 2, 1, 0]).reverse();
+    forward.forEach((median, i) => {
+      assert.equal(typeof median, "number", `row ${i}: ${String(median)}`);
+      assert.ok(Number.isFinite(Number(median)), `row ${i}: ${String(median)}`);
+      assert.ok(Math.abs(Number(median) / Number(reversed[i]) - 1) < SAME_MAXIMUM, `row ${i}: ${String(median)} against ${String(reversed[i])}`);
+    });
+  });
+
+  it("settles where a censored subject far out sits on the edge of the likelihood's rounding, as on shrunken covariates", () => {
     const cases: [string, number][] = [
       ["weibull", 5e10],
       ["loglogistic", 1e11],
