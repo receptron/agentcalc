@@ -74,9 +74,13 @@ describe("a calculated #N/A read as missing", () => {
     assert.deepEqual(answerOf("INTERPOLATE(@, 1/0)", "NA()+1"), [["#DIV/0!"]]);
   });
 
-  it("leaves the shared readers as they were: another function answers a calculation failing with #N/A", () => {
-    assert.deepEqual(answerOf("SHIFT(@, 1, 9)", "NA()+1"), [["#N/A"]]);
+  it("leaves a reader that does not take #N/A as missing as it was: DUPLICATED answers a calculation failing with #N/A", () => {
     assert.deepEqual(answerOf("DUPLICATED(@)", "NA()+1"), [["#N/A"]]);
+  });
+
+  it("reads it as missing in a series function sharing the line reader, SHIFT among them (#218)", () => {
+    assert.deepEqual(answerOf("SHIFT(@, 1, 9)", "NA()+1"), answerOf("SHIFT(@, 1, 9)", "NA()"));
+    assert.deepEqual(answerOf("SHIFT(@, 1, 9)", "NA()+1"), [[9]]);
   });
 
   it("keeps a calculation failing with any other error as the answer", () => {
