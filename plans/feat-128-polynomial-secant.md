@@ -25,7 +25,8 @@ the coefficient are folded into one `+` or `-`. Every coefficient is exact and `
 - **Degree.** p is at most degree 1. For degree 2 or more, W′ is not constant and the rest is ∫x·tan x dx, which is not
   elementary, so `x^2*SEC(x)^2` stays `#N/A`.
 - **Factors.** The product is read from the factors in any order: a square as one power node or as the call twice
-  (`SEC(x)*SEC(x)`). Every call must share one linear u, exactly; `SEC(x)*TAN(2*x)` is `#N/A`.
+  (`SEC(x)*SEC(x)`). Every call must have one linear u written alike; `SEC(x)*TAN(2*x)` is `#N/A`, and so is
+  `SEC(x/10)*TAN(0.1*x)`, whose arguments are equal exactly but can round to opposite sides of a pole.
 - **Where the text has a value.** W·F(u) has a value wherever the body does. The logarithm inherits the fifth family's
   documented gaps for SEC and CSC (`#NUM!` at the double nearest a pole, and where u/2 flushes to 0).
 - **What is `#N/A`.** A polynomial of degree 2 or more; two different arguments; another power (`x*SEC(x)^3`); any other

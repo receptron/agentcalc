@@ -315,6 +315,8 @@ describe("INTEG.TEXT by parts for a polynomial of degree at most 1 times SEC², 
       "x*COS(x)*SEC(x)^2",
       "x*SEC(x)*COT(x)",
       "x*SEC(x^2)^2",
+      "SEC(x/10)*TAN(0.1*x)",
+      "x*SEC(2*x)*TAN(x*2)",
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
 });

@@ -376,7 +376,6 @@ function secantFactorOf(context: Context, node: Expr): SecantFactor | null {
 }
 
 const SECANT_NAMES: readonly string[] = ["SEC", "CSC", "TAN", "COT"];
-const sameLine = (p: Polynomial, q: Polynomial): boolean => p.length === q.length && p.every((c, k) => isZero(subtract(c, q[k] ?? ZERO)));
 
 /** p·SEC², p·CSC², p·SEC·TAN or p·CSC·COT of one linear u, p of degree at most 1, by parts once; else null. */
 function secantPartsRule(context: Context, varying: Expr[]): Expr | null {
@@ -384,7 +383,8 @@ function secantPartsRule(context: Context, varying: Expr[]): Expr | null {
   const factors = read.filter((factor): factor is SecantFactor => factor !== null);
   const [first] = factors;
   const product = secantProduct(factors.flatMap(({ names }) => names));
-  if (first === undefined || product === null || !factors.every(({ line }) => sameLine(line, first.line))) return null;
+  // One argument node (the store interns nodes): x/10 and 0.1*x are equal exactly but can round to opposite sides of a pole.
+  if (first === undefined || product === null || !factors.every(({ u }) => u === first.u)) return null;
   const p = polynomialRest(context, varying, (k) => read[k] !== null);
   const [, slope = ZERO] = first.line;
   const parts = p === null ? null : linearSecantParts(p, slope, product.sign);
