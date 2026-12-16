@@ -17,7 +17,7 @@ tiny-shape expansion covers only the smallest b. Taking the lower fraction past 
   - the rise of Stirling's remainder over b (`stirlingCorrectionRiseOverB` in special-functions.ts, injected so the
     module does not import special-functions);
   - ln y added first to ln(a + b), which it nearly cancels past the turn.
-- `takesSmallShapePastTurn` routes to it past the turning point for b up to ¼ and a not tiny (where 1/a would overflow), with a·y within the span where the series'
+- `takesSmallShapePastTurn` routes to it past the turning point for b up to ¼ and a not tiny (below about a thousandth the answer past the turn is near ½, nothing cancels, and M's rounding shifts a plateau BETA.INV bisects), with a·y within the span where the series'
   terms stay bounded, and y up to ½. The route comes first, ahead of the tiny-shape tail.
 
 ## Verification
@@ -38,5 +38,5 @@ tiny-shape expansion covers only the smallest b. Taking the lower fraction past 
 
 ## Scope
 
-- Below the turning point the existing routes stay.
+- Below the turning point the existing routes stay. At the turn the routes still switch, so ulp-level steps remain possible there, as on main; around the turn they are measured to be far fewer and far smaller than main's, stepping x over adjacent doubles around the turn for generated shapes.
 - The front's own conditioning (#200) is separate.

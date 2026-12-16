@@ -36,6 +36,8 @@ const EULER_GAMMA = 0.5772156649015329;
 const STIRLING_RISE_TOLERANCE = 1e-12;
 // A subnormal near 2e-310 keeps about 14 digits.
 const SUBNORMAL_RELATIVE_TOLERANCE = 1e-12;
+// Equal tiny shapes leave the CDF within ulps of ½ over most of (0, 1); the inverse at ½ must stay near the middle.
+const MEDIAN_ROOM = 1e-12;
 
 interface SmallShapeCase {
   logX: number;
@@ -70,6 +72,8 @@ describe("ln Γ(1 + b) / b and (ln Γ(a + b) − ln Γ(a)) / b", () => {
   it("stays finite for the smallest first shape, and keeps a subnormal b", () => {
     closeTo(0.25 * riseOverB(Number.MIN_VALUE, 0.25), -743.1520493966832, FORMULA_TOLERANCE, "a = the smallest double");
     closeTo(riseOverB(3.7, Number.MIN_VALUE), 1.1671535393615113, FORMULA_TOLERANCE, "b = the smallest double");
+    // ln Γ(2a) − ln Γ(a) = −ln 2 + O(a): a difference of the two logarithms near −63 would keep only an ulp of them.
+    closeTo(3.2e-28 * riseOverB(3.2e-28, 3.2e-28), -Math.LN2, 2 * Number.EPSILON, "a = b = 3.2e-28");
   });
 
   it("keeps the rise of Stirling's remainder over b, its derivative where b vanishes", () => {
@@ -89,14 +93,14 @@ describe("takesSmallShapePastTurn", () => {
     assert.equal(takesSmallShapePastTurn(0.4, 1, SMALL_SHAPE, false), true);
     assert.equal(takesSmallShapePastTurn(0.5, 0.01, 1e-9, false), true);
     assert.equal(takesSmallShapePastTurn(0.25, 5, 1e-3, false), true);
-    assert.equal(takesSmallShapePastTurn(0.4, 1e-300, 1e-3, false), true);
+    assert.equal(takesSmallShapePastTurn(0.4, 1e-3, 1e-3, false), true);
   });
 
   it("leaves below the turn, a larger b, a zero b, a tinier a, 1 − x past the span or ½, and NaN", () => {
     assert.equal(takesSmallShapePastTurn(1e-5, 1e4, 1e-3, true), false);
     assert.equal(takesSmallShapePastTurn(1e-5, 1e4, 0.26, false), false);
     assert.equal(takesSmallShapePastTurn(1e-5, 1e4, 0, false), false);
-    assert.equal(takesSmallShapePastTurn(0.4, 9.9e-301, 1e-3, false), false);
+    assert.equal(takesSmallShapePastTurn(0.4, 9.9e-4, 1e-3, false), false);
     assert.equal(takesSmallShapePastTurn(1.26e-4, 1e4, 1e-3, false), false);
     assert.equal(takesSmallShapePastTurn(0.51, 0.01, 1e-9, false), false);
     assert.equal(takesSmallShapePastTurn(Number.NaN, 1e4, 1e-3, false), false);
@@ -131,6 +135,8 @@ describe("past the turning point with a small second shape (fixtures/beta-small-
   it("is ½ at x = ½ for equal tiny shapes, so BETA.INV keeps the right half", () => {
     closeTo(regularizedBetaFromLogs(Math.log(0.5), Math.log(0.5), 3.2e-28, 3.2e-28), 0.5, Number.EPSILON, "a = b = 3.2e-28");
     assert.equal(formulaValue("=BETA.INV(0.499999999999999,3.2E-28,3.2E-28)"), 0);
+    const median = formulaValue("=BETA.INV(0.5,1.1E-18,1.1E-18)");
+    assert.ok(typeof median === "number" && Math.abs(median - 0.5) < MEDIAN_ROOM, `median ${String(median)}`);
   });
 });
 
