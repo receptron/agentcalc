@@ -443,3 +443,44 @@ describe("the KKT check fits the active normals alone first", () => {
     checkStationary(exactAtNormals, [3.0000000000000004, -0.9999999999999991, -2], "QUADPROG's answer, x₃ on its upper bound");
   });
 });
+
+describe("the KKT check moves x only to a point its box admits", () => {
+  it("reject a descent that only a move past a held bound would explain", () => {
+    const steep = 2 ** 48;
+    const box = { lower: 0, upper: 2 };
+    const crossing: QuadraticProgramSpec = {
+      q: [
+        [steep * steep, steep],
+        [steep, 1],
+      ],
+      c: [0, 0],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [box, box],
+    };
+    checkStationary(crossing, [0, 0], "x = [0, 0], objective 0");
+    assert.throws(() => checkStationary(crossing, [0, 1], "x = [0, 1], objective 0.5, x₁ held at its lower bound"));
+  });
+
+  it("pass an answer whose weights the fit loses to its own rounding, as a fixed variable's two bounds share an entry", () => {
+    const fixedLast: QuadraticProgramSpec = {
+      q: [
+        [13, -8, 6, -10],
+        [-8, 20, -8, -10],
+        [6, -8, 4, 0],
+        [-10, -10, 0, 25],
+      ],
+      c: [4, -5, 2, 0],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [[3, -1, 4, 0]], rhs: [16] },
+      bounds: [
+        { lower: -1, upper: 3 },
+        { lower: -2, upper: 0 },
+        { lower: 1, upper: 4 },
+        { lower: 0, upper: 0 },
+      ],
+    };
+    checkStationary(fixedLast, [6.661338147750939e-16, 0, 4, 0], "QUADPROG's answer, x₁ at the rounding of 0");
+    assert.throws(() => checkStationary(fixedLast, [0.4 / 3, 0, 3.9, 0], "x₃ = 3.9, off its upper bound where the gradient pushes it"));
+  });
+});

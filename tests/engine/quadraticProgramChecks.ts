@@ -128,14 +128,18 @@ interface FitColumn {
 
 const normalColumn = (vector: readonly number[]): FitColumn => ({ vector, lower: 0, upper: Infinity, isNormal: true });
 
-/** Per x_j, Q's column j weighed within ±CLOSE_SHARE × x_j's coupled size: x moved by the rounding the search leaves
- *  on it, so only Q·δ, and no independent per-entry allowance, explains a gradient residue. A column of zeros or a
- *  size of 0 moves nothing, and the fit needs lower < upper, so it is left out. */
-const roundingColumns = (problem: QuadraticProgramSpec, sizes: readonly number[]): FitColumn[] =>
+/** Per x_j, Q's column j weighed by δ_j, |δ_j| ≤ CLOSE_SHARE × x_j's coupled size and x_j + δ_j inside its box:
+ *  x moved by the rounding the search leaves on it, to a point the box admits, so only Q·δ, and no independent
+ *  per-entry allowance, explains a gradient residue. A column of zeros or no room to move is left out, as the fit
+ *  needs lower < upper. */
+const roundingColumns = (problem: QuadraticProgramSpec, x: readonly number[], sizes: readonly number[]): FitColumn[] =>
   problem.q.flatMap((_, j) => {
     const vector = problem.q.map((row) => row[j] ?? 0);
     const reach = CLOSE_SHARE * (sizes[j] ?? 0);
-    return reach > 0 && vector.some((value) => value !== 0) ? [{ vector, lower: -reach, upper: reach, isNormal: false }] : [];
+    const at = x[j] ?? 0;
+    const lower = Math.max(-reach, (problem.bounds[j]?.lower ?? -Infinity) - at);
+    const upper = Math.min(reach, (problem.bounds[j]?.upper ?? Infinity) - at);
+    return lower < upper && vector.some((value) => value !== 0) ? [{ vector, lower, upper, isNormal: false }] : [];
   });
 
 /** Whether each entry of Σ weight·column − g is within SLACK of that entry's gradient terms and of the terms the sum
@@ -156,24 +160,39 @@ function isCombination(columns: readonly FitColumn[], rawWeights: readonly numbe
   });
 }
 
+type Fit = (columns: readonly FitColumn[], gradient: number[]) => number[] | null;
+
 /** The fit of g by the columns within their bounds; no columns fit nothing. */
-function fitWeights(columns: readonly FitColumn[], gradient: number[], n: number): number[] | null {
+const fitWeights: Fit = (columns, gradient) => {
   if (columns.length === 0) return [];
   const fit = boundedLeastSquares(
     transposed(
       columns.map((column) => [...column.vector]),
-      n,
+      gradient.length,
     ),
     gradient,
     columns.map((column) => column.lower),
     columns.map((column) => column.upper),
   );
   return isSpreadsheetErrorValue(fit) ? null : fit.x;
-}
+};
+
+/** The fit, then a fit of what it leaves, within the room its weights leave: the second step recovers the weights
+ *  the first loses to its own rounding where several columns share an entry. It only finds weights; the check of
+ *  each entry is the same. */
+const refinedWeights: Fit = (columns, gradient) => {
+  const weights = fitWeights(columns, gradient);
+  if (weights === null) return null;
+  const residue = gradient.map((value, k) => columns.reduce((rest, column, at) => rest - (column.vector[k] ?? 0) * (weights[at] ?? 0), value));
+  const room = columns.map((column, at) => ({ ...column, lower: column.lower - (weights[at] ?? 0), upper: column.upper - (weights[at] ?? 0) }));
+  const steps = fitWeights(room, residue);
+  if (steps === null) return weights;
+  return weights.map((value, at) => Math.min(Math.max(value + (steps[at] ?? 0), columns[at]?.lower ?? -Infinity), columns[at]?.upper ?? Infinity));
+};
 
 /** Whether g is a combination of the columns, with the fitted weights. */
-function fitsAsCombination(columns: readonly FitColumn[], gradient: number[], terms: readonly number[]): { fits: boolean; weights: number[] | null } {
-  const weights = fitWeights(columns, gradient, gradient.length);
+function fitsAsCombination(columns: readonly FitColumn[], gradient: number[], terms: readonly number[], fit: Fit): { fits: boolean; weights: number[] | null } {
+  const weights = fit(columns, gradient);
   return { fits: weights !== null && isCombination(columns, weights, gradient, terms), weights };
 }
 
@@ -208,9 +227,9 @@ export function checkStationary(problem: QuadraticProgramSpec, x: readonly numbe
   const normals = [...heldRows.map(({ row }) => [...row]), ...boxNormals, ...signed];
   const gradient = times(problem.q, x).map((value, at) => -(value + (problem.c[at] ?? 0)));
   const terms = gradientTerms(problem, x);
-  const atX = fitsAsCombination(normals.map(normalColumn), gradient, terms);
+  const atX = fitsAsCombination(normals.map(normalColumn), gradient, terms, fitWeights);
   // The bounded fit with the rounding columns may leave rounding-level residue an exact fit of the normals alone does not.
-  const moved = atX.fits ? atX : fitsAsCombination([...normals.map(normalColumn), ...roundingColumns(problem, sizes)], gradient, terms);
+  const moved = atX.fits ? atX : fitsAsCombination([...normals.map(normalColumn), ...roundingColumns(problem, x, sizes)], gradient, terms, refinedWeights);
   assert.ok(
     moved.fits,
     `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(normals)}, weights ${JSON.stringify(moved.weights)}`,
