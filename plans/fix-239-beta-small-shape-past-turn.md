@@ -17,7 +17,7 @@ tiny-shape expansion covers only the smallest b. Taking the lower fraction past 
   - the rise of Stirling's remainder over b (`stirlingCorrectionRiseOverB` in special-functions.ts, injected so the
     module does not import special-functions);
   - ln y added first to ln(a + b), which it nearly cancels past the turn.
-- `takesSmallShapePastTurn` routes to it past the turning point for b up to ¼ and a not tiny (below about a thousandth the answer past the turn is near ½, nothing cancels, and M's rounding shifts a plateau BETA.INV bisects), with a·y within the span where the series'
+- `takesSmallShapePastTurn` routes to it past the turning point for b up to ¼ and a not tiny (below about a thousandth M's rounding can shift the answer by an ulp, and for comparable tiny shapes that answer is near ½, where nothing cancels, on a plateau BETA.INV bisects; the turn is asked as "not past" so a NaN ln x keeps out), with a·y within the span where the series'
   terms stay bounded, and y up to ½. The route comes first, ahead of the tiny-shape tail.
 
 ## Verification

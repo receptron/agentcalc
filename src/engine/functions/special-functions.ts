@@ -164,9 +164,11 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   if (logComplement === -Infinity) return scale;
   const x = Math.exp(logX);
   const complement = Math.exp(logComplement);
-  const belowTurn = x < turningPoint(a, b);
+  const turn = turningPoint(a, b);
+  const belowTurn = x < turn;
   const bySeries = takesPowerSeries(complement, a, b, belowTurn);
-  if (takesSmallShapePastTurn(complement, a, b, belowTurn)) return scale * smallShapePastTurn(complement, logComplement, a, b, stirlingCorrectionRiseOverB);
+  // Asked as "not past", so a NaN ln x keeps out of a route that never reads x.
+  if (takesSmallShapePastTurn(complement, a, b, !(x >= turn))) return scale * smallShapePastTurn(complement, logComplement, a, b, stirlingCorrectionRiseOverB);
   const tail = tinyShapeTail(complement, logComplement, a, b, !belowTurn);
   if (tail !== null) return scale * tail;
   // A tiny a by symmetry, I_x(a, b) = 1 − I_(1−x)(b, a): the fraction below loses about −ln a ulps in its front.

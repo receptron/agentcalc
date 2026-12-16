@@ -16,8 +16,8 @@ const ZETA_MINUS_ONE = [
 const FIRST_ZETA_POWER = 2;
 // The largest b taken: the ζ series' terms then fall by 8 each, so the table above reaches a double's digits.
 const SMALL_SHAPE = 0.25;
-// Below this a the answer past the turn is near ½ rather than small, so the subtraction this route avoids does not
-// cancel, while M grows like 1/a and its rounding moves the answer by an ulp across a plateau BETA.INV bisects.
+// Below this a, M grows like 1/a and its rounding can move the answer by an ulp; for comparable tiny shapes that
+// answer sits near ½, where the subtraction this route avoids does not cancel, on a plateau BETA.INV bisects.
 const SMALLEST_FIRST_SHAPE = 1e-3;
 // Past the turning point a·y < 1 + b; the series' terms grow to about e^(a·y) before they fall.
 const SPAN = 1 + SMALL_SHAPE;

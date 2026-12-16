@@ -132,6 +132,10 @@ describe("past the turning point with a small second shape (fixtures/beta-small-
     assert.equal(regularizedBetaFromLogs(Math.log(0.75), Math.log1p(-0.75), 1, 1.5e-323), 2e-323);
   });
 
+  it("stays NaN for a NaN ln x, though the route reads only ln(1 − x)", () => {
+    assert.ok(Number.isNaN(regularizedBetaFromLogs(Number.NaN, Math.log(0.25), 1, 0.25)));
+  });
+
   it("is ½ at x = ½ for equal tiny shapes, so BETA.INV keeps the right half", () => {
     closeTo(regularizedBetaFromLogs(Math.log(0.5), Math.log(0.5), 3.2e-28, 3.2e-28), 0.5, Number.EPSILON, "a = b = 3.2e-28");
     assert.equal(formulaValue("=BETA.INV(0.499999999999999,3.2E-28,3.2E-28)"), 0);
