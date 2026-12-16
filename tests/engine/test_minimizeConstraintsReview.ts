@@ -167,6 +167,10 @@ describe("cases the contract rounds found", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,65536*(INDEX(p,1)-INDEX(p,2))^2-0.0005*SUM(p)),{0,0},,,,{1,1},2,{1,-1},0)").slice(0, 3), [0, 0, 0]);
   });
 
+  it("stops where f's curvature over the difference step exaggerates its slope past every trial, as scipy does (a documented limit)", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,32768*(INDEX(p,1)-INDEX(p,2))^2+0.00002*SUM(p)),{0,0},-1,1,,,,{1,-1},0)").slice(0, 3), [0, 0, 0]);
+  });
+
   it("stops on a short eleventh trial where a steep coordinate uses up the search, as scipy does (a documented limit)", () => {
     const [x1, x2, value] = spilled("=MINIMIZE(LAMBDA(p,1E11*INDEX(p,1)^2+(INDEX(p,2)-2)^2),{0,0},,,,{0,1},1)");
     assert.ok(Math.abs(Number(x1)) < 1e-6 && Math.abs(Number(x2)) < 1e-6 && Number(value) > 4, String([x1, x2, value]));
