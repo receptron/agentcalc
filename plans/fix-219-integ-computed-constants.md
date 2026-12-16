@@ -20,8 +20,10 @@ reading integrates a different body:
 - Every rule that reads a constant through the reader then refuses it, including the exponent of every power rule.
 - A factor free of x that is refused is still taken by linearity, written as the body writes it: `(0.1+0.2-0.3)*2^54*x`
   is `(0.1 + 0.2 - 0.3)*2^54*(1/2*x^2)`. An exponent refused this way makes the power `#N/A`.
-- The engine's value is computed step by step as the engine computes it. A step below the smallest normal double is 0.
-  A step the engine answers as an error (division by 0, overflow) gives the part no value, so the part is refused.
+- The engine's value is computed step by step with the engine's own step rules: `^` and `POWER` by the engine's
+  `power`, a product or quotient below the smallest normal double flushed to 0 by `flushedSubnormal`, a sum or
+  difference kept as it is. A part with a step the engine answers as an error (division by 0, overflow, a negative
+  base to a fraction) is refused outright; it is not read exactly instead.
 - The check is on each whole part written from numbers alone, not on the steps inside it. A step may cancel as long
   as the whole part agrees: `(x+(1-(0.1+0.2-0.3)))^2` integrates as before.
 - A constant the engine reaches up to rounding is read exactly as before: `(0.1+0.2)*x` is `3/20*x^2`.
@@ -34,13 +36,16 @@ reading integrates a different body:
 ## Implementation
 
 - `src/engine/functions/symbolic-float.ts` (pure):
-  - `floatOf` and `powerParts`, moved from `symbolic-integral.ts` with no change;
+  - `powerParts`, moved from `symbolic-integral.ts`;
+  - `numberTreeValue` (a number, `STEP_ERROR`, or null for a node that is not written from numbers alone), and
+    `floatOf` on top of it, which replaces the plain-double `floatOf` moved from `symbolic-integral.ts`;
   - `agreesWithEngine(q, value)`, which is new.
 - `src/engine/functions/symbolic-rational-reader.ts`: a whole part written from numbers alone is read by an
   unchecked exact reader, then checked once with `agreedConstant`.
 
 ## Tests
 
-- **Unit:** `floatOf` against the engine for seeded constant chains; `agreesWithEngine` in both directions.
+- **Unit:** `numberTreeValue` against the engine's value or error for seeded constant chains, whose terms include
+  subnormal differences, subnormal fractional powers and error steps; `agreesWithEngine` in both directions.
 - **Engine:** the issue's bodies are `#N/A`; a refused factor is kept as written; constants that agree are read as before.
 - **Differential against main:** only bodies with a refused constant change.

@@ -3,7 +3,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { agreesWithEngine, floatOf, powerParts } from "../../src/engine/functions/symbolic-float.ts";
+import { agreesWithEngine, floatOf, numberTreeValue, powerParts, STEP_ERROR } from "../../src/engine/functions/symbolic-float.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { fraction } from "../../src/engine/functions/rational-polynomial-math.ts";
 import { ExprStore, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
@@ -15,7 +16,12 @@ const SEED = Number(process.env["FLOAT_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 200;
 const FEWEST_TERMS = 2;
 const MORE_TERMS = 4;
-const NUMBERS = ["0.1", "0.2", "0.3", "3", "1E-15", "2^54", "1/3", "7", "2^0.5", "POWER(10, -2)"];
+// Beside ordinary numbers: neighbours whose difference is subnormal, a fractional power with a subnormal value, a
+// whole power that flushes, a scale that lifts a subnormal back up, and a negative base whose power is an error.
+const NUMBERS = [
+  ...["0.1", "0.2", "0.3", "3", "1E-15", "2^54", "1/3", "7", "2^0.5", "POWER(10, -2)"],
+  ...["2.5E-308", "2.4E-308", "(1E-200)^1.55", "2^-1070", "1E300", "(-2)^(0.3/0.1)"],
+];
 const OPERATORS = ["+", "-", "*", "/"];
 
 function parsed(body: string): Expr {
@@ -42,20 +48,28 @@ describe(`floatOf (seed ${SEED}; rerun with FLOAT_SEED=${SEED})`, () => {
     assert.equal(floatOf(parsed("2^-1030*2^100")), 0);
   });
 
-  it("is null for a variable, a call other than POWER, and wherever a step is an error the engine would answer", () => {
-    ["x", "x + 1", "SIN(1)", "PI()", "0^-1", "0^0", "1/0", "(1/0)^0", "0/0", "10^400", "(10^400)*0"].forEach((body) =>
-      assert.equal(floatOf(parsed(body)), null, body),
-    );
+  it("keeps a subnormal sum, difference or fractional power, as the engine does, and takes POWER's odd root", () => {
+    assert.equal(floatOf(parsed("(2.5E-308 - 2.4E-308)*1E300")), (2.5e-308 - 2.4e-308) * 1e300);
+    assert.equal(floatOf(parsed("(1E-200)^1.55*1E300")), 1e-200 ** 1.55 * 1e300);
+    assert.equal(floatOf(parsed("(-8)^(1/3)")), -2);
   });
 
-  it("matches the engine's value of a seeded chain wherever the engine does not round it to 0", () => {
+  it("is null for a variable, a call other than POWER, and wherever a step is an error the engine would answer", () => {
+    ["x", "x + 1", "SIN(1)", "PI()"].forEach((body) => assert.equal(numberTreeValue(parsed(body)), null, body));
+    ["0^-1", "0^0", "1/0", "(1/0)^0", "0/0", "10^400", "(10^400)*0", "(-2)^(0.3/0.1)", "2^-1074*0+(-1)^0.5"].forEach((body) => {
+      assert.equal(numberTreeValue(parsed(body)), STEP_ERROR, body);
+      assert.equal(floatOf(parsed(body)), null, body);
+    });
+  });
+
+  it("matches the engine's value or error of a seeded chain wherever the engine does not round it to 0", () => {
     forTrials(SEED, TRIALS, (random) => {
       const chain = constantChain(random);
       const engine = formulaValue(`=${chain}`);
-      const value = floatOf(parsed(chain));
+      const value = numberTreeValue(parsed(chain));
+      if (isSpreadsheetErrorValue(engine)) return assert.equal(value, STEP_ERROR, `seed ${SEED}: ${chain}`);
       // The engine rounds a final result very near 0 to 0, which an intermediate is not; such a chain is left out.
       if (typeof engine !== "number" || engine === 0) return;
-      assert.ok(value !== null, `seed ${SEED}: ${chain}`);
       assert.equal(value, engine, `seed ${SEED}: ${chain}`);
     });
   });

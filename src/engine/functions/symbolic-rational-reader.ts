@@ -9,7 +9,7 @@
 import type { Fraction } from "./rational-math";
 import { divide, fraction, ONE, polyAdd, polyMultiply, polyPower, polyScale, trim, type RationalPolynomial } from "./rational-polynomial-math";
 import type { Expr } from "./symbolic-expression";
-import { agreesWithEngine, floatOf } from "./symbolic-float";
+import { agreesWithEngine, numberTreeValue, STEP_ERROR } from "./symbolic-float";
 
 // Past this degree on either side a ratio is left to the other rules.
 const MAX_DEGREE = 60;
@@ -147,12 +147,13 @@ function memoised(readOnce: RatioReader): RatioReader {
 /**
  * The reader of nodes as ratios of polynomials in the variable `isX` names. A whole part written from numbers alone is
  * read exactly and then checked once against the value the engine computes for it, so a step inside it may cancel as
- * long as the part as a whole agrees.
+ * long as the part as a whole agrees. A part the engine answers an error for is read as nothing.
  */
 export function ratioReader(isX: (node: Expr) => boolean): RatioReader {
   const exact: RatioReader = memoised((node) => readStep(isX, exact)(node));
   const read: RatioReader = memoised((node) => {
-    const value = node.kind === "number" ? null : floatOf(node);
+    const value = node.kind === "number" ? null : numberTreeValue(node);
+    if (value === STEP_ERROR) return null;
     return value === null ? readStep(isX, read)(node) : agreedConstant(exact(node), value);
   });
   return read;

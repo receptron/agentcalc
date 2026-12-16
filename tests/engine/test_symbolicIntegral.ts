@@ -594,6 +594,11 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
       // A step below the smallest normal double, which the engine flushes to 0, and a step the engine answers #DIV/0!.
       "x^(2+(0.1+0.2-0.3)*2^30*2^24-(0.1+0.2-0.3)^19*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^30*2^24)",
       "x^((1/(1-(0.1+0.2-0.3)*2^30*2^24))^0)",
+      // A negative base to 0.3/0.1, which the engine computes just below 3: #NUM! there, not (−2)³.
+      "x^((-2)^(0.3/0.1))",
+      // A subnormal fractional power and a subnormal difference, which the engine keeps and scales back up to 1.
+      "x^(2+(0.1+0.2-0.3)^(19+(0.1+0.2-0.3)*2^30*2^23)*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^40*2^41)",
+      "x^(2+((0.1+0.2-0.3)^18*2^-48-(0.1+0.2-0.3)^18*2^-48*(1-(0.1+0.2-0.3)*16))*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^49*2^49)",
       "1/(x^2+(0.1+0.2-0.3))",
       "(x+1*(0.1+0.2-0.3))^2",
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
