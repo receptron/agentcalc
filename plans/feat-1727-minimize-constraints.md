@@ -28,7 +28,14 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   that needs a rank decision in the subproblem. The review rounds' filters around QUADPROG did not converge.
 - The stopping rule (decided on #1727, option (1), after contract round 2 broke the measured-curvature check with a
   kink, a steep coordinate and a budget the Hessian could not fit): match scipy's stopping and the contract with it.
-  Only Kraft's tests stop the search, plus one descent check before answering. The differenced Hessian is gone.
+  Only Kraft's tests stop the search. The differenced Hessian is gone.
+- No descent check (decided on #1727 after contract round e11, option (B′)): where Kraft's tests hold at a feasible
+  point, that point is the answer, as in scipy. The descent check (a line search along the projected gradient before
+  answering) went past scipy on some programs but sent others to `#NUM!` or a worse point than scipy's stop. This
+  rolls back to scipy's level the earlier review fixes that rested on it: a step whose change in f cancels to 0
+  (now limit 9), an f whose decrease no search could measure (limit 8), B started afresh where its curvature left the
+  subproblem no solution (limit 9), and real curvature in the line search on a rounding-sized start (limit 7). Their
+  tests now assert scipy's answer, each pinned by its scipy probe.
 - The gradient and the line search (decided on #1727 after contract round e3): difference f exactly as scipy's
   SLSQP does, and search as Kraft's slsqp.c does. Each earlier fix put a re-difference on one stopping path and the
   next round found another; with scipy's gradient and Kraft's search, the paths are scipy's own.
@@ -50,8 +57,7 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   - The line search is Kraft's (scipy 1.18.1's slsqp.c) on the L1 exact penalty f + Σ μᵢ·violationᵢ: a trial is
     taken where the penalty falls by a tenth of its first-order change; each next share is the minimum of the
     quadratic through that change, and no less than a tenth of the share; the eleventh trial is taken whatever it
-    does, B updated there. A step that is no descent direction resets B. The descent check takes only a trial that
-    lowers the penalty. Each μᵢ follows Powell's rule on |λᵢ|, as scipy's `slsqp.c` does (decided on #1727 after
+    does, B updated there. A step that is no descent direction resets B. Each μᵢ follows Powell's rule on |λᵢ|, as scipy's `slsqp.c` does (decided on #1727 after
     contract round 4: the doubled μ let a full step through that scipy's search shrinks, and Kraft's |Δf| test then
     stopped short of the minimum; Kraft's eleventh trial now moves a point just outside a row onto it).
   - B is the BFGS approximation of the Lagrangian's Hessian, with Powell's damping so it stays positive definite,
@@ -62,11 +68,9 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     reads as flat) is solved once more with B the identity before the search gives up.
   - Stopping. Kraft's tests, as scipy runs them with acc = 1E-6: after a step, |f − f0| or ‖s‖ below acc; before
     one, |∇f·d| + Σ|λᵢ·cᵢ| or ‖d‖ below acc; feasibility is judged on each row's own miss. Where they hold at a
-    feasible point, a descent check runs once: the line search along the projected gradient (the subproblem's step
-    with B the identity). If it lowers the penalty, the search goes on from that point, with B's own step next; if
-    not, the point is the answer. This catches a learned B that stops short (a kink in f), which scipy does not.
-  - Where the step is no descent direction at a feasible point, the point is stationary where Kraft's tests hold,
-    and the descent check decides. Otherwise B starts afresh once, and a feasible point where the identity's step is
+    feasible point, that point is the answer, as in scipy.
+  - Where the step is no descent direction at a feasible point, the point is the answer where Kraft's tests hold.
+    Otherwise B starts afresh once, and a feasible point where the identity's step is
     still none is unconverged (`#NUM!`). At an infeasible point, B starts afresh once, then restoration is tried.
   - Each subproblem is solved in coordinates scaled by powers of two (`slsqp-scaling-math.ts`, pure) that bring B's
     diagonal into [1, 4). QUADPROG reads curvature below 1E-10 of Q's scale as flat, so a B learned on one steep
@@ -108,7 +112,7 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   - bounds with rows, and MAXIMIZE;
   - `"slsqp"` without constraints.
 
-  Tests compare f(x) with scipy's tight run, either way, and x with scipy's. Infeasible cases expect `#N/A`. scipy
+  Tests hold x and f(x) at scipy's default run or nearer its tight run, coordinate by coordinate. Infeasible cases expect `#N/A`. scipy
   1.18.1 reports them as a line-search stop (status 8), not as incompatible constraints (status 4), so the generator
   shows infeasibility itself, by the least total violation.
 - The contract (decided on #1727, option (1)): where scipy 1.18.1's SLSQP reaches a feasible KKT point, MINIMIZE
@@ -117,7 +121,8 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   tests are absolute), an f whose rounding cannot place x, a nonsmooth f whose differences show no descent at a kink (vanishing or uphill), a step
   below x's own rounding, an improvement in f below f's own rounding, a curvature over the difference step that
   outweighs f's slope (turning it around, or exaggerating it so no trial gives a tenth of the predicted fall), a
-  first-order change below 1E-6 at a minimum too narrow for the descent check's trial, and a step below 1E-6 on the eleventh trial where one steep coordinate uses up the search.
+  first-order change below 1E-6 before any trial, a step below 1E-6 on the eleventh trial where one steep coordinate
+  uses up the search, and a step kept as short as f's slope where f is linear along a direction the rows leave free.
   Each subproblem also carries QUADPROG's stated limits, even where scipy succeeds (decided on #1727 after contract
   round 6): numbers near the ends of the double range, and rows so nearly dependent that the weights combining one
   from the others leave a coefficient more than about 1E8 smaller than theirs. QUADPROG's rank decision on such rows
