@@ -612,7 +612,7 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
   });
 
   it("keeps a product free of x whole between factors with x, so its steps run in the body's order", () => {
-    const big = "((1+(0.1+0.2-0.3)*2^30*2^24)";
+    const big = "(1+(0.1+0.2-0.3)*2^30*2^24)";
     const one = `(0.1+0.2-0.3)^18*((0.1+0.2-0.3)^2*(${big}^18)^54)*(${big}^2)^54`;
     assert.equal(formulaValue(`=LET(x, 1, ${one})`), 1);
     const integral = integralOf(`x*(${one})*x`);
