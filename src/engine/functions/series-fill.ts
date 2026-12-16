@@ -43,7 +43,7 @@ export function cellLineArg(args: string[], context: FunctionContext, index: num
   return lineOf(gridOf(requiredArg(context, args, index), context));
 }
 
-/** `cellLineArg` for FILLNA, which fills missing points: a calculation failing with #N/A is one missing point. */
+/** `cellLineArg` for a function that fills missing points: a calculation failing with #N/A is one missing point. */
 function lineWithMissingArg(args: string[], context: FunctionContext, index: number): CellLine | SpreadsheetError {
   const arg = requiredArg(context, args, index);
   return lineOf(naFailureAsMissing(() => gridOf(arg, context)));
@@ -106,7 +106,7 @@ const fillnaHandler: FunctionHandler = (args, context) => {
 
 // INTERPOLATE(values, [by])
 const interpolateHandler: FunctionHandler = (args, context) => {
-  const line = cellLineArg(args, context, 0);
+  const line = lineWithMissingArg(args, context, 0);
   return isSpreadsheetErrorValue(line) ? line : lineByGroup(args, context, INTERPOLATE_BY_AT, line, interpolated);
 };
 

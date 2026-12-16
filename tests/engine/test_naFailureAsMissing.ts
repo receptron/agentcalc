@@ -44,7 +44,19 @@ describe("naFailureAsMissing", () => {
   });
 });
 
-const READERS = ["FILLNA(@, 0)", 'FILLNA(@, "ffill")', "INTERPOLATE(@)", "DROPNA(@)", 'DROPNA(@, , "all")', "IMPUTE(@)"];
+const READERS = [
+  "FILLNA(@, 0)",
+  'FILLNA(@, "ffill")',
+  "INTERPOLATE(@)",
+  "DROPNA(@)",
+  'DROPNA(@, , "all")',
+  "IMPUTE(@)",
+  // A later argument's error is met only once the table has been read.
+  "FILLNA(@, 0, 1/0)",
+  "INTERPOLATE(@, 1/0)",
+  'DROPNA(@, , "bad")',
+  'IMPUTE(@, "bad")',
+];
 const CALCULATED_NA = ["NA()+1", "NA()*2", "-NA()", "SQRT(NA())", "ABS(NA())", 'NA()&""', "NA()+1/0"];
 const answerOf = (reader: string, argument: string) => spilledBeside(`=${reader.replace("@", argument)}`, [[1]]);
 
@@ -58,6 +70,13 @@ describe("a calculated #N/A read as missing", () => {
   it("fills a calculated #N/A that main answered as the function's error", () => {
     assert.deepEqual(answerOf("FILLNA(@, 0)", "NA()+1"), [[0]]);
     assert.deepEqual(answerOf("IMPUTE(@)", "NA()+1"), []);
+    assert.deepEqual(answerOf("DROPNA(@)", "NA()+1"), [["#CALC!"]]);
+    assert.deepEqual(answerOf("INTERPOLATE(@, 1/0)", "NA()+1"), [["#DIV/0!"]]);
+  });
+
+  it("leaves the shared readers as they were: another function answers a calculated #N/A", () => {
+    assert.deepEqual(answerOf("SHIFT(@, 1, 9)", "NA()+1"), [["#N/A"]]);
+    assert.deepEqual(answerOf("DUPLICATED(@)", "NA()+1"), [["#N/A"]]);
   });
 
   it("keeps any other calculated error as the answer", () => {
