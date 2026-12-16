@@ -20,6 +20,7 @@ import {
   covariateStandardOf,
   relativeLogs,
   residualsOf,
+  SMALLEST_NORMAL,
   termMagnitudes,
   residualStandardOf,
   standardised,
@@ -150,9 +151,6 @@ interface Rescaling {
 
 const maximumOn = (law: ErrorLaw, scaled: readonly ScaledSubject[], start: number[]): Read<Maximum> =>
   maximise({ at: (theta) => curvatureAt(law, scaled, theta), feasible: (theta) => (theta.at(-1) ?? 0) > 0 }, start);
-
-// The smallest normal number: a spread below it has lost digits to underflow.
-const SMALLEST_NORMAL = 2 ** -1022;
 
 /** A factor that keeps spread/factor a finite normal spread, else 1. */
 const representable = (factor: number, spread: number): number => {

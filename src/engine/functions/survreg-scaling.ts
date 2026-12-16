@@ -49,13 +49,22 @@ function rootMeanSquare(values: readonly number[]): number {
   return largest === 0 ? 0 : largest * Math.sqrt(meanOf(values.map((value) => (value / largest) ** 2)));
 }
 
+// The smallest normal number: a spread or a ratio below it has lost digits to underflow.
+export const SMALLEST_NORMAL = 2 ** -1022;
+
+/** The root mean square of the deviations, or where that is subnormal their largest size, which is exact. */
+function normalSpreadOf(offsets: readonly number[]): number {
+  const spread = rootMeanSquare(offsets);
+  return spread >= SMALLEST_NORMAL ? spread : Math.max(spread, largestOf(offsets));
+}
+
 /** The mean and root mean square deviation, 0 for a constant column; where a deviation overflows, the deviations
  *  are formed in units of the largest value (an exact difference keeps more where it is finite). */
 function momentsOf(values: readonly number[]): Standard {
   const largest = largestOf(values);
   const centre = largest === 0 ? 0 : largest * meanOf(values.map((value) => value / largest));
   const offsets = values.map((value) => value - centre);
-  if (offsets.every(Number.isFinite)) return { centre, spread: rootMeanSquare(offsets) };
+  if (offsets.every(Number.isFinite)) return { centre, spread: normalSpreadOf(offsets) };
   return { centre, spread: largest * rootMeanSquare(values.map((value) => value / largest - centre / largest)) };
 }
 
@@ -97,9 +106,6 @@ export function standardised(value: number, { centre, spread }: Standard): numbe
 
 // Within this ratio of t₀ the difference t − t₀ is exact (Sterbenz), so log1p keeps what a difference of logs loses.
 const NEAR_RATIO = 2;
-
-// The smallest normal number: a ratio below it has lost digits to underflow.
-const SMALLEST_NORMAL = 2 ** -1022;
 
 /** log(t/t₀): log1p((t − t₀)/t₀) near t₀, else the log of the ratio (rounded once, not twice as a difference of
  *  two large logs would be), else, where the ratio overflows or underflows, a difference of logs. */

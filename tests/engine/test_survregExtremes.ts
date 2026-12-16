@@ -1,0 +1,96 @@
+// SURVREG at the ends of the doubles: covariates near the largest number, and covariates or effects whose sizes or
+// differences are near the smallest, where rounding in a standardised value would change the answer.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { formulaValue, spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
+import { ALONE, near, numberAt, SAME_MAXIMUM } from "./survregAnswers.ts";
+import { DISTRIBUTIONS } from "../../src/engine/functions/survreg-laws.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
+
+describe("covariates near the largest number", () => {
+  it("scales covariates of mixed sign whose deviations overflow, and slope errors near the largest number", () => {
+    const medians = spilledColumnBeside(`=SURVREG({2;1;2;4}, {1;1;1;1}, {-1.5e308;1.5e308;1.5e308;1.5e308}, "lognormal", "predict")`, ALONE);
+    medians.forEach((median, r) => near(Number(median), 2, SAME_MAXIMUM, `median ${r}`));
+    const TINY = 4e-308;
+    const fitted = (size: number) => {
+      const data: StoredCellValue[][] = [0, 0, 0, 0, 1, 1, 1, 1].map((group, r) => [r % 2 === 0 ? 1 : 10000, 1, group * size]);
+      return spilledBeside(`=SURVREG(A1:A8, B1:B8, C1:C8, "lognormal")`, data);
+    };
+    near(numberAt(fitted(TINY), 1, 2) * TINY, numberAt(fitted(1), 1, 2), SAME_MAXIMUM, "slope error");
+  });
+
+  it("predicts a held-out covariate whose distance from the centre overflows", () => {
+    const data: StoredCellValue[][] = [
+      [1, 1, 1e308],
+      [4, 1, 1e308],
+      [4, 1, 1.5e308],
+      [16, 1, 1.5e308],
+      ["", "", -1e308],
+    ];
+    const medians = spilledColumnBeside(`=SURVREG(A1:A5, B1:B5, C1:C5, "lognormal", "predict")`, data);
+    [2, 2, 8, 8, 2 ** -7].forEach((median, r) => near(Number(medians[r]), median, SAME_MAXIMUM, `median ${r}`));
+  });
+
+  it("keeps the intercept's error finite beside a covariate near the largest number", () => {
+    const table = spilledBeside(`=SURVREG({1;10000;1;10000}, {1;1;1;1}, {0;0;1e308;1e308}, "lognormal")`, ALONE);
+    near(numberAt(table, 2, 2), Math.log(100) / Math.SQRT2, SAME_MAXIMUM, "intercept error");
+    [3, 4, 5, 6].forEach((column) => assert.equal(typeof table[2]?.[column], "number", `column ${column}`));
+    const strong = spilledBeside(`=SURVREG({1;2;10000;20000}, {1;1;1;1}, {0;0;1e308;1e308}, "lognormal")`, ALONE);
+    near(numberAt(strong, 2, 1), Math.log(2) / 2, SAME_MAXIMUM, "intercept beside a strong effect");
+  });
+
+  it("predicts a far held-out covariate that has no effect", () => {
+    const TINY = 1e-100;
+    const data: StoredCellValue[][] = [
+      [1, 1, -TINY],
+      [4, 1, -TINY],
+      [1, 1, TINY],
+      [4, 1, TINY],
+      ["", "", 1e250],
+    ];
+    const medians = spilledColumnBeside(`=SURVREG(A1:A5, B1:B5, C1:C5, "lognormal", "predict")`, data);
+    medians.forEach((median, r) => near(Number(median), 2, SAME_MAXIMUM, `median ${r}`));
+  });
+});
+
+describe("rounding in large covariate terms", () => {
+  it("refuses durations on an exact line whose covariate terms cancel", () => {
+    const covariates = "{0,0;300,301;600,600;900,901;1200,1200;1500,1501}";
+    DISTRIBUTIONS.forEach((distribution) =>
+      assert.equal(formulaValue(`=SURVREG({1;2;1;2;1;2}, {1;1;1;1;1;1}, ${covariates}, "${distribution}")`), "#NUM!", distribution),
+    );
+  });
+
+  it("tests a slope whose coefficient and error are subnormal as it tests the same slope in units", () => {
+    const durations = "{1;1.00000000000001;1.00000000000001;1.00000000000002}";
+    const far = spilledBeside(`=SURVREG(${durations}, {1;1;1;1}, {-1.1e308;-1.1e308;1.1e308;1.1e308}, "lognormal")`, ALONE);
+    const unit = spilledBeside(`=SURVREG(${durations}, {1;1;1;1}, {-1;-1;1;1}, "lognormal")`, ALONE);
+    [3, 4].forEach((column) => near(numberAt(far, 1, column), numberAt(unit, 1, column), SAME_MAXIMUM, `column ${column}`));
+  });
+
+  it("predicts a far held-out covariate beside a tiny nonzero effect", () => {
+    const data: StoredCellValue[][] = [
+      [1, 1, -0.125],
+      [1, 1, 0.125],
+      [2, 1, 1e-307],
+      [0.5, 1, -1e-307],
+      ["", "", 5e307],
+    ];
+    const medians = spilledColumnBeside(`=SURVREG(A1:A5, B1:B5, C1:C5, "lognormal", "predict")`, data);
+    near(Number(medians[4]) / 2 ** 320, 1, SAME_MAXIMUM, "held-out median");
+  });
+});
+
+describe("covariates a few units in the last place apart", () => {
+  it("fits a covariate whose values differ by the smallest subnormal step", () => {
+    const low = 3e-308;
+    const high = 3.0000000000000007e-308;
+    const later = 1 + Number.EPSILON;
+    const data: StoredCellValue[][] = [low, low, low, low, low, high].map((x, r) => [r % 2 === 0 ? 1 : later, 1, x]);
+    const table = spilledBeside(`=SURVREG(A1:A6, B1:B6, C1:C6, "lognormal")`, data);
+    const step = Math.log1p(Number.EPSILON);
+    const slope = (step - (2 * step) / 5) / (high - low);
+    near(numberAt(table, 1, 1) / slope, 1, SAME_MAXIMUM, "slope");
+  });
+});
