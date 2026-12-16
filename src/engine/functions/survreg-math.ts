@@ -65,7 +65,7 @@ const design = (x: readonly number[]): number[] => [...x, 1];
 function addSubject(state: Curvature, law: ErrorLaw, subject: ScaledSubject, theta: readonly number[]): void {
   const row = design(subject.x);
   const c = theta[row.length] ?? 0;
-  const u = c * subject.y - row.reduce((sum, value, j) => sum + value * (theta[j] ?? 0), 0);
+  const u = standardisedAt(subject, theta);
   const { value, first, second } = subject.event ? law.event(u) : law.censored(u);
   const events = subject.event ? 1 : 0;
   const slopes = [...row.map((value) => -value), subject.y];
@@ -154,24 +154,35 @@ const maximumOn = (law: ErrorLaw, scaled: readonly ScaledSubject[], start: numbe
 
 const squaredLength = (x: readonly number[]): number => x.reduce((sum, value) => sum + value * value, 0);
 
-/** A censored subject's curvature in the slopes at θ: its law's at u, times |x̃|². */
-function slopeCurvature(law: ErrorLaw, subject: ScaledSubject, theta: readonly number[]): number {
+/** A subject's standardised log time at θ = (b, c): u = c·y − x̃·b. */
+function standardisedAt(subject: ScaledSubject, theta: readonly number[]): number {
   const c = theta.at(-1) ?? 0;
-  const u = c * subject.y - [...subject.x, 1].reduce((sum, value, j) => sum + value * (theta[j] ?? 0), 0);
-  return Math.abs(law.censored(u).second) * squaredLength(subject.x);
+  return c * subject.y - design(subject.x).reduce((sum, value, j) => sum + value * (theta[j] ?? 0), 0);
 }
 
-/** The start with b along the censored subject of the largest curvature in the slopes, log |x̃|² below the line: at
- *  b = 0 that curvature, of rank 1, can swallow the events' in the slopes' information; there it is e^u·|x̃|² at
- *  worst, of the events' order. */
-function survivedStart(law: ErrorLaw, subjects: readonly ScaledSubject[], start: readonly number[]): number[] | null {
+/** A censored subject's curvature in the slopes at θ: its law's at u, times |x̃|². */
+const slopeCurvature = (law: ErrorLaw, subject: ScaledSubject, theta: readonly number[]): number =>
+  Math.abs(law.censored(standardisedAt(subject, theta)).second) * squaredLength(subject.x);
+
+/** θ with b moved along the censored subject of the largest curvature in the slopes until it lies log |x̃|² below the
+ *  line, where its curvature (e^u·|x̃|² at worst) is of the order of one event's. */
+function survivedStep(law: ErrorLaw, censored: readonly ScaledSubject[], theta: number[]): number[] {
+  const weights = censored.map((subject) => slopeCurvature(law, subject, theta));
+  const top = weights.reduce((best, weight, i) => (weight > (weights[best] ?? 0) ? i : best), 0);
+  const strongest = censored[top];
+  if (!strongest) return theta;
+  const size = squaredLength(strongest.x);
+  const shift = (standardisedAt(strongest, theta) + Math.log(size)) / size;
+  return theta.map((value, j) => (j < strongest.x.length ? value + shift * (strongest.x[j] ?? 0) : value));
+}
+
+/** The start with b moved, once per covariate, along the censored subject of the largest curvature in the slopes then
+ *  (at b = 0 the rank-1 curvature of one far out in covariates swallows the events'); null where nothing moved. */
+function survivedStart(law: ErrorLaw, subjects: readonly ScaledSubject[], start: number[]): number[] | null {
   const censored = subjects.filter((subject) => !subject.event);
-  const weights = censored.map((subject) => slopeCurvature(law, subject, start));
-  const strongest = censored[weights.reduce((top, weight, i) => (weight > (weights[top] ?? 0) ? i : top), 0)];
-  const size = squaredLength(strongest?.x ?? []);
-  if (!strongest || !(size > 0)) return null;
-  const below = Math.log(size);
-  return start.map((value, j) => (j < strongest.x.length ? (below * (strongest.x[j] ?? 0)) / size : value));
+  const sweeps = Array.from({ length: start.length - 2 });
+  const moved = sweeps.reduce<number[]>((theta) => survivedStep(law, censored, theta), start);
+  return moved.some((value, j) => value !== start[j]) ? moved : null;
 }
 
 /** The maximum from the start, else, where that start's information is singular, from the survived start. */

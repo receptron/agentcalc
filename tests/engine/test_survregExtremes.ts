@@ -96,6 +96,14 @@ describe("covariates a few units in the last place apart", () => {
 });
 
 describe("residuals a few thousand units in the last place from the line", () => {
+  it("fits rows that vary on their own scale beside rows whose terms are far larger", () => {
+    const durations = "{1;1.0000000001;0.9999999999;2;0.5;0.5;2}, {1;1;1;1;1;1;1}";
+    const fitted = (covariates: string) => spilledBeside(`=SURVREG(${durations}, ${covariates}, "lognormal")`, ALONE);
+    const original = fitted("{0,0;0,0;0,0;10000,10001;-10000,-10001;10000,9999;-10000,-9999}");
+    const differenced = fitted("{0,0;0,0;0,0;10000,1;-10000,-1;10000,-1;-10000,1}");
+    near(numberAt(original, 5, 1), numberAt(differenced, 5, 1), SAME_MAXIMUM, "log-likelihood");
+  });
+
   it("refuses durations on an exact line that a single refinement leaves above rounding", () => {
     assert.equal(formulaValue(`=SURVREG({1;2;4;8}, {1;1;1;1}, {0,0;1,16100;2,32201;3,48300}, "lognormal")`), "#NUM!");
   });
@@ -130,6 +138,19 @@ describe("a censored subject far out in two covariates", () => {
       const alone = spilledBeside(`=SURVREG(${durations}, ${covariates}}, "${distribution}")`, ALONE);
       const beside = spilledBeside(`=SURVREG({1;4;1;4;1;4;1;4;2;1e-50}, {1;1;1;1;1;1;1;1;0;0}, ${covariates};1e10,-1e10}, "${distribution}")`, ALONE);
       near(numberAt(beside, 5, 1), numberAt(alone, 5, 1), SAME_MAXIMUM, `${distribution} log-likelihood`);
+    });
+  });
+
+  it("restarts beyond censored subjects far out in two independent directions", () => {
+    const units = [0, 1, 2, 3].flatMap((j) => [1, -1].map((sign) => [0, 1, 2, 3].map((h) => (h === j ? sign : 0))));
+    const covariates = [...units.flatMap((x) => [x, x]), [1e9, 1e9, 0, 0], [0, 0, 1e9, 1e9]];
+    const rowsOf = (map: (x: number[]) => number[]): StoredCellValue[][] =>
+      covariates.map((x, r) => [r < units.length * 2 ? 1 + 3 * (r % 2) : 2, r < units.length * 2 ? 1 : 0, ...map(x)]);
+    const rotate = ([a = 0, b = 0, c = 0, d = 0]: number[]): number[] => [a + b, a - b, c + d, c - d];
+    const n = covariates.length;
+    DISTRIBUTIONS.forEach((distribution) => {
+      const fitted = (rows: StoredCellValue[][]) => spilledBeside(`=SURVREG(A1:A${n}, B1:B${n}, C1:F${n}, "${distribution}")`, rows);
+      near(numberAt(fitted(rowsOf((x) => x)), 7, 1), numberAt(fitted(rowsOf(rotate)), 7, 1), SAME_MAXIMUM, distribution);
     });
   });
 });

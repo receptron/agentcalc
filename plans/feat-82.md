@@ -30,7 +30,7 @@ on the scale, the shape a constant.
   Newton's step tolerance is absolute, so every fit is refitted once on subjects rescaled so that each slope's
   standard error and c are 1 where the spreads they divide stay representable (a factor that would overflow a spread is raised just enough; one that would leave it subnormal is 1), so the tolerance is a share of each standard error. The fit is prepared on the
   events first (covariate standards, the line); where that does not settle it is prepared on every subject. A
-  subject censored below the rest is left out of the start's reach. Where that start does not settle, Newton starts again with b along the censored subject of the largest curvature in the slopes at the start (its law's times |x̃|²), log |x̃|² below the line (at b = 0 its rank-1 curvature can swallow the events'). Far durations take the log of their ratio to
+  subject censored below the rest is left out of the start's reach. Where that start does not settle, Newton starts again with b moved once per covariate along the censored subject then of the largest curvature in the slopes (its law's times |x̃|²), each placed log |x̃|² below the line (at b = 0 its rank-1 curvature can swallow the events'). Far durations take the log of their ratio to
   the first. The log times' line is refined eight times by fitting its
   own residuals, so an exact line leaves residuals at rounding.
 - `survreg-scaling.ts`: the fit runs on covariates centred and scaled over the events where they vary in them, else over all subjects (moments formed in ratios, so they neither
@@ -40,7 +40,7 @@ on the scale, the shape a constant.
   spread of what is left: the log time is then uncorrelated with the covariates, so a strong effect does not tie
   the scale to the slopes in the information. The scale is the events' residual spread where they vary, else that of the events with the subjects censored at
   or above the lowest event, else everyone's (early
-  censoring barely moves the fit), and residuals that all lie within 64 units in the last place of the largest terms they are formed from (log times, level and covariate shares; durations on an exact line) are `#NUM!`. A
+  censoring barely moves the fit), and residuals that each lie within 64 units in the last place of their own terms (log times, level and covariate shares; durations on an exact line) are `#NUM!`. A
   covariate whose distance from its centre overflows is standardised by dividing each first; where the root mean square deviation is subnormal, the spread is the largest deviation, which is exact.
   Durations within a factor 2 of the first use log1p, others a difference of logs. Offsets and units do not decide
   whether Newton settles. Coefficients
