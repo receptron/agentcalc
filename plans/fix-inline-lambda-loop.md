@@ -2,8 +2,8 @@
 
 ## Problem
 
-`inlinedFrom` in `src/engine/nameBinding.ts` recursed once per LAMBDA it passed over. A call whose arguments hold
-thousands of LAMBDAs, inlined after another call, overflowed the stack: `=LAMBDA(x,x)(1,2)(LAMBDA(1)+…)` answered
+`inlinedFrom` in `src/engine/nameBinding.ts` recursed once per LAMBDA it passed over. An argument list holding
+thousands of LAMBDAs, scanned after the first call became `#VALUE!`, overflowed the stack: `=LAMBDA(x,x)(1,2)(LAMBDA(1)+…)` answered
 `#ERROR!`, which IFERROR could not catch, where it should be the call's `#VALUE!`.
 
 ## Change
