@@ -18,12 +18,12 @@
 
 The fix is in the test checker only. The solver is unchanged, and so are the tolerances main applies: each entry is held to SLACK of its own terms and of the terms the weights take there.
 
-- What changes is which weights are tried. SLACK at an entry with large terms can hide a real descent there, which main caught only because its one fit left a weight elsewhere (review round 8), so both new candidates are held to the rounding they are tried for (CLOSE_SHARE) rather than SLACK (review rounds 8 and 9).
+- What changes is which weights are tried. SLACK at an entry with large terms can hide a real descent there, which main caught only because its one fit left a weight elsewhere (review round 8), so both new candidates are held to the rounding they are tried for rather than SLACK (review rounds 8 and 9): half of CLOSE_SHARE for their residual, the other half for the rounding of the sums the check computes (review round 13).
 - The check tries the fitted weights in three forms:
   - as fitted;
   - with weights below CLOSE_SHARE of the largest contribution counted as 0 (main's rule);
   - with weights below CLOSE_SHARE of the largest contribution or of the largest gradient term counted as 0.
-- Main's candidate is judged exactly as main judges it, so nothing main passes is rejected. The two new candidates must also keep their arithmetic (review rounds 5 and 6): a finite entry size, and every nonzero weight × nonzero coefficient and every Q_kj × x_j of the gradient a normal double (review round 7), since below that a product loses its digits; and few enough terms in each entry's sums that their rounding stays within CLOSE_SHARE (review round 12).
+- Main's candidate is judged exactly as main judges it, so nothing main passes is rejected. The two new candidates must also keep their arithmetic (review rounds 5 and 6): a finite entry size, and every nonzero weight × nonzero coefficient and every Q_kj × x_j of the gradient a normal double (review round 7), since below that a product loses its digits; and few enough terms in each entry's sums that their rounding stays within the other half of CLOSE_SHARE (review rounds 12 and 13).
 - **A first design** moved x within the rounding it carries (an allowance from `coupledSizes`). Codex review rounds 1 to 4 kept finding wrong points it accepted: a move along Q's null space, past a held bound or row, or through a chain of equalities. That allowance is estimated from x alone, which is #138's problem, so this PR leaves tolerances alone.
 
 ## Tests
@@ -42,6 +42,7 @@ tests/engine/test_quadraticProgramCertificates.ts, kept apart from the existing 
   - a descent at an entry with large terms, where the dropped weight acted only at an entry with no gradient (review round 8).
   - a descent the unzeroed fit leaves within SLACK but well beyond rounding (review round 9).
   - a descent hidden by hundreds of gradient terms each rounded away (review round 12).
+  - a descent that such rounding and the residual hide together (review round 13).
 - Main's certificate still passes at either end of the doubles: a subnormal multiplier, and one whose entry size overflows.
 - Every existing reject case still rejects.
 - A sweep compares the old and new checker over generated programs. The new one rejects nothing the old one passed.

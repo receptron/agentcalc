@@ -435,3 +435,29 @@ describe("the KKT check takes no new certificate for a gradient summed past its 
     assert.throws(() => checkStationary(summedAway, x, "the first gradient entry exactly 1 + 3·2⁻⁴⁵, summed as 1"));
   });
 });
+
+describe("the KKT check leaves room in CLOSE_SHARE for the rounding of its own sums", () => {
+  it("reject a descent that rounded-away gradient terms and the residual hide together", () => {
+    const size = 63;
+    const unit = 2 ** -53;
+    const isTail = (at: number): boolean => at >= 3;
+    const entry = (row: number, column: number): number => {
+      if (row === 0 && column === 0) return 2 ** -90;
+      if (row === 2 && column === 2) return 2 ** 91;
+      if ((row === 0 && column === 2) || (row === 2 && column === 0)) return 1;
+      if (row === column && isTail(row)) return 1;
+      if ((row === 0 && isTail(column)) || (column === 0 && isTail(row))) return unit;
+      return 0;
+    };
+    const far = 2 ** 50;
+    const stacked: QuadraticProgramSpec = {
+      q: Array.from({ length: size }, (_, row) => Array.from({ length: size }, (_, column) => entry(row, column))),
+      c: Array.from({ length: size }, (_, at) => [0, 1 - 504 * unit, 0][at] ?? -1),
+      inequalities: { coefficients: [Array.from({ length: size }, (_, at) => (at < 2 ? -1 : 0))], rhs: [0] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: Array.from({ length: size }, (_, at) => ({ lower: at === 2 ? 1 : -far, upper: far })),
+    };
+    const x = Array.from({ length: size }, (_, at) => (at >= 2 ? 1 : 0));
+    assert.throws(() => checkStationary(stacked, x, "the residuals 312·2⁻⁵³ exactly, 252·2⁻⁵³ as summed"));
+  });
+});

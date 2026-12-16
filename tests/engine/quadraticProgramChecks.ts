@@ -136,7 +136,10 @@ const isNormalProduct = (coefficient: number, weight: number): boolean => {
   return coefficient === 0 || weight === 0 || (Number.isFinite(part) && Math.abs(part) >= SMALLEST_NORMAL);
 };
 
-/** isCombination for a λ main's check never tried, met within the rounding (CLOSE_SHARE) it is tried for, as SLACK at
+// Half of CLOSE_SHARE for the residual a new candidate leaves, half for the rounding of the sums it is computed from.
+const HELD_SHARE = CLOSE_SHARE / 2;
+
+/** isCombination for a λ main's check never tried, met within HELD_SHARE of the rounding it is tried for, as SLACK at
  *  an entry with large terms can hide a real descent; and held to arithmetic that keeps its digits: an overflowing
  *  entry size would allow anything there, and a product lost to underflow would hide a residue. */
 function isHeldCombination(normals: readonly number[][], lambda: readonly number[], gradient: readonly number[], terms: readonly number[]): boolean {
@@ -144,7 +147,7 @@ function isHeldCombination(normals: readonly number[][], lambda: readonly number
     Number.isFinite(normals.reduce((sum, normal, at) => sum + Math.abs((normal[k] ?? 0) * (lambda[at] ?? 0)), terms[k] ?? 0)),
   );
   const kept = normals.every((normal, at) => normal.every((coefficient) => isNormalProduct(coefficient, lambda[at] ?? 0)));
-  return finite && kept && isCombination(normals, lambda, gradient, terms, CLOSE_SHARE);
+  return finite && kept && isCombination(normals, lambda, gradient, terms, HELD_SHARE);
 }
 
 /** λ with each weight whose contribution (weight × its normal's largest entry) is at most `noise` as 0: the solve's
@@ -180,11 +183,11 @@ function isCertified(normals: readonly number[][], gradient: number[], terms: re
   return gradientKept && [fitted, withoutNoise(normals, fitted, byGradient)].some((lambda) => isHeldCombination(normals, lambda, gradient, terms));
 }
 
-// A sum of m terms may err by m − 1 roundings of their total, so an entry summing more than this many can stray past CLOSE_SHARE.
-const SUMMED_LIMIT = CLOSE_SHARE / Number.EPSILON;
+// A sum of m rounded products errs by less than m ulps of their total; past this many it could take the rest of CLOSE_SHARE.
+const SUMMED_LIMIT = (CLOSE_SHARE - HELD_SHARE) / Number.EPSILON;
 
 /** Whether every Q_kj × x_j product of the gradient kept its digits, and each entry's sums, the gradient's and the
- *  `normalCount` parts of Nᵀ·λ, take few enough terms to stay within CLOSE_SHARE of them. */
+ *  `normalCount` parts of Nᵀ·λ, take few enough terms that their rounding stays within the rest of CLOSE_SHARE. */
 const isKeptGradient = (problem: QuadraticProgramSpec, x: readonly number[], normalCount: number): boolean =>
   problem.q.every(
     (row, at) =>
