@@ -421,6 +421,28 @@ describe("the gradient of nearly parallel covariates", () => {
     [1, 2].forEach((row) => nearRelative(numberAt(table, row, 2), SLOPE_ERROR, TOLERANCE, `slope error ${row}`));
   });
 
+  it("settles a loglogistic fit through a censored subject far along their narrow direction, not while it creeps", () => {
+    // From the symmetric design's reduced score equation, to about four digits; the creeping stop gave SEs near 0.88.
+    const SLOPE_ERROR = 1894.4;
+    const MEDIAN = 4.1076e11;
+    const TOLERANCE = 1e-3;
+    const pairs: [number, number][] = [
+      [-1.00001, -0.99999],
+      [-0.99999, -1.00001],
+      [0.99999, 1.00001],
+      [1.00001, 0.99999],
+    ];
+    const events = pairs.flatMap(([a, b]): StoredCellValue[][] => [
+      [0.5, 1, a, b],
+      [2, 1, a, b],
+    ]);
+    const rows: StoredCellValue[][] = [...events, [1, 0, 1e9, -1e9]];
+    const table = spilledBeside(`=SURVREG(A1:A9, B1:B9, C1:D9, "loglogistic")`, rows);
+    [1, 2].forEach((row) => nearRelative(numberAt(table, row, 2), SLOPE_ERROR, TOLERANCE, `slope error ${row}`));
+    const medians = spilledColumnBeside(`=SURVREG(A1:A9, B1:B9, C1:D9, "loglogistic", "predict")`, rows);
+    nearRelative(medians[8], MEDIAN, TOLERANCE, "censored median");
+  });
+
   it("reports the slopes' errors over many repeated rows, as the closed form σ/(2√n)·√(1 + ε⁻²)", () => {
     // x1 = a + εb, x2 = a − εb with independent signs a, b; σ = ln 2.
     const EPSILON = 1e-5;

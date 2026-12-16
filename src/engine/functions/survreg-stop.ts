@@ -22,7 +22,7 @@ import type { SolvedStep } from "./newton-math";
 import { RESIDUAL_ROUNDING, unitInLastPlace } from "./survreg-scaling";
 
 // A share of each standard error far below what any answer is read to, and above the rounding of a Newton step.
-export const ERROR_SHARE = 1e-9;
+export const ERROR_SHARE = 1e-13;
 
 /** The largest |step_j| / √covariance_jj; Infinity where a variance is not positive. */
 export const sizeInErrors = ({ step, covariance }: SolvedStep): number =>

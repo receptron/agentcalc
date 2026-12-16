@@ -27,7 +27,7 @@ on the scale, the shape a constant.
   any start. Coefficients and covariance go back to (β, β₀, shape) by the delta method (exact at a stationary
   point). AIC = 2k − 2ℓ. Newton starts with no effects and c small enough that no |u| exceeds 1 (the Weibull's
   curvature e^u would otherwise swamp the rest).
-  Newton stops when a step moves every parameter by at most a small share of that parameter's standard error and no longer shrinks (it is
+  Newton stops when a step moves every parameter by at most 1e-13 of that parameter's standard error and no longer shrinks (it is
   no smaller than the step before, measured in the earlier step's standard errors), or when it is within the rounding of θ (`survreg-stop.ts`); the stop does not
   depend on the parameters' scale, and a fit that does not settle so within Newton's steps is `#NUM!`. The log-likelihood is an exact sum of its terms, and each entry of its gradient and information an exact sum of its products, rounded once.
   A maximum is accepted first where it is identified in the parameters Newton runs in; only where no preparation gives that is one identified in the

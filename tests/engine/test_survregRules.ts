@@ -198,9 +198,9 @@ describe("settledWhenStalled", () => {
 
   it("measures the share against each standard error, whatever the parameters' scale", () => {
     const tiny = diagonal([1e-30]);
-    assert.ok(!settledWhenStalled([1e-20], [1e-11], tiny, { step: [1e-20], covariance: tiny }));
-    assert.ok(settledWhenStalled([1e-25], [1e-11], tiny, { step: [1e-25], covariance: tiny }));
-    assert.ok(!settledWhenStalled([1e-25], [1e-11], tiny, { step: [1e-20], covariance: tiny }));
+    assert.ok(!settledWhenStalled([1e-20], [1e-20], tiny, { step: [1e-20], covariance: tiny }));
+    assert.ok(settledWhenStalled([1e-29], [1e-20], tiny, { step: [1e-29], covariance: tiny }));
+    assert.ok(!settledWhenStalled([1e-29], [1e-20], tiny, { step: [1e-20], covariance: tiny }));
   });
 
   it("compares both steps in the earlier step's standard errors, so growing errors do not pass for shrinking steps", () => {
