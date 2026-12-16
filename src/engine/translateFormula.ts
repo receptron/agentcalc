@@ -9,6 +9,7 @@
  */
 
 import { isEscapedAt } from "./escapes";
+import { endOfStringLiteral } from "./expressionText";
 import { POWER_CALL, withoutPowerCalls } from "./powerOperator";
 
 /** Excel `^` exponentiation → a power call (powerOperator.ts), with Excel's precedence.
@@ -100,11 +101,7 @@ const WORD_PATTERN = /^[A-Za-z_$][\w$]*/;
 const SPACE_PATTERN = /^\s+/;
 
 /** End index (exclusive) of the string literal opening at `start`, honouring `\` escapes; an unclosed literal runs to the end. */
-function literalEnd(expr: string, start: number): number {
-  const quote = expr[start];
-  const closing = Array.from(expr.slice(start + 1)).findIndex((char, offset) => char === quote && !isEscapedAt(expr, start + 1 + offset));
-  return closing === -1 ? expr.length : start + closing + 2;
-}
+const literalEnd = (expr: string, start: number): number => endOfStringLiteral(expr, start);
 
 const SINGLE_CHAR_KINDS: Record<string, OperatorToken["kind"]> = { "(": "open", ")": "close", "^": "caret" };
 

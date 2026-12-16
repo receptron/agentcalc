@@ -6,7 +6,7 @@
  * the same name again, from the point it does.
  */
 
-import { isEscapedAt } from "./escapes";
+import { endOfStringLiteral } from "./expressionText";
 import { errorLengthAt } from "./errorLiterals";
 import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
@@ -35,11 +35,7 @@ export interface WrittenLambda {
 export type Binding = ({ name: string; text: string; keepsCalls?: boolean } | { name: string; lambda: Lambda }) & { keepsLineRanges?: boolean };
 
 /** Index just past the quoted text opening at `start` (either quote), honouring `\` escapes. */
-function endOfQuoted(text: string, start: number): number {
-  const quote = text[start];
-  const close = Array.from(text.slice(start + 1)).findIndex((char, offset) => char === quote && !isEscapedAt(text, start + 1 + offset));
-  return close === -1 ? text.length : start + close + 2;
-}
+const endOfQuoted = (text: string, start: number): number => endOfStringLiteral(text, start);
 
 /** The first index from `from`, outside quoted text, at which `found` holds; -1 when there is none. */
 function findOutsideQuotes(text: string, from: number, found: (index: number) => boolean): number {
