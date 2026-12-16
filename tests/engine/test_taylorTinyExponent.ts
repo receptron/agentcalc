@@ -1,7 +1,7 @@
 /**
- * A power with a tiny exponent r: the recurrence's weight r·j + (j − k) keeps r, where (r + 1)·j − k lost it once
- * r + 1 rounded to 1. Checked against the closed form of (A + B·x)^r, whose factors (r − k + 1)/k each keep their
- * precision. Rerun with TAYLOR_TINY_SEED=<seed>.
+ * A power with a tiny exponent r: where r + 1 drops bits of r (1 + 1.2e-16 is 1.0000000000000002), the recurrence's
+ * weight is formed as r·j + (j − k), which keeps r. Checked against the closed form of (A + B·x)^r, whose factors
+ * (r − (k − 1))/k each keep their precision. Rerun with TAYLOR_TINY_SEED=<seed>.
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -45,17 +45,29 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
 
   // Only where every coefficient is a normal number: one below them sends the whole series to the plain route (#240).
   it("keeps an exponent one ulp above 1, whose weight r·1 + (1 − 2) is 2^-52 where (r + 1)·1 − 2 rounded to 0", () => {
-    // mpmath at 2000 bits; main answered #NUM!.
-    const expected = [1.0000000000000511e100, 1.0000000000000513e167, 1.1102230246252136e218, -3.7007434154173777e284];
+    // mpmath at 2000 bits from the inputs as doubles; main answered #NUM!.
+    const expected = [1.0000000000000511e100, 1.0000000000000514e167, 1.1102230246252136e218, -3.700743415417378e284];
     const answers = spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E100+1E167*x+1E210*x^3)^(1+2^(-52))),0,3)", [[0]]);
     expected.forEach((value, k) => assertClose(Number(answers[k]), value, `k = ${k}`));
   });
 
   it("answers the coefficients of a tiny power of a start near the largest double, where main answered 0", () => {
-    // mpmath at 2000 bits.
-    const expected = [1.0000000000000071, 1.0000000000000072e-17, 5.0000000000000359e-18];
+    // mpmath at 2000 bits from the inputs as doubles.
+    const expected = [1.000000000000007, 1.0000000000000072e-17, 5.000000000000036e-18];
     const answers = spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E308+1E308*x+1E308*x^2)^1E-17),0,2)", [[0]]);
     expected.forEach((value, k) => assertClose(Number(answers[k]), value, `k = ${k}`));
+  });
+
+  it("keeps the old form of the weight where r + 1 is exact, whose roundings cancel where the inputs do", () => {
+    // (1 + B·x^j + C·x^(2j))^r, whose x^(2j) coefficient r·(C + (r − 1)·B²/2) is exact from fractions.
+    const at2j = (j: number, r: number, b: number, c: number): number | undefined =>
+      powerSeries(
+        Array.from({ length: 2 * j + 1 }, (_, k) => (k === 0 ? 1 : k === j ? b : k === 2 * j ? c : 0)),
+        r,
+      )?.[2 * j];
+    assert.ok(at2j(3, -0.26, 2 ** 50, 0.63 * 2 ** 100) === 0);
+    assert.equal(at2j(3, -0.26, 2 ** 50, 0.63 * 2 ** 100 + 100 * 2 ** 48), -7318349394477056);
+    assert.ok(at2j(5, 2 ** 51 - 30, 1, -(2 ** 51 - 31) / 2) === 0);
   });
 
   it(`matches the closed form of (A + B·x)^r (TAYLOR_TINY_SEED=${SEED})`, () => {

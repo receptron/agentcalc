@@ -125,8 +125,10 @@ function inexactBelowNormal(u: number, v: number): boolean {
   return scaledSum([...productPieces(scaledOf(u), scaledOf(v)), [-product, 0]]).mantissa !== 0;
 }
 
-/** The weight r·j + (j − k) in doubles; (r + 1)·j − k would lose a tiny r, since r + 1 rounds to 1. */
-const roundedWeight = (r: number, j: number, k: number): number => r * j + (j - k);
+/** The weight r·j + (j − k) in doubles. Formed as (r + 1)·j − k where r + 1 is exact: its roundings all pass through
+ *  (r + 1)·j, so a sum that cancels in the represented inputs cancels in it too. Where r + 1 drops bits of r (a tiny r
+ *  rounds to 1), that form computes another exponent's power, and r·j + (j − k) keeps r. */
+const roundedWeight = (r: number, j: number, k: number): number => (r + 1 - 1 === r ? (r + 1) * j - k : r * j + (j - k));
 
 const plainSum = (a: Series, p: readonly number[], k: number, r: number): number => sum(1, k, (j) => roundedWeight(r, j, k) * at(a, j) * at(p, k - j));
 const plainStep = (a: Series, p: readonly number[], k: number, r: number): number => plainSum(a, p, k, r) / (k * at(a, 0));
