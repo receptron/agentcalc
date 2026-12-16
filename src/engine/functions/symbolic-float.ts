@@ -9,6 +9,7 @@
 import { power } from "../math-ops";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { flushedSubnormal } from "../subnormalFlush";
+import { unaryMinus } from "../unaryMinus";
 import type { Fraction } from "./rational-math";
 import type { Expr } from "./symbolic-expression";
 
@@ -55,7 +56,7 @@ export function numberTreeValue(node: Expr): NumberTreeValue {
   if (node.kind === "number") return node.value;
   if (node.kind === "negate") {
     const operand = numberTreeValue(node.operand);
-    return typeof operand === "number" ? -operand : operand;
+    return typeof operand === "number" ? unaryMinus(operand) : operand;
   }
   const parts = powerParts(node);
   if (parts !== null) return joined(numberTreeValue(parts[0]), numberTreeValue(parts[1]), powerStep);

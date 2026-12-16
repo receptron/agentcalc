@@ -417,8 +417,9 @@ function powerRule(context: Context, base: Expr, exponent: Expr): Expr | null {
   return context.mentions(exponent) ? exponentialOfLinear(context, base, exponent) : null;
 }
 
-/** The factors of nested products, left to right. */
-const factorsOf = (node: Expr): Expr[] => (node.kind === "arithmetic" && node.operator === "*" ? [...factorsOf(node.left), ...factorsOf(node.right)] : [node]);
+/** The factors of nested products with x, left to right; a product free of x is one factor, as the engine computes it whole. */
+const factorsOf = (mentions: (node: Expr) => boolean, node: Expr): Expr[] =>
+  node.kind === "arithmetic" && node.operator === "*" && mentions(node) ? [...factorsOf(mentions, node.left), ...factorsOf(mentions, node.right)] : [node];
 
 const productOf = (algebra: ExactWriter, factors: Expr[]): Expr | null =>
   factors.reduce<Expr | null>((product, factor) => (product === null ? factor : algebra.multiply(product, factor)), null);
@@ -604,7 +605,7 @@ function productRule(context: Context, integrate: Integrate, node: Arithmetic): 
   const { algebra, mentions } = context;
   if (!mentions(node.right)) return outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
   if (!mentions(node.left)) return outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
-  const factors = factorsOf(node);
+  const factors = factorsOf(mentions, node);
   if (factors.length > MAX_PRODUCT_FACTORS) return null;
   const constant = productOf(
     algebra,

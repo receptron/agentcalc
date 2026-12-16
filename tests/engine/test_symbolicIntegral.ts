@@ -599,6 +599,8 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
       // A subnormal fractional power and a subnormal difference, which the engine keeps and scales back up to 1.
       "x^(2+(0.1+0.2-0.3)^(19+(0.1+0.2-0.3)*2^30*2^23)*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^40*2^41)",
       "x^(2+((0.1+0.2-0.3)^18*2^-48-(0.1+0.2-0.3)^18*2^-48*(1-(0.1+0.2-0.3)*16))*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^49*2^49)",
+      // The engine's unary minus keeps that subnormal power positive, so the sum is not 0.
+      "x^(2+((0.1+0.2-0.3)^(19+(0.1+0.2-0.3)*2^30*2^23)+(-((0.1+0.2-0.3)^(19+(0.1+0.2-0.3)*2^30*2^23))))*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^40*2^40)",
       "1/(x^2+(0.1+0.2-0.3))",
       "(x+1*(0.1+0.2-0.3))^2",
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
@@ -607,6 +609,15 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
   it("keeps such a factor as written, in front, where it is free of x", () => {
     assert.equal(integralOf("(0.1+0.2-0.3)*2^54*x"), "(0.1 + 0.2 - 0.3)*2^54*(1/2*x^2)");
     assert.equal(integralOf("EXP(x)*((0.1+0.2-0.3)*2^54)"), "EXP(x)*((0.1 + 0.2 - 0.3)*2^54)");
+  });
+
+  it("keeps a product free of x whole between factors with x, so its steps run in the body's order", () => {
+    const big = "((1+(0.1+0.2-0.3)*2^30*2^24)";
+    const one = `(0.1+0.2-0.3)^18*((0.1+0.2-0.3)^2*(${big}^18)^54)*(${big}^2)^54`;
+    assert.equal(formulaValue(`=LET(x, 1, ${one})`), 1);
+    const integral = integralOf(`x*(${one})*x`);
+    assert.equal(formulaValue(`=LET(x, 1, ${integral})`), 1 / 3, String(integral));
+    assert.equal(integralOf("x*(2*3)*x"), "2*x^3");
   });
 
   it("still reads a constant the engine reaches up to rounding exactly", () => {

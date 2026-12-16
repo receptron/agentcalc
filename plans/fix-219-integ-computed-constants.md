@@ -40,6 +40,8 @@ reading integrates a different body:
   - `numberTreeValue` (a number, `STEP_ERROR`, or null for a node that is not written from numbers alone), and
     `floatOf` on top of it, which replaces the plain-double `floatOf` moved from `symbolic-integral.ts`;
   - `agreesWithEngine(q, value)`, which is new.
+- `src/engine/functions/symbolic-integral.ts`: `factorsOf` splits only products with x, so a product free of x that
+  is now kept as written still runs its steps in the body's order (split, its factors could underflow in a new order).
 - `src/engine/functions/symbolic-rational-reader.ts`: a whole part written from numbers alone is read by an
   unchecked exact reader, then checked once with `agreedConstant`.
 

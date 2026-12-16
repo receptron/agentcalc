@@ -52,6 +52,8 @@ describe(`floatOf (seed ${SEED}; rerun with FLOAT_SEED=${SEED})`, () => {
     assert.equal(floatOf(parsed("(2.5E-308 - 2.4E-308)*1E300")), (2.5e-308 - 2.4e-308) * 1e300);
     assert.equal(floatOf(parsed("(1E-200)^1.55*1E300")), 1e-200 ** 1.55 * 1e300);
     assert.equal(floatOf(parsed("(-8)^(1/3)")), -2);
+    // The engine's unary minus leaves a value its zero test reads as 0 positive.
+    assert.equal(floatOf(parsed("-((1E-200)^1.55)*1E300")), 1e-200 ** 1.55 * 1e300);
   });
 
   it("is null for a variable, a call other than POWER, and wherever a step is an error the engine would answer", () => {
