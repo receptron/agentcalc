@@ -14,6 +14,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { chosenMethod } from "../../src/engine/functions/minimize-math.ts";
+import { identityFactor, ldlFactored, type LdlFactor } from "../../src/engine/functions/ldl-factor-math.ts";
 import type { LinearRows, VariableBound } from "../../src/engine/functions/linear-program-math.ts";
 import type { Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { solveQuadraticProgram } from "../../src/engine/functions/quadratic-program-math.ts";
@@ -180,11 +181,14 @@ describe("the rules beside the search", () => {
   });
 });
 
+function factorOf(matrix: Matrix): LdlFactor {
+  const factor = ldlFactored(matrix);
+  assert.ok(!isSpreadsheetErrorValue(factor));
+  return factor;
+}
+
 const plain = (overrides: Partial<SubproblemInput>): SubproblemInput => ({
-  hessian: [
-    [1, 0],
-    [0, 1],
-  ],
+  curvature: identityFactor(2),
   gradient: [-1, -1],
   box: [
     { lower: -Infinity, upper: Infinity },
@@ -199,17 +203,17 @@ const plain = (overrides: Partial<SubproblemInput>): SubproblemInput => ({
 
 describe("the step's subproblem", () => {
   it("solves a B whose diagonal spans many decades, which QUADPROG alone reads as flat", () => {
-    const steep = [
+    const steep = factorOf([
       [2e11, 0],
       [0, 2],
-    ];
-    const step = subproblemStep(plain({ hessian: steep, gradient: [2e11, 2], inequalityValues: [-1], inequalityGradients: [[1, 0]] }));
+    ]);
+    const step = subproblemStep(plain({ curvature: steep, gradient: [2e11, 2], inequalityValues: [-1], inequalityGradients: [[1, 0]] }));
     assert.ok(!isSpreadsheetErrorValue(step));
     assertWithinRounding(step.d, [-1, -1]);
     assert.deepEqual(step.inequalityMultipliers, [0]);
     const boxed = subproblemStep(
       plain({
-        hessian: steep,
+        curvature: steep,
         gradient: [2e11, 2],
         box: [
           { lower: -0.5, upper: 1 },
@@ -222,11 +226,11 @@ describe("the step's subproblem", () => {
   });
 
   it("solves a B steep along one direction and shallow across it, as BFGS learns on a steep valley", () => {
-    const valley = [
+    const valley = factorOf([
       [2e12 + 2, 2e12],
       [2e12, 2e12],
-    ];
-    const step = subproblemStep(plain({ hessian: valley, gradient: [-5960000002, -5960000000], inequalityValues: [-5], inequalityGradients: [[1, 0]] }));
+    ]);
+    const step = subproblemStep(plain({ curvature: valley, gradient: [-5960000002, -5960000000], inequalityValues: [-5], inequalityGradients: [[1, 0]] }));
     assert.ok(!isSpreadsheetErrorValue(step));
     const newton = [1, -1 + 5960000000 / 2e12];
     step.d.forEach((entry, at) => assert.ok(Math.abs(entry - (newton[at] ?? 0)) <= VALLEY_TOLERANCE, String(step.d)));
@@ -290,7 +294,7 @@ describe("the step's subproblem where its rows conflict", () => {
     // From x = 0.2 on f = x², g = 1 − x² ≤ 0 in [0, 2]: the step reaches the box (d = 1.8) with δ between 0 and 1,
     // and the relaxed row 0.96·(1 − δ) − 0.4·d = 0 holds there.
     const step = subproblemStep({
-      hessian: [[1]],
+      curvature: identityFactor(1),
       gradient: [0.4],
       box: [{ lower: -0.2, upper: 1.8 }],
       inequalityValues: [0.96],
@@ -306,10 +310,10 @@ describe("the step's subproblem where its rows conflict", () => {
   it("answers the subproblem's error when even the relaxed one fails", () => {
     const step = subproblemStep(
       plain({
-        hessian: [
+        curvature: factorOf([
           [1, 0],
           [0, -1],
-        ],
+        ]),
       }),
     );
     assert.equal(step, NUM_ERROR);

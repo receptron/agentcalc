@@ -55,7 +55,10 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     contract round 4: the doubled μ let a full step through that scipy's search shrinks, and Kraft's |Δf| test then
     stopped short of the minimum; Kraft's eleventh trial now moves a point just outside a row onto it).
   - B is the BFGS approximation of the Lagrangian's Hessian, with Powell's damping so it stays positive definite,
-    updated on every accepted step. A subproblem that fails with the learned B (damping can leave a curvature QUADPROG
+    updated on every accepted step. B is held as LDLᵀ factors and each update is applied to them as two rank-one
+    terms by Fletcher and Powell's composite-t method (`ldl-factor-math.ts`, pure), as slsqp.c does, so B's entries
+    are never formed (decided on #1727 after contract round 7: on a steep valley a dense B lost the shallow curvature
+    across it to rounding, and the step overshot where scipy's did not). A subproblem that fails with the learned B (damping can leave a curvature QUADPROG
     reads as flat) is solved once more with B the identity before the search gives up.
   - Stopping. Kraft's tests, as scipy runs them with acc = 1E-6: after a step, |f − f0| or ‖s‖ below acc; before
     one, |∇f·d| + Σ|λᵢ·cᵢ| or ‖d‖ below acc; feasibility is judged on each row's own miss. Where they hold at a
@@ -69,8 +72,9 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     diagonal into [1, 4). QUADPROG reads curvature below 1E-10 of Q's scale as flat, so a B learned on one steep
     coordinate would read as unbounded and reset on every step; Kraft's LDLᵀ solve has no such test. A power of two
     rounds nothing, and the multipliers are fitted on the unscaled subproblem.
-  - The scaled subproblem is then solved in the coordinates y = Lᵀ·d of B's Cholesky factor (`slsqp-factored-math.ts`,
-    pure), where the curvature is the identity, the rows are J·L⁻ᵀ and the box sides are rows: Kraft's least-distance
+  - The scaled subproblem is then solved in the coordinates y = Cᵀ·d of B's Cholesky factor C = L·√D, taken from the
+    LDLᵀ factors (`slsqp-factored-math.ts`, pure), where the curvature is the identity, the rows are J·C⁻ᵀ and the box
+    sides are rows: Kraft's least-distance
     form (decided on #1727 after contract round 5). Diagonal scaling cannot help a B steep along a direction across
     the coordinates (BFGS on a steep valley), which QUADPROG alone read as flat. A B with no factor is `#NUM!`, and B
     starts afresh as before.

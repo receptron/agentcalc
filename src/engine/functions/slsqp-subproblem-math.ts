@@ -7,9 +7,10 @@
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { boundedLeastSquares } from "./bounded-least-squares-math";
 import type { LinearRows, VariableBound } from "./linear-program-math";
+import { choleskyLower, factorTimes, type LdlFactor } from "./ldl-factor-math";
 import type { Matrix } from "./matrix-math";
-import { solveQuadraticProgram, type QuadraticProgramSpec } from "./quadratic-program-math";
-import { factoredProgram, unfactored } from "./slsqp-factored-math";
+import { solveQuadraticProgram } from "./quadratic-program-math";
+import { factoredProgram, unfactored, type UncurvedProgram } from "./slsqp-factored-math";
 import { diagonalExponents, scaledSubproblem, unscaledStep } from "./slsqp-scaling-math";
 // δ's curvature in the relaxed subproblem, against B's: large, so δ stays 0 whenever the constraints allow.
 const RELAXATION_WEIGHT = 1e6;
@@ -25,7 +26,8 @@ export interface Linearised {
 }
 
 export interface SubproblemInput extends Linearised {
-  hessian: Matrix;
+  /** B as LDLᵀ factors. */
+  curvature: LdlFactor;
   gradient: number[];
   box: VariableBound[];
 }
@@ -43,12 +45,19 @@ const rowsOf = (gradients: Matrix, values: number[], shift: (value: number) => n
   rhs: values.map((value) => -value),
 });
 
-/** The step's quadratic program, with one more variable δ ∈ [0, 1] when relaxed. */
-function program(input: SubproblemInput, relaxed: boolean) {
+/** B's factors, with δ's own curvature appended when relaxed. */
+const relaxedCurvature = (curvature: LdlFactor, relaxed: boolean): LdlFactor =>
+  relaxed
+    ? {
+        lower: [...curvature.lower.map((row) => [...row, 0]), [...curvature.diagonal.map(() => 0), 1]],
+        diagonal: [...curvature.diagonal, RELAXATION_WEIGHT],
+      }
+    : curvature;
+
+/** The step's quadratic program without its curvature, with one more variable δ ∈ [0, 1] when relaxed. */
+function program(input: SubproblemInput, relaxed: boolean): UncurvedProgram {
   const extra = (value: number): number[] => (relaxed ? [-value] : []);
-  const q = input.hessian.map((row) => [...row, ...(relaxed ? [0] : [])]);
   return {
-    q: relaxed ? [...q, [...input.gradient.map(() => 0), RELAXATION_WEIGHT]] : q,
     c: [...input.gradient, ...(relaxed ? [0] : [])],
     // Only a violated inequality is relaxed: a met one already holds at d = 0.
     inequalities: rowsOf(input.inequalityGradients, input.inequalityValues, (value) => extra(Math.max(value, 0))),
@@ -57,20 +66,21 @@ function program(input: SubproblemInput, relaxed: boolean) {
   };
 }
 
-/** QUADPROG on the program in its curvature's factored coordinates, the answer mapped back. */
-function solvedFactored(spec: QuadraticProgramSpec): number[] | SpreadsheetError {
-  const factored = factoredProgram(spec);
-  if (isSpreadsheetErrorValue(factored)) return factored;
-  const solved = solveQuadraticProgram(factored.program);
-  return isSpreadsheetErrorValue(solved) ? solved : unfactored(factored.lower, solved.x);
+/** QUADPROG on the program in its curvature's Cholesky coordinates, the answer mapped back; #NUM! where B is not
+ *  positive definite. */
+function solvedFactored(input: SubproblemInput, relaxed: boolean): number[] | SpreadsheetError {
+  const lower = choleskyLower(relaxedCurvature(input.curvature, relaxed));
+  if (isSpreadsheetErrorValue(lower)) return lower;
+  const solved = solveQuadraticProgram(factoredProgram(program(input, relaxed), lower));
+  return isSpreadsheetErrorValue(solved) ? solved : unfactored(lower, solved.x);
 }
 
 /** The step solving the subproblem, relaxed when the linearised constraints are incompatible; the solve's error when even that fails. */
 export function subproblemStep(input: SubproblemInput): Step | SpreadsheetError {
-  const exponents = diagonalExponents(input.hessian);
+  const exponents = diagonalExponents(input.curvature);
   const scaled = scaledSubproblem(input, exponents);
-  const plain = solvedFactored(program(scaled, false));
-  const relaxed = isSpreadsheetErrorValue(plain) ? solvedFactored(program(scaled, true)) : plain;
+  const plain = solvedFactored(scaled, false);
+  const relaxed = isSpreadsheetErrorValue(plain) ? solvedFactored(scaled, true) : plain;
   if (isSpreadsheetErrorValue(relaxed)) return relaxed;
   const n = input.gradient.length;
   const [d, relaxation] = [unscaledStep(relaxed.slice(0, n), exponents), relaxed[n] ?? 0];
@@ -93,7 +103,7 @@ const boxNormals = (box: VariableBound[], d: number[]): Matrix =>
 
 /** −(B·d + ∇f): what the multipliers' combination of normals must equal. */
 const stationaryTarget = (input: SubproblemInput, d: number[]): number[] =>
-  input.hessian.map((row, k) => -(row.reduce((sum, entry, j) => sum + entry * (d[j] ?? 0), 0) + (input.gradient[k] ?? 0)));
+  factorTimes(input.curvature, d).map((entry, k) => -(entry + (input.gradient[k] ?? 0)));
 
 /** The weights on the columns fitting the target by least squares within [lower, ∞); 0 for each when the fit fails. */
 function fittedWeights(columns: Matrix, target: number[], lower: number[]): number[] {

@@ -7,7 +7,7 @@
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import { exactDot } from "./exact-residual-math";
-import { identity, type Matrix } from "./matrix-math";
+import { factorTimes, identityFactor, rankOneUpdated, type LdlFactor } from "./ldl-factor-math";
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
@@ -79,7 +79,7 @@ interface Search {
 
 interface State {
   at: Iterate;
-  hessian: Matrix;
+  curvature: LdlFactor;
   penalties: Values;
   // BFGS updates since B last started as the identity.
   updates: number;
@@ -246,31 +246,30 @@ const lagrangianGradient = (at: Iterate, step: Step): number[] =>
       at.linearised.equalityGradients.reduce((total, row, i) => total + (row[k] ?? 0) * (step.equalityMultipliers[i] ?? 0), 0),
   );
 
-/** B after the step s with Lagrangian gradient change y, damped so sᵀy stays positive (Powell). */
-function updatedHessian(hessian: Matrix, s: number[], y: number[]): Matrix {
-  const bs = hessian.map((row) => dot(row, s));
+/** B's factors after the step s with Lagrangian gradient change y, damped so sᵀy stays positive (Powell): the two
+ *  rank-one terms of BFGS applied to the factors, as slsqp.c does, so B's entries are never formed. */
+function updatedCurvature(curvature: LdlFactor, s: number[], y: number[]): LdlFactor {
+  const bs = factorTimes(curvature, s);
   const sbs = dot(s, bs);
-  if (!(sbs > 0)) return hessian;
+  if (!(sbs > 0)) return curvature;
   const sy = dot(s, y);
   const mix = sy >= DAMPING_SHARE * sbs ? 1 : (DAMPING_MIX * sbs) / (sbs - sy);
   const damped = y.map((entry, k) => mix * entry + (1 - mix) * (bs[k] ?? 0));
-  const curvature = dot(s, damped);
-  if (!(curvature > CURVATURE_FLOOR * norm(s) * norm(damped))) return hessian;
-  return hessian.map((row, i) => row.map((entry, j) => entry + ((damped[i] ?? 0) * (damped[j] ?? 0)) / curvature - ((bs[i] ?? 0) * (bs[j] ?? 0)) / sbs));
+  const sDamped = dot(s, damped);
+  if (!(sDamped > CURVATURE_FLOOR * norm(s) * norm(damped))) return curvature;
+  return rankOneUpdated(rankOneUpdated(curvature, damped, 1 / sDamped), bs, -1 / sbs);
 }
-
-const symmetric = (matrix: Matrix): Matrix => matrix.map((row, i) => row.map((entry, j) => (entry + (matrix[j]?.[i] ?? entry)) / 2));
 
 type Outcome = { next: State } | { done: boolean } | SpreadsheetError;
 
-const afresh = (state: State): State => ({ ...state, hessian: identity(state.at.x.length), updates: 0 });
+const afresh = (state: State): State => ({ ...state, curvature: identityFactor(state.at.x.length), updates: 0 });
 
 /** One iteration: the subproblem's step, then the search along it and B's update; where the step makes no progress
  *  toward missed constraints, a restoration step instead. Where Kraft's tests hold at a feasible point, the descent
  *  check decides. */
 function advance(search: Search, state: State): Outcome {
   const { at } = state;
-  const step = subproblemStep({ hessian: symmetric(state.hessian), gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
+  const step = subproblemStep({ curvature: state.curvature, gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
   // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.
   if (isSpreadsheetErrorValue(step)) return state.updates === 0 ? NUM_ERROR : { next: afresh(state) };
   const feasible = isFeasible(search.problem, at);
@@ -285,7 +284,7 @@ function advance(search: Search, state: State): Outcome {
  *  lower penalty there means x is no minimum yet, and the search goes on from that point; null when none is lower. */
 function descended(search: Search, state: State): Outcome | null {
   const { at } = state;
-  const step = subproblemStep({ hessian: identity(at.x.length), gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
+  const step = subproblemStep({ curvature: identityFactor(at.x.length), gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
   if (isSpreadsheetErrorValue(step)) return null;
   const outcome = moved(search, state, step, false);
   if (search.spent) return { done: false };
@@ -304,7 +303,7 @@ function moved(search: Search, state: State, step: Step, takesLast: boolean): Ou
   const s = next.x.map((entry, k) => entry - (at.x[k] ?? 0));
   const y = lagrangianGradient(next, step).map((entry, k) => entry - (lagrangianGradient(at, step)[k] ?? 0));
   const settled = Math.abs(next.value - at.value) < ACCURACY || norm(s) < ACCURACY;
-  return { next: { at: next, hessian: updatedHessian(state.hessian, s, y), penalties, updates: state.updates + 1, settled, probed: false } };
+  return { next: { at: next, curvature: updatedCurvature(state.curvature, s, y), penalties, updates: state.updates + 1, settled, probed: false } };
 }
 
 /** d is no descent direction (Kraft resets B there). A feasible point where Kraft's tests hold is stationary, and the
@@ -363,7 +362,7 @@ export function constrainedMinimum(problem: ConstrainedProblem): Read<Constraine
   const state = {
     current: {
       at: first,
-      hessian: identity(x.length),
+      curvature: identityFactor(x.length),
       penalties: { inequality: values.inequality.map(() => 0), equality: values.equality.map(() => 0) },
       updates: 0,
       settled: false,

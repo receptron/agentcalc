@@ -3,60 +3,48 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { factorDiagonal, factorTimes, identityFactor, ldlFactored, type LdlFactor } from "../../src/engine/functions/ldl-factor-math.ts";
+import type { Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { diagonalExponents, scaledSubproblem, unscaledStep } from "../../src/engine/functions/slsqp-scaling-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
 const free = { lower: -Infinity, upper: Infinity };
 
+function factorOf(matrix: Matrix): LdlFactor {
+  const factor = ldlFactored(matrix);
+  assert.ok(!isSpreadsheetErrorValue(factor));
+  return factor;
+}
+
+const diagonalOnly = (diagonal: number[]): LdlFactor => ({ ...identityFactor(diagonal.length), diagonal });
+
 describe("the SLSQP subproblem's scaling", () => {
-  it("brings each diagonal entry of B into [1, 4)", () => {
-    const exponents = diagonalExponents([
+  it("brings each diagonal entry of B into [1, 4), and keeps B symmetric", () => {
+    const curvature = factorOf([
       [2e11, 3],
       [3, 0.01],
     ]);
-    const scaled = scaledSubproblem(
-      {
-        hessian: [
-          [2e11, 3],
-          [3, 0.01],
-        ],
-        gradient: [1, 1],
-        box: [free, free],
-        inequalityGradients: [],
-        equalityGradients: [],
-      },
-      exponents,
-    );
-    scaled.hessian.forEach((row, k) => assert.ok((row[k] ?? 0) >= 1 && (row[k] ?? 0) < 4, String(row[k])));
-    assert.equal(scaled.hessian[0]?.[1], scaled.hessian[1]?.[0]);
+    const exponents = diagonalExponents(curvature);
+    const scaled = scaledSubproblem({ curvature, gradient: [1, 1], box: [free, free], inequalityGradients: [], equalityGradients: [] }, exponents);
+    factorDiagonal(scaled.curvature).forEach((value) => assert.ok(value >= 1 && value < 4, String(value)));
+    assert.equal(factorTimes(scaled.curvature, [0, 1])[0], factorTimes(scaled.curvature, [1, 0])[1]);
   });
 
   it("leaves a coordinate alone where B's diagonal is 0, negative zero or not finite, and handles no coordinates", () => {
-    assert.deepEqual(
-      diagonalExponents([
-        [0, 0],
-        [0, -0],
-      ]),
-      [0, 0],
-    );
-    assert.deepEqual(
-      diagonalExponents([
-        [Infinity, 0],
-        [0, Number.NaN],
-      ]),
-      [0, 0],
-    );
-    assert.deepEqual(diagonalExponents([]), []);
+    assert.deepEqual(diagonalExponents(diagonalOnly([0, -0])), [0, 0]);
+    assert.deepEqual(diagonalExponents(diagonalOnly([Infinity, Number.NaN])), [0, 0]);
+    assert.deepEqual(diagonalExponents(identityFactor(0)), []);
     assert.deepEqual(unscaledStep([], []), []);
   });
 });
 
 describe("the SLSQP subproblem's scaling, applied", () => {
-  it("scales the gradient, the rows' columns and the box so the subproblem is the same one in d' = D⁻¹·d", () => {
+  it("scales B, the gradient, the rows' columns and the box so the subproblem is the same one in d' = D⁻¹·d", () => {
     const input = {
-      hessian: [
-        [64, 0],
-        [0, 1],
-      ],
+      curvature: factorOf([
+        [64, 8],
+        [8, 2],
+      ]),
       gradient: [8, 1],
       box: [
         { lower: -1, upper: 2 },
@@ -65,13 +53,11 @@ describe("the SLSQP subproblem's scaling, applied", () => {
       inequalityGradients: [[4, 1]],
       equalityGradients: [[2, 5]],
     };
-    const exponents = diagonalExponents(input.hessian);
+    const exponents = diagonalExponents(input.curvature);
     assert.deepEqual(exponents, [3, 0]);
     const scaled = scaledSubproblem(input, exponents);
-    assert.deepEqual(scaled.hessian, [
-      [1, 0],
-      [0, 1],
-    ]);
+    assert.deepEqual(factorTimes(scaled.curvature, [1, 0]), [1, 1]);
+    assert.deepEqual(factorTimes(scaled.curvature, [0, 1]), [1, 2]);
     assert.deepEqual(scaled.gradient, [1, 1]);
     assert.deepEqual(scaled.box, [
       { lower: -8, upper: 16 },

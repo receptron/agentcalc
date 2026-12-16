@@ -116,6 +116,10 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1E12*SUM(p)^2+(INDEX(p,1)-1)^2),{0,0},,,,{1,0},5)", [1, -1], 0);
   });
 
+  it("keeps B as LDLᵀ factors, as scipy does, so its shallow curvature across a steep valley survives the updates", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,5E12*(INDEX(p,1)+INDEX(p,2))^2+100*(INDEX(p,2)-1)^2),{2E-6,0},,,,{0,1},2)", [-1, 1], 0);
+  });
+
   it("differences f with scipy's step, so a large higher derivative turns no slope around", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUM(p)+1E11*MAX(0,INDEX(p,1)-2*INDEX(p,2))^3),{0,0},,,,{0,-1},1,{1,-2},0)", [-2, -1], -3);
     assertLandsOn("=MINIMIZE(LAMBDA(p,(INDEX(p,1)+1)^2+3E15*MAX(0,INDEX(p,1)-2*INDEX(p,2))^4),{0,0},,,,,,{1,-2},0)", [-1, -0.5], 0);
