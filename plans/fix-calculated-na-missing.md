@@ -15,8 +15,8 @@ evaluator's throwing read, so its `#N/A` ended the function before the missing-v
   through it.
 - The shared readers (`cellGrid`, `cellLineArg`) are unchanged: every other function keeps a calculation failing with `#N/A` as
   its answer.
-- Other functions that skip missing points in a series (the ARIMA family, the exponential smoothing functions,
-  EWM, RANKS) also answer a calculated `#N/A` before reading their other arguments; they are tracked separately.
+- Other functions that recognize missing points in a series (the ARIMA family, the exponential smoothing functions,
+  EWM, RANKS), each by its own rule, also answer a calculated `#N/A` before reading their other arguments; they are tracked separately.
 
 ## Tests
 
