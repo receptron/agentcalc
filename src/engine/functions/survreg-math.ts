@@ -154,32 +154,43 @@ const maximumOn = (law: ErrorLaw, scaled: readonly ScaledSubject[], start: numbe
 
 const squaredLength = (x: readonly number[]): number => x.reduce((sum, value) => sum + value * value, 0);
 
-/** The start with b along the censored subject farthest out in covariates, log |x̃|² below the line: at b = 0 its
- *  curvature, of rank 1 and of the order of |x̃|², swallows the events' in the slopes' information; there it is
- *  e^u·|x̃|² at worst, of the events' order. */
-function survivedStart(subjects: readonly ScaledSubject[], start: readonly number[]): number[] | null {
-  const farthest = subjects.reduce<ScaledSubject | null>(
-    (top, subject) => (!subject.event && squaredLength(subject.x) > squaredLength(top?.x ?? []) ? subject : top),
-    null,
-  );
-  const size = squaredLength(farthest?.x ?? []);
-  if (!farthest) return null;
+/** A censored subject's curvature in the slopes at θ: its law's at u, times |x̃|². */
+function slopeCurvature(law: ErrorLaw, subject: ScaledSubject, theta: readonly number[]): number {
+  const c = theta.at(-1) ?? 0;
+  const u = c * subject.y - [...subject.x, 1].reduce((sum, value, j) => sum + value * (theta[j] ?? 0), 0);
+  return Math.abs(law.censored(u).second) * squaredLength(subject.x);
+}
+
+/** The start with b along the censored subject of the largest curvature in the slopes, log |x̃|² below the line: at
+ *  b = 0 that curvature, of rank 1, can swallow the events' in the slopes' information; there it is e^u·|x̃|² at
+ *  worst, of the events' order. */
+function survivedStart(law: ErrorLaw, subjects: readonly ScaledSubject[], start: readonly number[]): number[] | null {
+  const censored = subjects.filter((subject) => !subject.event);
+  const weights = censored.map((subject) => slopeCurvature(law, subject, start));
+  const strongest = censored[weights.reduce((top, weight, i) => (weight > (weights[top] ?? 0) ? i : top), 0)];
+  const size = squaredLength(strongest?.x ?? []);
+  if (!strongest || !(size > 0)) return null;
   const below = Math.log(size);
-  return start.map((value, j) => (j < farthest.x.length ? (below * (farthest.x[j] ?? 0)) / size : value));
+  return start.map((value, j) => (j < strongest.x.length ? (below * (strongest.x[j] ?? 0)) / size : value));
 }
 
 /** The maximum from the start, else, where that start's information is singular, from the survived start. */
 function firstMaximum(law: ErrorLaw, scaled: readonly ScaledSubject[]): Read<Maximum> {
   const start = startOf(scaled);
   const first = maximumOn(law, scaled, start);
-  const fallback = isSpreadsheetErrorValue(first) ? survivedStart(scaled, start) : null;
+  const fallback = isSpreadsheetErrorValue(first) ? survivedStart(law, scaled, start) : null;
   return fallback ? maximumOn(law, scaled, fallback) : first;
 }
 
-/** A factor that keeps spread/factor a finite normal spread, else 1. */
+// Half the largest number: a spread divided down to it stays finite through the rounding of the division.
+const LARGEST_SPREAD = Number.MAX_VALUE / 2;
+
+/** The factor, raised where spread/factor would overflow, that keeps spread/factor a finite normal spread, else 1. */
 const representable = (factor: number, spread: number): number => {
-  const rescaled = spread / factor;
-  return Number.isFinite(factor) && factor > 0 && Number.isFinite(rescaled) && rescaled >= SMALLEST_NORMAL ? factor : 1;
+  if (!(Number.isFinite(factor) && factor > 0)) return 1;
+  const kept = Math.max(factor, spread / LARGEST_SPREAD);
+  const rescaled = spread / kept;
+  return Number.isFinite(rescaled) && rescaled >= SMALLEST_NORMAL ? kept : 1;
 };
 
 /** The rescaling that brings each slope's standard error and c to 1, where the spreads they divide stay representable. */

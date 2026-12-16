@@ -123,4 +123,39 @@ describe("a censored subject far out in two covariates", () => {
       [1, 2].forEach((row) => assert.ok(Math.abs(numberAt(original, row, 1)) < FLAT_SLOPE * numberAt(original, row, 2), `${distribution} slope ${row}`));
     });
   });
+
+  it("restarts beside the subject whose curvature is singular, not the one farthest out", () => {
+    const covariates = "{-1,-1;-1,-1;-1,1;-1,1;1,-1;1,-1;1,1;1,1;1e9,1e9";
+    DISTRIBUTIONS.forEach((distribution) => {
+      const alone = spilledBeside(`=SURVREG(${durations}, ${covariates}}, "${distribution}")`, ALONE);
+      const beside = spilledBeside(`=SURVREG({1;4;1;4;1;4;1;4;2;1e-50}, {1;1;1;1;1;1;1;1;0;0}, ${covariates};1e10,-1e10}, "${distribution}")`, ALONE);
+      near(numberAt(beside, 5, 1), numberAt(alone, 5, 1), SAME_MAXIMUM, `${distribution} log-likelihood`);
+    });
+  });
+});
+
+describe("rescaling where a covariate's spread is near the largest number", () => {
+  // Ten censored subjects at 1.7e11 of the events' spread out: the same fit on covariates divided by 1e297.
+  const SHRINK = 1e297;
+  // Its rescaling is clamped to keep the spread finite, so it settles to Newton's tolerance in other units, and the
+  // error (a curvature) and a median 1.7e11 spreads out (a slope times that) differ well above it.
+  const SETTLED = 1e-6;
+  const rowsOf = (scale: number): StoredCellValue[][] => [
+    [1, 1, -scale],
+    [4, 1, -scale],
+    [1, 1, scale],
+    [4, 1, scale],
+    ...Array.from({ length: 10 }, (): StoredCellValue[] => [2, 0, 1.7e11 * scale]),
+    ["", "", 1.7e11 * scale],
+  ];
+  it("settles as on the shrunken covariates, in the likelihood, the slope's error and a censored subject's median", () => {
+    const formula = `=SURVREG(A1:A14, B1:B14, C1:C14, "lognormal")`;
+    const [far, shrunk] = [SHRINK, 1].map((scale) => spilledBeside(formula, rowsOf(scale)));
+    near(numberAt(far ?? [], 3, 1), numberAt(shrunk ?? [], 3, 1), SAME_MAXIMUM, "log-likelihood");
+    near((numberAt(far ?? [], 1, 2) * SHRINK) / numberAt(shrunk ?? [], 1, 2), 1, SETTLED, "slope error");
+    const [farMedian, shrunkMedian] = [SHRINK, 1].map(
+      (scale) => spilledColumnBeside(formula.replace(")", ', "predict")').replaceAll("14", "15"), rowsOf(scale))[14],
+    );
+    near(Number(farMedian) / Number(shrunkMedian), 1, SETTLED, "median");
+  });
 });
