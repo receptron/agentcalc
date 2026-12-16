@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix: `VLOOKUP`, `HLOOKUP` and `MATCH` calculate an argument written in place once per call, where they calculated it to check for an error and again to read it ([#196](https://github.com/receptron/agentcalc/issues/196)).
+- Fix: a formula with a LAMBDA call and thousands of uncalled LAMBDAs, such as `LAMBDA(x,x)(1,2)(LAMBDA(1)+…)`, answered `#ERROR!`, which IFERROR could not catch, as the inliner ran out of stack; it now answers the call's value or error ([#160](https://github.com/receptron/agentcalc/issues/160)).
 - Fix: `IMSUM` and `IMPRODUCT` calculate a computed argument that is one value once per call, where they calculated it to tell a value from an array and again to read it (references and arrays were read once already) ([#196](https://github.com/receptron/agentcalc/issues/196)).
 - Fix: `FILLNA`, `INTERPOLATE`, `DROPNA` and `IMPUTE` read a calculated `#N/A` in their table, such as `NA()+1`, as a missing value, as they read a written `NA()`; before, it was their answer. A calculation failing with any other error is still the answer ([#66](https://github.com/receptron/agentcalc/issues/66)).
 - Fix: a workbook function that throws an error whose message is `interrupted` shows `#VALUE!` like any other thrown error, instead of `#NUM!` as if it had timed out; a body that throws it while loading reports that message. The engine now tells a time-out by its own interrupt, which no catch inside the function can hold, rather than by the message ([#56](https://github.com/receptron/agentcalc/issues/56)).
