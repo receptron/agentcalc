@@ -13,7 +13,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { erfc } from "../../src/engine/functions/engineering-math.ts";
 import { DISTRIBUTIONS, ERROR_LAWS, type Distribution } from "../../src/engine/functions/survreg-laws.ts";
-import type { StoredCellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
 /** How closely lifelines' fit is expected to match: relative, per quantity. */
 interface Agreement {
@@ -33,6 +33,19 @@ const AGREEMENT: Record<Distribution, Agreement> = {
 };
 // Rounding in a normal tail, the engine's against erfc's.
 const TAIL_ROUNDING = 1e-12;
+// The normal's 0.975 quantile, and the rounding of coef ± it times the error.
+const NORMAL_975 = 1.959963984540054;
+const INTERVAL_ROUNDING = 1e-12;
+
+/** A row's 95% interval is its coefficient ∓ the normal quantile times its error, checked apart from the reference,
+ *  whose tolerance alone could accept an endpoint of the wrong sign. */
+function checkInterval(table: CellValue[][], row: number): void {
+  const [coef, error, lower, upper] = [1, 2, 5, 6].map((column) => numberAt(table, row, column));
+  const reach = NORMAL_975 * error;
+  const scale = Math.max(Math.abs(coef), reach);
+  assert.ok(Math.abs(lower - (coef - reach)) <= INTERVAL_ROUNDING * scale, `lower ${row}: ${lower} for ${coef} − ${reach}`);
+  assert.ok(Math.abs(upper - (coef + reach)) <= INTERVAL_ROUNDING * scale, `upper ${row}: ${upper} for ${coef} + ${reach}`);
+}
 // 1e-321 is stored to about three digits, and the log differences of durations 1e-14 apart to about two.
 const SUBNORMAL_ROUNDING = 1e-4;
 // A move in a parameter that must lower the likelihood at a maximum, yet stay above its rounding.
@@ -117,6 +130,7 @@ describe("SURVREG against lifelines' AFT fitters", () => {
         const z = numberAt(table, j + 1, 3);
         const p = numberAt(table, j + 1, 4);
         assert.ok(Math.abs(p - erfc(Math.abs(z) / Math.SQRT2)) <= TAIL_ROUNDING * Math.max(p, SMALLEST_NORMAL), `p ${j}: ${p} for z ${z}`);
+        checkInterval(table, j + 1);
       });
       assert.equal(table[k + 1]?.[0], "Log-likelihood");
       const logLikelihood = numberAt(table, k + 1, 1);

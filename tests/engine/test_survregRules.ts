@@ -5,6 +5,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { heldLevel, nearestHolding } from "../../src/engine/functions/survreg-start.ts";
+import { tripleSum } from "../../src/engine/functions/survreg-math.ts";
+import { anyDouble, forTrials } from "./seededRandom.ts";
 import { type Piece, scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { exponentOfPieces, productOf, residualStandardOf, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
 import {
@@ -345,5 +347,27 @@ describe("productOf", () => {
   it("is nothing where a factor is 0", () => {
     assert.deepEqual(productOf(scaledOf(0), scaledOf(1e308)), []);
     assert.deepEqual(productOf(scaledOf(3), scaledOf(0)), []);
+  });
+});
+
+describe("tripleSum", () => {
+  it("is exact where a plain product rounds the remainder away", () => {
+    const x = 1 + 2 ** -30;
+    const start = 1 + 3 * 2 ** -30;
+    // (1 + 2⁻³⁰)³ = 1 + 3·2⁻³⁰ + 3·2⁻⁶⁰ + 2⁻⁹⁰.
+    assert.equal(tripleSum(start, [x], [x], [x]), -(3 * 2 ** -60 + 2 ** -90));
+    assert.equal(tripleSum(2, [], [], []), 2);
+  });
+
+  it("is the same in either order of its two factors", () => {
+    const SEED = 82;
+    const TRIALS = 200;
+    const LENGTH = 12;
+    const SPREAD = 20;
+    forTrials(SEED, TRIALS, (random) => {
+      const draw = (): number[] => Array.from({ length: LENGTH }, () => anyDouble(random, SPREAD));
+      const [s, a, b] = [draw(), draw(), draw()];
+      assert.equal(tripleSum(0, s, a, b), tripleSum(0, s, b, a), `${s} ${a} ${b}`);
+    });
   });
 });
