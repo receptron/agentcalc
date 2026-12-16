@@ -9,6 +9,7 @@ import { formulaTokens, isOther, isWhitespace, lastSolidIndex, nextSolidToken, t
 import { startsColumnRange } from "./sheetlessReferences";
 import { quotedSheetName } from "./sheetNameQuoting";
 import { parseLambda, substituteNames, type Binding } from "./nameBinding";
+import { EVALUATOR_QUOTES, EXCEL_QUOTES, type QuoteRule } from "./stringLiterals";
 import {
   hasNames,
   isLambdaBody,
@@ -54,11 +55,13 @@ function usedNames(tokens: readonly FormulaToken[], seen: ReadonlyMap<string, De
   return [...new Set([...words, ...qualified].filter((defined): defined is DefinedName => defined !== undefined))];
 }
 
-/** One expansion's state: the names being written out, innermost last, and those of them the text reached again. */
+/** One expansion's state: the names being written out, innermost last, those of them the text reached again, and the
+ *  rule its quoted text is read by. */
 interface Expansion {
   scope: NameScope;
   stack: DefinedName[];
   reached: Set<string>;
+  quotes: QuoteRule;
 }
 
 /** Whether `defined` is being written out already, noted as reached when it is. */
@@ -91,7 +94,7 @@ function expandedDefinition(defined: DefinedName, expansion: Expansion): string 
   const key = keyOf(defined);
   const scope = { ...expansion.scope, seen: namesSeenBy(expansion.scope.table, defined) };
   const reached = new Set<string>();
-  const text = expandedText(defined.body, { scope, stack: [...expansion.stack, defined], reached });
+  const text = expandedText(defined.body, { scope, stack: [...expansion.stack, defined], reached, quotes: expansion.quotes });
   const onCycle = reached.size > 0;
   reached.delete(key);
   reached.forEach((outer) => expansion.reached.add(outer));
@@ -101,7 +104,7 @@ function expandedDefinition(defined: DefinedName, expansion: Expansion): string 
 /** The binding `defined` stands for: its LAMBDA, or its bracketed text. */
 function bindingOf(defined: DefinedName, expansion: Expansion): Binding {
   const text = expandedDefinition(defined, expansion);
-  const lambda = isLambdaBody(text) ? parseLambda(text) : null;
+  const lambda = isLambdaBody(text) ? parseLambda(text, expansion.quotes) : null;
   if (lambda !== null) return { name: defined.name, lambda, keepsLineRanges: true };
   return { name: defined.name, text: `(${text})`, keepsCalls: expansion.scope.isFunctionName(defined.name), keepsLineRanges: true };
 }
@@ -149,18 +152,20 @@ function expandedText(text: string, expansion: Expansion): string {
   if (used.length === 0 && hidden.length === 0) return text;
   const bound = [...expansion.scope.seen.values()].filter((defined) => used.includes(defined));
   const written = bound.filter((defined) => !isOpen(defined, expansion)).map((defined) => bindingOf(defined, expansion));
-  return substituteNames(withOwnCallsQualified(withQualifiedNamesWritten(tokens, expansion), expansion), [...hidden, ...written]);
+  return substituteNames(withOwnCallsQualified(withQualifiedNamesWritten(tokens, expansion), expansion), [...hidden, ...written], expansion.quotes);
 }
 
-/** `text`, a formula's body on the sheet `scope` is for, with the defined names it uses written in. */
-export const withDefinedNames = (text: string, scope: NameScope): string => expandedText(text, { scope, stack: [], reached: new Set() });
+/** `text`, a formula's body on the sheet `scope` is for, with the defined names it uses written in. `quotes` is the rule
+ *  of the form `text` is in: a cell's formula as written (EXCEL_QUOTES), or the evaluator's form (the default). */
+export const withDefinedNames = (text: string, scope: NameScope, quotes: QuoteRule = EVALUATOR_QUOTES): string =>
+  expandedText(text, { scope, stack: [], reached: new Set(), quotes });
 
 /** Whether `defined` reaches itself other than as a named LAMBDA calling itself: a circular name. Told from the names its
  *  expansion reached, not from its text, since a definition may be `#REF!` itself. */
 export function isCircularName(defined: DefinedName, scope: NameScope): boolean {
   if (isLambdaBody(defined.body)) return false;
   const reached = new Set<string>();
-  expandedText(defined.body, { scope: { ...scope, seen: namesSeenBy(scope.table, defined) }, stack: [defined], reached });
+  expandedText(defined.body, { scope: { ...scope, seen: namesSeenBy(scope.table, defined) }, stack: [defined], reached, quotes: EXCEL_QUOTES });
   return reached.has(keyOf(defined));
 }
 
