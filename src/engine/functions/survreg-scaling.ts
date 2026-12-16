@@ -15,9 +15,11 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { twoSum } from "./double-double-math";
 import { scaleExponent } from "./equilibration";
 import { exactSum } from "./exact-residual-math";
 import { inverse, type Matrix } from "./matrix-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 /** A column's centre and spread; a constant column keeps spread 1, so that it centres to 0s. */
 export interface Standard {
@@ -228,28 +230,41 @@ export function errorsPerUnit({ phi, covariance, covariates, time }: ScaledFit):
   return [...slopeErrors, linearError(interceptWeights, covariance), Math.sqrt(covariance[width + 1]?.[width + 1] ?? Number.NaN)];
 }
 
-/** An effect per spread times (x − m)/s, in the first order that stays finite: a tiny effect beside a far covariate
- *  is finite as a slope times the offset where the standardised value overflows. */
-function effectAt(effect: number, value: number, standard: Standard): number {
-  const standardisedTerm = effect * standardised(value, standard);
-  if (Number.isFinite(standardisedTerm)) return standardisedTerm;
-  return (effect / standard.spread) * (value - standard.centre);
+/** A term of the log time as a product u·v, formed only once scaled, so a product past the largest number survives. */
+export type Product = readonly [number, number];
+
+/** An effect per spread times (x − m)/s as products: the rounded offset's and its rounding error's, so a far x keeps
+ *  a centre it rounds away. The offset is divided by s first unless that overflows; where x − m itself overflows, x
+ *  and m are each divided by s. */
+function effectProducts(effect: number, value: number, { centre, spread }: Standard): Product[] {
+  const [offset, error] = twoSum(value, -centre);
+  if (!Number.isFinite(offset))
+    return [
+      [effect, value / spread],
+      [effect, -centre / spread],
+    ];
+  const standardisedOffset = offset / spread;
+  const main: Product = Number.isFinite(standardisedOffset) ? [effect, standardisedOffset] : [effect / spread, offset];
+  return error === 0 ? [main] : [main, [effect, error / spread]];
 }
 
-/** The terms whose sum is the log of the time at covariates x where the error law takes `quantile`, formed on the
+/** The products whose sum is the log of the time at covariates x where the error law takes `quantile`, formed on the
  *  fitted scale; a covariate with no effect adds nothing, however far it lies. */
-export function logTimeTerms(fit: ScaledFit, x: readonly number[], quantile: number): number[] {
+export function logTimeProducts(fit: ScaledFit, x: readonly number[], quantile: number): Product[] {
   const { phi, covariates, time } = fit;
   const width = covariates.length;
   const effects = effectsOf(fit);
-  const predictor = x.map((value, j) => {
+  const predictor = x.flatMap((value, j) => {
     const effect = effects[j] ?? 0;
-    return effect === 0 ? 0 : effectAt(effect, value, covariates[j] ?? UNSCALED);
+    return effect === 0 ? [] : effectProducts(effect, value, covariates[j] ?? UNSCALED);
   });
-  return [time.centre, ...predictor, time.spread * (phi[width] ?? 0), time.spread * Math.exp(phi[width + 1] ?? 0) * quantile];
+  const shape: Product = [time.spread * Math.exp(phi[width + 1] ?? 0) * quantile, 1];
+  return [[time.centre, 1], ...predictor, [time.spread, phi[width] ?? 0], shape];
 }
 
 const LOG_LARGEST = Math.log(Number.MAX_VALUE);
+// Products scaled below 2^PRODUCT_HEADROOM leave room for the count scaledExactSum divides by.
+const PRODUCT_HEADROOM = 1000;
 
 /** The exact sum of terms as large as the largest number: each is divided by a power of two covering their count
  *  first (exact, bar terms far below any that matter), so no partial sum overflows, and the sum multiplied back. */
@@ -258,12 +273,24 @@ export function scaledExactSum(terms: readonly number[]): number {
   return exactSum(terms.map((term) => term / factor)) * factor;
 }
 
-/** e to the sum of the terms (summed exactly); where that overflows by no more than the floor's rounding of the
- *  largest term (the terms come from a fit settled to rounding), the largest number, since the answer is then
- *  representable to within the fit's own precision. */
-export function exponentOfSum(terms: readonly number[]): number {
-  const sum = scaledExactSum(terms);
+/** The exponent of the power of two that brings every product below 2^PRODUCT_HEADROOM. */
+const productShift = (products: readonly Product[]): number =>
+  products.reduce((shift, [u, v]) => Math.max(shift, scaleExponent([u]) + scaleExponent([v]) - PRODUCT_HEADROOM), 0);
+
+/** u·v divided by 2^shift, the larger factor divided first so that neither the factor nor the product leaves the
+ *  normal numbers. */
+const scaledProduct = ([u, v]: Product, shift: number): number =>
+  Math.abs(u) >= Math.abs(v) ? timesPowerOfTwo(u, -shift) * v : u * timesPowerOfTwo(v, -shift);
+
+/** e to the sum of the products, each formed scaled and summed exactly; where that overflows by no more than the
+ *  floor's rounding of the largest product (the terms come from a fit settled to rounding), the largest number,
+ *  since the answer is then representable to within the fit's own precision. A log past the largest number is not. */
+export function exponentOfProducts(products: readonly Product[]): number {
+  const shift = productShift(products);
+  const scaled = products.map((product) => scaledProduct(product, shift));
+  const sum = timesPowerOfTwo(scaledExactSum(scaled), shift);
   const value = Math.exp(sum);
-  if (Number.isFinite(value)) return value;
-  return sum - LOG_LARGEST <= RESIDUAL_ROUNDING * unitInLastPlace(largestOf(terms)) ? Number.MAX_VALUE : value;
+  if (Number.isFinite(value) || !Number.isFinite(sum)) return value;
+  const rounding = timesPowerOfTwo(RESIDUAL_ROUNDING * unitInLastPlace(largestOf(scaled)), shift);
+  return sum - LOG_LARGEST <= rounding ? Number.MAX_VALUE : value;
 }

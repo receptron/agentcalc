@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { heldLevel, nearestHolding } from "../../src/engine/functions/survreg-start.ts";
-import { exponentOfSum, residualStandardOf, scaledExactSum, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
+import { exponentOfProducts, type Product, residualStandardOf, scaledExactSum, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
 import {
   ERROR_SHARE,
   IDENTIFICATION_TESTS,
@@ -274,24 +274,61 @@ describe("scaledExactSum", () => {
   });
 });
 
-describe("exponentOfSum", () => {
+const sums = (terms: readonly number[]): Product[] => terms.map((term): Product => [term, 1]);
+
+describe("exponentOfProducts", () => {
   it("is e to the sum", () => {
-    assert.equal(exponentOfSum([]), 1);
-    assert.equal(exponentOfSum([0]), 1);
-    assert.ok(Math.abs(exponentOfSum([1, 2]) / Math.exp(3) - 1) < SOLVE_TOLERANCE);
+    assert.equal(exponentOfProducts(sums([])), 1);
+    assert.equal(exponentOfProducts(sums([0])), 1);
+    assert.ok(Math.abs(exponentOfProducts(sums([1, 2])) / Math.exp(3) - 1) < SOLVE_TOLERANCE);
   });
 
   it("sums the terms exactly", () => {
-    assert.ok(Math.abs(exponentOfSum([1e16, 1, -1e16]) / Math.E - 1) < SOLVE_TOLERANCE);
+    assert.ok(Math.abs(exponentOfProducts(sums([1e16, 1, -1e16])) / Math.E - 1) < SOLVE_TOLERANCE);
   });
 
   it("answers the largest number where the sum overflows by its rounding only", () => {
-    assert.equal(exponentOfSum([709.7827128933841]), Number.MAX_VALUE);
-    assert.equal(exponentOfSum([1e-300, 709.7827128933841]), Number.MAX_VALUE);
+    assert.equal(exponentOfProducts(sums([709.7827128933841])), Number.MAX_VALUE);
+    assert.equal(exponentOfProducts(sums([1e-300, 709.7827128933841])), Number.MAX_VALUE);
+  });
+
+  it("forms products past the largest number scaled, so opposite ones cancel", () => {
+    const factor = Math.log(4);
+    const cases: Product[][] = [
+      [
+        [factor, 1.5e308],
+        [factor, -1.5e308],
+        [Math.log(2), 1],
+      ],
+      [
+        [1.5e308, factor],
+        [-factor, 1.5e308],
+        [1, Math.log(2)],
+      ],
+    ];
+    cases.forEach((products) => assert.ok(Math.abs(exponentOfProducts(products) / 2 - 1) < SOLVE_TOLERANCE, `${products.join(" ")}`));
+    assert.equal(exponentOfProducts([[1e308, 1e308]]), Infinity);
+  });
+
+  it("scales the larger factor of a product, so a tiny factor beside a huge product is not lost", () => {
+    const huge = 1.5e308;
+    const products: Product[][] = [
+      [
+        [huge, huge],
+        [huge, -huge],
+        [1e308, 1e-308],
+      ],
+      [
+        [huge, huge],
+        [huge, -huge],
+        [1e-308, 1e308],
+      ],
+    ];
+    products.forEach((terms) => assert.ok(Math.abs(exponentOfProducts(terms) / Math.E - 1) < SOLVE_TOLERANCE, `${terms.join(" ")}`));
   });
 
   it("overflows where the sum is beyond the largest by more than its rounding", () => {
-    assert.equal(exponentOfSum([710]), Infinity);
-    assert.equal(exponentOfSum([709, 1]), Infinity);
+    assert.equal(exponentOfProducts(sums([710])), Infinity);
+    assert.equal(exponentOfProducts(sums([709, 1])), Infinity);
   });
 });

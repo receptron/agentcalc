@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { formulaValue, spilledBeside, spilledColumnBeside } from "./formulaAnswers.ts";
 import { ALONE, near, nearRelative, numberAt, SAME_MAXIMUM } from "./survregAnswers.ts";
 import { DISTRIBUTIONS } from "../../src/engine/functions/survreg-laws.ts";
-import type { StoredCellValue } from "../../src/engine/types.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 
 describe("covariates near the largest number", () => {
   it("scales covariates of mixed sign whose deviations overflow, and slope errors near the largest number", () => {
@@ -373,28 +373,55 @@ describe("the stop through far parameters and tails", () => {
   });
 });
 
+// Each covariate's own block of four events, every slope ln 4 and the intercept ln 2 less the shift's effects.
+const BLOCK: [number, number][] = [
+  [0.25, -1],
+  [1, -1],
+  [4, 1],
+  [16, 1],
+];
+
+/** The medians a fit of `width` blocks, each covariate shifted by `shift`, predicts at the rows `predicted`. */
+function blockMedians(width: number, shift: number, predicted: readonly number[][]): CellValue[] {
+  const fitted = Array.from({ length: width }, (_, j) =>
+    BLOCK.map(([duration, x]): StoredCellValue[] => [duration, 1, ...Array.from({ length: width }, (_value, h) => (h === j ? x : 0) + shift)]),
+  ).flat();
+  const rows = [...fitted, ...predicted.map((xs): StoredCellValue[] => ["", "", ...xs])];
+  const lastColumn = String.fromCharCode("C".charCodeAt(0) + width - 1);
+  return spilledColumnBeside(`=SURVREG(A1:A${rows.length}, B1:B${rows.length}, C1:${lastColumn}${rows.length}, "lognormal", "predict")`, rows).slice(
+    fitted.length,
+  );
+}
+
 describe("medians near the largest number", () => {
   it("answers a median whose terms near the largest number cancel, in either order", () => {
-    const BLOCK: [number, number][] = [
-      [0.25, -1],
-      [1, -1],
-      [4, 1],
-      [16, 1],
-    ];
-    const WIDTH = 4;
-    const fitted = Array.from({ length: WIDTH }, (_, j) =>
-      BLOCK.map(([duration, x]): StoredCellValue[] => [duration, 1, ...Array.from({ length: WIDTH }, (_value, h) => (h === j ? x : 0))]),
-    ).flat();
     const signs = [
       [1, 1, -1, -1],
       [1, -1, 1, -1],
       [-1, -1, 1, 1],
     ];
-    const rows = [...fitted, ...signs.map((sign): StoredCellValue[] => ["", "", ...sign.map((s) => s * 1e308)])];
-    const last = rows.length;
-    spilledColumnBeside(`=SURVREG(A1:A${last}, B1:B${last}, C1:F${last}, "lognormal", "predict")`, rows)
-      .slice(fitted.length)
-      .forEach((median, i) => nearRelative(median, 2, SAME_MAXIMUM, `prediction ${i}`));
+    blockMedians(
+      4,
+      0,
+      signs.map((sign) => sign.map((s) => s * 1e308)),
+    ).forEach((median, i) => nearRelative(median, 2, SAME_MAXIMUM, `prediction ${i}`));
+  });
+
+  it("answers a median whose products pass the largest number before they cancel", () => {
+    blockMedians(2, 0, [
+      [1.5e308, -1.5e308],
+      [-1.5e308, 1.5e308],
+    ]).forEach((median, i) => nearRelative(median, 2, SAME_MAXIMUM, `prediction ${i}`));
+  });
+
+  it("keeps the centre a far covariate rounds away, as at the centre itself", () => {
+    // Shifted by 1, the intercept is ln 2 − 2·ln 4: the median at x = (1e20, −1e20) is that of (0, 0), 1/8.
+    const EIGHTH = 0.125;
+    blockMedians(2, 1, [
+      [1e20, -1e20],
+      [-1e20, 1e20],
+      [0, 0],
+    ]).forEach((median, i) => nearRelative(median, EIGHTH, SAME_MAXIMUM, `prediction ${i}`));
   });
 
   it("answers a representable median in either order of the rows, where its log rounds past the largest", () => {
