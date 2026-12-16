@@ -28,16 +28,22 @@ export function powerParts(node: Expr): [Expr, Expr] | null {
 
 const outsideNumber = (value: number | null, combine: (value: number) => number): number | null => (value === null ? null : combine(value));
 
-/** A node written from numbers alone, evaluated in floating point as the engine does; null for anything else. */
+// The smallest normal double; the engine flushes an arithmetic result below it to 0.
+const SMALLEST_NORMAL = 2.2250738585072014e-308;
+
+/** A step's result as the engine keeps it: null where the engine answers an error (not finite), 0 below SMALLEST_NORMAL. */
+const engineStep = (value: number): number | null => (!Number.isFinite(value) ? null : Math.abs(value) < SMALLEST_NORMAL ? 0 : value);
+
+/** A node written from numbers alone, evaluated in floating point as the engine does; null for anything else, or where a step is an error. */
 export function floatOf(node: Expr): number | null {
   if (node.kind === "number") return node.value;
   if (node.kind === "negate") return outsideNumber(floatOf(node.operand), (value) => -value);
   const power = powerParts(node);
   const [base, exponent] = power === null ? [null, null] : [floatOf(power[0]), floatOf(power[1])];
-  if (power !== null) return base === null || exponent === null || (base === 0 && exponent <= 0) ? null : base ** exponent;
+  if (power !== null) return base === null || exponent === null || (base === 0 && exponent <= 0) ? null : engineStep(base ** exponent);
   if (node.kind !== "arithmetic") return null;
   const [left, right, step] = [floatOf(node.left), floatOf(node.right), FLOAT_STEPS[node.operator]];
-  return left === null || right === null || step === undefined ? null : step(left, right);
+  return left === null || right === null || step === undefined ? null : engineStep(step(left, right));
 }
 
 /** Whether the exact value q and the engine's value agree: both 0, or within AGREEMENT of each other, relative. */

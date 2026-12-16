@@ -590,7 +590,10 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
       `SIN(x)^${COMPUTED_THREE}`,
       `TAN(x)^${COMPUTED_THREE}`,
       `x*SIN(x)^${COMPUTED_THREE}`,
-      "x^(1+1E-15-1)",
+      "x^((0.1+0.2-0.3)*2^54)",
+      // A step below the smallest normal double, which the engine flushes to 0, and a step the engine answers #DIV/0!.
+      "x^(2+(0.1+0.2-0.3)*2^30*2^24-(0.1+0.2-0.3)^19*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^30*2^24)",
+      "x^((1/(1-(0.1+0.2-0.3)*2^30*2^24))^0)",
       "1/(x^2+(0.1+0.2-0.3))",
       "(x+1*(0.1+0.2-0.3))^2",
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
@@ -598,7 +601,7 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
 
   it("keeps such a factor as written, in front, where it is free of x", () => {
     assert.equal(integralOf("(0.1+0.2-0.3)*2^54*x"), "(0.1 + 0.2 - 0.3)*2^54*(1/2*x^2)");
-    assert.equal(integralOf("EXP(x)*(1+1E-16-1)"), "EXP(x)*(1 + 1e-16 - 1)");
+    assert.equal(integralOf("EXP(x)*((0.1+0.2-0.3)*2^54)"), "EXP(x)*((0.1 + 0.2 - 0.3)*2^54)");
   });
 
   it("still reads a constant the engine reaches up to rounding exactly", () => {

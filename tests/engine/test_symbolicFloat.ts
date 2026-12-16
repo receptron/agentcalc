@@ -37,19 +37,25 @@ describe(`floatOf (seed ${SEED}; rerun with FLOAT_SEED=${SEED})`, () => {
     assert.equal(floatOf(parsed("(0.1 + 0.2 - 0.3)*2^54")), 1);
     assert.equal(floatOf(parsed("POWER(2, 3)")), 8);
     assert.equal(floatOf(parsed("-(1/4)")), -0.25);
+    // The engine flushes a step below the smallest normal double to 0, so the next step starts from 0.
+    assert.equal(floatOf(parsed("1E-200*1E-200*1E300")), 0);
+    assert.equal(floatOf(parsed("2^-1030*2^100")), 0);
   });
 
-  it("is null for a variable, a call other than POWER, and a power with no value", () => {
-    ["x", "x + 1", "SIN(1)", "PI()", "0^-1", "0^0"].forEach((body) => assert.equal(floatOf(parsed(body)), null, body));
+  it("is null for a variable, a call other than POWER, and wherever a step is an error the engine would answer", () => {
+    ["x", "x + 1", "SIN(1)", "PI()", "0^-1", "0^0", "1/0", "(1/0)^0", "0/0", "10^400", "(10^400)*0"].forEach((body) =>
+      assert.equal(floatOf(parsed(body)), null, body),
+    );
   });
 
-  it("matches the engine's value of a seeded chain wherever that value is not near 0", () => {
+  it("matches the engine's value of a seeded chain wherever the engine does not round it to 0", () => {
     forTrials(SEED, TRIALS, (random) => {
       const chain = constantChain(random);
-      const engine = formulaValue(`=${chain}*1`);
+      const engine = formulaValue(`=${chain}`);
       const value = floatOf(parsed(chain));
-      // The engine rounds a final result very near 0 to 0, which an intermediate never is; multiplying by 1 keeps it.
-      if (typeof engine !== "number" || value === null || Math.abs(engine) < 1) return;
+      // The engine rounds a final result very near 0 to 0, which an intermediate is not; such a chain is left out.
+      if (typeof engine !== "number" || engine === 0) return;
+      assert.ok(value !== null, `seed ${SEED}: ${chain}`);
       assert.equal(value, engine, `seed ${SEED}: ${chain}`);
     });
   });

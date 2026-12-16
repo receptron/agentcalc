@@ -20,6 +20,8 @@ reading integrates a different body:
 - Every rule that reads a constant through the reader then refuses it, including the exponent of every power rule.
 - A factor free of x that is refused is still taken by linearity, written as the body writes it: `(0.1+0.2-0.3)*2^54*x`
   is `(0.1 + 0.2 - 0.3)*2^54*(1/2*x^2)`. An exponent refused this way makes the power `#N/A`.
+- The engine's value is computed step by step as the engine computes it. A step below the smallest normal double is 0.
+  A step the engine answers as an error (division by 0, overflow) gives the part no value, so the part is refused.
 - The check is on each whole part written from numbers alone, not on the steps inside it. A step may cancel as long
   as the whole part agrees: `(x+(1-(0.1+0.2-0.3)))^2` integrates as before.
 - A constant the engine reaches up to rounding is read exactly as before: `(0.1+0.2)*x` is `3/20*x^2`.
