@@ -2,7 +2,8 @@
  * SURVREG's Newton stop and identification test, both free of the parameterisation Newton runs in. Pure.
  *
  * The stop: a step is done when it moves every parameter by at most a small share of that parameter's standard
- * error and is at most half the step before it (both in standard errors), or when it is within the rounding of θ.
+ * error and is no smaller than the step before it (both in the earlier step's standard errors), or when it is within the
+ * rounding of θ.
  * LOGIT's stop compares a step with max(1, |θ|), so a fit whose parameters are far below 1 (a covariate
  * standardised far out, c tiny) stops after one step wherever it is; a share alone stops where Newton creeps
  * through a censored subject's tail in steps small against a standard error that is still wrong, which steps that

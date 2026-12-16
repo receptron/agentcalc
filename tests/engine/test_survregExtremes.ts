@@ -420,6 +420,25 @@ describe("the gradient of nearly parallel covariates", () => {
     const table = spilledBeside(`=SURVREG(A1:A9, B1:B9, C1:D9, "lognormal")`, rows);
     [1, 2].forEach((row) => nearRelative(numberAt(table, row, 2), SLOPE_ERROR, TOLERANCE, `slope error ${row}`));
   });
+
+  it("reports the slopes' errors over many repeated rows, as the closed form σ/(2√n)·√(1 + ε⁻²)", () => {
+    // x1 = a + εb, x2 = a − εb with independent signs a, b; σ = ln 2.
+    const EPSILON = 1e-5;
+    const REPEATS = 1000;
+    const TOLERANCE = 1e-6;
+    const block = [1, 4].flatMap((duration) =>
+      [
+        [-1, -1],
+        [1, 1],
+        [-1, 1],
+        [1, -1],
+      ].map(([a = 0, b = 0]): StoredCellValue[] => [duration, 1, a + EPSILON * b, a - EPSILON * b]),
+    );
+    const rows = Array.from({ length: REPEATS }, () => block).flat();
+    const table = spilledBeside(`=SURVREG(A1:A${rows.length}, B1:B${rows.length}, C1:D${rows.length}, "lognormal")`, rows);
+    const expected = (Math.LN2 / (2 * Math.sqrt(rows.length))) * Math.sqrt(1 + EPSILON ** -2);
+    [1, 2].forEach((row) => nearRelative(numberAt(table, row, 2), expected, TOLERANCE, `slope error ${row}`));
+  });
 });
 
 describe("the stop through far parameters and tails", () => {
