@@ -15,8 +15,8 @@ import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
 import { heldLevel, nearestHolding } from "./survreg-start";
 import { IDENTIFICATION_TESTS, type IdentificationTest, reportedJacobian, sandwich, settledWhenStalled } from "./survreg-stop";
 import {
-  exponentOfProducts,
-  logTimeProducts,
+  exponentOfPieces,
+  logTimePieces,
   coefficientsPerUnit,
   coefficientUnits,
   errorsPerUnit,
@@ -264,6 +264,6 @@ export function aftSummary(fit: AftFit, names: readonly CellValue[], distributio
 
 /** The median survival time at covariates x, e^(x·β + β₀ + σ·median(W)); #NUM! where it overflows. */
 export function aftMedian(fit: AftFit, x: readonly number[], distribution: Distribution): CellValue {
-  const median = exponentOfProducts(logTimeProducts(fit.scaled, x, ERROR_LAWS[distribution].median));
+  const median = exponentOfPieces(logTimePieces(fit.scaled, x, ERROR_LAWS[distribution].median));
   return Number.isFinite(median) ? median : NUM_ERROR;
 }

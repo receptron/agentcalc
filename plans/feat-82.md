@@ -32,7 +32,7 @@ on the scale, the shape a constant.
   depend on the parameters' scale, and a fit that does not settle so within Newton's steps is `#NUM!`. The log-likelihood is an exact sum of its terms.
   A maximum is accepted first where it is identified in the parameters Newton runs in; only where no preparation gives that is one identified in the
   reported parameters (which the log times' line only translates) accepted, since it cancels against the line. A median is e to the exact sum of its
-  terms (each covariate's offset from its centre carried with its rounding error, each product formed after scaling by a power of two), and the largest number where that overflows by the rounding of its largest term only. The fit is prepared on the
+  terms (each covariate as its slope in its own units times x less that slope times its centre, every product kept as its two exact parts at a power of two, and the sum rounded once), and the largest number where that overflows by the rounding of its largest term only. The fit is prepared on the
   events first (covariate standards, the line); where that does not settle it is prepared on every subject, unless the events' residuals were all rounding, which no preparation can bound. A
   subject censored below the rest is left out of the start's reach. Where that start does not settle, Newton starts again by one rule (survreg-start.ts): the censored subjects whose curvature in the slopes (its law's times |x̃|²) outweighs all the events' are "strong" (at b = 0 its rank-1 curvature can swallow the events'); the fit without them gives the level and scale, and the slopes are those nearest its that hold every strong subject at the u where its own law's curvature times |x̃|² falls to one (bisection on u ≤ 0), a convex QP solved by QUADPROG's solver. Far durations take the log of their ratio to
   the first. The log times' line is refined eight times by fitting its
@@ -49,7 +49,7 @@ on the scale, the shape a constant.
   Durations within a factor 2 of the first use log1p, others a difference of logs. Offsets and units do not decide
   whether Newton settles. Coefficients
   and errors go back to the data's scale row by row (a huge slope error does not overflow into the others; z and p are formed per covariate spread, so a subnormal slope does not round them), and
-  medians are evaluated on the fitted scale (a covariate with no effect adds nothing, however far it lies; a tiny effect beside a far covariate is taken as slope times offset).
+  medians are evaluated on the fitted scale (a covariate with no effect adds nothing, however far it lies; each enters as slope·x − slope·m, its slope kept at a power of two).
 - `survreg.ts`: the handler; durations, events and covariates read through COXPH's `coxSubjects`.
 
 ## Numerical scope

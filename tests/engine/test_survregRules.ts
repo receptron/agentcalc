@@ -5,7 +5,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { heldLevel, nearestHolding } from "../../src/engine/functions/survreg-start.ts";
-import { exponentOfProducts, type Product, residualStandardOf, scaledExactSum, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
+import { type Piece, scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
+import { exponentOfPieces, productOf, residualStandardOf, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
 import {
   ERROR_SHARE,
   IDENTIFICATION_TESTS,
@@ -256,45 +257,48 @@ describe("identification", () => {
   });
 });
 
-describe("scaledExactSum", () => {
-  it("sums terms near the largest number that cancel, in any order", () => {
-    const big = 1.3862943611198905e308;
-    const cases: [number[], number][] = [
-      [[big, big, -big, -big], 0],
-      [[big, -big, big, -big], 0],
-      [[-big, -big, big, big, 1], 1],
-    ];
-    cases.forEach(([terms, sum]) => assert.equal(scaledExactSum(terms), sum, `${terms.join(",")}`));
-  });
+const sums = (terms: readonly number[]): Piece[] => terms.map((term): Piece => [term, 0]);
+const products = (pairs: readonly [number, number][]): Piece[] => pairs.flatMap(([u, v]) => productOf(scaledOf(u), scaledOf(v)));
+const nearE = (value: number, power: number): boolean => Math.abs(value / Math.exp(power) - 1) < SOLVE_TOLERANCE;
 
-  it("sums ordinary terms exactly and overflows a sum past the largest number", () => {
-    assert.equal(scaledExactSum([1e16, 1, -1e16]), 1);
-    assert.equal(scaledExactSum([]), 0);
-    assert.equal(scaledExactSum([Number.MAX_VALUE, Number.MAX_VALUE]), Infinity);
-  });
-});
-
-const sums = (terms: readonly number[]): Product[] => terms.map((term): Product => [term, 1]);
-
-describe("exponentOfProducts", () => {
+describe("exponentOfPieces", () => {
   it("is e to the sum", () => {
-    assert.equal(exponentOfProducts(sums([])), 1);
-    assert.equal(exponentOfProducts(sums([0])), 1);
-    assert.ok(Math.abs(exponentOfProducts(sums([1, 2])) / Math.exp(3) - 1) < SOLVE_TOLERANCE);
+    assert.equal(exponentOfPieces(sums([])), 1);
+    assert.equal(exponentOfPieces(sums([0])), 1);
+    assert.ok(nearE(exponentOfPieces(sums([1, 2])), 3));
   });
 
-  it("sums the terms exactly", () => {
-    assert.ok(Math.abs(exponentOfProducts(sums([1e16, 1, -1e16])) / Math.E - 1) < SOLVE_TOLERANCE);
+  it("sums the pieces exactly, at any power", () => {
+    assert.ok(nearE(exponentOfPieces(sums([1e16, 1, -1e16])), 1));
+    assert.ok(
+      nearE(
+        exponentOfPieces([
+          [1, 1100],
+          [-1, 1100],
+          [1, 0],
+        ]),
+        1,
+      ),
+    );
   });
 
   it("answers the largest number where the sum overflows by its rounding only", () => {
-    assert.equal(exponentOfProducts(sums([709.7827128933841])), Number.MAX_VALUE);
-    assert.equal(exponentOfProducts(sums([1e-300, 709.7827128933841])), Number.MAX_VALUE);
+    assert.equal(exponentOfPieces(sums([709.7827128933841])), Number.MAX_VALUE);
+    assert.equal(exponentOfPieces(sums([1e-300, 709.7827128933841])), Number.MAX_VALUE);
   });
 
-  it("forms products past the largest number scaled, so opposite ones cancel", () => {
-    const factor = Math.log(4);
-    const cases: Product[][] = [
+  it("overflows where the sum is beyond the largest by more than its rounding", () => {
+    assert.equal(exponentOfPieces(sums([710])), Infinity);
+    assert.equal(exponentOfPieces(sums([709, 1])), Infinity);
+    assert.equal(exponentOfPieces(products([[1e308, 1e308]])), Infinity);
+  });
+});
+
+describe("productOf", () => {
+  const factor = Math.log(4);
+
+  it("keeps products past the largest number, so opposite ones cancel in either factor order", () => {
+    const cases: [number, number][][] = [
       [
         [factor, 1.5e308],
         [factor, -1.5e308],
@@ -306,29 +310,30 @@ describe("exponentOfProducts", () => {
         [1, Math.log(2)],
       ],
     ];
-    cases.forEach((products) => assert.ok(Math.abs(exponentOfProducts(products) / 2 - 1) < SOLVE_TOLERANCE, `${products.join(" ")}`));
-    assert.equal(exponentOfProducts([[1e308, 1e308]]), Infinity);
+    cases.forEach((pairs) => assert.ok(nearE(exponentOfPieces(products(pairs)), Math.log(2)), `${pairs.join(" ")}`));
   });
 
-  it("scales the larger factor of a product, so a tiny factor beside a huge product is not lost", () => {
+  it("keeps a tiny product beside huge ones that cancel", () => {
     const huge = 1.5e308;
-    const products: Product[][] = [
-      [
-        [huge, huge],
-        [huge, -huge],
-        [1e308, 1e-308],
-      ],
-      [
-        [huge, huge],
-        [huge, -huge],
-        [1e-308, 1e308],
-      ],
+    const pairs: [number, number][] = [
+      [huge, huge],
+      [huge, -huge],
+      [1e308, 1e-308],
     ];
-    products.forEach((terms) => assert.ok(Math.abs(exponentOfProducts(terms) / Math.E - 1) < SOLVE_TOLERANCE, `${terms.join(" ")}`));
+    assert.ok(nearE(exponentOfPieces(products(pairs)), 1));
   });
 
-  it("overflows where the sum is beyond the largest by more than its rounding", () => {
-    assert.equal(exponentOfProducts(sums([710])), Infinity);
-    assert.equal(exponentOfProducts(sums([709, 1])), Infinity);
+  it("keeps the remainder of products that nearly cancel", () => {
+    const pairs: [number, number][] = [
+      [factor, 1e15],
+      [factor, -999999999999999],
+      [Math.log(2), 1],
+    ];
+    assert.ok(nearE(exponentOfPieces(products(pairs)), Math.log(8)));
+  });
+
+  it("is nothing where a factor is 0", () => {
+    assert.deepEqual(productOf(scaledOf(0), scaledOf(1e308)), []);
+    assert.deepEqual(productOf(scaledOf(3), scaledOf(0)), []);
   });
 });

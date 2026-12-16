@@ -382,6 +382,44 @@ const BLOCK: [number, number][] = [
 ];
 
 /** The medians a fit of `width` blocks, each covariate shifted by `shift`, predicts at the rows `predicted`. */
+const FACTORIAL_SIGNS: [number, number][] = [
+  [-1, -1],
+  [-1, -1],
+  [-1, 1],
+  [-1, 1],
+  [1, -1],
+  [1, -1],
+  [1, 1],
+  [1, 1],
+];
+
+/** The predicted medians of a lognormal fit on a 2×2 factorial design at ±spread, each cell observed twice. */
+function factorialMedians(durations: readonly number[], spread: number, predicted: readonly number[][]): CellValue[] {
+  const fitted = FACTORIAL_SIGNS.map(([a, b], i): StoredCellValue[] => [durations[i] ?? 1, 1, a * spread, b * spread]);
+  const rows = [...fitted, ...predicted.map((xs): StoredCellValue[] => ["", "", ...xs])];
+  return spilledColumnBeside(`=SURVREG(A1:A${rows.length}, B1:B${rows.length}, C1:D${rows.length}, "lognormal", "predict")`, rows).slice(fitted.length);
+}
+
+describe("medians from exact products of the slopes", () => {
+  it("answers a median whose slopes in the covariates' units pass the largest number", () => {
+    const durations = [2 ** -20, 2 ** -18, 1, 4, 1, 4, 2 ** 20, 2 ** 22];
+    factorialMedians(durations, 2.5e-308, [
+      [100, -100],
+      [-100, 100],
+    ]).forEach((median, i) => nearRelative(median, 2, SAME_MAXIMUM, `prediction ${i}`));
+  });
+
+  it("keeps the remainder of products that nearly cancel", () => {
+    // Equal slopes ln 4 and intercept ln 2: covariates summing to 1 give e^(ln 2 + ln 4) = 8.
+    const EIGHT = 8;
+    const durations = [0.0625, 0.25, 1, 4, 1, 4, 16, 64];
+    factorialMedians(durations, 1, [
+      [1e15, -999999999999999],
+      [-999999999999999, 1e15],
+    ]).forEach((median, i) => nearRelative(median, EIGHT, SAME_MAXIMUM, `prediction ${i}`));
+  });
+});
+
 function blockMedians(width: number, shift: number, predicted: readonly number[][]): CellValue[] {
   const fitted = Array.from({ length: width }, (_, j) =>
     BLOCK.map(([duration, x]): StoredCellValue[] => [duration, 1, ...Array.from({ length: width }, (_value, h) => (h === j ? x : 0) + shift)]),
