@@ -16,7 +16,7 @@ const ORDER = 6;
 const NEAR_LARGEST_DECADE = 300;
 const LARGEST_DECADE = Math.log10(Number.MAX_VALUE);
 // r is 0.1 to 0.9 in size: A^r near the largest double stays normal, and r stays clear of the integers where the
-// recurrence's weight r·j + (j − k) cancels.
+// recurrence's weight (r + 1)·j − k cancels.
 const EXPONENT_LEAST = 0.1;
 const EXPONENT_SPAN = 0.8;
 // Below this a coefficient is subnormal and holds fewer digits than a relative bound allows.
@@ -76,7 +76,7 @@ describe(`powers of a series starting near the largest double (seed ${SEED})`, (
 });
 
 describe("the scaled route of a power's recurrence", () => {
-  it("keeps a coefficient that is a normal number where only k·a_0, a product or the weight r·j leaves the range", () => {
+  it("keeps a coefficient that is a normal number where only k·a_0, a product or the weight (r+1)·j leaves the range", () => {
     const cases: [readonly number[], number, number, number][] = [
       [[1e308, 0, 3e-16], 0.5, 2, 1.5e-170],
       [[1e308, 0, 1e-16], 0.5, 2, 5e-171],

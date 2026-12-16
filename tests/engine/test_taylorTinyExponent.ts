@@ -1,8 +1,8 @@
 /**
- * A power with a tiny exponent r: where (r + 1)·j − k is off the exact weight by more than the limit (1 + 1.2e-16 is
- * 1.0000000000000002, which keeps none of r's digits), the recurrence's weight is formed as r·j + (j − k), which
- * keeps r. Checked against the closed form of (A + B·x)^r, whose factors
- * (r − (k − 1))/k each keep their precision. Rerun with TAYLOR_TINY_SEED=<seed>.
+ * A power with a tiny exponent r: where the plain recurrence's weight (r + 1)·j − k is off r·j + (j − k) by more than
+ * the limit (1 + 1.2e-16 is 1.0000000000000002, which keeps none of r's digits), the scaled route answers, with every
+ * weight exact. Checked against the closed form of (A + B·x)^r, whose factors (r − (k − 1))/k each keep their
+ * precision. Rerun with TAYLOR_TINY_SEED=<seed>.
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -59,7 +59,7 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
     expected.forEach((value, k) => assertClose(Number(answers[k]), value, `k = ${k}`));
   });
 
-  it("keeps the weight (r + 1)·j − k wherever it is within the limit of the exact weight, and with it main's answers", () => {
+  it("answers by the plain recurrence, as main does, wherever its weights are within the limit of the exact ones", () => {
     // (1 + B·x^j + C·x^(2j))^r, whose x^(2j) coefficient r·(C + (r − 1)·B²/2) is exact from fractions.
     const at2j = (j: number, r: number, b: number, c: number): number | undefined =>
       powerSeries(
@@ -70,8 +70,17 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
     assert.equal(at2j(3, -0.26, 2 ** 50, 0.63 * 2 ** 100 + 100 * 2 ** 48), -7318349394477056);
     assert.ok(at2j(5, 2 ** 51 - 30, 1, -(2 ** 51 - 31) / 2) === 0);
     assert.ok(at2j(7, 0.14, 2 ** 50, 0.43 * 2 ** 100) === 0);
-    // The exact −4472074429978949199 cancels below the rounding of its terms; the sign is what r·j + (j − k) lost.
+    // The exact −4472074429978949199 cancels below the rounding of its terms; the sign is main's, which forming the weight as r·j + (j − k) lost.
     assert.ok((at2j(15, -9007199254741086, 33, 4904419994206522368) ?? 0) < 0);
+  });
+
+  it("takes the scaled route, with every weight exact, once one plain weight is off by more than the limit", () => {
+    // r·3 + (3 − 6) is 3·2^-52, which (r + 1)·3 − 6 rounds to 0 and r·3 + (3 − 6) to 4·2^-52; exact: r(r − 1)·2^99.
+    assertClose(powerSeries([1, 0, 0, 2 ** 50, 0, 0, 0], 1 + 2 ** -52)?.[6], 140737488355328.03, "one term at x^6");
+    // Weights mixed from both forms lost more than the limit here; exact from the binomial expansion of the inputs.
+    assertClose(powerSeries([1, 1, 0, 1, 0, 1, -0.5, -3.45], 0.000100001)?.[7], 0.000019226575403433913, "x^7");
+    // Plain coefficients carried into a scaled step lost their digits here; the scaled route now takes every step.
+    assertClose(powerSeries([1, 1, 0, 0.054], 0.0000300058)?.[3], 0.000011621796363819123, "x^3");
   });
 
   it(`matches the closed form of (A + B·x)^r (TAYLOR_TINY_SEED=${SEED})`, () => {
