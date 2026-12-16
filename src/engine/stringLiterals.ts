@@ -70,6 +70,18 @@ export const EVALUATOR_QUOTES: QuoteRule = endOfStringLiteral;
 /** A formula as a cell holds it: a quote written twice stands for one, and `\` is a character like any other. */
 export const EXCEL_QUOTES: QuoteRule = (text, start) => (text[start] === APOSTROPHE ? endOfApostrophes(text, start) : endOfExcelLiteral(text, start));
 
+/** A form formula text is in: where its quoted text ends, and how text written as a cell writes it is put in it. */
+export interface TextForm {
+  readonly quotes: QuoteRule;
+  readonly fromCell: (text: string) => string;
+}
+
+/** A formula as a cell holds it. */
+export const CELL_FORM: TextForm = { quotes: EXCEL_QUOTES, fromCell: (text) => text };
+
+/** The form the evaluator reads. */
+export const EVALUATOR_FORM: TextForm = { quotes: EVALUATOR_QUOTES, fromCell: internalLiterals };
+
 const ESCAPED_CHARACTERS: Readonly<Record<string, string>> = { n: "\n", r: "\r", u2028: "\u2028", u2029: "\u2029" };
 
 /** Whether `operand` is one string literal in the evaluator's form and nothing else. It must end on

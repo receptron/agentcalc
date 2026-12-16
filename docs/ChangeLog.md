@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a named LAMBDA that calls itself reads the quoted text of its definition at every level; before, from the second level on, `"a""b"` answered with its quotes doubled, `\` was dropped, and `"a\"` answered `#NAME?` ([#232](https://github.com/receptron/agentcalc/issues/232)).
 - Fix: `AGGREGATE`'s array form (functions 14 to 19) no longer calculates k again to decide whether it lifts the call and to read it, when telling k's kind already calculated its value; telling the kind may still calculate parts of k, and an error reading is read again as before ([#233](https://github.com/receptron/agentcalc/issues/233)) ([#196](https://github.com/receptron/agentcalc/issues/196)).
 - Fix: `ANOVA.RM` and `MANOVA` read each data argument once per call, where they read it to check for an error cell and again to read its lines; a volatile argument such as `RANDARRAY` now answers from the draw that was checked ([#196](https://github.com/receptron/agentcalc/issues/196)).
 - Fix: a formula that uses a defined name reads its quoted text as Excel writes it, so a `\` before a closing quote no longer runs the text on: `=F(1)&"a\"&" F(5) "` keeps `F(5)` as text instead of calling `F` inside it ([#159](https://github.com/receptron/agentcalc/issues/159)).
