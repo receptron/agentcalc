@@ -1,0 +1,75 @@
+// A defined name written into a cell's formula reads the formula's quoted text as Excel writes it: a quote written twice
+// stands for one, and `\` is a character like any other, so `"a\"` ends where Excel ends it. Rerun the generated check
+// with NAME_QUOTES_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue, DefinedNameSpec } from "../../src/engine/types.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+
+const NAMES: DefinedNameSpec[] = [
+  { name: "F", refersTo: '=LAMBDA(x,x&"!")' },
+  { name: "G", refersTo: '="C:\\"' },
+  { name: "K", refersTo: "=7" },
+  { name: "Hh", refersTo: '=LAMBDA(s,s&"\\"&"(K)")' },
+  { name: "Two", refersTo: "=LAMBDA(a,b,a&b)" },
+];
+
+/** What `formula` answers in A1 of a sheet defining `names`. */
+const answer = (formula: string, names: DefinedNameSpec[] = NAMES): CellValue => {
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: formula }]], names }]);
+  return sheet?.data[0]?.[0] ?? null;
+};
+
+const CASES: readonly [formula: string, expected: CellValue][] = [
+  ['=F(1)&"a\\"&" F(5) "', "1!a\\ F(5) "],
+  ['=F(1)&"a\\b\\"&" F(5) "', "1!a\\b\\ F(5) "],
+  ['=F(1)&"a""b\\"&" F(5) "', '1!a"b\\ F(5) '],
+  ['=F(1)&"\\"&"\\"&" F(5) "', "1!\\\\ F(5) "],
+  ['=F(1)&LET(x,"a\\",x&" F(5) ")', "1!a\\ F(5) "],
+  ['=Two("x\\","y")&" K "', "x\\y K "],
+  ['=Hh("q")&K', "q\\(K)7"],
+  ['=G&" F(5) "', "C:\\ F(5) "],
+];
+
+describe("defined names in a formula's quoted text", () => {
+  CASES.forEach(([formula, expected]) => {
+    it(`${formula} answers ${JSON.stringify(expected)}`, () => assert.equal(answer(formula), expected));
+  });
+});
+
+const PIECES = [
+  '"a\\"',
+  '"\\"',
+  '"a""b"',
+  '"\\b\\"',
+  '" F(5) "',
+  '"K"',
+  "F(1)",
+  "K",
+  "G",
+  'Hh("q")',
+  'Two("x\\","y")',
+  'LET(x,"a\\",x&K)',
+  'LAMBDA(s,s&"\\")("z")',
+  '"(,)"',
+  "1",
+  '""""',
+];
+const MAX_PIECES = 5;
+const TRIALS = 200;
+const baseSeed = Number(process.env["NAME_QUOTES_SEED"] ?? Date.now() % 1_000_000);
+
+const generatedFormula = (random: Random): string => `=${Array.from({ length: 1 + Math.floor(random() * MAX_PIECES) }, () => pick(random, PIECES)).join("&")}`;
+const slashed = (value: CellValue): CellValue => (typeof value === "string" ? value.replaceAll("\\", "/") : value);
+const SLASHED_NAMES = NAMES.map((spec) => ({ ...spec, refersTo: spec.refersTo.replaceAll("\\", "/") }));
+
+describe(`a backslash is an ordinary character in a formula using names (NAME_QUOTES_SEED=${baseSeed})`, () => {
+  it("writing every \\ as /, in the formula and the names, changes the answer only by the same swap", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const formula = generatedFormula(random);
+      assert.deepEqual(slashed(answer(formula)), answer(formula.replaceAll("\\", "/"), SLASHED_NAMES), `${formula} (NAME_QUOTES_SEED=${baseSeed})`);
+    });
+  });
+});
