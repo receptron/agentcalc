@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: `DERIV.TEXT` writes the derivative of `TANH(f)` as `SECH(f)^2` times the derivative of `f`, so the text stays a number where `COSH` overflows (`|x|` past about 355) instead of answering `#NUM!`; a higher order differentiates `SECH` by its own rule ([#220](https://github.com/receptron/agentcalc/issues/220)).
 - Fix: `FILLNA`, `INTERPOLATE`, `DROPNA` and `IMPUTE` read a calculated `#N/A` in their table, such as `NA()+1`, as a missing value, as they read a written `NA()`; before, it was their answer. A calculation failing with any other error is still the answer ([#66](https://github.com/receptron/agentcalc/issues/66)).
 - Fix: a workbook function that throws an error whose message is `interrupted` shows `#VALUE!` like any other thrown error, instead of `#NUM!` as if it had timed out; a body that throws it while loading reports that message. The engine now tells a time-out by its own interrupt, which no catch inside the function can hold, rather than by the message ([#56](https://github.com/receptron/agentcalc/issues/56)).
 - New: `INTEG.TEXT` integrates the squares of `TAN`, `SEC`, `CSC` and `COT` of a linear argument, such as `TAN(x)^2` and `SEC(2*x + 1)^2`. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).

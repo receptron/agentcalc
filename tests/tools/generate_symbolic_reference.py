@@ -38,7 +38,7 @@ CASES = [
     ("ASIN(x/2)", sp.asin(x / 2), [-1, 0.3, 1.5], 0),
     ("ACOS(x)", sp.acos(x), [-0.5, 0.1, 0.9], 0.2),
     ("SINH(x)*COSH(2*x)", sp.sinh(x) * sp.cosh(2 * x), [-1, 0.4, 1], 0),
-    ("TANH(x)", sp.tanh(x), [-1, 0.5, 2], 0),
+    ("TANH(x)", sp.tanh(x), [-1, 0.5, 2, 400, -700], 0),
     ("ASINH(x)", sp.asinh(x), [-2, 0, 3], 0),
     ("ACOSH(x)", sp.acosh(x), [1.5, 2, 5], 2),
     ("ATANH(x)", sp.atanh(x), [-0.5, 0, 0.8], 0),
@@ -63,7 +63,7 @@ CASES = [
 
 
 def finite(value):
-    number = complex(sp.N(value, 30))
+    number = complex(sp.N(value, 30, maxn=2000))
     return float(number.real) if abs(number.imag) < 1e-300 and number.real == number.real and abs(number.real) != float("inf") else None
 
 
