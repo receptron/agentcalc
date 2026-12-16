@@ -21,9 +21,15 @@ const GRIDS: ReadonlyMap<string, CellValue[][]> = new Map<string, CellValue[][]>
   ["F1:F8", GROUPS.map((group) => [group])],
 ]);
 
-/** The same references after a redraw: every number changed, as a volatile argument's would be. */
+/** How far a redraw moves the first observation: far enough to change every statistic, not by rounding. */
+const REDRAW_SHIFT = 5;
+
+/** The same references after a redraw: the first number of each moved, as a volatile argument's might be. */
 const REDRAWN: ReadonlyMap<string, CellValue[][]> = new Map(
-  [...GRIDS].map(([range, grid]) => [range, grid.map((row) => row.map((cell) => (typeof cell === "number" ? 10 - cell : cell)))]),
+  [...GRIDS].map(([range, grid]) => [
+    range,
+    grid.map((row, at) => row.map((cell, column) => (at === 0 && column === 0 && typeof cell === "number" ? cell + REDRAW_SHIFT : cell))),
+  ]),
 );
 
 /** One call of `name` over `args`, each reference giving `first`'s cells on its first read and `later`'s after. */
