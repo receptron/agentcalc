@@ -45,6 +45,7 @@ import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
 import { isTangentName, squareAntiderivative, tangentAntiderivative, type TangentName } from "./symbolic-integral-tangent";
+import { factorsOf, signedFactorsOf } from "./symbolic-product-factors";
 import { integratedTrigTerms, linearizedTrigProduct, type TrigFactor, type TrigTerm } from "./trig-product-math";
 import { isCircularArgument } from "./trigonometry-math";
 
@@ -436,9 +437,6 @@ function powerRule(context: Context, base: Expr, exponent: Expr): Expr | null {
   return context.mentions(exponent) ? exponentialOfLinear(context, base, exponent) : null;
 }
 
-/** The factors of nested products, left to right. */
-const factorsOf = (node: Expr): Expr[] => (node.kind === "arithmetic" && node.operator === "*" ? [...factorsOf(node.left), ...factorsOf(node.right)] : [node]);
-
 const productOf = (algebra: ExactWriter, factors: Expr[]): Expr | null =>
   factors.reduce<Expr | null>((product, factor) => (product === null ? factor : algebra.multiply(product, factor)), null);
 
@@ -617,13 +615,27 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
  * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c, so the text multiplies in the body's own
  * order and no step overflows or underflows where the body does not; with x on both sides, the factors free of x go
  * in front in the body's order and the rest are integrated together, else (a coefficient past 10^15 on the way) all
- * the factors are integrated together.
+ * the factors are integrated together. A side free of x whose in-place form fails goes the same way, and last a
+ * unary minus among the factors is taken out as one sign.
  */
 function productRule(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
-  if (!mentions(node.right)) return outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
-  if (!mentions(node.left)) return outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
-  const factors = factorsOf(node);
+  const timesRight = mentions(node.right) ? null : outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
+  const timesLeft = timesRight !== null || mentions(node.left) ? null : outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
+  return timesRight ?? timesLeft ?? factorProduct(context, integrate, factorsOf(node)) ?? signedProduct(context, integrate, node);
+}
+
+/** ∫ of the product with its unary minuses taken out, negated when they are odd in number; null when there are none. */
+function signedProduct(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
+  const { factors, signed, negated } = signedFactorsOf(node);
+  if (!signed) return null;
+  const integral = factorProduct(context, integrate, factors);
+  return negated ? outside(integral, context.algebra.negate) : integral;
+}
+
+/** The factors free of x in front and the rest integrated together, else all of them integrated together. */
+function factorProduct(context: Context, integrate: Integrate, factors: Expr[]): Expr | null {
+  const { algebra, mentions } = context;
   if (factors.length > MAX_PRODUCT_FACTORS) return null;
   const constant = productOf(
     algebra,
