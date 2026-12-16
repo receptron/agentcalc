@@ -117,12 +117,16 @@ describe("residuals a few thousand units in the last place from the line", () =>
     near(numberAt(table, 3, 1), Math.log(sigma), SAME_MAXIMUM, "log(sigma)");
   });
 
-  it("fits residuals a few units in the last place of the largest term, not of the terms' sum, as its closed form", () => {
+  it("fits residuals a few units in the last place of the largest term, not of the terms' sum nor of ε times it, as its closed form", () => {
     // Stored cells keep every digit; a formula literal keeps fifteen, as Excel does.
-    const pair = 1.000000000000012;
-    const cells = [1, pair, 3, 3].map((t, i): StoredCellValue[] => [t, 1, i < 2 ? -1 : 1]);
-    const table = spilledBeside(`=SURVREG(A1:A4, B1:B4, C1:C4, "lognormal")`, cells);
-    near(numberAt(table, 3, 1), Math.log(Math.log1p(pair - 1) / Math.sqrt(8)), SAME_MAXIMUM, "log(sigma)");
+    [
+      [1.000000000000012, 3],
+      [1.00000000000001, 7],
+    ].forEach(([pair = 0, far = 0]) => {
+      const cells = [1, pair, far, far].map((t, i): StoredCellValue[] => [t, 1, i < 2 ? -1 : 1]);
+      const table = spilledBeside(`=SURVREG(A1:A4, B1:B4, C1:C4, "lognormal")`, cells);
+      near(numberAt(table, 3, 1), Math.log(Math.log1p(pair - 1) / Math.sqrt(8)), SAME_MAXIMUM, `log(sigma) ${pair}`);
+    });
   });
 });
 

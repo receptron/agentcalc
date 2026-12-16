@@ -15,6 +15,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { scaleExponent } from "./equilibration";
 import { inverse, type Matrix } from "./matrix-math";
 
 /** A column's centre and spread; a constant column keeps spread 1, so that it centres to 0s. */
@@ -83,14 +84,18 @@ export function standardOf(values: readonly number[]): Standard {
 // Residuals within this many units in the last place of the largest term they are formed from are rounding: a line
 // refined to rounding leaves a few, and a departure this close to the largest term cannot be told from rounding.
 const RESIDUAL_ROUNDING = 16;
+const MANTISSA_BITS = 52;
+
+/** The gap between a positive normal double and the next one up; 0 for 0. */
+export const unitInLastPlace = (magnitude: number): number => (magnitude > 0 ? 2 ** (scaleExponent([magnitude]) - MANTISSA_BITS) : 0);
 
 /** The standard of the residual log times over the first rows where one departs beyond its rounding (one departure
  *  is enough: averaged over many rows it would read as rounding): the events', then the events' with the subjects
  *  censored at or above the lowest event (early censoring, which barely moves the fit, would otherwise set the scale);
  *  #NUM! where those residuals are all rounding, as the likelihood then grows without bound as σ → 0 (a subject
- *  censored below the events' line only gains as σ → 0). A row departs when its distance from the centre of the line's
- *  own rows exceeds RESIDUAL_ROUNDING units in the last place of the largest term that enters it: its own terms (log
- *  time, level, each covariate's share) or those of the rows the line was fitted on. */
+ *  censored below the events' line only gains as σ → 0). A row departs when its distance from the centre of the
+ *  tested rows the line was fitted on exceeds RESIDUAL_ROUNDING units in the last place of the largest term that
+ *  enters it: its own terms (log time, level, each covariate's share) or those of any row the line was fitted on. */
 export function residualStandardOf(
   residuals: readonly number[],
   events: readonly boolean[],
@@ -98,11 +103,10 @@ export function residualStandardOf(
 ): Standard | SpreadsheetError {
   const lowestEvent = residuals.reduce((low, value, i) => (events[i] ? Math.min(low, value) : low), Number.POSITIVE_INFINITY);
   const informative = residuals.map((value, i) => (events[i] ?? false) || value >= lowestEvent);
+  const shared = largestOf(magnitudes.filter((_, i) => basis[i]));
+  const floorAt = (i: number): number => RESIDUAL_ROUNDING * unitInLastPlace(Math.max(shared, Math.abs(magnitudes[i] ?? 0)));
   const beyondRounding = (kept: readonly boolean[]): boolean => {
-    const shares = (i: number): boolean => (kept[i] ?? false) && (basis[i] ?? false);
-    const { centre } = momentsOf(residuals.filter((_, i) => shares(i)));
-    const shared = largestOf(magnitudes.filter((_, i) => shares(i)));
-    const floorAt = (i: number): number => RESIDUAL_ROUNDING * Number.EPSILON * Math.max(shared, Math.abs(magnitudes[i] ?? 0));
+    const { centre } = momentsOf(residuals.filter((_, i) => kept[i] && basis[i]));
     return residuals.some((value, i) => kept[i] && Math.abs(value - centre) > floorAt(i));
   };
   const varying = [events, informative].find(beyondRounding);

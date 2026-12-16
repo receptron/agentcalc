@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { heldLevel, nearestHolding } from "../../src/engine/functions/survreg-start.ts";
-import { residualStandardOf } from "../../src/engine/functions/survreg-scaling.ts";
+import { residualStandardOf, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
 const SOLVE_TOLERANCE = 1e-9;
@@ -90,6 +90,19 @@ describe("nearestHolding", () => {
   });
 });
 
+describe("unitInLastPlace", () => {
+  it("is the gap to the next double up, across a binade", () => {
+    assert.equal(unitInLastPlace(1), Number.EPSILON);
+    assert.equal(unitInLastPlace(Math.log(7)), Number.EPSILON);
+    assert.equal(unitInLastPlace(2 - Number.EPSILON), Number.EPSILON);
+    assert.equal(unitInLastPlace(2), 2 * Number.EPSILON);
+    assert.equal(unitInLastPlace(0.75), Number.EPSILON / 2);
+    assert.equal(unitInLastPlace(Number.MAX_SAFE_INTEGER), 1);
+  });
+
+  it("is 0 for 0", () => assert.equal(unitInLastPlace(0), 0));
+});
+
 describe("residualStandardOf", () => {
   const all = (n: number): boolean[] => Array.from({ length: n }, () => true);
   const ones = (n: number): number[] => Array.from({ length: n }, () => 1);
@@ -119,6 +132,12 @@ describe("residualStandardOf", () => {
   it("lets the line's own large terms set every row's floor", () => {
     const events = [true, true, true, false];
     const standard = residualStandardOf([0, 0, 0, 1e-6], events, { magnitudes: [1e12, 1, 1, 1], basis: events });
+    assert.ok(isSpreadsheetErrorValue(standard));
+  });
+
+  it("takes the line's own rows' terms and centre whichever rows are tested, censored rows of an all-subject line included", () => {
+    const events = [true, true, false, false];
+    const standard = residualStandardOf([1e-14, -1e-14, 0, 0], events, { magnitudes: [1, 1, 100, 100], basis: [true, true, true, true] });
     assert.ok(isSpreadsheetErrorValue(standard));
   });
 
