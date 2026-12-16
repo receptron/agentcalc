@@ -9,35 +9,38 @@ answered a slope of `2.220446049250313e-16` where the true one is `1.2e-16`, and
 ## Fix
 
 The plain recurrence keeps main's weight `(r + 1)·j − k`, so every answer it gives is main's bit for bit. What changes
-is when it answers. Like a product that loses bits below the normal numbers, weights that move a plain step by more than
-`SCALED_ERROR_LIMIT` of its sum mean the step has not kept its precision (`weightsKeepPrecision`). The move is
-Σ |Δw_j|·|a_j·p_{k−j}|, Δw_j being the distance of the plain weight from `r·j + (j − k)`. The series then takes the
-scaled route, which forms each weight from `r·j` and `j − k` with one rounding (`powerWeight`), takes every step from
-the first (no plain coefficient carries the plain weights' error into a scaled one), and answers where it can vouch for
-every coefficient; where it cannot, main's plain answer stands.
+is when it answers. Like a product that loses bits below the normal numbers, a step whose weights are off
+`r·j + (j − k)` by more than `SCALED_ERROR_LIMIT` of the step's own size has not kept its precision
+(`weightsKeepPrecision`): Σ |Δw_j|·|a_j·p_{k−j}| against Σ |w_j·a_j·p_{k−j}|. The plain step's rounding is in proportion
+to that size, so a weight off by less loses nothing the plain answer kept; one off by more has lost the digits of r it
+carries. The series then takes the scaled route, which forms each weight from `r·j` and `j − k` with one rounding
+(`powerWeight`), takes every step from the first (no plain coefficient carries the plain weights' error into a scaled
+one), and answers where it can vouch for every coefficient; where it cannot, main's plain answer stands.
+
+The scale is the terms' sizes, not the step's sum: a sum that cancels is main's to answer, and no reason to leave the
+plain route. So an ordinary exponent, whose weights round at the level of the step's own rounding, answers as on main.
 
 How the gate measures:
 
-- Δw_j is bounded from the exact errors of the plain weight's three roundings (`twoSum`, `twoProduct`), so it is 0
-  exactly where the plain weight is exact, as for `r = 0.5` or `r = −1`. Outside the range where Dekker's product is
+- Δw_j is bounded from the exact errors of the plain weight's three roundings (`twoSum`, `twoProduct`); it is 0 only
+  where the plain weight is exact, and then the step needs no comparison. Outside the range where Dekker's product is
   exact it is measured in scaled arithmetic.
-- A step is first settled in double arithmetic, where the allowance `SCALED_ERROR_LIMIT·|sum|` is a normal number and
-  each product that underflowed is counted at its largest error. Otherwise it is compared in scaled arithmetic, so a
-  movement below the smallest double (`(1E-100 + 1E-300·x)^1E-30`) still counts.
-- A term with a 0 factor moves nothing, nor does an exact weight; a sum of 0 that a weight moves does not keep its
-  precision.
+- The comparison is worked in doubles where no product in it leaves the normal numbers, else in scaled arithmetic, so a
+  distance below the smallest double (`(1E-100 + 1E-300·x)^1E-30`) still counts. Either is a comparison to within a few
+  roundings, which the limit's size makes immaterial.
+- A term with a 0 factor takes no part.
 - Only steps before the first that loses precision another way (overflow, bits below the normal numbers) are judged:
   that step and the ones after it take the scaled route on main too, and their sums need not be numbers.
 
-Codex rounds 1 to 4 showed why the plain recurrence is not given another way to form its weight, nor judged weight by
+Codex rounds 1 to 5 showed why the plain recurrence is not given another way to form its weight, nor judged weight by
 weight. The plain route answers bit for bit without vouching for cancellation, so a different rounding of one weight
 moves a cancelling answer by the rounding of its terms (`(1 + 2^50·x³ + 0.63·2^100·x⁶)^-0.26`). Choosing the form per
 weight mixed roundings across diagonals (`(1 + x + x³ + x⁵ − 0.5·x⁶ − 3.45·x⁷)^0.000100001`). `r·j + (j − k)` itself rounds
 twice (`r = 1 + 2^-52`, `j = 3`, `k = 6` gives `4·2^-52` for `3·2^-52`). A weight judged by its own relative error sent
 ordinary exponents such as 1/3 to the scaled route for weights that moved nothing. A scaled step after plain ones
-carried their error (`(1 + x + 0.054·x³)^0.0000300058`). And the gate itself, worked in doubles, underflowed to accept
-a lost slope, judged a step after an overflow against a sum that was not a number, and measured exact weights in a
-cancelling sum at length.
+carried their error (`(1 + x + 0.054·x³)^0.0000300058`). The gate, worked in doubles, underflowed to accept a lost slope,
+and judged a step after an overflow against a sum that was not a number. And measured against the step's sum, it sent
+ordinary exponents to the scaled route wherever a sum cancelled, for answers no better and many times slower.
 
 ## Scope
 
@@ -63,9 +66,11 @@ meet (`(1 + x + 0.501·x²)^1E-17`, eleven 1s to the power 1E-17). That all-or-n
     below the smallest subnormal, where neither answer holds a digit of it;
   - generated cancelling series `(1 + B·x^j + C·x^(2j))^r` with C at or near the cancelling value, against exact
     fractions: every answer is main's.
-- Each part of the gate is break-checked: without it, with the scaled route keeping plain steps after it, with
-  every step judged, and with the scaled comparison accepting every step, the new test goes red.
-- Time: a step whose weights are exact, or whose movement the double comparison settles, costs a few doubles per term,
-  so ordinary exponents stay near main's. A tiny exponent takes the scaled route, which costs what it costs on main
-  wherever main takes it, and answers where main answered 0. A step whose sum nearly cancels under inexact weights is
-  compared in scaled arithmetic.
+- Each part of the gate is break-checked: without it, with the scaled route keeping plain steps after it, with every
+  step judged, and with the double or the scaled comparison accepting every step, the new test goes red. Settling in
+  doubles first and skipping exact weights are speed only: without either the suite stays green.
+- Time: a step's comparison costs a few doubles per term, its terms brought to one binade first so that small
+  coefficients settle there too; ordinary exponents stay within a few times main's. A tiny exponent takes the scaled
+  route, which costs what it costs on main wherever main takes it, and answers where main answered 0. Where an ordinary
+  exponent's weight is lost (a sparse series whose weight r·j + (j − k) is near 0, such as `(1 + x^12)^3` to the 1/3) the
+  scaled route is tried, and where it cannot vouch main's answer stands, at the cost of the attempt.

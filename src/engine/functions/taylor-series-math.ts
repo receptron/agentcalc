@@ -84,7 +84,7 @@ interface Weight {
 
 /** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. Where every step
  *  of that keeps its precision it is the answer, bit for bit; where one overflows, loses bits to a product
- *  rounded below the normal numbers, or has weights whose distance from r·j + (j − k) moves it by more than the limit
+ *  rounded below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes
  *  (r + 1 keeps none of a tiny r's digits), the scaled route answers where it can vouch for every coefficient, and the
  *  plain recurrence's answer stands where it cannot. After a weight that moved a step, the scaled route takes every
  *  step, so no coefficient carries the plain weights' error into it. */
@@ -141,8 +141,8 @@ const EXACT_PRODUCT_RANGE = 2 ** 500;
 const insideExactProduct = (value: number): boolean => value === 0 || (Math.abs(value) < EXACT_PRODUCT_RANGE && Math.abs(value) > 1 / EXACT_PRODUCT_RANGE);
 
 /** A bound on the distance of the plain weight (r + 1)·j − k from r·j + (j − k): the exact errors of its three roundings
- *  (Knuth's and Dekker's), summed with room for that sum's own rounding. 0 only where the plain weight is exact; null
- *  outside the range where Dekker's product is exact. */
+ *  (Knuth's and Dekker's), summed with room for that sum's own rounding, so 0 only where the plain weight is exact.
+ *  Null outside the range where Dekker's product is exact. */
 function roundingDistance(r: number, j: number, k: number): number | null {
   const [shifted, shiftError] = twoSum(r, 1);
   if (!insideExactProduct(shifted)) return null;
@@ -153,8 +153,7 @@ function roundingDistance(r: number, j: number, k: number): number | null {
   return Math.abs(errors.reduce((total, error) => total + error, 0)) + ROUNDING * size;
 }
 
-/** The same bound as a scaled number, measured in scaled arithmetic outside Dekker's range: the exact difference rounded
- *  once, with room for that. */
+/** The same bound as a scaled number; outside Dekker's range, the exact difference measured in scaled arithmetic. */
 function weightDistance(r: number, j: number, k: number): ScaledNumber {
   const distance = roundingDistance(r, j, k);
   if (distance !== null) return scaledOf(distance);
@@ -162,47 +161,61 @@ function weightDistance(r: number, j: number, k: number): ScaledNumber {
   return { mantissa: Math.abs(off.mantissa) * (1 + ROUNDING), exponent: off.exponent };
 }
 
-/** The sum of scaled numbers of one sign, rounded at most a few times: each is brought to the largest's power. */
+/** The sum of scaled numbers of one sign, each brought to the largest's power. */
 function sameSignSum(terms: readonly ScaledNumber[]): ScaledNumber {
+  if (terms.length === 0) return ZERO;
   const power = terms.reduce((largest, term) => Math.max(largest, term.exponent), -Infinity);
   return { mantissa: terms.reduce((total, term) => total + timesPowerOfTwo(term.mantissa, term.exponent - power), 0), exponent: power };
 }
 
-/** The terms a_j·p_{k−j} of the plain step for p_k that a weight's distance can move: neither factor 0. */
-const movableOrders = (a: Series, p: readonly number[], k: number): number[] =>
-  indices(k)
-    .map((i) => i + 1)
-    .filter((j) => at(a, j) !== 0 && at(p, k - j) !== 0);
-
-// Each product or sum below the normal numbers is off by at most this, absolutely; four per term bound a term's.
-const SUBNORMAL_ROUNDINGS = 4 * Number.MIN_VALUE;
-
-/** Whether the step keeps its precision by double arithmetic alone: where the allowed movement is a normal number, every
- *  product that underflowed is off by a known absolute amount, so their sum bounds the movement. Null where it cannot
- *  say: a weight outside Dekker's range, a movement past the allowance, or an allowance below the normal numbers. */
-function plainlyKept(a: Series, p: readonly number[], k: number, r: number): boolean | null {
-  const allowed = SCALED_ERROR_LIMIT * Math.abs(plainSum(a, p, k, r));
-  const orders = movableOrders(a, p, k);
-  const distances = orders.map((j) => roundingDistance(r, j, k));
-  if (distances.every((distance) => distance === 0)) return true;
-  if (!isNormal(allowed) || distances.includes(null)) return null;
-  const moved = orders.reduce((total, j, index) => total + (distances[index] ?? 0) * Math.abs(at(a, j) * at(p, k - j)) + SUBNORMAL_ROUNDINGS, 0);
-  return Number.isFinite(moved) && moved <= allowed ? true : null;
+/** A step's weights as they bear on it: for each term a_j·p_{k−j} with no factor 0, its size, the plain weight's size
+ *  and its distance. */
+interface StepWeight {
+  readonly j: number;
+  readonly term: number;
+  readonly weight: number;
+  readonly distance: number | null;
 }
 
-/** Whether the plain step for p_k's weights, each off r·j + (j − k), move its sum by at most the limit of it: in double
- *  arithmetic where that settles it, else in scaled arithmetic, where nothing underflows. A term with a 0 factor, or an
- *  exact weight, moves nothing; a sum of 0 that any weight moves does not keep its precision. */
+const stepWeights = (a: Series, p: readonly number[], k: number, r: number): StepWeight[] =>
+  indices(k)
+    .map((i) => i + 1)
+    .filter((j) => at(a, j) !== 0 && at(p, k - j) !== 0)
+    .map((j) => ({ j, term: Math.abs(at(a, j) * at(p, k - j)), weight: Math.abs(shiftedWeight(r, j, k)), distance: roundingDistance(r, j, k) }));
+
+/** The comparison in doubles, with every term brought by one power of two to the largest's binade (both sides scale
+ *  alike), or null where a term or a product in it is not normal or a distance is unknown. */
+function plainComparison(weights: readonly StepWeight[]): boolean | null {
+  if (!weights.every(({ term }) => isNormal(term))) return null;
+  const shift = -Math.floor(Math.log2(weights.reduce((largest, { term }) => Math.max(largest, term), 0)));
+  const terms = weights.map(({ term }) => timesPowerOfTwo(term, shift));
+  const moves = weights.map(({ distance }, index) => (distance ?? Number.NaN) * (terms[index] ?? 0));
+  const scale = weights.reduce((total, { weight }, index) => total + weight * (terms[index] ?? 0), 0);
+  const kept = weights.every(({ distance }, index) => isNormal(terms[index] ?? 0) && (distance === 0 || isNormal(moves[index] ?? 0)));
+  if (!kept || !isNormal(scale)) return null;
+  return moves.reduce((total, move) => total + move, 0) <= SCALED_ERROR_LIMIT * scale;
+}
+
+/** The same comparison in scaled arithmetic, where nothing underflows or overflows. */
+function scaledComparison(a: Series, p: readonly number[], k: number, r: number, weights: readonly StepWeight[]): boolean {
+  const sized = (factor: ScaledNumber, j: number): ScaledNumber => {
+    const [mantissa, exponent] = timesAll([factor, scaledOf(Math.abs(at(a, j))), scaledOf(Math.abs(at(p, k - j)))]);
+    return { mantissa, exponent };
+  };
+  const moved = sameSignSum(weights.map(({ j }) => sized(weightDistance(r, j, k), j)).filter((move) => move.mantissa !== 0));
+  const scale = sameSignSum(weights.filter(({ weight }) => weight !== 0).map(({ j, weight }) => sized(scaledOf(weight), j)));
+  return withinLimit({ value: scale, uncertainty: moved });
+}
+
+/** Whether the plain step for p_k's weights, each off r·j + (j − k), stay within the limit of the step's own size, the
+ *  sum of its terms' sizes Σ |w_j·a_j·p_{k−j}|: the plain step's rounding is in proportion to that size, so a weight
+ *  that moves the step by less loses nothing the plain answer kept. One off by more has lost the digits of r it carries
+ *  (r + 1 keeps none of a tiny r's). Worked in doubles where no product leaves the normal numbers, else in scaled
+ *  arithmetic; either is a comparison to within a few roundings, which the limit's size makes immaterial. */
 function weightsKeepPrecision(a: Series, p: readonly number[], k: number, r: number): boolean {
-  if (plainlyKept(a, p, k, r) === true) return true;
-  const moves = movableOrders(a, p, k).flatMap((j) => {
-    const distance = weightDistance(r, j, k);
-    if (distance.mantissa === 0) return [];
-    const [mantissa, exponent] = timesAll([distance, scaledOf(Math.abs(at(a, j))), scaledOf(Math.abs(at(p, k - j)))]);
-    return [{ mantissa, exponent }];
-  });
-  if (moves.length === 0) return true;
-  return withinLimit({ value: scaledOf(plainSum(a, p, k, r)), uncertainty: sameSignSum(moves) });
+  const weights = stepWeights(a, p, k, r);
+  if (weights.every(({ distance }) => distance === 0)) return true;
+  return plainComparison(weights) ?? scaledComparison(a, p, k, r, weights);
 }
 
 const plainSum = (a: Series, p: readonly number[], k: number, r: number): number => sum(1, k, (j) => shiftedWeight(r, j, k) * at(a, j) * at(p, k - j));

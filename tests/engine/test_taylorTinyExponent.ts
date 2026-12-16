@@ -1,6 +1,7 @@
 /**
- * A power with a tiny exponent r: where the plain recurrence's weights (r + 1)·j − k, off r·j + (j − k), move a step by
- * more than the limit (1 + 1.2e-16 is 1.0000000000000002, which keeps none of r's digits), the scaled route answers,
+ * A power with a tiny exponent r: where the plain recurrence's weights (r + 1)·j − k are off r·j + (j − k) by more than
+ * the limit of a step's terms' sizes (1 + 1.2e-16 is 1.0000000000000002, which keeps none of r's digits), the scaled
+ * route answers,
  * each weight rounded once. Checked against the closed form of (A + B·x)^r, whose factors (r − (k − 1))/k each keep their
  * precision. Rerun with TAYLOR_TINY_SEED=<seed>.
  */
@@ -58,7 +59,9 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
     const answers = spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E308+1E308*x+1E308*x^2)^1E-17),0,2)", [[0]]);
     expected.forEach((value, k) => assertClose(Number(answers[k]), value, `k = ${k}`));
   });
+});
 
+describe("the plain recurrence answers until a step's weights lose their precision", () => {
   it("answers by the plain recurrence, as main does, wherever its weights are within the limit of the exact ones", () => {
     // (1 + B·x^j + C·x^(2j))^r, whose x^(2j) coefficient r·(C + (r − 1)·B²/2) is exact from fractions.
     const at2j = (j: number, r: number, b: number, c: number): number | undefined =>
@@ -74,25 +77,37 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
     assert.ok((at2j(15, -9007199254741086, 33, 4904419994206522368) ?? 0) < 0);
   });
 
-  it("takes the scaled route, each weight rounded once, once the plain weights move a step by more than the limit", () => {
+  it("takes the scaled route, each weight rounded once, once the plain weights are off by more than the limit", () => {
     // r·3 + (3 − 6) is 3·2^-52, which (r + 1)·3 − 6 rounds to 0 and r·3 + (3 − 6) to 4·2^-52; exact: r(r − 1)·2^99.
     assertClose(powerSeries([1, 0, 0, 2 ** 50, 0, 0, 0], 1 + 2 ** -52)?.[6], 140737488355328.03, "one term at x^6");
     // Weights mixed from both forms lost more than the limit here; exact from the binomial expansion of the inputs.
     assertClose(powerSeries([1, 1, 0, 1, 0, 1, -0.5, -3.45], 0.000100001)?.[7], 0.000019226575403433913, "x^7");
-    // Plain coefficients carried into a scaled step lost digits here; the plain weights move no step past the limit.
+    // Plain coefficients carried into a scaled step lost digits here; its weights stay within the step's own rounding.
     assertClose(powerSeries([1, 1, 0, 0.054], 0.0000300058)?.[3], 0.000011621796363819123, "x^3");
+    // (r + 1)·1 − 2 rounds to 0 for r·1 − 1 = 2^-52: the x² coefficient, 0 on main, is r(r − 1)/2·1.3², from fractions.
+    assertClose(powerSeries([1, 1.3, 0, 0.3661666666666667], 1 + 2 ** -52)?.[2], 1.876276911616515e-16, "x^2");
   });
 
-  it("measures a weight's movement where its products underflow, and judges no step after one that overflowed", () => {
-    // Weight 0 for r·1 + 0 = r, times a_1·p_0 = 1E-300: the movement lies below the smallest double; exact from mpmath.
+  it("answers as main does where weights rounded as an ordinary exponent's stay within the step's own rounding", () => {
+    // A step that cancels is no reason to leave the plain route: these are main's answers, bit for bit.
+    assert.equal(powerSeries([1, 3.4, 5.7280956000000005], 0.005)?.[2], -0.00011502199999999588);
+    assert.equal(powerSeries([1, 1.5516025371560476, 1.9273347475755516], 0.0001839667864698764)?.[2], 0.00013315901934267665);
+    const late = Array.from({ length: 51 }, (_, k) => (k === 0 || k === 25 ? 1 : k === 50 ? 0.35 : 0));
+    assert.equal(powerSeries(late, 0.3)?.[50], 0);
+  });
+
+  it("measures a weight's distance where its products underflow, and judges no step after one that overflowed", () => {
+    // Weight 0 for r·1 + 0 = r, times a_1·p_0 = 1E-300: the distance it makes lies below the smallest double; mpmath.
     assertClose(powerSeries([1e-100, 1e-300], 1e-30)?.[1], 1e-230, "1E-30 power");
     assertClose(powerSeries([1e-100, 1e-310], 1e-17)?.[1], 9.999999999999947e-228, "a subnormal term");
     // p_4 overflows, so step 6's sum is not a number; the plain prefix stands, x³ correctly rounded as on main.
     assert.equal(powerSeries([1, 0.2, 1.1, 0.1, 2.5e307, 0, 0], 2)?.[3], 0.6400000000000001);
-    // k·a_0 overflows from step 1, which the scaled route takes on main too; the steps before it, whose weights are not
-    // judged by the sums after it, keep main's plain answers (within a few rounding units of the exact ones).
+    // The plain sum overflows at step 3, which takes the scaled route on main too; the steps before it, whose weights are
+    // not judged by the sums after it, keep main's plain answers (within a few rounding units of the exact ones).
     const nearLargest = powerSeries([5.272054970264435e300, 4.164882980287075e142, 5.632128238677979e189, 1.3358519077301025e301], 0.1);
     assert.deepEqual(nearLargest?.slice(1, 3), [9.328694412048352e-130, 1.2615097105194898e-82]);
+    const overflowing = [6.574364900588989e305, 5.992916643619536e-107, -2.0269804000854493e-170, -2.361191391944885e156, 1.2659386396408081e306];
+    assert.equal(powerSeries(overflowing, 2 / 3)?.[1], 4.594755182135657e-209);
   });
 
   it(`matches the closed form of (A + B·x)^r (TAYLOR_TINY_SEED=${SEED})`, () => {
