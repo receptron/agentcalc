@@ -1,4 +1,4 @@
-# Fix: a call after a call holding thousands of LAMBDAs exhausts the stack (#160)
+# Fix: inlining past thousands of LAMBDAs exhausts the stack (#160)
 
 ## Problem
 
@@ -11,7 +11,8 @@ thousands of LAMBDAs, inlined after another call, overflowed the stack: `=LAMBDA
 - `inlinedFrom` loops over `inlinedStep`, which inlines the first LAMBDA from a position if it is called and says
   where to look next. The step is the old function's body with each recursive call turned into a returned state, so
   the text is rewritten in the same order as before. This is the shape `unbracketCalledLambdas` already has.
-- No other function in `nameBinding.ts` or `boundNames.ts` calls itself.
+- Scanning sibling LAMBDAs now takes constant stack space. Substituting a LAMBDA's body still recurses with how
+  deeply calls and LAMBDAs are nested (thousands of nested levels overflow, as on main); that is a separate limit.
 
 ## Out of scope
 
@@ -20,8 +21,8 @@ thousands of LAMBDAs, inlined after another call, overflowed the stack: `=LAMBDA
 
 ## Tests
 
-- `tests/engine/test_inlineManyLambdas.ts`: more LAMBDAs than a default Node stack has frames before a call are
-  inlined; at the formula level the call's `#VALUE!` is caught by IFERROR, and calls taking the LAMBDAs as an
+- `tests/engine/test_inlineManyLambdas.ts`: the inliner passes more uncalled LAMBDAs than a default Node stack has
+  frames and still inlines a call written after them; at the formula level the call's `#VALUE!` is caught by IFERROR, and calls taking the LAMBDAs as an
   argument answer.
 - Differential run (old `inlinedFrom` beside the new one over generated formulas with nested, bracketed, quoted and
   wrong-count LAMBDA calls): identical text for every input.

@@ -1,5 +1,5 @@
-// The inliner walks a formula in a loop, so a call written after a call whose arguments hold more LAMBDAs than the
-// stack has frames is still inlined.
+// The inliner walks a formula in a loop, so it passes more uncalled LAMBDAs than the stack has frames and still
+// inlines a call written after them.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -14,9 +14,9 @@ const FORMULA_COUNT = 50;
 const lambdas = (count: number): string => Array.from({ length: count }, () => "LAMBDA(1)").join("+");
 
 describe("many LAMBDAs before a call", () => {
-  it("are walked without a stack frame each", () => {
+  it("are walked without a stack frame each, to a call written after them", () => {
     const many = lambdas(BEYOND_STACK_COUNT);
-    assert.equal(inlineLambdaCalls(`LAMBDA(x,x)(1,2)(${many})`), `#VALUE!(${many})`);
+    assert.equal(inlineLambdaCalls(`LAMBDA(x,x)(1,2)(${many}+LAMBDA(2)())`), `#VALUE!(${many}+(2))`);
   });
 
   it("leave the call's own error, which IFERROR catches", () => {
