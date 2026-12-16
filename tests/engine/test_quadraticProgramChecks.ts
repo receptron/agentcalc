@@ -484,3 +484,39 @@ describe("the KKT check moves x only to a point its box admits", () => {
     assert.throws(() => checkStationary(fixedLast, [0.4 / 3, 0, 3.9, 0], "x₃ = 3.9, off its upper bound where the gradient pushes it"));
   });
 });
+
+describe("the KKT check moves x only within QUADPROG's stated span of coefficients", () => {
+  const steep = 2 ** 48;
+  const box = { lower: 0, upper: 2 };
+  const none = { coefficients: [], rhs: [] };
+
+  it("reject a descent a move would explain by keeping a bound's multiplier off that bound", () => {
+    const keptMultiplier: QuadraticProgramSpec = {
+      q: [
+        [steep * steep, -steep],
+        [-steep, 2],
+      ],
+      c: [0, 0],
+      inequalities: none,
+      equalities: none,
+      bounds: [box, box],
+    };
+    checkStationary(keptMultiplier, [0, 0], "x = [0, 0], objective 0");
+    assert.throws(() => checkStationary(keptMultiplier, [0, 1], "x = [0, 1], objective 1"));
+  });
+
+  it("reject a descent a move would explain by crossing a held row", () => {
+    const rowCrossing: QuadraticProgramSpec = {
+      q: [
+        [steep * steep, steep],
+        [steep, 1],
+      ],
+      c: [0, 0],
+      inequalities: { coefficients: [[-1, 0]], rhs: [0] },
+      equalities: none,
+      bounds: [{ lower: -2, upper: 2 }, box],
+    };
+    checkStationary(rowCrossing, [0, 0], "x = [0, 0], objective 0");
+    assert.throws(() => checkStationary(rowCrossing, [0, 1], "x = [0, 1], objective 0.5, the row −x₁ ≤ 0 held"));
+  });
+});

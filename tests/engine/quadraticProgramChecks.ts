@@ -12,6 +12,8 @@ import { dot, times, transposed } from "./quadraticProgramGenerator.ts";
 export const SLACK = 1e-9;
 // The documented slack resolution: a row slack by less than this share × its coefficient ratio of its terms may be read as active.
 const RESOLUTION_SHARE = 1e-10;
+// The documented span: coefficients within one row differing by more may be answered as a nearby program would be.
+const STATED_SPAN = 1e8;
 // An answer reached through several moves is exact to a few ε of each entry; an entry expected 0 must be 0.
 export const CLOSE_SHARE = 64 * Number.EPSILON;
 
@@ -160,6 +162,11 @@ function isCombination(columns: readonly FitColumn[], rawWeights: readonly numbe
   });
 }
 
+/** Whether every row of Q and of the constraints is within the documented span. Past it x's rounding is not
+ *  CLOSE_SHARE of its coupled size (a solve divides by the large entries), so no move is allowed there. */
+const isWithinStatedSpan = (problem: QuadraticProgramSpec): boolean =>
+  [...problem.q, ...problem.inequalities.coefficients, ...problem.equalities.coefficients].every((row) => coefficientRatio(row) <= STATED_SPAN);
+
 type Fit = (columns: readonly FitColumn[], gradient: number[]) => number[] | null;
 
 /** The fit of g by the columns within their bounds; no columns fit nothing. */
@@ -229,7 +236,10 @@ export function checkStationary(problem: QuadraticProgramSpec, x: readonly numbe
   const terms = gradientTerms(problem, x);
   const atX = fitsAsCombination(normals.map(normalColumn), gradient, terms, fitWeights);
   // The bounded fit with the rounding columns may leave rounding-level residue an exact fit of the normals alone does not.
-  const moved = atX.fits ? atX : fitsAsCombination([...normals.map(normalColumn), ...roundingColumns(problem, x, sizes)], gradient, terms, refinedWeights);
+  const moved =
+    atX.fits || !isWithinStatedSpan(problem)
+      ? atX
+      : fitsAsCombination([...normals.map(normalColumn), ...roundingColumns(problem, x, sizes)], gradient, terms, refinedWeights);
   assert.ok(
     moved.fits,
     `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(normals)}, weights ${JSON.stringify(moved.weights)}`,

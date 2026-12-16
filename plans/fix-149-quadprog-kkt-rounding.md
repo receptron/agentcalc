@@ -26,7 +26,10 @@ The fix is in the test checker only; the solver is unchanged.
   and x_j + δ_j inside its box. A held row admits x + δ by the same rounding `checkFeasible` admits x itself.
 - **The fit.** It runs in two stages:
   - The normals alone are fitted first, exactly as before. If they meet every entry, x passes.
-  - Only otherwise, δ is fitted with the multipliers in the same bounded least squares. Q's column j is weighed within
+  - Only otherwise, and only when every row of Q, A_ub and A_eq is within QUADPROG's documented span (coefficients
+    within about 1E8), δ is fitted with the multipliers in the same bounded least squares. Past that span, x's
+    rounding is not CLOSE_SHARE of its coupled size, because a solve divides by the large entries. QUADPROG may
+    answer such a program as a nearby one would, so the check there is main's alone. Q's column j is weighed within
     ±that bound (`roundingColumns`).
   - That fit is refined once: what it leaves is fitted again, within the room its weights leave (`refinedWeights`).
     Where two columns share an entry, such as a fixed variable's two bounds, the bounded fit can lose a weight to
@@ -62,6 +65,10 @@ round 1's three cases are pinned in both directions.
   the box clip.
 - A fixed variable's two bounds sharing an entry: QUADPROG's answer passes, x₃ = 3.9 off its bound is rejected. The answer fails
   without the refinement; the sweep found it.
+- Review round 3's cases, with Q spanning 2⁹⁶, are rejected and their optima pass:
+  - a move that keeps a bound's multiplier off that bound;
+  - a move that crosses a held row.
+  - Both fail without the span gate.
 
 Review round 2 also found that main's checker zeroes a tiny bound multiplier beside a larger one. That rule is
 main's, and it is unchanged here, so it is left to #138.
