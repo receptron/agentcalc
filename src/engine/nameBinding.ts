@@ -6,7 +6,7 @@
  * the same name again, from the point it does.
  */
 
-import { endOfStringLiteral } from "./expressionText";
+import { EVALUATOR_QUOTES, type QuoteRule } from "./stringLiterals";
 import { errorLengthAt } from "./errorLiterals";
 import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
@@ -34,16 +34,13 @@ export interface WrittenLambda {
  *  With `keepsLineRanges`, an end of a column range spelled as the name (`A` of `A:A`) is left as the column. */
 export type Binding = ({ name: string; text: string; keepsCalls?: boolean } | { name: string; lambda: Lambda }) & { keepsLineRanges?: boolean };
 
-/** Index just past the quoted text opening at `start` (either quote), honouring `\` escapes. */
-const endOfQuoted = (text: string, start: number): number => endOfStringLiteral(text, start);
-
 /** The first index from `from`, outside quoted text, at which `found` holds; -1 when there is none. */
-function findOutsideQuotes(text: string, from: number, found: (index: number) => boolean): number {
+function findOutsideQuotes(text: string, from: number, found: (index: number) => boolean, quotes: QuoteRule = EVALUATOR_QUOTES): number {
   const state = { index: from };
   while (state.index < text.length) {
     const char = text[state.index] ?? "";
     if (char === '"' || char === "'") {
-      state.index = endOfQuoted(text, state.index);
+      state.index = quotes(text, state.index);
       continue;
     }
     if (found(state.index)) return state.index;
@@ -53,24 +50,29 @@ function findOutsideQuotes(text: string, from: number, found: (index: number) =>
 }
 
 /** Index just past the bracket that closes the one opening at `start`, skipping quoted text. */
-function endOfBracket(text: string, start: number): number {
+function endOfBracket(text: string, start: number, quotes: QuoteRule = EVALUATOR_QUOTES): number {
   const depth = { value: 0 };
-  const close = findOutsideQuotes(text, start, (index) => {
-    const char = text[index];
-    if (char === "(" || char === "{") depth.value += 1;
-    return (char === ")" || char === "}") && --depth.value === 0;
-  });
+  const close = findOutsideQuotes(
+    text,
+    start,
+    (index) => {
+      const char = text[index];
+      if (char === "(" || char === "{") depth.value += 1;
+      return (char === ")" || char === "}") && --depth.value === 0;
+    },
+    quotes,
+  );
   return close === -1 ? text.length : close + 1;
 }
 
 /** `inner` split on its top-level commas, each part trimmed. */
-export function splitArguments(inner: string): string[] {
+export function splitArguments(inner: string, quotes: QuoteRule = EVALUATOR_QUOTES): string[] {
   const commas: number[] = [];
   const state = { index: 0 };
   while (state.index < inner.length) {
     const char = inner[state.index] ?? "";
-    if (char === '"' || char === "'") state.index = endOfQuoted(inner, state.index);
-    else if (char === "(" || char === "{") state.index = endOfBracket(inner, state.index);
+    if (char === '"' || char === "'") state.index = quotes(inner, state.index);
+    else if (char === "(" || char === "{") state.index = endOfBracket(inner, state.index, quotes);
     else {
       if (char === ",") commas.push(state.index);
       state.index += 1;
@@ -81,13 +83,13 @@ export function splitArguments(inner: string): string[] {
 }
 
 /** The LAMBDA `text` is and nothing more, whatever its parameters are named, or null. */
-export function writtenLambda(text: string): WrittenLambda | null {
+export function writtenLambda(text: string, quotes: QuoteRule = EVALUATOR_QUOTES): WrittenLambda | null {
   const trimmed = text.trim();
   const match = /^LAMBDA\s*\(/i.exec(trimmed);
   if (!match) return null;
   const open = match[0].length - 1;
-  if (endOfBracket(trimmed, open) !== trimmed.length) return null;
-  const parts = splitArguments(trimmed.slice(open + 1, -1));
+  if (endOfBracket(trimmed, open, quotes) !== trimmed.length) return null;
+  const parts = splitArguments(trimmed.slice(open + 1, -1), quotes);
   const body = parts.at(-1);
   return body !== undefined && body !== "" ? { params: parts.slice(0, -1), body } : null;
 }
@@ -98,20 +100,20 @@ export const hasInvalidParameter = (text: string): boolean => !(writtenLambda(te
 const isParameter = (parameter: Parameter | null): parameter is Parameter => parameter !== null;
 
 /** The LAMBDA `text` is and nothing more, or null. Its parameters must be valid names, `[name]` for an optional one. */
-export function parseLambda(text: string): Lambda | null {
-  const lambda = writtenLambda(text);
+export function parseLambda(text: string, quotes: QuoteRule = EVALUATOR_QUOTES): Lambda | null {
+  const lambda = writtenLambda(text, quotes);
   const params = lambda?.params.map(parameterOf) ?? [];
   return lambda !== null && params.every(isParameter) ? { params, body: lambda.body } : null;
 }
 
 /** The LAMBDA `text` is, written without the brackets around it, or null when it is no LAMBDA. */
-const loneLambda = (text: string): string | null => {
-  const lone = stripOuterParens(text);
-  return writtenLambda(lone) === null ? null : lone;
+const loneLambda = (text: string, quotes: QuoteRule): string | null => {
+  const lone = stripOuterParens(text, quotes);
+  return writtenLambda(lone, quotes) === null ? null : lone;
 };
 
 /** A call's text for a LAMBDA's body: bracketed, unless it is a LAMBDA, which brackets would keep from being called. */
-const asCalledText = (body: string): string => loneLambda(body) ?? `(${body})`;
+const asCalledText = (body: string, quotes: QuoteRule): string => loneLambda(body, quotes) ?? `(${body})`;
 
 const sameName = (left: string, right: string): boolean => left.toUpperCase() === right.toUpperCase();
 
@@ -129,22 +131,22 @@ const INVALID_PARAMETER = "#NAME?";
 
 // An argument passed on through another call is already bracketed, and bracketing it again at every level grows
 // the text with the recursion depth, which the evaluator reads ever more slowly.
-const bracketedOnce = (argument: string): string => `(${stripOuterParens(argument)})`;
+const bracketedOnce = (argument: string, quotes: QuoteRule): string => `(${stripOuterParens(argument, quotes)})`;
 
 /** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, a parameter left
  *  out by the omitted call, or null when the LAMBDA does not take that many arguments. */
-function inlinedCall(lambda: Lambda, writtenArguments: string[]): string | null {
+function inlinedCall(lambda: Lambda, writtenArguments: string[], quotes: QuoteRule): string | null {
   const argumentTexts = givenArguments(lambda, writtenArguments);
   if (!acceptsArgumentCount(lambda.params, argumentTexts.length)) return null;
-  const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT) }));
-  return asCalledText(substituteNames(lambda.body, bindings));
+  const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT, quotes) }));
+  return asCalledText(substituteNames(lambda.body, bindings, quotes), quotes);
 }
 
 /** The name a LET or LAMBDA argument in a name's position binds (`[y]` binds y). */
 const boundNameOf = (arg: string): string => parameterOf(arg)?.name ?? arg;
 
 /** The arguments of a nested LET or LAMBDA with `binding` written in, up to where it binds the name again. */
-function nestedBindingArguments(callName: string, args: string[], binding: Binding): string[] {
+function nestedBindingArguments(callName: string, args: string[], binding: Binding, quotes: QuoteRule): string[] {
   const isLambda = sameName(callName, "LAMBDA");
   const rebinds = (index: number): boolean => {
     const arg = args[index] ?? "";
@@ -157,19 +159,20 @@ function nestedBindingArguments(callName: string, args: string[], binding: Bindi
     // A LET's value for the name it binds again is still read with the outer name; what follows is not.
     const shadowed = firstRebinding !== -1 && index > firstRebinding + (isLambda ? 0 : 1);
     if (isNamePosition || shadowed) return arg;
-    return substituteName(arg, binding);
+    return substituteName(arg, binding, quotes);
   });
 }
 
 /** What replaces a call `name(…)` written at `start`, and where the call ends; null when it is not one to rewrite. */
-function rewrittenCall(text: string, start: number, name: string, binding: Binding): { replacement: string; end: number } | null {
+function rewrittenCall(text: string, start: number, name: string, binding: Binding, quotes: QuoteRule): { replacement: string; end: number } | null {
   const open = text.indexOf("(", start + name.length);
-  const end = endOfBracket(text, open);
-  const args = splitArguments(text.slice(open + 1, end - 1));
+  const end = endOfBracket(text, open, quotes);
+  const args = splitArguments(text.slice(open + 1, end - 1), quotes);
   if ("lambda" in binding && sameName(name, binding.name)) {
     const inlined = inlinedCall(
       binding.lambda,
-      args.map((arg) => substituteName(arg, binding)),
+      args.map((arg) => substituteName(arg, binding, quotes)),
+      quotes,
     );
     return { replacement: inlined ?? WRONG_ARGUMENT_COUNT, end };
   }
@@ -177,13 +180,14 @@ function rewrittenCall(text: string, start: number, name: string, binding: Bindi
     return {
       replacement: calledBoundText(
         binding.text,
-        args.map((arg) => substituteName(arg, binding)),
+        args.map((arg) => substituteName(arg, binding, quotes)),
+        quotes,
       ),
       end,
     };
   }
   if (sameName(name, "LET") || sameName(name, "LAMBDA")) {
-    return { replacement: `${text.slice(start, open + 1)}${nestedBindingArguments(name, args, binding).join(", ")})`, end };
+    return { replacement: `${text.slice(start, open + 1)}${nestedBindingArguments(name, args, binding, quotes).join(", ")})`, end };
   }
   return null;
 }
@@ -195,9 +199,9 @@ const writesLambda = (text: string): boolean => matchesStartingNames(text, LAMBD
  *  evaluator reads (a reference called is #REF!, a value #VALUE!). When both the text and an argument hold a LAMBDA
  *  the call is deferred until it is evaluated: a LAMBDA handed itself (`g(g, n-1)`) would be inlined without end,
  *  and IF evaluates only the branch it takes. A LAMBDA loses its brackets there, or a recursion adds a pair a level. */
-const calledBoundText = (text: string, argumentTexts: string[]): string =>
+const calledBoundText = (text: string, argumentTexts: string[], quotes: QuoteRule): string =>
   writesLambda(text) && argumentTexts.some(writesLambda)
-    ? `${DEFERRED_CALL}(${[text, ...argumentTexts].map((written) => loneLambda(written) ?? written).join(", ")})`
+    ? `${DEFERRED_CALL}(${[text, ...argumentTexts].map((written) => loneLambda(written, quotes) ?? written).join(", ")})`
     : `(${text})(${argumentTexts.join(", ")})`;
 
 /** A bare name, bracketed or not (`SUM`, `(SUM)`): what a name bound to a function's name is written as. */
@@ -226,9 +230,9 @@ function writtenUse(identifier: string, isCall: boolean, after: string, binding:
 }
 
 /** Where quoted text or an error literal (`#N/A`, whose letters are no name) starting at `index` ends, or null. */
-function endOfVerbatim(text: string, index: number): number | null {
+function endOfVerbatim(text: string, index: number, quotes: QuoteRule): number | null {
   const char = text[index];
-  if (char === '"' || char === "'") return endOfQuoted(text, index);
+  if (char === '"' || char === "'") return quotes(text, index);
   const errorLength = char === "#" ? errorLengthAt(text, index) : 0;
   return errorLength > 0 ? index + errorLength : null;
 }
@@ -236,7 +240,7 @@ function endOfVerbatim(text: string, index: number): number | null {
 const NO_OFFSETS: ReadonlySet<number> = new Set();
 
 /** `text` with `binding` written in. */
-export function substituteName(text: string, binding: Binding): string {
+export function substituteName(text: string, binding: Binding, quotes: QuoteRule = EVALUATOR_QUOTES): string {
   const pieces: string[] = [];
   const state = { index: 0 };
   const columns = binding.keepsLineRanges === true ? lineRangeOffsets(text) : NO_OFFSETS;
@@ -244,7 +248,7 @@ export function substituteName(text: string, binding: Binding): string {
     const before = characterBefore(text, state.index);
     const isName = !IDENTIFIER_BEFORE.test(before) && !columns.has(state.index);
     const identifier = isName ? IDENTIFIER.exec(text.slice(state.index))?.[0] : undefined;
-    const verbatimEnd = endOfVerbatim(text, state.index);
+    const verbatimEnd = endOfVerbatim(text, state.index, quotes);
     if (verbatimEnd !== null || identifier === undefined) {
       const end = verbatimEnd ?? state.index + 1;
       pieces.push(text.slice(state.index, end));
@@ -253,7 +257,7 @@ export function substituteName(text: string, binding: Binding): string {
     }
     const after = text.slice(state.index + identifier.length);
     const isCall = /^\s*\(/.test(after);
-    const call = isCall ? rewrittenCall(text, state.index, identifier, binding) : null;
+    const call = isCall ? rewrittenCall(text, state.index, identifier, binding, quotes) : null;
     if (call) {
       pieces.push(call.replacement);
       state.index = call.end;
@@ -266,8 +270,8 @@ export function substituteName(text: string, binding: Binding): string {
 }
 
 /** `text` with each binding written in, the latest first, so a name bound twice takes its latest value. */
-export const substituteNames = (text: string, bindings: readonly Binding[]): string =>
-  bindings.toReversed().reduce((written, binding) => substituteName(written, binding), text);
+export const substituteNames = (text: string, bindings: readonly Binding[], quotes: QuoteRule = EVALUATOR_QUOTES): string =>
+  bindings.toReversed().reduce((written, binding) => substituteName(written, binding, quotes), text);
 
 /** Where the first `LAMBDA(…)` written outside quotes starts, from `from`, or -1. */
 function nextLambda(text: string, from: number): number {
@@ -319,6 +323,6 @@ function inlinedStep(text: string, from: number): { text: string; from: number }
   const lambda = parseLambda(written);
   if (text[close] !== "(" || writtenLambda(written) === null) return { text, from: open + 1 };
   const end = endOfBracket(text, close);
-  const inlined = lambda ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1))) ?? WRONG_ARGUMENT_COUNT) : INVALID_PARAMETER;
+  const inlined = lambda ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1)), EVALUATOR_QUOTES) ?? WRONG_ARGUMENT_COUNT) : INVALID_PARAMETER;
   return { text: text.slice(0, start) + inlined + text.slice(end), from: start };
 }
