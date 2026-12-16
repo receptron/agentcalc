@@ -4,7 +4,15 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isTangentName, squareAntiderivative, tangentAntiderivative, type TangentName } from "../../src/engine/functions/symbolic-integral-tangent.ts";
+import {
+  isTangentName,
+  linearSecantParts,
+  secantProduct,
+  squareAntiderivative,
+  tangentAntiderivative,
+  type TangentName,
+} from "../../src/engine/functions/symbolic-integral-tangent.ts";
+import { fraction, type RationalPolynomial } from "../../src/engine/functions/rational-polynomial-math.ts";
 import { ExactWriter } from "../../src/engine/functions/symbolic-exact-writer.ts";
 import { ExprStore } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
@@ -71,31 +79,119 @@ describe(`tangentAntiderivative (seed ${SEED}; rerun with TANGENT_SEED=${SEED})`
 const DERIVATIVES: Readonly<Record<string, (u: number) => number>> = {
   TAN: (u) => 1 / Math.cos(u) ** 2,
   COT: (u) => -1 / Math.sin(u) ** 2,
+  TANH: (u) => 1 / Math.cosh(u) ** 2,
 };
-const SQUARED: readonly TangentName[] = ["TAN", "SEC", "CSC", "COT"];
+const SQUARED: readonly TangentName[] = ["TAN", "SEC", "CSC", "COT", "TANH"];
 // The two sides are equal in exact arithmetic; in doubles both are near f(u)² and agree to a few ulps of it.
 const SQUARE_AGREEMENT = 1e-12;
 
 describe(`squareAntiderivative (seed ${SEED}; rerun with TANGENT_SEED=${SEED})`, () => {
-  it("takes the squares of TAN, SEC, CSC and COT, in capitals, and nothing else", () => {
+  it("takes the squares of TAN, SEC, CSC, COT and TANH, in capitals, and nothing else", () => {
     SQUARED.forEach((name) => assert.ok(squareAntiderivative(name) !== null, name));
-    ["TANH", "SIN", "COS", "tan", "ATAN", "COTH", "", "constructor", "__proto__", "toString", "hasOwnProperty"].forEach((name) =>
+    ["SIN", "COS", "tan", "ATAN", "COTH", "", "constructor", "__proto__", "toString", "hasOwnProperty"].forEach((name) =>
       assert.equal(squareAntiderivative(name), null, name),
     );
     // Every answer is frozen, so a caller cannot change what a later call, or the engine, reads.
     SQUARED.forEach((name) => assert.ok(Object.isFrozen(squareAntiderivative(name)), name));
   });
 
-  it("differentiates back to the square: sign·call′(u) − [u] = f(u)²", () => {
+  it("differentiates back to the square: sign·call′(u) + uTerm = f(u)²", () => {
     forTrials(SEED + 1, TRIALS, (random) => {
       const name = pick(random, SQUARED);
       const u = (random() * 2 - 1) * RANGE;
       const rule = squareAntiderivative(name);
       assert.ok(rule !== null);
       const square = FUNCTIONS[name](u) ** 2;
-      const derivative = rule.sign * (DERIVATIVES[rule.call]?.(u) ?? Number.NaN) - (rule.minusU ? 1 : 0);
+      const derivative = rule.sign * (DERIVATIVES[rule.call]?.(u) ?? Number.NaN) + rule.uTerm;
       if (!Number.isFinite(square) || square > LARGEST_SLOPE ** 2) return;
       assert.ok(Math.abs(derivative - square) <= SQUARE_AGREEMENT * Math.max(1, square), `seed ${SEED}: ${name} at ${u}: ${derivative} vs ${square}`);
     });
+  });
+});
+
+// g(u) for each product secantProduct takes, and the derivative of each function it integrates to.
+const PRODUCTS: ReadonlyMap<string, (u: number) => number> = new Map([
+  ["SEC*SEC", (u: number) => 1 / Math.cos(u) ** 2],
+  ["CSC*CSC", (u: number) => 1 / Math.sin(u) ** 2],
+  ["SEC*TAN", (u: number) => Math.tan(u) / Math.cos(u)],
+  ["COT*CSC", (u: number) => 1 / (Math.tan(u) * Math.sin(u))],
+]);
+const INTEGRATED_DERIVATIVES: Readonly<Record<string, (u: number) => number>> = {
+  TAN: (u) => 1 / Math.cos(u) ** 2,
+  COT: (u) => -1 / Math.sin(u) ** 2,
+  SEC: (u) => Math.tan(u) / Math.cos(u),
+  CSC: (u) => -1 / (Math.tan(u) * Math.sin(u)),
+};
+const COEFFICIENT_RANGE = 9;
+const numberOf = ({ numerator, denominator }: { numerator: bigint; denominator: bigint }): number => Number(numerator) / Number(denominator);
+const smallFraction = (random: () => number) =>
+  fraction(BigInt(Math.floor((random() * 2 - 1) * COEFFICIENT_RANGE)), BigInt(1 + Math.floor(random() * COEFFICIENT_RANGE)));
+
+const TAKEN_PRODUCTS: readonly string[][] = [
+  ["SEC", "SEC"],
+  ["CSC", "CSC"],
+  ["SEC", "TAN"],
+  ["TAN", "SEC"],
+  ["CSC", "COT"],
+  ["COT", "CSC"],
+];
+
+describe(`secantProduct and linearSecantParts (seed ${SEED}; rerun with TANGENT_SEED=${SEED})`, () => {
+  it("takes SEC², CSC², SEC·TAN and CSC·COT in either order, and no other product", () => {
+    TAKEN_PRODUCTS.forEach((names) => {
+      const product = secantProduct(names);
+      assert.ok(product !== null && Object.isFrozen(product), names.join("*"));
+    });
+    [
+      [],
+      ["SEC"],
+      ["TAN", "TAN"],
+      ["SEC", "COT"],
+      ["CSC", "TAN"],
+      ["SEC", "SEC", "SEC"],
+      ["sec", "sec"],
+      ["constructor"],
+      ["__proto__"],
+      ["SEC*TAN"],
+      ["SEC*TAN", ""],
+      ["SEC", "TAN*"],
+    ].forEach((names) => assert.equal(secantProduct(names), null, names.join("*")));
+  });
+
+  it("integrates each product: sign·integrated′(u) = g(u)", () => {
+    forTrials(SEED + 2, TRIALS, (random) => {
+      const [key, g] = pick(random, [...PRODUCTS]);
+      const product = secantProduct(key.split("*"));
+      assert.ok(product !== null);
+      const u = (random() * 2 - 1) * RANGE;
+      const expected = g(u);
+      if (!Number.isFinite(expected) || Math.abs(expected) > LARGEST_SLOPE ** 2) return;
+      const derivative = product.sign * (INTEGRATED_DERIVATIVES[product.integrated]?.(u) ?? Number.NaN);
+      assert.ok(Math.abs(derivative - expected) <= SQUARE_AGREEMENT * Math.max(1, Math.abs(expected)), `seed ${SEED}: ${key} at ${u}`);
+    });
+  });
+
+  it("gives parts whose derivative is p·g: W′ + c·a = 0 and W·a = sign·p", () => {
+    forTrials(SEED + 3, TRIALS, (random) => {
+      const p: RationalPolynomial = random() < 0.5 ? [smallFraction(random)] : [smallFraction(random), smallFraction(random)];
+      const slope = smallFraction(random);
+      const sign = random() < 0.5 ? 1 : -1;
+      const parts = linearSecantParts(p, slope, sign);
+      if (numberOf(slope) === 0) return assert.equal(parts, null);
+      assert.ok(parts !== null);
+      const a = numberOf(slope);
+      const [w0 = 0, w1 = 0] = parts.wave.map(numberOf);
+      const [p0 = 0, p1 = 0] = p.map(numberOf);
+      assert.ok(Math.abs(w1 + numberOf(parts.log) * a) < SQUARE_AGREEMENT * Math.max(1, Math.abs(w1)), `seed ${SEED}: W′ + c·a`);
+      [
+        [w0, p0],
+        [w1, p1],
+      ].forEach(([w = 0, q = 0]) => assert.ok(Math.abs(w * a - sign * q) < SQUARE_AGREEMENT * Math.max(1, Math.abs(q)), `seed ${SEED}`));
+    });
+  });
+
+  it("refuses a polynomial past degree 1, whose parts would leave a non-elementary integral", () => {
+    assert.equal(linearSecantParts([fraction(1n), fraction(0n), fraction(1n)], fraction(1n), 1), null);
+    assert.deepEqual(linearSecantParts([], fraction(2n), 1), { wave: [], log: fraction(0n) });
   });
 });

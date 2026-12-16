@@ -15,7 +15,8 @@
  *   (symbolic-integral-inverse.ts);
  * - EXP(u) times SIN(v) or COS(v) for linear u and v, alone or times a polynomial, by parts (exp-trig-integral-math.ts);
  * - whole powers and products of SIN and COS of linear angles, by the product-to-sum formulas (trig-product-math.ts), alone or times a polynomial, then by parts.
- * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, and the squares of TAN, SEC, CSC and COT (symbolic-integral-tangent.ts).
+ * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, the squares of TAN, SEC, CSC, COT and TANH, and a polynomial of
+ *   degree 0 or 1 times SEC², CSC², SEC·TAN or CSC·COT of a linear u, by parts once (symbolic-integral-tangent.ts).
  * Every number written is exact: u, n and p are read as exact fractions (the ratio reader), every coefficient
  * is worked in BigInt and written only while it fits 10^15, so neither rounding nor a hidden step (SIGN, a
  * comparison, IF) can pass for a straight line. The constant of integration is left out, as sympy leaves it. Pure.
@@ -44,7 +45,15 @@ import { LARGEST_WRITTEN, ratioReader, type Ratio, type RatioReader } from "./sy
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
-import { isTangentName, squareAntiderivative, tangentAntiderivative, type TangentName } from "./symbolic-integral-tangent";
+import {
+  isTangentName,
+  linearSecantParts,
+  secantProduct,
+  squareAntiderivative,
+  tangentAntiderivative,
+  type LinearSecantParts,
+  type TangentName,
+} from "./symbolic-integral-tangent";
 import { integratedTrigTerms, linearizedTrigProduct, type TrigFactor, type TrigTerm } from "./trig-product-math";
 import { isCircularArgument } from "./trigonometry-math";
 
@@ -339,9 +348,68 @@ function tangentSquareRule(context: Context, base: Expr, exponent: Expr): Expr |
   const rule = base.kind === "call" ? squareAntiderivative(base.name.toUpperCase()) : null;
   const slope = u === undefined || rule === null || n === null || !isZero(subtract(n, SQUARE)) ? null : slopeOf(context, u);
   if (u === undefined || rule === null || slope === null) return null;
-  const wave = scaled(context, divide(fraction(BigInt(rule.sign)), slope), context.algebra.call(rule.call, u));
-  return wave === null || !rule.minusU ? wave : context.algebra.subtract(wave, context.x);
+  const { algebra, x } = context;
+  // x − c·call(u) for TANH, so the text does not read x + -c·call(u).
+  if (rule.uTerm === 1)
+    return outside(scaled(context, divide(fraction(BigInt(-rule.sign)), slope), algebra.call(rule.call, u)), (wave) => algebra.subtract(x, wave));
+  const wave = scaled(context, divide(fraction(BigInt(rule.sign)), slope), algebra.call(rule.call, u));
+  return wave === null || rule.uTerm === 0 ? wave : algebra.subtract(wave, x);
 }
+
+interface SecantFactor {
+  names: string[];
+  u: Expr;
+  line: Polynomial;
+}
+
+/** SEC, CSC, TAN or COT of a linear u, or SEC or CSC of one squared, as its names and u; else null. */
+function secantFactorOf(context: Context, node: Expr): SecantFactor | null {
+  const [base, exponent] = powerParts(node) ?? [node, null];
+  const n = exponent === null ? ONE : exactConstant(context, exponent);
+  const name = base.kind === "call" && base.args.length === 1 ? base.name.toUpperCase() : "";
+  const [u] = base.kind === "call" ? base.args : [];
+  const line = u === undefined ? null : exactPolynomial(context, u);
+  const squared = n !== null && isZero(subtract(n, SQUARE));
+  if (u === undefined || line?.length !== 2 || n === null || !SECANT_NAMES.includes(name)) return null;
+  if (!squared && !isZero(subtract(n, ONE))) return null;
+  return { names: squared ? [name, name] : [name], u, line };
+}
+
+const SECANT_NAMES: readonly string[] = ["SEC", "CSC", "TAN", "COT"];
+
+/** p·SEC², p·CSC², p·SEC·TAN or p·CSC·COT of one linear u, p of degree at most 1, by parts once; else null. */
+function secantPartsRule(context: Context, varying: Expr[]): Expr | null {
+  const read = varying.map((node) => secantFactorOf(context, node));
+  const factors = read.filter((factor): factor is SecantFactor => factor !== null);
+  const [first] = factors;
+  const product = secantProduct(factors.flatMap(({ names }) => names));
+  // One argument node (the store interns nodes): x/10 and 0.1*x are equal exactly but can round to opposite sides of a pole.
+  if (first === undefined || product === null || !factors.every(({ u }) => u === first.u)) return null;
+  const p = polynomialRest(context, varying, (k) => read[k] !== null);
+  const [, slope = ZERO] = first.line;
+  const parts = p === null ? null : linearSecantParts(p, slope, product.sign);
+  return parts === null ? null : secantPartsText(context, parts, product.integrated, first.u);
+}
+
+/** W(x)·F(u) + c·H(u), H the antiderivative of F in u; null past 10^15. */
+function secantPartsText(context: Context, { wave, log }: LinearSecantParts, integrated: TangentName, u: Expr): Expr | null {
+  const { algebra } = context;
+  const call = algebra.call(integrated, u);
+  const [constant] = wave;
+  const written = wave.length === 1 && constant !== undefined ? scaled(context, constant, call) : multipliedBy(context, wave, call);
+  if (written === null || isZero(log)) return written;
+  const antiderivative = tangentAntiderivative(algebra, integrated, u);
+  // Fold the sign of −LN(…) and of c into one + or −, so the text never reads + -c*-LN(…).
+  const [logCall, factor] = antiderivative.kind === "negate" ? [antiderivative.operand, negate(log)] : [antiderivative, log];
+  const logTerm = scaled(context, magnitude(factor), logCall);
+  if (logTerm === null) return null;
+  return factor.numerator < 0n ? algebra.subtract(written, logTerm) : algebra.add(written, logTerm);
+}
+
+const multipliedBy = (context: Context, p: Polynomial, call: Expr): Expr | null => {
+  const factor = polynomialExpr(context, p);
+  return factor === null ? null : context.algebra.multiply(factor, call);
+};
 
 /** ∫ for a call: POWER as ^, SQRT, TAN and its kin, and the cycling functions of a linear u. */
 function callRule(context: Context, node: Expr & { kind: "call" }): Expr | null {
@@ -598,7 +666,7 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.read(whole);
   if (ratio !== null) return rationalIntegral(context, ratio);
-  const pair = expTrigProduct(context, varying) ?? trigProduct(context, varying);
+  const pair = expTrigProduct(context, varying) ?? trigProduct(context, varying) ?? secantPartsRule(context, varying);
   if (pair !== null) return pair;
   const rules = varying.map((factor) => partsRuleOf(context, factor));
   const index = rules.findIndex((rule) => rule !== null);
