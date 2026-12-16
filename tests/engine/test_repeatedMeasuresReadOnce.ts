@@ -21,20 +21,37 @@ const GRIDS: ReadonlyMap<string, CellValue[][]> = new Map<string, CellValue[][]>
   ["F1:F8", GROUPS.map((group) => [group])],
 ]);
 
-/** One call of `name` over `args`: whether it answered a table, and every reference read, in order. */
-function readsOf(name: string, args: string[]): { table: boolean; reads: string[] } {
+/** The same references after a redraw: every number changed, as a volatile argument's would be. */
+const REDRAWN: ReadonlyMap<string, CellValue[][]> = new Map(
+  [...GRIDS].map(([range, grid]) => [range, grid.map((row) => row.map((cell) => (typeof cell === "number" ? 10 - cell : cell)))]),
+);
+
+/** One call of `name` over `args`, each reference giving `first`'s cells on its first read and `later`'s after. */
+function callOf(name: string, args: string[], first: ReadonlyMap<string, CellValue[][]>, later = first) {
   const reads: string[] = [];
   const context: FunctionContext = {
     functionName: name,
     getCellValue: () => 0,
     getRangeValues: () => [],
     getRangeGrid: (range) => {
+      const grids = reads.includes(range) ? later : first;
       reads.push(range);
-      return GRIDS.get(range) ?? [];
+      return grids.get(range) ?? [];
     },
     evaluateFormula: (formula) => (formula === "FALSE" ? false : 0),
   };
-  const answer = functionRegistry.get(name)?.handler(args, context);
+  return { answer: functionRegistry.get(name)?.handler(args, context), reads };
+}
+
+/** A call of each function over the references above. */
+const CALLS: readonly (readonly [string, string[]])[] = [
+  ["ANOVA.RM", ["A1:A8", "B1:B8", "C1:C8"]],
+  ["MANOVA", ["D1:E8", "F1:F8", "FALSE"]],
+];
+
+/** One call over stable references: whether it answered a table, and every reference read, in order. */
+function readsOf(name: string, args: string[]): { table: boolean; reads: string[] } {
+  const { answer, reads } = callOf(name, args, GRIDS);
   return { table: Array.isArray(answer) && answer.length > 1, reads };
 }
 
@@ -45,5 +62,13 @@ describe("ANOVA.RM and MANOVA read each data argument once", () => {
 
   it("MANOVA(responses, groups, FALSE)", () => {
     assert.deepEqual(readsOf("MANOVA", ["D1:E8", "F1:F8", "FALSE"]), { table: true, reads: ["D1:E8", "F1:F8"] });
+  });
+
+  CALLS.forEach(([name, args]) => {
+    it(`${name} answers from the draw it checked when an argument changes between reads`, () => {
+      const answer = callOf(name, args, GRIDS, REDRAWN).answer;
+      assert.deepEqual(answer, callOf(name, args, GRIDS).answer);
+      assert.notDeepEqual(answer, callOf(name, args, REDRAWN).answer);
+    });
   });
 });
