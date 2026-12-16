@@ -4,7 +4,15 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { choleskyLower, factorDiagonal, factorTimes, identityFactor, ldlFactored, rankOneUpdated, type LdlFactor } from "../../src/engine/functions/ldl-factor-math.ts";
+import {
+  choleskyLower,
+  factorDiagonal,
+  factorTimes,
+  identityFactor,
+  ldlFactored,
+  rankOneUpdated,
+  type LdlFactor,
+} from "../../src/engine/functions/ldl-factor-math.ts";
 import type { Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
@@ -27,7 +35,9 @@ const dense = (factor: LdlFactor): Matrix => {
 
 function assertClose(actual: Matrix, expected: Matrix): void {
   const scale = Math.max(1, ...expected.flat().map(Math.abs));
-  expected.forEach((row, i) => row.forEach((value, j) => assert.ok(Math.abs((actual[i]?.[j] ?? Number.NaN) - value) <= AGREEMENT * scale, `${i},${j}: ${actual[i]?.[j]} vs ${value}`)));
+  expected.forEach((row, i) =>
+    row.forEach((value, j) => assert.ok(Math.abs((actual[i]?.[j] ?? Number.NaN) - value) <= AGREEMENT * scale, `${i},${j}: ${actual[i]?.[j]} vs ${value}`)),
+  );
 }
 
 function factorOf(matrix: Matrix): LdlFactor {
@@ -44,7 +54,8 @@ function positiveDefinite(random: Random, size: number): Matrix {
   return m.map((row, i) => m.map((other, j) => row.reduce((sum, value, k) => sum + value * (other[k] ?? 0), i === j ? size : 0)));
 }
 
-const plusDyad = (matrix: Matrix, z: number[], sigma: number): Matrix => matrix.map((row, i) => row.map((value, j) => value + sigma * (z[i] ?? 0) * (z[j] ?? 0)));
+const plusDyad = (matrix: Matrix, z: number[], sigma: number): Matrix =>
+  matrix.map((row, i) => row.map((value, j) => value + sigma * (z[i] ?? 0) * (z[j] ?? 0)));
 
 describe("LDLᵀ factors", () => {
   it("multiply back to the matrix they factor, and give its diagonal", () => {
@@ -63,7 +74,12 @@ describe("LDLᵀ factors", () => {
   });
 
   it("give the Cholesky factor C with C·Cᵀ = B", () => {
-    const lower = choleskyLower(factorOf([[4, 2], [2, 5]]));
+    const lower = choleskyLower(
+      factorOf([
+        [4, 2],
+        [2, 5],
+      ]),
+    );
     assert.deepEqual(lower, [
       [2, 0],
       [1, 2],
@@ -71,9 +87,21 @@ describe("LDLᵀ factors", () => {
   });
 
   it("answer #VALUE! for a matrix that is not symmetric or not square, and #NUM! for a zero or non-finite pivot", () => {
-    assert.equal(ldlFactored([[1, 0.5], [0, 1]]), VALUE_ERROR);
+    assert.equal(
+      ldlFactored([
+        [1, 0.5],
+        [0, 1],
+      ]),
+      VALUE_ERROR,
+    );
     assert.equal(ldlFactored([[1, 0]]), VALUE_ERROR);
-    assert.equal(ldlFactored([[1, 1], [1, 1]]), NUM_ERROR);
+    assert.equal(
+      ldlFactored([
+        [1, 1],
+        [1, 1],
+      ]),
+      NUM_ERROR,
+    );
     assert.equal(ldlFactored([[Number.NaN]]), VALUE_ERROR);
     assert.equal(
       ldlFactored([
@@ -85,7 +113,15 @@ describe("LDLᵀ factors", () => {
   });
 
   it("give no Cholesky factor (#NUM!) where a pivot is not positive or not finite", () => {
-    assert.equal(choleskyLower(factorOf([[1, 0], [0, -1]])), NUM_ERROR);
+    assert.equal(
+      choleskyLower(
+        factorOf([
+          [1, 0],
+          [0, -1],
+        ]),
+      ),
+      NUM_ERROR,
+    );
     assert.equal(choleskyLower({ lower: [[1]], diagonal: [0] }), NUM_ERROR);
     assert.equal(choleskyLower({ lower: [[1]], diagonal: [Number.NaN] }), NUM_ERROR);
   });
@@ -119,7 +155,10 @@ describe(`rank-one updates of LDLᵀ factors (seed ${seed}; rerun with LDL_FACTO
   });
 
   it("leave the factors where σ is 0 and change nothing it was given", () => {
-    const factor = factorOf([[4, 2], [2, 5]]);
+    const factor = factorOf([
+      [4, 2],
+      [2, 5],
+    ]);
     const before = JSON.stringify(factor);
     const z = [1, -1];
     assert.equal(rankOneUpdated(factor, z, 0), factor);

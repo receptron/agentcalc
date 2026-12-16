@@ -27,7 +27,11 @@ const joined = (first: LinearRows, second: LinearRows): LinearRows => ({
 });
 
 /** x_k as a row over y. */
-const coordinateRow = (lower: Matrix, k: number): number[] => forwardSubstituted(lower, lower.map((_, j) => (j === k ? 1 : 0)));
+const coordinateRow = (lower: Matrix, k: number): number[] =>
+  forwardSubstituted(
+    lower,
+    lower.map((_, j) => (j === k ? 1 : 0)),
+  );
 
 /** The box's finite sides as rows over y: x_k ≤ upper and −x_k ≤ −lower; a pinned coordinate is one equality. */
 function boxRows(lower: Matrix, bounds: readonly VariableBound[]): { inequalities: LinearRows; equalities: LinearRows } {
