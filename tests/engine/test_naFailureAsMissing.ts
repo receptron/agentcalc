@@ -1,5 +1,5 @@
-// A calculated #N/A in the table argument of a function that reads #N/A as missing is a missing value, as a written
-// NA() is; any other calculated error stays the answer.
+// A calculation in the table argument of a function that reads #N/A as missing, failing with #N/A, is a missing
+// value, as a written NA() is; a calculation failing with any other error stays the answer.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -74,14 +74,15 @@ describe("a calculated #N/A read as missing", () => {
     assert.deepEqual(answerOf("INTERPOLATE(@, 1/0)", "NA()+1"), [["#DIV/0!"]]);
   });
 
-  it("leaves the shared readers as they were: another function answers a calculated #N/A", () => {
+  it("leaves the shared readers as they were: another function answers a calculation failing with #N/A", () => {
     assert.deepEqual(answerOf("SHIFT(@, 1, 9)", "NA()+1"), [["#N/A"]]);
     assert.deepEqual(answerOf("DUPLICATED(@)", "NA()+1"), [["#N/A"]]);
   });
 
-  it("keeps any other calculated error as the answer", () => {
+  it("keeps a calculation failing with any other error as the answer", () => {
     READERS.forEach((reader) => {
       assert.deepEqual(answerOf(reader, "1/0"), [["#DIV/0!"]], reader);
+      assert.deepEqual(answerOf(reader, "SQRT(-1)+1"), [["#NUM!"]], reader);
       assert.deepEqual(answerOf(reader, "Nope!A1+1"), [["#REF!"]], reader);
     });
   });

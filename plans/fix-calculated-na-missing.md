@@ -13,7 +13,7 @@ evaluator's throwing read, so its `#N/A` ended the function before the missing-v
   rethrown, so `1/0` and a missing sheet's `#REF!` stay the answer.
 - FILLNA and INTERPOLATE (through `lineWithMissingArg` in `series-fill.ts`), DROPNA and IMPUTE read their table
   through it.
-- The shared readers (`cellGrid`, `cellLineArg`) are unchanged: every other function keeps a calculated `#N/A` as
+- The shared readers (`cellGrid`, `cellLineArg`) are unchanged: every other function keeps a calculation failing with `#N/A` as
   its answer.
 - Other functions that skip missing points in a series (the ARIMA family, the exponential smoothing functions,
   EWM, RANKS) also answer a calculated `#N/A` before reading their other arguments; they are tracked separately.
