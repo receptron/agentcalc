@@ -34,8 +34,10 @@ const relativeLog = (r: number): number => (Math.abs(r) < EPSILON ? 1 : Math.log
 /** ((x + b)^−power − x^−power) / b, its limit −power / x^(power + 1) where b / x is below a double's digits. */
 export function inversePowerRiseOverB(power: number, x: number, b: number): number {
   const ratio = b / x;
-  if (ratio < EPSILON) return -power / x ** (power + 1);
-  return Math.expm1(-power * Math.log1p(ratio)) / b / x ** power;
+  // Powers of 1 / x, not of x: x^power can overflow where the answer is still a (subnormal) double.
+  const inverse = 1 / x;
+  if (ratio < EPSILON) return -power * inverse ** (power + 1);
+  return (Math.expm1(-power * Math.log1p(ratio)) / b) * inverse ** power;
 }
 
 /** ln Γ(1 + b) / b for 0 ≤ b ≤ SMALL_SHAPE, its Taylor series about 1 with ln(1 + b) split off; −γ at b = 0. */
@@ -44,8 +46,13 @@ export function logGammaOnePlusOverB(b: number): number {
   return -relativeLog(b) + (1 - EULER_GAMMA) + b * tail;
 }
 
-/** (ln Γ(z + b) − ln Γ(z + b + 1) + ln Γ(z + 1) − ln Γ(z)) / b = −ln(1 + b/z) / b, without overflow for a tiny z. */
-const recurrenceStepOverB = (z: number, b: number): number => (b >= z ? (Math.log(z) - Math.log(z + b)) / b : -relativeLog(b / z) / z);
+/** −ln(1 + b/z) / b, one step of Γ(z + 1) = z Γ(z): over z below a ratio of 1, over b from it, and as a difference of
+ *  logarithms only where b/z overflows, since that difference keeps only an ulp of ln z. */
+function recurrenceStepOverB(z: number, b: number): number {
+  const ratio = b / z;
+  if (!Number.isFinite(ratio)) return (Math.log(z) - Math.log(z + b)) / b;
+  return ratio >= 1 ? -Math.log1p(ratio) / b : -relativeLog(ratio) / z;
+}
 
 /** (ln Γ(a + b) − ln Γ(a)) / b for a > 0 and b ≥ 0, ψ(a) at b = 0: Γ(z + 1) = z Γ(z) moves a up to Stirling's
  *  form, whose remainder's rise over b is `stirlingRiseOverB`. */

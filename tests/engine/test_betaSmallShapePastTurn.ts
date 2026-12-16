@@ -6,6 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { closeTo } from "./closeness.ts";
+import { formulaValue } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import {
@@ -33,6 +34,8 @@ const FRACTION_FROM = 0.5;
 const FRACTION_TO = 2;
 const EULER_GAMMA = 0.5772156649015329;
 const STIRLING_RISE_TOLERANCE = 1e-12;
+// A subnormal near 2e-310 keeps about 14 digits.
+const SUBNORMAL_RELATIVE_TOLERANCE = 1e-12;
 
 interface SmallShapeCase {
   logX: number;
@@ -75,6 +78,8 @@ describe("ln Γ(1 + b) / b and (ln Γ(a + b) − ln Γ(a)) / b", () => {
     closeTo(stirlingCorrectionRiseOverB(10, 1e-12), -0.0008325039273245763, STIRLING_RISE_TOLERANCE, "x = 10, b = 1e-12");
     closeTo(inversePowerRiseOverB(1, 10, 1e-200), -0.01, FORMULA_TOLERANCE, "1/x, a ratio far below a double's digits");
     closeTo(inversePowerRiseOverB(1, 10, 2), (1 / 12 - 1 / 10) / 2, FORMULA_TOLERANCE, "1/x, b = 2");
+    // −1/(12 x²), subnormal: x² itself is past the largest double.
+    closeTo(stirlingCorrectionRiseOverB(2e154, 0.25), -2.0833333333333e-310, SUBNORMAL_RELATIVE_TOLERANCE, "x = 2e154");
   });
 });
 
@@ -121,6 +126,11 @@ describe("past the turning point with a small second shape (fixtures/beta-small-
     closeTo(regularizedBetaFromLogs(-9.9e-308, Math.log(9.9e-308), 1e307, 3e-17), 6.692994773705317e-18, REFERENCE_TOLERANCE, "a = 1e307");
     assert.equal(regularizedBetaFromLogs(Math.log(0.7525), Math.log1p(-0.7525), 2, Number.MIN_VALUE), Number.MIN_VALUE);
     assert.equal(regularizedBetaFromLogs(Math.log(0.75), Math.log1p(-0.75), 1, 1.5e-323), 2e-323);
+  });
+
+  it("is ½ at x = ½ for equal tiny shapes, so BETA.INV keeps the right half", () => {
+    closeTo(regularizedBetaFromLogs(Math.log(0.5), Math.log(0.5), 3.2e-28, 3.2e-28), 0.5, Number.EPSILON, "a = b = 3.2e-28");
+    assert.equal(formulaValue("=BETA.INV(0.499999999999999,3.2E-28,3.2E-28)"), 0);
   });
 });
 
