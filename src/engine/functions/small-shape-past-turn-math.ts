@@ -1,8 +1,9 @@
 /**
  * I_x(a, b) past the turning point with a small b, y = 1 − x. There a small b keeps the answer small, and every other route
- * answers 1 − (the upper part), which cancels. Here the answer is −expm1(ln I_y(b, a)) with
- *   ln I_y(b, a) = b ln y − ln Γ(1 + b) + [ln Γ(a + b) − ln Γ(a)] + ln(1 + b Σₙ₌₁ (1 − a)ₙ yⁿ / (n! (n + b))),
- * each term formed without cancelling, so its rounding is a few ulps of b·|ln y| and b·ln a rather than of 1.
+ * answers 1 − (the upper part), which cancels. Here the answer is −expm1(b·M) with M = ln I_y(b, a) / b,
+ *   M = ln y − ln Γ(1 + b) / b + [ln Γ(a + b) − ln Γ(a)] / b + ln(1 + b S) / b,   S = Σₙ₌₁ (1 − a)ₙ yⁿ / (n! (n + b)),
+ * each part formed over b without cancelling, so M keeps a few ulps of |ln y| and ln a, and b, even subnormal, is
+ * multiplied in once at the end.
  */
 
 const EULER_GAMMA = 0.5772156649015329;
@@ -15,6 +16,8 @@ const ZETA_MINUS_ONE = [
 const FIRST_ZETA_POWER = 2;
 // The largest b taken: the ζ series' terms then fall by 8 each, so the table above reaches a double's digits.
 const SMALL_SHAPE = 0.25;
+// Below this a, 1/a and M can pass the largest double.
+const SMALLEST_FIRST_SHAPE = 1e-300;
 // Past the turning point a·y < 1 + b; the series' terms grow to about e^(a·y) before they fall.
 const SPAN = 1 + SMALL_SHAPE;
 const HALF = 0.5;
@@ -22,24 +25,45 @@ const STIRLING_FROM = 10;
 const EPSILON = 1e-16;
 const MAX_ITERATIONS = 200;
 
-/** ln Γ(1 + b) for 0 ≤ b ≤ SMALL_SHAPE, its Taylor series about 1 with ln(1 + b) split off. */
-export function logGammaOnePlus(b: number): number {
+/** (δ(x + b) − δ(x)) / b for δ the remainder of ln Γ past Stirling's formula, x ≥ 10. */
+export type StirlingRiseOverB = (x: number, b: number) => number;
+
+/** ln(1 + r) / r, 1 where r is below a double's digits. */
+const relativeLog = (r: number): number => (Math.abs(r) < EPSILON ? 1 : Math.log1p(r) / r);
+
+/** ((x + b)^−power − x^−power) / b, its limit −power / x^(power + 1) where b / x is below a double's digits. */
+export function inversePowerRiseOverB(power: number, x: number, b: number): number {
+  const ratio = b / x;
+  if (ratio < EPSILON) return -power / x ** (power + 1);
+  return Math.expm1(-power * Math.log1p(ratio)) / b / x ** power;
+}
+
+/** ln Γ(1 + b) / b for 0 ≤ b ≤ SMALL_SHAPE, its Taylor series about 1 with ln(1 + b) split off; −γ at b = 0. */
+export function logGammaOnePlusOverB(b: number): number {
   const tail = ZETA_MINUS_ONE.reduceRight((sum, zeta, index) => sum * -b + zeta / (index + FIRST_ZETA_POWER), 0);
-  return -Math.log1p(b) + (1 - EULER_GAMMA) * b + b * b * tail;
+  return -relativeLog(b) + (1 - EULER_GAMMA) + b * tail;
 }
 
-/** δ(x + b) − δ(x) for δ the remainder of ln Γ past Stirling's formula, x ≥ 10, formed without cancelling. */
-export type StirlingRise = (x: number, b: number) => number;
+/** (ln Γ(z + b) − ln Γ(z + b + 1) + ln Γ(z + 1) − ln Γ(z)) / b = −ln(1 + b/z) / b, without overflow for a tiny z. */
+const recurrenceStepOverB = (z: number, b: number): number => (b >= z ? (Math.log(z) - Math.log(z + b)) / b : -relativeLog(b / z) / z);
 
-/** ln Γ(a + b) − ln Γ(a) for a > 0 and a small b ≥ 0: Γ(z + 1) = z Γ(z) moves a up to Stirling's form, ratios through log1p. */
-export function logGammaRise(a: number, b: number, stirlingRise: StirlingRise): number {
+/** (ln Γ(a + b) − ln Γ(a)) / b for a > 0 and b ≥ 0, ψ(a) at b = 0: Γ(z + 1) = z Γ(z) moves a up to Stirling's
+ *  form, whose remainder's rise over b is `stirlingRiseOverB`. */
+export function logGammaRiseOverB(a: number, b: number, stirlingRiseOverB: StirlingRiseOverB): number {
+  const { top, rest } = riseBesideLogTop(a, b, stirlingRiseOverB);
+  return rest + Math.log(top + b);
+}
+
+/** The rise over b split as ln(top + b) and the rest, top being a moved up to Stirling's form. ln(top + b) is kept apart
+ *  so a caller can first add it to the ln y it nearly cancels: past the turn a·y is near 1. */
+function riseBesideLogTop(a: number, b: number, stirlingRiseOverB: StirlingRiseOverB): { top: number; rest: number } {
   const shift = { a, sum: 0 };
-  for (; shift.a < STIRLING_FROM; shift.a += 1) shift.sum -= Math.log1p(b / shift.a);
+  for (; shift.a < STIRLING_FROM; shift.a += 1) shift.sum += recurrenceStepOverB(shift.a, b);
   const top = shift.a;
-  return shift.sum + (top - HALF) * Math.log1p(b / top) + b * Math.log(top + b) - b + stirlingRise(top, b);
+  return { top, rest: shift.sum + (1 - HALF / top) * relativeLog(b / top) - 1 + stirlingRiseOverB(top, b) };
 }
 
-/** Σₙ₌₁ (1 − a)ₙ yⁿ / (n! (n + b)). */
+/** S = Σₙ₌₁ (1 − a)ₙ yⁿ / (n! (n + b)). */
 function riseSeries(y: number, a: number, b: number): number {
   const state = { term: 1, sum: 0 };
   for (let n = 1; n <= MAX_ITERATIONS; n += 1) {
@@ -51,13 +75,15 @@ function riseSeries(y: number, a: number, b: number): number {
   return state.sum;
 }
 
-/** Whether I_x(a, b) past the turning point is taken here: a small b, and y within the span and below ½. */
+/** Whether I_x(a, b) past the turning point is taken here: a small b, a not tiny, and y within the span and below ½. */
 export function takesSmallShapePastTurn(y: number, a: number, b: number, belowTurn: boolean): boolean {
-  return !belowTurn && b > 0 && b <= SMALL_SHAPE && a * y <= SPAN && y <= HALF;
+  return !belowTurn && b > 0 && b <= SMALL_SHAPE && a >= SMALLEST_FIRST_SHAPE && a * y <= SPAN && y <= HALF;
 }
 
 /** I_x(a, b) = 1 − I_y(b, a) for a small b, from y = 1 − x and ln y. */
-export function smallShapePastTurn(y: number, logY: number, a: number, b: number, stirlingRise: StirlingRise): number {
-  const logUpper = b * logY - logGammaOnePlus(b) + logGammaRise(a, b, stirlingRise) + Math.log1p(b * riseSeries(y, a, b));
-  return -Math.expm1(logUpper);
+export function smallShapePastTurn(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB): number {
+  const series = riseSeries(y, a, b);
+  const { top, rest } = riseBesideLogTop(a, b, stirlingRiseOverB);
+  const logUpperOverB = logY + Math.log(top + b) - logGammaOnePlusOverB(b) + rest + relativeLog(b * series) * series;
+  return -Math.expm1(b * logUpperOverB);
 }

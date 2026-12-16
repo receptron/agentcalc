@@ -8,14 +8,16 @@ tiny-shape expansion covers only the smallest b. Taking the lower fraction past 
 
 ## Approach
 
-- New pure module `src/engine/functions/small-shape-past-turn-math.ts`. The answer is −expm1(ln I_y(b, a)), y = 1 − x, with
-  ln I_y(b, a) = b ln y − ln Γ(1 + b) + [ln Γ(a + b) − ln Γ(a)] + ln(1 + b Σ (1 − a)ₙ yⁿ / (n! (n + b))).
-  Each term is formed without cancelling:
-  - ln Γ(1 + b) by its Taylor series with ln(1 + b) split off (ζ(k) − 1 coefficients);
-  - ln Γ(a + b) − ln Γ(a) by Γ(z + 1) = z Γ(z) up to Stirling's form, ratios through log1p;
-  - the rise of Stirling's remainder through expm1 (`stirlingCorrectionRise` in special-functions.ts, injected so the
-    module does not import special-functions).
-- `takesSmallShapePastTurn` routes to it past the turning point for b up to ¼, with a·y within the span where the series'
+- New pure module `src/engine/functions/small-shape-past-turn-math.ts`. The answer is −expm1(b·M), y = 1 − x, with
+  M = ln I_y(b, a) / b = ln y − ln Γ(1 + b) / b + [ln Γ(a + b) − ln Γ(a)] / b + ln(1 + b S) / b, S = Σ (1 − a)ₙ yⁿ / (n! (n + b)).
+  Each part is formed over b, so b, even subnormal, is multiplied in once at the end:
+  - ln Γ(1 + b) / b by its Taylor series with ln(1 + b) split off (ζ(k) − 1 coefficients);
+  - the rise of ln Γ over b by Γ(z + 1) = z Γ(z) up to Stirling's form, ratios through ln(1 + r) / r, and through a
+    difference of logarithms where the ratio would overflow;
+  - the rise of Stirling's remainder over b (`stirlingCorrectionRiseOverB` in special-functions.ts, injected so the
+    module does not import special-functions);
+  - ln y added first to ln(a + b), which it nearly cancels past the turn.
+- `takesSmallShapePastTurn` routes to it past the turning point for b up to ¼ and a not tiny (where 1/a would overflow), with a·y within the span where the series'
   terms stay bounded, and y up to ½. The route comes first, ahead of the tiny-shape tail.
 
 ## Verification

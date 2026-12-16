@@ -10,7 +10,7 @@ import { SMALLEST_NORMAL } from "../decimalText";
 import { betaFractionNearOne, takesFractionFromComplement } from "./beta-fraction-near-one-math";
 import { ROUND_UP_ROOM, lowerAnswerLift, lowerTailFromFront } from "./beta-lower-front-math";
 import { takesPowerSeries } from "./beta-series-route-math";
-import { smallShapePastTurn, takesSmallShapePastTurn } from "./small-shape-past-turn-math";
+import { inversePowerRiseOverB, smallShapePastTurn, takesSmallShapePastTurn } from "./small-shape-past-turn-math";
 import { exactLambda } from "./exactLambda";
 import { log1pmx } from "./log1pmx";
 import { betaNearMean, isNearBetaMean } from "./largeShapeBeta";
@@ -44,10 +44,9 @@ export function stirlingCorrection(x: number): number {
   return STIRLING_TERMS.reduceRight((sum, term) => sum * inverseSquare + term, 0) / x;
 }
 
-/** stirlingCorrection(x + b) − stirlingCorrection(x) for x ≥ 10 and b ≥ 0, each power's change through expm1, so a small b keeps its digits. */
-export function stirlingCorrectionRise(x: number, b: number): number {
-  const logRatio = Math.log1p(b / x);
-  return STIRLING_TERMS.reduce((sum, term, k) => sum + (term / x ** (2 * k + 1)) * Math.expm1(-(2 * k + 1) * logRatio), 0);
+/** (stirlingCorrection(x + b) − stirlingCorrection(x)) / b for x ≥ 10 and b ≥ 0, each power's change taken over b, so a small b keeps its digits. */
+export function stirlingCorrectionRiseOverB(x: number, b: number): number {
+  return STIRLING_TERMS.reduce((sum, term, k) => sum + term * inversePowerRiseOverB(2 * k + 1, x, b), 0);
 }
 
 function lanczosLogGamma(x: number): number {
@@ -167,7 +166,7 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   const complement = Math.exp(logComplement);
   const belowTurn = x < turningPoint(a, b);
   const bySeries = takesPowerSeries(complement, a, b, belowTurn);
-  if (takesSmallShapePastTurn(complement, a, b, belowTurn)) return scale * smallShapePastTurn(complement, logComplement, a, b, stirlingCorrectionRise);
+  if (takesSmallShapePastTurn(complement, a, b, belowTurn)) return scale * smallShapePastTurn(complement, logComplement, a, b, stirlingCorrectionRiseOverB);
   const tail = tinyShapeTail(complement, logComplement, a, b, !belowTurn);
   if (tail !== null) return scale * tail;
   // A tiny a by symmetry, I_x(a, b) = 1 − I_(1−x)(b, a): the fraction below loses about −ln a ulps in its front.
