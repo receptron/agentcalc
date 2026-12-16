@@ -299,15 +299,26 @@ export function unbracketCalledLambdas(text: string): string {
  *  around a LAMBDA, and a LAMBDA a call answers, do not keep it from being called. */
 export const inlineLambdaCalls = (text: string): string => inlinedFrom(unbracketCalledLambdas(text), 0);
 
+// A loop rather than a recursion per LAMBDA: a formula can hold more LAMBDAs than the stack has frames.
 function inlinedFrom(text: string, from: number): string {
+  const state = { text, from };
+  for (;;) {
+    const step = inlinedStep(state.text, state.from);
+    if (step === null) return state.text;
+    Object.assign(state, step);
+  }
+}
+
+/** `text` with the first LAMBDA from `from` inlined if it is called, and where to look next; null when there is none. */
+function inlinedStep(text: string, from: number): { text: string; from: number } | null {
   const start = nextLambda(text, from);
-  if (start === -1) return text;
+  if (start === -1) return null;
   const open = text.indexOf("(", start);
   const close = endOfBracket(text, open);
   const written = text.slice(start, close);
   const lambda = parseLambda(written);
-  if (text[close] !== "(" || writtenLambda(written) === null) return inlinedFrom(text, open + 1);
+  if (text[close] !== "(" || writtenLambda(written) === null) return { text, from: open + 1 };
   const end = endOfBracket(text, close);
   const inlined = lambda ? (inlinedCall(lambda, splitArguments(text.slice(close + 1, end - 1))) ?? WRONG_ARGUMENT_COUNT) : INVALID_PARAMETER;
-  return inlinedFrom(text.slice(0, start) + inlined + text.slice(end), start);
+  return { text: text.slice(0, start) + inlined + text.slice(end), from: start };
 }
