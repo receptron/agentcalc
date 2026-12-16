@@ -10,7 +10,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { maximise, zeroCurvature, type Curvature, type Maximum } from "./newton-math";
-import type { Matrix } from "./matrix-math";
+import { inverse, type Matrix } from "./matrix-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
 import {
   logTimeAt,
@@ -164,29 +164,29 @@ function standardisedAt(subject: ScaledSubject, theta: readonly number[]): numbe
 const slopeCurvature = (law: ErrorLaw, subject: ScaledSubject, theta: readonly number[]): number =>
   Math.abs(law.censored(standardisedAt(subject, theta)).second) * squaredLength(subject.x);
 
-/** θ with b moved along the censored subject of the largest curvature in the slopes until it lies log |x̃|² below the
- *  line, where its curvature (e^u·|x̃|² at worst) is of the order of one event's. */
-function survivedStep(law: ErrorLaw, censored: readonly ScaledSubject[], theta: number[]): number[] {
-  const weights = censored.map((subject) => slopeCurvature(law, subject, theta));
-  const top = weights.reduce((best, weight, i) => (weight > (weights[best] ?? 0) ? i : best), 0);
-  const strongest = censored[top];
-  if (!strongest) return theta;
-  const size = squaredLength(strongest.x);
-  const shift = (standardisedAt(strongest, theta) + Math.log(size)) / size;
-  return theta.map((value, j) => (j < strongest.x.length ? value + shift * (strongest.x[j] ?? 0) : value));
+const dot = (left: readonly number[], right: readonly number[]): number => left.reduce((sum, value, j) => sum + value * (right[j] ?? 0), 0);
+
+/** θ with the least b (no intercept) that puts every held subject log |x̃|² below the line at once, where its
+ *  curvature (e^u·|x̃|² at worst) is of one event's order: b = Xᵀ(XXᵀ)⁻¹t; #NUM! where their directions are dependent. */
+function heldBelow(held: readonly ScaledSubject[], start: readonly number[]): number[] | SpreadsheetError {
+  const width = start.length - 2;
+  const c = start.at(-1) ?? 0;
+  const gram = inverse(held.map((left) => held.map((right) => dot(left.x, right.x))));
+  if (isSpreadsheetErrorValue(gram)) return gram;
+  const targets = held.map((subject) => c * subject.y + Math.log(squaredLength(subject.x)));
+  const weights = gram.map((row) => dot(row, targets));
+  return start.map((value, j) => (j < width ? held.reduce((sum, subject, i) => sum + (subject.x[j] ?? 0) * (weights[i] ?? 0), 0) : value));
 }
 
-// Greedy Kaczmarz steps per covariate: each pulls the strongest subject to its place; between far subjects whose
-// directions are not orthogonal a step undoes part of the last, and the error shrinks by about the cosine squared.
-const FALLBACK_STEPS_PER_COVARIATE = 16;
-
-/** The start with b moved step by step, each time along the censored subject then of the largest curvature in the
- *  slopes (at b = 0 the rank-1 curvature of one far out in covariates swallows the events'); null where nothing moved. */
+/** The start with b moved so that the censored subjects whose curvature in the slopes outweighs all the events' (each
+ *  at most of order 1) lie far below the line together (at b = 0 the rank-1 curvature of one far out in covariates
+ *  swallows the events'); null where none does or their directions are dependent. */
 function survivedStart(law: ErrorLaw, subjects: readonly ScaledSubject[], start: number[]): number[] | null {
   const censored = subjects.filter((subject) => !subject.event);
-  const sweeps = Array.from({ length: FALLBACK_STEPS_PER_COVARIATE * (start.length - 2) });
-  const moved = sweeps.reduce<number[]>((theta) => survivedStep(law, censored, theta), start);
-  return moved.some((value, j) => value !== start[j]) ? moved : null;
+  const events = subjects.length - censored.length;
+  const strong = censored.filter((subject) => slopeCurvature(law, subject, start) > events);
+  const theta = strong.length > 0 ? heldBelow(strong, start) : NUM_ERROR;
+  return isSpreadsheetErrorValue(theta) ? null : theta;
 }
 
 /** The maximum from the start, else, where that start's information is singular, from the survived start. */

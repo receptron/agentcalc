@@ -141,6 +141,17 @@ describe("a censored subject far out in two covariates", () => {
     });
   });
 
+  it("restarts beyond the far subject beside more ordinary censored subjects than covariates", () => {
+    const durations = "{1;4;1;4;1;4;1;4;2;3;3;3}, {1;1;1;1;1;1;1;1;0;0;0;0}";
+    const tail = ";1,-1;-1,1;1,1}";
+    DISTRIBUTIONS.forEach((distribution) => {
+      const fitted = (covariates: string) => spilledBeside(`=SURVREG(${durations}, ${covariates}, "${distribution}")`, ALONE);
+      const original = fitted(`{-1,-1;-1,-1;-1,1;-1,1;1,-1;1,-1;1,1;1,1;1e9,1e9${tail}`);
+      const rotated = fitted("{-1,0;-1,0;0,-1;0,-1;0,1;0,1;1,0;1,0;1e9,0;0,1;0,-1;1,0}");
+      near(numberAt(original, 5, 1), numberAt(rotated, 5, 1), SAME_MAXIMUM, distribution);
+    });
+  });
+
   it("restarts beyond censored subjects far out in two independent directions", () => {
     const units = [0, 1, 2, 3].flatMap((j) => [1, -1].map((sign) => [0, 1, 2, 3].map((h) => (h === j ? sign : 0))));
     const covariates = [...units.flatMap((x) => [x, x]), [1e9, 1e9, 0, 0], [0, 0, 1e9, 1e9]];
@@ -155,17 +166,21 @@ describe("a censored subject far out in two covariates", () => {
   });
 
   it("restarts beyond censored subjects far out in opposing, non-orthogonal directions", () => {
+    const FAR = 1e9;
     const corners = [-1, 1].flatMap((a) => [-1, 1].flatMap((b) => [-1, 1].map((c) => [a, b, c])));
-    const covariates = [...corners.flatMap((x) => [x, x]), [1e9, 1e9, 0], [-1e9, -1e9, 1e9]];
     const events = corners.length * 2;
-    const rowsOf = (map: (x: number[]) => number[]): StoredCellValue[][] =>
-      covariates.map((x, r) => [r < events ? 1 + 3 * (r % 2) : 2, r < events ? 1 : 0, ...map(x)]);
-    // An invertible change that makes the two censored directions orthogonal, where one step for each is enough.
-    const orthogonal = ([a = 0, b = 0, c = 0]: number[]): number[] => [(a + b) / 2 + c, (a - b) / 2, c];
-    const n = covariates.length;
-    DISTRIBUTIONS.forEach((distribution) => {
-      const fitted = (rows: StoredCellValue[][]) => spilledBeside(`=SURVREG(A1:A${n}, B1:B${n}, C1:E${n}, "${distribution}")`, rows);
-      near(numberAt(fitted(rowsOf((x) => x)), 6, 1), numberAt(fitted(rowsOf(orthogonal)), 6, 1), SAME_MAXIMUM, distribution);
+    // The second subject leans back on the first by more as its third covariate shrinks.
+    [FAR, FAR / 10].forEach((lift) => {
+      const covariates = [...corners.flatMap((x) => [x, x]), [FAR, FAR, 0], [-FAR, -FAR, lift]];
+      const rowsOf = (map: (x: number[]) => number[]): StoredCellValue[][] =>
+        covariates.map((x, r) => [r < events ? 1 + 3 * (r % 2) : 2, r < events ? 1 : 0, ...map(x)]);
+      // An invertible change that makes the two censored directions orthogonal.
+      const orthogonal = ([a = 0, b = 0, c = 0]: number[]): number[] => [(a + b) / 2 + (FAR / lift) * c, (a - b) / 2, c];
+      const n = covariates.length;
+      DISTRIBUTIONS.forEach((distribution) => {
+        const fitted = (rows: StoredCellValue[][]) => spilledBeside(`=SURVREG(A1:A${n}, B1:B${n}, C1:E${n}, "${distribution}")`, rows);
+        near(numberAt(fitted(rowsOf((x) => x)), 6, 1), numberAt(fitted(rowsOf(orthogonal)), 6, 1), SAME_MAXIMUM, `${distribution} ${lift}`);
+      });
     });
   });
 });
