@@ -36,6 +36,8 @@ const TAIL_ROUNDING = 1e-12;
 const SUBNORMAL_ROUNDING = 1e-4;
 // A move in a parameter that must lower the likelihood at a maximum, yet stay above its rounding.
 const NUDGE = 1e-6;
+// A slope whose standard error is 1e5 moves the likelihood by less than its rounding over a step of 1e-6.
+const FLAT_SLOPE_NUDGE = 0.1;
 // A spread of 1e-12 is known to a part in 1e4 of itself once the durations round to doubles.
 const RATIO_LOG_SIGMA = 1e-4;
 // Below this a p is subnormal and keeps only an absolute precision.
@@ -456,13 +458,18 @@ describe("Newton settling where the start is far from the answer", () => {
     const [durations, events, xs] = [
       [1, 4, 1, 4, 1],
       [1, 1, 1, 1, 0],
-      [0, 0, 1e-12, 1e-12, 1],
+      [0, 0, 1e-6, 1e-6, 1],
     ];
     const table = spilledBeside(`=SURVREG({${durations.join(";")}}, {${events.join(";")}}, {${xs.join(";")}}, "lognormal")`, ALONE);
     const fitted = [1, 2, 3].map((row) => numberAt(table, row, 1));
     const best = logNormalLikelihood(durations, events, xs, fitted);
-    const steeper = fitted.map((value, j) => (j === 0 ? value + 1 : value));
-    assert.ok(logNormalLikelihood(durations, events, xs, steeper) <= best, `slope ${fitted[0] ?? Number.NaN} is not a maximum`);
+    near(numberAt(table, 4, 1), best, SAME_MAXIMUM, "log-likelihood at the fit");
+    fitted.forEach((_, j) =>
+      [-1, 1].forEach((sign) => {
+        const moved = fitted.map((value, h) => (h === j ? value + sign * (j === 0 ? FLAT_SLOPE_NUDGE : NUDGE) : value));
+        assert.ok(logNormalLikelihood(durations, events, xs, moved) < best, `parameter ${j} nudged ${sign}`);
+      }),
+    );
   });
 });
 
