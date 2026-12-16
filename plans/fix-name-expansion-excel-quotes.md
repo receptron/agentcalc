@@ -1,4 +1,4 @@
-# Fix: defined-name expansion reads a cell's quoted text by the evaluator's rule (#159)
+# Fix: expand defined names in a cell's formula with Excel's quote rule (#159)
 
 ## Problem
 
@@ -13,8 +13,10 @@ closing quote kept the text open, so a name written inside a later string litera
 - `stringLiterals.ts` names the two rules: `EVALUATOR_QUOTES` (the evaluator's form, as before) and `EXCEL_QUOTES`
   (a cell's formula: a quote written twice stands for one, `\` is ordinary; `'…'` by the apostrophe rule).
 - `nameBinding.ts` takes the rule as a parameter wherever it skips quoted text (`findOutsideQuotes`, `endOfBracket`,
-  `splitArguments`, `writtenLambda`, `parseLambda`, `substituteName(s)` and what they call), defaulting to
-  `EVALUATOR_QUOTES`, so every caller in the evaluator reads as before.
+  `splitArguments`, `writtenLambda`, `parseLambda`, `substituteName(s)` and what they call, `stripOuterParens`
+  included), defaulting to `EVALUATOR_QUOTES`, so every caller in the evaluator reads as before.
+- `outerParens.ts`: `stripOuterParens` takes an optional rule; left out, it scans as before (`unquotedIndices`). Given the
+  evaluator's rule it agrees with that scan (checked over generated text).
 - `definedNameExpansion.ts` carries the rule through one expansion. `calculator.ts` expands a cell's formula with
   `EXCEL_QUOTES`; the circular-name check reads a definition, which is Excel text, with `EXCEL_QUOTES` (it decides from
   the names reached, which the rule does not change).
@@ -28,8 +30,11 @@ closing quote kept the text open, so a name written inside a later string litera
 ## Tests
 
 - `tests/engine/test_nameExpansionExcelQuotes.ts`: the issue's cases and their neighbours (a doubled quote, a LET, a
-  LAMBDA's arguments, a name whose definition holds `\`), and a generated property: writing every `\` as `/` in the
+  LAMBDA's arguments, a name whose definition holds `\`; definitions whose quoted text holds a comma and the
+  parameter's name, a LAMBDA in brackets called through LET, and one Excel reads as an invalid parameter), and a generated property: writing every `\` as `/` in the
   formula and the definitions changes the answer only by the same swap. Rerun with `NAME_QUOTES_SEED=<seed>`.
-- Without the Excel rule in `calculator.ts` the test fails on its assertions.
+- Without the Excel rule in `calculator.ts`, or at any one handoff inside the expansion, the test fails on its
+  assertions; the one exception is the brackets `bracketedOnce` takes off and puts back, which give the same expression
+  under either rule.
 - A differential against main over generated formulas: answers differ only for formulas or definitions holding `\`
   before a quote, and the property fails on main and holds here.

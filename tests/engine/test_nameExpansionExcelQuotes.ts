@@ -14,6 +14,12 @@ const NAMES: DefinedNameSpec[] = [
   { name: "K", refersTo: "=7" },
   { name: "Hh", refersTo: '=LAMBDA(s,s&"\\"&"(K)")' },
   { name: "Two", refersTo: "=LAMBDA(a,b,a&b)" },
+  // Read by the evaluator's rule, the quoted ",s," would end early: its comma would split the body and its s be bound.
+  { name: "Q", refersTo: '=LAMBDA(s,"\\"&",s,"&s)' },
+  // A LAMBDA in brackets answered by a call: the brackets are taken off by the same rule, or LET cannot call it.
+  { name: "Gr", refersTo: '=LAMBDA(x,(LAMBDA(y,y&"\\")))' },
+  // Excel reads "\" as a parameter here, which is no name; the evaluator's rule would read one parameter and a text.
+  { name: "Bad", refersTo: '=LAMBDA(a,"\\",a,"\\")' },
 ];
 
 /** What `formula` answers in A1 of a sheet defining `names`. */
@@ -31,6 +37,9 @@ const CASES: readonly [formula: string, expected: CellValue][] = [
   ['=Two("x\\","y")&" K "', "x\\y K "],
   ['=Hh("q")&K', "q\\(K)7"],
   ['=G&" F(5) "', "C:\\ F(5) "],
+  ["=Q(7)", "\\,s,7"],
+  ["=LET(z,Gr(1),z(1))", "1\\"],
+  ["=Bad(1)", "#NAME?"],
 ];
 
 describe("defined names in a formula's quoted text", () => {
@@ -56,6 +65,8 @@ const PIECES = [
   '"(,)"',
   "1",
   '""""',
+  "Q(7)",
+  "LET(z,Gr(1),z(1))",
 ];
 const MAX_PIECES = 5;
 const TRIALS = 200;

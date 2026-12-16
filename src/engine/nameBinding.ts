@@ -108,7 +108,7 @@ export function parseLambda(text: string, quotes: QuoteRule = EVALUATOR_QUOTES):
 
 /** The LAMBDA `text` is, written without the brackets around it, or null when it is no LAMBDA. */
 const loneLambda = (text: string, quotes: QuoteRule): string | null => {
-  const lone = stripOuterParens(text);
+  const lone = stripOuterParens(text, quotes);
   return writtenLambda(lone, quotes) === null ? null : lone;
 };
 
@@ -131,14 +131,14 @@ const INVALID_PARAMETER = "#NAME?";
 
 // An argument passed on through another call is already bracketed, and bracketing it again at every level grows
 // the text with the recursion depth, which the evaluator reads ever more slowly.
-const bracketedOnce = (argument: string): string => `(${stripOuterParens(argument)})`;
+const bracketedOnce = (argument: string, quotes: QuoteRule): string => `(${stripOuterParens(argument, quotes)})`;
 
 /** A LAMBDA's body with each parameter replaced by the bracketed argument written for it, a parameter left
  *  out by the omitted call, or null when the LAMBDA does not take that many arguments. */
 function inlinedCall(lambda: Lambda, writtenArguments: string[], quotes: QuoteRule): string | null {
   const argumentTexts = givenArguments(lambda, writtenArguments);
   if (!acceptsArgumentCount(lambda.params, argumentTexts.length)) return null;
-  const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT) }));
+  const bindings = lambda.params.map(({ name }, index): Binding => ({ name, text: bracketedOnce(argumentTexts[index] || OMITTED_ARGUMENT, quotes) }));
   return asCalledText(substituteNames(lambda.body, bindings, quotes), quotes);
 }
 
