@@ -22,6 +22,8 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import { answerOverNothing, namesCell, rangesWithout, writtenReferences } from "../subtotalRanges";
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { leavesRowOut } from "../filteredRows";
+import { toScalarNumber } from "../numericCoercion";
+import { numberWritten } from "../emptyArgumentNumber";
 import { numberArg } from "./distribution-args";
 import { referenced } from "./workbook-info";
 
@@ -52,10 +54,11 @@ const K_INDEX = LEADING_ARGS + 1;
 
 /** LARGE … QUARTILE.EXC over the numbers left, with k: k is required (#VALUE! without it), and its
  *  error, then the first error kept in the array, is the answer. */
-function overArray(name: string, args: string[], context: FunctionContext, options: AggregateOptions): FormulaValue {
+function overArray(name: string, args: string[], context: FunctionContext, options: AggregateOptions, kValue?: CellValue): FormulaValue {
   // The array form takes exactly an array and k.
   if (args.length !== K_INDEX + 1) return VALUE_ERROR;
-  const k = numberArg(args, context, K_INDEX);
+  const k =
+    kValue === undefined ? numberArg(args, context, K_INDEX) : numberWritten(requiredArg(context, args, K_INDEX), () => toScalarNumber(kValue, context));
   if (isSpreadsheetErrorValue(k)) return k;
   const values = arrayValues(requiredArg(context, args, LEADING_ARGS), context, skipper(options, context), options);
   const error = values.find((value): value is SpreadsheetError => isSpreadsheetErrorValue(value));
@@ -101,22 +104,37 @@ function referenceReading(arg: string, context: FunctionContext): ReferenceReadi
 const argumentKind = (arg: string, context: FunctionContext): AggregateArgumentKind =>
   mayAnswerReference(arg) && !isSoleReference(arg.trim()) ? "undecided" : aggregateArgumentKind(arg, referenceReading(arg, context));
 
+/** How a written fourth argument that is no plain reference reads, with its value where that reading calculated one. */
+interface FourthReading {
+  text: string;
+  kind: ReferenceReading;
+  value?: FormulaValue;
+}
+
+/** The fourth argument read once, or null when it is left out, empty or a plain reference. */
+function readFourth(args: string[], context: FunctionContext): FourthReading | null {
+  const text = args[K_INDEX];
+  if (text === undefined || text.trim() === "" || isSoleReference(text.trim())) return null;
+  const reading = referenced(text, context);
+  return reading.kind === "value" ? { text, kind: reading.kind, value: reading.value } : { text, kind: reading.kind };
+}
+
 /** The table the fourth argument answers when AGGREGATE lifts it, else null. */
-function liftedFourth(functionNumber: number, args: string[], context: FunctionContext): CellArray | null {
-  const fourth = args[K_INDEX];
-  if (fourth === undefined || fourth.trim() === "" || isSoleReference(fourth.trim())) return null;
-  const kind = aggregateArgumentKind(fourth, referenceReading(fourth, context));
-  if (!liftsFourthArgument(functionNumber, kind)) return null;
-  const value = context.evaluateValue?.(fourth) ?? null;
+function liftedFourth(functionNumber: number, fourth: FourthReading | null, context: FunctionContext): CellArray | null {
+  if (fourth === null || !liftsFourthArgument(functionNumber, aggregateArgumentKind(fourth.text, fourth.kind))) return null;
+  const value = context.evaluateValue ? (fourth.value ?? context.evaluateValue(fourth.text)) : null;
   return isCellArray(value) ? value : null;
 }
 
+/** k as the fourth argument's reading already calculated it, when that is one value. */
+const knownK = (fourth: FourthReading | null): CellValue | undefined => (fourth?.value === undefined || isCellArray(fourth.value) ? undefined : fourth.value);
+
 /** AGGREGATE once its fourth argument is one value. */
-function aggregateOnce(functionNumber: number, optionsNumber: number, args: string[], context: FunctionContext): FormulaValue {
+function aggregateOnce(functionNumber: number, optionsNumber: number, args: string[], context: FunctionContext, kValue?: CellValue): FormulaValue {
   const name = aggregateFunctionName(functionNumber);
   const options = aggregateOptions(optionsNumber);
   if (name === null || options === null) return VALUE_ERROR;
-  if (takesArrayAndK(functionNumber)) return overArray(name, args, context, options);
+  if (takesArrayAndK(functionNumber)) return overArray(name, args, context, options, kValue);
   const refused = writtenReferences(args.slice(LEADING_ARGS)).some((arg) => refusesArgument(functionNumber, argumentKind(arg, context)));
   return refused ? VALUE_ERROR : overReferences(name, args, context, options);
 }
@@ -127,8 +145,9 @@ const aggregateHandler: FunctionHandler = (args, context) => {
   const optionsNumber = numberArg(args, context, 1);
   if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
   if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
-  const lifted = liftedFourth(functionNumber, args, context);
-  if (lifted === null) return aggregateOnce(functionNumber, optionsNumber, args, context);
+  const fourth = readFourth(args, context);
+  const lifted = liftedFourth(functionNumber, fourth, context);
+  if (lifted === null) return aggregateOnce(functionNumber, optionsNumber, args, context, knownK(fourth));
   const withFourth = (cell: CellValue): string[] => args.map((arg, index) => (index === K_INDEX ? constantElement(cell) : arg));
   return lifted.map((row) => row.map((cell) => scalarAnswer(aggregateOnce(functionNumber, optionsNumber, withFourth(cell), context))));
 };
