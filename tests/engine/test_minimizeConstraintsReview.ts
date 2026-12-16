@@ -143,7 +143,11 @@ describe("cases the contract rounds found", () => {
 
   it("weighs the rows by their multipliers, as scipy does, so a step that leaves f unchanged is shortened, not taken", () => {
     const hinge = "1E10*MAX(0,INDEX(p,1)-0.1+INDEX(p,3)-0.01*(INDEX(p,2)-1))^2";
-    assertLandsOn(`=MINIMIZE(LAMBDA(p,0.25*(INDEX(p,2)-2)^2+69*INDEX(p,1)^2+0.6*INDEX(p,1)+${hinge}+0.125*INDEX(p,3)^2),{0,0,0},,,,,,{1,0,0},0.1)`, [0.1, 2, 0], 0.75);
+    assertLandsOn(
+      `=MINIMIZE(LAMBDA(p,0.25*(INDEX(p,2)-2)^2+69*INDEX(p,1)^2+0.6*INDEX(p,1)+${hinge}+0.125*INDEX(p,3)^2),{0,0,0},,,,,,{1,0,0},0.1)`,
+      [0.1, 2, 0],
+      0.75,
+    );
   });
 
   it("stops where f's curvature over the difference step turns its slope around, as scipy does (a documented limit)", () => {
