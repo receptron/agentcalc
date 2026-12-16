@@ -112,6 +112,22 @@ CASES = [
     ("x*COS(x)*COS(x + 1)", x * sp.cos(x) * sp.cos(x + 1), [(0, 2)]),
     ("(2*x - 3)*COS(3*x)^3", (2 * x - 3) * sp.cos(3 * x) ** 3, [(-1, 1)]),
     ("SIN(2*x)*x^2*SIN(x - 1)/4", sp.sin(2 * x) * x**2 * sp.sin(x - 1) / 4, [(0, 2.5)]),
+    ("TAN(x)", sp.tan(x), [(-1, 1.5), (2, 4)]),
+    ("COT(2*x + 1)", sp.cot(2 * x + 1), [(0, 1), (1.5, 2.5)]),
+    ("SEC(x/3)", sp.sec(x / 3), [(-4, 4.5)]),
+    ("SEC(x)", sp.sec(x), [(-1.57, 1.5)]),
+    ("CSC(-x)", sp.csc(-x), [(-3, -0.25)]),
+    ("TANH(2*x)", sp.tanh(2 * x), [(-2, 3)]),
+    ("TANH(x/2)", sp.tanh(x / 2), [(-40, 60)]),
+    ("3*TAN(x) - SEC(2*x)", 3 * sp.tan(x) - sp.sec(2 * x), [(-0.7, 0.7)]),
+    ("COT(x)/2 + CSC(x)", sp.cot(x) / 2 + sp.csc(x), [(0.5, 3)]),
+    ("TAN(x)^2", sp.tan(x) ** 2, [(-1, 1.5), (2, 4)]),
+    # sympy 1.14.0 leaves sec(2*x + 1)**2 unintegrated; 1/cos(2*x + 1)**2 is the same function, and quad checks it.
+    ("SEC(2*x + 1)^2", 1 / sp.cos(2 * x + 1) ** 2, [(-1, 0.25)]),
+    ("SEC(2*x)^2", sp.sec(2 * x) ** 2, [(-0.7, 0.7)]),
+    ("CSC(x/3)^2", sp.csc(x / 3) ** 2, [(0.5, 9)]),
+    ("POWER(COT(-x), 2)", sp.cot(-x) ** 2, [(-3, -0.5)]),
+    ("3*TAN(x)^2 - SEC(x)^2/2", 3 * sp.tan(x) ** 2 - sp.sec(x) ** 2 / 2, [(-1.4, 1.4)]),
 ]
 
 
