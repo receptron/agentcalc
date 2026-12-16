@@ -1,4 +1,4 @@
-# fix: the QUADPROG KKT check allows a gradient its rounding (#149)
+# fix: the QUADPROG KKT check moves x within the rounding it carries (#149)
 
 ## Problem
 
@@ -19,17 +19,28 @@
 
 ## Fix
 
-The fix is in the test checker only; the solver is unchanged. In `isCombination`:
+The fix is in the test checker only; the solver is unchanged.
 
-- A weight whose contribution is below CLOSE_SHARE of the largest gradient term now counts as 0. A weight below
-  CLOSE_SHARE of the largest contribution already did. Zeroing a weight cannot certify a point, because the weights left
-  must still meet every entry.
-- Each gradient entry is also allowed its rounding, `gradientRounding`: CLOSE_SHARE × Σ_j |Q_kj| × the coupled size of
-  x_j. That is the rounding Q·x carries from entries solved on larger ones, and no more, as `rowSlack` allows a row.
+- **The rule.** The KKT check moves x within the rounding it carries. It asks whether −(Q·(x + δ) + c) is a combination
+  of the active normals for some δ with |δ_j| ≤ CLOSE_SHARE × x_j's coupled size, the allowance `rowSlack` already uses.
+- **The fit.** It runs in two stages:
+  - The normals alone are fitted first, exactly as before. If they meet every entry, x passes.
+  - Only otherwise, δ is fitted with the multipliers in the same bounded least squares. Q's column j is weighed within
+    ±that bound (`roundingColumns`).
+  - Each entry is held to SLACK of its own terms, as before.
+  - The first stage keeps every point the old check passed: with the extra columns, the fit can leave a residue at
+    rounding level on an entry whose terms are 0.
+- **Why not separate allowances.** Review round 1 showed them wrong in three ways:
+  - Rounding moves the gradient only along Q's range, so independent per-entry allowances would hide a descent along
+    Q's null space.
+  - δ is bounded before Q multiplies it, so a huge entry cannot overflow the allowance.
+  - No multiplier is zeroed by the gradient's size, so one as small as the entry it meets stays.
+- **The first form.** It needs no special rule: entry 0 holds the normal's weight at 0 once δ can take entry 1's residue.
 
 ## Tests
 
-tests/engine/test_quadraticProgramChecks.ts. Each new test fails with its own rule removed.
+tests/engine/test_quadraticProgramChecks.ts. The seed and second-form tests fail without the rounding columns. Review
+round 1's three cases are pinned in both directions.
 
 - Seed 103238's program:
   - QUADPROG's answer and [−2.66, 0.08] pass;
@@ -37,6 +48,12 @@ tests/engine/test_quadraticProgramChecks.ts. Each new test fails with its own ru
 - The second form's program:
   - x₁ at the rounding of 0 passes;
   - x₁ = 1e-6 is rejected.
+- Round 1's cases:
+  - a multiplier of 1e-15 at an exact optimum is kept;
+  - a descent along Q's null space beside entries of 1e14 is rejected;
+  - a point off by 1e300 in the gradient beside a Q entry of 1e300 is rejected without overflow.
+  - Each case's optimum passes.
+- A point the normals meet exactly passes. It fails without the first stage; the sweep found it.
 - Every existing reject case still rejects.
 - A sweep compares the old and new checker over generated programs. The new one rejects nothing the old one passed,
   and it passes every program the generator draws there.

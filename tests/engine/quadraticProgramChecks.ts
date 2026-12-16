@@ -117,32 +117,64 @@ export function checkFeasible(problem: QuadraticProgramSpec, x: readonly number[
 const gradientTerms = (problem: QuadraticProgramSpec, x: readonly number[]): number[] =>
   problem.q.map((row, at) => row.reduce((sum, value, j) => sum + Math.abs(value * (x[j] ?? 0)), Math.abs(problem.c[at] ?? 0)));
 
-/** Per gradient entry, CLOSE_SHARE of Σ_j |Q_kj| × x_j's coupled size: the rounding Q·x carries from entries the
- *  search reached through solves on larger ones, as rowSlack allows a row. */
-const gradientRounding = (problem: QuadraticProgramSpec, sizes: readonly number[]): number[] =>
-  problem.q.map((row) => CLOSE_SHARE * row.reduce((sum, value, j) => sum + Math.abs(value) * (sizes[j] ?? 0), 0));
-
-/** What a gradient entry may be off by: SLACK of its own terms (`terms`), plus the rounding it carries (`rounding`). */
-interface GradientAllowance {
-  terms: readonly number[];
-  rounding: readonly number[];
+/** A column the fit may weigh within [lower, upper]: an active normal (a multiplier, from 0 up), or a column of Q
+ *  (x_j moved by δ_j within the rounding it carries, which moves the gradient by Q's column times δ_j). */
+interface FitColumn {
+  vector: readonly number[];
+  lower: number;
+  upper: number;
+  isNormal: boolean;
 }
 
-/** Whether each entry of Nᵀ·λ − g is within SLACK of that entry's gradient terms and of the terms Nᵀ·λ sums there,
- *  plus the entry's rounding. A weight whose contribution (weight × its normal's largest entry) is below CLOSE_SHARE of
- *  the largest contribution or of the largest gradient term is the rounding of 0, fitted to the solve's or the
- *  gradient's residue, and counts as 0; judged by the weight alone, a tiny weight on a large normal would go. Zeroing a
- *  weight cannot certify a point: the weights left must still meet every entry. */
-function isCombination(normals: readonly number[][], rawLambda: readonly number[], gradient: readonly number[], allowance: GradientAllowance): boolean {
-  const contributions = rawLambda.map((value, at) => Math.abs(value) * largestMagnitude(normals[at] ?? []));
-  const noise = CLOSE_SHARE * Math.max(0, ...contributions, ...allowance.terms);
-  const lambda = rawLambda.map((value, at) => ((contributions[at] ?? 0) <= noise ? 0 : value));
-  return gradient.every((value, k) => {
-    const parts = normals.map((normal, at) => (normal[k] ?? 0) * (lambda[at] ?? 0));
-    const combined = parts.reduce((sum, part) => sum + part, 0);
-    const size = parts.reduce((sum, part) => sum + Math.abs(part), allowance.terms[k] ?? 0);
-    return Math.abs(combined - value) <= SLACK * size + (allowance.rounding[k] ?? 0);
+const normalColumn = (vector: readonly number[]): FitColumn => ({ vector, lower: 0, upper: Infinity, isNormal: true });
+
+/** Per x_j, Q's column j weighed within ±CLOSE_SHARE × x_j's coupled size: x moved by the rounding the search leaves
+ *  on it, so only Q·δ, and no independent per-entry allowance, explains a gradient residue. A column of zeros or a
+ *  size of 0 moves nothing, and the fit needs lower < upper, so it is left out. */
+const roundingColumns = (problem: QuadraticProgramSpec, sizes: readonly number[]): FitColumn[] =>
+  problem.q.flatMap((_, j) => {
+    const vector = problem.q.map((row) => row[j] ?? 0);
+    const reach = CLOSE_SHARE * (sizes[j] ?? 0);
+    return reach > 0 && vector.some((value) => value !== 0) ? [{ vector, lower: -reach, upper: reach, isNormal: false }] : [];
   });
+
+/** Whether each entry of Σ weight·column − g is within SLACK of that entry's gradient terms and of the terms the sum
+ *  takes there. A normal's weight whose contribution (weight × its normal's largest entry) is below CLOSE_SHARE of the
+ *  largest normal's contribution is the solve's rounding of 0, and counts as 0; judged by the weight alone, a tiny
+ *  weight on a large normal would go. */
+function isCombination(columns: readonly FitColumn[], rawWeights: readonly number[], gradient: readonly number[], terms: readonly number[]): boolean {
+  const contributions = rawWeights.map((value, at) =>
+    columns[at]?.isNormal === true ? Math.abs(value) * largestMagnitude([...(columns[at]?.vector ?? [])]) : 0,
+  );
+  const noise = CLOSE_SHARE * Math.max(0, ...contributions);
+  const weights = rawWeights.map((value, at) => (columns[at]?.isNormal === true && (contributions[at] ?? 0) <= noise ? 0 : value));
+  return gradient.every((value, k) => {
+    const parts = columns.map((column, at) => (column.vector[k] ?? 0) * (weights[at] ?? 0));
+    const combined = parts.reduce((sum, part) => sum + part, 0);
+    const size = parts.reduce((sum, part) => sum + Math.abs(part), terms[k] ?? 0);
+    return Math.abs(combined - value) <= SLACK * size;
+  });
+}
+
+/** The fit of g by the columns within their bounds; no columns fit nothing. */
+function fitWeights(columns: readonly FitColumn[], gradient: number[], n: number): number[] | null {
+  if (columns.length === 0) return [];
+  const fit = boundedLeastSquares(
+    transposed(
+      columns.map((column) => [...column.vector]),
+      n,
+    ),
+    gradient,
+    columns.map((column) => column.lower),
+    columns.map((column) => column.upper),
+  );
+  return isSpreadsheetErrorValue(fit) ? null : fit.x;
+}
+
+/** Whether g is a combination of the columns, with the fitted weights. */
+function fitsAsCombination(columns: readonly FitColumn[], gradient: number[], terms: readonly number[]): { fits: boolean; weights: number[] | null } {
+  const weights = fitWeights(columns, gradient, gradient.length);
+  return { fits: weights !== null && isCombination(columns, weights, gradient, terms), weights };
 }
 
 interface HeldRow {
@@ -156,9 +188,10 @@ interface HeldRow {
 const isWithinResolution = ({ row, rhs }: HeldRow, x: readonly number[], sizes: readonly number[]): boolean =>
   Math.abs(rhs - dot(row, x)) <= rowSlack(row, rhs, x, sizes, RESOLUTION_SHARE * coefficientRatio(row));
 
-/** The KKT conditions at x: −(Q·x + c) is a combination of the active normals, ≥ 0 on inequalities, by NNLS, each
- *  entry within SLACK of its own terms plus the rounding it carries. A row is active within the documented resolution, so complementary slackness
- *  holds by construction; a box side within `boxSlack` of x (0: x equals it). */
+/** The KKT conditions at x moved within the rounding it carries: −(Q·(x + δ) + c) is a combination of the active
+ *  normals, ≥ 0 on inequalities, by bounded least squares, each entry within SLACK of its own terms. A row is active
+ *  within the documented resolution, so complementary slackness holds by construction; a box side within `boxSlack`
+ *  of x (0: x equals it). */
 export function checkStationary(problem: QuadraticProgramSpec, x: readonly number[], label: string, boxSlack: BoxSlack = 0): void {
   const n = x.length;
   const sizes = coupledSizes(problem, x);
@@ -174,21 +207,13 @@ export function checkStationary(problem: QuadraticProgramSpec, x: readonly numbe
   const signed = problem.equalities.coefficients.flatMap((row) => [row, row.map((value) => -value)]);
   const normals = [...heldRows.map(({ row }) => [...row]), ...boxNormals, ...signed];
   const gradient = times(problem.q, x).map((value, at) => -(value + (problem.c[at] ?? 0)));
-  const fit =
-    normals.length === 0
-      ? { x: [] }
-      : boundedLeastSquares(
-          transposed(normals, n),
-          gradient,
-          normals.map(() => 0),
-          normals.map(() => Infinity),
-        );
-  const allowance = { terms: gradientTerms(problem, x), rounding: gradientRounding(problem, sizes) };
-  const stationary = !isSpreadsheetErrorValue(fit) && isCombination(normals, fit.x, gradient, allowance);
-  const weights = isSpreadsheetErrorValue(fit) ? fit : fit.x;
+  const terms = gradientTerms(problem, x);
+  const atX = fitsAsCombination(normals.map(normalColumn), gradient, terms);
+  // The bounded fit with the rounding columns may leave rounding-level residue an exact fit of the normals alone does not.
+  const moved = atX.fits ? atX : fitsAsCombination([...normals.map(normalColumn), ...roundingColumns(problem, sizes)], gradient, terms);
   assert.ok(
-    stationary,
-    `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(normals)}, λ ${JSON.stringify(weights)}`,
+    moved.fits,
+    `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(normals)}, weights ${JSON.stringify(moved.weights)}`,
   );
 }
 

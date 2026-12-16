@@ -355,3 +355,91 @@ describe("the KKT check allows a gradient its rounding", () => {
     assert.throws(() => checkStationary(throughRow, [1e-6, 3], "x₁ = 1e-6, the row slack and the gradient −2.5e-5"));
   });
 });
+
+describe("the KKT check moves x only within the rounding it carries", () => {
+  it("keep a multiplier as small as the gradient entry it meets", () => {
+    const tinyCost: QuadraticProgramSpec = {
+      q: [
+        [1, 0],
+        [0, 0],
+      ],
+      c: [-1, 1e-15],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [
+        { lower: 0, upper: 2 },
+        { lower: 0, upper: 2 },
+      ],
+    };
+    checkStationary(tinyCost, [1, 0], "x = [1, 0], x₂'s lower bound weighed 1e-15");
+    assert.throws(() => checkStationary(tinyCost, [1, 1], "x₂ = 1, off its bound with the gradient −1e-15"));
+  });
+
+  it("explain a residue only as Q times a move of x, so a descent along Q's null space is not hidden", () => {
+    const large = 1e14;
+    const nullDescent: QuadraticProgramSpec = {
+      q: [
+        [large, large, 0],
+        [large, large, 0],
+        [0, 0, 0],
+      ],
+      c: [-1, 1, 0],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [[1, 1, 1]], rhs: [1] },
+      bounds: [
+        { lower: -2, upper: 2 },
+        { lower: -2, upper: 2 },
+        { lower: -2, upper: 2 },
+      ],
+    };
+    checkStationary(nullDescent, [2, -2, 1], "x = [2, −2, 1], objective −4");
+    assert.throws(() => checkStationary(nullDescent, [0, 0, 1], "x = [0, 0, 1], objective 0, descent along [1, −1, 0]"));
+  });
+
+  it("bound the move before Q multiplies it, so a huge entry does not overflow the allowance", () => {
+    const huge: QuadraticProgramSpec = {
+      q: [
+        [1e300, 1e-10],
+        [1e-10, 1e-10],
+      ],
+      c: [0, -1],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [
+        { lower: 0, upper: 2e10 },
+        { lower: 0, upper: 2e10 },
+      ],
+    };
+    checkStationary(huge, [0, 1e10], "x = [0, 1e10]");
+    assert.throws(() => checkStationary(huge, [1, 1e10], "x₁ = 1, objective about 5e299"));
+  });
+});
+
+describe("the KKT check fits the active normals alone first", () => {
+  it("pass a point the active normals meet exactly, which the fit with the moves would leave a residue on", () => {
+    const exactAtNormals: QuadraticProgramSpec = {
+      q: [
+        [1, 0, 4],
+        [0, 0, 0],
+        [4, 0, 17],
+      ],
+      c: [5, 0, 4],
+      inequalities: {
+        coefficients: [
+          [3, -4, 4],
+          [-5, 5, -1],
+          [2, -5, 4],
+          [3, 5, -2],
+        ],
+        rhs: [5, -16, 4, 10],
+      },
+      equalities: { coefficients: [[2, -1, 4]], rhs: [-1] },
+      bounds: [
+        { lower: 3, upper: 5 },
+        { lower: -1, upper: 0 },
+        { lower: -3, upper: -2 },
+      ],
+    };
+    checkStationary(exactAtNormals, [3.0000000000000004, -0.9999999999999991, -2], "QUADPROG's answer, x₃ on its upper bound");
+  });
+});
