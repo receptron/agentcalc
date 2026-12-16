@@ -39,8 +39,8 @@ closing quote kept the text open, so a name written inside a later string litera
 - Removing the rule at one place at a time turns the test red on its assertions: `calculator.ts`; in
   `definedNameExpansion.ts` the definition's `parseLambda`, the expansion's `substituteNames` and the rule an inner
   definition inherits; in `nameBinding.ts` the inlined body and its arguments, a text-bound call's arguments, a nested
-  LET or LAMBDA's arguments, `rewrittenCall`'s `endOfBracket` and `splitArguments`, `endOfVerbatim` and `loneLambda`'s
-  strip. Two places take brackets off a LAMBDA or an argument and give the same expression under either rule, so no
+  LET or LAMBDA's arguments, `rewrittenCall`'s `endOfBracket` and `splitArguments`, `splitArguments`' nested
+  brackets, `writtenLambda`'s closing bracket, `endOfVerbatim`, and `loneLambda`'s strip and LAMBDA check. Two places take brackets off a LAMBDA or an argument and give the same expression under either rule, so no
   answer can show them: `bracketedOnce`, and `loneLambda` in a deferred call.
 - A differential against main over generated formulas: answers differ only for formulas or definitions holding `\`
   before a quote, and the property fails on main and holds here.

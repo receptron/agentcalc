@@ -28,6 +28,8 @@ const NAMES: DefinedNameSpec[] = [
   { name: "Tb", refersTo: '=(LAMBDA(f,f("a\\"&" f(5) ")))' },
   // A LET inside the definition: the parameter written into its arguments, not into their quoted text.
   { name: "Nest", refersTo: '=LAMBDA(p,LET(q,"\\"&" p ",q&p))' },
+  // As Gr, with a quoted ")" that the evaluator's rule would read as closing the inner LAMBDA.
+  { name: "Grp", refersTo: '=LAMBDA(x,(LAMBDA(y,y&"\\"&")")))' },
 ];
 
 /** What `formula` answers in A1 of a sheet defining `names`. */
@@ -53,6 +55,8 @@ const CASES: readonly [formula: string, expected: CellValue][] = [
   ["=Outer", "a\\ K 7"],
   ['=Tb(LAMBDA(s,s&"\\"&" s "))', "a\\ f(5) \\ s "],
   ["=Nest(1)", "\\ p 1"],
+  ['=Two(IF(TRUE,"a\\",0),7)', "a\\7"],
+  ["=LET(z,Grp(1),z(1))", "1\\)"],
 ];
 
 describe("defined names in a formula's quoted text", () => {
