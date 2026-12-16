@@ -408,3 +408,30 @@ describe("the KKT check holds the fitted weights as they are to rounding too", (
     assert.throws(() => checkStationary(nearlyBalanced, [0, 0, 0], "x = [0, 0, 0], falling along [−1, 1, 0]"));
   });
 });
+
+describe("the KKT check takes no new certificate for a gradient summed past its rounding", () => {
+  it("reject a descent that hundreds of rounded-away gradient terms hide", () => {
+    const size = 772;
+    const tiny = 2 ** -53;
+    const last = size - 1;
+    const isTail = (at: number): boolean => at >= 3 && at < last;
+    const entry = (row: number, column: number): number => {
+      if (row === 0 && column === 0) return 2 ** -90;
+      if (row === 2 && column === 2) return 2 ** 91;
+      if ((row === 0 && column === 2) || (row === 2 && column === 0)) return 1;
+      if (row === column && isTail(row)) return 1;
+      if ((row === 0 && isTail(column)) || (column === 0 && isTail(row))) return tiny;
+      return 0;
+    };
+    const far = 2 ** 50;
+    const summedAway: QuadraticProgramSpec = {
+      q: Array.from({ length: size }, (_, row) => Array.from({ length: size }, (_, column) => entry(row, column))),
+      c: Array.from({ length: size }, (_, at) => [0, 1, -(2 ** 91)][at] ?? (at === last ? 2 ** 48 : -1)),
+      inequalities: { coefficients: [Array.from({ length: size }, (_, at) => (at < 2 ? -1 : 0))], rhs: [0] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: Array.from({ length: size }, (_, at) => ({ lower: at === last ? 0 : -far, upper: far })),
+    };
+    const x = Array.from({ length: size }, (_, at) => (at >= 2 && at < last ? 1 : 0));
+    assert.throws(() => checkStationary(summedAway, x, "the first gradient entry exactly 1 + 3·2⁻⁴⁵, summed as 1"));
+  });
+});

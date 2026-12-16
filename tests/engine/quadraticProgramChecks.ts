@@ -180,9 +180,17 @@ function isCertified(normals: readonly number[][], gradient: number[], terms: re
   return gradientKept && [fitted, withoutNoise(normals, fitted, byGradient)].some((lambda) => isHeldCombination(normals, lambda, gradient, terms));
 }
 
-/** Whether every Q_kj × x_j product of the gradient kept its digits. */
-const isKeptGradient = (problem: QuadraticProgramSpec, x: readonly number[]): boolean =>
-  problem.q.every((row) => row.every((value, j) => isNormalProduct(value, x[j] ?? 0)));
+// A sum of m terms may err by m − 1 roundings of their total, so an entry summing more than this many can stray past CLOSE_SHARE.
+const SUMMED_LIMIT = CLOSE_SHARE / Number.EPSILON;
+
+/** Whether every Q_kj × x_j product of the gradient kept its digits, and each entry's sums, the gradient's and the
+ *  `normalCount` parts of Nᵀ·λ, take few enough terms to stay within CLOSE_SHARE of them. */
+const isKeptGradient = (problem: QuadraticProgramSpec, x: readonly number[], normalCount: number): boolean =>
+  problem.q.every(
+    (row, at) =>
+      row.every((value, j) => isNormalProduct(value, x[j] ?? 0)) &&
+      row.filter((value, j) => value * (x[j] ?? 0) !== 0).length + (problem.c[at] ? 1 : 0) + normalCount <= SUMMED_LIMIT,
+  );
 
 interface HeldRow {
   row: readonly number[];
@@ -214,7 +222,7 @@ export function checkStationary(problem: QuadraticProgramSpec, x: readonly numbe
   const normals = [...heldRows.map(({ row }) => [...row]), ...boxNormals, ...signed];
   const gradient = times(problem.q, x).map((value, at) => -(value + (problem.c[at] ?? 0)));
   assert.ok(
-    isCertified(normals, gradient, gradientTerms(problem, x), isKeptGradient(problem, x)),
+    isCertified(normals, gradient, gradientTerms(problem, x), isKeptGradient(problem, x, normals.length)),
     `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(normals)}, fitted λ ${JSON.stringify(fitLambda(normals, gradient))}`,
   );
 }
