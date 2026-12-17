@@ -217,7 +217,7 @@ describe("the argument rules", () => {
     assert.deepEqual(spilledBeside(`=SURVREG(${range}, "lognormal")`, gapped), whole);
     const predicted = spilledColumnBeside(`=SURVREG(${range}, "lognormal", "predict")`, gapped);
     assert.equal(predicted.length, 14);
-    assert.equal(typeof predicted[3], "number");
+    nearRelative(Number(predicted[3]), Math.exp(numberAt(whole, 2, 1) + numberAt(whole, 1, 1)), 1e-12, "held-out median at x = 1");
     assert.equal(predicted[4], "");
   });
 
