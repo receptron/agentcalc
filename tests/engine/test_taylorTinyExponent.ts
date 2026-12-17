@@ -3,7 +3,7 @@
  * the limit of a step's terms' sizes (1 + 1.2e-16 is 1.0000000000000002, which keeps none of r's digits), the scaled
  * route answers,
  * each weight rounded once. Checked against the closed form of (A + B·x)^r, whose factors (r − (k − 1))/k each keep their
- * precision. Rerun with TAYLOR_TINY_SEED=<seed>.
+ * precision, at every coefficient that is a normal number, whatever the others are. Rerun with TAYLOR_TINY_SEED=<seed>.
  */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -17,15 +17,34 @@ const ORDER = 6;
 const RELATIVE_TOLERANCE = 1e-13;
 // Below this a coefficient is subnormal and holds fewer digits than a relative bound allows.
 const SMALLEST_NORMAL = 2.2250738585072014e-308;
-const LEAST_CHECKED_SHARE = 0.25;
+// Trials whose series holds a subnormal coefficient beside normal ones, the shape that once sent all of it to the plain route.
+const LEAST_MIXED_SHARE = 0.02;
 const TINY_EXPONENTS = [1e-300, 1e-200, 1e-100, 1e-30, 1e-17, 1.2e-16, 1e-15];
 
-/** The coefficients of (A + B·x)^r: A^r · C(r, k) · (B/A)^k. */
+/** The product of `factors` with its power of two kept apart, so no partial product leaves the doubles; rounded once at
+ *  the end, which is exact enough for a normal result. */
+function scaledProduct(factors: readonly number[]): number {
+  const [mantissa, exponent] = factors.reduce<[number, number]>(
+    ([m, e], factor) => {
+      const product = m * factor;
+      if (product === 0) return [0, 0];
+      const shift = Math.floor(Math.log2(Math.abs(product)));
+      return [product / 2 ** shift, e + shift];
+    },
+    [1, 0],
+  );
+  const half = Math.floor(exponent / 2);
+  return mantissa * 2 ** half * 2 ** (exponent - half);
+}
+
+/** The coefficients of (A + B·x)^r: A^r · C(r, k) · (B/A)^k, each formed from its factors rather than from the one
+ *  before, which may have left the normal numbers. */
 const closedForm = (start: number, slope: number, r: number): number[] =>
-  Array.from({ length: ORDER }, (_, k) => k).reduce<number[]>((built, k) => {
-    built.push(k === 0 ? start ** r : (built[k - 1] ?? 0) * ((r - (k - 1)) / k) * (slope / start));
-    return built;
-  }, []);
+  Array.from({ length: ORDER }, (_, k) =>
+    scaledProduct([start ** r, ...Array.from({ length: k }, (_unused, i) => (r - i) / (i + 1)), ...Array<number>(k).fill(slope / start)]),
+  );
+
+const isSubnormal = (value: number): boolean => value !== 0 && Math.abs(value) < SMALLEST_NORMAL;
 
 const assertClose = (actual: number | undefined, expected: number, label: string): void => {
   if (Math.abs(expected) < SMALLEST_NORMAL) return;
@@ -45,7 +64,6 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(1+x)^1.2E-16),0,1)", [[""]]).slice(0, 2), [1, 1.2e-16]);
   });
 
-  // Only where every coefficient is a normal number: one below them sends the whole series to the plain route (#240).
   it("keeps an exponent one ulp above 1, whose weight r·1 + (1 − 2) is 2^-52 where (r + 1)·1 − 2 rounded to 0", () => {
     // mpmath at 2000 bits from the inputs as doubles; main answered #NUM!.
     const expected = [1.0000000000000511e100, 1.0000000000000514e167, 1.1102230246252136e218, -3.700743415417378e284];
@@ -152,6 +170,21 @@ describe("an order keeps main's answer where it lies within the scaled route's b
   });
 });
 
+describe("a coefficient below the normal numbers leaves the others to the scaled route", () => {
+  // mpmath at 4000 bits from the inputs as doubles; main answered 0 at x and every order after.
+  it("answers x of (1E-100 + 1.2347E-320·x)^0.3 with two zero orders after it, as with none", () => {
+    const expected = [1.0000000000000025e-30, 3.704010146871835e-251];
+    expected.forEach((value, k) => assertClose(powerSeries([1e-100, 1.2347e-320, 0, 0], 0.3)?.[k], value, `k = ${k}`));
+    expected.forEach((value, k) => assertClose(powerSeries([1e-100, 1.2347e-320], 0.3)?.[k], value, `alone k = ${k}`));
+  });
+
+  it("answers the normal orders of a tiny power whose x⁴ and x⁵ are subnormal, each order judged alone", () => {
+    const expected = [1, 1.1706366342512813e-302, -6.741680765817343e-305, 5.176699950366261e-307];
+    const series = powerSeries([1.1617594790877775e-9, 1.3381114695221186e-11, 0, 0, 0, 0], 1.0163564376998694e-300);
+    expected.forEach((value, k) => assertClose(series?.[k], value, `k = ${k}`));
+  });
+});
+
 describe("the weight check works where the plain products leave the normal numbers", () => {
   it("measures a weight's distance where its products underflow, and judges no step on the plain answers after one that overflowed", () => {
     // Weight 0 for r·1 + 0 = r, times a_1·p_0 = 1E-300: the distance it makes lies below the smallest double; mpmath.
@@ -179,18 +212,17 @@ describe("the weight check works where the plain products leave the normal numbe
   });
 
   it(`matches the closed form of (A + B·x)^r (TAYLOR_TINY_SEED=${SEED})`, () => {
-    const checked = { count: 0 };
+    const mixed = { count: 0 };
     forTrials(SEED, TRIALS, (random) => {
       const start = (0.5 + random() * 1.5) * 10 ** Math.floor((random() - 0.5) * 20);
       const slope = (random() - 0.5) * 10 ** Math.floor((random() - 0.5) * 20);
       const r = pick(random, [-1, 1]) * pick(random, TINY_EXPONENTS) * (1 + random());
       const expected = closedForm(start, slope, r);
-      if (!expected.every((value) => value === 0 || Math.abs(value) >= SMALLEST_NORMAL)) return;
-      checked.count += 1;
+      if (expected.some(isSubnormal) && expected.some((value) => !isSubnormal(value) && value !== 0)) mixed.count += 1;
       const series = powerSeries([start, slope, 0, 0, 0, 0], r);
       const label = `(${start} + ${slope}·x)^${r} (TAYLOR_TINY_SEED=${SEED})`;
       expected.forEach((value, k) => assertClose(series?.[k], value, `${label} k = ${k}`));
     });
-    assert.ok(checked.count >= TRIALS * LEAST_CHECKED_SHARE, `only ${checked.count} of ${TRIALS} trials had normal coefficients`);
+    assert.ok(mixed.count >= TRIALS * LEAST_MIXED_SHARE, `only ${mixed.count} of ${TRIALS} trials mixed subnormal and normal coefficients`);
   });
 });
