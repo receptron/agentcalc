@@ -8,6 +8,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
 import { aggregatorFor } from "./let-lambda";
+import { calculatingOnce } from "../calculatedOnce";
 import { durationRollingHandler, isDurationWindow, ROLLING_BY_ARG, type Aggregate } from "./rolling-time";
 import { difference, expandingWindows, finiteCell, percentChange, rollingWindows, type WindowSpan } from "./series-transforms-math";
 import { answersByGroup, groupsArg, pointsAt } from "./series-groups";
@@ -80,11 +81,12 @@ function groupedWindowAnswers(
 // or a LAMBDA of one parameter) over each point's window, given as a column. A window such as "7D" is a
 // duration over the dates (rolling-time.ts).
 const rollingHandler: FunctionHandler = (args, context) => {
-  if (isDurationWindow(args, context)) return durationRollingHandler(args, context);
+  const windowRead = calculatingOnce(context, args[1]);
+  if (isDurationWindow(args, windowRead)) return durationRollingHandler(args, context, windowRead);
   if (givesTimeArgs(args)) throw new Error(`ROLLING takes dates and closed only with a duration window such as "7D"`);
   const series = seriesArg(args, context, 0);
   if (isSpreadsheetErrorValue(series)) return series;
-  const window = numberArg(args, context, 1);
+  const window = numberArg(args, windowRead, 1);
   if (typeof window !== "number") return window;
   const aggregate = aggregatorFor(requiredArg(context, args, 2), context);
   const minPeriods = optionalNumberArg(args, context, 3, window);
