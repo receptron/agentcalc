@@ -4,10 +4,10 @@
  * bracketed call is the call, beside a sheet or not: what it answers decides (`(IF(TRUE,A1:B2)):C3` is `A1:C3`).
  * Brackets only group, so they matter only for the sheet: a range chain with an operand naming a sheet keeps them, since
  * `(Sheet2!A1):B2` leaves B2 on the formula's own sheet while `Sheet2!A1:B2` would not. A sheet named among a call's
- * arguments does not count only in a chain whose every operand is plain (cells, or one call whose argument list ends
- * it): a name, whole rows or columns, a row number, a literal or an invocation is read after brackets are. Every range
- * chain naming a
- * sheet, written plainly or not, is written with its ends on their one sheet (`A1:Sheet2!B2` on Sheet2 is
+ * arguments does not count only in a chain whose every operand is plain (cells, or one built-in call whose argument
+ * list ends it), in a formula binding no names: a name, a function a name stands for, whole rows or columns, a row
+ * number, a literal or an invocation is read after brackets are. Every range chain naming a sheet, written plainly or
+ * not, is written with its ends on their one sheet (`A1:Sheet2!B2` on Sheet2 is
  * `Sheet2!A1:B2`; `Sheet2!A1:Sheet1!B2` is #VALUE!), as is a call's answer written in beside `:`. What is a
  * reference, and on which sheet, is rangeOperands.ts's to say. Pure.
  */
@@ -27,46 +27,68 @@ const VALUE_ERROR = "#VALUE!";
 const textOf = (tokens: readonly FormulaToken[]): string => tokens.map((token) => token.text).join("");
 
 /** The nearest token at or before `at` that is no space, or undefined. */
-const tokenBefore = (tokens: readonly FormulaToken[], at: number): FormulaToken | undefined =>
-  at >= 0 && isWhitespace(tokens[at]) ? tokenBefore(tokens, at - 1) : tokens[at];
+/** The nearest token before `at` that is no space, or undefined. */
+function tokenBefore(tokens: readonly FormulaToken[], at: number): FormulaToken | undefined {
+  let index = at - 1;
+  while (index >= 0 && isWhitespace(tokens[index])) index -= 1;
+  return tokens[index];
+}
+
+/** Whether a function is one the workbook defines, not a name a LET, LAMBDA or defined name binds. */
+export type IsBuiltIn = (name: string) => boolean;
+
+const BINDING_CALLS = new Set(["LET", "LAMBDA"]);
+
+/** Whether any LET or LAMBDA is called in `tokens`: a name it binds can stand for a call of anything. */
+const bindsNames = (tokens: readonly FormulaToken[]): boolean =>
+  tokens.some((token, index) => token.kind === "word" && BINDING_CALLS.has(token.text.toUpperCase()) && isOther(tokens[index + 1], "("));
 
 /** Whether a bracketed operand of a chain goes without its brackets: one call (which may answer a reference,
  *  `(IF(TRUE,A1:B2)):C3`, written in on its sheet), or a reference in a chain naming no sheet. Brackets just after a
  *  closing bracket are a call's arguments (`LAMBDA(x,x)(A1)`), never a group. */
 function isDroppable(tokens: readonly FormulaToken[], operand: RangeOperand, chainNamesSheet: boolean): boolean {
-  if (!operand.bracketed || isOther(tokenBefore(tokens, operand.first - 1), ")")) return false;
+  if (!operand.bracketed || isOther(tokenBefore(tokens, operand.first), ")")) return false;
   return operand.kind === "call" || (operand.kind === "reference" && !chainNamesSheet);
 }
 
 const isCellPart = (token: FormulaToken): boolean =>
   isWhitespace(token) ||
+  isOther(token, "(") ||
+  isOther(token, ")") ||
   token.kind === "sheet" ||
   isOther(token, SHEET_MARK) ||
   isOther(token, RANGE_OPERATOR) ||
   (isOnExcelGrid(token.text) && endKind(token.text) === "cell");
 
-/** Whether an operand is one the chain reads where it is written: cells (in brackets or not, on a named sheet or not),
- *  or one call whose argument list ends the operand. Whole rows and columns, names, literals and invocations are not. */
-function isPlainOperand(tokens: readonly FormulaToken[], operand: RangeOperand): boolean {
-  if (operand.kind === "call") return !isOther(tokens[operand.last + 1], "(");
+/** The name a call operand calls, brackets around it left aside (`(IF(…))` calls IF). */
+const calledName = (tokens: readonly FormulaToken[], { first, last }: RangeOperand): string =>
+  tokens.slice(first, last + 1).find((token) => token.kind === "word")?.text ?? "";
+
+/** Whether an operand is one the chain reads where it is written: cells (in brackets or not, on a named sheet or not)
+ *  not just after a closing bracket, or one call of a built-in function whose argument list ends the operand. Whole
+ *  rows and columns, names, literals, invocations and calls of anything else are not. */
+function isPlainOperand(tokens: readonly FormulaToken[], operand: RangeOperand, isBuiltIn: IsBuiltIn): boolean {
+  if (isOther(tokenBefore(tokens, operand.first), ")")) return false;
+  if (operand.kind === "call") return isBuiltIn(calledName(tokens, operand)) && !isOther(tokens[operand.last + 1], "(");
   const inside = operand.bracketed ? tokens.slice(operand.first + 1, operand.last) : tokens.slice(operand.first, operand.last + 1);
   return operand.kind === "reference" && inside.every(isCellPart);
 }
 
 /** Whether a chain is read where it is written: each operand plain. A name is bound, a row number paired and an
  *  invocation called only after brackets are read, so in any other chain a sheet among a call's arguments still counts. */
-const isReadAsWritten = (tokens: readonly FormulaToken[], operands: readonly RangeOperand[]): boolean =>
-  operands.every((operand) => isPlainOperand(tokens, operand));
+const isReadAsWritten = (tokens: readonly FormulaToken[], operands: readonly RangeOperand[], isBuiltIn: IsBuiltIn): boolean =>
+  operands.every((operand) => isPlainOperand(tokens, operand, isBuiltIn));
 
 /** Whether an operand names a sheet a neighbour's brackets guard against (`(Sheet2!A1):B2`). A sheet named among a
  *  call's arguments reaches no neighbour in a chain read as written: the call's reference is written in on its sheet. */
 const carriesSheet = (operand: RangeOperand, asWritten: boolean): boolean => operand.namesSheet && (operand.kind !== "call" || !asWritten);
 
 /** The first bracketed operand of a range chain that goes without its brackets, or undefined. */
-function droppableOperand(tokens: readonly FormulaToken[]): RangeOperand | undefined {
+function droppableOperand(tokens: readonly FormulaToken[], isBuiltIn: IsBuiltIn): RangeOperand | undefined {
+  const binds = bindsNames(tokens);
   return rangeChains(tokens)
     .flatMap(({ operands }) => {
-      const asWritten = isReadAsWritten(tokens, operands);
+      const asWritten = !binds && isReadAsWritten(tokens, operands, isBuiltIn);
       const namesSheet = operands.some((operand) => carriesSheet(operand, asWritten));
       return operands.filter((operand) => isDroppable(tokens, operand, namesSheet));
     })
@@ -82,17 +104,18 @@ function withoutBrackets(tokens: readonly FormulaToken[], { first, last }: Range
 }
 
 /** The tokens with every droppable operand's brackets left out, one pair at a time. */
-function withAllDropped(tokens: readonly FormulaToken[]): readonly FormulaToken[] {
-  const operand = droppableOperand(tokens);
-  return operand === undefined ? tokens : withAllDropped(withoutBrackets(tokens, operand));
+function withAllDropped(tokens: readonly FormulaToken[], isBuiltIn: IsBuiltIn): readonly FormulaToken[] {
+  const operand = droppableOperand(tokens, isBuiltIn);
+  return operand === undefined ? tokens : withAllDropped(withoutBrackets(tokens, operand), isBuiltIn);
 }
 
 /** A formula body (no leading `=`) with each bracketed reference or call beside a range operator written without its
- *  brackets, as `droppableOperand` finds them; the same string when there is none. */
-export function withRangeOperandBracketsDropped(body: string, tokens?: readonly FormulaToken[]): string {
+ *  brackets, as `droppableOperand` finds them; the same string when there is none. `isBuiltIn` says which calls a
+ *  chain may hold and still be read as written; by default none. */
+export function withRangeOperandBracketsDropped(body: string, tokens?: readonly FormulaToken[], isBuiltIn: IsBuiltIn = () => false): string {
   if (!body.includes("(") || !body.includes(RANGE_OPERATOR)) return body;
   const read = tokens ?? formulaTokens(body, SPREADSHEET_ERRORS);
-  const dropped = withAllDropped(read);
+  const dropped = withAllDropped(read, isBuiltIn);
   return dropped === read ? body : textOf(dropped);
 }
 

@@ -294,7 +294,7 @@ function openSheet(
     const writtenBody = withRangeColonSpacesClosed(typedBody, typedTokens);
     const writtenTokens = writtenBody === typedBody ? typedTokens : formulaTokens(writtenBody, SPREADSHEET_ERRORS);
     if (!operatorsAndSeparatorsInPlace(writtenBody, writtenTokens)) throw refusedSyntaxError();
-    const unbracketedBody = withRangeOperandBracketsDropped(writtenBody, writtenTokens);
+    const unbracketedBody = withRangeOperandBracketsDropped(writtenBody, writtenTokens, (name) => functionRegistry.isBuiltIn(name));
     const unbracketedTokens = unbracketedBody === writtenBody ? writtenTokens : formulaTokens(unbracketedBody, SPREADSHEET_ERRORS);
     const literalTokens = tokensWithLiteralsAsRead(unbracketedTokens);
     const literalBody = literalTokens === unbracketedTokens ? unbracketedBody : literalTokens.map((token) => token.text).join("");
