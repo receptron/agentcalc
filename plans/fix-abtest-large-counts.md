@@ -30,12 +30,14 @@ Two causes, each enough on its own:
   breaks, B's where the integrand is its distribution, and a lift's scaled B its end at 1/scale. Past the placement bound, and where the series cannot take the tail of a small prior shape such as 3 beside a count
   near the largest double's square root, the answer is `#NUM!` rather than a rounded integral. Within it, agreement falls as the spread nears that bound: a node's density and tail are read up to a
   double's placement away, so the relative error grows with the tail's depth z = √(−2 ln p), taken as at least 1, over
-  the spacings the spread spans, wherever an arm is placed, below 2^53 as well; the tests bound by `PLACEMENT_ERROR_PER_DEPTH` against mpmath references (review 7: a balanced
+  the spacings the narrower arm's spread spans, on top of the agreement every quadrature here is held to, wherever an arm is placed, below 2^53 as well; the tests bound by `PLACEMENT_ERROR_PER_DEPTH` against mpmath references (review 7: a balanced
   comparison just inside the bound was off by more than `NARROW_AGREEMENT`). Main loses accuracy the same way below
   2^53 as the counts near it. Arms far apart, such as B's shapes 1.5 and 1E18 beside A's 1.5 and 1, are wrong on main
   and here, from two sources that #288 takes together with its moment references (reviews 8-9): B's regularized beta
   takes the wrong tail, and A's lower logit bound, about −45 here, leaves out A's mass below it, where B's survival is
   nearly 1; that second part is already a few parts in 1e5 at B's 1E17.
+- A shape whose sum with the other passes the largest double has no resolved spread, so it is not integrated over x
+  as a wide one; it answers `#NUM!` with the arms that cannot be placed (review 10).
 - Each logit bound is measured from 0 as well as from A's centre: over t the density falls as e^{αt} below 0 and
   e^{−βt} above it, so a shape far below 1 puts the centre far out while the mass lies near 0 (review 7:
   `=BAYES.ABTEST(1,1,1,2,0.5,1E-20)` lost most of its probability, and `expected_loss` of a prior α of 1E-20 also on

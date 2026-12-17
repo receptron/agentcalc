@@ -171,11 +171,12 @@ const isPlacementCase = (value: unknown): value is PlacementCase =>
   typeof Reflect.get(value, "kind") === "string" &&
   typeof Reflect.get(value, "arms") === "string" &&
   typeof Reflect.get(value, "expected") === "number";
-// A count written as a difference of doubles (`3.6E19-25500000000`), taken as the engine takes it.
-const countOf = (text: string): number => {
-  const [first = "", ...subtracted] = text.split(/(?<=\d)-/);
-  return subtracted.reduce((count, part) => count - Number(part), Number(first));
-};
+// A count written as a sum or difference of doubles (`3.6E19-25500000000`), taken as the engine takes it.
+const countOf = (text: string): number =>
+  text
+    .split(/(?<=\d)(?=[-+])/)
+    .map(Number)
+    .reduce((count, part) => count + part);
 // Regenerate with `uv run tests/tools/generate_bayes_placement_reference.py`.
 const PLACEMENT_REFERENCES = referenceCases("bayes-placement-reference.json", isPlacementCase);
 const placementCases = (kind: string): PlacementCase[] => PLACEMENT_REFERENCES.filter((reference) => reference.kind === kind);
@@ -217,7 +218,7 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
     });
     ["2.7E15,3E15,2.7E15,3E15", "1E17,2E17,1E17,2E17", "1E30,1E30,1E30,1E30,1,1E6", "1E30,1E30,1E30,1E30,1,1E8"].forEach((arms) => {
       const [found] = answers(`=BAYES.ABTEST(${arms})`);
-      assert.ok(close(found, 0.5, NARROW_AGREEMENT), `${arms}: ${String(found)}`);
+      assert.ok(close(found, 0.5, Math.min(NARROW_AGREEMENT, placementTolerance(arms, 0.5))), `${arms}: ${String(found)}`);
     });
   });
 
@@ -228,7 +229,8 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
       ["1E26,1E26+67E10,149533581377536,149533581377536", 1 - expected],
     ].forEach(([arms, expected]) => {
       const [found] = answers(`=BAYES.ABTEST(${String(arms)})`);
-      assert.ok(close(found, Number(expected), NARROW_AGREEMENT), `${String(arms)}: ${String(found)}`);
+      const allowed = Math.min(NARROW_AGREEMENT, placementTolerance(String(arms), Number(expected)));
+      assert.ok(close(found, Number(expected), allowed), `${String(arms)}: ${String(found)}`);
     });
   });
 
@@ -274,7 +276,8 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
   });
 });
 
-// Where B is a point beside A's placed arm, P(B > A) is B's tail at A's mean, here 1 − 2^−30.5; equal arms answer 1/2.
+// Where A is a point beside B, here A's placed arm at 1/2 beside B ~ Beta(30.5, 1), P(B > A) is B's tail at A's mean,
+// 1 − 2^−30.5; equal arms answer 1/2.
 const PLACED_POINT_REFERENCES: readonly (readonly [string, number])[] = [
   ["1E17,2E17,30,30,0.5,1", 1 - 2 ** -30.5],
   ["4.2E15,8.4E15,4.2E15,8.4E15", 0.5],
@@ -282,9 +285,9 @@ const PLACED_POINT_REFERENCES: readonly (readonly [string, number])[] = [
 // A double places x to a fraction of an arm's spread, so a quadrature node's density and tail are read up to that
 // fraction away: the relative error grows with the tail's depth z = √(−2 ln p), at least 1, over the spacings the
 // narrower arm's logit spread spans (√(1/α + 1/β) over ε·max(|ln(α/β)|, 1)), wherever an arm is placed, below 2^53 as
-// well, on top of the quadrature's own relative tolerance.
+// well, on top of the agreement every quadrature here is held to (`QUADRATURE_AGREEMENT`), which a tighter fixed
+// agreement elsewhere in this file keeps.
 const PLACEMENT_ERROR_PER_DEPTH = 64;
-const QUADRATURE_TOLERANCE = 1e-12;
 const placedSpacings = ([alpha, beta]: readonly [number, number]): number =>
   Math.sqrt(1 / alpha + 1 / beta) / (Number.EPSILON * Math.max(Math.abs(Math.log(alpha) - Math.log(beta)), 1));
 
@@ -293,7 +296,7 @@ function placementTolerance(arms: string, expected: number): number {
   const [successesA, trialsA, successesB, trialsB, priorA = 1, priorB = 1] = arms.split(",").map(countOf);
   const prior: [number, number] = [priorA, priorB];
   const spacings = Math.min(placedSpacings(betaShapes(successesA, trialsA, prior)), placedSpacings(betaShapes(successesB, trialsB, prior)));
-  return (PLACEMENT_ERROR_PER_DEPTH * Math.max(Math.sqrt(-2 * Math.log(expected)), 1)) / spacings + QUADRATURE_TOLERANCE;
+  return (PLACEMENT_ERROR_PER_DEPTH * Math.max(Math.sqrt(-2 * Math.log(expected)), 1)) / spacings + QUADRATURE_AGREEMENT;
 }
 
 describe("BAYES.ABTEST where an arm is placed, to the agreement a double's placement allows", () => {
@@ -306,9 +309,15 @@ describe("BAYES.ABTEST where an arm is placed, to the agreement a double's place
     );
   });
 
-  it("answers arms alike in a prior shape far below 1 to the quadrature's tolerance", () => {
-    const [found] = answers("=BAYES.ABTEST(1E17,1E17,1E17,1E17,1,1E-20)");
-    assert.ok(close(found, 0.5, QUADRATURE_TOLERANCE), String(found));
+  it("answers arms alike in a prior shape far below or near the smallest double to the quadrature's agreement", () => {
+    ["1E17,1E17,1E17,1E17,1,1E-20", "0,0,0,0,2.51E-307,1"].forEach((arms) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("answers #NUM! where a shape's sum passes the largest double, so neither arm can be placed", () => {
+    ["1E308,1E308,1E308,1E308,1,1E308", "0,0,0,0,1E308,1E308"].forEach((arms) => assert.deepEqual(answers(`=BAYES.ABTEST(${arms})`)[0], "#NUM!", arms));
   });
 
   it("integrates the mass a prior shape far below 1 leaves near 0 over the logit", () => {

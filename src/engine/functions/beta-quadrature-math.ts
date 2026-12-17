@@ -115,7 +115,7 @@ const placedSpacings = (shape: BetaShape): number => logitSpreadOf(shape) / (Num
 /** ∫ A's density · g(point) over (0, 1); over t, NaN where A or B is too narrow to be placed (`PLACED_SPACINGS`). */
 export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
   const interior = interiorBreaks(a, b, scale);
-  if (Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE && spreadOf(a) >= RESOLVED_SPACINGS * meanOf(a) * Number.EPSILON) {
+  if (Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE && spreadOf(a) > 0 && spreadOf(a) >= RESOLVED_SPACINGS * meanOf(a) * Number.EPSILON) {
     const integrand = (x: number): number => (x <= 0 || x >= 1 ? 0 : betaDensity(x, a.alpha, a.beta) * g(pointAtX(x)));
     return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);
   }
