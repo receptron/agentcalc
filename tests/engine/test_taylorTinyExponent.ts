@@ -95,7 +95,7 @@ describe("where a weight is lost, an order outside the scaled route's bound take
     const c = 3.66002680525731e-104;
     assert.deepEqual(powerSeries([1e200, 0, 0, 0, 0, 0, 0, c, c], 0.00005916)?.slice(7), [2.2250738585074227e-308, 2.2250738585074227e-308]);
   });
-  it("answers equal x⁷ and x⁸ of (1 + x³ + x⁵ + 0.875049009·x⁷ + 1.875·x⁸)^0.000049009, so (1 − x)·a^r cancels", () => {
+  it("answers x⁷ and x⁸ of (1 + x³ + x⁵ + 0.875049009·x⁷ + 1.875·x⁸)^0.000049009 an ulp apart, as mpmath does", () => {
     const series = powerSeries([1, 0, 0, 1, 0, 1, 0, 0.875049009, 1.875], 0.000049009);
     assert.deepEqual(series?.slice(7), [0.000042885276882081004, 0.000042885276882081]);
   });

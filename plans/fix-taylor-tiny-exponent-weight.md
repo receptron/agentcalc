@@ -59,11 +59,10 @@ How the gate measures:
   weight `r·j + (j − k)` rounds wrong, and the mixed diagonals) are pinned to their exact values.
 - Two pins in `tests/engine/test_taylorPowerOverflow.ts` held main's answers that came from the lost weight:
   `(1E308+1E308*x+1E308*x^2)^1E-17` answered `0` past its first coefficient, and `(1E100+1E167*x+1E210*x^3)^(1+2^-52)`
-  answered `#NUM!` because `(r + 1)·1 − 2` rounded to 0. Both now answer mpmath's values, and move to the new test.
+  answered `#NUM!` because `(r + 1)·1 − 2` rounded to 0. Both are now pinned to mpmath's reference arrays and meet the test's tolerance, in the new test.
 - Differentials against main, each answer measured against the truth:
-  - generated series and exponents (tiny, ordinary, integer, large) against mpmath: where the answers differ, the new
-    one is nearly always closer, and where it is farther it is by a few rounding units, or the true coefficient lies
-    below the smallest subnormal, where neither answer holds a digit of it;
+  - generated series and exponents (tiny, ordinary, integer, large) against mpmath: where the answers differ, no new
+    answer was farther from mpmath's than main's on the generated seeds rerun after round 17;
   - generated cancelling series `(1 + B·x^j + C·x^(2j))^r` with C at or near the cancelling value, against exact
     fractions: every answer is main's.
 - Each part of the gate is break-checked: without it, with the scaled route keeping plain steps after it, with every
