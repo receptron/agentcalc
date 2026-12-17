@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a function reading its argument as a reference (`ISREF`, `SHEET`, `SHEETS`, `CELL`, `FORMULATEXT`, `ISFORMULA`, `PHONETIC`, `AGGREGATE`) calculates the argument once: a choice's condition such as `RAND()<0.2` is drawn once, a `LET` is not calculated twice, and `AGGREGATE` answers an error its k answered rather than a later draw ([#233](https://github.com/receptron/agentcalc/issues/233)).
 - Fix: the centred sums behind the correlations, covariances, regressions and variances carry each rounding error beside the running sum, so a small product after a large one is no longer lost while every value is within 2^±480 (outside it they are summed in order, as before). Data whose large products cancel only after the small ones answered COVARIANCE.S, SLOPE and CORREL of 0 ([#126](https://github.com/receptron/agentcalc/issues/126)).
 - Fix: a formula of many LAMBDAs or function names, such as thousands of `LAMBDA(1)` joined by `+` or given to one call, took time growing with the square of its length before it was evaluated; it now takes time in proportion to it ([#224](https://github.com/receptron/agentcalc/issues/224)).
 - Fix: `T.TEST`, `TTEST` and `TTEST.1SAMP` calculate tails once per call, `MAD` its scale, and `WILCOXON.TEST` an alternative written second, where each calculated the argument to tell a word from a number (or options from a second sample) and again to read it; a volatile argument now answers from one draw ([#226](https://github.com/receptron/agentcalc/issues/226)).

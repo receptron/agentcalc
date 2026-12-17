@@ -22,7 +22,7 @@ import type { ReferenceOf } from "../referenceOf";
 import { closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
-import { referenceThrough } from "../referenceThroughChoice";
+import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
 
 type Remembered = { value: FormulaValue } | { thrown: unknown };
 
@@ -166,16 +166,22 @@ function calledReference(text: string, context: FunctionContext): string | null 
   return indexCallReference(text, context, "area");
 }
 
-/** The argument a choosing call or LET `text` answers with, as written, when one value decides it; the
- *  error code when deciding it fails, so the call is the error it was decided to, not decided again. */
-function chosenText(text: string, context: FunctionContext): string | null {
+/** What a choosing call or LET `text` is read as, when one value decides it; the error code when deciding it fails,
+ *  so the call is the error it was decided to, not decided again. */
+function decidedChoice(text: string, context: FunctionContext): ChosenReading | string | null {
   try {
-    const chosen = chosenOf(text, context);
-    return chosen?.kind === "argument" ? chosen.text : null;
+    return chosenOf(text, context);
   } catch (failure) {
     if (isFormulaError(failure)) return failure.display;
     throw failure;
   }
+}
+
+/** The argument a choosing call or LET `text` answers with, as written, or the error code deciding it failed with. */
+function chosenText(text: string, context: FunctionContext): string | null {
+  const chosen = decidedChoice(text, context);
+  if (chosen === null || typeof chosen === "string") return chosen;
+  return chosen.kind === "argument" ? chosen.text : null;
 }
 
 /** The reference, union or error code an argument names: through an OFFSET, INDIRECT or INDEX call
@@ -185,6 +191,11 @@ export function referenceNamedBy(arg: string, context: FunctionContext): string 
   const steps = { resolved: (text: string) => calledReference(text, context), chosen: (text: string) => chosenText(text, context) };
   return referenceThrough(arg, steps);
 }
+
+/** What an argument that should be a reference reads as, each choice on the way decided once: the reference or error
+ *  code it names, the value a choice answered while deciding, or the argument left to calculate. */
+export const argumentReading = (arg: string, context: FunctionContext): ArgumentReading | null =>
+  readingThrough(arg, { resolved: (text) => calledReference(text, context), chosen: (text) => decidedChoice(text, context) });
 
 /** `referenceNamedBy` for a call that answers alike when evaluated again, null for any other: a call
  *  holding a draw or a workbook function is never decided ahead of its own evaluation. */

@@ -116,7 +116,9 @@ function readFourth(args: string[], context: FunctionContext): FourthReading | n
   const text = args[K_INDEX];
   if (text === undefined || text.trim() === "" || isSoleReference(text.trim())) return null;
   const reading = referenced(text, context);
-  return reading.kind === "value" ? { text, kind: reading.kind, value: reading.value } : { text, kind: reading.kind };
+  if (reading.kind === "value") return { text, kind: reading.kind, value: reading.value };
+  // An error the calculation answered is the value k was read as; a failed reference or a throw is read again.
+  return reading.kind === "error" && reading.returned ? { text, kind: reading.kind, value: reading.error } : { text, kind: reading.kind };
 }
 
 /** The table the fourth argument answers when AGGREGATE lifts it, else null. */

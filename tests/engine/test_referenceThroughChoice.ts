@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { referenceThrough, type ReferenceSteps } from "../../src/engine/referenceThroughChoice.ts";
+import { readingThrough, referenceThrough, type ReadingSteps, type ReferenceSteps } from "../../src/engine/referenceThroughChoice.ts";
 import { enclosingCalls } from "../../src/engine/choiceRanges.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -37,6 +37,37 @@ describe("referenceThrough", () => {
     assert.equal(referenceThrough("1+2", steps), null);
     assert.equal(referenceThrough('"A1"', steps), null);
     assert.equal(referenceThrough("IF(FALSE,A5)", steps), null);
+  });
+});
+
+describe("readingThrough", () => {
+  const steps: ReadingSteps = {
+    resolved: (text) => (text === "INDEX(A1:A5,3)" ? "A3" : text === "OFFSET(A1,-1,0)" ? "#REF!" : null),
+    chosen: (text) =>
+      (
+        ({
+          "IF(TRUE,A5)": { kind: "argument", text: "A5" },
+          "IF(TRUE,1+1)": { kind: "argument", text: "1+1" },
+          "IF(TRUE,(IF(TRUE,1+1)))": { kind: "argument", text: "(IF(TRUE,1+1))" },
+          "LET(x,{1,2},2)": { kind: "value", value: 2 },
+          "IF(1/0,A5)": "#DIV/0!",
+        }) as const
+      )[text] ?? null,
+  };
+
+  it("reads a reference, an error code, a decided value or the argument left to calculate", () => {
+    assert.deepEqual(readingThrough("IF(TRUE,A5)", steps), { kind: "reference", text: "A5" });
+    assert.deepEqual(readingThrough("(A1,B2)", steps), { kind: "reference", text: "(A1,B2)" });
+    assert.deepEqual(readingThrough("OFFSET(A1,-1,0)", steps), { kind: "reference", text: "#REF!" });
+    assert.deepEqual(readingThrough("IF(1/0,A5)", steps), { kind: "reference", text: "#DIV/0!" });
+    assert.deepEqual(readingThrough("LET(x,{1,2},2)", steps), { kind: "value", value: 2 });
+    assert.deepEqual(readingThrough("IF(TRUE,(IF(TRUE,1+1)))", steps), { kind: "operand", text: "1+1" });
+    assert.deepEqual(readingThrough(" 1+2 ", steps), { kind: "operand", text: "1+2" });
+  });
+
+  it("reads nothing for an argument written empty", () => {
+    assert.equal(readingThrough("", steps), null);
+    assert.equal(readingThrough("   ", steps), null);
   });
 });
 
