@@ -29,7 +29,7 @@ on the scale, the shape a constant.
   curvature e^u would otherwise swamp the rest).
   Newton stops when a step moves every parameter by at most 1e-13 of that parameter's standard error and no longer shrinks (it is
   no smaller than the step before, measured in the earlier step's standard errors), or when it is within the rounding of θ (`survreg-stop.ts`); the stop does not
-  depend on the parameters' scale, and a fit that does not settle so within Newton's steps is `#NUM!`. The log-likelihood is an exact sum of its terms, and each entry of its gradient and information an exact sum of its products, rounded once.
+  depend on the parameters' scale, and a fit that does not settle so within Newton's steps is `#NUM!`. The log-likelihood is an exact sum of its terms, and each entry of its gradient and information an exact sum of its products, rounded once; each subject's u is formed once in double, as lifelines and R form it, and that rounding is part of the contract.
   A maximum is accepted first where it is identified in the parameters Newton runs in; only where no preparation gives that is one identified in the
   reported parameters (which the log times' line only translates) accepted, since it cancels against the line. A median is e to the exact sum of its
   terms (each covariate as its slope in its own units times x less that slope times its centre, every product kept as its two exact parts at a power of two, and the sum rounded once), and the largest number where that overflows by the rounding of its largest term only; the reported intercept is the same exact sum at x = 0. The fit is prepared on the

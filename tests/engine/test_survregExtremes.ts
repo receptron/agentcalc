@@ -442,6 +442,31 @@ describe("the gradient of nearly parallel covariates", () => {
     const medians = spilledColumnBeside(`=SURVREG(A1:A9, B1:B9, C1:D9, "loglogistic", "predict")`, rows);
     nearRelative(medians[8], MEDIAN, TOLERANCE, "censored median");
   });
+});
+
+describe("nearly parallel covariates, with each subject's u formed once in double", () => {
+  it("answers from each subject's u formed once in double, short of the closed form where that rounding decides it", () => {
+    // Outside the contract and pinned: the closed form's median is 1.04041213e279 and its errors 90814.123; the events'
+    // u, each rounded once, lose the displacement along x1 − x2 that a far censored subject turns on.
+    const MEDIAN = 1.0285645745301281e279;
+    const SLOPE_ERROR = 90714.95872169736;
+    const TOLERANCE = 1e-6;
+    const pairs: [number, number][] = [
+      [-1.00001, -0.99999],
+      [1.00001, 0.99999],
+      [-0.99999, -1.00001],
+      [0.99999, 1.00001],
+    ];
+    const events = pairs.flatMap(([a, b]): StoredCellValue[][] => [
+      [1e-25, 1, a, b],
+      [1e25, 1, a, b],
+    ]);
+    const rows: StoredCellValue[][] = [...events, [1, 0, 5e9, -5e9]];
+    const medians = spilledColumnBeside(`=SURVREG(A1:A9, B1:B9, C1:D9, "lognormal", "predict")`, rows);
+    nearRelative(medians[8], MEDIAN, TOLERANCE, "censored median");
+    const table = spilledBeside(`=SURVREG(A1:A9, B1:B9, C1:D9, "lognormal")`, rows);
+    [1, 2].forEach((row) => nearRelative(numberAt(table, row, 2), SLOPE_ERROR, TOLERANCE, `slope error ${row}`));
+  });
 
   it("reports the slopes' errors over many repeated rows, as the closed form σ/(2√n)·√(1 + ε⁻²)", () => {
     // x1 = a + εb, x2 = a − εb with independent signs a, b; σ = ln 2.
