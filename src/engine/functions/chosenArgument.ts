@@ -13,7 +13,7 @@ import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
 import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
-import { answersTable, decidingArgumentPlaces, decidingOperands, functionRegistry, type FunctionContext } from "../registry";
+import { answersTable, decidingOperands, functionRegistry, type FunctionContext } from "../registry";
 import { isUnion } from "../referenceAreas";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
@@ -166,21 +166,37 @@ function calledReference(text: string, context: FunctionContext): string | null 
   return indexCallReference(text, context, "area");
 }
 
-const BINDING_CALL = /\b(?:LET|LAMBDA)\s*\(/i;
+// What a decision cannot settle a value from: a LET or LAMBDA, which deciding reads otherwise than the call's own
+// evaluation does, and a range operator, whose shape is known only once the range is resolved.
+const UNSETTLED = /\b(?:LET|LAMBDA)\s*\(|:/i;
 
-/** Whether a choosing call is decided by an argument calling LET or LAMBDA: deciding reads such an argument otherwise
- *  than the call's own evaluation does. */
-function decidesThroughBinding(text: string): boolean {
-  const parts = callParts(text);
-  if (parts === null) return false;
-  return decidingArgumentPlaces(parts.name, parts.args.length).some((place) => BINDING_CALL.test(blankedLiterals(parts.args[place] ?? "")));
+const tapped =
+  <R>(evaluate: (text: string) => R, seen: string[]) =>
+  (text: string): R => {
+    seen.push(text);
+    return evaluate(text);
+  };
+
+/** `context` with every text its evaluations are handed noted in `seen`. */
+function noting(context: FunctionContext, seen: string[]): FunctionContext {
+  const { evaluateValue, evaluateTable, evaluateTableKeepingBlanks } = context;
+  return {
+    ...context,
+    evaluateFormula: tapped(context.evaluateFormula, seen),
+    evaluateValue: evaluateValue && tapped(evaluateValue, seen),
+    evaluateTable: evaluateTable && tapped(evaluateTable, seen),
+    evaluateTableKeepingBlanks: evaluateTableKeepingBlanks && tapped(evaluateTableKeepingBlanks, seen),
+  };
 }
 
-/** `decidedChoice`, with a choice a LET or LAMBDA decides read as a LET is: what it reaches tells only what kind of
- *  argument it is, and its value is the call calculated as written. */
+/** `decidedChoice`, where a choosing call's decision evaluated a LET, LAMBDA or range operator read as a LET is: what
+ *  it reaches tells only what kind of argument it is, and its value is the call calculated as written. */
 function classifyingChoice(text: string, context: FunctionContext): ChosenReading | string | null {
-  const chosen = decidedChoice(text, context);
-  if (chosen === null || !decidesThroughBinding(text)) return chosen;
+  const seen: string[] = [];
+  const chosen = decidedChoice(text, noting(context, seen));
+  const choosing = callParts(text)?.name;
+  const settled = choosing === undefined || choosing === "LET" || !seen.some((evaluated) => UNSETTLED.test(blankedLiterals(evaluated)));
+  if (chosen === null || settled) return chosen;
   if (typeof chosen === "string") return { kind: "argument", text: chosen, unreached: text };
   return chosen.kind === "argument" ? { ...chosen, unreached: text } : null;
 }

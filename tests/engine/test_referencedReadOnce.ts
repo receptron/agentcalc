@@ -109,6 +109,13 @@ function thrown(throws: { count: number }): never {
 }
 
 describe("AGGREGATE reads its fourth argument again as it was decided", () => {
+  it("draws k once when a LET in a later condition or case is not reached", () => {
+    ["IFS(K()<1,1,LET(x,TRUE,x),2)", "SWITCH(K(),0,1,LET(x,5,x),2)"].forEach((k) => {
+      const { answer, reads } = callOf("AGGREGATE", ["14", "4", "A1:A4", k], [0, 5]);
+      assert.deepEqual([answer, draws(reads)], [4, 1], k);
+    });
+  });
+
   it("takes k from the reference a choice reached, drawing once", () => {
     const { answer, reads } = callOf("AGGREGATE", ["14", "4", "A1:A4", "IF(K()<1,A1,A2)"], [0, 5]);
     assert.deepEqual([answer, draws(reads)], [4, 1]);
@@ -194,8 +201,9 @@ describe("an error code written as the argument", () => {
 });
 
 // A LET is inlined only to tell whether it reaches a reference or error code; its value is the LET calculated as
-// written, by LET's own binding rules, wherever that inlining would choose otherwise. A choice a LET decides is read
-// the same way: what it reaches tells the kind, and its value is the choice calculated as written.
+// written, by LET's own binding rules, wherever that inlining would choose otherwise. A choice whose decision evaluated
+// a LET, LAMBDA or range operator is read the same way: what it reaches tells the kind, and its value is the choice
+// calculated as written.
 describe("a LET's inlined calculation only tells what kind of argument it is", () => {
   const column = [[1], [2], [3], [4]];
   [
@@ -224,6 +232,10 @@ describe("a LET's inlined calculation only tells what kind of argument it is", (
     ['CHOOSE(LET(x,"1",IF(SUM(x),A2,NA())),1,2)', 3, "#N/A"],
     ['SWITCH(LET(x,"1",IF(SUM(x),A2,NA())),2,2,1)', 3, "#N/A"],
     ["CHOOSE(LET(x,1,x),A2,A1)", 3, 1],
+    ["IFERROR(A1:INDEX(A1:A4,2),3)", 4, "#N/A"],
+    ["IFERROR(A1:INDEX(A1:A4,2),A5+0)", 4, "#N/A"],
+    ["IFNA(A1:INDEX(A1:A4,2),3)", 4, "#N/A"],
+    ["CHOOSE(A1:INDEX(A1:A4,2),1,2)", 4, "#N/A"],
     ["CHOOSE(LET(x,1,x),A5,A1)", "#REF!", 1],
     ["IF(LET(x,TRUE,x),A2:A3,A1)", "#VALUE!", 1],
     ['IFERROR(LET(x,"1",IF(SUM(x),A2,NA())),A5)', "#REF!", 1],
