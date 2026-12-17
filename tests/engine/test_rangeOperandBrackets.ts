@@ -72,6 +72,7 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     "(A1):B2:Sheet2!C3",
     "(Sheet2!A1):IF(TRUE,B2)",
     "(A1):IF(TRUE,B2,Sheet2!B1):Sheet2!C3",
+    "x:(B2):IF(TRUE,Sheet2!C3)",
     "('My Sheet'!A1):B2",
     '"(A1):B2"',
     "(A1:B2",
@@ -197,5 +198,16 @@ describe(`a chain whose call names a sheet among its arguments (RANGE_BRACKETS_S
       const [written, bare] = [0, 1].map((at) => `=${outer}(${operands.map((operand) => operand[at]).join(":")})`);
       assert.deepEqual(twoSheetAnswer(written ?? ""), twoSheetAnswer(bare ?? ""), `${written} (RANGE_BRACKETS_SEED=${SEED})`);
     });
+  });
+});
+
+describe("a chain holding a name beside a call that names a sheet", () => {
+  it("keeps its brackets, since the name's reference is bound only after they are read", () => {
+    assert.equal(twoSheetAnswer("=LET(x,Sheet2!A1,SUM(x:(B2):IF(TRUE,Sheet2!C3)))"), "#VALUE!");
+    assert.equal(twoSheetAnswer("=LET(x,A1,SUM(x:(B2)))"), 1 + 2 + 11 + 12);
+  });
+
+  it("joins a blank cell a LET answers on its sheet", () => {
+    assert.equal(twoSheetAnswer("=ROWS(Sheet2!A1:LET(x,Sheet2!A11,x))"), 11);
   });
 });

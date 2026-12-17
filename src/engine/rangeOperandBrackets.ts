@@ -28,14 +28,16 @@ const isDroppable = (operand: RangeOperand, chainNamesSheet: boolean): boolean =
   operand.bracketed && (operand.kind === "call" || (operand.kind === "reference" && !chainNamesSheet));
 
 /** Whether an operand names a sheet a neighbour's brackets guard against (`(Sheet2!A1):B2`). A sheet named among a
- *  call's arguments reaches no neighbour: the reference the call answers is written in on its own sheet. */
-const carriesSheet = (operand: RangeOperand): boolean => operand.namesSheet && operand.kind !== "call";
+ *  call's arguments reaches no neighbour only in a chain whose every reference is read where it is written: a name's
+ *  reference is bound after brackets are dropped, so beside a name the call's sheet still counts. */
+const carriesSheet = (operand: RangeOperand, chainHasName: boolean): boolean => operand.namesSheet && (operand.kind !== "call" || chainHasName);
 
 /** The first bracketed operand of a range chain that goes without its brackets, or undefined. */
 function droppableOperand(tokens: readonly FormulaToken[]): RangeOperand | undefined {
   return rangeChains(tokens)
     .flatMap(({ operands }) => {
-      const namesSheet = operands.some(carriesSheet);
+      const chainHasName = operands.some((operand) => operand.kind === "name");
+      const namesSheet = operands.some((operand) => carriesSheet(operand, chainHasName));
       return operands.filter((operand) => isDroppable(operand, namesSheet));
     })
     .at(0);

@@ -11,7 +11,14 @@ its sheet, and the evaluator read the bracketed chain wrongly.
 
 ## Scope
 
-- Only which operands keep a chain's brackets.
+- Which operands keep a chain's brackets (rangeOperandBrackets.ts), and, in the evaluator, a blank cell a call
+  answers in a chain naming a sheet, joined on its sheet like any reference (bare chains such as
+  `=ROWS(Sheet2!A1:LET(x,Sheet2!A11,x))` change too).
+- A sheet named among a call's arguments is ignored only in a chain without a name operand: a LET or defined name is
+  bound after brackets are read, so its sheet is unknown then (`=LET(x,Sheet2!A1,SUM(x:(B2):IF(TRUE,Sheet2!C3)))`
+  stays #VALUE!).
+- Not here: a name bound to a reference on another sheet in a two-operand chain (`=LET(x,Sheet2!A1,SUM(x:(B2)))`
+  reads B2 on Sheet2, as on main), for its own issue.
 - Not here: #265's error precedence with redundant brackets (`=(1/0)-B2`, `=(FALSE-'My Sheet'!C5)-F5:F6`), a separate
   rule.
 
