@@ -61,9 +61,9 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
   });
 });
 
-describe("past the first other loss, a step is judged on the scaled answers", () => {
-  // 3·a0 overflows at order 3, so its step is not judged on the plain answers but on the scaled ones; main answered 0
-  // there and its series ended in NaN.
+describe("past the first other loss, main's answer is kept only where its scaled route vouches", () => {
+  // 3·a0 overflows at order 3, so its step is judged on the scaled answers, not the plain ones; main answered 0 there
+  // and its series ended in NaN.
   it("answers mpmath's x³ of (6E307 + 1E308·x² + 6E307·x³)^1E-17, where main had no series", () => {
     assert.deepEqual(
       powerSeries([6e307, 0, 1e308, 6e307, 0], 1e-17),
@@ -86,12 +86,17 @@ describe("past the first other loss, a step is judged on the scaled answers", ()
   });
   // Order 6 loses its weight and order 7 a product below the normal numbers, which main's scaled route cannot vouch
   // past; main's plain answers from order 7 on are not vouched (about a third off), so they take the scaled answers too.
-  it("answers mpmath's orders 6 to 8 of (1E-200 + 1E-100·x³ + 1E-124·x⁷ + 1E-124·x⁸)^(1+2^-52), where main's are unvouched", () => {
+  it("answers orders 6 to 8 of (1E-200 + 1E-100·x³ + 1E-124·x⁷ + 1E-124·x⁸)^(1+2^-52) within an ulp of mpmath, where main's are unvouched", () => {
     const series = powerSeries([1e-200, 0, 0, 1e-100, 0, 0, 0, 1e-124, 1e-124], 1 + 2 ** -52);
     assert.deepEqual(series?.slice(6), [1.1102230246250434e-16, 9.999999999998981e-125, 9.99999999999898e-125]);
   });
   // A finite main series with false zeros past an overflowed 4·a0: x³ to x⁵ of the power must all be r·a0^r·a3/a0, or
   // (1 − x)·a^r does not cancel at x⁵.
+  // No other loss: the x³ numerator and k·a0 are finite, but their quotient overflows, and x³ reads no lost weight
+  // (a1 = 0). Infinity is no answer of main's to keep; the scaled one is r·a3·a0^(r−1).
+  it("answers a finite x³ of (1E-10 + 1E-10·x² + 1.1905666490092216E304·x³)^1.51E-6, where main's quotient overflows", () => {
+    assert.deepEqual(powerSeries([1e-10, 0, 1e-10, 1.1905666490092216e304], 1.51e-6)?.slice(3), [1.7976931348619559e308]);
+  });
   it("answers equal x³ to x⁵ of (5E307 + 1E307·x³ + 1E307·x⁴ + 1E307·x⁵)^7.6E-7, where main's x⁴ and x⁵ are 0", () => {
     assert.deepEqual(powerSeries([5e307, 0, 0, 1e307, 1e307, 1e307], 7.6e-7)?.slice(3), [1.5208186831318315e-7, 1.5208186831318315e-7, 1.5208186831318315e-7]);
   });

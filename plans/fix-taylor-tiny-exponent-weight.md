@@ -18,7 +18,7 @@ not when it is exact). One off by more has lost the digits of r it carries. The 
 one), and answers where it can vouch for every coefficient; where it cannot, main's plain answer stands.
 
 Where main answers a series (every coefficient a number), which orders take the scaled answer is a permission, not a list of cases (`lostWeights`): an order takes it only if its
-own step lost a weight, or it reads, through a term a_j ≠ 0, an order that did. Every other order keeps main's answer,
+own step lost a weight, or it reads, through a term a_j ≠ 0, an order that did. Where main vouches for its answer (below), every other order keeps it,
 whichever route main took for it (the plain recurrence, or main's own scaled route after another loss). Codex rounds 5
 to 7 found three orders made worse by a retry they did not depend on (the step's sum, an earlier order, a later one);
 the rule says what may change, so an order no lost weight reaches cannot. That rule held where main vouches for its answer. Past the first
@@ -27,7 +27,7 @@ there is not vouched at all: rounds 9, 11, 12, 13 and 14 each found one more ord
 over an overflowed `k·a0`, a NaN, digits lost below the normals) was kept. So, where a weight was lost, the rule is stated as what main may keep:
 an order before the first other loss whose weights held and that reads no lost weight, or any order of main's vouched
 scaled route. Where main's scaled route could not vouch, every order past the first other loss may take the scaled
-answer. Round 10's orders 7 and 8, pinned to main's unvouched answers, now answer mpmath's (main's were about a third
+answer. Round 10's orders 7 and 8, pinned to main's unvouched answers, now answer within an ulp of mpmath's (main's were about a third
 off).
 
 A marked order keeps main's answer too where main's answer lies within the scaled route's bound for it (`withinBound`):
@@ -52,12 +52,14 @@ How the gate measures:
   roundings, which the limit's size makes immaterial.
 - A term with a 0 factor takes no part.
 - The plain steps are judged before the first that loses precision another way (overflow, bits below the normal
-  numbers): past it their sums need not be numbers. Where a weight was lost and the scaled route answers, each later
-  step is judged on the scaled answers instead, which are numbers, and an order changes only if it depends on a lost
-  weight. Round 9 (`(6E307 + 1E308·x² + 6E307·x³)^1E-17`, main's series ending in NaN) and round 11
-  (`(6E307 + 6E307·x² + 6E307·x³)^1E-17`, main's series finite, x² and x³ both r·a0^r) found an unjudged order whose
-  weight was lost; round 10 (`(1E-200 + 1E-100·x³ + 1E-124·x⁷ + 1E-124·x⁸)^(1+2^-52)`) one that was not, and keeps
-  main's answer. The dependencies are worked out only when the scaled route answers. An order whose plain answer is not a number takes the scaled answer whatever it depends on (round 12: `(4E307 + 1E308·x⁴)^1E-17` at x⁶, a NaN from `(−2·1E308)·0`).
+  numbers): past it their sums need not be numbers. Where a weight was lost and main's own scaled route vouches past
+  that loss, each later step is judged on the corrected scaled answers, and an order changes only if it depends on a lost
+  weight (round 9: `(6E307 + 1E308·x² + 6E307·x³)^1E-17`; round 11: `(6E307 + 6E307·x² + 6E307·x³)^1E-17`, x² and x³
+  both r·a0^r). Where main's scaled route cannot vouch past it, every order from the first other loss may take the
+  corrected answer (round 14, and round 10's orders 7 and 8, now within an ulp of mpmath). Whatever the rule, a main
+  answer that is not a number is never kept (round 12: `(4E307 + 1E308·x⁴)^1E-17` at x⁶, a NaN from `(−2·1E308)·0`;
+  round 15: a finite numerator over `3·a0` whose quotient overflows). The dependencies are worked out only when the
+  corrected route answers.
 - `tests/engine/test_taylorTinyExponent.ts`: the issue's two series, `TAYLOR` of `(1+x)^1.2E-16`, two cases against
   mpmath (below), and a generated property against the closed form of `(A + B·x)^r` for tiny exponents of both signs,
   over inputs whose coefficients are all normal numbers (#240 excluded). Rerun with `TAYLOR_TINY_SEED=<seed>`. On main

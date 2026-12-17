@@ -86,7 +86,7 @@ interface Weight {
  *  of that keeps its precision it is the answer, bit for bit; where one overflows, loses bits to a product
  *  rounded below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes
  *  (r + 1 keeps none of a tiny r's digits), the scaled route answers where it can vouch for every coefficient, and the
- *  plain recurrence's answer stands where it cannot. Where a weight was lost, main's answer is kept only where main vouches for it: a step
+ *  plain recurrence's answer stands where it cannot. Where a weight was lost, main's answer is kept only where it is a number and main vouches for it: a step
  *  before the first other loss whose weights held and that reads no lost weight, or any order of main's own scaled route
  *  past that loss. Every other order (one that depends on a lost weight, or, where main's scaled route could not vouch,
  *  any past the first other loss: main's plain answer there may be a false zero or not a number) takes the scaled
@@ -105,7 +105,7 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   const eligible = eligibleOrders(a, r, plain, unvouched ? null : corrected.answers);
   return mainAnswer.map((value, k) => {
     const term = corrected.terms[k];
-    const moved = eligible[k] === true && term !== undefined && !withinBound(value, term);
+    const moved = (eligible[k] === true || !Number.isFinite(value)) && term !== undefined && !withinBound(value, term);
     return moved ? (corrected.answers[k] ?? value) : value;
   });
 }
