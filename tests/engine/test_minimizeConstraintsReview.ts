@@ -160,11 +160,19 @@ describe("cases the contract rounds found", () => {
   });
 
   it("stops after a shortened trial whose step is below 1E-6, as scipy does (a documented limit)", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,1E7*INDEX(p,1)^2+(INDEX(p,2)-1)^2),{5E-7,0},,,,{0,1},2)", [-1.9529010256826503e-8, 1.0238021715827024e-7], 0.9999997990533984);
+    assertLandsOn(
+      "=MINIMIZE(LAMBDA(p,1E7*INDEX(p,1)^2+(INDEX(p,2)-1)^2),{5E-7,0},,,,{0,1},2)",
+      [-1.9529010256826503e-8, 1.0238021715827024e-7],
+      0.9999997990533984,
+    );
   });
 
   it("stops after a shortened trial whose change in f is below 1E-6, as scipy does (a documented limit)", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,0.001*SUMSQ(p-{1,1})+100*MAX(0,INDEX(p,1)-0.001)^2),{0,0},,,,{0,1},2)", [0.0001999999978579581, 0.0001999999978579581], 0.0019992000800085666);
+    assertLandsOn(
+      "=MINIMIZE(LAMBDA(p,0.001*SUMSQ(p-{1,1})+100*MAX(0,INDEX(p,1)-0.001)^2),{0,0},,,,{0,1},2)",
+      [0.0001999999978579581, 0.0001999999978579581],
+      0.0019992000800085666,
+    );
   });
 
   it("answers where Kraft's tests stop, as scipy does, without searching on from there", () => {
