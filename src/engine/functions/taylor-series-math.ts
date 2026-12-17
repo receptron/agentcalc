@@ -86,23 +86,23 @@ interface Weight {
  *  of that keeps its precision it is the answer, bit for bit; where one overflows, loses bits to a product
  *  rounded below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes
  *  (r + 1 keeps none of a tiny r's digits), the scaled route answers where it can vouch for every coefficient, and the
- *  plain recurrence's answer stands where it cannot. Where main answers a series, a lost weight changes only the orders that depend on it (its own
- *  step's, and those that read that one through a term a_j ≠ 0): those take a scaled route that forms every step with
- *  each weight rounded once, so no coefficient carries the plain weights' error into it; every other order keeps the
- *  answer it has without the weight check, which is main's. A step past the first that loses precision another way is
- *  judged on the scaled answers, as the plain ones may not be numbers there. Where main has no series (a coefficient
- *  that is not a number, which TAYLOR answers as an error), there is no answer of main's to keep, and every order
- *  outside the scaled bound takes the scaled answer. */
+ *  plain recurrence's answer stands where it cannot. Where a weight was lost, main's answer is kept only where main vouches for it: a step
+ *  before the first other loss whose weights held and that reads no lost weight, or any order of main's own scaled route
+ *  past that loss. Every other order (one that depends on a lost weight, or, where main's scaled route could not vouch,
+ *  any past the first other loss: main's plain answer there may be a false zero or not a number) takes the scaled
+ *  answer where main's lies outside its bound. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
   const plain = plainPower(a, r, p0);
   const weightsHeld = !plain.weightLost;
   if (!plain.reachesLoss && weightsHeld) return plain.series;
-  const mainAnswer = plain.reachesLoss ? (scaledPower(a, r, p0, true) ?? plain.series) : plain.series;
+  const mainScaled = plain.reachesLoss ? scaledPower(a, r, p0, true) : null;
+  const mainAnswer = mainScaled ?? plain.series;
+  const unvouched = plain.reachesLoss && mainScaled === null;
   const corrected = weightsHeld ? null : vouchedTerms(a, r, p0, false);
   if (corrected === null) return mainAnswer;
-  const eligible = mainAnswer.every(Number.isFinite) ? eligibleOrders(a, r, plain, corrected.answers) : mainAnswer.map(() => true);
+  const eligible = eligibleOrders(a, r, plain, unvouched ? null : corrected.answers);
   return mainAnswer.map((value, k) => {
     const term = corrected.terms[k];
     const moved = eligible[k] === true && term !== undefined && !withinBound(value, term);
@@ -144,13 +144,13 @@ interface PlainPower {
   readonly weightLost: boolean;
 }
 
-/** The orders that may take the scaled answer: those that depend on a lost weight. A step past the judged ones is judged
- *  on the scaled answers, which are numbers where the plain steps may not be (the comparison works in scaled arithmetic
- *  where a term leaves the doubles). */
-function eligibleOrders(a: Series, r: number, plain: PlainPower, vouched: Series): boolean[] {
+/** The orders that may take the scaled answer: those that depend on a lost weight. A step past the judged ones is lost
+ *  where main's scaled route did not vouch (`vouched` null), and otherwise judged on the scaled answers. */
+function eligibleOrders(a: Series, r: number, plain: PlainPower, vouched: Series | null): boolean[] {
   const judged = plain.ownLoss.length;
   const orders = indices(a.length - 1).map((i) => i + 1);
-  return lostWeights(a, orders, (k) => (k > judged ? !weightsKeepPrecision(a, vouched, k, r) : plain.ownLoss[k - 1] === true));
+  const lateLoss = (k: number): boolean => vouched === null || !weightsKeepPrecision(a, vouched, k, r);
+  return lostWeights(a, orders, (k) => (k > judged ? lateLoss(k) : plain.ownLoss[k - 1] === true));
 }
 
 /** For each order from 0, whether its plain answer depends on a lost weight: its own step's (`lostAt`), or, through a

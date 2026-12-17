@@ -73,8 +73,8 @@ describe("past the first other loss, a step is judged on the scaled answers", ()
   // 3·a0 overflows at order 3; main's series is finite, but order 3's weight is lost as order 2's is. Judged on the
   // scaled answers, both take r·a0^r, so (1 − x)·a^r cancels at x³ as it should.
   // At x⁶ the plain product (−2·1E308)·0 is NaN though x⁶ reads no lost weight; the scaled answer, exactly 0, stands.
-  // Main's series ends in NaN, so it has no answer to keep: x⁵, a finite numerator over an overflowed 5·a0, is 0 in the
-  // plain recurrence though it reads no lost weight, and takes the scaled r·a0^r·a5/a0 with x⁶.
+  // Past the overflow of 5·a0 main's scaled route cannot vouch, so its plain answers are not kept: x⁵, a finite numerator
+  // over the overflowed 5·a0, is a false 0 though it reads no lost weight, and takes the scaled r·a0^r·a5/a0 with x⁶.
   it("answers x⁵ and x⁶ of (4E307 + 1E308·x⁴ + 1E307·x⁵)^7.6E-7, where main had no series", () => {
     assert.deepEqual(powerSeries([4e307, 0, 0, 0, 1e308, 1e307, 0], 7.6e-7)?.slice(5), [1.901023031521979e-7, 0]);
   });
@@ -84,15 +84,20 @@ describe("past the first other loss, a step is judged on the scaled answers", ()
   it("answers r·a0^r at both x² and x³ of (6E307 + 6E307·x² + 6E307·x³)^1E-17", () => {
     assert.deepEqual(powerSeries([6e307, 0, 6e307, 6e307], 1e-17), [1.000000000000007, 0, 1.0000000000000072e-17, 1.0000000000000072e-17]);
   });
-  // Order 6 loses its weight and order 7 a product below the normal numbers; main's series is finite, and 7 and 8 do
-  // not read order 6, so they keep main's answers.
-  it("keeps main's orders 7 and 8 of (1E-200 + 1E-100·x³ + 1E-124·x⁷ + 1E-124·x⁸)^(1+2^-52), and corrects order 6", () => {
+  // Order 6 loses its weight and order 7 a product below the normal numbers, which main's scaled route cannot vouch
+  // past; main's plain answers from order 7 on are not vouched (about a third off), so they take the scaled answers too.
+  it("answers mpmath's orders 6 to 8 of (1E-200 + 1E-100·x³ + 1E-124·x⁷ + 1E-124·x⁸)^(1+2^-52), where main's are unvouched", () => {
     const series = powerSeries([1e-200, 0, 0, 1e-100, 0, 0, 0, 1e-124, 1e-124], 1 + 2 ** -52);
-    assert.deepEqual(series?.slice(6), [1.1102230246250434e-16, 7.058080654874951e-125, 1.2351641146031163e-124]);
+    assert.deepEqual(series?.slice(6), [1.1102230246250434e-16, 9.999999999998981e-125, 9.99999999999898e-125]);
+  });
+  // A finite main series with false zeros past an overflowed 4·a0: x³ to x⁵ of the power must all be r·a0^r·a3/a0, or
+  // (1 − x)·a^r does not cancel at x⁵.
+  it("answers equal x³ to x⁵ of (5E307 + 1E307·x³ + 1E307·x⁴ + 1E307·x⁵)^7.6E-7, where main's x⁴ and x⁵ are 0", () => {
+    assert.deepEqual(powerSeries([5e307, 0, 0, 1e307, 1e307, 1e307], 7.6e-7)?.slice(3), [1.5208186831318315e-7, 1.5208186831318315e-7, 1.5208186831318315e-7]);
   });
 });
 
-describe("where main answers a series, an order keeps main's answer unless it depends on a lost weight", () => {
+describe("where main vouches for its answer, an order keeps it unless it depends on a lost weight", () => {
   it("answers by the plain recurrence, as main does, wherever its weights are within the limit of the exact ones", () => {
     // (1 + B·x^j + C·x^(2j))^r, whose x^(2j) coefficient r·(C + (r − 1)·B²/2) is exact from fractions.
     const at2j = (j: number, r: number, b: number, c: number): number | undefined =>

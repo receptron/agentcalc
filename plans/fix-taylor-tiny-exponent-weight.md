@@ -21,10 +21,14 @@ Where main answers a series (every coefficient a number), which orders take the 
 own step lost a weight, or it reads, through a term a_j ≠ 0, an order that did. Every other order keeps main's answer,
 whichever route main took for it (the plain recurrence, or main's own scaled route after another loss). Codex rounds 5
 to 7 found three orders made worse by a retry they did not depend on (the step's sum, an earlier order, a later one);
-the rule says what may change, so an order no lost weight reaches cannot. Where main has no series (a coefficient that is not a number, which TAYLOR answers as `#NUM!`), there is no answer of
-main's to keep, and every order may take the scaled answer. Rounds 9, 11, 12 and 13 each found one more order the
-dependency rule left with main's wrong answer there (an unjudged step, a later loss, a NaN order, a 0 over an overflowed
-`k·a0`); the fourth inverted it for that case rather than adding a fifth case.
+the rule says what may change, so an order no lost weight reaches cannot. That rule held where main vouches for its answer. Past the first
+other loss, main answers with its own scaled route where that vouches, and otherwise with the plain recurrence, which
+there is not vouched at all: rounds 9, 11, 12, 13 and 14 each found one more order where such an answer (a false zero
+over an overflowed `k·a0`, a NaN, digits lost below the normals) was kept. So, where a weight was lost, the rule is stated as what main may keep:
+an order before the first other loss whose weights held and that reads no lost weight, or any order of main's vouched
+scaled route. Where main's scaled route could not vouch, every order past the first other loss may take the scaled
+answer. Round 10's orders 7 and 8, pinned to main's unvouched answers, now answer mpmath's (main's were about a third
+off).
 
 A marked order keeps main's answer too where main's answer lies within the scaled route's bound for it (`withinBound`):
 the bound vouches for both, and main's is the answer a user already has. Round 8 found orders a lost weight reaches only
