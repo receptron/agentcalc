@@ -5,6 +5,7 @@
 
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import { correlation } from "./analysis-math";
+import { sharperComplement, type CorrelationComplement } from "./correlation-complement-math";
 import { kendall, kendallTotals, spearman } from "./descriptive-math";
 import { normalUpperTail } from "./distribution-math";
 import type { NumericPairs } from "./numericPairs";
@@ -25,18 +26,26 @@ const PAIRS_WITHOUT_FREEDOM = 2;
 // scipy takes Kendall's p from the exact null distribution for untied samples up to this size.
 const KENDALL_EXACT_SIZE = 33;
 
-/** The two-sided p of a correlation r over n pairs, I_{1−r²}((n − 2)/2, ½): Student's t with n − 2
- *  degrees of freedom at t = r·√((n − 2)/(1 − r²)), taken through logs so 1 − r² keeps its digits. */
-export function correlationTail(r: number, n: number): number {
+/** ln(1 − r²) and ln r²: from `complement` (1 − r² itself) where it is given, else through r's logs. */
+function tailLogs(r: number, complement: CorrelationComplement | undefined): [number, number] {
+  if (complement !== undefined) return [complement.logarithm, Math.log1p(-complement.value)];
   const clamped = withinSignedUnitInterval(r);
-  return regularizedBetaFromLogs(Math.log1p(clamped) + Math.log1p(-clamped), 2 * Math.log(Math.abs(clamped)), (n - PAIRS_WITHOUT_FREEDOM) / 2, 0.5);
+  return [Math.log1p(clamped) + Math.log1p(-clamped), 2 * Math.log(Math.abs(clamped))];
+}
+
+/** The two-sided p of a correlation r over n pairs, I_{1−r²}((n − 2)/2, ½): Student's t with n − 2
+ *  degrees of freedom at t = r·√((n − 2)/(1 − r²)), taken through logs so 1 − r² keeps its digits; given
+ *  `complement`, 1 − r² known to more digits than r, from that. */
+export function correlationTail(r: number, n: number, complement?: CorrelationComplement): number {
+  const [logComplement, logSquare] = tailLogs(r, complement);
+  return regularizedBetaFromLogs(logComplement, logSquare, (n - PAIRS_WITHOUT_FREEDOM) / 2, 0.5);
 }
 
 /** Pearson's p, which scipy defines as 1 for two pairs (r is then ±1 whatever the data). */
 function pearsonProbability(pairs: NumericPairs): Result {
   const r = correlation(pairs);
   if (isSpreadsheetErrorValue(r)) return r;
-  return pairs.ys.length === PAIRS_WITHOUT_FREEDOM ? 1 : correlationTail(r, pairs.ys.length);
+  return pairs.ys.length === PAIRS_WITHOUT_FREEDOM ? 1 : correlationTail(r, pairs.ys.length, sharperComplement(pairs, r));
 }
 
 /** Spearman's p from the t distribution of its rho; two pairs leave no degrees of freedom (scipy's NaN). */

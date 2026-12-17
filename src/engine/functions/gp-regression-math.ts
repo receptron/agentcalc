@@ -58,6 +58,23 @@ export function gpFit(settings: KernelSettings, points: Matrix, values: readonly
   return { settings, points, lower, weights, mean, spread, logMarginalLikelihood: logMarginalLikelihood(lower, standardised, weights) };
 }
 
+/** K⁻¹, a column at a time from the Cholesky factor, as scikit-learn's cho_solve on the identity. */
+const inverseOf = (lower: Matrix): Matrix =>
+  lower.map((_row, column) =>
+    choleskySolved(
+      lower,
+      lower.map((_other, row) => (row === column ? 1 : 0)),
+    ),
+  );
+
+/** The log marginal likelihood's derivative along each of `gradients` (d K / d log θ): ½ tr((ααᵀ − K⁻¹) dK), as
+ *  scikit-learn's log_marginal_likelihood(eval_gradient=True) computes it. */
+export function likelihoodGradient(fit: GpFit, gradients: readonly Matrix[]): number[] {
+  const inverse = inverseOf(fit.lower);
+  const inner = fit.weights.map((left, i) => fit.weights.map((right, j) => left * right - (inverse[i]?.[j] ?? 0)));
+  return gradients.map((gradient) => HALF * inner.reduce((sum, row, i) => sum + row.reduce((part, value, j) => part + value * (gradient[j]?.[i] ?? 0), 0), 0));
+}
+
 /** The predictive mean and standard deviation at each asked point, one point at a time so the memory is the
  *  training points', not asked × training; a variance rounding below 0 is 0, as scikit-learn clips it. */
 export function gpPredictions(fit: GpFit, asked: Matrix): GpPrediction[] {

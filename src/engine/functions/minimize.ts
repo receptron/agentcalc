@@ -14,7 +14,17 @@ import { tableCallee } from "./let-lambda";
 import type { Box } from "./nelder-mead-math";
 import { constraintArgs, shapedTable } from "./minimize-constraint-args";
 import { checkedBox, chosenMethod, MINIMIZE_METHODS, minimizeScalar, minimizeVector, type Sense, type VectorMinimum } from "./minimize-math";
-import { allRead, cellGridKeepingBlanks, isLeftOut, isOneCellReference, optionalNumberArg, tableArg, type Read } from "./table-args";
+import {
+  allRead,
+  cellGridKeepingBlanks,
+  isLeftOut,
+  isOneCellReference,
+  optionalNumberArg,
+  cellsEmptyTextAsError,
+  referenceCellsEmptyTextAsError,
+  tableArg,
+  type Read,
+} from "./table-args";
 import { infiniteWord } from "./infinite-words";
 import { wordArg } from "./wordArg";
 
@@ -57,7 +67,7 @@ function boundCell(cell: CellValue, context: FunctionContext, none: number): Rea
 /** One side's bounds, one per coordinate: the start's shape, or one value for all; another shape is #N/A. */
 function boundsArg(args: string[], context: FunctionContext, index: number, start: CellArray, none: number): Read<number[]> {
   if (isLeftOut(args, index)) return start.flat().map(() => none);
-  const table = cellGridKeepingBlanks(args, context, index);
+  const table = cellsEmptyTextAsError(args, context, index, cellGridKeepingBlanks);
   const cells = table.flat();
   if (cells.length === 1) return allRead(start.flat().map(() => boundCell(cells[0] ?? "", context, none)));
   const sameShape = table.length === start.length && table.every((row, at) => row.length === (start[at]?.length ?? 0));
@@ -103,7 +113,7 @@ const minimizeHandler =
  *  A range of several cells is evaluated as before, without reading its cells a second time. */
 function endCell(args: string[], context: FunctionContext, index: number): CellValue {
   const arg = requiredArg(context, args, index).trim();
-  const oneCell = isOneCellReference(arg) ? context.getRangeGrid?.(arg) : undefined;
+  const oneCell = isOneCellReference(arg) ? (referenceCellsEmptyTextAsError(arg, context) ?? context.getRangeGrid?.(arg)) : undefined;
   return oneCell === undefined ? context.evaluateFormula(arg) : (oneCell[0]?.[0] ?? "");
 }
 

@@ -6,6 +6,12 @@
  * against values computed at 50 digits.
  */
 
+import { SMALLEST_NORMAL } from "../decimalText";
+import { betaFractionNearOne, takesFractionFromComplement } from "./beta-fraction-near-one-math";
+import { ROUND_UP_ROOM, lowerAnswerLift, lowerTailFromFront } from "./beta-lower-front-math";
+import { takesPowerSeries } from "./beta-series-route-math";
+import { inversePowerRiseOverB, smallShapePastTurn, takesSmallShapePastTurn } from "./small-shape-past-turn-math";
+import { type BetaFront, stirlingLogFront, takesStirlingFront } from "./beta-front-math";
 import { exactLambda } from "./exactLambda";
 import { log1pmx } from "./log1pmx";
 import { betaNearMean, isNearBetaMean } from "./largeShapeBeta";
@@ -37,6 +43,11 @@ const STIRLING_TERMS = [1 / 12, -1 / 360, 1 / 1260, -1 / 1680, 1 / 1188, -691 / 
 export function stirlingCorrection(x: number): number {
   const inverseSquare = 1 / (x * x);
   return STIRLING_TERMS.reduceRight((sum, term) => sum * inverseSquare + term, 0) / x;
+}
+
+/** (stirlingCorrection(x + b) − stirlingCorrection(x)) / b for x ≥ 10 and b ≥ 0, each power's change taken over b, so a small b keeps its digits. */
+export function stirlingCorrectionRiseOverB(x: number, b: number): number {
+  return STIRLING_TERMS.reduce((sum, term, k) => sum + term * inversePowerRiseOverB(2 * k + 1, x, b), 0);
 }
 
 function lanczosLogGamma(x: number): number {
@@ -88,15 +99,16 @@ function turningPoint(a: number, b: number): number {
   return Number.isFinite(total) ? (a + 1) / total : 1 / (1 + (b + 1) / (a + 1));
 }
 
-/** Whether the continued fraction's front x^a (1−x)^b / B(a, b) is below the smallest double even
- *  allowing for the rounding of its three terms. Far from the mean with shapes near the largest
- *  number it is, and the fraction's own terms overflow to NaN, so the answer is the limit. Near the
- *  mean the terms cancel, their rounding can be larger than the front, and this is not trusted. */
-function frontVanishes(logFront: number, xTerm: number, complementTerm: number, a: number, b: number): boolean {
+/** Whether the continued fraction's front x^a (1−x)^b / B(a, b), times e^lift, is below the smallest double even
+ *  allowing for the rounding of the terms it was summed from. Far from the mean with shapes near the largest
+ *  number it is, and the fraction's own terms overflow to NaN, so the answer is the limit. Where the terms
+ *  cancel, their rounding can be larger than the front, and this is not trusted. */
+function frontVanishes({ log, parts }: BetaFront, lift = 0): boolean {
+  const logFront = log + lift;
   // A term past the largest number in magnitude (a·ln x for a near it) leaves the front past the smallest.
   if (!Number.isFinite(logFront)) return logFront === Number.NEGATIVE_INFINITY;
   // Each term is scaled before the sum, which itself could pass the largest number for shapes near it.
-  const rounding = [xTerm, complementTerm, logBeta(a, b)].reduce((sum, term) => sum + LOG_FRONT_ROUNDING * Math.abs(term), 0);
+  const rounding = parts.reduce((sum, term) => sum + LOG_FRONT_ROUNDING * Math.abs(term), 0);
   return logFront + rounding < LOG_SMALLEST;
 }
 
@@ -114,7 +126,8 @@ function stirlingFrontVanishes(logFront: number, x: number, complement: number, 
 }
 
 /** Lentz's evaluation of the incomplete beta continued fraction. */
-function betaContinuedFraction(x: number, a: number, b: number): number {
+function betaContinuedFraction(x: number, complement: number, a: number, b: number): number {
+  if (takesFractionFromComplement(x, complement, a, b)) return betaFractionNearOne(x, complement, a, b);
   const state = { c: 1, d: 1 / clamp(1 - ((a + b) * x) / (a + 1)), result: 0 };
   state.result = state.d;
   for (let m = 1; m <= MAX_ITERATIONS; m += 1) {
@@ -132,43 +145,60 @@ function betaContinuedFraction(x: number, a: number, b: number): number {
   return state.result;
 }
 
-// Past this shape the continued fraction loses digits as x nears 1 (the t distribution at
-// df = 1e9 lost 8), so a small 1 − x is summed as a power series instead, while (a + b) times it
-// stays within the reach.
-const SERIES_SHAPE = 1e4;
-const SERIES_REACH = 8;
-
-/** I_y(p, q) by the series y^p (1 − y)^q / (p B(p, q)) · Σ (p + q)_n / (p + 1)_n · yⁿ. Every term
- *  is positive, so nothing cancels; it converges once n passes (p + q) y. */
-function betaPowerSeries(y: number, logY: number, logOneMinusY: number, p: number, q: number): number {
+/** I_y(p, q) by the series y^p (1 − y)^q / (p B(p, q)) · Σ (p + q)_n / (p + 1)_n · yⁿ, given ln of that front. Every
+ *  term is positive, so nothing cancels; it converges once n passes (p + q) y. */
+function betaPowerSeries(y: number, logFront: number, p: number, q: number): number {
   const state = { term: 1, sum: 1 };
   for (let n = 0; n < MAX_ITERATIONS && state.term > state.sum * EPSILON; n += 1) {
     state.term *= ((p + q + n) / (p + 1 + n)) * y;
     state.sum += state.term;
   }
-  return (Math.exp(p * logY + q * logOneMinusY - logBeta(p, q)) / p) * state.sum;
+  return (Math.exp(logFront) / p) * state.sum;
 }
 
-/** I_x(a, b) from ln x and ln(1 − x). Taking logs lets a caller pass an x, or a 1 − x, too small
- *  for a double (t above 1e154 in the t distribution) without the front factor collapsing to 0. */
-export function regularizedBetaFromLogs(logX: number, logComplement: number, a: number, b: number): number {
+/** ln(x^a (1 − x)^b / B(a, b)), the same for I_x(a, b) and I_(1−x)(b, a). */
+function betaFront(logX: number, logComplement: number, x: number, complement: number, a: number, b: number): BetaFront {
+  if (takesStirlingFront(a, b)) {
+    return stirlingLogFront({ logX, logComplement, a, b, lambda: exactLambda(a, b, x, complement), remainders: stirlingDifference(a, b) });
+  }
+  const parts = [a * logX, b * logComplement, -logBeta(a, b)];
+  return { log: parts.reduce((sum, part) => sum + part, 0), parts };
+}
+
+/** scale · I_x(a, b) from ln x and ln(1 − x). Taking logs lets a caller pass an x, or a 1 − x, too small
+ *  for a double (t above 1e154 in the t distribution) without the front factor collapsing to 0. The scale, ½ or 1
+ *  (a power of 2, so it is exact, and not above 1, which the vanishing tests assume), is applied before the continued
+ *  fraction's lower answer is rounded, so a caller's ½ for a t tail does not round it twice; the other routes multiply
+ *  their rounded answer. */
+export function regularizedBetaFromLogs(logX: number, logComplement: number, a: number, b: number, scale = 1): number {
   if (logX === -Infinity) return 0;
-  if (logComplement === -Infinity) return 1;
+  if (logComplement === -Infinity) return scale;
   const x = Math.exp(logX);
   const complement = Math.exp(logComplement);
-  // 1 − (the series) cancels as the answer shrinks; the reach bounds the digits it can lose.
-  const bySeries = Math.max(a, b) >= SERIES_SHAPE && complement * (a + b) <= SERIES_REACH;
-  const belowTurn = x < turningPoint(a, b);
-  const tail = tinyShapeTail(complement, logComplement, a, b, bySeries || !belowTurn);
-  if (tail !== null) return tail;
+  const turn = turningPoint(a, b);
+  const belowTurn = x < turn;
+  const bySeries = takesPowerSeries(complement, a, b, belowTurn);
+  // Asked as "not past", so a NaN ln x keeps out of a route that never reads x.
+  if (takesSmallShapePastTurn(complement, a, b, !(x >= turn))) return smallShapePastTurn(complement, logComplement, a, b, stirlingCorrectionRiseOverB, scale);
+  const tail = tinyShapeTail(complement, logComplement, a, b, !belowTurn);
+  if (tail !== null) return scale * tail;
+  // A tiny a by symmetry, I_x(a, b) = 1 − I_(1−x)(b, a): the fraction below loses about −ln a ulps in its front.
+  // The narrow reach: at the wide one, the expansion's own truncation shows in answers the fraction rounds correctly.
+  const head = belowTurn ? tinyShapeTail(x, logX, b, a, false) : null;
+  if (head !== null) return scale * (1 - head);
   const nearMean = betaNearItsMean(x, complement, a, b);
-  if (nearMean !== null) return nearMean;
-  if (bySeries) return 1 - betaPowerSeries(complement, logComplement, logX, b, a);
-  const logFront = a * logX + b * logComplement - logBeta(a, b);
-  if (frontVanishes(logFront, a * logX, b * logComplement, a, b) || stirlingFrontVanishes(logFront, x, complement, a, b)) return belowTurn ? 0 : 1;
-  const front = Math.exp(logFront);
-  if (belowTurn) return (front * betaContinuedFraction(x, a, b)) / a;
-  return 1 - (front * betaContinuedFraction(complement, b, a)) / b;
+  if (nearMean !== null) return scale * nearMean;
+  const front = betaFront(logX, logComplement, x, complement, a, b);
+  if (bySeries) return scale * (1 - betaPowerSeries(complement, front.log, b, a));
+  const lift = belowTurn ? lowerAnswerLift(logComplement, a, b) + ROUND_UP_ROOM : 0;
+  if (frontVanishes(front, lift) || stirlingFrontVanishes(front.log, x, complement, a, b)) return belowTurn ? 0 : scale;
+  if (belowTurn) {
+    const lower = lowerTailFromFront(front.log, betaContinuedFraction(x, complement, a, b), a, scale);
+    // The fraction's bound can be vast for shapes near the largest number, whose fraction then overflows; a front
+    // that vanished by the test without the lift then keeps that answer.
+    return Number.isNaN(lower) && frontVanishes(front) ? 0 : lower;
+  }
+  return scale * (1 - (Math.exp(front.log) * betaContinuedFraction(complement, x, b, a)) / b);
 }
 
 const stirlingDifference = (p: number, q: number): number => stirlingCorrection(p) + stirlingCorrection(q) - stirlingCorrection(p + q);
@@ -189,12 +219,43 @@ function lowerGammaSeries(a: number, x: number): number {
     state.term *= x / (a + n);
     state.sum += state.term;
   }
-  return state.sum * Math.exp(-x + a * Math.log(x) - logGamma(a));
+  return timesExp(state.sum, -x + a * Math.log(x) - logGamma(a));
+}
+
+// ln 2 split as fdlibm splits it: the high part has its low bits clear, so a multiple of it adds to an exponent exactly.
+const LN2_HIGH = 6.9314718036912381649e-1;
+const LN2_LOW = 1.90821492927058770002e-10;
+// A shift by 2^this lifts every subnormal front, and a product far below them, into the normal range.
+const SUBNORMAL_SHIFT_BITS = 128;
+// The lifted product's own rounding error, in units in the last place of the product: the exponential, the
+// two multiplications and the low part of ln 2.
+const LIFT_ERROR_ULPS = 2;
+
+/** factor · e^logFront, rounded into the subnormals once where that is estimated to be the more accurate way.
+ *  The plain product rounds twice where e^logFront is itself subnormal (half a unit, times the factor, and then
+ *  half a unit again): a tail of half a unit could round up to the smallest subnormal. The product formed
+ *  2^SUBNORMAL_SHIFT_BITS higher, in the normal range, and scaled down rounds once into the subnormals but
+ *  carries a few ulps of its own, which near the normal boundary are more than the plain product's error.
+ *  So the lift is taken only where the product is below the smallest normal (rounded zero included) and the
+ *  lift's estimated error is the smaller (an estimate: near a halfway point either way can be a unit off); a factor of 1
+ *  leaves one rounding already. */
+function timesExp(factor: number, logFront: number): number {
+  const front = Math.exp(logFront);
+  const product = factor * front;
+  if (Math.abs(product) >= SMALLEST_NORMAL || front >= SMALLEST_NORMAL || factor === 1 || !liftIsCloser(factor, product)) return product;
+  const lifted = factor * Math.exp(logFront + SUBNORMAL_SHIFT_BITS * LN2_HIGH) * Math.exp(SUBNORMAL_SHIFT_BITS * LN2_LOW);
+  return lifted * 2 ** -SUBNORMAL_SHIFT_BITS;
+}
+
+/** Whether the lift's estimated rounding error is below the plain product's first rounding (half a unit times the factor),
+ *  both in units of the smallest subnormal; the lift's side is taken in units so that it does not underflow. */
+function liftIsCloser(factor: number, product: number): boolean {
+  return LIFT_ERROR_ULPS * (Math.abs(product) / Number.MIN_VALUE) * Number.EPSILON < HALF * Math.abs(factor);
 }
 
 /** Q(a, x) by Lentz's continued fraction, accurate for x >= a + 1. */
 function upperGammaFraction(a: number, x: number): number {
-  return Math.exp(-x + a * Math.log(x) - logGamma(a)) * upperGammaFractionSum(a, x);
+  return timesExp(upperGammaFractionSum(a, x), -x + a * Math.log(x) - logGamma(a));
 }
 
 /** Q(a, x) · eˣ / (xᵃ / Γ(a)): the continued fraction alone, which does not underflow for a large x. */

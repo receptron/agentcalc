@@ -10,8 +10,9 @@
  */
 
 import { poissonTerm } from "./binomialTerm";
-import { logsOfRatioShare, normalCdf, normalDensity } from "./distribution-math";
+import { normalCdf, normalDensity } from "./distribution-math";
 import { integrate } from "./quadrature";
+import { logsOfRatioShare } from "./ratio-share-math";
 import { regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 
 const EPSILON = Number.EPSILON / 2;

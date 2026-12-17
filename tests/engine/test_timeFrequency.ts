@@ -6,17 +6,27 @@ import assert from "node:assert/strict";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { MAX_TABLE_CELLS, MAX_TABLE_COLUMNS } from "../../src/engine/cellArray.ts";
 import { coefficientColumns, coefficientGrid, paddedColumns, seriesSpill } from "../../src/engine/functions/coefficient-columns-math.ts";
+import { unroundedFourierTransform } from "../../src/engine/functions/fft-math.ts";
+import { unwrapped } from "../../src/engine/functions/phase-unwrap-math.ts";
+import { scaledBinAngle } from "../../src/engine/functions/scaled-angle-math.ts";
 import { spectrogram } from "../../src/engine/functions/spectrogram-math.ts";
 import { WAVELET_NAMES } from "../../src/engine/functions/wavelet-filters.ts";
 import { dwt, idwt, maxLevel, wavedec, waveletFilters, waverec } from "../../src/engine/functions/wavelet-math.ts";
 import { crossSpectrum, type SegmentPlan } from "../../src/engine/functions/welch-math.ts";
 import { windowValues } from "../../src/engine/functions/window-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { complexOf } from "./complexAnswer.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
 const TRIALS = 40;
 const CLOSE = 1e-9;
+/** scipy 1.18.1: each density-scaled magnitude bin of [MIN_VALUE, 0, 0] at fs 1E-300, MIN_VALUE·√(1/(fs·3)). */
+const SCIPY_SUBNORMAL_DENSITY = 2.8524893362379e-174;
+/** mpmath at 200 bits: the angle of bin 1 of [-4E306, 1.6E308, 2.2E307], which scipy 1.18.1 answers NaN at fs 0.1, density. */
+const MPMATH_OVERFLOW_ANGLE = -2.242421326537513;
+/** mpmath: the angle of bin 1 of [2E307, 6E307, -2E307, -4E307]; scipy 1.18.1 at fs 0.0625, density, answers −π/2, the angle of its overflowed scaling. */
+const MPMATH_SCALED_OVERFLOW_ANGLE = -1.1902899496825317;
 const column = (values: readonly StoredCellValue[]): StoredCellValue[][] => values.map((value) => [value]);
 const series = (random: Random, length: number): number[] => Array.from({ length }, () => Math.round((random() * 20 - 10) * 1e4) / 1e4);
 // 16 columns of 65,536 rows fill the sheet exactly; a 17th column passes the width bound but not the cell bound.
@@ -32,15 +42,60 @@ function assertClose(actual: readonly number[], expected: readonly number[], wha
   actual.forEach((value, at) => assert.ok(Math.abs(value - (expected[at] ?? Number.NaN)) <= CLOSE * scale, `${what} at ${at}: ${value} vs ${expected[at]}`));
 }
 
+const sineColumn = column(Array.from({ length: 40 }, (_, at) => Math.sin(at)));
+const answer = (args: string): CellValue[][] => spilledBeside(`=SPECTROGRAM(A1:A40${args})`, sineColumn);
+
 describe("SPECTROGRAM refusals", () => {
-  const x = column(Array.from({ length: 40 }, (_, at) => Math.sin(at)));
-  const answer = (args: string): CellValue[][] => spilledBeside(`=SPECTROGRAM(A1:A40${args})`, x);
   it("refuses a segment longer than the series, an overlap not below it, and fs not above 0", () => {
     [",,41", ",,8,8", ",,8,9", ",0", ",-2"].forEach((args) => assert.deepEqual(answer(args), [["#NUM!"]], args));
   });
   it("refuses a word it does not know", () => {
-    [',,8,,"nosuchwindow"', ',,8,,,"quadratic"', ',,8,,,,"power"'].forEach((args) => assert.deepEqual(answer(args), [["#VALUE!"]], args));
+    [',,8,,"nosuchwindow"', ',,8,,,"quadratic"', ',,8,,,,"power"', ',,8,,,,,"stft"', ",,8,,,,,1"].forEach((args) =>
+      assert.deepEqual(answer(args), [["#VALUE!"]], args),
+    );
   });
+});
+
+describe("SPECTROGRAM modes", () => {
+  it('reads mode in any case, and a left-out mode as "psd"', () => {
+    assert.deepEqual(answer(',,8,,,,,"PSD"'), answer(",,8"));
+    assert.deepEqual(answer(",,8,,,,,"), answer(",,8"));
+    assert.deepEqual(answer(',,8,,,,,"Magnitude"'), answer(',,8,,,,,"magnitude"'));
+  });
+  it("lays every mode on the same grid: the same times and frequencies, a body cell per bin and segment", () => {
+    const psd = answer(",,8");
+    ["complex", "magnitude", "angle", "phase"].forEach((mode) => {
+      const grid = answer(`,,8,,,,,"${mode}"`);
+      assert.deepEqual(grid[0], psd[0], mode);
+      assert.deepEqual(
+        grid.map((row) => row[0]),
+        psd.map((row) => row[0]),
+        mode,
+      );
+      assert.ok(
+        grid.every((row) => row.length === psd[0]?.length),
+        mode,
+      );
+    });
+  });
+  it("writes complex text, and its parts' modulus and angle are the magnitude and angle modes", () => {
+    const [complex, magnitude, angle] = ["complex", "magnitude", "angle"].map((mode) => answer(`,,8,,,,"spectrum","${mode}"`).slice(1));
+    assert.ok(complex.length > 1 && complex.every((row) => row.length > 1), "a grid of bins");
+    complex.forEach((row, r) =>
+      row.slice(1).forEach((cell, c) => {
+        assert.equal(typeof cell, "string");
+        const part = complexOf(cell);
+        assertClose(
+          [Math.hypot(part.re, part.im), Math.atan2(part.im, part.re)],
+          [Number(magnitude[r]?.[c + 1]), Number(angle[r]?.[c + 1])],
+          `bin ${r}, segment ${c}`,
+        );
+      }),
+    );
+  });
+});
+
+describe("SPECTROGRAM segments", () => {
   it("answers an error cell or text in the series as the series functions do", () => {
     assert.deepEqual(spilledBeside("=SPECTROGRAM(A1:A3)", [[1], ["a"], [3]]), [["#VALUE!"]]);
     assert.deepEqual(spilledBeside("=SPECTROGRAM(A1:A3)", [[1], ["=1/0"], [3]]), [["#DIV/0!"]]);
@@ -92,9 +147,14 @@ describe("Tukey's window as scipy builds it", () => {
 
 describe("wavelet refusals", () => {
   const x = column([1, 2, 3, 4, 5, 6, 7, 8]);
-  it("refuses a wavelet it does not know or left out, and reads one in any case", () => {
+  it("refuses a wavelet it does not know or an empty one, and reads one in any case", () => {
     ['"db11"', '"bior1.3"', "4", '""', ""].forEach((name) => assert.deepEqual(spilledBeside(`=DWT(A1:A8,${name})`, x), [["#VALUE!"]], name));
     assert.deepEqual(spilledBeside('=DWT(A1:A8,"HAAR")', x), spilledBeside('=DWT(A1:A8,"haar")', x));
+  });
+  it("answers a left-out wavelet as too few arguments", () => {
+    ["=DWT(A1:A8)", "=IDWT(A1:A4,A5:A8)", "=WAVEDEC(A1:A8)", "=WAVEREC(A1:A8)"].forEach((formula) =>
+      assert.deepEqual(spilledBeside(formula, x), [["#ERROR!"]], formula),
+    );
   });
   it("refuses halves of different lengths (#N/A) or too short for the filter (#NUM!)", () => {
     assert.deepEqual(
@@ -267,13 +327,20 @@ describe("spill bounds", () => {
   });
 });
 
+const ones = (length: number, value: number): SegmentPlan => ({
+  ...plan(
+    length,
+    0,
+    Array.from({ length }, () => value),
+  ),
+});
+
 describe("SPECTROGRAM at the ends of the number line", () => {
-  const ones = (length: number, value: number): SegmentPlan => ({
-    ...plan(
-      length,
-      0,
-      Array.from({ length }, () => value),
-    ),
+  it("refuses a complex or magnitude bin past the largest number, as scipy's inf", () => {
+    const huge = Array.from({ length: 8 }, (_, at) => (at % 2 === 0 ? 1e308 : -1e308));
+    ["complex", "magnitude"].forEach((mode) =>
+      assert.equal(spectrogram(huge, { ...ones(8, 1), detrend: "none", scaling: "spectrum" }, mode === "complex" ? "complex" : "magnitude"), NUM_ERROR, mode),
+    );
   });
   it("keeps a frequency whose bin·fs would overflow, as numpy's rfftfreq does", () => {
     const grid = spectrogram([0, 0, 0, 0], { ...ones(4, 1), fs: 1e308, scaling: "spectrum" });
@@ -300,6 +367,109 @@ describe("SPECTROGRAM at the ends of the number line", () => {
       grid.slice(1).map((row) => row[1]),
       [0, 0],
     );
+  });
+});
+
+describe("SPECTROGRAM modes at numpy's edges", () => {
+  it("gives the edge bins of a negative series the angle π, as numpy's rfft does", () => {
+    const grid = spectrogram([-2, -1, -2, -1], { ...ones(4, 1), detrend: "none" }, "angle");
+    assert.ok(Array.isArray(grid));
+    assert.deepEqual([grid[1]?.[1], grid[3]?.[1]], [Math.PI, Math.PI]);
+  });
+  it("gives them π where the transform of a length that is not a power of two leaves a negative rounding there", () => {
+    const grid = spectrogram([-4.75, -0.25, -4.25, -3.75, -5.5, -3.5], { ...ones(6, 1), detrend: "none" }, "angle");
+    assert.ok(Array.isArray(grid));
+    assert.deepEqual([grid[1]?.[1], grid[4]?.[1]], [Math.PI, Math.PI]);
+  });
+  it("keeps a small part that is exact beside large ones, as scipy does", () => {
+    const formula = (mode: string): string => `=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","${mode}")`;
+    const column = [[1e15], [1], [1e15], [0]];
+    const atBinOne = (mode: string): CellValue | undefined => spilledBeside(formula(mode), column)[2]?.[1];
+    assert.deepEqual(["complex", "magnitude", "angle"].map(atBinOne), ["-0.25i", 0.25, -Math.PI / 2]);
+    assert.deepEqual(
+      spilledBeside(formula("phase"), column)
+        .slice(1)
+        .map((row) => row[1]),
+      [0, -Math.PI / 2, 0],
+    );
+  });
+  it("keeps a tiny exact part beside parts near overflow, as scipy does without scaling", () => {
+    [1e100, 1e300].forEach((large) => {
+      const column = [[large], [1e-300], [large], [0]];
+      const atBinOne = (mode: string): CellValue | undefined => spilledBeside(`=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","${mode}")`, column)[2]?.[1];
+      assert.deepEqual(["complex", "magnitude", "angle"].map(atBinOne), ["-2.5E-301i", 2.5e-301, -Math.PI / 2], String(large));
+    });
+  });
+  it("leaves a series near overflow unscaled while numpy's sums stay finite, keeping a subnormal part", () => {
+    const column = [[2 ** 1022], [2 ** -1070], [2 ** 1022], [0]];
+    const atBinOne = (mode: string): CellValue | undefined => spilledBeside(`=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","${mode}")`, column)[2]?.[1];
+    assert.deepEqual(["magnitude", "angle", "phase"].map(atBinOne), [2 ** -1072, -Math.PI / 2, -Math.PI / 2]);
+  });
+  it("takes an overflowing bin from the series worked divided down, and NaN where it overflows there too", () => {
+    const { re } = unroundedFourierTransform({ re: [1e308, -1e308, 1e308, -1e308], im: [0, 0, 0, 0] });
+    assert.equal(re[0], 0);
+    assert.equal(re[1], 0);
+    assert.ok(Number.isNaN(re[2]));
+  });
+  it("is #NUM! where scipy's own answer overflows, never a finite angle of an overflowed bin", () => {
+    [
+      [[1e308], [-1e308], [1e308], [-1e308]],
+      [[1e308], [1e308], [-1e308], [0]],
+      [[1e308], [2 ** -1070], [1e308], [0]],
+    ].forEach((column) => assert.deepEqual(spilledBeside('=SPECTROGRAM(A1:A4,1,4,0,"boxcar","none","spectrum","angle")', column), [["#NUM!"]], String(column)));
+  });
+});
+
+describe("SPECTROGRAM angles where the scaling overflows", () => {
+  it("answers the exact angle where only the density scaling overflows a part, where scipy answers NaN", () => {
+    const column = [[-4e306], [1.6e308], [2.2e307]];
+    ["angle", "phase"].forEach((mode) => {
+      const angles = spilledBeside(`=SPECTROGRAM(A1:A3,0.1,3,0,"boxcar","none","density","${mode}")`, column)
+        .slice(1)
+        .map((row) => row[1]);
+      assert.equal(angles.length, 2, mode);
+      assert.equal(angles[0], 0, mode);
+      assert.ok(typeof angles[1] === "number" && Math.abs(angles[1] - MPMATH_OVERFLOW_ANGLE) < 1e-12, `${mode}: ${String(angles[1])}`);
+    });
+  });
+  it("answers the exact angle, not scipy's angle of an infinity, where numpy's sums stay finite and the scaling overflows", () => {
+    const column = [[2e307], [6e307], [-2e307], [-4e307]];
+    const atBins = (mode: string): CellValue[] =>
+      spilledBeside(`=SPECTROGRAM(A1:A4,0.0625,4,0,"boxcar","none","density","${mode}")`, column)
+        .slice(1)
+        .map((row) => row[1] ?? "");
+    [
+      ["angle", Math.PI],
+      ["phase", -Math.PI],
+    ].forEach(([mode, last]) => {
+      const angles = atBins(String(mode));
+      assert.equal(angles.length, 3, String(mode));
+      assert.equal(angles[0], 0, String(mode));
+      assert.ok(typeof angles[1] === "number" && Math.abs(angles[1] - MPMATH_SCALED_OVERFLOW_ANGLE) < 1e-12, `${String(mode)}: ${String(angles[1])}`);
+      assert.equal(angles[2], last, String(mode));
+    });
+  });
+  it("takes a scaled bin's angle after scaling, and the unscaled bin's where scaling overflows a part", () => {
+    assert.equal(scaledBinAngle({ re: 3, im: -4 }, 2), Math.atan2(-8, 6));
+    assert.equal(scaledBinAngle({ re: -1e308, im: -6.9e307 }, 2), Math.atan2(-6.9e307, -1e308));
+    assert.equal(scaledBinAngle({ re: 1e308, im: 1e307 }, Number.POSITIVE_INFINITY), Math.atan2(1e307, 1e308));
+    assert.ok(Object.is(scaledBinAngle({ re: -1, im: -0 }, 1e-300), -Math.PI));
+    assert.equal(scaledBinAngle({ re: Number.MIN_VALUE, im: Number.MIN_VALUE }, 0.5), 0);
+    [Number.NaN, Number.POSITIVE_INFINITY].forEach((part) => assert.ok(Number.isNaN(scaledBinAngle({ re: part, im: 1e308 }, 10)), String(part)));
+  });
+});
+
+describe("SPECTROGRAM modes near the smallest double", () => {
+  it("keeps a subnormal series' digits through Bluestein's chirps, as scipy does", () => {
+    const magnitudes = spilledBeside('=SPECTROGRAM(A1:A3,1E-300,3,0,"boxcar","none","density","magnitude")', [[Number.MIN_VALUE], [0], [0]])
+      .slice(1)
+      .map((row) => row[1]);
+    assert.equal(magnitudes.length, 2);
+    magnitudes.forEach((magnitude) => assert.ok(typeof magnitude === "number" && Math.abs(magnitude / SCIPY_SUBNORMAL_DENSITY - 1) < 1e-12, String(magnitude)));
+  });
+  it("unwraps keeping the first phase as given, a −0 included, as numpy does", () => {
+    assert.ok(Object.is(unwrapped([-0])[0], -0));
+    assert.deepEqual(unwrapped([-0, 4]), [-0, 4 - 2 * Math.PI]);
   });
 });
 

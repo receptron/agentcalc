@@ -92,6 +92,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     blankPastSheet,
     countFilledCells,
     getRangeGrid,
+    getRangeGridCells,
     valueOnlyRange,
   } = rangeReaders({
     resolveSheetData,
@@ -122,6 +123,7 @@ export function sheetEvaluation(sources: EvaluationSources) {
     getCalledTableKeepingBlanks,
     getRangeNumbersKeepingBlanks,
     getRangeGrid,
+    getRangeGridCells,
     valueOnlyRange,
     preferDDMMYYYY,
     monthFirstDates,

@@ -5,7 +5,7 @@
  */
 import { expandRangeOrCell, parseRangeBounds, rangeOrCellArea } from "./formulaRefs";
 import { areaCells, areaCellsInGrid, areaSize, isAreaInGrid, reachOf, unitedReach, type CellArea, type CellPlace, type GridReach } from "./cellArea";
-import type { CriteriaCells, SparseGrid } from "./sparseCells";
+import type { CriteriaCells, GridCells, SparseGrid } from "./sparseCells";
 import { areaRuns, isInsideRun, type InsideRun } from "./areaRuns";
 import type { CellValue, FormulaValue, SourceCell } from "./types";
 import { cellsOf, isCellArray, rowsOfRange } from "./cellArray";
@@ -350,10 +350,25 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
       const value = evaluateValue(range);
       return isCellArray(value) ? value : [[value]];
     }
+    const width = referenceWidth(range);
+    return rowsOfWidth(collectRangeValues(range, { numericOnly: false, keepBlanks: true }), width);
+  };
+
+  /** A reference's columns; a reference to a sheet that does not exist is #REF!. */
+  const referenceWidth = (range: string): number => {
     const resolved = resolveSheetData(range);
     const area = resolved ? rangeOrCellArea(resolved.ref) : null;
     if (!area) throw invalidRefError(range);
-    return rowsOfWidth(collectRangeValues(range, { numericOnly: false, keepBlanks: true }), area.lastCol - area.firstCol + 1);
+    return area.lastCol - area.firstCol + 1;
+  };
+
+  /** `getRangeGrid` with where a reference holds a formula's empty text, from the same read; none for a call. */
+  const getRangeGridCells = (range: string): GridCells => {
+    if (!isSoleReference(range)) return { grid: getRangeGrid(range), emptyText: new Set() };
+    const width = referenceWidth(range);
+    const emptyText: number[] = [];
+    const values = collectRangeValues(range, { numericOnly: false, keepBlanks: true, emptyText });
+    return { grid: rowsOfWidth(values, width), emptyText: new Set(emptyText) };
   };
 
   /** The first row (1-based) of the tall ranges past every sheet they lie on, or null when a range
@@ -479,6 +494,7 @@ export function rangeReaders({ resolveSheetData, sourceSheetOf, evaluateValue, e
     blankPastSheet,
     countFilledCells,
     getRangeGrid,
+    getRangeGridCells,
     getRowLocalExpression,
     valueOnlyRange,
   };

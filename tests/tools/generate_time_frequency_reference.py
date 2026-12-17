@@ -2,7 +2,7 @@
 # requires-python = ">=3.12"
 # dependencies = ["scipy==1.18.1", "numpy==2.5.2", "PyWavelets==1.10.0"]
 # ///
-"""SPECTROGRAM, DWT, IDWT, WAVEDEC and WAVEREC against scipy.signal.spectrogram and PyWavelets: writes
+"""SPECTROGRAM (each mode), DWT, IDWT, WAVEDEC and WAVEREC against scipy.signal.spectrogram and PyWavelets: writes
 tests/engine/fixtures/time-frequency-reference.json.
 
 Run: uv run tests/tools/generate_time_frequency_reference.py && yarn format
@@ -27,6 +27,9 @@ DETRENDS = {"constant": "constant", "linear": "linear", "none": False}
 WAVELETS = ["haar"] + [f"db{n}" for n in range(1, 11)] + [f"sym{n}" for n in range(2, 11)] + [f"coif{n}" for n in range(1, 6)]
 SPECTROGRAMS = 30
 TRANSFORMS = 40
+MODES = ["complex", "magnitude", "angle", "phase"]
+MODE_ROUNDS = 6
+UNWRAPS = 20
 
 
 def series(rng, n):
@@ -76,6 +79,26 @@ def spectrogram_cases(rng):
     return cases
 
 
+def mode_case(rng, mode):
+    n = int(rng.integers(2, 400))
+    x = series(rng, n)
+    args = segment_args(rng, n)
+    if mode in ("angle", "phase"):
+        # A detrended segment's 0 Hz bin is rounding residue, whose angle is 0 or π by its sign alone.
+        args["detrend"] = "none"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        f, t, sxx = signal.spectrogram(x, mode=mode, **scipy_kwargs(args))
+    values = {"re": sxx.real.tolist(), "im": sxx.imag.tolist()} if mode == "complex" else {"values": sxx.tolist()}
+    return {"function": "SPECTROGRAM", "mode": mode, "x": x.tolist(), "args": args, "frequencies": f.tolist(), "times": t.tolist(), **values}
+
+
+def mode_cases():
+    """The other modes, drawn from their own stream so the psd cases above stay as they were."""
+    rng = np.random.default_rng(SEED + 1)
+    return [mode_case(rng, mode) for _ in range(MODE_ROUNDS) for mode in MODES]
+
+
 def wavelet_cases(rng):
     cases = []
     for _ in range(TRANSFORMS):
@@ -105,10 +128,20 @@ def filters():
     return {name: {key: list(getattr(pywt.Wavelet(name), key)) for key in ["dec_lo", "dec_hi", "rec_lo", "rec_hi"]} for name in WAVELETS}
 
 
+def unwraps():
+    """numpy.unwrap on its edges (nothing, one phase, jumps of exactly π and 2π, a jump landing on −π) and on
+    random phases far apart."""
+    pi = np.pi
+    rng = np.random.default_rng(SEED + 2)
+    edges = [[], [2.5], [0, pi, 0, -pi], [0, 2 * pi, 4 * pi], [0, 3 * pi, -3 * pi], [3.0, -3.0, 3.0], [pi, -pi]]
+    drawn = [rng.uniform(-20, 20, int(rng.integers(2, 30))).tolist() for _ in range(UNWRAPS)]
+    return [{"phases": list(map(float, p)), "unwrapped": np.unwrap(np.array(p, dtype=float)).tolist()} for p in edges + drawn]
+
+
 def main():
     rng = np.random.default_rng(SEED)
-    cases = spectrogram_cases(rng) + wavelet_cases(rng)
-    OUT.write_text(json.dumps({"seed": SEED, "cases": cases, "filters": filters()}) + "\n")
+    cases = spectrogram_cases(rng) + wavelet_cases(rng) + mode_cases()
+    OUT.write_text(json.dumps({"seed": SEED, "cases": cases, "filters": filters(), "unwraps": unwraps()}) + "\n")
 
 
 if __name__ == "__main__":

@@ -56,20 +56,56 @@ function orthogonalize(work: Matrix, vColumns: Matrix, sweepWork: SweepWork): bo
   return sweepUntilSettled(sweep, sweepWork);
 }
 
+// A coordinate's squared residual estimated as 1 − Σ b_i² differs from the projected one's by rounding, a few ε per
+// row and basis vector (this many of those marks a near-tie), and by up to a few times the basis's departure from
+// orthonormal. Jacobi stops rotating at a rounding floor, so columns near ε in size can leave the basis far from
+// orthonormal; then the estimate is not trusted and every coordinate is projected, as before.
+const TIE_ROUNDINGS = 64;
+const DEPARTURE_MARGIN = 4;
+
 /** `vector` less its projections on `basis`, twice over. */
 function residual(vector: number[], basis: readonly number[][]): number[] {
-  return Array.from({ length: PROJECTIONS }).reduce<number[]>(
-    (current) => basis.reduce((remaining, unit) => remaining.map((value, index) => value - dot(unit, remaining) * (unit[index] ?? 0)), current),
-    vector,
-  );
+  const projectedOff = (remaining: number[], unit: readonly number[]): number[] => {
+    const along = dot(unit, remaining);
+    return remaining.map((value, index) => value - along * (unit[index] ?? 0));
+  };
+  return Array.from({ length: PROJECTIONS }).reduce<number[]>((current) => basis.reduce(projectedOff, current), vector);
 }
 
-/** A unit vector orthogonal to `basis`: the unit coordinate vector with the largest residual, normalised. */
+/** Each unit coordinate vector's squared residual off an orthonormal `basis`, 1 − Σ b_i², without projecting it. */
+const estimatedResiduals = (basis: readonly number[][], length: number): number[] =>
+  Array.from({ length }, (_, index) => 1 - basis.reduce((sum, unit) => sum + (unit[index] ?? 0) ** 2, 0));
+
+/** How far `unit·other` is from what an orthonormal basis gives: 1 for a vector with itself, 0 otherwise. */
+const offOrthonormal = (unit: readonly number[], other: readonly number[], same: boolean): number => Math.abs(dot(unit, other) - (same ? 1 : 0));
+
+/** A bound on how far `basis` is from orthonormal: its count times the largest offOrthonormal of a pair. */
+const departureFromOrthonormal = (basis: readonly number[][]): number =>
+  basis.length *
+  basis.reduce((largest, unit, at) => basis.slice(at).reduce((most, other, offset) => Math.max(most, offOrthonormal(unit, other, offset === 0)), largest), 0);
+
+/** The smallest estimate a coordinate may have and still be the one with the largest residual: any, when the basis
+ *  departs from orthonormal by more than the band allows for. */
+function leastCandidate(basis: readonly number[][], estimates: readonly number[]): number {
+  const band = TIE_ROUNDINGS * Number.EPSILON * estimates.length * (basis.length + 1);
+  if (!(DEPARTURE_MARGIN * departureFromOrthonormal(basis) <= band)) return -Infinity;
+  return estimates.reduce((most, estimate) => Math.max(most, estimate), -Infinity) - band;
+}
+
+const unitVector = (index: number, length: number): number[] => Array.from({ length }, (_, at) => (at === index ? 1 : 0));
+
+/** A unit vector orthogonal to `basis`: the first unit coordinate vector with the largest residual, normalised. Only
+ *  the coordinates whose estimate can be the largest are projected, one at a time: no rows × rows table is built. */
 function completion(basis: readonly number[][], length: number): number[] {
-  const residuals = identity(length).map((unit) => residual(unit, basis));
-  const best = residuals.reduce((longest, candidate) => (euclidean(candidate) > euclidean(longest) ? candidate : longest));
-  const size = euclidean(best);
-  return best.map((value) => value / size);
+  const estimates = estimatedResiduals(basis, length);
+  const least = leastCandidate(basis, estimates);
+  const best = estimates.reduce<{ vector: number[]; size: number } | null>((longest, estimate, index) => {
+    if (estimate < least) return longest;
+    const vector = residual(unitVector(index, length), basis);
+    const size = euclidean(vector);
+    return longest === null || size > longest.size ? { vector, size } : longest;
+  }, null) ?? { vector: unitVector(0, length), size: 1 };
+  return best.vector.map((value) => value / best.size);
 }
 
 /** The left vectors uⱼ = wⱼ/σⱼ in σ's order; one whose σ is at or below σmax·ε is completed instead. */

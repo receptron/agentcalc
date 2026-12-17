@@ -34,9 +34,20 @@ const optionalGrid = (args: string[], context: FunctionContext, index: number): 
   return arg === undefined || isLeftOut(args, index) ? null : gridArg(arg, context);
 };
 
+/** known_y and known_x (null when left out), each read once: the fit's data and the new x laid out from them share it. */
+export interface FitGrids {
+  readonly yGrid: CellValue[][];
+  readonly xGrid: CellValue[][] | null;
+}
+
+export const fitGrids = (args: string[], context: FunctionContext): FitGrids => ({
+  yGrid: gridArg(requiredArg(context, args, 0), context),
+  xGrid: optionalGrid(args, context, 1),
+});
+
 /** known_y and known_x as a fit's data, y taken through `transformY` (LOGEST's and GROWTH's ln). */
-function readData(args: string[], context: FunctionContext, transformY: (ys: number[]) => number[] | SpreadsheetError): RegressionData | SpreadsheetError {
-  const data = regressionData(gridArg(requiredArg(context, args, 0), context), optionalGrid(args, context, 1));
+function readData(grids: FitGrids, transformY: (ys: number[]) => number[] | SpreadsheetError): RegressionData | SpreadsheetError {
+  const data = regressionData(grids.yGrid, grids.xGrid);
   if (isSpreadsheetErrorValue(data)) return data;
   const ys = transformY(data.ys);
   return isSpreadsheetErrorValue(ys) ? ys : { ...data, ys };
@@ -47,7 +58,7 @@ const untransformed = (ys: number[]): number[] => ys;
 /** The error reading known_y and known_x gives, in Excel's order (known_y's cells, known_x's shape,
  *  known_x's cells), or undefined when they read as a fit's data. */
 export function fitDataError(args: string[], context: FunctionContext): SpreadsheetError | undefined {
-  const data = readData(args, context, untransformed);
+  const data = readData(fitGrids(args, context), untransformed);
   return isSpreadsheetErrorValue(data) ? data : undefined;
 }
 
@@ -56,7 +67,7 @@ const logarithms = (ys: number[]): number[] | SpreadsheetError => (ys.every((y) 
 
 /** The fit LINEST and LOGEST describe, with its table. */
 function regressionTable(args: string[], context: FunctionContext, transformY: typeof logarithms): CellValue[][] | SpreadsheetError {
-  const data = readData(args, context, transformY);
+  const data = readData(fitGrids(args, context), transformY);
   if (isSpreadsheetErrorValue(data)) return data;
   const withConstant = flagArg(args, context, 2, true);
   if (isSpreadsheetErrorValue(withConstant)) return withConstant;
@@ -96,22 +107,32 @@ export function predictions(data: RegressionData, grid: number[][], at: (xs: num
 }
 
 /** known_x as new_x when new_x is left out: the x written, or 1, 2, 3, … laid out as known_y is. */
-export function defaultNewXs(args: string[], context: FunctionContext): CellValue[][] {
-  const written = optionalGrid(args, context, 1);
-  if (written) return written;
-  const yGrid = gridArg(requiredArg(context, args, 0), context);
+export function defaultNewXs({ yGrid, xGrid }: FitGrids): CellValue[][] {
+  if (xGrid) return xGrid;
   const width = yGrid[0]?.length ?? 0;
   return yGrid.map((row, r) => row.map((_, c) => r * width + c + 1));
 }
+
+/** new_x at `at`: known_x, or 1, 2, 3, … when it is left out; otherwise the table read once, `written` where the
+ *  caller has read it already. */
+export const newXGrid = (args: string[], context: FunctionContext, grids: FitGrids, at: number, written: CellValue[][] | null = null): CellValue[][] =>
+  isLeftOut(args, at) ? defaultNewXs(grids) : (written ?? gridArg(requiredArg(context, args, at), context));
 
 /** How a fit answers at one set of new x values. */
 type Predictor = (fit: Regression, data: RegressionData, withConstant: boolean) => (xs: number[]) => CellValue;
 
 /** TREND and GROWTH at every new x (known_x when new_x is left out). */
-function curveAt(args: string[], context: FunctionContext, transformY: typeof logarithms, predictor: Predictor): FormulaValue {
-  const data = readData(args, context, transformY);
+function curveAt(
+  args: string[],
+  context: FunctionContext,
+  transformY: typeof logarithms,
+  predictor: Predictor,
+  written: CellValue[][] | null = null,
+): FormulaValue {
+  const grids = fitGrids(args, context);
+  const data = readData(grids, transformY);
   if (isSpreadsheetErrorValue(data)) return data;
-  const grid = newXs(isLeftOut(args, 2) ? defaultNewXs(args, context) : gridArg(requiredArg(context, args, 2), context));
+  const grid = newXs(newXGrid(args, context, grids, 2, written));
   if (isSpreadsheetErrorValue(grid)) return grid;
   const withConstant = flagArg(args, context, 3, true);
   if (isSpreadsheetErrorValue(withConstant)) return withConstant;
@@ -121,12 +142,18 @@ function curveAt(args: string[], context: FunctionContext, transformY: typeof lo
 
 /** TREND at a table of new x. One variable is fitted as TREND at one new x fits it (trendAt), so a
  *  cell of the table answers what TREND at that x alone answers. */
-export const trendOverTable: FunctionHandler = (args, context) =>
-  curveAt(args, context, untransformed, (fit, data, withConstant) => {
-    const [xs] = data.columns;
-    if (data.columns.length === 1 && xs) return ([x = 0]) => trendAt(data.ys, xs, x, withConstant);
-    return (row) => predict(fit, row);
-  });
+export const trendOverTable = (args: string[], context: FunctionContext, written: CellValue[][] | null = null): FormulaValue =>
+  curveAt(
+    args,
+    context,
+    untransformed,
+    (fit, data, withConstant) => {
+      const [xs] = data.columns;
+      if (data.columns.length === 1 && xs) return ([x = 0]) => trendAt(data.ys, xs, x, withConstant);
+      return (row) => predict(fit, row);
+    },
+    written,
+  );
 
 const growthHandler: FunctionHandler = (args, context) => curveAt(args, context, logarithms, (fit) => (xs) => Math.exp(predict(fit, xs)));
 
