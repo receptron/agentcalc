@@ -86,6 +86,17 @@ export function dyadicScaledSum(pieces: readonly (readonly [number, number])[]):
   return { mantissa: total.integer < 0n ? -mantissa : mantissa, exponent: kept };
 }
 
+/** Σ valueₖ · 2^powerₖ for finite values, rounded once to the nearest double, subnormal answers included. */
+export const dyadicPiecesSum = (pieces: readonly (readonly [number, number])[]): number =>
+  roundedToDouble(
+    exactTotal(
+      pieces.map(([value, power]) => {
+        const exact = dyadicOf(value);
+        return { integer: exact.integer, power: exact.power + power };
+      }),
+    ),
+  );
+
 const productOf = (left: Dyadic, right: Dyadic): Dyadic => ({ integer: left.integer * right.integer, power: left.power + right.power });
 
 /** yᵢ − Σⱼ aᵢⱼ·xⱼ exactly, x already read as dyadics. */
