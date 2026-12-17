@@ -129,6 +129,9 @@ describe("% of a reference to another sheet", () => {
 const PERCENT_SEED = Number(process.env["PERCENT_SEED"] ?? Date.now() % 1_000_000);
 const PERCENT_TRIALS = 20_000;
 const LONGEST_FORMULA = 10;
+// A chain this long took seconds when each link reread everything before it.
+const LONG_CHAIN_LINKS = 2000;
+const LONG_CHAIN_BUDGET_MS = 250;
 const FORMULA_PIECES = ["A1", "$B$2", "'My Sheet'!C3", "Sheet2!D4", "(", ")", ":", "%", "+", "-", "1", "1E-3", "SUM(", ",", '"a%"', '")"', " "];
 
 describe("% after a range chain", () => {
@@ -138,6 +141,17 @@ describe("% after a range chain", () => {
     assert.equal(percentAsDivision("1+(A1):B2%"), "1+((A1):B2/100)");
     assert.equal(percentAsDivision("A1:(B2):(C3)%"), "(A1:(B2):(C3)/100)");
     assert.equal(percentAsDivision("A1:B2%"), "(A1:B2/100)");
+  });
+
+  it("divides every link of a chain of bracketed operands", () => {
+    assert.equal(percentAsDivision("(A1):(B2):(C3)%"), "((A1):(B2):(C3)/100)");
+  });
+
+  it("reads a long chain in time that grows with its length, not its square", () => {
+    const chain = Array.from({ length: LONG_CHAIN_LINKS }, () => "ROWS(B1)").join(":");
+    const started_ms = performance.now();
+    assert.equal(percentAsDivision(`${chain}%`), `(${chain}/100)`);
+    assert.ok(performance.now() - started_ms < LONG_CHAIN_BUDGET_MS);
   });
 
   it("leaves a chain with nothing before its first : as written", () => {
@@ -169,5 +183,9 @@ describe("% after a range chain", () => {
       return sheet?.data[0]?.[0];
     });
     assert.deepEqual(answers, ["#VALUE!", "#VALUE!", "#VALUE!"]);
+  });
+
+  it("divides each cell of a range written as a chain of bracketed operands", () => {
+    assert.equal(valueBelow([[10, 20]], "=SUM(1,(A1):(B1)%,2)"), 3.3);
   });
 });

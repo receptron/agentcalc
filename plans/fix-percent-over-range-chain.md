@@ -19,9 +19,14 @@ which is why the plain `(E5):ROWS(B1:C6)%` already answered `#VALUE!`.
 
 ## Fix
 
-`percentChainStart`: where the operand found starts at a `:`, the operand is the whole range chain, so it continues
-with the operand before the `:`; a `:` with no operand before it is left as before (the formula stays as malformed as
-it was).
+`percentChainStart`: while the operand found starts at a `:`, it takes in the operand before that `:` too, since `:`
+binds tighter than `%`; a `:` with no operand before it is left as before (the formula stays as malformed as it was).
+The walk stops at an operand that does not start at a `:`, such as a quoted sheet name in the middle of a chain; the
+engine reads those chains the same either way.
+
+The operand reader scans back only over the operand it reads (the brackets, the run of name characters, the tail an
+error value can fill), and the formula's literals are blanked once, so a walk over a long chain reads each character
+once rather than rereading everything before each link.
 
 ## Tests
 
