@@ -313,7 +313,8 @@ describe("the error bound of one step", () => {
   });
 
   it("holds whatever form its helpers are given a value in", () => {
-    const tinyForm = rounded({ mantissa: Number.MIN_VALUE, exponent: 1074 }, 1.25 * 2 ** -40);
+    const tinyForm = rounded({ mantissa: Number.MIN_VALUE, exponent: 1074 }, 2 ** -39);
+    assert.deepEqual([plainValue(tinyForm.value), plainValue(tinyForm.uncertainty)], [1, 2 ** -39]);
     assert.ok(!withinLimit(boundedStep({ products: [[tinyForm], [exact(0.125)]], divisors: [] })));
     assert.ok(!withinLimit({ value: { mantissa: 2 ** 600, exponent: -600 }, uncertainty: { mantissa: 2 ** -600, exponent: 600 } }));
   });
@@ -347,7 +348,7 @@ describe("the form the bound helpers take their input in", () => {
 
   it("vouches for nothing given divisions it does not bound", () => {
     const step = (divisors: number[]): Bounded => boundedStep({ products: [[exact(0)]], divisors });
-    [[0, Number.POSITIVE_INFINITY], [Number.NaN, Number.POSITIVE_INFINITY], [0], [2, 3, 5]].forEach((divisors) =>
+    [[0, Number.POSITIVE_INFINITY], [Number.NaN, Number.POSITIVE_INFINITY], [Number.POSITIVE_INFINITY], [0], [2, 3, 5]].forEach((divisors) =>
       assert.ok(!withinLimit(step(divisors)), `${divisors}`),
     );
     assert.ok(withinLimit(boundedStep({ products: [[exact(6)]], divisors: [2, 3] })));
