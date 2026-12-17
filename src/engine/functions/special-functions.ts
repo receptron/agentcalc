@@ -11,6 +11,7 @@ import { betaFractionNearOne, takesFractionFromComplement } from "./beta-fractio
 import { ROUND_UP_ROOM, lowerAnswerLift, lowerTailFromFront } from "./beta-lower-front-math";
 import { takesPowerSeries } from "./beta-series-route-math";
 import { inversePowerRiseOverB, smallShapePastTurn, takesSmallShapePastTurn } from "./small-shape-past-turn-math";
+import { type BetaFront, stirlingLogFront, takesStirlingFront } from "./beta-front-math";
 import { exactLambda } from "./exactLambda";
 import { log1pmx } from "./log1pmx";
 import { betaNearMean, isNearBetaMean } from "./largeShapeBeta";
@@ -98,15 +99,16 @@ function turningPoint(a: number, b: number): number {
   return Number.isFinite(total) ? (a + 1) / total : 1 / (1 + (b + 1) / (a + 1));
 }
 
-/** Whether the continued fraction's front x^a (1−x)^b / B(a, b) is below the smallest double even
- *  allowing for the rounding of its three terms. Far from the mean with shapes near the largest
- *  number it is, and the fraction's own terms overflow to NaN, so the answer is the limit. Near the
- *  mean the terms cancel, their rounding can be larger than the front, and this is not trusted. */
-function frontVanishes(logFront: number, xTerm: number, complementTerm: number, a: number, b: number): boolean {
+/** Whether the continued fraction's front x^a (1−x)^b / B(a, b), times e^lift, is below the smallest double even
+ *  allowing for the rounding of the terms it was summed from. Far from the mean with shapes near the largest
+ *  number it is, and the fraction's own terms overflow to NaN, so the answer is the limit. Where the terms
+ *  cancel, their rounding can be larger than the front, and this is not trusted. */
+function frontVanishes({ log, parts }: BetaFront, lift = 0): boolean {
+  const logFront = log + lift;
   // A term past the largest number in magnitude (a·ln x for a near it) leaves the front past the smallest.
   if (!Number.isFinite(logFront)) return logFront === Number.NEGATIVE_INFINITY;
   // Each term is scaled before the sum, which itself could pass the largest number for shapes near it.
-  const rounding = [xTerm, complementTerm, logBeta(a, b)].reduce((sum, term) => sum + LOG_FRONT_ROUNDING * Math.abs(term), 0);
+  const rounding = parts.reduce((sum, term) => sum + LOG_FRONT_ROUNDING * Math.abs(term), 0);
   return logFront + rounding < LOG_SMALLEST;
 }
 
@@ -143,15 +145,24 @@ function betaContinuedFraction(x: number, complement: number, a: number, b: numb
   return state.result;
 }
 
-/** I_y(p, q) by the series y^p (1 − y)^q / (p B(p, q)) · Σ (p + q)_n / (p + 1)_n · yⁿ. Every term
- *  is positive, so nothing cancels; it converges once n passes (p + q) y. */
-function betaPowerSeries(y: number, logY: number, logOneMinusY: number, p: number, q: number): number {
+/** I_y(p, q) by the series y^p (1 − y)^q / (p B(p, q)) · Σ (p + q)_n / (p + 1)_n · yⁿ, given ln of that front. Every
+ *  term is positive, so nothing cancels; it converges once n passes (p + q) y. */
+function betaPowerSeries(y: number, logFront: number, p: number, q: number): number {
   const state = { term: 1, sum: 1 };
   for (let n = 0; n < MAX_ITERATIONS && state.term > state.sum * EPSILON; n += 1) {
     state.term *= ((p + q + n) / (p + 1 + n)) * y;
     state.sum += state.term;
   }
-  return (Math.exp(p * logY + q * logOneMinusY - logBeta(p, q)) / p) * state.sum;
+  return (Math.exp(logFront) / p) * state.sum;
+}
+
+/** ln(x^a (1 − x)^b / B(a, b)), the same for I_x(a, b) and I_(1−x)(b, a). */
+function betaFront(logX: number, logComplement: number, x: number, complement: number, a: number, b: number): BetaFront {
+  if (takesStirlingFront(a, b)) {
+    return stirlingLogFront({ logX, logComplement, a, b, lambda: exactLambda(a, b, x, complement), remainders: stirlingDifference(a, b) });
+  }
+  const parts = [a * logX, b * logComplement, -logBeta(a, b)];
+  return { log: parts.reduce((sum, part) => sum + part, 0), parts };
 }
 
 /** scale · I_x(a, b) from ln x and ln(1 − x). Taking logs lets a caller pass an x, or a 1 − x, too small
@@ -177,17 +188,17 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   if (head !== null) return scale * (1 - head);
   const nearMean = betaNearItsMean(x, complement, a, b);
   if (nearMean !== null) return scale * nearMean;
-  if (bySeries) return scale * (1 - betaPowerSeries(complement, logComplement, logX, b, a));
-  const logFront = a * logX + b * logComplement - logBeta(a, b);
+  const front = betaFront(logX, logComplement, x, complement, a, b);
+  if (bySeries) return scale * (1 - betaPowerSeries(complement, front.log, b, a));
   const lift = belowTurn ? lowerAnswerLift(logComplement, a, b) + ROUND_UP_ROOM : 0;
-  if (frontVanishes(logFront + lift, a * logX, b * logComplement, a, b) || stirlingFrontVanishes(logFront, x, complement, a, b)) return belowTurn ? 0 : scale;
+  if (frontVanishes(front, lift) || stirlingFrontVanishes(front.log, x, complement, a, b)) return belowTurn ? 0 : scale;
   if (belowTurn) {
-    const lower = lowerTailFromFront(logFront, betaContinuedFraction(x, complement, a, b), a, scale);
+    const lower = lowerTailFromFront(front.log, betaContinuedFraction(x, complement, a, b), a, scale);
     // The fraction's bound can be vast for shapes near the largest number, whose fraction then overflows; a front
     // that vanished by the test without the lift then keeps that answer.
-    return Number.isNaN(lower) && frontVanishes(logFront, a * logX, b * logComplement, a, b) ? 0 : lower;
+    return Number.isNaN(lower) && frontVanishes(front) ? 0 : lower;
   }
-  return scale * (1 - (Math.exp(logFront) * betaContinuedFraction(complement, x, b, a)) / b);
+  return scale * (1 - (Math.exp(front.log) * betaContinuedFraction(complement, x, b, a)) / b);
 }
 
 const stirlingDifference = (p: number, q: number): number => stirlingCorrection(p) + stirlingCorrection(q) - stirlingCorrection(p + q);
