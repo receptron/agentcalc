@@ -73,6 +73,9 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     "(Sheet2!A1):IF(TRUE,B2)",
     "(A1):IF(TRUE,B2,Sheet2!B1):Sheet2!C3",
     "x:(B2):IF(TRUE,Sheet2!C3)",
+    "LAMBDA(x,1/0)(A1):B2",
+    "LAMBDA(x,1/0)(A1):CHOOSE(1,B2,Sheet2!C1)",
+    "2:(3:4):5:IF(TRUE,#N/A,Sheet2!C1)",
     "('My Sheet'!A1):B2",
     '"(A1):B2"',
     "(A1:B2",
@@ -209,5 +212,16 @@ describe("a chain holding a name beside a call that names a sheet", () => {
 
   it("joins a blank cell a LET answers on its sheet", () => {
     assert.equal(twoSheetAnswer("=ROWS(Sheet2!A1:LET(x,Sheet2!A11,x))"), 11);
+  });
+});
+
+describe("a chain the relaxation does not reach", () => {
+  it("leaves a LAMBDA's argument list as its arguments", () => {
+    assert.equal(twoSheetAnswer("=SUM(LAMBDA(x,1/0)(A1):B2)"), "#DIV/0!");
+    assert.equal(twoSheetAnswer("=SUM(LAMBDA(x,1/0)(A1):CHOOSE(1,B2,Sheet2!C1))"), "#DIV/0!");
+  });
+
+  it("keeps the group a row number would pair across", () => {
+    assert.equal(twoSheetAnswer("=SUM(2:(3:4):5:IF(TRUE,#N/A,Sheet2!C1))"), "#VALUE!");
   });
 });

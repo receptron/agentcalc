@@ -14,7 +14,9 @@ its sheet, and the evaluator read the bracketed chain wrongly.
 - Which operands keep a chain's brackets (rangeOperandBrackets.ts), and, in the evaluator, a blank cell a call
   answers in a chain naming a sheet, joined on its sheet like any reference (bare chains such as
   `=ROWS(Sheet2!A1:LET(x,Sheet2!A11,x))` change too).
-- A sheet named among a call's arguments is ignored only in a chain without a name operand: a LET or defined name is
+- Brackets just after a closing bracket are a call's arguments (`LAMBDA(x,1/0)(A1)`) and are never dropped, in any chain.
+- A sheet named among a call's arguments is ignored only in a chain whose every operand is a reference or a call; a
+  row number pairs, and a name is bound, only after brackets are read. For a name: a LET or defined name is
   bound after brackets are read, so its sheet is unknown then (`=LET(x,Sheet2!A1,SUM(x:(B2):IF(TRUE,Sheet2!C3)))`
   stays #VALUE!).
 - Not here: a name bound to a reference on another sheet in a two-operand chain (`=LET(x,Sheet2!A1,SUM(x:(B2)))`

@@ -23,22 +23,29 @@ const VALUE_ERROR = "#VALUE!";
 const textOf = (tokens: readonly FormulaToken[]): string => tokens.map((token) => token.text).join("");
 
 /** Whether a bracketed operand of a chain goes without its brackets: one call (which may answer a reference,
- *  `(IF(TRUE,A1:B2)):C3`, written in on its sheet), or a reference in a chain naming no sheet. */
-const isDroppable = (operand: RangeOperand, chainNamesSheet: boolean): boolean =>
-  operand.bracketed && (operand.kind === "call" || (operand.kind === "reference" && !chainNamesSheet));
+ *  `(IF(TRUE,A1:B2)):C3`, written in on its sheet), or a reference in a chain naming no sheet. Brackets just after a
+ *  closing bracket are a call's arguments (`LAMBDA(x,x)(A1)`), never a group. */
+function isDroppable(tokens: readonly FormulaToken[], operand: RangeOperand, chainNamesSheet: boolean): boolean {
+  const before = tokens.slice(0, operand.first).findLast((token) => !isWhitespace(token));
+  if (!operand.bracketed || isOther(before, ")")) return false;
+  return operand.kind === "call" || (operand.kind === "reference" && !chainNamesSheet);
+}
+
+/** Whether a chain is read where it is written: each operand a reference or a call. A name is bound, and a row number
+ *  paired, only after brackets are read, so in any other chain a sheet among a call's arguments still counts. */
+const isReadAsWritten = (operands: readonly RangeOperand[]): boolean => operands.every(({ kind }) => kind === "reference" || kind === "call");
 
 /** Whether an operand names a sheet a neighbour's brackets guard against (`(Sheet2!A1):B2`). A sheet named among a
- *  call's arguments reaches no neighbour only in a chain whose every reference is read where it is written: a name's
- *  reference is bound after brackets are dropped, so beside a name the call's sheet still counts. */
-const carriesSheet = (operand: RangeOperand, chainHasName: boolean): boolean => operand.namesSheet && (operand.kind !== "call" || chainHasName);
+ *  call's arguments reaches no neighbour in a chain read as written: the call's reference is written in on its sheet. */
+const carriesSheet = (operand: RangeOperand, asWritten: boolean): boolean => operand.namesSheet && (operand.kind !== "call" || !asWritten);
 
 /** The first bracketed operand of a range chain that goes without its brackets, or undefined. */
 function droppableOperand(tokens: readonly FormulaToken[]): RangeOperand | undefined {
   return rangeChains(tokens)
     .flatMap(({ operands }) => {
-      const chainHasName = operands.some((operand) => operand.kind === "name");
-      const namesSheet = operands.some((operand) => carriesSheet(operand, chainHasName));
-      return operands.filter((operand) => isDroppable(operand, namesSheet));
+      const asWritten = isReadAsWritten(operands);
+      const namesSheet = operands.some((operand) => carriesSheet(operand, asWritten));
+      return operands.filter((operand) => isDroppable(tokens, operand, namesSheet));
     })
     .at(0);
 }
