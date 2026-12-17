@@ -1,5 +1,6 @@
 /** A function reading an argument as a reference (ISREF, SHEET, SHEETS, CELL, FORMULATEXT, PHONETIC, AGGREGATE)
- *  calculates each part of it once: a choice's condition, a LET it cannot inline, and an error it answered. */
+ *  calculates each part of it once: a choice's condition, a LET it cannot inline, and an error it answered, except
+ *  where a choice's shape or value is not settled by its decision and the choice is calculated again as written. */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import "../../src/engine/index.ts";
@@ -283,6 +284,13 @@ describe("a choice or picker read for k and for the argument's identity", () => 
     ]);
     assert.deepEqual(spilledBeside("=AGGREGATE(14,4,A1:A4,IFNA(A1#,{1,2}))", column), [["#VALUE!", "#VALUE!"]]);
     assert.deepEqual(spilledBeside("=SHEET(IFNA(A1#,{1,2}))", column), [["#N/A"]]);
+  });
+
+  it("keeps the shape and the cycle of an array call in a condition or case the decision does not reach", () => {
+    ["IFS(TRUE,1,SEQUENCE(2),2)", "SWITCH(1,1,1,SEQUENCE(2),2)"].forEach((k) =>
+      assert.deepEqual(spilledBeside(`=AGGREGATE(14,4,A1:A4,${k})`, column), [[4], [4]], k),
+    );
+    assert.deepEqual(valueBelow(column, "=AGGREGATE(14,4,A1:A4,IFS(TRUE,1,TAKE(A1:A5,1),2))"), "#REF!");
   });
 
   it("reads a picked reference's value from the picking call, its source cells included", () => {

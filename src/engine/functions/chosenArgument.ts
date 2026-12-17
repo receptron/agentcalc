@@ -190,10 +190,18 @@ function noting(context: FunctionContext, seen: string[]): FunctionContext {
 }
 
 /** Whether a choosing call lifted over its array operands answers a shape one decision does not tell: an array constant
- *  or range anywhere, or a call that may answer a table outside the deciding arguments (which deciding already read). */
-function shapedByOperands(name: string, call: string): boolean {
-  const deciding = new Set(decidingOperands(name, call).map(({ start }) => start));
-  return liftedOperands(name, call).some((operand) => operand.kind !== "call" || !deciding.has(operand.start));
+ *  or range anywhere, or a call that may answer one (`mayAnswerTable`) which the decision did not evaluate (a later IFS condition
+ *  or SWITCH case is not reached, yet the call is lifted over it). */
+function shapedByOperands(name: string, call: string, evaluated: readonly string[]): boolean {
+  const read = new Set(evaluated.map((text) => text.trim()));
+  return liftedOperands(name, call).some((operand) => operand.kind !== "call" || (!read.has(operand.text.trim()) && mayAnswerTable(operand.text)));
+}
+
+/** Whether an unevaluated call may answer a table: a LET only through one of its arguments (`LET(x,TRUE,x)` cannot),
+ *  any other call as `answersTable` finds. */
+function mayAnswerTable(text: string): boolean {
+  const parts = callParts(text);
+  return parts?.name.toUpperCase() === "LET" ? parts.args.some(answersTable) : answersTable(text);
 }
 
 /** `decidedChoice`, read as a LET is unless it is a choosing call whose decision evaluated no LET, LAMBDA or range
@@ -204,7 +212,8 @@ function classifyingChoice(text: string, context: FunctionContext): ChosenReadin
   const chosen = decidedChoice(text, noting(context, seen));
   const choosing = callParts(text)?.name;
   if (chosen === null || choosing === "LET") return chosen;
-  const settled = choosing !== undefined && !shapedByOperands(choosing, text.trim()) && !seen.some((evaluated) => UNSETTLED.test(blankedLiterals(evaluated)));
+  const settled =
+    choosing !== undefined && !shapedByOperands(choosing, text.trim(), seen) && !seen.some((evaluated) => UNSETTLED.test(blankedLiterals(evaluated)));
   if (settled) return chosen;
   if (typeof chosen === "string") return { kind: "argument", text: chosen, unreached: text };
   return chosen.kind === "argument" ? { ...chosen, unreached: text } : null;
