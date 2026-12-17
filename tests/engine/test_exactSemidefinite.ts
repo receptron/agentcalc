@@ -30,7 +30,9 @@ describe("the exact determinant", () => {
       fraction(1n, 2n),
     );
   });
+});
 
+describe("the exact determinant with the pivot below the top", () => {
   it("with the pivot below the top, its sign flipped once per row passed", () => {
     assert.deepEqual(
       exactDeterminant(
@@ -100,7 +102,9 @@ describe("exact positive semidefiniteness", () => {
       true,
     );
   });
+});
 
+describe("exact positive semidefiniteness fails", () => {
   it("fails for a negative diagonal or a negative determinant", () => {
     assert.equal(isPositiveSemidefinite([[-1]]), false);
     assert.equal(
