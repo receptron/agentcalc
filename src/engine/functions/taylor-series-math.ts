@@ -131,16 +131,17 @@ interface Weight {
 /** a^r for a constant r with a_0 ≠ 0: p_k = (1/(k a_0)) Σ_{j=1}^{k} ((r+1) j − k) a_j p_{k−j}. Where every step
  *  of that keeps its precision it is the answer, bit for bit; where one overflows, loses bits to a product
  *  rounded below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes
- *  (r + 1 keeps none of a tiny r's digits), the scaled route answers where it can vouch for every coefficient, and the
- *  plain recurrence's answer stands where it cannot. Where a weight was lost and the scaled route, every step scaled,
- *  vouches for the series, each order keeps main's answer where it lies within that route's bound and takes the
- *  vouched one where it does not. */
+ *  (r + 1 keeps none of a tiny r's digits), the scaled route answers where every one of its terms passes its error
+ *  bound, each order taking the scaled value where it is a normal number or 0 and the plain answer where it is not;
+ *  where a term fails its bound the plain answers stand. Where a weight was lost and the scaled route, every step
+ *  scaled, passes its bounds, each order keeps main's answer where it lies within that route's bound and takes the
+ *  scaled one, as above, where it does not. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
   const plain = plainPower(a, r, p0);
   if (!plain.reachesLoss && !plain.weightLost) return plain.series;
-  const mainAnswer = plain.reachesLoss ? (scaledPower(a, r, p0, true) ?? plain.series) : plain.series;
+  const mainAnswer = plain.reachesLoss ? eachVouchedOr(scaledPower(a, r, p0, true), plain.series) : plain.series;
   const corrected = plain.weightLost ? vouchedTerms(a, r, p0, false) : null;
   if (corrected === null) return mainAnswer;
   return mainAnswer.map((value, k) => {
@@ -307,7 +308,7 @@ const plainStep = (a: Series, p: readonly number[], k: number, r: number): numbe
 /** The series with every step from the first whose products or quotient do not all keep their precision taken in
  *  scaled arithmetic, or null where that route is not sound: a
  *  start whose power is not a normal number, a term that is not finite, or a coefficient it cannot bound. */
-function vouchedTerms(a: Series, r: number, p0: number, plainFirst: boolean): { terms: PowerTerm[]; answers: Series } | null {
+function vouchedTerms(a: Series, r: number, p0: number, plainFirst: boolean): { terms: PowerTerm[]; answers: Vouched } | null {
   if (Math.abs(p0) < SMALLEST_NORMAL || !a.every(Number.isFinite)) return null;
   const first: PowerTerm = { value: scaledOf(p0), uncertainty: scaledOf(2 * ROUNDING * Math.abs(p0)), plain: true };
   const terms = indices(a.length - 1).reduce<PowerTerm[] | null>(
@@ -317,20 +318,26 @@ function vouchedTerms(a: Series, r: number, p0: number, plainFirst: boolean): { 
     },
     [first],
   );
-  if (terms === null || !terms.every(withinLimit)) return null;
-  const answers = vouchedAnswers(terms);
-  return answers === null ? null : { terms, answers };
+  return terms === null || !terms.every(withinLimit) ? null : { terms, answers: vouchedAnswers(terms) };
 }
+
+/** Each coefficient the scaled route vouches for, as a double; null for one it does not. */
+type Vouched = (number | null)[];
 
 /** The coefficients the scaled route vouches for, as doubles. */
-const scaledPower = (a: Series, r: number, p0: number, plainFirst: boolean): Series | null => vouchedTerms(a, r, p0, plainFirst)?.answers ?? null;
+const scaledPower = (a: Series, r: number, p0: number, plainFirst: boolean): Vouched | null => vouchedTerms(a, r, p0, plainFirst)?.answers ?? null;
 
-/** The coefficients as doubles, or null where a nonzero one is not a normal number: rounded a second time below
- *  them it would keep few digits or none, and past them it is not an answer. */
-function vouchedAnswers(terms: readonly PowerTerm[]): Series | null {
-  const answers = terms.map((term) => plainValue(term.value));
-  return terms.every((term, k) => term.value.mantissa === 0 || isNormal(answers[k] ?? 0)) ? answers : null;
-}
+/** Each coefficient as a double, or null where a nonzero one is not a normal number: rounded a second time below them
+ *  it would keep few digits or none, and past them it is not an answer. A coefficient is judged alone, so one that
+ *  leaves the normal numbers does not take the others' answers with it. */
+const vouchedAnswers = (terms: readonly PowerTerm[]): Vouched =>
+  terms.map((term) => {
+    const answer = plainValue(term.value);
+    return term.value.mantissa === 0 || isNormal(answer) ? answer : null;
+  });
+
+/** Each vouched coefficient, and `fallback`'s where none is vouched for or the route answered nothing. */
+const eachVouchedOr = (vouched: Vouched | null, fallback: Series): Series => fallback.map((value, k) => vouched?.[k] ?? value);
 
 /** p_k by the plain formula, where `plainFirst` allows it, while every step so far stayed in range and kept its
  *  precision, so it keeps its rounding; by the scaled one after, or null where the scaled one's error bound is not
