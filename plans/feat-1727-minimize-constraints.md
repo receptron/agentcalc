@@ -68,7 +68,9 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     reads as flat) is solved once more with B the identity before the search gives up.
   - Stopping. Kraft's tests, as scipy runs them with acc = 1E-6: after a step, |f − f0| or ‖s‖ below acc; before
     one, |∇f·d| + Σ|λᵢ·cᵢ| below acc (slsqp.c tests the step's length only after taking it); feasibility is judged
-    on each row's own miss against 1E-9 of max(1, ‖x‖∞, that row's b), so an unrelated large row does not loosen it. Where they hold at a
+    on each row's own miss against 1E-9 of max(1, ‖x‖∞, that row's b), so an unrelated large row does not loosen it, and the rows' total miss must be below acc,
+    as in slsqp.c, however large x or b is. Each trial scales the last step and its first-order change by the new
+    share, so it rounds as scipy's does. Where they hold at a
     feasible point, that point is the answer, as in scipy.
   - Where the step is no descent direction at a feasible point, the point is the answer where Kraft's tests hold.
     Otherwise B starts afresh once, and a feasible point where the identity's step is
@@ -130,7 +132,7 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   a step that meets an equality and leaves f unchanged, and a step shrunk below 1E-6 by curvature learned on a steep
   part of f (where it falls near 1E-6, MINIMIZE and scipy can stop on opposite sides of the test, since scipy's
   subproblem solver rounds in proportion to the gradient; decided on #1727 after round e13 to be a limit under
-  contract (a) too).
+  contract (a) too), and an eleventh trial that crosses a steep minimum to a point of the same height.
   Each subproblem also carries QUADPROG's stated limits, even where scipy succeeds (decided on #1727 after contract
   round 6): numbers near the ends of the double range, and rows so nearly dependent that the weights combining one
   from the others leave a coefficient more than about 1E8 smaller than theirs. QUADPROG's rank decision on such rows

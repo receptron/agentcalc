@@ -131,6 +131,18 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,EXP(-10000*p)-p),0,,,,1,0.01769)", [0.0006570285030281922], 0.0007443694113340901);
   });
 
+  it("holds the rows' total miss below 1E-6 before stopping, as scipy does, however large x is", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,100*INDEX(p,1)^2+(INDEX(p,2)-3000)^2),{0,3000},,,,,,{0.004,0},0.000002)", [0.0005, 3000], 0.000025);
+  });
+
+  it("scales the line search's step as slsqp.c does, so its trials round as scipy's", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(9999999403+0.953586578369141)*p^2),0.125+2^-52,,,,1,2)", [-7.450000241715493e-9], 5.550250029335409e-7);
+  });
+
+  it("stops where the eleventh trial crosses a steep minimum to a point of the same height (a documented limit)", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(9999999403+0.953586578369141)*p^2),0.125,,,,1,2)", [-0.125], 156249990.6867748);
+  });
+
   it("answers where Kraft's tests stop, as scipy does, without searching on from there", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1000000000*(INDEX(p,1)-INDEX(p,2))^2+(INDEX(p,2)-2)^2),{1,1},,,,{0,1},1)", [1, 1], 1);
     assertLandsOn("=MINIMIZE(LAMBDA(p,100000000*(INDEX(p,1)-INDEX(p,2))^2+(INDEX(p,2)-2)^2),{0,0},,,,{0,1},1)", [0, 0], 4);
