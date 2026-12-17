@@ -17,6 +17,7 @@ import { medianFiltered } from "./median-filter-math";
 import { detrended } from "./periodogram-math";
 import { isLeftOut, numberArg, optionalNumberArg, type Read } from "./table-args";
 import { alongSeries, seriesArg, type Series } from "./time-series";
+import { calculatingOnce } from "../calculatedOnce";
 import { windowArg } from "./window-arg";
 import { wordArg } from "./wordArg";
 
@@ -67,9 +68,10 @@ function chebyshevPrototype(args: string[], context: FunctionContext): Read<Prot
 
 /** pass_zero: a flag, or one of the band names; TRUE when left out. */
 function passZeroArg(args: string[], context: FunctionContext, at: number): Read<PassZero> {
-  const value = optionalValue(args, context, at);
+  const once = calculatingOnce(context, args[at]);
+  const value = optionalValue(args, once, at);
   if (value === undefined) return true;
-  if (typeof value !== "string") return flagArgument(requiredArg(context, args, at), context);
+  if (typeof value !== "string") return flagArgument(requiredArg(once, args, at), once);
   return FIR_BANDS.find((band) => band === value.toLowerCase()) ?? VALUE_ERROR;
 }
 

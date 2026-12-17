@@ -9,8 +9,8 @@
 
 import type { Matrix } from "./matrix-math";
 import { scaleExponent } from "./equilibration";
-import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
-import { dyadicScaledSum, dyadicSumOfProducts } from "./dyadic-sum-math";
+import { plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { dyadicPiecesSum, dyadicScaledSum, dyadicSumOfProducts } from "./dyadic-sum-math";
 
 // Veltkamp's splitter for doubles, 2^27 + 1: it cuts a 53-bit mantissa into two halves whose products are exact.
 const SPLITTER = 134217729;
@@ -100,7 +100,7 @@ function atPower(pieces: readonly Piece[], power: number): number[] | undefined 
 }
 
 /** The sum at the pieces' largest power, or undefined where that would round twice: a piece losing bits on the
- *  shift, or an answer that is subnormal or past the largest number once taken back to its power. */
+ *  shift, or an answer no larger than the smallest normal (a tie there may break the other way) or past the largest number once taken back to its power. */
 function sharedPowerSum(pieces: readonly Piece[]): number | undefined {
   if (pieces.every(([value, own]) => own === 0 && Math.abs(value) <= PLAIN_SUM_LIMIT)) return exactSum(pieces.map(([value]) => value));
   const power = pieces.reduce((largest, [value, own]) => Math.max(largest, scaleExponent([value]) + own), -Infinity);
@@ -108,7 +108,7 @@ function sharedPowerSum(pieces: readonly Piece[]): number | undefined {
   if (shifted === undefined) return undefined;
   const sum = exactSum(shifted);
   const answer = timesPowerOfTwo(sum, power);
-  return sum === 0 || (Number.isFinite(answer) && Math.abs(answer) >= SMALLEST_NORMAL) ? answer : undefined;
+  return sum === 0 || (Number.isFinite(answer) && Math.abs(answer) > SMALLEST_NORMAL) ? answer : undefined;
 }
 
 /** start and each uₖ·vₖ's two parts, where start and every product are plain; else undefined. */
@@ -171,6 +171,14 @@ export function scaledSum(pieces: readonly Piece[]): ScaledNumber {
   // Pieces shifted without loss lie on one grid, so their exact sum, even a subnormal one, needs no second rounding.
   const { mantissa, exponent } = shifted === undefined ? dyadicScaledSum(nonzero) : { mantissa: exactSum(shifted), exponent: power };
   return mantissa === 0 ? { mantissa: 0, exponent: 0 } : scaledOf(mantissa, exponent);
+}
+
+/** The exact sum of the pieces rounded once to the nearest double: scaledSum's 53 bits where they lie above the smallest normal
+ *  number, and worked in BigInt at or below it, where the subnormal grid would round those 53 bits a second time. */
+export function roundedSum(pieces: readonly Piece[]): number {
+  const sum = scaledSum(pieces);
+  const value = plainValue(sum);
+  return sum.mantissa === 0 || Math.abs(value) > SMALLEST_NORMAL ? value : dyadicPiecesSum(pieces);
 }
 
 /** u·v's two exact parts, for scaled u and v whose mantissas lie near 1. */

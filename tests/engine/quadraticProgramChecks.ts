@@ -117,20 +117,83 @@ export function checkFeasible(problem: QuadraticProgramSpec, x: readonly number[
 const gradientTerms = (problem: QuadraticProgramSpec, x: readonly number[]): number[] =>
   problem.q.map((row, at) => row.reduce((sum, value, j) => sum + Math.abs(value * (x[j] ?? 0)), Math.abs(problem.c[at] ?? 0)));
 
-/** Whether each entry of Nᵀ·λ − g is within SLACK of that entry's gradient terms and of the terms Nᵀ·λ sums there. A
- *  weight whose contribution (weight × its normal's largest entry) is below CLOSE_SHARE of the largest contribution is
- *  the solve's rounding of 0, and counts as 0; judged by the weight alone, a tiny weight on a large normal would go. */
-function isCombination(normals: readonly number[][], rawLambda: readonly number[], gradient: readonly number[], terms: readonly number[]): boolean {
-  const contributions = rawLambda.map((value, at) => Math.abs(value) * largestMagnitude(normals[at] ?? []));
-  const noise = CLOSE_SHARE * Math.max(0, ...contributions);
-  const lambda = rawLambda.map((value, at) => ((contributions[at] ?? 0) <= noise ? 0 : value));
+/** Whether each entry of Nᵀ·λ − g is within `share` of that entry's gradient terms and of the terms Nᵀ·λ sums there. */
+function isCombination(normals: readonly number[][], lambda: readonly number[], gradient: readonly number[], terms: readonly number[], share = SLACK): boolean {
   return gradient.every((value, k) => {
     const parts = normals.map((normal, at) => (normal[k] ?? 0) * (lambda[at] ?? 0));
     const combined = parts.reduce((sum, part) => sum + part, 0);
     const size = parts.reduce((sum, part) => sum + Math.abs(part), terms[k] ?? 0);
-    return Math.abs(combined - value) <= SLACK * size;
+    return Math.abs(combined - value) <= share * size;
   });
 }
+
+// Below the smallest normal double a product keeps fewer digits, down to none at all once it underflows to 0.
+const SMALLEST_NORMAL = 2 ** -1022;
+
+/** Whether a coefficient × weight product kept its digits: either factor 0, or a finite normal double. */
+const isNormalProduct = (coefficient: number, weight: number): boolean => {
+  const part = coefficient * weight;
+  return coefficient === 0 || weight === 0 || (Number.isFinite(part) && Math.abs(part) >= SMALLEST_NORMAL);
+};
+
+// Half of CLOSE_SHARE for the residual a new candidate leaves, half for the rounding of the sums it is computed from.
+const HELD_SHARE = CLOSE_SHARE / 2;
+
+/** isCombination for a λ main's check never tried, met within HELD_SHARE of the rounding it is tried for, as SLACK at
+ *  an entry with large terms can hide a real descent; and held to arithmetic that keeps its digits: an overflowing
+ *  entry size would allow anything there, and a product lost to underflow would hide a residue. */
+function isHeldCombination(normals: readonly number[][], lambda: readonly number[], gradient: readonly number[], terms: readonly number[]): boolean {
+  const finite = gradient.every((_, k) =>
+    Number.isFinite(normals.reduce((sum, normal, at) => sum + Math.abs((normal[k] ?? 0) * (lambda[at] ?? 0)), terms[k] ?? 0)),
+  );
+  const kept = normals.every((normal, at) => normal.every((coefficient) => isNormalProduct(coefficient, lambda[at] ?? 0)));
+  return finite && kept && isCombination(normals, lambda, gradient, terms, HELD_SHARE);
+}
+
+/** λ with each weight whose contribution (weight × its normal's largest entry) is at most `noise` as 0: the solve's
+ *  rounding of 0. Judged by the weight alone, a tiny weight on a large normal would go. */
+function withoutNoise(normals: readonly number[][], lambda: readonly number[], noiseOf: (contributions: number[]) => number): number[] {
+  const contributions = lambda.map((value, at) => Math.abs(value) * largestMagnitude(normals[at] ?? []));
+  const noise = noiseOf(contributions);
+  return lambda.map((value, at) => ((contributions[at] ?? 0) <= noise ? 0 : value));
+}
+
+/** min ‖Nᵀ·λ − g‖ over λ ≥ 0; no normals fit nothing. */
+function fitLambda(normals: readonly number[][], gradient: number[]): number[] | null {
+  if (normals.length === 0) return [];
+  const fit = boundedLeastSquares(
+    transposed([...normals], gradient.length),
+    gradient,
+    normals.map(() => 0),
+    normals.map(() => Infinity),
+  );
+  return isSpreadsheetErrorValue(fit) ? null : fit.x;
+}
+
+/** Whether some λ ≥ 0 certifies x: main's (the fit with the rounding of 0 judged against the largest contribution)
+ *  as main judges it; or the fit as it is; or, for a gradient that is 0 up to its rounding, which takes no weight
+ *  though a fit may give it one, the fit with weights at the rounding of the largest gradient term as 0. The new ones
+ *  are held as isHeldCombination holds them, and need the gradient's own arithmetic kept (`gradientKept`). */
+function isCertified(normals: readonly number[][], gradient: number[], terms: readonly number[], gradientKept: boolean): boolean {
+  const fitted = fitLambda(normals, gradient);
+  if (fitted === null) return false;
+  const bySize = (contributions: number[]): number => CLOSE_SHARE * Math.max(0, ...contributions);
+  const byGradient = (contributions: number[]): number => CLOSE_SHARE * Math.max(0, ...contributions, ...terms);
+  if (isCombination(normals, withoutNoise(normals, fitted, bySize), gradient, terms)) return true;
+  return gradientKept && [fitted, withoutNoise(normals, fitted, byGradient)].some((lambda) => isHeldCombination(normals, lambda, gradient, terms));
+}
+
+// A sum of m rounded products errs by less than m ulps of their total; past this many it could take the rest of CLOSE_SHARE.
+const SUMMED_LIMIT = (CLOSE_SHARE - HELD_SHARE) / Number.EPSILON;
+
+/** Whether every Q_kj × x_j product of the gradient kept its digits, and each entry's sums, the gradient's and the
+ *  `normalCount` parts of Nᵀ·λ, take few enough terms that their rounding stays within the rest of CLOSE_SHARE. */
+const isKeptGradient = (problem: QuadraticProgramSpec, x: readonly number[], normalCount: number): boolean =>
+  problem.q.every(
+    (row, at) =>
+      row.every((value, j) => isNormalProduct(value, x[j] ?? 0)) &&
+      row.filter((value, j) => value * (x[j] ?? 0) !== 0).length + (problem.c[at] ? 1 : 0) + normalCount <= SUMMED_LIMIT,
+  );
 
 interface HeldRow {
   row: readonly number[];
@@ -161,20 +224,9 @@ export function checkStationary(problem: QuadraticProgramSpec, x: readonly numbe
   const signed = problem.equalities.coefficients.flatMap((row) => [row, row.map((value) => -value)]);
   const normals = [...heldRows.map(({ row }) => [...row]), ...boxNormals, ...signed];
   const gradient = times(problem.q, x).map((value, at) => -(value + (problem.c[at] ?? 0)));
-  const fit =
-    normals.length === 0
-      ? { x: [] }
-      : boundedLeastSquares(
-          transposed(normals, n),
-          gradient,
-          normals.map(() => 0),
-          normals.map(() => Infinity),
-        );
-  const stationary = !isSpreadsheetErrorValue(fit) && isCombination(normals, fit.x, gradient, gradientTerms(problem, x));
-  const weights = isSpreadsheetErrorValue(fit) ? fit : fit.x;
   assert.ok(
-    stationary,
-    `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(normals)}, λ ${JSON.stringify(weights)}`,
+    isCertified(normals, gradient, gradientTerms(problem, x), isKeptGradient(problem, x, normals.length)),
+    `${label} KKT at x ${JSON.stringify(x)}: ${JSON.stringify(gradient)} vs normals ${JSON.stringify(normals)}, fitted λ ${JSON.stringify(fitLambda(normals, gradient))}`,
   );
 }
 

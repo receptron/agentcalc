@@ -1,0 +1,484 @@
+{
+  "cases": [
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 54.42425929675111,
+      "expected": 5e-324,
+      "exact": true
+    },
+    {
+      "kind": "studentized",
+      "k": 2,
+      "df": 2,
+      "x": 4.5e161,
+      "expected": 5e-324,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.97554129799939,
+      "expected": 1.013956e-318,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.86886975822903,
+      "expected": 1.8026064e-317,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.836850840555734,
+      "expected": 4.271575e-317,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.98693471200977,
+      "expected": 7.45377e-319,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.756635601192905,
+      "expected": 3.7007882e-316,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.92032668560316,
+      "expected": 4.50073e-318,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 54.3968689966973,
+      "expected": 1e-323,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.88475127082411,
+      "expected": 1.174822e-317,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 54.42014624300676,
+      "expected": 5e-324,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 54.31373028130453,
+      "expected": 1.1e-322,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 54.09516963634102,
+      "expected": 3.994e-320,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.13413650692393,
+      "expected": 6.27726036904878e-309,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.79881194228794,
+      "expected": 1.1896853e-316,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.70984435987127,
+      "expected": 1.30206678e-315,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.20065604697385,
+      "expected": 1.069668615423073e-309,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.226409793026676,
+      "expected": 5.3882830628964e-310,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.681292707263374,
+      "expected": 2.803959253e-315,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 54.14097232584149,
+      "expected": 1.1556e-320,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.74184807014732,
+      "expected": 5.5081557e-316,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.96569742846308,
+      "expected": 1.322713e-318,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.14492667448875,
+      "expected": 4.711652267293854e-309,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 54.40718658533083,
+      "expected": 1e-323,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.94516943056021,
+      "expected": 2.302193e-318,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.51686577948676,
+      "expected": 2.30594756187e-313,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 2,
+      "df": null,
+      "x": 53.63558026972156,
+      "expected": 9.566927855e-315,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.735541416659906,
+      "expected": 1.957816667e-315,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.45592762406748,
+      "expected": 3.533672817264e-312,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 54.16989505813712,
+      "expected": 1.583e-320,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.34768788836551,
+      "expected": 6.371758774917e-311,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.24529002432262,
+      "expected": 9.776019020927e-310,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 54.444812103227186,
+      "expected": 1e-323,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 54.040556256246155,
+      "expected": 5.2498e-319,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 54.00126205241345,
+      "expected": 1.518447e-318,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.97305530660625,
+      "expected": 3.2531e-318,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.759668996556975,
+      "expected": 1.023247917e-315,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 54.150623735130814,
+      "expected": 2.669e-320,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.611032859558826,
+      "expected": 5.5453133093e-314,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.29193575581097,
+      "expected": 2.81984297623467e-310,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.2286573998914,
+      "expected": 1.52256214378406e-309,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.34080364645027,
+      "expected": 7.6570114153646e-311,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 54.19708534709463,
+      "expected": 7.574e-321,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.48025976715361,
+      "expected": 1.84298528007e-312,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.44057457209416,
+      "expected": 5.327710129653e-312,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.67146860770533,
+      "expected": 1.0951632706e-314,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.575349761058206,
+      "expected": 1.4437133093e-313,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 54.105203608598416,
+      "expected": 9.132e-320,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.44076523049518,
+      "expected": 5.30061847762e-312,
+      "exact": false
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 54.16940199440505,
+      "expected": 1.6047e-320,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 53.73899058017985,
+      "expected": 1.78441655e-315,
+      "exact": true
+    },
+    {
+      "kind": "range",
+      "k": 3,
+      "df": null,
+      "x": 54.13875119636955,
+      "expected": 3.6813e-320,
+      "exact": true
+    },
+    {
+      "kind": "studentized",
+      "k": 2,
+      "df": 2,
+      "x": 3.5829620626101116e157,
+      "expected": 7.7896076e-316,
+      "exact": false
+    },
+    {
+      "kind": "studentized",
+      "k": 2,
+      "df": 2,
+      "x": 3.0454743894684405e161,
+      "expected": 1e-323,
+      "exact": true
+    },
+    {
+      "kind": "studentized",
+      "k": 2,
+      "df": 3,
+      "x": 2.104726713632679e106,
+      "expected": 2.3653e-319,
+      "exact": true
+    },
+    {
+      "kind": "studentized",
+      "k": 2,
+      "df": 3,
+      "x": 6.873277368155063e103,
+      "expected": 6.79171003537e-312,
+      "exact": false
+    },
+    {
+      "kind": "studentized",
+      "k": 2,
+      "df": 5,
+      "x": 1.4018235763044715e64,
+      "expected": 3.5064e-320,
+      "exact": true
+    },
+    {
+      "kind": "studentized",
+      "k": 2,
+      "df": 5,
+      "x": 4.436763508372518e62,
+      "expected": 1.104008610234e-312,
+      "exact": false
+    },
+    {
+      "kind": "studentized",
+      "k": 2,
+      "df": 10,
+      "x": 3.3425832854900757e31,
+      "expected": 1.413442717151e-311,
+      "exact": false
+    },
+    {
+      "kind": "studentized",
+      "k": 2,
+      "df": 10,
+      "x": 6.798862694437626e31,
+      "expected": 1.1661055944e-314,
+      "exact": false
+    }
+  ]
+}

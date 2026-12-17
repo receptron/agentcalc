@@ -70,7 +70,7 @@ const trendHandler: FunctionHandler = (args, context) => {
   const newXArg = args[2]?.trim();
   const grid = newXArg && context.getRangeGrid ? gridArg(newXArg, context) : null;
   const isOneValue = newXArg !== undefined && newXArg !== "" && (grid === null || (grid.length === 1 && grid[0]?.length === 1));
-  return isOneValue ? trendAtOneX(args, context) : trendOverTable(args, context);
+  return isOneValue ? trendAtOneX(args, context) : trendOverTable(args, context, grid);
 };
 
 /** A covariance argument's values: a reference's or a table's cells, or the value written (`COVAR(1,2)` pairs 1 with 2). */
