@@ -211,10 +211,17 @@ export function coefficientsPerUnit(fit: ScaledFit): number[] {
   return [...effectsOf(fit), intercept, (phi[covariates.length + 1] ?? 0) + Math.log(time.spread)];
 }
 
-/** √(aᵀΣa). The intercept's weights are at most r/ε (a centre over a spread of the same column), so this does not
- *  overflow where the error does not. */
+/** √(aᵀΣa), as m·√(wᵀRw) with wⱼ = aⱼ·√Σⱼⱼ/m, m the largest |aⱼ|·√Σⱼⱼ and R the correlations: every term is at most 1,
+ *  so the variance cannot overflow where the error itself is a number. */
 function linearError(weights: readonly number[], covariance: Matrix): number {
-  return Math.sqrt(weights.reduce((sum, a, j) => sum + a * (covariance[j] ?? []).reduce((part, value, h) => part + value * (weights[h] ?? 0), 0), 0));
+  const errors = weights.map((_, j) => Math.sqrt(covariance[j]?.[j] ?? Number.NaN));
+  const spreads = weights.map((a, j) => Math.abs(a) * (errors[j] ?? Number.NaN));
+  const largest = spreads.reduce((most, spread) => (spread > most || Number.isNaN(spread) ? spread : most), 0);
+  if (largest === 0 || !Number.isFinite(largest)) return largest;
+  const scaled = weights.map((a, j) => (a * (errors[j] ?? 0)) / largest);
+  const correlation = (j: number, h: number): number =>
+    scaled[j] === 0 || scaled[h] === 0 ? 0 : (covariance[j]?.[h] ?? 0) / (errors[j] ?? 0) / (errors[h] ?? 0);
+  return largest * Math.sqrt(scaled.reduce((sum, w, j) => sum + w * scaled.reduce((part, v, h) => part + correlation(j, h) * v, 0), 0));
 }
 
 /** The standard errors per coefficientUnits, in coefficientsPerUnit's order. */

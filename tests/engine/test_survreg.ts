@@ -402,6 +402,13 @@ describe("the line taken out of the log times", () => {
     near(numberAt(table, 4, 1), -2.104851225246017, 1e-12, "log-likelihood");
   });
 
+  it("reports the intercept's error past where its variance overflows, with that covariate shifted by 10", () => {
+    const far = 4.47887728421816e-12;
+    const table = spilledBeside(`=SURVREG({0.5;2;${far};${far}}, {1;1;0;0}, {10;10;9;11}, "lognormal")`, ALONE);
+    near(numberAt(table, 2, 2), Math.hypot(0.49012907173427367, 10 * 2.6078691765085925e153), 1e-12, "intercept error");
+    near(numberAt(table, 2, 5), -NORMAL_975 * numberAt(table, 2, 2), 1e-12, "its lower bound");
+  });
+
   it("leaves the fit unchanged beside a censored subject far below and far out", () => {
     const events = spilledBeside(`=SURVREG({1;4;1.0001;4.0004}, {1;1;1;1}, {0;0;1;1}, "lognormal")`, ALONE);
     const beside = spilledBeside(`=SURVREG({1;4;1.0001;4.0004;1}, {1;1;1;1;0}, {0;0;1;1;1000000}, "lognormal")`, ALONE);
