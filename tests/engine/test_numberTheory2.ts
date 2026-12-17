@@ -89,7 +89,8 @@ it("finds the smallest roots and congruence solutions", () => {
     // Exponents 0 and 1 are answered before the baby-step table that limits large prime factors.
     ["DISCRETELOG(1,2,20000000687)", 0],
     ["DISCRETELOG(2,2,20000000687)", 1],
-    // 4 has prime order 9999999701 mod 19999999403, just under 100000²: the largest exponent needs every baby step.
+    // 4 has prime order 9999999701 mod 19999999403, just under 100000², so the table is the full limit wide, and the
+    // largest exponent is found on the last giant step.
     ["DISCRETELOG(4999999851,4,19999999403)", 9999999700],
     ['DISCRETELOG("36028797018963969",3,"72057594037927936")', 2 ** 53],
   ]);
@@ -197,7 +198,7 @@ it("answers element by element over arrays", () => {
     ["JACOBISYMBOL({1,2},3)", [1, -1]],
     ["DISCRETELOG({1,4},2,7)", [0, 2]],
     ["DIVISORSIGMA(12,{0,2})", [6, 210]],
-    ["DISCRETELOG(4,{2,3},{7,5})", [2, 2]],
+    ["DISCRETELOG(4,{2,3},{7,17})", [2, 12]],
     ["FIBONACCI({0,5})", [0, 5]],
     ["LUCAS({0,5})", [2, 11]],
     ["PARTITIONS({0,5})", [1, 7]],
