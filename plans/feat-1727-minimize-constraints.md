@@ -61,7 +61,10 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     contract round 4: the doubled μ let a full step through that scipy's search shrinks, and Kraft's |Δf| test then
     stopped short of the minimum; Kraft's eleventh trial now moves a point just outside a row onto it).
   - B is the BFGS approximation of the Lagrangian's Hessian, with Powell's damping so it stays positive definite,
-    updated on every accepted step. B is held as LDLᵀ factors and each update is applied to them as two rank-one
+    updated on every accepted step, with no floor on the update's curvature sᵀ(damped y): only an exact 0 resets B,
+    as in slsqp.c (decided on #1727 after round e19, option (F′): a floor skipped the update where y lay along an
+    equality's normal and stopped short of scipy's minimum; sᵀ(damped y) is still computed, not taken as 0.2·sᵀBs,
+    which would move the last bits of most updates). B is held as LDLᵀ factors and each update is applied to them as two rank-one
     terms by Fletcher and Powell's composite-t method (`ldl-factor-math.ts`, pure), as slsqp.c does, so B's entries
     are never formed (decided on #1727 after contract round 7: on a steep valley a dense B lost the shallow curvature
     across it to rounding, and the step overshot where scipy's did not). A subproblem that fails with the learned B (damping can leave a curvature QUADPROG
