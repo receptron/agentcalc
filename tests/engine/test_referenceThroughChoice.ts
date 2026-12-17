@@ -53,6 +53,11 @@ describe("readingThrough", () => {
           "IF(1/0,A5)": "#DIV/0!",
           "IF(TRUE,LET(x,1,))": { kind: "argument", text: "LET(x,1,)" },
           "LET(x,1,)": { kind: "argument", text: "" },
+          "LET(x,A5,x)": { kind: "argument", text: "A5", unreached: "LET(x,A5,x)" },
+          "LET(x,9,IF(TRUE,1+1))": { kind: "argument", text: "IF(TRUE,1+1)", unreached: "LET(x,9,IF(TRUE,1+1))" },
+          "LET(x,9,LET(x,{1,2},2))": { kind: "argument", text: "LET(x,{1,2},2)", unreached: "LET(x,9,LET(x,{1,2},2))" },
+          "LET(x,9,OFFSET(A1,-1,0))": { kind: "argument", text: "OFFSET(A1,-1,0)", unreached: "LET(x,9,OFFSET(A1,-1,0))" },
+          "IF(TRUE,LET(x,9,IF(TRUE,1+1)))": { kind: "argument", text: "LET(x,9,IF(TRUE,1+1))" },
         }) as const
       )[text] ?? null,
   };
@@ -69,6 +74,14 @@ describe("readingThrough", () => {
 
   it("calculates a choice reaching an argument written empty as the call that reached it", () => {
     assert.deepEqual(readingThrough("IF(TRUE,LET(x,1,))", steps), { kind: "operand", text: "LET(x,1,)" });
+  });
+
+  it("reads a LET's calculation only for a reference or error code it reaches, read again from the LET", () => {
+    assert.deepEqual(readingThrough("LET(x,A5,x)", steps), { kind: "reference", text: "A5", written: "LET(x,A5,x)" });
+    assert.deepEqual(readingThrough("LET(x,9,OFFSET(A1,-1,0))", steps), { kind: "reference", text: "#REF!", written: "LET(x,9,OFFSET(A1,-1,0))" });
+    assert.deepEqual(readingThrough("LET(x,9,IF(TRUE,1+1))", steps), { kind: "operand", text: "LET(x,9,IF(TRUE,1+1))" });
+    assert.deepEqual(readingThrough("LET(x,9,LET(x,{1,2},2))", steps), { kind: "operand", text: "LET(x,9,LET(x,{1,2},2))" });
+    assert.deepEqual(readingThrough("IF(TRUE,LET(x,9,IF(TRUE,1+1)))", steps), { kind: "operand", text: "LET(x,9,IF(TRUE,1+1))" });
   });
 
   it("reads nothing for an argument written empty", () => {

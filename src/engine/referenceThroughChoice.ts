@@ -45,8 +45,13 @@ export function readingThrough(arg: string, steps: ReadingSteps): ArgumentReadin
   if (chosen.kind === "value") return chosen;
   // A choice reaching an argument written empty (a LET answering nothing) is calculated as the choice itself.
   const further = readingThrough(chosen.text, steps) ?? { kind: "operand", text: written };
-  return further.kind === "operand" && chosen.unreached !== undefined ? { kind: "operand", text: chosen.unreached } : further;
+  return chosen.unreached === undefined ? further : throughLet(further, chosen.unreached);
 }
+
+/** A reading made through a LET's calculation with its names written in: a reference or error code it reached, read
+ *  again from the LET itself; anything else is the LET, calculated as written. */
+const throughLet = (reading: ArgumentReading, letText: string): ArgumentReading =>
+  reading.kind === "reference" ? { ...reading, written: letText } : { kind: "operand", text: letText };
 
 /** The reference, union or error code `arg` names, or null when it names none. */
 export function referenceThrough(arg: string, steps: ReferenceSteps): string | null {

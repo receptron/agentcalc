@@ -193,8 +193,9 @@ describe("an error code written as the argument", () => {
   });
 });
 
-// A LET is inlined only to find a reference; reaching none, it is calculated as the LET it is, by LET's own rules.
-describe("a LET reaching no reference is calculated as written", () => {
+// A LET is inlined only to find a reference: one it reaches, or an error code, is read again from the LET; anything else
+// is the LET calculated as written, by LET's own binding rules.
+describe("a LET's calculation is read through only for a reference it reaches", () => {
   const column = [[1], [2], [3], [4]];
   [
     ["LET(x,,IF(ISBLANK(x),1,2))", 4, "#N/A"],
@@ -205,6 +206,12 @@ describe("a LET reaching no reference is calculated as written", () => {
     ['LET(x,"S",SUM(1,x))', 4, "#N/A"],
     ["LET(x,IF(TRUE,LAMBDA(y,y+1),LAMBDA(y,y)),1+x)", "#CALC!", "#CALC!"],
     ["IF(TRUE,LET(x,A3,x))", 2, 1],
+    ['LET(x,"1",IFERROR(SUM(1,x),2))', 4, "#N/A"],
+    ['LET(x,"S",IFNA(SUM(x),2))', "#NUM!", "#N/A"],
+    ['IF(TRUE,LET(x,"S",IFNA(SUM(x),2)))', "#NUM!", "#N/A"],
+    ['LET(x,"S",OFFSET(A1,SUM(x),0))', 4, "#VALUE!"],
+    ['LET(x,"S",INDEX(A1:A4,1+SUM(x)))', 4, "#VALUE!"],
+    ["LET(x,1,OFFSET(A1,x,0))", 3, 1],
   ].forEach(([k, aggregated, sheet]) => {
     it(`AGGREGATE(14,4,A1:A4,${String(k)}) is ${JSON.stringify(aggregated)} and SHEET of it ${JSON.stringify(sheet)}`, () => {
       assert.deepEqual(valueBelow(column, `=AGGREGATE(14,4,A1:A4,${String(k)})`), aggregated);

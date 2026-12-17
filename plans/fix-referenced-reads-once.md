@@ -47,9 +47,10 @@ in two places) is not changed here.
 - Old against new over generated arguments (choices, LETs, IFERROR / IFNA, IFS, SWITCH, INDEX, OFFSET, INDIRECT,
   XLOOKUP, values, errors, arrays, unknown sheets) through every caller, several seeds: answers differ only where the
   old code calculated the whole call and that evaluation disagreed with the argument the call chooses; each changed
-  answer is the one the chosen argument gives. A LET is inlined only to find a reference: reaching none, it is
-  calculated as the LET it is, by LET's own binding rules (an omitted binding, bound text, a union), which tests pin
-  through AGGREGATE and SHEET at main's answers. AGGREGATE's functions 1 to 13 with a value, an error, a table, a blank
+  answer in those generated cases is the one the chosen argument gives, apart from a sheet name that does not exist.
+  A LET is inlined only to find a reference: a reference or error code it reaches is read again from the LET, and
+  anything else is the LET calculated as written, by LET's own binding rules (an omitted binding, bound text, a union, a
+  value a choice inside it answers), which tests pin through AGGREGATE and SHEET at main's answers. AGGREGATE's functions 1 to 13 with a value, an error, a table, a blank
   padding or a one-cell table as the fourth argument (`1/0`, `NA()`, `SUM(A1:A2)`, `IF(TRUE,2,3)`,
   `IF(TRUE,{1,2},{3,4})`, `EXPAND(A1,3,1,)`, `IF(TRUE,{"x"},0)`) answer as on main, which the same tests pin.
 - `tests/engine/test_referencedReadOnce.ts`: draw counts through a stub context for ISREF, SHEET, SHEETS, FORMULATEXT,
