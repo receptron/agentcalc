@@ -120,12 +120,15 @@ function argumentCount(tokens: readonly FormulaToken[], at: number, close: numbe
 }
 
 /** Whether a call operand is read where it is written: one call from READ_AS_REFERENCE and nothing else, its arguments holding no call
- *  (a blank cell a nested OFFSET or INDIRECT reaches is read as a value beside `:`), its argument list ending it. */
+ *  (a blank cell a nested OFFSET or INDIRECT reaches is read as a value beside `:`) and no bracket (a union such as
+ *  INDEX's `(A6,Sheet2!A1)` is checked across its areas' sheets only when calculated), its argument list ending it. */
 function isPlainCall(tokens: readonly FormulaToken[], operand: RangeOperand): boolean {
   const at = calledAt(tokens, operand);
   const takes = at === -1 ? undefined : READ_AS_REFERENCE.get(tokens[at]?.text.toUpperCase() ?? "");
   if (takes === undefined || callCount(tokens, operand) !== 1 || !spansOperand(tokens, at, operand)) return false;
-  return takes(argumentCount(tokens, at, argumentsClose(tokens, at))) && !isOther(tokenAfter(tokens, operand.last), "(");
+  const close = argumentsClose(tokens, at);
+  const bracketed = tokens.slice(at + 1, close).filter((token) => isOther(token, "(")).length > 1;
+  return !bracketed && takes(argumentCount(tokens, at, close)) && !isOther(tokenAfter(tokens, operand.last), "(");
 }
 
 /** Whether an operand is one the chain reads where it is written: one cell (in brackets or not, on a named sheet or not)

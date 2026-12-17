@@ -241,6 +241,18 @@ describe("a chain the relaxation does not reach", () => {
     assert.equal(twoSheetAnswer('=SUM(IF(TRUE,INDIRECT ("A11"),Sheet2!A1):(B2))'), "#VALUE!");
   });
 
+  it("keeps the permitted chain in a formula that binds names, as on main", () => {
+    ["=LET(x,1,ROWS((A2):CHOOSE(1,A6,Sheet2!A1)))", "=LAMBDA(x,ROWS((A2):CHOOSE(1,A6,Sheet2!A1)))(1)"].forEach((formula) =>
+      assert.equal(twoSheetAnswer(formula), 1, formula),
+    );
+  });
+
+  it("keeps a chain whose call holds a bracket, such as INDEX over a union of areas on two sheets, as on main", () => {
+    ["=SUM((B2):INDEX((A6,Sheet2!A1),1,1,1))", "=SUM(INDEX((A6,Sheet2!A1),1,1,1):(B2))", "=SUM((B2):INDEX((A6,Sheet2!A1),1,1))"].forEach((formula) =>
+      assert.equal(twoSheetAnswer(formula), "#VALUE!", formula),
+    );
+  });
+
   // Only a two-operand chain standing alone as a whole argument is read as written: the rule names what is permitted
   // and keeps main's reading for everything else, safe chains included, rather than listing what may sit beside one.
   it("keeps a chain beside an intersection, grouped or not, as on main", () => {

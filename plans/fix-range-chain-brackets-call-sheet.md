@@ -16,7 +16,8 @@ its sheet, and the evaluator read the bracketed chain wrongly.
   brackets just after a closing bracket in a chain outside the permitted shape (`LAMBDA(x,1/0)(A1):B2`).
 - A sheet named among a call's arguments is ignored in one shape only, stated as what is permitted after three review
   rounds of excluding unsafe forms one at a time: a chain of exactly two plain operands (single cells, in brackets or not, or
-  one call of CHOOSE, IF, IFS, SWITCH, INDEX, OFFSET or INDIRECT holding no other call, written with an argument count
+  one call of CHOOSE, IF, IFS, SWITCH, INDEX, OFFSET or INDIRECT holding no other call and no bracket (INDEX over a union such as `(A6,Sheet2!A1)` checks its areas' sheets only when
+  calculated), written with an argument count
   it takes, whose argument list ends it and is the whole operand, neither just after a closing bracket), one of them a
   call naming a sheet, standing as a whole argument of ROWS, COLUMNS, AREAS, SUM, COUNT, COUNTA, AVERAGE, MIN or MAX
   or as the whole formula, with no space in it, in a formula that calls no LET or LAMBDA. A choosing call or a catcher
@@ -63,6 +64,8 @@ written in on its own sheet when the call is replaced (`joinedOnSheets`), with o
 - chains outside the permitted shape (after a sheet mark, a spaced call, a group, a third operand, an intersection)
   keep main's rewrite and answer.
 
-Old against new over generated chains that also hold sheet-qualified references, values, errors and invocations: where
-the rewrite differs from main's, every calculated answer in those cases equals main's. The permitted shape's corrected
+Old against new over generated chains that also hold sheet-qualified references, values, errors and invocations, by a
+throwaway differential against main: where the rewrite differs from main's, every calculated answer in those cases
+equals main's. The checked-in generated property compares the reading with the formula written without the brackets,
+not with main. The permitted shape's corrected
 answers are the issue's formula and the tests above.
