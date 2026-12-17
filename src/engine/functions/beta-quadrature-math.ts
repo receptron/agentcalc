@@ -82,14 +82,17 @@ function logitDensity(point: UnitPoint, { alpha, beta }: BetaShape, normaliser: 
   return Math.exp(alpha * point.logX + beta * point.logComplement - normaliser);
 }
 
-/** Breaks over t: the interior breaks' logits, and doubling steps from A's centre out to each tail's bound; none when a
- *  tail's bound is past the largest double (a shape too small for its tail to be integrated). */
-function logitBreaks(a: BetaShape, interior: readonly number[]): number[] {
+/** Breaks at a shape's logit spreads about its centre, which its x breaks lose once they round to 1. */
+const aroundLogit = (shape: BetaShape): number[] => SPREADS.map((k) => logitCentreOf(shape) + k * logitSpreadOf(shape));
+
+/** Breaks over t: the interior breaks' logits, each of `placedShapes` at its logit spreads, and doubling steps from
+ *  A's centre out to each tail's bound; none when a tail's bound is past the largest double (a shape too small for
+ *  its tail to be integrated). */
+function logitBreaks(a: BetaShape, interior: readonly number[], placedShapes: readonly BetaShape[]): number[] {
   const centre = logitCentreOf(a);
   const [low, high] = [centre - TAIL_E_FOLDS / Math.min(a.alpha, 1), centre + TAIL_E_FOLDS / Math.min(a.beta, 1)];
   if (!Number.isFinite(low) || !Number.isFinite(high)) return [];
-  // Breaks at the logit's own spread, which the x breaks lose once they round to 1.
-  const around = SPREADS.map((k) => centre + k * logitSpreadOf(a));
+  const around = placedShapes.flatMap(aroundLogit);
   const steps = (end: number): number[] =>
     Array.from({ length: Math.ceil(Math.log2(Math.abs(end - centre))) + 1 }, (_, k) => centre + Math.sign(end - centre) * 2 ** k);
   const inside = [...interior.map((x) => Math.log(x / (1 - x))), ...around, ...steps(low), ...steps(high)].filter((t) => t > low && t < high);
@@ -105,7 +108,7 @@ const logitSpreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt(1 / alph
  *  ε·max(|t|, 1). */
 const placedSpacings = (shape: BetaShape): number => logitSpreadOf(shape) / (Number.EPSILON * Math.max(Math.abs(logitCentreOf(shape)), 1));
 
-/** ∫ A's density · g(point) over (0, 1); NaN where A or B is too narrow to be placed (`PLACED_SPACINGS`). */
+/** ∫ A's density · g(point) over (0, 1); over t, NaN where A or B is too narrow to be placed (`PLACED_SPACINGS`). */
 export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
   const interior = interiorBreaks(a, b, scale);
   if (Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE && spreadOf(a) >= RESOLVED_SPACINGS * meanOf(a) * Number.EPSILON) {
@@ -118,7 +121,8 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
     const density = logitDensity(point, a, normaliser);
     return density === 0 ? 0 : density * g(point);
   };
-  const breaks = logitBreaks(a, interior);
+  // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks stand.
+  const breaks = logitBreaks(a, interior, scale === 1 ? [a, b] : [a]);
   const placed = placedSpacings(a) >= PLACED_SPACINGS && placedSpacings(b) >= PLACED_SPACINGS;
   return breaks.length === 0 || !placed ? Number.NaN : integrate(integrand, breaks, RELATIVE_TOLERANCE);
 }

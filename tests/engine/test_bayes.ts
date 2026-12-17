@@ -160,6 +160,8 @@ describe("BAYES.ABTEST with counts on each side of 2^53", () => {
 // Beta(α, 3) arms with α past 2^53: α(1 − X) tends to Gamma(3), so P(B > A) = I_{r/(1+r)}(3, 3) with r = α_B / α_A (mpmath).
 const BETA_THREE_ARMS_REFERENCE = 0.7901234567901234;
 const NEAR_2_53 = 9007199254740990;
+// E[B^a] for A ~ Beta(a, 1) and B ~ Beta(b, f) at the doubles of the arms below, from mpmath's log-gamma.
+const NARROW_B_REFERENCE = 0.3671821351372371;
 // Where a posterior's spread spans few doubles' spacings, a double places x only to a fraction of it, which bounds the
 // agreement; the counts past 2^53 here are such posteriors, and so is a large count below it.
 const NARROW_AGREEMENT = 1e-6;
@@ -197,6 +199,16 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
     ["2.7E15,3E15,2.7E15,3E15", "1E17,2E17,1E17,2E17", "1E30,1E30,1E30,1E30,1,1E6", "1E30,1E30,1E30,1E30,1,1E8"].forEach((arms) => {
       const [found] = answers(`=BAYES.ABTEST(${arms})`);
       assert.ok(close(found, 0.5, NARROW_AGREEMENT), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("places a narrow B's transition over A's logit, either way round", () => {
+    [
+      ["149533581377536,149533581377536,1E26,1E26+67E10", NARROW_B_REFERENCE],
+      ["1E26,1E26+67E10,149533581377536,149533581377536", 1 - NARROW_B_REFERENCE],
+    ].forEach(([arms, expected]) => {
+      const [found] = answers(`=BAYES.ABTEST(${String(arms)})`);
+      assert.ok(close(found, Number(expected), NARROW_AGREEMENT), `${String(arms)}: ${String(found)}`);
     });
   });
 
