@@ -92,6 +92,10 @@ describe("the plain recurrence answers until a step's weights lose their precisi
     // A step that cancels is no reason to leave the plain route: these are main's answers, bit for bit.
     assert.equal(powerSeries([1, 3.4, 5.7280956000000005], 0.005)?.[2], -0.00011502199999999588);
     assert.equal(powerSeries([1, 1.5516025371560476, 1.9273347475755516], 0.0001839667864698764)?.[2], 0.00013315901934267665);
+    // A weight lost at order 9 (exponent 2 + 2^-51, only j = 3 there) leaves order 8, judged kept, as main answers it.
+    const nearTwo = powerSeries([1, 0, 0, 1, 3.09, 0, 0, 0, -4.75, 0], 2 + 2 ** -51);
+    assert.equal(nearTwo?.[8], 0.04810000000000336);
+    assert.equal(nearTwo?.[9], 1.4802973661668763e-16); // exact fractions; main 1.9737298215558357e-16
     const late = Array.from({ length: 51 }, (_, k) => (k === 0 || k === 25 ? 1 : k === 50 ? 0.35 : 0));
     assert.equal(powerSeries(late, 0.3)?.[50], 0);
   });
@@ -108,6 +112,12 @@ describe("the plain recurrence answers until a step's weights lose their precisi
     assert.deepEqual(nearLargest?.slice(1, 3), [9.328694412048352e-130, 1.2615097105194898e-82]);
     const overflowing = [6.574364900588989e305, 5.992916643619536e-107, -2.0269804000854493e-170, -2.361191391944885e156, 1.2659386396408081e306];
     assert.equal(powerSeries(overflowing, 2 / 3)?.[1], 4.594755182135657e-209);
+    // A step judged after the overflow would answer the plain recurrence's NaN at orders 1 to 3; these are main's.
+    const pastLoss = [
+      9.991564750671387e306, 5.770556449890136e274, 1.4349780082702637e307, 5.659777641296386e27, -2.625744819641113e121, -2.1699326038360596e61,
+      -2.65010404586792e271,
+    ];
+    assert.deepEqual(powerSeries(pastLoss, 1 / 3)?.slice(1, 4), [4.146427736865944e69, 1.0311020552268836e102, -3.970037235582248e69]);
   });
 
   it(`matches the closed form of (A + B·x)^r (TAYLOR_TINY_SEED=${SEED})`, () => {

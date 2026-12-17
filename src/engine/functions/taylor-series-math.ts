@@ -87,19 +87,25 @@ interface Weight {
  *  rounded below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes
  *  (r + 1 keeps none of a tiny r's digits), the scaled route answers where it can vouch for every coefficient, and the
  *  plain recurrence's answer stands where it cannot. After a weight that moved a step, the scaled route takes every
- *  step, so no coefficient carries the plain weights' error into it. */
+ *  step, so no coefficient carries the plain weights' error into it, and answers from that step's order on. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
   const plain = plainPower(a, r, p0);
   if (plain.precise) return plain.series;
-  return scaledPower(a, r, p0, plain.weightsHeld) ?? plain.series;
+  const scaled = scaledPower(a, r, p0, plain.firstLostWeight === -1);
+  return scaled === null ? plain.series : keptPrefix(plain.series, scaled, plain.firstLostWeight);
 }
+
+/** The scaled answers from the first order whose weights lost their precision, and the plain ones, each judged kept,
+ *  before it: the scaled route recomputes those only to carry its own error into the later steps. */
+const keptPrefix = (plain: Series, scaled: Series, firstLostWeight: number): Series =>
+  firstLostWeight === -1 ? scaled : [...plain.slice(0, firstLostWeight), ...scaled.slice(firstLostWeight)];
 
 /** The plain recurrence; whether every step of it stayed in range, no product in it lost bits below the normal numbers
  *  and its weights held; and whether its weights held. A quotient by k·a_0 that loses bits does not by itself send the
  *  series to the scaled route; once a product does, the scaled route checks every quotient too. */
-function plainPower(a: Series, r: number, p0: number): { series: Series; precise: boolean; weightsHeld: boolean } {
+function plainPower(a: Series, r: number, p0: number): { series: Series; precise: boolean; firstLostWeight: number } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const keeps = (k: number): boolean => {
@@ -109,8 +115,8 @@ function plainPower(a: Series, r: number, p0: number): { series: Series; precise
   const firstLoss = orders.findIndex((k) => !keeps(k));
   // Steps from the first that loses precision another way are scaled anyway, and their sums may not be numbers.
   const judged = firstLoss === -1 ? orders : orders.slice(0, firstLoss);
-  const weightsHeld = judged.every((k) => weightsKeepPrecision(a, steps, k, r));
-  return { series: steps, precise: firstLoss === -1 && weightsHeld, weightsHeld };
+  const firstLostWeight = judged.find((k) => !weightsKeepPrecision(a, steps, k, r)) ?? -1;
+  return { series: steps, precise: firstLoss === -1 && firstLostWeight === -1, firstLostWeight };
 }
 
 /** Whether a product of the plain step for p_k, w·a_j or (w·a_j)·p_{k−j}, landed below the normal numbers and lost
@@ -183,8 +189,8 @@ const stepWeights = (a: Series, p: readonly number[], k: number, r: number): Ste
     .filter((j) => at(a, j) !== 0 && at(p, k - j) !== 0)
     .map((j) => ({ j, term: Math.abs(at(a, j) * at(p, k - j)), weight: Math.abs(shiftedWeight(r, j, k)), distance: roundingDistance(r, j, k) }));
 
-/** The comparison in doubles, with every term brought by one power of two to the largest's binade (both sides scale
- *  alike), or null where a term or a product in it is not normal or a distance is unknown. */
+/** The comparison in doubles, every term shifted by the one power of two that brings the largest to 1 (both sides
+ *  scale alike), or null where a term or a product in it is not normal or a distance is unknown. */
 function plainComparison(weights: readonly StepWeight[]): boolean | null {
   if (!weights.every(({ term }) => isNormal(term))) return null;
   const shift = -Math.floor(Math.log2(weights.reduce((largest, { term }) => Math.max(largest, term), 0)));
@@ -210,11 +216,12 @@ function scaledComparison(a: Series, p: readonly number[], k: number, r: number,
 /** Whether the plain step for p_k's weights, each off r·j + (j − k), stay within the limit of the step's own size, the
  *  sum of its terms' sizes Σ |w_j·a_j·p_{k−j}|: the plain step's rounding is in proportion to that size, so a weight
  *  that moves the step by less loses nothing the plain answer kept. One off by more has lost the digits of r it carries
- *  (r + 1 keeps none of a tiny r's). Worked in doubles where no product leaves the normal numbers, else in scaled
- *  arithmetic; either is a comparison to within a few roundings, which the limit's size makes immaterial. */
+ *  (r + 1 keeps none of a tiny r's). A step whose every weight is within the limit of its own size passes at once, as
+ *  the sum then is; the rest are worked in doubles where no product leaves the normal numbers, else in scaled
+ *  arithmetic, each a comparison to within a few roundings, which the limit's size makes immaterial. */
 function weightsKeepPrecision(a: Series, p: readonly number[], k: number, r: number): boolean {
   const weights = stepWeights(a, p, k, r);
-  if (weights.every(({ distance }) => distance === 0)) return true;
+  if (weights.every(({ weight, distance }) => distance !== null && distance <= SCALED_ERROR_LIMIT * weight)) return true;
   return plainComparison(weights) ?? scaledComparison(a, p, k, r, weights);
 }
 

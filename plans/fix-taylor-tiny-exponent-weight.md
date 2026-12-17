@@ -15,7 +15,9 @@ is when it answers. Like a product that loses bits below the normal numbers, a s
 to that size, so a weight off by less loses nothing the plain answer kept; one off by more has lost the digits of r it
 carries. The series then takes the scaled route, which forms each weight from `r·j` and `j − k` with one rounding
 (`powerWeight`), takes every step from the first (no plain coefficient carries the plain weights' error into a scaled
-one), and answers where it can vouch for every coefficient; where it cannot, main's plain answer stands.
+one), and answers where it can vouch for every coefficient; where it cannot, main's plain answer stands. It answers from
+the order of the first step whose weights lost their precision; the orders before it, each judged kept, keep their plain
+answers (`keptPrefix`).
 
 The scale is the terms' sizes, not the step's sum: a sum that cancels is main's to answer, and no reason to leave the
 plain route. So an ordinary exponent, whose weights round at the level of the step's own rounding, answers as on main.
@@ -69,8 +71,9 @@ meet (`(1 + x + 0.501·x²)^1E-17`, eleven 1s to the power 1E-17). That all-or-n
 - Each part of the gate is break-checked: without it, with the scaled route keeping plain steps after it, with every
   step judged, and with the double or the scaled comparison accepting every step, the new test goes red. Settling in
   doubles first and skipping exact weights are speed only: without either the suite stays green.
-- Time: a step's comparison costs a few doubles per term, its terms brought to one binade first so that small
-  coefficients settle there too; ordinary exponents stay within a few times main's. A tiny exponent takes the scaled
+- Time: a step whose every weight is within the limit of its own size passes at once; the rest cost a few doubles per
+  term, the largest term normalized and every term shifted by the same power of two, so that small coefficients settle
+  there too; ordinary exponents stay within a few times main's. A tiny exponent takes the scaled
   route, which costs what it costs on main wherever main takes it, and answers where main answered 0. Where an ordinary
   exponent's weight is lost (a sparse series whose weight r·j + (j − k) is near 0, such as `(1 + x^12)^3` to the 1/3) the
   scaled route is tried, and where it cannot vouch main's answer stands, at the cost of the attempt.
