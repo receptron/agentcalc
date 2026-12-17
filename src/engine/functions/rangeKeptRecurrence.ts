@@ -27,6 +27,10 @@ export type ScaledTerms = (coefficient: (j: number) => Bounded, k: number) => Sc
 // A coefficient is taken from the scaled route only where its error bound is below this fraction of itself.
 const SCALED_ERROR_LIMIT = 2 ** -40;
 const ROUNDING = Number.EPSILON;
+// The bound is itself worked in rounded arithmetic; this margin keeps it above what it bounds.
+const BOUND_MARGIN = 1 + 2 ** -30;
+// Below this an answer is subnormal and holds fewer digits than the limit vouches for.
+const SMALLEST_NORMAL = 2 ** -1022;
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
 const ONE: Piece = [1, 0];
 
@@ -66,14 +70,14 @@ function dividedBy(numerator: Bounded, divisor: number): Bounded {
   const by = scaledOf(divisor);
   const { value, uncertainty } = numerator;
   const quotient = value.mantissa === 0 ? ZERO : scaledOf(value.mantissa / by.mantissa, value.exponent - by.exponent);
-  const spread = scaledOf(Math.abs(uncertainty.mantissa / by.mantissa), uncertainty.exponent - by.exponent);
+  const spread = scaledOf((BOUND_MARGIN * Math.abs(uncertainty.mantissa)) / Math.abs(by.mantissa), uncertainty.exponent - by.exponent);
   return { value: quotient, uncertainty: scaledSum([piece(spread), [ROUNDING * Math.abs(quotient.mantissa), quotient.exponent]]) };
 }
 
 /** The step's sum, every product exact and the sum rounded once, then divided by each divisor in turn. */
 export function boundedStep({ products, divisors }: ScaledStep): Bounded {
   const sum = scaledSum(products.flatMap((factors) => productOf(factors.map((factor) => factor.value))));
-  const spread = scaledSum(products.flatMap(productSpread));
+  const spread = scaledSum(products.flatMap(productSpread).map(([value, power]): Piece => [BOUND_MARGIN * value, power]));
   const numerator = { value: sum, uncertainty: scaledSum([piece(spread), [ROUNDING * Math.abs(sum.mantissa), sum.exponent]]) };
   return divisors.reduce(dividedBy, numerator);
 }
@@ -94,13 +98,18 @@ function boundedRecurrence(length: number, terms: ScaledTerms): Bounded[] {
   }, []);
 }
 
+/** The scaled coefficient as a double where its bound is within the limit and it is 0 or a normal number, which keeps
+ *  every digit the bound vouches for; else null. */
+function vouchedAnswer(vouched: Bounded | undefined): number | null {
+  if (vouched === undefined || !withinLimit(vouched)) return null;
+  const answer = plainValue(vouched.value);
+  return vouched.value.mantissa === 0 || (Number.isFinite(answer) && Math.abs(answer) >= SMALLEST_NORMAL) ? answer : null;
+}
+
 /** The plain coefficients, with each one that is not finite taken from the scaled route where that route vouches for
  *  it, and left as it is where it does not. */
 export function rangeKeptRecurrence(plain: readonly number[], terms: ScaledTerms): number[] {
   if (plain.every(Number.isFinite)) return [...plain];
   const scaled = boundedRecurrence(plain.length, terms);
-  return plain.map((value, k) => {
-    const vouched = scaled[k];
-    return Number.isFinite(value) || vouched === undefined || !withinLimit(vouched) ? value : plainValue(vouched.value);
-  });
+  return plain.map((value, k) => (Number.isFinite(value) ? value : (vouchedAnswer(scaled[k]) ?? value)));
 }

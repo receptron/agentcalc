@@ -9,6 +9,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { divideSeries, expSeries, lnSeries, multiplySeries, type Series } from "../../src/engine/functions/taylor-series-math.ts";
+import { boundedStep, exact } from "../../src/engine/functions/rangeKeptRecurrence.ts";
+import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
@@ -159,7 +161,7 @@ describe("a series operation whose plain steps leave the number range", () => {
 const CANCELLING_DIVISOR = [3, 12, 36];
 
 describe("a coefficient the scaled route cannot vouch for", () => {
-  [1e290, 1e300].forEach((last) => {
+  [1e290, 1e300, 1e306].forEach((last) => {
     it(`stays as the plain recurrence left it where cancellation can have taken its digits (a₂ = ${last})`, () => {
       const answer = divideSeries([1e308, 1e308, last], CANCELLING_DIVISOR);
       assert.deepEqual(answer, [3.333333333333333e307, -1e308, Number.NaN]);
@@ -167,14 +169,43 @@ describe("a coefficient the scaled route cannot vouch for", () => {
   });
 
   it("is answered where the same error is small beside it", () => {
-    const answer = divideSeries([1e308, 1e308, 1.5e308], CANCELLING_DIVISOR);
-    const third = at(answer ?? [], 2);
-    assert.ok(Math.abs(third - 5e307) <= RELATIVE_TOLERANCE * 5e307, `q₂ = ${third}`);
+    [1.5e308, 2e306].forEach((last) => {
+      const third = at(divideSeries([1e308, 1e308, last], CANCELLING_DIVISOR) ?? [], 2);
+      assert.ok(Math.abs(third - last / 3) <= RELATIVE_TOLERANCE * (last / 3), `a₂ = ${last}: q₂ = ${third}`);
+    });
+  });
+
+  // Each is vouched for in scaled form but rounds to a subnormal or to 0 as a double, keeping fewer digits than that.
+  const belowNormal: [string, () => Series | null][] = [
+    ["a product that cancels to 2^-1075", () => multiplySeries([1e308, 1e308, Number.MIN_VALUE], [0.5, -2, 2])],
+    ["a quotient ending at 1e-16/1e308", () => divideSeries([1e308, 0, -1e308, 1e-16], [1e308, 0, 1e308, 0])],
+    ["LN ending at 1e-16/1e308", () => lnSeries([1e308, 0, 1.5e308, 0, 0, 1e-16])],
+  ];
+  belowNormal.forEach(([label, answer]) => {
+    it(`leaves ${label} as the plain recurrence did`, () => {
+      const last = (answer() ?? []).at(-1);
+      assert.ok(last !== undefined && Number.isNaN(last), `${label}: ${last}`);
+    });
+  });
+
+  it("leaves EXP's coefficient that is subnormal as a double as the plain recurrence did", () => {
+    const answer = spilledColumnBeside("=TAYLOR(LAMBDA(x,EXP(-1454+1E308*x^2)),0,4)", [[0]]);
+    assert.ok(!answer.includes(Number.MIN_VALUE), JSON.stringify(answer));
+  });
+});
+
+describe("the error bound of one step", () => {
+  it("is no smaller than the error it bounds after its own rounding", () => {
+    const step = boundedStep({ products: [[{ value: { mantissa: 0, exponent: 0 }, uncertainty: { mantissa: 1, exponent: 0 } }]], divisors: [3] });
+    assert.ok(plainValue(step.uncertainty) >= 1 / 3, `${plainValue(step.uncertainty)}`);
+    const almostOne = 1 + Number.EPSILON;
+    const product = boundedStep({ products: [[{ value: { mantissa: 0, exponent: 0 }, uncertainty: exact(almostOne).value }, exact(almostOne)]], divisors: [] });
+    assert.ok(plainValue(product.uncertainty) > 1 + 2 * Number.EPSILON, `${plainValue(product.uncertainty)}`);
   });
 });
 
 describe("EXP of a start whose power of two the reduction cannot hold exactly", () => {
-  [1e7, 1e300, -1e7, -1e300].forEach((start) => {
+  [1e4, 1e6, 1e7, 1e300, -1e4, -1e7, -1e300].forEach((start) => {
     it(`keeps the plain recurrence's answer at a₀ = ${start}`, () => {
       const series = [start, 1e200, 1];
       assert.deepEqual(expSeries(series), plain.exp(series));

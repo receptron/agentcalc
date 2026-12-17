@@ -42,7 +42,7 @@ function recurrence(length: number, next: (built: number[], k: number) => number
 }
 
 const exactAt = (series: Series, k: number): Bounded => exact(at(series, k));
-// Math.exp(−r) is within an ulp, and the reduction by q·ln 2 adds less than another.
+// Math.exp(−r) is within an ulp, and the reduction, whose q·LN2_LOW part rounds, adds less than another.
 const EXP_ROUNDING = 4 * Number.EPSILON;
 
 /** The plain recurrence, with each coefficient past the number range taken from the scaled route of `terms` where
@@ -73,9 +73,9 @@ export function divideSeries(a: Series, b: Series): Series | null {
   );
 }
 
-// scaledExpOfNegative reduces x by q·ln 2 exactly while q is below 2^21; past this start e^{a_0} is far outside the
-// number range, and the plain recurrence's answer stands.
-const SCALED_EXP_START_LIMIT = 2 ** 20;
+// The scaled route's exact sums shift by about |a_0|/ln 2 bits, so EXP takes it only for a start of moderate size;
+// scaledExpOfNegative's reduction also needs |a_0|/ln 2 below 2^21.
+const SCALED_EXP_START_LIMIT = 2 ** 11;
 
 const expStep =
   (a: Series) =>
