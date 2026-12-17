@@ -114,6 +114,18 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1E12*SUM(p)^2+(INDEX(p,1)-1)^2),{0,0},,,,{1,0},5)", [1, -1], 0);
   });
 
+  it("takes a step shorter than 1E-6 before testing its length, as scipy does", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,-10*INDEX(p,1,1)-5E-7*INDEX(p,1,2)),{0,0},,,,{1,0;0,1},{5E-7;100})", [5e-7, 5e-7], -5.00000025e-6);
+  });
+
+  it("judges each row on its own scale, so an unrelated large row does not loosen it", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,100*SUMSQ(p)),{0,0},,,,{0,1},1000000,{1,0},0.0005)", [0.0005, 0], 0.000025);
+  });
+
+  it("stops where scipy does after a step that meets a row and leaves f unchanged (a documented limit)", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,3*INDEX(p,1,1)^2+0.25*INDEX(p,1,2)^2),{0,4},,,,,,{1,0},1)", [1, 2], 4);
+  });
+
   it("answers where Kraft's tests stop, as scipy does, without searching on from there", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1000000000*(INDEX(p,1)-INDEX(p,2))^2+(INDEX(p,2)-2)^2),{1,1},,,,{0,1},1)", [1, 1], 1);
     assertLandsOn("=MINIMIZE(LAMBDA(p,100000000*(INDEX(p,1)-INDEX(p,2))^2+(INDEX(p,2)-2)^2),{0,0},,,,{0,1},1)", [0, 0], 4);
