@@ -1,0 +1,95 @@
+// An exact reference for a QUADPROG program: its optimal value, from the KKT system of an active set solved with
+// BigInt fractions, so a generated property judges the solver's answer against the true optimum rather than against a
+// rounding allowance estimated from that answer. It shares no code with the engine.
+
+import type { QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import { atMostRational, exactSolution, plus, rationalOf, times, type Rational } from "./exactRational.ts";
+
+/** One constraint as normal·x ≤ rhs, or = rhs for an equality; a box side is a unit normal. */
+export interface ConstraintRow {
+  normal: readonly number[];
+  rhs: number;
+  isEquality: boolean;
+}
+
+/** Every inequality, every finite box side (x_j ≤ u as e_j, x_j ≥ l as −e_j ≤ −l), then every equality. */
+export function constraintRows(problem: QuadraticProgramSpec): ConstraintRow[] {
+  const n = problem.c.length;
+  const unit = (at: number, sign: number): number[] => Array.from({ length: n }, (_, j) => (j === at ? sign : 0));
+  const rows = (given: QuadraticProgramSpec["inequalities"], isEquality: boolean): ConstraintRow[] =>
+    given.coefficients.map((normal, at) => ({ normal, rhs: given.rhs[at] ?? 0, isEquality }));
+  const sides = problem.bounds.flatMap((bound, at) => [
+    ...(Number.isFinite(bound.upper) ? [{ normal: unit(at, 1), rhs: bound.upper, isEquality: false }] : []),
+    ...(Number.isFinite(bound.lower) ? [{ normal: unit(at, -1), rhs: -bound.lower, isEquality: false }] : []),
+  ]);
+  return [...rows(problem.inequalities, false), ...sides, ...rows(problem.equalities, true)];
+}
+
+const ZERO: Rational = { numerator: 0n, denominator: 1n };
+const HALF: Rational = { numerator: 1n, denominator: 2n };
+
+/** Σ normal_k · x_k, exactly. */
+export const exactDot = (normal: readonly number[], x: readonly Rational[]): Rational =>
+  normal.reduce((sum, value, k) => (value === 0 ? sum : plus(sum, times(rationalOf(value), x[k] ?? ZERO))), ZERO);
+
+/** ½·xᵀ·Q·x + cᵀ·x, exactly. */
+export const exactObjective = (problem: QuadraticProgramSpec, x: readonly Rational[]): Rational => {
+  const curvature = problem.q.reduce((sum, row, i) => plus(sum, times(x[i] ?? ZERO, exactDot(row, x))), ZERO);
+  return plus(times(HALF, curvature), exactDot(problem.c, x));
+};
+
+/** The point and multipliers of the KKT system [Q Aᵀ; A 0]·[x; μ] = [−c; b] for the rows in `active`; null when the
+ *  system is singular (dependent normals, or Q not definite on their null space). */
+function activeSetPoint(problem: QuadraticProgramSpec, rows: readonly ConstraintRow[], active: readonly number[]): { x: Rational[]; mu: Rational[] } | null {
+  const n = problem.c.length;
+  const normals = active.map((at) => rows[at]?.normal ?? []);
+  const top = problem.q.map((row, i) => [...row, ...normals.map((normal) => normal[i] ?? 0)]);
+  const bottom = normals.map((normal) => [...normal, ...normals.map(() => 0)]);
+  const rhs = [...problem.c.map((value) => [-value]), ...active.map((at) => [rows[at]?.rhs ?? 0])];
+  const solved = exactSolution([...top, ...bottom], rhs);
+  if (solved === null) return null;
+  const values = solved.map((entry) => entry[0] ?? ZERO);
+  return { x: values.slice(0, n), mu: values.slice(n) };
+}
+
+/** Whether x meets every row exactly. */
+export const isExactlyFeasible = (rows: readonly ConstraintRow[], x: readonly Rational[]): boolean =>
+  rows.every((row) => {
+    const value = exactDot(row.normal, x);
+    const bound = rationalOf(row.rhs);
+    return row.isEquality ? atMostRational(value, bound) && atMostRational(bound, value) : atMostRational(value, bound);
+  });
+
+/** The active set's KKT point when it is a certified optimum: exactly feasible, every inequality's multiplier ≥ 0. A
+ *  convex program's KKT point is a global minimiser. */
+function certifiedPoint(problem: QuadraticProgramSpec, rows: readonly ConstraintRow[], active: readonly number[]): Rational[] | null {
+  const point = activeSetPoint(problem, rows, active);
+  if (point === null || !isExactlyFeasible(rows, point.x)) return null;
+  const signed = point.mu.every((value, at) => rows[active[at] ?? 0]?.isEquality === true || atMostRational(ZERO, value));
+  return signed ? point.x : null;
+}
+
+/** Every subset of `items` with at most `largest` members, smaller ones first. */
+export function subsetsUpTo<T>(items: readonly T[], largest: number): T[][] {
+  const from = (start: number, room: number): T[][] =>
+    room <= 0 ? [[]] : [[], ...items.slice(start).flatMap((item, offset) => from(start + offset + 1, room - 1).map((rest) => [item, ...rest]))];
+  return from(0, largest).sort((left, right) => left.length - right.length);
+}
+
+/** A certified optimum among the active sets drawn from `candidates`, larger sets first, as an optimum of few curved
+ *  directions needs many rows to fix it. */
+function optimumAmong(problem: QuadraticProgramSpec, rows: readonly ConstraintRow[], candidates: readonly number[]): Rational[] | null {
+  return subsetsUpTo(candidates, problem.c.length)
+    .reverse()
+    .reduce<Rational[] | null>((point, active) => point ?? certifiedPoint(problem, rows, active), null);
+}
+
+/** The optimal x of a convex program, exactly: the KKT point of an active set whose multipliers have the right signs.
+ *  Equalities are drawn like the rest, so a dependent one can stay out; every point is checked against all of them.
+ *  The sets of `nearlyActive` (rows QUADPROG's answer nearly meets) are tried first, then every set; null only when
+ *  no set certifies, which a feasible program whose optimal set has a vertex cannot give. */
+export function exactOptimum(problem: QuadraticProgramSpec, nearlyActive: readonly number[] = []): Rational[] | null {
+  const rows = constraintRows(problem);
+  const everyRow = rows.map((_, at) => at);
+  return optimumAmong(problem, rows, nearlyActive) ?? optimumAmong(problem, rows, everyRow);
+}

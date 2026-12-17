@@ -1,0 +1,380 @@
+/**
+ * The exact QUADPROG reference the generated properties judge answers by: the optimal value of hand programs whose
+ * optimum is known, and the verdict on answers, accepting an optimum up to rounding and rejecting the wrong points the
+ * allowance-based checkers let through (#138).
+ */
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import type { Rational } from "./exactRational.ts";
+import { constraintRows, exactObjective, exactOptimum, subsetsUpTo } from "./quadraticProgramExact.ts";
+import { answerFaults, checkAgainstExact, feasibilityFaults } from "./quadraticProgramVerdict.ts";
+
+const none = { coefficients: [], rhs: [] };
+const box = (lower: number, upper: number, n: number): QuadraticProgramSpec["bounds"] => Array.from({ length: n }, () => ({ lower, upper }));
+const zero = (n: number): number[][] => Array.from({ length: n }, () => Array.from({ length: n }, () => 0));
+const fraction = (numerator: bigint, denominator = 1n): Rational => ({ numerator, denominator });
+
+/** The program's exact optimal value; fails when no active set certifies one. */
+function optimalValue(problem: QuadraticProgramSpec, nearlyActive: number[] = []): Rational {
+  const optimum = exactOptimum(problem, nearlyActive);
+  assert.ok(optimum !== null, "an optimum is certified");
+  return exactObjective(problem, optimum);
+}
+
+describe("the exact reference finds a program's optimal value", () => {
+  const vertex: QuadraticProgramSpec = {
+    q: [
+      [2, 0],
+      [0, 2],
+    ],
+    c: [-2, -4],
+    inequalities: none,
+    equalities: none,
+    bounds: box(0, 1, 2),
+  };
+
+  it("at a vertex of the box, past the unconstrained minimum", () => {
+    assert.deepEqual(optimalValue(vertex), fraction(-4n));
+  });
+
+  it("whatever rows it is told to try first", () => {
+    assert.deepEqual(optimalValue(vertex, [1, 3]), fraction(-4n));
+  });
+
+  it("along an optimal edge of a linear program", () => {
+    const edge: QuadraticProgramSpec = { q: zero(2), c: [-1, -1], inequalities: { coefficients: [[1, 1]], rhs: [1] }, equalities: none, bounds: box(0, 1, 2) };
+    assert.deepEqual(optimalValue(edge), fraction(-1n));
+  });
+
+  it("along a flat direction of a semidefinite Q", () => {
+    const flat: QuadraticProgramSpec = {
+      q: [
+        [1, 1],
+        [1, 1],
+      ],
+      c: [-2, -2],
+      inequalities: none,
+      equalities: none,
+      bounds: box(-5, 5, 2),
+    };
+    assert.deepEqual(optimalValue(flat), fraction(-2n));
+  });
+
+  it("at a degenerate vertex, where three rows meet in the plane", () => {
+    const degenerate: QuadraticProgramSpec = {
+      q: zero(2),
+      c: [-1, -1],
+      inequalities: {
+        coefficients: [
+          [1, 0],
+          [0, 1],
+          [1, 1],
+        ],
+        rhs: [1, 1, 2],
+      },
+      equalities: none,
+      bounds: box(0, 3, 2),
+    };
+    assert.deepEqual(optimalValue(degenerate), fraction(-2n));
+  });
+
+  it("with repeated and empty equalities", () => {
+    const repeated: QuadraticProgramSpec = {
+      q: [
+        [1, 0],
+        [0, 1],
+      ],
+      c: [0, 0],
+      inequalities: none,
+      equalities: {
+        coefficients: [
+          [1, 1],
+          [1, 1],
+          [0, 0],
+        ],
+        rhs: [2, 2, 0],
+      },
+      bounds: box(-5, 5, 2),
+    };
+    assert.deepEqual(optimalValue(repeated), fraction(1n));
+  });
+
+  it("as an exact fraction", () => {
+    const third: QuadraticProgramSpec = { q: [[3]], c: [-1], inequalities: none, equalities: none, bounds: box(-1, 1, 1) };
+    assert.deepEqual(optimalValue(third), fraction(-1n, 6n));
+  });
+
+  it("finds none for an infeasible program", () => {
+    const infeasible: QuadraticProgramSpec = { q: [[1]], c: [0], inequalities: { coefficients: [[1]], rhs: [-1] }, equalities: none, bounds: box(0, 1, 1) };
+    assert.equal(exactOptimum(infeasible), null);
+    assert.deepEqual(answerFaults(infeasible, [0]), ["no active set certifies an optimum"]);
+  });
+});
+
+describe("the exact reference's parts", () => {
+  it("draw every subset up to a size once, smaller first", () => {
+    assert.deepEqual(subsetsUpTo([1, 2, 3], 2), [[], [1], [2], [3], [1, 2], [1, 3], [2, 3]]);
+    assert.deepEqual(subsetsUpTo([1, 2], 0), [[]]);
+    assert.deepEqual(subsetsUpTo([], 3), [[]]);
+  });
+
+  it("read each finite box side as a row and skip an infinite one", () => {
+    const rows = constraintRows({
+      q: zero(2),
+      c: [0, 0],
+      inequalities: none,
+      equalities: none,
+      bounds: [
+        { lower: 2, upper: 2 },
+        { lower: -Infinity, upper: Infinity },
+      ],
+    });
+    assert.deepEqual(rows, [
+      { normal: [1, 0], rhs: 2, isEquality: false },
+      { normal: [-1, 0], rhs: -2, isEquality: false },
+    ]);
+  });
+});
+
+describe("the verdict on an answer", () => {
+  it("accepts the optimum, and an entry at the rounding of 0 beside a larger one", () => {
+    const vertex: QuadraticProgramSpec = {
+      q: zero(2),
+      c: [-1, 0],
+      inequalities: { coefficients: [[0, 5]], rhs: [0] },
+      equalities: none,
+      bounds: box(-3, 3, 2),
+    };
+    assert.deepEqual(answerFaults(vertex, [3, 0]), []);
+    assert.deepEqual(answerFaults(vertex, [3, 2 ** -55]), []);
+  });
+
+  it("holds a row to the rounding of the whole answer, no more", () => {
+    const rows = constraintRows({
+      q: zero(2),
+      c: [0, 0],
+      inequalities: { coefficients: [[1, 1]], rhs: [2] },
+      equalities: { coefficients: [[1, -1]], rhs: [0] },
+      bounds: [],
+    });
+    assert.deepEqual(feasibilityFaults(rows, [1, 1]), []);
+    assert.deepEqual(feasibilityFaults(rows.slice(0, 1), [1, 1 + 2 ** -47]), []);
+    assert.equal(feasibilityFaults(rows.slice(0, 1), [1, 1 + 2 ** -43]).length, 1);
+    assert.equal(feasibilityFaults(rows.slice(1), [1, 1 + 2 ** -43]).length, 1);
+    assert.equal(feasibilityFaults(rows.slice(1), [1 + 2 ** -43, 1]).length, 1);
+  });
+
+  it("holds the objective to the rounding of its terms at x, no more", () => {
+    const vertex: QuadraticProgramSpec = { q: [[1]], c: [-2], inequalities: none, equalities: none, bounds: box(0, 1, 1) };
+    assert.deepEqual(answerFaults(vertex, [1 - 2 ** -50]), []);
+    assert.equal(answerFaults(vertex, [1 - 2 ** -40]).length, 1);
+  });
+
+  it("accepts a point past a side within rounding where the curvature alone moves the objective", () => {
+    const side = 2 ** 40;
+    const past = side + 2 ** -8;
+    const pulled: QuadraticProgramSpec = { q: [[1]], c: [-past], inequalities: none, equalities: none, bounds: box(0, side, 1) };
+    assert.deepEqual(answerFaults(pulled, [past]), []);
+    assert.equal(answerFaults(pulled, [side + 2 ** -4]).length, 2);
+  });
+
+  it("rejects a point off a box side", () => {
+    const vertex: QuadraticProgramSpec = { q: [[1]], c: [-2], inequalities: none, equalities: none, bounds: box(0, 1, 1) };
+    assert.deepEqual(answerFaults(vertex, [1]), []);
+    assert.equal(feasibilityFaults(constraintRows(vertex), [1 + 2 ** -40]).length, 1);
+    assert.equal(feasibilityFaults(constraintRows(vertex), [-(2 ** -40)]).length, 1);
+  });
+
+  it("rejects a point a tight redundant row would link to a fixed large variable (#138 round 30)", () => {
+    const d = 2 ** -22;
+    const large = 2 ** 24;
+    const roundThirty = (firstRhs: number): QuadraticProgramSpec => ({
+      q: zero(3),
+      c: [0, -1, 0],
+      inequalities: {
+        coefficients: [
+          [1, 1 + d, 0],
+          [1, 1, 1],
+        ],
+        rhs: [firstRhs, large + 2],
+      },
+      equalities: { coefficients: [[1, 1, 0]], rhs: [2] },
+      bounds: [
+        { lower: 0, upper: Infinity },
+        { lower: 0, upper: Infinity },
+        { lower: large, upper: large },
+      ],
+    });
+    assert.deepEqual(answerFaults(roundThirty(2 + 2 * d), [0, 2, large]), []);
+    assert.notDeepEqual(answerFaults(roundThirty(2 + 2 * d), [1, 1, large]), []);
+    assert.notDeepEqual(answerFaults(roundThirty(2), [1, 1, large]), []);
+  });
+
+  it("rejects a point a fixed variable's large coefficient would excuse (#138 round 31)", () => {
+    const m = 4194304;
+    const roundThirtyOne = (rhs: number): QuadraticProgramSpec => ({
+      q: zero(3),
+      c: [-1, 0, 0],
+      inequalities: { coefficients: [[1, 0, m]], rhs: [rhs] },
+      equalities: { coefficients: [[1, 1, 0]], rhs: [m] },
+      bounds: [
+        { lower: -Infinity, upper: Infinity },
+        { lower: -Infinity, upper: Infinity },
+        { lower: 0, upper: 0 },
+      ],
+    });
+    assert.deepEqual(answerFaults(roundThirtyOne(0.125), [0.125, m - 0.125, 0]), []);
+    assert.notDeepEqual(answerFaults(roundThirtyOne(0.125), [0, m, 0]), []);
+    assert.notDeepEqual(answerFaults(roundThirtyOne(-0.125), [0, m, 0]), []);
+  });
+
+  it("rejects a descent along Q's null space whose gradient is large terms cancelling exactly (#203 round 10)", () => {
+    const large = 2 ** 46;
+    const cancelling: QuadraticProgramSpec = {
+      q: [
+        [large, large, 0],
+        [large, large, 0],
+        [0, 0, 0],
+      ],
+      c: [-1, 1, 0],
+      inequalities: { coefficients: [[1, 0, 1]], rhs: [1] },
+      equalities: none,
+      bounds: box(-2, 2, 3),
+    };
+    assert.notDeepEqual(answerFaults(cancelling, [1, -1, 0]), []);
+    const beside: QuadraticProgramSpec = {
+      q: [
+        [large, large, 0, 0],
+        [large, large, 0, 0],
+        [0, 0, 0, 0],
+        [0, 0, 0, 0],
+      ],
+      c: [-1, -2, -1, 2 ** 48],
+      inequalities: { coefficients: [[1, 0, 1, 0]], rhs: [1] },
+      equalities: none,
+      bounds: [...box(-2, 2, 3), { lower: 0, upper: 1 }],
+    };
+    assert.notDeepEqual(answerFaults(beside, [1, -1, 0, 0]), []);
+  });
+});
+
+/** QUADPROG's answer to `solved`, each entry times its factor in `variableScales` (1 when none). */
+function mappedAnswer(solved: QuadraticProgramSpec, variableScales: readonly number[] = []): number[] {
+  const answer = solveQuadraticProgram(solved);
+  assert.ok(!isSpreadsheetErrorValue(answer), "solved");
+  return answer.x.map((value, j) => value * (variableScales[j] ?? 1));
+}
+
+describe("the generated programs whose correct answers the allowance-based checkers failed (#138)", () => {
+  it("QUADPROG_SEED=362896, trial 108: x₂ the rounding of 0 under the row 5·x₂ ≤ 0", () => {
+    const problem: QuadraticProgramSpec = {
+      q: zero(2),
+      c: [1, 0],
+      inequalities: {
+        coefficients: [
+          [0, 5],
+          [1, 5],
+          [0, -2],
+        ],
+        rhs: [0, -1, 1],
+      },
+      equalities: none,
+      bounds: [
+        { lower: -3, upper: 0 },
+        { lower: -2, upper: 2 },
+      ],
+    };
+    checkAgainstExact(problem, mappedAnswer(problem), "QUADPROG's answer");
+  });
+
+  it("QUADPROG_SEED=721786, trial 40: x₃ the rounding of 0 in the equality 4·x₁ + 4·x₃ = 0", () => {
+    const problem: QuadraticProgramSpec = {
+      q: zero(4),
+      c: [-5, 5, 2, -5],
+      inequalities: {
+        coefficients: [
+          [3, -2, 2, -3],
+          [-5, -1, -3, -3],
+        ],
+        rhs: [-3, -2],
+      },
+      equalities: { coefficients: [[4, 0, 4, 0]], rhs: [0] },
+      bounds: [
+        { lower: -1, upper: 0 },
+        { lower: 0, upper: 4 },
+        { lower: -1, upper: 1 },
+        { lower: -2, upper: 2 },
+      ],
+    };
+    checkAgainstExact(problem, mappedAnswer(problem), "QUADPROG's answer");
+  });
+
+  it("QUADPROG_SCALE_SEED=897814, trial 83: x₂ the rounding of 0 under a row scaled by 1e-10", () => {
+    const original: QuadraticProgramSpec = {
+      q: zero(2),
+      c: [-4, -5],
+      inequalities: {
+        coefficients: [
+          [0, 1],
+          [-5, 1],
+        ],
+        rhs: [0, -5],
+      },
+      equalities: none,
+      bounds: [
+        { lower: 0, upper: 3 },
+        { lower: -2, upper: 2 },
+      ],
+    };
+    const scaled: QuadraticProgramSpec = {
+      q: zero(2),
+      c: [-0.0004, -0.000005000000000000001],
+      inequalities: {
+        coefficients: [
+          [0, 1.0000000000000002e-10],
+          [-0.000049999999999999996, 1e-7],
+        ],
+        rhs: [0, -0.0000049999999999999996],
+      },
+      equalities: none,
+      bounds: [
+        { lower: 0, upper: 0.3 },
+        { lower: -20, upper: 20 },
+      ],
+    };
+    checkAgainstExact(original, mappedAnswer(scaled, [10, 0.1]), "QUADPROG's answer, mapped back");
+  });
+
+  it("QUADPROG_SCALE_SEED=259066, trial 91: x₂ the rounding of 0 with a tiny equality weight", () => {
+    const original: QuadraticProgramSpec = {
+      q: [
+        [0, 0],
+        [0, 1],
+      ],
+      c: [2, 0],
+      inequalities: none,
+      equalities: { coefficients: [[5, 1]], rhs: [-5] },
+      bounds: [
+        { lower: -1, upper: 1 },
+        { lower: -2, upper: 0 },
+      ],
+    };
+    const scaled: QuadraticProgramSpec = {
+      q: [
+        [0, 0],
+        [0, 10],
+      ],
+      c: [0.2, 0],
+      inequalities: none,
+      equalities: { coefficients: [[5e-7, 0.000001]], rhs: [-5e-7] },
+      bounds: [
+        { lower: -1, upper: 1 },
+        { lower: -0.2, upper: 0 },
+      ],
+    };
+    checkAgainstExact(original, mappedAnswer(scaled, [1, 10]), "QUADPROG's answer, mapped back");
+  });
+});
