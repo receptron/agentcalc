@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fix: `BAYES.ABTEST` and `BAYES.BINOMIAL` keep their answer once a count passes 2^53: `=BAYES.ABTEST(1E17,1E17,2E17,2E17)` is 2/3, where it was 0, and `BAYES.BINOMIAL(1E17,1E17)` keeps β at 1, where it was 0. The failures are counted before the prior is added, the quadrature's centre is taken from the two shapes, a density too narrow for a double's spacing is integrated over its logit, and a shape of 1 takes its tail in closed form ([#280](https://github.com/receptron/agentcalc/issues/280)).
+- Fix: `BAYES.BINOMIAL` keeps the prior of the failures once a count passes 2^53, and `BAYES.ABTEST` answers there where a double can place its arms: `=BAYES.ABTEST(1E17,1E17,2E17,2E17)` is 2/3, where it was 0, and `BAYES.BINOMIAL(1E17,1E17)` keeps β at 1, where it was 0. The failures are counted before the prior is added, the quadrature's centre is taken from the two shapes, a density too narrow for a double's spacing is integrated over its logit, and a shape of 1 takes its tail in closed form. An arm whose spread spans too few doubles' spacings for the quadrature, such as `=BAYES.ABTEST(1E22,2E22,1E22,2E22)`, or a prior shape other than 1 beside a count near the largest double's square root, answers `#NUM!` ([#280](https://github.com/receptron/agentcalc/issues/280)).
 
 ## 1.3.0
 

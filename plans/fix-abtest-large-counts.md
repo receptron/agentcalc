@@ -1,4 +1,4 @@
-# fix: BAYES.ABTEST and BAYES.BINOMIAL keep their answer past 2^53 (#280)
+# fix: BAYES.ABTEST and BAYES.BINOMIAL past 2^53, where a double can place the arms (#280)
 
 ## Problem
 
@@ -20,9 +20,13 @@ Two causes, each enough on its own:
   over the logit, where it is wide. There the density near the mean of two large shapes is Stirling's form without its
   division by x(1 − x) (`largeShapeLogitDensity`), so large shapes do not cancel, and breaks are placed around the centre
   at the logit's own spread, which the x breaks lose once they round to 1.
-- A shape of 1 takes its tail in closed form, `1 − (1 − x)^β` or `x^α`, and another whole shape up to `SUMMED_SHAPE` as
-  a finite sum: the series lost them once the other shape was huge, so equal arms near the largest double's square root
-  answered `#NUM!`.
+- A shape of 1 takes its tail in closed form, `1 − (1 − x)^β` or `x^α`: the series lost it once the other shape was
+  huge, so equal arms near the largest double's square root answered `#NUM!`.
+- The supported range, stated after three review rounds found inputs past it one regime at a time: over the logit an arm
+  is integrated only where its spread spans `PLACED_SPACINGS` spacings of the nearer of x and 1 − x, since a double places
+  a node only to a fraction of a narrower spread; past it, and for a prior shape other than 1 beside a count near the
+  largest double's square root (whose tail the series cannot take), the answer is `#NUM!` rather than a rounded
+  integral. Within it, agreement falls as the spread nears that bound, which the tests state as `NARROW_AGREEMENT`.
 - A tail bound past the largest double (a prior shape near the smallest double) answers `#NUM!` rather than failing
   to build its breaks.
 

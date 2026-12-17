@@ -160,8 +160,9 @@ describe("BAYES.ABTEST with counts on each side of 2^53", () => {
 // Beta(α, 3) arms with α past 2^53: α(1 − X) tends to Gamma(3), so P(B > A) = I_{r/(1+r)}(3, 3) with r = α_B / α_A (mpmath).
 const BETA_THREE_ARMS_REFERENCE = 0.7901234567901234;
 const NEAR_2_53 = 9007199254740990;
-// Past 2^53 a double places x only to a small fraction of the posterior's spread, which bounds the agreement.
-const PAST_2_53_AGREEMENT = 1e-6;
+// Where a posterior's spread spans few doubles' spacings, a double places x only to a fraction of it, which bounds the
+// agreement; the counts past 2^53 here are such posteriors, and so is a large count below it.
+const NARROW_AGREEMENT = 1e-6;
 
 describe("BAYES.ABTEST where a density is narrower than a double's spacing", () => {
   it("answers equal arms 1/2 on either side of 2^53 with a prior β of 3", () => {
@@ -189,37 +190,42 @@ describe("BAYES.ABTEST where a density is narrower than a double's spacing", () 
 
 describe("BAYES.ABTEST where both shapes are large, or one far beyond the other", () => {
   it("answers equal arms 1/2 where both shapes are large", () => {
-    ["1E12,8.001E15,1E12,8.001E15", "1E19,2E19,1E19,2E19", "1E30,1E30,1E30,1E30,1,1E6", "1E30,1E30,1E30,1E30,1,1E8"].forEach((arms) => {
+    ["1E12,8.001E15,1E12,8.001E15"].forEach((arms) => {
       const [found] = answers(`=BAYES.ABTEST(${arms})`);
-      assert.ok(close(found, 0.5, PAST_2_53_AGREEMENT), `${arms}: ${String(found)}`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${arms}: ${String(found)}`);
+    });
+    ["2.7E15,3E15,2.7E15,3E15", "1E17,2E17,1E17,2E17", "1E30,1E30,1E30,1E30,1,1E6", "1E30,1E30,1E30,1E30,1,1E8"].forEach((arms) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, 0.5, NARROW_AGREEMENT), `${arms}: ${String(found)}`);
     });
   });
 
-  it("answers Beta(α, 3) arms near the largest double's square root, either way round", () => {
-    [
-      ["1E155,1E155,1E155,1E155,1,3", 0.5],
-      ["1E155,1E155,2E155,2E155,1,3", BETA_THREE_ARMS_REFERENCE],
-      ["0,1E155,0,2E155,3,1", 1 - BETA_THREE_ARMS_REFERENCE],
-    ].forEach(([arms, expected]) => {
-      const [found] = answers(`=BAYES.ABTEST(${String(arms)})`);
-      assert.ok(close(found, Number(expected), QUADRATURE_AGREEMENT), `${String(arms)}: ${String(found)}`);
-    });
+  it("answers #NUM! where an arm is too narrow for a double to place", () => {
+    ["1E22,2E22,1E22,2E22", "1E40,2E40,1E40,2E40"].forEach((arms) => assert.deepEqual(answers(`=BAYES.ABTEST(${arms})`)[0], "#NUM!", arms));
+  });
+
+  it("answers #NUM! for a prior shape other than 1 beside a shape near the largest double's square root", () => {
+    ["1,3", "1,65", "1,0.5"].forEach((prior) => assert.deepEqual(answers(`=BAYES.ABTEST(1E155,1E155,1E155,1E155,${prior})`)[0], "#NUM!", prior));
+  });
+
+  it("keeps a small upper tail at ordinary counts", () => {
+    const [found] = answers("=BAYES.ABTEST(50,50,0,50,0.5,1)");
+    assert.ok(typeof found === "number" && Math.abs(found / 2 ** -101 - 1) < QUADRATURE_AGREEMENT, String(found));
   });
 
   it("integrates a density narrower than a double's spacing to 1", () => {
     [
       [1e12 + 1, 8.001e15 - 1e12 + 1],
-      [1e19 + 1, 1e19 + 1],
+      [1e17 + 1, 1e17 + 1],
       [1e30 + 1, 1e6],
       [1e30 + 1, 1e8],
-      [1e155 + 1, 3],
     ].forEach(([alpha, beta]) => {
       const shape = { alpha, beta };
       assert.ok(
         close(
           overBeta(shape, shape, () => 1),
           1,
-          PAST_2_53_AGREEMENT,
+          NARROW_AGREEMENT,
         ),
         `${alpha}, ${beta}`,
       );

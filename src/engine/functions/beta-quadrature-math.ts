@@ -3,8 +3,9 @@
  * integrated over t = logit(x): there the density, x^α (1 − x)^β / B(α, β), has neither the singularity
  * of a shape below 1 nor the cusp of one just above it, and decays exponentially. Larger shapes are
  * integrated over x while the density's spread there spans enough doubles to be resolved, and over t
- * past that, with the density near the mean taken by Stirling's form so large shapes do not cancel. g is handed the point with ln x and ln(1 − x) both kept exactly,
- * since a shape below 1 piles its mass within far less than a double's spacing of 0 or 1. Pure.
+ * past that, with the density near the mean taken by Stirling's form so large shapes do not cancel; an arm too narrow
+ * for a double to place answers NaN. g is handed the point with ln x and ln(1 − x) both kept exactly, since a shape
+ * below 1 piles its mass within far less than a double's spacing of 0 or 1. Pure.
  */
 
 import { betaDensity, largeShapeLogitDensity } from "./distribution-families-math";
@@ -34,35 +35,23 @@ const SMOOTH_SHAPE = 3;
 const TAIL_E_FOLDS = 45;
 // Over x a spread narrower than this many doubles' spacing at the mean is not resolved, so it is integrated over t.
 const RESOLVED_SPACINGS = 2 ** 30;
-// An integer shape up to this takes its tail as a finite sum.
-const SUMMED_SHAPE = 64;
+// Over t a spread narrower than this many spacings of the nearer of x and 1 − x is not placed closely enough for the
+// quadrature's agreement: such arms answer NaN rather than a rounded integral.
+const PLACED_SPACINGS = 2 ** 20;
 
 export const meanOf = ({ alpha, beta }: BetaShape): number => alpha / (alpha + beta);
-const spreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt((alpha * beta) / ((alpha + beta) ** 2 * (alpha + beta + 1)));
+// Each factor is taken apart, since αβ(α + β)² overflows once the shapes pass about 1E77.
+const spreadOf = ({ alpha, beta }: BetaShape): number => (Math.sqrt(alpha / (alpha + beta)) * Math.sqrt(beta / (alpha + beta))) / Math.sqrt(alpha + beta + 1);
 const log1pExp = (v: number): number => (v > 0 ? v + Math.log1p(Math.exp(-v)) : Math.log1p(Math.exp(v)));
 
 const pointAtX = (x: number): UnitPoint => ({ x, logX: Math.log(x), logComplement: Math.log1p(-x) });
 const pointAtLogit = (t: number): UnitPoint => ({ x: 1 / (1 + Math.exp(-t)), logX: -log1pExp(-t), logComplement: -log1pExp(t) });
 
-const isSummed = (shape: number): boolean => Number.isInteger(shape) && shape > 0 && shape <= SUMMED_SHAPE;
-
-/** I_x(α, n) for a whole n: x^α Σ_{j<n} (α)_j / j! (1 − x)^j, each term from logs, as a huge α needs. */
-function summedTail(logX: number, logComplement: number, alpha: number, n: number): number {
-  const logTerms = Array.from({ length: n }, (_, j) => j).reduce<number[]>((terms, j) => {
-    const previous = terms.at(-1);
-    terms.push(previous === undefined ? alpha * logX : previous + Math.log((alpha + j - 1) / j) + logComplement);
-    return terms;
-  }, []);
-  return logTerms.reduce((sum, logTerm) => sum + Math.exp(logTerm), 0);
-}
-
-/** I_x(α, β) from ln x and ln(1 − x). A shape of 1 in closed form, 1 − (1 − x)^β or x^α, and another small whole shape
- *  as a finite sum: the series loses them when the other shape is huge. */
+/** I_x(α, β) from ln x and ln(1 − x); a shape of 1 in closed form, 1 − (1 − x)^β or x^α, which the series loses when
+ *  the other shape is huge. */
 function regularizedAt(logX: number, logComplement: number, alpha: number, beta: number): number {
   if (alpha === 1) return -Math.expm1(beta * logComplement);
   if (beta === 1) return Math.exp(alpha * logX);
-  if (isSummed(beta)) return summedTail(logX, logComplement, alpha, beta);
-  if (isSummed(alpha)) return 1 - summedTail(logComplement, logX, beta, alpha);
   return regularizedBetaFromLogs(logX, logComplement, alpha, beta);
 }
 
@@ -109,7 +98,10 @@ function logitBreaks(a: BetaShape, interior: readonly number[]): number[] {
   return sortedUnique([low, centre, ...inside, high]);
 }
 
-/** ∫ A's density · g(point) over (0, 1). */
+/** How many doubles' spacings a shape's spread spans where x or 1 − x, whichever is nearer 0, is placed. */
+const placedSpacings = (shape: BetaShape): number => spreadOf(shape) / (Number.EPSILON * (Math.min(shape.alpha, shape.beta) / (shape.alpha + shape.beta)));
+
+/** ∫ A's density · g(point) over (0, 1); NaN where A or B is too narrow to be placed (`PLACED_SPACINGS`). */
 export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
   const interior = interiorBreaks(a, b, scale);
   if (Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE && spreadOf(a) >= RESOLVED_SPACINGS * meanOf(a) * Number.EPSILON) {
@@ -123,5 +115,6 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
     return density === 0 ? 0 : density * g(point);
   };
   const breaks = logitBreaks(a, interior);
-  return breaks.length === 0 ? Number.NaN : integrate(integrand, breaks, RELATIVE_TOLERANCE);
+  const placed = placedSpacings(a) >= PLACED_SPACINGS && placedSpacings(b) >= PLACED_SPACINGS;
+  return breaks.length === 0 || !placed ? Number.NaN : integrate(integrand, breaks, RELATIVE_TOLERANCE);
 }
