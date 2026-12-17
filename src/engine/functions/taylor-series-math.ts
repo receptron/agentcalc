@@ -86,12 +86,13 @@ interface Weight {
  *  of that keeps its precision it is the answer, bit for bit; where one overflows, loses bits to a product
  *  rounded below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes
  *  (r + 1 keeps none of a tiny r's digits), the scaled route answers where it can vouch for every coefficient, and the
- *  plain recurrence's answer stands where it cannot. A lost weight changes only the orders that depend on it (its own
+ *  plain recurrence's answer stands where it cannot. Where main answers a series, a lost weight changes only the orders that depend on it (its own
  *  step's, and those that read that one through a term a_j ≠ 0): those take a scaled route that forms every step with
  *  each weight rounded once, so no coefficient carries the plain weights' error into it; every other order keeps the
  *  answer it has without the weight check, which is main's. A step past the first that loses precision another way is
- *  judged on the scaled answers, as the plain ones may not be numbers there. An order whose plain answer is not a number
- *  takes the scaled one whatever it depends on: main has no answer there to keep. */
+ *  judged on the scaled answers, as the plain ones may not be numbers there. Where main has no series (a coefficient
+ *  that is not a number, which TAYLOR answers as an error), there is no answer of main's to keep, and every order
+ *  outside the scaled bound takes the scaled answer. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
@@ -101,10 +102,10 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   const mainAnswer = plain.reachesLoss ? (scaledPower(a, r, p0, true) ?? plain.series) : plain.series;
   const corrected = weightsHeld ? null : vouchedTerms(a, r, p0, false);
   if (corrected === null) return mainAnswer;
-  const eligible = eligibleOrders(a, r, plain, corrected.answers);
+  const eligible = mainAnswer.every(Number.isFinite) ? eligibleOrders(a, r, plain, corrected.answers) : mainAnswer.map(() => true);
   return mainAnswer.map((value, k) => {
     const term = corrected.terms[k];
-    const moved = (eligible[k] === true || !Number.isFinite(value)) && term !== undefined && !withinBound(value, term);
+    const moved = eligible[k] === true && term !== undefined && !withinBound(value, term);
     return moved ? (corrected.answers[k] ?? value) : value;
   });
 }

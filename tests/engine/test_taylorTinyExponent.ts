@@ -73,6 +73,11 @@ describe("past the first other loss, a step is judged on the scaled answers", ()
   // 3·a0 overflows at order 3; main's series is finite, but order 3's weight is lost as order 2's is. Judged on the
   // scaled answers, both take r·a0^r, so (1 − x)·a^r cancels at x³ as it should.
   // At x⁶ the plain product (−2·1E308)·0 is NaN though x⁶ reads no lost weight; the scaled answer, exactly 0, stands.
+  // Main's series ends in NaN, so it has no answer to keep: x⁵, a finite numerator over an overflowed 5·a0, is 0 in the
+  // plain recurrence though it reads no lost weight, and takes the scaled r·a0^r·a5/a0 with x⁶.
+  it("answers x⁵ and x⁶ of (4E307 + 1E308·x⁴ + 1E307·x⁵)^7.6E-7, where main had no series", () => {
+    assert.deepEqual(powerSeries([4e307, 0, 0, 0, 1e308, 1e307, 0], 7.6e-7)?.slice(5), [1.901023031521979e-7, 0]);
+  });
   it("answers 0 at x⁶ of (4E307 + 1E308·x⁴)^1E-17, where main's order is not a number", () => {
     assert.deepEqual(powerSeries([4e307, 0, 0, 0, 1e308, 0, 0], 1e-17)?.slice(4), [2.5000000000000178e-17, 0, 0]);
   });
@@ -87,7 +92,7 @@ describe("past the first other loss, a step is judged on the scaled answers", ()
   });
 });
 
-describe("an order keeps main's answer unless it depends on a lost weight", () => {
+describe("where main answers a series, an order keeps main's answer unless it depends on a lost weight", () => {
   it("answers by the plain recurrence, as main does, wherever its weights are within the limit of the exact ones", () => {
     // (1 + B·x^j + C·x^(2j))^r, whose x^(2j) coefficient r·(C + (r − 1)·B²/2) is exact from fractions.
     const at2j = (j: number, r: number, b: number, c: number): number | undefined =>

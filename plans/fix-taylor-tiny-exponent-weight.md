@@ -17,11 +17,14 @@ not when it is exact). One off by more has lost the digits of r it carries. The 
 (`powerWeight`), takes every step from the first (no plain coefficient carries the plain weights' error into a scaled
 one), and answers where it can vouch for every coefficient; where it cannot, main's plain answer stands.
 
-Which orders take the scaled answer is a permission, not a list of cases (`lostWeights`): an order takes it only if its
+Where main answers a series (every coefficient a number), which orders take the scaled answer is a permission, not a list of cases (`lostWeights`): an order takes it only if its
 own step lost a weight, or it reads, through a term a_j ≠ 0, an order that did. Every other order keeps main's answer,
 whichever route main took for it (the plain recurrence, or main's own scaled route after another loss). Codex rounds 5
 to 7 found three orders made worse by a retry they did not depend on (the step's sum, an earlier order, a later one);
-the rule says what may change, so an order no lost weight reaches cannot.
+the rule says what may change, so an order no lost weight reaches cannot. Where main has no series (a coefficient that is not a number, which TAYLOR answers as `#NUM!`), there is no answer of
+main's to keep, and every order may take the scaled answer. Rounds 9, 11, 12 and 13 each found one more order the
+dependency rule left with main's wrong answer there (an unjudged step, a later loss, a NaN order, a 0 over an overflowed
+`k·a0`); the fourth inverted it for that case rather than adding a fifth case.
 
 A marked order keeps main's answer too where main's answer lies within the scaled route's bound for it (`withinBound`):
 the bound vouches for both, and main's is the answer a user already has. Round 8 found orders a lost weight reaches only
