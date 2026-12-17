@@ -16,11 +16,16 @@ groups, CURVEFIT's data and initial guess, the penalized fits and the regression
 - A text naming a missing sheet still goes through the handler's `evaluateFormula`, where `failsWhole` decides
   that the failure escapes; that read is of a reference, not a calculation.
 - `unknown` failures and errors that are no `FormulaError` still escape, as before.
+- GLM's binomial trials given as one value read them again as a number after `gridArg`; when that one cell is an
+  error, it is answered at once, so a failing trials argument is not calculated again.
 
 ## Scope
 
 - TREND at one value of new x reads new_x through `gridArg` to tell one value from a table, then again through
-  `newXValue`; that is a read of any calculated new_x, not only a failing one, and is left on #226.
+  `newXValue`; GLM's one-value trials that do not fail are read again as a number. Both are reads of any calculated
+  value, not only a failing one, and are left on #226.
+- A flag the evaluator lifts element by element (`LINEST(…,,{TRUE,FALSE})`) calls the function once per element, each
+  reading the data again; that is the evaluator's read, #228.
 
 ## Tests
 

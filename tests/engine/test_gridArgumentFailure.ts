@@ -33,6 +33,37 @@ function drawingContext(failure: FormulaError | Error): { context: FunctionConte
   return { context, draws };
 }
 
+const OUTCOMES: CellValue[][] = [[0], [1], [0], [1], [1], [1]];
+const GLM_ARGS = ["A1:A6", "B1:B6", '"binomial"', "", "TRUE", "FALSE", "FALSE", "F()"];
+const GLM_WORDS: ReadonlyMap<string, CellValue> = new Map<string, CellValue>([
+  ['"binomial"', "binomial"],
+  ["TRUE", true],
+  ["FALSE", false],
+]);
+
+/** GLM's binomial over six outcomes and x 1…6, with trials `F()` that fail with #DIV/0! on the first draw and are 2
+ *  after it; each draw of `F()` counted. */
+function glmContext(failsFirst: boolean): { context: FunctionContext; draws: string[] } {
+  const draws: string[] = [];
+  const grid = (text: string): CellValue[][] => {
+    if (text === "A1:A6") return OUTCOMES;
+    if (text === "B1:B6") return OUTCOMES.map((_, row) => [row + 1]);
+    if (text !== "F()") return [[GLM_WORDS.get(text) ?? 0]];
+    draws.push(text);
+    if (failsFirst && draws.length === 1) throw divZeroError();
+    return [[2]];
+  };
+  const context: FunctionContext = {
+    functionName: "GLM",
+    getCellValue: () => 0,
+    getRangeValues: (range) => grid(range).flat(),
+    getRangeGrid: grid,
+    evaluateFormula: failureAsValue((text: string): CellValue => grid(text)[0]?.[0] ?? 0),
+    sheetNames: ["S"],
+  };
+  return { context, draws };
+}
+
 describe("gridArg on a calculation that fails", () => {
   it("answers the failure's error value from the one draw", () => {
     const { context, draws } = drawingContext(divZeroError());
@@ -78,6 +109,13 @@ describe("gridArg on a calculation that fails", () => {
     const answer = functionRegistry.get("LINEST")?.handler(["F()"], context);
     const plain = functionRegistry.get("LINEST")?.handler(["F()"], { ...context, getRangeGrid: () => [[spreadsheetError("#DIV/0!")]] });
     assert.deepEqual(answer, plain);
+    assert.deepEqual(draws, ["F()"]);
+  });
+
+  it("gives GLM's one-value trials the first draw's error, drawn once", () => {
+    const { context, draws } = glmContext(true);
+    const answer = functionRegistry.get("GLM")?.handler(GLM_ARGS, context);
+    assert.deepEqual(answer, spreadsheetError("#DIV/0!"));
     assert.deepEqual(draws, ["F()"]);
   });
 });
