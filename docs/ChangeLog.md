@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a range a value before it decides, such as `"q":C5`, fails before a call after it is looked into for a blank cell it answers; a formula in B3 such as `=CHOOSE(1,"q"):C5&TRUE>IF(A3:F5,A4,0)` answered `#REF!` as a loop through its own cell, and `#VALUE!` with `TRUE()` written for `TRUE`; both are now `#VALUE!` ([#287](https://github.com/receptron/agentcalc/issues/287)).
 - Fix: `PLS` and `CCA` add each block's means and spreads in numpy's order, pairwise for a block of one column and row by row for a wider one, as scikit-learn does; a single X column whose values cancel to a mean off by one rounding now answers scikit-learn's scores (#59).
 
 ## 1.3.0
