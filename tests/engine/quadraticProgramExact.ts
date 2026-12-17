@@ -3,6 +3,7 @@
 // rounding allowance estimated from that answer. It shares no code with the engine.
 
 import type { QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import { hasExactlyFeasiblePoint } from "./exactFeasibility.ts";
 import { atMostRational, exactSolution, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 
 /** One constraint as normal·x ≤ rhs, or = rhs for an equality; a box side is a unit normal. */
@@ -84,6 +85,13 @@ function optimumAmong(problem: QuadraticProgramSpec, rows: readonly ConstraintRo
     .reduce<Rational[] | null>((point, active) => point ?? certifiedPoint(problem, rows, active), null);
 }
 
+/** Whether phase 1 proves that no point meets every row exactly; false when some variable has no finite lower bound
+ *  to start from. */
+export function isExactlyInfeasible(problem: QuadraticProgramSpec): boolean {
+  const lower = problem.bounds.map((bound) => bound.lower);
+  return lower.length === problem.c.length && lower.every(Number.isFinite) && !hasExactlyFeasiblePoint(constraintRows(problem), lower);
+}
+
 /** The optimal x of a convex program, exactly: the KKT point of an active set whose multipliers have the right signs.
  *  Equalities are drawn like the rest, so a dependent one can stay out; every point is checked against all of them.
  *  The sets of `nearlyActive` (rows QUADPROG's answer nearly meets) are tried first, then every set; null only when
@@ -91,5 +99,6 @@ function optimumAmong(problem: QuadraticProgramSpec, rows: readonly ConstraintRo
 export function exactOptimum(problem: QuadraticProgramSpec, nearlyActive: readonly number[] = []): Rational[] | null {
   const rows = constraintRows(problem);
   const everyRow = rows.map((_, at) => at);
+  if (isExactlyInfeasible(problem)) return null;
   return optimumAmong(problem, rows, nearlyActive) ?? optimumAmong(problem, rows, everyRow);
 }

@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { CLOSE_SHARE } from "./quadraticProgramChecks.ts";
 import type { QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { absolute, atMostRational, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
-import { constraintRows, exactDot, exactObjective, exactOptimum, type ConstraintRow } from "./quadraticProgramExact.ts";
+import { constraintRows, exactDot, exactObjective, exactOptimum, isExactlyInfeasible, type ConstraintRow } from "./quadraticProgramExact.ts";
 
 // Rows within this share of their size at x are tried first as the optimum's active set: a search, not a verdict.
 const NEARLY_ACTIVE_SHARE = 1e-6;
@@ -99,11 +99,41 @@ export function answerFaults(problem: QuadraticProgramSpec, x: readonly number[]
   const rows = constraintRows(problem);
   const optimum = exactOptimum(problem, nearlyActive(rows, x));
   if (optimum === null) return ["no active set certifies an optimum"];
-  return [...feasibilityFaults(rows, x), ...curvatureFaults(problem, x, optimum), ...objectiveFaults(problem, x, optimum)];
+  return faultsAgainst(problem, rows, x, optimum);
 }
+
+/** The faults of x against a certified optimum: rows, Q·x and the objective. */
+const faultsAgainst = (problem: QuadraticProgramSpec, rows: readonly ConstraintRow[], x: readonly number[], optimum: readonly Rational[]): string[] => [
+  ...feasibilityFaults(rows, x),
+  ...curvatureFaults(problem, x, optimum),
+  ...objectiveFaults(problem, x, optimum),
+];
 
 /** Fails, naming each fault, unless x is the program's exact optimum up to rounding. */
 export function checkAgainstExact(problem: QuadraticProgramSpec, x: readonly number[], label: string): void {
   const faults = answerFaults(problem, x);
   assert.deepEqual(faults, [], `${label} at x ${JSON.stringify(x)}`);
+}
+
+/** The verdict on an answer to a rescaled program, and whether it fell back to the original's rows. */
+export interface RescaledVerdict {
+  faults: string[];
+  fellBack: boolean;
+}
+
+/** QUADPROG's answer y to `scaled` judged against `scaled`'s own exact optimum, since rounded factors can move the
+ *  optimum by more than the answer's rounding where rows chain. When phase 1 proves `scaled`'s rounded rows exactly
+ *  infeasible there is no optimum; then x = s·y need only meet `original`'s rows, and the caller's gap check judges
+ *  the objective. */
+export function rescaledAnswerFaults(
+  original: QuadraticProgramSpec,
+  scaled: QuadraticProgramSpec,
+  y: readonly number[],
+  variableScales: readonly number[],
+): RescaledVerdict {
+  if (isExactlyInfeasible(scaled)) {
+    const x = y.map((value, j) => value * (variableScales[j] ?? 1));
+    return { faults: feasibilityFaults(constraintRows(original), x), fellBack: true };
+  }
+  return { faults: answerFaults(scaled, y), fellBack: false };
 }

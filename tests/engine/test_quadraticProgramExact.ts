@@ -9,8 +9,8 @@ import assert from "node:assert/strict";
 import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { Rational } from "./exactRational.ts";
-import { constraintRows, exactObjective, exactOptimum, subsetsUpTo } from "./quadraticProgramExact.ts";
-import { answerFaults, checkAgainstExact, feasibilityFaults } from "./quadraticProgramVerdict.ts";
+import { constraintRows, exactObjective, exactOptimum, isExactlyInfeasible, subsetsUpTo } from "./quadraticProgramExact.ts";
+import { answerFaults, checkAgainstExact, feasibilityFaults, rescaledAnswerFaults } from "./quadraticProgramVerdict.ts";
 
 const none = { coefficients: [], rhs: [] };
 const box = (lower: number, upper: number, n: number): QuadraticProgramSpec["bounds"] => Array.from({ length: n }, () => ({ lower, upper }));
@@ -419,7 +419,7 @@ describe("the rescaled programs whose correct answers the allowance-based checke
         { lower: -20, upper: 20 },
       ],
     };
-    checkAgainstExact(original, mappedAnswer(scaled, [10, 0.1]), "QUADPROG's answer, mapped back");
+    assert.deepEqual(rescaledAnswerFaults(original, scaled, mappedAnswer(scaled), [10, 0.1]), { faults: [], fellBack: false });
   });
 });
 
@@ -451,6 +451,95 @@ describe("the rescaled program of QUADPROG_SCALE_SEED=259066 (#138)", () => {
         { lower: -0.2, upper: 0 },
       ],
     };
-    checkAgainstExact(original, mappedAnswer(scaled, [1, 10]), "QUADPROG's answer, mapped back");
+    assert.deepEqual(rescaledAnswerFaults(original, scaled, mappedAnswer(scaled), [1, 10]), { faults: [], fellBack: false });
+  });
+});
+
+describe("a rescaled program judged at its own exact optimum (#138)", () => {
+  const side = { lower: -1, upper: 1 };
+  const original: QuadraticProgramSpec = {
+    q: zero(5),
+    c: [-1, 0, 0, 0, 0],
+    inequalities: {
+      coefficients: [
+        [1, -2, 0, 0, 0],
+        [0, 1, -2, 0, 0],
+        [0, 0, 1, -4, 0],
+      ],
+      rhs: [0, 0, 0],
+    },
+    equalities: { coefficients: [[0, 0, 0, 1, -5]], rhs: [-5] },
+    bounds: [side, side, side, side, { lower: 1, upper: 1 }],
+  };
+  const scales = [1, 1, 1, 10, 0.1];
+  const scaled: QuadraticProgramSpec = {
+    q: zero(5),
+    c: [-1, 0, 0, 0, 0],
+    inequalities: {
+      coefficients: [
+        [1, -2, 0, 0, 0],
+        [0, 1, -2, 0, 0],
+        [0, 0, 1, -40, 0],
+      ],
+      rhs: [0, 0, 0],
+    },
+    equalities: { coefficients: [[0, 0, 0, 0.1 * 10, 0.1 * 0.1 * -5]], rhs: [0.1 * -5] },
+    bounds: [side, side, side, { lower: -0.1, upper: 0.1 }, { lower: 10, upper: 10 }],
+  };
+
+  it("accepts QUADPROG's answer where a chain of rows amplifies the rounded equality past the original's allowance", () => {
+    const answer = mappedAnswer(scaled);
+    assert.deepEqual(rescaledAnswerFaults(original, scaled, answer, scales), { faults: [], fellBack: false });
+    assert.notDeepEqual(
+      answerFaults(
+        original,
+        answer.map((value, j) => value * (scales[j] ?? 1)),
+      ),
+      [],
+    );
+  });
+
+  it("rejects an answer short of the rescaled program's optimum", () => {
+    const short = mappedAnswer(scaled).map((value, j) => (j === 0 ? value - 2 ** -20 : value));
+    const verdict = rescaledAnswerFaults(original, scaled, short, scales);
+    assert.equal(verdict.fellBack, false);
+    assert.notDeepEqual(verdict.faults, []);
+  });
+});
+
+describe("a rescaled program whose rounded rows are exactly infeasible (#138)", () => {
+  const original: QuadraticProgramSpec = {
+    q: zero(1),
+    c: [-5],
+    inequalities: { coefficients: [[-5], [2], [4]], rhs: [5, -2, -2] },
+    equalities: none,
+    bounds: box(-1, 1, 1),
+  };
+  const scaled: QuadraticProgramSpec = {
+    q: zero(1),
+    c: [-0.5],
+    inequalities: { coefficients: [[-50000000000], [2e-8], [400000]], rhs: [5000000000, -2e-9, -20000] },
+    equalities: none,
+    bounds: box(-0.1, 0.1, 1),
+  };
+
+  it("is proven infeasible though the original is not", () => {
+    assert.equal(isExactlyInfeasible(scaled), true);
+    assert.equal(isExactlyInfeasible(original), false);
+  });
+
+  it("falls back to the original's rows, accepting an answer that meets them", () => {
+    assert.deepEqual(rescaledAnswerFaults(original, scaled, [-0.1], [10]), { faults: [], fellBack: true });
+  });
+
+  it("falls back to the original's rows, rejecting an answer that misses one", () => {
+    const verdict = rescaledAnswerFaults(original, scaled, [-0.09], [10]);
+    assert.equal(verdict.fellBack, true);
+    assert.notDeepEqual(verdict.faults, []);
+  });
+
+  it("falls back to the original's rows, not the infeasible program's", () => {
+    const farApart: QuadraticProgramSpec = { ...scaled, inequalities: { coefficients: [[1], [-1]], rhs: [-0.2, 0.1] } };
+    assert.deepEqual(rescaledAnswerFaults(original, farApart, [-0.1], [10]), { faults: [], fellBack: true });
   });
 });

@@ -30,11 +30,13 @@ Give the generated properties an exact reference, as #138 proposes. The solver i
   - These are residuals, as main's checkers judged them: they accept every x\* + δ with each |δ_j| within the answer's rounding. They do not bound the distance to the feasible or optimal set, which ill-conditioned rows can make large while every residual is within rounding.
   - The sampled "a feasible point does better" check stays.
 - **The hand-written checker tests** (`test_quadraticProgramChecks.ts`, `test_quadraticProgramCertificates.ts`) and the other suites keep `checkFeasible` and `checkStationary` as they are.
-- **The rescaled property** (`test_quadraticProgramScale.ts`) judges the mapped-back x against the original program's exact reference, as its old checks judged it against the original program. The rescaled program's own data cannot serve: its decimal factors round, so as exact rationals its rows can miss each other and leave it infeasible.
+- **The rescaled property** (`test_quadraticProgramScale.ts`) judges QUADPROG's answer y against the rescaled program's own exact reference: rows, Q·x and the objective. Its decimal factors round, so the rescaled program is not the original, and where rows chain the rounding moves the optimum by more than the original's allowance at the mapped-back x (Codex round 5). When the rounded data are exactly infeasible, which an exact phase 1 (`exactFeasibility.ts`, simplex with Bland's rule on fractions) proves, there is no optimum to judge by; then the mapped-back x need only meet the original's rows, and the property's existing RESCALED_SHARE gap to the original's answer judges the objective. The main property keeps the full verdict.
+- **Phase 1 also runs before the enumeration**, so an infeasible program returns null without trying every set.
 
 ## Decisions
 
 - **Exact reference rather than a solver-side cleanup of x.** #138 names both. Cleaning up x would change the solver's answers in order to suit the oracle, and the issue says the solver is right. Recorded as the recommended option, taken while the user was away.
+- **The rescaled property against its own program, with a fallback** (option A on the PR). The user chose it after Codex round 5 showed the original-program verdict rejecting a correct answer.
 - **Objective against f\* instead of a KKT certificate.** f\* is unique even when the optimal x is not (Q = 0 programs often have an optimal edge), so there is no tolerance on which multipliers to fit.
 
 ## Tests
@@ -43,5 +45,6 @@ Give the generated properties an exact reference, as #138 proposes. The solver i
 - The exact reference itself, both ways:
   - hand programs with a known f\*: a vertex, an optimal edge (Q = 0), a semidefinite Q with a flat direction, a degenerate vertex, repeated and empty equalities, a fractional optimum, an infeasible program;
   - a wrong x rejected: #138's round-30 and round-31 programs and #203's round-10 programs (cancelling large gradient terms); each allowance just met and just missed.
+- The rescaled verdict, both ways: round 5's chain program accepted at its own optimum (and rejected by the original's), an answer short of that optimum rejected; an exactly infeasible rescaled program falling back, accepting an answer that meets the original's rows and rejecting one that misses. Phase 1 on feasible, boundary, degenerate and infeasible rows.
 - A mutation check: each decision above inverted in turn; the tests must fail.
 - A seed sweep over the generated properties, the failing and passing seeds above among them. The trial count stays.
