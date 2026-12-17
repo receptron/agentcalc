@@ -376,6 +376,12 @@ describe("tripleSum", () => {
     assert.equal(roundedSum([[3, 0]]), 3);
   });
 
+  it("rounds a sum just below the smallest normal number once, to the largest subnormal", () => {
+    // 2⁻¹⁰²² − 5·2⁻¹⁰⁷⁷ rounds to the midpoint at 53 bits, which then ties up to the smallest normal.
+    const largestSubnormal = 2 ** -1022 - Number.MIN_VALUE;
+    assert.equal(tripleSum(0, [-1, -1], [2 ** -511, 2 ** -511], [2 ** -511, -5 * 2 ** -566]), largestSubnormal);
+  });
+
   it("is the same in either order of its two factors", () => {
     const SEED = 82;
     const TRIALS = 200;

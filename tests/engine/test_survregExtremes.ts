@@ -444,6 +444,35 @@ describe("the gradient of nearly parallel covariates", () => {
   });
 });
 
+/** The censored median of a fit on (±δ, ∓δ) at duration 1, (1, 1) and (−1, −1) at `low` and `high`, and a subject
+ *  censored at 1 and (6e9, −6e9). */
+function narrowDirectionMedian(distribution: string, offset: number, low: number, high: number): CellValue | undefined {
+  const rows: StoredCellValue[][] = [
+    [1, 1, offset, -offset],
+    [1, 1, -offset, offset],
+    [low, 1, 1, 1],
+    [high, 1, 1, 1],
+    [low, 1, -1, -1],
+    [high, 1, -1, -1],
+    [1, 0, 6e9, -6e9],
+  ];
+  return spilledColumnBeside(`=SURVREG(A1:A7, B1:B7, C1:D7, "${distribution}", "predict")`, rows)[6];
+}
+
+describe("the laws' derivatives near u = 0", () => {
+  it("takes the log-logistic event's derivative as −tanh(u/2), as the closed form h·tanh(h/2) = 1.5, z·e^z = (6e9/2e-5)²", () => {
+    const MEDIAN = 4.135280241946e252;
+    nearRelative(narrowDirectionMedian("loglogistic", 0.00002, 1e-8, 1e8), MEDIAN, 1e-9, "censored median");
+  });
+
+  it("takes the Weibull event's derivative as −expm1(u), as the closed form z·e^z = (6e9/1e-5)²/2", () => {
+    // The closed form to about six digits; 1 − e^u gave 2.31198e218.
+    const MEDIAN = 2.302273824584e218;
+    const TOLERANCE = 1e-5;
+    nearRelative(narrowDirectionMedian("weibull", 0.00001, 1.0131939751311856e-9, 188.4703419549846), MEDIAN, TOLERANCE, "censored median");
+  });
+});
+
 describe("nearly parallel covariates, with each subject's u formed once in double", () => {
   it("answers from each subject's u formed once in double, short of the closed form where that rounding decides it", () => {
     // Outside the contract and pinned: the closed form's median is 1.04041213e279 and its errors 90814.123; the events'

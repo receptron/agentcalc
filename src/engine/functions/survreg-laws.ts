@@ -38,7 +38,7 @@ const [INVERSE, DIRECT] = [-1, 1];
 
 /** The smallest extreme value: density e^(u − e^u), survival e^(−e^u). */
 const extremeValue: ErrorLaw = {
-  event: (u) => ({ value: u - Math.exp(u), first: 1 - Math.exp(u), second: -Math.exp(u) }),
+  event: (u) => ({ value: u - Math.exp(u), first: -Math.expm1(u), second: -Math.exp(u) }),
   censored: (u) => ({ value: -Math.exp(u), first: -Math.exp(u), second: -Math.exp(u) }),
   median: Math.log(Math.LN2),
   shapeSign: INVERSE,
@@ -59,7 +59,7 @@ const normal: ErrorLaw = {
 
 /** The standard logistic: density e^u/(1 + e^u)², survival 1/(1 + e^u). */
 const logisticLaw: ErrorLaw = {
-  event: (u) => ({ value: u - 2 * softplus(u), first: 1 - 2 * logistic(u), second: -2 * logistic(u) * logistic(-u) }),
+  event: (u) => ({ value: u - 2 * softplus(u), first: -Math.tanh(u / 2), second: -2 * logistic(u) * logistic(-u) }),
   censored: (u) => ({ value: -softplus(u), first: -logistic(u), second: -logistic(u) * logistic(-u) }),
   median: 0,
   shapeSign: INVERSE,

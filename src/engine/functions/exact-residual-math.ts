@@ -173,12 +173,12 @@ export function scaledSum(pieces: readonly Piece[]): ScaledNumber {
   return mantissa === 0 ? { mantissa: 0, exponent: 0 } : scaledOf(mantissa, exponent);
 }
 
-/** The exact sum of the pieces rounded once to the nearest double: scaledSum's 53 bits where the answer is normal, and
- *  worked in BigInt where it is subnormal, whose coarser grid would round those 53 bits a second time. */
+/** The exact sum of the pieces rounded once to the nearest double: scaledSum's 53 bits where they lie above the smallest normal
+ *  number, and worked in BigInt at or below it, where the subnormal grid would round those 53 bits a second time. */
 export function roundedSum(pieces: readonly Piece[]): number {
   const sum = scaledSum(pieces);
   const value = plainValue(sum);
-  return sum.mantissa === 0 || Math.abs(value) >= SMALLEST_NORMAL ? value : dyadicPiecesSum(pieces);
+  return sum.mantissa === 0 || Math.abs(value) > SMALLEST_NORMAL ? value : dyadicPiecesSum(pieces);
 }
 
 /** u·v's two exact parts, for scaled u and v whose mantissas lie near 1. */
