@@ -67,7 +67,8 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
     across it to rounding, and the step overshot where scipy's did not). A subproblem that fails with the learned B (damping can leave a curvature QUADPROG
     reads as flat) is solved once more with B the identity before the search gives up.
   - Stopping. Kraft's tests, as scipy runs them with acc = 1E-6: after a step, |f − f0| or ‖s‖ below acc; before
-    one, |∇f·d| + Σ|λᵢ·cᵢ| or ‖d‖ below acc; feasibility is judged on each row's own miss. Where they hold at a
+    one, |∇f·d| + Σ|λᵢ·cᵢ| below acc (slsqp.c tests the step's length only after taking it); feasibility is judged
+    on each row's own miss against 1E-9 of max(1, ‖x‖∞, that row's b), so an unrelated large row does not loosen it. Where they hold at a
     feasible point, that point is the answer, as in scipy.
   - Where the step is no descent direction at a feasible point, the point is the answer where Kraft's tests hold.
     Otherwise B starts afresh once, and a feasible point where the identity's step is
@@ -125,7 +126,8 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   below x's own rounding, an improvement in f below f's own rounding, a curvature over the difference step that
   outweighs f's slope (turning it around, or exaggerating it so no trial gives a tenth of the predicted fall), a
   first-order change below 1E-6 before any trial, a step below 1E-6 on the eleventh trial where one steep coordinate
-  uses up the search, and a step kept as short as f's slope where f is linear along a direction the rows leave free.
+  uses up the search, a step kept as short as f's slope where f is linear along a direction the rows leave free, and
+  a step that meets an equality and leaves f unchanged.
   Each subproblem also carries QUADPROG's stated limits, even where scipy succeeds (decided on #1727 after contract
   round 6): numbers near the ends of the double range, and rows so nearly dependent that the weights combining one
   from the others leave a coefficient more than about 1E8 smaller than theirs. QUADPROG's rank decision on such rows
