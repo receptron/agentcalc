@@ -24,8 +24,11 @@ the telling calculated parts of the argument:
 
 ## Scope
 
-- AGGREGATE reads its fourth argument again as it was decided: the one value it answered, or the reference or operand a
-  choice reached, so a failed reference is retried without choosing again.
+- AGGREGATE reads its fourth argument again as it was decided: the value it answered (an error as its code, a table as
+  an array constant), or the reference or operand a choice reached, so a failed reference is retried without choosing
+  the operand again. Which arguments functions 1 to 13 refuse is still decided from the arguments as written.
+- Not here: a failed reference is retried whole, so a choice inside it (`INDEX(A1:A4,IF(RAND()>0.2,9,1))`, an OFFSET
+  offset chosen by IF) is drawn again on the retry, on main as well.
 - Not here (each draws a choice's condition twice on main as well, and needs a change inside chosenReading.ts): a
   condition answering an array (`IF(RANDARRAY(1,2)<0.2,1,2)`), INDEX reading area_num before it declines a lifted pick,
   and the work a LET or XLOOKUP probe repeats when it cannot write its bindings (no answer changes, as the probe runs
@@ -40,7 +43,9 @@ in two places) is not changed here.
 - Old against new over generated arguments (choices, LETs, IFERROR / IFNA, IFS, SWITCH, INDEX, OFFSET, INDIRECT,
   XLOOKUP, values, errors, arrays, unknown sheets) through every caller, several seeds: answers differ only where the
   old code calculated the whole call and that evaluation disagreed with the argument the call chooses; each changed
-  answer is the one the chosen argument gives.
+  answer is the one the chosen argument gives. AGGREGATE's functions 1 to 13 with a value, an error or a table as the
+  fourth argument (`1/0`, `NA()`, `SUM(A1:A2)`, `IF(TRUE,2,3)`, `IF(TRUE,{1,2},{3,4})`) answer as on main, which the
+  same tests pin.
 - `tests/engine/test_referencedReadOnce.ts`: draw counts through a stub context for ISREF, SHEET, SHEETS, FORMULATEXT,
   PHONETIC, CELL and AGGREGATE (ISFORMULA shares FORMULATEXT's reading; GETPIVOTDATA is not counted); they fail on the
   old code. `tests/engine/test_referenceThroughChoice.ts`: `readingThrough` in both directions.

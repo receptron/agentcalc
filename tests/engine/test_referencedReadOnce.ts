@@ -6,6 +6,7 @@ import "../../src/engine/index.ts";
 import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
+import { answerBeside } from "./formulaAnswers.ts";
 
 const COLUMN = [1, 2, 3, 4];
 const DRAW = "K()";
@@ -18,6 +19,7 @@ function callOf(name: string, args: string[], draws: readonly FormulaValue[]): {
   const evaluate = (formula: string): FormulaValue => {
     reads.push(formula);
     if (formula.startsWith('"')) return formula.slice(1, -1);
+    if (formula.startsWith("{")) return [constantRow(formula)];
     const cell = CELL_ROW.exec(formula);
     if (cell !== null) return COLUMN[Number(cell[1]) - 1] ?? 0;
     if (!formula.includes(DRAW)) return Number(formula);
@@ -40,8 +42,12 @@ function callOf(name: string, args: string[], draws: readonly FormulaValue[]): {
   return { answer: functionRegistry.get(name)?.handler(args, context), reads };
 }
 
-/** A range's values: one of A1:A4's cells, or the whole column. */
+/** The numbers of a one-row array constant (`{1,2}`). */
+const constantRow = (text: string): number[] => text.trim().slice(1, -1).split(",").map(Number);
+
+/** A range's values: an array constant's, one of A1:A4's cells, or the whole column. */
 const rangeOf = (range: string): number[] => {
+  if (range.trim().startsWith("{")) return constantRow(range);
   const cell = CELL_ROW.exec(range.trim());
   return cell === null ? COLUMN : [COLUMN[Number(cell[1]) - 1] ?? 0];
 };
@@ -74,21 +80,24 @@ describe("an error the calculation answered is the value read", () => {
     assert.deepEqual([answer, draws(reads)], [spreadsheetError("#DIV/0!"), 1]);
   });
 
-  it("AGGREGATE still reads k as before when its calculation throws", () => {
+  it("AGGREGATE still reads k as before when its calculation throws, and what that reading throws escapes", () => {
+    const throws = { count: 0 };
+    const evaluate = (formula: string): number => (formula === DRAW ? thrown(throws) : Number(formula));
     const context: FunctionContext = {
       functionName: "AGGREGATE",
       getCellValue: () => 0,
       getRangeValues: () => COLUMN,
       getRangeGrid: () => COLUMN.map((value) => [value]),
-      evaluateFormula: (formula) => (formula === DRAW ? thrown() : Number(formula)),
-      evaluateValue: (formula) => (formula === DRAW ? thrown() : Number(formula)),
+      evaluateFormula: evaluate,
+      evaluateValue: evaluate,
     };
-    assert.throws(() => functionRegistry.get("AGGREGATE")?.handler(["14", "4", "A1:A4", DRAW], context));
+    assert.throws(() => functionRegistry.get("AGGREGATE")?.handler(["14", "4", "A1:A4", DRAW], context), /calculation 2 failed/);
   });
 });
 
-function thrown(): never {
-  throw new Error("calculation failed");
+function thrown(throws: { count: number }): never {
+  throws.count += 1;
+  throw new Error(`calculation ${throws.count} failed`);
 }
 
 describe("AGGREGATE reads its fourth argument again as it was decided", () => {
@@ -106,7 +115,27 @@ describe("AGGREGATE reads its fourth argument again as it was decided", () => {
 describe("a reference a choice reached that fails", () => {
   it("is read again without choosing again", () => {
     const { reads } = callOf("AGGREGATE", ["14", "4", "A1:A4", "IF(K()<1,OFFSET(A1,-1,0),1)"], [0, 5, 5]);
-    assert.equal(draws(reads), 1);
+    assert.deepEqual([draws(reads), reads.includes("OFFSET(A1,-1,0)")], [1, true]);
+  });
+});
+
+describe("AGGREGATE's functions 1 to 13 read a fourth argument the calculation answered", () => {
+  it("as that answer, a table chosen by one draw", () => {
+    const { answer, reads } = callOf("AGGREGATE", ["9", "4", "A1:A4", DRAW], [[[1, 2]], [[3, 4]]]);
+    assert.deepEqual([answer, draws(reads)], [1 + 2 + 3 + 4 + 1 + 2, 1]);
+  });
+
+  [
+    ["=AGGREGATE(9,6,A1:A4,1/0)", 10],
+    ["=AGGREGATE(9,4,A1:A4,1/0)", "#DIV/0!"],
+    ["=AGGREGATE(9,6,A1:A4,NA())", 10],
+    ["=AGGREGATE(9,4,A1:A4,NA())", "#N/A"],
+    ["=AGGREGATE(9,4,A1:A4,SUM(A1:A2))", 13],
+    ["=AGGREGATE(9,4,A1:A4,IF(TRUE,2,3))", 12],
+    ["=AGGREGATE(9,4,A1:A4,IF(TRUE,{1,2},{3,4}))", 13],
+  ].forEach(([formula, expected]) => {
+    it(`${String(formula)} is ${JSON.stringify(expected)}, as the same value written there`, () =>
+      assert.deepEqual(answerBeside(COLUMN, String(formula)), expected));
   });
 });
 
