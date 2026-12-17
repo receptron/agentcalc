@@ -25,12 +25,9 @@ const VALUE_ERROR = "#VALUE!";
 
 const textOf = (tokens: readonly FormulaToken[]): string => tokens.map((token) => token.text).join("");
 
-/** The nearest token before `at` that is no space, or undefined. */
-function tokenBefore(tokens: readonly FormulaToken[], at: number): FormulaToken | undefined {
-  let index = at - 1;
-  while (index >= 0 && isWhitespace(tokens[index])) index -= 1;
-  return tokens[index];
-}
+/** Whether the brackets at `first` are an invocation's arguments (`LAMBDA(x,x)(A1)`): just after a closing bracket,
+ *  with no space between, since a space there is an intersection (`(A1:B3) (A1):B2`). */
+const isInvocation = (tokens: readonly FormulaToken[], first: number): boolean => isOther(tokens[first - 1], ")");
 
 /** The nearest token after `at` that is no space, or undefined: the evaluator reads `OFFSET (A1)` as a call too. */
 function tokenAfter(tokens: readonly FormulaToken[], at: number): FormulaToken | undefined {
@@ -49,10 +46,10 @@ const bindsNames = (tokens: readonly FormulaToken[]): boolean =>
   tokens.some((token, index) => BINDING_CALLS.has(token.text.toUpperCase()) && isCalled(tokens, index));
 
 /** Whether a bracketed operand of a chain goes without its brackets: one call (which may answer a reference,
- *  `(IF(TRUE,A1:B2)):C3`, written in on its sheet), or a reference in a chain naming no sheet. Brackets just after a
- *  closing bracket are a call's arguments (`LAMBDA(x,x)(A1)`), never a group. */
+ *  `(IF(TRUE,A1:B2)):C3`, written in on its sheet), or a reference in a chain naming no sheet. An invocation's
+ *  arguments are never a group. */
 function isDroppable(tokens: readonly FormulaToken[], operand: RangeOperand, chainNamesSheet: boolean): boolean {
-  if (!operand.bracketed || isOther(tokenBefore(tokens, operand.first), ")")) return false;
+  if (!operand.bracketed || isInvocation(tokens, operand.first)) return false;
   return operand.kind === "call" || (operand.kind === "reference" && !chainNamesSheet);
 }
 
@@ -62,7 +59,6 @@ const isCellPart = (token: FormulaToken): boolean =>
   isOther(token, ")") ||
   token.kind === "sheet" ||
   isOther(token, SHEET_MARK) ||
-  isOther(token, RANGE_OPERATOR) ||
   (isOnExcelGrid(token.text) && endKind(token.text) === "cell");
 
 /** The index of the word a call operand calls, brackets around it left aside (`(IF(…))` calls IF), or -1. */
@@ -107,11 +103,11 @@ function isPlainCall(tokens: readonly FormulaToken[], operand: RangeOperand): bo
   return callCount(tokens, operand) === 1 && spansOperand(tokens, at, operand) && !isOther(tokenAfter(tokens, operand.last), "(");
 }
 
-/** Whether an operand is one the chain reads where it is written: cells (in brackets or not, on a named sheet or not)
- *  not just after a closing bracket, or one call as `isPlainCall` permits. Whole rows and columns, names, literals,
- *  invocations and any other call are not. */
+/** Whether an operand is one the chain reads where it is written: one cell (in brackets or not, on a named sheet or not)
+ *  that is no invocation's argument, or one call as `isPlainCall` permits. A range, whole rows and columns, names,
+ *  literals, invocations and any other call are not. */
 function isPlainOperand(tokens: readonly FormulaToken[], operand: RangeOperand): boolean {
-  if (isOther(tokenBefore(tokens, operand.first), ")")) return false;
+  if (isInvocation(tokens, operand.first)) return false;
   if (operand.kind === "call") return isPlainCall(tokens, operand);
   const inside = operand.bracketed ? tokens.slice(operand.first + 1, operand.last) : tokens.slice(operand.first, operand.last + 1);
   return operand.kind === "reference" && inside.every(isCellPart);
@@ -158,19 +154,20 @@ function chainAsWritten(tokens: readonly FormulaToken[], operands: readonly Rang
   return isReadAsWritten(tokens, operands) && standsAlone(tokens, first, last);
 }
 
-/** A chain's bracketed operands that go without their brackets. */
-function chainDroppable(tokens: readonly FormulaToken[], operands: readonly RangeOperand[], binds: boolean): RangeOperand[] {
+/** A chain's bracketed operands that go without their brackets, and whether the chain is read as written. */
+function chainDroppable(tokens: readonly FormulaToken[], operands: readonly RangeOperand[], binds: boolean): { asWritten: boolean; droppable: RangeOperand[] } {
   const asWritten = chainAsWritten(tokens, operands, binds);
   const namesSheet = operands.some((operand) => carriesSheet(operand, asWritten));
-  return operands.filter((operand) => isDroppable(tokens, operand, namesSheet));
+  return { asWritten, droppable: operands.filter((operand) => isDroppable(tokens, operand, namesSheet)) };
 }
 
-/** The first bracketed operand of a range chain that goes without its brackets, or undefined. */
-function droppableOperand(tokens: readonly FormulaToken[]): RangeOperand | undefined {
+/** The bracketed operands to drop next: every one in a chain read as written, since each such chain stands alone as an
+ *  argument and dropping its brackets leaves every other chain as it was; else the first droppable one, as on main. */
+function droppableOperands(tokens: readonly FormulaToken[]): readonly RangeOperand[] {
   const binds = bindsNames(tokens);
-  return rangeChains(tokens)
-    .flatMap(({ operands }) => chainDroppable(tokens, operands, binds))
-    .at(0);
+  const chains = rangeChains(tokens).map(({ operands }) => chainDroppable(tokens, operands, binds));
+  const standing = chains.filter((chain) => chain.asWritten).flatMap((chain) => chain.droppable);
+  return standing.length > 0 ? standing : chains.flatMap((chain) => chain.droppable).slice(0, 1);
 }
 
 /** The tokens with `operand`'s brackets, and the spaces just inside them, left out. */
@@ -181,14 +178,16 @@ function withoutBrackets(tokens: readonly FormulaToken[], { first, last }: Range
   return [...tokens.slice(0, first), ...inside.slice(start, end + 1), ...tokens.slice(last + 1)];
 }
 
-/** The tokens with every droppable operand's brackets left out, one pair at a time. */
+/** The tokens with every droppable operand's brackets left out: the chains read as written at once, the rest one pair
+ *  at a time. The operands are dropped last first, so each one's place still holds. */
 function withAllDropped(tokens: readonly FormulaToken[]): readonly FormulaToken[] {
-  const operand = droppableOperand(tokens);
-  return operand === undefined ? tokens : withAllDropped(withoutBrackets(tokens, operand));
+  const operands = droppableOperands(tokens);
+  if (operands.length === 0) return tokens;
+  return withAllDropped(operands.toReversed().reduce<readonly FormulaToken[]>(withoutBrackets, tokens));
 }
 
 /** A formula body (no leading `=`) with each bracketed reference or call beside a range operator written without its
- *  brackets, as `droppableOperand` finds them; the same string when there is none. */
+ *  brackets, as `droppableOperands` finds them; the same string when there is none. */
 export function withRangeOperandBracketsDropped(body: string, tokens?: readonly FormulaToken[]): string {
   if (!body.includes("(") || !body.includes(RANGE_OPERATOR)) return body;
   const read = tokens ?? formulaTokens(body, SPREADSHEET_ERRORS);

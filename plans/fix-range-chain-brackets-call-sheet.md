@@ -14,9 +14,10 @@ its sheet, and the evaluator read the bracketed chain wrongly.
 - Which operands keep a chain's brackets (rangeOperandBrackets.ts), and, in the evaluator, a blank cell a call
   answers in a chain naming a sheet, joined on its sheet like any reference (bare chains such as
   `=ROWS(Sheet2!A1:LET(x,Sheet2!A11,x))` change too).
-- Brackets just after a closing bracket are a call's arguments (`LAMBDA(x,1/0)(A1)`) and are never dropped, in any chain.
+- Brackets just after a closing bracket, with no space between, are a call's arguments (`LAMBDA(x,1/0)(A1)`) and are
+  never dropped, in any chain; with a space they are an intersection operand, as on main.
 - A sheet named among a call's arguments is ignored in one shape only, stated as what is permitted after three review
-  rounds of excluding unsafe forms one at a time: a chain of exactly two plain operands (cells, in brackets or not, or
+  rounds of excluding unsafe forms one at a time: a chain of exactly two plain operands (single cells, in brackets or not, or
   one call of CHOOSE, IF, IFS, SWITCH, INDEX, OFFSET or INDIRECT holding no other call, whose argument list ends it and
   is the whole operand, neither just after a closing bracket), one of them a call naming a sheet, standing as a whole
   argument of a call or as the whole formula, with no space in it, in a formula that calls no LET or LAMBDA. Every
@@ -36,7 +37,9 @@ its sheet, and the evaluator read the bracketed chain wrongly.
 
 ## Fix
 
-Brackets go one pair at a time, as on main. A call operand does not count as naming a sheet for the bracket rule
+Outside the permitted shape brackets go one pair at a time, as on main; within it every permitted chain's brackets are
+dropped in one pass, last first, so a long formula of such chains is rewritten in one pass rather than once per chain
+(review 9: the time grew with the cube of its length). A call operand does not count as naming a sheet for the bracket rule
 (`carriesSheet`) in the permitted shape (`chainAsWritten`: two operands `isPlainOperand` accepts, one a call naming a
 sheet, `standsAlone` as a whole argument or formula, in a formula `bindsNames` clears); in any other chain it counts, as
 on main. The reference a call answers is

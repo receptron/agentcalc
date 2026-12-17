@@ -157,14 +157,16 @@ describe(`rangeOperandBrackets: generated ranges (RANGE_BRACKETS_SEED=${SEED})`,
 // A sheet named among a call's arguments carries over to no neighbour of the call, so it keeps no bracket in its chain:
 // `ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))` answered 1 where Excel, and the same formula without the brackets, answer 5.
 const CALL_CHAIN_TRIALS = 150;
-const OWN_SHEET_REFERENCES = ["$A2", "A6", "B$3", "C4", "A1:B2"];
+// A cell standing as an operand is a single cell: a bracketed range beside a call keeps main's reading.
+const OWN_SHEET_CELLS = ["$A2", "A6", "B$3", "C4"];
+const OWN_SHEET_REFERENCES = [...OWN_SHEET_CELLS, "A1:B2"];
 const CALL_ARGUMENTS = ["Sheet2!F4:F1", "Sheet2!A1", "'Sheet2'!B2", "A3", "1"];
 
-/** A chain operand on the formula's own sheet: a reference, or a call answering one with perhaps a sheet among its
+/** A chain operand on the formula's own sheet: a cell, or a call answering a reference with perhaps a sheet among its
  *  arguments; written bare and, half the time, in brackets. */
 function callChainOperand(random: Random): readonly [string, string] {
   const [reference, argument] = [pick(random, OWN_SHEET_REFERENCES), pick(random, CALL_ARGUMENTS)];
-  const shapes = [reference, `CHOOSE(1,${reference},${argument})`, `IF(TRUE,${reference},${argument})`, `OFFSET(${reference},0,0)`];
+  const shapes = [pick(random, OWN_SHEET_CELLS), `CHOOSE(1,${reference},${argument})`, `IF(TRUE,${reference},${argument})`, `OFFSET(${reference},0,0)`];
   const bare = pick(random, shapes);
   return [random() < 0.5 ? `(${bare})` : bare, bare];
 }
@@ -278,6 +280,9 @@ describe("a chain the relaxation does not reach", () => {
     assert.equal(twoSheetAnswer("=ROWS(CHOOSE (1,A6,Sheet2!F4:F1):(A2))"), 1);
     assert.equal(twoSheetAnswer("=ROWS((CHOOSE(1,A6,Sheet2!F4:F1):(A2)))"), 1);
     assert.equal(twoSheetAnswer("=ROWS(($A2):(A1):CHOOSE(1,A6,Sheet2!A1))"), 1);
+    assert.equal(twoSheetAnswer("=SUM(CHOOSE(1,A6,Sheet2!A1):(A2:(B3)))"), "#VALUE!");
+    assert.equal(twoSheetAnswer("=SUM((A1:B3) (A1):B2)"), "#ERROR!");
+    assert.equal(withRangeOperandBracketsDropped("SUM((A1:B3) (A1):B2)"), "SUM((A1:B3) A1:B2)");
     assert.equal(withRangeOperandBracketsDropped("SUM(Sheet2!(A1):(B2))"), "SUM(Sheet2!A1:(B2))");
     ["ROWS(CHOOSE (1,A6,Sheet2!F4:F1):(A2))", "ROWS((CHOOSE(1,A6,Sheet2!F4:F1):(A2)))"].forEach((body) =>
       assert.equal(withRangeOperandBracketsDropped(body), body),
@@ -286,8 +291,18 @@ describe("a chain the relaxation does not reach", () => {
 
   it("reads the permitted chain on either side of the call, and as the whole formula", () => {
     assert.equal(twoSheetAnswer("=ROWS(CHOOSE(1,A6,Sheet2!F4:F1):(A2))"), 5);
-    assert.equal(twoSheetAnswer("=ROWS(1,(A2):CHOOSE(1,A6,Sheet2!F4:F1))"), twoSheetAnswer("=ROWS(1,A2:CHOOSE(1,A6,Sheet2!F4:F1))"));
+    assert.equal(twoSheetAnswer("=SUM(1,(A2):CHOOSE(1,A6,Sheet2!F4:F1))"), twoSheetAnswer("=SUM(1,A2:CHOOSE(1,A6,Sheet2!F4:F1))"));
+    assert.equal(withRangeOperandBracketsDropped("SUM(1,(A2):CHOOSE(1,A6,Sheet2!F4:F1))"), "SUM(1,A2:CHOOSE(1,A6,Sheet2!F4:F1))");
     assert.equal(withRangeOperandBracketsDropped("(A2):CHOOSE(1,A6,Sheet2!F4:F1)"), "A2:CHOOSE(1,A6,Sheet2!F4:F1)");
+  });
+});
+
+describe("a long formula of chains", () => {
+  it("reads every permitted argument of a long formula as written", () => {
+    const term = (k: number): string => `ROWS(${k % 2 === 0 ? "(A1):IF(1,A2,Sheet2!A1)" : "IF(1,A2,Sheet2!A1):(A1)"})`;
+    const terms = Array.from({ length: LONG_CHAIN }, (_, k) => term(k));
+    const bare = terms.map((text) => text.replace("(A1)", "A1"));
+    assert.equal(withRangeOperandBracketsDropped(terms.join("+")), bare.join("+"));
   });
 
   it("keeps a long chain ending in a call naming a sheet, as on main", () => {
