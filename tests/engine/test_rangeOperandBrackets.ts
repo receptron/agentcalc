@@ -76,6 +76,9 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     "LAMBDA(x,1/0)(A1):B2",
     "LAMBDA(x,1/0)(A1):CHOOSE(1,B2,Sheet2!C1)",
     "2:(3:4):5:IF(TRUE,#N/A,Sheet2!C1)",
+    "(2:3):CHOOSE(1,A2,Sheet2!C3)",
+    "(A:B):CHOOSE(1,A2,Sheet2!C3)",
+    "(A1):CHOOSE(1,B2,Sheet2!C3):LAMBDA(y,y)(C3)",
     "('My Sheet'!A1):B2",
     '"(A1):B2"',
     "(A1:B2",
@@ -173,7 +176,7 @@ function twoSheetAnswer(formula: string): unknown {
   return errorCodeOf(value) ?? value;
 }
 
-describe(`a chain whose call names a sheet among its arguments (RANGE_BRACKETS_SEED=${SEED})`, () => {
+describe(`a chain of cells and calls whose call names a sheet among its arguments (RANGE_BRACKETS_SEED=${SEED})`, () => {
   it("answers the issue's formula as it reads without the brackets", () => {
     assert.equal(twoSheetAnswer("=ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))"), 5);
     ["=ROWS(($A2):IF(TRUE,Sheet2!A6))", "=ROWS($A2:IF(TRUE,Sheet2!A6))", "=SUM((A1):CHOOSE(1,Sheet2!B2))"].forEach((formula) =>
@@ -223,5 +226,12 @@ describe("a chain the relaxation does not reach", () => {
 
   it("keeps the group a row number would pair across", () => {
     assert.equal(twoSheetAnswer("=SUM(2:(3:4):5:IF(TRUE,#N/A,Sheet2!C1))"), "#VALUE!");
+  });
+
+  it("keeps whole rows and columns, and a chain ending in an invocation, as on main", () => {
+    assert.equal(twoSheetAnswer("=ROWS((2:3):CHOOSE(1,A2,Sheet2!C3))"), 2);
+    assert.equal(twoSheetAnswer("=COLUMNS((A:B):CHOOSE(1,A2,Sheet2!C3))"), 2);
+    assert.equal(twoSheetAnswer("=ROWS(IF(TRUE,A2,Sheet2!C3):(2:3))"), 2);
+    assert.equal(twoSheetAnswer("=SUM((A1):CHOOSE(1,B2,Sheet2!C3):LAMBDA(y,y)(C3))"), "#VALUE!");
   });
 });
