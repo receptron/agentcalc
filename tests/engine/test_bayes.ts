@@ -158,7 +158,7 @@ describe("BAYES.ABTEST with counts on each side of 2^53", () => {
 });
 
 // Beta(α, 3) arms with α past 2^53: α(1 − X) tends to Gamma(3), so P(B > A) = I_{r/(1+r)}(3, 3) with r = α_B / α_A (mpmath).
-const BETA_THREE_ARMS_REFERENCE = 0.7901234567901234551;
+const BETA_THREE_ARMS_REFERENCE = 0.7901234567901234;
 const NEAR_2_53 = 9007199254740990;
 
 describe("BAYES.ABTEST where a density is narrower than a double's spacing", () => {
