@@ -59,8 +59,27 @@ describe("numpy's column means and spreads", () => {
     );
   });
 
-  it("answers no columns for none", () => {
+  it("takes a spread about the column's own mean, summed in the same order: ±1 about 2^52+1 alone, 0 and 2 about 2^52 beside a second column", () => {
+    const column = [...Array<number>(4).fill(2 ** 52), ...Array<number>(4).fill(2 ** 52 + 2)];
+    assert.deepEqual(numpyColumnStds([column], 1), [Math.sqrt(8 / 7)]);
+    assert.deepEqual(numpyColumnStds([column, column], 1), [Math.sqrt(16 / 7), Math.sqrt(16 / 7)]);
+  });
+
+  it("answers no columns for none, NaN for an empty column at every width, and an infinite spread for a column no longer than ddof", () => {
     assert.deepEqual(numpyColumnMeans([]), []);
     assert.deepEqual(numpyColumnStds([], 1), []);
+    assert.deepEqual(numpyColumnStds([[]], 1), [NaN]);
+    assert.deepEqual(numpyColumnStds([[], []], 1), [NaN, NaN]);
+    assert.deepEqual(numpyColumnStds([[1, 2]], 3), [Infinity]);
+    assert.deepEqual(
+      numpyColumnStds(
+        [
+          [1, 2],
+          [3, 5],
+        ],
+        2,
+      ),
+      [Infinity, Infinity],
+    );
   });
 });

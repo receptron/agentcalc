@@ -19,8 +19,9 @@ export function numpyColumnMeans(columns: readonly (readonly number[])[]): numbe
   return columns.map((column) => mean([...column]));
 }
 
-/** Each column's standard deviation with `ddof`. */
+/** Each column's standard deviation with `ddof`; numpy divides by n − ddof or 0, whichever is larger, so an empty
+ *  column is NaN and one no longer than ddof is infinite. */
 export function numpyColumnStds(columns: readonly (readonly number[])[], ddof: number): number[] {
   const std = stdSummedBy(columnSum(columns.length));
-  return columns.map((column) => std(column, ddof));
+  return columns.map((column) => std(column, Math.min(ddof, column.length)));
 }

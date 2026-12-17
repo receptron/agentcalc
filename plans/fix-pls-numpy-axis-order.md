@@ -15,6 +15,9 @@ took every mean from the top and every spread pairwise, so it disagreed both way
 - `numpyColumns.ts` (new, pure): `numpyColumnMeans` and `numpyColumnStds`, each column summed by numpy's rule for the
   block's width. Means stay overflow-safe (`overflowSafe`) and a column of one repeated value keeps its value exactly
   (`meanSummedBy`), as `mean` did.
+- `numpyColumnStds` divides by n − ddof or 0, whichever is larger, as numpy does: an empty column is NaN and one no
+  longer than ddof infinite. `numpyStd` keeps its old division; PLS and CCA never reach either case (`plsFit` needs
+  two rows).
 - `numpy-sum.ts`: `stdSummedBy(sum)` is numpy's std with the sums taken by `sum`; `numpyStd` is it with `numpySum`.
 - `scaledBlock` (`pls-math.ts`) takes its means and spreads from `numpyColumns.ts`.
 
