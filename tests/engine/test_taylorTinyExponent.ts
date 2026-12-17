@@ -21,8 +21,8 @@ const SMALLEST_NORMAL = 2.2250738585072014e-308;
 const LEAST_MIXED_SHARE = 0.02;
 const TINY_EXPONENTS = [1e-300, 1e-200, 1e-100, 1e-30, 1e-17, 1.2e-16, 1e-15];
 
-/** The product of `factors` with its power of two kept apart, so no partial product leaves the doubles; rounded once at
- *  the end, which is exact enough for a normal result. */
+/** The product of `factors` with its power of two kept apart, so no partial product underflows or overflows; each step
+ *  rounds as an ordinary product does, which is close enough for a normal result. */
 function scaledProduct(factors: readonly number[]): number {
   const [mantissa, exponent] = factors.reduce<[number, number]>(
     ([m, e], factor) => {
@@ -176,6 +176,14 @@ describe("a coefficient below the normal numbers leaves the others to the scaled
     const expected = [1.0000000000000025e-30, 3.704010146871835e-251];
     expected.forEach((value, k) => assertClose(powerSeries([1e-100, 1.2347e-320, 0, 0], 0.3)?.[k], value, `k = ${k}`));
     expected.forEach((value, k) => assertClose(powerSeries([1e-100, 1.2347e-320], 0.3)?.[k], value, `alone k = ${k}`));
+  });
+
+  it("keeps the plain answer at a subnormal order where a lost weight sends the others to the scaled route", () => {
+    // Weight 2^-52 at x², lost in (r + 1)·2 − 2; x's scaled 1.6296927674613E-311 is subnormal, so the plain value stands
+    // there, and x² is mpmath's (4000 bits from the inputs as doubles), where main answered 2.2204460492503387E-16.
+    const series = powerSeries([2 ** 100, 2 ** -880, 2 ** 100], 3 * 2 ** -54);
+    assert.equal(series?.[1], 2.1729236899484e-311);
+    assertClose(series?.[2], 1.665334536937754e-16, "x²");
   });
 
   it("answers the normal orders of a tiny power whose x⁴ and x⁵ are subnormal, each order judged alone", () => {

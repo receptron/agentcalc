@@ -123,6 +123,11 @@ describe("the scaled route of a power's recurrence", () => {
     // A scaled coefficient past the largest number is not an answer: x², 1E310, keeps the plain Infinity, while x³,
     // exactly 2·a_3·a_0 + 2·a_1·a_2 = 2, is vouched for alone (main: NaN).
     assert.deepEqual(powerSeries([1, 1e155, 0, 1], 2), [1, 2e155, Infinity, 2]);
+    // A scaled coefficient that converts to Infinity or to 0 from a nonzero value is refused as well: x³ keeps the plain
+    // NaN (0 times an earlier non-finite coefficient), where the scaled values are about 2E310 and 5E-355.
+    assert.ok(Number.isNaN(powerSeries([1, 1e155, 1e155, 0], 2)?.[3]));
+    assert.deepEqual(powerSeries([1e308, 0, 1e308, 1e-200], 0.5)?.slice(2, 3), [5e153]);
+    assert.ok(Number.isNaN(powerSeries([1e308, 0, 1e308, 1e-200], 0.5)?.[3]));
     // (1000 + 1E102·x + 1E-100·x²)³: the x⁴ coefficient 3·a_1²·a_2 + 3·a_0·a_2² is answered.
     const cube = powerSeries([1000, 1e102, 1e-100, 0, 0], 3);
     assert.ok(cube !== null && Math.abs((cube[4] ?? 0) - 3e104) <= RELATIVE_TOLERANCE * 3e104, JSON.stringify(cube));
@@ -180,8 +185,8 @@ describe("a power whose plain products underflow", () => {
   it("recovers a sum that cancels only after its products were rounded, and keeps one that cancels exactly", () => {
     assert.equal(powerSeries([2 ** -700, 2 ** -710, 1.0625 * 2 ** -722], 0.5)?.[2], 2 ** -377);
     assert.equal(powerSeries([2 ** -700, 2 ** -710, 2 ** -722], 0.5)?.[2], 0);
-    // Recovered only where the scaled route vouches for the whole series: a later coefficient that cancels with an
-    // uncertain residue leaves every coefficient as the plain recurrence answers it.
+    // Recovered only where every term of the scaled route passes its error bound: a later coefficient that cancels with
+    // an uncertain residue leaves every coefficient as the plain recurrence answers it.
     assert.equal(powerSeries([2 ** -700, 2 ** -710, 1.0625 * 2 ** -722, 2 ** -737], 0.5)?.[2], 0);
   });
 });

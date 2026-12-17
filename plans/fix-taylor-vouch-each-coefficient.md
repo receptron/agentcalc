@@ -20,8 +20,8 @@ so one subnormal coefficient took the vouched answers of all the others with it:
 
 - `test_taylorTinyExponent.ts`: the generated property against the closed form of `(A + B·x)^r` now checks every normal
   coefficient whatever the others are, rather than skipping a trial with any subnormal coefficient; the closed form is
-  formed from its factors with the power of two kept apart, so it stays exact where a coefficient before it is
-  subnormal. The property asserts that enough trials mix subnormal and normal coefficients. The issue's two series are
+  formed from its factors with the power of two kept apart, so no partial product underflows where a coefficient
+  before it is subnormal (each product still rounds). The property asserts that enough trials mix subnormal and normal coefficients. The issue's two series are
   pinned to mpmath.
 - `test_taylorPowerOverflow.ts`: three pins held the all-or-nothing answers. `(1E100+1E-249*x+1E308*x^2)^0.25` and its
   `1E-248` twin, and `1E150*SQRT(1E308+1E-200*x^2+1E307*x^3)`, answered `#NUM!`; they now answer the vouched orders,
