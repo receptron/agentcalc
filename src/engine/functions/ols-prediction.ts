@@ -4,18 +4,17 @@
  * it; the rules live in ols-prediction-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import type { RegressionData } from "./linest-math";
-import { defaultNewXs, gridArg, newXs, predictions } from "./linest";
-import { olsData } from "./ols";
+import { newXGrid, newXs, predictions } from "./linest";
+import { olsData, type OlsData } from "./ols";
 import { alphaOrError, DEFAULT_ALPHA, PREDICTION_HEADER, predictionModel, predictionRow } from "./ols-prediction-math";
-import { isLeftOut, optionalNumberArg } from "./table-args";
+import { optionalNumberArg } from "./table-args";
 
 /** The new x points, one value per variable each, in the order TREND lays out its answers; a new_x
  *  of the wrong shape is TREND's #REF!. */
-function newPoints(args: string[], context: FunctionContext, data: RegressionData): number[][] | SpreadsheetError {
-  const grid = newXs(isLeftOut(args, 2) ? defaultNewXs(args, context) : gridArg(requiredArg(context, args, 2), context));
+function newPoints(args: string[], context: FunctionContext, { data, grids }: OlsData): number[][] | SpreadsheetError {
+  const grid = newXs(newXGrid(args, context, grids, 2));
   if (isSpreadsheetErrorValue(grid)) return grid;
   const points: number[][] = [];
   const laidOut = predictions(data, grid, (xs) => points.push(xs));
@@ -26,7 +25,7 @@ function newPoints(args: string[], context: FunctionContext, data: RegressionDat
 const predictHandler: FunctionHandler = (args, context) => {
   const read = olsData(args, context, null, 4);
   if (isSpreadsheetErrorValue(read)) return read;
-  const points = newPoints(args, context, read.data);
+  const points = newPoints(args, context, read);
   if (isSpreadsheetErrorValue(points)) return points;
   const alpha = optionalNumberArg(args, context, 3, DEFAULT_ALPHA);
   const checked = isSpreadsheetErrorValue(alpha) ? alpha : alphaOrError(alpha);

@@ -4,13 +4,12 @@
  * arguments are read as OLS reads them (and new_x as TREND reads it); the rules live in logit-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { RegressionData } from "./linest-math";
-import { defaultNewXs, gridArg, newXs, predictions } from "./linest";
+import { newXGrid, newXs, predictions } from "./linest";
 import { fitLogit, isBinaryOutcome, logitDesign, logitSummary, probabilityAt, type LogitFit } from "./logit-math";
 import { olsData } from "./ols";
-import { isLeftOut } from "./table-args";
 
 interface FittedLogit {
   fit: LogitFit;
@@ -39,7 +38,7 @@ const logitHandler: FunctionHandler = (args, context) => {
 const predictHandler: FunctionHandler = (args, context) => {
   const read = olsData(args, context, null, 3);
   if (isSpreadsheetErrorValue(read)) return read;
-  const grid = newXs(isLeftOut(args, 2) ? defaultNewXs(args, context) : gridArg(requiredArg(context, args, 2), context));
+  const grid = newXs(newXGrid(args, context, read.grids, 2));
   if (isSpreadsheetErrorValue(grid)) return grid;
   const result = fitted(read.data, read.withConstant);
   if (isSpreadsheetErrorValue(result)) return result;
