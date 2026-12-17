@@ -11,7 +11,8 @@ started at their own minimum; a case is drawn again unless double precision dete
 tolerance, through f and through scipy's difference step (no evaluation of f could do better, and where f's rounding
 swamps its slope the noise decides where any SLSQP stops; see resolvable). Its exact minimum comes from the KKT
 system of the one active set that is primal and dual feasible. scipy's SLSQP (default options) is run from the same
-start: "scipy_kkt" records whether it reached that minimum, and "scipy_x" / "scipy_fun" / "scipy_success" where it
+start: "scipy_kkt" records whether it reached that minimum, with f as given and with f scaled by 1 ± 1E-12 (a tie at
+one of Kraft's thresholds that rounding decides is no contract), and "scipy_x" / "scipy_fun" / "scipy_success" where it
 stopped. The contract: where scipy_kkt, the engine must answer the minimum; elsewhere it may answer the minimum, the
 point scipy stops at or one whose f is within Kraft's absolute accuracy of that point's (where scipy reports
 success), a point whose f is within that accuracy of the minimum's (his tests cannot tell them apart, so scipy's
@@ -47,6 +48,9 @@ EQUALITY_CHANCE = 0.4
 NORMAL_TERM_CHANCE = 0.3
 # A search started at its own minimum must stop there; the stall tests are what decide it.
 START_AT_MINIMUM_CHANCE = 0.3
+# scipy's reaching the minimum counts only where it also does so with f scaled by these: a run that rounding at one
+# of Kraft's threshold ties decides is no contract on which side MINIMIZE's own rounding lands.
+ROBUSTNESS_SCALES = (1 + 1e-12, 1 - 1e-12)
 # Primal and dual feasibility of a candidate active set, relative to each row's scale.
 KKT_SLACK = 1e-9
 REFINEMENTS = 3
@@ -196,12 +200,20 @@ def resolvable(case, exact):
     return bool(np.all(shifts <= room) and np.all(noise_shifts <= room))
 
 
-def scipy_reaches(case, exact):
+def scipy_run(case, exact, scale=1.0):
     constraints = [{"type": "ineq", "fun": lambda p, a=a, b=b: b - a @ p} for a, b in zip(case["inequalities"], case["rhs"])]
     constraints += [{"type": "eq", "fun": lambda p, a=a, b=b: a @ p - b} for a, b in zip(case["equalities"], case["rhs_eq"])]
-    run = minimize(objective(case), case["start"], method="SLSQP", bounds=case["box"], constraints=constraints)
+    f = objective(case)
+    run = minimize(lambda p: scale * f(p), case["start"], method="SLSQP", bounds=case["box"], constraints=constraints)
     near = bool(np.all(np.abs(run.x - exact) <= LOCATION_TOLERANCE * np.maximum(1.0, np.abs(exact))))
     return bool(run.success) and near, run
+
+
+def scipy_reaches(case, exact):
+    """Whether scipy reaches the minimum, with f as given and scaled by each of ROBUSTNESS_SCALES, and its run on f."""
+    reached, run = scipy_run(case, exact)
+    robust = reached and all(scipy_run(case, exact, scale)[0] for scale in ROBUSTNESS_SCALES)
+    return robust, run
 
 
 def main():
