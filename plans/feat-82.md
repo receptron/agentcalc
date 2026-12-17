@@ -58,7 +58,8 @@ Double precision, with:
 
 - normal (not subnormal) inputs;
 - censored subjects within about 1e10 of the events' spread in covariates and log times;
-- fits that settle within the shared 100-step Newton limit (`newton-math.ts`), each step measured against its parameter's standard error; outside it the answer is `#NUM!`.
+- fits that settle within the shared 100-step Newton limit (`newton-math.ts`), each step measured against its parameter's standard error; outside it the answer is `#NUM!`;
+- slopes whose standard error times their covariate's spread is within 1e10 in log time (the user's decision, round 43). Past it a fit creeping through a censored tail answers where Newton stalls: possibly short of the maximum in the coefficient's own digits, but only by a share of its standard error that no z, p or interval shows. Every reference test lies well inside it; the log-normal lower-tail tests lie past it and pin what they answer.
 
 Inputs outside this scope may answer `#NUM!`; review findings outside it are declined with a reason.
 

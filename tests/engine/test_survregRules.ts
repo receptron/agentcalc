@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { heldLevel, nearestHolding } from "../../src/engine/functions/survreg-start.ts";
 import { tripleSum } from "../../src/engine/functions/survreg-math.ts";
 import { anyDouble, forTrials } from "./seededRandom.ts";
+import { spilledBeside } from "./formulaAnswers.ts";
+import { ALONE, near, numberAt } from "./survregAnswers.ts";
 import { type Piece, roundedSum, scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { exponentOfPieces, productOf, residualStandardOf, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
 import {
@@ -392,5 +394,20 @@ describe("tripleSum", () => {
       const [s, a, b] = [draw(), draw(), draw()];
       assert.equal(tripleSum(0, s, a, b), tripleSum(0, s, b, a), `${s} ${a} ${b}`);
     });
+  });
+});
+
+// The scope's bound on a slope's standard error times its covariate's spread, in log-time units: past it, a fit
+// creeping through a censored tail may stop short by a share of that error far below any its z, p or interval shows.
+const SLOPE_ERROR_SCOPE = 1e10;
+
+describe("slope errors past the scope", () => {
+  it("answers where Newton stalls, short of the maximum by a negligible share of the slope's error", () => {
+    const table = spilledBeside(`=SURVREG({0.5;2;1E-20;1E-20;1E-40;1E-25}, {1;1;0;0;0;0}, {0;0;1;-1;1;-1}, "weibull")`, ALONE);
+    const [slope, error] = [numberAt(table, 1, 1), numberAt(table, 1, 2)];
+    assert.ok(error * 2 > SLOPE_ERROR_SCOPE, `error ${error}`);
+    near(slope, -10.583155845589829, 1e-9, "slope where Newton stalls (the maximum is at -6.41e-10)");
+    near(error, 16627833588680.584, 1e-9, "its error");
+    assert.ok(Math.abs(slope / error) < 1e-12, "z, as at the maximum, is 0 to every digit shown");
   });
 });
