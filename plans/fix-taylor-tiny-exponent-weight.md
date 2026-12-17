@@ -50,7 +50,7 @@ How the gate measures:
   weight. Round 9 (`(6E307 + 1E308·x² + 6E307·x³)^1E-17`, main's series ending in NaN) and round 11
   (`(6E307 + 6E307·x² + 6E307·x³)^1E-17`, main's series finite, x² and x³ both r·a0^r) found an unjudged order whose
   weight was lost; round 10 (`(1E-200 + 1E-100·x³ + 1E-124·x⁷ + 1E-124·x⁸)^(1+2^-52)`) one that was not, and keeps
-  main's answer. The dependencies are worked out only when the scaled route answers.
+  main's answer. The dependencies are worked out only when the scaled route answers. An order whose plain answer is not a number takes the scaled answer whatever it depends on (round 12: `(4E307 + 1E308·x⁴)^1E-17` at x⁶, a NaN from `(−2·1E308)·0`).
 - `tests/engine/test_taylorTinyExponent.ts`: the issue's two series, `TAYLOR` of `(1+x)^1.2E-16`, two cases against
   mpmath (below), and a generated property against the closed form of `(A + B·x)^r` for tiny exponents of both signs,
   over inputs whose coefficients are all normal numbers (#240 excluded). Rerun with `TAYLOR_TINY_SEED=<seed>`. On main

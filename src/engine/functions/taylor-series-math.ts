@@ -90,7 +90,8 @@ interface Weight {
  *  step's, and those that read that one through a term a_j ≠ 0): those take a scaled route that forms every step with
  *  each weight rounded once, so no coefficient carries the plain weights' error into it; every other order keeps the
  *  answer it has without the weight check, which is main's. A step past the first that loses precision another way is
- *  judged on the scaled answers, as the plain ones may not be numbers there. */
+ *  judged on the scaled answers, as the plain ones may not be numbers there. An order whose plain answer is not a number
+ *  takes the scaled one whatever it depends on: main has no answer there to keep. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
@@ -103,7 +104,7 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   const eligible = eligibleOrders(a, r, plain, corrected.answers);
   return mainAnswer.map((value, k) => {
     const term = corrected.terms[k];
-    const moved = eligible[k] === true && term !== undefined && !withinBound(value, term);
+    const moved = (eligible[k] === true || !Number.isFinite(value)) && term !== undefined && !withinBound(value, term);
     return moved ? (corrected.answers[k] ?? value) : value;
   });
 }

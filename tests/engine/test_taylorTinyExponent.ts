@@ -62,7 +62,8 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
 });
 
 describe("past the first other loss, a step is judged on the scaled answers", () => {
-  // 3·a0 overflows at order 3, so its step is not judged; main's answer there was 0 and its series ended in NaN.
+  // 3·a0 overflows at order 3, so its step is not judged on the plain answers but on the scaled ones; main answered 0
+  // there and its series ended in NaN.
   it("answers mpmath's x³ of (6E307 + 1E308·x² + 6E307·x³)^1E-17, where main had no series", () => {
     assert.deepEqual(
       powerSeries([6e307, 0, 1e308, 6e307, 0], 1e-17),
@@ -71,6 +72,10 @@ describe("past the first other loss, a step is judged on the scaled answers", ()
   });
   // 3·a0 overflows at order 3; main's series is finite, but order 3's weight is lost as order 2's is. Judged on the
   // scaled answers, both take r·a0^r, so (1 − x)·a^r cancels at x³ as it should.
+  // At x⁶ the plain product (−2·1E308)·0 is NaN though x⁶ reads no lost weight; the scaled answer, exactly 0, stands.
+  it("answers 0 at x⁶ of (4E307 + 1E308·x⁴)^1E-17, where main's order is not a number", () => {
+    assert.deepEqual(powerSeries([4e307, 0, 0, 0, 1e308, 0, 0], 1e-17)?.slice(4), [2.5000000000000178e-17, 0, 0]);
+  });
   it("answers r·a0^r at both x² and x³ of (6E307 + 6E307·x² + 6E307·x³)^1E-17", () => {
     assert.deepEqual(powerSeries([6e307, 0, 6e307, 6e307], 1e-17), [1.000000000000007, 0, 1.0000000000000072e-17, 1.0000000000000072e-17]);
   });
@@ -134,7 +139,7 @@ describe("an order keeps main's answer unless it depends on a lost weight", () =
 });
 
 describe("the weight check works where the plain products leave the normal numbers", () => {
-  it("measures a weight's distance where its products underflow, and judges no step after one that overflowed", () => {
+  it("measures a weight's distance where its products underflow, and judges no step on the plain answers after one that overflowed", () => {
     // Weight 0 for r·1 + 0 = r, times a_1·p_0 = 1E-300: the distance it makes lies below the smallest double; mpmath.
     assertClose(powerSeries([1e-100, 1e-300], 1e-30)?.[1], 1e-230, "1E-30 power");
     assertClose(powerSeries([1e-100, 1e-310], 1e-17)?.[1], 9.999999999999947e-228, "a subnormal term");
