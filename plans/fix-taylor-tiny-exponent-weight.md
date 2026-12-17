@@ -63,6 +63,10 @@ Only the weight. Where the scaled route cannot vouch for every coefficient, the 
 route and its lost weight, as on main: a later coefficient below the normal numbers, and a bound the scaled route does not
 meet (`(1 + x + 0.501·x²)^1E-17`, eleven 1s to the power 1E-17). That all-or-nothing fallback is #240.
 
+A marked order whose main answer lies within the scaled bound keeps it, though the scaled answer may be closer: the
+bound vouches for both, and neither is closer in every case. Choosing between them needs more precision than either
+has; that is #253.
+
 ## Tests
 
 - `tests/engine/test_taylorTinyExponent.ts`: the issue's two series, `TAYLOR` of `(1+x)^1.2E-16`, two cases against
