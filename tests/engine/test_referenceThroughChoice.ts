@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { referenceThrough, type ReferenceSteps } from "../../src/engine/referenceThroughChoice.ts";
+import { readingThrough, referenceThrough, type ReadingSteps, type ReferenceSteps } from "../../src/engine/referenceThroughChoice.ts";
 import { enclosingCalls } from "../../src/engine/choiceRanges.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -37,6 +37,61 @@ describe("referenceThrough", () => {
     assert.equal(referenceThrough("1+2", steps), null);
     assert.equal(referenceThrough('"A1"', steps), null);
     assert.equal(referenceThrough("IF(FALSE,A5)", steps), null);
+  });
+});
+
+describe("readingThrough", () => {
+  const steps: ReadingSteps = {
+    resolved: (text) => (text === "INDEX(A1:A5,3)" ? "A3" : text === "OFFSET(A1,-1,0)" ? "#REF!" : null),
+    chosen: (text) =>
+      (
+        ({
+          "IF(TRUE,A5)": { kind: "argument", text: "A5" },
+          "IF(TRUE,1+1)": { kind: "argument", text: "1+1" },
+          "IF(TRUE,(IF(TRUE,1+1)))": { kind: "argument", text: "(IF(TRUE,1+1))" },
+          "LET(x,{1,2},2)": { kind: "value", value: 2 },
+          "IF(1/0,A5)": "#DIV/0!",
+          "IF(TRUE,LET(x,1,))": { kind: "argument", text: "LET(x,1,)" },
+          "LET(x,1,)": { kind: "argument", text: "" },
+          "LET(x,A5,x)": { kind: "argument", text: "A5", unreached: "LET(x,A5,x)" },
+          "LET(x,9,IF(TRUE,1+1))": { kind: "argument", text: "IF(TRUE,1+1)", unreached: "LET(x,9,IF(TRUE,1+1))" },
+          "LET(x,9,LET(x,{1,2},2))": { kind: "argument", text: "LET(x,{1,2},2)", unreached: "LET(x,9,LET(x,{1,2},2))" },
+          "LET(x,9,OFFSET(A1,-1,0))": { kind: "argument", text: "OFFSET(A1,-1,0)", unreached: "LET(x,9,OFFSET(A1,-1,0))" },
+          "IF(TRUE,LET(x,9,IF(TRUE,1+1)))": { kind: "argument", text: "LET(x,9,IF(TRUE,1+1))" },
+          "LET(x,9,IF(TRUE,#DIV/0!))": { kind: "argument", text: "IF(TRUE,#DIV/0!)", unreached: "LET(x,9,IF(TRUE,#DIV/0!))" },
+          "IF(TRUE,#DIV/0!)": { kind: "argument", text: "#DIV/0!" },
+        }) as const
+      )[text] ?? null,
+  };
+
+  it("reads a reference, an error code, a decided value or the argument left to calculate", () => {
+    assert.deepEqual(readingThrough("IF(TRUE,A5)", steps), { kind: "reference", text: "A5", written: "A5" });
+    assert.deepEqual(readingThrough("(A1,B2)", steps), { kind: "reference", text: "(A1,B2)", written: "(A1,B2)" });
+    assert.deepEqual(readingThrough("OFFSET(A1,-1,0)", steps), { kind: "reference", text: "#REF!", written: "OFFSET(A1,-1,0)" });
+    assert.deepEqual(readingThrough("IF(1/0,A5)", steps), { kind: "reference", text: "#DIV/0!", written: "IF(1/0,A5)" });
+    assert.deepEqual(readingThrough("LET(x,{1,2},2)", steps), { kind: "value", value: 2 });
+    assert.deepEqual(readingThrough("IF(TRUE,(IF(TRUE,1+1)))", steps), { kind: "operand", text: "1+1" });
+    assert.deepEqual(readingThrough(" 1+2 ", steps), { kind: "operand", text: "1+2" });
+  });
+
+  it("calculates a choice reaching an argument written empty as the call that reached it", () => {
+    assert.deepEqual(readingThrough("IF(TRUE,LET(x,1,))", steps), { kind: "operand", text: "LET(x,1,)" });
+  });
+
+  it("reads a LET's calculation only to tell a reference or error code it reaches, calculating the LET for its value", () => {
+    const fromLet = (text: string, letText: string) => ({ kind: "reference", text, written: letText, calculatedAs: letText });
+    assert.deepEqual(readingThrough("LET(x,A5,x)", steps), fromLet("A5", "LET(x,A5,x)"));
+    assert.deepEqual(readingThrough("LET(x,9,OFFSET(A1,-1,0))", steps), fromLet("#REF!", "LET(x,9,OFFSET(A1,-1,0))"));
+    assert.deepEqual(readingThrough("LET(x,9,IF(TRUE,#DIV/0!))", steps), fromLet("#DIV/0!", "LET(x,9,IF(TRUE,#DIV/0!))"));
+    assert.deepEqual(readingThrough("IF(TRUE,#DIV/0!)", steps), { kind: "operand", text: "#DIV/0!" });
+    assert.deepEqual(readingThrough("LET(x,9,IF(TRUE,1+1))", steps), { kind: "operand", text: "LET(x,9,IF(TRUE,1+1))" });
+    assert.deepEqual(readingThrough("LET(x,9,LET(x,{1,2},2))", steps), { kind: "operand", text: "LET(x,9,LET(x,{1,2},2))" });
+    assert.deepEqual(readingThrough("IF(TRUE,LET(x,9,IF(TRUE,1+1)))", steps), { kind: "operand", text: "LET(x,9,IF(TRUE,1+1))" });
+  });
+
+  it("reads nothing for an argument written empty", () => {
+    assert.equal(readingThrough("", steps), null);
+    assert.equal(readingThrough("   ", steps), null);
   });
 });
 
