@@ -45,7 +45,10 @@ How the gate measures:
   roundings, which the limit's size makes immaterial.
 - A term with a 0 factor takes no part.
 - Only steps before the first that loses precision another way (overflow, bits below the normal numbers) are judged:
-  that step and the ones after it take the scaled route on main too, and their sums need not be numbers.
+  their sums need not be numbers. An order from that step on is not known to be kept, so where a weight was lost it may
+  take the scaled answer too, by the same bound rule: main's answer there can be no answer at all (round 9:
+  `(6E307 + 1E308·x² + 6E307·x³)^1E-17`, where main's series ended in NaN and a partial repair would have spilled 0 for
+  x³).
 
 Codex rounds 1 to 5 showed why the plain recurrence is not given another way to form its weight, nor judged weight by
 weight. The plain route answers bit for bit without vouching for cancellation, so a different rounding of one weight

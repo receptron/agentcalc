@@ -61,6 +61,16 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
   });
 });
 
+describe("an order past the first overflow is not taken as kept", () => {
+  // 3·a0 overflows at order 3, so its step is not judged; main's answer there was 0 and its series ended in NaN.
+  it("answers mpmath's x³ of (6E307 + 1E308·x² + 6E307·x³)^1E-17, where main had no series", () => {
+    assert.deepEqual(
+      powerSeries([6e307, 0, 1e308, 6e307, 0], 1e-17),
+      [1.000000000000007, 0, 1.6666666666666788e-17, 1.0000000000000072e-17, -1.388888888888899e-17],
+    );
+  });
+});
+
 describe("an order keeps main's answer unless it depends on a lost weight", () => {
   it("answers by the plain recurrence, as main does, wherever its weights are within the limit of the exact ones", () => {
     // (1 + B·x^j + C·x^(2j))^r, whose x^(2j) coefficient r·(C + (r − 1)·B²/2) is exact from fractions.

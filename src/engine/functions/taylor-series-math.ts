@@ -89,12 +89,13 @@ interface Weight {
  *  plain recurrence's answer stands where it cannot. A lost weight changes only the orders that depend on it (its own
  *  step's, and those that read that one through a term a_j ≠ 0): those take a scaled route that forms every step with
  *  each weight rounded once, so no coefficient carries the plain weights' error into it; every other order keeps the
- *  answer it has without the weight check, which is main's. */
+ *  answer it has without the weight check, which is main's. An order past the first step that loses precision another
+ *  way is not judged, so it may take the scaled answer too. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
   const plain = plainPower(a, r, p0);
-  const weightsHeld = !plain.lost.some(Boolean);
+  const weightsHeld = !plain.weightLost;
   if (!plain.reachesLoss && weightsHeld) return plain.series;
   const mainAnswer = plain.reachesLoss ? (scaledPower(a, r, p0, true) ?? plain.series) : plain.series;
   const corrected = weightsHeld ? null : vouchedTerms(a, r, p0, false);
@@ -118,7 +119,7 @@ function withinBound(value: number, term: PowerTerm): boolean {
  *  for each order, whether it depends on a lost weight, judged on the steps before that loss. A quotient by k·a_0 that
  *  loses bits does not by itself send the series to the scaled route; once a product does, the scaled route checks
  *  every quotient too. */
-function plainPower(a: Series, r: number, p0: number): { series: Series; reachesLoss: boolean; lost: boolean[] } {
+function plainPower(a: Series, r: number, p0: number): { series: Series; reachesLoss: boolean; lost: boolean[]; weightLost: boolean } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const keeps = (k: number): boolean => {
@@ -126,10 +127,12 @@ function plainPower(a: Series, r: number, p0: number): { series: Series; reaches
     return inRange && !lostBitsBelowNormal(a, steps, k, r);
   };
   const firstLoss = orders.findIndex((k) => !keeps(k));
-  // Steps from the first that loses precision another way are scaled anyway, and their sums may not be numbers.
+  // Steps from the first that loses precision another way are not judged: their sums may not be numbers.
   const judged = firstLoss === -1 ? orders : orders.slice(0, firstLoss);
-  const lost = lostWeights(a, orders, (k) => k <= judged.length && !weightsKeepPrecision(a, steps, k, r));
-  return { series: steps, reachesLoss: firstLoss !== -1, lost };
+  const ownLoss = judged.map((k) => !weightsKeepPrecision(a, steps, k, r));
+  // An order past the judged steps is unknown, not kept: main's answer there may not be one.
+  const lost = lostWeights(a, orders, (k) => k > judged.length || ownLoss[k - 1] === true);
+  return { series: steps, reachesLoss: firstLoss !== -1, lost, weightLost: ownLoss.some(Boolean) };
 }
 
 /** For each order from 0, whether its plain answer depends on a lost weight: its own step's (`lostAt`), or, through a
@@ -178,7 +181,7 @@ const WEIGHT_ROUNDINGS = 4;
 
 /** A bound on the distance of the plain weight (r + 1)·j − k from r·j + (j − k): the exact errors of its three roundings
  *  (Knuth's and Dekker's), summed with room for that sum's own rounding, so 0 only where the plain weight is exact.
- *  Null outside the range where Dekker's product is exact. */
+ *  Outside the range where Dekker's product is exact, a bound from its parts' roundings; null only where that is not finite. */
 function roundingDistance(r: number, j: number, k: number): number | null {
   const [shifted, shiftError] = twoSum(r, 1);
   if (!insideExactProduct(shifted)) return outsideExactProduct(shifted, j, k);
@@ -189,7 +192,7 @@ function roundingDistance(r: number, j: number, k: number): number | null {
   return Math.abs(errors.reduce((total, error) => total + error, 0)) + ROUNDING * size;
 }
 
-/** The same bound as a scaled number; outside Dekker's range, the exact difference measured in scaled arithmetic. */
+/** The same bound as a scaled number; where it is not finite, the exact difference measured in scaled arithmetic. */
 function weightDistance(r: number, j: number, k: number): ScaledNumber {
   const distance = roundingDistance(r, j, k);
   if (distance !== null) return scaledOf(distance);
@@ -224,7 +227,8 @@ const stepWeights = (a: Series, p: readonly number[], k: number, r: number): Ste
 const HEADROOM_EXPONENT = 960;
 
 /** The comparison in doubles, every term shifted by the one power of two that brings the largest to 2^HEADROOM_EXPONENT
- *  (both sides scale alike), or null where a term or a product in it is not normal or a distance is unknown. */
+ *  (both sides scale alike), a term the shift takes below the normal numbers bounded by movedBy; null where a term is
+ *  not normal before the shift, a distance is unknown, or the sums leave the doubles. */
 function plainComparison(weights: readonly StepWeight[]): boolean | null {
   if (!weights.every(({ term, distance }) => isNormal(term) && distance !== null)) return null;
   const shift = HEADROOM_EXPONENT - Math.floor(Math.log2(weights.reduce((largest, { term }) => Math.max(largest, term), 0)));
@@ -256,7 +260,7 @@ function scaledComparison(a: Series, p: readonly number[], k: number, r: number,
  *  sum of its terms' sizes Σ |w_j·a_j·p_{k−j}|: the plain step's rounding is in proportion to that size, so a weight
  *  that moves the step by less is tolerated, as main tolerates it. One off by more has lost the digits of r it carries
  *  (r + 1 keeps none of a tiny r's). A step whose every weight is within the limit of its own size passes at once, as
- *  the sum then is; the rest are worked in doubles where no product leaves the normal numbers, else in scaled
+ *  the sum then is; the rest are worked in doubles where the shifted sums stay in them, else in scaled
  *  arithmetic, each a comparison to within a few roundings, which the limit's size makes immaterial. */
 function weightsKeepPrecision(a: Series, p: readonly number[], k: number, r: number): boolean {
   const weights = stepWeights(a, p, k, r);
