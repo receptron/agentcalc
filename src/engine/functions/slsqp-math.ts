@@ -24,9 +24,9 @@ const RELAXATION_STUCK = 1e-6;
 const ARMIJO = 1e-4;
 const HALVINGS = 40;
 const HALF = 0.5;
-// Kraft's search (scipy's slsqp.c): a trial is taken where the penalty falls by this share of its first-order
-// change, the share shrinks by no more than this at a trial, and the trial after this many is taken whatever it does.
-const KRAFT_SUFFICIENT = 0.1;
+// Kraft's search (scipy's slsqp.c): a trial is taken where the penalty falls by its first-order change divided by
+// this, the step shrinks by no more than this share at a trial, and the trial after this many is taken whatever it does.
+const KRAFT_SUFFICIENT_DIVISOR = 10;
 const SHRINK_FLOOR = 0.1;
 const KRAFT_TRIALS = 11;
 const KRAFT_TRIAL_INDICES = Array.from({ length: KRAFT_TRIALS }, (_, index) => index);
@@ -179,20 +179,17 @@ interface Missed {
 
 const MISSED: Missed = { missed: true };
 
-/** The next share after a trial at `share` changed the penalty by `change`: as Kraft's search does, the minimum of the
- *  quadratic through the first-order change and that change, and no less than SHRINK_FLOOR of the share. */
-function nextShare(share: number, slope: number, change: number): number {
-  const expected = share * slope;
-  return share * Math.max(expected / (2 * (expected - change)), SHRINK_FLOOR);
-}
+/** The next relative share after a trial whose first-order change was `expected` changed the penalty by `change`: as
+ *  Kraft's search does, the minimum of the quadratic through both, and no less than SHRINK_FLOOR. */
+const nextShare = (expected: number, change: number): number => Math.max(expected / (2 * (expected - change)), SHRINK_FLOOR);
 
 interface Trial extends Found {
   change: number;
 }
 
-const trialAt = (search: Search, at: Iterate, step: Step, share: number, penalties: Values): Trial => {
+const trialAt = (search: Search, at: Iterate, s: number[], penalties: Values): Trial => {
   const x = clipped(
-    at.x.map((entry, k) => entry + share * (step.d[k] ?? 0)),
+    at.x.map((entry, k) => entry + (s[k] ?? 0)),
     search.problem.box,
   );
   const values = valuesAt(search.problem, x);
@@ -200,19 +197,23 @@ const trialAt = (search: Search, at: Iterate, step: Step, share: number, penalti
   return { x, value, values, change: value + penalty(values, penalties) - (at.value + penalty(at.values, penalties)) };
 };
 
-/** Kraft's search along d: the first trial where the penalty falls by KRAFT_SUFFICIENT of its first-order change, or
- *  his last trial whatever it does. Missed where d is no descent direction or the budget ends the search. */
+/** Kraft's search along d, in slsqp.c's arithmetic: each trial scales the last step and its first-order change by the
+ *  new share, so the rounding is scipy's. The first trial where the penalty falls by a tenth of that change is taken,
+ *  or his last trial whatever it does. Missed where d is no descent direction or the budget ends the search. */
 function searched(search: Search, state: State, step: Step, penalties: Values): Found | Missed {
   const { at } = state;
   const slope = dot(at.gradient, step.d) - (1 - step.relaxation) * penalty(at.values, penalties);
   if (!(slope < 0)) return MISSED;
-  const progress = { share: 1 };
+  const progress = { share: 1, s: step.d, expected: slope };
   for (const index of KRAFT_TRIAL_INDICES) {
     if (!affordsTrial(search)) return MISSED;
-    const trial = trialAt(search, at, step, progress.share, penalties);
+    const share = progress.share;
+    progress.expected = share * progress.expected;
+    progress.s = progress.s.map((entry) => share * entry);
+    const trial = trialAt(search, at, progress.s, penalties);
     const last = index === KRAFT_TRIALS - 1;
-    if (trial.change <= KRAFT_SUFFICIENT * progress.share * slope || last) return { x: trial.x, value: trial.value, values: trial.values };
-    progress.share = nextShare(progress.share, slope, trial.change);
+    if (trial.change <= progress.expected / KRAFT_SUFFICIENT_DIVISOR || last) return { x: trial.x, value: trial.value, values: trial.values };
+    progress.share = nextShare(progress.expected, trial.change);
   }
   return MISSED;
 }
@@ -227,9 +228,14 @@ const kraftStationary = (at: Iterate, step: Step): boolean =>
     dot(step.equalityMultipliers.map(Math.abs), at.values.equality.map(Math.abs)) <
   ACCURACY;
 
-/** Kraft's tests at x: after the step that reached it, or before this one on its first-order change (slsqp.c tests
- *  the step's length only after taking it). */
-const kraftHolds = (state: State, step: Step): boolean => state.settled || kraftStationary(state.at, step);
+/** The rows' total miss at x, which Kraft's tests hold below ACCURACY however large x or b is. */
+const totalMiss = (values: Values): number =>
+  values.inequality.reduce((total, value) => total + Math.max(value, 0), 0) + values.equality.reduce((total, value) => total + Math.abs(value), 0);
+
+/** Kraft's tests at x: the rows' total miss below ACCURACY, and after the step that reached it, or before this one on
+ *  its first-order change (slsqp.c tests the step's length only after taking it). */
+const kraftHolds = (state: State, step: Step): boolean =>
+  totalMiss(state.at.values) < ACCURACY && (state.settled || kraftStationary(state.at, step));
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
 const lagrangianGradient = (at: Iterate, step: Step): number[] =>
