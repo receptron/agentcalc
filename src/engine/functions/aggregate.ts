@@ -134,41 +134,37 @@ function liftedFourth(functionNumber: number, fourth: FourthReading | null, cont
 /** k as the fourth argument's reading already calculated it, when that is one value. */
 const knownK = (fourth: FourthReading | null): CellValue | undefined => (fourth?.value === undefined || isCellArray(fourth.value) ? undefined : fourth.value);
 
-/** A calculated value written as a constant: an error as its code, a table as an array constant; undefined for a blank,
- *  which no constant writes. */
-function constantOf(value: FormulaValue): string | undefined {
-  if (isCellArray(value)) {
-    const rows = value.map((row) => row.map(constantOf));
-    return rows.some((row) => row.includes(undefined)) ? undefined : `{${rows.map((row) => row.join(",")).join(";")}}`;
-  }
-  if (value === null || value === undefined) return undefined;
-  return isSpreadsheetErrorValue(value) ? value.code : constantElement(value);
-}
-
-/** The arguments with the fourth written as it was decided: the value its reading calculated, or else the text it reads
- *  again as. */
+/** The arguments with the fourth written as it was decided: the reference or operand a choice reached, else as
+ *  written. A value its reading calculated is not written back: no constant writes a blank or a one-cell table's shape. */
 function withFourthDecided(args: string[], fourth: FourthReading | null): string[] {
-  if (fourth === null) return args;
-  const decided = (fourth.value === undefined ? undefined : constantOf(fourth.value)) ?? fourth.decided;
-  return args.map((arg, index) => (index === K_INDEX ? decided : arg));
+  return fourth === null ? args : args.map((arg, index) => (index === K_INDEX ? fourth.decided : arg));
 }
 
-/** AGGREGATE once its fourth argument is decided: `written` are the arguments as written, which say what each one is;
- *  `args` the same with the fourth as it was decided, which are calculated. */
-function aggregateOnce(call: AggregateCall, written: string[], args: string[], kValue?: CellValue): FormulaValue {
-  const { functionNumber, optionsNumber, context } = call;
-  const name = aggregateFunctionName(functionNumber);
-  const options = aggregateOptions(optionsNumber);
-  if (name === null || options === null) return VALUE_ERROR;
-  if (takesArrayAndK(functionNumber)) return overArray(name, args, context, options, kValue);
-  const refused = writtenReferences(written.slice(LEADING_ARGS)).some((arg) => refusesArgument(functionNumber, argumentKind(arg, context)));
-  return refused ? VALUE_ERROR : overReferences(name, args, context, options);
+/** The fourth argument's kind from the reading already made, told as `argumentKind` tells a written argument. */
+const fourthKind = (fourth: FourthReading): AggregateArgumentKind =>
+  mayAnswerReference(fourth.text) ? "undecided" : aggregateArgumentKind(fourth.text, fourth.kind);
+
+/** Whether functions 1–13 refuse an argument, each told by what is written, the fourth by its reading already made. */
+function refusesAny(functionNumber: number, args: string[], fourth: FourthReading | null, context: FunctionContext): boolean {
+  const kindAt = (arg: string, index: number): AggregateArgumentKind =>
+    index === K_INDEX && fourth !== null ? fourthKind(fourth) : argumentKind(arg, context);
+  return args.some((arg, index) => index >= LEADING_ARGS && arg.trim() !== "" && refusesArgument(functionNumber, kindAt(arg, index)));
 }
 
 interface AggregateCall {
   functionNumber: number;
   optionsNumber: number;
   context: FunctionContext;
+}
+
+/** AGGREGATE once its fourth argument is decided; `fourth` is its reading, when one was made. */
+function aggregateOnce(call: AggregateCall, args: string[], fourth: FourthReading | null, kValue?: CellValue): FormulaValue {
+  const { functionNumber, optionsNumber, context } = call;
+  const name = aggregateFunctionName(functionNumber);
+  const options = aggregateOptions(optionsNumber);
+  if (name === null || options === null) return VALUE_ERROR;
+  if (takesArrayAndK(functionNumber)) return overArray(name, args, context, options, kValue);
+  return refusesAny(functionNumber, args, fourth, context) ? VALUE_ERROR : overReferences(name, args, context, options);
 }
 
 const aggregateHandler: FunctionHandler = (args, context) => {
@@ -180,9 +176,9 @@ const aggregateHandler: FunctionHandler = (args, context) => {
   const call = { functionNumber, optionsNumber, context };
   const fourth = readFourth(args, context);
   const lifted = liftedFourth(functionNumber, fourth, context);
-  if (lifted === null) return aggregateOnce(call, args, withFourthDecided(args, fourth), knownK(fourth));
+  if (lifted === null) return aggregateOnce(call, withFourthDecided(args, fourth), fourth, knownK(fourth));
   const withFourth = (cell: CellValue): string[] => args.map((arg, index) => (index === K_INDEX ? constantElement(cell) : arg));
-  return lifted.map((row) => row.map((cell) => scalarAnswer(aggregateOnce(call, withFourth(cell), withFourth(cell)))));
+  return lifted.map((row) => row.map((cell) => scalarAnswer(aggregateOnce(call, withFourth(cell), null))));
 };
 
 /** One element's answer: the top-left cell of a table. */

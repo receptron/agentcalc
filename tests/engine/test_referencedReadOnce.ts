@@ -119,10 +119,10 @@ describe("a reference a choice reached that fails", () => {
   });
 });
 
-describe("AGGREGATE's functions 1 to 13 read a fourth argument the calculation answered", () => {
-  it("as that answer, a table chosen by one draw", () => {
-    const { answer, reads } = callOf("AGGREGATE", ["9", "4", "A1:A4", DRAW], [[[1, 2]], [[3, 4]]]);
-    assert.deepEqual([answer, draws(reads)], [1 + 2 + 3 + 4 + 1 + 2, 1]);
+describe("AGGREGATE's functions 1 to 13 with a fourth argument the calculation answers", () => {
+  it("decides whether to refuse it from the one reading already made", () => {
+    const { reads } = callOf("AGGREGATE", ["9", "4", "A1:A4", "1/0"], []);
+    assert.equal(reads.filter((text) => text === "1/0").length, 1);
   });
 
   [
@@ -133,6 +133,9 @@ describe("AGGREGATE's functions 1 to 13 read a fourth argument the calculation a
     ["=AGGREGATE(9,4,A1:A4,SUM(A1:A2))", 13],
     ["=AGGREGATE(9,4,A1:A4,IF(TRUE,2,3))", 12],
     ["=AGGREGATE(9,4,A1:A4,IF(TRUE,{1,2},{3,4}))", 13],
+    ["=AGGREGATE(1,4,A1,EXPAND(A1,3,1,))", 1],
+    ['=AGGREGATE(9,4,A1,IF(TRUE,{"x"},0))', 1],
+    ["=AGGREGATE(9,4,A1,HSTACK(-5E-324,1))", 2],
   ].forEach(([formula, expected]) => {
     it(`${String(formula)} is ${JSON.stringify(expected)}, as the same value written there`, () =>
       assert.deepEqual(answerBeside(COLUMN, String(formula)), expected));
