@@ -9,8 +9,8 @@
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { fitsInSheet } from "../cellArray";
 import type { CellArray } from "../types";
-import { correlation, mean } from "./analysis-math";
-import { numpyStd } from "./numpy-sum";
+import { correlation } from "./analysis-math";
+import { numpyColumnMeans, numpyColumnStds } from "./numpyColumns";
 import { alignedRows, type CompleteRows } from "./completeRows";
 import { dot, leadingSign, timesSign, transpose } from "./linear-algebra-math";
 import { finiteOrNum, inverse, multiply, type Matrix } from "./matrix-math";
@@ -48,17 +48,15 @@ interface ScaledBlock {
   spreads: number[];
 }
 
-/** A block's columns centred and scaled, the spread taken about the centred column's own mean as numpy's std
- *  takes it; a column of one repeated value is centred to exactly 0 and divided by 1. */
+/** A block's columns centred and scaled, its means and spreads summed in numpy's order for the block's width, the spread
+ *  taken about the centred column's own mean as numpy's std takes it; a column of one repeated value is centred to
+ *  exactly 0 and divided by 1. */
 function scaledBlock(columns: Matrix): ScaledBlock {
-  const means = columns.map((column) => mean([...column]));
+  const means = numpyColumnMeans(columns);
   const centred = columns.map((column, index) =>
     column.every((value) => value === column[0]) ? column.map(() => 0) : column.map((value) => value - (means[index] ?? 0)),
   );
-  const spreads = centred.map((column) => {
-    const spread = numpyStd(column, 1);
-    return spread === 0 ? 1 : spread;
-  });
+  const spreads = numpyColumnStds(centred, 1).map((spread) => (spread === 0 ? 1 : spread));
   return { columns: centred.map((column, index) => column.map((value) => value / (spreads[index] ?? 1))), means, spreads };
 }
 
