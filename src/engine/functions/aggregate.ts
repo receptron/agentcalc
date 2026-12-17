@@ -105,7 +105,7 @@ const argumentKind = (arg: string, context: FunctionContext): AggregateArgumentK
   mayAnswerReference(arg) && !isSoleReference(arg.trim()) ? "undecided" : aggregateArgumentKind(arg, referenceReading(arg, context));
 
 /** How a written fourth argument that is no plain reference reads, with its value where that reading calculated one,
- *  and `decided`: what it is read again as, with no choice made again. */
+ *  and `decided`: what k is read again as, the reference or operand a choice reached. */
 interface FourthReading {
   text: string;
   kind: ReferenceReading;
@@ -134,8 +134,9 @@ function liftedFourth(functionNumber: number, fourth: FourthReading | null, cont
 /** k as the fourth argument's reading already calculated it, when that is one value. */
 const knownK = (fourth: FourthReading | null): CellValue | undefined => (fourth?.value === undefined || isCellArray(fourth.value) ? undefined : fourth.value);
 
-/** The arguments with the fourth written as it was decided: the reference or operand a choice reached, else as
- *  written. A value its reading calculated is not written back: no constant writes a blank or a one-cell table's shape. */
+/** The arguments with k written as it was decided: the reference or operand a choice reached, else as written. Only
+ *  k's functions (14–19) read it so; functions 1–13 take every reference as written, since a reached reference or a
+ *  catcher's union is filtered differently from the call that reached it. */
 function withFourthDecided(args: string[], fourth: FourthReading | null): string[] {
   return fourth === null ? args : args.map((arg, index) => (index === K_INDEX ? fourth.decided : arg));
 }
@@ -176,7 +177,8 @@ const aggregateHandler: FunctionHandler = (args, context) => {
   const call = { functionNumber, optionsNumber, context };
   const fourth = readFourth(args, context);
   const lifted = liftedFourth(functionNumber, fourth, context);
-  if (lifted === null) return aggregateOnce(call, withFourthDecided(args, fourth), fourth, knownK(fourth));
+  const decided = takesArrayAndK(functionNumber) ? withFourthDecided(args, fourth) : args;
+  if (lifted === null) return aggregateOnce(call, decided, fourth, knownK(fourth));
   const withFourth = (cell: CellValue): string[] => args.map((arg, index) => (index === K_INDEX ? constantElement(cell) : arg));
   return lifted.map((row) => row.map((cell) => scalarAnswer(aggregateOnce(call, withFourth(cell), null))));
 };

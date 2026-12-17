@@ -61,7 +61,7 @@ describe("readingThrough", () => {
     assert.deepEqual(readingThrough("IF(TRUE,A5)", steps), { kind: "reference", text: "A5", written: "A5" });
     assert.deepEqual(readingThrough("(A1,B2)", steps), { kind: "reference", text: "(A1,B2)", written: "(A1,B2)" });
     assert.deepEqual(readingThrough("OFFSET(A1,-1,0)", steps), { kind: "reference", text: "#REF!", written: "OFFSET(A1,-1,0)" });
-    assert.deepEqual(readingThrough("IF(1/0,A5)", steps), { kind: "reference", text: "#DIV/0!", written: "#DIV/0!" });
+    assert.deepEqual(readingThrough("IF(1/0,A5)", steps), { kind: "reference", text: "#DIV/0!", written: "IF(1/0,A5)" });
     assert.deepEqual(readingThrough("LET(x,{1,2},2)", steps), { kind: "value", value: 2 });
     assert.deepEqual(readingThrough("IF(TRUE,(IF(TRUE,1+1)))", steps), { kind: "operand", text: "1+1" });
     assert.deepEqual(readingThrough(" 1+2 ", steps), { kind: "operand", text: "1+2" });

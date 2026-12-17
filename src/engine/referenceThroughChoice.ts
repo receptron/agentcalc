@@ -40,7 +40,8 @@ export function readingThrough(arg: string, steps: ReadingSteps): ArgumentReadin
   if (resolved !== null) return { kind: "reference", text: resolved, written: text };
   const chosen = steps.chosen(text);
   if (chosen === null) return { kind: "operand", text: written };
-  if (typeof chosen === "string") return { kind: "reference", text: chosen, written: chosen };
+  // An error code met while deciding is read again from the choice, as a failed reference is.
+  if (typeof chosen === "string") return { kind: "reference", text: chosen, written: text };
   // A choice reaching an argument written empty (a LET answering nothing) is calculated as the choice itself.
   return chosen.kind === "value" ? chosen : (readingThrough(chosen.text, steps) ?? { kind: "operand", text: written });
 }

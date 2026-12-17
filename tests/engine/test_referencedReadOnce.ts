@@ -6,7 +6,7 @@ import "../../src/engine/index.ts";
 import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
-import { answerBeside } from "./formulaAnswers.ts";
+import { answerBeside, valueBelow } from "./formulaAnswers.ts";
 
 const COLUMN = [1, 2, 3, 4];
 const DRAW = "K()";
@@ -59,6 +59,14 @@ describe("a choice's condition is calculated once", () => {
     it(`${name}(IF(K()<1,1,2)) draws once`, () => assert.equal(draws(callOf(name, ["IF(K()<1,1,2)"], [0, 5]).reads), 1));
   });
 
+  it("reads the operand a choice reached at most once, after the one draw", () => {
+    ["ISREF", "SHEET", "FORMULATEXT"].forEach((name) => {
+      const { reads } = callOf(name, ["IF(K()<1,7,8)"], [0, 5]);
+      assert.equal(draws(reads), 1, name);
+      assert.ok(reads.filter((text) => text === "7").length <= 1, `${name}: ${reads.join(" | ")}`);
+    });
+  });
+
   it("CELL draws once for its reference", () => assert.equal(draws(callOf("CELL", ['"address"', "IF(K()<1,1,2)"], [0, 5]).reads), 1));
 
   it("AGGREGATE's computed k is drawn once and answers from that draw", () => {
@@ -106,9 +114,40 @@ describe("AGGREGATE reads its fourth argument again as it was decided", () => {
     assert.deepEqual([answer, draws(reads)], [4, 1]);
   });
 
-  it("sums the reference a choice reached as a further range, drawing once", () => {
-    const { answer, reads } = callOf("AGGREGATE", ["9", "4", "A1:A4", "IF(K()<1,A1,A2)"], [0, 5]);
-    assert.deepEqual([answer, draws(reads)], [1 + 2 + 3 + 4 + 1, 1]);
+  // A reached reference or a catcher's union is filtered differently from the call that reached it, so functions 1-13
+  // calculate the fourth argument as written, drawing its condition again as on main.
+  it("leaves functions 1 to 13 their fourth argument as written", () => {
+    const { answer, reads } = callOf("AGGREGATE", ["9", "4", "A1:A4", "IF(K()<1,A1,A2)"], [0, 0]);
+    assert.deepEqual([answer, draws(reads)], [1 + 2 + 3 + 4 + 1, 2]);
+  });
+});
+
+// A1 = 1, A2 = SUBTOTAL over A1, A3 = 3, then a blank, TRUE, text and an error.
+const MIXED_COLUMN = [1, "=SUBTOTAL(9,A1)", 3, "", true, "text", "=1/0"];
+
+describe("AGGREGATE's functions 1 to 13 read a reference the same in either place", () => {
+  [
+    ["9,0", "A1", "IF(RAND()<2,A2,0)", 2],
+    ["2,6", "A1", "IF(RAND()<2,A4:A7,0)", 2],
+    ["9,4", "A1", "IFERROR(NA(),(A1,A3))", "#VALUE!"],
+    ["9,4", "A1", "IFNA(NA(),(A1,A3))", "#VALUE!"],
+  ].forEach(([leading, first, second, expected]) => {
+    it(`AGGREGATE(${String(leading)},…) over ${String(first)} and ${String(second)} is ${JSON.stringify(expected)} in both orders`, () => {
+      assert.deepEqual(
+        valueBelow(
+          MIXED_COLUMN.map((value) => [value]),
+          `=AGGREGATE(${String(leading)},${String(first)},${String(second)})`,
+        ),
+        expected,
+      );
+      assert.deepEqual(
+        valueBelow(
+          MIXED_COLUMN.map((value) => [value]),
+          `=AGGREGATE(${String(leading)},${String(second)},${String(first)})`,
+        ),
+        expected,
+      );
+    });
   });
 });
 
