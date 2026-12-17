@@ -27,7 +27,8 @@ import { withSheetSpansWritten } from "./threeDReferences";
 import { functionRegistry } from "./registry";
 import type { CellCoordinates } from "./cellCoordinates";
 import { boundWholeReferences, type ExtentReach, type SheetExtent } from "./wholeReferences";
-import { EXCEL_QUOTES, internalLiterals } from "./stringLiterals";
+import { internalLiterals } from "./stringLiterals";
+import { CELL_FORM } from "./textForm";
 import { withIntersectionsResolved } from "./implicitIntersection";
 import { withIntersectionsWritten } from "./referenceIntersections";
 import { withRangeColonSpacesClosed } from "./rangeColonSpaces";
@@ -213,7 +214,7 @@ function openSheet(
   const withTables = (body: string, cell: CellCoordinates): string => withStructuredReferences(body, tables, { sheet: sheetName, ...cell });
   const nameScope = sheetNameScope(processedAllSheets ?? [sheet], sheetName);
   /** A formula's body with the defined names it uses written in, before Excel's reading of it. */
-  const withNames = (body: string): string => (nameScope === null ? body : withDefinedNames(body, nameScope, EXCEL_QUOTES));
+  const withNames = (body: string): string => (nameScope === null ? body : withDefinedNames(body, nameScope, CELL_FORM));
   const errors: CalculationError[] = [];
   const formulas: FormulaInfo[] = [];
 
