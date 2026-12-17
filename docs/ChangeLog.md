@@ -1,8 +1,11 @@
 # ChangeLog
 
-## 1.3.0
+## Unreleased
 
 - Fix: `PLS` and `CCA` add each block's means and spreads in numpy's order, pairwise for a block of one column and row by row for a wider one, as scikit-learn does; a single X column whose values cancel to a mean off by one rounding now answers scikit-learn's scores (#59).
+
+## 1.3.0
+
 - Changed: `CCA` with Y's first column exactly orthogonal to X runs each distinct later column once, where it ran a repeated column again for every copy; the answer is unchanged, and a wide Y of repeated columns no longer takes time growing with the square of its width (#97).
 - Fix: a `%` after a range chain with a bracketed operand, such as `=('My Sheet'!$E5):ROWS('My Sheet'!B1:C6)%`, divides the whole chain and answers `#VALUE!` as the chain does; before, the division started at the `:` and the cell showed internal text such as `(91558.64)(:(6)/100)` ([#266](https://github.com/receptron/agentcalc/issues/266)).
 - Fix: `TAYLOR` of a product, a quotient, `EXP` and `LN` answers coefficients whose recurrence passes the largest double on the way, such as `1.5E308/(1E308+1.5E308*x)`, `LN(1E308+1.5E308*x)`, `EXP(709+1.1*x^2)` and `(1E308+1.5E308*x)*(1.5-1.5*x)`, which were `#NUM!`. The series is worked again with its exponents carried apart, and the lost coefficients are taken from it only where every one has a small error bound and every coefficient the plain recurrence answered agrees with it; a coefficient the plain recurrence answered is unchanged, and otherwise the series stays `#NUM!` ([#169](https://github.com/receptron/agentcalc/issues/169)).
