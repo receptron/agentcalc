@@ -8,7 +8,8 @@
 
 import { twoProduct, twoSum } from "./double-double-math";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
-import { plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { plainValue, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { exact, rangeKeptRecurrence, rounded, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
 import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
 
 export type Series = readonly number[];
@@ -32,9 +33,6 @@ export const scaleSeries = (a: Series, factor: number): Series => a.map((value) 
 const sum = (from: number, to: number, term: (j: number) => number): number =>
   indices(Math.max(0, to - from + 1)).reduce((total, i) => total + term(from + i), 0);
 
-/** The Cauchy product. */
-export const multiplySeries = (a: Series, b: Series): Series => a.map((_, k) => sum(0, k, (j) => at(a, j) * at(b, k - j)));
-
 /** Coefficients built one by one, each from the ones before it. */
 function recurrence(length: number, next: (built: number[], k: number) => number): Series {
   return indices(length).reduce<number[]>((built, k) => {
@@ -43,22 +41,70 @@ function recurrence(length: number, next: (built: number[], k: number) => number
   }, []);
 }
 
+const exactAt = (series: Series, k: number): Bounded => exact(at(series, k));
+// Math.exp(−r) is within an ulp, and the reduction, whose q·LN2_LOW part rounds, adds less than another.
+const EXP_ROUNDING = 4 * Number.EPSILON;
+
+/** The plain recurrence, with each coefficient past the number range taken from the scaled route of `terms` where
+ *  that route vouches for it. Inputs past the number range are left to the plain recurrence: nothing scales them. */
+const rangeKept = (inputs: readonly Series[], length: number, next: (built: number[], k: number) => number, terms: ScaledTerms): Series => {
+  const plain = recurrence(length, next);
+  return inputs.every((series) => series.every(Number.isFinite)) ? rangeKeptRecurrence(plain, terms) : plain;
+};
+
+/** The Cauchy product. */
+export const multiplySeries = (a: Series, b: Series): Series =>
+  rangeKept(
+    [a, b],
+    a.length,
+    (_, k) => sum(0, k, (j) => at(a, j) * at(b, k - j)),
+    (_, k) => ({ products: indices(k + 1).map((j) => [exactAt(a, j), exactAt(b, k - j)]), divisors: [] }),
+  );
+
 /** a/b: q_k = (a_k − Σ_{j≥1} b_j q_{k−j}) / b_0. */
 export function divideSeries(a: Series, b: Series): Series | null {
   const b0 = at(b, 0);
   if (b0 === 0) return null;
-  return recurrence(a.length, (q, k) => (at(a, k) - sum(1, k, (j) => at(b, j) * at(q, k - j))) / b0);
+  return rangeKept(
+    [a, b],
+    a.length,
+    (q, k) => (at(a, k) - sum(1, k, (j) => at(b, j) * at(q, k - j))) / b0,
+    (q, k) => ({ products: [[exactAt(a, k)], ...indices(k).map((i) => [exact(-at(b, i + 1)), q(k - i - 1)])], divisors: [b0] }),
+  );
 }
+
+// Every coefficient of exp(a) carries e^{a_0}, so where that is no normal double the plain series keeps a start the
+// scaled route cannot vouch for, and none is taken; past it the exact sums would only grow, by about |a_0|/ln 2 bits.
+
+const expStep =
+  (a: Series) =>
+  (e: number[], k: number): number =>
+    k === 0 ? Math.exp(at(a, 0)) : sum(1, k, (j) => j * at(a, j) * at(e, k - j)) / k;
+const expTerms =
+  (a: Series): ScaledTerms =>
+  (e, k) =>
+    k === 0
+      ? { products: [[rounded(scaledExpOfNegative(-at(a, 0)), EXP_ROUNDING)]], divisors: [] }
+      : { products: indices(k).map((i) => [exact(i + 1), exactAt(a, i + 1), e(k - i - 1)]), divisors: [k] };
 
 /** exp(a): e_k = (1/k) Σ_{j=1}^{k} j a_j e_{k−j}. */
 export const expSeries = (a: Series): Series =>
-  recurrence(a.length, (e, k) => (k === 0 ? Math.exp(at(a, 0)) : sum(1, k, (j) => j * at(a, j) * at(e, k - j)) / k));
+  isNormal(Math.exp(at(a, 0))) ? rangeKept([a], a.length, expStep(a), expTerms(a)) : recurrence(a.length, expStep(a));
 
-/** ln(a) for a_0 > 0: l_k = (a_k − (1/k) Σ_{j=1}^{k−1} j l_j a_{k−j}) / a_0. */
+/** ln(a) for a_0 > 0: l_k = (a_k − (1/k) Σ_{j=1}^{k−1} j l_j a_{k−j}) / a_0, worked scaled as
+ *  (k a_k − Σ j l_j a_{k−j}) / k / a_0. */
 export function lnSeries(a: Series): Series | null {
   const a0 = at(a, 0);
   if (!(a0 > 0)) return null;
-  return recurrence(a.length, (l, k) => (k === 0 ? Math.log(a0) : (at(a, k) - sum(1, k - 1, (j) => j * at(l, j) * at(a, k - j)) / k) / a0));
+  return rangeKept(
+    [a],
+    a.length,
+    (l, k) => (k === 0 ? Math.log(a0) : (at(a, k) - sum(1, k - 1, (j) => j * at(l, j) * at(a, k - j)) / k) / a0),
+    (l, k) =>
+      k === 0
+        ? { products: [[rounded(scaledOf(Math.log(a0)), Number.EPSILON)]], divisors: [] }
+        : { products: [[exact(k), exactAt(a, k)], ...indices(k - 1).map((i) => [exact(-(i + 1)), l(i + 1), exactAt(a, k - i - 1)])], divisors: [k, a0] },
+  );
 }
 
 // Below this a^r's start has left the normal numbers, and the scaled route is not taken.
