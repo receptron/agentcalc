@@ -89,6 +89,8 @@ it("finds the smallest roots and congruence solutions", () => {
     // Exponents 0 and 1 are answered before the baby-step table that limits large prime factors.
     ["DISCRETELOG(1,2,20000000687)", 0],
     ["DISCRETELOG(2,2,20000000687)", 1],
+    // 4 has prime order 9999999701 mod 19999999403, just under 100000²: the largest exponent needs every baby step.
+    ["DISCRETELOG(4999999851,4,19999999403)", 9999999700],
     ['DISCRETELOG("36028797018963969",3,"72057594037927936")', 2 ** 53],
   ]);
   errors("#NUM!", ['DISCRETELOG("36028797018963971",3,"72057594037927936")']);
@@ -140,7 +142,22 @@ it("checks modulus inputs and distinguishes missing solutions from excessive wor
   errors("#DIV/0!", ["CRT(1/0,3)", "DIVISORSIGMA(1,1/0)", "DISCRETELOG(1,1/0,2)"]);
 });
 
-const signatures = ["DIVISORS", "DIVISORSIGMA", "MOBIUS", "PRIMEPI", "PRIMITIVEROOT", "JACOBISYMBOL", "CRT", "DISCRETELOG", "FIBONACCI", "LUCAS", "PARTITIONS"];
+// Each function's least and greatest argument counts.
+const arities: Record<string, [number, number]> = {
+  DIVISORS: [1, 1],
+  DIVISORSIGMA: [1, 2],
+  MOBIUS: [1, 1],
+  PRIMEPI: [1, 1],
+  PRIMITIVEROOT: [1, 1],
+  JACOBISYMBOL: [2, 2],
+  CRT: [2, 2],
+  DISCRETELOG: [3, 3],
+  FIBONACCI: [1, 1],
+  LUCAS: [1, 1],
+  PARTITIONS: [1, 1],
+};
+const signatures = Object.keys(arities);
+const callWith = (name: string, count: number): string => `${name}(${Array.from({ length: count }, () => "1").join(",")})`;
 it("checks arity and exact integer inputs for every function", () => {
   signatures.forEach((name) => {
     const tail = name === "DISCRETELOG" ? ",2,7" : ["JACOBISYMBOL", "CRT"].includes(name) ? ",3" : "";
@@ -148,7 +165,8 @@ it("checks arity and exact integer inputs for every function", () => {
     errors("#VALUE!", ['""', '"7a"', "TRUE"].map(call));
     errors("#NUM!", ["1.5", "2^53+2", '"18446744073709551616"'].map(call));
     errors("#DIV/0!", [call("1/0")]);
-    errors("#ERROR!", [name + "()", name + "(1,2,3,4)"]);
+    const [least, greatest] = arities[name] ?? [0, 0];
+    errors("#ERROR!", [callWith(name, least - 1), callWith(name, greatest + 1)]);
   });
 });
 
@@ -178,6 +196,8 @@ it("answers element by element over arrays", () => {
     ["PRIMITIVEROOT({2,5})", [1, 2]],
     ["JACOBISYMBOL({1,2},3)", [1, -1]],
     ["DISCRETELOG({1,4},2,7)", [0, 2]],
+    ["DIVISORSIGMA(12,{0,2})", [6, 210]],
+    ["DISCRETELOG(4,{2,3},{7,5})", [2, 2]],
     ["FIBONACCI({0,5})", [0, 5]],
     ["LUCAS({0,5})", [2, 11]],
     ["PARTITIONS({0,5})", [1, 7]],
@@ -187,6 +207,9 @@ it("answers element by element over arrays", () => {
 
 const SEED = Number(process.env["NUMBER_THEORY_2_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 200;
+// The brute-force discrete logarithms draw a modulus from LEAST_MODULUS up to, not including, MODULUS_LIMIT.
+const LEAST_MODULUS = 2;
+const MODULUS_LIMIT = 3001;
 const random = seededRandom(SEED);
 const draw = (limit: number) => BigInt(Math.floor(random() * limit) + 1);
 
@@ -234,7 +257,7 @@ function checkRoot(n: bigint) {
 describe(`number theory identities (NUMBER_THEORY_2_SEED=${SEED})`, () => {
   it("finds the first matching power or reports no discrete logarithm", () => {
     forTrials(SEED, TRIALS, (next) => {
-      const n = 2 + Math.floor(next() * 2999);
+      const n = LEAST_MODULUS + Math.floor(next() * (MODULUS_LIMIT - LEAST_MODULUS));
       const a = Math.floor(next() * n);
       const b = Math.floor(next() * n);
       const state = { power: 1, x: 0 };
