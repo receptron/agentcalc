@@ -511,3 +511,25 @@ describe("covariates centred on their exact mean", () => {
     near(numberAt(shifted, 2, 1), numberAt(centred, 2, 1) - 2 * numberAt(centred, 1, 1), 1e-9, "intercept, as centred");
   });
 });
+
+/** Events at 0.5 at each early covariate, then events at 1 at the centre. */
+const balancedCohort = (early: readonly number[], centre: number, rest: number): StoredCellValue[][] => [
+  ...early.map((x): StoredCellValue[] => [0.5, 1, x]),
+  ...Array.from({ length: rest }, (): StoredCellValue[] => [1, 1, centre]),
+];
+
+describe("covariates kept balanced through centring and scaling", () => {
+  it("finds a centre the rounded sum would move by a unit in the last place (1.62 ± 0.125)", () => {
+    const table = weibullTable(balancedCohort([1.495, 1.745], 1.62, 78));
+    assert.equal(numberAt(table, 1, 1), 0, "slope, by symmetry");
+    near(numberAt(table, 1, 2), 46960466.7485, 1e-9, "slope error");
+  });
+
+  it("keeps three asymmetric deviations that sum to 0 summing to 0 once scaled (1000 −1, −2, +3)", () => {
+    const table = weibullTable(balancedCohort([999, 998, 1003], 1000, 117));
+    const stretched = weibullTable(balancedCohort([975, 950, 1075], 1000, 117));
+    assert.equal(numberAt(table, 1, 1), 0, "slope");
+    near(numberAt(table, 1, 2), 2218673.508356441, 1e-9, "slope error");
+    near(numberAt(stretched, 1, 2) * 25, numberAt(table, 1, 2), 1e-12, "the same fit with deviations 25 times as large");
+  });
+});

@@ -16,6 +16,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
+import { ddDivideBy, ddValue } from "./double-double-math";
 import { type Piece, productPieces, roundedSum, scaledOf, scaledSum, sumOfProducts } from "./exact-residual-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { plainValue, type ScaledNumber, timesPowerOfTwo } from "./scaledNumber";
@@ -45,11 +46,18 @@ export const UNSCALED: Standard = { centre: 0, spread: 1 };
 
 const meanOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 const largestOf = (values: readonly number[]): number => values.reduce((top, value) => Math.max(top, Math.abs(value)), 0);
-/** The mean with the sum taken exactly and rounded once, so values balanced about a representable centre find it. */
+/** The mean of the exact sum (its rounding and the remainder, as a pair) divided by the count and rounded once, so
+ *  values balanced about a representable centre find it. */
 function exactMeanOf(values: readonly number[]): number {
-  const sum = scaledSum(values.map((value): Piece => [value, 0]));
-  return timesPowerOfTwo(sum.mantissa / values.length, sum.exponent);
+  const pieces = values.map((value): Piece => [value, 0]);
+  const sum = scaledSum(pieces);
+  const rest = scaledSum([...pieces, [-sum.mantissa, sum.exponent]]);
+  const total = { hi: sum.mantissa, lo: timesPowerOfTwo(rest.mantissa, rest.exponent - sum.exponent) };
+  return timesPowerOfTwo(ddValue(ddDivideBy(total, values.length)), sum.exponent);
 }
+
+/** The power of two at or below a positive finite spread: dividing by it is exact, so offsets that balance still do. */
+const binarySpread = (spread: number): number => (spread > 0 && Number.isFinite(spread) ? timesPowerOfTwo(1, scaleExponent([spread])) : spread);
 
 /** √(mean of squares), the values divided by the largest first so that the squares neither overflow nor underflow. */
 function rootMeanSquare(values: readonly number[]): number {
@@ -66,14 +74,15 @@ function normalSpreadOf(offsets: readonly number[]): number {
   return spread >= SMALLEST_NORMAL ? spread : Math.max(spread, largestOf(offsets));
 }
 
-/** The mean and root mean square deviation, 0 for a constant column; where a deviation overflows, the deviations
- *  are formed in units of the largest value (an exact difference keeps more where it is finite). */
+/** The mean and the power of two at or below the root mean square deviation, 0 for a constant column; where a
+ *  deviation overflows, the deviations are formed in units of the largest value (an exact difference keeps more where
+ *  it is finite). */
 function momentsOf(values: readonly number[]): Standard {
   const largest = largestOf(values);
   const centre = largest === 0 ? 0 : exactMeanOf(values);
   const offsets = values.map((value) => value - centre);
-  if (offsets.every(Number.isFinite)) return { centre, spread: normalSpreadOf(offsets) };
-  return { centre, spread: largest * rootMeanSquare(values.map((value) => value / largest - centre / largest)) };
+  if (offsets.every(Number.isFinite)) return { centre, spread: binarySpread(normalSpreadOf(offsets)) };
+  return { centre, spread: binarySpread(largest * rootMeanSquare(values.map((value) => value / largest - centre / largest))) };
 }
 
 /** A covariate's standard over the events where they vary in it (a censored subject far from the rest barely moves

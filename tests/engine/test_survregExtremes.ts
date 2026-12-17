@@ -477,8 +477,8 @@ describe("nearly parallel covariates, with each subject's u formed once in doubl
   it("answers from each subject's u formed once in double, short of the closed form where that rounding decides it", () => {
     // Outside the contract and pinned: the closed form's median is 1.04041213e279 and its errors 90814.123; the events'
     // u, each rounded once, lose the displacement along x1 − x2 that a far censored subject turns on.
-    const MEDIAN = 1.0285645745301281e279;
-    const SLOPE_ERROR = 90714.95872169736;
+    const MEDIAN = 1.0285390169151939e279;
+    const SLOPE_ERROR = 90714.74383025766;
     const TOLERANCE = 1e-6;
     const pairs: [number, number][] = [
       [-1.00001, -0.99999],
