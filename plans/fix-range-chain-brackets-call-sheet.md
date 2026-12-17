@@ -20,6 +20,13 @@ its sheet, and the evaluator read the bracketed chain wrongly.
 A call operand does not count as naming a sheet for the bracket rule (`carriesSheet`). The reference a call answers is
 written in on its own sheet when the call is replaced (`joinedOnSheets`), with or without the brackets beside it.
 
+That held for a call answering a cell with a value, but not for one answering a blank cell: the evaluator wrote that
+cell into the formula directly (`blankChosenBy`), so `=SUM(LET(x,Sheet2!A11,x):B2)` read a range across two sheets as
+a number, bracketed or not. In a chain naming a sheet, a blank cell a call answers is now joined as any reference is
+(`joinedOnNamedSheets`, evaluator.ts), so the chain's sheets are checked. Elsewhere the blank cell is written in as
+before; IFERROR, IFNA and LET beside `:` answer differently from the same chain written with references on main,
+blank or not, and are left to their own issue.
+
 ## Tests
 
 `tests/engine/test_rangeOperandBrackets.ts`:
@@ -27,6 +34,8 @@ written in on its own sheet when the call is replaced (`joinedOnSheets`), with o
 - rewrites: brackets beside a call naming a sheet among its arguments go; those beside a reference naming a sheet stay;
 - the issue's formula answers 5, and a call answering a reference on another sheet answers the same with or without
   the brackets;
+- a call answering a blank cell on another sheet is #VALUE!, bracketed or not, and one on the chain's own sheet reads
+  its range; Sheet2 holds different numbers, so a reference read on the wrong sheet shows;
 - a generated property: chains of own-sheet references and calls (CHOOSE, IF, OFFSET) with a sheet perhaps among their
   arguments, each operand bracketed at random, answer as the chain without brackets.
 

@@ -147,21 +147,47 @@ function callChainOperand(random: Random): readonly [string, string] {
   return [random() < 0.5 ? `(${bare})` : bare, bare];
 }
 
-/** What `formula` (with `=`) answers in A1:F10 of the first of two sheets of numbers. */
+// Sheet2 holds the first sheet's numbers raised by this much, so a reference read on the wrong sheet shows; both sheets
+// leave their last two rows blank.
+const SHEET2_OFFSET = 1000;
+const TWO_SHEET_ROWS = 12;
+const FILLED_ROWS = 10;
+
+const twoSheetGrid = (offset: number): { v: number | string }[][] =>
+  Array.from({ length: TWO_SHEET_ROWS }, (_, row) =>
+    Array.from({ length: 6 }, (_cell, col) => ({ v: row < FILLED_ROWS ? row * ROW_STEP + col + 1 + offset : "" })),
+  );
+
+/** What `formula` (with `=`) answers in the first of two sheets of numbers, errors by their code. */
 function twoSheetAnswer(formula: string): unknown {
-  const grid = Array.from({ length: 10 }, (_, row) => Array.from({ length: 6 }, (_cell, col) => ({ v: row * ROW_STEP + col + 1 })));
-  const own = grid.map((row) => [...row, ...(row === grid[0] ? [{ v: formula }] : [])]);
+  const own = twoSheetGrid(0).map((row, at) => [...row, ...(at === 0 ? [{ v: formula }] : [])]);
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([
     { name: "S", data: own },
-    { name: "Sheet2", data: grid },
+    { name: "Sheet2", data: twoSheetGrid(SHEET2_OFFSET) },
   ]);
-  return sheet?.data[0]?.[6];
+  const value = sheet?.data[0]?.[6];
+  return errorCodeOf(value) ?? value;
 }
 
 describe(`a chain whose call names a sheet among its arguments (RANGE_BRACKETS_SEED=${SEED})`, () => {
   it("answers the issue's formula as it reads without the brackets", () => {
     assert.equal(twoSheetAnswer("=ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))"), 5);
-    assert.equal(twoSheetAnswer("=ROWS(($A2):IF(TRUE,Sheet2!A6))"), twoSheetAnswer("=ROWS($A2:IF(TRUE,Sheet2!A6))"));
+    ["=ROWS(($A2):IF(TRUE,Sheet2!A6))", "=ROWS($A2:IF(TRUE,Sheet2!A6))", "=SUM((A1):CHOOSE(1,Sheet2!B2))"].forEach((formula) =>
+      assert.equal(twoSheetAnswer(formula), "#VALUE!", formula),
+    );
+    assert.equal(twoSheetAnswer("=SUM(OFFSET(Sheet2!A1,0,0):Sheet2!B2)"), 1 + 2 + 11 + 12 + 4 * SHEET2_OFFSET);
+  });
+
+  // A call answering a blank cell on another sheet is joined as any reference is, so the chain spans two sheets.
+  it("answers a chain whose call answers a blank cell on another sheet #VALUE!, bracketed or not", () => {
+    [
+      "=SUM(LET(x,Sheet2!A11,x):(B2))",
+      "=SUM(LET(x,Sheet2!A11,x):B2)",
+      "=SUM((B2):IFERROR(Sheet2!A11,1))",
+      "=SUM(B2:IFERROR(Sheet2!A11,1))",
+      "=SUM(LET(x,Sheet2!A11,x):B2:C3)",
+    ].forEach((formula) => assert.equal(twoSheetAnswer(formula), "#VALUE!", formula));
+    assert.equal(twoSheetAnswer("=ROWS(Sheet2!A1:IF(TRUE,Sheet2!A11))"), 11);
   });
 
   it("answers each generated chain as it reads without the brackets", () => {
