@@ -37,8 +37,7 @@ const ONE: Piece = [1, 0];
 /** `value` known exactly. */
 export const exact = (value: number): Bounded => ({ value: scaledOf(value), uncertainty: ZERO });
 
-/** `scaled` with its mantissa brought exactly near 1, so a product of mantissas keeps its digits; every uncertainty is
- *  made so. */
+/** `scaled` with its mantissa brought exactly near 1, so a product of mantissas keeps its digits. */
 const normalised = (scaled: ScaledNumber): ScaledNumber => scaledOf(scaled.mantissa, scaled.exponent);
 
 /** `value` within `rounding` of its size. */
@@ -78,12 +77,17 @@ function dividedBy(numerator: Bounded, divisor: number): Bounded {
   return { value: quotient, uncertainty: scaledSum([piece(spread), [ROUNDING * Math.abs(quotient.mantissa), quotient.exponent]]) };
 }
 
-/** The step's sum, every product exact and the sum rounded once, then divided by each divisor in turn. */
-export function boundedStep({ products, divisors }: ScaledStep): Bounded {
+/** `factor` with its value and uncertainty brought near 1, whatever form it was given in. */
+const normalisedFactor = ({ value, uncertainty }: Bounded): Bounded => ({ value: normalised(value), uncertainty: normalised(uncertainty) });
+
+/** The step's sum, every product exact and the sum rounded once, then divided by each divisor in turn. Every factor is
+ *  normalised first: a mantissa below the normal numbers would lose digits in the spread's products. */
+export function boundedStep(step: ScaledStep): Bounded {
+  const products = step.products.map((factors) => factors.map(normalisedFactor));
   const sum = scaledSum(products.flatMap((factors) => productOf(factors.map((factor) => factor.value))));
   const spread = scaledSum(products.flatMap(productSpread).map(([value, power]): Piece => [BOUND_MARGIN * value, power]));
   const numerator = { value: sum, uncertainty: scaledSum([piece(spread), [ROUNDING * Math.abs(sum.mantissa), sum.exponent]]) };
-  return divisors.reduce(dividedBy, numerator);
+  return step.divisors.reduce(dividedBy, numerator);
 }
 
 /** Whether a bound is finite and below the limit times its value; an exact 0 passes. */

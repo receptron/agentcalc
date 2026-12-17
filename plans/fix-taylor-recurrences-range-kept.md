@@ -35,7 +35,7 @@ The design #168 and #240 use for the constant power, in its own pure file `range
 - A taken coefficient must also be 0 or a normal number as a double: a subnormal keeps fewer digits than the limit
   vouches for, and is left as the plain recurrence did.
 - The bound is worked in rounded arithmetic, so each step's spread carries a small margin over what it bounds, and
-  every uncertainty is held with its mantissa near 1 so its products keep their digits.
+  `boundedStep` normalises every factor it is given so its products keep their digits.
 - Inputs that are not finite are left to the plain recurrence. EXP takes the scaled route only for a start of
   moderate size (`SCALED_EXP_START_LIMIT`): the exact sums shift by about |a₀|/ln 2 bits, which made a short formula
   with a large start take over a second. Past the limit a coefficient the scaled route could answer stays as the

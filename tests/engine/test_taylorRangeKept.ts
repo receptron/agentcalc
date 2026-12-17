@@ -23,6 +23,8 @@ const DECADES = [-100, 0, 100, 300, 305, 307, 308];
 const SCALED_POWER = 400;
 // The answer is vouched to 2^-40 of itself; the reference rounds every step and may lose a few digits more.
 const RELATIVE_TOLERANCE = 2 ** -30;
+// A single recovered coefficient is vouched for to this fraction of itself.
+const SCALED_ERROR_LIMIT = 2 ** -40;
 // The share of trials that must recover a coefficient, so the property cannot pass by recovering none.
 const LEAST_RECOVERED_SHARE = 0.05;
 const EXP_START_LEAST = 690;
@@ -171,7 +173,7 @@ describe("a coefficient the scaled route cannot vouch for", () => {
   it("is answered where the same error is small beside it", () => {
     [1.5e308, 2e306].forEach((last) => {
       const third = at(divideSeries([1e308, 1e308, last], CANCELLING_DIVISOR) ?? [], 2);
-      assert.ok(Math.abs(third - last / 3) <= RELATIVE_TOLERANCE * (last / 3), `a₂ = ${last}: q₂ = ${third}`);
+      assert.ok(Math.abs(third - last / 3) <= SCALED_ERROR_LIMIT * (last / 3), `a₂ = ${last}: q₂ = ${third}`);
     });
   });
 
@@ -212,6 +214,19 @@ describe("the error bound of one step", () => {
     assert.ok(plainValue(product.uncertainty) > 1 + 2 * Number.EPSILON, `${plainValue(product.uncertainty)}`);
   });
 
+  it("bounds two uncertain zeros multiplied together", () => {
+    const zero = { value: { mantissa: 0, exponent: 0 }, uncertainty: { mantissa: 1, exponent: 0 } };
+    const step = boundedStep({ products: [[zero, zero]], divisors: [] });
+    assert.ok(plainValue(step.uncertainty) >= 1 && !withinLimit(step), JSON.stringify(step));
+  });
+
+  it("keeps the digits of an uncertainty given with its mantissa below the normal numbers", () => {
+    const [c, r] = [1.25 * 2 ** 100, 1.125 * 2 ** -934];
+    const tiny = { value: exact(1).value, uncertainty: { mantissa: Number.MIN_VALUE, exponent: 0 } };
+    const step = boundedStep({ products: [[tiny, exact(c)], [exact(-c)], [exact(r)]], divisors: [] });
+    assert.ok(!withinLimit(step), JSON.stringify(step));
+  });
+
   it("keeps the digits of an uncertainty below the normal numbers", () => {
     // (1 ± 2^-1074)·c − c + r: the error may be 1.25·2^-974, over the limit beside r = 1.125·2^-934.
     const [c, r] = [1.25 * 2 ** 100, 1.125 * 2 ** -934];
@@ -220,12 +235,12 @@ describe("the error bound of one step", () => {
   });
 });
 
-describe("EXP of a start whose power of two the reduction cannot hold exactly", () => {
+describe("EXP of a start past the limit set by the cost of its exact sums", () => {
   it("answers a coefficient below the start limit and leaves it at the limit", () => {
     // e^{a_0}·(a_2 + a_1²/2) with a_1 = a_2 = 1e308 is normal at both starts (mpmath: 4.990746931039483e-274 and
-    // 1.8359931920188956e-274), but the plain 2·a_1 overflows before e_0 is 0.
+    // 1.8359931920188956e-274), but the plain 2·a_2 overflows before e_0 is 0.
     const below = at(expSeries([-2047, 1e308, 1e308]), 2);
-    assert.ok(Math.abs(below - 4.990746931039483e-274) <= RELATIVE_TOLERANCE * 4.990746931039483e-274, `${below}`);
+    assert.ok(Math.abs(below - 4.990746931039483e-274) <= SCALED_ERROR_LIMIT * 4.990746931039483e-274, `${below}`);
     assert.ok(Number.isNaN(at(expSeries([-2048, 1e308, 1e308]), 2)));
   });
 
