@@ -482,3 +482,17 @@ describe("first derivatives summed as their parts (accurate derivatives)", () =>
     near(numberAt(table, 1, 2), 242.861963, 1e-8, "its error");
   });
 });
+
+// The range limit: where a variance in the fitted coordinates passes the largest double, the information's inverse
+// is refused and the fit is #NUM!, even where the standard error, its square root, would be a number.
+describe("the range limit: a variance past the largest double", () => {
+  it("answers #NUM! for all events with a slope error near 1.5e153", () => {
+    const rows: StoredCellValue[][] = [[0.5, 1, -1], [0.5, 1, 1], ...Array.from({ length: 1438 }, (): StoredCellValue[] => [1, 1, 0])];
+    assert.deepEqual(weibullTable(rows), [["#NUM!"]]);
+  });
+
+  it("answers #NUM! for censored subjects far down the normal's lower tail, a slope error near 7.6e155", () => {
+    const table = spilledBeside(`=SURVREG({0.5;2;3.637978807091713E-12;3.637978807091713E-12}, {1;1;0;0}, {0;0;-1;1}, "lognormal")`, ALONE);
+    assert.deepEqual(table, [["#NUM!"]]);
+  });
+});
