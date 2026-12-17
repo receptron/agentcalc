@@ -1,0 +1,183 @@
+/**
+ * Series products, quotients, EXP and LN whose plain recurrence passes the largest double while a coefficient does
+ * not, which once made TAYLOR answer #NUM!. A coefficient the plain recurrence keeps finite stands bit for bit; one it
+ * does not is checked against the plain recurrence worked on inputs scaled into range by powers of two, which scale
+ * the answer exactly, wherever that reference is a normal number: scaling the inputs leaves LN's coefficients where they
+ * were, and EXP's reference still underflows.
+ * Rerun with TAYLOR_RANGE_SEED=<seed>.
+ */
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { divideSeries, expSeries, lnSeries, multiplySeries, type Series } from "../../src/engine/functions/taylor-series-math.ts";
+import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+
+const SEED = Number(process.env["TAYLOR_RANGE_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 3_000;
+const LONGEST = 7;
+// The decades a coefficient is drawn from: most near the largest double, where products overflow.
+const DECADES = [-100, 0, 100, 300, 305, 307, 308];
+// Inputs are scaled below 2^SCALED_POWER before the reference recurrence, so its products stay in range.
+const SCALED_POWER = 400;
+// The answer is vouched to 2^-40 of itself; the reference rounds every step and may lose a few digits more.
+const RELATIVE_TOLERANCE = 2 ** -30;
+// The share of trials that must recover a coefficient, so the property cannot pass by recovering none.
+const LEAST_RECOVERED_SHARE = 0.05;
+const EXP_START_LEAST = 690;
+const EXP_START_SPAN = 30;
+const EXP_TERM_DECADE = 2;
+const ZERO_SHARE = 0.25;
+// The reference can overflow or underflow where the answer does not, and then checks nothing.
+const SMALLEST_NORMAL = 2 ** -1022;
+const isNormal = (value: number): boolean => Number.isFinite(value) && Math.abs(value) >= SMALLEST_NORMAL;
+
+const at = (series: Series, k: number): number => series[k] ?? 0;
+const sumOver = (from: number, to: number, term: (j: number) => number): number =>
+  Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => term(from + i)).reduce((total, value) => total + value, 0);
+const built = (length: number, next: (done: number[], k: number) => number): number[] =>
+  Array.from({ length }).reduce<number[]>((done, _, k) => [...done, next(done, k)], []);
+
+/** The recurrences as they were before the scaled route, the reference for every coefficient they keep finite. */
+const plain = {
+  multiply: (a: Series, b: Series): number[] => a.map((_, k) => sumOver(0, k, (j) => at(a, j) * at(b, k - j))),
+  divide: (a: Series, b: Series): number[] => built(a.length, (q, k) => (at(a, k) - sumOver(1, k, (j) => at(b, j) * at(q, k - j))) / at(b, 0)),
+  exp: (a: Series): number[] => built(a.length, (e, k) => (k === 0 ? Math.exp(at(a, 0)) : sumOver(1, k, (j) => j * at(a, j) * at(e, k - j)) / k)),
+  ln: (a: Series): number[] =>
+    built(a.length, (l, k) => (k === 0 ? Math.log(at(a, 0)) : (at(a, k) - sumOver(1, k - 1, (j) => j * at(l, j) * at(a, k - j)) / k) / at(a, 0))),
+};
+
+/** The power of two that brings the series' largest entry below 2^SCALED_POWER. */
+const shiftOf = (series: Series): number => Math.max(0, Math.ceil(Math.log2(Math.max(...series.map(Math.abs)))) - SCALED_POWER);
+const scaled = (series: Series, shift: number): number[] => series.map((value) => value * 2 ** -shift);
+/** value · 2^power in two exact steps, as 2^power alone can pass the number range. */
+const timesTwoTo = (value: number, power: number): number => value * 2 ** Math.trunc(power / 2) * 2 ** (power - Math.trunc(power / 2));
+
+/** Each operation's answer from inputs scaled into range: a·b scales by 2^(s+t), a/b by 2^(s−t), ln(a)'s coefficients
+ *  past the first do not move, and exp(a) is e^{a_0} times exp(a − a_0). */
+const references = {
+  multiply: (a: Series, b: Series): number[] => {
+    const [s, t] = [shiftOf(a), shiftOf(b)];
+    return plain.multiply(scaled(a, s), scaled(b, t)).map((value) => timesTwoTo(value, s + t));
+  },
+  divide: (a: Series, b: Series): number[] => {
+    const [s, t] = [shiftOf(a), shiftOf(b)];
+    return plain.divide(scaled(a, s), scaled(b, t)).map((value) => timesTwoTo(value, s - t));
+  },
+  exp: (a: Series): number[] => {
+    const power = Math.round(at(a, 0) / Math.LN2);
+    const unit = Math.exp(at(a, 0) - power * Math.LN2);
+    return plain.exp([0, ...a.slice(1)]).map((value) => timesTwoTo(value * unit, power));
+  },
+  ln: (a: Series): number[] => plain.ln(scaled(a, shiftOf(a))).map((value, k) => (k === 0 ? Math.log(at(a, 0)) : value)),
+};
+
+const coefficient = (random: Random): number => (random() < ZERO_SHARE ? 0 : (random() < 1 / 2 ? -1 : 1) * (1 / 2 + random()) * 10 ** pick(random, DECADES));
+const seriesOf = (random: Random, length: number): number[] =>
+  Array.from({ length }, () => Math.min(Number.MAX_VALUE, Math.max(-Number.MAX_VALUE, coefficient(random))));
+const nonzeroStart = (series: number[], start: number): number[] => [start, ...series.slice(1)];
+
+interface Case {
+  readonly label: string;
+  readonly answer: Series | null;
+  readonly plain: number[];
+  readonly reference: number[];
+}
+
+/** One drawn case of one operation. */
+function drawCase(random: Random): Case {
+  const length = 2 + Math.floor(random() * (LONGEST - 1));
+  const [a, b] = [seriesOf(random, length), seriesOf(random, length)];
+  const operation = pick(random, ["multiply", "divide", "exp", "ln"] as const);
+  if (operation === "multiply")
+    return {
+      label: `${JSON.stringify(a)} * ${JSON.stringify(b)}`,
+      answer: multiplySeries(a, b),
+      plain: plain.multiply(a, b),
+      reference: references.multiply(a, b),
+    };
+  if (operation === "divide") {
+    const divisor = nonzeroStart(b, at(b, 0) || 1);
+    return {
+      label: `${JSON.stringify(a)} / ${JSON.stringify(divisor)}`,
+      answer: divideSeries(a, divisor),
+      plain: plain.divide(a, divisor),
+      reference: references.divide(a, divisor),
+    };
+  }
+  if (operation === "exp") {
+    const exponent = nonzeroStart(
+      a.map((value) => Math.sign(value) * Math.min(Math.abs(value), 10 ** EXP_TERM_DECADE)),
+      EXP_START_LEAST + random() * EXP_START_SPAN,
+    );
+    return { label: `exp ${JSON.stringify(exponent)}`, answer: expSeries(exponent), plain: plain.exp(exponent), reference: references.exp(exponent) };
+  }
+  const positive = nonzeroStart(a, Math.abs(at(a, 0)) || 1);
+  return { label: `ln ${JSON.stringify(positive)}`, answer: lnSeries(positive), plain: plain.ln(positive), reference: references.ln(positive) };
+}
+
+/** Checks one case and says whether it recovered a coefficient the plain recurrence lost and the reference checks. */
+function checkCase({ label, answer, plain: before, reference }: Case): boolean {
+  assert.ok(answer !== null, `seed ${SEED}: ${label}`);
+  return answer.reduce<boolean>((recovered, value, k) => {
+    const old = at(before, k);
+    const message = `seed ${SEED}: ${label} at k = ${k}: ${value}, plain ${old}, reference ${at(reference, k)}`;
+    if (Number.isFinite(old)) {
+      assert.ok(Object.is(value, old), message);
+      return recovered;
+    }
+    const expected = at(reference, k);
+    if (!Number.isFinite(value) || !isNormal(expected)) return recovered;
+    assert.ok(Math.abs(value - expected) <= RELATIVE_TOLERANCE * Math.abs(expected), message);
+    return true;
+  }, false);
+}
+
+describe("a series operation whose plain steps leave the number range", () => {
+  it("keeps every coefficient the plain recurrence kept, and recovers others to the reference", () => {
+    const recovered = { count: 0 };
+    forTrials(SEED, TRIALS, (random) => {
+      if (checkCase(drawCase(random))) recovered.count += 1;
+    });
+    assert.ok(recovered.count >= LEAST_RECOVERED_SHARE * TRIALS, `seed ${SEED}: only ${recovered.count} trials recovered a coefficient`);
+  });
+
+  const formulas: [string, number[]][] = [
+    ["=TAYLOR(LAMBDA(x,1.5E308/(1E308+1.5E308*x)),0,1)", [1.5, -2.25]],
+    ["=TAYLOR(LAMBDA(x,LN(1E308+1.5E308*x)),0,2)", [709.1962086421661, 1.5, -1.125]],
+    ["=TAYLOR(LAMBDA(x,EXP(709+1.1*x^2)),0,2)", [8.218407461554972e307, 0, 9.04024820771047e307]],
+    ["=TAYLOR(LAMBDA(x,(1E308+1.5E308*x)*(1.5-1.5*x)),0,1)", [1.5e308, 7.5e307]],
+  ];
+  formulas.forEach(([formula, expected]) => {
+    it(`answers ${formula} with the coefficients mpmath gives`, () => {
+      assert.deepEqual(spilledColumnBeside(formula, [[0]]), expected);
+    });
+  });
+});
+
+// a/b with b = 3 + 12x + 36x²: b₁q₁ + b₂q₀ cancel exactly for the exact q₀ = a₀/3, so q₂ = a₂/3, and the rounding of q₀
+// alone leaves an error near 2^973 in the step that only a large enough a₂ outweighs.
+const CANCELLING_DIVISOR = [3, 12, 36];
+
+describe("a coefficient the scaled route cannot vouch for", () => {
+  [1e290, 1e300].forEach((last) => {
+    it(`stays as the plain recurrence left it where cancellation can have taken its digits (a₂ = ${last})`, () => {
+      const answer = divideSeries([1e308, 1e308, last], CANCELLING_DIVISOR);
+      assert.deepEqual(answer, [3.333333333333333e307, -1e308, Number.NaN]);
+    });
+  });
+
+  it("is answered where the same error is small beside it", () => {
+    const answer = divideSeries([1e308, 1e308, 1.5e308], CANCELLING_DIVISOR);
+    const third = at(answer ?? [], 2);
+    assert.ok(Math.abs(third - 5e307) <= RELATIVE_TOLERANCE * 5e307, `q₂ = ${third}`);
+  });
+});
+
+describe("EXP of a start whose power of two the reduction cannot hold exactly", () => {
+  [1e7, 1e300, -1e7, -1e300].forEach((start) => {
+    it(`keeps the plain recurrence's answer at a₀ = ${start}`, () => {
+      const series = [start, 1e200, 1];
+      assert.deepEqual(expSeries(series), plain.exp(series));
+    });
+  });
+});
