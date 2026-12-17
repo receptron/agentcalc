@@ -24,7 +24,8 @@ the telling calculated parts of the argument:
 
 ## Scope
 
-- AGGREGATE reads k (functions 14 to 19) again as it was decided: the reference or operand a choice reached, so a
+- AGGREGATE reads k (functions 14 to 19) again as it was decided: the reference or operand a choice reached (through a
+  LET, the LET itself), so a
   failed reference is retried without choosing the operand again. Functions 1 to 13 calculate every reference argument
   as written: a reached reference, or the union a catcher answered, is filtered differently from the call that reached
   it, so writing it in would make the answer depend on which argument it is. A choice in their fourth argument is drawn
@@ -48,6 +49,8 @@ in two places) is not changed here.
   XLOOKUP, values, errors, arrays, unknown sheets) through every caller, several seeds: answers differ only where the
   old code calculated the whole call and that evaluation disagreed with the argument the call chooses; each changed
   answer in those generated cases is the one the chosen argument gives, apart from a sheet name that does not exist.
+  A choice that a LET or LAMBDA decides (a LET as IF's condition or IFERROR's value) is not decided ahead; it is
+  calculated as written, as on main, since deciding reads such a LET otherwise than the call's own evaluation does.
   A LET is inlined, as on main, only to tell what kind of argument it is. A reference or error code it reaches (an
   error code written as the chosen argument included) is kept for the callers that need the reference itself (ISREF,
   SHEET, FORMULATEXT), but AGGREGATE's k is the LET calculated, and a failure is read again from the LET. Anything else

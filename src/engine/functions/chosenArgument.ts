@@ -13,7 +13,7 @@ import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
 import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
-import { answersTable, decidingOperands, functionRegistry, type FunctionContext } from "../registry";
+import { answersTable, decidingArgumentPlaces, decidingOperands, functionRegistry, type FunctionContext } from "../registry";
 import { isUnion } from "../referenceAreas";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
@@ -166,9 +166,20 @@ function calledReference(text: string, context: FunctionContext): string | null 
   return indexCallReference(text, context, "area");
 }
 
-/** What a choosing call or LET `text` is read as, when one value decides it; the error code when deciding it fails,
- *  so the call is the error it was decided to, not decided again. */
+const BINDING_CALL = /\b(?:LET|LAMBDA)\s*\(/i;
+
+/** Whether a choosing call is decided by an argument calling LET or LAMBDA: deciding reads such an argument otherwise
+ *  than the call's own evaluation does, so the call is not decided ahead and is calculated as written. */
+function decidesThroughBinding(text: string): boolean {
+  const parts = callParts(text);
+  if (parts === null) return false;
+  return decidingArgumentPlaces(parts.name, parts.args.length).some((place) => BINDING_CALL.test(blankedLiterals(parts.args[place] ?? "")));
+}
+
+/** What a choosing call or LET `text` is read as, when one value decides it and no LET or LAMBDA decides it; the error
+ *  code when deciding it fails, so the call is the error it was decided to, not decided again. */
 function decidedChoice(text: string, context: FunctionContext): ChosenReading | string | null {
+  if (decidesThroughBinding(text)) return null;
   try {
     return chosenOf(text, context);
   } catch (failure) {

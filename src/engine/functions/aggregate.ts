@@ -105,7 +105,8 @@ const argumentKind = (arg: string, context: FunctionContext): AggregateArgumentK
   mayAnswerReference(arg) && !isSoleReference(arg.trim()) ? "undecided" : aggregateArgumentKind(arg, referenceReading(arg, context));
 
 /** How a written fourth argument that is no plain reference reads, with its value where that reading calculated one,
- *  and `decided`: what k is read again as, the reference or operand a choice reached. */
+ *  and `decided`: what k is read again as, the reference or operand a choice reached (the LET, for one
+ *  reached through a LET). */
 interface FourthReading {
   text: string;
   kind: ReferenceReading;
@@ -134,7 +135,8 @@ function liftedFourth(functionNumber: number, fourth: FourthReading | null, cont
 /** k as the fourth argument's reading already calculated it, when that is one value. */
 const knownK = (fourth: FourthReading | null): CellValue | undefined => (fourth?.value === undefined || isCellArray(fourth.value) ? undefined : fourth.value);
 
-/** The arguments with k written as it was decided: the reference or operand a choice reached, else as written. Only
+/** The arguments with k written as it was decided: the reference or operand a choice reached (the LET, through a LET),
+ *  else as written. Only
  *  k's functions (14–19) read it so; functions 1–13 take every reference as written, since a reached reference or a
  *  catcher's union is filtered differently from the call that reached it. */
 function withFourthDecided(args: string[], fourth: FourthReading | null): string[] {

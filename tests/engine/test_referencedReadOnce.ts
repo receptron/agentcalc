@@ -194,7 +194,8 @@ describe("an error code written as the argument", () => {
 });
 
 // A LET is inlined only to tell whether it reaches a reference or error code; its value is the LET calculated as
-// written, by LET's own binding rules, wherever that inlining would choose otherwise.
+// written, by LET's own binding rules, wherever that inlining would choose otherwise. A choice a LET decides is not
+// decided ahead at all.
 describe("a LET's inlined calculation only tells what kind of argument it is", () => {
   const column = [[1], [2], [3], [4]];
   [
@@ -217,6 +218,11 @@ describe("a LET's inlined calculation only tells what kind of argument it is", (
     ['CHOOSE(1,LET(x,"1",IF(SUM(x),A2,A1)),RAND())', 4, 1],
     ['LET(x,"1",IF(SUM(x),#DIV/0!,NA()))', "#N/A", "#DIV/0!"],
     ['LET(x,"1",IF(SUM(x),#DIV/0!,A5))', "#REF!", "#DIV/0!"],
+    ['IFERROR(LET(x,"1",IF(SUM(x),A2,NA())),A5+0)', 3, "#N/A"],
+    ['IFNA(LET(x,"1",IF(SUM(x),A2,NA())),A5+0)', 3, "#N/A"],
+    ['IF(LET(x,"1",IF(SUM(x),A2,NA())),2,1)', 3, "#N/A"],
+    ['CHOOSE(LET(x,"1",IF(SUM(x),A2,NA())),1,2)', 3, "#N/A"],
+    ['SWITCH(LET(x,"1",IF(SUM(x),A2,NA())),2,2,1)', 3, "#N/A"],
   ].forEach(([k, aggregated, sheet]) => {
     it(`AGGREGATE(14,4,A1:A4,${String(k)}) is ${JSON.stringify(aggregated)} and SHEET of it ${JSON.stringify(sheet)}`, () => {
       assert.deepEqual(valueBelow(column, `=AGGREGATE(14,4,A1:A4,${String(k)})`), aggregated);
