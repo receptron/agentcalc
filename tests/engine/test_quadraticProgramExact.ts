@@ -188,6 +188,35 @@ describe("the verdict on an answer", () => {
     assert.deepEqual(answerFaults(vertex, [1 - 2 ** -24, 1]).length, 1);
   });
 
+  it("holds rows, Q·x and the objective to allowances computed exactly, met to the last fraction and missed by one", () => {
+    const u = 2 ** -98;
+    const entryError = (largest: number): number => 2 ** -46 * largest;
+    const exactlyMet = (largest: number): number[] => [entryError(largest), entryError(largest), largest];
+    const justMissed = (largest: number): number[] => [entryError(largest), entryError(largest) + u, largest];
+    const linear: QuadraticProgramSpec = {
+      q: zero(3),
+      c: [2, 1, 0],
+      inequalities: { coefficients: [[2, 1, 0]], rhs: [0] },
+      equalities: none,
+      bounds: box(0, 2, 3),
+    };
+    assert.deepEqual(answerFaults(linear, exactlyMet(1 + 3 * 2 ** -52)), []);
+    assert.equal(answerFaults(linear, justMissed(1 + 2 ** -52)).length, 2);
+    const curved: QuadraticProgramSpec = {
+      q: [
+        [4, 2, 0],
+        [2, 1, 0],
+        [0, 0, 0],
+      ],
+      c: [0, 0, 0],
+      inequalities: none,
+      equalities: none,
+      bounds: box(0, 2, 3),
+    };
+    assert.deepEqual(answerFaults(curved, exactlyMet(1 + 3 * 2 ** -52)), []);
+    assert.equal(answerFaults(curved, justMissed(1 + 2 ** -52)).length, 2);
+  });
+
   it("accepts any point of an optimal set along Q's null space", () => {
     const flat: QuadraticProgramSpec = {
       q: [
