@@ -157,13 +157,30 @@ describe("BAYES.ABTEST with counts on each side of 2^53", () => {
   });
 });
 
-// Beta(α, 3) arms with α past 2^53: α(1 − X) tends to Gamma(3), so P(B > A) = I_{r/(1+r)}(3, 3) with r = α_B / α_A (mpmath).
-const BETA_THREE_ARMS_REFERENCE = 0.7901234567901234;
+// Beta(α, 3) arms with α past 2^53: α(1 − X) tends to Gamma(3), so P(B > A) = I_{r/(1+r)}(3, 3), which at r = α_B / α_A = 2
+// is Σ_{j=3}^{5} C(5,j)(2/3)^j(1/3)^{5−j} = 64/81.
+const BETA_THREE_ARMS_REFERENCE = 64 / 81;
 const NEAR_2_53 = 9007199254740990;
-// E[B^a] for A ~ Beta(a, 1) and B ~ Beta(b, f) at the doubles of the arms below, from mpmath's log-gamma.
-const NARROW_B_REFERENCE = 0.3671821351372371;
-// The lift interval's lower end for arms (1,2) and (3,3) with prior (1, 1/16), by Simpson's rule over 65,536 panels.
-const LIFT_LOWER_REFERENCE = 0.0000799825630436;
+interface PlacementCase {
+  kind: string;
+  arms: string;
+  expected: number;
+}
+const isPlacementCase = (value: unknown): value is PlacementCase =>
+  isObject(value) &&
+  typeof Reflect.get(value, "kind") === "string" &&
+  typeof Reflect.get(value, "arms") === "string" &&
+  typeof Reflect.get(value, "expected") === "number";
+// A count written as a difference of doubles (`3.6E19-25500000000`), taken as the engine takes it.
+const countOf = (text: string): number => {
+  const [first = "", ...subtracted] = text.split(/(?<=\d)-/);
+  return subtracted.reduce((count, part) => count - Number(part), Number(first));
+};
+// Regenerate with `uv run tests/tools/generate_bayes_placement_reference.py`.
+const PLACEMENT_REFERENCES = referenceCases("bayes-placement-reference.json", isPlacementCase);
+const placementCases = (kind: string): PlacementCase[] => PLACEMENT_REFERENCES.filter((reference) => reference.kind === kind);
+const NARROW_B = placementCases("narrowB")[0];
+const LIFT_LOWER = placementCases("liftLower")[0];
 // Where a posterior's spread spans few doubles' spacings, a double places x only to a fraction of it, which bounds the
 // agreement; the counts past 2^53 here are such posteriors, and so is a large count below it.
 const NARROW_AGREEMENT = 1e-6;
@@ -205,9 +222,10 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
   });
 
   it("places a narrow B's transition over A's logit, either way round", () => {
+    const expected = NARROW_B?.expected ?? Number.NaN;
     [
-      ["149533581377536,149533581377536,1E26,1E26+67E10", NARROW_B_REFERENCE],
-      ["1E26,1E26+67E10,149533581377536,149533581377536", 1 - NARROW_B_REFERENCE],
+      ["149533581377536,149533581377536,1E26,1E26+67E10", expected],
+      ["1E26,1E26+67E10,149533581377536,149533581377536", 1 - expected],
     ].forEach(([arms, expected]) => {
       const [found] = answers(`=BAYES.ABTEST(${String(arms)})`);
       assert.ok(close(found, Number(expected), NARROW_AGREEMENT), `${String(arms)}: ${String(found)}`);
@@ -256,45 +274,41 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
   });
 });
 
-// P(B > A) for flat-prior arms of equal trial totals past 2^53, nearly balanced, by mpmath's normal approximation to the
-// beta difference: its error is O(z⁴/n), far below the placement error these cases test.
-const PLACED_REFERENCES: readonly (readonly [string, number])[] = [
-  ["30000000000000000,60000000000000000,29999998614359352,60000000000000000", 6.220960006958403e-16],
-  ["60000000000000000,1.2E17,59999992651530768,1.2E17", 4.906711730962612e-198],
-  ["1.4E17,2.8E17,139999998406053950,2.8E17", 1.0221345033126926e-5],
-  ["3E17,6E17,299999983568323260,6E17", 4.9067110092968106e-198],
-  ["1.2E18,2.4E18,1199999991236439000,2.4E18", 6.220958733255726e-16],
-  ["2.3E18,4.6E18,2299999954502747400,4.6E18", 4.906719398689127e-198],
-  ["3.6E19,7.2E19,3.6E19-25500000000,7.2E19", 1.0688523738939447e-5],
-];
-// Where B is a point beside A's placed arm, P(B > A) is B's tail at A's mean, here 1 − 2^−30.5; and arms alike in every
-// shape, placed below 2^53 or past it, answer 1/2.
+// Where B is a point beside A's placed arm, P(B > A) is B's tail at A's mean, here 1 − 2^−30.5; equal arms answer 1/2.
 const PLACED_POINT_REFERENCES: readonly (readonly [string, number])[] = [
-  ["1E17,2E17,30,30,0.5,1", 0.9999999993414554],
+  ["1E17,2E17,30,30,0.5,1", 1 - 2 ** -30.5],
   ["4.2E15,8.4E15,4.2E15,8.4E15", 0.5],
-  ["1E17,1E17,1E17,1E17,1,1E-20", 0.5],
 ];
 // A double places x to a fraction of an arm's spread, so a quadrature node's density and tail are read up to that
 // fraction away: the relative error grows with the tail's depth z = √(−2 ln p), at least 1, over the spacings the
-// spread spans, wherever an arm is placed, below 2^53 as well.
+// narrower arm's logit spread spans (√(1/α + 1/β) over ε·max(|ln(α/β)|, 1)), wherever an arm is placed, below 2^53 as
+// well, on top of the quadrature's own relative tolerance.
 const PLACEMENT_ERROR_PER_DEPTH = 64;
-const equalArmSpacings = (count: number): number => Math.sqrt(2 / count) / Number.EPSILON;
-const placementTolerance = (count: number, expected: number): number =>
-  (PLACEMENT_ERROR_PER_DEPTH * Math.max(Math.sqrt(-2 * Math.log(expected)), 1)) / equalArmSpacings(count);
+const QUADRATURE_TOLERANCE = 1e-12;
+const placedSpacings = ([alpha, beta]: readonly [number, number]): number =>
+  Math.sqrt(1 / alpha + 1 / beta) / (Number.EPSILON * Math.max(Math.abs(Math.log(alpha) - Math.log(beta)), 1));
+
+/** The agreement the placement bound allows for `BAYES.ABTEST(arms)` answering `expected`. */
+function placementTolerance(arms: string, expected: number): number {
+  const [successesA, trialsA, successesB, trialsB, priorA = 1, priorB = 1] = arms.split(",").map(countOf);
+  const prior: [number, number] = [priorA, priorB];
+  const spacings = Math.min(placedSpacings(betaShapes(successesA, trialsA, prior)), placedSpacings(betaShapes(successesB, trialsB, prior)));
+  return (PLACEMENT_ERROR_PER_DEPTH * Math.max(Math.sqrt(-2 * Math.log(expected)), 1)) / spacings + QUADRATURE_TOLERANCE;
+}
 
 describe("BAYES.ABTEST where an arm is placed, to the agreement a double's placement allows", () => {
-  it("answers arms of equal trial totals to within the placement error at the tail's depth", () => {
-    PLACED_REFERENCES.forEach(([arms, expected]) => {
-      const [found] = answers(`=BAYES.ABTEST(${arms})`);
-      assert.ok(close(found, expected, placementTolerance(Number(arms.split(",")[0]), expected)), `${arms}: ${String(found)}`);
-    });
+  it("answers arms of equal trial totals, and a point beside a placed arm, within the placement bound", () => {
+    [...placementCases("placed").map(({ arms, expected }): readonly [string, number] => [arms, expected]), ...PLACED_POINT_REFERENCES].forEach(
+      ([arms, expected]) => {
+        const [found] = answers(`=BAYES.ABTEST(${arms})`);
+        assert.ok(close(found, expected, placementTolerance(arms, expected)), `${arms}: ${String(found)}`);
+      },
+    );
   });
 
-  it("answers an answer near 1, and arms alike, to within the placement error of depth 1", () => {
-    PLACED_POINT_REFERENCES.forEach(([arms, expected]) => {
-      const [found] = answers(`=BAYES.ABTEST(${arms})`);
-      assert.ok(close(found, expected, placementTolerance(Number(arms.split(",")[1]), expected)), `${arms}: ${String(found)}`);
-    });
+  it("answers arms alike in a prior shape far below 1 to the quadrature's tolerance", () => {
+    const [found] = answers("=BAYES.ABTEST(1E17,1E17,1E17,1E17,1,1E-20)");
+    assert.ok(close(found, 0.5, QUADRATURE_TOLERANCE), String(found));
   });
 
   it("integrates the mass a prior shape far below 1 leaves near 0 over the logit", () => {
@@ -326,8 +340,8 @@ describe("a Beta posterior's shapes past 2^53", () => {
   });
 
   it("breaks a lift's quadrature where the scaled arm ends", () => {
-    const [lower] = answers('=BAYES.ABTEST(1,2,3,3,1,0.0625,"lift_interval")');
-    assert.ok(typeof lower === "number" && Math.abs(lower / LIFT_LOWER_REFERENCE - 1) < QUADRATURE_AGREEMENT, String(lower));
+    const [lower] = answers(`=BAYES.ABTEST(${LIFT_LOWER?.arms ?? ""})`);
+    assert.ok(close(lower, LIFT_LOWER?.expected ?? Number.NaN, QUADRATURE_AGREEMENT), String(lower));
   });
 });
 
