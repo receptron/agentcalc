@@ -2,28 +2,29 @@
  *  tails, and the flag that asks for the test's detail. */
 
 import { parseFunctionArgs } from "../expressionText";
-import { requiredArg, type FunctionContext, type FunctionDefinition } from "../registry";
+import { numberFromCalculated, requiredArg, type FunctionContext, type FunctionDefinition } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
-import { numberArg } from "./distribution-args";
 import { FISHER_ALTERNATIVES, type FisherAlternative } from "./fisher-exact-math";
-import { booleanArg, isOneValueArgument, type Read } from "./table-args";
-import { wordArg } from "./wordArg";
+import { booleanArg, isLeftOut, isOneValueArgument, type Read } from "./table-args";
+import { wordArg, wordFrom } from "./wordArg";
 
 export interface TestOptions {
   alternative: FisherAlternative;
   detail: boolean;
 }
 
-/** A single value (not a reference or an array) at `at` whose value `matches`. */
-export function isSingleValueMatching(args: string[], context: FunctionContext, at: number, matches: (value: FormulaValue) => boolean): boolean {
-  if (!isOneValueArgument(args[at] ?? "")) return false;
-  return matches(context.evaluateFormula(requiredArg(context, args, at)));
-}
+/** The value of a single value (not a reference or an array) at `at`, or undefined for anything else. */
+export const singleValueAt = (args: string[], context: FunctionContext, at: number): FormulaValue | undefined =>
+  isOneValueArgument(args[at] ?? "") ? context.evaluateFormula(requiredArg(context, args, at)) : undefined;
 
-/** The alternative at `at` ("two-sided" when left out) and the detail flag after it (FALSE when left out). */
-export function testOptions(args: string[], context: FunctionContext, at: number): Read<TestOptions> {
-  const alternative = wordArg(args, context, at, FISHER_ALTERNATIVES, "two-sided");
+/** The alternative at `at` ("two-sided" when left out; read from `alternativeValue` where the caller has calculated it)
+ *  and the detail flag after it (FALSE when left out). */
+export function testOptions(args: string[], context: FunctionContext, at: number, alternativeValue?: FormulaValue): Read<TestOptions> {
+  const alternative =
+    alternativeValue === undefined || isLeftOut(args, at)
+      ? wordArg(args, context, at, FISHER_ALTERNATIVES, "two-sided")
+      : wordFrom(alternativeValue, FISHER_ALTERNATIVES);
   if (isSpreadsheetErrorValue(alternative)) return alternative;
   const detail = booleanArg(args, context, at + 1);
   return isSpreadsheetErrorValue(detail) ? detail : { alternative, detail };
@@ -32,9 +33,10 @@ export function testOptions(args: string[], context: FunctionContext, at: number
 /** A t-test's tails at `at`, checked by tailOf once every argument is read: one of scipy's words in
  *  any case, or else a number. */
 export function tailsArg(args: string[], context: FunctionContext, at: number): Read<number | FisherAlternative> {
-  const value = context.evaluateFormula(requiredArg(context, args, at));
+  const arg = requiredArg(context, args, at);
+  const value = context.evaluateFormula(arg);
   const word = typeof value === "string" ? FISHER_ALTERNATIVES.find((alternative) => alternative === value.toLowerCase()) : undefined;
-  return word ?? numberArg(args, context, at);
+  return word ?? numberFromCalculated(arg, value, context);
 }
 
 /** Whether a call's text asks for the detail: its last argument is the literal TRUE. Such a call is read

@@ -20,7 +20,7 @@ import { inReadOrder, readsTableFirst } from "./tableReadOrder";
 import { namedFamily, oneSampleTest, PARAMETERS_AT } from "./distribution-fit-args";
 import { FAMILIES_TEXT } from "./distribution-fit-families";
 import { chiSquareTest, fTest, kolmogorovSmirnovTest, mannWhitneyTest, shapiroWilkTest, wilcoxonTest, zTest, type TableShape } from "./hypothesis-tests-math";
-import { DETAIL_SPILLS, isSingleValueMatching, testOptions } from "./testArgs";
+import { DETAIL_SPILLS, singleValueAt, testOptions } from "./testArgs";
 import { testAnswer, type TestOutcome } from "./testResult";
 
 /** The cells of the first `count` arguments, each range read once, or the first error among them. */
@@ -109,16 +109,16 @@ function differencesOf([first = [], second]: CellValue[][]): Read<number[]> {
 }
 
 /** A second argument that is a single text or logical value starts WILCOXON.TEST's options. */
-const startsOptions = (args: string[], context: FunctionContext): boolean =>
-  isSingleValueMatching(args, context, 1, (value) => typeof value === "string" || typeof value === "boolean");
+const startsOptions = (value: FormulaValue | undefined): boolean => typeof value === "string" || typeof value === "boolean";
 
 /** WILCOXON.TEST(range, [range2], [alternative], [detail]) tests the values against 0, or the
  *  differences of the two ranges. */
 const wilcoxonHandler: FunctionHandler = (args, context) => {
-  const sampleCount = args.length > 1 && !startsOptions(args, context) ? 2 : 1;
+  const second = args.length > 1 ? singleValueAt(args, context, 1) : undefined;
+  const sampleCount = args.length > 1 && !startsOptions(second) ? 2 : 1;
   const ranges = readRanges(args, context, sampleCount);
   if (!Array.isArray(ranges)) return ranges;
-  const options = testOptions(args, context, sampleCount);
+  const options = testOptions(args, context, sampleCount, sampleCount === 1 ? second : undefined);
   if (isSpreadsheetErrorValue(options)) return options;
   const differences = differencesOf(ranges);
   return isSpreadsheetErrorValue(differences) ? differences : testAnswer(wilcoxonTest(differences, options.alternative), options.detail);
