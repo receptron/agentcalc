@@ -267,14 +267,14 @@ describe("a coefficient the plain recurrence kept that the scaled route cannot v
 describe("a coefficient whose plain neighbours overflow on the way to it", () => {
   // l₃ = 1/3 − a₂: the plain 2·l₂ overflows before the sum that would bring it back.
   it("answers LN's coefficient past an overflowing product", () => {
-    const answer = at(lnSeries([1, 1, 1e308, 0]), 3);
+    const answer = at(lnSeries([1, 1, 1e308, 0]) ?? [], 3);
     assert.ok(Math.abs(answer - (1 / 3 - 1e308)) <= SCALED_ERROR_LIMIT * 1e308, `${answer}`);
   });
 
   // q₂ = a₀b₁²/b₀³, worked as (a₀/b₀)(b₁/b₀)(b₁/b₀) so no step leaves the doubles; the plain b₁q₁ overflows.
   it("answers a quotient's coefficient past an overflowing product", () => {
     const expected = (1e-100 / 1e100) * (1e308 / 1e100) * (1e308 / 1e100);
-    const answer = at(divideSeries([1e-100, 0, 0], [1e100, 1e308, 0]), 2);
+    const answer = at(divideSeries([1e-100, 0, 0], [1e100, 1e308, 0]) ?? [], 2);
     assert.ok(Math.abs(answer - expected) <= SCALED_ERROR_LIMIT * expected, `${answer}`);
   });
 });
