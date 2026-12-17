@@ -143,12 +143,20 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,(9999999403+0.953586578369141)*p^2),0.125,,,,1,2)", [-0.125], 156249990.6867748);
   });
 
-  it("lands on one side of a tie at Kraft's acceptance test, where scipy with f scaled by 1−1E-12 lands too", () => {
+  it("lands on one side of a tie at Kraft's acceptance test, where scipy with f scaled by 1−1E-12 lands too (a documented limit)", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,0.9*SUMSQ(p)-0.0022*(INDEX(p,1)-INDEX(p,2))),{0,0},,,,,,{7,7},0)", [0.0022, -0.0022], -9.68e-7);
+  });
+
+  it("stops where its exact step meets a row and leaves f unchanged, where scipy's rounded step misses it (a documented limit)", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,0.12*INDEX(p,1)+0.25*INDEX(p,2)^2),{0,64},,,,{-1,0},-6400)", [6400.000000000002, 32], 1024.0000000000002);
   });
 
   it("stops after a full step that crosses the minimum and changes f by less than 1E-6 (a documented limit)", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,0.89*(p-0.00165)^2),0,,,,1,1)", [0.0029369867379784864], 0.0000014741380287219297);
+  });
+
+  it("stops after a first step that a row cuts below 1E-6, as scipy does (a documented limit)", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,-10*INDEX(p,1)+2.5E-9*(INDEX(p,2)-100)^2),{0,0},,,,{1,0},5E-7)", [5e-7, 4.999999418942025e-7], 0.00001999999975000003);
   });
 
   it("answers where Kraft's tests stop, as scipy does, without searching on from there", () => {
