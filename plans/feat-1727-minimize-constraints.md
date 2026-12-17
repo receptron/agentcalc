@@ -121,7 +121,11 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
 - The contract (decided on #1727, option (1)): where scipy 1.18.1's SLSQP reaches a feasible KKT point, also with f
   scaled by 1 ± 1E-12 (decided on #1727 after round e15: a tie at one of Kraft's tests that rounding decides is no
   contract on which side MINIMIZE lands; the contract generator records scipy_kkt this way), MINIMIZE
-  lands within 1E-4 of it; elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. Where scipy stops
+  lands within 1E-4 of it, except where the rounding of scipy's subproblem solver decides one of Kraft's tests
+  (decided on #1727 after round e16, as one general limit: MINIMIZE solves each subproblem exactly, scipy's
+  LSQ/NNLS rounds in proportion to the gradient, and where that difference decides |Δf| or ‖s‖ below 1E-6, a row met,
+  or the 1/10 acceptance, the two can stop at different points; the e13 case of the curvature limit, the e15 tie and
+  an exact step onto a row that leaves f unchanged are instances); elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. Where scipy stops
   successfully short of the minimum, a point whose f is within 1E-6 of scipy's stop counts as that stop (decided on
   #1727 after (B′): contract seeds found small-f programs where both stop on Kraft's absolute |Δf| test at nearby
   points further apart than 1E-4, and scipy started at MINIMIZE's point stays there; limit (1) applied to scipy's stop). A wrong point that
@@ -135,7 +139,7 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   part of f (where it falls near 1E-6, MINIMIZE and scipy can stop on opposite sides of the test, since scipy's
   subproblem solver rounds in proportion to the gradient; decided on #1727 after round e13 to be a limit under
   contract (a) too), and an eleventh trial that crosses a steep minimum to a point of the same height, and a full
-  step that crosses the minimum and changes f by less than 1E-6.
+  step that crosses the minimum and changes f by less than 1E-6, and a first step that a row cuts below 1E-6.
   Each subproblem also carries QUADPROG's stated limits, even where scipy succeeds (decided on #1727 after contract
   round 6): numbers near the ends of the double range, and rows so nearly dependent that the weights combining one
   from the others leave a coefficient more than about 1E8 smaller than theirs. QUADPROG's rank decision on such rows
