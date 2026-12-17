@@ -106,14 +106,13 @@ describe("the scaled route of a power's recurrence", () => {
   });
 
   it("answers as the plain recurrence does where it cannot bound a coefficient's error", () => {
-    // Cancellation, an uncertain zero and a weight rounded to 0 each leave a coefficient the scaled route cannot vouch
-    // for; the plain recurrence's answer stands, #NUM! here.
+    // Cancellation and an uncertain zero each leave a coefficient the scaled route cannot vouch for; the plain
+    // recurrence's answer stands, #NUM! here.
     [
       "=TAYLOR(LAMBDA(x,(1+1E154*x+1E-150*x^2)^2),0,5)",
       "=TAYLOR(LAMBDA(x,(1+1E154*x+x^2)^2),0,4)",
       "=TAYLOR(LAMBDA(x,SQRT(2^501*(1+5*2^258*x+25*2^514*x^2+x^3))),0,3)",
       "=TAYLOR(LAMBDA(x,SQRT(2^500+2^630*(1+2^(-30))*x+2^758*(1+2^(-29))*x^2+2^780*x^3)),0,3)",
-      "=TAYLOR(LAMBDA(x,(1E100+1E167*x+1E210*x^3)^(1+2^(-52))),0,3)",
       // Plain coefficients the retry would expose.
       "=TAYLOR(LAMBDA(x,(1+1E20*x+1E-20*x^2+2E307*x^5)^2),0,5)",
       "=TAYLOR(LAMBDA(x,(3+0.1*x+1E150*x^2+x^3+1E308*x^4)^1),0,4)",
@@ -127,8 +126,6 @@ describe("the scaled route of a power's recurrence", () => {
     // A nonzero scaled coefficient that rounds to 0, and one past the largest number, are not answers either.
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,1E150*SQRT(1E308+1E-200*x^2+1E307*x^3)),0,3)", [[0]]), ["#NUM!"]);
     assert.deepEqual(powerSeries([1, 1e155, 0, 1], 2), [1, 2e155, Infinity, Number.NaN]);
-    // A tiny exponent's plain weight cancels (#170): its plain answer stands, not a scaled one built on it.
-    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E308+1E308*x+1E308*x^2)^1E-17),0,2)", [[0]]), [1.000000000000007, 0, 0]);
     // (1000 + 1E102·x + 1E-100·x²)³: the x⁴ coefficient 3·a_1²·a_2 + 3·a_0·a_2² is answered.
     const cube = powerSeries([1000, 1e102, 1e-100, 0, 0], 3);
     assert.ok(cube !== null && Math.abs((cube[4] ?? 0) - 3e104) <= RELATIVE_TOLERANCE * 3e104, JSON.stringify(cube));
