@@ -21,8 +21,9 @@ its sheet, and the evaluator read the bracketed chain wrongly.
   call naming a sheet, standing as a whole argument of ROWS, COLUMNS, AREAS, SUM, COUNT, COUNTA, AVERAGE, MIN or MAX
   or as the whole formula, with no space in it, in a formula that calls no LET or LAMBDA. A choosing call or a catcher
   around the chain (`IFERROR((A2):CHOOSE(…),99)`) defers it, and a deferred chain is read otherwise, so it keeps
-  main's reading. Every
-  other chain keeps main's reading, safe ones included: a third operand, a spaced call (`CHOOSE (1,…)`), a group or
+  main's reading. The shape is checked as each pair of brackets goes, so
+  a chain main's dropping brings into it (`=ROWS((A2):( IF(TRUE,A6,Sheet2!A1) ))` once the call's brackets and spaces
+  go) is read so too. Every other chain keeps main's reading, safe ones included: a third operand, a spaced call (`CHOOSE (1,…)`), a group or
   intersection around it, a sheet mark before it (`Sheet2!(A1):(B2)`). Beside `:`,
   a blank cell IFERROR, IFNA or a nested OFFSET or INDIRECT reaches is read as a value, bracketed or not, so those keep
   main's reading here. For a name: defined names are written in

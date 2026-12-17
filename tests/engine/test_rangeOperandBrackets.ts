@@ -309,3 +309,18 @@ describe("a long formula of chains", () => {
     assert.equal(twoSheetAnswer("=SUM((A1):CHOOSE(1,B2,Sheet2!C3):LAMBDA(y,y)(C3))"), "#VALUE!");
   });
 });
+
+describe("the argument counts a listed call is permitted with", () => {
+  it("counts no comma inside an array constant as an argument's", () => {
+    assert.equal(twoSheetAnswer("=ROWS((A2):IF(TRUE,A6,Sheet2!A1+{1,2}))"), twoSheetAnswer("=ROWS(A2:IF(TRUE,A6,Sheet2!A1+{1,2}))"));
+    assert.equal(twoSheetAnswer("=SUM((B2):IFS(TRUE,A6,Sheet2!A1+{1,2}))"), "#VALUE!");
+  });
+
+  it("takes CHOOSE with up to 254 values and IFS with up to 127 pairs, as Excel does", () => {
+    const choose = (values: number): string => `CHOOSE(1,A6,Sheet2!A1${",1".repeat(values - 2)})`;
+    const ifs = (pairs: number): string => `IFS(TRUE,A6,FALSE,Sheet2!A1${",FALSE,1".repeat(pairs - 2)})`;
+    assert.equal(twoSheetAnswer(`=ROWS((A2):${choose(254)})`), twoSheetAnswer(`=ROWS(A2:${choose(254)})`));
+    assert.equal(twoSheetAnswer(`=ROWS((A2):${ifs(127)})`), twoSheetAnswer(`=ROWS(A2:${ifs(127)})`));
+    assert.equal(withRangeOperandBracketsDropped(`ROWS((A2):${ifs(128)})`), `ROWS((A2):${ifs(128)})`);
+  });
+});

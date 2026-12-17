@@ -5,8 +5,9 @@
  * Brackets only group, so they matter only for the sheet: a range chain with an operand naming a sheet keeps them, since
  * `(Sheet2!A1):B2` leaves B2 on the formula's own sheet while `Sheet2!A1:B2` would not. A sheet named among a call's
  * arguments does not count in one shape only (`chainAsWritten`): two plain operands, one a call naming a sheet, standing
- * as a whole argument or the whole formula with no space, in a formula calling no LET or LAMBDA. Every other chain keeps
- * it, safe ones included. Every range chain naming a sheet, written plainly or not, is written with its ends on their one sheet (`A1:Sheet2!B2` on Sheet2 is
+ * as a whole argument of a call reading it at once, or the whole formula, with no space, in a formula calling no LET or
+ * LAMBDA. The shape is checked as each pair of brackets goes, so a chain main's one-pair-at-a-time dropping brings into
+ * it (`( IF(…) )` once its brackets and spaces go) is read so too. Every other chain keeps it, safe ones included. Every range chain naming a sheet, written plainly or not, is written with its ends on their one sheet (`A1:Sheet2!B2` on Sheet2 is
  * `Sheet2!A1:B2`; `Sheet2!A1:Sheet1!B2` is #VALUE!), as is a call's answer written in beside `:`. What is a
  * reference, and on which sheet, is rangeOperands.ts's to say. Pure.
  */
@@ -94,22 +95,25 @@ const callCount = (tokens: readonly FormulaToken[], { first, last }: RangeOperan
 // written with another count is an error the chooser does not check. IFERROR and IFNA are left out: beside `:` a blank
 // cell they reach is read as a value (`=SUM(B2:IFNA(A11,1))`), with or without brackets.
 const MAX_ARGUMENTS = 254;
+// CHOOSE takes an index and up to 254 values.
+const MAX_CHOOSE_ARGUMENTS = 255;
 const READ_AS_REFERENCE: ReadonlyMap<string, (count: number) => boolean> = new Map([
-  ["CHOOSE", (count: number) => count >= 2 && count <= MAX_ARGUMENTS],
+  ["CHOOSE", (count: number) => count >= 2 && count <= MAX_CHOOSE_ARGUMENTS],
   ["IF", (count: number) => count === 2 || count === 3],
-  ["IFS", (count: number) => count >= 2 && count % 2 === 0],
+  ["IFS", (count: number) => count >= 2 && count <= MAX_ARGUMENTS && count % 2 === 0],
   ["SWITCH", (count: number) => count >= 3 && count <= MAX_ARGUMENTS],
   ["INDEX", (count: number) => count >= 2 && count <= 4],
   ["OFFSET", (count: number) => count >= 3 && count <= 5],
   ["INDIRECT", (count: number) => count === 1 || count === 2],
 ]);
 
-/** How many arguments the call whose argument list opens after `at` and closes at `close` is written with. */
+/** How many arguments the call whose argument list opens after `at` and closes at `close` is written with: a comma
+ *  inside a nested call or an array constant (`{1,2}`) separates none of them. */
 function argumentCount(tokens: readonly FormulaToken[], at: number, close: number): number {
   const depth = { at: 0 };
   const commas = tokens.slice(at + 1, close).filter((token) => {
-    if (isOther(token, "(")) depth.at += 1;
-    if (isOther(token, ")")) depth.at -= 1;
+    if (isOther(token, "(") || isOther(token, "{")) depth.at += 1;
+    if (isOther(token, ")") || isOther(token, "}")) depth.at -= 1;
     return isOther(token, ",") && depth.at === 1;
   });
   return commas.length + 1;
@@ -229,7 +233,7 @@ function withAllDropped(tokens: readonly FormulaToken[]): readonly FormulaToken[
 }
 
 /** A formula body (no leading `=`) with each bracketed reference or call beside a range operator written without its
- *  brackets, as `droppableOperands` finds them; the same string when there is none. */
+ *  brackets, as `chainDroppable` finds them; the same string when there is none. */
 export function withRangeOperandBracketsDropped(body: string, tokens?: readonly FormulaToken[]): string {
   if (!body.includes("(") || !body.includes(RANGE_OPERATOR)) return body;
   const read = tokens ?? formulaTokens(body, SPREADSHEET_ERRORS);
