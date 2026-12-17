@@ -10,7 +10,7 @@ import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engi
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { Rational } from "./exactRational.ts";
 import { constraintRows, exactObjective, exactOptimum, isExactlyInfeasible, subsetsUpTo } from "./quadraticProgramExact.ts";
-import { answerFaults, checkAgainstExact, feasibilityFaults, rescaledAnswerFaults } from "./quadraticProgramVerdict.ts";
+import { answerFaults, checkAgainstExact, feasibilityFaults, rescaledAnswerFaults, rescaledFallback } from "./quadraticProgramVerdict.ts";
 
 const none = { coefficients: [], rhs: [] };
 const box = (lower: number, upper: number, n: number): QuadraticProgramSpec["bounds"] => Array.from({ length: n }, () => ({ lower, upper }));
@@ -419,7 +419,7 @@ describe("the rescaled programs whose correct answers the allowance-based checke
         { lower: -20, upper: 20 },
       ],
     };
-    assert.deepEqual(rescaledAnswerFaults(original, scaled, mappedAnswer(scaled), [10, 0.1]), { faults: [], fellBack: false });
+    assert.deepEqual(rescaledAnswerFaults(original, scaled, mappedAnswer(scaled), [10, 0.1]), { faults: [], fallback: "none" });
   });
 });
 
@@ -451,7 +451,7 @@ describe("the rescaled program of QUADPROG_SCALE_SEED=259066 (#138)", () => {
         { lower: -0.2, upper: 0 },
       ],
     };
-    assert.deepEqual(rescaledAnswerFaults(original, scaled, mappedAnswer(scaled), [1, 10]), { faults: [], fellBack: false });
+    assert.deepEqual(rescaledAnswerFaults(original, scaled, mappedAnswer(scaled), [1, 10]), { faults: [], fallback: "none" });
   });
 });
 
@@ -489,7 +489,7 @@ describe("a rescaled program judged at its own exact optimum (#138)", () => {
 
   it("accepts QUADPROG's answer where a chain of rows amplifies the rounded equality past the original's allowance", () => {
     const answer = mappedAnswer(scaled);
-    assert.deepEqual(rescaledAnswerFaults(original, scaled, answer, scales), { faults: [], fellBack: false });
+    assert.deepEqual(rescaledAnswerFaults(original, scaled, answer, scales), { faults: [], fallback: "none" });
     assert.notDeepEqual(
       answerFaults(
         original,
@@ -502,7 +502,7 @@ describe("a rescaled program judged at its own exact optimum (#138)", () => {
   it("rejects an answer short of the rescaled program's optimum", () => {
     const short = mappedAnswer(scaled).map((value, j) => (j === 0 ? value - 2 ** -20 : value));
     const verdict = rescaledAnswerFaults(original, scaled, short, scales);
-    assert.equal(verdict.fellBack, false);
+    assert.equal(verdict.fallback, "none");
     assert.notDeepEqual(verdict.faults, []);
   });
 });
@@ -529,17 +529,55 @@ describe("a rescaled program whose rounded rows are exactly infeasible (#138)", 
   });
 
   it("falls back to the original's rows, accepting an answer that meets them", () => {
-    assert.deepEqual(rescaledAnswerFaults(original, scaled, [-0.1], [10]), { faults: [], fellBack: true });
+    assert.deepEqual(rescaledAnswerFaults(original, scaled, [-0.1], [10]), { faults: [], fallback: "infeasible" });
   });
 
   it("falls back to the original's rows, rejecting an answer that misses one", () => {
     const verdict = rescaledAnswerFaults(original, scaled, [-0.09], [10]);
-    assert.equal(verdict.fellBack, true);
+    assert.equal(verdict.fallback, "infeasible");
     assert.notDeepEqual(verdict.faults, []);
   });
 
   it("falls back to the original's rows, not the infeasible program's", () => {
     const farApart: QuadraticProgramSpec = { ...scaled, inequalities: { coefficients: [[1], [-1]], rhs: [-0.2, 0.1] } };
-    assert.deepEqual(rescaledAnswerFaults(original, farApart, [-0.1], [10]), { faults: [], fellBack: true });
+    assert.deepEqual(rescaledAnswerFaults(original, farApart, [-0.1], [10]), { faults: [], fallback: "infeasible" });
+  });
+});
+
+describe("a rescaled program whose rounded Q is indefinite (Codex round 6)", () => {
+  const original: QuadraticProgramSpec = {
+    q: [
+      [1, 1],
+      [1, 1],
+    ],
+    c: [0, 0],
+    inequalities: none,
+    equalities: none,
+    bounds: box(-1, 1, 2),
+  };
+  const scaled: QuadraticProgramSpec = {
+    q: [
+      [0.01, 0.1],
+      [0.1, 1],
+    ],
+    c: [0, 0],
+    inequalities: none,
+    equalities: none,
+    bounds: [
+      { lower: -1, upper: 1 },
+      { lower: -0.1, upper: 0.1 },
+    ],
+  };
+
+  it("is not convex, so its KKT point at 0 is not certified and the verdict falls back", () => {
+    assert.equal(rescaledFallback(scaled), "indefinite");
+    assert.equal(rescaledFallback(original), "none");
+    assert.deepEqual(rescaledAnswerFaults(original, scaled, [0, 0], [1, 10]), { faults: [], fallback: "indefinite" });
+  });
+
+  it("falls back to the original's rows, rejecting an answer outside its box", () => {
+    const verdict = rescaledAnswerFaults(original, scaled, [0, 0.2], [1, 10]);
+    assert.equal(verdict.fallback, "indefinite");
+    assert.notDeepEqual(verdict.faults, []);
   });
 });

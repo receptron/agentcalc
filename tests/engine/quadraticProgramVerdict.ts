@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { CLOSE_SHARE } from "./quadraticProgramChecks.ts";
 import type { QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import { isPositiveSemidefinite } from "./exactSemidefinite.ts";
 import { absolute, atMostRational, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 import { constraintRows, exactDot, exactObjective, exactOptimum, isExactlyInfeasible, type ConstraintRow } from "./quadraticProgramExact.ts";
 
@@ -115,25 +116,33 @@ export function checkAgainstExact(problem: QuadraticProgramSpec, x: readonly num
   assert.deepEqual(faults, [], `${label} at x ${JSON.stringify(x)}`);
 }
 
-/** The verdict on an answer to a rescaled program, and whether it fell back to the original's rows. */
+/** Why a rescaled program has no exact optimum to judge by: none when it has one. */
+export type RescaledFallback = "none" | "infeasible" | "indefinite";
+
+/** The verdict on an answer to a rescaled program, and why it fell back to the original's rows, if it did. */
 export interface RescaledVerdict {
   faults: string[];
-  fellBack: boolean;
+  fallback: RescaledFallback;
+}
+
+/** Why `scaled` has no certified optimum: its rounded rows are exactly infeasible, or its rounded Q is not positive
+ *  semidefinite, so it is not convex and a KKT point need not be its optimum. */
+export function rescaledFallback(scaled: QuadraticProgramSpec): RescaledFallback {
+  if (isExactlyInfeasible(scaled)) return "infeasible";
+  return isPositiveSemidefinite(scaled.q) ? "none" : "indefinite";
 }
 
 /** QUADPROG's answer y to `scaled` judged against `scaled`'s own exact optimum, since rounded factors can move the
- *  optimum by more than the answer's rounding where rows chain. When phase 1 proves `scaled`'s rounded rows exactly
- *  infeasible there is no optimum; then x = s·y need only meet `original`'s rows, and the caller's gap check judges
- *  the objective. */
+ *  optimum by more than the answer's rounding where rows chain. When `scaled` has no certified optimum, x = s·y need
+ *  only meet `original`'s rows, and the caller's gap check judges the objective. */
 export function rescaledAnswerFaults(
   original: QuadraticProgramSpec,
   scaled: QuadraticProgramSpec,
   y: readonly number[],
   variableScales: readonly number[],
 ): RescaledVerdict {
-  if (isExactlyInfeasible(scaled)) {
-    const x = y.map((value, j) => value * (variableScales[j] ?? 1));
-    return { faults: feasibilityFaults(constraintRows(original), x), fellBack: true };
-  }
-  return { faults: answerFaults(scaled, y), fellBack: false };
+  const fallback = rescaledFallback(scaled);
+  if (fallback === "none") return { faults: answerFaults(scaled, y), fallback };
+  const x = y.map((value, j) => value * (variableScales[j] ?? 1));
+  return { faults: feasibilityFaults(constraintRows(original), x), fallback };
 }
