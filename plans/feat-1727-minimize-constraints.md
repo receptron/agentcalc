@@ -162,6 +162,9 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
 - The half-space projection property holds x to the contract's 1E-4·max(1, |x|), not 1E-7 (decided on #1727): on its
   seeds 100, 107, 123, 127 and 146 at 8d78a715, √ε forward differences turn the slope's sign out to 1.8E-7–4.0E-7 from
   the optimum (noise over curvature 2.1E-7–4.9E-7), where scipy itself misses by 1E-5–2E-3. The 1E-7 test on f stays.
+  Off the projection it also accepts f within 10 times Kraft's 1E-6 of the projection's f (decided on #1727 after
+  round e19, option (P1)): the general limit's absolute stops, which scipy makes at the same point (seed 385268,
+  pinned against scipy under f scaled by 1 and 1 ± 1E-12).
 - `tests/tools/generate_forward_difference_reference.py` writes `tests/engine/fixtures/forward-difference-reference.json`:
   scipy's approx_derivative gradients at points across decades and either sign, with bounds on none, one or both
   sides, at or beside the point and narrower than the step. `tests/engine/test_forwardDifference.ts` matches them to

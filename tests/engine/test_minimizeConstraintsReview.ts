@@ -167,6 +167,14 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1.8E-7*EXP(-10000*p)+0.0001*(p-1)^2),0,,,,1,2)", [0.0019998658945041825], 0.00009960042676783027);
   });
 
+  it("stops short of a projection where Kraft's absolute tests hold, f 2E-6 above it, as scipy does (a documented limit)", () => {
+    assertLandsOn(
+      "=MINIMIZE(LAMBDA(p,SQRT(1+SUMSQ(p-{0.44159820675849915,0.2402199525386095}))),{0,0},,,,{0.30767496954649687,0.20267800334841013},-1.6041455762460828)",
+      [-3.615173782405149, -2.4267411956825145],
+      4.956821636712755,
+    );
+  });
+
   it("stops after a shortened trial whose step is below 1E-6, as scipy does (a documented limit)", () => {
     assertLandsOn(
       "=MINIMIZE(LAMBDA(p,1E7*INDEX(p,1)^2+(INDEX(p,2)-1)^2),{5E-7,0},,,,{0,1},2)",

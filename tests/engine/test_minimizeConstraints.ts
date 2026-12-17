@@ -348,12 +348,16 @@ function halfSpaceProjection(target: number[], normal: number[], rhs: number) {
   return { found, expected, objective };
 }
 
-/** The projection, or a point whose f Kraft's absolute tests cannot tell from its f, where scipy stops too (limit (1)). */
+// Kraft's absolute tests can stop after a step that changes f by less than their accuracy while f is still a few times
+// that above the projection's, as scipy's do (the general limit); this many shares leaves room over the worst measured.
+const KRAFT_STOP_SHARES = 10;
+
+/** The projection, or a point Kraft's absolute tests stop at, as scipy's do: f within KRAFT_STOP_SHARES of their accuracy. */
 const assertProjected = (target: number[], normal: number[], rhs: number): void => {
   const { found, expected, objective } = halfSpaceProjection(target, normal, rhs);
   const context = JSON.stringify({ target, normal, rhs, found });
   assert.ok(!isSpreadsheetErrorValue(found) && found.converged, context);
-  assert.ok(isNear(found.x, expected) || Math.abs(found.value - objective(expected)) < KRAFT_ACCURACY, context);
+  assert.ok(isNear(found.x, expected) || Math.abs(found.value - objective(expected)) < KRAFT_STOP_SHARES * KRAFT_ACCURACY, context);
 };
 
 describe("cases the generated programs once failed", () => {
