@@ -9,8 +9,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { exactSum, scaledOf, scaledSum, sumOfProducts } from "./exact-residual-math";
-import { plainValue } from "./scaledNumber";
+import { exactSum, roundedSum, scaledOf, sumOfProducts } from "./exact-residual-math";
 import { maximise, type Curvature, type Maximum } from "./newton-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
 import { heldLevel, nearestHolding } from "./survreg-start";
@@ -112,7 +111,7 @@ export function tripleSum(start: number, s: readonly number[], a: readonly numbe
   const pieces = s.flatMap((value, i) =>
     productOf(scaledOf(-value), scaledOf(a[i] ?? 0)).flatMap(([part, power]) => productOf(scaledOf(part, power), scaledOf(b[i] ?? 0))),
   );
-  return plainValue(scaledSum([[start, 0], ...pieces]));
+  return roundedSum([[start, 0], ...pieces]);
 }
 
 /** The start on the fitted scale: no effects, and c small enough that no |u| exceeds 1, where the laws'

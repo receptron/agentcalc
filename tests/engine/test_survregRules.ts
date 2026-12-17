@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { heldLevel, nearestHolding } from "../../src/engine/functions/survreg-start.ts";
 import { tripleSum } from "../../src/engine/functions/survreg-math.ts";
 import { anyDouble, forTrials } from "./seededRandom.ts";
-import { type Piece, scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
+import { type Piece, roundedSum, scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { exponentOfPieces, productOf, residualStandardOf, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
 import {
   ERROR_SHARE,
@@ -363,6 +363,17 @@ describe("tripleSum", () => {
     const [s, a, b] = [Math.exp(-700), 1e-12, 1e9];
     assert.equal(tripleSum(0, [s], [a], [b]), tripleSum(0, [s], [b], [a]));
     assert.ok(Math.abs(tripleSum(0, [s], [a], [b]) / -(s * (a * b)) - 1) < Number.EPSILON);
+  });
+
+  it("rounds a subnormal sum once, to the subnormal grid", () => {
+    // 2⁻¹⁰⁷⁵·(1 + 2⁻⁵⁹) is above half the smallest subnormal; rounded to 53 bits first it is exactly half, and ties to 0.
+    const pieces: Piece[] = [
+      [1, -1075],
+      [1, -1134],
+    ];
+    assert.equal(roundedSum(pieces), Number.MIN_VALUE);
+    assert.equal(roundedSum([]), 0);
+    assert.equal(roundedSum([[3, 0]]), 3);
   });
 
   it("is the same in either order of its two factors", () => {

@@ -9,8 +9,8 @@
 
 import type { Matrix } from "./matrix-math";
 import { scaleExponent } from "./equilibration";
-import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
-import { dyadicScaledSum, dyadicSumOfProducts } from "./dyadic-sum-math";
+import { plainValue, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
+import { dyadicPiecesSum, dyadicScaledSum, dyadicSumOfProducts } from "./dyadic-sum-math";
 
 // Veltkamp's splitter for doubles, 2^27 + 1: it cuts a 53-bit mantissa into two halves whose products are exact.
 const SPLITTER = 134217729;
@@ -171,6 +171,14 @@ export function scaledSum(pieces: readonly Piece[]): ScaledNumber {
   // Pieces shifted without loss lie on one grid, so their exact sum, even a subnormal one, needs no second rounding.
   const { mantissa, exponent } = shifted === undefined ? dyadicScaledSum(nonzero) : { mantissa: exactSum(shifted), exponent: power };
   return mantissa === 0 ? { mantissa: 0, exponent: 0 } : scaledOf(mantissa, exponent);
+}
+
+/** The exact sum of the pieces rounded once to the nearest double: scaledSum's 53 bits where the answer is normal, and
+ *  worked in BigInt where it is subnormal, whose coarser grid would round those 53 bits a second time. */
+export function roundedSum(pieces: readonly Piece[]): number {
+  const sum = scaledSum(pieces);
+  const value = plainValue(sum);
+  return sum.mantissa === 0 || Math.abs(value) >= SMALLEST_NORMAL ? value : dyadicPiecesSum(pieces);
 }
 
 /** u·v's two exact parts, for scaled u and v whose mantissas lie near 1. */

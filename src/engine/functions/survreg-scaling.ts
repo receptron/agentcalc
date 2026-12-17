@@ -16,7 +16,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
-import { type Piece, productPieces, scaledOf, scaledSum, sumOfProducts } from "./exact-residual-math";
+import { type Piece, productPieces, roundedSum, scaledOf, scaledSum, sumOfProducts } from "./exact-residual-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { plainValue, type ScaledNumber, timesPowerOfTwo } from "./scaledNumber";
 
@@ -207,7 +207,7 @@ export const coefficientUnits = ({ covariates }: ScaledFit): number[] => [...cov
 export function coefficientsPerUnit(fit: ScaledFit): number[] {
   const { phi, covariates, time } = fit;
   const origin = covariates.map(() => 0);
-  const intercept = plainValue(scaledSum(logTimePieces(fit, origin, 0)));
+  const intercept = roundedSum(logTimePieces(fit, origin, 0));
   return [...effectsOf(fit), intercept, (phi[covariates.length + 1] ?? 0) + Math.log(time.spread)];
 }
 
