@@ -126,8 +126,11 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   below x's own rounding, an improvement in f below f's own rounding, a curvature over the difference step that
   outweighs f's slope (turning it around, or exaggerating it so no trial gives a tenth of the predicted fall), a
   first-order change below 1E-6 before any trial, a step below 1E-6 on the eleventh trial where one steep coordinate
-  uses up the search, a step kept as short as f's slope where f is linear along a direction the rows leave free, and
-  a step that meets an equality and leaves f unchanged.
+  uses up the search, a step kept as short as f's slope where f is linear along a direction the rows leave free,
+  a step that meets an equality and leaves f unchanged, and a step shrunk below 1E-6 by curvature learned on a steep
+  part of f (where it falls near 1E-6, MINIMIZE and scipy can stop on opposite sides of the test, since scipy's
+  subproblem solver rounds in proportion to the gradient; decided on #1727 after round e13 to be a limit under
+  contract (a) too).
   Each subproblem also carries QUADPROG's stated limits, even where scipy succeeds (decided on #1727 after contract
   round 6): numbers near the ends of the double range, and rows so nearly dependent that the weights combining one
   from the others leave a coefficient more than about 1E8 smaller than theirs. QUADPROG's rank decision on such rows

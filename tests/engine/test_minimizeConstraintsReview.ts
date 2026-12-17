@@ -126,6 +126,11 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,3*INDEX(p,1,1)^2+0.25*INDEX(p,1,2)^2),{0,4},,,,,,{1,0},1)", [1, 2], 4);
   });
 
+  it("stops after curvature learned on a steep part shrinks the step below 1E-6 (a documented limit)", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,EXP(-5000*p)-p),0,,,,1,0.1)", [0.0017704751328981784], -0.0016274336192339985);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,EXP(-10000*p)-p),0,,,,1,0.01769)", [0.0006570285030281922], 0.0007443694113340901);
+  });
+
   it("answers where Kraft's tests stop, as scipy does, without searching on from there", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1000000000*(INDEX(p,1)-INDEX(p,2))^2+(INDEX(p,2)-2)^2),{1,1},,,,{0,1},1)", [1, 1], 1);
     assertLandsOn("=MINIMIZE(LAMBDA(p,100000000*(INDEX(p,1)-INDEX(p,2))^2+(INDEX(p,2)-2)^2),{0,0},,,,{0,1},1)", [0, 0], 4);
