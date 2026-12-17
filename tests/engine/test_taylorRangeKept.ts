@@ -345,7 +345,9 @@ describe("the form the bound helpers take their input in", () => {
     assert.ok(!withinLimit(boundedStep({ products: [wide, [exact(1)]], divisors: [] })));
     assert.ok(withinLimit(boundedStep({ products: [[exact(2), exact(3), exact(5)]], divisors: [] })));
   });
+});
 
+describe("input outside the bound helpers' form", () => {
   it("vouches for nothing given divisions it does not bound", () => {
     const step = (divisors: number[]): Bounded => boundedStep({ products: [[exact(0)]], divisors });
     [[0, Number.POSITIVE_INFINITY], [Number.NaN, Number.POSITIVE_INFINITY], [Number.POSITIVE_INFINITY], [0], [2, 3, 5]].forEach((divisors) =>
@@ -359,6 +361,13 @@ describe("the form the bound helpers take their input in", () => {
     assert.ok(!withinLimit(rounded(exact(x).value, x * 2 ** -41)));
     [0, -(2 ** -41), Number.NaN].forEach((rounding) => assert.ok(!withinLimit(rounded(exact(x).value, rounding)), `${rounding}`));
     assert.ok(withinLimit(rounded(exact(x).value, 2 ** -41)));
+  });
+
+  it("vouches for nothing given a value to round whose exponent is fractional or out of range", () => {
+    const [mantissa, exponent] = [2 ** 1000, 2 ** -45];
+    const fractional = rounded({ mantissa, exponent }, Number.EPSILON);
+    assert.ok(!withinLimit(boundedStep({ products: [[fractional], [exact(-mantissa)], [exact(mantissa / 64)]], divisors: [] })));
+    assert.ok(!withinLimit(rounded({ mantissa: 0.5, exponent: SUPPORTED_EXPONENT + 1 }, Number.EPSILON)));
   });
 
   it("vouches for nothing given exponents outside the supported range", () => {

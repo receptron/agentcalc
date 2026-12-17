@@ -24,7 +24,7 @@ export interface ScaledStep {
 /** Step k's terms, reading earlier coefficients through `coefficient`. */
 export type ScaledTerms = (coefficient: (j: number) => Bounded, k: number) => ScaledStep;
 
-// A coefficient is taken from the scaled route only where its error bound is below this fraction of itself.
+// A coefficient is taken from the scaled route only where its error bound is at most this fraction of itself.
 const SCALED_ERROR_LIMIT = 2 ** -40;
 // A step adds a few exponents and aligns its pieces as BigInts of about as many bits as they span, so the exponents it
 // takes in are kept where that stays small; the doubles TAYLOR works with are far inside it.
@@ -62,9 +62,10 @@ const isSupportedFactor = ({ value, uncertainty }: Bounded): boolean => isSuppor
 /** Whether a rounding allowance is a positive power of two, so its product with a value's size is exact. */
 const isExactAllowance = (rounding: number): boolean => Number.isFinite(rounding) && rounding > 0 && scaledOf(rounding).mantissa === 1;
 
-/** `value` within `rounding` of its size; an allowance that is no power of two vouches for nothing. */
+/** `value` within `rounding` of its size; a value outside the supported form, or an allowance that is no power of two,
+ *  vouches for nothing. */
 export const rounded = (given: ScaledNumber, rounding: number): Bounded => {
-  if (!isExactAllowance(rounding)) return UNBOUNDED;
+  if (!isSupported(given) || !isExactAllowance(rounding)) return UNBOUNDED;
   const [value, fraction] = [normalised(given), scaledOf(rounding)];
   return { value, uncertainty: normalised({ mantissa: fraction.mantissa * Math.abs(value.mantissa), exponent: fraction.exponent + value.exponent }) };
 };
@@ -120,7 +121,7 @@ export function boundedStep(step: ScaledStep): Bounded {
   return step.divisors.reduce(dividedBy, numerator);
 }
 
-/** Whether a bound is finite and below the limit times its value; an exact 0 passes. */
+/** Whether a bound is finite and at most the limit times its value; an exact 0 passes. */
 export function withinLimit(given: Bounded): boolean {
   if (!isSupportedFactor(given)) return false;
   const { value, uncertainty } = normalisedFactor(given);
