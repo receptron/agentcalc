@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a range a value before it decides, such as `"q":C5`, fails before a call after it is looked into for a blank cell it answers; a formula in B3 such as `=CHOOSE(1,"q"):C5&TRUE>IF(A3:F5,A4,0)` answered `#REF!` as a loop through its own cell, and `#VALUE!` with `TRUE()` written for `TRUE`; both are now `#VALUE!` ([#287](https://github.com/receptron/agentcalc/issues/287)).
 - Fix: `PLS` and `CCA` add each block's means and spreads in numpy's order, pairwise for a block of one column and row by row for a wider one, as scikit-learn does; a single X column whose values cancel to a mean off by one rounding now answers scikit-learn's scores (#59).
 - Fix: `BAYES.BINOMIAL` keeps the prior of the failures once a count passes 2^53, and `BAYES.ABTEST` answers there where a double can place its arms: `=BAYES.ABTEST(1E17,1E17,2E17,2E17)` is 2/3, where it was 0, and `BAYES.BINOMIAL(1E17,1E17)` keeps β at 1, where it was 0. The failures are counted before the prior is added, the quadrature's centre is taken from the two shapes, a density too narrow for a double's spacing is integrated over its logit, and a shape of 1 takes its tail in closed form. An arm integrated over its logit whose spread there spans too few doubles' spacings for the quadrature, such as `=BAYES.ABTEST(1E22,2E22,1E22,2E22)`, answers `#NUM!`, as does a small prior shape such as 3 whose tail the series cannot take beside a count near the largest double's square root ([#280](https://github.com/receptron/agentcalc/issues/280)).
 
