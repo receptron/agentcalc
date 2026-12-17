@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { nearRelative, numberAt } from "./survregAnswers.ts";
+import { ALONE, nearRelative, numberAt } from "./survregAnswers.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
 const MIDDLE = 1598;
@@ -31,5 +31,19 @@ describe("the underflow limit: law terms that underflow before the covariates mu
     const table = weibullOf(farCensoredCohort(0.5257686404970034));
     assert.equal(numberAt(table, 1, 1), 0, "slope, by symmetry");
     nearRelative(numberAt(table, 1, 2), 2.7701963357750523e149, 1e-8, "slope error");
+  });
+});
+
+// The range limit, during the conversion: a variance finite in the fitted coordinates that passes the largest number
+// on its way to the data's units leaves its error cells, and the intercept's, as errors; the coefficients stay.
+describe("the range limit: a variance that overflows on its way to the data's units", () => {
+  it("keeps the coefficients and answers #DIV/0! in the slope's and intercept's error cells (expected 2.661e151, 0.5835)", () => {
+    const table = spilledBeside(`=SURVREG({0.99;1.01;4;8E-16;8E-16},{1;1;0;0;0},{0;0;0;-8;8},"lognormal")`, ALONE);
+    const ERRORS = ["#DIV/0!", "#DIV/0!", "#DIV/0!", "#DIV/0!", "#DIV/0!"];
+    assert.deepEqual(table[1], ["x1", 0, ...ERRORS]);
+    assert.equal(table[2]?.[0], "Intercept");
+    nearRelative(numberAt(table, 2, 1), 0.6410583402003127, 1e-10, "intercept");
+    assert.deepEqual(table[2]?.slice(2), ERRORS);
+    nearRelative(numberAt(table, 3, 2), 0.5583665866792683, 1e-10, "log(sigma) error");
   });
 });
