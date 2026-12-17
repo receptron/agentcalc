@@ -17,24 +17,21 @@ not when it is exact). One off by more has lost the digits of r it carries. The 
 (`powerWeight`), takes every step from the first (no plain coefficient carries the plain weights' error into a scaled
 one), and answers where it can vouch for every coefficient; where it cannot, main's plain answer stands.
 
-Where main vouches for its answer (below), which orders take the scaled answer is a permission, not a list of cases (`lostWeights`): an order takes it only if its
-own step lost a weight, or it reads, through a term a_j ≠ 0, an order that did. Where main vouches for its answer (below), every other order keeps it,
-whichever route main took for it (the plain recurrence, or main's own scaled route after another loss). Codex rounds 5
-to 7 found three orders made worse by a retry they did not depend on (the step's sum, an earlier order, a later one);
-the rule says what may change, so an order no lost weight reaches cannot. That rule held where main vouches for its answer. Past the first
-other loss, main answers with its own scaled route where that vouches, and otherwise with the plain recurrence, which
-there is not vouched at all: rounds 9, 11, 12, 13 and 14 each found one more order where such an answer (a false zero
-over an overflowed `k·a0`, a NaN, digits lost below the normals) was kept. So, where a weight was lost, the rule is stated as what main may keep:
-an order before the first other loss whose weights held and that reads no lost weight, or any order of main's vouched
-scaled route. Where main's scaled route could not vouch, every order past the first other loss may take the scaled
-answer. Round 10's orders 7 and 8, pinned to main's unvouched answers, now answer within an ulp of mpmath's (main's were about a third
-off).
+Where a weight was lost and the scaled route vouches for the series, each order keeps main's answer where it lies within
+that route's bound for it (`withinBound`), and takes the vouched answer where it does not. The bound vouches for both
+answers inside it, and main's is the one a user already has (round 8: an order a lost weight reaches only through terms
+that move it by less than the scaled route's own rounding, where the scaled answer was the farther one). Outside it, the
+vouched answer is the only one with a guarantee: the weight check bounds each step's own error, not what a step carries
+forward, so an order that reads no lost weight can still be outside the bound.
 
-A marked order keeps main's answer too where main's answer lies within the scaled route's bound for it (`withinBound`):
-the bound vouches for both, and main's is the answer a user already has. Round 8 found orders a lost weight reaches only
-through terms that move them by less than the scaled route's own rounding, and the scaled answer was the farther one.
-So `powerFromNonzero` works out main's answer for every order (its plain route, or its scaled route past a loss) and the
-vouched one, and takes the vouched answer only for a marked order main's answer falls outside its bound.
+The review reached this rule by way of a narrower one. Rounds 5 to 7 found orders made worse by a retry they did not
+depend on, and the merge was restricted to orders that depend on a lost weight. Rounds 9 to 17 then found, one at a
+time, orders that rule kept wrong: steps past another loss that were never judged, NaN and Infinity, false zeros over an
+overflowed `k·a0`, a quotient below the normal numbers, and a normal plain answer outside the bound at an order that
+reads no lost weight. With the bound check in place since round 8, the dependency restriction was what kept them: on
+generated inputs where the two rules differ, every differing coefficient of the bound-only rule is closer to mpmath's.
+So the restriction was removed. Round 10's orders 7 and 8, pinned to main's answers (about a third off), now answer
+within an ulp of mpmath's.
 
 The scale is the terms' sizes, not the step's sum: a sum that cancels is main's to answer, and no reason to leave the
 plain route. So an ordinary exponent, whose weights round at the level of the step's own rounding, answers as on main.
@@ -52,13 +49,7 @@ How the gate measures:
   roundings, which the limit's size makes immaterial.
 - A term with a 0 factor takes no part.
 - The plain steps are judged before the first that loses precision another way (overflow, bits below the normal
-  numbers): past it their sums need not be numbers. Where a weight was lost and main's own scaled route vouches past
-  that loss, each later step is judged on the corrected scaled answers, and an order changes only if it depends on a lost
-  weight (round 9: `(6E307 + 1E308·x² + 6E307·x³)^1E-17`; round 11: `(6E307 + 6E307·x² + 6E307·x³)^1E-17`, x² and x³
-  both r·a0^r). Where main's scaled route cannot vouch past it, every order from the first other loss may take the
-  corrected answer (round 14, and round 10's orders 7 and 8, now within an ulp of mpmath). Whatever the rule, a main answer that is neither 0 nor a normal number is never kept (round 12: `(4E307 + 1E308·x⁴)^1E-17` at x⁶, a NaN from `(−2·1E308)·0`;
-  round 15: a finite numerator over `3·a0` whose quotient overflows; round 16: a quotient below the normal numbers). The dependencies are worked out only when the
-  corrected route answers.
+  numbers): past it their sums need not be numbers.
 - `tests/engine/test_taylorTinyExponent.ts`: the issue's two series, `TAYLOR` of `(1+x)^1.2E-16`, two cases against
   mpmath (below), and a generated property against the closed form of `(A + B·x)^r` for tiny exponents of both signs,
   over inputs whose coefficients are all normal numbers (#240 excluded). Rerun with `TAYLOR_TINY_SEED=<seed>`. On main

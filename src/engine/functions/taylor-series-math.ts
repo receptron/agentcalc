@@ -86,43 +86,35 @@ interface Weight {
  *  of that keeps its precision it is the answer, bit for bit; where one overflows, loses bits to a product
  *  rounded below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes
  *  (r + 1 keeps none of a tiny r's digits), the scaled route answers where it can vouch for every coefficient, and the
- *  plain recurrence's answer stands where it cannot. Where a weight was lost, main's answer is kept only where it is 0 or a normal number and main vouches for it: a step
- *  before the first other loss whose weights held and that reads no lost weight, or any order of main's own scaled route
- *  past that loss. Every other order (one that depends on a lost weight, or, where main's scaled route could not vouch,
- *  any past the first other loss: main's plain answer there may be a false zero or not a number) takes the scaled
- *  answer where main's lies outside its bound. */
+ *  plain recurrence's answer stands where it cannot. Where a weight was lost and the scaled route, every step scaled,
+ *  vouches for the series, each order keeps main's answer where it lies within that route's bound and takes the
+ *  vouched one where it does not. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
   const plain = plainPower(a, r, p0);
-  const weightsHeld = !plain.weightLost;
-  if (!plain.reachesLoss && weightsHeld) return plain.series;
-  const mainScaled = plain.reachesLoss ? scaledPower(a, r, p0, true) : null;
-  const mainAnswer = mainScaled ?? plain.series;
-  const unvouched = plain.reachesLoss && mainScaled === null;
-  const corrected = weightsHeld ? null : vouchedTerms(a, r, p0, false);
+  if (!plain.reachesLoss && !plain.weightLost) return plain.series;
+  const mainAnswer = plain.reachesLoss ? (scaledPower(a, r, p0, true) ?? plain.series) : plain.series;
+  const corrected = plain.weightLost ? vouchedTerms(a, r, p0, false) : null;
   if (corrected === null) return mainAnswer;
-  const eligible = eligibleOrders(a, r, plain, unvouched ? null : corrected.answers);
   return mainAnswer.map((value, k) => {
     const term = corrected.terms[k];
-    const moved = (eligible[k] === true || !vouchable(value)) && term !== undefined && !withinBound(value, term);
-    return moved ? (corrected.answers[k] ?? value) : value;
+    return term !== undefined && !withinBound(value, term) ? (corrected.answers[k] ?? value) : value;
   });
 }
 
 /** Whether a double lies within a scaled coefficient's error bound, with room for the coefficient's own rounding to a
- *  double; false for a value that is not finite. Where main's answer to a marked order lies inside the bound it is as
- *  good as the scaled route can vouch for, and stays. */
+ *  double; false for a value that is not finite. Where main's answer lies inside the bound it is as good as the scaled
+ *  route can vouch for, and stays. */
 function withinBound(value: number, term: PowerTerm): boolean {
   const answer = plainValue(term.value);
   return Math.abs(value - answer) <= plainValue(term.uncertainty) + ROUNDING * Math.abs(answer);
 }
 
-/** The plain recurrence; whether a step of it left the range or lost bits to a product below the normal numbers; and,
- *  which of the steps before that loss lost a weight. A quotient by k·a_0 that
- *  loses bits does not by itself send the series to the scaled route; once a product does, the scaled route checks
- *  every quotient too. */
-function plainPower(a: Series, r: number, p0: number): PlainPower {
+/** The plain recurrence; whether a step of it left the range or lost bits to a product below the normal numbers; and
+ *  whether a step before that lost a weight. A quotient by k·a_0 that loses bits does not by itself send the series to
+ *  the scaled route; once a product does, the scaled route checks every quotient too. */
+function plainPower(a: Series, r: number, p0: number): { series: Series; reachesLoss: boolean; weightLost: boolean } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const keeps = (k: number): boolean => {
@@ -132,31 +124,8 @@ function plainPower(a: Series, r: number, p0: number): PlainPower {
   const firstLoss = orders.findIndex((k) => !keeps(k));
   // Steps from the first that loses precision another way are not judged: their sums may not be numbers.
   const judged = firstLoss === -1 ? orders : orders.slice(0, firstLoss);
-  const ownLoss = judged.map((k) => !weightsKeepPrecision(a, steps, k, r));
-  return { series: steps, reachesLoss: firstLoss !== -1, ownLoss, weightLost: ownLoss.some(Boolean) };
+  return { series: steps, reachesLoss: firstLoss !== -1, weightLost: judged.some((k) => !weightsKeepPrecision(a, steps, k, r)) };
 }
-
-/** The plain recurrence, whether it reached another loss, and which of the steps before that lost a weight. */
-interface PlainPower {
-  readonly series: Series;
-  readonly reachesLoss: boolean;
-  readonly ownLoss: readonly boolean[];
-  readonly weightLost: boolean;
-}
-
-/** The orders that may take the scaled answer: those that depend on a lost weight. A step past the judged ones is lost
- *  where main's scaled route did not vouch (`vouched` null), and otherwise judged on the scaled answers. */
-function eligibleOrders(a: Series, r: number, plain: PlainPower, vouched: Series | null): boolean[] {
-  const judged = plain.ownLoss.length;
-  const orders = indices(a.length - 1).map((i) => i + 1);
-  const lateLoss = (k: number): boolean => vouched === null || !weightsKeepPrecision(a, vouched, k, r);
-  return lostWeights(a, orders, (k) => (k > judged ? lateLoss(k) : plain.ownLoss[k - 1] === true));
-}
-
-/** For each order from 0, whether its plain answer depends on a lost weight: its own step's (`lostAt`), or, through a
- *  term a_j ≠ 0, an earlier order's. Where main vouches for its answer, an order that depends on none keeps it. */
-const lostWeights = (a: Series, orders: readonly number[], lostAt: (k: number) => boolean): boolean[] =>
-  orders.reduce<boolean[]>((lost, k) => [...lost, indices(k).some((i) => at(a, i + 1) !== 0 && lost[k - i - 1] === true) || lostAt(k)], [false]);
 
 /** Whether a product of the plain step for p_k, w·a_j or (w·a_j)·p_{k−j}, landed below the normal numbers and lost
  *  bits there. Only a step with none keeps the plain answer: the rule permits exact underflow and nothing else, so
@@ -347,8 +316,6 @@ function plainStepKeepsPrecision(a: Series, p: readonly number[], k: number, r: 
 }
 
 const isNormal = (value: number): boolean => Number.isFinite(value) && Math.abs(value) >= SMALLEST_NORMAL;
-/** Whether a double can be an answer the scaled route vouches for: 0 or a normal number (see vouchedAnswers). */
-const vouchable = (value: number): boolean => value === 0 || isNormal(value);
 const keptProduct = (operands: readonly number[], result: number): boolean => (result === 0 ? operands.includes(0) : isNormal(result));
 
 const finiteScaledOf = (value: number): ScaledNumber => (Number.isFinite(value) ? scaledOf(value) : { mantissa: Number.NaN, exponent: 0 });
