@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { blankedLiterals, percentAsDivision, percentOperandStart } from "../../src/engine/percentOperator.ts";
 import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { forTrials, pick } from "./seededRandom.ts";
 
 describe("percentAsDivision", () => {
   it("divides a number, a reference and a name by 100", () => {
@@ -120,5 +121,53 @@ describe("% of a reference to another sheet", () => {
       { name: "O'Brien", data: [[{ v: 5 }]] },
     ]);
     assert.equal(sheet?.data[0]?.[0], 0.05);
+  });
+});
+
+// `:` binds tighter than `%`, so a % after a range chain divides the whole chain. Reading back from a bracket stopped
+// at the `:` instead, and `(Sheet2!A1):(3)%` came out as the text `(5)(:(3)/100)`.
+const PERCENT_SEED = Number(process.env["PERCENT_SEED"] ?? Date.now() % 1_000_000);
+const PERCENT_TRIALS = 20_000;
+const LONGEST_FORMULA = 10;
+const FORMULA_PIECES = ["A1", "$B$2", "'My Sheet'!C3", "Sheet2!D4", "(", ")", ":", "%", "+", "-", "1", "1E-3", "SUM(", ",", '"a%"', '")"', " "];
+
+describe("% after a range chain", () => {
+  it("divides the whole chain", () => {
+    assert.equal(percentAsDivision("(A1):(3)%"), "((A1):(3)/100)");
+    assert.equal(percentAsDivision("(A1):ROWS(B1)%"), "((A1):ROWS(B1)/100)");
+    assert.equal(percentAsDivision("1+(A1):B2%"), "1+((A1):B2/100)");
+    assert.equal(percentAsDivision("A1:(B2):(C3)%"), "(A1:(B2):(C3)/100)");
+    assert.equal(percentAsDivision("A1:B2%"), "(A1:B2/100)");
+  });
+
+  it("leaves a chain with nothing before its first : as written", () => {
+    assert.equal(percentAsDivision(":(3)%"), "(:(3)/100)");
+    assert.equal(percentAsDivision("+:(3)%"), "+(:(3)/100)");
+  });
+
+  it("never opens a division at a : that has an operand before it", () => {
+    forTrials(PERCENT_SEED, PERCENT_TRIALS, (random) => {
+      const length = 1 + Math.floor(random() * LONGEST_FORMULA);
+      const formula = Array.from({ length }, () => pick(random, FORMULA_PIECES)).join("");
+      // A `(:` already written is not one the rewrite opened.
+      if (formula.includes("(:")) return;
+      const written = percentAsDivision(formula);
+      const opened = [...written.matchAll(/\(:/g)].map((match) => match.index);
+      opened.forEach((at) => {
+        const before = written.slice(0, at);
+        assert.equal(percentOperandStart(before), -1, `seed ${PERCENT_SEED}: ${formula} → ${written}`);
+      });
+    });
+  });
+
+  it("answers #VALUE! where the chain's last operand is a value, on another sheet or not", () => {
+    const answers = ["=('My Sheet'!$E5):ROWS('My Sheet'!B1:C6)%", "=('My Sheet'!E5):(3)%", "=(E5):ROWS(B1:C6)%"].map((formula) => {
+      const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+        { name: "S", data: [[{ v: formula }]] },
+        { name: "My Sheet", data: [[{ v: 5 }]] },
+      ]);
+      return sheet?.data[0]?.[0];
+    });
+    assert.deepEqual(answers, ["#VALUE!", "#VALUE!", "#VALUE!"]);
   });
 });

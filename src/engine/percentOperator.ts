@@ -75,9 +75,18 @@ export function percentOperandStart(text: string): number {
   return last !== undefined && OPERAND_CHAR.test(last) ? startOfNameBefore(plain, end) : -1;
 }
 
+/** Where the operand of a `%` after `text` starts when it ends a range chain: `:` binds tighter than `%`, so the operand
+ *  is the whole chain (`(A1):(3)%` divides `(A1):(3)`), not the part after its last `:`. */
+function percentChainStart(text: string): number {
+  const start = percentOperandStart(text);
+  if (start === -1 || blankedLiterals(text)[start] !== ":") return start;
+  const before = percentChainStart(text.slice(0, start));
+  return before === -1 ? start : before;
+}
+
 /** `text` with the operand it ends on divided by 100, or `text` and the `%` when there is none. */
 function withPercentApplied(text: string): string {
-  const start = percentOperandStart(text);
+  const start = percentChainStart(text);
   if (start === -1) return `${text}%`;
   const end = text.trimEnd().length;
   return `${text.slice(0, start)}(${text.slice(start, end)}/100)`;
