@@ -58,7 +58,7 @@ describe(`floatOf (seed ${SEED}; rerun with FLOAT_SEED=${SEED})`, () => {
 
   it("is null for a variable, a call other than POWER, and wherever a step is an error the engine would answer", () => {
     ["x", "x + 1", "SIN(1)", "PI()"].forEach((body) => assert.equal(numberTreeValue(parsed(body)), null, body));
-    ["0^-1", "0^0", "1/0", "(1/0)^0", "0/0", "10^400", "(10^400)*0", "(-2)^(0.3/0.1)", "2^-1074*0+(-1)^0.5"].forEach((body) => {
+    ["0^-1", "0^0", "1/0", "(1/0)^0", "0/0", "10^400", "(10^400)*0", "(-2)^(0.3/0.1)", "2^-1074*0+(-1)^0.5", "1E309", "(1E309)^0"].forEach((body) => {
       assert.equal(numberTreeValue(parsed(body)), STEP_ERROR, body);
       assert.equal(floatOf(parsed(body)), null, body);
     });

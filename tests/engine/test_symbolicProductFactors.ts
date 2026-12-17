@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { factorsOf, signedFactorsOf, type SignedFactors } from "../../src/engine/functions/symbolic-product-factors.ts";
+import { factorsOf, signedFactorsOf, writtenFactorCount, type SignedFactors } from "../../src/engine/functions/symbolic-product-factors.ts";
 import { ExprStore, mentionsOf, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
 import { expressionText } from "../../src/engine/functions/symbolic-print.ts";
@@ -69,6 +69,19 @@ describe(`signedFactorsOf (seed ${SEED}; rerun with FACTORS_SEED=${SEED})`, () =
   it("keeps a part free of x whole, its minus included, as the engine computes it", () => {
     const free = signedInX("-(2*y)*x*(3*-y)");
     assert.deepEqual([texts(free.factors), free.signed], [["-(2*y)", "x", "3*-y"], false]);
+  });
+});
+
+describe("writtenFactorCount", () => {
+  it("counts each written factor of a part free of x, and a part with x as one", () => {
+    const count = (body: string): number => {
+      const mentions = mentionsOf("x");
+      return writtenFactorCount(mentions, factorsOf(mentions, parsed(body)));
+    };
+    assert.equal(count("x*(2*y*3)*x"), 5);
+    assert.equal(count("x*-(2*-y)*SIN(x)"), 4);
+    assert.equal(count("-(x*SIN(x))*2"), 2);
+    assert.equal(count("x"), 1);
   });
 
   it("multiplies back to the body: ±(product of the factors) = body at seeded points", () => {

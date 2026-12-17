@@ -53,7 +53,7 @@ function joined(left: NumberTreeValue, right: NumberTreeValue, step: Step): Numb
 
 /** A node written from numbers alone, evaluated step by step as the engine does; null for any other node. */
 export function numberTreeValue(node: Expr): NumberTreeValue {
-  if (node.kind === "number") return node.value;
+  if (node.kind === "number") return finiteStep(node.value);
   if (node.kind === "negate") {
     const operand = numberTreeValue(node.operand);
     return typeof operand === "number" ? unaryMinus(operand) : operand;

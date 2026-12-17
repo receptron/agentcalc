@@ -47,13 +47,13 @@ import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
 import { isTangentName, squareAntiderivative, tangentAntiderivative, type TangentName } from "./symbolic-integral-tangent";
-import { factorsOf, signedFactorsOf } from "./symbolic-product-factors";
+import { factorsOf, signedFactorsOf, writtenFactorCount } from "./symbolic-product-factors";
 import { integratedTrigTerms, linearizedTrigProduct, type TrigFactor, type TrigTerm } from "./trig-product-math";
 import { isCircularArgument } from "./trigonometry-math";
 
 // Repeated integration by parts takes a polynomial factor of at most this degree.
 const MAX_PARTS_DEGREE = 50;
-// A flattened product is rebuilt as a chain of this many factors at most, so its depth stays within the readers' reach.
+// A product is rebuilt from this many factors as written at most, so its depth stays within the readers' reach.
 const MAX_PRODUCT_FACTORS = 64;
 // Partial fractions of a denominator past this degree take seconds and rarely split into linear and quadratic factors.
 const MAX_FRACTION_DEGREE = 30;
@@ -617,7 +617,7 @@ function signedProduct(context: Context, integrate: Integrate, node: Arithmetic)
 /** The factors free of x in front and the rest integrated together, else all of them integrated together. */
 function factorProduct(context: Context, integrate: Integrate, factors: Expr[]): Expr | null {
   const { algebra, mentions } = context;
-  if (factors.length > MAX_PRODUCT_FACTORS) return null;
+  if (writtenFactorCount(mentions, factors) > MAX_PRODUCT_FACTORS) return null;
   const constant = productOf(
     algebra,
     factors.filter((factor) => !mentions(factor)),

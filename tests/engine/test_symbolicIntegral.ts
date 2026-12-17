@@ -620,6 +620,14 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
     assert.equal(integralOf("x*(2*3)*x"), "2*x^3");
   });
 
+  it("still counts each written factor of such a product toward the limit of 64", () => {
+    const twos = (count: number): string => Array.from({ length: count }, () => "2").join("*");
+    // SIN, COS and the twos: 64 factors as written are integrated, 65 are not, grouped or signed.
+    assert.ok(!String(integralOf(`SIN(x)*(${twos(62)})*COS(x)`)).startsWith("#"));
+    assert.equal(integralOf(`SIN(x)*(${twos(63)})*COS(x)`), "#N/A");
+    assert.equal(integralOf(`-SIN(x)*(${twos(63)})*COS(x)`), "#N/A");
+  });
+
   it("still reads a constant the engine reaches up to rounding exactly", () => {
     assert.equal(integralOf("(0.1+0.2)*x"), "3/20*x^2");
     assert.equal(integralOf("x^(4/2)"), "1/3*x^3");

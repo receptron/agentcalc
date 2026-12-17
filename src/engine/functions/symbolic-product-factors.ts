@@ -12,6 +12,15 @@ type Mentions = (node: Expr) => boolean;
 export const factorsOf = (mentions: Mentions, node: Expr): Expr[] =>
   node.kind === "arithmetic" && node.operator === "*" && mentions(node) ? [...factorsOf(mentions, node.left), ...factorsOf(mentions, node.right)] : [node];
 
+const writtenCount = (node: Expr): number => {
+  if (node.kind === "negate") return writtenCount(node.operand);
+  return node.kind === "arithmetic" && node.operator === "*" ? writtenCount(node.left) + writtenCount(node.right) : 1;
+};
+
+/** How many factors these are as written: a part free of x counts each factor of its products, a part with x one. */
+export const writtenFactorCount = (mentions: Mentions, factors: readonly Expr[]): number =>
+  factors.reduce((count, factor) => count + (mentions(factor) ? 1 : writtenCount(factor)), 0);
+
 export interface SignedFactors {
   factors: Expr[];
   /** Whether any unary minus was taken out. */
