@@ -82,7 +82,10 @@ def logs_for(complement):
 
 def unit_point(log_x, log_complement):
     """x and 1 − x at 60 digits, from the logarithm of the smaller one, as the engine's exact λ does."""
-    if log_complement <= log_x:
+    # Equal logarithms name no smaller side, and either side's exp would answer the two orientations differently.
+    if log_complement == log_x:
+        return mpmath.mpf(HALF), mpmath.mpf(HALF)
+    if log_complement < log_x:
         y = mpmath.exp(mpmath.mpf(log_complement))
         return 1 - y, y
     x = mpmath.exp(mpmath.mpf(log_x))
