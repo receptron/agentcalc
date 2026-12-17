@@ -9,6 +9,7 @@ import { tripleSum } from "../../src/engine/functions/survreg-math.ts";
 import { anyDouble, forTrials } from "./seededRandom.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { ALONE, near, numberAt } from "./survregAnswers.ts";
+import type { StoredCellValue } from "../../src/engine/types.ts";
 import { type Piece, roundedSum, scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { exponentOfPieces, productOf, residualStandardOf, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
 import {
@@ -397,11 +398,33 @@ describe("tripleSum", () => {
   });
 });
 
-// The scope's bound on a slope's standard error times its covariate's spread, in log-time units: past it, a fit
-// creeping through a censored tail may stop short by a share of that error far below any its z, p or interval shows.
-const SLOPE_ERROR_SCOPE = 1e10;
+// The scope's bound on a slope's standard error at the maximum times its covariate's spread, in log time: past it, a
+// fit creeping through a censored tail may stall short of the maximum, with that slope's statistics far from its own.
+const SLOPE_ERROR_SCOPE = 1e6;
+
+/** A cohort of events at 1 with covariate 0, two pairs at ±1 just below, and censored subjects among them. */
+function creepingCohort(): StoredCellValue[][] {
+  const MIDDLE = 166;
+  return [
+    [0.999999, 1, -1],
+    [0.999999, 1, 1],
+    ...Array.from({ length: MIDDLE }, (): StoredCellValue[] => [1, 1, 0]),
+    [0.99999905, 0, -1],
+    [0.99999905, 0, 1],
+    [0.9999981, 0, -1],
+    [0.9999988125, 0, 1],
+  ];
+}
 
 describe("slope errors past the scope", () => {
+  it("answers where Newton stalls when the maximum's slope error times spread (about 1.9e8) is past the scope", () => {
+    const rows = creepingCohort();
+    const last = rows.length;
+    const table = spilledBeside(`=SURVREG(A1:A${last}, B1:B${last}, C1:C${last}, "weibull")`, rows);
+    near(numberAt(table, 1, 1), -2.1749265393489823e-7, 1e-9, "slope where Newton stalls (the maximum is near 1.27e-17)");
+    near(numberAt(table, 1, 2), 269832.0581833911, 1e-9, "its error (the maximum's is about 1.77e9)");
+  });
+
   it("answers where Newton stalls, short of the maximum by a negligible share of the slope's error", () => {
     const table = spilledBeside(`=SURVREG({0.5;2;1E-20;1E-20;1E-40;1E-25}, {1;1;0;0;0;0}, {0;0;1;-1;1;-1}, "weibull")`, ALONE);
     const [slope, error] = [numberAt(table, 1, 1), numberAt(table, 1, 2)];
