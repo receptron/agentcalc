@@ -17,7 +17,7 @@ const MAX_ITERATIONS = 200;
 // Kraft's stopping tests, with scipy's default acc: the change in f or the step, and the first-order change along the
 // step with the multipliers' share, below it.
 const ACCURACY = 1e-6;
-// A constraint is met when its violation is within this share of max(1, ‖x‖∞, the largest right-hand side).
+// A constraint is met when its violation is within this share of max(1, ‖x‖∞, its own right-hand side).
 const FEASIBILITY_TOLERANCE = 1e-9;
 // The relaxed subproblem leaving δ this close to 1 makes no progress toward the constraints: they cannot be met.
 const RELAXATION_STUCK = 1e-6;
@@ -125,20 +125,18 @@ const penalty = (values: Values, penalties: Values): number =>
     penalties.inequality,
   ) + dot(values.equality.map(Math.abs), penalties.equality);
 
-const largestMiss = (values: Values): number =>
-  Math.max(
-    values.inequality.reduce((most, value) => Math.max(most, value), 0),
-    largest(values.equality),
-  );
+/** Whether each row's miss is within the tolerance on its own scale: max(1, ‖x‖∞, its right-hand side). */
+const rowsMet = (misses: number[], rhs: number[], x: number[]): boolean =>
+  misses.every((miss, at) => miss <= FEASIBILITY_TOLERANCE * Math.max(1, largest(x), Math.abs(rhs[at] ?? 0)));
 
-/** How far a constraint may miss and still count as met at x. */
-function meetLevel(problem: ConstrainedProblem, x: number[]): number {
-  const rhs = [...problem.constraints.linearInequalities.rhs, ...problem.constraints.linearEqualities.rhs];
-  return FEASIBILITY_TOLERANCE * Math.max(1, largest(x), largest(rhs));
-}
-
-/** Whether every constraint is met, each judged on its own miss (a repeated row must not double it). */
-const isFeasible = (problem: ConstrainedProblem, at: Iterate): boolean => largestMiss(at.values) <= meetLevel(problem, at.x);
+/** Whether every constraint is met, each judged on its own miss and scale (a repeated row must not double it, and an
+ *  unrelated large row must not loosen it). */
+const isFeasible = (problem: ConstrainedProblem, at: Iterate): boolean =>
+  rowsMet(
+    at.values.inequality.map((value) => Math.max(value, 0)),
+    problem.constraints.linearInequalities.rhs,
+    at.x,
+  ) && rowsMet(at.values.equality.map(Math.abs), problem.constraints.linearEqualities.rhs, at.x);
 
 // Each partial of f takes one evaluation, two where f is not finite ahead.
 const gradientCost = (problem: ConstrainedProblem): number => 2 * problem.start.length;
@@ -229,9 +227,9 @@ const kraftStationary = (at: Iterate, step: Step): boolean =>
     dot(step.equalityMultipliers.map(Math.abs), at.values.equality.map(Math.abs)) <
   ACCURACY;
 
-/** Kraft's tests at x: after the step that reached it, or before this one (its first-order change, or the step itself,
- *  below ACCURACY: a steep f's change never falls below it where its step does). */
-const kraftHolds = (state: State, step: Step): boolean => state.settled || kraftStationary(state.at, step) || norm(step.d) < ACCURACY;
+/** Kraft's tests at x: after the step that reached it, or before this one on its first-order change (slsqp.c tests
+ *  the step's length only after taking it). */
+const kraftHolds = (state: State, step: Step): boolean => state.settled || kraftStationary(state.at, step);
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
 const lagrangianGradient = (at: Iterate, step: Step): number[] =>
