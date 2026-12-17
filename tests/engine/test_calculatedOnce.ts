@@ -3,6 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { calculatingOnce } from "../../src/engine/calculatedOnce.ts";
+import { divZeroError, isFormulaError } from "../../src/engine/formulaError.ts";
 import type { FunctionContext } from "../../src/engine/registry.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -29,7 +30,7 @@ describe("calculatingOnce", () => {
     assert.deepEqual(reads, ["RAND()"]);
   });
   it("throws the first calculation's failure at every read, without calculating again", () => {
-    const failure = new Error("#DIV/0!");
+    const failure = divZeroError();
     const { context, reads } = countingContext(() => {
       throw failure;
     });
@@ -43,6 +44,7 @@ describe("calculatingOnce", () => {
       (thrown) => thrown === failure,
     );
     assert.deepEqual(reads, ["1/0"]);
+    assert.ok(isFormulaError(failure));
   });
   it("calculates any other argument each time it is read, as the context does", () => {
     const { context, reads } = countingContext((_, read) => read);

@@ -92,7 +92,24 @@ describe("each call answers, so a single read is not an early failure's", () => 
   });
 });
 
+/** ROLLING with the same calculation written as its window and its min_periods, answering 3 and then 2: each place
+ *  must take its own calculation, so the call answers as ROLLING(values, 3, SUM, 2). */
+function sharedTextCall(): FormulaValue | undefined {
+  const draws = [3, 2];
+  const context: FunctionContext = {
+    functionName: "ROLLING",
+    getCellValue: () => 0,
+    getRangeValues: (range) => gridOf(range).flat(),
+    getRangeGrid: gridOf,
+    evaluateFormula: (formula) => (formula === "DRAW()" ? (draws.shift() ?? 0) : (VALUES.get(written(formula)) ?? GRIDS.get(written(formula))?.[0]?.[0] ?? 0)),
+  };
+  return functionRegistry.get("ROLLING")?.handler(["A1:A6", "DRAW()", "SUM", "DRAW()"], context);
+}
+
 describe("an argument written as a calculation is calculated once, and answers as written plainly", () => {
+  it("ROLLING(A1:A6, DRAW(), SUM, DRAW()) calculates each place on its own: the window 3, min_periods 2", () => {
+    assert.deepEqual(sharedTextCall(), callOf("ROLLING", ["A1:A6", "3", "SUM", "2"]).answer);
+  });
   CALLS.forEach(([name, args, at]) => {
     const call = withComputed(args, at);
     it(callText(name, call), () => {

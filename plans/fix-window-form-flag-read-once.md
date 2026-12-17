@@ -27,10 +27,12 @@ another, and the call does the work twice.
 
 ## Scope
 
+- Inside each handler only. Where the evaluator lifts an argument element by element before the call (ROMAN's form
+  written as `RANDARRAY(1,1,0,4,TRUE)`), it calculates the argument itself and then the handler does; that is the
+  evaluator's read, recorded on #228.
 - Left on #226: LFILTER and FILTFILT, whose double read (`filterAndSeries` reading its only argument as the series and
   as `b`) needs a call with one argument, which their `minArgs` of 2 refuses before the handler runs; and TRIMRANGE of
-  an array, whose range is calculated ahead by the reference-call resolution (`rangeArgumentError`, shared with OFFSET
-  and INDIRECT) and again by `arrayAnswered`, a change to that shared layer.
+  an array, whose range is calculated ahead by the reference-call resolution (`rangeArgumentError`, shared with OFFSET) and again by `arrayAnswered`, a change to that shared layer.
 
 ## Tests
 
