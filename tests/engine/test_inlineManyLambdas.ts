@@ -8,8 +8,6 @@ import { inlineLambdaCalls } from "../../src/engine/nameBinding.ts";
 
 // Past the depth at which one stack frame per LAMBDA overflows a default Node stack.
 const BEYOND_STACK_COUNT = 8000;
-// The inliner's time grows with the square of the text, so the formula-level checks use a small count.
-const FORMULA_COUNT = 50;
 
 const lambdas = (count: number): string => Array.from({ length: count }, () => "LAMBDA(1)").join("+");
 
@@ -20,7 +18,7 @@ describe("many LAMBDAs before a call", () => {
   });
 
   it("leave the call's own error, which IFERROR catches", () => {
-    const many = lambdas(FORMULA_COUNT);
+    const many = lambdas(BEYOND_STACK_COUNT);
     assert.equal(formulaValue(`=LAMBDA(x,x)(1,2)(${many})`), "#VALUE!");
     assert.equal(formulaValue(`=IFERROR(LAMBDA(x,x)(1,2)(${many}),7)`), 7);
     assert.equal(formulaValue(`=LAMBDA(x,42)(${many})`), 42);
