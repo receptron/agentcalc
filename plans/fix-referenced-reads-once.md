@@ -49,8 +49,10 @@ in two places) is not changed here.
   XLOOKUP, values, errors, arrays, unknown sheets) through every caller, several seeds: answers differ only where the
   old code calculated the whole call and that evaluation disagreed with the argument the call chooses; each changed
   answer in those generated cases is the one the chosen argument gives, apart from a sheet name that does not exist.
-  A choice that a LET or LAMBDA decides (a LET as IF's condition or IFERROR's value) is not decided ahead; it is
-  calculated as written, as on main, since deciding reads such a LET otherwise than the call's own evaluation does.
+  A choice that a LET or LAMBDA decides (a LET as IF's condition or IFERROR's value) is read as a reached LET is: the
+  reference it reaches is kept, as on main, and its value is the choice calculated as written, since deciding reads
+  such a LET otherwise than the call's own evaluation does. Reference readers outside these functions (ROW, OFFSET)
+  decide it as on main.
   A LET is inlined, as on main, only to tell what kind of argument it is. A reference or error code it reaches (an
   error code written as the chosen argument included) is kept for the callers that need the reference itself (ISREF,
   SHEET, FORMULATEXT), but AGGREGATE's k is the LET calculated, and a failure is read again from the LET. Anything else

@@ -169,17 +169,25 @@ function calledReference(text: string, context: FunctionContext): string | null 
 const BINDING_CALL = /\b(?:LET|LAMBDA)\s*\(/i;
 
 /** Whether a choosing call is decided by an argument calling LET or LAMBDA: deciding reads such an argument otherwise
- *  than the call's own evaluation does, so the call is not decided ahead and is calculated as written. */
+ *  than the call's own evaluation does. */
 function decidesThroughBinding(text: string): boolean {
   const parts = callParts(text);
   if (parts === null) return false;
   return decidingArgumentPlaces(parts.name, parts.args.length).some((place) => BINDING_CALL.test(blankedLiterals(parts.args[place] ?? "")));
 }
 
-/** What a choosing call or LET `text` is read as, when one value decides it and no LET or LAMBDA decides it; the error
- *  code when deciding it fails, so the call is the error it was decided to, not decided again. */
+/** `decidedChoice`, with a choice a LET or LAMBDA decides read as a LET is: what it reaches tells only what kind of
+ *  argument it is, and its value is the call calculated as written. */
+function classifyingChoice(text: string, context: FunctionContext): ChosenReading | string | null {
+  const chosen = decidedChoice(text, context);
+  if (chosen === null || !decidesThroughBinding(text)) return chosen;
+  if (typeof chosen === "string") return { kind: "argument", text: chosen, unreached: text };
+  return chosen.kind === "argument" ? { ...chosen, unreached: text } : null;
+}
+
+/** What a choosing call or LET `text` is read as, when one value decides it; the error code when deciding it fails,
+ *  so the call is the error it was decided to, not decided again. */
 function decidedChoice(text: string, context: FunctionContext): ChosenReading | string | null {
-  if (decidesThroughBinding(text)) return null;
   try {
     return chosenOf(text, context);
   } catch (failure) {
@@ -206,7 +214,7 @@ export function referenceNamedBy(arg: string, context: FunctionContext): string 
 /** What an argument that should be a reference reads as, each choice on the way decided once: the reference or error
  *  code it names, the value a choice answered while deciding, or the argument left to calculate. */
 export function argumentReading(arg: string, context: FunctionContext): ArgumentReading | null {
-  const reading = readingThrough(arg, { resolved: (text) => calledReference(text, context), chosen: (text) => decidedChoice(text, context) });
+  const reading = readingThrough(arg, { resolved: (text) => calledReference(text, context), chosen: (text) => classifyingChoice(text, context) });
   // An error code written as the argument is that error, as it was before any calculation.
   return reading?.kind === "operand" && isSpreadsheetError(reading.text) ? { kind: "reference", text: reading.text, written: reading.text } : reading;
 }
