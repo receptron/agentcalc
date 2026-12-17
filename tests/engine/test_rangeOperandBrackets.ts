@@ -15,6 +15,7 @@ const SEED = Number(process.env["RANGE_BRACKETS_SEED"] ?? Date.now() % 100000);
 const FORMULA_COUNT = 200;
 // Far more spaces than a formula holds, more than a recursive walk back over them would survive.
 const LONG_SPACES = 100_000;
+const LONG_CHAIN = 2000;
 const GRID_ROWS = 4;
 const GRID_COLUMNS = 3;
 const ROW_STEP = 10;
@@ -89,6 +90,10 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     '(B2):IF(TRUE,INDIRECT("A11"),Sheet2!B1)',
     "SUM((B2):IFNA(A11,Sheet2!A1))",
     "SUM((B2):IFERROR(A11,Sheet2!A1))",
+    "SUM((B2):CHOOSE(1,OFFSET (A11,0,0),Sheet2!B1))",
+    '(B2):IF(TRUE,INDIRECT ("A11"),Sheet2!B1)',
+    "SUM(CHOOSE(1,A1,Sheet2!B1):(B12) A11:A12)",
+    "SUM(A11:A12 (B12):CHOOSE(1,A1,Sheet2!B1))",
     "('My Sheet'!A1):B2",
     '"(A1):B2"',
     "(A1:B2",
@@ -190,6 +195,14 @@ describe(`a chain of cells and calls whose call names a sheet among its argument
   it("answers the issue's formula as it reads without the brackets", () => {
     assert.equal(twoSheetAnswer("=ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))"), 5);
     assert.equal(twoSheetAnswer("=ROWS((($A2)):CHOOSE(1,A6,Sheet2!F4:F1))"), 5);
+    [
+      "=ROWS((A2):IFS(TRUE,A6,FALSE,Sheet2!A1))",
+      "=ROWS((A2):SWITCH(1,1,A6,Sheet2!A1))",
+      "=ROWS((A2):INDEX(A6:A7,Sheet2!A1-1000))",
+      '=ROWS((A2):INDIRECT("A6",Sheet2!A1>0))',
+      "=ROWS((A2):IF(TRUE,A6,Sheet2!A1))",
+      "=ROWS((A2):OFFSET(A6,0,0,Sheet2!A1-1000))",
+    ].forEach((formula) => assert.equal(twoSheetAnswer(formula), 5, formula));
     ["=ROWS(($A2):IF(TRUE,Sheet2!A6))", "=ROWS($A2:IF(TRUE,Sheet2!A6))", "=SUM((A1):CHOOSE(1,Sheet2!B2))"].forEach((formula) =>
       assert.equal(twoSheetAnswer(formula), "#VALUE!", formula),
     );
@@ -245,6 +258,23 @@ describe("a chain the relaxation does not reach", () => {
     assert.equal(twoSheetAnswer("=SUM(LAMBDA(y,y)(C3):(A1):CHOOSE(1,B2,Sheet2!C3))"), "#VALUE!");
     assert.equal(twoSheetAnswer("=SUM((B2):CHOOSE(1,OFFSET(A11,0,0),Sheet2!B1))"), "#VALUE!");
     assert.equal(twoSheetAnswer("=SUM((B2):IFNA(A11,Sheet2!A1))"), "#VALUE!");
+    assert.equal(twoSheetAnswer("=SUM((B2):CHOOSE(1,OFFSET (A11,0,0),Sheet2!B1))"), "#VALUE!");
+    assert.equal(twoSheetAnswer('=SUM(IF(TRUE,INDIRECT ("A11"),Sheet2!A1):(B2))'), "#VALUE!");
+  });
+
+  // The intersection is read before a call's answer is written in, so a chain beside one keeps main's reading.
+  it("keeps a chain beside an intersection, as on main", () => {
+    assert.equal(twoSheetAnswer("=SUM(CHOOSE(1,A1,Sheet2!B1):(B12) A11:A12)"), 0);
+    assert.equal(twoSheetAnswer("=SUM(A11:A12 (B12):CHOOSE(1,A1,Sheet2!B1))"), 0);
+  });
+
+  it("answers a group of cells and a call as the chain it holds once its brackets go", () => {
+    assert.equal(twoSheetAnswer("=ROWS(($A2):((A1:A2) : CHOOSE(1,A6,Sheet2!A1)))"), twoSheetAnswer("=ROWS($A2:A1:A2:CHOOSE(1,A6,Sheet2!A1))"));
+  });
+
+  it("drops the brackets of a long chain of bracketed cells, as one pair at a time does", () => {
+    const body = `SUM(${"(A1):".repeat(LONG_CHAIN)}CHOOSE(1,A1,Sheet2!B1))`;
+    assert.equal(withRangeOperandBracketsDropped(body), `SUM(${"A1:".repeat(LONG_CHAIN)}CHOOSE(1,A1,Sheet2!B1))`);
   });
 
   it("reads a bracket after a long run of spaces", () => {

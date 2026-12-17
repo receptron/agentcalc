@@ -17,11 +17,13 @@ its sheet, and the evaluator read the bracketed chain wrongly.
 - Brackets just after a closing bracket are a call's arguments (`LAMBDA(x,1/0)(A1)`) and are never dropped, in any chain.
 - A sheet named among a call's arguments is ignored only in a chain whose every operand is plain (cells, in brackets
   or not, or one call of CHOOSE, IF, IFS, SWITCH, INDEX, OFFSET or INDIRECT holding no other call, whose argument list
-  ends it, neither just after a closing bracket), in a formula that calls no LET or LAMBDA; a whole row or column, a
-  row number, a name, an invocation, any other call, or a call holding one is read only after brackets are. Beside `:`,
+  ends it and is the whole operand, neither just after a closing bracket), in a formula that calls no LET or LAMBDA, with
+  no intersection beside the chain; a whole row or column, a row number, a LET name, an invocation, any other call, a
+  call holding one, or an intersection is read only after brackets are. A call is recognised with spaces before its
+  argument list (`OFFSET (A11,0,0)`), as the evaluator reads it. Beside `:`,
   a blank cell IFERROR, IFNA or a nested OFFSET or INDIRECT reaches is read as a value, bracketed or not, so those keep
-  main's reading here. For a name: a LET or defined name is
-  bound after brackets are read, so its sheet is unknown then (`=LET(x,Sheet2!A1,SUM(x:(B2):IF(TRUE,Sheet2!C3)))`
+  main's reading here. For a name: defined names are written in
+  before brackets are read, but a LET name is bound after, so its sheet is unknown then (`=LET(x,Sheet2!A1,SUM(x:(B2):IF(TRUE,Sheet2!C3)))`
   stays #VALUE!).
 - Not here: a name bound to a reference on another sheet in a two-operand chain (`=LET(x,Sheet2!A1,SUM(x:(B2)))`
   reads B2 on Sheet2, as on main), for its own issue.
@@ -29,6 +31,11 @@ its sheet, and the evaluator read the bracketed chain wrongly.
   rule.
 
 ## Fix
+
+Brackets go a chain at a time: the first chain's droppable operands are dropped together while each leaves that chain's
+decisions as they were (plain, naming no sheet, holding no other droppable operand); otherwise one pair at a time. Old
+against new over generated chains: identical to one pair at a time, and a long chain of bracketed operands costs one
+reading of the chains rather than one per pair.
 
 A call operand does not count as naming a sheet for the bracket rule (`carriesSheet`) in a chain whose every operand is plain (`isPlainOperand`: cells, or one call `isPlainCall` permits, neither just after a closing bracket) of a formula calling no LET or LAMBDA (`bindsNames`); in any other chain it counts, as on main. The reference a call answers is
 written in on its own sheet when the call is replaced (`joinedOnSheets`), with or without the brackets beside it.
