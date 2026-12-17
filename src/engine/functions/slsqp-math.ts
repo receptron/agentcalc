@@ -34,8 +34,6 @@ const SHARES = Array.from({ length: HALVINGS }, (_, halvings) => HALF ** halving
 // Powell's damping: the curvature sᵀy kept at least this share of sᵀBs, by mixing in this share of B·s.
 const DAMPING_SHARE = 0.2;
 const DAMPING_MIX = 0.8;
-// An update is also skipped unless s·y exceeds this share of |s|·|y|, as the quasi-Newton search does.
-const CURVATURE_FLOOR = 1e-10;
 
 export interface ConstraintSet {
   linearInequalities: LinearRows;
@@ -250,12 +248,12 @@ const lagrangianGradient = (at: Iterate, step: Step): number[] =>
 function updatedCurvature(curvature: LdlFactor, s: number[], y: number[]): LdlFactor {
   const bs = factorTimes(curvature, s);
   const sbs = dot(s, bs);
-  if (!(sbs > 0)) return curvature;
   const sy = dot(s, y);
   const mix = sy >= DAMPING_SHARE * sbs ? 1 : (DAMPING_MIX * sbs) / (sbs - sy);
   const damped = y.map((entry, k) => mix * entry + (1 - mix) * (bs[k] ?? 0));
   const sDamped = dot(s, damped);
-  if (!(sDamped > CURVATURE_FLOOR * norm(s) * norm(damped))) return curvature;
+  // As slsqp.c: no floor on the curvature, however small beside |s|·|y|; only an exact 0 resets B.
+  if (sDamped === 0 || sbs === 0) return identityFactor(s.length);
   return rankOneUpdated(rankOneUpdated(curvature, damped, 1 / sDamped), bs, -1 / sbs);
 }
 
