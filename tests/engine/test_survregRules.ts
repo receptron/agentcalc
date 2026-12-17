@@ -423,8 +423,8 @@ const weibullTable = (rows: StoredCellValue[][]): CellValue[][] =>
 describe("the known limit: a stall short of the maximum on a very flat slope", () => {
   it("answers where Newton stalls on a 172-row cohort (the maximum's slope error is about 1.77e9)", () => {
     const table = weibullTable(creepingCohort(0.999999, [0.99999905, 0.99999905, 0.9999981, 0.9999988125]));
-    nearRelative(table[1]?.[1], -2.126702823535719e-7, 1e-9, "slope where Newton stalls (the maximum is near 1.27e-17)");
-    near(numberAt(table, 1, 2), 330411.63763205236, 1e-9, "its error");
+    nearRelative(table[1]?.[1], -2.2457505021106082e-7, 1e-9, "slope where Newton stalls (the maximum is near 1.27e-17)");
+    near(numberAt(table, 1, 2), 200404.78854970174, 1e-9, "its error");
   });
 
   it("answers where Newton stalls on that cohort with its log-time differences shrunk 1e4-fold", () => {
@@ -494,5 +494,20 @@ describe("the range limit: a variance past the largest double", () => {
   it("answers #NUM! for censored subjects far down the normal's lower tail, a slope error near 7.6e155", () => {
     const table = spilledBeside(`=SURVREG({0.5;2;3.637978807091713E-12;3.637978807091713E-12}, {1;1;0;0}, {0;0;-1;1}, "lognormal")`, ALONE);
     assert.deepEqual(table, [["#NUM!"]]);
+  });
+});
+
+describe("covariates centred on their exact mean", () => {
+  it("fits covariates balanced about 2 as the same covariates balanced about 0", () => {
+    const cohort = (offset: number): StoredCellValue[][] => [
+      [0.5, 1, offset - 1],
+      [0.5, 1, offset + 1],
+      ...Array.from({ length: 78 }, (): StoredCellValue[] => [1, 1, offset]),
+    ];
+    const [shifted, centred] = [weibullTable(cohort(2)), weibullTable(cohort(0))];
+    assert.equal(numberAt(shifted, 1, 1), 0, "slope, by symmetry");
+    near(numberAt(shifted, 1, 2), 5870058.343558328, 1e-9, "slope error");
+    near(numberAt(shifted, 1, 2), numberAt(centred, 1, 2), 1e-12, "slope error, as centred");
+    near(numberAt(shifted, 2, 1), numberAt(centred, 2, 1) - 2 * numberAt(centred, 1, 1), 1e-9, "intercept, as centred");
   });
 });

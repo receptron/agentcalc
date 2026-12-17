@@ -45,6 +45,11 @@ export const UNSCALED: Standard = { centre: 0, spread: 1 };
 
 const meanOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 const largestOf = (values: readonly number[]): number => values.reduce((top, value) => Math.max(top, Math.abs(value)), 0);
+/** The mean with the sum taken exactly and rounded once, so values balanced about a representable centre find it. */
+function exactMeanOf(values: readonly number[]): number {
+  const sum = scaledSum(values.map((value): Piece => [value, 0]));
+  return timesPowerOfTwo(sum.mantissa / values.length, sum.exponent);
+}
 
 /** √(mean of squares), the values divided by the largest first so that the squares neither overflow nor underflow. */
 function rootMeanSquare(values: readonly number[]): number {
@@ -65,7 +70,7 @@ function normalSpreadOf(offsets: readonly number[]): number {
  *  are formed in units of the largest value (an exact difference keeps more where it is finite). */
 function momentsOf(values: readonly number[]): Standard {
   const largest = largestOf(values);
-  const centre = largest === 0 ? 0 : largest * meanOf(values.map((value) => value / largest));
+  const centre = largest === 0 ? 0 : exactMeanOf(values);
   const offsets = values.map((value) => value - centre);
   if (offsets.every(Number.isFinite)) return { centre, spread: normalSpreadOf(offsets) };
   return { centre, spread: largest * rootMeanSquare(values.map((value) => value / largest - centre / largest)) };
