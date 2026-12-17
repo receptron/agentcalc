@@ -2,12 +2,14 @@
  * ∫ f_A(x)·g(x) dx over a beta density A, for the A/B comparisons. A shape below SMOOTH_SHAPE is
  * integrated over t = logit(x): there the density, x^α (1 − x)^β / B(α, β), has neither the singularity
  * of a shape below 1 nor the cusp of one just above it, and decays exponentially. Larger shapes are
- * integrated over x, where the density is smooth and computed without the cancellation its logit form
- * suffers when both shapes are large. g is handed the point with ln x and ln(1 − x) both kept exactly,
+ * integrated over x while the density's spread there spans enough doubles to be resolved, and over t
+ * past that, with the density near the mean taken by Stirling's form so large shapes do not cancel. g is handed the point with ln x and ln(1 − x) both kept exactly,
  * since a shape below 1 piles its mass within far less than a double's spacing of 0 or 1. Pure.
  */
 
-import { betaDensity } from "./distribution-families-math";
+import { betaDensity, largeShapeLogitDensity } from "./distribution-families-math";
+import { exactLambda } from "./exactLambda";
+import { isNearBetaMean } from "./largeShapeBeta";
 import { integrate } from "./quadrature";
 import { logBeta, regularizedBetaFromLogs } from "./special-functions";
 
@@ -26,12 +28,14 @@ export interface UnitPoint {
 // The quadrature's relative tolerance, and the spreads (in standard deviations) where its pieces break.
 const RELATIVE_TOLERANCE = 1e-12;
 const SPREADS = [-40, -12, -6, -3, -1, 0, 1, 3, 6, 12, 40];
-// At or above this, (1 − x)^(β−1) and x^(α−1) are twice differentiable at the ends and the integral is taken over x.
+// At or above this, (1 − x)^(β−1) and x^(α−1) are twice differentiable at the ends, so the integral may be taken over x.
 const SMOOTH_SHAPE = 3;
 // Over t, the density falls as e^(αt) below and e^(−βt) above: this many e-folds of the smaller shape below 1 bound the tails.
 const TAIL_E_FOLDS = 45;
-// Over x a spread narrower than this many doubles' spacing is not resolved, so such a density is integrated over t.
-const RESOLVED_SPACINGS = 2 ** 20;
+// Over x a spread narrower than this many doubles' spacing at the mean is not resolved, so it is integrated over t.
+const RESOLVED_SPACINGS = 2 ** 30;
+// An integer shape up to this takes its tail as a finite sum.
+const SUMMED_SHAPE = 64;
 
 export const meanOf = ({ alpha, beta }: BetaShape): number => alpha / (alpha + beta);
 const spreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt((alpha * beta) / ((alpha + beta) ** 2 * (alpha + beta + 1)));
@@ -40,11 +44,25 @@ const log1pExp = (v: number): number => (v > 0 ? v + Math.log1p(Math.exp(-v)) : 
 const pointAtX = (x: number): UnitPoint => ({ x, logX: Math.log(x), logComplement: Math.log1p(-x) });
 const pointAtLogit = (t: number): UnitPoint => ({ x: 1 / (1 + Math.exp(-t)), logX: -log1pExp(-t), logComplement: -log1pExp(t) });
 
-/** I_x(α, β) from ln x and ln(1 − x); a shape of 1 in closed form, 1 − (1 − x)^β or x^α, which the series loses when
- *  the other shape is huge. */
+const isSummed = (shape: number): boolean => Number.isInteger(shape) && shape > 0 && shape <= SUMMED_SHAPE;
+
+/** I_x(α, n) for a whole n: x^α Σ_{j<n} (α)_j / j! (1 − x)^j, each term from logs, as a huge α needs. */
+function summedTail(logX: number, logComplement: number, alpha: number, n: number): number {
+  const logTerms = Array.from({ length: n }, (_, j) => j).reduce<number[]>((terms, j) => {
+    const previous = terms.at(-1);
+    terms.push(previous === undefined ? alpha * logX : previous + Math.log((alpha + j - 1) / j) + logComplement);
+    return terms;
+  }, []);
+  return logTerms.reduce((sum, logTerm) => sum + Math.exp(logTerm), 0);
+}
+
+/** I_x(α, β) from ln x and ln(1 − x). A shape of 1 in closed form, 1 − (1 − x)^β or x^α, and another small whole shape
+ *  as a finite sum: the series loses them when the other shape is huge. */
 function regularizedAt(logX: number, logComplement: number, alpha: number, beta: number): number {
   if (alpha === 1) return -Math.expm1(beta * logComplement);
   if (beta === 1) return Math.exp(alpha * logX);
+  if (isSummed(beta)) return summedTail(logX, logComplement, alpha, beta);
+  if (isSummed(alpha)) return 1 - summedTail(logComplement, logX, beta, alpha);
   return regularizedBetaFromLogs(logX, logComplement, alpha, beta);
 }
 
@@ -67,6 +85,14 @@ function interiorBreaks(a: BetaShape, b: BetaShape, scale: number): number[] {
 
 const sortedUnique = (values: number[]): number[] => [...new Set(values)].toSorted((x, y) => x - y);
 
+/** The density of t = logit(x), x^α (1 − x)^β / B(α, β): near the mean of two large shapes by Stirling's form, whose
+ *  logarithms do not cancel as the terms here do. */
+function logitDensity(point: UnitPoint, { alpha, beta }: BetaShape, normaliser: number): number {
+  const lambda = exactLambda(alpha, beta, point.x, Math.exp(point.logComplement));
+  if (isNearBetaMean(alpha, beta, lambda)) return largeShapeLogitDensity(alpha, beta, lambda);
+  return Math.exp(alpha * point.logX + beta * point.logComplement - normaliser);
+}
+
 /** Breaks over t: the interior breaks' logits, and doubling steps from A's centre out to each tail's bound; none when a
  *  tail's bound is past the largest double (a shape too small for its tail to be integrated). */
 function logitBreaks(a: BetaShape, interior: readonly number[]): number[] {
@@ -74,23 +100,26 @@ function logitBreaks(a: BetaShape, interior: readonly number[]): number[] {
   const centre = Math.log(a.alpha) - Math.log(a.beta);
   const [low, high] = [centre - TAIL_E_FOLDS / Math.min(a.alpha, 1), centre + TAIL_E_FOLDS / Math.min(a.beta, 1)];
   if (!Number.isFinite(low) || !Number.isFinite(high)) return [];
+  // Over t the density is near normal about the centre with this spread, which the x breaks lose once they round to 1.
+  const logitSpread = Math.sqrt(1 / a.alpha + 1 / a.beta);
+  const around = SPREADS.map((k) => centre + k * logitSpread);
   const steps = (end: number): number[] =>
     Array.from({ length: Math.ceil(Math.log2(Math.abs(end - centre))) + 1 }, (_, k) => centre + Math.sign(end - centre) * 2 ** k);
-  const inside = [...interior.map((x) => Math.log(x / (1 - x))), ...steps(low), ...steps(high)].filter((t) => t > low && t < high);
+  const inside = [...interior.map((x) => Math.log(x / (1 - x))), ...around, ...steps(low), ...steps(high)].filter((t) => t > low && t < high);
   return sortedUnique([low, centre, ...inside, high]);
 }
 
 /** ∫ A's density · g(point) over (0, 1). */
 export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
   const interior = interiorBreaks(a, b, scale);
-  if (Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE && spreadOf(a) >= RESOLVED_SPACINGS * Number.EPSILON) {
+  if (Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE && spreadOf(a) >= RESOLVED_SPACINGS * meanOf(a) * Number.EPSILON) {
     const integrand = (x: number): number => (x <= 0 || x >= 1 ? 0 : betaDensity(x, a.alpha, a.beta) * g(pointAtX(x)));
     return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);
   }
   const normaliser = logBeta(a.alpha, a.beta);
   const integrand = (t: number): number => {
     const point = pointAtLogit(t);
-    const density = Math.exp(a.alpha * point.logX + a.beta * point.logComplement - normaliser);
+    const density = logitDensity(point, a, normaliser);
     return density === 0 ? 0 : density * g(point);
   };
   const breaks = logitBreaks(a, interior);

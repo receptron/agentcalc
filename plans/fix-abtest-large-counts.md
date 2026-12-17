@@ -16,9 +16,13 @@ Two causes, each enough on its own:
   `betaPosterior` and `BAYES.ABTEST`'s arms both read their shapes through it.
 - `logitBreaks` takes the centre as `log α - log β`, the same logit of the mean, without the cancellation.
 - With β kept, a density narrower than a double's spacing near 1 is no longer resolved over x (equal arms with a prior β
-  of 3 answered 0.509 just below 2^53): `overBeta` integrates such a density over the logit, where it is wide.
-- A shape of 1 takes its tail in closed form, `1 − (1 − x)^β` or `x^α`: the series lost it once the other shape was
-  huge, so equal arms near the largest double's square root answered `#NUM!`.
+  of 3 answered 0.509 just below 2^53): `overBeta` integrates a density whose spread spans too few doubles at its mean
+  over the logit, where it is wide. There the density near the mean of two large shapes is Stirling's form without its
+  division by x(1 − x) (`largeShapeLogitDensity`), so large shapes do not cancel, and breaks are placed around the centre
+  at the logit's own spread, which the x breaks lose once they round to 1.
+- A shape of 1 takes its tail in closed form, `1 − (1 − x)^β` or `x^α`, and another whole shape up to `SUMMED_SHAPE` as
+  a finite sum: the series lost them once the other shape was huge, so equal arms near the largest double's square root
+  answered `#NUM!`.
 - A tail bound past the largest double (a prior shape near the smallest double) answers `#NUM!` rather than failing
   to build its breaks.
 
@@ -32,5 +36,7 @@ Two causes, each enough on its own:
 ## Verification
 
 - `tests/engine/test_bayes.ts`: `BAYES.ABTEST` on Beta(1 + s, 1) arms against the closed form α_B / (α_A + α_B), at
-  counts below and past 2^53; `betaShapes` and `BAYES.BINOMIAL` keep the prior of 1. Reverting either cause alone turns
+  counts below and past 2^53; equal arms answer 1/2 and a density integrates to 1 where both shapes are large or one
+  is far beyond the other, to the agreement a double's placement of x allows past 2^53; `betaShapes` and
+  `BAYES.BINOMIAL` keep the prior of 1. Reverting either cause alone turns
   the past-2^53 cases red; reverting the posterior's sum turns the `BAYES.BINOMIAL` case red.

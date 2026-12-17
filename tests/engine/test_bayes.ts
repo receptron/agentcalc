@@ -8,7 +8,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 import { EXACT_TERMS, expectedLossOfB, liftInterval, probabilityBBetter, quadratureBBeatsA } from "../../src/engine/functions/ab-test-math.ts";
-import { meanOf, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
+import { meanOf, overBeta, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
 import { betaPosterior, betaShapes, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
@@ -160,6 +160,8 @@ describe("BAYES.ABTEST with counts on each side of 2^53", () => {
 // Beta(α, 3) arms with α past 2^53: α(1 − X) tends to Gamma(3), so P(B > A) = I_{r/(1+r)}(3, 3) with r = α_B / α_A (mpmath).
 const BETA_THREE_ARMS_REFERENCE = 0.7901234567901234;
 const NEAR_2_53 = 9007199254740990;
+// Past 2^53 a double places x only to a small fraction of the posterior's spread, which bounds the agreement.
+const PAST_2_53_AGREEMENT = 1e-6;
 
 describe("BAYES.ABTEST where a density is narrower than a double's spacing", () => {
   it("answers equal arms 1/2 on either side of 2^53 with a prior β of 3", () => {
@@ -183,7 +185,49 @@ describe("BAYES.ABTEST where a density is narrower than a double's spacing", () 
       assert.ok(close(found, Number(expected), QUADRATURE_AGREEMENT), `${String(arms)}: ${String(found)}`);
     });
   });
+});
 
+describe("BAYES.ABTEST where both shapes are large, or one far beyond the other", () => {
+  it("answers equal arms 1/2 where both shapes are large", () => {
+    ["1E12,8.001E15,1E12,8.001E15", "1E19,2E19,1E19,2E19", "1E30,1E30,1E30,1E30,1,1E6", "1E30,1E30,1E30,1E30,1,1E8"].forEach((arms) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, 0.5, PAST_2_53_AGREEMENT), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("answers Beta(α, 3) arms near the largest double's square root, either way round", () => {
+    [
+      ["1E155,1E155,1E155,1E155,1,3", 0.5],
+      ["1E155,1E155,2E155,2E155,1,3", BETA_THREE_ARMS_REFERENCE],
+      ["0,1E155,0,2E155,3,1", 1 - BETA_THREE_ARMS_REFERENCE],
+    ].forEach(([arms, expected]) => {
+      const [found] = answers(`=BAYES.ABTEST(${String(arms)})`);
+      assert.ok(close(found, Number(expected), QUADRATURE_AGREEMENT), `${String(arms)}: ${String(found)}`);
+    });
+  });
+
+  it("integrates a density narrower than a double's spacing to 1", () => {
+    [
+      [1e12 + 1, 8.001e15 - 1e12 + 1],
+      [1e19 + 1, 1e19 + 1],
+      [1e30 + 1, 1e6],
+      [1e30 + 1, 1e8],
+      [1e155 + 1, 3],
+    ].forEach(([alpha, beta]) => {
+      const shape = { alpha, beta };
+      assert.ok(
+        close(
+          overBeta(shape, shape, () => 1),
+          1,
+          PAST_2_53_AGREEMENT,
+        ),
+        `${alpha}, ${beta}`,
+      );
+    });
+  });
+});
+
+describe("BAYES.ABTEST where a prior shape is near the smallest double", () => {
   it("answers #NUM! rather than failing where a prior shape is too small for its tail to be integrated", () => {
     assert.deepEqual(answers("=BAYES.ABTEST(1,1,1,1,0.5,1E-310)")[0], "#NUM!");
     const [found] = answers("=BAYES.ABTEST(1,1,1,1,1E-310,0.5)");
