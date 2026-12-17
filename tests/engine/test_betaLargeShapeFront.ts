@@ -99,6 +99,18 @@ describe("stirlingLogFront (fixtures/beta-front-log-reference.json)", () => {
   it("is NaN for a NaN distance from the mean", () => {
     assert.ok(Number.isNaN(stirlingLogFront({ logX: Math.log(HALF), logComplement: Math.log(HALF), a: 20, b: 20, lambda: Number.NaN, remainders: 0 }).log));
   });
+
+  it("is NaN for a NaN logarithm at the mean, where λ reads neither", () => {
+    assert.ok(Number.isNaN(stirlingLogFront({ logX: Number.NaN, logComplement: Math.log(HALF), a: 20, b: 20, lambda: 0, remainders: 0 }).log));
+    assert.ok(Number.isNaN(stirlingLogFront({ logX: Math.log(HALF), logComplement: Number.NaN, a: 20, b: 20, lambda: 0, remainders: 0 }).log));
+  });
+
+  it("leaves the answer NaN for a NaN logarithm on either side, past and before the turning point", () => {
+    assert.ok(Number.isNaN(regularizedBetaFromLogs(Number.NaN, Math.log(0.0001), 10000, 100)));
+    assert.ok(Number.isNaN(regularizedBetaFromLogs(Math.log1p(-0.0001), Number.NaN, 10000, 100)));
+    assert.ok(Number.isNaN(regularizedBetaFromLogs(Number.NaN, Math.log(0.3), 50, 80)));
+    assert.ok(Number.isNaN(regularizedBetaFromLogs(Math.log(0.3), Number.NaN, 50, 80)));
+  });
 });
 
 describe("the incomplete beta with two large shapes (fixtures/beta-large-shape-front-reference.json)", () => {

@@ -37,7 +37,8 @@ export const takesStirlingFront = (a: number, b: number): boolean => Math.min(a,
 
 /** t − ln(1 + t), given ln(1 + t) formed from the logarithm the caller holds. */
 function deviance(t: number, logOnePlus: number): number {
-  return Math.abs(t) > DIRECT_LOG_FROM ? t - logOnePlus : -log1pmx(t);
+  // λ reads only one of x and 1 − x, so a NaN in the other logarithm is carried through it.
+  return Math.abs(t) > DIRECT_LOG_FROM || Number.isNaN(logOnePlus) ? t - logOnePlus : -log1pmx(t);
 }
 
 /** ln(x^a (1 − x)^b / B(a, b)) by the deviance form; 1 + t = (a + b) x / a and 1 + s = (a + b)(1 − x) / b. */
