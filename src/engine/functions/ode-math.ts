@@ -6,6 +6,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { unmetered, type WorkMeter } from "../workMeter";
+import { nextAfter } from "./double-double-math";
 import { DOP853, RK45, rungeKuttaStep, type AcceptedStep, type Call, type Scheme } from "./runge-kutta-math";
 import type { Read } from "./table-args";
 
@@ -47,16 +48,6 @@ const FLAT_SHRINK = 1e-3;
 const MIN_RTOL = 100 * Number.EPSILON;
 
 const SCHEMES: Readonly<Record<OdeMethod, Scheme>> = { rk45: RK45, dop853: DOP853 };
-
-/** The double next to x in the direction's sign. */
-function nextAfter(x: number, direction: number): number {
-  if (x === 0) return direction > 0 ? Number.MIN_VALUE : -Number.MIN_VALUE;
-  const view = new DataView(new ArrayBuffer(Float64Array.BYTES_PER_ELEMENT));
-  view.setFloat64(0, x);
-  const bits = view.getBigUint64(0);
-  view.setBigUint64(0, x > 0 === direction > 0 ? bits + 1n : bits - 1n);
-  return view.getFloat64(0);
-}
 
 const rms = (values: readonly number[]): number => Math.sqrt(values.reduce((sum, value) => sum + value * value, 0)) / Math.sqrt(values.length);
 
