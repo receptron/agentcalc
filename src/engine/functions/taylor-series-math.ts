@@ -89,9 +89,8 @@ interface Weight {
  *  plain recurrence's answer stands where it cannot. A lost weight changes only the orders that depend on it (its own
  *  step's, and those that read that one through a term a_j ≠ 0): those take a scaled route that forms every step with
  *  each weight rounded once, so no coefficient carries the plain weights' error into it; every other order keeps the
- *  answer it has without the weight check, which is main's. Where main has no series (a coefficient that is not a
- *  number), an order past the first step that loses precision another way is not judged, so it may take the scaled
- *  answer too. */
+ *  answer it has without the weight check, which is main's. A step past the first that loses precision another way is
+ *  judged on the scaled answers, as the plain ones may not be numbers there. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
@@ -101,7 +100,7 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   const mainAnswer = plain.reachesLoss ? (scaledPower(a, r, p0, true) ?? plain.series) : plain.series;
   const corrected = weightsHeld ? null : vouchedTerms(a, r, p0, false);
   if (corrected === null) return mainAnswer;
-  const eligible = mainAnswer.every(Number.isFinite) ? plain.lost : plain.lostOrUnjudged;
+  const eligible = eligibleOrders(a, r, plain, corrected.answers);
   return mainAnswer.map((value, k) => {
     const term = corrected.terms[k];
     const moved = eligible[k] === true && term !== undefined && !withinBound(value, term);
@@ -118,14 +117,10 @@ function withinBound(value: number, term: PowerTerm): boolean {
 }
 
 /** The plain recurrence; whether a step of it left the range or lost bits to a product below the normal numbers; and,
- *  for each order, whether it depends on a lost weight, judged on the steps before that loss. A quotient by k·a_0 that
+ *  which of the steps before that loss lost a weight. A quotient by k·a_0 that
  *  loses bits does not by itself send the series to the scaled route; once a product does, the scaled route checks
  *  every quotient too. */
-function plainPower(
-  a: Series,
-  r: number,
-  p0: number,
-): { series: Series; reachesLoss: boolean; lost: boolean[]; lostOrUnjudged: boolean[]; weightLost: boolean } {
+function plainPower(a: Series, r: number, p0: number): PlainPower {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const keeps = (k: number): boolean => {
@@ -136,10 +131,24 @@ function plainPower(
   // Steps from the first that loses precision another way are not judged: their sums may not be numbers.
   const judged = firstLoss === -1 ? orders : orders.slice(0, firstLoss);
   const ownLoss = judged.map((k) => !weightsKeepPrecision(a, steps, k, r));
-  const lost = lostWeights(a, orders, (k) => ownLoss[k - 1] === true);
-  // Where main has no series, an order past the judged steps is not known to be kept: main's answer there may be none.
-  const lostOrUnjudged = lostWeights(a, orders, (k) => k > judged.length || ownLoss[k - 1] === true);
-  return { series: steps, reachesLoss: firstLoss !== -1, lost, lostOrUnjudged, weightLost: ownLoss.some(Boolean) };
+  return { series: steps, reachesLoss: firstLoss !== -1, ownLoss, weightLost: ownLoss.some(Boolean) };
+}
+
+/** The plain recurrence, whether it reached another loss, and which of the steps before that lost a weight. */
+interface PlainPower {
+  readonly series: Series;
+  readonly reachesLoss: boolean;
+  readonly ownLoss: readonly boolean[];
+  readonly weightLost: boolean;
+}
+
+/** The orders that may take the scaled answer: those that depend on a lost weight. A step past the judged ones is judged
+ *  on the scaled answers, which are numbers where the plain steps may not be (the comparison works in scaled arithmetic
+ *  where a term leaves the doubles). */
+function eligibleOrders(a: Series, r: number, plain: PlainPower, vouched: Series): boolean[] {
+  const judged = plain.ownLoss.length;
+  const orders = indices(a.length - 1).map((i) => i + 1);
+  return lostWeights(a, orders, (k) => (k > judged ? !weightsKeepPrecision(a, vouched, k, r) : plain.ownLoss[k - 1] === true));
 }
 
 /** For each order from 0, whether its plain answer depends on a lost weight: its own step's (`lostAt`), or, through a

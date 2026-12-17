@@ -44,36 +44,13 @@ How the gate measures:
   an overestimate of a move far too small to decide the comparison, rather than sending the step to scaled arithmetic. Either is a comparison to within a few
   roundings, which the limit's size makes immaterial.
 - A term with a 0 factor takes no part.
-- Only steps before the first that loses precision another way (overflow, bits below the normal numbers) are judged:
-  their sums need not be numbers. Where main answers a series, an order from that step on changes only if it depends on
-  a lost weight, as before it (round 10: `(1E-200 + 1E-100·x³ + 1E-124·x⁷ + 1E-124·x⁸)^(1+2^-52)` keeps main's orders 7
-  and 8). Where main has no series (a coefficient that is not a number), such an order is not known to be kept, so where
-  a weight was lost it may take the scaled answer too, by the same bound rule: main's answer there can be no answer at all (round 9:
-  `(6E307 + 1E308·x² + 6E307·x³)^1E-17`, where main's series ended in NaN and a partial repair would have spilled 0 for
-  x³).
-
-Codex rounds 1 to 5 showed why the plain recurrence is not given another way to form its weight, nor judged weight by
-weight. The plain route answers bit for bit without vouching for cancellation, so a different rounding of one weight
-moves a cancelling answer by the rounding of its terms (`(1 + 2^50·x³ + 0.63·2^100·x⁶)^-0.26`). Choosing the form per
-weight mixed roundings across diagonals (`(1 + x + x³ + x⁵ − 0.5·x⁶ − 3.45·x⁷)^0.000100001`). `r·j + (j − k)` itself rounds
-twice (`r = 1 + 2^-52`, `j = 3`, `k = 6` gives `4·2^-52` for `3·2^-52`). A weight judged by its own relative error sent
-ordinary exponents such as 1/3 to the scaled route for weights that moved nothing. A scaled step after plain ones
-carried their error (`(1 + x + 0.054·x³)^0.0000300058`). The gate, worked in doubles, underflowed to accept a lost slope,
-and judged a step after an overflow against a sum that was not a number. And measured against the step's sum, it sent
-ordinary exponents to the scaled route wherever a sum cancelled, for answers no better and many times slower.
-
-## Scope
-
-Only the weight. Where the scaled route cannot vouch for every coefficient, the whole series falls back to the plain
-route and its lost weight, as on main: a later coefficient below the normal numbers, and a bound the scaled route does not
-meet (`(1 + x + 0.501·x²)^1E-17`, eleven 1s to the power 1E-17). That all-or-nothing fallback is #240.
-
-A marked order whose main answer lies within the scaled bound keeps it, though the scaled answer may be closer: the
-bound vouches for both, and neither is closer in every case. Choosing between them needs more precision than either
-has; that is #253.
-
-## Tests
-
+- The plain steps are judged before the first that loses precision another way (overflow, bits below the normal
+  numbers): past it their sums need not be numbers. Where a weight was lost and the scaled route answers, each later
+  step is judged on the scaled answers instead, which are numbers, and an order changes only if it depends on a lost
+  weight. Round 9 (`(6E307 + 1E308·x² + 6E307·x³)^1E-17`, main's series ending in NaN) and round 11
+  (`(6E307 + 6E307·x² + 6E307·x³)^1E-17`, main's series finite, x² and x³ both r·a0^r) found an unjudged order whose
+  weight was lost; round 10 (`(1E-200 + 1E-100·x³ + 1E-124·x⁷ + 1E-124·x⁸)^(1+2^-52)`) one that was not, and keeps
+  main's answer. The dependencies are worked out only when the scaled route answers.
 - `tests/engine/test_taylorTinyExponent.ts`: the issue's two series, `TAYLOR` of `(1+x)^1.2E-16`, two cases against
   mpmath (below), and a generated property against the closed form of `(A + B·x)^r` for tiny exponents of both signs,
   over inputs whose coefficients are all normal numbers (#240 excluded). Rerun with `TAYLOR_TINY_SEED=<seed>`. On main
@@ -95,8 +72,10 @@ has; that is #253.
   doubles first and skipping exact weights are speed only: without either the suite stays green.
 - Time: a step whose every weight is within the limit of its own size passes at once; the rest cost a few doubles per
   term, the largest term normalized and every term shifted by the same power of two, so that small coefficients settle
-  there too. Counted rather than timed (the machine's load makes timings meaningless): the ordinary-exponent cases of
-  Codex's rounds take no scaled comparison and no scaled pass; only genuine losses take one of each. A tiny exponent takes the scaled
+  there too. Counted rather than timed (the machine's load makes timings meaningless) on the ordinary-exponent cases of
+  Codex's rounds: they take no scaled comparison and no scaled pass. Elsewhere the two costs are separate: a weight
+  that is 0 in doubles but not exactly (a tiny r) can need a scaled comparison, and a weight that fails in doubles takes
+  the scaled pass directly. A tiny exponent takes the scaled
   route, which costs what it costs on main wherever main takes it, and answers where main answered 0. Where an ordinary
   exponent's weight is lost (a sparse series whose weight r·j + (j − k) is near 0, such as `(1 + x^12)^3` to the 1/3) the
   scaled route is tried, and where it cannot vouch main's answer stands, at the cost of the attempt.

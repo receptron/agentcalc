@@ -61,13 +61,18 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
   });
 });
 
-describe("past the first other loss, an order is not taken as kept only where main has no series", () => {
+describe("past the first other loss, a step is judged on the scaled answers", () => {
   // 3·a0 overflows at order 3, so its step is not judged; main's answer there was 0 and its series ended in NaN.
   it("answers mpmath's x³ of (6E307 + 1E308·x² + 6E307·x³)^1E-17, where main had no series", () => {
     assert.deepEqual(
       powerSeries([6e307, 0, 1e308, 6e307, 0], 1e-17),
       [1.000000000000007, 0, 1.6666666666666788e-17, 1.0000000000000072e-17, -1.388888888888899e-17],
     );
+  });
+  // 3·a0 overflows at order 3; main's series is finite, but order 3's weight is lost as order 2's is. Judged on the
+  // scaled answers, both take r·a0^r, so (1 − x)·a^r cancels at x³ as it should.
+  it("answers r·a0^r at both x² and x³ of (6E307 + 6E307·x² + 6E307·x³)^1E-17", () => {
+    assert.deepEqual(powerSeries([6e307, 0, 6e307, 6e307], 1e-17), [1.000000000000007, 0, 1.0000000000000072e-17, 1.0000000000000072e-17]);
   });
   // Order 6 loses its weight and order 7 a product below the normal numbers; main's series is finite, and 7 and 8 do
   // not read order 6, so they keep main's answers.
