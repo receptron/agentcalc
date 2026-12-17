@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: `TREND`, `GROWTH`, `OLS`, `OLS.PREDICT`, `LOGIT.PREDICT`, `QUANTREG.PREDICT`, `WLS` and `GLM` read known_y, known_x, new_x, has_header, the weights and the trials once per call, where they read them for the fit and again to lay out the new x, shape the weights or choose the covariance; a volatile argument such as `RANDARRAY` now answers from one draw ([#226](https://github.com/receptron/agentcalc/issues/226)).
 - Fix: `INTEG.TEXT` reads a unary minus on a factor of a product, such as `-SIN(x)*COS(x)`, and a constant factor written after the ones with x, such as `x*EXP(100000000*x)*100000000`, which were `#N/A` ([#221](https://github.com/receptron/agentcalc/issues/221), [#222](https://github.com/receptron/agentcalc/issues/222)).
 - Fix: `AGGREGATE`'s array form (functions 14 to 19) no longer calculates k again to decide whether it lifts the call and to read it, when telling k's kind already calculated its value; telling the kind may still calculate parts of k, and an error reading is read again as before ([#233](https://github.com/receptron/agentcalc/issues/233)) ([#196](https://github.com/receptron/agentcalc/issues/196)).
 - Fix: `ANOVA.RM` and `MANOVA` read each data argument once per call, where they read it to check for an error cell and again to read its lines; a volatile argument such as `RANDARRAY` now answers from the draw that was checked ([#196](https://github.com/receptron/agentcalc/issues/196)).
