@@ -16,9 +16,11 @@ its sheet, and the evaluator read the bracketed chain wrongly.
   `=ROWS(Sheet2!A1:LET(x,Sheet2!A11,x))` change too).
 - Brackets just after a closing bracket are a call's arguments (`LAMBDA(x,1/0)(A1)`) and are never dropped, in any chain.
 - A sheet named among a call's arguments is ignored only in a chain whose every operand is plain (cells, in brackets
-  or not, or one call of a built-in function whose argument list ends it, neither just after a closing bracket), in a
-  formula that calls no LET or LAMBDA; a whole row or column, a row number, a name, an invocation or a call of a name
-  a LET, LAMBDA or the workbook binds is read only after brackets are. For a name: a LET or defined name is
+  or not, or one call of CHOOSE, IF, IFS, SWITCH, INDEX, OFFSET or INDIRECT holding no other call, whose argument list
+  ends it, neither just after a closing bracket), in a formula that calls no LET or LAMBDA; a whole row or column, a
+  row number, a name, an invocation, any other call, or a call holding one is read only after brackets are. Beside `:`,
+  a blank cell IFERROR, IFNA or a nested OFFSET or INDIRECT reaches is read as a value, bracketed or not, so those keep
+  main's reading here. For a name: a LET or defined name is
   bound after brackets are read, so its sheet is unknown then (`=LET(x,Sheet2!A1,SUM(x:(B2):IF(TRUE,Sheet2!C3)))`
   stays #VALUE!).
 - Not here: a name bound to a reference on another sheet in a two-operand chain (`=LET(x,Sheet2!A1,SUM(x:(B2)))`
@@ -28,7 +30,7 @@ its sheet, and the evaluator read the bracketed chain wrongly.
 
 ## Fix
 
-A call operand does not count as naming a sheet for the bracket rule (`carriesSheet`) in a chain whose every operand is plain (`isPlainOperand`: cells, or one built-in call whose argument list ends it, neither just after a closing bracket) of a formula calling no LET or LAMBDA (`bindsNames`); in any other chain it counts, as on main. The reference a call answers is
+A call operand does not count as naming a sheet for the bracket rule (`carriesSheet`) in a chain whose every operand is plain (`isPlainOperand`: cells, or one call `isPlainCall` permits, neither just after a closing bracket) of a formula calling no LET or LAMBDA (`bindsNames`); in any other chain it counts, as on main. The reference a call answers is
 written in on its own sheet when the call is replaced (`joinedOnSheets`), with or without the brackets beside it.
 
 That held for a call answering a cell with a value, but not for one answering a blank cell: the evaluator wrote that

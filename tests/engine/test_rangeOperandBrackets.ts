@@ -6,14 +6,10 @@ import assert from "node:assert/strict";
 import { errorCodeOf } from "../../src/engine/index.ts";
 import "../../src/engine/functions/index.ts";
 import { withRangeOperandBracketsDropped } from "../../src/engine/rangeOperandBrackets.ts";
-import { functionRegistry } from "../../src/engine/registry.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { generatedBracketedRange } from "./rangeOperandBracketsGenerator.ts";
 import { forTrials, pick, seededRandom, type Random } from "./seededRandom.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-
-/** The rewrite as the calculator calls it, with the workbook's built-in functions. */
-const rewritten = (body: string): string => withRangeOperandBracketsDropped(body, undefined, (name) => functionRegistry.isBuiltIn(name));
 
 const SEED = Number(process.env["RANGE_BRACKETS_SEED"] ?? Date.now() % 100000);
 const FORMULA_COUNT = 200;
@@ -54,7 +50,7 @@ describe("withRangeOperandBracketsDropped: brackets dropped", () => {
     ["(IF(TRUE,A1)):Sheet2!B2", "IF(TRUE,A1):Sheet2!B2"],
   ];
   dropped.forEach(([body, expected]) => {
-    it(`${body} reads ${expected}`, () => assert.equal(rewritten(body), expected));
+    it(`${body} reads ${expected}`, () => assert.equal(withRangeOperandBracketsDropped(body), expected));
   });
 });
 
@@ -89,6 +85,10 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     "LET(f,LAMBDA(z,A1),SUM(f(Sheet2!A1):(B2):C3))",
     "LET(CHOOSE,LAMBDA(z,A1),SUM(CHOOSE(Sheet2!A1):(B2):C3))",
     "f(Sheet2!A1):(B2):C3",
+    "SUM((B2):CHOOSE(1,OFFSET(A11,0,0),Sheet2!B1))",
+    '(B2):IF(TRUE,INDIRECT("A11"),Sheet2!B1)',
+    "SUM((B2):IFNA(A11,Sheet2!A1))",
+    "SUM((B2):IFERROR(A11,Sheet2!A1))",
     "('My Sheet'!A1):B2",
     '"(A1):B2"',
     "(A1:B2",
@@ -99,7 +99,7 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     "(IF(TRUE,A1)+1):B2",
   ];
   kept.forEach((body) => {
-    it(`${JSON.stringify(body)} is left as written`, () => assert.equal(rewritten(body), body));
+    it(`${JSON.stringify(body)} is left as written`, () => assert.equal(withRangeOperandBracketsDropped(body), body));
   });
 });
 
@@ -143,8 +143,8 @@ describe(`rangeOperandBrackets: generated ranges (RANGE_BRACKETS_SEED=${SEED})`,
   it("the reading leaves no bracket it would drop", () => {
     const random = seededRandom(SEED);
     Array.from({ length: FORMULA_COUNT }, () => generatedBracketedRange(random).formula).forEach((formula) => {
-      const once = rewritten(formula);
-      assert.equal(rewritten(once), once, `${formula} (RANGE_BRACKETS_SEED=${SEED})`);
+      const once = withRangeOperandBracketsDropped(formula);
+      assert.equal(withRangeOperandBracketsDropped(once), once, `${formula} (RANGE_BRACKETS_SEED=${SEED})`);
     });
   });
 });
@@ -239,14 +239,16 @@ describe("a chain the relaxation does not reach", () => {
     assert.equal(twoSheetAnswer("=SUM(2:(3:4):5:IF(TRUE,#N/A,Sheet2!C1))"), "#VALUE!");
   });
 
-  it("keeps a chain in a formula that binds names, or with an invocation before a cell, as on main", () => {
+  it("keeps a chain in a formula that binds names, with an invocation before a cell, or with a call inside a call, as on main", () => {
     assert.equal(twoSheetAnswer("=LET(f,LAMBDA(z,A1),SUM(f(Sheet2!A1):(B2):C3))"), "#VALUE!");
     assert.equal(twoSheetAnswer("=LET(CHOOSE,LAMBDA(z,A1),SUM(CHOOSE(Sheet2!A1):(B2):C3))"), "#VALUE!");
     assert.equal(twoSheetAnswer("=SUM(LAMBDA(y,y)(C3):(A1):CHOOSE(1,B2,Sheet2!C3))"), "#VALUE!");
+    assert.equal(twoSheetAnswer("=SUM((B2):CHOOSE(1,OFFSET(A11,0,0),Sheet2!B1))"), "#VALUE!");
+    assert.equal(twoSheetAnswer("=SUM((B2):IFNA(A11,Sheet2!A1))"), "#VALUE!");
   });
 
   it("reads a bracket after a long run of spaces", () => {
-    assert.equal(rewritten(`ROWS(${" ".repeat(LONG_SPACES)}(A1):B2)`), `ROWS(${" ".repeat(LONG_SPACES)}A1:B2)`);
+    assert.equal(withRangeOperandBracketsDropped(`ROWS(${" ".repeat(LONG_SPACES)}(A1):B2)`), `ROWS(${" ".repeat(LONG_SPACES)}A1:B2)`);
   });
 
   it("keeps whole rows and columns, and a chain ending in an invocation, as on main", () => {
