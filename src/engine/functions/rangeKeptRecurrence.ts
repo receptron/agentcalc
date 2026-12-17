@@ -29,6 +29,9 @@ const SCALED_ERROR_LIMIT = 2 ** -40;
 // A step adds a few exponents and aligns its pieces as BigInts of about as many bits as they span, so the exponents it
 // takes in are kept where that stays small; the doubles TAYLOR works with are far inside it.
 const SUPPORTED_EXPONENT = 2 ** 20;
+// The most factors a product of a step may have: enough for TAYLOR's weighted terms, and few enough that the products of
+// normalised mantissas and their exponent sums stay far inside the doubles and the supported range.
+const MOST_FACTORS = 3;
 const ROUNDING = Number.EPSILON;
 // The bound is itself worked in rounded arithmetic, a few roundings a step; this margin keeps it above what it bounds.
 const BOUND_MARGIN = 1 + 2 ** -30;
@@ -96,7 +99,7 @@ const normalisedFactor = ({ value, uncertainty }: Bounded): Bounded => ({ value:
 /** The step's sum, every product exact and the sum rounded once, then divided by each divisor in turn. Every factor is
  *  normalised first: a mantissa below the normal numbers would lose digits in the spread's products. */
 export function boundedStep(step: ScaledStep): Bounded {
-  if (!step.products.every((factors) => factors.every(isSupportedFactor))) return UNBOUNDED;
+  if (!step.products.every((factors) => factors.length <= MOST_FACTORS && factors.every(isSupportedFactor))) return UNBOUNDED;
   const products = step.products.map((factors) => factors.map(normalisedFactor));
   const sum = scaledSum(products.flatMap((factors) => productOf(factors.map((factor) => factor.value))));
   const spread = scaledSum(products.flatMap(productSpread).map(([value, power]): Piece => [BOUND_MARGIN * value, power]));
@@ -123,7 +126,7 @@ function boundedRecurrence(length: number, terms: ScaledTerms): Bounded[] {
 }
 
 /** A step's answer, when the limit holds for it as a double too: an exact 0 or a normal number. Below the normal
- *  numbers a double keeps too few digits, and a later division would carry that loss up into normal answers. */
+ *  numbers a double can keep too few digits, and a later division would carry that loss up into normal answers. */
 function vouchedAnswer(step: Bounded | undefined): number | null {
   if (step === undefined || !withinLimit(step)) return null;
   const answer = plainValue(step.value);
@@ -131,9 +134,10 @@ function vouchedAnswer(step: Bounded | undefined): number | null {
 }
 
 /** Whether a coefficient the plain recurrence kept is the one the scaled route vouches for, to the limit of itself; a
- *  kept coefficient below the normal numbers holds too few digits to, whatever it is beside. */
+ *  kept coefficient below the normal numbers can hold too few digits to, whatever it is beside. The difference is divided
+ *  by the limit, which is exact, where the limit times a small answer would round onto the subnormal grid. */
 const agrees = (kept: number, vouched: number | null): boolean =>
-  vouched !== null && (kept === 0 || Math.abs(kept) >= SMALLEST_NORMAL) && Math.abs(kept - vouched) <= SCALED_ERROR_LIMIT * Math.abs(vouched);
+  vouched !== null && (kept === 0 || Math.abs(kept) >= SMALLEST_NORMAL) && Math.abs(kept - vouched) / SCALED_ERROR_LIMIT <= Math.abs(vouched);
 
 /** The plain coefficients, with those that are not finite taken from the scaled route — only when that route vouches for
  *  each of them and agrees with every one the plain recurrence kept. A series with any coefficient not finite is #NUM!

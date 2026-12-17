@@ -230,6 +230,16 @@ describe("a coefficient the plain recurrence kept that the scaled route cannot v
     assert.deepEqual(multiplySeries(series, other), plain.multiply(series, other));
   });
 
+  // The kept x¹ is normal but off by 4097 units of the smallest subnormal, one more than the limit allows; the limit times
+  // so small an answer would round up onto that grid. x² overflows in the plain sum.
+  it("leaves the series as the plain recurrence left it beside a kept coefficient one unit past the limit", () => {
+    const [series, other] = [
+      [1.25006103515625, -4.55695122148043e-304, -1e308],
+      [1, 3.6455610097781996e-304, 1.5e308],
+    ];
+    assert.deepEqual(multiplySeries(series, other), plain.multiply(series, other));
+  });
+
   // e^{-746} is below the doubles, so the kept x¹ is 0 where the exact one is 10000·e^{-746}; dividing by 1E-320 would
   // show 0 for a linear coefficient near 1.04.
   it("leaves the whole series as #NUM! where a later division would carry up a kept 0", () => {
@@ -309,6 +319,17 @@ describe("the form the bound helpers take their input in", () => {
     assert.ok(!withinLimit(negative));
   });
 
+  it("vouches for nothing given a product of more factors than a step has", () => {
+    const none = { mantissa: 0, exponent: 0 };
+    const factor = (exponent: number): Bounded => ({ value: { mantissa: 1, exponent }, uncertainty: none });
+    const uncertainZero = { value: none, uncertainty: { mantissa: 1, exponent: 0 } };
+    const long = [uncertainZero, ...Array.from({ length: 1100 }, () => exact(2 - Number.EPSILON))];
+    assert.ok(!withinLimit(boundedStep({ products: [long, [factor(1100)]], divisors: [] })));
+    const wide = Array.from({ length: 1025 }, () => factor(SUPPORTED_EXPONENT));
+    assert.ok(!withinLimit(boundedStep({ products: [wide, [exact(1)]], divisors: [] })));
+    assert.ok(withinLimit(boundedStep({ products: [[exact(2), exact(3), exact(5)]], divisors: [] })));
+  });
+
   it("vouches for nothing given exponents outside the supported range", () => {
     const far = Number.MAX_SAFE_INTEGER;
     const [big, small] = [
@@ -331,7 +352,9 @@ describe("the form the bound helpers take their input in", () => {
     );
     assert.ok(!withinLimit({ value: big, uncertainty: none }));
   });
+});
 
+describe("the bound of uncertain or small factors", () => {
   it("bounds two uncertain zeros multiplied together", () => {
     const zero = { value: { mantissa: 0, exponent: 0 }, uncertainty: { mantissa: 1, exponent: 0 } };
     const step = boundedStep({ products: [[zero, zero]], divisors: [] });
