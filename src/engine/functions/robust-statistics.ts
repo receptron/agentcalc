@@ -4,11 +4,11 @@
  * and text in a range skipped; the rules live in robust-statistics-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, numberFromCalculated, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import { collectNumbersOrError, overNumbers } from "./statistical";
 import { pairsFrom } from "./statistical-analysis";
-import { isLeftOut, numberArg, optionalNumberArg, type Read } from "./table-args";
+import { isLeftOut, optionalNumberArg, type Read } from "./table-args";
 import { coefficientOfVariation, entropy, interquartileRange, medianAbsoluteDeviation, NORMAL_MAD_SCALE, standardError } from "./robust-statistics-math";
 
 const MAX_AGGREGATE_ARGS = 255;
@@ -17,9 +17,10 @@ const NORMAL_SCALE_WORD = "normal";
 /** MAD's scale: 1 when left out, a number, or "normal" in any case; another word is #VALUE!. */
 function scaleArg(args: string[], context: FunctionContext): Read<number> {
   if (isLeftOut(args, 1)) return 1;
-  const value = context.evaluateFormula(requiredArg(context, args, 1));
+  const arg = requiredArg(context, args, 1);
+  const value = context.evaluateFormula(arg);
   if (isSpreadsheetErrorValue(value)) return value;
-  if (typeof value !== "string") return numberArg(args, context, 1);
+  if (typeof value !== "string") return numberFromCalculated(arg, value, context);
   return value.toLowerCase() === NORMAL_SCALE_WORD ? NORMAL_MAD_SCALE : VALUE_ERROR;
 }
 
