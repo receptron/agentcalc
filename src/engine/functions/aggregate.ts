@@ -104,11 +104,13 @@ function referenceReading(arg: string, context: FunctionContext): ReferenceReadi
 const argumentKind = (arg: string, context: FunctionContext): AggregateArgumentKind =>
   mayAnswerReference(arg) && !isSoleReference(arg.trim()) ? "undecided" : aggregateArgumentKind(arg, referenceReading(arg, context));
 
-/** How a written fourth argument that is no plain reference reads, with its value where that reading calculated one. */
+/** How a written fourth argument that is no plain reference reads, with its value where that reading calculated one,
+ *  and `decided`: what it is read again as, with no choice made again. */
 interface FourthReading {
   text: string;
   kind: ReferenceReading;
   value?: FormulaValue;
+  decided: string;
 }
 
 /** The fourth argument read once, or null when it is left out, empty or a plain reference. */
@@ -116,20 +118,28 @@ function readFourth(args: string[], context: FunctionContext): FourthReading | n
   const text = args[K_INDEX];
   if (text === undefined || text.trim() === "" || isSoleReference(text.trim())) return null;
   const reading = referenced(text, context);
-  if (reading.kind === "value") return { text, kind: reading.kind, value: reading.value };
+  if (reading.kind === "value") return { text, kind: reading.kind, value: reading.value, decided: text };
   // An error the calculation answered is the value k was read as; a failed reference or a throw is read again.
-  return reading.kind === "error" && reading.returned ? { text, kind: reading.kind, value: reading.error } : { text, kind: reading.kind };
+  const value = reading.kind === "error" && reading.returned ? reading.error : undefined;
+  return { text, kind: reading.kind, value, decided: reading.read };
 }
 
 /** The table the fourth argument answers when AGGREGATE lifts it, else null. */
 function liftedFourth(functionNumber: number, fourth: FourthReading | null, context: FunctionContext): CellArray | null {
   if (fourth === null || !liftsFourthArgument(functionNumber, aggregateArgumentKind(fourth.text, fourth.kind))) return null;
-  const value = context.evaluateValue ? (fourth.value ?? context.evaluateValue(fourth.text)) : null;
+  const value = context.evaluateValue ? (fourth.value ?? context.evaluateValue(fourth.decided)) : null;
   return isCellArray(value) ? value : null;
 }
 
 /** k as the fourth argument's reading already calculated it, when that is one value. */
 const knownK = (fourth: FourthReading | null): CellValue | undefined => (fourth?.value === undefined || isCellArray(fourth.value) ? undefined : fourth.value);
+
+/** The arguments with the fourth written as it was decided: its one value, or the text it reads again as. */
+function withFourthDecided(args: string[], fourth: FourthReading | null): string[] {
+  if (fourth === null) return args;
+  const known = knownK(fourth);
+  return args.map((arg, index) => (index !== K_INDEX ? arg : known === undefined ? fourth.decided : constantElement(known)));
+}
 
 /** AGGREGATE once its fourth argument is one value. */
 function aggregateOnce(functionNumber: number, optionsNumber: number, args: string[], context: FunctionContext, kValue?: CellValue): FormulaValue {
@@ -149,7 +159,7 @@ const aggregateHandler: FunctionHandler = (args, context) => {
   if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
   const fourth = readFourth(args, context);
   const lifted = liftedFourth(functionNumber, fourth, context);
-  if (lifted === null) return aggregateOnce(functionNumber, optionsNumber, args, context, knownK(fourth));
+  if (lifted === null) return aggregateOnce(functionNumber, optionsNumber, withFourthDecided(args, fourth), context, knownK(fourth));
   const withFourth = (cell: CellValue): string[] => args.map((arg, index) => (index === K_INDEX ? constantElement(cell) : arg));
   return lifted.map((row) => row.map((cell) => scalarAnswer(aggregateOnce(functionNumber, optionsNumber, withFourth(cell), context))));
 };

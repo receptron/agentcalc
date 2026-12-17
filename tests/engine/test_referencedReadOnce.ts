@@ -9,6 +9,7 @@ import type { FormulaValue } from "../../src/engine/types.ts";
 
 const COLUMN = [1, 2, 3, 4];
 const DRAW = "K()";
+const CELL_ROW = /^A([1-4])$/;
 
 /** One call of `name` over `args`, `K()` answering `draws` in turn: its answer and every text it calculated. */
 function callOf(name: string, args: string[], draws: readonly FormulaValue[]): { answer: unknown; reads: string[] } {
@@ -17,6 +18,8 @@ function callOf(name: string, args: string[], draws: readonly FormulaValue[]): {
   const evaluate = (formula: string): FormulaValue => {
     reads.push(formula);
     if (formula.startsWith('"')) return formula.slice(1, -1);
+    const cell = CELL_ROW.exec(formula);
+    if (cell !== null) return COLUMN[Number(cell[1]) - 1] ?? 0;
     if (!formula.includes(DRAW)) return Number(formula);
     drawsSoFar.count += 1;
     const drawn = draws[drawsSoFar.count - 1] ?? 0;
@@ -25,9 +28,9 @@ function callOf(name: string, args: string[], draws: readonly FormulaValue[]): {
   const context: FunctionContext = {
     functionName: name,
     getCellValue: () => 0,
-    getRangeValues: () => COLUMN,
-    getRangeValuesKeepingBlanks: () => COLUMN,
-    getRangeGrid: () => COLUMN.map((value) => [value]),
+    getRangeValues: rangeOf,
+    getRangeValuesKeepingBlanks: rangeOf,
+    getRangeGrid: (range) => rangeOf(range).map((value) => [value]),
     evaluateFormula: (formula) => {
       const value = evaluate(formula);
       return Array.isArray(value) ? 0 : value;
@@ -36,6 +39,12 @@ function callOf(name: string, args: string[], draws: readonly FormulaValue[]): {
   };
   return { answer: functionRegistry.get(name)?.handler(args, context), reads };
 }
+
+/** A range's values: one of A1:A4's cells, or the whole column. */
+const rangeOf = (range: string): number[] => {
+  const cell = CELL_ROW.exec(range.trim());
+  return cell === null ? COLUMN : [COLUMN[Number(cell[1]) - 1] ?? 0];
+};
 
 const draws = (reads: readonly string[]): number => reads.filter((text) => text.includes(DRAW)).length;
 
@@ -81,3 +90,34 @@ describe("an error the calculation answered is the value read", () => {
 function thrown(): never {
   throw new Error("calculation failed");
 }
+
+describe("AGGREGATE reads its fourth argument again as it was decided", () => {
+  it("takes k from the reference a choice reached, drawing once", () => {
+    const { answer, reads } = callOf("AGGREGATE", ["14", "4", "A1:A4", "IF(K()<1,A1,A2)"], [0, 5]);
+    assert.deepEqual([answer, draws(reads)], [4, 1]);
+  });
+
+  it("sums the reference a choice reached as a further range, drawing once", () => {
+    const { answer, reads } = callOf("AGGREGATE", ["9", "4", "A1:A4", "IF(K()<1,A1,A2)"], [0, 5]);
+    assert.deepEqual([answer, draws(reads)], [1 + 2 + 3 + 4 + 1, 1]);
+  });
+});
+
+describe("a reference a choice reached that fails", () => {
+  it("is read again without choosing again", () => {
+    const { reads } = callOf("AGGREGATE", ["14", "4", "A1:A4", "IF(K()<1,OFFSET(A1,-1,0),1)"], [0, 5, 5]);
+    assert.equal(draws(reads), 1);
+  });
+});
+
+describe("an error code written as the argument", () => {
+  ["#N/A", "IF(TRUE,#REF!,1)"].forEach((written) => {
+    it(`${written} is not calculated`, () => {
+      const { reads } = callOf("ISREF", [written], []);
+      assert.deepEqual(
+        reads.filter((text) => text.startsWith("#")),
+        [],
+      );
+    });
+  });
+});

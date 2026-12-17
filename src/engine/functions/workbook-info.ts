@@ -17,8 +17,12 @@ import { sheetNumber, sheetNumberOfValue, sheetOfArea, topLeftCell } from "./wor
 const CATEGORY = "Information";
 
 /** What an argument that should be a reference is: its areas, or what it is instead. An error is `returned` when the
- *  argument's calculation answered it, so it is the value read; not when a reference failed or a calculation threw. */
-type Referenced = { kind: "areas"; areas: string[] } | { kind: "error"; error: SpreadsheetError; returned: boolean } | { kind: "value"; value: FormulaValue };
+ *  argument's calculation answered it, so it is the value read; not when a reference failed or a calculation threw.
+ *  `read` is the text it was read from, the reference or the operand a choice reached, to read again without choosing. */
+type Referenced =
+  | { kind: "areas"; areas: string[]; read: string }
+  | { kind: "error"; error: SpreadsheetError; returned: boolean; read: string }
+  | { kind: "value"; value: FormulaValue };
 
 const sheetNamesOf = (context: FunctionContext): readonly string[] => context.sheetNames ?? [context.currentSheet ?? ""];
 const currentSheetOf = (context: FunctionContext): string => context.currentSheet ?? sheetNamesOf(context)[0] ?? "";
@@ -27,26 +31,26 @@ const currentSheetOf = (context: FunctionContext): string => context.currentShee
 const onKnownSheets = (areas: readonly string[], context: FunctionContext): boolean =>
   areas.every((area) => sheetNumber(sheetOfArea(area, currentSheetOf(context)), sheetNamesOf(context)) !== null);
 
-const failed = (error: SpreadsheetError): Referenced => ({ kind: "error", error, returned: false });
+const failed = (error: SpreadsheetError, read: string): Referenced => ({ kind: "error", error, returned: false, read });
 
-const valueRead = (value: FormulaValue): Referenced =>
-  isSpreadsheetErrorValue(value) ? { kind: "error", error: value, returned: true } : { kind: "value", value };
+const valueRead = (value: FormulaValue, read: string): Referenced =>
+  isSpreadsheetErrorValue(value) ? { kind: "error", error: value, returned: true, read } : { kind: "value", value };
 
 /** `text` calculated once; a failed calculation is its error, as IFERROR catches any. */
 function calculated(text: string, context: FunctionContext): Referenced {
   try {
-    return valueRead((context.evaluateValue ?? context.evaluateFormula)(text));
+    return valueRead((context.evaluateValue ?? context.evaluateFormula)(text), text);
   } catch (failure) {
-    return failed(spreadsheetError(classifyThrownError(failure).display));
+    return failed(spreadsheetError(classifyThrownError(failure).display), text);
   }
 }
 
 /** A reference, union or error code an argument names: its areas, #REF! for a sheet that does not exist. */
-function namedAreas(text: string, context: FunctionContext): Referenced {
-  if (isSpreadsheetError(text)) return failed(spreadsheetError(text));
+function namedAreas(text: string, written: string, context: FunctionContext): Referenced {
+  if (isSpreadsheetError(text)) return failed(spreadsheetError(text), written);
   const areas = unionPieces(text);
   if (areas === null) return calculated(text, context);
-  return onKnownSheets(areas, context) ? { kind: "areas", areas } : failed(REF_ERROR);
+  return onKnownSheets(areas, context) ? { kind: "areas", areas, read: text } : failed(REF_ERROR, written);
 }
 
 /** The argument read as a reference: an OFFSET or INDIRECT call is the reference it names; a choosing call or LET is
@@ -54,8 +58,8 @@ function namedAreas(text: string, context: FunctionContext): Referenced {
 export function referenced(arg: string, context: FunctionContext): Referenced {
   const reading = argumentReading(arg.trim(), context);
   if (reading === null) return calculated(arg.trim(), context);
-  if (reading.kind === "reference") return namedAreas(reading.text, context);
-  return reading.kind === "value" ? valueRead(reading.value) : calculated(reading.text, context);
+  if (reading.kind === "reference") return namedAreas(reading.text, reading.written, context);
+  return reading.kind === "value" ? valueRead(reading.value, arg.trim()) : calculated(reading.text, context);
 }
 
 /** What a cell holds for FORMULATEXT and ISFORMULA: its formula, null for none, or the argument's error. */

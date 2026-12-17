@@ -25,22 +25,24 @@ export interface ReadingSteps {
   chosen: (text: string) => ChosenReading | string | null;
 }
 
-/** What an argument reads as through its choices: the reference, union or error code it names; the one value a
- *  choosing call or LET answered while it was decided; or the text left to calculate, the argument a choice reached. */
-export type ArgumentReading = { kind: "reference"; text: string } | { kind: "value"; value: CellValue } | { kind: "operand"; text: string };
+/** What an argument reads as through its choices: the reference, union or error code it names, with the operand it was
+ *  reached from as `written`; the one value a choosing call or LET answered while it was decided; or the text left to
+ *  calculate, the argument a choice reached. */
+export type ArgumentReading = { kind: "reference"; text: string; written: string } | { kind: "value"; value: CellValue } | { kind: "operand"; text: string };
 
 /** What `arg` reads as, or null for an argument written empty. */
 export function readingThrough(arg: string, steps: ReadingSteps): ArgumentReading | null {
   const written = arg.trim();
   if (written === "") return null;
-  if (unionPieces(written) !== null) return { kind: "reference", text: written };
+  if (unionPieces(written) !== null) return { kind: "reference", text: written, written };
   const text = stripOuterParens(written).trim();
   const resolved = steps.resolved(text);
-  if (resolved !== null) return { kind: "reference", text: resolved };
+  if (resolved !== null) return { kind: "reference", text: resolved, written: text };
   const chosen = steps.chosen(text);
   if (chosen === null) return { kind: "operand", text: written };
-  if (typeof chosen === "string") return { kind: "reference", text: chosen };
-  return chosen.kind === "value" ? chosen : readingThrough(chosen.text, steps);
+  if (typeof chosen === "string") return { kind: "reference", text: chosen, written: chosen };
+  // A choice reaching an argument written empty (a LET answering nothing) is calculated as the choice itself.
+  return chosen.kind === "value" ? chosen : (readingThrough(chosen.text, steps) ?? { kind: "operand", text: written });
 }
 
 /** The reference, union or error code `arg` names, or null when it names none. */

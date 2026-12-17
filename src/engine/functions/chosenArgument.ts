@@ -15,7 +15,7 @@ import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
 import { answersTable, decidingOperands, functionRegistry, type FunctionContext } from "../registry";
 import { isUnion } from "../referenceAreas";
-import { spreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { callParts, letWrittenInPlace } from "../unionCalls";
 import type { ReferenceOf } from "../referenceOf";
@@ -194,8 +194,11 @@ export function referenceNamedBy(arg: string, context: FunctionContext): string 
 
 /** What an argument that should be a reference reads as, each choice on the way decided once: the reference or error
  *  code it names, the value a choice answered while deciding, or the argument left to calculate. */
-export const argumentReading = (arg: string, context: FunctionContext): ArgumentReading | null =>
-  readingThrough(arg, { resolved: (text) => calledReference(text, context), chosen: (text) => decidedChoice(text, context) });
+export function argumentReading(arg: string, context: FunctionContext): ArgumentReading | null {
+  const reading = readingThrough(arg, { resolved: (text) => calledReference(text, context), chosen: (text) => decidedChoice(text, context) });
+  // An error code written as the argument is that error, as it was before any calculation.
+  return reading?.kind === "operand" && isSpreadsheetError(reading.text) ? { kind: "reference", text: reading.text, written: reading.text } : reading;
+}
 
 /** `referenceNamedBy` for a call that answers alike when evaluated again, null for any other: a call
  *  holding a draw or a workbook function is never decided ahead of its own evaluation. */
