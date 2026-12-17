@@ -159,6 +159,10 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,-10*INDEX(p,1)+2.5E-9*(INDEX(p,2)-100)^2),{0,0},,,,{1,0},5E-7)", [5e-7, 4.999999418942025e-7], 0.00001999999975000003);
   });
 
+  it("stops after an accepted full step that changes f by less than 1E-6 far from the minimum, as scipy does (a documented limit)", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,1.8E-7*EXP(-10000*p)+0.0001*(p-1)^2),0,,,,1,2)", [0.0019998658945041825], 0.00009960042676783027);
+  });
+
   it("stops after a shortened trial whose step is below 1E-6, as scipy does (a documented limit)", () => {
     assertLandsOn(
       "=MINIMIZE(LAMBDA(p,1E7*INDEX(p,1)^2+(INDEX(p,2)-1)^2),{5E-7,0},,,,{0,1},2)",

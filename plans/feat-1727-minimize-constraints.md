@@ -128,7 +128,10 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   an exact step onto a row that leaves f unchanged are instances); elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. Where scipy stops
   successfully short of the minimum, a point whose f is within 1E-6 of scipy's stop counts as that stop (decided on
   #1727 after (B′): contract seeds found small-f programs where both stop on Kraft's absolute |Δf| test at nearby
-  points further apart than 1E-4, and scipy started at MINIMIZE's point stays there; limit (1) applied to scipy's stop). A wrong point that
+  points further apart than 1E-4, and scipy started at MINIMIZE's point stays there; limit (1) applied to scipy's stop).
+  One general limit under (b) (decided on #1727 after round e18, option (G)): wherever an accepted step at a feasible
+  point changes f or x by less than 1E-6, Kraft's absolute tests stop there, as scipy's do, however far from the
+  minimum; the limits below on such steps are examples of it. A wrong point that
   scipy also stops at is a documented limit, listed in docs/functions.md: an f within 1E-6 of its minimum's (Kraft's
   tests are absolute), an f whose rounding cannot place x, a nonsmooth f whose differences show no descent at a kink (vanishing or uphill), a step
   below x's own rounding, an improvement in f below f's own rounding, a curvature over the difference step that
