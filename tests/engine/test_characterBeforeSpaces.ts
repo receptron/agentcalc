@@ -2,7 +2,7 @@
  *  over, as the text up to there with its trailing whitespace trimmed ends. Rerun with CHARACTER_BEFORE_SEED=<seed>. */
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { characterBefore, characterBeforeSpaces } from "../../src/engine/nameCharacters.ts";
+import { characterBefore, characterBeforeSpaces, endBeforeSpaces } from "../../src/engine/nameCharacters.ts";
 import { inlineLambdaCalls, unbracketCalledLambdas } from "../../src/engine/nameBinding.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 
@@ -56,6 +56,7 @@ describe(`characterBeforeSpaces (seed ${SEED})`, () => {
       const text = Array.from({ length: Math.floor(random() * LONGEST_TEXT) }, () => pick(random, PIECES)).join("");
       Array.from({ length: text.length + 1 }, (_, at) => at).forEach((at) => {
         assert.equal(characterBeforeSpaces(text, at), trimmedEnding(text, at), `${JSON.stringify(text)} at ${at}`);
+        assert.equal(endBeforeSpaces(text, at), text.slice(0, at).trimEnd().length, `${JSON.stringify(text)} at ${at}`);
       });
     });
   });
@@ -73,6 +74,11 @@ describe("a bracketed LAMBDA is unbracketed only where the bracket groups", () =
     assert.equal(unbracketCalledLambdas("F \u3000(LAMBDA(x,x))(2)"), "F \u3000(LAMBDA(x,x))(2)");
     assert.equal(unbracketCalledLambdas("税(LAMBDA(x,x))(2)"), "税(LAMBDA(x,x))(2)");
     assert.equal(unbracketCalledLambdas("A1)(LAMBDA(x,x))(2)"), "A1)(LAMBDA(x,x))(2)");
+    assert.equal(unbracketCalledLambdas("1, (LAMBDA(x,x))(2)"), "1, LAMBDA(x,x)(2)");
+    assert.equal(unbracketCalledLambdas('"q" (LAMBDA(x,x))(2)'), '"q" (LAMBDA(x,x))(2)');
+    assert.equal(unbracketCalledLambdas("'q'(LAMBDA(x,x))(2)"), "'q'(LAMBDA(x,x))(2)");
+    assert.equal(unbracketCalledLambdas("a$ (LAMBDA(x,x))(2)"), "a$ (LAMBDA(x,x))(2)");
+    assert.equal(unbracketCalledLambdas("A1:B2](LAMBDA(x,x))(2)"), "A1:B2](LAMBDA(x,x))(2)");
   });
   it("inlines a formula of many LAMBDAs, uncalled, as written", () => {
     const many = Array.from({ length: 20_000 }, () => "LAMBDA(1)").join("+");

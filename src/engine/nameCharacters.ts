@@ -26,13 +26,16 @@ export const characterBefore = (text: string, at: number): string => LAST_CHARAC
 
 const SPACE = /\s/;
 
-/** The whole character that ends just before `at` once the whitespace there is passed over; "" when there is none.
- *  It reads back from `at` alone, so asking at every position of a text costs time in proportion to the text. */
-export function characterBeforeSpaces(text: string, at: number): string {
-  const end = { at };
+/** Where the whitespace ending just before `at` starts: `at` itself when none ends there. It reads back over that
+ *  whitespace alone, not the text before it. */
+export function endBeforeSpaces(text: string, at: number): number {
+  const end = { at: Math.min(at, text.length) };
   while (end.at > 0 && SPACE.test(text[end.at - 1] ?? "")) end.at -= 1;
-  return characterBefore(text, end.at);
+  return end.at;
 }
+
+/** The whole character that ends just before `at` once the whitespace there is passed over; "" when there is none. */
+export const characterBeforeSpaces = (text: string, at: number): string => characterBefore(text, endBeforeSpaces(text, at));
 
 /** Whether a name character ends just before `at`, so a word starting there is part of a longer name. */
 export const followsNameCharacter = (text: string, at: number): boolean => NAME_CHARACTER.test(characterBefore(text, at));
