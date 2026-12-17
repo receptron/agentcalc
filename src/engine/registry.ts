@@ -148,6 +148,10 @@ export const requiredArg = (context: FunctionContext, args: string[], index: num
 export const numberArgumentAt = (context: FunctionContext, args: string[], index: number): number | SpreadsheetError =>
   numberWritten(requiredArg(context, args, index), (arg) => toScalarNumber(context.evaluateFormula(arg), context));
 
+/** The argument `arg` read as numberArgumentAt reads it, from `value`, what it was already calculated to. */
+export const numberFromCalculated = (arg: string, value: CellValue, context: FunctionContext): number | SpreadsheetError =>
+  numberWritten(arg, () => toScalarNumber(value, context));
+
 /** What an argument a function hands back as its answer is: one written empty is 0, as Excel
  *  answers `=IF(FALSE,1,)` or `=CHOOSE(1,,2)`; anything else is evaluated. */
 export const answerArgument = (context: FunctionContext, arg: string): FormulaValue => (arg.trim() === "" ? 0 : context.evaluateFormula(arg));
