@@ -35,12 +35,12 @@ const SMOOTH_SHAPE = 3;
 const TAIL_E_FOLDS = 45;
 // Over x a spread narrower than this many doubles' spacing at the mean is not resolved, so it is integrated over t.
 const RESOLVED_SPACINGS = 2 ** 30;
-// Over t a spread narrower than this many spacings of the nearer of x and 1 − x is not placed closely enough for the
+// Over t a spread narrower than this many doubles' spacings about its centre is not placed closely enough for the
 // quadrature's agreement: such arms answer NaN rather than a rounded integral.
 const PLACED_SPACINGS = 2 ** 20;
 
 export const meanOf = ({ alpha, beta }: BetaShape): number => alpha / (alpha + beta);
-// Each factor is taken apart, since αβ(α + β)² overflows once the shapes pass about 1E77.
+// Each factor is taken apart, since the product αβ and (α + β)²(α + β + 1) overflow for huge shapes.
 const spreadOf = ({ alpha, beta }: BetaShape): number => (Math.sqrt(alpha / (alpha + beta)) * Math.sqrt(beta / (alpha + beta))) / Math.sqrt(alpha + beta + 1);
 const log1pExp = (v: number): number => (v > 0 ? v + Math.log1p(Math.exp(-v)) : Math.log1p(Math.exp(v)));
 
@@ -85,21 +85,25 @@ function logitDensity(point: UnitPoint, { alpha, beta }: BetaShape, normaliser: 
 /** Breaks over t: the interior breaks' logits, and doubling steps from A's centre out to each tail's bound; none when a
  *  tail's bound is past the largest double (a shape too small for its tail to be integrated). */
 function logitBreaks(a: BetaShape, interior: readonly number[]): number[] {
-  // ln(α/β), the logit of the mean, taken from the shapes: 1 − mean can round to 0 when α is far larger than β.
-  const centre = Math.log(a.alpha) - Math.log(a.beta);
+  const centre = logitCentreOf(a);
   const [low, high] = [centre - TAIL_E_FOLDS / Math.min(a.alpha, 1), centre + TAIL_E_FOLDS / Math.min(a.beta, 1)];
   if (!Number.isFinite(low) || !Number.isFinite(high)) return [];
-  // Over t the density is near normal about the centre with this spread, which the x breaks lose once they round to 1.
-  const logitSpread = Math.sqrt(1 / a.alpha + 1 / a.beta);
-  const around = SPREADS.map((k) => centre + k * logitSpread);
+  // Breaks at the logit's own spread, which the x breaks lose once they round to 1.
+  const around = SPREADS.map((k) => centre + k * logitSpreadOf(a));
   const steps = (end: number): number[] =>
     Array.from({ length: Math.ceil(Math.log2(Math.abs(end - centre))) + 1 }, (_, k) => centre + Math.sign(end - centre) * 2 ** k);
   const inside = [...interior.map((x) => Math.log(x / (1 - x))), ...around, ...steps(low), ...steps(high)].filter((t) => t > low && t < high);
   return sortedUnique([low, centre, ...inside, high]);
 }
 
-/** How many doubles' spacings a shape's spread spans where x or 1 − x, whichever is nearer 0, is placed. */
-const placedSpacings = (shape: BetaShape): number => spreadOf(shape) / (Number.EPSILON * (Math.min(shape.alpha, shape.beta) / (shape.alpha + shape.beta)));
+// ln(α/β), the logit of the mean, taken from the shapes: 1 − mean can round to 0 when α is far larger than β.
+const logitCentreOf = ({ alpha, beta }: BetaShape): number => Math.log(alpha) - Math.log(beta);
+// Over t the density is near normal about the centre with this spread.
+const logitSpreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt(1 / alpha + 1 / beta);
+
+/** How many doubles' spacings a shape's logit spread spans about its centre: a point t, and x from it, is placed to
+ *  ε·max(|t|, 1). */
+const placedSpacings = (shape: BetaShape): number => logitSpreadOf(shape) / (Number.EPSILON * Math.max(Math.abs(logitCentreOf(shape)), 1));
 
 /** ∫ A's density · g(point) over (0, 1); NaN where A or B is too narrow to be placed (`PLACED_SPACINGS`). */
 export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {

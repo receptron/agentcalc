@@ -201,10 +201,19 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
   });
 
   it("answers #NUM! where an arm is too narrow for a double to place", () => {
-    ["1E22,2E22,1E22,2E22", "1E40,2E40,1E40,2E40"].forEach((arms) => assert.deepEqual(answers(`=BAYES.ABTEST(${arms})`)[0], "#NUM!", arms));
+    ["1E22,2E22,1E22,2E22", "1E40,2E40,1E40,2E40", "1E80,1E80,1E80,1E80,1,1E19", "1,2,1E22,2E22,0.5,0.5", "1E22,2E22,1,2,0.5,0.5"].forEach((arms) =>
+      assert.deepEqual(answers(`=BAYES.ABTEST(${arms})`)[0], "#NUM!", arms),
+    );
   });
 
-  it("answers #NUM! for a prior shape other than 1 beside a shape near the largest double's square root", () => {
+  it("answers equal arms 1/2 beside a prior shape near the smallest double, either way round", () => {
+    ["0,1E18,0,1E18,1E-306,1", "1E18,1E18,1E18,1E18,1,1E-306"].forEach((arms) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("answers #NUM! where the series fails for a small prior shape beside a count near the largest double's square root", () => {
     ["1,3", "1,65", "1,0.5"].forEach((prior) => assert.deepEqual(answers(`=BAYES.ABTEST(1E155,1E155,1E155,1E155,${prior})`)[0], "#NUM!", prior));
   });
 
