@@ -59,7 +59,7 @@ import { calledValuesWritten, functionValueUsesWritten, isBareFunctionName } fro
 import { spreadUnionArguments } from "./unionArguments";
 import { isUnion } from "./referenceAreas";
 import { chosenAnswer } from "./unionCalls";
-import { indexCallReference, joinedAtRangeOperator, joinedOnNamedSheets, resolveReferenceCalls } from "./referenceCalls";
+import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { computedRangeError, errorAtRangeArgument, namesMissingSheet } from "./rangeArguments";
 import { resolveChoiceRanges } from "./choiceRanges";
@@ -394,14 +394,8 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
     if (depth === 0) {
       const fullMatch = expr.substring(funcStartIndex, argsEndIndex);
-      // A call answering an empty cell is written as its reference, read below as the cell is; in a range chain naming
-      // a sheet, on its own sheet, so the chain's sheets are checked as for any reference.
+      // A call answering an empty cell is written as its reference, read below as the cell is.
       const blankCell = blankChosenBy(fullMatch, context);
-      const onSheets =
-        blankCell !== null && besideRangeOperator(expr, funcStartIndex, argsEndIndex)
-          ? joinedOnNamedSheets(expr.substring(0, funcStartIndex), blankCell, expr.substring(argsEndIndex), context.currentSheet)
-          : null;
-      if (onSheets !== null) return evaluateKeepingBlanks(onSheets, context);
       if (blankCell !== null) {
         expr = expr.substring(0, funcStartIndex) + blankCell + expr.substring(argsEndIndex);
         searchIndex = funcStartIndex + blankCell.length;

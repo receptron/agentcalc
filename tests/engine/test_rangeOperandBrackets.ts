@@ -76,8 +76,6 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     "(Sheet2!A1):IF(TRUE,B2)",
     "(A1):IF(TRUE,B2,Sheet2!B1):Sheet2!C3",
     "x:(B2):IF(TRUE,Sheet2!C3)",
-    "LAMBDA(x,1/0)(A1):B2",
-    "LAMBDA(x,1/0)(A1):CHOOSE(1,B2,Sheet2!C1)",
     "2:(3:4):5:IF(TRUE,#N/A,Sheet2!C1)",
     "(2:3):CHOOSE(1,A2,Sheet2!C3)",
     "(A:B):CHOOSE(1,A2,Sheet2!C3)",
@@ -211,18 +209,6 @@ describe(`a chain of cells and calls whose call names a sheet among its argument
     assert.equal(twoSheetAnswer("=SUM(OFFSET(Sheet2!A1,0,0):Sheet2!B2)"), 1 + 2 + 11 + 12 + 4 * SHEET2_OFFSET);
   });
 
-  // A call answering a blank cell on another sheet is joined as any reference is, so the chain spans two sheets.
-  it("answers a chain whose call answers a blank cell on another sheet #VALUE!, bracketed or not", () => {
-    [
-      "=SUM(LET(x,Sheet2!A11,x):(B2))",
-      "=SUM(LET(x,Sheet2!A11,x):B2)",
-      "=SUM((B2):IFERROR(Sheet2!A11,1))",
-      "=SUM(B2:IFERROR(Sheet2!A11,1))",
-      "=SUM(LET(x,Sheet2!A11,x):B2:C3)",
-    ].forEach((formula) => assert.equal(twoSheetAnswer(formula), "#VALUE!", formula));
-    assert.equal(twoSheetAnswer("=ROWS(Sheet2!A1:IF(TRUE,Sheet2!A11))"), 11);
-  });
-
   it("answers each generated chain as it reads without the brackets", () => {
     forTrials(SEED, CALL_CHAIN_TRIALS, (random) => {
       const operands = [callChainOperand(random), callChainOperand(random)];
@@ -238,18 +224,9 @@ describe("a chain holding a name beside a call that names a sheet", () => {
     assert.equal(twoSheetAnswer("=LET(x,Sheet2!A1,SUM(x:(B2):IF(TRUE,Sheet2!C3)))"), "#VALUE!");
     assert.equal(twoSheetAnswer("=LET(x,A1,SUM(x:(B2)))"), 1 + 2 + 11 + 12);
   });
-
-  it("joins a blank cell a LET answers on its sheet", () => {
-    assert.equal(twoSheetAnswer("=ROWS(Sheet2!A1:LET(x,Sheet2!A11,x))"), 11);
-  });
 });
 
 describe("a chain the relaxation does not reach", () => {
-  it("leaves a LAMBDA's argument list as its arguments", () => {
-    assert.equal(twoSheetAnswer("=SUM(LAMBDA(x,1/0)(A1):B2)"), "#DIV/0!");
-    assert.equal(twoSheetAnswer("=SUM(LAMBDA(x,1/0)(A1):CHOOSE(1,B2,Sheet2!C1))"), "#DIV/0!");
-  });
-
   it("keeps the group a row number would pair across", () => {
     assert.equal(twoSheetAnswer("=SUM(2:(3:4):5:IF(TRUE,#N/A,Sheet2!C1))"), "#VALUE!");
   });
@@ -291,13 +268,24 @@ describe("a chain the relaxation does not reach", () => {
 
   it("reads the permitted chain on either side of the call, and as the whole formula", () => {
     assert.equal(twoSheetAnswer("=ROWS(CHOOSE(1,A6,Sheet2!F4:F1):(A2))"), 5);
-    assert.equal(twoSheetAnswer("=SUM(1,(A2):CHOOSE(1,A6,Sheet2!F4:F1))"), twoSheetAnswer("=SUM(1,A2:CHOOSE(1,A6,Sheet2!F4:F1))"));
+    assert.equal(twoSheetAnswer("=SUM(1,(A2):CHOOSE(1,A6,Sheet2!F4:F1))"), 156);
     assert.equal(withRangeOperandBracketsDropped("SUM(1,(A2):CHOOSE(1,A6,Sheet2!F4:F1))"), "SUM(1,A2:CHOOSE(1,A6,Sheet2!F4:F1))");
     assert.equal(withRangeOperandBracketsDropped("(A2):CHOOSE(1,A6,Sheet2!F4:F1)"), "A2:CHOOSE(1,A6,Sheet2!F4:F1)");
   });
 });
 
 describe("a long formula of chains", () => {
+  it("drops every bracket around a deeply grouped cell at once", () => {
+    const grouped = `ROWS(${"(".repeat(LONG_CHAIN)}A1${")".repeat(LONG_CHAIN)}:IF(1,A2,Sheet2!A1))`;
+    assert.equal(withRangeOperandBracketsDropped(grouped), "ROWS(A1:IF(1,A2,Sheet2!A1))");
+  });
+
+  it("keeps a chain a catcher defers, or a call written with an argument count it does not take, as on main", () => {
+    ["=SUM(IFERROR((A2):CHOOSE(1,A6,Sheet2!F4:F1),99))", "=SUM(IFERROR((A2):IF(TRUE,A6,Sheet2!A1),99))", "=SUM((B2):IF(TRUE,A2,Sheet2!A1,0))"].forEach(
+      (formula) => assert.equal(twoSheetAnswer(formula), "#VALUE!", formula),
+    );
+  });
+
   it("reads every permitted argument of a long formula as written", () => {
     const term = (k: number): string => `ROWS(${k % 2 === 0 ? "(A1):IF(1,A2,Sheet2!A1)" : "IF(1,A2,Sheet2!A1):(A1)"})`;
     const terms = Array.from({ length: LONG_CHAIN }, (_, k) => term(k));

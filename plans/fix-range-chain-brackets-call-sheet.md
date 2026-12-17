@@ -11,16 +11,17 @@ its sheet, and the evaluator read the bracketed chain wrongly.
 
 ## Scope
 
-- Which operands keep a chain's brackets (rangeOperandBrackets.ts), and, in the evaluator, a blank cell a call
-  answers in a chain naming a sheet, joined on its sheet like any reference (bare chains such as
-  `=ROWS(Sheet2!A1:LET(x,Sheet2!A11,x))` change too).
-- Brackets just after a closing bracket, with no space between, are a call's arguments (`LAMBDA(x,1/0)(A1)`) and are
-  never dropped, in any chain; with a space they are an intersection operand, as on main.
+- Which operands keep a chain's brackets (rangeOperandBrackets.ts) only. Split out after review 10, for a PR of their
+  own: a blank cell a call answers in a chain naming a sheet (`=SUM(LET(x,Sheet2!A11,x):B2)`, evaluator.ts), and
+  brackets just after a closing bracket in a chain outside the permitted shape (`LAMBDA(x,1/0)(A1):B2`).
 - A sheet named among a call's arguments is ignored in one shape only, stated as what is permitted after three review
   rounds of excluding unsafe forms one at a time: a chain of exactly two plain operands (single cells, in brackets or not, or
-  one call of CHOOSE, IF, IFS, SWITCH, INDEX, OFFSET or INDIRECT holding no other call, whose argument list ends it and
-  is the whole operand, neither just after a closing bracket), one of them a call naming a sheet, standing as a whole
-  argument of a call or as the whole formula, with no space in it, in a formula that calls no LET or LAMBDA. Every
+  one call of CHOOSE, IF, IFS, SWITCH, INDEX, OFFSET or INDIRECT holding no other call, written with an argument count
+  it takes, whose argument list ends it and is the whole operand, neither just after a closing bracket), one of them a
+  call naming a sheet, standing as a whole argument of ROWS, COLUMNS, AREAS, SUM, COUNT, COUNTA, AVERAGE, MIN or MAX
+  or as the whole formula, with no space in it, in a formula that calls no LET or LAMBDA. A choosing call or a catcher
+  around the chain (`IFERROR((A2):CHOOSE(…),99)`) defers it, and a deferred chain is read otherwise, so it keeps
+  main's reading. Every
   other chain keeps main's reading, safe ones included: a third operand, a spaced call (`CHOOSE (1,…)`), a group or
   intersection around it, a sheet mark before it (`Sheet2!(A1):(B2)`). Beside `:`,
   a blank cell IFERROR, IFNA or a nested OFFSET or INDIRECT reaches is read as a value, bracketed or not, so those keep
@@ -38,19 +39,13 @@ its sheet, and the evaluator read the bracketed chain wrongly.
 ## Fix
 
 Outside the permitted shape brackets go one pair at a time, as on main; within it every permitted chain's brackets are
-dropped in one pass, last first, so a long formula of such chains is rewritten in one pass rather than once per chain
-(review 9: the time grew with the cube of its length). A call operand does not count as naming a sheet for the bracket rule
+dropped in one pass, last first, each operand's brackets all at once (`((A1))` is `A1`), so a long formula of such
+chains, or a deeply grouped cell, is rewritten in one pass (reviews 9 and 10: the time grew with the cube of the
+length or depth). A call operand does not count as naming a sheet for the bracket rule
 (`carriesSheet`) in the permitted shape (`chainAsWritten`: two operands `isPlainOperand` accepts, one a call naming a
 sheet, `standsAlone` as a whole argument or formula, in a formula `bindsNames` clears); in any other chain it counts, as
 on main. The reference a call answers is
 written in on its own sheet when the call is replaced (`joinedOnSheets`), with or without the brackets beside it.
-
-That held for a call answering a cell with a value, but not for one answering a blank cell: the evaluator wrote that
-cell into the formula directly (`blankChosenBy`), so `=SUM(LET(x,Sheet2!A11,x):B2)` read a range across two sheets as
-a number, bracketed or not. In a chain naming a sheet, a blank cell a call answers is now joined as any reference is
-(`joinedOnNamedSheets`, evaluator.ts), so the chain's sheets are checked. Elsewhere the blank cell is written in as
-before; IFERROR, IFNA and LET beside `:` answer differently from the same chain written with references on main,
-blank or not, and are left to their own issue.
 
 ## Tests
 
@@ -59,8 +54,9 @@ blank or not, and are left to their own issue.
 - rewrites: brackets beside a call naming a sheet among its arguments go; those beside a reference naming a sheet stay;
 - the issue's formula answers 5, and a call answering a reference on another sheet answers the same with or without
   the brackets;
-- a call answering a blank cell on another sheet is #VALUE!, bracketed or not, and one on the chain's own sheet reads
-  its range; Sheet2 holds different numbers, so a reference read on the wrong sheet shows;
+- Sheet2 holds different numbers, so a reference read on the wrong sheet shows;
+- a deeply grouped cell drops all its brackets at once; a chain a catcher defers and a call written with an argument
+  count it does not take keep main's answer;
 - a generated property: two-operand chains of an own-sheet reference and a call (CHOOSE, IF, OFFSET) with a sheet
   perhaps among its arguments, each operand bracketed at random, answer as the chain without brackets;
 - chains outside the permitted shape (after a sheet mark, a spaced call, a group, a third operand, an intersection)

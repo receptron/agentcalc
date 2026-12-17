@@ -336,20 +336,9 @@ const INDEX_CALL = /(?<![\w.$])INDEX\s*\(/gi;
  *  dropped (`A1 : A2` is not read as a range here). In a chain naming a sheet the reference keeps its sheet, the
  *  formula's own (`own`) when it names none (rangeOperandBrackets.ts). */
 export function joinedAtRangeOperator(before: string, reference: string, after: string, own: string | undefined): string {
-  const [head, tail] = besideOperator(before, after);
+  const head = before.trimEnd().endsWith(":") ? before.trimEnd() : before;
+  const tail = after.trimStart().startsWith(":") ? after.trimStart() : after;
   return joinedOnSheets(head, reference, tail, own ?? null) ?? head + reference + tail;
-}
-
-/** The text either side of a reference written in at a range operator, the spaces between them gone. */
-const besideOperator = (before: string, after: string): [string, string] => [
-  before.trimEnd().endsWith(":") ? before.trimEnd() : before,
-  after.trimStart().startsWith(":") ? after.trimStart() : after,
-];
-
-/** `joinedAtRangeOperator` where the chain names a sheet, so the reference is written in on its own; null otherwise. */
-export function joinedOnNamedSheets(before: string, reference: string, after: string, own: string | undefined): string | null {
-  const [head, tail] = besideOperator(before, after);
-  return joinedOnSheets(head, reference, tail, own ?? null);
 }
 
 /** `formula` with each INDEX call that ends a range (`A1:INDEX(A:A,3)`, `INDEX(…):INDEX(…)`) replaced
