@@ -234,8 +234,7 @@ const totalMiss = (values: Values): number =>
 
 /** Kraft's tests at x: the rows' total miss below ACCURACY, and after the step that reached it, or before this one on
  *  its first-order change (slsqp.c tests the step's length only after taking it). */
-const kraftHolds = (state: State, step: Step): boolean =>
-  totalMiss(state.at.values) < ACCURACY && (state.settled || kraftStationary(state.at, step));
+const kraftHolds = (state: State, step: Step): boolean => totalMiss(state.at.values) < ACCURACY && (state.settled || kraftStationary(state.at, step));
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
 const lagrangianGradient = (at: Iterate, step: Step): number[] =>
