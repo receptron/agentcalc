@@ -18,17 +18,17 @@ In each case the solver's answer is right; the oracle is wrong.
 Give the generated properties an exact reference, as #138 proposes. The solver is unchanged.
 
 - **Exact optimal value f\*.** The generator's programs are small: n ≤ 5, at most 4 inequalities and 2 equalities, and a finite box. Every double is a rational, so the program can be solved exactly with BigInt fractions.
-  - Enumerate the sets S of constraints that contain every equality, have at most n members, and have linearly independent normals.
+  - Enumerate the sets S of constraints (equalities included, so a repeated or empty equality can stay out) with at most n members.
   - For each S, solve the KKT system [Q A_Sᵀ; A_S 0] exactly. Skip S when the system is singular.
-  - Keep each solution that is exactly feasible; f\* is the least objective among them.
-  - Why this finds the optimum: the optimal set is a polytope, because the box is finite. At a vertex v of that polytope, Q is definite on the null space of v's active normals; otherwise a direction there would keep v optimal or improve it. An independent subset of those normals spanning the same row space gives a nonsingular KKT system whose solution is v. Every other feasible candidate has f ≥ f\*.
-  - If the enumeration is too slow, solve only the subsets of the constraints that are nearly active at QUADPROG's x (within 1e-6 of scale). Fall back to the full enumeration only when that finds no certificate.
-- **The checks on QUADPROG's answer x:**
-  - Objective: |f(x) − f\*| is within CLOSE_SHARE of the objective's terms at x. This replaces `checkStationary` in the generated properties. A wrong point that is feasible, or feasible within rounding, has f(x) > f\* by more than rounding. An infeasible point that beats f\* fails too.
-  - Feasibility: each row's and bound's violation must be within CLOSE_SHARE × Σ|a_k| × max|x_j| (+|b|). That scale comes from the whole answer rather than the row's own terms at x, so the rounding of 0 that the solve carries from x's other entries is covered (362896, 721786).
+  - S certifies the optimum when its point is exactly feasible (every row, every equality) and each inequality's multiplier is ≥ 0: a convex program's KKT point is a global minimiser. The first certified S gives f\*.
+  - Why some S certifies: the optimal set is a polytope, because the box is finite. At a vertex v of it, Q is definite on the null space of v's active normals. Take the equalities' independent part and, by Carathéodory, inequality multipliers on a subset that keeps them independent; extend that to a basis of the active normals' row space. Its KKT system is nonsingular, its solution is v, and its multipliers have the right signs.
+  - The sets of the rows nearly active at QUADPROG's x are tried first, larger first; every set only when none of those certifies. Which sets are tried changes only run time, never f\*.
+- **The checks on QUADPROG's answer x** (`quadraticProgramVerdict.ts`), each computed exactly:
+  - Feasibility: each row's and box side's miss must be within CLOSE_SHARE × Σ|a_k| × max_j|x_j|. That scale comes from the whole answer rather than the row's own terms at x, so the rounding of 0 that the solve carries from x's other entries is covered (362896, 721786). A met row's |b| is at most that size, so it is left out.
+  - Objective: |f(x) − f\*| within what an error of CLOSE_SHARE × max_j|x_j| per entry moves f: that error times |∇f(x)|₁, plus ½·Σ|Q_ij| times its square. This replaces `checkStationary` in the generated properties. The gradient is summed exactly, so large terms that cancel in it (#203 round 10) do not widen the allowance, as a share of the objective's own terms at x would.
   - The sampled "a feasible point does better" check stays.
 - **The hand-written checker tests** (`test_quadraticProgramChecks.ts`, `test_quadraticProgramCertificates.ts`) and the other suites keep `checkFeasible` and `checkStationary` as they are.
-- **The rescaled property** (`test_quadraticProgramScale.ts`) gets the same exact reference, computed on the rescaled program's data.
+- **The rescaled property** (`test_quadraticProgramScale.ts`) judges the mapped-back x against the original program's exact reference, as its old checks judged it against the original program. The rescaled program's own data cannot serve: its decimal factors round, so as exact rationals its rows can miss each other and leave it infeasible.
 
 ## Decisions
 
@@ -37,8 +37,9 @@ Give the generated properties an exact reference, as #138 proposes. The solver i
 
 ## Tests
 
-- Regressions, each failing on main and passing after: `QUADPROG_SEED` 362896 and 721786; `QUADPROG_SCALE_SEED` 897814, 259066 and 420221; 592224 as a control.
+- Regressions, each failing on main's checkers and passing after, as fixed programs in `test_quadraticProgramExact.ts`: the failing trial of `QUADPROG_SEED` 362896 and 721786 and of `QUADPROG_SCALE_SEED` 897814 and 259066.
 - The exact reference itself, both ways:
-  - hand programs with a known f\*: a vertex, an optimal edge (Q = 0), a semidefinite Q with a flat direction, and a degenerate vertex;
-  - a wrong x rejected: #138's round-30 and round-31 programs, where the objective is above f\* or x is infeasible beyond the allowance.
-- A seed sweep over the generated properties. Measure run time; keep the trial count and the CI budget as they are.
+  - hand programs with a known f\*: a vertex, an optimal edge (Q = 0), a semidefinite Q with a flat direction, a degenerate vertex, repeated and empty equalities, a fractional optimum, an infeasible program;
+  - a wrong x rejected: #138's round-30 and round-31 programs and #203's round-10 programs (cancelling large gradient terms); each allowance just met and just missed.
+- A mutation check: each decision above inverted in turn; the tests must fail.
+- A seed sweep over the generated properties, the failing and passing seeds above among them. The trial count stays.
