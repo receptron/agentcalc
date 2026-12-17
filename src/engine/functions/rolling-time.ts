@@ -3,9 +3,9 @@
  * `rolling("7D", on=dates, min_periods=…, closed=…)`. The rules live in rolling-time-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, requiredArg, type FunctionContext } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import type { CellValue } from "../types";
+import type { CellValue, FormulaValue } from "../types";
 import { answerOverNoPoints, emptyWindowAnswer, type WindowFunction } from "./empty-window";
 import { aggregatorFor } from "./let-lambda";
 import { closedSide, durationMilliseconds, timeWindows, type ClosedSide } from "./rolling-time-math";
@@ -57,9 +57,10 @@ interface DurationWindow {
   closed: ClosedSide;
 }
 
-/** The duration window the arguments after the values give, or the first error among them. */
-function durationWindowArg(args: string[], context: FunctionContext, series: Series): DurationWindow | SpreadsheetError {
-  const windowMs = durationMilliseconds(String(valueOrError(args[WINDOW_ARG] ?? "", context)));
+/** The duration window the arguments after the values give, or the first error among them; the window itself is
+ *  calculated by `windowRead`. */
+function durationWindowArg(args: string[], context: FunctionContext, windowRead: FunctionContext, series: Series): DurationWindow | SpreadsheetError {
+  const windowMs = durationMilliseconds(String(valueOrError(args[WINDOW_ARG] ?? "", windowRead)));
   if (windowMs === null) return VALUE_ERROR;
   const minPeriods = optionalNumberArg(args, context, MIN_PERIODS_ARG, DURATION_MIN_PERIODS);
   if (typeof minPeriods !== "number") return minPeriods;
@@ -83,16 +84,17 @@ function durationAnswers(series: Series, window: DurationWindow, windowFunction:
   return windows.map((span) => (span ? windowAnswer(values, span, windowFunction) : NA_ERROR));
 }
 
-/** ROLLING with a duration window: the function over each point's window, along the series; with by, within its group. */
-export const durationRollingHandler: FunctionHandler = (args, context) => {
+/** ROLLING with a duration window: the function over each point's window, along the series; with by, within its group.
+ *  The window is calculated by `windowRead`, which already read it to tell a duration. */
+export function durationRollingHandler(args: string[], context: FunctionContext, windowRead: FunctionContext): FormulaValue {
   const series = seriesArg(args, context, 0);
   if (isSpreadsheetErrorValue(series)) return series;
   const aggregate = aggregatorFor(requiredArg(context, args, 2), context);
   if (isSpreadsheetErrorValue(aggregate)) return aggregate;
-  const window = durationWindowArg(args, context, series);
+  const window = durationWindowArg(args, context, windowRead, series);
   if (isSpreadsheetErrorValue(window)) return window;
   const shape = { count: series.values.length, isRow: series.isRow };
   const windowFunction = { aggregate, empty: emptyWindowAnswer(requiredArg(context, args, 2), (name) => functionRegistry.hasFunction(name)) };
   const answers = answersByGroup(args, context, ROLLING_BY_ARG, shape, (positions) => durationAnswers(series, window, windowFunction, positions));
   return isSpreadsheetErrorValue(answers) ? answers : alongSeries(series, answers);
-};
+}
