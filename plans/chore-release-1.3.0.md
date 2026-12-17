@@ -14,8 +14,8 @@ release that has it. The release does not wait for #143 (MINIMIZE linear constra
   changed incompatibly.
 - `docs/ChangeLog.md`: the Unreleased section becomes `## 1.3.0`. Entries are added for the user-visible PRs merged
   since v1.2.0 that did not write one: #274, #210, #204, #199, #184, #108, #130, #117 (new), #252, #244, #238, #188,
-  #155, #153, #137, #142 (fixed), #192 (docs). #157's entry came in #162.
-- No line for the PRs that change only tests or internals, as in 1.2.0: #271, #270, #269, #251, #203, #186, #146,
+  #155, #153, #137, #142 (fixed), #192, #186 (docs). #157's entry came in #162.
+- No line for the PRs that change only tests or internals, as in 1.2.0: #271, #270, #269, #251, #203, #146,
   #132, #147.
 
 ## Not in this release
