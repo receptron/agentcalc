@@ -78,6 +78,7 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     "x:(B2):IF(TRUE,Sheet2!C3)",
     "2:(3:4):5:IF(TRUE,#N/A,Sheet2!C1)",
     "(2:3):CHOOSE(1,A2,Sheet2!C3)",
+    "('Sheet2'!A1):IF(TRUE,B2,Sheet2!C3)",
     "(A:B):CHOOSE(1,A2,Sheet2!C3)",
     "(A1):CHOOSE(1,B2,Sheet2!C3):LAMBDA(y,y)(C3)",
     "LAMBDA(y,y)(C3):(A1):CHOOSE(1,B2,Sheet2!C3)",
@@ -159,12 +160,21 @@ const CALL_CHAIN_TRIALS = 150;
 const OWN_SHEET_CELLS = ["$A2", "A6", "B$3", "C4"];
 const OWN_SHEET_REFERENCES = [...OWN_SHEET_CELLS, "A1:B2"];
 const CALL_ARGUMENTS = ["Sheet2!F4:F1", "Sheet2!A1", "'Sheet2'!B2", "A3", "1"];
+const FOREIGN_CELLS = ["Sheet2!A1", "'Sheet2'!B2"];
 
 /** A chain operand on the formula's own sheet: a cell, or a call answering a reference with perhaps a sheet among its
  *  arguments; written bare and, half the time, in brackets. */
 function callChainOperand(random: Random): readonly [string, string] {
   const [reference, argument] = [pick(random, OWN_SHEET_REFERENCES), pick(random, CALL_ARGUMENTS)];
-  const shapes = [pick(random, OWN_SHEET_CELLS), `CHOOSE(1,${reference},${argument})`, `IF(TRUE,${reference},${argument})`, `OFFSET(${reference},0,0)`];
+  const foreign = pick(random, FOREIGN_CELLS);
+  const shapes = [
+    pick(random, OWN_SHEET_CELLS),
+    `CHOOSE(1,${reference},${argument})`,
+    `IF(TRUE,${reference},${argument})`,
+    `IF(TRUE,${foreign},${reference})`,
+    `OFFSET(${reference},0,0)`,
+    `OFFSET(${foreign},0,0)`,
+  ];
   const bare = pick(random, shapes);
   return [random() < 0.5 ? `(${bare})` : bare, bare];
 }
@@ -207,6 +217,35 @@ describe(`a chain of cells and calls whose call names a sheet among its argument
       assert.equal(twoSheetAnswer(formula), "#VALUE!", formula),
     );
     assert.equal(twoSheetAnswer("=SUM(OFFSET(Sheet2!A1,0,0):Sheet2!B2)"), 1 + 2 + 11 + 12 + 4 * SHEET2_OFFSET);
+  });
+
+  it("fails a chain whose call answers another sheet's cell on its left, as without the brackets", () => {
+    ["=SUM(IF(TRUE,Sheet2!A6,A1):(B2))", "=SUM(IF(TRUE,Sheet2!A6,A1):B2)"].forEach((formula) => assert.equal(twoSheetAnswer(formula), "#VALUE!", formula));
+  });
+
+  it("keeps a chain whose call an array decides, which no range can end", () => {
+    [
+      "=SUM((B2):IF({1},A6,Sheet2!A1))",
+      "=SUM(IF({1},A6,Sheet2!A1):(B2))",
+      "=SUM((B2):CHOOSE({1},A6,Sheet2!A1))",
+      "=SUM((B2):IFS(0,Sheet2!A1,{1},A6))",
+      "=SUM((B2):SWITCH(1,{1},A6,Sheet2!A1))",
+    ].forEach((formula) => assert.equal(twoSheetAnswer(formula), "#VALUE!", formula));
+  });
+
+  it("reads a permitted chain in each function that reads its arguments at once, as without the brackets", () => {
+    // A2:A6 holds 11, 21, 31, 41 and 51.
+    const expected: readonly (readonly [string, number])[] = [
+      ["COUNT", 5],
+      ["COUNTA", 5],
+      ["AVERAGE", 31],
+      ["MIN", 11],
+      ["MAX", 51],
+    ];
+    expected.forEach(([name, answer]) => {
+      assert.equal(twoSheetAnswer(`=${name}((A2):CHOOSE(1,A6,Sheet2!A1))`), answer, name);
+      assert.equal(twoSheetAnswer(`=${name}(A2:CHOOSE(1,A6,Sheet2!A1))`), answer, name);
+    });
   });
 
   it("answers each generated chain as it reads without the brackets", () => {
@@ -323,8 +362,10 @@ describe("a long formula of chains", () => {
 });
 
 describe("the argument counts a listed call is permitted with", () => {
-  it("counts no comma inside an array constant as an argument's", () => {
-    assert.equal(twoSheetAnswer("=ROWS((A2):IF(TRUE,A6,Sheet2!A1+{1,2}))"), twoSheetAnswer("=ROWS(A2:IF(TRUE,A6,Sheet2!A1+{1,2}))"));
+  it("keeps a chain whose call holds an array constant, which may decide it by an array", () => {
+    ["ROWS((A2):IF(TRUE,A6,Sheet2!A1+{1,2}))", "SUM((B2):IFS(TRUE,A6,Sheet2!A1+{1,2}))"].forEach((formula) =>
+      assert.equal(withRangeOperandBracketsDropped(formula), formula),
+    );
     assert.equal(twoSheetAnswer("=SUM((B2):IFS(TRUE,A6,Sheet2!A1+{1,2}))"), "#VALUE!");
   });
 
@@ -334,5 +375,6 @@ describe("the argument counts a listed call is permitted with", () => {
     assert.equal(twoSheetAnswer(`=ROWS((A2):${choose(254)})`), twoSheetAnswer(`=ROWS(A2:${choose(254)})`));
     assert.equal(twoSheetAnswer(`=ROWS((A2):${ifs(127)})`), twoSheetAnswer(`=ROWS(A2:${ifs(127)})`));
     assert.equal(withRangeOperandBracketsDropped(`ROWS((A2):${ifs(128)})`), `ROWS((A2):${ifs(128)})`);
+    assert.equal(withRangeOperandBracketsDropped(`ROWS((A2):${choose(255)})`), `ROWS((A2):${choose(255)})`);
   });
 });

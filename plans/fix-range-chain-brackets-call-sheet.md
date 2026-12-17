@@ -27,7 +27,9 @@ its sheet, and the evaluator read the bracketed chain wrongly.
   go) is read so too. Every other chain keeps main's reading, safe ones included: a third operand, a spaced call (`CHOOSE (1,…)`), a group or
   intersection around it, a sheet mark before it (`Sheet2!(A1):(B2)`). Beside `:`,
   a blank cell IFERROR, IFNA or a nested OFFSET or INDIRECT reaches is read as a value, bracketed or not, so those keep
-  main's reading here. For a name: defined names are written in
+  main's reading here. The call itself is permitted only with its arguments written only with cells, a sheet before `!`, TRUE or FALSE, numbers, text, errors and the operators between them, and a range only in an argument the call may answer (review 13: an array
+  constant can decide a choice by an array, `=SUM((B2):IF({1},A6,Sheet2!A1))`, which no range can end). Anything else
+  among its arguments, a call, a bracket, a name, a space, keeps main's reading, rejecting some safe chains on purpose. For a name: defined names are written in
   before brackets are read, but a LET name is bound after, so its sheet is unknown then (`=LET(x,Sheet2!A1,SUM(x:(B2):IF(TRUE,Sheet2!C3)))`
   stays #VALUE!).
 - Not here: a name bound to a reference on another sheet in a two-operand chain (`=LET(x,Sheet2!A1,SUM(x:(B2)))`

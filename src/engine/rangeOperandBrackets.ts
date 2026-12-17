@@ -107,28 +107,57 @@ const READ_AS_REFERENCE: ReadonlyMap<string, (count: number) => boolean> = new M
   ["INDIRECT", (count: number) => count === 1 || count === 2],
 ]);
 
-/** How many arguments the call whose argument list opens after `at` and closes at `close` is written with: a comma
- *  inside a nested call or an array constant (`{1,2}`) separates none of them. */
-function argumentCount(tokens: readonly FormulaToken[], at: number, close: number): number {
-  const depth = { at: 0 };
-  const commas = tokens.slice(at + 1, close).filter((token) => {
-    if (isOther(token, "(") || isOther(token, "{")) depth.at += 1;
-    if (isOther(token, ")") || isOther(token, "}")) depth.at -= 1;
-    return isOther(token, ",") && depth.at === 1;
-  });
-  return commas.length + 1;
-}
-
-/** Whether a call operand is read where it is written: one call from READ_AS_REFERENCE and nothing else, its arguments holding no call
- *  (a blank cell a nested OFFSET or INDIRECT reaches is read as a value beside `:`) and no bracket (a union such as
- *  INDEX's `(A6,Sheet2!A1)` is checked across its areas' sheets only when calculated), its argument list ending it. */
+/** Whether a call operand is read where it is written: one call from READ_AS_REFERENCE and nothing else, written with
+ *  arguments as `isPermittedArgumentToken` admits, its argument list ending it. */
 function isPlainCall(tokens: readonly FormulaToken[], operand: RangeOperand): boolean {
   const at = calledAt(tokens, operand);
   const takes = at === -1 ? undefined : READ_AS_REFERENCE.get(tokens[at]?.text.toUpperCase() ?? "");
   if (takes === undefined || callCount(tokens, operand) !== 1 || !spansOperand(tokens, at, operand)) return false;
-  const close = argumentsClose(tokens, at);
-  const bracketed = tokens.slice(at + 1, close).filter((token) => isOther(token, "(")).length > 1;
-  return !bracketed && takes(argumentCount(tokens, at, close)) && !isOther(tokenAfter(tokens, operand.last), "(");
+  const callArguments = argumentsAt(tokens, at + 2, argumentsClose(tokens, at));
+  const answering = ANSWERING_POSITION.get(tokens[at]?.text.toUpperCase() ?? "") ?? (() => false);
+  const count = callArguments.length;
+  const permitted = callArguments.every((argument, index) =>
+    argument.every((tokenAt) => isPermittedArgumentToken(tokens[tokenAt], tokens[tokenAt + 1], answering(index + 1, count))),
+  );
+  return permitted && takes(count) && !isOther(tokenAfter(tokens, operand.last), "(");
+}
+
+// The arguments a listed call may answer as its reference, by 1-based position and argument count; every other one
+// decides which, and is held to a single value.
+const ANSWERING_POSITION: ReadonlyMap<string, (position: number, count: number) => boolean> = new Map([
+  ["CHOOSE", (position: number) => position >= 2],
+  ["IF", (position: number) => position >= 2],
+  ["IFS", (position: number) => position % 2 === 0],
+  ["SWITCH", (position: number, count: number) => (position >= 3 && position % 2 === 1) || (count % 2 === 0 && position === count)],
+  ["INDEX", (position: number) => position === 1],
+  ["OFFSET", (position: number) => position === 1],
+]);
+
+/** The token indices of each argument between `from` and `close`, split at the commas. */
+function argumentsAt(tokens: readonly FormulaToken[], from: number, close: number): number[][] {
+  return tokens.slice(from, close).reduce<number[][]>(
+    (argumentsSoFar, token, offset) => {
+      if (isOther(token, ",")) return [...argumentsSoFar, []];
+      argumentsSoFar[argumentsSoFar.length - 1]?.push(from + offset);
+      return argumentsSoFar;
+    },
+    [[]],
+  );
+}
+
+const CELL_WORD = /^\$?[A-Z]{1,3}\$?\d+$/i;
+const LOGICAL_WORD = /^(?:TRUE|FALSE)$/i;
+const ARGUMENT_OPERATORS: ReadonlySet<string> = new Set(["!", "+", "-", "*", "/", "&", "<", ">", "=", "^", "%"]);
+
+/** Whether a token may stand among a listed call's arguments: a cell, a sheet before `!`, TRUE or FALSE, a number, text
+ *  or an error, the operators between them, and `:` in an argument the call may answer. Anything else, an array
+ *  constant, a bracket, a call, a name, a space or a range that decides, may decide the call by an array or a
+ *  reference checked only when calculated, so the chain keeps main's reading; this rejects some safe calls, on purpose. */
+function isPermittedArgumentToken(token: FormulaToken | undefined, next: FormulaToken | undefined, answering: boolean): boolean {
+  if (token === undefined) return false;
+  if (token.kind === "number" || token.kind === "text" || token.kind === "error" || token.kind === "sheet") return true;
+  if (token.kind === "word") return CELL_WORD.test(token.text) || LOGICAL_WORD.test(token.text) || isOther(next, "!");
+  return ARGUMENT_OPERATORS.has(token.text) || (answering && token.text === ":");
 }
 
 /** Whether an operand is one the chain reads where it is written: one cell (in brackets or not, on a named sheet or not)
