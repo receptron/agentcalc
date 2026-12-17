@@ -8,7 +8,8 @@ import assert from "node:assert/strict";
 import { activeSetSearch } from "../../src/engine/functions/active-set-math.ts";
 import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import { assertClose, checkFeasible, checkStationary, CLOSE_SHARE, mappedBackSlack, SLACK, spilled } from "./quadraticProgramChecks.ts";
+import { assertClose, CLOSE_SHARE, SLACK, spilled } from "./quadraticProgramChecks.ts";
+import { rescaledAnswerFaults } from "./quadraticProgramVerdict.ts";
 import { generatedProblem } from "./quadraticProgramGenerator.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 
@@ -301,7 +302,7 @@ const magnitude = (problem: QuadraticProgramSpec, point: readonly number[]): num
   (1 + point.reduce((largest, value) => Math.max(largest, Math.abs(value)), 0)) ** 2;
 
 describe(`QUADPROG over rescaled generated programs (seed ${SEED}, rerun with QUADPROG_SCALE_SEED)`, () => {
-  it("answers a program rescaled by powers of ten as it answers the original, feasible and stationary", () =>
+  it("answers a program rescaled by powers of ten as it answers the original, at its own exact optimum", () =>
     forTrials(SEED, TRIALS, (random) => {
       const { problem, point } = generatedProblem(random);
       const original = solveQuadraticProgram(problem);
@@ -316,9 +317,6 @@ describe(`QUADPROG over rescaled generated programs (seed ${SEED}, rerun with QU
       }
       const gap = Math.abs(answer.fun / objectiveFactor - original.fun);
       assert.ok(gap <= RESCALED_SHARE * magnitude(problem, point), `${context}: ${answer.fun / objectiveFactor} vs ${original.fun}`);
-      const x = answer.x.map((value, j) => value * (variableScales[j] ?? 1));
-      const boxSlack = mappedBackSlack(problem, x);
-      checkFeasible(problem, x, context, boxSlack);
-      checkStationary(problem, x, context, boxSlack);
+      assert.deepEqual(rescaledAnswerFaults(problem, scaled, answer.x, variableScales).faults, [], context);
     }));
 });
