@@ -139,7 +139,8 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   part of f (where it falls near 1E-6, MINIMIZE and scipy can stop on opposite sides of the test, since scipy's
   subproblem solver rounds in proportion to the gradient; decided on #1727 after round e13 to be a limit under
   contract (a) too), and an eleventh trial that crosses a steep minimum to a point of the same height, and a full
-  step that crosses the minimum and changes f by less than 1E-6, and a first step that a row cuts below 1E-6.
+  step that crosses the minimum and changes f by less than 1E-6, and a first step that a row cuts below 1E-6, and a trial the line search has shortened whose step or change
+  in f is below 1E-6.
   Each subproblem also carries QUADPROG's stated limits, even where scipy succeeds (decided on #1727 after contract
   round 6): numbers near the ends of the double range, and rows so nearly dependent that the weights combining one
   from the others leave a coefficient more than about 1E8 smaller than theirs. QUADPROG's rank decision on such rows

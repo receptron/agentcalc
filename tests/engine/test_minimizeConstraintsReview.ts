@@ -159,6 +159,14 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,-10*INDEX(p,1)+2.5E-9*(INDEX(p,2)-100)^2),{0,0},,,,{1,0},5E-7)", [5e-7, 4.999999418942025e-7], 0.00001999999975000003);
   });
 
+  it("stops after a shortened trial whose step is below 1E-6, as scipy does (a documented limit)", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,1E7*INDEX(p,1)^2+(INDEX(p,2)-1)^2),{5E-7,0},,,,{0,1},2)", [-1.9529010256826503e-8, 1.0238021715827024e-7], 0.9999997990533984);
+  });
+
+  it("stops after a shortened trial whose change in f is below 1E-6, as scipy does (a documented limit)", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,0.001*SUMSQ(p-{1,1})+100*MAX(0,INDEX(p,1)-0.001)^2),{0,0},,,,{0,1},2)", [0.0001999999978579581, 0.0001999999978579581], 0.0019992000800085666);
+  });
+
   it("answers where Kraft's tests stop, as scipy does, without searching on from there", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1000000000*(INDEX(p,1)-INDEX(p,2))^2+(INDEX(p,2)-2)^2),{1,1},,,,{0,1},1)", [1, 1], 1);
     assertLandsOn("=MINIMIZE(LAMBDA(p,100000000*(INDEX(p,1)-INDEX(p,2))^2+(INDEX(p,2)-2)^2),{0,0},,,,{0,1},1)", [0, 0], 4);
