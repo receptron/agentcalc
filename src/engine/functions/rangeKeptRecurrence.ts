@@ -107,18 +107,34 @@ function boundedRecurrence(length: number, terms: ScaledTerms): Bounded[] {
   }, []);
 }
 
-/** The scaled coefficient as a double where its bound is within the limit and it is 0 or a normal number, which keeps
- *  every digit the bound vouches for; else null. */
-function vouchedAnswer(vouched: Bounded | undefined): number | null {
-  if (vouched === undefined || !withinLimit(vouched)) return null;
-  const answer = plainValue(vouched.value);
-  return vouched.value.mantissa === 0 || (Number.isFinite(answer) && Math.abs(answer) >= SMALLEST_NORMAL) ? answer : null;
+/** The double a step's value rounds to, when the step is within the limit and that double is finite; null otherwise. */
+function boundedAnswer(step: Bounded | undefined): number | null {
+  if (step === undefined || !withinLimit(step)) return null;
+  const answer = plainValue(step.value);
+  return Number.isFinite(answer) ? answer : null;
 }
 
-/** The plain coefficients, with each one that is not finite taken from the scaled route where that route vouches for
- *  it, and left as it is where it does not. */
+/** A step's answer, when the limit holds for it as a double too: an exact 0 or a normal number. */
+function vouchedAnswer(step: Bounded | undefined): number | null {
+  const answer = boundedAnswer(step);
+  return answer !== null && (step?.value.mantissa === 0 || Math.abs(answer) >= SMALLEST_NORMAL) ? answer : null;
+}
+
+/** Whether a coefficient the plain recurrence kept is the one the scaled route bounds, to the limit; an answer below the
+ *  normal numbers is measured against the smallest normal one, since its digits fall away as a double anyway. */
+function agrees(kept: number, step: Bounded | undefined): boolean {
+  const answer = boundedAnswer(step);
+  return answer !== null && Math.abs(kept - answer) <= SCALED_ERROR_LIMIT * Math.max(Math.abs(answer), SMALLEST_NORMAL);
+}
+
+/** The plain coefficients, with those that are not finite taken from the scaled route — only when that route vouches for
+ *  each of them and agrees with every one the plain recurrence kept. A series with any coefficient not finite is #NUM!
+ *  whole, so a partial recovery would show nothing, and one beside a kept coefficient the scaled route shows to be wrong
+ *  would show that wrong coefficient where #NUM! stood. */
 export function rangeKeptRecurrence(plain: readonly number[], terms: ScaledTerms): number[] {
   if (plain.every(Number.isFinite)) return [...plain];
-  const scaled = boundedRecurrence(plain.length, terms);
-  return plain.map((value, k) => (Number.isFinite(value) ? value : (vouchedAnswer(scaled[k]) ?? value)));
+  const steps = boundedRecurrence(plain.length, terms);
+  const recovered = plain.map((value, k) => (Number.isFinite(value) ? value : (vouchedAnswer(steps[k]) ?? Number.NaN)));
+  const consistent = plain.every((value, k) => (Number.isFinite(value) ? agrees(value, steps[k]) : Number.isFinite(recovered[k])));
+  return consistent ? recovered : [...plain];
 }

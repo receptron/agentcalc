@@ -165,8 +165,8 @@ const CANCELLING_DIVISOR = [3, 12, 36];
 describe("a coefficient the scaled route cannot vouch for", () => {
   [1e290, 1e300, 1e306].forEach((last) => {
     it(`stays as the plain recurrence left it where cancellation can have taken its digits (a₂ = ${last})`, () => {
-      const answer = divideSeries([1e308, 1e308, last], CANCELLING_DIVISOR);
-      assert.deepEqual(answer, [3.333333333333333e307, -1e308, Number.NaN]);
+      const series = [1e308, 1e308, last];
+      assert.deepEqual(divideSeries(series, CANCELLING_DIVISOR), plain.divide(series, CANCELLING_DIVISOR));
     });
   });
 
@@ -188,6 +188,35 @@ describe("a coefficient the scaled route cannot vouch for", () => {
       const last = (answer() ?? []).at(-1);
       assert.ok(last !== undefined && Number.isNaN(last), `${label}: ${last}`);
     });
+  });
+
+  // x¹ = a₀·(−1e308) + 4 cancels thirty bits, so its one rounding leaves it wrong by about 2^-26 of itself (mpmath
+  // 3.725290367081098e-9 against 3.725290298461914e-9); x² overflows in the plain sum and is exactly a₀.
+  it("leaves the series as the plain recurrence left it beside a kept coefficient wrong by more than the limit", () => {
+    const [series, other] = [
+      [(4 * (1 - 2 ** -30)) / 1e308, 2, 1e308],
+      [2, -1e308, 1],
+    ];
+    assert.deepEqual(multiplySeries(series, other), plain.multiply(series, other));
+  });
+
+  // e^{a₀} is subnormal, so the kept x⁰ and x¹ hold few digits, but they are its nearest doubles; x² is normal (mpmath
+  // 4.294047486054245e-12).
+  it("takes a series whose kept coefficients are below the normal numbers but are their nearest doubles", () => {
+    const answer = expSeries([-735.37, 3, 1e308]);
+    assert.ok(Math.abs(at(answer, 2) - 4.294047486054245e-12) <= SCALED_ERROR_LIMIT * 4.294047486054245e-12, `${answer}`);
+  });
+
+  // The plain x² is 0 where the exact one is 1 (2e16 + 1 − 2e16); x³ is ∞ − ∞, which the scaled route answers.
+  it("leaves the whole series as #NUM! where it would show a kept coefficient the scaled route shows to be wrong", () => {
+    const formula = "=TAYLOR(LAMBDA(x,(1E16+x-1E16*x^2+1E308*x^3)*(2+x+2*x^2-2E292*x^3)),0,3)";
+    assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]);
+  });
+
+  // e^{-746} underflows, so the plain x¹ of the first EXP is 0 where the exact one is a normal 1.0382848095158283e-16.
+  it("leaves the whole series as #NUM! where a kept 0 stands for a normal coefficient", () => {
+    const formula = "=TAYLOR(LAMBDA(x,EXP(-746+1E308*x+1E308*x^2)-EXP(-746+1E308*x)),0,2)";
+    assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]);
   });
 
   it("leaves EXP's coefficient that is subnormal as a double as the plain recurrence did", () => {

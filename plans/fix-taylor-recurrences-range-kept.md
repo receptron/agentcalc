@@ -29,9 +29,12 @@ The design #168 and #240 use for the constant power, in its own pure file `range
   mantissa and a power of two, every product exact (`productPieces`), the sum rounded once (`scaledSum`), then divided
   by each exact divisor. Each coefficient carries a bound on its error: every product's spread from its factors'
   bounds, the sum's rounding and each division's.
-- A coefficient the plain recurrence kept finite stands. One it did not is taken from the scaled route where its bound
-  is within `SCALED_ERROR_LIMIT` of itself, and stays as it was elsewhere: products that overflow while their sum does not have
-  cancelled, and cancellation can leave no digit of the rounding of earlier coefficients standing.
+- A coefficient the plain recurrence kept finite stands. Those it did not are taken from the scaled route all together
+  or not at all: only where the bound of every coefficient is within `SCALED_ERROR_LIMIT` of itself and every kept
+  coefficient agrees with the scaled one to that limit (one below the normal numbers measured against the smallest
+  normal). Products that overflow while their sum does not have cancelled, and cancellation can leave no digit of the
+  rounding of earlier coefficients standing; a series with any coefficient not finite is #NUM! whole, so a partial
+  recovery shows nothing, and one beside a kept coefficient that is wrong would show that coefficient.
 - A taken coefficient must also be 0 or a normal number as a double: a subnormal can keep fewer digits than the limit
   vouches for, and is left as the plain recurrence did.
 - The bound is worked in rounded arithmetic, so each step's spread carries a small margin over what it bounds, and
