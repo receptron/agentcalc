@@ -28,6 +28,7 @@ import {
   termMagnitudes,
   unitInLastPlace,
   residualStandardOf,
+  informativeRows,
   standardised,
   lineOf,
   type Scale,
@@ -37,11 +38,12 @@ import { testedRow, testedTable } from "./tested-coefficients-math";
 
 type Read<T> = T | SpreadsheetError;
 
-/** A preparation whose residuals are all rounding: the likelihood grows without bound as σ → 0, whatever the basis. */
+/** A preparation whose residuals are all rounding: the likelihood grows without bound as σ → 0 on that basis;
+ *  informative names the rows that bound σ there (the events, and the subjects censored at or above them). */
 interface Unbounded {
   unbounded: true;
+  informative: boolean[];
 }
-const UNBOUNDED: Unbounded = { unbounded: true };
 const isUnbounded = (value: object): value is Unbounded => "unbounded" in value;
 
 /** One subject: its duration (above 0), whether it ended by the event, and its covariates. */
@@ -153,7 +155,7 @@ function scaledSubjects(subjects: readonly AftSubject[], basis: readonly boolean
   const magnitudes = termMagnitudes(columns, logs, line);
   const propagated = propagatedRounding(columns, magnitudes.map(unitInLastPlace), basis, gramInverse);
   const residual = residualStandardOf(residuals, events, { magnitudes, basis, propagated });
-  if (isSpreadsheetErrorValue(residual)) return UNBOUNDED;
+  if (isSpreadsheetErrorValue(residual)) return { unbounded: true, informative: informativeRows(residuals, events) };
   const time = { centre: reference + line.level + residual.centre, spread: residual.spread };
   const scaled = subjects.map((subject, i) => ({
     y: standardised(residuals[i] ?? 0, residual),
@@ -251,7 +253,15 @@ export function fitAft(subjects: readonly AftSubject[], distribution: Distributi
   return isUnbounded(fit) ? NUM_ERROR : fit;
 }
 
-/** The fit prepared on the events, else on every subject; unbounded as soon as the events' preparation is. */
+function onInformative(law: ErrorLaw, subjects: readonly AftSubject[], onEvents: Unbounded, test: IdentificationTest): Read<AftFit> | Unbounded {
+  const { informative } = onEvents;
+  if (!informative.some((kept, i) => kept && !subjects[i]?.event)) return onEvents;
+  const retried = fitOn(law, subjects, informative, test);
+  return isUnbounded(retried) || isSpreadsheetErrorValue(retried) ? onEvents : retried;
+}
+
+/** The fit prepared on the events, else on every subject. Where the events' preparation is unbounded, the
+ *  subjects censored at or above their line can still bound σ: prepared on those rows too, else unbounded. */
 function preparedFit(law: ErrorLaw, subjects: readonly AftSubject[], test: IdentificationTest): Read<AftFit> | Unbounded {
   const onEvents = fitOn(
     law,
@@ -259,7 +269,8 @@ function preparedFit(law: ErrorLaw, subjects: readonly AftSubject[], test: Ident
     subjects.map((subject) => subject.event),
     test,
   );
-  if (isUnbounded(onEvents) || !isSpreadsheetErrorValue(onEvents)) return onEvents;
+  if (isUnbounded(onEvents)) return onInformative(law, subjects, onEvents, test);
+  if (!isSpreadsheetErrorValue(onEvents)) return onEvents;
   return fitOn(
     law,
     subjects,

@@ -18,18 +18,33 @@ export function gramInverseOf(columns: readonly (readonly number[])[], kept: rea
 
 const dot = (left: readonly number[], right: readonly number[]): number => left.reduce((sum, value, h) => sum + value * (right[h] ?? 0), 0);
 
-/** For each row i, Σ_k |h_ik|·unit_k over the basis rows k, where h_ik = x̃_i·(X̃ᵀX̃)⁻¹·x̃_k is how far the line's value at
- *  i moves when row k's y moves by 1: the rounding of the basis rows' terms as the line carries it to row i. */
+/** The rounding the line carries to row i, Σ_k |h_ik|·unit_k over the basis rows k, where h_ik = x̃_i·(X̃ᵀX̃)⁻¹·x̃_k is
+ *  how far the line's value at i moves when row k's y moves by 1; and a bound at or above it that costs no pairs. */
+export interface Propagation {
+  exact: (i: number) => number;
+  bound: (i: number) => number;
+}
+
+// Covers the rounding of the exact sum's dot products, which can lift it a few units past the bound's.
+const BOUND_MARGIN = 2;
+
+/** The rounding each row receives through the line. The bound is the triangle inequality on the same lever,
+ *  |l·x_k| ≤ Σ_j |l_j|·|x_kj|, summed over k first, so it needs no pairs and holds whatever the inverse is. */
 export function propagatedRounding(
   columns: readonly (readonly number[])[],
   units: readonly number[],
   basis: readonly boolean[],
   gramInverse: Matrix,
-): number[] {
+): Propagation {
   const rows = basis.map((_, k) => k).filter((k) => basis[k]);
   const basisRows = rows.map((k) => designRow(columns, k));
-  return units.map((_, i) => {
-    const lever = gramInverse.map((row) => dot(row, designRow(columns, i)));
-    return basisRows.reduce((sum, row, r) => sum + Math.abs(dot(lever, row)) * (units[rows[r] ?? 0] ?? 0), 0);
-  });
+  const leverOf = (i: number): number[] => gramInverse.map((row) => dot(row, designRow(columns, i)));
+  const reach = gramInverse.map((_, j) => basisRows.reduce((sum, row, r) => sum + Math.abs(row[j] ?? 0) * (units[rows[r] ?? 0] ?? 0), 0));
+  return {
+    exact: (i) => {
+      const lever = leverOf(i);
+      return basisRows.reduce((sum, row, r) => sum + Math.abs(dot(lever, row)) * (units[rows[r] ?? 0] ?? 0), 0);
+    },
+    bound: (i) => BOUND_MARGIN * leverOf(i).reduce((sum, value, j) => sum + Math.abs(value) * (reach[j] ?? 0), 0),
+  };
 }

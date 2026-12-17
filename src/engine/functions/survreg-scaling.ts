@@ -19,6 +19,7 @@ import { scaleExponent } from "./equilibration";
 import { ddDivideBy, ddValue, nextAfter } from "./double-double-math";
 import { type Piece, productPieces, roundedSum, scaledOf, scaledSum, sumOfProducts } from "./exact-residual-math";
 import type { Matrix } from "./matrix-math";
+import type { Propagation } from "./survreg-floor";
 import { plainValue, type ScaledNumber, timesPowerOfTwo } from "./scaledNumber";
 
 /** A column's centre and spread; a constant column keeps spread 1, so that it centres to 0s. */
@@ -137,6 +138,12 @@ const MANTISSA_BITS = 52;
 /** The gap between a positive normal double and the next one up; 0 for 0. */
 export const unitInLastPlace = (magnitude: number): number => (magnitude > 0 ? 2 ** (scaleExponent([magnitude]) - MANTISSA_BITS) : 0);
 
+/** The events and the subjects censored at or above the lowest event's residual: the rows that bound σ from below. */
+export function informativeRows(residuals: readonly number[], events: readonly boolean[]): boolean[] {
+  const lowestEvent = residuals.reduce((low, value, i) => (events[i] ? Math.min(low, value) : low), Number.POSITIVE_INFINITY);
+  return residuals.map((value, i) => (events[i] ?? false) || value >= lowestEvent);
+}
+
 /** The standard of the residual log times over the first rows where one departs beyond its rounding (one departure
  *  is enough: averaged over many rows it would read as rounding): the events', then the events' with the subjects
  *  censored at or above the lowest event (early censoring, which barely moves the fit, would otherwise set the scale);
@@ -148,17 +155,19 @@ export const unitInLastPlace = (magnitude: number): number => (magnitude > 0 ? 2
 export function residualStandardOf(
   residuals: readonly number[],
   events: readonly boolean[],
-  { magnitudes, basis, propagated = [] }: { magnitudes: readonly number[]; basis: readonly boolean[]; propagated?: readonly number[] },
+  { magnitudes, basis, propagated }: { magnitudes: readonly number[]; basis: readonly boolean[]; propagated?: Propagation },
 ): Standard | SpreadsheetError {
-  const lowestEvent = residuals.reduce((low, value, i) => (events[i] ? Math.min(low, value) : low), Number.POSITIVE_INFINITY);
-  const informative = residuals.map((value, i) => (events[i] ?? false) || value >= lowestEvent);
   const shared = largestOf(magnitudes.filter((_, i) => basis[i]));
-  const floorAt = (i: number): number => RESIDUAL_ROUNDING * Math.max(unitInLastPlace(Math.max(shared, Math.abs(magnitudes[i] ?? 0))), propagated[i] ?? 0);
+  const ownFloorAt = (i: number): number => RESIDUAL_ROUNDING * unitInLastPlace(Math.max(shared, Math.abs(magnitudes[i] ?? 0)));
+  // Beyond RESIDUAL_ROUNDING × max(own, propagated); the bound settles most rows before the exact sum is needed.
+  const departs = (distance: number, i: number): boolean =>
+    distance > ownFloorAt(i) &&
+    (propagated === undefined || distance > RESIDUAL_ROUNDING * propagated.bound(i) || distance > RESIDUAL_ROUNDING * propagated.exact(i));
   const beyondRounding = (kept: readonly boolean[]): boolean => {
     const { centre } = momentsOf(residuals.filter((_, i) => kept[i] && basis[i]));
-    return residuals.some((value, i) => kept[i] && Math.abs(value - centre) > floorAt(i));
+    return residuals.some((value, i) => kept[i] && departs(Math.abs(value - centre), i));
   };
-  const varying = [events, informative].find(beyondRounding);
+  const varying = [events, informativeRows(residuals, events)].find(beyondRounding);
   return varying ? momentsOf(residuals.filter((_, i) => varying[i])) : NUM_ERROR;
 }
 
