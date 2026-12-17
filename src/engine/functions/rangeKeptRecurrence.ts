@@ -27,7 +27,7 @@ export type ScaledTerms = (coefficient: (j: number) => Bounded, k: number) => Sc
 // A coefficient is taken from the scaled route only where its error bound is below this fraction of itself.
 const SCALED_ERROR_LIMIT = 2 ** -40;
 const ROUNDING = Number.EPSILON;
-// The bound is itself worked in rounded arithmetic; this margin keeps it above what it bounds.
+// The bound is itself worked in rounded arithmetic, a few roundings a step; this margin keeps it above what it bounds.
 const BOUND_MARGIN = 1 + 2 ** -30;
 // Below this an answer is subnormal and holds fewer digits than the limit vouches for.
 const SMALLEST_NORMAL = 2 ** -1022;
@@ -37,11 +37,15 @@ const ONE: Piece = [1, 0];
 /** `value` known exactly. */
 export const exact = (value: number): Bounded => ({ value: scaledOf(value), uncertainty: ZERO });
 
+/** `scaled` with its mantissa brought exactly near 1, so a product of mantissas keeps its digits; every uncertainty is
+ *  made so. */
+const normalised = (scaled: ScaledNumber): ScaledNumber => scaledOf(scaled.mantissa, scaled.exponent);
+
 /** `value` within `rounding` of its size. */
-export const rounded = (value: ScaledNumber, rounding: number): Bounded => ({
-  value,
-  uncertainty: { mantissa: rounding * Math.abs(value.mantissa), exponent: value.exponent },
-});
+export const rounded = (value: ScaledNumber, rounding: number): Bounded => {
+  const fraction = scaledOf(rounding);
+  return { value, uncertainty: normalised({ mantissa: fraction.mantissa * Math.abs(value.mantissa), exponent: fraction.exponent + value.exponent }) };
+};
 
 const piece = (scaled: ScaledNumber): Piece => [Math.abs(scaled.mantissa), scaled.exponent];
 const sizeWithin = (factor: Bounded): ScaledNumber => scaledSum([piece(factor.value), piece(factor.uncertainty)]);
@@ -70,7 +74,7 @@ function dividedBy(numerator: Bounded, divisor: number): Bounded {
   const by = scaledOf(divisor);
   const { value, uncertainty } = numerator;
   const quotient = value.mantissa === 0 ? ZERO : scaledOf(value.mantissa / by.mantissa, value.exponent - by.exponent);
-  const spread = scaledOf((BOUND_MARGIN * Math.abs(uncertainty.mantissa)) / Math.abs(by.mantissa), uncertainty.exponent - by.exponent);
+  const spread = scaledOf(Math.abs(uncertainty.mantissa / by.mantissa), uncertainty.exponent - by.exponent);
   return { value: quotient, uncertainty: scaledSum([piece(spread), [ROUNDING * Math.abs(quotient.mantissa), quotient.exponent]]) };
 }
 

@@ -9,7 +9,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { divideSeries, expSeries, lnSeries, multiplySeries, type Series } from "../../src/engine/functions/taylor-series-math.ts";
-import { boundedStep, exact } from "../../src/engine/functions/rangeKeptRecurrence.ts";
+import { boundedStep, exact, rounded, withinLimit } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
@@ -189,22 +189,46 @@ describe("a coefficient the scaled route cannot vouch for", () => {
   });
 
   it("leaves EXP's coefficient that is subnormal as a double as the plain recurrence did", () => {
-    const answer = spilledColumnBeside("=TAYLOR(LAMBDA(x,EXP(-1454+1E308*x^2)),0,4)", [[0]]);
-    assert.ok(!answer.includes(Number.MIN_VALUE), JSON.stringify(answer));
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,EXP(-1454+1E308*x^2)),0,4)", [[0]]), ["#NUM!"]);
+  });
+});
+
+describe("a product whose terms overflow", () => {
+  it("recovers an exact 0 from opposite terms that overflow", () => {
+    assert.deepEqual(multiplySeries([2 ** 1022, 2 ** 1023], [2, -4]), [2 ** 1023, 0]);
+  });
+
+  it("leaves a coefficient that is itself past the largest double infinite", () => {
+    assert.deepEqual(multiplySeries([2 ** 1023], [2]), [Number.POSITIVE_INFINITY]);
   });
 });
 
 describe("the error bound of one step", () => {
   it("is no smaller than the error it bounds after its own rounding", () => {
     const step = boundedStep({ products: [[{ value: { mantissa: 0, exponent: 0 }, uncertainty: { mantissa: 1, exponent: 0 } }]], divisors: [3] });
-    assert.ok(plainValue(step.uncertainty) >= 1 / 3, `${plainValue(step.uncertainty)}`);
+    assert.ok(plainValue(step.uncertainty) > 1 / 3, `${plainValue(step.uncertainty)}`);
     const almostOne = 1 + Number.EPSILON;
     const product = boundedStep({ products: [[{ value: { mantissa: 0, exponent: 0 }, uncertainty: exact(almostOne).value }, exact(almostOne)]], divisors: [] });
     assert.ok(plainValue(product.uncertainty) > 1 + 2 * Number.EPSILON, `${plainValue(product.uncertainty)}`);
   });
+
+  it("keeps the digits of an uncertainty below the normal numbers", () => {
+    // (1 ± 2^-1074)·c − c + r: the error may be 1.25·2^-974, over the limit beside r = 1.125·2^-934.
+    const [c, r] = [1.25 * 2 ** 100, 1.125 * 2 ** -934];
+    const step = boundedStep({ products: [[rounded(exact(1).value, Number.MIN_VALUE), exact(c)], [exact(-c)], [exact(r)]], divisors: [] });
+    assert.ok(!withinLimit(step), JSON.stringify(step));
+  });
 });
 
 describe("EXP of a start whose power of two the reduction cannot hold exactly", () => {
+  it("answers a coefficient below the start limit and leaves it at the limit", () => {
+    // e^{a_0}·(a_2 + a_1²/2) with a_1 = a_2 = 1e308 is normal at both starts (mpmath: 4.990746931039483e-274 and
+    // 1.8359931920188956e-274), but the plain 2·a_1 overflows before e_0 is 0.
+    const below = at(expSeries([-2047, 1e308, 1e308]), 2);
+    assert.ok(Math.abs(below - 4.990746931039483e-274) <= RELATIVE_TOLERANCE * 4.990746931039483e-274, `${below}`);
+    assert.ok(Number.isNaN(at(expSeries([-2048, 1e308, 1e308]), 2)));
+  });
+
   [1e4, 1e6, 1e7, 1e300, -1e4, -1e7, -1e300].forEach((start) => {
     it(`keeps the plain recurrence's answer at a₀ = ${start}`, () => {
       const series = [start, 1e200, 1];

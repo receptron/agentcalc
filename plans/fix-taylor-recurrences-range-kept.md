@@ -34,10 +34,12 @@ The design #168 and #240 use for the constant power, in its own pure file `range
   cancelled, and cancellation can leave no digit of the rounding of earlier coefficients standing.
 - A taken coefficient must also be 0 or a normal number as a double: a subnormal keeps fewer digits than the limit
   vouches for, and is left as the plain recurrence did.
-- The bound is worked in rounded arithmetic, so each spread carries a small margin over what it bounds.
+- The bound is worked in rounded arithmetic, so each step's spread carries a small margin over what it bounds, and
+  every uncertainty is held with its mantissa near 1 so its products keep their digits.
 - Inputs that are not finite are left to the plain recurrence. EXP takes the scaled route only for a start of
   moderate size (`SCALED_EXP_START_LIMIT`): the exact sums shift by about |a₀|/ln 2 bits, which made a short formula
-  with a large start take over a second.
+  with a large start take over a second. Past the limit a coefficient the scaled route could answer stays as the
+  plain recurrence left it.
 
 ## Tests
 
@@ -53,3 +55,5 @@ The design #168 and #240 use for the constant power, in its own pure file `range
 - coefficients vouched for in scaled form that are subnormal or 0 as doubles stay as the plain recurrence left them;
 - the bound of one step stays above the error it bounds after its own rounding;
 - EXP of a start past the limit keeps the plain recurrence's answer.
+- a product that recovers an exact 0 from opposite overflowing terms, and one that stays infinite;
+- EXP's start limit on both sides.
