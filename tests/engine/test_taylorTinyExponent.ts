@@ -61,7 +61,7 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
   });
 });
 
-describe("the plain recurrence answers until a step's weights lose their precision", () => {
+describe("an order keeps main's answer unless it depends on a lost weight", () => {
   it("answers by the plain recurrence, as main does, wherever its weights are within the limit of the exact ones", () => {
     // (1 + B·x^j + C·x^(2j))^r, whose x^(2j) coefficient r·(C + (r − 1)·B²/2) is exact from fractions.
     const at2j = (j: number, r: number, b: number, c: number): number | undefined =>
@@ -96,10 +96,15 @@ describe("the plain recurrence answers until a step's weights lose their precisi
     const nearTwo = powerSeries([1, 0, 0, 1, 3.09, 0, 0, 0, -4.75, 0], 2 + 2 ** -51);
     assert.equal(nearTwo?.[8], 0.04810000000000336);
     assert.equal(nearTwo?.[9], 1.4802973661668763e-16); // exact fractions; main 1.9737298215558357e-16
+    // Order 10 reads only orders 0 and 5, which no lost weight reaches, so it keeps main's answer past the order-9 loss.
+    const pastLost = powerSeries([1, 0, 0, 1, 0, 3.13, 0, 0, 0, 0, -4.869], 2 + 2 ** -51);
+    assert.deepEqual([pastLost?.[9], pastLost?.[10]], [1.4802973661668763e-16, 0.05890000000000413]);
     const late = Array.from({ length: 51 }, (_, k) => (k === 0 || k === 25 ? 1 : k === 50 ? 0.35 : 0));
     assert.equal(powerSeries(late, 0.3)?.[50], 0);
   });
+});
 
+describe("the weight check works where the plain products leave the normal numbers", () => {
   it("measures a weight's distance where its products underflow, and judges no step after one that overflowed", () => {
     // Weight 0 for r·1 + 0 = r, times a_1·p_0 = 1E-300: the distance it makes lies below the smallest double; mpmath.
     assertClose(powerSeries([1e-100, 1e-300], 1e-30)?.[1], 1e-230, "1E-30 power");
@@ -118,6 +123,11 @@ describe("the plain recurrence answers until a step's weights lose their precisi
       -2.65010404586792e271,
     ];
     assert.deepEqual(powerSeries(pastLoss, 1 / 3)?.slice(1, 4), [4.146427736865944e69, 1.0311020552268836e102, -3.970037235582248e69]);
+    // Order 5 lies past an overflow; judged there, its plain sum would count as a lost weight and move main's answer.
+    const judgedPast = [
+      7.960500717163085e306, 1.2229557037353515e180, 1.1148853302001954e-103, 1.220108985900879e307, -2.968843460083008e105, -11115.93723297119,
+    ];
+    assert.equal(powerSeries(judgedPast, 1 / 3)?.[5], 1.3375764818177386e-152);
   });
 
   it(`matches the closed form of (A + B·x)^r (TAYLOR_TINY_SEED=${SEED})`, () => {

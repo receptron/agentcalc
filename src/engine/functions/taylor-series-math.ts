@@ -86,26 +86,26 @@ interface Weight {
  *  of that keeps its precision it is the answer, bit for bit; where one overflows, loses bits to a product
  *  rounded below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes
  *  (r + 1 keeps none of a tiny r's digits), the scaled route answers where it can vouch for every coefficient, and the
- *  plain recurrence's answer stands where it cannot. After a weight that moved a step, the scaled route takes every
- *  step, so no coefficient carries the plain weights' error into it, and answers from that step's order on. */
+ *  plain recurrence's answer stands where it cannot. A lost weight changes only the orders that depend on it (its own
+ *  step's, and those that read that one through a term a_j ≠ 0): those take a scaled route that forms every step with
+ *  each weight rounded once, so no coefficient carries the plain weights' error into it; every other order keeps the
+ *  answer it has without the weight check, which is main's. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
   const plain = plainPower(a, r, p0);
-  if (plain.precise) return plain.series;
-  const scaled = scaledPower(a, r, p0, plain.firstLostWeight === -1);
-  return scaled === null ? plain.series : keptPrefix(plain.series, scaled, plain.firstLostWeight);
+  const weightsHeld = !plain.lost.some(Boolean);
+  if (!plain.reachesLoss && weightsHeld) return plain.series;
+  const mainAnswer = plain.reachesLoss ? (scaledPower(a, r, p0, true) ?? plain.series) : plain.series;
+  const scaled = weightsHeld ? null : scaledPower(a, r, p0, false);
+  return scaled === null ? mainAnswer : mainAnswer.map((value, k) => (plain.lost[k] === true ? (scaled[k] ?? value) : value));
 }
 
-/** The scaled answers from the first order whose weights lost their precision, and the plain ones, each judged kept,
- *  before it: the scaled route recomputes those only to carry its own error into the later steps. */
-const keptPrefix = (plain: Series, scaled: Series, firstLostWeight: number): Series =>
-  firstLostWeight === -1 ? scaled : [...plain.slice(0, firstLostWeight), ...scaled.slice(firstLostWeight)];
-
-/** The plain recurrence; whether every step of it stayed in range, no product in it lost bits below the normal numbers
- *  and its weights held; and whether its weights held. A quotient by k·a_0 that loses bits does not by itself send the
- *  series to the scaled route; once a product does, the scaled route checks every quotient too. */
-function plainPower(a: Series, r: number, p0: number): { series: Series; precise: boolean; firstLostWeight: number } {
+/** The plain recurrence; whether a step of it left the range or lost bits to a product below the normal numbers; and,
+ *  for each order, whether it depends on a lost weight, judged on the steps before that loss. A quotient by k·a_0 that
+ *  loses bits does not by itself send the series to the scaled route; once a product does, the scaled route checks
+ *  every quotient too. */
+function plainPower(a: Series, r: number, p0: number): { series: Series; reachesLoss: boolean; lost: boolean[] } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const keeps = (k: number): boolean => {
@@ -115,9 +115,14 @@ function plainPower(a: Series, r: number, p0: number): { series: Series; precise
   const firstLoss = orders.findIndex((k) => !keeps(k));
   // Steps from the first that loses precision another way are scaled anyway, and their sums may not be numbers.
   const judged = firstLoss === -1 ? orders : orders.slice(0, firstLoss);
-  const firstLostWeight = judged.find((k) => !weightsKeepPrecision(a, steps, k, r)) ?? -1;
-  return { series: steps, precise: firstLoss === -1 && firstLostWeight === -1, firstLostWeight };
+  const lost = lostWeights(a, orders, (k) => k <= judged.length && !weightsKeepPrecision(a, steps, k, r));
+  return { series: steps, reachesLoss: firstLoss !== -1, lost };
 }
+
+/** For each order from 0, whether its plain answer depends on a lost weight: its own step's (`lostAt`), or, through a
+ *  term a_j ≠ 0, an earlier order's. An order that depends on none keeps main's answer, whatever another order lost. */
+const lostWeights = (a: Series, orders: readonly number[], lostAt: (k: number) => boolean): boolean[] =>
+  orders.reduce<boolean[]>((lost, k) => [...lost, indices(k).some((i) => at(a, i + 1) !== 0 && lost[k - i - 1] === true) || lostAt(k)], [false]);
 
 /** Whether a product of the plain step for p_k, w·a_j or (w·a_j)·p_{k−j}, landed below the normal numbers and lost
  *  bits there. Only a step with none keeps the plain answer: the rule permits exact underflow and nothing else, so
@@ -189,11 +194,15 @@ const stepWeights = (a: Series, p: readonly number[], k: number, r: number): Ste
     .filter((j) => at(a, j) !== 0 && at(p, k - j) !== 0)
     .map((j) => ({ j, term: Math.abs(at(a, j) * at(p, k - j)), weight: Math.abs(shiftedWeight(r, j, k)), distance: roundingDistance(r, j, k) }));
 
-/** The comparison in doubles, every term shifted by the one power of two that brings the largest to 1 (both sides
- *  scale alike), or null where a term or a product in it is not normal or a distance is unknown. */
+/** The binade the largest term of a step is shifted to: high, so the step's smaller terms stay normal, with room above
+ *  it for weights up to 2^60 and the sum of their products; a step that still leaves the doubles is compared scaled. */
+const HEADROOM_EXPONENT = 960;
+
+/** The comparison in doubles, every term shifted by the one power of two that brings the largest to 2^HEADROOM_EXPONENT
+ *  (both sides scale alike), or null where a term or a product in it is not normal or a distance is unknown. */
 function plainComparison(weights: readonly StepWeight[]): boolean | null {
   if (!weights.every(({ term }) => isNormal(term))) return null;
-  const shift = -Math.floor(Math.log2(weights.reduce((largest, { term }) => Math.max(largest, term), 0)));
+  const shift = HEADROOM_EXPONENT - Math.floor(Math.log2(weights.reduce((largest, { term }) => Math.max(largest, term), 0)));
   const terms = weights.map(({ term }) => timesPowerOfTwo(term, shift));
   const moves = weights.map(({ distance }, index) => (distance ?? Number.NaN) * (terms[index] ?? 0));
   const scale = weights.reduce((total, { weight }, index) => total + weight * (terms[index] ?? 0), 0);
@@ -215,7 +224,7 @@ function scaledComparison(a: Series, p: readonly number[], k: number, r: number,
 
 /** Whether the plain step for p_k's weights, each off r·j + (j − k), stay within the limit of the step's own size, the
  *  sum of its terms' sizes Σ |w_j·a_j·p_{k−j}|: the plain step's rounding is in proportion to that size, so a weight
- *  that moves the step by less loses nothing the plain answer kept. One off by more has lost the digits of r it carries
+ *  that moves the step by less is tolerated, as main tolerates it. One off by more has lost the digits of r it carries
  *  (r + 1 keeps none of a tiny r's). A step whose every weight is within the limit of its own size passes at once, as
  *  the sum then is; the rest are worked in doubles where no product leaves the normal numbers, else in scaled
  *  arithmetic, each a comparison to within a few roundings, which the limit's size makes immaterial. */

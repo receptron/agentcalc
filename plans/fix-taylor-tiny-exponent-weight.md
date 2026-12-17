@@ -12,12 +12,16 @@ The plain recurrence keeps main's weight `(r + 1)·j − k`, so every answer it 
 is when it answers. Like a product that loses bits below the normal numbers, a step whose weights are off
 `r·j + (j − k)` by more than `SCALED_ERROR_LIMIT` of the step's own size has not kept its precision
 (`weightsKeepPrecision`): Σ |Δw_j|·|a_j·p_{k−j}| against Σ |w_j·a_j·p_{k−j}|. The plain step's rounding is in proportion
-to that size, so a weight off by less loses nothing the plain answer kept; one off by more has lost the digits of r it
-carries. The series then takes the scaled route, which forms each weight from `r·j` and `j − k` with one rounding
+to that size; a weight off by less is tolerated, as main tolerates it (a step is "kept" when it meets this threshold,
+not when it is exact). One off by more has lost the digits of r it carries. The series then takes the scaled route, which forms each weight from `r·j` and `j − k` with one rounding
 (`powerWeight`), takes every step from the first (no plain coefficient carries the plain weights' error into a scaled
-one), and answers where it can vouch for every coefficient; where it cannot, main's plain answer stands. It answers from
-the order of the first step whose weights lost their precision; the orders before it, each judged kept, keep their plain
-answers (`keptPrefix`).
+one), and answers where it can vouch for every coefficient; where it cannot, main's plain answer stands.
+
+Which orders take the scaled answer is a permission, not a list of cases (`lostWeights`): an order takes it only if its
+own step lost a weight, or it reads, through a term a_j ≠ 0, an order that did. Every other order keeps main's answer,
+whichever route main took for it (the plain recurrence, or main's own scaled route after another loss). Codex rounds 5
+to 7 found three orders made worse by a retry they did not depend on (the step's sum, an earlier order, a later one);
+the rule says what may change, so an order no lost weight reaches cannot.
 
 The scale is the terms' sizes, not the step's sum: a sum that cancels is main's to answer, and no reason to leave the
 plain route. So an ordinary exponent, whose weights round at the level of the step's own rounding, answers as on main.
