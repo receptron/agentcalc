@@ -205,9 +205,12 @@ function leastSquares(columns: readonly (readonly number[])[], y: readonly numbe
   return { slopes: coefficients.slice(0, columns.length), level: coefficients[columns.length] ?? 0 };
 }
 
-/** The largest term each residual is formed from: |y|, the level or a column's share of the line. */
-export const termMagnitudes = (columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] =>
-  y.map((value, i) => slopes.reduce((top, slope, j) => Math.max(top, Math.abs(slope * (columns[j]?.[i] ?? 0))), Math.max(Math.abs(value), Math.abs(level))));
+/** The largest term each residual is formed from: |y|, the level, or the largest slope times a column's |x| there.
+ *  A small slope carries the rounding of the largest, so a row far out along its column magnifies that rounding. */
+export function termMagnitudes(columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] {
+  const steepest = largestOf(slopes);
+  return y.map((value, i) => columns.reduce((top, column) => Math.max(top, steepest * Math.abs(column[i] ?? 0)), Math.max(Math.abs(value), Math.abs(level))));
+}
 
 /** y less the line at each row, rounded once, so that many cancelling terms cannot lift it above the floor. */
 export const residualsOf = (columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] =>
