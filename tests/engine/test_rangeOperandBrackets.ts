@@ -223,7 +223,7 @@ describe(`a chain of cells and calls whose call names a sheet among its argument
 
   it("answers each generated chain as it reads without the brackets", () => {
     forTrials(SEED, CALL_CHAIN_TRIALS, (random) => {
-      const operands = Array.from({ length: 2 + Math.floor(random() * 2) }, () => callChainOperand(random));
+      const operands = [callChainOperand(random), callChainOperand(random)];
       const outer = pick(random, ["ROWS", "COLUMNS", "SUM", "AREAS"]);
       const [written, bare] = [0, 1].map((at) => `=${outer}(${operands.map((operand) => operand[at]).join(":")})`);
       assert.deepEqual(twoSheetAnswer(written ?? ""), twoSheetAnswer(bare ?? ""), `${written} (RANGE_BRACKETS_SEED=${SEED})`);
@@ -262,19 +262,37 @@ describe("a chain the relaxation does not reach", () => {
     assert.equal(twoSheetAnswer('=SUM(IF(TRUE,INDIRECT ("A11"),Sheet2!A1):(B2))'), "#VALUE!");
   });
 
-  // The intersection is read before a call's answer is written in, so a chain beside one keeps main's reading.
-  it("keeps a chain beside an intersection, as on main", () => {
-    assert.equal(twoSheetAnswer("=SUM(CHOOSE(1,A1,Sheet2!B1):(B12) A11:A12)"), 0);
-    assert.equal(twoSheetAnswer("=SUM(A11:A12 (B12):CHOOSE(1,A1,Sheet2!B1))"), 0);
+  // Only a two-operand chain standing alone as a whole argument is read as written: the rule names what is permitted
+  // and keeps main's reading for everything else, safe chains included, rather than listing what may sit beside one.
+  it("keeps a chain beside an intersection, grouped or not, as on main", () => {
+    [
+      "=SUM(CHOOSE(1,A1,Sheet2!B1):(B12) A11:A12)",
+      "=SUM(A11:A12 (B12):CHOOSE(1,A1,Sheet2!B1))",
+      "=SUM((CHOOSE(1,A1,Sheet2!B1):(B12)) A11:A12)",
+      "=SUM(A11:A12 ((B12):CHOOSE(1,A1,Sheet2!B1)))",
+    ].forEach((formula) => assert.equal(twoSheetAnswer(formula), 0, formula));
   });
 
-  it("answers a group of cells and a call as the chain it holds once its brackets go", () => {
-    assert.equal(twoSheetAnswer("=ROWS(($A2):((A1:A2) : CHOOSE(1,A6,Sheet2!A1)))"), twoSheetAnswer("=ROWS($A2:A1:A2:CHOOSE(1,A6,Sheet2!A1))"));
+  it("keeps a chain after a sheet mark, a spaced call, a group or a third operand, as on main", () => {
+    assert.equal(twoSheetAnswer("=SUM(Sheet2!(A1):(B2))"), "#VALUE!");
+    assert.equal(twoSheetAnswer("=ROWS(CHOOSE (1,A6,Sheet2!F4:F1):(A2))"), 1);
+    assert.equal(twoSheetAnswer("=ROWS((CHOOSE(1,A6,Sheet2!F4:F1):(A2)))"), 1);
+    assert.equal(twoSheetAnswer("=ROWS(($A2):(A1):CHOOSE(1,A6,Sheet2!A1))"), 1);
+    assert.equal(withRangeOperandBracketsDropped("SUM(Sheet2!(A1):(B2))"), "SUM(Sheet2!A1:(B2))");
+    ["ROWS(CHOOSE (1,A6,Sheet2!F4:F1):(A2))", "ROWS((CHOOSE(1,A6,Sheet2!F4:F1):(A2)))"].forEach((body) =>
+      assert.equal(withRangeOperandBracketsDropped(body), body),
+    );
   });
 
-  it("drops the brackets of a long chain of bracketed cells, as one pair at a time does", () => {
+  it("reads the permitted chain on either side of the call, and as the whole formula", () => {
+    assert.equal(twoSheetAnswer("=ROWS(CHOOSE(1,A6,Sheet2!F4:F1):(A2))"), 5);
+    assert.equal(twoSheetAnswer("=ROWS(1,(A2):CHOOSE(1,A6,Sheet2!F4:F1))"), twoSheetAnswer("=ROWS(1,A2:CHOOSE(1,A6,Sheet2!F4:F1))"));
+    assert.equal(withRangeOperandBracketsDropped("(A2):CHOOSE(1,A6,Sheet2!F4:F1)"), "A2:CHOOSE(1,A6,Sheet2!F4:F1)");
+  });
+
+  it("keeps a long chain ending in a call naming a sheet, as on main", () => {
     const body = `SUM(${"(A1):".repeat(LONG_CHAIN)}CHOOSE(1,A1,Sheet2!B1))`;
-    assert.equal(withRangeOperandBracketsDropped(body), `SUM(${"A1:".repeat(LONG_CHAIN)}CHOOSE(1,A1,Sheet2!B1))`);
+    assert.equal(withRangeOperandBracketsDropped(body), body);
   });
 
   it("reads a bracket after a long run of spaces", () => {
