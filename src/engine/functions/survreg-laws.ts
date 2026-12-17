@@ -14,12 +14,24 @@ import { logistic, softplus } from "./logit-math";
 export type Distribution = "weibull" | "lognormal" | "loglogistic";
 export const DISTRIBUTIONS: readonly Distribution[] = ["weibull", "lognormal", "loglogistic"];
 
-/** A log density or log survival at u, with its first and second derivatives in u. */
+/** A log density or log survival at u, with its first and second derivatives in u; firstParts are addends whose exact
+ *  sum is the first derivative, kept apart where rounding their sum would lose the smaller to the larger. */
 export interface Slopes {
   value: number;
   first: number;
+  firstParts: readonly number[];
   second: number;
 }
+
+// Past this |u| a first derivative ±1 + tail is summed as its parts: rounded together, the 1 swallows the tail.
+const PARTS_FROM = 1;
+
+/** The slopes with the first derivative taken whole. */
+const whole = (value: number, first: number, second: number): Slopes => ({ value, first, firstParts: [first], second });
+
+/** The slopes with the first derivative as its parts where apart, else whole. */
+const split = (value: number, apart: boolean, first: number, parts: readonly [number, number], second: number): Slopes =>
+  apart ? { value, first, firstParts: parts, second } : whole(value, first, second);
 
 /** One law: its terms, its median, and the shape lifelines reports: sign · log σ, named. */
 export interface ErrorLaw {
@@ -40,8 +52,8 @@ const [INVERSE, DIRECT] = [-1, 1];
 
 /** The smallest extreme value: density e^(u − e^u), survival e^(−e^u). */
 const extremeValue: ErrorLaw = {
-  event: (u) => ({ value: u - Math.exp(u), first: -Math.expm1(u), second: -Math.exp(u) }),
-  censored: (u) => ({ value: -Math.exp(u), first: -Math.exp(u), second: -Math.exp(u) }),
+  event: (u) => split(u - Math.exp(u), Math.abs(u) > PARTS_FROM, -Math.expm1(u), [1, -Math.exp(u)], -Math.exp(u)),
+  censored: (u) => whole(-Math.exp(u), -Math.exp(u), -Math.exp(u)),
   median: Math.log(Math.LN2),
   shapeSign: INVERSE,
   shapeName: "log(rho)",
@@ -49,11 +61,11 @@ const extremeValue: ErrorLaw = {
 
 /** The standard normal; the survival's slopes through the Mills ratio φ/Q, which stays finite where Q underflows. */
 const normal: ErrorLaw = {
-  event: (u) => ({ value: -0.5 * u * u - LOG_SQRT_2PI, first: -u, second: -1 }),
+  event: (u) => whole(-0.5 * u * u - LOG_SQRT_2PI, -u, -1),
   censored: (u) => {
     const x = u / ROOT_TWO;
     const mills = x < LOWER_TAIL_FROM ? (ROOT_TWO_OVER_PI * expMinusSquare(-x)) / erfc(x) : ROOT_TWO_OVER_PI / erfcx(x);
-    return { value: logNormalCdf(-u), first: -mills, second: -mills * (mills - u) };
+    return whole(logNormalCdf(-u), -mills, -mills * (mills - u));
   },
   median: 0,
   shapeSign: DIRECT,
@@ -62,8 +74,15 @@ const normal: ErrorLaw = {
 
 /** The standard logistic: density e^u/(1 + e^u)², survival 1/(1 + e^u). */
 const logisticLaw: ErrorLaw = {
-  event: (u) => ({ value: u - 2 * softplus(u), first: -Math.tanh(u / 2), second: -2 * logistic(u) * logistic(-u) }),
-  censored: (u) => ({ value: -softplus(u), first: -logistic(u), second: -logistic(u) * logistic(-u) }),
+  event: (u) =>
+    split(
+      u - 2 * softplus(u),
+      Math.abs(u) > PARTS_FROM,
+      -Math.tanh(u / 2),
+      [-Math.sign(u), 2 * Math.sign(u) * logistic(-Math.abs(u))],
+      -2 * logistic(u) * logistic(-u),
+    ),
+  censored: (u) => split(-softplus(u), u > PARTS_FROM, -logistic(u), [-1, logistic(-u)], -logistic(u) * logistic(-u)),
   median: 0,
   shapeSign: INVERSE,
   shapeName: "log(beta)",

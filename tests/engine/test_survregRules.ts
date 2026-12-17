@@ -8,8 +8,10 @@ import { heldLevel, nearestHolding } from "../../src/engine/functions/survreg-st
 import { tripleSum } from "../../src/engine/functions/survreg-math.ts";
 import { anyDouble, forTrials } from "./seededRandom.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { ALONE, near, numberAt } from "./survregAnswers.ts";
-import type { StoredCellValue } from "../../src/engine/types.ts";
+import { ALONE, near, nearRelative, numberAt } from "./survregAnswers.ts";
+import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
+import { DISTRIBUTIONS, ERROR_LAWS } from "../../src/engine/functions/survreg-laws.ts";
+import { logistic } from "../../src/engine/functions/logit-math.ts";
 import { type Piece, roundedSum, scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
 import { exponentOfPieces, productOf, residualStandardOf, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
 import {
@@ -398,39 +400,85 @@ describe("tripleSum", () => {
   });
 });
 
-// The scope's bound on a slope's standard error at the maximum times its covariate's spread, in log time: past it, a
-// fit creeping through a censored tail may stall short of the maximum, with that slope's statistics far from its own.
-const SLOPE_ERROR_SCOPE = 1e6;
-
-/** A cohort of events at 1 with covariate 0, two pairs at ±1 just below, and censored subjects among them. */
-function creepingCohort(): StoredCellValue[][] {
+/** Events at 1 with covariate 0 and a pair at ±1 at `pair`, beside four censored subjects at ±1. */
+function creepingCohort(pair: number, censored: readonly [number, number, number, number]): StoredCellValue[][] {
   const MIDDLE = 166;
+  const [first, second, third, fourth] = censored;
   return [
-    [0.999999, 1, -1],
-    [0.999999, 1, 1],
+    [pair, 1, -1],
+    [pair, 1, 1],
     ...Array.from({ length: MIDDLE }, (): StoredCellValue[] => [1, 1, 0]),
-    [0.99999905, 0, -1],
-    [0.99999905, 0, 1],
-    [0.9999981, 0, -1],
-    [0.9999988125, 0, 1],
+    [first, 0, -1],
+    [second, 0, 1],
+    [third, 0, -1],
+    [fourth, 0, 1],
   ];
 }
 
-describe("slope errors past the scope", () => {
-  it("answers where Newton stalls when the maximum's slope error times spread (about 1.9e8) is past the scope", () => {
-    const rows = creepingCohort();
-    const last = rows.length;
-    const table = spilledBeside(`=SURVREG(A1:A${last}, B1:B${last}, C1:C${last}, "weibull")`, rows);
-    near(numberAt(table, 1, 1), -2.1749265393489823e-7, 1e-9, "slope where Newton stalls (the maximum is near 1.27e-17)");
-    near(numberAt(table, 1, 2), 269832.0581833911, 1e-9, "its error (the maximum's is about 1.77e9)");
+const weibullTable = (rows: StoredCellValue[][]): CellValue[][] =>
+  spilledBeside(`=SURVREG(A1:A${rows.length}, B1:B${rows.length}, C1:C${rows.length}, "weibull")`, rows);
+
+// The known limit: in a design dominated by a censored tail, with a very flat slope, the stalled-step stop can accept a
+// creep short of the maximum, and that slope's coefficient, error and statistics then answer from where it stalled.
+describe("the known limit: a stall short of the maximum on a very flat slope", () => {
+  it("answers where Newton stalls on a 172-row cohort (the maximum's slope error is about 1.77e9)", () => {
+    const table = weibullTable(creepingCohort(0.999999, [0.99999905, 0.99999905, 0.9999981, 0.9999988125]));
+    nearRelative(table[1]?.[1], -2.126702823535719e-7, 1e-9, "slope where Newton stalls (the maximum is near 1.27e-17)");
+    near(numberAt(table, 1, 2), 330411.63763205236, 1e-9, "its error");
   });
 
-  it("answers where Newton stalls, short of the maximum by a negligible share of the slope's error", () => {
+  it("answers where Newton stalls on that cohort with its log-time differences shrunk 1e4-fold", () => {
+    const table = weibullTable(creepingCohort(0.9999999999, [0.999999999905, 0.999999999905, 0.99999999981, 0.99999999988125]));
+    nearRelative(table[1]?.[1], -2.2457494719019623e-11, 1e-9, "slope where Newton stalls (the maximum is near 1.27e-21)");
+    near(numberAt(table, 1, 2), 20.04049805364824, 1e-9, "its error (the maximum's is about 176898)");
+  });
+
+  it("answers where Newton stalls with a censored tail far out, its z 0 to every digit shown as at the maximum", () => {
     const table = spilledBeside(`=SURVREG({0.5;2;1E-20;1E-20;1E-40;1E-25}, {1;1;0;0;0;0}, {0;0;1;-1;1;-1}, "weibull")`, ALONE);
     const [slope, error] = [numberAt(table, 1, 1), numberAt(table, 1, 2)];
-    assert.ok(error * 2 > SLOPE_ERROR_SCOPE, `error ${error}`);
     near(slope, -10.583155845589829, 1e-9, "slope where Newton stalls (the maximum is at -6.41e-10)");
     near(error, 16627833588680.584, 1e-9, "its error");
-    assert.ok(Math.abs(slope / error) < 1e-12, "z, as at the maximum, is 0 to every digit shown");
+    assert.ok(Math.abs(slope / error) < 1e-12, `z ${slope / error}`);
+  });
+});
+
+describe("first derivatives summed as their parts (accurate derivatives)", () => {
+  const GRID = Array.from({ length: 201 }, (_, i) => (i - 100) / 2);
+  it("keeps parts whose sum is the first derivative, for every law, event and censored", () => {
+    DISTRIBUTIONS.forEach((distribution) => {
+      const law = ERROR_LAWS[distribution];
+      GRID.forEach((u) =>
+        [law.event(u), law.censored(u)].forEach(({ first, firstParts }) => {
+          const sum = firstParts.reduce((total, part) => total + part, 0);
+          assert.ok(Math.abs(sum - first) <= 4 * Number.EPSILON * Math.max(1, Math.abs(first)), `${distribution} at ${u}: ${sum} vs ${first}`);
+        }),
+      );
+    });
+  });
+
+  it("keeps the Weibull event's e^u apart from its 1 far below, where −expm1(u) is 1", () => {
+    assert.deepEqual(ERROR_LAWS.weibull.event(-40).firstParts, [1, -Math.exp(-40)]);
+    assert.deepEqual(ERROR_LAWS.weibull.event(0.5).firstParts, [-Math.expm1(0.5)]);
+  });
+
+  it("keeps the log-logistic's e^(−|u|) apart from its ±1 far out, event and censored", () => {
+    const tail = logistic(-40);
+    assert.deepEqual(ERROR_LAWS.loglogistic.event(40).firstParts, [-1, 2 * tail]);
+    assert.deepEqual(ERROR_LAWS.loglogistic.event(-40).firstParts, [1, -2 * tail]);
+    assert.deepEqual(ERROR_LAWS.loglogistic.censored(40).firstParts, [-1, tail]);
+    assert.deepEqual(ERROR_LAWS.loglogistic.censored(-40).firstParts, [ERROR_LAWS.loglogistic.censored(-40).first]);
+  });
+
+  it("fits balanced event covariates whose slope rests on the e^u that −expm1(u) rounds away", () => {
+    const rows: StoredCellValue[][] = [
+      [0.9999991, 1, -1],
+      [0.9999989, 1, -1],
+      [0.999999, 1, 1],
+      [0.999999, 1, 1],
+      ...Array.from({ length: 196 }, (): StoredCellValue[] => [1, 1, 0]),
+    ];
+    const table = weibullTable(rows);
+    nearRelative(table[1]?.[1], -4.30690262e-8, 1e-8, "slope");
+    near(numberAt(table, 1, 2), 242.861963, 1e-8, "its error");
   });
 });

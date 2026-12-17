@@ -74,15 +74,15 @@ const design = (x: readonly number[]): number[] => [...x, 1];
  *  law's first and second derivatives in u, at θ = (b, c), u = c·y − x̃·b. */
 interface SubjectTerms {
   share: number;
-  first: number;
+  firstParts: readonly number[];
   second: number;
 }
 
 function subjectTerms(law: ErrorLaw, subject: ScaledSubject, theta: readonly number[]): SubjectTerms {
   const c = theta.at(-1) ?? 0;
   const u = standardisedAt(subject, theta);
-  const { value, first, second } = subject.event ? law.event(u) : law.censored(u);
-  return { share: value + (subject.event ? Math.log(c) : 0), first, second };
+  const { value, firstParts, second } = subject.event ? law.event(u) : law.censored(u);
+  return { share: value + (subject.event ? Math.log(c) : 0), firstParts, second };
 }
 
 /** ∂u/∂θ for a subject: −x̃ for b, y for c. */
@@ -97,8 +97,14 @@ function curvatureAt(law: ErrorLaw, subjects: readonly ScaledSubject[], theta: r
   const width = theta.length - 1;
   const c = theta[width] ?? 0;
   const events = subjects.filter((subject) => subject.event).length;
-  const firsts = terms.map((term) => term.first);
-  const gradient = columns.map((column, j) => sumOfProducts(j === width ? events / c : 0, firsts, column));
+  const firsts = terms.flatMap((term) => term.firstParts);
+  const gradient = columns.map((column, j) =>
+    sumOfProducts(
+      j === width ? events / c : 0,
+      firsts,
+      terms.flatMap((term, i) => term.firstParts.map(() => column[i] ?? 0)),
+    ),
+  );
   const seconds = terms.map((term) => term.second);
   const information = columns.map((left, j) => columns.map((right, h) => tripleSum(j === width && h === width ? events / (c * c) : 0, seconds, left, right)));
   return { value: exactSum(terms.map((term) => term.share)), gradient, information };

@@ -59,7 +59,7 @@ Double precision, with:
 - normal (not subnormal) inputs;
 - censored subjects within about 1e10 of the events' spread in covariates and log times;
 - fits that settle within the shared 100-step Newton limit (`newton-math.ts`), each step measured against its parameter's standard error; outside it the answer is `#NUM!`;
-- slopes whose standard error times their covariate's spread at the maximum is within 1e6 in log time (the user's decision, round 43; lowered from 1e10 in round 44). Past it a fit creeping through a censored tail answers where Newton stalls, short of the maximum: that slope's coefficient, standard error, z, p and interval can be far from the maximum's. Every reference test lies well inside it; the log-normal lower-tail tests lie past it and pin what they answer.
+- a known limit, not a bound (the user's decision, round 45, replacing the slope-error bounds of rounds 43 and 44): in a design dominated by censored subjects' tails, with a very flat slope, Newton can creep in steps so small against that slope's growing standard error that the stop accepts them short of the maximum, and that slope's coefficient, standard error, z, p and interval then answer from where it stopped. Rescaling the log times moves such a design inside any bound on the error, so none is set; the three creeps found are pinned at what they answer.
 
 Inputs outside this scope may answer `#NUM!`; review findings outside it are declined with a reason.
 
