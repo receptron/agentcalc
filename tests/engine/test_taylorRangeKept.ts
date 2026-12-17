@@ -26,7 +26,7 @@ const RELATIVE_TOLERANCE = 2 ** -30;
 // A single recovered coefficient is vouched for to this fraction of itself.
 const SCALED_ERROR_LIMIT = 2 ** -40;
 // The share of trials that must recover a coefficient, so the property cannot pass by recovering none.
-const LEAST_RECOVERED_SHARE = 0.05;
+const LEAST_RECOVERED_SHARE = 0.02;
 const EXP_START_LEAST = 690;
 const EXP_START_SPAN = 30;
 const EXP_TERM_DECADE = 2;
@@ -200,11 +200,26 @@ describe("a coefficient the scaled route cannot vouch for", () => {
     assert.deepEqual(multiplySeries(series, other), plain.multiply(series, other));
   });
 
-  // e^{a₀} is subnormal, so the kept x⁰ and x¹ hold few digits, but they are its nearest doubles; x² is normal (mpmath
-  // 4.294047486054245e-12).
-  it("takes a series whose kept coefficients are below the normal numbers but are their nearest doubles", () => {
-    const answer = expSeries([-735.37, 3, 1e308]);
-    assert.ok(Math.abs(at(answer, 2) - 4.294047486054245e-12) <= SCALED_ERROR_LIMIT * 4.294047486054245e-12, `${answer}`);
+  // e^{a₀} is subnormal, so the kept x⁰ and x¹ hold few digits, and a later division would carry that loss up.
+  it("leaves the series as the plain recurrence left it beside kept coefficients below the normal numbers", () => {
+    const series = [-735.37, 3, 1e308];
+    assert.deepEqual(expSeries(series), plain.exp(series));
+  });
+
+  // The quotient's q₁ is 0 as the scaled route's centre too, but its bound is not small beside it.
+  it("leaves the series as the plain recurrence left it beside a kept coefficient whose bound is not small", () => {
+    const [series, divisor] = [
+      [1e308, 1e308, 1e308],
+      [1, 1, 2],
+    ];
+    assert.deepEqual(divideSeries(series, divisor), plain.divide(series, divisor));
+  });
+
+  // e^{-746} is below the doubles, so the kept x¹ is 0 where the exact one is 10000·e^{-746}; dividing by 1E-320 would
+  // show 0 for a linear coefficient near 1.04.
+  it("leaves the whole series as #NUM! where a later division would carry up a kept 0", () => {
+    const formula = "=TAYLOR(LAMBDA(x,EXP(-746+10000*x+1E308*x^2)/1E-320),0,2)";
+    assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"]);
   });
 
   // The plain x² is 0 where the exact one is 1 (2e16 + 1 − 2e16); x³ is ∞ − ∞, which the scaled route answers.
@@ -263,6 +278,29 @@ describe("the error bound of one step", () => {
     assert.ok(!withinLimit({ value: { mantissa: 2 ** 600, exponent: -600 }, uncertainty: { mantissa: 2 ** -600, exponent: 600 } }));
   });
 
+  it("vouches for nothing given exponents outside the supported range", () => {
+    const far = Number.MAX_SAFE_INTEGER;
+    const [big, small] = [
+      { mantissa: 4, exponent: far },
+      { mantissa: 1, exponent: -far },
+    ];
+    const none = { mantissa: 0, exponent: 0 };
+    assert.ok(
+      !withinLimit(
+        boundedStep({
+          products: [
+            [
+              { value: big, uncertainty: none },
+              { value: small, uncertainty: none },
+            ],
+          ],
+          divisors: [],
+        }),
+      ),
+    );
+    assert.ok(!withinLimit({ value: big, uncertainty: none }));
+  });
+
   it("bounds two uncertain zeros multiplied together", () => {
     const zero = { value: { mantissa: 0, exponent: 0 }, uncertainty: { mantissa: 1, exponent: 0 } };
     const step = boundedStep({ products: [[zero, zero]], divisors: [] });
@@ -284,13 +322,18 @@ describe("the error bound of one step", () => {
   });
 });
 
-describe("EXP of a start past the limit set by the cost of its exact sums", () => {
-  it("answers a coefficient below the start limit and leaves it at the limit", () => {
-    // e^{a_0}·(a_2 + a_1²/2) with a_1 = a_2 = 1e308 is normal at both starts (mpmath: 4.990746931039483e-274 and
-    // 1.8359931920188956e-274), but the plain 2·a_2 overflows before e_0 is 0.
-    const below = at(expSeries([-2047, 1e308, 1e308]), 2);
-    assert.ok(Math.abs(below - 4.990746931039483e-274) <= SCALED_ERROR_LIMIT * 4.990746931039483e-274, `${below}`);
-    assert.ok(Number.isNaN(at(expSeries([-2048, 1e308, 1e308]), 2)));
+describe("EXP of a start whose power is no normal number", () => {
+  it("answers a coefficient where e^{a₀} is normal, and leaves the series where it is not", () => {
+    // x² = e^{a₀}·(a₂ + a₁²/2) is normal (mpmath 14789.514815639656757), but the plain 2·a₂ overflows.
+    const normal = at(expSeries([-700, 1e154, 1e308]), 2);
+    assert.ok(Math.abs(normal - 14789.514815639657) <= SCALED_ERROR_LIMIT * 14789.514815639657, `${normal}`);
+    [-720, -2047].forEach((start) => assert.deepEqual(expSeries([start, 1e154, 1e308]), plain.exp([start, 1e154, 1e308])));
+  });
+
+  // x²'s two products cancel down to the rounding e^{a₀} carries, which only EXP_ROUNDING's allowance bounds.
+  it("leaves a coefficient whose bound rests on the rounding of e^{a₀}", () => {
+    const series = [-1, 1.25 * 2 ** 512, -1.5625 * (1 - 2 ** -9) * 2 ** 1023];
+    assert.deepEqual(expSeries(series), plain.exp(series));
   });
 
   [1e4, 1e6, 1e7, 1e300, -1e4, -1e7, -1e300].forEach((start) => {

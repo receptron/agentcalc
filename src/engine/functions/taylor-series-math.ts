@@ -73,9 +73,8 @@ export function divideSeries(a: Series, b: Series): Series | null {
   );
 }
 
-// The scaled route's exact sums shift by about |a_0|/ln 2 bits, so EXP takes it only for a start of moderate size;
-// scaledExpOfNegative's reduction also needs |a_0|/ln 2 below 2^21.
-const SCALED_EXP_START_LIMIT = 2 ** 11;
+// Every coefficient of exp(a) carries e^{a_0}, so where that is no normal double the plain series keeps a start the
+// scaled route cannot vouch for, and none is taken; past it the exact sums would only grow, by about |a_0|/ln 2 bits.
 
 const expStep =
   (a: Series) =>
@@ -90,7 +89,7 @@ const expTerms =
 
 /** exp(a): e_k = (1/k) Σ_{j=1}^{k} j a_j e_{k−j}. */
 export const expSeries = (a: Series): Series =>
-  Math.abs(at(a, 0)) < SCALED_EXP_START_LIMIT ? rangeKept([a], a.length, expStep(a), expTerms(a)) : recurrence(a.length, expStep(a));
+  isNormal(Math.exp(at(a, 0))) ? rangeKept([a], a.length, expStep(a), expTerms(a)) : recurrence(a.length, expStep(a));
 
 /** ln(a) for a_0 > 0: l_k = (a_k − (1/k) Σ_{j=1}^{k−1} j l_j a_{k−j}) / a_0, worked scaled as
  *  (k a_k − Σ j l_j a_{k−j}) / k / a_0. */

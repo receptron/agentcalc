@@ -31,18 +31,19 @@ The design #168 and #240 use for the constant power, in its own pure file `range
   bounds, the sum's rounding and each division's.
 - A coefficient the plain recurrence kept finite stands. Those it did not are taken from the scaled route all together
   or not at all: only where the bound of every coefficient is within `SCALED_ERROR_LIMIT` of itself and every kept
-  coefficient agrees with the scaled one to that limit (one below the normal numbers measured against the smallest
-  normal). Products that overflow while their sum does not have cancelled, and cancellation can leave no digit of the
+  coefficient is itself vouched for (an exact 0 or a normal number) and agrees with the scaled one to that limit of
+  itself. Products that overflow while their sum does not have cancelled, and cancellation can leave no digit of the
   rounding of earlier coefficients standing; a series with any coefficient not finite is #NUM! whole, so a partial
   recovery shows nothing, and one beside a kept coefficient that is wrong would show that coefficient.
-- A taken coefficient must also be 0 or a normal number as a double: a subnormal can keep fewer digits than the limit
-  vouches for, and is left as the plain recurrence did.
+- A taken or kept coefficient must be 0 or a normal number as a double: a subnormal can keep fewer digits than the
+  limit vouches for, and a later division in the same formula carries that loss up into a normal answer.
 - The bound is worked in rounded arithmetic, so each step's spread carries a small margin over what it bounds, and
-  `boundedStep` normalises every factor it is given so its products keep their digits.
-- Inputs that are not finite are left to the plain recurrence. EXP takes the scaled route only for a start of
-  moderate size (`SCALED_EXP_START_LIMIT`): the exact sums shift by about |a₀|/ln 2 bits, which made a short formula
-  with a large start take over a second. Past the limit a coefficient the scaled route could answer stays as the
-  plain recurrence left it.
+  `boundedStep` normalises every factor it is given so its products keep their digits; it and `withinLimit` vouch for
+  nothing given a mantissa that is not finite or an exponent outside `SUPPORTED_EXPONENT`, where exponent sums would
+  round.
+- Inputs that are not finite are left to the plain recurrence. EXP takes the scaled route only where e^{a₀} is a
+  normal double: every coefficient carries it, so elsewhere the kept start cannot be vouched for and nothing is taken,
+  and the exact sums, which shift by about |a₀|/ln 2 bits, are not worked for nothing.
 
 ## Tests
 
@@ -57,6 +58,9 @@ The design #168 and #240 use for the constant power, in its own pure file `range
 - the gate at its threshold: the same quotient refused and answered on either side of the limit;
 - coefficients vouched for in scaled form that are subnormal or 0 as doubles stay as the plain recurrence left them;
 - the bound of one step stays above the error it bounds after its own rounding;
-- EXP of a start past the limit keeps the plain recurrence's answer.
+- EXP of a start whose power is no normal number keeps the plain recurrence's answer.
 - a product that recovers an exact 0 from opposite overflowing terms, and one that stays infinite;
-- EXP's start limit on both sides.
+- EXP answering where e^{a₀} is normal and not where it is subnormal or 0;
+- a kept coefficient below the normal numbers, one whose bound is not small, one wrong beyond the limit, and a kept 0
+  that a later division would carry up: each leaves the series as the plain recurrence left it;
+- exponents outside the supported range vouch for nothing.

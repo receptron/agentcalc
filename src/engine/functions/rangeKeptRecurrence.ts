@@ -26,12 +26,17 @@ export type ScaledTerms = (coefficient: (j: number) => Bounded, k: number) => Sc
 
 // A coefficient is taken from the scaled route only where its error bound is below this fraction of itself.
 const SCALED_ERROR_LIMIT = 2 ** -40;
+// A step adds a few exponents and BigInt-aligns its pieces, so the exponents it takes in are kept far inside the doubles
+// whole numbers are exact in; TAYLOR's reach at its highest order is far inside this.
+const SUPPORTED_EXPONENT = 2 ** 30;
 const ROUNDING = Number.EPSILON;
 // The bound is itself worked in rounded arithmetic, a few roundings a step; this margin keeps it above what it bounds.
 const BOUND_MARGIN = 1 + 2 ** -30;
 // Below this an answer is subnormal and can hold fewer digits than the limit vouches for.
 const SMALLEST_NORMAL = 2 ** -1022;
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
+// What a step answers for input outside the supported form: no bound at all, so nothing is vouched for.
+const UNBOUNDED: Bounded = { value: ZERO, uncertainty: { mantissa: Number.POSITIVE_INFINITY, exponent: 0 } };
 const ONE: Piece = [1, 0];
 
 /** `value` known exactly. */
@@ -39,6 +44,13 @@ export const exact = (value: number): Bounded => ({ value: scaledOf(value), unce
 
 /** `scaled` with its mantissa brought exactly near 1, so a product of mantissas keeps its digits. */
 const normalised = (scaled: ScaledNumber): ScaledNumber => scaledOf(scaled.mantissa, scaled.exponent);
+
+/** Whether a scaled number is in the form the helpers work in: a finite mantissa and a whole exponent within
+ *  `SUPPORTED_EXPONENT`, so the exponent sums of a step stay exact. */
+const isSupported = ({ mantissa, exponent }: ScaledNumber): boolean =>
+  Number.isFinite(mantissa) && Number.isInteger(exponent) && Math.abs(exponent) <= SUPPORTED_EXPONENT;
+
+const isSupportedFactor = ({ value, uncertainty }: Bounded): boolean => isSupported(value) && isSupported(uncertainty);
 
 /** `value` within `rounding` of its size. */
 export const rounded = (given: ScaledNumber, rounding: number): Bounded => {
@@ -83,6 +95,7 @@ const normalisedFactor = ({ value, uncertainty }: Bounded): Bounded => ({ value:
 /** The step's sum, every product exact and the sum rounded once, then divided by each divisor in turn. Every factor is
  *  normalised first: a mantissa below the normal numbers would lose digits in the spread's products. */
 export function boundedStep(step: ScaledStep): Bounded {
+  if (!step.products.every((factors) => factors.every(isSupportedFactor))) return UNBOUNDED;
   const products = step.products.map((factors) => factors.map(normalisedFactor));
   const sum = scaledSum(products.flatMap((factors) => productOf(factors.map((factor) => factor.value))));
   const spread = scaledSum(products.flatMap(productSpread).map(([value, power]): Piece => [BOUND_MARGIN * value, power]));
@@ -92,6 +105,7 @@ export function boundedStep(step: ScaledStep): Bounded {
 
 /** Whether a bound is finite and below the limit times its value; an exact 0 passes. */
 export function withinLimit(given: Bounded): boolean {
+  if (!isSupportedFactor(given)) return false;
   const { value, uncertainty } = normalisedFactor(given);
   if (!Number.isFinite(value.mantissa) || !Number.isFinite(uncertainty.mantissa)) return false;
   if (uncertainty.mantissa === 0) return true;
@@ -107,25 +121,16 @@ function boundedRecurrence(length: number, terms: ScaledTerms): Bounded[] {
   }, []);
 }
 
-/** The double a step's value rounds to, when the step is within the limit and that double is finite; null otherwise. */
-function boundedAnswer(step: Bounded | undefined): number | null {
+/** A step's answer, when the limit holds for it as a double too: an exact 0 or a normal number. Below the normal
+ *  numbers a double keeps too few digits, and a later division would carry that loss up into normal answers. */
+function vouchedAnswer(step: Bounded | undefined): number | null {
   if (step === undefined || !withinLimit(step)) return null;
   const answer = plainValue(step.value);
-  return Number.isFinite(answer) ? answer : null;
+  return step.value.mantissa === 0 || (Number.isFinite(answer) && Math.abs(answer) >= SMALLEST_NORMAL) ? answer : null;
 }
 
-/** A step's answer, when the limit holds for it as a double too: an exact 0 or a normal number. */
-function vouchedAnswer(step: Bounded | undefined): number | null {
-  const answer = boundedAnswer(step);
-  return answer !== null && (step?.value.mantissa === 0 || Math.abs(answer) >= SMALLEST_NORMAL) ? answer : null;
-}
-
-/** Whether a coefficient the plain recurrence kept is the one the scaled route bounds, to the limit; an answer below the
- *  normal numbers is measured against the smallest normal one, since its digits fall away as a double anyway. */
-function agrees(kept: number, step: Bounded | undefined): boolean {
-  const answer = boundedAnswer(step);
-  return answer !== null && Math.abs(kept - answer) <= SCALED_ERROR_LIMIT * Math.max(Math.abs(answer), SMALLEST_NORMAL);
-}
+/** Whether a coefficient the plain recurrence kept is the one the scaled route vouches for, to the limit of itself. */
+const agrees = (kept: number, vouched: number | null): boolean => vouched !== null && Math.abs(kept - vouched) <= SCALED_ERROR_LIMIT * Math.abs(vouched);
 
 /** The plain coefficients, with those that are not finite taken from the scaled route — only when that route vouches for
  *  each of them and agrees with every one the plain recurrence kept. A series with any coefficient not finite is #NUM!
@@ -133,8 +138,8 @@ function agrees(kept: number, step: Bounded | undefined): boolean {
  *  would show that wrong coefficient where #NUM! stood. */
 export function rangeKeptRecurrence(plain: readonly number[], terms: ScaledTerms): number[] {
   if (plain.every(Number.isFinite)) return [...plain];
-  const steps = boundedRecurrence(plain.length, terms);
-  const recovered = plain.map((value, k) => (Number.isFinite(value) ? value : (vouchedAnswer(steps[k]) ?? Number.NaN)));
-  const consistent = plain.every((value, k) => (Number.isFinite(value) ? agrees(value, steps[k]) : Number.isFinite(recovered[k])));
+  const vouched = boundedRecurrence(plain.length, terms).map(vouchedAnswer);
+  const recovered = plain.map((value, k) => (Number.isFinite(value) ? value : (vouched[k] ?? Number.NaN)));
+  const consistent = plain.every((value, k) => (Number.isFinite(value) ? agrees(value, vouched[k] ?? null) : Number.isFinite(recovered[k])));
   return consistent ? recovered : [...plain];
 }
