@@ -26,11 +26,18 @@ export const isCount = (value: number): boolean => Number.isInteger(value) && va
 const isLevel = (level: number): boolean => level > 0 && level < 1;
 const tailOf = (level: number): number => (1 - level) / 2;
 
+/** Beta(a + successes, b + failures)'s two shapes. The failures are counted before the prior is added: past 2^53 a
+ *  prior added to the trials first is lost to rounding, and the failures with it. */
+export const betaShapes = (successes: number, trials: number, [priorA, priorB]: readonly [number, number]): [number, number] => [
+  priorA + successes,
+  priorB + (trials - successes),
+];
+
 /** Beta(a + successes, b + failures): a, b, the mean, and the interval's ends at `level`. */
 export function betaPosterior(successes: number, trials: number, prior: [number, number], level: number): Read<number[]> {
   const [priorA, priorB] = prior;
   if (!isCount(successes) || !isCount(trials) || successes > trials || !(priorA > 0 && priorB > 0) || !isLevel(level)) return NUM_ERROR;
-  const [a, b] = [priorA + successes, priorB + trials - successes];
+  const [a, b] = betaShapes(successes, trials, prior);
   const tail = tailOf(level);
   return [a, b, a / (a + b), betaQuantile(tail, a, b), betaUpperQuantile(tail, a, b)];
 }

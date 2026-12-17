@@ -9,7 +9,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 import { EXACT_TERMS, expectedLossOfB, liftInterval, probabilityBBetter, quadratureBBeatsA } from "../../src/engine/functions/ab-test-math.ts";
 import { meanOf, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
-import { betaPosterior, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
+import { betaPosterior, betaShapes, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
@@ -131,6 +131,41 @@ describe("BAYES.ABTEST's quadrature probability", () => {
   it("stays a probability where its integrand is just below 1 and the sum rounds past it", () => {
     const [probability] = answers("=BAYES.ABTEST(0,2,2,2,1.5,2.220446049250313E-15)");
     assert.ok(typeof probability === "number" && probability <= 1, `${String(probability)}`);
+  });
+});
+
+// Successes equal to trials leave Beta(1 + s, 1) arms under the flat prior; 2^53 lies between the two sizes.
+const COUNTS_BELOW_2_53: [number, number][] = [
+  [1e15, 1e15],
+  [1e15, 3e15],
+  [9e15, 9e15],
+];
+const COUNTS_PAST_2_53: [number, number][] = [
+  [2e16, 2e16],
+  [1e17, 2e17],
+  [1e17, 1e17],
+];
+
+describe("BAYES.ABTEST with counts on each side of 2^53", () => {
+  [...COUNTS_BELOW_2_53, ...COUNTS_PAST_2_53].forEach(([successesA, successesB]) => {
+    const arms = `${successesA}, ${successesA}, ${successesB}, ${successesB}`;
+    it(`BAYES.ABTEST(${arms}) is P(B > A) of its Beta(1 + s, 1) arms`, () => {
+      const [probability] = closedForms(1 + successesA, 1 + successesB, LIFT_LEVEL);
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, probability ?? 0, QUADRATURE_AGREEMENT), `${String(found)}`);
+    });
+  });
+});
+
+describe("a Beta posterior's shapes past 2^53", () => {
+  it("counts the failures before adding the prior, so a prior of 1 is not lost", () => {
+    assert.deepEqual(betaShapes(1e17, 1e17, [1, 1]), [1e17 + 1, 1]);
+    assert.deepEqual(betaShapes(0, 1e17, [1, 1]), [1, 1e17 + 1]);
+    assert.deepEqual(betaShapes(3, 10, [0.5, 2]), [3.5, 9]);
+  });
+
+  it("BAYES.BINOMIAL keeps the prior on the failures' side", () => {
+    assert.deepEqual(answers("=BAYES.BINOMIAL(1E17,1E17)").slice(0, 2), [1e17, 1]);
   });
 });
 

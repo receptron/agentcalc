@@ -59,7 +59,8 @@ const sortedUnique = (values: number[]): number[] => [...new Set(values)].toSort
 
 /** Breaks over t: the interior breaks' logits, and doubling steps from A's centre out to each tail's bound. */
 function logitBreaks(a: BetaShape, interior: readonly number[]): number[] {
-  const centre = Math.log(meanOf(a) / (1 - meanOf(a)));
+  // ln(α/β), the logit of the mean, taken from the shapes: 1 − mean rounds to 0 once α/β passes 2^53.
+  const centre = Math.log(a.alpha) - Math.log(a.beta);
   const [low, high] = [centre - TAIL_E_FOLDS / Math.min(a.alpha, 1), centre + TAIL_E_FOLDS / Math.min(a.beta, 1)];
   const steps = (end: number): number[] =>
     Array.from({ length: Math.ceil(Math.log2(Math.abs(end - centre))) + 1 }, (_, k) => centre + Math.sign(end - centre) * 2 ** k);

@@ -8,7 +8,7 @@ import { functionRegistry, type FunctionContext, type FunctionHandler } from "..
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
 import { expectedLossOfB, liftInterval, probabilityBBetter } from "./ab-test-math";
 import type { BetaShape } from "./beta-quadrature-math";
-import { betaPosterior, gammaPosterior, isCount, normalPosterior, REFERENCE_NORMAL_PRIOR, type NormalPrior } from "./conjugate-posterior-math";
+import { betaPosterior, betaShapes, gammaPosterior, isCount, normalPosterior, REFERENCE_NORMAL_PRIOR, type NormalPrior } from "./conjugate-posterior-math";
 import { readRanges } from "./hypothesis-tests";
 import { rangeNumbers } from "./statistical";
 import { allRead, isLeftOut, numberArg, optionalNumberArg, type Read } from "./table-args";
@@ -88,7 +88,10 @@ function armsArg(args: string[], context: FunctionContext): Read<[BetaShape, Bet
     [successesB, trialsB],
   ].every(([s = 0, t = 0]) => isCount(s) && isCount(t) && s <= t);
   if (!valid) return NUM_ERROR;
-  const arm = (successes: number, trials: number): BetaShape => ({ alpha: priorA + successes, beta: priorB + trials - successes });
+  const arm = (successes: number, trials: number): BetaShape => {
+    const [alpha, beta] = betaShapes(successes, trials, [priorA, priorB]);
+    return { alpha, beta };
+  };
   return [arm(successesA, trialsA), arm(successesB, trialsB)];
 }
 
