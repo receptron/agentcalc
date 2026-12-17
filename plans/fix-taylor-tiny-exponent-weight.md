@@ -17,7 +17,7 @@ not when it is exact). One off by more has lost the digits of r it carries. The 
 (`powerWeight`), takes every step from the first (no plain coefficient carries the plain weights' error into a scaled
 one), and answers where it can vouch for every coefficient; where it cannot, main's plain answer stands.
 
-Where main answers a series (every coefficient a number), which orders take the scaled answer is a permission, not a list of cases (`lostWeights`): an order takes it only if its
+Where main vouches for its answer (below), which orders take the scaled answer is a permission, not a list of cases (`lostWeights`): an order takes it only if its
 own step lost a weight, or it reads, through a term a_j ≠ 0, an order that did. Where main vouches for its answer (below), every other order keeps it,
 whichever route main took for it (the plain recurrence, or main's own scaled route after another loss). Codex rounds 5
 to 7 found three orders made worse by a retry they did not depend on (the step's sum, an earlier order, a later one);
@@ -56,9 +56,8 @@ How the gate measures:
   that loss, each later step is judged on the corrected scaled answers, and an order changes only if it depends on a lost
   weight (round 9: `(6E307 + 1E308·x² + 6E307·x³)^1E-17`; round 11: `(6E307 + 6E307·x² + 6E307·x³)^1E-17`, x² and x³
   both r·a0^r). Where main's scaled route cannot vouch past it, every order from the first other loss may take the
-  corrected answer (round 14, and round 10's orders 7 and 8, now within an ulp of mpmath). Whatever the rule, a main
-  answer that is not a number is never kept (round 12: `(4E307 + 1E308·x⁴)^1E-17` at x⁶, a NaN from `(−2·1E308)·0`;
-  round 15: a finite numerator over `3·a0` whose quotient overflows). The dependencies are worked out only when the
+  corrected answer (round 14, and round 10's orders 7 and 8, now within an ulp of mpmath). Whatever the rule, a main answer that is neither 0 nor a normal number is never kept (round 12: `(4E307 + 1E308·x⁴)^1E-17` at x⁶, a NaN from `(−2·1E308)·0`;
+  round 15: a finite numerator over `3·a0` whose quotient overflows; round 16: a quotient below the normal numbers). The dependencies are worked out only when the
   corrected route answers.
 - `tests/engine/test_taylorTinyExponent.ts`: the issue's two series, `TAYLOR` of `(1+x)^1.2E-16`, two cases against
   mpmath (below), and a generated property against the closed form of `(A + B·x)^r` for tiny exponents of both signs,

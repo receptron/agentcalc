@@ -97,6 +97,12 @@ describe("past the first other loss, main's answer is kept only where its scaled
   it("answers a finite x³ of (1E-10 + 1E-10·x² + 1.1905666490092216E304·x³)^1.51E-6, where main's quotient overflows", () => {
     assert.deepEqual(powerSeries([1e-10, 0, 1e-10, 1.1905666490092216e304], 1.51e-6)?.slice(3), [1.7976931348619559e308]);
   });
+  // Order 7 loses its weight; order 8, a1 = 0, reads none, but its quotient falls below the normal numbers, which is no
+  // answer main vouches for. Both take r·c·a0^(r−1), so (1 − x)·a^r cancels at x⁸.
+  it("answers equal normal x⁷ and x⁸ of (1E200 + c·x⁷ + c·x⁸)^0.00005916, where main's x⁸ is subnormal", () => {
+    const c = 3.66002680525731e-104;
+    assert.deepEqual(powerSeries([1e200, 0, 0, 0, 0, 0, 0, c, c], 0.00005916)?.slice(7), [2.2250738585074227e-308, 2.2250738585074227e-308]);
+  });
   it("answers equal x³ to x⁵ of (5E307 + 1E307·x³ + 1E307·x⁴ + 1E307·x⁵)^7.6E-7, where main's x⁴ and x⁵ are 0", () => {
     assert.deepEqual(powerSeries([5e307, 0, 0, 1e307, 1e307, 1e307], 7.6e-7)?.slice(3), [1.5208186831318315e-7, 1.5208186831318315e-7, 1.5208186831318315e-7]);
   });

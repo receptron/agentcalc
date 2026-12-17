@@ -86,7 +86,7 @@ interface Weight {
  *  of that keeps its precision it is the answer, bit for bit; where one overflows, loses bits to a product
  *  rounded below the normal numbers, or has weights off r·j + (j − k) by more than the limit of its terms' sizes
  *  (r + 1 keeps none of a tiny r's digits), the scaled route answers where it can vouch for every coefficient, and the
- *  plain recurrence's answer stands where it cannot. Where a weight was lost, main's answer is kept only where it is a number and main vouches for it: a step
+ *  plain recurrence's answer stands where it cannot. Where a weight was lost, main's answer is kept only where it is 0 or a normal number and main vouches for it: a step
  *  before the first other loss whose weights held and that reads no lost weight, or any order of main's own scaled route
  *  past that loss. Every other order (one that depends on a lost weight, or, where main's scaled route could not vouch,
  *  any past the first other loss: main's plain answer there may be a false zero or not a number) takes the scaled
@@ -105,7 +105,7 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   const eligible = eligibleOrders(a, r, plain, unvouched ? null : corrected.answers);
   return mainAnswer.map((value, k) => {
     const term = corrected.terms[k];
-    const moved = (eligible[k] === true || !Number.isFinite(value)) && term !== undefined && !withinBound(value, term);
+    const moved = (eligible[k] === true || !vouchable(value)) && term !== undefined && !withinBound(value, term);
     return moved ? (corrected.answers[k] ?? value) : value;
   });
 }
@@ -154,7 +154,7 @@ function eligibleOrders(a: Series, r: number, plain: PlainPower, vouched: Series
 }
 
 /** For each order from 0, whether its plain answer depends on a lost weight: its own step's (`lostAt`), or, through a
- *  term a_j ≠ 0, an earlier order's. Where main answers a series, an order that depends on none keeps main's answer. */
+ *  term a_j ≠ 0, an earlier order's. Where main vouches for its answer, an order that depends on none keeps it. */
 const lostWeights = (a: Series, orders: readonly number[], lostAt: (k: number) => boolean): boolean[] =>
   orders.reduce<boolean[]>((lost, k) => [...lost, indices(k).some((i) => at(a, i + 1) !== 0 && lost[k - i - 1] === true) || lostAt(k)], [false]);
 
@@ -347,6 +347,8 @@ function plainStepKeepsPrecision(a: Series, p: readonly number[], k: number, r: 
 }
 
 const isNormal = (value: number): boolean => Number.isFinite(value) && Math.abs(value) >= SMALLEST_NORMAL;
+/** Whether a double can be an answer the scaled route vouches for: 0 or a normal number (see vouchedAnswers). */
+const vouchable = (value: number): boolean => value === 0 || isNormal(value);
 const keptProduct = (operands: readonly number[], result: number): boolean => (result === 0 ? operands.includes(0) : isNormal(result));
 
 const finiteScaledOf = (value: number): ScaledNumber => (Number.isFinite(value) ? scaledOf(value) : { mantissa: Number.NaN, exponent: 0 });
