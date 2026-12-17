@@ -23,6 +23,12 @@ whichever route main took for it (the plain recurrence, or main's own scaled rou
 to 7 found three orders made worse by a retry they did not depend on (the step's sum, an earlier order, a later one);
 the rule says what may change, so an order no lost weight reaches cannot.
 
+A marked order keeps main's answer too where main's answer lies within the scaled route's bound for it (`withinBound`):
+the bound vouches for both, and main's is the answer a user already has. Round 8 found orders a lost weight reaches only
+through terms that move them by less than the scaled route's own rounding, and the scaled answer was the farther one.
+So `powerFromNonzero` works out main's answer for every order (its plain route, or its scaled route past a loss) and the
+vouched one, and takes the vouched answer only for a marked order main's answer falls outside its bound.
+
 The scale is the terms' sizes, not the step's sum: a sum that cancels is main's to answer, and no reason to leave the
 plain route. So an ordinary exponent, whose weights round at the level of the step's own rounding, answers as on main.
 
@@ -30,9 +36,12 @@ How the gate measures:
 
 - Δw_j is bounded from the exact errors of the plain weight's three roundings (`twoSum`, `twoProduct`); it is 0 only
   where the plain weight is exact, and then the step needs no comparison. Outside the range where Dekker's product is
-  exact it is measured in scaled arithmetic.
+  exact it is bounded by a few roundings of the weight's parts (`outsideExactProduct`), which a huge exponent's weight
+  meets at once, so such a step settles in doubles.
 - The comparison is worked in doubles where no product in it leaves the normal numbers, else in scaled arithmetic, so a
-  distance below the smallest double (`(1E-100 + 1E-300·x)^1E-30`) still counts. Either is a comparison to within a few
+  distance below the smallest double (`(1E-100 + 1E-300·x)^1E-30`) still counts. The terms are shifted so the largest
+  lands near the top of the doubles; a term the shift leaves below the normal numbers counts at the smallest normal size,
+  an overestimate of a move far too small to decide the comparison, rather than sending the step to scaled arithmetic. Either is a comparison to within a few
   roundings, which the limit's size makes immaterial.
 - A term with a 0 factor takes no part.
 - Only steps before the first that loses precision another way (overflow, bits below the normal numbers) are judged:
@@ -77,7 +86,8 @@ meet (`(1 + x + 0.501·x²)^1E-17`, eleven 1s to the power 1E-17). That all-or-n
   doubles first and skipping exact weights are speed only: without either the suite stays green.
 - Time: a step whose every weight is within the limit of its own size passes at once; the rest cost a few doubles per
   term, the largest term normalized and every term shifted by the same power of two, so that small coefficients settle
-  there too; ordinary exponents stay within a few times main's. A tiny exponent takes the scaled
+  there too. Counted rather than timed (the machine's load makes timings meaningless): the ordinary-exponent cases of
+  Codex's rounds take no scaled comparison and no scaled pass; only genuine losses take one of each. A tiny exponent takes the scaled
   route, which costs what it costs on main wherever main takes it, and answers where main answered 0. Where an ordinary
   exponent's weight is lost (a sparse series whose weight r·j + (j − k) is near 0, such as `(1 + x^12)^3` to the 1/3) the
   scaled route is tried, and where it cannot vouch main's answer stands, at the cost of the attempt.
