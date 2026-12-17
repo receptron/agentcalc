@@ -103,6 +103,31 @@ describe("an error the calculation answered is the value read", () => {
   });
 });
 
+describe("AGGREGATE's k read again after a throw", () => {
+  it("is k, not read a third time", () => {
+    const answersInTurn: (() => FormulaValue)[] = [() => thrown({ count: 0 }), () => spreadsheetError("#DIV/0!"), () => 2];
+    const reads = { count: 0 };
+    const evaluate = (formula: string): FormulaValue => {
+      if (formula !== DRAW) return Number(formula);
+      reads.count += 1;
+      return (answersInTurn[reads.count - 1] ?? (() => 0))();
+    };
+    const context: FunctionContext = {
+      functionName: "AGGREGATE",
+      getCellValue: () => 0,
+      getRangeValues: () => COLUMN,
+      getRangeGrid: () => COLUMN.map((value) => [value]),
+      evaluateFormula: (formula) => {
+        const value = evaluate(formula);
+        return Array.isArray(value) ? 0 : value;
+      },
+      evaluateValue: evaluate,
+    };
+    const answer = functionRegistry.get("AGGREGATE")?.handler(["14", "4", "A1:A4", DRAW], context);
+    assert.deepEqual([answer, reads.count], [spreadsheetError("#DIV/0!"), 2]);
+  });
+});
+
 function thrown(throws: { count: number }): never {
   throws.count += 1;
   throw new Error(`calculation ${throws.count} failed`);
@@ -244,6 +269,14 @@ describe("a LET's inlined calculation only tells what kind of argument it is", (
       assert.deepEqual(valueBelow(column, `=AGGREGATE(14,4,A1:A4,${String(k)})`), aggregated);
       assert.deepEqual(valueBelow(column, `=SHEET(${String(k)})`), sheet);
     });
+  });
+
+  it("reads a picked reference's value from the picking call, its source cells included", () => {
+    ["TAKE(A1:A5,1)", "DROP(A1:A5,-4)", "IF(TRUE,XLOOKUP(1,A1:A2,A4:A5),1)"].forEach((k) =>
+      assert.deepEqual(valueBelow(column, `=AGGREGATE(14,4,A1:A4,${k})`), "#REF!", k),
+    );
+    assert.deepEqual(valueBelow(column, "=AGGREGATE(14,4,A1:A4,TAKE(A1:A4,1))"), 4);
+    assert.deepEqual(valueBelow(column, '=CELL("address",TAKE(A1:A4,-1))'), "$A$4");
   });
 
   it("keeps the reference a choice a LET decides reaches", () => {

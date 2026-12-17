@@ -126,10 +126,17 @@ function readFourth(args: string[], context: FunctionContext): FourthReading | n
 }
 
 /** The table the fourth argument answers when AGGREGATE lifts it, else null. */
-function liftedFourth(functionNumber: number, fourth: FourthReading | null, context: FunctionContext): CellArray | null {
-  if (fourth === null || !liftsFourthArgument(functionNumber, aggregateArgumentKind(fourth.text, fourth.kind))) return null;
-  const value = context.evaluateValue ? (fourth.value ?? context.evaluateValue(fourth.decided)) : null;
-  return isCellArray(value) ? value : null;
+function liftedFourth(functionNumber: number, fourth: FourthReading | null): CellArray | null {
+  const lifts = fourth !== null && liftsFourthArgument(functionNumber, aggregateArgumentKind(fourth.text, fourth.kind));
+  return lifts && isCellArray(fourth.value) ? fourth.value : null;
+}
+
+/** The fourth argument's reading with a value read again where AGGREGATE may lift it and the reading kept none: that
+ *  value is k too, so k is not read a third time. */
+function withLiftingValue(functionNumber: number, fourth: FourthReading | null, context: FunctionContext): FourthReading | null {
+  if (fourth?.value !== undefined || context.evaluateValue === undefined) return fourth;
+  if (fourth === null || !liftsFourthArgument(functionNumber, aggregateArgumentKind(fourth.text, fourth.kind))) return fourth;
+  return { ...fourth, value: context.evaluateValue(fourth.decided) };
 }
 
 /** k as the fourth argument's reading already calculated it, when that is one value. */
@@ -177,8 +184,8 @@ const aggregateHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(optionsNumber)) return optionsNumber;
   if (aggregateFunctionName(functionNumber) === null || aggregateOptions(optionsNumber) === null) return VALUE_ERROR;
   const call = { functionNumber, optionsNumber, context };
-  const fourth = readFourth(args, context);
-  const lifted = liftedFourth(functionNumber, fourth, context);
+  const fourth = withLiftingValue(functionNumber, readFourth(args, context), context);
+  const lifted = liftedFourth(functionNumber, fourth);
   const decided = takesArrayAndK(functionNumber) ? withFourthDecided(args, fourth) : args;
   if (lifted === null) return aggregateOnce(call, decided, fourth, knownK(fourth));
   const withFourth = (cell: CellValue): string[] => args.map((arg, index) => (index === K_INDEX ? constantElement(cell) : arg));

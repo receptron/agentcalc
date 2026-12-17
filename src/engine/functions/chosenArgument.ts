@@ -189,14 +189,16 @@ function noting(context: FunctionContext, seen: string[]): FunctionContext {
   };
 }
 
-/** `decidedChoice`, where a choosing call's decision evaluated a LET, LAMBDA or range operator read as a LET is: what
- *  it reaches tells only what kind of argument it is, and its value is the call calculated as written. */
+/** `decidedChoice`, read as a LET is unless it is a choosing call whose decision evaluated no LET, LAMBDA or range
+ *  operator: what it reaches tells only what kind of argument it is, and its value is the call calculated as written.
+ *  A picked reference (TAKE, XLOOKUP) is so read too, since its call reads the cells it picks from. */
 function classifyingChoice(text: string, context: FunctionContext): ChosenReading | string | null {
   const seen: string[] = [];
   const chosen = decidedChoice(text, noting(context, seen));
   const choosing = callParts(text)?.name;
-  const settled = choosing === undefined || choosing === "LET" || !seen.some((evaluated) => UNSETTLED.test(blankedLiterals(evaluated)));
-  if (chosen === null || settled) return chosen;
+  if (chosen === null || choosing === "LET") return chosen;
+  const settled = choosing !== undefined && !seen.some((evaluated) => UNSETTLED.test(blankedLiterals(evaluated)));
+  if (settled) return chosen;
   if (typeof chosen === "string") return { kind: "argument", text: chosen, unreached: text };
   return chosen.kind === "argument" ? { ...chosen, unreached: text } : null;
 }

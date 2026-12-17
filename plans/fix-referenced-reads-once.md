@@ -51,7 +51,7 @@ in two places) is not changed here.
   answer in those generated cases is the one the chosen argument gives, apart from a sheet name that does not exist.
   A choice whose decision evaluated a LET, LAMBDA or range operator (a LET as IF's condition, `A1:INDEX(…)` as
   IFERROR's value) is read as a reached LET is: the reference it reaches is kept, as on main, and its value is the
-  choice calculated again as written, so such a condition is calculated twice. Deciding reads a LET otherwise than
+  choice calculated again as written, so such a condition can be calculated again when its value is needed. Deciding reads a LET otherwise than
   the call's own evaluation does, and a range's shape is known only once it is resolved. Only what the decision
   evaluated counts, so a LET in a later IFS condition or SWITCH case it did not reach leaves the one draw. Reference
   readers outside these functions (ROW, OFFSET) decide it as on main.
