@@ -284,9 +284,9 @@ const PLACED_POINT_REFERENCES: readonly (readonly [string, number])[] = [
 ];
 // A double places x to a fraction of an arm's spread, so a quadrature node's density and tail are read up to that
 // fraction away: the relative error grows with the tail's depth z = √(−2 ln p), at least 1, over the spacings the
-// narrower arm's logit spread spans (√(1/α + 1/β) over ε·max(|ln(α/β)|, 1)), wherever an arm is placed, below 2^53 as
-// well, on top of the agreement every quadrature here is held to (`QUADRATURE_AGREEMENT`), which a tighter fixed
-// agreement elsewhere in this file keeps.
+// narrower arm's logit spread spans (√(1/α + 1/β) over ε·max(|ln(α/β)|, 1)), on top of the agreement every quadrature here is held to (`QUADRATURE_AGREEMENT`), which a tighter fixed
+// agreement elsewhere in this file keeps. It is checked on the references here, below 2^53 and past it; deeper tails
+// and tiny-mean arms integrated over x are not held to it (#290).
 const PLACEMENT_ERROR_PER_DEPTH = 64;
 const placedSpacings = ([alpha, beta]: readonly [number, number]): number =>
   Math.sqrt(1 / alpha + 1 / beta) / (Number.EPSILON * Math.max(Math.abs(Math.log(alpha) - Math.log(beta)), 1));
