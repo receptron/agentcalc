@@ -35,8 +35,16 @@ export function numpySum(values: readonly number[]): number {
 /** numpy's `np.mean`. */
 export const numpyMean = (values: readonly number[]): number => numpySum(values) / values.length;
 
-/** numpy's `np.std` with ddof (0, the population's, unless given): the deviations from the mean squared, summed and divided by n − ddof. */
-export function numpyStd(values: readonly number[], ddof = 0): number {
-  const mean = numpyMean(values);
-  return Math.sqrt(numpySum(values.map((value) => (value - mean) * (value - mean))) / (values.length - ddof));
-}
+/** A way of adding values, as numpy adds them in one reduction. */
+export type Summing = (values: readonly number[]) => number;
+
+/** numpy's std with ddof, its sums taken by `sum`: the deviations from the mean squared, summed and divided by n − ddof. */
+export const stdSummedBy =
+  (sum: Summing) =>
+  (values: readonly number[], ddof: number): number => {
+    const mean = sum(values) / values.length;
+    return Math.sqrt(sum(values.map((value) => (value - mean) * (value - mean))) / (values.length - ddof));
+  };
+
+/** numpy's `np.std` with ddof (0, the population's, unless given). */
+export const numpyStd = (values: readonly number[], ddof = 0): number => stdSummedBy(numpySum)(values, ddof);

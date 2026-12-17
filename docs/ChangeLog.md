@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix: the fit functions (`LINEST`, `TREND`, `OLS`, `WLS`, `GLM`, `CURVEFIT`, the penalized fits and the regression diagnostics) answer an argument whose calculation fails with that failure's error, where they calculated it a second time; GLM's one-value trials do the same. A volatile argument such as `1/IF(RAND()>0.5,0,1)` is now drawn once for each table read; TREND at one value of new x, and a flag the evaluator lifts element by element, can still calculate an argument again (#226, #228) ([#255](https://github.com/receptron/agentcalc/issues/255)).
+- Fix: `PLS` and `CCA` add each block's means and spreads in numpy's order, pairwise for a block of one column and row by row for a wider one, as scikit-learn does; a single X column whose values cancel to a mean off by one rounding now answers scikit-learn's scores (#59).
 
 ## 1.3.0
 
