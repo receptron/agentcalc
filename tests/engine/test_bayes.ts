@@ -162,6 +162,8 @@ const BETA_THREE_ARMS_REFERENCE = 0.7901234567901234;
 const NEAR_2_53 = 9007199254740990;
 // E[B^a] for A ~ Beta(a, 1) and B ~ Beta(b, f) at the doubles of the arms below, from mpmath's log-gamma.
 const NARROW_B_REFERENCE = 0.3671821351372371;
+// The lift interval's lower end for arms (1,2) and (3,3) with prior (1, 1/16), by Simpson's rule over 65,536 panels.
+const LIFT_LOWER_REFERENCE = 0.0000799825630436;
 // Where a posterior's spread spans few doubles' spacings, a double places x only to a fraction of it, which bounds the
 // agreement; the counts past 2^53 here are such posteriors, and so is a large count below it.
 const NARROW_AGREEMENT = 1e-6;
@@ -271,6 +273,12 @@ describe("a Beta posterior's shapes past 2^53", () => {
 
   it("BAYES.BINOMIAL keeps the prior on the failures' side", () => {
     assert.deepEqual(answers("=BAYES.BINOMIAL(1E17,1E17)").slice(0, 2), [1e17, 1]);
+    assert.deepEqual(answers("=BAYES.BINOMIAL(100,100,0.5,1E-12)").slice(0, 2), [100.5, 1e-12]);
+  });
+
+  it("breaks a lift's quadrature where the scaled arm ends", () => {
+    const [lower] = answers('=BAYES.ABTEST(1,2,3,3,1,0.0625,"lift_interval")');
+    assert.ok(typeof lower === "number" && Math.abs(lower / LIFT_LOWER_REFERENCE - 1) < QUADRATURE_AGREEMENT, String(lower));
   });
 });
 

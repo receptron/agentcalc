@@ -66,10 +66,12 @@ export function scaledPoint(point: UnitPoint, u: number): UnitPoint | null {
   return logX >= 0 ? null : { x: Math.exp(logX), logX, logComplement: Math.log(-Math.expm1(logX)) };
 }
 
-/** Where the pieces break over x: each shape's mean and spreads about it (B's scaled by 1/scale), within (0, 1). */
+/** Where the pieces break over x: each shape's mean and spreads about it (B's scaled by 1/scale), and the scaled B's
+ *  end, within (0, 1). */
 function interiorBreaks(a: BetaShape, b: BetaShape, scale: number): number[] {
   const around = (shape: BetaShape, factor: number): number[] => SPREADS.map((k) => (meanOf(shape) + k * spreadOf(shape)) / factor);
-  return [...around(a, 1), ...around(b, scale)].filter((x) => x > 0 && x < 1);
+  // A scaled B ends at x = 1/scale, where the integrand turns.
+  return [...around(a, 1), ...around(b, scale), 1 / scale].filter((x) => x > 0 && x < 1);
 }
 
 const sortedUnique = (values: number[]): number[] => [...new Set(values)].toSorted((x, y) => x - y);
