@@ -13,6 +13,7 @@ import { correlation } from "./analysis-math";
 import { numpyColumnMeans, numpyColumnStds } from "./numpyColumns";
 import { alignedRows, type CompleteRows } from "./completeRows";
 import { dot, leadingSign, timesSign, transpose } from "./linear-algebra-math";
+import { distinctAfterFirst } from "./distinctAfterFirst";
 import { finiteOrNum, inverse, multiply, type Matrix } from "./matrix-math";
 import { singularValueDecomposition } from "./svd-math";
 
@@ -172,7 +173,8 @@ function strongestStart(x: Matrix, y: Matrix, starts: readonly number[][], run: 
 
 /** XᵀY's first singular vectors by the power method from Y's first column not all within ε of 0; undefined when
  *  every column is. In mode B a first column exactly orthogonal to X leaves the X weights at exactly 0 and defines
- *  no direction; the engine then runs every later column whose turn moves them and keeps the most correlated pair,
+ *  no direction; the engine then runs every later column whose turn moves them, once for columns that are equal,
+ *  and keeps the most correlated pair,
  *  the leading one, and answers #NUM! when none does. A start that rounding alone moves is followed, as scikit-learn
  *  follows it. Mode A keeps the first, as scikit-learn's PLS fails on an orthogonal start too. */
 function firstWeights(x: Matrix, y: Matrix, method: NipalsMethod): Weights | undefined | SpreadsheetError {
@@ -186,7 +188,7 @@ function firstWeights(x: Matrix, y: Matrix, method: NipalsMethod): Weights | und
     const turn = step(start);
     return movesWeights(turn) ? converged(turn, step, y.length === 1) : undefined;
   };
-  return strongestStart(x, y, starts.slice(1), run) ?? NUM_ERROR;
+  return strongestStart(x, y, distinctAfterFirst(starts), run) ?? NUM_ERROR;
 }
 
 interface Component {
