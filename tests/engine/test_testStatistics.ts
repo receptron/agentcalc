@@ -82,6 +82,12 @@ describe("the detail flag", () => {
       ['=T.TEST(A1:A8,B1:B8,"x",3)', "#VALUE!"],
     ].forEach(([formula = "", expected]) => assert.equal(answer(formula), expected, formula));
   });
+  it("reads WILCOXON.TEST's second argument written empty before the detail as left out, and empty text as an alternative it cannot read", () => {
+    const pValue = (second: string): CellValue | undefined => answer(`=INDEX(WILCOXON.TEST(A1:A8,${second},TRUE),1,2)`);
+    assert.equal(pValue(""), pValue('"two-sided"'));
+    assert.equal(typeof pValue(""), "number");
+    assert.equal(answer('=WILCOXON.TEST(A1:A8,"")'), "#VALUE!");
+  });
 });
 
 describe("the statistic cells", () => {
