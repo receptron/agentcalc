@@ -601,6 +601,8 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
       "x^(2+((0.1+0.2-0.3)^18*2^-48-(0.1+0.2-0.3)^18*2^-48*(1-(0.1+0.2-0.3)*16))*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^49*2^49)",
       // The engine's unary minus keeps that subnormal power positive, so the sum is not 0.
       "x^(2+((0.1+0.2-0.3)^(19+(0.1+0.2-0.3)*2^30*2^23)+(-((0.1+0.2-0.3)^(19+(0.1+0.2-0.3)*2^30*2^23))))*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^40*2^40)",
+      // An odd root of a negative subnormal to a power near −1, infinite and so #NUM! in the engine, then ^0.
+      "x^(POWER((0.1+0.2-0.3)*2^30*2^24-1-(0.1+0.2-0.3)^(19+(0.1+0.2-0.3)*2^30*2^23),-0.3/0.1/3)^0)",
       "1/(x^2+(0.1+0.2-0.3))",
       "(x+1*(0.1+0.2-0.3))^2",
     ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));

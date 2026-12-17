@@ -36,7 +36,7 @@ const ARITHMETIC_STEPS: Readonly<Record<string, Step>> = {
 
 const powerStep: Step = (base, exponent) => {
   const value = power(base, exponent);
-  return isSpreadsheetErrorValue(value) ? STEP_ERROR : value;
+  return isSpreadsheetErrorValue(value) ? STEP_ERROR : finiteStep(value);
 };
 
 /** The base and exponent of a ^ node or a POWER call with two arguments, else null. */
