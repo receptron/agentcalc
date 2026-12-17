@@ -56,6 +56,35 @@ describe("compensatedDot", () => {
     );
   });
 
+  it("groups each step's two errors before adding them to the carry, as Dot2 does", () => {
+    const u = [1, 2 ** -54, 1.05, -1];
+    const v = [1, 1, -1.95 * 2 ** -54, 1];
+    assert.equal(compensatedDot(u, v), exactDot(u, v));
+  });
+
+  it("checks each operand of each pair against both ends of the range", () => {
+    const smallLost = [1, 2 ** -54, -1, 0];
+    const outside = [1, 1, 1, 0];
+    [2 ** -600, 2 ** 600].forEach((far) => {
+      assert.equal(compensatedDot(smallLost, [...outside.slice(0, 3), far]), 0, `${far} in v`);
+      assert.equal(compensatedDot([...outside.slice(0, 3), far], smallLost), 0, `${far} in u`);
+    });
+    assert.equal(compensatedDot(smallLost, outside), 2 ** -54, "0 is in range");
+    assert.equal(compensatedDot([1, 2 ** -54, -1, 2 ** -490], [1, 1, 1, 1]), 2 ** -490, "2⁻⁴⁹⁰ is below the range");
+    assert.equal(compensatedDot([1, 2 ** -54, -1, 2 ** -470], [1, 1, 1, 1]), 2 ** -54 + 2 ** -470, "2⁻⁴⁷⁰ is within it");
+  });
+
+  it("sums in order where the products' errors would leave the grid of the smallest doubles", () => {
+    const a = 2 ** -499;
+    const d = 2 ** -39;
+    const u = Array.from({ length: 8 }, (_, at) => (at % 2 === 0 ? a * (1 + d) : -a * (1 + 2 * d)));
+    const v = Array.from({ length: 8 }, (_, at) => (at % 2 === 0 ? a * (1 + d) : a));
+    assert.equal(
+      compensatedDot(u, v),
+      u.reduce((sum, entry, at) => sum + entry * (v[at] ?? 0), 0),
+    );
+  });
+
   it("sums in order, as before, where an entry is past Dekker's range", () => {
     const u = [2 ** 600, 3, 2 ** -600];
     const v = [2 ** 400, 5, 7];
