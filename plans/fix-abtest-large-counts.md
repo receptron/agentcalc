@@ -2,19 +2,25 @@
 
 ## Problem
 
-Once a count passes 2^53, `BAYES.ABTEST`'s probability answered 0 and `BAYES.BINOMIAL`'s β was 0. Two causes, each
-enough on its own:
+With counts past 2^53, such as the issue's, `BAYES.ABTEST`'s probability answered 0 and `BAYES.BINOMIAL`'s β was 0.
+Two causes, each enough on its own:
 
 1. The arm's shapes were summed left to right: `priorB + trials - successes` adds the prior to the trials first, and
-   past 2^53 that sum rounds the prior away, so the failures' shape came out 0.
-2. The quadrature's logit centre, `log(mean / (1 - mean))`, is infinite once α/β passes 2^53, because `1 - mean`
-   rounds to 0; every break was dropped and the density integrated to 0.
+   past 2^53 that sum can round the prior away, so the failures' shape came out 0 in the issue's cases.
+2. The quadrature's logit centre, `log(mean / (1 - mean))`, is infinite where `1 - mean` rounds to 0, as it can when α
+   is far larger than β; every break was dropped and the density integrated to 0.
 
 ## Fix
 
 - `betaShapes` (conjugate-posterior-math.ts, pure) counts the failures before adding the prior. `BAYES.BINOMIAL`'s
   `betaPosterior` and `BAYES.ABTEST`'s arms both read their shapes through it.
 - `logitBreaks` takes the centre as `log α - log β`, the same logit of the mean, without the cancellation.
+- With β kept, a density narrower than a double's spacing near 1 is no longer resolved over x (equal arms with a prior β
+  of 3 answered 0.509 just below 2^53): `overBeta` integrates such a density over the logit, where it is wide.
+- A shape of 1 takes its tail in closed form, `1 − (1 − x)^β` or `x^α`: the series lost it once the other shape was
+  huge, so equal arms near the largest double's square root answered `#NUM!`.
+- A tail bound past the largest double (a prior shape near the smallest double) answers `#NUM!` rather than failing
+  to build its breaks.
 
 ## Scope
 

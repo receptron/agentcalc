@@ -157,6 +157,40 @@ describe("BAYES.ABTEST with counts on each side of 2^53", () => {
   });
 });
 
+// Beta(α, 3) arms with α past 2^53: α(1 − X) tends to Gamma(3), so P(B > A) = I_{r/(1+r)}(3, 3) with r = α_B / α_A (mpmath).
+const BETA_THREE_ARMS_REFERENCE = 0.7901234567901234551;
+const NEAR_2_53 = 9007199254740990;
+
+describe("BAYES.ABTEST where a density is narrower than a double's spacing", () => {
+  it("answers equal arms 1/2 on either side of 2^53 with a prior β of 3", () => {
+    [NEAR_2_53, 1e17].forEach((count) => {
+      const [found] = answers(`=BAYES.ABTEST(${count},${count},${count},${count},1,3)`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${count}: ${String(found)}`);
+    });
+  });
+
+  it("answers unequal Beta(α, 3) arms as their limiting form", () => {
+    const [found] = answers("=BAYES.ABTEST(1E17,1E17,2E17,2E17,1,3)");
+    assert.ok(close(found, BETA_THREE_ARMS_REFERENCE, QUADRATURE_AGREEMENT), `${String(found)}`);
+  });
+
+  it("answers Beta(α, 1) arms at counts near the largest double's square root", () => {
+    [
+      ["1E155,1E155,1E155,1E155", 0.5],
+      ["1E155,1E155,3E155,3E155", 0.75],
+    ].forEach(([arms, expected]) => {
+      const [found] = answers(`=BAYES.ABTEST(${String(arms)})`);
+      assert.ok(close(found, Number(expected), QUADRATURE_AGREEMENT), `${String(arms)}: ${String(found)}`);
+    });
+  });
+
+  it("answers #NUM! rather than failing where a prior shape is too small for its tail to be integrated", () => {
+    assert.deepEqual(answers("=BAYES.ABTEST(1,1,1,1,0.5,1E-310)")[0], "#NUM!");
+    const [found] = answers("=BAYES.ABTEST(1,1,1,1,1E-310,0.5)");
+    assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${String(found)}`);
+  });
+});
+
 describe("a Beta posterior's shapes past 2^53", () => {
   it("counts the failures before adding the prior, so a prior of 1 is not lost", () => {
     assert.deepEqual(betaShapes(1e17, 1e17, [1, 1]), [1e17 + 1, 1]);
@@ -194,7 +228,8 @@ function randomShape(random: () => number): BetaShape {
   const trials = pick(random, [5, 60, 800, 3 * EXACT_TERMS]);
   const successes = Math.floor(random() * (trials + 1));
   const prior = pick(random, [1, 0.5, 2.5, 0.2, 0.05]);
-  return { alpha: prior + successes, beta: prior + trials - successes };
+  const [alpha, beta] = betaShapes(successes, trials, [prior, prior]);
+  return { alpha, beta };
 }
 
 describe(`generated posteriors (seed ${baseSeed}; rerun with BAYES_SEED=${baseSeed})`, () => {
