@@ -581,3 +581,38 @@ describe("a rescaled program whose rounded Q is indefinite (Codex round 6)", () 
     assert.notDeepEqual(verdict.faults, []);
   });
 });
+
+describe("a fallback judged at the exactly mapped-back answer (Codex round 7)", () => {
+  const original: QuadraticProgramSpec = {
+    q: zero(3),
+    c: [0, 0, 0],
+    inequalities: { coefficients: [[1, 0, 0]], rhs: [1] },
+    equalities: { coefficients: [[0, 0, 1]], rhs: [1] },
+    bounds: [
+      { lower: 0, upper: 2 },
+      { lower: 2, upper: 2 },
+      { lower: 1, upper: 1 },
+    ],
+  };
+  const scaled: QuadraticProgramSpec = {
+    q: zero(3),
+    c: [0, 0, 0],
+    inequalities: { coefficients: [[10, 0, 0]], rhs: [1] },
+    equalities: { coefficients: [[0, 0, 10]], rhs: [1] },
+    bounds: [
+      { lower: 0, upper: 0.2 },
+      { lower: 2, upper: 2 },
+      { lower: 0.1, upper: 0.1 },
+    ],
+  };
+
+  it("accepts an answer whose exact image misses a row by its rounding", () => {
+    assert.deepEqual(rescaledAnswerFaults(original, scaled, [0.1, 2, 0.1], [10, 1, 10]), { faults: [], fallback: "infeasible" });
+  });
+
+  it("rejects an answer whose image rounds onto the row but whose exact image misses it past the allowance", () => {
+    const verdict = rescaledAnswerFaults(original, scaled, [7205759403792999 * 2 ** -56, 2, 0.1], [10, 1, 10]);
+    assert.equal(verdict.fallback, "infeasible");
+    assert.notDeepEqual(verdict.faults, []);
+  });
+});

@@ -22,12 +22,15 @@ const absoluteSum = (values: readonly Rational[]): Rational => values.reduce((su
 
 const coefficientSum = (normal: readonly number[]): Rational => absoluteSum(normal.map(rationalOf));
 
-/** The error each entry of x may carry: CLOSE_SHARE × max_j |x_j|, exactly. */
-const entryErrorOf = (x: readonly number[]): Rational => times(rationalOf(CLOSE_SHARE), rationalOf(Math.max(0, ...x.map(Math.abs))));
+/** The error each entry of an exact x may carry: CLOSE_SHARE × max_j |x_j|. */
+const exactEntryErrorOf = (x: readonly Rational[]): Rational =>
+  times(
+    rationalOf(CLOSE_SHARE),
+    x.map(absolute).reduce((largest, value) => (atMostRational(value, largest) ? largest : value), ZERO),
+  );
 
-/** A row's size against the whole answer: Σ|a_k| × CLOSE_SHARE × max_j |x_j|. A row's own terms at x would miss the
- *  rounding of 0 that a solve carries into an entry from x's other entries. A met row's |b| is at most this. */
-export const rowAllowance = (row: ConstraintRow, x: readonly number[]): Rational => times(coefficientSum(row.normal), entryErrorOf(x));
+/** The error each entry of x may carry: CLOSE_SHARE × max_j |x_j|, exactly. */
+const entryErrorOf = (x: readonly number[]): Rational => exactEntryErrorOf(x.map(rationalOf));
 
 /** How far the row is from met at x, exactly: past b for an inequality (≤ 0 when met), |a·x − b| for an equality. */
 function exactMiss(row: ConstraintRow, x: readonly Rational[]): Rational {
@@ -35,14 +38,19 @@ function exactMiss(row: ConstraintRow, x: readonly Rational[]): Rational {
   return row.isEquality ? absolute(gap) : gap;
 }
 
-/** The rows x misses by more than their rowAllowance, as messages. */
-export function feasibilityFaults(rows: readonly ConstraintRow[], x: readonly number[]): string[] {
-  const exactX = x.map(rationalOf);
+/** The rows the exact x misses by more than their allowance, as messages: Σ|a_k| × CLOSE_SHARE × max_j |x_j|, the row's
+ *  size against the whole answer. A row's own terms at x would miss the rounding of 0 that a solve carries into an entry
+ *  from x's other entries. A met row's |b| is at most this. */
+export function exactFeasibilityFaults(rows: readonly ConstraintRow[], x: readonly Rational[]): string[] {
+  const entryError = exactEntryErrorOf(x);
   return rows.flatMap((row, at) => {
-    const allowed = rowAllowance(row, x);
-    return atMostRational(exactMiss(row, exactX), allowed) ? [] : [`row ${at} ${JSON.stringify(row)} missed by more than ${toDouble(allowed)}`];
+    const allowed = times(coefficientSum(row.normal), entryError);
+    return atMostRational(exactMiss(row, x), allowed) ? [] : [`row ${at} ${JSON.stringify(row)} missed by more than ${toDouble(allowed)}`];
   });
 }
+
+/** The rows x misses by more than their allowance, as messages. */
+export const feasibilityFaults = (rows: readonly ConstraintRow[], x: readonly number[]): string[] => exactFeasibilityFaults(rows, x.map(rationalOf));
 
 /** How far f(x) may sit from the optimal value when each entry of x is off by up to the entry error e: e × |∇f(x)|₁,
  *  plus ½·Σ|Q_ij| × e². The gradient is summed exactly, so large terms that cancel in it do not widen the allowance
@@ -134,7 +142,7 @@ export function rescaledFallback(scaled: QuadraticProgramSpec): RescaledFallback
 
 /** QUADPROG's answer y to `scaled` judged against `scaled`'s own exact optimum, since rounded factors can move the
  *  optimum by more than the answer's rounding where rows chain. When `scaled` has no certified optimum, x = s·y need
- *  only meet `original`'s rows, and the caller's gap check judges the objective. */
+ *  only meet `original`'s rows, mapped back exactly, and the caller's gap check judges the objective. */
 export function rescaledAnswerFaults(
   original: QuadraticProgramSpec,
   scaled: QuadraticProgramSpec,
@@ -143,6 +151,6 @@ export function rescaledAnswerFaults(
 ): RescaledVerdict {
   const fallback = rescaledFallback(scaled);
   if (fallback === "none") return { faults: answerFaults(scaled, y), fallback };
-  const x = y.map((value, j) => value * (variableScales[j] ?? 1));
-  return { faults: feasibilityFaults(constraintRows(original), x), fallback };
+  const x = y.map((value, j) => times(rationalOf(value), rationalOf(variableScales[j] ?? 1)));
+  return { faults: exactFeasibilityFaults(constraintRows(original), x), fallback };
 }
