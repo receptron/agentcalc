@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a formula with many brackets, such as thousands of `LAMBDA(1)` joined by `+`, took time growing with the square of its length to prepare its LAMBDA calls; it now takes time in proportion to it ([#224](https://github.com/receptron/agentcalc/issues/224)).
 - Fix: `TREND` and `GROWTH` at a table of new x, `OLS`, `OLS.PREDICT`, `LOGIT.PREDICT`, `QUANTREG.PREDICT`, `WLS` and `GLM` read known_y, known_x, a new_x table, has_header, the weights, a table of trials and the cluster groups once per call, where they read them for the fit and again to lay out the new x, shape the weights or choose the covariance; a volatile argument such as `RANDARRAY` now answers from one draw there. `TREND` at one new x and `GLM`'s trials as one number still read twice ([#226](https://github.com/receptron/agentcalc/issues/226)).
 - Fix: `INTEG.TEXT` reads a constant written as arithmetic exactly only where the engine computes the same value up to rounding. An exponent such as `(2+(0.1+0.2-0.3)*2^30*2^24)`, which reads exactly as 2 but which the engine computes as 3, gave the antiderivative of the wrong power; it is now `#N/A`, and such a factor free of x is kept as written ([#219](https://github.com/receptron/agentcalc/issues/219)).
 - Fix: `INTEG.TEXT` reads a unary minus on a factor of a product, such as `-SIN(x)*COS(x)`, and a constant factor written after the ones with x, such as `x*EXP(100000000*x)*100000000`, which were `#N/A` ([#221](https://github.com/receptron/agentcalc/issues/221), [#222](https://github.com/receptron/agentcalc/issues/222)).
