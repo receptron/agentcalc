@@ -83,13 +83,14 @@ const binarySpread = (spread: number): number => (spread > 0 && Number.isFinite(
 const squaresReach = (squares: readonly Piece[], count: number, power: number): boolean =>
   scaledSum([...squares, ...timesCount(-1, count, 2 * power)]).mantissa >= 0;
 
-/** The power of two at or below √(Σ offset² / count): the estimate's exponent, checked a step each way exactly. */
-function exactBinarySpread(offsets: readonly number[], estimate: number): number {
+/** The power of two at or below √(Σ offset² / count); 0 where there is none, or it lies below the smallest double.
+ *  The mean square is a mantissa ratio in (½, 2) times 2^d, so the power is ⌊d/2⌋ or one less: one exact check decides. */
+function exactBinarySpread(offsets: readonly number[]): number {
   const squares = offsets.flatMap((offset) => productPieces(scaledOf(offset), scaledOf(offset)));
-  const guess = scaleExponent([estimate]);
-  const below = !squaresReach(squares, offsets.length, guess);
-  const power = below ? guess - 1 : squaresReach(squares, offsets.length, guess + 1) ? guess + 1 : guess;
-  return timesPowerOfTwo(1, power);
+  const total = scaledSum(squares);
+  if (total.mantissa === 0) return 0;
+  const upper = Math.floor((total.exponent - scaledOf(offsets.length).exponent) / 2);
+  return timesPowerOfTwo(1, squaresReach(squares, offsets.length, upper) ? upper : upper - 1);
 }
 
 /** √(mean of squares), the values divided by the largest first so that the squares neither overflow nor underflow. */
@@ -101,11 +102,11 @@ function rootMeanSquare(values: readonly number[]): number {
 // The smallest normal number: a spread or a ratio below it has lost digits to underflow.
 export const SMALLEST_NORMAL = 2 ** -1022;
 
-/** The power of two at or below the root mean square of the deviations, or where that is subnormal at or below their
- *  largest size. */
+/** The power of two at or below the root mean square of the deviations, or where that lies below the smallest double
+ *  the one at or below their largest size. */
 function binarySpreadOf(offsets: readonly number[]): number {
-  const spread = rootMeanSquare(offsets);
-  return spread >= SMALLEST_NORMAL ? exactBinarySpread(offsets, spread) : binarySpread(Math.max(spread, largestOf(offsets)));
+  const spread = exactBinarySpread(offsets);
+  return spread > 0 ? spread : binarySpread(largestOf(offsets));
 }
 
 /** The mean and the power of two at or below the root mean square deviation, 0 for a constant column; where a

@@ -564,6 +564,18 @@ describe("the spread is the power of two at or below the exact root mean square"
     const short = 1 - 2 ** -52;
     assert.equal(standardOverEvents([1, -1, 1, -1, short, -short]).spread, 0.5, "the squares sum to just under 6, rounded to 6");
   });
+
+  it("keeps the rule where the root mean square is subnormal (√3·m/8 for m the smallest normal)", () => {
+    const m = 2 ** -1022;
+    const standard = standardOverEvents([m, m, m, m, m, m, 1.5 * m, 1.5 * m]);
+    assert.equal(standard.centre, (9 * m) / 8);
+    assert.equal(standard.spread, m / 8);
+  });
+
+  it("falls back to the largest deviation where the rule's power of two lies below the smallest double", () => {
+    const tiny = Number.MIN_VALUE;
+    assert.equal(standardOverEvents([tiny, -tiny, 0, 0]).spread, tiny, "the root mean square is tiny/√2");
+  });
 });
 
 // A known limit: balance survives centring only where each deviation from the centre is a double; a column spanning
