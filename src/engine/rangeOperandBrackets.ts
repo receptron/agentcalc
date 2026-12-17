@@ -2,8 +2,9 @@
  * A bracketed reference beside the range operator is that reference, as Excel reads it: `(A1):B2` and `A1:(B2)` are
  * `A1:B2`, `(A1:B2):C3` the range chain `A1:B2:C3`; brackets inside brackets go one pair at a time (`((A1)):B2`). A
  * bracketed call is the call, beside a sheet or not: what it answers decides (`(IF(TRUE,A1:B2)):C3` is `A1:C3`).
- * Brackets only group, so they matter only for the sheet: a range chain naming a sheet anywhere keeps them, since
- * `(Sheet2!A1):B2` leaves B2 on the formula's own sheet while `Sheet2!A1:B2` would not. Every range chain naming a
+ * Brackets only group, so they matter only for the sheet: a range chain with an operand naming a sheet keeps them, since
+ * `(Sheet2!A1):B2` leaves B2 on the formula's own sheet while `Sheet2!A1:B2` would not. A sheet named among a call's
+ * arguments does not count: it reaches no neighbour. Every range chain naming a
  * sheet, written plainly or not, is written with its ends on their one sheet (`A1:Sheet2!B2` on Sheet2 is
  * `Sheet2!A1:B2`; `Sheet2!A1:Sheet1!B2` is #VALUE!), as is a call's answer written in beside `:`. What is a
  * reference, and on which sheet, is rangeOperands.ts's to say. Pure.
@@ -26,11 +27,15 @@ const textOf = (tokens: readonly FormulaToken[]): string => tokens.map((token) =
 const isDroppable = (operand: RangeOperand, chainNamesSheet: boolean): boolean =>
   operand.bracketed && (operand.kind === "call" || (operand.kind === "reference" && !chainNamesSheet));
 
+/** Whether an operand names a sheet a neighbour's brackets guard against (`(Sheet2!A1):B2`). A sheet named among a
+ *  call's arguments reaches no neighbour: the reference the call answers is written in on its own sheet. */
+const carriesSheet = (operand: RangeOperand): boolean => operand.namesSheet && operand.kind !== "call";
+
 /** The first bracketed operand of a range chain that goes without its brackets, or undefined. */
 function droppableOperand(tokens: readonly FormulaToken[]): RangeOperand | undefined {
   return rangeChains(tokens)
     .flatMap(({ operands }) => {
-      const namesSheet = operands.some((operand) => operand.namesSheet);
+      const namesSheet = operands.some(carriesSheet);
       return operands.filter((operand) => isDroppable(operand, namesSheet));
     })
     .at(0);

@@ -8,7 +8,8 @@ import "../../src/engine/functions/index.ts";
 import { withRangeOperandBracketsDropped } from "../../src/engine/rangeOperandBrackets.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { generatedBracketedRange } from "./rangeOperandBracketsGenerator.ts";
-import { seededRandom } from "./seededRandom.ts";
+import { forTrials, pick, seededRandom, type Random } from "./seededRandom.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
 const SEED = Number(process.env["RANGE_BRACKETS_SEED"] ?? Date.now() % 100000);
 const FORMULA_COUNT = 200;
@@ -37,6 +38,9 @@ describe("withRangeOperandBracketsDropped: brackets dropped", () => {
     ["(A1+0):(B2)", "(A1+0):B2"],
     ["(5):(B2)", "(5):B2"],
     ["(A1):(5)", "A1:(5)"],
+    ["ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))", "ROWS($A2:CHOOSE(1,A6,Sheet2!F4:F1))"],
+    ["(A1):OFFSET(Sheet2!A1,0,0)", "A1:OFFSET(Sheet2!A1,0,0)"],
+    ["IF(TRUE,A1,Sheet2!B1):(B2)", "IF(TRUE,A1,Sheet2!B1):B2"],
     ["(A1):B2:(C3*2)", "A1:B2:(C3*2)"],
     ["(IF(TRUE,A1:B2)):C3", "IF(TRUE,A1:B2):C3"],
     ["A1:((INDEX(A1:B2,0,0)))", "A1:INDEX(A1:B2,0,0)"],
@@ -66,6 +70,8 @@ describe("withRangeOperandBracketsDropped: brackets kept", () => {
     "(A1):Sheet2!B2",
     "Sheet2!A1:(B2)",
     "(A1):B2:Sheet2!C3",
+    "(Sheet2!A1):IF(TRUE,B2)",
+    "(A1):IF(TRUE,B2,Sheet2!B1):Sheet2!C3",
     "('My Sheet'!A1):B2",
     '"(A1):B2"',
     "(A1:B2",
@@ -122,6 +128,48 @@ describe(`rangeOperandBrackets: generated ranges (RANGE_BRACKETS_SEED=${SEED})`,
     Array.from({ length: FORMULA_COUNT }, () => generatedBracketedRange(random).formula).forEach((formula) => {
       const once = withRangeOperandBracketsDropped(formula);
       assert.equal(withRangeOperandBracketsDropped(once), once, `${formula} (RANGE_BRACKETS_SEED=${SEED})`);
+    });
+  });
+});
+
+// A sheet named among a call's arguments carries over to no neighbour of the call, so it keeps no bracket in its chain:
+// `ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))` answered 1 where Excel, and the same formula without the brackets, answer 5.
+const CALL_CHAIN_TRIALS = 150;
+const OWN_SHEET_REFERENCES = ["$A2", "A6", "B$3", "C4", "A1:B2"];
+const CALL_ARGUMENTS = ["Sheet2!F4:F1", "Sheet2!A1", "'Sheet2'!B2", "A3", "1"];
+
+/** A chain operand on the formula's own sheet: a reference, or a call answering one with perhaps a sheet among its
+ *  arguments; written bare and, half the time, in brackets. */
+function callChainOperand(random: Random): readonly [string, string] {
+  const [reference, argument] = [pick(random, OWN_SHEET_REFERENCES), pick(random, CALL_ARGUMENTS)];
+  const shapes = [reference, `CHOOSE(1,${reference},${argument})`, `IF(TRUE,${reference},${argument})`, `OFFSET(${reference},0,0)`];
+  const bare = pick(random, shapes);
+  return [random() < 0.5 ? `(${bare})` : bare, bare];
+}
+
+/** What `formula` (with `=`) answers in A1:F10 of the first of two sheets of numbers. */
+function twoSheetAnswer(formula: string): unknown {
+  const grid = Array.from({ length: 10 }, (_, row) => Array.from({ length: 6 }, (_cell, col) => ({ v: row * ROW_STEP + col + 1 })));
+  const own = grid.map((row) => [...row, ...(row === grid[0] ? [{ v: formula }] : [])]);
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+    { name: "S", data: own },
+    { name: "Sheet2", data: grid },
+  ]);
+  return sheet?.data[0]?.[6];
+}
+
+describe(`a chain whose call names a sheet among its arguments (RANGE_BRACKETS_SEED=${SEED})`, () => {
+  it("answers the issue's formula as it reads without the brackets", () => {
+    assert.equal(twoSheetAnswer("=ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))"), 5);
+    assert.equal(twoSheetAnswer("=ROWS(($A2):IF(TRUE,Sheet2!A6))"), twoSheetAnswer("=ROWS($A2:IF(TRUE,Sheet2!A6))"));
+  });
+
+  it("answers each generated chain as it reads without the brackets", () => {
+    forTrials(SEED, CALL_CHAIN_TRIALS, (random) => {
+      const operands = Array.from({ length: 2 + Math.floor(random() * 2) }, () => callChainOperand(random));
+      const outer = pick(random, ["ROWS", "COLUMNS", "SUM", "AREAS"]);
+      const [written, bare] = [0, 1].map((at) => `=${outer}(${operands.map((operand) => operand[at]).join(":")})`);
+      assert.deepEqual(twoSheetAnswer(written ?? ""), twoSheetAnswer(bare ?? ""), `${written} (RANGE_BRACKETS_SEED=${SEED})`);
     });
   });
 });

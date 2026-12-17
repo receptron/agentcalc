@@ -1,0 +1,34 @@
+# fix: a sheet named among a call's arguments keeps no bracket in its range chain (part of #265)
+
+## Problem
+
+`=ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))` answered 1; the same formula without the redundant brackets answers 5, as
+Excel does for both. rangeOperandBrackets.ts drops the brackets of a reference beside `:` unless the chain names a
+sheet, because a qualified end carries its sheet over its neighbour (`Sheet2!A1:B2` puts B2 on Sheet2, `(Sheet2!A1):B2`
+does not). It counted a sheet named anywhere in an operand, so a sheet among CHOOSE's arguments kept `($A2)`'s
+brackets. Once the call was replaced by the reference it answers, the chain named no sheet, nothing wrote `($A2)` on
+its sheet, and the evaluator read the bracketed chain wrongly.
+
+## Scope
+
+- Only which operands keep a chain's brackets.
+- Not here: #265's error precedence with redundant brackets (`=(1/0)-B2`, `=(FALSE-'My Sheet'!C5)-F5:F6`), a separate
+  rule.
+
+## Fix
+
+A call operand does not count as naming a sheet for the bracket rule (`carriesSheet`). The reference a call answers is
+written in on its own sheet when the call is replaced (`joinedOnSheets`), with or without the brackets beside it.
+
+## Tests
+
+`tests/engine/test_rangeOperandBrackets.ts`:
+
+- rewrites: brackets beside a call naming a sheet among its arguments go; those beside a reference naming a sheet stay;
+- the issue's formula answers 5, and a call answering a reference on another sheet answers the same with or without
+  the brackets;
+- a generated property: chains of own-sheet references and calls (CHOOSE, IF, OFFSET) with a sheet perhaps among their
+  arguments, each operand bracketed at random, answer as the chain without brackets.
+
+Old against new over generated chains that also hold sheet-qualified references, values and errors, three seeds: every
+answer that changed now equals the same formula's answer without the brackets; none moved away from it.
