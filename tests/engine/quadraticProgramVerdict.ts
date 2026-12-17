@@ -1,5 +1,6 @@
 // Judges a QUADPROG answer against the program's exact optimum (quadraticProgramExact.ts): each row met within the
-// rounding of the whole answer, and the objective at x within what that rounding moves it of the exact optimal value.
+// rounding of the whole answer, and Q·x and the objective at x within what that rounding moves them of an exact
+// optimum's: residuals, not a distance to the optimal set.
 
 import assert from "node:assert/strict";
 import { CLOSE_SHARE } from "./quadraticProgramChecks.ts";
@@ -46,6 +47,19 @@ export function objectiveAllowance(problem: QuadraticProgramSpec, x: readonly nu
   return entryError * gradientSize + (curvature * entryError * entryError) / 2;
 }
 
+/** The entries of Q·x off Q·x* by more than Σ_j|Q_ij| × CLOSE_SHARE × max_j|x_j|, as messages. Q·x is the same at
+ *  every optimum of a convex program (f is level between two, so Q is 0 along their difference), so this holds x to
+ *  the optimal set's curved directions, where f(x) − f* is only second order in x's error. */
+export function curvatureFaults(problem: QuadraticProgramSpec, x: readonly number[], optimum: readonly Rational[]): string[] {
+  const exactX = x.map(rationalOf);
+  const entryError = CLOSE_SHARE * largestEntry(x);
+  return problem.q.flatMap((row, i) => {
+    const gap = absolute(minus(exactDot(row, exactX), exactDot(row, optimum)));
+    const allowed = coefficientSum(row) * entryError;
+    return atMostRational(gap, rationalOf(allowed)) ? [] : [`(Q·x)${i} off the optimum's by ${toDouble(gap)}, allowed ${allowed}`];
+  });
+}
+
 /** The rows QUADPROG's answer nearly meets: the likely active set. */
 const nearlyActive = (rows: readonly ConstraintRow[], x: readonly number[]): number[] => {
   const exactX = x.map(rationalOf);
@@ -76,7 +90,7 @@ export function answerFaults(problem: QuadraticProgramSpec, x: readonly number[]
   const rows = constraintRows(problem);
   const optimum = exactOptimum(problem, nearlyActive(rows, x));
   if (optimum === null) return ["no active set certifies an optimum"];
-  return [...feasibilityFaults(rows, x), ...objectiveFaults(problem, x, optimum)];
+  return [...feasibilityFaults(rows, x), ...curvatureFaults(problem, x, optimum), ...objectiveFaults(problem, x, optimum)];
 }
 
 /** Fails, naming each fault, unless x is the program's exact optimum up to rounding. */

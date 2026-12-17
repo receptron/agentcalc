@@ -167,10 +167,41 @@ describe("the verdict on an answer", () => {
     assert.equal(feasibilityFaults(rows.slice(1), [1 + 2 ** -43, 1]).length, 1);
   });
 
-  it("holds the objective to the rounding of its terms at x, no more", () => {
-    const vertex: QuadraticProgramSpec = { q: [[1]], c: [-2], inequalities: none, equalities: none, bounds: box(0, 1, 1) };
+  it("holds the objective to what the answer's rounding moves it, no more", () => {
+    const vertex: QuadraticProgramSpec = { q: [[0]], c: [-2], inequalities: none, equalities: none, bounds: box(0, 1, 1) };
     assert.deepEqual(answerFaults(vertex, [1 - 2 ** -50]), []);
-    assert.equal(answerFaults(vertex, [1 - 2 ** -40]).length, 1);
+    assert.deepEqual(answerFaults(vertex, [1 - 2 ** -40]).length, 1);
+  });
+
+  it("holds Q·x to the optimum's, so a curved direction off the optimum fails though f moves only to second order", () => {
+    const vertex: QuadraticProgramSpec = {
+      q: [
+        [2, 0],
+        [0, 2],
+      ],
+      c: [-2, -4],
+      inequalities: none,
+      equalities: none,
+      bounds: box(0, 1, 2),
+    };
+    assert.deepEqual(answerFaults(vertex, [1 - 2 ** -50, 1]), []);
+    assert.deepEqual(answerFaults(vertex, [1 - 2 ** -24, 1]).length, 1);
+  });
+
+  it("accepts any point of an optimal set along Q's null space", () => {
+    const flat: QuadraticProgramSpec = {
+      q: [
+        [1, 1],
+        [1, 1],
+      ],
+      c: [-2, -2],
+      inequalities: none,
+      equalities: none,
+      bounds: box(-5, 5, 2),
+    };
+    assert.deepEqual(answerFaults(flat, [0, 2]), []);
+    assert.deepEqual(answerFaults(flat, [3, -1]), []);
+    assert.deepEqual(answerFaults(flat, [3, -1 + 2 ** -20]).length, 3);
   });
 
   it("accepts a point past a side within rounding where the curvature alone moves the objective", () => {
@@ -178,7 +209,7 @@ describe("the verdict on an answer", () => {
     const past = side + 2 ** -8;
     const pulled: QuadraticProgramSpec = { q: [[1]], c: [-past], inequalities: none, equalities: none, bounds: box(0, side, 1) };
     assert.deepEqual(answerFaults(pulled, [past]), []);
-    assert.equal(answerFaults(pulled, [side + 2 ** -4]).length, 2);
+    assert.equal(answerFaults(pulled, [side + 2 ** -4]).length, 3);
   });
 
   it("rejects a point off a box side", () => {
