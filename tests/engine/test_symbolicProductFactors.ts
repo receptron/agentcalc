@@ -4,8 +4,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { factorsOf, signedFactorsOf } from "../../src/engine/functions/symbolic-product-factors.ts";
-import { ExprStore, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
+import { factorsOf, signedFactorsOf, writtenFactorCount, type SignedFactors } from "../../src/engine/functions/symbolic-product-factors.ts";
+import { ExprStore, mentionsOf, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
 import { expressionText } from "../../src/engine/functions/symbolic-print.ts";
 import { formulaValue } from "./formulaAnswers.ts";
@@ -27,20 +27,28 @@ function parsed(body: string): Expr {
 }
 
 const texts = (factors: readonly Expr[]): string[] => factors.map(expressionText);
+// Each parse has its own store, whose node ids mentionsOf remembers, so each reading gets a new one.
+const factorsInX = (body: string): string[] => texts(factorsOf(mentionsOf("x"), parsed(body)));
+const signedInX = (body: string): SignedFactors => signedFactorsOf(mentionsOf("x"), parsed(body));
 
 describe("factorsOf", () => {
-  it("reads nested products left to right and keeps a unary minus inside its factor", () => {
-    assert.deepEqual(texts(factorsOf(parsed("x*(SIN(x)*2)*y"))), ["x", "SIN(x)", "2", "y"]);
-    assert.deepEqual(texts(factorsOf(parsed("-SIN(x)*COS(x)"))), ["-SIN(x)", "COS(x)"]);
-    assert.deepEqual(texts(factorsOf(parsed("x + 1"))), ["x + 1"]);
-    assert.deepEqual(texts(factorsOf(parsed("x/y"))), ["x/y"]);
+  it("reads nested products with x left to right and keeps a unary minus inside its factor", () => {
+    assert.deepEqual(factorsInX("x*(SIN(x)*2)*y"), ["x", "SIN(x)", "2", "y"]);
+    assert.deepEqual(factorsInX("-SIN(x)*COS(x)"), ["-SIN(x)", "COS(x)"]);
+    assert.deepEqual(factorsInX("x + 1"), ["x + 1"]);
+    assert.deepEqual(factorsInX("x/y"), ["x/y"]);
+  });
+
+  it("keeps a product free of x whole, as the engine computes it", () => {
+    assert.deepEqual(factorsInX("x*(2*y*3)*x"), ["x", "2*y*3", "x"]);
+    assert.deepEqual(factorsInX("2*y*3"), ["2*y*3"]);
   });
 });
 
 describe(`signedFactorsOf (seed ${SEED}; rerun with FACTORS_SEED=${SEED})`, () => {
   it("takes each unary minus out and tells whether the count is odd", () => {
     const read = (body: string) => {
-      const { factors, signed, negated } = signedFactorsOf(parsed(body));
+      const { factors, signed, negated } = signedInX(body);
       return [texts(factors), signed, negated];
     };
     assert.deepEqual(read("-SIN(x)*COS(x)"), [["SIN(x)", "COS(x)"], true, true]);
@@ -50,18 +58,36 @@ describe(`signedFactorsOf (seed ${SEED}; rerun with FACTORS_SEED=${SEED})`, () =
     assert.deepEqual(read("x*y"), [["x", "y"], false, false]);
   });
 
-  it("leaves a minus inside another operation where it is, and takes one on a number out like any other", () => {
-    assert.deepEqual(texts(signedFactorsOf(parsed("(-x + 1)*y")).factors), ["-x + 1", "y"]);
-    assert.deepEqual(texts(signedFactorsOf(parsed("(-x)^2*y")).factors), ["(-x)^2", "y"]);
-    assert.equal(signedFactorsOf(parsed("x")).signed, false);
-    const number = signedFactorsOf(parsed("-2*y"));
-    assert.deepEqual([texts(number.factors), number.negated], [["2", "y"], true]);
+  it("leaves a minus inside another operation where it is, and one on a number with the number", () => {
+    assert.deepEqual(texts(signedInX("(-x + 1)*y").factors), ["-x + 1", "y"]);
+    assert.deepEqual(texts(signedInX("(-x)^2*y").factors), ["(-x)^2", "y"]);
+    assert.equal(signedInX("x").signed, false);
+    const number = signedInX("-2*x");
+    assert.deepEqual([texts(number.factors), number.signed], [["-2", "x"], false]);
+  });
+
+  it("keeps a part free of x whole, its minus included, as the engine computes it", () => {
+    const free = signedInX("-(2*y)*x*(3*-y)");
+    assert.deepEqual([texts(free.factors), free.signed], [["-(2*y)", "x", "3*-y"], false]);
+  });
+});
+
+describe("writtenFactorCount", () => {
+  it("counts each written factor of a part free of x, and a part with x as one", () => {
+    const count = (body: string): number => {
+      const mentions = mentionsOf("x");
+      return writtenFactorCount(mentions, factorsOf(mentions, parsed(body)));
+    };
+    assert.equal(count("x*(2*y*3)*x"), 5);
+    assert.equal(count("x*-(2*-y)*SIN(x)"), 4);
+    assert.equal(count("-(x*SIN(x))*2"), 2);
+    assert.equal(count("x"), 1);
   });
 
   it("multiplies back to the body: ±(product of the factors) = body at seeded points", () => {
     forTrials(SEED, TRIALS, (random) => {
       const body = signedProduct(random);
-      const { factors, negated } = signedFactorsOf(parsed(body));
+      const { factors, negated } = signedFactorsOf(mentionsOf("x"), parsed(body));
       const product = factors.map((factor) => `(${expressionText(factor)})`).join("*");
       const at = (random() * 2 - 1) * POINT_RANGE;
       const expected = Number(formulaValue(`=LAMBDA(x, y, ${body})(${at}, ${Y_VALUE})`));
