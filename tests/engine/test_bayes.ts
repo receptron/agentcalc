@@ -256,8 +256,8 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
   });
 });
 
-// P(B > A) for equal flat-prior arms past 2^53, by mpmath's normal approximation to the beta difference: the arms are
-// symmetric to within one count in 1e9, so its error is O(z⁴/n), far below the placement error these cases test.
+// P(B > A) for flat-prior arms of equal trial totals past 2^53, nearly balanced, by mpmath's normal approximation to the
+// beta difference: its error is O(z⁴/n), far below the placement error these cases test.
 const PLACED_REFERENCES: readonly (readonly [string, number])[] = [
   ["30000000000000000,60000000000000000,29999998614359352,60000000000000000", 6.220960006958403e-16],
   ["60000000000000000,1.2E17,59999992651530768,1.2E17", 4.906711730962612e-198],
@@ -267,18 +267,33 @@ const PLACED_REFERENCES: readonly (readonly [string, number])[] = [
   ["2.3E18,4.6E18,2299999954502747400,4.6E18", 4.906719398689127e-198],
   ["3.6E19,7.2E19,3.6E19-25500000000,7.2E19", 1.0688523738939447e-5],
 ];
+// Where B is a point beside A's placed arm, P(B > A) is B's tail at A's mean, here 1 − 2^−30.5; and arms alike in every
+// shape, placed below 2^53 or past it, answer 1/2.
+const PLACED_POINT_REFERENCES: readonly (readonly [string, number])[] = [
+  ["1E17,2E17,30,30,0.5,1", 0.9999999993414554],
+  ["4.2E15,8.4E15,4.2E15,8.4E15", 0.5],
+  ["1E17,1E17,1E17,1E17,1,1E-20", 0.5],
+];
 // A double places x to a fraction of an arm's spread, so a quadrature node's density and tail are read up to that
-// fraction away: the relative error grows with the tail's depth z = √(−2 ln p) over the spacings the spread spans.
+// fraction away: the relative error grows with the tail's depth z = √(−2 ln p), at least 1, over the spacings the
+// spread spans, wherever an arm is placed, below 2^53 as well.
 const PLACEMENT_ERROR_PER_DEPTH = 64;
 const equalArmSpacings = (count: number): number => Math.sqrt(2 / count) / Number.EPSILON;
+const placementTolerance = (count: number, expected: number): number =>
+  (PLACEMENT_ERROR_PER_DEPTH * Math.max(Math.sqrt(-2 * Math.log(expected)), 1)) / equalArmSpacings(count);
 
-describe("BAYES.ABTEST past 2^53, to the agreement a double's placement allows", () => {
-  it("answers equal arms to within the placement error at the tail's depth", () => {
+describe("BAYES.ABTEST where an arm is placed, to the agreement a double's placement allows", () => {
+  it("answers arms of equal trial totals to within the placement error at the tail's depth", () => {
     PLACED_REFERENCES.forEach(([arms, expected]) => {
       const [found] = answers(`=BAYES.ABTEST(${arms})`);
-      const count = Number(arms.split(",")[0]);
-      const tolerance = (PLACEMENT_ERROR_PER_DEPTH * Math.sqrt(-2 * Math.log(expected))) / equalArmSpacings(count);
-      assert.ok(close(found, expected, tolerance), `${arms}: ${String(found)}`);
+      assert.ok(close(found, expected, placementTolerance(Number(arms.split(",")[0]), expected)), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("answers an answer near 1, and arms alike, to within the placement error of depth 1", () => {
+    PLACED_POINT_REFERENCES.forEach(([arms, expected]) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, expected, placementTolerance(Number(arms.split(",")[1]), expected)), `${arms}: ${String(found)}`);
     });
   });
 
