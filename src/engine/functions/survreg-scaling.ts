@@ -14,11 +14,11 @@
  * intercept. Pure.
  */
 
-import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
 import { ddDivideBy, ddValue, nextAfter } from "./double-double-math";
 import { type Piece, productPieces, roundedSum, scaledOf, scaledSum, sumOfProducts } from "./exact-residual-math";
-import { inverse, type Matrix } from "./matrix-math";
+import type { Matrix } from "./matrix-math";
 import { plainValue, type ScaledNumber, timesPowerOfTwo } from "./scaledNumber";
 
 /** A column's centre and spread; a constant column keeps spread 1, so that it centres to 0s. */
@@ -143,16 +143,17 @@ export const unitInLastPlace = (magnitude: number): number => (magnitude > 0 ? 2
  *  #NUM! where those residuals are all rounding, as the likelihood then grows without bound as σ → 0 (a subject
  *  censored below the events' line only gains as σ → 0). A row departs when its distance from the centre of the
  *  tested rows the line was fitted on exceeds RESIDUAL_ROUNDING units in the last place of the largest term that
- *  enters it: its own terms (log time, level, each covariate's share) or those of any row the line was fitted on. */
+ *  enters it (its own terms: log time, level, each covariate's share; or those of any row the line was fitted on),
+ *  plus the rounding of the fitted rows' largest terms as the line carries it to the row (propagated, survreg-floor). */
 export function residualStandardOf(
   residuals: readonly number[],
   events: readonly boolean[],
-  { magnitudes, basis }: { magnitudes: readonly number[]; basis: readonly boolean[] },
+  { magnitudes, basis, propagated = [] }: { magnitudes: readonly number[]; basis: readonly boolean[]; propagated?: readonly number[] },
 ): Standard | SpreadsheetError {
   const lowestEvent = residuals.reduce((low, value, i) => (events[i] ? Math.min(low, value) : low), Number.POSITIVE_INFINITY);
   const informative = residuals.map((value, i) => (events[i] ?? false) || value >= lowestEvent);
   const shared = largestOf(magnitudes.filter((_, i) => basis[i]));
-  const floorAt = (i: number): number => RESIDUAL_ROUNDING * unitInLastPlace(Math.max(shared, Math.abs(magnitudes[i] ?? 0)));
+  const floorAt = (i: number): number => RESIDUAL_ROUNDING * Math.max(unitInLastPlace(Math.max(shared, Math.abs(magnitudes[i] ?? 0))), propagated[i] ?? 0);
   const beyondRounding = (kept: readonly boolean[]): boolean => {
     const { centre } = momentsOf(residuals.filter((_, i) => kept[i] && basis[i]));
     return residuals.some((value, i) => kept[i] && Math.abs(value - centre) > floorAt(i));
@@ -192,25 +193,19 @@ export interface Line {
   level: number;
 }
 
-/** The least-squares line of y on the columns and a constant, over the rows kept; #NUM! where they are collinear.
- *  The constant is fitted rather than assumed away, as a centred column need not sum to 0 once rounded. */
-function leastSquares(columns: readonly (readonly number[])[], y: readonly number[], kept: readonly boolean[]): Line | SpreadsheetError {
+/** The least-squares line of y on the columns and a constant, over the rows kept, from their Gram inverse
+ *  (gramInverseOf). The constant is fitted rather than assumed away, as a centred column need not sum to 0 once rounded. */
+function leastSquares(columns: readonly (readonly number[])[], y: readonly number[], kept: readonly boolean[], covariance: Matrix): Line {
   const rows = y.map((_, i) => i).filter((i) => kept[i]);
   const design = [...columns, y.map(() => 1)].map((column) => rows.map((i) => column[i] ?? 0));
-  const gram = design.map((left) => design.map((right) => left.reduce((sum, value, r) => sum + value * (right[r] ?? 0), 0)));
-  const covariance = inverse(gram);
-  if (isSpreadsheetErrorValue(covariance)) return covariance;
   const moments = design.map((column) => column.reduce((sum, value, r) => sum + value * (y[rows[r] ?? 0] ?? 0), 0));
   const coefficients = covariance.map((row) => row.reduce((sum, value, h) => sum + value * (moments[h] ?? 0), 0));
   return { slopes: coefficients.slice(0, columns.length), level: coefficients[columns.length] ?? 0 };
 }
 
-/** The largest term each residual is formed from: |y|, the level, or the largest slope times a column's |x| there.
- *  A small slope carries the rounding of the largest, so a row far out along its column magnifies that rounding. */
-export function termMagnitudes(columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] {
-  const steepest = largestOf(slopes);
-  return y.map((value, i) => columns.reduce((top, column) => Math.max(top, steepest * Math.abs(column[i] ?? 0)), Math.max(Math.abs(value), Math.abs(level))));
-}
+/** The largest term each residual is formed from: |y|, the level or a column's share of the line. */
+export const termMagnitudes = (columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] =>
+  y.map((value, i) => slopes.reduce((top, slope, j) => Math.max(top, Math.abs(slope * (columns[j]?.[i] ?? 0))), Math.max(Math.abs(value), Math.abs(level))));
 
 /** y less the line at each row, rounded once, so that many cancelling terms cannot lift it above the floor. */
 export const residualsOf = (columns: readonly (readonly number[])[], y: readonly number[], { slopes, level }: Line): number[] =>
@@ -224,21 +219,19 @@ function refinedLine(
   columns: readonly (readonly number[])[],
   y: readonly number[],
   kept: readonly boolean[],
-  line: Line,
+  { line, gramInverse }: { line: Line; gramInverse: Matrix },
   remaining: number,
-): Line | SpreadsheetError {
-  const correction = leastSquares(columns, residualsOf(columns, y, line), kept);
-  if (isSpreadsheetErrorValue(correction)) return correction;
+): Line {
+  const correction = leastSquares(columns, residualsOf(columns, y, line), kept, gramInverse);
   const next = { slopes: line.slopes.map((slope, j) => slope + (correction.slopes[j] ?? 0)), level: line.level + correction.level };
-  return remaining > 1 ? refinedLine(columns, y, kept, next, remaining - 1) : next;
+  return remaining > 1 ? refinedLine(columns, y, kept, { line: next, gramInverse }, remaining - 1) : next;
 }
 
-/** The least-squares line, refined by fitting its own residuals: the normal equations leave rounding of the order of
- *  the Gram matrix's condition, which fits on residuals near 0 take out. */
-export function lineOf(columns: readonly (readonly number[])[], y: readonly number[], kept: readonly boolean[]): Line | SpreadsheetError {
-  const first = leastSquares(columns, y, kept);
-  if (isSpreadsheetErrorValue(first)) return first;
-  return refinedLine(columns, y, kept, first, REFINEMENTS);
+/** The least-squares line from the kept rows' Gram inverse, refined by fitting its own residuals: the normal
+ *  equations leave rounding of the order of the Gram matrix's condition, which fits on residuals near 0 take out. */
+export function lineOf(columns: readonly (readonly number[])[], y: readonly number[], kept: readonly boolean[], gramInverse: Matrix): Line {
+  const first = leastSquares(columns, y, kept, gramInverse);
+  return refinedLine(columns, y, kept, { line: first, gramInverse }, REFINEMENTS);
 }
 
 /** A column's centre in its spreads, formed as a ratio first so that neither product overflows. */

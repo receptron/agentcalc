@@ -12,6 +12,7 @@ import type { CellValue } from "../types";
 import { exactSum, roundedSum, scaledOf, sumOfProducts } from "./exact-residual-math";
 import { maximise, type Curvature, type Maximum } from "./newton-math";
 import { ERROR_LAWS, type Distribution, type ErrorLaw } from "./survreg-laws";
+import { gramInverseOf, propagatedRounding } from "./survreg-floor";
 import { heldLevel, nearestHolding } from "./survreg-start";
 import { IDENTIFICATION_TESTS, type IdentificationTest, reportedJacobian, sandwich, settledWhenStalled } from "./survreg-stop";
 import {
@@ -25,6 +26,7 @@ import {
   relativeLogs,
   residualsOf,
   termMagnitudes,
+  unitInLastPlace,
   residualStandardOf,
   standardised,
   lineOf,
@@ -144,10 +146,13 @@ function scaledSubjects(subjects: readonly AftSubject[], basis: readonly boolean
     subjects.map((subject) => subject.duration),
     Math.max(0, events.indexOf(true)),
   );
-  const line = lineOf(columns, logs, basis);
-  if (isSpreadsheetErrorValue(line)) return NUM_ERROR;
+  const gramInverse = gramInverseOf(columns, basis);
+  if (isSpreadsheetErrorValue(gramInverse)) return NUM_ERROR;
+  const line = lineOf(columns, logs, basis, gramInverse);
   const residuals = residualsOf(columns, logs, line);
-  const residual = residualStandardOf(residuals, events, { magnitudes: termMagnitudes(columns, logs, line), basis });
+  const magnitudes = termMagnitudes(columns, logs, line);
+  const propagated = propagatedRounding(columns, magnitudes.map(unitInLastPlace), basis, gramInverse);
+  const residual = residualStandardOf(residuals, events, { magnitudes, basis, propagated });
   if (isSpreadsheetErrorValue(residual)) return UNBOUNDED;
   const time = { centre: reference + line.level + residual.centre, spread: residual.spread };
   const scaled = subjects.map((subject, i) => ({
