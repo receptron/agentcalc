@@ -39,11 +39,12 @@ The design #168 and #240 use for the constant power, in its own pure file `range
   limit vouches for, and a later division in the same formula carries that loss up into a normal answer.
 - The bound is worked in rounded arithmetic, so each step's spread carries a small margin over what it bounds, and
   `boundedStep` normalises every factor it is given so its products keep their digits; it and `withinLimit` vouch for
-  nothing given a mantissa that is not finite or an exponent outside `SUPPORTED_EXPONENT`, where exponent sums would
-  round.
+  nothing given a mantissa that is not finite, a negative uncertainty, or an exponent outside `SUPPORTED_EXPONENT`,
+  which keeps a step's BigInt alignment small.
 - Inputs that are not finite are left to the plain recurrence. EXP takes the scaled route only where e^{a₀} is a
   normal double: every coefficient carries it, so elsewhere the kept start cannot be vouched for and nothing is taken,
-  and the exact sums, which shift by about |a₀|/ln 2 bits, are not worked for nothing.
+  and the exact sums, which shift by about |a₀|/ln 2 bits, are not worked for nothing. Far past the doubles the scaled
+  start would read as an exact 0, so the gate is needed for correctness too.
 
 ## Tests
 
@@ -63,4 +64,5 @@ The design #168 and #240 use for the constant power, in its own pure file `range
 - EXP answering where e^{a₀} is normal and not where it is subnormal or 0;
 - a kept coefficient below the normal numbers, one whose bound is not small, one wrong beyond the limit, and a kept 0
   that a later division would carry up: each leaves the series as the plain recurrence left it;
-- exponents outside the supported range vouch for nothing.
+- exponents outside the supported range and negative radii vouch for nothing; a step at the ends of the range is
+  worked.

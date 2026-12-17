@@ -26,9 +26,9 @@ export type ScaledTerms = (coefficient: (j: number) => Bounded, k: number) => Sc
 
 // A coefficient is taken from the scaled route only where its error bound is below this fraction of itself.
 const SCALED_ERROR_LIMIT = 2 ** -40;
-// A step adds a few exponents and BigInt-aligns its pieces, so the exponents it takes in are kept far inside the doubles
-// whole numbers are exact in; TAYLOR's reach at its highest order is far inside this.
-const SUPPORTED_EXPONENT = 2 ** 30;
+// A step adds a few exponents and aligns its pieces as BigInts of about as many bits as they span, so the exponents it
+// takes in are kept where that stays small; the doubles TAYLOR works with are far inside it.
+const SUPPORTED_EXPONENT = 2 ** 20;
 const ROUNDING = Number.EPSILON;
 // The bound is itself worked in rounded arithmetic, a few roundings a step; this margin keeps it above what it bounds.
 const BOUND_MARGIN = 1 + 2 ** -30;
@@ -50,7 +50,8 @@ const normalised = (scaled: ScaledNumber): ScaledNumber => scaledOf(scaled.manti
 const isSupported = ({ mantissa, exponent }: ScaledNumber): boolean =>
   Number.isFinite(mantissa) && Number.isInteger(exponent) && Math.abs(exponent) <= SUPPORTED_EXPONENT;
 
-const isSupportedFactor = ({ value, uncertainty }: Bounded): boolean => isSupported(value) && isSupported(uncertainty);
+/** A factor in the form the helpers work in: both parts supported, and an uncertainty that is no negative radius. */
+const isSupportedFactor = ({ value, uncertainty }: Bounded): boolean => isSupported(value) && isSupported(uncertainty) && uncertainty.mantissa >= 0;
 
 /** `value` within `rounding` of its size. */
 export const rounded = (given: ScaledNumber, rounding: number): Bounded => {
@@ -129,8 +130,10 @@ function vouchedAnswer(step: Bounded | undefined): number | null {
   return step.value.mantissa === 0 || (Number.isFinite(answer) && Math.abs(answer) >= SMALLEST_NORMAL) ? answer : null;
 }
 
-/** Whether a coefficient the plain recurrence kept is the one the scaled route vouches for, to the limit of itself. */
-const agrees = (kept: number, vouched: number | null): boolean => vouched !== null && Math.abs(kept - vouched) <= SCALED_ERROR_LIMIT * Math.abs(vouched);
+/** Whether a coefficient the plain recurrence kept is the one the scaled route vouches for, to the limit of itself; a
+ *  kept coefficient below the normal numbers holds too few digits to, whatever it is beside. */
+const agrees = (kept: number, vouched: number | null): boolean =>
+  vouched !== null && (kept === 0 || Math.abs(kept) >= SMALLEST_NORMAL) && Math.abs(kept - vouched) <= SCALED_ERROR_LIMIT * Math.abs(vouched);
 
 /** The plain coefficients, with those that are not finite taken from the scaled route — only when that route vouches for
  *  each of them and agrees with every one the plain recurrence kept. A series with any coefficient not finite is #NUM!

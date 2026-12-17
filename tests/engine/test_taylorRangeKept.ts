@@ -9,7 +9,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { divideSeries, expSeries, lnSeries, multiplySeries, type Series } from "../../src/engine/functions/taylor-series-math.ts";
-import { boundedStep, exact, rounded, withinLimit } from "../../src/engine/functions/rangeKeptRecurrence.ts";
+import { boundedStep, exact, rounded, withinLimit, type Bounded } from "../../src/engine/functions/rangeKeptRecurrence.ts";
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
@@ -25,6 +25,8 @@ const SCALED_POWER = 400;
 const RELATIVE_TOLERANCE = 2 ** -30;
 // A single recovered coefficient is vouched for to this fraction of itself.
 const SCALED_ERROR_LIMIT = 2 ** -40;
+// The exponents the bound helpers take in.
+const SUPPORTED_EXPONENT = 2 ** 20;
 // The share of trials that must recover a coefficient, so the property cannot pass by recovering none.
 const LEAST_RECOVERED_SHARE = 0.02;
 const EXP_START_LEAST = 690;
@@ -199,7 +201,9 @@ describe("a coefficient the scaled route cannot vouch for", () => {
     ];
     assert.deepEqual(multiplySeries(series, other), plain.multiply(series, other));
   });
+});
 
+describe("a coefficient the plain recurrence kept that the scaled route cannot vouch for", () => {
   // e^{a₀} is subnormal, so the kept x⁰ and x¹ hold few digits, and a later division would carry that loss up.
   it("leaves the series as the plain recurrence left it beside kept coefficients below the normal numbers", () => {
     const series = [-735.37, 3, 1e308];
@@ -213,6 +217,17 @@ describe("a coefficient the scaled route cannot vouch for", () => {
       [1, 1, 2],
     ];
     assert.deepEqual(divideSeries(series, divisor), plain.divide(series, divisor));
+  });
+
+  // The plain x¹ is the largest subnormal; its exact value is halfway to the smallest normal, which it rounds to, so the
+  // two agree to within one unit while the kept one holds too few digits to be vouched for. x² overflows in the plain sum.
+  it("leaves the series as the plain recurrence left it beside a kept coefficient just below the normal numbers", () => {
+    const d = Number.MIN_VALUE;
+    const [series, other] = [
+      [1.5, -d, -1e308],
+      [1, 3002399751580331 * d, 1.5e308],
+    ];
+    assert.deepEqual(multiplySeries(series, other), plain.multiply(series, other));
   });
 
   // e^{-746} is below the doubles, so the kept x¹ is 0 where the exact one is 10000·e^{-746}; dividing by 1E-320 would
@@ -277,6 +292,22 @@ describe("the error bound of one step", () => {
     assert.ok(!withinLimit(boundedStep({ products: [[tinyForm], [exact(0.125)]], divisors: [] })));
     assert.ok(!withinLimit({ value: { mantissa: 2 ** 600, exponent: -600 }, uncertainty: { mantissa: 2 ** -600, exponent: 600 } }));
   });
+});
+
+describe("the form the bound helpers take their input in", () => {
+  it("works a step at the ends of the supported range, and vouches for nothing past them or for a negative radius", () => {
+    const none = { mantissa: 0, exponent: 0 };
+    const at = (exponent: number): Bounded => ({ value: { mantissa: 1.5, exponent }, uncertainty: none });
+    const ends = boundedStep({
+      products: [[at(SUPPORTED_EXPONENT)], [at(-SUPPORTED_EXPONENT)], [at(SUPPORTED_EXPONENT), at(-SUPPORTED_EXPONENT)]],
+      divisors: [],
+    });
+    assert.ok(withinLimit(ends));
+    assert.ok(!withinLimit(boundedStep({ products: [[at(SUPPORTED_EXPONENT + 1)]], divisors: [] })));
+    const negative = { value: { mantissa: 1, exponent: 0 }, uncertainty: { mantissa: -1, exponent: 0 } };
+    assert.ok(!withinLimit(boundedStep({ products: [[negative], [{ value: none, uncertainty: { mantissa: 1, exponent: -60 } }]], divisors: [] })));
+    assert.ok(!withinLimit(negative));
+  });
 
   it("vouches for nothing given exponents outside the supported range", () => {
     const far = Number.MAX_SAFE_INTEGER;
@@ -328,6 +359,11 @@ describe("EXP of a start whose power is no normal number", () => {
     const normal = at(expSeries([-700, 1e154, 1e308]), 2);
     assert.ok(Math.abs(normal - 14789.514815639657) <= SCALED_ERROR_LIMIT * 14789.514815639657, `${normal}`);
     [-720, -2047].forEach((start) => assert.deepEqual(expSeries([start, 1e154, 1e308]), plain.exp([start, 1e154, 1e308])));
+  });
+
+  // e^{-1e7} is past what the exact reduction holds, so the scaled start would read as an exact 0.
+  it("leaves a start far past the doubles to the plain recurrence", () => {
+    assert.deepEqual(expSeries([-1e7, 0, 1e308]), [0, 0, Number.NaN]);
   });
 
   // x²'s two products cancel down to the rounding e^{a₀} carries, which only EXP_ROUNDING's allowance bounds.
