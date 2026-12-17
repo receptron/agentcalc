@@ -219,8 +219,8 @@ describe("a coefficient the plain recurrence kept that the scaled route cannot v
     assert.deepEqual(divideSeries(series, divisor), plain.divide(series, divisor));
   });
 
-  // The plain x¹ is the largest subnormal; its exact value is halfway to the smallest normal, which it rounds to, so the
-  // two agree to within one unit while the kept one holds too few digits to be vouched for. x² overflows in the plain sum.
+  // The plain x¹ is the largest subnormal, within half a unit of its exact value, which rounds to the smallest normal.
+  // The rule leaves every subnormal unvouched, this one accurate enough included. x² overflows in the plain sum.
   it("leaves the series as the plain recurrence left it beside a kept coefficient just below the normal numbers", () => {
     const d = Number.MIN_VALUE;
     const [series, other] = [
@@ -261,6 +261,21 @@ describe("a coefficient the plain recurrence kept that the scaled route cannot v
 
   it("leaves EXP's coefficient that is subnormal as a double as the plain recurrence did", () => {
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,EXP(-1454+1E308*x^2)),0,4)", [[0]]), ["#NUM!"]);
+  });
+});
+
+describe("a coefficient whose plain neighbours overflow on the way to it", () => {
+  // l₃ = 1/3 − a₂: the plain 2·l₂ overflows before the sum that would bring it back.
+  it("answers LN's coefficient past an overflowing product", () => {
+    const answer = at(lnSeries([1, 1, 1e308, 0]), 3);
+    assert.ok(Math.abs(answer - (1 / 3 - 1e308)) <= SCALED_ERROR_LIMIT * 1e308, `${answer}`);
+  });
+
+  // q₂ = a₀b₁²/b₀³, worked as (a₀/b₀)(b₁/b₀)(b₁/b₀) so no step leaves the doubles; the plain b₁q₁ overflows.
+  it("answers a quotient's coefficient past an overflowing product", () => {
+    const expected = (1e-100 / 1e100) * (1e308 / 1e100) * (1e308 / 1e100);
+    const answer = at(divideSeries([1e-100, 0, 0], [1e100, 1e308, 0]), 2);
+    assert.ok(Math.abs(answer - expected) <= SCALED_ERROR_LIMIT * expected, `${answer}`);
   });
 });
 
@@ -328,6 +343,21 @@ describe("the form the bound helpers take their input in", () => {
     const wide = Array.from({ length: 1025 }, () => factor(SUPPORTED_EXPONENT));
     assert.ok(!withinLimit(boundedStep({ products: [wide, [exact(1)]], divisors: [] })));
     assert.ok(withinLimit(boundedStep({ products: [[exact(2), exact(3), exact(5)]], divisors: [] })));
+  });
+
+  it("vouches for nothing given divisions it does not bound", () => {
+    const step = (divisors: number[]): Bounded => boundedStep({ products: [[exact(0)]], divisors });
+    [[0, Number.POSITIVE_INFINITY], [Number.NaN, Number.POSITIVE_INFINITY], [0], [2, 3, 5]].forEach((divisors) =>
+      assert.ok(!withinLimit(step(divisors)), `${divisors}`),
+    );
+    assert.ok(withinLimit(boundedStep({ products: [[exact(6)]], divisors: [2, 3] })));
+  });
+
+  it("vouches for nothing given a rounding allowance that is no power of two", () => {
+    const x = 1 + Number.EPSILON;
+    assert.ok(!withinLimit(rounded(exact(x).value, x * 2 ** -41)));
+    [0, -(2 ** -41), Number.NaN].forEach((rounding) => assert.ok(!withinLimit(rounded(exact(x).value, rounding)), `${rounding}`));
+    assert.ok(withinLimit(rounded(exact(x).value, 2 ** -41)));
   });
 
   it("vouches for nothing given exponents outside the supported range", () => {

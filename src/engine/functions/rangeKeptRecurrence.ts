@@ -32,6 +32,9 @@ const SUPPORTED_EXPONENT = 2 ** 20;
 // The most factors a product of a step may have: enough for TAYLOR's weighted terms, and few enough that the products of
 // normalised mantissas and their exponent sums stay far inside the doubles and the supported range.
 const MOST_FACTORS = 3;
+// The most divisions a step may make, each of its sum by a finite number other than 0: TAYLOR's LN divides by k and
+// a₀. Each adds its own rounding, and the margin on the spread covers only a few.
+const MOST_DIVISORS = 2;
 const ROUNDING = Number.EPSILON;
 // The bound is itself worked in rounded arithmetic, a few roundings a step; this margin keeps it above what it bounds.
 const BOUND_MARGIN = 1 + 2 ** -30;
@@ -56,8 +59,12 @@ const isSupported = ({ mantissa, exponent }: ScaledNumber): boolean =>
 /** A factor in the form the helpers work in: both parts supported, and an uncertainty that is no negative radius. */
 const isSupportedFactor = ({ value, uncertainty }: Bounded): boolean => isSupported(value) && isSupported(uncertainty) && uncertainty.mantissa >= 0;
 
-/** `value` within `rounding` of its size. */
+/** Whether a rounding allowance is a positive power of two, so its product with a value's size is exact. */
+const isExactAllowance = (rounding: number): boolean => Number.isFinite(rounding) && rounding > 0 && scaledOf(rounding).mantissa === 1;
+
+/** `value` within `rounding` of its size; an allowance that is no power of two vouches for nothing. */
 export const rounded = (given: ScaledNumber, rounding: number): Bounded => {
+  if (!isExactAllowance(rounding)) return UNBOUNDED;
   const [value, fraction] = [normalised(given), scaledOf(rounding)];
   return { value, uncertainty: normalised({ mantissa: fraction.mantissa * Math.abs(value.mantissa), exponent: fraction.exponent + value.exponent }) };
 };
@@ -93,13 +100,19 @@ function dividedBy(numerator: Bounded, divisor: number): Bounded {
   return { value: quotient, uncertainty: scaledSum([piece(spread), [ROUNDING * Math.abs(quotient.mantissa), quotient.exponent]]) };
 }
 
+/** Whether a step is in the form the bound holds for: few enough factors and divisions, each supported. */
+const isSupportedStep = ({ products, divisors }: ScaledStep): boolean =>
+  products.every((factors) => factors.length <= MOST_FACTORS && factors.every(isSupportedFactor)) &&
+  divisors.length <= MOST_DIVISORS &&
+  divisors.every((divisor) => Number.isFinite(divisor) && divisor !== 0);
+
 /** `factor` with its value and uncertainty brought near 1, whatever form it was given in. */
 const normalisedFactor = ({ value, uncertainty }: Bounded): Bounded => ({ value: normalised(value), uncertainty: normalised(uncertainty) });
 
 /** The step's sum, every product exact and the sum rounded once, then divided by each divisor in turn. Every factor is
  *  normalised first: a mantissa below the normal numbers would lose digits in the spread's products. */
 export function boundedStep(step: ScaledStep): Bounded {
-  if (!step.products.every((factors) => factors.length <= MOST_FACTORS && factors.every(isSupportedFactor))) return UNBOUNDED;
+  if (!isSupportedStep(step)) return UNBOUNDED;
   const products = step.products.map((factors) => factors.map(normalisedFactor));
   const sum = scaledSum(products.flatMap((factors) => productOf(factors.map((factor) => factor.value))));
   const spread = scaledSum(products.flatMap(productSpread).map(([value, power]): Piece => [BOUND_MARGIN * value, power]));
