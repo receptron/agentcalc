@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Changed: `CCA` with Y's first column exactly orthogonal to X runs each distinct later column once, where it ran a repeated column again for every copy; the answer is unchanged, and a wide Y of repeated columns no longer takes time growing with the square of its width (#97).
+- Fix: a formula of many LAMBDAs or function names, such as thousands of `LAMBDA(1)` joined by `+` or given to one call, took time growing with the square of its length before it was evaluated; it now takes time in proportion to it ([#224](https://github.com/receptron/agentcalc/issues/224)).
 - Fix: `T.TEST`, `TTEST` and `TTEST.1SAMP` calculate tails once per call, `MAD` its scale, and `WILCOXON.TEST` an alternative written second, where each calculated the argument to tell a word from a number (or options from a second sample) and again to read it; a volatile argument now answers from one draw ([#226](https://github.com/receptron/agentcalc/issues/226)).
 - Fix: a named LAMBDA that calls itself reads the quoted text of its definition at every level; before, from the second level on, `"a""b"` answered with its quotes doubled, `\` was dropped, and `"a\"` answered `#NAME?` ([#232](https://github.com/receptron/agentcalc/issues/232)).
 - Fix: `TAYLOR` of a power with a tiny exponent, such as `(1+x)^1.2E-16`, keeps the exponent in its coefficients wherever the scaled route can vouch for them; before, the recurrence formed `r + 1`, which keeps none of a tiny exponent's digits, and the slope came out as `2.2E-16` ([#170](https://github.com/receptron/agentcalc/issues/170)).
