@@ -44,7 +44,6 @@ export interface ScaledFit extends Scale {
 /** The standard that leaves a value as it is. */
 export const UNSCALED: Standard = { centre: 0, spread: 1 };
 
-const meanOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 const largestOf = (values: readonly number[]): number => values.reduce((top, value) => Math.max(top, Math.abs(value)), 0);
 /** count·value·2^power as exact pieces, one per set bit of the count, so the product neither rounds nor overflows. */
 const timesCount = (value: number, count: number, power: number): Piece[] =>
@@ -93,12 +92,6 @@ function exactBinarySpread(offsets: readonly number[]): number {
   return timesPowerOfTwo(1, squaresReach(squares, offsets.length, upper) ? upper : upper - 1);
 }
 
-/** √(mean of squares), the values divided by the largest first so that the squares neither overflow nor underflow. */
-function rootMeanSquare(values: readonly number[]): number {
-  const largest = largestOf(values);
-  return largest === 0 ? 0 : largest * Math.sqrt(meanOf(values.map((value) => (value / largest) ** 2)));
-}
-
 // The smallest normal number: a spread or a ratio below it has lost digits to underflow.
 export const SMALLEST_NORMAL = 2 ** -1022;
 
@@ -109,15 +102,19 @@ function binarySpreadOf(offsets: readonly number[]): number {
   return spread > 0 ? spread : binarySpread(largestOf(offsets));
 }
 
+// Two finite doubles differ by less than 2^1025, so a quarter of each deviation is finite.
+const OVERFLOW_SHIFT = 2;
+
 /** The mean and the power of two at or below the root mean square deviation, 0 for a constant column; where a
- *  deviation overflows, the deviations are formed in units of the largest value (an exact difference keeps more where
- *  it is finite). */
+ *  deviation overflows, the deviations are formed at a quarter scale, which rounds them alike. */
 function momentsOf(values: readonly number[]): Standard {
   const largest = largestOf(values);
   const centre = largest === 0 ? 0 : exactMeanOf(values);
   const offsets = values.map((value) => value - centre);
   if (offsets.every(Number.isFinite)) return { centre, spread: binarySpreadOf(offsets) };
-  return { centre, spread: binarySpread(largest * rootMeanSquare(values.map((value) => value / largest - centre / largest))) };
+  const quarter = (value: number): number => timesPowerOfTwo(value, -OVERFLOW_SHIFT);
+  const spread = binarySpreadOf(values.map((value) => quarter(value) - quarter(centre)));
+  return { centre, spread: timesPowerOfTwo(spread, OVERFLOW_SHIFT) };
 }
 
 /** A covariate's standard over the events where they vary in it (a censored subject far from the rest barely moves

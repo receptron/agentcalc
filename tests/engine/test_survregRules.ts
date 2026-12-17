@@ -576,6 +576,14 @@ describe("the spread is the power of two at or below the exact root mean square"
     const tiny = Number.MIN_VALUE;
     assert.equal(standardOverEvents([tiny, -tiny, 0, 0]).spread, tiny, "the root mean square is tiny/√2");
   });
+
+  it("keeps the rule where a deviation overflows (deviations 2.5K, 0.5K and six −0.5K for K = 2^1023)", () => {
+    const unit = 2 ** 1023 / 64;
+    const values = [107, -21, -85, -85, -85, -85, -85, -85].map((x) => x * unit);
+    const standard = standardOverEvents(values);
+    assert.equal(standard.centre, -53 * unit);
+    assert.equal(standard.spread, 2 ** 1023);
+  });
 });
 
 // A known limit: balance survives centring only where each deviation from the centre is a double; a column spanning

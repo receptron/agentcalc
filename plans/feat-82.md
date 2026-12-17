@@ -45,7 +45,7 @@ on the scale, the shape a constant.
   the scale to the slopes in the information. The scale is the events' residual spread where they vary, else that of the events with the subjects censored at
   or above the lowest event (a subject censored below an exact event line only gains as σ → 0, so it cannot bound the likelihood; early
   censoring barely moves the fit), and residuals that each lie within 16 units in the last place of the largest term they are formed from (a log time, the level or a covariate's share of the line) of their centre (log times, level and covariate shares; durations on an exact line) are `#NUM!`. A
-  covariate whose distance from its centre overflows is standardised by dividing each first; where the power of two at or below the root mean square deviation lies below the smallest double, the spread is the power of two at or below the largest deviation.
+  covariate whose distance from its centre overflows has its deviations formed at a quarter scale and its spread taken there by the same rule; where the power of two at or below the root mean square deviation lies below the smallest double, the spread is the power of two at or below the largest deviation.
   Durations within a factor 2 of the first use log1p, others a difference of logs. Offsets and units do not decide
   whether Newton settles. Coefficients
   and errors go back to the data's scale row by row (a huge slope error does not overflow into the others; z and p are formed per covariate spread, so a subnormal slope does not round them), and
