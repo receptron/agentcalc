@@ -159,6 +159,10 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,-10*INDEX(p,1)+2.5E-9*(INDEX(p,2)-100)^2),{0,0},,,,{1,0},5E-7)", [5e-7, 4.999999418942025e-7], 0.00001999999975000003);
   });
 
+  it("keeps a BFGS update however small its curvature beside |s|·|y|, as slsqp.c does, so an equality's normal does not hide it", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,0.125*(INDEX(p,2)+2E10*INDEX(p,1))^2),{0,0.0048828050494194},,,,,,{1,0},0)", [0, 0], 0);
+  });
+
   it("stops after an accepted full step that changes f by less than 1E-6 far from the minimum, as scipy does (a documented limit)", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1.8E-7*EXP(-10000*p)+0.0001*(p-1)^2),0,,,,1,2)", [0.0019998658945041825], 0.00009960042676783027);
   });
@@ -254,7 +258,8 @@ describe("cases the contract rounds found", () => {
 describe("limits each subproblem carries from QUADPROG", () => {
   it("answers as a nearby program would where rows are so nearly dependent that their combining weights span past 1E8", () => {
     const rows = "{500000,500000;500000,500000.000000005}";
-    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,SUMSQ(p-{0,1})),{0,0},,,,,,${rows},{0;0})`), ["#NUM!"]);
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,SUMSQ(p-{1,0})),{0,0},,,,,,${rows},{0;0})`), ["#NUM!"]);
+    assertLandsOn(`=MINIMIZE(LAMBDA(p,SUMSQ(p-{0,1})),{0,0},,,,,,${rows},{0;0})`, [0, 0], 1);
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p-{0,1})),{0,0},,,,,,{500000,500000;0,0.000000005},{0;0})", [0, 0], 1);
   });
 });
