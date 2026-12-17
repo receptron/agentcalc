@@ -193,9 +193,9 @@ describe("an error code written as the argument", () => {
   });
 });
 
-// A LET is inlined only to find a reference: one it reaches, or an error code, is read again from the LET; anything else
-// is the LET calculated as written, by LET's own binding rules.
-describe("a LET's calculation is read through only for a reference it reaches", () => {
+// A LET is inlined only to tell whether it reaches a reference or error code; its value is the LET calculated as
+// written, by LET's own binding rules, wherever that inlining would choose otherwise.
+describe("a LET's inlined calculation only tells what kind of argument it is", () => {
   const column = [[1], [2], [3], [4]];
   [
     ["LET(x,,IF(ISBLANK(x),1,2))", 4, "#N/A"],
@@ -212,6 +212,11 @@ describe("a LET's calculation is read through only for a reference it reaches", 
     ['LET(x,"S",OFFSET(A1,SUM(x),0))', 4, "#VALUE!"],
     ['LET(x,"S",INDEX(A1:A4,1+SUM(x)))', 4, "#VALUE!"],
     ["LET(x,1,OFFSET(A1,x,0))", 3, 1],
+    ['IF(TRUE,LET(x,"1",IF(SUM(x),A2,A1)),RAND())', 4, 1],
+    ['IF(TRUE,LET(x,"1",IF(SUM(x),A5,A1)),RAND())', 4, 1],
+    ['CHOOSE(1,LET(x,"1",IF(SUM(x),A2,A1)),RAND())', 4, 1],
+    ['LET(x,"1",IF(SUM(x),#DIV/0!,NA()))', "#N/A", "#DIV/0!"],
+    ['LET(x,"1",IF(SUM(x),#DIV/0!,A5))', "#REF!", "#DIV/0!"],
   ].forEach(([k, aggregated, sheet]) => {
     it(`AGGREGATE(14,4,A1:A4,${String(k)}) is ${JSON.stringify(aggregated)} and SHEET of it ${JSON.stringify(sheet)}`, () => {
       assert.deepEqual(valueBelow(column, `=AGGREGATE(14,4,A1:A4,${String(k)})`), aggregated);

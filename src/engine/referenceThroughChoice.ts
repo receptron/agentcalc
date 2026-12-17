@@ -26,9 +26,10 @@ export interface ReadingSteps {
 }
 
 /** What an argument reads as through its choices: the reference, union or error code it names, with the operand it was
- *  reached from as `written`; the one value a choosing call or LET answered while it was decided; or the text left to
- *  calculate, the argument a choice reached. */
-export type ArgumentReading = { kind: "reference"; text: string; written: string } | { kind: "value"; value: CellValue } | { kind: "operand"; text: string };
+ *  reached from as `written` and, reached through a LET, the LET as `calculatedAs`, whose calculation is its value; the one
+ *  value a choosing call answered while it was decided; or the text left to calculate, the argument a choice reached. */
+export type ArgumentReading =
+  { kind: "reference"; text: string; written: string; calculatedAs?: string } | { kind: "value"; value: CellValue } | { kind: "operand"; text: string };
 
 /** What `arg` reads as, or null for an argument written empty. */
 export function readingThrough(arg: string, steps: ReadingSteps): ArgumentReading | null {
@@ -48,10 +49,14 @@ export function readingThrough(arg: string, steps: ReadingSteps): ArgumentReadin
   return chosen.unreached === undefined ? further : throughLet(further, chosen.unreached);
 }
 
-/** A reading made through a LET's calculation with its names written in: a reference or error code it reached, read
- *  again from the LET itself; anything else is the LET, calculated as written. */
-const throughLet = (reading: ArgumentReading, letText: string): ArgumentReading =>
-  reading.kind === "reference" ? { ...reading, written: letText } : { kind: "operand", text: letText };
+/** A reading made through a LET's calculation with its names written in tells only what kind of argument the LET is:
+ *  a reference or error code it reached (one written as a chosen argument too) stays one, with the LET as what is read
+ *  again and what is calculated for its value; anything else is the LET, calculated as written. */
+function throughLet(reading: ArgumentReading, letText: string): ArgumentReading {
+  if (reading.kind === "reference") return { ...reading, written: letText, calculatedAs: letText };
+  if (reading.kind === "operand" && isSpreadsheetError(reading.text)) return { kind: "reference", text: reading.text, written: letText, calculatedAs: letText };
+  return { kind: "operand", text: letText };
+}
 
 /** The reference, union or error code `arg` names, or null when it names none. */
 export function referenceThrough(arg: string, steps: ReferenceSteps): string | null {

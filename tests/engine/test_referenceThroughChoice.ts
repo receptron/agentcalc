@@ -58,6 +58,8 @@ describe("readingThrough", () => {
           "LET(x,9,LET(x,{1,2},2))": { kind: "argument", text: "LET(x,{1,2},2)", unreached: "LET(x,9,LET(x,{1,2},2))" },
           "LET(x,9,OFFSET(A1,-1,0))": { kind: "argument", text: "OFFSET(A1,-1,0)", unreached: "LET(x,9,OFFSET(A1,-1,0))" },
           "IF(TRUE,LET(x,9,IF(TRUE,1+1)))": { kind: "argument", text: "LET(x,9,IF(TRUE,1+1))" },
+          "LET(x,9,IF(TRUE,#DIV/0!))": { kind: "argument", text: "IF(TRUE,#DIV/0!)", unreached: "LET(x,9,IF(TRUE,#DIV/0!))" },
+          "IF(TRUE,#DIV/0!)": { kind: "argument", text: "#DIV/0!" },
         }) as const
       )[text] ?? null,
   };
@@ -76,9 +78,12 @@ describe("readingThrough", () => {
     assert.deepEqual(readingThrough("IF(TRUE,LET(x,1,))", steps), { kind: "operand", text: "LET(x,1,)" });
   });
 
-  it("reads a LET's calculation only for a reference or error code it reaches, read again from the LET", () => {
-    assert.deepEqual(readingThrough("LET(x,A5,x)", steps), { kind: "reference", text: "A5", written: "LET(x,A5,x)" });
-    assert.deepEqual(readingThrough("LET(x,9,OFFSET(A1,-1,0))", steps), { kind: "reference", text: "#REF!", written: "LET(x,9,OFFSET(A1,-1,0))" });
+  it("reads a LET's calculation only to tell a reference or error code it reaches, calculating the LET for its value", () => {
+    const fromLet = (text: string, letText: string) => ({ kind: "reference", text, written: letText, calculatedAs: letText });
+    assert.deepEqual(readingThrough("LET(x,A5,x)", steps), fromLet("A5", "LET(x,A5,x)"));
+    assert.deepEqual(readingThrough("LET(x,9,OFFSET(A1,-1,0))", steps), fromLet("#REF!", "LET(x,9,OFFSET(A1,-1,0))"));
+    assert.deepEqual(readingThrough("LET(x,9,IF(TRUE,#DIV/0!))", steps), fromLet("#DIV/0!", "LET(x,9,IF(TRUE,#DIV/0!))"));
+    assert.deepEqual(readingThrough("IF(TRUE,#DIV/0!)", steps), { kind: "operand", text: "#DIV/0!" });
     assert.deepEqual(readingThrough("LET(x,9,IF(TRUE,1+1))", steps), { kind: "operand", text: "LET(x,9,IF(TRUE,1+1))" });
     assert.deepEqual(readingThrough("LET(x,9,LET(x,{1,2},2))", steps), { kind: "operand", text: "LET(x,9,LET(x,{1,2},2))" });
     assert.deepEqual(readingThrough("IF(TRUE,LET(x,9,IF(TRUE,1+1)))", steps), { kind: "operand", text: "LET(x,9,IF(TRUE,1+1))" });

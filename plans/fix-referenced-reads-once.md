@@ -48,9 +48,13 @@ in two places) is not changed here.
   XLOOKUP, values, errors, arrays, unknown sheets) through every caller, several seeds: answers differ only where the
   old code calculated the whole call and that evaluation disagreed with the argument the call chooses; each changed
   answer in those generated cases is the one the chosen argument gives, apart from a sheet name that does not exist.
-  A LET is inlined only to find a reference: a reference or error code it reaches is read again from the LET, and
-  anything else is the LET calculated as written, by LET's own binding rules (an omitted binding, bound text, a union, a
-  value a choice inside it answers), which tests pin through AGGREGATE and SHEET at main's answers. AGGREGATE's functions 1 to 13 with a value, an error, a table, a blank
+  A LET is inlined, as on main, only to tell what kind of argument it is. A reference or error code it reaches (an
+  error code written as the chosen argument included) is kept for the callers that need the reference itself (ISREF,
+  SHEET, FORMULATEXT), but AGGREGATE's k is the LET calculated, and a failure is read again from the LET. Anything else
+  is the LET calculated as written, by LET's own binding rules (an omitted binding, bound text, a union, a value a
+  choice inside it answers). Tests pin these through AGGREGATE and SHEET at main's answers. Not settled: XLOOKUP's
+  if_not_found written as an array, such as `{1,2}`, is now read as that array where main read it as `#VALUE!`
+  (`AGGREGATE(14,4,A1:A4,XLOOKUP(9,A1:A4,A1:A4,{1,2}))` spills); Excel's answer for it is not known. AGGREGATE's functions 1 to 13 with a value, an error, a table, a blank
   padding or a one-cell table as the fourth argument (`1/0`, `NA()`, `SUM(A1:A2)`, `IF(TRUE,2,3)`,
   `IF(TRUE,{1,2},{3,4})`, `EXPAND(A1,3,1,)`, `IF(TRUE,{"x"},0)`) answer as on main, which the same tests pin.
 - `tests/engine/test_referencedReadOnce.ts`: draw counts through a stub context for ISREF, SHEET, SHEETS, FORMULATEXT,
