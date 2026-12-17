@@ -11,7 +11,7 @@ import { errorLengthAt } from "./errorLiterals";
 import { lineRangeOffsets } from "./sheetlessReferences";
 import { DEFERRED_CALL, isValidName, OMITTED_ARGUMENT } from "./boundNames";
 import { stripOuterParens } from "./outerParens";
-import { characterBefore, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
+import { characterBefore, characterBeforeSpaces, matchesStartingNames, NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
 import { acceptsArgumentCount, isValidParameter, parameterOf, writtenParameter, type Parameter } from "./lambdaParameters";
 
 const IDENTIFIER = new RegExp(`^${NAME_SOURCE}`, "u");
@@ -278,10 +278,10 @@ function nextLambda(text: string, from: number): number {
   return findOutsideQuotes(text, from, (index) => !IDENTIFIER_BEFORE.test(characterBefore(text, index)) && /^LAMBDA\s*\(/i.test(text.slice(index)));
 }
 
-const CALLED_BRACKET = new RegExp(String.raw`[${NAME_CHARACTERS}$!'")\]]\s*$`, "u");
+const CALLS_A_BRACKET = new RegExp(String.raw`^[${NAME_CHARACTERS}$!'")\]]$`, "u");
 
 /** Whether the bracket opening at `open` groups an expression, rather than holding a call's arguments. */
-const isGroupingBracket = (text: string, open: number): boolean => !CALLED_BRACKET.test(text.slice(0, open));
+const isGroupingBracket = (text: string, open: number): boolean => !CALLS_A_BRACKET.test(characterBeforeSpaces(text, open));
 
 /** `text` with each grouping bracket that holds nothing but a LAMBDA and is called written without it:
  *  `(LAMBDA(x, x))(1)` is `LAMBDA(x, x)(1)`. */
