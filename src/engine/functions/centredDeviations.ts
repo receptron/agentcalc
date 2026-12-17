@@ -5,6 +5,8 @@
  */
 
 import { sampleMean } from "./sampleMean";
+import { compensatedDot } from "./compensatedDot";
+import { compensatedSum } from "./multivariate-sample-math";
 
 /** The deviations from the mean, less their own mean: the mean of values far from 0 is rounded to
  *  its nearest double, and taking out what the deviations then average leaves them centred at 0. */
@@ -15,17 +17,15 @@ export function deviationsFromMean(values: readonly number[]): number[] {
   return firstPass.map((deviation) => deviation - remainder);
 }
 
-const sumOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
-
 /**
  * Σ(a − ā)(b − b̄) from deviations `left` and `right` taken about means rounded to a double: their sum of
- * products less (Σleft·Σright)/n, which is what the rounding of the means added (Chan, Golub and
+ * products, each rounding error carried beside it (compensatedDot.ts), less (Σleft·Σright)/n, which is what the rounding of the means added (Chan, Golub and
  * LeVeque's corrected two-pass). For data near 0 against its spread the correction is below the sum's
  * last digit and the sum stays exactly as it was.
  */
 export function correctedSumOfProducts(left: readonly number[], right: readonly number[]): number {
-  const products = left.reduce((sum, value, index) => sum + value * (right[index] ?? 0), 0);
-  return left.length === 0 ? products : products - (sumOf(left) * sumOf(right)) / left.length;
+  const products = compensatedDot(left, right);
+  return left.length === 0 ? products : products - (compensatedSum(left) * compensatedSum(right)) / left.length;
 }
 
 /** Σ(d − d̄)² of deviations, by the same correction; never below 0, which the correction's own rounding
