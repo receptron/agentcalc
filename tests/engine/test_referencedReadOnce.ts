@@ -6,7 +6,7 @@ import "../../src/engine/index.ts";
 import { functionRegistry, type FunctionContext } from "../../src/engine/registry.ts";
 import { spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
-import { answerBeside, valueBelow } from "./formulaAnswers.ts";
+import { answerBeside, spilledBeside, valueBelow } from "./formulaAnswers.ts";
 
 const COLUMN = [1, 2, 3, 4];
 const DRAW = "K()";
@@ -229,8 +229,10 @@ describe("an error code written as the argument", () => {
 // written, by LET's own binding rules, wherever that inlining would choose otherwise. A choice whose decision evaluated
 // a LET, LAMBDA or range operator is read the same way: what it reaches tells the kind, and its value is the choice
 // calculated as written.
+const COLUMN_ROWS = [[1], [2], [3], [4]];
+
 describe("a LET's inlined calculation only tells what kind of argument it is", () => {
-  const column = [[1], [2], [3], [4]];
+  const column = COLUMN_ROWS;
   [
     ["LET(x,,IF(ISBLANK(x),1,2))", 4, "#N/A"],
     ["LET(x,,1+x)", 4, "#N/A"],
@@ -269,6 +271,18 @@ describe("a LET's inlined calculation only tells what kind of argument it is", (
       assert.deepEqual(valueBelow(column, `=AGGREGATE(14,4,A1:A4,${String(k)})`), aggregated);
       assert.deepEqual(valueBelow(column, `=SHEET(${String(k)})`), sheet);
     });
+  });
+});
+
+describe("a choice or picker read for k and for the argument's identity", () => {
+  const column = COLUMN_ROWS;
+  it("keeps the shape a choice lifted over array branches answers, and a spill reference's reading", () => {
+    assert.deepEqual(spilledBeside("=AGGREGATE(14,4,A1:A4,IF(IFERROR(FILTER(A1,A1>5),1),{1;2},{2,3}))", column), [
+      [4, 4],
+      [3, 3],
+    ]);
+    assert.deepEqual(spilledBeside("=AGGREGATE(14,4,A1:A4,IFNA(A1#,{1,2}))", column), [["#VALUE!", "#VALUE!"]]);
+    assert.deepEqual(spilledBeside("=SHEET(IFNA(A1#,{1,2}))", column), [["#N/A"]]);
   });
 
   it("reads a picked reference's value from the picking call, its source cells included", () => {

@@ -59,9 +59,11 @@ in two places) is not changed here.
   error code written as the chosen argument included) is kept for the callers that need the reference itself (ISREF,
   SHEET, FORMULATEXT), but AGGREGATE's k is the LET calculated, and a failure is read again from the LET. Anything else
   is the LET calculated as written, by LET's own binding rules (an omitted binding, bound text, a union, a value a
-  choice inside it answers). Tests pin these through AGGREGATE and SHEET at main's answers. Not settled: XLOOKUP's
-  if_not_found written as an array, such as `{1,2}`, is now read as that array where main read it as `#VALUE!`
-  (`AGGREGATE(14,4,A1:A4,XLOOKUP(9,A1:A4,A1:A4,{1,2}))` spills); Excel's answer for it is not known. AGGREGATE's functions 1 to 13 with a value, an error, a table, a blank
+  choice inside it answers). Tests pin these through AGGREGATE and SHEET at main's answers. A picker (TAKE,
+  DROP, XLOOKUP) is read the same way: the reference it picks gives the argument's identity, and its whole call gives
+  k, so the cells it picks from are read. An earlier revision read XLOOKUP's array if_not_found as that array;
+  `AGGREGATE(14,4,A1:A4,XLOOKUP(9,A1:A4,A1:A4,{1,2}))` is now `#VALUE!` again, as on main, and Excel's answer for it is
+  not known. AGGREGATE's functions 1 to 13 with a value, an error, a table, a blank
   padding or a one-cell table as the fourth argument (`1/0`, `NA()`, `SUM(A1:A2)`, `IF(TRUE,2,3)`,
   `IF(TRUE,{1,2},{3,4})`, `EXPAND(A1,3,1,)`, `IF(TRUE,{"x"},0)`) answer as on main, which the same tests pin.
 - `tests/engine/test_referencedReadOnce.ts`: draw counts through a stub context for ISREF, SHEET, SHEETS, FORMULATEXT,

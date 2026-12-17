@@ -13,7 +13,7 @@ import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
 import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
-import { answersTable, decidingOperands, functionRegistry, type FunctionContext } from "../registry";
+import { answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
 import { isUnion } from "../referenceAreas";
 import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
@@ -167,8 +167,8 @@ function calledReference(text: string, context: FunctionContext): string | null 
 }
 
 // What a decision cannot settle a value from: a LET or LAMBDA, which deciding reads otherwise than the call's own
-// evaluation does, and a range operator, whose shape is known only once the range is resolved.
-const UNSETTLED = /\b(?:LET|LAMBDA)\s*\(|:/i;
+// evaluation does, and a range operator or spill reference, whose shape is known only once it is resolved.
+const UNSETTLED = /\b(?:LET|LAMBDA)\s*\(|:|\$?[A-Z]{1,3}\$?\d+#/i;
 
 const tapped =
   <R>(evaluate: (text: string) => R, seen: string[]) =>
@@ -189,6 +189,13 @@ function noting(context: FunctionContext, seen: string[]): FunctionContext {
   };
 }
 
+/** Whether a choosing call lifted over its array operands answers a shape one decision does not tell: an array constant
+ *  or range anywhere, or a call that may answer a table outside the deciding arguments (which deciding already read). */
+function shapedByOperands(name: string, call: string): boolean {
+  const deciding = new Set(decidingOperands(name, call).map(({ start }) => start));
+  return liftedOperands(name, call).some((operand) => operand.kind !== "call" || !deciding.has(operand.start));
+}
+
 /** `decidedChoice`, read as a LET is unless it is a choosing call whose decision evaluated no LET, LAMBDA or range
  *  operator: what it reaches tells only what kind of argument it is, and its value is the call calculated as written.
  *  A picked reference (TAKE, XLOOKUP) is so read too, since its call reads the cells it picks from. */
@@ -197,7 +204,7 @@ function classifyingChoice(text: string, context: FunctionContext): ChosenReadin
   const chosen = decidedChoice(text, noting(context, seen));
   const choosing = callParts(text)?.name;
   if (chosen === null || choosing === "LET") return chosen;
-  const settled = choosing !== undefined && !seen.some((evaluated) => UNSETTLED.test(blankedLiterals(evaluated)));
+  const settled = choosing !== undefined && !shapedByOperands(choosing, text.trim()) && !seen.some((evaluated) => UNSETTLED.test(blankedLiterals(evaluated)));
   if (settled) return chosen;
   if (typeof chosen === "string") return { kind: "argument", text: chosen, unreached: text };
   return chosen.kind === "argument" ? { ...chosen, unreached: text } : null;
