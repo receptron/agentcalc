@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: `INTEG.TEXT` reads a constant written as arithmetic exactly only where the engine computes the same value up to rounding. An exponent such as `(2+(0.1+0.2-0.3)*2^30*2^24)`, which reads exactly as 2 but which the engine computes as 3, gave the antiderivative of the wrong power; it is now `#N/A`, and such a factor free of x is kept as written ([#219](https://github.com/receptron/agentcalc/issues/219)).
 - Fix: `INTEG.TEXT` reads a unary minus on a factor of a product, such as `-SIN(x)*COS(x)`, and a constant factor written after the ones with x, such as `x*EXP(100000000*x)*100000000`, which were `#N/A` ([#221](https://github.com/receptron/agentcalc/issues/221), [#222](https://github.com/receptron/agentcalc/issues/222)).
 - Fix: `AGGREGATE`'s array form (functions 14 to 19) no longer calculates k again to decide whether it lifts the call and to read it, when telling k's kind already calculated its value; telling the kind may still calculate parts of k, and an error reading is read again as before ([#233](https://github.com/receptron/agentcalc/issues/233)) ([#196](https://github.com/receptron/agentcalc/issues/196)).
 - Fix: `ANOVA.RM` and `MANOVA` read each data argument once per call, where they read it to check for an error cell and again to read its lines; a volatile argument such as `RANDARRAY` now answers from the draw that was checked ([#196](https://github.com/receptron/agentcalc/issues/196)).
