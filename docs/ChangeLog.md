@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: `DERIV.TEXT` writes TANH's derivative as `SECH(x)^2` rather than `1/COSH(x)^2`, which answered `#NUM!` where COSH overflows (`=LAMBDA(x,1/COSH(x)^2)(400)`); the text now answers 0 there, as the derivative is, at every order ([#220](https://github.com/receptron/agentcalc/issues/220)).
 - Fix: `PLS` and `CCA` add each block's means and spreads in numpy's order, pairwise for a block of one column and row by row for a wider one, as scikit-learn does; a single X column whose values cancel to a mean off by one rounding now answers scikit-learn's scores (#59).
 
 ## 1.3.0

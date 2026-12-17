@@ -55,7 +55,9 @@ const CALL_RULES: Readonly<Record<string, CallRule>> = {
   ATAN: chainOver((algebra, f) => algebra.add(one(algebra), squared(algebra, f))),
   SINH: chain((algebra, f) => algebra.call("COSH", f)),
   COSH: chain((algebra, f) => algebra.call("SINH", f)),
-  TANH: chainOver((algebra, f) => squared(algebra, algebra.call("COSH", f))),
+  // SECH(f)^2, not 1/COSH(f)^2: COSH overflows where the derivative is a finite 0.
+  TANH: chain((algebra, f) => squared(algebra, algebra.call("SECH", f))),
+  SECH: chain((algebra, f) => algebra.negate(algebra.multiply(algebra.call("SECH", f), algebra.call("TANH", f)))),
   ASINH: chainOver((algebra, f) => rootOf(algebra, algebra.add(squared(algebra, f), one(algebra)))),
   ACOSH: chainOver((algebra, f) => rootOf(algebra, algebra.subtract(squared(algebra, f), one(algebra)))),
   ATANH: chainOver((algebra, f) => algebra.subtract(one(algebra), squared(algebra, f))),
