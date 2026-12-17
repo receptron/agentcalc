@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a range a value before it decides, such as `"q":C5`, fails before a call after it is looked into for a blank cell it answers; a formula in B3 such as `=CHOOSE(1,"q"):C5&TRUE>IF(A3:F5,A4,0)` answered `#REF!` as a loop through its own cell, and `#VALUE!` with `TRUE()` written for `TRUE`; both are now `#VALUE!` ([#287](https://github.com/receptron/agentcalc/issues/287)).
 - Fix: `PLS` and `CCA` add each block's means and spreads in numpy's order, pairwise for a block of one column and row by row for a wider one, as scikit-learn does; a single X column whose values cancel to a mean off by one rounding now answers scikit-learn's scores (#59).
 - Fix: a bracketed reference in a range chain of two operands, a cell and a call of CHOOSE, IF, IFS, SWITCH, INDEX, OFFSET or INDIRECT whose arguments are cells, numbers, text, errors, TRUE or FALSE and the operators between them, with a range only where the call may answer it, written with no space as a whole argument of ROWS, COLUMNS, AREAS, SUM, COUNT, COUNTA, AVERAGE, MIN or MAX or the whole formula in a formula with no LET or LAMBDA, whose call names a sheet only among its arguments, such as `=ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))`, answers as the chain without the brackets (5, not 1) ([#265](https://github.com/receptron/agentcalc/issues/265)).
 
