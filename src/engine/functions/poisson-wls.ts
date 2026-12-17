@@ -42,10 +42,11 @@ const poissonHandler: FunctionHandler = (args, context) => {
   return shown(table, summary, coefficientCount(read));
 };
 
-/** The weights, laid out as known_y and without its header when it has one: #REF! for another shape,
- *  #VALUE! for a cell that is not a number. */
-export function weightsArg(args: string[], context: FunctionContext, read: OlsData, hasHeader: boolean, at = 2): number[] | SpreadsheetError {
-  const [yGrid, wGrid] = [gridArg(requiredArg(context, args, 0), context), gridArg(requiredArg(context, args, at), context)];
+/** The weights at `at` (`written` where the caller has read them already), laid out as known_y and without its header
+ *  when it has one: #REF! for another shape, #VALUE! for a cell that is not a number. */
+export function weightsArg(args: string[], context: FunctionContext, read: OlsData, at = 2, written: CellValue[][] | null = null): number[] | SpreadsheetError {
+  const [yGrid, wGrid] = [read.grids.yGrid, written ?? gridArg(requiredArg(context, args, at), context)];
+  const hasHeader = read.hasHeader;
   const sameShape = wGrid.length === yGrid.length && wGrid.every((row, index) => row.length === (yGrid[index]?.length ?? 0));
   if (!sameShape) return REF_ERROR;
   const cells = (hasHeader ? withoutHeader(wGrid, null).yGrid : wGrid).flat();
@@ -54,11 +55,11 @@ export function weightsArg(args: string[], context: FunctionContext, read: OlsDa
 
 /** WLS's weights, summary flag and covariance, each error in that order. */
 function wlsOptions(args: string[], context: FunctionContext, read: OlsData): Read<{ weights: number[]; summary: boolean; choice: CovarianceChoice }> {
-  const weights = weightsArg(args, context, read, booleanArg(args, context, 4, false) === true);
+  const weights = weightsArg(args, context, read);
   if (isSpreadsheetErrorValue(weights)) return weights;
   const summary = summaryArg(args, context, 5);
   if (isSpreadsheetErrorValue(summary)) return summary;
-  const choice = choiceAt(args, context, read, 6, 4);
+  const choice = choiceAt(args, context, read, 6);
   return isSpreadsheetErrorValue(choice) ? choice : { weights, summary, choice };
 }
 
