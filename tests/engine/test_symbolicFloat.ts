@@ -4,7 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { agreesWithEngine, floatOf, numberTreeValue, powerParts, STEP_ERROR } from "../../src/engine/functions/symbolic-float.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { isSpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { fraction } from "../../src/engine/functions/rational-polynomial-math.ts";
 import { ExprStore, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
@@ -82,7 +82,7 @@ describe(`floatOf (seed ${SEED}; rerun with FLOAT_SEED=${SEED})`, () => {
       const chain = constantChain(random);
       const engine = formulaValue(`=${chain}`);
       const value = numberTreeValue(parsed(chain));
-      if (isSpreadsheetErrorValue(engine)) return assert.equal(value, STEP_ERROR, `seed ${SEED}: ${chain}`);
+      if (isSpreadsheetError(engine)) return assert.equal(value, STEP_ERROR, `seed ${SEED}: ${chain}`);
       // The engine rounds a final result very near 0 to 0, which an intermediate is not; such a chain is left out.
       if (typeof engine !== "number" || engine === 0) return;
       assert.equal(value, engine, `seed ${SEED}: ${chain}`);
