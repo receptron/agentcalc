@@ -10,7 +10,15 @@ import { solveQuadraticProgram, type QuadraticProgramSpec } from "../../src/engi
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { Rational } from "./exactRational.ts";
 import { constraintRows, exactObjective, exactOptimum, isExactlyInfeasible, subsetsUpTo } from "./quadraticProgramExact.ts";
-import { answerFaults, checkAgainstExact, feasibilityFaults, rescaledAnswerFaults, rescaledFallback } from "./quadraticProgramVerdict.ts";
+import {
+  answerFaults,
+  checkAgainstExact,
+  exactAnswerFaults,
+  feasibilityFaults,
+  mappedBack,
+  rescaledAnswerFaults,
+  rescaledFallback,
+} from "./quadraticProgramVerdict.ts";
 
 const none = { coefficients: [], rhs: [] };
 const box = (lower: number, upper: number, n: number): QuadraticProgramSpec["bounds"] => Array.from({ length: n }, () => ({ lower, upper }));
@@ -613,6 +621,74 @@ describe("a fallback judged at the exactly mapped-back answer (Codex round 7)", 
   it("rejects an answer whose image rounds onto the row but whose exact image misses it past the allowance", () => {
     const verdict = rescaledAnswerFaults(original, scaled, [7205759403792999 * 2 ** -56, 2, 0.1], [10, 1, 10]);
     assert.equal(verdict.fallback, "infeasible");
+    assert.notDeepEqual(verdict.faults, []);
+  });
+});
+
+describe("a rescaled program whose rounding moves a degenerate vertex (QUADPROG_SCALE_SEED=284320, trial 158)", () => {
+  const original: QuadraticProgramSpec = {
+    q: [
+      [16, -20, -16, 0],
+      [-20, 29, 10, -8],
+      [-16, 10, 41, 20],
+      [0, -8, 20, 16],
+    ],
+    c: [-3, -4, 5, 3],
+    inequalities: {
+      coefficients: [
+        [5, 1, 1, -5],
+        [4, -4, -5, 0],
+        [0, 1, 3, -1],
+        [-3, 1, -2, 4],
+      ],
+      rhs: [-6, 10, -3, 4],
+    },
+    equalities: { coefficients: [[-3, 0, 1, 3]], rhs: [3] },
+    bounds: [
+      { lower: 0, upper: 3 },
+      { lower: -1, upper: -1 },
+      { lower: -2, upper: 0 },
+      { lower: 0, upper: 4 },
+    ],
+  };
+  const scaled: QuadraticProgramSpec = {
+    q: [
+      [1.6e-6, -2e-7, -1.6e-6, 0],
+      [-2e-7, 2.9e-8, 1e-7, -8e-7],
+      [-1.6e-6, 1e-7, 4.1e-6, 1.9999999999999998e-5],
+      [0, -8e-7, 1.9999999999999998e-5, 0.00015999999999999999],
+    ],
+    c: [-3e-7, -4e-8, 5e-7, 3e-6],
+    inequalities: {
+      coefficients: [
+        [500000000, 10000000, 100000000, -5000000000],
+        [4e-6, -4e-7, -4.9999999999999996e-6, 0],
+        [0, 1.0000000000000002e-10, 3.0000000000000004e-9, -1e-8],
+        [-3e-6, 1e-7, -2e-6, 3.9999999999999996e-5],
+      ],
+      rhs: [-600000000, 9.999999999999999e-6, -3.0000000000000004e-9, 4e-6],
+    },
+    equalities: { coefficients: [[-3e-12, 0, 1e-12, 3e-11]], rhs: [3e-12] },
+    bounds: [
+      { lower: 0, upper: 3 },
+      { lower: -10, upper: -10 },
+      { lower: -2, upper: 0 },
+      { lower: 0, upper: 0.4 },
+    ],
+  };
+  const scales = [1, 0.1, 1, 10];
+
+  it("accepts QUADPROG's answer, the original's optimum, though the rounded program's own optimum is elsewhere", () => {
+    const answer = mappedAnswer(scaled);
+    assert.notDeepEqual(answerFaults(scaled, answer), []);
+    assert.deepEqual(exactAnswerFaults(original, mappedBack(answer, scales)), []);
+    assert.deepEqual(rescaledAnswerFaults(original, scaled, answer, scales), { faults: [], fallback: "none" });
+  });
+
+  it("rejects an answer that neither program's verdict accepts", () => {
+    const off = mappedAnswer(scaled).map((value, j) => (j === 3 ? value + 2 ** -20 : value));
+    const verdict = rescaledAnswerFaults(original, scaled, off, scales);
+    assert.equal(verdict.fallback, "none");
     assert.notDeepEqual(verdict.faults, []);
   });
 });
