@@ -29,7 +29,7 @@ const SCALED_ERROR_LIMIT = 2 ** -40;
 const ROUNDING = Number.EPSILON;
 // The bound is itself worked in rounded arithmetic, a few roundings a step; this margin keeps it above what it bounds.
 const BOUND_MARGIN = 1 + 2 ** -30;
-// Below this an answer is subnormal and holds fewer digits than the limit vouches for.
+// Below this an answer is subnormal and can hold fewer digits than the limit vouches for.
 const SMALLEST_NORMAL = 2 ** -1022;
 const ZERO: ScaledNumber = { mantissa: 0, exponent: 0 };
 const ONE: Piece = [1, 0];
@@ -41,8 +41,8 @@ export const exact = (value: number): Bounded => ({ value: scaledOf(value), unce
 const normalised = (scaled: ScaledNumber): ScaledNumber => scaledOf(scaled.mantissa, scaled.exponent);
 
 /** `value` within `rounding` of its size. */
-export const rounded = (value: ScaledNumber, rounding: number): Bounded => {
-  const fraction = scaledOf(rounding);
+export const rounded = (given: ScaledNumber, rounding: number): Bounded => {
+  const [value, fraction] = [normalised(given), scaledOf(rounding)];
   return { value, uncertainty: normalised({ mantissa: fraction.mantissa * Math.abs(value.mantissa), exponent: fraction.exponent + value.exponent }) };
 };
 
@@ -91,7 +91,8 @@ export function boundedStep(step: ScaledStep): Bounded {
 }
 
 /** Whether a bound is finite and below the limit times its value; an exact 0 passes. */
-export function withinLimit({ value, uncertainty }: Bounded): boolean {
+export function withinLimit(given: Bounded): boolean {
+  const { value, uncertainty } = normalisedFactor(given);
   if (!Number.isFinite(value.mantissa) || !Number.isFinite(uncertainty.mantissa)) return false;
   if (uncertainty.mantissa === 0) return true;
   if (value.mantissa === 0) return false;

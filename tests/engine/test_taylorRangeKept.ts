@@ -177,7 +177,7 @@ describe("a coefficient the scaled route cannot vouch for", () => {
     });
   });
 
-  // Each is vouched for in scaled form but rounds to a subnormal or to 0 as a double, keeping fewer digits than that.
+  // Each is vouched for in scaled form but rounds to a subnormal or to 0 as a double, which can keep fewer digits than that.
   const belowNormal: [string, () => Series | null][] = [
     ["a product that cancels to 2^-1075", () => multiplySeries([1e308, 1e308, Number.MIN_VALUE], [0.5, -2, 2])],
     ["a quotient ending at 1e-16/1e308", () => divideSeries([1e308, 0, -1e308, 1e-16], [1e308, 0, 1e308, 0])],
@@ -196,12 +196,26 @@ describe("a coefficient the scaled route cannot vouch for", () => {
 });
 
 describe("a product whose terms overflow", () => {
+  it("recovers the smallest normal number left by opposite terms that overflow", () => {
+    assert.deepEqual(multiplySeries([1e308, 1e308, 2 ** -1022], [1, -2, 2]), [1e308, -1e308, 2 ** -1022]);
+  });
+
   it("recovers an exact 0 from opposite terms that overflow", () => {
     assert.deepEqual(multiplySeries([2 ** 1022, 2 ** 1023], [2, -4]), [2 ** 1023, 0]);
   });
 
   it("leaves a coefficient that is itself past the largest double infinite", () => {
     assert.deepEqual(multiplySeries([2 ** 1023], [2]), [Number.POSITIVE_INFINITY]);
+  });
+});
+
+describe("an input that is not finite", () => {
+  [Number.NaN, Number.POSITIVE_INFINITY].forEach((tail) => {
+    it(`leaves the plain recurrence's answer with ${tail} in the series`, () => {
+      const series = [710, 0, tail];
+      assert.deepEqual(expSeries(series), plain.exp(series));
+      assert.deepEqual(multiplySeries([1e308, 1e308, tail], [2, 1, 0]), plain.multiply([1e308, 1e308, tail], [2, 1, 0]));
+    });
   });
 });
 
@@ -212,6 +226,12 @@ describe("the error bound of one step", () => {
     const almostOne = 1 + Number.EPSILON;
     const product = boundedStep({ products: [[{ value: { mantissa: 0, exponent: 0 }, uncertainty: exact(almostOne).value }, exact(almostOne)]], divisors: [] });
     assert.ok(plainValue(product.uncertainty) > 1 + 2 * Number.EPSILON, `${plainValue(product.uncertainty)}`);
+  });
+
+  it("holds whatever form its helpers are given a value in", () => {
+    const tinyForm = rounded({ mantissa: Number.MIN_VALUE, exponent: 1074 }, 1.25 * 2 ** -40);
+    assert.ok(!withinLimit(boundedStep({ products: [[tinyForm], [exact(0.125)]], divisors: [] })));
+    assert.ok(!withinLimit({ value: { mantissa: 2 ** 600, exponent: -600 }, uncertainty: { mantissa: 2 ** -600, exponent: 600 } }));
   });
 
   it("bounds two uncertain zeros multiplied together", () => {

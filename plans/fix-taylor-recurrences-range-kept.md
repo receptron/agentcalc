@@ -32,7 +32,7 @@ The design #168 and #240 use for the constant power, in its own pure file `range
 - A coefficient the plain recurrence kept finite stands. One it did not is taken from the scaled route where its bound
   is within `SCALED_ERROR_LIMIT` of itself, and stays as it was elsewhere: products that overflow while their sum does not have
   cancelled, and cancellation can leave no digit of the rounding of earlier coefficients standing.
-- A taken coefficient must also be 0 or a normal number as a double: a subnormal keeps fewer digits than the limit
+- A taken coefficient must also be 0 or a normal number as a double: a subnormal can keep fewer digits than the limit
   vouches for, and is left as the plain recurrence did.
 - The bound is worked in rounded arithmetic, so each step's spread carries a small margin over what it bounds, and
   `boundedStep` normalises every factor it is given so its products keep their digits.
