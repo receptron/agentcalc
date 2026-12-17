@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: `PLS` and `CCA` add each block's means and spreads in numpy's order, pairwise for a block of one column and row by row for a wider one, as scikit-learn does; a single X column whose values cancel to a mean off by one rounding now answers scikit-learn's scores (#59).
 - Fix: a bracketed reference in a range chain of two operands, a cell and a call of CHOOSE, IF, IFS, SWITCH, INDEX, OFFSET or INDIRECT holding no other call, written with no space as a whole argument of ROWS, COLUMNS, AREAS, SUM, COUNT, COUNTA, AVERAGE, MIN or MAX or the whole formula in a formula with no LET or LAMBDA, whose call names a sheet only among its arguments, such as `=ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))`, answers as the chain without the brackets (5, not 1) ([#265](https://github.com/receptron/agentcalc/issues/265)).
 
 ## 1.3.0
