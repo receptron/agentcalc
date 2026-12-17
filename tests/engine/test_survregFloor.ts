@@ -3,7 +3,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { spilledBeside } from "./formulaAnswers.ts";
-import { ALONE } from "./survregAnswers.ts";
+import { ALONE, near, nearRelative, numberAt } from "./survregAnswers.ts";
 import { gramInverseOf, propagatedRounding } from "../../src/engine/functions/survreg-floor.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
@@ -53,5 +53,36 @@ describe("the floor takes the rounding the line carries from its fitted rows", (
 
   it("is #NUM! for collinear fitted rows", () => {
     assert.ok(isSpreadsheetErrorValue(gramInverseOf([[1, 1, 1]], [true, true, true])));
+  });
+});
+
+// Events with x₂ = 3·x₁ exactly, the censored rows breaking it: the events' Gram matrix is singular, so the events alone
+// cannot fit the line and the fit is prepared on every subject, in either column order.
+const SINGULAR_EVENTS = "{1;2;8;2;2},{1;1;1;0;0}";
+const COLUMN_ORDERS = ["{0,0;1,3;3,9;0,1;0,-1}", "{0,0;3,1;9,3;1,0;-1,0}"];
+const LOG_LIKELIHOODS: Record<string, number> = { weibull: -6.188682458290026, lognormal: -6.121176075711108, loglogistic: -6.268783219495519 };
+
+describe("a singular Gram matrix among the fitted rows", () => {
+  it("is #NUM! where rounding inverts it to a diagonal that is not positive", () => {
+    assert.ok(
+      isSpreadsheetErrorValue(
+        gramInverseOf(
+          [
+            [0, 1, 3],
+            [0, 3, 9],
+          ],
+          [true, true, true],
+        ),
+      ),
+    );
+  });
+
+  it("fits on every subject, the same in either column order, for every law", () => {
+    DISTRIBUTIONS.forEach((distribution) => {
+      const [first, swapped] = COLUMN_ORDERS.map((columns) => spilledBeside(`=SURVREG(${SINGULAR_EVENTS},${columns},"${distribution}")`, ALONE));
+      nearRelative(numberAt(first, 5, 1), LOG_LIKELIHOODS[distribution] ?? 0, 1e-9, `${distribution} log-likelihood`);
+      near(numberAt(first, 1, 1), numberAt(swapped, 2, 1), 1e-9 * numberAt(first, 1, 2), `${distribution} x1 as swapped x2`);
+      near(numberAt(first, 2, 1), numberAt(swapped, 1, 1), 1e-9 * numberAt(first, 2, 2), `${distribution} x2 as swapped x1`);
+    });
   });
 });
