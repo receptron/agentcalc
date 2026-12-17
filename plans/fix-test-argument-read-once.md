@@ -16,7 +16,7 @@ read from another.
 - `testArgs.ts`: `tailsArg` reads its number from the value it calculated. `singleValueAt` answers the value of a single
   value argument (replacing `isSingleValueMatching`), and `testOptions` takes an alternative already calculated; a
   left-out alternative keeps its default.
-- `hypothesis-tests.ts`: WILCOXON.TEST calculates its second argument once and passes it on when it starts the options.
+- `hypothesis-tests.ts`: when WILCOXON.TEST's second argument starts the options, it reuses the value it calculated to tell them from a sample. A second sample is still calculated to decide and then read as a range.
 - `robust-statistics.ts`: MAD's scale is read from the value it calculated.
 
 ## Scope
@@ -28,7 +28,7 @@ read from another.
 ## Tests
 
 - `tests/engine/test_testArgumentReadOnce.ts`: with a context that records each calculation and table read, every
-  argument read as one value (tails, mu, type, the alternative, detail, scale) of T.TEST, TTEST, TTEST.1SAMP,
+  argument read as one value (tails, mu, type, the alternative, detail, scale), with detail supplied for every form, of T.TEST, TTEST, TTEST.1SAMP,
   WILCOXON.TEST and MAD, written as a calculation, is read once, and the call answers what it answers with the argument
   written plainly; a companion check pins that each call answers a test. The tails, WILCOXON's alternative and MAD's
   scale cases are red before this change.

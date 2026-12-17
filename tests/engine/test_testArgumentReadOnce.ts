@@ -56,12 +56,13 @@ function callOf(name: string, args: readonly string[]): { answer: FormulaValue |
 
 /** Calls whose arguments each read as data, a number or a word. */
 const CALLS: readonly (readonly [string, readonly string[]])[] = [
-  ["T.TEST", ["A1:A6", "C1:C6", "2", "1"]],
+  ["T.TEST", ["A1:A6", "C1:C6", "2", "1", "TRUE"]],
   ["T.TEST", ["A1:A6", "C1:C6", '"less"', "3"]],
-  ["TTEST", ["A1:A6", "C1:C6", "1", "2"]],
-  ["TTEST.1SAMP", ["A1:A6", "3", "2"]],
+  ["TTEST", ["A1:A6", "C1:C6", "1", "2", "TRUE"]],
+  ["TTEST.1SAMP", ["A1:A6", "3", "2", "TRUE"]],
   ["TTEST.1SAMP", ["A1:A6", "3", '"greater"']],
   ["WILCOXON.TEST", ["A1:A6", '"less"']],
+  ["WILCOXON.TEST", ["A1:A6", '"less"', "TRUE"]],
   ["WILCOXON.TEST", ["A1:A6", "C1:C6", '"greater"', "TRUE"]],
   ["MAD", ["A1:A6", '"normal"']],
   ["MAD", ["A1:A6", "1.5"]],
