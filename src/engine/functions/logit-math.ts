@@ -44,7 +44,7 @@ export interface LogitFit {
 }
 
 /** ln(1 + e^η), without overflow for a large η. */
-const softplus = (eta: number): number => (eta > 0 ? eta + Math.log1p(Math.exp(-eta)) : Math.log1p(Math.exp(eta)));
+export const softplus = (eta: number): number => (eta > 0 ? eta + Math.log1p(Math.exp(-eta)) : Math.log1p(Math.exp(eta)));
 
 /** 1 / (1 + e^−η), without overflow either way. */
 export const logistic = (eta: number): number => (eta >= 0 ? 1 / (1 + Math.exp(-eta)) : Math.exp(eta) / (1 + Math.exp(eta)));
