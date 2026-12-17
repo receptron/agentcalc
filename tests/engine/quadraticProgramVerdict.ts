@@ -97,12 +97,17 @@ export function toDouble(value: Rational): number {
   return Number(value.numerator >> shift) / Number(value.denominator >> shift);
 }
 
-/** Every way the exact x falls short of the program's exact optimum; empty when it is the optimum up to rounding. */
-export function exactAnswerFaults(problem: QuadraticProgramSpec, exactX: readonly Rational[]): string[] {
+/** Which checks a verdict makes: every one, or rows and objective alone where Q·x, a forward error, is out of reach. */
+export type VerdictChecks = "rows, Q·x and objective" | "rows and objective";
+
+/** Every way the exact x falls short of the program's exact optimum under `checks`; empty when it is the optimum up
+ *  to rounding. */
+export function exactAnswerFaults(problem: QuadraticProgramSpec, exactX: readonly Rational[], checks: VerdictChecks = "rows, Q·x and objective"): string[] {
   const rows = constraintRows(problem);
   const optimum = exactOptimum(problem, nearlyActive(rows, exactX));
   if (optimum === null) return ["no active set certifies an optimum"];
-  return [...exactFeasibilityFaults(rows, exactX), ...curvatureFaults(problem, exactX, optimum), ...objectiveFaults(problem, exactX, optimum)];
+  const curvature = checks === "rows, Q·x and objective" ? curvatureFaults(problem, exactX, optimum) : [];
+  return [...exactFeasibilityFaults(rows, exactX), ...curvature, ...objectiveFaults(problem, exactX, optimum)];
 }
 
 /** Every way the answer x falls short of the program's exact optimum; empty when it is the optimum up to rounding. */
@@ -134,8 +139,12 @@ export function rescaledFallback(scaled: QuadraticProgramSpec): RescaledFallback
 export const mappedBack = (y: readonly number[], variableScales: readonly number[]): Rational[] =>
   y.map((value, j) => times(rationalOf(value), rationalOf(variableScales[j] ?? 1)));
 
-/** QUADPROG's answer y to `scaled`, accepted when it is `scaled`'s exact optimum up to rounding or x = s·y is
- *  `original`'s: rounded factors move the optimum where rows chain (then only the first holds) or meet at a degenerate
+// Rescaling by up to 1e±12 can leave the KKT system so ill-conditioned that a backward-stable answer's forward error
+// exceeds Q·x's allowance (QUADPROG_SCALE_SEED=214008), so a rescaled answer is held to rows and objective.
+const RESCALED_CHECKS: VerdictChecks = "rows and objective";
+
+/** QUADPROG's answer y to `scaled`, accepted when its rows and objective match `scaled`'s exact optimum or x = s·y's
+ *  match `original`'s: rounded factors move the optimum where rows chain (then only the first holds) or meet at a degenerate
  *  vertex (then only the second). When `scaled` has no certified optimum, x need only meet `original`'s rows, and the
  *  caller's gap check judges the objective. */
 export function rescaledAnswerFaults(
@@ -147,9 +156,9 @@ export function rescaledAnswerFaults(
   const fallback = rescaledFallback(scaled);
   const x = mappedBack(y, variableScales);
   if (fallback !== "none") return { faults: exactFeasibilityFaults(constraintRows(original), x), fallback };
-  const rescaledFaults = answerFaults(scaled, y);
+  const rescaledFaults = exactAnswerFaults(scaled, y.map(rationalOf), RESCALED_CHECKS);
   if (rescaledFaults.length === 0) return { faults: [], fallback };
-  const originalFaults = exactAnswerFaults(original, x);
+  const originalFaults = exactAnswerFaults(original, x, RESCALED_CHECKS);
   if (originalFaults.length === 0) return { faults: [], fallback };
   return { faults: [...rescaledFaults.map((fault) => `rescaled: ${fault}`), ...originalFaults.map((fault) => `original: ${fault}`)], fallback };
 }

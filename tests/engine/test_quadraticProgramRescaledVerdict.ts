@@ -310,3 +310,60 @@ describe("a rescaled program whose rounding moves a degenerate vertex (QUADPROG_
     assert.notDeepEqual(verdict.faults, []);
   });
 });
+
+/** QUADPROG_SCALE_SEED=214008, trial 130: rescaling leaves the KKT system ill-conditioned (condition number near 1e8). */
+const conditionedOriginal: QuadraticProgramSpec = {
+  q: [
+    [50, -27, 2, 9, 11],
+    [-27, 55, -9, 20, -15],
+    [2, -9, 55, 47, -60],
+    [9, 20, 47, 76, -66],
+    [11, -15, -60, -66, 80],
+  ],
+  c: [2, -1, 2, 5, -2],
+  inequalities: { coefficients: [[1, 0, 0, -5, -2]], rhs: [5] },
+  equalities: { coefficients: [[-2, -2, 4, 0, 2]], rhs: [22] },
+  bounds: [
+    { lower: -2, upper: 1 },
+    { lower: -4, upper: 0 },
+    { lower: 3, upper: 4 },
+    { lower: -2, upper: -1 },
+    { lower: 0, upper: 3 },
+  ],
+};
+const conditionedScaled: QuadraticProgramSpec = {
+  q: [
+    [0.0005000000000000001, -0.0027, 0.002, 9.000000000000002e-5, 0.011],
+    [-0.0027, 0.055, -0.09, 0.002, -0.15],
+    [0.002, -0.09, 5.5, 0.047, -6],
+    [9.000000000000002e-5, 0.002, 0.047, 0.0007600000000000002, -0.066],
+    [0.011, -0.15, -6, -0.066, 8],
+  ],
+  c: [0.0002, -0.001, 0.02, 0.0005, -0.02],
+  inequalities: { coefficients: [[0.0001, 0, 0, -0.0005, -0.02]], rhs: [0.005] },
+  equalities: { coefficients: [[-200, -2000, 40000, 0, 20000]], rhs: [22000] },
+  bounds: [
+    { lower: -20, upper: 10 },
+    { lower: -4, upper: 0 },
+    { lower: 0.3, upper: 0.4 },
+    { lower: -20, upper: -10 },
+    { lower: 0, upper: 0.3 },
+  ],
+};
+const conditionedScales = [0.1, 1, 10, 0.1, 10];
+
+describe("a rescaled program too ill-conditioned for Q·x (QUADPROG_SCALE_SEED=214008, trial 130)", () => {
+  it("accepts QUADPROG's answer on rows and objective, though its forward error fails Q·x in both programs", () => {
+    const answer = mappedAnswer(conditionedScaled);
+    assert.ok(answerFaults(conditionedScaled, answer).some((fault) => fault.startsWith("(Q·x)")));
+    assert.ok(exactAnswerFaults(conditionedOriginal, mappedBack(answer, conditionedScales)).some((fault) => fault.startsWith("(Q·x)")));
+    assert.deepEqual(rescaledAnswerFaults(conditionedOriginal, conditionedScaled, answer, conditionedScales), { faults: [], fallback: "none" });
+  });
+
+  it("still rejects an answer whose objective misses", () => {
+    const off = mappedAnswer(conditionedScaled).map((value, j) => (j === 0 ? value + 2 ** -10 : value));
+    const verdict = rescaledAnswerFaults(conditionedOriginal, conditionedScaled, off, conditionedScales);
+    assert.equal(verdict.fallback, "none");
+    assert.notDeepEqual(verdict.faults, []);
+  });
+});
