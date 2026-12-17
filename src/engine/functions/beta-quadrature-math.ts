@@ -2,9 +2,9 @@
  * ∫ f_A(x)·g(x) dx over a beta density A, for the A/B comparisons. A shape below SMOOTH_SHAPE is
  * integrated over t = logit(x): there the density, x^α (1 − x)^β / B(α, β), has neither the singularity
  * of a shape below 1 nor the cusp of one just above it, and decays exponentially. Larger shapes are
- * integrated over x while the density's spread there spans enough doubles to be resolved, and over t
- * past that, with the density near the mean taken by Stirling's form so large shapes do not cancel; an arm too narrow
- * for a double to place answers NaN. g is handed the point with ln x and ln(1 − x) both kept exactly, since a shape
+ * integrated over x while the density's spread there spans enough doubles to be resolved, or more than over t and
+ * enough to be placed, and over t past that, with the density near the mean taken by Stirling's form so large shapes
+ * do not cancel; over t, an arm too narrow for a double to place answers NaN. g is handed the point with ln x and ln(1 − x) both kept exactly, since a shape
  * below 1 piles its mass within far less than a double's spacing of 0 or 1. Pure.
  */
 
@@ -112,10 +112,21 @@ const logitSpreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt(1 / alph
  *  ε·max(|t|, 1). */
 const placedSpacings = (shape: BetaShape): number => logitSpreadOf(shape) / (Number.EPSILON * Math.max(Math.abs(logitCentreOf(shape)), 1));
 
+/** How many doubles' spacings a shape's spread spans in x about its mean: x is placed to ε·x. */
+const placedSpacingsInX = (shape: BetaShape): number => spreadOf(shape) / (meanOf(shape) * Number.EPSILON);
+
+/** Whether A is integrated over x: a smooth shape whose spread in x is resolved, or spans more doubles than over t and
+ *  enough to be placed, which a small mean's does by about |ln mean|. */
+function takesX(a: BetaShape): boolean {
+  if (Math.min(a.alpha, a.beta) < SMOOTH_SHAPE || !(spreadOf(a) > 0)) return false;
+  const inX = placedSpacingsInX(a);
+  return inX >= RESOLVED_SPACINGS || (inX >= PLACED_SPACINGS && inX > placedSpacings(a));
+}
+
 /** ∫ A's density · g(point) over (0, 1); over t, NaN where A or B is too narrow to be placed (`PLACED_SPACINGS`). */
 export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
   const interior = interiorBreaks(a, b, scale);
-  if (Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE && spreadOf(a) > 0 && spreadOf(a) >= RESOLVED_SPACINGS * meanOf(a) * Number.EPSILON) {
+  if (takesX(a)) {
     const integrand = (x: number): number => (x <= 0 || x >= 1 ? 0 : betaDensity(x, a.alpha, a.beta) * g(pointAtX(x)));
     return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);
   }

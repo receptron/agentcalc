@@ -437,3 +437,25 @@ describe(`generated posteriors (seed ${baseSeed}; rerun with BAYES_SEED=${baseSe
     });
   });
 });
+
+// A small mean's spread spans more doubles over x than over its logit, by about |ln mean|: x is placed to ε·x.
+const placedSpacingsInX = ([alpha, beta]: readonly [number, number]): number =>
+  (Math.sqrt(alpha / (alpha + beta)) * Math.sqrt(beta / (alpha + beta))) / Math.sqrt(alpha + beta + 1) / ((alpha / (alpha + beta)) * Number.EPSILON);
+const TINY_MEAN_TRIALS = 30;
+
+describe(`BAYES.ABTEST for smooth arms of a tiny mean, integrated over x (seed ${baseSeed + 5})`, () => {
+  it("answers as main does where x spans more spacings than the logit", () => {
+    assert.equal(answers("=BAYES.ABTEST(1E16,1E50,1E16,1E50)")[0], 0.499999980360045);
+    assert.equal(answers("=BAYES.ABTEST(2E13,1E50,2E13,1E50)")[0], 0.500000000470093);
+  });
+
+  it("answers drawn equal arms 1/2 within x's placement bound", () => {
+    forTrials(baseSeed + 5, TINY_MEAN_TRIALS, (random) => {
+      const successes = Number((10 ** (8 + random() * 9)).toPrecision(2));
+      const trials = Number((10 ** (20 + random() * 280)).toPrecision(2));
+      const [found] = answers(`=BAYES.ABTEST(${successes},${trials},${successes},${trials})`);
+      const tolerance = PLACEMENT_ERROR_PER_DEPTH / placedSpacingsInX(betaShapes(successes, trials, [1, 1])) + QUADRATURE_AGREEMENT;
+      assert.ok(close(found, 0.5, tolerance), `BAYES_SEED=${baseSeed}: ${successes},${trials}: ${String(found)}`);
+    });
+  });
+});

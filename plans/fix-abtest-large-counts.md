@@ -31,8 +31,9 @@ Two causes, each enough on its own:
   near the largest double's square root, the answer is `#NUM!` rather than a rounded integral. Within it, agreement falls as the spread nears that bound: a node's density and tail are read up to a
   double's placement away, so the relative error grows with the tail's depth z = √(−2 ln p), taken as at least 1, over
   the spacings the narrower arm's spread spans, on top of the agreement every quadrature here is held to. That bound is stated for the pinned references, below
-  2^53 and past it, not for every placed arm: deeper tails and tiny-mean arms integrated over x miss it, as they do
-  further on main, and go to #290 (review 11). The tests bound by `PLACEMENT_ERROR_PER_DEPTH` against mpmath references (review 7: a balanced
+  2^53 and past it, not for every placed arm: deeper tails and tiny-mean arms integrated over x miss it, as main does at the examples in the PR body, and go to
+  #290 (review 11). A smooth arm of a tiny mean is integrated over x wherever x spans more doubles than the logit and
+  enough to be placed, as main integrates it (review 12: `(1E16,1E50,1E16,1E50)` was `#NUM!` here, 0.49999998 on main). The tests bound by `PLACEMENT_ERROR_PER_DEPTH` against mpmath references (review 7: a balanced
   comparison just inside the bound was off by more than `NARROW_AGREEMENT`). Main loses accuracy the same way below
   2^53 as the counts near it. Arms far apart, such as B's shapes 1.5 and 1E18 beside A's 1.5 and 1, are wrong on main
   and here, from two sources that #288 takes together with its moment references (reviews 8-9): B's regularized beta
