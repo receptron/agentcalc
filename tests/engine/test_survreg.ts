@@ -181,6 +181,13 @@ describe("survreg-laws", () => {
     near(far.first, -40.0249, 1e-5, "Mills ratio");
     assert.ok(far.second < 0 && far.second > -1);
   });
+
+  it("keeps the normal survival's slopes nonzero far into the lower tail, where e^(u²/2) overflows", () => {
+    const far = ERROR_LAWS.lognormal.censored(-37.7);
+    const density = Math.exp(-0.5 * 37.7 * 37.7) / Math.sqrt(2 * Math.PI);
+    assert.ok(Math.abs(-far.first / density - 1) < 1e-12, `Mills ratio ${far.first} vs ${-density}`);
+    assert.ok(Math.abs(far.second / (far.first * 37.7) - 1) < 1e-12, `its slope ${far.second}`);
+  });
 });
 
 /** A small cohort with overlap between the covariate and the durations. */
@@ -385,6 +392,14 @@ describe("the line taken out of the log times", () => {
       const table = spilledBeside(`=SURVREG({1;2;5;5}, {1;1;0;0}, {0;0;1;-1}, "${distribution}")`, ALONE);
       near(numberAt(table, 1, 1), 0, SAME_MAXIMUM, `${distribution} slope, by symmetry`);
     });
+  });
+
+  it("fits that covariate when its censored subjects lie far down the normal's lower tail", () => {
+    const far = 4.47887728421816e-12;
+    const table = spilledBeside(`=SURVREG({0.5;2;${far};${far}}, {1;1;0;0}, {0;0;-1;1}, "lognormal")`, ALONE);
+    near(numberAt(table, 1, 1), 0, SAME_MAXIMUM, "slope, by symmetry");
+    near(numberAt(table, 1, 2), 2.6078691765085925e153, 1e-9, "its standard error");
+    near(numberAt(table, 4, 1), -2.104851225246017, 1e-12, "log-likelihood");
   });
 
   it("leaves the fit unchanged beside a censored subject far below and far out", () => {

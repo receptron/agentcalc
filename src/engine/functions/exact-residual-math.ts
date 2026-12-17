@@ -100,7 +100,7 @@ function atPower(pieces: readonly Piece[], power: number): number[] | undefined 
 }
 
 /** The sum at the pieces' largest power, or undefined where that would round twice: a piece losing bits on the
- *  shift, or an answer that is subnormal or past the largest number once taken back to its power. */
+ *  shift, or an answer no larger than the smallest normal (a tie there may break the other way) or past the largest number once taken back to its power. */
 function sharedPowerSum(pieces: readonly Piece[]): number | undefined {
   if (pieces.every(([value, own]) => own === 0 && Math.abs(value) <= PLAIN_SUM_LIMIT)) return exactSum(pieces.map(([value]) => value));
   const power = pieces.reduce((largest, [value, own]) => Math.max(largest, scaleExponent([value]) + own), -Infinity);
@@ -108,7 +108,7 @@ function sharedPowerSum(pieces: readonly Piece[]): number | undefined {
   if (shifted === undefined) return undefined;
   const sum = exactSum(shifted);
   const answer = timesPowerOfTwo(sum, power);
-  return sum === 0 || (Number.isFinite(answer) && Math.abs(answer) >= SMALLEST_NORMAL) ? answer : undefined;
+  return sum === 0 || (Number.isFinite(answer) && Math.abs(answer) > SMALLEST_NORMAL) ? answer : undefined;
 }
 
 /** start and each uₖ·vₖ's two parts, where start and every product are plain; else undefined. */

@@ -8,6 +8,7 @@
 
 import { logNormalCdf } from "./log-normal-tail-math";
 import { erfcx } from "./error-function-extras-math";
+import { erfc, expMinusSquare } from "./engineering-math";
 import { logistic, softplus } from "./logit-math";
 
 export type Distribution = "weibull" | "lognormal" | "loglogistic";
@@ -31,7 +32,8 @@ export interface ErrorLaw {
 
 const LOG_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
 const ROOT_TWO = Math.SQRT2;
-// φ(u)/Q(u) is √(2/π)/erfcx(u/√2): Q(u) = erfcx(u/√2)·e^(−u²/2)/2.
+// φ(u)/Q(u) = √(2/π)·e^(−x²)/erfc(x), x = u/√2: below this x erfcx(x) can overflow, and erfc(x) ∈ (1, 2) cancels nothing.
+const LOWER_TAIL_FROM = -1;
 const ROOT_TWO_OVER_PI = Math.sqrt(2 / Math.PI);
 // Weibull's ρ and log-logistic's β are 1/σ, so their logarithm is −log σ; log-normal reports log σ itself.
 const [INVERSE, DIRECT] = [-1, 1];
@@ -49,7 +51,8 @@ const extremeValue: ErrorLaw = {
 const normal: ErrorLaw = {
   event: (u) => ({ value: -0.5 * u * u - LOG_SQRT_2PI, first: -u, second: -1 }),
   censored: (u) => {
-    const mills = ROOT_TWO_OVER_PI / erfcx(u / ROOT_TWO);
+    const x = u / ROOT_TWO;
+    const mills = x < LOWER_TAIL_FROM ? (ROOT_TWO_OVER_PI * expMinusSquare(-x)) / erfc(x) : ROOT_TWO_OVER_PI / erfcx(x);
     return { value: logNormalCdf(-u), first: -mills, second: -mills * (mills - u) };
   },
   median: 0,
