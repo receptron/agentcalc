@@ -45,8 +45,10 @@ How the gate measures:
   roundings, which the limit's size makes immaterial.
 - A term with a 0 factor takes no part.
 - Only steps before the first that loses precision another way (overflow, bits below the normal numbers) are judged:
-  their sums need not be numbers. An order from that step on is not known to be kept, so where a weight was lost it may
-  take the scaled answer too, by the same bound rule: main's answer there can be no answer at all (round 9:
+  their sums need not be numbers. Where main answers a series, an order from that step on changes only if it depends on
+  a lost weight, as before it (round 10: `(1E-200 + 1E-100·x³ + 1E-124·x⁷ + 1E-124·x⁸)^(1+2^-52)` keeps main's orders 7
+  and 8). Where main has no series (a coefficient that is not a number), such an order is not known to be kept, so where
+  a weight was lost it may take the scaled answer too, by the same bound rule: main's answer there can be no answer at all (round 9:
   `(6E307 + 1E308·x² + 6E307·x³)^1E-17`, where main's series ended in NaN and a partial repair would have spilled 0 for
   x³).
 

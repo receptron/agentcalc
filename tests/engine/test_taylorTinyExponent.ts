@@ -61,13 +61,19 @@ describe("a power with a tiny exponent keeps it in every coefficient", () => {
   });
 });
 
-describe("an order past the first overflow is not taken as kept", () => {
+describe("past the first other loss, an order is not taken as kept only where main has no series", () => {
   // 3·a0 overflows at order 3, so its step is not judged; main's answer there was 0 and its series ended in NaN.
   it("answers mpmath's x³ of (6E307 + 1E308·x² + 6E307·x³)^1E-17, where main had no series", () => {
     assert.deepEqual(
       powerSeries([6e307, 0, 1e308, 6e307, 0], 1e-17),
       [1.000000000000007, 0, 1.6666666666666788e-17, 1.0000000000000072e-17, -1.388888888888899e-17],
     );
+  });
+  // Order 6 loses its weight and order 7 a product below the normal numbers; main's series is finite, and 7 and 8 do
+  // not read order 6, so they keep main's answers.
+  it("keeps main's orders 7 and 8 of (1E-200 + 1E-100·x³ + 1E-124·x⁷ + 1E-124·x⁸)^(1+2^-52), and corrects order 6", () => {
+    const series = powerSeries([1e-200, 0, 0, 1e-100, 0, 0, 0, 1e-124, 1e-124], 1 + 2 ** -52);
+    assert.deepEqual(series?.slice(6), [1.1102230246250434e-16, 7.058080654874951e-125, 1.2351641146031163e-124]);
   });
 });
 

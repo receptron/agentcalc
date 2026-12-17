@@ -89,8 +89,9 @@ interface Weight {
  *  plain recurrence's answer stands where it cannot. A lost weight changes only the orders that depend on it (its own
  *  step's, and those that read that one through a term a_j ≠ 0): those take a scaled route that forms every step with
  *  each weight rounded once, so no coefficient carries the plain weights' error into it; every other order keeps the
- *  answer it has without the weight check, which is main's. An order past the first step that loses precision another
- *  way is not judged, so it may take the scaled answer too. */
+ *  answer it has without the weight check, which is main's. Where main has no series (a coefficient that is not a
+ *  number), an order past the first step that loses precision another way is not judged, so it may take the scaled
+ *  answer too. */
 function powerFromNonzero(a: Series, r: number): Series | null {
   const p0 = at(a, 0) ** r;
   if (!Number.isFinite(p0)) return null;
@@ -100,9 +101,10 @@ function powerFromNonzero(a: Series, r: number): Series | null {
   const mainAnswer = plain.reachesLoss ? (scaledPower(a, r, p0, true) ?? plain.series) : plain.series;
   const corrected = weightsHeld ? null : vouchedTerms(a, r, p0, false);
   if (corrected === null) return mainAnswer;
+  const eligible = mainAnswer.every(Number.isFinite) ? plain.lost : plain.lostOrUnjudged;
   return mainAnswer.map((value, k) => {
     const term = corrected.terms[k];
-    const moved = plain.lost[k] === true && term !== undefined && !withinBound(value, term);
+    const moved = eligible[k] === true && term !== undefined && !withinBound(value, term);
     return moved ? (corrected.answers[k] ?? value) : value;
   });
 }
@@ -119,7 +121,11 @@ function withinBound(value: number, term: PowerTerm): boolean {
  *  for each order, whether it depends on a lost weight, judged on the steps before that loss. A quotient by k·a_0 that
  *  loses bits does not by itself send the series to the scaled route; once a product does, the scaled route checks
  *  every quotient too. */
-function plainPower(a: Series, r: number, p0: number): { series: Series; reachesLoss: boolean; lost: boolean[]; weightLost: boolean } {
+function plainPower(
+  a: Series,
+  r: number,
+  p0: number,
+): { series: Series; reachesLoss: boolean; lost: boolean[]; lostOrUnjudged: boolean[]; weightLost: boolean } {
   const steps = recurrence(a.length, (p, k) => (k === 0 ? p0 : plainStep(a, p, k, r)));
   const orders = indices(a.length - 1).map((i) => i + 1);
   const keeps = (k: number): boolean => {
@@ -130,13 +136,14 @@ function plainPower(a: Series, r: number, p0: number): { series: Series; reaches
   // Steps from the first that loses precision another way are not judged: their sums may not be numbers.
   const judged = firstLoss === -1 ? orders : orders.slice(0, firstLoss);
   const ownLoss = judged.map((k) => !weightsKeepPrecision(a, steps, k, r));
-  // An order past the judged steps is unknown, not kept: main's answer there may not be one.
-  const lost = lostWeights(a, orders, (k) => k > judged.length || ownLoss[k - 1] === true);
-  return { series: steps, reachesLoss: firstLoss !== -1, lost, weightLost: ownLoss.some(Boolean) };
+  const lost = lostWeights(a, orders, (k) => ownLoss[k - 1] === true);
+  // Where main has no series, an order past the judged steps is not known to be kept: main's answer there may be none.
+  const lostOrUnjudged = lostWeights(a, orders, (k) => k > judged.length || ownLoss[k - 1] === true);
+  return { series: steps, reachesLoss: firstLoss !== -1, lost, lostOrUnjudged, weightLost: ownLoss.some(Boolean) };
 }
 
 /** For each order from 0, whether its plain answer depends on a lost weight: its own step's (`lostAt`), or, through a
- *  term a_j ≠ 0, an earlier order's. An order that depends on none keeps main's answer, whatever another order lost. */
+ *  term a_j ≠ 0, an earlier order's. Where main answers a series, an order that depends on none keeps main's answer. */
 const lostWeights = (a: Series, orders: readonly number[], lostAt: (k: number) => boolean): boolean[] =>
   orders.reduce<boolean[]>((lost, k) => [...lost, indices(k).some((i) => at(a, i + 1) !== 0 && lost[k - i - 1] === true) || lostAt(k)], [false]);
 
