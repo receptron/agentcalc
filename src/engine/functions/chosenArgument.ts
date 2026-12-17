@@ -96,7 +96,7 @@ function letReadingOf(arg: string, evaluate: (text: string) => FormulaValue, ref
   const call = callParts(arg);
   if (call?.name !== "LET" || !letEvaluatesAlike(arg, call.args, (name) => functionRegistry.isBuiltIn(name))) return null;
   const written = letWrittenInPlace(arg, caught(evaluate), { mayAnswerTable: answersTable, referenceOf });
-  if (written !== null) return { kind: "argument", text: inPlace(written) };
+  if (written !== null) return { kind: "argument", text: inPlace(written), unreached: arg.trim() };
   // A table of one cell evaluates to its one value, so only the LET's text tells one value from it.
   if (!letAnswersOneValue(arg, answersTable)) return null;
   const value = evaluate(arg);

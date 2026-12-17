@@ -42,8 +42,10 @@ export function readingThrough(arg: string, steps: ReadingSteps): ArgumentReadin
   if (chosen === null) return { kind: "operand", text: written };
   // An error code met while deciding is read again from the choice, as a failed reference is.
   if (typeof chosen === "string") return { kind: "reference", text: chosen, written: text };
+  if (chosen.kind === "value") return chosen;
   // A choice reaching an argument written empty (a LET answering nothing) is calculated as the choice itself.
-  return chosen.kind === "value" ? chosen : (readingThrough(chosen.text, steps) ?? { kind: "operand", text: written });
+  const further = readingThrough(chosen.text, steps) ?? { kind: "operand", text: written };
+  return further.kind === "operand" && chosen.unreached !== undefined ? { kind: "operand", text: chosen.unreached } : further;
 }
 
 /** The reference, union or error code `arg` names, or null when it names none. */

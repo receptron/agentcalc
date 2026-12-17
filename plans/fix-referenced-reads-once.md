@@ -28,7 +28,7 @@ the telling calculated parts of the argument:
   failed reference is retried without choosing the operand again. Functions 1 to 13 calculate every reference argument
   as written: a reached reference, or the union a catcher answered, is filtered differently from the call that reached
   it, so writing it in would make the answer depend on which argument it is. A choice in their fourth argument is drawn
-  again, as on main. Whether the fourth argument is refused is told from the reading already made; the others from what
+  again: another draw happens, as on main, though the reading's draw comes first, so which draw is used can differ. Whether the fourth argument is refused is told from the reading already made; the others from what
   is written. An error code met while deciding a choice is read again from the choice, as a failed reference is.
 - Not here: a failed reference is retried whole, so a choice inside it (`INDEX(A1:A4,IF(RAND()>0.2,9,1))`, an OFFSET
   offset chosen by IF) is drawn again on the retry, on main as well.
@@ -47,9 +47,12 @@ in two places) is not changed here.
 - Old against new over generated arguments (choices, LETs, IFERROR / IFNA, IFS, SWITCH, INDEX, OFFSET, INDIRECT,
   XLOOKUP, values, errors, arrays, unknown sheets) through every caller, several seeds: answers differ only where the
   old code calculated the whole call and that evaluation disagreed with the argument the call chooses; each changed
-  answer is the one the chosen argument gives. AGGREGATE's functions 1 to 13 with a value, an error, a table, a blank
+  answer is the one the chosen argument gives. A LET is inlined only to find a reference: reaching none, it is
+  calculated as the LET it is, by LET's own binding rules (an omitted binding, bound text, a union), which tests pin
+  through AGGREGATE and SHEET at main's answers. AGGREGATE's functions 1 to 13 with a value, an error, a table, a blank
   padding or a one-cell table as the fourth argument (`1/0`, `NA()`, `SUM(A1:A2)`, `IF(TRUE,2,3)`,
   `IF(TRUE,{1,2},{3,4})`, `EXPAND(A1,3,1,)`, `IF(TRUE,{"x"},0)`) answer as on main, which the same tests pin.
 - `tests/engine/test_referencedReadOnce.ts`: draw counts through a stub context for ISREF, SHEET, SHEETS, FORMULATEXT,
-  PHONETIC, CELL and AGGREGATE (ISFORMULA shares FORMULATEXT's reading; GETPIVOTDATA is not counted); they fail on the
-  old code. `tests/engine/test_referenceThroughChoice.ts`: `readingThrough` in both directions.
+  PHONETIC, CELL and AGGREGATE (ISFORMULA shares FORMULATEXT's reading; GETPIVOTDATA is not counted). The draw-once
+  counts fail on the old code; the tests pinning main's answers (functions 1 to 13 drawing again, written code, LET) pass
+  on it by design. `tests/engine/test_referenceThroughChoice.ts`: `readingThrough` in both directions.

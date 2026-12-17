@@ -192,3 +192,23 @@ describe("an error code written as the argument", () => {
     });
   });
 });
+
+// A LET is inlined only to find a reference; reaching none, it is calculated as the LET it is, by LET's own rules.
+describe("a LET reaching no reference is calculated as written", () => {
+  const column = [[1], [2], [3], [4]];
+  [
+    ["LET(x,,IF(ISBLANK(x),1,2))", 4, "#N/A"],
+    ["LET(x,,1+x)", 4, "#N/A"],
+    ["LET(x,LET(y,1,),x)", "#ERROR!", "#ERROR!"],
+    ["LET(x,IF(TRUE,(A1,A2),1),SUM(x))", 2, "#N/A"],
+    ['LET(x,"1",SUM(x))', "#NUM!", "#N/A"],
+    ['LET(x,"S",SUM(1,x))', 4, "#N/A"],
+    ["LET(x,IF(TRUE,LAMBDA(y,y+1),LAMBDA(y,y)),1+x)", "#CALC!", "#CALC!"],
+    ["IF(TRUE,LET(x,A3,x))", 2, 1],
+  ].forEach(([k, aggregated, sheet]) => {
+    it(`AGGREGATE(14,4,A1:A4,${String(k)}) is ${JSON.stringify(aggregated)} and SHEET of it ${JSON.stringify(sheet)}`, () => {
+      assert.deepEqual(valueBelow(column, `=AGGREGATE(14,4,A1:A4,${String(k)})`), aggregated);
+      assert.deepEqual(valueBelow(column, `=SHEET(${String(k)})`), sheet);
+    });
+  });
+});
