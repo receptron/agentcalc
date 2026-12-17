@@ -630,3 +630,58 @@ describe("INTEG.TEXT reads a constant written as arithmetic only where the engin
     assert.equal(integralOf("x^(((0.1+0.2-0.3)-0.1)-0.2)"), "10/7*(x*x^(0.1 + 0.2 - 0.3 - 0.1 - 0.2))");
   });
 });
+
+// A unary minus on a factor, or a constant factor written after the ones with x: the same rules, read through the sign.
+// A large trailing constant would amplify the rounding of F' where f cancels to 0; the explicit tests cover one.
+const SIGNED_SHAPES: readonly ((random: Random) => string)[] = [
+  (random) => `-${pick(random, FUNCTIONS)}(${linear(random)})*${polynomial(random)}`,
+  (random) => `${polynomial(random)}*-${pick(random, FUNCTIONS)}(${linear(random)})`,
+  (random) => `-${pick(random, ["SIN", "COS"])}(${linear(random)})*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `-EXP(${linear(random)}/2)*-${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `${polynomial(random)}*${pick(random, FUNCTIONS)}(${linear(random)})*${pick(random, [3, 0.5, -2])}`,
+  (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})*${pick(random, ["SIN", "COS"])}(${linear(random)})*${coefficient(random)}`,
+];
+
+describe(`generated bodies with a unary minus or a trailing constant (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
+  it("always integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
+    forTrials(baseSeed + 8, 60, (random) => {
+      const body = generatedBody(random, SIGNED_SHAPES);
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      const [a, b] = [point(random), point(random)];
+      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
+      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+    });
+  });
+});
+
+// Deep enough that integrating each inner product once per path, rather than once, would not finish.
+const DEEP_NESTING = 40;
+
+describe("INTEG.TEXT reads a unary minus on a factor and a constant factor written last", () => {
+  it("takes a unary minus among the factors out as one sign", () => {
+    assert.equal(integralOf("-SIN(x)*COS(x)"), "1/4*COS(2*x)");
+    assert.equal(integralOf("SIN(x)*-COS(x)"), "1/4*COS(2*x)");
+    assert.equal(integralOf("-SIN(x)*-COS(x)"), "-(1/4*COS(2*x))");
+    assert.equal(integralOf("-EXP(x)*SIN(x)"), "-(EXP(x)*(1/2*SIN(x) - 1/2*COS(x)))");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*-SIN(x)*COS(x)))"), "y*(1/4*COS(2*x))");
+  });
+
+  it("keeps the answers it gave before for a minus it already read", () => {
+    assert.equal(integralOf("-x*EXP(x)"), "-(x*EXP(x)) + EXP(x)");
+    assert.equal(integralOf("-(SIN(x)*COS(x))"), "1/4*COS(2*x)");
+    assert.equal(integralOf("x*EXP(x)*3"), "(x*EXP(x) - EXP(x))*3");
+  });
+
+  it("integrates all the factors together when a constant written last would need a coefficient past 10^15", () => {
+    const expected = "x*EXP(100000000*x) - 1/100000000*EXP(100000000*x)";
+    assert.equal(integralOf("x*EXP(100000000*x)*100000000"), expected);
+    assert.equal(integralOf("100000000*x*EXP(100000000*x)"), expected);
+  });
+
+  it("answers #N/A where the factors are still outside the rules", () => {
+    ["-x*TAN(x)", "-LN(x)*SIN(x)", "x*-EXP(x^2)", "EXP(x^2)*3", "-(x*TAN(x))*2"].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+    // Each fallback reaches the same inner products again; they are integrated once, so this answers at once.
+    assert.equal(integralOf(`${"2*-(".repeat(DEEP_NESTING)}ABS(x)${")".repeat(DEEP_NESTING)}`), "#N/A");
+  });
+});
