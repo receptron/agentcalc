@@ -153,7 +153,8 @@ describe(`rangeOperandBrackets: generated ranges (RANGE_BRACKETS_SEED=${SEED})`,
   });
 });
 
-// A sheet named among a call's arguments carries over to no neighbour of the call, so it keeps no bracket in its chain:
+// In the permitted two-operand shape, a sheet named among a call's arguments carries over to no neighbour of the call,
+// so the chain keeps no bracket:
 // `ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))` answered 1 where Excel, and the same formula without the brackets, answer 5.
 const CALL_CHAIN_TRIALS = 150;
 // A cell standing as an operand is a single cell: a bracketed range beside a call keeps main's reading.
@@ -221,6 +222,17 @@ describe(`a chain of cells and calls whose call names a sheet among its argument
 
   it("fails a chain whose call answers another sheet's cell on its left, as without the brackets", () => {
     ["=SUM(IF(TRUE,Sheet2!A6,A1):(B2))", "=SUM(IF(TRUE,Sheet2!A6,A1):B2)"].forEach((formula) => assert.equal(twoSheetAnswer(formula), "#VALUE!", formula));
+  });
+
+  it("keeps a chain whose call a range decides, which may answer an array", () => {
+    const formula = "SUM((B2):IF(A1:A1,A6,Sheet2!A1))";
+    assert.equal(withRangeOperandBracketsDropped(formula), formula);
+    assert.equal(twoSheetAnswer(`=${formula}`), "#VALUE!");
+  });
+
+  it("reads a permitted chain as the whole argument of COLUMNS and AREAS, as without the brackets", () => {
+    assert.equal(twoSheetAnswer("=COLUMNS((B2):IF(1,A6,Sheet2!A1))"), 2);
+    assert.equal(twoSheetAnswer("=AREAS((B2):IF(1,A6,Sheet2!A1))"), 1);
   });
 
   it("keeps a chain whose call an array decides, which no range can end", () => {

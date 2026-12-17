@@ -137,8 +137,8 @@ const ANSWERING_POSITION: ReadonlyMap<string, (position: number, count: number) 
 function argumentsAt(tokens: readonly FormulaToken[], from: number, close: number): number[][] {
   return tokens.slice(from, close).reduce<number[][]>(
     (argumentsSoFar, token, offset) => {
-      if (isOther(token, ",")) return [...argumentsSoFar, []];
-      argumentsSoFar[argumentsSoFar.length - 1]?.push(from + offset);
+      if (isOther(token, ",")) argumentsSoFar.push([]);
+      else argumentsSoFar[argumentsSoFar.length - 1]?.push(from + offset);
       return argumentsSoFar;
     },
     [[]],
