@@ -8,6 +8,7 @@ import { correctedSumOfProducts, correctedSumOfSquares } from "../../src/engine/
 import { intercept, mean, rSquared, slope, sumOfSquaredDeviations } from "../../src/engine/functions/analysis-math.ts";
 import { forecastLinear, sampleCovariance, standardErrorOfEstimate, trendAt } from "../../src/engine/functions/regression-math.ts";
 import { sampleVariance } from "../../src/engine/functions/statistical-math.ts";
+import { exactDot } from "../../src/engine/functions/exact-residual-math.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 
 const EPSILON = 2 ** -53;
@@ -146,13 +147,13 @@ describe("generated whole numbers far from 0", () => {
 
 describe("data near 0 against its spread", () => {
   const seed = Number(process.env["SUMS_SEED"] ?? Math.floor(Math.random() * 1e6));
-  it(`gives DEVSQ exactly the plain two-pass sum, the correction being below its last digit (seed ${seed})`, () => {
+  it(`gives DEVSQ the deviations' sum of squares rounded once, the correction being below its last digit (seed ${seed})`, () => {
     const random = seededRandom(seed);
     Array.from({ length: 400 }).forEach(() => {
       const values = Array.from({ length: 2 + Math.floor(random() * 28) }, () => Math.round((random() * 2000 - 1000) * 100) / 100);
       const center = mean(values);
-      const plain = values.reduce((sum, value) => sum + (value - center) ** 2, 0);
-      assert.equal(sumOfSquaredDeviations(values), plain, `seed ${seed}: ${JSON.stringify(values)}`);
+      const deviations = values.map((value) => value - center);
+      assert.equal(sumOfSquaredDeviations(values), exactDot(deviations, deviations), `seed ${seed}: ${JSON.stringify(values)}`);
     });
   });
 });
