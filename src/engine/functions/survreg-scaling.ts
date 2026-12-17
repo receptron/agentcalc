@@ -16,7 +16,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { scaleExponent } from "./equilibration";
-import { ddDivideBy, ddValue } from "./double-double-math";
+import { ddDivideBy, ddValue, nextAfter } from "./double-double-math";
 import { type Piece, productPieces, roundedSum, scaledOf, scaledSum, sumOfProducts } from "./exact-residual-math";
 import { inverse, type Matrix } from "./matrix-math";
 import { plainValue, type ScaledNumber, timesPowerOfTwo } from "./scaledNumber";
@@ -46,18 +46,51 @@ export const UNSCALED: Standard = { centre: 0, spread: 1 };
 
 const meanOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0) / values.length;
 const largestOf = (values: readonly number[]): number => values.reduce((top, value) => Math.max(top, Math.abs(value)), 0);
-/** The mean of the exact sum (its rounding and the remainder, as a pair) divided by the count and rounded once, so
- *  values balanced about a representable centre find it. */
+/** count·value·2^power as exact pieces, one per set bit of the count, so the product neither rounds nor overflows. */
+const timesCount = (value: number, count: number, power: number): Piece[] =>
+  [...count.toString(2)].reverse().flatMap((bit, at): Piece[] => (bit === "1" ? [[value, power + at]] : []));
+
+/** The sign of Σ pieces − count·(q + step/2), exactly. */
+const signBeyond = (pieces: readonly Piece[], count: number, q: number, step: number): number =>
+  Math.sign(scaledSum([...pieces, ...timesCount(-q, count, 0), ...timesCount(-step, count, -1)]).mantissa);
+
+/** Of q and its neighbour toward direction, the nearer to Σ pieces / count; a tie goes to the even last digit. */
+function nearerOf(pieces: readonly Piece[], count: number, q: number, direction: number): number {
+  const neighbour = nextAfter(q, direction);
+  if (!Number.isFinite(neighbour)) return q;
+  const step = neighbour - q;
+  const side = signBeyond(pieces, count, q, step) * direction;
+  if (side === 0) return Math.abs(q / step) % 2 === 0 ? q : neighbour;
+  return side > 0 ? neighbour : q;
+}
+
+/** The mean rounded once: the exact sum and its remainder divided by the count as a pair, then checked a step each
+ *  way against the exact sum, so values balanced about a representable centre find it. */
 function exactMeanOf(values: readonly number[]): number {
   const pieces = values.map((value): Piece => [value, 0]);
   const sum = scaledSum(pieces);
   const rest = scaledSum([...pieces, [-sum.mantissa, sum.exponent]]);
   const total = { hi: sum.mantissa, lo: timesPowerOfTwo(rest.mantissa, rest.exponent - sum.exponent) };
-  return timesPowerOfTwo(ddValue(ddDivideBy(total, values.length)), sum.exponent);
+  const estimate = timesPowerOfTwo(ddValue(ddDivideBy(total, values.length)), sum.exponent);
+  const above = nearerOf(pieces, values.length, estimate, 1);
+  return above !== estimate ? above : nearerOf(pieces, values.length, estimate, -1);
 }
 
 /** The power of two at or below a positive finite spread: dividing by it is exact, so offsets that balance still do. */
 const binarySpread = (spread: number): number => (spread > 0 && Number.isFinite(spread) ? timesPowerOfTwo(1, scaleExponent([spread])) : spread);
+
+/** Whether Σ offset² ≥ count·4^power, exactly. */
+const squaresReach = (squares: readonly Piece[], count: number, power: number): boolean =>
+  scaledSum([...squares, ...timesCount(-1, count, 2 * power)]).mantissa >= 0;
+
+/** The power of two at or below √(Σ offset² / count): the estimate's exponent, checked a step each way exactly. */
+function exactBinarySpread(offsets: readonly number[], estimate: number): number {
+  const squares = offsets.flatMap((offset) => productPieces(scaledOf(offset), scaledOf(offset)));
+  const guess = scaleExponent([estimate]);
+  const below = !squaresReach(squares, offsets.length, guess);
+  const power = below ? guess - 1 : squaresReach(squares, offsets.length, guess + 1) ? guess + 1 : guess;
+  return timesPowerOfTwo(1, power);
+}
 
 /** √(mean of squares), the values divided by the largest first so that the squares neither overflow nor underflow. */
 function rootMeanSquare(values: readonly number[]): number {
@@ -68,10 +101,11 @@ function rootMeanSquare(values: readonly number[]): number {
 // The smallest normal number: a spread or a ratio below it has lost digits to underflow.
 export const SMALLEST_NORMAL = 2 ** -1022;
 
-/** The root mean square of the deviations, or where that is subnormal their largest size, which is exact. */
-function normalSpreadOf(offsets: readonly number[]): number {
+/** The power of two at or below the root mean square of the deviations, or where that is subnormal at or below their
+ *  largest size. */
+function binarySpreadOf(offsets: readonly number[]): number {
   const spread = rootMeanSquare(offsets);
-  return spread >= SMALLEST_NORMAL ? spread : Math.max(spread, largestOf(offsets));
+  return spread >= SMALLEST_NORMAL ? exactBinarySpread(offsets, spread) : binarySpread(Math.max(spread, largestOf(offsets)));
 }
 
 /** The mean and the power of two at or below the root mean square deviation, 0 for a constant column; where a
@@ -81,7 +115,7 @@ function momentsOf(values: readonly number[]): Standard {
   const largest = largestOf(values);
   const centre = largest === 0 ? 0 : exactMeanOf(values);
   const offsets = values.map((value) => value - centre);
-  if (offsets.every(Number.isFinite)) return { centre, spread: binarySpread(normalSpreadOf(offsets)) };
+  if (offsets.every(Number.isFinite)) return { centre, spread: binarySpreadOf(offsets) };
   return { centre, spread: binarySpread(largest * rootMeanSquare(values.map((value) => value / largest - centre / largest))) };
 }
 

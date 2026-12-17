@@ -13,7 +13,7 @@ import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
 import { DISTRIBUTIONS, ERROR_LAWS } from "../../src/engine/functions/survreg-laws.ts";
 import { logistic } from "../../src/engine/functions/logit-math.ts";
 import { type Piece, roundedSum, scaledOf } from "../../src/engine/functions/exact-residual-math.ts";
-import { exponentOfPieces, productOf, residualStandardOf, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
+import { covariateStandardOf, exponentOfPieces, productOf, residualStandardOf, unitInLastPlace } from "../../src/engine/functions/survreg-scaling.ts";
 import {
   ERROR_SHARE,
   IDENTIFICATION_TESTS,
@@ -531,5 +531,51 @@ describe("covariates kept balanced through centring and scaling", () => {
     assert.equal(numberAt(table, 1, 1), 0, "slope");
     near(numberAt(table, 1, 2), 2218673.508356441, 1e-9, "slope error");
     near(numberAt(stretched, 1, 2) * 25, numberAt(table, 1, 2), 1e-12, "the same fit with deviations 25 times as large");
+  });
+});
+
+const standardOverEvents = (values: readonly number[]) =>
+  covariateStandardOf(
+    values,
+    values.map(() => true),
+  );
+
+describe("the centre is the exact mean rounded once, a tie to the even last digit", () => {
+  const TINY = 2 ** -51;
+  it("rounds up past the midpoint and down short of it", () => {
+    assert.equal(standardOverEvents([2, 2, TINY, 2 ** -110]).centre, 1 + 2 ** -52);
+    assert.equal(standardOverEvents([2, 2, TINY, -(2 ** -110)]).centre, 1);
+  });
+
+  it("takes the even neighbour at an exact midpoint, below and above", () => {
+    assert.equal(standardOverEvents([2, 2, TINY, 0]).centre, 1);
+    assert.equal(standardOverEvents([2, 2, 3 * TINY, 0]).centre, 1 + 2 ** -51);
+  });
+});
+
+describe("the spread is the power of two at or below the exact root mean square", () => {
+  const eights = (count: number): number[] => Array.from({ length: count }, () => 8);
+  it("keeps 1 where the squares sum to exactly the count, and halves just short of it", () => {
+    assert.equal(standardOverEvents([13, 3, 11, 5, ...eights(64)]).spread, 1, "25 + 25 + 9 + 9 over 68");
+    assert.equal(standardOverEvents([13, 3, 11, 5, ...eights(65)]).spread, 0.5, "68 over 69");
+  });
+
+  it("steps below an estimate that rounds up to a power of two", () => {
+    const short = 1 - 2 ** -52;
+    assert.equal(standardOverEvents([1, -1, 1, -1, short, -short]).spread, 0.5, "the squares sum to just under 6, rounded to 6");
+  });
+});
+
+// A known limit: balance survives centring only where each deviation from the centre is a double; a column spanning
+// more than 53 bits about its centre rounds in the subtraction, and its slope answers from the rounded deviations.
+describe("the known limit: deviations the subtraction from the centre rounds", () => {
+  it("answers from 1 − 2^-54 and −1 − 2^-54 rounded (the balanced maximum is slope 0, error 5870058.34)", () => {
+    const m = 2 ** -54;
+    const rows = balancedCohort([1, -1, 3 * m], m, 117);
+    const table = weibullTable(rows);
+    nearRelative(numberAt(table, 1, 1), -0.05613484323805945, 1e-8, "slope");
+    nearRelative(numberAt(table, 1, 2), 1642076.7555907508, 1e-8, "slope error");
+    const medians = spilledBeside(`=SURVREG(A1:A120, B1:B120, C1:C120, "weibull", "predict")`, rows);
+    nearRelative(numberAt(medians, 0, 0), 0.9390141296306433, 1e-8, "median at x = 1");
   });
 });

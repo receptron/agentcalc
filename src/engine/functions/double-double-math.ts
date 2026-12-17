@@ -124,3 +124,13 @@ export const ddCos = (a: DoubleDouble): number => Math.cos(a.hi) - Math.sin(a.hi
 
 /** sin(a) for a pair, likewise. */
 export const ddSin = (a: DoubleDouble): number => Math.sin(a.hi) + Math.cos(a.hi) * a.lo;
+
+/** The double next to x in the direction's sign. */
+export function nextAfter(x: number, direction: number): number {
+  if (x === 0) return direction > 0 ? Number.MIN_VALUE : -Number.MIN_VALUE;
+  const view = new DataView(new ArrayBuffer(Float64Array.BYTES_PER_ELEMENT));
+  view.setFloat64(0, x);
+  const bits = view.getBigUint64(0);
+  view.setBigUint64(0, x > 0 === direction > 0 ? bits + 1n : bits - 1n);
+  return view.getFloat64(0);
+}
