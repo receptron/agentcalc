@@ -189,19 +189,33 @@ function noting(context: FunctionContext, seen: string[]): FunctionContext {
   };
 }
 
-/** Whether a choosing call lifted over its array operands answers a shape one decision does not tell: an array constant
- *  or range anywhere, or a call that may answer one (`mayAnswerTable`) which the decision did not evaluate (a later IFS condition
- *  or SWITCH case is not reached, yet the call is lifted over it). */
+/** Whether a choosing call lifted over its array operands answers a shape or reads a cell its decision does not tell.
+ *  Permitted are only lifted calls the decision evaluated, each occurrence once (two calls spelled alike are two
+ *  draws), and unevaluated LETs of literals (`LET(x,TRUE,x)`); anything else, a range, an array constant or another
+ *  call, is calculated as written. This rejects some calls that would be safe, on purpose. */
 function shapedByOperands(name: string, call: string, evaluated: readonly string[]): boolean {
-  const read = new Set(evaluated.map((text) => text.trim()));
-  return liftedOperands(name, call).some((operand) => operand.kind !== "call" || (!read.has(operand.text.trim()) && mayAnswerTable(operand.text)));
+  const unread = [...evaluated.map((text) => text.trim())];
+  return liftedOperands(name, call).some((operand) => {
+    if (operand.kind !== "call") return true;
+    const at = unread.indexOf(operand.text.trim());
+    if (at < 0) return !isLiteralLet(operand.text);
+    unread.splice(at, 1);
+    return false;
+  });
 }
 
-/** Whether an unevaluated call may answer a table: a LET only through one of its arguments (`LET(x,TRUE,x)` cannot),
- *  any other call as `answersTable` finds. */
-function mayAnswerTable(text: string): boolean {
+const LITERAL = /^(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE|"(?:[^"]|"")*")$/i;
+const BOUND_NAME = /^[A-Z_][\w.]*$/i;
+
+/** Whether `text` is a LET binding only literals and answering one of its names. */
+function isLiteralLet(text: string): boolean {
   const parts = callParts(text);
-  return parts?.name.toUpperCase() === "LET" ? parts.args.some(answersTable) : answersTable(text);
+  if (parts?.name.toUpperCase() !== "LET" || parts.args.length % 2 === 0) return false;
+  const args = parts.args.map((arg) => arg.trim());
+  const names = args.filter((_, at) => at % 2 === 0 && at < args.length - 1);
+  const values = args.filter((_, at) => at % 2 === 1);
+  const body = args[args.length - 1] ?? "";
+  return names.every((n) => BOUND_NAME.test(n)) && values.every((v) => LITERAL.test(v)) && names.some((n) => n.toUpperCase() === body.toUpperCase());
 }
 
 /** `decidedChoice`, read as a LET is unless it is a choosing call whose decision evaluated no LET, LAMBDA or range

@@ -293,6 +293,20 @@ describe("a choice or picker read for k and for the argument's identity", () => 
     assert.deepEqual(valueBelow(column, "=AGGREGATE(14,4,A1:A4,IFS(TRUE,1,TAKE(A1:A5,1),2))"), "#REF!");
   });
 
+  it("keeps the shape and the cycle of a LET the decision does not reach, unless it binds only literals", () => {
+    ["IFS(TRUE,1,LET(x,A1:A2,x),2)", "SWITCH(1,1,1,LET(x,1,A1:A2),2)"].forEach((k) =>
+      assert.deepEqual(spilledBeside(`=AGGREGATE(14,4,A1:A4,${k})`, column), [[4], [4]], k),
+    );
+    ["IFS(TRUE,1,LET(x,SUM(A5),x),2)", "SWITCH(1,1,1,LET(x,1,A5+0),2)"].forEach((k) =>
+      assert.deepEqual(valueBelow(column, `=AGGREGATE(14,4,A1:A4,${k})`), "#REF!", k),
+    );
+  });
+
+  it("reads each lifted call spelled alike, as a draw of its own", () => {
+    const k = "IFS(IF(K()<1,TRUE,SEQUENCE(2)),1,IF(K()<1,TRUE,SEQUENCE(2)),2)";
+    assert.ok(draws(callOf("AGGREGATE", ["14", "4", "A1:A4", k], [0, 5, 5]).reads) > 1);
+  });
+
   it("reads a picked reference's value from the picking call, its source cells included", () => {
     ["TAKE(A1:A5,1)", "DROP(A1:A5,-4)", "IF(TRUE,XLOOKUP(1,A1:A2,A4:A5),1)"].forEach((k) =>
       assert.deepEqual(valueBelow(column, `=AGGREGATE(14,4,A1:A4,${k})`), "#REF!", k),

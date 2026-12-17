@@ -52,11 +52,13 @@ in two places) is not changed here.
   A choice whose decision evaluated a LET, LAMBDA or range operator (a LET as IF's condition, `A1:INDEX(…)` as
   IFERROR's value) is read as a reached LET is: the reference it reaches is kept, as on main, and its value is the
   choice calculated again as written, so such a condition can be calculated again when its value is needed. Deciding reads a LET otherwise than
-  the call's own evaluation does, and a range's shape is known only once it is resolved. Only what the decision
-  evaluated counts, so a LET in a later IFS condition or SWITCH case it did not reach leaves the one draw. The same
-  holds for a choice lifted over an array its decision does not settle (review 12-13: an array constant or range
-  among its operands, a spill reference, or an unreached call that may answer a table, such as `SEQUENCE(2)` in a
-  later IFS condition): its shape is the whole call's, so it is calculated again when its value is needed. Reference
+  the call's own evaluation does, and a range's shape is known only once it is resolved. A choice is
+  read from its decision only when every array operand it is lifted over is either a call the decision evaluated,
+  each occurrence counted once (two calls spelled alike are two draws), or an unreached LET binding only literals
+  (`LET(x,TRUE,x)`); anything else, a range, an array constant, a spill reference or another unreached call, leaves
+  the choice calculated again as written when its value is needed, since its shape and the cells it reads are the
+  whole call's (review 12-14). This rejects some choices that would be safe, on purpose: the rule lists what it
+  permits. Reference
   readers outside these functions (ROW, OFFSET) decide it as on main.
   A LET is inlined, as on main, only to tell what kind of argument it is. A reference or error code it reaches (an
   error code written as the chosen argument included) is kept for the callers that need the reference itself (ISREF,
