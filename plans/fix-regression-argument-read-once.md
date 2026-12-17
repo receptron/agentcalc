@@ -27,13 +27,18 @@ the handler did the work more than once.
   trials and QUANTREG.PREDICT's new x, which read the same way and the census did not reach.
 - The rest of #226 (WILCOXON.TEST, the t-tests, ROLLING, MAD, ROMAN, TRIMRANGE, FIRWIN, LFILTER, FILTFILT) has
   separate readers and stays open there.
+- Left in this family (recorded on #226): TREND at one new x (the probe, `singleNewX`, `fitDataError` and `readRaw`
+  each read), and GLM's trials as one number (`optionalNumberArg` after the probe). A failed table read calculated
+  again by `gridArg` is #255.
 
 ## Tests
 
 - `tests/engine/test_regressionArgumentReadOnce.ts`: with a context that records each calculation and each table
   read, every argument of LINEST, LOGEST, TREND, GROWTH, OLS, OLS.RESID, OLS.PREDICT, LOGIT, LOGIT.PREDICT,
-  POISSON.REG, WLS, QUANTREG.PREDICT and GLM, written as a calculation, is read once, and the call answers what it
-  answers with the argument written plainly. A companion check pins that each call answers a fit, so a single read is
+  POISSON.REG, WLS, QUANTREG, QUANTREG.PREDICT, RLM, OLS.INFLUENCE and GLM, written as a calculation, is read once,
+  and the call answers what it answers with the argument written plainly. The calls reach cluster groups, HAC's
+  correction, header rows, GLM's link and alpha, and the predictors' left-out known_x; an extra read added to each of
+  those branches turns the suite red. A companion check pins that each call answers a fit, so a single read is
   not an early failure's. The cases that read twice are red before this change.
 - Differential run: the old files beside the new ones over generated sheets and formulas for every function above and
   FORECAST.LINEAR (computed and plain arguments, left-out arguments, header rows, short and two-column ranges, text,
