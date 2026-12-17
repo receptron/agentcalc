@@ -87,23 +87,25 @@ function logitDensity(point: UnitPoint, { alpha, beta }: BetaShape, normaliser: 
 /** Breaks at a shape's logit spreads about its centre, which its x breaks lose once they round to 1. */
 const aroundLogit = (shape: BetaShape): number[] => SPREADS.map((k) => logitCentreOf(shape) + k * logitSpreadOf(shape));
 
-/** Breaks over t: the interior breaks' logits, each of `placedShapes` at its logit spreads, and doubling steps from
+/** Breaks over t: the interior breaks' logits, each of `placedShapes` at its logit spreads, 0, and doubling steps from
  *  A's centre out to each tail's bound; none when a tail's bound is past the largest double (a shape too small for
- *  its tail to be integrated). */
+ *  its tail to be integrated). Over t the density falls as e^{αt} below 0 and e^{−βt} above it, so each bound is
+ *  measured from 0 as well as from the centre: a shape below 1 puts its centre far out while its mass lies near 0. */
 function logitBreaks(a: BetaShape, interior: readonly number[], placedShapes: readonly BetaShape[]): number[] {
   const centre = logitCentreOf(a);
-  const [low, high] = [centre - TAIL_E_FOLDS / Math.min(a.alpha, 1), centre + TAIL_E_FOLDS / Math.min(a.beta, 1)];
+  const low = Math.min(centre, 0) - TAIL_E_FOLDS / Math.min(a.alpha, 1);
+  const high = Math.max(centre, 0) + TAIL_E_FOLDS / Math.min(a.beta, 1);
   if (!Number.isFinite(low) || !Number.isFinite(high)) return [];
   const around = placedShapes.flatMap(aroundLogit);
   const steps = (end: number): number[] =>
     Array.from({ length: Math.ceil(Math.log2(Math.abs(end - centre))) + 1 }, (_, k) => centre + Math.sign(end - centre) * 2 ** k);
-  const inside = [...interior.map((x) => Math.log(x / (1 - x))), ...around, ...steps(low), ...steps(high)].filter((t) => t > low && t < high);
+  const inside = [0, ...interior.map((x) => Math.log(x / (1 - x))), ...around, ...steps(low), ...steps(high)].filter((t) => t > low && t < high);
   return sortedUnique([low, centre, ...inside, high]);
 }
 
 // ln(α/β), the logit of the mean, taken from the shapes: 1 − mean can round to 0 when α is far larger than β.
 const logitCentreOf = ({ alpha, beta }: BetaShape): number => Math.log(alpha) - Math.log(beta);
-// Over t the density is near normal about the centre with this spread.
+// The density's curvature scale over t about the centre: for large shapes, its spread as a near-normal density.
 const logitSpreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt(1 / alpha + 1 / beta);
 
 /** How many doubles' spacings a shape's logit spread spans about its centre: a point t, and x from it, is placed to

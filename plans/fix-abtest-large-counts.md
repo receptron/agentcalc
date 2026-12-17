@@ -28,7 +28,15 @@ Two causes, each enough on its own:
   doubles cannot place. Whether the two orders sum to 1 also needs the regularized beta to take the right tail where
   one shape is far larger than the other, which it does not, on main or here (#288). Both arms' logit spreads give
   breaks, B's where the integrand is its distribution, and a lift's scaled B its end at 1/scale. Past the placement bound, and where the series cannot take the tail of a small prior shape such as 3 beside a count
-  near the largest double's square root, the answer is `#NUM!` rather than a rounded integral. Within it, agreement falls as the spread nears that bound, which the tests state as `NARROW_AGREEMENT`.
+  near the largest double's square root, the answer is `#NUM!` rather than a rounded integral. Within it, agreement falls as the spread nears that bound: a node's density and tail are read up to a
+  double's placement away, so the relative error grows with the tail's depth z = √(−2 ln p) over the spacings the
+  spread spans, which the tests bound by `PLACEMENT_ERROR_PER_DEPTH` against mpmath references (review 7: a balanced
+  comparison just inside the bound was off by more than `NARROW_AGREEMENT`). Main loses accuracy the same way below
+  2^53 as the counts near it.
+- Each logit bound is measured from 0 as well as from A's centre: over t the density falls as e^{αt} below 0 and
+  e^{−βt} above it, so a shape far below 1 puts the centre far out while the mass lies near 0 (review 7:
+  `=BAYES.ABTEST(1,1,1,2,0.5,1E-20)` lost most of its probability, and `expected_loss` of a prior α of 1E-20 also on
+  main).
 - A tail bound past the largest double (a prior shape near the smallest double) answers `#NUM!` rather than failing
   to build its breaks.
 

@@ -256,6 +256,40 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
   });
 });
 
+// P(B > A) for equal flat-prior arms past 2^53, by mpmath's normal approximation to the beta difference: the arms are
+// symmetric to within one count in 1e9, so its error is O(z⁴/n), far below the placement error these cases test.
+const PLACED_REFERENCES: readonly (readonly [string, number])[] = [
+  ["30000000000000000,60000000000000000,29999998614359352,60000000000000000", 6.220960006958403e-16],
+  ["60000000000000000,1.2E17,59999992651530768,1.2E17", 4.906711730962612e-198],
+  ["1.4E17,2.8E17,139999998406053950,2.8E17", 1.0221345033126926e-5],
+  ["3E17,6E17,299999983568323260,6E17", 4.9067110092968106e-198],
+  ["1.2E18,2.4E18,1199999991236439000,2.4E18", 6.220958733255726e-16],
+  ["2.3E18,4.6E18,2299999954502747400,4.6E18", 4.906719398689127e-198],
+  ["3.6E19,7.2E19,3.6E19-25500000000,7.2E19", 1.0688523738939447e-5],
+];
+// A double places x to a fraction of an arm's spread, so a quadrature node's density and tail are read up to that
+// fraction away: the relative error grows with the tail's depth z = √(−2 ln p) over the spacings the spread spans.
+const PLACEMENT_ERROR_PER_DEPTH = 64;
+const equalArmSpacings = (count: number): number => Math.sqrt(2 / count) / Number.EPSILON;
+
+describe("BAYES.ABTEST past 2^53, to the agreement a double's placement allows", () => {
+  it("answers equal arms to within the placement error at the tail's depth", () => {
+    PLACED_REFERENCES.forEach(([arms, expected]) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      const count = Number(arms.split(",")[0]);
+      const tolerance = (PLACEMENT_ERROR_PER_DEPTH * Math.sqrt(-2 * Math.log(expected))) / equalArmSpacings(count);
+      assert.ok(close(found, expected, tolerance), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("integrates the mass a prior shape far below 1 leaves near 0 over the logit", () => {
+    const [probability] = answers("=BAYES.ABTEST(1,1,1,2,0.5,1E-20)");
+    assert.ok(close(probability, 1e-20 * (2 * Math.LN2 - 0.5), QUADRATURE_AGREEMENT), String(probability));
+    const [loss] = answers('=BAYES.ABTEST(0,0,0,0,1E-20,1,"expected_loss")');
+    assert.ok(close(loss, 1e-20, QUADRATURE_AGREEMENT), String(loss));
+  });
+});
+
 describe("BAYES.ABTEST where a prior shape is near the smallest double", () => {
   it("answers #NUM! rather than failing where a prior shape is too small for its tail to be integrated", () => {
     assert.deepEqual(answers("=BAYES.ABTEST(1,1,1,1,0.5,1E-310)")[0], "#NUM!");
