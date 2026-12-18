@@ -102,6 +102,18 @@ function turningPoint(a: number, b: number): number {
   return Number.isFinite(total) ? (a + 1) / total : 1 / (1 + (b + 1) / (a + 1));
 }
 
+// Past this, 1 − turn keeps fewer than half its digits in turn, and 1 − x fewer in x.
+const REFLECTED_TURN_LIMIT = Math.sqrt(Number.EPSILON);
+
+/** Whether x is below the turning point. Where the turn lies within REFLECTED_TURN_LIMIT of 1 the side is read from
+ *  1 − x against 1 − turn, which keep the digits x and turn lose there, unless 1 − x is NaN; a NaN x is never below. */
+function isBelowTurn(x: number, complement: number, a: number, b: number): boolean {
+  if (Number.isNaN(x)) return false;
+  const reflectedTurn = turningPoint(b, a);
+  if (reflectedTurn >= REFLECTED_TURN_LIMIT || Number.isNaN(complement)) return x < turningPoint(a, b);
+  return complement > reflectedTurn;
+}
+
 /** Whether the continued fraction's front x^a (1−x)^b / B(a, b), times e^lift, is below the smallest double even
  *  allowing for the rounding of the terms it was summed from. Far from the mean with shapes near the largest
  *  number it is, and the fraction's own terms overflow to NaN, so the answer is the limit. Where the terms
@@ -186,11 +198,11 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   if (logComplement === -Infinity) return scale;
   const x = Math.exp(logX);
   const complement = Math.exp(logComplement);
-  const turn = turningPoint(a, b);
-  const belowTurn = x < turn;
+  const belowTurn = isBelowTurn(x, complement, a, b);
   const bySeries = takesPowerSeries(complement, a, b, belowTurn);
   // Asked as "not past", so a NaN ln x keeps out of a route that never reads x.
-  if (takesSmallShapePastTurn(complement, a, b, !(x >= turn))) return smallShapePastTurn(complement, logComplement, a, b, stirlingCorrectionRiseOverB, scale);
+  if (takesSmallShapePastTurn(complement, a, b, Number.isNaN(x) || belowTurn))
+    return smallShapePastTurn(complement, logComplement, a, b, stirlingCorrectionRiseOverB, scale);
   const tail = tinyShapeTail(complement, logComplement, a, b, !belowTurn, scale);
   if (tail !== null) return tail;
   // A tiny a by symmetry, I_x(a, b) = 1 − I_(1−x)(b, a): the fraction below loses about −ln a ulps in its front.
