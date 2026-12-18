@@ -24,9 +24,11 @@ Two causes, each enough on its own:
   as a `BetaQuadrature`. Review 20's general loss series and review 22's β = 1 case are removed; the underflow retry
   stays on the large-count route only (review 22: `=BAYES.ABTEST(0,10,8E15,8E15,1,1,"expected_loss")` cancelled to 81%
   error there, and `=BAYES.ABTEST(4375598916,4375598916,0,37,0.5,1)` rounded to 0 where four of the smallest doubles are
-  right). There a B whose mean is past ½ takes its loss in the complement form (1 − E[pB])·F_B′(x) − (1 − x)·F_B(x), B′ =
-  Beta(αB, βB + 1), which needs no case per β (review 23: `=BAYES.ABTEST(0,2,2.7E15,2.7E15,1,2,"expected_loss")` cancelled
-  to 0; review 20's series does not reach it, since that loss comes from x within B's spread of its mean). A logit
+  right). There a B whose mean is past ½ takes its loss, at points x past ½ only, in the complement form (1 − E[pB])·F_B′(x)
+  − (1 − x)·F_B(x), B′ = Beta(αB, βB + 1), which needs no case per β (review 23: `=BAYES.ABTEST(0,2,2.7E15,2.7E15,1,2,"expected_loss")` cancelled to 0;
+  review 20's series does not reach it, since that loss comes from x within B's spread of its mean). At x ≤ ½ the
+  complement's terms are each about x/2 and cancel, so the difference form stays there (review 24:
+  `=BAYES.ABTEST(0,8E15,0,0,1,0.5,"expected_loss")` was 41% low with the mean alone choosing). A logit
   point whose x rounds to 0 keeps the subnormal e^(ln x), and an `overBeta` answer of 0 or below the smallest normal
   double is taken again with g scaled by 2^64 and divided back; a true zero stays 0. Main's ordinary-count errors at prior
   shapes near 0 or the largest double stay (#307). `BAYES.BINOMIAL` still counts the failures first at every count: one

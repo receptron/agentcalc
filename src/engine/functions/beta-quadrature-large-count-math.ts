@@ -187,6 +187,12 @@ function lossByComplement(b: BetaShape): (point: UnitPoint) => number {
 }
 
 const HALF = 0.5;
-const conditionalLoss = (b: BetaShape): ((point: UnitPoint) => number) => (meanOf(b) > HALF ? lossByComplement(b) : lossByDifference(cdfAt, b));
+// Each form cancels toward its own end: the complement's terms are each about x/2 near x = 0.
+function conditionalLoss(b: BetaShape): (point: UnitPoint) => number {
+  const difference = lossByDifference(cdfAt, b);
+  if (!(meanOf(b) > HALF)) return difference;
+  const complement = lossByComplement(b);
+  return (point) => (point.x > HALF ? complement(point) : difference(point));
+}
 
 export const LARGE_COUNT_QUADRATURE: BetaQuadrature = { overBeta, cdfAt, upperTailAt, scaledPoint, conditionalLoss };

@@ -466,6 +466,21 @@ describe("BAYES.ABTEST past LARGE_COUNT trials, where an answer is tiny", () => 
     assert.ok(close(found, exact, QUADRATURE_AGREEMENT), String(found));
   });
 
+  // Beside A ~ Beta(1, n + ½), B ~ Beta(1, ½) loses ½ / ((n + 3/2)(n + 2)), all of it from x near 0.
+  it("keeps the expected loss where B's mean is past ½ but A sits near 0", () => {
+    const n = 8e15;
+    const [found] = answers('=BAYES.ABTEST(0,8E15,0,0,1,0.5,"expected_loss")');
+    assert.ok(close(found, 0.5 / ((n + 1.5) * (n + 2)), QUADRATURE_AGREEMENT), String(found));
+  });
+
+  // Beta(2E-100, 1E-100) sits at 0 with a third of its mass, where A ~ Beta(1, 1E15 − 1) loses its whole mean.
+  it("keeps the expected loss below A's mean beside a B at 0 and 1", () => {
+    const meanOfA = 1 / 1e15;
+    const [found] = answers('=BAYES.ABTEST(1,1E15,0,0,2E-100,1E-100,"expected_loss")');
+    assert.ok(typeof found === "number" && found <= meanOfA, String(found));
+    assert.ok(close(found, meanOfA / 3, QUADRATURE_AGREEMENT), String(found));
+  });
+
   // A prior of 1E-200 puts Beta(1E-200, 1E-200) at 0 and 1 with half the mass each; beside it A loses half its mean.
   it("keeps the expected loss beside a prior of 1E-200", () => {
     const n = LARGE_COUNT;
