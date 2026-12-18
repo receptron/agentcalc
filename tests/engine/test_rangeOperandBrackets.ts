@@ -163,8 +163,8 @@ const OWN_SHEET_REFERENCES = [...OWN_SHEET_CELLS, "A1:B2"];
 const CALL_ARGUMENTS = ["Sheet2!F4:F1", "Sheet2!A1", "'Sheet2'!B2", "A3", "1"];
 const FOREIGN_CELLS = ["Sheet2!A1", "'Sheet2'!B2"];
 
-/** A chain operand on the formula's own sheet: a cell, or a call answering a reference with perhaps a sheet among its
- *  arguments; written bare and, half the time, in brackets. */
+/** A chain operand drawn on its own: a cell, or a call answering a reference with perhaps a sheet among its arguments,
+ *  which may answer another sheet's cell; written bare and, half the time, in brackets. */
 function callChainOperand(random: Random): readonly [string, string] {
   const [reference, argument] = [pick(random, OWN_SHEET_REFERENCES), pick(random, CALL_ARGUMENTS)];
   const foreign = pick(random, FOREIGN_CELLS);
@@ -225,9 +225,19 @@ describe(`a chain of cells and calls whose call names a sheet among its argument
   });
 
   it("keeps a chain whose call a range decides, which may answer an array", () => {
-    const formula = "SUM((B2):IF(A1:A1,A6,Sheet2!A1))";
-    assert.equal(withRangeOperandBracketsDropped(formula), formula);
-    assert.equal(twoSheetAnswer(`=${formula}`), "#VALUE!");
+    ["SUM((B2):IF(A1:A1,A6,Sheet2!A1))", "SUM((B2):SWITCH(1,A1:A1,A6,Sheet2!A1))", "SUM((B2):IFS(A1:A1,A6,1,Sheet2!A1))"].forEach((formula) => {
+      assert.equal(withRangeOperandBracketsDropped(formula), formula);
+      assert.equal(twoSheetAnswer(`=${formula}`), "#VALUE!", formula);
+    });
+  });
+
+  // Each of IFS's and SWITCH's answering positions, SWITCH's default among them, may hold a range.
+  it("reads a chain whose IFS or SWITCH answers a range, as without the brackets", () => {
+    ["SWITCH(1,2,Sheet2!A1,A6:A7)", "SWITCH(1,1,A6:A7,Sheet2!A1)", "IFS(1,A6:A7,0,Sheet2!A1)"].forEach((call) => {
+      const formula = `SUM((B2):${call})`;
+      assert.equal(withRangeOperandBracketsDropped(formula), `SUM(B2:${call})`);
+      assert.equal(twoSheetAnswer(`=${formula}`), twoSheetAnswer(`=SUM(B2:${call})`), formula);
+    });
   });
 
   it("reads a permitted chain as the whole argument of COLUMNS and AREAS, as without the brackets", () => {

@@ -61,8 +61,8 @@ written in on its own sheet when the call is replaced (`joinedOnSheets`), with o
 - Sheet2 holds different numbers, so a reference read on the wrong sheet shows;
 - a deeply grouped cell drops all its brackets at once; a chain a catcher defers and a call written with an argument
   count it does not take keep main's answer;
-- a generated property: two-operand chains of an own-sheet reference and a call (CHOOSE, IF, OFFSET) with a sheet
-  perhaps among its arguments, each operand bracketed at random, answer as the chain without brackets;
+- a generated property: two-operand chains of
+  two independently drawn cells or calls, which may return foreign references (CHOOSE, IF and OFFSET, with a sheet perhaps among their arguments), each operand bracketed at random, answer as the chain without brackets;
 - chains outside the permitted shape (after a sheet mark, a spaced call, a group, a third operand, an intersection)
   keep main's rewrite and answer.
 
