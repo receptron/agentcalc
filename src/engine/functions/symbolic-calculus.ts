@@ -67,8 +67,9 @@ const withinBudget = (node: Expr): Read<Expr> => (node.depth > MAX_DEPTH || tree
 /** The `order`th derivative, or #NUM! once it outgrows the node budget. */
 function repeatedDerivative(parsed: Parsed, parameter: string, order: number): Read<Expr> {
   const algebra = new Algebra(parsed.store);
+  const parameters = new Set(parsed.parameters.map((name) => name.toUpperCase()));
   return Array.from({ length: order }).reduce<Read<Expr>>(
-    (current) => (isSpreadsheetErrorValue(current) ? current : withinBudget(derivative(algebra, current, parameter))),
+    (current) => (isSpreadsheetErrorValue(current) ? current : withinBudget(derivative(algebra, current, parameter, parameters))),
     parsed.body,
   );
 }

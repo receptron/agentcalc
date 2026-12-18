@@ -32,6 +32,20 @@ describe("DERIV.TEXT of TANH", () => {
     });
   });
 
+  it("writes the chain's own derivative first, so an outside factor meets it before SECH^2", () => {
+    const text = String(formulaValue("=DERIV.TEXT(LAMBDA(x,y,1E-307*TANH(y*x)))"));
+    assert.equal(text, "1e-307*y*SECH(y*x)^2");
+    assert.equal(formulaValue(`=LAMBDA(x,y,${text})(2E-307,1E307)`), 0.0706508248531645);
+  });
+
+  it("keeps 1/COSH(x)^2 where a parameter is spelled SECH, in any case, which would capture the call", () => {
+    ["sech", "Sech", "SECH"].forEach((name) => {
+      const text = String(formulaValue(`=DERIV.TEXT(LAMBDA(${name},TANH(${name})))`));
+      assert.equal(text, `1/COSH(${name})^2`);
+      assert.equal(formulaValue(`=LAMBDA(${name},${text})(1)`), 1 / Math.cosh(1) ** 2);
+    });
+  });
+
   it(`stays finite at every drawn x and order (DERIV_TANH_SEED=${SEED})`, () => {
     forTrials(SEED, TRIALS, (random) => {
       const x = (random() * 2 - 1) * X_SPREAD;

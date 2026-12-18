@@ -16,6 +16,12 @@ const chain =
   (algebra, [f], [df]) =>
     f === undefined || df === undefined ? algebra.number(0) : algebra.multiply(outer(algebra, f), df);
 
+/** f'·g(f) with f' first, so an outside factor meets f' before g(f): as f'/g(f) is read. */
+const chainScaledFirst =
+  (outer: (algebra: Algebra, f: Expr) => Expr): CallRule =>
+  (algebra, [f], [df]) =>
+    f === undefined || df === undefined ? algebra.number(0) : algebra.multiply(df, outer(algebra, f));
+
 /** f'/g(f). */
 const chainOver =
   (denominator: (algebra: Algebra, f: Expr) => Expr): CallRule =>
@@ -55,9 +61,9 @@ const CALL_RULES: Readonly<Record<string, CallRule>> = {
   ATAN: chainOver((algebra, f) => algebra.add(one(algebra), squared(algebra, f))),
   SINH: chain((algebra, f) => algebra.call("COSH", f)),
   COSH: chain((algebra, f) => algebra.call("SINH", f)),
-  // SECH(f)^2, not 1/COSH(f)^2: COSH overflows where the derivative is a finite 0.
-  TANH: chain((algebra, f) => squared(algebra, algebra.call("SECH", f))),
-  SECH: chain((algebra, f) => algebra.negate(algebra.multiply(algebra.call("SECH", f), algebra.call("TANH", f)))),
+  // SECH(f)^2, not 1/COSH(f)^2: COSH^2 overflows where the derivative is a finite 0.
+  TANH: chainScaledFirst((algebra, f) => squared(algebra, algebra.call("SECH", f))),
+  SECH: chainScaledFirst((algebra, f) => algebra.negate(algebra.multiply(algebra.call("SECH", f), algebra.call("TANH", f)))),
   ASINH: chainOver((algebra, f) => rootOf(algebra, algebra.add(squared(algebra, f), one(algebra)))),
   ACOSH: chainOver((algebra, f) => rootOf(algebra, algebra.subtract(squared(algebra, f), one(algebra)))),
   ATANH: chainOver((algebra, f) => algebra.subtract(one(algebra), squared(algebra, f))),
@@ -87,14 +93,22 @@ function powerRule(algebra: Algebra, base: Expr, exponent: Expr, dBase: Expr, dE
 
 const isZero = (node: Expr): boolean => node.kind === "number" && node.value === 0;
 
-/** The derivative of `root` with respect to the parameter `name`. */
-export function derivative(algebra: Algebra, root: Expr, name: string): Expr {
+// A parameter spelled SECH would capture the SECH the TANH rule writes, so there the rule keeps 1/COSH(f)^2.
+const TANH_THROUGH_COSH: CallRule = chainOver((algebra, f) => squared(algebra, algebra.call("COSH", f)));
+
+/** The rule for a call named `name`, given the parameter names (upper case) the text must not capture. */
+const callRule = (name: string, parameters: ReadonlySet<string>): CallRule | undefined =>
+  name === "TANH" && parameters.has("SECH") ? TANH_THROUGH_COSH : CALL_RULES[name];
+
+/** The derivative of `root` with respect to the parameter `name`; `parameters` (upper case) are the names the text
+ *  is read with, which a call it writes must not be spelled like. */
+export function derivative(algebra: Algebra, root: Expr, name: string, parameters: ReadonlySet<string> = new Set()): Expr {
   const memo = new Map<number, Expr>();
   const mentions = mentionsOf(name);
   const differentiate = (node: Expr): Expr => {
     const known = memo.get(node.id);
     if (known) return known;
-    const result = mentions(node) ? differentiated(algebra, node, differentiate) : algebra.number(0);
+    const result = mentions(node) ? differentiated(algebra, node, differentiate, parameters) : algebra.number(0);
     memo.set(node.id, result);
     return result;
   };
@@ -102,7 +116,7 @@ export function derivative(algebra: Algebra, root: Expr, name: string): Expr {
 }
 
 /** One rule applied, the children's derivatives taken by `differentiate`. */
-function differentiated(algebra: Algebra, node: Expr, differentiate: (node: Expr) => Expr): Expr {
+function differentiated(algebra: Algebra, node: Expr, differentiate: (node: Expr) => Expr, parameters: ReadonlySet<string>): Expr {
   switch (node.kind) {
     case "variable":
       return algebra.number(1);
@@ -111,7 +125,7 @@ function differentiated(algebra: Algebra, node: Expr, differentiate: (node: Expr
     case "arithmetic":
       return arithmeticRule(algebra, node.operator, node.left, node.right, differentiate);
     case "call":
-      return (CALL_RULES[node.name] ?? ((a: Algebra) => a.number(0)))(algebra, node.args, node.args.map(differentiate));
+      return (callRule(node.name, parameters) ?? ((a: Algebra) => a.number(0)))(algebra, node.args, node.args.map(differentiate));
     default:
       return algebra.number(0);
   }
