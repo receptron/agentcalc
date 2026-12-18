@@ -144,6 +144,12 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   successfully short of the minimum, a point whose f is within 1E-6 of scipy's stop counts as that stop (decided on
   #1727 after (B′): contract seeds found small-f programs where both stop on Kraft's absolute |Δf| test at nearby
   points further apart than 1E-4, and scipy started at MINIMIZE's point stays there; limit (1) applied to scipy's stop).
+  Where scipy stops at a point that misses a row by more than MINIMIZE's tolerance, MINIMIZE's answer is acceptable if
+  it meets the rows and scipy, started at that answer, also stays there with f scaled by 1 and 1 ± 1E-12 (decided on
+  #1727 after round e35). A `#NUM!` or `#N/A` that comes from rounding on very large numbers is a documented limit
+  where the nearest representable x still misses the row by more than the stopping test allows (decided after round
+  e34); a silent wrong answer there is not. `tests/engine/test_minimizeRowTolerance.ts` pins both beside scipy
+  (`tests/tools/generate_minimize_row_tolerance_reference.py`).
   One general limit under (b) (decided on #1727 after round e18, option (G)): wherever an accepted step at a feasible
   point changes f or x by less than 1E-6, Kraft's absolute tests stop there, as scipy's do, however far from the
   minimum; the limits below on such steps are examples of it. A wrong point that
