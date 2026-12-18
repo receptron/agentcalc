@@ -332,6 +332,8 @@ describe("which argument counts and range positions each chosen call admits", ()
       ["IFERROR(SUM(1),(A2):CHOOSE(1,A6,Sheet2!A1))", "IFERROR(SUM(1),(A2):CHOOSE(1,A6,Sheet2!A1))"],
       ["rows((a2):if(true,a6,Sheet2!F4:F1))", "rows(a2:if(true,a6,Sheet2!F4:F1))"],
       ["let(x,1,rows((a2):if(true,a6,Sheet2!F4:F1)))", "let(x,1,rows((a2):if(true,a6,Sheet2!F4:F1)))"],
+      ["LAMBDA (x,ROWS((A2):CHOOSE(1,A6,Sheet2!A1)))(1)", "LAMBDA (x,ROWS((A2):CHOOSE(1,A6,Sheet2!A1)))(1)"],
+      ["ROWS((A2):CHOOSE(1,A6,LET!A1))", "ROWS(A2:CHOOSE(1,A6,LET!A1))"],
     ];
     rewrites.forEach(([formula, expected]) => assert.equal(withRangeOperandBracketsDropped(formula), expected, formula));
     assert.equal(twoSheetAnswer("=rows((a2):if(true,a6,Sheet2!F4:F1))"), 5);
