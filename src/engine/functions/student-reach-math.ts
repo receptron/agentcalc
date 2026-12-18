@@ -19,8 +19,13 @@ export interface StudentCritical {
 /** The critical value with P(|T| > t) = p, so 2q is p itself. */
 export const twoTailCritical = (p: number, df: number): StudentCritical => ({ value: studentTwoTailQuantile(p, df), logDoubledTail: Math.log(p), df });
 
-/** The critical value with P(T > t) = q. */
-export const upperCritical = (q: number, df: number): StudentCritical => ({ value: studentUpperQuantile(q, df), logDoubledTail: Math.log(2 * q), df });
+/** The critical value with P(T > t) = q. A caller that derives q from a level passes ln(2q) taken from the level itself:
+ *  the far quantile divides it by ν, which magnifies the rounding of q = (1 − level)/2. */
+export const upperCritical = (q: number, df: number, logDoubledTail = Math.log(2 * q)): StudentCritical => ({
+  value: studentUpperQuantile(q, df),
+  logDoubledTail,
+  df,
+});
 
 /** ln Γ(1 + b) / b, from its series where b is small enough for it and the ratio cancels nothing above. */
 const logGammaOnePlusRatio = (b: number): number => (b <= SMALL_SHAPE ? logGammaOnePlusOverB(b) : logGamma(1 + b) / b);

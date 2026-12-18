@@ -28,6 +28,7 @@ import { tTestPower, type TestDesign } from "../../src/engine/functions/power-an
 import { solvePower } from "../../src/engine/functions/power-solve-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { normalPosterior } from "../../src/engine/functions/conjugate-posterior-math.ts";
+import { binomialCdf } from "../../src/engine/functions/distribution-families-math.ts";
 import { studentReach, upperCritical } from "../../src/engine/functions/student-reach-math.ts";
 
 const RELATIVE_TOLERANCE = 1e-12;
@@ -395,11 +396,12 @@ describe("a t critical value past the largest double, times a scale", () => {
   });
 
   it("the normal posterior's interval at degrees of freedom far below 1", () => {
-    // 2αn = 1.2E-16: the far quantile divides by ν, so its log may hold no difference of large logs.
+    // 2αn = 1.2E-16: the far quantile divides by ν, so its log may hold no difference of large logs, nor the rounding of
+    // (1 − level) / 2.
     const answer = normalPosterior([], { mean: 0, kappa: 1, alpha: 6e-17, beta: 6e-217 }, 1e-13);
     assert.ok(Array.isArray(answer), String(answer));
-    closeTo(Number(answer[5]), 5.7964713805567524e253, RELATIVE_TOLERANCE, "upper");
-    closeTo(Number(answer[4]), -5.7964713805567524e253, RELATIVE_TOLERANCE, "lower");
+    closeTo(Number(answer[5]), 4.4733088082884844e253, RELATIVE_TOLERANCE, "upper");
+    closeTo(Number(answer[4]), -4.4733088082884844e253, RELATIVE_TOLERANCE, "lower");
   });
 
   it("is 0 for a zero scale even where the critical value's log overflows", () => {
@@ -409,5 +411,11 @@ describe("a t critical value past the largest double, times a scale", () => {
   it("CONFIDENCE.T multiplies before it divides where the product is finite", () => {
     // sd · critical is a few smallest doubles, which halve to two of them; sd / √4 first is half of one, which rounds to 0.
     assert.equal(formulaValue("=CONFIDENCE.T(0.05,5E-324,4)"), 2 * Number.MIN_VALUE);
+  });
+});
+
+describe("a scaled tail whose numerator alone is past the largest double", () => {
+  it("is the tail times the scale, not the scale", () => {
+    closeTo(binomialCdf(0, 1e308, 1e-307, SUBNORMAL_TARGET_SCALE) / SUBNORMAL_TARGET_SCALE, 4.539992976248489e-5, RELATIVE_TOLERANCE, "P(X ≤ 0)");
   });
 });

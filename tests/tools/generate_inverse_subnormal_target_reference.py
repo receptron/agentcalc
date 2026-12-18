@@ -180,7 +180,8 @@ UPPER_CASES = [
 ]
 
 # A t critical value past the largest double times a scale, as (name, answer). df = 1 is Cauchy: P(|T| > t) = p at
-# t = cot(πp/2).
+# t = cot(πp/2). A supplied tail (CONFIDENCE.T's and the predictions' alpha) is exact; a supplied level is the
+# posterior's, whose tail (1 − level)/2 is taken here in mpmath from the level, as the engine takes its log with log1p.
 CAUCHY_TWO_TAIL = lambda p: cot(pi * mpf(p) / 2)
 # OLS on x = 1, 2, 3 and y = 0, 0.1, 0 at x = 2: the fit is the mean, one residual degree of freedom, and the
 # mean's and an observation's standard errors are √(s²/3) and √(4s²/3).
@@ -191,10 +192,14 @@ REACH_CASES = [
     ("OLS.PREDICT observation reach", lambda: CAUCHY_TWO_TAIL(2e-309) * sqrt(4 * OLS_RESIDUAL_SQUARES / 3)),
     ("QUANTREG.PREDICT reach, error √0.01", lambda: CAUCHY_TWO_TAIL(2e-309) * sqrt(mpf(0.01))),
     # 2αn = 0.004 degrees of freedom at a 0.95 level (its tail (1 − 0.95) / 2 as a double), scale √(βn / (αn κn)).
-    ("normalPosterior reach", lambda: t_upper_quantile(mpf((1 - 0.95) / 2), mpf(0.002) * 2) * sqrt(mpf(2e-103) / mpf(0.002))),
+    ("normalPosterior reach", lambda: t_upper_quantile((1 - mpf(0.95)) / 2, mpf(0.002) * 2) * sqrt(mpf(2e-103) / mpf(0.002))),
     # 2αn = 1.2E-16 degrees of freedom, where a difference of large logs divided by ν would lose every digit.
-    ("normalPosterior reach at 1.2E-16 degrees of freedom", lambda: t_upper_quantile(mpf((1 - 1e-13) / 2), mpf(6e-17) * 2) * sqrt(mpf(6e-217) / mpf(6e-17))),
+    ("normalPosterior reach at 1.2E-16 degrees of freedom", lambda: t_upper_quantile((1 - mpf(1e-13)) / 2, mpf(6e-17) * 2) * sqrt(mpf(6e-217) / mpf(6e-17))),
 ]
+
+
+# P(X ≤ 0) for X ~ Binomial(n, p) is (1 − p)^n: its scaled front's numerator is past the largest double.
+SCALED_CDF_CASES = [("binomialCdf(0, 1E308, 1E-307)", lambda: exp(mpf(1e308) * log1p(-mpf(1e-307))))]
 
 
 def main() -> None:
@@ -202,7 +207,7 @@ def main() -> None:
         print(f'  ["{formula}", {float(answer())!r}],')
     for name, arguments, answer in UPPER_CASES:
         print(f"  {name}({arguments}): {float(answer())!r}")
-    for name, answer in REACH_CASES:
+    for name, answer in REACH_CASES + SCALED_CDF_CASES:
         print(f"  {name}: {float(answer())!r}")
 
 

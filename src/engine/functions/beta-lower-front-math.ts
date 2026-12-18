@@ -53,8 +53,14 @@ const shiftedDown = (value: number, bits: number): number => value * 2 ** -Math.
  *  carry it past 1. */
 export function lowerTailFromFront(logFront: number, fraction: number, a: number, scale = 1): number {
   const frontBits = scaleBitsOf(logFront + Math.log(Math.min(1, scale)));
-  const numerator = raisedFront(logFront, frontBits) * fraction * scale;
-  const denominator = shiftedUp(a, frontBits);
-  const answer = Number.isFinite(denominator) ? numerator / denominator : shiftedDown(numerator / a, frontBits);
+  const unscaled = raisedFront(logFront, frontBits) * fraction;
+  const answer = Number.isFinite(unscaled * scale) ? quotientOf(unscaled * scale, a, frontBits) : quotientOf(unscaled, a, frontBits) * scale;
   return Math.min(scale, answer);
+}
+
+/** numerator / (a · 2^frontBits). A scale above 1 is applied after it only where it would overflow the numerator: the
+ *  answer is then far above the subnormals, where the extra rounding is harmless. */
+function quotientOf(numerator: number, a: number, frontBits: number): number {
+  const denominator = shiftedUp(a, frontBits);
+  return Number.isFinite(denominator) ? numerator / denominator : shiftedDown(numerator / a, frontBits);
 }

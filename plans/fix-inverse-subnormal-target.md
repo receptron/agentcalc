@@ -43,8 +43,11 @@ C = ν^((ν − 2)/2) / B(ν/2, ½), and the product is e^(ln t + ln scale). A z
 and a product past the largest double too is Infinity (`#NUM!`). ln t is not formed as (ln C − ln q) / ν: at a small ν
 ln C is a difference of large logs, and dividing it by ν magnifies its rounding past every digit. With b = ν/2 it is
 −ln(2q)/ν + (ln ν + (ln Γ(½ + b) − ln Γ(½))/b − ln Γ(1 + b)/b) / 2, the two ratios over b from their series
-(`small-shape-past-turn-math.ts`), and ln(2q) taken from the double 2q (the two-sided p itself), so only that one
-exact term is divided by ν. What is left is the rounding of the logs summed before the exponential, each near the top of
+(`small-shape-past-turn-math.ts`). ln(2q) is the one term divided by ν, so it must carry no rounding of its own: a
+supplied tail (the two-sided p of `CONFIDENCE.T` and the predictions) is exact and its log is taken directly, while the
+normal posterior's supplied level gives ln(2q) = ln(1 − level) through `Math.log1p(−level)`, not the log of a rounded
+(1 − level)/2. The quantile search keeps that rounded tail, since there it moves the answer by no more than its own
+rounding. What is left is the rounding of the logs summed before the exponential, each near the top of
 the range; a sweep against mpmath over ν from far below 1 to the largest ν whose root can pass the largest double, every
 tail from the smallest double up and scales from subnormal to large, found it well inside the suite's tolerance.
 `CONFIDENCE.T` multiplies by sd before dividing by
@@ -74,7 +77,8 @@ route whose answer can be subnormal:
 
 - incomplete beta (`regularizedBetaFromLogs`, which already took ½ or 1 for the t tail): the continued fraction's
   lower answer (`lowerTailFromFront` lifts a subnormal front itself for a scale above 1, where it lifted scale ·
-  front), the tiny-shape expansion (`tinyShapeTail` re-forms a subnormal b·A from the scaled b), the small-shape
+  front, and applies a scale above 1 after the division where scale · front · fraction alone would overflow), the
+  tiny-shape expansion (`tinyShapeTail` re-forms a subnormal b·A from the scaled b), the small-shape
   route past the turn (already scaled first), and Temme's expansion near the mean (`betaNearMean`'s e^−f).
 - incomplete gamma (`regularizedGammaLower` / `Upper`): the series and the continued fraction (`timesExp`), and the
   near-mean asymptotic expansion (`poissonAsymptotic`'s normal tail and correction term).
