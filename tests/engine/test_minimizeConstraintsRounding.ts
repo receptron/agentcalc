@@ -62,8 +62,7 @@ function program(given: RoundingCase) {
   return { objective, spec: { q, c: given.c.map((value, at) => over(value * factor, at)), inequalities, equalities, bounds } };
 }
 
-const misses = (rows: LinearRows, x: number[]): number[] =>
-  rows.coefficients.map((row, at) => (dot(row, x) - (rows.rhs[at] ?? 0)) / scale(rows.rhs[at] ?? 0));
+const misses = (rows: LinearRows, x: number[]): number[] => rows.coefficients.map((row, at) => (dot(row, x) - (rows.rhs[at] ?? 0)) / scale(rows.rhs[at] ?? 0));
 
 describe("MINIMIZE where rounding decides the end point", () => {
   referenceCases("minimize-rounding-cases.json", isRoundingCase).forEach((given) => {
@@ -77,7 +76,11 @@ describe("MINIMIZE where rounding decides the end point", () => {
       const context = JSON.stringify({ found, exact });
       assert.ok(Math.abs(found.value - objective(exact.x)) < KRAFT_ACCURACY, context);
       found.x.forEach((entry, at) => assert.ok(Math.abs(entry - (exact.x[at] ?? Number.NaN)) <= ROUNDING_SCATTER * scale(exact.x[at] ?? 0), context));
-      assert.ok(misses(linearInequalities, found.x).every((miss) => miss <= ROW_TOLERANCE) && misses(linearEqualities, found.x).every((miss) => Math.abs(miss) <= ROW_TOLERANCE), context);
+      assert.ok(
+        misses(linearInequalities, found.x).every((miss) => miss <= ROW_TOLERANCE) &&
+          misses(linearEqualities, found.x).every((miss) => Math.abs(miss) <= ROW_TOLERANCE),
+        context,
+      );
       found.x.forEach((entry, at) => assert.ok(entry >= (box[at]?.lower ?? -Infinity) && entry <= (box[at]?.upper ?? Infinity), context));
     });
   });
