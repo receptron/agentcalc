@@ -70,13 +70,14 @@ const calledAt = (tokens: readonly FormulaToken[], { first, last }: RangeOperand
 
 /** The index of the bracket closing the argument list of the call at `at`, or -1. */
 function argumentsClose(tokens: readonly FormulaToken[], at: number): number {
-  const depth = { at: 0 };
-  const close = tokens.slice(at + 1).findIndex((token) => {
-    if (isOther(token, "(")) depth.at += 1;
-    if (isOther(token, ")")) depth.at -= 1;
-    return isOther(token, ")") && depth.at === 0;
-  });
-  return close === -1 ? -1 : at + 1 + close;
+  let depth = 0;
+  // Scanned in place rather than sliced, so a call early in a long formula costs its own length.
+  for (let index = at + 1; index < tokens.length; index += 1) {
+    if (isOther(tokens[index], "(")) depth += 1;
+    if (isOther(tokens[index], ")")) depth -= 1;
+    if (isOther(tokens[index], ")") && depth === 0) return index;
+  }
+  return -1;
 }
 
 const isGrouping = (token: FormulaToken | undefined, bracket: string): boolean => token !== undefined && (isWhitespace(token) || isOther(token, bracket));
@@ -181,13 +182,13 @@ const isOpening = (token: FormulaToken | undefined): boolean => isOther(token, "
 
 /** The index of the bracket opening the group or argument list that holds `at`, or -1 at the top of the formula. */
 function enclosingOpen(tokens: readonly FormulaToken[], at: number): number {
-  const depth = { at: 0 };
-  return tokens.slice(0, at).findLastIndex((token) => {
-    if (isOther(token, ")")) depth.at += 1;
-    if (!isOther(token, "(")) return false;
-    depth.at -= 1;
-    return depth.at < 0;
-  });
+  let depth = 0;
+  for (let index = at - 1; index >= 0; index -= 1) {
+    if (isOther(tokens[index], ")")) depth += 1;
+    if (isOther(tokens[index], "(")) depth -= 1;
+    if (depth < 0) return index;
+  }
+  return -1;
 }
 
 // The calls a permitted chain may stand in as a whole argument: each calculates the argument at once as a reference.

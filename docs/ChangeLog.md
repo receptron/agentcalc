@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix: a bracketed reference in a range chain of two operands, a cell and a call of CHOOSE, IF, IFS, SWITCH, INDEX, OFFSET or INDIRECT whose arguments are cells, numbers, text, errors, TRUE or FALSE and the operators between them, with a range only where the call may answer it, written with no space as a whole argument of ROWS, COLUMNS, AREAS, SUM, COUNT, COUNTA, AVERAGE, MIN or MAX or the whole formula in a formula with no LET or LAMBDA, whose call names a sheet only among its arguments, such as `=ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))`, answers as the chain without the brackets (5, not 1) ([#265](https://github.com/receptron/agentcalc/issues/265)).
+- Fix: a formula with many bracketed operands beside `:`, such as `=SUM((IF(1,A1,Sheet2!B1)):(IF(1,A1,Sheet2!B1)):…)` or `=(A1):B2+(A1):B2+…`, took time growing with the cube of its length before it was evaluated; it now takes time growing with its square, and the brackets dropped are unchanged ([#286](https://github.com/receptron/agentcalc/issues/286)).
 
 ## 1.4.0
 
