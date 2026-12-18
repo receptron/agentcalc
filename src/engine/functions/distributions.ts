@@ -17,11 +17,11 @@ import { DETAIL_SPILLS, tailsArg } from "./testArgs";
 import { testAnswer } from "./testResult";
 import { tailOf, tTailProbability, type TTail } from "./tTails";
 import { studentReach, twoTailCritical, type StudentCritical } from "./student-reach-math";
+import { marginOverSize, normalMargin } from "./normal-margin-math";
 import {
   normalCdf,
   normalDensity,
   normalQuantile,
-  normalUpperQuantile,
   pairedT,
   pooledT,
   studentCdf,
@@ -163,14 +163,10 @@ function confidenceArguments([alpha = 0, sd = 0, rawSize = 0]: number[]): { alph
 
 const confidenceNorm = (values: number[]): Result => {
   const checked = confidenceArguments(values);
-  return "size" in checked ? (normalUpperQuantile(checked.alpha / 2) * checked.sd) / Math.sqrt(checked.size) : checked;
+  return "size" in checked ? normalMargin(checked.alpha, checked.sd, checked.size) : checked;
 };
 
-// The critical value at a tiny alpha can reach the top of the range, so sd·critical may overflow where the margin does not.
-const marginOf = (critical: StudentCritical, sd: number, size: number): number => {
-  const product = studentReach(critical, sd);
-  return Number.isFinite(product) ? product / Math.sqrt(size) : studentReach(critical, sd / Math.sqrt(size));
-};
+const marginOf = (critical: StudentCritical, sd: number, size: number): number => marginOverSize((scale) => studentReach(critical, scale), sd, size);
 
 export const confidenceT = (values: number[]): Result => {
   const checked = confidenceArguments(values);
