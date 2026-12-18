@@ -435,10 +435,39 @@ describe("answers as before at a normal target", () => {
   });
 });
 
+describe("a half-width past the largest double", () => {
+  // The half-width itself must be a double: past it each end is #NUM!, even where a center would bring one back.
+  it("is #NUM! for DIST's t ppf though loc would bring it back", () => {
+    assert.equal(formulaValue('=DIST("t",1.5E-309,{1,1E308,1},"ppf")'), "#NUM!");
+  });
+
+  it("is #NUM! at both ends of a coefficient table's interval", () => {
+    assert.deepEqual(inference(1e308, 1.6e-124, 0.003).slice(2), [NUM_ERROR, NUM_ERROR]);
+    assert.deepEqual(testedRow("x", 1e308, 1.6e-124, { df: 0.003 }).slice(5), [NUM_ERROR, NUM_ERROR]);
+  });
+
+  it("is #NUM! at both ends of a quantile-regression prediction's interval", () => {
+    const fit = {
+      q: 0.5,
+      coefficients: [0, 1],
+      covariance: [
+        [1e300, 0],
+        [0, 1],
+      ],
+      residuals: [1, -1, 1],
+      bandwidth: 1,
+      sparsity: 1,
+      pseudoRSquared: 0,
+    };
+    assert.deepEqual(quantilePredictionRow(fit, [0], 2e-309).slice(2), [NUM_ERROR, NUM_ERROR]);
+  });
+});
+
 describe("a one-sided t quantile past the largest double, times a scale", () => {
   it("DIST's t ppf, loc + scale · quantile", () => {
     closeTo(Number(formulaValue('=DIST("t",5E-324,{1,0,5E-324},"ppf")')), -0.3183098861837907, RELATIVE_TOLERANCE, "subnormal q, Cauchy");
     closeTo(Number(formulaValue('=DIST("t",1E-160,{0.5,0,1E-20},"ppf")')), -1.02849115631634e299, RELATIVE_TOLERANCE, "normal q, half a degree of freedom");
+    closeTo(Number(formulaValue('=DIST("t",0.975,{0.003,1E132,1E-300},"ppf")')), 2.3023582651105557e132, RELATIVE_TOLERANCE, "above ½, with a loc");
   });
 
   it("one-sided, its two-sided tail taken as 2q", () => {

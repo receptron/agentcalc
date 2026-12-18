@@ -4,6 +4,8 @@
  * or the scale 0, so the half-width does not go through the critical value as a double there. Pure.
  */
 
+import { NUM_ERROR } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
 import { studentTwoTailQuantile, studentUpperQuantile } from "./distribution-math";
 import { logGamma, stirlingCorrectionRiseOverB } from "./special-functions";
 import { logGammaOnePlusOverB, logGammaRiseOverB, SMALL_SHAPE } from "./small-shape-past-turn-math";
@@ -47,5 +49,10 @@ export function logFarQuantile(logTwoTail: number, df: number): number {
 export function studentReach(critical: StudentCritical, scale: number): number {
   if (scale === 0) return 0;
   if (!Number.isNaN(critical.value)) return critical.value * scale;
+  // Infinity where the half-width itself is past the largest double, even if a center would bring an end back.
   return Math.exp(logFarQuantile(critical.logTwoTail, critical.df) + Math.log(scale));
 }
+
+/** An interval's ends, center ∓ reach, each through `cell`; both #NUM! where the reach is past the largest double. */
+export const endsAround = (center: number, reach: number, cell: (end: number) => CellValue): CellValue[] =>
+  reach === Number.POSITIVE_INFINITY ? [NUM_ERROR, NUM_ERROR] : [cell(center - reach), cell(center + reach)];

@@ -13,7 +13,7 @@ import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-e
 import type { CellValue } from "../types";
 import { percentileInclusive, populationStdev } from "./analysis-math";
 import { normalDensity, normalQuantile } from "./distribution-math";
-import { studentReach, twoTailCritical } from "./student-reach-math";
+import { endsAround, studentReach, twoTailCritical } from "./student-reach-math";
 import { normalInverse, quadraticForm, residualsAt, weightedCoefficients, type DesignData } from "./irls-math";
 import { exactQuantileFit } from "./quantile-vertex-math";
 import type { Matrix } from "./matrix-math";
@@ -170,5 +170,5 @@ export function quantilePredictionRow(fit: QuantileFit, xs: readonly number[], a
   const error = Math.sqrt(quadraticForm(fit.covariance, point));
   const { df } = quantileReference(fit);
   const reach = df !== null && df > 0 ? studentReach(twoTailCritical(alpha, df), error) : Number.NaN;
-  return [mean, error, mean - reach, mean + reach].map(finiteOrDivZero);
+  return [...[mean, error].map(finiteOrDivZero), ...endsAround(mean, reach, finiteOrDivZero)];
 }

@@ -9,7 +9,7 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } f
 import type { CellValue } from "../types";
 import { fUpper } from "./distribution-families-math";
 import { normalUpperQuantile, normalUpperTail, studentUpperTail } from "./distribution-math";
-import { studentReach, upperCritical } from "./student-reach-math";
+import { endsAround, studentReach, upperCritical } from "./student-reach-math";
 import { dot } from "./projection";
 
 type Read<T> = T | SpreadsheetError;
@@ -60,8 +60,7 @@ export function inference(coefficient: number, error: Read<number>, reference: R
   if (isSpreadsheetErrorValue(error)) return repeated(error, TESTED_CELLS);
   if (isSpreadsheetErrorValue(reference)) return repeated(reference, TESTED_CELLS);
   const { reach, tail } = referenceOf(reference);
-  const halfWidth = reach(error);
-  const interval = [coefficient - halfWidth, coefficient + halfWidth];
+  const interval = endsAround(coefficient, reach(error), (end) => end);
   if (error === 0) return [NUM_ERROR, NUM_ERROR, ...interval];
   const t = coefficient / error;
   return [t, 2 * tail(Math.abs(t)), ...interval];

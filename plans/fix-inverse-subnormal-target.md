@@ -45,7 +45,8 @@ two-sided tail 2q, exact.
 Where the critical value is a double it is the plain product, in each caller's old order. Where the quantile answers NaN,
 its root being past the largest double, the product comes from logs: past the largest double the two-sided tail is C·t^−ν with
 C = 2ν^((ν − 2)/2) / B(ν/2, ½), twice the one tail's constant (2/π at ν = 1), and the product is e^(ln t + ln scale). A zero scale answers 0 before any log is taken,
-and a product past the largest double too is Infinity (`#NUM!`). ln t is not formed as (ln C − ln q) / ν: at a small ν
+and a product past the largest double too is Infinity: the half-width itself must be a double, so every caller answers
+`#NUM!` at both ends there (`endsAround`), even where a center or loc would bring one back. ln t is not formed as (ln C − ln q) / ν: at a small ν
 ln C is a difference of large logs, and dividing it by ν magnifies its rounding past every digit. With b = ν/2 it is
 −ln p/ν + (ln ν + (ln Γ(½ + b) − ln Γ(½))/b − ln Γ(1 + b)/b) / 2 for the two-sided tail p, the two ratios over b from
 their series (`small-shape-past-turn-math.ts`). ln p is the one term divided by ν, and the callers supply p itself, so
@@ -125,6 +126,9 @@ rather than the target's.
   0.95 reaches the cap's product), it reads the rounded tail (1 − level)/2, and its scale √(βn / (αn κn)) is formed as
   a double first, so where that quotient underflows the interval has zero width though its half-width is a double
   (prior κ = 1E100, α = 0.002, β = 1E-300 at 0.95).
+- An interval or `DIST` quantile whose half-width is past the largest double answers `#NUM!`, though a center or loc
+  of the other sign would bring an end back to a double (`DIST("t",1.5E-309,{1,1E308,1},"ppf")`, whose answer is about
+  −1.1221E+308). The old code answered these from the cap, with the wrong sign.
 - `BINOM.INV` keeps its tie tolerance: a cumulative just below the target, within that relative band, counts as
   reaching it, at a subnormal target as at a normal one. Exact ordering holds only outside that band.
 
@@ -156,8 +160,13 @@ rather than the target's.
   `#NUM!`).
 - `DIST`'s t `"ppf"` and the two coefficient-table intervals were run against the old code over generated
   probabilities (subnormal, tiny normal, near 1 and ordinary), degrees of freedom from far below 1 to large, locations,
-  scales and standard errors from subnormal to large. They match bit for bit outside a subnormal probability and a
-  quantile past the largest double (before `#NUM!` or the cap's product, now loc plus the reach from logs).
+  scales and standard errors from subnormal to large. They match bit for bit outside a subnormal probability, a
+  quantile past the largest double (before `#NUM!` or the cap's product, now loc plus the reach from logs, or `#NUM!`
+  where that reach is past the largest double too) and a quantile between the old cap and the largest double (before
+  the cap's product, now the quantile's: `DIST("t",3E-155,{0.5,1E308,1},"ppf")`, before about +1.0115E+307, is about
+  −1.4277E+307). The interval callers also change where an ordinary quantile times its standard error overflows: the
+  coefficient tables' ends were ±Infinity (OLS) or `#DIV/0!` (tested coefficients), and the quantile-regression
+  prediction's `#DIV/0!`; all are `#NUM!` now, as `CONFIDENCE.T`, `OLS.PREDICT` and `DIST` already answered.
 - `BAYES.NORMAL` was run against the old code over generated data, priors (tiny, fractional and huge shapes, 1E308
   included) and levels (tiny, ordinary and near 1), comparing every output: no difference.
 - The t-test power and its sample-size and effect solvers were run against the old code over generated designs:

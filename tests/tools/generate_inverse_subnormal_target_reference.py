@@ -195,6 +195,8 @@ REACH_CASES = [
     # One-sided: DIST's t "ppf" is loc + scale · quantile, its quantile past the largest double.
     ('=DIST("t",5E-324,{1,0,5E-324},"ppf")', lambda: -mpf(5e-324) * cot(pi * mpf(5e-324))),
     ('=DIST("t",1E-160,{0.5,0,1E-20},"ppf")', lambda: -mpf(1e-20) * t_upper_quantile(mpf(1e-160), mpf(0.5))),
+    # Above ½, with a location: loc + scale · t at the upper tail 1 − q.
+    ('=DIST("t",0.975,{0.003,1E132,1E-300},"ppf")', lambda: mpf(1e132) + mpf(1e-300) * t_upper_quantile(1 - mpf(0.975), mpf(0.003))),
     # A coefficient interval's half-width at 0.003 residual degrees of freedom: its 0.975 quantile times the error.
     ("coefficient reach at 0.003 degrees of freedom, error 1E-300", lambda: t_upper_quantile(mpf(0.025), mpf(0.003)) * mpf(1e-300)),
 ]

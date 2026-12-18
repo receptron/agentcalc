@@ -8,7 +8,7 @@
 import { DIV_ZERO_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { normalUpperQuantile, normalUpperTail, studentUpperTail } from "./distribution-math";
-import { studentReach, upperCritical } from "./student-reach-math";
+import { endsAround, studentReach, upperCritical } from "./student-reach-math";
 
 // The interval statsmodels' conf_int() gives by default: 95%, so 2.5% in each tail.
 const TAIL_SHARE = 0.025;
@@ -51,7 +51,7 @@ export function testedRow(name: CellValue, coefficient: number, error: number, r
   const statistic = coefficient / error;
   const p = Number.isFinite(statistic) ? 2 * upperTail(reference, Math.abs(statistic)) : Number.NaN;
   const reach = error === 0 ? 0 : reachOf(reference, error);
-  return [name, coefficient, error, ...[statistic, p, coefficient - reach, coefficient + reach].map(finiteOrDivZero)];
+  return [name, coefficient, error, ...[statistic, p].map(finiteOrDivZero), ...endsAround(coefficient, reach, finiteOrDivZero)];
 }
 
 /** One block of coefficient rows under its own header row, named as statsmodels names it (y, or y=class). */
