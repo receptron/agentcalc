@@ -11,6 +11,7 @@ import { LOCATION_SCALE_FAMILIES } from "./location-scale-families";
 import { SHAPED_FAMILIES } from "./shaped-families";
 import { logGamma, regularizedGammaLower, regularizedGammaUpper } from "./special-functions";
 import { intoSupport } from "./support-clamp";
+import { locationPlusScaled } from "./location-scale-math";
 import { truncnorm } from "./truncnorm-family";
 import { HALF_LINE, WHOLE_LINE, type Shapes, type StandardFamily } from "./standard-family";
 
@@ -165,7 +166,7 @@ function quantile(family: FitFamily, { shapes, loc, scale }: FamilyParameters, q
   const [lower, upper] = FAMILIES[family].support(shapes);
   const y = q === 0 ? lower : q === 1 ? upper : intoSupport(FAMILIES[family].ppf(q, shapes), lower, upper);
   const { scaledPpf } = FAMILIES[family];
-  return Number.isNaN(y) && scaledPpf ? loc + scaledPpf(q, shapes, scale) : loc + scale * y;
+  return Number.isNaN(y) && scaledPpf ? loc + scaledPpf(q, shapes, scale) : locationPlusScaled(loc, scale, y);
 }
 
 export const DISTRIBUTION_KINDS = ["pdf", "cdf", "sf", "ppf"] as const;
