@@ -1,6 +1,6 @@
-// A documented limit of MINIMIZE's SLSQP: where redundant rows leave a subproblem's multipliers a choice, MINIMIZE can
-// take another path than scipy and stop at a point that is no minimum. scipy stops there too without the redundant row
-// (fixtures/minimize-equal-step-reference.json, from tests/tools/generate_minimize_equal_step_reference.py).
+// A documented limit of MINIMIZE's SLSQP: where more rows meet at a step than are independent there, its multipliers are
+// a choice, and MINIMIZE can take another path than scipy and stop at a point that is no minimum. scipy stops there too
+// without the extra rows (fixtures/minimize-equal-step-reference.json, from tests/tools/generate_minimize_equal_step_reference.py).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -10,7 +10,7 @@ import { referenceCases } from "./referenceFixture.ts";
 interface EqualStepCase {
   formula: string;
   start: number[];
-  redundant: boolean;
+  all_rows: boolean;
   minimum: number[];
   stop: number[];
   remedy: string;
@@ -24,7 +24,7 @@ const isEqualStepCase = (value: unknown): value is EqualStepCase => {
   if (typeof value !== "object" || value === null) return false;
   return (
     typeof field(value, "formula") === "string" &&
-    typeof field(value, "redundant") === "boolean" &&
+    typeof field(value, "all_rows") === "boolean" &&
     ["restart", "scale"].some((remedy) => remedy === field(value, "remedy")) &&
     ["start", "minimum", "stop"].every((key) => isNumbers(field(value, key))) &&
     ["scipy_x", "scipy_from_stop"].every((key) => isAnswers(field(value, key)))
@@ -50,8 +50,8 @@ describe("MINIMIZE where the multipliers are not unique (a documented limit)", (
 
     it(`stops short without an error: ${given.formula}`, () => assertBeside(searchedFrom(given, given.start), given.stop, "the first search"));
 
-    it(`is where scipy ${given.redundant ? "goes on, its multipliers another choice" : "stops too"}: ${given.formula}`, () => {
-      given.scipy_x.forEach((x) => assertBeside(x, given.redundant ? given.minimum : given.stop, "scipy"));
+    it(`is where scipy ${given.all_rows ? "goes on, its multipliers another choice" : "stops too"}: ${given.formula}`, () => {
+      given.scipy_x.forEach((x) => assertBeside(x, given.all_rows ? given.minimum : given.stop, "scipy"));
     });
 
     it(`${restarts ? "reaches the minimum" : "stays, as scipy does,"} when started from its own answer: ${given.formula}`, () => {

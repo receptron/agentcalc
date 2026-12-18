@@ -5,9 +5,10 @@
 """Programs whose subproblem's multipliers are not unique, on which MINIMIZE stops short and scipy 1.18.1 does not.
 
 Writes tests/engine/fixtures/minimize-equal-step-reference.json, which tests/engine/test_minimizeEqualStep.ts reads.
-A redundant row meets the others at the point the first full step lands on, so more than one set of multipliers is
-valid, and scipy's choice can shorten that step and go on to the minimum. Each program is given with its redundant row
-and without it, where scipy stops too. "minimum" is the program's, by hand; "stop" is where the full step lands;
+More rows meet at the point the first full step lands on than are independent there, so more than one set of
+multipliers is valid, and scipy's choice can shorten that step and go on to the minimum. Each program is given with all
+its rows and without the "extra" ones (one redundant row, or the other rows of a corner where none is redundant), where
+scipy stops too. "minimum" is the program's, by hand; "stop" is where the full step lands;
 "scipy_x" holds scipy's answers (default options) with f scaled by 1, 1 + 1E-12 and 1 - 1E-12, and "scipy_from_stop"
 the same started at the stop. "remedy" is what reaches the minimum: "restart", a second search from the answer, where
 only the full step's unchanged f stopped the first; or "scale", f times a thousand, where f is nearly flat on the way
@@ -33,7 +34,7 @@ PROGRAMS = [
         "lower": None,
         "rows": [[1, 0], [0, 1], [1, 1]],
         "rhs": [1, 1, 2],
-        "redundant": 2,
+        "extra": [2],
         "minimum": [1, 0.75],
         "stop": [1, 1],
         "remedy": "restart",
@@ -45,7 +46,7 @@ PROGRAMS = [
         "lower": -5,
         "rows": [[-1, 0, 0], [0, -1, 0], [-1, -1, 0]],
         "rhs": [-1, -1, -2],
-        "redundant": 2,
+        "extra": [2],
         "minimum": [1, 1, -5],
         "stop": [1, 1, -2],
         "remedy": "restart",
@@ -57,7 +58,7 @@ PROGRAMS = [
         "lower": None,
         "rows": [[1, 0], [0, 1], [1, 1], [0, -1]],
         "rhs": [1, 1, 2, -0.5],
-        "redundant": 2,
+        "extra": [2],
         "minimum": [1, 0.5],
         "stop": [1, 1],
         "remedy": "scale",
@@ -69,10 +70,34 @@ PROGRAMS = [
         "lower": None,
         "rows": [[1, 0], [0, 1], [1, 1]],
         "rhs": [1, 1, 2],
-        "redundant": 2,
+        "extra": [2],
         "minimum": [1, 0.95],
         "stop": [1, 1],
         "remedy": "scale",
+    },
+    {
+        "objective": lambda p: -p[0] - 3 * p[1] + 2 * p[1] ** 2 + p[2] ** 2,
+        "lambda": "-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2+INDEX(p,3)^2",
+        "start": [2, 0, 0],
+        "lower": None,
+        "rows": [[1, 0, 0], [0, 1, 0], [1, 1, 1], [1, 1, -1], [0.875, 1, 0.9375], [0.875, 1, -0.9375]],
+        "rhs": [1, 1, 2, 2, 1.875, 1.875],
+        "extra": [2, 3, 4, 5],
+        "minimum": [1, 0.75, 0],
+        "stop": [1, 1, 0],
+        "remedy": "restart",
+    },
+    {
+        "objective": lambda p: -p[0] - 3 * p[1] + 2 * p[1] ** 2 + p[2] ** 2 + p[3] ** 2,
+        "lambda": "-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2+INDEX(p,3)^2+INDEX(p,4)^2",
+        "start": [2, 0, 0, 0],
+        "lower": None,
+        "rows": [[1, 0, 0, 0], [0, 1, 0, 0], [1, 1, 1, 0], [1, 1, -1, 0], [1, 1, 0, 1], [1, 1, 0, -1]],
+        "rhs": [1, 1, 2, 2, 2, 2],
+        "extra": [2, 3, 4, 5],
+        "minimum": [1, 0.75, 0, 0],
+        "stop": [1, 1, 0, 0],
+        "remedy": "restart",
     },
 ]
 
@@ -93,14 +118,14 @@ def scipy_answer(program, kept, start, scale):
     return found.x.tolist()
 
 
-def case(program, redundant):
-    kept = [at for at in range(len(program["rows"])) if redundant or at != program["redundant"]]
+def case(program, all_rows):
+    kept = [at for at in range(len(program["rows"])) if all_rows or at not in program["extra"]]
     lower = "" if program["lower"] is None else program["lower"]
     rows, rhs = literal([program["rows"][at] for at in kept]), literal([[program["rhs"][at]] for at in kept])
     return {
         "formula": f"=MINIMIZE(LAMBDA(p,SCALED({program['lambda']})),START,{lower},,,{rows},{rhs})",
         "start": program["start"],
-        "redundant": redundant,
+        "all_rows": all_rows,
         "minimum": program["minimum"],
         "stop": program["stop"],
         "remedy": program["remedy"],
@@ -110,7 +135,7 @@ def case(program, redundant):
 
 
 def main():
-    cases = [case(program, redundant) for program in PROGRAMS for redundant in (True, False)]
+    cases = [case(program, all_rows) for program in PROGRAMS for all_rows in (True, False)]
     OUT.write_text(json.dumps({"scipy": "1.18.1", "cases": cases}, indent=2) + "\n")
 
 
