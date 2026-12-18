@@ -7,6 +7,7 @@
 import { boxcox1p, inverseBoxcox, inverseBoxcox1p } from "./box-cox-math";
 import { studentCdf, studentLogDensity, studentQuantile } from "./distribution-math";
 import { WHOLE_LINE, type Shapes, type StandardFamily } from "./standard-family";
+import { scaledStudentQuantile } from "./student-reach-math";
 
 const finiteShapes = (shapes: Shapes): boolean => shapes.every(Number.isFinite);
 
@@ -18,6 +19,7 @@ const t: StandardFamily = {
   cdf: (y, [df = Number.NaN]) => studentCdf(y, df),
   sf: (y, [df = Number.NaN]) => studentCdf(-y, df),
   ppf: (q, [df = Number.NaN]) => studentQuantile(q, df),
+  scaledPpf: (q, [df = Number.NaN], scale) => scaledStudentQuantile(q, df, scale),
 };
 
 /** triang's density: rising to 2/c at the mode c, then falling to 0 at 1. */

@@ -164,7 +164,8 @@ function quantile(family: FitFamily, { shapes, loc, scale }: FamilyParameters, q
   if (!(q >= 0 && q <= 1)) return Number.NaN;
   const [lower, upper] = FAMILIES[family].support(shapes);
   const y = q === 0 ? lower : q === 1 ? upper : intoSupport(FAMILIES[family].ppf(q, shapes), lower, upper);
-  return loc + scale * y;
+  const { scaledPpf } = FAMILIES[family];
+  return Number.isNaN(y) && scaledPpf ? loc + scaledPpf(q, shapes, scale) : loc + scale * y;
 }
 
 export const DISTRIBUTION_KINDS = ["pdf", "cdf", "sf", "ppf"] as const;

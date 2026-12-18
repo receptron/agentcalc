@@ -29,6 +29,8 @@ const HALF = 0.5;
 // grow to about e^(a·y) before they fall, so digits go as a·y grows, but up to here the expansion was
 // measured (against mpmath) to stay ahead of the cancelling subtraction.
 const SPAN = 8;
+// Below this −expm1(t) is −t to the last bit, and b² is far below b, so the answer is −b·A alone.
+const LINEAR_BELOW = 1e-300;
 
 /** Σ terms[k] / x^(2k + 2), by Horner's rule in 1/x². */
 const evenPowerSeries = (terms: number[], x: number): number => {
@@ -62,16 +64,20 @@ function powerSums(a: number, y: number): { first: number; second: number } {
   return state;
 }
 
-/** I_x(a, b) for a tiny b, with y = 1 − x, or null outside the expansion's reach: the wider reach where
- *  the usual evaluation is 1 − I_y(b, a) and cancels (`cancels`), the narrow one elsewhere. */
-export function tinyShapeTail(y: number, logY: number, a: number, b: number, cancels: boolean): number | null {
+/** scale · I_x(a, b) for a tiny b, with y = 1 − x, or null outside the expansion's reach: the wider reach where
+ *  the usual evaluation is 1 − I_y(b, a) and cancels (`cancels`), the narrow one elsewhere. The scale is a power of 2. */
+export function tinyShapeTail(y: number, logY: number, a: number, b: number, cancels: boolean, scale = 1): number | null {
   const [reach, span] = cancels ? [TINY_SHAPE_REACH, SPAN] : [FAR_SIDE_REACH, 1];
   if (b > reach || a * y > span || y > HALF) return null;
   const { first, second } = powerSums(a, y);
   const ratio = b / a;
   // b·A and b²·B with ψ(a) = ψ(a + 1) − 1/a and ψ′(a) = ψ′(a + 1) + 1/a², so a tiny a overflows neither.
-  const linear = b * (logY + EULER_GAMMA + digamma(a + 1) + first) - ratio;
+  const linearOverB = logY + EULER_GAMMA + digamma(a + 1) + first;
+  const linear = b * linearOverB - ratio;
   const quadratic = b * b * (trigamma(a + 1) / 2 - ZETA_2 / 2 - second - (first * first) / 2) + (ratio * ratio) / 2;
   if (Math.abs(linear) + Math.sqrt(Math.abs(quadratic)) + ratio > reach) return null;
-  return -Math.expm1(linear + quadratic);
+  const exponent = linear + quadratic;
+  // A subnormal b·A is already on the subnormals' grid, so a target's scale re-forms it from the scaled b instead.
+  if (scale > 1 && Math.abs(exponent) < LINEAR_BELOW) return -(scale * b * linearOverB - (scale * b) / a);
+  return -scale * Math.expm1(exponent);
 }
