@@ -224,6 +224,32 @@ describe(`a chain of cells and calls whose call names a sheet among its argument
     ["=SUM(IF(TRUE,Sheet2!A6,A1):(B2))", "=SUM(IF(TRUE,Sheet2!A6,A1):B2)"].forEach((formula) => assert.equal(twoSheetAnswer(formula), "#VALUE!", formula));
   });
 
+  it("reads a permitted chain in each function that reads its arguments at once, as without the brackets", () => {
+    // A2:A6 holds 11, 21, 31, 41 and 51.
+    const expected: readonly (readonly [string, number])[] = [
+      ["COUNT", 5],
+      ["COUNTA", 5],
+      ["AVERAGE", 31],
+      ["MIN", 11],
+      ["MAX", 51],
+    ];
+    expected.forEach(([name, answer]) => {
+      assert.equal(twoSheetAnswer(`=${name}((A2):CHOOSE(1,A6,Sheet2!A1))`), answer, name);
+      assert.equal(twoSheetAnswer(`=${name}(A2:CHOOSE(1,A6,Sheet2!A1))`), answer, name);
+    });
+  });
+
+  it("answers each generated chain as it reads without the brackets", () => {
+    forTrials(SEED, CALL_CHAIN_TRIALS, (random) => {
+      const operands = [callChainOperand(random), callChainOperand(random)];
+      const outer = pick(random, ["ROWS", "COLUMNS", "SUM", "AREAS"]);
+      const [written, bare] = [0, 1].map((at) => `=${outer}(${operands.map((operand) => operand[at]).join(":")})`);
+      assert.deepEqual(twoSheetAnswer(written ?? ""), twoSheetAnswer(bare ?? ""), `${written} (RANGE_BRACKETS_SEED=${SEED})`);
+    });
+  });
+});
+
+describe("a chain whose call a range or an array decides, or which answers a range", () => {
   it("keeps a chain whose call a range decides, which may answer an array", () => {
     ["SUM((B2):IF(A1:A1,A6,Sheet2!A1))", "SUM((B2):SWITCH(1,A1:A1,A6,Sheet2!A1))", "SUM((B2):IFS(A1:A1,A6,1,Sheet2!A1))"].forEach((formula) => {
       assert.equal(withRangeOperandBracketsDropped(formula), formula);
@@ -253,30 +279,6 @@ describe(`a chain of cells and calls whose call names a sheet among its argument
       "=SUM((B2):IFS(0,Sheet2!A1,{1},A6))",
       "=SUM((B2):SWITCH(1,{1},A6,Sheet2!A1))",
     ].forEach((formula) => assert.equal(twoSheetAnswer(formula), "#VALUE!", formula));
-  });
-
-  it("reads a permitted chain in each function that reads its arguments at once, as without the brackets", () => {
-    // A2:A6 holds 11, 21, 31, 41 and 51.
-    const expected: readonly (readonly [string, number])[] = [
-      ["COUNT", 5],
-      ["COUNTA", 5],
-      ["AVERAGE", 31],
-      ["MIN", 11],
-      ["MAX", 51],
-    ];
-    expected.forEach(([name, answer]) => {
-      assert.equal(twoSheetAnswer(`=${name}((A2):CHOOSE(1,A6,Sheet2!A1))`), answer, name);
-      assert.equal(twoSheetAnswer(`=${name}(A2:CHOOSE(1,A6,Sheet2!A1))`), answer, name);
-    });
-  });
-
-  it("answers each generated chain as it reads without the brackets", () => {
-    forTrials(SEED, CALL_CHAIN_TRIALS, (random) => {
-      const operands = [callChainOperand(random), callChainOperand(random)];
-      const outer = pick(random, ["ROWS", "COLUMNS", "SUM", "AREAS"]);
-      const [written, bare] = [0, 1].map((at) => `=${outer}(${operands.map((operand) => operand[at]).join(":")})`);
-      assert.deepEqual(twoSheetAnswer(written ?? ""), twoSheetAnswer(bare ?? ""), `${written} (RANGE_BRACKETS_SEED=${SEED})`);
-    });
   });
 });
 
