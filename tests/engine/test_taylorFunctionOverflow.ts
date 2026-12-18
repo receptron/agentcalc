@@ -3,10 +3,11 @@
  * double though the coefficient does not, which once gave #NUM!. Values from
  * tests/tools/generate_taylor_function_overflow_reference.py (mpmath, 120 digits).
  *
- * The recovery is a permitted list, and it refuses some recoverable cases on purpose: it answers only for SIN, COS,
- * SINH or COSH as TAYLOR's whole answer, never for a series another rule reads (TAN, COT, SEC, CSC, a product or a
- * quotient), as a recovered coefficient's small error can grow there into a wrong answer; and it takes no coefficient
- * whose value and error bound together reach the largest double. Those stay #NUM!, as before.
+ * The recovery is a permitted list, and it refuses recoverable cases on purpose. It answers only for SIN, COS, SINH or
+ * COSH as TAYLOR's whole answer, of an argument written as an exact polynomial (test_taylorExactPolynomial.ts) and
+ * expanded at 0, and takes no coefficient whose value and error bound together reach the largest double. Everything
+ * else answers as before, #NUM! here: a series another rule reads (a quotient such as TAN, a product), an argument
+ * whose coefficients a rounded operation formed, a point other than 0, a coefficient near the largest double.
  * Rerun with TAYLOR_FUNCTION_SEED=<seed>.
  */
 import { describe, it } from "node:test";
@@ -14,6 +15,7 @@ import assert from "node:assert/strict";
 import { recoveredSineCosine, sineCosine, type Series } from "../../src/engine/functions/taylor-series-math.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { at, sumOver } from "./truncatedSeries.ts";
 
 const SEED = Number(process.env["TAYLOR_FUNCTION_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 2_000;
@@ -36,17 +38,22 @@ const REFERENCE: [string, number[]][] = [
   ["=TAYLOR(LAMBDA(x,SINH(1.2E-8+1.7E308*x^2)),0,2)", [1.2e-8, 0, 1.7000000000000001e308]],
 ];
 
-// Each is #NUM! on purpose. The quotients' recovered sine and cosine would be within the limit of themselves, but the
-// quotient cancels and answers a wrong number; SINH's x² coefficient, MAX_VALUE·cosh(1.2E-8), lies past the largest
-// double by more than half an ulp.
+// Each is #NUM! on purpose, as before. For the first four quotients a recovered sine and cosine, each within the limit
+// of itself, cancel in the quotient into a wrong answer; the rest are refused by the rule, whatever a recovery would
+// have given. SINH's x² coefficient, MAX_VALUE·cosh(1.2E-8), lies past the largest double by more than half an ulp.
+// In Codex's three arguments a rounded sum or product lost the slope, which would have read as exact.
 const REFUSED = [
   "=TAYLOR(LAMBDA(x,TAN(0.5+1.4E154*x-1.0707528800938292E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,COT(1+1.3E154*x+1.0851365209290188E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,SEC(0.5+1E154*x-1.4615463507000164E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,CSC(1+1E154*x+1.420796478261782E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,TAN(1E308*x^2)),0,2)",
-  "=TAYLOR(LAMBDA(x,2*SIN(1E308*x^2)),0,2)",
+  "=TAYLOR(LAMBDA(x,0.5*SIN(1E308*x^2)),0,2)",
+  "=TAYLOR(LAMBDA(x,SIN(1E308*x^2)),1E-160,2)",
   "=TAYLOR(LAMBDA(x,SINH(1.2E-8+1.7976931348623157E308*x^2)),0,2)",
+  "=TAYLOR(LAMBDA(x,COS((1E180*x+2E154*x)-1E180*x+1E308*x^2)),0,2)",
+  "=TAYLOR(LAMBDA(x,COS(1E-200*x*1E-200*1E300*1E255+1E308*x^2)),0,2)",
+  "=TAYLOR(LAMBDA(x,COS(1E-200*x*1E-200*1E300*1E254+1E308*x^2)),0,2)",
 ];
 
 const isNumbers = (cells: readonly unknown[]): cells is number[] => cells.every((cell) => typeof cell === "number");
@@ -76,15 +83,14 @@ describe("TAYLOR of a sine or cosine whose recurrence passes the largest double"
     assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,COS(1E308*x^2)),0,4)", [[0]]), ["#NUM!"]);
   });
 
-  it("passes no recovered coefficient to a rule that reads the series", () => {
-    const { sine } = sineCosine([0, 0, 1e308], false);
-    assert.ok(!sine.every(Number.isFinite));
+  it("keeps every coefficient of a series the plain recurrence kept, a signed zero included", () => {
+    // The plain cosine's x³ coefficient is 3·1E308·0, no number, so the cosine is recovered; its x coefficient is the
+    // plain −0, which the scaled sum would answer as 0.
+    const { cosine } = recoveredSineCosine([0, 1.1, 0.1, 1e308], false);
+    assert.ok(cosine.every(Number.isFinite), JSON.stringify(cosine));
+    assert.ok(Object.is(cosine[1], -0));
   });
 });
-
-const at = (series: Series, k: number): number => series[k] ?? 0;
-const sumOver = (from: number, to: number, term: (j: number) => number): number =>
-  Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => term(from + i)).reduce((total, value) => total + value, 0);
 
 /** The sine and cosine recurrence as it was before the scaled route. */
 function plainSineCosine(a: Series, hyperbolic: boolean): { sine: number[]; cosine: number[] } {

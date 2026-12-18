@@ -27,6 +27,14 @@ where its bound is shown to suffice:
   no finite number does `taylor-mode.ts` evaluate that call again by `RECOVERED_AS_ANSWER`, through
   `recoveredSineCosine`. Its answer is TAYLOR's output and nothing reads it, so the limit on each coefficient's error
   is the whole claim.
+- The same inversion for the argument, after a third review found the route trusting the argument's coefficients as
+  exact: a slope lost to a rounded sum, as in `(1E180*x+2E154*x)-1E180*x`, or to products that underflow, read as an
+  exact 0 and was answered. So the call recovers only where its argument is written as an exact polynomial and the
+  series is expanded at 0, as `taylor-exact-polynomial.ts` decides from the expression alone: a sum or difference of
+  terms, each a literal, the variable, the variable to a literal positive whole power, or a literal times one of those,
+  every power once, unary minus allowed. Then each coefficient of the argument's series is a written literal, formed
+  by no rounding. Anything else, a product of literals, a sum times the variable, a nested call, a reference, a point
+  other than 0, answers as on `main`.
 - `recoveredSineCosine` runs sine and cosine interleaved on the scaled route of `rangeKeptRecurrence.ts`, its start
   taken within a few roundings of Math.sin, Math.cos, Math.sinh or Math.cosh. `rangeKeptParts` recovers each series
   on its own, so a cosine that truly overflows does not take the sine's recovered coefficients with it.
@@ -35,9 +43,12 @@ where its bound is shown to suffice:
   it. `rangeKeptRecurrence`, which #272's operations use, is unchanged.
 
 Refused on purpose, and pinned as `#NUM!` in the test: the quotients TAN, COT, SEC and CSC, where cancellation turns
-a recovered coefficient's small error into a wrong answer (`TAN(0.5+1.4E154*x-1.0707528800938292E308*x^2)` would have
-given 2.27E292 for 1.55E292); a sine read by any other node, as `2*SIN(1E308*x^2)`; and a coefficient near the largest
-double, as SINH's x² in `SINH(1.2E-8+1.7976931348623157E308*x^2)`, which lies past it by more than half an ulp.
+a recovered coefficient's small error into a wrong answer for Codex's four cases
+(`TAN(0.5+1.4E154*x-1.0707528800938292E308*x^2)` would have given 2.27E292 for 1.55E292), and a quotient refused by the
+rule even where a recovery would have been right, as `TAN(1E308*x^2)`; a sine read by any other node, as
+`0.5*SIN(1E308*x^2)`; an argument whose coefficients a rounded operation formed, Codex's three `COS` cases; a point
+other than 0; and a coefficient near the largest double, as SINH's x² in
+`SINH(1.2E-8+1.7976931348623157E308*x^2)`, which lies past it by more than half an ulp.
 
 ## Left for #169
 
@@ -68,12 +79,16 @@ The inverse functions ASIN, ACOS, ATANH, ATAN and ASINH, costed here and not don
 ## Verification
 
 - Old (`origin/main`) and new `taylorCoefficients` side by side over generated series: each one-argument rule as the
-  root, and the same call times 2, divided by the rule of another series, plus 1, and negated; ordinary coefficients,
-  a wide range of decades, and coefficients near the largest double, several seeds. Only a root that is a call to SIN,
-  COS, SINH or COSH changes, only where `main` answered `#NUM!`, and every changed coefficient sampled agrees with the
-  sine and cosine recurrence worked in mpmath at 120 digits.
+  root, and the same call times 2, divided by the rule of another series, plus 1, and negated; arguments written as
+  exact polynomials and in nested (Horner) form, mostly at 0 and some at another point; ordinary coefficients, a wide
+  range of decades, and coefficients near the largest double, several seeds. Only a root that is a call to SIN, COS,
+  SINH or COSH of an exact polynomial at 0 changes, only where `main` answered `#NUM!`, and every changed coefficient
+  agrees with the sine and cosine recurrence worked in mpmath at 120 digits.
+- `tests/engine/test_taylorExactPolynomial.ts`: each permitted form, and each near miss refused.
 - `tests/engine/test_taylorFunctionOverflow.ts`: the recovered cases against mpmath, a circular cosine's sign
-  included; the refused cases above; a sine recovered beside a cosine that overflows; and sine and cosine, plain and
-  recovered, bit for bit on ordinary series whose steps stay inside the doubles. The mpmath cases fail on `main`, the
-  cosine's fails with its sign flipped, the quotients fail if the rules read the recovered series, and the SINH edge
-  fails without the ceiling.
+  included; the refused cases above; a sine recovered beside a cosine that overflows; a plain −0 kept in a recovered
+  series; and sine and cosine, plain and recovered, bit for bit on ordinary series whose steps stay inside the
+  doubles. The mpmath cases fail on `main`; the cosine's fails with its sign flipped; the quotients fail if the rules
+  read the recovered series; `0.5*SIN` fails if any call, not only the root, recovers; Codex's `COS` cases fail
+  without the polynomial gate, the point case without the check of 0, the SINH edge without the ceiling, and the −0
+  if a recovered part overwrites what the plain recurrence kept.
