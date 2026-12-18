@@ -22,14 +22,14 @@ const COMPLEMENT_DECADES = { from: -3, spread: 6 };
 describe("the incomplete beta beside one shape far larger than the other", () => {
   it("takes the tail below the turn where x and the turn both round to 1", () => {
     const x = 1e-20;
-    closeTo(regularizedBetaFromLogs(Math.log1p(-x), Math.log(x), 1e22, 0.5), 2.0884875837625563e-45, REFERENCE_TOLERANCE, "I_(1-x)(1E22, 0.5)");
+    closeTo(regularizedBetaFromLogs(Math.log1p(-x), Math.log(x), 1e22, 0.5), 2.0884875837625564e-45, REFERENCE_TOLERANCE, "I_(1-x)(1E22, 0.5)");
   });
 
   // #193: x^a where 1 − x = 4E-19 and x rounds to 1; before, the first answered outside [0, 1] and the others 1.
   it("stays in [0, 1] and answers x^a-like tails where x rounds to 1", () => {
     const complement = 40 / 1e20;
     const at = (a: number, b: number): number => regularizedBetaFromLogs(Math.log1p(-complement), Math.log(complement), a, b);
-    closeTo(at(1e20, 1), 4.2483542552915932e-18, REFERENCE_TOLERANCE, "a = 1E20, b = 1");
+    closeTo(at(1e20, 1), 4.2483542552915935e-18, REFERENCE_TOLERANCE, "a = 1E20, b = 1");
     assert.equal(at(1e100, 2), 0);
     assert.equal(at(1e152, 1), 0);
   });

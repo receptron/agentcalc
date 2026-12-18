@@ -41,16 +41,16 @@ def main() -> None:
     mpmath.mp.dps = BETA_DIGITS
     print(
         "I_(1-x)(1E22, 0.5) at x = 1E-20:",
-        mpmath.nstr(upper_tail_beside_huge_shape(), 17),
+        repr(float(upper_tail_beside_huge_shape())),
     )
     print(
-        "x^1E20 with 1 - x = 40 / 1E20:", mpmath.nstr(power_tail(1e20, 40 / 1e20), 17)
+        "x^1E20 with 1 - x = 40 / 1E20:", repr(float(power_tail(1e20, 40 / 1e20)))
     )
     mpmath.mp.dps = BINOMIAL_DIGITS
     for k, trials, p in [(0, 1e308, 4e-307), (0, 5e307, 8e-307), (3, 1e307, 1.7e-306)]:
         print(
             f"BINOM.DIST({k},{trials:g},{p:g},TRUE):",
-            mpmath.nstr(binomial_cdf(k, trials, p), 17),
+            repr(float(binomial_cdf(k, trials, p))),
         )
 
 
