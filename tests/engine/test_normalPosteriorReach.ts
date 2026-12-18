@@ -22,7 +22,7 @@ const SMALLEST_NORMAL = 2 ** -1022;
 const SUBNORMAL_UNITS = 2;
 // Shifts of a shape within 2^±100 by up to this power of two keep it a normal double.
 const SHIFT_SPAN = 900;
-const baseSeed = Number(process.env.REACH_SEED ?? 304);
+const baseSeed = Number(process.env["REACH_SEED"] ?? 304);
 
 interface EndsCase {
   formula: string;
