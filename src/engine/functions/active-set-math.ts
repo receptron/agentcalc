@@ -88,6 +88,15 @@ function startingSet(problem: ActiveSetProblem, point: Point): number[] {
   }, []);
 }
 
+/** Each constraint's multiplier μ at the state, gradient + Σ μ·normal = 0 over the working set as the search reads it
+ *  to choose a constraint to leave; 0 for each constraint outside the working set. */
+export function constraintMultipliers(problem: ActiveSetProblem, state: SearchState): number[] | SpreadsheetError {
+  const noise = gradientNoise(problem, problem.c, state.x);
+  const fitted = workingMultipliers(normalsOf(problem, state.working), gradientAt(problem, state.x), noise);
+  if (isSpreadsheetErrorValue(fitted)) return fitted;
+  return problem.constraints.map((_, index) => fitted[state.working.indexOf(index)]?.value ?? 0);
+}
+
 /** The lowest-numbered working inequality whose multiplier is negative beyond its rounding; none at the optimum. */
 function leavingConstraint(problem: ActiveSetProblem, state: SearchState): number | undefined | SpreadsheetError {
   const noise = gradientNoise(problem, problem.c, state.x);
