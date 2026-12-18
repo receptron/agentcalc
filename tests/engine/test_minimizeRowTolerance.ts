@@ -10,8 +10,8 @@ import { referenceCases } from "./referenceFixture.ts";
 // The total miss Kraft's tests hold the rows to, and the share of max(1, |x|, |b|) each row is met to.
 const KRAFT_ACCURACY = 1e-6;
 const ROW_SHARE = 1e-9;
-// What lifts the second program's changes in f above Kraft's accuracy.
-const SCALE_UP = 1e6;
+// What lifts f's changes above Kraft's accuracy.
+const SCALE_UP = 1000;
 
 interface RowCase {
   label: string;
@@ -23,6 +23,7 @@ interface RowCase {
   minimum: number[];
   scipy_x: number[][];
   scipy_from_stop: number[][];
+  scipy_row_scaled: number[][];
 }
 
 const isRowCase = (value: unknown): value is RowCase => {
@@ -35,15 +36,15 @@ const isRowCase = (value: unknown): value is RowCase => {
     ["label", "lambda"].every((key) => typeof field(value, key) === "string") &&
     typeof field(value, "rhs") === "number" &&
     ["start", "row", "stop", "minimum"].every((key) => isNumbers(field(value, key))) &&
-    ["scipy_x", "scipy_from_stop"].every(isAnswers)
+    ["scipy_x", "scipy_from_stop", "scipy_row_scaled"].every(isAnswers)
   );
 };
 
 const cases = referenceCases("minimize-row-tolerance-reference.json", isRowCase);
 
-function labelled(label: string): RowCase {
-  const found = cases.find((given) => given.label === label);
-  assert.ok(found, label);
+function labelled(label: string): RowCase[] {
+  const found = cases.filter((given) => given.label === label);
+  assert.ok(found.length > 0, label);
   return found;
 }
 
@@ -59,7 +60,8 @@ function assertBeside(x: unknown[], expected: number[]): void {
 }
 
 describe("MINIMIZE where x is too large for a row to be met (a documented limit)", () => {
-  const given = labelled("large");
+  const given = labelled("large")[0];
+  assert.ok(given);
   const nearest = given.minimum[0] ?? Number.NaN;
 
   it("is #NUM!, with no x beside the row's level meeting it as Kraft's tests need", () => {
@@ -76,25 +78,27 @@ describe("MINIMIZE where x is too large for a row to be met (a documented limit)
 });
 
 describe("MINIMIZE where scipy stops on a row's miss (a documented limit)", () => {
-  const given = labelled("missed");
-  const tolerance = (x: number[]): number => ROW_SHARE * Math.max(1, Math.abs(given.rhs), ...x.map(Math.abs));
+  labelled("missed").forEach((given) => {
+    const tolerance = (x: number[]): number => ROW_SHARE * Math.max(1, Math.abs(given.rhs), ...x.map(Math.abs));
 
-  it("goes on to meet the row, and stops short of the minimum", () => {
-    const answer = searched(given, given.start);
-    assertBeside(answer, given.stop);
-    assert.ok(isNumbers(answer));
-    const x = answer.slice(0, given.start.length);
-    assert.ok(miss(given, x) <= tolerance(x), String(x));
-  });
-
-  it("is where scipy stops at its start, which misses the row by more than MINIMIZE's tolerance", () => {
-    given.scipy_x.forEach((x) => {
-      assertBeside(x, given.start);
-      assert.ok(miss(given, x) > tolerance(x) && miss(given, x) < KRAFT_ACCURACY, String(x));
+    it(`goes on to meet the row, and stops short of the minimum: ${given.lambda}`, () => {
+      const answer = searched(given, given.start);
+      assertBeside(answer, given.stop);
+      assert.ok(isNumbers(answer));
+      const x = answer.slice(0, given.start.length);
+      assert.ok(miss(given, x) <= tolerance(x), String(x));
     });
+
+    it(`is where scipy stops at its start, which misses the row by more than MINIMIZE's tolerance: ${given.lambda}`, () => {
+      given.scipy_x.forEach((x) => {
+        assertBeside(x, given.start);
+        assert.ok(miss(given, x) > tolerance(x) && miss(given, x) < KRAFT_ACCURACY, String(x));
+      });
+    });
+
+    it(`is where scipy stops too, once the row is scaled up so that its test sees the miss: ${given.lambda}`, () =>
+      given.scipy_row_scaled.forEach((x) => assertBeside(x, given.stop)));
+
+    it(`reaches the minimum with f scaled up: ${given.lambda}`, () => assertBeside(searched(given, given.start, SCALE_UP), given.minimum));
   });
-
-  it("is where scipy stays when started there", () => given.scipy_from_stop.forEach((x) => assertBeside(x, given.stop)));
-
-  it("reaches the minimum with f scaled up", () => assertBeside(searched(given, given.start, SCALE_UP), given.minimum));
 });
