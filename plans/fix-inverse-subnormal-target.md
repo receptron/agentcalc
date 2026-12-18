@@ -14,8 +14,10 @@ quantile-regression predictions, `DUNNETT`) also halved the target before the se
 which rounds a subnormal target's last bit away (to 0 for the smallest double, `#NUM!`).
 
 Review found a second fault on the same searches: the bracket stopped doubling below the largest double and, without
-a crossing, answered that cap as the quantile. `T.INV.2T(5E-324,1)`, whose answer overflows, answered the cap, and
-so did a normal target whose root lies between the cap and the largest double.
+a crossing, answered that cap as the quantile: `T.INV.2T(5E-309,1)`, whose root is past the largest double, answered
+the cap, and so did a normal target whose root lies between the cap and the largest double. `T.INV.2T(5E-324,1)` was
+`#NUM!` on the old code for the first fault's reason, its halved target rounding to 0; with only the halving fixed it
+answered the cap too.
 
 ## Fix
 
@@ -35,30 +37,22 @@ halves a subnormal target after scaling it, and every two-sided caller passes it
 target whose half is subnormal is halved at scale 1, so it answers as before. `DUNNETT` runs at a fixed 0.95, so only
 its internal t bracket (its one-comparison value and Šidák's) takes this path.
 
-The callers that multiply a t critical value by a scale (`CONFIDENCE.T`, the OLS and quantile-regression predictions,
-the normal posterior's interval) take the product from `studentReach` in `src/engine/functions/student-reach-math.ts`.
+The callers that multiply a two-sided t critical value by a scale (`CONFIDENCE.T`, the OLS and quantile-regression
+predictions) take the product from `studentReach` in `src/engine/functions/student-reach-math.ts`.
 Where the critical value is a double it is the plain product, in each caller's old order. Where the quantile answers NaN,
 its root being past the largest double, the product comes from logs: past the largest double the tail is C·t^−ν with
 C = ν^((ν − 2)/2) / B(ν/2, ½), and the product is e^(ln t + ln scale). A zero scale answers 0 before any log is taken,
 and a product past the largest double too is Infinity (`#NUM!`). ln t is not formed as (ln C − ln q) / ν: at a small ν
 ln C is a difference of large logs, and dividing it by ν magnifies its rounding past every digit. With b = ν/2 it is
-−ln(2q)/ν + (ln ν + (ln Γ(½ + b) − ln Γ(½))/b − ln Γ(1 + b)/b) / 2, the two ratios over b from their series
-(`small-shape-past-turn-math.ts`). ln(2q) is the one term divided by ν, so it must carry no rounding of its own: a
-supplied tail (the two-sided p of `CONFIDENCE.T` and the predictions) is exact and its log is taken directly, while the
-normal posterior's supplied level gives ln(2q) = ln(1 − level) through `Math.log1p(−level)`, not the log of a rounded
-(1 − level)/2. What is left is the rounding of the logs summed before the exponential, each near the top of the range;
+−ln p/ν + (ln ν + (ln Γ(½ + b) − ln Γ(½))/b − ln Γ(1 + b)/b) / 2 for the two-sided tail p, the two ratios over b from
+their series (`small-shape-past-turn-math.ts`). ln p is the one term divided by ν, and the callers supply p itself, so
+it carries no rounding of its own. What is left is the rounding of the logs summed before the exponential, each near the top of the range;
 a sweep against mpmath over ν from far below 1 to the largest ν whose root can pass the largest double, every tail from
 the smallest double up and scales from subnormal to large, found it well inside the suite's tolerance.
 
-The posterior's critical value is decided from the level too (`studentCentralQuantile`, through `centralCritical`):
-from ½ up 1 − level is exact and the two tails' quantile answers it; below, the search solves the mass
-P(0 < T < t) = level / 2 itself, and that equation's bracket decides whether the root is past the largest double. A
-rounded (1 − level)/2 can put a root that is far past the largest double at a double. That search stops at a Newton
-step that returns its own t; the tail searches keep falling back to the midpoint there, so their answers are unchanged.
-Where (ν + 1)/t² is below a double's digits the tail is its far asymptote to a double; there the posterior's reach
-also comes from logs although its root is a double, because at a small ν the mass grows like ν·ln t and the search's
-rounding of it is magnified about level/ν times in t, where the logs are not. A sweep against mpmath over levels from
-far below to well under ½ and ν from far below 1 to large found the posterior's reach within the suite's tolerance.
+The normal posterior's interval (`BAYES.NORMAL`) is unchanged: its t quantile keeps the capped search on the rounded
+tail (1 − level)/2, and its half-width is the plain product, as before. Its accuracy where the critical value is near or
+past the largest double, at fractional degrees of freedom or a tiny level, is outside this change.
 
 `CONFIDENCE.T` multiplies by sd before dividing by
 √n, as before, and divides first only where that product overflows.
@@ -123,9 +117,11 @@ rather than the target's.
   and `F.INV.RT(5.56268464626801E-309,2,2)` answer `#NUM!` though their roots are finite, and
   `F.INV.RT(5.56268464626799E-309,4,2)` answers just below the largest double though its root is past it. The old code
   answered the bracket's cap there.
-- The normal posterior's scale √(βn / (αn κn)) is formed as a double first, so where that quotient underflows the
-  interval has zero width though its half-width is a double (`BAYES.NORMAL` of no data with prior κ = 1E100,
-  α = 0.002, β = 1E-300 at 0.95), as before this change.
+- The normal posterior's interval answers as before this change, so it keeps its old faults: its t quantile stops at
+  the cap where the root is past the largest double (`BAYES.NORMAL` of no data at 2αn = 0.004 degrees of freedom and
+  0.95 reaches the cap's product), it reads the rounded tail (1 − level)/2, and its scale √(βn / (αn κn)) is formed as
+  a double first, so where that quotient underflows the interval has zero width though its half-width is a double
+  (prior κ = 1E100, α = 0.002, β = 1E-300 at 0.95).
 - `BINOM.INV` keeps its tie tolerance: a cumulative just below the target, within that relative band, counts as
   reaching it, at a subnormal target as at a normal one. Exact ordering holds only outside that band.
 
@@ -138,8 +134,10 @@ rather than the target's.
   outside the tie tolerance's band, with both sides of that band pinned. Also pinned: `CONFIDENCE.T`, the df = 1
   quantiles near and past the largest double, the two upper-tail quantiles no Excel name reaches, and the bracket's
   own rules, each two-sided caller at the smallest double (OLS and quantile-regression predictions, a one-comparison
-  `DUNNETT`, against the df = 2 closed form) `POWER.TTEST`'s `#NUM!` at a subnormal tail level, the four interval callers with a critical value past the largest double
-  (against the generator's reach cases, a zero standard error included) and `CONFIDENCE.T`'s multiply-first order.
+  `DUNNETT`, against the df = 2 closed form) `POWER.TTEST`'s `#NUM!` at a subnormal tail level, the three interval callers with a critical value past the largest
+  double (against the generator's reach cases, a zero standard error and degrees of freedom far below 1 included),
+  `CONFIDENCE.T`'s multiply-first order, and answers that must stay as they were bit for bit (`T.INV` near the median
+  at large degrees of freedom, `CONFIDENCE.T` at an alpha near 1, and `BAYES.NORMAL` at the cap and where 2α overflows).
   Each fails on the old code; reverting any one caller to halving first, or dropping the power guard, fails its test; reverting any one scaled route fails at least one of them.
 - Normal targets: the old and new code were run side by side over generated targets and parameters, for every
   inverse above, the changed two-sided callers and each tail at scale 1, comparing bit for bit. The only differences
@@ -147,12 +145,14 @@ rather than the target's.
   root past the largest double (now `#NUM!`); the F tail, which read 0 where d1·x overflows (`fUpper(2e307,12,2)`,
   before 0) and whose quantiles now meet their targets; and the overflowing midpoint (`gammaQuantile(0.8,1,8e307)`,
   before Infinity). Besides those, `DUNNETT` critical values whose Šidák level is subnormal changed.
-- The four callers that multiply a t critical value were run against the old code over generated levels (ordinary,
-  tiny normal, the thresholds and subnormal), scales from subnormal to near the largest double, perfect and noisy
-  fits and fractional posterior degrees of freedom. They match bit for bit outside four classes: a subnormal alpha; a
-  critical value past the largest double (the old answer was the cap's product, now the reach from logs or `#NUM!`
-  where that overflows); a critical value at the old cap; and `CONFIDENCE.T`'s overflowing product, now finite
-  (`CONFIDENCE.T(0.05,1E308,100)`, before `#NUM!`).
+- The three callers that multiply a two-sided t critical value were run against the old code over generated levels
+  (ordinary, tiny normal, the thresholds and subnormal), scales from subnormal to near the largest double, and perfect
+  and noisy fits. They match bit for bit outside four classes: a subnormal alpha; a critical value past the largest
+  double (the old answer was the cap's product, now the reach from logs or `#NUM!` where that overflows); a critical
+  value at the old cap; and `CONFIDENCE.T`'s overflowing product, now finite (`CONFIDENCE.T(0.05,1E308,100)`, before
+  `#NUM!`).
+- `BAYES.NORMAL` was run against the old code over generated data, priors (tiny, fractional and huge shapes, 1E308
+  included) and levels (tiny, ordinary and near 1), comparing every output: no difference.
 - The t-test power and its sample-size and effect solvers were run against the old code over generated designs:
   fractional degrees of freedom, effects from 0 to large, and alpha from ordinary levels through the threshold, its
   neighbours and the subnormal range. They match bit for bit, except where alpha's exact tail is subnormal, which now

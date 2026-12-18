@@ -20,9 +20,6 @@ const SQRT_2PI = Math.sqrt(2 * Math.PI);
 const negate = (x: number): number => (x === 0 ? 0 : -x);
 const RELATIVE_STEP = 1e-15;
 const MAX_ITERATIONS = 200;
-const HALF_LEVEL = 0.5;
-// Inside the top half (½, 1] of a doubling bracket.
-const CENTRAL_SEED_SHARE = 0.75;
 
 // ---------------------------------------------------------------- normal
 
@@ -136,17 +133,14 @@ interface QuantileEquation {
   falling: boolean;
   scale: number;
   rule: BracketRule;
-  // A step that returns t itself is the answer. The tail searches instead fall back to the bracket's midpoint there, and
-  // keep doing so so their answers stay as they were.
-  stopsAtFixedPoint: boolean;
 }
 
 /** From q = ¼ up the tail holds too few relative digits for a small t, so the quantile solves the mass
  *  P(0 < T < t) = ½ − q instead, which is exact there. A tail target is `scaledTarget` / `scale`, a subnormal
  *  one compared at its scale. */
 function quantileEquation(q: number, scaledTarget: number, scale: number, rule: BracketRule): QuantileEquation {
-  if (isCentralProbability(q)) return { measure: studentCentralMass, target: 0.5 - q, falling: false, scale: 1, rule, stopsAtFixedPoint: false };
-  return { measure: (t, df) => studentUpperTail(t, df, scale), target: scaledTarget, falling: true, scale, rule, stopsAtFixedPoint: false };
+  if (isCentralProbability(q)) return { measure: studentCentralMass, target: 0.5 - q, falling: false, scale: 1, rule };
+  return { measure: (t, df) => studentUpperTail(t, df, scale), target: scaledTarget, falling: true, scale, rule };
 }
 
 const directionOf = (equation: QuantileEquation): number => (equation.falling ? 1 : -1);
@@ -163,24 +157,18 @@ function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: 
   if (isBelowRoot(equation, value)) bracket.low = t;
   else bracket.high = t;
   const next = t + (direction * (Math.log(value) - Math.log(equation.target)) * value) / (studentDensity(t, df) * equation.scale);
-  if (next === t && equation.stopsAtFixedPoint) return t;
   return next > bracket.low && next < bracket.high && Number.isFinite(next) ? next : equation.rule.midpoint(bracket.low, bracket.high);
 }
 
 /** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `scaledTarget` = q · `scale`. */
 function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale = 1, rule = TO_LARGEST_DOUBLE): number {
   if (q === 0.5) return 0;
-  // A halved target can round to 0 while its scaled form does not; the seed then starts from the smallest double.
-  const seed = scaledTarget > 0 ? Math.max(q, Number.MIN_VALUE) : q;
-  return solvedQuantile(quantileEquation(q, scaledTarget, scale, rule), df, () => normalUpperQuantile(seed));
-}
-
-/** The root of `equation` in t ≥ 0, from the seed `seedOf` gives for the bracket's top; NaN where the root is past the
- *  largest double. */
-function solvedQuantile(equation: QuantileEquation, df: number, seedOf: (top: number) => number): number {
+  const equation = quantileEquation(q, scaledTarget, scale, rule);
   const bracket = { low: 0, high: upperBracket(equation, df) };
   if (Number.isNaN(bracket.high)) return Number.NaN;
-  const state = { t: Math.min(Math.max(seedOf(bracket.high), 0), bracket.high) };
+  // A halved target can round to 0 while its scaled form does not; the seed then starts from the smallest double.
+  const seed = scaledTarget > 0 ? Math.max(q, Number.MIN_VALUE) : q;
+  const state = { t: Math.min(Math.max(normalUpperQuantile(seed), 0), bracket.high) };
   for (let step = 0; step < MAX_ITERATIONS; step += 1) {
     const next = newtonStep(state.t, equation, df, bracket);
     const converged = Math.abs(next - state.t) <= RELATIVE_STEP * Math.abs(next);
@@ -203,28 +191,6 @@ export function cappedStudentUpperQuantile(q: number, df: number): number {
   if (q > 0.5) return negate(studentUpperQuantileHalf(1 - q, df, 1 - q, 1, CAPPED_BELOW_LARGEST));
   return studentUpperQuantileHalf(q, df, q, 1, CAPPED_BELOW_LARGEST);
 }
-
-/** The t ≥ 0 with P(|T| < t) = level, for 0 < level < 1, decided from the level itself. From ½ up 1 − level is exact
- *  and the two tails' quantile answers it; below, 1 − level would round away the digits that place a far root, so the
- *  mass P(0 < T < t) = level / 2 is solved, its bracket deciding whether the root is past the largest double. */
-export function studentCentralQuantile(level: number, df: number): number {
-  if (level >= HALF_LEVEL) return studentTwoTailQuantile(1 - level, df);
-  const scale = targetScale(level / 2);
-  const equation = {
-    measure: (t: number, d: number) => studentCentralMass(t, d, scale),
-    target: (level * scale) / 2,
-    falling: false,
-    scale,
-    rule: TO_LARGEST_DOUBLE,
-    stopsAtFixedPoint: true,
-  };
-  // The smallest level's half rounds to 0, a seed the search could not leave; its scaled form does not.
-  return solvedQuantile(equation, df, (top) => centralSeed(Math.max(level / 2, Number.MIN_VALUE), df, top));
-}
-
-/** Where the root is below 1 the mass is near t times the density at 0; above, the doubling bracket puts it in the
- *  top half of [0, top]. */
-const centralSeed = (mass: number, df: number, top: number): number => (top > 1 ? CENTRAL_SEED_SHARE * top : mass / studentDensity(0, df));
 
 /** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. A subnormal p is halved after it
  *  is scaled, so it keeps its last bit; a normal p whose half is subnormal is halved at scale 1, as before. */
