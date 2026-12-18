@@ -111,6 +111,13 @@ describe("stirlingLogFront (fixtures/beta-front-log-reference.json)", () => {
     assert.ok(Number.isNaN(regularizedBetaFromLogs(Number.NaN, Math.log(0.3), 50, 80)));
     assert.ok(Number.isNaN(regularizedBetaFromLogs(Math.log(0.3), Number.NaN, 50, 80)));
   });
+
+  // A turn within √ε of 1 reads the side from 1 − x, except for a NaN logarithm: there the underflowed front keeps
+  // main's answer, 0 below the turn and 1 past it.
+  it("keeps main's underflow answer for a NaN logarithm beside a turn within √ε of 1", () => {
+    assert.equal(regularizedBetaFromLogs(Math.log(0.25), Number.NaN, 1e12, 100), 0);
+    assert.equal(regularizedBetaFromLogs(Number.NaN, Math.log(0.75), 1e12, 100), 1);
+  });
 });
 
 describe("the incomplete beta with two large shapes (fixtures/beta-large-shape-front-reference.json)", () => {
