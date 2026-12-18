@@ -151,7 +151,9 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   in f is below 1E-6.
   Each subproblem also carries QUADPROG's stated limits, even where scipy succeeds (decided on #1727 after contract
   round 6): numbers near the ends of the double range, and rows so nearly dependent that the weights combining one
-  from the others leave a coefficient more than about 1E8 smaller than theirs. QUADPROG's rank decision on such rows
+  from the others leave a coefficient more than about 1E8 smaller than theirs; and (decided on #1727 after round e21,
+  option (D)) numbers of very different sizes: a multiplier beside large gradient entries that the equality rows cancel
+  can be read as 0, which answers a wrong point without an error. QUADPROG's rank decision on nearly dependent rows
   is a follow-up issue.
   `tests/tools/generate_minimize_contract_reference.py` (`uv run ... [--seed N]`, prints its seed) draws strictly
   convex quadratics scaled and ill-conditioned across decades (objective, curvature, rows, a large term along a row's

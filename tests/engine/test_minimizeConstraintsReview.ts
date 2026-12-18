@@ -154,7 +154,9 @@ describe("cases the contract rounds found", () => {
   it("stops after a full step that crosses the minimum and changes f by less than 1E-6 (a documented limit)", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,0.89*(p-0.00165)^2),0,,,,1,1)", [0.0029369867379784864], 0.0000014741380287219297);
   });
+});
 
+describe("cases the contract rounds found: the penalty, the curvature updates and Kraft's absolute stops", () => {
   it("stops after a first step that a row cuts below 1E-6, as scipy does (a documented limit)", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,-10*INDEX(p,1)+2.5E-9*(INDEX(p,2)-100)^2),{0,0},,,,{1,0},5E-7)", [5e-7, 4.999999418942025e-7], 0.00001999999975000003);
   });
@@ -207,7 +209,9 @@ describe("cases the contract rounds found", () => {
   it("keeps B as LDLᵀ factors, as scipy does, so its shallow curvature across a steep valley survives the updates", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,5E12*(INDEX(p,1)+INDEX(p,2))^2+100*(INDEX(p,2)-1)^2),{2E-6,0},,,,{0,1},2)", [-1, 1], 0);
   });
+});
 
+describe("cases the contract rounds found: f's differences, its rounding and its kinks", () => {
   it("differences f with scipy's step, so a large higher derivative turns no slope around", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUM(p)+1E11*MAX(0,INDEX(p,1)-2*INDEX(p,2))^3),{0,0},,,,{0,-1},1,{1,-2},0)", [-2, -1], -3);
     assertLandsOn("=MINIMIZE(LAMBDA(p,(INDEX(p,1)+1)^2+3E15*MAX(0,INDEX(p,1)-2*INDEX(p,2))^4),{0,0},,,,,,{1,-2},0)", [-1, -0.5], 0);
@@ -277,6 +281,24 @@ describe("limits each subproblem carries from QUADPROG", () => {
     assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,SUMSQ(p-{1,0})),{0,0},,,,,,${rows},{0;0})`), ["#NUM!"]);
     assertLandsOn(`=MINIMIZE(LAMBDA(p,SUMSQ(p-{0,1})),{0,0},,,,,,${rows},{0;0})`, [0, 0], 1);
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p-{0,1})),{0,0},,,,,,{500000,500000;0,0.000000005},{0;0})", [0, 0], 1);
+  });
+});
+
+describe("limits each subproblem carries from QUADPROG: a multiplier lost beside large gradient entries the equality cancels", () => {
+  const cancelling = (term: string): string => `=MINIMIZE(LAMBDA(p,${term}-SUM(p)),{0,0},0,1,,,,{1,-1},0)`;
+
+  it("answers the minimum, as scipy does, up to the size where the multiplier is still read", () => {
+    assertLandsOn(cancelling("2^45*(INDEX(p,1)-INDEX(p,2))"), [1, 1], -2);
+  });
+
+  it("stays at the start past it, where scipy reaches (1, 1) (a documented limit)", () => {
+    assert.deepEqual(spilled(cancelling("2^46*(INDEX(p,1)-INDEX(p,2))")).slice(0, 3), [0, 0, 0]);
+    assert.deepEqual(spilled("=QUADPROG({1,0;0,1},{70368744177663,-70368744177665},,,{1,-1},0,{0,1})"), [0, 0, 0]);
+  });
+
+  it("answers the minimum once f drops the terms the equality makes constant", () => {
+    assertLandsOn(cancelling("0"), [1, 1], -2);
+    assertLandsOn("=QUADPROG({1,0;0,1},{-1,-1},,,{1,-1},0,{0,1})", [1, 1], -1);
   });
 });
 

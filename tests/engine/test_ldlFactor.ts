@@ -85,7 +85,9 @@ describe("LDLᵀ factors", () => {
       [1, 2],
     ]);
   });
+});
 
+describe("LDLᵀ factors: matrices that have none, and the empty one", () => {
   it("answer #VALUE! for a matrix that is not symmetric or not square, and #NUM! for a zero or non-finite pivot", () => {
     assert.equal(
       ldlFactored([
