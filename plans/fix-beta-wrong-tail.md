@@ -30,8 +30,8 @@ keeps reading a NaN x as not past.
 ## Verification
 
 - Pins: the upper tail above (mpmath), the Gamma(1/2) limit and its complement through BAYES.ABTEST, and equal arms
-  at 1/2 (tests/engine/test_betaWrongTail.ts). Each test fails on main, though the swapped arms alone already answered
-  their value there. Reference values from `uv run tests/tools/generate_beta_wrong_tail_reference.py`.
+  at 1/2 (tests/engine/test_betaWrongTail.ts). Each of these fails on main, though the swapped arms alone already answered
+  their value there. The near-½ tie pin passes on main; it guards the reflection's limit. Reference values from `uv run tests/tools/generate_beta_wrong_tail_reference.py`.
 - Property: I_x(a, b) + I_(1−x)(b, a) = 1 beside a shape far larger than the other, over drawn shapes.
 - Differential against main over drawn shapes and points near both turns, scored against mpmath on a sample of the
   answers that changed: near the turn both agree with mpmath; beside a far larger shape the fix is right where main
