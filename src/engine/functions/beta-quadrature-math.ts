@@ -33,7 +33,7 @@ const SPREADS = [-40, -12, -6, -3, -1, 0, 1, 3, 6, 12, 40];
 const SMOOTH_SHAPE = 3;
 // Over t, the density falls as e^(αt) below and e^(−βt) above: this many e-folds of the smaller shape below 1 bound the tails.
 const TAIL_E_FOLDS = 45;
-// Over x a spread narrower than this many doubles' spacing at the mean is not resolved, so it is integrated over t.
+// Over x a spread at least this many doubles' spacings at the mean is resolved; `takesX` says when a narrower one is.
 const RESOLVED_SPACINGS = 2 ** 30;
 // Over t a spread narrower than this many doubles' spacings about its centre is not placed closely enough for the
 // quadrature's agreement: such an A is integrated as before these placements, keeping that answer and its error.
@@ -63,7 +63,10 @@ export const upperTailAt = (point: UnitPoint, { alpha, beta }: BetaShape): numbe
 /** The point e^u·x, or null past 1. */
 export function scaledPoint(point: UnitPoint, u: number): UnitPoint | null {
   const logX = u + point.logX;
-  return logX >= 0 ? null : { x: Math.exp(logX), logX, logComplement: Math.log(-Math.expm1(logX)) };
+  if (logX >= 0) return null;
+  // ln(1 − x): log1p keeps a tiny x, which 1 − x would round away; near 1, expm1 keeps the small complement.
+  const logComplement = logX < -Math.LN2 ? Math.log1p(-Math.exp(logX)) : Math.log(-Math.expm1(logX));
+  return { x: Math.exp(logX), logX, logComplement };
 }
 
 /** Where the pieces break over x: each shape's mean and spreads about it (B's scaled by 1/scale), and the scaled B's

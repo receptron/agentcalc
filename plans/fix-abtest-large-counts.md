@@ -43,7 +43,8 @@ Two causes, each enough on its own:
   takes the wrong tail, and A's lower logit bound, about −45 here, leaves out A's mass below it, where B's survival is
   nearly 1; that second part is already a few parts in 1e5 at B's 1E17.
 - A shape whose sum with the other passes the largest double has no resolved spread, so it is not integrated over x
-  as a wide one; it answers `#NUM!` with the arms that cannot be placed (review 10).
+  as a wide one. Where that is A, the integrated arm, it answers `#NUM!` (review 10); an overflowed B alone is a
+  step beside A and answers (`BAYES.ABTEST(1,2,1E308,1E308,0.5,1E308)` is 0.9999999999998926).
 - Each logit bound is measured from 0 as well as from A's centre: over t the density falls as e^{αt} below 0 and
   e^{−βt} above it, so a shape far below 1 puts the centre far out while the mass lies near 0 (review 7:
   `=BAYES.ABTEST(1,1,1,2,0.5,1E-20)` lost most of its probability, and `expected_loss` of a prior α of 1E-20 also on

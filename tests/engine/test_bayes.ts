@@ -267,6 +267,19 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
 });
 
 describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape meets a huge count", () => {
+  // Equal Beta(1, n + 1) arms tend to a ratio of unit exponentials, whose CDF is r/(1 + r): a 95% lift of −38/39 to 38.
+  // Beside a point at 1E-20 the ratio is one unit exponential: −ln(0.975) − 1 to −ln(0.025) − 1.
+  it("keeps a lift's scaled end of a shape of 1 where the scaled x is tiny", () => {
+    const limits: readonly (readonly [string, number, number])[] = [
+      ["0,1E15,0,1E15,1,1", -38 / 39, 38],
+      ["0,1E20,0,1E20,1,1", -38 / 39, 38],
+      ["1E20,1E40,0,1E20,1,1", -Math.log(0.975) - 1, -Math.log(0.025) - 1],
+    ];
+    limits.forEach(([arms, lower, upper]) => {
+      const [low, high] = answers(`=BAYES.ABTEST(${arms},"lift_interval")`);
+      assert.ok(close(low, lower, QUADRATURE_AGREEMENT) && close(high, upper, QUADRATURE_AGREEMENT), `${arms}: ${String(low)}, ${String(high)}`);
+    });
+  });
   // These are main's answers, kept with their error: a double cannot place such an A, and none is more accurate.
   it("answers as before where an arm is too narrow for a double to place", () => {
     const before: readonly (readonly [string, number])[] = [
