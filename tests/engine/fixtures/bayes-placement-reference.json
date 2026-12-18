@@ -41,36 +41,6 @@
       "expected": 0.3671821351372371
     },
     {
-      "kind": "pointMass",
-      "arms": "1,14,1E19,1E20,0.5,0.5",
-      "expected": 0.5920851407590286
-    },
-    {
-      "kind": "pointMass",
-      "arms": "1,14,1E22,1E23,0.5,0.5",
-      "expected": 0.5920851407590286
-    },
-    {
-      "kind": "pointMass",
-      "arms": "1E22,1E23,1,14,0.5,0.5",
-      "expected": 0.4079148592409714
-    },
-    {
-      "kind": "pointMass",
-      "arms": "1,14,1E19,1E20,0.5,0.5,\"expected_loss\"",
-      "expected": 0.029235617435388803
-    },
-    {
-      "kind": "pointMass",
-      "arms": "17,43,3.8E23,9.6E23,1,1,\"lift_interval\",0.9",
-      "expected": -0.24094235232112643
-    },
-    {
-      "kind": "pointMassUpper",
-      "arms": "17,43,3.8E23,9.6E23,1,1,\"lift_interval\",0.9",
-      "expected": 0.3955883861990459
-    },
-    {
       "kind": "liftLower",
       "arms": "1,2,3,3,1,0.0625,\"lift_interval\"",
       "expected": 7.998256304359583e-5

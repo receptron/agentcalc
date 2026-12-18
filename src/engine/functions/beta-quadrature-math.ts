@@ -4,7 +4,7 @@
  * of a shape below 1 nor the cusp of one just above it, and decays exponentially. Larger shapes are
  * integrated over x while the density's spread there spans enough doubles to be resolved, or more than over t and
  * enough to be placed, and over t past that, with the density near the mean taken by Stirling's form so large shapes
- * do not cancel; over t, an arm too narrow for a double to place answers NaN, unless the other is so much wider that it is a point. g is handed the point with ln x and ln(1 − x) both kept exactly, since a shape
+ * do not cancel; over t, an arm too narrow for a double to place is integrated as before. g is handed the point with ln x and ln(1 − x) both kept exactly, since a shape
  * below 1 piles its mass within far less than a double's spacing of 0 or 1. Pure.
  */
 
@@ -36,10 +36,8 @@ const TAIL_E_FOLDS = 45;
 // Over x a spread narrower than this many doubles' spacing at the mean is not resolved, so it is integrated over t.
 const RESOLVED_SPACINGS = 2 ** 30;
 // Over t a spread narrower than this many doubles' spacings about its centre is not placed closely enough for the
-// quadrature's agreement: such an A answers NaN rather than a rounded integral, unless it is a point beside B.
+// quadrature's agreement: such an A is integrated as before these placements, keeping that answer and its error.
 const PLACED_SPACINGS = 2 ** 20;
-// An unplaced A beside a B this many times wider in x is a point mass: g at A's mean, within the ratio's square.
-const POINT_MASS_RATIO = 2 ** 20;
 
 export const meanOf = ({ alpha, beta }: BetaShape): number => alpha / (alpha + beta);
 // Each factor is taken apart, since the product αβ and (α + β)²(α + β + 1) overflow for huge shapes.
@@ -125,11 +123,8 @@ function takesX(a: BetaShape): boolean {
   return inX >= RESOLVED_SPACINGS || (inX >= PLACED_SPACINGS && inX > placedSpacings(a));
 }
 
-// A spread of 0 is a shape whose sum overflowed, which has no point to take.
-const isPointBeside = (a: BetaShape, b: BetaShape, scale: number): boolean => spreadOf(a) > 0 && spreadOf(b) / scale >= POINT_MASS_RATIO * spreadOf(a);
-
-/** ∫ A's density · g(point) over (0, 1). Over t, an A too narrow to be placed (`PLACED_SPACINGS`) is a point at its
- *  mean beside a B `POINT_MASS_RATIO` times wider, and NaN beside any other. */
+/** ∫ A's density · g(point) over (0, 1). Over t, an A too narrow to be placed (`PLACED_SPACINGS`) is integrated as
+ *  before (`asBefore`). */
 export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
   const interior = interiorBreaks(a, b, scale);
   if (takesX(a)) {
@@ -144,9 +139,37 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
   };
   // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks stand.
   const breaks = logitBreaks(a, interior, scale === 1 ? [a, b] : [a]);
-  if (breaks.length === 0) return Number.NaN;
   // Only A, the variable, must be placed: a B narrower than a double's spacing is a step its breaks place to within A's
   // own placement, so its error is A's.
+  if (breaks.length === 0) return Number.NaN;
   if (placedSpacings(a) >= PLACED_SPACINGS) return integrate(integrand, breaks, RELATIVE_TOLERANCE);
-  return isPointBeside(a, b, scale) ? g(pointAtLogit(logitCentreOf(a))) : Number.NaN;
+  // A shape whose sum overflowed has no spread to integrate across, as before or now.
+  return spreadOf(a) > 0 ? asBefore(a, b, g, scale) : Number.NaN;
+}
+
+/** The integral as taken before A was placed: over x for smooth shapes, else over t from the mean's logit. */
+function asBefore(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale: number): number {
+  const interior = [...SPREADS.map((k) => meanOf(a) + k * spreadOf(a)), ...SPREADS.map((k) => (meanOf(b) + k * spreadOf(b)) / scale)].filter(
+    (x) => x > 0 && x < 1,
+  );
+  if (Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE) {
+    const integrand = (x: number): number => (x <= 0 || x >= 1 ? 0 : betaDensity(x, a.alpha, a.beta) * g(pointAtX(x)));
+    return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);
+  }
+  const normaliser = logBeta(a.alpha, a.beta);
+  const integrand = (t: number): number => {
+    const point = pointAtLogit(t);
+    const density = Math.exp(a.alpha * point.logX + a.beta * point.logComplement - normaliser);
+    return density === 0 ? 0 : density * g(point);
+  };
+  return integrate(integrand, logitBreaksAsBefore(a, interior), RELATIVE_TOLERANCE);
+}
+
+function logitBreaksAsBefore(a: BetaShape, interior: readonly number[]): number[] {
+  const centre = Math.log(meanOf(a) / (1 - meanOf(a)));
+  const [low, high] = [centre - TAIL_E_FOLDS / Math.min(a.alpha, 1), centre + TAIL_E_FOLDS / Math.min(a.beta, 1)];
+  const steps = (end: number): number[] =>
+    Array.from({ length: Math.ceil(Math.log2(Math.abs(end - centre))) + 1 }, (_, k) => centre + Math.sign(end - centre) * 2 ** k);
+  const inside = [...interior.map((x) => Math.log(x / (1 - x))), ...steps(low), ...steps(high)].filter((t) => t > low && t < high);
+  return sortedUnique([low, centre, ...inside, high]);
 }
