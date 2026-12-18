@@ -1,6 +1,7 @@
 /**
- * A choosing call that ends a range (`SUM(A1:CHOOSE(2,A3,A4))`, `IF(c,A1,B1):A5`) answers a reference
- * there, as in Excel: the call is replaced by the cell it chooses before the formula is read, as an
+ * A call passing a reference through that ends a range (`SUM(A1:CHOOSE(2,A3,A4))`, `IF(c,A1,B1):A5`,
+ * `A1:IFERROR(B2,1)`, passedReference.ts) answers a reference there, as in Excel: the call is replaced by
+ * the cell it passes before the formula is read, as an
  * INDEX call there is. One inside a choosing, LET or LAMBDA call is left as written, so a branch never
  * taken is never decided; that piece is read this way when it is evaluated on its own.
  */
@@ -14,13 +15,15 @@ import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
 import { isSoleReference } from "./spillCandidate";
 import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
-import { chosenAnswer, type Evaluate } from "./unionCalls";
+import type { Evaluate } from "./unionCalls";
+import { passedThrough } from "./passedReference";
+import { passingReader } from "./answeredReferences";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
 import { codeUnits } from "./codeUnits";
 
-const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH)\s*\(/gi;
-const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH)\s*\(/i;
+const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
+const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/i;
 const READ_PIECE_BY_PIECE = new Set(["LET", "LAMBDA", "IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH"]);
 const CALL_NAME_BEFORE = /([A-Za-z_][\w.]*)\s*$/;
 
@@ -49,7 +52,7 @@ const caughtEvaluate =
 /** The one cell the call `text` chooses, written or as an INDEX call picks it, or the error code that
  *  INDEX answers; null when it chooses no single cell. */
 function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext): string | null {
-  const answer = chosenAnswer(text, evaluate);
+  const answer = passedThrough(text, passingReader(context, evaluate));
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
   const cell = indexCallReference(chosen, context, "area") ?? chosen;
   return isSpreadsheetError(cell) || isSoleReference(cell) ? cell : null;

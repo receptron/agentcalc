@@ -10,7 +10,7 @@ import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { stripOuterParens } from "./outerParens";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import { DEFERRED_CALL } from "./boundNames";
-import { callParts, letWrittenInPlace } from "./unionCalls";
+import { callParts, letWrittenInPlace, type Evaluate } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
 import { alikeReferenceOf, referenceNamedBy } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
@@ -18,6 +18,7 @@ import { mayNameReference } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutGroupingBrackets } from "./bracketedReference";
+import type { PassingReader } from "./passedReference";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
@@ -64,6 +65,20 @@ function letRangeBy(text: string, context: EvaluatorContext): string | null {
   const referenceOf = boundReferenceOf(context);
   return letRange(text, STAND_IN, referenceOf) === null ? null : letRange(text, (part) => outcomeOf(part, context), referenceOf);
 }
+
+/** The LET call `text`'s calculation with its names written in, its values by `evaluate`; null for any
+ *  other text and for a LET that may answer differently each time. */
+function letWrittenBy(text: string, evaluate: Evaluate, context: EvaluatorContext): string | null {
+  const call = callParts(text);
+  if (call?.name !== "LET" || !letEvaluatesAlike(text, call.args, (name) => functionRegistry.isBuiltIn(name))) return null;
+  return letWrittenInPlace(text, evaluate, { mayAnswerTable: answersTable, referenceOf: boundReferenceOf(context) });
+}
+
+/** How a call beside a range operator passes a reference through (passedReference.ts), read in `context`. */
+const passingReader = (context: EvaluatorContext, evaluate: Evaluate): PassingReader => ({
+  evaluate,
+  letWritten: (text) => letWrittenBy(text, evaluate, context),
+});
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved
 // piece by piece (referenceCalls.ts), where they still hand over the reference rather than its values.
@@ -119,4 +134,4 @@ function argumentsAsReferences(name: string, args: string[], context: EvaluatorC
   return args.map(withoutGroupingBrackets).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
 }
 
-export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, referencedOperands };
+export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, passingReader, referencedOperands };
