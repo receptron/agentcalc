@@ -27,11 +27,11 @@ Two causes, each enough on its own:
   since a double places a node t, and x from it, only to that. Only A, the variable, is held to it: a B too narrow to place
   is a step its breaks place to within A's own placement (review 13: holding B too lost main's answers wherever a small
   prior shape or the loss sent a wide A over t). An A that cannot be placed is integrated as main
-  integrates it (`asBefore`), keeping main's answer and its error (review 14, the owner's choice: each round found another
+  integrates it (`asBefore`), so main's error stays where those agree (review 14, the owner's choice: each round found another
   unplaced input where `#NUM!` or a shortcut lost main's answer; a point at A's mean was tried in review 13 and dropped). An
   A whose shapes' sum overflowed has no spread and stays `#NUM!`, where main answers 0 or `#NUM!`. Whether the two orders sum to 1 also needs the regularized beta to take the right tail where
   one shape is far larger than the other, which it does not, on main or here (#288). Both arms' logit spreads give
-  breaks, B's where the integrand is its distribution, and a lift's scaled B its end at 1/scale. Past the placement bound the answer is main's. Within it, agreement falls as the spread nears that bound: a node's density and tail are read up to a
+  breaks, B's where the integrand is its distribution, and a lift's scaled B its end at 1/scale. Past the placement bound A is integrated by main's method, on this PR's shapes, spreads and tails. Within it, agreement falls as the spread nears that bound: a node's density and tail are read up to a
   double's placement away, so the relative error grows with the tail's depth z = √(−2 ln p), taken as at least 1, over
   the spacings the narrower arm's spread spans, on top of the agreement every quadrature here is held to. That bound is stated for the pinned references, below
   2^53 and past it, not for every placed arm: deeper tails and tiny-mean arms integrated over x miss it, as main does at the examples in the PR body, and go to

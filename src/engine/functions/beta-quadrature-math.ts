@@ -36,7 +36,7 @@ const TAIL_E_FOLDS = 45;
 // Over x a spread at least this many doubles' spacings at the mean is resolved; `takesX` says when a narrower one is.
 const RESOLVED_SPACINGS = 2 ** 30;
 // Over t a spread narrower than this many doubles' spacings about its centre is not placed closely enough for the
-// quadrature's agreement: such an A is integrated as before these placements, keeping that answer and its error.
+// quadrature's agreement: such an A is integrated by the method used before these placements (`asBefore`).
 const PLACED_SPACINGS = 2 ** 20;
 
 export const meanOf = ({ alpha, beta }: BetaShape): number => alpha / (alpha + beta);
@@ -131,7 +131,7 @@ function takesX(a: BetaShape): boolean {
 export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
   const interior = interiorBreaks(a, b, scale);
   if (takesX(a)) {
-    const integrand = (x: number): number => (x <= 0 || x >= 1 ? 0 : betaDensity(x, a.alpha, a.beta) * g(pointAtX(x)));
+    const integrand = (x: number): number => densityTimes(x, a, g);
     return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);
   }
   const normaliser = logBeta(a.alpha, a.beta);
@@ -150,29 +150,18 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
   return spreadOf(a) > 0 ? asBefore(a, b, g, scale) : Number.NaN;
 }
 
-/** The integral as taken before A was placed: over x for smooth shapes, else over t from the mean's logit. */
+/** The integral as taken before A was placed, over x. An unplaced A is a large shape, so only main's x branch is
+ *  reached: a shape below `SMOOTH_SHAPE` has a logit spread wide enough to be placed. */
 function asBefore(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale: number): number {
   const interior = [...SPREADS.map((k) => meanOf(a) + k * spreadOf(a)), ...SPREADS.map((k) => (meanOf(b) + k * spreadOf(b)) / scale)].filter(
     (x) => x > 0 && x < 1,
   );
-  if (Math.min(a.alpha, a.beta) >= SMOOTH_SHAPE) {
-    const integrand = (x: number): number => (x <= 0 || x >= 1 ? 0 : betaDensity(x, a.alpha, a.beta) * g(pointAtX(x)));
-    return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);
-  }
-  const normaliser = logBeta(a.alpha, a.beta);
-  const integrand = (t: number): number => {
-    const point = pointAtLogit(t);
-    const density = Math.exp(a.alpha * point.logX + a.beta * point.logComplement - normaliser);
-    return density === 0 ? 0 : density * g(point);
-  };
-  return integrate(integrand, logitBreaksAsBefore(a, interior), RELATIVE_TOLERANCE);
+  const integrand = (x: number): number => densityTimes(x, a, g);
+  return integrate(integrand, sortedUnique([0, ...interior, 1]), RELATIVE_TOLERANCE);
 }
 
-function logitBreaksAsBefore(a: BetaShape, interior: readonly number[]): number[] {
-  const centre = Math.log(meanOf(a) / (1 - meanOf(a)));
-  const [low, high] = [centre - TAIL_E_FOLDS / Math.min(a.alpha, 1), centre + TAIL_E_FOLDS / Math.min(a.beta, 1)];
-  const steps = (end: number): number[] =>
-    Array.from({ length: Math.ceil(Math.log2(Math.abs(end - centre))) + 1 }, (_, k) => centre + Math.sign(end - centre) * 2 ** k);
-  const inside = [...interior.map((x) => Math.log(x / (1 - x))), ...steps(low), ...steps(high)].filter((t) => t > low && t < high);
-  return sortedUnique([low, centre, ...inside, high]);
+// g is not read where A's density is 0: there it may be NaN, from a tail nothing weights.
+function densityTimes(x: number, a: BetaShape, g: (point: UnitPoint) => number): number {
+  const density = x <= 0 || x >= 1 ? 0 : betaDensity(x, a.alpha, a.beta);
+  return density === 0 ? 0 : density * g(pointAtX(x));
 }

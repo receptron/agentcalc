@@ -281,6 +281,11 @@ describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape mee
     });
   });
   // These are main's answers, kept with their error: a double cannot place such an A, and none is more accurate.
+  // P(A < 1E-100) is below 2^40001·1E-100^20001 and P(B ≥ 1E-100) below E[B²]/1E-200: the answer rounds to 0.
+  it("answers 0 where B's tail is not finite only where A's density is 0, placed or not", () => {
+    ["20000,40000,10000,1E305", "1E20,2E20,10000,1E308"].forEach((arms) => assert.equal(answers(`=BAYES.ABTEST(${arms})`)[0], 0, arms));
+  });
+
   it("answers as before where an arm is too narrow for a double to place", () => {
     const before: readonly (readonly [string, number])[] = [
       ["1E22,2E22,1E22,2E22", 0.5000012943332185],
