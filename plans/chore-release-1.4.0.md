@@ -28,7 +28,7 @@ Follows RELEASING.md, in the shape of the 1.3.0 release (#283).
    release. Do not publish before it does.
 3. From a clean checkout of the tag: `yarn install --frozen-lockfile`, then
    `npm publish --access public --registry https://registry.npmjs.org/` (`prepublishOnly` builds `dist/`).
-4. `npm view agentcalc@1.4.0 version gitHead`: the version is 1.4.0 and `gitHead` is the tagged commit.
+4. `npm view agentcalc version gitHead`: the default version is 1.4.0 and `gitHead` is the tagged commit.
 5. In the plugin, in a PR: `yarn add agentcalc@1.4.0 --exact`, then its checks.
 
 ## Check
