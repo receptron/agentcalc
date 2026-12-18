@@ -1,6 +1,5 @@
 // NORM.INV and DIST's "ppf" as location + scale · z (#310), the sum rounded once only where the product overflows.
-// mpmath references are in test_inverseSubnormalTarget.ts and its generator's LOCATION_SCALE_EDGE_CASES; the
-// assertions labelled engine snapshots pin what the engine gives where it differs from those references.
+// mpmath references are in test_inverseSubnormalTarget.ts and its generator's LOCATION_SCALE_EDGE_CASES.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -71,9 +70,9 @@ describe("NORM.INV and NORMINV", () => {
     );
   });
 
-  it("engine snapshots, not references: #NUM! or one of the largest doubles within z's error of the largest double", () => {
-    assert.equal(formulaValue("=NORM.INV(0.03,1E308,1.4875067220227E308)"), "#NUM!");
-    assert.equal(formulaValue("=NORM.INV(0.05,1E308,1.7008766549322E308)"), -1.7976931348623127e308);
+  it("matches mpmath near the largest double: its rounded answer where finite, #NUM! where past it", () => {
+    assert.equal(formulaValue("=NORM.INV(0.03,1E308,1.4875067220227E308)"), -1.7976931348623137e308);
+    assert.equal(formulaValue("=NORM.INV(0.05,1E308,1.7008766549322E308)"), "#NUM!");
   });
 
   it("matches mpmath at the largest double where z is exact: the largest double, and #NUM! just past it", () => {

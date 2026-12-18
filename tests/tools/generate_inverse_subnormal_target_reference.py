@@ -197,9 +197,9 @@ CASES = [
     ('=DIST("truncnorm",1,{0,1.996,-1.79769313486231E308,9.00647863157473E307},"ppf")', lambda: mpf(-1.79769313486231e308) + mpf(9.00647863157473e307) * mpf(1.996)),
 ]
 
-# mpmath references for mean + sd · z within a few units of the largest double (inf: past it). truncnorm's "ppf" at
-# q = 1 is loc + scale · b, its z exact, and the engine matches these. The NORM.INV pair is decided by z's own error
-# (#311): test_locationPlusScaled.ts pins the engine's answers there as snapshots, which this cannot regenerate.
+# mpmath references for mean + sd · z within a few units of the largest double (inf: past it), which
+# test_locationPlusScaled.ts pins. truncnorm's "ppf" at q = 1 is loc + scale · b, its z exact; NORM.INV's z is the
+# double nearest the quantile, so its pair matches too.
 LOCATION_SCALE_EDGE_CASES = [
     ("=NORM.INV(0.03,1E308,1.4875067220227E308)", lambda: mpf(1e308) - mpf(1.4875067220227e308) * normal_upper_quantile(mpf(0.03))),
     ("=NORM.INV(0.05,1E308,1.7008766549322E308)", lambda: mpf(1e308) - mpf(1.7008766549322e308) * normal_upper_quantile(mpf(0.05))),
