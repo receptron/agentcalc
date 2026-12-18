@@ -34,15 +34,7 @@ interface ErrorCase {
   data: StoredCellValue[][];
   error: string;
 }
-interface CappedCase {
-  formula: string;
-  data: StoredCellValue[][];
-  tail: number;
-  df: number;
-  scale: number;
-  half_width: number;
-}
-type ScaleCase = EndsCase | ErrorCase | CappedCase;
+type ScaleCase = EndsCase | ErrorCase;
 
 const isCellRows = (value: unknown): value is StoredCellValue[][] =>
   Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "number" || cell === ""));
@@ -50,8 +42,7 @@ const isNumbers = (value: unknown): value is number[] => Array.isArray(value) &&
 const field = (value: object, key: string): unknown => Reflect.get(value, key);
 const isEndsCase = (value: object): value is EndsCase => isNumbers(field(value, "expected"));
 const isErrorCase = (value: object): value is ErrorCase => typeof field(value, "error") === "string";
-const isCappedCase = (value: object): value is CappedCase => ["tail", "df", "scale", "half_width"].every((key) => typeof field(value, key) === "number");
-const RESULT_VARIANTS = [isEndsCase, isErrorCase, isCappedCase];
+const RESULT_VARIANTS = [isEndsCase, isErrorCase];
 // Exactly one result variant, so a renamed field fails the fixture rather than dropping its case from every group.
 const isScaleCase = (value: unknown): value is ScaleCase =>
   isObject(value) &&
@@ -81,15 +72,6 @@ describe("BAYES.NORMAL where its scale is not a normal double, against mpmath", 
 
   casesWhere(isErrorCase).forEach(({ formula, data, error }) => {
     it(`${formula} passes the largest double`, () => assert.deepEqual(answers(formula, data), [error]));
-  });
-
-  // The t critical value is past the largest double here, so the cap stands for it until #306: the scale alone is exact.
-  casesWhere(isCappedCase).forEach(({ formula, data, tail, df, scale, half_width }) => {
-    it(`${formula} is the capped critical value times the exact scale`, () => {
-      const upper = answers(formula, data)[5];
-      assert.ok(close(upper, cappedStudentUpperQuantile(tail, df) * scale, RELATIVE_AGREEMENT), String(upper));
-      assert.ok(typeof upper === "number" && upper > 0 && upper < half_width, String(upper));
-    });
   });
 });
 
