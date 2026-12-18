@@ -12,6 +12,8 @@ keeps 15 significant digits.
 Regenerate with:  uv run tests/tools/generate_inverse_subnormal_target_reference.py
 """
 
+import json
+
 from mpmath import mp, mpf, beta, betainc, cot, erfc, exp, gammainc, inf, log, log1p, pi, quad, sqrt
 
 mp.prec = 400
@@ -193,11 +195,14 @@ CASES = [
     ("=NORM.INV(0.99,-1E300,7.72753359427601E307)", lambda: -mpf(1e300) + mpf(7.72753359427601e307) * normal_upper_quantile(1 - mpf(0.99))),
 ]
 
-# NORM.INV within z's own error of the largest double, where the engine's finite-or-#NUM! decision is not exact: the
-# first rounds below the largest double, the second is past it (inf).
-NORM_INV_EDGE_CASES = [
+# mean + sd · z within a few units of the largest double, where the engine's finite-or-#NUM! decision is not exact:
+# z's own error and the rounding of sd · z / 2 each move it. Of each pair, the first rounds to at most the largest
+# double and the second is past it (inf). truncnorm's "ppf" at q = 1 is loc + scale · b, its z exact.
+LOCATION_SCALE_EDGE_CASES = [
     ("=NORM.INV(0.03,1E308,1.4875067220227E308)", lambda: mpf(1e308) - mpf(1.4875067220227e308) * normal_upper_quantile(mpf(0.03))),
     ("=NORM.INV(0.05,1E308,1.7008766549322E308)", lambda: mpf(1e308) - mpf(1.7008766549322e308) * normal_upper_quantile(mpf(0.05))),
+    ('=DIST("truncnorm",1,{0,1.5,-5.45686513768416E305,1.2021E308},"ppf")', lambda: mpf(-5.45686513768416e305) + mpf(1.2021e308) * mpf(1.5)),
+    ('=DIST("truncnorm",1,{0,1.91,-1.12306865137684E307,1E308},"ppf")', lambda: mpf(-1.12306865137684e307) + mpf(1e308) * mpf(1.91)),
 ]
 
 # The upper-tail quantiles no Excel name reaches with a subnormal target, as (name, arguments, answer).
@@ -236,11 +241,13 @@ SCALED_CDF_CASES = [("binomialCdf(0, 1E308, 1E-307)", lambda: exp(mpf(1e308) * l
 
 def main() -> None:
     for formula, answer in CASES:
-        print(f'  ["{formula}", {float(answer())!r}],')
+        print(f"  [{json.dumps(formula)}, {float(answer())!r}],")
     for name, arguments, answer in UPPER_CASES:
         print(f"  {name}({arguments}): {float(answer())!r}")
-    for name, answer in REACH_CASES + SCALED_CDF_CASES + NORM_INV_EDGE_CASES:
+    for name, answer in REACH_CASES + SCALED_CDF_CASES:
         print(f"  {name}: {float(answer())!r}")
+    for formula, answer in LOCATION_SCALE_EDGE_CASES:
+        print(f"  {json.dumps(formula)}: {float(answer())!r}")
 
 
 if __name__ == "__main__":

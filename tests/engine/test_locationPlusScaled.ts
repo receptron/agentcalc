@@ -1,10 +1,11 @@
 // NORM.INV and DIST's "ppf" as location + scale · z (#310), with the product halved first only where it overflows.
-// mpmath pins are in test_inverseSubnormalTarget.ts; the edge values in its generator's NORM_INV_EDGE_CASES.
+// mpmath pins are in test_inverseSubnormalTarget.ts; the edge values in its generator's LOCATION_SCALE_EDGE_CASES.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { formulaValue } from "./formulaAnswers.ts";
 import { locationPlusScaled } from "../../src/engine/functions/location-scale-math.ts";
+import { distributionValue } from "../../src/engine/functions/distribution-fit-families.ts";
 
 const LARGEST = Number.MAX_VALUE;
 
@@ -31,12 +32,26 @@ describe("locationPlusScaled", () => {
     assert.equal(locationPlusScaled(LARGEST, 1, Number.NEGATIVE_INFINITY), Number.NEGATIVE_INFINITY);
   });
 
+  it("keeps the plain sum for an infinite z, whose smallest scale would halve to 0", () => {
+    assert.equal(locationPlusScaled(0, Number.MIN_VALUE, Number.POSITIVE_INFINITY), Number.POSITIVE_INFINITY);
+    assert.equal(locationPlusScaled(0, Number.MIN_VALUE, Number.NEGATIVE_INFINITY), Number.NEGATIVE_INFINITY);
+    assert.equal(locationPlusScaled(0, Number.MIN_VALUE, 3), 3 * Number.MIN_VALUE);
+  });
+
   it("passes NaN through", () => {
     [
       [Number.NaN, LARGEST, 2],
       [1, LARGEST, Number.NaN],
       [1, 0, Number.POSITIVE_INFINITY],
     ].forEach(([location, scale, z]) => assert.ok(Number.isNaN(locationPlusScaled(location, scale, z)), `${location}, ${scale}, ${z}`));
+  });
+});
+
+describe("DIST's ppf", () => {
+  it("answers a support's infinite ends at the smallest scale", () => {
+    const parameters = { shapes: [], loc: 0, scale: Number.MIN_VALUE };
+    assert.equal(distributionValue("ppf", "norm", parameters, 0), Number.NEGATIVE_INFINITY);
+    assert.equal(distributionValue("ppf", "norm", parameters, 1), Number.POSITIVE_INFINITY);
   });
 });
 
@@ -50,6 +65,11 @@ describe("NORM.INV and NORMINV", () => {
   it("answers #NUM! or one of the largest doubles for an answer within z's error of the largest double", () => {
     assert.equal(formulaValue("=NORM.INV(0.03,1E308,1.4875067220227E308)"), "#NUM!");
     assert.equal(formulaValue("=NORM.INV(0.05,1E308,1.7008766549322E308)"), -1.7976931348623127e308);
+  });
+
+  it("answers #NUM! or the largest double within the rounding of sd · z / 2, z exact", () => {
+    assert.equal(formulaValue('=DIST("truncnorm",1,{0,1.5,-5.45686513768416E305,1.2021E308},"ppf")'), "#NUM!");
+    assert.equal(formulaValue('=DIST("truncnorm",1,{0,1.91,-1.12306865137684E307,1E308},"ppf")'), Number.MAX_VALUE);
   });
 
   it("keeps its argument errors", () => {
