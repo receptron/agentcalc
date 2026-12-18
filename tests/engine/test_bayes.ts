@@ -234,21 +234,6 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
     });
   });
 
-  // These are main's answers, kept with their error: a double cannot place such an A, and none is more accurate.
-  it("answers as before where an arm is too narrow for a double to place", () => {
-    const before: readonly (readonly [string, number])[] = [
-      ["1E22,2E22,1E22,2E22", 0.5000012943332185],
-      ["1E40,2E40,1E40,2E40", 0],
-      ["1,2,1E22,2E22,0.5,0.5", 0.5000000000000002],
-      ["1E22,2E22,1,2,0.5,0.5", 0.5000010547911424],
-      ["1E20,2E20,1E8,2E8", 0.5000000627214639],
-      ['1E20,2E20,1E8,2E8,1,1,"expected_loss"', 0.000014104741269846782],
-      ['1E20,2E20,2.5E7,5E7,1,1,"lift_interval"', -0.0002771807629892837],
-      ['1E20,2E20,0,0,1,0.0001,"lift_interval"', 0.9999999997169864],
-    ];
-    before.forEach(([arms, expected]) => assert.equal(answers(`=BAYES.ABTEST(${arms})`)[0], expected, arms));
-  });
-
   it("answers equal arms 1/2 beside a prior shape near the smallest double, either way round", () => {
     ["0,1E18,0,1E18,1E-306,1", "1E18,1E18,1E18,1E18,1,1E-306"].forEach((arms) => {
       const [found] = answers(`=BAYES.ABTEST(${arms})`);
@@ -281,7 +266,21 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
   });
 });
 
-describe("BAYES.ABTEST where one arm is a point beside the other, or a small prior shape meets a huge count", () => {
+describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape meets a huge count", () => {
+  // These are main's answers, kept with their error: a double cannot place such an A, and none is more accurate.
+  it("answers as before where an arm is too narrow for a double to place", () => {
+    const before: readonly (readonly [string, number])[] = [
+      ["1E22,2E22,1E22,2E22", 0.5000012943332185],
+      ["1E40,2E40,1E40,2E40", 0],
+      ["1,2,1E22,2E22,0.5,0.5", 0.5000000000000002],
+      ["1E22,2E22,1,2,0.5,0.5", 0.5000010547911424],
+      ["1E20,2E20,1E8,2E8", 0.5000000627214639],
+      ['1E20,2E20,1E8,2E8,1,1,"expected_loss"', 0.000014104741269846782],
+      ['1E20,2E20,2.5E7,5E7,1,1,"lift_interval"', -0.0002771807629892837],
+      ['1E20,2E20,0,0,1,0.0001,"lift_interval"', 0.9999999997169864],
+    ];
+    before.forEach(([arms, expected]) => assert.equal(answers(`=BAYES.ABTEST(${arms})`)[0], expected, arms));
+  });
   it("answers equal arms 1/2 for a small prior shape beside a count near the largest double's square root", () => {
     ["1,3", "1,65", "1,0.5"].forEach((prior) => {
       const [found] = answers(`=BAYES.ABTEST(1E155,1E155,1E155,1E155,${prior})`);
