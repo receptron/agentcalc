@@ -14,8 +14,10 @@
 A pure file, `src/engine/functions/normal-margin-math.ts`:
 
 - `upperHalfCritical(alpha)`: the z with P(Z > z) = alpha / 2. Where halving alpha is exact it is
-  `normalUpperQuantile(alpha / 2)` as before; where it rounds, it is taken from the log of the half,
-  `−normalQuantileOfLog(ln alpha − ln 2)`.
+  `normalUpperQuantile(alpha / 2)` as before; where it rounds, it is `−normalQuantileOfLog` of the exact half's log:
+  the rounded half's log plus `log1p` of the half unit it lost (`alpha − 2·half`, exact), and `ln alpha − ln 2` for the
+  smallest double, whose half is 0. A plain `ln alpha − ln 2` everywhere would add a rounding that makes an alpha with
+  many units slightly worse than the rounded half it replaces.
 - `marginOverSize(reach, sd, size)`: `reach(sd) / √size`, and `reach(sd / √size)` only where the first product is
   not finite. `CONFIDENCE.T`'s existing rule is the same shape, so it moves onto this helper too.
 
