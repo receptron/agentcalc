@@ -19,6 +19,16 @@ import type { StoredCellValue } from "../../src/engine/types.ts";
 // Closed forms and scipy's quantiles agree to rounding; the A/B answers are quadratures on both sides.
 const RELATIVE_AGREEMENT = 1e-10;
 const QUADRATURE_AGREEMENT = 1e-9;
+
+// libm's exp and log differ by an ulp or so between platforms; a few units of the smallest double are counted, not rounded.
+const PLATFORM_ULPS = 4;
+const COUNTED_SUBNORMAL_UNITS = 2 ** 10;
+const matchesAcrossPlatforms = (found: unknown, expected: number): boolean => {
+  if (Math.abs(expected) < COUNTED_SUBNORMAL_UNITS * Number.MIN_VALUE) return Object.is(found, expected);
+  const ulps = PLATFORM_ULPS * Math.max(Math.abs(expected) * Number.EPSILON, Number.MIN_VALUE);
+  return typeof found === "number" && Math.abs(found - expected) <= ulps;
+};
+
 // Below this log a density is 0 as a double: exp underflows past about −745.
 const DENSITY_SURELY_ZERO_LOG = -800;
 const LIFT_LEVEL = 0.9;
@@ -331,7 +341,7 @@ describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape mee
       ['1E20,2E20,2.5E7,5E7,1,1,"lift_interval"', -0.0002771807629892837],
       ['1E20,2E20,0,0,1,0.0001,"lift_interval"', 0.9999999997169864],
     ];
-    before.forEach(([arms, expected]) => assert.equal(answers(`=BAYES.ABTEST(${arms})`)[0], expected, arms));
+    before.forEach(([arms, expected]) => assert.ok(matchesAcrossPlatforms(answers(`=BAYES.ABTEST(${arms})`)[0], expected), arms));
   });
   it("answers equal arms 1/2 for a small prior shape beside a count near the largest double's square root", () => {
     ["1,3", "1,65", "1,0.5"].forEach((prior) => {
@@ -413,7 +423,7 @@ describe("BAYES.ABTEST below LARGE_COUNT trials", () => {
   it("answers exactly as before the large-count routes", () => {
     ORDINARY_COUNT_ANSWERS.forEach(([arms, expected]) => {
       const [found] = answers(`=BAYES.ABTEST(${arms})`);
-      assert.ok(Object.is(found, expected), `${arms}: ${String(found)}`);
+      assert.ok(matchesAcrossPlatforms(found, expected), `${arms}: ${String(found)}`);
     });
   });
 
