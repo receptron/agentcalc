@@ -130,11 +130,17 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   or the 1/10 acceptance, the two can stop at different points; the e13 case of the curvature limit, the e15 tie and
   an exact step onto a row that leaves f unchanged are instances), and except where rounding in the forward-difference
   gradient decides where the search stops, as it does in scipy (decided on #1727 after round e20, option (A′), as one
-  general limit), and except where a full step leaves f unchanged within 1E-6, so Kraft's test on the change in f stops
-  the search at a point that is no minimum (decided on #1727 after rounds e22 and e23, option (V)): scipy makes the same
-  stop, but where redundant rows make the multipliers not unique its NNLS can choose others, whose penalty shortens the
-  step. A search from the answer goes on to the minimum. `tests/tools/generate_minimize_equal_step_reference.py` records
-  scipy with and without the redundant row, and `tests/engine/test_minimizeEqualStep.ts` pins both; elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. Where scipy stops
+  general limit), and except where a subproblem's multipliers are not unique (rows or bounds
+  held at its step depend on each other): MINIMIZE can then take another path than scipy and stop, without an error,
+  where Kraft's tests stop scipy too (decided on #1727 after rounds e22 to e25, option (W), which widens (V)). Two
+  kinds are pinned. After a full step that leaves f unchanged, a search from the answer goes on to the minimum; where f
+  is nearly flat on the way left, that search stays, as scipy's does, and f scaled up reaches the minimum. A finding
+  falls here only if the multipliers are not unique and scipy, started at MINIMIZE's point, also stays, or makes the
+  same stop without the redundant row. Option (K), choosing such multipliers by scipy's own nonnegative least squares,
+  was tried once and not taken: it reached the minimum on all four review cases, but turned a right answer of another
+  program into scipy's own stop beside it, and not through rounding (#293 holds the attempt).
+  `tests/tools/generate_minimize_equal_step_reference.py` records scipy with and without the redundant row and from
+  the stop, and `tests/engine/test_minimizeEqualStep.ts` pins all of it; elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. Where scipy stops
   successfully short of the minimum, a point whose f is within 1E-6 of scipy's stop counts as that stop (decided on
   #1727 after (B′): contract seeds found small-f programs where both stop on Kraft's absolute |Δf| test at nearby
   points further apart than 1E-4, and scipy started at MINIMIZE's point stays there; limit (1) applied to scipy's stop).

@@ -2,14 +2,17 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy==2.5.5", "scipy==1.18.1"]
 # ///
-"""Programs on which an SLSQP search stops after a full step that leaves f unchanged, against scipy 1.18.1.
+"""Programs whose subproblem's multipliers are not unique, on which MINIMIZE stops short and scipy 1.18.1 does not.
 
 Writes tests/engine/fixtures/minimize-equal-step-reference.json, which tests/engine/test_minimizeEqualStep.ts reads.
-Kraft's test on the change in f (below 1E-6) then holds at a point that is no minimum, in scipy as in MINIMIZE. With a
-redundant row the subproblem's multipliers are not unique, and scipy's choice can shorten that step and go on to the
-minimum. Each program is given with its redundant last row and without it. "minimum" is the program's, by hand;
-"stop" is where the full step lands; "scipy_x" holds scipy's answers (default options) with f scaled by 1, 1 + 1E-12
-and 1 - 1E-12. In "formula", START stands for the start, so the test can search again from the answer.
+A redundant row meets the others at the point the first full step lands on, so more than one set of multipliers is
+valid, and scipy's choice can shorten that step and go on to the minimum. Each program is given with its redundant row
+and without it, where scipy stops too. "minimum" is the program's, by hand; "stop" is where the full step lands;
+"scipy_x" holds scipy's answers (default options) with f scaled by 1, 1 + 1E-12 and 1 - 1E-12, and "scipy_from_stop"
+the same started at the stop. "remedy" is what reaches the minimum: "restart", a second search from the answer, where
+only the full step's unchanged f stopped the first; or "scale", f times a thousand, where f is nearly flat on the way
+left, so a search from the answer stays (scipy's too). In "formula", START stands for the start and SCALED( for the
+factor on f, so the test can apply either.
 Regenerate with:  uv run tests/tools/generate_minimize_equal_step_reference.py
 """
 
@@ -30,8 +33,10 @@ PROGRAMS = [
         "lower": None,
         "rows": [[1, 0], [0, 1], [1, 1]],
         "rhs": [1, 1, 2],
+        "redundant": 2,
         "minimum": [1, 0.75],
         "stop": [1, 1],
+        "remedy": "restart",
     },
     {
         "objective": lambda p: 32 + p[0] + 4.5 * p[1] + 2 * p[2] + 12 * p[0] ** 2,
@@ -40,8 +45,34 @@ PROGRAMS = [
         "lower": -5,
         "rows": [[-1, 0, 0], [0, -1, 0], [-1, -1, 0]],
         "rhs": [-1, -1, -2],
+        "redundant": 2,
         "minimum": [1, 1, -5],
         "stop": [1, 1, -2],
+        "remedy": "restart",
+    },
+    {
+        "objective": lambda p: -p[0] + p[1] / 2048 + 4 * max(0, 0.375 - p[1]) ** 2,
+        "lambda": "-INDEX(p,1)+INDEX(p,2)/2048+4*MAX(0,0.375-INDEX(p,2))^2",
+        "start": [2, 0],
+        "lower": None,
+        "rows": [[1, 0], [0, 1], [1, 1], [0, -1]],
+        "rhs": [1, 1, 2, -0.5],
+        "redundant": 2,
+        "minimum": [1, 0.5],
+        "stop": [1, 1],
+        "remedy": "scale",
+    },
+    {
+        "objective": lambda p: -2 * p[0] + 40 / 141 * (p[0] - 2) ** 2 + 40 / 19 * max(0, 0.95 - p[1]) ** 2 + 0.008 * max(0, p[1] - 0.95) ** 2,
+        "lambda": "-2*INDEX(p,1)+40/141*(INDEX(p,1)-2)^2+40/19*MAX(0,0.95-INDEX(p,2))^2+0.008*MAX(0,INDEX(p,2)-0.95)^2",
+        "start": [2, 0],
+        "lower": None,
+        "rows": [[1, 0], [0, 1], [1, 1]],
+        "rhs": [1, 1, 2],
+        "redundant": 2,
+        "minimum": [1, 0.95],
+        "stop": [1, 1],
+        "remedy": "scale",
     },
 ]
 
@@ -50,29 +81,31 @@ def literal(rows):
     return "{" + ";".join(",".join(str(value) for value in row) for row in rows) + "}"
 
 
-def scipy_answer(program, count, scale):
+def scipy_answer(program, kept, start, scale):
     found = minimize(
         lambda p: scale * program["objective"](p),
-        program["start"],
+        start,
         method="SLSQP",
-        bounds=[(program["lower"], None)] * len(program["start"]),
-        constraints=LinearConstraint(np.array(program["rows"][:count], float), -np.inf, np.array(program["rhs"][:count], float)),
+        bounds=[(program["lower"], None)] * len(start),
+        constraints=LinearConstraint(np.array([program["rows"][at] for at in kept], float), -np.inf, np.array([program["rhs"][at] for at in kept], float)),
     )
     assert found.success, found.message
     return found.x.tolist()
 
 
 def case(program, redundant):
-    count = len(program["rows"]) - (0 if redundant else 1)
+    kept = [at for at in range(len(program["rows"])) if redundant or at != program["redundant"]]
     lower = "" if program["lower"] is None else program["lower"]
-    rows, rhs = literal(program["rows"][:count]), literal([[value] for value in program["rhs"][:count]])
+    rows, rhs = literal([program["rows"][at] for at in kept]), literal([[program["rhs"][at]] for at in kept])
     return {
-        "formula": f"=MINIMIZE(LAMBDA(p,{program['lambda']}),START,{lower},,,{rows},{rhs})",
+        "formula": f"=MINIMIZE(LAMBDA(p,SCALED({program['lambda']})),START,{lower},,,{rows},{rhs})",
         "start": program["start"],
         "redundant": redundant,
         "minimum": program["minimum"],
         "stop": program["stop"],
-        "scipy_x": [scipy_answer(program, count, scale) for scale in SCALES],
+        "remedy": program["remedy"],
+        "scipy_x": [scipy_answer(program, kept, program["start"], scale) for scale in SCALES],
+        "scipy_from_stop": [scipy_answer(program, kept, program["stop"], scale) for scale in SCALES],
     }
 
 
