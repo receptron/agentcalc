@@ -195,4 +195,8 @@ function conditionalLoss(b: BetaShape): (point: UnitPoint) => number {
   return (point) => (point.x > HALF ? complement(point) : difference(point));
 }
 
-export const LARGE_COUNT_QUADRATURE: BetaQuadrature = { overBeta, cdfAt, upperTailAt, scaledPoint, conditionalLoss };
+// max(pA − pB, 0) ≤ pA, so the loss is at most E[pA] ≤ 1; the quadrature's mass of A can run a few ulps past 1.
+// Taken as 1/(1 + β/α), since α + β can overflow where the ratio does not.
+const lossCeiling = ({ alpha, beta }: BetaShape): number => 1 / (1 + beta / alpha);
+
+export const LARGE_COUNT_QUADRATURE: BetaQuadrature = { overBeta, cdfAt, upperTailAt, scaledPoint, conditionalLoss, lossCeiling };

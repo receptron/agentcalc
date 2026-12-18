@@ -30,7 +30,9 @@ Two causes, each enough on its own:
   complement's terms are each about x/2 and cancel, so the difference form stays there (review 24:
   `=BAYES.ABTEST(0,8E15,0,0,1,0.5,"expected_loss")` was 41% low with the mean alone choosing). A logit
   point whose x rounds to 0 keeps the subnormal e^(ln x), and an `overBeta` answer of 0 or below the smallest normal
-  double is taken again with g scaled by 2^64 and divided back; a true zero stays 0. Main's ordinary-count errors at prior
+  double is taken again with g scaled by 2^64 and divided back; a true zero stays 0. A finite large-count loss is capped at E[pA] = 1/(1 + β/α), since max(pA − pB, 0) ≤ pA: the quadrature's
+  mass of A can run a few ulps past 1 (review 27: `=BAYES.ABTEST(5.6E15,5.6E15,0,5.6E15,1,1,"expected_loss")` read
+  1.0000000000000004). Main's ordinary-count errors at prior
   shapes near 0 or the largest double stay (#307). `BAYES.BINOMIAL` still counts the failures first at every count: one
   rounding where `trials − successes` is exact, as it is below 2^53, so not worse than main there; past 2^53 the
   subtraction can round first (`=BAYES.BINOMIAL(3,2^54,1,6)`: exact β 2^54 + 3, main 2^54 + 4, here 2^54).

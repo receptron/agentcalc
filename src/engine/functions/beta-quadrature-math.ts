@@ -97,6 +97,8 @@ export interface BetaQuadrature {
   scaledPoint: (point: UnitPoint, u: number) => UnitPoint | null;
   /** E[max(x − pB, 0)] at A's point x. */
   conditionalLoss: (b: BetaShape) => (point: UnitPoint) => number;
+  /** The most a finite expected loss of choosing B can be beside A. */
+  lossCeiling: (a: BetaShape) => number;
 }
 
 export const ORDINARY_COUNT_QUADRATURE: BetaQuadrature = {
@@ -105,4 +107,5 @@ export const ORDINARY_COUNT_QUADRATURE: BetaQuadrature = {
   upperTailAt,
   scaledPoint,
   conditionalLoss: (b) => lossByDifference(cdfAt, b),
+  lossCeiling: () => Number.POSITIVE_INFINITY,
 };
