@@ -41,7 +41,10 @@ subnormal and where the critical value lies past the old cap: a root found there
 `CAPPED_BELOW_LARGEST`, the old rule kept beside the new one in `doubling-bracket-math.ts`, which stops at the cap and
 adds before halving. The power functions also answer `#NUM!` where alpha's exact tail is subnormal: below twice the
 smallest normal double two-sided, and below it one-sided. They test alpha itself, since halving it first rounds the
-predecessor of twice the smallest normal up onto the normal range.
+predecessor of twice the smallest normal up onto the normal range. The guard is a tradeoff. At a subnormal tail the old
+answers were of three kinds: spurious where the power is near the level (`POWER.TTEST(1,2,1E-310)` was one unit of 1),
+right where the power rounds to 1 (`POWER.TTEST(10,1000,1E-310)` was 1), and already `#NUM!` elsewhere. The guard
+answers `#NUM!` for all of them, giving up the right ones so that no spurious one is answered.
 
 Both searches take their bracket from `src/engine/functions/doubling-bracket-math.ts`: `doubledBracketTop` doubles
 the start below the largest double as before, tries the largest double last, and answers NaN (`#NUM!`) when even it
@@ -74,9 +77,11 @@ answered where the answer rounds to 0 (`CHISQ.INV(5E-324,1)`). Those are a diffe
 rather than the target's.
 
 - A standardized argument that is itself subnormal: the gamma's x / scale rounds before the series sees it, so
-  `GAMMA.INV(5E-324,1,1E100)` answers where that quotient first rounds up from 0, and `GAMMA.INV(5E-324,2,1E308)`
-  overflows its first bracket; the uniform `BETA.INV(5E-324,1,1,0,1E100)` and `DIST`'s gamma ppf at a large scale
-  answer 0. The fix covers targets, not the grid of a rescaled argument.
+  `GAMMA.INV(5E-324,1,1E100)` answers where that quotient first rounds up from 0; the uniform
+  `BETA.INV(5E-324,1,1,0,1E100)` and `DIST`'s gamma ppf at a large scale answer 0. The fix covers targets, not the grid
+  of a rescaled argument.
+- An initial bracket that overflows: `GAMMA.INV(5E-324,2,1E308)` has a normal standardized root, but its first bracket,
+  a multiple of the scale, is already past the largest double, so it answers `#NUM!` before searching.
 - `PROPORTION.CI`'s `"beta"` method halves alpha before both beta searches, so a subnormal alpha loses its last bit
   there (`INDEX(PROPORTION.CI(2,2,5E-324,"beta"),1,1)` is 0). Carrying the scaled half through would need a scaled
   target argument on `betaQuantile` and `betaUpperQuantile`; it is left out, and the claim covers no pre-halved caller.

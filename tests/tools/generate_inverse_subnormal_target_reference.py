@@ -25,15 +25,19 @@ QUADRATURE_REACH = 400
 
 def beta_by_quadrature(x, a, b):
     """I_x(a, b) as the integral of t^(a−1) (1−t)^(b−1) / B(a, b) over [0, x], for x below the mean: the integrand
-    rises steeply to x, so the interval is split at multiples of its log-slope there. From the mean on it answers ½,
-    above every target here, which is all a bisection for one asks of it."""
+    rises steeply to x, so it is integrated in units u of its log-slope there, t = x − u / slope, as density(x) / slope
+    times the integral of density(t) / density(x), which is 1 at u = 0. quad's stopping error is absolute, so the
+    integrand is kept of order one. From the mean on it answers ½, above every target here, which is all a bisection
+    for one asks of it."""
     slope = (a - 1) / x - (b - 1) / (1 - x)
     if slope <= 0:
         return mpf(1) / 2
-    log_beta = log(beta(a, b))
-    density = lambda t: exp((a - 1) * log(t) + (b - 1) * log(1 - t) - log_beta)
-    points = [max(mpf(0), x - mpf(k) / slope) for k in (QUADRATURE_REACH, 100, 30, 10, 3, 1)] + [x]
-    return quad(density, points)
+    log_density = lambda t: (a - 1) * log(t) + (b - 1) * log(1 - t) - log(beta(a, b))
+    at_x = log_density(x)
+    relative = lambda u: exp(log_density(x - u / slope) - at_x)
+    reach = min(mpf(QUADRATURE_REACH), slope * x)
+    points = [mpf(0)] + [mpf(k) for k in (1, 3, 10, 30, 100) if k < reach] + [reach]
+    return exp(at_x) / slope * quad(relative, points)
 
 
 def lower_beta(x, a, b):
@@ -160,6 +164,8 @@ CASES = [
     ("=T.INV(2.5E-309,1)", lambda: -cot(pi * mpf(2.5e-309))),
     # d1·x overflows on the way to this root, which sits near the largest double.
     ("=F.INV.RT(2.5808940873338433E-308,12,2)", lambda: f_inv_rt(mpf(parsed(2.5808940873338433e-308)), 12, 2)),
+    # Exponential: −scale · ln(1 − p), a root whose bracket's ends sum past the largest double.
+    ("=GAMMA.INV(0.8,1,8E307)", lambda: -mpf(8e307) * log1p(-mpf(0.8))),
 ]
 
 # The upper-tail quantiles no Excel name reaches with a subnormal target, as (name, arguments, answer).
