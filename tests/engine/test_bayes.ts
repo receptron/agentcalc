@@ -8,7 +8,8 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 import { EXACT_TERMS, expectedLossOfB, liftInterval, probabilityBBetter, quadratureBBeatsA } from "../../src/engine/functions/ab-test-math.ts";
-import { meanOf, overBeta, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
+import { LARGE_COUNT_QUADRATURE } from "../../src/engine/functions/beta-quadrature-large-count-math.ts";
+import { meanOf, ORDINARY_COUNT_QUADRATURE, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
 import { logBeta } from "../../src/engine/functions/special-functions.ts";
 import { betaPosterior, betaShapes, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -259,7 +260,7 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
       const shape = { alpha, beta };
       assert.ok(
         close(
-          overBeta(shape, shape, () => 1),
+          LARGE_COUNT_QUADRATURE.overBeta(shape, shape, () => 1),
           1,
           NARROW_AGREEMENT,
         ),
@@ -276,14 +277,14 @@ describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape mee
     const normaliser = logBeta(shape.alpha, shape.beta);
     const nanWhereDensityVanishes = (point: { logX: number; logComplement: number }): number =>
       shape.alpha * point.logX + shape.beta * point.logComplement - normaliser < DENSITY_SURELY_ZERO_LOG ? Number.NaN : 1;
-    assert.ok(close(overBeta(shape, shape, nanWhereDensityVanishes), 1, QUADRATURE_AGREEMENT));
+    assert.ok(close(LARGE_COUNT_QUADRATURE.overBeta(shape, shape, nanWhereDensityVanishes), 1, QUADRATURE_AGREEMENT));
   });
   // Over x, the first interval of this narrow shape samples below 0.1, where its density underflows to 0.
   it("skips the integrand over x where A's density is 0", () => {
     const shape = { alpha: 20001, beta: 20001 };
     assert.ok(
       close(
-        overBeta(shape, shape, (point) => (point.x < 0.1 ? Number.NaN : 1)),
+        LARGE_COUNT_QUADRATURE.overBeta(shape, shape, (point) => (point.x < 0.1 ? Number.NaN : 1)),
         1,
         QUADRATURE_AGREEMENT,
       ),
@@ -380,22 +381,39 @@ describe("BAYES.ABTEST where an arm is placed, to the agreement a double's place
   });
 
   it("answers #NUM! where a shape's sum passes the largest double, which no break can be placed about", () => {
-    ["1E308,1E308,1E308,1E308,1,1E308", "0,0,0,0,1E308,1E308"].forEach((arms) => assert.deepEqual(answers(`=BAYES.ABTEST(${arms})`)[0], "#NUM!", arms));
-  });
-
-  it("integrates the mass a prior shape far below 1 leaves near 0 over the logit", () => {
-    const [probability] = answers("=BAYES.ABTEST(1,1,1,2,0.5,1E-20)");
-    assert.ok(close(probability, 1e-20 * (2 * Math.LN2 - 0.5), QUADRATURE_AGREEMENT), String(probability));
-    const [loss] = answers('=BAYES.ABTEST(0,0,0,0,1E-20,1,"expected_loss")');
-    assert.ok(close(loss, 1e-20, QUADRATURE_AGREEMENT), String(loss));
+    assert.deepEqual(answers("=BAYES.ABTEST(1E308,1E308,1E308,1E308,1,1E308)")[0], "#NUM!");
   });
 });
 
 describe("BAYES.ABTEST where a prior shape is near the smallest double", () => {
   it("answers #NUM! rather than failing where a prior shape is too small for its tail to be integrated", () => {
-    assert.deepEqual(answers("=BAYES.ABTEST(1,1,1,1,0.5,1E-310)")[0], "#NUM!");
+    assert.deepEqual(answers("=BAYES.ABTEST(1E17,1E17,1E17,1E17,0.5,1E-310)")[0], "#NUM!");
     const [found] = answers("=BAYES.ABTEST(1,1,1,1,1E-310,0.5)");
     assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${String(found)}`);
+  });
+});
+
+// Each formula's answer as computed before the large-count routes, which ordinary counts keep exactly, errors included.
+const ORDINARY_COUNT_ANSWERS: readonly (readonly [string, number])[] = [
+  ['0,0,0,0,1E-200,1E-200,"expected_loss"', 0.2499999999999966],
+  ['0,0,0,0,1,1E308,"expected_loss"', 4.686676427501217e-309],
+  ['0,89,17999,17999,1,1,"expected_loss"', 6.939224404923642e-250],
+  ['0,119,5999,6000,1,1,"expected_loss"', 1.6447437004852477e-257],
+  ['0,529,536,536,1,1,"expected_loss"', 2.5e-323],
+  ["1165,1165,0,299,0.5,1", 4e-323],
+  ['0,350,550,550,1,1,"expected_loss"', 6.168632889209838e-264],
+  ['0,300,100,100,3,1,"expected_loss"', 4.13047714806791e-98],
+  ["583,583,24,596,0.5,0.5", 1.7221787059e-313],
+  ['0,951,480,592,1,1,"expected_loss"', 6.608759893316201e-295],
+  ["0,0,0,0,1E308,1E308", 0],
+];
+
+describe("BAYES.ABTEST below LARGE_COUNT trials", () => {
+  it("answers exactly as before the large-count routes", () => {
+    ORDINARY_COUNT_ANSWERS.forEach(([arms, expected]) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(Object.is(found, expected), `${arms}: ${String(found)}`);
+    });
   });
 });
 
@@ -414,29 +432,6 @@ describe("a Beta posterior's shapes past 2^53", () => {
   it("breaks a lift's quadrature where the scaled arm ends", () => {
     const [lower] = answers(`=BAYES.ABTEST(${LIFT_LOWER?.arms ?? ""})`);
     assert.ok(close(lower, LIFT_LOWER?.expected ?? Number.NaN, QUADRATURE_AGREEMENT), String(lower));
-  });
-});
-
-describe("BAYES.ABTEST at ordinary counts where the answer is tiny", () => {
-  it("keeps the expected loss beside a B of β 1, over the logit and over x", () => {
-    const references = placementCases("lossBetaOne");
-    assert.equal(references.length, 2);
-    references.forEach(({ arms, expected }) => {
-      const [found] = answers(`=BAYES.ABTEST(${arms})`);
-      assert.ok(close(found, expected, QUADRATURE_AGREEMENT), `${arms}: ${String(found)}`);
-    });
-  });
-
-  it("keeps the expected loss far below B's mean, where the difference of distributions cancels", () => {
-    const [reference] = placementCases("lossAlphaOne");
-    const [found] = answers(`=BAYES.ABTEST(${reference?.arms ?? ""})`);
-    assert.ok(close(found, reference?.expected ?? Number.NaN, QUADRATURE_AGREEMENT), String(found));
-  });
-
-  it("keeps a subnormal probability", () => {
-    const [reference] = placementCases("subnormal");
-    const [found] = answers(`=BAYES.ABTEST(${reference?.arms ?? ""})`);
-    assert.ok(close(found, reference?.expected ?? Number.NaN, QUADRATURE_AGREEMENT), String(found));
   });
 });
 
@@ -473,16 +468,16 @@ describe(`generated posteriors (seed ${baseSeed}; rerun with BAYES_SEED=${baseSe
   it("the exact sum agrees with the quadrature, and P(B > A) + P(A > B) = 1", () => {
     forTrials(baseSeed, 40, (random) => {
       const [a, b] = [randomShape(random), randomShape(random)];
-      const bBetter = probabilityBBetter(a, b);
-      assert.ok(Math.abs(bBetter - quadratureBBeatsA(a, b)) <= QUADRATURE_AGREEMENT, `${JSON.stringify([a, b])}`);
-      assert.ok(Math.abs(bBetter + probabilityBBetter(b, a) - 1) <= QUADRATURE_AGREEMENT, `${JSON.stringify([a, b])}`);
+      const bBetter = probabilityBBetter(a, b, ORDINARY_COUNT_QUADRATURE);
+      assert.ok(Math.abs(bBetter - quadratureBBeatsA(a, b, ORDINARY_COUNT_QUADRATURE)) <= QUADRATURE_AGREEMENT, `${JSON.stringify([a, b])}`);
+      assert.ok(Math.abs(bBetter + probabilityBBetter(b, a, ORDINARY_COUNT_QUADRATURE) - 1) <= QUADRATURE_AGREEMENT, `${JSON.stringify([a, b])}`);
     });
   });
 
   it("the expected losses either way round differ by the difference of the means", () => {
     forTrials(baseSeed + 3, 40, (random) => {
       const [a, b] = [randomShape(random), randomShape(random)];
-      const difference = expectedLossOfB(a, b) - expectedLossOfB(b, a);
+      const difference = expectedLossOfB(a, b, ORDINARY_COUNT_QUADRATURE) - expectedLossOfB(b, a, ORDINARY_COUNT_QUADRATURE);
       assert.ok(Math.abs(difference - (meanOf(a) - meanOf(b))) <= QUADRATURE_AGREEMENT, JSON.stringify([a, b]));
     });
   });
@@ -514,8 +509,8 @@ describe(`generated posteriors (seed ${baseSeed}; rerun with BAYES_SEED=${baseSe
   it("the lift interval lies above 0 exactly when P(B > A) is past its upper tail", () => {
     forTrials(baseSeed + 2, 12, (random) => {
       const [a, b] = [randomShape(random), randomShape(random)];
-      const interval = liftInterval(a, b, LIFT_LEVEL);
-      const bBetter = probabilityBBetter(a, b);
+      const interval = liftInterval(a, b, LIFT_LEVEL, ORDINARY_COUNT_QUADRATURE);
+      const bBetter = probabilityBBetter(a, b, ORDINARY_COUNT_QUADRATURE);
       const [lowTail, highTail] = [(1 - LIFT_LEVEL) / 2, (1 + LIFT_LEVEL) / 2];
       if (isSpreadsheetErrorValue(interval) || [lowTail, highTail].some((tail) => Math.abs(bBetter - tail) < QUADRATURE_AGREEMENT)) return;
       assert.equal(interval[0] > 0, bBetter > highTail, JSON.stringify({ a, b, interval, bBetter }));

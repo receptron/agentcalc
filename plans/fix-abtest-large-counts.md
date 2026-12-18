@@ -12,6 +12,16 @@ Two causes, each enough on its own:
 
 ## Fix
 
+- **Only large counts take the routes below** (review 21, the owner's decision). Three review rounds in a row found
+  `BAYES.ABTEST`'s expected loss or tail less accurate than main at ordinary counts, where main's answer was right, so
+  `isLargeCount` (large-count-math.ts) permits them only where either arm's trials reach `LARGE_COUNT`, below which a
+  posterior with prior shapes of at least 1 spans `PLACED_SPACINGS` doubles' spacings about its mean. Below it, the
+  probability, the expected loss and the lift interval are main's computation exactly: the shapes summed left to right
+  and main's quadrature (`beta-quadrature-math.ts`, `ORDINARY_COUNT_QUADRATURE`). Past it, the shapes count the failures
+  first and `beta-quadrature-large-count-math.ts` (`LARGE_COUNT_QUADRATURE`) integrates; `ab-test-math.ts` takes either
+  as a `BetaQuadrature`. Review 20's loss series and subnormal retry served ordinary counts only and are removed; main's
+  ordinary-count errors at prior shapes near 0 or the largest double stay, filed separately. `BAYES.BINOMIAL` still counts
+  the failures first at every count, a single rounding of an exact difference.
 - `betaShapes` (conjugate-posterior-math.ts, pure) counts the failures before adding the prior. `BAYES.BINOMIAL`'s
   `betaPosterior` and `BAYES.ABTEST`'s arms both read their shapes through it.
 - `logitBreaks` takes the centre as `log α - log β`, the same logit of the mean, without the cancellation.
@@ -51,15 +61,6 @@ Two causes, each enough on its own:
   main).
 - A tail bound past the largest double (a prior shape near the smallest double) answers `#NUM!` rather than failing
   to build its breaks.
-- Review 20, tiny answers at ordinary counts: the expected loss's x·F_B(x) − E[pB]·F_B⁺(x) cancels below B's mean,
-  and on this PR's breaks and closed-form tails its rounding noise kept pieces from
-  settling until the quadrature's budget ran out (`=BAYES.ABTEST(0,350,550,550,1,1,"expected_loss")`, exact
-  1/(552·C(903,351)); `(0,951,480,592,1,1,"expected_loss")` beside A's α of 1). Below a fraction of B's mean it is now
-  summed as a series of positive terms, x^α(1 − x)^β/B(α, β) · Σ_{n≥1} xⁿ (α+β)_{n−1}/(α+1)_{n−1} · (α+βn)/(α(α+β)(α+n))
-  (`beta-conditional-loss-math.ts`), and as the difference above it. For a β of 1 that series is x^(α+1)/(α+1); the
-  closed form is not taken separately, as the series meets it within the suite's agreement. A subnormal integral's
-  relative tolerance underflows, so its pieces never settle: `overBeta` takes it again with g scaled by 2^64 and
-  divides back (`=BAYES.ABTEST(583,583,24,596,0.5,0.5)`), for the probability, the loss and the lift alike.
 
 ## Scope
 
