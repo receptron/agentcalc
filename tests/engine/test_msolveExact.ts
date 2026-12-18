@@ -81,25 +81,55 @@ function randomSystem(random: Random): { a: Matrix; b: Matrix; columnShifts: num
   return { a, b, columnShifts };
 }
 
-// One rounding is half a unit at 53 bits, or half the smallest number where the entry is subnormal: the grid
-// there is fixed, so a relative half unit falls short of it. An entry may also be off by the smallest number:
-// a B entry that its row's equilibration or its column's shift takes below the normal range is rounded there
-// before the quotient is, and shifted back.
+// One rounding is a relative half unit, and below the normal range half the grid's fixed step as well: there the
+// quotient is rounded to full precision first and then onto that grid.
 const HALF_UNIT: Rational = rationalOf(2 ** -53);
-const SMALLEST: Rational = rationalOf(Number.MIN_VALUE);
-const HALF_SMALLEST: Rational = dividedBy(SMALLEST, rationalOf(2));
+const HALF_SMALLEST: Rational = dividedBy(rationalOf(Number.MIN_VALUE), rationalOf(2));
+const SMALLEST_NORMAL_RATIONAL: Rational = rationalOf(SMALLEST_NORMAL);
 // A diagonal system's B spans the number range: entries from 2^-FULL_SPAN to 2^FULL_SPAN.
 const FULL_SPAN = 1070;
 
-/** Each entry of `answer` within one rounding of the exact entry plus SMALLEST. */
+/** One rounding of `value`. */
+const entryBound = (value: Rational): Rational =>
+  plus(times(HALF_UNIT, absolute(value)), atMostRational(SMALLEST_NORMAL_RATIONAL, absolute(value)) ? rationalOf(0) : HALF_SMALLEST);
+
+const isEntryClose = (answer: number, value: Rational): boolean => atMostRational(absolute(minus(rationalOf(answer), value)), entryBound(value));
+
+/** Each entry of `answer` within entryBound of the exact entry. */
 function assertEntriesClose(answer: Matrix, exact: Rational[][], label: string): void {
-  exact.forEach((row, r) =>
-    row.forEach((value, c) => {
-      const bound = plus(plus(times(HALF_UNIT, absolute(value)), HALF_SMALLEST), SMALLEST);
-      assert.ok(atMostRational(absolute(minus(rationalOf(answer[r]?.[c] ?? 0), value)), bound), `${label} entry ${r},${c}`);
-    }),
-  );
+  exact.forEach((row, r) => row.forEach((value, c) => assert.ok(isEntryClose(answer[r]?.[c] ?? 0, value), `${label} entry ${r},${c}`)));
 }
+
+/** MSOLVE's answer to `a`·X = `b`, held entry by entry to the exact solution. */
+function assertSolvedClose(a: Matrix, b: Matrix, label: string): void {
+  const exact = exactSolution(a, b);
+  const answer = solveSystem(a, b);
+  if (exact === null || isSpreadsheetErrorValue(answer)) return assert.fail(`${label}: expected a finite answer`);
+  assertEntriesClose(answer, exact, label);
+}
+
+describe("the entry bound, on either side of the smallest normal number", () => {
+  const steps = (count: number): number => count * Number.MIN_VALUE;
+  const isOffBy = (value: number, count: number): boolean =>
+    isEntryClose(value + steps(count), rationalOf(value)) || isEntryClose(value - steps(count), rationalOf(value));
+  // Two fifths of a grid step past `value`: nearer it than the next step.
+  const pastBy = (value: number): Rational => plus(rationalOf(value), times(rationalOf(steps(1)), dividedBy(rationalOf(2), rationalOf(5))));
+
+  [steps(612), SMALLEST_NORMAL - steps(1), SMALLEST_NORMAL, SMALLEST_NORMAL + steps(1)].forEach((value) => {
+    it(`accepts ${value} itself and rejects one step from it`, () => {
+      assert.ok(isEntryClose(value, rationalOf(value)));
+      assert.ok(!isOffBy(value, 1));
+    });
+  });
+
+  // Just below the normal range the relative half unit is itself near half a step, so the bound nears a step.
+  [steps(612), SMALLEST_NORMAL, SMALLEST_NORMAL + steps(1)].forEach((value) => {
+    it(`answers a value between steps past ${value} only with the nearer step`, () => {
+      assert.ok(isEntryClose(value, pastBy(value)));
+      assert.ok(!isEntryClose(value + steps(1), pastBy(value)));
+    });
+  });
+});
 
 describe("MSOLVE against the exact solution", () => {
   it("keeps a solution's smallest entry beside one near the largest number", () => {
@@ -116,7 +146,7 @@ describe("MSOLVE against the exact solution", () => {
     assert.deepEqual(solveSystem(a, b), b);
   });
 
-  it("keeps a subnormal entry within one smallest number when B's column overflows at the solution's own size", () => {
+  it("rounds a subnormal entry once when B's column overflows at the solution's own size", () => {
     const a = [
       [0, 0, 1.278741661431958e60, 0],
       [1.3934830702362848e-134, 0, 0, 0],
@@ -124,25 +154,7 @@ describe("MSOLVE against the exact solution", () => {
       [0, 0, 0, 2.715232279337608e-124],
     ];
     const b = [[-2.1521500225911177e235], [-2.39069643671902e174], [-7.358460727609339e-212], [-1.0680202888499945e33]];
-    const exact = exactSolution(a, b);
-    const answer = solveSystem(a, b);
-    if (exact === null || isSpreadsheetErrorValue(answer)) return assert.fail("expected a finite answer");
-    assertEntriesClose(answer, exact, "pinned");
-  });
-
-  it("keeps a subnormal quotient within one smallest number of its rounding when row equilibration takes B's entry below the normal range", () => {
-    const a = [
-      [6.837279460873453e45, 0],
-      [0, 2.6035114144305885e-39],
-    ];
-    const b = [
-      [2.1538003546206824e-271, 7.020645387830156e242],
-      [-4.2061019303890676e269, 4.456195799223482e201],
-    ];
-    const exact = exactSolution(a, b);
-    const answer = solveSystem(a, b);
-    if (exact === null || isSpreadsheetErrorValue(answer)) return assert.fail("expected a finite answer");
-    assertEntriesClose(answer, exact, "pinned");
+    assertSolvedClose(a, b, "pinned");
   });
 
   it("answers a solution that the first substitution overflows, not #NUM!", () => {
@@ -155,6 +167,36 @@ describe("MSOLVE against the exact solution", () => {
     const answer = solveSystem(a, b);
     if (exact === null || isSpreadsheetErrorValue(answer)) return assert.fail(JSON.stringify(answer));
     [0, 1].forEach((row) => assertColumnClose([answer[row] ?? []], [exact[row] ?? []], [rationalOf(1)], 0, `row ${row}`));
+  });
+});
+
+describe("MSOLVE on the diagonal systems of failed seeds, whose quotients are subnormal", () => {
+  it("rounds a subnormal quotient once when row equilibration takes B's entry below the normal range", () => {
+    const a = [
+      [6.837279460873453e45, 0],
+      [0, 2.6035114144305885e-39],
+    ];
+    const b = [
+      [2.1538003546206824e-271, 7.020645387830156e242],
+      [-4.2061019303890676e269, 4.456195799223482e201],
+    ];
+    assertSolvedClose(a, b, "seed 371942");
+  });
+
+  it("rounds a subnormal quotient once when B's column is solved shifted down to keep another entry finite", () => {
+    const a = [
+      [0, 1.9308334286712187e57, 0, 0],
+      [0, 0, 0, -1.48205141693674e43],
+      [0, 0, 8.398678794783769e26, 0],
+      [6.954883315122303e-62, 0, 0, 0],
+    ];
+    const b = [
+      [4.958108270994482e252, 7.32574976956462e103],
+      [-4.478723286139632e-278, -1.1693189067209233e32],
+      [-4.0456886349141067e-141, -5.148886170790665e118],
+      [-8.622021954819156e246, 2.7096371028298197e62],
+    ];
+    assertSolvedClose(a, b, "seed 74104");
   });
 });
 

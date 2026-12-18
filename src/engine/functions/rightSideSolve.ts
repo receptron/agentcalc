@@ -18,6 +18,9 @@ export interface ScaledSolution {
   readonly exponent: number;
 }
 
+const SMALLEST_NORMAL = 2 ** -1022;
+// A B entry within this many binary places above the normal range may still have a quotient below it.
+const BELOW_NORMAL_MARGIN = 64;
 // 2^LARGEST_EXPONENT is the largest power of two, and the column is 0 once shifted below 2^SMALLEST_POWER.
 const LARGEST_EXPONENT = 1023;
 const SMALLEST_POWER = -1074;
@@ -55,4 +58,56 @@ export function solvedColumn(decomposition: Decomposition, column: readonly numb
   const ownSize = Math.max(0, top - LARGEST_EXPONENT);
   const placements = headExponent > ownSize ? [ownSize, headExponent] : [headExponent];
   return placements.map(attempt).find(isFiniteSolution) ?? first;
+}
+
+/** X's entries: `solution` shifted back, column i of A' being column i of A times 2^-columnExponents[i]. */
+const shiftedBack = ({ values, exponent }: ScaledSolution, columnExponents: readonly number[]): number[] =>
+  values.map((value, row) => timesPowerOfTwo(value, exponent - (columnExponents[row] ?? 0)));
+
+const isBelowNormal = (value: number): boolean => Math.abs(value) < SMALLEST_NORMAL;
+
+/** The column's nonzero entries that R·B, solved at 2^-exponent, holds within BELOW_NORMAL_MARGIN binary places
+ *  of the normal range or below it; 0 elsewhere. */
+export const entriesNearBelowNormalAt = (column: readonly number[], rowExponents: readonly number[], exponent: number): number[] =>
+  column.map((value, row) => (value !== 0 && isBelowNormal(timesPowerOfTwo(value, -((rowExponents[row] ?? 0) + exponent + BELOW_NORMAL_MARGIN))) ? value : 0));
+
+/** `rest` plus `apart` as X's entries, entry by entry. Where one part is exactly 0 before it is shifted back, the
+ *  entry is the other part's, so a zero that only underflowed in shifting back keeps its sign; where both parts
+ *  are not but their sum is 0, its sign is unknown, so the entry is NaN: no finer value. */
+export const summed = (rest: ScaledSolution, apart: ScaledSolution, columnExponents: readonly number[]): number[] => {
+  const [restValues, apartValues] = [rest, apart].map((part) => shiftedBack(part, columnExponents));
+  return (restValues ?? []).map((value, row) => {
+    if (rest.values[row] === 0) return apartValues?.[row] ?? 0;
+    if (apart.values[row] === 0) return value;
+    const sum = value + (apartValues?.[row] ?? 0);
+    return sum === 0 ? Number.NaN : sum;
+  });
+};
+
+/** Entry i of `answer`, or of `finer` where `answer`'s is below the normal range and `finer`'s is finite. */
+export const keptBelowNormal = (answer: readonly number[], finer: readonly number[]): number[] =>
+  answer.map((value, row) => {
+    const finerValue = finer[row] ?? value;
+    return isBelowNormal(value) && Number.isFinite(finerValue) ? finerValue : value;
+  });
+
+/** Column `column` of X. B's entries that the chosen power of two takes below the normal range, or near enough
+ *  that their quotients fall below it, are rounded there, on a grid that may be coarser than the answer's; so X's
+ *  entries below the normal range are taken from those entries solved apart, at their own power of two, plus the rest. */
+export function answeredColumn(
+  decomposition: Decomposition,
+  column: readonly number[],
+  rowExponents: readonly number[],
+  columnExponents: readonly number[],
+): number[] {
+  const solution = solvedColumn(decomposition, column, rowExponents);
+  const answer = shiftedBack(solution, columnExponents);
+  const small = entriesNearBelowNormalAt(column, rowExponents, solution.exponent);
+  if (!answer.some(isBelowNormal) || small.every((value) => value === 0)) return answer;
+  const rest = solvedColumn(
+    decomposition,
+    column.map((value, row) => (small[row] === 0 ? value : 0)),
+    rowExponents,
+  );
+  return keptBelowNormal(answer, summed(rest, solvedColumn(decomposition, small, rowExponents), columnExponents));
 }

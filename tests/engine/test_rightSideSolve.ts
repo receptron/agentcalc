@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { seededRandom, type Random } from "./seededRandom.ts";
 import { atMost, distance, dyadicOf, type Dyadic } from "./exactDyadic.ts";
-import { solvedColumn, type ScaledSolution } from "../../src/engine/functions/rightSideSolve.ts";
+import { entriesNearBelowNormalAt, keptBelowNormal, solvedColumn, summed, type ScaledSolution } from "../../src/engine/functions/rightSideSolve.ts";
 import { equilibrated } from "../../src/engine/functions/equilibration.ts";
 import { decompose, solve, type Decomposition, type Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
@@ -60,6 +60,64 @@ describe("solvedColumn", () => {
     assert.ok(values.every(Number.isFinite));
     assert.equal(timesPowerOfTwo(values[1] ?? 0, exponent), 2 ** 600);
     assert.equal(values[0], -(2 ** (1200 - exponent)));
+  });
+});
+
+describe("entriesNearBelowNormalAt", () => {
+  it("keeps the nonzero entries that the shifts take within the margin above the normal range or below it", () => {
+    assert.deepEqual(entriesNearBelowNormalAt([1, 2 ** -1000, 0, -(2 ** -900)], [0, 0, 0, 0], 0), [0, 2 ** -1000, 0, 0]);
+    assert.deepEqual(entriesNearBelowNormalAt([2 ** -959, 2 ** -958], [0, 0], 0), [2 ** -959, 0]);
+  });
+
+  it("counts the row's and the column's shift, and keeps an entry the shift takes past the smallest number", () => {
+    assert.deepEqual(entriesNearBelowNormalAt([2 ** -958, 2 ** -958], [0, 1], 0), [0, 2 ** -958]);
+    assert.deepEqual(entriesNearBelowNormalAt([2 ** -958], [0], 1), [2 ** -958]);
+    assert.deepEqual(entriesNearBelowNormalAt([Number.MIN_VALUE], [0], 2), [Number.MIN_VALUE]);
+  });
+
+  it("answers an empty column as empty, and keeps no infinity or NaN", () => {
+    assert.deepEqual(entriesNearBelowNormalAt([], [], 0), []);
+    assert.deepEqual(entriesNearBelowNormalAt([Number.POSITIVE_INFINITY, Number.NaN], [0, 0], 0), [0, 0]);
+  });
+});
+
+describe("summed", () => {
+  const scaled = (values: number[], exponent: number): ScaledSolution => ({ values, exponent });
+
+  it("adds the parts entry by entry, each shifted back", () => {
+    assert.deepEqual(summed(scaled([1, 2 ** -1074], 1), scaled([0.5, 2 ** -1074], 0), [0, 0]), [2.5, 3 * 2 ** -1074]);
+    assert.deepEqual(summed(scaled([1], 0), scaled([1], 0), [3]), [2 ** -2]);
+  });
+
+  it("answers the other part where one is exactly 0, keeping the sign of a zero that underflowed", () => {
+    assert.ok(Object.is(summed(scaled([0], 0), scaled([-(2 ** -600)], -600), [0])[0], -0));
+    assert.ok(Object.is(summed(scaled([-(2 ** -600)], -600), scaled([0], 0), [0])[0], -0));
+    assert.ok(Object.is(summed(scaled([-0], 0), scaled([0], 0), [0])[0], 0));
+  });
+
+  it("answers NaN where both parts are nonzero and their sum is 0, cancelled or underflowed, as its sign is unknown", () => {
+    assert.ok(Number.isNaN(summed(scaled([-1], 1), scaled([2], 0), [0])[0]));
+    assert.ok(Number.isNaN(summed(scaled([-(2 ** -600)], -600), scaled([2 ** -600], -500), [0])[0]));
+  });
+
+  it("answers an empty rest as empty and reads a missing entry apart as 0", () => {
+    assert.deepEqual(summed(scaled([], 0), scaled([1], 0), []), []);
+    assert.deepEqual(summed(scaled([3], 0), scaled([], 0), [0]), [3]);
+  });
+});
+
+describe("keptBelowNormal", () => {
+  it("takes the finer entry only where the answer's is below the normal range", () => {
+    assert.deepEqual(keptBelowNormal([1, 2 ** -1030, 0], [3, 2 ** -1029, Number.MIN_VALUE]), [1, 2 ** -1029, Number.MIN_VALUE]);
+  });
+
+  it("keeps the answer's entry where the finer one is not finite or missing", () => {
+    assert.deepEqual(keptBelowNormal([2 ** -1030, 0, Number.MIN_VALUE], [Number.POSITIVE_INFINITY, Number.NaN]), [2 ** -1030, 0, Number.MIN_VALUE]);
+  });
+
+  it("keeps a normal entry, an infinity and NaN of the answer whatever the finer one holds", () => {
+    assert.deepEqual(keptBelowNormal([2 ** -1022, Number.NEGATIVE_INFINITY, Number.NaN], [1, 2, 3]), [2 ** -1022, Number.NEGATIVE_INFINITY, Number.NaN]);
+    assert.deepEqual(keptBelowNormal([], [1]), []);
   });
 });
 

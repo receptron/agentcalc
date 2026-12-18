@@ -6,7 +6,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { decompose, finiteOrNum, isSquare, type Matrix } from "./matrix-math";
 import { equilibrated, halfScaleExponent, largestMagnitude } from "./equilibration";
-import { solvedColumn } from "./rightSideSolve";
+import { answeredColumn } from "./rightSideSolve";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 // An entry may differ from its mirror by this share of the largest magnitude and still be read as symmetric,
@@ -101,11 +101,8 @@ export function solveSystem(a: Matrix, b: Matrix): Matrix | SpreadsheetError {
   const balanced = equilibrated(a);
   const decomposition = decompose(balanced.matrix);
   if (!decomposition) return NUM_ERROR;
-  const columns = transpose(b).map((column) => solvedColumn(decomposition, column, balanced.rowExponents));
-  const shiftedBack = columns.map(({ values, exponent }) =>
-    values.map((value, row) => timesPowerOfTwo(value, exponent - (balanced.columnExponents[row] ?? 0))),
-  );
-  return finiteOrNum(transpose(shiftedBack));
+  const columns = transpose(b).map((column) => answeredColumn(decomposition, column, balanced.rowExponents, balanced.columnExponents));
+  return finiteOrNum(transpose(columns));
 }
 
 /** Fills column `j` of the Cholesky factor; false when its pivot is not positive. */

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix: a bracketed reference in a range chain of two operands, a cell and a call of CHOOSE, IF, IFS, SWITCH, INDEX, OFFSET or INDIRECT whose arguments are cells, numbers, text, errors, TRUE or FALSE and the operators between them, with a range only where the call may answer it, written with no space as a whole argument of ROWS, COLUMNS, AREAS, SUM, COUNT, COUNTA, AVERAGE, MIN or MAX or the whole formula in a formula with no LET or LAMBDA, whose call names a sheet only among its arguments, such as `=ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))`, answers as the chain without the brackets (5, not 1) ([#265](https://github.com/receptron/agentcalc/issues/265)).
+- Fix: `MSOLVE` answers an entry of X below the normal range as its quotient at full precision rounds to that range, where B's entry for it was rounded below that range before the solve: by its row's scaling, as in `=MSOLVE({6.837279460873453E45,0;0,2.6035114144305885E-39},{2.1538003546206824E-271;-4.2061019303890676E269})`, whose first entry is now 3.150084E-317 (3.1500845E-317 before), or with the column shifted down to keep another entry finite, as in `=MSOLVE({-1.48205141693674E43,0;0,6.954883315122303E-62},{-4.478723286139632E-278;-8.622021954819156E246})`, whose first entry is now 3.024E-321 (3.014E-321 before). An entry in the normal range is unchanged ([#105](https://github.com/receptron/agentcalc/issues/105)).
 
 ## 1.4.0
 
