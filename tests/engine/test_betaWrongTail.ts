@@ -1,0 +1,45 @@
+// The incomplete beta beside one shape far larger than the other (#288): x and the turning point both rounded towards 1
+// and compared equal, so the tail past the turn was taken where x lay below it. Reference values from mpmath at 60
+// digits; generated cases print their seed, rerun one with BETA_WRONG_TAIL_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { assertRelativelyClose } from "./closeness.ts";
+import { formulaValue } from "./formulaAnswers.ts";
+import { forTrials } from "./seededRandom.ts";
+import { regularizedBetaFromLogs } from "../../src/engine/functions/special-functions.ts";
+
+const SEED = Number(process.env["BETA_WRONG_TAIL_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 400;
+const SUM_AGREEMENT = 1e-12;
+// Shapes this far apart put x and the turn within a double's spacing of 1.
+const HUGE_DECADES = { from: 16, spread: 30 };
+const SMALL_DECADES = { from: -3, spread: 6 };
+const COMPLEMENT_DECADES = { from: -3, spread: 6 };
+
+describe("the incomplete beta beside one shape far larger than the other", () => {
+  it("takes the tail below the turn where x and the turn both round to 1", () => {
+    const x = 1e-20;
+    assertRelativelyClose(regularizedBetaFromLogs(Math.log1p(-x), Math.log(x), 1e22, 0.5), 2.088487583762545e-45, "I_(1-x)(1E22, 0.5)");
+  });
+
+  it(`answers I_x(a, b) and I_(1-x)(b, a) summing to 1 (BETA_WRONG_TAIL_SEED=${SEED})`, () => {
+    forTrials(SEED, TRIALS, (random) => {
+      const huge = 10 ** (HUGE_DECADES.from + random() * HUGE_DECADES.spread);
+      const small = 10 ** (SMALL_DECADES.from + random() * SMALL_DECADES.spread);
+      const complement = Math.min(((small + 1) / huge) * 10 ** (COMPLEMENT_DECADES.from + random() * COMPLEMENT_DECADES.spread), 0.5);
+      const [logX, logComplement] = [Math.log1p(-complement), Math.log(complement)];
+      const sum = regularizedBetaFromLogs(logX, logComplement, huge, small) + regularizedBetaFromLogs(logComplement, logX, small, huge);
+      assert.ok(Math.abs(sum - 1) <= SUM_AGREEMENT, `a ${huge}, b ${small}, 1 - x ${complement}: ${sum}`);
+    });
+  });
+});
+
+describe("BAYES.ABTEST beside a shape far larger than the other", () => {
+  it("answers the Gamma(1/2) limit, its complement swapped, and 1/2 for equal arms", () => {
+    const limit = (2 * Math.atan(0.1)) / Math.PI;
+    assertRelativelyClose(formulaValue("=BAYES.ABTEST(0,1E20,0,1E22,0.5,1)"), limit, "forward");
+    assertRelativelyClose(formulaValue("=BAYES.ABTEST(0,1E22,0,1E20,0.5,1)"), 1 - limit, "swapped");
+    assertRelativelyClose(formulaValue("=BAYES.ABTEST(10000,1E80,10000,1E80)"), 0.5, "equal arms");
+  });
+});
