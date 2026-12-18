@@ -8,6 +8,7 @@ import "../../src/engine/functions/index.ts";
 import { withRangeOperandBracketsDropped } from "../../src/engine/rangeOperandBrackets.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { generatedBracketedRange } from "./rangeOperandBracketsGenerator.ts";
+import { callChainFormula, chainFormula } from "./rangeChainFormulaGenerator.ts";
 import { forTrials, pick, seededRandom, type Random } from "./seededRandom.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 
@@ -16,6 +17,12 @@ const FORMULA_COUNT = 200;
 // Far more spaces than a formula holds, more than a recursive walk back over them would survive.
 const LONG_SPACES = 100_000;
 const LONG_CHAIN = 2000;
+const MIXED_FORMULA_COUNT = 2000;
+const MOST_DEPTH = 4;
+// Operands enough that rereading the whole formula for each bracket in time cubic in its length took seconds.
+const MANY_OPERANDS = 400;
+// Far above the rewrite's time on a loaded machine, far below the cubic one it replaced.
+const MANY_OPERANDS_BUDGET_MS = 4000;
 const GRID_ROWS = 4;
 const GRID_COLUMNS = 3;
 const ROW_STEP = 10;
@@ -448,7 +455,49 @@ describe("a chain the relaxation does not reach", () => {
   });
 });
 
+/** Whether `output` is `input` with only brackets and spaces left out, as many `(` as `)`. */
+function onlyBracketsLeftOut(input: string, output: string): boolean {
+  const left = { at: 0, opens: 0, closes: 0, other: 0 };
+  [...input].forEach((char) => {
+    if (output[left.at] === char) left.at += 1;
+    else if (char === "(") left.opens += 1;
+    else if (char === ")") left.closes += 1;
+    else if (char !== " ") left.other += 1;
+  });
+  return left.at === output.length && left.other === 0 && left.opens === left.closes;
+}
+
+describe(`rangeOperandBrackets: generated mixed formulas (RANGE_BRACKETS_SEED=${SEED})`, () => {
+  const random = seededRandom(SEED);
+  const formulas = Array.from({ length: MIXED_FORMULA_COUNT }, (_, k) =>
+    k % 2 === 0 ? chainFormula(random, 1 + Math.floor(random() * MOST_DEPTH)) : callChainFormula(random),
+  );
+
+  it("leaves out only brackets and the spaces inside them, a pair at a time", () => {
+    formulas.forEach((formula) =>
+      assert.ok(onlyBracketsLeftOut(formula, withRangeOperandBracketsDropped(formula)), `${formula} (RANGE_BRACKETS_SEED=${SEED})`),
+    );
+  });
+
+  it("leaves no bracket it would drop", () => {
+    formulas.forEach((formula) => {
+      const once = withRangeOperandBracketsDropped(formula);
+      assert.equal(withRangeOperandBracketsDropped(once), once, `${formula} (RANGE_BRACKETS_SEED=${SEED})`);
+    });
+  });
+});
+
 describe("a long formula of chains", () => {
+  it("reads a long chain of bracketed calls naming a sheet, and many bracketed terms, in time far below cubic", () => {
+    const calls = `SUM(${Array.from({ length: MANY_OPERANDS }, () => "(IF(1,A1,Sheet2!B1))").join(":")})`;
+    const terms = Array.from({ length: MANY_OPERANDS }, () => "(A1):B2").join("+");
+    const started_ms = performance.now();
+    assert.equal(withRangeOperandBracketsDropped(calls), calls.replaceAll("(IF(1,A1,Sheet2!B1))", "IF(1,A1,Sheet2!B1)"));
+    assert.equal(withRangeOperandBracketsDropped(terms), terms.replaceAll("(A1)", "A1"));
+    // A timeout cannot fire while the rewrite holds the event loop, so the time is asserted after it returns.
+    assert.ok(performance.now() - started_ms < MANY_OPERANDS_BUDGET_MS);
+  });
+
   it("drops every bracket around a deeply grouped cell at once", () => {
     const grouped = `ROWS(${"(".repeat(LONG_CHAIN)}A1${")".repeat(LONG_CHAIN)}:IF(1,A2,Sheet2!A1))`;
     assert.equal(withRangeOperandBracketsDropped(grouped), "ROWS(A1:IF(1,A2,Sheet2!A1))");
