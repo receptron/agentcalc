@@ -8,7 +8,7 @@ coefficient products overflow and its even coefficients fall below the smallest 
 Writes tests/engine/fixtures/beta-huge-shape-reference.json, which tests/engine/test_betaHugeSecondShape.ts compares
 regularizedBetaFromLogs against. Each case takes x = k / b, so b x = k is moderate and the answer is neither 0 nor 1;
 with k below a + 1 it lies below the turning point, above it past it. Mirrored cases, with the huge shape first and
-1 − x rounding to 1, are left out: there the side is chosen from the rounded x, a separate defect.
+x rounding to 1, are left out; when this was written the side was chosen there from the rounded x (#288, since fixed).
 
 mpmath's betainc is not used: at these shapes its ln B, a difference of ln Γ near 1e311, keeps no digits at the
 working precision. The answer is the positive series x^a (1 − x)^b / (a B(a, b)) · Σ (a + b)_n / (a + 1)_n xⁿ, with
