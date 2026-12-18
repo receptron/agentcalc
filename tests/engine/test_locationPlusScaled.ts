@@ -1,5 +1,6 @@
-// NORM.INV and DIST's "ppf" as location + scale · z (#310), with the product halved first only where it overflows.
-// mpmath pins are in test_inverseSubnormalTarget.ts; the edge values in its generator's LOCATION_SCALE_EDGE_CASES.
+// NORM.INV and DIST's "ppf" as location + scale · z (#310), the sum rounded once only where the product overflows.
+// mpmath references are in test_inverseSubnormalTarget.ts and its generator's LOCATION_SCALE_EDGE_CASES; the
+// assertions labelled engine snapshots pin what the engine gives where it differs from those references.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -14,14 +15,20 @@ describe("locationPlusScaled", () => {
     assert.equal(locationPlusScaled(0.1, 3, 0.7), 0.1 + 3 * 0.7);
     assert.equal(locationPlusScaled(-1, LARGEST, 1), LARGEST);
     assert.ok(Object.is(locationPlusScaled(-0, 1, -0), -0));
-    // Halving the smallest double would round it to 0.
     assert.equal(locationPlusScaled(Number.MIN_VALUE, 1, 0), Number.MIN_VALUE);
     assert.equal(locationPlusScaled(0, Number.MIN_VALUE, 1), Number.MIN_VALUE);
+    // Rounded twice, product then sum, where the sum rounded once would keep the square's last bits.
+    const square = (1 + 2 ** -52) * (1 + 2 ** -52);
+    assert.equal(locationPlusScaled(-1, 1 + 2 ** -52, 1 + 2 ** -52), square - 1);
   });
 
   it("brings back a sum below the largest double where only the product overflows", () => {
     assert.equal(locationPlusScaled(-LARGEST, LARGEST, 2), LARGEST);
     assert.equal(locationPlusScaled(LARGEST, LARGEST / 2, -4), -LARGEST);
+  });
+
+  it("keeps the product's lost bits where the location cancels it", () => {
+    assert.equal(locationPlusScaled(-LARGEST, LARGEST, 1 + 2 ** -52), LARGEST * 2 ** -52);
   });
 
   it("is infinite where the sum is past the largest double, or z is", () => {
@@ -32,7 +39,7 @@ describe("locationPlusScaled", () => {
     assert.equal(locationPlusScaled(LARGEST, 1, Number.NEGATIVE_INFINITY), Number.NEGATIVE_INFINITY);
   });
 
-  it("keeps the plain sum for an infinite z, whose smallest scale would halve to 0", () => {
+  it("keeps the plain sum for an infinite z", () => {
     assert.equal(locationPlusScaled(0, Number.MIN_VALUE, Number.POSITIVE_INFINITY), Number.POSITIVE_INFINITY);
     assert.equal(locationPlusScaled(0, Number.MIN_VALUE, Number.NEGATIVE_INFINITY), Number.NEGATIVE_INFINITY);
     assert.equal(locationPlusScaled(0, Number.MIN_VALUE, 3), 3 * Number.MIN_VALUE);
@@ -62,14 +69,14 @@ describe("NORM.INV and NORMINV", () => {
     );
   });
 
-  it("answers #NUM! or one of the largest doubles for an answer within z's error of the largest double", () => {
+  it("engine snapshots, not references: #NUM! or one of the largest doubles within z's error of the largest double", () => {
     assert.equal(formulaValue("=NORM.INV(0.03,1E308,1.4875067220227E308)"), "#NUM!");
     assert.equal(formulaValue("=NORM.INV(0.05,1E308,1.7008766549322E308)"), -1.7976931348623127e308);
   });
 
-  it("answers #NUM! or the largest double within the rounding of sd · z / 2, z exact", () => {
-    assert.equal(formulaValue('=DIST("truncnorm",1,{0,1.5,-5.45686513768416E305,1.2021E308},"ppf")'), "#NUM!");
-    assert.equal(formulaValue('=DIST("truncnorm",1,{0,1.91,-1.12306865137684E307,1E308},"ppf")'), Number.MAX_VALUE);
+  it("matches mpmath at the largest double where z is exact: the largest double, and #NUM! just past it", () => {
+    assert.equal(formulaValue('=DIST("truncnorm",1,{0,1.5,-5.45686513768416E305,1.2021E308},"ppf")'), Number.MAX_VALUE);
+    assert.equal(formulaValue('=DIST("truncnorm",1,{0,1.91,-1.12306865137684E307,1E308},"ppf")'), "#NUM!");
   });
 
   it("keeps its argument errors", () => {
