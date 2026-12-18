@@ -49,7 +49,9 @@ length or depth). A call operand does not count as naming a sheet for the bracke
 (`carriesSheet`) in the permitted shape (`chainAsWritten`: two operands `isPlainOperand` accepts, one a call naming a
 sheet, `standsAlone` as a whole argument or formula, in a formula `bindsNames` clears); in any other chain it counts, as
 on main. The reference a call answers is
-written in on its own sheet when the call is replaced (`joinedOnSheets`), with or without the brackets beside it.
+written in on its own sheet when the call is replaced (`joinedOnSheets`), with or without the brackets beside it,
+where the chain then still names a sheet and the formula's own sheet is known; otherwise the bare reference is joined
+as on main (`joinedAtRangeOperator`).
 
 ## Tests
 

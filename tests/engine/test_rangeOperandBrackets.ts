@@ -313,6 +313,15 @@ describe("which argument counts and range positions each chosen call admits", ()
     assert.equal(twoSheetAnswer(`=SUM((B2):${admitted})`), twoSheetAnswer(`=SUM(B2:${admitted})`));
     assert.equal(mark("IF(1,A6,Sheet2!A1+XFD1048576)"), "R");
     ["XFE1", "A0", "XFD1048577"].forEach((name) => assert.equal(mark(`IF(1,A6,Sheet2!A1+${name})`), "k", name));
+    assert.equal(mark("IF(1,A6,'Sheet2'!A1)"), "R");
+    // A bare column is on the grid but no cell, so it stays a name here.
+    assert.equal(mark("IF(1,A6,Sheet2!A1+A)"), "k");
+  });
+
+  it("reads a chain that ends before a comma, and keeps one with a space inside or an operator after it", () => {
+    assert.equal(withRangeOperandBracketsDropped("SUM((B2):IF(1,A6,Sheet2!A1),1)"), "SUM(B2:IF(1,A6,Sheet2!A1),1)");
+    assert.equal(twoSheetAnswer("=SUM((B2):IF(1,A6,Sheet2!A1),1)"), twoSheetAnswer("=SUM(B2:IF(1,A6,Sheet2!A1),1)"));
+    ["SUM(( B2):IF(1,A6,Sheet2!A1))", "SUM((B2):IF(1,A6,Sheet2!A1)+0)"].forEach((formula) => assert.equal(withRangeOperandBracketsDropped(formula), formula));
   });
 
   it("rewrites a chain only at an admitted count, with a range only where the call may answer it", () => {
