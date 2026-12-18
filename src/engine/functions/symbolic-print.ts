@@ -65,16 +65,25 @@ const sechSquared = (node: Expr): Expr | null =>
     ? node.left
     : null;
 
+/** The factors of a product chain, left to right. */
+const factorsOf = (node: Expr): readonly Expr[] =>
+  node.kind === "arithmetic" && node.operator === "*" ? [...factorsOf(node.left), ...factorsOf(node.right)] : [node];
+
+/** A product whose SECH squares are written last, one SECH at a time, after the other factors and `divisor`: read left to
+ *  right, as 1/COSH(g)^2 divides last, the scale is applied while SECH(g)^2 alone could still fall below the normal
+ *  doubles, and multiplying by SECH, at most 1, cannot overflow. */
+function sechLast(factors: readonly Expr[], divisor: string): string {
+  const sechs = factors.flatMap((factor) => sechSquared(factor) ?? []).flatMap((sech) => [bare(sech, true), bare(sech, true)]);
+  const others = factors.filter((factor) => sechSquared(factor) === null).map((factor, index) => written(factor, index === 0 ? PRODUCT : PRODUCT + 1, true));
+  const [lead = "", ...rest] = others.length === 0 ? sechs : [others.join("*"), ...sechs];
+  return [`${lead}${divisor}`, ...rest].join("*");
+}
+
 function binary(operator: string, left: Expr, right: Expr, split: boolean): string {
   const precedence = OPERATOR_PRECEDENCE[operator] ?? ATOM;
   if (operator === "^") return `${written(left, ATOM, split)}^${written(right, PREFIX, split)}`;
-  // Read left to right, a*SECH(g)*SECH(g) and SECH(g)/a*SECH(g) scale before SECH(g)^2 alone would fall below the
-  // normal doubles and be flushed.
-  const scaledSech = split && operator === "*" ? sechSquared(right) : null;
-  if (scaledSech) return `${written(left, PRODUCT, split)}*${bare(scaledSech, split)}*${bare(scaledSech, split)}`;
-  const leadingSech = split && (operator === "*" || operator === "/") ? sechSquared(left) : null;
-  if (leadingSech)
-    return `${operator === "*" ? `${written(right, PRODUCT, split)}*` : ""}${bare(leadingSech, split)}${operator === "/" ? `/${written(right, PRODUCT + 1, split)}` : ""}*${bare(leadingSech, split)}`;
+  if (split && operator === "*" && factorsOf(left).concat(factorsOf(right)).some(sechSquared)) return sechLast(factorsOf(left).concat(factorsOf(right)), "");
+  if (split && operator === "/" && factorsOf(left).some(sechSquared)) return sechLast(factorsOf(left), `/${written(right, PRODUCT + 1, split)}`);
   const spaced = precedence === SUM ? ` ${operator} ` : operator;
   return `${written(left, precedence, split)}${spaced}${written(right, precedence + 1, split)}`;
 }

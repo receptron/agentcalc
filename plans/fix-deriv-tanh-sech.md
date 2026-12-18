@@ -17,7 +17,8 @@ higher orders. Where neither underflows, sech² and 1/cosh² agree.
 - **A scaled square printed as two factors** (review 1): the engine flushes a subnormal SECH(f)^2 to 0 before the scale
   restores it, so `a*SECH(f)^2` is printed `a*SECH(f)*SECH(f)` (symbolic-print.ts), which Excel reads left to right.
   `TANH(355+1E300*x)` at 0 keeps the old value, and at 400 answers where the old text was `#NUM!`. A bare `SECH(f)^2` and
-  the higher powers of SECH at higher orders are printed as powers; the old text was `#NUM!` wherever those underflow.
+  the higher powers of SECH at higher orders are printed as powers. Where COSH's square overflows (|x| above about 355) the
+  old text was `#NUM!`; below that a power of SECH can still underflow where the old text, with a later scale, was normal.
 - **A parameter spelled SECH** (review 1), in any case, would capture the call: TANH keeps `1/COSH(f)^2` there.
 - SECH is an Excel function, but the text grows quickly with the order, as it did with COSH, and a high order passes
   Excel's limit on a formula's length.
@@ -34,11 +35,15 @@ higher orders. Where neither underflows, sech² and 1/cosh² agree.
 finite, and a generated property: TANH bodies at drawn x on both sides of the overflow and several orders answer a
 finite number. All three fail on main. The sympy reference suite (`test_symbolicCalculus.ts`) still agrees at every point.
 
-## Review round 2: evaluation order (the owner's choice)
+## Review rounds 2-3: evaluation order (the owner's choice, then one rule)
 
-Excel reads the text left to right, so no fixed order of factors is safe for every input. At the owner's choice
-the cases found are fixed and the rest documented: a SECH square on the left of a product or quotient is written after
-the other factor (`y*SECH(x)*SECH(x)`, `SECH(x)/y*SECH(x)`), and SECH's rule puts TANH(f) before f', so a repeated slope
-meets TANH first. A product with other scales near the edge of the doubles can still underflow or overflow where the
-old text answered. Text over the longest cell text with SECH written twice is written with the compact power instead.
+Excel reads the text left to right. The owner chose to fix the cases found and document the rest; after the fifth case
+the cases were replaced by one rule: in a product or quotient, each SECH square is applied last, one SECH at a time,
+after every other factor and divisor (`y*z*SECH(x)*SECH(x)`, `SECH(x)/(y*z)*SECH(x)`), as the old text divides by
+COSH's square last. Multiplying by SECH, at most 1, cannot overflow, and the product before it is the old text's
+numerator. SECH's rule puts TANH(f) before f', so a repeated slope meets TANH first. SECH(g) cancels COSH(g) in a product,
+as the old text's COSH powers cancelled. What is left: a quotient whose other factors overflow before SECH reduces them
+(a scale near the top of the doubles over a divisor near the bottom) can answer `#NUM!` where the old text answered.
+Text that would pass Excel's longest formula, or its longest cell text, with SECH written twice is written with the
+power where that fits.
 An enclosing LET or LAMBDA that binds SECH captures the text where it is read, as one binding COSH captures the old text.

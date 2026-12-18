@@ -13,8 +13,12 @@ const ORDERS = [1, 2, 3, 4];
 // The spread reaches well past where COSH overflows, on both sides.
 const X_SPREAD = 2000;
 const AGREEMENT = 1e-12;
-// Nested this deep, SECH written twice passes the longest cell text and the power does not.
+// Nested this deep, SECH written twice passes Excel's longest formula (FORMULA_NESTING) or cell text (LONG_NESTING),
+// and the power does not.
+const FORMULA_NESTING = 35;
 const LONG_NESTING = 70;
+const MAX_FORMULA_LENGTH = 8192;
+const MAX_TEXT_LENGTH = 32_767;
 
 const derivativeAt = (body: string, order: number, x: number): unknown =>
   formulaValue(`=LAMBDA(x, ${String(formulaValue(`=DERIV.TEXT(LAMBDA(x, ${body}), , ${order})`))})(${x})`);
@@ -36,25 +40,41 @@ describe("DERIV.TEXT of TANH", () => {
     });
   });
 
-  // Main's text answers these; read left to right, a scale after SECH(g)^2, a divisor, or a repeated slope before TANH
-  // would underflow or overflow first.
-  it("keeps a scale written after TANH, a divisor, and a repeated slope at order 2", () => {
+  // Main's text answers these; read left to right, a scale or divisor applied after SECH(g)^2, or a repeated slope
+  // before TANH, would underflow or overflow first.
+  it("applies SECH's square after every other factor and divisor, and TANH before a repeated slope", () => {
     const cases: readonly (readonly [string, number, string, number])[] = [
-      ["TANH(x)*y", 1, "355,1E300", 1.790514490270052e-8],
-      ["TANH(x)/y", 1, "355,1E-300", 1.7905144902700515e-8],
-      ["TANH(1E-200+y*x)", 2, "0,1E200", -2e200],
+      ["TANH(x)*y", 1, "355,1E300,1", 1.790514490270052e-8],
+      ["TANH(x)/y", 1, "355,1E-300,1", 1.7905144902700515e-8],
+      ["TANH(x)*y*z", 1, "355,1,100", 1.7905144902700517e-306],
+      ["y*TANH(x)*z", 1, "355,1,100", 1.7905144902700517e-306],
+      ["TANH(x)/y/z", 1, "355,1,0.01", 1.7905144902700517e-306],
+      ["TANH(1E-200+y*x)", 2, "0,1E200,1", -2e200],
     ];
     cases.forEach(([body, order, at, expected]) => {
-      const text = String(formulaValue(`=DERIV.TEXT(LAMBDA(x, y, ${body}), "x", ${order})`));
-      const found = formulaValue(`=LAMBDA(x, y, ${text})(${at})`);
+      const text = String(formulaValue(`=DERIV.TEXT(LAMBDA(x, y, z, ${body}), "x", ${order})`));
+      const found = formulaValue(`=LAMBDA(x, y, z, ${text})(${at})`);
       assert.ok(typeof found === "number" && Math.abs(found - expected) <= AGREEMENT * Math.abs(expected), `${body} at ${at}: ${String(found)}`);
     });
   });
 
-  it("writes SECH's square once as a power where twice would pass the longest cell text", () => {
-    const nested = Array.from({ length: LONG_NESTING }).reduce<string>((inner) => `TANH(2*${inner})`, "x");
-    const text = formulaValue(`=DERIV.TEXT(LAMBDA(x, ${nested}))`);
-    assert.ok(typeof text === "string" && text.includes("^2"), String(text).slice(0, 80));
+  it("writes SECH's square once as a power where twice would pass the longest formula or cell text", () => {
+    [
+      [FORMULA_NESTING, MAX_FORMULA_LENGTH],
+      [LONG_NESTING, MAX_TEXT_LENGTH],
+    ].forEach(([levels = 0, limit = 0]) => {
+      const nested = Array.from({ length: levels }).reduce<string>((inner) => `TANH(2*${inner})`, "x");
+      const text = formulaValue(`=DERIV.TEXT(LAMBDA(x, ${nested}))`);
+      assert.ok(typeof text === "string" && text.includes("^2") && text.length <= limit, `${levels}: ${String(text).length}`);
+    });
+  });
+
+  // main's text cancels COSH(x+1)^2 against the 1/COSH(x+1)^2 it writes; SECH(x+1)^2 must cancel it too, or the
+  // sixth derivative outgrows the node budget.
+  it("cancels SECH against COSH, keeping a sixth derivative main answers", () => {
+    const found = derivativeAt("TANH(x+1)*COSH(x+1)^2", 6, 0);
+    const expected = 32 * Math.sinh(2);
+    assert.ok(typeof found === "number" && Math.abs(found - expected) <= AGREEMENT * expected, String(found));
   });
 
   it("answers 0 past COSH's overflow, and sech² where it is finite", () => {

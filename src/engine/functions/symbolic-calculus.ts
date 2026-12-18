@@ -23,6 +23,8 @@ import { taylorCoefficients } from "./taylor-mode";
 
 // Excel's longest cell text; a derivative written longer is #NUM!, as is one past the node budget on the way.
 const MAX_TEXT_LENGTH = 32_767;
+// Excel's longest formula: text the SECH square written twice pushes past it is written with the power where that fits.
+const MAX_FORMULA_LENGTH = 8192;
 const MAX_NODES = 20_000;
 // Each derivative deepens the tree a little; past this the recursive walks could run out of stack.
 const MAX_DEPTH = 1_000;
@@ -74,11 +76,12 @@ function repeatedDerivative(parsed: Parsed, parameter: string, order: number): R
   );
 }
 
-/** The expression as formula text, #NUM! past Excel's longest cell text; a scaled SECH square written twice is written
- *  once as a power where twice would not fit. */
+/** The expression as formula text, #NUM! past Excel's longest cell text; a SECH square written twice is written once
+ *  as a power where only that fits Excel's longest formula, or its longest cell text. */
 function boundedText(node: Read<Expr>): Read<string> {
   if (isSpreadsheetErrorValue(node)) return node;
-  const text = [expressionText(node), compactExpressionText(node)].find((spelled) => spelled.length <= MAX_TEXT_LENGTH);
+  const spellings = [expressionText(node), compactExpressionText(node)];
+  const text = [MAX_FORMULA_LENGTH, MAX_TEXT_LENGTH].flatMap((limit) => spellings.filter((spelled) => spelled.length <= limit))[0];
   return text ?? NUM_ERROR;
 }
 
