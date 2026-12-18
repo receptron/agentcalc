@@ -447,6 +447,22 @@ describe("BAYES.ABTEST below LARGE_COUNT trials", () => {
   });
 });
 
+describe("BAYES.ABTEST past LARGE_COUNT trials, where the expected loss meets its ceiling of A's mean", () => {
+  // Beside B ~ Beta(1, n + 1), A ~ Beta(n + 1, 1) is above B but for a negligible tail: the loss is E[pA] − E[pB] = n/(n + 2).
+  it("keeps the expected loss within A's mean and 1", () => {
+    const n = 5.6e15;
+    const [found] = answers('=BAYES.ABTEST(5.6E15,5.6E15,0,5.6E15,1,1,"expected_loss")');
+    assert.ok(typeof found === "number" && found <= (n + 1) / (n + 2), String(found));
+    assert.ok(close(found, n / (n + 2), QUADRATURE_AGREEMENT), String(found));
+  });
+
+  // Two Beta(½, m) arms lose E[max(G − G′, 0)]/m for G, G′ ~ Gamma(½), which is 1/(πm).
+  it("keeps the expected loss where the ceiling's larger ratio overflows", () => {
+    const [found] = answers('=BAYES.ABTEST(0,1E308,0,1E308,0.5,1,"expected_loss")');
+    assert.ok(close(found, 1e-308 / Math.PI, QUADRATURE_AGREEMENT), String(found));
+  });
+});
+
 describe("BAYES.ABTEST past LARGE_COUNT trials, where an answer is tiny", () => {
   // E[B^(n+½)] for B ~ Beta(½, 38) is ∏ (i + ½)/(n + 1 + i) over i < 38, four of the smallest subnormal doubles.
   it("keeps a probability its first quadrature rounds to 0", () => {
@@ -489,14 +505,6 @@ describe("BAYES.ABTEST past LARGE_COUNT trials, where an answer is tiny", () => 
     const [found] = answers('=BAYES.ABTEST(1,1E15,0,0,2E-100,1E-100,"expected_loss")');
     assert.ok(typeof found === "number" && found <= meanOfA, String(found));
     assert.ok(close(found, meanOfA / 3, QUADRATURE_AGREEMENT), String(found));
-  });
-
-  // Beside B ~ Beta(1, n + 1), A ~ Beta(n + 1, 1) is above B but for a negligible tail: the loss is E[pA] − E[pB] = n/(n + 2).
-  it("keeps the expected loss within A's mean and 1", () => {
-    const n = 5.6e15;
-    const [found] = answers('=BAYES.ABTEST(5.6E15,5.6E15,0,5.6E15,1,1,"expected_loss")');
-    assert.ok(typeof found === "number" && found <= (n + 1) / (n + 2), String(found));
-    assert.ok(close(found, n / (n + 2), QUADRATURE_AGREEMENT), String(found));
   });
 
   // A prior of 1E-200 puts Beta(1E-200, 1E-200) at 0 and 1 with half the mass each; beside it A loses half its mean.

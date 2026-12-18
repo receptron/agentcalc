@@ -30,14 +30,16 @@ Two causes, each enough on its own:
   complement's terms are each about x/2 and cancel, so the difference form stays there (review 24:
   `=BAYES.ABTEST(0,8E15,0,0,1,0.5,"expected_loss")` was 41% low with the mean alone choosing). A logit
   point whose x rounds to 0 keeps the subnormal e^(ln x), and an `overBeta` answer of 0 or below the smallest normal
-  double is taken again with g scaled by 2^64 and divided back; a true zero stays 0. A finite large-count loss is capped at E[pA] = 1/(1 + β/α), since max(pA − pB, 0) ≤ pA: the quadrature's
+  double is taken again with g scaled by 2^64 and divided back; a true zero stays 0. A finite large-count loss is capped at E[pA], taken through the smaller shape's ratio to the larger
+  (`beta-mean-math.ts`, review 28: 1/(1 + β/α) overflowed to a ceiling of 0 at a prior shape beside 1E308 trials), since max(pA − pB, 0) ≤ pA: the quadrature's
   mass of A can run a few ulps past 1 (review 27: `=BAYES.ABTEST(5.6E15,5.6E15,0,5.6E15,1,1,"expected_loss")` read
   1.0000000000000004). Main's ordinary-count errors at prior
   shapes near 0 or the largest double stay (#307). `BAYES.BINOMIAL` still counts the failures first at every count: one
   rounding where `trials − successes` is exact, as it is below 2^53, so not worse than main there; past 2^53 the
   subtraction can round first (`=BAYES.BINOMIAL(3,2^54,1,6)`: exact β 2^54 + 3, main 2^54 + 4, here 2^54).
 - `betaShapes` (conjugate-posterior-math.ts, pure) counts the failures before adding the prior. `BAYES.BINOMIAL`'s
-  `betaPosterior` and `BAYES.ABTEST`'s arms both read their shapes through it.
+  `betaPosterior` reads its shapes through it at every count; `BAYES.ABTEST`'s arms do only where either arm has
+  `LARGE_COUNT` (2^32) trials or more, and below that sum main's way, the prior first.
 - `logitBreaks` takes the centre as `log α - log β`, the same logit of the mean, without the cancellation.
 - With β kept, a density narrower than a double's spacing near 1 is no longer resolved over x (equal arms with a prior β
   of 3 answered 0.509 just below 2^53): `overBeta` integrates a density whose spread spans too few doubles at its mean
