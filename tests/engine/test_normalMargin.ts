@@ -10,8 +10,8 @@ import { normalUpperQuantile } from "../../src/engine/functions/distribution-mat
 
 const RELATIVE_TOLERANCE = 1e-12;
 const LARGEST = Number.MAX_VALUE;
-// An odd number of smallest doubles, whose half rounds to an even one.
-const ODD_UNITS = 5;
+// Odd numbers of smallest doubles: half of 3 rounds up to 2, half of 5 down to 2.
+const ODD_UNITS = [3, 5];
 
 describe("upperHalfCritical", () => {
   it("is normalUpperQuantile of the half wherever halving is exact", () => {
@@ -25,10 +25,12 @@ describe("upperHalfCritical", () => {
     assert.ok(!Number.isFinite(normalUpperQuantile(Number.MIN_VALUE / 2)));
   });
 
-  it("lies strictly between its neighbours' critical values where the half rounds", () => {
-    const alpha = ODD_UNITS * Number.MIN_VALUE;
-    const z = upperHalfCritical(alpha);
-    assert.ok(z < upperHalfCritical(alpha - Number.MIN_VALUE) && z > upperHalfCritical(alpha + Number.MIN_VALUE), String(z));
+  it("lies strictly between its neighbours' critical values where the half rounds up or down", () => {
+    ODD_UNITS.forEach((units) => {
+      const alpha = units * Number.MIN_VALUE;
+      const z = upperHalfCritical(alpha);
+      assert.ok(z < upperHalfCritical(alpha - Number.MIN_VALUE) && z > upperHalfCritical(alpha + Number.MIN_VALUE), `${units} units: ${z}`);
+    });
   });
 });
 
@@ -68,6 +70,15 @@ describe("CONFIDENCE.NORM and CONFIDENCE", () => {
 
   it("is #NUM! where the margin is past the largest double", () => {
     assert.equal(formulaValue("=CONFIDENCE.NORM(0.05,1E308,1)"), "#NUM!");
+  });
+
+  it("answers #NUM! or one of the largest doubles for a margin within a few dozen units of the largest double", () => {
+    assert.equal(formulaValue("=CONFIDENCE.NORM(0.031,1.44348210402641E308,3)"), "#NUM!");
+    assert.equal(formulaValue("=CONFIDENCE.NORM(0.084,1.47130708578854E308,2)"), 1.7976931348623155e308);
+  });
+
+  it("lands one unit from the nearest double for a few subnormal alphas whose half rounds", () => {
+    assert.equal(formulaValue("=CONFIDENCE.NORM(3.045999999998E-311,1,1)"), 37.712958984091976);
   });
 
   it("keeps its argument errors", () => {

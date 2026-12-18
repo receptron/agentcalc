@@ -171,6 +171,8 @@ CASES = [
     ("=CONFIDENCE.NORM(5E-324,1,4)", lambda: normal_upper_quantile(mpf(SMALLEST) / 2) / 2),
     ("=CONFIDENCE.NORM(3E-323,1,1)", lambda: normal_upper_quantile(mpf(parsed(3e-323)) / 2)),
     ("=CONFIDENCE.NORM(2.5E-323,1,1)", lambda: normal_upper_quantile(mpf(parsed(2.5e-323)) / 2)),
+    # Three units halve upward to two, so the half unit lost is negative.
+    ("=CONFIDENCE.NORM(1.5E-323,1,1)", lambda: normal_upper_quantile(mpf(parsed(1.5e-323)) / 2)),
     ("=CONFIDENCE.NORM(0.05,1E308,100)", lambda: normal_upper_quantile(mpf(0.05) / 2) * mpf(1e308) / 10),
     # sd times z passes the largest double from about 9.17E307 up; below it the product is kept.
     ("=CONFIDENCE.NORM(0.05,9.1E307,4)", lambda: normal_upper_quantile(mpf(0.05) / 2) * mpf(9.1e307) / 2),

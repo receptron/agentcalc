@@ -30,6 +30,16 @@ Fixed: `CONFIDENCE.NORM` / `CONFIDENCE`. `CONFIDENCE.T` only changes where its m
 Left: `NORM.INV`'s `mean + sd · z` overflows where the answer is finite (a large mean of the opposite sign);
 it is a different function and rule. Level-based intervals (`(1 − level) / 2`) never halve a subnormal.
 
+## Limits
+
+- Overflow edge: the decision between a finite margin and `#NUM!` is only as exact as the critical value, which
+  carries an error of its own of up to a few dozen units at some alphas. Within a few dozen units of the largest double the answer may be `#NUM!` or one of the
+  largest doubles either way, as the plain product already was at n = 1. A correctly rounded decision would need a
+  correctly rounded critical value; not built.
+- A few subnormal alphas whose half rounds land one unit from the nearest double on the far side of it, where main's
+  rounded half landed on it. Against mpmath the new answer is never more than one unit from the nearest double; most
+  such alphas improve, and main's were off by far more for alphas of few units.
+
 ## Verification
 
 - Differential: main's `confidenceNorm` and `confidenceT` copied into a scratch harness, run beside the new code over
@@ -37,6 +47,6 @@ it is a different function and rule. Level-based intervals (`(1 − level) / 2`)
   every changed answer must be one main answered `#NUM!` (or infinite), or a subnormal alpha whose halving rounded,
   checked against mpmath.
 - References from mpmath in `tests/tools/generate_inverse_subnormal_target_reference.py`.
-- Tests: both issue formulas, the boundary where the product just overflows, a subnormal alpha whose half is exact and
-  one whose half rounds, the error cases unchanged, and unit tests of the pure functions. Each new test is seen to fail
-  with each half of the fix reverted.
+- Tests: both issue formulas, the boundary where the product just overflows, subnormal alphas whose half is exact, rounds
+  down and rounds up, the overflow edge and the one-unit limit pinned at what the engine gives, the error cases
+  unchanged, and unit tests of the pure functions. The suite fails when any one part of the fix is reverted in full.
