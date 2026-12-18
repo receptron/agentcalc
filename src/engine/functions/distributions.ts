@@ -150,7 +150,8 @@ const normStandardDist: FunctionHandler = (args, context) => {
   return cumulative ? normalCdf(z) : normalDensity(z);
 };
 
-const normInv = ([p = 0, mean = 0, sd = 0]: number[]): Result => (!isOpenProbability(p) || sd <= 0 ? NUM_ERROR : locationPlusScaled(mean, sd, normalQuantile(p)));
+const normInv = ([p = 0, mean = 0, sd = 0]: number[]): Result =>
+  !isOpenProbability(p) || sd <= 0 ? NUM_ERROR : locationPlusScaled(mean, sd, normalQuantile(p));
 
 const normStandardInv = ([p = 0]: number[]): Result => (isOpenProbability(p) ? normalQuantile(p) : NUM_ERROR);
 

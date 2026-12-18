@@ -53,8 +53,8 @@ describe("NORM.INV and NORMINV", () => {
   });
 
   it("keeps its argument errors", () => {
-    ["=NORM.INV(0,1E308,1E308)", "=NORM.INV(1,-1E308,1E308)", "=NORM.INV(0.01,1E308,0)", "=NORM.INV(0.01,1E308,-1E308)", "=NORMINV(-0.5,0,1)"].forEach((formula) =>
-      assert.equal(formulaValue(formula), "#NUM!", formula),
+    ["=NORM.INV(0,1E308,1E308)", "=NORM.INV(1,-1E308,1E308)", "=NORM.INV(0.01,1E308,0)", "=NORM.INV(0.01,1E308,-1E308)", "=NORMINV(-0.5,0,1)"].forEach(
+      (formula) => assert.equal(formulaValue(formula), "#NUM!", formula),
     );
   });
 
