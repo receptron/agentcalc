@@ -10,7 +10,7 @@ the target, so the answer is 1); `=BETA.INV(5E-324,1,5E-324)` answered where the
 target, about where it is half the target. The same held for every inverse that searches a tail: `BETA.INV`,
 `BINOM.INV`, `GAMMA.INV`, `CHISQ.INV`, `CHISQ.INV.RT`, `F.INV`, `F.INV.RT`, `T.INV`, `T.INV.2T`, and their callers
 (`DIST`'s `"ppf"`). `T.INV.2T` and the callers that take a two-sided t critical value (`CONFIDENCE.T`, the OLS and
-quantile-regression predictions, `DUNNETT`, the t-test power functions) also halved the target before the search,
+quantile-regression predictions, `DUNNETT`) also halved the target before the search,
 which rounds a subnormal target's last bit away (to 0 for the smallest double, `#NUM!`).
 
 Review found a second fault on the same searches: the bracket stopped doubling below the largest double and, without
@@ -31,12 +31,18 @@ One rule, in `src/engine/functions/subnormal-target-math.ts`:
 The searches take the scale from the target: `invertIncreasing` / `invertDecreasing` (beta, gamma, chi-square, F),
 `binomialQuantile`, and the t quantile's equation, which seeds its start from the smallest double where a halved
 target rounds to 0 but its scaled form does not (a target that is itself 0 keeps its NaN). `studentTwoTailQuantile`
-halves the target after scaling it, and every two-sided caller passes it the whole probability; the power functions
-check their critical value's tail at the same scale.
+halves the target after scaling it, and every two-sided caller passes it the whole probability. `DUNNETT` runs at a
+fixed 0.95, so only its internal t bracket (its one-comparison value and Šidák's) takes this path.
+
+The t-test power functions keep their halving and reject a subnormal tail level (`#NUM!`): their power is 1 less the
+noncentral cumulative, which cannot resolve a probability that small, so a critical value found there would turn into
+a spurious power (`POWER.TTEST(1,2,5E-324)` came out as one unit of 1, its true value being near the smallest
+double).
 
 Both searches take their bracket from `src/engine/functions/doubling-bracket-math.ts`: `doubledBracketTop` doubles
 the start below the largest double as before, tries the largest double last, and answers NaN (`#NUM!`) when even it
-is below the root; `bracketMidpoint` halves before adding where the sum would overflow. `fBetaLogs` forms d1·x / d2
+is below the root; `bracketMidpoint` halves before adding where the sum would overflow, which also lets a search
+whose bracket already holds a root near the largest double find it (`gammaQuantile(0.8,1,8e307)`, before Infinity). `fBetaLogs` forms d1·x / d2
 as d1·(x / d2) where d1·x overflows, and through logs where even that overflows, so the F tail does not fall to 0
 where that bracket reaches.
 
@@ -70,6 +76,14 @@ rather than the target's.
 - `PROPORTION.CI`'s `"beta"` method halves alpha before both beta searches, so a subnormal alpha loses its last bit
   there (`INDEX(PROPORTION.CI(2,2,5E-324,"beta"),1,1)` is 0). Carrying the scaled half through would need a scaled
   target argument on `betaQuantile` and `betaUpperQuantile`; it is left out, and the claim covers no pre-halved caller.
+- `DUNNETT`'s critical value for more than one comparison at a subnormal level stays NaN: the Šidák division rounds
+  to 0 and the final gap uses an unscaled tail (`dunnettCritical(Number.MIN_VALUE, loadingsOf(2,[2,2]), 4,
+"two-sided")`). No public formula reaches it, `DUNNETT` running at 0.95.
+- A root within the tail comparison's rounding of the largest double: the finite-or-overflow decision at the largest
+  double reads a rounded tail, so in that band it is not exact in either direction. `T.INV.2T(3.54131503325978E-309,1)`
+  and `F.INV.RT(5.56268464626801E-309,2,2)` answer `#NUM!` though their roots are finite, and
+  `F.INV.RT(5.56268464626799E-309,4,2)` answers just below the largest double though its root is past it. The old code
+  answered the bracket's cap there.
 - `BINOM.INV` keeps its tie tolerance: a cumulative just below the target, within that relative band, counts as
   reaching it, at a subnormal target as at a normal one. Exact ordering holds only outside that band.
 
@@ -81,10 +95,13 @@ rather than the target's.
   `T.INV.2T(p, 2)`), and `BINOM.INV` against its cumulative in exact integers at targets one unit either side of it,
   outside the tie tolerance's band, with both sides of that band pinned. Also pinned: `CONFIDENCE.T`, the df = 1
   quantiles near and past the largest double, the two upper-tail quantiles no Excel name reaches, and the bracket's
-  own rules.
-  Each fails on the old code; reverting any one scaled route fails at least one of them.
+  own rules, each two-sided caller at the smallest double (OLS and quantile-regression predictions, a one-comparison
+  `DUNNETT`, against the df = 2 closed form) and `POWER.TTEST`'s `#NUM!` at a subnormal tail level.
+  Each fails on the old code; reverting any one caller to halving first, or dropping the power guard, fails its test; reverting any one scaled route fails at least one of them.
 - Normal targets: the old and new code were run side by side over generated targets and parameters, for every
   inverse above, the changed two-sided callers and each tail at scale 1, comparing bit for bit. The only differences
-  are searches near the largest double, whose old answer was the bracket's cap or a point where the old F tail read
-  0: each was checked to have its root past the largest double (now `#NUM!`) or to meet its target now; and
-  `DUNNETT` critical values whose Šidák level, the target divided among the comparisons, is subnormal.
+  are near the largest double, in three classes: a search whose old answer was the bracket's cap, checked to have its
+  root past the largest double (now `#NUM!`); the F tail, which read 0 where d1·x overflows (`fUpper(2e307,12,2)`,
+  before 0) and whose quantiles now meet their targets; and the overflowing midpoint (`gammaQuantile(0.8,1,8e307)`,
+  before Infinity). Besides those, `DUNNETT` critical values whose Šidák level is subnormal changed. The t-test power
+  matches the old code bit for bit at every normal tail level.

@@ -21,6 +21,9 @@ import {
 import { studentQuantile, studentTwoTailQuantile, studentUpperQuantile } from "../../src/engine/functions/distribution-math.ts";
 import { bracketMidpoint, doubledBracketTop } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { SUBNORMAL_TARGET_SCALE, scaledExp, targetScale } from "../../src/engine/functions/subnormal-target-math.ts";
+import { predictionModel, predictionRow } from "../../src/engine/functions/ols-prediction-math.ts";
+import { quantilePredictionRow } from "../../src/engine/functions/quantreg-math.ts";
+import { dunnettCritical, loadingsOf } from "../../src/engine/functions/dunnett-tail-math.ts";
 
 const RELATIVE_TOLERANCE = 1e-12;
 const TRIALS = 300;
@@ -257,5 +260,48 @@ describe(`BINOM.INV against the exact cumulative (seed ${baseSeed}; rerun with I
       assert.ok(reaches(binomial, answer, units, band), `${label} falls short`);
       assert.ok(!reaches(binomial, answer - 1, units, [1n, 1n]), `${label} is past the smallest`);
     });
+  });
+});
+
+describe("the callers of a two-sided t at the smallest alpha", () => {
+  // With 2 degrees of freedom P(|T| > t) = 1 − t / √(2 + t²), so the quantile is 1/√p to well past a double's precision.
+  const DF = 2;
+  const reach = 1 / Math.sqrt(Number.MIN_VALUE);
+
+  it("OLS.PREDICT's interval", () => {
+    const model = predictionModel({ ys: [2, 5, 4, 9], columns: [[1, 3, 4, 6]], byRows: false }, true);
+    assert.equal(model.df, DF);
+    const [mean, meanSe, low, high] = predictionRow(model, [3], Number.MIN_VALUE).map(Number);
+    closeTo(high - mean, reach * meanSe, RELATIVE_TOLERANCE, "upper reach");
+    closeTo(mean - low, reach * meanSe, RELATIVE_TOLERANCE, "lower reach");
+  });
+
+  it("QUANTREG.PREDICT's interval", () => {
+    const fit = {
+      q: 0.5,
+      coefficients: [0, 1],
+      covariance: [
+        [4, 0],
+        [0, 1],
+      ],
+      residuals: [1, -1, 1, -1],
+      bandwidth: 1,
+      sparsity: 1,
+      pseudoRSquared: 0,
+    };
+    const [mean, error, low, high] = quantilePredictionRow(fit, [0], Number.MIN_VALUE).map(Number);
+    assert.deepEqual([mean, error], [0, 2]);
+    closeTo(high, 2 * reach, RELATIVE_TOLERANCE, "upper reach");
+    closeTo(low, -2 * reach, RELATIVE_TOLERANCE, "lower reach");
+  });
+
+  it("DUNNETT's critical value for one comparison", () => {
+    closeTo(dunnettCritical(Number.MIN_VALUE, loadingsOf(5, [5]), DF, "two-sided"), reach, RELATIVE_TOLERANCE, "one comparison");
+  });
+
+  it("POWER.TTEST answers #NUM! at a subnormal tail level, its power 1 − CDF being unable to resolve it", () => {
+    ["=POWER.TTEST(1,2,5E-324)", "=POWER.TTEST(10,2,5E-324)", "=POWER.TTEST(0,3,5E-324)", "=POWER.TTEST(1,2,1E-310)"].forEach((formula) =>
+      assert.equal(formulaValue(formula), "#NUM!", formula),
+    );
   });
 });
