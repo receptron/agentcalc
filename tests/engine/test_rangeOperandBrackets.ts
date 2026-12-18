@@ -249,6 +249,65 @@ describe(`a chain of cells and calls whose call names a sheet among its argument
   });
 });
 
+describe("which argument counts and range positions each chosen call admits", () => {
+  // One row per call and argument count: the first mark is the call with every argument Sheet2!A1, then one mark per
+  // position holding A6:A7 instead; R is rewritten without the brackets, k keeps main's text. It is written out rather
+  // than derived, so a changed count or position rule fails here. An arity-1 call is checked without a range, since a
+  // range in place of its only sheet leaves no sheet, which main's rule already rewrites.
+  const ADMITTED: readonly (readonly [string, number, string])[] = [
+    ["CHOOSE", 1, "k"],
+    ["CHOOSE", 2, "RkR"],
+    ["CHOOSE", 3, "RkRR"],
+    ["CHOOSE", 4, "RkRRR"],
+    ["CHOOSE", 255, "R"],
+    ["CHOOSE", 256, "k"],
+    ["IF", 1, "k"],
+    ["IF", 2, "RkR"],
+    ["IF", 3, "RkRR"],
+    ["IF", 4, "kkkkk"],
+    ["IFS", 1, "k"],
+    ["IFS", 2, "RkR"],
+    ["IFS", 3, "kkkk"],
+    ["IFS", 4, "RkRkR"],
+    ["IFS", 5, "kkkkkk"],
+    ["IFS", 6, "RkRkRkR"],
+    ["IFS", 254, "R"],
+    ["IFS", 255, "k"],
+    ["IFS", 256, "k"],
+    ["SWITCH", 2, "kkk"],
+    ["SWITCH", 3, "RkkR"],
+    ["SWITCH", 4, "RkkRR"],
+    ["SWITCH", 5, "RkkRkR"],
+    ["SWITCH", 6, "RkkRkRR"],
+    ["SWITCH", 254, "R"],
+    ["SWITCH", 255, "k"],
+    ["INDEX", 1, "k"],
+    ["INDEX", 2, "RRk"],
+    ["INDEX", 3, "RRkk"],
+    ["INDEX", 4, "RRkkk"],
+    ["INDEX", 5, "kkkkkk"],
+    ["OFFSET", 2, "kkk"],
+    ["OFFSET", 3, "RRkk"],
+    ["OFFSET", 4, "RRkkk"],
+    ["OFFSET", 5, "RRkkkk"],
+    ["OFFSET", 6, "kkkkkkk"],
+    ["INDIRECT", 1, "R"],
+    ["INDIRECT", 2, "Rkk"],
+    ["INDIRECT", 3, "kkkk"],
+  ];
+  const written = (name: string, count: number, rangeAt: number): string =>
+    `${name}(${Array.from({ length: count }, (_, at) => (at + 1 === rangeAt ? "A6:A7" : "Sheet2!A1")).join(",")})`;
+  const mark = (call: string): string => (withRangeOperandBracketsDropped(`SUM((B2):${call})`) === `SUM(B2:${call})` ? "R" : "k");
+
+  it("rewrites a chain only at an admitted count, with a range only where the call may answer it", () => {
+    ADMITTED.forEach(([name, count, expected]) => {
+      const positions = expected.length === 1 ? 0 : count;
+      const found = Array.from({ length: positions + 1 }, (_, rangeAt) => mark(written(name, count, rangeAt))).join("");
+      assert.equal(found, expected, `${name} with ${String(count)} arguments`);
+    });
+  });
+});
+
 describe("a chain whose call a range or an array decides, or which answers a range", () => {
   it("keeps a chain whose call a range decides, which may answer an array", () => {
     ["SUM((B2):IF(A1:A1,A6,Sheet2!A1))", "SUM((B2):SWITCH(1,A1:A1,A6,Sheet2!A1))", "SUM((B2):IFS(A1:A1,A6,1,Sheet2!A1))"].forEach((formula) => {

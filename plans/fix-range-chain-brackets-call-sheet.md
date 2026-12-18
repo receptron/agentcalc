@@ -20,8 +20,8 @@ its sheet, and the evaluator read the bracketed chain wrongly.
   calculated), written with an argument count
   it takes, whose argument list ends it and is the whole operand, neither just after a closing bracket), one of them a
   call naming a sheet, standing as a whole argument of ROWS, COLUMNS, AREAS, SUM, COUNT, COUNTA, AVERAGE, MIN or MAX
-  or as the whole formula, with no space in it, in a formula that calls no LET or LAMBDA. A choosing call or a catcher
-  around the chain (`IFERROR((A2):CHOOSE(…),99)`) defers it, and a deferred chain is read otherwise, so it keeps
+  or as the whole formula, with no space in it, in a formula that calls no LET or LAMBDA. A chain standing as a direct
+  argument of a choosing call or a catcher (`IFERROR((A2):CHOOSE(…),99)`) defers it, and a deferred chain is read otherwise, so it keeps
   main's reading. The shape is checked as each pair of brackets goes, so
   a chain main's dropping brings into it (`=ROWS((A2):( IF(TRUE,A6,Sheet2!A1) ))` once the call's brackets and spaces
   go) is read so too. Every other chain keeps main's reading, safe ones included: a third operand, a spaced call (`CHOOSE (1,…)`), a group or
