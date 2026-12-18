@@ -9,7 +9,7 @@
 import { twoProduct, twoSum } from "./double-double-math";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
 import { plainValue, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
-import { exact, rangeKeptRecurrence, rounded, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
+import { exact, rangeKeptParts, rangeKeptRecurrence, rounded, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
 import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
 
 export type Series = readonly number[];
@@ -477,10 +477,46 @@ export function powerSeries(a: Series, r: number): Series | null {
   return Number.isInteger(r) && r > 0 ? wholePower(a, r) : null;
 }
 
+interface SineCosine {
+  sine: Series;
+  cosine: Series;
+}
+
+/** `sineCosine` with each series' coefficients that j·a_j or a product took past the largest double recovered on its
+ *  own from the scaled route of both, interleaved. For a sine or cosine that is TAYLOR's answer alone: a recovered
+ *  coefficient is vouched for only to the limit of itself, which a later quotient or difference can consume. */
+export function recoveredSineCosine(a: Series, hyperbolic: boolean): SineCosine {
+  const plain = sineCosine(a, hyperbolic);
+  if (!a.every(Number.isFinite)) return plain;
+  const interleaved = indices(2 * a.length).map((m) => at(m % 2 === 0 ? plain.sine : plain.cosine, Math.floor(m / 2)));
+  const positions = (parity: number): number[] => indices(a.length).map((k) => 2 * k + parity);
+  const kept = rangeKeptParts(interleaved, sineCosineTerms(a, hyperbolic), [positions(0), positions(1)]);
+  return { sine: positions(0).map((m) => at(kept, m)), cosine: positions(1).map((m) => at(kept, m)) };
+}
+
+// Math.sin, Math.cos, Math.sinh and Math.cosh are within an ulp or two of the exact value.
+const SINE_COSINE_ROUNDING = 4 * Number.EPSILON;
+
+/** Step m of the interleaved recurrence: s_k at m = 2k, c_k at m = 2k + 1. */
+const sineCosineTerms =
+  (a: Series, hyperbolic: boolean): ScaledTerms =>
+  (coefficient, m) => {
+    const [k, isCosine] = [Math.floor(m / 2), m % 2 === 1];
+    if (k === 0) return { products: [[rounded(scaledOf(startOf(at(a, 0), hyperbolic, isCosine)), SINE_COSINE_ROUNDING)]], divisors: [] };
+    const sign = isCosine && !hyperbolic ? -1 : 1;
+    const partner = isCosine ? 0 : 1;
+    return { products: indices(k).map((i) => [exact(sign * (i + 1)), exactAt(a, i + 1), coefficient(2 * (k - i - 1) + partner)]), divisors: [k] };
+  };
+
+function startOf(a0: number, hyperbolic: boolean, isCosine: boolean): number {
+  if (hyperbolic) return isCosine ? Math.cosh(a0) : Math.sinh(a0);
+  return isCosine ? Math.cos(a0) : Math.sin(a0);
+}
+
 /** sin(a) and cos(a) together: s_k = (1/k) Σ j a_j c_{k−j}, c_k = −(1/k) Σ j a_j s_{k−j}. */
-export function sineCosine(a: Series, hyperbolic: boolean): { sine: Series; cosine: Series } {
+export function sineCosine(a: Series, hyperbolic: boolean): SineCosine {
   const sign = hyperbolic ? 1 : -1;
-  const first = hyperbolic ? [Math.sinh(at(a, 0)), Math.cosh(at(a, 0))] : [Math.sin(at(a, 0)), Math.cos(at(a, 0))];
+  const first = [startOf(at(a, 0), hyperbolic, false), startOf(at(a, 0), hyperbolic, true)];
   const pairs = indices(a.length).reduce<{ sine: number[]; cosine: number[] }>(
     ({ sine, cosine }, k) => {
       if (k === 0) return { sine: [first[0] ?? 0], cosine: [first[1] ?? 0] };
