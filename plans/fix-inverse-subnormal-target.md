@@ -65,8 +65,8 @@ route whose answer can be subnormal:
 - the normal and t tails (`normalUpperTail`, `studentUpperTail`, the large-ν form).
 
 The routes whose answer is near 1 multiply their rounded answer, which is exact, for the shapes they are taken at; a
-tiny-shape upper gamma, where 1 − P overflows in its series (`gammaUpperQuantile(MIN_VALUE, MIN_VALUE, 1)`), is not
-covered, and no Excel name reaches it with a subnormal target. The vanishing tests are not scaled:
+tiny-shape upper gamma, where 1 − P overflows in its series (`gammaUpperQuantile(MIN_VALUE, MIN_VALUE, 1)`) or, with
+a finite 1/a, cancels (`gammaUpperQuantile(2e-308, 5e-308, 1)`), is not covered, and no Excel name reaches it with a subnormal target. The vanishing tests are not scaled:
 an answer they send to 0 is below half the smallest double, so it is below every subnormal target.
 
 ## Left open

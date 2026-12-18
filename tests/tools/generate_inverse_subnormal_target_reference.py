@@ -156,9 +156,13 @@ CASES = [
     ("=F.INV.RT(5E-324,2E6,2E6)", lambda: f_inv_rt(SMALLEST, 2 * 10**6, 2 * 10**6)),
     ("=T.INV(5E-324,3)", lambda: -t_upper_quantile(SMALLEST, 3)),
     ("=T.INV.2T(5E-324,3)", lambda: t_upper_quantile(mpf(SMALLEST) / 2, 3)),
+    # Past the large-df switch the engine uses an approximation; this pins that approximation, not the exact t quantile.
     ("=T.INV(5E-324,1E9)", lambda: -t_large_df_upper_quantile(SMALLEST, 10**9)),
     # CONFIDENCE.T(alpha, sd, n) is T.INV.2T(alpha, n − 1) · sd / √n.
     ("=CONFIDENCE.T(5E-324,1,4)", lambda: t_upper_quantile(mpf(SMALLEST) / 2, 3) / 2),
+    # At n = 2 the critical value is Cauchy's, cot(πα/2), and sd times it passes the largest double.
+    ("=CONFIDENCE.T(5E-309,1.5,2)", lambda: cot(pi * mpf(parsed(5e-309)) / 2) * mpf(1.5) / sqrt(2)),
+    ("=CONFIDENCE.T(7.082630066517E-309,2,2)", lambda: cot(pi * mpf(parsed(7.082630066517e-309)) / 2) * 2 / sqrt(2)),
     # Cauchy: P(|T| > t) = p at t = cot(πp/2), near the largest double here.
     ("=T.INV.2T(5E-309,1)", lambda: cot(pi * mpf(5e-309) / 2)),
     ("=T.INV(2.5E-309,1)", lambda: -cot(pi * mpf(2.5e-309))),

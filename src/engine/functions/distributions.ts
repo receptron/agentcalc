@@ -165,11 +165,17 @@ const confidenceNorm = (values: number[]): Result => {
   return "size" in checked ? (normalUpperQuantile(checked.alpha / 2) * checked.sd) / Math.sqrt(checked.size) : checked;
 };
 
+// The critical value at a tiny alpha can reach the top of the range, so sd·critical may overflow where the margin does not.
+const marginOf = (critical: number, sd: number, size: number): number => {
+  const product = critical * sd;
+  return Number.isFinite(product) ? product / Math.sqrt(size) : critical * (sd / Math.sqrt(size));
+};
+
 export const confidenceT = (values: number[]): Result => {
   const checked = confidenceArguments(values);
   if (!("size" in checked)) return checked;
   if (checked.size === 1) return DIV_ZERO_ERROR;
-  return (studentTwoTailQuantile(checked.alpha, checked.size - 1) * checked.sd) / Math.sqrt(checked.size);
+  return marginOf(studentTwoTailQuantile(checked.alpha, checked.size - 1), checked.sd, checked.size);
 };
 
 interface DistributionFunction {
