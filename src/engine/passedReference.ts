@@ -19,21 +19,24 @@ export interface PassingReader {
   /** Whether `text` answers alike each time it is evaluated: a draw (`RAND()`) is not read ahead. */
   answersAlike: (text: string) => boolean;
   takesLetArguments: TakesLetArguments;
+  /** Whether the call `call`, evaluated as it is, answers what `passed` does (answersAgree.ts). */
+  agrees: (call: string, passed: string) => boolean;
 }
 
 const FALLBACK_ARGUMENTS = 2;
+
+// The calls whose pass is checked against the call's own answer; IF, IFS, CHOOSE and SWITCH pass as on main.
+const NEWLY_PASSING: ReadonlySet<string> = new Set(["IFERROR", "IFNA", "LET"]);
 
 /** Whether IFERROR or IFNA, named `name`, catches `value`. */
 const catches = (name: string, value: FormulaValue | null): boolean =>
   name === "IFERROR" ? isErrorResult(value) : isSpreadsheetErrorValue(value) && value.code === NA_ERROR.code;
 
 /** IFERROR's or IFNA's argument as written: the second when the first's value is the error caught, else
- *  the first; null for a table, which the call decides element by element, for a first argument that may
- *  answer anew when followed after its check, and for a malformed call. */
+ *  the first; null for a table, which the call decides element by element, and for a malformed call. */
 function fallbackPassed(name: string, args: string[], reader: PassingReader): string | null {
-  const first = args[0] ?? "";
-  if (args.length !== FALLBACK_ARGUMENTS || !reader.answersAlike(first)) return null;
-  const value = reader.evaluateKeepingTables(first);
+  if (args.length !== FALLBACK_ARGUMENTS) return null;
+  const value = reader.evaluateKeepingTables(args[0] ?? "");
   if (isCellArray(value)) return null;
   return (catches(name, value) ? args[1] : args[0]) ?? null;
 }
@@ -43,9 +46,11 @@ function fallbackPassed(name: string, args: string[], reader: PassingReader): st
 export function passedArgument(text: string, reader: PassingReader): string | null {
   const call = callParts(text);
   if (call === null) return null;
-  if (call.name === "LET") return reader.answersAlike(text) ? plainLetReference(text, reader.takesLetArguments) : null;
-  if (call.name === "IFERROR" || call.name === "IFNA") return fallbackPassed(call.name, call.args, reader);
-  return chosenArgument(call.name, call.args, reader.evaluate);
+  if (!NEWLY_PASSING.has(call.name)) return chosenArgument(call.name, call.args, reader.evaluate);
+  // A draw is never evaluated twice: once for the pass, once again for its check.
+  if (!reader.answersAlike(text)) return null;
+  const passed = call.name === "LET" ? plainLetReference(text, reader.takesLetArguments) : fallbackPassed(call.name, call.args, reader);
+  return passed !== null && reader.agrees(text, passed) ? passed : null;
 }
 
 /** What `text` passes through, followed through every passing call it reaches, as written; null when

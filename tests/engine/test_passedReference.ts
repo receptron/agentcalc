@@ -8,6 +8,8 @@ import { passedArgument, passedThrough, type PassingReader } from "../../src/eng
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
+import { answersAgree } from "../../src/engine/answersAgree.ts";
+import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { NA_ERROR, DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
@@ -54,6 +56,7 @@ describe("passedArgument", () => {
     evaluateKeepingTables: evaluate,
     answersAlike: (text) => !text.includes("DRAW()"),
     takesLetArguments: (count) => count <= LET_MOST_ARGUMENTS,
+    agrees: (call) => !call.includes("DISAGREE"),
   };
 
   it("passes IFERROR's and IFNA's first argument unless its value is the error caught", () => {
@@ -70,6 +73,13 @@ describe("passedArgument", () => {
     assert.equal(passedArgument("LET(x,1,x+1)", reader), null);
     assert.equal(passedArgument("IF(TRUE,B2,C3)", reader), "B2");
     assert.equal(passedArgument("(IF(TRUE,B2,C3))", reader), "B2");
+  });
+
+  it("passes an IFERROR, IFNA or LET only when the call's own answer agrees, and IF as on main", () => {
+    assert.equal(passedArgument("IFERROR(B2,DISAGREE)", reader), null);
+    assert.equal(passedArgument("IFNA(B2,DISAGREE)", reader), null);
+    assert.equal(passedArgument("LET(DISAGREE,1,B2)", reader), null);
+    assert.equal(passedArgument("IF(TRUE,B2,DISAGREE)", reader), "B2");
   });
 
   it("passes nothing for a table first, a malformed call, an undecided LET or any other text", () => {
@@ -105,6 +115,18 @@ describe("plainLetReference", () => {
     assert.equal(plainLetReference("LET(X,B2,x)", takes), "B2");
     assert.equal(plainLetReference("LET(x,7,B2)", takes), "B2");
     assert.equal(plainLetReference("(LET(x,B2,x))", takes), "B2");
+  });
+
+  it("declines a reference with an end spelled as a bound name, and a LET named by an enclosing binding", () => {
+    assert.equal(plainLetReference("LET(x,B2,x:x)", takes), null);
+    assert.equal(plainLetReference("LET(x,B2,y,x:x,y)", takes), null);
+    assert.equal(plainLetReference("LET(x,B2,y,Sheet2!$x:B9,y)", takes), null);
+    assert.equal(plainLetReference("LET(x,B2,X1:X13)", takes), null);
+    assert.equal(plainLetReference("LET(x,B2,B:B)", takes), "B:B");
+    assert.equal(plainLetReference("LET(x,B2,X5)", takes), "X5");
+    assert.equal(plainLetReference("LET(LET,B2,LET(y,C3,y))", takes), null);
+    assert.equal(plainLetReference("LET(let,LAMBDA(a,b,d,B2),LET(y,C3,y))", takes), null);
+    assert.equal(plainLetReference("LET(x,B2,LET(y,C3,y))", takes), "C3");
   });
 
   it("declines a value or calculation that is not plain, a bad name, a bad count and any other text", () => {
@@ -180,6 +202,77 @@ describe("IFERROR and IFNA beside the range operator", () => {
       ["=SUM(A1:IFERROR(1/0,5))", "#VALUE!"],
       ["=SUM(A1:IFERROR(B2:C3,1))", "#VALUE!"],
     ]);
+  });
+});
+
+describe("answersAgree", () => {
+  const blank = BLANK_ELEMENT;
+  it("agrees on one value, or a table of the same shape, cell by cell", () => {
+    assert.equal(answersAgree(12, 12), true);
+    assert.equal(answersAgree("t", "t"), true);
+    assert.equal(answersAgree(blank, blank), true);
+    assert.equal(
+      answersAgree(
+        [
+          [1, 2],
+          [3, 4],
+        ],
+        [
+          [1, 2],
+          [3, 4],
+        ],
+      ),
+      true,
+    );
+  });
+
+  it("disagrees on another value, shape or kind, any error, and no answer", () => {
+    assert.equal(answersAgree(12, 13), false);
+    assert.equal(answersAgree(0, -0), false);
+    assert.equal(answersAgree(0, ""), false);
+    assert.equal(answersAgree([[12]], 12), false);
+    assert.equal(answersAgree(12, [[12]]), false);
+    assert.equal(answersAgree([[1, 2]], [[1], [2]]), false);
+    assert.equal(
+      answersAgree(
+        [[1, 2]],
+        [
+          [1, 2],
+          [3, 4],
+        ],
+      ),
+      false,
+    );
+    assert.equal(answersAgree([[1, 2]], [[1, 3]]), false);
+    assert.equal(answersAgree(NA_ERROR, NA_ERROR), false);
+    assert.equal(answersAgree([[NA_ERROR]], [[NA_ERROR]]), false);
+    assert.equal(answersAgree(null, 12), false);
+    assert.equal(answersAgree(12, null), false);
+  });
+});
+
+describe("a call whose own answer disagrees with the reference passed", () => {
+  it("passes nothing, as on main", () => {
+    expectAnswers([
+      ["=SUM(A1:IFERROR({#N/A},B2))", "#VALUE!"],
+      ["=SUM(A1:IFNA({#N/A},B2))", "#VALUE!"],
+      ["=ROWS(A1:IFERROR({#N/A},OFFSET(D5,0,0)))", "#VALUE!"],
+      ["=ROWS(A1:IFNA({#N/A},OFFSET(D5,0,0)))", "#VALUE!"],
+      ["=SUM(A1:LET(x,LAMBDA(B1,B1),B2))", "#NAME?"],
+      ["=SUM(A1:IFNA(IF(TRUE,B2,1,2),D5))", "#ERROR!"],
+      ["=SUM(A1:IFERROR(1/0,IF(TRUE,B2,1,2)))", "#ERROR!"],
+      ["=SUM(A1:IFNA(NA(),IFS(TRUE,B2,1)))", "#ERROR!"],
+      ["=SUM(A1:LET(let,LAMBDA(a,b,d,B2),LET(y,C3,y)))", "#VALUE!"],
+      ["=SUM(A1:LET(LET,B2,LET(y,C3,y)))", "#REF!"],
+      ["=COLUMNS(A1:LET(x,B2,x:x))", "#VALUE!"],
+      ["=COLUMNS(A1:LET(x,B2,y,x:x,y))", "#VALUE!"],
+    ]);
+  });
+});
+
+describe("a malformed first argument IFERROR catches", () => {
+  it("passes the second, as the call alone answers it", () => {
+    expectAnswers([["=COUNT(A12:IFERROR(IF(TRUE,1,1,2),LET(x,C3,x)))", 24]]);
   });
 });
 

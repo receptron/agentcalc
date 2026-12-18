@@ -8,7 +8,7 @@ import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { stripOuterParens } from "./outerParens";
-import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
 import { DEFERRED_CALL } from "./boundNames";
 import { callParts, letWrittenInPlace, type Evaluate } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
@@ -19,6 +19,8 @@ import { type BlankAnswer } from "./arrayEvaluation";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutGroupingBrackets } from "./bracketedReference";
 import { takesArgumentCount } from "./functionArity";
+import { answersAgree } from "./answersAgree";
+import { isFormulaError } from "./formulaError";
 import { evaluatesAlike } from "./answersAlike";
 import type { PassingReader } from "./passedReference";
 
@@ -68,6 +70,17 @@ function letRangeBy(text: string, context: EvaluatorContext): string | null {
   return letRange(text, STAND_IN, referenceOf) === null ? null : letRange(text, (part) => outcomeOf(part, context), referenceOf);
 }
 
+/** What `text` answers with its shape kept (a table of one cell stays a table), any failure as its error
+ *  value, as `tableOutcomeOf` reads one. */
+function shapeKeptOutcomeOf(text: string, context: EvaluatorContext): FormulaValue {
+  if (!context.evaluateTable) return tableOutcomeOf(text, context);
+  try {
+    return context.evaluateTable(text);
+  } catch (failure) {
+    return isFormulaError(failure) ? spreadsheetError(failure.display) : spreadsheetError("#ERROR!");
+  }
+}
+
 /** Whether LET takes `count` arguments, as it is registered. */
 function takesLetArguments(count: number): boolean {
   const definition = functionRegistry.get("LET");
@@ -78,7 +91,8 @@ function takesLetArguments(count: number): boolean {
  *  the choosers' deciding arguments by `evaluate`, IFERROR's and IFNA's first argument with its table kept. */
 const passingReader = (context: EvaluatorContext, evaluate: Evaluate): PassingReader => ({
   evaluate,
-  evaluateKeepingTables: (text) => tableOutcomeOf(text, context),
+  evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
+  agrees: (call, passed) => answersAgree(shapeKeptOutcomeOf(call, context), shapeKeptOutcomeOf(passed, context)),
   answersAlike: (text) => evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)),
   takesLetArguments,
 });

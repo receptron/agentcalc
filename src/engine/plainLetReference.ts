@@ -19,12 +19,26 @@ export type TakesLetArguments = (count: number) => boolean;
 /** Whether `text` is a cell or range written plainly, perhaps on a sheet: no call, operator or bracket. */
 export const isPlainReference = (text: string): boolean => isSoleReference(text);
 
+const SHEET_MARK = "!";
+const LET_NAME = "LET";
+const RANGE_MARK = ":";
+const NOT_A_COLUMN_LETTER = /[$\d\s]/g;
+
+/** Whether a range's end has a bound name for its column (`x:x`, or the `X1:X13` it is bounded to, with x
+ *  bound): LET reads the name there, not the column. */
+function endNamesBound(text: string, scope: Scope): boolean {
+  const ends = text.slice(text.lastIndexOf(SHEET_MARK) + 1).split(RANGE_MARK);
+  return ends.length > 1 && ends.some((end) => scope.has(end.replace(NOT_A_COLUMN_LETTER, "").toUpperCase()));
+}
+
+/** `text` when it is a plain reference no end of which is a name bound in `scope`, else null. */
+const plainIn = (text: string, scope: Scope): string | null => (isPlainReference(text) && !endNamesBound(text, scope) ? text : null);
+
 /** What the value `written` stands for in `scope`: a bound name's reference, a plain reference, or null. */
 function boundValue(written: string, scope: Scope): string | null {
   const value = written.trim();
   const named = scope.get(value.toUpperCase());
-  if (named !== undefined) return named;
-  return isPlainReference(value) ? value : null;
+  return named === undefined ? plainIn(value, scope) : named;
 }
 
 /** `outer` with LET's name/value pairs bound in order, each seeing those before it; null for an invalid name. */
@@ -41,13 +55,14 @@ function calculationReference(written: string, scope: Scope, takes: TakesLetArgu
   const calculation = written.trim();
   const named = scope.get(calculation.toUpperCase());
   if (named !== undefined) return named;
-  return isPlainReference(calculation) ? calculation : letReferenceIn(calculation, scope, takes);
+  return isPlainReference(calculation) ? plainIn(calculation, scope) : letReferenceIn(calculation, scope, takes);
 }
 
 /** The plain reference the LET call `text` answers inside `outer`'s names, or null. */
 function letReferenceIn(text: string, outer: Scope, takes: TakesLetArguments): string | null {
   const call = callParts(text);
-  if (call?.name !== "LET" || call.args.length % 2 === 0 || !takes(call.args.length)) return null;
+  // A name LET bound in an enclosing LET is that binding when called, not the built-in.
+  if (call?.name !== "LET" || outer.has(LET_NAME) || call.args.length % 2 === 0 || !takes(call.args.length)) return null;
   const scope = letScope(call.args.slice(0, -1), outer);
   return scope === null ? null : calculationReference(call.args.at(-1) ?? "", scope, takes);
 }
