@@ -12,7 +12,7 @@ Two causes, each enough on its own:
 
 ## Fix
 
-- **Only large counts take the routes below** (review 21, the owner's decision). Three review rounds in a row found
+- **Only large counts take the routes below** (review 21). Three review rounds in a row found
   `BAYES.ABTEST`'s expected loss or tail less accurate than main at ordinary counts, where main's answer was right, so
   `isLargeCount` (large-count-math.ts) permits them only where either arm's trials reach `LARGE_COUNT`, below which a
   posterior with prior shapes of at least 1 spans `PLACED_SPACINGS` doubles' spacings about its mean. Below it, the
