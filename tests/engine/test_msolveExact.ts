@@ -14,7 +14,7 @@ import { solveSystem } from "../../src/engine/functions/linear-algebra-math.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import type { Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { absolute, atMostRational, exactSolution, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
+import { absolute, atMostRational, dividedBy, exactSolution, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 
 const GENERATED_CASES = 200;
 const MAX_SIDE = 4;
@@ -81,19 +81,21 @@ function randomSystem(random: Random): { a: Matrix; b: Matrix; columnShifts: num
   return { a, b, columnShifts };
 }
 
-// One rounding at 53 bits is half a unit. An entry may also be off by the smallest number: when the solution
-// reaches the top of the range, B's column fits only shifted below the solution's own size, so a subnormal
-// entry is rounded there and shifted back.
+// One rounding is half a unit at 53 bits, or half the smallest number where the entry is subnormal: the grid
+// there is fixed, so a relative half unit falls short of it. An entry may also be off by the smallest number:
+// a B entry that its row's equilibration or its column's shift takes below the normal range is rounded there
+// before the quotient is, and shifted back.
 const HALF_UNIT: Rational = rationalOf(2 ** -53);
 const SMALLEST: Rational = rationalOf(Number.MIN_VALUE);
+const HALF_SMALLEST: Rational = dividedBy(SMALLEST, rationalOf(2));
 // A diagonal system's B spans the number range: entries from 2^-FULL_SPAN to 2^FULL_SPAN.
 const FULL_SPAN = 1070;
 
-/** Each entry of `answer` within HALF_UNIT of the exact entry's size plus SMALLEST of it. */
+/** Each entry of `answer` within one rounding of the exact entry plus SMALLEST. */
 function assertEntriesClose(answer: Matrix, exact: Rational[][], label: string): void {
   exact.forEach((row, r) =>
     row.forEach((value, c) => {
-      const bound = plus(times(HALF_UNIT, absolute(value)), SMALLEST);
+      const bound = plus(plus(times(HALF_UNIT, absolute(value)), HALF_SMALLEST), SMALLEST);
       assert.ok(atMostRational(absolute(minus(rationalOf(answer[r]?.[c] ?? 0), value)), bound), `${label} entry ${r},${c}`);
     }),
   );
@@ -122,6 +124,21 @@ describe("MSOLVE against the exact solution", () => {
       [0, 0, 0, 2.715232279337608e-124],
     ];
     const b = [[-2.1521500225911177e235], [-2.39069643671902e174], [-7.358460727609339e-212], [-1.0680202888499945e33]];
+    const exact = exactSolution(a, b);
+    const answer = solveSystem(a, b);
+    if (exact === null || isSpreadsheetErrorValue(answer)) return assert.fail("expected a finite answer");
+    assertEntriesClose(answer, exact, "pinned");
+  });
+
+  it("keeps a subnormal quotient within one smallest number of its rounding when row equilibration takes B's entry below the normal range", () => {
+    const a = [
+      [6.837279460873453e45, 0],
+      [0, 2.6035114144305885e-39],
+    ];
+    const b = [
+      [2.1538003546206824e-271, 7.020645387830156e242],
+      [-4.2061019303890676e269, 4.456195799223482e201],
+    ];
     const exact = exactSolution(a, b);
     const answer = solveSystem(a, b);
     if (exact === null || isSpreadsheetErrorValue(answer)) return assert.fail("expected a finite answer");
