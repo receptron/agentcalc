@@ -1,49 +1,58 @@
-# fix: MSOLVE rounds a subnormal entry of X from its full-precision quotient (#105)
+# fix: MSOLVE answers a diagonal system by dividing (#105)
 
 ## Observed
 
 Two seeds of "answers each entry of a diagonal system within one rounding, however far apart B's entries are" in
 `tests/engine/test_msolveExact.ts` failed, each at an entry whose exact quotient is below the normal range:
 
-- `MSOLVE_EXACT_SEED=371942`: one grid step from the correctly rounded quotient. Row equilibration takes the B
-  entry below the normal range, so it is rounded there before the quotient is.
-- `MSOLVE_EXACT_SEED=74104`: two grid steps from it. Another entry of the same column of R·B is past the largest
-  number, so `solvedColumn` solves the column shifted down. The B entry is then rounded below the normal range on
-  a grid coarser than the answer's, and the quotient is rounded on that grid too, before both are shifted back up.
+- `MSOLVE_EXACT_SEED=371942`: one grid step from the correctly rounded quotient.
+- `MSOLVE_EXACT_SEED=74104`: two grid steps from it.
+
+In both, another entry of the same column of R·B (B with A's row scaling) is past the largest number, so
+`solvedColumn` solves the column shifted down a place. The small B entry, which row equilibration has already
+taken low (for the first seed, below the normal range), is then rounded below the normal range on a grid coarser
+than the answer's, and the quotient is rounded on that grid too, before both are shifted back up.
 
 The first sweep of the property, over consecutive seeds from zero, stopped before any seed that pairs a column
-shifted down with a subnormal quotient: the pairing is rare, so the sweep's "never more than one step" was a
-statement about the seeds it ran, not about the solver.
+shifted down with a subnormal quotient, so its "never more than one step" described only the seeds it ran.
+
+## What was tried and dropped
+
+Solving the small B entries apart from the rest of the column and summing the parts fixed both seeds, but review
+found three cases it broke: in a coupled system two small terms that cancel beside a large one no longer cancel;
+next to the smallest normal number the guards read the old, already rounded answer, so an entry there could still
+be a step off; and a zero of B could lose its sign. Each was a consequence of splitting B, so the split is gone.
 
 ## Fix (solver)
 
-`answeredColumn` (rightSideSolve.ts, pure) gives MSOLVE each column of X. When an answer entry is below the normal
-range and some entry of the column of R·B is, at the chosen power of two, below that range or near enough above it
-that its quotient may fall below it (`entriesNearBelowNormalAt`), those B entries are solved apart, at their own
-power of two, where they stay normal, and the rest of the column is solved apart too. X's entries below the normal
-range are taken from the two parts' sum where it is finite (`keptBelowNormal`, `summed`); every other entry is the
-answer as before. So an entry in the normal range is the previous answer bit for bit by construction, and the
-extra solves run only for a column that holds an entry below the normal range.
+`diagonalSolve.ts` (pure): `permutedDiagonalColumns` says, exactly, whether A is square with finite entries and one
+nonzero entry in each row and each column (a diagonal with its rows shuffled), and where each row's entry is.
+For such an A, `solveSystem` answers X by `permutedDiagonalSolution`: each entry is its B entry over its A entry,
+one IEEE division, so it is the quotient rounded once, overflow and underflow included, signs of zero as division
+gives them. No scaling is needed: the division is already the single rounding. A quotient past the largest
+number is `#NUM!`, as before.
 
-`summed` takes a part that is exactly zero before shifting back as absent, so a zero that only underflowed in
-shifting back keeps its sign.
+Every other A takes the previous path unchanged, bit for bit; the equilibration, decomposition and right-side
+solving are untouched, and so is the pivot rule (#93).
 
-The pivot rule is not touched (#93).
+Compatibility: a diagonal system's normal-range entries can change too, each only to the correctly rounded
+quotient, where the old solve, at the column's power of two, rounded B's entry before dividing. The ChangeLog says so.
 
 ## Test
 
-- One rounding is a relative half unit, plus half the grid's fixed step below the normal range, where the
-  quotient is rounded to full precision first and then onto the grid. The extra smallest number the test allowed
-  before is gone: the solver no longer needs it.
-- The bound is held on either side of the smallest normal number: an entry on the grid accepts itself and
-  rejects one step; a value between steps accepts only the nearer step, except just below the normal range,
-  where the relative half unit is itself near half a step.
-- Both seeds' systems are pinned.
-- `entriesNearBelowNormalAt`, `summed` and `keptBelowNormal` have their own cases in `test_rightSideSolve.ts`,
-  including empty columns, infinities, NaN and signed zeros.
+- The diagonal property's bound is one rounding: half a unit of the entry's size, or half the grid's fixed step
+  below the normal range. It is held on either side of the smallest normal number: an entry on the grid accepts
+  itself and rejects one step, and a value between steps accepts only the nearer step.
+- Pinned: both seeds' systems; review's two diagonal systems at the smallest normal number (an exact quotient one
+  step below it, and one a third of a step past the next step above it); a zero of B keeping its sign; and the
+  coupled system whose small terms cancel, answering exactly what it answered before.
+- `test_diagonalSolve.ts` covers the detection (shuffled rows, -0 as zero, two entries in a row, a zero row, a
+  column taken twice, not square, an infinity or NaN) and the division (placement, subnormal quotients, signed
+  zeros, overflow, an empty row).
 
 ## Verified
 
 A throwaway harness ran main's MSOLVE beside the new one over this file's diagonal generator and its general
-generator, across many seeds. Normal-range entries are identical, and every diagonal entry is within the bound
-above. The counts are in the PR.
+generator, across many seeds: no difference at all for a system whose A is not a permuted diagonal; every diagonal
+entry equal to its IEEE quotient; every changed entry closer to the exact quotient than main's, or as close. The
+counts are in the PR.

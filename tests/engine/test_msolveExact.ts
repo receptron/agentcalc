@@ -81,8 +81,8 @@ function randomSystem(random: Random): { a: Matrix; b: Matrix; columnShifts: num
   return { a, b, columnShifts };
 }
 
-// One rounding is a relative half unit, and below the normal range half the grid's fixed step as well: there the
-// quotient is rounded to full precision first and then onto that grid.
+// An entry of a diagonal system is one quotient rounded once: within half a unit of its size, or below the normal
+// range, where the grid's step is fixed, within half that step.
 const HALF_UNIT: Rational = rationalOf(2 ** -53);
 const HALF_SMALLEST: Rational = dividedBy(rationalOf(Number.MIN_VALUE), rationalOf(2));
 const SMALLEST_NORMAL_RATIONAL: Rational = rationalOf(SMALLEST_NORMAL);
@@ -91,7 +91,7 @@ const FULL_SPAN = 1070;
 
 /** One rounding of `value`. */
 const entryBound = (value: Rational): Rational =>
-  plus(times(HALF_UNIT, absolute(value)), atMostRational(SMALLEST_NORMAL_RATIONAL, absolute(value)) ? rationalOf(0) : HALF_SMALLEST);
+  atMostRational(SMALLEST_NORMAL_RATIONAL, absolute(value)) ? times(HALF_UNIT, absolute(value)) : HALF_SMALLEST;
 
 const isEntryClose = (answer: number, value: Rational): boolean => atMostRational(absolute(minus(rationalOf(answer), value)), entryBound(value));
 
@@ -122,8 +122,7 @@ describe("the entry bound, on either side of the smallest normal number", () => 
     });
   });
 
-  // Just below the normal range the relative half unit is itself near half a step, so the bound nears a step.
-  [steps(612), SMALLEST_NORMAL, SMALLEST_NORMAL + steps(1)].forEach((value) => {
+  [steps(612), SMALLEST_NORMAL - steps(1), SMALLEST_NORMAL, SMALLEST_NORMAL + steps(1)].forEach((value) => {
     it(`answers a value between steps past ${value} only with the nearer step`, () => {
       assert.ok(isEntryClose(value, pastBy(value)));
       assert.ok(!isEntryClose(value + steps(1), pastBy(value)));
@@ -146,7 +145,7 @@ describe("MSOLVE against the exact solution", () => {
     assert.deepEqual(solveSystem(a, b), b);
   });
 
-  it("rounds a subnormal entry once when B's column overflows at the solution's own size", () => {
+  it("rounds a subnormal quotient once when B's column overflows at the solution's own size", () => {
     const a = [
       [0, 0, 1.278741661431958e60, 0],
       [1.3934830702362848e-134, 0, 0, 0],
@@ -170,8 +169,10 @@ describe("MSOLVE against the exact solution", () => {
   });
 });
 
+// Each of the failed seeds' columns of R·B reaches past the largest number, so the column was solved shifted
+// down, rounding the small entry of B on a grid coarser than the answer's.
 describe("MSOLVE on the diagonal systems of failed seeds, whose quotients are subnormal", () => {
-  it("rounds a subnormal quotient once when row equilibration takes B's entry below the normal range", () => {
+  it("rounds a subnormal quotient once when row equilibration and the column's shift take B's entry below the normal range", () => {
     const a = [
       [6.837279460873453e45, 0],
       [0, 2.6035114144305885e-39],
@@ -183,7 +184,7 @@ describe("MSOLVE on the diagonal systems of failed seeds, whose quotients are su
     assertSolvedClose(a, b, "seed 371942");
   });
 
-  it("rounds a subnormal quotient once when B's column is solved shifted down to keep another entry finite", () => {
+  it("rounds a subnormal quotient once when the column's shift takes B's entry below the normal range", () => {
     const a = [
       [0, 1.9308334286712187e57, 0, 0],
       [0, 0, 0, -1.48205141693674e43],
@@ -197,6 +198,54 @@ describe("MSOLVE on the diagonal systems of failed seeds, whose quotients are su
       [-8.622021954819156e246, 2.7096371028298197e62],
     ];
     assertSolvedClose(a, b, "seed 74104");
+  });
+});
+
+// Beside an entry whose column of R·B passes the largest number, so a column-wide shift would round the other.
+const NEAR_LARGEST = 1.125 * 2 ** 1023;
+
+describe("MSOLVE on diagonal systems at the smallest normal number and at zero", () => {
+  it("answers an exact quotient one step below the smallest normal number as itself", () => {
+    const answer = solveSystem(
+      [
+        [2, 0],
+        [0, 0.75],
+      ],
+      [[2 * (SMALLEST_NORMAL - Number.MIN_VALUE)], [NEAR_LARGEST]],
+    );
+    assert.ok(!isSpreadsheetErrorValue(answer) && answer[0]?.[0] === SMALLEST_NORMAL - Number.MIN_VALUE);
+  });
+
+  it("answers a quotient a third of a step past the smallest normal number plus one as its nearest", () => {
+    const a = [
+      [1.5, 0],
+      [0, 0.75],
+    ];
+    const b = [[1.5 * SMALLEST_NORMAL + 2 * Number.MIN_VALUE], [NEAR_LARGEST]];
+    assertSolvedClose(a, b, "above the smallest normal");
+    const answer = solveSystem(a, b);
+    assert.ok(!isSpreadsheetErrorValue(answer) && answer[0]?.[0] === SMALLEST_NORMAL + Number.MIN_VALUE);
+  });
+
+  it("keeps the sign of a zero in B", () => {
+    const identity = [0, 1, 2].map((row) => [0, 1, 2].map((col) => (row === col ? 1 : 0)));
+    const answer = solveSystem(identity, [[-0], [SMALLEST_NORMAL], [2 ** 960]]);
+    assert.ok(!isSpreadsheetErrorValue(answer) && Object.is(answer[0]?.[0], -0));
+  });
+});
+
+describe("MSOLVE on a system that is not diagonal, as before", () => {
+  it("keeps two small terms that cancel beside a large one, answering exactly 0", () => {
+    const [tiny, huge] = [2 ** -960, 2 ** 960];
+    const a = [
+      [1, 1, 1, tiny],
+      [0, 1, 0, 0],
+      [0, 0, 1, 0],
+      [0, 0, 0, 1],
+    ];
+    const answer = solveSystem(a, [[huge], [huge], [tiny], [-1]]);
+    if (isSpreadsheetErrorValue(answer)) return assert.fail(answer.code);
+    [0, huge, tiny, -1].forEach((value, row) => assert.ok(Object.is(answer[row]?.[0], value), `row ${row}`));
   });
 });
 
