@@ -1,10 +1,11 @@
 // The incomplete beta beside one shape far larger than the other (#288): x and the turning point both rounded towards 1
-// and compared equal, so the tail past the turn was taken where x lay below it. Reference values from mpmath at 60
-// digits; generated cases print their seed, rerun one with BETA_WRONG_TAIL_SEED=<seed>.
+// and compared equal, so the tail past the turn was taken where x lay below it. Reference values from
+// `uv run tests/tools/generate_beta_wrong_tail_reference.py`; generated cases print their seed, rerun one with
+// BETA_WRONG_TAIL_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { assertRelativelyClose } from "./closeness.ts";
+import { assertRelativelyClose, closeTo } from "./closeness.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { forTrials } from "./seededRandom.ts";
 import { regularizedBetaFromLogs } from "../../src/engine/functions/special-functions.ts";
@@ -12,7 +13,8 @@ import { regularizedBetaFromLogs } from "../../src/engine/functions/special-func
 const SEED = Number(process.env["BETA_WRONG_TAIL_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 400;
 const SUM_AGREEMENT = 1e-12;
-// Shapes this far apart put x and the turn within a double's spacing of 1.
+const REFERENCE_TOLERANCE = 1e-12;
+// Shapes this far apart put x and the turn within a double's spacing of 1 for most draws; the rest check the sum.
 const HUGE_DECADES = { from: 16, spread: 30 };
 const SMALL_DECADES = { from: -3, spread: 6 };
 const COMPLEMENT_DECADES = { from: -3, spread: 6 };
@@ -20,14 +22,14 @@ const COMPLEMENT_DECADES = { from: -3, spread: 6 };
 describe("the incomplete beta beside one shape far larger than the other", () => {
   it("takes the tail below the turn where x and the turn both round to 1", () => {
     const x = 1e-20;
-    assertRelativelyClose(regularizedBetaFromLogs(Math.log1p(-x), Math.log(x), 1e22, 0.5), 2.088487583762545e-45, "I_(1-x)(1E22, 0.5)");
+    closeTo(regularizedBetaFromLogs(Math.log1p(-x), Math.log(x), 1e22, 0.5), 2.0884875837625563e-45, REFERENCE_TOLERANCE, "I_(1-x)(1E22, 0.5)");
   });
 
-  // #193: x^a where 1 − x = 4E-19, a whole-shape b; before, these answered outside [0, 1].
+  // #193: x^a where 1 − x = 4E-19 and x rounds to 1; before, the first answered outside [0, 1] and the others 1.
   it("stays in [0, 1] and answers x^a-like tails where x rounds to 1", () => {
     const complement = 40 / 1e20;
     const at = (a: number, b: number): number => regularizedBetaFromLogs(Math.log1p(-complement), Math.log(complement), a, b);
-    assertRelativelyClose(at(1e20, 1), 4.248354255291589e-18, "a = 1E20, b = 1");
+    closeTo(at(1e20, 1), 4.2483542552915932e-18, REFERENCE_TOLERANCE, "a = 1E20, b = 1");
     assert.equal(at(1e100, 2), 0);
     assert.equal(at(1e152, 1), 0);
   });

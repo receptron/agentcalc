@@ -102,11 +102,11 @@ function turningPoint(a: number, b: number): number {
 }
 
 /** Whether x is below the turning point. Past ½ the side is read from 1 − x against 1 − turn, which keep the digits that
- *  x and turn lose as both round towards 1; a NaN x is never below. */
+ *  x and turn lose as both round towards 1, unless 1 − x is NaN; a NaN x is never below. */
 function isBelowTurn(x: number, complement: number, a: number, b: number): boolean {
   if (Number.isNaN(x)) return false;
   const turn = turningPoint(a, b);
-  return turn <= HALF ? x < turn : complement > turningPoint(b, a);
+  return turn <= HALF || Number.isNaN(complement) ? x < turn : complement > turningPoint(b, a);
 }
 
 /** Whether the continued fraction's front x^a (1−x)^b / B(a, b), times e^lift, is below the smallest double even

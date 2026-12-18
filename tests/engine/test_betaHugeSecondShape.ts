@@ -114,12 +114,12 @@ describe("the incomplete beta with a huge second shape", () => {
   });
 
   // Below the turning point, read from 1 − x where x rounds to 1 (#288, #193); before, these left [0, 1] and were held
-  // at #NUM!. The binomial sums by mpmath at 80 digits.
+  // at #NUM!. The binomial sums from `uv run tests/tools/generate_beta_wrong_tail_reference.py`.
   it("answers where x rounds to 1 below the turning point", () => {
     const cases: readonly (readonly [string, number])[] = [
-      ["=BINOM.DIST(0,1E308,4E-307,TRUE)", 4.248354255291589e-18],
-      ["=BINOM.DIST(0,5E307,8E-307,TRUE)", 4.248354255291589e-18],
-      ["=BINOM.DIST(3,1E307,1.7E-306,TRUE)", 4.062658881367844e-5],
+      ["=BINOM.DIST(0,1E308,4E-307,TRUE)", 4.2483542552916025e-18],
+      ["=BINOM.DIST(0,5E307,8E-307,TRUE)", 4.2483542552916025e-18],
+      ["=BINOM.DIST(3,1E307,1.7E-306,TRUE)", 4.0626588813678476e-5],
     ];
     cases.forEach(([formula, expected]) => closeTo(Number(formulaValue(formula)), expected, REFERENCE_TOLERANCE, formula));
   });
