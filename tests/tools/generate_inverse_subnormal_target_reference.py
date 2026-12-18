@@ -126,6 +126,10 @@ def t_large_df_upper_quantile(q, df):
     return z / sqrt(shrink**2 - z**2 / (2 * mpf(df)))
 
 
+def normal_upper_quantile(q):
+    return inverse_upper(lambda z: erfc(z / sqrt(2)) / 2, q, 0, 100)
+
+
 def binom_inv(trials, p, alpha):
     """The smallest s with P(S ≤ s) = I_(1−p)(n − s, s + 1) ≥ alpha, by halving 0..n."""
     low, high = 0, trials
@@ -163,6 +167,14 @@ CASES = [
     # At n = 2 the critical value is Cauchy's, cot(πα/2), and sd times it passes the largest double.
     ("=CONFIDENCE.T(5E-309,1.5,2)", lambda: cot(pi * mpf(parsed(5e-309)) / 2) * mpf(1.5) / sqrt(2)),
     ("=CONFIDENCE.T(7.082630066517E-309,2,2)", lambda: cot(pi * mpf(parsed(7.082630066517e-309)) / 2) * 2 / sqrt(2)),
+    # CONFIDENCE.NORM(alpha, sd, n) is z · sd / √n with P(Z > z) = alpha / 2, the half taken exactly.
+    ("=CONFIDENCE.NORM(5E-324,1,4)", lambda: normal_upper_quantile(mpf(SMALLEST) / 2) / 2),
+    ("=CONFIDENCE.NORM(3E-323,1,1)", lambda: normal_upper_quantile(mpf(parsed(3e-323)) / 2)),
+    ("=CONFIDENCE.NORM(2.5E-323,1,1)", lambda: normal_upper_quantile(mpf(parsed(2.5e-323)) / 2)),
+    ("=CONFIDENCE.NORM(0.05,1E308,100)", lambda: normal_upper_quantile(mpf(0.05) / 2) * mpf(1e308) / 10),
+    # sd times z passes the largest double from about 9.17E307 up; below it the product is kept.
+    ("=CONFIDENCE.NORM(0.05,9.1E307,4)", lambda: normal_upper_quantile(mpf(0.05) / 2) * mpf(9.1e307) / 2),
+    ("=CONFIDENCE.NORM(0.05,9.2E307,4)", lambda: normal_upper_quantile(mpf(0.05) / 2) * mpf(9.2e307) / 2),
     # Cauchy: P(|T| > t) = p at t = cot(πp/2), near the largest double here.
     ("=T.INV.2T(5E-309,1)", lambda: cot(pi * mpf(5e-309) / 2)),
     ("=T.INV(2.5E-309,1)", lambda: -cot(pi * mpf(2.5e-309))),
