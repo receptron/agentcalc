@@ -1,6 +1,6 @@
 /**
  * Whether an expression is a polynomial in the variable written so that its Taylor series at 0 is formed without a
- * rounding: a sum or difference of terms, each a numeric literal, the variable, the variable to a literal positive
+ * rounding: a left-associated sum or difference of terms, each a numeric literal, the variable, the variable to a literal positive
  * whole power, or a literal times one of those (on either side), every power at most once. Unary minus is allowed on a
  * literal, a power and a term, as it rounds nothing. Every coefficient of such a series is then one written literal.
  * Pure.

@@ -30,7 +30,7 @@ where its bound is shown to suffice:
 - The same inversion for the argument, after a third review found the route trusting the argument's coefficients as
   exact: a slope lost to a rounded sum, as in `(1E180*x+2E154*x)-1E180*x`, or to products that underflow, read as an
   exact 0 and was answered. So the call recovers only where its argument is written as an exact polynomial and the
-  series is expanded at 0, as `taylor-exact-polynomial.ts` decides from the expression alone: a sum or difference of
+  series is expanded at 0, as `taylor-exact-polynomial.ts` decides from the expression alone: a left-associated sum or difference of
   terms, each a literal, the variable, the variable to a literal positive whole power, or a literal times one of those,
   every power once, unary minus allowed. Then each coefficient of the argument's series is a written literal, formed
   by no rounding. Anything else, a product of literals, a sum times the variable, a nested call, a reference, a point

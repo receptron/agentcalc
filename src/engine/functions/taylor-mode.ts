@@ -51,7 +51,7 @@ export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | Spr
  *  any other node reads keeps the plain recurrence's coefficients. */
 function recoveredAnswer(root: Expr, point: TaylorPoint, evaluate: (node: Expr) => Outcome): Series | null {
   const rule = root.kind === "call" ? RECOVERED_AS_ANSWER[root.name] : undefined;
-  if (root.kind !== "call" || rule === undefined || !permitsRecovery(root.args, point)) return null;
+  if (root.kind !== "call" || rule === undefined || !permitsRecovery(root.name, root.args, point)) return null;
   const length = point.order + 1;
   const args = allSeries(root.args, evaluate);
   if (isSpreadsheetErrorValue(args)) return null;
@@ -87,8 +87,9 @@ function steadyNear(variable: string): (node: Expr) => boolean {
 const finite = (outcome: Outcome): Outcome => (isSeries(outcome) && !outcome.every(Number.isFinite) ? NUM_ERROR : outcome);
 
 /** Whether a call's one argument is an exact polynomial and the series is expanded at 0, where shifting it is exact. */
-const permitsRecovery = (args: readonly Expr[], point: TaylorPoint): boolean =>
-  point.x0 === 0 && args.length === 1 && args[0] !== undefined && isExactPolynomial(args[0], point.variable);
+// A parameter spelled as the root's function shadows it when the LAMBDA is called, so the call is no sine or cosine.
+const permitsRecovery = (name: string, args: readonly Expr[], point: TaylorPoint): boolean =>
+  name !== point.variable.toUpperCase() && point.x0 === 0 && args.length === 1 && args[0] !== undefined && isExactPolynomial(args[0], point.variable);
 
 /** The children's series, or the first error among them. */
 function allSeries(nodes: Expr[], evaluate: (node: Expr) => Outcome): Series[] | SpreadsheetError {

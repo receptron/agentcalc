@@ -41,7 +41,9 @@ const REFERENCE: [string, number[]][] = [
 // Each is #NUM! on purpose, as before. For the first four quotients a recovered sine and cosine, each within the limit
 // of itself, cancel in the quotient into a wrong answer; the rest are refused by the rule, whatever a recovery would
 // have given. SINH's x² coefficient, MAX_VALUE·cosh(1.2E-8), lies past the largest double by more than half an ulp.
-// In Codex's three arguments a rounded sum or product lost the slope, which would have read as exact.
+// In Codex's three arguments a rounded sum or product lost the slope, which would have read as exact. In the two SINs
+// after them the recurrence cancels a finite coefficient, or overflows one, beside a recoverable one. A parameter
+// spelled as the root's function shadows it, so that LAMBDA fails when called.
 const REFUSED = [
   "=TAYLOR(LAMBDA(x,TAN(0.5+1.4E154*x-1.0707528800938292E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,COT(1+1.3E154*x+1.0851365209290188E308*x^2)),0,2)",
@@ -54,6 +56,12 @@ const REFUSED = [
   "=TAYLOR(LAMBDA(x,COS((1E180*x+2E154*x)-1E180*x+1E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,COS(1E-200*x*1E-200*1E300*1E255+1E308*x^2)),0,2)",
   "=TAYLOR(LAMBDA(x,COS(1E-200*x*1E-200*1E300*1E254+1E308*x^2)),0,2)",
+  "=TAYLOR(LAMBDA(x,SIN(1+x+0.778703862327451*x^2+1E308*x^3)),0,3)",
+  "=TAYLOR(LAMBDA(x,SIN(1+1.2E154*x+1.1213335617515298E308*x^2)),0,2)",
+  "=TAYLOR(LAMBDA(sin,SIN(1E308*sin^2)),0,2)",
+  "=TAYLOR(LAMBDA(Cos,COS(1+1E308*Cos^2)),0,2)",
+  "=TAYLOR(LAMBDA(sinh,SINH(1E308*sinh^2)),0,2)",
+  "=TAYLOR(LAMBDA(COSH,COSH(1E308*COSH^2)),0,2)",
 ];
 
 const isNumbers = (cells: readonly unknown[]): cells is number[] => cells.every((cell) => typeof cell === "number");
