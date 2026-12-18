@@ -192,7 +192,6 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   if (logComplement === -Infinity) return scale;
   const x = Math.exp(logX);
   const complement = Math.exp(logComplement);
-  const turn = turningPoint(a, b);
   const belowTurn = isBelowTurn(x, complement, a, b);
   const bySeries = takesPowerSeries(complement, a, b, belowTurn);
   // Asked as "not past", so a NaN ln x keeps out of a route that never reads x.

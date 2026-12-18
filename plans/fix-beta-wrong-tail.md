@@ -1,10 +1,16 @@
-# Fix: the incomplete beta takes the wrong tail beside a far larger shape (#288)
+# Fix: the incomplete beta takes the wrong tail beside a far larger shape (#288, #193)
 
 ## Symptom
 
 `=BAYES.ABTEST(0,1E20,0,1E22,0.5,1)` answered 0.438 against the Gamma(1/2) limit 2·atan(0.1)/π, and the arms swapped
 did not answer its complement. `regularizedBetaFromLogs(ln(1 − x), ln x, 1E22, 0.5)` at x = 1E-20 answered 1, where
 the tail is about 2E-45.
+
+## The same cause: #193
+
+Where 1 − x is too small for x to hold, x rounds to 1, and a point below the turn went past it the same way: the
+answer left [0, 1] (`regularizedBetaFromLogs(ln(1 − 4E-19), ln 4E-19, 1E20, 1)` was −2.096). BINOM.DIST's tests held
+three such sheet cases at `#NUM!`; they now answer the binomial sums.
 
 ## Cause
 
@@ -24,5 +30,8 @@ keeps reading a NaN x as not past.
 - Pins: the upper tail above (mpmath), the Gamma(1/2) limit and its complement through BAYES.ABTEST, and equal arms
   at 1/2 (tests/engine/test_betaWrongTail.ts). Each fails on main.
 - Property: I_x(a, b) + I_(1−x)(b, a) = 1 beside a shape far larger than the other, over drawn shapes.
-- Differential against main over drawn shapes and points near both turns: every answer that changed agrees with
-  mpmath, as main's did, except where main took the wrong tail.
+- Differential against main over drawn shapes and points near both turns, scored against mpmath on a sample of the
+  answers that changed: near the turn both agree with mpmath; beside a far larger shape the fix is right where main
+  took the wrong tail, and nowhere worse. Both still miss mpmath beside a tiny second shape (below about 0.03) with a
+  first shape past 1E43, by up to a few parts in a million: inherited, and left to its own issue.
+- #193's three cases: x^a = e^(−40), and 0 twice, as mpmath gives.

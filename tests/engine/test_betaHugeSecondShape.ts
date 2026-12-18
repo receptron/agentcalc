@@ -113,10 +113,15 @@ describe("the incomplete beta with a huge second shape", () => {
     );
   });
 
-  it("stays #NUM! where x rounds to 1 and the fraction is taken past its turning point, rather than leaving [0, 1]", () => {
-    ["=BINOM.DIST(0,1E308,4E-307,TRUE)", "=BINOM.DIST(0,5E307,8E-307,TRUE)", "=BINOM.DIST(3,1E307,1.7E-306,TRUE)"].forEach((formula) => {
-      assert.equal(formulaValue(formula), "#NUM!", formula);
-    });
+  // Below the turning point, read from 1 − x where x rounds to 1 (#288, #193); before, these left [0, 1] and were held
+  // at #NUM!. The binomial sums by mpmath at 80 digits.
+  it("answers where x rounds to 1 below the turning point", () => {
+    const cases: readonly (readonly [string, number])[] = [
+      ["=BINOM.DIST(0,1E308,4E-307,TRUE)", 4.248354255291589e-18],
+      ["=BINOM.DIST(0,5E307,8E-307,TRUE)", 4.248354255291589e-18],
+      ["=BINOM.DIST(3,1E307,1.7E-306,TRUE)", 4.062658881367844e-5],
+    ];
+    cases.forEach(([formula, expected]) => closeTo(Number(formulaValue(formula)), expected, REFERENCE_TOLERANCE, formula));
   });
 
   it("answers where x rounds to 1 but the fraction is taken before its turning point", () => {
