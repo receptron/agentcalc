@@ -286,6 +286,12 @@ describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape mee
     ["20000,40000,10000,1E305", "1E20,2E20,10000,1E308"].forEach((arms) => assert.equal(answers(`=BAYES.ABTEST(${arms})`)[0], 0, arms));
   });
 
+  // E[(B/A)^2000] is a product of beta moments each below 0.51, so P(B > A) rounds to 0 one way and 1 the other.
+  it("picks the winner beside a second shape far beyond the first's square, either way round", () => {
+    assert.equal(answers("=BAYES.ABTEST(1E10,1E120,1E10,2E120)")[0], 0);
+    assert.equal(answers("=BAYES.ABTEST(1E10,2E120,1E10,1E120)")[0], 1);
+  });
+
   it("answers as before where an arm is too narrow for a double to place", () => {
     const before: readonly (readonly [string, number])[] = [
       ["1E22,2E22,1E22,2E22", 0.5000012943332185],

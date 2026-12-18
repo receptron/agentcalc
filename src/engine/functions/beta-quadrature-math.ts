@@ -12,7 +12,7 @@ import { betaDensity, largeShapeLogitDensity } from "./distribution-families-mat
 import { exactLambda } from "./exactLambda";
 import { isNearBetaMean } from "./largeShapeBeta";
 import { integrate } from "./quadrature";
-import { logBeta, regularizedBetaFromLogs } from "./special-functions";
+import { logBeta, regularizedBetaFromLogs, regularizedGammaLower, regularizedGammaUpper } from "./special-functions";
 
 export interface BetaShape {
   alpha: number;
@@ -52,8 +52,16 @@ const pointAtLogit = (t: number): UnitPoint => ({ x: 1 / (1 + Math.exp(-t)), log
 function regularizedAt(logX: number, logComplement: number, alpha: number, beta: number): number {
   if (alpha === 1) return -Math.expm1(beta * logComplement);
   if (beta === 1) return Math.exp(alpha * logX);
+  if (isFarBeyondSquare(beta, alpha)) return regularizedGammaLower(alpha, -beta * logComplement);
+  if (isFarBeyondSquare(alpha, beta)) return regularizedGammaUpper(beta, -alpha * logX);
   return regularizedBetaFromLogs(logX, logComplement, alpha, beta);
 }
+
+// Beside a shape β this far beyond α², Beta(α, β) is Gamma(α, 1/β) to a relative O(α²/β), below a double's spacing:
+// I_x(α, β) is P(α, −β ln(1 − x)). The series takes the wrong tail there, where 1 − x rounds near 1.
+const GAMMA_LIMIT_LOG_RATIO = 64 * Math.LN2;
+// A small shape below 1 keeps the series, which takes its tail; the gamma functions do not reach a shape near 0.
+const isFarBeyondSquare = (large: number, small: number): boolean => small >= 1 && Math.log(large) - 2 * Math.log(small) > GAMMA_LIMIT_LOG_RATIO;
 
 /** P(X ≤ x) for X ~ shape. */
 export const cdfAt = (point: UnitPoint, { alpha, beta }: BetaShape): number => regularizedAt(point.logX, point.logComplement, alpha, beta);
@@ -93,7 +101,7 @@ const aroundLogit = (shape: BetaShape): number[] => SPREADS.map((k) => logitCent
 /** Breaks over t: the interior breaks' logits, each of `placedShapes` at its logit spreads, 0, and doubling steps from
  *  A's centre out to each tail's bound; none when a tail's bound is past the largest double (a shape too small for
  *  its tail to be integrated). Over t the density falls as e^{αt} below 0 and e^{−βt} above it, so each bound is
- *  measured from 0 as well as from the centre: a shape below 1 puts its centre far out while its mass lies near 0. */
+ *  measured from 0 as well as from the centre: a shape below 1 puts its centre far out while its weighted integrand can still matter near t = 0. */
 function logitBreaks(a: BetaShape, interior: readonly number[], placedShapes: readonly BetaShape[]): number[] {
   const centre = logitCentreOf(a);
   const low = Math.min(centre, 0) - TAIL_E_FOLDS / Math.min(a.alpha, 1);

@@ -46,7 +46,7 @@ Two causes, each enough on its own:
   as a wide one. Where that is A, the integrated arm, it answers `#NUM!` (review 10); an overflowed B alone is a
   step beside A and answers (`BAYES.ABTEST(1,2,1E308,1E308,0.5,1E308)` is 0.9999999999998926).
 - Each logit bound is measured from 0 as well as from A's centre: over t the density falls as e^{αt} below 0 and
-  e^{−βt} above it, so a shape far below 1 puts the centre far out while the mass lies near 0 (review 7:
+  e^{−βt} above it, so a shape far below 1 puts the centre far out while the weighted integrand can still matter near t = 0 (review 7:
   `=BAYES.ABTEST(1,1,1,2,0.5,1E-20)` lost most of its probability, and `expected_loss` of a prior α of 1E-20 also on
   main).
 - A tail bound past the largest double (a prior shape near the smallest double) answers `#NUM!` rather than failing
