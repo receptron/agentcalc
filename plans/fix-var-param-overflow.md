@@ -28,8 +28,11 @@ Left:
 
 ## Limits
 
-- Overflow edge: as in #310, z's own error, scaled by the spread, leaves the finite-or-`#NUM!` decision within a few
-  dozen units of the largest double to go either way; kept as a tolerance and measured against mpmath.
+- Overflow edge: for the engine's own mean, spread and z (and, for CVAR, its rounded factor), the answer is the exact
+  sum rounded once, and so is the finite-or-`#NUM!` decision; measured against mpmath with those parts taken as exact.
+  Against the true z, z's own error (#311), scaled by the spread and for CVAR through φ, leaves the decision within a
+  few dozen units of the largest double to go either way. Kept as a tolerance; one such CVAR is pinned as a labelled
+  engine snapshot. Away from the edge the answers match mpmath to z's error.
 
 ## Verification
 
