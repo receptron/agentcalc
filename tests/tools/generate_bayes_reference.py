@@ -15,6 +15,10 @@ Writes tests/engine/fixtures/bayes-reference.json, which tests/engine/test_bayes
   double resolves, or just above 1, whose density has a cusp there: the same three answers by
   mpmath's tanh-sinh quadrature at high precision (lift intervals again checked against a Monte
   Carlo draw).
+Also writes tests/engine/fixtures/bayes-normal-scale-reference.json: BAYES.NORMAL where αn·κn or βn/(αn·κn) is not a
+normal double, its ends from mpmath's t quantile (the regularized incomplete beta inverted at 50 digits) times
+√(βn/(αn·κn)) taken from the posterior's doubles; the interval past the largest double; and the issue's formula, whose
+t critical value is past it too, with its exact scale and half-width.
 Regenerate with:  uv run tests/tools/generate_bayes_reference.py
 """
 
@@ -27,6 +31,7 @@ import numpy as np
 from scipy import integrate, optimize, stats
 
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "bayes-reference.json"
+SCALE_OUT = OUT.with_name("bayes-normal-scale-reference.json")
 QUAD = {"epsabs": 0, "epsrel": 1e-12, "limit": 1000}
 MONTE_CARLO_DRAWS = 4_000_000
 MONTE_CARLO_SLACK = 5e-3
@@ -207,6 +212,75 @@ def mp_ab_cases(sa, ta, sb, tb, prior, with_lift):
     return cases
 
 
+def mp_student_isf(q, df):
+    """The t with P(T > t) = q at df degrees of freedom, solved on ln t at mpmath's precision."""
+    df, q = mp.mpf(df), mp.mpf(q)
+    tail = lambda u: mp.log(mp.betainc(df / 2, mp.mpf(1) / 2, 0, df / (df + mp.exp(2 * u)), regularized=True) / 2) - mp.log(q)
+    return mp.exp(mp.findroot(tail, max(-mp.log(q) / df, mp.mpf(1))))
+
+
+def normal_update(data, prior):
+    """μn, κn, αn, βn as the engine forms them in doubles."""
+    mu0, kappa0, alpha0, beta0 = prior
+    n = len(data)
+    mean = sum(data) / n if n else 0.0
+    squares = sum((v - mean) ** 2 for v in data) if n else 0.0
+    kappa = kappa0 + n
+    shift = kappa0 * n * (mean - mu0) ** 2 / (2 * kappa)
+    return (kappa0 * mu0 + n * mean) / kappa, kappa, alpha0 + n / 2, beta0 + squares / 2 + shift
+
+
+def mp_normal_reach(data, prior, level):
+    mu, kappa, alpha, beta = normal_update(data, prior)
+    scale = mp.sqrt(mp.mpf(beta) / (mp.mpf(alpha) * mp.mpf(kappa)))
+    return (mu, kappa, alpha, beta), scale, mp_student_isf(tail(level), 2 * alpha) * scale
+
+
+def scale_formula(data, prior, level):
+    rows = [[v] for v in data] if data else [[""], [""]]
+    return "=BAYES.NORMAL(A1:A%d, %s, %s)" % (len(rows), ", ".join(repr(float(v)) for v in prior), repr(level)), rows
+
+
+def mp_normal_scale_case(data, prior, level):
+    (mu, kappa, alpha, beta), _, reach = mp_normal_reach(data, prior, level)
+    assert reach < mp.mpf(np.finfo(float).max), reach
+    formula, rows = scale_formula(data, prior, level)
+    return {"formula": formula, "data": rows, "expected": [mu, kappa, alpha, beta, float(mu - reach), float(mu + reach)]}
+
+
+def overflow_edge_beta(prior, level):
+    """The βn at which the reach of a blank-data BAYES.NORMAL with this μ0, κ0 and α0 is the largest double."""
+    mu0, kappa0, alpha0, _ = prior
+    critical = mp_student_isf(tail(level), 2 * alpha0)
+    return (mp.mpf(np.finfo(float).max) / critical) ** 2 * mp.mpf(alpha0) * mp.mpf(kappa0)
+
+
+def scale_cases():
+    cases = [mp_normal_scale_case(*c) for c in SCALE_NORMALS]
+    edge = overflow_edge_beta(OVERFLOW_PRIOR, 0.95)
+    below, above = [OVERFLOW_PRIOR[:3] + (float(edge * (1 + side * OVERFLOW_SLACK)),) for side in (-1, 1)]
+    cases.append(mp_normal_scale_case([], below, 0.95))
+    formula, rows = scale_formula([], above, 0.95)
+    assert mp_normal_reach([], above, 0.95)[2] > mp.mpf(np.finfo(float).max)
+    cases.append({"formula": formula, "data": rows, "error": "#NUM!"})
+    (mu, kappa, alpha, beta), scale, reach = mp_normal_reach([], ISSUE_PRIOR, 0.95)
+    formula, rows = scale_formula([], ISSUE_PRIOR, 0.95)
+    cases.append({"formula": formula, "data": rows, "tail": tail(0.95), "df": 2 * alpha, "scale": float(scale), "half_width": float(reach)})
+    return cases + [edge_pin(*c) for c in EDGE_PINS]
+
+
+def edge_pin(prior, level, answer):
+    """What the engine answers for a half-width within the edge tolerance of the overflow threshold, where either is allowed."""
+    reach = mp_normal_reach([], prior, level)[2]
+    largest = mp.mpf(np.finfo(float).max)
+    unit = mp.mpf(2) ** 971
+    assert abs(reach - (largest + unit / 2)) <= EDGE_TOLERANCE_UNITS * unit, reach
+    formula, rows = scale_formula([], prior, level)
+    if answer != "finite":
+        return {"formula": formula, "data": rows, "error": answer}
+    return {"formula": formula, "data": rows, "expected": [0.0, *map(float, prior[1:]), -float(largest), float(largest)]}
+
+
 BINOMIALS = [(12, 40), (0, 10), (10, 10), (3, 7, (2, 8), 0.9), (480, 1000, (0.5, 0.5)), (7, 9, (1, 1), 0.5), (25000, 100000, (3.5, 1.25), 0.99)]
 POISSONS = [(37, 12), (0, 3), (4, 0.5, (2, 1), 0.9), (12000, 300, (0.5, 0.1)), (1, 2, (1, 1), 0.99)]
 NORMAL_RNG = np.random.default_rng(91)
@@ -217,6 +291,25 @@ NORMALS = [
     (list(np.round(NORMAL_RNG.normal(100, 15, 40), 6)), None, None),
     (list(np.round(NORMAL_RNG.normal(-3, 0.01, 25), 8)), (-2.9, 0.5, 1.5, 0.002), 0.99),
     ([10.0], (9, 2, 3, 4), None),
+]
+# Each scale case's αn·κn or βn/(αn·κn) is not a normal double, its t critical value a double.
+SCALE_NORMALS = [
+    ([], (0, 1e100, 0.5, 1e-300), 0.95),
+    ([], (0, 1e308, 2, 1), 0.95),
+    ([-1.0, 1.0], (0, 1e300, 2e8, 1), 0.9),
+    ([], (0, 1e-320, 0.3, 1e-300), 0.95),
+    ([], (0, 1e-10, 1, 1e300), 0.95),
+    ([], (0, 1e300, 1, 5e-324), 0.95),
+]
+OVERFLOW_PRIOR = (0, 5e-324, 1, None)
+OVERFLOW_SLACK = 1e-9
+ISSUE_PRIOR = (0, 1e100, 0.002, 1e-300)
+# Within this many units in the last place of the largest double of the overflow threshold, the finite-or-#NUM!
+# decision may go either way; one input on each side of it pins the answer the engine gives.
+EDGE_TOLERANCE_UNITS = 40
+EDGE_PINS = [
+    ((0, 4e-323, 0.5, 6.38668899051111e293), 0.5, "finite"),
+    ((0, 3.1e-322, 0.5, 5.30980298838807e293), 0.8, "#NUM!"),
 ]
 ABTESTS = [
     (120, 1000, 145, 1000),
@@ -245,6 +338,10 @@ def main():
     cases += [case for c in SINGULAR_ABTESTS for case in mp_ab_cases(*c)]
     OUT.write_text(json.dumps({"scipy": "1.18.1", "mpmath": "1.3.0", "cases": cases}, indent=2) + "\n")
     print(f"wrote {len(cases)} cases to {OUT}")
+    mp.mp.dps = 50
+    scales = scale_cases()
+    SCALE_OUT.write_text(json.dumps({"mpmath": "1.3.0", "cases": scales}, indent=2) + "\n")
+    print(f"wrote {len(scales)} cases to {SCALE_OUT}")
 
 
 if __name__ == "__main__":
