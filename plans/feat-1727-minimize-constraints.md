@@ -132,15 +132,15 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   gradient decides where the search stops, as it does in scipy (decided on #1727 after round e20, option (A′), as one
   general limit), and except where a subproblem's multipliers are not unique (rows or bounds
   held at its step depend on each other): any of Kraft's tests can then stop MINIMIZE, without an error, at a point
-  that is no minimum, even where scipy reaches the minimum (decided on #1727 after rounds e28 to e31, option (L),
-  which widens (V) and (W)). A finding falls here, whatever scipy does, only if all three are confirmed: the rows or
-  bounds at the step are dependent; one of Kraft's tests stops the search; and a second search from the answer, with or
-  without f multiplied up, or f multiplied up from the start, reaches the minimum (x within 1E-4). The docs give the
-  first with f multiplied up, which reaches it on every pinned program; either alone does not. Option (K), choosing such multipliers by
+  that is no minimum, even where scipy reaches the minimum (decided on #1727 after rounds e22 to e33). A finding falls here, whatever scipy does, only if all three are confirmed: the rows or
+  bounds at the step are dependent; one of Kraft's tests stops the search; and MINIMIZE's multipliers at that step are
+  a valid set for its subproblem (nonnegative on inequality rows and bounds, zero on rows the step does not land on,
+  and balancing the subproblem's gradient, all to rounding). Whether a remedy works does not decide it. The docs give
+  one, a second search from the answer with f multiplied up, which a steep penalty term in f can defeat. Option (K), choosing such multipliers by
   scipy's own nonnegative least squares, was tried once and not taken: it reached the minimum on the review cases of
   rounds e22 to e25, but turned some right answers on other programs into scipy's own wrong stops, and not through
   rounding (#293 holds the attempt). `tests/tools/generate_minimize_equal_step_reference.py` records scipy with and
-  without the extra rows and from the stop, and `tests/engine/test_minimizeEqualStep.ts` pins all of it; elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. Where scipy stops
+  without the extra rows and from the stop, and `tests/engine/test_minimizeEqualStep.ts` pins all of it and checks the first and third condition on each; elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. Where scipy stops
   successfully short of the minimum, a point whose f is within 1E-6 of scipy's stop counts as that stop (decided on
   #1727 after (B′): contract seeds found small-f programs where both stop on Kraft's absolute |Δf| test at nearby
   points further apart than 1E-4, and scipy started at MINIMIZE's point stays there; limit (1) applied to scipy's stop).

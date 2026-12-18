@@ -3,6 +3,17 @@
   "cases": [
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2)),START,,,,{1,0;0,1;1,1},{1;1;2})",
+      "lambda": "-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2",
+      "rows": [
+        [1, 0],
+        [0, 1],
+        [1, 1]
+      ],
+      "rhs": [1, 1, 2],
+      "lower": [null, null],
+      "upper": [null, null],
+      "held": 3,
+      "rank": 2,
       "start": [2, 0],
       "all_rows": true,
       "minimum": [1, 0.75],
@@ -21,6 +32,16 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2)),START,,,,{1,0;0,1},{1;1})",
+      "lambda": "-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2",
+      "rows": [
+        [1, 0],
+        [0, 1]
+      ],
+      "rhs": [1, 1],
+      "lower": [null, null],
+      "upper": [null, null],
+      "held": 2,
+      "rank": 2,
       "start": [2, 0],
       "all_rows": false,
       "minimum": [1, 0.75],
@@ -38,7 +59,18 @@
       ]
     },
     {
-      "formula": "=MINIMIZE(LAMBDA(p,SCALED(32+INDEX(p,1)+4.5*INDEX(p,2)+2*INDEX(p,3)+12*INDEX(p,1)^2)),START,-5,,,{-1,0,0;0,-1,0;-1,-1,0},{-1;-1;-2})",
+      "formula": "=MINIMIZE(LAMBDA(p,SCALED(32+INDEX(p,1)+4.5*INDEX(p,2)+2*INDEX(p,3)+12*INDEX(p,1)^2)),START,{-5,-5,-5},,,{-1,0,0;0,-1,0;-1,-1,0},{-1;-1;-2})",
+      "lambda": "32+INDEX(p,1)+4.5*INDEX(p,2)+2*INDEX(p,3)+12*INDEX(p,1)^2",
+      "rows": [
+        [-1, 0, 0],
+        [0, -1, 0],
+        [-1, -1, 0]
+      ],
+      "rhs": [-1, -1, -2],
+      "lower": [-5, -5, -5],
+      "upper": [null, null, null],
+      "held": 3,
+      "rank": 2,
       "start": [0, 3, 0],
       "all_rows": true,
       "minimum": [1, 1, -5],
@@ -56,7 +88,17 @@
       ]
     },
     {
-      "formula": "=MINIMIZE(LAMBDA(p,SCALED(32+INDEX(p,1)+4.5*INDEX(p,2)+2*INDEX(p,3)+12*INDEX(p,1)^2)),START,-5,,,{-1,0,0;0,-1,0},{-1;-1})",
+      "formula": "=MINIMIZE(LAMBDA(p,SCALED(32+INDEX(p,1)+4.5*INDEX(p,2)+2*INDEX(p,3)+12*INDEX(p,1)^2)),START,{-5,-5,-5},,,{-1,0,0;0,-1,0},{-1;-1})",
+      "lambda": "32+INDEX(p,1)+4.5*INDEX(p,2)+2*INDEX(p,3)+12*INDEX(p,1)^2",
+      "rows": [
+        [-1, 0, 0],
+        [0, -1, 0]
+      ],
+      "rhs": [-1, -1],
+      "lower": [-5, -5, -5],
+      "upper": [null, null, null],
+      "held": 2,
+      "rank": 2,
       "start": [0, 3, 0],
       "all_rows": false,
       "minimum": [1, 1, -5],
@@ -75,6 +117,18 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)+INDEX(p,2)/2048+4*MAX(0,0.375-INDEX(p,2))^2)),START,,,,{1,0;0,1;1,1;0,-1},{1;1;2;-0.5})",
+      "lambda": "-INDEX(p,1)+INDEX(p,2)/2048+4*MAX(0,0.375-INDEX(p,2))^2",
+      "rows": [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+        [0, -1]
+      ],
+      "rhs": [1, 1, 2, -0.5],
+      "lower": [null, null],
+      "upper": [null, null],
+      "held": 3,
+      "rank": 2,
       "start": [2, 0],
       "all_rows": true,
       "minimum": [1, 0.5],
@@ -93,6 +147,17 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)+INDEX(p,2)/2048+4*MAX(0,0.375-INDEX(p,2))^2)),START,,,,{1,0;0,1;0,-1},{1;1;-0.5})",
+      "lambda": "-INDEX(p,1)+INDEX(p,2)/2048+4*MAX(0,0.375-INDEX(p,2))^2",
+      "rows": [
+        [1, 0],
+        [0, 1],
+        [0, -1]
+      ],
+      "rhs": [1, 1, -0.5],
+      "lower": [null, null],
+      "upper": [null, null],
+      "held": 2,
+      "rank": 2,
       "start": [2, 0],
       "all_rows": false,
       "minimum": [1, 0.5],
@@ -111,6 +176,17 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-2*INDEX(p,1)+40/141*(INDEX(p,1)-2)^2+40/19*MAX(0,0.95-INDEX(p,2))^2+0.008*MAX(0,INDEX(p,2)-0.95)^2)),START,,,,{1,0;0,1;1,1},{1;1;2})",
+      "lambda": "-2*INDEX(p,1)+40/141*(INDEX(p,1)-2)^2+40/19*MAX(0,0.95-INDEX(p,2))^2+0.008*MAX(0,INDEX(p,2)-0.95)^2",
+      "rows": [
+        [1, 0],
+        [0, 1],
+        [1, 1]
+      ],
+      "rhs": [1, 1, 2],
+      "lower": [null, null],
+      "upper": [null, null],
+      "held": 3,
+      "rank": 2,
       "start": [2, 0],
       "all_rows": true,
       "minimum": [1, 0.95],
@@ -129,6 +205,16 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-2*INDEX(p,1)+40/141*(INDEX(p,1)-2)^2+40/19*MAX(0,0.95-INDEX(p,2))^2+0.008*MAX(0,INDEX(p,2)-0.95)^2)),START,,,,{1,0;0,1},{1;1})",
+      "lambda": "-2*INDEX(p,1)+40/141*(INDEX(p,1)-2)^2+40/19*MAX(0,0.95-INDEX(p,2))^2+0.008*MAX(0,INDEX(p,2)-0.95)^2",
+      "rows": [
+        [1, 0],
+        [0, 1]
+      ],
+      "rhs": [1, 1],
+      "lower": [null, null],
+      "upper": [null, null],
+      "held": 2,
+      "rank": 2,
       "start": [2, 0],
       "all_rows": false,
       "minimum": [1, 0.95],
@@ -147,6 +233,20 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2+INDEX(p,3)^2)),START,,,,{1,0,0;0,1,0;1,1,1;1,1,-1;0.875,1,0.9375;0.875,1,-0.9375},{1;1;2;2;1.875;1.875})",
+      "lambda": "-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2+INDEX(p,3)^2",
+      "rows": [
+        [1, 0, 0],
+        [0, 1, 0],
+        [1, 1, 1],
+        [1, 1, -1],
+        [0.875, 1, 0.9375],
+        [0.875, 1, -0.9375]
+      ],
+      "rhs": [1, 1, 2, 2, 1.875, 1.875],
+      "lower": [null, null, null],
+      "upper": [null, null, null],
+      "held": 6,
+      "rank": 3,
       "start": [2, 0, 0],
       "all_rows": true,
       "minimum": [1, 0.75, 0],
@@ -165,6 +265,16 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2+INDEX(p,3)^2)),START,,,,{1,0,0;0,1,0},{1;1})",
+      "lambda": "-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2+INDEX(p,3)^2",
+      "rows": [
+        [1, 0, 0],
+        [0, 1, 0]
+      ],
+      "rhs": [1, 1],
+      "lower": [null, null, null],
+      "upper": [null, null, null],
+      "held": 2,
+      "rank": 2,
       "start": [2, 0, 0],
       "all_rows": false,
       "minimum": [1, 0.75, 0],
@@ -183,6 +293,20 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2+INDEX(p,3)^2+INDEX(p,4)^2)),START,,,,{1,0,0,0;0,1,0,0;1,1,1,0;1,1,-1,0;1,1,0,1;1,1,0,-1},{1;1;2;2;2;2})",
+      "lambda": "-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2+INDEX(p,3)^2+INDEX(p,4)^2",
+      "rows": [
+        [1, 0, 0, 0],
+        [0, 1, 0, 0],
+        [1, 1, 1, 0],
+        [1, 1, -1, 0],
+        [1, 1, 0, 1],
+        [1, 1, 0, -1]
+      ],
+      "rhs": [1, 1, 2, 2, 2, 2],
+      "lower": [null, null, null, null],
+      "upper": [null, null, null, null],
+      "held": 6,
+      "rank": 4,
       "start": [2, 0, 0, 0],
       "all_rows": true,
       "minimum": [1, 0.75, 0, 0],
@@ -201,6 +325,16 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2+INDEX(p,3)^2+INDEX(p,4)^2)),START,,,,{1,0,0,0;0,1,0,0},{1;1})",
+      "lambda": "-INDEX(p,1)-3*INDEX(p,2)+2*INDEX(p,2)^2+INDEX(p,3)^2+INDEX(p,4)^2",
+      "rows": [
+        [1, 0, 0, 0],
+        [0, 1, 0, 0]
+      ],
+      "rhs": [1, 1],
+      "lower": [null, null, null, null],
+      "upper": [null, null, null, null],
+      "held": 2,
+      "rank": 2,
       "start": [2, 0, 0, 0],
       "all_rows": false,
       "minimum": [1, 0.75, 0, 0],
@@ -219,6 +353,19 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)+0.0015*INDEX(p,2)+4*MAX(0,0.375-INDEX(p,2))^2+INDEX(p,3)^2)),START,,,,{1,0,0;0,1,0;1,1,1;1,1,-1;0,-1,0},{1;1;2;2;-0.5})",
+      "lambda": "-INDEX(p,1)+0.0015*INDEX(p,2)+4*MAX(0,0.375-INDEX(p,2))^2+INDEX(p,3)^2",
+      "rows": [
+        [1, 0, 0],
+        [0, 1, 0],
+        [1, 1, 1],
+        [1, 1, -1],
+        [0, -1, 0]
+      ],
+      "rhs": [1, 1, 2, 2, -0.5],
+      "lower": [null, null, null],
+      "upper": [null, null, null],
+      "held": 4,
+      "rank": 3,
       "start": [2, 0, 0],
       "all_rows": true,
       "minimum": [1, 0.5, 0],
@@ -237,6 +384,17 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)+0.0015*INDEX(p,2)+4*MAX(0,0.375-INDEX(p,2))^2+INDEX(p,3)^2)),START,,,,{1,0,0;0,1,0;0,-1,0},{1;1;-0.5})",
+      "lambda": "-INDEX(p,1)+0.0015*INDEX(p,2)+4*MAX(0,0.375-INDEX(p,2))^2+INDEX(p,3)^2",
+      "rows": [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, -1, 0]
+      ],
+      "rhs": [1, 1, -0.5],
+      "lower": [null, null, null],
+      "upper": [null, null, null],
+      "held": 2,
+      "rank": 2,
       "start": [2, 0, 0],
       "all_rows": false,
       "minimum": [1, 0.5, 0],
@@ -255,6 +413,18 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)+INDEX(p,2)/2048+(1+1/2048)*MAX(0,1-1.5*INDEX(p,2))^2)),START,,,,{1,0;0,1;1,1;0,-1},{1;1;2;-0.75})",
+      "lambda": "-INDEX(p,1)+INDEX(p,2)/2048+(1+1/2048)*MAX(0,1-1.5*INDEX(p,2))^2",
+      "rows": [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+        [0, -1]
+      ],
+      "rhs": [1, 1, 2, -0.75],
+      "lower": [null, null],
+      "upper": [null, null],
+      "held": 3,
+      "rank": 2,
       "start": [2, 0],
       "all_rows": true,
       "minimum": [1, 0.75],
@@ -273,6 +443,17 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)+INDEX(p,2)/2048+(1+1/2048)*MAX(0,1-1.5*INDEX(p,2))^2)),START,,,,{1,0;0,1;0,-1},{1;1;-0.75})",
+      "lambda": "-INDEX(p,1)+INDEX(p,2)/2048+(1+1/2048)*MAX(0,1-1.5*INDEX(p,2))^2",
+      "rows": [
+        [1, 0],
+        [0, 1],
+        [0, -1]
+      ],
+      "rhs": [1, 1, -0.75],
+      "lower": [null, null],
+      "upper": [null, null],
+      "held": 2,
+      "rank": 2,
       "start": [2, 0],
       "all_rows": false,
       "minimum": [1, 0.75],
@@ -291,6 +472,18 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)+5/2097152*INDEX(p,2)+4*MAX(0,0.375-INDEX(p,2))^2)),START,,,,{1,0;0,1;1,1;0,-1},{1;1;2;-0.5})",
+      "lambda": "-INDEX(p,1)+5/2097152*INDEX(p,2)+4*MAX(0,0.375-INDEX(p,2))^2",
+      "rows": [
+        [1, 0],
+        [0, 1],
+        [1, 1],
+        [0, -1]
+      ],
+      "rhs": [1, 1, 2, -0.5],
+      "lower": [null, null],
+      "upper": [null, null],
+      "held": 3,
+      "rank": 2,
       "start": [2, 0],
       "all_rows": true,
       "minimum": [1, 0.5],
@@ -309,6 +502,17 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)+5/2097152*INDEX(p,2)+4*MAX(0,0.375-INDEX(p,2))^2)),START,,,,{1,0;0,1;0,-1},{1;1;-0.5})",
+      "lambda": "-INDEX(p,1)+5/2097152*INDEX(p,2)+4*MAX(0,0.375-INDEX(p,2))^2",
+      "rows": [
+        [1, 0],
+        [0, 1],
+        [0, -1]
+      ],
+      "rhs": [1, 1, -0.5],
+      "lower": [null, null],
+      "upper": [null, null],
+      "held": 2,
+      "rank": 2,
       "start": [2, 0],
       "all_rows": false,
       "minimum": [1, 0.5],
@@ -323,6 +527,130 @@
         [1.0, 1.0],
         [1.0, 1.0],
         [1.0, 1.0]
+      ]
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)+0.125*INDEX(p,2)+1.125*MAX(0,1-1.5*INDEX(p,2))^2+0.0625*INDEX(p,3)+2^26*MAX(0,2*INDEX(p,2)+INDEX(p,3)-2)^2)),START,{-10,-10,0},{10,1,10},,{1,0,0;0,1,0;1,1,0;0,-1,0;0,-1,-1},{1;1;2;-0.75;-1})",
+      "lambda": "-INDEX(p,1)+0.125*INDEX(p,2)+1.125*MAX(0,1-1.5*INDEX(p,2))^2+0.0625*INDEX(p,3)+2^26*MAX(0,2*INDEX(p,2)+INDEX(p,3)-2)^2",
+      "rows": [
+        [1, 0, 0],
+        [0, 1, 0],
+        [1, 1, 0],
+        [0, -1, 0],
+        [0, -1, -1]
+      ],
+      "rhs": [1, 1, 2, -0.75, -1],
+      "lower": [-10, -10, 0],
+      "upper": [10, 1, 10],
+      "held": 6,
+      "rank": 3,
+      "start": [2, 0, 0],
+      "all_rows": true,
+      "minimum": [1, 0.75, 0.25],
+      "stop": [1, 1, 0],
+      "remedy": "none",
+      "scipy_x": [
+        [0.999999999999998, 0.7500000000000002, 0.25],
+        [0.999999999999998, 0.7500000000000002, 0.25],
+        [0.999999999999998, 0.7500000000000002, 0.25]
+      ],
+      "scipy_from_stop": [
+        [1.0, 1.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [1.0, 1.0, 0.0]
+      ]
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)+0.125*INDEX(p,2)+1.125*MAX(0,1-1.5*INDEX(p,2))^2+0.0625*INDEX(p,3)+2^26*MAX(0,2*INDEX(p,2)+INDEX(p,3)-2)^2)),START,{-10,-10,0},{10,1,10},,{1,0,0;0,1,0;0,-1,0;0,-1,-1},{1;1;-0.75;-1})",
+      "lambda": "-INDEX(p,1)+0.125*INDEX(p,2)+1.125*MAX(0,1-1.5*INDEX(p,2))^2+0.0625*INDEX(p,3)+2^26*MAX(0,2*INDEX(p,2)+INDEX(p,3)-2)^2",
+      "rows": [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, -1, 0],
+        [0, -1, -1]
+      ],
+      "rhs": [1, 1, -0.75, -1],
+      "lower": [-10, -10, 0],
+      "upper": [10, 1, 10],
+      "held": 5,
+      "rank": 3,
+      "start": [2, 0, 0],
+      "all_rows": false,
+      "minimum": [1, 0.75, 0.25],
+      "stop": [1, 1, 0],
+      "remedy": "none",
+      "scipy_x": [
+        [1.0000000000000033, 1.0, 0.0],
+        [1.0000000000000033, 1.0, 0.0],
+        [1.0000000000000033, 1.0, 0.0]
+      ],
+      "scipy_from_stop": [
+        [1.0, 1.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [1.0, 1.0, 0.0]
+      ]
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)+0.008*INDEX(p,2)+(1.008+2^(-18))*MAX(0,1-1.5*INDEX(p,2))^2+2^24*MAX(0,2^(-21)+INDEX(p,3)+(1-INDEX(p,2))/1024+0.01*(1-INDEX(p,1)))^2)),START,,,,{1,0,0;0,1,0;1,1,0;0,-1,0;0,0,-1;0,0,1},{1;1;2;-0.9998;4.76837158203125e-07;0})",
+      "lambda": "-INDEX(p,1)+0.008*INDEX(p,2)+(1.008+2^(-18))*MAX(0,1-1.5*INDEX(p,2))^2+2^24*MAX(0,2^(-21)+INDEX(p,3)+(1-INDEX(p,2))/1024+0.01*(1-INDEX(p,1)))^2",
+      "rows": [
+        [1, 0, 0],
+        [0, 1, 0],
+        [1, 1, 0],
+        [0, -1, 0],
+        [0, 0, -1],
+        [0, 0, 1]
+      ],
+      "rhs": [1, 1, 2, -0.9998, 4.76837158203125e-7, 0],
+      "lower": [null, null, null],
+      "upper": [null, null, null],
+      "held": 4,
+      "rank": 3,
+      "start": [2, 0, 0],
+      "all_rows": true,
+      "minimum": [1, 0.9998, 0],
+      "stop": [1, 1, 0],
+      "remedy": "none",
+      "scipy_x": [
+        [1.000000000084245, 0.9998000007413447, -4.7683559159584307e-7],
+        [1.000000000084245, 0.9998000007413447, -4.7683559159584307e-7],
+        [1.000000000084245, 0.9998000007413447, -4.7683559159584307e-7]
+      ],
+      "scipy_from_stop": [
+        [0.9999999999999223, 0.9999999999999986, -4.7683656134722696e-7],
+        [0.9999999999999223, 0.9999999999999986, -4.7683656134722696e-7],
+        [0.9999999999999223, 0.9999999999999986, -4.7683656134722696e-7]
+      ]
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p,SCALED(-INDEX(p,1)+0.008*INDEX(p,2)+(1.008+2^(-18))*MAX(0,1-1.5*INDEX(p,2))^2+2^24*MAX(0,2^(-21)+INDEX(p,3)+(1-INDEX(p,2))/1024+0.01*(1-INDEX(p,1)))^2)),START,,,,{1,0,0;0,1,0;0,-1,0;0,0,-1;0,0,1},{1;1;-0.9998;4.76837158203125e-07;0})",
+      "lambda": "-INDEX(p,1)+0.008*INDEX(p,2)+(1.008+2^(-18))*MAX(0,1-1.5*INDEX(p,2))^2+2^24*MAX(0,2^(-21)+INDEX(p,3)+(1-INDEX(p,2))/1024+0.01*(1-INDEX(p,1)))^2",
+      "rows": [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, -1, 0],
+        [0, 0, -1],
+        [0, 0, 1]
+      ],
+      "rhs": [1, 1, -0.9998, 4.76837158203125e-7, 0],
+      "lower": [null, null, null],
+      "upper": [null, null, null],
+      "held": 3,
+      "rank": 3,
+      "start": [2, 0, 0],
+      "all_rows": false,
+      "minimum": [1, 0.9998, 0],
+      "stop": [1, 1, 0],
+      "remedy": "none",
+      "scipy_x": [
+        [1.0, 1.0, 0.0],
+        [1.0, 1.0, 0.0],
+        [1.0, 1.0, 0.0]
+      ],
+      "scipy_from_stop": [
+        [0.9999999999998868, 0.9999999999999987, -4.7683607817816664e-7],
+        [0.9999999999998868, 0.9999999999999987, -4.7683607817816664e-7],
+        [0.9999999999998868, 0.9999999999999987, -4.7683607817816664e-7]
       ]
     }
   ]

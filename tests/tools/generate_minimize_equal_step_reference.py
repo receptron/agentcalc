@@ -10,9 +10,10 @@ multipliers is valid, and scipy's choice can shorten that step and go on to the 
 its rows and without the "extra" ones (one redundant row, or the other rows of a corner where none is redundant), where
 scipy stops too. "minimum" is the program's, by hand; "stop" is where the full step lands;
 "scipy_x" holds scipy's answers (default options) with f scaled by 1, 1 + 1E-12 and 1 - 1E-12, and "scipy_from_stop"
-the same started at the stop. A second search from the answer with f times a thousand reaches the minimum of every program;
-"remedy" is what does alone: "restart", the second search; "scale", f times a thousand from the start, where a search
-from the answer stays (scipy's too); or "both", where neither does. In "formula", START stands for the start and SCALED( for the
+the same started at the stop. A second search from the answer with f times a thousand reaches the minimum of every program but
+those whose "remedy" is "none", where a steep penalty term keeps it at the stop. Elsewhere "remedy" is what does alone:
+"restart", the second search; "scale", f times a thousand from the start, where a search from the answer stays (scipy's
+too); or "both", where neither does. "held" counts the rows and bounds met at the stop, and "rank" those independent. In "formula", START stands for the start and SCALED( for the
 factor on f, so the test can apply either.
 Regenerate with:  uv run tests/tools/generate_minimize_equal_step_reference.py
 """
@@ -135,6 +136,36 @@ PROGRAMS = [
         "stop": [1, 1],
         "remedy": "both",
     },
+    {
+        "objective": lambda p: -p[0] + 0.125 * p[1] + 1.125 * max(0, 1 - 1.5 * p[1]) ** 2 + 0.0625 * p[2] + 2**26 * max(0, 2 * p[1] + p[2] - 2) ** 2,
+        "lambda": "-INDEX(p,1)+0.125*INDEX(p,2)+1.125*MAX(0,1-1.5*INDEX(p,2))^2+0.0625*INDEX(p,3)+2^26*MAX(0,2*INDEX(p,2)+INDEX(p,3)-2)^2",
+        "start": [2, 0, 0],
+        "lower": [-10, -10, 0],
+        "upper": [10, 1, 10],
+        "rows": [[1, 0, 0], [0, 1, 0], [1, 1, 0], [0, -1, 0], [0, -1, -1]],
+        "rhs": [1, 1, 2, -0.75, -1],
+        "extra": [2],
+        "minimum": [1, 0.75, 0.25],
+        "stop": [1, 1, 0],
+        "remedy": "none",
+    },
+    {
+        "objective": lambda p: (
+            -p[0] + 0.008 * p[1] + (1.008 + 2**-18) * max(0, 1 - 1.5 * p[1]) ** 2 + 2**24 * max(0, 2**-21 + p[2] + (1 - p[1]) / 1024 + 0.01 * (1 - p[0])) ** 2
+        ),
+        "lambda": (
+            "-INDEX(p,1)+0.008*INDEX(p,2)+(1.008+2^(-18))*MAX(0,1-1.5*INDEX(p,2))^2"
+            "+2^24*MAX(0,2^(-21)+INDEX(p,3)+(1-INDEX(p,2))/1024+0.01*(1-INDEX(p,1)))^2"
+        ),
+        "start": [2, 0, 0],
+        "lower": None,
+        "rows": [[1, 0, 0], [0, 1, 0], [1, 1, 0], [0, -1, 0], [0, 0, -1], [0, 0, 1]],
+        "rhs": [1, 1, 2, -0.9998, 2**-21, 0],
+        "extra": [2],
+        "minimum": [1, 0.9998, 0],
+        "stop": [1, 1, 0],
+        "remedy": "none",
+    },
 ]
 
 
@@ -142,12 +173,31 @@ def literal(rows):
     return "{" + ";".join(",".join(str(value) for value in row) for row in rows) + "}"
 
 
+def box(program):
+    """The lower and upper bound of each variable, None where it has none."""
+    size = len(program["start"])
+    sides = [program["lower"], program.get("upper")]
+    return [side if isinstance(side, list) else [side] * size for side in sides]
+
+
+def bound_text(side):
+    return "" if None in side else literal([side])
+
+
+def held_normals(program, kept):
+    """The normals of the rows and bounds met at the stop."""
+    stop = np.array(program["stop"], float)
+    rows = [program["rows"][at] for at in kept if np.dot(program["rows"][at], stop) == program["rhs"][at]]
+    units = np.eye(len(stop)).tolist()
+    return rows + [units[k] for side in box(program) for k, bound in enumerate(side) if bound == stop[k]]
+
+
 def scipy_answer(program, kept, start, scale):
     found = minimize(
         lambda p: scale * program["objective"](p),
         start,
         method="SLSQP",
-        bounds=[(program["lower"], None)] * len(start),
+        bounds=list(zip(*box(program))),
         constraints=LinearConstraint(np.array([program["rows"][at] for at in kept], float), -np.inf, np.array([program["rhs"][at] for at in kept], float)),
     )
     assert found.success, found.message
@@ -156,10 +206,18 @@ def scipy_answer(program, kept, start, scale):
 
 def case(program, all_rows):
     kept = [at for at in range(len(program["rows"])) if all_rows or at not in program["extra"]]
-    lower = "" if program["lower"] is None else program["lower"]
+    lower, upper = box(program)
+    held = held_normals(program, kept)
     rows, rhs = literal([program["rows"][at] for at in kept]), literal([[program["rhs"][at]] for at in kept])
     return {
-        "formula": f"=MINIMIZE(LAMBDA(p,SCALED({program['lambda']})),START,{lower},,,{rows},{rhs})",
+        "formula": f"=MINIMIZE(LAMBDA(p,SCALED({program['lambda']})),START,{bound_text(lower)},{bound_text(upper)},,{rows},{rhs})",
+        "lambda": program["lambda"],
+        "rows": [program["rows"][at] for at in kept],
+        "rhs": [program["rhs"][at] for at in kept],
+        "lower": lower,
+        "upper": upper,
+        "held": len(held),
+        "rank": int(np.linalg.matrix_rank(np.array(held, float))),
         "start": program["start"],
         "all_rows": all_rows,
         "minimum": program["minimum"],
