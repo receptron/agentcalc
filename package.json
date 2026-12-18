@@ -1,6 +1,6 @@
 {
   "name": "agentcalc",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "A spreadsheet calculation engine for the AI era: Excel-compatible formulas plus pandas, scipy and statsmodels-style analysis, in plain TypeScript",
   "type": "module",
   "main": "./dist/publicApi.cjs",
