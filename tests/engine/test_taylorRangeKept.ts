@@ -13,6 +13,7 @@ import { boundedStep, exact, rounded, withinLimit, type Bounded } from "../../sr
 import { plainValue } from "../../src/engine/functions/scaledNumber.ts";
 import { spilledColumnBeside } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { at, sumOver } from "./truncatedSeries.ts";
 
 const SEED = Number(process.env["TAYLOR_RANGE_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 3_000;
@@ -37,9 +38,6 @@ const ZERO_SHARE = 0.25;
 const SMALLEST_NORMAL = 2 ** -1022;
 const isNormal = (value: number): boolean => Number.isFinite(value) && Math.abs(value) >= SMALLEST_NORMAL;
 
-const at = (series: Series, k: number): number => series[k] ?? 0;
-const sumOver = (from: number, to: number, term: (j: number) => number): number =>
-  Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => term(from + i)).reduce((total, value) => total + value, 0);
 const built = (length: number, next: (done: number[], k: number) => number): number[] =>
   Array.from({ length }).reduce<number[]>((done, _, k) => [...done, next(done, k)], []);
 
