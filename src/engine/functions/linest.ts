@@ -6,7 +6,8 @@
 import { functionRegistry, requiredArg, toNumber, type FunctionContext, type FunctionHandler } from "../registry";
 import { isRangeNumber } from "../numericCoercion";
 import { isFormulaError } from "../formulaError";
-import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { namesMissingSheet } from "../rangeArguments";
 import type { CellValue, FormulaValue } from "../types";
 import { fitRegression, linestTable, predict, regressionData, type Regression, type RegressionData } from "./linest-math";
 import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
@@ -16,14 +17,16 @@ import { asRegressionFailure } from "./regressionFailure";
 
 /** An argument's cells in rows, blanks kept as blanks; one value is a 1×1 table, and so is a calculation
  *  that fails (`1/0`), as its error value, read in its turn like an error cell. A formula the engine
- *  cannot read (an unknown failure) still fails the whole formula. */
+ *  cannot read (an unknown failure) still fails the whole formula, and so does a missing sheet, through the
+ *  handler's own read. The failure is answered as it came, not calculated again: a volatile one would draw twice. */
 export function gridArg(arg: string, context: FunctionContext): CellValue[][] {
   if (!context.getRangeGrid) return [[context.evaluateFormula(arg)]];
   try {
     return context.getRangeGrid(arg);
   } catch (failure) {
     if (!isFormulaError(failure) || failure.errorType === "unknown") throw failure;
-    return [[context.evaluateFormula(arg)]];
+    if (namesMissingSheet(arg, context.sheetNames)) return [[context.evaluateFormula(arg)]];
+    return [[spreadsheetError(failure.display)]];
   }
 }
 

@@ -13,16 +13,16 @@ import { stripOuterParens } from "../outerParens";
 import { isFormulaError } from "../formulaError";
 import { letAnswersOneValue } from "../letCalculation";
 import { takesArgumentCount as takesCount } from "../functionArity";
-import { answersTable, decidingOperands, functionRegistry, type FunctionContext } from "../registry";
+import { answersTable, decidingOperands, functionRegistry, liftedOperands, type FunctionContext } from "../registry";
 import { isUnion } from "../referenceAreas";
-import { spreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetError, spreadsheetError } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { callParts, letWrittenInPlace } from "../unionCalls";
 import type { ReferenceOf } from "../referenceOf";
 import { closingBracket, indexCallReference, resolvedCall } from "../referenceCalls";
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
-import { referenceThrough } from "../referenceThroughChoice";
+import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
 
 type Remembered = { value: FormulaValue } | { thrown: unknown };
 
@@ -96,7 +96,7 @@ function letReadingOf(arg: string, evaluate: (text: string) => FormulaValue, ref
   const call = callParts(arg);
   if (call?.name !== "LET" || !letEvaluatesAlike(arg, call.args, (name) => functionRegistry.isBuiltIn(name))) return null;
   const written = letWrittenInPlace(arg, caught(evaluate), { mayAnswerTable: answersTable, referenceOf });
-  if (written !== null) return { kind: "argument", text: inPlace(written) };
+  if (written !== null) return { kind: "argument", text: inPlace(written), unreached: arg.trim() };
   // A table of one cell evaluates to its one value, so only the LET's text tells one value from it.
   if (!letAnswersOneValue(arg, answersTable)) return null;
   const value = evaluate(arg);
@@ -166,16 +166,89 @@ function calledReference(text: string, context: FunctionContext): string | null 
   return indexCallReference(text, context, "area");
 }
 
-/** The argument a choosing call or LET `text` answers with, as written, when one value decides it; the
- *  error code when deciding it fails, so the call is the error it was decided to, not decided again. */
-function chosenText(text: string, context: FunctionContext): string | null {
+// What a decision cannot settle a value from: a LET or LAMBDA, which deciding reads otherwise than the call's own
+// evaluation does, and a range operator or spill reference, whose shape is known only once it is resolved.
+const UNSETTLED = /\b(?:LET|LAMBDA)\s*\(|:|\$?[A-Z]{1,3}\$?\d+#/i;
+
+const tapped =
+  <R>(evaluate: (text: string) => R, seen: string[]) =>
+  (text: string): R => {
+    seen.push(text);
+    return evaluate(text);
+  };
+
+/** `context` with every text its evaluations are handed noted in `seen`. */
+function noting(context: FunctionContext, seen: string[]): FunctionContext {
+  const { evaluateValue, evaluateTable, evaluateTableKeepingBlanks } = context;
+  return {
+    ...context,
+    evaluateFormula: tapped(context.evaluateFormula, seen),
+    evaluateValue: evaluateValue && tapped(evaluateValue, seen),
+    evaluateTable: evaluateTable && tapped(evaluateTable, seen),
+    evaluateTableKeepingBlanks: evaluateTableKeepingBlanks && tapped(evaluateTableKeepingBlanks, seen),
+  };
+}
+
+/** Whether a choosing call lifted over its array operands answers a shape or reads a cell its decision does not tell.
+ *  Permitted are only lifted calls the decision evaluated, each occurrence once (two calls spelled alike are two
+ *  draws), and unevaluated LETs of literals (`LET(x,TRUE,x)`); anything else, a range, an array constant or another
+ *  call, is calculated as written. This rejects some calls that would be safe, on purpose. */
+function shapedByOperands(name: string, call: string, evaluated: readonly string[]): boolean {
+  const unread = [...evaluated.map((text) => text.trim())];
+  return liftedOperands(name, call).some((operand) => {
+    if (operand.kind !== "call") return true;
+    const at = unread.indexOf(operand.text.trim());
+    if (at < 0) return !isLiteralLet(operand.text);
+    unread.splice(at, 1);
+    return false;
+  });
+}
+
+const LITERAL = /^(?:[-+]?(?:\d+\.?\d*|\.\d+)(?:E[-+]?\d+)?|TRUE|FALSE|"(?:[^"]|"")*")$/i;
+const BOUND_NAME = /^[A-Z_][\w.]*$/i;
+
+/** Whether `text` is a LET binding only literals and answering one of its names. */
+function isLiteralLet(text: string): boolean {
+  const parts = callParts(text);
+  if (parts?.name.toUpperCase() !== "LET" || parts.args.length % 2 === 0) return false;
+  const args = parts.args.map((arg) => arg.trim());
+  const names = args.filter((_, at) => at % 2 === 0 && at < args.length - 1);
+  const values = args.filter((_, at) => at % 2 === 1);
+  const body = args[args.length - 1] ?? "";
+  return names.every((n) => BOUND_NAME.test(n)) && values.every((v) => LITERAL.test(v)) && names.some((n) => n.toUpperCase() === body.toUpperCase());
+}
+
+/** `decidedChoice`, read as a LET is unless it is a choosing call whose decision evaluated no LET, LAMBDA or range
+ *  operator: what it reaches tells only what kind of argument it is, and its value is the call calculated as written.
+ *  A picked reference (TAKE, XLOOKUP) is so read too, since its call reads the cells it picks from. */
+function classifyingChoice(text: string, context: FunctionContext): ChosenReading | string | null {
+  const seen: string[] = [];
+  const chosen = decidedChoice(text, noting(context, seen));
+  const choosing = callParts(text)?.name;
+  if (chosen === null || choosing === "LET") return chosen;
+  const settled =
+    choosing !== undefined && !shapedByOperands(choosing, text.trim(), seen) && !seen.some((evaluated) => UNSETTLED.test(blankedLiterals(evaluated)));
+  if (settled) return chosen;
+  if (typeof chosen === "string") return { kind: "argument", text: chosen, unreached: text };
+  return chosen.kind === "argument" ? { ...chosen, unreached: text } : null;
+}
+
+/** What a choosing call or LET `text` is read as, when one value decides it; the error code when deciding it fails,
+ *  so the call is the error it was decided to, not decided again. */
+function decidedChoice(text: string, context: FunctionContext): ChosenReading | string | null {
   try {
-    const chosen = chosenOf(text, context);
-    return chosen?.kind === "argument" ? chosen.text : null;
+    return chosenOf(text, context);
   } catch (failure) {
     if (isFormulaError(failure)) return failure.display;
     throw failure;
   }
+}
+
+/** The argument a choosing call or LET `text` answers with, as written, or the error code deciding it failed with. */
+function chosenText(text: string, context: FunctionContext): string | null {
+  const chosen = decidedChoice(text, context);
+  if (chosen === null || typeof chosen === "string") return chosen;
+  return chosen.kind === "argument" ? chosen.text : null;
 }
 
 /** The reference, union or error code an argument names: through an OFFSET, INDIRECT or INDEX call
@@ -184,6 +257,14 @@ function chosenText(text: string, context: FunctionContext): string | null {
 export function referenceNamedBy(arg: string, context: FunctionContext): string | null {
   const steps = { resolved: (text: string) => calledReference(text, context), chosen: (text: string) => chosenText(text, context) };
   return referenceThrough(arg, steps);
+}
+
+/** What an argument that should be a reference reads as, each choice on the way decided once: the reference or error
+ *  code it names, the value a choice answered while deciding, or the argument left to calculate. */
+export function argumentReading(arg: string, context: FunctionContext): ArgumentReading | null {
+  const reading = readingThrough(arg, { resolved: (text) => calledReference(text, context), chosen: (text) => classifyingChoice(text, context) });
+  // An error code written as the argument is that error, as it was before any calculation.
+  return reading?.kind === "operand" && isSpreadsheetError(reading.text) ? { kind: "reference", text: reading.text, written: reading.text } : reading;
 }
 
 /** `referenceNamedBy` for a call that answers alike when evaluated again, null for any other: a call
