@@ -22,11 +22,14 @@ Follows RELEASING.md, in the shape of the 1.3.0 release (#283).
 
 ## After merge
 
-1. `git fetch origin`, then check that the commit to tag is on `origin/main` and that its `package.json` says 1.4.0.
-   Then tag that commit `v1.4.0` and push the tag: the release workflow creates the GitHub release.
-2. From a clean checkout of the tag: `yarn install --frozen-lockfile`, then
+1. `git fetch origin`, then take this PR's merge commit (`gh pr view --json mergeCommit`). Check that it is on
+   `origin/main` and that its `package.json` says 1.4.0, then tag that sha `v1.4.0` and push the tag.
+2. Wait for the release workflow on the tag to succeed: it runs the checks, builds, packs and creates the GitHub
+   release. Do not publish before it does.
+3. From a clean checkout of the tag: `yarn install --frozen-lockfile`, then
    `npm publish --access public --registry https://registry.npmjs.org/` (`prepublishOnly` builds `dist/`).
-3. In the plugin: `yarn add agentcalc@1.4.0 --exact`.
+4. `npm view agentcalc@1.4.0 version gitHead`: the version is 1.4.0 and `gitHead` is the tagged commit.
+5. In the plugin, in a PR: `yarn add agentcalc@1.4.0 --exact`, then its checks.
 
 ## Check
 
