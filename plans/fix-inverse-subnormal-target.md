@@ -45,7 +45,7 @@ two-sided tail 2q, exact.
 Where the critical value is a double it is the plain product, in each caller's old order. Where the quantile answers NaN,
 its root being past the largest double, the product comes from logs: past the largest double the two-sided tail is C·t^−ν with
 C = 2ν^((ν − 2)/2) / B(ν/2, ½), twice the one tail's constant (2/π at ν = 1), and the product is e^(ln t + ln scale). A zero scale answers 0 before any log is taken,
-and a product past the largest double too is Infinity: the half-width itself must be a double, so every caller answers
+and a product past the largest double, from logs or from a critical value that is a double, is Infinity: the half-width itself must be a double, so every caller answers
 `#NUM!` at both ends there (`endsAround`), even where a center or loc would bring one back. ln t is not formed as (ln C − ln q) / ν: at a small ν
 ln C is a difference of large logs, and dividing it by ν magnifies its rounding past every digit. With b = ν/2 it is
 −ln p/ν + (ln ν + (ln Γ(½ + b) − ln Γ(½))/b − ln Γ(1 + b)/b) / 2 for the two-sided tail p, the two ratios over b from
@@ -129,6 +129,11 @@ rather than the target's.
 - An interval or `DIST` quantile whose half-width is past the largest double answers `#NUM!`, though a center or loc
   of the other sign would bring an end back to a double (`DIST("t",1.5E-309,{1,1E308,1},"ppf")`, whose answer is about
   −1.1221E+308). The old code answered these from the cap, with the wrong sign.
+- A half-width within the log route's stated accuracy of the largest double, a band separate from the root band above,
+  may answer `#NUM!` or a finite value near the largest double in either direction:
+  `DIST("t",5E-324,{1,0,2.79029479840684E-15},"ppf")` answers `#NUM!` though its answer −1.79769313486227365E+308 is a
+  double, and `DIST("t",1E-320,{1,0,5.64755667197561E-12},"ppf")` answers −1.7976931348622732E+308 though its
+  half-width 1.79769313486232645E+308 is past the largest double.
 - `BINOM.INV` keeps its tie tolerance: a cumulative just below the target, within that relative band, counts as
   reaching it, at a subnormal target as at a normal one. Exact ordering holds only outside that band.
 
@@ -156,8 +161,9 @@ rather than the target's.
   (ordinary, tiny normal, the thresholds and subnormal), scales from subnormal to near the largest double, and perfect
   and noisy fits. They match bit for bit outside four classes: a subnormal alpha; a critical value past the largest
   double (the old answer was the cap's product, now the reach from logs or `#NUM!` where that overflows); a critical
-  value at the old cap; and `CONFIDENCE.T`'s overflowing product, now finite (`CONFIDENCE.T(0.05,1E308,100)`, before
-  `#NUM!`).
+  value at the old cap; `CONFIDENCE.T`'s overflowing product, now finite (`CONFIDENCE.T(0.05,1E308,100)`, before
+  `#NUM!`); and an ordinary critical value whose product with the standard error overflows, in `QUANTREG.PREDICT`
+  (before `#DIV/0!`, now `#NUM!`) as in the coefficient rows under the next bullet.
 - `DIST`'s t `"ppf"` and the two coefficient-table intervals were run against the old code over generated
   probabilities (subnormal, tiny normal, near 1 and ordinary), degrees of freedom from far below 1 to large, locations,
   scales and standard errors from subnormal to large. They match bit for bit outside a subnormal probability, a

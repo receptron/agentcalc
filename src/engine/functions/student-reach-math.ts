@@ -49,7 +49,8 @@ export function logFarQuantile(logTwoTail: number, df: number): number {
 export function studentReach(critical: StudentCritical, scale: number): number {
   if (scale === 0) return 0;
   if (!Number.isNaN(critical.value)) return critical.value * scale;
-  // Infinity where the half-width itself is past the largest double, even if a center would bring an end back.
+  // Infinity where the half-width is past the largest double, even if a center would bring an end back;
+  // within the logs' rounding of that double the decision may go either way.
   return Math.exp(logFarQuantile(critical.logTwoTail, critical.df) + Math.log(scale));
 }
 

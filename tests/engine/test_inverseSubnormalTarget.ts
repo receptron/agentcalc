@@ -446,6 +446,25 @@ describe("a half-width past the largest double", () => {
     assert.deepEqual(testedRow("x", 1e308, 1.6e-124, { df: 0.003 }).slice(5), [NUM_ERROR, NUM_ERROR]);
   });
 
+  it("is #NUM! at both ends where the critical value is a double and only its product overflows", () => {
+    // t = 1 and its p are kept: only the ends need the half-width.
+    assert.deepEqual(inference(1e308, 1e308, 3), [1, 0.3910022189557706, NUM_ERROR, NUM_ERROR]);
+    assert.deepEqual(testedRow("x", 1e308, 1e308, { df: 3 }), ["x", 1e308, 1e308, 1, 0.3910022189557706, NUM_ERROR, NUM_ERROR]);
+    const fit = {
+      q: 0.5,
+      coefficients: [0, 1],
+      covariance: [
+        [1e308, 0],
+        [0, 1],
+      ],
+      residuals: [1, -1, 1],
+      bandwidth: 1,
+      sparsity: 1,
+      pseudoRSquared: 0,
+    };
+    assert.deepEqual(quantilePredictionRow(fit, [0], 1e-160), [0, 1e154, NUM_ERROR, NUM_ERROR]);
+  });
+
   it("is #NUM! at both ends of a quantile-regression prediction's interval", () => {
     const fit = {
       q: 0.5,
