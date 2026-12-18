@@ -8,6 +8,7 @@
 import { DIV_ZERO_ERROR, NUM_ERROR } from "../spreadsheet-errors";
 import { cappedStudentUpperQuantile } from "./distribution-math";
 import { betaQuantile, betaUpperQuantile, gammaQuantile } from "./distribution-families-math";
+import { farPosteriorReach } from "./normal-posterior-far-reach-math";
 import { normalPosteriorReach } from "./normal-posterior-reach-math";
 import type { Read } from "./table-args";
 
@@ -79,6 +80,6 @@ export function normalPosterior(data: number[], prior: NormalPrior, level: numbe
   const posterior = updated(prior, summarized(data));
   const { mean, kappa, alpha, beta } = posterior;
   if (!(kappa > 0 && alpha > 0 && beta > 0)) return DIV_ZERO_ERROR;
-  const reach = normalPosteriorReach(cappedStudentUpperQuantile(tailOf(level), 2 * alpha), posterior);
+  const reach = farPosteriorReach(level, posterior) ?? normalPosteriorReach(cappedStudentUpperQuantile(tailOf(level), 2 * alpha), posterior);
   return Number.isFinite(reach) ? [mean, kappa, alpha, beta, mean - reach, mean + reach] : NUM_ERROR;
 }
