@@ -270,8 +270,6 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
 });
 
 describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape meets a huge count", () => {
-  // Equal Beta(1, n + 1) arms tend to a ratio of unit exponentials, whose CDF is r/(1 + r): a 95% lift of −38/39 to 38.
-  // Beside a point at 1E-20 the ratio is one unit exponential: −ln(0.975) − 1 to −ln(0.025) − 1.
   // Over t this shape's tail bound puts nodes where its density underflows to 0; a NaN there must not reach the sum.
   it("skips the integrand where A's density is 0", () => {
     const shape = { alpha: 0.9, beta: 1e9 };
@@ -280,6 +278,19 @@ describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape mee
       shape.alpha * point.logX + shape.beta * point.logComplement - normaliser < DENSITY_SURELY_ZERO_LOG ? Number.NaN : 1;
     assert.ok(close(overBeta(shape, shape, nanWhereDensityVanishes), 1, QUADRATURE_AGREEMENT));
   });
+  // Over x, the first interval of this narrow shape samples below 0.1, where its density underflows to 0.
+  it("skips the integrand over x where A's density is 0", () => {
+    const shape = { alpha: 20001, beta: 20001 };
+    assert.ok(
+      close(
+        overBeta(shape, shape, (point) => (point.x < 0.1 ? Number.NaN : 1)),
+        1,
+        QUADRATURE_AGREEMENT,
+      ),
+    );
+  });
+  // Equal Beta(1, n + 1) arms tend to a ratio of unit exponentials, whose CDF is r/(1 + r): a 95% lift of −38/39 to 38.
+  // Beside a point at 1E-20 the ratio is one unit exponential: −ln(0.975) − 1 to −ln(0.025) − 1.
   it("keeps a lift's scaled end of a shape of 1 where the scaled x is tiny", () => {
     const limits: readonly (readonly [string, number, number])[] = [
       ["0,1E15,0,1E15,1,1", -38 / 39, 38],
@@ -301,6 +312,10 @@ describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape mee
   it("picks the winner beside a second shape far beyond the first's square, either way round", () => {
     assert.equal(answers("=BAYES.ABTEST(1E10,1E120,1E10,2E120)")[0], 0);
     assert.equal(answers("=BAYES.ABTEST(1E10,2E120,1E10,1E120)")[0], 1);
+  });
+  // Equal arms give 1/2; beside a shape this far beyond the other's square the gamma limit holds it there.
+  it("answers 1/2 for equal arms beside a second shape far beyond the first's square", () => {
+    assert.ok(close(answers("=BAYES.ABTEST(1E13,1E300,1E13,1E300)")[0], 0.5, QUADRATURE_AGREEMENT));
   });
 
   it("answers as before where an arm is too narrow for a double to place", () => {

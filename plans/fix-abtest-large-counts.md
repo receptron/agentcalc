@@ -30,7 +30,7 @@ Two causes, each enough on its own:
   integrates it (`asBefore`), so main's error stays where those agree (review 14, the owner's choice: each round found another
   unplaced input where `#NUM!` or a shortcut lost main's answer; a point at A's mean was tried in review 13 and dropped). An
   A whose shapes' sum overflowed has no spread and stays `#NUM!`, where main answers 0 or `#NUM!`. Whether the two orders sum to 1 also needs the regularized beta to take the right tail where
-  one shape is far larger than the other, which it does not, on main or here (#288). Both arms' logit spreads give
+  one shape is far larger than the other, which #297 (#288) fixed in main and is merged here. Both arms' logit spreads give
   breaks, B's where the integrand is its distribution, and a lift's scaled B its end at 1/scale. Past the placement bound A is integrated by main's method, on this PR's shapes, spreads and tails. Within it, agreement falls as the spread nears that bound: a node's density and tail are read up to a
   double's placement away, so the relative error grows with the tail's depth z = √(−2 ln p), taken as at least 1, over
   the spacings the narrower arm's spread spans, on top of the agreement every quadrature here is held to. That bound is stated for the pinned references, below
@@ -38,10 +38,9 @@ Two causes, each enough on its own:
   #290 (review 11). A smooth arm of a tiny mean is integrated over x wherever x spans more doubles than the logit and
   enough to be placed, as main integrates it (review 12: `(1E16,1E50,1E16,1E50)` was `#NUM!` here, 0.49999998 on main). The tests bound by `PLACEMENT_ERROR_PER_DEPTH` against mpmath references (review 7: a balanced
   comparison just inside the bound was off by more than `NARROW_AGREEMENT`). Main loses accuracy the same way below
-  2^53 as the counts near it. Arms far apart, such as B's shapes 1.5 and 1E18 beside A's 1.5 and 1, are wrong on main
-  and here, from two sources that #288 takes together with its moment references (reviews 8-9): B's regularized beta
-  takes the wrong tail, and A's lower logit bound, about −45 here, leaves out A's mass below it, where B's survival is
-  nearly 1; that second part is already a few parts in 1e5 at B's 1E17.
+  2^53 as the counts near it. Arms far apart, such as B's shapes 1.5 and 1E18 beside A's 1.5 and 1, were wrong on main
+  and here before #297, from two sources (reviews 8-9): B's regularized beta took the wrong tail, which #297 (#288) fixed, and A's lower logit bound, about −45 here, leaves out A's mass below it, where B's survival is
+  nearly 1, which still holds; that second part is already a few parts in 1e5 at B's 1E17.
 - A shape whose sum with the other passes the largest double has no resolved spread, so it is not integrated over x
   as a wide one. Where that is A, the integrated arm, it answers `#NUM!` (review 10); an overflowed B alone is a
   step beside A and answers (`BAYES.ABTEST(1,2,1E308,1E308,0.5,1E308)` is 0.9999999999998926).
