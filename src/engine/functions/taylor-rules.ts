@@ -11,7 +11,6 @@ import {
   derivedSeries,
   divideSeries,
   expSeries,
-  integratedProduct,
   integratedSeries,
   isConstantSeries,
   lnSeries,
@@ -37,61 +36,27 @@ interface Walk {
 
 type SeriesRule = (args: Series[], walk: Walk) => Outcome;
 
+const one = (walk: Walk): Series => constantSeries(1, walk.length);
 const square = (a: Series): Series => multiplySeries(a, a);
 
-/** g(a) with its 1 written as `unitSquared`, a constant series: a′·g(a) = s^degree·b′·g_s(b) for b = s·a, s a power of
- *  two, where g_s is g with s² for its 1. */
-type ScaledFactor = (b: Series, unitSquared: Series) => Series | null;
-
-/** The power of two that brings a start whose square passes the largest double near 1, so the radicand built from it
- *  stays in range; 1 where the square does not pass it, where scaling would lose a digit of a coefficient, or where
- *  the scaled square still passes it. */
-function startScale(a: Series): number {
-  const a0 = a[0] ?? 0;
-  if (!Number.isFinite(a0) || Number.isFinite(a0 * a0)) return 1;
-  const scale = 2 ** -Math.floor(Math.log2(Math.abs(a0)));
-  const scaled = scaleSeries(a, scale);
-  const keepsDigits = a.every((value, k) => (scaled[k] ?? 0) / scale === value);
-  return keepsDigits && square(scaled).every(Number.isFinite) ? scale : 1;
-}
-
 /** An inverse function from its derivative a′·g(a): the integral of that series from f(a_0), f being the worksheet
- *  function itself, so TAYLOR answers its error wherever the function does. g is worked on the scaled series where
- *  a_0² passes the largest double, and its coefficients scaled back once at the end. */
-function inverse(start: (a0: number) => number | SpreadsheetError, factorOf: ScaledFactor, degree: number): SeriesRule {
+ *  function itself, so TAYLOR answers its error wherever the function does. */
+function inverse(start: (a0: number) => number | SpreadsheetError, derivativeFactor: (a: Series, walk: Walk) => Series | null): SeriesRule {
   return ([a], walk) => {
     if (a === undefined) return VALUE_ERROR;
     const value = start(a[0] ?? 0);
     if (isSpreadsheetErrorValue(value)) return value;
-    const scale = startScale(a);
-    const b = scale === 1 ? a : scaleSeries(a, scale);
-    const factor = factorOf(b, constantSeries(scale * scale, walk.length));
+    const factor = derivativeFactor(a, walk);
     if (!Number.isFinite(value) || factor === null) return NUM_ERROR;
-    const integrated = integralOf(value, b, factor);
-    return scale === 1 ? integrated : integrated.map((c, k) => (k === 0 ? c : c * scale ** degree));
+    return integratedSeries(value, multiplySeries(derivedSeries(a), factor));
   };
 }
 
-/** A series built from b and the constant series of the 1 it stands for. */
-type Radicand = (b: Series, unitSquared: Series) => Series;
-
-/** The integral of b′·g(b) from `value`. Its coefficients past the largest double are recovered only where b² is in
- *  range: a square that passed it leaves g finite but wrong, as 1/(1 + ∞) = 0, and recovering a coefficient from it
- *  would put a wrong number where #NUM! stood. */
-const integralOf = (value: number, b: Series, factor: Series): Series =>
-  square(b).every(Number.isFinite) ? integratedProduct(value, b, factor) : integratedSeries(value, multiplySeries(derivedSeries(b), factor));
-
-/** 1/sqrt(radicand), or null where it is not analytic. */
+/** 1/sqrt(±a² ± 1), or null where it is not analytic. */
 const reciprocalRoot =
-  (radicand: Radicand): ScaledFactor =>
-  (b, unitSquared) =>
-    powerSeries(radicand(b, unitSquared), -1 / 2);
-
-/** 1/denominator. */
-const reciprocal =
-  (denominator: Radicand): ScaledFactor =>
-  (b, unitSquared) =>
-    divideSeries(constantSeries(1, b.length), denominator(b, unitSquared));
+  (radicand: (a: Series, walk: Walk) => Series) =>
+  (a: Series, walk: Walk): Series | null =>
+    powerSeries(radicand(a, walk), -1 / 2);
 
 /** The series with its start set to the worksheet function's own value (TAN's Math.tan, not sin/cos), so a function
  *  applied to it decides its domain on the same number the worksheet does. */
@@ -127,37 +92,22 @@ export const SERIES_RULES: Readonly<Record<string, SeriesRule>> = {
   TANH: ([a]) => (a === undefined ? VALUE_ERROR : tanhSeries(a)),
   ASIN: inverse(
     arcSine,
-    reciprocalRoot((b, unit) => subtractSeries(unit, square(b))),
-    0,
+    reciprocalRoot((a, walk) => subtractSeries(one(walk), square(a))),
   ),
-  ACOS: inverse(
-    arcCosine,
-    (b, unit) => {
-      const root = reciprocalRoot((c, u) => subtractSeries(u, square(c)))(b, unit);
-      return root === null ? null : negateSeries(root);
-    },
-    0,
-  ),
-  ATAN: inverse(
-    Math.atan,
-    reciprocal((b, unit) => addSeries(unit, square(b))),
-    1,
-  ),
+  ACOS: inverse(arcCosine, (a, walk) => {
+    const root = reciprocalRoot((b, w) => subtractSeries(one(w), square(b)))(a, walk);
+    return root === null ? null : negateSeries(root);
+  }),
+  ATAN: inverse(Math.atan, (a, walk) => divideSeries(one(walk), addSeries(one(walk), square(a)))),
   ASINH: inverse(
     Math.asinh,
-    reciprocalRoot((b, unit) => addSeries(square(b), unit)),
-    0,
+    reciprocalRoot((a, walk) => addSeries(square(a), one(walk))),
   ),
   ACOSH: inverse(
     inverseHyperbolicCosine,
-    reciprocalRoot((b, unit) => subtractSeries(square(b), unit)),
-    0,
+    reciprocalRoot((a, walk) => subtractSeries(square(a), one(walk))),
   ),
-  ATANH: inverse(
-    inverseHyperbolicTangent,
-    reciprocal((b, unit) => subtractSeries(unit, square(b))),
-    1,
-  ),
+  ATANH: inverse(inverseHyperbolicTangent, (a, walk) => divideSeries(one(walk), subtractSeries(one(walk), square(a)))),
   ABS: ([a]) => {
     const sign = a === undefined ? null : startSign(a);
     return a === undefined || sign === null ? NUM_ERROR : scaleSeries(a, sign);

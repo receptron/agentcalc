@@ -1,51 +1,60 @@
-# fix: TAYLOR's sine, cosine and inverse-function rules overflow in an intermediate where the coefficient does not (#169)
+# fix: TAYLOR's sine and cosine recurrence overflows in an intermediate where the coefficient does not (#169)
 
 ## Problem
 
-#272 kept the product, quotient, EXP and LN recurrences in range. The rest of #169 overflowed in a step while the
-coefficient it builds is finite, answering `#NUM!` or a slope of 0:
-
-- SIN, COS, SINH, COSH (and TAN, SEC, CSC through them): j·a_j in s_k = (1/k) Σ j a_j c_{k−j}, as in `SIN(1E308*x^2)`;
-- ASIN, ACOS, ATANH: the derivative a′ that the rule integrates, (k+1)·a_{k+1}, as in `ASIN(1E308*x^2)`;
-- ATAN and ASINH of a start near the largest double: the radicand's a₀², so 1/(1 + ∞) and ∞^(−1/2) gave a slope of 0,
-  as in `ASINH(1E308+1E307*x)`.
+#272 kept the product, quotient, EXP and LN recurrences in range. SIN, COS, SINH and COSH still overflowed in a step
+while the coefficient it builds is finite: j·a_j in s_k = (1/k) Σ j a_j c_{k−j} and c_k = ∓(1/k) Σ j a_j s_{k−j}, as in
+`SIN(1E308*x^2)`, which answered `#NUM!`. TAN, COT, SEC and CSC are built from them and failed with them.
 
 ## Scope
 
-- Variable powers take EXP(exponent·LN(base)); with #272 they already keep their coefficients in range. The issue's
+Part of #169. This PR changes only the sine and cosine recurrence. The inverse functions answer as on `main`; see
+"Left for #169".
+
+- Variable powers take EXP(exponent·LN(base)); with #272 they keep their coefficients in range. The issue's
   examples whose coefficients truly pass the largest double stay `#NUM!`.
-- ACOSH of a start whose square overflows is `#NUM!` because Excel's ACOSH is (#101), so it takes no scaling.
-- A square that overflows at a later coefficient while the start's does not is left as it was: its coefficients
-  mostly overflow themselves, and the rule below refuses to recover from such a factor.
 
 ## Fix
 
-One rule throughout, the one #168 and #272 use: where every coefficient of the plain recurrence is finite, it is the
-answer, bit for bit; a coefficient it loses is taken from the scaled route of `rangeKeptRecurrence.ts` only where that
-route vouches for it.
+The rule #168 and #272 use: where every coefficient of the plain recurrence is finite, it is the answer, bit for bit;
+a coefficient it loses is taken from the scaled route of `rangeKeptRecurrence.ts` only where that route vouches for it.
 
 - `rangeKeptParts` generalises `rangeKeptRecurrence` to a recurrence that builds several series at once: each part is
   recovered or left on its own, so a cosine that truly overflows does not take the sine's recovered coefficients with
   it. `rangeKeptRecurrence` is the one-part case.
 - `sineCosine` runs sine and cosine interleaved on the scaled route, its start taken within a few roundings of
   Math.sin, Math.cos, Math.sinh or Math.cosh.
-- `integratedProduct` forms an inverse function's c_k = (1/k) Σ j a_j f_{k−j} in one step on the scaled route, where the
-  plain one forms a′ first. It reads f only up to its next-to-last coefficient, which is all c needs.
-- For a start whose square passes the largest double, the inverse rules work g on b = s·a, s the power of two that
-  brings a₀ near 1, with the 1 in g written as s²: a′·g(a) = s^degree·b′·g_s(b), degree 0 for ASINH and 1 for ATAN.
-  The coefficients are scaled back once at the end. The scaling is taken only where every b_k is exact, as a
-  coefficient scaled below the smallest double can matter times a large one, and where b² is in range.
-- A factor built from a square that passed the largest double is finite but wrong (1/(1 + ∞) = 0); recovering a
-  coefficient from it would put a wrong number where `#NUM!` stood. Such a factor keeps the plain integration.
+
+## Left for #169
+
+The inverse functions ASIN, ACOS, ATANH, ATAN and ASINH, costed here and not done.
+
+- What it would buy: `ASIN(1E308*x^2)`, whose derivative a′ overflows in (k+1)·a_{k+1} before the integration divides
+  it back, would answer `0, 0, 1E308` where it answers `#NUM!`; ATAN and ASINH of a start whose square passes the
+  largest double would answer their slope where it is a wrong 0, as `ASINH(1E308+1E307*x)` (0.1).
+- What was tried: integrating a′·g(a) in one step on the scaled route, and for ATAN and ASINH working g on the series
+  scaled by the power of two that brings a₀ near 1, with the 1 in g written as s².
+- Why it is unsound as tried (Codex review of the first version):
+  - The scaled route took the factor g(a) as exact. Its rounding is not in the bound, so a coefficient just past the
+    largest double was answered as a finite number: `ATANH(0.9999999999+3.5953865671722714E298*x^2)` gave a finite
+    x² coefficient where the true one, b/(1−a²), passes the largest double; ASIN and ACOS did the same.
+  - An exact scaling of the input does not keep g's own recurrence from cancelling. ASINH and ATAN of
+    [A, A·r, A·r²/2] and [A, A·r, A·r²] (A = 75·2^520 and 5·2^520, r = 3·2^100) answered a large wrong coefficient
+    where the truth is tiny, or of the wrong sign.
+  - `ATAN(1E200+1E305*x)` to order 3 still passed the largest double before the final scaling.
+- What a sound version needs: g formed on the bounded route too, so each factor coefficient carries an error bound
+  that covers its rounding and the cancellation in 1 ± a²; the integration taking that bound in, and answering only
+  where the result is within the limit; and the scaling applied so no intermediate passes the range before it is
+  undone.
 
 ## Verification
 
-- Old and new `SERIES_RULES` and the series operations side by side over generated series: ordinary coefficients and
-  coefficients over a wide range of decades, several seeds; every answer the same, bit for bit.
-- The same over series with coefficients near the largest double: every coefficient that moved checked against the
-  recurrences worked in mpmath; each lies within the limit of it, or within the smallest double of a subnormal one.
-- `tests/engine/test_taylorFunctionOverflow.ts`: the issue's cases and their neighbours against mpmath
-  (`tests/tools/generate_taylor_function_overflow_reference.py`); a sine recovered beside a cosine that overflows; the
-  plain answer kept where scaling loses a coefficient that matters and where the factor's square overflowed; and
-  sine, cosine and the integrated product bit for bit on ordinary series. The mpmath cases and the recovered sine fail
-  on the old code; the two that pin the plain answer fail without the exactness check and the square's gate.
+- Old (`origin/main`) and new `SERIES_RULES` side by side over generated series: ordinary coefficients, a wide range
+  of decades, and coefficients near the largest double, several seeds. Ordinary and wide: every answer the same, bit
+  for bit. Near the limit, only the sine family moves, and the inverse functions answer as on `main`, Codex's cases
+  included.
+- The sine family against the first version of this PR: unchanged on all of the above.
+- `tests/engine/test_taylorFunctionOverflow.ts`: the issue's SIN case and its neighbours against mpmath
+  (`tests/tools/generate_taylor_function_overflow_reference.py`); a sine recovered beside a cosine that overflows; and
+  sine and cosine bit for bit on ordinary series. The mpmath cases and the recovered sine fail on `main`, and the
+  recovered sine fails with both series judged as one part.

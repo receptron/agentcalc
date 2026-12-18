@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Fix: `TAYLOR` of `SIN`, `COS`, `SINH`, `COSH`, `TAN`, `SEC` and `CSC`, of `ASIN`, `ACOS` and `ATANH`, and of `ATAN` and `ASINH` of a start near the largest double answers coefficients whose recurrence passes the largest double on the way. `=TAYLOR(LAMBDA(x,SIN(1E308*x^2)),0,2)` and `=TAYLOR(LAMBDA(x,ASIN(1E308*x^2)),0,2)` are `0, 0, 1E308` and `=TAYLOR(LAMBDA(x,COS(1E308*x^2)),0,3)` is `1, 0, 0, 0`, all `#NUM!` before; `=TAYLOR(LAMBDA(x,ASINH(1E308+1E307*x)),0,1)` has slope 0.1 and `=TAYLOR(LAMBDA(x,ATAN(1E200+1E200*x)),0,1)` slope 1E-200, both 0 before. Sine and cosine are recovered each on its own from the scaled route #272 added, an inverse function integrates a′·g(a) in one step instead of forming a′ first, and ATAN and ASINH work their radicand on the series scaled by a power of two that brings its start near 1, only where that scaling is exact. Where every coefficient of the plain recurrence was finite, the answer is unchanged ([#169](https://github.com/receptron/agentcalc/issues/169)).
+- Fix: `TAYLOR` of `SIN`, `COS`, `SINH` and `COSH`, and of `TAN`, `COT`, `SEC` and `CSC` built on them, answers coefficients whose recurrence passes the largest double on the way: `=TAYLOR(LAMBDA(x,SIN(1E308*x^2)),0,2)` is `0, 0, 1E308` and `=TAYLOR(LAMBDA(x,COS(1E308*x^2)),0,3)` is `1, 0, 0, 0`, both `#NUM!` before. Sine and cosine are worked again together with their exponents carried apart, and each takes its lost coefficients from that route on its own, only where every one is vouched for; where every coefficient of the plain recurrence was finite, the answer is unchanged ([#169](https://github.com/receptron/agentcalc/issues/169)).
 
 ## 1.4.0
 

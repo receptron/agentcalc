@@ -551,18 +551,5 @@ export function tanhSeries(a: Series): Series {
 /** The series whose derivative is `derivative` and whose value at x0 is `start`: c_k = d_{k−1}/k. */
 export const integratedSeries = (start: number, derivative: Series): Series => derivative.map((_, k) => (k === 0 ? start : at(derivative, k - 1) / k));
 
-/** The series whose derivative is a′·f and whose value at x0 is `start`: c_k = (1/k) Σ_{j=1}^{k} j a_j f_{k−j}. Formed
- *  as the integral of a′ times f, whose (k+1)·a_{k+1} can pass the largest double though c_k, k times smaller, does
- *  not; a coefficient lost so is taken from the scaled route of that sum. The last of f is never read. */
-export function integratedProduct(start: number, a: Series, factor: Series): Series {
-  const plain = integratedSeries(start, multiplySeries(derivedSeries(a), factor));
-  if (![start, ...a, ...factor.slice(0, -1)].every(Number.isFinite)) return plain;
-  return rangeKeptRecurrence(plain, (_, k) =>
-    k === 0
-      ? { products: [[exact(start)]], divisors: [] }
-      : { products: indices(k).map((i) => [exact(i + 1), exactAt(a, i + 1), exactAt(factor, k - i - 1)]), divisors: [k] },
-  );
-}
-
 /** a′ as a series: d_k = (k+1) a_{k+1}, the last coefficient 0. */
 export const derivedSeries = (a: Series): Series => a.map((_, k) => (k + 1) * at(a, k + 1));
