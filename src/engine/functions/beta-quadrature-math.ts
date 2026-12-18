@@ -4,7 +4,7 @@
  * of a shape below 1 nor the cusp of one just above it, and decays exponentially. Larger shapes are
  * integrated over x while the density's spread there spans enough doubles to be resolved, or more than over t and
  * enough to be placed, and over t past that, with the density near the mean taken by Stirling's form so large shapes
- * do not cancel; over t, an arm too narrow for a double to place answers NaN. g is handed the point with ln x and ln(1 − x) both kept exactly, since a shape
+ * do not cancel; over t, an arm too narrow for a double to place answers NaN, unless the other is so much wider that it is a point. g is handed the point with ln x and ln(1 − x) both kept exactly, since a shape
  * below 1 piles its mass within far less than a double's spacing of 0 or 1. Pure.
  */
 
@@ -36,8 +36,10 @@ const TAIL_E_FOLDS = 45;
 // Over x a spread narrower than this many doubles' spacing at the mean is not resolved, so it is integrated over t.
 const RESOLVED_SPACINGS = 2 ** 30;
 // Over t a spread narrower than this many doubles' spacings about its centre is not placed closely enough for the
-// quadrature's agreement: such arms answer NaN rather than a rounded integral.
+// quadrature's agreement: such an A answers NaN rather than a rounded integral, unless it is a point beside B.
 const PLACED_SPACINGS = 2 ** 20;
+// An unplaced A beside a B this many times wider in x is a point mass: g at A's mean, within the ratio's square.
+const POINT_MASS_RATIO = 2 ** 20;
 
 export const meanOf = ({ alpha, beta }: BetaShape): number => alpha / (alpha + beta);
 // Each factor is taken apart, since the product αβ and (α + β)²(α + β + 1) overflow for huge shapes.
@@ -123,7 +125,11 @@ function takesX(a: BetaShape): boolean {
   return inX >= RESOLVED_SPACINGS || (inX >= PLACED_SPACINGS && inX > placedSpacings(a));
 }
 
-/** ∫ A's density · g(point) over (0, 1); over t, NaN where A or B is too narrow to be placed (`PLACED_SPACINGS`). */
+// A spread of 0 is a shape whose sum overflowed, which has no point to take.
+const isPointBeside = (a: BetaShape, b: BetaShape, scale: number): boolean => spreadOf(a) > 0 && spreadOf(b) / scale >= POINT_MASS_RATIO * spreadOf(a);
+
+/** ∫ A's density · g(point) over (0, 1). Over t, an A too narrow to be placed (`PLACED_SPACINGS`) is a point at its
+ *  mean beside a B `POINT_MASS_RATIO` times wider, and NaN beside any other. */
 export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
   const interior = interiorBreaks(a, b, scale);
   if (takesX(a)) {
@@ -138,6 +144,9 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
   };
   // B's own logit breaks where the integrand is its distribution at x; scaled for a lift, its x breaks stand.
   const breaks = logitBreaks(a, interior, scale === 1 ? [a, b] : [a]);
-  const placed = placedSpacings(a) >= PLACED_SPACINGS && placedSpacings(b) >= PLACED_SPACINGS;
-  return breaks.length === 0 || !placed ? Number.NaN : integrate(integrand, breaks, RELATIVE_TOLERANCE);
+  if (breaks.length === 0) return Number.NaN;
+  // Only A, the variable, must be placed: a B narrower than a double's spacing is a step its breaks place to within A's
+  // own placement, so its error is A's.
+  if (placedSpacings(a) >= PLACED_SPACINGS) return integrate(integrand, breaks, RELATIVE_TOLERANCE);
+  return isPointBeside(a, b, scale) ? g(pointAtLogit(logitCentreOf(a))) : Number.NaN;
 }

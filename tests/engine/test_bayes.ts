@@ -182,6 +182,8 @@ const PLACEMENT_REFERENCES = referenceCases("bayes-placement-reference.json", is
 const placementCases = (kind: string): PlacementCase[] => PLACEMENT_REFERENCES.filter((reference) => reference.kind === kind);
 const NARROW_B = placementCases("narrowB")[0];
 const LIFT_LOWER = placementCases("liftLower")[0];
+const POINT_MASS = placementCases("pointMass");
+const POINT_MASS_UPPER = placementCases("pointMassUpper");
 // Where a posterior's spread spans few doubles' spacings, a double places x only to a fraction of it, which bounds the
 // agreement; the counts past 2^53 here are such posteriors, and so is a large count below it.
 const NARROW_AGREEMENT = 1e-6;
@@ -234,10 +236,26 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
     });
   });
 
-  it("answers #NUM! where an arm is too narrow for a double to place", () => {
-    ["1E22,2E22,1E22,2E22", "1E40,2E40,1E40,2E40", "1E80,1E80,1E80,1E80,1,1E19", "1,2,1E22,2E22,0.5,0.5", "1E22,2E22,1,2,0.5,0.5"].forEach((arms) =>
+  it("answers #NUM! where both arms are too narrow for a double to place", () => {
+    ["1E22,2E22,1E22,2E22", "1E40,2E40,1E40,2E40", "1E80,1E80,1E80,1E80,1,1E19"].forEach((arms) =>
       assert.deepEqual(answers(`=BAYES.ABTEST(${arms})`)[0], "#NUM!", arms),
     );
+  });
+
+  it("answers an arm too narrow to place beside a wide one as a point at its mean, either way round", () => {
+    assert.ok(POINT_MASS.length > 0 && POINT_MASS_UPPER.length > 0);
+    POINT_MASS.forEach(({ arms, expected }) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, expected, QUADRATURE_AGREEMENT), `${arms}: ${String(found)} vs ${String(expected)}`);
+    });
+    POINT_MASS_UPPER.forEach(({ arms, expected }) => {
+      const [, found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, expected, QUADRATURE_AGREEMENT), `${arms} upper: ${String(found)} vs ${String(expected)}`);
+    });
+    ["1,2,1E22,2E22,0.5,0.5", "1E22,2E22,1,2,0.5,0.5"].forEach((arms) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${arms}: ${String(found)}`);
+    });
   });
 
   it("answers equal arms 1/2 beside a prior shape near the smallest double, either way round", () => {
@@ -444,9 +462,16 @@ const placedSpacingsInX = ([alpha, beta]: readonly [number, number]): number =>
 const TINY_MEAN_TRIALS = 30;
 
 describe(`BAYES.ABTEST for smooth arms of a tiny mean, integrated over x (seed ${baseSeed + 5})`, () => {
-  it("answers as main does where x spans more spacings than the logit", () => {
-    assert.equal(answers("=BAYES.ABTEST(1E16,1E50,1E16,1E50)")[0], 0.499999980360045);
-    assert.equal(answers("=BAYES.ABTEST(2E13,1E50,2E13,1E50)")[0], 0.500000000470093);
+  // Equal arms are 1/2 exactly; each bound is main's distance from it, so a branch that loses main's accuracy fails.
+  it("answers no further from 1/2 than main where x spans more spacings than the logit", () => {
+    [
+      ["1E16,1E50,1E16,1E50", 0.499999980360045],
+      ["2E13,1E50,2E13,1E50", 0.500000000470093],
+    ].forEach(([arms, mainAnswer]) => {
+      const [found] = answers(`=BAYES.ABTEST(${String(arms)})`);
+      const mainError = Math.abs(Number(mainAnswer) - 0.5);
+      assert.ok(typeof found === "number" && Math.abs(found - 0.5) <= mainError + Number.EPSILON, `${String(arms)}: ${String(found)}`);
+    });
   });
 
   it("answers drawn equal arms 1/2 within x's placement bound", () => {

@@ -24,8 +24,11 @@ Two causes, each enough on its own:
   huge, so equal arms near the largest double's square root answered `#NUM!`.
 - The supported range, stated after three review rounds found inputs past it one regime at a time: over the logit an arm
   is integrated only where its logit spread spans `PLACED_SPACINGS` doubles' spacings about its centre, ε·max(|t|, 1),
-  since a double places a node t, and x from it, only to that; both arms are held to it, so neither order integrates an arm the
-  doubles cannot place. Whether the two orders sum to 1 also needs the regularized beta to take the right tail where
+  since a double places a node t, and x from it, only to that. Only A, the variable, is held to it: a B too narrow to place
+  is a step its breaks place to within A's own placement (review 13: holding B too lost main's answers wherever a small
+  prior shape or the loss sent a wide A over t). An A that cannot be placed beside a B `POINT_MASS_RATIO` times wider in x
+  is a point at its mean, g there, within the ratio's square (review 13: a lift's swapped quantile is such an A, and main's
+  answers at such points were further from the point limit than this); beside a narrower B it answers `#NUM!`. Whether the two orders sum to 1 also needs the regularized beta to take the right tail where
   one shape is far larger than the other, which it does not, on main or here (#288). Both arms' logit spreads give
   breaks, B's where the integrand is its distribution, and a lift's scaled B its end at 1/scale. Past the placement bound, and where the series cannot take the tail of a small prior shape such as 3 beside a count
   near the largest double's square root, the answer is `#NUM!` rather than a rounded integral. Within it, agreement falls as the spread nears that bound: a node's density and tail are read up to a
