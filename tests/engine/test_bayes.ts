@@ -3,19 +3,34 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { doubleStepsBetween } from "./doubleSteps.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 import { EXACT_TERMS, expectedLossOfB, liftInterval, probabilityBBetter, quadratureBBeatsA } from "../../src/engine/functions/ab-test-math.ts";
-import { meanOf, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
-import { betaPosterior, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
+import { LARGE_COUNT_QUADRATURE } from "../../src/engine/functions/beta-quadrature-large-count-math.ts";
+import { meanOf, ORDINARY_COUNT_QUADRATURE, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
+import { logBeta } from "../../src/engine/functions/special-functions.ts";
+import { betaPosterior, betaShapes, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { LARGE_COUNT } from "../../src/engine/functions/large-count-math.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
 // Closed forms and scipy's quantiles agree to rounding; the A/B answers are quadratures on both sides.
 const RELATIVE_AGREEMENT = 1e-10;
 const QUADRATURE_AGREEMENT = 1e-9;
+
+// libm's exp and log differ by a few doubles between platforms; a few units of the smallest double are counted, not rounded.
+const PLATFORM_STEPS = 8;
+const COUNTED_SUBNORMAL_UNITS = 2 ** 10;
+const matchesAcrossPlatforms = (found: unknown, expected: number): boolean => {
+  if (Math.abs(expected) < COUNTED_SUBNORMAL_UNITS * Number.MIN_VALUE) return Object.is(found, expected);
+  return typeof found === "number" && doubleStepsBetween(found, expected) <= PLATFORM_STEPS;
+};
+
+// Below this log a density is 0 as a double: exp underflows past about −745.
+const DENSITY_SURELY_ZERO_LOG = -800;
 const LIFT_LEVEL = 0.9;
 
 interface ReferenceCase {
@@ -134,6 +149,404 @@ describe("BAYES.ABTEST's quadrature probability", () => {
   });
 });
 
+// Successes equal to trials leave Beta(1 + s, 1) arms under the flat prior; 2^53 lies between the two sizes.
+const COUNTS_BELOW_2_53: [number, number][] = [
+  [1e15, 1e15],
+  [1e15, 3e15],
+  [9e15, 9e15],
+];
+const COUNTS_PAST_2_53: [number, number][] = [
+  [2e16, 2e16],
+  [1e17, 2e17],
+  [1e17, 1e17],
+];
+
+describe("BAYES.ABTEST with counts on each side of 2^53", () => {
+  [...COUNTS_BELOW_2_53, ...COUNTS_PAST_2_53].forEach(([successesA, successesB]) => {
+    const arms = `${successesA}, ${successesA}, ${successesB}, ${successesB}`;
+    it(`BAYES.ABTEST(${arms}) is P(B > A) of its Beta(1 + s, 1) arms`, () => {
+      const [probability] = closedForms(1 + successesA, 1 + successesB, LIFT_LEVEL);
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, probability ?? 0, QUADRATURE_AGREEMENT), `${String(found)}`);
+    });
+  });
+});
+
+// Beta(α, 3) arms with α past 2^53: α(1 − X) tends to Gamma(3), so P(B > A) = I_{r/(1+r)}(3, 3), which at r = α_B / α_A = 2
+// is Σ_{j=3}^{5} C(5,j)(2/3)^j(1/3)^{5−j} = 64/81.
+const BETA_THREE_ARMS_REFERENCE = 64 / 81;
+const NEAR_2_53 = 9007199254740990;
+interface PlacementCase {
+  kind: string;
+  arms: string;
+  expected: number;
+}
+const isPlacementCase = (value: unknown): value is PlacementCase =>
+  isObject(value) &&
+  typeof Reflect.get(value, "kind") === "string" &&
+  typeof Reflect.get(value, "arms") === "string" &&
+  typeof Reflect.get(value, "expected") === "number";
+// A count written as a sum or difference of doubles (`3.6E19-25500000000`), taken as the engine takes it.
+const countOf = (text: string): number =>
+  text
+    .split(/(?<=\d)(?=[-+])/)
+    .map(Number)
+    .reduce((count, part) => count + part);
+// Regenerate with `uv run tests/tools/generate_bayes_placement_reference.py`.
+const PLACEMENT_REFERENCES = referenceCases("bayes-placement-reference.json", isPlacementCase);
+const placementCases = (kind: string): PlacementCase[] => PLACEMENT_REFERENCES.filter((reference) => reference.kind === kind);
+const NARROW_B = placementCases("narrowB")[0];
+const LIFT_LOWER = placementCases("liftLower")[0];
+// Where a posterior's spread spans few doubles' spacings, a double places x only to a fraction of it, which bounds the
+// agreement; the counts past 2^53 here are such posteriors, and so is a large count below it.
+const NARROW_AGREEMENT = 1e-6;
+
+describe("BAYES.ABTEST where a density is narrower than a double's spacing", () => {
+  it("answers equal arms 1/2 on either side of 2^53 with a prior β of 3", () => {
+    [NEAR_2_53, 1e17].forEach((count) => {
+      const [found] = answers(`=BAYES.ABTEST(${count},${count},${count},${count},1,3)`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${count}: ${String(found)}`);
+    });
+  });
+
+  it("answers unequal Beta(α, 3) arms as their limiting form", () => {
+    const [found] = answers("=BAYES.ABTEST(1E17,1E17,2E17,2E17,1,3)");
+    assert.ok(close(found, BETA_THREE_ARMS_REFERENCE, QUADRATURE_AGREEMENT), `${String(found)}`);
+  });
+
+  it("answers Beta(α, 1) arms at counts near the largest double's square root", () => {
+    [
+      ["1E155,1E155,1E155,1E155", 0.5],
+      ["1E155,1E155,3E155,3E155", 0.75],
+    ].forEach(([arms, expected]) => {
+      const [found] = answers(`=BAYES.ABTEST(${String(arms)})`);
+      assert.ok(close(found, Number(expected), QUADRATURE_AGREEMENT), `${String(arms)}: ${String(found)}`);
+    });
+  });
+});
+
+describe("BAYES.ABTEST where both shapes are large, or one far beyond the other", () => {
+  it("answers equal arms 1/2 where both shapes are large", () => {
+    ["1E12,8.001E15,1E12,8.001E15"].forEach((arms) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${arms}: ${String(found)}`);
+    });
+    ["2.7E15,3E15,2.7E15,3E15", "1E17,2E17,1E17,2E17", "1E30,1E30,1E30,1E30,1,1E6", "1E30,1E30,1E30,1E30,1,1E8"].forEach((arms) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, 0.5, Math.min(NARROW_AGREEMENT, placementTolerance(arms, 0.5))), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("places a narrow B's transition over A's logit, either way round", () => {
+    const expected = NARROW_B?.expected ?? Number.NaN;
+    [
+      ["149533581377536,149533581377536,1E26,1E26+67E10", expected],
+      ["1E26,1E26+67E10,149533581377536,149533581377536", 1 - expected],
+    ].forEach(([arms, expected]) => {
+      const [found] = answers(`=BAYES.ABTEST(${String(arms)})`);
+      const allowed = Math.min(NARROW_AGREEMENT, placementTolerance(String(arms), Number(expected)));
+      assert.ok(close(found, Number(expected), allowed), `${String(arms)}: ${String(found)}`);
+    });
+  });
+
+  it("answers equal arms 1/2 beside a prior shape near the smallest double, either way round", () => {
+    ["0,1E18,0,1E18,1E-306,1", "1E18,1E18,1E18,1E18,1,1E-306"].forEach((arms) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("keeps a small upper tail at ordinary counts", () => {
+    const [found] = answers("=BAYES.ABTEST(50,50,0,50,0.5,1)");
+    assert.ok(typeof found === "number" && Math.abs(found / 2 ** -101 - 1) < QUADRATURE_AGREEMENT, String(found));
+  });
+
+  it("integrates a density narrower than a double's spacing to 1", () => {
+    [
+      [1e12 + 1, 8.001e15 - 1e12 + 1],
+      [1e17 + 1, 1e17 + 1],
+      [1e30 + 1, 1e6],
+      [1e30 + 1, 1e8],
+    ].forEach(([alpha, beta]) => {
+      const shape = { alpha, beta };
+      assert.ok(
+        close(
+          LARGE_COUNT_QUADRATURE.overBeta(shape, shape, () => 1),
+          1,
+          NARROW_AGREEMENT,
+        ),
+        `${alpha}, ${beta}`,
+      );
+    });
+  });
+});
+
+describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape meets a huge count", () => {
+  // Over t this shape's tail bound puts nodes where its density underflows to 0; a NaN there must not reach the sum.
+  it("skips the integrand where A's density is 0", () => {
+    const shape = { alpha: 0.9, beta: 1e9 };
+    const normaliser = logBeta(shape.alpha, shape.beta);
+    const nanWhereDensityVanishes = (point: { logX: number; logComplement: number }): number =>
+      shape.alpha * point.logX + shape.beta * point.logComplement - normaliser < DENSITY_SURELY_ZERO_LOG ? Number.NaN : 1;
+    assert.ok(close(LARGE_COUNT_QUADRATURE.overBeta(shape, shape, nanWhereDensityVanishes), 1, QUADRATURE_AGREEMENT));
+  });
+  // Over x, the first interval of this narrow shape samples below 0.1, where its density underflows to 0.
+  it("skips the integrand over x where A's density is 0", () => {
+    const shape = { alpha: 20001, beta: 20001 };
+    assert.ok(
+      close(
+        LARGE_COUNT_QUADRATURE.overBeta(shape, shape, (point) => (point.x < 0.1 ? Number.NaN : 1)),
+        1,
+        QUADRATURE_AGREEMENT,
+      ),
+    );
+  });
+  // Equal Beta(1, n + 1) arms tend to a ratio of unit exponentials, whose CDF is r/(1 + r): a 95% lift of −38/39 to 38.
+  // Beside a point at 1E-20 the ratio is one unit exponential: −ln(0.975) − 1 to −ln(0.025) − 1.
+  it("keeps a lift's scaled end of a shape of 1 where the scaled x is tiny", () => {
+    const limits: readonly (readonly [string, number, number])[] = [
+      ["0,1E15,0,1E15,1,1", -38 / 39, 38],
+      ["0,1E20,0,1E20,1,1", -38 / 39, 38],
+      ["1E20,1E40,0,1E20,1,1", -Math.log(0.975) - 1, -Math.log(0.025) - 1],
+    ];
+    limits.forEach(([arms, lower, upper]) => {
+      const [low, high] = answers(`=BAYES.ABTEST(${arms},"lift_interval")`);
+      assert.ok(close(low, lower, QUADRATURE_AGREEMENT) && close(high, upper, QUADRATURE_AGREEMENT), `${arms}: ${String(low)}, ${String(high)}`);
+    });
+  });
+  // These are main's answers, kept with their error: a double cannot place such an A, and none is more accurate.
+  // P(A < 1E-100) is below 2^40001·1E-100^20001 and P(B ≥ 1E-100) below E[B²]/1E-200: the answer rounds to 0.
+  it("answers 0 where B's tail is not finite only where A's density is 0, placed or not", () => {
+    ["20000,40000,10000,1E305", "1E20,2E20,10000,1E308"].forEach((arms) => assert.equal(answers(`=BAYES.ABTEST(${arms})`)[0], 0, arms));
+  });
+
+  // E[(B/A)^2000] is a product of beta moments each below 0.51, so P(B > A) rounds to 0 one way and 1 the other.
+  it("picks the winner beside a second shape far beyond the first's square, either way round", () => {
+    assert.equal(answers("=BAYES.ABTEST(1E10,1E120,1E10,2E120)")[0], 0);
+    assert.equal(answers("=BAYES.ABTEST(1E10,2E120,1E10,1E120)")[0], 1);
+  });
+  // Equal arms give 1/2; beside a shape this far beyond the other's square the gamma limit holds it there.
+  it("answers 1/2 for equal arms beside a second shape far beyond the first's square", () => {
+    assert.ok(close(answers("=BAYES.ABTEST(1E13,1E300,1E13,1E300)")[0], 0.5, QUADRATURE_AGREEMENT));
+  });
+
+  it("answers as before where an arm is too narrow for a double to place", () => {
+    const before: readonly (readonly [string, number])[] = [
+      ["1E22,2E22,1E22,2E22", 0.5000012943332185],
+      ["1E40,2E40,1E40,2E40", 0],
+      ["1,2,1E22,2E22,0.5,0.5", 0.5000000000000002],
+      ["1E22,2E22,1,2,0.5,0.5", 0.5000010547911424],
+      ["1E20,2E20,1E8,2E8", 0.5000000627214639],
+      ['1E20,2E20,1E8,2E8,1,1,"expected_loss"', 0.000014104741269846782],
+      ['1E20,2E20,2.5E7,5E7,1,1,"lift_interval"', -0.0002771807629892837],
+      ['1E20,2E20,0,0,1,0.0001,"lift_interval"', 0.9999999997169864],
+    ];
+    before.forEach(([arms, expected]) => assert.ok(matchesAcrossPlatforms(answers(`=BAYES.ABTEST(${arms})`)[0], expected), arms));
+  });
+  it("answers equal arms 1/2 for a small prior shape beside a count near the largest double's square root", () => {
+    ["1,3", "1,65", "1,0.5"].forEach((prior) => {
+      const [found] = answers(`=BAYES.ABTEST(1E155,1E155,1E155,1E155,${prior})`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${prior}: ${String(found)}`);
+    });
+  });
+});
+
+// Where A is a point beside B, here A's placed arm at 1/2 beside B ~ Beta(30.5, 1), P(B > A) is B's tail at A's mean,
+// 1 − 2^−30.5; equal arms answer 1/2.
+const PLACED_POINT_REFERENCES: readonly (readonly [string, number])[] = [
+  ["1E17,2E17,30,30,0.5,1", 1 - 2 ** -30.5],
+  ["4.2E15,8.4E15,4.2E15,8.4E15", 0.5],
+];
+// A double places x to a fraction of an arm's spread, so a quadrature node's density and tail are read up to that
+// fraction away: the relative error grows with the tail's depth z = √(−2 ln p), at least 1, over the spacings the
+// narrower arm's logit spread spans (√(1/α + 1/β) over ε·max(|ln(α/β)|, 1)), on top of the agreement every quadrature here is held to (`QUADRATURE_AGREEMENT`), which a tighter fixed
+// agreement elsewhere in this file keeps. It is checked on the references here, below 2^53 and past it; deeper tails
+// and tiny-mean arms integrated over x are not held to it (#290).
+const PLACEMENT_ERROR_PER_DEPTH = 64;
+const placedSpacings = ([alpha, beta]: readonly [number, number]): number =>
+  Math.sqrt(1 / alpha + 1 / beta) / (Number.EPSILON * Math.max(Math.abs(Math.log(alpha) - Math.log(beta)), 1));
+
+/** The agreement the placement bound allows for `BAYES.ABTEST(arms)` answering `expected`. */
+function placementTolerance(arms: string, expected: number): number {
+  const [successesA, trialsA, successesB, trialsB, priorA = 1, priorB = 1] = arms.split(",").map(countOf);
+  const prior: [number, number] = [priorA, priorB];
+  const spacings = Math.min(placedSpacings(betaShapes(successesA, trialsA, prior)), placedSpacings(betaShapes(successesB, trialsB, prior)));
+  return (PLACEMENT_ERROR_PER_DEPTH * Math.max(Math.sqrt(-2 * Math.log(expected)), 1)) / spacings + QUADRATURE_AGREEMENT;
+}
+
+describe("BAYES.ABTEST where an arm is placed, to the agreement a double's placement allows", () => {
+  it("answers arms of equal trial totals, and a point beside a placed arm, within the placement bound", () => {
+    [...placementCases("placed").map(({ arms, expected }): readonly [string, number] => [arms, expected]), ...PLACED_POINT_REFERENCES].forEach(
+      ([arms, expected]) => {
+        const [found] = answers(`=BAYES.ABTEST(${arms})`);
+        assert.ok(close(found, expected, placementTolerance(arms, expected)), `${arms}: ${String(found)}`);
+      },
+    );
+  });
+
+  it("answers arms alike in a prior shape far below or near the smallest double to the quadrature's agreement", () => {
+    ["1E17,1E17,1E17,1E17,1,1E-20", "0,0,0,0,2.51E-307,1"].forEach((arms) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("answers #NUM! where a shape's sum passes the largest double, which no break can be placed about", () => {
+    assert.deepEqual(answers("=BAYES.ABTEST(1E308,1E308,1E308,1E308,1,1E308)")[0], "#NUM!");
+  });
+});
+
+describe("BAYES.ABTEST where a prior shape is near the smallest double", () => {
+  it("answers #NUM! rather than failing where a prior shape is too small for its tail to be integrated", () => {
+    assert.deepEqual(answers("=BAYES.ABTEST(1E17,1E17,1E17,1E17,0.5,1E-310)")[0], "#NUM!");
+    const [found] = answers("=BAYES.ABTEST(1,1,1,1,1E-310,0.5)");
+    assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${String(found)}`);
+  });
+});
+
+// Each formula's answer as computed before the large-count routes, which ordinary counts keep exactly, errors included.
+const ORDINARY_COUNT_ANSWERS: readonly (readonly [string, number])[] = [
+  ['0,0,0,0,1E-200,1E-200,"expected_loss"', 0.2499999999999966],
+  ['0,0,0,0,1,1E308,"expected_loss"', 4.686676427501217e-309],
+  ['0,89,17999,17999,1,1,"expected_loss"', 6.939224404923642e-250],
+  ['0,119,5999,6000,1,1,"expected_loss"', 1.6447437004852477e-257],
+  ['0,529,536,536,1,1,"expected_loss"', 2.5e-323],
+  ["1165,1165,0,299,0.5,1", 4e-323],
+  ['0,350,550,550,1,1,"expected_loss"', 6.168632889209838e-264],
+  ['0,300,100,100,3,1,"expected_loss"', 4.13047714806791e-98],
+  ["583,583,24,596,0.5,0.5", 1.7221787059e-313],
+  ['0,951,480,592,1,1,"expected_loss"', 6.608759893316201e-295],
+  ["0,0,0,0,1E308,1E308", 0],
+];
+
+describe("BAYES.ABTEST below LARGE_COUNT trials", () => {
+  it("answers exactly as before the large-count routes", () => {
+    ORDINARY_COUNT_ANSWERS.forEach(([arms, expected]) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(matchesAcrossPlatforms(found, expected), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("keeps the cutoff at 2^32 trials", () => {
+    assert.equal(LARGE_COUNT, 2 ** 32);
+  });
+
+  // All successes with a prior β of 1E-8: the earlier route answers 0 for equal arms just below the cutoff, and
+  // either arm reaching it sends both to the large-count route, which answers 1/2.
+  it("gates on either arm's trials reaching LARGE_COUNT, inclusively", () => {
+    const [below, at] = [LARGE_COUNT - 1, LARGE_COUNT];
+    assert.ok(Object.is(answers(`=BAYES.ABTEST(${below},${below},${below},${below},1,1E-8)`)[0], 0));
+    [
+      [below, at],
+      [at, below],
+      [at, at],
+    ].forEach(([countA, countB]) => {
+      const [found] = answers(`=BAYES.ABTEST(${countA},${countA},${countB},${countB},1,1E-8)`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${countA}, ${countB}: ${String(found)}`);
+    });
+  });
+});
+
+describe("BAYES.ABTEST past LARGE_COUNT trials, where the expected loss meets its ceiling of A's mean", () => {
+  // Beside B ~ Beta(1, n + 1), A ~ Beta(n + 1, 1) is above B but for a negligible tail: the loss is E[pA] − E[pB] = n/(n + 2).
+  it("keeps the expected loss within A's mean and 1", () => {
+    const n = 5.6e15;
+    const [found] = answers('=BAYES.ABTEST(5.6E15,5.6E15,0,5.6E15,1,1,"expected_loss")');
+    assert.ok(typeof found === "number" && found <= (n + 1) / (n + 2), String(found));
+    assert.ok(close(found, n / (n + 2), QUADRATURE_AGREEMENT), String(found));
+  });
+
+  // Two Beta(½, m) arms lose E[max(G − G′, 0)]/m for G, G′ ~ Gamma(½), which is 1/(πm).
+  it("keeps the expected loss where the ceiling's larger ratio overflows", () => {
+    const [found] = answers('=BAYES.ABTEST(0,1E308,0,1E308,0.5,1,"expected_loss")');
+    assert.ok(close(found, 1e-308 / Math.PI, QUADRATURE_AGREEMENT), String(found));
+  });
+});
+
+describe("BAYES.ABTEST past LARGE_COUNT trials, where an answer is tiny", () => {
+  // E[B^(n+½)] for B ~ Beta(½, 38) is ∏ (i + ½)/(n + 1 + i) over i < 38, four of the smallest subnormal doubles.
+  it("keeps a probability its first quadrature rounds to 0", () => {
+    assert.ok(Object.is(answers("=BAYES.ABTEST(4375598916,4375598916,0,37,0.5,1)")[0], 4 * Number.MIN_VALUE));
+    assert.ok(Object.is(answers("=BAYES.ABTEST(4300000000,4300000000,0,37,0.5,1)")[0], 8 * Number.MIN_VALUE));
+    assert.ok(
+      Object.is(
+        LARGE_COUNT_QUADRATURE.overBeta({ alpha: 2, beta: 3 }, { alpha: 2, beta: 3 }, () => 0),
+        0,
+      ),
+    );
+  });
+
+  // Beside A ~ Beta(1, 11), B ~ Beta(n + 1, 1) loses 11! / ((n + 2)(n + 3)…(n + 13)).
+  it("keeps the expected loss beside a B of β 1", () => {
+    const n = 8e15;
+    const exact = Array.from({ length: 12 }, (_, k) => (k + 1) / (n + 2 + k)).reduce((product, factor) => product * factor) / 12;
+    const [found] = answers('=BAYES.ABTEST(0,10,8E15,8E15,1,1,"expected_loss")');
+    assert.ok(close(found, exact, QUADRATURE_AGREEMENT), String(found));
+  });
+
+  // Beside A ~ Beta(1, 4), B ~ Beta(n + 1, 2) loses 4! · 3! / ((n + 3)(n + 4)…(n + 7)).
+  it("keeps the expected loss beside a B of β 2", () => {
+    const n = 2.7e15;
+    const exact = 144 / Array.from({ length: 5 }, (_, k) => n + 3 + k).reduce((product, factor) => product * factor);
+    const [found] = answers('=BAYES.ABTEST(0,2,2.7E15,2.7E15,1,2,"expected_loss")');
+    assert.ok(close(found, exact, QUADRATURE_AGREEMENT), String(found));
+  });
+
+  // Beside A ~ Beta(1, n + ½), B ~ Beta(1, ½) loses ½ / ((n + 3/2)(n + 2)), all of it from x near 0.
+  it("keeps the expected loss where B's mean is past ½ but A sits near 0", () => {
+    const n = 8e15;
+    const [found] = answers('=BAYES.ABTEST(0,8E15,0,0,1,0.5,"expected_loss")');
+    assert.ok(close(found, 0.5 / ((n + 1.5) * (n + 2)), QUADRATURE_AGREEMENT), String(found));
+  });
+
+  // Beta(2E-100, 1E-100) sits at 0 with a third of its mass, where A ~ Beta(1, 1E15 − 1) loses its whole mean.
+  it("keeps the expected loss below A's mean beside a B at 0 and 1", () => {
+    const meanOfA = 1 / 1e15;
+    const [found] = answers('=BAYES.ABTEST(1,1E15,0,0,2E-100,1E-100,"expected_loss")');
+    assert.ok(typeof found === "number" && found <= meanOfA, String(found));
+    assert.ok(close(found, meanOfA / 3, QUADRATURE_AGREEMENT), String(found));
+  });
+
+  // A prior of 1E-200 puts Beta(1E-200, 1E-200) at 0 and 1 with half the mass each; beside it A loses half its mean.
+  it("keeps the expected loss beside a prior of 1E-200", () => {
+    const n = LARGE_COUNT;
+    const [nearZero] = answers(`=BAYES.ABTEST(0,${n},0,0,1E-200,1E-200,"expected_loss")`);
+    const [nearOne] = answers(`=BAYES.ABTEST(${n},${n},0,0,1E-200,1E-200,"expected_loss")`);
+    assert.ok(close(nearZero, 0.5e-200 / n, QUADRATURE_AGREEMENT), String(nearZero));
+    assert.ok(close(nearOne, 0.5, QUADRATURE_AGREEMENT), String(nearOne));
+  });
+
+  // Two Beta(1, m) arms lose 1/(m + 1) − 1/(2m + 1), a subnormal at m = 1E308.
+  it("keeps the expected loss beside a prior β of 1E308", () => {
+    const [found] = answers(`=BAYES.ABTEST(0,${LARGE_COUNT},0,0,1,1E308,"expected_loss")`);
+    assert.ok(close(found, 0.5e-308, QUADRATURE_AGREEMENT), String(found));
+  });
+
+  it("breaks a lift's large-count quadrature where the scaled arm ends", () => {
+    const interval = liftInterval({ alpha: 2, beta: 1.0625 }, { alpha: 4, beta: 0.0625 }, 0.95, LARGE_COUNT_QUADRATURE);
+    const lower = isSpreadsheetErrorValue(interval) ? interval : interval[0];
+    assert.ok(close(lower, LIFT_LOWER?.expected ?? Number.NaN, QUADRATURE_AGREEMENT), String(lower));
+  });
+});
+
+describe("a Beta posterior's shapes past 2^53", () => {
+  it("counts the failures before adding the prior, so a prior of 1 is not lost", () => {
+    assert.deepEqual(betaShapes(1e17, 1e17, [1, 1]), [1e17 + 1, 1]);
+    assert.deepEqual(betaShapes(0, 1e17, [1, 1]), [1, 1e17 + 1]);
+    assert.deepEqual(betaShapes(3, 10, [0.5, 2]), [3.5, 9]);
+  });
+
+  it("BAYES.BINOMIAL keeps the prior on the failures' side", () => {
+    assert.deepEqual(answers("=BAYES.BINOMIAL(1E17,1E17)").slice(0, 2), [1e17, 1]);
+    assert.deepEqual(answers("=BAYES.BINOMIAL(100,100,0.5,1E-12)").slice(0, 2), [100.5, 1e-12]);
+  });
+
+  it("breaks a lift's quadrature where the scaled arm ends", () => {
+    const [lower] = answers(`=BAYES.ABTEST(${LIFT_LOWER?.arms ?? ""})`);
+    assert.ok(close(lower, LIFT_LOWER?.expected ?? Number.NaN, QUADRATURE_AGREEMENT), String(lower));
+  });
+});
+
 describe("BAYES.ABTEST against closed forms for heavy-tailed Beta(α, 1) arms", () => {
   HEAVY_TAILED_PRIORS.forEach((prior) =>
     HEAVY_TAILED_SUCCESSES.forEach(([successesA, successesB]) => {
@@ -159,23 +572,24 @@ function randomShape(random: () => number): BetaShape {
   const trials = pick(random, [5, 60, 800, 3 * EXACT_TERMS]);
   const successes = Math.floor(random() * (trials + 1));
   const prior = pick(random, [1, 0.5, 2.5, 0.2, 0.05]);
-  return { alpha: prior + successes, beta: prior + trials - successes };
+  const [alpha, beta] = betaShapes(successes, trials, [prior, prior]);
+  return { alpha, beta };
 }
 
 describe(`generated posteriors (seed ${baseSeed}; rerun with BAYES_SEED=${baseSeed})`, () => {
   it("the exact sum agrees with the quadrature, and P(B > A) + P(A > B) = 1", () => {
     forTrials(baseSeed, 40, (random) => {
       const [a, b] = [randomShape(random), randomShape(random)];
-      const bBetter = probabilityBBetter(a, b);
-      assert.ok(Math.abs(bBetter - quadratureBBeatsA(a, b)) <= QUADRATURE_AGREEMENT, `${JSON.stringify([a, b])}`);
-      assert.ok(Math.abs(bBetter + probabilityBBetter(b, a) - 1) <= QUADRATURE_AGREEMENT, `${JSON.stringify([a, b])}`);
+      const bBetter = probabilityBBetter(a, b, ORDINARY_COUNT_QUADRATURE);
+      assert.ok(Math.abs(bBetter - quadratureBBeatsA(a, b, ORDINARY_COUNT_QUADRATURE)) <= QUADRATURE_AGREEMENT, `${JSON.stringify([a, b])}`);
+      assert.ok(Math.abs(bBetter + probabilityBBetter(b, a, ORDINARY_COUNT_QUADRATURE) - 1) <= QUADRATURE_AGREEMENT, `${JSON.stringify([a, b])}`);
     });
   });
 
   it("the expected losses either way round differ by the difference of the means", () => {
     forTrials(baseSeed + 3, 40, (random) => {
       const [a, b] = [randomShape(random), randomShape(random)];
-      const difference = expectedLossOfB(a, b) - expectedLossOfB(b, a);
+      const difference = expectedLossOfB(a, b, ORDINARY_COUNT_QUADRATURE) - expectedLossOfB(b, a, ORDINARY_COUNT_QUADRATURE);
       assert.ok(Math.abs(difference - (meanOf(a) - meanOf(b))) <= QUADRATURE_AGREEMENT, JSON.stringify([a, b]));
     });
   });
@@ -207,12 +621,41 @@ describe(`generated posteriors (seed ${baseSeed}; rerun with BAYES_SEED=${baseSe
   it("the lift interval lies above 0 exactly when P(B > A) is past its upper tail", () => {
     forTrials(baseSeed + 2, 12, (random) => {
       const [a, b] = [randomShape(random), randomShape(random)];
-      const interval = liftInterval(a, b, LIFT_LEVEL);
-      const bBetter = probabilityBBetter(a, b);
+      const interval = liftInterval(a, b, LIFT_LEVEL, ORDINARY_COUNT_QUADRATURE);
+      const bBetter = probabilityBBetter(a, b, ORDINARY_COUNT_QUADRATURE);
       const [lowTail, highTail] = [(1 - LIFT_LEVEL) / 2, (1 + LIFT_LEVEL) / 2];
       if (isSpreadsheetErrorValue(interval) || [lowTail, highTail].some((tail) => Math.abs(bBetter - tail) < QUADRATURE_AGREEMENT)) return;
       assert.equal(interval[0] > 0, bBetter > highTail, JSON.stringify({ a, b, interval, bBetter }));
       assert.equal(interval[1] < 0, bBetter < lowTail, JSON.stringify({ a, b, interval, bBetter }));
+    });
+  });
+});
+
+// A small mean's spread spans more doubles over x than over its logit, by about |ln mean|: x is placed to ε·x.
+const placedSpacingsInX = ([alpha, beta]: readonly [number, number]): number =>
+  (Math.sqrt(alpha / (alpha + beta)) * Math.sqrt(beta / (alpha + beta))) / Math.sqrt(alpha + beta + 1) / ((alpha / (alpha + beta)) * Number.EPSILON);
+const TINY_MEAN_TRIALS = 30;
+
+describe(`BAYES.ABTEST for smooth arms of a tiny mean, integrated over x (seed ${baseSeed + 5})`, () => {
+  // Equal arms are 1/2 exactly; each bound is main's distance from it, so a branch that loses main's accuracy fails.
+  it("answers no further from 1/2 than main where x spans more spacings than the logit", () => {
+    [
+      ["1E16,1E50,1E16,1E50", 0.499999980360045],
+      ["2E13,1E50,2E13,1E50", 0.500000000470093],
+    ].forEach(([arms, mainAnswer]) => {
+      const [found] = answers(`=BAYES.ABTEST(${String(arms)})`);
+      const mainError = Math.abs(Number(mainAnswer) - 0.5);
+      assert.ok(typeof found === "number" && Math.abs(found - 0.5) <= mainError + Number.EPSILON, `${String(arms)}: ${String(found)}`);
+    });
+  });
+
+  it("answers drawn equal arms 1/2 within x's placement bound", () => {
+    forTrials(baseSeed + 5, TINY_MEAN_TRIALS, (random) => {
+      const successes = Number((10 ** (8 + random() * 9)).toPrecision(2));
+      const trials = Number((10 ** (20 + random() * 280)).toPrecision(2));
+      const [found] = answers(`=BAYES.ABTEST(${successes},${trials},${successes},${trials})`);
+      const tolerance = PLACEMENT_ERROR_PER_DEPTH / placedSpacingsInX(betaShapes(successes, trials, [1, 1])) + QUADRATURE_AGREEMENT;
+      assert.ok(close(found, 0.5, tolerance), `BAYES_SEED=${baseSeed}: ${successes},${trials}: ${String(found)}`);
     });
   });
 });
