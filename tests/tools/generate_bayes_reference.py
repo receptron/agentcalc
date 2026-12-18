@@ -266,7 +266,19 @@ def scale_cases():
     (mu, kappa, alpha, beta), scale, reach = mp_normal_reach([], ISSUE_PRIOR, 0.95)
     formula, rows = scale_formula([], ISSUE_PRIOR, 0.95)
     cases.append({"formula": formula, "data": rows, "tail": tail(0.95), "df": 2 * alpha, "scale": float(scale), "half_width": float(reach)})
-    return cases
+    return cases + [edge_pin(*c) for c in EDGE_PINS]
+
+
+def edge_pin(prior, level, answer):
+    """What the engine answers for a half-width within the edge tolerance of the overflow threshold, where either is allowed."""
+    reach = mp_normal_reach([], prior, level)[2]
+    largest = mp.mpf(np.finfo(float).max)
+    unit = mp.mpf(2) ** 971
+    assert abs(reach - (largest + unit / 2)) <= EDGE_TOLERANCE_UNITS * unit, reach
+    formula, rows = scale_formula([], prior, level)
+    if answer != "finite":
+        return {"formula": formula, "data": rows, "error": answer}
+    return {"formula": formula, "data": rows, "expected": [0.0, *map(float, prior[1:]), -float(largest), float(largest)]}
 
 
 BINOMIALS = [(12, 40), (0, 10), (10, 10), (3, 7, (2, 8), 0.9), (480, 1000, (0.5, 0.5)), (7, 9, (1, 1), 0.5), (25000, 100000, (3.5, 1.25), 0.99)]
@@ -292,6 +304,13 @@ SCALE_NORMALS = [
 OVERFLOW_PRIOR = (0, 5e-324, 1, None)
 OVERFLOW_SLACK = 1e-9
 ISSUE_PRIOR = (0, 1e100, 0.002, 1e-300)
+# Within this many units in the last place of the largest double of the overflow threshold, the finite-or-#NUM!
+# decision may go either way; one input on each side of it pins the answer the engine gives.
+EDGE_TOLERANCE_UNITS = 40
+EDGE_PINS = [
+    ((0, 4e-323, 0.5, 6.38668899051111e293), 0.5, "finite"),
+    ((0, 3.1e-322, 0.5, 5.30980298838807e293), 0.8, "#NUM!"),
+]
 ABTESTS = [
     (120, 1000, 145, 1000),
     (3, 20, 8, 25, (1, 1), 0.9),
