@@ -6,6 +6,7 @@
  */
 
 import { log1pmx } from "./log1pmx";
+import { scaledExp } from "./subnormal-target-math";
 
 const TWO_OVER_SQRT_PI = 2 / Math.sqrt(Math.PI);
 const ONE_OVER_TWO_SQRT_2 = 1 / (2 * Math.SQRT2);
@@ -109,11 +110,12 @@ function addOrder(n: number, { h, r0, r1, w0 }: ShapeTerms, z2: number, coeffici
   return Math.abs(t0) + Math.abs(t1) <= TOLERANCE * state.sum;
 }
 
-/** I_x(a, b) for large a, b with λ = (a + b)(1 − x) − b ≥ 0 (x at or below the mean). `stirlingDifference`
- *  is δ(a) + δ(b) − δ(a + b), δ the Stirling series remainder, and `scaledErfc` is e^(z²)·erfc(z). */
-export function betaNearMean(a: number, b: number, lambda: number, stirlingDifference: number, scaledErfc: (z: number) => number): number {
+/** scale · I_x(a, b) for large a, b with λ = (a + b)(1 − x) − b ≥ 0 (x at or below the mean). `stirlingDifference`
+ *  is δ(a) + δ(b) − δ(a + b), δ the Stirling series remainder, and `scaledErfc` is e^(z²)·erfc(z). The scale, a power
+ *  of 2, goes into e^(−f) before it is rounded. */
+export function betaNearMean(a: number, b: number, lambda: number, stirlingDifference: number, scaledErfc: (z: number) => number, scale = 1): number {
   const f = -a * log1pmx(-lambda / a) - b * log1pmx(lambda / b);
-  const t = Math.exp(-f);
+  const t = scaledExp(-f, scale);
   if (t === 0) return 0;
   const z0 = Math.sqrt(f);
   return TWO_OVER_SQRT_PI * t * Math.exp(-stirlingDifference) * expansionSum(a, b, z0, scaledErfc(z0));

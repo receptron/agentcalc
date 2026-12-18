@@ -1,0 +1,192 @@
+// The inverse distributions at a subnormal target probability (#183). Below the smallest normal double a tail within
+// half a unit of the target rounds onto it, so an inverse that compared the two as doubles was decided by that rounding;
+// both are now compared a power of 2 higher, the tail scaled before its last rounding.
+// References come from mpmath (tests/tools/generate_inverse_subnormal_target_reference.py); the generated cases check
+// closed forms and, for BINOM.INV, the exact cumulative in integers. Rerun one with INVERSE_SUBNORMAL_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { formulaValue } from "./formulaAnswers.ts";
+import { closeTo } from "./closeness.ts";
+import { forTrials, type Random } from "./seededRandom.ts";
+import {
+  binomialQuantile,
+  betaQuantile,
+  chiSquareUpperQuantile,
+  fUpperQuantile,
+  gammaQuantile,
+} from "../../src/engine/functions/distribution-families-math.ts";
+import { studentQuantile, studentTwoTailQuantile } from "../../src/engine/functions/distribution-math.ts";
+import { SUBNORMAL_TARGET_SCALE, scaledExp, targetScale } from "../../src/engine/functions/subnormal-target-math.ts";
+
+const RELATIVE_TOLERANCE = 1e-12;
+const TRIALS = 300;
+// A whole number of smallest doubles up to this is itself a double, so it is the exponential's exact value.
+const MAX_UNITS = 2 ** 40;
+const SMALLEST_NORMAL = 2 ** -1022;
+const baseSeed = Number(process.env["INVERSE_SUBNORMAL_SEED"] ?? Date.now() % 1_000_000);
+
+const logUniform = (random: Random, low: number, high: number): number => Math.exp(Math.log(low) + random() * (Math.log(high) - Math.log(low)));
+/** A subnormal double, spread evenly over its logarithm. */
+const subnormal = (random: Random): number => Math.max(Number.MIN_VALUE, logUniform(random, Number.MIN_VALUE, SMALLEST_NORMAL));
+
+const assertClose = (actual: unknown, expected: number, label: string): void => {
+  assert.equal(typeof actual, "number", `${label}: ${String(actual)}`);
+  closeTo(Number(actual), expected, RELATIVE_TOLERANCE, label);
+};
+
+describe("the issue's examples", () => {
+  it("answers 1 where the exact chance of no successes is half the smallest double", () => {
+    assert.equal(formulaValue("=BINOM.INV(64,0.9999912157575701,5E-324)"), 1);
+    assert.equal(formulaValue("=BINOM.INV(64,0.9999912157575701,1E-300)"), 4);
+  });
+
+  it("answers 1 − (1 − p)^(1/b) for a beta whose first shape is 1", () => {
+    assertClose(formulaValue("=BETA.INV(5E-324,1,5E-324)"), 0.6321205588285577, "subnormal target");
+    assertClose(formulaValue("=BETA.INV(1E-300,1,1E-300)"), 0.6321205588285577, "normal target");
+  });
+});
+
+// From the generator; each route a subnormal tail can come from at least once.
+const REFERENCES: [string, number][] = [
+  ["=BINOM.INV(2000,0.5,1E-320)", 202],
+  ["=BETA.INV(1E-320,2,0.5)", 1.6329840719228775e-160],
+  ["=BETA.INV(5E-324,2,200)", 1.5678131390606397e-164],
+  ["=BETA.INV(5E-324,1E6,1E6)", 0.4864022318423168],
+  ["=GAMMA.INV(1E-315,2,3)", 1.3416407854813564e-157],
+  ["=GAMMA.INV(5E-324,1E7,1)", 9878847.797882551],
+  ["=CHISQ.INV(5E-324,4000)", 1466.3896440438762],
+  ["=CHISQ.INV.RT(5E-324,3)", 1495.7402734591208],
+  ["=CHISQ.INV.RT(2E-320,4000)", 8457.78071800532],
+  ["=F.INV(5E-324,10,4)", 6.097989505625035e-66],
+  ["=F.INV.RT(5E-324,2,3)", 5.170923996658113e215],
+  ["=F.INV.RT(5E-324,2E6,2E6)", 1.0559116190983735],
+  ["=T.INV(5E-324,3)", -6.065761977939858e107],
+  ["=T.INV.2T(5E-324,3)", 7.642381199658389e107],
+  ["=T.INV(5E-324,1E9)", -38.46741985722125],
+];
+
+describe("against mpmath at subnormal targets", () => {
+  REFERENCES.forEach(([formula, expected]) => {
+    it(formula, () => assertClose(formulaValue(formula), expected, formula));
+  });
+});
+
+describe("the target's scale", () => {
+  it("is 1 for a normal target and lifts a subnormal one into the normal doubles", () => {
+    [SMALLEST_NORMAL, 0.5, 1, -SMALLEST_NORMAL].forEach((target) => assert.equal(targetScale(target), 1, String(target)));
+    [Number.MIN_VALUE, SMALLEST_NORMAL / 2, 0, -Number.MIN_VALUE].forEach((target) =>
+      assert.equal(targetScale(target), SUBNORMAL_TARGET_SCALE, String(target)),
+    );
+    assert.ok(Number.MIN_VALUE * SUBNORMAL_TARGET_SCALE >= SMALLEST_NORMAL);
+  });
+
+  it("is applied before a subnormal exponential is rounded, and exactly elsewhere", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const normalLog = Math.log(SMALLEST_NORMAL) * random();
+      assert.equal(scaledExp(normalLog, 1), Math.exp(normalLog));
+      assert.equal(scaledExp(normalLog, SUBNORMAL_TARGET_SCALE), Math.exp(normalLog) * SUBNORMAL_TARGET_SCALE);
+      const units = 1 + Math.floor(random() * MAX_UNITS);
+      const logValue = Math.log(units) + Math.log(Number.MIN_VALUE);
+      closeTo(
+        scaledExp(logValue, SUBNORMAL_TARGET_SCALE),
+        units * Number.MIN_VALUE * SUBNORMAL_TARGET_SCALE,
+        RELATIVE_TOLERANCE,
+        `seed ${baseSeed}: ${units} units`,
+      );
+    });
+  });
+
+  it("leaves an exponential with nothing in it as it is", () => {
+    assert.equal(scaledExp(Number.NEGATIVE_INFINITY, SUBNORMAL_TARGET_SCALE), 0);
+    assert.ok(Number.isNaN(scaledExp(Number.NaN, SUBNORMAL_TARGET_SCALE)));
+    assert.equal(scaledExp(0, 0.5), 0.5);
+  });
+});
+
+describe(`continuous inverses against closed forms (seed ${baseSeed}; rerun with INVERSE_SUBNORMAL_SEED=${baseSeed})`, () => {
+  it("BETA.INV(p, 1, b) is −expm1(ln(1 − p) / b) for a subnormal b", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const b = subnormal(random);
+      const p = Math.min(SMALLEST_NORMAL / 2, b * logUniform(random, 0.05, 3));
+      closeTo(betaQuantile(p, 1, b), -Math.expm1(Math.log1p(-p) / b), RELATIVE_TOLERANCE, `seed ${baseSeed}: p ${p}, b ${b}`);
+    });
+  });
+
+  it("GAMMA.INV(p, 2, 1) is √(2p) and CHISQ.INV.RT(q, 2) is −2 ln q", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const p = subnormal(random);
+      closeTo(gammaQuantile(p, 2, 1), Math.sqrt(2 * p), RELATIVE_TOLERANCE, `seed ${baseSeed}: gamma at ${p}`);
+      closeTo(chiSquareUpperQuantile(p, 2), -2 * Math.log(p), RELATIVE_TOLERANCE, `seed ${baseSeed}: chi-square at ${p}`);
+    });
+  });
+
+  it("F.INV.RT(q, 2, 4) is 2/√q − 2", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const q = subnormal(random);
+      closeTo(fUpperQuantile(q, 2, 4), 2 / Math.sqrt(q) - 2, RELATIVE_TOLERANCE, `seed ${baseSeed}: ${q}`);
+    });
+  });
+
+  it("T.INV(p, 2) is −1/√(2p) and T.INV.2T(p, 2) is 1/√p", () => {
+    forTrials(baseSeed, TRIALS, (random) => {
+      const p = subnormal(random);
+      closeTo(studentQuantile(p, 2), -1 / Math.sqrt(2 * p), RELATIVE_TOLERANCE, `seed ${baseSeed}: one tail at ${p}`);
+      closeTo(studentTwoTailQuantile(p, 2), 1 / Math.sqrt(p), RELATIVE_TOLERANCE, `seed ${baseSeed}: two tails at ${p}`);
+    });
+  });
+});
+
+// A probability p in [½, 1) is a whole multiple of 2^−53, so P(S ≤ k) is an integer over 2^(53n), and a subnormal
+// target an integer over 2^1074: both are compared exactly.
+const PROBABILITY_BITS = 53n;
+const SUBNORMAL_BITS = 1074n;
+// The engine's tie tolerance (1e-12 of the target), rounded up to a power of 2 so the band is exact too.
+const TIE_BAND_BITS = 39n;
+
+interface Binomial {
+  trials: number;
+  p: number;
+}
+
+const choose = (n: number, k: number): bigint => Array.from({ length: k }, (_, i) => i).reduce((product, i) => (product * BigInt(n - i)) / BigInt(i + 1), 1n);
+
+/** 2^(53n) · P(S ≤ k), exactly. */
+function scaledCumulative({ trials, p }: Binomial, k: number): bigint {
+  const success = BigInt(p * 2 ** Number(PROBABILITY_BITS));
+  const failure = (1n << PROBABILITY_BITS) - success;
+  return Array.from({ length: k + 1 }, (_, i) => i).reduce((sum, i) => sum + choose(trials, i) * success ** BigInt(i) * failure ** BigInt(trials - i), 0n);
+}
+
+/** Whether P(S ≤ k) ≥ fraction · units · 2^−1074, as integers. */
+const reaches = (binomial: Binomial, k: number, units: bigint, [numerator, denominator]: [bigint, bigint]): boolean =>
+  k >= 0 && (scaledCumulative(binomial, k) * denominator) << SUBNORMAL_BITS >= (units * numerator) << (PROBABILITY_BITS * BigInt(binomial.trials));
+
+/** n and a p close to 1 whose chance of no successes, (1 − p)^n, lies deep among the subnormals. */
+function nearlyCertain(random: Random): Binomial {
+  const trials = 21 + Math.floor(random() * 40);
+  const failure = 2 ** (-logUniform(random, 1030, 1074) / trials);
+  return { trials, p: 1 - failure };
+}
+
+/** A target one unit either side of the exact P(S ≤ k), for a k whose cumulative is subnormal. */
+function targetBeside(binomial: Binomial, random: Random): bigint {
+  const subnormalCounts = Array.from({ length: binomial.trials }, (_, k) => k).filter((k) => !reaches(binomial, k, 1n << 52n, [1n, 1n]));
+  const k = subnormalCounts[Math.floor(random() * subnormalCounts.length)] ?? 0;
+  const below = (scaledCumulative(binomial, k) << SUBNORMAL_BITS) >> (PROBABILITY_BITS * BigInt(binomial.trials));
+  return below === 0n || random() < 0.5 ? below + 1n : below;
+}
+
+describe(`BINOM.INV against the exact cumulative (seed ${baseSeed}; rerun with INVERSE_SUBNORMAL_SEED=${baseSeed})`, () => {
+  it("answers a count whose cumulative reaches the target and whose predecessor's does not", () => {
+    const band: [bigint, bigint] = [(1n << TIE_BAND_BITS) - 1n, 1n << TIE_BAND_BITS];
+    forTrials(baseSeed, TRIALS, (random) => {
+      const binomial = nearlyCertain(random);
+      const units = targetBeside(binomial, random);
+      const answer = binomialQuantile(binomial.trials, binomial.p, Number(units) * Number.MIN_VALUE);
+      const label = `seed ${baseSeed}: n ${binomial.trials}, p ${binomial.p}, ${units} units: ${answer}`;
+      assert.ok(reaches(binomial, answer, units, band), `${label} falls short`);
+      assert.ok(!reaches(binomial, answer - 1, units, [1n, 1n]), `${label} is past the smallest`);
+    });
+  });
+});

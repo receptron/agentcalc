@@ -99,7 +99,7 @@ function upperLogOverB(y: number, logY: number, a: number, b: number, stirlingRi
   return logY + Math.log(top + b) - logGammaOnePlusOverB(b) + rest + relativeLog(b * series) * series;
 }
 
-/** scale · I_x(a, b) = scale · (1 − I_y(b, a)) for a small b, from y = 1 − x and ln y; scale is ½ or 1. */
+/** scale · I_x(a, b) = scale · (1 − I_y(b, a)) for a small b, from y = 1 − x and ln y; scale is a power of 2. */
 export function smallShapePastTurn(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB, scale = 1): number {
   const logUpperOverB = upperLogOverB(y, logY, a, b, stirlingRiseOverB);
   const exponent = b * logUpperOverB;

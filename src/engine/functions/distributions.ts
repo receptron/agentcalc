@@ -26,6 +26,7 @@ import {
   studentCdf,
   studentDensity,
   studentQuantile,
+  studentTwoTailQuantile,
   studentUpperQuantile,
   studentTwoTail,
   studentUpperTail,
@@ -70,7 +71,7 @@ const tInv = ([p = 0, rawDf = 0]: number[]): Result => {
 const tInvTwoTailed = (values: number[]): Result => {
   const [p = 0, rawDf = 0] = values;
   const df = Math.trunc(rawDf);
-  return tInvTwoTailedDomain(values) ?? (p <= 1 ? studentUpperQuantile(p / 2, df) : -studentUpperQuantile(1 - p / 2, df));
+  return tInvTwoTailedDomain(values) ?? (p <= 1 ? studentTwoTailQuantile(p, df) : -studentUpperQuantile(1 - p / 2, df));
 };
 
 // ---------------------------------------------------------------- t-test

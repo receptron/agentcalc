@@ -1,0 +1,159 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["mpmath==1.3.0"]
+# ///
+"""Reference answers for the inverse distributions at a subnormal target probability.
+
+Prints, for each formula, repr(float(answer)): the shortest literal that reads back as the double, which
+tests/engine/test_inverseSubnormalTarget.ts pins. Each continuous inverse is found by bisecting the 400-bit
+cumulative (or upper tail) in log space against the target taken exactly as the double it is; BINOM.INV is the
+smallest count whose exact cumulative reaches the target.
+Regenerate with:  uv run tests/tools/generate_inverse_subnormal_target_reference.py
+"""
+
+from mpmath import mp, mpf, beta, betainc, erfc, exp, gammainc, inf, log, quad, sqrt
+
+mp.prec = 400
+# The bisection stops once the bracket is this many bits narrower than its top, far below a double's 53.
+BRACKET_BITS = 80
+# Past this shape mpmath's betainc does not converge; the integral is taken by quadrature instead.
+QUADRATURE_SHAPE = 10**4
+# The integrand falls by e for each 1 / slope below x; past this many of them the rest is below 400 bits.
+QUADRATURE_REACH = 400
+
+
+def beta_by_quadrature(x, a, b):
+    """I_x(a, b) as the integral of t^(a−1) (1−t)^(b−1) / B(a, b) over [0, x], for x below the mean: the integrand
+    rises steeply to x, so the interval is split at multiples of its log-slope there. From the mean on it answers ½,
+    above every target here, which is all a bisection for one asks of it."""
+    slope = (a - 1) / x - (b - 1) / (1 - x)
+    if slope <= 0:
+        return mpf(1) / 2
+    log_beta = log(beta(a, b))
+    density = lambda t: exp((a - 1) * log(t) + (b - 1) * log(1 - t) - log_beta)
+    points = [max(mpf(0), x - mpf(k) / slope) for k in (QUADRATURE_REACH, 100, 30, 10, 3, 1)] + [x]
+    return quad(density, points)
+
+
+def lower_beta(x, a, b):
+    if min(a, b) > QUADRATURE_SHAPE:
+        return beta_by_quadrature(mpf(x), mpf(a), mpf(b))
+    return betainc(a, b, 0, x, regularized=True)
+
+
+def upper_beta(x, a, b):
+    return betainc(a, b, x, 1, regularized=True)
+
+
+def lower_gamma(x, a):
+    return gammainc(a, 0, x, regularized=True)
+
+
+def upper_gamma(x, a):
+    return gammainc(a, x, inf, regularized=True)
+
+
+def bisect(rises, low, high):
+    """The x in [low, high] where `rises(x)`, increasing, crosses 0: geometric steps while the bracket spans binades."""
+    low, high = mpf(low), mpf(high)
+    while high - low > high * mpf(2) ** -BRACKET_BITS:
+        middle = sqrt(low * high) if low > 0 and high / low > 4 else (low + high) / 2
+        if rises(middle) < 0:
+            low = middle
+        else:
+            high = middle
+    return (low + high) / 2
+
+
+def inverse_lower(tail, target, low, high):
+    return bisect(lambda x: log(tail(x)) - log(mpf(target)), low, high)
+
+
+def inverse_upper(tail, target, low, high):
+    return bisect(lambda x: log(mpf(target)) - log(tail(x)), low, high)
+
+
+def beta_inv(p, a, b):
+    return inverse_lower(lambda x: lower_beta(x, a, b), p, mpf(2) ** -2000, 1)
+
+
+def gamma_inv(p, shape, scale):
+    # A target this small has its root below the mean, where mpmath's series converges.
+    return scale * inverse_lower(lambda x: lower_gamma(x, shape), p, mpf(2) ** -2000, shape)
+
+
+def chisq_inv(p, df):
+    return 2 * gamma_inv(p, mpf(df) / 2, 1)
+
+
+def chisq_inv_rt(q, df):
+    return 2 * inverse_upper(lambda x: upper_gamma(x, mpf(df) / 2), q, mpf(df) / 2, 4 * df + 4000)
+
+
+def f_inv(p, d1, d2):
+    # P(F ≤ x) = I_u(d1/2, d2/2), u = d1·x / (d1·x + d2).
+    u = inverse_lower(lambda u: lower_beta(u, mpf(d1) / 2, mpf(d2) / 2), p, mpf(2) ** -3000, mpf(1) / 2)
+    return d2 * u / (d1 * (1 - u))
+
+
+def f_inv_rt(q, d1, d2):
+    # P(F > x) = I_w(d2/2, d1/2), w = d2 / (d1·x + d2), which falls as x grows.
+    w = inverse_lower(lambda w: lower_beta(w, mpf(d2) / 2, mpf(d1) / 2), q, mpf(2) ** -3000, 1 - mpf(2) ** -60)
+    return d2 * (1 - w) / (d1 * w)
+
+
+def t_upper_quantile(q, df):
+    # P(T > t) = ½ I_w(ν/2, ½), w = ν / (ν + t²).
+    w = inverse_lower(lambda w: lower_beta(w, mpf(df) / 2, mpf(1) / 2) / 2, q, mpf(2) ** -3000, 1 - mpf(2) ** -60)
+    return sqrt(df * (1 - w) / w)
+
+
+def t_large_df_upper_quantile(q, df):
+    """The t whose upper tail by the large-ν form the engine takes from 1E8 up (Abramowitz & Stegun 26.7.8), the
+    normal tail at t(1 − 1/4ν) / √(1 + t²/2ν), is q."""
+    z = inverse_upper(lambda z: erfc(z / sqrt(2)) / 2, q, 0, 100)
+    shrink = 1 - 1 / (4 * mpf(df))
+    return z / sqrt(shrink**2 - z**2 / (2 * mpf(df)))
+
+
+def binom_inv(trials, p, alpha):
+    """The smallest s with P(S ≤ s) = I_(1−p)(n − s, s + 1) ≥ alpha, by halving 0..n."""
+    low, high = 0, trials
+    while low < high:
+        middle = (low + high) // 2
+        if lower_beta(1 - mpf(p), trials - middle, middle + 1) >= mpf(alpha):
+            high = middle
+        else:
+            low = middle + 1
+    return high
+
+
+SMALLEST = 5e-324
+CASES = [
+    ("=BINOM.INV(64,0.9999912157575701,5E-324)", lambda: binom_inv(64, 0.9999912157575701, SMALLEST)),
+    ("=BINOM.INV(2000,0.5,1E-320)", lambda: binom_inv(2000, 0.5, 1e-320)),
+    ("=BETA.INV(5E-324,1,5E-324)", lambda: beta_inv(SMALLEST, 1, SMALLEST)),
+    ("=BETA.INV(1E-320,2,0.5)", lambda: beta_inv(1e-320, 2, 0.5)),
+    ("=BETA.INV(5E-324,2,200)", lambda: beta_inv(SMALLEST, 2, 200)),
+    ("=BETA.INV(5E-324,1E6,1E6)", lambda: beta_inv(SMALLEST, 10**6, 10**6)),
+    ("=GAMMA.INV(1E-315,2,3)", lambda: gamma_inv(1e-315, 2, 3)),
+    ("=GAMMA.INV(5E-324,1E7,1)", lambda: gamma_inv(SMALLEST, 10**7, 1)),
+    ("=CHISQ.INV(5E-324,4000)", lambda: chisq_inv(SMALLEST, 4000)),
+    ("=CHISQ.INV.RT(5E-324,3)", lambda: chisq_inv_rt(SMALLEST, 3)),
+    ("=CHISQ.INV.RT(2E-320,4000)", lambda: chisq_inv_rt(2e-320, 4000)),
+    ("=F.INV(5E-324,10,4)", lambda: f_inv(SMALLEST, 10, 4)),
+    ("=F.INV.RT(5E-324,2,3)", lambda: f_inv_rt(SMALLEST, 2, 3)),
+    ("=F.INV.RT(5E-324,2E6,2E6)", lambda: f_inv_rt(SMALLEST, 2 * 10**6, 2 * 10**6)),
+    ("=T.INV(5E-324,3)", lambda: -t_upper_quantile(SMALLEST, 3)),
+    ("=T.INV.2T(5E-324,3)", lambda: t_upper_quantile(mpf(SMALLEST) / 2, 3)),
+    ("=T.INV(5E-324,1E9)", lambda: -t_large_df_upper_quantile(SMALLEST, 10**9)),
+]
+
+
+def main() -> None:
+    for formula, answer in CASES:
+        print(f'  ["{formula}", {float(answer())!r}],')
+
+
+if __name__ == "__main__":
+    main()
