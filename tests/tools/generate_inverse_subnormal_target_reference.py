@@ -11,7 +11,7 @@ smallest count whose exact cumulative reaches the target.
 Regenerate with:  uv run tests/tools/generate_inverse_subnormal_target_reference.py
 """
 
-from mpmath import mp, mpf, beta, betainc, erfc, exp, gammainc, inf, log, quad, sqrt
+from mpmath import mp, mpf, beta, betainc, cot, erfc, exp, gammainc, inf, log, log1p, pi, quad, sqrt
 
 mp.prec = 400
 # The bisection stops once the bracket is this many bits narrower than its top, far below a double's 53.
@@ -147,12 +147,28 @@ CASES = [
     ("=T.INV(5E-324,3)", lambda: -t_upper_quantile(SMALLEST, 3)),
     ("=T.INV.2T(5E-324,3)", lambda: t_upper_quantile(mpf(SMALLEST) / 2, 3)),
     ("=T.INV(5E-324,1E9)", lambda: -t_large_df_upper_quantile(SMALLEST, 10**9)),
+    # CONFIDENCE.T(alpha, sd, n) is T.INV.2T(alpha, n − 1) · sd / √n.
+    ("=CONFIDENCE.T(5E-324,1,4)", lambda: t_upper_quantile(mpf(SMALLEST) / 2, 3) / 2),
+    # Cauchy: P(|T| > t) = p at t = cot(πp/2), near the largest double here.
+    ("=T.INV.2T(5E-309,1)", lambda: cot(pi * mpf(5e-309) / 2)),
+    ("=T.INV(2.5E-309,1)", lambda: -cot(pi * mpf(2.5e-309))),
+    # d1·x overflows on the way to this root, which sits near the largest double.
+    ("=F.INV.RT(2.5808940873338433E-308,12,2)", lambda: f_inv_rt(mpf(2.5808940873338433e-308), 12, 2)),
+]
+
+# The upper-tail quantiles no Excel name reaches with a subnormal target, as (name, arguments, answer).
+UPPER_CASES = [
+    ("gammaUpperQuantile", "Number.MIN_VALUE, 1, 1", lambda: inverse_upper(lambda x: upper_gamma(x, 1), SMALLEST, 1, 2000)),
+    # P(X > x) = 1 − x^a for the beta(a, 1), so x = (1 − q)^(1/a), through log1p as 1 − q rounds to 1 at 400 bits.
+    ("betaUpperQuantile", "Number.MIN_VALUE, 2 * Number.MIN_VALUE, 1", lambda: exp(log1p(-mpf(SMALLEST)) / (2 * mpf(SMALLEST)))),
 ]
 
 
 def main() -> None:
     for formula, answer in CASES:
         print(f'  ["{formula}", {float(answer())!r}],')
+    for name, arguments, answer in UPPER_CASES:
+        print(f"  {name}({arguments}): {float(answer())!r}")
 
 
 if __name__ == "__main__":

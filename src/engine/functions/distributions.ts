@@ -169,7 +169,7 @@ export const confidenceT = (values: number[]): Result => {
   const checked = confidenceArguments(values);
   if (!("size" in checked)) return checked;
   if (checked.size === 1) return DIV_ZERO_ERROR;
-  return (studentUpperQuantile(checked.alpha / 2, checked.size - 1) * checked.sd) / Math.sqrt(checked.size);
+  return (studentTwoTailQuantile(checked.alpha, checked.size - 1) * checked.sd) / Math.sqrt(checked.size);
 };
 
 interface DistributionFunction {

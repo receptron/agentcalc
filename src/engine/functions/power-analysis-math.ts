@@ -5,7 +5,8 @@
  * other two. Pure.
  */
 
-import { normalCdf, normalUpperQuantile, studentUpperQuantile, studentUpperTail } from "./distribution-math";
+import { normalCdf, normalUpperQuantile, studentTwoTailQuantile, studentUpperQuantile, studentUpperTail } from "./distribution-math";
+import { targetScale } from "./subnormal-target-math";
 import { noncentralTCdf } from "./noncentral-t-math";
 
 export const ALTERNATIVES = ["two-sided", "larger", "smaller"] as const;
@@ -35,17 +36,21 @@ const pooledNobs = (nobs: number, ratio: number): number => 1 / (1 / nobs + 1 / 
 // past the largest number (ν near 0 puts it there).
 const CRITICAL_TOLERANCE = 1e-9;
 
-/** The t critical value for a tail of `tail`, or NaN when there is none: ν ≤ 0, or the value past the largest number. */
-function tCritical(tail: number, df: number): number {
+/** The t critical value for the design's alpha, or NaN when there is none: ν ≤ 0, or the value past the largest number.
+ *  Two-sided, alpha is halved after it is scaled, and the tail is checked at that scale, so a subnormal alpha keeps its bits. */
+function tCritical(design: TestDesign, df: number): number {
   if (!(df > 0)) return Number.NaN;
-  const critical = studentUpperQuantile(tail, df);
-  return Math.abs(studentUpperTail(critical, df) - tail) <= CRITICAL_TOLERANCE * tail ? critical : Number.NaN;
+  const twoSided = design.alternative === "two-sided";
+  const critical = twoSided ? studentTwoTailQuantile(design.alpha, df) : studentUpperQuantile(design.alpha, df);
+  const scale = targetScale(design.alpha);
+  const scaledTail = twoSided ? (design.alpha * scale) / 2 : design.alpha * scale;
+  return Math.abs(studentUpperTail(critical, df, scale) - scaledTail) <= CRITICAL_TOLERANCE * scaledTail ? critical : Number.NaN;
 }
 
 /** TTestIndPower.power: the noncentral t's mass past the critical values, ν = n₁ + n₂ − 2, δ = d √n; NaN without degrees of freedom. */
 export const tTestPower: PowerOf = (effect, nobs, design) => {
   const df = nobs * (1 + design.ratio) - 2;
-  const critical = tCritical(tailAlpha(design), df);
+  const critical = tCritical(design, df);
   if (Number.isNaN(critical)) return critical;
   const noncentrality = effect * Math.sqrt(pooledNobs(nobs, design.ratio));
   const upper = hasUpperTail(design) ? 1 - noncentralTCdf(critical, df, noncentrality) : 0;

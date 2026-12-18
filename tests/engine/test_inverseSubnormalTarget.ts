@@ -12,11 +12,14 @@ import { forTrials, type Random } from "./seededRandom.ts";
 import {
   binomialQuantile,
   betaQuantile,
+  betaUpperQuantile,
   chiSquareUpperQuantile,
   fUpperQuantile,
   gammaQuantile,
+  gammaUpperQuantile,
 } from "../../src/engine/functions/distribution-families-math.ts";
-import { studentQuantile, studentTwoTailQuantile } from "../../src/engine/functions/distribution-math.ts";
+import { studentQuantile, studentTwoTailQuantile, studentUpperQuantile } from "../../src/engine/functions/distribution-math.ts";
+import { bracketMidpoint, doubledBracketTop } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { SUBNORMAL_TARGET_SCALE, scaledExp, targetScale } from "../../src/engine/functions/subnormal-target-math.ts";
 
 const RELATIVE_TOLERANCE = 1e-12;
@@ -64,11 +67,72 @@ const REFERENCES: [string, number][] = [
   ["=T.INV(5E-324,3)", -6.065761977939858e107],
   ["=T.INV.2T(5E-324,3)", 7.642381199658389e107],
   ["=T.INV(5E-324,1E9)", -38.46741985722125],
+  ["=CONFIDENCE.T(5E-324,1,4)", 3.8211905998291944e107],
+  ["=T.INV.2T(5E-309,1)", 1.2732395447351628e308],
+  ["=T.INV(2.5E-309,1)", -1.2732395447351616e308],
+  ["=F.INV.RT(2.5808940873338433E-308,12,2)", 3.874626258038493e307],
 ];
 
 describe("against mpmath at subnormal targets", () => {
   REFERENCES.forEach(([formula, expected]) => {
     it(formula, () => assertClose(formulaValue(formula), expected, formula));
+  });
+
+  it("inverts the upper tails no Excel name reaches with a subnormal target", () => {
+    assertClose(gammaUpperQuantile(Number.MIN_VALUE, 1, 1), 744.4400719213812, "gamma");
+    assertClose(betaUpperQuantile(Number.MIN_VALUE, 2 * Number.MIN_VALUE, 1), 0.6065306597126334, "beta");
+  });
+
+  it("answers #NUM! where the quantile is past the largest double", () => {
+    // cot(π·p/2) and 1/p − 1 at the smallest double.
+    ["=T.INV.2T(5E-324,1)", "=F.INV.RT(5E-324,2,2)"].forEach((formula) => assert.equal(formulaValue(formula), "#NUM!", formula));
+  });
+});
+
+describe("a quantile's bracket", () => {
+  const belowRootAt =
+    (root: number) =>
+    (x: number): boolean =>
+      x < root;
+
+  it("doubles from the start until it passes the root", () => {
+    assert.equal(doubledBracketTop(1, belowRootAt(10)), 16);
+    assert.equal(doubledBracketTop(4, belowRootAt(3)), 4);
+    assert.equal(
+      doubledBracketTop(1, () => false),
+      1,
+    );
+  });
+
+  it("tries the largest double last, and has no top for a root past it", () => {
+    assert.equal(doubledBracketTop(1, belowRootAt(1.5e308)), Number.MAX_VALUE);
+    assert.ok(Number.isNaN(doubledBracketTop(1, belowRootAt(Number.POSITIVE_INFINITY))));
+  });
+
+  it("halves before adding where the sum would overflow", () => {
+    assert.equal(bracketMidpoint(1, 3), 2);
+    assert.equal(bracketMidpoint(Number.MAX_VALUE, Number.MAX_VALUE), Number.MAX_VALUE);
+    assert.equal(bracketMidpoint(0, Number.MAX_VALUE), Number.MAX_VALUE / 2);
+  });
+
+  it("has no quantile for a target that rounded to 0", () => {
+    assert.ok(Number.isNaN(studentUpperQuantile(0, 3)));
+  });
+});
+
+describe("BINOM.INV's tie tolerance at a subnormal target", () => {
+  // At n = 1033 and p = ½ the chance of no successes is exactly 2^−1033.
+  const answerAt = (alpha: number): number => binomialQuantile(1033, 0.5, alpha);
+  const exact = 2 ** -1033;
+
+  it("counts a target within the tolerance above the cumulative as reached", () => {
+    assert.equal(answerAt(exact - Number.MIN_VALUE), 0);
+    assert.equal(answerAt(exact), 0);
+    assert.equal(answerAt(exact + Number.MIN_VALUE), 0);
+  });
+
+  it("does not count one past the tolerance", () => {
+    assert.equal(answerAt(exact * (1 + 2 ** -30)), 1);
   });
 });
 
@@ -95,6 +159,11 @@ describe("the target's scale", () => {
         `seed ${baseSeed}: ${units} units`,
       );
     });
+  });
+
+  it("keeps a fraction of the smallest double", () => {
+    const half = scaledExp(Math.log(Number.MIN_VALUE) - Math.LN2, SUBNORMAL_TARGET_SCALE);
+    closeTo(half, (Number.MIN_VALUE * SUBNORMAL_TARGET_SCALE) / 2, RELATIVE_TOLERANCE, "half a unit");
   });
 
   it("leaves an exponential with nothing in it as it is", () => {

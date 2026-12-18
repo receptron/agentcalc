@@ -13,6 +13,7 @@ import { isNearBetaMean } from "./largeShapeBeta";
 import { normalCdf, normalQuantile } from "./distribution-math";
 import { binomialTerm, binomialTermOfSides, poissonTerm } from "./binomialTerm";
 import { targetScale } from "./subnormal-target-math";
+import { bracketMidpoint, doubledBracketTop } from "./doubling-bracket-math";
 
 const LN2 = Math.LN2;
 const MAX_BISECTIONS = 1100;
@@ -26,21 +27,21 @@ const TIE_TOLERANCE = 1e-12;
 type ScaledTail = (x: number, scale: number) => number;
 
 /** The x in [low, high] where the increasing `cdf` reaches `p`, the bracket widened upward until
- *  it holds the answer, then bisected until it is as narrow as a double can tell. Both sides are
- *  compared at the target's scale. */
+ *  it holds the answer, then bisected until it is as narrow as a double can tell; NaN where the answer
+ *  is past the largest double. Both sides are compared at the target's scale. */
 function invertIncreasing(cdf: ScaledTail, p: number, low: number, high: number): number {
   const scale = targetScale(p);
   const target = p * scale;
-  const bracket = { low, high };
-  while (cdf(bracket.high, scale) < target && bracket.high < Number.MAX_VALUE / 2) bracket.high *= 2;
+  const bracket = { low, high: doubledBracketTop(high, (x) => cdf(x, scale) < target) };
+  if (Number.isNaN(bracket.high)) return Number.NaN;
   for (let step = 0; step < MAX_BISECTIONS; step += 1) {
-    const middle = (bracket.low + bracket.high) / 2;
+    const middle = bracketMidpoint(bracket.low, bracket.high);
     if (middle === bracket.low || middle === bracket.high) break;
     if (cdf(middle, scale) < target) bracket.low = middle;
     else bracket.high = middle;
     if (bracket.high - bracket.low <= RELATIVE_WIDTH * Math.abs(middle)) break;
   }
-  return (bracket.low + bracket.high) / 2;
+  return bracketMidpoint(bracket.low, bracket.high);
 }
 
 /** The x where the decreasing `upper` tail falls to `q`: where the increasing `-upper` reaches `-q`. */
@@ -66,8 +67,16 @@ export const chiSquareUpperQuantile = (q: number, df: number): number =>
  *  −ln(1 + the other over it): a difference of two large logs would leave the large shapes' expansion
  *  an x already off in its last digits, which it magnifies. */
 function fBetaLogs(x: number, d1: number, d2: number): { logX: number; logComplement: number } {
-  const ratio = (d1 * x) / d2;
-  return { logX: -Math.log1p(1 / ratio), logComplement: -Math.log1p(ratio) };
+  const ratio = overflowSafeRatio(x, d1, d2);
+  if (Number.isFinite(ratio)) return { logX: -Math.log1p(1 / ratio), logComplement: -Math.log1p(ratio) };
+  const logRatio = Math.log(d1) + Math.log(x) - Math.log(d2);
+  return { logX: -Math.exp(-logRatio), logComplement: -logRatio };
+}
+
+// A quantile's bracket reaches an x near the largest double, where d1·x overflows and d1·(x / d2) may not.
+function overflowSafeRatio(x: number, d1: number, d2: number): number {
+  const product = d1 * x;
+  return Number.isFinite(product) ? product / d2 : d1 * (x / d2);
 }
 
 export function fCdf(x: number, d1: number, d2: number, scale = 1): number {

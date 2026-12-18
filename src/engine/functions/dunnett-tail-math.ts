@@ -6,7 +6,7 @@
  * where scipy uses randomised quasi-Monte Carlo. Pure.
  */
 
-import { normalDensity, normalUpperTail, studentUpperQuantile, studentUpperTail } from "./distribution-math";
+import { normalDensity, normalUpperTail, studentTwoTailQuantile, studentUpperQuantile, studentUpperTail } from "./distribution-math";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { brentRoot } from "./brent-math";
 import { integrate } from "./quadrature";
@@ -110,7 +110,7 @@ export function dunnettTail(c: number, loadings: readonly Loading[], df: number,
  *  being positively dependent. */
 function sidakBracket(alpha: number, count: number, df: number, side: DunnettSide): [number, number] {
   const each = -Math.expm1(Math.log1p(-alpha) / count);
-  const quantile = (level: number): number => studentUpperQuantile(side === "two-sided" ? level / 2 : level, df);
+  const quantile = (level: number): number => (side === "two-sided" ? studentTwoTailQuantile(level, df) : studentUpperQuantile(level, df));
   return [quantile(alpha), quantile(each)];
 }
 

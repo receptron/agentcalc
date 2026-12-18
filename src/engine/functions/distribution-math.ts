@@ -12,6 +12,7 @@ import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./speci
 import { sampleMean } from "./sampleMean";
 import { LARGE_DF, studentCentralMass } from "./student-central-mass-math";
 import { targetScale } from "./subnormal-target-math";
+import { bracketMidpoint, doubledBracketTop } from "./doubling-bracket-math";
 
 const SQRT_2PI = Math.sqrt(2 * Math.PI);
 
@@ -145,12 +146,8 @@ const directionOf = (equation: QuantileEquation): number => (equation.falling ? 
 /** Whether a measure of `value` puts t below the root. */
 const isBelowRoot = (equation: QuantileEquation, value: number): boolean => directionOf(equation) * (value - equation.target) > 0;
 
-/** A t ≥ 0 at or above the root, found by doubling from 1. */
-function upperBracket(equation: QuantileEquation, df: number): number {
-  const state = { high: 1 };
-  while (isBelowRoot(equation, equation.measure(state.high, df)) && state.high < Number.MAX_VALUE / 2) state.high *= 2;
-  return state.high;
-}
+/** A t ≥ 0 at or above the root, found by doubling from 1; NaN where the root is past the largest double. */
+const upperBracket = (equation: QuantileEquation, df: number): number => doubledBracketTop(1, (t) => isBelowRoot(equation, equation.measure(t, df)));
 
 /** One safeguarded Newton step on ln measure(t) = ln target, kept inside [low, high]. */
 function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: { low: number; high: number }): number {
@@ -159,7 +156,7 @@ function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: 
   if (isBelowRoot(equation, value)) bracket.low = t;
   else bracket.high = t;
   const next = t + (direction * (Math.log(value) - Math.log(equation.target)) * value) / (studentDensity(t, df) * equation.scale);
-  return next > bracket.low && next < bracket.high && Number.isFinite(next) ? next : (bracket.low + bracket.high) / 2;
+  return next > bracket.low && next < bracket.high && Number.isFinite(next) ? next : bracketMidpoint(bracket.low, bracket.high);
 }
 
 /** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `scaledTarget` = q · `scale`. */
@@ -167,8 +164,10 @@ function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale
   if (q === 0.5) return 0;
   const equation = quantileEquation(q, scaledTarget, scale);
   const bracket = { low: 0, high: upperBracket(equation, df) };
-  // Half of the smallest double rounds to 0, which would seed the start at NaN; the scaled target keeps it.
-  const state = { t: Math.min(Math.max(normalUpperQuantile(Math.max(q, Number.MIN_VALUE)), 0), bracket.high) };
+  if (Number.isNaN(bracket.high)) return Number.NaN;
+  // A halved target can round to 0 while its scaled form does not; the seed then starts from the smallest double.
+  const seed = scaledTarget > 0 ? Math.max(q, Number.MIN_VALUE) : q;
+  const state = { t: Math.min(Math.max(normalUpperQuantile(seed), 0), bracket.high) };
   for (let step = 0; step < MAX_ITERATIONS; step += 1) {
     const next = newtonStep(state.t, equation, df, bracket);
     const converged = Math.abs(next - state.t) <= RELATIVE_STEP * Math.abs(next);
