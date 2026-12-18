@@ -6,7 +6,7 @@
  */
 
 import { DIV_ZERO_ERROR, NUM_ERROR } from "../spreadsheet-errors";
-import { studentReach, upperCritical } from "./student-reach-math";
+import { centralCritical, studentReach } from "./student-reach-math";
 import { betaQuantile, betaUpperQuantile, gammaQuantile } from "./distribution-families-math";
 import type { Read } from "./table-args";
 
@@ -71,6 +71,6 @@ export function normalPosterior(data: number[], prior: NormalPrior, level: numbe
   const posterior = updated(prior, summarized(data));
   const { mean, kappa, alpha, beta } = posterior;
   if (!(kappa > 0 && alpha > 0 && beta > 0)) return DIV_ZERO_ERROR;
-  const reach = studentReach(upperCritical(tailOf(level), 2 * alpha, Math.log1p(-level)), Math.sqrt(beta / (alpha * kappa)));
+  const reach = studentReach(centralCritical(level, 2 * alpha), Math.sqrt(beta / (alpha * kappa)));
   return Number.isFinite(reach) ? [mean, kappa, alpha, beta, mean - reach, mean + reach] : NUM_ERROR;
 }

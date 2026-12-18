@@ -118,6 +118,11 @@ def t_upper_quantile(q, df):
     return sqrt(df * (1 - w) / w)
 
 
+def posterior_upper(kappa, alpha, beta, level):
+    """BAYES.NORMAL's upper end with no data, from the doubles it reads: 2α degrees of freedom, as the engine forms them."""
+    return t_upper_quantile((1 - mpf(level)) / 2, mpf(2 * alpha)) * sqrt(mpf(beta) / (mpf(alpha) * mpf(kappa)))
+
+
 def t_large_df_upper_quantile(q, df):
     """The t whose upper tail by the large-ν form the engine takes from 1E8 up (Abramowitz & Stegun 26.7.8), the
     normal tail at t(1 − 1/4ν) / √(1 + t²/2ν), is q."""
@@ -170,6 +175,13 @@ CASES = [
     ("=F.INV.RT(2.5808940873338433E-308,12,2)", lambda: f_inv_rt(mpf(parsed(2.5808940873338433e-308)), 12, 2)),
     # Exponential: −scale · ln(1 − p), a root whose bracket's ends sum past the largest double.
     ("=GAMMA.INV(0.8,1,8E307)", lambda: -mpf(8e307) * log1p(-mpf(0.8))),
+    # The posterior's interval at level L is its t critical value times √(β/(ακ)) (no data: the prior itself), the
+    # tail (1 − L)/2 taken in mpmath from the level: rounded in doubles it is a tail whose root is a double, where the
+    # true root is far past the largest double.
+    ('=INDEX(BAYES.NORMAL({"x"},0,1,7.5875E-20,7.5875E-120,1.2E-16),1,6)', lambda: posterior_upper(1, 7.5875e-20, 7.5875e-120, 1.2e-16)),
+    ('=INDEX(BAYES.NORMAL({"x"},0,1,7.5875E-20,7.5875E-120,1E-16),1,6)', lambda: posterior_upper(1, 7.5875e-20, 7.5875e-120, 1e-16)),
+    # A root that is a double, at degrees of freedom where the tail is its far asymptote to a double; scale 1.
+    ('=INDEX(BAYES.NORMAL({"x"},0,1,1.2E-17,1.2E-17,6E-15),1,6)', lambda: posterior_upper(1, 1.2e-17, 1.2e-17, 6e-15)),
 ]
 
 # The upper-tail quantiles no Excel name reaches with a subnormal target, as (name, arguments, answer).
@@ -181,7 +193,8 @@ UPPER_CASES = [
 
 # A t critical value past the largest double times a scale, as (name, answer). df = 1 is Cauchy: P(|T| > t) = p at
 # t = cot(πp/2). A supplied tail (CONFIDENCE.T's and the predictions' alpha) is exact; a supplied level is the
-# posterior's, whose tail (1 − level)/2 is taken here in mpmath from the level, as the engine takes its log with log1p.
+# posterior's, whose tail (1 − level)/2 is taken here in mpmath from the level, as the engine solves its central mass
+# level/2 and takes the far tail's log with log1p, never a rounded (1 − level)/2.
 CAUCHY_TWO_TAIL = lambda p: cot(pi * mpf(p) / 2)
 # OLS on x = 1, 2, 3 and y = 0, 0.1, 0 at x = 2: the fit is the mean, one residual degree of freedom, and the
 # mean's and an observation's standard errors are √(s²/3) and √(4s²/3).

@@ -4,11 +4,11 @@
  * or the scale 0, so the half-width does not go through the critical value as a double there. Pure.
  */
 
-import { studentTwoTailQuantile, studentUpperQuantile } from "./distribution-math";
+import { studentCentralQuantile, studentTwoTailQuantile, studentUpperQuantile } from "./distribution-math";
 import { logGamma, stirlingCorrectionRiseOverB } from "./special-functions";
 import { logGammaOnePlusOverB, logGammaRiseOverB, SMALL_SHAPE } from "./small-shape-past-turn-math";
 
-/** A t critical value as its quantile search answers it (NaN past the largest double), ln(2q) for the upper tail q it
+/** A t critical value as its quantile search answers it (NaN where the reach comes from logs), ln(2q) for the upper tail q it
  *  stands for, and its degrees of freedom. */
 export interface StudentCritical {
   value: number;
@@ -19,13 +19,21 @@ export interface StudentCritical {
 /** The critical value with P(|T| > t) = p, so 2q is p itself. */
 export const twoTailCritical = (p: number, df: number): StudentCritical => ({ value: studentTwoTailQuantile(p, df), logDoubledTail: Math.log(p), df });
 
-/** The critical value with P(T > t) = q. A caller that derives q from a level passes ln(2q) taken from the level itself:
- *  the far quantile divides it by ν, which magnifies the rounding of q = (1 − level)/2. */
-export const upperCritical = (q: number, df: number, logDoubledTail = Math.log(2 * q)): StudentCritical => ({
-  value: studentUpperQuantile(q, df),
-  logDoubledTail,
-  df,
-});
+/** The critical value with P(T > t) = q. */
+export const upperCritical = (q: number, df: number): StudentCritical => ({ value: studentUpperQuantile(q, df), logDoubledTail: Math.log(2 * q), df });
+
+/** Where (ν + 1)/t² is below a double's digits, the tail is its far asymptote C·t^−ν to a double. There the root
+ *  from logs is the better conditioned: at a small ν the mass grows like ν·ln t, so the search's rounding of it is
+ *  magnified about level/ν times in t. */
+const isFarAsymptote = (t: number, df: number): boolean => (df + 1) / (t * t) < Number.EPSILON;
+
+/** The critical value with P(|T| < t) = level, so 2q = 1 − level: both the search and ln(2q) are taken from the level,
+ *  as a rounded 1 − level would lose the digits a far root is placed by once divided by ν. Where the asymptote is
+ *  exact the value is left NaN, so the reach comes from logs. */
+export function centralCritical(level: number, df: number): StudentCritical {
+  const searched = studentCentralQuantile(level, df);
+  return { value: isFarAsymptote(searched, df) ? Number.NaN : searched, logDoubledTail: Math.log1p(-level), df };
+}
 
 /** ln Γ(1 + b) / b, from its series where b is small enough for it and the ratio cancels nothing above. */
 const logGammaOnePlusRatio = (b: number): number => (b <= SMALL_SHAPE ? logGammaOnePlusOverB(b) : logGamma(1 + b) / b);

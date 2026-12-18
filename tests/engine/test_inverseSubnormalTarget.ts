@@ -18,7 +18,13 @@ import {
   gammaQuantile,
   gammaUpperQuantile,
 } from "../../src/engine/functions/distribution-families-math.ts";
-import { studentQuantile, studentTwoTailQuantile, studentUpperQuantile } from "../../src/engine/functions/distribution-math.ts";
+import {
+  cappedStudentUpperQuantile,
+  studentCentralQuantile,
+  studentQuantile,
+  studentTwoTailQuantile,
+  studentUpperQuantile,
+} from "../../src/engine/functions/distribution-math.ts";
 import { bracketMidpoint, doubledBracketTop } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { SUBNORMAL_TARGET_SCALE, scaledExp, targetScale } from "../../src/engine/functions/subnormal-target-math.ts";
 import { predictionModel, predictionRow } from "../../src/engine/functions/ols-prediction-math.ts";
@@ -32,6 +38,8 @@ import { binomialCdf } from "../../src/engine/functions/distribution-families-ma
 import { studentReach, upperCritical } from "../../src/engine/functions/student-reach-math.ts";
 
 const RELATIVE_TOLERANCE = 1e-12;
+const MAX_LEVEL_BITS = 1022;
+const FAR_ASYMPTOTE_TOLERANCE = 1e-13;
 const TRIALS = 300;
 // A whole number of smallest doubles up to this is itself a double, so it is the exponential's exact value.
 const MAX_UNITS = 2 ** 40;
@@ -83,6 +91,8 @@ const REFERENCES: [string, number][] = [
   ["=T.INV(2.5E-309,1)", -1.2732395447351616e308],
   ["=F.INV.RT(2.5808940873338433E-308,12,2)", 3.8746262580384977e307],
   ["=GAMMA.INV(0.8,1,8E307)", 1.2875503299472804e308],
+  ['=INDEX(BAYES.NORMAL({"x"},0,1,7.5875E-20,7.5875E-120,1.2E-16),1,6)', 5.229367982930344e283],
+  ['=INDEX(BAYES.NORMAL({"x"},0,1,7.5875E-20,7.5875E-120,1E-16),1,6)', 3.0220157863991104e226],
 ];
 
 describe("against mpmath at subnormal targets", () => {
@@ -215,6 +225,26 @@ describe(`continuous inverses against closed forms (seed ${baseSeed}; rerun with
       closeTo(studentQuantile(p, 2), -1 / Math.sqrt(2 * p), RELATIVE_TOLERANCE, `seed ${baseSeed}: one tail at ${p}`);
       closeTo(studentTwoTailQuantile(p, 2), 1 / Math.sqrt(p), RELATIVE_TOLERANCE, `seed ${baseSeed}: two tails at ${p}`);
     });
+  });
+
+  it("the t with P(|T| < t) = level at 2 degrees of freedom is level·√(2 / (1 − level²))", () => {
+    // P(0 < T < t) = t / (2√(2 + t²)) there. Levels from the smallest normal to ½ reach roots no midpoint search could.
+    forTrials(baseSeed, TRIALS, (random) => {
+      const level = 2 ** -(1 + random() * (MAX_LEVEL_BITS - 1));
+      closeTo(studentCentralQuantile(level, 2), level * Math.sqrt(2 / (1 - level * level)), RELATIVE_TOLERANCE, `seed ${baseSeed}: ${level}`);
+    });
+  });
+
+  it("the t with P(|T| < t) = the smallest double is among the smallest doubles", () => {
+    // At 2 degrees of freedom it is √2 units of the smallest double, whose half rounds to 0.
+    const root = studentCentralQuantile(Number.MIN_VALUE, 2);
+    assert.ok(root >= Number.MIN_VALUE && root <= 2 * Number.MIN_VALUE, String(root));
+  });
+
+  it("T.INV.2T of the smallest normal p halves it at scale 1, as before", () => {
+    // Its half is subnormal, but p is not: a scale taken from the half would move the answer by units in its last bit.
+    const p = 2 ** -1022;
+    assert.equal(studentTwoTailQuantile(p, 20), cappedStudentUpperQuantile(p / 2, 20));
   });
 });
 
@@ -402,6 +432,13 @@ describe("a t critical value past the largest double, times a scale", () => {
     assert.ok(Array.isArray(answer), String(answer));
     closeTo(Number(answer[5]), 4.4733088082884844e253, RELATIVE_TOLERANCE, "upper");
     closeTo(Number(answer[4]), -4.4733088082884844e253, RELATIVE_TOLERANCE, "lower");
+  });
+
+  it("the normal posterior's interval where the far asymptote is exact but the root is a double", () => {
+    // At 2.4E-17 degrees of freedom the mass grows like ν·ln t, so the search's rounding of it is magnified in t; the
+    // reach comes from logs there. The search alone misses this reference by several times the tolerance below.
+    const formula = '=INDEX(BAYES.NORMAL({"x"},0,1,1.2E-17,1.2E-17,6E-15),1,6)';
+    closeTo(Number(formulaValue(formula)), 9.176902150033893e99, FAR_ASYMPTOTE_TOLERANCE, formula);
   });
 
   it("is 0 for a zero scale even where the critical value's log overflows", () => {

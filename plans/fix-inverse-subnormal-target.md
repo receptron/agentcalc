@@ -46,10 +46,20 @@ ln C is a difference of large logs, and dividing it by ν magnifies its rounding
 (`small-shape-past-turn-math.ts`). ln(2q) is the one term divided by ν, so it must carry no rounding of its own: a
 supplied tail (the two-sided p of `CONFIDENCE.T` and the predictions) is exact and its log is taken directly, while the
 normal posterior's supplied level gives ln(2q) = ln(1 − level) through `Math.log1p(−level)`, not the log of a rounded
-(1 − level)/2. The quantile search keeps that rounded tail, since there it moves the answer by no more than its own
-rounding. What is left is the rounding of the logs summed before the exponential, each near the top of
-the range; a sweep against mpmath over ν from far below 1 to the largest ν whose root can pass the largest double, every
-tail from the smallest double up and scales from subnormal to large, found it well inside the suite's tolerance.
+(1 − level)/2. What is left is the rounding of the logs summed before the exponential, each near the top of the range;
+a sweep against mpmath over ν from far below 1 to the largest ν whose root can pass the largest double, every tail from
+the smallest double up and scales from subnormal to large, found it well inside the suite's tolerance.
+
+The posterior's critical value is decided from the level too (`studentCentralQuantile`, through `centralCritical`):
+from ½ up 1 − level is exact and the two tails' quantile answers it; below, the search solves the mass
+P(0 < T < t) = level / 2 itself, and that equation's bracket decides whether the root is past the largest double. A
+rounded (1 − level)/2 can put a root that is far past the largest double at a double. That search stops at a Newton
+step that returns its own t; the tail searches keep falling back to the midpoint there, so their answers are unchanged.
+Where (ν + 1)/t² is below a double's digits the tail is its far asymptote to a double; there the posterior's reach
+also comes from logs although its root is a double, because at a small ν the mass grows like ν·ln t and the search's
+rounding of it is magnified about level/ν times in t, where the logs are not. A sweep against mpmath over levels from
+far below to well under ½ and ν from far below 1 to large found the posterior's reach within the suite's tolerance.
+
 `CONFIDENCE.T` multiplies by sd before dividing by
 √n, as before, and divides first only where that product overflows.
 
