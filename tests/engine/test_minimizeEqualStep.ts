@@ -25,7 +25,7 @@ const isEqualStepCase = (value: unknown): value is EqualStepCase => {
   return (
     typeof field(value, "formula") === "string" &&
     typeof field(value, "all_rows") === "boolean" &&
-    ["restart", "scale"].some((remedy) => remedy === field(value, "remedy")) &&
+    ["restart", "scale", "both"].some((remedy) => remedy === field(value, "remedy")) &&
     ["start", "minimum", "stop"].every((key) => isNumbers(field(value, key))) &&
     ["scipy_x", "scipy_from_stop"].every((key) => isAnswers(field(value, key)))
   );
@@ -60,9 +60,13 @@ describe("MINIMIZE where the multipliers are not unique (a documented limit)", (
       given.scipy_from_stop.forEach((x) => assertBeside(x, expected, "scipy from the stop"));
     });
 
+    it(`reaches the minimum when started from its own answer with f scaled up: ${given.formula}`, () =>
+      assertBeside(searchedFrom(given, searchedFrom(given, given.start), SCALE_UP), given.minimum, "the scaled search from its answer"));
+
     if (!restarts) {
-      it(`reaches the minimum with f scaled up: ${given.formula}`, () =>
-        assertBeside(searchedFrom(given, given.start, SCALE_UP), given.minimum, "the search with f scaled up"));
+      const scales = given.remedy === "scale";
+      it(`${scales ? "reaches the minimum" : "stops short still"} with f scaled up from the start: ${given.formula}`, () =>
+        assertBeside(searchedFrom(given, given.start, SCALE_UP), scales ? given.minimum : given.stop, "the search with f scaled up"));
     }
   });
 });

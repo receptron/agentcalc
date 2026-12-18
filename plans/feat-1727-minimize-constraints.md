@@ -132,10 +132,11 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   gradient decides where the search stops, as it does in scipy (decided on #1727 after round e20, option (A′), as one
   general limit), and except where a subproblem's multipliers are not unique (rows or bounds
   held at its step depend on each other): any of Kraft's tests can then stop MINIMIZE, without an error, at a point
-  that is no minimum, even where scipy reaches the minimum (decided on #1727 after rounds e28 and e29, option (L),
+  that is no minimum, even where scipy reaches the minimum (decided on #1727 after rounds e28 to e31, option (L),
   which widens (V) and (W)). A finding falls here, whatever scipy does, only if all three are confirmed: the rows or
-  bounds at the step are dependent; one of Kraft's tests stops the search; and a second search from the answer, or f
-  multiplied up, reaches the minimum. Neither remedy works on every program. Option (K), choosing such multipliers by
+  bounds at the step are dependent; one of Kraft's tests stops the search; and a second search from the answer, with or
+  without f multiplied up, or f multiplied up from the start, reaches the minimum (x within 1E-4). The docs give the
+  first with f multiplied up, which reaches it on every pinned program; either alone does not. Option (K), choosing such multipliers by
   scipy's own nonnegative least squares, was tried once and not taken: it reached the minimum on the review cases of
   rounds e22 to e25, but turned some right answers on other programs into scipy's own wrong stops, and not through
   rounding (#293 holds the attempt). `tests/tools/generate_minimize_equal_step_reference.py` records scipy with and

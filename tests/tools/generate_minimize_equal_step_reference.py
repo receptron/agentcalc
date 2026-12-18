@@ -10,8 +10,9 @@ multipliers is valid, and scipy's choice can shorten that step and go on to the 
 its rows and without the "extra" ones (one redundant row, or the other rows of a corner where none is redundant), where
 scipy stops too. "minimum" is the program's, by hand; "stop" is where the full step lands;
 "scipy_x" holds scipy's answers (default options) with f scaled by 1, 1 + 1E-12 and 1 - 1E-12, and "scipy_from_stop"
-the same started at the stop. "remedy" is what reaches the minimum: "restart", a second search from the answer; or
-"scale", f times a thousand, where f is nearly flat on the way left, so a search from the answer stays (scipy's too). In "formula", START stands for the start and SCALED( for the
+the same started at the stop. A second search from the answer with f times a thousand reaches the minimum of every program;
+"remedy" is what does alone: "restart", the second search; "scale", f times a thousand from the start, where a search
+from the answer stays (scipy's too); or "both", where neither does. In "formula", START stands for the start and SCALED( for the
 factor on f, so the test can apply either.
 Regenerate with:  uv run tests/tools/generate_minimize_equal_step_reference.py
 """
@@ -109,6 +110,30 @@ PROGRAMS = [
         "minimum": [1, 0.5, 0],
         "stop": [1, 1, 0],
         "remedy": "restart",
+    },
+    {
+        "objective": lambda p: -p[0] + p[1] / 2048 + (1 + 1 / 2048) * max(0, 1 - 1.5 * p[1]) ** 2,
+        "lambda": "-INDEX(p,1)+INDEX(p,2)/2048+(1+1/2048)*MAX(0,1-1.5*INDEX(p,2))^2",
+        "start": [2, 0],
+        "lower": None,
+        "rows": [[1, 0], [0, 1], [1, 1], [0, -1]],
+        "rhs": [1, 1, 2, -0.75],
+        "extra": [2],
+        "minimum": [1, 0.75],
+        "stop": [1, 1],
+        "remedy": "both",
+    },
+    {
+        "objective": lambda p: -p[0] + 5 / 2097152 * p[1] + 4 * max(0, 0.375 - p[1]) ** 2,
+        "lambda": "-INDEX(p,1)+5/2097152*INDEX(p,2)+4*MAX(0,0.375-INDEX(p,2))^2",
+        "start": [2, 0],
+        "lower": None,
+        "rows": [[1, 0], [0, 1], [1, 1], [0, -1]],
+        "rhs": [1, 1, 2, -0.5],
+        "extra": [2],
+        "minimum": [1, 0.5],
+        "stop": [1, 1],
+        "remedy": "both",
     },
 ]
 
