@@ -163,6 +163,14 @@ describe("cases the contract rounds found", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,0.125*(INDEX(p,2)+2E10*INDEX(p,1))^2),{0,0.0048828050494194},,,,,,{1,0},0)", [0, 0], 0);
   });
 
+  it("weighs only the rows QUADPROG holds, so a row 5E-9 clear of the step takes no share of the multipliers (scipy's point)", () => {
+    assertLandsOn(
+      "=MINIMIZE(LAMBDA(p,10*INDEX(p,1)+18*INDEX(p,2)+8.75*INDEX(p,1)^2+0.25*(INDEX(p,3)-2)^2),{0,0,0},,,,{-1,0,0;0,-1,0;-1,-1,0},{-1;1;-5E-9})",
+      [0.9999999999995264, -0.9999999950107094, 1.9999999974158076],
+      0.7500000897942058,
+    );
+  });
+
   it("stops after an accepted full step that changes f by less than 1E-6 far from the minimum, as scipy does (a documented limit)", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,1.8E-7*EXP(-10000*p)+0.0001*(p-1)^2),0,,,,1,2)", [0.0019998658945041825], 0.00009960042676783027);
   });
