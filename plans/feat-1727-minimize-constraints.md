@@ -81,7 +81,7 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   - Each subproblem is solved in coordinates scaled by powers of two (`slsqp-scaling-math.ts`, pure) that bring B's
     diagonal into [1, 4). QUADPROG reads curvature below 1E-10 of Q's scale as flat, so a B learned on one steep
     coordinate would read as unbounded and reset on every step; Kraft's LDLᵀ solve has no such test. A power of two
-    rounds nothing, and the multipliers are fitted on the unscaled subproblem.
+    rounds nothing, and a row's multiplier is the same in either coordinates.
   - The scaled subproblem is then solved in the coordinates y = Cᵀ·d of B's Cholesky factor C = L·√D, taken from the
     LDLᵀ factors (`slsqp-factored-math.ts`, pure), where the curvature is the identity, the rows are J·C⁻ᵀ and the box
     sides are rows: Kraft's least-distance
@@ -128,7 +128,9 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   (decided on #1727 after round e16, as one general limit: MINIMIZE solves each subproblem exactly, scipy's
   LSQ/NNLS rounds in proportion to the gradient, and where that difference decides |Δf| or ‖s‖ below 1E-6, a row met,
   or the 1/10 acceptance, the two can stop at different points; the e13 case of the curvature limit, the e15 tie and
-  an exact step onto a row that leaves f unchanged are instances); elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. Where scipy stops
+  an exact step onto a row that leaves f unchanged are instances), and except where rounding in the forward-difference
+  gradient decides where the search stops, as it does in scipy (decided on #1727 after round e20, option (A′), as one
+  general limit); elsewhere MINIMIZE answers what scipy's stopping would, or `#NUM!`. Where scipy stops
   successfully short of the minimum, a point whose f is within 1E-6 of scipy's stop counts as that stop (decided on
   #1727 after (B′): contract seeds found small-f programs where both stop on Kraft's absolute |Δf| test at nearby
   points further apart than 1E-4, and scipy started at MINIMIZE's point stays there; limit (1) applied to scipy's stop).
@@ -159,6 +161,18 @@ same defect #108 fixed in LINPROG's reader); `boundCell` now treats a blank elem
   success), a point whose f is within 1E-6 of the minimum's, or `#NUM!`. A case is drawn again when a shift past the tolerance changes f by less than its rounding,
   or when f's rounding over scipy's step, as a slope, would shift x past the tolerance (decided on #1727: there the
   noise decides where any SLSQP stops). The in-test `resolvable` filter of the scaled property skips the same cases.
+- The penalty's multipliers are QUADPROG's own for the subproblem it solved (decided on #1727 after round e20, option
+  (M′)): a least-squares fit at the step counted a row a little clear of it as active and split one row's multiplier
+  over several, so μ grew and the line search stopped short. On a relaxed subproblem the fit stays: at δ = 1 QUADPROG
+  can hold a relaxed row instead of δ's bound, and that row's multiplier then carries δ's penalty.
+  `tests/engine/test_quadraticProgramMultipliers.ts` holds the multipliers to the KKT conditions, with the box as
+  rows and as a box.
+- `tests/engine/fixtures/minimize-rounding-cases.json` pins generated programs on which the two ways of getting the
+  multipliers stop at different points (option (A′)): seeds 1219 and 138 under the difference limit (with an exact
+  gradient the spread goes), 1165 and 1222 under the subproblem limit (scipy's own runs fall on both sides). On 1165
+  the fitted multiplier was itself off; that, not rounding, is why the old and new answers differ. A rounding-sized
+  nudge moves these end points, so `test_minimizeConstraintsRounding.ts` pins what does not depend on it: the rows
+  and box hold, f is within Kraft's accuracy of the minimum's, and x is beside it.
 - The half-space projection property holds x to the contract's 1E-4·max(1, |x|), not 1E-7 (decided on #1727): on its
   seeds 100, 107, 123, 127 and 146 at 8d78a715, √ε forward differences turn the slope's sign out to 1.8E-7–4.0E-7 from
   the optimum (noise over curvature 2.1E-7–4.9E-7), where scipy itself misses by 1E-5–2E-3. The 1E-7 test on f stays.
