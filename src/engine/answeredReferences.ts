@@ -2,7 +2,7 @@
  * The reference a choosing call, a LET or a lookup answers, read where a formula reads that reference
  * rather than its value.
  */
-import { outcomeOf } from "./operandOutcomes";
+import { outcomeOf, tableOutcomeOf } from "./operandOutcomes";
 import { functionRegistry, answersChosenArgument, answersTable } from "./registry";
 import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
@@ -18,6 +18,7 @@ import { mayNameReference } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutGroupingBrackets } from "./bracketedReference";
+import { evaluatesAlike } from "./answersAlike";
 import type { PassingReader } from "./passedReference";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
@@ -74,9 +75,12 @@ function letWrittenBy(text: string, evaluate: Evaluate, context: EvaluatorContex
   return letWrittenInPlace(text, evaluate, { mayAnswerTable: answersTable, referenceOf: boundReferenceOf(context) });
 }
 
-/** How a call beside a range operator passes a reference through (passedReference.ts), read in `context`. */
+/** How a call beside a range operator passes a reference through (passedReference.ts), read in `context`:
+ *  the choosers' deciding arguments by `evaluate`, IFERROR's and IFNA's first argument with its table kept. */
 const passingReader = (context: EvaluatorContext, evaluate: Evaluate): PassingReader => ({
   evaluate,
+  evaluateKeepingTables: (text) => tableOutcomeOf(text, context),
+  answersAlike: (text) => evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)),
   letWritten: (text) => letWrittenBy(text, evaluate, context),
 });
 

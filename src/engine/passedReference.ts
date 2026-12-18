@@ -13,6 +13,10 @@ import type { FormulaValue } from "./types";
 /** How a passing call is read: its deciding arguments evaluated, and a LET written out in place. */
 export interface PassingReader {
   evaluate: Evaluate;
+  /** IFERROR's or IFNA's first argument evaluated with a table kept whole, so a table is told from an error. */
+  evaluateKeepingTables: Evaluate;
+  /** Whether `text` answers alike each time it is evaluated: a draw (`RAND()`) is not read ahead. */
+  answersAlike: (text: string) => boolean;
   /** The LET call's calculation with its names written in, or null when it cannot be written. */
   letWritten: (text: string) => string | null;
 }
@@ -24,10 +28,12 @@ const catches = (name: string, value: FormulaValue | null): boolean =>
   name === "IFERROR" ? isErrorResult(value) : isSpreadsheetErrorValue(value) && value.code === NA_ERROR.code;
 
 /** IFERROR's or IFNA's argument as written: the second when the first's value is the error caught, else
- *  the first; null for a table, which the call decides element by element, and for a malformed call. */
-function fallbackPassed(name: string, args: string[], evaluate: Evaluate): string | null {
-  if (args.length !== FALLBACK_ARGUMENTS) return null;
-  const value = evaluate(args[0] ?? "");
+ *  the first; null for a table, which the call decides element by element, for a first argument that may
+ *  answer anew when followed after its check, and for a malformed call. */
+function fallbackPassed(name: string, args: string[], reader: PassingReader): string | null {
+  const first = args[0] ?? "";
+  if (args.length !== FALLBACK_ARGUMENTS || !reader.answersAlike(first)) return null;
+  const value = reader.evaluateKeepingTables(first);
   if (isCellArray(value)) return null;
   return (catches(name, value) ? args[1] : args[0]) ?? null;
 }
@@ -38,7 +44,7 @@ export function passedArgument(text: string, reader: PassingReader): string | nu
   const call = callParts(text);
   if (call === null) return null;
   if (call.name === "LET") return reader.letWritten(text);
-  if (call.name === "IFERROR" || call.name === "IFNA") return fallbackPassed(call.name, call.args, reader.evaluate);
+  if (call.name === "IFERROR" || call.name === "IFNA") return fallbackPassed(call.name, call.args, reader);
   return chosenArgument(call.name, call.args, reader.evaluate);
 }
 

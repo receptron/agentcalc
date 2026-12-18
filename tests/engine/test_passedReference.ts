@@ -6,7 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { passedArgument, passedThrough, type PassingReader } from "../../src/engine/passedReference.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
-import { NA_ERROR, DIV_ZERO_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { NA_ERROR, DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -40,8 +40,12 @@ const [A1_B2, A1_C3, B2_A11] = [1 + 2 + 11 + 12, 1 + 2 + 3 + 11 + 12 + 13 + 21 +
 
 describe("passedArgument", () => {
   const values: Record<string, FormulaValue> = { B2: 12, A11: 0, "1/0": DIV_ZERO_ERROR, "NA()": NA_ERROR, "B2:C3": [[12, 13]] };
+  const evaluate = (text: string): FormulaValue => values[text] ?? (text === "TRUE" ? true : 0);
+  // The choosers' reading turns a table into #VALUE!, as the evaluation loop's does; the first argument's keeps it.
   const reader: PassingReader = {
-    evaluate: (text) => values[text] ?? (text === "TRUE" ? true : 0),
+    evaluate: (text) => (text === "B2:C3" ? VALUE_ERROR : evaluate(text)),
+    evaluateKeepingTables: evaluate,
+    answersAlike: (text) => !text.includes("DRAW()"),
     letWritten: (text) => ({ "LET(x,B2,x)": "B2", "LET(x,1,x+1)": "1+1" })[text] ?? null,
   };
 
@@ -63,6 +67,9 @@ describe("passedArgument", () => {
 
   it("passes nothing for a table first, a malformed call, an undecided LET or any other text", () => {
     assert.equal(passedArgument("IFERROR(B2:C3,1)", reader), null);
+    assert.equal(passedArgument("IFNA(B2:C3,1)", reader), null);
+    assert.equal(passedArgument("IFERROR(IF(DRAW()<0.5,B2,C3),1)", reader), null);
+    assert.equal(passedArgument("IFNA(DRAW(),C3)", reader), null);
     assert.equal(passedArgument("IFERROR(B2)", reader), null);
     assert.equal(passedArgument("IFNA(B2,1,2)", reader), null);
     assert.equal(passedArgument("LET(x,RAND(),x)", reader), null);
@@ -114,11 +121,23 @@ describe("IFERROR and IFNA beside the range operator", () => {
 
   it("answer the error an uncaught first argument is, and #VALUE! for a value", () => {
     expectAnswers([
+      ["=ROWS(A1:IFERROR(B2:C3,D5))", "#VALUE!"],
+      ["=COLUMNS(A1:IFNA(B2:C3,1))", "#VALUE!"],
       ["=SUM(A1:IFNA(1/0,B2))", "#DIV/0!"],
       ["=SUM(A1:IFERROR(1/0,1/0))", "#DIV/0!"],
       ["=SUM(A1:IFERROR(5,B2))", "#VALUE!"],
       ["=SUM(A1:IFERROR(1/0,5))", "#VALUE!"],
       ["=SUM(A1:IFERROR(B2:C3,1))", "#VALUE!"],
+    ]);
+  });
+});
+
+describe("a first argument that may answer anew", () => {
+  it("is not followed, so neither draw decides the reference, as on main", () => {
+    expectAnswers([
+      ["=SUM(A1:IFERROR(IF(RAND()<0.5,B2,C3),D5))", "#VALUE!"],
+      ["=SUM(A1:IFERROR(IF(RAND()<0.5,B2,1/0),C3))", "#VALUE!"],
+      ["=SUM(A1:IFNA(IF(RAND()<0.5,B2,C3),D5))", "#VALUE!"],
     ]);
   });
 });
@@ -135,6 +154,7 @@ describe("LET beside the range operator", () => {
 
   it("answers #VALUE! for a calculation that is no reference, and a bound error as it is", () => {
     expectAnswers([
+      ["=SUM(A1:LET(x,RAND(),B2))", "#VALUE!"],
       ["=SUM(A1:LET(x,B2,x+1))", "#VALUE!"],
       ['=SUM(A1:LET(x,B2,"t"))', "#VALUE!"],
       ["=SUM(A1:LET(x,1/0,x))", "#DIV/0!"],
@@ -157,6 +177,7 @@ describe("passing calls nested and on sheets", () => {
     expectAnswers([
       ["=ROWS(A1:IF(TRUE,OFFSET(C3,0,0)))", 3],
       ["=ROWS(A1:IFERROR(1/0,OFFSET(C3,0,0)))", 3],
+      ["=ROWS(A1:LET(x,1,OFFSET(C3,0,0)))", 3],
       ['=COLUMNS(IFNA(INDIRECT("C3"),E1):A1)', 3],
     ]);
   });

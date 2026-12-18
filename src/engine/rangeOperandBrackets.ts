@@ -94,8 +94,8 @@ const callCount = (tokens: readonly FormulaToken[], { first, last }: RangeOperan
   Array.from({ length: last - first + 1 }, (_, offset) => first + offset).filter((index) => isCalled(tokens, index)).length;
 
 // The calls a chain reads as the reference they reach, blank or not, with the argument counts each takes: a call
-// written with another count is an error the chooser does not check. IFERROR, IFNA and LET are left out, so a chain
-// with one keeps main's brackets (`=SUM((B2):IFNA(A11,Sheet2!A1))` stays #VALUE!).
+// written with another count is an error the chooser does not check. IFERROR, IFNA and LET are left out: a chain naming
+// a sheet with one keeps its brackets (`=SUM((B2):IFNA(A11,Sheet2!A1))` stays #VALUE!).
 const MAX_ARGUMENTS = 254;
 // CHOOSE takes an index and up to 254 values.
 const MAX_CHOOSE_ARGUMENTS = 255;

@@ -25,8 +25,10 @@ CHOOSE and SWITCH, and LET only to a union:
 - `passingReader` (answeredReferences.ts) builds the reader from the evaluator context: LET is written in by
   `letWrittenInPlace`, as LET binds a reference, and only when the LET answers alike each time it is evaluated.
 - `resolveChoiceRanges` also matches IFERROR, IFNA and LET, and asks `passedThrough`; `calledReference` asks it too.
-- The comment on `READ_AS_REFERENCE` (rangeOperandBrackets.ts) is corrected: IFERROR, IFNA and LET stay out of that
-  list, so a bracketed chain with one keeps main's reading.
+- The comment on `READ_AS_REFERENCE` (rangeOperandBrackets.ts) is corrected; the list itself is unchanged.
+- IFERROR and IFNA decline a first argument that may answer anew when evaluated again (a draw), as LET does, so a
+  draw is never read once for the error check and again for the reference. Their first argument is checked with a
+  table kept whole on both readers, so a table first argument is not followed.
 
 ## Left open
 
@@ -36,8 +38,10 @@ CHOOSE and SWITCH, and LET only to a union:
   under SUM, as on main. Separate root cause: the issue comment's second symptom. Hence "Part of #277".
 - A LET binding an IFERROR or IFNA binds its value rather than its reference, and a LET binding an error or a volatile
   value is not written in, wherever the LET is read (`ROW(LET(x,IFNA(B2,1),x))` is `#VALUE!` on main).
-- A bracketed chain with IFERROR, IFNA or LET (`=SUM((B2):IFNA(A11,Sheet2!A1))`) keeps main's `#VALUE!`
-  (rangeOperandBrackets.ts's list).
+- The bracket list in rangeOperandBrackets.ts is unchanged, so the cross-sheet bracketed chain
+  `=SUM((B2):IFNA(A11,Sheet2!A1))` stays `#VALUE!`. Other bracketed chains do change with the fix
+  (`=SUM((A1):IFERROR(B2,1))` answers as its IF spelling).
+- A first argument holding a draw (`IFERROR(IF(RAND()<0.5,B2,C3),D5)`) is not followed and stays `#VALUE!`, as on main.
 
 ## Verification
 
