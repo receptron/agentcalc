@@ -16,6 +16,9 @@ const sameCell = (left: CellValue | undefined, right: CellValue | undefined): bo
 const sameRow = (left: CellValue[], right: CellValue[] | undefined): boolean =>
   right !== undefined && left.length === right.length && left.every((cell, at) => sameCell(cell, right[at]));
 
+/** Whether `answer` is one value or a table with no error in it. */
+export const holdsNoError = (answer: FormulaValue | null): boolean => answersAgree(answer, answer);
+
 /** Whether `callAnswer`, a call's own answer, and `passedAnswer`, its passed reference's, agree. */
 export function answersAgree(callAnswer: FormulaValue | null, passedAnswer: FormulaValue | null): boolean {
   if (callAnswer === null || passedAnswer === null) return false;

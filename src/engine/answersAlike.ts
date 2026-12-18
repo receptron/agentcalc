@@ -11,9 +11,12 @@ import { NAME_SOURCE } from "./nameCharacters";
 const ANSWERS_ANEW = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY"]);
 const CALL_NAME = new RegExp(String.raw`(${NAME_SOURCE})\s*\(`, "gu");
 
+/** Whether the built-in named `name` (upper case) answers anew each time it is evaluated. */
+export const answersAnew = (name: string): boolean => ANSWERS_ANEW.has(name);
+
 /** Whether `text` answers alike each time it is evaluated: it calls only built-in functions that do
  *  not answer anew. */
 export function evaluatesAlike(text: string, isBuiltIn: (name: string) => boolean): boolean {
   const names = Array.from(blankedLiterals(text).matchAll(CALL_NAME), (match) => (match[1] ?? "").toUpperCase());
-  return names.every((name) => isBuiltIn(name) && !ANSWERS_ANEW.has(name));
+  return names.every((name) => isBuiltIn(name) && !answersAnew(name));
 }

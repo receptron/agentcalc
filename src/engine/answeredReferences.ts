@@ -21,7 +21,8 @@ import { withoutGroupingBrackets } from "./bracketedReference";
 import { takesArgumentCount } from "./functionArity";
 import { answersAgree } from "./answersAgree";
 import { isFormulaError } from "./formulaError";
-import { evaluatesAlike } from "./answersAlike";
+import { answersAnew } from "./answersAlike";
+import { mayBeFollowed } from "./followableText";
 import type { PassingReader } from "./passedReference";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
@@ -93,7 +94,8 @@ const passingReader = (context: EvaluatorContext, evaluate: Evaluate): PassingRe
   evaluate,
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
   agrees: (call, passed) => answersAgree(shapeKeptOutcomeOf(call, context), shapeKeptOutcomeOf(passed, context)),
-  answersAlike: (text) => evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)),
+  mayAnswerTable: answersTable,
+  mayBeFollowed: (text) => mayBeFollowed(text, (name) => functionRegistry.isBuiltIn(name) && !answersAnew(name)),
   takesLetArguments,
 });
 

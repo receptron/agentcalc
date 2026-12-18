@@ -25,23 +25,35 @@ CHOOSE and SWITCH, and LET only to a union:
 - LET passes a reference only by a permit-list read from its text (`src/engine/plainLetReference.ts`): its
   calculation, after names bound to names are followed (nested LETs and shadowing included), is a bound name whose
   value is a plain reference (a cell or range, perhaps on a sheet; no call, operator or bracket), or is itself a plain
-  reference. Every other LET passes nothing, as on main, so LET's binding is not repeated in the rewrite. A LET is
-  also declined outside its registered argument count (`takesArgumentCount` on LET's definition, nested LETs
-  included) and when it may answer anew when evaluated again.
+  reference. For every other LET the reference rewrite is declined, so LET's binding is not repeated in the rewrite;
+  the LET is still evaluated as it is. A LET is also declined outside its registered argument count
+  (`takesArgumentCount` on LET's definition, nested LETs included).
 - `passingReader` (answeredReferences.ts) builds the reader from the evaluator context.
 - `resolveChoiceRanges` also matches IFERROR, IFNA and LET, and asks `passedThrough`; `calledReference` asks it too.
 - The comment on `READ_AS_REFERENCE` (rangeOperandBrackets.ts) is corrected; the list itself is unchanged.
-- IFERROR, IFNA and LET decline a call that may answer anew when evaluated again (a draw), so a draw is never read
-  once for the check and again for the reference. The first argument of IFERROR and IFNA is checked with a table kept
-  whole, so a table first argument is not followed.
-- An agreement gate stands in front of every pass IFERROR, IFNA and LET make: the reference is passed only when the
-  call, evaluated as it is with its shape kept (a one-cell table stays a table), answers what the reference does, with
-  the same shape and the same value in every cell, none an error (`answersAgree`, `src/engine/answersAgree.ts`, pure).
-  Otherwise nothing is passed, as on main. This costs one more evaluation of the call and of the reference for each
-  pass. IF, IFS, CHOOSE and SWITCH pass as on main, without the gate.
-- The LET permit-list also declines a range an end of which has a bound name for its column (`x:x`, which the
-  whole-reference bounding has already written `X1:X13` when the rule reads it), and a nested LET when an enclosing
-  LET binds the name LET.
+- IFERROR, IFNA and LET are first read from their text, before anything in them is evaluated
+  (`mayBeFollowed`, `src/engine/followableText.ts`, pure): every function called is a registered built-in that answers
+  alike each time and takes no function (no LAMBDA, MAP, REDUCE, SCAN, BYROW, BYCOL, MAKEARRAY), and every bare word
+  is a cell, a column beside `:`, a logical value, a sheet name or a name an enclosing LET binds. A draw, a function
+  handed by name (`MAP(1,10,RANDBETWEEN)`), a parameter, a workbook name or a user's function makes the call pass
+  nothing, with nothing evaluated, so no draw is read for the rewrite. This replaces `evaluatesAlike` for these calls,
+  which reads only names written before `(`.
+- IFERROR and IFNA evaluate their first argument with its shape kept (a one-cell table stays a table): a table is
+  not followed; an uncaught value is passed when it holds no error; a caught error is followed to the second argument
+  when the first may not answer a table (`answersTable`, as a one-cell table of an error evaluates to that error) and
+  the second's value holds no error. The call answers the argument it passes, so that value is its agreement check;
+  the call is not evaluated again, which would read the first argument twice at every level of a nest.
+- LET's plain reference passes only behind an agreement gate: the LET, evaluated as it is with its shape kept,
+  answers what the reference does, with the same shape and the same value in every cell, none an error
+  (`answersAgree`, `src/engine/answersAgree.ts`, pure). This costs one evaluation of the LET and one of the reference.
+- Past an IFERROR, IFNA or LET, a chooser reached decides only on a single value (its condition evaluated with its
+  shape kept), so an array condition (`IF({TRUE},B2:C3,0)`, which answers a table, not a reference) passes nothing;
+  a passing call reached that decides nothing makes the whole chain pass nothing. IF, IFS, CHOOSE and SWITCH standing
+  alone pass as on main.
+- The LET permit-list also declines a range an end of which is a bound name (`x:x`), or, when the range starts on the
+  first row, has a bound name for its column (`X1:X13`, which the whole-column bounding writes for `x:x` before the
+  rule reads it), and a nested LET when an enclosing LET binds the name LET. An ordinary range such as `B2:C3` with
+  `b` bound passes.
 
 ## Left open
 
@@ -58,9 +70,17 @@ CHOOSE and SWITCH, and LET only to a union:
 - The bracket list in rangeOperandBrackets.ts is unchanged, so the cross-sheet bracketed chain
   `=SUM((B2):IFNA(A11,Sheet2!A1))` stays `#VALUE!`. Other bracketed chains do change with the fix
   (`=SUM((A1):IFERROR(B2,1))` answers as its IF spelling).
+- A LET whose bindings nest a malformed IF (`COUNT(B2:LET(x,LET(x,IF(TRUE,B12,1,2),x),y,x,y))`) is declined beside `:`
+  and answers as a range that is no reference does, where main read the binding there and answered its error. Excel
+  refuses such a formula on entry.
 - A first argument that is itself malformed and caught (`IFERROR(IF(TRUE,1,1,2),C3)`) passes the second argument,
   as the call alone answers on main; Excel would refuse the formula on entry.
-- A first argument holding a draw (`IFERROR(IF(RAND()<0.5,B2,C3),D5)`) is not followed and stays `#VALUE!`, as on main.
+- A call holding a draw or a function handed by name (`IFERROR(IF(RAND()<0.5,B2,C3),D5)`,
+  `IFERROR(IF(SUM(MAP(1,10,RANDBETWEEN))<5,B2,C3),D5)`) is not followed and stays `#VALUE!`, as on main. Main read a
+  LET holding a draw once more than it is evaluated, which shifted later draws in the formula; the LET is now read
+  only as it is evaluated, so a draw after it in the formula comes one earlier than on main.
+- A range starting on row 1 with a bound name for a column (`LET(b,1,B1:B9)`) is declined with the bounded whole
+  columns it cannot be told from.
 
 ## Verification
 
@@ -69,10 +89,19 @@ CHOOSE and SWITCH, and LET only to a union:
   results, errors, sheet-qualified chains, and a generated nest of passing calls around a cell compared with the cell
   written directly (`PASSED_REFERENCE_SEED`); the LET permit-list in both directions and LET's argument-count
   boundary; `answersAgree` in both directions; the formulas where the reference passed and the call's own answer
-  disagree (a one-cell error table, a LAMBDA with an invalid parameter, a malformed chooser, `x:x`, a local LET). Break-verified by reverting the routing in choiceRanges.ts and evaluator.ts, and each guard, on its own.
+  disagree (a one-cell error table, a LAMBDA with an invalid parameter, a malformed chooser, `x:x`, a local LET);
+  `mayBeFollowed` in both directions; a reader that fails on any evaluation, showing a volatile call is declined
+  before anything is evaluated; the draw a volatile call beside `:` reads matching the draw it reads on its own; a
+  count of evaluations through a nest of IFERRORs, each resolving the range inside its first argument, that grows
+  by a fixed count per level; an array condition reached through IFERROR or IFNA; `B2:C3` with `b` bound.
+  Break-verified by reverting the routing in choiceRanges.ts and evaluator.ts, and each guard, on its own.
 - A differential against main's source over a generated sample of range chains (every call kind, blank and filled
-  targets, other sheets, a bracketed start): in that sample every changed answer is in a formula holding IFERROR, IFNA
-  or LET and matches the formula's IF spelling, and no formula whose IF spelling answered as on main answers otherwise.
-  The sample includes one-cell tables and malformed IFs. The claim is the sample's, not a rule: a bracketed chain naming a sheet
+  targets, other sheets, a bracketed start, array conditions, one-cell tables, deep nests through a range in a
+  first argument): run without draws, in that sample every changed answer is in a formula holding IFERROR, IFNA
+  or LET and matches the formula's IF spelling, and no formula whose IF spelling answered as on main answers otherwise,
+  with the exceptions below.
+  The exceptions in the sample are a LET binding a malformed IF and a bracketed chain naming a sheet, both under Left
+  open. Run with draws and functions handed by name, the answers that change besides those are draws read after a
+  LET in the formula, one earlier than on main. The claim is the sample's, not a rule: a bracketed chain naming a sheet
   among a LET's arguments keeps its brackets, and an IF wrapping a reference call is not always the reference itself.
 - The gate in CLAUDE.md.

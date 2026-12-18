@@ -8,7 +8,9 @@ import { passedArgument, passedThrough, type PassingReader } from "../../src/eng
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
-import { answersAgree } from "../../src/engine/answersAgree.ts";
+import { answersAgree, holdsNoError } from "../../src/engine/answersAgree.ts";
+import { mayBeFollowed } from "../../src/engine/followableText.ts";
+import { callParts } from "../../src/engine/unionCalls.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { NA_ERROR, DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
@@ -47,17 +49,21 @@ const LET_MOST_ARGUMENTS = functionRegistry.get("LET")?.maxArgs ?? 0;
 const LET_MOST_PAIRS = (LET_MOST_ARGUMENTS - 1) / 2;
 const pairsOf = (count: number): string => Array.from({ length: count }, (_, at) => `var_${at},1`).join(",");
 
+const STUB_VALUES: Record<string, FormulaValue> = { B2: 12, A11: 0, "1/0": DIV_ZERO_ERROR, "NA()": NA_ERROR, "B2:C3": [[12, 13]] };
+const stubEvaluate = (text: string): FormulaValue => STUB_VALUES[text] ?? (text === "TRUE" ? true : 0);
+// The choosers' reading turns a table into #VALUE!, as the evaluation loop's does; the first argument's keeps it.
+const STUB_READER: PassingReader = {
+  evaluate: (text) => (text === "B2:C3" ? VALUE_ERROR : stubEvaluate(text)),
+  evaluateKeepingTables: stubEvaluate,
+  mayBeFollowed: (text) => mayBeFollowed(text, (name) => name !== "DRAW" && name !== "RAND"),
+  mayAnswerTable: (text) => text.startsWith("{"),
+  takesLetArguments: (count) => count <= LET_MOST_ARGUMENTS,
+  agrees: (call) => !call.includes("DISAGREE"),
+};
+
 describe("passedArgument", () => {
-  const values: Record<string, FormulaValue> = { B2: 12, A11: 0, "1/0": DIV_ZERO_ERROR, "NA()": NA_ERROR, "B2:C3": [[12, 13]] };
-  const evaluate = (text: string): FormulaValue => values[text] ?? (text === "TRUE" ? true : 0);
-  // The choosers' reading turns a table into #VALUE!, as the evaluation loop's does; the first argument's keeps it.
-  const reader: PassingReader = {
-    evaluate: (text) => (text === "B2:C3" ? VALUE_ERROR : evaluate(text)),
-    evaluateKeepingTables: evaluate,
-    answersAlike: (text) => !text.includes("DRAW()"),
-    takesLetArguments: (count) => count <= LET_MOST_ARGUMENTS,
-    agrees: (call) => !call.includes("DISAGREE"),
-  };
+  const reader = STUB_READER;
+  const evaluate = stubEvaluate;
 
   it("passes IFERROR's and IFNA's first argument unless its value is the error caught", () => {
     assert.equal(passedArgument("IFERROR(B2,1)", reader), "B2");
@@ -65,7 +71,7 @@ describe("passedArgument", () => {
     assert.equal(passedArgument("IFERROR(A11,C3)", reader), "A11");
     assert.equal(passedArgument("IFERROR(1/0,C3)", reader), "C3");
     assert.equal(passedArgument("IFNA(NA(),C3)", reader), "C3");
-    assert.equal(passedArgument("IFNA(1/0,C3)", reader), "1/0");
+    assert.equal(passedArgument("IFNA(1/0,C3)", reader), null);
   });
 
   it("passes LET's calculation as written in, and what IF, IFS, CHOOSE and SWITCH choose", () => {
@@ -75,9 +81,13 @@ describe("passedArgument", () => {
     assert.equal(passedArgument("(IF(TRUE,B2,C3))", reader), "B2");
   });
 
-  it("passes an IFERROR, IFNA or LET only when the call's own answer agrees, and IF as on main", () => {
-    assert.equal(passedArgument("IFERROR(B2,DISAGREE)", reader), null);
-    assert.equal(passedArgument("IFNA(B2,DISAGREE)", reader), null);
+  it("passes an IFERROR or IFNA only when the argument passed holds no error, a LET when the call agrees, and IF as on main", () => {
+    assert.equal(passedArgument("IFERROR(1/0,NA())", reader), null);
+    assert.equal(
+      passedArgument("IFERROR({1/0},C3)", { ...reader, evaluateKeepingTables: (text) => (text === "{1/0}" ? DIV_ZERO_ERROR : evaluate(text)) }),
+      null,
+    );
+    assert.equal(passedArgument("IFNA(NA(),1/0)", reader), null);
     assert.equal(passedArgument("LET(DISAGREE,1,B2)", reader), null);
     assert.equal(passedArgument("IF(TRUE,B2,DISAGREE)", reader), "B2");
   });
@@ -104,6 +114,20 @@ describe("passedArgument", () => {
   });
 });
 
+describe("a chooser reached through a passing call", () => {
+  it("decides a chooser reached through IFERROR, IFNA or LET only on a single value, and passes nothing when it cannot", () => {
+    const arrayCondition: PassingReader = {
+      ...STUB_READER,
+      evaluate: (text) => (text === "{TRUE}" ? true : STUB_READER.evaluate(text)),
+      evaluateKeepingTables: (text) => (text === "{TRUE}" ? [[true]] : stubEvaluate(text)),
+    };
+    assert.equal(passedThrough("IF({TRUE},B2,0)", arrayCondition), "B2");
+    assert.equal(passedThrough("IFERROR(1/0,IF({TRUE},B2,0))", arrayCondition), null);
+    assert.equal(passedThrough("IFERROR(1/0,IF(TRUE,B2,0))", arrayCondition), "B2");
+    assert.equal(passedThrough("LET(x,B2,IF({TRUE},x,0))", arrayCondition), null);
+  });
+});
+
 describe("plainLetReference", () => {
   const takes = (count: number): boolean => count <= LET_MOST_ARGUMENTS;
 
@@ -124,6 +148,11 @@ describe("plainLetReference", () => {
     assert.equal(plainLetReference("LET(x,B2,X1:X13)", takes), null);
     assert.equal(plainLetReference("LET(x,B2,B:B)", takes), "B:B");
     assert.equal(plainLetReference("LET(x,B2,X5)", takes), "X5");
+    assert.equal(plainLetReference("LET(b,1,B2:C3)", takes), "B2:C3");
+    assert.equal(plainLetReference("LET(b,1,$B$2:C3)", takes), "$B$2:C3");
+    assert.equal(plainLetReference("LET(c,1,B2:C3)", takes), "B2:C3");
+    assert.equal(plainLetReference("LET(b,1,B1:B13)", takes), null);
+    assert.equal(plainLetReference("LET(c,1,B1:C13)", takes), null);
     assert.equal(plainLetReference("LET(LET,B2,LET(y,C3,y))", takes), null);
     assert.equal(plainLetReference("LET(let,LAMBDA(a,b,d,B2),LET(y,C3,y))", takes), null);
     assert.equal(plainLetReference("LET(x,B2,LET(y,C3,y))", takes), "C3");
@@ -251,11 +280,141 @@ describe("answersAgree", () => {
   });
 });
 
+describe("mayBeFollowed", () => {
+  const steady = (name: string): boolean => !["RAND", "RANDBETWEEN", "NOW", "MYFUNC"].includes(name);
+  it("follows steady built-ins over cells, columns, logicals, sheets, literals and names a LET binds", () => {
+    [
+      "IFERROR(B2,1)",
+      "IFNA($B$2:C3,Sheet2!A1)",
+      "IFERROR(SUM(B:B)+1E3,'Q(1)'!A1)",
+      'IFERROR(LEN("RAND()"),{TRUE,#N/A})',
+      "LET(x,B2,y,x,LET(z,y,z))",
+      "LET(x , B2 , x)",
+      "IF(TRUE,B2,FALSE)",
+    ].forEach((text) => assert.equal(mayBeFollowed(text, steady), true, text));
+  });
+
+  it("declines a draw, a bare function name, a function-taking call, an unbound or out-of-scope name, and a user's function", () => {
+    [
+      "IFERROR(RAND(),B2)",
+      "IFERROR(IF(SUM(MAP(1,10,RANDBETWEEN))<5,B2,C3),D5)",
+      "LET(x,SUM(MAP(1,10,RANDBETWEEN)),B2)",
+      "LET(f,RANDBETWEEN,B2)",
+      "LET(x,LAMBDA(a,a),B2)",
+      "IFERROR(BYROW(B2:C3,SUM),1)",
+      "IFERROR(total,B2)",
+      "LET(x,x,B2)",
+      "IFERROR(LET(x,1,x)+x,B2)",
+      "IFERROR(MYFUNC(B2),C3)",
+      "IFERROR(NOW(),B2)",
+    ].forEach((text) => assert.equal(mayBeFollowed(text, steady), false, text));
+  });
+});
+
+describe("a volatile call", () => {
+  const refusing = (): never => assert.fail("a volatile call is evaluated before it is declined");
+  const reader: PassingReader = {
+    evaluate: refusing,
+    evaluateKeepingTables: refusing,
+    mayBeFollowed: (text) => mayBeFollowed(text, (name) => functionRegistry.isBuiltIn(name) && !["RAND", "RANDBETWEEN"].includes(name)),
+    mayAnswerTable: refusing,
+    takesLetArguments: () => true,
+    agrees: refusing,
+  };
+  it("is declined from its text before anything is evaluated", () => {
+    ["IFERROR(RAND(),B2)", "IFNA(IF(RAND()<0.5,B2,C3),D5)", "IFERROR(1/0,IF(SUM(MAP(1,10,RANDBETWEEN))<5,B2,C3))", "LET(x,RAND(),B2)"].forEach((text) =>
+      assert.equal(passedThrough(text, reader), null, text),
+    );
+  });
+
+  it("draws once beside `:`, as where it is evaluated on its own", () => {
+    const drawnOnce = answer("=IFERROR(RAND()/0,RAND())");
+    assert.equal(answer("=IFERROR(ROWS(A1:LET(x,RAND(),B2)),RAND())"), drawnOnce);
+    const mappedOnce = answer("=IFERROR(SUM(MAP(1,10,RANDBETWEEN))/0,RAND())");
+    assert.equal(answer("=IFERROR(SUM(A1:IFERROR(IF(SUM(MAP(1,10,RANDBETWEEN))<5,B2,C3),D5)),RAND())"), mappedOnce);
+    assert.equal(answer("=IFERROR(SUM(A1:LET(x,SUM(MAP(1,10,RANDBETWEEN)),B2)),RAND())"), mappedOnce);
+  });
+
+  it("passes nothing for a function handed by name, as on main", () => {
+    expectAnswers([
+      ["=SUM(A1:IFERROR(IF(SUM(MAP(1,10,RANDBETWEEN))<5,B2,C3),D5))", "#VALUE!"],
+      ["=SUM(A1:IFNA(IF(SUM(MAP(1,10,RANDBETWEEN))<5,B2,C3),D5))", "#VALUE!"],
+      ["=SUM(A1:LET(x,SUM(MAP(1,10,RANDBETWEEN)),B2))", "#VALUE!"],
+    ]);
+  });
+});
+
+describe("evaluations through a nest", () => {
+  const nestOf = (depth: number): string => (depth === 0 ? "B2" : `IFERROR(SUM(A1:${nestOf(depth - 1)})+NA(),B2)`);
+  const INNER_RANGE = /^SUM\(A1:(.*)\)\+NA\(\)$/;
+  // A text evaluated as the engine would: the range inside resolved first, IFERROR read as it is defined.
+  function countingReader(): { reader: PassingReader; counted: { evaluations: number } } {
+    const counted = { evaluations: 0 };
+    const evaluateText = (text: string): FormulaValue => {
+      counted.evaluations += 1;
+      const inner = INNER_RANGE.exec(text)?.[1];
+      if (inner !== undefined) passedThrough(inner, reader);
+      const call = callParts(text);
+      if (call?.name !== "IFERROR") return inner === undefined ? 12 : NA_ERROR;
+      const first = evaluateText(call.args[0] ?? "");
+      return holdsNoError(first) ? first : evaluateText(call.args[1] ?? "");
+    };
+    const reader: PassingReader = {
+      evaluate: evaluateText,
+      evaluateKeepingTables: evaluateText,
+      mayBeFollowed: () => true,
+      mayAnswerTable: () => false,
+      takesLetArguments: () => true,
+      agrees: (call, passed) => answersAgree(evaluateText(call), evaluateText(passed)),
+    };
+    return { reader, counted };
+  }
+  // Deep enough to need the nest resolved at every level, shallow enough to stay quick if it doubles.
+  const ENGINE_NEST_DEPTH = 6;
+  // The first argument and the argument passed, read once at each level.
+  const EVALUATIONS_PER_LEVEL = 2;
+
+  it("grows by a fixed count per level, not by doubling", () => {
+    [1, 4, 8, 12, 16].forEach((depth) => {
+      const { reader, counted } = countingReader();
+      assert.equal(passedThrough(nestOf(depth), reader), "B2");
+      assert.ok(counted.evaluations <= EVALUATIONS_PER_LEVEL * depth, `${counted.evaluations} evaluations at depth ${depth}`);
+    });
+  });
+
+  it("answers a deep nest in the engine", () => {
+    assert.equal(answer(`=SUM(A1:${nestOf(ENGINE_NEST_DEPTH)})`), A1_B2);
+  });
+});
+
+describe("an array condition reached through IFERROR or IFNA", () => {
+  it("passes nothing, as on main, while the condition standing alone is read as on main", () => {
+    expectAnswers([
+      ["=SUM(A1:IFERROR(1/0,IF({TRUE},B2:C3,0)))", "#VALUE!"],
+      ["=ROWS(A1:IFNA(NA(),IF({TRUE},OFFSET(B2,0,0,2,2),0)))", "#VALUE!"],
+      ["=SUM(A1:IF({TRUE},B2:C3,0))", A1_C3],
+      ["=SUM(A1:IFERROR(1/0,IF(TRUE,B2:C3,0)))", A1_C3],
+    ]);
+  });
+});
+
+describe("a LET binding a name spelled as a column", () => {
+  it("passes an ordinary range, and declines a whole column read as the name", () => {
+    expectAnswers([
+      ["=SUM(A1:LET(b,1,B2:C3))", A1_C3],
+      ["=SUM(A1:LET(x,1,B2:C3))", A1_C3],
+      ["=COLUMNS(A1:LET(x,B2,x:x))", "#VALUE!"],
+      ["=COLUMNS(A1:LET(b,B2,b:b))", "#VALUE!"],
+    ]);
+  });
+});
+
 describe("a call whose own answer disagrees with the reference passed", () => {
   it("passes nothing, as on main", () => {
     expectAnswers([
       ["=SUM(A1:IFERROR({#N/A},B2))", "#VALUE!"],
       ["=SUM(A1:IFNA({#N/A},B2))", "#VALUE!"],
+      ["=SUM(A1:IFERROR(SEQUENCE(1)/0,B2))", "#VALUE!"],
       ["=ROWS(A1:IFERROR({#N/A},OFFSET(D5,0,0)))", "#VALUE!"],
       ["=ROWS(A1:IFNA({#N/A},OFFSET(D5,0,0)))", "#VALUE!"],
       ["=SUM(A1:LET(x,LAMBDA(B1,B1),B2))", "#NAME?"],

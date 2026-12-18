@@ -22,13 +22,17 @@ export const isPlainReference = (text: string): boolean => isSoleReference(text)
 const SHEET_MARK = "!";
 const LET_NAME = "LET";
 const RANGE_MARK = ":";
-const NOT_A_COLUMN_LETTER = /[$\d\s]/g;
+const RANGE_END = /^\$?([A-Z]+)\$?(\d*)$/i;
+const BOUNDED_COLUMN_START = "1";
 
-/** Whether a range's end has a bound name for its column (`x:x`, or the `X1:X13` it is bounded to, with x
- *  bound): LET reads the name there, not the column. */
+/** Whether an end of the range `text` reads a bound name: written as the name (`x:x`), or as a column bounded
+ *  from one (`X1:X13`, which the whole-column bounding writes for `x:x` before this rule reads it). */
 function endNamesBound(text: string, scope: Scope): boolean {
   const ends = text.slice(text.lastIndexOf(SHEET_MARK) + 1).split(RANGE_MARK);
-  return ends.length > 1 && ends.some((end) => scope.has(end.replace(NOT_A_COLUMN_LETTER, "").toUpperCase()));
+  if (ends.length < 2) return false;
+  const parts = ends.map((end) => RANGE_END.exec(end.trim()));
+  const fromFirstRow = parts[0]?.[2] === BOUNDED_COLUMN_START;
+  return parts.some((part) => part !== null && (part[2] === "" || fromFirstRow) && scope.has((part[1] ?? "").toUpperCase()));
 }
 
 /** `text` when it is a plain reference no end of which is a name bound in `scope`, else null. */
