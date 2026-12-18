@@ -27,6 +27,7 @@ import { dunnettCritical, loadingsOf } from "../../src/engine/functions/dunnett-
 import { tTestPower, type TestDesign } from "../../src/engine/functions/power-analysis-math.ts";
 import { solvePower } from "../../src/engine/functions/power-solve-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { normalPosterior } from "../../src/engine/functions/conjugate-posterior-math.ts";
 
 const RELATIVE_TOLERANCE = 1e-12;
 const TRIALS = 300;
@@ -339,5 +340,61 @@ describe("POWER.TTEST's critical value, kept as it was", () => {
       assert.equal(solvePower({ effect: null, nobs: 2, power: 0.8 }, below, tTestPower), NUM_ERROR, "effect");
       assert.equal(tTestPower(1, 2, design(lowest)), alternative === "smaller" ? 0 : Number.EPSILON, "power at the level");
     });
+  });
+});
+
+describe("a t critical value past the largest double, times a scale", () => {
+  // References from the generator's reach cases; df = 1 at alpha 2E-309 puts the critical value past the largest double.
+  const ALPHA = 2e-309;
+  const ols = (ys: number[]): number[] => predictionRow(predictionModel({ ys, columns: [[1, 2, 3]], byRows: false }, true), [2], ALPHA).map(Number);
+  const quantile = (variance: number): number[] =>
+    quantilePredictionRow(
+      {
+        q: 0.5,
+        coefficients: [0, 1],
+        covariance: [
+          [variance, 0],
+          [0, 1],
+        ],
+        residuals: [1, -1, 1],
+        bandwidth: 1,
+        sparsity: 1,
+        pseudoRSquared: 0,
+      },
+      [0],
+      ALPHA,
+    ).map(Number);
+
+  it("is 0 for a zero scale", () => {
+    assert.deepEqual(ols([1, 2, 3]), [2, 0, 2, 2, 2, 2]);
+    assert.deepEqual(quantile(0), [0, 0, 0, 0]);
+  });
+
+  it("OLS.PREDICT's intervals", () => {
+    const [mean, , low, high, observedLow, observedHigh] = ols([0, 0.1, 0]);
+    [high - mean, mean - low].forEach((reach) => closeTo(reach, 1.5005271935951779e307, RELATIVE_TOLERANCE, "mean"));
+    [observedHigh - mean, mean - observedLow].forEach((reach) => closeTo(reach, 3.0010543871903557e307, RELATIVE_TOLERANCE, "observation"));
+  });
+
+  it("QUANTREG.PREDICT's interval", () => {
+    const [, , low, high] = quantile(0.01);
+    closeTo(high, 3.1830988618379085e307, RELATIVE_TOLERANCE, "upper");
+    closeTo(low, -3.1830988618379085e307, RELATIVE_TOLERANCE, "lower");
+  });
+
+  it("CONFIDENCE.T", () => {
+    assertClose(formulaValue("=CONFIDENCE.T(2E-309,0.5,2)"), 1.1253953951963832e308, "Cauchy margin");
+  });
+
+  it("the normal posterior's interval at a normal level and fractional degrees of freedom", () => {
+    const answer = normalPosterior([], { mean: 0, kappa: 1, alpha: 0.002, beta: 2e-103 }, 0.95);
+    assert.ok(Array.isArray(answer), String(answer));
+    closeTo(Number(answer[5]), 5.730746794552839e273, RELATIVE_TOLERANCE, "upper");
+    closeTo(Number(answer[4]), -5.730746794552839e273, RELATIVE_TOLERANCE, "lower");
+  });
+
+  it("CONFIDENCE.T multiplies before it divides where the product is finite", () => {
+    // sd · critical is a few smallest doubles, which halve to two of them; sd / √4 first is half of one, which rounds to 0.
+    assert.equal(formulaValue("=CONFIDENCE.T(0.05,5E-324,4)"), 2 * Number.MIN_VALUE);
   });
 });

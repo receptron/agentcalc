@@ -16,6 +16,7 @@ import { isLeftOut } from "./table-args";
 import { DETAIL_SPILLS, tailsArg } from "./testArgs";
 import { testAnswer } from "./testResult";
 import { tailOf, tTailProbability, type TTail } from "./tTails";
+import { studentReach, twoTailCritical, type StudentCritical } from "./student-reach-math";
 import {
   normalCdf,
   normalDensity,
@@ -166,16 +167,16 @@ const confidenceNorm = (values: number[]): Result => {
 };
 
 // The critical value at a tiny alpha can reach the top of the range, so sd·critical may overflow where the margin does not.
-const marginOf = (critical: number, sd: number, size: number): number => {
-  const product = critical * sd;
-  return Number.isFinite(product) ? product / Math.sqrt(size) : critical * (sd / Math.sqrt(size));
+const marginOf = (critical: StudentCritical, sd: number, size: number): number => {
+  const product = studentReach(critical, sd);
+  return Number.isFinite(product) ? product / Math.sqrt(size) : studentReach(critical, sd / Math.sqrt(size));
 };
 
 export const confidenceT = (values: number[]): Result => {
   const checked = confidenceArguments(values);
   if (!("size" in checked)) return checked;
   if (checked.size === 1) return DIV_ZERO_ERROR;
-  return marginOf(studentTwoTailQuantile(checked.alpha, checked.size - 1), checked.sd, checked.size);
+  return marginOf(twoTailCritical(checked.alpha, checked.size - 1), checked.sd, checked.size);
 };
 
 interface DistributionFunction {

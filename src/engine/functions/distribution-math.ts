@@ -192,8 +192,8 @@ export function cappedStudentUpperQuantile(q: number, df: number): number {
   return studentUpperQuantileHalf(q, df, q, 1, CAPPED_BELOW_LARGEST);
 }
 
-/** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2, halved after p is scaled,
- *  so a subnormal p does not lose its last bit. */
+/** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. A subnormal p is halved after it
+ *  is scaled, so it keeps its last bit; a normal p whose half is subnormal is halved at scale 1, as before. */
 export function studentTwoTailQuantile(p: number, df: number): number {
   const scale = targetScale(p);
   return studentUpperQuantileHalf(p / 2, df, (p * scale) / 2, scale);

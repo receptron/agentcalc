@@ -31,8 +31,17 @@ One rule, in `src/engine/functions/subnormal-target-math.ts`:
 The searches take the scale from the target: `invertIncreasing` / `invertDecreasing` (beta, gamma, chi-square, F),
 `binomialQuantile`, and the t quantile's equation, which seeds its start from the smallest double where a halved
 target rounds to 0 but its scaled form does not (a target that is itself 0 keeps its NaN). `studentTwoTailQuantile`
-halves the target after scaling it, and every two-sided caller passes it the whole probability. `DUNNETT` runs at a
-fixed 0.95, so only its internal t bracket (its one-comparison value and Šidák's) takes this path.
+halves a subnormal target after scaling it, and every two-sided caller passes it the whole probability; a normal
+target whose half is subnormal is halved at scale 1, so it answers as before. `DUNNETT` runs at a fixed 0.95, so only
+its internal t bracket (its one-comparison value and Šidák's) takes this path.
+
+The callers that multiply a t critical value by a scale (`CONFIDENCE.T`, the OLS and quantile-regression predictions,
+the normal posterior's interval) take the product from `studentReach` in `src/engine/functions/student-reach-math.ts`.
+Where the critical value is a double it is the plain product, in each caller's old order. Where the quantile answers NaN,
+its root being past the largest double, the product comes from logs: past the largest double the tail is C·t^−ν, so
+ln t = (ln C − ln q) / ν with C = ν^((ν − 2)/2) / B(ν/2, ½), and the product is e^(ln t + ln scale). That is 0 for a zero
+scale and Infinity (`#NUM!`) where the product is past the largest double too. Its error is that of exponentiating a log near the top of the range, so it grows with that log; the mpmath references bound it. `CONFIDENCE.T` multiplies by sd before dividing by
+√n, as before, and divides first only where that product overflows.
 
 The t-test power functions keep their critical value as it was, because their power is 1 less the noncentral
 cumulative and cannot resolve a probability near the critical value's tail. That holds both where the tail is
@@ -105,7 +114,8 @@ rather than the target's.
   outside the tie tolerance's band, with both sides of that band pinned. Also pinned: `CONFIDENCE.T`, the df = 1
   quantiles near and past the largest double, the two upper-tail quantiles no Excel name reaches, and the bracket's
   own rules, each two-sided caller at the smallest double (OLS and quantile-regression predictions, a one-comparison
-  `DUNNETT`, against the df = 2 closed form) and `POWER.TTEST`'s `#NUM!` at a subnormal tail level.
+  `DUNNETT`, against the df = 2 closed form) `POWER.TTEST`'s `#NUM!` at a subnormal tail level, the four interval callers with a critical value past the largest double
+  (against the generator's reach cases, a zero standard error included) and `CONFIDENCE.T`'s multiply-first order.
   Each fails on the old code; reverting any one caller to halving first, or dropping the power guard, fails its test; reverting any one scaled route fails at least one of them.
 - Normal targets: the old and new code were run side by side over generated targets and parameters, for every
   inverse above, the changed two-sided callers and each tail at scale 1, comparing bit for bit. The only differences
@@ -113,6 +123,12 @@ rather than the target's.
   root past the largest double (now `#NUM!`); the F tail, which read 0 where d1·x overflows (`fUpper(2e307,12,2)`,
   before 0) and whose quantiles now meet their targets; and the overflowing midpoint (`gammaQuantile(0.8,1,8e307)`,
   before Infinity). Besides those, `DUNNETT` critical values whose Šidák level is subnormal changed.
+- The four callers that multiply a t critical value were run against the old code over generated levels (ordinary,
+  tiny normal, the thresholds and subnormal), scales from subnormal to near the largest double, perfect and noisy
+  fits and fractional posterior degrees of freedom. They match bit for bit outside four classes: a subnormal alpha; a
+  critical value past the largest double (the old answer was the cap's product, now the reach from logs or `#NUM!`
+  where that overflows); a critical value at the old cap; and `CONFIDENCE.T`'s overflowing product, now finite
+  (`CONFIDENCE.T(0.05,1E308,100)`, before `#NUM!`).
 - The t-test power and its sample-size and effect solvers were run against the old code over generated designs:
   fractional degrees of freedom, effects from 0 to large, and alpha from ordinary levels through the threshold, its
   neighbours and the subnormal range. They match bit for bit, except where alpha's exact tail is subnormal, which now

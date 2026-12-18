@@ -179,12 +179,29 @@ UPPER_CASES = [
     ("betaUpperQuantile", "Number.MIN_VALUE, 2 * Number.MIN_VALUE, 1", lambda: exp(log1p(-mpf(SMALLEST)) / (2 * mpf(SMALLEST)))),
 ]
 
+# A t critical value past the largest double times a scale, as (name, answer). df = 1 is Cauchy: P(|T| > t) = p at
+# t = cot(πp/2).
+CAUCHY_TWO_TAIL = lambda p: cot(pi * mpf(p) / 2)
+# OLS on x = 1, 2, 3 and y = 0, 0.1, 0 at x = 2: the fit is the mean, one residual degree of freedom, and the
+# mean's and an observation's standard errors are √(s²/3) and √(4s²/3).
+OLS_RESIDUAL_SQUARES = sum((mpf(y) - sum(mpf(v) for v in (0, 0.1, 0)) / 3) ** 2 for y in (0, 0.1, 0))
+REACH_CASES = [
+    ("=CONFIDENCE.T(2E-309,0.5,2)", lambda: CAUCHY_TWO_TAIL(2e-309) * mpf(0.5) / sqrt(2)),
+    ("OLS.PREDICT mean reach", lambda: CAUCHY_TWO_TAIL(2e-309) * sqrt(OLS_RESIDUAL_SQUARES / 3)),
+    ("OLS.PREDICT observation reach", lambda: CAUCHY_TWO_TAIL(2e-309) * sqrt(4 * OLS_RESIDUAL_SQUARES / 3)),
+    ("QUANTREG.PREDICT reach, error √0.01", lambda: CAUCHY_TWO_TAIL(2e-309) * sqrt(mpf(0.01))),
+    # 2αn = 0.004 degrees of freedom at a 0.95 level (its tail (1 − 0.95) / 2 as a double), scale √(βn / (αn κn)).
+    ("normalPosterior reach", lambda: t_upper_quantile(mpf((1 - 0.95) / 2), mpf(0.002) * 2) * sqrt(mpf(2e-103) / mpf(0.002))),
+]
+
 
 def main() -> None:
     for formula, answer in CASES:
         print(f'  ["{formula}", {float(answer())!r}],')
     for name, arguments, answer in UPPER_CASES:
         print(f"  {name}({arguments}): {float(answer())!r}")
+    for name, answer in REACH_CASES:
+        print(f"  {name}: {float(answer())!r}")
 
 
 if __name__ == "__main__":
