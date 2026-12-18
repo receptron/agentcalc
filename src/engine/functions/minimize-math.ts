@@ -9,9 +9,10 @@ import { unmetered, type WorkMeter } from "../workMeter";
 import { boundedMinimum, brentMinimum, type ScalarMinimum } from "./brent-minimize-math";
 import { nelderMead, type Box, type NelderMeadResult } from "./nelder-mead-math";
 import { quasiNewton } from "./bounded-quasi-newton-math";
+import { constrainedMinimum, type ConstraintSet } from "./slsqp-math";
 import type { Read } from "./table-args";
 
-export const MINIMIZE_METHODS = ["nelder-mead", "bfgs", "l-bfgs-b"] as const;
+export const MINIMIZE_METHODS = ["nelder-mead", "bfgs", "l-bfgs-b", "slsqp"] as const;
 export type MinimizeMethod = (typeof MINIMIZE_METHODS)[number];
 /** 1 to minimise, −1 to maximise. */
 export type Sense = 1 | -1;
@@ -60,9 +61,11 @@ export function checkedBox(lower: number[], upper: number[]): Read<Box | undefin
   return [...lower, ...upper].every((value) => !Number.isFinite(value)) ? undefined : { lower, upper };
 }
 
-/** The method asked for, or the default: Nelder-Mead without bounds, L-BFGS-B with them; BFGS cannot honour bounds (#VALUE!). */
-export function chosenMethod(method: MinimizeMethod | undefined, bounds: Box | undefined): Read<MinimizeMethod> {
-  const chosen = method ?? (bounds ? "l-bfgs-b" : "nelder-mead");
+/** The method asked for, or the default: SLSQP with constraints, else Nelder-Mead without bounds and L-BFGS-B with
+ *  them. Only SLSQP honours constraints, and BFGS cannot honour bounds (#VALUE! either way). */
+export function chosenMethod(method: MinimizeMethod | undefined, bounds: Box | undefined, constrained = false): Read<MinimizeMethod> {
+  const chosen = method ?? (constrained ? "slsqp" : bounds ? "l-bfgs-b" : "nelder-mead");
+  if (constrained && chosen !== "slsqp") return VALUE_ERROR;
   return chosen === "bfgs" && bounds ? VALUE_ERROR : chosen;
 }
 
@@ -84,9 +87,19 @@ export function restartedSimplex(objective: (x: number[]) => number, start: numb
   }
 }
 
-function search(method: MinimizeMethod, objective: (x: number[]) => number, start: number[], bounds: Box | undefined) {
+const NO_ROWS = { coefficients: [], rhs: [] };
+const UNCONSTRAINED: ConstraintSet = { linearInequalities: NO_ROWS, linearEqualities: NO_ROWS };
+
+/** The box as one bound pair per coordinate, ±∞ where there is none. */
+const boundPairs = (start: number[], bounds: Box | undefined) =>
+  start.map((_, at) => ({ lower: bounds?.lower[at] ?? -Infinity, upper: bounds?.upper[at] ?? Infinity }));
+
+function search(problem: VectorProblem, objective: (x: number[]) => number): Read<{ x: number[]; value: number; evaluations: number; converged: boolean }> {
+  const { method, start, bounds } = problem;
   if (method === "nelder-mead") return restartedSimplex(objective, start, bounds);
-  return quasiNewton(objective, start, { evaluations: evaluationBudget(start.length), bounds });
+  if (method !== "slsqp") return quasiNewton(objective, start, { evaluations: evaluationBudget(start.length), bounds });
+  const constraints = problem.constraints ?? UNCONSTRAINED;
+  return constrainedMinimum({ objective, start, box: boundPairs(start, bounds), constraints, evaluations: evaluationBudget(start.length) });
 }
 
 export interface VectorProblem {
@@ -95,14 +108,17 @@ export interface VectorProblem {
   bounds?: Box;
   method: MinimizeMethod;
   sense: Sense;
+  constraints?: ConstraintSet;
 }
 
-/** The minimum (or maximum) of f from start: the start's error, or #NUM! when the search does not converge to a finite point. */
+/** The minimum (or maximum) of f from start: the start's error, a constraint's error at the start, #N/A when the
+ *  constraints cannot be met, or #NUM! when the search does not converge to a finite point. */
 export function minimizeVector(problem: VectorProblem, meter: WorkMeter = unmetered): Read<VectorMinimum> {
   const { objective, failure } = watched(problem.f, problem.sense, meter);
-  const result = search(problem.method, objective, problem.start, problem.bounds);
+  const result = search(problem, objective);
   const failed = failure();
   if (failed) return failed;
+  if (isSpreadsheetErrorValue(result)) return result;
   if (!result.converged || !(Math.abs(result.value) < UNBOUNDED_VALUE) || !result.x.every(Number.isFinite)) return NUM_ERROR;
   return { x: result.x, value: problem.sense * result.value, evaluations: result.evaluations };
 }

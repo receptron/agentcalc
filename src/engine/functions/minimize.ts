@@ -4,6 +4,7 @@
  * Solver. The rules live in minimize-math.ts, brent-minimize-math.ts, bounded-quasi-newton-math.ts and nelder-mead-math.ts.
  */
 
+import { isBlankElement } from "../blankElement";
 import { isCellArray } from "../cellArray";
 import { toScalarNumber } from "../numericCoercion";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
@@ -11,10 +12,11 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../sp
 import type { CellArray, CellValue, FormulaValue } from "../types";
 import { tableCallee } from "./let-lambda";
 import type { Box } from "./nelder-mead-math";
+import { constraintArgs, shapedTable } from "./minimize-constraint-args";
 import { checkedBox, chosenMethod, MINIMIZE_METHODS, minimizeScalar, minimizeVector, type Sense, type VectorMinimum } from "./minimize-math";
 import {
   allRead,
-  cellGrid,
+  cellGridKeepingBlanks,
   isLeftOut,
   isOneCellReference,
   optionalNumberArg,
@@ -32,6 +34,8 @@ const SCALAR_TOLERANCE = 1.48e-8;
 export const INFINITE_BOUND = 1e308;
 const [LOWER_INDEX, UPPER_INDEX, TOLERANCE_INDEX] = [1, 2, 3];
 const [START_INDEX, LOWER_BOUNDS_INDEX, UPPER_BOUNDS_INDEX, METHOD_INDEX] = [1, 2, 3, 4];
+// f, start, the two bounds and method, then A_ub, b_ub, A_eq and b_eq.
+const VECTOR_MAX_ARGS = 9;
 
 /** What the LAMBDA answers: a number (alone or in a 1×1 array), its own error, or #VALUE! for anything else. */
 function objectiveAnswer(value: FormulaValue): Read<number> {
@@ -44,16 +48,15 @@ function objectiveAnswer(value: FormulaValue): Read<number> {
 function objectiveArg(args: string[], context: FunctionContext, columns: number): Read<(x: number[]) => Read<number>> {
   const callee = tableCallee(requiredArg(context, args, 0), 1, context);
   if (isSpreadsheetErrorValue(callee)) return callee;
-  const table = (x: number[]): CellArray => Array.from({ length: x.length / columns }, (_, row) => x.slice(row * columns, (row + 1) * columns));
-  return (x) => objectiveAnswer(callee([table(x)]));
+  return (x) => objectiveAnswer(callee([shapedTable(x, columns)]));
 }
 
 /** A start cell: a number, its own error, or #VALUE! for anything else. */
 const startCell = (cell: CellValue): Read<number> => (isSpreadsheetErrorValue(cell) || typeof cell === "number" ? cell : VALUE_ERROR);
 
-/** A bound cell: a number (±1E+308 and beyond for none), "inf"/"-inf", or blank for none. */
+/** A bound cell: a number (±1E+308 and beyond for none), "inf"/"-inf", or blank (a cell or a call's blank element) for none. */
 function boundCell(cell: CellValue, context: FunctionContext, none: number): Read<number> {
-  if (cell === "" || cell === null) return none;
+  if (cell === "" || cell === null || isBlankElement(cell)) return none;
   const word = typeof cell === "string" ? infiniteWord(cell) : undefined;
   if (word !== undefined) return word;
   const bound = isSpreadsheetErrorValue(cell) ? cell : toScalarNumber(cell, context);
@@ -64,7 +67,7 @@ function boundCell(cell: CellValue, context: FunctionContext, none: number): Rea
 /** One side's bounds, one per coordinate: the start's shape, or one value for all; another shape is #N/A. */
 function boundsArg(args: string[], context: FunctionContext, index: number, start: CellArray, none: number): Read<number[]> {
   if (isLeftOut(args, index)) return start.flat().map(() => none);
-  const table = cellsEmptyTextAsError(args, context, index, cellGrid);
+  const table = cellsEmptyTextAsError(args, context, index, cellGridKeepingBlanks);
   const cells = table.flat();
   if (cells.length === 1) return allRead(start.flat().map(() => boundCell(cells[0] ?? "", context, none)));
   const sameShape = table.length === start.length && table.every((row, at) => row.length === (start[at]?.length ?? 0));
@@ -98,9 +101,11 @@ const minimizeHandler =
     if (isSpreadsheetErrorValue(bounds)) return bounds;
     const method = isLeftOut(args, METHOD_INDEX) ? undefined : wordArg(args, context, METHOD_INDEX, MINIMIZE_METHODS, "nelder-mead");
     if (isSpreadsheetErrorValue(method)) return method;
-    const chosen = chosenMethod(method, bounds);
+    const constraints = constraintArgs(args, context, start.length);
+    if (isSpreadsheetErrorValue(constraints)) return constraints;
+    const chosen = chosenMethod(method, bounds, constraints !== undefined);
     if (isSpreadsheetErrorValue(chosen)) return chosen;
-    const minimum = minimizeVector({ f, start, bounds, method: chosen, sense });
+    const minimum = minimizeVector({ f, start, bounds, method: chosen, sense, constraints });
     return isSpreadsheetErrorValue(minimum) ? minimum : spilled(startTable, minimum);
   };
 
@@ -139,13 +144,22 @@ const scalarHandler =
   };
 
 const vectorDescription = (word: string, sign: string): string =>
-  `The x that ${word}s a LAMBDA of one argument, a table shaped as start, from start, as scipy's minimize${sign}: spills x, then f(x) and the evaluations used (down a column when start is one); lower_bounds and upper_bounds (one value for all, "inf"/"-inf" or blank for none) keep x in a box; method "nelder-mead" (the default without bounds), "bfgs" or "l-bfgs-b" (the default with bounds); #NUM! when the search does not converge (not an Excel function)`;
+  `The x that ${word}s a LAMBDA of one argument, a table shaped as start, from start, as scipy's minimize${sign}: spills x, then f(x) and the evaluations used (down a column when start is one); lower_bounds and upper_bounds (one value for all, "inf"/"-inf" or blank for none) keep x in a box; method "nelder-mead" (the default without bounds), "bfgs", "l-bfgs-b" (the default with bounds) or "slsqp" (the default with constraints, the only method that takes them); after method, the linear constraints A_ub·x ≤ b_ub and A_eq·x = b_eq over x in reading order; #N/A when the constraints cannot be met; #NUM! when the search does not converge (not an Excel function)`;
 
 const scalarDescription = (word: string, sign: string, noun: string): string =>
   `The x that ${word}s a LAMBDA of one variable, and f(x), spilled side by side, as scipy's minimize_scalar${sign}: by Brent's method from a bracket grown out of (0, 1), or within [lower, upper] by the bounded method; tolerance 1.48E-8 by default; #NUM! when there is no ${noun} to find or the search does not converge (not an Excel function)`;
 
 const register = (name: string, handler: FunctionHandler, scalar: boolean, examples: string[], description: string): void =>
-  functionRegistry.register({ name, handler, minArgs: scalar ? 1 : 2, maxArgs: scalar ? 4 : 5, category: "Mathematical", spills: true, description, examples });
+  functionRegistry.register({
+    name,
+    handler,
+    minArgs: scalar ? 1 : 2,
+    maxArgs: scalar ? 4 : VECTOR_MAX_ARGS,
+    category: "Mathematical",
+    spills: true,
+    description,
+    examples,
+  });
 
 register(
   "MINIMIZE",
@@ -154,6 +168,8 @@ register(
   [
     "MINIMIZE(LAMBDA(p, (INDEX(p,1)-1)^2 + 100*(INDEX(p,2)-INDEX(p,1)^2)^2), {-1.2, 1})",
     'MINIMIZE(LAMBDA(p, SUMSQ(p - {3, -1})), {0, 0}, {0, 0}, {2, 2}, "l-bfgs-b")',
+    "MINIMIZE(LAMBDA(p, SUMSQ(p)), {3, -1}, , , , , , {1, 1}, 1)",
+    "MINIMIZE(LAMBDA(p, 100*(INDEX(p,2)-INDEX(p,1)^2)^2 + (1-INDEX(p,1))^2), {0, 0}, , , , {1, 2}, 1)",
   ],
   vectorDescription("minimise", ""),
 );
