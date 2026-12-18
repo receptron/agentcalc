@@ -29,7 +29,8 @@ and to answer.
 
 ## Scope
 
-- In: `BAYES.NORMAL`'s interval where its critical value, decided from the level, is at or past the search's cap.
+- In: `BAYES.NORMAL`'s interval where its critical value, decided from the level, is at or past the search's cap,
+  including a level so small that 1 − level rounds to 1, where the search's critical value was 0.
 - Out, with the reason:
   - Below the switch the search keeps main's rounded tail (1 − level)/2. At tiny degrees of freedom that rounding moves
     the critical value by more than the log route's error, so near the switch the two sides differ by main's own error
@@ -54,7 +55,8 @@ and to answer.
 - References from mpmath at high precision, inverting the regularized incomplete beta from the exact level, in a
   generator under `tests/tools/`; never hand-edited.
 - Old against new over generated priors and levels, compared with `Object.is`; every changed answer must be one where
-  main's critical value was at the cap, and each is checked against mpmath.
+  main's critical value was at the cap, or one whose 1 − level rounds to 1 (main's tail ½, its critical value 0, a
+  zero-width interval) while the level puts the critical value past the cap; each is checked against mpmath.
 - Tests: the issue's formulas, #304's formula moved from its cap pin to the true half-width, both sides of the switch
   at a few degrees of freedom, the overflow edge on both sides, the median and the huge-df pins at main's values, and
   the rule in both directions. Each new test is broken once by reverting its part of the fix.
