@@ -28,6 +28,7 @@ import { tTestPower, type TestDesign } from "../../src/engine/functions/power-an
 import { solvePower } from "../../src/engine/functions/power-solve-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { normalPosterior } from "../../src/engine/functions/conjugate-posterior-math.ts";
+import { studentReach, upperCritical } from "../../src/engine/functions/student-reach-math.ts";
 
 const RELATIVE_TOLERANCE = 1e-12;
 const TRIALS = 300;
@@ -391,6 +392,18 @@ describe("a t critical value past the largest double, times a scale", () => {
     assert.ok(Array.isArray(answer), String(answer));
     closeTo(Number(answer[5]), 5.730746794552839e273, RELATIVE_TOLERANCE, "upper");
     closeTo(Number(answer[4]), -5.730746794552839e273, RELATIVE_TOLERANCE, "lower");
+  });
+
+  it("the normal posterior's interval at degrees of freedom far below 1", () => {
+    // 2αn = 1.2E-16: the far quantile divides by ν, so its log may hold no difference of large logs.
+    const answer = normalPosterior([], { mean: 0, kappa: 1, alpha: 6e-17, beta: 6e-217 }, 1e-13);
+    assert.ok(Array.isArray(answer), String(answer));
+    closeTo(Number(answer[5]), 5.7964713805567524e253, RELATIVE_TOLERANCE, "upper");
+    closeTo(Number(answer[4]), -5.7964713805567524e253, RELATIVE_TOLERANCE, "lower");
+  });
+
+  it("is 0 for a zero scale even where the critical value's log overflows", () => {
+    assert.equal(studentReach(upperCritical(0.025, 1e-310), 0), 0);
   });
 
   it("CONFIDENCE.T multiplies before it divides where the product is finite", () => {

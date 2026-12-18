@@ -192,6 +192,8 @@ REACH_CASES = [
     ("QUANTREG.PREDICT reach, error √0.01", lambda: CAUCHY_TWO_TAIL(2e-309) * sqrt(mpf(0.01))),
     # 2αn = 0.004 degrees of freedom at a 0.95 level (its tail (1 − 0.95) / 2 as a double), scale √(βn / (αn κn)).
     ("normalPosterior reach", lambda: t_upper_quantile(mpf((1 - 0.95) / 2), mpf(0.002) * 2) * sqrt(mpf(2e-103) / mpf(0.002))),
+    # 2αn = 1.2E-16 degrees of freedom, where a difference of large logs divided by ν would lose every digit.
+    ("normalPosterior reach at 1.2E-16 degrees of freedom", lambda: t_upper_quantile(mpf((1 - 1e-13) / 2), mpf(6e-17) * 2) * sqrt(mpf(6e-217) / mpf(6e-17))),
 ]
 
 

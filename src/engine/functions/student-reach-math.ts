@@ -5,29 +5,39 @@
  */
 
 import { studentTwoTailQuantile, studentUpperQuantile } from "./distribution-math";
-import { logBeta } from "./special-functions";
+import { logGamma, stirlingCorrectionRiseOverB } from "./special-functions";
+import { logGammaOnePlusOverB, logGammaRiseOverB, SMALL_SHAPE } from "./small-shape-past-turn-math";
 
-/** A t critical value as its quantile search answers it (NaN past the largest double), the log of the upper tail it
+/** A t critical value as its quantile search answers it (NaN past the largest double), ln(2q) for the upper tail q it
  *  stands for, and its degrees of freedom. */
 export interface StudentCritical {
   value: number;
-  logTail: number;
+  logDoubledTail: number;
   df: number;
 }
 
-/** The critical value with P(|T| > t) = p. */
-export const twoTailCritical = (p: number, df: number): StudentCritical => ({ value: studentTwoTailQuantile(p, df), logTail: Math.log(p) - Math.LN2, df });
+/** The critical value with P(|T| > t) = p, so 2q is p itself. */
+export const twoTailCritical = (p: number, df: number): StudentCritical => ({ value: studentTwoTailQuantile(p, df), logDoubledTail: Math.log(p), df });
 
 /** The critical value with P(T > t) = q. */
-export const upperCritical = (q: number, df: number): StudentCritical => ({ value: studentUpperQuantile(q, df), logTail: Math.log(q), df });
+export const upperCritical = (q: number, df: number): StudentCritical => ({ value: studentUpperQuantile(q, df), logDoubledTail: Math.log(2 * q), df });
 
-/** ln t where P(T > t) = e^logTail and t is past the largest double: there the tail is C·t^−ν, C = ν^((ν − 2)/2) / B(ν/2, ½),
- *  its next term smaller by ν / t². */
-export const logFarQuantile = (logTail: number, df: number): number => (((df - 2) / 2) * Math.log(df) - logBeta(df / 2, 0.5) - logTail) / df;
+/** ln Γ(1 + b) / b, from its series where b is small enough for it and the ratio cancels nothing above. */
+const logGammaOnePlusRatio = (b: number): number => (b <= SMALL_SHAPE ? logGammaOnePlusOverB(b) : logGamma(1 + b) / b);
 
-/** The critical value times `scale`: the plain product where the critical value is a double, and from logs where it
- *  is past the largest double, which gives 0 for a zero scale and Infinity where the product is past it too. */
+/** ln t where P(T > t) = q and t is past the largest double: there the tail is C·t^−ν, C = ν^((ν − 2)/2) / B(ν/2, ½), its
+ *  next term smaller by ν / t². With b = ν/2, ln C = (ν/2) ln ν − ln 2 − b·(ln Γ(1 + b) − ln Γ(½ + b) + ln Γ(½)) / b, so
+ *  ln t = −ln(2q)/ν + (ln ν + rise of ln Γ at ½ − ln Γ(1 + b)/b) / 2: no difference of large logs is divided by ν. */
+export function logFarQuantile(logDoubledTail: number, df: number): number {
+  const b = df / 2;
+  const shapeTerms = Math.log(df) + logGammaRiseOverB(0.5, b, stirlingCorrectionRiseOverB) - logGammaOnePlusRatio(b);
+  return -logDoubledTail / df + shapeTerms / 2;
+}
+
+/** The critical value times `scale`: 0 for a zero scale, the plain product where the critical value is a double, and
+ *  from logs where it is past the largest double (Infinity where the product is past it too). */
 export function studentReach(critical: StudentCritical, scale: number): number {
+  if (scale === 0) return 0;
   if (!Number.isNaN(critical.value)) return critical.value * scale;
-  return Math.exp(logFarQuantile(critical.logTail, critical.df) + Math.log(scale));
+  return Math.exp(logFarQuantile(critical.logDoubledTail, critical.df) + Math.log(scale));
 }

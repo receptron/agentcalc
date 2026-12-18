@@ -38,9 +38,16 @@ its internal t bracket (its one-comparison value and Šidák's) takes this path.
 The callers that multiply a t critical value by a scale (`CONFIDENCE.T`, the OLS and quantile-regression predictions,
 the normal posterior's interval) take the product from `studentReach` in `src/engine/functions/student-reach-math.ts`.
 Where the critical value is a double it is the plain product, in each caller's old order. Where the quantile answers NaN,
-its root being past the largest double, the product comes from logs: past the largest double the tail is C·t^−ν, so
-ln t = (ln C − ln q) / ν with C = ν^((ν − 2)/2) / B(ν/2, ½), and the product is e^(ln t + ln scale). That is 0 for a zero
-scale and Infinity (`#NUM!`) where the product is past the largest double too. Its error is that of exponentiating a log near the top of the range, so it grows with that log; the mpmath references bound it. `CONFIDENCE.T` multiplies by sd before dividing by
+its root being past the largest double, the product comes from logs: past the largest double the tail is C·t^−ν with
+C = ν^((ν − 2)/2) / B(ν/2, ½), and the product is e^(ln t + ln scale). A zero scale answers 0 before any log is taken,
+and a product past the largest double too is Infinity (`#NUM!`). ln t is not formed as (ln C − ln q) / ν: at a small ν
+ln C is a difference of large logs, and dividing it by ν magnifies its rounding past every digit. With b = ν/2 it is
+−ln(2q)/ν + (ln ν + (ln Γ(½ + b) − ln Γ(½))/b − ln Γ(1 + b)/b) / 2, the two ratios over b from their series
+(`small-shape-past-turn-math.ts`), and ln(2q) taken from the double 2q (the two-sided p itself), so only that one
+exact term is divided by ν. What is left is the rounding of the logs summed before the exponential, each near the top of
+the range; a sweep against mpmath over ν from far below 1 to the largest ν whose root can pass the largest double, every
+tail from the smallest double up and scales from subnormal to large, found it well inside the suite's tolerance.
+`CONFIDENCE.T` multiplies by sd before dividing by
 √n, as before, and divides first only where that product overflows.
 
 The t-test power functions keep their critical value as it was, because their power is 1 less the noncentral
@@ -102,6 +109,9 @@ rather than the target's.
   and `F.INV.RT(5.56268464626801E-309,2,2)` answer `#NUM!` though their roots are finite, and
   `F.INV.RT(5.56268464626799E-309,4,2)` answers just below the largest double though its root is past it. The old code
   answered the bracket's cap there.
+- The normal posterior's scale √(βn / (αn κn)) is formed as a double first, so where that quotient underflows the
+  interval has zero width though its half-width is a double (`BAYES.NORMAL` of no data with prior κ = 1E100,
+  α = 0.002, β = 1E-300 at 0.95), as before this change.
 - `BINOM.INV` keeps its tie tolerance: a cumulative just below the target, within that relative band, counts as
   reaching it, at a subnormal target as at a normal one. Exact ordering holds only outside that band.
 
