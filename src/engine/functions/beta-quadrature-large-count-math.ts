@@ -14,6 +14,7 @@ import { exactLambda } from "./exactLambda";
 import { isNearBetaMean } from "./largeShapeBeta";
 import { integrate } from "./quadrature";
 import {
+  lossByDifference,
   meanOf,
   pointAtLogit,
   pointAtX,
@@ -122,9 +123,21 @@ function takesX(a: BetaShape): boolean {
   return inX >= RESOLVED_SPACINGS || (inX >= PLACED_SPACINGS && inX > placedSpacings(a));
 }
 
+// A result of 0 or below the smallest normal double may have lost its pieces to underflow, or its relative tolerance
+// with it; with g lifted by this they are kept. A true zero stays 0.
+const UNDERFLOW_LIFT = 2 ** 64;
+const SMALLEST_NORMAL = 2 ** -1022;
+
+/** ∫ A's density · g(point) over (0, 1); an answer of 0 or below the smallest normal is taken again with g lifted. */
+export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
+  const value = integratedOverBeta(a, b, g, scale);
+  if (!(Math.abs(value) < SMALLEST_NORMAL)) return value;
+  return integratedOverBeta(a, b, (point) => g(point) * UNDERFLOW_LIFT, scale) / UNDERFLOW_LIFT;
+}
+
 /** ∫ A's density · g(point) over (0, 1). Over t, an A too narrow to be placed (`PLACED_SPACINGS`) is integrated as
  *  before (`asBefore`). */
-export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
+function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale: number): number {
   const interior = interiorBreaks(a, b, scale);
   if (takesX(a)) {
     const integrand = (x: number): number => densityTimes(x, a, g);
@@ -162,4 +175,9 @@ function densityTimes(x: number, a: BetaShape, g: (point: UnitPoint) => number):
   return density === 0 ? 0 : density * g(pointAtX(x));
 }
 
-export const LARGE_COUNT_QUADRATURE: BetaQuadrature = { overBeta, cdfAt, upperTailAt, scaledPoint };
+/** E[max(x − pB, 0)] at A's point x: for a βB of 1, x^(αB+1)/(αB+1), which the difference of distributions loses to
+ *  cancellation below B's mean. */
+const conditionalLoss = (b: BetaShape): ((point: UnitPoint) => number) =>
+  b.beta === 1 ? (point) => Math.exp((b.alpha + 1) * point.logX) / (b.alpha + 1) : lossByDifference(cdfAt, b);
+
+export const LARGE_COUNT_QUADRATURE: BetaQuadrature = { overBeta, cdfAt, upperTailAt, scaledPoint, conditionalLoss };

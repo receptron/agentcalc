@@ -13,6 +13,7 @@ import { meanOf, ORDINARY_COUNT_QUADRATURE, type BetaShape } from "../../src/eng
 import { logBeta } from "../../src/engine/functions/special-functions.ts";
 import { betaPosterior, betaShapes, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { LARGE_COUNT } from "../../src/engine/functions/large-count-math.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
 // Closed forms and scipy's quantiles agree to rounding; the A/B answers are quadratures on both sides.
@@ -414,6 +415,48 @@ describe("BAYES.ABTEST below LARGE_COUNT trials", () => {
       const [found] = answers(`=BAYES.ABTEST(${arms})`);
       assert.ok(Object.is(found, expected), `${arms}: ${String(found)}`);
     });
+  });
+
+  // All successes with a prior β of 1E-8: the earlier route answers 0 for equal arms just below the cutoff, and
+  // either arm reaching it sends both to the large-count route, which answers 1/2.
+  it("gates on either arm's trials reaching LARGE_COUNT, inclusively", () => {
+    const [below, at] = [LARGE_COUNT - 1, LARGE_COUNT];
+    assert.ok(Object.is(answers(`=BAYES.ABTEST(${below},${below},${below},${below},1,1E-8)`)[0], 0));
+    [
+      [below, at],
+      [at, below],
+      [at, at],
+    ].forEach(([countA, countB]) => {
+      const [found] = answers(`=BAYES.ABTEST(${countA},${countA},${countB},${countB},1,1E-8)`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${countA}, ${countB}: ${String(found)}`);
+    });
+  });
+});
+
+describe("BAYES.ABTEST past LARGE_COUNT trials, where an answer is tiny", () => {
+  // E[B^(n+½)] for B ~ Beta(½, 38) is ∏ (i + ½)/(n + 1 + i) over i < 38, four of the smallest subnormal doubles.
+  it("keeps a probability its first quadrature rounds to 0", () => {
+    assert.ok(Object.is(answers("=BAYES.ABTEST(4375598916,4375598916,0,37,0.5,1)")[0], 4 * Number.MIN_VALUE));
+    assert.ok(
+      Object.is(
+        LARGE_COUNT_QUADRATURE.overBeta({ alpha: 2, beta: 3 }, { alpha: 2, beta: 3 }, () => 0),
+        0,
+      ),
+    );
+  });
+
+  // Beside A ~ Beta(1, 11), B ~ Beta(n + 1, 1) loses 11! / ((n + 2)(n + 3)…(n + 13)).
+  it("keeps the expected loss beside a B of β 1", () => {
+    const n = 8e15;
+    const exact = Array.from({ length: 12 }, (_, k) => (k + 1) / (n + 2 + k)).reduce((product, factor) => product * factor) / 12;
+    const [found] = answers('=BAYES.ABTEST(0,10,8E15,8E15,1,1,"expected_loss")');
+    assert.ok(close(found, exact, QUADRATURE_AGREEMENT), String(found));
+  });
+
+  it("breaks a lift's large-count quadrature where the scaled arm ends", () => {
+    const interval = liftInterval({ alpha: 2, beta: 1.0625 }, { alpha: 4, beta: 0.0625 }, 0.95, LARGE_COUNT_QUADRATURE);
+    const lower = isSpreadsheetErrorValue(interval) ? interval : interval[0];
+    assert.ok(close(lower, LIFT_LOWER?.expected ?? Number.NaN, QUADRATURE_AGREEMENT), String(lower));
   });
 });
 

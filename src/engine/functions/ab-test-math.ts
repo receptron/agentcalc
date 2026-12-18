@@ -49,14 +49,9 @@ export function probabilityBBetter(a: BetaShape, b: BetaShape, quadrature: BetaQ
   return quadratureBBeatsA(a, b, quadrature);
 }
 
-/** E[max(pA − pB, 0)], the rate expected to be lost by choosing B: ∫ f_A(x) (x·F_B(x) − E[pB]·F_B⁺(x)) dx, B⁺ = Beta(αB + 1, βB). */
-export function expectedLossOfB(a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number {
-  const raised = { alpha: b.alpha + 1, beta: b.beta };
-  return Math.max(
-    0,
-    quadrature.overBeta(a, b, (point) => point.x * quadrature.cdfAt(point, b) - meanOf(b) * quadrature.cdfAt(point, raised)),
-  );
-}
+/** E[max(pA − pB, 0)], the rate expected to be lost by choosing B: ∫ f_A(x) E[max(x − pB, 0)] dx. */
+export const expectedLossOfB = (a: BetaShape, b: BetaShape, quadrature: BetaQuadrature): number =>
+  Math.max(0, quadrature.overBeta(a, b, quadrature.conditionalLoss(b)));
 
 /** P(ln pB − ln pA ≤ u) − p: the log ratio's distribution function, less the target. */
 function logRatioBelow(a: BetaShape, b: BetaShape, p: number, quadrature: BetaQuadrature) {

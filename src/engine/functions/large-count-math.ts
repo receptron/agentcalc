@@ -5,7 +5,7 @@
 
 import { PLACED_SPACINGS } from "./beta-quadrature-large-count-math";
 
-// Fewer trials, with prior shapes of at least 1, spread a posterior over PLACED_SPACINGS spacings or more about its mean.
+// A compatibility cutoff, not a bound for every prior: an all-success flat-prior posterior spreads about 1/n, PLACED_SPACINGS spacings here.
 export const LARGE_COUNT = 1 / (Number.EPSILON * PLACED_SPACINGS);
 
 export const isLargeCount = (...trials: readonly number[]): boolean => trials.some((count) => count >= LARGE_COUNT);

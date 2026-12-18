@@ -14,14 +14,21 @@ Two causes, each enough on its own:
 
 - **Only large counts take the routes below** (review 21). Three review rounds in a row found
   `BAYES.ABTEST`'s expected loss or tail less accurate than main at ordinary counts, where main's answer was right, so
-  `isLargeCount` (large-count-math.ts) permits them only where either arm's trials reach `LARGE_COUNT`, below which a
-  posterior with prior shapes of at least 1 spans `PLACED_SPACINGS` doubles' spacings about its mean. Below it, the
+  `isLargeCount` (large-count-math.ts) permits them only where either arm's trials reach `LARGE_COUNT`, 2^32. That is a
+  compatibility policy, not a bound for every prior: it is where an all-success arm with a flat prior, spread about 1/n
+  near 1, spans `PLACED_SPACINGS` doubles' spacings (a prior shape far from 1 can be narrower at fewer trials, such as
+  zero trials with a prior of (1E17, 1)). Below it, the
   probability, the expected loss and the lift interval are main's computation exactly: the shapes summed left to right
   and main's quadrature (`beta-quadrature-math.ts`, `ORDINARY_COUNT_QUADRATURE`). Past it, the shapes count the failures
   first and `beta-quadrature-large-count-math.ts` (`LARGE_COUNT_QUADRATURE`) integrates; `ab-test-math.ts` takes either
-  as a `BetaQuadrature`. Review 20's loss series and subnormal retry served ordinary counts only and are removed; main's
-  ordinary-count errors at prior shapes near 0 or the largest double stay, filed separately. `BAYES.BINOMIAL` still counts
-  the failures first at every count, a single rounding of an exact difference.
+  as a `BetaQuadrature`. Review 20's general loss series is removed; its β = 1 case and the underflow retry
+  stay on the large-count route only (review 22: `=BAYES.ABTEST(0,10,8E15,8E15,1,1,"expected_loss")` cancelled to 81%
+  error there, and `=BAYES.ABTEST(4375598916,4375598916,0,37,0.5,1)` rounded to 0 where four of the smallest doubles are
+  right). There a B of β 1 takes its loss as x^(αB+1)/(αB+1), and an `overBeta` answer of 0 or below the smallest normal
+  double is taken again with g scaled by 2^64 and divided back; a true zero stays 0. Main's ordinary-count errors at prior
+  shapes near 0 or the largest double stay (#307). `BAYES.BINOMIAL` still counts the failures first at every count: one
+  rounding where `trials − successes` is exact, as it is below 2^53, so not worse than main there; past 2^53 the
+  subtraction can round first (`=BAYES.BINOMIAL(3,2^54,1,6)`: exact β 2^54 + 3, main 2^54 + 4, here 2^54).
 - `betaShapes` (conjugate-posterior-math.ts, pure) counts the failures before adding the prior. `BAYES.BINOMIAL`'s
   `betaPosterior` and `BAYES.ABTEST`'s arms both read their shapes through it.
 - `logitBreaks` takes the centre as `log α - log β`, the same logit of the mean, without the cancellation.

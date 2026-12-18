@@ -83,12 +83,26 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
   return integrate(integrand, logitBreaks(a, interior), RELATIVE_TOLERANCE);
 }
 
-/** The four reads the A/B comparisons take from a quadrature, so ordinary and large counts can each pick theirs. */
+/** E[max(x − pB, 0)] at A's point x by `cdf`: x·F_B(x) − E[pB]·F_B⁺(x), B⁺ = Beta(αB + 1, βB). */
+export function lossByDifference(cdf: (point: UnitPoint, shape: BetaShape) => number, b: BetaShape): (point: UnitPoint) => number {
+  const raised = { alpha: b.alpha + 1, beta: b.beta };
+  return (point) => point.x * cdf(point, b) - meanOf(b) * cdf(point, raised);
+}
+
+/** The reads the A/B comparisons take from a quadrature, so ordinary and large counts can each pick theirs. */
 export interface BetaQuadrature {
   overBeta: (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale?: number) => number;
   cdfAt: (point: UnitPoint, shape: BetaShape) => number;
   upperTailAt: (point: UnitPoint, shape: BetaShape) => number;
   scaledPoint: (point: UnitPoint, u: number) => UnitPoint | null;
+  /** E[max(x − pB, 0)] at A's point x. */
+  conditionalLoss: (b: BetaShape) => (point: UnitPoint) => number;
 }
 
-export const ORDINARY_COUNT_QUADRATURE: BetaQuadrature = { overBeta, cdfAt, upperTailAt, scaledPoint };
+export const ORDINARY_COUNT_QUADRATURE: BetaQuadrature = {
+  overBeta,
+  cdfAt,
+  upperTailAt,
+  scaledPoint,
+  conditionalLoss: (b) => lossByDifference(cdfAt, b),
+};
