@@ -101,12 +101,16 @@ function turningPoint(a: number, b: number): number {
   return Number.isFinite(total) ? (a + 1) / total : 1 / (1 + (b + 1) / (a + 1));
 }
 
-/** Whether x is below the turning point. Past ½ the side is read from 1 − x against 1 − turn, which keep the digits that
- *  x and turn lose as both round towards 1, unless 1 − x is NaN; a NaN x is never below. */
+// Past this, 1 − turn keeps fewer than half its digits in turn, and 1 − x fewer in x.
+const REFLECTED_TURN_LIMIT = Math.sqrt(Number.EPSILON);
+
+/** Whether x is below the turning point. Where the turn lies within REFLECTED_TURN_LIMIT of 1 the side is read from
+ *  1 − x against 1 − turn, which keep the digits x and turn lose there, unless 1 − x is NaN; a NaN x is never below. */
 function isBelowTurn(x: number, complement: number, a: number, b: number): boolean {
   if (Number.isNaN(x)) return false;
-  const turn = turningPoint(a, b);
-  return turn <= HALF || Number.isNaN(complement) ? x < turn : complement > turningPoint(b, a);
+  const reflectedTurn = turningPoint(b, a);
+  if (reflectedTurn >= REFLECTED_TURN_LIMIT || Number.isNaN(complement)) return x < turningPoint(a, b);
+  return complement > reflectedTurn;
 }
 
 /** Whether the continued fraction's front x^a (1−x)^b / B(a, b), times e^lift, is below the smallest double even

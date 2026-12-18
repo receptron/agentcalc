@@ -34,6 +34,12 @@ describe("the incomplete beta beside one shape far larger than the other", () =>
     assert.equal(at(1e152, 1), 0);
   });
 
+  // Near ½ the reflected values round to the same double where x and the turn do not, so the side is read from x there.
+  it("keeps the lower tail's digits where the turn lies just past x near one half", () => {
+    const answer = Number(formulaValue("=BETA.DIST(0.5+11*2^(-53),5.1E-15,5.151E-20,TRUE)"));
+    closeTo(answer, 1.0099897991030291e-5, REFERENCE_TOLERANCE, "BETA.DIST near ½");
+  });
+
   it(`answers I_x(a, b) and I_(1-x)(b, a) summing to 1 (BETA_WRONG_TAIL_SEED=${SEED})`, () => {
     forTrials(SEED, TRIALS, (random) => {
       const huge = 10 ** (HUGE_DECADES.from + random() * HUGE_DECADES.spread);
