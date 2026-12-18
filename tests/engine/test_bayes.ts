@@ -3,6 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { doubleStepsBetween } from "./doubleSteps.ts";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
@@ -20,13 +21,12 @@ import type { StoredCellValue } from "../../src/engine/types.ts";
 const RELATIVE_AGREEMENT = 1e-10;
 const QUADRATURE_AGREEMENT = 1e-9;
 
-// libm's exp and log differ by an ulp or so between platforms; a few units of the smallest double are counted, not rounded.
-const PLATFORM_ULPS = 4;
+// libm's exp and log differ by a few doubles between platforms; a few units of the smallest double are counted, not rounded.
+const PLATFORM_STEPS = 8;
 const COUNTED_SUBNORMAL_UNITS = 2 ** 10;
 const matchesAcrossPlatforms = (found: unknown, expected: number): boolean => {
   if (Math.abs(expected) < COUNTED_SUBNORMAL_UNITS * Number.MIN_VALUE) return Object.is(found, expected);
-  const ulps = PLATFORM_ULPS * Math.max(Math.abs(expected) * Number.EPSILON, Number.MIN_VALUE);
-  return typeof found === "number" && Math.abs(found - expected) <= ulps;
+  return typeof found === "number" && doubleStepsBetween(found, expected) <= PLATFORM_STEPS;
 };
 
 // Below this log a density is 0 as a double: exp underflows past about −745.
