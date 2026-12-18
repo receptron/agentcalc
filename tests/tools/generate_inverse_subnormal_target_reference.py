@@ -12,6 +12,8 @@ keeps 15 significant digits.
 Regenerate with:  uv run tests/tools/generate_inverse_subnormal_target_reference.py
 """
 
+import json
+
 from mpmath import mp, mpf, beta, betainc, cot, erfc, exp, gammainc, inf, log, log1p, pi, quad, sqrt
 
 mp.prec = 400
@@ -184,6 +186,25 @@ CASES = [
     ("=F.INV.RT(2.5808940873338433E-308,12,2)", lambda: f_inv_rt(mpf(parsed(2.5808940873338433e-308)), 12, 2)),
     # Exponential: −scale · ln(1 − p), a root whose bracket's ends sum past the largest double.
     ("=GAMMA.INV(0.8,1,8E307)", lambda: -mpf(8e307) * log1p(-mpf(0.8))),
+    # NORM.INV and DIST's norm "ppf" are mean + sd · z, sd · z past the largest double and the sum back below it.
+    ("=NORM.INV(0.01,1E308,1E308)", lambda: mpf(1e308) - mpf(1e308) * normal_upper_quantile(mpf(0.01))),
+    ("=NORM.INV(0.99,-1E308,1E308)", lambda: -mpf(1e308) + mpf(1e308) * normal_upper_quantile(1 - mpf(0.99))),
+    ('=DIST("norm",0.01,{1E308,1E308},"ppf")', lambda: mpf(1e308) - mpf(1e308) * normal_upper_quantile(mpf(0.01))),
+    # sd · z(0.99) passes the largest double between these two sds.
+    ("=NORM.INV(0.99,-1E300,7.72753359427600E307)", lambda: -mpf(1e300) + mpf(7.727533594276e307) * normal_upper_quantile(1 - mpf(0.99))),
+    ("=NORM.INV(0.99,-1E300,7.72753359427601E307)", lambda: -mpf(1e300) + mpf(7.72753359427601e307) * normal_upper_quantile(1 - mpf(0.99))),
+    # truncnorm's "ppf" at q = 1, its z the exact bound b: a location that cancels all but the product's last bits.
+    ('=DIST("truncnorm",1,{0,1.996,-1.79769313486231E308,9.00647863157473E307},"ppf")', lambda: mpf(-1.79769313486231e308) + mpf(9.00647863157473e307) * mpf(1.996)),
+]
+
+# mpmath references for mean + sd · z within a few units of the largest double (inf: past it). truncnorm's "ppf" at
+# q = 1 is loc + scale · b, its z exact, and the engine matches these. The NORM.INV pair is decided by z's own error
+# (#311): test_locationPlusScaled.ts pins the engine's answers there as snapshots, which this cannot regenerate.
+LOCATION_SCALE_EDGE_CASES = [
+    ("=NORM.INV(0.03,1E308,1.4875067220227E308)", lambda: mpf(1e308) - mpf(1.4875067220227e308) * normal_upper_quantile(mpf(0.03))),
+    ("=NORM.INV(0.05,1E308,1.7008766549322E308)", lambda: mpf(1e308) - mpf(1.7008766549322e308) * normal_upper_quantile(mpf(0.05))),
+    ('=DIST("truncnorm",1,{0,1.5,-5.45686513768416E305,1.2021E308},"ppf")', lambda: mpf(-5.45686513768416e305) + mpf(1.2021e308) * mpf(1.5)),
+    ('=DIST("truncnorm",1,{0,1.91,-1.12306865137684E307,1E308},"ppf")', lambda: mpf(-1.12306865137684e307) + mpf(1e308) * mpf(1.91)),
 ]
 
 # The upper-tail quantiles no Excel name reaches with a subnormal target, as (name, arguments, answer).
@@ -222,11 +243,13 @@ SCALED_CDF_CASES = [("binomialCdf(0, 1E308, 1E-307)", lambda: exp(mpf(1e308) * l
 
 def main() -> None:
     for formula, answer in CASES:
-        print(f'  ["{formula}", {float(answer())!r}],')
+        print(f"  [{json.dumps(formula)}, {float(answer())!r}],")
     for name, arguments, answer in UPPER_CASES:
         print(f"  {name}({arguments}): {float(answer())!r}")
     for name, answer in REACH_CASES + SCALED_CDF_CASES:
         print(f"  {name}: {float(answer())!r}")
+    for formula, answer in LOCATION_SCALE_EDGE_CASES:
+        print(f"  {json.dumps(formula)}: {float(answer())!r}")
 
 
 if __name__ == "__main__":
