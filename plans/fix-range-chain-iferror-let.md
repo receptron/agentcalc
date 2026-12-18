@@ -20,10 +20,15 @@ CHOOSE and SWITCH, and LET only to a union:
 - New pure rule, `src/engine/passedReference.ts`: which calls pass a reference through, and which argument.
   IF, IFS, CHOOSE and SWITCH pass the argument they choose (`chosenArgument`, now exported from unionCalls.ts);
   IFERROR and IFNA their first argument unless its value is the error caught, then their second, and nothing for a
-  table first argument (decided element by element) or a malformed call; LET its calculation with its names written
-  in, injected. `passedThrough` follows the rule through every call reached.
-- `passingReader` (answeredReferences.ts) builds the reader from the evaluator context: LET is written in by
-  `letWrittenInPlace`, as LET binds a reference, and only when the LET answers alike each time it is evaluated.
+  table first argument (decided element by element) or a malformed call. `passedThrough` follows the rule through
+  every call reached.
+- LET passes a reference only by a permit-list read from its text (`src/engine/plainLetReference.ts`): its
+  calculation, after names bound to names are followed (nested LETs and shadowing included), is a bound name whose
+  value is a plain reference (a cell or range, perhaps on a sheet; no call, operator or bracket), or is itself a plain
+  reference. Every other LET passes nothing, as on main, so LET's binding is not repeated in the rewrite. A LET is
+  also declined outside its registered argument count (`takesArgumentCount` on LET's definition, nested LETs
+  included) and when it may answer anew when evaluated again.
+- `passingReader` (answeredReferences.ts) builds the reader from the evaluator context.
 - `resolveChoiceRanges` also matches IFERROR, IFNA and LET, and asks `passedThrough`; `calledReference` asks it too.
 - The comment on `READ_AS_REFERENCE` (rangeOperandBrackets.ts) is corrected; the list itself is unchanged.
 - IFERROR and IFNA decline a first argument that may answer anew when evaluated again (a draw), as LET does, so a
@@ -36,8 +41,12 @@ CHOOSE and SWITCH, and LET only to a union:
   `=SUM(B2:IF(TRUE,INDIRECT("A11"),B1))`, and the same through IFERROR or IFNA) is not followed where the chain is
   rewritten ahead of evaluation; a blank cell reached that way is still read as a time, and a filled one is `#VALUE!`
   under SUM, as on main. Separate root cause: the issue comment's second symptom. Hence "Part of #277".
-- A LET binding an IFERROR or IFNA binds its value rather than its reference, and a LET binding an error or a volatile
-  value is not written in, wherever the LET is read (`ROW(LET(x,IFNA(B2,1),x))` is `#VALUE!` on main).
+- The LET permit-list deliberately declines LETs Excel would follow: a calculation that is IF, CHOOSE, OFFSET or any
+  other call over bound names (`=SUM(A1:LET(x,,IF(ISBLANK(x),B2,C3)))`, `=ROWS(A1:LET(x,1,OFFSET(C3,0,0)))`), and a
+  name bound to a call answering a reference (`=SUM(A1:LET(x,XLOOKUP(1,A1,B2),x))`, `=SUM(A1:LET(x,CHOOSE(2,B1,B2),x))`).
+  These keep main's `#VALUE!`. Following them would need LET's own binding (held values, an empty value, grouping).
+- A LET binding an IFERROR or IFNA binds its value rather than its reference wherever the LET is read
+  (`ROW(LET(x,IFNA(B2,1),x))` is `#VALUE!` on main).
 - The bracket list in rangeOperandBrackets.ts is unchanged, so the cross-sheet bracketed chain
   `=SUM((B2):IFNA(A11,Sheet2!A1))` stays `#VALUE!`. Other bracketed chains do change with the fix
   (`=SUM((A1):IFERROR(B2,1))` answers as its IF spelling).
@@ -48,9 +57,10 @@ CHOOSE and SWITCH, and LET only to a union:
 - `tests/engine/test_passedReference.ts`: the rule with an injected reader in both directions, the issue's table, the
   error-first-argument case, LET shadowing and nesting, nesting with IF and CHOOSE, the loop path, non-reference
   results, errors, sheet-qualified chains, and a generated nest of passing calls around a cell compared with the cell
-  written directly (`PASSED_REFERENCE_SEED`). Break-verified by reverting the routing in choiceRanges.ts and
-  evaluator.ts, each on its own.
-- A differential against main's source over generated range chains of every call kind, blank and filled targets, and
-  other sheets: every changed answer is in a formula holding IFERROR, IFNA or LET, and each matches the formula's IF
-  spelling except where that spelling reaches OFFSET or INDIRECT through a choice (the open item above).
+  written directly (`PASSED_REFERENCE_SEED`); the LET permit-list in both directions and LET's argument-count
+  boundary. Break-verified by reverting the routing in choiceRanges.ts and evaluator.ts, and each guard, on its own.
+- A differential against main's source over a generated sample of range chains (every call kind, blank and filled
+  targets, other sheets, a bracketed start): in that sample every changed answer is in a formula holding IFERROR, IFNA
+  or LET and matches the formula's IF spelling. The claim is the sample's, not a rule: a bracketed chain naming a sheet
+  among a LET's arguments keeps its brackets, and an IF wrapping a reference call is not always the reference itself.
 - The gate in CLAUDE.md.

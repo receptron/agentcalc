@@ -6,6 +6,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { passedArgument, passedThrough, type PassingReader } from "../../src/engine/passedReference.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
 import { NA_ERROR, DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
@@ -38,6 +40,11 @@ const expectAnswers = (cases: readonly (readonly [string, CellValue])[]): void =
 // A1:B2 and A1:C3 summed, and B2:A11 (A2:B11) summed.
 const [A1_B2, A1_C3, B2_A11] = [1 + 2 + 11 + 12, 1 + 2 + 3 + 11 + 12 + 13 + 21 + 22 + 23, 927];
 
+const LET_MOST_ARGUMENTS = functionRegistry.get("LET")?.maxArgs ?? 0;
+// Each pair is a name and its value; the last argument is the calculation.
+const LET_MOST_PAIRS = (LET_MOST_ARGUMENTS - 1) / 2;
+const pairsOf = (count: number): string => Array.from({ length: count }, (_, at) => `var_${at},1`).join(",");
+
 describe("passedArgument", () => {
   const values: Record<string, FormulaValue> = { B2: 12, A11: 0, "1/0": DIV_ZERO_ERROR, "NA()": NA_ERROR, "B2:C3": [[12, 13]] };
   const evaluate = (text: string): FormulaValue => values[text] ?? (text === "TRUE" ? true : 0);
@@ -46,7 +53,7 @@ describe("passedArgument", () => {
     evaluate: (text) => (text === "B2:C3" ? VALUE_ERROR : evaluate(text)),
     evaluateKeepingTables: evaluate,
     answersAlike: (text) => !text.includes("DRAW()"),
-    letWritten: (text) => ({ "LET(x,B2,x)": "B2", "LET(x,1,x+1)": "1+1" })[text] ?? null,
+    takesLetArguments: (count) => count <= LET_MOST_ARGUMENTS,
   };
 
   it("passes IFERROR's and IFNA's first argument unless its value is the error caught", () => {
@@ -60,7 +67,7 @@ describe("passedArgument", () => {
 
   it("passes LET's calculation as written in, and what IF, IFS, CHOOSE and SWITCH choose", () => {
     assert.equal(passedArgument("LET(x,B2,x)", reader), "B2");
-    assert.equal(passedArgument("LET(x,1,x+1)", reader), "1+1");
+    assert.equal(passedArgument("LET(x,1,x+1)", reader), null);
     assert.equal(passedArgument("IF(TRUE,B2,C3)", reader), "B2");
     assert.equal(passedArgument("(IF(TRUE,B2,C3))", reader), "B2");
   });
@@ -84,6 +91,50 @@ describe("passedArgument", () => {
     assert.equal(passedThrough("IFERROR(1/0,SUM(C3))", reader), "SUM(C3)");
     assert.equal(passedThrough("IFERROR(1/0,)", reader), null);
     assert.equal(passedThrough("B2", reader), null);
+  });
+});
+
+describe("plainLetReference", () => {
+  const takes = (count: number): boolean => count <= LET_MOST_ARGUMENTS;
+
+  it("passes a plain reference through names bound to names, nested LETs and shadowing", () => {
+    assert.equal(plainLetReference("LET(x,B2,x)", takes), "B2");
+    assert.equal(plainLetReference("LET(x, Sheet2!B2:C3 ,y,x,y)", takes), "Sheet2!B2:C3");
+    assert.equal(plainLetReference("LET(x,B2,LET(x,C3,x))", takes), "C3");
+    assert.equal(plainLetReference("LET(x,C3,LET(y,B2,x))", takes), "C3");
+    assert.equal(plainLetReference("LET(X,B2,x)", takes), "B2");
+    assert.equal(plainLetReference("LET(x,7,B2)", takes), "B2");
+    assert.equal(plainLetReference("(LET(x,B2,x))", takes), "B2");
+  });
+
+  it("declines a value or calculation that is not plain, a bad name, a bad count and any other text", () => {
+    assert.equal(plainLetReference("LET(x,(B2),x)", takes), null);
+    assert.equal(plainLetReference("LET(x,,x)", takes), null);
+    assert.equal(plainLetReference("LET(x,7,x)", takes), null);
+    assert.equal(plainLetReference("LET(x,INDEX(A1:B2,1,1),x)", takes), null);
+    assert.equal(plainLetReference("LET(x,B2,IF(TRUE,x))", takes), null);
+    assert.equal(plainLetReference("LET(x,B2,x+1)", takes), null);
+    assert.equal(plainLetReference("LET(x,B2,(x))", takes), null);
+    assert.equal(plainLetReference("LET(B3,B2,B3)", takes), null);
+    assert.equal(plainLetReference("LET(x,B2)", takes), null);
+    assert.equal(plainLetReference("LET(x,B2,y,C3)", takes), null);
+    assert.equal(
+      plainLetReference("LET(x,B2,x)", () => false),
+      null,
+    );
+    assert.equal(
+      plainLetReference("LET(y,B2,LET(x,1,y))", (count) => count > 3),
+      null,
+    );
+    assert.equal(plainLetReference("IF(TRUE,B2)", takes), null);
+    assert.equal(plainLetReference("", takes), null);
+  });
+
+  it("reads a plain reference as one with no call, operator or bracket", () => {
+    assert.equal(isPlainReference("B2"), true);
+    assert.equal(isPlainReference("'My Sheet'!A1:B3"), true);
+    assert.equal(isPlainReference("'Q(1)'!A1"), true);
+    ["(B2)", "B2+1", "B2,C3", "SUM(B2)", "x", "", "7"].forEach((text) => assert.equal(isPlainReference(text), false, text));
   });
 });
 
@@ -152,6 +203,30 @@ describe("LET beside the range operator", () => {
     ]);
   });
 
+  it("passes a reference only at LET's registered argument count, nested LETs included", () => {
+    expectAnswers([
+      [`=SUM(A1:LET(${pairsOf(LET_MOST_PAIRS)},B2))`, A1_B2],
+      [`=SUM(A1:LET(${pairsOf(LET_MOST_PAIRS + 1)},B2))`, "#ERROR!"],
+      [`=SUM(A1:LET(y,B2,LET(${pairsOf(LET_MOST_PAIRS + 1)},y)))`, "#ERROR!"],
+    ]);
+  });
+
+  // Deliberately narrower than Excel: a calculation deciding on a bound value, or calling anything, is left to LET
+  // itself (main's #VALUE!) rather than read by a second copy of LET's binding, which these would read wrongly.
+  it("declines a calculation that is no plain reference or bound name, as main does", () => {
+    expectAnswers([
+      ["=SUM(A1:LET(x,,IF(ISBLANK(x),B2,C3)))", "#VALUE!"],
+      ["=ROWS(A1:LET(x,,IF(ISBLANK(x),OFFSET(B2,0,0),OFFSET(C3,0,0))))", "#VALUE!"],
+      ['=SUM(A1:LET(x,"1",IF(SUM(x)=0,B2,C3)))', "#VALUE!"],
+      ['=ROWS(A1:LET(x,"1",IF(SUM(x)=0,OFFSET(B2,0,0),OFFSET(C3,0,0))))', "#VALUE!"],
+      ["=SUM(A1:LET(x,(B2),IF(ISREF(x),C3,B2)))", "#VALUE!"],
+      ["=ROWS(A1:LET(x,(B2),IF(ISREF(x),OFFSET(C3,0,0),OFFSET(B2,0,0))))", "#VALUE!"],
+      ["=ROWS(A1:LET(x,1,OFFSET(C3,0,0)))", "#VALUE!"],
+      ["=SUM(A1:LET(x,CHOOSE(2,B1,B2),x))", "#VALUE!"],
+      ["=SUM(A1:LET(x,XLOOKUP(1,A1,B2),x))", "#VALUE!"],
+    ]);
+  });
+
   it("answers #VALUE! for a calculation that is no reference, and a bound error as it is", () => {
     expectAnswers([
       ["=SUM(A1:LET(x,RAND(),B2))", "#VALUE!"],
@@ -168,7 +243,6 @@ describe("passing calls nested and on sheets", () => {
       ["=SUM(A1:IF(TRUE,IFERROR(B2,1)))", A1_B2],
       ["=SUM(A1:CHOOSE(2,B1,LET(x,B2,x)))", A1_B2],
       ["=SUM(A1:IFERROR(IF(FALSE,1,C3),B2))", A1_C3],
-      ["=SUM(A1:LET(x,CHOOSE(2,B1,B2),x))", A1_B2],
       ["=IF(TRUE,SUM(A1:IFNA(B2,1)))", A1_B2],
     ]);
   });
@@ -177,7 +251,6 @@ describe("passing calls nested and on sheets", () => {
     expectAnswers([
       ["=ROWS(A1:IF(TRUE,OFFSET(C3,0,0)))", 3],
       ["=ROWS(A1:IFERROR(1/0,OFFSET(C3,0,0)))", 3],
-      ["=ROWS(A1:LET(x,1,OFFSET(C3,0,0)))", 3],
       ['=COLUMNS(IFNA(INDIRECT("C3"),E1):A1)', 3],
     ]);
   });
@@ -197,17 +270,14 @@ const baseSeed = Number(process.env["PASSED_REFERENCE_SEED"] ?? Date.now() % 1_0
 const DECOYS = ["B1", "F9", "7", "1/0"];
 const TARGETS = ["B2", "C3", "E5", "A11", "B12", "F12"];
 
-// A LET binding an IFERROR or IFNA binds its value, not its reference, and one binding an error is not written in,
-// wherever it is read (`ROW(LET(x,IFNA(B2,1),x))`, `ROW(LET(x,1/0,y,B2,y))` are #VALUE!), so a LET wraps only calls
-// holding neither and binds no error.
-const BINDS_A_VALUE = /IFERROR|IFNA/;
-const LET_DECOYS = ["B1", "F9", "7"];
+// A LET passes only a plain reference its calculation reaches through bound names, so a LET wraps only the cell.
+const LET_DECOYS = ["B1", "F9", "7", "1/0"];
 
 /** A passing call that answers `inner`, a decoy in each argument it does not pass. */
 function wrapped(inner: string, random: Random): string {
   const decoy = pick(random, DECOYS);
   const letDecoy = pick(random, LET_DECOYS);
-  const lets = BINDS_A_VALUE.test(inner) ? [] : [`LET(x,${inner},x)`, `LET(x,${letDecoy},y,${inner},y)`, `LET(x,${inner},LET(y,x,y))`];
+  const lets = !isPlainReference(inner) ? [] : [`LET(x,${inner},x)`, `LET(x,${letDecoy},y,${inner},y)`, `LET(x,${inner},LET(y,x,y))`];
   return pick(random, [
     `IF(TRUE,${inner},${decoy})`,
     `CHOOSE(2,${decoy},${inner})`,

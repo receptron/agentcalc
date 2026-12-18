@@ -18,6 +18,7 @@ import { mayNameReference } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutGroupingBrackets } from "./bracketedReference";
+import { takesArgumentCount } from "./functionArity";
 import { evaluatesAlike } from "./answersAlike";
 import type { PassingReader } from "./passedReference";
 
@@ -67,12 +68,10 @@ function letRangeBy(text: string, context: EvaluatorContext): string | null {
   return letRange(text, STAND_IN, referenceOf) === null ? null : letRange(text, (part) => outcomeOf(part, context), referenceOf);
 }
 
-/** The LET call `text`'s calculation with its names written in, its values by `evaluate`; null for any
- *  other text and for a LET that may answer differently each time. */
-function letWrittenBy(text: string, evaluate: Evaluate, context: EvaluatorContext): string | null {
-  const call = callParts(text);
-  if (call?.name !== "LET" || !letEvaluatesAlike(text, call.args, (name) => functionRegistry.isBuiltIn(name))) return null;
-  return letWrittenInPlace(text, evaluate, { mayAnswerTable: answersTable, referenceOf: boundReferenceOf(context) });
+/** Whether LET takes `count` arguments, as it is registered. */
+function takesLetArguments(count: number): boolean {
+  const definition = functionRegistry.get("LET");
+  return definition !== undefined && takesArgumentCount(definition, count);
 }
 
 /** How a call beside a range operator passes a reference through (passedReference.ts), read in `context`:
@@ -81,7 +80,7 @@ const passingReader = (context: EvaluatorContext, evaluate: Evaluate): PassingRe
   evaluate,
   evaluateKeepingTables: (text) => tableOutcomeOf(text, context),
   answersAlike: (text) => evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)),
-  letWritten: (text) => letWrittenBy(text, evaluate, context),
+  takesLetArguments,
 });
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved

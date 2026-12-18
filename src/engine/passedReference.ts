@@ -1,24 +1,24 @@
 /**
  * Which calls pass a reference through, as Excel reads them beside a range operator (`A1:IFERROR(B2,1)` is
  * `A1:B2`): IF, IFS, CHOOSE and SWITCH the argument they choose, IFERROR and IFNA their first argument
- * unless its value is the error they catch (then their second), and LET its calculation with its names
- * written in. Pure: evaluation and LET's writing are injected.
+ * unless its value is the error they catch (then their second), and LET only a plain reference its
+ * calculation reaches (plainLetReference.ts). Pure: evaluation and LET's argument count are injected.
  */
 
 import { callParts, chosenArgument, type Evaluate } from "./unionCalls";
 import { isCellArray } from "./cellArray";
+import { plainLetReference, type TakesLetArguments } from "./plainLetReference";
 import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
-/** How a passing call is read: its deciding arguments evaluated, and a LET written out in place. */
+/** How a passing call is read: its deciding arguments evaluated, and the checks before one is followed. */
 export interface PassingReader {
   evaluate: Evaluate;
   /** IFERROR's or IFNA's first argument evaluated with a table kept whole, so a table is told from an error. */
   evaluateKeepingTables: Evaluate;
   /** Whether `text` answers alike each time it is evaluated: a draw (`RAND()`) is not read ahead. */
   answersAlike: (text: string) => boolean;
-  /** The LET call's calculation with its names written in, or null when it cannot be written. */
-  letWritten: (text: string) => string | null;
+  takesLetArguments: TakesLetArguments;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -43,7 +43,7 @@ function fallbackPassed(name: string, args: string[], reader: PassingReader): st
 export function passedArgument(text: string, reader: PassingReader): string | null {
   const call = callParts(text);
   if (call === null) return null;
-  if (call.name === "LET") return reader.letWritten(text);
+  if (call.name === "LET") return reader.answersAlike(text) ? plainLetReference(text, reader.takesLetArguments) : null;
   if (call.name === "IFERROR" || call.name === "IFNA") return fallbackPassed(call.name, call.args, reader);
   return chosenArgument(call.name, call.args, reader.evaluate);
 }
