@@ -134,9 +134,21 @@ function takesX(a: BetaShape): boolean {
   return inX >= RESOLVED_SPACINGS || (inX >= PLACED_SPACINGS && inX > placedSpacings(a));
 }
 
+// A subnormal integral's relative tolerance underflows, so its pieces never settle; with g lifted by this they do.
+const SUBNORMAL_LIFT = 2 ** 64;
+const SMALLEST_NORMAL = 2 ** -1022;
+const isSubnormal = (value: number): boolean => value !== 0 && Math.abs(value) < SMALLEST_NORMAL;
+
+/** ∫ A's density · g(point) over (0, 1); a subnormal answer is taken again with g lifted (`SUBNORMAL_LIFT`). */
+export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
+  const value = integratedOverBeta(a, b, g, scale);
+  if (!isSubnormal(value)) return value;
+  return integratedOverBeta(a, b, (point) => g(point) * SUBNORMAL_LIFT, scale) / SUBNORMAL_LIFT;
+}
+
 /** ∫ A's density · g(point) over (0, 1). Over t, an A too narrow to be placed (`PLACED_SPACINGS`) is integrated as
  *  before (`asBefore`). */
-export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
+function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale: number): number {
   const interior = interiorBreaks(a, b, scale);
   if (takesX(a)) {
     const integrand = (x: number): number => densityTimes(x, a, g);

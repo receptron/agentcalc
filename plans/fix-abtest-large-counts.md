@@ -34,8 +34,9 @@ Two causes, each enough on its own:
   breaks, B's where the integrand is its distribution, and a lift's scaled B its end at 1/scale. Past the placement bound A is integrated by main's method, on this PR's shapes, spreads and tails. Within it, agreement falls as the spread nears that bound: a node's density and tail are read up to a
   double's placement away, so the relative error grows with the tail's depth z = √(−2 ln p), taken as at least 1, over
   the spacings the narrower arm's spread spans, on top of the agreement every quadrature here is held to. That bound is stated for the pinned references, below
-  2^53 and past it, not for every placed arm: deeper tails and tiny-mean arms integrated over x miss it, as main does at the examples in the PR body, and go to
-  #290 (review 11). A smooth arm of a tiny mean is integrated over x wherever x spans more doubles than the logit and
+  2^53 and past it, not for every placed arm: deeper tails miss it, as main does at the example in the PR body, and go to
+  #290 (review 11). Equal tiny-mean arms integrated over x, review 11's other example, miss it only on the beta series
+  alone: with the gamma limit `(1E13,1E300,1E13,1E300)` meets it (review 20). A smooth arm of a tiny mean is integrated over x wherever x spans more doubles than the logit and
   enough to be placed, as main integrates it (review 12: `(1E16,1E50,1E16,1E50)` was `#NUM!` here, 0.49999998 on main). The tests bound by `PLACEMENT_ERROR_PER_DEPTH` against mpmath references (review 7: a balanced
   comparison just inside the bound was off by more than `NARROW_AGREEMENT`). Main loses accuracy the same way below
   2^53 as the counts near it. Arms far apart, such as B's shapes 1.5 and 1E18 beside A's 1.5 and 1, were wrong on main
@@ -50,6 +51,15 @@ Two causes, each enough on its own:
   main).
 - A tail bound past the largest double (a prior shape near the smallest double) answers `#NUM!` rather than failing
   to build its breaks.
+- Review 20, tiny answers at ordinary counts: the expected loss's x·F_B(x) − E[pB]·F_B⁺(x) cancels below B's mean,
+  and on this PR's breaks and closed-form tails its rounding noise kept pieces from
+  settling until the quadrature's budget ran out (`=BAYES.ABTEST(0,350,550,550,1,1,"expected_loss")`, exact
+  1/(552·C(903,351)); `(0,951,480,592,1,1,"expected_loss")` beside A's α of 1). Below a fraction of B's mean it is now
+  summed as a series of positive terms, x^α(1 − x)^β/B(α, β) · Σ_{n≥1} xⁿ (α+β)_{n−1}/(α+1)_{n−1} · (α+βn)/(α(α+β)(α+n))
+  (`beta-conditional-loss-math.ts`), and as the difference above it. For a β of 1 that series is x^(α+1)/(α+1); the
+  closed form is not taken separately, as the series meets it within the suite's agreement. A subnormal integral's
+  relative tolerance underflows, so its pieces never settle: `overBeta` takes it again with g scaled by 2^64 and
+  divides back (`=BAYES.ABTEST(583,583,24,596,0.5,0.5)`), for the probability, the loss and the lift alike.
 
 ## Scope
 

@@ -6,6 +6,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR } from "../spreadsheet-errors";
+import { conditionalLoss } from "./beta-conditional-loss-math";
 import { cdfAt, meanOf, overBeta, scaledPoint, upperTailAt, type BetaShape } from "./beta-quadrature-math";
 import { brentRoot } from "./brent-math";
 import { logBeta } from "./special-functions";
@@ -49,14 +50,8 @@ export function probabilityBBetter(a: BetaShape, b: BetaShape): number {
   return quadratureBBeatsA(a, b);
 }
 
-/** E[max(pA − pB, 0)], the rate expected to be lost by choosing B: ∫ f_A(x) (x·F_B(x) − E[pB]·F_B⁺(x)) dx, B⁺ = Beta(αB + 1, βB). */
-export function expectedLossOfB(a: BetaShape, b: BetaShape): number {
-  const raised = { alpha: b.alpha + 1, beta: b.beta };
-  return Math.max(
-    0,
-    overBeta(a, b, (point) => point.x * cdfAt(point, b) - meanOf(b) * cdfAt(point, raised)),
-  );
-}
+/** E[max(pA − pB, 0)], the rate expected to be lost by choosing B: ∫ f_A(x) E[max(x − pB, 0)] dx. */
+export const expectedLossOfB = (a: BetaShape, b: BetaShape): number => Math.max(0, overBeta(a, b, conditionalLoss(b)));
 
 /** P(ln pB − ln pA ≤ u) − p: the log ratio's distribution function, less the target. */
 function logRatioBelow(a: BetaShape, b: BetaShape, p: number) {

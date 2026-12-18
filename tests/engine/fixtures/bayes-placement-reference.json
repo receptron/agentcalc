@@ -44,6 +44,26 @@
       "kind": "liftLower",
       "arms": "1,2,3,3,1,0.0625,\"lift_interval\"",
       "expected": 7.998256304359583e-5
+    },
+    {
+      "kind": "lossBetaOne",
+      "arms": "0,350,550,550,1,1,\"expected_loss\"",
+      "expected": 6.168632889190005e-264
+    },
+    {
+      "kind": "lossBetaOne",
+      "arms": "0,300,100,100,3,1,\"expected_loss\"",
+      "expected": 4.130477148071054e-98
+    },
+    {
+      "kind": "lossAlphaOne",
+      "arms": "0,951,480,592,1,1,\"expected_loss\"",
+      "expected": 6.608759902847088e-295
+    },
+    {
+      "kind": "subnormal",
+      "arms": "583,583,24,596,0.5,0.5",
+      "expected": 1.7221787065e-313
     }
   ]
 }

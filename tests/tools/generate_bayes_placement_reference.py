@@ -10,7 +10,10 @@ count is taken as the double the engine reads (`3.6E19-25500000000` is that subt
   whose error at these shapes is O(z^4/n), far below the placement error the test allows;
 - narrowB: E[B^a] for A ~ Beta(a, 1) and B ~ Beta(b, f), which is P(B > A), from log-gamma;
 - liftLower: the lower end of the 95% interval of pB/pA - 1 for arms (1, 2) and (3, 3) with prior (1, 1/16), the root
-  of the lift's distribution function, itself a quadrature.
+  of the lift's distribution function, itself a quadrature;
+- lossBetaOne: the expected loss of B ~ Beta(b, 1) at ordinary counts, E[A^(b+1)]/(b+1), from beta functions;
+- lossAlphaOne: the expected loss beside A ~ Beta(1, f) at ordinary counts, E[(1 - B)^(f+1)]/(f+1), from beta functions;
+- subnormal: a subnormal P(B > A) at ordinary counts, the quadrature of B's density times A's distribution.
 Regenerate with:  uv run tests/tools/generate_bayes_placement_reference.py
 """
 
@@ -63,6 +66,30 @@ def lift_lower() -> mp.mpf:
     return mp.findroot(lambda lift: lift_cdf(lift) - mp.mpf("0.025"), mp.mpf("0.0001"))
 
 
+LOSS_BETA_ONE_ARMS = [(0, 350, 550, 550, 1, 1), (0, 300, 100, 100, 3, 1)]
+
+
+def loss_beta_one(c1: int, n1: int, c2: int, n2: int, prior_a: int, prior_b: int) -> mp.mpf:
+    a, f = mp.mpf(prior_a + c1), mp.mpf(prior_b + n1 - c1)
+    b = mp.mpf(prior_a + c2)
+    assert prior_b + n2 - c2 == 1
+    return mp.beta(a + b + 1, f) / (mp.beta(a, f) * (b + 1))
+
+
+def loss_alpha_one(c1: int, n1: int, c2: int, n2: int, prior_a: int, prior_b: int) -> mp.mpf:
+    assert prior_a + c1 == 1
+    f = mp.mpf(prior_b + n1 - c1)
+    b, g = mp.mpf(prior_a + c2), mp.mpf(prior_b + n2 - c2)
+    return mp.beta(b, g + f + 1) / (mp.beta(b, g) * (f + 1))
+
+
+def subnormal() -> mp.mpf:
+    a_shape = (mp.mpf("583.5"), mp.mpf("0.5"))
+    b_shape = (mp.mpf("24.5"), mp.mpf("572.5"))
+    pieces = [mp.mpf(k) / 160 for k in range(161)]
+    return mp.quad(lambda y: beta_density(y, b_shape) * mp.betainc(*a_shape, 0, y, regularized=True), pieces, maxdegree=10)
+
+
 def beta_density(x: mp.mpf, shape: tuple[mp.mpf, mp.mpf]) -> mp.mpf:
     a, b = shape
     return x ** (a - 1) * (1 - x) ** (b - 1) / mp.beta(a, b)
@@ -71,6 +98,10 @@ def beta_density(x: mp.mpf, shape: tuple[mp.mpf, mp.mpf]) -> mp.mpf:
 cases = [{"kind": "placed", "arms": arms, "expected": float(placed_probability(*counts))} for arms, counts in PLACED_ARMS]
 cases.append({"kind": "narrowB", "arms": "149533581377536,149533581377536,1E26,1E26+67E10", "expected": float(narrow_b())})
 cases.append({"kind": "liftLower", "arms": '1,2,3,3,1,0.0625,"lift_interval"', "expected": float(lift_lower())})
+cases += [{"kind": "lossBetaOne", "arms": ",".join(map(str, arms)) + ',"expected_loss"', "expected": float(loss_beta_one(*arms))} for arms in LOSS_BETA_ONE_ARMS]
+LOSS_ALPHA_ONE_ARMS = (0, 951, 480, 592, 1, 1)
+cases.append({"kind": "lossAlphaOne", "arms": ",".join(map(str, LOSS_ALPHA_ONE_ARMS)) + ',"expected_loss"', "expected": float(loss_alpha_one(*LOSS_ALPHA_ONE_ARMS))})
+cases.append({"kind": "subnormal", "arms": "583,583,24,596,0.5,0.5", "expected": float(subnormal())})
 # Prettier writes an exponent without its leading zero (1e-5, not 1e-05), and checks the fixture so.
 text = re.sub(r"e([-+])0(\d)", r"e\1\2", json.dumps({"cases": cases}, indent=2)) + "\n"
 OUT.write_text(text)

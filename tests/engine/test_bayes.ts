@@ -417,6 +417,29 @@ describe("a Beta posterior's shapes past 2^53", () => {
   });
 });
 
+describe("BAYES.ABTEST at ordinary counts where the answer is tiny", () => {
+  it("keeps the expected loss beside a B of β 1, over the logit and over x", () => {
+    const references = placementCases("lossBetaOne");
+    assert.equal(references.length, 2);
+    references.forEach(({ arms, expected }) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, expected, QUADRATURE_AGREEMENT), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("keeps the expected loss far below B's mean, where the difference of distributions cancels", () => {
+    const [reference] = placementCases("lossAlphaOne");
+    const [found] = answers(`=BAYES.ABTEST(${reference?.arms ?? ""})`);
+    assert.ok(close(found, reference?.expected ?? Number.NaN, QUADRATURE_AGREEMENT), String(found));
+  });
+
+  it("keeps a subnormal probability", () => {
+    const [reference] = placementCases("subnormal");
+    const [found] = answers(`=BAYES.ABTEST(${reference?.arms ?? ""})`);
+    assert.ok(close(found, reference?.expected ?? Number.NaN, QUADRATURE_AGREEMENT), String(found));
+  });
+});
+
 describe("BAYES.ABTEST against closed forms for heavy-tailed Beta(α, 1) arms", () => {
   HEAVY_TAILED_PRIORS.forEach((prior) =>
     HEAVY_TAILED_SUCCESSES.forEach(([successesA, successesB]) => {
