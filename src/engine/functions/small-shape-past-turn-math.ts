@@ -15,7 +15,7 @@ const ZETA_MINUS_ONE = [
 ];
 const FIRST_ZETA_POWER = 2;
 // The largest b taken: the ζ series' terms then fall by 8 each, so the table above reaches a double's digits.
-const SMALL_SHAPE = 0.25;
+export const SMALL_SHAPE = 0.25;
 // Below this a, M grows like 1/a and its rounding can move the answer by an ulp; for comparable tiny shapes that
 // answer sits near ½, where the subtraction this route avoids does not cancel, on a plateau BETA.INV bisects.
 const SMALLEST_FIRST_SHAPE = 1e-3;
@@ -99,7 +99,7 @@ function upperLogOverB(y: number, logY: number, a: number, b: number, stirlingRi
   return logY + Math.log(top + b) - logGammaOnePlusOverB(b) + rest + relativeLog(b * series) * series;
 }
 
-/** scale · I_x(a, b) = scale · (1 − I_y(b, a)) for a small b, from y = 1 − x and ln y; scale is ½ or 1. */
+/** scale · I_x(a, b) = scale · (1 − I_y(b, a)) for a small b, from y = 1 − x and ln y; scale is a power of 2. */
 export function smallShapePastTurn(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB, scale = 1): number {
   const logUpperOverB = upperLogOverB(y, logY, a, b, stirlingRiseOverB);
   const exponent = b * logUpperOverB;

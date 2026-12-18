@@ -12,6 +12,8 @@ import { log1pmx } from "./log1pmx";
 import { isNearBetaMean } from "./largeShapeBeta";
 import { normalCdf, normalQuantile } from "./distribution-math";
 import { binomialTerm, binomialTermOfSides, poissonTerm } from "./binomialTerm";
+import { targetScale } from "./subnormal-target-math";
+import { bracketMidpoint, doubledBracketTop } from "./doubling-bracket-math";
 
 const LN2 = Math.LN2;
 const MAX_BISECTIONS = 1100;
@@ -21,36 +23,43 @@ const TIE_TOLERANCE = 1e-12;
 
 // ---------------------------------------------------------------- inverses
 
+/** A tail as an inverse reads it: `tail(x, scale)` is scale times the tail at x, for a power-of-2 scale. */
+type ScaledTail = (x: number, scale: number) => number;
+
 /** The x in [low, high] where the increasing `cdf` reaches `p`, the bracket widened upward until
- *  it holds the answer, then bisected until it is as narrow as a double can tell. */
-function invertIncreasing(cdf: (x: number) => number, p: number, low: number, high: number): number {
-  const bracket = { low, high };
-  while (cdf(bracket.high) < p && bracket.high < Number.MAX_VALUE / 2) bracket.high *= 2;
+ *  it holds the answer, then bisected until it is as narrow as a double can tell; NaN where the answer
+ *  is past the largest double. Both sides are compared at the target's scale. */
+function invertIncreasing(cdf: ScaledTail, p: number, low: number, high: number): number {
+  const scale = targetScale(p);
+  const target = p * scale;
+  const bracket = { low, high: doubledBracketTop(high, (x) => cdf(x, scale) < target) };
+  if (Number.isNaN(bracket.high)) return Number.NaN;
   for (let step = 0; step < MAX_BISECTIONS; step += 1) {
-    const middle = (bracket.low + bracket.high) / 2;
+    const middle = bracketMidpoint(bracket.low, bracket.high);
     if (middle === bracket.low || middle === bracket.high) break;
-    if (cdf(middle) < p) bracket.low = middle;
+    if (cdf(middle, scale) < target) bracket.low = middle;
     else bracket.high = middle;
     if (bracket.high - bracket.low <= RELATIVE_WIDTH * Math.abs(middle)) break;
   }
-  return (bracket.low + bracket.high) / 2;
+  return bracketMidpoint(bracket.low, bracket.high);
 }
 
 /** The x where the decreasing `upper` tail falls to `q`: where the increasing `-upper` reaches `-q`. */
-const invertDecreasing = (upper: (x: number) => number, q: number, low: number, high: number): number => invertIncreasing((x) => -upper(x), -q, low, high);
+const invertDecreasing = (upper: ScaledTail, q: number, low: number, high: number): number => invertIncreasing((x, scale) => -upper(x, scale), -q, low, high);
 
 // ---------------------------------------------------------------- chi-square
 
-export const chiSquareCdf = (x: number, df: number): number => regularizedGammaLower(df / 2, x / 2);
-export const chiSquareUpper = (x: number, df: number): number => regularizedGammaUpper(df / 2, x / 2);
+export const chiSquareCdf = (x: number, df: number, scale = 1): number => regularizedGammaLower(df / 2, x / 2, scale);
+export const chiSquareUpper = (x: number, df: number, scale = 1): number => regularizedGammaUpper(df / 2, x / 2, scale);
 
 export function chiSquareDensity(x: number, df: number): number {
   if (x === 0) return df === 2 ? 0.5 : df < 2 ? Infinity : 0;
   return Math.exp((df / 2 - 1) * Math.log(x) - x / 2 - (df / 2) * LN2 - logGamma(df / 2));
 }
 
-export const chiSquareQuantile = (p: number, df: number): number => (p === 0 ? 0 : invertIncreasing((x) => chiSquareCdf(x, df), p, 0, df + 1));
-export const chiSquareUpperQuantile = (q: number, df: number): number => (q === 1 ? 0 : invertDecreasing((x) => chiSquareUpper(x, df), q, 0, df + 1));
+export const chiSquareQuantile = (p: number, df: number): number => (p === 0 ? 0 : invertIncreasing((x, scale) => chiSquareCdf(x, df, scale), p, 0, df + 1));
+export const chiSquareUpperQuantile = (q: number, df: number): number =>
+  q === 1 ? 0 : invertDecreasing((x, scale) => chiSquareUpper(x, df, scale), q, 0, df + 1);
 
 // ---------------------------------------------------------------- F
 
@@ -58,20 +67,28 @@ export const chiSquareUpperQuantile = (q: number, df: number): number => (q === 
  *  −ln(1 + the other over it): a difference of two large logs would leave the large shapes' expansion
  *  an x already off in its last digits, which it magnifies. */
 function fBetaLogs(x: number, d1: number, d2: number): { logX: number; logComplement: number } {
-  const ratio = (d1 * x) / d2;
-  return { logX: -Math.log1p(1 / ratio), logComplement: -Math.log1p(ratio) };
+  const ratio = overflowSafeRatio(x, d1, d2);
+  if (Number.isFinite(ratio)) return { logX: -Math.log1p(1 / ratio), logComplement: -Math.log1p(ratio) };
+  const logRatio = Math.log(d1) + Math.log(x) - Math.log(d2);
+  return { logX: -Math.exp(-logRatio), logComplement: -logRatio };
 }
 
-export function fCdf(x: number, d1: number, d2: number): number {
+// A quantile's bracket reaches an x near the largest double, where d1·x overflows and d1·(x / d2) may not.
+function overflowSafeRatio(x: number, d1: number, d2: number): number {
+  const product = d1 * x;
+  return Number.isFinite(product) ? product / d2 : d1 * (x / d2);
+}
+
+export function fCdf(x: number, d1: number, d2: number, scale = 1): number {
   if (x <= 0) return 0;
   const { logX, logComplement } = fBetaLogs(x, d1, d2);
-  return regularizedBetaFromLogs(logX, logComplement, d1 / 2, d2 / 2);
+  return regularizedBetaFromLogs(logX, logComplement, d1 / 2, d2 / 2, scale);
 }
 
-export function fUpper(x: number, d1: number, d2: number): number {
-  if (x <= 0) return 1;
+export function fUpper(x: number, d1: number, d2: number, scale = 1): number {
+  if (x <= 0) return scale;
   const { logX, logComplement } = fBetaLogs(x, d1, d2);
-  return regularizedBetaFromLogs(logComplement, logX, d2 / 2, d1 / 2);
+  return regularizedBetaFromLogs(logComplement, logX, d2 / 2, d1 / 2, scale);
 }
 
 export function fDensity(x: number, d1: number, d2: number): number {
@@ -97,12 +114,13 @@ function fDensityPastRatio(x: number, ratio: number, d1: number, d2: number): nu
 const fDensityOfLogSides = (x: number, d1: number, d2: number, [logLower, logUpper]: [number, number]): number =>
   Math.exp((d1 / 2) * logLower + (d2 / 2) * logUpper - Math.log(x) - logBeta(d1 / 2, d2 / 2));
 
-export const fQuantile = (p: number, d1: number, d2: number): number => (p === 0 ? 0 : invertIncreasing((x) => fCdf(x, d1, d2), p, 0, 2));
-export const fUpperQuantile = (q: number, d1: number, d2: number): number => (q === 1 ? 0 : invertDecreasing((x) => fUpper(x, d1, d2), q, 0, 2));
+export const fQuantile = (p: number, d1: number, d2: number): number => (p === 0 ? 0 : invertIncreasing((x, scale) => fCdf(x, d1, d2, scale), p, 0, 2));
+export const fUpperQuantile = (q: number, d1: number, d2: number): number => (q === 1 ? 0 : invertDecreasing((x, scale) => fUpper(x, d1, d2, scale), q, 0, 2));
 
 // ---------------------------------------------------------------- gamma, exponential, Weibull
 
-export const gammaCdf = (x: number, shape: number, scale: number): number => regularizedGammaLower(shape, x / scale);
+/** P(X ≤ x), times `tailScale` (a power of 2) where an inverse asks for it. */
+export const gammaCdf = (x: number, shape: number, scale: number, tailScale = 1): number => regularizedGammaLower(shape, x / scale, tailScale);
 
 export function gammaDensity(x: number, shape: number, scale: number): number {
   if (x === 0) return shape === 1 ? 1 / scale : shape < 1 ? Infinity : 0;
@@ -110,9 +128,9 @@ export function gammaDensity(x: number, shape: number, scale: number): number {
 }
 
 export const gammaQuantile = (p: number, shape: number, scale: number): number =>
-  p === 0 ? 0 : invertIncreasing((x) => gammaCdf(x, shape, scale), p, 0, scale * (shape + 1));
+  p === 0 ? 0 : invertIncreasing((x, tailScale) => gammaCdf(x, shape, scale, tailScale), p, 0, scale * (shape + 1));
 export const gammaUpperQuantile = (q: number, shape: number, scale: number): number =>
-  q === 1 ? 0 : invertDecreasing((x) => regularizedGammaUpper(shape, x / scale), q, 0, scale * (shape + 1));
+  q === 1 ? 0 : invertDecreasing((x, tailScale) => regularizedGammaUpper(shape, x / scale, tailScale), q, 0, scale * (shape + 1));
 
 export const exponentialCdf = (x: number, rate: number): number => -Math.expm1(-rate * x);
 export const exponentialDensity = (x: number, rate: number): number => rate * Math.exp(-rate * x);
@@ -126,7 +144,7 @@ export function weibullDensity(x: number, shape: number, scale: number): number 
 
 // ---------------------------------------------------------------- beta
 
-export const betaCdf = (x: number, alpha: number, beta: number): number => regularizedBetaFromLogs(Math.log(x), Math.log1p(-x), alpha, beta);
+export const betaCdf = (x: number, alpha: number, beta: number, scale = 1): number => regularizedBetaFromLogs(Math.log(x), Math.log1p(-x), alpha, beta, scale);
 
 export function betaDensity(x: number, alpha: number, beta: number): number {
   if (x === 0) return alpha === 1 ? Math.exp(-logBeta(alpha, beta)) : alpha < 1 ? Infinity : 0;
@@ -151,20 +169,22 @@ function largeShapeBetaDensity(x: number, alpha: number, beta: number, lambda: n
 }
 
 const MEDIAN_PROBABILITY = 0.5;
-const betaUpper = (x: number, alpha: number, beta: number): number => regularizedBetaFromLogs(Math.log1p(-x), Math.log(x), beta, alpha);
+const betaUpper = (x: number, alpha: number, beta: number, scale: number): number => regularizedBetaFromLogs(Math.log1p(-x), Math.log(x), beta, alpha, scale);
 
 // Above ½ the upper tail is inverted instead: 1 − p is exact there, and the tail keeps the digits a
 // cumulative near 1 has lost.
 export const betaQuantile = (p: number, alpha: number, beta: number): number => {
   if (p === 1) return 1;
-  return p > MEDIAN_PROBABILITY ? invertDecreasing((x) => betaUpper(x, alpha, beta), 1 - p, 0, 1) : invertIncreasing((x) => betaCdf(x, alpha, beta), p, 0, 1);
+  return p > MEDIAN_PROBABILITY
+    ? invertDecreasing((x, scale) => betaUpper(x, alpha, beta, scale), 1 - p, 0, 1)
+    : invertIncreasing((x, scale) => betaCdf(x, alpha, beta, scale), p, 0, 1);
 };
 
 /** The x whose upper tail P(X > x) is q, as scipy's beta.isf: below ½ the tail itself is inverted, so a
  *  small q keeps the digits 1 − q would lose. */
 export const betaUpperQuantile = (q: number, alpha: number, beta: number): number => {
   if (q === 0) return 1;
-  return q < MEDIAN_PROBABILITY ? invertDecreasing((x) => betaUpper(x, alpha, beta), q, 0, 1) : betaQuantile(1 - q, alpha, beta);
+  return q < MEDIAN_PROBABILITY ? invertDecreasing((x, scale) => betaUpper(x, alpha, beta, scale), q, 0, 1) : betaQuantile(1 - q, alpha, beta);
 };
 
 // ---------------------------------------------------------------- lognormal
@@ -182,21 +202,23 @@ export const lognormalQuantile = (p: number, mean: number, sd: number): number =
 
 export const binomialPmf = (successes: number, trials: number, p: number): number => binomialTerm(successes, trials, p, 1 - p);
 
-/** P(S ≤ s) = I_{1−p}(n − s, s + 1). */
-export function binomialCdf(successes: number, trials: number, p: number): number {
-  if (successes >= trials || p === 0) return 1;
+/** P(S ≤ s) = I_{1−p}(n − s, s + 1), times `scale` (a power of 2) where an inverse asks for it. */
+export function binomialCdf(successes: number, trials: number, p: number, scale = 1): number {
+  if (successes >= trials || p === 0) return scale;
   if (p === 1) return 0;
-  return regularizedBetaFromLogs(Math.log1p(-p), Math.log(p), trials - successes, successes + 1);
+  return regularizedBetaFromLogs(Math.log1p(-p), Math.log(p), trials - successes, successes + 1, scale);
 }
 
-/** BINOM.INV: the smallest s with P(S ≤ s) ≥ alpha, found by halving 0..n; NaN where the cumulative cannot be computed. */
+/** BINOM.INV: the smallest s with P(S ≤ s) ≥ alpha, found by halving 0..n, both compared at alpha's scale; NaN where
+ *  the cumulative cannot be computed. */
 export function binomialQuantile(trials: number, p: number, alpha: number): number {
   const range = { low: 0, high: trials };
-  const reached = alpha * (1 - TIE_TOLERANCE);
+  const scale = targetScale(alpha);
+  const reached = alpha * scale * (1 - TIE_TOLERANCE);
   // Past 2^53 a double skips integers, so `middle + 1` can stay at `middle`; the cap ends the search there.
   for (let step = 0; step < MAX_BISECTIONS && range.low < range.high; step += 1) {
     const middle = range.low + Math.floor((range.high - range.low) / 2);
-    const cumulative = binomialCdf(middle, trials, p);
+    const cumulative = binomialCdf(middle, trials, p, scale);
     if (Number.isNaN(cumulative)) return Number.NaN;
     if (cumulative >= reached) range.high = middle;
     else range.low = middle + 1;

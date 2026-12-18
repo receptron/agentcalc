@@ -7,7 +7,8 @@
 
 import { DIV_ZERO_ERROR } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { normalUpperQuantile, normalUpperTail, studentUpperQuantile, studentUpperTail } from "./distribution-math";
+import { normalUpperQuantile, normalUpperTail, studentUpperTail } from "./distribution-math";
+import { endsAround, studentReach, upperCritical } from "./student-reach-math";
 
 // The interval statsmodels' conf_int() gives by default: 95%, so 2.5% in each tail.
 const TAIL_SHARE = 0.025;
@@ -24,9 +25,11 @@ function upperTail({ df }: Reference, statistic: number): number {
   return df > 0 ? studentUpperTail(statistic, df) : Number.NaN;
 }
 
-const upperQuantile = ({ df }: Reference): number => {
-  if (df === null) return normalUpperQuantile(TAIL_SHARE);
-  return df > 0 ? studentUpperQuantile(TAIL_SHARE, df) : Number.NaN;
+/** The interval's half-width for a standard error: its upper quantile times the error, from logs where a t quantile is
+ *  past the largest double. */
+const reachOf = ({ df }: Reference, error: number): number => {
+  if (df === null) return normalUpperQuantile(TAIL_SHARE) * error;
+  return df > 0 ? studentReach(upperCritical(TAIL_SHARE, df), error) : Number.NaN;
 };
 
 /** The header after the dependent variable's name: z or t by the reference. */
@@ -47,8 +50,8 @@ export function testedRow(name: CellValue, coefficient: number, error: number, r
     ];
   const statistic = coefficient / error;
   const p = Number.isFinite(statistic) ? 2 * upperTail(reference, Math.abs(statistic)) : Number.NaN;
-  const reach = error === 0 ? 0 : upperQuantile(reference) * error;
-  return [name, coefficient, error, ...[statistic, p, coefficient - reach, coefficient + reach].map(finiteOrDivZero)];
+  const reach = error === 0 ? 0 : reachOf(reference, error);
+  return [name, coefficient, error, ...[statistic, p].map(finiteOrDivZero), ...endsAround(coefficient, reach, finiteOrDivZero)];
 }
 
 /** One block of coefficient rows under its own header row, named as statsmodels names it (y, or y=class). */

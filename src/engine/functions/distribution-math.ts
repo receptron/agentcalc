@@ -11,6 +11,8 @@ import { logsOfRatioShare } from "./ratio-share-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 import { sampleMean } from "./sampleMean";
 import { LARGE_DF, studentCentralMass } from "./student-central-mass-math";
+import { targetScale } from "./subnormal-target-math";
+import { CAPPED_BELOW_LARGEST, TO_LARGEST_DOUBLE, type BracketRule } from "./doubling-bracket-math";
 
 const SQRT_2PI = Math.sqrt(2 * Math.PI);
 
@@ -23,10 +25,11 @@ const MAX_ITERATIONS = 200;
 
 export const normalDensity = (z: number): number => Math.exp(-0.5 * z * z) / SQRT_2PI;
 
-/** P(Z > z) for the standard normal. erfc(x) is Q(1/2, x²), so the upper tail is half of it. */
-export function normalUpperTail(z: number): number {
-  const half = 0.5 * regularizedGammaUpper(0.5, 0.5 * z * z);
-  return z >= 0 ? half : 1 - half;
+/** P(Z > z) for the standard normal, times `scale` (a power of 2) where an inverse asks for it. erfc(x) is
+ *  Q(1/2, x²), so the upper tail is half of it. */
+export function normalUpperTail(z: number, scale = 1): number {
+  const half = 0.5 * regularizedGammaUpper(0.5, 0.5 * z * z, scale);
+  return z >= 0 ? half : scale - half;
 }
 
 /** P(Z ≤ z) for the standard normal. */
@@ -83,13 +86,14 @@ export function studentDensity(t: number, df: number): number {
   return Math.exp(studentLogDensity(t, df));
 }
 
-/** P(T > t). For t ≥ 0 it is ½ · I_x(ν/2, ½) with x = ν / (ν + t²) = r / (1 + r), r = ν / t².
- *  It goes through ln r, so t² never overflows and 1 − x keeps its digits for a small t. */
-export function studentUpperTail(t: number, df: number): number {
-  if (t === 0) return 0.5;
-  if (df >= LARGE_DF) return largeDfUpperTail(t, df);
-  const half = studentTailBeta(t, df, HALF_TAIL);
-  return t >= 0 ? half : 1 - half;
+/** P(T > t), times `scale` (a power of 2) where an inverse asks for it. For t ≥ 0 it is ½ · I_x(ν/2, ½) with
+ *  x = ν / (ν + t²) = r / (1 + r), r = ν / t². It goes through ln r, so t² never overflows and 1 − x keeps its digits
+ *  for a small t. */
+export function studentUpperTail(t: number, df: number, scale = 1): number {
+  if (t === 0) return HALF_TAIL * scale;
+  if (df >= LARGE_DF) return largeDfUpperTail(t, df, scale);
+  const half = studentTailBeta(t, df, HALF_TAIL * scale);
+  return t >= 0 ? half : scale - half;
 }
 
 const HALF_TAIL = 0.5;
@@ -113,37 +117,38 @@ export function studentTwoTail(t: number, df: number): number {
  *  t(1 − 1/4ν) / √(1 + t²/2ν). Its error falls with 1/ν², where the incomplete beta's continued
  *  fraction loses digits as ν grows (and overflows to NaN near the largest number). The root is
  *  taken as hypot(1, t·√(1/2ν)), so t² is never formed and a t near the largest number does not overflow. */
-function largeDfUpperTail(t: number, df: number): number {
+function largeDfUpperTail(t: number, df: number, scale = 1): number {
   const quarterInverse = 1 / (4 * df);
-  return normalUpperTail((t * (1 - quarterInverse)) / Math.hypot(1, t * Math.sqrt(2 * quarterInverse)));
+  return normalUpperTail((t * (1 - quarterInverse)) / Math.hypot(1, t * Math.sqrt(2 * quarterInverse)), scale);
 }
 
 /** P(T ≤ t). */
 export const studentCdf = (t: number, df: number): number => studentUpperTail(-t, df);
 
 /** The equation a quantile solves: measure(t) = target, where the measure falls (the upper tail) or rises (the
- *  mass between 0 and t) as t grows. */
+ *  mass between 0 and t) as t grows. Both sides are `scale` times the probability they stand for; `rule` brackets t. */
 interface QuantileEquation {
   measure: (t: number, df: number) => number;
   target: number;
   falling: boolean;
+  scale: number;
+  rule: BracketRule;
 }
 
 /** From q = ¼ up the tail holds too few relative digits for a small t, so the quantile solves the mass
- *  P(0 < T < t) = ½ − q instead, which is exact there. */
-const quantileEquation = (q: number): QuantileEquation =>
-  isCentralProbability(q) ? { measure: studentCentralMass, target: 0.5 - q, falling: false } : { measure: studentUpperTail, target: q, falling: true };
+ *  P(0 < T < t) = ½ − q instead, which is exact there. A tail target is `scaledTarget` / `scale`, a subnormal
+ *  one compared at its scale. */
+function quantileEquation(q: number, scaledTarget: number, scale: number, rule: BracketRule): QuantileEquation {
+  if (isCentralProbability(q)) return { measure: studentCentralMass, target: 0.5 - q, falling: false, scale: 1, rule };
+  return { measure: (t, df) => studentUpperTail(t, df, scale), target: scaledTarget, falling: true, scale, rule };
+}
 
 const directionOf = (equation: QuantileEquation): number => (equation.falling ? 1 : -1);
 /** Whether a measure of `value` puts t below the root. */
 const isBelowRoot = (equation: QuantileEquation, value: number): boolean => directionOf(equation) * (value - equation.target) > 0;
 
-/** A t ≥ 0 at or above the root, found by doubling from 1. */
-function upperBracket(equation: QuantileEquation, df: number): number {
-  const state = { high: 1 };
-  while (isBelowRoot(equation, equation.measure(state.high, df)) && state.high < Number.MAX_VALUE / 2) state.high *= 2;
-  return state.high;
-}
+/** A t ≥ 0 at or above the root, found by doubling from 1; NaN where the root is past the largest double. */
+const upperBracket = (equation: QuantileEquation, df: number): number => equation.rule.top(1, (t) => isBelowRoot(equation, equation.measure(t, df)));
 
 /** One safeguarded Newton step on ln measure(t) = ln target, kept inside [low, high]. */
 function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: { low: number; high: number }): number {
@@ -151,16 +156,19 @@ function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: 
   const direction = directionOf(equation);
   if (isBelowRoot(equation, value)) bracket.low = t;
   else bracket.high = t;
-  const next = t + (direction * (Math.log(value) - Math.log(equation.target)) * value) / studentDensity(t, df);
-  return next > bracket.low && next < bracket.high && Number.isFinite(next) ? next : (bracket.low + bracket.high) / 2;
+  const next = t + (direction * (Math.log(value) - Math.log(equation.target)) * value) / (studentDensity(t, df) * equation.scale);
+  return next > bracket.low && next < bracket.high && Number.isFinite(next) ? next : equation.rule.midpoint(bracket.low, bracket.high);
 }
 
-/** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2. */
-function studentUpperQuantileHalf(q: number, df: number): number {
+/** The t ≥ 0 with P(T > t) = q, for 0 < q ≤ 1/2, the target given as `scaledTarget` = q · `scale`. */
+function studentUpperQuantileHalf(q: number, df: number, scaledTarget = q, scale = 1, rule = TO_LARGEST_DOUBLE): number {
   if (q === 0.5) return 0;
-  const equation = quantileEquation(q);
+  const equation = quantileEquation(q, scaledTarget, scale, rule);
   const bracket = { low: 0, high: upperBracket(equation, df) };
-  const state = { t: Math.min(Math.max(normalUpperQuantile(q), 0), bracket.high) };
+  if (Number.isNaN(bracket.high)) return Number.NaN;
+  // A halved target can round to 0 while its scaled form does not; the seed then starts from the smallest double.
+  const seed = scaledTarget > 0 ? Math.max(q, Number.MIN_VALUE) : q;
+  const state = { t: Math.min(Math.max(normalUpperQuantile(seed), 0), bracket.high) };
   for (let step = 0; step < MAX_ITERATIONS; step += 1) {
     const next = newtonStep(state.t, equation, df, bracket);
     const converged = Math.abs(next - state.t) <= RELATIVE_STEP * Math.abs(next);
@@ -172,7 +180,23 @@ function studentUpperQuantileHalf(q: number, df: number): number {
 
 /** The t with P(T > t) = q, for 0 < q < 1. */
 export function studentUpperQuantile(q: number, df: number): number {
-  return q > 0.5 ? negate(studentUpperQuantileHalf(1 - q, df)) : studentUpperQuantileHalf(q, df);
+  if (q > 0.5) return negate(studentUpperQuantileHalf(1 - q, df));
+  const scale = targetScale(q);
+  return studentUpperQuantileHalf(q, df, q * scale, scale);
+}
+
+/** The t with P(T > t) = q for a normal q, its bracket stopped below the largest double: the cap is answered where
+ *  the root is past it. */
+export function cappedStudentUpperQuantile(q: number, df: number): number {
+  if (q > 0.5) return negate(studentUpperQuantileHalf(1 - q, df, 1 - q, 1, CAPPED_BELOW_LARGEST));
+  return studentUpperQuantileHalf(q, df, q, 1, CAPPED_BELOW_LARGEST);
+}
+
+/** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. A subnormal p is halved after it
+ *  is scaled, so it keeps its last bit; a normal p whose half is subnormal is halved at scale 1, as before. */
+export function studentTwoTailQuantile(p: number, df: number): number {
+  const scale = targetScale(p);
+  return studentUpperQuantileHalf(p / 2, df, (p * scale) / 2, scale);
 }
 
 /** The t with P(T ≤ t) = p, for 0 < p < 1. */

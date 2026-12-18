@@ -10,6 +10,7 @@
  */
 
 import { log1pmx } from "./log1pmx";
+import { scaledExp } from "./subnormal-target-math";
 
 const SQRT_2PI = Math.sqrt(2 * Math.PI);
 // Measured at 40 digits, k ≤ 10 with row k cut to 31 − 2k terms keeps the truncation under 4e-17 relative
@@ -110,13 +111,14 @@ function correctionSum(a: number, eta: number): number {
   return rows.reduceRight((sum, value) => sum * inverseShape + value, 0);
 }
 
-/** For a whole k (large) and λ near k: Q(k + 1, λ) when `upper` is false (that is P(Poisson(λ) ≤ k)), or
- *  P(k + 1, λ) when `upper` is true. `normalUpper(z)` is the standard normal's upper tail, supplied by the caller. */
-export function poissonAsymptotic(k: number, lambda: number, upper: boolean, normalUpper: (z: number) => number): number {
+/** For a whole k (large) and λ near k: scale · Q(k + 1, λ) when `upper` is false (that is P(Poisson(λ) ≤ k)), or
+ *  scale · P(k + 1, λ) when `upper` is true. `normalUpper(z, scale)` is scale times the standard normal's upper tail,
+ *  supplied by the caller; the scale, a power of 2, is applied before either part is rounded. */
+export function poissonAsymptotic(k: number, lambda: number, upper: boolean, normalUpper: (z: number, scale: number) => number, scale = 1): number {
   const a = k + 1;
   const eta = etaOf(a, lambda);
   // ½ erfc(η √(a/2)) is the normal tail at η √a; √(2πa) is split so it cannot overflow.
   const z = eta * Math.sqrt(a);
-  const s = (Math.exp(-a * halfEtaSquared(a, lambda)) / (SQRT_2PI * Math.sqrt(a))) * correctionSum(a, eta);
-  return upper ? normalUpper(-z) - s : normalUpper(z) + s;
+  const s = (scaledExp(-a * halfEtaSquared(a, lambda), scale) / (SQRT_2PI * Math.sqrt(a))) * correctionSum(a, eta);
+  return upper ? normalUpper(-z, scale) - s : normalUpper(z, scale) + s;
 }

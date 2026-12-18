@@ -16,6 +16,7 @@ import { isLeftOut } from "./table-args";
 import { DETAIL_SPILLS, tailsArg } from "./testArgs";
 import { testAnswer } from "./testResult";
 import { tailOf, tTailProbability, type TTail } from "./tTails";
+import { studentReach, twoTailCritical, type StudentCritical } from "./student-reach-math";
 import {
   normalCdf,
   normalDensity,
@@ -26,6 +27,7 @@ import {
   studentCdf,
   studentDensity,
   studentQuantile,
+  studentTwoTailQuantile,
   studentUpperQuantile,
   studentTwoTail,
   studentUpperTail,
@@ -70,7 +72,7 @@ const tInv = ([p = 0, rawDf = 0]: number[]): Result => {
 const tInvTwoTailed = (values: number[]): Result => {
   const [p = 0, rawDf = 0] = values;
   const df = Math.trunc(rawDf);
-  return tInvTwoTailedDomain(values) ?? (p <= 1 ? studentUpperQuantile(p / 2, df) : -studentUpperQuantile(1 - p / 2, df));
+  return tInvTwoTailedDomain(values) ?? (p <= 1 ? studentTwoTailQuantile(p, df) : -studentUpperQuantile(1 - p / 2, df));
 };
 
 // ---------------------------------------------------------------- t-test
@@ -164,11 +166,17 @@ const confidenceNorm = (values: number[]): Result => {
   return "size" in checked ? (normalUpperQuantile(checked.alpha / 2) * checked.sd) / Math.sqrt(checked.size) : checked;
 };
 
+// The critical value at a tiny alpha can reach the top of the range, so sd·critical may overflow where the margin does not.
+const marginOf = (critical: StudentCritical, sd: number, size: number): number => {
+  const product = studentReach(critical, sd);
+  return Number.isFinite(product) ? product / Math.sqrt(size) : studentReach(critical, sd / Math.sqrt(size));
+};
+
 export const confidenceT = (values: number[]): Result => {
   const checked = confidenceArguments(values);
   if (!("size" in checked)) return checked;
   if (checked.size === 1) return DIV_ZERO_ERROR;
-  return (studentUpperQuantile(checked.alpha / 2, checked.size - 1) * checked.sd) / Math.sqrt(checked.size);
+  return marginOf(twoTailCritical(checked.alpha, checked.size - 1), checked.sd, checked.size);
 };
 
 interface DistributionFunction {

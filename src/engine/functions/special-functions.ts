@@ -19,6 +19,7 @@ import { log1pmx } from "./log1pmx";
 import { betaNearMean, isNearBetaMean } from "./largeShapeBeta";
 import { isNearMean, poissonAsymptotic } from "./largeShapeGamma";
 import { tinyShapeTail } from "./tinyShapeBeta";
+import { scaledExp } from "./subnormal-target-math";
 
 const LN_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
 const EPSILON = 1e-16;
@@ -187,10 +188,11 @@ function betaFront(logX: number, logComplement: number, x: number, complement: n
 }
 
 /** scale · I_x(a, b) from ln x and ln(1 − x). Taking logs lets a caller pass an x, or a 1 − x, too small
- *  for a double (t above 1e154 in the t distribution) without the front factor collapsing to 0. The scale, ½ or 1
- *  (a power of 2, so it is exact, and not above 1, which the vanishing tests assume), is applied before the continued
- *  fraction's lower answer is rounded, so a caller's ½ for a t tail does not round it twice; the other routes multiply
- *  their rounded answer. */
+ *  for a double (t above 1e154 in the t distribution) without the front factor collapsing to 0. The scale is a power
+ *  of 2, so it is exact: ½ or 1 for a t tail, or a subnormal target's scale above 1. Every route whose answer can be
+ *  subnormal applies it before that answer is rounded, so a caller's ½ does not round it twice and a target's scale
+ *  keeps the digits below the subnormal grid; the routes whose answer is near 1 multiply their rounded answer. The
+ *  vanishing tests are not scaled: an answer they send to 0 is below half the smallest double, under any target. */
 export function regularizedBetaFromLogs(logX: number, logComplement: number, a: number, b: number, scale = 1): number {
   if (logX === -Infinity) return 0;
   if (logComplement === -Infinity) return scale;
@@ -201,14 +203,14 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   // Asked as "not past", so a NaN ln x keeps out of a route that never reads x.
   if (takesSmallShapePastTurn(complement, a, b, Number.isNaN(x) || belowTurn))
     return smallShapePastTurn(complement, logComplement, a, b, stirlingCorrectionRiseOverB, scale);
-  const tail = tinyShapeTail(complement, logComplement, a, b, !belowTurn);
-  if (tail !== null) return scale * tail;
+  const tail = tinyShapeTail(complement, logComplement, a, b, !belowTurn, scale);
+  if (tail !== null) return tail;
   // A tiny a by symmetry, I_x(a, b) = 1 − I_(1−x)(b, a): the fraction below loses about −ln a ulps in its front.
   // The narrow reach: at the wide one, the expansion's own truncation shows in answers the fraction rounds correctly.
   const head = belowTurn ? tinyShapeTail(x, logX, b, a, false) : null;
   if (head !== null) return scale * (1 - head);
-  const nearMean = betaNearItsMean(x, complement, a, b);
-  if (nearMean !== null) return scale * nearMean;
+  const nearMean = betaNearItsMean(x, complement, a, b, scale);
+  if (nearMean !== null) return nearMean;
   const front = betaFront(logX, logComplement, x, complement, a, b);
   if (bySeries) return scale * (1 - betaPowerSeries(complement, front.log, b, a));
   const lift = belowTurn ? lowerAnswerLift(logComplement, a, b) + ROUND_UP_ROOM : 0;
@@ -224,23 +226,23 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
 
 const stirlingDifference = (p: number, q: number): number => stirlingCorrection(p) + stirlingCorrection(q) - stirlingCorrection(p + q);
 
-/** I_x(a, b) by Temme's expansion when both shapes are large and x near the mean, or null. Past the
+/** scale · I_x(a, b) by Temme's expansion when both shapes are large and x near the mean, or null. Past the
  *  mean (λ < 0) the expansion is taken for I_y(b, a) instead. */
-function betaNearItsMean(x: number, complement: number, a: number, b: number): number | null {
+function betaNearItsMean(x: number, complement: number, a: number, b: number, scale: number): number | null {
   const lambda = exactLambda(a, b, x, complement);
   if (!isNearBetaMean(a, b, lambda)) return null;
-  if (lambda >= 0) return betaNearMean(a, b, lambda, stirlingDifference(a, b), scaledErfc);
-  return 1 - betaNearMean(b, a, -lambda, stirlingDifference(a, b), scaledErfc);
+  if (lambda >= 0) return betaNearMean(a, b, lambda, stirlingDifference(a, b), scaledErfc, scale);
+  return scale * (1 - betaNearMean(b, a, -lambda, stirlingDifference(a, b), scaledErfc));
 }
 
-/** P(a, x) by its power series, accurate for x < a + 1. */
-function lowerGammaSeries(a: number, x: number): number {
+/** scale · P(a, x) by its power series, accurate for x < a + 1. */
+function lowerGammaSeries(a: number, x: number, scale = 1): number {
   const state = { term: 1 / a, sum: 1 / a };
   for (let n = 1; n <= MAX_ITERATIONS && Math.abs(state.term) >= Math.abs(state.sum) * EPSILON; n += 1) {
     state.term *= x / (a + n);
     state.sum += state.term;
   }
-  return timesExp(state.sum, -x + a * Math.log(x) - logGamma(a));
+  return timesExp(state.sum, -x + a * Math.log(x) - logGamma(a), scale);
 }
 
 // ln 2 split as fdlibm splits it: the high part has its low bits clear, so a multiple of it adds to an exponent exactly.
@@ -259,8 +261,9 @@ const LIFT_ERROR_ULPS = 2;
  *  carries a few ulps of its own, which near the normal boundary are more than the plain product's error.
  *  So the lift is taken only where the product is below the smallest normal (rounded zero included) and the
  *  lift's estimated error is the smaller (an estimate: near a halfway point either way can be a unit off); a factor of 1
- *  leaves one rounding already. */
-function timesExp(factor: number, logFront: number): number {
+ *  leaves one rounding already. A scale above 1 (a subnormal target's) is taken into the exponential instead. */
+function timesExp(factor: number, logFront: number, scale = 1): number {
+  if (scale > 1) return factor * scaledExp(logFront, scale);
   const front = Math.exp(logFront);
   const product = factor * front;
   if (Math.abs(product) >= SMALLEST_NORMAL || front >= SMALLEST_NORMAL || factor === 1 || !liftIsCloser(factor, product)) return product;
@@ -274,9 +277,9 @@ function liftIsCloser(factor: number, product: number): boolean {
   return LIFT_ERROR_ULPS * (Math.abs(product) / Number.MIN_VALUE) * Number.EPSILON < HALF * Math.abs(factor);
 }
 
-/** Q(a, x) by Lentz's continued fraction, accurate for x >= a + 1. */
-function upperGammaFraction(a: number, x: number): number {
-  return timesExp(upperGammaFractionSum(a, x), -x + a * Math.log(x) - logGamma(a));
+/** scale · Q(a, x) by Lentz's continued fraction, accurate for x >= a + 1. */
+function upperGammaFraction(a: number, x: number, scale = 1): number {
+  return timesExp(upperGammaFractionSum(a, x), -x + a * Math.log(x) - logGamma(a), scale);
 }
 
 /** Q(a, x) · eˣ / (xᵃ / Γ(a)): the continued fraction alone, which does not underflow for a large x. */
@@ -307,26 +310,27 @@ function scaledErfc(z: number): number {
   return Math.exp(ERFC_SHAPE * Math.log(square) - logGamma(ERFC_SHAPE)) * upperGammaFractionSum(ERFC_SHAPE, square);
 }
 
-/** The standard normal's upper tail, P(Z > z) = erfc(z / √2) / 2. */
-function normalUpper(z: number): number {
-  const half = HALF * regularizedGammaUpper(ERFC_SHAPE, HALF * z * z);
-  return z >= 0 ? half : 1 - half;
+/** scale · P(Z > z), the standard normal's upper tail erfc(z / √2) / 2. */
+function normalUpper(z: number, scale = 1): number {
+  const half = HALF * regularizedGammaUpper(ERFC_SHAPE, HALF * z * z, scale);
+  return z >= 0 ? half : scale - half;
 }
 
-/** Q(a, x) = Γ(a, x) / Γ(a), the regularized upper incomplete gamma function. */
-export function regularizedGammaUpper(a: number, x: number): number {
-  if (x <= 0) return 1;
+/** scale · Q(a, x), Q = Γ(a, x) / Γ(a) the regularized upper incomplete gamma function. The scale is a power of 2,
+ *  applied before a subnormal answer is rounded. */
+export function regularizedGammaUpper(a: number, x: number, scale = 1): number {
+  if (x <= 0) return scale;
   // Past the largest number (a normal tail's z² for z near it) nothing is left above x.
   if (x === Number.POSITIVE_INFINITY) return 0;
-  if (isNearMean(a, x)) return poissonAsymptotic(a - 1, x, false, normalUpper);
-  return x < a + 1 ? 1 - lowerGammaSeries(a, x) : upperGammaFraction(a, x);
+  if (isNearMean(a, x)) return poissonAsymptotic(a - 1, x, false, normalUpper, scale);
+  return x < a + 1 ? scale * (1 - lowerGammaSeries(a, x)) : upperGammaFraction(a, x, scale);
 }
 
-/** P(a, x) = γ(a, x) / Γ(a), the regularized lower incomplete gamma function: each side from the
- *  expansion that is accurate there, so a small P is not 1 − Q's cancellation. */
-export function regularizedGammaLower(a: number, x: number): number {
+/** scale · P(a, x), P = γ(a, x) / Γ(a) the regularized lower incomplete gamma function: each side from the
+ *  expansion that is accurate there, so a small P is not 1 − Q's cancellation. The scale is as the upper one's. */
+export function regularizedGammaLower(a: number, x: number, scale = 1): number {
   if (x <= 0) return 0;
-  if (x === Number.POSITIVE_INFINITY) return 1;
-  if (isNearMean(a, x)) return poissonAsymptotic(a - 1, x, true, normalUpper);
-  return x < a + 1 ? lowerGammaSeries(a, x) : 1 - upperGammaFraction(a, x);
+  if (x === Number.POSITIVE_INFINITY) return scale;
+  if (isNearMean(a, x)) return poissonAsymptotic(a - 1, x, true, normalUpper, scale);
+  return x < a + 1 ? lowerGammaSeries(a, x, scale) : scale * (1 - upperGammaFraction(a, x));
 }
