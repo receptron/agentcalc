@@ -1,0 +1,72 @@
+// The normal quantile from 1e-5 to 1 − 1e-5, refined on Φ − p in double-double, against
+// fixtures/normal-quantile-nearest-reference.json (tests/tools/generate_normal_quantile_nearest_reference.py):
+//   - normalQuantile and NORM.S.INV land on the double nearest √2·erfinv(2p − 1) at every generated p
+//   - normalCdfExcess keeps Φ(z) − p far below a double's own spacing at p
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { normalQuantile } from "../../src/engine/functions/distribution-math.ts";
+import { normalCdfExcess } from "../../src/engine/functions/normal-cdf-excess-math.ts";
+import { valuesOf } from "./formulaColumns.ts";
+
+// A double's spacing at p is 2^-52·p; the excess is held to a millionth of it.
+const EXCESS_TOLERANCE = 2 ** -72;
+
+interface QuantileCase {
+  p: number;
+  z: number;
+}
+
+interface ExcessCase {
+  z: number;
+  p: number;
+  excess: number;
+}
+
+const fixture: unknown = JSON.parse(readFileSync(new URL("./fixtures/normal-quantile-nearest-reference.json", import.meta.url), "utf8"));
+const listOf = (key: string): unknown[] => {
+  const list: unknown = typeof fixture === "object" && fixture !== null ? Reflect.get(fixture, key) : undefined;
+  assert.ok(Array.isArray(list) && list.length > 0, key);
+  return list;
+};
+const numberField = (value: unknown, field: string): number => {
+  const read: unknown = typeof value === "object" && value !== null ? Reflect.get(value, field) : undefined;
+  assert.ok(typeof read === "number", field);
+  return read;
+};
+const quantileCases: QuantileCase[] = listOf("quantile").map((value) => ({ p: numberField(value, "p"), z: numberField(value, "z") }));
+const excessCases: ExcessCase[] = listOf("excess").map((value) => ({
+  z: numberField(value, "z"),
+  p: numberField(value, "p"),
+  excess: numberField(value, "excess"),
+}));
+
+describe("the normal quantile on the nearest double", () => {
+  it("lands on the rounded 60-digit quantile at every generated p", () => {
+    quantileCases.forEach(({ p, z }) => assert.ok(Object.is(normalQuantile(p), z), `p=${p}: ${normalQuantile(p)} vs ${z}`));
+  });
+
+  it("answers NORM.S.INV at #311's probabilities as the rounded quantile", () => {
+    const named = [0.04315, 0.025, 0.05, 0.1, 0.2];
+    const answers = valuesOf(named.map((p) => `=NORM.S.INV(${p})`));
+    named.forEach((p, index) => {
+      const reference = quantileCases.find((entry) => entry.p === p);
+      assert.ok(reference !== undefined, `p=${p} in the fixture`);
+      assert.equal(answers[index], reference.z, `NORM.S.INV(${p})`);
+    });
+  });
+});
+
+describe("Φ(z) − p in double-double", () => {
+  it("matches the 60-digit difference within a millionth of p's spacing", () => {
+    excessCases.forEach(({ z, p, excess }) => {
+      const error = Math.abs(normalCdfExcess(z, p) - excess);
+      assert.ok(error <= EXCESS_TOLERANCE * p, `z=${z} p=${p}: ${normalCdfExcess(z, p)} vs ${excess}`);
+    });
+  });
+
+  it("is exactly 0 at the median", () => {
+    assert.ok(Object.is(normalCdfExcess(0, 0.5), 0));
+  });
+});
