@@ -6,7 +6,7 @@
  */
 
 import { DIV_ZERO_ERROR, NUM_ERROR } from "../spreadsheet-errors";
-import { cappedStudentUpperQuantile } from "./distribution-math";
+import { cappedStudentUpperQuantile, isCappedStudentRootPastCap } from "./distribution-math";
 import { betaQuantile, betaUpperQuantile, gammaQuantile } from "./distribution-families-math";
 import { farPosteriorReach } from "./normal-posterior-far-reach-math";
 import { normalPosteriorReach } from "./normal-posterior-reach-math";
@@ -73,6 +73,14 @@ function updated(prior: NormalPrior, { count, mean, squares }: Summary): NormalP
   return { mean: (prior.kappa * prior.mean + count * mean) / kappa, kappa, alpha: prior.alpha + count / 2, beta: prior.beta + squares / 2 + shift };
 }
 
+/** The interval's half-width at `level`, its t critical value at 2αn degrees of freedom. */
+function posteriorReach(level: number, posterior: NormalPrior): number {
+  const tail = tailOf(level);
+  const df = 2 * posterior.alpha;
+  const at = { level, tail, searchPastCap: () => isCappedStudentRootPastCap(tail, df) };
+  return farPosteriorReach(at, posterior) ?? normalPosteriorReach(cappedStudentUpperQuantile(tail, df), posterior);
+}
+
 /** μn, κn, αn, βn, and the interval for the mean at `level` from its Student t marginal (2αn degrees of freedom); #DIV/0! when the
  *  posterior is improper. No data leaves the prior as it is. */
 export function normalPosterior(data: number[], prior: NormalPrior, level: number): Read<number[]> {
@@ -80,6 +88,6 @@ export function normalPosterior(data: number[], prior: NormalPrior, level: numbe
   const posterior = updated(prior, summarized(data));
   const { mean, kappa, alpha, beta } = posterior;
   if (!(kappa > 0 && alpha > 0 && beta > 0)) return DIV_ZERO_ERROR;
-  const reach = farPosteriorReach(level, posterior) ?? normalPosteriorReach(cappedStudentUpperQuantile(tailOf(level), 2 * alpha), posterior);
+  const reach = posteriorReach(level, posterior);
   return Number.isFinite(reach) ? [mean, kappa, alpha, beta, mean - reach, mean + reach] : NUM_ERROR;
 }

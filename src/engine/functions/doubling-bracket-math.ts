@@ -32,3 +32,6 @@ export const TO_LARGEST_DOUBLE: BracketRule = { top: doubledBracketTop, midpoint
 /** The rule that stops at the cap and adds before halving. A caller whose next step cannot resolve a tail past the cap
  *  keeps it, so it answers as it did before the largest double was tried. */
 export const CAPPED_BELOW_LARGEST: BracketRule = { top: cappedBracketTop, midpoint: (low, high) => (low + high) / 2 };
+
+/** The cap itself: the last doubling of 1 the capped rule tries. */
+export const BRACKET_CAP = cappedBracketTop(1, () => true);

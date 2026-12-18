@@ -12,7 +12,7 @@ import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./speci
 import { sampleMean } from "./sampleMean";
 import { LARGE_DF, studentCentralMass } from "./student-central-mass-math";
 import { targetScale } from "./subnormal-target-math";
-import { CAPPED_BELOW_LARGEST, TO_LARGEST_DOUBLE, type BracketRule } from "./doubling-bracket-math";
+import { BRACKET_CAP, CAPPED_BELOW_LARGEST, TO_LARGEST_DOUBLE, type BracketRule } from "./doubling-bracket-math";
 
 const SQRT_2PI = Math.sqrt(2 * Math.PI);
 
@@ -190,6 +190,14 @@ export function studentUpperQuantile(q: number, df: number): number {
 export function cappedStudentUpperQuantile(q: number, df: number): number {
   if (q > 0.5) return negate(studentUpperQuantileHalf(1 - q, df, 1 - q, 1, CAPPED_BELOW_LARGEST));
   return studentUpperQuantileHalf(q, df, q, 1, CAPPED_BELOW_LARGEST);
+}
+
+/** Whether `cappedStudentUpperQuantile(q, df)`'s root, for a normal 0 < q < ½, is past its cap by its own measure,
+ *  so that it answers the cap. */
+export function isCappedStudentRootPastCap(q: number, df: number): boolean {
+  if (!(q < 0.5)) return false;
+  const equation = quantileEquation(q, q, 1, CAPPED_BELOW_LARGEST);
+  return isBelowRoot(equation, equation.measure(BRACKET_CAP, df));
 }
 
 /** The t ≥ 0 with P(|T| > t) = p, for 0 < p ≤ 1: the upper tail's quantile at p / 2. A subnormal p is halved after it
