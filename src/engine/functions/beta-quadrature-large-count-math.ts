@@ -128,6 +128,9 @@ function takesX(a: BetaShape): boolean {
 const UNDERFLOW_LIFT = 2 ** 64;
 const SMALLEST_NORMAL = 2 ** -1022;
 
+// Past t ≈ −709.8, 1 + e^(−t) overflows and x reads 0 though ln x is kept; a subnormal x is still a double from it.
+const keptSubnormal = (point: UnitPoint): UnitPoint => (point.x > 0 ? point : { ...point, x: Math.exp(point.logX) });
+
 /** ∫ A's density · g(point) over (0, 1); an answer of 0 or below the smallest normal is taken again with g lifted. */
 export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale = 1): number {
   const value = integratedOverBeta(a, b, g, scale);
@@ -145,7 +148,7 @@ function integratedOverBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) =>
   }
   const normaliser = logBeta(a.alpha, a.beta);
   const integrand = (t: number): number => {
-    const point = pointAtLogit(t);
+    const point = keptSubnormal(pointAtLogit(t));
     const density = logitDensity(point, a, normaliser);
     return density === 0 ? 0 : density * g(point);
   };
@@ -175,9 +178,15 @@ function densityTimes(x: number, a: BetaShape, g: (point: UnitPoint) => number):
   return density === 0 ? 0 : density * g(pointAtX(x));
 }
 
-/** E[max(x − pB, 0)] at A's point x: for a βB of 1, x^(αB+1)/(αB+1), which the difference of distributions loses to
- *  cancellation below B's mean. */
-const conditionalLoss = (b: BetaShape): ((point: UnitPoint) => number) =>
-  b.beta === 1 ? (point) => Math.exp((b.alpha + 1) * point.logX) / (b.alpha + 1) : lossByDifference(cdfAt, b);
+/** E[max(x − pB, 0)] = (1 − E[pB])·F_B′(x) − (1 − x)·F_B(x), B′ = Beta(αB, βB + 1). With B's mass near 1 the
+ *  difference form cancels terms the size of x; these are the size of 1 − x. */
+function lossByComplement(b: BetaShape): (point: UnitPoint) => number {
+  const widened = { alpha: b.alpha, beta: b.beta + 1 };
+  const complementMean = b.beta / (b.alpha + b.beta);
+  return (point) => complementMean * cdfAt(point, widened) - Math.exp(point.logComplement) * cdfAt(point, b);
+}
+
+const HALF = 0.5;
+const conditionalLoss = (b: BetaShape): ((point: UnitPoint) => number) => (meanOf(b) > HALF ? lossByComplement(b) : lossByDifference(cdfAt, b));
 
 export const LARGE_COUNT_QUADRATURE: BetaQuadrature = { overBeta, cdfAt, upperTailAt, scaledPoint, conditionalLoss };

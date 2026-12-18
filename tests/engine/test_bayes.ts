@@ -417,6 +417,10 @@ describe("BAYES.ABTEST below LARGE_COUNT trials", () => {
     });
   });
 
+  it("keeps the cutoff at 2^32 trials", () => {
+    assert.equal(LARGE_COUNT, 2 ** 32);
+  });
+
   // All successes with a prior β of 1E-8: the earlier route answers 0 for equal arms just below the cutoff, and
   // either arm reaching it sends both to the large-count route, which answers 1/2.
   it("gates on either arm's trials reaching LARGE_COUNT, inclusively", () => {
@@ -437,6 +441,7 @@ describe("BAYES.ABTEST past LARGE_COUNT trials, where an answer is tiny", () => 
   // E[B^(n+½)] for B ~ Beta(½, 38) is ∏ (i + ½)/(n + 1 + i) over i < 38, four of the smallest subnormal doubles.
   it("keeps a probability its first quadrature rounds to 0", () => {
     assert.ok(Object.is(answers("=BAYES.ABTEST(4375598916,4375598916,0,37,0.5,1)")[0], 4 * Number.MIN_VALUE));
+    assert.ok(Object.is(answers("=BAYES.ABTEST(4300000000,4300000000,0,37,0.5,1)")[0], 8 * Number.MIN_VALUE));
     assert.ok(
       Object.is(
         LARGE_COUNT_QUADRATURE.overBeta({ alpha: 2, beta: 3 }, { alpha: 2, beta: 3 }, () => 0),
@@ -451,6 +456,29 @@ describe("BAYES.ABTEST past LARGE_COUNT trials, where an answer is tiny", () => 
     const exact = Array.from({ length: 12 }, (_, k) => (k + 1) / (n + 2 + k)).reduce((product, factor) => product * factor) / 12;
     const [found] = answers('=BAYES.ABTEST(0,10,8E15,8E15,1,1,"expected_loss")');
     assert.ok(close(found, exact, QUADRATURE_AGREEMENT), String(found));
+  });
+
+  // Beside A ~ Beta(1, 4), B ~ Beta(n + 1, 2) loses 4! · 3! / ((n + 3)(n + 4)…(n + 7)).
+  it("keeps the expected loss beside a B of β 2", () => {
+    const n = 2.7e15;
+    const exact = 144 / Array.from({ length: 5 }, (_, k) => n + 3 + k).reduce((product, factor) => product * factor);
+    const [found] = answers('=BAYES.ABTEST(0,2,2.7E15,2.7E15,1,2,"expected_loss")');
+    assert.ok(close(found, exact, QUADRATURE_AGREEMENT), String(found));
+  });
+
+  // A prior of 1E-200 puts Beta(1E-200, 1E-200) at 0 and 1 with half the mass each; beside it A loses half its mean.
+  it("keeps the expected loss beside a prior of 1E-200", () => {
+    const n = LARGE_COUNT;
+    const [nearZero] = answers(`=BAYES.ABTEST(0,${n},0,0,1E-200,1E-200,"expected_loss")`);
+    const [nearOne] = answers(`=BAYES.ABTEST(${n},${n},0,0,1E-200,1E-200,"expected_loss")`);
+    assert.ok(close(nearZero, 0.5e-200 / n, QUADRATURE_AGREEMENT), String(nearZero));
+    assert.ok(close(nearOne, 0.5, QUADRATURE_AGREEMENT), String(nearOne));
+  });
+
+  // Two Beta(1, m) arms lose 1/(m + 1) − 1/(2m + 1), a subnormal at m = 1E308.
+  it("keeps the expected loss beside a prior β of 1E308", () => {
+    const [found] = answers(`=BAYES.ABTEST(0,${LARGE_COUNT},0,0,1,1E308,"expected_loss")`);
+    assert.ok(close(found, 0.5e-308, QUADRATURE_AGREEMENT), String(found));
   });
 
   it("breaks a lift's large-count quadrature where the scaled arm ends", () => {
