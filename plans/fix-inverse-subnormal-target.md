@@ -34,10 +34,14 @@ target rounds to 0 but its scaled form does not (a target that is itself 0 keeps
 halves the target after scaling it, and every two-sided caller passes it the whole probability. `DUNNETT` runs at a
 fixed 0.95, so only its internal t bracket (its one-comparison value and Šidák's) takes this path.
 
-The t-test power functions keep their halving and reject a subnormal tail level (`#NUM!`): their power is 1 less the
-noncentral cumulative, which cannot resolve a probability that small, so a critical value found there would turn into
-a spurious power (`POWER.TTEST(1,2,5E-324)` came out as one unit of 1, its true value being near the smallest
-double).
+The t-test power functions keep their critical value as it was, because their power is 1 less the noncentral
+cumulative and cannot resolve a probability near the critical value's tail. That holds both where the tail is
+subnormal and where the critical value lies past the old cap: a root found there gives a spurious power
+(`POWER.TTEST(0,1.25,6E-155)` would be 0, the exact power being alpha). So `cappedStudentUpperQuantile` searches with
+`CAPPED_BELOW_LARGEST`, the old rule kept beside the new one in `doubling-bracket-math.ts`, which stops at the cap and
+adds before halving. The power functions also answer `#NUM!` where alpha's exact tail is subnormal: below twice the
+smallest normal double two-sided, and below it one-sided. They test alpha itself, since halving it first rounds the
+predecessor of twice the smallest normal up onto the normal range.
 
 Both searches take their bracket from `src/engine/functions/doubling-bracket-math.ts`: `doubledBracketTop` doubles
 the start below the largest double as before, tries the largest double last, and answers NaN (`#NUM!`) when even it
@@ -103,5 +107,8 @@ rather than the target's.
   are near the largest double, in three classes: a search whose old answer was the bracket's cap, checked to have its
   root past the largest double (now `#NUM!`); the F tail, which read 0 where d1·x overflows (`fUpper(2e307,12,2)`,
   before 0) and whose quantiles now meet their targets; and the overflowing midpoint (`gammaQuantile(0.8,1,8e307)`,
-  before Infinity). Besides those, `DUNNETT` critical values whose Šidák level is subnormal changed. The t-test power
-  matches the old code bit for bit at every normal tail level.
+  before Infinity). Besides those, `DUNNETT` critical values whose Šidák level is subnormal changed.
+- The t-test power and its sample-size and effect solvers were run against the old code over generated designs:
+  fractional degrees of freedom, effects from 0 to large, and alpha from ordinary levels through the threshold, its
+  neighbours and the subnormal range. They match bit for bit, except where alpha's exact tail is subnormal, which now
+  answers `#NUM!` throughout (before, it was a number or `#NUM!` depending on where the old search landed).

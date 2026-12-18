@@ -24,6 +24,9 @@ import { SUBNORMAL_TARGET_SCALE, scaledExp, targetScale } from "../../src/engine
 import { predictionModel, predictionRow } from "../../src/engine/functions/ols-prediction-math.ts";
 import { quantilePredictionRow } from "../../src/engine/functions/quantreg-math.ts";
 import { dunnettCritical, loadingsOf } from "../../src/engine/functions/dunnett-tail-math.ts";
+import { tTestPower, type TestDesign } from "../../src/engine/functions/power-analysis-math.ts";
+import { solvePower } from "../../src/engine/functions/power-solve-math.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 const RELATIVE_TOLERANCE = 1e-12;
 const TRIALS = 300;
@@ -73,7 +76,7 @@ const REFERENCES: [string, number][] = [
   ["=CONFIDENCE.T(5E-324,1,4)", 3.8211905998291944e107],
   ["=T.INV.2T(5E-309,1)", 1.2732395447351628e308],
   ["=T.INV(2.5E-309,1)", -1.2732395447351616e308],
-  ["=F.INV.RT(2.5808940873338433E-308,12,2)", 3.874626258038493e307],
+  ["=F.INV.RT(2.5808940873338433E-308,12,2)", 3.8746262580384977e307],
 ];
 
 describe("against mpmath at subnormal targets", () => {
@@ -303,5 +306,35 @@ describe("the callers of a two-sided t at the smallest alpha", () => {
     ["=POWER.TTEST(1,2,5E-324)", "=POWER.TTEST(10,2,5E-324)", "=POWER.TTEST(0,3,5E-324)", "=POWER.TTEST(1,2,1E-310)"].forEach((formula) =>
       assert.equal(formulaValue(formula), "#NUM!", formula),
     );
+  });
+});
+
+describe("POWER.TTEST's critical value, kept as it was", () => {
+  it("keeps the bracket's cap, past which its power 1 − CDF cancels", () => {
+    // ν = 0.5 puts the root past the cap: the cap's tail misses alpha and the power is #NUM!, as before.
+    [
+      "=POWER.TTEST(0,1.25,6E-155)",
+      "=POWER.TTEST(1,1.25,6E-155)",
+      '=POWER.TTEST(0,1.25,3E-155,,1,"larger")',
+      '=POWER.TTEST(0,1.25,3E-155,,1,"smaller")',
+    ].forEach((formula) => assert.equal(formulaValue(formula), "#NUM!", formula));
+  });
+
+  // The lowest alpha whose exact tail is normal: half of it two-sided. A formula cannot reach the predecessor, which its
+  // subtraction rounds back up, so the design is given directly.
+  const LOWEST_LEVELS: [TestDesign["alternative"], number][] = [
+    ["two-sided", 2 * SMALLEST_NORMAL],
+    ["larger", SMALLEST_NORMAL],
+    ["smaller", SMALLEST_NORMAL],
+  ];
+  LOWEST_LEVELS.forEach(([alternative, lowest]) => {
+    it(`answers #NUM! just below the lowest ${alternative} level, and as before at it`, () => {
+      const design = (alpha: number): TestDesign => ({ alpha, ratio: 1, alternative });
+      const below = design(lowest - Number.MIN_VALUE);
+      assert.ok(Number.isNaN(tTestPower(1, 2, below)), "power");
+      assert.equal(solvePower({ effect: 1, nobs: null, power: 0.8 }, below, tTestPower), NUM_ERROR, "nobs");
+      assert.equal(solvePower({ effect: null, nobs: 2, power: 0.8 }, below, tTestPower), NUM_ERROR, "effect");
+      assert.equal(tTestPower(1, 2, design(lowest)), alternative === "smaller" ? 0 : Number.EPSILON, "power at the level");
+    });
   });
 });

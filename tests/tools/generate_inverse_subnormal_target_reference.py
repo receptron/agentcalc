@@ -7,7 +7,8 @@
 Prints, for each formula, repr(float(answer)): the shortest literal that reads back as the double, which
 tests/engine/test_inverseSubnormalTarget.ts pins. Each continuous inverse is found by bisecting the 400-bit
 cumulative (or upper tail) in log space against the target taken exactly as the double it is; BINOM.INV is the
-smallest count whose exact cumulative reaches the target.
+smallest count whose exact cumulative reaches the target. Each input is the double the formula parser reads, which
+keeps 15 significant digits.
 Regenerate with:  uv run tests/tools/generate_inverse_subnormal_target_reference.py
 """
 
@@ -51,6 +52,11 @@ def lower_gamma(x, a):
 
 def upper_gamma(x, a):
     return gammainc(a, x, inf, regularized=True)
+
+
+def parsed(x):
+    """The double a formula reads for the literal written as repr(x): its 15 significant digits."""
+    return float(f"{x:.15g}")
 
 
 def bisect(rises, low, high):
@@ -130,7 +136,7 @@ def binom_inv(trials, p, alpha):
 
 SMALLEST = 5e-324
 CASES = [
-    ("=BINOM.INV(64,0.9999912157575701,5E-324)", lambda: binom_inv(64, 0.9999912157575701, SMALLEST)),
+    ("=BINOM.INV(64,0.9999912157575701,5E-324)", lambda: binom_inv(64, parsed(0.9999912157575701), SMALLEST)),
     ("=BINOM.INV(2000,0.5,1E-320)", lambda: binom_inv(2000, 0.5, 1e-320)),
     ("=BETA.INV(5E-324,1,5E-324)", lambda: beta_inv(SMALLEST, 1, SMALLEST)),
     ("=BETA.INV(1E-320,2,0.5)", lambda: beta_inv(1e-320, 2, 0.5)),
@@ -153,7 +159,7 @@ CASES = [
     ("=T.INV.2T(5E-309,1)", lambda: cot(pi * mpf(5e-309) / 2)),
     ("=T.INV(2.5E-309,1)", lambda: -cot(pi * mpf(2.5e-309))),
     # d1·x overflows on the way to this root, which sits near the largest double.
-    ("=F.INV.RT(2.5808940873338433E-308,12,2)", lambda: f_inv_rt(mpf(2.5808940873338433e-308), 12, 2)),
+    ("=F.INV.RT(2.5808940873338433E-308,12,2)", lambda: f_inv_rt(mpf(parsed(2.5808940873338433e-308)), 12, 2)),
 ]
 
 # The upper-tail quantiles no Excel name reaches with a subnormal target, as (name, arguments, answer).
