@@ -3,7 +3,7 @@
 ## Unreleased
 
 - Fix: a range a value before it decides, such as `"q":C5`, fails before a call after it is looked into for a blank cell it answers; a formula in B3 such as `=CHOOSE(1,"q"):C5&TRUE>IF(A3:F5,A4,0)` answered `#REF!` as a loop through its own cell, and `#VALUE!` with `TRUE()` written for `TRUE`; both are now `#VALUE!` ([#287](https://github.com/receptron/agentcalc/issues/287)).
-- Fix: `DERIV.TEXT` writes TANH's derivative as `SECH(x)^2` rather than `1/COSH(x)^2`, which answered `#NUM!` where COSH overflows (`=LAMBDA(x,1/COSH(x)^2)(400)`); the text now answers 0 there, as the derivative is, at every order ([#220](https://github.com/receptron/agentcalc/issues/220)).
+- Fix: `DERIV.TEXT` writes TANH's derivative as `SECH(x)^2` rather than `1/COSH(x)^2`, which answered `#NUM!` once COSH's square overflows (`=LAMBDA(x,1/COSH(x)^2)(400)`, where COSH itself is still finite); the text now answers 0 there, as the derivative is, at every order. A scaled chain is written with the scale first and SECH twice, `2*SECH(2*x + 1)*SECH(2*x + 1)`, so a large scale is kept where SECH's square alone would fall below the normal doubles. A parameter spelled `SECH` keeps `1/COSH(x)^2` ([#220](https://github.com/receptron/agentcalc/issues/220)).
 - Fix: `PLS` and `CCA` add each block's means and spreads in numpy's order, pairwise for a block of one column and row by row for a wider one, as scikit-learn does; a single X column whose values cancel to a mean off by one rounding now answers scikit-learn's scores (#59).
 
 ## 1.3.0

@@ -18,9 +18,20 @@ const derivativeAt = (body: string, order: number, x: number): unknown =>
   formulaValue(`=LAMBDA(x, ${String(formulaValue(`=DERIV.TEXT(LAMBDA(x, ${body}), , ${order})`))})(${x})`);
 
 describe("DERIV.TEXT of TANH", () => {
-  it("writes the first derivative as SECH(x)^2", () => {
+  it("writes the first derivative as SECH(x)^2, and a scaled one as a product of SECH(x) twice", () => {
     assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, TANH(x)))"), "SECH(x)^2");
-    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, TANH(2*x + 1)))"), "2*SECH(2*x + 1)^2");
+    assert.equal(formulaValue("=DERIV.TEXT(LAMBDA(x, TANH(2*x + 1)))"), "2*SECH(2*x + 1)*SECH(2*x + 1)");
+  });
+
+  // s·sech²(g) is a normal double where sech²(g) alone is not, which the engine flushes to 0; read left to right, the
+  // scale meets each SECH(g) first. ln(s·sech²(g)) is ln s + ln 4 − 2g for g well above 1.
+  it("keeps a scaled chain's derivative where SECH(g)^2 alone is below the normal doubles", () => {
+    const SCALE = 1e300;
+    [355, 400].forEach((g) => {
+      const found = derivativeAt(`TANH(${g} + 1E300*x)`, 1, 0);
+      const expected = Math.exp(Math.log(4 * SCALE) - 2 * g);
+      assert.ok(typeof found === "number" && Math.abs(found - expected) <= AGREEMENT * expected, `${g}: ${String(found)}`);
+    });
   });
 
   it("answers 0 past COSH's overflow, and sech² where it is finite", () => {
@@ -34,7 +45,7 @@ describe("DERIV.TEXT of TANH", () => {
 
   it("writes the chain's own derivative first, so an outside factor meets it before SECH^2", () => {
     const text = String(formulaValue("=DERIV.TEXT(LAMBDA(x,y,1E-307*TANH(y*x)))"));
-    assert.equal(text, "1e-307*y*SECH(y*x)^2");
+    assert.equal(text, "1e-307*y*SECH(y*x)*SECH(y*x)");
     assert.equal(formulaValue(`=LAMBDA(x,y,${text})(2E-307,1E307)`), 0.0706508248531645);
   });
 

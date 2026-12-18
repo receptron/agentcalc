@@ -54,9 +54,23 @@ function bare(node: Expr): string {
   }
 }
 
+/** The SECH call `node` squares, if it is SECH(g)^2. */
+const sechSquared = (node: Expr): Expr | null =>
+  node.kind === "arithmetic" &&
+  node.operator === "^" &&
+  node.left.kind === "call" &&
+  node.left.name === "SECH" &&
+  node.right.kind === "number" &&
+  node.right.value === 2
+    ? node.left
+    : null;
+
 function binary(operator: string, left: Expr, right: Expr): string {
   const precedence = OPERATOR_PRECEDENCE[operator] ?? ATOM;
   if (operator === "^") return `${written(left, ATOM)}^${written(right, PREFIX)}`;
+  // a*SECH(g)*SECH(g), read left to right, scales before SECH(g)^2 would fall below the normal doubles and be flushed.
+  const sech = operator === "*" ? sechSquared(right) : null;
+  if (sech) return `${written(left, PRODUCT)}*${bare(sech)}*${bare(sech)}`;
   const spaced = precedence === SUM ? ` ${operator} ` : operator;
   return `${written(left, precedence)}${spaced}${written(right, precedence + 1)}`;
 }

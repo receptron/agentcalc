@@ -2,15 +2,24 @@
 
 ## Problem
 
-`DERIV.TEXT(LAMBDA(x,TANH(x)))` wrote `1/COSH(x)^2`. Evaluated where COSH overflows, the text answered `#NUM!`, where
-TANH's derivative is 0 to double precision. Every higher order inherited the same COSH, so they failed alike.
+`DERIV.TEXT(LAMBDA(x,TANH(x)))` wrote `1/COSH(x)^2`. Evaluated where COSH's square overflows (at half the argument where COSH
+itself overflows), the text answered `#NUM!`, where TANH's derivative is 0 to double precision. Every higher order inherited the same COSH, so they failed alike.
 
 ## Fix
 
-The derivative rule writes `SECH(f)^2` (symbolic-derivative.ts). SECH falls to 0 where COSH overflows, so the text stays
-finite wherever a double reaches. A rule for SECH's own derivative, `−SECH(f)·TANH(f)`, carries the higher orders. SECH
-is an Excel function, so the text still evaluates in Excel. Where COSH is finite the value is unchanged: sech² and
-1/cosh² agree.
+The derivative rule writes `f'·SECH(f)^2` (symbolic-derivative.ts), f' first. SECH falls to 0 where COSH overflows, so
+the text stays finite wherever a double reaches. A rule for SECH's own derivative, `−f'·SECH(f)·TANH(f)`, carries the
+higher orders. Where neither underflows, sech² and 1/cosh² agree.
+
+- **f' first** (review 1): an outside factor meets f' before the square, as the quotient form was read, so
+  `1E-307*TANH(y*x)` keeps its value where the product of the first two would be subnormal.
+- **A scaled square printed as two factors** (review 1): the engine flushes a subnormal SECH(f)^2 to 0 before the scale
+  restores it, so `a*SECH(f)^2` is printed `a*SECH(f)*SECH(f)` (symbolic-print.ts), which Excel reads left to right.
+  `TANH(355+1E300*x)` at 0 keeps the old value, and at 400 answers where the old text was `#NUM!`. A bare `SECH(f)^2` and
+  the higher powers of SECH at higher orders are printed as powers; the old text was `#NUM!` wherever those underflow.
+- **A parameter spelled SECH** (review 1), in any case, would capture the call: TANH keeps `1/COSH(f)^2` there.
+- SECH is an Excel function, but the text grows quickly with the order, as it did with COSH, and a high order passes
+  Excel's limit on a formula's length.
 
 ## Scope
 
