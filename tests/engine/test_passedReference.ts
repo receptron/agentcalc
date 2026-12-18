@@ -6,45 +6,16 @@ import { describe, it } from "node:test";
 import { readdirSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { passedArgument, passedThrough, type PassingReader } from "../../src/engine/passedReference.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
-import { answersAgree, holdsNoError } from "../../src/engine/answersAgree.ts";
+import { answersAgree } from "../../src/engine/answersAgree.ts";
 import { mayBeFollowed } from "../../src/engine/followableText.ts";
 import { answersAnew } from "../../src/engine/answersAlike.ts";
-import { callParts } from "../../src/engine/unionCalls.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { NA_ERROR, DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { CellValue, FormulaValue } from "../../src/engine/types.ts";
-import { cellAt } from "./cellAccess.ts";
+import type { FormulaValue } from "../../src/engine/types.ts";
+import { A1_B2, A1_C3, B2_A11, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
-
-const [FILLED_ROWS, ROWS, COLUMNS] = [10, 12, 6];
-const ROW_STEP = 10;
-const GRID = Array.from({ length: ROWS }, (_, row) =>
-  Array.from({ length: COLUMNS }, (_cell, col) => ({ v: row < FILLED_ROWS ? row * ROW_STEP + col + 1 : "" })),
-);
-const SHEET2 = [
-  [{ v: 5 }, { v: 6 }],
-  [{ v: 7 }, { v: 8 }],
-];
-
-/** What `formula` answers on sheet S below a grid of numbers in A1:F10, A11:F12 blank, beside a Sheet2. */
-function answer(formula: string): CellValue {
-  const data = [...GRID.map((row) => [...row]), [{ v: formula }]];
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([
-    { name: "S", data },
-    { name: "Sheet2", data: SHEET2 },
-  ]);
-  assert.ok(sheet, "the sheet is calculated");
-  return cellAt(sheet.data, ROWS, 0);
-}
-
-const expectAnswers = (cases: readonly (readonly [string, CellValue])[]): void =>
-  cases.forEach(([formula, expected]) => assert.deepEqual(answer(formula), expected, formula));
-
-// A1:B2 and A1:C3 summed, and B2:A11 (A2:B11) summed.
-const [A1_B2, A1_C3, B2_A11] = [1 + 2 + 11 + 12, 1 + 2 + 3 + 11 + 12 + 13 + 21 + 22 + 23, 927];
 
 const LET_MOST_ARGUMENTS = functionRegistry.get("LET")?.maxArgs ?? 0;
 // Each pair is a name and its value; the last argument is the calculation.
@@ -53,14 +24,18 @@ const pairsOf = (count: number): string => Array.from({ length: count }, (_, at)
 
 const STUB_VALUES: Record<string, FormulaValue> = { B2: 12, A11: 0, "1/0": DIV_ZERO_ERROR, "NA()": NA_ERROR, "B2:C3": [[12, 13]] };
 const stubEvaluate = (text: string): FormulaValue => STUB_VALUES[text] ?? (text === "TRUE" ? true : 0);
+// A LET answers what its plain reference does, unless it is written to disagree.
+const stubKeepingTables = (text: string): FormulaValue => {
+  const passed = text.includes("DISAGREE") ? null : plainLetReference(text, (count) => count <= LET_MOST_ARGUMENTS);
+  return stubEvaluate(passed ?? text);
+};
 // The choosers' reading turns a table into #VALUE!, as the evaluation loop's does; the first argument's keeps it.
 const STUB_READER: PassingReader = {
   evaluate: (text) => (text === "B2:C3" ? VALUE_ERROR : stubEvaluate(text)),
-  evaluateKeepingTables: stubEvaluate,
+  evaluateKeepingTables: stubKeepingTables,
   mayBeFollowed: (text) => mayBeFollowed(text, (name) => name !== "DRAW" && name !== "RAND"),
   mayAnswerTable: (text) => text.startsWith("{"),
   takesLetArguments: (count) => count <= LET_MOST_ARGUMENTS,
-  agrees: (call) => !call.includes("DISAGREE"),
 };
 
 describe("passedArgument", () => {
@@ -121,7 +96,7 @@ describe("a chooser reached through a passing call", () => {
     const arrayCondition: PassingReader = {
       ...STUB_READER,
       evaluate: (text) => (text === "{TRUE}" ? true : STUB_READER.evaluate(text)),
-      evaluateKeepingTables: (text) => (text === "{TRUE}" ? [[true]] : stubEvaluate(text)),
+      evaluateKeepingTables: (text) => (text === "{TRUE}" ? [[true]] : stubKeepingTables(text)),
     };
     assert.equal(passedThrough("IF({TRUE},B2,0)", arrayCondition), "B2");
     assert.equal(passedThrough("IFERROR(1/0,IF({TRUE},B2,0))", arrayCondition), null);
@@ -324,7 +299,6 @@ describe("a volatile call", () => {
     mayBeFollowed: (text) => mayBeFollowed(text, (name) => functionRegistry.isBuiltIn(name) && !["RAND", "RANDBETWEEN"].includes(name)),
     mayAnswerTable: refusing,
     takesLetArguments: () => true,
-    agrees: refusing,
   };
   it("is declined from its text before anything is evaluated", () => {
     ["IFERROR(RAND(),B2)", "IFNA(IF(RAND()<0.5,B2,C3),D5)", "IFERROR(1/0,IF(SUM(MAP(1,10,RANDBETWEEN))<5,B2,C3))", "LET(x,RAND(),B2)"].forEach((text) =>
@@ -346,59 +320,6 @@ describe("a volatile call", () => {
       ["=SUM(A1:IFNA(IF(SUM(MAP(1,10,RANDBETWEEN))<5,B2,C3),D5))", "#VALUE!"],
       ["=SUM(A1:LET(x,SUM(MAP(1,10,RANDBETWEEN)),B2))", "#VALUE!"],
     ]);
-  });
-});
-
-describe("evaluations through a nest", () => {
-  const nestOf = (depth: number): string => (depth === 0 ? "B2" : `IFERROR(SUM(A1:${nestOf(depth - 1)})+NA(),B2)`);
-  const directNestOf = (depth: number): string => (depth === 0 ? "B2" : `IFERROR(${directNestOf(depth - 1)},0)`);
-  const INNER_RANGE = /^SUM\(A1:(.*)\)\+NA\(\)$/;
-  // A text evaluated as the engine would: the range inside resolved first, IFERROR read as it is defined.
-  function countingReader(): { reader: PassingReader; counted: { evaluations: number } } {
-    const counted = { evaluations: 0 };
-    const evaluateText = (text: string): FormulaValue => {
-      counted.evaluations += 1;
-      const inner = INNER_RANGE.exec(text)?.[1];
-      if (inner !== undefined) passedThrough(inner, reader);
-      const call = callParts(text);
-      if (call?.name !== "IFERROR") return inner === undefined ? 12 : NA_ERROR;
-      const first = evaluateText(call.args[0] ?? "");
-      return holdsNoError(first) ? first : evaluateText(call.args[1] ?? "");
-    };
-    const reader: PassingReader = {
-      evaluate: evaluateText,
-      evaluateKeepingTables: evaluateText,
-      mayBeFollowed: () => true,
-      mayAnswerTable: () => false,
-      takesLetArguments: () => true,
-      agrees: (call, passed) => answersAgree(evaluateText(call), evaluateText(passed)),
-    };
-    return { reader, counted };
-  }
-  // Deep enough to need the nest resolved at every level, shallow enough to stay quick if it doubles.
-  const ENGINE_NEST_DEPTH = 6;
-  // The first argument and the argument passed, read once at each level.
-  const EVALUATIONS_PER_LEVEL = 2;
-
-  it("grows by a fixed count per level, not by doubling", () => {
-    [1, 4, 8, 12, 16].forEach((depth) => {
-      const { reader, counted } = countingReader();
-      assert.equal(passedThrough(nestOf(depth), reader), "B2");
-      assert.ok(counted.evaluations <= EVALUATIONS_PER_LEVEL * depth, `${counted.evaluations} evaluations at depth ${depth}`);
-    });
-  });
-
-  it("grows by a fixed count per level for IFERRORs nested directly", () => {
-    [4, 8, 16, 32].forEach((depth) => {
-      const { reader, counted } = countingReader();
-      assert.equal(passedThrough(directNestOf(depth), reader), "B2");
-      assert.ok(counted.evaluations <= EVALUATIONS_PER_LEVEL * depth, `${counted.evaluations} evaluations at depth ${depth}`);
-    });
-  });
-
-  it("answers a deep nest in the engine", () => {
-    assert.equal(answer(`=SUM(A1:${directNestOf(ENGINE_NEST_DEPTH)})`), A1_B2);
-    assert.equal(answer(`=SUM(A1:${nestOf(ENGINE_NEST_DEPTH)})`), A1_B2);
   });
 });
 

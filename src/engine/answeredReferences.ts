@@ -19,7 +19,6 @@ import { type BlankAnswer } from "./arrayEvaluation";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutGroupingBrackets } from "./bracketedReference";
 import { takesArgumentCount } from "./functionArity";
-import { answersAgree } from "./answersAgree";
 import { isFormulaError } from "./formulaError";
 import { answersAnew } from "./answersAlike";
 import { mayBeFollowed } from "./followableText";
@@ -93,7 +92,6 @@ function takesLetArguments(count: number): boolean {
 const passingReader = (context: EvaluatorContext, evaluate: Evaluate): PassingReader => ({
   evaluate,
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
-  agrees: (call, passed) => answersAgree(shapeKeptOutcomeOf(call, context), shapeKeptOutcomeOf(passed, context)),
   mayAnswerTable: answersTable,
   mayBeFollowed: (text) => mayBeFollowed(text, (name) => functionRegistry.isBuiltIn(name) && !answersAnew(name)),
   takesLetArguments,
