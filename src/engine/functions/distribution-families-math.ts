@@ -162,10 +162,16 @@ const TWO_PI = 2 * Math.PI;
  *  incomplete beta writes it (through λ and log1pmx, which do not cancel), δ = δ(α) + δ(β) − δ(α+β) the
  *  Stirling remainders. αβ/(α+β) is taken as β/(1 + β/α), which neither overflows nor rounds away. */
 function largeShapeBetaDensity(x: number, alpha: number, beta: number, lambda: number): number {
+  return largeShapeLogitDensity(alpha, beta, lambda) / (x * (1 - x));
+}
+
+/** x(1−x) times the beta density near the mean of two large shapes, which is the density of logit(x): Stirling's
+ *  form above without its last division, so a 1 − x far below a double's spacing is never formed. */
+export function largeShapeLogitDensity(alpha: number, beta: number, lambda: number): number {
   const f = -alpha * log1pmx(-lambda / alpha) - beta * log1pmx(lambda / beta);
   const remainders = stirlingCorrection(alpha) + stirlingCorrection(beta) - stirlingCorrection(alpha + beta);
   const root = Math.sqrt(beta / (1 + beta / alpha) / TWO_PI);
-  return (root * Math.exp(-f - remainders)) / (x * (1 - x));
+  return root * Math.exp(-f - remainders);
 }
 
 const MEDIAN_PROBABILITY = 0.5;
