@@ -2,12 +2,12 @@
 # requires-python = ">=3.10"
 # dependencies = ["mpmath==1.3.0"]
 # ///
-"""Reference Taylor coefficients for tests/engine/test_taylorFunctionOverflow.ts: SIN, COS, SINH, COSH, TAN and SEC of
-series whose double recurrence passes the largest double though the coefficient does not.
+"""Reference Taylor coefficients for tests/engine/test_taylorFunctionOverflow.ts: SIN, COS, SINH and COSH of series
+whose double recurrence passes the largest double though the coefficient does not.
 
 Each series is worked in mpmath at PRECISION_DIGITS digits from the doubles its formula's literals round to, by the
-truncated-series identities: sin and cos together, then a quotient. Prints each case's coefficients as
-repr(float(...)), so the literals round-trip.
+truncated-series identity for sin and cos together. Prints each case's coefficients as repr(float(...)), so the
+literals round-trip.
 Run with:  uv run tests/tools/generate_taylor_function_overflow_reference.py
 """
 
@@ -15,13 +15,6 @@ import mpmath
 
 PRECISION_DIGITS = 120
 mpmath.mp.dps = PRECISION_DIGITS
-
-
-def div(a, b):
-    q = []
-    for k in range(len(a)):
-        q.append((a[k] - mpmath.fsum(b[j] * q[k - j] for j in range(1, k + 1))) / b[0])
-    return q
 
 
 def sine_cosine(a, hyperbolic):
@@ -40,9 +33,6 @@ def series(coefficients, order):
 
 
 def forward(name, a):
-    if name in ("TAN", "SEC"):
-        s, c = sine_cosine(a, False)
-        return div(s, c) if name == "TAN" else div([mpmath.mpf(1)] + [mpmath.mpf(0)] * (len(a) - 1), c)
     s, c = sine_cosine(a, name in ("SINH", "COSH"))
     return s if name in ("SIN", "SINH") else c
 
@@ -53,8 +43,8 @@ CASES = [
     ("COS", "1E308*x^2", [0.0, 0.0, 1e308], 3),
     ("SINH", "1E308*x^2", [0.0, 0.0, 1e308], 2),
     ("COSH", "0.5+1E308*x^2", [0.5, 0.0, 1e308], 2),
-    ("TAN", "1E308*x^2", [0.0, 0.0, 1e308], 2),
-    ("SEC", "1E308*x^2", [0.0, 0.0, 1e308], 3),
+    ("COS", "1+1E308*x^2", [1.0, 0.0, 1e308], 2),
+    ("SINH", "1.2E-8+1.7E308*x^2", [1.2e-8, 0.0, 1.7e308], 2),
 ]
 
 for name, argument, coefficients, order in CASES:

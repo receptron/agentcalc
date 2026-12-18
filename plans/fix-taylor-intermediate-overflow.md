@@ -4,28 +4,46 @@
 
 #272 kept the product, quotient, EXP and LN recurrences in range. SIN, COS, SINH and COSH still overflowed in a step
 while the coefficient it builds is finite: j·a_j in s_k = (1/k) Σ j a_j c_{k−j} and c_k = ∓(1/k) Σ j a_j s_{k−j}, as in
-`SIN(1E308*x^2)`, which answered `#NUM!`. TAN, COT, SEC and CSC are built from them and failed with them.
+`SIN(1E308*x^2)`, which answered `#NUM!`.
 
 ## Scope
 
-Part of #169. This PR changes only the sine and cosine recurrence. The inverse functions answer as on `main`; see
-"Left for #169".
+Part of #169. Only SIN, COS, SINH and COSH as TAYLOR's whole answer change; every other rule, and these four wherever
+another node reads them, answers as on `main`. See "Left for #169".
 
 - Variable powers take EXP(exponent·LN(base)); with #272 they keep their coefficients in range. The issue's
   examples whose coefficients truly pass the largest double stay `#NUM!`.
 
 ## Fix
 
-The rule #168 and #272 use: where every coefficient of the plain recurrence is finite, it is the answer, bit for bit;
-a coefficient it loses is taken from the scaled route of `rangeKeptRecurrence.ts` only where that route vouches for it.
+A permitted list, not a test of what to refuse. Twice in review a rule of the form "take a coefficient wherever the
+scaled route vouches for it" let a wrong value through: the vouching bounds one coefficient's error relative to itself,
+and that is not enough for what later reads it, nor at the edge of the range. So recovery is now the exception, granted
+where its bound is shown to suffice:
 
-- `rangeKeptParts` generalises `rangeKeptRecurrence` to a recurrence that builds several series at once: each part is
-  recovered or left on its own, so a cosine that truly overflows does not take the sine's recovered coefficients with
-  it. `rangeKeptRecurrence` is the one-part case.
-- `sineCosine` runs sine and cosine interleaved on the scaled route, its start taken within a few roundings of
-  Math.sin, Math.cos, Math.sinh or Math.cosh.
+- The series rules all answer the plain recurrence, as on `main`: `sineCosine` is main's. TAN, COT, SEC, CSC, and any
+  product, quotient or composition that reads a sine or cosine, get the plain series.
+- Only where the root of the LAMBDA is a call to SIN, COS, SINH or COSH whose plain series has a coefficient that is
+  no finite number does `taylor-mode.ts` evaluate that call again by `RECOVERED_AS_ANSWER`, through
+  `recoveredSineCosine`. Its answer is TAYLOR's output and nothing reads it, so the limit on each coefficient's error
+  is the whole claim.
+- `recoveredSineCosine` runs sine and cosine interleaved on the scaled route of `rangeKeptRecurrence.ts`, its start
+  taken within a few roundings of Math.sin, Math.cos, Math.sinh or Math.cosh. `rangeKeptParts` recovers each series
+  on its own, so a cosine that truly overflows does not take the sine's recovered coefficients with it.
+- `rangeKeptParts` takes a coefficient only where its value plus its error bound lies below the largest double with a
+  margin: a double is finite up to half an ulp past MAX_VALUE, and a value within its bound of MAX_VALUE can lie beyond
+  it. `rangeKeptRecurrence`, which #272's operations use, is unchanged.
+
+Refused on purpose, and pinned as `#NUM!` in the test: the quotients TAN, COT, SEC and CSC, where cancellation turns
+a recovered coefficient's small error into a wrong answer (`TAN(0.5+1.4E154*x-1.0707528800938292E308*x^2)` would have
+given 2.27E292 for 1.55E292); a sine read by any other node, as `2*SIN(1E308*x^2)`; and a coefficient near the largest
+double, as SINH's x² in `SINH(1.2E-8+1.7976931348623157E308*x^2)`, which lies past it by more than half an ulp.
 
 ## Left for #169
+
+A sine or cosine read by another rule, TAN, COT, SEC and CSC among them: a sound version would pass each recovered
+coefficient on with its error bound and have the reader take that bound in, answering only where its own result is
+within the limit, as the quotient that cancels in Codex's cases would not be.
 
 The inverse functions ASIN, ACOS, ATANH, ATAN and ASINH, costed here and not done.
 
@@ -49,12 +67,13 @@ The inverse functions ASIN, ACOS, ATANH, ATAN and ASINH, costed here and not don
 
 ## Verification
 
-- Old (`origin/main`) and new `SERIES_RULES` side by side over generated series: ordinary coefficients, a wide range
-  of decades, and coefficients near the largest double, several seeds. Ordinary and wide: every answer the same, bit
-  for bit. Near the limit, only the sine family moves, and the inverse functions answer as on `main`, Codex's cases
-  included.
-- The sine family against the first version of this PR: unchanged on all of the above.
-- `tests/engine/test_taylorFunctionOverflow.ts`: the issue's SIN case and its neighbours against mpmath
-  (`tests/tools/generate_taylor_function_overflow_reference.py`); a sine recovered beside a cosine that overflows; and
-  sine and cosine bit for bit on ordinary series. The mpmath cases and the recovered sine fail on `main`, and the
-  recovered sine fails with both series judged as one part.
+- Old (`origin/main`) and new `taylorCoefficients` side by side over generated series: each one-argument rule as the
+  root, and the same call times 2, divided by the rule of another series, plus 1, and negated; ordinary coefficients,
+  a wide range of decades, and coefficients near the largest double, several seeds. Only a root that is a call to SIN,
+  COS, SINH or COSH changes, only where `main` answered `#NUM!`, and every changed coefficient sampled agrees with the
+  sine and cosine recurrence worked in mpmath at 120 digits.
+- `tests/engine/test_taylorFunctionOverflow.ts`: the recovered cases against mpmath, a circular cosine's sign
+  included; the refused cases above; a sine recovered beside a cosine that overflows; and sine and cosine, plain and
+  recovered, bit for bit on ordinary series whose steps stay inside the doubles. The mpmath cases fail on `main`, the
+  cosine's fails with its sign flipped, the quotients fail if the rules read the recovered series, and the SINH edge
+  fails without the ceiling.

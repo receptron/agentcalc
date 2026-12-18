@@ -157,14 +157,33 @@ const agrees = (kept: number, vouched: number | null): boolean =>
  *  each of them and agrees with every one the plain recurrence kept. A series with any coefficient not finite is #NUM!
  *  whole, so a partial recovery would show nothing, and one beside a kept coefficient the scaled route shows to be wrong
  *  would show that wrong coefficient where #NUM! stood. */
-export const rangeKeptRecurrence = (plain: readonly number[], terms: ScaledTerms): number[] => rangeKeptParts(plain, terms, [plain.map((_, k) => k)]);
+export function rangeKeptRecurrence(plain: readonly number[], terms: ScaledTerms): number[] {
+  if (plain.every(Number.isFinite)) return [...plain];
+  const vouched = boundedRecurrence(plain.length, terms).map(vouchedAnswer);
+  const recovered = plain.map((value, k) => (Number.isFinite(value) ? value : (vouched[k] ?? Number.NaN)));
+  const consistent = plain.every((value, k) => (Number.isFinite(value) ? agrees(value, vouched[k] ?? null) : Number.isFinite(recovered[k])));
+  return consistent ? recovered : [...plain];
+}
+
+// A coefficient whose value plus its bound reaches this may be past the largest double: a double is finite only below
+// MAX_VALUE + half an ulp, and a value within its bound of MAX_VALUE can lie beyond that. The margin covers the
+// sum's own rounding.
+const CEILING = Number.MAX_VALUE * (1 - 2 ** -30);
+
+/** Whether the value plus its bound, the largest the coefficient can be, lies below the ceiling. */
+function isBelowCeiling(step: Bounded): boolean {
+  if (!isSupportedFactor(step)) return false;
+  const largest = scaledSum([piece(step.value), piece(step.uncertainty)]);
+  return Math.abs(plainValue({ mantissa: largest.mantissa * BOUND_MARGIN, exponent: largest.exponent })) < CEILING;
+}
 
 /** The same for a recurrence that builds several series at once, interleaved: each part, a list of positions, is
  *  recovered or left as a whole on its own, so one series whose coefficients truly overflow leaves the others' standing.
- *  A position in no part keeps the plain value. */
+ *  A position in no part keeps the plain value. A coefficient is taken only where its value and bound together stay
+ *  below the ceiling. */
 export function rangeKeptParts(plain: readonly number[], terms: ScaledTerms, parts: readonly (readonly number[])[]): number[] {
   if (plain.every(Number.isFinite)) return [...plain];
-  const vouched = boundedRecurrence(plain.length, terms).map(vouchedAnswer);
+  const vouched = boundedRecurrence(plain.length, terms).map((step) => (isBelowCeiling(step) ? vouchedAnswer(step) : null));
   return parts.reduce<number[]>((answer, part) => recoveredPart(answer, plain, vouched, part), [...plain]);
 }
 

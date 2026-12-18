@@ -9,7 +9,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { childrenOf, mentionsOf, type ComparisonOperator, type Expr } from "./symbolic-expression";
 import { addSeries, constantSeries, divideSeries, multiplySeries, negateSeries, subtractSeries, variableSeries, type Series } from "./taylor-series-math";
-import { isSeries, power, SERIES_RULES, type Outcome } from "./taylor-rules";
+import { isSeries, power, RECOVERED_AS_ANSWER, SERIES_RULES, type Outcome } from "./taylor-rules";
 
 interface TaylorPoint {
   variable: string;
@@ -39,7 +39,22 @@ export function taylorCoefficients(root: Expr, point: TaylorPoint): Series | Spr
     memo.set(node.id, outcome);
     return outcome;
   };
-  return evaluate(root);
+  const answer = evaluate(root);
+  return isSpreadsheetErrorValue(answer) ? (recoveredAnswer(root, evaluate, length) ?? answer) : answer;
+}
+
+/** The root call's series with its lost coefficients recovered, where the root is one of RECOVERED_AS_ANSWER's
+ *  functions whose plain series has a coefficient that is no finite number; null otherwise. Only the root: a series
+ *  any other node reads keeps the plain recurrence's coefficients. */
+function recoveredAnswer(root: Expr, evaluate: (node: Expr) => Outcome, length: number): Series | null {
+  const rule = root.kind === "call" ? RECOVERED_AS_ANSWER[root.name] : undefined;
+  if (root.kind !== "call" || rule === undefined) return null;
+  const args = allSeries(root.args, evaluate);
+  if (isSpreadsheetErrorValue(args)) return null;
+  const plain = calledSeries(root.name, args, length);
+  if (!isSeries(plain) || plain.every(Number.isFinite)) return null;
+  const recovered = rule(args, { length });
+  return isSeries(recovered) && recovered.every(Number.isFinite) ? recovered : null;
 }
 
 interface Walk {
