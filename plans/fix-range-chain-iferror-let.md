@@ -37,19 +37,27 @@ CHOOSE and SWITCH, and LET only to a union:
   is a cell, a column beside `:`, a logical value, a sheet name or a name an enclosing LET binds. A draw, a function
   handed by name (`MAP(1,10,RANDBETWEEN)`), a parameter, a workbook name or a user's function makes the call pass
   nothing, with nothing evaluated, so no draw is read for the rewrite. This replaces `evaluatesAlike` for these calls,
-  which reads only names written before `(`.
+  which reads only names written before `(`. The built-ins counted as answering anew (`answersAnew`,
+  answersAlike.ts) include every function that draws from the cell's random stream: RAND, RANDBETWEEN, RANDARRAY,
+  and SAMPLE, LHS and RANDOM.DRAW, which draw their seed from it when it is left out (counted whatever the seed, as
+  the text cannot tell). The other read-ahead sites that ask `evaluatesAlike` keep main's list: counting the three
+  there declines their read ahead, which reads a range end as RAND's is read (`COUNTBLANK(A1:SUM(SAMPLE(A1:A9,1)))`
+  would turn from `#VALUE!` to 0, as `COUNTBLANK(A1:RAND())` is 0 on main), so that is left for its own change.
 - IFERROR and IFNA evaluate their first argument with its shape kept (a one-cell table stays a table): a table is
   not followed; an uncaught value is passed when it holds no error; a caught error is followed to the second argument
   when the first may not answer a table (`answersTable`, as a one-cell table of an error evaluates to that error) and
   the second's value holds no error. The call answers the argument it passes, so that value is its agreement check;
-  the call is not evaluated again, which would read the first argument twice at every level of a nest.
+  the call is not evaluated again, which would read the first argument twice at every level of a nest. Along one
+  chain each text is evaluated once, and an IFERROR or IFNA met as an argument is valued from its own arguments'
+  values, so a direct nest (`IFERROR(IFERROR(B2,0),0)`) evaluates its core once rather than once per level.
 - LET's plain reference passes only behind an agreement gate: the LET, evaluated as it is with its shape kept,
   answers what the reference does, with the same shape and the same value in every cell, none an error
   (`answersAgree`, `src/engine/answersAgree.ts`, pure). This costs one evaluation of the LET and one of the reference.
 - Past an IFERROR, IFNA or LET, a chooser reached decides only on a single value (its condition evaluated with its
   shape kept), so an array condition (`IF({TRUE},B2:C3,0)`, which answers a table, not a reference) passes nothing;
-  a passing call reached that decides nothing makes the whole chain pass nothing. IF, IFS, CHOOSE and SWITCH standing
-  alone pass as on main.
+  a passing call reached that decides nothing, at any depth below the crossing, makes the whole chain pass nothing,
+  so no level hands a rejected call back to be read again by the ordinary reader. IF, IFS, CHOOSE and SWITCH that
+  cross no IFERROR, IFNA or LET pass as on main.
 - The LET permit-list also declines a range an end of which is a bound name (`x:x`), or, when the range starts on the
   first row, has a bound name for its column (`X1:X13`, which the whole-column bounding writes for `x:x` before the
   rule reads it), and a nested LET when an enclosing LET binds the name LET. An ordinary range such as `B2:C3` with
@@ -73,6 +81,9 @@ CHOOSE and SWITCH, and LET only to a union:
 - A LET whose bindings nest a malformed IF (`COUNT(B2:LET(x,LET(x,IF(TRUE,B12,1,2),x),y,x,y))`) is declined beside `:`
   and answers as a range that is no reference does, where main read the binding there and answered its error. Excel
   refuses such a formula on entry.
+- A caught first argument that may answer a table by its text is not followed, even when the branch taken is a
+  single value: `=SUM(A1:IFNA(IF(TRUE,NA(),B1:B3),B2))` stays `#VALUE!`, as on main, while the same with `B1` on the
+  branch not taken answers 26. Telling the branch taken would need the chooser's decision inside the error check.
 - A first argument that is itself malformed and caught (`IFERROR(IF(TRUE,1,1,2),C3)`) passes the second argument,
   as the call alone answers on main; Excel would refuse the formula on entry.
 - A call holding a draw or a function handed by name (`IFERROR(IF(RAND()<0.5,B2,C3),D5)`,
@@ -92,8 +103,10 @@ CHOOSE and SWITCH, and LET only to a union:
   disagree (a one-cell error table, a LAMBDA with an invalid parameter, a malformed chooser, `x:x`, a local LET);
   `mayBeFollowed` in both directions; a reader that fails on any evaluation, showing a volatile call is declined
   before anything is evaluated; the draw a volatile call beside `:` reads matching the draw it reads on its own; a
-  count of evaluations through a nest of IFERRORs, each resolving the range inside its first argument, that grows
-  by a fixed count per level; an array condition reached through IFERROR or IFNA; `B2:C3` with `b` bound.
+  count of evaluations through a nest of IFERRORs, each resolving the range inside its first argument, and through
+  IFERRORs nested directly, that grows by a fixed count per level; every function registered beside a read of the
+  cell's random stream has a probe, and counts as answering anew exactly when evaluating it shifts the next draw;
+  a rejected array chooser below a scalar one, at two depths and on both readers; an array condition reached through IFERROR or IFNA; `B2:C3` with `b` bound.
   Break-verified by reverting the routing in choiceRanges.ts and evaluator.ts, and each guard, on its own.
 - A differential against main's source over a generated sample of range chains (every call kind, blank and filled
   targets, other sheets, a bracketed start, array conditions, one-cell tables, deep nests through a range in a

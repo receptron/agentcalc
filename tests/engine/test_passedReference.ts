@@ -3,6 +3,7 @@
 // answers as the cell written directly. Rerun with PASSED_REFERENCE_SEED=<seed>.
 
 import { describe, it } from "node:test";
+import { readdirSync, readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { passedArgument, passedThrough, type PassingReader } from "../../src/engine/passedReference.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
@@ -10,6 +11,7 @@ import { functionRegistry } from "../../src/engine/registry.ts";
 import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
 import { answersAgree, holdsNoError } from "../../src/engine/answersAgree.ts";
 import { mayBeFollowed } from "../../src/engine/followableText.ts";
+import { answersAnew } from "../../src/engine/answersAlike.ts";
 import { callParts } from "../../src/engine/unionCalls.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { NA_ERROR, DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -125,6 +127,9 @@ describe("a chooser reached through a passing call", () => {
     assert.equal(passedThrough("IFERROR(1/0,IF({TRUE},B2,0))", arrayCondition), null);
     assert.equal(passedThrough("IFERROR(1/0,IF(TRUE,B2,0))", arrayCondition), "B2");
     assert.equal(passedThrough("LET(x,B2,IF({TRUE},x,0))", arrayCondition), null);
+    assert.equal(passedThrough("IFERROR(1/0,IF(TRUE,IF({TRUE},B2,0),0))", arrayCondition), null);
+    assert.equal(passedThrough("IFERROR(1/0,IF(TRUE,IF(TRUE,IF({TRUE},B2,0),0),0))", arrayCondition), null);
+    assert.equal(passedThrough("IF(TRUE,IF({TRUE},B2,0),0)", arrayCondition), "B2");
   });
 });
 
@@ -346,6 +351,7 @@ describe("a volatile call", () => {
 
 describe("evaluations through a nest", () => {
   const nestOf = (depth: number): string => (depth === 0 ? "B2" : `IFERROR(SUM(A1:${nestOf(depth - 1)})+NA(),B2)`);
+  const directNestOf = (depth: number): string => (depth === 0 ? "B2" : `IFERROR(${directNestOf(depth - 1)},0)`);
   const INNER_RANGE = /^SUM\(A1:(.*)\)\+NA\(\)$/;
   // A text evaluated as the engine would: the range inside resolved first, IFERROR read as it is defined.
   function countingReader(): { reader: PassingReader; counted: { evaluations: number } } {
@@ -382,7 +388,16 @@ describe("evaluations through a nest", () => {
     });
   });
 
+  it("grows by a fixed count per level for IFERRORs nested directly", () => {
+    [4, 8, 16, 32].forEach((depth) => {
+      const { reader, counted } = countingReader();
+      assert.equal(passedThrough(directNestOf(depth), reader), "B2");
+      assert.ok(counted.evaluations <= EVALUATIONS_PER_LEVEL * depth, `${counted.evaluations} evaluations at depth ${depth}`);
+    });
+  });
+
   it("answers a deep nest in the engine", () => {
+    assert.equal(answer(`=SUM(A1:${directNestOf(ENGINE_NEST_DEPTH)})`), A1_B2);
     assert.equal(answer(`=SUM(A1:${nestOf(ENGINE_NEST_DEPTH)})`), A1_B2);
   });
 });
@@ -390,10 +405,78 @@ describe("evaluations through a nest", () => {
 describe("an array condition reached through IFERROR or IFNA", () => {
   it("passes nothing, as on main, while the condition standing alone is read as on main", () => {
     expectAnswers([
+      ["=ROWS(A1:IFERROR(1/0,IF(TRUE,IF({TRUE},B2:C3,0),0)))", "#VALUE!"],
+      ["=ROWS(A1:IFERROR(1/0,IF(TRUE,IF(TRUE,IF({TRUE},B2:C3,0),0),0)))", "#VALUE!"],
+      ["=ROWS(A1:IFNA(NA(),IF(TRUE,IF({TRUE},B2:C3,0),0)))", "#VALUE!"],
+      ["=ROWS(A1:IFERROR(1/0,IF(TRUE,IF({TRUE},OFFSET(C3,0,0),0),0)))", "#VALUE!"],
+      ["=SUM(A1:IFERROR(1/0,IF(TRUE,IF({TRUE},B2:C3,0),0)))", "#VALUE!"],
+      ["=ROWS(A1:IF(TRUE,IF({TRUE},B2:C3,0),0))", 3],
       ["=SUM(A1:IFERROR(1/0,IF({TRUE},B2:C3,0)))", "#VALUE!"],
       ["=ROWS(A1:IFNA(NA(),IF({TRUE},OFFSET(B2,0,0,2,2),0)))", "#VALUE!"],
       ["=SUM(A1:IF({TRUE},B2:C3,0))", A1_C3],
       ["=SUM(A1:IFERROR(1/0,IF(TRUE,B2:C3,0)))", A1_C3],
+    ]);
+  });
+});
+
+describe("a caught first argument with a range on a branch not taken", () => {
+  it("passes nothing, as on main, since the text may answer a table", () => {
+    expectAnswers([
+      ["=SUM(A1:IFNA(IF(TRUE,NA(),B1:B3),B2))", "#VALUE!"],
+      ["=SUM(A1:IFNA(IF(TRUE,NA(),B1),B2))", A1_B2],
+    ]);
+  });
+});
+
+// Each draws from the cell's stream, its seed left out where it takes one; the probe for every function
+// registered in a file that reads the stream, so one added there needs a probe and a classification.
+const STREAM_PROBES: Readonly<Record<string, string>> = {
+  RAND: "RAND()",
+  RANDBETWEEN: "RANDBETWEEN(1,9)",
+  RANDARRAY: "SUM(RANDARRAY(1,1))",
+  SAMPLE: "SUM(SAMPLE(A1:A9,1))",
+  LHS: "SUM(LHS(1,1))",
+  "RANDOM.DRAW": 'SUM(RANDOM.DRAW("uniform",{0,1},1))',
+  SOBOL: "SUM(SOBOL(1,1))",
+  HALTON: "SUM(HALTON(1,1))",
+};
+// A call to the stream itself, or an import of the seed argument that draws from it when left out.
+const STREAM_READS = /\bnextStream\(|from "\.\/seed-arg"/;
+const REGISTERED_NAME = /\bname: "([A-Z][A-Z0-9.]*)"/g;
+
+/** The functions registered in the engine's source files that read the cell's random stream. */
+function functionsBesideStreamReads(): string[] {
+  const root = new URL("../../src/engine/", import.meta.url);
+  const files = readdirSync(root, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".ts"));
+  return files
+    .map((file) => readFileSync(new URL(file, root), "utf8"))
+    .filter((source) => STREAM_READS.test(source))
+    .flatMap((source) => Array.from(source.matchAll(REGISTERED_NAME), (match) => match[1] ?? ""));
+}
+
+describe("functions reading the cell's random stream", () => {
+  it("each have a probe", () => {
+    assert.deepEqual(functionsBesideStreamReads().sort(), Object.keys(STREAM_PROBES).sort());
+  });
+
+  it("answer anew exactly when evaluating them shifts the next draw", () => {
+    const control = answer("=IFERROR(1/0,RAND())");
+    Object.entries(STREAM_PROBES).forEach(([name, probe]) => {
+      const shifts = answer(`=IFERROR(${probe}/0,RAND())`) !== control;
+      assert.equal(answersAnew(name), shifts, name);
+    });
+  });
+
+  it("are not read ahead beside `:`, so the next draw is the one it is on its own", () => {
+    ["SUM(LHS(1,1))", "SUM(SAMPLE(A1:A9,1))", 'SUM(RANDOM.DRAW("uniform",{0,1},1))'].forEach((probe) => {
+      const drawnOnce = answer(`=IFERROR(${probe}/0,RAND())`);
+      assert.equal(answer(`=IFERROR(SUM(A1:IFERROR(${probe},B2)),RAND())`), drawnOnce, probe);
+      assert.equal(answer(`=IFERROR(SUM(A1:IFNA(${probe},B2)),RAND())`), drawnOnce, probe);
+      assert.equal(answer(`=IFERROR(ROWS(A1:LET(x,${probe},B2)),RAND())`), drawnOnce, probe);
+    });
+    expectAnswers([
+      ["=ROWS(A1:LET(x,SUM(LHS(1,1)),B2))", "#VALUE!"],
+      ["=SUM(A1:IFERROR(SUM(SAMPLE(A1:A9,1)),B2))", "#VALUE!"],
     ]);
   });
 });
