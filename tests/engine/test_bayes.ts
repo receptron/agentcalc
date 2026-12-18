@@ -242,31 +242,11 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
     );
   });
 
-  it("answers an arm too narrow to place beside a wide one as a point at its mean, either way round", () => {
-    assert.ok(POINT_MASS.length > 0 && POINT_MASS_UPPER.length > 0);
-    POINT_MASS.forEach(({ arms, expected }) => {
-      const [found] = answers(`=BAYES.ABTEST(${arms})`);
-      assert.ok(close(found, expected, QUADRATURE_AGREEMENT), `${arms}: ${String(found)} vs ${String(expected)}`);
-    });
-    POINT_MASS_UPPER.forEach(({ arms, expected }) => {
-      const [, found] = answers(`=BAYES.ABTEST(${arms})`);
-      assert.ok(close(found, expected, QUADRATURE_AGREEMENT), `${arms} upper: ${String(found)} vs ${String(expected)}`);
-    });
-    ["1,2,1E22,2E22,0.5,0.5", "1E22,2E22,1,2,0.5,0.5"].forEach((arms) => {
-      const [found] = answers(`=BAYES.ABTEST(${arms})`);
-      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${arms}: ${String(found)}`);
-    });
-  });
-
   it("answers equal arms 1/2 beside a prior shape near the smallest double, either way round", () => {
     ["0,1E18,0,1E18,1E-306,1", "1E18,1E18,1E18,1E18,1,1E-306"].forEach((arms) => {
       const [found] = answers(`=BAYES.ABTEST(${arms})`);
       assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${arms}: ${String(found)}`);
     });
-  });
-
-  it("answers #NUM! where the series fails for a small prior shape beside a count near the largest double's square root", () => {
-    ["1,3", "1,65", "1,0.5"].forEach((prior) => assert.deepEqual(answers(`=BAYES.ABTEST(1E155,1E155,1E155,1E155,${prior})`)[0], "#NUM!", prior));
   });
 
   it("keeps a small upper tail at ordinary counts", () => {
@@ -290,6 +270,31 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
         ),
         `${alpha}, ${beta}`,
       );
+    });
+  });
+});
+
+describe("BAYES.ABTEST where one arm is a point beside the other, or a small prior shape meets a huge count", () => {
+  it("answers an arm too narrow to place beside a wide one as a point at its mean, either way round", () => {
+    assert.ok(POINT_MASS.length > 0 && POINT_MASS_UPPER.length > 0);
+    POINT_MASS.forEach(({ arms, expected }) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, expected, QUADRATURE_AGREEMENT), `${arms}: ${String(found)} vs ${String(expected)}`);
+    });
+    POINT_MASS_UPPER.forEach(({ arms, expected }) => {
+      const [, found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, expected, QUADRATURE_AGREEMENT), `${arms} upper: ${String(found)} vs ${String(expected)}`);
+    });
+    ["1,2,1E22,2E22,0.5,0.5", "1E22,2E22,1,2,0.5,0.5"].forEach((arms) => {
+      const [found] = answers(`=BAYES.ABTEST(${arms})`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${arms}: ${String(found)}`);
+    });
+  });
+
+  it("answers equal arms 1/2 for a small prior shape beside a count near the largest double's square root", () => {
+    ["1,3", "1,65", "1,0.5"].forEach((prior) => {
+      const [found] = answers(`=BAYES.ABTEST(1E155,1E155,1E155,1E155,${prior})`);
+      assert.ok(close(found, 0.5, QUADRATURE_AGREEMENT), `${prior}: ${String(found)}`);
     });
   });
 });

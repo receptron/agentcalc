@@ -30,8 +30,8 @@ Two causes, each enough on its own:
   is a point at its mean, g there, within the ratio's square (review 13: a lift's swapped quantile is such an A, and main's
   answers at such points were further from the point limit than this); beside a narrower B it answers `#NUM!`. Whether the two orders sum to 1 also needs the regularized beta to take the right tail where
   one shape is far larger than the other, which it does not, on main or here (#288). Both arms' logit spreads give
-  breaks, B's where the integrand is its distribution, and a lift's scaled B its end at 1/scale. Past the placement bound, and where the series cannot take the tail of a small prior shape such as 3 beside a count
-  near the largest double's square root, the answer is `#NUM!` rather than a rounded integral. Within it, agreement falls as the spread nears that bound: a node's density and tail are read up to a
+  breaks, B's where the integrand is its distribution, and a lift's scaled B its end at 1/scale. Past the placement bound the answer is `#NUM!` rather than a rounded integral (a small prior shape such as 3
+  beside a count near the largest double's square root answers since #195 fixed the series there). Within it, agreement falls as the spread nears that bound: a node's density and tail are read up to a
   double's placement away, so the relative error grows with the tail's depth z = √(−2 ln p), taken as at least 1, over
   the spacings the narrower arm's spread spans, on top of the agreement every quadrature here is held to. That bound is stated for the pinned references, below
   2^53 and past it, not for every placed arm: deeper tails and tiny-mean arms integrated over x miss it, as main does at the examples in the PR body, and go to
