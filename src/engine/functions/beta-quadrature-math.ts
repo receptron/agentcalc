@@ -24,19 +24,19 @@ export interface UnitPoint {
 }
 
 // The quadrature's relative tolerance, and the spreads (in standard deviations) where its pieces break.
-const RELATIVE_TOLERANCE = 1e-12;
-const SPREADS = [-40, -12, -6, -3, -1, 0, 1, 3, 6, 12, 40];
+export const RELATIVE_TOLERANCE = 1e-12;
+export const SPREADS = [-40, -12, -6, -3, -1, 0, 1, 3, 6, 12, 40];
 // At or above this, (1 − x)^(β−1) and x^(α−1) are twice differentiable at the ends and the integral is taken over x.
-const SMOOTH_SHAPE = 3;
+export const SMOOTH_SHAPE = 3;
 // Over t, the density falls as e^(αt) below and e^(−βt) above: this many e-folds of the smaller shape below 1 bound the tails.
-const TAIL_E_FOLDS = 45;
+export const TAIL_E_FOLDS = 45;
 
 export const meanOf = ({ alpha, beta }: BetaShape): number => alpha / (alpha + beta);
 const spreadOf = ({ alpha, beta }: BetaShape): number => Math.sqrt((alpha * beta) / ((alpha + beta) ** 2 * (alpha + beta + 1)));
 const log1pExp = (v: number): number => (v > 0 ? v + Math.log1p(Math.exp(-v)) : Math.log1p(Math.exp(v)));
 
-const pointAtX = (x: number): UnitPoint => ({ x, logX: Math.log(x), logComplement: Math.log1p(-x) });
-const pointAtLogit = (t: number): UnitPoint => ({ x: 1 / (1 + Math.exp(-t)), logX: -log1pExp(-t), logComplement: -log1pExp(t) });
+export const pointAtX = (x: number): UnitPoint => ({ x, logX: Math.log(x), logComplement: Math.log1p(-x) });
+export const pointAtLogit = (t: number): UnitPoint => ({ x: 1 / (1 + Math.exp(-t)), logX: -log1pExp(-t), logComplement: -log1pExp(t) });
 
 /** P(X ≤ x) for X ~ shape. */
 export const cdfAt = (point: UnitPoint, { alpha, beta }: BetaShape): number => regularizedBetaFromLogs(point.logX, point.logComplement, alpha, beta);
@@ -55,7 +55,7 @@ function interiorBreaks(a: BetaShape, b: BetaShape, scale: number): number[] {
   return [...around(a, 1), ...around(b, scale)].filter((x) => x > 0 && x < 1);
 }
 
-const sortedUnique = (values: number[]): number[] => [...new Set(values)].toSorted((x, y) => x - y);
+export const sortedUnique = (values: number[]): number[] => [...new Set(values)].toSorted((x, y) => x - y);
 
 /** Breaks over t: the interior breaks' logits, and doubling steps from A's centre out to each tail's bound. */
 function logitBreaks(a: BetaShape, interior: readonly number[]): number[] {
@@ -82,3 +82,30 @@ export function overBeta(a: BetaShape, b: BetaShape, g: (point: UnitPoint) => nu
   };
   return integrate(integrand, logitBreaks(a, interior), RELATIVE_TOLERANCE);
 }
+
+/** E[max(x − pB, 0)] at A's point x by `cdf`: x·F_B(x) − E[pB]·F_B⁺(x), B⁺ = Beta(αB + 1, βB). */
+export function lossByDifference(cdf: (point: UnitPoint, shape: BetaShape) => number, b: BetaShape): (point: UnitPoint) => number {
+  const raised = { alpha: b.alpha + 1, beta: b.beta };
+  return (point) => point.x * cdf(point, b) - meanOf(b) * cdf(point, raised);
+}
+
+/** The reads the A/B comparisons take from a quadrature, so ordinary and large counts can each pick theirs. */
+export interface BetaQuadrature {
+  overBeta: (a: BetaShape, b: BetaShape, g: (point: UnitPoint) => number, scale?: number) => number;
+  cdfAt: (point: UnitPoint, shape: BetaShape) => number;
+  upperTailAt: (point: UnitPoint, shape: BetaShape) => number;
+  scaledPoint: (point: UnitPoint, u: number) => UnitPoint | null;
+  /** E[max(x − pB, 0)] at A's point x. */
+  conditionalLoss: (b: BetaShape) => (point: UnitPoint) => number;
+  /** The most a finite expected loss of choosing B can be beside A. */
+  lossCeiling: (a: BetaShape) => number;
+}
+
+export const ORDINARY_COUNT_QUADRATURE: BetaQuadrature = {
+  overBeta,
+  cdfAt,
+  upperTailAt,
+  scaledPoint,
+  conditionalLoss: (b) => lossByDifference(cdfAt, b),
+  lossCeiling: () => Number.POSITIVE_INFINITY,
+};

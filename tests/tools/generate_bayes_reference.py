@@ -42,7 +42,7 @@ def tail(level):
 
 def binomial_case(successes, trials, prior=None, level=None):
     a0, b0 = prior or (1, 1)
-    a, b = a0 + successes, b0 + trials - successes
+    a, b = a0 + successes, b0 + (trials - successes)
     lv = level or 0.95
     posterior = stats.beta(a, b)
     expected = [a, b, a / (a + b), posterior.ppf(tail(lv)), posterior.isf(tail(lv))]
@@ -89,7 +89,7 @@ def formula(name, counts, prior, level):
 
 def arms(sa, ta, sb, tb, prior):
     a0, b0 = prior or (1, 1)
-    return stats.beta(a0 + sa, b0 + ta - sa), stats.beta(a0 + sb, b0 + tb - sb)
+    return stats.beta(a0 + sa, b0 + (ta - sa)), stats.beta(a0 + sb, b0 + (tb - sb))
 
 
 def points(*dists):
@@ -146,7 +146,7 @@ MP_DIGITS = 60
 
 def mp_arms(sa, ta, sb, tb, prior):
     a0, b0 = (mp.mpf(v) for v in prior)
-    return (a0 + sa, b0 + ta - sa), (a0 + sb, b0 + tb - sb)
+    return (a0 + sa, b0 + (ta - sa)), (a0 + sb, b0 + (tb - sb))
 
 
 def mp_ends(t):
