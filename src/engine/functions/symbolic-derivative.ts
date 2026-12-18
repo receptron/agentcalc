@@ -63,7 +63,11 @@ const CALL_RULES: Readonly<Record<string, CallRule>> = {
   COSH: chain((algebra, f) => algebra.call("SINH", f)),
   // SECH(f)^2, not 1/COSH(f)^2: COSH^2 overflows where the derivative is a finite 0.
   TANH: chainScaledFirst((algebra, f) => squared(algebra, algebra.call("SECH", f))),
-  SECH: chainScaledFirst((algebra, f) => algebra.negate(algebra.multiply(algebra.call("SECH", f), algebra.call("TANH", f)))),
+  // TANH(f) before f': a repeated slope can overflow before TANH, which is at most 1, reduces it.
+  SECH: (algebra, [f], [df]) =>
+    f === undefined || df === undefined
+      ? algebra.number(0)
+      : algebra.negate(algebra.multiply(algebra.multiply(algebra.call("TANH", f), df), algebra.call("SECH", f))),
   ASINH: chainOver((algebra, f) => rootOf(algebra, algebra.add(squared(algebra, f), one(algebra)))),
   ACOSH: chainOver((algebra, f) => rootOf(algebra, algebra.subtract(squared(algebra, f), one(algebra)))),
   ATANH: chainOver((algebra, f) => algebra.subtract(one(algebra), squared(algebra, f))),

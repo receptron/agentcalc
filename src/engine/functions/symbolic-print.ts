@@ -30,12 +30,12 @@ function precedenceOf(node: Expr): number {
 }
 
 /** The text of `node`, bracketed when its precedence is below `least`. */
-function written(node: Expr, least: number): string {
-  const text = bare(node);
+function written(node: Expr, least: number, split: boolean): string {
+  const text = bare(node, split);
   return precedenceOf(node) < least ? `(${text})` : text;
 }
 
-function bare(node: Expr): string {
+function bare(node: Expr, split: boolean): string {
   switch (node.kind) {
     case "number":
       return String(node.value);
@@ -44,13 +44,13 @@ function bare(node: Expr): string {
     case "constant":
       return node.text;
     case "negate":
-      return `-${written(node.operand, PREFIX)}`;
+      return `-${written(node.operand, PREFIX, split)}`;
     case "comparison":
-      return `${written(node.left, SUM)}${node.operator}${written(node.right, SUM)}`;
+      return `${written(node.left, SUM, split)}${node.operator}${written(node.right, SUM, split)}`;
     case "arithmetic":
-      return binary(node.operator, node.left, node.right);
+      return binary(node.operator, node.left, node.right, split);
     case "call":
-      return `${node.name}(${node.args.map((arg) => written(arg, COMPARISON)).join(", ")})`;
+      return `${node.name}(${node.args.map((arg) => written(arg, COMPARISON, split)).join(", ")})`;
   }
 }
 
@@ -65,15 +65,19 @@ const sechSquared = (node: Expr): Expr | null =>
     ? node.left
     : null;
 
-function binary(operator: string, left: Expr, right: Expr): string {
+function binary(operator: string, left: Expr, right: Expr, split: boolean): string {
   const precedence = OPERATOR_PRECEDENCE[operator] ?? ATOM;
-  if (operator === "^") return `${written(left, ATOM)}^${written(right, PREFIX)}`;
-  // a*SECH(g)*SECH(g), read left to right, scales before SECH(g)^2 would fall below the normal doubles and be flushed.
-  const sech = operator === "*" ? sechSquared(right) : null;
-  if (sech) return `${written(left, PRODUCT)}*${bare(sech)}*${bare(sech)}`;
+  if (operator === "^") return `${written(left, ATOM, split)}^${written(right, PREFIX, split)}`;
+  // Read left to right, a*SECH(g)*SECH(g) and SECH(g)/a*SECH(g) scale before SECH(g)^2 alone would fall below the
+  // normal doubles and be flushed.
+  const scaledSech = split && operator === "*" ? sechSquared(right) : null;
+  if (scaledSech) return `${written(left, PRODUCT, split)}*${bare(scaledSech, split)}*${bare(scaledSech, split)}`;
+  const leadingSech = split && (operator === "*" || operator === "/") ? sechSquared(left) : null;
+  if (leadingSech)
+    return `${operator === "*" ? `${written(right, PRODUCT, split)}*` : ""}${bare(leadingSech, split)}${operator === "/" ? `/${written(right, PRODUCT + 1, split)}` : ""}*${bare(leadingSech, split)}`;
   const spaced = precedence === SUM ? ` ${operator} ` : operator;
-  return `${written(left, precedence)}${spaced}${written(right, precedence + 1)}`;
+  return `${written(left, precedence, split)}${spaced}${written(right, precedence + 1, split)}`;
 }
 
-/** The expression as formula text. */
-export const expressionText = (root: Expr): string => written(root, COMPARISON);
+/** The expression as formula text; with `split`, a scaled SECH(g)^2 is written as two factors (see `binary`). */
+export const expressionText = (root: Expr, split = true): string => written(root, COMPARISON, split);

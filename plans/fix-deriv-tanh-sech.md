@@ -8,7 +8,8 @@ itself overflows), the text answered `#NUM!`, where TANH's derivative is 0 to do
 ## Fix
 
 The derivative rule writes `f'·SECH(f)^2` (symbolic-derivative.ts), f' first. SECH falls to 0 where COSH overflows, so
-the text stays finite wherever a double reaches. A rule for SECH's own derivative, `−f'·SECH(f)·TANH(f)`, carries the
+the engine's text stays finite wherever a double reaches, for TANH of a plain argument (Excel documents
+`#NUM!` from SECH for an argument of 2^27 or more, so its answer there is `#NUM!` as on main). A rule for SECH's own derivative, `−f'·SECH(f)·TANH(f)`, carries the
 higher orders. Where neither underflows, sech² and 1/cosh² agree.
 
 - **f' first** (review 1): an outside factor meets f' before the square, as the quotient form was read, so
@@ -32,3 +33,12 @@ higher orders. Where neither underflows, sech² and 1/cosh² agree.
 `tests/engine/test_derivTanhFinite.ts`: the text of the first derivative, its value past COSH's overflow and where
 finite, and a generated property: TANH bodies at drawn x on both sides of the overflow and several orders answer a
 finite number. All three fail on main. The sympy reference suite (`test_symbolicCalculus.ts`) still agrees at every point.
+
+## Review round 2: evaluation order (the owner's choice)
+
+Excel reads the text left to right, so no fixed order of factors is safe for every input. At the owner's choice
+the cases found are fixed and the rest documented: a SECH square on the left of a product or quotient is written after
+the other factor (`y*SECH(x)*SECH(x)`, `SECH(x)/y*SECH(x)`), and SECH's rule puts TANH(f) before f', so a repeated slope
+meets TANH first. A product with other scales near the edge of the doubles can still underflow or overflow where the
+old text answered. Text over the longest cell text with SECH written twice is written with the compact power instead.
+An enclosing LET or LAMBDA that binds SECH captures the text where it is read, as one binding COSH captures the old text.

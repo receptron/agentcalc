@@ -13,6 +13,8 @@ const ORDERS = [1, 2, 3, 4];
 // The spread reaches well past where COSH overflows, on both sides.
 const X_SPREAD = 2000;
 const AGREEMENT = 1e-12;
+// Nested this deep, SECH written twice passes the longest cell text and the power does not.
+const LONG_NESTING = 70;
 
 const derivativeAt = (body: string, order: number, x: number): unknown =>
   formulaValue(`=LAMBDA(x, ${String(formulaValue(`=DERIV.TEXT(LAMBDA(x, ${body}), , ${order})`))})(${x})`);
@@ -32,6 +34,27 @@ describe("DERIV.TEXT of TANH", () => {
       const expected = Math.exp(Math.log(4 * SCALE) - 2 * g);
       assert.ok(typeof found === "number" && Math.abs(found - expected) <= AGREEMENT * expected, `${g}: ${String(found)}`);
     });
+  });
+
+  // Main's text answers these; read left to right, a scale after SECH(g)^2, a divisor, or a repeated slope before TANH
+  // would underflow or overflow first.
+  it("keeps a scale written after TANH, a divisor, and a repeated slope at order 2", () => {
+    const cases: readonly (readonly [string, number, string, number])[] = [
+      ["TANH(x)*y", 1, "355,1E300", 1.790514490270052e-8],
+      ["TANH(x)/y", 1, "355,1E-300", 1.7905144902700515e-8],
+      ["TANH(1E-200+y*x)", 2, "0,1E200", -2e200],
+    ];
+    cases.forEach(([body, order, at, expected]) => {
+      const text = String(formulaValue(`=DERIV.TEXT(LAMBDA(x, y, ${body}), "x", ${order})`));
+      const found = formulaValue(`=LAMBDA(x, y, ${text})(${at})`);
+      assert.ok(typeof found === "number" && Math.abs(found - expected) <= AGREEMENT * Math.abs(expected), `${body} at ${at}: ${String(found)}`);
+    });
+  });
+
+  it("writes SECH's square once as a power where twice would pass the longest cell text", () => {
+    const nested = Array.from({ length: LONG_NESTING }).reduce<string>((inner) => `TANH(2*${inner})`, "x");
+    const text = formulaValue(`=DERIV.TEXT(LAMBDA(x, ${nested}))`);
+    assert.ok(typeof text === "string" && text.includes("^2"), String(text).slice(0, 80));
   });
 
   it("answers 0 past COSH's overflow, and sech² where it is finite", () => {

@@ -74,11 +74,12 @@ function repeatedDerivative(parsed: Parsed, parameter: string, order: number): R
   );
 }
 
-/** The expression as formula text, #NUM! past Excel's longest cell text. */
+/** The expression as formula text, #NUM! past Excel's longest cell text; a scaled SECH square written twice is written
+ *  once as a power where twice would not fit. */
 function boundedText(node: Read<Expr>): Read<string> {
   if (isSpreadsheetErrorValue(node)) return node;
-  const text = expressionText(node);
-  return text.length > MAX_TEXT_LENGTH ? NUM_ERROR : text;
+  const text = [expressionText(node), expressionText(node, false)].find((spelled) => spelled.length <= MAX_TEXT_LENGTH);
+  return text ?? NUM_ERROR;
 }
 
 // DERIV.TEXT(lambda, [parameter], [order]): the derivative as formula text over the LAMBDA's parameters.
