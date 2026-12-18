@@ -297,7 +297,23 @@ describe("which argument counts and range positions each chosen call admits", ()
   ];
   const written = (name: string, count: number, rangeAt: number): string =>
     `${name}(${Array.from({ length: count }, (_, at) => (at + 1 === rangeAt ? "A6:A7" : "Sheet2!A1")).join(",")})`;
-  const mark = (call: string): string => (withRangeOperandBracketsDropped(`SUM((B2):${call})`) === `SUM(B2:${call})` ? "R" : "k");
+  const MARKS: ReadonlyMap<string, string> = new Map([
+    ["SUM(B2:", "R"],
+    ["SUM((B2):", "k"],
+  ]);
+  // Anything but the bare or the kept text marks "?", so a corrupted rewrite fails the row.
+  const mark = (call: string): string => {
+    const found = withRangeOperandBracketsDropped(`SUM((B2):${call})`);
+    return [...MARKS].find(([start]) => found === `${start}${call})`)?.[1] ?? "?";
+  };
+
+  it("reads each admitted token in an argument, and keeps a cell-shaped name off the grid", () => {
+    const admitted = 'IF(1+2-3*4/5&"a"<1>0=TRUE^$A$1%,A6,Sheet2!A1+#N/A)';
+    assert.equal(withRangeOperandBracketsDropped(`SUM((B2):${admitted})`), `SUM(B2:${admitted})`);
+    assert.equal(twoSheetAnswer(`=SUM((B2):${admitted})`), twoSheetAnswer(`=SUM(B2:${admitted})`));
+    assert.equal(mark("IF(1,A6,Sheet2!A1+XFD1048576)"), "R");
+    ["XFE1", "A0", "XFD1048577"].forEach((name) => assert.equal(mark(`IF(1,A6,Sheet2!A1+${name})`), "k", name));
+  });
 
   it("rewrites a chain only at an admitted count, with a range only where the call may answer it", () => {
     ADMITTED.forEach(([name, count, expected]) => {

@@ -156,7 +156,8 @@ const ARGUMENT_OPERATORS: ReadonlySet<string> = new Set(["!", "+", "-", "*", "/"
 function isPermittedArgumentToken(token: FormulaToken | undefined, next: FormulaToken | undefined, answering: boolean): boolean {
   if (token === undefined) return false;
   if (token.kind === "number" || token.kind === "text" || token.kind === "error" || token.kind === "sheet") return true;
-  if (token.kind === "word") return CELL_WORD.test(token.text) || LOGICAL_WORD.test(token.text) || isOther(next, "!");
+  // A cell-shaped word off the grid, such as XFE1, is a name.
+  if (token.kind === "word") return (CELL_WORD.test(token.text) && isOnExcelGrid(token.text)) || LOGICAL_WORD.test(token.text) || isOther(next, "!");
   return ARGUMENT_OPERATORS.has(token.text) || (answering && token.text === ":");
 }
 
