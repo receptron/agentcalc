@@ -60,7 +60,7 @@ function regularizedAt(logX: number, logComplement: number, alpha: number, beta:
 // Beside a shape β this far beyond α², Beta(α, β) is Gamma(α, 1/β) to a relative O(α²/β), below a double's spacing:
 // I_x(α, β) is P(α, −β ln(1 − x)). The series takes the wrong tail there, where 1 − x rounds near 1.
 const GAMMA_LIMIT_LOG_RATIO = 64 * Math.LN2;
-// A small shape below 1 keeps the series, which takes its tail; the gamma functions do not reach a shape near 0.
+// A small shape below 1 keeps the existing series, whose accuracy there is not established; the gamma functions do not reach a shape near 0.
 const isFarBeyondSquare = (large: number, small: number): boolean => small >= 1 && Math.log(large) - 2 * Math.log(small) > GAMMA_LIMIT_LOG_RATIO;
 
 /** P(X ≤ x) for X ~ shape. */

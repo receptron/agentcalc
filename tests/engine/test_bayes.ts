@@ -9,6 +9,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 import { EXACT_TERMS, expectedLossOfB, liftInterval, probabilityBBetter, quadratureBBeatsA } from "../../src/engine/functions/ab-test-math.ts";
 import { meanOf, overBeta, type BetaShape } from "../../src/engine/functions/beta-quadrature-math.ts";
+import { logBeta } from "../../src/engine/functions/special-functions.ts";
 import { betaPosterior, betaShapes, gammaPosterior, normalPosterior, REFERENCE_NORMAL_PRIOR } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
@@ -16,6 +17,8 @@ import type { StoredCellValue } from "../../src/engine/types.ts";
 // Closed forms and scipy's quantiles agree to rounding; the A/B answers are quadratures on both sides.
 const RELATIVE_AGREEMENT = 1e-10;
 const QUADRATURE_AGREEMENT = 1e-9;
+// Below this log a density is 0 as a double: exp underflows past about −745.
+const DENSITY_SURELY_ZERO_LOG = -800;
 const LIFT_LEVEL = 0.9;
 
 interface ReferenceCase {
@@ -269,6 +272,14 @@ describe("BAYES.ABTEST where both shapes are large, or one far beyond the other"
 describe("BAYES.ABTEST where an arm cannot be placed, or a small prior shape meets a huge count", () => {
   // Equal Beta(1, n + 1) arms tend to a ratio of unit exponentials, whose CDF is r/(1 + r): a 95% lift of −38/39 to 38.
   // Beside a point at 1E-20 the ratio is one unit exponential: −ln(0.975) − 1 to −ln(0.025) − 1.
+  // Over t this shape's tail bound puts nodes where its density underflows to 0; a NaN there must not reach the sum.
+  it("skips the integrand where A's density is 0", () => {
+    const shape = { alpha: 0.9, beta: 1e9 };
+    const normaliser = logBeta(shape.alpha, shape.beta);
+    const nanWhereDensityVanishes = (point: { logX: number; logComplement: number }): number =>
+      shape.alpha * point.logX + shape.beta * point.logComplement - normaliser < DENSITY_SURELY_ZERO_LOG ? Number.NaN : 1;
+    assert.ok(close(overBeta(shape, shape, nanWhereDensityVanishes), 1, QUADRATURE_AGREEMENT));
+  });
   it("keeps a lift's scaled end of a shape of 1 where the scaled x is tiny", () => {
     const limits: readonly (readonly [string, number, number])[] = [
       ["0,1E15,0,1E15,1,1", -38 / 39, 38],
