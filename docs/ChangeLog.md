@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Fix: the incomplete beta beside one shape far larger than the other, as in `=BAYES.ABTEST(0,1E20,0,1E22,0.5,1)`, took the tail past its turning point where x lay below it, because x and the turning point both rounded to 1; it now reads the side from 1 − x, and that test answers 0.06345103486110709, the Gamma(1/2) limit, where it answered 0.4382792588581433. The same rounding, where x itself rounds to 1, answered outside [0, 1]; `=BINOM.DIST(0,1E308,4E-307,TRUE)`, `#NUM!` before, answers 4.248354255291646e-18 ([#288](https://github.com/receptron/agentcalc/issues/288), [#193](https://github.com/receptron/agentcalc/issues/193)).
+- Fix: a bracketed reference in a range chain of two operands, a cell and a call of CHOOSE, IF, IFS, SWITCH, INDEX, OFFSET or INDIRECT whose arguments are cells, numbers, text, errors, TRUE or FALSE and the operators between them, with a range only where the call may answer it, written with no space as a whole argument of ROWS, COLUMNS, AREAS, SUM, COUNT, COUNTA, AVERAGE, MIN or MAX or the whole formula in a formula with no LET or LAMBDA, whose call names a sheet only among its arguments, such as `=ROWS(($A2):CHOOSE(1,A6,Sheet2!F4:F1))`, answers as the chain without the brackets (5, not 1) ([#265](https://github.com/receptron/agentcalc/issues/265)).
 
 ## 1.4.0
 
