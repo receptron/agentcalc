@@ -14,8 +14,8 @@ quantile-regression predictions, `DUNNETT`) also halved the target before the se
 which rounds a subnormal target's last bit away (to 0 for the smallest double, `#NUM!`).
 
 Review found a second fault on the same searches: the bracket stopped doubling below the largest double and, without
-a crossing, answered that cap as the quantile: `T.INV.2T(5E-309,1)`, whose root is past the largest double, answered
-the cap, and so did a normal target whose root lies between the cap and the largest double. `T.INV.2T(5E-324,1)` was
+a crossing, answered that cap as the quantile: `T.INV.2T(5E-309,1)`, whose root is past the old cap though still a double,
+answered the cap, and so did a normal target whose root lies between the cap and the largest double. `T.INV.2T(5E-324,1)` was
 `#NUM!` on the old code for the first fault's reason, its halved target rounding to 0; with only the halving fixed it
 answered the cap too.
 
@@ -37,11 +37,14 @@ halves a subnormal target after scaling it, and every two-sided caller passes it
 target whose half is subnormal is halved at scale 1, so it answers as before. `DUNNETT` runs at a fixed 0.95, so only
 its internal t bracket (its one-comparison value and Šidák's) takes this path.
 
-The callers that multiply a two-sided t critical value by a scale (`CONFIDENCE.T`, the OLS and quantile-regression
-predictions) take the product from `studentReach` in `src/engine/functions/student-reach-math.ts`.
+The callers that multiply a t critical value by a scale take the product from `studentReach` in
+`src/engine/functions/student-reach-math.ts`: two-sided, `CONFIDENCE.T` and the OLS and quantile-regression
+predictions; one-sided, `DIST`'s t `"ppf"` (loc + scale · quantile, signed, the smaller tail's reach) and the 0.975
+quantile of the coefficient tables' intervals (OLS's and the tested-coefficient rows). A one-sided tail q stands for the
+two-sided tail 2q, exact.
 Where the critical value is a double it is the plain product, in each caller's old order. Where the quantile answers NaN,
-its root being past the largest double, the product comes from logs: past the largest double the tail is C·t^−ν with
-C = ν^((ν − 2)/2) / B(ν/2, ½), and the product is e^(ln t + ln scale). A zero scale answers 0 before any log is taken,
+its root being past the largest double, the product comes from logs: past the largest double the two-sided tail is C·t^−ν with
+C = 2ν^((ν − 2)/2) / B(ν/2, ½), twice the one tail's constant (2/π at ν = 1), and the product is e^(ln t + ln scale). A zero scale answers 0 before any log is taken,
 and a product past the largest double too is Infinity (`#NUM!`). ln t is not formed as (ln C − ln q) / ν: at a small ν
 ln C is a difference of large logs, and dividing it by ν magnifies its rounding past every digit. With b = ν/2 it is
 −ln p/ν + (ln ν + (ln Γ(½ + b) − ln Γ(½))/b − ln Γ(1 + b)/b) / 2 for the two-sided tail p, the two ratios over b from
@@ -138,7 +141,7 @@ rather than the target's.
   double (against the generator's reach cases, a zero standard error and degrees of freedom far below 1 included),
   `CONFIDENCE.T`'s multiply-first order, and answers that must stay as they were bit for bit (`T.INV` near the median
   at large degrees of freedom, `CONFIDENCE.T` at an alpha near 1, and `BAYES.NORMAL` at the cap and where 2α overflows).
-  Each fails on the old code; reverting any one caller to halving first, or dropping the power guard, fails its test; reverting any one scaled route fails at least one of them.
+  Each regression case fails on the old code (the pins that hold an answer as it was match it by design); reverting any one caller to halving first, or dropping the power guard, fails its test; reverting any one scaled route fails at least one of them.
 - Normal targets: the old and new code were run side by side over generated targets and parameters, for every
   inverse above, the changed two-sided callers and each tail at scale 1, comparing bit for bit. The only differences
   are near the largest double, in three classes: a search whose old answer was the bracket's cap, checked to have its
@@ -151,6 +154,10 @@ rather than the target's.
   double (the old answer was the cap's product, now the reach from logs or `#NUM!` where that overflows); a critical
   value at the old cap; and `CONFIDENCE.T`'s overflowing product, now finite (`CONFIDENCE.T(0.05,1E308,100)`, before
   `#NUM!`).
+- `DIST`'s t `"ppf"` and the two coefficient-table intervals were run against the old code over generated
+  probabilities (subnormal, tiny normal, near 1 and ordinary), degrees of freedom from far below 1 to large, locations,
+  scales and standard errors from subnormal to large. They match bit for bit outside a subnormal probability and a
+  quantile past the largest double (before `#NUM!` or the cap's product, now loc plus the reach from logs).
 - `BAYES.NORMAL` was run against the old code over generated data, priors (tiny, fractional and huge shapes, 1E308
   included) and levels (tiny, ordinary and near 1), comparing every output: no difference.
 - The t-test power and its sample-size and effect solvers were run against the old code over generated designs:

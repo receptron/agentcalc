@@ -28,7 +28,9 @@ import { tTestPower, type TestDesign } from "../../src/engine/functions/power-an
 import { solvePower } from "../../src/engine/functions/power-solve-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { binomialCdf } from "../../src/engine/functions/distribution-families-math.ts";
-import { studentReach, twoTailCritical } from "../../src/engine/functions/student-reach-math.ts";
+import { studentReach, twoTailCritical, upperCritical } from "../../src/engine/functions/student-reach-math.ts";
+import { inference } from "../../src/engine/functions/ols-math.ts";
+import { testedRow } from "../../src/engine/functions/tested-coefficients-math.ts";
 
 const RELATIVE_TOLERANCE = 1e-12;
 const TRIALS = 300;
@@ -430,5 +432,26 @@ describe("answers as before at a normal target", () => {
 
   it("BAYES.NORMAL's interval, whose degrees of freedom 2α overflow", () => {
     assert.equal(formulaValue('=INDEX(BAYES.NORMAL({"x"},0,1,1E308,1E308,0.1),1,6)'), 0.12566134685507385);
+  });
+});
+
+describe("a one-sided t quantile past the largest double, times a scale", () => {
+  it("DIST's t ppf, loc + scale · quantile", () => {
+    closeTo(Number(formulaValue('=DIST("t",5E-324,{1,0,5E-324},"ppf")')), -0.3183098861837907, RELATIVE_TOLERANCE, "subnormal q, Cauchy");
+    closeTo(Number(formulaValue('=DIST("t",1E-160,{0.5,0,1E-20},"ppf")')), -1.02849115631634e299, RELATIVE_TOLERANCE, "normal q, half a degree of freedom");
+  });
+
+  it("one-sided, its two-sided tail taken as 2q", () => {
+    closeTo(studentReach(upperCritical(0.025, 0.003), 1e-300), 1.3023582651109173e132, RELATIVE_TOLERANCE, "reach");
+  });
+
+  it("a coefficient table's interval", () => {
+    const reach = 1.3023582651109173e132;
+    const [, , low, high] = inference(0, 1e-300, 0.003).map(Number);
+    closeTo(high, reach, RELATIVE_TOLERANCE, "OLS upper");
+    closeTo(low, -reach, RELATIVE_TOLERANCE, "OLS lower");
+    const row = testedRow("x", 0, 1e-300, { df: 0.003 }).map(Number);
+    closeTo(row[6], reach, RELATIVE_TOLERANCE, "tested upper");
+    closeTo(row[5], -reach, RELATIVE_TOLERANCE, "tested lower");
   });
 });

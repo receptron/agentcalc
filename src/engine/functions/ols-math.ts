@@ -8,7 +8,8 @@
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { fUpper } from "./distribution-families-math";
-import { normalUpperQuantile, normalUpperTail, studentUpperQuantile, studentUpperTail } from "./distribution-math";
+import { normalUpperQuantile, normalUpperTail, studentUpperTail } from "./distribution-math";
+import { studentReach, upperCritical } from "./student-reach-math";
 import { dot } from "./projection";
 
 type Read<T> = T | SpreadsheetError;
@@ -46,19 +47,21 @@ export function numberOr(cell: CellValue | undefined): Read<number> {
 
 const repeated = (cell: CellValue, count: number): CellValue[] => Array.from({ length: count }, () => cell);
 
-/** The reference's upper quantile and upper tail. */
-const referenceOf = (reference: number | "normal"): { quantile: number; tail: (statistic: number) => number } =>
+/** The reference's interval half-width for a standard error (its upper quantile times the error, from logs where a t
+ *  quantile is past the largest double) and its upper tail. */
+const referenceOf = (reference: number | "normal"): { reach: (error: number) => number; tail: (statistic: number) => number } =>
   reference === "normal"
-    ? { quantile: normalUpperQuantile(TAIL_SHARE), tail: normalUpperTail }
-    : { quantile: studentUpperQuantile(TAIL_SHARE, reference), tail: (statistic) => studentUpperTail(statistic, reference) };
+    ? { reach: (error) => normalUpperQuantile(TAIL_SHARE) * error, tail: normalUpperTail }
+    : { reach: (error) => studentReach(upperCritical(TAIL_SHARE, reference), error), tail: (statistic) => studentUpperTail(statistic, reference) };
 
 /** t (or z), its two-sided p and the interval for one coefficient with standard error `error`; a
  *  standard error of 0 (a perfect fit) leaves t and p without a value: #NUM!, as LINEST's F. */
 export function inference(coefficient: number, error: Read<number>, reference: Reference): CellValue[] {
   if (isSpreadsheetErrorValue(error)) return repeated(error, TESTED_CELLS);
   if (isSpreadsheetErrorValue(reference)) return repeated(reference, TESTED_CELLS);
-  const { quantile, tail } = referenceOf(reference);
-  const interval = [coefficient - quantile * error, coefficient + quantile * error];
+  const { reach, tail } = referenceOf(reference);
+  const halfWidth = reach(error);
+  const interval = [coefficient - halfWidth, coefficient + halfWidth];
   if (error === 0) return [NUM_ERROR, NUM_ERROR, ...interval];
   const t = coefficient / error;
   return [t, 2 * tail(Math.abs(t)), ...interval];
