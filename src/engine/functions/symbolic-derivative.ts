@@ -100,19 +100,22 @@ const isZero = (node: Expr): boolean => node.kind === "number" && node.value ===
 // A parameter spelled SECH would capture the SECH the TANH rule writes, so there the rule keeps 1/COSH(f)^2.
 const TANH_THROUGH_COSH: CallRule = chainOver((algebra, f) => squared(algebra, algebra.call("COSH", f)));
 
+/** How TANH's derivative is written: through SECH, finite where COSH's square overflows, or as main wrote it. */
+export type TanhSpelling = "sech" | "cosh";
+
 /** The rule for a call named `name`, given the parameter names (upper case) the text must not capture. */
-const callRule = (name: string, parameters: ReadonlySet<string>): CallRule | undefined =>
-  name === "TANH" && parameters.has("SECH") ? TANH_THROUGH_COSH : CALL_RULES[name];
+const callRule = (name: string, parameters: ReadonlySet<string>, spelling: TanhSpelling): CallRule | undefined =>
+  name === "TANH" && (spelling === "cosh" || parameters.has("SECH")) ? TANH_THROUGH_COSH : CALL_RULES[name];
 
 /** The derivative of `root` with respect to the parameter `name`; `parameters` (upper case) are the names the text
  *  is read with, which a call it writes must not be spelled like. */
-export function derivative(algebra: Algebra, root: Expr, name: string, parameters: ReadonlySet<string> = new Set()): Expr {
+export function derivative(algebra: Algebra, root: Expr, name: string, parameters: ReadonlySet<string> = new Set(), spelling: TanhSpelling = "sech"): Expr {
   const memo = new Map<number, Expr>();
   const mentions = mentionsOf(name);
   const differentiate = (node: Expr): Expr => {
     const known = memo.get(node.id);
     if (known) return known;
-    const result = mentions(node) ? differentiated(algebra, node, differentiate, parameters) : algebra.number(0);
+    const result = mentions(node) ? differentiated(algebra, node, differentiate, parameters, spelling) : algebra.number(0);
     memo.set(node.id, result);
     return result;
   };
@@ -120,7 +123,7 @@ export function derivative(algebra: Algebra, root: Expr, name: string, parameter
 }
 
 /** One rule applied, the children's derivatives taken by `differentiate`. */
-function differentiated(algebra: Algebra, node: Expr, differentiate: (node: Expr) => Expr, parameters: ReadonlySet<string>): Expr {
+function differentiated(algebra: Algebra, node: Expr, differentiate: (node: Expr) => Expr, parameters: ReadonlySet<string>, spelling: TanhSpelling): Expr {
   switch (node.kind) {
     case "variable":
       return algebra.number(1);
@@ -129,7 +132,7 @@ function differentiated(algebra: Algebra, node: Expr, differentiate: (node: Expr
     case "arithmetic":
       return arithmeticRule(algebra, node.operator, node.left, node.right, differentiate);
     case "call":
-      return (callRule(node.name, parameters) ?? ((a: Algebra) => a.number(0)))(algebra, node.args, node.args.map(differentiate));
+      return (callRule(node.name, parameters, spelling) ?? ((a: Algebra) => a.number(0)))(algebra, node.args, node.args.map(differentiate));
     default:
       return algebra.number(0);
   }

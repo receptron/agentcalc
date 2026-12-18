@@ -11,19 +11,19 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
 import { isCellArray } from "../cellArray";
 import { shapedValueOf } from "./let-lambda";
-import { derivative } from "./symbolic-derivative";
+import { derivative, type TanhSpelling } from "./symbolic-derivative";
 import { ExactWriter } from "./symbolic-exact-writer";
 import { childrenOf, ExprStore, treeSize, type Expr } from "./symbolic-expression";
 import { antiderivative } from "./symbolic-integral";
 import { parseBody } from "./symbolic-parse";
-import { compactExpressionText, expressionText } from "./symbolic-print";
+import { expressionText } from "./symbolic-print";
 import { Algebra } from "./symbolic-simplify";
 import { isLeftOut, numberArg, optionalNumberArg, type Read } from "./table-args";
 import { taylorCoefficients } from "./taylor-mode";
 
 // Excel's longest cell text; a derivative written longer is #NUM!, as is one past the node budget on the way.
 const MAX_TEXT_LENGTH = 32_767;
-// Excel's longest formula: text the SECH square written twice pushes past it is written with the power where that fits.
+// Excel's longest formula: SECH text past it gives way to main's COSH text where that fits.
 const MAX_FORMULA_LENGTH = 8192;
 const MAX_NODES = 20_000;
 // Each derivative deepens the tree a little; past this the recursive walks could run out of stack.
@@ -66,23 +66,34 @@ function parameterArg(args: string[], context: FunctionContext, parameters: stri
 
 const withinBudget = (node: Expr): Read<Expr> => (node.depth > MAX_DEPTH || treeSize(node, MAX_NODES) > MAX_NODES ? NUM_ERROR : node);
 
-/** The `order`th derivative, or #NUM! once it outgrows the node budget. */
-function repeatedDerivative(parsed: Parsed, parameter: string, order: number): Read<Expr> {
+/** The `order`th derivative, TANH's written as `spelling` says, or #NUM! once it outgrows the node budget. */
+function repeatedDerivative(parsed: Parsed, parameter: string, order: number, spelling: TanhSpelling): Read<Expr> {
   const algebra = new Algebra(parsed.store);
   const parameters = new Set(parsed.parameters.map((name) => name.toUpperCase()));
   return Array.from({ length: order }).reduce<Read<Expr>>(
-    (current) => (isSpreadsheetErrorValue(current) ? current : withinBudget(derivative(algebra, current, parameter, parameters))),
+    (current) => (isSpreadsheetErrorValue(current) ? current : withinBudget(derivative(algebra, current, parameter, parameters, spelling))),
     parsed.body,
   );
 }
 
-/** The expression as formula text, #NUM! past Excel's longest cell text; a SECH square written twice is written once
- *  as a power where only that fits Excel's longest formula, or its longest cell text. */
+/** The expression as formula text, #NUM! past Excel's longest cell text. */
 function boundedText(node: Read<Expr>): Read<string> {
   if (isSpreadsheetErrorValue(node)) return node;
-  const spellings = [expressionText(node), compactExpressionText(node)];
-  const text = [MAX_FORMULA_LENGTH, MAX_TEXT_LENGTH].flatMap((limit) => spellings.filter((spelled) => spelled.length <= limit))[0];
-  return text ?? NUM_ERROR;
+  const text = expressionText(node);
+  return text.length > MAX_TEXT_LENGTH ? NUM_ERROR : text;
+}
+
+/** The derivative's formula text, or null past its node budget. */
+const textOf = (node: Read<Expr>): string | null => (isSpreadsheetErrorValue(node) ? null : expressionText(node));
+
+/** The derivative as formula text, TANH's through SECH where that fits Excel's longest formula; else as main wrote it,
+ *  through COSH, where that fits, so the text answers wherever main's did; else the first within the longest cell text. */
+function derivativeText(parsed: Parsed, parameter: string, order: number): Read<string> {
+  const throughSech = textOf(repeatedDerivative(parsed, parameter, order, "sech"));
+  if (throughSech !== null && throughSech.length <= MAX_FORMULA_LENGTH) return throughSech;
+  const spellings = [throughSech, textOf(repeatedDerivative(parsed, parameter, order, "cosh"))];
+  const fitting = (limit: number): string | undefined => spellings.find((text): text is string => text !== null && text.length <= limit);
+  return fitting(MAX_FORMULA_LENGTH) ?? fitting(MAX_TEXT_LENGTH) ?? NUM_ERROR;
 }
 
 // DERIV.TEXT(lambda, [parameter], [order]): the derivative as formula text over the LAMBDA's parameters.
@@ -93,7 +104,7 @@ const derivTextHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(parameter)) return parameter;
   const order = orderArg(args, context, 2, MAX_TEXT_ORDER, 1);
   if (isSpreadsheetErrorValue(order)) return order;
-  return boundedText(repeatedDerivative(parsed, parameter, order));
+  return derivativeText(parsed, parameter, order);
 };
 
 // A name given twice leaves the engine binding it to the later argument, so which one to integrate by is unclear;

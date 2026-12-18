@@ -30,12 +30,12 @@ function precedenceOf(node: Expr): number {
 }
 
 /** The text of `node`, bracketed when its precedence is below `least`. */
-function written(node: Expr, least: number, split: boolean): string {
-  const text = bare(node, split);
+function written(node: Expr, least: number): string {
+  const text = bare(node);
   return precedenceOf(node) < least ? `(${text})` : text;
 }
 
-function bare(node: Expr, split: boolean): string {
+function bare(node: Expr): string {
   switch (node.kind) {
     case "number":
       return String(node.value);
@@ -44,13 +44,13 @@ function bare(node: Expr, split: boolean): string {
     case "constant":
       return node.text;
     case "negate":
-      return `-${written(node.operand, PREFIX, split)}`;
+      return `-${written(node.operand, PREFIX)}`;
     case "comparison":
-      return `${written(node.left, SUM, split)}${node.operator}${written(node.right, SUM, split)}`;
+      return `${written(node.left, SUM)}${node.operator}${written(node.right, SUM)}`;
     case "arithmetic":
-      return binary(node.operator, node.left, node.right, split);
+      return binary(node.operator, node.left, node.right);
     case "call":
-      return `${node.name}(${node.args.map((arg) => written(arg, COMPARISON, split)).join(", ")})`;
+      return `${node.name}(${node.args.map((arg) => written(arg, COMPARISON)).join(", ")})`;
   }
 }
 
@@ -73,22 +73,20 @@ const factorsOf = (node: Expr): readonly Expr[] =>
  *  right, as 1/COSH(g)^2 divides last, the scale is applied while SECH(g)^2 alone could still fall below the normal
  *  doubles, and multiplying by SECH, at most 1, cannot overflow. */
 function sechLast(factors: readonly Expr[], divisor: string): string {
-  const sechs = factors.flatMap((factor) => sechSquared(factor) ?? []).flatMap((sech) => [bare(sech, true), bare(sech, true)]);
-  const others = factors.filter((factor) => sechSquared(factor) === null).map((factor, index) => written(factor, index === 0 ? PRODUCT : PRODUCT + 1, true));
+  const sechs = factors.flatMap((factor) => sechSquared(factor) ?? []).flatMap((sech) => [bare(sech), bare(sech)]);
+  const others = factors.filter((factor) => sechSquared(factor) === null).map((factor, index) => written(factor, index === 0 ? PRODUCT : PRODUCT + 1));
   const [lead = "", ...rest] = others.length === 0 ? sechs : [others.join("*"), ...sechs];
   return [`${lead}${divisor}`, ...rest].join("*");
 }
 
-function binary(operator: string, left: Expr, right: Expr, split: boolean): string {
+function binary(operator: string, left: Expr, right: Expr): string {
   const precedence = OPERATOR_PRECEDENCE[operator] ?? ATOM;
-  if (operator === "^") return `${written(left, ATOM, split)}^${written(right, PREFIX, split)}`;
-  if (split && operator === "*" && factorsOf(left).concat(factorsOf(right)).some(sechSquared)) return sechLast(factorsOf(left).concat(factorsOf(right)), "");
-  if (split && operator === "/" && factorsOf(left).some(sechSquared)) return sechLast(factorsOf(left), `/${written(right, PRODUCT + 1, split)}`);
+  if (operator === "^") return `${written(left, ATOM)}^${written(right, PREFIX)}`;
+  if (operator === "*" && factorsOf(left).concat(factorsOf(right)).some(sechSquared)) return sechLast(factorsOf(left).concat(factorsOf(right)), "");
+  if (operator === "/" && factorsOf(left).some(sechSquared)) return sechLast(factorsOf(left), `/${written(right, PRODUCT + 1)}`);
   const spaced = precedence === SUM ? ` ${operator} ` : operator;
-  return `${written(left, precedence, split)}${spaced}${written(right, precedence + 1, split)}`;
+  return `${written(left, precedence)}${spaced}${written(right, precedence + 1)}`;
 }
 
-/** The expression as formula text, a scaled SECH(g)^2 written as two factors (see `binary`). */
-export const expressionText = (root: Expr): string => written(root, COMPARISON, true);
-/** The expression as formula text, each SECH(g)^2 written as a power. */
-export const compactExpressionText = (root: Expr): string => written(root, COMPARISON, false);
+/** The expression as formula text, each SECH(g)^2 in a product written as two factors, last (see `sechLast`). */
+export const expressionText = (root: Expr): string => written(root, COMPARISON);
