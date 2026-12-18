@@ -9,7 +9,7 @@
 import { twoProduct, twoSum } from "./double-double-math";
 import { productPieces, scaledOf, scaledSum } from "./exact-residual-math";
 import { plainValue, scaledExpOfNegative, timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
-import { exact, rangeKeptRecurrence, rounded, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
+import { exact, rangeKeptParts, rangeKeptRecurrence, rounded, type Bounded, type ScaledTerms } from "./rangeKeptRecurrence";
 import { fromSignedLog, signedLogSum, signedLogTimes, toSignedLog, ZERO_LOG, type SignedLog } from "./signed-log-math";
 
 export type Series = readonly number[];
@@ -477,10 +477,44 @@ export function powerSeries(a: Series, r: number): Series | null {
   return Number.isInteger(r) && r > 0 ? wholePower(a, r) : null;
 }
 
-/** sin(a) and cos(a) together: s_k = (1/k) Σ j a_j c_{k−j}, c_k = −(1/k) Σ j a_j s_{k−j}. */
-export function sineCosine(a: Series, hyperbolic: boolean): { sine: Series; cosine: Series } {
+interface SineCosine {
+  sine: Series;
+  cosine: Series;
+}
+
+/** sin(a) and cos(a) together: s_k = (1/k) Σ j a_j c_{k−j}, c_k = −(1/k) Σ j a_j s_{k−j}. Where j·a_j or a product
+ *  passes the largest double, each series is recovered on its own from the scaled route of both, interleaved. */
+export function sineCosine(a: Series, hyperbolic: boolean): SineCosine {
+  const plain = plainSineCosine(a, hyperbolic);
+  if (!a.every(Number.isFinite)) return plain;
+  const interleaved = indices(2 * a.length).map((m) => at(m % 2 === 0 ? plain.sine : plain.cosine, Math.floor(m / 2)));
+  const positions = (parity: number): number[] => indices(a.length).map((k) => 2 * k + parity);
+  const kept = rangeKeptParts(interleaved, sineCosineTerms(a, hyperbolic), [positions(0), positions(1)]);
+  return { sine: positions(0).map((m) => at(kept, m)), cosine: positions(1).map((m) => at(kept, m)) };
+}
+
+// Math.sin, Math.cos, Math.sinh and Math.cosh are within an ulp or two of the exact value.
+const SINE_COSINE_ROUNDING = 4 * Number.EPSILON;
+
+/** Step m of the interleaved recurrence: s_k at m = 2k, c_k at m = 2k + 1. */
+const sineCosineTerms =
+  (a: Series, hyperbolic: boolean): ScaledTerms =>
+  (coefficient, m) => {
+    const [k, isCosine] = [Math.floor(m / 2), m % 2 === 1];
+    if (k === 0) return { products: [[rounded(scaledOf(startOf(at(a, 0), hyperbolic, isCosine)), SINE_COSINE_ROUNDING)]], divisors: [] };
+    const sign = isCosine && !hyperbolic ? -1 : 1;
+    const partner = isCosine ? 0 : 1;
+    return { products: indices(k).map((i) => [exact(sign * (i + 1)), exactAt(a, i + 1), coefficient(2 * (k - i - 1) + partner)]), divisors: [k] };
+  };
+
+function startOf(a0: number, hyperbolic: boolean, isCosine: boolean): number {
+  if (hyperbolic) return isCosine ? Math.cosh(a0) : Math.sinh(a0);
+  return isCosine ? Math.cos(a0) : Math.sin(a0);
+}
+
+function plainSineCosine(a: Series, hyperbolic: boolean): SineCosine {
   const sign = hyperbolic ? 1 : -1;
-  const first = hyperbolic ? [Math.sinh(at(a, 0)), Math.cosh(at(a, 0))] : [Math.sin(at(a, 0)), Math.cos(at(a, 0))];
+  const first = [startOf(at(a, 0), hyperbolic, false), startOf(at(a, 0), hyperbolic, true)];
   const pairs = indices(a.length).reduce<{ sine: number[]; cosine: number[] }>(
     ({ sine, cosine }, k) => {
       if (k === 0) return { sine: [first[0] ?? 0], cosine: [first[1] ?? 0] };
@@ -516,6 +550,19 @@ export function tanhSeries(a: Series): Series {
 
 /** The series whose derivative is `derivative` and whose value at x0 is `start`: c_k = d_{k−1}/k. */
 export const integratedSeries = (start: number, derivative: Series): Series => derivative.map((_, k) => (k === 0 ? start : at(derivative, k - 1) / k));
+
+/** The series whose derivative is a′·f and whose value at x0 is `start`: c_k = (1/k) Σ_{j=1}^{k} j a_j f_{k−j}. Formed
+ *  as the integral of a′ times f, whose (k+1)·a_{k+1} can pass the largest double though c_k, k times smaller, does
+ *  not; a coefficient lost so is taken from the scaled route of that sum. The last of f is never read. */
+export function integratedProduct(start: number, a: Series, factor: Series): Series {
+  const plain = integratedSeries(start, multiplySeries(derivedSeries(a), factor));
+  if (![start, ...a, ...factor.slice(0, -1)].every(Number.isFinite)) return plain;
+  return rangeKeptRecurrence(plain, (_, k) =>
+    k === 0
+      ? { products: [[exact(start)]], divisors: [] }
+      : { products: indices(k).map((i) => [exact(i + 1), exactAt(a, i + 1), exactAt(factor, k - i - 1)]), divisors: [k] },
+  );
+}
 
 /** a′ as a series: d_k = (k+1) a_{k+1}, the last coefficient 0. */
 export const derivedSeries = (a: Series): Series => a.map((_, k) => (k + 1) * at(a, k + 1));

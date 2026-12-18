@@ -157,10 +157,24 @@ const agrees = (kept: number, vouched: number | null): boolean =>
  *  each of them and agrees with every one the plain recurrence kept. A series with any coefficient not finite is #NUM!
  *  whole, so a partial recovery would show nothing, and one beside a kept coefficient the scaled route shows to be wrong
  *  would show that wrong coefficient where #NUM! stood. */
-export function rangeKeptRecurrence(plain: readonly number[], terms: ScaledTerms): number[] {
+export const rangeKeptRecurrence = (plain: readonly number[], terms: ScaledTerms): number[] => rangeKeptParts(plain, terms, [plain.map((_, k) => k)]);
+
+/** The same for a recurrence that builds several series at once, interleaved: each part, a list of positions, is
+ *  recovered or left as a whole on its own, so one series whose coefficients truly overflow leaves the others' standing.
+ *  A position in no part keeps the plain value. */
+export function rangeKeptParts(plain: readonly number[], terms: ScaledTerms, parts: readonly (readonly number[])[]): number[] {
   if (plain.every(Number.isFinite)) return [...plain];
   const vouched = boundedRecurrence(plain.length, terms).map(vouchedAnswer);
-  const recovered = plain.map((value, k) => (Number.isFinite(value) ? value : (vouched[k] ?? Number.NaN)));
-  const consistent = plain.every((value, k) => (Number.isFinite(value) ? agrees(value, vouched[k] ?? null) : Number.isFinite(recovered[k])));
-  return consistent ? recovered : [...plain];
+  return parts.reduce<number[]>((answer, part) => recoveredPart(answer, plain, vouched, part), [...plain]);
+}
+
+/** `answer` with the part's lost coefficients taken from `vouched`, where the scaled route vouches for each of them and
+ *  agrees with every one of the part's the plain recurrence kept; otherwise `answer` as it is. */
+function recoveredPart(answer: readonly number[], plain: readonly number[], vouched: readonly (number | null)[], part: readonly number[]): number[] {
+  const consistent = part.every((k) => {
+    const value = plain[k] ?? Number.NaN;
+    return Number.isFinite(value) ? agrees(value, vouched[k] ?? null) : vouched[k] !== null && vouched[k] !== undefined;
+  });
+  const inPart = new Set(part);
+  return answer.map((value, k) => (consistent && inPart.has(k) && !Number.isFinite(value) ? (vouched[k] ?? value) : value));
 }
