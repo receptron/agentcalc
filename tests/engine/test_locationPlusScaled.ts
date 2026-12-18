@@ -17,9 +17,10 @@ describe("locationPlusScaled", () => {
     assert.ok(Object.is(locationPlusScaled(-0, 1, -0), -0));
     assert.equal(locationPlusScaled(Number.MIN_VALUE, 1, 0), Number.MIN_VALUE);
     assert.equal(locationPlusScaled(0, Number.MIN_VALUE, 1), Number.MIN_VALUE);
-    // Rounded twice, product then sum, where the sum rounded once would keep the square's last bits.
-    const square = (1 + 2 ** -52) * (1 + 2 ** -52);
-    assert.equal(locationPlusScaled(-1, 1 + 2 ** -52, 1 + 2 ** -52), square - 1);
+    // Rounded twice, product then sum: the product's last bit, kept by a sum rounded once, is lost.
+    const product = (1 + 2 ** -52) * (1 + 2 ** -51);
+    assert.equal(locationPlusScaled(-1, 1 + 2 ** -52, 1 + 2 ** -51), product - 1);
+    assert.notEqual(product - 1, 3 * 2 ** -52 + 2 ** -103);
   });
 
   it("brings back a sum below the largest double where only the product overflows", () => {
@@ -49,6 +50,7 @@ describe("locationPlusScaled", () => {
     [
       [Number.NaN, LARGEST, 2],
       [1, LARGEST, Number.NaN],
+      // 0 · ∞: the infinite z keeps the plain sum, where a sum of products would drop the zero scale's term.
       [1, 0, Number.POSITIVE_INFINITY],
     ].forEach(([location, scale, z]) => assert.ok(Number.isNaN(locationPlusScaled(location, scale, z)), `${location}, ${scale}, ${z}`));
   });
