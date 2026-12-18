@@ -8,7 +8,8 @@
  * as a whole argument of a call reading it at once, or the whole formula, with no space, in a formula calling no LET or
  * LAMBDA. The shape is checked as each pair of brackets goes, so a chain main's one-pair-at-a-time dropping brings into
  * it (`( IF(…) )` once its brackets and spaces go) is read so too. Every other chain keeps it, safe ones included. Every range chain naming a sheet, written plainly or not, is written with its ends on their one sheet (`A1:Sheet2!B2` on Sheet2 is
- * `Sheet2!A1:B2`; `Sheet2!A1:Sheet1!B2` is #VALUE!), as is a call's answer written in beside `:`. What is a
+ * `Sheet2!A1:B2`; `Sheet2!A1:Sheet1!B2` is #VALUE!), as is a call's answer written in beside `:` where its chain still names a sheet and the formula's own sheet is
+ * known (`joinedOnSheets`). What is a
  * reference, and on which sheet, is rangeOperands.ts's to say. Pure.
  */
 

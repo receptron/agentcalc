@@ -324,6 +324,19 @@ describe("which argument counts and range positions each chosen call admits", ()
     ["SUM(( B2):IF(1,A6,Sheet2!A1))", "SUM((B2):IF(1,A6,Sheet2!A1)+0)"].forEach((formula) => assert.equal(withRangeOperandBracketsDropped(formula), formula));
   });
 
+  it("keeps a group's other operands, checks the call that encloses the chain, and reads names in any case", () => {
+    const rewrites: readonly (readonly [string, string])[] = [
+      ["SUM((B2):(IF(1,A6,Sheet2!A1):A1))", "SUM((B2):IF(1,A6,Sheet2!A1):A1)"],
+      ["SUM((B2):(1:2:IF(1,A6,Sheet2!A1)))", "SUM((B2):1:2:IF(1,A6,Sheet2!A1))"],
+      ["SUM(ABS(1),(A2):CHOOSE(1,A6,Sheet2!A1))", "SUM(ABS(1),A2:CHOOSE(1,A6,Sheet2!A1))"],
+      ["IFERROR(SUM(1),(A2):CHOOSE(1,A6,Sheet2!A1))", "IFERROR(SUM(1),(A2):CHOOSE(1,A6,Sheet2!A1))"],
+      ["rows((a2):if(true,a6,Sheet2!F4:F1))", "rows(a2:if(true,a6,Sheet2!F4:F1))"],
+      ["let(x,1,rows((a2):if(true,a6,Sheet2!F4:F1)))", "let(x,1,rows((a2):if(true,a6,Sheet2!F4:F1)))"],
+    ];
+    rewrites.forEach(([formula, expected]) => assert.equal(withRangeOperandBracketsDropped(formula), expected, formula));
+    assert.equal(twoSheetAnswer("=rows((a2):if(true,a6,Sheet2!F4:F1))"), 5);
+  });
+
   it("rewrites a chain only at an admitted count, with a range only where the call may answer it", () => {
     ADMITTED.forEach(([name, count, expected]) => {
       const positions = expected.length === 1 ? 0 : count;
