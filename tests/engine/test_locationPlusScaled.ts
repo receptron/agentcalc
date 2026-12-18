@@ -1,0 +1,64 @@
+// NORM.INV and DIST's "ppf" as location + scale · z (#310), with the product halved first only where it overflows.
+// mpmath pins are in test_inverseSubnormalTarget.ts; the edge values in its generator's NORM_INV_EDGE_CASES.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { formulaValue } from "./formulaAnswers.ts";
+import { locationPlusScaled } from "../../src/engine/functions/location-scale-math.ts";
+
+const LARGEST = Number.MAX_VALUE;
+
+describe("locationPlusScaled", () => {
+  it("is location + scale · z, rounded as written, where the product is finite", () => {
+    assert.equal(locationPlusScaled(0.1, 3, 0.7), 0.1 + 3 * 0.7);
+    assert.equal(locationPlusScaled(-1, LARGEST, 1), LARGEST);
+    assert.ok(Object.is(locationPlusScaled(-0, 1, -0), -0));
+    // Halving the smallest double would round it to 0.
+    assert.equal(locationPlusScaled(Number.MIN_VALUE, 1, 0), Number.MIN_VALUE);
+    assert.equal(locationPlusScaled(0, Number.MIN_VALUE, 1), Number.MIN_VALUE);
+  });
+
+  it("brings back a sum below the largest double where only the product overflows", () => {
+    assert.equal(locationPlusScaled(-LARGEST, LARGEST, 2), LARGEST);
+    assert.equal(locationPlusScaled(LARGEST, LARGEST / 2, -4), -LARGEST);
+  });
+
+  it("is infinite where the sum is past the largest double, or z is", () => {
+    assert.equal(locationPlusScaled(LARGEST, LARGEST, 3), Number.POSITIVE_INFINITY);
+    assert.equal(locationPlusScaled(LARGEST, LARGEST, -40), Number.NEGATIVE_INFINITY);
+    assert.equal(locationPlusScaled(Number.MIN_VALUE, LARGEST, -1.5), Number.NEGATIVE_INFINITY);
+    assert.equal(locationPlusScaled(-LARGEST, 1, Number.POSITIVE_INFINITY), Number.POSITIVE_INFINITY);
+    assert.equal(locationPlusScaled(LARGEST, 1, Number.NEGATIVE_INFINITY), Number.NEGATIVE_INFINITY);
+  });
+
+  it("passes NaN through", () => {
+    [
+      [Number.NaN, LARGEST, 2],
+      [1, LARGEST, Number.NaN],
+      [1, 0, Number.POSITIVE_INFINITY],
+    ].forEach(([location, scale, z]) => assert.ok(Number.isNaN(locationPlusScaled(location, scale, z)), `${location}, ${scale}, ${z}`));
+  });
+});
+
+describe("NORM.INV and NORMINV", () => {
+  it("is #NUM! where the answer is past the largest double", () => {
+    ["=NORM.INV(1E-300,1E308,1E308)", "=NORMINV(0.999,1E308,1E308)", '=DIST("norm",1E-300,{1E308,1E308},"ppf")'].forEach((formula) =>
+      assert.equal(formulaValue(formula), "#NUM!", formula),
+    );
+  });
+
+  it("answers #NUM! or one of the largest doubles for an answer within z's error of the largest double", () => {
+    assert.equal(formulaValue("=NORM.INV(0.03,1E308,1.4875067220227E308)"), "#NUM!");
+    assert.equal(formulaValue("=NORM.INV(0.05,1E308,1.7008766549322E308)"), -1.7976931348623127e308);
+  });
+
+  it("keeps its argument errors", () => {
+    ["=NORM.INV(0,1E308,1E308)", "=NORM.INV(1,-1E308,1E308)", "=NORM.INV(0.01,1E308,0)", "=NORM.INV(0.01,1E308,-1E308)", "=NORMINV(-0.5,0,1)"].forEach((formula) =>
+      assert.equal(formulaValue(formula), "#NUM!", formula),
+    );
+  });
+
+  it("is unchanged where sd · z is finite", () => {
+    assert.equal(formulaValue("=NORM.INV(0.3,5,2)"), 5 + 2 * Number(formulaValue("=NORM.S.INV(0.3)")));
+  });
+});

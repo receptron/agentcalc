@@ -184,6 +184,20 @@ CASES = [
     ("=F.INV.RT(2.5808940873338433E-308,12,2)", lambda: f_inv_rt(mpf(parsed(2.5808940873338433e-308)), 12, 2)),
     # Exponential: −scale · ln(1 − p), a root whose bracket's ends sum past the largest double.
     ("=GAMMA.INV(0.8,1,8E307)", lambda: -mpf(8e307) * log1p(-mpf(0.8))),
+    # NORM.INV and DIST's norm "ppf" are mean + sd · z, sd · z past the largest double and the sum back below it.
+    ("=NORM.INV(0.01,1E308,1E308)", lambda: mpf(1e308) - mpf(1e308) * normal_upper_quantile(mpf(0.01))),
+    ("=NORM.INV(0.99,-1E308,1E308)", lambda: -mpf(1e308) + mpf(1e308) * normal_upper_quantile(1 - mpf(0.99))),
+    ('=DIST("norm",0.01,{1E308,1E308},"ppf")', lambda: mpf(1e308) - mpf(1e308) * normal_upper_quantile(mpf(0.01))),
+    # sd · z(0.99) passes the largest double between these two sds.
+    ("=NORM.INV(0.99,-1E300,7.72753359427600E307)", lambda: -mpf(1e300) + mpf(7.727533594276e307) * normal_upper_quantile(1 - mpf(0.99))),
+    ("=NORM.INV(0.99,-1E300,7.72753359427601E307)", lambda: -mpf(1e300) + mpf(7.72753359427601e307) * normal_upper_quantile(1 - mpf(0.99))),
+]
+
+# NORM.INV within z's own error of the largest double, where the engine's finite-or-#NUM! decision is not exact: the
+# first rounds below the largest double, the second is past it (inf).
+NORM_INV_EDGE_CASES = [
+    ("=NORM.INV(0.03,1E308,1.4875067220227E308)", lambda: mpf(1e308) - mpf(1.4875067220227e308) * normal_upper_quantile(mpf(0.03))),
+    ("=NORM.INV(0.05,1E308,1.7008766549322E308)", lambda: mpf(1e308) - mpf(1.7008766549322e308) * normal_upper_quantile(mpf(0.05))),
 ]
 
 # The upper-tail quantiles no Excel name reaches with a subnormal target, as (name, arguments, answer).
@@ -225,7 +239,7 @@ def main() -> None:
         print(f'  ["{formula}", {float(answer())!r}],')
     for name, arguments, answer in UPPER_CASES:
         print(f"  {name}({arguments}): {float(answer())!r}")
-    for name, answer in REACH_CASES + SCALED_CDF_CASES:
+    for name, answer in REACH_CASES + SCALED_CDF_CASES + NORM_INV_EDGE_CASES:
         print(f"  {name}: {float(answer())!r}")
 
 
