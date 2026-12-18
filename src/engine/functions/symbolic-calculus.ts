@@ -16,7 +16,7 @@ import { ExactWriter } from "./symbolic-exact-writer";
 import { childrenOf, ExprStore, treeSize, type Expr } from "./symbolic-expression";
 import { antiderivative } from "./symbolic-integral";
 import { parseBody } from "./symbolic-parse";
-import { expressionText } from "./symbolic-print";
+import { compactExpressionText, expressionText } from "./symbolic-print";
 import { Algebra } from "./symbolic-simplify";
 import { isLeftOut, numberArg, optionalNumberArg, type Read } from "./table-args";
 import { taylorCoefficients } from "./taylor-mode";
@@ -78,7 +78,7 @@ function repeatedDerivative(parsed: Parsed, parameter: string, order: number): R
  *  once as a power where twice would not fit. */
 function boundedText(node: Read<Expr>): Read<string> {
   if (isSpreadsheetErrorValue(node)) return node;
-  const text = [expressionText(node), expressionText(node, false)].find((spelled) => spelled.length <= MAX_TEXT_LENGTH);
+  const text = [expressionText(node), compactExpressionText(node)].find((spelled) => spelled.length <= MAX_TEXT_LENGTH);
   return text ?? NUM_ERROR;
 }
 

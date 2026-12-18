@@ -79,5 +79,7 @@ function binary(operator: string, left: Expr, right: Expr, split: boolean): stri
   return `${written(left, precedence, split)}${spaced}${written(right, precedence + 1, split)}`;
 }
 
-/** The expression as formula text; with `split`, a scaled SECH(g)^2 is written as two factors (see `binary`). */
-export const expressionText = (root: Expr, split = true): string => written(root, COMPARISON, split);
+/** The expression as formula text, a scaled SECH(g)^2 written as two factors (see `binary`). */
+export const expressionText = (root: Expr): string => written(root, COMPARISON, true);
+/** The expression as formula text, each SECH(g)^2 written as a power. */
+export const compactExpressionText = (root: Expr): string => written(root, COMPARISON, false);
