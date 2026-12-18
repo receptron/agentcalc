@@ -54,7 +54,7 @@ describe("DERIV.TEXT of TANH where the SECH text is long", () => {
   it("writes main's COSH text where the SECH text passes the longest formula, keeping main's answers", () => {
     LONG_CASES.forEach(([body, order, at, expected]) => assert.ok(isNear(answerAt(body, order, at), expected), body.slice(0, 40)));
     const text = formulaValue("=DERIV.TEXT(LAMBDA(x, LN(TANH(x))), , 5)");
-    assert.ok(typeof text === "string" && text.length <= MAX_FORMULA_LENGTH, String(text).length.toString());
+    assert.ok(typeof text === "string" && text.includes("COSH") && text.length <= MAX_FORMULA_LENGTH, String(text).slice(0, 40));
   });
 
   it("writes text within the longest formula or cell text when nested deep", () => {
@@ -92,6 +92,8 @@ describe("DERIV.TEXT of TANH", () => {
   // main's text cancels COSH(x+1)^2 against the 1/COSH(x+1)^2 it writes; SECH(x+1)^2 must cancel it too, or the
   // sixth derivative outgrows the node budget.
   it("cancels SECH against COSH, keeping a sixth derivative main answers", () => {
+    const text = formulaValue("=DERIV.TEXT(LAMBDA(x, TANH(x+1)*COSH(x+1)^2), , 6)");
+    assert.ok(typeof text === "string" && text.includes("SECH") && text.length <= MAX_FORMULA_LENGTH, String(text).slice(0, 40));
     const found = derivativeAt("TANH(x+1)*COSH(x+1)^2", 6, 0);
     const expected = 32 * Math.sinh(2);
     assert.ok(typeof found === "number" && Math.abs(found - expected) <= AGREEMENT * expected, String(found));
