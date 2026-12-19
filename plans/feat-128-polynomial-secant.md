@@ -22,8 +22,8 @@ the coefficient are folded into one `+` or `-`. Every coefficient is exact and `
 
 - **Method.** By parts once: ∫p·g(u) dx = W·F(u) − ∫W′·F(u) dx, with W = s·p/a and W′ = s·c₁/a, a constant, so the
   rest is s·c₁/a² times ∫F du. TANH² is 1 − sech², and (tanh u)′ = sech² u.
-- **Degree.** p is at most degree 1. For degree 2 or more, W′ is not constant and the rest is ∫x·tan x dx, which is not
-  elementary, so `x^2*SEC(x)^2` stays `#N/A`.
+- **Degree.** p is at most degree 1. For degree 2 or more, W′ is not constant and the rest is ∫p′·F(u) dx, which is not
+  elementary: for example, x²·sec² x leaves a multiple of ∫x·tan x dx. So `x^2*SEC(x)^2` stays `#N/A`.
 - **Factors.** The product is read from the factors in any order: a square as one power node or as the call twice
   (`SEC(x)*SEC(x)`). Every call must have one linear u written alike; `SEC(x)*TAN(2*x)` is `#N/A`, and so is
   `SEC(x/10)*TAN(0.1*x)`, whose arguments are equal exactly but can round to opposite sides of a pole.

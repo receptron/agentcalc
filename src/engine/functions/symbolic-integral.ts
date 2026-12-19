@@ -344,7 +344,7 @@ function tangentRule(context: Context, name: TangentName, u: Expr): Expr | null 
 
 const SQUARE = fraction(2n);
 
-/** ∫ TAN, SEC, CSC or COT of a linear u, squared: sign·call(u)/a, less x for TAN and COT; else null. */
+/** ∫ TAN, SEC, CSC, COT or TANH of a linear u, squared: sign·call(u)/a, less x for TAN and COT, from x for TANH; else null. */
 function tangentSquareRule(context: Context, base: Expr, exponent: Expr): Expr | null {
   const n = exactConstant(context, exponent);
   const [u] = base.kind === "call" && base.args.length === 1 ? base.args : [];
