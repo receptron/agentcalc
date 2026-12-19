@@ -9,6 +9,7 @@ import { covarianceGradients } from "./gp-kernel-gradient-math";
 import type { Adjustable, KernelSettings } from "./gp-kernel-math";
 import { gpFit, likelihoodGradient, type GpFit } from "./gp-regression-math";
 import type { Matrix } from "./matrix-math";
+import type { Box } from "./nelder-mead-math";
 import { projectedBfgs, type ValueAndGradient } from "./projected-bfgs-math";
 
 /** The settings with the given hyperparameters in place, and the names of those left out to fit, in
@@ -29,7 +30,7 @@ const withLogs = (held: HeldSettings, logs: readonly number[]): KernelSettings =
 
 /** −log marginal likelihood at the logs and its gradient; +∞ with a zero gradient where the covariance is not
  *  positive definite, as scikit-learn's objective answers there. */
-const negativeLikelihood =
+export const negativeLikelihood =
   (held: HeldSettings, points: Matrix, values: readonly number[]) =>
   (logs: number[]): ValueAndGradient => {
     const settings = withLogs(held, logs);
@@ -39,14 +40,18 @@ const negativeLikelihood =
     return { value: -fit.logMarginalLikelihood, gradient: gradient.map((slope) => -slope) };
   };
 
+/** scikit-learn's bounds on each free hyperparameter, in the logs the search runs on. */
+export const fittingBox = (held: HeldSettings): Box => ({
+  lower: held.free.map(() => Math.log(LOWER_BOUND)),
+  upper: held.free.map(() => Math.log(UPPER_BOUND)),
+});
+
+/** scikit-learn's start for each free hyperparameter, in its log. */
+export const fittingStart = (held: HeldSettings): number[] => held.free.map(() => START_LOG);
+
 /** The fit with every free hyperparameter where the search stops; the given ones as held. */
 export function gpFitted(held: HeldSettings, points: Matrix, values: readonly number[]): GpFit | SpreadsheetError {
   if (held.free.length === 0) return gpFit(held.settings, points, values);
-  const box = { lower: held.free.map(() => Math.log(LOWER_BOUND)), upper: held.free.map(() => Math.log(UPPER_BOUND)) };
-  const search = projectedBfgs(
-    negativeLikelihood(held, points, values),
-    held.free.map(() => START_LOG),
-    box,
-  );
+  const search = projectedBfgs(negativeLikelihood(held, points, values), fittingStart(held), fittingBox(held));
   return gpFit(withLogs(held, search.x), points, values);
 }
