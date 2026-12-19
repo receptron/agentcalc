@@ -11,6 +11,28 @@ import { cellAt } from "./cellAccess.ts";
 import { GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
+const DRAWS = 4;
+const SEPARATOR = "|";
+
+/** The first draws of a formula's calculation, in order. */
+const draws = (): number[] =>
+  String(answer(`=${Array.from({ length: DRAWS }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`))
+    .split(SEPARATOR)
+    .map(Number);
+
+/** For each formula, how many draws its calculation takes before a RAND() written after it. */
+function expectDrawsBefore(cases: readonly (readonly [string, number])[]): void {
+  const sequence = draws();
+  cases.forEach(([formula, count]) => {
+    const next = Number(
+      String(answer(`=${formula}&"${SEPARATOR}"&RAND()`))
+        .split(SEPARATOR)
+        .at(-1),
+    );
+    assert.equal(sequence.indexOf(next), count, formula);
+  });
+}
+
 describe("a reference call whose arguments hold a choosing call, beside the range operator", () => {
   it("answers the range its spelling without the choosing call answers", () => {
     expectAnswers([
@@ -55,17 +77,8 @@ describe("a reference call left for the piece holding it, or moving from a choic
       ["=OFFSET(IF(TRUE,A1),1,0)", 11],
       ["=ROWS(A1:OFFSET(IF(TRUE,A1),1,0))", "#VALUE!"],
       ["=OFFSET(IF(TRUE,A1),0,0,IF(RAND()<0.5,0,0))", "#REF!"],
+      ["=OFFSET(IF(RAND()<0.5,5,A1),0,0)", "#VALUE!"],
     ]);
-  });
-
-  it("leaves an unused if_empty or if_not_found unread, its draws included", () => {
-    const pairs: readonly (readonly [string, string])[] = [
-      ['=XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,IF(TRUE,RAND()),0))&"|"&RAND()', '=XLOOKUP(1,A1:A2,A1:A2,0)&"|"&RAND()'],
-      ['=SUM(FILTER(A1:A2,A1:A2>0,OFFSET(A1,IF(TRUE,RAND()),0)))&"|"&RAND()', '=SUM(FILTER(A1:A2,A1:A2>0,0))&"|"&RAND()'],
-      ['=XLOOKUP(1,A1:A2,A1:A2,A1:INDEX(A1:A3,IF(TRUE,RAND()*3)))&"|"&RAND()', '=XLOOKUP(1,A1:A2,A1:A2,0)&"|"&RAND()'],
-      ['=XLOOKUP(1,A1:A2,A1:A2,INDIRECT(IF(TRUE,"A"&RANDBETWEEN(1,3))))&"|"&RAND()', '=XLOOKUP(1,A1:A2,A1:A2,0)&"|"&RAND()'],
-    ];
-    pairs.forEach(([written, unread]) => assert.deepEqual(answer(written), answer(unread), written));
   });
 
   it("reads nothing for a call an argument read only when needed holds, in either pass", () => {
@@ -100,6 +113,30 @@ describe("a reference call left for the piece holding it, or moving from a choic
     };
     assert.equal(resolveReferenceCalls("SUM(A1:OFFSET(A1,IF(TRUE,1),0))", context), "SUM(A1:A2)");
     assert.deepEqual(evaluated, ["IF(TRUE,1)", "0"]);
+  });
+});
+
+describe("draws read by a reference call beside a choosing call", () => {
+  it("reads no draw ahead: an unused if_empty, if_not_found or ISOMITTED argument, or one behind a failing base", () => {
+    expectDrawsBefore([
+      ["XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,IF(TRUE,RAND()),0))", 0],
+      ["XLOOKUP(1,{1,2},{1,2},OFFSET(A1,IF(TRUE,RAND()),0))", 0],
+      ["SUM(FILTER(A1:A2,A1:A2>0,OFFSET(A1,IF(TRUE,RAND()),0)))", 0],
+      ["SUM(FILTER({1,2},{TRUE,TRUE},OFFSET(A1,IF(TRUE,RAND()),0)))", 0],
+      ["XLOOKUP(1,A1:A2,A1:A2,A1:INDEX(A1:A3,IF(TRUE,RAND()*3)))", 0],
+      ['XLOOKUP(1,A1:A2,A1:A2,INDIRECT(IF(TRUE,"A"&RANDBETWEEN(1,3))))', 0],
+      ["ISERROR(OFFSET(IF(TRUE,1/0),1,0,OFFSET(A1,RAND(),0)))", 0],
+      ["ISERROR(INDIRECT(IF(TRUE,1/0),OFFSET(A1,RAND(),0)))", 0],
+      ["ISOMITTED(OFFSET(A1,IF(TRUE,RAND()),0))", 0],
+      ["ISOMITTED(A1:INDEX(A1:A3,IF(TRUE,RAND()*0+1)))", 0],
+      ["ROWS(A1:INDEX((A1:A3),IF(RAND()<0.5,0,2)))", 1],
+    ]);
+  });
+
+  it("reads a draw in a reference call in its written order", () => {
+    const [first, second] = draws();
+    const picked = Math.trunc(second * 2) === 1 ? 11 : 1;
+    assert.equal(answer("=SUM(RAND(),OFFSET(A1,IF(TRUE,INT(RAND()*2)),0))"), first + picked);
   });
 });
 

@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { enclosingCalls, heldBackPositions, insidePieceByPieceCall, namesPieceByPieceCall } from "../../src/engine/pieceByPieceCalls.ts";
+import { heldBackPositions, insidePieceByPieceCall, namesPieceByPieceCall } from "../../src/engine/pieceByPieceCalls.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { blankedLiterals } from "../../src/engine/percentOperator.ts";
 
@@ -54,6 +54,13 @@ describe("heldBackPositions", () => {
     assert.equal(heldAt("if (c,OFFSET(A1,1,0))", "OFFSET"), true);
   });
 
+  it("holds ISOMITTED's argument, and counts an array constant's commas as its own", () => {
+    assert.equal(heldAt("ISOMITTED(OFFSET(A1,1,0))", "OFFSET"), true);
+    assert.equal(heldAt("XLOOKUP(1,{1,2},{1,2},OFFSET(A1,1,0))", "OFFSET"), true);
+    assert.equal(heldAt("SUM(FILTER({1,2},{TRUE,TRUE},OFFSET(A1,1,0)))", "OFFSET"), true);
+    assert.equal(heldAt("XLOOKUP(1,{1,2,3,4},OFFSET(A1,1,0))", "OFFSET"), false);
+  });
+
   it("holds only FILTER's if_empty and XLOOKUP's if_not_found of their arguments", () => {
     const formula = "FILTER(A0,B0,C0)+XLOOKUP(D0,E0,F0,G0,H0)";
     const held = ["A0", "B0", "C0", "D0", "E0", "F0", "G0", "H0"].map((piece) => heldAt(formula, piece));
@@ -84,32 +91,33 @@ describe("namesPieceByPieceCall", () => {
   });
 });
 
-const CALL_NAMES = ["IF", "LET", "SUM", "FILTER", "XLOOKUP", "OFFSET", "LAMBDA.APPLY", "IFNA", "X1", ""];
-const PIECES = ["A1", "1", ",", "(", ")", " ", "B$2"];
+const CALL_NAMES = ["IF", "LET", "SUM", "FILTER", "XLOOKUP", "OFFSET", "LAMBDA.APPLY", "IFNA", "ISOMITTED", "X1", ""];
+const PIECES = ["A1", "1", ",", "(", ")", " ", "B$2", "{", "}"];
 
 /** Random formula-like text: calls, groups, commas and operands, brackets sometimes left open or closed twice. */
 function formulaText(random: Random): string {
   return Array.from({ length: 1 + Math.floor(random() * 24) }, () => (random() < 0.3 ? `${pick(random, CALL_NAMES)}(` : pick(random, PIECES))).join("");
 }
 
-/** heldBackPositions' answer at `at`, read from `text` before it alone: each open call's name and argument count. */
-function heldByReading(text: string, at: number): boolean {
-  const names = enclosingCalls(text, at);
-  const commas = names.map(() => 0);
-  [...text.slice(0, at)].reduce((depth, char) => {
-    if (char === "(") {
-      commas[depth] = 0;
-      return depth + 1;
-    }
-    if (char === ")") return Math.max(depth - 1, 0);
-    if (char === "," && depth > 0) commas[depth - 1] = (commas[depth - 1] ?? 0) + 1;
-    return depth;
-  }, 0);
-  const lazy: Readonly<Record<string, number>> = { FILTER: 2, XLOOKUP: 3 };
-  return names.some(
-    (name, depth) => ["LET", "LAMBDA", "IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH", "LAMBDA.APPLY"].includes(name) || lazy[name] === commas[depth],
-  );
+const CALL_NAME_BEFORE = /([A-Za-z_][\w.]*)\s*$/;
+const EVERY_ARGUMENT = ["LET", "LAMBDA", "IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH", "LAMBDA.APPLY", "ISOMITTED"];
+const LAZY_ARGUMENT: Readonly<Record<string, number>> = { FILTER: 2, XLOOKUP: 3 };
+
+/** The brackets open at `at` of `text`, outermost first, each its call's name (`{` for an array constant) and argument. */
+function openAt(text: string, at: number): { name: string; argument: number }[] {
+  const open: { name: string; argument: number }[] = [];
+  [...text.slice(0, at)].forEach((char, index) => {
+    const name = char === "{" ? "{" : (CALL_NAME_BEFORE.exec(text.slice(0, index))?.[1] ?? "").toUpperCase();
+    if (char === "(" || char === "{") open.push({ name, argument: 0 });
+    else if (char === ")" || char === "}") open.pop();
+    else if (char === ",") open.splice(-1, 1, ...open.slice(-1).map((last) => ({ ...last, argument: last.argument + 1 })));
+  });
+  return open;
 }
+
+/** heldBackPositions' answer at `at`, read from `text` before it alone. */
+const heldByReading = (text: string, at: number): boolean =>
+  openAt(text, at).some(({ name, argument }) => EVERY_ARGUMENT.includes(name) || LAZY_ARGUMENT[name] === argument);
 
 const TRIALS = 400;
 

@@ -12,9 +12,9 @@ const READ_PIECE_BY_PIECE: ReadonlySet<string> = new Set(PIECE_BY_PIECE_NAMES);
 const NAMES_PIECE_BY_PIECE_CALL = new RegExp(`\\b(?:${PIECE_BY_PIECE_NAMES.join("|")})\\s*\\(`, "i");
 const CALL_NAME_BEFORE = /([A-Za-z_][\w.]*)\s*$/;
 
-// Calls whose every argument is read only when needed, and the one argument others read only when needed: FILTER's
-// if_empty and XLOOKUP's if_not_found, both counted from 0.
-const HOLDS_EVERY_ARGUMENT: ReadonlySet<string> = new Set([...PIECE_BY_PIECE_NAMES, DEFERRED_CALL]);
+// Calls whose every argument is read only when needed (ISOMITTED reads its argument's text, never its value), and the
+// one argument others read only when needed: FILTER's if_empty and XLOOKUP's if_not_found, both counted from 0.
+const HOLDS_EVERY_ARGUMENT: ReadonlySet<string> = new Set([...PIECE_BY_PIECE_NAMES, DEFERRED_CALL, "ISOMITTED"]);
 const ARGUMENT_READ_WHEN_NEEDED: ReadonlyMap<string, number> = new Map([
   ["FILTER", 2],
   ["XLOOKUP", 3],
@@ -36,16 +36,23 @@ export const insidePieceByPieceCall = (blanked: string, at: number): boolean => 
 /** Whether literal-blanked text names one of them anywhere. */
 export const namesPieceByPieceCall = (blanked: string): boolean => NAMES_PIECE_BY_PIECE_CALL.test(blanked);
 
-interface OpenCall {
+/** A bracket open at a position: a call (its name, which argument), an array constant (`{`, no name), or a group. */
+interface OpenBracket {
   readonly name: string;
   argument: number;
+  /** Whether a bracket around this one holds its whole content back. */
+  readonly inherited: boolean;
 }
 
-const holdsBack = ({ name, argument }: OpenCall): boolean => HOLDS_EVERY_ARGUMENT.has(name) || ARGUMENT_READ_WHEN_NEEDED.get(name) === argument;
+const holdsBack = ({ name, argument, inherited }: OpenBracket): boolean =>
+  inherited || HOLDS_EVERY_ARGUMENT.has(name) || ARGUMENT_READ_WHEN_NEEDED.get(name) === argument;
 
 const NAME_START = /[A-Za-z_]/;
 const NAME_CHARACTER = /[\w.]/;
 const SPACE = /\s/;
+const ARRAY_CONSTANT = "{";
+const OPENS = new Set(["(", "{"]);
+const CLOSES = new Set([")", "}"]);
 
 /** The name a `(` after the name characters `run` calls: from their first letter or underscore, as CALL_NAME_BEFORE reads it. */
 function nameOfRun(run: string): string {
@@ -65,22 +72,24 @@ function scanned(scan: NameScan, char: string): void {
   else [scan.run, scan.afterSpace] = ["", false];
 }
 
-/** `open` after the bracket or comma `char`, the name before it read from `scan`. */
-function bracketed(open: OpenCall[], char: string, scan: NameScan): void {
+/** `open` after the bracket or comma `char`, the name before it read from `scan`; an array constant's commas are its own. */
+function bracketed(open: OpenBracket[], char: string, scan: NameScan): void {
   const innermost = open.at(-1);
-  if (char === "(") open.push({ name: nameOfRun(scan.run), argument: 0 });
-  else if (char === ")") open.pop();
+  const inherited = innermost !== undefined && holdsBack(innermost);
+  if (OPENS.has(char)) open.push({ name: char === ARRAY_CONSTANT ? ARRAY_CONSTANT : nameOfRun(scan.run), argument: 0, inherited });
+  else if (CLOSES.has(char)) open.pop();
   else if (char === "," && innermost !== undefined) innermost.argument += 1;
 }
 
 /** For each position of literal-blanked text, whether an argument read only when needed holds it: any argument of IF,
- *  IFS, IFERROR, IFNA, CHOOSE, SWITCH, LET, LAMBDA or a deferred LAMBDA call, FILTER's if_empty or XLOOKUP's
- *  if_not_found. One pass, so a formula of many calls is read once. */
+ *  IFS, IFERROR, IFNA, CHOOSE, SWITCH, LET, LAMBDA, ISOMITTED or a deferred LAMBDA call, FILTER's if_empty or XLOOKUP's
+ *  if_not_found. One pass, each position decided by the innermost bracket alone. */
 export function heldBackPositions(blanked: string): readonly boolean[] {
-  const open: OpenCall[] = [];
+  const open: OpenBracket[] = [];
   const scan: NameScan = { run: "", afterSpace: false };
   return codeUnits(blanked).map((char) => {
-    const held = open.some(holdsBack);
+    const innermost = open.at(-1);
+    const held = innermost !== undefined && holdsBack(innermost);
     bracketed(open, char, scan);
     scanned(scan, char);
     return held;
