@@ -11,8 +11,11 @@
  *     is taken; the SF is v − c·u·v alike, each a quotient of differences that do not cancel.
  *   - Quantile: u = q − c·q·(1 − q) inverts u + c·u·v but for c²/4·|1 − 2q|, so with the CDF's dropped d-term it is
  *     within a unit of the exact quantile plus (b − a)·((c²/4 + d/6)·|1 − 2q| + 2U²e^U + 2^-52·|c|·q(1 − q)), the
- *     last the tilt term's own rounding. y = a + q·b − q·a, each product an exact pair, is summed by two cascades of
- *     TwoSum and a final sum, which leave under 2^-140 of |a| + |b| however a and b cancel, so either end serves.
+ *     last the tilt term's own rounding. y = a + q·b − q·a is summed by two cascades of TwoSum and a final sum, which
+ *     leave under 2^-140 of |a| + |b| however a and b cancel, so either end serves. TwoProduct's pair is exact only
+ *     while the product's rounding error stays above the subnormals, so a and b below 1 are first scaled together by
+ *     2^k, exactly, to put the larger in [1, 2); what a product then loses to underflow is under 2^-1074 of the scaled
+ *     sum, and y is unscaled by one multiplication, rounding once. The tilt term is taken at the same scale.
  * Pure.
  */
 
@@ -95,9 +98,21 @@ function accurateSum(terms: readonly number[]): number {
   return cascaded.reduce((total, term) => total + term, 0);
 }
 
-/** The y with P(Y ≤ y) = q: a + q·b − q·a, each product an exact pair, less the tilt's share. */
+/** The power of two that brings the larger of |a|, |b| up to [1, 2) where it is below 1; 0 elsewhere. */
+function scaleExponent(a: number, b: number): number {
+  const largest = Math.max(Math.abs(a), Math.abs(b));
+  return largest < 1 ? -Math.floor(Math.log2(largest)) : 0;
+}
+
+/** x·2^k, in two exact steps, since 2^k alone overflows past k = 1023. */
+const scaledUp = (x: number, k: number): number => x * 2 ** Math.floor(k / 2) * 2 ** Math.ceil(k / 2);
+
+/** The y with P(Y ≤ y) = q: a + q·b − q·a less the tilt's share, a and b scaled together so both products are exact. */
 export function narrowQuantile({ a, b, width, tilt }: NarrowNormal, q: number): number {
-  const [towardHi, towardLo] = twoProduct(q, b);
-  const [awayHi, awayLo] = twoProduct(q, -a);
-  return accurateSum([a, towardHi, awayHi, towardLo, awayLo, -tilt * q * (1 - q) * width]);
+  const k = scaleExponent(a, b);
+  const [low, high] = [scaledUp(a, k), scaledUp(b, k)];
+  const [towardHi, towardLo] = twoProduct(q, high);
+  const [awayHi, awayLo] = twoProduct(q, -low);
+  const tiltShare = -tilt * q * (1 - q) * scaledUp(width, k);
+  return accurateSum([low, towardHi, awayHi, towardLo, awayLo, tiltShare]) * 2 ** -k;
 }

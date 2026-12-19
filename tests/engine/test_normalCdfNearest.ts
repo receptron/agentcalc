@@ -185,8 +185,10 @@ describe("truncnorm on an interval whose two Φ round alike", () => {
       '=DIST("truncnorm",0.500000000000001,{-1E-8,1E-8},"ppf")',
       '=DIST("truncnorm",1-2^-53,{-1E-30,1.11022302462516E-46},"ppf")',
       '=DIST("truncnorm",2^-53,{-1.11022302462516E-46,1E-30},"ppf")',
+      '=DIST("truncnorm",0.500000000000001,{-1.31E-309,1.31E-309},"ppf")',
     ];
-    assert.deepEqual(valuesOf(formulas), [0.5, 0.5, 1.9984014443252817e-23, 3.182717349922948e-61, -3.182717349922948e-61]);
+    const expected = [0.5, 0.5, 1.9984014443252817e-23, 3.182717349922948e-61, -3.182717349922948e-61, 5e-324];
+    assert.deepEqual(valuesOf(formulas), expected);
   });
 
   it("answers the far tail's pdf without subtracting two logs near −500000", () => {

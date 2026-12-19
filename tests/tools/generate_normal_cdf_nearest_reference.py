@@ -22,7 +22,8 @@ Writes tests/engine/fixtures/normal-cdf-nearest-reference.json:
     normalCdf; z = √2·erfinv(2p − 1) at each double p, rounded, its "bracket" and "fromHalfway".
   - "truncnorm": #332's intervals and their mirrors, and intervals [a, b] narrow enough for the engine's midpoint form,
     clear of its criterion: a few to a million units of a wide; across 0 with endpoints far apart in units, symmetric or
-    one end up to 2^60 times the other, with q from 2^-53 to ½ of either end; off 0 up to 2^-26 wide; and in far tails,
+    one end up to 2^60 times the other, with q from 2^-53 to ½ of either end; subnormal and near-subnormal ones across
+    0, the long end 2^-1074 to 2^-1000, with q near ½ or either end; off 0 up to 2^-26 wide; and in far tails,
     |a| up to 2^12.5, past which no interval a unit wide is narrow. A y in them and a q, some within 2^-50 of ½.
     truncnorm's log pdf, cdf and sf at y and its ppf at q, from Φ at 80 digits, or from φ's integral scaled by φ(a) where
     the interval is too narrow or too far out for Φ's digits.
@@ -65,15 +66,17 @@ HUNT_KEEP = 6
 HUNT_STARTS = [(-4.5, -4.2, 16), (-4.2, -3.0, 4), (-3.0, -1.0, 3), (-1.0, 1.0, 2), (1.0, 4.4, 3)]
 # The review of #332: Φ within 1e-9 and 1.4e-11 of a unit of halfway.
 REVIEW_HARD_Z = [-4.49999944692736, -4.499998442135975]
-TRUNCNORM_DRAWS = 500
+TRUNCNORM_DRAWS = 600
 # The reviews of #332, as a, b, y and q: both Φ round to one double, so their difference was 0; a width of two
 # subnormals, whose half is one subnormal and whose sub-intervals' halves round to 0; one subnormal wide, whose own half
 # rounds to 0; across 0, where a + q(b − a) cancelled, at q near ½ and, asymmetric, near 1 and its mirror near 0; and a
-# far tail, where two logs near −500000 were subtracted, and its mirror.
+# far tail, where two logs near −500000 were subtracted, and its mirror; and subnormal endpoints across 0 at q just
+# past ½ and its mirror, where TwoProduct's products underflowed and the quantile took the wrong sign.
 REVIEW_TRUNCNORM = [(0.000424, 0.00042400000000001, 0.000424, 0.5), (0.0, 1e-323, 5e-324, 0.5), (0.0, 5e-324, 0.0, 0.5),
                     (-1e-8, 1e-8, 1e-9, 0.500000000000001), (-1e-30, 1.11022302462516e-46, 0.0, 1 - 2.0**-53),
                     (-1.11022302462516e-46, 1e-30, 0.0, 2.0**-53), (1000.0, 1000.00000000001, 1000.0, 0.5),
-                    (-1000.00000000001, -1000.0, -1000.0, 0.5)]
+                    (-1000.00000000001, -1000.0, -1000.0, 0.5), (-1.31e-309, 1.31e-309, 0.0, 0.500000000000001),
+                    (-1.31e-309, 1.31e-309, 0.0, 1 - 0.500000000000001)]
 # Narrower than this, Φ(b) − Φ(a) at 80 digits keeps under 40 of them; the mass is integrated instead.
 SCALED_BELOW = mpf(10) ** -40
 NARROW_MARGIN = 2
@@ -81,6 +84,8 @@ STRADDLE_HALF_BITS = (-1000, -27)
 # An asymmetric interval across 0: the short end 2^-60 to 1 of the long one; q 2^-53 to ½ from either end.
 ASYMMETRY_BITS = (-60, 0)
 END_Q_BITS = (-53, -1)
+# Subnormal and near-subnormal intervals across 0: the long end 2^-1074 to 2^-1000.
+SUBNORMAL_BITS = (-1074, -1000)
 # Far tails: |a| from 8 to 2^12.5, past which no interval one unit wide is narrow; Φ's digits there come by scaling.
 FAR_BITS = (3, 12.5)
 SCALED_FROM = 8
@@ -229,6 +234,14 @@ def asymmetric_case(rng):
     return a, b, a + (b - a) * rng.random()
 
 
+def subnormal_case(rng):
+    """[a, b] across 0 with ends near or below the smallest normal, symmetric or one end 2^-60 to 1 of the other."""
+    long = log_uniform(rng, *SUBNORMAL_BITS)
+    short = long * (1 if rng.random() < 0.4 else log_uniform(rng, *ASYMMETRY_BITS))
+    a, b = (-long, short) if rng.random() < 0.5 else (-short, long)
+    return a, b, a + (b - a) * rng.random()
+
+
 def far_case(rng):
     """[a, b] in a far tail, either side, a few units of a wide."""
     a = (1 if rng.random() < 0.5 else -1) * log_uniform(rng, *FAR_BITS)
@@ -251,7 +264,9 @@ def truncnorm_draw(rng):
     kind = rng.random()
     if kind < 0.2:
         return (*asymmetric_case(rng), end_q(rng))
-    a, b, y = ulp_case(rng) if kind < 0.45 else straddling_case(rng) if kind < 0.6 else spread_case(rng) if kind < 0.8 else far_case(rng)
+    if kind < 0.3:
+        return (*subnormal_case(rng), end_q(rng) if rng.random() < 0.5 else drawn_q(rng))
+    a, b, y = ulp_case(rng) if kind < 0.5 else straddling_case(rng) if kind < 0.6 else spread_case(rng) if kind < 0.8 else far_case(rng)
     return a, b, y, drawn_q(rng)
 
 

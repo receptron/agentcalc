@@ -44,16 +44,21 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   - CDF at u = (y − a)/(b − a): u + c·u·v, v = 1 − u, the tilt a sub-interval keeps though the whole interval cancels it.
     The dropped terms are at most 2u·(h²/2 + U²e^U/2), under 2^-52 of the CDF where the form is taken; the SF is
     v − c·u·v, so the two sum to 1 to rounding.
-  - Density: −(y − m)(y + m)/2 − log(b − a), the midpoint as an exact pair, the identity log φ(y) − log φ(m) =
+  - Log density: −(y − m)(y + m)/2 − log(b − a), the midpoint as an exact pair, the identity log φ(y) − log φ(m) =
     −(y − m)(y + m)/2 taken directly; far out, −y²/2 less a log mass near −m²/2 would subtract two logs of that size.
-  - Quantile: u = q − c·q(1 − q), y = a + q·b − q·a − c·q(1 − q)(b − a). q·b and q·a are each an exact pair (TwoProduct)
-    and the five parts and the tilt are summed by two TwoSum cascades and a final sum, which leave under 2^-140 of
-    |a| + |b|, so endpoints of opposite sign cancel exactly whichever end is near; a rounded width times q does not, as
-    #332's third review found near q = 1. The contract, by inverting the CDF: within a unit of the exact quantile x*
+  - Quantile: u = q − c·q(1 − q), y = a + q·b − q·a − c·q(1 − q)(b − a). TwoProduct gives q·b and q·a each as an
+    exact pair only while the product's rounding error stays above the subnormals, so a and b below 1 are first scaled
+    together by 2^k, exactly, putting the larger in [1, 2) (#332's fourth review: on [−1.31e-309, 1.31e-309] the
+    unscaled products underflowed and the answer took the wrong sign). The five parts and the tilt, at the same scale,
+    are summed by two TwoSum cascades and a final sum, which leave under 2^-140 of |a| + |b|, and y is unscaled by one
+    multiplication, rounding once; so endpoints of opposite sign cancel exactly whichever end is near, where a rounded
+    width times q does not, as #332's third review found near q = 1. The contract, by inverting the CDF: within a unit of the exact quantile x*
     plus (b − a)·E(q) and that summation's share, E(q) = (c²/4 + d/6)·|1 − 2q| + 2U²e^U + 2^-52·|c|·q(1 − q); the c² and
     d terms are what u + c·u·v and its inverse leave, the last the tilt term's rounding.
   - No narrow output subtracts two large quantities: u and v are each a quotient of a difference of nearby or
-    opposite-signed doubles, the tilt and its corrections are small, and the mass is a value, not a difference.
+    opposite-signed doubles, the tilt and its corrections are small, and the mass is a value, not a difference. Nor does
+    any other lose to underflow: differences of subnormals are exact, the quotients round once, and the products that
+    underflow in the log density and the tilt are themselves far below a unit of what they are added to.
   - `truncnorm-family.ts`: `logMass` takes `narrowLogMass` first; cdf and sf take `narrowCdf` / `narrowSf` where the
     whole interval is narrow, and `logTails` otherwise, whose sub-intervals can still take the narrow mass;
     `truncatedQuantile` takes `narrowQuantile`; `densityFor` takes `narrowLogDensity`, so the fits do too, hoisted.
@@ -100,7 +105,8 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   and the rounded complements of those p evaluated at each double, on the nearest double away from halfway and a
   neighbour of it near halfway, the neighbour being the other double bracketing the exact value, from the signed
   residual, so the wrong-side one fails; truncnorm on narrow intervals (a few to a million units wide, across 0 with
-  endpoints far apart in units, symmetric or asymmetric with q near either end, off 0 up to the criterion, far tails
+  endpoints far apart in units, symmetric or asymmetric with q near either end, subnormal and near-subnormal across 0,
+  off 0 up to the criterion, far tails
   out to |a| near 2^12.5, one and two subnormals wide, q near ½), drawn clear of the
   criterion: the log pdf within the log-density's rounding of mpmath, cdf and sf within 2^-50 relative and summing to 1,
   the ppf within its contract; #332's `DIST` formulas, the far-tail pdf among them; and the midpoint form taken only where its true error is
