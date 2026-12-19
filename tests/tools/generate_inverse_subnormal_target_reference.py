@@ -289,7 +289,7 @@ RISK_SMALL_CONFIDENCE_CASES = [
     # 1 − 1E-20 rounds to 1.
     ("=VAR.PARAM({1,1.01},1E-20)", lambda: parametric_var([1, 1.01], 1e-20)),
     ('=CVAR({1,1.01},1E-20,"parametric")', lambda: parametric_cvar([1, 1.01], 1e-20)),
-    # 1 − 6E-17 and 1 − 1.6E-16 round to neighbouring doubles below 1.
+    # 1 − 6E-17 and 1 − 1.6E-16 round to the same double below 1.
     ("=VAR.PARAM({1.04,1.16},6E-17)", lambda: parametric_var([1.04, 1.16], 6e-17)),
     ("=VAR.PARAM({1.04,1.16},1.6E-16)", lambda: parametric_var([1.04, 1.16], 1.6e-16)),
     ('=CVAR({1.04,1.16},6E-17,"parametric")', lambda: parametric_cvar([1.04, 1.16], 6e-17)),

@@ -187,6 +187,9 @@ describe("VAR.PARAM and CVAR where the fit itself overflows (#319)", () => {
       [[1.5e308, 1.7e308, -1.6e308], 0.7, zOf],
       [[-1.5e308, 1.5e308], 0.5, shortfallFactorOf],
       [[1.5e308, 1.7e308, -1.6e308], 0.7, shortfallFactorOf],
+      // Below ½ the complement 1 − 1E-20 rounds to 1, where Φ⁻¹ of it is not finite.
+      [[-1.5e308, 1.5e308], 1e-20, zOf],
+      [[-1.5e308, 1.5e308], 1e-20, shortfallFactorOf],
     ];
     rows.forEach(([returns, confidence, factorOf]) => {
       const answer = factorOf === zOf ? parametricVar(returns, confidence) : conditionalVar(returns, confidence, "parametric");

@@ -84,7 +84,7 @@ describe("VAR.PARAM and CVAR at a confidence whose complement rounds (#325)", ()
     REFERENCES.forEach(([formula, expected]) => assertRelativelyClose(formulaValue(formula), expected, formula, Z_TOLERANCE));
   });
 
-  it("tell apart confidences whose complements round to neighbouring doubles", () => {
+  it("tell apart confidences whose complements round to the same double", () => {
     assert.notEqual(formulaValue("=VAR.PARAM({1.04,1.16},6E-17)"), formulaValue("=VAR.PARAM({1.04,1.16},1.6E-16)"));
     assert.notEqual(formulaValue('=CVAR({1.04,1.16},6E-17,"parametric")'), formulaValue('=CVAR({1.04,1.16},1.6E-16,"parametric")'));
   });

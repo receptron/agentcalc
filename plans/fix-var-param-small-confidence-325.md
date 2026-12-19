@@ -11,7 +11,7 @@ the same answer.
 
 Below a confidence of ½, take z from the exact tail: `-normalQuantile(confidence)`, the mirror of Φ⁻¹(1 − confidence)
 with no rounded complement. CVAR's factor φ(z) / α takes that z; its divisor α stays the double `1 - confidence`, which
-for a confidence below ½ lies in (½, 1] and is within half a unit of the exact tail, relatively.
+for a confidence below ½ lies in [½, 1] and is within half a unit of the exact tail, relatively.
 
 At and above ½, `1 - confidence` is exact, so nothing changes there. Below ½, an answer changes only where
 `1 - confidence` rounds; elsewhere `normalQuantile(1 - confidence)` is already `-normalQuantile(confidence)`.
@@ -30,5 +30,7 @@ At and above ½, `1 - confidence` is exact, so nothing changes there. Below ½, 
   of the confidence's double; it adds the issue's rows.
 - The issue's rows: finite, and distinct where the confidences differ.
 - At ½, just around it, near 1, the endpoints 0 and 1 and invalid confidences: as before.
-- A differential of main's rule beside the new one over generated confidences and series: answers change only below ½,
-  and wherever they differ the new answer is at least as close to the mpmath reference.
+- A differential of main's rule beside the new one over generated confidences and series: answers change only below ½.
+  Scored against mpmath on a sample, the new answer is finite wherever the old one was not, and closer or tied in most
+  changed rows; where the old one is closer, the two differ by less than the answer's own error, which for a fit that
+  cancels to near 0 can be many units of the result. So "at least as close everywhere" is not the criterion; the exact tail is.
