@@ -96,7 +96,7 @@ describe("studentCdf's route through the rule", () => {
     });
   });
 
-  it("never steps down between neighbouring doubles", () => {
+  it("takes no step down from a switch between forms, at the old switch and near the largest double", () => {
     assert.ok(studentCdf(STEP_PAIR.upper, STEP_PAIR.df) >= studentCdf(STEP_PAIR.lower, STEP_PAIR.df));
     const below = nextAfter(CENTRAL_MASS_DF_BELOW, 0);
     Array.from({ length: ADJACENT_PAIRS }, (_, k) => Number.MAX_VALUE / 2 ** k).forEach((x) => {

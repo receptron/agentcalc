@@ -10,8 +10,9 @@ for x > 0, its SF for x < 0, and KS.1SAMP / one-sample KS.TEST through `testAgai
 
 - `src/engine/functions/student-lower-tail-route-math.ts`: `isCentralMassRoute(ν)`, the rule: below
   `CENTRAL_MASS_DF_BELOW` the lower tail is taken as ½ + P(0 < T < |t|). The bound sits where the upper tail at the
-  largest double is still above ¼, so every finite t takes the same form and the CDF cannot step down between two
-  neighbouring x, as a switch on the tail's own value (¼, the t quantile's switch) did.
+  largest double is still above ¼, so every finite t takes the same form and no switch steps the CDF down between
+  two neighbouring x, as a switch on the tail's own value (¼, the t quantile's switch) did. Within the form, the mass's
+  own last unit can still reverse between neighbours, far less often than 1 − tail did; the mass is left as it is.
 - `studentUpperTail`: for a negative t on the incomplete-beta route, asks the rule and answers
   `scale · (½ + studentCentralMass(|t|, ν))` where it says so, `scale − tail` otherwise. The product is exact for the
   power-of-2 scales callers pass; only the quantile searches pass one, and they evaluate t ≥ 0. A positive t, and every ν from
@@ -40,4 +41,4 @@ value, nearly all on it; a few that were on it are now a unit away, the cost of 
   ν, and the issue's example.
 - `tests/engine/test_studentLowerTail.ts`: DIST's CDF and SF example, KS.1SAMP's statistic, generated x > 0 within a
   unit, generated x < 0 within the tail's existing accuracy, the rule in both directions (boundary, NaN, ∞), the bound's
-  defining property, the caller taking each form on either side of the bound, and neighbouring x never stepping down.
+  defining property, the caller taking each form on either side of the bound, and no step down across the old switch or near the largest double.
