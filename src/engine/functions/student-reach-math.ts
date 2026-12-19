@@ -39,15 +39,9 @@ const logGammaOnePlusRatio = (b: number): number => (b <= SMALL_SHAPE ? logGamma
  *  b = ν/2, ln C = (ν/2) ln ν − b·(ln Γ(1 + b) − ln Γ(½ + b) + ln Γ(½)) / b, so
  *  ln t = −ln p/ν + (ln ν + rise of ln Γ at ½ − ln Γ(1 + b)/b) / 2: no difference of large logs is divided by ν. */
 export function logFarQuantile(logTwoTail: number, df: number): number {
-  const { rise, onePlus } = farShapeRises(df);
-  const shapeTerms = Math.log(df) + rise - onePlus;
-  return -logTwoTail / df + shapeTerms / 2;
-}
-
-/** logFarQuantile's ln Γ terms at b = ν/2: the rise (ln Γ(½ + b) − ln Γ(½))/b and ln Γ(1 + b)/b. */
-export function farShapeRises(df: number): { rise: number; onePlus: number } {
   const b = df / 2;
-  return { rise: logGammaRiseOverB(0.5, b, stirlingCorrectionRiseOverB), onePlus: logGammaOnePlusRatio(b) };
+  const shapeTerms = Math.log(df) + logGammaRiseOverB(0.5, b, stirlingCorrectionRiseOverB) - logGammaOnePlusRatio(b);
+  return -logTwoTail / df + shapeTerms / 2;
 }
 
 /** The critical value times `scale`: 0 for a zero scale, the plain product where the critical value is a double, and
