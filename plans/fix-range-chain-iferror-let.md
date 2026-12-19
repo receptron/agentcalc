@@ -36,11 +36,11 @@ choosers, and each fix to that reading's cost or error handling uncovered anothe
 - What is evaluated: only plain references, and a LET all of whose values are plain references. No call inside is
   evaluated ahead of the formula, so no draw is read and no nest is multiplied.
 - `passingReader` (answeredReferences.ts) builds the reader from the evaluator context.
-- Both readers of a call beside `:` use it, for the call written there only:
-  - `resolveChoiceRanges` (choiceRanges.ts) also matches IFERROR, IFNA and LET and reads them by `directlyPassed`;
-    any other call is read by `chosenAnswer` as on main.
-  - `calledReference` (evaluator.ts) asks `directlyPassed` first, then main's reading (`chosenReference`), which
-    recurses into itself, so an IFERROR, IFNA or LET reached through IF, IFS, CHOOSE or SWITCH is read as on main.
+- `resolveChoiceRanges` (choiceRanges.ts), which rewrites a call ending a range before the formula is evaluated, also
+  matches IFERROR, IFNA and LET and reads them by `directlyPassed`; any other call is read by `chosenAnswer` as on
+  main. `calledReference` (evaluator.ts), the reader during evaluation, is unchanged: an IFERROR, IFNA or LET reaches
+  it only where `resolveChoiceRanges` declined, and there main's reading answers, so a call reached through IF, IFS,
+  CHOOSE or SWITCH, or in a form outside the permitted ones, answers as on main.
 - The comment on `READ_AS_REFERENCE` (rangeOperandBrackets.ts) is corrected; the list itself is unchanged.
 
 ## Left open
@@ -84,6 +84,8 @@ choosers, and each fix to that reading's cost or error handling uncovered anothe
   IFNA or LET beside `:` in a permitted form answers exactly as on main and evaluates the counted function as often;
   every formula with one answers as main or as its IF spelling, and never evaluates the counted function more often
   than main. Its generator and property are what `test_passedReferenceReading.ts` keeps.
-- Break-verified by reverting each decision on its own (the plain-cell first argument, the error check, the
-  missing-sheet check, LET's plain values, the direct-only recursion in evaluator.ts, the routing in choiceRanges.ts).
+- Break-verified by reverting each decision on its own (the plain-cell first argument, the error check on each
+  argument, the missing-sheet check, LET's plain values, LET's agreement check, the routing in choiceRanges.ts). A
+  direct path added to `calledReference` changed no answer in a probe of grouped, spaced, sheet-qualified, chained and
+  nested forms, so it is left out and evaluator.ts is main's.
 - The gate in CLAUDE.md.

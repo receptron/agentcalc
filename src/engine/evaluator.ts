@@ -6,8 +6,7 @@
 import { type ReadAhead, emptyArgumentError, errorOfArgument, rangeReadingOf, readAheadFirst, refusesLogicalAhead } from "./argumentReadAhead";
 import { bracketedOperand } from "./numberOperand";
 import { answeredAtRoot, comparisonOperandValue, evalValidatedExpression, evaluateConcat } from "./validatedExpression";
-import { argumentsAsReferences, blankAnswerFor, blankChosenBy, calledReferenceOf, passingReader, referencedOperands } from "./answeredReferences";
-import { directlyPassed } from "./passedReference";
+import { argumentsAsReferences, blankAnswerFor, blankChosenBy, calledReferenceOf, referencedOperands } from "./answeredReferences";
 import { blankComparisonSides, failureAt, formulaCaught, groupOutcome, isCellValue, loneReference, outcomeOf } from "./operandOutcomes";
 
 import {
@@ -107,14 +106,8 @@ const rangeValueFailure = (expr: string, rangeAt: number, context: EvaluatorCont
 /** The reference a call standing as a range operand answers (`OFFSET(B2,0,0)`, `INDEX(A1:C3,2,2)`, `IF(1,B2)`), or
  *  null when it answers none: there the call is that reference, as in Excel, not its cell's value. */
 function calledReference(call: string, context: EvaluatorContext): string | null {
-  return directlyPassed(call, passingReader(context)) ?? chosenReference(call, context);
-}
-
-/** `calledReference` for any call but an IFERROR, IFNA or LET in a form passedReference.ts permits; one met
- *  through another call is read so too, as nesting is outside those forms. */
-function chosenReference(call: string, context: EvaluatorContext): string | null {
   const chosen = chosenAnswer(call, (text) => formulaCaught(text, context));
-  if (chosen !== null && chosen.trim() !== call.trim()) return isSoleReference(chosen) ? chosen.trim() : chosenReference(chosen, context);
+  if (chosen !== null && chosen.trim() !== call.trim()) return isSoleReference(chosen) ? chosen.trim() : calledReference(chosen, context);
   const resolved = resolveReferenceCalls(call, context);
   if (resolved !== call && isSoleReference(resolved)) return resolved;
   return indexCallReference(call, context, "area");

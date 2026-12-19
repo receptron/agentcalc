@@ -202,6 +202,9 @@ describe("the permitted forms in the engine", () => {
       ["=SUM(A1:IFERROR($B$2,1))", A1_B2],
       ["=IF(TRUE,SUM(A1:IFNA(B2,1)))", A1_B2],
       ["=SUM(S!A1:IFERROR(S!B2,1))", A1_B2],
+      ["=SUM(OFFSET(A1,0,0):IFERROR(B2,1))", A1_B2],
+      ["=ROWS(A1:IFERROR(B2,1):C3)", 3],
+      ["=LET(y,1,SUM(A1:IFERROR(B2,1)))", A1_B2],
       ["=SUM(Sheet2!A1:IFNA(Sheet2!B2,1))", 5 + 6 + 7 + 8],
     ]);
   });
@@ -241,6 +244,9 @@ describe("forms outside the permitted ones", () => {
       ["=SUM(A1:IFERROR(B2,1,2))", "#ERROR!"],
       ["=SUM(A1:IFERROR(B2))", "#ERROR!"],
       ["=SUM(A1:IF(TRUE,IFERROR(B2,1)))", "#VALUE!"],
+      ["=ROWS(A1:IF(TRUE,IFERROR(B2,1)))", "#VALUE!"],
+      ["=ROWS(A1:CHOOSE(1,IFERROR(B2,1)))", "#VALUE!"],
+      ["=COLUMNS(IF(TRUE,LET(x,C3,x)):A1)", "#VALUE!"],
       ["=SUM(A1:IFERROR(IF(TRUE,B2),1))", "#VALUE!"],
       ["=SUM(A1:LET(x,B2,LET(y,x,y)))", "#VALUE!"],
       ["=SUM(A1:LET(x,7,B2))", "#VALUE!"],
