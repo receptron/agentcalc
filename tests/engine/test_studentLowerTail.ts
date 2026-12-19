@@ -6,7 +6,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { valuesOf } from "./formulaColumns.ts";
 import { referenceCases } from "./referenceFixture.ts";
-import { studentCdf } from "../../src/engine/functions/distribution-math.ts";
+import { studentCdf, studentUpperTail } from "../../src/engine/functions/distribution-math.ts";
+import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
+import { studentCentralMass } from "../../src/engine/functions/student-central-mass-math.ts";
 import { CENTRAL_MASS_DF_BELOW, isCentralMassRoute } from "../../src/engine/functions/student-lower-tail-route-math.ts";
 
 // Above ½ the answer is ½ + a mass far smaller than ½, so the sum rounds once and lands within a unit.
@@ -15,6 +17,11 @@ const MASS_SIDE_UNITS = 1;
 const TAIL_SIDE_UNITS = 64;
 const MANTISSA_BITS = 52;
 const KS_SAMPLE_SIZE = 10;
+const QUARTER = 0.25;
+const HALF = 0.5;
+// Codex's pair across the old ¼ switch, at a ν above the bound: the CDF stepped down there.
+const STEP_PAIR = { lower: 2.7004117814072315e304, upper: 2.700411781407232e304, df: 0.000983 };
+const ADJACENT_PAIRS = 64;
 
 interface CdfCase {
   x: number;
@@ -62,23 +69,38 @@ describe("Student's t CDF at a tiny ν (#165)", () => {
 });
 
 describe("isCentralMassRoute", () => {
-  it("takes the mass for a central tail below the ν switch", () => {
-    assert.equal(isCentralMassRoute(0.5, 1e-13), true);
-    assert.equal(isCentralMassRoute(0.25, Math.max(Number.MIN_VALUE, 1e-300)), true);
-    assert.equal(isCentralMassRoute(0.4, CENTRAL_MASS_DF_BELOW * (1 - Number.EPSILON)), true);
+  it("takes the mass only below the ν bound", () => {
+    assert.equal(isCentralMassRoute(1e-13), true);
+    assert.equal(isCentralMassRoute(Number.MIN_VALUE), true);
+    assert.equal(isCentralMassRoute(nextAfter(CENTRAL_MASS_DF_BELOW, 0)), true);
+    assert.equal(isCentralMassRoute(CENTRAL_MASS_DF_BELOW), false);
+    assert.equal(isCentralMassRoute(1), false);
   });
 
-  it("keeps 1 − tail from the switch up, and for a tail below ¼", () => {
-    assert.equal(isCentralMassRoute(0.5, CENTRAL_MASS_DF_BELOW), false);
-    assert.equal(isCentralMassRoute(0.5, 1), false);
-    assert.equal(isCentralMassRoute(0.25 * (1 - Number.EPSILON), 1e-13), false);
-    assert.equal(isCentralMassRoute(0, 1e-13), false);
+  it("keeps 1 − tail for a NaN or infinite ν, so an error answer stays one", () => {
+    assert.equal(isCentralMassRoute(Number.NaN), false);
+    assert.equal(isCentralMassRoute(Number.POSITIVE_INFINITY), false);
   });
 
-  it("keeps 1 − tail for a NaN or infinite input, so an error answer stays one", () => {
-    assert.equal(isCentralMassRoute(Number.NaN, 1e-13), false);
-    assert.equal(isCentralMassRoute(0.5, Number.NaN), false);
-    assert.equal(isCentralMassRoute(0.5, Number.POSITIVE_INFINITY), false);
-    assert.equal(isCentralMassRoute(Number.POSITIVE_INFINITY, 1e-13), false);
+  it("sits where the tail at the largest double is still above ¼, so no finite t crosses a switch", () => {
+    assert.ok(studentUpperTail(Number.MAX_VALUE, nextAfter(CENTRAL_MASS_DF_BELOW, 0)) > QUARTER);
+  });
+});
+
+describe("studentCdf's route through the rule", () => {
+  it("answers ½ + mass below the bound and 1 − tail from it up", () => {
+    const below = nextAfter(CENTRAL_MASS_DF_BELOW, 0);
+    [10, 1e300].forEach((x) => {
+      assert.equal(studentCdf(x, below), HALF + studentCentralMass(x, below));
+      assert.equal(studentCdf(x, CENTRAL_MASS_DF_BELOW), 1 - studentUpperTail(x, CENTRAL_MASS_DF_BELOW));
+    });
+  });
+
+  it("never steps down between neighbouring doubles", () => {
+    assert.ok(studentCdf(STEP_PAIR.upper, STEP_PAIR.df) >= studentCdf(STEP_PAIR.lower, STEP_PAIR.df));
+    const below = nextAfter(CENTRAL_MASS_DF_BELOW, 0);
+    Array.from({ length: ADJACENT_PAIRS }, (_, k) => Number.MAX_VALUE / 2 ** k).forEach((x) => {
+      assert.ok(studentCdf(x, below) >= studentCdf(nextAfter(x, 0), below), `x ${x}`);
+    });
   });
 });

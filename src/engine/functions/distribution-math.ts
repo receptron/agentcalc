@@ -129,9 +129,9 @@ export function studentDensity(t: number, df: number): number {
 export function studentUpperTail(t: number, df: number, scale = 1): number {
   if (t === 0) return HALF_TAIL * scale;
   if (df >= LARGE_DF) return largeDfUpperTail(t, df, scale);
+  if (t < 0 && isCentralMassRoute(df)) return scale * (HALF_TAIL + studentCentralMass(-t, df));
   const half = studentTailBeta(t, df, HALF_TAIL * scale);
-  if (t >= 0) return half;
-  return isCentralMassRoute(half / scale, df) ? scale * (HALF_TAIL + studentCentralMass(-t, df)) : scale - half;
+  return t >= 0 ? half : scale - half;
 }
 
 const HALF_TAIL = 0.5;
