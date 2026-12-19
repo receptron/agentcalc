@@ -9,12 +9,13 @@ Writes tests/engine/fixtures/normal-cdf-nearest-reference.json:
     plus the reach's edges, a subnormal z and the z of #321, with Φ(z) rounded to a double, "fromHalfway", how far inside
     halfway to the next double Φ(z) lies, in units, and "band", 2^-52·K(z) units, K(z) = (½ + |z|/√(2π)·Σ cₙ|w|ⁿ)/Φ(z),
     the envelope of the double-double sum's error, within which the engine may answer either double beside Φ(z):
-    "cdf" or "bracket", the other one, on the side of Φ(z) the signed residual gives.
+    "cdf" or "bracket", the other one, on the side of Φ(z) the signed residual gives (z's side where Φ(z) rounds to
+    itself at 60 digits, at ±1e-300 and ±5e-324).
   - "hard": z whose Φ lies near halfway, found by scanning the doubles z₀ + k·ulp(z₀) with Φ's quadratic about z₀ (through k²) in numpy
     and confirmed in mpmath, plus #332's review cases; the same fields.
   - "terms": for z of either sign, N, the first n ≥ |w| where |z|/√(2π)·cₙ|w|ⁿ ≤ 2^-107·F(z), F the engine's lower bound
-    of Φ(z), worked in mpmath; "slack", the smallest |log2| of that ratio over n = N − 1 and N, so a ratio within
-    rounding of 1 can be told apart.
+    of Φ(z), worked in mpmath; "slack", the smallest |log2| of that ratio over n = N − 1 and N, or the distance of |w|
+    from N or N − 1 if smaller, so a cut within rounding of either condition can be told apart.
   - "upper": z drawn over (4.5, 9], where the gamma tail is kept, with Φ(z) rounded; the nearest double at these points.
   - "formula": NORM.S.DIST / NORM.DIST / NORMSDIST at #321's arguments, with Φ of the literal the engine reads (its
     first 15 significant digits, the rest dropped, as Excel does).
@@ -80,15 +81,18 @@ def band(z):
     return float(mpf(2) ** -52 * (mpf(1) / 2 + abs(mpf(z)) / sqrt(2 * pi) * total) / ncdf(mpf(z)))
 
 
-def bracket(exact):
-    """The other double beside `exact`: past the rounded one on the side the signed residual points to."""
+def bracket(exact, z=0.0):
+    """The other double beside `exact`: past the rounded one on the side the signed residual points to; where Φ(z)
+    rounds to itself at 60 digits (±1e-300, ±5e-324), on z's side, Φ being strictly increasing."""
     nearest = float(exact)
-    return nearest if exact == nearest else math.nextafter(nearest, math.inf if exact > nearest else -math.inf)
+    if exact == nearest:
+        return math.nextafter(nearest, math.copysign(math.inf, z)) if z != 0 else nearest
+    return math.nextafter(nearest, math.inf if exact > nearest else -math.inf)
 
 
 def cdf_case(z):
     exact = ncdf(mpf(z))
-    return {"z": z, "cdf": float(exact), "bracket": bracket(exact), "fromHalfway": from_halfway(exact), "band": band(z)}
+    return {"z": z, "cdf": float(exact), "bracket": bracket(exact, z), "fromHalfway": from_halfway(exact), "band": band(z)}
 
 
 def drawn_zs(rng):
@@ -129,7 +133,8 @@ def term_case(z):
     ratio = lambda n: w**n / (factorial(n) * (2 * n + 1)) / limit
     n = next(n for n in range(SERIES_TERMS + 1) if n == SERIES_TERMS or (n >= w and ratio(n) <= 1))
     slack = min(abs(float(mp.log(ratio(m), 2))) for m in (n - 1, n) if m >= 0 and ratio(m) > 0) if n > 0 else math.inf
-    return {"z": z, "terms": n, "slack": min(slack, abs(float(w - mp.nint(w))))}
+    # n ≥ |w| decides the count only where |w| is within rounding of N or N − 1; z² underflows at ±1e-300.
+    return {"z": z, "terms": n, "slack": min(slack, float(min(abs(w - n), abs(w - (n - 1)))))}
 
 
 def read_literal(text):

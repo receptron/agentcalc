@@ -77,7 +77,8 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   either side, a subnormal z, the reach's edges) `normalCdf` is the rounded Φ outside the band of halfway, and one of
   the two doubles bracketing Φ inside it; the same at z hunted near halfway (#332's review cases among them), some inside the band;
   `seriesTermCount` against the first qualifying N worked in mpmath on both signs, N ± 1 allowed only where the bound's
-  ratio is within rounding of 1; the upper tail beyond the reach is the rounded Φ at the sampled points; main's answers
+  ratio at N − 1 or N is within rounding of 1, or |w| is within rounding of N or N − 1, which happens only at
+  z = ±1e-300, where z²/2 underflows to 0 in doubles and the engine stops at 0 terms where mpmath takes 1; the upper tail beyond the reach is the rounded Φ at the sampled points; main's answers
   in the lower tail beyond the reach, the subnormal ones included, are pinned as snapshots; `NORM.S.DIST`, `NORM.DIST`
   and `NORMSDIST` at #321's arguments; ±0, ±Infinity and NaN; the quantile between Φ(−SERIES_REACH) and SERIES_FROM,
   and the rounded complements of those p evaluated at each double, on the nearest double away from halfway and a
