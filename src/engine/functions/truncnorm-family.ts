@@ -4,13 +4,18 @@
  * quantile through log Φ), so a far tail keeps its digits.
  */
 
-import { normalCdf } from "./distribution-math";
-import { logNormalCdf, normalQuantileOfLog } from "./log-normal-tail-math";
+import { gammaNormalCdf } from "./distribution-math";
+import { logNormalCdfOn, normalQuantileOfLogOn } from "./log-normal-tail-math";
 import type { StandardFamily } from "./standard-family";
 
 const LOG_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
 /** Above this log CDF (or log SF), scipy takes it from the other tail instead. */
 const NEAR_ONE = -0.1;
+
+// Main's Φ, not the series: a mass from the series' Φ differences breaks ties and order that main's kept (#336).
+const normalCdf = gammaNormalCdf;
+const logNormalCdf = (x: number): number => logNormalCdfOn(x, gammaNormalCdf);
+const normalQuantileOfLog = (y: number): number => normalQuantileOfLogOn(y, gammaNormalCdf);
 
 /** log(e^p − e^q) for p ≥ q. */
 const logDifference = (p: number, q: number): number => p + Math.log1p(-Math.exp(q - p));

@@ -49,12 +49,14 @@ BAND_CASES = {
     "the widest measured past, answers a row": ([7.50055333167683e154] * 2, (0.0, 0.045980657634790985, 1.0, 5.333636629789259e307)),
     "a formula's literals, past the threshold, answer a row": ([3.4131461998387e154], (0.0, 0.4464, 1.0, 1.0)),
     "a formula's literals, below the largest double, answer #NUM!": ([6.94404231926147e154] * 2, (0.0, 0.07745, 1.0, 1.0)),
+    "a nonzero μ0, below the largest double, answers #NUM!": ([8.30416088489722e153], (-1.7210858291476e154, 1.23350355512269, 1.0, 1.0)),
+    "a nonzero μ0, past the rounding threshold, answers a row": ([4.17706321748062e154], (-1.36615977322286e154, 0.132514923426854, 1.0, 1.0)),
 }
 ULP_OF_MAX = mp.mpf(2) ** 971
 
 
 def t_isf(q, df):
-    """The t with P(T > t) = q at df degrees of freedom, solved on ln t; past NORMAL_DF the normal's, nearer than 1/df."""
+    """The t with P(T > t) = q at df degrees of freedom, solved on ln t; past NORMAL_DF the normal's, within O(1/df) of it for a fixed level."""
     if df > NORMAL_DF:
         return mp.sqrt(2) * mp.erfinv(1 - 2 * q)
     tail = lambda u: mp.log(mp.betainc(df / 2, mp.mpf(1) / 2, 0, df / (df + mp.exp(2 * u)), regularized=True) / 2) - mp.log(q)

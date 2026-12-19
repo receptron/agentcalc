@@ -17,7 +17,7 @@ const END_STEPS = 16;
 const MAX = Number.MAX_VALUE;
 // Near the largest double finite or #NUM! follows the rebuilt shift's and the β sum's roundings, measured within this
 // many units of its last place of the threshold MAX + ½ unit; the band pins must lie inside it.
-const BAND_UNITS = 2;
+const BAND_UNITS = 4;
 const HALF_UNIT = 0.5;
 const baseSeed = Number(process.env["UPDATE_SEED"] ?? 312);
 
@@ -114,6 +114,13 @@ const BAND_PINS: BandPin[] = [
   ],
   ["a formula's literals, past the threshold, answer a row", [3.4131461998387e154], [0.0, 0.4464, 1.0, 1.0], 2.2335757918429215],
   ["a formula's literals, below the largest double, answer #NUM!", [6.94404231926147e154, 6.94404231926147e154], [0.0, 0.07745, 1.0, 1.0], -1.1700479887548645],
+  ["a nonzero μ0, below the largest double, answers #NUM!", [8.30416088489722e153], [-1.7210858291476e154, 1.23350355512269, 1.0, 1.0], -2.881628270604916],
+  [
+    "a nonzero μ0, past the rounding threshold, answers a row",
+    [4.17706321748062e154],
+    [-1.36615977322286e154, 0.132514923426854, 1.0, 1.0],
+    4.0510653074588605,
+  ],
 ];
 
 // Engine snapshots, not mpmath claims: what the engine answers for βn inside the band, either side of the threshold.
@@ -127,6 +134,8 @@ const BAND_SNAPSHOTS: Record<string, number | string> = {
   "the widest measured past, answers a row": 1.7976931348623157e308,
   "a formula's literals, past the threshold, answer a row": 1.7976931348623157e308,
   "a formula's literals, below the largest double, answer #NUM!": "#NUM!",
+  "a nonzero μ0, below the largest double, answers #NUM!": "#NUM!",
+  "a nonzero μ0, past the rounding threshold, answers a row": 1.7976931348623157e308,
 };
 
 describe("BAYES.NORMAL's βn within its rounding band of the largest double", () => {

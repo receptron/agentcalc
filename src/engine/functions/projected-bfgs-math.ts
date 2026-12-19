@@ -22,10 +22,22 @@ export interface ValueAndGradient {
   gradient: number[];
 }
 
+/** Which of scipy's stopping rules ended the search: the projected gradient within gtol, a step lowering the value by
+ *  no more than ftol, a line search failing even from fresh curvature, or maxiter / maxfun. */
+export type StopReason = "gtol" | "ftol" | "line search" | "budget";
+
 export interface ProjectedBfgsResult {
   x: number[];
   value: number;
   settled: boolean;
+  stop: StopReason;
+  /** The value at the point the last accepted step started from; null where no step was accepted. */
+  previousValue: number | null;
+  /** Accepted steps and evaluations of f, as scipy's maxiter and maxfun count them. */
+  iterations: number;
+  evaluations: number;
+  /** Evaluations counted when the last step was accepted, the count maxfun is checked against; the start's where none was. */
+  evaluationsAtLastStep: number;
 }
 
 // scipy's defaults: gtol, ftol (factr 1e7 times ε), maxfun and maxiter; maxls.
@@ -43,6 +55,7 @@ interface Search {
   f: (x: number[]) => ValueAndGradient;
   box: Box;
   evaluations: number;
+  evaluationsAtLastStep: number;
   iterations: number;
   last: Point | null;
 }
@@ -142,6 +155,7 @@ interface State {
   point: Point;
   inverse: number[][];
   learned: boolean;
+  previousValue: number | null;
 }
 
 /** scipy's maxiter and maxfun, checked as it checks them: after each accepted step and before any convergence test,
@@ -154,30 +168,53 @@ function iterate(search: Search, state: State): State | ProjectedBfgsResult {
   const d = direction(state.inverse, point, search.box);
   const accepted = d === null ? null : lineSearch(search, point, d);
   if (accepted === null) {
-    if (state.learned) return { point, inverse: identity(point.x.length), learned: false };
-    return { x: point.x, value: point.value, settled: false };
+    if (state.learned) return { ...state, inverse: identity(point.x.length), learned: false };
+    return stopped(search, point, "line search", state.previousValue);
   }
   const next = accepted.point;
   search.iterations += 1;
-  if (budgetSpent(search)) return { x: next.x, value: next.value, settled: false };
-  if (barelyLowered(point, next)) return { x: next.x, value: next.value, settled: true };
+  search.evaluationsAtLastStep = search.evaluations;
+  if (budgetSpent(search)) return stopped(search, next, "budget", point.value);
+  if (barelyLowered(point, next)) return stopped(search, next, "ftol", point.value);
   const y = next.gradient.map((value, i) => value - (point.gradient[i] ?? 0));
-  return { point: next, ...bfgsUpdated(state, accepted.s, y, point.gradient) };
+  return { point: next, previousValue: point.value, ...bfgsUpdated(state, accepted.s, y, point.gradient) };
 }
+
+/** The search's result where it stops at `point`, with its counts. */
+const stopped = (search: Search, point: Point, stop: StopReason, previousValue: number | null): ProjectedBfgsResult => ({
+  x: point.x,
+  value: point.value,
+  settled: stop === "gtol" || stop === "ftol",
+  stop,
+  previousValue,
+  iterations: search.iterations,
+  evaluations: search.evaluations,
+  evaluationsAtLastStep: search.evaluationsAtLastStep,
+});
 
 const isResult = (value: State | ProjectedBfgsResult): value is ProjectedBfgsResult => "settled" in value;
 
 /** A local minimum of f from `start` (clamped into the box). A value that is no finite number should come with a
  *  zero gradient, as scikit-learn's failed likelihood does, and then the search stops there. */
 export function projectedBfgs(f: (x: number[]) => ValueAndGradient, start: number[], box: Box): ProjectedBfgsResult {
-  const search: Search = { f, box, evaluations: 0, iterations: 0, last: null };
+  const search: Search = { f, box, evaluations: 0, evaluationsAtLastStep: 0, iterations: 0, last: null };
   const first = evaluate(search, clampedIntoBox(start, box));
-  const state = { current: { point: first, inverse: identity(start.length), learned: false } };
+  search.evaluationsAtLastStep = search.evaluations;
+  const state: { current: State } = { current: { point: first, inverse: identity(start.length), learned: false, previousValue: null } };
   for (;;) {
-    const { point } = state.current;
-    if (projectedGradientSize(point, box) <= GRADIENT_TOLERANCE) return { x: point.x, value: point.value, settled: true };
+    const { point, previousValue } = state.current;
+    if (projectedGradientSize(point, box) <= GRADIENT_TOLERANCE) return stopped(search, point, "gtol", previousValue);
     const next = iterate(search, state.current);
     if (isResult(next)) return next;
     state.current = next;
   }
+}
+
+/** Whether the line search fails from x with fresh curvature (the step −g), as the search runs it after `iterations`
+ *  accepted steps: the evidence a "line search" stop rests on, re-run from outside the search. */
+export function freshStepFails(f: (x: number[]) => ValueAndGradient, x: number[], box: Box, iterations: number): boolean {
+  const search: Search = { f, box, evaluations: 0, evaluationsAtLastStep: 0, iterations, last: null };
+  const point = evaluate(search, x);
+  const d = direction(identity(x.length), point, box);
+  return d === null || lineSearch(search, point, d) === null;
 }
