@@ -2,15 +2,15 @@
  * The reference a choosing call, a LET or a lookup answers, read where a formula reads that reference
  * rather than its value.
  */
-import { outcomeOf } from "./operandOutcomes";
+import { outcomeOf, tableOutcomeOf } from "./operandOutcomes";
 import { functionRegistry, answersChosenArgument, answersTable } from "./registry";
 import type { FormulaValue } from "./types";
 import { type ArrayOperand } from "./arrayExpression";
 import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { stripOuterParens } from "./outerParens";
-import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
+import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
 import { DEFERRED_CALL } from "./boundNames";
-import { callParts, letWrittenInPlace } from "./unionCalls";
+import { callParts, letWrittenInPlace, type Evaluate } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
 import { alikeReferenceOf, referenceNamedBy } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
@@ -18,6 +18,11 @@ import { mayNameReference } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutGroupingBrackets } from "./bracketedReference";
+import { takesArgumentCount } from "./functionArity";
+import { isFormulaError } from "./formulaError";
+import { answersAnew } from "./answersAlike";
+import { mayBeFollowed } from "./followableText";
+import type { PassingReader } from "./passedReference";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
 function blankChosenBy(text: string, context: EvaluatorContext): string | null {
@@ -64,6 +69,37 @@ function letRangeBy(text: string, context: EvaluatorContext): string | null {
   const referenceOf = boundReferenceOf(context);
   return letRange(text, STAND_IN, referenceOf) === null ? null : letRange(text, (part) => outcomeOf(part, context), referenceOf);
 }
+
+/** What `text` answers with its shape kept (a table of one cell stays a table), any failure as its error
+ *  value, as `tableOutcomeOf` reads one. */
+function shapeKeptOutcomeOf(text: string, context: EvaluatorContext): FormulaValue {
+  if (!context.evaluateTable) return tableOutcomeOf(text, context);
+  try {
+    return context.evaluateTable(text);
+  } catch (failure) {
+    return isFormulaError(failure) ? spreadsheetError(failure.display) : spreadsheetError("#ERROR!");
+  }
+}
+
+/** Whether the function `name` takes `count` arguments, as it is registered. */
+function takesRegisteredCount(name: string, count: number): boolean {
+  const definition = functionRegistry.get(name);
+  return definition !== undefined && takesArgumentCount(definition, count);
+}
+
+/** Whether LET takes `count` arguments, as it is registered. */
+const takesLetArguments = (count: number): boolean => takesRegisteredCount("LET", count);
+
+/** How a call beside a range operator passes a reference through (passedReference.ts), read in `context`:
+ *  the choosers' deciding arguments by `evaluate`, IFERROR's and IFNA's first argument with its table kept. */
+const passingReader = (context: EvaluatorContext, evaluate: Evaluate): PassingReader => ({
+  evaluate,
+  evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
+  mayAnswerTable: answersTable,
+  mayBeFollowed: (text) => mayBeFollowed(text, (name) => functionRegistry.isBuiltIn(name) && !answersAnew(name)),
+  takesLetArguments,
+  takesArgumentCount: takesRegisteredCount,
+});
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved
 // piece by piece (referenceCalls.ts), where they still hand over the reference rather than its values.
@@ -119,4 +155,4 @@ function argumentsAsReferences(name: string, args: string[], context: EvaluatorC
   return args.map(withoutGroupingBrackets).map((arg) => referenceAnsweredBy(arg, context) ?? arg);
 }
 
-export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, referencedOperands };
+export { argumentsAsReferences, blankAnswerFor, blankChosenBy, boundReferenceOf, calledReferenceOf, passingReader, referencedOperands };

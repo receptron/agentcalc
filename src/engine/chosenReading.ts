@@ -41,7 +41,7 @@ export interface ChoosingSources {
 }
 
 /** Whether the function accepts the call's arguments; IFS also refuses an odd number of them. */
-const accepts = (name: string, args: string[], takesArgumentCount: ChoosingSources["takesArgumentCount"]): boolean =>
+export const accepts = (name: string, args: string[], takesArgumentCount: ChoosingSources["takesArgumentCount"]): boolean =>
   takesArgumentCount(name, args.length) && (name !== "IFS" || args.length % 2 === 0);
 
 /** An argument chosen as written; one written empty answers 0, as the call does (`IF(FALSE,1,)`). */
