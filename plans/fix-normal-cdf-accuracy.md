@@ -44,14 +44,16 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   - CDF at u = (y − a)/(b − a): u + c·u·v, v = 1 − u, the tilt a sub-interval keeps though the whole interval cancels it.
     The dropped terms are at most 2u·(h²/2 + U²e^U/2), under 2^-52 of the CDF where the form is taken; the SF is
     v − c·u·v, so the two sum to 1 to rounding.
-  - Log density: −(y − m)(y + m)/2 − log(b − a), the midpoint as an exact pair, the identity log φ(y) − log φ(m) =
+  - Log density: −(y − m)(y + m)/2 − log(b − a), the midpoint as a pair, exact but where halving a subnormal sum
+    rounds (on [0, 2^-1074] both parts are 0), the identity log φ(y) − log φ(m) =
     −(y − m)(y + m)/2 taken directly; far out, −y²/2 less a log mass near −m²/2 would subtract two logs of that size.
   - Quantile: u = q − c·q(1 − q), y = a + q·b − q·a − c·q(1 − q)(b − a). TwoProduct gives q·b and q·a each as an
     exact pair only while the product's rounding error stays above the subnormals, so a and b below 1 are first scaled
-    together by 2^k, exactly, putting the larger in [1, 2) (#332's fourth review: on [−1.31e-309, 1.31e-309] the
+    together by 2^k, exactly, putting the larger near [1, 2), just below 1 where log2 rounds up (#332's fourth review: on [−1.31e-309, 1.31e-309] the
     unscaled products underflowed and the answer took the wrong sign). The five parts and the tilt, at the same scale,
     are summed by two TwoSum cascades and a final sum, which leave under 2^-140 of |a| + |b|, and y is unscaled by one
-    multiplication, rounding once; so endpoints of opposite sign cancel exactly whichever end is near, where a rounded
+    multiplication, rounding once; a product that underflows even scaled, q near 2^-1074, loses up to half a subnormal
+    of the scaled sum; so endpoints of opposite sign cancel exactly whichever end is near, where a rounded
     width times q does not, as #332's third review found near q = 1. The contract, by inverting the CDF: within a unit of the exact quantile x*
     plus (b − a)·E(q) and that summation's share, E(q) = (c²/4 + d/6)·|1 − 2q| + 2U²e^U + 2^-52·|c|·q(1 − q); the c² and
     d terms are what u + c·u·v and its inverse leave, the last the tilt term's rounding.
@@ -60,7 +62,7 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
     any other lose to underflow: differences of subnormals are exact, the quotients round once, and the products that
     underflow in the log density and the tilt are themselves far below a unit of what they are added to.
   - `truncnorm-family.ts`: `logMass` takes `narrowLogMass` first; cdf and sf take `narrowCdf` / `narrowSf` where the
-    whole interval is narrow, and `logTails` otherwise, whose sub-intervals can still take the narrow mass;
+    whole interval is narrow, and `logTails` otherwise, main's, whose sub-intervals take Φ's tails whatever their width;
     `truncatedQuantile` takes `narrowQuantile`; `densityFor` takes `narrowLogDensity`, so the fits do too, hoisted.
 - `logDensityFor(shapes)`, optional on a `StandardFamily`, returns the log density with the shapes' invariants taken
   once. truncnorm's takes `logMass(a, b)` once rather than per row; `logDensities` in `distribution-fit-families.ts`
@@ -90,7 +92,12 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   Hermite expansion of the mass about the midpoint, 2φ(m)·Σ He₂ₖ(m)h^(2k+1)/(2k+1)!, would cover them. And in a far tail the
   wide path's CDF, logMass(a, y) − logMass(a, b) from Φ's log tails, subtracts two logs near −a²/2 and loses digits
   growing with a² (at a = 1000 about 2.7e-8 of it), as main's does; the narrow form avoids it only where the whole
-  interval is narrow. Beyond the
+  interval is narrow. Nor does the wide path take the midpoint mass for a narrow sub-interval [a, y] or [y, b]:
+  switching one numerator to it where the other regime's Φ difference is off by its cancellation made the CDF fall as y
+  rose (#332's fifth review, `=DIST("truncnorm",2.68095682795178E-8,{1E-9,5E-8},"cdf")` above the same at ...79E-8 by
+  7.5e-10), and a rule consistent across the switch needs a sub-interval mass accurate in both regimes, a new
+  approximation; so such a CDF keeps main's answer, 0.5267258826982095 at both, where mpmath gives 0.5267258832554654,
+  and is left to a separate issue. Beyond the
   reach the upper tail is the nearest double at the points sampled, not everywhere: at z = 4.524052 it is a unit off.
 
 ## Tests
@@ -110,7 +117,10 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   out to |a| near 2^12.5, one and two subnormals wide, q near ½), drawn clear of the
   criterion: the log pdf within the log-density's rounding of mpmath, cdf and sf within 2^-50 relative and summing to 1,
   the ppf within its contract; #332's `DIST` formulas, the far-tail pdf among them; and the midpoint form taken only where its true error is
-  within a quarter unit, with the bound above that error. References at 80 digits from Φ, or from φ's integral over
+  within a quarter unit, with the bound above that error; on wide intervals within ±4, some with an end near 0, and
+  #332's fifth-review two, at a y where [a, y] or [y, b] crosses the criterion (bisected over the doubles) and its
+  mirror, the CDF does not fall nor the SF rise over the 128 doubles about y, nor between `DIST`'s answers at that
+  review's two arguments. References at 80 digits from Φ, or from φ's integral over
   [0, 1] scaled by φ(a) and the width where Φ(b) − Φ(a) would keep too few digits. From
   `tests/tools/generate_normal_cdf_nearest_reference.py`.
 - The round-2 check that the truncated sum rounds as `normalCdfExcess(z, 0)` does is removed: it rejects a correct

@@ -29,6 +29,8 @@ Writes tests/engine/fixtures/normal-cdf-nearest-reference.json:
     the interval is too narrow or too far out for Φ's digits.
   - "midpoint": intervals [a, b] half 2^-34 to 2^-18 wide, either side of that criterion, with the midpoint form
     (b − a)·φ((a + b)/2)'s true relative error, at the exact midpoint, against Φ(b) − Φ(a).
+  - "switch": wide intervals [a, b] within ±4, some with a near 0, and #332's two, each with a y where [a, y] or [y, b]
+    crosses that criterion, found by bisecting the doubles, and their mirrors, where the CDF must not fall as y rises.
 Each value is repr(float(x)), the shortest literal that reads back as the double. Draws use only Python's seeded
 generator, IEEE-rounded +, −, ×, ÷ and nextafter in Python and numpy, and mpmath for every power, exponential and log,
 never the platform's, so the file is the same everywhere.
@@ -96,6 +98,12 @@ TRUNCNORM_DPS = 80
 # Half-widths 2^-34 to 2^-18 put the midpoint form's error either side of NARROW_SHARE.
 MIDPOINT_HALF_BITS = (18, 34)
 MIDPOINT_DRAWS = 300
+SWITCH_DRAWS = 100
+SWITCH_END = 4.0
+SWITCH_WIDTH_BITS = (-20, 2)
+SWITCH_NEAR_ZERO_BITS = (-40, -10)
+SWITCH_NEAR_ZERO_SHARE = 0.3
+REVIEW_SWITCH = [(1e-9, 5e-8), (1e-9, 1.0)]
 NAMED_Z = [SERIES_REACH, -SERIES_REACH, math.nextafter(SERIES_REACH, 0), math.nextafter(-SERIES_REACH, 0),
            -1.6448536269514726, -1.5, 1.5, 0.5, -0.5, 1e-300, -1e-300, 5e-324, -5e-324]
 NAMED_TERM_Z = [SERIES_REACH, -SERIES_REACH, 4.0, -4.0, 2.0, -2.0, 0.5, -0.5, 0.01, -0.01, 1e-300, -1e-300]
@@ -313,6 +321,39 @@ def midpoint_case(rng):
     return {"a": a, "b": b, "error": float(error)}
 
 
+def criterion_edge(width, inside):
+    """The largest double t in [0, width) whose sub-interval inside(t) is within NARROW_SHARE, by bisection."""
+    low, high = 0.0, width
+    while True:
+        middle = (low + high) / 2
+        if middle in (low, high):
+            return low
+        low, high = (middle, high) if narrow_bound(*inside(middle)) <= NARROW_SHARE else (low, middle)
+
+
+def switch_ys(a, b):
+    """A y where [a, y] crosses the criterion, and one where [y, b] does."""
+    lower = criterion_edge(b - a, lambda t: (a, a + t))
+    upper = criterion_edge(b - a, lambda t: (b - t, b))
+    return [a + lower, b - upper]
+
+
+def switch_interval(rng):
+    """A wide [a, b] within ±SWITCH_END, a uniform or near 0 either side."""
+    width = log_uniform(rng, *SWITCH_WIDTH_BITS)
+    if rng.random() < SWITCH_NEAR_ZERO_SHARE:
+        a = (1 if rng.random() < 0.5 else -1) * log_uniform(rng, *SWITCH_NEAR_ZERO_BITS)
+    else:
+        a = rng.uniform(-SWITCH_END, SWITCH_END - width)
+    return a, a + width
+
+
+def switch_cases(rng):
+    intervals = REVIEW_SWITCH + [switch_interval(rng) for _ in range(SWITCH_DRAWS)]
+    cases = [(a, b, y) for a, b in intervals for y in switch_ys(a, b)]
+    return [{"a": a, "b": b, "y": y} for a0, b0, y0 in cases for a, b, y in [(a0, b0, y0), (-b0, -a0, -y0)]]
+
+
 def main():
     rng = random.Random(SEED)
     out = {
@@ -324,6 +365,7 @@ def main():
         "hard": hard_cases(rng),
         "truncnorm": truncnorm_cases(rng),
         "midpoint": [midpoint_case(rng) for _ in range(MIDPOINT_DRAWS)],
+        "switch": switch_cases(rng),
     }
     target = Path(__file__).resolve().parent.parent / "engine" / "fixtures" / "normal-cdf-nearest-reference.json"
     target.write_text(json.dumps(out, indent=2, allow_nan=False) + "\n")

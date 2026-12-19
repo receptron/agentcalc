@@ -6,7 +6,7 @@
 
 import { normalCdf } from "./distribution-math";
 import { logNormalCdf, normalQuantileOfLog } from "./log-normal-tail-math";
-import { narrowCdf, narrowLogDensity, narrowLogMass, narrowNormal, narrowQuantile, narrowSf, type NarrowNormal } from "./narrow-normal-math";
+import { narrowCdf, narrowLogDensity, narrowNormal, narrowQuantile, narrowSf, type NarrowNormal } from "./narrow-normal-math";
 import type { StandardFamily } from "./standard-family";
 
 const LOG_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
@@ -18,10 +18,8 @@ const logDifference = (p: number, q: number): number => p + Math.log1p(-Math.exp
 /** log(e^p + e^q). */
 const logSum = (p: number, q: number): number => Math.max(p, q) + Math.log1p(Math.exp(-Math.abs(p - q)));
 
-/** log(Φ(b) − Φ(a)), scipy's _log_gauss_mass: from whichever tail holds the interval, or the midpoint where it is narrow. */
+/** log(Φ(b) − Φ(a)), scipy's _log_gauss_mass: from whichever tail holds the interval. */
 function logMass(a: number, b: number): number {
-  const narrow = narrowLogMass(a, b);
-  if (narrow !== undefined) return narrow;
   if (b <= 0) return logDifference(logNormalCdf(b), logNormalCdf(a));
   if (a > 0) return logDifference(logNormalCdf(-a), logNormalCdf(-b));
   return Math.log1p(-normalCdf(a) - normalCdf(-b));
