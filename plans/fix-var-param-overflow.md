@@ -38,9 +38,9 @@ Left:
   (for CVAR, its rounded factor) rounded once, and so is the finite-or-`#NUM!` decision; held to an exact BigInt
   oracle of those doubles. Where the term is finite, the answer is main's expression, rounded twice, so within about
   one unit of the largest double it can be `#NUM!` where the exact sum is not, as on main.
-  Against the true z, z's own error (#311), scaled by the spread and for CVAR through φ, leaves the decision within a
-  few dozen units of the largest double to go either way. Kept as a tolerance; one such CVAR is pinned as a labelled
-  engine snapshot. Away from the edge the answers match mpmath to z's error.
+  Against the true answer, the rounding of the fitted spread, of z (the nearest double since #311) and of the CVAR
+  factor leaves the decision within a few units of the largest double to go either way. Kept as a tolerance; one such
+  CVAR is pinned as a labelled engine snapshot. Away from the edge the answers match mpmath to z's error.
 
 ## Verification
 
