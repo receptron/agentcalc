@@ -34,6 +34,12 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   inside the band: it costs a second evaluation for a gain of one unit on a set of z that rarely occurs.
   Beyond the reach, ±Infinity and NaN keep `normalUpperTail(−z)`. `normalUpperTail`, `normalCdfExcess` and the
   quantile's band are unchanged.
+- truncnorm stays on main's Φ until #336, bit for bit: its mass from Φ differences broke ties and order that main's
+  kept (#332's seventh review). `gammaNormalCdf(z)`, main's `normalUpperTail(−z)` for every z, is exported from
+  `distribution-math.ts`; the normal quantile and the log tails take their Φ as a parameter (`normalQuantileOn`,
+  `logNormalCdfOn`, `normalQuantileOfLogOn`), the exported `normalQuantile`, `logNormalCdf` and
+  `normalQuantileOfLog` binding the series' Φ as before, and `truncnorm-family.ts` binds `gammaNormalCdf` for its
+  direct Φ, its log tails and its inverse.
 
 ## Scope
 
@@ -48,14 +54,15 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   within a few hundredths of a unit of halfway. That is right: the quantile is the root of the Φ it steps on. Moving
   SERIES_FROM itself down to Φ(−SERIES_REACH) is left to the quantile.
 - Cost, on a loaded machine, warm Node, against main: about 5 to 6 times per call at |z| near 1, about 3 times at |z|
-  from 2 to 3, about 10 times near ±SERIES_REACH. truncnorm's log-likelihood takes its mass through Φ per row, as
-  main's does, so it pays that ratio per row too.
+  from 2 to 3, about 10 times near ±SERIES_REACH. truncnorm, on main's Φ, costs what it did.
 - Left out: the lower tail beyond −SERIES_REACH, where the gamma tail is still off by tens of units and more far out, growing
   with |z| (likely the rounding of z²/2 inside the exponential, not checked); and part of the cost. The terms rise
   to about e^|w| before they fall, so the count the bound needs grows with |z|, and near the reach a call still costs
   several times the gamma tail's; a cheaper Φ there needs another method than this series. Beyond the
   reach the upper tail is the nearest double at the points sampled, not everywhere: at z = 4.524052 it is a unit off.
-- Left out → #336: truncnorm's own accuracy, which stays main's code over the new Φ. A scaled midpoint form for intervals
+- Left out → #336: truncnorm's own accuracy, which stays main's code on main's Φ. On the series' Φ it reversed CDF,
+  SF and PPF on ordinary supports, answered #NUM! where the ends' distinct Φ log alike, and gave `DIST.FIT` on
+  1, 2, 2, 3, 3, 4 a maximum that does not exist (#332's seventh review). A scaled midpoint form for intervals
   so narrow that Φ(a) and Φ(b) round alike was tried here and taken out: wherever it switches with the Φ-difference
   form, for a sub-interval as y moves or for the whole interval as b moves, the answer jumps by the other form's
   cancellation error, so the CDF, SF, quantile and density reverse across the switch (#332's fifth and sixth
@@ -80,8 +87,10 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   answer inside the band, where the two sums may round to different neighbours, and outside it is implied by the
   nearest assertion; the term-count test now guards the cut. Rewiring `normalCdf` to the full series cannot be told
   from doubles alone, as both are correct.
-- `tests/engine/test_distFit.ts`: `DIST.FIT` on 1, 2, 3, 3, 4, 5 with "truncnorm" answers #NUM!, main's answer, which the
-  narrow form had replaced with a maximum that does not exist.
+- `tests/engine/test_distFit.ts`: truncnorm on main's Φ: `DIST.FIT` on 1, 2, 3, 3, 4, 5 and on 1, 2, 2, 3, 3, 4 answers
+  #NUM!, main's answer, where the narrow form and then the series' Φ reported a maximum that does not exist; `DIST` on
+  cells −0.14919999999999997 in [−0.1492, −0.14919999999999994] answers main's pdf, cdf and sf; and the review's CDF,
+  SF and PPF pairs keep main's order.
 - `tests/engine/fixtureFields.ts`: the fixture readers this suite and `test_normalQuantileNearest.ts` shared by copy.
 - `tests/engine/test_normalQuantileNearest.ts`: the snapshots of main's quantile within Φ(±SERIES_REACH) move into the new
   fixture as mpmath references; the snapshots beyond stay.

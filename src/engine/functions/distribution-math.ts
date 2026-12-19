@@ -6,7 +6,7 @@
 
 import { SMALLEST_NORMAL } from "../decimalText";
 import { centralNormalQuantile, isCentralProbability } from "./central-normal-quantile-math";
-import { normalQuantileOfLog } from "./log-normal-tail-math";
+import { normalQuantileOfLogOn } from "./log-normal-tail-math";
 import { nearerDouble } from "./nearer-double-math";
 import { normalCdfExcess, SERIES_REACH } from "./normal-cdf-excess-math";
 import { normalCdfSeries } from "./normal-cdf-series-math";
@@ -36,8 +36,11 @@ export function normalUpperTail(z: number, scale = 1): number {
   return z >= 0 ? half : scale - half;
 }
 
+/** P(Z ≤ z) as main computed it for every z, through the incomplete gamma: tens of units off at ordinary z. */
+export const gammaNormalCdf = (z: number): number => normalUpperTail(-z);
+
 /** P(Z ≤ z): within the reach the nearest double, but within 2^-52·K(z) of a unit of halfway either neighbour (normal-cdf-series-math). */
-export const normalCdf = (z: number): number => (Math.abs(z) <= SERIES_REACH ? normalCdfSeries(z) : normalUpperTail(-z));
+export const normalCdf = (z: number): number => (Math.abs(z) <= SERIES_REACH ? normalCdfSeries(z) : gammaNormalCdf(z));
 
 // Acklam's rational approximation of the normal quantile, refined below by Halley steps.
 const ACKLAM_A = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
@@ -87,19 +90,22 @@ function seriesQuantile(start: number, p: number): number {
   return isNearHalfway(rounded, error) ? nearerToRoot(rounded, p) : rounded;
 }
 
-/** The z with P(Z ≤ z) = p, for 0 < p < 1. */
-export function normalQuantile(p: number): number {
+/** The z with P(Z ≤ z) = p, for 0 < p < 1, refined below SERIES_FROM by steps on `cdf`. */
+export function normalQuantileOn(p: number, cdf: (z: number) => number): number {
   // 1 − p is exact for p ≥ 1/2, so the upper half is the mirror of the lower one.
-  if (p > 0.5) return negate(normalQuantile(1 - p));
+  if (p > 0.5) return negate(normalQuantileOn(1 - p, cdf));
   if (p >= SERIES_FROM) {
     return seriesQuantile(isCentralProbability(p) ? centralNormalQuantile(p) : acklamLowerQuantile(p), p);
   }
   // A deep subnormal Φ keeps too few bits for Halley steps on Φ to refine the start; log Φ keeps its digits.
-  if (p > 0 && p < SMALLEST_NORMAL) return normalQuantileOfLog(Math.log(p));
+  if (p > 0 && p < SMALLEST_NORMAL) return normalQuantileOfLogOn(Math.log(p), cdf);
   const state = { z: acklamLowerQuantile(p) };
-  for (let step = 0; step < 3; step += 1) state.z = halleyStep(state.z, normalCdf(state.z) - p);
+  for (let step = 0; step < 3; step += 1) state.z = halleyStep(state.z, cdf(state.z) - p);
   return state.z;
 }
+
+/** The z with P(Z ≤ z) = p, for 0 < p < 1. */
+export const normalQuantile = (p: number): number => normalQuantileOn(p, normalCdf);
 
 /** The z with P(Z > z) = q, for 0 < q < 1. */
 export const normalUpperQuantile = (q: number): number => negate(normalQuantile(q));

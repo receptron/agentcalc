@@ -1,6 +1,6 @@
 /**
  * Φ(z) for |z| ≤ SERIES_REACH from its Maclaurin series ½ + z/√(2π)·Σ cₙwⁿ, cₙ = 1/(n!(2n + 1)), w = −z²/2, summed in
- * double-double by Horner's rule and cut where the tail cannot move the rounded result. From n ≥ |w| on the terms
+ * double-double by Horner's rule and cut where the dropped tail is below 2^-54 ulp. From n ≥ |w| on the terms
  * alternate and shrink, so the tail past term N is below cN·|w|^N; the series stops at the first such N where
  * |z|/√(2π)·cN·|w|^N ≤ 2^-107·F, F a lower bound of Φ(z). The dropped tail is then below 2^-54 of a unit of Φ's double,
  * since that unit is at least 2^-53·Φ. The sum's own error is the bound on the answer: ½ + z/√(2π)·Σ cancels, and it
