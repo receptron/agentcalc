@@ -13,7 +13,7 @@ Writes tests/engine/fixtures/normal-quantile-nearest-reference.json:
     halfway, inside the engine's HALFWAY_SCREEN, found from √(2π)·d·(1 + πd²/3) in integers over many d = ½ − p.
     Each with z rounded to the nearer double, the distance kept, and "toward", the sign of the quantile less z, which
     names the far double across halfway.
-  - "excess": for z over [−4.5, 4.5], p the double nearest Φ(z) and a neighbour of it, Φ(z) − p rounded to a double.
+  - "excess": for z over [−4.5, 4.5], p the double nearest Φ(z) and that p under a relative perturbation of 2^-40, Φ(z) − p rounded to a double.
 Each value is repr(float(x)), the shortest literal that reads back as the double. Draws use only Python's seeded
 generator, IEEE-rounded arithmetic and mpmath, never the platform's pow or log, so the file is the same everywhere.
 Regenerate with:  uv run tests/tools/generate_normal_quantile_nearest_reference.py && yarn prettier --write tests/engine/fixtures/normal-quantile-nearest-reference.json
