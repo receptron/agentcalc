@@ -10,6 +10,7 @@ import { cappedStudentUpperQuantile, isCappedStudentRootPastCap } from "./distri
 import { betaQuantile, betaUpperQuantile, gammaQuantile } from "./distribution-families-math";
 import { farPosteriorReach } from "./normal-posterior-far-reach-math";
 import { normalPosteriorReach } from "./normal-posterior-reach-math";
+import { updatedMean, updatedShift } from "./normal-posterior-update-math";
 import type { Read } from "./table-args";
 
 const HALF = 0.5;
@@ -69,8 +70,9 @@ function summarized(data: number[]): Summary {
 /** The normal-inverse-gamma update: μn, κn, αn, βn. */
 function updated(prior: NormalPrior, { count, mean, squares }: Summary): NormalPrior {
   const kappa = prior.kappa + count;
-  const shift = (prior.kappa * count * (mean - prior.mean) ** 2) / (2 * kappa);
-  return { mean: (prior.kappa * prior.mean + count * mean) / kappa, kappa, alpha: prior.alpha + count / 2, beta: prior.beta + squares / 2 + shift };
+  const terms = { priorMean: prior.mean, priorKappa: prior.kappa, count, dataMean: mean, kappa };
+  const beta = prior.beta + squares / 2 + updatedShift(terms);
+  return { mean: updatedMean(terms), kappa, alpha: prior.alpha + count / 2, beta };
 }
 
 /** The interval's half-width at `level`, its t critical value at 2αn degrees of freedom. */
