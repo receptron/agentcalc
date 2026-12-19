@@ -10,8 +10,8 @@ incomplete beta inverted on ln t at 400 bits from the exact level (never from a 
 √(βn/(αn·κn)) from the posterior's doubles. Each case records where that exact t lies: its
 signed distance ln(t/cap) and its side, "past" the cap or "below" it; the suite decides from that, not from the engine's own
 log, which answer it expects. Where the engine's pair-worked distance is within DISTANCE_AMBIGUITY of the cap, on
-either side, it leaves the side undecided and its search answers; no case is put within twice that of the cap, so that
-every case's side is decided.
+either side, it does not trust the sign and answers by the log route, as past the cap; no case is put within twice that of
+the cap, so that every case's expected answer follows from its side.
 The cases:
 - the issues' formulas (#304's, #306's and its reviews'), in pairs on each side of the cap, and a level whose 1 − level
   rounds to 1;
@@ -128,15 +128,18 @@ def hunted_cases():
     return found["past"] + found["below"]
 
 
-def direct_pin(df, level):
+def direct_pin(df, level, beta=None, in_band=False):
     """A level and ν the formula parser cannot write, given to the engine's functions directly: mpmath's ln(t/cap) and
-    the half-width at κ = 1, β = α, from the asymptote at DIRECT_PRECISION_BITS, enough for a subnormal ν."""
+    the half-width at κ = 1 and β (α unless given), from the asymptote at DIRECT_PRECISION_BITS, enough for a
+    subnormal ν; #NUM! where that half-width is past the overflow threshold. An in-band pin is well inside the band."""
     with mp.workprec(DIRECT_PRECISION_BITS):
         alpha = df / 2
+        beta = alpha if beta is None else beta
         distance = asymptote_distance(alpha, level)
-        assert abs(distance) > AMBIGUOUS, distance
-        reach = mp.exp(distance + mp.log(SEARCH_CAP))
-        return {"alpha": alpha, "level": level, "distance": float(distance), "reach": float(reach)}
+        assert abs(distance) < AMBIGUOUS / 2 if in_band else abs(distance) > AMBIGUOUS, distance
+        reach = mp.exp(distance + mp.log(SEARCH_CAP)) * mp.sqrt(mp.mpf(beta) / mp.mpf(alpha))
+        pin = {"alpha": alpha, "beta": beta, "level": level, "distance": float(distance)}
+        return {**pin, "error": "#NUM!"} if reach >= THRESHOLD else {**pin, "reach": float(reach)}
 
 
 def direct_pins():
@@ -150,7 +153,17 @@ def direct_pins():
     bottom = [direct_pin(SUBNORMAL_DF, level) for level in (math.nextafter(switch, 0), math.nextafter(switch, 1))]
     pins = top + bottom
     assert sorted(pin["distance"] > 0 for pin in pins) == [False, False, True, True], pins
-    return pins
+    return pins + band_pins()
+
+
+def band_pins():
+    """A reachable t within the band of the cap, at the half-width β = α keeps finite and at β = 1 past the largest
+    double; and the level a double below it, past the band on the below side."""
+    df = 2 * BAND_ALPHA
+    pins = [direct_pin(df, BAND_LEVEL, beta, in_band=True) for beta in (BAND_ALPHA, 1.0)]
+    control = direct_pin(df, math.nextafter(BAND_LEVEL, 0))
+    assert "reach" in pins[0] and "error" in pins[1] and control["distance"] < 0, pins + [control]
+    return pins + [control]
 
 
 def switch_level(df):
@@ -291,6 +304,8 @@ SWITCH_SCALE_SQUARED = 1e-200
 TOP_LEVEL = 1 - 2.0**-53
 TOP_DF = 0.05165148354903855
 SUBNORMAL_DF = 2e-310
+BAND_ALPHA = (1 + 1982133838 / 2**52) / 2**66
+BAND_LEVEL = (6441469681 * 1000000 + 306069) / 2**108
 DIRECT_PRECISION_BITS = 1300
 HUNT_SEED = 317
 HUNT_COUNT = 8

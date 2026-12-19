@@ -25,6 +25,8 @@ import { LN2_PAIR } from "../../src/engine/functions/double-double-log-math.ts";
 import { normalPosteriorReach } from "../../src/engine/functions/normal-posterior-reach-math.ts";
 import { normalPosterior } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import type { Read } from "../../src/engine/functions/table-args.ts";
 
 // The log route adds logs near the largest exponent before one exponential, so its error is that sum's rounding; the
 // sampled search answers below the cap at the straddled degrees of freedom are within it too.
@@ -219,26 +221,35 @@ describe("sideOfCap", () => {
 
 interface DirectPin {
   alpha: number;
+  beta: number;
   level: number;
   distance: number;
-  reach: number;
+  reach?: number;
+  error?: string;
 }
 const isDirectPin = (value: unknown): value is DirectPin =>
-  isObject(value) && ["alpha", "level", "distance", "reach"].every((key) => typeof field(value, key) === "number");
+  isObject(value) &&
+  ["alpha", "beta", "level", "distance"].every((key) => typeof field(value, key) === "number") &&
+  (typeof field(value, "reach") === "number") !== (field(value, "error") === "#NUM!");
 const directPins = referenceCases("bayes-normal-far-distance-reference.json", isDirectPin);
+const takesLogRouteAt = ({ alpha, level, distance }: DirectPin): boolean =>
+  Math.abs(distance) <= DISTANCE_AMBIGUITY || distance > 0 || isRootPastCap(studentUpperQuantile((1 - level) / 2, 2 * alpha));
+const matchesPin = (found: Read<number[]>, pin: DirectPin, search: number): boolean => {
+  if (pin.reach === undefined) return found === NUM_ERROR;
+  if (!Array.isArray(found)) return false;
+  return takesLogRouteAt(pin) ? close(found[5], pin.reach, MPMATH_AGREEMENT) && !Object.is(found[5], search) : Object.is(found[5], search);
+};
 
 describe("the pair-worked distance at its reachable extremes, given to the engine directly", () => {
-  directPins.forEach(({ alpha, level, distance, reach }) => {
+  directPins.forEach((pin) => {
+    const { alpha, beta, level, distance } = pin;
     const df = 2 * alpha;
-    const label = JSON.stringify({ alpha, level, distance });
+    const label = JSON.stringify({ alpha, beta, level, distance });
     it(`${label}: mpmath's distance, and the answer of its side`, () => {
       assert.ok(Math.abs(farCriticalDistance(level, df) - distance) <= DISTANCE_AMBIGUITY / PAIR_ERROR_ROOM, label);
-      const found = normalPosterior([], { mean: 0, kappa: 1, alpha, beta: alpha }, level);
-      assert.ok(Array.isArray(found), label);
-      const search = normalPosteriorReach(cappedStudentUpperQuantile((1 - level) / 2, df), { alpha, kappa: 1, beta: alpha });
-      const logRoute = distance > 0 || isRootPastCap(studentUpperQuantile((1 - level) / 2, df));
-      if (logRoute) assert.ok(close(found[5], reach, MPMATH_AGREEMENT) && !Object.is(found[5], search), label);
-      else assert.ok(Object.is(found[5], search), label);
+      const found = normalPosterior([], { mean: 0, kappa: 1, alpha, beta }, level);
+      const search = normalPosteriorReach(cappedStudentUpperQuantile((1 - level) / 2, df), { alpha, kappa: 1, beta });
+      assert.ok(matchesPin(found, pin, search), label);
     });
   });
 });
@@ -255,7 +266,7 @@ describe("sideOfDistance", () => {
 });
 
 describe("takesLogRoute", () => {
-  it("takes the log past the cap without asking the search, follows the search below it, and never when undecided", () => {
+  it("takes the log past the cap or where the side is undecided without asking the search, and follows the search below it", () => {
     const asked =
       (answer: boolean): (() => boolean) =>
       () =>
@@ -268,7 +279,7 @@ describe("takesLogRoute", () => {
     assert.equal(takesLogRoute(-1, asked(false)), false);
     assert.equal(
       takesLogRoute(0, () => assert.fail("asked")),
-      false,
+      true,
     );
   });
 });

@@ -1,8 +1,9 @@
 /**
  * e^x and ln x in double-double arithmetic, for a decision a double's rounding cannot make. e^x reduces x by whole
  * ln 2s held as a pair, halves the rest a few times, sums its Taylor series and squares back; ln x takes the double's
- * log and one Newton step on that e^x. Domain: |x| below 340 for e^x, so that each pair's high part stays inside the
- * range double-double-math.ts names, and for ln x a pair whose hi is between 2^−480 and 2^480. Pure.
+ * log and one Newton step on that e^x. Domain: |x| below 340 for e^x, so that its answer stays inside the range
+ * double-double-math.ts names (a tiny x, below 2^−495, gives a Taylor argument below that range, where its correction
+ * is lost far below the answer's last digit), and for ln x a pair whose hi is between 2^−480 and 2^480. Pure.
  */
 
 import { ddAdd, ddDivideBy, ddMultiply, ddNegate, ddOf, type DoubleDouble } from "./double-double-math";

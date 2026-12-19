@@ -13,7 +13,7 @@ export const LOG_SEARCH_CAP = Math.log(BRACKET_CAP);
 /** Far wider than the double log's rounding, so outside it the double log alone tells which side of the cap t is. */
 export const NEAR_CAP_WINDOW = 1e-9;
 /** The pair-worked distance's error, measured against mpmath across the window, times two hundred: within it of the
- *  cap the side is left undecided. */
+ *  cap its sign is not trusted, and t is the cap to far below a double's precision. */
 export const DISTANCE_AMBIGUITY = 1e-22;
 
 /** ln t where P(|T| > t) = 1 − level at `df`: log1p keeps a tiny level's digits that 1 − level would round away. */
@@ -38,13 +38,13 @@ export interface PosteriorLevel {
   searchPastCap: () => boolean;
 }
 
-/** Whether the log route answers: past the cap, or below it where the search would answer its cap; never where the side
- *  is undecided, so the search keeps its answer there. */
-export const takesLogRoute = (side: number, searchPastCap: () => boolean): boolean => side > 0 || (side < 0 && searchPastCap());
+/** Whether the log route answers: past the cap, or below it where the search would answer its cap; and where the side
+ *  is undecided, since t is then the cap within the log route's rounding, while the search's rounded tail may be ½. */
+export const takesLogRoute = (side: number, searchPastCap: () => boolean): boolean => side >= 0 || searchPastCap();
 
-/** The half-width where the log route is taken: t past the cap by the exact level, or below it with the search
- *  answering its cap. null elsewhere, where the search answers it, as it does where the side is undecided. An αn whose
- *  double is infinite has a NaN log, which leaves it to the search too. */
+/** The half-width where the log route is taken: t past or at the cap by the exact level, or below it with the search
+ *  answering its cap. null elsewhere, where the search answers it. An αn whose double is infinite has a NaN log, which
+ *  leaves it to the search too. */
 export function farPosteriorReach({ level, searchPastCap }: PosteriorLevel, shapes: ScaleShapes): number | null {
   const df = 2 * shapes.alpha;
   const logCritical = logFarCritical(level, df);
