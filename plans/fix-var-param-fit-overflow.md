@@ -28,7 +28,7 @@ fit that is not finite answering as before. The fit itself can overflow with a f
 [mantissa · 2^h], [factor · 2^(e − h)])`, h half the exponent, so the power is applied once inside the exact sum. This is
   exact only for an exponent in [0, 1024] and a mantissa and factor each 0 or of magnitude in [2^-510, 2^510], which the
   fit meets: an overflowing spread needs a return past the largest double over √2, so the exponent is 1023, the shifted
-  returns lie below 2 in magnitude, and a confidence below 1 as a double keeps |z| and φ(z) / α within those bounds. VAR's factor is z; CVAR's is `−(φ(z) / α)`, #315's overflow-branch factor.
+  returns lie below 2 in magnitude, and a rounded tail strictly between 0 and 1 keeps |z| and φ(z) / α within those bounds. VAR's factor is z; CVAR's is `−(φ(z) / α)`, #315's overflow-branch factor.
 - A spread at exponent 0 takes #315's paths unchanged: `locationPlusScaled` / `normalShortfall` for a finite fit, the
   plain sum for a non-finite one (now only a fit over a non-finite return).
 

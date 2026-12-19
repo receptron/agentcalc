@@ -39,7 +39,7 @@ answers change only there, where κ0 is past half the largest double; everywhere
 - Near the largest double, finite or `#NUM!` follows the rebuilt shift's rounding and the β sum's, as with `VAR.PARAM`
   (#319) and `SHARPE` / `SORTINO` (#328): the decision is not rechecked at higher precision. Over generated rebuilt
   inputs near the threshold (MAX plus half a unit in the last place), every answer on the wrong side had an exact βn
-  within a couple of units of it, for example `=BAYES.NORMAL({6.94404231926147E154,6.94404231926147E154},0,0.07745,1,1,0.95)`
+  within a couple of units of it with μ0 = 0, and within a few with a nonzero μ0, where the half gap rounds a subtraction; for example `=BAYES.NORMAL({6.94404231926147E154,6.94404231926147E154},0,0.07745,1,1,0.95)`
   answering `#NUM!` below the largest double. The test pins such cases on both sides as engine snapshots, and checks with
   mpmath that each lies inside the stated band.
 
