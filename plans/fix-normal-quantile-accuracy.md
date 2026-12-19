@@ -19,6 +19,10 @@ the central band still misses the nearest double now and then.
 - `normalQuantile`: for SERIES_FROM (1e-5) ≤ p ≤ ½, one Halley step on `normalCdfExcess` from the existing start
   (√2·erfinv(2p − 1) in the central band, Acklam's elsewhere). Below SERIES_FROM the steps on `normalCdf`, the subnormal
   branch, the mirror for p > ½ and the answers at 0, 1 and NaN are unchanged; the Halley step is one function for both.
+- Near halfway: where the step's rounded sum lies within HALFWAY_SCREEN of a unit of halfway (far wider than the step's
+  own error), the residual is taken again at the rounded z and the nearer of z and its neighbour is kept. The residual's
+  error bounds how close to halfway that decides correctly; it is largest at the band's low edge. Closer than that,
+  either neighbour may be answered.
 
 ## Scope
 
@@ -29,6 +33,7 @@ the central band still misses the nearest double now and then.
 
 ## Tests
 
-- `tests/engine/test_normalQuantileNearest.ts`: every p of a generated grid in [1e-5, 1 − 1e-5] lands on the nearest
-  double, from `tests/tools/generate_normal_quantile_nearest_reference.py`, which also writes the residual's references.
+- `tests/engine/test_normalQuantileNearest.ts`: every p of a generated grid in [1e-5, 1 − 1e-5], and of a hunt for p
+  whose quantile is near halfway, lands on the nearest double; engine snapshots of main's answers just outside the
+  band must not move; from `tests/tools/generate_normal_quantile_nearest_reference.py`, which also writes the residual's references.
 - Pins derived from `normalQuantile` that move are updated only against mpmath.
