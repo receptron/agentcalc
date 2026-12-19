@@ -9,9 +9,8 @@ import { blankCount } from "../sparseCells";
 import { aFamilyNumbers, type ArrayTextReading, type ValueSource } from "../aFamilyReading";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { computeSnappedAverage, sampleVariance } from "./statistical-math";
-import { overflowSafe } from "./overflowSafe";
-import { populationVariance } from "./analysis-math";
+import { computeSnappedAverage, sampleStdev, sampleVariance } from "./statistical-math";
+import { populationStdev, populationVariance } from "./analysis-math";
 import { collectArgumentValues, collectNumbersOrError, overNumbers, type ArgumentValue } from "./statistical";
 import { pairedHandler, pairsFrom, rankedHandler, rankingHandler, scalarArg } from "./statistical-analysis";
 import { allRead } from "./table-args";
@@ -100,18 +99,6 @@ const overValuesCountingText =
 
 const averageA = (values: number[]): CellValue => computeSnappedAverage(values);
 
-/** A spread over the values the A functions count, as its square root when `asDeviation`. */
-const spreadCountingText = (variance: (values: number[]) => number | SpreadsheetError, asDeviation: boolean): FunctionHandler =>
-  overValuesCountingText(
-    overflowSafe(
-      (values) => {
-        const spread = variance(values);
-        return asDeviation && typeof spread === "number" ? Math.sqrt(spread) : spread;
-      },
-      asDeviation ? 1 : 2,
-    ),
-  );
-
 interface DescriptiveFunction {
   name: string;
   handler: FunctionHandler;
@@ -121,16 +108,16 @@ interface DescriptiveFunction {
   examples: string[];
 }
 
-const SPREADS: [string, (values: number[]) => number | SpreadsheetError, boolean, string][] = [
-  ["VARA", sampleVariance, false, "Returns the sample variance, counting text as 0 and TRUE as 1"],
-  ["VARPA", populationVariance, false, "Returns the population variance, counting text as 0 and TRUE as 1"],
-  ["STDEVA", sampleVariance, true, "Returns the sample standard deviation, counting text as 0 and TRUE as 1"],
-  ["STDEVPA", populationVariance, true, "Returns the population standard deviation, counting text as 0 and TRUE as 1"],
+const SPREADS: [string, (values: number[]) => number | SpreadsheetError, string][] = [
+  ["VARA", sampleVariance, "Returns the sample variance, counting text as 0 and TRUE as 1"],
+  ["VARPA", populationVariance, "Returns the population variance, counting text as 0 and TRUE as 1"],
+  ["STDEVA", sampleStdev, "Returns the sample standard deviation, counting text as 0 and TRUE as 1"],
+  ["STDEVPA", populationStdev, "Returns the population standard deviation, counting text as 0 and TRUE as 1"],
 ];
 
-const SPREAD_COUNTING_TEXT: DescriptiveFunction[] = SPREADS.map(([name, variance, asDeviation, description]) => ({
+const SPREAD_COUNTING_TEXT: DescriptiveFunction[] = SPREADS.map(([name, spread, description]) => ({
   name,
-  handler: spreadCountingText(variance, asDeviation),
+  handler: overValuesCountingText(spread),
   minArgs: 1,
   maxArgs: MAX_AGGREGATE_ARGS,
   description,

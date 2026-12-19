@@ -5,10 +5,11 @@
  */
 
 import { DIV_ZERO_ERROR, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { correlation, mean, sumOfSquaredDeviations } from "./analysis-math";
+import { correlation, mean } from "./analysis-math";
 import type { NumericPairs } from "./numericPairs";
 import { deviationsFromMean } from "./centredDeviations";
 import { overflowSafe } from "./overflowSafe";
+import { squaredDeviationSum } from "./scaledSpread";
 
 type Result = number | SpreadsheetError;
 
@@ -36,7 +37,7 @@ export const averageDeviation = overflowSafe((values: number[]): Result => {
 }, 1);
 
 /** DEVSQ: the sum of squared deviations from the mean. No values: #NUM!. */
-export const squaredDeviations = overflowSafe((values: number[]): Result => (values.length === 0 ? NUM_ERROR : sumOfSquaredDeviations(values)), 2);
+export const squaredDeviations = (values: number[]): Result => (values.length === 0 ? NUM_ERROR : squaredDeviationSum(values));
 
 /** SKEW.P: the population skewness, the third central moment over the second to the 3/2. Fewer
  *  than three values, or values that never vary: #DIV/0!, as for SKEW. */
