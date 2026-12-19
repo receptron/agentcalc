@@ -9,6 +9,8 @@ tests/engine/test_inverseSubnormalTarget.ts pins. Each continuous inverse is fou
 cumulative (or upper tail) in log space against the target taken exactly as the double it is; BINOM.INV is the
 smallest count whose exact cumulative reaches the target. Each input is the double the formula parser reads, which
 keeps 15 significant digits.
+The VAR.PARAM and CVAR rows, which tests/engine/test_normalShortfall.ts and tests/engine/test_lossTail.ts pin, are the
+normal fit's quantile and shortfall through erfinv at the exact tail 1 − confidence, at EXACT_TAIL_PREC bits.
 Regenerate with:  uv run tests/tools/generate_inverse_subnormal_target_reference.py
 """
 

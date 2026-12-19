@@ -145,6 +145,7 @@ describe("normalShortfall", () => {
     [
       [-1e308, 1e308, 5.67e-14],
       [-1.5e308, 1.5e308],
+      [1.7e308, 1.7e308, -1.7e308],
     ].forEach((returns) => {
       const spread = scaledSampleStdev(returns);
       assert.ok(typeof spread === "object" && "mantissa" in spread, JSON.stringify(spread));
