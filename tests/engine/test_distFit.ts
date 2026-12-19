@@ -454,3 +454,40 @@ describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
     });
   });
 });
+
+/** DIST's truncnorm `kind` at A1 on [A3, A4], then at A2, the four given as cells so no literal is cut to 15 digits. */
+const truncnormPair = (kind: string, [first, second, a, b]: number[]): (CellValue | undefined)[] =>
+  ["A1", "A2"].map((at) => answer(`=DIST("truncnorm",${at},A3:A4,"${kind}")`, [[first], [second], [a], [b]]));
+
+describe("truncnorm on main's Φ until #336", () => {
+  it("answers #NUM! on samples whose likelihood has no maximum, as scipy's fit finds none", () => {
+    [
+      [1, 2, 3, 3, 4, 5],
+      [1, 2, 2, 3, 3, 4],
+    ].forEach((sample) =>
+      assert.equal(
+        answer(
+          '=DIST.FIT(A1:A6, "truncnorm")',
+          sample.map((x) => [x]),
+        ),
+        "#NUM!",
+        sample.join(","),
+      ),
+    );
+  });
+
+  it("answers main's numbers on an interval whose ends' Φ log alike", () => {
+    const cells = [[-0.14919999999999997], [-0.1492], [-0.14919999999999994]];
+    const answers = ["pdf", "cdf", "sf"].map((kind) => answer(`=DIST("truncnorm",A1,A2:A3,"${kind}")`, cells));
+    assert.deepEqual(answers, [4031763166635233, 1, 0]);
+  });
+
+  it("keeps main's order across the doubles where the series' Φ reversed it", () => {
+    const [cdfBelow = 0, cdfAbove = 0] = truncnormPair("cdf", [1.579232834917166, 1.5792328349171663, -0.17, 2.7]).map(Number);
+    const [sfBelow = 0, sfAbove = 0] = truncnormPair("sf", [-0.29471758654923297, -0.2947175865492329, -0.35, 0.21]).map(Number);
+    const [ppfBelow = 0, ppfAbove = 0] = truncnormPair("ppf", [0.496494194042877, 0.49649419404287704, -0.62, 0.63]).map(Number);
+    assert.ok(cdfAbove >= cdfBelow, `cdf ${cdfBelow} then ${cdfAbove}`);
+    assert.ok(sfAbove <= sfBelow, `sf ${sfBelow} then ${sfAbove}`);
+    assert.ok(ppfAbove >= ppfBelow, `ppf ${ppfBelow} then ${ppfAbove}`);
+  });
+});
