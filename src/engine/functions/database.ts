@@ -9,8 +9,8 @@ import { indexToColumn } from "../parser";
 import { parseRangeBounds, stripFormulaPrefix } from "../formulaRefs";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue, FormulaValue } from "../types";
-import { computeAverage, sampleStdev, sampleVariance } from "./statistical-math";
-import { populationStdev, populationVariance } from "./analysis-math";
+import { computeAverage } from "./statistical-math";
+import { worksheetSampleStdev, worksheetSampleVariance, worksheetPopulationStdev, worksheetPopulationVariance } from "./worksheet-spread-math";
 import { shiftRelativeRows } from "./criteriaShift";
 import { unlessReentered } from "./reentryGuard";
 import { computedAnswerPasses, criteriaColumn, fieldColumn, matchingRecords, valueTest, type DatabaseRecord, type RecordTest } from "./database-math";
@@ -237,11 +237,11 @@ const DEFINITIONS: FunctionDefinition[] = [
   definition("DMAX", numbersHandler(extreme(Math.max)), "Returns the largest number in the field over the records that meet the criteria"),
   definition("DMIN", numbersHandler(extreme(Math.min)), "Returns the smallest number in the field over the records that meet the criteria"),
   definition("DPRODUCT", numbersHandler(product), "Multiplies the numbers in the field over the records that meet the criteria"),
-  definition("DSTDEV", numbersHandler(sampleStdev), "Sample standard deviation of the field over the records that meet the criteria"),
-  definition("DSTDEVP", numbersHandler(populationStdev), "Population standard deviation of the field over the records that meet the criteria"),
+  definition("DSTDEV", numbersHandler(worksheetSampleStdev), "Sample standard deviation of the field over the records that meet the criteria"),
+  definition("DSTDEVP", numbersHandler(worksheetPopulationStdev), "Population standard deviation of the field over the records that meet the criteria"),
   definition("DSUM", numbersHandler(sum), "Adds the numbers in the field over the records that meet the criteria"),
-  definition("DVAR", numbersHandler(sampleVariance), "Sample variance of the field over the records that meet the criteria"),
-  definition("DVARP", numbersHandler(populationVariance), "Population variance of the field over the records that meet the criteria"),
+  definition("DVAR", numbersHandler(worksheetSampleVariance), "Sample variance of the field over the records that meet the criteria"),
+  definition("DVARP", numbersHandler(worksheetPopulationVariance), "Population variance of the field over the records that meet the criteria"),
 ];
 
 DEFINITIONS.forEach((entry) => functionRegistry.register({ ...entry, category: "Database" }));

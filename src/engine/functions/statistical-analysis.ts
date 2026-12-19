@@ -9,6 +9,7 @@ import { criteriaMatchArg, type CriteriaMatch } from "../criteriaMatching";
 import { candidateRows, orderedCount, orderedSum, readCriteriaCells, readCriteriaRange, sparseOf, type CriteriaRead } from "./criteriaRows";
 import { cellAt, countMeetingAll, placesMeetingAll, type SparseCells, type SparseCondition } from "../sparseCells";
 import { collectNumbersOrError, overNumbers } from "./statistical";
+import { worksheetPopulationStdev, worksheetPopulationVariance } from "./worksheet-spread-math";
 import {
   correlation,
   intercept,
@@ -16,8 +17,6 @@ import {
   kthSmallest,
   numericPairs,
   percentileInclusive,
-  populationStdev,
-  populationVariance,
   quartileInclusive,
   rankOf,
   rowsMeetingAll,
@@ -301,7 +300,7 @@ const ANALYSIS_FUNCTIONS: AnalysisFunction[] = [
   },
   {
     name: "STDEVP",
-    handler: overNumbers(populationStdev),
+    handler: overNumbers(worksheetPopulationStdev),
     minArgs: 1,
     maxArgs: MAX_AGGREGATE_ARGS,
     description: "Returns the population standard deviation",
@@ -309,7 +308,7 @@ const ANALYSIS_FUNCTIONS: AnalysisFunction[] = [
   },
   {
     name: "VARP",
-    handler: overNumbers(populationVariance),
+    handler: overNumbers(worksheetPopulationVariance),
     minArgs: 1,
     maxArgs: MAX_AGGREGATE_ARGS,
     description: "Returns the population variance",

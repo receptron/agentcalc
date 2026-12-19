@@ -125,9 +125,13 @@ const MIN_SAMPLE_SIZE = 2;
  */
 function sampleVarianceOf(values: number[]): number | SpreadsheetError {
   if (values.length < MIN_SAMPLE_SIZE) return DIV_ZERO_ERROR;
+  return sampleSquaredDeviations(values) / (values.length - 1);
+}
+
+/** The squared deviations from the mean that the sample variance divides, in doubles. */
+export function sampleSquaredDeviations(values: readonly number[]): number {
   const mean = arithmeticMean(values);
-  const deviations = values.map((value) => value - mean);
-  return correctedSumOfSquares(deviations) / (values.length - 1);
+  return correctedSumOfSquares(values.map((value) => value - mean));
 }
 
 export const sampleVariance = overflowSafe(sampleVarianceOf, 2);
