@@ -55,17 +55,17 @@ const ROUNDED_ONCE: readonly (readonly [string, readonly number[], number, (fit:
   ["=VAR.PARAM({1.5E308,-1E307},0.95)", [1.5e308, -1e307], 0.95, zOf],
   ['=CVAR({0,1.5E308},0.975,"parametric")', [0, 1.5e308], 0.975, shortfallFactorOf],
   ['=CVAR({1.5E308,-1E307},0.9,"parametric")', [1.5e308, -1e307], 0.9, shortfallFactorOf],
-  // Spread times the rounded factor rounds to the largest double where the exact sum does not, and the other way.
+  // Both regrouped products round to −MAX; adding the mean then disagrees with the once-rounded sum, in opposite ways.
   [
-    '=CVAR({1.17964359795956E308,-1.17964359795956E308,-4E292},0.84098,"parametric")',
-    [1.17964359795956e308, -1.17964359795956e308, -4e292],
-    0.84098,
+    '=CVAR({1.48520315499327E308,-1.48520315499327E308,-4E292},0.72368,"parametric")',
+    [1.48520315499327e308, -1.48520315499327e308, -4e292],
+    0.72368,
     shortfallFactorOf,
   ],
   [
-    '=CVAR({1.47735944498054E308,-1.47735944498054E308,-2.4E292},0.72655,"parametric")',
-    [1.47735944498054e308, -1.47735944498054e308, -2.4e292],
-    0.72655,
+    '=CVAR({1.48167400622845E308,-1.48167400622845E308,-2.4E292},0.72497,"parametric")',
+    [1.48167400622845e308, -1.48167400622845e308, -2.4e292],
+    0.72497,
     shortfallFactorOf,
   ],
 ];
@@ -79,9 +79,9 @@ describe("VAR.PARAM and CVAR where the spread times the normal factor overflows"
     ROUNDED_ONCE.forEach(([formula, returns, confidence, factorOf]) =>
       assert.equal(formulaValue(formula), roundedOnce(returns, confidence, factorOf), formula),
     );
-    assert.equal(formulaValue("=VAR.PARAM({0,1.3E308},0.975)"), -1.1516749716545825e308);
-    assert.equal(formulaValue('=CVAR({1.17964359795956E308,-1.17964359795956E308,-4E292},0.84098,"parametric")'), -LARGEST);
-    assert.equal(formulaValue('=CVAR({1.47735944498054E308,-1.47735944498054E308,-2.4E292},0.72655,"parametric")'), "#NUM!");
+    assert.equal(formulaValue("=VAR.PARAM({0,1.3E308},0.975)"), -1.1516749716545813e308);
+    assert.equal(formulaValue('=CVAR({1.48520315499327E308,-1.48520315499327E308,-4E292},0.72368,"parametric")'), -LARGEST);
+    assert.equal(formulaValue('=CVAR({1.48167400622845E308,-1.48167400622845E308,-2.4E292},0.72497,"parametric")'), "#NUM!");
   });
 
   it("answer as main where the fitted spread is past the largest double (#319), z of 0 included", () => {
@@ -100,13 +100,13 @@ describe("VAR.PARAM and CVAR where the spread times the normal factor overflows"
     );
   });
 
-  it("engine snapshot, not a reference: within z's error of the largest double the answer may be finite", () => {
-    assert.equal(formulaValue('=CVAR({0,1.55904104452005E308},0.975,"parametric")'), -1.7976931348623131e308);
+  it("engine snapshot, not a reference: within the fit's error of the largest double the answer may be finite", () => {
+    assert.equal(formulaValue('=CVAR({0,1.56307778867433E308},0.97472,"parametric")'), -LARGEST);
   });
 
   it("keep every answer whose scaled term is finite as written, rounded twice", () => {
-    const fit = fitOf(RETURNS, 0.975);
-    assert.equal(parametricVar(RETURNS, 0.975), fit.mean + fit.spread * normalQuantile(fit.tail));
+    const fit = fitOf(RETURNS, 0.95);
+    assert.equal(parametricVar(RETURNS, 0.95), fit.mean + fit.spread * normalQuantile(fit.tail));
     [0.9, 0.95].forEach((confidence) => {
       const { mean, spread, tail } = fitOf(RETURNS, confidence);
       const expected = mean - (spread * normalDensity(normalQuantile(tail))) / tail;
@@ -139,6 +139,6 @@ describe("normalShortfall", () => {
     assert.ok(Number.isNaN(normalShortfall(Number.NaN, LARGEST, 0.025)));
     assert.ok(Number.isNaN(normalShortfall(0, 1, Number.NaN)));
     // Spread times the rounded factor is finite here though the written term overflows.
-    assert.ok(Number.isNaN(normalShortfall(Number.POSITIVE_INFINITY, 1.17964359795956e308, 1 - 0.84098)));
+    assert.ok(Number.isNaN(normalShortfall(Number.POSITIVE_INFINITY, 1.1796691751436367e308, 1 - 0.84097)));
   });
 });

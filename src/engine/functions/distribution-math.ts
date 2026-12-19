@@ -7,6 +7,9 @@
 import { SMALLEST_NORMAL } from "../decimalText";
 import { centralNormalQuantile, isCentralProbability } from "./central-normal-quantile-math";
 import { normalQuantileOfLog } from "./log-normal-tail-math";
+import { nearerDouble } from "./nearer-double-math";
+import { normalCdfExcess } from "./normal-cdf-excess-math";
+import { nextAfter, twoSum } from "./double-double-math";
 import { logsOfRatioShare } from "./ratio-share-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 import { sampleMean } from "./sampleMean";
@@ -41,6 +44,8 @@ const ACKLAM_B = [-54.47609879822406, 161.5858368580409, -155.6989798598866, 66.
 const ACKLAM_C = [-0.007784894002430293, -0.3223964580411365, -2.400758277161838, -2.549732539343734, 4.374664141464968, 2.938163982698783];
 const ACKLAM_D = [0.007784695709041462, 0.3224671290700398, 2.445134137142996, 3.754408661907416];
 const ACKLAM_LOW = 0.02425;
+// From here up a step on the double normalCdf misses the root by up to dozens of units; Φ − p in double-double does not.
+const SERIES_FROM = 1e-5;
 
 const polynomial = (coefficients: number[], x: number): number => coefficients.reduce((sum, coefficient) => sum * x + coefficient, 0);
 
@@ -55,19 +60,43 @@ function acklamLowerQuantile(p: number): number {
   return (polynomial(ACKLAM_A, r) * q) / (polynomial(ACKLAM_B, r) * r + 1);
 }
 
+/** One Halley step towards the z with P(Z ≤ z) = p, given `excess`, the start's Φ(z) − p. */
+function halleyStep(z: number, excess: number): number {
+  const u = excess / normalDensity(z);
+  return z - u / (1 + (z * u) / 2);
+}
+
+// The Halley step's own error is far below this share of a unit, so only a sum this near halfway is checked again.
+const HALFWAY_SCREEN = 2 ** -20;
+
+/** Whether `rounded`, a sum rounded with `error` left over, is within HALFWAY_SCREEN of a unit of halfway. */
+function isNearHalfway(rounded: number, error: number): boolean {
+  if (error === 0) return false;
+  const gap = Math.abs(nextAfter(rounded, error) - rounded);
+  return Math.abs(Math.abs(error) - gap / 2) < HALFWAY_SCREEN * gap;
+}
+
+/** z or its neighbour towards the root, whichever is nearer: the root lies −(Φ(z) − p)/φ(z) from z. */
+const nearerToRoot = (z: number, p: number): number => nearerDouble(z, -normalCdfExcess(z, p) / normalDensity(z));
+
+/** The z with P(Z ≤ z) = p from a start within Halley's reach, rounded to the nearer double where the step is near halfway. */
+function seriesQuantile(start: number, p: number): number {
+  const u = normalCdfExcess(start, p) / normalDensity(start);
+  const [rounded, error] = twoSum(start, -u / (1 + (start * u) / 2));
+  return isNearHalfway(rounded, error) ? nearerToRoot(rounded, p) : rounded;
+}
+
 /** The z with P(Z ≤ z) = p, for 0 < p < 1. */
 export function normalQuantile(p: number): number {
   // 1 − p is exact for p ≥ 1/2, so the upper half is the mirror of the lower one.
   if (p > 0.5) return negate(normalQuantile(1 - p));
-  if (isCentralProbability(p)) return centralNormalQuantile(p);
+  if (p >= SERIES_FROM) {
+    return seriesQuantile(isCentralProbability(p) ? centralNormalQuantile(p) : acklamLowerQuantile(p), p);
+  }
   // A deep subnormal Φ keeps too few bits for Halley steps on Φ to refine the start; log Φ keeps its digits.
   if (p > 0 && p < SMALLEST_NORMAL) return normalQuantileOfLog(Math.log(p));
   const state = { z: acklamLowerQuantile(p) };
-  for (let step = 0; step < 3; step += 1) {
-    const error = normalCdf(state.z) - p;
-    const u = error / normalDensity(state.z);
-    state.z -= u / (1 + (state.z * u) / 2);
-  }
+  for (let step = 0; step < 3; step += 1) state.z = halleyStep(state.z, normalCdf(state.z) - p);
   return state.z;
 }
 
