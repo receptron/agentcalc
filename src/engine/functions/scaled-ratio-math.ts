@@ -1,6 +1,6 @@
 /**
- * A sample's mean over a spread carried as a ScaledNumber, times √periods, for SHARPE and SORTINO where the plain
- * mean or the spread is not a double though the annualised ratio is. Pure.
+ * A sample's mean over a spread carried as a ScaledNumber, times √periods, for SHARPE where the plain mean or the
+ * spread is not a double though the annualised ratio is. Pure.
  */
 
 import { dyadicScaledSum } from "./dyadic-sum-math";
