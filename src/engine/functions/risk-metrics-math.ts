@@ -6,6 +6,7 @@
 
 import { correctedSumOfProducts, deviationsFromMean } from "./centredDeviations";
 import { scaledDownsideDeviation } from "./downside-deviation-math";
+import { downsideMeanSquare } from "./downside-mean-square-math";
 import { normalDensity, normalQuantile } from "./distribution-math";
 import { locationPlusScaled, locationPlusScaledNumber } from "./location-scale-math";
 import { normalShortfall } from "./normal-shortfall-math";
@@ -66,7 +67,7 @@ function annualisedRatio(over: readonly number[], spread: ScaledNumber, periodsP
   return finiteOrNum(annualisedScaledRatio(over, spread, periodsPerYear));
 }
 
-/** Main's SHARPE, unchanged, for every input the rescue does not take. */
+/** Preserves main's SHARPE results and error precedence for every input the rescue does not take. */
 function plainSharpe(over: readonly number[], periodsPerYear: number): Answer {
   if (periodsPerYear <= 0) return NUM_ERROR;
   const spread = sampleStdev([...over]);
@@ -74,10 +75,10 @@ function plainSharpe(over: readonly number[], periodsPerYear: number): Answer {
   return spread === 0 ? DIV_ZERO_ERROR : annualised(sampleMean(over) / spread, periodsPerYear);
 }
 
-/** Main's SORTINO, unchanged, for every input the rescue does not take. */
+/** Main's SORTINO checks in main's order for every input the rescue does not take, its squares summed compensated. */
 function plainSortino(over: readonly number[], periodsPerYear: number): Answer {
   if (periodsPerYear <= 0) return NUM_ERROR;
-  const shortfall = over.reduce((sum, value) => sum + Math.min(value, 0) ** 2, 0) / over.length;
+  const shortfall = downsideMeanSquare(over);
   return shortfall === 0 ? DIV_ZERO_ERROR : annualised(sampleMean(over) / Math.sqrt(shortfall), periodsPerYear);
 }
 

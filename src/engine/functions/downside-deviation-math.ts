@@ -3,23 +3,18 @@
  * squares pass the largest double or fall below the smallest still reach the root they share. Pure.
  */
 
+import { downsideMeanSquare } from "./downside-mean-square-math";
 import { scaleExponent } from "./equilibration";
-import { compensatedSum } from "./multivariate-sample-math";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
-const rootMeanSquare = (shortfalls: readonly number[]): number => Math.sqrt(shortfalls.reduce((sum, value) => sum + value ** 2, 0) / shortfalls.length);
+const rootMeanSquare = (shortfalls: readonly number[]): number => Math.sqrt(downsideMeanSquare(shortfalls));
 
-// Shifted, the largest square is near 1, where a plain sum would drop every square below half its last unit.
-const compensatedRootMeanSquare = (shortfalls: readonly number[]): number =>
-  Math.sqrt(compensatedSum(shortfalls.map((value) => value ** 2)) / shortfalls.length);
-
-/** For finite excess returns: the plain root at exponent 0, unless the squares made it 0 or infinite; then the root
- *  of the shortfalls shifted down by their largest power of two, which shifts the root by the same power, its squares
- *  summed compensated. */
+/** For finite excess returns: the root at exponent 0, unless the squares made it 0 or infinite; then the root of the
+ *  shortfalls shifted down by their largest power of two, which shifts the root by the same power. */
 export function scaledDownsideDeviation(excess: readonly number[]): ScaledNumber {
   const shortfalls = excess.map((value) => Math.min(value, 0));
   const plain = rootMeanSquare(shortfalls);
   if (plain !== 0 && plain !== Number.POSITIVE_INFINITY) return { mantissa: plain, exponent: 0 };
   const exponent = scaleExponent(shortfalls);
-  return { mantissa: compensatedRootMeanSquare(shortfalls.map((value) => timesPowerOfTwo(value, -exponent))), exponent };
+  return { mantissa: rootMeanSquare(shortfalls.map((value) => timesPowerOfTwo(value, -exponent))), exponent };
 }

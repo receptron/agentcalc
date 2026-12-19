@@ -17,8 +17,9 @@ The same family, found while widening the view:
 ## Fix
 
 - Rule: one pure predicate, `mayRescue` (new, `ratio-rescue-math.ts`), decides the path for both ratios. It is true
-  only for finite excess returns, a finite level and finite periods above 0. Every other input takes main's SHARPE or
-  SORTINO verbatim, with main's checks in main's order. The rule deliberately rejects some inputs the rescue would
+  only for finite excess returns, a finite level and finite periods above 0. Every other input takes a path that
+  preserves main's SHARPE or SORTINO results and error precedence, with main's checks in main's order (SORTINO's
+  squares are since summed compensated, see `plans/fix-sortino-downside-sum.md`). The rule deliberately rejects some inputs the rescue would
   answer safely (a tiny shortfall with periods NaN or +Infinity): they keep main's answer, which may be less good.
 - In range: on the rescue path, `annualisedRatio` still divides main's plain way wherever main's plain mean is finite
   and the spread sits at exponent 0. Only finite inputs whose plain mean or spread left the range take the scaled path.
@@ -38,7 +39,8 @@ The same family, found while widening the view:
 
 Fixed: `SHARPE` and `SORTINO` for any series of finite excess returns whose plain mean or spread left the double
 range. Every answer whose plain mean and spread were in range, or that `mayRescue` rejects (a non-finite return,
-level or periods, or periods at or below 0), is unchanged bit for bit.
+level or periods, or periods at or below 0), was unchanged bit for bit by this fix; SORTINO's sum of squares later
+changed on every path (`plans/fix-sortino-downside-sum.md`).
 
 Left:
 
