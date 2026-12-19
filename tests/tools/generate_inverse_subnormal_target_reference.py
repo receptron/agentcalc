@@ -12,7 +12,10 @@ keeps 15 significant digits.
 Regenerate with:  uv run tests/tools/generate_inverse_subnormal_target_reference.py
 """
 
-from mpmath import mp, mpf, beta, betainc, cot, erfc, exp, gammainc, inf, log, log1p, pi, quad, sqrt
+import json
+from fractions import Fraction
+
+from mpmath import mp, mpf, beta, betainc, cot, erfc, erfinv, exp, gammainc, inf, log, log1p, pi, quad, sqrt
 
 mp.prec = 400
 # The bisection stops once the bracket is this many bits narrower than its top, far below a double's 53.
@@ -184,7 +187,102 @@ CASES = [
     ("=F.INV.RT(2.5808940873338433E-308,12,2)", lambda: f_inv_rt(mpf(parsed(2.5808940873338433e-308)), 12, 2)),
     # Exponential: −scale · ln(1 − p), a root whose bracket's ends sum past the largest double.
     ("=GAMMA.INV(0.8,1,8E307)", lambda: -mpf(8e307) * log1p(-mpf(0.8))),
+    # NORM.INV and DIST's norm "ppf" are mean + sd · z, sd · z past the largest double and the sum back below it.
+    ("=NORM.INV(0.01,1E308,1E308)", lambda: mpf(1e308) - mpf(1e308) * normal_upper_quantile(mpf(0.01))),
+    ("=NORM.INV(0.99,-1E308,1E308)", lambda: -mpf(1e308) + mpf(1e308) * normal_upper_quantile(1 - mpf(0.99))),
+    ('=DIST("norm",0.01,{1E308,1E308},"ppf")', lambda: mpf(1e308) - mpf(1e308) * normal_upper_quantile(mpf(0.01))),
+    # sd · z(0.99) passes the largest double between these two sds.
+    ("=NORM.INV(0.99,-1E300,7.72753359427600E307)", lambda: -mpf(1e300) + mpf(7.727533594276e307) * normal_upper_quantile(1 - mpf(0.99))),
+    ("=NORM.INV(0.99,-1E300,7.72753359427601E307)", lambda: -mpf(1e300) + mpf(7.72753359427601e307) * normal_upper_quantile(1 - mpf(0.99))),
+    # truncnorm's "ppf" at q = 1, its z the exact bound b: a location that cancels all but the product's last bits.
+    ('=DIST("truncnorm",1,{0,1.996,-1.79769313486231E308,9.00647863157473E307},"ppf")', lambda: mpf(-1.79769313486231e308) + mpf(9.00647863157473e307) * mpf(1.996)),
 ]
+
+# mpmath references for mean + sd · z within a few units of the largest double (inf: past it), which
+# test_locationPlusScaled.ts pins. truncnorm's "ppf" at q = 1 is loc + scale · b, its z exact; NORM.INV's z is the
+# double nearest the quantile, so its pair matches too.
+LOCATION_SCALE_EDGE_CASES = [
+    ("=NORM.INV(0.03,1E308,1.4875067220227E308)", lambda: mpf(1e308) - mpf(1.4875067220227e308) * normal_upper_quantile(mpf(0.03))),
+    ("=NORM.INV(0.05,1E308,1.7008766549322E308)", lambda: mpf(1e308) - mpf(1.7008766549322e308) * normal_upper_quantile(mpf(0.05))),
+    ('=DIST("truncnorm",1,{0,1.5,-5.45686513768416E305,1.2021E308},"ppf")', lambda: mpf(-5.45686513768416e305) + mpf(1.2021e308) * mpf(1.5)),
+    ('=DIST("truncnorm",1,{0,1.91,-1.12306865137684E307,1E308},"ppf")', lambda: mpf(-1.12306865137684e307) + mpf(1e308) * mpf(1.91)),
+]
+
+def normal_fit(values):
+    """The returns' mean and sample standard deviation, exactly: the mean as a Fraction of the binary inputs first, as
+    returns near the largest double that cancel need more bits than mp.prec to keep a small one."""
+    exact_mean = sum(Fraction(v) for v in values) / len(values)
+    mean = mpf(exact_mean.numerator) / exact_mean.denominator
+    returns = [mpf(v) for v in values]
+    return mean, sqrt(sum((r - mean) ** 2 for r in returns) / (len(returns) - 1))
+
+
+def fitted_tail(confidence):
+    """α = 1 − confidence, the double the engine forms."""
+    return mpf(1.0 - confidence)
+
+
+def normal_quantile(tail):
+    """Φ⁻¹(tail), signed, on either side of ½."""
+    return sqrt(2) * erfinv(2 * tail - 1)
+
+
+def parametric_var(values, confidence):
+    """mean + spread · Φ⁻¹(α)."""
+    mean, spread = normal_fit(values)
+    return mean + spread * normal_quantile(fitted_tail(confidence))
+
+
+def parametric_cvar(values, confidence):
+    """mean − spread · φ(Φ⁻¹(α)) / α."""
+    mean, spread = normal_fit(values)
+    tail = fitted_tail(confidence)
+    z = normal_quantile(tail)
+    return mean - spread * exp(-(z**2) / 2) / sqrt(2 * pi) / tail
+
+
+# VAR.PARAM and CVAR's parametric method where spread times the normal factor overflows (#315), as (formula, answer).
+RISK_PARAMETRIC_CASES = [
+    ("=VAR.PARAM({0,1.5E308},0.975)", lambda: parametric_var([0, 1.5e308], 0.975)),
+    ('=CVAR({0,1.5E308},0.975,"parametric")', lambda: parametric_cvar([0, 1.5e308], 0.975)),
+    ("=VAR.PARAM({0,8E307},0.9999)", lambda: parametric_var([0, 8e307], 0.9999)),
+    # Mirrored: the loss quantile of a negated series, past the largest double the other way.
+    ("=VAR.PARAM({0,-1.5E308},0.025)", lambda: parametric_var([0, -1.5e308], 0.025)),
+    # A mean of the opposite sign that cancels part of the overflowing term.
+    ("=VAR.PARAM({1.5E308,-1E307},0.95)", lambda: parametric_var([1.5e308, -1e307], 0.95)),
+    ('=CVAR({1.5E308,-1E307},0.9,"parametric")', lambda: parametric_cvar([1.5e308, -1e307], 0.9)),
+    # Past the largest double: -inf.
+    ("=VAR.PARAM({-1E308,1E308},0.975)", lambda: parametric_var([-1e308, 1e308], 0.975)),
+    ('=CVAR({-1E308,1E308},0.975,"parametric")', lambda: parametric_cvar([-1e308, 1e308], 0.975)),
+]
+
+# VAR.PARAM and CVAR's parametric method where the fit itself overflows (#319): the returns' sum, the spread, or both
+# past the largest double, as (formula, answer).
+RISK_FIT_OVERFLOW_CASES = [
+    ("=VAR.PARAM({1E308,1.7E308},0.99)", lambda: parametric_var([1e308, 1.7e308], 0.99)),
+    ('=CVAR({1E308,1.7E308},0.99,"parametric")', lambda: parametric_cvar([1e308, 1.7e308], 0.99)),
+    ("=VAR.PARAM({-1.5E308,1.5E308},0.6)", lambda: parametric_var([-1.5e308, 1.5e308], 0.6)),
+    ('=CVAR({-1.5E308,1.5E308},0.5,"parametric")', lambda: parametric_cvar([-1.5e308, 1.5e308], 0.5)),
+    ("=VAR.PARAM({-1.4E308,1.5E308},0.5)", lambda: parametric_var([-1.4e308, 1.5e308], 0.5)),
+    ('=CVAR({-1.4E308,1.5E308},0.5,"parametric")', lambda: parametric_cvar([-1.4e308, 1.5e308], 0.5)),
+    # Mirrored: the loss quantile of a negated series above ½.
+    ("=VAR.PARAM({1.5E308,-1.5E308},0.4)", lambda: parametric_var([1.5e308, -1.5e308], 0.4)),
+    # Both the sum and the spread past it.
+    ("=VAR.PARAM({1.5E308,1.7E308,-1.6E308},0.7)", lambda: parametric_var([1.5e308, 1.7e308, -1.6e308], 0.7)),
+    ('=CVAR({1.5E308,1.7E308,-1.6E308},0.7,"parametric")', lambda: parametric_cvar([1.5e308, 1.7e308, -1.6e308], 0.7)),
+    # At 0.5, z is 0 and VAR is the mean: returns whose plain sum overflows though they cancel to a small one, in
+    # several orders, the mean taken exactly from the binary inputs.
+    ("=VAR.PARAM({1E308,1E308,5,-1E308,-1E308},0.5)", lambda: parametric_var([1e308, 1e308, 5, -1e308, -1e308], 0.5)),
+    ("=VAR.PARAM({5,1E308,1E308,-1E308,-1E308},0.5)", lambda: parametric_var([5, 1e308, 1e308, -1e308, -1e308], 0.5)),
+    ("=VAR.PARAM({1E308,1E308,-1E308,-1E308,5},0.5)", lambda: parametric_var([1e308, 1e308, -1e308, -1e308, 5], 0.5)),
+    ("=VAR.PARAM({1.7E308,1.7E308,0.1,-1.7E308,-1.7E308,0.2},0.5)", lambda: parametric_var([1.7e308, 1.7e308, 0.1, -1.7e308, -1.7e308, 0.2], 0.5)),
+    ("=VAR.PARAM({0.2,1.7E308,1.7E308,-1.7E308,0.1,-1.7E308},0.5)", lambda: parametric_var([0.2, 1.7e308, 1.7e308, -1.7e308, 0.1, -1.7e308], 0.5)),
+    ("=VAR.PARAM({-1.7E308,-1.7E308,-0.3,1.7E308,1.7E308},0.5)", lambda: parametric_var([-1.7e308, -1.7e308, -0.3, 1.7e308, 1.7e308], 0.5)),
+    # Past the largest double: -inf or inf.
+    ("=VAR.PARAM({-1.5E308,1.5E308},0.975)", lambda: parametric_var([-1.5e308, 1.5e308], 0.975)),
+    ("=VAR.PARAM({1.7E308,1.7E308,1.6E308},0.01)", lambda: parametric_var([1.7e308, 1.7e308, 1.6e308], 0.01)),
+]
+
 
 # The upper-tail quantiles no Excel name reaches with a subnormal target, as (name, arguments, answer).
 UPPER_CASES = [
@@ -222,11 +320,13 @@ SCALED_CDF_CASES = [("binomialCdf(0, 1E308, 1E-307)", lambda: exp(mpf(1e308) * l
 
 def main() -> None:
     for formula, answer in CASES:
-        print(f'  ["{formula}", {float(answer())!r}],')
+        print(f"  [{json.dumps(formula)}, {float(answer())!r}],")
     for name, arguments, answer in UPPER_CASES:
         print(f"  {name}({arguments}): {float(answer())!r}")
     for name, answer in REACH_CASES + SCALED_CDF_CASES:
         print(f"  {name}: {float(answer())!r}")
+    for formula, answer in LOCATION_SCALE_EDGE_CASES + RISK_PARAMETRIC_CASES + RISK_FIT_OVERFLOW_CASES:
+        print(f"  {json.dumps(formula)}: {float(answer())!r}")
 
 
 if __name__ == "__main__":

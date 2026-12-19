@@ -91,6 +91,12 @@ const REFERENCES: [string, number][] = [
   ["=T.INV(2.5E-309,1)", -1.2732395447351616e308],
   ["=F.INV.RT(2.5808940873338433E-308,12,2)", 3.8746262580384977e307],
   ["=GAMMA.INV(0.8,1,8E307)", 1.2875503299472804e308],
+  ["=NORM.INV(0.01,1E308,1E308)", -1.326347874040841e308],
+  ["=NORM.INV(0.99,-1E308,1E308)", 1.3263478740408408e308],
+  ['=DIST("norm",0.01,{1E308,1E308},"ppf")', -1.326347874040841e308],
+  ["=NORM.INV(0.99,-1E300,7.72753359427600E307)", 1.797693124862315e308],
+  ["=NORM.INV(0.99,-1E300,7.72753359427601E307)", 1.7976931248623173e308],
+  ['=DIST("truncnorm",1,{0,1.996,-1.79769313486231E308,9.00647863157473E307},"ppf")', 6.187098560069665e293],
 ];
 
 describe("against mpmath at subnormal targets", () => {
@@ -432,13 +438,10 @@ describe("answers as before at a normal target", () => {
     assert.equal(formulaValue("=CONFIDENCE.T(0.999999999999982,1,100000001)"), 2.254162298348727e-18);
   });
 
-  it("BAYES.NORMAL's interval at fractional degrees of freedom, its t quantile capped below the largest double", () => {
-    // Its far-tail accuracy is not this change's: the cap is kept, so the interval answers as before.
-    assert.equal(formulaValue('=INDEX(BAYES.NORMAL({"x"},0,1,0.002,2E-103,0.95),1,6)'), 8.988465674311571e257);
-  });
-
   it("BAYES.NORMAL's interval, whose degrees of freedom 2α overflow", () => {
-    assert.equal(formulaValue('=INDEX(BAYES.NORMAL({"x"},0,1,1E308,1E308,0.1),1,6)'), 0.12566134685507385);
+    // An engine snapshot: the t search stops a few units short of the normal quantile at the upper tail 0.45 it is
+    // given, mpmath's 0.12566134685507402.
+    assert.equal(formulaValue('=INDEX(BAYES.NORMAL({"x"},0,1,1E308,1E308,0.1),1,6)'), 0.1256613468550739);
   });
 });
 

@@ -72,9 +72,10 @@ describe("CONFIDENCE.NORM and CONFIDENCE", () => {
     assert.equal(formulaValue("=CONFIDENCE.NORM(0.05,1E308,1)"), "#NUM!");
   });
 
-  it("answers #NUM! or one of the largest doubles for a margin within a few dozen units of the largest double", () => {
-    assert.equal(formulaValue("=CONFIDENCE.NORM(0.031,1.44348210402641E308,3)"), "#NUM!");
-    assert.equal(formulaValue("=CONFIDENCE.NORM(0.084,1.47130708578854E308,2)"), 1.7976931348623155e308);
+  it("answers #NUM! where the margin is just past the largest double, and a margin just below it within a unit", () => {
+    // mpmath: 1.7976931348623147e308, one unit below; sd / √n and the product round once each.
+    assert.equal(formulaValue("=CONFIDENCE.NORM(0.031,1.44348210402641E308,3)"), 1.797693134862315e308);
+    assert.equal(formulaValue("=CONFIDENCE.NORM(0.084,1.47130708578854E308,2)"), "#NUM!");
   });
 
   it("lands one unit from the nearest double for a few subnormal alphas whose half rounds", () => {

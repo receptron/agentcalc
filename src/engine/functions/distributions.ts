@@ -18,6 +18,7 @@ import { testAnswer } from "./testResult";
 import { tailOf, tTailProbability, type TTail } from "./tTails";
 import { studentReach, twoTailCritical, type StudentCritical } from "./student-reach-math";
 import { marginOverSize, normalMargin } from "./normal-margin-math";
+import { locationPlusScaled } from "./location-scale-math";
 import {
   normalCdf,
   normalDensity,
@@ -149,7 +150,8 @@ const normStandardDist: FunctionHandler = (args, context) => {
   return cumulative ? normalCdf(z) : normalDensity(z);
 };
 
-const normInv = ([p = 0, mean = 0, sd = 0]: number[]): Result => (!isOpenProbability(p) || sd <= 0 ? NUM_ERROR : mean + sd * normalQuantile(p));
+const normInv = ([p = 0, mean = 0, sd = 0]: number[]): Result =>
+  !isOpenProbability(p) || sd <= 0 ? NUM_ERROR : locationPlusScaled(mean, sd, normalQuantile(p));
 
 const normStandardInv = ([p = 0]: number[]): Result => (isOpenProbability(p) ? normalQuantile(p) : NUM_ERROR);
 
