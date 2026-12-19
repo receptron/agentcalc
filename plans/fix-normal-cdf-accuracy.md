@@ -34,40 +34,6 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   inside the band: it costs a second evaluation for a gain of one unit on a set of z that rarely occurs.
   Beyond the reach, ±Infinity and NaN keep `normalUpperTail(−z)`. `normalUpperTail`, `normalCdfExcess` and the
   quantile's band are unchanged.
-- `narrow-normal-math.ts`: one scaled form of the normal on a narrow [a, b], for its mass, density, CDF, SF and quantile, rather
-  than a patch per function. With m the midpoint, h the half-width and y = m + hs, φ(y) = φ(m)·e^(−cs − ds²),
-  c = mh, d = h²/2, U = |c| + d, and e^(−cs − ds²) = 1 − cs − ds² + r with |r| ≤ U²e^U/2.
-  - Mass: ∫ₐᵇ φ = 2hφ(m)(1 + ε), the odd cs cancelling, |ε| ≤ h²/6 + U²e^U/2. `narrowNormal(a, b)` takes the form
-    where that is at most NARROW_SHARE, a quarter of a unit, for any b > a. The full width stays inside the log: a width
-    of two subnormals halves to one, but its sub-intervals, a subnormal wide, halve to 0, as does an interval a
-    subnormal wide, and both still take the form.
-  - CDF at u = (y − a)/(b − a): u + c·u·v, v = 1 − u, the tilt a sub-interval keeps though the whole interval cancels it.
-    The dropped terms are at most 2u·(h²/2 + U²e^U/2), under 2^-52 of the CDF where the form is taken; the SF is
-    v − c·u·v, so the two sum to 1 to rounding.
-  - Log density: −(y − m)(y + m)/2 − log(b − a), the midpoint as a pair, exact but where halving a subnormal sum
-    rounds (on [0, 2^-1074] both parts are 0), the identity log φ(y) − log φ(m) =
-    −(y − m)(y + m)/2 taken directly; far out, −y²/2 less a log mass near −m²/2 would subtract two logs of that size.
-  - Quantile: u = q − c·q(1 − q), y = a + q·b − q·a − c·q(1 − q)(b − a). TwoProduct gives q·b and q·a each as an
-    exact pair only while the product's rounding error stays above the subnormals, so a and b below 1 are first scaled
-    together by 2^k, exactly, putting the larger near [1, 2), just below 1 where log2 rounds up (#332's fourth review: on [−1.31e-309, 1.31e-309] the
-    unscaled products underflowed and the answer took the wrong sign). The five parts and the tilt, at the same scale,
-    are summed by two TwoSum cascades and a final sum, which leave under 2^-140 of |a| + |b|, and y is unscaled by one
-    multiplication, rounding once; a product that underflows even scaled, q near 2^-1074, loses up to half a subnormal
-    of the scaled sum; so endpoints of opposite sign cancel exactly whichever end is near, where a rounded
-    width times q does not, as #332's third review found near q = 1. The contract, by inverting the CDF: within a unit of the exact quantile x*
-    plus (b − a)·E(q) and that summation's share, E(q) = (c²/4 + d/6)·|1 − 2q| + 2U²e^U + 2^-52·|c|·q(1 − q); the c² and
-    d terms are what u + c·u·v and its inverse leave, the last the tilt term's rounding.
-  - No narrow output subtracts two large quantities: u and v are each a quotient of a difference of nearby or
-    opposite-signed doubles, the tilt and its corrections are small, and the mass is a value, not a difference. Nor does
-    any other lose to underflow: differences of subnormals are exact, the quotients round once, and the products that
-    underflow in the log density and the tilt are themselves far below a unit of what they are added to.
-  - `truncnorm-family.ts`: `logMass` takes `narrowLogMass` first; cdf and sf take `narrowCdf` / `narrowSf` where the
-    whole interval is narrow, and `logTails` otherwise, main's, whose sub-intervals take Φ's tails whatever their width;
-    `truncatedQuantile` takes `narrowQuantile`; `densityFor` takes `narrowLogDensity`, so the fits do too, hoisted.
-- `logDensityFor(shapes)`, optional on a `StandardFamily`, returns the log density with the shapes' invariants taken
-  once. truncnorm's takes `logMass(a, b)` once rather than per row; `logDensities` in `distribution-fit-families.ts`
-  hoists it, the support and log(scale) over a column, and `logLikelihood` and `shaped-fits.ts` sum it. Bit-identical:
-  DIST.FIT over every fit family and generated samples answers the same doubles as before.
 
 ## Scope
 
@@ -82,23 +48,21 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   within a few hundredths of a unit of halfway. That is right: the quantile is the root of the Φ it steps on. Moving
   SERIES_FROM itself down to Φ(−SERIES_REACH) is left to the quantile.
 - Cost, on a loaded machine, warm Node, against main: about 5 to 6 times per call at |z| near 1, about 3 times at |z|
-  from 2 to 3, about 10 times near ±SERIES_REACH. truncnorm's 10,000-row log-likelihood, several times main's with the
-  per-row mass, is a fraction of it with the mass hoisted.
+  from 2 to 3, about 10 times near ±SERIES_REACH. truncnorm's log-likelihood takes its mass through Φ per row, as
+  main's does, so it pays that ratio per row too.
 - Left out: the lower tail beyond −SERIES_REACH, where the gamma tail is still off by tens of units and more far out, growing
   with |z| (likely the rounding of z²/2 inside the exponential, not checked); and part of the cost. The terms rise
   to about e^|w| before they fall, so the count the bound needs grows with |z|, and near the reach a call still costs
-  several times the gamma tail's; a cheaper Φ there needs another method than this series. And truncnorm's moderately
-  narrow intervals, too wide for the midpoint form, whose mass Φ(b) − Φ(a) still cancels digits (main's did too); a
-  Hermite expansion of the mass about the midpoint, 2φ(m)·Σ He₂ₖ(m)h^(2k+1)/(2k+1)!, would cover them. And in a far tail the
-  wide path's CDF, logMass(a, y) − logMass(a, b) from Φ's log tails, subtracts two logs near −a²/2 and loses digits
-  growing with a² (at a = 1000 about 2.7e-8 of it), as main's does; the narrow form avoids it only where the whole
-  interval is narrow. Nor does the wide path take the midpoint mass for a narrow sub-interval [a, y] or [y, b]:
-  switching one numerator to it where the other regime's Φ difference is off by its cancellation made the CDF fall as y
-  rose (#332's fifth review, `=DIST("truncnorm",2.68095682795178E-8,{1E-9,5E-8},"cdf")` above the same at ...79E-8 by
-  7.5e-10), and a rule consistent across the switch needs a sub-interval mass accurate in both regimes, a new
-  approximation; so such a CDF keeps main's answer, 0.5267258826982095 at both, where mpmath gives 0.5267258832554654,
-  and is left to a separate issue. Beyond the
+  several times the gamma tail's; a cheaper Φ there needs another method than this series. Beyond the
   reach the upper tail is the nearest double at the points sampled, not everywhere: at z = 4.524052 it is a unit off.
+- Left out → #336: truncnorm's own accuracy, which stays main's code over the new Φ. A scaled midpoint form for intervals
+  so narrow that Φ(a) and Φ(b) round alike was tried here and taken out: wherever it switches with the Φ-difference
+  form, for a sub-interval as y moves or for the whole interval as b moves, the answer jumps by the other form's
+  cancellation error, so the CDF, SF, quantile and density reverse across the switch (#332's fifth and sixth
+  reviews), and on 1, 2, 3, 3, 4, 5 it gave `DIST.FIT` a maximum above the likelihood's supremum where main answers
+  #NUM!. A rule consistent across the switch needs a mass accurate in both regimes, a new approximation (a Hermite
+  expansion about the midpoint, or a double-double Φ difference). The far-tail cancellation of the wide path,
+  logMass(a, y) − logMass(a, b) from Φ's log tails, belongs there too.
 
 ## Tests
 
@@ -111,22 +75,13 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   and `NORMSDIST` at #321's arguments; ±0, ±Infinity and NaN; the quantile between Φ(−SERIES_REACH) and SERIES_FROM,
   and the rounded complements of those p evaluated at each double, on the nearest double away from halfway and a
   neighbour of it near halfway, the neighbour being the other double bracketing the exact value, from the signed
-  residual, so the wrong-side one fails; truncnorm on narrow intervals (a few to a million units wide, across 0 with
-  endpoints far apart in units, symmetric or asymmetric with q near either end, subnormal and near-subnormal across 0,
-  off 0 up to the criterion, far tails
-  out to |a| near 2^12.5, one and two subnormals wide, q near ½), drawn clear of the
-  criterion: the log pdf within the log-density's rounding of mpmath, cdf and sf within 2^-50 relative and summing to 1,
-  the ppf within its contract; #332's `DIST` formulas, the far-tail pdf among them; and the midpoint form taken only where its true error is
-  within a quarter unit, with the bound above that error; on wide intervals within ±4, some with an end near 0, and
-  #332's fifth-review two, at a y where [a, y] or [y, b] crosses the criterion (bisected over the doubles) and its
-  mirror, the CDF does not fall nor the SF rise over the 128 doubles about y, nor between `DIST`'s answers at that
-  review's two arguments. References at 80 digits from Φ, or from φ's integral over
-  [0, 1] scaled by φ(a) and the width where Φ(b) − Φ(a) would keep too few digits. From
-  `tests/tools/generate_normal_cdf_nearest_reference.py`.
+  residual, so the wrong-side one fails. From `tests/tools/generate_normal_cdf_nearest_reference.py`.
 - The round-2 check that the truncated sum rounds as `normalCdfExcess(z, 0)` does is removed: it rejects a correct
   answer inside the band, where the two sums may round to different neighbours, and outside it is implied by the
   nearest assertion; the term-count test now guards the cut. Rewiring `normalCdf` to the full series cannot be told
   from doubles alone, as both are correct.
+- `tests/engine/test_distFit.ts`: `DIST.FIT` on 1, 2, 3, 3, 4, 5 with "truncnorm" answers #NUM!, main's answer, which the
+  narrow form had replaced with a maximum that does not exist.
 - `tests/engine/fixtureFields.ts`: the fixture readers this suite and `test_normalQuantileNearest.ts` shared by copy.
 - `tests/engine/test_normalQuantileNearest.ts`: the snapshots of main's quantile within Φ(±SERIES_REACH) move into the new
   fixture as mpmath references; the snapshots beyond stay.

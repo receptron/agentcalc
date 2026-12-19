@@ -9,7 +9,7 @@ import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetErr
 import {
   areValidParameters,
   cumulative,
-  logDensities,
+  logDensity,
   parameterNames,
   parametersOf,
   standardFamily,
@@ -94,7 +94,8 @@ const FITTERS: Record<FitFamily, (values: number[], loc: number | null) => Famil
 };
 
 /** numpy.sum of scipy's logpdf at the parameters. */
-export const logLikelihood = (family: FitFamily, parameters: FamilyParameters, values: number[]): number => numpySum(logDensities(family, parameters, values));
+export const logLikelihood = (family: FitFamily, parameters: FamilyParameters, values: number[]): number =>
+  numpySum(values.map((x) => logDensity(family, parameters, x)));
 
 /** The tuple as scipy returns it from `fit`. */
 const tupleOf = ({ shapes, loc, scale }: FamilyParameters): number[] => [...shapes, loc, scale];

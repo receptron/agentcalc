@@ -454,3 +454,9 @@ describe(`fits and tests over generated samples (seed ${baseSeed})`, () => {
     });
   });
 });
+
+describe("truncnorm on a sample whose likelihood has no maximum", () => {
+  it("answers #NUM!, as scipy's fit finds none on 1, 2, 3, 3, 4, 5", () => {
+    assert.equal(answer('=DIST.FIT(A1:A6, "truncnorm")', [[1], [2], [3], [3], [4], [5]]), "#NUM!");
+  });
+});
