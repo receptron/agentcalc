@@ -11,6 +11,8 @@ mean brings the answer back below the largest double, the term's infinity made t
 ## Fix
 
 - `parametricVar` routes `mean + spread · z` through `locationPlusScaled` (`location-scale-math.ts`).
+- Non-finite fits answer as main: where the fitted mean or spread is not finite, both functions keep main's plain
+  expression at every confidence; the fit's own overflow is #319's.
 - `CVAR`'s parametric method moves to a pure file, `normal-shortfall-math.ts`: `mean − (spread · φ(z)) / α` as written
   where that term is finite, bit for bit; where it overflows, `sumOfProducts(mean, [spread], [−(φ(z) / α)])`, so the
   factor φ(z) / α is rounded once (on top of φ's and z's own error) and the sum is rounded once. Not
@@ -27,8 +29,7 @@ Left:
   infinite and both functions are `#NUM!` though the answer is finite. A separate step (#319).
 - The spread is `sampleStdev` through `overflowSafe`, which still answers Infinity where the spread itself is past the
   largest double (`{-1.5E308,1.5E308}`): `VAR.PARAM` at 0.6 and `CVAR` at 0.5 are `#NUM!` though their answers are
-  finite. Goes with #319. At confidence 0.5, z is exactly 0, so `VAR.PARAM` answers the mean, as the zero term is
-  dropped from the sum; main formed Infinity · 0 and answered `#NUM!`.
+  finite. Goes with #319; such a fit answers as main, `#NUM!` here at every confidence, 0.5 included.
 - `normalQuantile`'s own accuracy (#311).
 
 ## Limits
@@ -45,7 +46,8 @@ Left:
 
 - Differential: main's `parametricVar` and `conditionalVar` copied into a scratch harness, run beside the new code over
   generated ordinary, huge and near-edge series, compared with `Object.is`; every changed answer must be one where main
-  was not finite, and every answer where main was not finite is checked against the exact oracle.
+  was not finite with a finite fit, every answer with a non-finite fit must equal main's, and every overflowing term of
+  a finite fit is checked against the exact oracle.
 - References from mpmath in `tests/tools/generate_inverse_subnormal_target_reference.py`.
 - Tests: both issue formulas, a cancelling mean, an answer past the largest double still `#NUM!`, ordinary answers
   unchanged, unit tests of the pure function both ways; each test fails when its part of the fix is reverted.

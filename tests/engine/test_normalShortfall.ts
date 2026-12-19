@@ -82,9 +82,14 @@ describe("VAR.PARAM and CVAR where the spread times the normal factor overflows"
     assert.equal(formulaValue('=CVAR({1.47735944498054E308,-1.47735944498054E308,-2.4E292},0.72655,"parametric")'), "#NUM!");
   });
 
-  it("answer the mean where z is 0, though the fitted spread is past the largest double", () => {
+  it("answer as main where the fitted spread is past the largest double (#319), z of 0 included", () => {
     assert.equal(sampleStdev([-1.5e308, 1.5e308]), Number.POSITIVE_INFINITY);
-    assert.equal(formulaValue("=VAR.PARAM({-1.5E308,1.5E308},0.5)"), 0);
+    [
+      "=VAR.PARAM({-1.5E308,1.5E308},0.5)",
+      "=VAR.PARAM({-1.4E308,1.5E308},0.5)",
+      '=CVAR({-1.5E308,1.5E308},0.5,"parametric")',
+      '=CVAR({-1.4E308,1.5E308},0.5,"parametric")',
+    ].forEach((formula) => assert.equal(formulaValue(formula), "#NUM!", formula));
   });
 
   it("stay #NUM! where the answer is past the largest double", () => {
@@ -131,5 +136,7 @@ describe("normalShortfall", () => {
     assert.equal(normalShortfall(-LARGEST, LARGEST / 2, 0.01), Number.NEGATIVE_INFINITY);
     assert.ok(Number.isNaN(normalShortfall(Number.NaN, LARGEST, 0.025)));
     assert.ok(Number.isNaN(normalShortfall(0, 1, Number.NaN)));
+    // Spread times the rounded factor is finite here though the written term overflows.
+    assert.ok(Number.isNaN(normalShortfall(Number.POSITIVE_INFINITY, 1.17964359795956e308, 1 - 0.84098)));
   });
 });

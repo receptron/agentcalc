@@ -84,10 +84,16 @@ function normalFit(returns: readonly number[], confidence: number): { mean: numb
   return { mean: sampleMean(returns), spread, tail: 1 - confidence };
 }
 
+/** mean + spread · z; a fit whose mean or spread overflowed keeps the plain sum, as its rounding is not this rule's. */
+function fittedQuantile(mean: number, spread: number, tail: number): number {
+  const z = normalQuantile(tail);
+  return Number.isFinite(mean) && Number.isFinite(spread) ? locationPlusScaled(mean, spread, z) : mean + spread * z;
+}
+
 /** `norm.ppf(1 - confidence, r.mean(), r.std(ddof=1))`. */
 export function parametricVar(returns: readonly number[], confidence: number): Answer {
   const fit = normalFit(returns, confidence);
-  return "mean" in fit ? locationPlusScaled(fit.mean, fit.spread, normalQuantile(fit.tail)) : fit;
+  return "mean" in fit ? fittedQuantile(fit.mean, fit.spread, fit.tail) : fit;
 }
 
 /** Historical: the mean of the returns at or below the historical VaR; parametric: the normal fit's
