@@ -5,12 +5,19 @@
  * - ∫csc u = ln|tan(u/2)| and ∫sec u = ln|tan(u/2 + π/4)|: the half-angle forms keep their digits near a pole, where
  *   ln|csc u + cot u| and ln|sec u + tan u| would subtract two numbers near 1/ε;
  * - ∫tanh u = ln cosh u, written |u| + ln((1 + (e^(−|u|))²)/2) so the text stays finite where COSH(u) would overflow.
- * - the squares: ∫tan² u = tan u − u, ∫sec² u = tan u, ∫csc² u = −cot u, ∫cot² u = −cot u − u (squareAntiderivative).
+ * - the squares: ∫tan² u = tan u − u, ∫sec² u = tan u, ∫csc² u = −cot u, ∫cot² u = −cot u − u, ∫tanh² u = u − tanh u
+ *   (squareAntiderivative);
+ * - a polynomial of degree at most 1 times sec², csc², sec·tan or csc·cot, by parts once (linearSecantParts).
  * Pure: it only builds expressions with the writer it is given.
  */
 
+import type { Fraction } from "./rational-math";
+import { divide, fraction, isZero, multiply, negate, polyScale, ZERO, type RationalPolynomial } from "./rational-polynomial-math";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import type { Expr } from "./symbolic-expression";
+
+// A polynomial of degree at most 1 has at most two coefficients.
+const LINEAR_LENGTH = 2;
 
 export type TangentName = "TAN" | "COT" | "SEC" | "CSC" | "TANH";
 
@@ -18,24 +25,67 @@ const TANGENT_NAMES: readonly string[] = ["TAN", "COT", "SEC", "CSC", "TANH"];
 
 export const isTangentName = (name: string): name is TangentName => TANGENT_NAMES.includes(name);
 
-/** ∫f(u)² du = sign·call(u) − (minusU ? u : 0), from tan² = sec² − 1, cot² = csc² − 1, (tan)′ = sec², (cot)′ = −csc². */
+/**
+ * ∫f(u)² du = sign·call(u) + uTerm·u, from tan² = sec² − 1, cot² = csc² − 1, tanh² = 1 − sech², (tan)′ = sec²,
+ * (cot)′ = −csc² and (tanh)′ = sech².
+ */
 export interface SquareAntiderivative {
-  readonly call: "TAN" | "COT";
+  readonly call: "TAN" | "COT" | "TANH";
   readonly sign: 1 | -1;
-  /** Whether the antiderivative has −u, the integral of the −1 in tan² = sec² − 1 or cot² = csc² − 1. */
-  readonly minusU: boolean;
+  /** The multiple of u in the antiderivative: the integral of the ±1 in the identity. */
+  readonly uTerm: -1 | 0 | 1;
 }
 
 // A Map, so a name such as "constructor" finds nothing; frozen entries, so no caller can change a later answer.
 const SQUARES: ReadonlyMap<string, SquareAntiderivative> = new Map([
-  ["TAN", Object.freeze<SquareAntiderivative>({ call: "TAN", sign: 1, minusU: true })],
-  ["SEC", Object.freeze<SquareAntiderivative>({ call: "TAN", sign: 1, minusU: false })],
-  ["CSC", Object.freeze<SquareAntiderivative>({ call: "COT", sign: -1, minusU: false })],
-  ["COT", Object.freeze<SquareAntiderivative>({ call: "COT", sign: -1, minusU: true })],
+  ["TAN", Object.freeze<SquareAntiderivative>({ call: "TAN", sign: 1, uTerm: -1 })],
+  ["SEC", Object.freeze<SquareAntiderivative>({ call: "TAN", sign: 1, uTerm: 0 })],
+  ["CSC", Object.freeze<SquareAntiderivative>({ call: "COT", sign: -1, uTerm: 0 })],
+  ["COT", Object.freeze<SquareAntiderivative>({ call: "COT", sign: -1, uTerm: -1 })],
+  ["TANH", Object.freeze<SquareAntiderivative>({ call: "TANH", sign: -1, uTerm: 1 })],
 ]);
 
-/** The antiderivative of the square of TAN, SEC, CSC or COT; null for any other name. */
+/** The antiderivative of the square of TAN, SEC, CSC, COT or TANH; null for any other name. */
 export const squareAntiderivative = (name: string): SquareAntiderivative | null => SQUARES.get(name) ?? null;
+
+/** g(u) among SEC², CSC², SEC·TAN and CSC·COT, with ∫g(u) du = sign·integrated(u). */
+export interface SecantProduct {
+  readonly integrated: "TAN" | "COT" | "SEC" | "CSC";
+  readonly sign: 1 | -1;
+}
+
+// Keyed by the factor names in alphabetical order, joined with "*".
+const SECANT_PRODUCTS: ReadonlyMap<string, SecantProduct> = new Map([
+  ["SEC*SEC", Object.freeze<SecantProduct>({ integrated: "TAN", sign: 1 })],
+  ["CSC*CSC", Object.freeze<SecantProduct>({ integrated: "COT", sign: -1 })],
+  ["SEC*TAN", Object.freeze<SecantProduct>({ integrated: "SEC", sign: 1 })],
+  ["COT*CSC", Object.freeze<SecantProduct>({ integrated: "CSC", sign: -1 })],
+]);
+
+const PRODUCT_FACTORS = 2;
+
+/** The product two factor names make (in either order, a square as its name twice); null for anything else. */
+export const secantProduct = (names: readonly string[]): SecantProduct | null =>
+  names.length === PRODUCT_FACTORS && names.every((name) => !name.includes("*")) ? (SECANT_PRODUCTS.get([...names].sort().join("*")) ?? null) : null;
+
+export interface LinearSecantParts {
+  /** W(x) = sign·p(x)/a, the factor of integrated(u). */
+  wave: Fraction[];
+  /** c = −sign·p′/a², the factor of the antiderivative of integrated(u) in u. */
+  log: Fraction;
+}
+
+/**
+ * ∫p(x)·g(u) dx = W(x)·F(u) + c·H(u) by parts, for g with ∫g du = sign·F(u), H with H′ = F, and p of degree at most 1
+ * (a degree-2 p would leave ∫x·F(u), which is not elementary); null past degree 1 or for a zero slope.
+ */
+export function linearSecantParts(p: RationalPolynomial, slope: Fraction, sign: 1 | -1): LinearSecantParts | null {
+  if (p.length > LINEAR_LENGTH || isZero(slope)) return null;
+  const signed = fraction(BigInt(sign));
+  const [, c1 = ZERO] = p;
+  const wave = polyScale(p, divide(signed, slope));
+  return { wave, log: negate(divide(multiply(signed, c1), multiply(slope, slope))) };
+}
 
 const HALF_ANGLE_DIVISOR = 2;
 const QUARTER_TURN_DIVISOR = 4;
