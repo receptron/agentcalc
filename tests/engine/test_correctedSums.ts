@@ -8,6 +8,7 @@ import { correctedSumOfProducts, correctedSumOfSquares } from "../../src/engine/
 import { intercept, mean, rSquared, slope, sumOfSquaredDeviations } from "../../src/engine/functions/analysis-math.ts";
 import { forecastLinear, sampleCovariance, standardErrorOfEstimate, trendAt } from "../../src/engine/functions/regression-math.ts";
 import { sampleVariance } from "../../src/engine/functions/statistical-math.ts";
+import { exactDot } from "../../src/engine/functions/exact-residual-math.ts";
 import { seededRandom, type Random } from "./seededRandom.ts";
 
 const EPSILON = 2 ** -53;
@@ -45,7 +46,8 @@ describe("the corrected sum of products", () => {
   });
 
   it("is never below 0 for values that barely vary, and NaN when a deviation is not finite", () => {
-    assert.ok(correctedSumOfSquares([1e-17, 1e-17, 1e-17]) >= 0);
+    assert.ok(correctedSumOfProducts([0.05, 0.05, 0.05], [0.05, 0.05, 0.05]) < 0);
+    assert.equal(correctedSumOfSquares([0.05, 0.05, 0.05]), 0);
     assert.ok(Number.isNaN(correctedSumOfSquares([1, Number.POSITIVE_INFINITY])));
   });
 });
@@ -144,15 +146,27 @@ describe("generated whole numbers far from 0", () => {
   });
 });
 
+/** The spacing of doubles at `value`: Dot2 is not rounded once, so it may land a neighbour away from the exact sum. */
+const ulpOf = (value: number): number => 2 ** (Math.floor(Math.log2(Math.abs(value))) - 52);
+
 describe("data near 0 against its spread", () => {
   const seed = Number(process.env["SUMS_SEED"] ?? Math.floor(Math.random() * 1e6));
-  it(`gives DEVSQ exactly the plain two-pass sum, the correction being below its last digit (seed ${seed})`, () => {
+  it(`gives DEVSQ within an ulp of the deviations' sum of squares rounded once, the correction being below its last digit (seed ${seed})`, () => {
     const random = seededRandom(seed);
     Array.from({ length: 400 }).forEach(() => {
       const values = Array.from({ length: 2 + Math.floor(random() * 28) }, () => Math.round((random() * 2000 - 1000) * 100) / 100);
       const center = mean(values);
-      const plain = values.reduce((sum, value) => sum + (value - center) ** 2, 0);
-      assert.equal(sumOfSquaredDeviations(values), plain, `seed ${seed}: ${JSON.stringify(values)}`);
+      const deviations = values.map((value) => value - center);
+      const exact = exactDot(deviations, deviations);
+      assert.ok(Math.abs(sumOfSquaredDeviations(values) - exact) <= ulpOf(exact), `seed ${seed}: ${JSON.stringify(values)}`);
     });
+  });
+
+  it("lands a neighbour from the exact sum where Dot2 does (seed 261907's sample)", () => {
+    const values = [958.9, -160.4, -313.3, 956];
+    const center = mean(values);
+    const deviations = values.map((value) => value - center);
+    assert.equal(exactDot(deviations, deviations), 1438045.9000000001);
+    assert.equal(sumOfSquaredDeviations(values), 1438045.9);
   });
 });

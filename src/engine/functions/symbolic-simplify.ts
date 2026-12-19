@@ -2,7 +2,7 @@
  * Building expressions with DERIV.TEXT's small rule set: constant folding, the 0 and 1 identities, a sign
  * pulled out of a product, and like powers collected (x*x is x^2, x^2*x^3 is x^5). The result is correct but
  * not fully simplified. Every rule keeps the value at every point where the unsimplified form has one,
- * except x/x and x-x, which (as in sympy) become 1 and 0. Pure.
+ * except x/x and x-x, which (as in sympy) become 1 and 0. SECH(g) cancels COSH(g), which is never 0. Pure.
  */
 
 import type { Expr, ExprStore } from "./symbolic-expression";
@@ -99,10 +99,26 @@ export class Algebra {
     if (rightProduct) return this.multiply(this.multiply(left, rightProduct.left), rightProduct.right);
     if (rightQuotient) return this.divide(this.multiply(left, rightQuotient.left), rightQuotient.right);
     if (leftQuotient) return this.divide(this.multiply(leftQuotient.left, right), leftQuotient.right);
-    if (leftProduct && asPower(leftProduct.right).base === asPower(right).base) return this.multiply(leftProduct.left, this.multiply(leftProduct.right, right));
+    if (leftProduct && this.coshPower(leftProduct.right).base === this.coshPower(right).base)
+      return this.multiply(leftProduct.left, this.multiply(leftProduct.right, right));
     const [first, second] = [asPower(left), asPower(right)];
     if (first.base === second.base) return this.power(first.base, this.number(first.exponent + second.exponent));
-    return this.store.arithmetic("*", left, right);
+    return this.cancelled(left, right) ?? this.store.arithmetic("*", left, right);
+  }
+
+  /** A factor as a power, SECH(g) read as COSH(g)^-1. */
+  private coshPower(node: Expr): { base: Expr; exponent: number } {
+    const power = asPower(node);
+    return power.base.kind === "call" && power.base.name === "SECH" ? { base: this.store.call("COSH", power.base.args), exponent: -power.exponent } : power;
+  }
+
+  /** SECH(g)^a*COSH(g)^b as one power of the larger, or 1, as main's COSH(g)^b/COSH(g)^a cancels; else null. */
+  private cancelled(left: Expr, right: Expr): Expr | null {
+    const [first, second] = [this.coshPower(left), this.coshPower(right)];
+    if (first.base !== second.base || first.base.kind !== "call") return null;
+    const exponent = first.exponent + second.exponent;
+    if (exponent === 0) return this.store.number(1);
+    return exponent > 0 ? this.power(first.base, this.number(exponent)) : this.power(this.store.call("SECH", first.base.args), this.number(-exponent));
   }
 
   /** A quotient with like powers cancelled into one power. */

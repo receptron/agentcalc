@@ -1,15 +1,16 @@
 /**
  * GPR: not an Excel function; Gaussian process regression as scikit-learn 1.10.0's GaussianProcessRegressor
- * with kernel ConstantKernel() * k + WhiteKernel() and normalize_y=True, its hyperparameters held at the
- * values given. The rules live in gp-kernel-math.ts and gp-regression-math.ts.
+ * with kernel ConstantKernel() * k + WhiteKernel() and normalize_y=True: a hyperparameter given is held, one
+ * left out is fitted. The rules live in gp-kernel-math.ts, gp-regression-math.ts and gp-fitting-math.ts.
  */
 
 import { fitsInSheet } from "../cellArray";
 import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, finiteOrNum } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
-import { asScikitLearnKeepsThem, KERNEL_KINDS, MATERN_SMOOTHNESSES, type KernelKind, type KernelSettings } from "./gp-kernel-math";
-import { gpFit, gpPredictions, type GpFit } from "./gp-regression-math";
+import { asScikitLearnKeepsThem, KERNEL_KINDS, MATERN_SMOOTHNESSES, type Adjustable, type KernelKind } from "./gp-kernel-math";
+import { gpFitted, type HeldSettings } from "./gp-fitting-math";
+import { gpPredictions, type GpFit } from "./gp-regression-math";
 import { matrixArg } from "./matrix";
 import type { Matrix } from "./matrix-math";
 import { isLeftOut, numberArg, type Read } from "./table-args";
@@ -24,6 +25,9 @@ export const MAX_TRAINING_POINTS = 500;
 // Each prediction is a triangular solve, square in the training points; past this many multiply-adds in all,
 // new points × training points², it is #NUM!.
 export const MAX_PREDICTION_WORK = 2 ** 28;
+// Fitting evaluates the likelihood and its gradient, each cubic in the points, tens of times; past this many points
+// a hyperparameter left out is #NUM!.
+export const MAX_FITTED_POINTS = 100;
 // scikit-learn's Matern default ν.
 const DEFAULT_SMOOTHNESS = 1.5;
 
@@ -64,9 +68,9 @@ function trainingArgs(args: string[], context: FunctionContext): Read<Training> 
   return asked.length * points.length ** 2 > MAX_PREDICTION_WORK ? NUM_ERROR : { points, values, asked };
 }
 
-/** A hyperparameter that is held fixed: left out is #N/A (fitting it is not available yet); `valid` decides #NUM!. */
-function fixedArg(args: string[], context: FunctionContext, at: number, valid: (value: number) => boolean): Read<number> {
-  if (isLeftOut(args, at)) return NA_ERROR;
+/** A hyperparameter: left out is null, to be fitted; `valid` decides #NUM!. */
+function hyperparameterArg(args: string[], context: FunctionContext, at: number, valid: (value: number) => boolean): Read<number | null> {
+  if (isLeftOut(args, at)) return null;
   const value = numberArg(args, context, at);
   if (isSpreadsheetErrorValue(value)) return value;
   return valid(value) && Number.isFinite(value) ? value : NUM_ERROR;
@@ -74,33 +78,46 @@ function fixedArg(args: string[], context: FunctionContext, at: number, valid: (
 
 const isPositive = (value: number): boolean => value > 0;
 
-/** The kernel's shape: none for the RBF (#VALUE! if given), Matérn's ν among 0.5, 1.5 and 2.5 (1.5 left out),
- *  the rational quadratic's α above 0. */
-function shapeArg(args: string[], context: FunctionContext, kind: KernelKind): Read<number> {
+/** The kernel's shape: none for the RBF (#VALUE! if given), Matérn's ν among 0.5, 1.5 and 2.5 (1.5 left out,
+ *  never fitted), the rational quadratic's α above 0 (fitted when left out). */
+function shapeArg(args: string[], context: FunctionContext, kind: KernelKind): Read<number | null> {
   if (kind === "rbf") return isLeftOut(args, SHAPE_PLACE) ? 0 : VALUE_ERROR;
-  if (kind === "rational_quadratic") return fixedArg(args, context, SHAPE_PLACE, isPositive);
+  if (kind === "rational_quadratic") return hyperparameterArg(args, context, SHAPE_PLACE, isPositive);
   if (isLeftOut(args, SHAPE_PLACE)) return DEFAULT_SMOOTHNESS;
-  return fixedArg(args, context, SHAPE_PLACE, (value) => MATERN_SMOOTHNESSES.includes(value));
+  return hyperparameterArg(args, context, SHAPE_PLACE, (value) => MATERN_SMOOTHNESSES.includes(value));
 }
 
-interface Scales {
-  lengthScale: number;
-  amplitude: number;
-  shape: number;
-}
+type Hyperparameters = Record<Adjustable, number | null>;
+
+// scikit-learn's theta order.
+const ADJUSTABLES: readonly Adjustable[] = ["amplitude", "shape", "lengthScale", "noise"];
+// The value a free hyperparameter holds until the fit replaces it.
+const UNFITTED = 1;
 
 /** length_scale, amplitude and shape, in that order. */
-function scalesArgs(args: string[], context: FunctionContext, kind: KernelKind): Read<Scales> {
-  const lengthScale = fixedArg(args, context, LENGTH_SCALE_PLACE, isPositive);
+function scalesArgs(args: string[], context: FunctionContext, kind: KernelKind): Read<Omit<Hyperparameters, "noise">> {
+  const lengthScale = hyperparameterArg(args, context, LENGTH_SCALE_PLACE, isPositive);
   if (isSpreadsheetErrorValue(lengthScale)) return lengthScale;
-  const amplitude = fixedArg(args, context, AMPLITUDE_PLACE, isPositive);
+  const amplitude = hyperparameterArg(args, context, AMPLITUDE_PLACE, isPositive);
   if (isSpreadsheetErrorValue(amplitude)) return amplitude;
   const shape = shapeArg(args, context, kind);
   return isSpreadsheetErrorValue(shape) ? shape : { lengthScale, amplitude, shape };
 }
 
+/** The given hyperparameters after scikit-learn's log/exp round trip, and the free ones named. */
+function heldSettings(kind: KernelKind, given: Hyperparameters): HeldSettings {
+  const settings = asScikitLearnKeepsThem({
+    kind,
+    amplitude: given.amplitude ?? UNFITTED,
+    lengthScale: given.lengthScale ?? UNFITTED,
+    shape: given.shape ?? UNFITTED,
+    noise: given.noise ?? UNFITTED,
+  });
+  return { settings, free: ADJUSTABLES.filter((name) => given[name] === null) };
+}
+
 interface Model {
-  settings: KernelSettings;
+  held: HeldSettings;
   part: GprPart;
 }
 
@@ -108,12 +125,12 @@ interface Model {
 function modelArgs(args: string[], context: FunctionContext): Read<Model> {
   const kind = wordArg(args, context, KERNEL_PLACE, KERNEL_KINDS, "rbf");
   if (isSpreadsheetErrorValue(kind)) return kind;
-  const noise = fixedArg(args, context, NOISE_PLACE, (value) => value >= 0);
+  const noise = hyperparameterArg(args, context, NOISE_PLACE, (value) => value >= 0);
   if (isSpreadsheetErrorValue(noise)) return noise;
   const part = wordArg(args, context, PART_PLACE, GPR_PARTS, "prediction");
   if (isSpreadsheetErrorValue(part)) return part;
   const scales = scalesArgs(args, context, kind);
-  return isSpreadsheetErrorValue(scales) ? scales : { settings: asScikitLearnKeepsThem({ kind, noise, ...scales }), part };
+  return isSpreadsheetErrorValue(scales) ? scales : { held: heldSettings(kind, { ...scales, noise }), part };
 }
 
 /** The hyperparameters and the log marginal likelihood, a labelled row each. */
@@ -139,7 +156,8 @@ const gprHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(training)) return training;
   const model = modelArgs(args, context);
   if (isSpreadsheetErrorValue(model)) return model;
-  const fit = gpFit(model.settings, training.points, training.values);
+  if (model.held.free.length > 0 && training.points.length > MAX_FITTED_POINTS) return NUM_ERROR;
+  const fit = gpFitted(model.held, training.points, training.values);
   if (isSpreadsheetErrorValue(fit)) return fit;
   if (model.part === "parameters") return parameterRows(fit);
   if (!fitsInSheet(training.asked.length, PREDICTION_COLUMNS)) return NUM_ERROR;
@@ -154,6 +172,10 @@ functionRegistry.register({
   category: "Statistical",
   spills: true,
   description:
-    'Gaussian process regression of y on the points x (a row each) as scikit-learn\'s GaussianProcessRegressor with ConstantKernel()*kernel+WhiteKernel() and normalize_y: kernel "rbf" (the default), "matern" (shape ν 0.5, 1.5 or 2.5) or "rational_quadratic" (shape α), its noise, length_scale and amplitude held at the values given; part "prediction" (the default) spills the predictive mean and standard deviation at each row of new_x, "parameters" the hyperparameters and log marginal likelihood (not an Excel function)',
-  examples: ['GPR(A2:A40, B2:B40, D2:D200, "rbf", 0.1, , 1.5, 2)', 'GPR(A2:B40, C2:C40, E2:F20, "matern", 0.01, "parameters", 0.5, 1, 2.5)'],
+    'Gaussian process regression of y on the points x (a row each) as scikit-learn\'s GaussianProcessRegressor with ConstantKernel()*kernel+WhiteKernel() and normalize_y: kernel "rbf" (the default), "matern" (shape ν 0.5, 1.5 or 2.5) or "rational_quadratic" (shape α), each of noise, length_scale, amplitude and α held at the value given or, left out, fitted by maximising the log marginal likelihood (at most 100 points); part "prediction" (the default) spills the predictive mean and standard deviation at each row of new_x, "parameters" the hyperparameters and log marginal likelihood (not an Excel function)',
+  examples: [
+    'GPR(A2:A40, B2:B40, D2:D200, "rbf", 0.1, , 1.5, 2)',
+    "GPR(A2:A40, B2:B40, D2:D200)",
+    'GPR(A2:B40, C2:C40, E2:F20, "matern", 0.01, "parameters", 0.5, 1, 2.5)',
+  ],
 });

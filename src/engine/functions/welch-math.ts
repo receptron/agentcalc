@@ -32,9 +32,13 @@ export function segmentStarts(count: number, { length, overlap }: SegmentPlan): 
   return Array.from({ length: Math.floor((count - overlap) / step) }, (_, index) => index * step);
 }
 
+/** A segment detrended, then multiplied by the window. */
+export const windowedSegment = (values: readonly number[], start: number, plan: SegmentPlan): number[] =>
+  detrended(values.slice(start, start + plan.length), plan.detrend).map((value, index) => value * (plan.window[index] ?? 0));
+
 /** A segment's transform: detrended, then multiplied by the window. */
 export function segmentTransform(values: readonly number[], start: number, plan: SegmentPlan): ComplexSeries {
-  const piece = detrended(values.slice(start, start + plan.length), plan.detrend).map((value, index) => value * (plan.window[index] ?? 0));
+  const piece = windowedSegment(values, start, plan);
   return fourierTransform({ re: piece, im: piece.map(() => 0) }, false);
 }
 

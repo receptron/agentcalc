@@ -24,6 +24,19 @@ export const isNameSpelling = (text: string): boolean => WHOLE_NAME.test(text);
 /** The whole character that ends just before `at`, a surrogate pair kept together; "" at the start. */
 export const characterBefore = (text: string, at: number): string => LAST_CHARACTER.exec(text.slice(Math.max(0, at - LONGEST_CHARACTER), at))?.[0] ?? "";
 
+const SPACE = /\s/;
+
+/** Where the whitespace ending just before `at` starts: `at` itself when none ends there. It reads back over that
+ *  whitespace alone, not the text before it. */
+export function endBeforeSpaces(text: string, at: number): number {
+  const end = { at: Math.min(at, text.length) };
+  while (end.at > 0 && SPACE.test(text[end.at - 1] ?? "")) end.at -= 1;
+  return end.at;
+}
+
+/** The whole character that ends just before `at` once the whitespace there is passed over; "" when there is none. */
+export const characterBeforeSpaces = (text: string, at: number): string => characterBefore(text, endBeforeSpaces(text, at));
+
 /** Whether a name character ends just before `at`, so a word starting there is part of a longer name. */
 export const followsNameCharacter = (text: string, at: number): boolean => NAME_CHARACTER.test(characterBefore(text, at));
 

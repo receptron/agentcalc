@@ -5,7 +5,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { activeSetSearch, type Constraint, type SearchState } from "./active-set-math";
+import { activeSetSearch, constraintMultipliers, type ActiveSetProblem, type Constraint, type SearchState } from "./active-set-math";
 import { symmetricEigen } from "./eigen-math";
 import { scaleExponent } from "./equilibration";
 import { exactDot } from "./exact-residual-math";
@@ -100,9 +100,17 @@ function optimumOf(
   return [...x, fun].every(Number.isFinite) ? { x: x.map((value) => value + 0), fun: fun + 0 } : NUM_ERROR;
 }
 
-/** The program solved: its optimum; #N/A when infeasible; #NUM! when Q is not positive semidefinite, the program is
- *  unbounded, or a search passes its move budget; #VALUE! when Q is not symmetric. */
-export function solveQuadraticProgram(spec: QuadraticProgramSpec): QuadraticOptimum | SpreadsheetError {
+/** The search's outcome: the problem it ran on, with the equalities, the boxes and the inequalities as its constraints
+ *  in that order, and where it ended. */
+interface Searched {
+  curvature: Curvature;
+  rows: Constraint[];
+  boxes: Constraint[];
+  problem: ActiveSetProblem;
+  found: SearchState;
+}
+
+function searched(spec: QuadraticProgramSpec): Searched | SpreadsheetError {
   const curvature = semidefinite(spec.q);
   if (isSpreadsheetErrorValue(curvature)) return curvature;
   const boxes = boxRows(spec.bounds);
@@ -112,8 +120,45 @@ export function solveQuadraticProgram(spec: QuadraticProgramSpec): QuadraticOpti
   // Boxes before the inequalities: where both hold x at the same place, the working set keeps the box and x is set to it.
   const scaled = rows.map(unitScaled);
   const constraints = [...scaled.filter((row) => row.equality), ...boxes, ...scaled.filter((row) => !row.equality)];
-  const found = activeSetSearch({ ...curvature, c: spec.c, constraints }, start);
+  const problem = { ...curvature, c: spec.c, constraints };
+  const found = activeSetSearch(problem, start);
   if (found === "unbounded") return NUM_ERROR;
   if (isSpreadsheetErrorValue(found)) return found;
-  return optimumOf(curvature, spec, rows, heldBoxes(spec.bounds, constraints, found.working), found);
+  return { curvature, rows, boxes, problem, found };
+}
+
+const optimumSearched = (spec: QuadraticProgramSpec, run: Searched): QuadraticOptimum | SpreadsheetError =>
+  optimumOf(run.curvature, spec, run.rows, heldBoxes(spec.bounds, run.problem.constraints, run.found.working), run.found);
+
+/** The program solved: its optimum; #N/A when infeasible; #NUM! when Q is not positive semidefinite, the program is
+ *  unbounded, or a search passes its move budget; #VALUE! when Q is not symmetric. */
+export function solveQuadraticProgram(spec: QuadraticProgramSpec): QuadraticOptimum | SpreadsheetError {
+  const run = searched(spec);
+  return isSpreadsheetErrorValue(run) ? run : optimumSearched(spec, run);
+}
+
+/** The optimum and each row's multiplier λ, Q·x + c + Σ λᵢ·aᵢ = 0 over the rows the search ends holding (0 elsewhere,
+ *  never negative on an inequality), in the spec's order. */
+export interface QuadraticOptimumWithMultipliers extends QuadraticOptimum {
+  inequalityMultipliers: number[];
+  equalityMultipliers: number[];
+}
+
+/** solveQuadraticProgram's optimum, with the multipliers of the working set it ends on. */
+export function solveQuadraticProgramWithMultipliers(spec: QuadraticProgramSpec): QuadraticOptimumWithMultipliers | SpreadsheetError {
+  const run = searched(spec);
+  if (isSpreadsheetErrorValue(run)) return run;
+  const optimum = optimumSearched(spec, run);
+  if (isSpreadsheetErrorValue(optimum)) return optimum;
+  const multipliers = constraintMultipliers(run.problem, run.found);
+  if (isSpreadsheetErrorValue(multipliers)) return multipliers;
+  // The search held each row unit-scaled by a power of two; its multiplier on the row as given carries that factor.
+  const given = (row: Constraint, at: number): number => timesPowerOfTwo(multipliers[at] ?? 0, -scaleExponent(row.normal));
+  const equalities = spec.equalities.coefficients.length;
+  const inequalitiesFrom = equalities + run.boxes.length;
+  return {
+    ...optimum,
+    equalityMultipliers: run.rows.slice(0, equalities).map((row, at) => given(row, at)),
+    inequalityMultipliers: run.rows.slice(equalities).map((row, at) => Math.max(0, given(row, inequalitiesFrom + at))),
+  };
 }

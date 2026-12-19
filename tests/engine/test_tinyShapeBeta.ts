@@ -10,6 +10,7 @@ import { regularizedBetaFromLogs } from "../../src/engine/functions/special-func
 import { formulaValue, valueBelow } from "./formulaAnswers.ts";
 import { seededRandom } from "./seededRandom.ts";
 import { closeTo } from "./closeness.ts";
+import { referenceCases } from "./referenceFixture.ts";
 
 /** I_x(a, b), given x as its distance y from 1. */
 const betaBelow = (y: number, a: number, b: number): number => regularizedBetaFromLogs(Math.log1p(-y), Math.log(y), a, b);
@@ -87,5 +88,51 @@ describe("past the turning point of the usual evaluation", () => {
     closeTo(betaBelow(1e-7, 1e7, 1e-12), 2.1938393439574413e-13, 1e-12, "a = 1e7");
     closeTo(betaBelow(1e-12, 1e12, 1e-12), 2.1938393439574474e-13, 1e-12, "a·y = 1");
     closeTo(betaBelow(5e-12, 1e12, 1e-12), 1.148295591264534e-15, 1e-11, "a·y = 5");
+  });
+});
+
+// Taken by symmetry from the expansion in the second shape: relative error, in units of EPSILON, up to its narrow shape cap.
+const ROUTE_RELATIVE_EPSILONS = 2;
+const EXPANSION_SHAPE_CAP = 1e-7;
+
+interface TinyFirstShapeCase {
+  a: number;
+  b: number;
+  x: number;
+  value: string;
+}
+
+const isTinyFirstShapeCase = (value: unknown): value is TinyFirstShapeCase =>
+  typeof value === "object" &&
+  value !== null &&
+  ["a", "b", "x"].every((key) => typeof Reflect.get(value, key) === "number") &&
+  typeof Reflect.get(value, "value") === "string";
+
+const tinyFirstShapeBeta = ({ a, b, x }: TinyFirstShapeCase): number => regularizedBetaFromLogs(Math.log(x), Math.log1p(-x), a, b);
+
+describe("a tiny first shape below the turning point (fixtures/tiny-first-shape-beta-reference.json)", () => {
+  const cases = referenceCases("tiny-first-shape-beta-reference.json", isTinyFirstShapeCase);
+
+  it("never passes 1, within the expansion's shape cap or past it", () => {
+    cases.forEach((reference) => assert.ok(tinyFirstShapeBeta(reference) <= 1, `${JSON.stringify(reference)}: ${tinyFirstShapeBeta(reference)}`));
+  });
+
+  it("matches mpmath up to the expansion's shape cap", () => {
+    cases
+      .filter(({ a }) => a <= EXPANSION_SHAPE_CAP)
+      .forEach((reference) => {
+        const expected = Number(reference.value);
+        const answer = tinyFirstShapeBeta(reference);
+        assert.ok(Math.abs(answer - expected) <= ROUTE_RELATIVE_EPSILONS * Number.EPSILON * expected, `${JSON.stringify(reference)}: ${answer}`);
+      });
+  });
+
+  it("answers 1 in BETA.DIST where the issue saw a value above it", () => {
+    assert.equal(formulaValue("=BETA.DIST(1E-300,1E-300,2,TRUE)"), 1);
+    assert.equal(formulaValue("=BETA.DIST(0.1,1E-300,2,TRUE)"), 1);
+  });
+
+  it("keeps the correctly rounded answer just past the shape cap", () => {
+    assert.equal(formulaValue("=BETA.DIST(0.075,1.63E-5,8,TRUE)"), 0.9999923714933607);
   });
 });

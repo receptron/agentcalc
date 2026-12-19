@@ -13,6 +13,8 @@ import { forTrials, type Random } from "./seededRandom.ts";
 
 const TOLERANCE = 1e-9;
 const CONDITION_TOLERANCE = 1e-8;
+// The generator's SIGN_TIE: singular values closer than this share of the largest are a tie.
+const SIGN_TIE = 1e-9;
 const SEED = Number(process.env["MATRIX_SUBSPACE_SEED"] ?? Date.now());
 const TRIALS = 60;
 const MAX_SIDE = 6;
@@ -60,17 +62,52 @@ function close(actual: Matrix, expected: Matrix, label: string, tolerance = TOLE
   );
 }
 
+const inputOf = (formula: string): string => formula.slice(formula.indexOf("{"), formula.indexOf("}") + 1);
+const singularValues = (formula: string): number[] => spill(`=MSVD(${inputOf(formula)},"values")`)[0] ?? [];
+// Values at or below σmax·ε are not resolved: the engine treats them as the implicit zeros of a wide matrix.
+const resolvedValues = (values: readonly number[]): number[] => values.filter((value) => value > Number.EPSILON * (values[0] ?? 0));
+
 // The fixture's distinct flag covers only min(m,n) values. A wide matrix
 // also has n-m implicit zeros, whose SciPy vectors can rotate freely.
-// Check the signed completion independently via full MQR with zero padding.
+// Check the signed completion independently via full MQR with zero padding,
+// keeping every resolved vector, those rcond discards included, before it.
 function checkNullCompletion(formula: string, actual: Matrix, target: Matrix): void {
-  const input = formula.slice(formula.indexOf("{"), formula.indexOf("}") + 1);
-  const v = spill(`=MSVD(${input},"V")`);
+  const v = spill(`=MSVD(${inputOf(formula)},"V")`);
   const rank = actual.length - width(actual);
-  const padded = v.map((row) => [...row.slice(0, rank), ...Array.from({ length: width(actual) }, () => 0)]);
+  const resolved = resolvedValues(singularValues(formula)).length;
+  const padded = v.map((row) => [...row.slice(0, resolved), ...Array.from({ length: actual.length - resolved }, () => 0)]);
   const q = spill(`=MQR(${literal(padded)},"Q")`);
   close(actual, transpose(transpose(q).slice(rank).map(withLeadingPositive)), formula);
   close(projector(actual), target, formula);
+}
+
+/** The singular value each column of a MORTH or MNULL basis belongs to, an unresolved or implicit one as 0. */
+function columnValues(formula: string, basis: Matrix): number[] {
+  const resolved = resolvedValues(singularValues(formula));
+  const offset = formula.startsWith("=MNULL(") ? basis.length - width(basis) : 0;
+  return Array.from({ length: width(basis) }, (_, j) => resolved[offset + j] ?? 0);
+}
+
+/** Runs of columns whose singular values tie, as the generator's distinct flag judges a tie. */
+const tiedGroups = (values: readonly number[]): number[][] =>
+  values.reduce<number[][]>((groups, value, j) => {
+    const last = groups.at(-1);
+    const start = values[last?.[0] ?? 0] ?? 0;
+    if (last !== undefined && Math.abs(value - start) <= SIGN_TIE * (values[0] || 1)) last.push(j);
+    else groups.push([j]);
+    return groups;
+  }, []);
+
+const columnsOf = (a: Matrix, indices: readonly number[]): Matrix => a.map((row) => indices.map((j) => row[j] ?? Number.NaN));
+
+// A basis whose spectrum repeats only in part: each distinct value's vector is checked alone, and only a run of tied
+// values, whose vectors can rotate among themselves, by its projector.
+function checkByValueGroups(formula: string, actual: Matrix, expected: Matrix): void {
+  tiedGroups(columnValues(formula, actual)).forEach((group) => {
+    const [mine, theirs] = [columnsOf(actual, group), columnsOf(expected, group)];
+    if (group.length === 1) close(mine, theirs, `${formula} column ${group[0]}`);
+    else close(projector(mine), projector(theirs), `${formula} columns ${group.join(",")}`);
+  });
 }
 
 function checkReference({ formula, expected, projector: target, distinct }: ReferenceCase): void {
@@ -83,8 +120,10 @@ function checkReference({ formula, expected, projector: target, distinct }: Refe
   if (!width(expected)) return assert.equal(formulaValue(formula), "#CALC!", formula);
   const actual = spill(formula);
   assert.equal(width(actual), width(expected), formula);
-  if (target && !distinct) close(projector(actual), target, formula);
-  else if (target && formula.startsWith("=MNULL(") && expected.length - formula.split(";").length > 1) checkNullCompletion(formula, actual, target);
+  if (target && !distinct) {
+    close(projector(actual), target, formula);
+    checkByValueGroups(formula, actual, expected);
+  } else if (target && formula.startsWith("=MNULL(") && expected.length - formula.split(";").length > 1) checkNullCompletion(formula, actual, target);
   else close(actual, expected, formula);
 }
 
@@ -121,6 +160,9 @@ it("reads condition orders like MNORM with a spectral default", () => {
     ["=MCOND({1,2;2,4})", "#NUM!"],
     ["=MCOND({1,2;2,4},-2)", 0],
     ["=MCOND({1,0;0,0},-2)", 0],
+    // A tiny nonzero singular value is kept, not read as zero.
+    ["=MCOND({1,0;0,1E-16})", 1e16],
+    ["=MCOND({1,0;0,1E-16},-2)", 1e-16],
     ["=MCOND({0,0;0,0},-2)", "#NUM!"],
     ["=MCOND(0,2)", "#NUM!"],
     ["=MCOND(0,-2)", "#NUM!"],
@@ -185,6 +227,11 @@ it("orthonormalizes tiny correlated columns retained by the default cutoff", () 
   assert.equal(width(q), rank);
   close(product(transpose(q), q), identity(rank), "Qᵀ·Q", 1e-12);
   if (rank === width(a)) close(product(projector(q), a), a, "Q·Qᵀ·A", 1e-12);
+});
+
+it("re-orthonormalizes a wide null basis built from tiny correlated rows", () => {
+  const n = spill("=MNULL({1,0,0,0;0,1E-15,0,0;0,4E-17,1E-15,0},1E-14)");
+  close(product(transpose(n), n), identity(width(n)), "Nᵀ·N", 1e-12);
 });
 
 it("treats unresolved singular values as zero even with rcond 0", () => {

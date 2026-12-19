@@ -61,6 +61,15 @@ export function internalLiterals(formula: string): string {
   return pieces.join("");
 }
 
+/** Where quoted text opening at `start` (either quote) ends, by the rule of the form the text is written in. */
+export type QuoteRule = (text: string, start: number) => number;
+
+/** The evaluator's form: `\` escapes the next character, so an escaped quote does not close the text. */
+export const EVALUATOR_QUOTES: QuoteRule = endOfStringLiteral;
+
+/** A formula as a cell holds it: a quote written twice stands for one, and `\` is a character like any other. */
+export const EXCEL_QUOTES: QuoteRule = (text, start) => (text[start] === APOSTROPHE ? endOfApostrophes(text, start) : endOfExcelLiteral(text, start));
+
 const ESCAPED_CHARACTERS: Readonly<Record<string, string>> = { n: "\n", r: "\r", u2028: "\u2028", u2029: "\u2029" };
 
 /** Whether `operand` is one string literal in the evaluator's form and nothing else. It must end on

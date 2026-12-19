@@ -46,6 +46,9 @@ def matrices(rng):
     yield np.zeros((4, 2)), RCOND
     yield np.eye(MAX_SIDE), None
     yield np.diag([10, 1, 0]), RCOND
+    # A resolved singular value rcond discards beside implicit zeros, and a spectrum that repeats only in part.
+    yield np.array([[10, 0, 0, 0], [0, 0, 1, 0]]), 0.2
+    yield np.diag([3, 2, 2]), None
 
 
 def signed(basis):

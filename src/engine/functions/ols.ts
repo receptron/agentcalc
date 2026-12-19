@@ -10,7 +10,7 @@ import { isRangeNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { fitRegression, linestTable, regressionData, type RegressionData } from "./linest-math";
-import { gridArg } from "./linest";
+import { fitGrids, gridArg, type FitGrids } from "./linest";
 import { scaledRegression, unscaledFit, unscaledTable } from "./linestScale";
 import { influenceTable } from "./ols-influence-math";
 import { defaultNames, olsSummary, withoutHeader, type OlsFit } from "./ols-math";
@@ -32,19 +32,22 @@ export interface OlsData {
   withConstant: boolean;
   yName: CellValue;
   names: CellValue[];
+  /** known_y and known_x as read, header included: what the readers after the fit's lay out from. */
+  grids: FitGrids;
+  hasHeader: boolean;
 }
 
 /** known_y, known_x (1, 2, 3, … when left out), const at `constAt` and, at `headerAt`, has_header. */
 export function olsData(args: string[], context: FunctionContext, headerAt: number | null, constAt = 2): OlsData | SpreadsheetError {
   const hasHeader = headerAt === null ? false : flagArg(args, context, headerAt, false);
   if (isSpreadsheetErrorValue(hasHeader)) return hasHeader;
-  const [yGrid, xGrid] = [gridArg(requiredArg(context, args, 0), context), optionalGrid(args, context, 1)];
-  const read = hasHeader ? withoutHeader(yGrid, xGrid) : { yGrid, xGrid, yName: "", names: null };
+  const grids = fitGrids(args, context);
+  const read = hasHeader ? withoutHeader(grids.yGrid, grids.xGrid) : { ...grids, yName: "", names: null };
   const data = regressionData(read.yGrid, read.xGrid);
   if (isSpreadsheetErrorValue(data)) return data;
   const withConstant = flagArg(args, context, constAt, true);
   if (isSpreadsheetErrorValue(withConstant)) return withConstant;
-  return { data, withConstant, yName: read.yName, names: read.names ?? defaultNames(data.columns.length) };
+  return { data, withConstant, yName: read.yName, names: read.names ?? defaultNames(data.columns.length), grids, hasHeader };
 }
 
 const NONROBUST: CovarianceChoice = { robust: null };
@@ -61,18 +64,15 @@ function olsFit({ data, withConstant, yName, names }: OlsData, choice: Covarianc
   return normal ? { ...summarised, normal } : summarised;
 }
 
-/** The covariance cov_type at `at` names over read's data, has_header at `headerAt`. */
-export function choiceAt(args: string[], context: FunctionContext, read: OlsData, at: number, headerAt: number): CovarianceChoice | SpreadsheetError {
-  const yGrid = gridArg(requiredArg(context, args, 0), context);
-  const hasHeader = booleanArg(args, context, headerAt, false) === true;
-  return covarianceChoice(args, context, { at, yGrid, hasHeader, count: read.data.ys.length });
-}
+/** The covariance cov_type at `at` names over read's data. */
+export const choiceAt = (args: string[], context: FunctionContext, read: OlsData, at: number): CovarianceChoice | SpreadsheetError =>
+  covarianceChoice(args, context, { at, yGrid: read.grids.yGrid, hasHeader: read.hasHeader, count: read.data.ys.length });
 
 // OLS(known_y, [known_x], [const], [has_header], [cov_type], [groups or use_correction])
 const olsHandler: FunctionHandler = (args, context) => {
   const read = olsData(args, context, 3);
   if (isSpreadsheetErrorValue(read)) return read;
-  const choice = choiceAt(args, context, read, 4, 3);
+  const choice = choiceAt(args, context, read, 4);
   return isSpreadsheetErrorValue(choice) ? choice : olsSummary(olsFit(read, choice));
 };
 

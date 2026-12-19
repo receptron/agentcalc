@@ -1,0 +1,219 @@
+/**
+ * A power of a series whose start is near the largest double: a_j·p_{k−j} and k·a_0 overflow there while the
+ * coefficient p_k does not, which once made TAYLOR answer 0 or #NUM!; so does a start whose power leaves the normal
+ * numbers. Near the smallest normal double a_j·p_{k−j} underflows instead, which once answered 0. Checked against the closed form of (A + B·x)^r and against mpmath's values (100 digits) for single
+ * coefficients. Rerun with TAYLOR_POWER_SEED=<seed>.
+ */
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { powerSeries } from "../../src/engine/functions/taylor-series-math.ts";
+import { spilledColumnBeside } from "./formulaAnswers.ts";
+import { forTrials, type Random } from "./seededRandom.ts";
+
+const SEED = Number(process.env["TAYLOR_POWER_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 5_000;
+const ORDER = 6;
+const NEAR_LARGEST_DECADE = 300;
+const LARGEST_DECADE = Math.log10(Number.MAX_VALUE);
+// r is 0.1 to 0.9 in size: A^r near the largest double stays normal, and r stays clear of the integers where the
+// recurrence's weight (r + 1)·j − k cancels.
+const EXPONENT_LEAST = 0.1;
+const EXPONENT_SPAN = 0.8;
+// Below this a coefficient is subnormal and holds fewer digits than a relative bound allows.
+const SMALLEST_NORMAL = 2.2250738585072014e-308;
+const RELATIVE_TOLERANCE = 1e-13;
+
+/** The coefficients of (A + B·x)^r: A^r · C(r, k) · (B/A)^k. */
+const closedForm = (start: number, slope: number, r: number): number[] =>
+  Array.from({ length: ORDER }, (_, k) => k).reduce<number[]>((built, k) => {
+    built.push(k === 0 ? start ** r : (built[k - 1] ?? 0) * ((r - k + 1) / k) * (slope / start));
+    return built;
+  }, []);
+
+const nearLargest = (random: Random): number => 10 ** (NEAR_LARGEST_DECADE + random() * (LARGEST_DECADE - NEAR_LARGEST_DECADE));
+const nearSmallest = (random: Random): number => 10 ** -(NEAR_LARGEST_DECADE + random() * (LARGEST_DECADE - NEAR_LARGEST_DECADE));
+
+/** Each coefficient of (start + slope·x)^r that is a normal number agrees with the closed form. */
+function matchesClosedForm(start: number, slope: number, r: number): void {
+  const answer = powerSeries([start, slope, ...Array.from({ length: ORDER - 2 }, () => 0)], r);
+  const label = `seed ${SEED}: (${start} + ${slope}x)^${r} = ${JSON.stringify(answer)}`;
+  assert.ok(answer !== null, label);
+  closedForm(start, slope, r).forEach(
+    (value, k) =>
+      Math.abs(value) < SMALLEST_NORMAL || assert.ok(Math.abs((answer[k] ?? NaN) - value) <= RELATIVE_TOLERANCE * Math.abs(value), `${label}, k = ${k}`),
+  );
+}
+
+const randomExponent = (random: Random): number => (random() < 0.5 ? -1 : 1) * (EXPONENT_LEAST + random() * EXPONENT_SPAN);
+
+describe(`powers of a series starting near the largest double (seed ${SEED})`, () => {
+  it("match the closed form of (A + B·x)^r", () => {
+    forTrials(SEED, TRIALS, (random) => {
+      const start = nearLargest(random);
+      matchesClosedForm(start, start * (2 * random() - 1), randomExponent(random));
+    });
+  });
+
+  it("match the closed form where the start is near the smallest normal double instead", () => {
+    // A series with a nonzero coefficient below the normal numbers is left as the plain recurrence answers it whole,
+    // so only series whose every coefficient is 0 or normal are drawn.
+    forTrials(SEED + 1, TRIALS, (random) => {
+      const [start, r] = [nearSmallest(random), randomExponent(random)];
+      const slope = start * (2 * random() - 1);
+      const allNormal = closedForm(start, slope, r).every((value) => value === 0 || Math.abs(value) >= SMALLEST_NORMAL);
+      if (allNormal) matchesClosedForm(start, slope, r);
+    });
+  });
+
+  it("answers TAYLOR's coefficients where they once came back 0 or #NUM!", () => {
+    const acosh = spilledColumnBeside("=TAYLOR(LAMBDA(x, ACOSH(1E154+1E153*x)), 0, 3)", [[0]]);
+    assert.ok(Math.abs(Number(acosh[3]) - 1 / 3000) <= RELATIVE_TOLERANCE / 3000, `${JSON.stringify(acosh)}`);
+    const root = spilledColumnBeside("=TAYLOR(LAMBDA(x, SQRT(1E308+1E307*x)), 0, 3)", [[0]]);
+    [1e154, 5e152, -1.25e151, 6.25e149].forEach((value, k) =>
+      assert.ok(Math.abs(Number(root[k]) - value) <= RELATIVE_TOLERANCE * Math.abs(value), `${JSON.stringify(root)}`),
+    );
+  });
+});
+
+describe("the scaled route of a power's recurrence", () => {
+  it("keeps a coefficient that is a normal number where only k·a_0, a product or the weight (r+1)·j leaves the range", () => {
+    const cases: [readonly number[], number, number, number][] = [
+      [[1e308, 0, 3e-16], 0.5, 2, 1.5e-170],
+      [[1e308, 0, 1e-16], 0.5, 2, 5e-171],
+      [[1, 0, 1e-308], 1e308, 2, 1],
+      [[1e308, 0, 1e308], 1.2e-16, 2, 1.2000000000001021e-16],
+      [[1e308, 0, 1e308], 0.9999, 2, 9.314436115620576e307],
+    ];
+    cases.forEach(([series, r, k, expected]) => {
+      const answer = powerSeries(series, r)?.[k];
+      assert.ok(
+        answer !== undefined && Math.abs(answer - expected) <= RELATIVE_TOLERANCE * Math.abs(expected),
+        `(${series.join(", ")})^${r}: p_${k} = ${answer}`,
+      );
+    });
+  });
+
+  it("leaves the plain answer where the scaled route is not sound: a start whose power is not a normal number, or an infinite term", () => {
+    assert.deepEqual(powerSeries([1e290, 1.7e308], -1.12), [0, Number.NaN]);
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(0.75+x)^2500),0,2)", [[0]]), [4.4994401489e-313, 1.49981338296874e-309, 2.4986890960259178e-306]);
+    ["ACOSH", "ASINH"].forEach((name) => assert.deepEqual(spilledColumnBeside(`=TAYLOR(LAMBDA(x, ${name}(1E154+1E154*x)), 0, 2)`, [[0]]), ["#NUM!"]));
+  });
+
+  it("keeps an exact zero and the identity power on the scaled route", () => {
+    assert.equal(powerSeries([1e55, 1e60, 0, 0, 0, 0, 0], 5)?.[6], 0);
+    assert.deepEqual(powerSeries([1, 1e155, 1.1e155, 0], 1), [1, 1e155, 1.1e155, 0]);
+    assert.deepEqual(powerSeries([1e308, 1.1e307, 2e307, 0], 1), [1e308, 1.1e307, 2e307, 0]);
+  });
+
+  it("answers as the plain recurrence does where it cannot bound a coefficient's error", () => {
+    // Cancellation and an uncertain zero each leave a coefficient the scaled route cannot vouch for; the plain
+    // recurrence's answer stands, #NUM! here.
+    [
+      "=TAYLOR(LAMBDA(x,(1+1E154*x+1E-150*x^2)^2),0,5)",
+      "=TAYLOR(LAMBDA(x,(1+1E154*x+x^2)^2),0,4)",
+      "=TAYLOR(LAMBDA(x,SQRT(2^501*(1+5*2^258*x+25*2^514*x^2+x^3))),0,3)",
+      "=TAYLOR(LAMBDA(x,SQRT(2^500+2^630*(1+2^(-30))*x+2^758*(1+2^(-29))*x^2+2^780*x^3)),0,3)",
+      // Plain coefficients the retry would expose.
+      "=TAYLOR(LAMBDA(x,(1+1E20*x+1E-20*x^2+2E307*x^5)^2),0,5)",
+      "=TAYLOR(LAMBDA(x,(3+0.1*x+1E150*x^2+x^3+1E308*x^4)^1),0,4)",
+    ].forEach((formula) => assert.deepEqual(spilledColumnBeside(formula, [[0]]), ["#NUM!"], formula));
+
+    // A scaled coefficient below the normal numbers would be rounded twice (#167): main's answer stands.
+    assert.deepEqual(powerSeries([2 ** 1023, 0, 1.4052341443621771e-169], 0.5), [9.480751908109177e153, 0, 0]);
+    // A scaled coefficient past the largest number is not an answer: x², 1E310, keeps the plain Infinity, while x³,
+    // exactly 2·a_3·a_0 + 2·a_1·a_2 = 2, is vouched for alone (main: NaN).
+    assert.deepEqual(powerSeries([1, 1e155, 0, 1], 2), [1, 2e155, Infinity, 2]);
+    // A scaled coefficient that converts to Infinity or to 0 from a nonzero value is refused as well: x³ keeps the plain
+    // NaN (0 times an earlier non-finite coefficient), where the scaled values are about 2E310 and 5E-355.
+    assert.ok(Number.isNaN(powerSeries([1, 1e155, 1e155, 0], 2)?.[3]));
+    assert.deepEqual(powerSeries([1e308, 0, 1e308, 1e-200], 0.5)?.slice(2, 3), [5e153]);
+    assert.ok(Number.isNaN(powerSeries([1e308, 0, 1e308, 1e-200], 0.5)?.[3]));
+    // (1000 + 1E102·x + 1E-100·x²)³: the x⁴ coefficient 3·a_1²·a_2 + 3·a_0·a_2² is answered.
+    const cube = powerSeries([1000, 1e102, 1e-100, 0, 0], 3);
+    assert.ok(cube !== null && Math.abs((cube[4] ?? 0) - 3e104) <= RELATIVE_TOLERANCE * 3e104, JSON.stringify(cube));
+  });
+
+  it("keeps a spill whose plain recurrence was finite where the scaled route declines", () => {
+    // −0.000666666666666666676 at 100 digits; the reciprocal root's quadratic term cancels.
+    ["ACOSH", "ASINH"].forEach((name) => {
+      const spill = spilledColumnBeside(`=TAYLOR(LAMBDA(x,${name}(1E154+1E153*x+1E152*x^2)),0,3)`, [[0]]);
+      assert.ok(Math.abs(Number(spill[3]) + 1 / 1500) <= RELATIVE_TOLERANCE / 1500, `${name}: ${JSON.stringify(spill)}`);
+    });
+  });
+
+  it("keeps the plain recurrence's rounding at an ordinary start", () => {
+    assert.equal(powerSeries([3, 3], 0.5)?.[1], 0.8660254037844387);
+  });
+});
+
+describe("a power whose plain products underflow", () => {
+  it("answers a coefficient whose plain products underflow to 0 (#167)", () => {
+    // 0.5 · a_1 / √a_0 at 50 digits.
+    assert.equal(powerSeries([2.839117556524439e-306, 1.2689682622849847e-305], 0.5)?.[1], 3.765555707582585e-153);
+  });
+
+  it("takes an underflowing step on the scaled route before an overflowing one: the squares' coefficients, correctly rounded", () => {
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E-150+1E-150*x+1E308*x^2+1E308*x^3)^2),0,3)", [[0]]), [1e-300, 2e-300, 2e158, 4e158]);
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E-150+1.2345E-20*x^2+1E308*x^3)^2),0,3)", [[0]]), [1e-300, 0, 2.4689999999999998e-170, 2e158]);
+    // The recurrence at 60 digits: a first product rounded into the subnormal range.
+    const spill = spilledColumnBeside("=TAYLOR(LAMBDA(x,(1E200+5E-324*x+1E150*x^2)^1.5),0,2)", [[0]]);
+    [9.999999999999999e299, 7.410984687618698e-224, 1.5e250].forEach((value, k) =>
+      assert.ok(Math.abs(Number(spill[k]) - value) <= RELATIVE_TOLERANCE * value, JSON.stringify(spill)),
+    );
+  });
+
+  it("keeps the plain recurrence's rounding where every product that underflows is exact", () => {
+    assert.deepEqual(powerSeries([3 * 2 ** -540, 2 ** -530, 0.1], 1), [8.33534531056904e-163, 2.8451311993408992e-160, 0.10000000000000002]);
+    // Exact first products (multiples of MIN_VALUE), then normal second ones whose rounding cancellation magnifies.
+    const m = Number.MIN_VALUE;
+    assert.equal(powerSeries([2 ** -1022, 450359962737050 * m, 34227357168016 * m], -0.5)?.[2], -3.3519519824869082e149);
+  });
+
+  it("takes any step that loses bits below the normal numbers on the scaled route, however little", () => {
+    // 0.5·MIN_VALUE rounds to 0; p_1 is 2^-564.
+    assert.equal(powerSeries([2 ** -1022, Number.MIN_VALUE], 0.5)?.[1], 2 ** -564);
+    // −0.5·3·MIN_VALUE rounds to −2·MIN_VALUE, then is multiplied by 2^511: p_1 is −3·2^458.
+    assert.equal(powerSeries([2 ** -1022, 3 * Number.MIN_VALUE], -0.5)?.[1], -3 * 2 ** 458);
+    // A loss of 2^-1076 against a sum of 2^-1024: p_2 is (1 + ε)·2^-425, which the plain step rounded to 2^-425.
+    assert.equal(powerSeries([2 ** -600, 0, (1 + Number.EPSILON) * 2 ** -724], 0.5)?.[2], (1 + Number.EPSILON) * 2 ** -425);
+    // The permit rejects some steps whose loss was harmless: at k = 5, (−2·1E-320)·p_3 is inexact. The series is then
+    // the scaled route's, within its bound, where main's plain p_4 and p_5 (0.23593749999999997, 0.008593750000000022)
+    // were closer to the true 0.23593749999999997 and 0.008593750000000015.
+    assert.deepEqual(powerSeries([1, 1, 1e-320, 0.3, 0.7, 0.2], 0.5), [1, 0.5, -0.125, 0.2125, 0.2359375, 0.008593750000000004]);
+  });
+
+  it("recovers a sum that cancels only after its products were rounded, and keeps one that cancels exactly", () => {
+    assert.equal(powerSeries([2 ** -700, 2 ** -710, 1.0625 * 2 ** -722], 0.5)?.[2], 2 ** -377);
+    assert.equal(powerSeries([2 ** -700, 2 ** -710, 2 ** -722], 0.5)?.[2], 0);
+    // Recovered only where every term of the scaled route passes its error bound: a later coefficient that cancels with
+    // an uncertain residue leaves every coefficient as the plain recurrence answers it.
+    assert.equal(powerSeries([2 ** -700, 2 ** -710, 1.0625 * 2 ** -722, 2 ** -737], 0.5)?.[2], 0);
+  });
+});
+
+describe("a coefficient the scaled route cannot answer falls back alone", () => {
+  it("answers the orders it vouches for beside one at x that is 0 or subnormal", () => {
+    // x's coefficient is 0 or subnormal, which the scaled route does not answer; x² and x³ it vouches for are mpmath's
+    // (4000 bits from the inputs as doubles), within an ulp. Main answered #NUM!, the whole series falling back.
+    const subnormalAtX: [string, number[]][] = [
+      ["1E-249", [1e25, 0, 2.5e232, -1.875e-117]],
+      ["1E-248", [1e25, 5e-324, 2.5e232, -1.8749999999999998e-116]],
+    ];
+    subnormalAtX.forEach(([b, expected]) => {
+      const formula = `=TAYLOR(LAMBDA(x,(1E100+${b}*x+1E308*x^2)^0.25),0,3)`;
+      const answers = spilledColumnBeside(formula, [[0]]).map(Number);
+      assert.deepEqual(answers.slice(0, 2), expected.slice(0, 2), formula);
+      expected
+        .slice(2)
+        .forEach((value, k) => assert.ok(Math.abs((answers[k + 2] ?? NaN) - value) <= RELATIVE_TOLERANCE * Math.abs(value), `${formula} k = ${k + 2}`));
+    });
+  });
+
+  it("answers an order whose power coefficient rounds to 0 as main does without the overflowing order after it", () => {
+    // x²'s coefficient of the square root, 5E-355, rounds to 0, which main answers for (1E308 + 1E-200·x²)^0.5 too; the
+    // product with 1E150 after it cannot bring it back. Main answered #NUM! here only because x³ overflowed in the
+    // plain route; the scaled route vouches for x³.
+    assert.deepEqual(spilledColumnBeside("=TAYLOR(LAMBDA(x,1E150*SQRT(1E308+1E-200*x^2+1E307*x^3)),0,3)", [[0]]), [1.0000000000000001e304, 0, 0, 5e302]);
+    assert.deepEqual(powerSeries([1e308, 0, 1e-200], 0.5), [1e154, 0, 0]);
+  });
+});

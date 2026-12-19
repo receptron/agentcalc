@@ -7,7 +7,8 @@ import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { MAX_TABLE_CELLS } from "../../src/engine/cellArray.ts";
 import { MAX_PREDICTION_WORK, MAX_TRAINING_POINTS } from "../../src/engine/functions/gaussian-process.ts";
-import { exactSpill, expectClose, field, firstCell, isMatrix, isNumbers, numbersOf, rangeAt, type Cells } from "./latentSheet.ts";
+import { exactSpill, expectClose, field, firstCell, isMatrix, isNumbers, numbersOf, type Cells } from "./latentSheet.ts";
+import { expectRelative, gprRanges, sheetOf } from "./gprSheet.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
@@ -39,28 +40,6 @@ const isGprCase = (value: unknown): value is GprCase =>
 
 const CASES = referenceCases("gpr-reference.json", isGprCase);
 
-/** Every number within `tolerance` of the expected relative to the expected itself (an expected 0 exactly). */
-function expectRelative(actual: readonly (readonly CellValue[])[], expected: readonly (readonly number[])[], tolerance: number, label: string): void {
-  assert.equal(actual.length, expected.length, `${label}: rows`);
-  expected.forEach((row, r) =>
-    row.forEach((value, c) => {
-      const cell = actual[r]?.[c];
-      const close = typeof cell === "number" && (cell === value || Math.abs(cell - value) <= tolerance * Math.abs(value));
-      assert.ok(close, `${label} [${r}][${c}]: ${String(cell)} vs ${value}`);
-    }),
-  );
-}
-
-const widthOf = (points: readonly number[][]): number => points[0]?.length ?? 0;
-
-/** Points, then values, then the asked points, side by side on sheet S. */
-const sheetOf = (points: number[][], values: number[], asked: number[][]): Cells =>
-  Array.from({ length: Math.max(points.length, asked.length) }, (_, row) => [
-    ...(points[row] ?? Array.from({ length: widthOf(points) }, () => "")),
-    values[row] ?? "",
-    ...(asked[row] ?? []),
-  ]);
-
 const settingsText = (reference: GprCase): string =>
   [
     `"${reference.kind}"`,
@@ -72,9 +51,8 @@ const settingsText = (reference: GprCase): string =>
   ].join(", ");
 
 function gprFormula(reference: GprCase, part: string): string {
-  const width = widthOf(reference.points);
-  const ranges = [rangeAt(0, width, reference.points.length), rangeAt(width, 1, reference.values.length), rangeAt(width + 1, width, reference.asked.length)];
-  return `=GPR(${ranges.join(", ")}, ${settingsText(reference).replace("PART", part)})`;
+  const ranges = gprRanges(reference.points, reference.values, reference.asked);
+  return `=GPR(${ranges}, ${settingsText(reference).replace("PART", part)})`;
 }
 
 const sheetOfCase = (reference: GprCase): Cells => sheetOf(reference.points, reference.values, reference.asked);
@@ -119,14 +97,6 @@ const NEW = "S!C1:C3";
 const gpr = (settings: string): CellValue => firstCell(`=GPR(${X}, ${Y}, ${NEW}, ${settings})`, SMALL);
 
 describe("GPR's arguments", () => {
-  it("answers #N/A for a hyperparameter left out, which only fitting could supply", () => {
-    assert.equal(firstCell(`=GPR(${X}, ${Y}, ${NEW})`, SMALL), "#N/A");
-    assert.equal(gpr('"rbf", , , 1.3, 2'), "#N/A");
-    assert.equal(gpr('"rbf", 0.1, , , 2'), "#N/A");
-    assert.equal(gpr('"rbf", 0.1, , 1.3'), "#N/A");
-    assert.equal(gpr('"rational_quadratic", 0.1, , 1.3, 2'), "#N/A");
-  });
-
   it("takes Matérn's ν as 1.5 when left out, and only 0.5, 1.5 or 2.5", () => {
     const sheet = exactSpill(`=GPR(${X}, ${Y}, ${NEW}, "matern", 0.1, , 1.3, 2)`, SMALL, 3, 2);
     assert.deepEqual(sheet, exactSpill(`=GPR(${X}, ${Y}, ${NEW}, "matern", 0.1, , 1.3, 2, 1.5)`, SMALL, 3, 2));

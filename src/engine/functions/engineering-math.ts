@@ -114,7 +114,9 @@ export function expMinusSquare(x: number): number {
   const scale = 2 ** (HALF_PRECISION_BITS - Math.ceil(Math.log2(x)));
   const high = Math.trunc(x * scale) / scale;
   const low = x - high;
-  return Math.exp(-high * high) * Math.exp(-low * (2 * high + low));
+  // Above half the largest double 2·high is ∞, and an exact split would make the cross term 0·∞.
+  const cross = low === 0 ? 1 : Math.exp(-low * (2 * high + low));
+  return Math.exp(-high * high) * cross;
 }
 
 // Below this x, rounding x² moves e^(−x²) by under half a unit, and the split in expMinusSquare would

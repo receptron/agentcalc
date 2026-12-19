@@ -47,7 +47,11 @@ describe("weightedPairs", () => {
     assert.equal(weightedPairs([[1], [2]], [[1, 2]]), VALUE_ERROR);
     assert.equal(weightedPairs([[1]], [[1], [2]]), VALUE_ERROR);
     assert.equal(weightedPairs([[1, NA_ERROR]], [[1, 1]]), NA_ERROR);
-    assert.equal(weightedPairs([[1, 2]], [[1, "#DIV/0!"]]), DIV_ZERO_ERROR);
+    assert.equal(weightedPairs([[1, 2]], [[1, DIV_ZERO_ERROR]]), DIV_ZERO_ERROR);
+  });
+
+  it("leaves out text that spells an error code, as other text", () => {
+    assert.deepEqual(weightedPairs([[1, 2]], [[1, "#DIV/0!"]]), [{ value: 1, weight: 1 }]);
   });
 });
 

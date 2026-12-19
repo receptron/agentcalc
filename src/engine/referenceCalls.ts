@@ -39,6 +39,7 @@ import { besideRangeOperator } from "./rangeOperandValues";
 import { joinedOnSheets } from "./rangeOperandBrackets";
 import { offsetBase } from "./offsetBase";
 import type { ReferenceOf } from "./referenceOf";
+import { codeUnits } from "./codeUnits";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -51,7 +52,7 @@ const RESOLVED_PIECE_BY_PIECE = /\b(?:LET|LAMBDA|IF|IFS|IFERROR|IFNA|CHOOSE|SWIT
 /** Index of the `)` closing the bracket that opens at `open` in literal-blanked text, or -1. */
 export function closingBracket(blanked: string, open: number): number {
   const depth = { value: 0 };
-  const close = Array.from(blanked.slice(open)).findIndex((char) => {
+  const close = codeUnits(blanked.slice(open)).findIndex((char) => {
     if (char === "(") depth.value += 1;
     if (char === ")") depth.value -= 1;
     return depth.value === 0;

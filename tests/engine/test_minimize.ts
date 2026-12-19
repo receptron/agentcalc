@@ -189,6 +189,17 @@ describe("the argument rules", () => {
     assert.notDeepEqual(blankVector, beside("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, -5, 0)"));
   });
 
+  it("reads a blank bound from a call such as TAKE as no bound too", () => {
+    const rows = [["", "", 2, 2]];
+    const beside = (formula: string): unknown[] => spilledBeside(formula, rows).flat();
+    const fromTake = beside('=MINIMIZE(LAMBDA(p, SUMSQ(p - {3, -1})), {0, 0}, TAKE(A1:B1, 1), C1:D1, "l-bfgs-b")');
+    assert.deepEqual(fromTake, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p - {3, -1})), {0, 0}, A1:B1, C1:D1, "l-bfgs-b")'));
+    assert.notDeepEqual(fromTake, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p - {3, -1})), {0, 0}, {0, 0}, C1:D1, "l-bfgs-b")'));
+    const upperFromTake = beside('=MINIMIZE(LAMBDA(p, SUMSQ(p - {-3, 1})), {0, 0}, -C1:D1, TAKE(A1:B1, 1), "l-bfgs-b")');
+    assert.deepEqual(upperFromTake, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p - {-3, 1})), {0, 0}, -C1:D1, A1:B1, "l-bfgs-b")'));
+    assert.notDeepEqual(upperFromTake, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p - {-3, 1})), {0, 0}, -C1:D1, {0, 0}, "l-bfgs-b")'));
+  });
+
   it("reads a function's bare name as a bound or an end as a value, not as cells", () => {
     ["DAYS360", "ATAN2"].forEach((name) => {
       assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1}, ${name})`), ["#CALC!"], name);

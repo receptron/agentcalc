@@ -17,6 +17,7 @@ import type { FormulaValue } from "./types";
 import { chosenAnswer, type Evaluate } from "./unionCalls";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
+import { codeUnits } from "./codeUnits";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH)\s*\(/gi;
 const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH)\s*\(/i;
@@ -26,7 +27,7 @@ const CALL_NAME_BEFORE = /([A-Za-z_][\w.]*)\s*$/;
 /** The names of the calls whose brackets hold position `at` of literal-blanked text, outermost first. */
 export function enclosingCalls(blanked: string, at: number): string[] {
   const open: string[] = [];
-  Array.from(blanked.slice(0, at)).forEach((char, index) => {
+  codeUnits(blanked.slice(0, at)).forEach((char, index) => {
     if (char === "(") open.push((CALL_NAME_BEFORE.exec(blanked.slice(0, index))?.[1] ?? "").toUpperCase());
     else if (char === ")") open.pop();
   });

@@ -14,7 +14,7 @@ import type { CellValue, FormulaValue, RowHiding } from "./types";
 import { parseNumericString, toScalarNumber } from "./numericCoercion";
 import type { CellCoordinates } from "./cellCoordinates";
 import type { ValueOnlyRange } from "./valueOnlyRange";
-import type { CriteriaCells, SparseGrid } from "./sparseCells";
+import type { CriteriaCells, GridCells, SparseGrid } from "./sparseCells";
 import type { ReadArea } from "./spillProbe";
 import type { PivotFound } from "./pivotLookup";
 import { isSpreadsheetErrorValue, SPREADSHEET_ERRORS, type SpreadsheetError } from "./spreadsheet-errors";
@@ -81,6 +81,8 @@ export interface FunctionContext {
   evaluateTableKeepingBlanks?: ((formula: string) => FormulaValue) | undefined;
   /** A reference's cells row by row, a blank one as "", or the table a call answers. */
   getRangeGrid?: ((range: string) => CellValue[][]) | undefined;
+  /** `getRangeGrid`, with the positions where a reference holds a formula's empty text, from one read. */
+  getRangeGridCells?: ((range: string) => GridCells) | undefined;
   /** A reference whose every cell holds a stored text or number (no formula, no blank), read as
    *  `getRangeValuesRaw` reads it, with an index for exact matches; null for any other argument.
    *  Nothing in a calculation changes such cells, so the reading is made once. */
@@ -145,6 +147,10 @@ export const requiredArg = (context: FunctionContext, args: string[], index: num
  *  no number); one written empty is 0, as Excel reads it in a number place. */
 export const numberArgumentAt = (context: FunctionContext, args: string[], index: number): number | SpreadsheetError =>
   numberWritten(requiredArg(context, args, index), (arg) => toScalarNumber(context.evaluateFormula(arg), context));
+
+/** The argument `arg` read as numberArgumentAt reads it, from `value`, what it was already calculated to. */
+export const numberFromCalculated = (arg: string, value: CellValue, context: FunctionContext): number | SpreadsheetError =>
+  numberWritten(arg, () => toScalarNumber(value, context));
 
 /** What an argument a function hands back as its answer is: one written empty is 0, as Excel
  *  answers `=IF(FALSE,1,)` or `=CHOOSE(1,,2)`; anything else is evaluated. */

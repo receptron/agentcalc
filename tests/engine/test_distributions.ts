@@ -50,6 +50,7 @@ interface Reference {
   tQuantile: { q: number; df: number; t: number }[];
   normal: { z: number; upper: number; density: number }[];
   normalQuantile: { p: number; z: number }[];
+  subnormalNormalQuantile: { p: number; z: number }[];
   tTest: { first: number[]; second: number[]; type: number; tails: number; p: number }[];
   logGamma: { x: number; value: number }[];
   logBeta: { a: number; b: number; value: number }[];
@@ -58,7 +59,9 @@ interface Reference {
 const isReference = (value: unknown): value is Reference =>
   typeof value === "object" &&
   value !== null &&
-  ["t", "tQuantile", "normal", "normalQuantile", "tTest", "logGamma", "logBeta"].every((key) => Array.isArray(Reflect.get(value, key)));
+  ["t", "tQuantile", "normal", "normalQuantile", "subnormalNormalQuantile", "tTest", "logGamma", "logBeta"].every((key) =>
+    Array.isArray(Reflect.get(value, key)),
+  );
 
 const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/distribution-reference.json", import.meta.url), "utf8"));
 assert.ok(isReference(parsed), "the reference fixture has every section");
@@ -67,6 +70,8 @@ const reference = parsed;
 // Tighter than the distributions need: the tails multiply exp(ln B) by small numbers, so the
 // log functions are held to what double precision can give.
 const LOG_TOLERANCE = 1e-13;
+// Below the normal doubles the quantile is taken from log Φ; the relative check allows about two steps there.
+const SUBNORMAL_QUANTILE_ULPS = 4;
 
 const assertLogClose = (actual: number, expected: number, label: string): void => {
   const error = Math.abs(actual - expected) / Math.max(Math.abs(expected), 1);
@@ -109,6 +114,12 @@ describe("the standard normal against 50-digit references", () => {
 
   it("matches the quantile", () => {
     reference.normalQuantile.forEach(({ p, z }) => assertClose(normalQuantile(p), z, `quantile p=${p}`));
+  });
+
+  it("matches the quantile of a subnormal probability to a few units in the last place", () => {
+    reference.subnormalNormalQuantile.forEach(({ p, z }) =>
+      assertClose(normalQuantile(p), z, `quantile p=${p}`, (SUBNORMAL_QUANTILE_ULPS * Number.EPSILON) / 2),
+    );
   });
 });
 

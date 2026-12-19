@@ -31,6 +31,7 @@ import { NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError 
 import type { CellValue, FormulaValue } from "./types";
 import { fitsInSheet, normalizedValue } from "./cellArray";
 import { afterSteps } from "./stepBudget";
+import { recordingInterrupts } from "./interruptRecord";
 import { isBlankElement } from "./blankElement";
 
 /** Loading a function may run this many QuickJS interrupt checks (a fixed count of instructions
@@ -65,10 +66,21 @@ const CALLER_SOURCE = `(fn, args) => {
     : typeof v === "boolean" ? ["b", v]
     : v === null || v === undefined ? ["z"]
     : ["e", "#VALUE!"];
-  const result = fn(...JSON.parse(args));
-  if (!Array.isArray(result)) return JSON.stringify(["v", cell(result)]);
-  return JSON.stringify(["t", result.map((row) => (Array.isArray(row) ? row.map(cell) : [cell(row)]))]);
+  let encoded;
+  try {
+    const result = fn(...JSON.parse(args));
+    if (!Array.isArray(result)) encoded = JSON.stringify(["v", cell(result)]);
+    else encoded = JSON.stringify(["t", result.map((row) => (Array.isArray(row) ? row.map(cell) : [cell(row)]))]);
+  } catch (thrown) {
+    return [thrown];
+  }
+  // Only a caught throw answers an object: a replaced JSON.stringify can answer anything.
+  return typeof encoded === "string" ? encoded : undefined;
 }`;
+
+/** `source` evaluated as [true, its value], or [false, what it threw]: only the interrupt's stop, which no catch can
+ *  hold, escapes. A statement rather than a function, so loading runs in no frame more than it did. */
+const caughtSource = (source: string): string => `try { [true, ${source}]; } catch (thrown) { [false, thrown]; }`;
 
 // An optional sheet before a reference: `Data!`, `'My data'!`.
 const SHEET = "(?:(?:'(?:[^']|'')+'|[^!'\"(),]+)!)?";
@@ -139,9 +151,12 @@ function buildSet(module: QuickJSWASMModule, usable: Map<string, CustomFunctionS
     contexts.push({ vm, handles });
     // A body that closes its function early runs code right here, so loading is bounded too: by
     // the work done, not a clock, or a slow machine would report a sound function as broken.
-    const compiled = underInterrupt(runtime, afterSteps(LOAD_STEP_LIMIT), () => {
-      const result = vm.evalCode(functionSource(spec));
-      return result.error ? { error: loadError(messageOf(vm, result.error)) } : { fn: result.value };
+    const compiled = underInterrupt(runtime, afterSteps(LOAD_STEP_LIMIT), (interrupted) => {
+      const result = vm.evalCode(caughtSource(functionSource(spec)));
+      if (!result.error) return loaded(vm, result.value);
+      if (!interrupted()) return { error: loadError(messageOf(vm, result.error)) };
+      result.error.dispose();
+      return { error: NEVER_FINISHES };
     });
     if ("error" in compiled) {
       problems.push({ name: spec.name, reason: `does not compile: ${compiled.error}` });
@@ -199,38 +214,57 @@ interface CompiledCall {
 function callInVm({ vm, runtime, caller, fn }: CompiledCall, json: string, calculationStart: number): FormulaValue {
   const deadline = Math.min(Date.now() + CALL_LIMIT_MS, calculationStart + CALCULATION_LIMIT_MS);
   if (Date.now() >= deadline) return NUM_ERROR;
-  return underDeadline(runtime, deadline, () => {
+  return underDeadline(runtime, deadline, (interrupted) => {
     const argsHandle = vm.newString(json);
     const result = vm.callFunction(caller, vm.undefined, fn, argsHandle);
     argsHandle.dispose();
-    if (result.error) return messageOf(vm, result.error) === INTERRUPTED ? NUM_ERROR : VALUE_ERROR;
-    const encoded = vm.typeof(result.value) === "string" ? vm.getString(result.value) : null;
-    result.value.dispose();
-    return encoded === null ? VALUE_ERROR : decodedResult(encoded);
+    if (!result.error) return callAnswer(vm, result.value);
+    // The caller catches whatever the function throws, so only the interrupt's stop escapes it.
+    result.error.dispose();
+    return interrupted() ? NUM_ERROR : VALUE_ERROR;
   });
 }
 
-// What QuickJS's interrupt throws.
-const INTERRUPTED = "interrupted";
+/** What the caller answered: its encoded result, or #VALUE! for what the function threw, whose message is still read,
+ *  under the call's deadline, as a getter on it may run. */
+function callAnswer(vm: QuickJSContext, answer: QuickJSHandle): FormulaValue {
+  const kind = vm.typeof(answer);
+  const encoded = kind === "string" ? vm.getString(answer) : null;
+  const thrown = kind === "object" ? vm.getProp(answer, 0) : null;
+  answer.dispose();
+  if (thrown) messageOf(vm, thrown);
+  return encoded === null ? VALUE_ERROR : decodedResult(encoded);
+}
 
-/** Why a body did not load, as the problem reports it. */
+/** A load that finished: the function, or why it did not compile, from what `caughtSource` caught. */
+function loaded(vm: QuickJSContext, outcome: QuickJSHandle): { fn: QuickJSHandle } | { error: string } {
+  const [succeeded, item] = [vm.getProp(outcome, 0), vm.getProp(outcome, 1)];
+  const isFunction = vm.dump(succeeded) === true;
+  succeeded.dispose();
+  outcome.dispose();
+  return isFunction ? { fn: item } : { error: loadError(messageOf(vm, item)) };
+}
+
+const NEVER_FINISHES = "it runs code that does not finish while loading";
+
+/** Why a body that was not stopped did not load, as the problem reports it. */
 const loadError = (message: string): string => {
-  if (message === INTERRUPTED) return "it runs code that does not finish while loading";
   if (message === NO_REGEXP) return "it uses a regular expression, which a workbook function cannot (use REGEXTEST, REGEXEXTRACT or REGEXREPLACE in a formula)";
   return message || "it stopped while loading";
 };
 
 /** Run `work` with the VM interrupted at `deadline` — every step that can execute workbook code:
  *  the call, and reading what it returned or threw (a getter, a toJSON, a Proxy all run code). */
-function underDeadline<T>(runtime: QuickJSRuntime, deadline: number, work: () => T): T {
+function underDeadline<T>(runtime: QuickJSRuntime, deadline: number, work: (interrupted: () => boolean) => T): T {
   return underInterrupt(runtime, shouldInterruptAfterDeadline(deadline), work);
 }
 
-/** Run `work` with the VM interrupted when `shouldInterrupt` says so. */
-function underInterrupt<T>(runtime: QuickJSRuntime, shouldInterrupt: InterruptHandler, work: () => T): T {
-  runtime.setInterruptHandler(shouldInterrupt);
+/** Run `work` with the VM interrupted when `shouldInterrupt` says so; `work` is told whether it has been. */
+function underInterrupt<T>(runtime: QuickJSRuntime, shouldInterrupt: InterruptHandler, work: (interrupted: () => boolean) => T): T {
+  const { handler, fired } = recordingInterrupts(shouldInterrupt);
+  runtime.setInterruptHandler(handler);
   try {
-    return work();
+    return work(fired);
   } finally {
     runtime.removeInterruptHandler();
   }

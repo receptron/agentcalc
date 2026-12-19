@@ -1,0 +1,89 @@
+{
+  "scipy": "1.18.1",
+  "cases": [
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, (INDEX(p,1)-1)^2+(INDEX(p,2)-2.5)^2), {2,0}, 0, , , {-1,2;1,2;1,-2}, {2;6;2})",
+      "infeasible": false,
+      "column": false,
+      "x_best": [1.3999999950387756, 1.6999999975193878],
+      "fun_best": 0.8,
+      "x_default": [1.400000003383427, 1.7000000009466523],
+      "fun_default": 0.800000001192098
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {3,-1}, , , , , , {1,1}, 1)",
+      "infeasible": false,
+      "column": false,
+      "x_best": [0.5000000002713666, 0.49999999972863346],
+      "fun_best": 0.5,
+      "x_default": [0.5000000002713666, 0.49999999972863346],
+      "fun_default": 0.5
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, INDEX(p,1)^4+INDEX(p,2)^2), {2,0}, , , , , , {1,1}, 1)",
+      "infeasible": false,
+      "column": false,
+      "x_best": [0.58975450995846, 0.41024549004153993],
+      "fun_best": 0.2892734239377779,
+      "x_default": [0.5896319620645174, 0.4103680379354826],
+      "fun_default": 0.2892734702936649
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, 100*(INDEX(p,2)-INDEX(p,1)^2)^2+(1-INDEX(p,1))^2), {0,0}, , , , {1,2}, 1)",
+      "infeasible": false,
+      "column": false,
+      "x_best": [0.5022027188296729, 0.24889864058516356],
+      "fun_best": 0.24889703505717953,
+      "x_default": [0.5022049198383349, 0.24889754008083262],
+      "fun_default": 0.24889703616155417
+    },
+    {
+      "formula": "=MAXIMIZE(LAMBDA(p, INDEX(p,1)*INDEX(p,2)*INDEX(p,3)), {10,10,10}, 0, 42, , {1,2,2}, 72)",
+      "infeasible": false,
+      "column": false,
+      "x_best": [24.000006085840024, 11.99999003044093, 12.000006933498646],
+      "fun_best": 3456.0000019736804,
+      "x_default": [23.99985696564089, 12.000409764871998, 11.999661787121447],
+      "fun_default": 3456.000006577501
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p-{1;2;3})), {0;0;0}, , {9;9;1.5}, , {1,-1,0}, 0, {1,1,1}, 3)",
+      "infeasible": false,
+      "column": true,
+      "x_best": [0.2500000022994896, 1.2499999977005103, 1.5],
+      "fun_best": 3.375,
+      "x_default": [0.2500000022994896, 1.2499999977005103, 1.5],
+      "fun_default": 3.375
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, EXP(INDEX(p,1))+EXP(-INDEX(p,2))), {0,0}, , , , {-1,1}, 2)",
+      "infeasible": false,
+      "column": false,
+      "x_best": [-1.0, 1.0],
+      "fun_best": 0.7357588823428847,
+      "x_default": [-1.0, 1.0],
+      "fun_default": 0.7357588823428847
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, (INDEX(p,1)-3)^2+(INDEX(p,2)+1)^2), {0,0}, , , \"slsqp\")",
+      "infeasible": false,
+      "column": false,
+      "x_best": [3.0, -1.0],
+      "fun_best": 0.0,
+      "x_default": [3.0, -1.0],
+      "fun_default": 0.0
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {0.5}, , , , {1;-1}, {0;-1})",
+      "infeasible": true
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {0,0}, , , , {1,1;-1,-1}, {1;-3})",
+      "infeasible": true
+    },
+    {
+      "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1,1}, 0, , , , , {1,1}, -1)",
+      "infeasible": true
+    }
+  ]
+}

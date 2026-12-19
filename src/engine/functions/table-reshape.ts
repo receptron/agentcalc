@@ -8,6 +8,7 @@ import { fitsInSheet } from "../cellArray";
 import { NUM_ERROR, VALUE_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { booleanArg, cellGrid, isLeftOut, tableArg, type Read } from "./table-args";
+import { naFailureAsMissing } from "./naFailureAsMissing";
 import {
   duplicatedFlags,
   exploded,
@@ -86,7 +87,7 @@ function howArg(args: string[], context: FunctionContext): Read<MissingHow> {
 
 // DROPNA(table, [columns], [how], [has_header])
 const dropnaHandler: FunctionHandler = (args, context) => {
-  const grid = cellGrid(args, context, 0);
+  const grid = naFailureAsMissing(() => cellGrid(args, context, 0));
   const columns = subsetArg(args, context, widthOf(grid));
   const how = howArg(args, context);
   const hasHeader = booleanArg(args, context, 3, false);

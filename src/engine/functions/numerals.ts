@@ -14,6 +14,7 @@ import {
 } from "../registry";
 import { isSpreadsheetErrorValue } from "../spreadsheet-errors";
 import { propagatedError } from "../formulaError";
+import { calculatingOnce } from "../calculatedOnce";
 import { arabicValue, baseText, decimalValue, romanText } from "./numeral-math";
 
 const CLASSIC_FORM = 0;
@@ -23,9 +24,10 @@ const MOST_CONCISE_FORM = 4;
  *  other value is read as a number. Left out or written empty, the classic form. */
 function romanForm(arg: string | undefined, context: FunctionContext): number {
   if (arg === undefined || arg.trim() === "") return CLASSIC_FORM;
-  const value = context.evaluateFormula(arg);
+  const once = calculatingOnce(context, arg);
+  const value = once.evaluateFormula(arg);
   if (typeof value === "boolean") return value ? CLASSIC_FORM : MOST_CONCISE_FORM;
-  return numberArgument(arg, context);
+  return numberArgument(arg, once);
 }
 
 /** An argument read as text: an error is the answer, anything else its text. */

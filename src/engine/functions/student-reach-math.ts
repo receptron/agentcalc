@@ -1,0 +1,58 @@
+/**
+ * A t critical value times a scale (a standard error, a standard deviation): the half-width of an interval. The
+ * critical value of a tiny tail at few degrees of freedom can be past the largest double while the half-width is not,
+ * or the scale 0, so the half-width does not go through the critical value as a double there. Pure.
+ */
+
+import { NUM_ERROR } from "../spreadsheet-errors";
+import type { CellValue } from "../types";
+import { studentTwoTailQuantile, studentUpperQuantile } from "./distribution-math";
+import { logGamma, stirlingCorrectionRiseOverB } from "./special-functions";
+import { logGammaOnePlusOverB, logGammaRiseOverB, SMALL_SHAPE } from "./small-shape-past-turn-math";
+
+/** A t critical value as its quantile search answers it (NaN past the largest double), the log of the two-sided tail
+ *  P(|T| > t) it stands for, and its degrees of freedom. */
+export interface StudentCritical {
+  value: number;
+  logTwoTail: number;
+  df: number;
+}
+
+/** The critical value with P(|T| > t) = p. */
+export const twoTailCritical = (p: number, df: number): StudentCritical => ({ value: studentTwoTailQuantile(p, df), logTwoTail: Math.log(p), df });
+
+/** The critical value with P(T > t) = q, for 0 < q ≤ ½: its two-sided tail is 2q, exact. */
+export const upperCritical = (q: number, df: number): StudentCritical => ({ value: studentUpperQuantile(q, df), logTwoTail: Math.log(2 * q), df });
+
+/** scale times the t with P(T ≤ t) = q, for 0 < q < 1 and scale > 0: the reach of the smaller tail, signed. From ½ up
+ *  1 − q is exact. */
+export const scaledStudentQuantile = (q: number, df: number, scale: number): number =>
+  q > HALF ? studentReach(upperCritical(1 - q, df), scale) : -studentReach(upperCritical(q, df), scale);
+
+const HALF = 0.5;
+
+/** ln Γ(1 + b) / b, from its series where b is small enough for it and the ratio cancels nothing above. */
+const logGammaOnePlusRatio = (b: number): number => (b <= SMALL_SHAPE ? logGammaOnePlusOverB(b) : logGamma(1 + b) / b);
+
+/** ln t where P(|T| > t) = p and t is past the largest double: there the two-sided tail is C·t^−ν with
+ *  C = 2ν^((ν − 2)/2) / B(ν/2, ½), twice the one tail's constant (2/π at ν = 1), its next term smaller by ν / t². With
+ *  b = ν/2, ln C = (ν/2) ln ν − b·(ln Γ(1 + b) − ln Γ(½ + b) + ln Γ(½)) / b, so
+ *  ln t = −ln p/ν + (ln ν + rise of ln Γ at ½ − ln Γ(1 + b)/b) / 2: no difference of large logs is divided by ν. */
+export function logFarQuantile(logTwoTail: number, df: number): number {
+  const b = df / 2;
+  const shapeTerms = Math.log(df) + logGammaRiseOverB(0.5, b, stirlingCorrectionRiseOverB) - logGammaOnePlusRatio(b);
+  return -logTwoTail / df + shapeTerms / 2;
+}
+
+/** The critical value times `scale`: 0 for a zero scale, the plain product where the critical value is a double, and
+ *  from logs where it is past the largest double (Infinity where the product is past it too). */
+export function studentReach(critical: StudentCritical, scale: number): number {
+  if (scale === 0) return 0;
+  if (!Number.isNaN(critical.value)) return critical.value * scale;
+  // Infinity past the largest double even where a center would bring an end back; near it, rounding may decide.
+  return Math.exp(logFarQuantile(critical.logTwoTail, critical.df) + Math.log(scale));
+}
+
+/** An interval's ends, center ∓ reach, each through `cell`; both #NUM! where the reach is past the largest double. */
+export const endsAround = (center: number, reach: number, cell: (end: number) => CellValue): CellValue[] =>
+  reach === Number.POSITIVE_INFINITY ? [NUM_ERROR, NUM_ERROR] : [cell(center - reach), cell(center + reach)];

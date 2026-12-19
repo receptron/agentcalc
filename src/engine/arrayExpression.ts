@@ -6,6 +6,7 @@
  */
 
 import { isEscapedAt } from "./escapes";
+import { endOfStringLiteral } from "./expressionText";
 import { FUNCTION_NAME_SOURCE } from "./functionName";
 import { isSoleRangeReference } from "./spillCandidate";
 import { endOfQuotedSheetName, UNQUOTED_SHEET_NAME } from "./sheetReference";
@@ -54,11 +55,7 @@ function endOfBracket(text: string, start: number, open: string, close: string):
 }
 
 /** Index just past the string literal opening at `start`. */
-const endOfLiteral = (text: string, start: number): number => {
-  const quote = text[start];
-  const close = Array.from(text.slice(start + 1)).findIndex((char, offset) => char === quote && !isEscapedAt(text, start + 1 + offset));
-  return close === -1 ? text.length : start + close + 2;
-};
+const endOfLiteral = (text: string, start: number): number => endOfStringLiteral(text, start);
 
 /** The range reference that starts at `start`, or null: `A1:B3`, `$A:$A`, `1:3`, `Data!A1:B3`,
  *  `'My Sheet'!A1:B3`, standing alone (not glued to a following name or bracket). */

@@ -10,22 +10,50 @@
  * - powers of a linear u = a·x + b: uⁿ → uⁿ⁺¹/((n + 1)a), u⁻¹ → LN(ABS(u))/a; c^u → c^u/(a·LN c);
  * - EXP, SIN, COS, SINH, COSH and SQRT of a linear u, divided by a;
  * - a polynomial times EXP, SIN, COS, SINH or COSH of a linear u, by parts repeated:
- *   ∫p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, Gⱼ the j-th antiderivative of g.
- * Every number written is exact: u, n and p are read as exact fractions (the ratio reader), every coefficient
+ *   ∫p·g(u) = Σₖ (−1)ᵏ p⁽ᵏ⁾·Gₖ₊₁(u)/aᵏ⁺¹, Gⱼ the j-th antiderivative of g;
+ * - LN, LOG, LOG10, ATAN, ATANH, ASIN, ACOS and ASINH of a linear u, alone or times a polynomial, by parts
+ *   (symbolic-integral-inverse.ts);
+ * - EXP(u) times SIN(v) or COS(v) for linear u and v, alone or times a polynomial, by parts (exp-trig-integral-math.ts);
+ * - whole powers and products of SIN and COS of linear angles, by the product-to-sum formulas (trig-product-math.ts), alone or times a polynomial, then by parts.
+ * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, and the squares of TAN, SEC, CSC and COT (symbolic-integral-tangent.ts).
+ * Every number written is exact: u, n and p are read as exact fractions (the ratio reader; a constant written as
+ * arithmetic only where the engine computes the same value, symbolic-float.ts), every coefficient
  * is worked in BigInt and written only while it fits 10^15, so neither rounding nor a hidden step (SIGN, a
  * comparison, IF) can pass for a straight line. The constant of integration is left out, as sympy leaves it. Pure.
  */
 
+import { expTrigPolynomials, type TrigName } from "./exp-trig-integral-math";
+import { integratedPolynomial } from "./inverse-integral-math";
 import { partialFractions, type PartialFraction } from "./partial-fraction-math";
 import type { Fraction } from "./rational-math";
-import { add, divide, fraction, multiply, negate, ONE, polyDerivative, polyScale, subtract, type RationalPolynomial } from "./rational-polynomial-math";
+import {
+  add,
+  divide,
+  fraction,
+  isZero,
+  multiply,
+  negate,
+  ONE,
+  polyDerivative,
+  polyScale,
+  subtract,
+  trim,
+  ZERO,
+  type RationalPolynomial,
+} from "./rational-polynomial-math";
+import { floatOf, powerParts } from "./symbolic-float";
 import { LARGEST_WRITTEN, ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
+import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
+import { isTangentName, squareAntiderivative, tangentAntiderivative, type TangentName } from "./symbolic-integral-tangent";
+import { factorsOf, signedFactorsOf, writtenFactorCount } from "./symbolic-product-factors";
+import { integratedTrigTerms, linearizedTrigProduct, type TrigFactor, type TrigTerm } from "./trig-product-math";
+import { isCircularArgument } from "./trigonometry-math";
 
 // Repeated integration by parts takes a polynomial factor of at most this degree.
 const MAX_PARTS_DEGREE = 50;
-// A flattened product is rebuilt as a chain of this many factors at most, so its depth stays within the readers' reach.
+// A product is rebuilt from this many factors as written at most, so its depth stays within the readers' reach.
 const MAX_PRODUCT_FACTORS = 64;
 // Partial fractions of a denominator past this degree take seconds and rarely split into linear and quadratic factors.
 const MAX_FRACTION_DEGREE = 30;
@@ -99,9 +127,6 @@ function polynomialExpr(context: Context, p: Polynomial): Expr | null {
     return algebra.add(sum, algebra.multiply(coefficient, monomial(context, k)));
   }, algebra.number(0));
 }
-
-/** ∫ Σ cₖxᵏ = Σ cₖxᵏ⁺¹/(k + 1). */
-const integratedPolynomial = (p: Polynomial): Polynomial => [fraction(0n), ...p.map((c, k) => divide(c, fraction(BigInt(k + 1))))];
 
 /** k·LN(ABS(u)) or k·LN(u), with k a fraction. */
 function scaledLog(context: Context, k: Fraction, u: Expr, absolute: boolean): Expr | null {
@@ -302,14 +327,55 @@ function rootRule(context: Context, u: Expr): Expr | null {
   return slope === null ? null : scaled(context, divide(fraction(2n), multiply(fraction(3n), slope)), algebra.power(u, threeHalves));
 }
 
-/** ∫ for a call: POWER as ^, SQRT and the cycling functions of a linear u. */
+/** ∫ TAN, COT, SEC, CSC or TANH of a linear u: G(u)/a (symbolic-integral-tangent.ts). */
+function tangentRule(context: Context, name: TangentName, u: Expr): Expr | null {
+  const slope = slopeOf(context, u);
+  return slope === null ? null : scaled(context, divide(ONE, slope), tangentAntiderivative(context.algebra, name, u));
+}
+
+const SQUARE = fraction(2n);
+
+/** ∫ TAN, SEC, CSC or COT of a linear u, squared: sign·call(u)/a, less x for TAN and COT; else null. */
+function tangentSquareRule(context: Context, base: Expr, exponent: Expr): Expr | null {
+  const n = exactConstant(context, exponent);
+  const [u] = base.kind === "call" && base.args.length === 1 ? base.args : [];
+  const rule = base.kind === "call" ? squareAntiderivative(base.name.toUpperCase()) : null;
+  const slope = u === undefined || rule === null || n === null || !isZero(subtract(n, SQUARE)) ? null : slopeOf(context, u);
+  if (u === undefined || rule === null || slope === null) return null;
+  const wave = scaled(context, divide(fraction(BigInt(rule.sign)), slope), context.algebra.call(rule.call, u));
+  return wave === null || !rule.minusU ? wave : context.algebra.subtract(wave, context.x);
+}
+
+/** ∫ for a call: POWER as ^, SQRT, TAN and its kin, and the cycling functions of a linear u. */
 function callRule(context: Context, node: Expr & { kind: "call" }): Expr | null {
   const name = node.name.toUpperCase();
   const [first, second] = node.args;
   if (name === "POWER" && node.args.length === 2 && first !== undefined && second !== undefined) return powerRule(context, first, second);
   if (name === "SQRT" && node.args.length === 1 && first !== undefined) return rootRule(context, first);
+  if (isTangentName(name) && node.args.length === 1 && first !== undefined) return tangentRule(context, name, first);
+  const rule = partsRuleOf(context, node);
+  return rule === null ? null : rule([ONE]);
+}
+
+/** The tools the inverse-function rule works with, over this antiderivative's x. */
+function inverseTools(context: Context): InverseTools {
+  return {
+    algebra: context.algebra,
+    mentions: context.mentions,
+    linearOf: (u) => {
+      const line = exactPolynomial(context, u);
+      return line?.length === 2 ? line : null;
+    },
+    polynomial: (p) => polynomialExpr(context, p),
+  };
+}
+
+/** ∫p·g(u) for g(u) a cycling function or an inverse function of a linear u, as a rule over p; else null. */
+function partsRuleOf(context: Context, node: Expr): PartsRule | null {
   const call = linearCall(context, node);
-  return call === null ? null : byParts(context, [ONE], call);
+  if (call !== null) return (p) => byParts(context, p, call);
+  const inverse = inversePartsRule(inverseTools(context), node);
+  return inverse === null ? null : (p) => (p.length - 1 > MAX_PARTS_DEGREE ? null : inverse(p));
 }
 
 /**
@@ -326,27 +392,6 @@ function powerOfLinear(context: Context, base: Expr, exponent: Expr, n: Fraction
   const power = whole === null ? algebra.store.arithmetic("*", base, algebra.store.arithmetic("^", base, exponent)) : algebra.power(base, whole);
   return raised.denominator === 1n && whole === null ? null : scaled(context, divide(ONE, multiply(raised, slope)), power);
 }
-
-const FLOAT_STEPS: Readonly<Record<string, (a: number, b: number) => number>> = {
-  "+": (a, b) => a + b,
-  "-": (a, b) => a - b,
-  "*": (a, b) => a * b,
-  "/": (a, b) => a / b,
-};
-
-/** A node written from numbers alone, evaluated in floating point as the engine does; null for anything else. */
-function floatOf(node: Expr): number | null {
-  if (node.kind === "number") return node.value;
-  if (node.kind === "negate") return outsideNumber(floatOf(node.operand), (value) => -value);
-  const power = powerParts(node);
-  const [base, exponent] = power === null ? [null, null] : [floatOf(power[0]), floatOf(power[1])];
-  if (power !== null) return base === null || exponent === null || (base === 0 && exponent <= 0) ? null : base ** exponent;
-  if (node.kind !== "arithmetic") return null;
-  const [left, right, step] = [floatOf(node.left), floatOf(node.right), FLOAT_STEPS[node.operator]];
-  return left === null || right === null || step === undefined ? null : step(left, right);
-}
-
-const outsideNumber = (value: number | null, combine: (value: number) => number): number | null => (value === null ? null : combine(value));
 
 /**
  * A base whose c^u has an antiderivative c^u/(a·LN c): a number above 0 and not 1 both exactly and as the engine
@@ -373,43 +418,206 @@ function powerRule(context: Context, base: Expr, exponent: Expr): Expr | null {
   return context.mentions(exponent) ? exponentialOfLinear(context, base, exponent) : null;
 }
 
-/** The factors of nested products, left to right. */
-const factorsOf = (node: Expr): Expr[] => (node.kind === "arithmetic" && node.operator === "*" ? [...factorsOf(node.left), ...factorsOf(node.right)] : [node]);
-
 const productOf = (algebra: ExactWriter, factors: Expr[]): Expr | null =>
   factors.reduce<Expr | null>((product, factor) => (product === null ? factor : algebra.multiply(product, factor)), null);
 
-/** ∫ of a product of factors in x: as a ratio of polynomials, else one factor g(u) and the rest an exact polynomial. */
+const callName = (node: Expr): string | null => (node.kind === "call" ? node.name.toUpperCase() : null);
+
+const isTrigName = (name: string | null): name is TrigName => name === "SIN" || name === "COS";
+
+/** The factors not taken, multiplied, as an exact nonzero polynomial ([1] when none are left); else null. */
+function polynomialRest(context: Context, varying: Expr[], taken: (k: number) => boolean): Polynomial | null {
+  const rest = productOf(
+    context.algebra,
+    varying.filter((_, k) => !taken(k)),
+  );
+  if (rest === null) return [ONE];
+  const p = exactPolynomial(context, rest);
+  return p === null || p.length === 0 || p.length - 1 > MAX_PARTS_DEGREE ? null : p;
+}
+
+interface ExpTrigFactors {
+  growth: LinearCall;
+  wave: LinearCall;
+  name: TrigName;
+  p: Polynomial;
+}
+
+/** One EXP(u) and one SIN(v) or COS(v) of linear u and v among the factors, the rest an exact polynomial; else null. */
+function expTrigFactorsOf(context: Context, varying: Expr[]): ExpTrigFactors | null {
+  const exponentials = varying.flatMap((node, k) => (callName(node) === "EXP" ? [k] : []));
+  const waves = varying.flatMap((node, k) => (isTrigName(callName(node)) ? [k] : []));
+  const [e] = exponentials;
+  const [t] = waves;
+  if (exponentials.length !== 1 || waves.length !== 1 || e === undefined || t === undefined) return null;
+  const [exponential, trig] = [varying[e], varying[t]];
+  const name = trig === undefined ? null : callName(trig);
+  const growth = exponential === undefined ? null : linearCall(context, exponential);
+  const wave = trig === undefined ? null : linearCall(context, trig);
+  const p = polynomialRest(context, varying, (k) => k === e || k === t);
+  return !isTrigName(name) || growth === null || wave === null || p === null ? null : { growth, wave, name, p };
+}
+
+/** S(x)·SIN(v) + C(x)·COS(v), each part left out when its polynomial is 0; null past 10^15. */
+function wavesExpr(context: Context, v: Expr, sine: Polynomial, cosine: Polynomial): Expr | null {
+  const { algebra } = context;
+  const parts = [
+    { kind: "SIN", factor: sine },
+    { kind: "COS", factor: cosine },
+  ].filter(({ factor }) => factor.length > 0);
+  const terms = parts.map(({ kind, factor }) => {
+    const [constant] = factor;
+    const scale = factor.length === 1 && constant !== undefined ? fractionExpr(algebra, constant) : polynomialExpr(context, factor);
+    return scale === null ? null : algebra.multiply(scale, algebra.call(kind, v));
+  });
+  const known = terms.filter((term): term is Expr => term !== null);
+  return known.length === terms.length && known.length > 0 ? balancedSum(algebra, known) : null;
+}
+
+/** ∫p·EXP(u)·SIN(v) or ∫p·EXP(u)·COS(v), the factors in any order, as EXP(u)·(S(x)·SIN(v) + C(x)·COS(v)); else null. */
+function expTrigProduct(context: Context, varying: Expr[]): Expr | null {
+  const factors = expTrigFactorsOf(context, varying);
+  if (factors === null) return null;
+  const { growth, wave, name, p } = factors;
+  const parts = expTrigPolynomials(p, growth.slope, wave.slope, name);
+  const waves = parts === null || written(parts.norm) === null ? null : wavesExpr(context, wave.u, parts.sine, parts.cosine);
+  return waves === null ? null : context.algebra.multiply(context.algebra.call("EXP", growth.u), waves);
+}
+
+/** SIN(u) or COS(u) of a linear u, to a whole constant power or alone, as a factor; else null. */
+function trigFactorOf(context: Context, node: Expr): TrigFactor | null {
+  const [base, exponent] = powerParts(node) ?? [node, null];
+  const power = exponent === null ? ONE : exactConstant(context, exponent);
+  const kind = callName(base);
+  const [u] = base.kind === "call" && base.args.length === 1 ? base.args : [];
+  const line = u === undefined ? null : exactPolynomial(context, u);
+  if (!isTrigName(kind) || power === null || power.denominator !== 1n || line?.length !== 2) return null;
+  const [intercept = ZERO, slope = ZERO] = line;
+  return { kind, slope, intercept, power: Number(power.numerator) };
+}
+
+const fractionValue = (q: Fraction): number => Number(q.numerator) / Number(q.denominator);
+
+/**
+ * c·kind(slope·x + intercept), or c·kind(intercept)·x for a term without slope (c·x for COS(0)); null past 10^15, or
+ * for a constant angle SIN and COS refuse, as the text would be #NUM! at every x.
+ */
+function trigTermExpr(context: Context, term: TrigTerm, timesX: boolean): Expr | null {
+  const { algebra } = context;
+  const coefficient = fractionExpr(algebra, term.coefficient);
+  if (timesX && isZero(term.intercept)) return coefficient === null ? null : algebra.multiply(coefficient, context.x);
+  if (timesX && !isCircularArgument(fractionValue(term.intercept))) return null;
+  const angle = polynomialExpr(context, trim([term.intercept, term.slope]));
+  if (coefficient === null || angle === null) return null;
+  const wave = algebra.multiply(coefficient, algebra.call(term.kind, angle));
+  return timesX ? algebra.multiply(wave, context.x) : wave;
+}
+
+/** ∫ Σ terms without a polynomial factor: each term integrated in closed form. */
+function trigSumIntegral(context: Context, terms: TrigTerm[]): Expr | null {
+  const { terms: waves, linear } = integratedTrigTerms(terms);
+  const pieces = [...linear.map((term) => trigTermExpr(context, term, true)), ...waves.map((term) => trigTermExpr(context, term, false))];
+  const known = pieces.filter((piece): piece is Expr => piece !== null);
+  return known.length === pieces.length ? balancedSum(context.algebra, known) : null;
+}
+
+/** ∫p·c·kind(αx + β): by parts for α ≠ 0, else c·kind(β)·P(x) with P = ∫p (c·P(x) for COS(0)). */
+function polynomialTrigTerm(context: Context, p: Polynomial, term: TrigTerm): Expr | null {
+  const scaled = polyScale(p, term.coefficient);
+  const cycle = CYCLES[term.kind];
+  const angle = polynomialExpr(context, trim([term.intercept, term.slope]));
+  if (!isZero(term.slope)) return cycle === undefined || angle === null ? null : byParts(context, scaled, { cycle, u: angle, slope: term.slope });
+  const integral = polynomialExpr(context, integratedPolynomial(scaled));
+  if (integral === null || isZero(term.intercept)) return integral;
+  return angle === null || !isCircularArgument(fractionValue(term.intercept))
+    ? null
+    : context.algebra.multiply(context.algebra.call(term.kind, angle), integral);
+}
+
+/** ∫p·Σ terms for a polynomial p: term by term, stopping at the first term without an answer. */
+function polynomialTrigSum(context: Context, p: Polynomial, terms: TrigTerm[]): Expr | null {
+  const pieces: Expr[] = [];
+  const complete = terms.every((term) => {
+    const piece = polynomialTrigTerm(context, p, term);
+    if (piece !== null) pieces.push(piece);
+    return piece !== null;
+  });
+  return complete ? balancedSum(context.algebra, pieces) : null;
+}
+
+/**
+ * ∫ of a product of powers of SIN and COS of linear angles, through its product-to-sum expansion, alone or times an
+ * exact polynomial; a polynomial times a single SIN or COS is left to the parts rule, whose text it keeps; else null.
+ */
+function trigProduct(context: Context, varying: Expr[]): Expr | null {
+  const read = varying.map((node) => trigFactorOf(context, node));
+  const factors = read.filter((factor): factor is TrigFactor => factor !== null);
+  const degree = factors.reduce((sum, { power }) => sum + power, 0);
+  const p = polynomialRest(context, varying, (k) => read[k] !== null);
+  const alone = factors.length === varying.length;
+  const terms = factors.length === 0 || p === null || (!alone && degree < 2) ? null : linearizedTrigProduct(factors);
+  if (terms === null || p === null) return null;
+  return alone ? trigSumIntegral(context, terms) : polynomialTrigSum(context, p, terms);
+}
+
+/** Σ terms split in halves, so a sum of many terms stays shallow: its depth grows with the logarithm of the count. */
+function balancedSum(algebra: ExactWriter, terms: readonly Expr[]): Expr {
+  const [only] = terms;
+  if (terms.length <= 1) return only ?? algebra.number(0);
+  const middle = Math.ceil(terms.length / 2);
+  return algebra.add(balancedSum(algebra, terms.slice(0, middle)), balancedSum(algebra, terms.slice(middle)));
+}
+
+/**
+ * ∫ of a product of factors in x: as a ratio of polynomials, EXP times SIN or COS, powers and products of SIN and COS,
+ * else one factor g(u) and the rest an exact polynomial.
+ */
 function varyingProduct(context: Context, integrate: Integrate, varying: Expr[]): Expr | null {
   const whole = productOf(context.algebra, varying);
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.read(whole);
   if (ratio !== null) return rationalIntegral(context, ratio);
-  const calls = varying.map((factor) => linearCall(context, factor));
-  const index = calls.findIndex((call) => call !== null);
-  const call = calls[index];
+  const pair = expTrigProduct(context, varying) ?? trigProduct(context, varying);
+  if (pair !== null) return pair;
+  const rules = varying.map((factor) => partsRuleOf(context, factor));
+  const index = rules.findIndex((rule) => rule !== null);
+  const rule = rules[index];
   // With two g(u) factors the rest is no polynomial, so only a lone one is tried, and the rest is built once.
-  if (call === undefined || call === null || calls.some((other, k) => k !== index && other !== null)) return null;
+  if (rule === undefined || rule === null || rules.some((other, k) => k !== index && other !== null)) return null;
   const rest = productOf(
     context.algebra,
     varying.filter((_, k) => k !== index),
   );
   const p = rest === null ? null : exactPolynomial(context, rest);
-  return p === null ? null : byParts(context, p, call);
+  return p === null ? null : rule(p);
 }
 
 /**
  * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c, so the text multiplies in the body's own
  * order and no step overflows or underflows where the body does not; with x on both sides, the factors free of x go
  * in front in the body's order and the rest are integrated together, else (a coefficient past 10^15 on the way) all
- * the factors are integrated together.
+ * the factors are integrated together. A side free of x whose in-place form fails goes the same way, and last a
+ * unary minus among the factors is taken out as one sign.
  */
 function productRule(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
-  if (!mentions(node.right)) return outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
-  if (!mentions(node.left)) return outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
-  const factors = factorsOf(node);
-  if (factors.length > MAX_PRODUCT_FACTORS) return null;
+  const timesRight = mentions(node.right) ? null : outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
+  const timesLeft = timesRight !== null || mentions(node.left) ? null : outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
+  return timesRight ?? timesLeft ?? factorProduct(context, integrate, factorsOf(mentions, node)) ?? signedProduct(context, integrate, node);
+}
+
+/** ∫ of the product with its unary minuses taken out, negated when they are odd in number; null when there are none. */
+function signedProduct(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
+  const { factors, signed, negated } = signedFactorsOf(context.mentions, node);
+  if (!signed) return null;
+  const integral = factorProduct(context, integrate, factors);
+  return negated ? outside(integral, context.algebra.negate) : integral;
+}
+
+/** The factors free of x in front and the rest integrated together, else all of them integrated together. */
+function factorProduct(context: Context, integrate: Integrate, factors: Expr[]): Expr | null {
+  const { algebra, mentions } = context;
+  if (writtenFactorCount(mentions, factors) > MAX_PRODUCT_FACTORS) return null;
   const constant = productOf(
     algebra,
     factors.filter((factor) => !mentions(factor)),
@@ -471,11 +679,16 @@ function rationalIntegral(context: Context, ratio: Ratio): Expr | null {
 /** A number written that is no finite number (1E309), which no text could write back. */
 const hasNonFinite = (node: Expr): boolean => (node.kind === "number" ? !Number.isFinite(node.value) : childrenOf(node).some(hasNonFinite));
 
-/** base and exponent of ^ or POWER, else null. */
-function powerParts(node: Expr): [Expr, Expr] | null {
-  if (node.kind === "arithmetic" && node.operator === "^") return [node.left, node.right];
-  const [base, exponent] = node.kind === "call" && node.name.toUpperCase() === "POWER" && node.args.length === 2 ? node.args : [];
-  return base === undefined || exponent === undefined ? null : [base, exponent];
+// Nodes are interned, so a subtree the product rule's fallbacks reach again is integrated once, not once per path.
+function memoised(integrateOnce: Integrate): Integrate {
+  const integrated = new Map<Expr, Expr | null>();
+  return (node) => {
+    const known = integrated.get(node);
+    if (known !== undefined) return known;
+    const answer = integrateOnce(node);
+    integrated.set(node, answer);
+    return answer;
+  };
 }
 
 /** An antiderivative of `body` in the parameter `name`, or null when no rule applies; a power of a linear term is integrated as one, not expanded, so its values do not cancel. */
@@ -490,11 +703,13 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     rationals: new Map(),
     failedDenominators: new Set(),
   };
-  const integrate: Integrate = (node) => {
+  const integrateOnce: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
     if (direct !== null) return direct;
+    const trigPower = parts === null ? null : (trigProduct(context, [node]) ?? tangentSquareRule(context, parts[0], parts[1]));
+    if (trigPower !== null) return trigPower;
     const ratio = context.read(node);
     const rational = ratio === null ? null : rationalIntegral(context, ratio);
     if (rational !== null) return rational;
@@ -502,5 +717,6 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     if (node.kind === "call") return callRule(context, node);
     return node.kind === "arithmetic" ? arithmeticRule(context, integrate, node) : null;
   };
+  const integrate = memoised(integrateOnce);
   return integrate(body);
 }

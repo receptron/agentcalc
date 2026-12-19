@@ -14,6 +14,9 @@ export const KERNEL_KINDS: readonly KernelKind[] = ["rbf", "matern", "rational_q
 
 export const MATERN_SMOOTHNESSES: readonly number[] = [0.5, 1.5, 2.5];
 
+/** A hyperparameter scikit-learn can fit (Matérn's ν is not one). */
+export type Adjustable = "amplitude" | "lengthScale" | "shape" | "noise";
+
 export interface KernelSettings {
   kind: KernelKind;
   amplitude: number;
@@ -30,24 +33,24 @@ const MATERN_TWICE_FACTOR = Math.sqrt(5);
 const MATERN_TWICE_CUBE_DIVISOR = 3;
 const HALF = 0.5;
 
-const squaredDistance = (left: readonly number[], right: readonly number[]): number =>
+export const squaredDistance = (left: readonly number[], right: readonly number[]): number =>
   left.reduce((sum, value, index) => sum + (value - (right[index] ?? 0)) ** 2, 0);
 
-const scaled = (points: Matrix, lengthScale: number): Matrix => points.map((point) => point.map((value) => value / lengthScale));
+export const scaled = (points: Matrix, lengthScale: number): Matrix => points.map((point) => point.map((value) => value / lengthScale));
 
-/** scikit-learn's Matern for ν 0.5, 1.5 and 2.5, from the distance over the length scale. */
+/** scikit-learn's Matern for ν 0.5, 1.5 and 2.5, from the distance over the length scale. Where exp(−k) is 0 the
+ *  correlation is its limit 0: the polynomial can overflow there (an infinite distance, or k² past the largest
+ *  double), and Infinity · 0 would be NaN, which scikit-learn's own formula gives and its Cholesky then refuses. */
 function maternAt(distance: number, smoothness: number): number {
   if (smoothness === ROUGH) return Math.exp(-distance);
-  if (smoothness === ONCE_DIFFERENTIABLE) {
-    const k = distance * MATERN_ONCE_FACTOR;
-    return (1 + k) * Math.exp(-k);
-  }
-  const k = distance * MATERN_TWICE_FACTOR;
-  return (1 + k + k ** 2 / MATERN_TWICE_CUBE_DIVISOR) * Math.exp(-k);
+  const k = distance * (smoothness === ONCE_DIFFERENTIABLE ? MATERN_ONCE_FACTOR : MATERN_TWICE_FACTOR);
+  const decay = Math.exp(-k);
+  if (decay === 0) return 0;
+  return smoothness === ONCE_DIFFERENTIABLE ? (1 + k) * decay : (1 + k + k ** 2 / MATERN_TWICE_CUBE_DIVISOR) * decay;
 }
 
 /** k between each point of `left` (rows) and each of `right` (columns), before the amplitude. */
-function correlations(settings: KernelSettings, left: Matrix, right: Matrix): Matrix {
+export function correlations(settings: KernelSettings, left: Matrix, right: Matrix): Matrix {
   const { kind, lengthScale, shape } = settings;
   if (kind === "rational_quadratic") {
     const divisor = 2 * shape * lengthScale ** 2;

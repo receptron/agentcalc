@@ -18,8 +18,12 @@ import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import { rowsOfRange } from "../cellArray";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray } from "../types";
-import { isBetween, weightedAverage, weightedPairs, type Weighted } from "./sheets-statistics-math";
+import { firstError, isBetween, weightedAverage, weightedPairs, type Weighted } from "./sheets-statistics-math";
+import { invalidRefError } from "../formulaError";
+import { failureAsValue } from "../argumentFailure";
+import { namesMissingSheet } from "../rangeArguments";
 import { allRead, isLeftOut, tableArg, type Read } from "./table-args";
+import { soleErrorOf } from "./soleError";
 import { collectNumbersOrError } from "./statistical";
 import { sampleStdev } from "./statistical-math";
 import { confidenceT } from "./distributions";
@@ -56,22 +60,36 @@ export function weightedTable(args: string[], context: FunctionContext, index: n
   const arg = requiredArg(context, args, index);
   const cells = referenceCells(arg, context);
   if (cells !== null) return cells;
-  if (answersTable(arg)) return tableArg(args, context, index);
+  if (answersTable(arg)) {
+    const table = tableArg(args, context, index);
+    return soleErrorOf(table) ?? table;
+  }
   const number = numberArgumentAt(context, args, index);
   return isSpreadsheetErrorValue(number) ? number : [[number]];
 }
 
-/** The pairs of the values and weights at `index` and `index + 1`. */
+/** Throws the whole formula's #REF! for the first argument that is a direct reference to a sheet the workbook lacks. */
+export function throwOnMissingSheet(args: readonly string[], context: FunctionContext): void {
+  const missing = args.find((arg) => namesMissingSheet(arg, context.sheetNames));
+  if (missing !== undefined) throw invalidRefError(missing);
+}
+
+/** The pairs of the values and weights at `index` and `index + 1`, the first error the answer: an error cell in the
+ *  values before the weights' failure. A direct reference to a sheet the workbook lacks, in either, is the whole
+ *  formula's #REF!, whatever the other holds. */
 export function pairsAt(args: string[], context: FunctionContext, index: number): Weighted[] | SpreadsheetError {
-  const values = weightedTable(args, context, index);
+  throwOnMissingSheet([args[index] ?? "", args[index + 1] ?? ""], context);
+  const read = (at: number): CellArray | SpreadsheetError => failureAsValue(() => weightedTable(args, context, at))(args[at] ?? "");
+  const values = read(index);
   if (isSpreadsheetErrorValue(values)) return values;
-  const weights = weightedTable(args, context, index + 1);
-  return isSpreadsheetErrorValue(weights) ? weights : weightedPairs(values, weights);
+  const weights = read(index + 1);
+  return isSpreadsheetErrorValue(weights) ? (firstError(values.flat()) ?? weights) : weightedPairs(values, weights);
 }
 
 // AVERAGE.WEIGHTED(values, weights, [additional values, additional weights], …)
 const averageWeightedHandler: FunctionHandler = (args, context) => {
   if (args.length % 2 !== 0) throw new Error("AVERAGE.WEIGHTED requires values and weights in pairs");
+  throwOnMissingSheet(args, context);
   const read = Array.from({ length: args.length / 2 }, (_, pair) => pairsAt(args, context, pair * 2));
   const error = read.find(isSpreadsheetErrorValue);
   if (error !== undefined) return error;

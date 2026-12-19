@@ -8,7 +8,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { studentUpperQuantile } from "./distribution-math";
+import { studentReach, twoTailCritical } from "./student-reach-math";
 import { fitRegression, orthogonalise, predict, unitUpperInverse, type Regression, type RegressionData } from "./linest-math";
 import { scaledRegression } from "./linestScale";
 import { timesPowerOfTwo } from "./scaledNumber";
@@ -85,7 +85,10 @@ export function predictionRow(model: PredictionModel, xs: readonly number[], alp
   if (isSpreadsheetErrorValue(mean) || model.df <= 0) return [mean, ...Array.from({ length: SPREAD_CELLS }, () => NUM_ERROR)];
   const q = quadraticForm(model, scaledPoint(model, scaled));
   const [meanSe, obsSe] = [q, 1 + q].map((share) => timesPowerOfTwo(Math.sqrt(model.variance * share), model.yExponent));
-  const reach = studentUpperQuantile(alpha / 2, model.df);
-  const intervals = [meanSe ?? 0, obsSe ?? 0].flatMap((se) => [mean - reach * se, mean + reach * se]);
+  const critical = twoTailCritical(alpha, model.df);
+  const intervals = [meanSe ?? 0, obsSe ?? 0].flatMap((se) => {
+    const reach = studentReach(critical, se);
+    return [mean - reach, mean + reach];
+  });
   return [mean, ...[meanSe ?? 0, ...intervals].map(finiteOr)];
 }

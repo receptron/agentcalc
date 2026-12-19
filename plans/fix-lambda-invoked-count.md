@@ -40,10 +40,8 @@ the error.
 - A LAMBDA a formula writes, and a workbook name's LAMBDA. Text in quotes is left alone.
 - Not changed: at or below the limit, a LAMBDA with a line break before its calculation is `#ERROR!` written alone or
   given to MAP, as on main (the evaluator's simple-call pattern does not cross a line). Above the limit it is `#VALUE!`.
-- The quote scanner in `nameBinding.ts` stepped by code point where its callers index by UTF-16 unit, so after a
-  text holding an emoji it read the formula at the wrong position: the rewrite could miss a LAMBDA, or rewrite one
-  inside a text. It now steps by UTF-16 unit, which also makes a LAMBDA call after such a text answer instead of
-  `#CALC!`. The other scanners with the same pattern are #158.
+- The rewrite reads quoted text with the evaluator form's quote rule from `textForm.ts`, which steps by UTF-16 unit
+  as its callers index (#158, on main).
 
 ## Verification
 

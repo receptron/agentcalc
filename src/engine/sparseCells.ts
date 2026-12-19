@@ -24,6 +24,13 @@ export interface CriteriaCells {
   emptyText: ReadonlySet<number>;
 }
 
+/** A reference's cells row by row as `getRangeGrid` reads them, and the positions (in reading order) holding a
+ *  formula's empty text, which the grid gives as "" too. */
+export interface GridCells {
+  grid: CellValue[][];
+  emptyText: ReadonlySet<number>;
+}
+
 /** A range's cells kept as SparseCells, and how many places each of its rows has. */
 export interface SparseGrid extends SparseCells {
   columns: number;

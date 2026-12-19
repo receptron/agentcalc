@@ -30,7 +30,8 @@ const CODE_CHARACTER = /[0#?@/%,.[\]\p{L}]/u;
 
 /** Whether a masked section is text holding letters that are no code (`x`, `TTTT`, `Основной`), and no code. */
 const isTextLetters = (masked: string): boolean => {
-  const characters = Array.from(masked);
+  // By UTF-16 unit, as textLetterRun indexes: half of a surrogate pair is neither a letter nor a code character.
+  const characters = masked.split("");
   const isText = characters.every((char, index) => textLetterRun(masked, index) > 0 || !CODE_CHARACTER.test(char));
   return isText && characters.some((_, index) => textLetterRun(masked, index) > 0);
 };

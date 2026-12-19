@@ -1,0 +1,102 @@
+/**
+ * QUADPROG's multipliers, as SLSQP's subproblem reads them: at the optimum of a generated program they are the
+ * program's KKT multipliers, with its box written as rows (every multiplier visible) and with the box kept.
+ */
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { solveQuadraticProgram, solveQuadraticProgramWithMultipliers, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { dot, generatedProblem, times } from "./quadraticProgramGenerator.ts";
+import { scaleOf, SLACK } from "./quadraticProgramChecks.ts";
+import { forTrials } from "./seededRandom.ts";
+
+const SEED = Number(process.env["QUADPROG_MULTIPLIER_SEED"] ?? Date.now() % 1_000_000);
+const TRIALS = 200;
+// Each row scaled by a factor that is not a power of two, so a multiplier read on the unit-scaled row would be off.
+const ROW_FACTOR = 3;
+
+/** The program with each box side as an inequality row (scaled by ROW_FACTOR) and no box. */
+function boxAsRows(problem: QuadraticProgramSpec): QuadraticProgramSpec {
+  const n = problem.c.length;
+  const unit = (k: number, sign: number): number[] => Array.from({ length: n }, (_, j) => (j === k ? sign * ROW_FACTOR : 0));
+  const sides = problem.bounds.flatMap((bound, k) => [
+    { row: unit(k, 1), level: ROW_FACTOR * bound.upper },
+    { row: unit(k, -1), level: -ROW_FACTOR * bound.lower },
+  ]);
+  return {
+    ...problem,
+    inequalities: {
+      coefficients: [...problem.inequalities.coefficients, ...sides.map((side) => side.row)],
+      rhs: [...problem.inequalities.rhs, ...sides.map((side) => side.level)],
+    },
+    bounds: problem.bounds.map(() => ({ lower: -Infinity, upper: Infinity })),
+  };
+}
+
+/** The program solved, its rows' multipliers checked for sign and slackness; x and Q·x + c + Σ λ·a, what the box
+ *  (if any) must balance, with the rounding to allow in it. */
+function checkedRows(problem: QuadraticProgramSpec): { x: number[]; residual: number[]; tolerance: number; context: string } {
+  const context = `seed ${SEED} ${JSON.stringify(problem)}`;
+  const solved = solveQuadraticProgramWithMultipliers(problem);
+  assert.ok(!isSpreadsheetErrorValue(solved), context);
+  const { x, inequalityMultipliers, equalityMultipliers } = solved;
+  const weights = [...inequalityMultipliers, ...equalityMultipliers];
+  const tolerance = SLACK * scaleOf(problem, x) * Math.max(1, ...weights.map(Math.abs));
+  inequalityMultipliers.forEach((multiplier, i) => {
+    const row = problem.inequalities.coefficients[i] ?? [];
+    assert.ok(multiplier >= 0, `${context} inequality ${i} multiplier ${multiplier}`);
+    assert.ok(multiplier * ((problem.inequalities.rhs[i] ?? 0) - dot(row, x)) <= tolerance, `${context} inequality ${i} slack`);
+  });
+  const rows = [...problem.inequalities.coefficients, ...problem.equalities.coefficients];
+  const residual = times(problem.q, x).map((entry, k) => rows.reduce((sum, row, i) => sum + (weights[i] ?? 0) * (row[k] ?? 0), entry + (problem.c[k] ?? 0)));
+  return { x, residual, tolerance, context };
+}
+
+describe(`QUADPROG's multipliers over generated programs (seed ${SEED}, rerun with QUADPROG_MULTIPLIER_SEED)`, () => {
+  it("are nonnegative on inequalities, 0 on slack rows, and make Q·x + c + Σ λ·a vanish", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const { residual, tolerance, context } = checkedRows(boxAsRows(generatedProblem(random).problem));
+      residual.forEach((entry, k) => assert.ok(Math.abs(entry) <= tolerance, `${context} stationarity ${k}: ${entry}`));
+    }));
+
+  it("leave only what a held box side can balance where the program keeps its box", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const { problem } = generatedProblem(random);
+      const { x, residual, tolerance, context } = checkedRows(problem);
+      residual.forEach((entry, k) => {
+        const side = problem.bounds[k];
+        assert.ok(entry <= tolerance || x[k] === side?.lower, `${context} stationarity ${k}: ${entry} off the lower side`);
+        assert.ok(entry >= -tolerance || x[k] === side?.upper, `${context} stationarity ${k}: ${entry} off the upper side`);
+      });
+    }));
+
+  it("leave x and the objective as solveQuadraticProgram gives them, bit for bit", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const { problem } = generatedProblem(random);
+      const plain = solveQuadraticProgram(problem);
+      const solved = solveQuadraticProgramWithMultipliers(problem);
+      assert.ok(!isSpreadsheetErrorValue(plain) && !isSpreadsheetErrorValue(solved), `seed ${SEED} ${JSON.stringify(problem)}`);
+      assert.deepEqual({ x: solved.x, fun: solved.fun }, plain);
+    }));
+});
+
+describe("QUADPROG's multipliers beside a box", () => {
+  it("are the rows' own, not those of the box sides the search holds ahead of them", () => {
+    // ½|x|² − 3x₁ − 3x₂ with x₁ ≤ 1 from the box and 2x₂ ≤ 2 from the row: at (1, 1) the side weighs 2 and the row 1.
+    const solved = solveQuadraticProgramWithMultipliers({
+      q: [
+        [1, 0],
+        [0, 1],
+      ],
+      c: [-3, -3],
+      inequalities: { coefficients: [[0, 2]], rhs: [2] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [
+        { lower: 0, upper: 1 },
+        { lower: 0, upper: 5 },
+      ],
+    });
+    assert.deepEqual(solved, { x: [1, 1], fun: -5, inequalityMultipliers: [1], equalityMultipliers: [] });
+  });
+});

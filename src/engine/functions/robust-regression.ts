@@ -5,16 +5,16 @@
  * rlm-math.ts, rlm-norms.ts and quantreg-math.ts.
  */
 
-import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
+import { functionRegistry, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { withConstantColumn } from "./irls-math";
-import { defaultNewXs, gridArg, newXs, predictions } from "./linest";
+import { newXGrid, newXs, predictions } from "./linest";
 import { olsData, type OlsData } from "./ols";
 import { alphaOrError, DEFAULT_ALPHA } from "./ols-prediction-math";
 import { fitQuantile, QUANTILE_PREDICTION_HEADER, quantilePredictionRow, quantileSummary, type QuantileFit } from "./quantreg-math";
 import { fitRobust, robustSummary } from "./rlm-math";
 import { DEFAULT_TUNING, NORM_NAMES, normOf } from "./rlm-norms";
-import { isLeftOut, numberArg, optionalNumberArg } from "./table-args";
+import { numberArg, optionalNumberArg } from "./table-args";
 import { wordArg } from "./wordArg";
 
 // An argument index past every call's arguments: these fits always have a constant, which olsData reads as const left out.
@@ -66,7 +66,7 @@ const predictHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(checked)) return checked;
   const answer = quantileFit(args, context, null);
   if (isSpreadsheetErrorValue(answer)) return answer;
-  const grid = newXs(isLeftOut(args, 3) ? defaultNewXs(args, context) : gridArg(requiredArg(context, args, 3), context));
+  const grid = newXs(newXGrid(args, context, answer.data.grids, 3));
   if (isSpreadsheetErrorValue(grid)) return grid;
   const rows: ReturnType<typeof quantilePredictionRow>[] = [];
   const laidOut = predictions(answer.data.data, grid, (xs) => rows.push(quantilePredictionRow(answer.fit, xs, checked)));

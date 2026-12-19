@@ -17,6 +17,7 @@ import {
   multiplySeries,
   negateSeries,
   powerSeries,
+  recoveredSineCosine,
   scaleSeries,
   sineCosine,
   subtractSeries,
@@ -62,14 +63,20 @@ const reciprocalRoot =
  *  applied to it decides its domain on the same number the worksheet does. */
 const startingAt = (series: Series | null, value: number): Series | null => (series === null ? null : [value, ...series.slice(1)]);
 
-const trigonometric =
+type SineCosineOf = typeof sineCosine;
+
+const trigonometricBy =
+  (pairOf: SineCosineOf) =>
   (pick: (sine: Series, cosine: Series, start: number) => Series | null, hyperbolic = false): SeriesRule =>
   ([a]) => {
     if (a === undefined) return VALUE_ERROR;
     if (!hyperbolic && !isCircularArgument(a[0] ?? 0)) return NUM_ERROR;
-    const { sine, cosine } = sineCosine(a, hyperbolic);
+    const { sine, cosine } = pairOf(a, hyperbolic);
     return orNum(pick(sine, cosine, a[0] ?? 0));
   };
+
+const trigonometric = trigonometricBy(sineCosine);
+const recoveredTrigonometric = trigonometricBy(recoveredSineCosine);
 
 /** The sign of a series' start, or null at 0 where ABS and SIGN are not analytic. */
 const startSign = (a: Series): number | null => (a[0] === undefined || a[0] === 0 ? null : Math.sign(a[0]));
@@ -117,6 +124,16 @@ export const SERIES_RULES: Readonly<Record<string, SeriesRule>> = {
     return sign === null ? NUM_ERROR : constantSeries(sign, walk.length);
   },
   PI: (_args, walk) => constantSeries(Math.PI, walk.length),
+};
+
+/** SIN, COS, SINH and COSH with the coefficients their recurrence took past the largest double recovered, for the call
+ *  that is TAYLOR's whole answer and nothing else: a recovered coefficient carries an error of up to the limit of
+ *  itself, and any rule that reads it, a quotient such as TAN or a difference, can turn that into a wrong answer. */
+export const RECOVERED_AS_ANSWER: Readonly<Record<string, SeriesRule>> = {
+  SIN: recoveredTrigonometric((sine) => sine),
+  COS: recoveredTrigonometric((_sine, cosine) => cosine),
+  SINH: recoveredTrigonometric((sine) => sine, true),
+  COSH: recoveredTrigonometric((_sine, cosine) => cosine, true),
 };
 
 /** LN(a)/LN(base). */

@@ -4,7 +4,9 @@
  * and the quantile of that tail. Tukey's HSD takes its p values and its interval from them.
  */
 
+import { SMALLEST_NORMAL } from "../decimalText";
 import { normalDensity, normalUpperTail } from "./distribution-math";
+import { logRangeTailBound, logStudentizedTailBound, roundsToZero } from "./studentized-range-bounds";
 import { log1pmx } from "./log1pmx";
 import { integrate } from "./quadrature";
 import { logGamma, stirlingCorrection } from "./special-functions";
@@ -26,6 +28,13 @@ const SMALL_SCALE_SHARES = [0.125, 0.25, 0.5, 0.75];
  *  freedom the mass spreads over several of them, which one wide interval's nodes would step over. */
 const PRODUCT_MULTIPLES = [0.5, 1, 2, 4, 8, 16, 32];
 const SMALL_SQUARE = 0.5;
+// A tail below the smallest normal double is integrated again with its integrand times 2^LIFT_BITS and scaled back
+// once, so it rounds once instead of underflowing in its pieces. The second pass is a new integration, its own
+// subdivision included: underflow in the first pass's values changed that pass's decisions. 2^LIFT_BITS keeps the
+// pieces that matter normal, and k times the largest density times it stays far from overflow.
+const LIFT_BITS = 256;
+const LIFT = 2 ** LIFT_BITS;
+const UNLIFT = 2 ** -LIFT_BITS;
 
 /** Σ_{j<m} a^j c^(m−1−j) with a = b + c, so that a^m − c^m = b times it, without the cancellation
  *  of forming a^m − c^m when b is small beside a. */
@@ -47,12 +56,12 @@ function tailsAt(z: number): Tails {
   return z >= 0 ? { lower: 1 - small, upper: small } : { lower: small, upper: 1 - small };
 }
 
-/** The density in z of "the largest of k normals is z and the range is above w". P(z − w < Z < z)
+/** The density in z of "the largest of k normals is z and the range is above w", times `lift`. P(z − w < Z < z)
  *  is taken from the upper tails above 0, where the lower ones are both near 1. */
-function rangeTailDensity(z: number, w: number, k: number): number {
+function rangeTailDensity(z: number, w: number, k: number, lift: number): number {
   const [top, bottom] = [tailsAt(z), tailsAt(z - w)];
   const inside = z - w > 0 ? bottom.upper - top.upper : top.lower - bottom.lower;
-  return k * normalDensity(z) * bottom.lower * powerDifferenceRatio(top.lower, bottom.lower, Math.max(0, inside), k - 1);
+  return k * normalDensity(z) * lift * bottom.lower * powerDifferenceRatio(top.lower, bottom.lower, Math.max(0, inside), k - 1);
 }
 
 export const sortedBreaks = (points: number[], low: number, high: number): number[] =>
@@ -60,7 +69,14 @@ export const sortedBreaks = (points: number[], low: number, high: number): numbe
 
 /** P(range of k standard normals > w). */
 export function rangeUpperTail(w: number, k: number): number {
-  if (w <= 0) return 1;
+  const plain = liftedRangeTail(w, k, 1);
+  if (plain >= SMALLEST_NORMAL) return plain;
+  return roundsToZero(logRangeTailBound(w, k)) ? 0 : liftedRangeTail(w, k, LIFT) * UNLIFT;
+}
+
+/** P(range of k standard normals > w) times `lift`, its integrand lifted so the pieces of a tiny tail that matter stay normal. */
+function liftedRangeTail(w: number, k: number, lift: number): number {
+  if (w <= 0) return lift;
   // A range past the largest number is never exceeded; integrating out to it would give NaN.
   if (w === Number.POSITIVE_INFINITY) return 0;
   const peak = w / 2;
@@ -70,8 +86,8 @@ export function rangeUpperTail(w: number, k: number): number {
     Math.max(NORMAL_REACH, peak + PEAK_REACH),
   );
   return Math.min(
-    1,
-    integrate((z) => rangeTailDensity(z, w, k), breaks, INNER_RELATIVE_ERROR),
+    lift,
+    integrate((z) => rangeTailDensity(z, w, k, lift), breaks, INNER_RELATIVE_ERROR),
   );
 }
 
@@ -104,8 +120,16 @@ export function scaleBreaks(halfRange: number, df: number): number[] {
 
 /** ∫ s's density × the range's tail at rangeAt(s), over the breaks for q/√2 = halfRange. */
 function tailOver(rangeAt: (s: number) => number, halfRange: number, k: number, df: number): number {
-  const tail = integrate((s) => scaleDensity(s, df) * rangeUpperTail(rangeAt(s), k), scaleBreaks(halfRange, df), OUTER_RELATIVE_ERROR);
-  return Math.min(1, Math.max(0, tail));
+  const plain = liftedTailOver(rangeAt, halfRange, k, df, 1);
+  if (plain >= SMALLEST_NORMAL) return plain;
+  return roundsToZero(logStudentizedTailBound(halfRange, k, df)) ? 0 : liftedTailOver(rangeAt, halfRange, k, df, LIFT) * UNLIFT;
+}
+
+/** `tailOver` times `lift`, the inner tail lifted by it, so the pieces of either integral that matter stay normal. */
+function liftedTailOver(rangeAt: (s: number) => number, halfRange: number, k: number, df: number, lift: number): number {
+  const inner = (s: number): number => liftedRangeTail(rangeAt(s), k, lift);
+  const tail = integrate((s) => scaleDensity(s, df) * inner(s), scaleBreaks(halfRange, df), OUTER_RELATIVE_ERROR);
+  return Math.min(lift, Math.max(0, tail));
 }
 
 /** P(Q > q) for the studentized range of k groups with ν degrees of freedom. */

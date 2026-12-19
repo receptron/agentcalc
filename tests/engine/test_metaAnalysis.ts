@@ -176,7 +176,7 @@ describe("META.ANALYSIS errors", () => {
   it("answers the first error cell in the effects, the variances or the labels", () => {
     assert.equal(
       answer("=META.ANALYSIS(A1:A2,B1:B2)", [
-        ["#N/A", 1],
+        ["=NA()", 1],
         [0.1, 0.2],
       ]),
       "#N/A",
@@ -184,7 +184,7 @@ describe("META.ANALYSIS errors", () => {
     assert.equal(
       answer("=META.ANALYSIS(A1:A2,B1:B2)", [
         [1, 2],
-        [0.1, "#DIV/0!"],
+        [0.1, "=1/0"],
       ]),
       "#DIV/0!",
     );
