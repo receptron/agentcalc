@@ -3,59 +3,64 @@
 ## Problem
 
 SORTINO's downside deviation, √(mean(min(r − t, 0)²)), summed its squared shortfalls with a plain sum on main's path
-(`plainSortino`) and on the in-range branch of `scaledDownsideDeviation`. A plain sum drops every square below half
-the running sum's last unit, so many small squares beside one large one were lost and, for the issue's example
-`[1, -(2 ** -7), ...Array(16381).fill(-(2 ** -34))]`, the ratio differed between that order and its reverse. #328's
-rescue path already summed its shifted squares compensated, so the same series answered differently with an
-overflowing value in it and without.
+and on the in-range branch of #328's rescue. A plain sum drops every square below half the running sum's last unit, so
+many small squares beside one large one were lost and, for the issue's example
+`[1, -(2 ** -7), ...Array(16381).fill(-(2 ** -34))]`, the ratio differed between that order and its reverse.
+
+Review of the first two attempts (a compensated sum, then a double-double quotient) showed the same rule failing at
+each edge in turn: a lost midpoint bit, a shifted square that underflowed, a subnormal result rounded twice, and a
+quotient mean / deviation that overflowed before √periods below 1 brought it back, or a deviation that dropped squares
+and so crossed the overflow threshold early.
 
 ## Scope
 
-- Fixed: the mean of SORTINO's squared shortfalls, on every path. Main's path, the rescue's in-range branch and the
-  rescue's shifted branch share one rule, `downsideMeanSquare`.
+- Fixed: SORTINO for finite returns, a finite target and finite periods above 0, the inputs #328's `mayRescue` admits.
 - Widened: a grep of `src/` for downside, semideviation, upside, omega and lower partial moments finds no other
   function in this family; SORTINO is the only downside measure the engine has.
 - Left out: other plain sums of squares (`sampleStdev` and its callers, #329; the ANOVA, regression and distance
   helpers) are centred spreads or residuals, a different rule with its own callers and tests. SORTINO's mean is still
-  main's `sampleMean`, a plain sum, so the ratio still depends on the order of the returns through the mean
-  (`{1E16,1,-1E16}` against `{1E16,-1E16,1}`), and a mean that loses digits to cancellation keeps that error.
+  the engine's, so the ratio still depends on the order of the returns through the mean (`{1E16,1,-1E16}` against
+  `{1E16,-1E16,1}`), and a mean that loses digits to cancellation keeps that error.
 
 ## Approach
 
-- `downsideMeanSquare` (new, `downside-mean-square-math.ts`, pure). The shortfalls are shifted by their largest power
-  of two, so their squares can neither overflow nor underflow; each square is split exactly (Dekker's `twoProduct`)
-  and the parts summed exactly (`exactSum`), giving the sum as a pair; the pair is divided by the count in pairs
-  (`ddDivideBy`) and rounded once, then the shift is restored. The mean square is then the nearest double to its exact
-  value, so it cannot be farther from exact than main's.
-- Main's value is kept where the plain mean square is 0, infinite or NaN, as the rescue trigger (a root of 0 or ∞)
-  and the errors key on it: this keeps #328's error precedence. It is also kept where the accurate mean square would
-  be subnormal, as restoring the shift there would round a second time.
-- Where only a compensation of the plain sum would have overflowed (the plain sum finite, the corrected total not),
-  the shifted sum keeps the small squares; the root stays at exponent 0 in `scaledDownsideDeviation`.
-- Contract for the ratio: it still rounds through the mean, the root, the quotient and √periods, so it is held to
-  `CONTRACT_UNITS` of the engine's own mean over the exact root of the exact mean square, times √periods, and can move
-  a few units either way against the fully exact ratio.
-- Rounding band: within `BAND_UNITS` of the largest double's last unit around the overflow threshold, finite or
-  `#NUM!` follows the rounding of the denominator, as for #319, #328 and #330; main's classification is not
-  recomputed to be kept.
-- The comments on `plainSharpe` and `plainSortino`, and #328's plan, no longer call main's path verbatim: the excess
-  returns are mapped first and SHARPE copies the array.
+- One exact rational, rounded once (`sortino-ratio-math.ts`, pure, on `exactRational.ts`). The ratio's square is
+  mean² · periods · n / Σs²: the squared shortfalls are summed exactly as BigInt units (`downsideSquares`), periods is
+  exact, and `nearestRootOf` rounds the root once, ties to even, subnormal answers and overflow included. Nothing is
+  rounded before the answer, so no quotient overflows or underflows on the way and finite or `#NUM!` follows the
+  exact value of the engine's mean · √(periods · n / Σs²).
+- The mean follows #328's rule: the engine's `sampleMean` wherever it and main's plain mean square are numbers other
+  than 0, so answers there keep main's mean; else the exact sum over n.
+- Main's value is kept only on main's path: inputs `mayRescue` rejects answer only errors (`#DIV/0!` or `#NUM!`), so
+  `plainSortino` keeps main's arithmetic and its error precedence. On the rescue path an empty series stays `#NUM!` and
+  no shortfall at all stays `#DIV/0!`; plain 0, ∞ or NaN mean squares are no longer sentinels there, as the exact sum
+  makes the shifted rescue unnecessary.
+- `downside-deviation-math.ts` and #328's shifted branch are removed with the tests of that function; #328's SORTINO
+  answers are pinned through `sortinoRatio` in its own suite and still pass.
+- The comments on `plainSharpe` and `plainSortino`, and #328's plan, no longer call main's path verbatim.
+
+## Contract and band
+
+- Contract: the ratio is the double nearest the engine's mean · √(periods · n / Σs²), one rounding, under no range
+  assumption. Against the fully exact ratio it differs only by the engine mean's own rounding.
+- Band: outside `BAND_UNITS` of the largest double's last unit around the overflow threshold, finite or `#NUM!`
+  agrees with the fully exact ratio wherever the engine's mean rounds within that band; the test derives each case's
+  side of the threshold from its input, squared, with no stored distance.
 
 ## Verification
 
-- Reproduced on the branch base: the issue's series gave different ratios in the two orders.
 - Pins (`tests/engine/test_sortinoDownsideSum.ts`, values from `tests/tools/generate_sortino_downside_sum_reference.py`):
-  the issue case and generated large-beside-small series in both orders; the two near-overflow cases Codex found, as
-  labelled engine snapshots with their exact distance from the threshold held to `BAND_UNITS`; the correction-overflow
-  series in both orders and its mean square.
-- Exact oracle: the mean square equals the BigInt oracle in `tests/engine/exactDyadic.ts` (exact sum of squares,
-  divided and rounded once) over every ordered triple of −i/10 and over generated series in the double range; the
-  ratio meets the contract over the same inputs, checked exactly by squaring.
-- Property: the mean square is invariant to shuffling, reversing and sorting generated returns (seed printed,
-  `SORTINO_SEED` replays).
-- Break-verify: dropping the pair's low part, the shift, the plain fallback or the subnormal guard, or nudging the
-  mean square, each fails at least one of the tests above.
-- Differential: main's `risk-metrics-math.ts` and `downside-deviation-math.ts` (import paths only rewritten) beside the
-  new code, over the triples and generated ordinary, mixed-scale, large-beside-small and edge inputs. In that sample no
-  error and no non-finite answer changed, no mean square moved farther from exact, and the ratios that moved farther
-  did so by a few units, inside the contract. Rerun with the harness described in the PR.
+  the issue case and generated large-beside-small series in both orders against the fully exact ratio; Codex's
+  mean-square cases, the near-overflow cases at periods 0.25 and 4, the non-square-periods case, the shifted-shortfall
+  case and the correction-overflow case against the generator's engine-mean values.
+- Oracle: the mean square equals the BigInt oracle in `exactDyadic.ts` over every ordered triple of −i/10 and over
+  generated series across the double range, subnormals included; the exact sum of squares is equal under any order.
+- Contract: checked exactly, squared, over the triples and over generated series at square and non-square periods.
+- Band: generated near-threshold series at periods below 1, non-square and above; each class is checked against the
+  exact side of the threshold computed from the input.
+- Break-verify: rounding the squares before the sum, working the ratio in doubles, rounding periods through its root,
+  dropping #328's mean rule, or replacing main's zero test on the plain path each fails at least one test.
+- Differential: main's `risk-metrics-math.ts` and `downside-deviation-math.ts` (import paths only rewritten) beside
+  the new code over triples and generated ordinary, mixed-scale, large-beside-small and edge inputs, and a separate
+  near-threshold sample. Class changes occurred only in the near-threshold sample, each where main's class disagreed
+  with the exact ratio; the commands and counts are in the PR.

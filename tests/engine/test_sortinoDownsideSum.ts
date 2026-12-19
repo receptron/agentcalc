@@ -1,72 +1,96 @@
-// SORTINO over one large shortfall beside many small ones, whose squares a plain sum drops so that the answer
-// depended on the order (#333). The pins are mpmath's, from tests/tools/generate_sortino_downside_sum_reference.py.
-// The mean square is held to an exact BigInt oracle, the ratio to a bounded-error contract around the exact mean
-// square, and the overflow decision to a stated rounding band. Generated cases print their seed; rerun with SORTINO_SEED=<seed>.
+// SORTINO where a plain sum of squared shortfalls drops small squares, or a rounded quotient leaves the double range
+// before √periods brings it back (#333). Pinned values are mpmath's, from
+// tests/tools/generate_sortino_downside_sum_reference.py; the mean square, the ratio and the overflow decision are
+// also held to the BigInt oracle in exactDyadic.ts, which shares no code with the engine. Generated cases print their
+// seed; rerun one with SORTINO_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { downsideMeanSquare } from "../../src/engine/functions/downside-mean-square-math.ts";
+import { nearestOf, ratio, UNIT_EXPONENT } from "../../src/engine/functions/exactRational.ts";
 import { sortinoRatio } from "../../src/engine/functions/risk-metrics-math.ts";
-import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { sampleMean } from "../../src/engine/functions/sampleMean.ts";
+import { downsideSquares } from "../../src/engine/functions/sortino-ratio-math.ts";
+import { DIV_ZERO_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { atMost, dyadicOf, exactSum, exactSumOfProducts, roundedQuotient, type Dyadic } from "./exactDyadic.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
-// The engine rounds its mean, root, √periods and quotient on the way, so a ratio can sit a couple of units from mpmath's.
+// Against the fully exact ratio the engine's mean, a plain sum, adds its own rounding.
 const RELATIVE_UNITS = 2;
-const TRIALS = 300;
-const MAX_LENGTH = 3000;
-const SCALE_EXPONENTS = [0, 7, 20, 34, 52, 60, 200, -200];
-const GENERATED = 8;
-// Below the double range's edges, where the mean square is worked on shifted shortfalls and rounds once.
+const TRIALS = 200;
+const MAX_LENGTH = 400;
+const WIDE_EXPONENTS = [0, 7, 20, 34, 52, 60, 200, -200, 500, -500, 530, 1000, -1000];
 const IN_RANGE_EXPONENTS = [0, 7, 20, 34, 52, 60, 100];
-const ORACLE_TRIALS = 200;
-const ORACLE_MAX_LENGTH = 400;
+const PERIODS = [1, 0.25, 3, 4, 12, 252, 1.000000029802322, 0.01, 1e5];
+const NEAR_OVERFLOW_PERIODS = [0.25, 3, 4];
+const NEAR_OVERFLOW_STEPS = 20;
 const TRIPLE_STEPS = 20;
 const TRIPLE_STEP = 10;
-// The mean square rounds once, then the root, the quotient, √periods and the product each round: measured under 3.
-const CONTRACT_UNITS = 3;
-// Within this many units of the largest double's last unit, finite or #NUM! follows the denominator's rounding.
-const BAND_UNITS = 4;
+// Within this many of the largest double's last units of the threshold, the class may follow the engine's mean.
+const BAND_UNITS = 1;
+const MEAN_SQUARE_UNITS = 2 * UNIT_EXPONENT;
 
-interface Series {
-  label: string;
-  gain: number;
-  large: number;
-  small: number;
-  count: number;
-  target: number;
-  periods: number;
-  exact: number;
-}
+const seedOf = (): number => {
+  const seed = Number(process.env["SORTINO_SEED"] ?? Date.now() % 1_000_000);
+  console.log(`SORTINO_SEED=${seed}`);
+  return seed;
+};
 
-const series = (label: string, [gain, large, small, count, target, periods]: readonly number[], exact: number): Series => ({
-  label,
-  gain: gain ?? 0,
-  large: large ?? 0,
-  small: small ?? 0,
-  count: count ?? 0,
-  target: target ?? 0,
-  periods: periods ?? 1,
-  exact,
-});
+const series = (gain: number, large: number, small: number, count: number): number[] => [gain, large, ...Array<number>(count).fill(small)];
+const scaled = (values: readonly number[], power: number): number[] => values.map((value) => value * 2 ** power);
 
-const GENERATED_EXACT = [
-  0.03159114233713048, 0.07828186895157704, 0.16442631954423978, 0.3323299528189298, 0.6653459218504495, 1.33116701786496, 2.668411000578602,
-  5.3617535071900635,
+const EXACT: readonly (readonly [string, number[], number, number, number])[] = [
+  ["issue", series(1, -(2 ** -7), -(2 ** -34), 16381), 0, 1, 0.992216827016442],
+  ["quarter units", series(0.5, -0.25, -(2 ** -30), 5000), 0, 12, 0.048979087511507945],
+  ["one large loss", series(3, -1, -(2 ** -27), 3000), 0, 252, 0.5794554720545311],
+  ["target above zero", series(1, -0.5, 2 ** -10 - 2 ** -40, 4000), 2 ** -10, 1, 0.01571499566900754],
+  ...[
+    0.03159114233713048, 0.07828186895157704, 0.16442631954423978, 0.3323299528189298, 0.6653459218504495, 1.33116701786496, 2.668411000578602,
+    5.3617535071900635,
+  ].map((exact, k): readonly [string, number[], number, number, number] => [
+    `generated ${k}`,
+    series(1 + k / 8, -(2 ** -(k + 1)), -(2 ** -(k + 30)), 1000 + 997 * k),
+    0,
+    1,
+    exact,
+  ]),
 ];
 
-const PINNED: readonly Series[] = [
-  series("issue", [1, -(2 ** -7), -(2 ** -34), 16381, 0, 1], 0.992216827016442),
-  series("quarter units", [0.5, -0.25, -(2 ** -30), 5000, 0, 12], 0.048979087511507945),
-  series("one large loss", [3, -1, -(2 ** -27), 3000, 0, 252], 0.5794554720545311),
-  series("target above zero", [1, -0.5, 2 ** -10 - 2 ** -40, 4000, 2 ** -10, 1], 0.01571499566900754),
-  ...Array.from({ length: GENERATED }, (_, k) =>
-    series(`generated ${k}`, [1 + k / 8, -(2 ** -(k + 1)), -(2 ** -(k + 30)), 1000 + 997 * k, 0, 1], GENERATED_EXACT[k] ?? 0),
-  ),
+const MIDPOINT_BIT = [-1, -5 * 2 ** -28, -3 * 2 ** -28, -2 * 2 ** -28, -(2 ** -28), -(2 ** -28), -(2 ** -60), 0];
+const UNDERFLOWING_SHIFTED_SQUARE = [-1, -(2 ** -600), -(2 ** -27), -(2 ** -27)];
+const SUBNORMAL_BOUNDARY = scaled([-(1 - 2 ** -53), -(1 - 2 ** -53), -1], -511);
+const CORRECTION_OVERFLOW = [-1.3407807929942596e154, ...Array<number>(16381).fill(-(2 ** 485))];
+const GAIN = 8.988465674311588e307;
+
+const MEAN_SQUARES: readonly (readonly [string, number[], number])[] = [
+  ["midpoint bit", MIDPOINT_BIT, 0.12500000000000008],
+  ["underflowing shifted square", UNDERFLOWING_SHIFTED_SQUARE, 0.25000000000000006],
+  ["subnormal boundary", SUBNORMAL_BOUNDARY, 2.225073858507201e-308],
+  ["correction overflow", CORRECTION_OVERFLOW, 1.0973587686875536e304],
 ];
 
-const returnsOf = ({ gain, large, small, count }: Series): number[] => [gain, large, ...Array<number>(count).fill(small)];
+// The engine's own answers, each the double nearest its mean · √(periods · n / Σs²); Infinity stands for #NUM!.
+const ENGINE: readonly (readonly [string, number[], number, number])[] = [
+  ["issue reversed", [...series(1, -(2 ** -7), -(2 ** -34), 16381)].reverse(), 1, 0.992216827016442],
+  ["quotient overflow, quarter periods", series(GAIN, -0.125, -1.5 * 2 ** -30, 14), 0.25, 8.98846567431158e307],
+  ["2^1023, quarter periods", series(2 ** 1023, -0.125, -(2 ** -30), 14), 0.25, 8.988465674311577e307],
+  ["2^1023, 254 small losses, 4 periods", series(2 ** 1023, -1 / 16, -(2 ** -31), 254), 4, 1.7976931348623033e308],
+  ["2^1023, 4 periods", series(2 ** 1023, -0.25, -(2 ** -29), 14), 4, 1.7976931348623153e308],
+  ["Codex's second gain, 4 periods", series(GAIN, -0.25, -1.5 * 2 ** -29, 14), 4, Infinity],
+  ["non-square periods", [35.333306666666665, -4, ...Array<number>(10).fill(-9.516232010235183e-8), 0, 0, 0, 0], 1.000000029802322, 1.958331636371625],
+  ["shifted shortfalls", scaled([-0.1, -0.1, -0.4], 600), 1, -0.816496580927726],
+  ["correction overflow", CORRECTION_OVERFLOW, 1, -0.007813930438710594],
+  ["correction overflow reversed", [...CORRECTION_OVERFLOW].reverse(), 1, -0.007813930438710592],
+  ["mean square: midpoint bit", MIDPOINT_BIT, 1, -0.3535534063983419],
+  ["mean square: underflowing shifted square", UNDERFLOWING_SHIFTED_SQUARE, 1, -0.5000000074505806],
+  ["mean square: subnormal boundary", SUBNORMAL_BOUNDARY, 1, -1],
+];
+
+const shortfallsOf = (excess: readonly number[]): number[] => excess.map((value) => Math.min(value, 0));
+const meanSquareOf = (excess: readonly number[]): number => nearestOf(ratio(downsideSquares(excess), BigInt(excess.length)), MEAN_SQUARE_UNITS);
+const oracleMeanSquare = (excess: readonly number[]): number => {
+  const shortfalls = shortfallsOf(excess);
+  return roundedQuotient(exactSumOfProducts(0, shortfalls, shortfalls), shortfalls.length);
+};
 
 const relativeGap = (actual: number, expected: number): number => (actual === expected ? 0 : Math.abs(actual - expected) / Math.abs(expected));
 
@@ -85,125 +109,143 @@ const shuffled = (values: readonly number[], random: Random): number[] =>
     [...values],
   );
 
-const drawnReturn = (random: Random): number => (random() - 0.5) * 2 ** -pick(random, SCALE_EXPONENTS);
-
-describe("SORTINO's downside deviation keeps small squares beside a large one", () => {
-  it("matches mpmath in the given order and reversed", () => {
-    PINNED.forEach((pinned) => {
-      const returns = returnsOf(pinned);
-      assertNear(sortinoRatio(returns, pinned.target, pinned.periods), pinned.exact, pinned.label);
-      assertNear(sortinoRatio([...returns].reverse(), pinned.target, pinned.periods), pinned.exact, `${pinned.label} reversed`);
-    });
-  });
-
-  it("gives the same mean square whatever the order of the returns, over generated series (seed printed)", () => {
-    const seed = Number(process.env["SORTINO_SEED"] ?? Date.now() % 1_000_000);
-    console.log(`SORTINO_SEED=${seed}`);
-    forTrials(seed, TRIALS, (random) => {
-      const returns = Array.from({ length: 2 + Math.floor(random() * MAX_LENGTH) }, () => drawnReturn(random));
-      const given = downsideMeanSquare(returns);
-      [shuffled(returns, random), [...returns].reverse(), [...returns].sort((a, b) => a - b)].forEach((order) => {
-        assert.ok(relativeGap(downsideMeanSquare(order), given) <= RELATIVE_UNITS * Number.EPSILON, `seed ${seed}: ${String(given)}`);
-      });
-    });
-  });
-});
-
-describe("the mean square beside values a sum cannot carry", () => {
-  it("keeps the plain sum's ∞ and NaN, which the rescue and the errors key on", () => {
-    assert.equal(downsideMeanSquare([1, -Infinity, -1]), Infinity);
-    assert.equal(downsideMeanSquare([-1e200, -1e200]), Infinity);
-    assert.equal(downsideMeanSquare([-1.3e154, -1.3e154, -1.3e154]), Infinity, "a plain sum past the largest double, though its mean is not");
-    assert.ok(Number.isNaN(downsideMeanSquare([1, Number.NaN, -1])));
-  });
-
-  it("keeps SORTINO's errors in main's order", () => {
-    assert.equal(sortinoRatio([1, 2], 0, 1), DIV_ZERO_ERROR);
-    assert.equal(sortinoRatio([1, -1], 0, 0), NUM_ERROR);
-    assert.equal(sortinoRatio([1, 2], 0, 0), NUM_ERROR);
-    assert.equal(sortinoRatio([1, -Infinity], 0, 1), NUM_ERROR);
-  });
-});
-
-const shortfallsOf = (returns: readonly number[], target: number): number[] => returns.map((value) => Math.min(value - target, 0));
-
-const exactSquares = (shortfalls: readonly number[]): Dyadic => exactSumOfProducts(0, shortfalls, shortfalls);
-
-const times = (left: Dyadic, right: Dyadic): Dyadic => ({ integer: left.integer * right.integer, power: left.power + right.power });
-
-/** Whether |ratio| is within CONTRACT_UNITS of |mean| · √(periods · n / Σ s²), squared so the comparison is exact. */
-function withinContract(ratio: number, mean: number, periods: number, shortfalls: readonly number[]): boolean {
-  const magnitude = dyadicOf(Math.abs(ratio));
-  const slack: Dyadic = { integer: BigInt(CONTRACT_UNITS), power: magnitude.power };
-  const [low, high] = [exactSum(magnitude, { integer: -slack.integer, power: slack.power }), exactSum(magnitude, slack)];
-  const squares = exactSquares(shortfalls);
-  const target = times(times(dyadicOf(mean), dyadicOf(mean)), times(dyadicOf(periods), { integer: BigInt(shortfalls.length), power: 0 }));
-  return Math.sign(ratio) === Math.sign(mean) && atMost(times(times(low, low), squares), target) && atMost(target, times(times(high, high), squares));
-}
+const drawnSeries = (random: Random, exponents: readonly number[]): number[] =>
+  Array.from({ length: 2 + Math.floor(random() * MAX_LENGTH) }, () => (random() - 0.45) * 2 ** -pick(random, exponents));
 
 const triples = (): number[][] => {
   const steps = Array.from({ length: TRIPLE_STEPS }, (_, at) => -(at + 1) / TRIPLE_STEP);
   return steps.flatMap((a) => steps.flatMap((b) => steps.map((c) => [a, b, c])));
 };
 
-function generatedSeries(seed: number): number[][] {
-  const series: number[][] = [];
-  forTrials(seed, ORACLE_TRIALS, (random) => {
-    const scale = (): number => 2 ** -pick(random, IN_RANGE_EXPONENTS);
-    series.push(Array.from({ length: 2 + Math.floor(random() * ORACLE_MAX_LENGTH) }, () => (random() - 0.45) * scale()));
-  });
-  return series;
+const times = (left: Dyadic, right: Dyadic): Dyadic => ({ integer: left.integer * right.integer, power: left.power + right.power });
+const whole = (count: number): Dyadic => ({ integer: BigInt(count), power: 0 });
+const negated = ({ integer, power }: Dyadic): Dyadic => ({ integer: -integer, power });
+const squared = (value: Dyadic): Dyadic => times(value, value);
+
+/** Whether `ratio` is the double nearest mean · √(periods · n / Σs²): within half its last unit, checked squared. */
+function isNearest(answer: number, mean: number, periods: number, excess: readonly number[]): boolean {
+  if (mean === 0) return answer === 0;
+  const magnitude = dyadicOf(Math.abs(answer));
+  const half: Dyadic = { integer: 1n, power: magnitude.power - 1 };
+  const shortfalls = shortfallsOf(excess);
+  const squares = exactSumOfProducts(0, shortfalls, shortfalls);
+  const target = times(squared(dyadicOf(mean)), times(dyadicOf(periods), whole(excess.length)));
+  const [low, high] = [exactSum(magnitude, negated(half)), exactSum(magnitude, half)];
+  return Math.sign(answer) === Math.sign(mean) && atMost(times(squared(low), squares), target) && atMost(target, times(squared(high), squares));
 }
 
-function checkSeries(returns: readonly number[], label: string): void {
-  const shortfalls = shortfallsOf(returns, 0);
-  const exact = roundedQuotient(exactSquares(shortfalls), shortfalls.length);
-  const ratio = sortinoRatio(returns, 0, 1);
-  if (typeof ratio === "number" && exact !== 0) {
-    assert.ok(withinContract(ratio, sampleMean(returns), 1, shortfalls), `${label}: ratio ${String(ratio)} of ${returns.join(",")}`);
-  }
-  assert.equal(downsideMeanSquare(returns), exact, `${label}: mean square of ${returns.join(",")}`);
-}
-
-describe("the mean square rounds once, and the ratio stays within its contract", () => {
-  it("over every ordered triple of −i/10", () => {
-    triples().forEach((returns) => checkSeries(returns, "triple"));
-  });
-
-  it("over generated series in the double range (seed printed)", () => {
-    const seed = Number(process.env["SORTINO_SEED"] ?? Date.now() % 1_000_000);
-    console.log(`SORTINO_SEED=${seed}`);
-    generatedSeries(seed).forEach((returns) => checkSeries(returns, `seed ${seed}`));
-  });
-});
-
-const NEAR_OVERFLOW = [
-  { label: "finite, #NUM! before", gain: 2 ** 1023, small: 2 ** -29, answer: 1.7976931348623151e308, distance: -2.999999999999998 },
-  { label: "#NUM!, finite before", gain: 8.988465674311588e307, small: 1.5 * 2 ** -29, answer: NUM_ERROR, distance: 0.6250000000000033 },
-];
-
-const NEAR_OVERFLOW_COUNT = 14;
-const NEAR_OVERFLOW_PERIODS = 4;
-const CORRECTION_COUNT = 16381;
-const CORRECTION_OVERFLOW = [-1.3407807929942596e154, ...Array<number>(CORRECTION_COUNT).fill(-(2 ** 485))];
-
-describe("the mean square near the ends of the double range", () => {
-  it("decides finite or #NUM! by the denominator's rounding within the band around the largest double", () => {
-    NEAR_OVERFLOW.forEach(({ label, gain, small, answer, distance }) => {
-      const returns = [gain, -0.25, ...Array<number>(NEAR_OVERFLOW_COUNT).fill(-small)];
-      assert.deepEqual(sortinoRatio(returns, 0, NEAR_OVERFLOW_PERIODS), answer, label);
-      assert.ok(Math.abs(distance) <= BAND_UNITS, `${label}: ${String(distance)} units from the threshold`);
+describe("SORTINO's downside deviation keeps small squares beside a large one", () => {
+  it("matches mpmath's fully exact ratio in the given order and reversed", () => {
+    EXACT.forEach(([label, returns, target, periods, exact]) => {
+      assertNear(sortinoRatio(returns, target, periods), exact, label);
+      assertNear(sortinoRatio([...returns].reverse(), target, periods), exact, `${label} reversed`);
     });
   });
 
-  it("keeps the plain square where the mean square is subnormal, as restoring the shift there would round twice", () => {
-    const shortfall = -4.1584008470136244e-162;
-    assert.equal(downsideMeanSquare([shortfall]), roundedQuotient(exactSquares([shortfall]), 1));
+  it("gives each pinned series the double nearest its mean · √(periods · n / Σs²)", () => {
+    ENGINE.forEach(([label, returns, periods, expected]) => {
+      assert.deepEqual(sortinoRatio(returns, 0, periods), Number.isFinite(expected) ? expected : NUM_ERROR, label);
+    });
+  });
+});
+
+describe("the mean of the squared shortfalls is exact, rounded once", () => {
+  it("matches the pinned and oracle values where a pair or a shifted sum lost a bit", () => {
+    MEAN_SQUARES.forEach(([label, excess, expected]) => {
+      assert.equal(meanSquareOf(excess), expected, label);
+      assert.equal(oracleMeanSquare(excess), expected, `${label}: oracle`);
+    });
   });
 
-  it("keeps the small squares where only the compensation would overflow", () => {
-    assert.equal(downsideMeanSquare(CORRECTION_OVERFLOW), 1.0973587686875536e304);
-    assertNear(sortinoRatio(CORRECTION_OVERFLOW, 0, 1), -0.007813930438710592, "correction overflow");
-    assertNear(sortinoRatio([...CORRECTION_OVERFLOW].reverse(), 0, 1), -0.007813930438710592, "correction overflow reversed");
+  it("matches the oracle over every ordered triple of −i/10 and over generated series across the range (seed printed)", () => {
+    triples().forEach((excess) => assert.equal(meanSquareOf(excess), oracleMeanSquare(excess), excess.join(",")));
+    const seed = seedOf();
+    forTrials(seed, TRIALS, (random) => {
+      const excess = drawnSeries(random, WIDE_EXPONENTS);
+      assert.equal(meanSquareOf(excess), oracleMeanSquare(excess), `seed ${seed}`);
+    });
+  });
+
+  it("is the same exact sum whatever the order of the returns (seed printed)", () => {
+    const seed = seedOf();
+    forTrials(seed, TRIALS, (random) => {
+      const excess = drawnSeries(random, WIDE_EXPONENTS);
+      const given = downsideSquares(excess);
+      [shuffled(excess, random), [...excess].reverse(), [...excess].sort((a, b) => a - b)].forEach((order) => {
+        assert.equal(downsideSquares(order), given, `seed ${seed}`);
+      });
+    });
+  });
+});
+
+function checkNearest(excess: readonly number[], periods: number, label: string): void {
+  const answer = sortinoRatio(excess, 0, periods);
+  if (shortfallsOf(excess).every((value) => value === 0)) return assert.equal(answer, DIV_ZERO_ERROR, label);
+  assert.equal(typeof answer, "number", `${label}: ${String(answer)}`);
+  assert.ok(isNearest(Number(answer), sampleMean(excess), periods, excess), `${label}: ${String(answer)} at periods ${String(periods)}`);
+}
+
+describe("the ratio is the double nearest the engine's mean · √(periods · n / Σs²)", () => {
+  it("over every ordered triple of −i/10", () => {
+    triples().forEach((excess) => checkNearest(excess, 1, excess.join(",")));
+  });
+
+  it("over generated series in the double range, at square and non-square periods (seed printed)", () => {
+    const seed = seedOf();
+    forTrials(seed, TRIALS, (random) => checkNearest(drawnSeries(random, IN_RANGE_EXPONENTS), pick(random, PERIODS), `seed ${seed}`));
+  });
+});
+
+// The overflow threshold, the largest double plus half its last unit, 2^1024 − 2^970, and that last unit, 2^971.
+const THRESHOLD: Dyadic = { integer: (1n << 54n) - 1n, power: 970 };
+const LAST_UNIT: Dyadic = { integer: 1n, power: 971 };
+
+/** The fully exact ratio's side of the threshold from the input: R² = (Σx)² · periods / (n · Σs²), compared squared. */
+function overflowSide(excess: readonly number[], periods: number): { exceeds: boolean; inBand: boolean } {
+  const sum = excess.reduce<Dyadic>((total, value) => exactSum(total, dyadicOf(value)), { integer: 0n, power: 0 });
+  const shortfalls = shortfallsOf(excess);
+  const left = times(squared(sum), dyadicOf(periods));
+  const scale = times(whole(excess.length), exactSumOfProducts(0, shortfalls, shortfalls));
+  const at = (units: number): Dyadic => times(squared(exactSum(THRESHOLD, times(whole(units), LAST_UNIT))), scale);
+  return { exceeds: atMost(at(0), left), inBand: atMost(at(-BAND_UNITS), left) && atMost(left, at(BAND_UNITS)) };
+}
+
+function checkOverflowSide(excess: readonly number[], periods: number, label: string): void {
+  const { exceeds, inBand } = overflowSide(excess, periods);
+  if (inBand) return;
+  assert.equal(sortinoRatio(excess, 0, periods) === NUM_ERROR, exceeds, `${label} at periods ${String(periods)}`);
+}
+
+const nearStep = (random: Random): number => 1 + (Math.floor(random() * 2 * NEAR_OVERFLOW_STEPS) - NEAR_OVERFLOW_STEPS) * Number.EPSILON;
+
+describe("finite or #NUM! follows the exact ratio outside the band around the largest double", () => {
+  it("for the pinned near-overflow series", () => {
+    ENGINE.slice(1, 6).forEach(([label, returns, periods]) => checkOverflowSide(returns, periods, label));
+  });
+
+  it("over generated series near the threshold at periods below 1, non-square and above (seed printed)", () => {
+    const seed = seedOf();
+    forTrials(seed, TRIALS, (random) => {
+      const periods = pick(random, NEAR_OVERFLOW_PERIODS);
+      const small = -(2 ** -(28 + random() * 2));
+      const gain = Math.min((2 ** 1024 / Math.sqrt(periods)) * nearStep(random), Number.MAX_VALUE);
+      checkOverflowSide(series(gain, -0.25, small, 14), periods, `seed ${seed}`);
+      checkOverflowSide([Number.MAX_VALUE, ...series(Number.MAX_VALUE, -0.5 * Math.sqrt(periods) * nearStep(random), small, 13)], periods, `seed ${seed}`);
+    });
+  });
+});
+
+describe("SORTINO's errors and main's plain path", () => {
+  it("keeps its errors in main's order", () => {
+    assert.equal(sortinoRatio([1, 2], 0, 1), DIV_ZERO_ERROR);
+    assert.equal(sortinoRatio([1, -1], 0, 0), NUM_ERROR);
+    assert.equal(sortinoRatio([1, 2], 0, 0), NUM_ERROR);
+    assert.equal(sortinoRatio([1, -Infinity], 0, 1), NUM_ERROR);
+    assert.equal(sortinoRatio([], 0, 1), NUM_ERROR);
+    assert.equal(sortinoRatio([1, -(2 ** -537), -(2 ** -538)], 0, Number.NaN), DIV_ZERO_ERROR, "main's plain squares underflow to 0");
+  });
+
+  it("answers where the plain sum of squares overflows though the mean square does not", () => {
+    assert.equal(sortinoRatio([-1.3e154, -1.3e154, -1.3e154], 0, 1), -1);
   });
 });

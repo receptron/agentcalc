@@ -5,7 +5,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { valuesOf } from "./formulaColumns.ts";
-import { scaledDownsideDeviation } from "../../src/engine/functions/downside-deviation-math.ts";
 import { mayRescue } from "../../src/engine/functions/ratio-rescue-math.ts";
 import { sharpeRatio, sortinoRatio } from "../../src/engine/functions/risk-metrics-math.ts";
 
@@ -113,22 +112,6 @@ describe("SORTINO past the double range of its mean or squared shortfalls", () =
 
   it("is 0 where the mean is, the squares overflowing or not", () => {
     assert.equal(answerOf("=SORTINO({1E308,-1E308},0,1)"), 0);
-  });
-});
-
-describe("scaledDownsideDeviation", () => {
-  const plainRoot = (values: readonly number[]): number => Math.sqrt(values.reduce((sum, value) => sum + Math.min(value, 0) ** 2, 0) / values.length);
-
-  it("is the plain root at exponent 0 wherever that is positive and finite", () => {
-    [[0.01, -0.02, 0.015, -0.005], [1, 2], [-1e150, 1], [-1e-150, 1], []].forEach((values) =>
-      assert.deepEqual(scaledDownsideDeviation(values), { mantissa: plainRoot(values), exponent: 0 }, values.join(",")),
-    );
-  });
-
-  it("carries the shortfalls' power of two apart where their squares leave the range", () => {
-    assert.deepEqual(scaledDownsideDeviation([-1.5e308, 1]), { mantissa: plainRoot([-1.5e308 / 2 ** 1023, 1]), exponent: 1023 });
-    assert.deepEqual(scaledDownsideDeviation([-5e-324, 1]), { mantissa: plainRoot([-1, 1]), exponent: -1074 });
-    assert.deepEqual(scaledDownsideDeviation([1, 2]), { mantissa: 0, exponent: 0 });
   });
 });
 

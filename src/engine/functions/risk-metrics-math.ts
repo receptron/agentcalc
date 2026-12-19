@@ -5,8 +5,6 @@
  */
 
 import { correctedSumOfProducts, deviationsFromMean } from "./centredDeviations";
-import { scaledDownsideDeviation } from "./downside-deviation-math";
-import { downsideMeanSquare } from "./downside-mean-square-math";
 import { normalDensity, normalQuantile } from "./distribution-math";
 import { locationPlusScaled, locationPlusScaledNumber } from "./location-scale-math";
 import { normalShortfall } from "./normal-shortfall-math";
@@ -15,6 +13,7 @@ import { quantile } from "./quantile-math";
 import { mayRescue } from "./ratio-rescue-math";
 import { annualisedScaledRatio } from "./scaled-ratio-math";
 import { sampleMean } from "./sampleMean";
+import { downsideSquares, sortinoFromSquares } from "./sortino-ratio-math";
 import { scaledSampleStdev } from "./scaled-spread-math";
 import type { ScaledNumber } from "./scaledNumber";
 import { sampleStdev, sampleVariance } from "./statistical-math";
@@ -75,10 +74,11 @@ function plainSharpe(over: readonly number[], periodsPerYear: number): Answer {
   return spread === 0 ? DIV_ZERO_ERROR : annualised(sampleMean(over) / spread, periodsPerYear);
 }
 
-/** Main's SORTINO checks in main's order for every input the rescue does not take, its squares summed compensated. */
+/** Main's SORTINO arithmetic for every input the rescue does not take: there it answers only errors, so it
+ *  preserves main's results and error precedence. */
 function plainSortino(over: readonly number[], periodsPerYear: number): Answer {
   if (periodsPerYear <= 0) return NUM_ERROR;
-  const shortfall = downsideMeanSquare(over);
+  const shortfall = over.reduce((sum, value) => sum + Math.min(value, 0) ** 2, 0) / over.length;
   return shortfall === 0 ? DIV_ZERO_ERROR : annualised(sampleMean(over) / Math.sqrt(shortfall), periodsPerYear);
 }
 
@@ -88,9 +88,11 @@ function rescuedSharpe(over: readonly number[], periodsPerYear: number): Answer 
   return spread.mantissa === 0 ? DIV_ZERO_ERROR : annualisedRatio(over, spread, periodsPerYear);
 }
 
+// No returns is main's 0 / 0, #NUM!; no return below the target, #DIV/0!.
 function rescuedSortino(over: readonly number[], periodsPerYear: number): Answer {
-  const downside = scaledDownsideDeviation(over);
-  return downside.mantissa === 0 ? DIV_ZERO_ERROR : annualisedRatio(over, downside, periodsPerYear);
+  if (over.length === 0) return NUM_ERROR;
+  const squares = downsideSquares(over);
+  return squares === 0n ? DIV_ZERO_ERROR : finiteOrNum(sortinoFromSquares(over, squares, periodsPerYear));
 }
 
 /** `mean(r - rf) / std(r - rf, ddof=1) * sqrt(periods)`; periods at or below 0 #NUM! before no spread #DIV/0!. */
