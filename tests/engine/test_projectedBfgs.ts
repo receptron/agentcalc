@@ -60,6 +60,7 @@ describe("projected BFGS on small problems", () => {
       previousValue: null,
       iterations: 0,
       evaluations: 1,
+      evaluationsAtLastStep: 1,
     });
   });
 });
@@ -87,6 +88,13 @@ const SCIPY_REPEAT_CALLS = [0, 4, 0, 4, 0, 4];
 const RAMP_UPPER = 1e13;
 const SCIPY_RAMP_END = 8340000000001;
 const SCIPY_RAMP_CALLS = 15014;
+// −x, bending up past the kink, in [0, 1E13]: scipy 1.18.1 checks maxfun after its last accepted step, under it, and
+// its last line search then fails past it.
+const KINK = 8331000000000;
+const SCIPY_KINKED_END = 8330000000001;
+const SCIPY_KINKED_STEPS = 834;
+const SCIPY_KINKED_CALLS = 15016;
+const SCIPY_KINKED_CALLS_AT_LAST_STEP = 14996;
 // The gradient at 0 is 2⁵²⁰, whose square, and its product with d = 2⁵²⁰, overflow.
 const STEEP_WEIGHT = 2 ** 519;
 // Steep enough that every step from 1 down to 2⁻¹⁹ projects onto the opposite bound, as far from 0 as the start.
@@ -162,7 +170,16 @@ describe("projected BFGS's steps and updates", () => {
 
   it("takes the first step 1 / |d| where |d|² and g·d overflow, reaching a steep minimum", () => {
     const answer = projectedBfgs(diagonalQuadratic([STEEP_WEIGHT], [1]), [0], { lower: [], upper: [] });
-    assert.deepEqual(answer, { x: [1], value: 0, settled: true, stop: "gtol", previousValue: 1.7161994150326524e156, iterations: 1, evaluations: 2 });
+    assert.deepEqual(answer, {
+      x: [1],
+      value: 0,
+      settled: true,
+      stop: "gtol",
+      previousValue: 1.7161994150326524e156,
+      iterations: 1,
+      evaluations: 2,
+      evaluationsAtLastStep: 2,
+    });
   });
 });
 
@@ -182,6 +199,12 @@ const repeatedRecording =
     const offset = (x[0] ?? 0) - FAR_START - REPEAT_CENTRE_OFFSET;
     return { value: offset ** 2, gradient: [2 * offset] };
   };
+
+/** −x + t², t = max(0, x − KINK): a ramp that bends up past the kink. */
+const kinked = (x: number[]): ValueAndGradient => {
+  const past = Math.max(0, (x[0] ?? 0) - KINK);
+  return { value: -(x[0] ?? 0) + past ** 2, gradient: [-1 + 2 * past] };
+};
 
 /** −x, a ramp falling for ever. */
 const ramp = (x: number[]): ValueAndGradient => ({ value: -(x[0] ?? 0), gradient: [-1] });
@@ -207,6 +230,7 @@ describe("projected BFGS's whole step and its start", () => {
       previousValue: 1125899906842656,
       iterations: 1,
       evaluations: 2,
+      evaluationsAtLastStep: 2,
     });
   });
 
@@ -226,6 +250,7 @@ describe("projected BFGS's whole step and its start", () => {
       previousValue: 3000000006.125,
       iterations: 2,
       evaluations: 3,
+      evaluationsAtLastStep: 3,
     });
   });
 
@@ -242,6 +267,7 @@ describe("projected BFGS's whole step and its start", () => {
       previousValue: 4.25390625,
       iterations: 1,
       evaluations: 6,
+      evaluationsAtLastStep: 4,
     });
   });
 });
@@ -262,6 +288,7 @@ describe("projected BFGS's budgets and its start", () => {
       previousValue: -8330000000001,
       iterations: 835,
       evaluations: SCIPY_RAMP_CALLS,
+      evaluationsAtLastStep: SCIPY_RAMP_CALLS,
     });
     assert.equal(calls.count, SCIPY_RAMP_CALLS);
   });
@@ -357,8 +384,9 @@ describe("the BFGS update at the edges of the doubles", () => {
   });
 });
 
-// scipy's maxiter.
+// scipy's maxiter and maxfun.
 const MAX_ITERATIONS = 15000;
+const MAX_EVALUATIONS = 15000;
 const UNBOUNDED = { lower: [-Infinity], upper: [Infinity] };
 // A share of the value well past ftol's 1e7·ε.
 const PAST_FTOL_SHARE = 1e-6;
@@ -392,7 +420,7 @@ describe("scipy's stopping rules, re-checked from outside the search", () => {
     const unsettled = { ...atFtol, settled: false };
     assert.equal(ruleHolds({ ...unsettled, stop: "budget" }, shallow, UNBOUNDED), false, "budget unspent");
     assert.equal(ruleHolds({ ...unsettled, stop: "line search" }, shallow, UNBOUNDED), false, "ftol relabelled a failed line search");
-    const start = { x: [FAR_START], value: shallow([FAR_START]).value, previousValue: null, iterations: 0, evaluations: 1 };
+    const start = { x: [FAR_START], value: shallow([FAR_START]).value, previousValue: null, iterations: 0, evaluations: 1, evaluationsAtLastStep: 1 };
     assert.equal(ruleHolds({ ...start, settled: false, stop: "line search" }, shallow, UNBOUNDED), false, "aborted at the start");
     const repeated = repeatedRecording([]);
     const failed = projectedBfgs(repeated, [FAR_START], REPEAT_BOX);
@@ -401,5 +429,26 @@ describe("scipy's stopping rules, re-checked from outside the search", () => {
     const quadratic = diagonalQuadratic([1, 3], [2, -1]);
     const atGtol = projectedBfgs(quadratic, [0, 0], WIDE);
     assert.equal(ruleHolds({ ...atGtol, settled: false, stop: "line search" }, quadratic, WIDE), false, "a line search within gtol");
+  });
+
+  it("holds at a line search that fails past maxfun, which scipy checks only after an accepted step", () => {
+    const box = { lower: [0], upper: [RAMP_UPPER] };
+    const crossed = projectedBfgs(kinked, [0], box);
+    assert.deepEqual(crossed, {
+      x: [SCIPY_KINKED_END],
+      value: -SCIPY_KINKED_END,
+      settled: false,
+      stop: "line search",
+      previousValue: -8320000000001,
+      iterations: SCIPY_KINKED_STEPS,
+      evaluations: SCIPY_KINKED_CALLS,
+      evaluationsAtLastStep: SCIPY_KINKED_CALLS_AT_LAST_STEP,
+    });
+    assert.equal(ruleHolds(crossed, kinked, box), true, "maxfun crossed by the failed line search");
+    assert.equal(ruleHolds({ ...crossed, evaluationsAtLastStep: MAX_EVALUATIONS + 1 }, kinked, box), false, "maxfun crossed before it");
+    assert.equal(ruleHolds({ ...crossed, iterations: MAX_ITERATIONS }, kinked, box), false, "maxiter reached before it");
+    assert.equal(ruleHolds({ ...crossed, evaluationsAtLastStep: MAX_EVALUATIONS }, kinked, box), true, "maxfun reached, not exceeded, before it");
+    assert.equal(ruleHolds({ ...crossed, stop: "budget" }, kinked, box), false, "relabelled a budget spent by the failed line search");
+    assert.equal(ruleHolds({ ...crossed, previousValue: crossed.value + 1 }, kinked, box), false, "a last step within ftol, which stops first");
   });
 });

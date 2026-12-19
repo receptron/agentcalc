@@ -300,7 +300,7 @@ const numberIn = (row: readonly (number | string)[], column: number): number => 
 
 /** The likelihood at `settings` from the fit itself, the doubles as they are: a formula would read them back
  *  through 15 significant digits and the log/exp round trip, which can move them. */
-function likelihoodAt(kind: string, sheet: Cells, settings: Map<string, number>): number {
+function likelihoodAt(kind: string, sheet: Cells, settings: Map<string, number>, label: string): number {
   const settingsLabel = JSON.stringify([...settings]);
   const kernel = KERNEL_KINDS.find((name) => `"${name}"` === kind);
   assert.ok(kernel !== undefined, `unknown kernel ${kind}`);
@@ -317,26 +317,26 @@ function likelihoodAt(kind: string, sheet: Cells, settings: Map<string, number>)
     sheet.map((row) => numberIn(row, 1)),
   );
   const value = isSpreadsheetErrorValue(fit) ? Number.NaN : fit.logMarginalLikelihood;
-  assert.ok(Number.isFinite(value), `seed ${baseSeed}: ${kind} ${settingsLabel} gives ${String(value)}`);
+  assert.ok(Number.isFinite(value), `${label}: ${kind} ${settingsLabel} gives ${String(value)}`);
   return value;
 }
 
-function fittedAt(kind: string, end: number, sheet: Cells): Fitted {
+function fittedAt(kind: string, end: number, sheet: Cells, label: string): Fitted {
   const rows = exactSpill(`=GPR(S!A1:A${end}, S!B1:B${end}, {0}, ${kind}, , "parameters")`, sheet, rowsOf(kind), 2);
   const values = parametersOf(rows);
   const likelihood = values.get("log_marginal_likelihood");
-  assert.ok(typeof likelihood === "number" && Number.isFinite(likelihood), `seed ${baseSeed}: fitted ${String(likelihood)}`);
-  if (kind === '"matern"') assert.equal(values.get("nu"), DEFAULT_NU, `seed ${baseSeed}: Matérn's ν`);
+  assert.ok(typeof likelihood === "number" && Number.isFinite(likelihood), `${label}: fitted ${String(likelihood)}`);
+  if (kind === '"matern"') assert.equal(values.get("nu"), DEFAULT_NU, `${label}: Matérn's ν`);
   return { values, likelihood };
 }
 
 const freeNames = (kind: string): string[] => [...ORDER, ...(kind === '"rational_quadratic"' ? ["alpha"] : [])];
 
-function numericSettings(fitted: Fitted, kind: string): Map<string, number> {
+function numericSettings(fitted: Fitted, kind: string, label: string): Map<string, number> {
   return new Map(
     freeNames(kind).map((name) => {
       const value = fitted.values.get(name);
-      assert.ok(typeof value === "number" && value >= LOWER_BOUND && value <= UPPER_BOUND, `seed ${baseSeed}: fitted ${name} ${String(value)}`);
+      assert.ok(typeof value === "number" && value >= LOWER_BOUND && value <= UPPER_BOUND, `${label}: fitted ${name} ${String(value)}`);
       return [name, value];
     }),
   );
@@ -355,11 +355,12 @@ const tableOf = (kind: string, sheet: Cells): FittingTable => ({
 
 /** The formula's fit checked against the search replayed: the same hyperparameters, and the rule it reports holding. */
 function expectScipyStop(kind: string, sheet: Cells, label: string): ProjectedBfgsResult {
-  const fitted = fittedAt(kind, sheet.length, sheet);
-  recomputedLikelihood(kind, sheet, fitted);
-  const { held, stop } = replayedStop(tableOf(kind, sheet));
+  const fitted = fittedAt(kind, sheet.length, sheet, label);
+  recomputedLikelihood(kind, sheet, fitted, label);
+  const replay = replayedStop(tableOf(kind, sheet));
+  const { held, stop } = replay;
   held.free.forEach((name, i) => assert.equal(fitted.values.get(SPILL_NAMES[name] ?? name), Math.exp(stop.x[i] ?? Number.NaN), `${label}: ${name}`));
-  assert.equal(brokenStop(tableOf(kind, sheet)), null, label);
+  assert.equal(brokenStop(replay), null, label);
   return stop;
 }
 
@@ -372,10 +373,10 @@ const expectScipyStops = (seed: number): void =>
   });
 
 /** The likelihood recomputed at the fitted hyperparameters, checked to be the one the fit reports. */
-function recomputedLikelihood(kind: string, sheet: Cells, fitted: Fitted): number {
-  const recomputed = likelihoodAt(kind, sheet, numericSettings(fitted, kind));
+function recomputedLikelihood(kind: string, sheet: Cells, fitted: Fitted, label: string): number {
+  const recomputed = likelihoodAt(kind, sheet, numericSettings(fitted, kind, label), label);
   const gap = Math.abs(recomputed - fitted.likelihood);
-  assert.ok(gap <= REPORTED_TOLERANCE * Math.abs(recomputed), `seed ${baseSeed} ${kind}: reported ${fitted.likelihood}, recomputed ${recomputed}`);
+  assert.ok(gap <= REPORTED_TOLERANCE * Math.abs(recomputed), `${label}: reported ${fitted.likelihood}, recomputed ${recomputed}`);
   return recomputed;
 }
 
@@ -392,22 +393,24 @@ describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed
       [9, 1],
       [9.01, 1],
     ];
-    const start = likelihoodAt('"rbf"', sheet, new Map(ORDER.map((name) => [name, 1])));
+    const label = "the diagonal table";
+    const start = likelihoodAt('"rbf"', sheet, new Map(ORDER.map((name) => [name, 1])), label);
     const values = new Map<CellValue, CellValue>([
       ["noise", HALF],
       ["length_scale", LOWER_BOUND],
       ["amplitude", HALF],
     ]);
-    assert.throws(() => recomputedLikelihood('"rbf"', sheet, { values, likelihood: start }), /reported/);
+    assert.throws(() => recomputedLikelihood('"rbf"', sheet, { values, likelihood: start }, label), /reported/);
   });
 
   it("never ends below the likelihood at scikit-learn's start", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const sheet = drawnSheet(random);
       const kind = pick(random, KINDS);
+      const label = `seed ${baseSeed} ${kind}`;
       const start = new Map(freeNames(kind).map((name) => [name, 1]));
-      const fitted = fittedAt(kind, sheet.length, sheet);
-      assert.ok(recomputedLikelihood(kind, sheet, fitted) >= likelihoodAt(kind, sheet, start), `seed ${baseSeed} ${kind}`);
+      const fitted = fittedAt(kind, sheet.length, sheet, label);
+      assert.ok(recomputedLikelihood(kind, sheet, fitted, label) >= likelihoodAt(kind, sheet, start, label), label);
     });
   });
 });
