@@ -20,6 +20,7 @@ import { expressionText } from "../../src/engine/functions/symbolic-print.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 
+const integralOf = (body: string): unknown => formulaValue(`=INTEG.TEXT(LAMBDA(x, ${body}))`);
 const SEED = Number(process.env["TANGENT_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 200;
 const RANGE = 40;
@@ -193,5 +194,43 @@ describe(`secantProduct and linearSecantParts (seed ${SEED}; rerun with TANGENT_
   it("refuses a polynomial past degree 1, whose parts would leave a non-elementary integral", () => {
     assert.equal(linearSecantParts([fraction(1n), fraction(0n), fraction(1n)], fraction(1n), 1), null);
     assert.deepEqual(linearSecantParts([], fraction(2n), 1), { wave: [], log: fraction(0n) });
+  });
+});
+
+describe("INTEG.TEXT by parts for a polynomial of degree at most 1 times SEC², CSC², SEC·TAN or CSC·COT, and TANH²", () => {
+  it("writes W(x)·F(u) and the logarithm of F, folding their signs", () => {
+    assert.equal(integralOf("x*SEC(x)^2"), "x*TAN(x) + LN(ABS(COS(x)))");
+    assert.equal(integralOf("SEC(x)^2*x"), "x*TAN(x) + LN(ABS(COS(x)))");
+    assert.equal(integralOf("x*SEC(x)*SEC(x)"), "x*TAN(x) + LN(ABS(COS(x)))");
+    assert.equal(integralOf("(2*x + 3)*SEC(2*x + 1)^2"), "(x + 3/2)*TAN(2*x + 1) + 1/2*LN(ABS(COS(2*x + 1)))");
+    assert.equal(integralOf("x*CSC(x)^2"), "-(x*COT(x)) + LN(ABS(SIN(x)))");
+    assert.equal(integralOf("x*SEC(x)*TAN(x)"), "x*SEC(x) - LN(ABS(TAN(x/2 + PI()/4)))");
+    assert.equal(integralOf("TAN(3*x)*SEC(3*x)*(x - 1)"), "(1/3*x - 1/3)*SEC(3*x) - 1/9*LN(ABS(TAN(3*x/2 + PI()/4)))");
+    assert.equal(integralOf("x*CSC(x)*COT(x)"), "-(x*CSC(x)) + LN(ABS(TAN(x/2)))");
+    assert.equal(integralOf("x/2*SEC(x/3)^2"), "3/2*x*TAN(x/3) + 9/2*LN(ABS(COS(x/3)))");
+  });
+
+  it("writes a constant times SEC·TAN or CSC·COT, and TANH², without a logarithm", () => {
+    assert.equal(integralOf("SEC(x)*TAN(x)"), "SEC(x)");
+    assert.equal(integralOf("CSC(2*x)*COT(2*x)"), "-(1/2)*CSC(2*x)");
+    assert.equal(integralOf("TANH(x)^2"), "x - TANH(x)");
+    assert.equal(integralOf("TANH(2*x + 1)^2"), "x - 1/2*TANH(2*x + 1)");
+    assert.equal(integralOf("3*TANH(x)^2"), "3*(x - TANH(x))");
+  });
+
+  it("answers #N/A past degree 1, for two arguments, or for a product it does not integrate", () => {
+    [
+      "x^2*SEC(x)^2",
+      "x*SEC(x)*TAN(2*x)",
+      "x*SEC(x + 1)*TAN(x)",
+      "x*SEC(x)^3",
+      "x*TAN(x)^2",
+      "x*TANH(x)^2",
+      "x*COS(x)*SEC(x)^2",
+      "x*SEC(x)*COT(x)",
+      "x*SEC(x^2)^2",
+      "SEC(x/10)*TAN(0.1*x)",
+      "x*SEC(2*x)*TAN(x*2)",
+    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
   });
 });

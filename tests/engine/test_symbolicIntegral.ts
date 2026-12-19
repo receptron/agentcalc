@@ -283,44 +283,6 @@ describe("INTEG.TEXT's rule for TAN, COT, SEC, CSC and TANH of a linear u", () =
   });
 });
 
-describe("INTEG.TEXT by parts for a polynomial of degree at most 1 times SEC², CSC², SEC·TAN or CSC·COT, and TANH²", () => {
-  it("writes W(x)·F(u) and the logarithm of F, folding their signs", () => {
-    assert.equal(integralOf("x*SEC(x)^2"), "x*TAN(x) + LN(ABS(COS(x)))");
-    assert.equal(integralOf("SEC(x)^2*x"), "x*TAN(x) + LN(ABS(COS(x)))");
-    assert.equal(integralOf("x*SEC(x)*SEC(x)"), "x*TAN(x) + LN(ABS(COS(x)))");
-    assert.equal(integralOf("(2*x + 3)*SEC(2*x + 1)^2"), "(x + 3/2)*TAN(2*x + 1) + 1/2*LN(ABS(COS(2*x + 1)))");
-    assert.equal(integralOf("x*CSC(x)^2"), "-(x*COT(x)) + LN(ABS(SIN(x)))");
-    assert.equal(integralOf("x*SEC(x)*TAN(x)"), "x*SEC(x) - LN(ABS(TAN(x/2 + PI()/4)))");
-    assert.equal(integralOf("TAN(3*x)*SEC(3*x)*(x - 1)"), "(1/3*x - 1/3)*SEC(3*x) - 1/9*LN(ABS(TAN(3*x/2 + PI()/4)))");
-    assert.equal(integralOf("x*CSC(x)*COT(x)"), "-(x*CSC(x)) + LN(ABS(TAN(x/2)))");
-    assert.equal(integralOf("x/2*SEC(x/3)^2"), "3/2*x*TAN(x/3) + 9/2*LN(ABS(COS(x/3)))");
-  });
-
-  it("writes a constant times SEC·TAN or CSC·COT, and TANH², without a logarithm", () => {
-    assert.equal(integralOf("SEC(x)*TAN(x)"), "SEC(x)");
-    assert.equal(integralOf("CSC(2*x)*COT(2*x)"), "-(1/2)*CSC(2*x)");
-    assert.equal(integralOf("TANH(x)^2"), "x - TANH(x)");
-    assert.equal(integralOf("TANH(2*x + 1)^2"), "x - 1/2*TANH(2*x + 1)");
-    assert.equal(integralOf("3*TANH(x)^2"), "3*(x - TANH(x))");
-  });
-
-  it("answers #N/A past degree 1, for two arguments, or for a product it does not integrate", () => {
-    [
-      "x^2*SEC(x)^2",
-      "x*SEC(x)*TAN(2*x)",
-      "x*SEC(x + 1)*TAN(x)",
-      "x*SEC(x)^3",
-      "x*TAN(x)^2",
-      "x*TANH(x)^2",
-      "x*COS(x)*SEC(x)^2",
-      "x*SEC(x)*COT(x)",
-      "x*SEC(x^2)^2",
-      "SEC(x/10)*TAN(0.1*x)",
-      "x*SEC(2*x)*TAN(x*2)",
-    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
-  });
-});
-
 describe("the bodies outside INTEG.TEXT's rules", () => {
   it("answer #N/A, including a step or a comparison that would make a straight-line rule wrong", () => {
     [
