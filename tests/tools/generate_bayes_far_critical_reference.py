@@ -36,8 +36,8 @@ LARGEST = mp.mpf(2) ** 1024 - mp.mpf(2) ** 971
 LARGEST_UNIT = mp.mpf(2) ** 971
 THRESHOLD = LARGEST + LARGEST_UNIT / 2
 SEARCH_CAP = mp.mpf(2) ** 1023
-# Twice the engine's DISTANCE_ROUNDING: a t this near below the cap may take either route, so no case is put there.
-AMBIGUOUS_BELOW = 1e-14
+# Twice the engine's DISTANCE_AMBIGUITY: within it of the cap the engine leaves the side undecided, so no case is put there.
+AMBIGUOUS = 2e-22
 # Half a unit in the last place, relative, and the room left for the far quantile's ln Γ rise, held as a double.
 HALF_UNIT = 2.0**-53
 SHAPE_TERMS_ROOM = 32
@@ -67,7 +67,7 @@ def cap_distance(prior, level):
 
 
 def place(distance):
-    assert not -AMBIGUOUS_BELOW <= distance <= 0, distance
+    assert abs(distance) > AMBIGUOUS, distance
     return "past" if distance > 0 else "below"
 
 
@@ -97,6 +97,30 @@ def answer_case(prior, level, accurate=False, expected_reach=None):
 
 def error_case(prior, level, error="#NUM!"):
     return {**placed_case(prior, level), "error": error}
+
+
+def asymptote_distance(alpha, level):
+    """ln(t/cap) from the far-tail asymptote, whose next term is smaller by ν/t²: cheap enough to hunt levels with."""
+    df = 2 * mp.mpf(alpha)
+    log_constant = mp.log(2) + (df - 2) / 2 * mp.log(df) - mp.log(mp.beta(df / 2, mp.mpf(1) / 2))
+    return (log_constant - mp.log1p(-mp.mpf(level))) / df - mp.log(SEARCH_CAP)
+
+
+def hunted_cases():
+    """Seeded degrees of freedom, each with the 15-digit levels nearest the one putting t at the cap, kept where t is
+    within HUNT_REACH of the cap: the side is hardest to tell there. HUNT_COUNT on each side."""
+    rng, found = random.Random(HUNT_SEED), {"past": [], "below": []}
+    while min(map(len, found.values())) < HUNT_COUNT:
+        alpha = sheet_number(10 ** rng.uniform(math.log10(HUNT_SMALLEST_ALPHA), math.log10(SAMPLE_LARGEST_ALPHA)))
+        df = 2 * mp.mpf(alpha)
+        switch = 1 - mp.exp(mp.log(2) + (df - 2) / 2 * mp.log(df) - mp.log(mp.beta(df / 2, mp.mpf(1) / 2)) - df * mp.log(SEARCH_CAP))
+        step = mp.mpf(10) ** (mp.floor(mp.log10(switch)) - 14)
+        for level in {sheet_number(float(mp.floor(switch / step) * step + j * step)) for j in (0, 1)}:
+            distance = asymptote_distance(alpha, level)
+            side = found["past" if distance > 0 else "below"]
+            if AMBIGUOUS < abs(distance) < HUNT_REACH and len(side) < HUNT_COUNT:
+                side.append(answer_case((0.0, 1.0, alpha, alpha), level))
+    return found["past"] + found["below"]
 
 
 def switch_level(df):
@@ -134,7 +158,7 @@ def sampled_case(rng):
     if not 0 < level < 1:
         return None
     log_t = log_critical(level, df)
-    if -AMBIGUOUS_BELOW <= log_t - mp.log(SEARCH_CAP) <= 0:
+    if abs(log_t - mp.log(SEARCH_CAP)) <= AMBIGUOUS:
         return None
     shapes = shapes_for(alpha, float(log_t), rng.uniform(-200, 200), rng)
     return None if shapes is None else answer_case((0.0, shapes[0], alpha, shapes[1]), level)
@@ -166,15 +190,18 @@ def edge_tolerance_units(prior, level):
 
 
 def edge_pin(prior, level, answer):
-    """An input inside the edge band, pinned at what the engine answers: finite past the threshold, #NUM! below it."""
-    units = (mp.exp(log_reach(prior, level)) - THRESHOLD) / LARGEST_UNIT
-    assert abs(units) <= edge_tolerance_units(prior, level), (prior, level, units)
+    """An input inside the edge band, pinned at what the engine answers. A finite one carries the exact half-width's
+    signed offset from the threshold and the band's bound, both in units of the largest double's last place: the answer
+    must lie within the bound of that offset."""
+    reach = mp.exp(log_reach(prior, level))
+    units, bound = (reach - THRESHOLD) / LARGEST_UNIT, edge_tolerance_units(prior, level)
+    assert abs(units) <= bound, (prior, level, units)
     assert cap_distance(prior, level) > 0
     if answer != "finite":
         assert units < 0, units
         return error_case(prior, level, answer)
-    assert units > 0, units
-    return answer_case(prior, level, expected_reach=LARGEST)
+    case = answer_case(prior, level, expected_reach=min(reach, LARGEST))
+    return {**case, "edgeOffset": float(units), "edgeBound": bound}
 
 
 def outside_edge_cases(alpha, level, beta):
@@ -203,11 +230,25 @@ ISSUE_CASES = [
     ((0.0, 1.0, 1.63e-19, 1.63e-119), 2.383276489034e-16),
 ]
 # Past the cap by more than a 15-digit step, with a half-width past the largest double where the search's is not.
+# The third review's: t below the cap where 1 − level rounds to 1 (the search answers 0, at two β; at β = 6.37e-20 the
+# exact half-width is past the largest double, so it has no reference here), and just past it where the search answers
+# from its rounded tail, at β = α and near the largest double.
+REVIEW_CASES = [
+    ((0.0, 1.0, 6.37e-22, 6.37e-120), 9.34910600103248e-19),
+    ((0.0, 1.0, 6.37e-22, 6.37e-22), 9.34910600103248e-19),
+    ((0.0, 1.0, 0.00026138, 0.00026138), 0.311349220278494),
+]
 ISSUE_ERROR_CASES = [((0.0, 1.0, 1.63e-19, 1.63e-17), 2.383276489034e-16)]
-# Either edge of the engine's distance rounding: past the cap by less than it, and below it by just more than twice it.
+# Nearer the cap than a double-held ln Γ rise could resolve, on each side.
 BAND_EDGE_CASES = [
     ((0.0, 1.0, 5.75439937337159e-20, 5.75439937337159e-120), 8.41968763962672e-17),
     ((0.0, 1.0, 4.83058802039774e-19, 4.83058802039774e-119), 7.05771336832984e-16),
+]
+# Where the pair-worked distance's error is largest: just short of the level series' reach, and just past it, where
+# the pair-held log divides by the smallest degrees of freedom.
+SERIES_EDGE_CASES = [
+    ((0.0, 1.0, 6.71180930306702e-07, 6.71180930306702e-07), 0.000961397893993318),
+    ((0.0, 1.0, 9.62701780435717e-07, 9.62701780435717e-07), 0.00137833689767473),
 ]
 # A level so small that 1 − level rounds to 1, where the search's tail is ½ and its critical value 0.
 ROUNDED_AWAY_CASES = [((0.0, 1.0, 1.83e-20, 1.83e-200), 3e-17)]
@@ -216,6 +257,10 @@ ROUNDED_AWAY_CASES = [((0.0, 1.0, 1.83e-20, 1.83e-200), 3e-17)]
 SWITCH_DFS = [0.02, 0.004, 0.001, 1e-4]
 SWITCH_SLACK = 1e-9
 SWITCH_SCALE_SQUARED = 1e-200
+HUNT_SEED = 317
+HUNT_COUNT = 8
+HUNT_REACH = 1e-14
+HUNT_SMALLEST_ALPHA = 1e-22
 SAMPLE_SEED = 306
 SAMPLE_COUNT = 120
 SAMPLE_NEAR_SHARE = 0.7
@@ -228,6 +273,8 @@ EDGE_PINS = [
     ((0.0, 1.6396843059997e289, 0.000942, 1e-310), 0.928467257711707, "#NUM!"),
     # β = α, κ near the last finite exponential: its review's case, past the threshold.
     ((0.0, 12.415248270942, 0.0007291, 0.0007291), 0.647467689522027, "finite"),
+    # t just past the cap, where the search answers below it: the log route's answer near the largest double.
+    ((0.0, 1.0, 0.00026138, 0.00104552), 0.311349220278494, "finite"),
 ]
 OUTSIDE_EDGE_CONFIGS = [
     (0.000942, 0.928467257711707, 1e-310),
@@ -239,7 +286,8 @@ OUTSIDE_EDGE_CONFIGS = [
 
 
 def main():
-    cases = [answer_case(prior, level) for prior, level in ISSUE_CASES + BAND_EDGE_CASES + ROUNDED_AWAY_CASES]
+    cases = [answer_case(prior, level) for prior, level in ISSUE_CASES + BAND_EDGE_CASES + REVIEW_CASES + SERIES_EDGE_CASES + ROUNDED_AWAY_CASES]
+    cases += hunted_cases()
     cases += [error_case(prior, level) for prior, level in ISSUE_ERROR_CASES]
     cases += [case for df in SWITCH_DFS for case in straddle_cases(df)]
     cases += sampled_cases()

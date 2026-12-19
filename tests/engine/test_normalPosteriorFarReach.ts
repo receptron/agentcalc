@@ -10,7 +10,17 @@ import { cappedStudentUpperQuantile, isCappedStudentRootPastCap, studentUpperQua
 import { BRACKET_CAP } from "../../src/engine/functions/doubling-bracket-math.ts";
 import { farCriticalDistance } from "../../src/engine/functions/far-critical-distance-math.ts";
 import { forTrials } from "./seededRandom.ts";
-import { DISTANCE_ROUNDING, isPastCap, logFarCritical, LOG_SEARCH_CAP, NEAR_CAP_WINDOW } from "../../src/engine/functions/normal-posterior-far-reach-math.ts";
+import {
+  DISTANCE_AMBIGUITY,
+  logFarCritical,
+  logPosteriorScale,
+  LOG_SEARCH_CAP,
+  NEAR_CAP_WINDOW,
+  sideOfCap,
+  takesLogRoute,
+} from "../../src/engine/functions/normal-posterior-far-reach-math.ts";
+import { farShapeDifference, SERIES_REACH } from "../../src/engine/functions/far-shape-difference-math.ts";
+import { LN2_PAIR } from "../../src/engine/functions/double-double-log-math.ts";
 import { normalPosteriorReach } from "../../src/engine/functions/normal-posterior-reach-math.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
@@ -20,6 +30,12 @@ const MPMATH_AGREEMENT = 1e-12;
 const HALF = 0.5;
 // Ten of the search's relative steps: an uncapped root this near the cap may sit on either side of it by them.
 const AMBIGUOUS_ROOT = 1e-14;
+const HUNT_SIDE_COUNT = 8;
+// The ambiguity is about two hundred times the measured pair error: a hundredth of it still holds that error twice over.
+const PAIR_ERROR_ROOM = 100;
+const LARGEST_UNIT = 2 ** 971;
+// The generator's hunt for levels where the side is hardest to tell reaches this near the cap.
+const HUNT_REACH = 1e-14;
 const DECADES_OF_DF = 20;
 const baseSeed = Number(process.env["FAR_REACH_SEED"] ?? 306);
 
@@ -35,6 +51,8 @@ interface PlacedCase {
 interface AnswerCase extends PlacedCase {
   accurate: boolean;
   expected: number[];
+  edgeOffset?: number;
+  edgeBound?: number;
 }
 interface ErrorCase extends PlacedCase {
   error: string;
@@ -53,8 +71,13 @@ const isPlaced = (value: object): boolean =>
   typeof field(value, "level") === "number" &&
   typeof field(value, "distance") === "number" &&
   ["past", "below"].includes(String(field(value, "place")));
+const isOptionalNumber = (value: unknown): boolean => value === undefined || typeof value === "number";
 const isAnswerCase = (value: object): value is AnswerCase =>
-  isPlaced(value) && isNumbers(field(value, "expected")) && typeof field(value, "accurate") === "boolean";
+  isPlaced(value) &&
+  isNumbers(field(value, "expected")) &&
+  typeof field(value, "accurate") === "boolean" &&
+  isOptionalNumber(field(value, "edgeOffset")) &&
+  typeof field(value, "edgeOffset") === typeof field(value, "edgeBound");
 const isErrorCase = (value: object): value is ErrorCase => isPlaced(value) && typeof field(value, "error") === "string";
 // Exactly one result variant, so a renamed field fails the fixture rather than dropping its case.
 const isFarCase = (value: unknown): value is FarCase => isObject(value) && [isAnswerCase, isErrorCase].filter((isVariant) => isVariant(value)).length === 1;
@@ -73,6 +96,16 @@ function searchAnswer(reference: AnswerCase): unknown[] {
   return Number.isFinite(reach) ? [mean, kappa, alpha, beta, mean - reach, mean + reach] : ["#NUM!"];
 }
 
+/** What the log route answers: the far-tail log of t and the shapes' logs, added before one exponential. */
+function logAnswer(reference: AnswerCase): unknown[] {
+  const [mean, kappa, alpha, beta] = reference.prior;
+  const reach = Math.exp(logFarCritical(reference.level, dfOf(reference)) + logPosteriorScale({ alpha, kappa, beta }));
+  return Number.isFinite(reach) ? [mean, kappa, alpha, beta, mean - reach, mean + reach] : ["#NUM!"];
+}
+
+const sameBits = (found: unknown[], expected: unknown[]): boolean => JSON.stringify(found) === JSON.stringify(expected);
+const routesDiffer = (reference: AnswerCase): boolean => !sameBits(logAnswer(reference), searchAnswer(reference));
+
 /** The root of the search's own equation on its rounded tail, found by the uncapped search: NaN past the largest double. */
 const uncappedRoot = (reference: PlacedCase): number => studentUpperQuantile(searchTail(reference), dfOf(reference));
 const isRootPastCap = (root: number): boolean => !(root <= BRACKET_CAP);
@@ -85,8 +118,21 @@ const expectedAnswer = (reference: AnswerCase): "mpmath" | "search" =>
 
 const agrees = (found: unknown[], expected: number[]): boolean =>
   found.length === expected.length && expected.every((value, index) => close(found[index], value, MPMATH_AGREEMENT));
+/** A finite edge pin's answer, in units of the largest double's last place from the overflow threshold, lies within
+ *  the generator's bound of the exact half-width's offset. */
+function withinEdgeBound(found: unknown[], { prior, edgeOffset, edgeBound }: AnswerCase): boolean {
+  const reach = found[5];
+  if (typeof reach !== "number" || edgeOffset === undefined || edgeBound === undefined) return false;
+  const offset = -(Number.MAX_VALUE - (reach - prior[0])) / LARGEST_UNIT - HALF;
+  return sameBits(found.slice(0, 4), prior) && found[4] === prior[0] - reach && Math.abs(offset - edgeOffset) <= edgeBound;
+}
+
+/** The true half-width, as mpmath has it or within the edge bound, and where the two routes' bits differ, the log route's. */
+const matchesLogRoute = (found: unknown[], reference: AnswerCase): boolean =>
+  (reference.edgeOffset === undefined ? agrees(found, reference.expected) : withinEdgeBound(found, reference)) &&
+  (!routesDiffer(reference) || sameBits(found, logAnswer(reference)));
 const matches = (found: unknown[], reference: AnswerCase): boolean =>
-  expectedAnswer(reference) === "mpmath" ? agrees(found, reference.expected) : JSON.stringify(found) === JSON.stringify(searchAnswer(reference));
+  expectedAnswer(reference) === "mpmath" ? matchesLogRoute(found, reference) : sameBits(found, searchAnswer(reference));
 const caseOf = (formula: string): FarCase | undefined => cases.find((reference) => reference.formula === formula);
 
 describe("BAYES.NORMAL near, at or past the search's cap, against mpmath", () => {
@@ -112,6 +158,10 @@ describe("BAYES.NORMAL near, at or past the search's cap, against mpmath", () =>
       [formula("1.63e-19", "1.63e-119", "2.383276489034e-16"), "mpmath"],
       [formula("5.75439937337159e-20", "5.75439937337159e-120", "8.41968763962672e-17"), "mpmath"],
       [formula("4.83058802039774e-19", "4.83058802039774e-119", "7.05771336832984e-16"), "search"],
+      [formula("6.37e-22", "6.37e-120", "9.34910600103248e-19"), "search"],
+      [formula("6.37e-22", "6.37e-22", "9.34910600103248e-19"), "search"],
+      [formula("0.00026138", "0.00026138", "0.311349220278494"), "mpmath"],
+      [formula("0.00026138", "0.00104552", "0.311349220278494"), "mpmath"],
     ];
     pairs.forEach(([text, answer]) => {
       const reference = caseOf(text);
@@ -120,6 +170,8 @@ describe("BAYES.NORMAL near, at or past the search's cap, against mpmath", () =>
       assert.ok(Math.abs(reference.distance) < NEAR_CAP_WINDOW, text);
     });
     assert.ok(caseOf(formula("1.63e-19", "1.63e-17", "2.383276489034e-16")) !== undefined);
+    const review = caseOf(formula("0.00026138", "0.00026138", "0.311349220278494"));
+    assert.ok(review !== undefined && isAnswerCase(review) && routesDiffer(review));
   });
 
   it("holds cases past and below the cap, answered by the search and by the log, near it and away, and errors", () => {
@@ -133,15 +185,19 @@ describe("BAYES.NORMAL near, at or past the search's cap, against mpmath", () =>
     (["mpmath", "search"] as const).forEach((answer) => assert.ok(answered.some((reference) => expectedAnswer(reference) === answer)));
     assert.ok(cases.filter(isErrorCase).every((reference) => reference.place === "past"));
     assert.ok(answered.every((reference) => !isAmbiguousRoot(uncappedRoot(reference))));
+    (["past", "below"] satisfies Place[]).forEach((place) => {
+      const hard = answered.filter((reference) => reference.place === place && Math.abs(reference.distance) < HUNT_REACH);
+      assert.ok(hard.length >= HUNT_SIDE_COUNT && hard.some(routesDiffer), place);
+    });
   });
 });
 
-describe("isPastCap", () => {
+describe("sideOfCap", () => {
   it("reads the side from the double log away from the cap, whatever the level says", () => {
-    assert.equal(isPastCap(HALF, 1, LOG_SEARCH_CAP + 2 * NEAR_CAP_WINDOW), true);
-    assert.equal(isPastCap(1e-300, 1, LOG_SEARCH_CAP - 2 * NEAR_CAP_WINDOW), false);
-    assert.equal(isPastCap(HALF, 1, Number.POSITIVE_INFINITY), true);
-    assert.equal(isPastCap(HALF, 1, Number.NaN), false);
+    assert.equal(sideOfCap(HALF, 1, LOG_SEARCH_CAP + 2 * NEAR_CAP_WINDOW), 1);
+    assert.equal(sideOfCap(1e-300, 1, LOG_SEARCH_CAP - 2 * NEAR_CAP_WINDOW), -1);
+    assert.equal(sideOfCap(HALF, 1, Number.POSITIVE_INFINITY), 1);
+    assert.equal(sideOfCap(HALF, 1, Number.NaN), -1);
   });
 
   it("reads it near the cap from the distance worked in pairs, so mpmath's side for every case there", () => {
@@ -149,19 +205,49 @@ describe("isPastCap", () => {
     assert.ok(near.length > 0);
     near.forEach((reference) => {
       const df = dfOf(reference);
-      assert.equal(isPastCap(reference.level, df, logFarCritical(reference.level, df)), reference.place === "past", reference.formula);
+      assert.equal(sideOfCap(reference.level, df, logFarCritical(reference.level, df)), reference.place === "past" ? 1 : -1, reference.formula);
     });
+  });
+
+  it("leaves the side undecided near the cap where the distance is not worked", () => {
+    assert.equal(sideOfCap(HALF, 4 * SERIES_REACH, LOG_SEARCH_CAP), 0);
+  });
+});
+
+describe("takesLogRoute", () => {
+  it("takes the log past the cap without asking the search, follows the search below it, and never when undecided", () => {
+    const asked =
+      (answer: boolean): (() => boolean) =>
+      () =>
+        answer;
+    assert.equal(
+      takesLogRoute(1, () => assert.fail("asked")),
+      true,
+    );
+    assert.equal(takesLogRoute(-1, asked(true)), true);
+    assert.equal(takesLogRoute(-1, asked(false)), false);
+    assert.equal(
+      takesLogRoute(0, () => assert.fail("asked")),
+      false,
+    );
   });
 });
 
 describe("farCriticalDistance", () => {
-  it("is within half its rounding allowance of mpmath's ln(t/cap) wherever the double log is near the cap", () => {
+  it("is within a hundredth of its ambiguity of mpmath's ln(t/cap) wherever the double log is near the cap", () => {
     cases
       .filter((reference) => Math.abs(reference.distance) < NEAR_CAP_WINDOW)
       .forEach((reference) => {
         const found = farCriticalDistance(reference.level, dfOf(reference));
-        assert.ok(Math.abs(found - reference.distance) <= DISTANCE_ROUNDING / 2, `${reference.formula}: ${found} vs ${reference.distance}`);
+        assert.ok(Math.abs(found - reference.distance) <= DISTANCE_AMBIGUITY / PAIR_ERROR_ROOM, `${reference.formula}: ${found} vs ${reference.distance}`);
       });
+  });
+});
+
+describe("farShapeDifference", () => {
+  it("is −2 ln 2 at 0, and NaN below 0 and past its series' reach", () => {
+    assert.deepEqual(farShapeDifference(0), { hi: -2 * LN2_PAIR.hi, lo: -2 * LN2_PAIR.lo });
+    [-SERIES_REACH, 2 * SERIES_REACH, Number.NaN].forEach((b) => assert.ok(Number.isNaN(farShapeDifference(b).hi), String(b)));
   });
 });
 
