@@ -8,7 +8,8 @@ Writes tests/engine/fixtures/normal-cdf-nearest-reference.json:
   - "cdf": z drawn from a fixed seed over [−4.5, 4.5] (uniform, and log-uniform in |z| down to 1e-12 on either side),
     plus the reach's edges, a subnormal z and the z of #321, with Φ(z) rounded to a double, "fromHalfway", how far inside
     halfway to the next double Φ(z) lies, in units, and "band", 2^-52·K(z) units, K(z) = (½ + |z|/√(2π)·Σ cₙ|w|ⁿ)/Φ(z),
-    the envelope of the double-double sum's error, within which the engine may answer either neighbour.
+    the envelope of the double-double sum's error, within which the engine may answer either double beside Φ(z):
+    "cdf" or "bracket", the other one, on the side of Φ(z) the signed residual gives.
   - "hard": z whose Φ lies near halfway, found by scanning the doubles z₀ + k·ulp(z₀) with Φ's cubic about z₀ in numpy
     and confirmed in mpmath, plus #332's review cases; the same fields.
   - "terms": for z of either sign, N, the first n ≥ |w| where |z|/√(2π)·cₙ|w|ⁿ ≤ 2^-107·F(z), F the engine's lower bound
@@ -18,14 +19,16 @@ Writes tests/engine/fixtures/normal-cdf-nearest-reference.json:
   - "formula": NORM.S.DIST / NORM.DIST / NORMSDIST at #321's arguments, with Φ of the literal the engine reads (its
     first 15 significant digits, the rest dropped, as Excel does).
   - "quantile": p drawn log-uniform over [Φ(−4.5), 1e-5) and their rounded complements 1 − p, where the quantile steps on
-    normalCdf; z = √2·erfinv(2p − 1) at each double p, rounded, and "fromHalfway".
-  - "truncnorm": #332's interval [0.000424, 0.00042400000000001], and intervals [a, b] a few to a million units of a wide, narrow enough for the engine's midpoint mass, a y in
-    them and a q, with truncnorm's pdf, cdf and sf at y and its ppf at q, from Φ at 80 digits.
+    normalCdf; z = √2·erfinv(2p − 1) at each double p, rounded, its "bracket" and "fromHalfway".
+  - "truncnorm": #332's intervals, and intervals [a, b] narrow enough for the engine's midpoint form, clear of its
+    criterion: a few to a million units of a wide, across 0 with endpoints far apart in units, and off 0 up to 2^-26
+    wide; a y in them and a q, some within 2^-50 of ½. truncnorm's log pdf, cdf and sf at y and its ppf at q, from Φ at 80
+    digits, or from φ's integral scaled by φ(a) where the interval is too far below φ's peak for Φ's digits.
   - "midpoint": intervals [a, b] half 2^-34 to 2^-18 wide, either side of that criterion, with the midpoint form
     (b − a)·φ((a + b)/2)'s true relative error, at the exact midpoint, against Φ(b) − Φ(a).
 Each value is repr(float(x)), the shortest literal that reads back as the double. Draws use only Python's seeded
-generator, IEEE-rounded arithmetic in Python and numpy, and mpmath, never the platform's pow or log, so the file is the
-same everywhere.
+generator, IEEE-rounded +, −, ×, ÷ and nextafter in Python and numpy, and mpmath for every power, exponential and log,
+never the platform's, so the file is the same everywhere.
 Regenerate with:  uv run -q --with mpmath --with numpy python3 tests/tools/generate_normal_cdf_nearest_reference.py && yarn prettier --write tests/engine/fixtures/normal-cdf-nearest-reference.json
 """
 
@@ -60,9 +63,17 @@ HUNT_KEEP = 6
 HUNT_STARTS = [(-4.5, -4.2, 16), (-4.2, -3.0, 4), (-3.0, -1.0, 3), (-1.0, 1.0, 2), (1.0, 4.4, 3)]
 # The review of #332: Φ within 1e-9 and 1.4e-11 of a unit of halfway.
 REVIEW_HARD_Z = [-4.49999944692736, -4.499998442135975]
-TRUNCNORM_DRAWS = 120
-# The review of #332: both Φ round to one double, so their difference was 0. a, b, y and q.
-REVIEW_TRUNCNORM = (0.000424, 0.00042400000000001, 0.000424, 0.5)
+TRUNCNORM_DRAWS = 300
+# The review of #332, as a, b, y and q: both Φ round to one double, so their difference was 0; a width of two
+# subnormals, whose halves round to 0; one subnormal wide, whose own half does; and an interval across 0, where
+# a + q(b − a) cancelled.
+REVIEW_TRUNCNORM = [(0.000424, 0.00042400000000001, 0.000424, 0.5), (0.0, 1e-323, 5e-324, 0.5), (0.0, 5e-324, 0.0, 0.5),
+                    (-1e-8, 1e-8, 1e-9, 0.500000000000001)]
+# Narrower than this, Φ(b) − Φ(a) at 80 digits keeps under 40 of them; the mass is integrated instead.
+SCALED_BELOW = mpf(10) ** -40
+NARROW_MARGIN = 2
+STRADDLE_HALF_BITS = (-1000, -27)
+SPREAD_HALF_BITS = (-60, -27)
 LARGEST_WIDTH_BITS = 20
 NARROW_SHARE = 2.0**-55
 TRUNCNORM_DPS = 80
@@ -92,9 +103,15 @@ def band(z):
     return float(mpf(2) ** -52 * (mpf(1) / 2 + abs(mpf(z)) / sqrt(2 * pi) * total) / ncdf(mpf(z)))
 
 
+def bracket(exact):
+    """The other double beside `exact`: past the rounded one on the side the signed residual points to."""
+    nearest = float(exact)
+    return nearest if exact == nearest else math.nextafter(nearest, math.inf if exact > nearest else -math.inf)
+
+
 def cdf_case(z):
     exact = ncdf(mpf(z))
-    return {"z": z, "cdf": float(exact), "fromHalfway": from_halfway(exact), "band": band(z)}
+    return {"z": z, "cdf": float(exact), "bracket": bracket(exact), "fromHalfway": from_halfway(exact), "band": band(z)}
 
 
 def drawn_zs(rng):
@@ -146,7 +163,7 @@ def read_literal(text):
 
 def quantile_case(p):
     root = sqrt(2) * erfinv(2 * mpf(p) - 1)
-    return {"p": p, "z": float(root), "fromHalfway": from_halfway(root)}
+    return {"p": p, "z": float(root), "bracket": bracket(root), "fromHalfway": from_halfway(root)}
 
 
 def drawn_ps(rng):
@@ -155,38 +172,91 @@ def drawn_ps(rng):
     return NAMED_PS + lower + [1 - p for p in lower]
 
 
+def narrow_bound(a, b):
+    """The engine's narrowNormal bound h²/6 + U²e^U/2 on [a, b], worked in mpmath at its doubles."""
+    half = (mpf(b) - mpf(a)) / 2
+    reach = abs(mpf(a) + half) * half + half * half / 2
+    return half * half / 6 + reach * reach * exp(reach) / 2
+
+
 def is_narrow(a, b):
-    """The engine's narrowLogMass criterion, in the same doubles."""
-    half = (b - a) / 2
-    middle = a + half
-    reach = abs(middle) * half + half * half / 2
-    return half > 0 and half * half / 6 + reach * reach * math.exp(reach) / 2 <= NARROW_SHARE
+    """b > a and the bound clear of NARROW_SHARE by NARROW_MARGIN, so the engine's rounding of it cannot flip the call."""
+    return b > a and narrow_bound(a, b) <= NARROW_SHARE / NARROW_MARGIN
 
 
-def truncnorm_case(rng):
+def log_uniform(rng, low, high):
+    """2 to a power drawn uniform over [low, high], rounded once from mpmath."""
+    return float(mpf(2) ** mpf(rng.uniform(low, high)))
+
+
+def ulp_case(rng):
+    """[a, b] a few to a million units of a wide, a uniform over [−6, 6] or within 1e-3 of 0."""
     a = rng.uniform(-6, 6) if rng.random() < 0.8 else rng.uniform(-1e-3, 1e-3)
-    width = max(1, int(2 ** rng.uniform(0, LARGEST_WIDTH_BITS)))
-    return truncnorm_reference(a, a + width * math.ulp(a), a + rng.randint(1, width) * math.ulp(a), rng.random())
+    width = max(1, int(log_uniform(rng, 0, LARGEST_WIDTH_BITS)))
+    return a, a + width * math.ulp(a), a + rng.randint(1, width) * math.ulp(a)
+
+
+def straddling_case(rng):
+    """[a, b] across 0, its endpoints far apart in units of either, half 2^-1000 to 2^-27 wide."""
+    half = log_uniform(rng, *STRADDLE_HALF_BITS)
+    a, b = -half * rng.uniform(0.25, 1), half * rng.uniform(0.25, 1)
+    return a, b, a + (b - a) * rng.random()
+
+
+def spread_case(rng):
+    """[a, b] off 0 but wide in units of a: half 2^-60 to 2^-27 of an a over [−6, 6]."""
+    a = rng.uniform(-6, 6)
+    b = a + 2 * log_uniform(rng, *SPREAD_HALF_BITS)
+    return a, b, a + (b - a) * rng.random()
+
+
+def drawn_q(rng):
+    """q uniform, or within 2^-50 of ½, where y crosses the middle of an interval across 0."""
+    return rng.random() if rng.random() < 0.7 else 0.5 + rng.uniform(-1, 1) * 2.0**-50
+
+
+def truncnorm_draw(rng):
+    kind = rng.random()
+    a, b, y = ulp_case(rng) if kind < 0.4 else straddling_case(rng) if kind < 0.7 else spread_case(rng)
+    return a, b, y, drawn_q(rng)
 
 
 def truncnorm_reference(a, b, y, q):
     with mp.workdps(TRUNCNORM_DPS):
-        lower, upper, at = ncdf(mpf(a)), ncdf(mpf(b)), ncdf(mpf(y))
-        mass = upper - lower
-        quantile = sqrt(2) * erfinv(2 * (lower + mpf(q) * mass) - 1)
-        values = {"pdf": npdf(mpf(y)) / mass, "cdf": (at - lower) / mass, "sf": (upper - at) / mass}
-        return {"a": a, "b": b, "y": y, "q": q, "ppf": float(quantile), **{key: float(value) for key, value in values.items()}}
+        values = scaled_values(a, b, y, q) if mpf(b) - mpf(a) < SCALED_BELOW else gauss_values(a, b, y, q)
+        return {"a": a, "b": b, "y": y, "q": q, **{key: float(value) for key, value in values.items()}}
+
+
+def gauss_values(a, b, y, q):
+    """pdf, cdf and sf at y and ppf at q from Φ: the interval is wide enough that Φ(b) − Φ(a) keeps its digits."""
+    lower, upper, at = ncdf(mpf(a)), ncdf(mpf(b)), ncdf(mpf(y))
+    mass = upper - lower
+    ppf = sqrt(2) * erfinv(2 * (lower + mpf(q) * mass) - 1)
+    return {"logPdf": mp.log(npdf(mpf(y)) / mass), "cdf": (at - lower) / mass, "sf": (upper - at) / mass, "ppf": ppf}
+
+
+def scaled_values(a, b, y, q):
+    """The same from φ's integral over s in [0, 1], y = a + s(b − a), scaled by φ(a) and the width, for intervals so
+    narrow that Φ's digits run out in the difference, or a width so small an integral over it underflows."""
+    a, b, y = mpf(a), mpf(b), mpf(y)
+    width = b - a
+    density = lambda s: exp(-((a + s * width) ** 2 - a * a) / 2)
+    mass = mp.quad(density, [0, 1])
+    below = lambda s: mp.quad(density, [0, s]) / mass
+    share = (y - a) / width
+    ppf = a + width * mp.findroot(lambda s: below(s) - mpf(q), mpf(q))
+    return {"logPdf": mp.log(density(share) / (mass * width)), "cdf": below(share), "sf": mp.quad(density, [share, 1]) / mass, "ppf": ppf}
 
 
 def truncnorm_cases(rng):
-    drawn = [truncnorm_reference(*REVIEW_TRUNCNORM)] + [truncnorm_case(rng) for _ in range(TRUNCNORM_DRAWS)]
-    return [case for case in drawn if case["b"] > case["a"] and is_narrow(case["a"], case["b"])]
+    drawn = [truncnorm_draw(rng) for _ in range(TRUNCNORM_DRAWS)]
+    return [truncnorm_reference(*case) for case in REVIEW_TRUNCNORM + [case for case in drawn if is_narrow(case[0], case[1])]]
 
 
 def midpoint_case(rng):
     """An interval about the narrow criterion's edge, and the midpoint form's true relative error there."""
     a = rng.uniform(-6, 6)
-    b = a + 2 * 2.0 ** -rng.uniform(*MIDPOINT_HALF_BITS)
+    b = a + 2 * log_uniform(rng, -MIDPOINT_HALF_BITS[1], -MIDPOINT_HALF_BITS[0])
     with mp.workdps(TRUNCNORM_DPS):
         error = abs((mpf(b) - mpf(a)) * npdf((mpf(a) + mpf(b)) / 2) / (ncdf(mpf(b)) - ncdf(mpf(a))) - 1)
     return {"a": a, "b": b, "error": float(error)}

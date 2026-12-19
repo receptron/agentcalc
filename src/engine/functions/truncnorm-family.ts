@@ -6,7 +6,7 @@
 
 import { normalCdf } from "./distribution-math";
 import { logNormalCdf, normalQuantileOfLog } from "./log-normal-tail-math";
-import { narrowLogMass } from "./narrow-normal-mass-math";
+import { narrowCdf, narrowLogMass, narrowNormal, narrowQuantile, narrowSf, type NarrowNormal } from "./narrow-normal-math";
 import type { StandardFamily } from "./standard-family";
 
 const LOG_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
@@ -38,11 +38,17 @@ function logTails(y: number, a: number, b: number): { logCdf: number; logSf: num
  *  log probability inverted stays below log ½ and never cancels toward 0. scipy splits on a's sign alone and
  *  loses digits for q near 1 when a < 0 < b. */
 function truncatedQuantile(q: number, a: number, b: number): number {
-  // Where the density is flat to NARROW_SHARE the CDF is (y − a)/(b − a) to that share; Φ's spacing cannot split it.
-  if (narrowLogMass(a, b) !== undefined) return a + q * (b - a);
+  const narrow = narrowNormal(a, b);
+  if (narrow !== undefined) return narrowQuantile(narrow, q);
   const lowerHalf = b <= 0 || (a < 0 && Math.log(q) + logMass(a, b) <= logMass(a, 0));
   if (lowerHalf) return normalQuantileOfLog(logSum(logNormalCdf(a), Math.log(q) + logMass(a, b)));
   return -normalQuantileOfLog(logSum(logNormalCdf(-b), Math.log1p(-q) + logMass(a, b)));
+}
+
+/** A tail on [a, b]: from the scaled form where [a, b] is narrow, else e^ of its log from Φ's tails. */
+function tailOf(a: number, b: number, narrowTail: (narrow: NarrowNormal) => number, logTail: () => number): number {
+  const narrow = narrowNormal(a, b);
+  return narrow === undefined ? Math.exp(logTail()) : narrowTail(narrow);
 }
 
 /** The log-density on [a, b], its log mass taken once. */
@@ -58,7 +64,19 @@ export const truncnorm: StandardFamily = {
   support: ([a = Number.NaN, b = Number.NaN]) => [a, b],
   logDensity: (y, shapes) => densityFor(shapes)(y),
   logDensityFor: (shapes) => densityFor(shapes),
-  cdf: (y, [a = Number.NaN, b = Number.NaN]) => Math.exp(logTails(y, a, b).logCdf),
-  sf: (y, [a = Number.NaN, b = Number.NaN]) => Math.exp(logTails(y, a, b).logSf),
+  cdf: (y, [a = Number.NaN, b = Number.NaN]) =>
+    tailOf(
+      a,
+      b,
+      (narrow) => narrowCdf(narrow, y),
+      () => logTails(y, a, b).logCdf,
+    ),
+  sf: (y, [a = Number.NaN, b = Number.NaN]) =>
+    tailOf(
+      a,
+      b,
+      (narrow) => narrowSf(narrow, y),
+      () => logTails(y, a, b).logSf,
+    ),
   ppf: (q, [a = Number.NaN, b = Number.NaN]) => truncatedQuantile(q, a, b),
 };

@@ -4,8 +4,8 @@
  * alternate and shrink, so the tail past term N is below cN·|w|^N; the series stops at the first such N where
  * |z|/√(2π)·cN·|w|^N ≤ 2^-107·F, F a lower bound of Φ(z). The dropped tail is then below 2^-54 of a unit of Φ's double,
  * since that unit is at least 2^-53·Φ. The sum's own error is the bound on the answer: ½ + z/√(2π)·Σ cancels, and it
- * reaches 2^-52·K(z) of a unit of Φ, K(z) = (½ + |z|/√(2π)·Σ cₙ|w|ⁿ)/Φ(z), from about 1 for z ≥ 0 to about 2^29 at
- * z = −4.5, an observed envelope (measured up to 2^-0.6 of it), not a proof. So the answer is the nearest double except
+ * reaches 2^-52·K(z) of a unit of Φ, K(z) = (½ + |z|/√(2π)·Σ cₙ|w|ⁿ)/Φ(z): 1 at z = 0, about 2^11.2 at 4.5 and about
+ * 2^29.4 at −4.5, an observed envelope (the error measured up to 2^-0.6 of it), not a proof. So the answer is the nearest double except
  * where Φ(z) is within that of halfway between two, and there one of the two. Pure.
  */
 
