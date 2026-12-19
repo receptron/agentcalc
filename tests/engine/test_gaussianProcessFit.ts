@@ -1,19 +1,17 @@
 // GPR fitting the hyperparameters left out, against scikit-learn 1.10.0's default optimizer
 // (tests/tools/generate_gpr_fit_reference.py writes the fixtures), its limits, and generated properties of where it
-// stops: the projected gradient within gtol or no step of one log hyperparameter rising past the likelihood's
-// rounding, and never below the start's likelihood.
+// stops: where scipy's L-BFGS-B rules stop the engine's search, the rule it reports holding there, and never below
+// the start's likelihood.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { MAX_FITTED_POINTS } from "../../src/engine/functions/gaussian-process.ts";
-import { fittingBox, fittingStart, negativeLikelihood, TO_THE_GRADIENT } from "../../src/engine/functions/gp-fitting-math.ts";
-import { asScikitLearnKeepsThem, KERNEL_KINDS, type Adjustable } from "../../src/engine/functions/gp-kernel-math.ts";
-import { isStationary, projectedBfgs } from "../../src/engine/functions/projected-bfgs-math.ts";
-import { gpFit, type GpFit } from "../../src/engine/functions/gp-regression-math.ts";
-import { isTrustworthyGain, measuredLikelihood } from "../../src/engine/functions/likelihood-rounding-math.ts";
+import { KERNEL_KINDS } from "../../src/engine/functions/gp-kernel-math.ts";
+import { gpFit } from "../../src/engine/functions/gp-regression-math.ts";
+import type { ProjectedBfgsResult } from "../../src/engine/functions/projected-bfgs-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { hasStationaryGradient, unsettledStep, type FittedTable } from "./gprStationarity.ts";
+import { brokenStop, replayedStop, ruleHolds, type FittingTable } from "./gprScipyStop.ts";
 import { exactSpill, field, firstCell, isMatrix, isNumbers, type Cells } from "./latentSheet.ts";
 import { expectRelative, gprRanges, sheetOf } from "./gprSheet.ts";
 import { referenceCases } from "./referenceFixture.ts";
@@ -127,10 +125,10 @@ const FLAT_START = { noise: 1, likelihood: -6.675406265664787 };
 const LONG_WAY_BACK = { amplitude: 1.0000045548908232, likelihood: -2.83788079306286 };
 
 // scikit-learn 1.10.0 (measured): scipy takes the first iteration's step whole but never lengthens it, so a gradient
-// as small as this one moves the noise only a little before the decrease falls within ftol, and it stops there.
+// as small as this one moves the noise only a little before the decrease falls within ftol.
 const FIRST_STEP = { noise: 0.9999888891975224, likelihood: -6.276158528445107 };
-// The amplitude given there, so large that the noise's slope starts just past gtol.
-const LARGE_AMPLITUDE = 45000;
+// One deterministic step from the start, 1.1E-5 away from it, so it is pinned far tighter than a fitted value.
+const FIRST_STEP_TOLERANCE = 1e-12;
 // scikit-learn 1.10.0 keeps amplitude and length scale at 1 there; its log_marginal_likelihood at them.
 const OVERFLOWING_SLOPE_LIKELIHOOD = -1.5501949941797866;
 // Two points too far apart for any correlation: with y standardised to ±1, the likelihood peaks at a diagonal of 1.
@@ -186,14 +184,12 @@ describe("GPR fitting's line search and given values, as scikit-learn", () => {
 });
 
 describe("GPR fitting's first step and vanishing correlations", () => {
-  it("goes on past the first step where scikit-learn's ftol stops it, until the noise's slope is within gtol", () => {
-    const byName = parametersOf(exactSpill(`=GPR({0}, {1}, {0}, "rbf", , "parameters", 1, ${LARGE_AMPLITUDE})`, [], 4, 2));
+  it("never lengthens the first step, stopping where scikit-learn stops", () => {
+    const byName = parametersOf(exactSpill('=GPR({0}, {1}, {0}, "rbf", , "parameters", 1, 45000)', [], 4, 2));
     const noise = byName.get("noise");
-    const likelihood = byName.get("log_marginal_likelihood");
-    assert.ok(typeof noise === "number" && noise < FIRST_STEP.noise, `noise ${String(noise)} stopped where scikit-learn does`);
-    assert.ok(typeof likelihood === "number" && likelihood > FIRST_STEP.likelihood, `likelihood ${String(likelihood)}`);
-    // One point standardises to 0, so the likelihood is −½ ln(amplitude + noise + jitter) − ½ ln 2π.
-    assert.ok(noise / (2 * (LARGE_AMPLITUDE + noise + JITTER)) <= GRADIENT_TOLERANCE, `noise ${noise}: slope past gtol`);
+    assert.ok(typeof noise === "number" && noise < 1, `noise ${String(noise)} never left the start`);
+    expectRelative([[noise]], [[FIRST_STEP.noise]], FIRST_STEP_TOLERANCE, "noise");
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[FIRST_STEP.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
   });
 
   it("fits the others where the length scale squared underflows to 0", () => {
@@ -228,14 +224,12 @@ describe("GPR fitting at its edges", () => {
     expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[FLAT_START.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
   });
 
-  it("leaves the start on the value alone where the slope along the first step overflows, where scikit-learn stays", () => {
-    // 2α overflows, so the correlation is 1 and the length scale's gradient is near the largest double; y
-    // standardises to 0, so the likelihood rises as the amplitude falls, to its bound, the length scale idle.
+  it("stays at the start where the slope along the first step overflows, as scikit-learn", () => {
+    // 2α overflows, so the correlation is 1 and the length scale's gradient is near the largest double.
     const formula = '=GPR({0;1E154}, {1;1}, {0}, "rational_quadratic", 0.25, "parameters", , , 1E308)';
     const byName = parametersOf(exactSpill(formula, [], 5, 2));
-    assert.deepEqual([byName.get("amplitude"), byName.get("length_scale")], [LOWER_BOUND, 1]);
-    const likelihood = byName.get("log_marginal_likelihood");
-    assert.ok(typeof likelihood === "number" && likelihood > OVERFLOWING_SLOPE_LIKELIHOOD, `likelihood ${String(likelihood)}`);
+    assert.deepEqual([byName.get("amplitude"), byName.get("length_scale")], [1, 1]);
+    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[OVERFLOWING_SLOPE_LIKELIHOOD]], LIKELIHOOD_TOLERANCE, "likelihood");
   });
 
   it("fits every hyperparameter left out, stopping at scikit-learn's bound as scikit-learn does", () => {
@@ -277,8 +271,6 @@ const X_RANGE = 10;
 const Y_RANGE = 20;
 const HUNDREDTHS = 100;
 const HALF = 0.5;
-// scipy's gtol: the fit stops once no log hyperparameter's slope, the bounds aside, is past it.
-const GRADIENT_TOLERANCE = 1e-5;
 // The fit reports the likelihood of the very settings it prints, so only the last bits may differ.
 const REPORTED_TOLERANCE = 1e-12;
 // scikit-learn's bounds as the search reaches them, through its log/exp round trip.
@@ -308,7 +300,7 @@ const numberIn = (row: readonly (number | string)[], column: number): number => 
 
 /** The likelihood at `settings` from the fit itself, the doubles as they are: a formula would read them back
  *  through 15 significant digits and the log/exp round trip, which can move them. */
-function fitAt(kind: string, sheet: Cells, settings: Map<string, number>): GpFit {
+function likelihoodAt(kind: string, sheet: Cells, settings: Map<string, number>): number {
   const settingsLabel = JSON.stringify([...settings]);
   const kernel = KERNEL_KINDS.find((name) => `"${name}"` === kind);
   assert.ok(kernel !== undefined, `unknown kernel ${kind}`);
@@ -325,11 +317,9 @@ function fitAt(kind: string, sheet: Cells, settings: Map<string, number>): GpFit
     sheet.map((row) => numberIn(row, 1)),
   );
   const value = isSpreadsheetErrorValue(fit) ? Number.NaN : fit.logMarginalLikelihood;
-  assert.ok(!isSpreadsheetErrorValue(fit) && Number.isFinite(value), `seed ${baseSeed}: ${kind} ${settingsLabel} gives ${String(value)}`);
-  return fit;
+  assert.ok(Number.isFinite(value), `seed ${baseSeed}: ${kind} ${settingsLabel} gives ${String(value)}`);
+  return value;
 }
-
-const likelihoodAt = (kind: string, sheet: Cells, settings: Map<string, number>): number => fitAt(kind, sheet, settings).logMarginalLikelihood;
 
 function fittedAt(kind: string, end: number, sheet: Cells): Fitted {
   const rows = exactSpill(`=GPR(S!A1:A${end}, S!B1:B${end}, {0}, ${kind}, , "parameters")`, sheet, rowsOf(kind), 2);
@@ -352,21 +342,34 @@ function numericSettings(fitted: Fitted, kind: string): Map<string, number> {
   );
 }
 
-const FITTED_THREE: Adjustable[] = ["noise", "lengthScale", "amplitude"];
+// The spill's names for the engine's free hyperparameters.
+const SPILL_NAMES: Record<string, string> = { amplitude: "amplitude", shape: "alpha", lengthScale: "length_scale", noise: "noise" };
 
-/** The hyperparameters the fit left free, as the engine names them. */
-const freeAdjustables = (kind: string): Adjustable[] => (kind === '"rational_quadratic"' ? [...FITTED_THREE, "shape"] : FITTED_THREE);
+const kindOf = (kind: string): FittingTable["kind"] => KERNEL_KINDS.find((name) => `"${name}"` === kind) ?? "rbf";
 
-/** The sheet and the settings reached on it, as the stationarity check takes them. */
-function fittedTable(kind: string, sheet: Cells, settings: Map<string, number>): FittedTable {
-  const fit = fitAt(kind, sheet, settings);
-  return { points: fit.points, values: sheet.map((row) => numberIn(row, 1)), settings: fit.settings, free: freeAdjustables(kind) };
+const tableOf = (kind: string, sheet: Cells): FittingTable => ({
+  kind: kindOf(kind),
+  points: sheet.map((row) => [numberIn(row, 0)]),
+  values: sheet.map((row) => numberIn(row, 1)),
+});
+
+/** The formula's fit checked against the search replayed: the same hyperparameters, and the rule it reports holding. */
+function expectScipyStop(kind: string, sheet: Cells, label: string): ProjectedBfgsResult {
+  const fitted = fittedAt(kind, sheet.length, sheet);
+  recomputedLikelihood(kind, sheet, fitted);
+  const { held, stop } = replayedStop(tableOf(kind, sheet));
+  held.free.forEach((name, i) => assert.equal(fitted.values.get(SPILL_NAMES[name] ?? name), Math.exp(stop.x[i] ?? Number.NaN), `${label}: ${name}`));
+  assert.equal(brokenStop(tableOf(kind, sheet)), null, label);
+  return stop;
 }
 
-// Half a percent above the lower bound, so a step down meets it.
-const NEAR_LOWER_AMPLITUDE = 1.005e-5;
-// Noise and amplitude summing to 1.002, a fifth of a percent past the variance that maximises the likelihood.
-const NEAR_PEAK_SHARE = 0.501;
+/** Every trial of a seed's generated tables checked as expectScipyStop checks one. */
+const expectScipyStops = (seed: number): void =>
+  forTrials(seed, TRIALS, (random) => {
+    const sheet = drawnSheet(random);
+    const kind = pick(random, KINDS);
+    expectScipyStop(kind, sheet, `seed ${seed} ${kind}`);
+  });
 
 /** The likelihood recomputed at the fitted hyperparameters, checked to be the one the fit reports. */
 function recomputedLikelihood(kind: string, sheet: Cells, fitted: Fitted): number {
@@ -377,35 +380,8 @@ function recomputedLikelihood(kind: string, sheet: Cells, fitted: Fitted): numbe
 }
 
 describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed})`, () => {
-  it("fits to a stationary point: the projected gradient within gtol, or no coordinate step raises the likelihood", () => {
-    forTrials(baseSeed, TRIALS, (random) => {
-      const sheet = drawnSheet(random);
-      const kind = pick(random, KINDS);
-      const fitted = fittedAt(kind, sheet.length, sheet);
-      recomputedLikelihood(kind, sheet, fitted);
-      assert.equal(unsettledStep(fittedTable(kind, sheet, numericSettings(fitted, kind))), null, `seed ${baseSeed} ${kind}`);
-    });
-  });
-
-  it("would catch a point below its maximum where the rising step is cut short by a bound", () => {
-    const sheet: Cells = [0, 1, 2, 3].map((x) => [x, 1]);
-    const settings = new Map([
-      ["noise", LOWER_BOUND],
-      ["length_scale", LOWER_BOUND],
-      ["amplitude", NEAR_LOWER_AMPLITUDE],
-    ]);
-    assert.notEqual(unsettledStep(fittedTable('"rbf"', sheet, settings)), null);
-  });
-
-  it("would catch a point whose peak is closer than the largest step", () => {
-    // The covariance is all but diagonal, with variance 1.002 against the likelihood's peak at 1.
-    const sheet: Cells = [-1, 1, -1, 1].map((y, x) => [x, y]);
-    const settings = new Map([
-      ["noise", NEAR_PEAK_SHARE],
-      ["length_scale", LOWER_BOUND],
-      ["amplitude", NEAR_PEAK_SHARE],
-    ]);
-    assert.notEqual(unsettledStep(fittedTable('"rbf"', sheet, settings)), null);
+  it("stops where scipy's L-BFGS-B rules stop the engine's search, the rule it reports holding there", () => {
+    expectScipyStops(baseSeed);
   });
 
   it("would catch a fit that reports a likelihood its hyperparameters do not have", () => {
@@ -436,142 +412,38 @@ describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed
   });
 });
 
-const measuredOf = (table: FittedTable) => measuredLikelihood(table.settings, table.points, table.values);
+// Seeds whose generated tables stop short of the likelihood's maximum, by ftol, as scikit-learn's own fit often does.
+const FTOL_SEEDS = [843496, 429727, 772305, 253729, 81179, 158066, 322834, 814841, 919943, 937480, 973061, 350855, 947310];
 
-/** The likelihood in doubles as the fit computes it, the rational quadratic in scikit-learn's power form. */
-function doubleLikelihood(table: FittedTable): number {
-  const fit = gpFit(table.settings, table.points, table.values);
-  return isSpreadsheetErrorValue(fit) ? Number.NaN : fit.logMarginalLikelihood;
-}
-
-/** The measured likelihood at the table's settings, within its own rounding of a 60-digit value. */
-function expectWithinRounding(table: FittedTable, exact: number, label: string): void {
-  const measured = measuredOf(table);
-  assert.ok(measured !== null && Math.abs(measured.value - exact) <= measured.rounding, `${label}: ${String(measured?.value)} against ${exact}`);
-}
-
-const MAIN_SETTING_NAMES = ["amplitude", "length_scale", "alpha", "noise"] as const;
-
-// y = x on 0…n−1: a rational quadratic so smooth that its likelihood's rounding hides the last of its slope.
-const linearSheet = (rows: number): Cells => Array.from({ length: rows }, (_, x) => [x, x]);
-// Where main's fit stopped on them (scipy's ftol), and the 60-digit log marginal likelihood there and at the fit.
-const MAIN_LINEAR_STOPS = [
-  { rows: 8, amplitude: 1010.4082800725349, length_scale: 125.39919198625185, alpha: 5942.20115436199, exact: 18.9203241284, fitExact: 18.9204477114 },
-  { rows: 10, amplitude: 1190.9950140234118, length_scale: 171.79712594690983, alpha: 100000.00000000001, exact: 28.2530165923, fitExact: 28.2530905274 },
-];
-// Seed 158066's first table (Matérn), where learned curvature stalled the search at −12.7136; the maximum is −11.6141.
-const RIDGE_SHEET: Cells = [4.65, 9.35, 4.03, 8.7, 2.97, 5.71, 2.34, 8.58, 8.69].map((x, i) => [
-  x,
-  [-2.29, 4.92, 4.17, -3.55, -9.66, -8.41, 2.66, 9.08, -4.09][i] ?? 0,
-]);
-const RIDGE_FLOOR = -12;
-const RQ = '"rational_quadratic"';
-// Matérn's free hyperparameters there, in scikit-learn's theta order.
-const MATERN_FREE: Adjustable[] = ["amplitude", "lengthScale", "noise"];
-
-describe("GPR fitting past a stalled search", () => {
-  it("climbs past main's ftol stop on a smooth line only by a rise its rounding cannot account for", () => {
-    MAIN_LINEAR_STOPS.forEach((stop) => {
-      const sheet = linearSheet(stop.rows);
-      const fitted = numericSettings(fittedAt(RQ, stop.rows, sheet), RQ);
-      const mainSettings = new Map(MAIN_SETTING_NAMES.map((name) => [name, name === "noise" ? LOWER_BOUND : stop[name]]));
-      [
-        { settings: fitted, exact: stop.fitExact },
-        { settings: mainSettings, exact: stop.exact },
-      ].forEach(({ settings, exact }) => expectWithinRounding(fittedTable(RQ, sheet, settings), exact, `${stop.rows} rows`));
-      assert.ok(isTrustworthyGain(measuredOf(fittedTable(RQ, sheet, fitted)), measuredOf(fittedTable(RQ, sheet, mainSettings))), `${stop.rows} rows`);
-      assert.equal(unsettledStep(fittedTable(RQ, sheet, fitted)), null, `${stop.rows} rows`);
-    });
-  });
-
-  it("restarts the curvature where a learned step stalls on a ridge, the search alone reaching gtol", () => {
-    const held = { settings: asScikitLearnKeepsThem({ kind: "matern", amplitude: 1, lengthScale: 1, shape: DEFAULT_NU, noise: 1 }), free: MATERN_FREE };
-    const points = RIDGE_SHEET.map((row) => [numberIn(row, 0)]);
-    const objective = negativeLikelihood(
-      held,
-      points,
-      RIDGE_SHEET.map((row) => numberIn(row, 1)),
-    );
-    const search = projectedBfgs(objective, fittingStart(held), fittingBox(held), TO_THE_GRADIENT);
-    assert.ok(-search.value > RIDGE_FLOOR, `likelihood ${-search.value}`);
-    assert.ok(isStationary({ x: search.x, gradient: objective(search.x).gradient }, fittingBox(held)));
-  });
-
-  it("fits that ridge above its stall, the gradient within gtol", () => {
-    const fitted = fittedAt('"matern"', RIDGE_SHEET.length, RIDGE_SHEET);
-    assert.ok(fitted.likelihood > RIDGE_FLOOR, `likelihood ${fitted.likelihood}`);
-    assert.ok(hasStationaryGradient(fittedTable('"matern"', RIDGE_SHEET, numericSettings(fitted, '"matern"'))));
+describe("GPR's stop on seeds whose fits fall short of a maximum", () => {
+  it("stops by scipy's rules on each, the rule holding there", () => {
+    FTOL_SEEDS.forEach(expectScipyStops);
   });
 });
 
-// x = 2i, y = i with the noise held low, where the likelihood in doubles rounds by more than a climb raises it. The
-// fit is main's (scipy's stop); the climb is where a value-only search reached; each with its 60-digit likelihood.
-const LOW_NOISE_TABLES = [
-  {
-    rows: 10,
-    noise: "1E-8",
-    fit: { amplitude: 100000.00000000001, alpha: 134.03699061773042, length_scale: 2912.4838703049663, exact: 52.3909867521 },
-    climb: { amplitude: 99938.98346641252, alpha: 364.35031593751216, length_scale: 2268.244718876344, exact: 52.148479609 },
-  },
-  {
-    rows: 14,
-    noise: "1E-7",
-    fit: { amplitude: 46003.031713205375, alpha: 809.1696676478576, length_scale: 2987.2300698140534, exact: 72.4288074044 },
-    climb: { amplitude: 59478.3215923556, alpha: 2199.5512037074573, length_scale: 6323.9661074220085, exact: 70.5636372105 },
-  },
-];
+const column = (values: readonly number[], ys: readonly number[]): Cells => values.map((x, i) => [x, ys[i] ?? Number.NaN]);
+// A table of each stopping rule: the projected gradient within gtol, a step within ftol, a line search that fails.
+const GTOL_SHEET = column([4.99, 2.67, 9.17, 6.01], [-0.82, -5.37, 1.9, -0.48]);
+const FTOL_SHEET = column([4.65, 9.35, 4.03, 8.7, 2.97, 5.71, 2.34, 8.58, 8.69], [-2.29, 4.92, 4.17, -3.55, -9.66, -8.41, 2.66, 9.08, -4.09]);
+const LINE_SEARCH_SHEET = column([5.6, 2.23, 9.99, 7.44], [0.84, -7.02, 5.62, 4.39]);
 
-const lowNoiseSheet = (rows: number): Cells => Array.from({ length: rows }, (_, i) => [2 * i, i]);
-const LOW_NOISE_NAMES = ["amplitude", "alpha", "length_scale"] as const;
-// The fit is main's to the last digits or two; the climb differs from it in the third.
-const LOW_NOISE_TOLERANCE = 1e-9;
-
-type LowNoiseTable = (typeof LOW_NOISE_TABLES)[number];
-
-/** The table at `point`, the noise as the formula holds it after the log/exp round trip. */
-const lowNoiseTable = (table: LowNoiseTable, point: LowNoiseTable["fit"]): FittedTable =>
-  fittedTable(
-    RQ,
-    lowNoiseSheet(table.rows),
-    new Map([...LOW_NOISE_NAMES.map((name): [string, number] => [name, point[name]]), ["noise", Math.exp(Math.log(Number(table.noise)))]]),
-  );
-
-// Sixteen rows of that table, where the climb past scipy's stop is real though the likelihood in doubles falls: the
-// fit's hyperparameters, and the 60-digit likelihood there and at scipy's stop.
-const LOW_NOISE_CLIMB = { rows: 16, noise: "1E-7", amplitude: 91377.29227088598, alpha: 2854.562614946143, length_scale: 4810.042655134954 };
-const LOW_NOISE_CLIMB_EXACT = 86.5043369619;
-const LOW_NOISE_STOP_EXACT = 86.3792313397;
-const LOW_NOISE_STOP = { amplitude: 100000.00000000001, alpha: 2854.078375378177, length_scale: 4043.792594036206, exact: LOW_NOISE_STOP_EXACT };
-
-describe("GPR fitting where the likelihood's rounding outweighs its rise", () => {
-  it("keeps scipy's stop, its likelihood within its measured rounding of the 60-digit value", () => {
-    LOW_NOISE_TABLES.forEach((table) => {
-      const end = table.rows;
-      const byName = parametersOf(exactSpill(`=GPR(S!A1:A${end}, S!B1:B${end}, {0}, ${RQ}, ${table.noise}, "parameters")`, lowNoiseSheet(end), rowsOf(RQ), 2));
-      LOW_NOISE_NAMES.forEach((name) => expectRelative([[byName.get(name) ?? ""]], [[table.fit[name]]], LOW_NOISE_TOLERANCE, `${end} rows ${name}`));
-      expectWithinRounding(lowNoiseTable(table, table.fit), table.fit.exact, `${end} rows`);
-    });
+describe("each of scipy's stopping rules at GPR's stop", () => {
+  it("stops by gtol, ftol and a failed line search where each holds", () => {
+    assert.equal(expectScipyStop('"rbf"', GTOL_SHEET, "gtol").stop, "gtol");
+    assert.equal(expectScipyStop('"matern"', FTOL_SHEET, "ftol").stop, "ftol");
+    assert.equal(expectScipyStop('"rational_quadratic"', LINE_SEARCH_SHEET, "line search").stop, "line search");
   });
 
-  it("refuses the climb a search on doubles alone takes, higher in doubles and lower in 60 digits", () => {
-    LOW_NOISE_TABLES.forEach((table) => {
-      const [fit, climb] = [table.fit, table.climb].map((point) => lowNoiseTable(table, point));
-      assert.ok(doubleLikelihood(climb) > doubleLikelihood(fit), `${table.rows} rows: the climb rises in doubles`);
-      assert.ok(table.climb.exact < table.fit.exact);
-      expectWithinRounding(climb, table.climb.exact, `${table.rows} rows: climb`);
-      assert.equal(isTrustworthyGain(measuredOf(climb), measuredOf(fit)), false, `${table.rows} rows`);
-    });
-  });
-
-  it("climbs where the rise past scipy's stop is real, though the likelihood in doubles falls", () => {
-    const table = { ...LOW_NOISE_CLIMB, fit: { ...LOW_NOISE_CLIMB, exact: LOW_NOISE_CLIMB_EXACT }, climb: LOW_NOISE_STOP };
-    const end = table.rows;
-    const byName = parametersOf(exactSpill(`=GPR(S!A1:A${end}, S!B1:B${end}, {0}, ${RQ}, ${table.noise}, "parameters")`, lowNoiseSheet(end), rowsOf(RQ), 2));
-    LOW_NOISE_NAMES.forEach((name) => expectRelative([[byName.get(name) ?? ""]], [[table.fit[name]]], LOW_NOISE_TOLERANCE, `${name}`));
-    const [fit, stop] = [table.fit, LOW_NOISE_STOP].map((point) => lowNoiseTable(table, point));
-    expectWithinRounding(fit, LOW_NOISE_CLIMB_EXACT, "fit");
-    expectWithinRounding(stop, LOW_NOISE_STOP_EXACT, "scipy's stop");
-    assert.ok(doubleLikelihood(fit) < doubleLikelihood(stop), "falls in doubles");
-    assert.ok(isTrustworthyGain(measuredOf(fit), measuredOf(stop)));
+  it("would catch a stop whose reported rule does not hold there", () => {
+    const { objective, box, stop } = replayedStop(tableOf('"matern"', FTOL_SHEET));
+    const { gradient } = objective([...stop.x]);
+    assert.equal(ruleHolds(stop, gradient, box), true);
+    assert.equal(ruleHolds({ ...stop, stop: "gtol" }, gradient, box), false, "gtol with the slope past it");
+    assert.equal(ruleHolds({ ...stop, previousValue: stop.value + 1 }, gradient, box), false, "ftol past a whole unit");
+    assert.equal(ruleHolds({ ...stop, previousValue: null }, gradient, box), false, "ftol without a step");
+    assert.equal(ruleHolds({ ...stop, stop: "line search" }, gradient, box), false, "an unsettled stop reported settled");
+    const atGtol = replayedStop(tableOf('"rbf"', GTOL_SHEET));
+    const gtolGradient = atGtol.objective([...atGtol.stop.x]).gradient;
+    assert.equal(ruleHolds({ ...atGtol.stop, stop: "budget", settled: false }, gtolGradient, atGtol.box), false, "unsettled within gtol");
   });
 });

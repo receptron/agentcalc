@@ -4,7 +4,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { bfgsUpdated } from "../../src/engine/functions/bfgs-update-math.ts";
-import { TO_THE_GRADIENT } from "../../src/engine/functions/gp-fitting-math.ts";
 import { projectedBfgs, type ValueAndGradient } from "../../src/engine/functions/projected-bfgs-math.ts";
 import { forTrials } from "./seededRandom.ts";
 
@@ -52,7 +51,7 @@ describe("projected BFGS on small problems", () => {
   it("stays at a start whose projected gradient is within gtol, and at one whose value is not finite", () => {
     assert.deepEqual(projectedBfgs(diagonalQuadratic([1], [1e-6]), [0], { lower: [-1], upper: [1] }).x, [0]);
     const failed = (): ValueAndGradient => ({ value: Infinity, gradient: [0, 0] });
-    assert.deepEqual(projectedBfgs(failed, [3, 4], WIDE), { x: [3, 4], value: Infinity, settled: true });
+    assert.deepEqual(projectedBfgs(failed, [3, 4], WIDE), { x: [3, 4], value: Infinity, settled: true, stop: "gtol", previousValue: null });
   });
 });
 
@@ -83,20 +82,6 @@ const SCIPY_RAMP_CALLS = 15014;
 const STEEP_WEIGHT = 2 ** 519;
 // Steep enough that every step from 1 down to 2⁻¹⁹ projects onto the opposite bound, as far from 0 as the start.
 const STEEP_CURVATURE = 2 ** 22;
-
-// 1e20 + x: a slope of 1 everywhere, but a step's fall in the value is lost to rounding beside 1e20.
-const LOST_IN_ROUNDING = (x: number[]): ValueAndGradient => ({ value: 1e20 + (x[0] ?? 0), gradient: [1] });
-const NARROW = { lower: [-10], upper: [10] };
-
-describe("projected BFGS's stop where a step's fall rounds away", () => {
-  it("settles there under scipy's ftol, as scipy's L-BFGS-B", () => {
-    assert.equal(projectedBfgs(LOST_IN_ROUNDING, [0], NARROW).settled, true);
-  });
-
-  it("does not settle there without ftol, the slope still past gtol", () => {
-    assert.equal(projectedBfgs(LOST_IN_ROUNDING, [0], NARROW, TO_THE_GRADIENT).settled, false);
-  });
-});
 
 describe("projected BFGS against a bound its whole step overshoots", () => {
   it("reaches the minimum where the whole step projects onto the opposite bound", () => {
@@ -168,7 +153,7 @@ describe("projected BFGS's steps and updates", () => {
 
   it("takes the first step 1 / |d| where |d|² and g·d overflow, reaching a steep minimum", () => {
     const answer = projectedBfgs(diagonalQuadratic([STEEP_WEIGHT], [1]), [0], { lower: [], upper: [] });
-    assert.deepEqual(answer, { x: [1], value: 0, settled: true });
+    assert.deepEqual(answer, { x: [1], value: 0, settled: true, stop: "gtol", previousValue: 1.7161994150326524e156 });
   });
 });
 
@@ -189,7 +174,13 @@ describe("projected BFGS's whole step and its start", () => {
       return { value: FAR_FLOOR + offset ** 2 / 2, gradient: [offset] };
     };
     const answer = projectedBfgs(shallow, [FAR_START], { lower: [-Infinity], upper: [Infinity] });
-    assert.deepEqual(answer, { x: [FAR_START + SCIPY_FAR_STEP], value: FAR_FLOOR + (SCIPY_FAR_STEP - FAR_CENTRE_OFFSET) ** 2 / 2, settled: true });
+    assert.deepEqual(answer, {
+      x: [FAR_START + SCIPY_FAR_STEP],
+      value: FAR_FLOOR + (SCIPY_FAR_STEP - FAR_CENTRE_OFFSET) ** 2 / 2,
+      settled: true,
+      stop: "ftol",
+      previousValue: 1125899906842656,
+    });
   });
 
   it("updates with the step stp·d, not the rounded move between the points, as scipy's L-BFGS-B", () => {
@@ -200,7 +191,7 @@ describe("projected BFGS's whole step and its start", () => {
       return { value: WIDE_FLOOR + offset ** 2 / 2, gradient: [offset] };
     };
     const answer = projectedBfgs(rounded, [start], { lower: [-Infinity], upper: [Infinity] });
-    assert.deepEqual(answer, { x: [start + SCIPY_WIDE_STEP], value: SCIPY_WIDE_VALUE, settled: true });
+    assert.deepEqual(answer, { x: [start + SCIPY_WIDE_STEP], value: SCIPY_WIDE_VALUE, settled: true, stop: "ftol", previousValue: 3000000006.125 });
   });
 
   it("reuses the last point evaluated when a trial rounds onto it, calling f where scipy's L-BFGS-B calls it", () => {
@@ -213,9 +204,17 @@ describe("projected BFGS's whole step and its start", () => {
     };
     const answer = projectedBfgs(repeated, [FAR_START], { lower: [FAR_START], upper: [FAR_START + REPEAT_ROOM] });
     assert.deepEqual(calls, SCIPY_REPEAT_CALLS);
-    assert.deepEqual(answer, { x: [FAR_START + SCIPY_FAR_STEP], value: (SCIPY_FAR_STEP - REPEAT_CENTRE_OFFSET) ** 2, settled: false });
+    assert.deepEqual(answer, {
+      x: [FAR_START + SCIPY_FAR_STEP],
+      value: (SCIPY_FAR_STEP - REPEAT_CENTRE_OFFSET) ** 2,
+      settled: false,
+      stop: "line search",
+      previousValue: 4.25390625,
+    });
   });
+});
 
+describe("projected BFGS's budgets and its start", () => {
   it("finishes the line search under way when maxfun runs out, stopping where scipy's L-BFGS-B stops", () => {
     const calls = { count: 0 };
     const descent = (x: number[]): ValueAndGradient => {
@@ -223,7 +222,7 @@ describe("projected BFGS's whole step and its start", () => {
       return { value: -(x[0] ?? 0), gradient: [-1] };
     };
     const answer = projectedBfgs(descent, [0], { lower: [0], upper: [RAMP_UPPER] });
-    assert.deepEqual(answer, { x: [SCIPY_RAMP_END], value: -SCIPY_RAMP_END, settled: false });
+    assert.deepEqual(answer, { x: [SCIPY_RAMP_END], value: -SCIPY_RAMP_END, settled: false, stop: "budget", previousValue: -8330000000001 });
     assert.equal(calls.count, SCIPY_RAMP_CALLS);
   });
 

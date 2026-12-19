@@ -1,9 +1,8 @@
 /**
  * A local minimum, within a box, of a function whose gradient is known: BFGS on the inverse Hessian, the coordinates
  * held at a bound dropped from each step, and L-BFGS-B's line search (dcsrch) towards the step projected into the box.
- * By default it stops by scipy's L-BFGS-B rules (as scipy.optimize.minimize calls it): the projected gradient within
- * gtol, a step that lowers the value by no more than ftol relative to it, maxiter or maxfun. Its path is BFGS's, not
- * L-BFGS-B's, so where those rules stop it can differ from where scipy stops. A gradient so large that its
+ * It stops where scipy's L-BFGS-B (as scipy.optimize.minimize calls it by default) stops: the projected gradient
+ * within gtol, or a step that lowers the value by no more than ftol relative to it. A gradient so large that its
  * slope along the shifted step is no double (within a factor of 2 or so of the largest) overflows L-BFGS-B's own
  * arithmetic as well; the search then ends where it is, unsettled, rather than claim a minimum.
  * Contract: L-BFGS-B's own arithmetic. Inputs whose intermediates are not doubles even after the power-of-two
@@ -23,10 +22,17 @@ export interface ValueAndGradient {
   gradient: number[];
 }
 
+/** Which of scipy's stopping rules ended the search: the projected gradient within gtol, a step lowering the value by
+ *  no more than ftol, a line search failing even from fresh curvature, or maxiter / maxfun. */
+export type StopReason = "gtol" | "ftol" | "line search" | "budget";
+
 export interface ProjectedBfgsResult {
   x: number[];
   value: number;
   settled: boolean;
+  stop: StopReason;
+  /** The value at the point the last accepted step started from; null where no step was accepted. */
+  previousValue: number | null;
 }
 
 // scipy's defaults: gtol, ftol (factr 1e7 times ε), maxfun and maxiter; maxls.
@@ -35,16 +41,6 @@ const DECREASE_TOLERANCE = 1e7 * Number.EPSILON;
 const MAX_EVALUATIONS = 15000;
 const MAX_ITERATIONS = 15000;
 const LINE_SEARCH_STEPS = 20;
-
-/** When a step that barely lowers the value ends the search: ftol, and whether a step the learned inverse Hessian
- *  made starts it afresh instead. With freshAfterStall, a stall along the gradient itself ends the search unsettled:
- *  only the projected gradient within gtol is a settled stop. */
-export interface StopRule {
-  decreaseTolerance: number;
-  freshAfterStall: boolean;
-}
-
-export const SCIPY_STOP: StopRule = { decreaseTolerance: DECREASE_TOLERANCE, freshAfterStall: false };
 
 interface Point extends ValueAndGradient {
   x: number[];
@@ -56,7 +52,6 @@ interface Search {
   evaluations: number;
   iterations: number;
   last: Point | null;
-  stop: StopRule;
 }
 
 /** f at x, counted; a point equal to the last one evaluated reuses it uncounted, as scipy's objective cache does. */
@@ -70,7 +65,7 @@ const evaluate = (search: Search, x: number[]): Point => {
 };
 
 /** scipy's projected gradient: a slope pushing out of the box counts only as far as the bound allows. */
-const projectedGradientSize = ({ x, gradient }: { x: readonly number[]; gradient: readonly number[] }, box: Box): number =>
+const projectedGradientSize = ({ x, gradient }: Point, box: Box): number =>
   gradient.reduce((size, slope, i) => {
     const room = slope < 0 ? Math.max((x[i] ?? 0) - (box.upper[i] ?? Infinity), slope) : Math.min((x[i] ?? 0) - (box.lower[i] ?? -Infinity), slope);
     return Math.max(size, Math.abs(room));
@@ -146,14 +141,15 @@ function lineSearch(search: Search, point: Point, boxed: BoxedLine): Accepted | 
 
 const identity = (size: number): number[][] => Array.from({ length: size }, (_, i) => Array.from({ length: size }, (_cell, j) => (i === j ? 1 : 0)));
 
-/** Whether a step from `before` to `after` lowered the value by no more than `tolerance` relative to it. */
-const barelyLowered = (before: Point, after: Point, tolerance: number): boolean =>
-  before.value - after.value <= tolerance * Math.max(Math.abs(before.value), Math.abs(after.value), 1);
+/** Whether a step from `before` to `after` lowered the value by no more than ftol relative to it. */
+const barelyLowered = (before: Point, after: Point): boolean =>
+  before.value - after.value <= DECREASE_TOLERANCE * Math.max(Math.abs(before.value), Math.abs(after.value), 1);
 
 interface State {
   point: Point;
   inverse: number[][];
   learned: boolean;
+  previousValue: number | null;
 }
 
 /** scipy's maxiter and maxfun, checked as it checks them: after each accepted step and before any convergence test,
@@ -166,36 +162,28 @@ function iterate(search: Search, state: State): State | ProjectedBfgsResult {
   const d = direction(state.inverse, point, search.box);
   const accepted = d === null ? null : lineSearch(search, point, d);
   if (accepted === null) {
-    if (state.learned) return { point, inverse: identity(point.x.length), learned: false };
-    return { x: point.x, value: point.value, settled: false };
+    if (state.learned) return { ...state, inverse: identity(point.x.length), learned: false };
+    return { x: point.x, value: point.value, settled: false, stop: "line search", previousValue: state.previousValue };
   }
   const next = accepted.point;
   search.iterations += 1;
-  if (budgetSpent(search)) return { x: next.x, value: next.value, settled: false };
-  if (barelyLowered(point, next, search.stop.decreaseTolerance)) {
-    if (search.stop.freshAfterStall && state.learned) return { point: next, inverse: identity(point.x.length), learned: false };
-    return { x: next.x, value: next.value, settled: !search.stop.freshAfterStall };
-  }
+  if (budgetSpent(search)) return { x: next.x, value: next.value, settled: false, stop: "budget", previousValue: point.value };
+  if (barelyLowered(point, next)) return { x: next.x, value: next.value, settled: true, stop: "ftol", previousValue: point.value };
   const y = next.gradient.map((value, i) => value - (point.gradient[i] ?? 0));
-  return { point: next, ...bfgsUpdated(state, accepted.s, y, point.gradient) };
+  return { point: next, previousValue: point.value, ...bfgsUpdated(state, accepted.s, y, point.gradient) };
 }
-
-/** Whether the projected gradient at x is within gtol, the one stop that certifies a stationary point. */
-export const isStationary = (point: { x: readonly number[]; gradient: readonly number[] }, box: Box): boolean =>
-  projectedGradientSize(point, box) <= GRADIENT_TOLERANCE;
 
 const isResult = (value: State | ProjectedBfgsResult): value is ProjectedBfgsResult => "settled" in value;
 
 /** A local minimum of f from `start` (clamped into the box). A value that is no finite number should come with a
- *  zero gradient, as scikit-learn's failed likelihood does, and then the search stops there; by default where scipy's
- *  L-BFGS-B stops. */
-export function projectedBfgs(f: (x: number[]) => ValueAndGradient, start: number[], box: Box, stop: StopRule = SCIPY_STOP): ProjectedBfgsResult {
-  const search: Search = { f, box, evaluations: 0, iterations: 0, last: null, stop };
+ *  zero gradient, as scikit-learn's failed likelihood does, and then the search stops there. */
+export function projectedBfgs(f: (x: number[]) => ValueAndGradient, start: number[], box: Box): ProjectedBfgsResult {
+  const search: Search = { f, box, evaluations: 0, iterations: 0, last: null };
   const first = evaluate(search, clampedIntoBox(start, box));
-  const state = { current: { point: first, inverse: identity(start.length), learned: false } };
+  const state: { current: State } = { current: { point: first, inverse: identity(start.length), learned: false, previousValue: null } };
   for (;;) {
-    const { point } = state.current;
-    if (isStationary(point, box)) return { x: point.x, value: point.value, settled: true };
+    const { point, previousValue } = state.current;
+    if (projectedGradientSize(point, box) <= GRADIENT_TOLERANCE) return { x: point.x, value: point.value, settled: true, stop: "gtol", previousValue };
     const next = iterate(search, state.current);
     if (isResult(next)) return next;
     state.current = next;
