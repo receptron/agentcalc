@@ -4,9 +4,10 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { populationStdev, sumOfSquaredDeviations } from "../../src/engine/functions/analysis-math.ts";
+import { populationStdev, populationVariance, sumOfSquaredDeviations } from "../../src/engine/functions/analysis-math.ts";
+import { squaredDeviations } from "../../src/engine/functions/descriptive-math.ts";
 import { plainSumHolds } from "../../src/engine/functions/rangeSafeSpread.ts";
-import { sampleSquaredDeviations, sampleStdev } from "../../src/engine/functions/statistical-math.ts";
+import { sampleSquaredDeviations, sampleStdev, sampleVariance } from "../../src/engine/functions/statistical-math.ts";
 import {
   worksheetPopulationStdev,
   worksheetPopulationVariance,
@@ -31,6 +32,15 @@ const SPREADS: Record<ReferenceKey, (values: number[]) => number | SpreadsheetEr
   varP: worksheetPopulationVariance,
   stdevS: worksheetSampleStdev,
   stdevP: worksheetPopulationStdev,
+};
+
+/** The library's spreads, which are main's arithmetic. */
+const LIBRARY: Record<ReferenceKey, (values: number[]) => number | SpreadsheetError> = {
+  devsq: squaredDeviations,
+  varS: sampleVariance,
+  varP: populationVariance,
+  stdevS: sampleStdev,
+  stdevP: populationStdev,
 };
 
 /** The squared deviations each spread sums in doubles, which decide its path. */
@@ -169,6 +179,22 @@ describe("a sample whose plain sum of squares is 0", () => {
 });
 
 describe("the spread where its plain arithmetic holds", () => {
+  it("is the library's answer, bit for bit, for every fixture case on the plain path", () => {
+    const plainCases = CASES.filter((reference) => REFERENCE_KEYS.every((key) => !takesExactPath(key, reference.values)));
+    assert.ok(plainCases.length > 0);
+    plainCases.forEach(({ values }) =>
+      REFERENCE_KEYS.forEach((key) => assert.equal(SPREADS[key]([...values]), LIBRARY[key]([...values]), `${key} of ${values.join(",")}`)),
+    );
+  });
+
+  it("is the library's answer, NaN or infinite, when a value is not finite", () => {
+    [
+      [Number.POSITIVE_INFINITY, 1],
+      [Number.NEGATIVE_INFINITY, Number.NEGATIVE_INFINITY],
+      [Number.NaN, 1],
+    ].forEach((values) => REFERENCE_KEYS.forEach((key) => assert.equal(SPREADS[key]([...values]), LIBRARY[key]([...values]), `${key} of ${values.join(",")}`)));
+  });
+
   it("is main's answer, bit for bit, where the plain squares and their sum are normal doubles", () => {
     assert.equal(formulaValue("=STDEV.S(1E146,2E146,8E146)"), 3.7859388972001818e146);
     assert.equal(formulaValue("=STDEV.S(1E-146,2E-146,1.5E-145)"), 7.810249675906655e-146);
@@ -195,11 +221,7 @@ const outsidePlainShift = (random: Random): number =>
   random() < 1 / 2 ? shiftBetween(random, OVERFLOWING_SHIFT, HIGHEST_SHIFT) : shiftBetween(random, LOWEST_SHIFT, UNDERFLOWING_SHIFT);
 const timesTwoTo = (values: readonly number[], shift: number): number[] => values.map((value) => value * 2 ** shift);
 
-/** A worksheet deviation beside the library's, which is main's arithmetic, and the key that picks its path. */
-const DEVIATIONS: [ReferenceKey, (values: number[]) => number | SpreadsheetError, (values: number[]) => number | SpreadsheetError][] = [
-  ["stdevS", worksheetSampleStdev, sampleStdev],
-  ["stdevP", worksheetPopulationStdev, populationStdev],
-];
+const DEVIATION_KEYS: ReferenceKey[] = ["stdevS", "stdevP"];
 
 /** Where both shifts take the exact path, each answer is the exact spread rounded once, so they differ by the shift. */
 function checkExactShifts(seed: number): void {
@@ -207,23 +229,23 @@ function checkExactShifts(seed: number): void {
   Array.from({ length: TRIALS }).forEach(() => {
     const [values, first, second] = [sampleOf(random), outsidePlainShift(random), outsidePlainShift(random)];
     const [atFirst, atSecond] = [timesTwoTo(values, first), timesTwoTo(values, second)];
-    DEVIATIONS.forEach(([key, spread]) => {
+    DEVIATION_KEYS.forEach((key) => {
       if (!takesExactPath(key, atFirst) || !takesExactPath(key, atSecond)) return;
-      const expected = exactlyTimesPowerOfTwo(Number(spread(atFirst)), second - first);
+      const expected = exactlyTimesPowerOfTwo(Number(SPREADS[key](atFirst)), second - first);
       if (!(expected >= SMALLEST_NORMAL && Number.isFinite(expected))) return;
-      assert.equal(spread(atSecond), expected, `seed ${seed}: ${values.join(",")} at 2^${first} and 2^${second}`);
+      assert.equal(SPREADS[key](atSecond), expected, `seed ${seed}: ${values.join(",")} at 2^${first} and 2^${second}`);
     });
   });
 }
 
-/** Where a shifted sample takes the plain path, the answer is main's, bit for bit. */
+/** Where a shifted sample takes the plain path, every spread is main's, bit for bit. */
 function checkPlainShifts(seed: number): void {
   const random = seededRandom(seed);
   Array.from({ length: TRIALS }).forEach(() => {
     const shifted = timesTwoTo(sampleOf(random), shiftBetween(random, LOWEST_SHIFT, HIGHEST_SHIFT));
-    DEVIATIONS.forEach(([key, spread, library]) => {
+    REFERENCE_KEYS.forEach((key) => {
       if (takesExactPath(key, shifted)) return;
-      assert.equal(spread([...shifted]), library([...shifted]), `seed ${seed}: ${key} of ${shifted.join(",")}`);
+      assert.equal(SPREADS[key]([...shifted]), LIBRARY[key]([...shifted]), `seed ${seed}: ${key} of ${shifted.join(",")}`);
     });
   });
 }
@@ -231,6 +253,6 @@ function checkPlainShifts(seed: number): void {
 describe("a sample shifted by a power of two", () => {
   [PINNED_SEED, SEED].forEach((seed) => {
     it(`shifts STDEV.S and STDEV.P by the same power where both shifts take the exact path (seed ${seed})`, () => checkExactShifts(seed));
-    it(`answers main's STDEV.S and STDEV.P, bit for bit, where a shift takes the plain path (seed ${seed})`, () => checkPlainShifts(seed));
+    it(`answers main's DEVSQ, VAR and STDEV, bit for bit, where a shift takes the plain path (seed ${seed})`, () => checkPlainShifts(seed));
   });
 });
