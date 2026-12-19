@@ -40,7 +40,7 @@ import { joinedOnSheets } from "./rangeOperandBrackets";
 import { offsetBase } from "./offsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
-import { holdsPieceByPieceCall, insidePieceByPieceCall } from "./pieceByPieceCalls";
+import { heldBackPositions, namesPieceByPieceCall } from "./pieceByPieceCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -343,11 +343,12 @@ export function joinedAtRangeOperator(before: string, reference: string, after: 
  *  that reads an array is left as written. */
 function resolveIndexRanges(formula: string, context: EvaluatorContext): string {
   const starts = matchesStartingNames(blankedLiterals(formula), INDEX_CALL);
+  const isHeld = heldForItsPiece(formula);
   const resolved = starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
-    const blanked = blankedLiterals(text);
-    const close = closingBracket(blanked, open);
-    if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1) || insidePieceByPieceCall(blanked, match.index ?? 0)) return text;
+    if (isHeld(match.index ?? 0)) return text;
+    const close = closingBracket(blankedLiterals(text), open);
+    if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
     const reference = indexReference(args, context, isCellReferenceArgument(args[0] ?? "") ? "area" : "cell");
     if (reference === null) return text;
@@ -370,30 +371,31 @@ export function resolveReferenceCalls(formula: string, context: EvaluatorContext
   return resolved === withIndexRanges ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
 }
 
-/** Whether `argumentText` is OFFSET's with a reference argument calling a choosing call or LET (`OFFSET(IF(c,A1),1,0)`). */
-function movesFromChoice(name: string, argumentText: string): boolean {
-  const base = parseFunctionArgs(argumentText)[0] ?? "";
-  return name.toUpperCase() === "OFFSET" && holdsPieceByPieceCall(blankedLiterals(base));
+/** Whether the call starting at a position of `formula` is left as written for now, to be read when the piece holding it
+ *  is evaluated: held by an argument read only when needed. A formula naming no such call holds none. */
+function heldForItsPiece(formula: string): (at: number) => boolean {
+  const blanked = blankedLiterals(formula);
+  if (!namesPieceByPieceCall(blanked)) return () => false;
+  const held = heldBackPositions(blanked);
+  return (at) => held[at] === true;
 }
 
-/** What a reference call is replaced by ahead of evaluation, or null to leave it as written: an OFFSET moving from a
- *  choice is replaced only by a reference, since a choice naming none may answer an error only OFFSET's evaluation reads. */
-function replacementAhead(name: string, argumentText: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string | null {
-  const replacement = resolvedCall(name, argumentText, context, referenceOf);
-  return movesFromChoice(name, argumentText) && !isSoleReference(replacement) ? null : replacement;
-}
+/** Whether an OFFSET moves from a choosing call or LET: read ahead it names no reference where OFFSET's own
+ *  evaluation answers the error the choice gives, so it is left as written. */
+const movesFromChoice = (name: string, args: readonly string[]): boolean =>
+  name.toUpperCase() === "OFFSET" && namesPieceByPieceCall(blankedLiterals(args[0] ?? ""));
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
   const starts = matchesStartingNames(blankedLiterals(formula), REFERENCE_CALL);
+  const isHeld = heldForItsPiece(formula);
   return starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
-    const blanked = blankedLiterals(text);
-    const close = closingBracket(blanked, open);
-    if (close === -1 || insidePieceByPieceCall(blanked, match.index ?? 0)) return text;
-    const replacement = replacementAhead(match[1] ?? "", text.slice(open + 1, close), context, referenceOf);
-    if (replacement === null) return text;
+    if (isHeld(match.index ?? 0)) return text;
+    const close = closingBracket(blankedLiterals(text), open);
+    if (close === -1 || movesFromChoice(match[1] ?? "", parseFunctionArgs(text.slice(open + 1, close)))) return text;
+    const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, referenceOf);
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
     const onSheets = besideRangeOperator(text, match.index ?? 0, close + 1) ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;
     return onSheets ?? before + replacement + after;

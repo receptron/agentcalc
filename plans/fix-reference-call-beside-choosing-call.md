@@ -12,21 +12,24 @@ spellings without IF are 12.
 
 ## Change
 
-- `src/engine/pieceByPieceCalls.ts` (pure): `enclosingCalls`, moved from choiceRanges.ts, and
-  `insidePieceByPieceCall(blanked, at)`, whether a call read piece by piece encloses position `at`.
-- `resolveReferenceCalls` decides per call: a reference call, or an INDEX ending a range, is left as written only when
-  `insidePieceByPieceCall` holds for it. Nothing else changes in how a call is resolved.
-- An OFFSET whose reference argument calls one of them (`OFFSET(IF(c,A1),1,0)`) is replaced ahead only by a
-  reference; anything else it would be (an error the choice answers, the `#VALUE!` of a value) is left to OFFSET's own
-  evaluation, as before, since read ahead a choice naming no reference is `#VALUE!` where OFFSET answers its error.
-- `resolveChoiceRanges` uses the same rule in place of its own list.
+The rule, stated as what is newly permitted: in a formula naming one of those calls, a reference call is resolved
+ahead when no argument read only when needed holds it and, for OFFSET, its own reference holds none of those calls.
+A formula naming none of them is resolved as before.
+
+- `src/engine/pieceByPieceCalls.ts` (pure): `enclosingCalls` (moved from choiceRanges.ts), `insidePieceByPieceCall`,
+  `namesPieceByPieceCall`, and `heldBackPositions`, one pass marking each position an argument read only when needed
+  holds: any argument of IF, IFS, IFERROR, IFNA, CHOOSE, SWITCH, LET, LAMBDA or a deferred LAMBDA call, FILTER's
+  if_empty and XLOOKUP's if_not_found.
+- `resolveReferenceCalls` (referenceCalls.ts) skips a call `heldBackPositions` marks, and an OFFSET moving from a
+  choice: read ahead such a base names no reference (`#VALUE!`) where OFFSET's own evaluation answers the choice's
+  error, so it keeps main's reading.
+- `resolveChoiceRanges` uses `insidePieceByPieceCall`, main's rule, unchanged.
 
 ## Scope
 
-- Every formula holding a choosing call or LET/LAMBDA and a reference call outside it. A reference call inside one
-  keeps main's reading, resolved when its piece is evaluated.
-- Not changed: how a call is resolved once it is (resolvedCall, indexReference), and the evaluator's
-  `calledReference`.
+- Changed: formulas naming one of those calls, for reference calls outside all of them.
+- Not changed: formulas naming none; calls inside one; OFFSET moving from a choice (still `#VALUE!` beside `:`);
+  INDEX whose reference is a choice, or whose positions are written with LET (`liftsOverPositions`).
 
 ## Verification
 

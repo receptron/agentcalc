@@ -8,7 +8,7 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
 import { cellAt } from "./cellAccess.ts";
-import { GRID, expectAnswers } from "./passedReferenceSheet.ts";
+import { GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 describe("a reference call whose arguments hold a choosing call, beside the range operator", () => {
@@ -40,12 +40,11 @@ describe("a reference call whose arguments hold a choosing call, beside the rang
       ['=IF(FALSE,INDIRECT("Z"&1/0),1)', 1],
     ]);
   });
+});
 
-  it("moves from a choice naming a reference, and leaves one naming none to OFFSET's own evaluation", () => {
+describe("a reference call left for the piece holding it, or moving from a choice", () => {
+  it("leaves an OFFSET moving from a choice to OFFSET's own evaluation, as on main", () => {
     expectAnswers([
-      ["=ROWS(A1:OFFSET(IF(TRUE,A1),1,0))", 2],
-      ["=ROWS(OFFSET(LET(x,A1:A3,x),1,0):A1)", 4],
-      ["=SUM(B2:OFFSET(IFERROR(1/0,B2),0,0))", 12],
       ["=OFFSET(IF(TRUE,1/0),0,0)", "#DIV/0!"],
       ["=OFFSET(LET(x,#DIV/0!,x),0,0)", "#DIV/0!"],
       ["=SUM(A1:OFFSET(IF(TRUE,1/0),0,0))", "#DIV/0!"],
@@ -53,7 +52,40 @@ describe("a reference call whose arguments hold a choosing call, beside the rang
       ["=OFFSET(IF(TRUE,5),0,0)", "#VALUE!"],
       ['=OFFSET(LET(x,"a",x),0,0)', "#VALUE!"],
       ["=OFFSET(INDEX(IF(TRUE,A1:A3),2),1,0)", "#VALUE!"],
+      ["=OFFSET(IF(TRUE,A1),1,0)", 11],
+      ["=ROWS(A1:OFFSET(IF(TRUE,A1),1,0))", "#VALUE!"],
+      ["=OFFSET(IF(TRUE,A1),0,0,IF(RAND()<0.5,0,0))", "#REF!"],
     ]);
+  });
+
+  it("leaves an unused if_empty or if_not_found unread, its draws included", () => {
+    const pairs: readonly (readonly [string, string])[] = [
+      ['=XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,IF(TRUE,RAND()),0))&"|"&RAND()', '=XLOOKUP(1,A1:A2,A1:A2,0)&"|"&RAND()'],
+      ['=SUM(FILTER(A1:A2,A1:A2>0,OFFSET(A1,IF(TRUE,RAND()),0)))&"|"&RAND()', '=SUM(FILTER(A1:A2,A1:A2>0,0))&"|"&RAND()'],
+      ['=XLOOKUP(1,A1:A2,A1:A2,A1:INDEX(A1:A3,IF(TRUE,RAND()*3)))&"|"&RAND()', '=XLOOKUP(1,A1:A2,A1:A2,0)&"|"&RAND()'],
+      ['=XLOOKUP(1,A1:A2,A1:A2,INDIRECT(IF(TRUE,"A"&RANDBETWEEN(1,3))))&"|"&RAND()', '=XLOOKUP(1,A1:A2,A1:A2,0)&"|"&RAND()'],
+    ];
+    pairs.forEach(([written, unread]) => assert.deepEqual(answer(written), answer(unread), written));
+  });
+
+  it("reads nothing for a call an argument read only when needed holds, in either pass", () => {
+    const readsNothing = {
+      getCellValue: () => assert.fail("read"),
+      getRangeValues: () => assert.fail("read"),
+      evaluateFormula: () => assert.fail("evaluated"),
+    };
+    [
+      "IF(FALSE,SUM(A1:INDEX(A1:A3,2)),1)",
+      "IF(FALSE,A1:OFFSET(A1,1,0),1)",
+      "IFS(FALSE,A1:INDIRECT(A9),TRUE,1)",
+      "LET(x,A1,ROWS(A1:OFFSET(x,1,0)))",
+      "SUM(MAP(A1:A2,LAMBDA(r,ROWS(A1:OFFSET(r,1,0)))))",
+      "XLOOKUP(1,A1:A2,A1:A2,A1:INDEX(A1:A3,2))+IF(TRUE,0)",
+      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,1,0))+IF(TRUE,0)",
+      "SUM(FILTER(A1:A2,A1:A2>0,A1:INDEX(A1:A3,2)))+IF(TRUE,0)",
+      "ROWS(A1:OFFSET(IF(TRUE,A1),1,0))",
+      "ROWS(A1:OFFSET(LET(x,A1,x),1,0))",
+    ].forEach((formula) => assert.equal(resolveReferenceCalls(formula, readsNothing), formula, formula));
   });
 
   it("is resolved ahead, its choosing call evaluated, where it stands inside none", () => {
