@@ -24,15 +24,26 @@ choosers, and each fix to that reading's cost or error handling uncovered anothe
 
 - `src/engine/passedReference.ts` (pure) permits:
   - IFERROR or IFNA of two arguments whose first is a plain cell (perhaps on a sheet; no range, call, operator or
-    bracket). The cell is passed when its value is no error. When its value is the error the call catches, the second
-    argument is passed if it is a plain cell or range whose cells hold no error. Otherwise nothing is passed.
+    bracket). The cell is passed when the call does not catch its value (as its handler decides, `iferrorOutcome` and
+    `ifnaOutcome` in choiceOutcome.ts) and the value is no error and no number that is not finite. When the call
+    catches it, the second argument is passed if it is a plain cell or range whose cells hold no error. Otherwise
+    nothing is passed.
   - LET whose bound values and calculation are plain references or names bound to them
     (`src/engine/plainLetReference.ts`, pure), within LET's registered argument count, with no end of a range read as
     a bound name (`x:x`, or `X1:X13`, which the whole-column bounding writes for `x:x`), passed when the LET answers
     what the reference does (`answersAgree`, `src/engine/answersAgree.ts`): same shape, same value in every cell, none
-    an error.
-  - Neither, when an argument is a reference to a sheet the workbook does not have (`namesMissingSheet`): beside `:`
-    main answers `#REF!` for it.
+    an error or a number that is not finite.
+  - Neither, when an argument is a reference to a sheet the workbook does not have (`namesMissingSheet`): the call
+    keeps main's answer.
+- The forms are read on the formula as the engine has written it by the time it reads a range: LET's names written
+  in, a unary plus dropped, intersections and range chains resolved. So `=LET(x,B2,SUM(A1:IFERROR(x,1)))`,
+  `=LET(f,IFERROR,SUM(A1:f(B2,1)))`, `=ROWS(A1:IFNA(+B2,1))` and `=SUM(A1:IFERROR(B1:B3 A2:C2,1))` are followed, as
+  their IF spellings are; main answered `#VALUE!` for each. Keeping main there would need the text as typed, which
+  the reader does not have.
+- A call at a range whose other end is bracketed is not rewritten (`src/engine/groupedRangeEnd.ts`, pure): such a
+  chain keeps its brackets when it names a sheet, and the reference written in would leave `(A1):B2`, which reads
+  as one row. `=ROWS((A1):IFERROR(B2,Sheet2!A1))` keeps main's `#VALUE!`. Where no sheet is named the brackets are
+  gone before this reader, so `=SUM((A1):IFERROR(B2,1))` is 26.
 - What is evaluated: only plain references, and a LET all of whose values are plain references. No call inside is
   evaluated ahead of the formula, so no draw is read and no nest is multiplied.
 - `passingReader` (answeredReferences.ts) builds the reader from the evaluator context.
@@ -83,9 +94,13 @@ choosers, and each fix to that reading's cost or error handling uncovered anothe
   ROWS, COLUMNS and COUNT, on either side of `:`, bracketed and inside IF or IFERROR. Every formula with no IFERROR,
   IFNA or LET beside `:` in a permitted form answers exactly as on main and evaluates the counted function as often;
   every formula with one answers as main or as its IF spelling, and never evaluates the counted function more often
-  than main. Its generator and property are what `test_passedReferenceReading.ts` keeps.
+  than main. The harness classifies by the text as generated and generates no LET-bound names, unary plus or
+  intersections (the normalized forms above). It is not kept, since half of it is main's code; what is kept is
+  weaker: `test_passedReferenceReading.ts` checks, over generated calls against a stub, that only plain references
+  are evaluated, and pins the core counts of fixed nests to main's.
 - Break-verified by reverting each decision on its own (the plain-cell first argument, the error check on each
-  argument, the missing-sheet check, LET's plain values, LET's agreement check, the routing in choiceRanges.ts). A
+  argument, the missing-sheet check, LET's plain values, LET's agreement check, the routing in choiceRanges.ts, the
+  bracketed-end decline, the handler's catch and the non-finite check). A
   direct path added to `calledReference` changed no answer in a probe of grouped, spaced, sheet-qualified, chained and
   nested forms, so it is left out and evaluator.ts is main's.
 - The gate in CLAUDE.md.

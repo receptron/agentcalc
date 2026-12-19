@@ -6,13 +6,17 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { directlyPassed, passedThrough, passesDirectly, type PassingReader } from "../../src/engine/passedReference.ts";
+import { besideGroupedRangeEnd } from "../../src/engine/groupedRangeEnd.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { cellAt } from "./cellAccess.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
 import { answersAgree } from "../../src/engine/answersAgree.ts";
 import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
 import { NA_ERROR, DIV_ZERO_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
-import { A1_B2, A1_C3, B2_A11, engineValues, expectAnswers } from "./passedReferenceSheet.ts";
+import { A1_B2, A1_C3, B2_A11, GRID, ROWS, engineValues, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const LET_MOST_ARGUMENTS = functionRegistry.get("LET")?.maxArgs ?? 0;
@@ -257,6 +261,10 @@ describe("forms outside the permitted ones", () => {
       ["=SUM(A1:IFERROR(B2,Missing!A1))", "#REF!"],
       ["=SUM(A1:LET(x,Missing!A1,y,B2,y))", "#REF!"],
       ["=ROWS(A1:IFERROR(1/0,OFFSET(C3,0,0)))", "#VALUE!"],
+      ["=ROWS((A1):IFERROR(B2,Sheet2!A1))", "#VALUE!"],
+      ["=ROWS(IFNA(B2,Sheet2!A1):(A1))", "#VALUE!"],
+      ["=ROWS((A1):LET(x,Sheet2!A1,B2))", "#VALUE!"],
+      ["=ROWS((A1):IFERROR(S!B2,1))", "#VALUE!"],
     ]);
   });
 
@@ -269,6 +277,54 @@ describe("forms outside the permitted ones", () => {
       "SUM(A1:LET(x,F8,x))",
     ];
     engineValues(texts).forEach((value, text) => assert.deepEqual(value, DIV_ZERO_ERROR, text));
+  });
+});
+
+describe("besideGroupedRangeEnd", () => {
+  const at = (text: string, call: string): boolean => besideGroupedRangeEnd(text, text.indexOf(call), text.indexOf(call) + call.length);
+  it("finds a bracketed reference at the other end of the range, on either side", () => {
+    assert.equal(at("ROWS((A1):IFERROR(B2,1))", "IFERROR(B2,1)"), true);
+    assert.equal(at("ROWS((A1) : (IFERROR(B2,1)))", "IFERROR(B2,1)"), true);
+    assert.equal(at("ROWS(IFNA(B2,1):(A1))", "IFNA(B2,1)"), true);
+    assert.equal(at("ROWS((A1:B2):LET(x,B2,x))", "LET(x,B2,x)"), true);
+  });
+
+  it("ignores brackets round the call, a call at the other end, and a call standing at no range", () => {
+    assert.equal(at("ROWS(A1:(IFERROR(B2,1)))", "IFERROR(B2,1)"), false);
+    assert.equal(at("ROWS(OFFSET(A1,0,0):IFERROR(B2,1))", "IFERROR(B2,1)"), false);
+    assert.equal(at("ROWS(IFERROR(B2,1):A1)", "IFERROR(B2,1)"), false);
+    assert.equal(at("SUM((A1),IFERROR(B2,1))", "IFERROR(B2,1)"), false);
+    assert.equal(at("IFERROR(B2,1)", "IFERROR(B2,1)"), false);
+  });
+});
+
+/** What `formula` answers with `b2` in B2 of the numbered grid. */
+function answerWithB2(formula: string, b2: number): CellValue {
+  const grid = GRID.map((row, at) => row.map((cell, col) => (at === 1 && col === 1 ? { v: b2 } : cell)));
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...grid, [{ v: formula }]] }]);
+  assert.ok(sheet, "the sheet is calculated");
+  return cellAt(sheet.data, ROWS, 0);
+}
+
+describe("a first cell holding a number that is not finite", () => {
+  it("is caught by IFERROR, as its handler catches it, and not passed by IFNA", () =>
+    [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY].forEach((b2) => {
+      assert.equal(answerWithB2("=ROWS(A1:IFERROR(B2,D5))", b2), 5, String(b2));
+      assert.equal(answerWithB2("=ROWS(A1:IFNA(B2,D5))", b2), "#NUM!", String(b2));
+      assert.equal(answerWithB2("=ROWS(A1:LET(x,B2,x))", b2), "#NUM!", String(b2));
+    }));
+});
+
+// The forms are read on the formula as the engine reads it, after LET's names are written in, a unary plus is
+// dropped and intersections are resolved; each of these answers as its IF spelling.
+describe("a call the engine writes into a permitted form", () => {
+  it("is followed", () => {
+    expectAnswers([
+      ["=LET(x,B2,SUM(A1:IFERROR(x,1)))", A1_B2],
+      ["=LET(f,IFERROR,SUM(A1:f(B2,1)))", A1_B2],
+      ["=ROWS(A1:IFNA(+B2,1))", 2],
+      ["=SUM(A1:IFERROR(B1:B3 A2:C2,1))", A1_B2],
+    ]);
   });
 });
 

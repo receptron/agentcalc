@@ -1,8 +1,10 @@
 /**
- * The reference an IFERROR, IFNA or LET written directly beside a range operator passes through, as Excel reads it
- * (`A1:IFERROR(B2,1)` is `A1:B2`). Only these are permitted, each read from its text before anything is evaluated:
- * - IFERROR or IFNA of two arguments whose first is a plain cell: that cell when its value is no error; when its
- *   value is the error the call catches, the second argument when it is a plain reference whose cells hold no error.
+ * The reference an IFERROR, IFNA or LET beside a range operator passes through, as Excel reads it (`A1:IFERROR(B2,1)`
+ * is `A1:B2`). Only these forms are permitted, each read from the call's text (as the engine has written it in by
+ * then) before anything is evaluated:
+ * - IFERROR or IFNA of two arguments whose first is a plain cell: that cell when the call does not catch its value
+ *   (as its handler decides) and the value is no error; when the call catches it, the second argument when that is a
+ *   plain reference whose cells hold no error.
  * - LET whose bound values and calculation are plain references or names bound to them (plainLetReference.ts),
  *   when the LET answers what that reference does.
  * Neither is followed when an argument is a reference to a sheet the workbook does not have.
@@ -14,8 +16,9 @@ import { callParts, chosenAnswer, type Evaluate } from "./unionCalls";
 import { answersAgree, holdsNoError } from "./answersAgree";
 import { isSoleRangeReference } from "./spillCandidate";
 import { isPlainReference, plainLetReference, type TakesLetArguments } from "./plainLetReference";
-import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR } from "./spreadsheet-errors";
-import type { FormulaValue } from "./types";
+import { iferrorOutcome, ifnaOutcome } from "./choiceOutcome";
+import { isCellArray } from "./cellArray";
+import type { CellValue } from "./types";
 
 /** How a call written directly beside a range operator is read: a plain reference evaluated with a table kept
  *  whole, LET's argument count, and whether an argument is a reference on a sheet the workbook does not have. */
@@ -31,9 +34,11 @@ const PASSING_DIRECTLY: ReadonlySet<string> = new Set(["IFERROR", "IFNA", "LET"]
 /** Whether `text` is an IFERROR, IFNA or LET call, which only `directlyPassed` reads beside a range operator. */
 export const passesDirectly = (text: string): boolean => PASSING_DIRECTLY.has(callParts(text)?.name ?? "");
 
-/** Whether IFERROR or IFNA, named `name`, catches `value`. */
-const catches = (name: string, value: FormulaValue | null): boolean =>
-  name === "IFERROR" ? isErrorResult(value) : isSpreadsheetErrorValue(value) && value.code === NA_ERROR.code;
+/** Whether IFERROR or IFNA, named `name`, catches `value`, as its handler decides (choiceOutcome.ts). */
+function catches(name: string, value: CellValue | null): boolean {
+  const outcome = (name === "IFERROR" ? iferrorOutcome : ifnaOutcome)([], () => value);
+  return "at" in outcome;
+}
 
 /** Whether `text` is one cell written plainly, perhaps on a sheet. */
 const isPlainCell = (text: string): boolean => isPlainReference(text) && !isSoleRangeReference(text);
@@ -49,8 +54,9 @@ function fallbackPassed(name: string, args: string[], reader: PassingReader): st
   const [first = "", second = ""] = args;
   if (args.length !== FALLBACK_ARGUMENTS || !isPlainCell(first)) return null;
   const value = reader.evaluateKeepingTables(first);
-  if (holdsNoError(value)) return first.trim();
-  return catches(name, value) && isPlainReference(second) ? settled(second, reader) : null;
+  if (isCellArray(value)) return null;
+  if (!catches(name, value)) return holdsNoError(value) ? first.trim() : null;
+  return isPlainReference(second) ? settled(second, reader) : null;
 }
 
 /** LET's plain reference, when the LET answers what the reference does. */
@@ -64,7 +70,7 @@ function letPassed(text: string, reader: PassingReader): string | null {
  *  for any such call outside the permitted forms. */
 export function directlyPassed(text: string, reader: PassingReader): string | null {
   const call = callParts(text);
-  // Beside `:` main answers #REF! for a reference to a missing sheet; the call is left to that.
+  // A reference to a missing sheet is left to main's reading, which keeps its answer.
   if (call === null || call.args.some(reader.namesMissingSheet)) return null;
   if (call.name === "LET") return letPassed(text, reader);
   return call.name === "IFERROR" || call.name === "IFNA" ? fallbackPassed(call.name, call.args, reader) : null;

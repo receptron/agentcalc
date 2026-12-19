@@ -1,16 +1,18 @@
 /**
  * Whether a call's own answer agrees with the answer of the reference a rewrite would put in its place: the
  * same shape (one value, or a table of the same rows and columns) and the same value in every cell, none an
- * error. A rewrite is kept only when it changes nothing the call itself would answer. Pure.
+ * error or a number that is not finite. A rewrite is kept only when it changes nothing the call itself would answer. Pure.
  */
 
 import { isCellArray } from "./cellArray";
 import { isSpreadsheetErrorValue } from "./spreadsheet-errors";
 import type { CellValue, FormulaValue } from "./types";
 
+/** Whether `cell` is an error as IFERROR reads one: an error value, or a number that is not finite. */
+const isErrorCell = (cell: CellValue | undefined): boolean => isSpreadsheetErrorValue(cell) || (typeof cell === "number" && !Number.isFinite(cell));
+
 /** Whether two cells hold the same value, neither an error. */
-const sameCell = (left: CellValue | undefined, right: CellValue | undefined): boolean =>
-  !isSpreadsheetErrorValue(left) && !isSpreadsheetErrorValue(right) && Object.is(left, right);
+const sameCell = (left: CellValue | undefined, right: CellValue | undefined): boolean => !isErrorCell(left) && !isErrorCell(right) && Object.is(left, right);
 
 /** Whether two rows hold the same cells. */
 const sameRow = (left: CellValue[], right: CellValue[] | undefined): boolean =>

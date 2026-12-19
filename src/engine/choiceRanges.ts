@@ -16,7 +16,8 @@ import { isSoleReference } from "./spillCandidate";
 import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 import type { Evaluate } from "./unionCalls";
-import { passedThrough } from "./passedReference";
+import { passedThrough, passesDirectly } from "./passedReference";
+import { besideGroupedRangeEnd } from "./groupedRangeEnd";
 import { passingReader } from "./answeredReferences";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
@@ -65,7 +66,9 @@ function resolvedAt(text: string, start: number, nameLength: number, context: Ev
   const close = closingBracket(blanked, start + nameLength - 1);
   if (close === -1 || !besideRangeOperator(text, start, close + 1)) return text;
   if (enclosingCalls(blanked, start).some((name) => READ_PIECE_BY_PIECE.has(name))) return text;
-  const cell = chosenCell(text.slice(start, close + 1), caughtEvaluate(context), context);
+  const call = text.slice(start, close + 1);
+  if (passesDirectly(call) && besideGroupedRangeEnd(blanked, start, close + 1)) return text;
+  const cell = chosenCell(call, caughtEvaluate(context), context);
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
 
