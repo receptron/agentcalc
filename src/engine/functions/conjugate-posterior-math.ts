@@ -77,7 +77,7 @@ function updated(prior: NormalPrior, { count, mean, squares }: Summary): NormalP
 function posteriorReach(level: number, posterior: NormalPrior): number {
   const tail = tailOf(level);
   const df = 2 * posterior.alpha;
-  const at = { level, tail, searchPastCap: () => isCappedStudentRootPastCap(tail, df) };
+  const at = { level, searchPastCap: () => isCappedStudentRootPastCap(tail, df) };
   return farPosteriorReach(at, posterior) ?? normalPosteriorReach(cappedStudentUpperQuantile(tail, df), posterior);
 }
 
