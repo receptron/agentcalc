@@ -49,12 +49,19 @@ function maternAt(distance: number, smoothness: number): number {
   return smoothness === ONCE_DIFFERENTIABLE ? (1 + k) * decay : (1 + k + k ** 2 / MATERN_TWICE_CUBE_DIVISOR) * decay;
 }
 
+/** How the rational quadratic is computed: scikit-learn's (1 + d²/(2αl²))^−α, or exp(−α · log1p(d²/(2αl²))), whose
+ *  rounding α does not amplify. The other kernels are the same in both. */
+export type CorrelationForm = "power form" | "log1p form";
+
+const rationalQuadratic = (scaledDistance: number, shape: number, form: CorrelationForm): number =>
+  form === "power form" ? (1 + scaledDistance) ** -shape : Math.exp(-shape * Math.log1p(scaledDistance));
+
 /** k between each point of `left` (rows) and each of `right` (columns), before the amplitude. */
-export function correlations(settings: KernelSettings, left: Matrix, right: Matrix): Matrix {
+export function correlations(settings: KernelSettings, left: Matrix, right: Matrix, form: CorrelationForm = "power form"): Matrix {
   const { kind, lengthScale, shape } = settings;
   if (kind === "rational_quadratic") {
     const divisor = 2 * shape * lengthScale ** 2;
-    return left.map((a) => right.map((b) => (1 + squaredDistance(a, b) / divisor) ** -shape));
+    return left.map((a) => right.map((b) => rationalQuadratic(squaredDistance(a, b) / divisor, shape, form)));
   }
   const near = scaled(left, lengthScale);
   const far = scaled(right, lengthScale);
@@ -64,8 +71,8 @@ export function correlations(settings: KernelSettings, left: Matrix, right: Matr
 
 /** The training points' covariance: amplitude · k, the white noise on the diagonal, k's diagonal exactly 1 as
  *  scikit-learn's squareform leaves it. */
-export function trainingCovariance(settings: KernelSettings, points: Matrix): Matrix {
-  const k = correlations(settings, points, points);
+export function trainingCovariance(settings: KernelSettings, points: Matrix, form: CorrelationForm = "power form"): Matrix {
+  const k = correlations(settings, points, points, form);
   return k.map((row, i) => row.map((value, j) => (i === j ? settings.amplitude + settings.noise : settings.amplitude * value)));
 }
 

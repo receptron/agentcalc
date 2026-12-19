@@ -1,4 +1,4 @@
-# fix: GPR's fit settles only at a stationary point (#245, #201)
+# fix: GPR's fit goes past scipy's ftol stop only by rises rounding cannot explain (#245, #201)
 
 ## Observed
 
@@ -12,7 +12,6 @@ stops differs from where scipy stops. Each failing trial was traced with the sea
 
 - The fit never stopped on the gradient. It stopped on ftol (one step lowering −log likelihood by at most `1e7·ε`
   of it) with the projected gradient far past gtol.
-- The probe's rise is many orders of magnitude above the likelihood's rounding at those points.
 - Searching on from the stop raises the likelihood in every case, sometimes by whole units. The stop is no
   stationary point, so it is not a different maximum either.
 
@@ -20,52 +19,76 @@ The mechanism: on a flat ridge (amplitude against noise, a length scale with lit
 curvature shrinks the step to almost nothing, so one step barely lowers the value and ftol ends the search.
 scikit-learn also stops early on most of these tables, usually with a ConvergenceWarning, at points of its own.
 
+## A second cause, found in review: the likelihood's own rounding
+
+The rational quadratic as scikit-learn writes it, `(1 + d²/(2αl²))^−α`, loses the low bits of a small `d²/(2αl²)` in
+`1 + …`, and the power multiplies that loss by α. On low-noise tables the likelihood in doubles is then off by far
+more than the rises a search finds: for x = 2i, y = i on 0…9 with the noise held at 1e-8, it reads 52.85 where the
+60-digit value is 52.39. A search on those doubles alone (the coordinate rounds of an earlier version of this fix)
+raised the double likelihood while lowering the true one.
+
 ## Fix
 
 - `projectedBfgs` takes a `StopRule`. The default, `SCIPY_STOP`, is unchanged. With `freshAfterStall`, a step that
   lowers too little under learned curvature restarts the curvature at the identity, and a stall along the gradient
-  itself ends the search unsettled. Only the projected gradient within gtol is a settled stop. `isStationary` is
-  exported.
-- `stationarySearch` (new) runs `projectedBfgs`. Where it ends with the projected gradient past gtol (a stall, a
-  failed line search, its budgets), rounds of `coordinateSweep` (new, values only, steps from 1 down to 2⁻²⁰ in
-  each log hyperparameter, the best point kept) alternate with `projectedBfgs` from the best point. The rounds
-  stop at a stationary point, or when a sweep lowers nothing or their own evaluation budget runs out: a best-effort
-  exit.
-- `gpFitted` uses it with `{ decreaseTolerance: 0, freshAfterStall: true }`.
+  itself ends the search unsettled.
+- The rational quadratic has a log1p form, `exp(−α · log1p(d²/(2αl²)))`, through `correlations`, `gpFit`,
+  `covarianceGradients` and `rationalTerms` (an optional `CorrelationForm`, the power form by default).
+- `likelihoodRounding` (new): a first-order bound on the likelihood's rounding. Cholesky's factor is exact for
+  `K + E` with `|Eᵢⱼ| ≤ γₙ₊₁ √(KᵢᵢKⱼⱼ)`, and under `E` the likelihood moves by `½ tr((ααᵀ − K⁻¹) E)`.
+  `isTrustworthyGain` takes a gain only past both points' bounds.
+- `trackingBest` (new): an objective that keeps the best finite value it was asked for.
+- `risingStep` (new): the first step along one coordinate (sizes 1 down by halves to 2⁻²⁰, down then up) whose
+  likelihood beats the point's past both bounds. Each probe asks for the value alone (one Cholesky). The rounding
+  bound, which needs K⁻¹, is computed only where the value could be such a gain.
+- `gpFitted`: scipy's stop first, as main stops (the incumbent). From there `projectedBfgs` goes on in the log1p
+  form with `{ decreaseTolerance: 0, freshAfterStall: true }`, its best evaluation tracked. That point replaces the
+  incumbent only where its log1p likelihood is higher by more than both bounds. Where the point kept has its log1p
+  projected gradient past gtol, `risingStep` rounds follow until none rises, within a cap on rounds.
 
-Best-effort exits remain where the likelihood's double rounding exceeds what its remaining slope gives over any step.
-For example, y = x on 0…9 with a rational quadratic: tiny moves change the likelihood by about 1e-3 in doubles, while
-a 60-digit evaluation shows a smooth slope. There the fit stops at a point no coordinate step improves. In 60-digit
-arithmetic too, that point has a higher likelihood than main's stop.
+The earlier coordinate rounds on doubles alone are gone.
 
-Two earlier attempts were dropped:
+## The options, costed
 
-- Restarting the scipy-rule search while a restart lowered the value by more than ftol. It left gradients past gtol.
-- Dropping ftol alone. Learned curvature can shrink a step until it lowers nothing, with a large gradient left.
+- The coordinate rounds on doubles alone (the earlier version): they lost 60-digit likelihood on low-noise rational
+  quadratics, by up to whole units.
+- Dropping every value-only search, the gradient continuation ungated: it also lost 60-digit likelihood on a few
+  low-noise rational quadratics. That came from the power form's rounding.
+- The gated continuation without `risingStep`: no loss, but rarely it kept scipy's stop where the continuation's own
+  gain was under the bound yet a single coordinate step rose past it, so the property failed at a few seeds.
+- A sample of the rounding (the likelihood re-evaluated with the rows reordered), in place of the bound: it misses
+  rounding that does not depend on the order, and let losses through.
 
-## The property: stationarity, checked on the gradient
+## The property: stationarity, past rounding
 
-"Fits to a stationary point": the projected analytic gradient at the fit is within gtol, or, at a best-effort exit,
-no step of the coordinate search's sizes along any one log hyperparameter raises the likelihood
-(`tests/engine/gprStationarity.ts`). The first clause is the guarantee. The second is the engine's own exit
-condition, checked from outside.
+"Fits to a stationary point": the projected analytic gradient at the fit, in the log1p form, is within gtol, or no
+step along one log hyperparameter, from 1 down by halves to 2⁻²⁰, raises the log1p likelihood by more than both
+points' bounds (`tests/engine/gprStationarity.ts`, its own implementation). That is the condition `risingStep`'s
+rounds end on, unless their cap runs out first, in which case the property fails visibly.
 
-The earlier probe, with pair-averaged curvature and a per-kernel rounding allowance, is gone. Its rounding factors
-were estimates, not bounds, and the pair average measured a central difference.
+## What stays open
+
+The likelihood `"parameters"` reports is scikit-learn's, in the power form. On low-noise rational quadratics it can
+sit far from the 60-digit value. A fit that rises in 60 digits can then read lower than main's in doubles. Reporting
+the log1p value instead would leave scikit-learn's arithmetic and is not done here.
 
 ## scikit-learn parity
 
-The clean scikit-learn fixtures still match within their tolerances. Two pinned tests document where the engine now
-goes past scikit-learn's stop:
+The clean scikit-learn fixtures still match within their tolerances. Two pinned tests document where the engine goes
+past scikit-learn's stop:
 
 - A single point with amplitude 45000, where scikit-learn stops on ftol one step from the start.
-- Points 1E154 apart with α 1E308, where the first slope overflows and scikit-learn stays at the start. The
-  coordinate rounds lower the amplitude to its bound there, raising the likelihood.
+- Points 1E154 apart with α 1E308, where the first slope overflows and scikit-learn stays at the start. `risingStep`
+  lowers the amplitude to its bound there, raising the likelihood.
 
 ## Verification
 
 - Every seed on #245 and #201 passes.
-- The property over many seeds per kernel, run sequentially, counting best-effort exits.
-- A differential of main's fit beside the new one over generated tables: no fit loses likelihood.
-- Pins: y = x on 0…7 and 0…9 (higher than main's stop, and main's stop fails the property); seed 158066's first
-  table (likelihood above −12 and the gradient within gtol). With `freshAfterStall` false it fails.
+- The property over many seeds per kernel, run sequentially.
+- A differential of main's fit beside the new one over generated tables, low-noise rational quadratics among them,
+  each fit's likelihood replayed at 60 digits (mpmath): no fit loses 60-digit likelihood.
+- Pins against 60-digit values: x = 2i, y = i with low noise (scipy's stop kept, the double-only climb refused, a real
+  climb on 16 rows taken though its double falls); y = x on 0…7 and 0…9; the log1p form and its α derivative at
+  α = 1e5. Seed 158066's first table (likelihood above −12 and the gradient within gtol).
+- Direct tests of the stop rules on `1e20 + x`, where a step's fall rounds away; unit tests of the bound, the gain
+  test, the best-evaluation tracker, and `risingStep`'s calls (values alone, the bound only where it could pass).

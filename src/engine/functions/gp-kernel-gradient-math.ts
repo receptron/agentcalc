@@ -2,10 +2,10 @@
  * The training covariance's derivative with respect to the log of each adjustable hyperparameter, as
  * scikit-learn 1.10.0's kernels return it with eval_gradient=True for ConstantKernel() * k + WhiteKernel():
  * the amplitude's is amplitude · k, the noise's noise on the diagonal, and k's own (length scale, α) times the
- * amplitude, each formula as scikit-learn writes it. Pure.
+ * amplitude, each formula as scikit-learn writes it, or the rational quadratic's in its log1p form. Pure.
  */
 
-import { correlations, scaled, squaredDistance, type Adjustable, type KernelSettings } from "./gp-kernel-math";
+import { correlations, scaled, squaredDistance, type Adjustable, type CorrelationForm, type KernelSettings } from "./gp-kernel-math";
 import { rationalTerms, type RationalTerms } from "./gp-rational-gradient-math";
 import type { Matrix } from "./matrix-math";
 
@@ -28,14 +28,14 @@ function maternLengthTerm(correlation: number, squared: number, smoothness: numb
 }
 
 /** One of the rational quadratic's two derivatives for every pair. */
-const rationalPairs = (settings: KernelSettings, points: Matrix, k: Matrix, part: keyof RationalTerms): Matrix =>
-  pairwise(points, squaredDistance).map((row, i) => row.map((d, j) => rationalTerms(d, k[i]?.[j] ?? 0, settings)[part]));
+const rationalPairs = (settings: KernelSettings, points: Matrix, k: Matrix, part: keyof RationalTerms, form: CorrelationForm): Matrix =>
+  pairwise(points, squaredDistance).map((row, i) => row.map((d, j) => rationalTerms(d, k[i]?.[j] ?? 0, settings, form)[part]));
 
 /** d k / d log length_scale, before the amplitude. */
-function lengthScaleTerms(settings: KernelSettings, points: Matrix, k: Matrix): Matrix {
+function lengthScaleTerms(settings: KernelSettings, points: Matrix, k: Matrix, form: CorrelationForm): Matrix {
   const { kind, lengthScale, shape } = settings;
   if (kind === "rational_quadratic") {
-    return rationalPairs(settings, points, k, "length");
+    return rationalPairs(settings, points, k, "length", form);
   }
   const near = scaled(points, lengthScale);
   if (kind === "rbf") return pairwise(near, squaredDistance).map((row, i) => row.map((d, j) => (k[i]?.[j] ?? 0) * d));
@@ -44,7 +44,7 @@ function lengthScaleTerms(settings: KernelSettings, points: Matrix, k: Matrix): 
 }
 
 /** d k / d log α for the rational quadratic, before the amplitude. */
-const shapeTerms = (settings: KernelSettings, points: Matrix, k: Matrix): Matrix => rationalPairs(settings, points, k, "shape");
+const shapeTerms = (settings: KernelSettings, points: Matrix, k: Matrix, form: CorrelationForm): Matrix => rationalPairs(settings, points, k, "shape", form);
 
 /** Zero on the diagonal, where a point's correlation with itself is 1 whatever k's own hyperparameters (a length
  *  scale squared to 0 would make it 0/0 there), and where the correlation is 0: every term is the correlation
@@ -52,13 +52,13 @@ const shapeTerms = (settings: KernelSettings, points: Matrix, k: Matrix): Matrix
 const constantWhereFixed = (k: Matrix, terms: Matrix): Matrix => terms.map((row, i) => row.map((value, j) => (i === j || k[i]?.[j] === 0 ? 0 : value)));
 
 /** d K / d log θ for each name in `free`, K the training covariance (the jitter is a constant and drops out). */
-export function covarianceGradients(settings: KernelSettings, points: Matrix, free: readonly Adjustable[]): Matrix[] {
-  const k = correlations(settings, points, points).map((row, i) => row.map((value, j) => (i === j ? 1 : value)));
+export function covarianceGradients(settings: KernelSettings, points: Matrix, free: readonly Adjustable[], form: CorrelationForm = "power form"): Matrix[] {
+  const k = correlations(settings, points, points, form).map((row, i) => row.map((value, j) => (i === j ? 1 : value)));
   const times = (terms: Matrix): Matrix => terms.map((row) => row.map((value) => settings.amplitude * value));
   return free.map((name) => {
     if (name === "amplitude") return times(k);
     if (name === "noise") return k.map((row, i) => row.map((_value, j) => (i === j ? settings.noise : 0)));
-    const terms = name === "lengthScale" ? lengthScaleTerms(settings, points, k) : shapeTerms(settings, points, k);
+    const terms = name === "lengthScale" ? lengthScaleTerms(settings, points, k, form) : shapeTerms(settings, points, k, form);
     return times(constantWhereFixed(k, terms));
   });
 }

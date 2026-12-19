@@ -4,6 +4,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { bfgsUpdated } from "../../src/engine/functions/bfgs-update-math.ts";
+import { TO_THE_GRADIENT } from "../../src/engine/functions/gp-fitting-math.ts";
 import { projectedBfgs, type ValueAndGradient } from "../../src/engine/functions/projected-bfgs-math.ts";
 import { forTrials } from "./seededRandom.ts";
 
@@ -82,6 +83,20 @@ const SCIPY_RAMP_CALLS = 15014;
 const STEEP_WEIGHT = 2 ** 519;
 // Steep enough that every step from 1 down to 2⁻¹⁹ projects onto the opposite bound, as far from 0 as the start.
 const STEEP_CURVATURE = 2 ** 22;
+
+// 1e20 + x: a slope of 1 everywhere, but a step's fall in the value is lost to rounding beside 1e20.
+const LOST_IN_ROUNDING = (x: number[]): ValueAndGradient => ({ value: 1e20 + (x[0] ?? 0), gradient: [1] });
+const NARROW = { lower: [-10], upper: [10] };
+
+describe("projected BFGS's stop where a step's fall rounds away", () => {
+  it("settles there under scipy's ftol, as scipy's L-BFGS-B", () => {
+    assert.equal(projectedBfgs(LOST_IN_ROUNDING, [0], NARROW).settled, true);
+  });
+
+  it("does not settle there without ftol, the slope still past gtol", () => {
+    assert.equal(projectedBfgs(LOST_IN_ROUNDING, [0], NARROW, TO_THE_GRADIENT).settled, false);
+  });
+});
 
 describe("projected BFGS against a bound its whole step overshoots", () => {
   it("reaches the minimum where the whole step projects onto the opposite bound", () => {

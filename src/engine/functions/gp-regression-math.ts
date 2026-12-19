@@ -6,7 +6,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { crossCovariance, ownVariance, trainingCovariance, type KernelSettings } from "./gp-kernel-math";
+import { crossCovariance, ownVariance, trainingCovariance, type CorrelationForm, type KernelSettings } from "./gp-kernel-math";
 import { cholesky, dot } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 import { numpyMean, numpyStd, numpySum } from "./numpy-sum";
@@ -47,11 +47,11 @@ const logMarginalLikelihood = (lower: Matrix, standardised: readonly number[], w
  *  finite or its spread is not a number. A spread whose squares overflow is infinite, as numpy's is: where each
  *  y minus the mean stays finite, y standardises to 0, the log marginal likelihood stays finite and the
  *  predictions are not numbers, as in scikit-learn; where one overflows, the likelihood is not a number too. */
-export function gpFit(settings: KernelSettings, points: Matrix, values: readonly number[]): GpFit | SpreadsheetError {
+export function gpFit(settings: KernelSettings, points: Matrix, values: readonly number[], form: CorrelationForm = "power form"): GpFit | SpreadsheetError {
   const { mean, spread } = standardisation(values);
   if (!Number.isFinite(mean) || Number.isNaN(spread)) return NUM_ERROR;
   const standardised = values.map((value) => (value - mean) / spread);
-  const covariance = trainingCovariance(settings, points).map((row, i) => row.map((value, j) => (i === j ? value + JITTER : value)));
+  const covariance = trainingCovariance(settings, points, form).map((row, i) => row.map((value, j) => (i === j ? value + JITTER : value)));
   const lower = cholesky(covariance);
   if (isSpreadsheetErrorValue(lower)) return NUM_ERROR;
   const weights = choleskySolved(lower, standardised);
@@ -59,7 +59,7 @@ export function gpFit(settings: KernelSettings, points: Matrix, values: readonly
 }
 
 /** K⁻¹, a column at a time from the Cholesky factor, as scikit-learn's cho_solve on the identity. */
-const inverseOf = (lower: Matrix): Matrix =>
+export const inverseOf = (lower: Matrix): Matrix =>
   lower.map((_row, column) =>
     choleskySolved(
       lower,
