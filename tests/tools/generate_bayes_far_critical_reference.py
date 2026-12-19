@@ -41,7 +41,7 @@ LARGEST = mp.mpf(2) ** 1024 - mp.mpf(2) ** 971
 LARGEST_UNIT = mp.mpf(2) ** 971
 THRESHOLD = LARGEST + LARGEST_UNIT / 2
 SEARCH_CAP = mp.mpf(2) ** 1023
-# Twice the engine's DISTANCE_AMBIGUITY, within which its search answers: no case is put this near the cap, either side.
+# Twice the engine's DISTANCE_AMBIGUITY, within which it takes the log route: no case is put this near the cap, either side.
 AMBIGUOUS = 2e-22
 # Half a unit in the last place, relative, and the room left for the far quantile's ln Γ rise, held as a double.
 HALF_UNIT = 2.0**-53
@@ -157,13 +157,19 @@ def direct_pins():
 
 
 def band_pins():
-    """A reachable t within the band of the cap, at the half-width β = α keeps finite and at β = 1 past the largest
-    double; and the level a double below it, past the band on the below side."""
-    df = 2 * BAND_ALPHA
-    pins = [direct_pin(df, BAND_LEVEL, beta, in_band=True) for beta in (BAND_ALPHA, 1.0)]
-    control = direct_pin(df, math.nextafter(BAND_LEVEL, 0))
-    assert "reach" in pins[0] and "error" in pins[1] and control["distance"] < 0, pins + [control]
-    return pins + [control]
+    """Reachable t within the band of the cap, past it and below it, each at the half-width β = α keeps finite and at
+    β = 1 past the largest double; and the level a double below the past one, outside the band on the below side."""
+    past = in_band_pair(BAND_ALPHA, BAND_LEVEL)
+    below = in_band_pair(BAND_BELOW_ALPHA, BAND_BELOW_LEVEL)
+    control = direct_pin(2 * BAND_ALPHA, math.nextafter(BAND_LEVEL, 0))
+    assert past[0]["distance"] > 0 > below[0]["distance"] and control["distance"] < 0, past + below + [control]
+    return past + below + [control]
+
+
+def in_band_pair(alpha, level):
+    pins = [direct_pin(2 * alpha, level, beta, in_band=True) for beta in (alpha, 1.0)]
+    assert "reach" in pins[0] and "error" in pins[1], pins
+    return pins
 
 
 def switch_level(df):
@@ -306,6 +312,8 @@ TOP_DF = 0.05165148354903855
 SUBNORMAL_DF = 2e-310
 BAND_ALPHA = (1 + 1982133838 / 2**52) / 2**66
 BAND_LEVEL = (6441469681 * 1000000 + 306069) / 2**108
+BAND_BELOW_ALPHA = (1 + 2889053498 / 2**52) / 2**60
+BAND_BELOW_LEVEL = (6423180004 * 1000000 + 612719) / 2**102
 DIRECT_PRECISION_BITS = 1300
 HUNT_SEED = 317
 HUNT_COUNT = 8

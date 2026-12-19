@@ -232,6 +232,7 @@ const isDirectPin = (value: unknown): value is DirectPin =>
   ["alpha", "beta", "level", "distance"].every((key) => typeof field(value, key) === "number") &&
   (typeof field(value, "reach") === "number") !== (field(value, "error") === "#NUM!");
 const directPins = referenceCases("bayes-normal-far-distance-reference.json", isDirectPin);
+// Within the band the log route answers on either side, exempt from keeping the search's bits; mpmath's distance decides.
 const takesLogRouteAt = ({ alpha, level, distance }: DirectPin): boolean =>
   Math.abs(distance) <= DISTANCE_AMBIGUITY || distance > 0 || isRootPastCap(studentUpperQuantile((1 - level) / 2, 2 * alpha));
 const matchesPin = (found: Read<number[]>, pin: DirectPin, search: number): boolean => {

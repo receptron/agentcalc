@@ -42,9 +42,9 @@ export interface PosteriorLevel {
  *  is undecided, since t is then the cap within the log route's rounding, while the search's rounded tail may be ½. */
 export const takesLogRoute = (side: number, searchPastCap: () => boolean): boolean => side >= 0 || searchPastCap();
 
-/** The half-width where the log route is taken: t past or at the cap by the exact level, or below it with the search
- *  answering its cap. null elsewhere, where the search answers it. An αn whose double is infinite has a NaN log, which
- *  leaves it to the search too. */
+/** The half-width where the log route is taken: t past the cap by the exact level, within DISTANCE_AMBIGUITY of it on
+ *  either side, or below it with the search answering its cap. null elsewhere, where the search answers it, bit for bit.
+ *  An αn whose double is infinite has a NaN log, which leaves it to the search too. */
 export function farPosteriorReach({ level, searchPastCap }: PosteriorLevel, shapes: ScaleShapes): number | null {
   const df = 2 * shapes.alpha;
   const logCritical = logFarCritical(level, df);

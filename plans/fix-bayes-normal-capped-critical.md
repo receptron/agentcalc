@@ -20,7 +20,8 @@ half-width can still be a finite double, because the scale is tiny: #304's own f
     search's own measure puts its root past the cap (`isCappedStudentRootPastCap`), so its bracket is capped. On the log route the
     half-width is exp(log critical + (ln β − ln α − ln κ)/2), each shape's log taken apart so a scale that is not a
     normal double (#304) costs no digits;
-  - elsewhere nothing: the caller keeps main's capped search and #304's reach, bit for bit.
+  - elsewhere nothing: outside `DISTANCE_AMBIGUITY` of the cap, the caller keeps main's capped search and #304's
+    reach, bit for bit.
 - `sideOfCap` reads the side from the double log where it is further from the cap's log than a window far wider than
   its rounding. Inside the window it works ln(t/cap) in double-double arithmetic from the same asymptote, every term a
   pair (`far-critical-distance-math.ts`, on `ddExp` / `ddLog` in `double-double-log-math.ts`): −ln(1 − level) from
@@ -32,9 +33,10 @@ half-width can still be a finite double, because the scale is tiny: #304's own f
   (`far-shape-difference-math.ts`). Outside a symmetric band, `DISTANCE_AMBIGUITY`, the measured pair error against
   mpmath across the window times a safety factor, the sign decides both ways. Inside it the sign is not trusted, and
   the log route answers: t is then the cap to far below a double's precision, so the log route's half-width is the true
-  one within its own rounding on either side, while the search there either agrees within ulps or, with its tail
-  rounded to ½, answers 0. A seeded check of levels within a hair of the cap, both sides, capped and not, found the log
-  route within its rounding of mpmath everywhere and never wrong where the search was right. Where ν/2 is past the
+  one within its own rounding on either side. The band is exempt from bit preservation on both sides: there the search's
+  rounded tail can answer 0, or a finite value off by a large factor. A seeded check of levels within a hair of the
+  cap, both sides, capped and not, found the log route within its rounding of mpmath everywhere and never wrong where
+  the search was right. Where ν/2 is past the
   series' reach (which the window cannot reach) the same holds.
 - `normalPosterior` asks the rule first and falls back to main's path.
 
@@ -71,7 +73,8 @@ land on their own sides.
   levels putting t near and far past the cap, κ chosen at signed offsets around the threshold within and past the
   bound, and β both free and equal to α, found no wrong decision outside it.
 - A t within `DISTANCE_AMBIGUITY` of the cap in its log takes the log route whichever side it is on, as an exact search
-  would answer within its rounding.
+  would answer within its rounding; there main's answer is not kept bit for bit, below the cap with the search
+  uncapped too.
 - Where the half-width is past the largest double the interval is `#NUM!`, where the cap answered a finite but wrong
   interval.
 
@@ -81,8 +84,8 @@ land on their own sides.
 - References from mpmath at high precision, inverting the regularized incomplete beta from the exact level, in a
   generator under `tests/tools/`; never hand-edited.
 - Old against new over generated priors, data and levels, near the cap and away from it, compared with `Object.is`:
-  every changed answer must be on the log route, its t past the cap by the exact level or main's own search with its
-  bracket capped, and each is checked against mpmath's half-width from the exact level (or its overflow, for `#NUM!`).
+  every changed answer must be on the log route, its t past the cap by the exact level, within `DISTANCE_AMBIGUITY`
+  of it on either side, or main's own search with its bracket capped, and each is checked against mpmath's half-width from the exact level (or its overflow, for `#NUM!`).
 - Each fixture case carries mpmath's signed distance ln(t/cap). The suite decides the one answer each case must give
   from that side and from the uncapped search on the same equation (its root past the cap or not), never from the
   engine's log or its own predicate. Where the two routes' answers differ in their bits, the log route's must be
