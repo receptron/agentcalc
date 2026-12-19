@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["mpmath==1.3.0"]
+# dependencies = ["mpmath==1.4.1"]
 # ///
 """DEVSQ, VAR.S, VAR.P, STDEV.S and STDEV.P at both ends of the double range (#329).
 
@@ -8,7 +8,7 @@ Writes tests/engine/fixtures/spread-range-reference.json, which tests/engine/tes
 engine's spread functions against. Each input is the exact binary double; the mean and the sums of squares are exact
 Fractions and the roots mpmath at 400 bits, each rounded once to a double (subnormals included). An answer past the
 largest double is null.
-Regenerate with:  uv run -q --with mpmath python3 tests/tools/generate_spread_range_reference.py && yarn prettier --write tests/engine/fixtures/spread-range-reference.json
+Regenerate with:  uv run -q tests/tools/generate_spread_range_reference.py && yarn prettier --write tests/engine/fixtures/spread-range-reference.json
 """
 
 import json
@@ -57,12 +57,20 @@ HAND_PICKED = [
     [1e-160, 3e-160],
     [1e-160, 2.5e-160, -1.3e-160, 4e-161],
     [3.3e-158, -1.1e-158, 7e-159],
+    [1e153, -5e153, 1.9e154],
+    [1e153, -1e153, 1.8e154],
 ]
+
+# Where the engine's plain sum of squares stops holding: 2a² against 2 · 2^-969 below, 2x² against 2^1024 above.
+HELD_EDGE = 2.0**-484.5
+OVERFLOW_EDGE = 2.0**511.5
+EDGE_FACTORS = [1 - 2.0**-20, 1 - 2.0**-40, 1.0, 1 + 2.0**-40, 1 + 2.0**-20]
 
 
 def generated(rng: random.Random) -> list[list[float]]:
-    """Random samples, n from 2 to 20, centred and near-equal, at exponents across the range; then longer ones whose
-    squared deviations are subnormal, each rounded on its own where the variance is summed directly."""
+    """Random samples, n from 2 to 20, centred and near-equal, at exponents across the range; longer ones whose squared
+    deviations are subnormal, each rounded on its own where the variance is summed directly; then pairs either side of
+    the edges of the engine's plain sum."""
     samples = []
     for exponent in (-1070, -1000, -600, -300, -150, 0, 150, 300, 600, 1000, 1020):
         for _ in range(3):
@@ -75,7 +83,21 @@ def generated(rng: random.Random) -> list[list[float]]:
         samples.append([up(base, rng.randint(0, 6)) for _ in range(rng.randint(2, 12))])
     for _ in range(6):
         samples.append([rng.uniform(-1, 1) * 2.0**-535 for _ in range(rng.randint(20, 40))])
-    return [sample for sample in samples if len(sample) >= 2]
+    for edge in (HELD_EDGE, OVERFLOW_EDGE):
+        samples.extend([edge * factor, -edge * factor] for factor in EDGE_FACTORS)
+    return [sample for sample in samples if len(sample) >= 2] + near_equal(rng)
+
+
+def near_equal(rng: random.Random) -> list[list[float]]:
+    """Many copies of one double and a few of its next ones, in any order, at both ends of the range: the plain mean
+    of such a sample drifts by many gaps."""
+    samples = []
+    for base in (1e308, 1.7e308, 2.0**1000 * 1.3, 1e-200, 2.0**-900 * 1.7, 2.0**-1000 * 1.1, 1e-310):
+        for _ in range(4):
+            n = rng.randint(2, 100)
+            values = [up(base, rng.choice([0, 0, 0, 1, 2])) for _ in range(n)]
+            samples.append(values if len(set(values)) > 1 else values[:-1] + [up(base, 1)])
+    return samples
 
 
 def rounded(value: Fraction) -> float | None:

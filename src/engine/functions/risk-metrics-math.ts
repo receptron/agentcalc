@@ -14,9 +14,10 @@ import { quantile } from "./quantile-math";
 import { mayRescue } from "./ratio-rescue-math";
 import { annualisedScaledRatio } from "./scaled-ratio-math";
 import { sampleMean } from "./sampleMean";
-import { scaledSampleStdev } from "./scaled-spread-math";
+import { riskSampleStdev, scaledSampleStdev } from "./scaled-spread-math";
+import { scaleExponent } from "./equilibration";
+import { plainSquaredDeviations, plainSumHolds, shiftedDown } from "./scaledSpread";
 import type { ScaledNumber } from "./scaledNumber";
-import { sampleStdev, sampleVariance } from "./statistical-math";
 import { equivalentRate } from "../moreFinancialMath";
 import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 
@@ -54,7 +55,7 @@ const annualised = (value: Answer, periodsPerYear: number): Answer =>
   periodsPerYear <= 0 ? NUM_ERROR : typeof value === "number" ? finiteOrNum(value * Math.sqrt(periodsPerYear)) : value;
 
 /** `r.std(ddof=1) * sqrt(periods)`. */
-export const volatility = (returns: readonly number[], periodsPerYear: number): Answer => annualised(sampleStdev([...returns]), periodsPerYear);
+export const volatility = (returns: readonly number[], periodsPerYear: number): Answer => annualised(riskSampleStdev(returns), periodsPerYear);
 
 const excess = (returns: readonly number[], level: number): number[] => returns.map((value) => value - level);
 
@@ -69,7 +70,7 @@ function annualisedRatio(over: readonly number[], spread: ScaledNumber, periodsP
 /** Main's SHARPE, unchanged, for every input the rescue does not take. */
 function plainSharpe(over: readonly number[], periodsPerYear: number): Answer {
   if (periodsPerYear <= 0) return NUM_ERROR;
-  const spread = sampleStdev([...over]);
+  const spread = riskSampleStdev(over);
   if (typeof spread !== "number") return spread;
   return spread === 0 ? DIV_ZERO_ERROR : annualised(sampleMean(over) / spread, periodsPerYear);
 }
@@ -159,12 +160,34 @@ export function conditionalVar(returns: readonly number[], confidence: number, m
   return sampleMean(returns.filter((value) => value <= threshold));
 }
 
+interface BetaMoments {
+  benchmarkSquares: number;
+  products: number;
+  holds: boolean;
+}
+
+/** The benchmark's Σ(b − b̄)² and the series' corrected Σ(r − r̄)(b − b̄), held where both series' plain squares are. */
+function betaMoments(returns: readonly number[], benchmark: readonly number[]): BetaMoments {
+  const benchmarkSquares = plainSquaredDeviations(benchmark);
+  const products = correctedSumOfProducts(deviationsFromMean(returns), deviationsFromMean(benchmark));
+  const holds = plainSumHolds(benchmarkSquares, benchmark.length) && plainSumHolds(plainSquaredDeviations(returns), returns.length);
+  return { benchmarkSquares, products, holds };
+}
+
+/** The moments over both series shifted by one power of two, so the ratio keeps the digits the two moments share. */
+function shiftedBetaMoments(returns: readonly number[], benchmark: readonly number[]): BetaMoments {
+  const shift = scaleExponent([...returns, ...benchmark]);
+  return betaMoments(shiftedDown(returns, shift), shiftedDown(benchmark, shift));
+}
+
 /** `cov(r, b, ddof=1) / var(b, ddof=1)`; series of different lengths #N/A, a benchmark without spread #DIV/0!. */
 export function marketBeta(returns: readonly number[], benchmark: readonly number[]): Answer {
   if (returns.length !== benchmark.length) return NA_ERROR;
-  const variance = sampleVariance([...benchmark]);
-  if (typeof variance !== "number") return variance;
+  if (benchmark.length < MIN_SAMPLE) return DIV_ZERO_ERROR;
+  const plain = betaMoments(returns, benchmark);
+  const valuesFinite = returns.every(Number.isFinite) && benchmark.every(Number.isFinite);
+  const { benchmarkSquares, products } = plain.holds || !valuesFinite ? plain : shiftedBetaMoments(returns, benchmark);
+  const variance = benchmarkSquares / (benchmark.length - 1);
   if (variance === 0) return DIV_ZERO_ERROR;
-  const covariance = correctedSumOfProducts(deviationsFromMean(returns), deviationsFromMean(benchmark)) / (returns.length - 1);
-  return finiteOrNum(covariance / variance);
+  return finiteOrNum(products / (returns.length - 1) / variance);
 }
