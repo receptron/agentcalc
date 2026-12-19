@@ -3,6 +3,8 @@
 ## Unreleased
 
 - New: `INTEG.TEXT` integrates a polynomial of degree 0 or 1 times `SEC(u)^2`, `CSC(u)^2`, `SEC(u)*TAN(u)` or `CSC(u)*COT(u)` of a linear argument by parts, such as `x*SEC(x)^2`, and the square of `TANH` of a linear argument, such as `TANH(x)^2`. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
+- Fixed: a LAMBDA with more than 253 parameters and a calculation is `#VALUE!` wherever a formula writes it, called or not, as Excel documents. Before, it was `#ERROR!` written alone and answered when called, named, given to MAP and the other helpers or read by DERIV.TEXT ([#21](https://github.com/receptron/agentcalc/issues/21)).
+- Fixed: a LAMBDA call refused for its argument count and called in turn (`F(1,2)(3)` through a defined name) was `#ERROR!`, which IFERROR could not catch, and one called with an error (`…(1,2)(NA())`) answered that error. Both are `#VALUE!` ([#21](https://github.com/receptron/agentcalc/issues/21)).
 
 ## 1.4.1
 

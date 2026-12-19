@@ -14,7 +14,12 @@ const lambdas = (count: number): string => Array.from({ length: count }, () => "
 describe("many LAMBDAs before a call", () => {
   it("are walked without a stack frame each, to a call written after them", () => {
     const many = lambdas(BEYOND_STACK_COUNT);
-    assert.equal(inlineLambdaCalls(`LAMBDA(x,x)(1,2)(${many}+LAMBDA(2)())`), `#VALUE!(${many}+(2))`);
+    assert.equal(inlineLambdaCalls(`LAMBDA(x,x)(1)(${many}+LAMBDA(2)())`), `((1))(${many}+(2))`);
+  });
+
+  it("are not walked when the call before them is refused, which takes their call with it", () => {
+    const many = lambdas(BEYOND_STACK_COUNT);
+    assert.equal(inlineLambdaCalls(`LAMBDA(x,x)(1,2)(${many}+LAMBDA(2)())`), "(#VALUE!)");
   });
 
   it("leave the call's own error, which IFERROR catches", () => {
