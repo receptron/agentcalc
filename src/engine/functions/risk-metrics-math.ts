@@ -5,7 +5,9 @@
  */
 
 import { correctedSumOfProducts, deviationsFromMean } from "./centredDeviations";
-import { normalDensity, normalQuantile } from "./distribution-math";
+import { normalQuantile } from "./distribution-math";
+import { locationPlusScaled } from "./location-scale-math";
+import { normalShortfall } from "./normal-shortfall-math";
 import { quantile } from "./quantile-math";
 import { sampleMean } from "./sampleMean";
 import { sampleStdev, sampleVariance } from "./statistical-math";
@@ -82,10 +84,16 @@ function normalFit(returns: readonly number[], confidence: number): { mean: numb
   return { mean: sampleMean(returns), spread, tail: 1 - confidence };
 }
 
+/** mean + spread · z; a fit whose mean or spread overflowed keeps the plain sum, as its rounding is not this rule's. */
+function fittedQuantile(mean: number, spread: number, tail: number): number {
+  const z = normalQuantile(tail);
+  return Number.isFinite(mean) && Number.isFinite(spread) ? locationPlusScaled(mean, spread, z) : mean + spread * z;
+}
+
 /** `norm.ppf(1 - confidence, r.mean(), r.std(ddof=1))`. */
 export function parametricVar(returns: readonly number[], confidence: number): Answer {
   const fit = normalFit(returns, confidence);
-  return "mean" in fit ? fit.mean + fit.spread * normalQuantile(fit.tail) : fit;
+  return "mean" in fit ? fittedQuantile(fit.mean, fit.spread, fit.tail) : fit;
 }
 
 /** Historical: the mean of the returns at or below the historical VaR; parametric: the normal fit's
@@ -93,7 +101,7 @@ export function parametricVar(returns: readonly number[], confidence: number): A
 export function conditionalVar(returns: readonly number[], confidence: number, method: CvarMethod): Answer {
   if (method === "parametric") {
     const fit = normalFit(returns, confidence);
-    return "mean" in fit ? fit.mean - (fit.spread * normalDensity(normalQuantile(fit.tail))) / fit.tail : fit;
+    return "mean" in fit ? normalShortfall(fit.mean, fit.spread, fit.tail) : fit;
   }
   const threshold = historicalVar(returns, confidence);
   if (typeof threshold !== "number") return threshold;
