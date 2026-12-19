@@ -40,10 +40,13 @@ choosers, and each fix to that reading's cost or error handling uncovered anothe
   `=LET(f,IFERROR,SUM(A1:f(B2,1)))`, `=ROWS(A1:IFNA(+B2,1))` and `=SUM(A1:IFERROR(B1:B3 A2:C2,1))` are followed, as
   their IF spellings are; main answered `#VALUE!` for each. Keeping main there would need the text as typed, which
   the reader does not have.
-- A call at a range whose other end is bracketed is not rewritten (`src/engine/groupedRangeEnd.ts`, pure): such a
-  chain keeps its brackets when it names a sheet, and the reference written in would leave `(A1):B2`, which reads
-  as one row. `=ROWS((A1):IFERROR(B2,Sheet2!A1))` keeps main's `#VALUE!`. Where no sheet is named the brackets are
-  gone before this reader, so `=SUM((A1):IFERROR(B2,1))` is 26.
+- A call in a range chain with a bracketed operand anywhere in it (`(A1):IFERROR(B2,Sheet2!A1)`,
+  `(A1):D5:LET(x,Sheet2!A1,B2)`) is not rewritten (`src/engine/groupedRangeEnd.ts`, pure). Such a chain keeps its
+  brackets when it names a sheet, and the reference written in would leave `(A1):B2`, which reads as one row. This is
+  decided from the formula as `resolveChoiceRanges` receives it, before any call in it is rewritten (a rewrite on
+  another sheet writes its own brackets), with the chain and its operands as rangeOperands.ts reads them. Brackets
+  after a name and spaces are that call's arguments (`OFFSET (A1,0,0)`), not a grouping. Main's `#VALUE!` is kept for
+  these. Where no sheet is named the brackets are gone before this reader, so `=SUM((A1):IFERROR(B2,1))` is 26.
 - What is evaluated: only plain references, and a LET all of whose values are plain references. No call inside is
   evaluated ahead of the formula, so no draw is read and no nest is multiplied.
 - `passingReader` (answeredReferences.ts) builds the reader from the evaluator context.
@@ -100,7 +103,8 @@ choosers, and each fix to that reading's cost or error handling uncovered anothe
   are evaluated, and pins the core counts of fixed nests to main's.
 - Break-verified by reverting each decision on its own (the plain-cell first argument, the error check on each
   argument, the missing-sheet check, LET's plain values, LET's agreement check, the routing in choiceRanges.ts, the
-  bracketed-end decline, the handler's catch and the non-finite check). A
+  bracketed-chain decline, deciding it before the rewrites, the name before spaced brackets, the handler's catch and
+  the non-finite check). A
   direct path added to `calledReference` changed no answer in a probe of grouped, spaced, sheet-qualified, chained and
   nested forms, so it is left out and evaluator.ts is main's.
 - The gate in CLAUDE.md.

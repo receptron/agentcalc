@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { directlyPassed, passedThrough, passesDirectly, type PassingReader } from "../../src/engine/passedReference.ts";
-import { besideGroupedRangeEnd } from "../../src/engine/groupedRangeEnd.ts";
+import { inBracketedChain } from "../../src/engine/groupedRangeEnd.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
@@ -209,6 +209,9 @@ describe("the permitted forms in the engine", () => {
       ["=SUM(OFFSET(A1,0,0):IFERROR(B2,1))", A1_B2],
       ["=ROWS(A1:IFERROR(B2,1):C3)", 3],
       ["=LET(y,1,SUM(A1:IFERROR(B2,1)))", A1_B2],
+      ["=ROWS(IFERROR(A11,1):IFNA(S!B2,1))", 10],
+      ["=COUNTBLANK(IFERROR(A11,1):IFNA(S!B2,1))", 2],
+      ["=ROWS(OFFSET (A1,0,0):IFERROR(B2,1))", 2],
       ["=SUM(Sheet2!A1:IFNA(Sheet2!B2,1))", 5 + 6 + 7 + 8],
     ]);
   });
@@ -265,6 +268,9 @@ describe("forms outside the permitted ones", () => {
       ["=ROWS(IFNA(B2,Sheet2!A1):(A1))", "#VALUE!"],
       ["=ROWS((A1):LET(x,Sheet2!A1,B2))", "#VALUE!"],
       ["=ROWS((A1):IFERROR(S!B2,1))", "#VALUE!"],
+      ["=ROWS((A1):D5:LET(x,Sheet2!A1,B2))", "#VALUE!"],
+      ["=ROWS(LET(x,Sheet2!A1,B2):D5:(A1))", "#VALUE!"],
+      ["=ROWS(IFERROR(A11,1):LET(x,Sheet2!B2,x))", "#VALUE!"],
     ]);
   });
 
@@ -280,21 +286,23 @@ describe("forms outside the permitted ones", () => {
   });
 });
 
-describe("besideGroupedRangeEnd", () => {
-  const at = (text: string, call: string): boolean => besideGroupedRangeEnd(text, text.indexOf(call), text.indexOf(call) + call.length);
-  it("finds a bracketed reference at the other end of the range, on either side", () => {
-    assert.equal(at("ROWS((A1):IFERROR(B2,1))", "IFERROR(B2,1)"), true);
-    assert.equal(at("ROWS((A1) : (IFERROR(B2,1)))", "IFERROR(B2,1)"), true);
-    assert.equal(at("ROWS(IFNA(B2,1):(A1))", "IFNA(B2,1)"), true);
-    assert.equal(at("ROWS((A1:B2):LET(x,B2,x))", "LET(x,B2,x)"), true);
+describe("inBracketedChain", () => {
+  const at = (formula: string, call: string): boolean => inBracketedChain(formula)(formula.indexOf(call));
+  it("finds a call in a range chain with a bracketed operand, next to it or further along", () => {
+    assert.equal(at("ROWS((A1):IFERROR(B2,1))", "IFERROR"), true);
+    assert.equal(at("ROWS(IFNA(B2,1):(A1))", "IFNA"), true);
+    assert.equal(at("ROWS((A1:B2):LET(x,B2,x))", "LET"), true);
+    assert.equal(at("ROWS((A1):D5:LET(x,B2,x))", "LET"), true);
+    assert.equal(at("ROWS(LET(x,B2,x):D5:(A1))", "LET"), true);
   });
 
-  it("ignores brackets round the call, a call at the other end, and a call standing at no range", () => {
-    assert.equal(at("ROWS(A1:(IFERROR(B2,1)))", "IFERROR(B2,1)"), false);
-    assert.equal(at("ROWS(OFFSET(A1,0,0):IFERROR(B2,1))", "IFERROR(B2,1)"), false);
-    assert.equal(at("ROWS(IFERROR(B2,1):A1)", "IFERROR(B2,1)"), false);
-    assert.equal(at("SUM((A1),IFERROR(B2,1))", "IFERROR(B2,1)"), false);
-    assert.equal(at("IFERROR(B2,1)", "IFERROR(B2,1)"), false);
+  it("ignores a chain with no bracketed operand, a call's spaced arguments, and a call in no chain", () => {
+    assert.equal(at("ROWS(OFFSET(A1,0,0):IFERROR(B2,1))", "IFERROR"), false);
+    assert.equal(at("ROWS(OFFSET (A1,0,0):IFERROR(B2,1))", "IFERROR"), false);
+    assert.equal(at("ROWS(IFERROR(A11,1):IFNA(S!B2,1))", "IFERROR"), false);
+    assert.equal(at("ROWS((A1):D5,IFERROR(B2,1))", "IFERROR"), false);
+    assert.equal(at("SUM((A1),IFERROR(B2,1))", "IFERROR"), false);
+    assert.equal(at("IFERROR(B2,1)", "IFERROR"), false);
   });
 });
 

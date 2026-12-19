@@ -1,40 +1,55 @@
 /**
- * Whether the other end of the range a call stands at is written in brackets (`(A1):IFERROR(B2,1)`,
- * `IFNA(B2,1):(A1)`). Such a chain keeps its brackets where it names a sheet, and a reference written in for the call
- * would leave them round that end, so an IFERROR, IFNA or LET is not rewritten there. Brackets round the call
- * itself (`A1:(IFERROR(B2,1))`) and a call at the other end (`OFFSET(A1,0,0):IFERROR(B2,1)`) do not count.
- * Pure: reads text whose literals are blanked.
+ * Which places of a formula lie in a range chain with a bracketed operand (`(A1):IFERROR(B2,Sheet2!A1)`,
+ * `(A1):D5:LET(x,B2,x)`), read from the formula as written, before any call in it is rewritten. Such a chain keeps its
+ * brackets where it names a sheet, and a reference written in for a call there leaves them round one operand, so an
+ * IFERROR, IFNA or LET in it is not rewritten. Operands and brackets are rangeOperands.ts's to say. Pure.
  */
 
-const NAME_CHARACTER = /[\w.$]/;
-const RANGE_OPERATOR = ":";
+import { evaluatorFormTokens } from "./evaluatorFormTokens";
+import { rangeChains, type RangeChain, type RangeOperand } from "./rangeOperands";
+import { isWhitespace, type FormulaToken } from "./formulaTokens";
+import { isSoleReference } from "./spillCandidate";
 
-/** The index of the `(` the `)` ending `text` closes, or -1. */
-function openingBracket(text: string): number {
-  const depth = { value: 0 };
-  return text.split("").findLastIndex((char) => {
-    if (char === ")") depth.value += 1;
-    if (char === "(") depth.value -= 1;
-    return depth.value === 0;
-  });
+/** Whether the place `at` of the formula lies in a range chain with a bracketed operand. */
+export type InBracketedChain = (at: number) => boolean;
+
+/** Where each token of `texts` starts, as an offset into their joined text. */
+const startsOf = (texts: readonly string[]): number[] => texts.reduce<number[]>((starts, text, at) => [...starts, (starts[at] ?? 0) + text.length], [0]);
+
+/** The span of `chain` in the formula, from its first operand's start to its last operand's end. */
+function spanOf(chain: RangeChain, starts: readonly number[]): Span {
+  const first = chain.operands[0]?.first ?? 0;
+  const last = chain.operands.at(-1)?.last ?? 0;
+  return { from: starts[first] ?? 0, to: starts[last + 1] ?? 0 };
 }
 
-/** Whether `before`, the text ahead of a call, ends with a bracketed range end and `:`. */
-function groupedBefore(before: string): boolean {
-  const besideCall = before.replace(/[\s(]*$/, "");
-  if (!besideCall.endsWith(RANGE_OPERATOR)) return false;
-  const end = besideCall.slice(0, -RANGE_OPERATOR.length).trimEnd();
-  const open = end.endsWith(")") ? openingBracket(end) : -1;
-  return open >= 0 && !NAME_CHARACTER.test(end[open - 1] ?? "");
+interface Span {
+  from: number;
+  to: number;
 }
 
-/** Whether `after`, the text following a call, starts with `:` and a bracketed range end. */
-function groupedAfter(after: string): boolean {
-  const besideCall = after.replace(/^[\s)]*/, "");
-  return besideCall.startsWith(RANGE_OPERATOR) && besideCall.slice(RANGE_OPERATOR.length).trimStart().startsWith("(");
+/** Whether `operand` is bracketed as a grouping, not as the arguments of a name written before it past spaces
+ *  (`OFFSET (A1,0,0)`, which the evaluator calls). */
+function isGrouped(operand: RangeOperand, tokens: readonly FormulaToken[]): boolean {
+  if (!operand.bracketed) return false;
+  const before = tokens.slice(0, operand.first).findLast((token) => !isWhitespace(token));
+  return before?.kind !== "word" || isSoleReference(before.text);
 }
 
-/** Whether the call from `start` to before `end` of the literal-blanked `blanked` stands at a range whose other end
- *  is bracketed. */
-export const besideGroupedRangeEnd = (blanked: string, start: number, end: number): boolean =>
-  groupedBefore(blanked.slice(0, start)) || groupedAfter(blanked.slice(end));
+/** The spans of `formula` taken by range chains with a bracketed operand. */
+function bracketedSpans(formula: string): Span[] {
+  const tokens = evaluatorFormTokens(formula);
+  const starts = startsOf(tokens.map((token) => token.text));
+  return rangeChains(tokens)
+    .filter((chain) => chain.operands.some((operand) => isGrouped(operand, tokens)))
+    .map((chain) => spanOf(chain, starts));
+}
+
+/** The places of `formula` that lie in a range chain with a bracketed operand, read once it is first asked. */
+export function inBracketedChain(formula: string): InBracketedChain {
+  const known: { spans?: Span[] } = {};
+  return (at) => {
+    known.spans ??= bracketedSpans(formula);
+    return known.spans.some(({ from, to }) => from <= at && at < to);
+  };
+}
