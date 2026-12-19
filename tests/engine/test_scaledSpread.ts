@@ -34,13 +34,9 @@ describe("scaledSampleStdev", () => {
       [0.01, -0.02, 0.015, -0.005, 0.03, -0.01],
       [1e308, 1.7e308],
       [0, 1.5e308],
+      [5e-324, 1e-323, 0],
       [-1e308, 1e308],
     ].forEach((values) => assert.deepEqual(scaledSampleStdev(values), { mantissa: sampleStdev([...values]), exponent: 0 }, values.join(",")));
-  });
-
-  it("takes a spread below the smallest normal double by the plain arithmetic, as before STDEV.S kept its range", () => {
-    assert.equal(sampleStdev([5e-324, 1e-323, 0]), 5e-324);
-    assert.deepEqual(scaledSampleStdev([5e-324, 1e-323, 0]), { mantissa: 0, exponent: 0 });
   });
 
   it("carries a spread past the largest double as the spread of the returns shifted by their top power of two", () => {

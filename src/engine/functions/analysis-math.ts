@@ -14,7 +14,6 @@ import { snappedToWhole } from "../digitCount";
 import { pairScaled } from "./pairScale";
 import type { NumericPairs } from "./numericPairs";
 import { sampleMean } from "./sampleMean";
-import { deviationOver, varianceOver } from "./scaledSpread";
 import { withinSignedUnitInterval } from "./unitInterval";
 
 const MIN_PAIRS = 2;
@@ -154,10 +153,18 @@ export function rankOf(target: number, values: number[], ascending: boolean): nu
 }
 
 /** Population variance (VARP): divided by n, not n-1. Nothing to measure is `#DIV/0!`. */
-export const populationVariance = (values: number[]): number | SpreadsheetError => (values.length === 0 ? DIV_ZERO_ERROR : varianceOver(values, values.length));
+function populationVarianceOf(values: number[]): number | SpreadsheetError {
+  if (values.length === 0) return DIV_ZERO_ERROR;
+  return sumOfSquaredDeviations(values) / values.length;
+}
+
+export const populationVariance = overflowSafe(populationVarianceOf, 2);
 
 /** Population standard deviation (STDEVP). */
-export const populationStdev = (values: number[]): number | SpreadsheetError => (values.length === 0 ? DIV_ZERO_ERROR : deviationOver(values, values.length));
+export const populationStdev = overflowSafe((values: number[]): number | SpreadsheetError => {
+  const variance = populationVarianceOf(values);
+  return typeof variance === "number" ? Math.sqrt(variance) : variance;
+}, 1);
 
 /** One condition of SUMIFS / COUNTIFS / AVERAGEIFS: a range read raw, its matcher, and the rows
  *  its index says it could match (ascending), where it has one. A row `isEmptyText` names holds a

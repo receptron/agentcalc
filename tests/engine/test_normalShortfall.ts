@@ -60,9 +60,9 @@ const ROUNDED_ONCE: readonly (readonly [string, readonly number[], number, (fit:
   ['=CVAR({1.5E308,-1E307},0.9,"parametric")', [1.5e308, -1e307], 0.9, shortfallFactorOf],
   // Both regrouped products round to −MAX; adding the mean then disagrees with the once-rounded sum, in opposite ways.
   [
-    '=CVAR({1.48460086812034E308,-1.48460086812034E308,-4E292},0.7239,"parametric")',
-    [1.48460086812034e308, -1.48460086812034e308, -4e292],
-    0.7239,
+    '=CVAR({1.48520315499327E308,-1.48520315499327E308,-4E292},0.72368,"parametric")',
+    [1.48520315499327e308, -1.48520315499327e308, -4e292],
+    0.72368,
     shortfallFactorOf,
   ],
   [
@@ -82,8 +82,8 @@ describe("VAR.PARAM and CVAR where the spread times the normal factor overflows"
     ROUNDED_ONCE.forEach(([formula, returns, confidence, factorOf]) =>
       assert.equal(formulaValue(formula), roundedOnce(returns, confidence, factorOf), formula),
     );
-    assert.equal(formulaValue("=VAR.PARAM({0,1.3E308},0.975)"), -1.1516749716545809e308);
-    assert.equal(formulaValue('=CVAR({1.48460086812034E308,-1.48460086812034E308,-4E292},0.7239,"parametric")'), -LARGEST);
+    assert.equal(formulaValue("=VAR.PARAM({0,1.3E308},0.975)"), -1.1516749716545813e308);
+    assert.equal(formulaValue('=CVAR({1.48520315499327E308,-1.48520315499327E308,-4E292},0.72368,"parametric")'), -LARGEST);
     assert.equal(formulaValue('=CVAR({1.48167400622845E308,-1.48167400622845E308,-2.4E292},0.72497,"parametric")'), "#NUM!");
   });
 

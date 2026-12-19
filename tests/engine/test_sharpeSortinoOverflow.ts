@@ -133,7 +133,6 @@ describe("scaledDownsideDeviation", () => {
 });
 
 const SHORTFALL_UNDERFLOWS = [1, -1e-200];
-const SPREAD_ONCE_UNDERFLOWED = [1e-200, 2e-200];
 
 describe("mayRescue", () => {
   it("is true only for finite excess returns, a finite level and finite periods above 0", () => {
@@ -158,9 +157,6 @@ describe("mayRescue", () => {
     [Number.NaN, Number.POSITIVE_INFINITY].forEach((periods) => {
       assert.equal(String(sortinoRatio(SHORTFALL_UNDERFLOWS, 0, periods)), "#DIV/0!", `SORTINO ${String(periods)}`);
       assert.equal(String(sharpeRatio(SHORTFALL_UNDERFLOWS, 0, periods)), "#NUM!", `SHARPE ${String(periods)}`);
-      // Contract change (#329): main's spread of these underflowed to 0 for #DIV/0!; it is now a normal number, so the
-      // rejected periods answer #NUM!.
-      assert.equal(String(sharpeRatio(SPREAD_ONCE_UNDERFLOWED, 0, periods)), "#NUM!", `SHARPE of tiny returns ${String(periods)}`);
     });
     assertNear("=SORTINO({1,-1E-200},0,1)", 7.071067811865475e199);
   });

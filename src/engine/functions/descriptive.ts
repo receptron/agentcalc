@@ -9,8 +9,14 @@ import { blankCount } from "../sparseCells";
 import { aFamilyNumbers, type ArrayTextReading, type ValueSource } from "../aFamilyReading";
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { computeSnappedAverage, sampleStdev, sampleVariance } from "./statistical-math";
-import { populationStdev, populationVariance } from "./analysis-math";
+import { computeSnappedAverage } from "./statistical-math";
+import {
+  worksheetPopulationStdev,
+  worksheetPopulationVariance,
+  worksheetSampleStdev,
+  worksheetSampleVariance,
+  worksheetSquaredDeviations,
+} from "./worksheet-spread-math";
 import { collectArgumentValues, collectNumbersOrError, overNumbers, type ArgumentValue } from "./statistical";
 import { pairedHandler, pairsFrom, rankedHandler, rankingHandler, scalarArg } from "./statistical-analysis";
 import { allRead } from "./table-args";
@@ -26,7 +32,6 @@ import {
   probability,
   quartileExclusive,
   spearman,
-  squaredDeviations,
   trimmedMean,
 } from "./descriptive-math";
 
@@ -109,10 +114,10 @@ interface DescriptiveFunction {
 }
 
 const SPREADS: [string, (values: number[]) => number | SpreadsheetError, string][] = [
-  ["VARA", sampleVariance, "Returns the sample variance, counting text as 0 and TRUE as 1"],
-  ["VARPA", populationVariance, "Returns the population variance, counting text as 0 and TRUE as 1"],
-  ["STDEVA", sampleStdev, "Returns the sample standard deviation, counting text as 0 and TRUE as 1"],
-  ["STDEVPA", populationStdev, "Returns the population standard deviation, counting text as 0 and TRUE as 1"],
+  ["VARA", worksheetSampleVariance, "Returns the sample variance, counting text as 0 and TRUE as 1"],
+  ["VARPA", worksheetPopulationVariance, "Returns the population variance, counting text as 0 and TRUE as 1"],
+  ["STDEVA", worksheetSampleStdev, "Returns the sample standard deviation, counting text as 0 and TRUE as 1"],
+  ["STDEVPA", worksheetPopulationStdev, "Returns the population standard deviation, counting text as 0 and TRUE as 1"],
 ];
 
 const SPREAD_COUNTING_TEXT: DescriptiveFunction[] = SPREADS.map(([name, spread, description]) => ({
@@ -143,7 +148,7 @@ const DESCRIPTIVE_FUNCTIONS: DescriptiveFunction[] = [
   },
   {
     name: "DEVSQ",
-    handler: overNumbers(squaredDeviations),
+    handler: overNumbers(worksheetSquaredDeviations),
     minArgs: 1,
     maxArgs: MAX_AGGREGATE_ARGS,
     description: "Returns the sum of squared deviations from the mean",

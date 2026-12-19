@@ -6,14 +6,15 @@
 
 Writes tests/engine/fixtures/spread-range-reference.json, which tests/engine/test_spreadRange.ts compares the
 engine's spread functions against. Each input is the exact binary double; the mean and the sums of squares are exact
-Fractions and the roots mpmath at 400 bits, each rounded once to a double (subnormals included). An answer past the
-largest double is null.
+Fractions, each rounded once to a double (subnormals included); a root starts from mpmath at 400 bits and is then
+settled exactly, against the squares of the midpoints between doubles. An answer past the largest double is null.
 Regenerate with:  uv run -q tests/tools/generate_spread_range_reference.py && yarn prettier --write tests/engine/fixtures/spread-range-reference.json
 """
 
 import json
 import math
 import random
+import struct
 from fractions import Fraction
 from pathlib import Path
 
@@ -61,10 +62,32 @@ HAND_PICKED = [
     [1e153, -1e153, 1.8e154],
 ]
 
-# Where the engine's plain sum of squares stops holding: 2a² against 2 · 2^-969 below, 2x² against 2^1024 above.
-HELD_EDGE = 2.0**-484.5
+# Where the engine's plain sum of squares S stops holding, for the pair ±a: S/n = a² against 2^-1022 below, S = 2a²
+# against the largest double above.
+HELD_EDGE = 2.0**-511
 OVERFLOW_EDGE = 2.0**511.5
-EDGE_FACTORS = [1 - 2.0**-20, 1 - 2.0**-40, 1.0, 1 + 2.0**-40, 1 + 2.0**-20]
+EDGE_FACTORS = [1 - 2.0**-20, 1 - 2.0**-52, 1.0, 1 + 2.0**-52, 1 + 2.0**-20]
+EDGE_SHIFTS = [-2.0**-20, -(2.0**-52), 0.0, 2.0**-52, 2.0**-20]
+
+
+def sparse_outlier(exponent: int) -> list[float]:
+    """Many copies of 1.9 · 2^exponent, the first raised by 2^(exponent - 52): a mean that drifts by many gaps."""
+    base = 1.9 * 2.0**exponent
+    return [base + 2.0 ** (exponent - 52)] + [base] * 587
+
+
+def tiny_tail(exponent: int, negative_first: bool) -> list[float]:
+    """±1.4 · 2^exponent, pairs ±2^(exponent - 28), and ±2^(exponent - 500): a term too small for a compensated sum."""
+    sign = -1.0 if negative_first else 1.0
+    pairs = [term for _ in range(128) for term in (sign * 2.0 ** (exponent - 28), -sign * 2.0 ** (exponent - 28))]
+    head = [sign * 1.4 * 2.0**exponent, -sign * 1.4 * 2.0**exponent]
+    tail = [sign * 2.0 ** (exponent - 500), -sign * 2.0 ** (exponent - 500)]
+    return head + pairs + tail
+
+
+CANCELLING = [sparse_outlier(e) for e in (-700, 700)] + [
+    values for e in (-520, 700) for negative_first in (False, True) for values in (tiny_tail(e, negative_first), tiny_tail(e, negative_first)[::-1])
+]
 
 
 def generated(rng: random.Random) -> list[list[float]]:
@@ -85,6 +108,7 @@ def generated(rng: random.Random) -> list[list[float]]:
         samples.append([rng.uniform(-1, 1) * 2.0**-535 for _ in range(rng.randint(20, 40))])
     for edge in (HELD_EDGE, OVERFLOW_EDGE):
         samples.extend([edge * factor, -edge * factor] for factor in EDGE_FACTORS)
+    samples.extend([0.0, 2.0 * HELD_EDGE * (1 + shift)] for shift in EDGE_SHIFTS)
     return [sample for sample in samples if len(sample) >= 2] + near_equal(rng)
 
 
@@ -109,11 +133,34 @@ def rounded(value: Fraction) -> float | None:
     return result if math.isfinite(result) else None
 
 
+def even(a: float, b: float) -> float:
+    """Of two neighbouring doubles, the one whose last bit is 0."""
+    return a if struct.unpack("<q", struct.pack("<d", a))[0] % 2 == 0 else b
+
+
+def settled(guess: float, value: Fraction) -> float | None:
+    """The double nearest √value, ties to even, from a guess within a step: compare the squares of the midpoints.
+    Past the largest double's upper midpoint, None."""
+    below, above = math.nextafter(guess, 0), math.nextafter(guess, math.inf)
+    upper_edge = Fraction(above) if math.isfinite(above) else Fraction(LARGEST) + Fraction(2) ** 971
+    lower = ((Fraction(below) + Fraction(guess)) / 2) ** 2 if guess > 0 else Fraction(-1)
+    upper = ((Fraction(guess) + upper_edge) / 2) ** 2
+    if lower > value:
+        return settled(below, value)
+    if upper < value:
+        return settled(above, value) if math.isfinite(above) else None
+    if lower == value:
+        return even(below, guess)
+    return even(guess, above) if upper == value else guess
+
+
 def root(value: Fraction) -> float | None:
-    """√value rounded once: mpmath's 400-bit root, taken back to an exact Fraction before the rounding."""
+    """√value rounded once: mpmath's 400-bit root as a guess, settled exactly. A midpoint whose square is the value
+    rounds to the even double."""
     exact = mpmath.sqrt(mpmath.mpf(value.numerator) / value.denominator)
     mantissa, exponent = exact.man_exp if exact != 0 else (0, 0)
-    return rounded(Fraction(mantissa) * Fraction(2) ** exponent)
+    guess = rounded(Fraction(mantissa) * Fraction(2) ** exponent)
+    return None if guess is None else settled(guess, value)
 
 
 def case(values: list[float]) -> dict:
@@ -133,7 +180,7 @@ def case(values: list[float]) -> dict:
 
 def main() -> None:
     mpmath.mp.prec = PRECISION_BITS
-    samples = HAND_PICKED + generated(random.Random(SEED))
+    samples = HAND_PICKED + CANCELLING + generated(random.Random(SEED))
     FIXTURE.write_text(json.dumps({"mpmath": mpmath.__version__, "cases": [case(sample) for sample in samples]}, indent=2) + "\n")
     print(f"wrote {FIXTURE}")
 

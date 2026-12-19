@@ -8,11 +8,11 @@ import type { DateOrder } from "../timeText";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { toScalarNumber } from "../numericCoercion";
 import type { CellValue } from "../types";
+import { correctedSumOfSquares } from "./centredDeviations";
 import { snappedSum } from "../cancellationSnap";
 import { overflowSafe } from "./overflowSafe";
 import { meanSummedBy, sampleMean } from "./sampleMean";
 import { flushedSubnormal } from "../subnormalFlush";
-import { deviationOver, varianceOver } from "./scaledSpread";
 
 const arithmeticMean = sampleMean;
 const snappedMean = meanSummedBy(snappedSum);
@@ -123,10 +123,22 @@ const MIN_SAMPLE_SIZE = 2;
  * for VAR understates the spread. Fewer than two values leave no `n - 1` to
  * divide by, so Excel reports `#DIV/0!` rather than a silent 0.
  */
-export const sampleVariance = (values: number[]): number | SpreadsheetError =>
-  values.length < MIN_SAMPLE_SIZE ? DIV_ZERO_ERROR : varianceOver(values, values.length - 1);
+function sampleVarianceOf(values: number[]): number | SpreadsheetError {
+  if (values.length < MIN_SAMPLE_SIZE) return DIV_ZERO_ERROR;
+  return sampleSquaredDeviations(values) / (values.length - 1);
+}
+
+/** The squared deviations from the mean that the sample variance divides, in doubles. */
+export function sampleSquaredDeviations(values: readonly number[]): number {
+  const mean = arithmeticMean(values);
+  return correctedSumOfSquares(values.map((value) => value - mean));
+}
+
+export const sampleVariance = overflowSafe(sampleVarianceOf, 2);
 
 /** Sample standard deviation (Excel STDEV): the square root of the sample
  *  variance, and `#DIV/0!` on the same fewer-than-two-values boundary. */
-export const sampleStdev = (values: number[]): number | SpreadsheetError =>
-  values.length < MIN_SAMPLE_SIZE ? DIV_ZERO_ERROR : deviationOver(values, values.length - 1);
+export const sampleStdev = overflowSafe((values: number[]): number | SpreadsheetError => {
+  const variance = sampleVarianceOf(values);
+  return typeof variance === "number" ? Math.sqrt(variance) : variance;
+}, 1);
