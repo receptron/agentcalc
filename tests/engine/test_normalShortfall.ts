@@ -12,7 +12,9 @@ import { dyadicOf, exactMean, exactProduct, exactSum, exactSumOfProducts, rounde
 import { formulaValue } from "./formulaAnswers.ts";
 import { normalDensity, normalQuantile } from "../../src/engine/functions/distribution-math.ts";
 import { lossTail, type LossTail } from "../../src/engine/functions/loss-tail-math.ts";
-import { normalShortfall } from "../../src/engine/functions/normal-shortfall-math.ts";
+import { normalShortfall, shortfallFactor } from "../../src/engine/functions/normal-shortfall-math.ts";
+import { overflowFreeMean } from "../../src/engine/functions/overflow-free-mean-math.ts";
+import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import { conditionalVar, parametricVar } from "../../src/engine/functions/risk-metrics-math.ts";
 import { sampleMean } from "../../src/engine/functions/sampleMean.ts";
 import { scaledSampleStdev } from "../../src/engine/functions/scaled-spread-math.ts";
@@ -99,7 +101,7 @@ describe("VAR.PARAM and CVAR where the spread times the normal factor overflows"
     assert.equal(formulaValue('=CVAR({0,1.56307778867433E308},0.97472,"parametric")'), -LARGEST);
   });
 
-  it("keep every answer whose scaled term is finite as written, rounded twice", () => {
+  it("keep every answer whose scaled term is finite as written, rounded twice, where φ(z) is a normal double", () => {
     const fit = fitOf(RETURNS, 0.95);
     assert.equal(parametricVar(RETURNS, 0.95), fit.mean + fit.spread * fit.loss.z);
     [0.9, 0.95].forEach((confidence) => {
@@ -111,7 +113,7 @@ describe("VAR.PARAM and CVAR where the spread times the normal factor overflows"
 });
 
 describe("normalShortfall", () => {
-  it("is mean − (spread · φ(z)) / tail as written where that term is finite", () => {
+  it("is mean − (spread · φ(z)) / tail as written where that term is finite and φ(z) a normal double", () => {
     [0.1, 0.05, 0.025].forEach((tail) => {
       const density = normalDensity(normalQuantile(tail));
       assert.equal(normalShortfall(0.003, 0.02, atTail(tail)), 0.003 - (0.02 * density) / tail, `tail ${tail}`);
@@ -135,6 +137,26 @@ describe("normalShortfall", () => {
     assert.ok(Number.isNaN(normalShortfall(0, 1, atTail(Number.NaN))));
     // Spread times the rounded factor is finite here though the written term overflows.
     assert.ok(Number.isNaN(normalShortfall(Number.POSITIVE_INFINITY, 1.1796691751436367e308, atTail(1 - 0.84097))));
+  });
+
+  it("rounds the mean plus the spread times a subnormal φ(z)'s lifted factor once, at a plain and a shifted spread", () => {
+    const factor = shortfallFactor(lossTail(Number.MIN_VALUE));
+    assert.ok(factor.exponent < 0, JSON.stringify(factor));
+    [
+      [-1e308, 1e308, 5.67e-14],
+      [-1.5e308, 1.5e308],
+    ].forEach((returns) => {
+      const spread = scaledSampleStdev(returns);
+      assert.ok(typeof spread === "object" && "mantissa" in spread, JSON.stringify(spread));
+      const product = exactProduct(spread.mantissa, factor.mantissa);
+      const term = { integer: product.integer, power: product.power + spread.exponent + factor.exponent };
+      const expected = roundedToDouble(exactSum(dyadicOf(overflowFreeMean(returns)), term));
+      assert.equal(conditionalVar(returns, Number.MIN_VALUE, "parametric"), expected, returns.join(","));
+    });
+    assert.equal(
+      normalShortfall(1e-300, 1, lossTail(Number.MIN_VALUE)),
+      roundedToDouble(exactSumOfProducts(1e-300, [timesPowerOfTwo(1, factor.exponent)], [factor.mantissa])),
+    );
   });
 });
 
