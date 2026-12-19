@@ -3,7 +3,7 @@
 //   - normalQuantile and NORM.S.INV land on the double nearest √2·erfinv(2p − 1) at every generated p, including p
 //     whose quantile lies within a hundredth of a unit of halfway between two doubles, some inside the engine's screen
 //   - the rounding decision, from Φ − p at either double beside halfway, keeps the nearer one at every such p
-//   - outside the band, engine snapshots of main's answers, which the series must not move
+//   - beyond Φ(±4.5), engine snapshots of main's answers, which the series must not move
 //   - normalCdfExcess keeps Φ(z) − p far below a double's own spacing at p
 
 import { describe, it } from "node:test";
@@ -13,6 +13,7 @@ import { normalDensity, normalQuantile } from "../../src/engine/functions/distri
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { nearerDouble } from "../../src/engine/functions/nearer-double-math.ts";
 import { normalCdfExcess } from "../../src/engine/functions/normal-cdf-excess-math.ts";
+import { fixtureList, numberField } from "./fixtureFields.ts";
 import { valuesOf } from "./formulaColumns.ts";
 
 // A double's spacing at p is 2^-52·p; the excess is held to a millionth of it.
@@ -30,16 +31,7 @@ interface ExcessCase {
 }
 
 const fixture: unknown = JSON.parse(readFileSync(new URL("./fixtures/normal-quantile-nearest-reference.json", import.meta.url), "utf8"));
-const listOf = (key: string): unknown[] => {
-  const list: unknown = typeof fixture === "object" && fixture !== null ? Reflect.get(fixture, key) : undefined;
-  assert.ok(Array.isArray(list) && list.length > 0, key);
-  return list;
-};
-const numberField = (value: unknown, field: string): number => {
-  const read: unknown = typeof value === "object" && value !== null ? Reflect.get(value, field) : undefined;
-  assert.ok(typeof read === "number", field);
-  return read;
-};
+const listOf = (key: string): unknown[] => fixtureList(fixture, key);
 const quantileCasesOf = (key: string): QuantileCase[] => listOf(key).map((value) => ({ p: numberField(value, "p"), z: numberField(value, "z") }));
 const quantileCases = quantileCasesOf("quantile");
 const halfwayCases = quantileCasesOf("halfway");
@@ -70,16 +62,12 @@ describe("the normal quantile on the nearest double", () => {
   });
 });
 
-// Engine snapshots, not references: main's answers just outside [1e-5, 1 − 1e-5], from Halley steps on the double Φ.
-// Some are a unit from the nearest double (at 9.999999999999977e-6 it is −4.2648907939228256); they must not move.
+// Engine snapshots, not references: main's answers beyond Φ(±4.5), from Halley steps on the gamma-tail Φ; they must not
+// move. Between Φ(−4.5) and 1e-5 the steps are on the series' Φ, held to mpmath in test_normalCdfNearest.ts.
 const OUTSIDE_BAND_SNAPSHOTS: [number, number][] = [
-  [9.999999999999977e-6, -4.264890793922825],
-  [9.99999999e-6, -4.264890794146102],
-  [5e-6, -4.417173413469023],
   [1e-6, -4.753424308822899],
   [1e-8, -5.612001244174789],
   [1e-100, -21.273453560965322],
-  [0.999991, 4.288356536725567],
   [0.9999998, 5.068957749712317],
   [0.9999999, 5.199337582290661],
   [0.9999999999, 6.361340889697422],
