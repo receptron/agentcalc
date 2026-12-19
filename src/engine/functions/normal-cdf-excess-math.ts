@@ -11,6 +11,8 @@ import { ddAdd, ddDivideBy, ddMultiply, ddOf, ddProduct, ddValue, type DoubleDou
 /** 1/√(2π) as a double-double. */
 const INV_ROOT_TWO_PI: DoubleDouble = { hi: 0.3989422804014327, lo: -2.49232720227773e-17 };
 const MEDIAN_MASS = 0.5;
+/** The largest |z| the series is summed for. */
+export const SERIES_REACH = 4.5;
 // Enough that the last term is below a double-double's last digit for |z| ≤ 4.5.
 const SERIES_TERMS = 90;
 
