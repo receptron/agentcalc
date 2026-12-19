@@ -55,7 +55,7 @@ const ROUNDED_ONCE: readonly (readonly [string, readonly number[], number, (fit:
   ["=VAR.PARAM({1.5E308,-1E307},0.95)", [1.5e308, -1e307], 0.95, zOf],
   ['=CVAR({0,1.5E308},0.975,"parametric")', [0, 1.5e308], 0.975, shortfallFactorOf],
   ['=CVAR({1.5E308,-1E307},0.9,"parametric")', [1.5e308, -1e307], 0.9, shortfallFactorOf],
-  // Spread times the rounded factor rounds to the largest double where the exact sum does not, and the other way.
+  // Both regrouped products round to −MAX; adding the mean then disagrees with the once-rounded sum, in opposite ways.
   [
     '=CVAR({1.48520315499327E308,-1.48520315499327E308,-4E292},0.72368,"parametric")',
     [1.48520315499327e308, -1.48520315499327e308, -4e292],
@@ -105,8 +105,8 @@ describe("VAR.PARAM and CVAR where the spread times the normal factor overflows"
   });
 
   it("keep every answer whose scaled term is finite as written, rounded twice", () => {
-    const fit = fitOf(RETURNS, 0.975);
-    assert.equal(parametricVar(RETURNS, 0.975), fit.mean + fit.spread * normalQuantile(fit.tail));
+    const fit = fitOf(RETURNS, 0.95);
+    assert.equal(parametricVar(RETURNS, 0.95), fit.mean + fit.spread * normalQuantile(fit.tail));
     [0.9, 0.95].forEach((confidence) => {
       const { mean, spread, tail } = fitOf(RETURNS, confidence);
       const expected = mean - (spread * normalDensity(normalQuantile(tail))) / tail;
