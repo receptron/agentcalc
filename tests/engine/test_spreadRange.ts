@@ -4,9 +4,9 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { sumOfSquaredDeviations } from "../../src/engine/functions/analysis-math.ts";
+import { populationStdev, sumOfSquaredDeviations } from "../../src/engine/functions/analysis-math.ts";
 import { plainSumHolds } from "../../src/engine/functions/rangeSafeSpread.ts";
-import { sampleSquaredDeviations } from "../../src/engine/functions/statistical-math.ts";
+import { sampleSquaredDeviations, sampleStdev } from "../../src/engine/functions/statistical-math.ts";
 import {
   worksheetPopulationStdev,
   worksheetPopulationVariance,
@@ -93,27 +93,31 @@ describe("the spread at both ends of the double range", () => {
     assert.equal(answerBeside(values, "=STDEVPA(A1:A2)"), stdevP);
   });
 
-  it("answers every worksheet spread by its exact path, the D forms included", () => {
-    const reference = caseFor([1e-160, 3e-160]);
-    const names: [ReferenceKey, string[]][] = [
-      ["devsq", ["DEVSQ"]],
-      ["varS", ["VAR", "VAR.S", "VARA"]],
-      ["varP", ["VARP", "VAR.P", "VARPA"]],
-      ["stdevS", ["STDEV", "STDEV.S", "STDEVA"]],
-      ["stdevP", ["STDEVP", "STDEV.P", "STDEVPA"]],
+  it("answers every worksheet spread by its exact path, the D, SUBTOTAL and AGGREGATE forms included", () => {
+    // Rows where main's plain arithmetic and the exact path differ: the spreads, and DEVSQ.
+    const [spreadRow, squaresRow] = [caseFor([1e153, -5e153, 1.9e154]), caseFor([3.3e-158, -1.1e-158, 7e-159])];
+    const forms: [ReferenceKey, ReferenceCase, string[]][] = [
+      ["devsq", squaresRow, ["DEVSQ(A1:A3)"]],
+      ["varS", spreadRow, ["VAR(A1:A3)", "VAR.S(A1:A3)", "VARA(A1:A3)", "SUBTOTAL(10,A1:A3)", "SUBTOTAL(110,A1:A3)", "AGGREGATE(10,6,A1:A3)"]],
+      ["varP", spreadRow, ["VARP(A1:A3)", "VAR.P(A1:A3)", "VARPA(A1:A3)", "SUBTOTAL(11,A1:A3)", "SUBTOTAL(111,A1:A3)", "AGGREGATE(11,6,A1:A3)"]],
+      ["stdevS", spreadRow, ["STDEV(A1:A3)", "STDEV.S(A1:A3)", "STDEVA(A1:A3)", "SUBTOTAL(7,A1:A3)", "SUBTOTAL(107,A1:A3)", "AGGREGATE(7,6,A1:A3)"]],
+      ["stdevP", spreadRow, ["STDEVP(A1:A3)", "STDEV.P(A1:A3)", "STDEVPA(A1:A3)", "SUBTOTAL(8,A1:A3)", "SUBTOTAL(108,A1:A3)", "AGGREGATE(8,6,A1:A3)"]],
     ];
-    const database: Partial<Record<ReferenceKey, string>> = { varS: "DVAR", varP: "DVARP", stdevS: "DSTDEV", stdevP: "DSTDEVP" };
-    names.forEach(([key, functions]) => {
-      functions.forEach((name) => assert.equal(answerBeside(reference.values, `=${name}(A1:A2)`), reference[key], name));
-      const dName = database[key];
-      if (dName === undefined) return;
-      const rows = [
-        ["x", "x"],
-        [1e-160, ">0"],
-        [3e-160, ""],
-      ];
-      assert.equal(valueBelow(rows, `=${dName}(A1:A3,"x",B1:B2)`), reference[key], dName);
-    });
+    forms.forEach(([key, reference, formulas]) =>
+      formulas.forEach((formula) => assert.equal(answerBeside(reference.values, `=${formula}`), reference[key], formula)),
+    );
+  });
+
+  it("answers DSTDEV, DSTDEVP, DVAR and DVARP by their exact path over every matching record", () => {
+    const reference = caseFor([1e153, -5e153, 1.9e154]);
+    const rows = [["x", "x"], ...reference.values.map((value, at) => [value, at === 0 ? "<>" : ""])];
+    const forms: [ReferenceKey, string][] = [
+      ["varS", "DVAR"],
+      ["varP", "DVARP"],
+      ["stdevS", "DSTDEV"],
+      ["stdevP", "DSTDEVP"],
+    ];
+    forms.forEach(([key, name]) => assert.equal(valueBelow(rows, `=${name}(A1:A4,"x",B1:B2)`), reference[key], name));
   });
 
   it("answers every generated case: exactly past the plain range, within a unit inside it", () => {
@@ -172,6 +176,8 @@ describe("the spread where its plain arithmetic holds", () => {
 });
 
 const SEED = Number(process.env["SPREAD_SEED"] ?? Date.now() % 1_000_000);
+// A seed whose shifted samples once broke a bound on the plain path, where only main's bits are promised.
+const PINNED_SEED = 566;
 const TRIALS = 300;
 const MAX_SIZE = 20;
 // Values within ±2^VALUE_EXPONENT; shifted by 2^k for k within these, their square roots stay normal numbers.
@@ -181,8 +187,6 @@ const HIGHEST_SHIFT = 1015;
 // Shifted by 2^k with k at or past these, the plain squares overflow or fall among the subnormal numbers.
 const OVERFLOWING_SHIFT = 600;
 const UNDERFLOWING_SHIFT = -560;
-// The plain path is within a unit of the exact spread for these samples and the exact path rounds once.
-const MAX_STEPS_BETWEEN_PATHS = 2;
 
 const sampleOf = (random: Random): number[] =>
   Array.from({ length: 2 + Math.floor(random() * (MAX_SIZE - 1)) }, () => (random() * 2 - 1) * 2 ** VALUE_EXPONENT);
@@ -191,29 +195,42 @@ const outsidePlainShift = (random: Random): number =>
   random() < 1 / 2 ? shiftBetween(random, OVERFLOWING_SHIFT, HIGHEST_SHIFT) : shiftBetween(random, LOWEST_SHIFT, UNDERFLOWING_SHIFT);
 const timesTwoTo = (values: readonly number[], shift: number): number[] => values.map((value) => value * 2 ** shift);
 
-describe("a sample shifted by a power of two", () => {
-  it(`shifts STDEV.S and STDEV.P by the same power wherever the plain squares leave the range (seed ${SEED})`, () => {
-    const random = seededRandom(SEED);
-    Array.from({ length: TRIALS }).forEach(() => {
-      const [values, first, second] = [sampleOf(random), outsidePlainShift(random), outsidePlainShift(random)];
-      [worksheetSampleStdev, worksheetPopulationStdev].forEach((spread) => {
-        const expected = exactlyTimesPowerOfTwo(Number(spread(timesTwoTo(values, first))), second - first);
-        if (!(expected >= SMALLEST_NORMAL && Number.isFinite(expected))) return;
-        assert.equal(spread(timesTwoTo(values, second)), expected, `seed ${SEED}: ${values.join(",")} at 2^${first} and 2^${second}`);
-      });
+/** A worksheet deviation beside the library's, which is main's arithmetic, and the key that picks its path. */
+const DEVIATIONS: [ReferenceKey, (values: number[]) => number | SpreadsheetError, (values: number[]) => number | SpreadsheetError][] = [
+  ["stdevS", worksheetSampleStdev, sampleStdev],
+  ["stdevP", worksheetPopulationStdev, populationStdev],
+];
+
+/** Where both shifts take the exact path, each answer is the exact spread rounded once, so they differ by the shift. */
+function checkExactShifts(seed: number): void {
+  const random = seededRandom(seed);
+  Array.from({ length: TRIALS }).forEach(() => {
+    const [values, first, second] = [sampleOf(random), outsidePlainShift(random), outsidePlainShift(random)];
+    const [atFirst, atSecond] = [timesTwoTo(values, first), timesTwoTo(values, second)];
+    DEVIATIONS.forEach(([key, spread]) => {
+      if (!takesExactPath(key, atFirst) || !takesExactPath(key, atSecond)) return;
+      const expected = exactlyTimesPowerOfTwo(Number(spread(atFirst)), second - first);
+      if (!(expected >= SMALLEST_NORMAL && Number.isFinite(expected))) return;
+      assert.equal(spread(atSecond), expected, `seed ${seed}: ${values.join(",")} at 2^${first} and 2^${second}`);
     });
   });
+}
 
-  it(`stays within two units of the unshifted spread at any shift (seed ${SEED})`, () => {
-    const random = seededRandom(SEED);
-    Array.from({ length: TRIALS }).forEach(() => {
-      const [values, shift] = [sampleOf(random), shiftBetween(random, LOWEST_SHIFT, HIGHEST_SHIFT)];
-      [worksheetSampleStdev, worksheetPopulationStdev].forEach((spread) => {
-        const expected = Number(spread(values)) * 2 ** shift;
-        if (expected < SMALLEST_NORMAL) return;
-        const steps = doubleStepsBetween(Number(spread(timesTwoTo(values, shift))), expected);
-        assert.ok(steps <= MAX_STEPS_BETWEEN_PATHS, `seed ${SEED}: ${values.join(",")} shifted by 2^${shift}: ${steps} steps`);
-      });
+/** Where a shifted sample takes the plain path, the answer is main's, bit for bit. */
+function checkPlainShifts(seed: number): void {
+  const random = seededRandom(seed);
+  Array.from({ length: TRIALS }).forEach(() => {
+    const shifted = timesTwoTo(sampleOf(random), shiftBetween(random, LOWEST_SHIFT, HIGHEST_SHIFT));
+    DEVIATIONS.forEach(([key, spread, library]) => {
+      if (takesExactPath(key, shifted)) return;
+      assert.equal(spread([...shifted]), library([...shifted]), `seed ${seed}: ${key} of ${shifted.join(",")}`);
     });
+  });
+}
+
+describe("a sample shifted by a power of two", () => {
+  [PINNED_SEED, SEED].forEach((seed) => {
+    it(`shifts STDEV.S and STDEV.P by the same power where both shifts take the exact path (seed ${seed})`, () => checkExactShifts(seed));
+    it(`answers main's STDEV.S and STDEV.P, bit for bit, where a shift takes the plain path (seed ${seed})`, () => checkPlainShifts(seed));
   });
 });

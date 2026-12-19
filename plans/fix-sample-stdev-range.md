@@ -38,9 +38,12 @@ Also left out: `overflowSafe` for the mean, median, AVEDEV, SKEW and others, and
 ## Approach
 
 Form main's plain sum of squared deviations first. Keep main's answer from it, bit for bit, wherever that sum is at
-most the largest double and at least the count times the smallest normal double: a square rounded among the subnormal
-numbers then cannot reach the sum's last digit. Outside that window, with every value finite, work
-n·Σu² − (Σu)² exactly in BigInt from the values as whole units of 2^−1074 (`exactRational.ts`), divide by n times the
+most the largest double and at least the count times the smallest normal double. The window is a compatibility choice,
+not an accuracy bound: it keeps main's answers where main's sum did not overflow and was not dominated by subnormal
+squares, but a square rounded among the subnormals can still move the sum's last digit inside it (±2^-510 with
+±1.5·2^-537). Outside that window, with every value finite, work
+n·Σu² − (Σu)² exactly in BigInt from the values as whole units of 2^−1074 (`exactRational.ts`), summing Σu and Σu² in
+one pass so no per-value BigInt is kept, divide by n times the
 divisor, and round once: `nearestOf` for a variance or DEVSQ, `nearestRootOf` for a standard deviation, subnormal and
 overflowing answers included. A plain sum of 0 over values that are all the same answers 0 without the exact sum.
 
@@ -56,11 +59,15 @@ its error.
   on and either side of both window edges, and near-equal samples.
 - `tests/engine/test_spreadRange.ts`: every fixture row exactly on the exact path and within a unit on the plain one;
   the window's two inclusive ends checked directly; the constant short-circuit and a sample whose plain sum is 0 but
-  whose values differ; main's in-window answers bit for bit; shifting a sample by powers of two outside the window
-  shifts STDEV.S and STDEV.P exactly.
+  whose values differ; main's in-window answers bit for bit; every worksheet name, SUBTOTAL and AGGREGATE form and D
+  form against rows where main and the exact path differ. Generated samples shifted by powers of two (a pinned seed and
+  a clock seed): where a shift takes the plain path, STDEV.S and STDEV.P equal the library's answer bit for bit; where
+  both shifts take the exact path, the answers differ by exactly the shift.
 - Each part was broken in turn (each window end made exclusive, the exact path replaced by the plain one, the root
-  taken from the rounded variance, the constant test made always true) and a test failed.
+  taken from the rounded variance, the constant test made always true, the window removed, each worksheet handler
+  wired back to the library alone) and a test failed. Removing the constant shortcut changes only the time taken.
 - A differential ran main's engine beside this one over generated ordinary and extreme samples, every target function
   and a set of the callers left on main, and the five library functions directly: nothing changed outside the target
   functions or inside the window.
-- A benchmark of STDEV.S and VAR.P against main on a long constant sample and a long ordinary one.
+- A benchmark of STDEV.S and VAR.P against main on a long constant sample and a long ordinary one, and the time and
+  peak memory of STDEV.S over a long alternating sample near the largest double, which takes the exact path.

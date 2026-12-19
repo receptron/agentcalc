@@ -22,10 +22,14 @@ const plainAnswer = (sum: number, divisor: number, root: boolean): number => (ro
 
 /** n·Σu² − (Σu)² for the values as whole units of 2^−1074: n times their squared deviations, in units squared. */
 function countTimesSquaredDeviations(values: readonly number[]): bigint {
-  const units = values.map(unitsOf);
-  const sum = units.reduce((total, unit) => total + unit, 0n);
-  const squares = units.reduce((total, unit) => total + unit * unit, 0n);
-  return BigInt(values.length) * squares - sum * sum;
+  const totals = values.reduce(
+    (running, value) => {
+      const unit = unitsOf(value);
+      return { sum: running.sum + unit, squares: running.squares + unit * unit };
+    },
+    { sum: 0n, squares: 0n },
+  );
+  return BigInt(values.length) * totals.squares - totals.sum * totals.sum;
 }
 
 /** The spread of finite values worked exactly and rounded once. */
