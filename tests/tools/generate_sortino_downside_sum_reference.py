@@ -47,3 +47,24 @@ def sortino(values, periods):
 for label, gain, large, small, count, target, periods in CASES + [generated(k) for k in range(GENERATED)]:
     values = excess([gain, large] + [small] * count, target)
     print(f'["{label}", {repr(float(sortino(values, periods)))}],')
+
+# Near the largest double, finite or #NUM! follows the rounding of the denominator: each case's exact ratio, as its
+# distance from the overflow threshold (the largest double plus half its last unit) in units of that last unit.
+UNIT = Fraction(2) ** 971
+THRESHOLD = Fraction(2) ** 1024 - Fraction(2) ** 970
+NEAR_OVERFLOW = [
+    ("finite, #NUM! before", 2.0**1023, 2.0**-29),
+    ("#NUM!, finite before", 8.988465674311588e307, 1.5 * 2.0**-29),
+]
+for label, gain, small in NEAR_OVERFLOW:
+    ratio = sortino([Fraction(gain), Fraction(-0.25)] + [Fraction(-small)] * 14, 4.0)
+    distance = (ratio - mpmath.mpf(THRESHOLD.numerator)) / mpmath.mpf(UNIT.numerator)
+    print(f'["{label}", {repr(float(distance))}],')
+
+# One shortfall at -√MAX beside many at -2^485: the plain sum of squares stays finite, its correction would not.
+# -1.3407807929942596e154 is the double nearest √MAX.
+CORRECTION_OVERFLOW = [-1.3407807929942596e154] + [-(2.0**485)] * 16381
+values = [Fraction(v) for v in CORRECTION_OVERFLOW]
+square = sum((v**2 for v in values), Fraction(0)) / len(values)
+print(f'["correction overflow mean square", {repr(float(square))}],')
+print(f'["correction overflow", {repr(float(sortino(values, 1.0)))}],')
