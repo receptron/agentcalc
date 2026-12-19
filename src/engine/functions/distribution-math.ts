@@ -7,6 +7,7 @@
 import { SMALLEST_NORMAL } from "../decimalText";
 import { centralNormalQuantile, isCentralProbability } from "./central-normal-quantile-math";
 import { normalQuantileOfLog } from "./log-normal-tail-math";
+import { nearerDouble } from "./nearer-double-math";
 import { normalCdfExcess } from "./normal-cdf-excess-math";
 import { nextAfter, twoSum } from "./double-double-math";
 import { logsOfRatioShare } from "./ratio-share-math";
@@ -76,12 +77,7 @@ function isNearHalfway(rounded: number, error: number): boolean {
 }
 
 /** z or its neighbour towards the root, whichever is nearer: the root lies −(Φ(z) − p)/φ(z) from z. */
-function nearerToRoot(z: number, p: number): number {
-  const offset = -normalCdfExcess(z, p) / normalDensity(z);
-  if (offset === 0) return z;
-  const neighbour = nextAfter(z, offset);
-  return Math.abs(offset) > Math.abs(neighbour - z) / 2 ? neighbour : z;
-}
+const nearerToRoot = (z: number, p: number): number => nearerDouble(z, -normalCdfExcess(z, p) / normalDensity(z));
 
 /** The z with P(Z ≤ z) = p from a start within Halley's reach, rounded to the nearer double where the step is near halfway. */
 function seriesQuantile(start: number, p: number): number {

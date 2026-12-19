@@ -1,14 +1,17 @@
 // The normal quantile from 1e-5 to 1 − 1e-5, refined on Φ − p in double-double, against
 // fixtures/normal-quantile-nearest-reference.json (tests/tools/generate_normal_quantile_nearest_reference.py):
 //   - normalQuantile and NORM.S.INV land on the double nearest √2·erfinv(2p − 1) at every generated p, including p
-//     whose quantile lies within a hundredth of a unit of halfway between two doubles
+//     whose quantile lies within a hundredth of a unit of halfway between two doubles, some inside the engine's screen
+//   - the rounding decision, from Φ − p at either double beside halfway, keeps the nearer one at every such p
 //   - outside the band, engine snapshots of main's answers, which the series must not move
 //   - normalCdfExcess keeps Φ(z) − p far below a double's own spacing at p
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { normalQuantile } from "../../src/engine/functions/distribution-math.ts";
+import { normalDensity, normalQuantile } from "../../src/engine/functions/distribution-math.ts";
+import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
+import { nearerDouble } from "../../src/engine/functions/nearer-double-math.ts";
 import { normalCdfExcess } from "../../src/engine/functions/normal-cdf-excess-math.ts";
 import { valuesOf } from "./formulaColumns.ts";
 
@@ -40,6 +43,7 @@ const numberField = (value: unknown, field: string): number => {
 const quantileCasesOf = (key: string): QuantileCase[] => listOf(key).map((value) => ({ p: numberField(value, "p"), z: numberField(value, "z") }));
 const quantileCases = quantileCasesOf("quantile");
 const halfwayCases = quantileCasesOf("halfway");
+const halfwayTowards = listOf("halfway").map((value) => numberField(value, "toward"));
 const excessCases: ExcessCase[] = listOf("excess").map((value) => ({
   z: numberField(value, "z"),
   p: numberField(value, "p"),
@@ -80,6 +84,22 @@ const OUTSIDE_BAND_SNAPSHOTS: [number, number][] = [
   [0.9999999, 5.199337582290661],
   [0.9999999999, 6.361340889697422],
 ];
+
+describe("the rounding decision beside halfway", () => {
+  const offsetAt = (z: number, p: number): number => -normalCdfExcess(z, p) / normalDensity(z);
+
+  it("keeps the nearer double, and moves to it from the far one", () => {
+    halfwayCases.forEach(({ p, z }, index) => {
+      const far = nextAfter(z, halfwayTowards[index] ?? 0);
+      assert.ok(Object.is(nearerDouble(z, offsetAt(z, p)), z), `kept at p=${p}`);
+      assert.ok(Object.is(nearerDouble(far, offsetAt(far, p)), z), `moved at p=${p}`);
+    });
+  });
+
+  it("keeps z where the root is z itself", () => {
+    assert.ok(Object.is(nearerDouble(1, 0), 1));
+  });
+});
 
 describe("the normal quantile outside the series' band", () => {
   it("keeps main's answers, bit for bit", () => {

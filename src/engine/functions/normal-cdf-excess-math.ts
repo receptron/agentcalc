@@ -1,8 +1,9 @@
 /**
  * Φ(z) − p for the standard normal at |z| ≤ 4.5, from Φ's Maclaurin series
  * ½ + z/√(2π)·Σ wⁿ/(n!(2n + 1)), w = −z²/2, summed in double-double: the alternating terms cancel, and the
- * difference from p keeps the digits a double Φ rounds away. Its error near |z| = 4.3 is about 1e-10 of a unit of z
- * once divided by φ(z), so it decides the nearer double unless the root is that close to halfway. Pure.
+ * difference from p keeps the digits a double Φ rounds away. Divided by φ(z), its error is of the order of 1e-10 of a
+ * unit of z near |z| = 4.3 (observed up to 1.6e-10, an observed scale, not a bound) and far smaller further in; a root
+ * nearer halfway than that may be rounded either way. Pure.
  */
 
 import { ddAdd, ddDivideBy, ddMultiply, ddOf, ddProduct, ddValue, type DoubleDouble } from "./double-double-math";
