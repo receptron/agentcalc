@@ -17,13 +17,15 @@ The same family, found while widening the view:
 ## Fix
 
 - Rule: one pure predicate, `mayRescue` (new, `ratio-rescue-math.ts`), decides the path for both ratios. It is true
-  only for finite excess returns, a finite level and finite periods above 0. Every other input takes main's SHARPE or
-  SORTINO verbatim, with main's checks in main's order. The rule deliberately rejects some inputs the rescue would
+  only for finite excess returns, a finite level and finite periods above 0. Every other input takes a path that
+  preserves main's SHARPE or SORTINO results and error precedence, with main's checks in main's order (historical: as
+  of this fix; #333 later reworked SORTINO's rescue path as one exact rational, while rejected inputs still keep
+  main's plain squares, see `plans/fix-sortino-downside-sum.md`). The rule deliberately rejects some inputs the rescue would
   answer safely (a tiny shortfall with periods NaN or +Infinity): they keep main's answer, which may be less good.
 - In range: on the rescue path, `annualisedRatio` still divides main's plain way wherever main's plain mean is finite
   and the spread sits at exponent 0. Only finite inputs whose plain mean or spread left the range take the scaled path.
 - SHARPE's spread: `scaledSampleStdev` (#324), a `ScaledNumber`. Exponent 0 is the plain `sampleStdev`.
-- SORTINO's downside deviation: `scaledDownsideDeviation` (new, `downside-deviation-math.ts`). It is main's plain root
+- SORTINO's downside deviation (historical: removed by #333): `scaledDownsideDeviation` (new, `downside-deviation-math.ts`). It is main's plain root
   at exponent 0 unless the squares of finite excess returns made it 0 or infinite; then it is the root of the shortfalls shifted
   down by their largest power of two (`scaleExponent` over the shortfalls, not the whole excess, so tiny shortfalls
   beside large gains are shifted up), its squares summed with Neumaier's compensation (`compensatedSum`), since
@@ -38,7 +40,8 @@ The same family, found while widening the view:
 
 Fixed: `SHARPE` and `SORTINO` for any series of finite excess returns whose plain mean or spread left the double
 range. Every answer whose plain mean and spread were in range, or that `mayRescue` rejects (a non-finite return,
-level or periods, or periods at or below 0), is unchanged bit for bit.
+level or periods, or periods at or below 0), was unchanged bit for bit by this fix. Since #333 SORTINO's rescue path is one exact rational and its in-range
+answers change; rejected inputs still keep main's arithmetic (`plans/fix-sortino-downside-sum.md`).
 
 Left:
 
