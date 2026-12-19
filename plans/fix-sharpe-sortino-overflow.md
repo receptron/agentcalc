@@ -16,24 +16,33 @@ The same family, found while widening the view:
 
 ## Fix
 
-- Mean: `overflowFreeMean` (#324). It is `sampleMean` wherever that is finite or a return is not, so every finite
-  mean is unchanged.
+- Gate: `annualisedRatio` keeps main's `sampleMean / spread · √periods` wherever main's plain mean is finite and the
+  spread sits at exponent 0, and wherever a value is not finite (its mean is then not finite either). Only the
+  remaining cases, finite excess returns whose plain mean or spread left the range, take the scaled path.
 - SHARPE's spread: `scaledSampleStdev` (#324), a `ScaledNumber`. Exponent 0 is the plain `sampleStdev`.
 - SORTINO's downside deviation: `scaledDownsideDeviation` (new, `downside-deviation-math.ts`). It is main's plain root
-  at exponent 0 unless that root is 0 or infinite; then it is the root of the shortfalls shifted down by their largest
-  power of two (`scaleExponent` over the shortfalls, not the whole excess, so tiny shortfalls beside large gains are
-  shifted up). Shifting by a power of two is exact, so the root shifts by the same power and nothing else.
-- Ratio: `meanOverSpread` divides plainly at exponent 0, the main path bit for bit; a shifted spread goes through
-  `scaledRatio` (`scaledSum.ts`), which brings both near 1 and restores the power once, so the common power cancels.
+  at exponent 0 unless finite shortfalls' squares made it 0 or infinite; then it is the root of the shortfalls shifted
+  down by their largest power of two (`scaleExponent` over the shortfalls, not the whole excess, so tiny shortfalls
+  beside large gains are shifted up), its squares summed with Neumaier's compensation (`compensatedSum`), since
+  shifted the largest square is near 1 and a plain sum drops every square below half its last unit.
+- Scaled path: `annualisedScaledRatio` (new, `scaled-ratio-math.ts`) forms `(Σ over / n) / spread · √periods` with
+  every power of two carried apart until the end. The numerator is the exact sum (`dyadicScaledSum`), not a rounded
+  mean, so a sum that rounds to 0 or drops its small terms keeps its sign and digits; √periods is applied before the
+  power is restored, so a tiny ratio times a huge √periods, or a ratio just past the largest double brought back by a
+  small one, is kept. It goes through `scaledProduct` and `scaledRatio`.
 
 ## Scope
 
-Fixed: `SHARPE` and `SORTINO` for any series of finite excess returns. Changed answers are only those whose plain
-mean, spread or downside deviation left the double range on main; every answer whose intermediates were in range is
-unchanged bit for bit.
+Fixed: `SHARPE` and `SORTINO` for any series of finite excess returns whose plain mean or spread left the double
+range. Every answer whose plain mean and spread were in range, or with a value that is not finite, is unchanged bit
+for bit, except one error: `SORTINO` of an infinite return beside shortfalls whose squares all underflow is `#NUM!`
+(its mean is infinite) where it was `#DIV/0!`.
 
 Left:
 
+- SHARPE inherits `sampleStdev`'s spread, as `STDEV.S` does: a spread of distinct tiny values that underflows to 0 is
+  `#DIV/0!` (`=SHARPE({1E-200,2E-200},0,1)`), and neighbours near the largest double lose their gap where
+  `sampleStdev`'s overflow rescue rounds them (`=SHARPE({1E308,1.0000000000000002E308},0,1)`) (#329).
 - An excess `r - level` that itself overflows (`r` near the largest double and `level` of the other sign): the
   inputs to every rule are then infinite, as on main.
 - Shortfalls whose squares fall among the subnormals without all reaching 0 keep main's plain root and its lost
@@ -43,20 +52,28 @@ Left:
 
 ## Limits
 
-- An overflowing mean is the exact sum rounded once, then divided, as in #324.
-- The rescued root and ratio each round once; a ratio among the subnormals rounds twice, the mantissas' quotient
-  before its power is restored.
+- The scaled path rounds: the exact sum to 53 bits; SHARPE's shifted spread as `sampleStdev` rounds it, or SORTINO's
+  shifted squares, their compensated sum, its division by n and its root; √periods; the sum times √periods; n times
+  the spread's mantissa; the quotient; and, for a subnormal answer, once more as its power is restored. Shifting a
+  value far below the largest can also round it among the subnormals, below any digit of the result.
+- Near the largest double the finite-or-`#NUM!` decision follows those roundings, as #319's does for `VAR.PARAM`:
+  `=SORTINO({8.778810012547002E127,-2.819417967180913E-181,0},0,1)` is `#NUM!`, though its exact ratio lies a fraction
+  of a unit below the largest double; the test pins it as an engine snapshot.
 
 ## Verification
 
-- Differential: main's `risk-metrics-math.ts` copied verbatim into a scratch harness, run beside the new code over
-  generated series (near-largest values of both signs, wide magnitudes, subnormals, signed zeros, NaN and infinities,
-  equal values, empty and short series), levels and periods, comparing numbers with `Object.is` and errors as strings.
-  Every answer finite on main must be unchanged or have had an out-of-range intermediate over finite excess returns;
-  a sample of changed answers is held to an exact-Fraction mpmath oracle.
+- Differential: main's `risk-metrics-math.ts` (`origin/main`) copied verbatim into a scratch harness, run beside the
+  new code over generated series (near-largest values of both signs, wide magnitudes, subnormals, signed zeros, NaN
+  and infinities, powers of two far apart, equal values, empty and short series), levels, and periods (tiny, huge,
+  fractional, at or below 0, infinite), comparing numbers with `Object.is` and errors as strings. No answer whose
+  plain mean and spread were in range, or with a non-finite value, may change; every answer finite on main that
+  changed must have been ±0 from a division by infinity; a sample of changed answers is held to an exact-Fraction
+  mpmath oracle.
 - References from mpmath in `tests/tools/generate_sharpe_sortino_overflow_reference.py`, pinned in
   `tests/engine/test_sharpeSortinoOverflow.ts` with the abnormal inputs (empty, one value, no spread, no shortfall,
   NaN and infinities, periods at or below 0) and the unit tests of `scaledDownsideDeviation`.
-- Each listed reversion fails at least one test: either plain mean restored, the spread unshifted, the ratio ignoring
-  the power, the rescue dropped, its overflow or underflow branch dropped, the shift taken over the whole excess or
-  applied the wrong way, and a non-finite return kept on the plain path.
+- Each listed reversion fails at least one test: the plain mean kept where it overflows, a shifted spread sent down
+  the plain path, the spread unshifted, the exact sum replaced by a plain one, the count or √periods dropped from the
+  scaled path, √periods applied after the power is restored, the rescued squares summed plainly, the rescue dropped,
+  the shift taken over the whole excess or applied the wrong way, non-finite shortfalls rescued, non-finite inputs
+  sent down the scaled path, and forcing non-finite inputs onto the plain path.

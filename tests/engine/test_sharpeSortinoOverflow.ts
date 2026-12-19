@@ -8,8 +8,10 @@ import { valuesOf } from "./formulaColumns.ts";
 import { scaledDownsideDeviation } from "../../src/engine/functions/downside-deviation-math.ts";
 import { sharpeRatio, sortinoRatio } from "../../src/engine/functions/risk-metrics-math.ts";
 
-// The engine's mean, spread and root each round once, so a ratio can sit a couple of units from mpmath's.
+// The engine rounds its spread, root, √periods and quotient on the way, so a ratio can sit a couple of units from mpmath's.
 const RELATIVE_UNITS = 2;
+
+const MANY_SMALL_SQUARES = 10_000;
 
 const answerOf = (formula: string): unknown => valuesOf([formula])[0];
 
@@ -30,6 +32,10 @@ describe("SHARPE past the double range of its mean or spread", () => {
   it("answers where the spread itself is past the largest double, which made the ratio 0", () => {
     assertNear("=SHARPE({1.79E308,-1E308},0,1)", 0.20022019969081453);
     assertNear("=SHARPE({-1.7E308,1.7E308,1.7E308},0,252)", 4.58257569495584);
+  });
+
+  it("annualises before the power of two is restored, so a tiny ratio times a huge √periods is kept", () => {
+    assertNear("=SHARPE({1E308,1E308,-1E308,-1E308,1E-100},0,1E308)", 2e-255);
   });
 
   it("keeps its errors: no spread, one return, a non-finite one and periods at or below 0", () => {
@@ -58,8 +64,30 @@ describe("SORTINO past the double range of its mean or squared shortfalls", () =
     assert.equal(sortinoRatio([-5e-324], 0, 1), -1);
   });
 
+  it("carries the mean exactly, so a sum that rounds to 0 or loses its small terms keeps its sign and digits", () => {
+    assertNear("=SORTINO({-5E-324,0},0,1)", -0.7071067811865476);
+    assertNear("=SORTINO({1E200,1,-1E200,-0.5},0,1)", 2.5e-201);
+  });
+
+  it("annualises before the power of two is restored", () => {
+    assertNear("=SORTINO({1E308,1E308,-0.1},0,0.01)", 1.1547005383792515e308);
+    assertNear("=SORTINO({1E308,1E308,-1E308,-1E308,1E-100},0,1E308)", 3.1622776601683793e-255);
+  });
+
+  it("sums the shifted squares compensated, so many small ones beside a large one are kept", () => {
+    const shortfalls = [-(2 ** 665), ...Array.from({ length: MANY_SMALL_SQUARES }, () => -(2 ** 638))];
+    const ratio = sortinoRatio(shortfalls, 0, 1);
+    const expected = -0.010000245058303683;
+    assert.ok(Math.abs(Number(ratio) - expected) <= RELATIVE_UNITS * Number.EPSILON * Math.abs(expected), String(ratio));
+  });
+
   it("answers #NUM! where the ratio itself passes the largest double", () => {
     assert.equal(answerOf("=SORTINO({1,2,-5E-324},0,1)"), "#NUM!");
+  });
+
+  it("decides finite or #NUM! on its rounded quotient within a fraction of a unit of the largest double", () => {
+    // Engine snapshot: mpmath's ratio lies below the largest double by a fraction of a unit and rounds to it.
+    assert.equal(answerOf("=SORTINO({8.778810012547002E127,-2.819417967180913E-181,0},0,1)"), "#NUM!");
   });
 
   it("keeps its errors: no shortfall, empty input, a non-finite return and periods at or below 0", () => {

@@ -31,7 +31,18 @@ CASES = [
     ("SORTINO", [1.7e308, 1e308, -1.0], 0.0, 1.0),
     ("SORTINO", [1.0, 2.0, -5e-324], 0.0, 1.0),
     ("SORTINO", [3.0, -1e-170, -2e-170], 0.0, 12.0),
+    ("SORTINO", [-5e-324, 0.0], 0.0, 1.0),
+    ("SORTINO", [1e200, 1.0, -1e200, -0.5], 0.0, 1.0),
+    ("SORTINO", [1e308, 1e308, -0.1], 0.0, 0.01),
+    ("SHARPE", [1e308, 1e308, -1e308, -1e308, 1e-100], 0.0, 1e308),
+    ("SORTINO", [1e308, 1e308, -1e308, -1e308, 1e-100], 0.0, 1e308),
+    ("SORTINO", [8.778810012547002e127, -2.819417967180913e-181, 0.0], 0.0, 1.0),
 ]
+
+# One shortfall of -2^665 and many of -2^638: shifted, each small square lies below half the large one's last unit.
+MANY_SMALL_SQUARES = 10_000
+LARGE_SHORTFALL = -(2.0**665)
+SMALL_SHORTFALL = -(2.0**638)
 
 
 def excess(returns, level):
@@ -62,4 +73,7 @@ def sortino(values, periods):
 for name, returns, level, periods in CASES:
     values = excess(returns, level)
     answer = sharpe(values, periods) if name == "SHARPE" else sortino(values, periods)
-    print(name, returns, level, periods, repr(float(answer)))
+    print(name, returns, level, periods, repr(float(answer)), mpmath.nstr(answer, 25))
+
+squares = [LARGE_SHORTFALL] + [SMALL_SHORTFALL] * MANY_SMALL_SQUARES
+print("SORTINO", "[-2^665] + 10000 x [-2^638]", 0.0, 1.0, repr(float(sortino(excess(squares, 0.0), 1.0))))
