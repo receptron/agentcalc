@@ -128,6 +128,19 @@ CASES = [
     ("CSC(x/3)^2", sp.csc(x / 3) ** 2, [(0.5, 9)]),
     ("POWER(COT(-x), 2)", sp.cot(-x) ** 2, [(-3, -0.5)]),
     ("3*TAN(x)^2 - SEC(x)^2/2", 3 * sp.tan(x) ** 2 - sp.sec(x) ** 2 / 2, [(-1.4, 1.4)]),
+    ("TANH(x)^2", sp.tanh(x) ** 2, [(-3, 4)]),
+    ("TANH(2*x + 1)^2", sp.tanh(2 * x + 1) ** 2, [(-2, 3)]),
+    ("x*SEC(x)^2", x * sp.sec(x) ** 2, [(-1.4, 1.4)]),
+    ("(2*x + 3)*SEC(2*x)^2", (2 * x + 3) * sp.sec(2 * x) ** 2, [(-0.7, 0.7)]),
+    # As above, sympy 1.14.0 leaves these sec² forms unintegrated and integrates the 1/cos² ones.
+    ("(2*x + 3)*SEC(2*x + 1)^2", (2 * x + 3) / sp.cos(2 * x + 1) ** 2, [(-1, 0.25)]),
+    ("x/2*SEC(x/3)^2", x / 2 / sp.cos(x / 3) ** 2, [(-4, 4.5)]),
+    ("x*CSC(x)^2", x * sp.csc(x) ** 2, [(0.2, 3)]),
+    ("x*SEC(x)*TAN(x)", x * sp.sec(x) * sp.tan(x), [(-1.4, 1.4)]),
+    ("TAN(3*x)*SEC(3*x)*(x - 1)", sp.tan(3 * x) * sp.sec(3 * x) * (x - 1), [(-0.5, 0.5)]),
+    ("x*CSC(x)*COT(x)", x * sp.csc(x) * sp.cot(x), [(0.2, 3)]),
+    ("SEC(x)*TAN(x)", sp.sec(x) * sp.tan(x), [(-1.4, 1.4)]),
+    ("CSC(2*x)*COT(2*x)", sp.csc(2 * x) * sp.cot(2 * x), [(0.1, 1.5)]),
 ]
 
 
