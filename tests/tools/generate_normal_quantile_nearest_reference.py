@@ -10,7 +10,7 @@ Writes tests/engine/fixtures/normal-quantile-nearest-reference.json:
     tests/engine/test_normalQuantileNearest.ts asks normalQuantile for exactly that double.
   - "excess": for z over [−4.5, 4.5], p the double nearest Φ(z) and a neighbour of it, Φ(z) − p rounded to a double.
 Each value is repr(float(x)), the shortest literal that reads back as the double.
-Regenerate with:  uv run tests/tools/generate_normal_quantile_nearest_reference.py
+Regenerate with:  uv run tests/tools/generate_normal_quantile_nearest_reference.py && yarn prettier --write tests/engine/fixtures/normal-quantile-nearest-reference.json
 """
 
 import json
@@ -55,7 +55,7 @@ def main():
     rng = random.Random(SEED)
     out = {"quantile": [{"p": p, "z": quantile(p)} for p in drawn_ps(rng)], "excess": excess_cases(rng)}
     target = Path(__file__).resolve().parent.parent / "engine" / "fixtures" / "normal-quantile-nearest-reference.json"
-    target.write_text(json.dumps(out, indent=1, allow_nan=False) + "\n")
+    target.write_text(json.dumps(out, indent=2, allow_nan=False) + "\n")
     print(f"wrote {target}: quantile {len(out['quantile'])}, excess {len(out['excess'])}")
 
 
