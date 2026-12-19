@@ -50,8 +50,7 @@ export function replayedStop(table: FittingTable): Replay {
 }
 
 /** Why the replayed stop breaks scipy's rules; null where the rule it reports holds at the point it reports. */
-export function brokenStop(table: FittingTable): string | null {
-  const { objective, box, stop } = replayedStop(table);
+export function brokenStop({ objective, box, stop }: Replay): string | null {
   const there = objective([...stop.x]).value;
   if (there !== stop.value) return `${stop.stop}: value ${stop.value} is ${there} at its point`;
   return ruleHolds(stop, objective, box) ? null : `${stop.stop} does not hold at ${JSON.stringify(stop.x)}`;

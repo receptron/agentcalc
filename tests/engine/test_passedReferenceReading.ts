@@ -1,0 +1,102 @@
+// What reading an IFERROR, IFNA or LET beside `:` evaluates (passedReference.ts): only plain references, and a LET
+// whose values are all plain references, so a nest costs what it costs on main (#277). Rerun with
+// PASSED_REFERENCE_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { directlyPassed, type PassingReader } from "../../src/engine/passedReference.ts";
+import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { cellAt } from "./cellAccess.ts";
+import { A1_B2, GRID, ROWS } from "./passedReferenceSheet.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
+
+const baseSeed = Number(process.env["PASSED_REFERENCE_SEED"] ?? Date.now() % 1_000_000);
+const takes = (): boolean => true;
+
+// Arguments a generated call is built from: plain cells and ranges, values, errors, groupings and calls.
+const LEAVES = ["B2", "A11", "F8", "Sheet2!A1", "B2:C3", "B2:B2", "7", "1/0", "NA()", "(B2)", "", "SUM(B2)", "RAND()", "OFFSET(C3,0,0)"];
+const CALLS = ["IFERROR", "IFNA", "LET", "IF"];
+const CALL_DEPTH = 3;
+const SAMPLES = 400;
+
+/** An argument: a leaf, or a generated call `depth` deep at most. */
+const argumentOf = (random: Random, depth: number): string => (depth > 1 && random() < 1 / 3 ? generatedCall(random, depth - 1) : pick(random, LEAVES));
+
+/** A generated IFERROR, IFNA, LET or IF call, sometimes with a count of arguments it does not take. */
+function generatedCall(random: Random, depth: number): string {
+  const name = pick(random, CALLS);
+  if (name === "LET") return `LET(x,${argumentOf(random, depth)},${pick(random, ["x", argumentOf(random, depth)])})`;
+  const args = Array.from({ length: pick(random, [2, 2, 2, 1, 3]) }, () => argumentOf(random, depth));
+  return `${name}(${args.join(",")})`;
+}
+
+/** A reader that records each text it is asked to evaluate, answering 0. */
+function recordingReader(): { reader: PassingReader; evaluated: string[] } {
+  const evaluated: string[] = [];
+  const reader: PassingReader = {
+    evaluateKeepingTables: (text) => {
+      evaluated.push(text);
+      return 0;
+    },
+    takesLetArguments: takes,
+    namesMissingSheet: () => false,
+  };
+  return { reader, evaluated };
+}
+
+describe(`what an IFERROR, IFNA or LET beside \`:\` evaluates (seed ${baseSeed})`, () => {
+  it("is only plain references, and a LET whose values are all plain references", () => {
+    const random = seededRandom(baseSeed);
+    Array.from({ length: SAMPLES }, () => generatedCall(random, CALL_DEPTH)).forEach((call) => {
+      const { reader, evaluated } = recordingReader();
+      directlyPassed(call, reader);
+      evaluated.forEach((text) => assert.ok(isPlainReference(text) || plainLetReference(text, takes) !== null, `seed ${baseSeed}: ${call} evaluates ${text}`));
+    });
+  });
+});
+
+const counted = { calls: 0 };
+// TEST.COUNTED(x): x, each evaluation of it counted.
+functionRegistry.register({
+  name: "TEST.COUNTED",
+  minArgs: 1,
+  maxArgs: 1,
+  handler: ([arg = ""], context) => {
+    counted.calls += 1;
+    return context.evaluateFormula(arg);
+  },
+});
+
+// A nest: its core, how each level wraps the one inside, what it answers and how often origin/main evaluates its
+// core, the same at every depth.
+const NESTS: readonly (readonly [string, string, (inner: string) => string, CellValue, number])[] = [
+  ["a value nest with a chooser fallback", "TEST.COUNTED(B2)", (inner) => `SUM(A1:IFERROR(${inner},IF(TRUE,0,1)))`, "#VALUE!", 1],
+  ["a value nest round IFNA", "TEST.COUNTED(B2)", (inner) => `SUM(A1:IFNA(${inner},0))`, "#VALUE!", 1],
+  ["a nest with a reference fallback", "TEST.COUNTED(B2)", (inner) => `SUM(A1:IFERROR(${inner},B2))`, "#VALUE!", 1],
+  ["a chooser passing the nest", "TEST.COUNTED(B2)", (inner) => `SUM(A1:IFERROR(IF(FALSE,B2,${inner}),0))`, "#VALUE!", 1],
+  ["a plain first cell with the nest second", "TEST.COUNTED(B2)", (inner) => `SUM(A1:IFERROR(B2,SUM(${inner})))`, A1_B2, 0],
+];
+const NEST_DEPTHS = [1, 2, 3, 4, 5, 6, 8];
+
+/** How often the core of `formula` is evaluated in one calculation of it, and what it answers. */
+function countedAnswer(formula: string): { calls: number; answer: CellValue } {
+  counted.calls = 0;
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...GRID.map((row) => [...row]), [{ v: formula }]] }]);
+  assert.ok(sheet, "the sheet is calculated");
+  return { calls: counted.calls, answer: cellAt(sheet.data, ROWS, 0) };
+}
+
+describe("a nest of IFERRORs or IFNAs beside the range operator, calculated by the engine", () => {
+  NESTS.forEach(([title, core, wrap, expected, readsOnMain]) => {
+    it(`evaluates its core as often as main does at every depth: ${title}`, () =>
+      NEST_DEPTHS.forEach((depth) => {
+        const formula = `=${Array.from({ length: depth }).reduce<string>((inner) => wrap(inner), core)}`;
+        const { calls, answer } = countedAnswer(formula);
+        assert.deepEqual(answer, expected, formula);
+        assert.equal(calls, readsOnMain, `depth ${depth}`);
+      }));
+  });
+});
