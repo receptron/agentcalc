@@ -291,6 +291,10 @@ describe("forms outside the permitted ones", () => {
       ["=ROWS(A1:IFERROR(ATAN2,D5))", 1],
       ["=ROWS(A1:LET(x,ATAN2,B2))", "#VALUE!"],
       ["=ROWS(A1:IFERROR(XFE1,1))", "#VALUE!"],
+      ["=ROWS(A1:B5 (A1):IFERROR(B2,Sheet2!A1))", "#VALUE!"],
+      ["=ROWS(A1:$B5 (A1):IFERROR(B2,Sheet2!A1))", "#VALUE!"],
+      ["=ROWS(A1:B$5 (A1):IFNA(B2,Sheet2!A1))", "#VALUE!"],
+      ["=ROWS(A1:$B$5 (A1):LET(x,Sheet2!A1,B2))", "#VALUE!"],
     ]);
   });
 
@@ -333,6 +337,7 @@ describe("holdsBracketedRangeOperand", () => {
     assert.equal(holdsBracketedRangeOperand("ROWS(A1:OFFSET(A1,ROWS((A1):B2),0))"), true);
     assert.equal(holdsBracketedRangeOperand("ROWS(B1 (A1):IFERROR(B2,1))"), true);
     assert.equal(holdsBracketedRangeOperand("ROWS(LOG10 (A1):IFERROR(B2,1))"), true);
+    ["B5", "$B5", "B$5", "$B$5"].forEach((cell) => assert.equal(holdsBracketedRangeOperand(`ROWS(A1:${cell} (A1):IFERROR(B2,1))`), true, cell));
   });
 
   it("ignores a call's arguments, spaced or not, brackets away from a range operator, and a literal", () => {

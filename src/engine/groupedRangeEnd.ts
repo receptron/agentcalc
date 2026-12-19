@@ -2,8 +2,9 @@
  * Whether a formula, as written, holds a bracketed operand beside any range operator (`(A1):B2`, `A1:(B2)`,
  * `OFFSET(A1,ROWS((A1):B2),0)`), at any depth. A chain naming a sheet keeps such brackets, and a reference written in
  * for an IFERROR, IFNA or LET there would leave them round one operand, so none is rewritten from such a formula.
- * Brackets after a function's name, spaces between or not, are its arguments (`OFFSET (A1,0,0):B2`, `ATAN2(1,2):A1`);
- * after a cell and a space they group (`B1 (A1)`, an intersection). Pure: reads the formula's tokens, literals blanked.
+ * Brackets right after a name are its arguments (`ATAN2(1,2):A1`). After a space they group behind a name spelled as a
+ * cell on the grid (`B1 (A1)`, `$B$5 (A1)`, `LOG10 (A1)`, intersections), and are arguments behind any other name
+ * (`OFFSET (A1,0,0):B2`). Pure: reads the formula's tokens, literals blanked.
  */
 
 import { isCellReferenceName } from "./boundNames";
@@ -11,6 +12,7 @@ import { evaluatorFormTokens } from "./evaluatorFormTokens";
 import { isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
 
 const RANGE_OPERATOR = ":";
+const ABSOLUTE_MARK = "$";
 
 /** For each `)` of `tokens`, the index of the `(` it closes; -1 for any other token or an unmatched one. */
 function openers(tokens: readonly FormulaToken[]): number[] {
@@ -26,7 +28,7 @@ function openers(tokens: readonly FormulaToken[]): number[] {
 function groups(tokens: readonly FormulaToken[], open: number, spaced: boolean): boolean {
   const before = tokens[open - 1];
   if (before?.kind !== "word") return true;
-  return spaced && isCellReferenceName(before.text);
+  return spaced && isCellReferenceName(before.text.replaceAll(ABSOLUTE_MARK, ""));
 }
 
 /** Whether the range operator at `at` of the spaceless `tokens` has a bracketed operand on either side. */
