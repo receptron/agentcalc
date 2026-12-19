@@ -22,33 +22,72 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   least 2^-53·Φ, so the dropped tail is below 2^-54 of it, under the arithmetic's own error. Each Horner step does
   ddMultiply then ddAdd's operations in the same order, kept in locals, because allocating their pairs cost more than
   the arithmetic.
-- `normalCdf(z)` is `normalCdfSeries(z)` for |z| ≤ SERIES_REACH, rounded once, so it lands on the nearest double but
-  within the series' own error of halfway. Beyond the reach, ±Infinity and NaN keep `normalUpperTail(−z)`.
-  `normalUpperTail`, `normalCdfExcess` and the quantile's band are unchanged.
+  `seriesTermCount(z)` is that N, pure and exported so the cut is tested on its own.
+- `normalCdf(z)` is `normalCdfSeries(z)` for |z| ≤ SERIES_REACH, rounded once. The promise: the nearest double, except
+  where Φ(z) lies within 2^-52·K(z) of a unit of halfway between two, where it is one of the two. K(z) =
+  (½ + |z|/√(2π)·Σ cₙ|w|ⁿ)/Φ(z) is the sum's condition: ½ + z/√(2π)·Σ cancels for z < 0, and the double-double
+  error, a few 2^-106 of the largest partial sums, is amplified by ½/Φ in units of Φ. The band is an observed envelope,
+  not a proof: the double-double error measured against mpmath over thousands of z per half-unit bin of z stays within
+  it, closest at about half of it; it is widest near −SERIES_REACH and falls fast towards 0 and the upper side. Run
+  `tests/tools/generate_normal_cdf_nearest_reference.py` for each z's "band". No higher-precision fallback is taken
+  inside the band: it costs a second evaluation for a gain of one unit on a set of z that rarely occurs.
+  Beyond the reach, ±Infinity and NaN keep `normalUpperTail(−z)`. `normalUpperTail`, `normalCdfExcess` and the
+  quantile's band are unchanged.
+- `narrow-normal-mass-math.ts`: `narrowLogMass(a, b)`, log(Φ(b) − Φ(a)) as log(b − a) + log φ(m), m the midpoint, where
+  that is accurate. Expanding φ about m, ∫ₐᵇ φ = 2hφ(m)(1 + ε) with h the half-width and |ε| ≤ h²/6 + U²e^U/2,
+  U = |m|h + h²/2 (the h²/6 from the second-order term, the rest from the remainder of e^(−mt − t²/2) past its linear
+  part, which integrates to 0). The midpoint form is taken where that bound is at most NARROW_SHARE, a quarter of a
+  unit, so it is as accurate as Φ(b) − Φ(a) could be rounded, where the difference itself would cancel all but a share
+  of about h of Φ's digits or round to 0. `truncnorm-family.ts` `logMass` takes it first, so pdf, cdf, sf and the
+  log-likelihood use it; `logTails` takes it through `logMass` for each sub-interval; `truncatedQuantile` answers
+  a + q·(b − a) there, the CDF being linear to that share. The fits take it with the rest of `logMass`.
+- `logDensityFor(shapes)`, optional on a `StandardFamily`, returns the log density with the shapes' invariants taken
+  once. truncnorm's takes `logMass(a, b)` once rather than per row; `logDensities` in `distribution-fit-families.ts`
+  hoists it, the support and log(scale) over a column, and `logLikelihood` and `shaped-fits.ts` sum it. Bit-identical:
+  DIST.FIT over every fit family and generated samples answers the same doubles as before.
 
 ## Scope
 
-- Every caller of `normalCdf` gets the nearest Φ within the reach. A caller's answer can still sit units from mpmath
-  where its own z is rounded (`NORM.DIST`'s (x − mean)/sd, `PROPORTIONS.ZTEST`'s pooled z): the rounding of z is
-  amplified by φ(z)·z/Φ(z), so those answers can move away from mpmath while being the nearest Φ of the z computed.
+- Every caller of `normalCdf` gets the nearest Φ within the reach, under the band above. A composite can still sit
+  units from mpmath where its own z is rounded (`NORM.DIST`'s (x − mean)/sd, `PROPORTIONS.ZTEST`'s pooled z): the
+  rounding of z is amplified by φ(z)·z/Φ(z), so those answers can move away from mpmath while being the nearest Φ of the
+  z computed. One that subtracts rounded legs loses digits to the subtraction whatever each leg is:
+  `=BLACKSCHOLES("call",1,1,1,0,0.234375)` moves from 0.09328852777874547, the nearest double, to 0.09328852777874541,
+  4 units off.
 - The normal quantile steps on `normalCdf` below SERIES_FROM. Between Φ(−SERIES_REACH) and SERIES_FROM, and the mirror,
   its steps now see the series' Φ, so `NORM.S.INV` and every quantile caller move there, to the nearest double except
   within a few hundredths of a unit of halfway. That is right: the quantile is the root of the Φ it steps on. Moving
   SERIES_FROM itself down to Φ(−SERIES_REACH) is left to the quantile.
+- Cost, on a loaded machine, warm Node, against main: about 5 to 6 times per call at |z| near 1, about 3 times at |z|
+  from 2 to 3, about 10 times near ±SERIES_REACH. truncnorm's 10,000-row log-likelihood, several times main's with the
+  per-row mass, is a fraction of it with the mass hoisted.
 - Left out: the lower tail beyond −SERIES_REACH, where the gamma tail is still off by tens of units and more far out, growing
   with |z| (likely the rounding of z²/2 inside the exponential, not checked); and part of the cost. The terms rise
   to about e^|w| before they fall, so the count the bound needs grows with |z|, and near the reach a call still costs
-  several times the gamma tail's; a cheaper Φ there needs another method than this series.
+  several times the gamma tail's; a cheaper Φ there needs another method than this series. And truncnorm's moderately
+  narrow intervals, too wide for the midpoint form, whose mass Φ(b) − Φ(a) still cancels digits (main's did too); a
+  Hermite expansion of the mass about the midpoint, 2φ(m)·Σ He₂ₖ(m)h^(2k+1)/(2k+1)!, would cover them. Beyond the
+  reach the upper tail is the nearest double at the points sampled, not everywhere: at z = 4.524052 it is a unit off.
 
 ## Tests
 
 - `tests/engine/test_normalCdfNearest.ts`: at every z of a generated grid over [−SERIES_REACH, SERIES_REACH] (both tails, small |z|
-  either side, a subnormal z, the reach's edges) `normalCdf` is the rounded Φ; the upper tail beyond the reach is the
-  rounded Φ; main's answers in the lower tail beyond the reach, the subnormal ones included, are pinned as snapshots;
-  the truncated sum rounding as `normalCdfExcess(z, 0)` does at every grid z; `NORM.S.DIST`, `NORM.DIST` and
-  `NORMSDIST` at #321's arguments; ±0, ±Infinity and NaN; the quantile between
-  Φ(−SERIES_REACH) and SERIES_FROM, and the mirror, on the nearest double away from halfway and a neighbour of it near halfway. From
+  either side, a subnormal z, the reach's edges) `normalCdf` is the rounded Φ outside the band of halfway, and a
+  neighbour inside it; the same at z hunted near halfway (#332's review cases among them), some inside the band;
+  `seriesTermCount` against the first qualifying N worked in mpmath on both signs, N ± 1 allowed only where the bound's
+  ratio is within rounding of 1; the upper tail beyond the reach is the rounded Φ at the sampled points; main's answers
+  in the lower tail beyond the reach, the subnormal ones included, are pinned as snapshots; `NORM.S.DIST`, `NORM.DIST`
+  and `NORMSDIST` at #321's arguments; ±0, ±Infinity and NaN; the quantile between Φ(−SERIES_REACH) and SERIES_FROM,
+  and the rounded complements of those p evaluated at each double, on the nearest double away from halfway and a
+  neighbour of it near halfway; truncnorm's pdf, cdf and sf on narrow intervals within the log-density's rounding of
+  mpmath, its ppf a neighbour of the rounded quantile, #332's `DIST` formula, and the midpoint form taken only where its
+  true error is within a quarter unit, with the bound above that error. From
   `tests/tools/generate_normal_cdf_nearest_reference.py`.
+- The round-2 check that the truncated sum rounds as `normalCdfExcess(z, 0)` does is removed: it rejects a correct
+  answer inside the band, where the two sums may round to different neighbours, and outside it is implied by the
+  nearest assertion; the term-count test now guards the cut. Rewiring `normalCdf` to the full series cannot be told
+  from doubles alone, as both are correct.
+- `tests/engine/fixtureFields.ts`: the fixture readers this suite and `test_normalQuantileNearest.ts` shared by copy.
 - `tests/engine/test_normalQuantileNearest.ts`: the snapshots of main's quantile within Φ(±SERIES_REACH) move into the new
   fixture as mpmath references; the snapshots beyond stay.
 - `tests/engine/test_inverseSubnormalTarget.ts`: `POWER.TTEST`'s power at its lowest level is 1 − a noncentral CDF that

@@ -36,7 +36,7 @@ export function normalUpperTail(z: number, scale = 1): number {
   return z >= 0 ? half : scale - half;
 }
 
-/** P(Z ≤ z): within its reach the series rounds to the nearest double, where the gamma tail is dozens of units off. */
+/** P(Z ≤ z): within the reach the nearest double, but within 2^-52·K(z) of a unit of halfway either neighbour (normal-cdf-series-math). */
 export const normalCdf = (z: number): number => (Math.abs(z) <= SERIES_REACH ? normalCdfSeries(z) : normalUpperTail(-z));
 
 // Acklam's rational approximation of the normal quantile, refined below by Halley steps.

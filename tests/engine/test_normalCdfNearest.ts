@@ -1,10 +1,14 @@
 // The standard normal CDF summed from Φ's series in double-double for |z| ≤ 4.5, against
 // fixtures/normal-cdf-nearest-reference.json (tests/tools/generate_normal_cdf_nearest_reference.py):
-//   - normalCdf lands on the double nearest Φ(z) at every generated z within the reach, both tails and a subnormal z,
-//     and its truncated series rounds as the untruncated one does
-//   - beyond the reach the gamma tail is kept: the nearest double in the upper tail, main's answers in the lower one
-//   - NORM.S.DIST, NORM.DIST and NORMSDIST answer the nearest double at #321's arguments
+//   - normalCdf lands on the double nearest Φ(z) at every generated z within the reach whose Φ lies outside the band of
+//     halfway the sum's error can reach, and on one of the two beside Φ inside it; the grid, then z hunted near halfway
+//   - the series stops at the first term count the tail bound allows, on either side of 0
+//   - beyond the reach the gamma tail is kept: the nearest double at the sampled points of the upper tail, main's
+//     answers in the lower one
+//   - NORM.S.DIST, NORM.DIST and NORMSDIST at #321's arguments
 //   - the quantile, which steps on normalCdf below 1e-5, lands on the nearest double there away from halfway
+//   - truncnorm on intervals so narrow that the two Φ round alike: pdf, cdf, sf and ppf from the midpoint mass, taken
+//     only where its true error is within a quarter unit, with its derived bound above that error
 //   - ±0, ±Infinity and NaN
 
 import { describe, it } from "node:test";
@@ -12,51 +16,81 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { normalCdf, normalQuantile } from "../../src/engine/functions/distribution-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
-import { normalCdfExcess } from "../../src/engine/functions/normal-cdf-excess-math.ts";
+import { midpointMassError, narrowLogMass } from "../../src/engine/functions/narrow-normal-mass-math.ts";
+import { seriesTermCount } from "../../src/engine/functions/normal-cdf-series-math.ts";
+import { truncnorm } from "../../src/engine/functions/truncnorm-family.ts";
+import { fixtureList, numberField, textField } from "./fixtureFields.ts";
 import { valuesOf } from "./formulaColumns.ts";
 
 // Halley steps on a Φ rounded to the nearest double leave z this share of a unit from the root, an observed scale.
 const HALFWAY_MARGIN = 1 / 32;
+// A term ratio this close to 1 in log2, or |w| this close to a whole number, is within the doubles' rounding of the cut.
+const TERM_SLACK = 1e-9;
+// The narrow log-density's terms are each below 64 in size and round to 2^-53 of themselves: e^(error) stays below this.
+const TRUNCNORM_RELATIVE = 2 ** -44;
+// A quarter of a unit of the mass: where the midpoint form is taken its own error must stay below this.
+const QUARTER_UNIT = 2 ** -55;
 
 interface CdfCase {
   z: number;
   cdf: number;
 }
 
+interface BandedCase extends CdfCase {
+  fromHalfway: number;
+  band: number;
+}
+
 const fixture: unknown = JSON.parse(readFileSync(new URL("./fixtures/normal-cdf-nearest-reference.json", import.meta.url), "utf8"));
-const listOf = (key: string): unknown[] => {
-  const list: unknown = typeof fixture === "object" && fixture !== null ? Reflect.get(fixture, key) : undefined;
-  assert.ok(Array.isArray(list) && list.length > 0, key);
-  return list;
-};
-const fieldOf = (value: unknown, field: string): unknown => (typeof value === "object" && value !== null ? Reflect.get(value, field) : undefined);
-const numberField = (value: unknown, field: string): number => {
-  const read = fieldOf(value, field);
-  assert.ok(typeof read === "number", field);
-  return read;
-};
-const textField = (value: unknown, field: string): string => {
-  const read = fieldOf(value, field);
-  assert.ok(typeof read === "string", field);
-  return read;
-};
+const listOf = (key: string): unknown[] => fixtureList(fixture, key);
 const cdfCasesOf = (key: string): CdfCase[] => listOf(key).map((value) => ({ z: numberField(value, "z"), cdf: numberField(value, "cdf") }));
+const bandedCasesOf = (key: string): BandedCase[] =>
+  listOf(key).map((value) => ({
+    z: numberField(value, "z"),
+    cdf: numberField(value, "cdf"),
+    fromHalfway: numberField(value, "fromHalfway"),
+    band: numberField(value, "band"),
+  }));
 const formulaCases = listOf("formula").map((value) => ({ formula: textField(value, "formula"), cdf: numberField(value, "cdf") }));
 const quantileCases = listOf("quantile").map((value) => ({
   p: numberField(value, "p"),
   z: numberField(value, "z"),
   fromHalfway: numberField(value, "fromHalfway"),
 }));
+const termCases = listOf("terms").map((value) => ({ z: numberField(value, "z"), terms: numberField(value, "terms"), slack: numberField(value, "slack") }));
+const truncnormCases = listOf("truncnorm").map((value) => {
+  const read = (field: string): number => numberField(value, field);
+  return { a: read("a"), b: read("b"), y: read("y"), q: read("q"), pdf: read("pdf"), cdf: read("cdf"), sf: read("sf"), ppf: read("ppf") };
+});
 
+const midpointCases = listOf("midpoint").map((value) => ({ a: numberField(value, "a"), b: numberField(value, "b"), error: numberField(value, "error") }));
+
+const neighboursOf = (x: number): number[] => [x, nextAfter(x, -Infinity), nextAfter(x, Infinity)];
 const assertNearest = ({ z, cdf }: CdfCase): void => assert.ok(Object.is(normalCdf(z), cdf), `z=${z}: ${normalCdf(z)} vs ${cdf}`);
+/** The nearest double outside the band of halfway, and one of the two beside Φ inside it. */
+const assertWithinBand = ({ z, cdf, fromHalfway, band }: BandedCase): void => {
+  const answer = normalCdf(z);
+  assert.ok(fromHalfway > band ? Object.is(answer, cdf) : neighboursOf(cdf).includes(answer), `z=${z}: ${answer} vs ${cdf}`);
+};
+const assertRelative = (actual: number, expected: number, label: string): void =>
+  assert.ok(expected === 0 ? actual === 0 : Math.abs(actual - expected) <= TRUNCNORM_RELATIVE * expected, `${label}: ${actual} vs ${expected}`);
 
 describe("the normal CDF within the series' reach", () => {
-  it("lands on the rounded 60-digit Φ at every generated z", () => {
-    cdfCasesOf("cdf").forEach(assertNearest);
+  it("lands on the rounded 60-digit Φ at every generated z, or beside it within the band of halfway", () => {
+    bandedCasesOf("cdf").forEach(assertWithinBand);
   });
 
-  it("cuts the series without moving a double: the untruncated sum, normalCdfExcess(z, 0), rounds alike", () => {
-    cdfCasesOf("cdf").forEach(({ z }) => assert.ok(Object.is(normalCdf(z), normalCdfExcess(z, 0)), `z=${z}`));
+  it("does the same where Φ lies near halfway, some inside the band", () => {
+    const hard = bandedCasesOf("hard");
+    assert.ok(hard.some(({ fromHalfway, band }) => fromHalfway <= band));
+    hard.forEach(assertWithinBand);
+  });
+
+  it("stops the series at the first term count the tail bound allows, on either side of 0", () => {
+    termCases.forEach(({ z, terms, slack }) => {
+      const count = seriesTermCount(z);
+      assert.ok(slack > TERM_SLACK ? count === terms : Math.abs(count - terms) <= 1, `z=${z}: ${count} vs ${terms}`);
+    });
   });
 
   it("answers NORM.S.DIST, NORM.DIST and NORMSDIST at #321's arguments as the rounded Φ", () => {
@@ -83,7 +117,7 @@ const LOWER_TAIL_SNAPSHOTS: [number, number][] = [
 ];
 
 describe("the normal CDF beyond the series' reach", () => {
-  it("lands on the rounded Φ in the upper tail", () => {
+  it("lands on the rounded Φ at the sampled points of the upper tail", () => {
     cdfCasesOf("upper").forEach(assertNearest);
   });
 
@@ -102,8 +136,36 @@ describe("the normal quantile where it steps on normalCdf", () => {
   it("lands on the rounded quantile away from halfway, and on a neighbour of it everywhere", () => {
     quantileCases.forEach(({ p, z, fromHalfway }) => {
       const answer = normalQuantile(p);
-      const neighbours = [z, nextAfter(z, -Infinity), nextAfter(z, Infinity)];
-      assert.ok(fromHalfway < HALFWAY_MARGIN ? neighbours.includes(answer) : Object.is(answer, z), `p=${p}: ${answer} vs ${z}`);
+      assert.ok(fromHalfway < HALFWAY_MARGIN ? neighboursOf(z).includes(answer) : Object.is(answer, z), `p=${p}: ${answer} vs ${z}`);
     });
+  });
+});
+
+describe("truncnorm on an interval whose two Φ round alike", () => {
+  it("takes pdf, cdf and sf from the midpoint mass, within the log-density's own rounding", () => {
+    truncnormCases.forEach(({ a, b, y, pdf, cdf, sf }) => {
+      assertRelative(Math.exp(truncnorm.logDensity(y, [a, b])), pdf, `pdf at ${y} on [${a}, ${b}]`);
+      assertRelative(truncnorm.cdf(y, [a, b]), cdf, `cdf at ${y} on [${a}, ${b}]`);
+      assertRelative(truncnorm.sf(y, [a, b]), sf, `sf at ${y} on [${a}, ${b}]`);
+    });
+  });
+
+  it("answers its quantile as a + q·(b − a), on the rounded quantile or beside it", () => {
+    truncnormCases.forEach(({ a, b, q, ppf }) => assert.ok(neighboursOf(ppf).includes(truncnorm.ppf(q, [a, b])), `q=${q} on [${a}, ${b}]`));
+  });
+
+  it("takes the midpoint mass only where its true error is within a quarter unit, and bounds that error everywhere", () => {
+    const taken = midpointCases.filter(({ a, b }) => narrowLogMass(a, b) !== undefined);
+    assert.ok(taken.length > 0 && taken.length < midpointCases.length, `${taken.length} of ${midpointCases.length} taken`);
+    taken.forEach(({ a, b, error }) => assert.ok(error <= QUARTER_UNIT, `[${a}, ${b}]: ${error}`));
+    midpointCases.forEach(({ a, b, error }) => assert.ok(midpointMassError(a + (b - a) / 2, (b - a) / 2) >= error, `bound at [${a}, ${b}]`));
+  });
+
+  it("answers DIST's pdf at #332's interval, where it was #NUM!", () => {
+    const [review] = truncnormCases;
+    assert.ok(review !== undefined);
+    const [answer] = valuesOf([`=DIST("truncnorm",${review.y},{${review.a},${review.b}},"pdf")`]);
+    assert.ok(typeof answer === "number", `DIST: ${String(answer)}`);
+    assertRelative(answer, review.pdf, "DIST pdf");
   });
 });

@@ -17,6 +17,8 @@ export interface StandardFamily {
   /** The standardised support [lower, upper], ends included. */
   support: (shapes: Shapes) => readonly [number, number];
   logDensity: (y: number, shapes: Shapes) => number;
+  /** logDensity with the work that depends on the shapes alone done once, for a sample's many y. */
+  logDensityFor?: (shapes: Shapes) => (y: number) => number;
   cdf: (y: number, shapes: Shapes) => number;
   sf: (y: number, shapes: Shapes) => number;
   ppf: (q: number, shapes: Shapes) => number;

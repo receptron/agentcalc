@@ -132,17 +132,21 @@ const positiveShapes = (shapes: Shapes): boolean => shapes.every((shape) => Numb
 export const areValidParameters = (family: FitFamily, { shapes, loc, scale }: FamilyParameters): boolean =>
   Number.isFinite(loc) && Number.isFinite(scale) && scale > 0 && (FAMILIES[family].validShapes ?? positiveShapes)(shapes);
 
-/** Whether the standardised y lies in the family's support at the shapes, ends included. */
-function isInside(family: FitFamily, shapes: Shapes, y: number): boolean {
-  const [lower, upper] = FAMILIES[family].support(shapes);
-  return y >= lower && y <= upper;
+/** scipy's `logpdf(x, *params)` at each x: the standardised log-density less log scale, −∞ outside the support, with
+ *  the work that depends on the parameters alone done once. */
+export function logDensities(family: FitFamily, { shapes, loc, scale }: FamilyParameters, xs: readonly number[]): number[] {
+  const standard = FAMILIES[family];
+  const at = standard.logDensityFor?.(shapes) ?? ((y: number) => standard.logDensity(y, shapes));
+  const [lower, upper] = standard.support(shapes);
+  const logScale = Math.log(scale);
+  return xs.map((x) => {
+    const y = (x - loc) / scale;
+    return y >= lower && y <= upper ? at(y) - logScale : -Infinity;
+  });
 }
 
-/** scipy's `logpdf(x, *params)`: the standardised log-density less log scale, −∞ outside the support. */
-export function logDensity(family: FitFamily, { shapes, loc, scale }: FamilyParameters, x: number): number {
-  const y = (x - loc) / scale;
-  return isInside(family, shapes, y) ? FAMILIES[family].logDensity(y, shapes) - Math.log(scale) : -Infinity;
-}
+/** scipy's `logpdf(x, *params)` at one x. */
+export const logDensity = (family: FitFamily, parameters: FamilyParameters, x: number): number => logDensities(family, parameters, [x])[0] ?? -Infinity;
 
 /** scipy's `cdf(x, *params)`: 0 at or below the support, 1 at or above it. */
 export function cumulative(family: FitFamily, { shapes, loc, scale }: FamilyParameters, x: number): number {

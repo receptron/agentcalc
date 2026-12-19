@@ -13,6 +13,7 @@ import { normalDensity, normalQuantile } from "../../src/engine/functions/distri
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { nearerDouble } from "../../src/engine/functions/nearer-double-math.ts";
 import { normalCdfExcess } from "../../src/engine/functions/normal-cdf-excess-math.ts";
+import { fixtureList, numberField } from "./fixtureFields.ts";
 import { valuesOf } from "./formulaColumns.ts";
 
 // A double's spacing at p is 2^-52·p; the excess is held to a millionth of it.
@@ -30,16 +31,7 @@ interface ExcessCase {
 }
 
 const fixture: unknown = JSON.parse(readFileSync(new URL("./fixtures/normal-quantile-nearest-reference.json", import.meta.url), "utf8"));
-const listOf = (key: string): unknown[] => {
-  const list: unknown = typeof fixture === "object" && fixture !== null ? Reflect.get(fixture, key) : undefined;
-  assert.ok(Array.isArray(list) && list.length > 0, key);
-  return list;
-};
-const numberField = (value: unknown, field: string): number => {
-  const read: unknown = typeof value === "object" && value !== null ? Reflect.get(value, field) : undefined;
-  assert.ok(typeof read === "number", field);
-  return read;
-};
+const listOf = (key: string): unknown[] => fixtureList(fixture, key);
 const quantileCasesOf = (key: string): QuantileCase[] => listOf(key).map((value) => ({ p: numberField(value, "p"), z: numberField(value, "z") }));
 const quantileCases = quantileCasesOf("quantile");
 const halfwayCases = quantileCasesOf("halfway");

@@ -9,7 +9,7 @@
  */
 
 import { percentileInclusive } from "./analysis-math";
-import { logDensity, type FamilyParameters, type FitFamily } from "./distribution-fit-families";
+import { logDensities, type FamilyParameters, type FitFamily } from "./distribution-fit-families";
 import type { Box } from "./nelder-mead-math";
 import { numpyMean, numpyStd, numpySum } from "./numpy-sum";
 import { simplexMaximum } from "./simplex-fit-math";
@@ -78,7 +78,7 @@ const restored = ({ shapes, loc, scale }: FamilyParameters, { centre, spread }: 
 
 function climbed(search: Search, data: Standardised, held: number | null): FamilyParameters | null {
   const { family, unpack, regular = () => true } = search;
-  const likelihood = (v: number[]) => numpySum(data.values.map((u) => logDensity(family, unpack(v, held, data), u)));
+  const likelihood = (v: number[]) => numpySum(logDensities(family, unpack(v, held, data), data.values));
   const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), (v) => regular(unpack(v, held, data), data, held));
   return best === null ? null : unpack(best, held, data);
 }
@@ -137,8 +137,7 @@ const t: Search = {
   regular: ({ scale }, { values }) => scale >= SPIKE_SHARE * smallestGap(values),
 };
 
-const sampleLoglik = (family: FitFamily, parameters: FamilyParameters, values: number[]): number =>
-  numpySum(values.map((x) => logDensity(family, parameters, x)));
+const sampleLoglik = (family: FitFamily, parameters: FamilyParameters, values: number[]): number => numpySum(logDensities(family, parameters, values));
 
 /** The highest loglik of t's limit as df grows, the normal: at loc (the mean when not held) and the root mean square about it. */
 function normalLimit(values: number[], loc: number | null): number {

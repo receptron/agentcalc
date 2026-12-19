@@ -6,6 +6,7 @@
 
 import { normalCdf } from "./distribution-math";
 import { logNormalCdf, normalQuantileOfLog } from "./log-normal-tail-math";
+import { narrowLogMass } from "./narrow-normal-mass-math";
 import type { StandardFamily } from "./standard-family";
 
 const LOG_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
@@ -17,8 +18,10 @@ const logDifference = (p: number, q: number): number => p + Math.log1p(-Math.exp
 /** log(e^p + e^q). */
 const logSum = (p: number, q: number): number => Math.max(p, q) + Math.log1p(Math.exp(-Math.abs(p - q)));
 
-/** log(Φ(b) − Φ(a)), scipy's _log_gauss_mass: from whichever tail holds the interval. */
+/** log(Φ(b) − Φ(a)), scipy's _log_gauss_mass: from whichever tail holds the interval, or the midpoint where it is narrow. */
 function logMass(a: number, b: number): number {
+  const narrow = narrowLogMass(a, b);
+  if (narrow !== undefined) return narrow;
   if (b <= 0) return logDifference(logNormalCdf(b), logNormalCdf(a));
   if (a > 0) return logDifference(logNormalCdf(-a), logNormalCdf(-b));
   return Math.log1p(-normalCdf(a) - normalCdf(-b));
@@ -35,9 +38,17 @@ function logTails(y: number, a: number, b: number): { logCdf: number; logSf: num
  *  log probability inverted stays below log ½ and never cancels toward 0. scipy splits on a's sign alone and
  *  loses digits for q near 1 when a < 0 < b. */
 function truncatedQuantile(q: number, a: number, b: number): number {
+  // Where the density is flat to NARROW_SHARE the CDF is (y − a)/(b − a) to that share; Φ's spacing cannot split it.
+  if (narrowLogMass(a, b) !== undefined) return a + q * (b - a);
   const lowerHalf = b <= 0 || (a < 0 && Math.log(q) + logMass(a, b) <= logMass(a, 0));
   if (lowerHalf) return normalQuantileOfLog(logSum(logNormalCdf(a), Math.log(q) + logMass(a, b)));
   return -normalQuantileOfLog(logSum(logNormalCdf(-b), Math.log1p(-q) + logMass(a, b)));
+}
+
+/** The log-density on [a, b], its log mass taken once. */
+function densityFor([a = Number.NaN, b = Number.NaN]: readonly number[]): (y: number) => number {
+  const mass = logMass(a, b);
+  return (y) => -0.5 * y * y - LOG_SQRT_2PI - mass;
 }
 
 export const truncnorm: StandardFamily = {
@@ -45,7 +56,8 @@ export const truncnorm: StandardFamily = {
   fitsLoc: true,
   validShapes: ([a = Number.NaN, b = Number.NaN]) => a < b,
   support: ([a = Number.NaN, b = Number.NaN]) => [a, b],
-  logDensity: (y, [a = Number.NaN, b = Number.NaN]) => -0.5 * y * y - LOG_SQRT_2PI - logMass(a, b),
+  logDensity: (y, shapes) => densityFor(shapes)(y),
+  logDensityFor: (shapes) => densityFor(shapes),
   cdf: (y, [a = Number.NaN, b = Number.NaN]) => Math.exp(logTails(y, a, b).logCdf),
   sf: (y, [a = Number.NaN, b = Number.NaN]) => Math.exp(logTails(y, a, b).logSf),
   ppf: (q, [a = Number.NaN, b = Number.NaN]) => truncatedQuantile(q, a, b),

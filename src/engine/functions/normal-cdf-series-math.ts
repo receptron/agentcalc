@@ -3,7 +3,10 @@
  * double-double by Horner's rule and cut where the tail cannot move the rounded result. From n ≥ |w| on the terms
  * alternate and shrink, so the tail past term N is below cN·|w|^N; the series stops at the first such N where
  * |z|/√(2π)·cN·|w|^N ≤ 2^-107·F, F a lower bound of Φ(z). The dropped tail is then below 2^-54 of a unit of Φ's double,
- * since that unit is at least 2^-53·Φ. Pure.
+ * since that unit is at least 2^-53·Φ. The sum's own error is the bound on the answer: ½ + z/√(2π)·Σ cancels, and it
+ * reaches 2^-52·K(z) of a unit of Φ, K(z) = (½ + |z|/√(2π)·Σ cₙ|w|ⁿ)/Φ(z), from about 1 for z ≥ 0 to about 2^29 at
+ * z = −4.5, an observed envelope (measured up to 2^-0.6 of it), not a proof. So the answer is the nearest double except
+ * where Φ(z) is within that of halfway between two, and there one of the two. Pure.
  */
 
 import { ddAdd, ddDivideBy, ddMultiply, ddOf, ddProduct, ddValue, type DoubleDouble } from "./double-double-math";
@@ -76,11 +79,12 @@ function termsFor(halfSquare: number, limit: number): number {
   return state.n;
 }
 
+/** The terms summed at z: the first N ≥ |w| where |z|/√(2π)·cN·|w|^N ≤ 2^-107 of the lower bound of Φ(z). */
+export const seriesTermCount = (z: number): number => termsFor((z * z) / 2, (TAIL_SHARE * cdfFloor(z) * ROOT_TWO_PI) / Math.abs(z));
+
 /** Φ(z) for |z| ≤ SERIES_REACH, the double nearest the series' double-double sum. */
 export function normalCdfSeries(z: number): number {
-  const halfSquare = (z * z) / 2;
-  const terms = termsFor(halfSquare, (TAIL_SHARE * cdfFloor(z) * ROOT_TWO_PI) / Math.abs(z));
   const w = ddProduct(z, -z / 2);
-  const sum = seriesSum(w, terms);
+  const sum = seriesSum(w, seriesTermCount(z));
   return ddValue(ddAdd(ddOf(MEDIAN_MASS), ddMultiply(INV_ROOT_TWO_PI, ddMultiply(ddOf(z), sum))));
 }
