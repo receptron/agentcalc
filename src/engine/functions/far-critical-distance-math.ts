@@ -2,7 +2,9 @@
  * ln(t / cap) for the t with P(|T| > t) = 1 − level at ν degrees of freedom, worked in double-double arithmetic from
  * the far-tail asymptote ln t = −ln(1 − level)/ν + (ln ν + its shape difference)/2 (see logFarQuantile), every term a
  * pair, so its sign holds where the double log's rounding hides it. The level and ν are brought to ν's binade
- * together, exactly, so no pair leaves the range where its products are exact. Pure.
+ * together, exactly, so the scaled quotient stays in the range where its products are exact; the level series and the
+ * shape series may take operands below that range (a subnormal ν), where a lost correction is far below the
+ * ambiguity band. Pure.
  */
 
 import { BRACKET_CAP } from "./doubling-bracket-math";

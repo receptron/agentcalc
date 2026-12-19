@@ -1,7 +1,7 @@
 /**
  * e^x and ln x in double-double arithmetic, for a decision a double's rounding cannot make. e^x reduces x by whole
  * ln 2s held as a pair, halves the rest a few times, sums its Taylor series and squares back; ln x takes the double's
- * log and one Newton step on that e^x. Domain: |x| below 340 for e^x, so that both parts of each pair stay inside the
+ * log and one Newton step on that e^x. Domain: |x| below 340 for e^x, so that each pair's high part stays inside the
  * range double-double-math.ts names, and for ln x a pair whose hi is between 2^−480 and 2^480. Pure.
  */
 

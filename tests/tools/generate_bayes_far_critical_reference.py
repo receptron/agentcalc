@@ -7,8 +7,8 @@
 Writes tests/engine/fixtures/bayes-normal-far-critical-reference.json, which tests/engine/test_normalPosteriorFarReach.ts
 compares the engine against. Each half-width is the t critical value with P(|T| > t) = 1 − level, the regularized
 incomplete beta inverted on ln t at 400 bits from the exact level (never from a rounded (1 − level)/2), times
-√(βn/(αn·κn)) from the posterior's doubles. Each case says where that exact t lies: "past" the cap by more than the
-its signed distance ln(t/cap), "past" the cap or "below" it; the suite decides from that, not from the engine's own
+√(βn/(αn·κn)) from the posterior's doubles. Each case records where that exact t lies: its
+signed distance ln(t/cap) and its side, "past" the cap or "below" it; the suite decides from that, not from the engine's own
 log, which answer it expects. Where the engine's pair-worked distance is within DISTANCE_AMBIGUITY of the cap, on
 either side, it leaves the side undecided and its search answers; no case is put within twice that of the cap, so that
 every case's side is decided.

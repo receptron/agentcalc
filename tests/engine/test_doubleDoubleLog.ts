@@ -15,6 +15,12 @@ const EXP_DOMAIN = 340;
 const LARGEST_BINADE = 480;
 const baseSeed = Number(process.env["DD_LOG_SEED"] ?? 306);
 
+// Near x = 0, e^x's relative error becomes ln's absolute error, so the round trip is held to an absolute floor of 1.
+const roundTripGap = (found: DoubleDouble, x: number): number => {
+  const gap = ddAdd(found, ddNegate(ddOf(x)));
+  return Math.abs(gap.hi + gap.lo) / Math.max(1, Math.abs(x));
+};
+
 const relativeGap = (found: DoubleDouble, expected: DoubleDouble): number => {
   const gap = ddAdd(found, ddNegate(expected));
   return Math.abs(gap.hi + gap.lo) / Math.abs(expected.hi);
@@ -45,7 +51,7 @@ describe("ddLog", () => {
   it("undoes ddExp, and turns a power of two into its ln 2s", () => {
     forTrials(baseSeed, 200, (random) => {
       const x = (2 * random() - 1) * EXP_DOMAIN;
-      assert.ok(relativeGap(ddLog(ddExp(x)), ddOf(x)) <= PAIR_AGREEMENT, `seed ${baseSeed}: ${x}`);
+      assert.ok(roundTripGap(ddLog(ddExp(x)), x) <= PAIR_AGREEMENT, `seed ${baseSeed}: ${x}`);
       const k = Math.round((2 * random() - 1) * LARGEST_BINADE);
       if (k !== 0) assert.ok(relativeGap(ddLog(ddTimesPowerOfTwo(ddOf(1), k)), ddMultiply(ddOf(k), LN2_PAIR)) <= PAIR_AGREEMENT, `seed ${baseSeed}: 2^${k}`);
     });
