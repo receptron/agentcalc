@@ -1,17 +1,22 @@
 // A range ending in OFFSET, INDIRECT or INDEX answers its reference when the call's own arguments hold a choosing call
-// or LET (#346): those arguments are evaluated whenever the call is. The generated check: such a range answers as its
-// spelling with each choosing call written as the value it answers. Rerun with CHOICE_ARGUMENT_SEED=<seed>.
+// or LET (#346). The generated check: such a range answers as its spelling with each choosing call written as the value
+// it answers. Rerun with CHOICE_ARGUMENT_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
-import { resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
+import { closingBracket, closingBrackets, resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
+import { codeUnits } from "../../src/engine/codeUnits.ts";
 import { cellAt } from "./cellAccess.ts";
 import { GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const DRAWS = 4;
+const TRIALS = 400;
+const SEED = Number(process.env["CHOICE_ARGUMENT_SEED"] ?? Date.now() % 1_000_000);
+const BRACKET_PIECES = ["(", ")", "A", ","];
+const BRACKET_TEXT_LENGTH = 24;
 const SEPARATOR = "|";
 
 /** The first draws of a formula's calculation, in order. */
@@ -64,9 +69,12 @@ describe("a reference call whose arguments hold a choosing call, beside the rang
   });
 });
 
-describe("a reference call left for the piece holding it, or moving from a choice", () => {
-  it("leaves an OFFSET moving from a choice to OFFSET's own evaluation, as on main", () => {
+describe("a reference call left for the piece holding it, or for its own evaluation", () => {
+  it("leaves an OFFSET whose reference a call computes to OFFSET's own evaluation, as on main", () => {
     expectAnswers([
+      ["=OFFSET(INDEX(1/0,1),IF(TRUE,0),0)", "#DIV/0!"],
+      ["=OFFSET(INDEX({1,2},1,3),IF(TRUE,0),0)", "#REF!"],
+      ["=SUM(A1:OFFSET(INDEX(1/0,1),IF(TRUE,0),0))", "#DIV/0!"],
       ["=OFFSET(IF(TRUE,1/0),0,0)", "#DIV/0!"],
       ["=OFFSET(LET(x,#DIV/0!,x),0,0)", "#DIV/0!"],
       ["=SUM(A1:OFFSET(IF(TRUE,1/0),0,0))", "#DIV/0!"],
@@ -116,6 +124,26 @@ describe("a reference call left for the piece holding it, or moving from a choic
   });
 });
 
+describe("the resolver's two passes", () => {
+  const answersOne = { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: () => 1 };
+
+  it("holds a lazy argument in the second pass once the first has taken the formula's only choosing call", () => {
+    const formula = "XLOOKUP(ROWS(A1:INDEX(A1:A3,IF(TRUE,1))),A1:A2,A1:A2,OFFSET(A1,1,0))";
+    assert.equal(resolveReferenceCalls(formula, answersOne), "XLOOKUP(ROWS(A1:A1),A1:A2,A1:A2,OFFSET(A1,1,0))");
+  });
+
+  it(`finds each call's closing bracket as closingBracket does, at every position (seed ${SEED})`, () => {
+    const random = seededRandom(SEED);
+    const texts = Array.from({ length: TRIALS }, () =>
+      Array.from({ length: 1 + Math.trunc(random() * BRACKET_TEXT_LENGTH) }, () => pick(random, BRACKET_PIECES)).join(""),
+    );
+    texts.forEach((text) => {
+      const closes = closingBrackets(text);
+      codeUnits(text).forEach((char, at) => assert.equal(closes[at], char === "(" ? closingBracket(text, at) : -1, `${text} at ${at}`));
+    });
+  });
+});
+
 describe("draws read by a reference call beside a choosing call", () => {
   it("reads no draw ahead: an unused if_empty, if_not_found or ISOMITTED argument, or one behind a failing base", () => {
     expectDrawsBefore([
@@ -130,6 +158,7 @@ describe("draws read by a reference call beside a choosing call", () => {
       ["ISOMITTED(OFFSET(A1,IF(TRUE,RAND()),0))", 0],
       ["ISOMITTED(A1:INDEX(A1:A3,IF(TRUE,RAND()*0+1)))", 0],
       ["ROWS(A1:INDEX((A1:A3),IF(RAND()<0.5,0,2)))", 1],
+      ["XLOOKUP(ROWS(A1:INDEX(A1:A3,IF(TRUE,1))),A1:A2,A1:A2,OFFSET(A1,RAND(),0))", 0],
     ]);
   });
 
@@ -137,6 +166,7 @@ describe("draws read by a reference call beside a choosing call", () => {
     const [first, second] = draws();
     const picked = Math.trunc(second * 2) === 1 ? 11 : 1;
     assert.equal(answer("=SUM(RAND(),OFFSET(A1,IF(TRUE,INT(RAND()*2)),0))"), first + picked);
+    assert.equal(answer("=(SUM(A1:INDEX(A1:A3,IF(TRUE,1)),RAND(),OFFSET(A1,INT(RAND()*2),0)))"), 1 + first + picked);
   });
 });
 
@@ -206,10 +236,8 @@ function answers(formulas: readonly string[]): CellValue[] {
   return formulas.map((_, row) => cellAt(sheet.data, row, FORMULA_COLUMN));
 }
 
-const TRIALS = 400;
-
 describe("generated: a range ending in a reference call with choosing calls in its arguments", () => {
-  const seed = Number(process.env["CHOICE_ARGUMENT_SEED"] ?? Date.now() % 1_000_000);
+  const seed = SEED;
   it(`answers as its spelling without them (seed ${seed})`, () => {
     const random = seededRandom(seed);
     const cases = Array.from({ length: TRIALS }, () => rangeFormula(random));
