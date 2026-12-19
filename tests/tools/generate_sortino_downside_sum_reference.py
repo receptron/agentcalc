@@ -96,6 +96,8 @@ ENGINE = [
     ("correction overflow reversed", list(reversed(CODEX_SQUARES[3][1])), 1.0),
     ("dropped gains, 4 periods", [2.0**1023, -0.25, -3 * 2.0**-30] + [2.0**969] * 13, 4.0),
     ("1E308 over 0.1, periods 0.01", [1e308, -0.1], 0.01),
+    ("unannualised underflow, periods 2^1000", [-(2.0**500), 2.0**500, 2.0**-700], 2.0**1000),
+    ("unannualised underflow, periods 2^300", [-(2.0**500), 2.0**500, 2.0**-700], 2.0**300),
 ] + [(f"mean square: {label}", values, 1.0) for label, values in CODEX_SQUARES[:3]]
 
 print("ENGINE")

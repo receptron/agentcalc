@@ -48,14 +48,16 @@ and so crossed the overflow threshold early.
   each tested periods, on the plain-mean path, from each input squared, with no stored distance.
 - Band (conditional): agreement with the fully exact ratio outside `BAND_UNITS` holds only where the engine's mean
   rounds within that band. A plain mean can drop terms by more, so this is checked for the pinned near-overflow series
-  only, and two class-change snapshots record series where it does not hold.
+  only. The dropped-gains snapshot records a series where it does not hold; the `{1E308,-0.1}` snapshot at periods
+  0.01 is a separate class change, main's premature quotient overflow, where the answer agrees with the fully exact
+  ratio far below the threshold.
 
 ## Verification
 
 - Pins (`tests/engine/test_sortinoDownsideSum.ts`, values from `tests/tools/generate_sortino_downside_sum_reference.py`):
   the issue case and generated large-beside-small series in both orders against the fully exact ratio; Codex's
   mean-square cases, the near-overflow cases at periods 0.25 and 4, the non-square-periods case, the shifted-shortfall
-  case and the correction-overflow case against the generator's engine-mean values.
+  case, the correction-overflow case and a plain-mean quotient that underflowed before periods above 1 against the generator's engine-mean values.
 - Oracle: the mean square equals the BigInt oracle in `exactDyadic.ts` over every ordered triple of −i/10 and over
   generated series across the double range, subnormals included; the exact sum of squares is equal under any order.
 - Contract: checked exactly, squared, over the triples and over generated series at square and non-square periods.

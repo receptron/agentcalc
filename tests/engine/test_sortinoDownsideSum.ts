@@ -26,7 +26,7 @@ const NEAR_OVERFLOW_STEPS = 20;
 const TRIPLE_STEPS = 20;
 const TRIPLE_STEP = 10;
 // Within this many of the largest double's last units of the threshold, the fully exact class may differ; only where
-// the engine's mean rounds within it, which a plain sum need not (see the class-change snapshots).
+// the engine's mean rounds within it, which a plain sum need not (see the dropped-gains snapshot).
 const BAND_UNITS = 1;
 const MEAN_SQUARE_UNITS = 2 * UNIT_EXPONENT;
 const TIE_THIRD = 3002399751580331;
@@ -71,6 +71,9 @@ const MEAN_SQUARES: readonly (readonly [string, number[], number])[] = [
   ["correction overflow", CORRECTION_OVERFLOW, 1.0973587686875536e304],
 ];
 
+// The plain mean over the plain deviation underflows before periods brings it back.
+const UNANNUALISED_UNDERFLOW = [-(2 ** 500), 2 ** 500, 2 ** -700];
+
 // The engine's own answers, each the double nearest its mean · √(periods · n / Σs²); Infinity stands for #NUM!.
 const ENGINE: readonly (readonly [string, number[], number, number])[] = [
   ["issue reversed", [...series(1, -(2 ** -7), -(2 ** -34), 16381)].reverse(), 1, 0.992216827016442],
@@ -83,6 +86,8 @@ const ENGINE: readonly (readonly [string, number[], number, number])[] = [
   ["shifted shortfalls", scaled([-0.1, -0.1, -0.4], 600), 1, -0.816496580927726],
   ["correction overflow", CORRECTION_OVERFLOW, 1, -0.007813930438710594],
   ["correction overflow reversed", [...CORRECTION_OVERFLOW].reverse(), 1, -0.007813930438710592],
+  ["unannualised underflow, periods 2^1000", UNANNUALISED_UNDERFLOW, 2 ** 1000, 1.0975957275546377e-211],
+  ["unannualised underflow, periods 2^300", UNANNUALISED_UNDERFLOW, 2 ** 300, 4.785683e-317],
   ["mean square: midpoint bit", MIDPOINT_BIT, 1, -0.3535534063983419],
   ["mean square: underflowing shifted square", UNDERFLOWING_SHIFTED_SQUARE, 1, -0.5000000074505806],
   ["mean square: subnormal boundary", SUBNORMAL_BOUNDARY, 1, -1],
@@ -291,13 +296,17 @@ describe("finite or #NUM! near the largest double", () => {
     });
   });
 
-  it("class-change snapshots where the engine mean drops terms: #NUM! on main, finite now", () => {
+  it("class-change snapshot where the engine mean drops terms: #NUM! on main, finite now against the fully exact class", () => {
     // The plain sum loses the 13 gains: the fully exact ratio lies past the threshold, the engine-mean ratio below it.
     const droppedGains = [2 ** 1023, -0.25, -3 * 2 ** -30, ...Array<number>(13).fill(2 ** 969)];
     assert.equal(sortinoRatio(droppedGains, 0, 4), Number.MAX_VALUE);
     assert.equal(exactSide(droppedGains, 4).exceeds, true);
-    // The quotient 1E308 / 0.05 overflowed before √0.01 brought it back.
+  });
+
+  it("class-change snapshot of a premature quotient overflow: #NUM! on main, finite now as the fully exact ratio is", () => {
+    // The quotient 1E308 / 0.05 overflowed before √0.01 brought it back; the exact ratio lies far below the threshold.
     assert.equal(sortinoRatio([1e308, -0.1], 0, 0.01), 7.071067811865475e307);
+    assert.equal(exactSide([1e308, -0.1], 0.01).exceeds, false);
   });
 });
 
