@@ -12,24 +12,31 @@ mean brings the answer back below the largest double, the term's infinity made t
 
 - `parametricVar` routes `mean + spread · z` through `locationPlusScaled` (`location-scale-math.ts`).
 - `CVAR`'s parametric method moves to a pure file, `normal-shortfall-math.ts`: `mean − (spread · φ(z)) / α` as written
-  where that term is finite, bit for bit; where it overflows, `locationPlusScaled(mean, spread, −(φ(z) / α))`, so the
-  factor φ(z) / α is rounded once (on top of φ's and z's own error) and the sum is rounded once.
+  where that term is finite, bit for bit; where it overflows, `sumOfProducts(mean, [spread], [−(φ(z) / α)])`, so the
+  factor φ(z) / α is rounded once (on top of φ's and z's own error) and the sum is rounded once. Not
+  `locationPlusScaled`: `spread · (φ(z) / α)` can round to the largest double where `(spread · φ(z)) / α` overflows,
+  and its finite-product path would then round the sum twice, in either direction.
 
 ## Scope
 
-Fixed: `VAR.PARAM`, `CVAR`'s `"parametric"` method. The spread is the sample standard deviation through
-`overflowSafe`, so it does not overflow on its own.
+Fixed: `VAR.PARAM`, `CVAR`'s `"parametric"` method, for a finite fitted mean and spread.
 
 Left:
 
 - The fit's mean is `sampleMean`, a plain sum: where the returns' sum overflows (`{1E308,1.7E308}`) the mean is
-  infinite and both functions are `#NUM!` though the answer is finite. A separate step, reported for its own issue.
+  infinite and both functions are `#NUM!` though the answer is finite. A separate step (#319).
+- The spread is `sampleStdev` through `overflowSafe`, which still answers Infinity where the spread itself is past the
+  largest double (`{-1.5E308,1.5E308}`): `VAR.PARAM` at 0.6 and `CVAR` at 0.5 are `#NUM!` though their answers are
+  finite. Goes with #319. At confidence 0.5, z is exactly 0, so `VAR.PARAM` answers the mean, as the zero term is
+  dropped from the sum; main formed Infinity · 0 and answered `#NUM!`.
 - `normalQuantile`'s own accuracy (#311).
 
 ## Limits
 
-- Overflow edge: for the engine's own mean, spread and z (and, for CVAR, its rounded factor), the answer is the exact
-  sum rounded once, and so is the finite-or-`#NUM!` decision; measured against mpmath with those parts taken as exact.
+- Overflow edge: where the scaled term overflows, the answer is the exact sum of the engine's own mean, spread and z
+  (for CVAR, its rounded factor) rounded once, and so is the finite-or-`#NUM!` decision; held to an exact BigInt
+  oracle of those doubles. Where the term is finite, the answer is main's expression, rounded twice, so within about
+  one unit of the largest double it can be `#NUM!` where the exact sum is not, as on main.
   Against the true z, z's own error (#311), scaled by the spread and for CVAR through φ, leaves the decision within a
   few dozen units of the largest double to go either way. Kept as a tolerance; one such CVAR is pinned as a labelled
   engine snapshot. Away from the edge the answers match mpmath to z's error.
@@ -37,8 +44,8 @@ Left:
 ## Verification
 
 - Differential: main's `parametricVar` and `conditionalVar` copied into a scratch harness, run beside the new code over
-  generated ordinary and huge series, compared with `Object.is`; every changed answer must be one where main was not
-  finite.
+  generated ordinary, huge and near-edge series, compared with `Object.is`; every changed answer must be one where main
+  was not finite, and every answer where main was not finite is checked against the exact oracle.
 - References from mpmath in `tests/tools/generate_inverse_subnormal_target_reference.py`.
 - Tests: both issue formulas, a cancelling mean, an answer past the largest double still `#NUM!`, ordinary answers
   unchanged, unit tests of the pure function both ways; each test fails when its part of the fix is reverted.

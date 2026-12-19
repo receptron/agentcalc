@@ -3,12 +3,12 @@
  */
 
 import { normalDensity, normalQuantile } from "./distribution-math";
-import { locationPlusScaled } from "./location-scale-math";
+import { sumOfProducts } from "./exact-residual-math";
 
-/** `mean − (spread · φ(z)) / tail` as written where that term is finite; else the factor φ(z) / tail rounded once
- *  and the sum rounded once, so a mean that brings the answer below the largest double keeps it. */
+/** `mean − (spread · φ(z)) / tail` as written where that term is finite; else mean + spread · −(φ(z) / tail), the
+ *  factor rounded once and the sum rounded once, as spread times the rounded factor can itself round to the largest double. */
 export function normalShortfall(mean: number, spread: number, tail: number): number {
   const density = normalDensity(normalQuantile(tail));
   const scaledTerm = (spread * density) / tail;
-  return Number.isFinite(scaledTerm) ? mean - scaledTerm : locationPlusScaled(mean, spread, -(density / tail));
+  return Number.isFinite(scaledTerm) ? mean - scaledTerm : sumOfProducts(mean, [spread], [-(density / tail)]);
 }
