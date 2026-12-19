@@ -444,7 +444,8 @@ describe("answers as before at a normal target", () => {
   });
 
   it("BAYES.NORMAL's interval, whose degrees of freedom 2α overflow", () => {
-    // An engine snapshot: the t search stops a few units short of the normal quantile, mpmath's 0.12566134685507416.
+    // An engine snapshot: the t search stops a few units short of the normal quantile at the upper tail 0.45 it is
+    // given, mpmath's 0.12566134685507402.
     assert.equal(formulaValue('=INDEX(BAYES.NORMAL({"x"},0,1,1E308,1E308,0.1),1,6)'), 0.1256613468550739);
   });
 });

@@ -1,6 +1,8 @@
 // The normal quantile from 1e-5 to 1 − 1e-5, refined on Φ − p in double-double, against
 // fixtures/normal-quantile-nearest-reference.json (tests/tools/generate_normal_quantile_nearest_reference.py):
-//   - normalQuantile and NORM.S.INV land on the double nearest √2·erfinv(2p − 1) at every generated p
+//   - normalQuantile and NORM.S.INV land on the double nearest √2·erfinv(2p − 1) at every generated p, including p
+//     whose quantile lies within a hundredth of a unit of halfway between two doubles
+//   - outside the band, engine snapshots of main's answers, which the series must not move
 //   - normalCdfExcess keeps Φ(z) − p far below a double's own spacing at p
 
 import { describe, it } from "node:test";
@@ -35,7 +37,9 @@ const numberField = (value: unknown, field: string): number => {
   assert.ok(typeof read === "number", field);
   return read;
 };
-const quantileCases: QuantileCase[] = listOf("quantile").map((value) => ({ p: numberField(value, "p"), z: numberField(value, "z") }));
+const quantileCasesOf = (key: string): QuantileCase[] => listOf(key).map((value) => ({ p: numberField(value, "p"), z: numberField(value, "z") }));
+const quantileCases = quantileCasesOf("quantile");
+const halfwayCases = quantileCasesOf("halfway");
 const excessCases: ExcessCase[] = listOf("excess").map((value) => ({
   z: numberField(value, "z"),
   p: numberField(value, "p"),
@@ -47,6 +51,10 @@ describe("the normal quantile on the nearest double", () => {
     quantileCases.forEach(({ p, z }) => assert.ok(Object.is(normalQuantile(p), z), `p=${p}: ${normalQuantile(p)} vs ${z}`));
   });
 
+  it("lands on the nearer double where the quantile is near halfway between two", () => {
+    halfwayCases.forEach(({ p, z }) => assert.ok(Object.is(normalQuantile(p), z), `p=${p}: ${normalQuantile(p)} vs ${z}`));
+  });
+
   it("answers NORM.S.INV at #311's probabilities as the rounded quantile", () => {
     const named = [0.04315, 0.025, 0.05, 0.1, 0.2];
     const answers = valuesOf(named.map((p) => `=NORM.S.INV(${p})`));
@@ -55,6 +63,27 @@ describe("the normal quantile on the nearest double", () => {
       assert.ok(reference !== undefined, `p=${p} in the fixture`);
       assert.equal(answers[index], reference.z, `NORM.S.INV(${p})`);
     });
+  });
+});
+
+// Engine snapshots, not references: main's answers just outside [1e-5, 1 − 1e-5], from Halley steps on the double Φ.
+// Some are a unit from the nearest double (at 9.999999999999977e-6 it is −4.2648907939228256); they must not move.
+const OUTSIDE_BAND_SNAPSHOTS: [number, number][] = [
+  [9.999999999999977e-6, -4.264890793922825],
+  [9.99999999e-6, -4.264890794146102],
+  [5e-6, -4.417173413469023],
+  [1e-6, -4.753424308822899],
+  [1e-8, -5.612001244174789],
+  [1e-100, -21.273453560965322],
+  [0.999991, 4.288356536725567],
+  [0.9999998, 5.068957749712317],
+  [0.9999999, 5.199337582290661],
+  [0.9999999999, 6.361340889697422],
+];
+
+describe("the normal quantile outside the series' band", () => {
+  it("keeps main's answers, bit for bit", () => {
+    OUTSIDE_BAND_SNAPSHOTS.forEach(([p, z]) => assert.ok(Object.is(normalQuantile(p), z), `p=${p}: ${normalQuantile(p)} vs ${z}`));
   });
 });
 
