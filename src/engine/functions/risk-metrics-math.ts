@@ -8,7 +8,7 @@ import { correctedSumOfProducts, deviationsFromMean } from "./centredDeviations"
 import { normalDensity, normalQuantile } from "./distribution-math";
 import { locationPlusScaled, locationPlusScaledNumber } from "./location-scale-math";
 import { normalShortfall } from "./normal-shortfall-math";
-import { overflowSafe } from "./overflowSafe";
+import { overflowFreeMean } from "./overflow-free-mean-math";
 import { quantile } from "./quantile-math";
 import { sampleMean } from "./sampleMean";
 import { scaledSampleStdev } from "./scaled-spread-math";
@@ -84,15 +84,13 @@ interface NormalFit {
   tail: number;
 }
 
-const fittedMean = overflowSafe(sampleMean, 1);
-
 /** The normal fit's mean and sample standard deviation, and its z at 1 − confidence. */
 function normalFit(returns: readonly number[], confidence: number): NormalFit | SpreadsheetError {
   if (!isConfidence(confidence)) return NUM_ERROR;
   const spread = scaledSampleStdev(returns);
   if (isSpreadsheetErrorValue(spread)) return spread;
   if (spread.mantissa === 0) return DIV_ZERO_ERROR;
-  return { mean: fittedMean([...returns]), spread, tail: 1 - confidence };
+  return { mean: overflowFreeMean(returns), spread, tail: 1 - confidence };
 }
 
 /** mean + spread · z; a fit over a non-finite return keeps the plain sum, as its rounding is not this rule's. */

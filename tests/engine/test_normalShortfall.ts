@@ -8,11 +8,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { assertRelativelyClose } from "./closeness.ts";
-import { dyadicOf, exactProduct, exactSum, exactSumOfProducts, roundedToDouble } from "./exactDyadic.ts";
+import { dyadicOf, exactMean, exactProduct, exactSum, exactSumOfProducts, roundedToDouble } from "./exactDyadic.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { normalDensity, normalQuantile } from "../../src/engine/functions/distribution-math.ts";
 import { normalShortfall } from "../../src/engine/functions/normal-shortfall-math.ts";
-import { overflowSafe } from "../../src/engine/functions/overflowSafe.ts";
 import { conditionalVar, parametricVar } from "../../src/engine/functions/risk-metrics-math.ts";
 import { sampleMean } from "../../src/engine/functions/sampleMean.ts";
 import { scaledSampleStdev } from "../../src/engine/functions/scaled-spread-math.ts";
@@ -152,13 +151,25 @@ const FIT_OVERFLOW_REFERENCES: readonly (readonly [string, number, number])[] = 
   ['=CVAR({1.5E308,1.7E308,-1.6E308},0.7,"parametric")', -1.6110321355041648e308, Z_TOLERANCE],
 ];
 
-/** The exact fitted mean + spread · 2^exponent · factor of the engine's own doubles, rounded once. */
+// (formula, its mpmath mean, tolerance). At 0.5, z is 0 and VAR is the mean. The engine rounds the exact sum, then the
+// quotient: a mean of an exact quotient is exact, others within two units of rounding.
+const MEAN_TOLERANCE = 2 * Number.EPSILON;
+const MEAN_REFERENCES: readonly (readonly [string, number, number])[] = [
+  ["=VAR.PARAM({1E308,1E308,5,-1E308,-1E308},0.5)", 1.0, 0],
+  ["=VAR.PARAM({5,1E308,1E308,-1E308,-1E308},0.5)", 1.0, 0],
+  ["=VAR.PARAM({1E308,1E308,-1E308,-1E308,5},0.5)", 1.0, 0],
+  ["=VAR.PARAM({1.7E308,1.7E308,0.1,-1.7E308,-1.7E308,0.2},0.5)", 0.05, MEAN_TOLERANCE],
+  ["=VAR.PARAM({0.2,1.7E308,1.7E308,-1.7E308,0.1,-1.7E308},0.5)", 0.05, MEAN_TOLERANCE],
+  ["=VAR.PARAM({-1.7E308,-1.7E308,-0.3,1.7E308,1.7E308},0.5)", -0.06, MEAN_TOLERANCE],
+];
+
+/** The exact mean, rounded once, + the engine's shifted spread · 2^exponent · factor, rounded once. */
 function shiftedRoundedOnce(returns: readonly number[], confidence: number, factorOf: (fit: Fit) => number): number {
   const spread = scaledSampleStdev(returns);
   assert.ok(typeof spread === "object" && "mantissa" in spread && spread.exponent > 0, JSON.stringify(spread));
   const factor = factorOf({ mean: 0, spread: 0, tail: 1 - confidence });
   const product = exactProduct(spread.mantissa, factor);
-  const mean = overflowSafe(sampleMean, 1)([...returns]);
+  const mean = exactMean(returns);
   return roundedToDouble(exactSum(dyadicOf(mean), { integer: product.integer, power: product.power + spread.exponent }));
 }
 
@@ -183,7 +194,11 @@ describe("VAR.PARAM and CVAR where the fit itself overflows (#319)", () => {
 
   it("answer the mean exactly at z of 0", () => {
     assert.equal(formulaValue("=VAR.PARAM({-1.5E308,1.5E308},0.5)"), 0);
-    assert.equal(parametricVar([-1.4e308, 1.5e308], 0.5), overflowSafe(sampleMean, 1)([-1.4e308, 1.5e308]));
+    assert.equal(parametricVar([-1.4e308, 1.5e308], 0.5), exactMean([-1.4e308, 1.5e308]));
+  });
+
+  it("keep the mean of returns whose plain sum overflows though they cancel, in several orders, against mpmath", () => {
+    MEAN_REFERENCES.forEach(([formula, expected, tolerance]) => assertRelativelyClose(formulaValue(formula), expected, formula, tolerance));
   });
 
   it("stay #NUM! where the answer is past the largest double", () => {
