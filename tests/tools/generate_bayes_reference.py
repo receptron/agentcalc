@@ -17,8 +17,8 @@ Writes tests/engine/fixtures/bayes-reference.json, which tests/engine/test_bayes
   Carlo draw).
 Also writes tests/engine/fixtures/bayes-normal-scale-reference.json: BAYES.NORMAL where αn·κn or βn/(αn·κn) is not a
 normal double, its ends from mpmath's t quantile (the regularized incomplete beta inverted at 50 digits) times
-√(βn/(αn·κn)) taken from the posterior's doubles; the interval past the largest double; and the issue's formula, whose
-t critical value is past it too, with its exact scale and half-width.
+√(βn/(αn·κn)) taken from the posterior's doubles, and the interval past the largest double. #304's own formula, whose
+t critical value is past the search's cap, is in generate_bayes_far_critical_reference.py.
 Regenerate with:  uv run tests/tools/generate_bayes_reference.py
 """
 
@@ -263,9 +263,6 @@ def scale_cases():
     formula, rows = scale_formula([], above, 0.95)
     assert mp_normal_reach([], above, 0.95)[2] > mp.mpf(np.finfo(float).max)
     cases.append({"formula": formula, "data": rows, "error": "#NUM!"})
-    (mu, kappa, alpha, beta), scale, reach = mp_normal_reach([], ISSUE_PRIOR, 0.95)
-    formula, rows = scale_formula([], ISSUE_PRIOR, 0.95)
-    cases.append({"formula": formula, "data": rows, "tail": tail(0.95), "df": 2 * alpha, "scale": float(scale), "half_width": float(reach)})
     return cases + [edge_pin(*c) for c in EDGE_PINS]
 
 
@@ -303,7 +300,6 @@ SCALE_NORMALS = [
 ]
 OVERFLOW_PRIOR = (0, 5e-324, 1, None)
 OVERFLOW_SLACK = 1e-9
-ISSUE_PRIOR = (0, 1e100, 0.002, 1e-300)
 # Within this many units in the last place of the largest double of the overflow threshold, the finite-or-#NUM!
 # decision may go either way; one input on each side of it pins the answer the engine gives.
 EDGE_TOLERANCE_UNITS = 40

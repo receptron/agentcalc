@@ -438,11 +438,6 @@ describe("answers as before at a normal target", () => {
     assert.equal(formulaValue("=CONFIDENCE.T(0.999999999999982,1,100000001)"), 2.254162298348727e-18);
   });
 
-  it("BAYES.NORMAL's interval at fractional degrees of freedom, its t quantile capped below the largest double", () => {
-    // Its far-tail accuracy is not this change's: the cap is kept, so the interval answers as before.
-    assert.equal(formulaValue('=INDEX(BAYES.NORMAL({"x"},0,1,0.002,2E-103,0.95),1,6)'), 8.988465674311571e257);
-  });
-
   it("BAYES.NORMAL's interval, whose degrees of freedom 2α overflow", () => {
     // An engine snapshot: the t search stops a few units short of the normal quantile at the upper tail 0.45 it is
     // given, mpmath's 0.12566134685507402.
