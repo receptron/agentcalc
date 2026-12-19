@@ -7,7 +7,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { assertRelativelyClose } from "./closeness.ts";
+import { assertRelativelyClose, closeTo } from "./closeness.ts";
 import { dyadicOf, exactMean, exactProduct, exactSum, exactSumOfProducts, roundedToDouble } from "./exactDyadic.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { normalDensity, normalQuantile } from "../../src/engine/functions/distribution-math.ts";
@@ -151,8 +151,8 @@ const FIT_OVERFLOW_REFERENCES: readonly (readonly [string, number, number])[] = 
   ['=CVAR({1.5E308,1.7E308,-1.6E308},0.7,"parametric")', -1.6110321355041648e308, Z_TOLERANCE],
 ];
 
-// (formula, its mpmath mean, tolerance). At 0.5, z is 0 and VAR is the mean. The engine rounds the exact sum, then the
-// quotient: a mean of an exact quotient is exact, others within two units of rounding.
+// (formula, its mpmath mean, relative tolerance). At 0.5, z is 0 and VAR is the mean. The engine rounds the exact sum, then
+// the quotient: the integer rows are exact; the decimal rows round their sum first, so they get two units, relative.
 const MEAN_TOLERANCE = 2 * Number.EPSILON;
 const MEAN_REFERENCES: readonly (readonly [string, number, number])[] = [
   ["=VAR.PARAM({1E308,1E308,5,-1E308,-1E308},0.5)", 1.0, 0],
@@ -198,7 +198,11 @@ describe("VAR.PARAM and CVAR where the fit itself overflows (#319)", () => {
   });
 
   it("keep the mean of returns whose plain sum overflows though they cancel, in several orders, against mpmath", () => {
-    MEAN_REFERENCES.forEach(([formula, expected, tolerance]) => assertRelativelyClose(formulaValue(formula), expected, formula, tolerance));
+    MEAN_REFERENCES.forEach(([formula, expected, tolerance]) => {
+      const value = formulaValue(formula);
+      assert.ok(typeof value === "number", formula);
+      closeTo(value, expected, tolerance, formula);
+    });
   });
 
   it("stay #NUM! where the answer is past the largest double", () => {
