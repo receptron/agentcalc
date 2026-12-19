@@ -10,18 +10,16 @@ import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
 import { stripOuterParens } from "./outerParens";
 import { isSpreadsheetErrorValue, spreadsheetError } from "./spreadsheet-errors";
 import { DEFERRED_CALL } from "./boundNames";
-import { callParts, letWrittenInPlace, type Evaluate } from "./unionCalls";
+import { callParts, letWrittenInPlace } from "./unionCalls";
 import type { ReferenceOf } from "./referenceOf";
 import { alikeReferenceOf, referenceNamedBy } from "./functions/chosenArgument";
 import { blankChosen, letEvaluatesAlike, soleCell } from "./blankChoice";
-import { mayNameReference } from "./rangeArguments";
+import { mayNameReference, namesMissingSheet } from "./rangeArguments";
 import { type BlankAnswer } from "./arrayEvaluation";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withoutGroupingBrackets } from "./bracketedReference";
 import { takesArgumentCount } from "./functionArity";
 import { isFormulaError } from "./formulaError";
-import { answersAnew } from "./answersAlike";
-import { mayBeFollowed } from "./followableText";
 import type { PassingReader } from "./passedReference";
 
 /** The empty cell the choosing call `text` answers, as its reference, or null (blankChoice.ts). */
@@ -81,24 +79,17 @@ function shapeKeptOutcomeOf(text: string, context: EvaluatorContext): FormulaVal
   }
 }
 
-/** Whether the function `name` takes `count` arguments, as it is registered. */
-function takesRegisteredCount(name: string, count: number): boolean {
-  const definition = functionRegistry.get(name);
+/** Whether LET takes `count` arguments, as it is registered. */
+function takesLetArguments(count: number): boolean {
+  const definition = functionRegistry.get("LET");
   return definition !== undefined && takesArgumentCount(definition, count);
 }
 
-/** Whether LET takes `count` arguments, as it is registered. */
-const takesLetArguments = (count: number): boolean => takesRegisteredCount("LET", count);
-
-/** How a call beside a range operator passes a reference through (passedReference.ts), read in `context`:
- *  the choosers' deciding arguments by `evaluate`, IFERROR's and IFNA's first argument with its table kept. */
-const passingReader = (context: EvaluatorContext, evaluate: Evaluate): PassingReader => ({
-  evaluate,
+/** How an IFERROR, IFNA or LET beside a range operator is read in `context` (passedReference.ts). */
+const passingReader = (context: EvaluatorContext): PassingReader => ({
   evaluateKeepingTables: (text) => shapeKeptOutcomeOf(text, context),
-  mayAnswerTable: answersTable,
-  mayBeFollowed: (text) => mayBeFollowed(text, (name) => functionRegistry.isBuiltIn(name) && !answersAnew(name)),
   takesLetArguments,
-  takesArgumentCount: takesRegisteredCount,
+  namesMissingSheet: (text) => namesMissingSheet(text, context.sheetNames),
 });
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved

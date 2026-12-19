@@ -1,186 +1,102 @@
-// How a chain of passing calls is read (passedReference.ts): through one memo, a nest's evaluations growing by
-// a fixed count per level, and IFERROR and IFNA read from their arguments as the engine evaluates them (#277).
-// Rerun with PASSED_REFERENCE_SEED=<seed>.
+// What reading an IFERROR, IFNA or LET beside `:` evaluates (passedReference.ts): only plain references, and a LET
+// whose values are all plain references, so a nest costs what it costs on main (#277). Rerun with
+// PASSED_REFERENCE_SEED=<seed>.
 
 import { describe, it } from "node:test";
-import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
-import { passedThrough, readingOnce, type PassingReader } from "../../src/engine/passedReference.ts";
-import { answersTable } from "../../src/engine/registry.ts";
-import { isCellArray } from "../../src/engine/cellArray.ts";
-import { holdsNoError } from "../../src/engine/answersAgree.ts";
-import { callParts } from "../../src/engine/unionCalls.ts";
-import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
-import type { FormulaValue } from "../../src/engine/types.ts";
-import { A1_B2, answer, engineValues, expectAnswers } from "./passedReferenceSheet.ts";
+import { directlyPassed, type PassingReader } from "../../src/engine/passedReference.ts";
+import { isPlainReference, plainLetReference } from "../../src/engine/plainLetReference.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import { functionRegistry } from "../../src/engine/registry.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { cellAt } from "./cellAccess.ts";
+import { A1_B2, GRID, ROWS } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const baseSeed = Number(process.env["PASSED_REFERENCE_SEED"] ?? Date.now() % 1_000_000);
+const takes = (): boolean => true;
 
-const nestOf = (depth: number): string => (depth === 0 ? "B2" : `IFERROR(SUM(A1:${nestOf(depth - 1)})+NA(),B2)`);
-const directNestOf = (depth: number, core = "B2", wrapper = "IFERROR", fallback = "0"): string =>
-  depth === 0 ? core : `${wrapper}(${directNestOf(depth - 1, core, wrapper, fallback)},${fallback})`;
-const INNER_RANGE = /^SUM\(A1:(.*)\)\+NA\(\)$/;
-// A table, a table of one error (which evaluates to that error) and a value, as the engine answers them.
-const NEST_CORES: Readonly<Record<string, FormulaValue>> = { "B2:C2": [[12, 13]], "SORT(E8)": NA_ERROR, B2: 12 };
-const NEST_VALUES: Readonly<Record<string, FormulaValue>> = { ...NEST_CORES, "NA()": NA_ERROR };
-const catchesStub = (name: string, value: FormulaValue): boolean => (name === "IFNA" ? value === NA_ERROR : !holdsNoError(value));
+// Arguments a generated call is built from: plain cells and ranges, values, errors, groupings and calls.
+const LEAVES = ["B2", "A11", "F8", "Sheet2!A1", "B2:C3", "B2:B2", "7", "1/0", "NA()", "(B2)", "", "SUM(B2)", "RAND()", "OFFSET(C3,0,0)"];
+const CALLS = ["IFERROR", "IFNA", "LET", "IF"];
+const CALL_DEPTH = 3;
+const SAMPLES = 400;
 
-interface Counted {
-  evaluations: number;
-  byText: Map<string, number>;
-  followChecks: number;
+/** An argument: a leaf, or a generated call `depth` deep at most. */
+const argumentOf = (random: Random, depth: number): string => (depth > 1 && random() < 1 / 3 ? generatedCall(random, depth - 1) : pick(random, LEAVES));
+
+/** A generated IFERROR, IFNA, LET or IF call, sometimes with a count of arguments it does not take. */
+function generatedCall(random: Random, depth: number): string {
+  const name = pick(random, CALLS);
+  if (name === "LET") return `LET(x,${argumentOf(random, depth)},${pick(random, ["x", argumentOf(random, depth)])})`;
+  const args = Array.from({ length: pick(random, [2, 2, 2, 1, 3]) }, () => argumentOf(random, depth));
+  return `${name}(${args.join(",")})`;
 }
 
-/** A text evaluated as the engine would, each evaluation counted: the range inside resolved first, IFERROR
- *  and IFNA read as they are defined, a table first answered element by element. */
-function countingReader(): { reader: PassingReader; counted: Counted } {
-  const counted: Counted = { evaluations: 0, byText: new Map(), followChecks: 0 };
-  const evaluateText = (text: string): FormulaValue => {
-    counted.evaluations += 1;
-    counted.byText.set(text, (counted.byText.get(text) ?? 0) + 1);
-    const inner = INNER_RANGE.exec(text)?.[1];
-    if (inner !== undefined) passedThrough(inner, reader);
-    const call = callParts(text);
-    if (call?.name !== "IFERROR" && call?.name !== "IFNA") return inner === undefined ? (NEST_VALUES[text] ?? 0) : NA_ERROR;
-    const first = evaluateText(call.args[0] ?? "");
-    return !isCellArray(first) && catchesStub(call.name, first) ? evaluateText(call.args[1] ?? "") : first;
-  };
+/** A reader that records each text it is asked to evaluate, answering 0. */
+function recordingReader(): { reader: PassingReader; evaluated: string[] } {
+  const evaluated: string[] = [];
   const reader: PassingReader = {
-    evaluate: evaluateText,
-    evaluateKeepingTables: evaluateText,
-    mayBeFollowed: () => {
-      counted.followChecks += 1;
-      return true;
+    evaluateKeepingTables: (text) => {
+      evaluated.push(text);
+      return 0;
     },
-    mayAnswerTable: (text) => text.includes("SORT("),
-    takesLetArguments: () => true,
-    takesArgumentCount: () => true,
+    takesLetArguments: takes,
+    namesMissingSheet: () => false,
   };
-  return { reader, counted };
+  return { reader, evaluated };
 }
 
-describe("evaluations through a nest", () => {
-  // Deep enough to need the nest resolved at every level, shallow enough to stay quick if it doubles.
-  const ENGINE_NEST_DEPTH = 6;
-  // The first argument and the argument passed, read once at each level.
-  const EVALUATIONS_PER_LEVEL = 2;
-  const DIRECT_DEPTHS = [4, 8, 16, 32];
-  const FOLLOW_CHECKS_PER_LEVEL = 4;
-
-  it("grows by a fixed count per level, not by doubling", () => {
-    [1, 4, 8, 12, 16].forEach((depth) => {
-      const { reader, counted } = countingReader();
-      assert.equal(passedThrough(nestOf(depth), reader), "B2");
-      assert.ok(counted.evaluations <= EVALUATIONS_PER_LEVEL * depth, `${counted.evaluations} evaluations at depth ${depth}`);
-    });
-  });
-
-  // A fallback that is the error caught again leaves every level's first argument caught.
-  it("grows by a fixed count per level for IFERRORs and IFNAs nested directly round a table, an error or a value", () => {
-    Object.keys(NEST_CORES).forEach((core) =>
-      ["IFERROR", "IFNA"].forEach((wrapper) =>
-        DIRECT_DEPTHS.forEach((depth) => {
-          const { reader, counted } = countingReader();
-          const nest = directNestOf(depth, core, wrapper, "NA()");
-          assert.equal(passedThrough(nest, reader), core === "B2" ? "B2" : null, nest);
-          assert.ok(counted.evaluations <= EVALUATIONS_PER_LEVEL * depth, `${counted.evaluations} evaluations of ${nest}`);
-        }),
-      ),
-    );
-  });
-
-  it("evaluates the value at the core of a direct nest once", () => {
-    DIRECT_DEPTHS.forEach((depth) => {
-      const { reader, counted } = countingReader();
-      passedThrough(directNestOf(depth), reader);
-      assert.equal(counted.byText.get("B2"), 1, `depth ${depth}`);
-    });
-  });
-
-  // Each level's text is scanned on every check, so checks growing with depth at every level grow its cost by its square.
-  it("checks each level of a direct nest a fixed number of times", () => {
-    DIRECT_DEPTHS.forEach((depth) => {
-      const { reader, counted } = countingReader();
-      passedThrough(directNestOf(depth), reader);
-      assert.ok(counted.followChecks <= FOLLOW_CHECKS_PER_LEVEL * depth, `${counted.followChecks} checks at depth ${depth}`);
-    });
-  });
-
-  it("answers a deep nest in the engine", () => {
-    assert.equal(answer(`=SUM(A1:${directNestOf(ENGINE_NEST_DEPTH)})`), A1_B2);
-    assert.equal(answer(`=SUM(A1:${nestOf(ENGINE_NEST_DEPTH)})`), A1_B2);
-  });
-});
-
-describe("the one door to evaluation", () => {
-  const source = readFileSync(new URL("../../src/engine/passedReference.ts", import.meta.url), "utf8");
-  const door = /export function readingOnce\([\s\S]*?\n}\n/.exec(source);
-
-  it("is the only place passedReference.ts reads the injected evaluators", () => {
-    assert.ok(door, "readingOnce is found");
-    const outside = source.replace(door[0], "");
-    assert.deepEqual(outside.match(/\.evaluate(?:KeepingTables)?\b/g), null);
-    assert.ok(door[0].includes("reader.evaluate,") && door[0].includes("reader.evaluateKeepingTables,"));
-  });
-});
-
-// Arguments an IFERROR or IFNA is read from: a value, a blank cell, a cell holding #N/A, errors, text, an omitted one.
-const FALLBACK_ARGUMENTS = ["B2", "A11", "E8", "1/0", "NA()", "", "1", '"x"', "C3"];
-const FALLBACK_CALLS = ["IFERROR", "IFNA"];
-// Mostly the two arguments the calls take, sometimes one or three, which the calls reject.
-const FALLBACK_ARITIES = [2, 2, 2, 2, 1, 3];
-const FALLBACK_DEPTH = 3;
-const FALLBACK_SAMPLES = 200;
-
-/** An IFERROR or IFNA over generated arguments, each a value or another such call, `depth` deep at most. */
-function fallbackCall(random: Random, depth: number): string {
-  const argument = (): string => (depth > 1 && random() < 1 / 2 ? fallbackCall(random, depth - 1) : pick(random, FALLBACK_ARGUMENTS));
-  const args = Array.from({ length: pick(random, FALLBACK_ARITIES) }, argument);
-  return `${pick(random, FALLBACK_CALLS)}(${args.join(",")})`;
-}
-
-/** Every text a call is read from, itself included, an omitted argument left out. */
-const textsOf = (text: string): string[] => [text, ...(callParts(text)?.args ?? []).filter((arg) => arg.trim() !== "").flatMap(textsOf)];
-
-describe(`an IFERROR or IFNA read from its arguments (seed ${baseSeed})`, () => {
-  it("answers what the engine evaluates the call to", () => {
+describe(`what an IFERROR, IFNA or LET beside \`:\` evaluates (seed ${baseSeed})`, () => {
+  it("is only plain references, and a LET whose values are all plain references", () => {
     const random = seededRandom(baseSeed);
-    const calls = Array.from({ length: FALLBACK_SAMPLES }, () => fallbackCall(random, FALLBACK_DEPTH));
-    const values = engineValues([...new Set(calls.flatMap(textsOf))]);
-    const engineValue = (text: string): FormulaValue => values.get(text) ?? assert.fail(`no value for ${text}`);
-    const reader: PassingReader = {
-      evaluate: engineValue,
-      evaluateKeepingTables: engineValue,
-      mayBeFollowed: () => true,
-      mayAnswerTable: answersTable,
-      takesLetArguments: () => true,
-      takesArgumentCount: () => true,
-    };
-    calls.forEach((call) => assert.deepEqual(readingOnce(reader).readOf(call), engineValue(call), `seed ${baseSeed}: ${call}`));
+    Array.from({ length: SAMPLES }, () => generatedCall(random, CALL_DEPTH)).forEach((call) => {
+      const { reader, evaluated } = recordingReader();
+      directlyPassed(call, reader);
+      evaluated.forEach((text) => assert.ok(isPlainReference(text) || plainLetReference(text, takes) !== null, `seed ${baseSeed}: ${call} evaluates ${text}`));
+    });
   });
 });
 
-describe("an omitted argument of an IFERROR or IFNA a chooser decides on", () => {
-  it("is 0, as the call reads it, so the chooser picks as the IF spelling does", () => {
-    expectAnswers([
-      ["=SUM(A1:IFERROR(1/0,SWITCH(IFERROR(1/0,),0,B2,C3)))", A1_B2],
-      ["=SUM(A1:IF(ISERROR(1/0),SWITCH(IF(ISERROR(1/0),0,1/0),0,B2,C3),1/0))", A1_B2],
-      ["=ROWS(A1:IFNA(NA(),SWITCH(IFNA(NA(),),0,OFFSET(B2,0,0),OFFSET(C3,0,0))))", 2],
-      ["=SUM(A1:IFERROR(,B2))", "#VALUE!"],
-    ]);
-  });
+const counted = { calls: 0 };
+// TEST.COUNTED(x): x, each evaluation of it counted.
+functionRegistry.register({
+  name: "TEST.COUNTED",
+  minArgs: 1,
+  maxArgs: 1,
+  handler: ([arg = ""], context) => {
+    counted.calls += 1;
+    return context.evaluateFormula(arg);
+  },
 });
 
-describe("a first argument that is a one-cell range", () => {
-  it("is a reference, not a table, so IFERROR and IFNA pass it or, its error caught, their second", () => {
-    expectAnswers([["=ROWS(A1:IFERROR(B2:B2,D5))", 2]]);
-    assert.deepEqual(
-      engineValues(["ROWS(A1:IFNA(E8:E8,D5))", "ROWS(A1:IFNA(SORT(E8:E8),D5))"]),
-      new Map<string, FormulaValue>([
-        ["ROWS(A1:IFNA(E8:E8,D5))", 5],
-        ["ROWS(A1:IFNA(SORT(E8:E8),D5))", VALUE_ERROR],
-      ]),
-    );
+// A nest: its core, how each level wraps the one inside, what it answers and how often origin/main evaluates its
+// core, the same at every depth.
+const NESTS: readonly (readonly [string, string, (inner: string) => string, CellValue, number])[] = [
+  ["a value nest with a chooser fallback", "TEST.COUNTED(B2)", (inner) => `SUM(A1:IFERROR(${inner},IF(TRUE,0,1)))`, "#VALUE!", 1],
+  ["a value nest round IFNA", "TEST.COUNTED(B2)", (inner) => `SUM(A1:IFNA(${inner},0))`, "#VALUE!", 1],
+  ["a nest with a reference fallback", "TEST.COUNTED(B2)", (inner) => `SUM(A1:IFERROR(${inner},B2))`, "#VALUE!", 1],
+  ["a chooser passing the nest", "TEST.COUNTED(B2)", (inner) => `SUM(A1:IFERROR(IF(FALSE,B2,${inner}),0))`, "#VALUE!", 1],
+  ["a plain first cell with the nest second", "TEST.COUNTED(B2)", (inner) => `SUM(A1:IFERROR(B2,SUM(${inner})))`, A1_B2, 0],
+];
+const NEST_DEPTHS = [1, 2, 3, 4, 5, 6, 8];
+
+/** How often the core of `formula` is evaluated in one calculation of it, and what it answers. */
+function countedAnswer(formula: string): { calls: number; answer: CellValue } {
+  counted.calls = 0;
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...GRID.map((row) => [...row]), [{ v: formula }]] }]);
+  assert.ok(sheet, "the sheet is calculated");
+  return { calls: counted.calls, answer: cellAt(sheet.data, ROWS, 0) };
+}
+
+describe("a nest of IFERRORs or IFNAs beside the range operator, calculated by the engine", () => {
+  NESTS.forEach(([title, core, wrap, expected, readsOnMain]) => {
+    it(`evaluates its core as often as main does at every depth: ${title}`, () =>
+      NEST_DEPTHS.forEach((depth) => {
+        const formula = `=${Array.from({ length: depth }).reduce<string>((inner) => wrap(inner), core)}`;
+        const { calls, answer } = countedAnswer(formula);
+        assert.deepEqual(answer, expected, formula);
+        assert.equal(calls, readsOnMain, `depth ${depth}`);
+      }));
   });
 });
