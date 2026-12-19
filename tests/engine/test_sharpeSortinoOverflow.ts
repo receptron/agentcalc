@@ -38,6 +38,11 @@ describe("SHARPE past the double range of its mean or spread", () => {
     assertNear("=SHARPE({1E308,1E308,-1E308,-1E308,1E-100},0,1E308)", 2e-255);
   });
 
+  it("keeps main's plain answer wherever its mean and spread are doubles", () => {
+    // Main compatibility snapshot: the plain sum loses the 1, as on main, though the exact mean is 1/3.
+    assert.ok(Object.is(sharpeRatio([1e16, 1, -1e16], 0, 1), 0));
+  });
+
   it("keeps its errors: no spread, one return, a non-finite one and periods at or below 0", () => {
     assert.equal(answerOf("=SHARPE({1.7E308,1.7E308},0,1)"), "#DIV/0!");
     assert.equal(answerOf("=SHARPE({1E308},0,1)"), "#DIV/0!");
@@ -97,7 +102,12 @@ describe("SORTINO past the double range of its mean or squared shortfalls", () =
     assert.equal(String(sortinoRatio([], 0, 1)), "#NUM!");
     assert.equal(String(sortinoRatio([-1, Number.NaN], 0, 1)), "#NUM!");
     assert.equal(String(sortinoRatio([Number.NEGATIVE_INFINITY, -1], 0, 1)), "#NUM!");
-    assert.equal(String(sortinoRatio([Number.POSITIVE_INFINITY, -1e-200], 0, 1)), "#NUM!");
+    assert.equal(String(sortinoRatio([Number.POSITIVE_INFINITY, -1e-200], 0, 1)), "#DIV/0!");
+  });
+
+  it("keeps main's plain answer wherever its mean and downside deviation are doubles", () => {
+    // Main compatibility snapshot: the plain sum loses the 1, as on main, though the exact mean is 1/3.
+    assert.ok(Object.is(sortinoRatio([1e16, 1, -1e16], 0, 1), 0));
   });
 
   it("is 0 where the mean is, the squares overflowing or not", () => {

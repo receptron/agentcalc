@@ -21,7 +21,7 @@ The same family, found while widening the view:
   remaining cases, finite excess returns whose plain mean or spread left the range, take the scaled path.
 - SHARPE's spread: `scaledSampleStdev` (#324), a `ScaledNumber`. Exponent 0 is the plain `sampleStdev`.
 - SORTINO's downside deviation: `scaledDownsideDeviation` (new, `downside-deviation-math.ts`). It is main's plain root
-  at exponent 0 unless finite shortfalls' squares made it 0 or infinite; then it is the root of the shortfalls shifted
+  at exponent 0 unless the squares of finite excess returns made it 0 or infinite; then it is the root of the shortfalls shifted
   down by their largest power of two (`scaleExponent` over the shortfalls, not the whole excess, so tiny shortfalls
   beside large gains are shifted up), its squares summed with Neumaier's compensation (`compensatedSum`), since
   shifted the largest square is near 1 and a plain sum drops every square below half its last unit.
@@ -35,8 +35,7 @@ The same family, found while widening the view:
 
 Fixed: `SHARPE` and `SORTINO` for any series of finite excess returns whose plain mean or spread left the double
 range. Every answer whose plain mean and spread were in range, or with a value that is not finite, is unchanged bit
-for bit, except one error: `SORTINO` of an infinite return beside shortfalls whose squares all underflow is `#NUM!`
-(its mean is infinite) where it was `#DIV/0!`.
+for bit.
 
 Left:
 
@@ -47,8 +46,7 @@ Left:
   inputs to every rule are then infinite, as on main.
 - Shortfalls whose squares fall among the subnormals without all reaching 0 keep main's plain root and its lost
   digits; only a root of exactly 0 is rescued.
-- `VOLATILITY` takes the same `sampleStdev` and answers `#NUM!` where the spread is past the largest double, which is
-  right, as its answer is the spread.
+- `VOLATILITY` is out of scope.
 
 ## Limits
 
@@ -75,5 +73,5 @@ Left:
 - Each listed reversion fails at least one test: the plain mean kept where it overflows, a shifted spread sent down
   the plain path, the spread unshifted, the exact sum replaced by a plain one, the count or √periods dropped from the
   scaled path, √periods applied after the power is restored, the rescued squares summed plainly, the rescue dropped,
-  the shift taken over the whole excess or applied the wrong way, non-finite shortfalls rescued, non-finite inputs
-  sent down the scaled path, and forcing non-finite inputs onto the plain path.
+  the shift taken over the whole excess or applied the wrong way, non-finite inputs rescued or sent down the scaled
+  path, and the in-range plain path dropped (pinned by main compatibility snapshots).
