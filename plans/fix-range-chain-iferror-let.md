@@ -40,12 +40,14 @@ choosers, and each fix to that reading's cost or error handling uncovered anothe
   `=LET(f,IFERROR,SUM(A1:f(B2,1)))`, `=ROWS(A1:IFNA(+B2,1))` and `=SUM(A1:IFERROR(B1:B3 A2:C2,1))` are followed, as
   their IF spellings are; main answered `#VALUE!` for each. Keeping main there would need the text as typed, which
   the reader does not have.
-- No IFERROR, IFNA or LET is rewritten in a formula that holds a bracketed operand beside any range operator, at any
+- The rewrite ahead of evaluation skips every IFERROR, IFNA and LET when the text it reads (the formula, or a piece the
+  evaluator reads on its own) still holds a bracketed operand beside any range operator, at any
   depth (`(A1):IFERROR(B2,Sheet2!A1)`, `(A1):D5:LET(x,Sheet2!A1,B2)`, `OFFSET(A1,ROWS((A1):IFERROR(B2,Sheet2!A1)),0)`)
   (`src/engine/groupedRangeEnd.ts`, pure). A chain naming a sheet keeps such brackets, and a reference written in would
   leave them round one operand, which reads as one row. It is decided once, on the formula as `resolveChoiceRanges`
   receives it, before any call in it is rewritten (a rewrite on another sheet writes brackets of its own). Brackets after
-  a name, spaces between or not, are that call's arguments (`OFFSET (A1,0,0)`), not a grouping. The test is
+  a function's name, spaces between or not, are its arguments (`OFFSET (A1,0,0)`, `ATAN2(1,2)`); after a cell and a
+  space they group (`B1 (A1)`). The test is
   deliberately coarse: a call elsewhere in such a formula keeps main's answer too (`(S!A1):OFFSET(A1,ROWS(A1:IFERROR(B2,1)),0)`
   stays `#VALUE!`), the safe side of the narrowed scope. Where no sheet is named the brackets are gone before this
   reader, so `=SUM((A1):IFERROR(B2,1))` is 26. A formula the evaluator reads in pieces (a spaced call mid-chain) is

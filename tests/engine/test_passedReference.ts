@@ -7,6 +7,8 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { directlyPassed, passedThrough, passesDirectly, type PassingReader } from "../../src/engine/passedReference.ts";
 import { holdsBracketedRangeOperand } from "../../src/engine/groupedRangeEnd.ts";
+import { resolveChoiceRanges } from "../../src/engine/choiceRanges.ts";
+import type { EvaluatorContext } from "../../src/engine/evaluatorContext.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
@@ -155,7 +157,9 @@ describe("plainLetReference", () => {
     assert.equal(isPlainReference("B2"), true);
     assert.equal(isPlainReference("'My Sheet'!A1:B3"), true);
     assert.equal(isPlainReference("'Q(1)'!A1"), true);
-    ["(B2)", "B2+1", "B2,C3", "SUM(B2)", "x", "", "7"].forEach((text) => assert.equal(isPlainReference(text), false, text));
+    ["(B2)", "B2+1", "B2,C3", "SUM(B2)", "x", "", "7", "ATAN2", "S!DAYS360", "XFE1", "A1:ATAN2"].forEach((text) =>
+      assert.equal(isPlainReference(text), false, text),
+    );
   });
 });
 
@@ -218,6 +222,8 @@ describe("the permitted forms in the engine", () => {
       ["=ROWS(IFERROR(A11,1):IFNA(S!B2,1))", 10],
       ["=COUNTBLANK(IFERROR(A11,1):IFNA(S!B2,1))", 2],
       ["=ROWS(OFFSET (A1,0,0):IFERROR(B2,1))", 2],
+      ["=ROWS(A1:IFERROR(B2,ATAN2(1,2):A1))", 2],
+      ["=ROWS(A1:IFERROR(B2,LOG10(1):A1))", 2],
       ["=SUM(Sheet2!A1:IFNA(Sheet2!B2,1))", 5 + 6 + 7 + 8],
     ]);
   });
@@ -282,6 +288,9 @@ describe("forms outside the permitted ones", () => {
       ["=ROWS((S!A1):OFFSET(A1,ROWS(A1:IFERROR(B2,1)),0))", "#VALUE!"],
       ["=ROWS(IFERROR (B2,Sheet2!A1):(A1))", "#NAME?"],
       ["=ROWS(IFNA (B2,Sheet2!A1):D5:(A1))", "#NAME?"],
+      ["=ROWS(A1:IFERROR(ATAN2,D5))", 1],
+      ["=ROWS(A1:LET(x,ATAN2,B2))", "#VALUE!"],
+      ["=ROWS(A1:IFERROR(XFE1,1))", "#VALUE!"],
     ]);
   });
 
@@ -297,6 +306,24 @@ describe("forms outside the permitted ones", () => {
   });
 });
 
+describe("resolveChoiceRanges", () => {
+  const twelve = (): number => 12;
+  const contextWith = (evaluateTable: EvaluatorContext["evaluateTable"]): EvaluatorContext => ({
+    getCellValue: twelve,
+    getRangeValues: () => [12],
+    evaluateFormula: twelve,
+    evaluateValue: twelve,
+    evaluateTable,
+  });
+
+  it("reads IFERROR's and IFNA's first argument with its shape kept, so a table passes nothing", () => {
+    const table = contextWith(() => [[12]]);
+    assert.equal(resolveChoiceRanges("ROWS(A1:IFERROR(B2,1))", table), "ROWS(A1:IFERROR(B2,1))");
+    assert.equal(resolveChoiceRanges("ROWS(A1:IFNA(B2,1))", table), "ROWS(A1:IFNA(B2,1))");
+    assert.equal(resolveChoiceRanges("ROWS(A1:IFERROR(B2,1))", contextWith(twelve)), "ROWS(A1:B2)");
+  });
+});
+
 describe("holdsBracketedRangeOperand", () => {
   it("finds a bracketed operand beside a range operator, at any depth or place in the chain", () => {
     assert.equal(holdsBracketedRangeOperand("ROWS((A1):IFERROR(B2,1))"), true);
@@ -305,12 +332,16 @@ describe("holdsBracketedRangeOperand", () => {
     assert.equal(holdsBracketedRangeOperand("ROWS((A1):D5:LET(x,B2,x))"), true);
     assert.equal(holdsBracketedRangeOperand("ROWS(A1:OFFSET(A1,ROWS((A1):B2),0))"), true);
     assert.equal(holdsBracketedRangeOperand("ROWS(B1 (A1):IFERROR(B2,1))"), true);
+    assert.equal(holdsBracketedRangeOperand("ROWS(LOG10 (A1):IFERROR(B2,1))"), true);
   });
 
   it("ignores a call's arguments, spaced or not, brackets away from a range operator, and a literal", () => {
     assert.equal(holdsBracketedRangeOperand("ROWS(OFFSET(A1,0,0):IFERROR(B2,1))"), false);
     assert.equal(holdsBracketedRangeOperand("ROWS(OFFSET (A1,0,0):IFERROR(B2,1))"), false);
     assert.equal(holdsBracketedRangeOperand("ROWS(IFERROR (B2,1):A1)"), false);
+    assert.equal(holdsBracketedRangeOperand("ROWS(A1:IFERROR(B2,ATAN2(1,2):A1))"), false);
+    assert.equal(holdsBracketedRangeOperand("ROWS(A1:IFERROR(B2,LOG10(1):A1))"), false);
+    assert.equal(holdsBracketedRangeOperand("ROWS(A1:IFERROR(B2,DAYS360 (1,2):A1))"), false);
     assert.equal(holdsBracketedRangeOperand("ROWS((A1),IFERROR(B2,1))"), false);
     assert.equal(holdsBracketedRangeOperand('SUM((A1),IFERROR(B2,1),"(x):(y)")'), false);
     assert.equal(holdsBracketedRangeOperand(""), false);
