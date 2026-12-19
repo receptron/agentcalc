@@ -5,11 +5,14 @@
  */
 
 import { correctedSumOfProducts, deviationsFromMean } from "./centredDeviations";
+import { scaledDownsideDeviation } from "./downside-deviation-math";
 import { normalDensity, normalQuantile } from "./distribution-math";
 import { locationPlusScaled, locationPlusScaledNumber } from "./location-scale-math";
 import { normalShortfall } from "./normal-shortfall-math";
 import { overflowFreeMean } from "./overflow-free-mean-math";
 import { quantile } from "./quantile-math";
+import { mayRescue } from "./ratio-rescue-math";
+import { annualisedScaledRatio } from "./scaled-ratio-math";
 import { sampleMean } from "./sampleMean";
 import { scaledSampleStdev } from "./scaled-spread-math";
 import type { ScaledNumber } from "./scaledNumber";
@@ -55,21 +58,52 @@ export const volatility = (returns: readonly number[], periodsPerYear: number): 
 
 const excess = (returns: readonly number[], level: number): number[] => returns.map((value) => value - level);
 
-/** `mean(r - rf) / std(r - rf, ddof=1) * sqrt(periods)`; periods at or below 0 #NUM! before no spread #DIV/0!. */
-export function sharpeRatio(returns: readonly number[], riskFree: number, periodsPerYear: number): Answer {
+/** mean / spread · √periods for rescuable inputs: main's plain division wherever its mean and spread are doubles,
+ *  else worked with the powers of two apart, as the ratio can be a double. */
+function annualisedRatio(over: readonly number[], spread: ScaledNumber, periodsPerYear: number): Answer {
+  const plainMean = sampleMean(over);
+  if (spread.exponent === 0 && Number.isFinite(plainMean)) return annualised(plainMean / spread.mantissa, periodsPerYear);
+  return finiteOrNum(annualisedScaledRatio(over, spread, periodsPerYear));
+}
+
+/** Main's SHARPE, unchanged, for every input the rescue does not take. */
+function plainSharpe(over: readonly number[], periodsPerYear: number): Answer {
   if (periodsPerYear <= 0) return NUM_ERROR;
-  const over = excess(returns, riskFree);
-  const spread = sampleStdev(over);
+  const spread = sampleStdev([...over]);
   if (typeof spread !== "number") return spread;
   return spread === 0 ? DIV_ZERO_ERROR : annualised(sampleMean(over) / spread, periodsPerYear);
 }
 
-/** `mean(r - t) / sqrt(mean(min(r - t, 0)²)) * sqrt(periods)`; no return below the target is #DIV/0!. */
-export function sortinoRatio(returns: readonly number[], target: number, periodsPerYear: number): Answer {
+/** Main's SORTINO, unchanged, for every input the rescue does not take. */
+function plainSortino(over: readonly number[], periodsPerYear: number): Answer {
   if (periodsPerYear <= 0) return NUM_ERROR;
-  const over = excess(returns, target);
   const shortfall = over.reduce((sum, value) => sum + Math.min(value, 0) ** 2, 0) / over.length;
   return shortfall === 0 ? DIV_ZERO_ERROR : annualised(sampleMean(over) / Math.sqrt(shortfall), periodsPerYear);
+}
+
+function rescuedSharpe(over: readonly number[], periodsPerYear: number): Answer {
+  const spread = scaledSampleStdev(over);
+  if (isSpreadsheetErrorValue(spread)) return spread;
+  return spread.mantissa === 0 ? DIV_ZERO_ERROR : annualisedRatio(over, spread, periodsPerYear);
+}
+
+function rescuedSortino(over: readonly number[], periodsPerYear: number): Answer {
+  const downside = scaledDownsideDeviation(over);
+  return downside.mantissa === 0 ? DIV_ZERO_ERROR : annualisedRatio(over, downside, periodsPerYear);
+}
+
+/** `mean(r - rf) / std(r - rf, ddof=1) * sqrt(periods)`; periods at or below 0 #NUM! before no spread #DIV/0!. */
+export function sharpeRatio(returns: readonly number[], riskFree: number, periodsPerYear: number): Answer {
+  const over = excess(returns, riskFree);
+  const rescue = mayRescue({ excess: over, level: riskFree, periodsPerYear });
+  return rescue ? rescuedSharpe(over, periodsPerYear) : plainSharpe(over, periodsPerYear);
+}
+
+/** `mean(r - t) / sqrt(mean(min(r - t, 0)²)) * sqrt(periods)`; no return below the target is #DIV/0!. */
+export function sortinoRatio(returns: readonly number[], target: number, periodsPerYear: number): Answer {
+  const over = excess(returns, target);
+  const rescue = mayRescue({ excess: over, level: target, periodsPerYear });
+  return rescue ? rescuedSortino(over, periodsPerYear) : plainSortino(over, periodsPerYear);
 }
 
 const isConfidence = (confidence: number): boolean => confidence > 0 && confidence < 1;
