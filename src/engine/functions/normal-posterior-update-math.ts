@@ -2,7 +2,7 @@
  * The normal-inverse-gamma update's μn = (κ0·μ0 + n·x̄)/κn and βn's shift κ0·n·(x̄ − μ0)²/(2κn). Each keeps that plain
  * quotient wherever its numerator and denominator are finite. Where either overflows, or 0 meets an infinite factor,
  * the quotient is rebuilt from the weights κ0/κn and n/κn, both at most 1, and from the half gap x̄/2 − μ0/2, so no
- * product overflows unless the answer is near the largest double. Within a fraction of a unit of it, finite or not follows
+ * product overflows unless the answer is near the largest double. Within a few units of it, finite or not follows
  * the rebuilt quotient's rounding. Pure.
  */
 
