@@ -1,0 +1,34 @@
+# fix: VAR.PARAM and CVAR parametric keep a small confidence (#325)
+
+## Problem
+
+`VAR.PARAM` and `CVAR`'s `"parametric"` method take the normal fit's tail as the double `1 - confidence` and its z as
+`normalQuantile(1 - confidence)`. Below a confidence of ½ that subtraction rounds, so a small confidence loses its
+digits: one below half a unit of 1 becomes the endpoint 1 (`#NUM!`), and two neighbouring small confidences can give
+the same answer.
+
+## Decision (owner)
+
+Below a confidence of ½, take z from the exact tail: `-normalQuantile(confidence)`, the mirror of Φ⁻¹(1 − confidence)
+with no rounded complement. CVAR's factor φ(z) / α takes that z; its divisor α stays the double `1 - confidence`, which
+for a confidence below ½ lies in (½, 1] and is within half a unit of the exact tail, relatively.
+
+At and above ½, `1 - confidence` is exact, so nothing changes there. Below ½, an answer changes only where
+`1 - confidence` rounds; elsewhere `normalQuantile(1 - confidence)` is already `-normalQuantile(confidence)`.
+
+## Scope
+
+- In: `parametricVar` and `conditionalVar`'s parametric path in `risk-metrics-math.ts`, through the one rule in a new
+  pure file, and `normalShortfall`, which takes the z instead of recomputing it from the tail.
+- Out: `VAR.HIST` / CVAR's historical method, which follow numpy's `quantile(r, 1 - confidence)` (numpy rounds the
+  same complement); the other `1 - confidence` sites (odds ratio, bootstrap, reliability, MARGINOFERROR, the Fisher
+  interval) belong to other functions with their own definitions.
+
+## Tests
+
+- The mpmath generator `tests/tools/generate_inverse_subnormal_target_reference.py` takes the exact tail `1 − confidence`
+  of the confidence's double; it adds the issue's rows.
+- The issue's rows: finite, and distinct where the confidences differ.
+- At ½, just around it, near 1, the endpoints 0 and 1 and invalid confidences: as before.
+- A differential of main's rule beside the new one over generated confidences and series: answers change only below ½,
+  and wherever they differ the new answer is at least as close to the mpmath reference.
