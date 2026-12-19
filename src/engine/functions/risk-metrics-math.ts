@@ -101,7 +101,7 @@ function fittedQuantile({ mean, spread, tail }: NormalFit): number {
   return Number.isFinite(mean) && Number.isFinite(plain) ? locationPlusScaled(mean, plain, z) : mean + plain * z;
 }
 
-/** The fit's mean below its quantile; a shifted spread takes φ(z) / α rounded once, as no plain product of it is finite. */
+/** The fit's mean below its quantile; a shifted spread takes φ(z) / α rounded once, as that spread cannot be a finite double. */
 function fittedShortfall({ mean, spread, tail }: NormalFit): number {
   if (spread.exponent === 0) return normalShortfall(mean, spread.mantissa, tail);
   return locationPlusScaledNumber(mean, spread, -(normalDensity(normalQuantile(tail)) / tail));

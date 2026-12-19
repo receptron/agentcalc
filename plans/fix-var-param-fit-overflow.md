@@ -35,7 +35,8 @@ fit that is not finite answering as before. The fit itself can overflow with a f
 ## Scope
 
 Fixed: `VAR.PARAM` and `CVAR`'s `"parametric"` method, for any series of finite returns, for the tail 1 − confidence as
-rounded.
+rounded and the engine's rounded fit and factor: within a fraction of a unit of the largest double, the finite-or-`#NUM!`
+decision follows those roundings, not the exact answer's.
 
 Left:
 
