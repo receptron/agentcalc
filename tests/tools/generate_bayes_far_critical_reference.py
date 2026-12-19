@@ -8,14 +8,17 @@ Writes tests/engine/fixtures/bayes-normal-far-critical-reference.json, which tes
 compares the engine against. Each half-width is the t critical value with P(|T| > t) = 1 − level, the regularized
 incomplete beta inverted on ln t at 400 bits from the exact level (never from a rounded (1 − level)/2), times
 √(βn/(αn·κn)) from the posterior's doubles. Each case says where that exact t lies: "past" the cap by more than the
-log's rounding margin, "near" it, or "below" it; the suite decides from that, not from the engine's own log, which
-answer it expects. The cases:
-- the issues' formulas (#304's, #306's and its review's), and a level whose 1 − level rounds to 1;
+its signed distance ln(t/cap), "past" the cap or "below" it, never within the engine's distance rounding below it,
+where either answer may come; the suite decides from that, not from the engine's own log, which answer it expects.
+The cases:
+- the issues' formulas (#304's, #306's and its reviews'), in pairs on each side of the cap, and a level whose 1 − level
+  rounds to 1;
 - pairs straddling the cap just outside the margin, at degrees of freedom where the search below it was sampled
   accurate; those are also checked against mpmath;
 - a seeded sample near and away from the cap across degrees of freedom, levels and shapes;
 - the overflow edge of the log route: inputs inside the edge band, pinned at the answers the engine gives, and inputs
-  just outside it on both sides, which must answer by the side they are on.
+  just outside it on both sides, which must answer by the side they are on. The band is a first-order bound on the
+  rounding of the logs the engine adds, term by term (edge_tolerance_units).
 Regenerate with:  uv run tests/tools/generate_bayes_far_critical_reference.py
 """
 
@@ -28,12 +31,16 @@ import mpmath as mp
 
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "bayes-normal-far-critical-reference.json"
 PRECISION_BITS = 400
+mp.mp.prec = PRECISION_BITS
 LARGEST = mp.mpf(2) ** 1024 - mp.mpf(2) ** 971
 LARGEST_UNIT = mp.mpf(2) ** 971
 THRESHOLD = LARGEST + LARGEST_UNIT / 2
 SEARCH_CAP = mp.mpf(2) ** 1023
-# The engine's LOG_ROUNDING_MARGIN: within it of ln(cap) the engine leaves the decision to its search.
-LOG_MARGIN = 1e-11
+# Twice the engine's DISTANCE_ROUNDING: a t this near below the cap may take either route, so no case is put there.
+AMBIGUOUS_BELOW = 1e-14
+# Half a unit in the last place, relative, and the room left for the far quantile's ln Γ rise, held as a double.
+HALF_UNIT = 2.0**-53
+SHAPE_TERMS_ROOM = 32
 SMALLEST_NORMAL = 2.2250738585072014e-308
 LARGEST_SHAPE_LOG = 690
 
@@ -55,11 +62,13 @@ def sheet_number(value):
     return float("%.15g" % value)
 
 
-def place(log_t):
-    distance = log_t - mp.log(SEARCH_CAP)
-    if distance > LOG_MARGIN:
-        return "past"
-    return "below" if distance < -LOG_MARGIN else "near"
+def cap_distance(prior, level):
+    return log_critical(level, 2 * mp.mpf(prior[2])) - mp.log(SEARCH_CAP)
+
+
+def place(distance):
+    assert not -AMBIGUOUS_BELOW <= distance <= 0, distance
+    return "past" if distance > 0 else "below"
 
 
 def log_reach(prior, level):
@@ -67,31 +76,27 @@ def log_reach(prior, level):
     return log_critical(level, 2 * alpha) + (mp.log(beta) - mp.log(alpha) - mp.log(kappa)) / 2
 
 
-def log_magnitude(prior, level):
-    """|ln t| + (|ln β| + |ln α| + |ln κ|)/2: the size of the logs the engine adds, whose rounding sets the edge band."""
-    _, kappa, alpha, beta = prior
-    shapes = sum(abs(math.log(v)) for v in (kappa, alpha, beta))
-    return float(abs(log_critical(level, 2 * mp.mpf(alpha)))) + shapes / 2
-
-
 def blank_formula(prior, level):
     return "=BAYES.NORMAL(A1:A2, %s, %s)" % (", ".join(repr(float(v)) for v in prior), repr(level)), [[""], [""]]
 
 
+def placed_case(prior, level):
+    """The formula and its inputs, and where the exact level's t lies: its signed distance ln(t/cap) and its side."""
+    assert all(sheet_number(v) == v for v in (*prior, level)), (prior, level)
+    distance = cap_distance(prior, level)
+    formula, rows = blank_formula(prior, level)
+    return {"formula": formula, "data": rows, "prior": list(prior), "level": level, "distance": float(distance), "place": place(distance)}
+
+
 def answer_case(prior, level, accurate=False, expected_reach=None):
     """A blank-data case: the prior is the posterior, its interval ±the half-width."""
-    assert all(sheet_number(v) == v for v in (*prior, level)), (prior, level)
-    log_t = log_critical(level, 2 * mp.mpf(prior[2]))
     reach = mp.exp(log_reach(prior, level)) if expected_reach is None else expected_reach
     assert reach <= LARGEST, reach
-    formula, rows = blank_formula(prior, level)
-    case = {"formula": formula, "data": rows, "prior": list(prior), "level": level, "place": place(log_t)}
-    return {**case, "accurate": accurate, "expected": [*map(float, prior), -float(reach), float(reach)]}
+    return {**placed_case(prior, level), "accurate": accurate, "expected": [*map(float, prior), -float(reach), float(reach)]}
 
 
 def error_case(prior, level, error="#NUM!"):
-    formula, rows = blank_formula(prior, level)
-    return {"formula": formula, "data": rows, "error": error}
+    return {**placed_case(prior, level), "error": error}
 
 
 def switch_level(df):
@@ -129,7 +134,7 @@ def sampled_case(rng):
     if not 0 < level < 1:
         return None
     log_t = log_critical(level, df)
-    if abs(abs(log_t - mp.log(SEARCH_CAP)) - LOG_MARGIN) < LOG_MARGIN / 2:
+    if -AMBIGUOUS_BELOW <= log_t - mp.log(SEARCH_CAP) <= 0:
         return None
     shapes = shapes_for(alpha, float(log_t), rng.uniform(-200, 200), rng)
     return None if shapes is None else answer_case((0.0, shapes[0], alpha, shapes[1]), level)
@@ -146,14 +151,25 @@ def sampled_cases():
 
 
 def edge_tolerance_units(prior, level):
-    return EDGE_UNITS_PER_LOG_MAGNITUDE * log_magnitude(prior, level)
+    """A first-order bound, in units of the threshold's last place, on how far the engine's ln(half-width) may round
+    from the exact one: log1p and each ln to a unit, the quotient and every sum to half a unit, each of its own
+    magnitude; the ln Γ rise as measured against mpmath; the exponential to a unit."""
+    _, kappa, alpha, beta = prior
+    df = 2 * alpha
+    divided = math.log1p(-level) / df
+    log_t = float(log_critical(level, 2 * mp.mpf(alpha)))
+    logs = [math.log(v) for v in (beta, alpha, kappa)]
+    log_scale = (logs[0] - logs[1] - logs[2]) / 2
+    critical = 3 * abs(divided) + abs(log_t) + 2 * abs(math.log(df)) + SHAPE_TERMS_ROOM
+    scale = sum(map(abs, logs)) + (abs(logs[0] - logs[1]) + abs(2 * log_scale)) / 2
+    return critical + scale + abs(log_t + log_scale) + 1
 
 
 def edge_pin(prior, level, answer):
     """An input inside the edge band, pinned at what the engine answers: finite past the threshold, #NUM! below it."""
     units = (mp.exp(log_reach(prior, level)) - THRESHOLD) / LARGEST_UNIT
     assert abs(units) <= edge_tolerance_units(prior, level), (prior, level, units)
-    assert log_critical(level, 2 * mp.mpf(prior[2])) > mp.log(SEARCH_CAP)
+    assert cap_distance(prior, level) > 0
     if answer != "finite":
         assert units < 0, units
         return error_case(prior, level, answer)
@@ -167,7 +183,9 @@ def outside_edge_cases(alpha, level, beta):
     kappa_at = lambda units: sheet_number(float(mp.mpf(beta) / mp.mpf(alpha) * (mp.exp(log_t) / (THRESHOLD + units * LARGEST_UNIT)) ** 2))
     band = edge_tolerance_units((0.0, kappa_at(0), alpha, beta), level) + EDGE_OUTSIDE_UNITS
     below, past = ((0.0, kappa_at(side * band), alpha, beta) for side in (-1, 1))
-    assert mp.exp(log_reach(below, level)) < THRESHOLD - band * LARGEST_UNIT / 2 and mp.exp(log_reach(past, level)) > THRESHOLD + band * LARGEST_UNIT / 2
+    for prior, side in ((below, -1), (past, 1)):
+        units = (mp.exp(log_reach(prior, level)) - THRESHOLD) / LARGEST_UNIT
+        assert side * units > edge_tolerance_units(prior, level), (prior, level, units)
     return [answer_case(below, level), error_case(past, level)]
 
 
@@ -177,9 +195,19 @@ ISSUE_CASES = [
     ((0.0, 1.0, 6e-17, 6e-217), 1e-13),
     ((0.0, 1.0, 7.5875e-20, 7.5875e-120), 1.2e-16),
     ((0.0, 1.0, 8e-20, 8e-120), 1.2e-16),
-    # t just past the cap where 1 − level rounds to 1, and just below it where it does not.
+    # Pairs a 15-digit level step apart, one on each side of the cap: where 1 − level rounds to 1 (below the cap the
+    # search answers 0), and where it does not (below the cap the search answers from its rounded tail).
     ((0.0, 1.0, 6e-21, 6e-121), 8.79260883653913e-18),
+    ((0.0, 1.0, 6e-21, 6e-121), 8.79260883653912e-18),
     ((0.0, 1.0, 1.63e-19, 1.63e-119), 2.38327648903399e-16),
+    ((0.0, 1.0, 1.63e-19, 1.63e-119), 2.383276489034e-16),
+]
+# Past the cap by more than a 15-digit step, with a half-width past the largest double where the search's is not.
+ISSUE_ERROR_CASES = [((0.0, 1.0, 1.63e-19, 1.63e-17), 2.383276489034e-16)]
+# Either edge of the engine's distance rounding: past the cap by less than it, and below it by just more than twice it.
+BAND_EDGE_CASES = [
+    ((0.0, 1.0, 5.75439937337159e-20, 5.75439937337159e-120), 8.41968763962672e-17),
+    ((0.0, 1.0, 4.83058802039774e-19, 4.83058802039774e-119), 7.05771336832984e-16),
 ]
 # A level so small that 1 − level rounds to 1, where the search's tail is ½ and its critical value 0.
 ROUNDED_AWAY_CASES = [((0.0, 1.0, 1.83e-20, 1.83e-200), 3e-17)]
@@ -192,23 +220,27 @@ SAMPLE_SEED = 306
 SAMPLE_COUNT = 120
 SAMPLE_NEAR_SHARE = 0.7
 SAMPLE_LARGEST_ALPHA = 0.026
-# The log route's finite-or-#NUM! decision follows its logs' rounding: within this many units in the last place of the
-# largest double of the overflow threshold per unit of log magnitude (|ln t| + (|ln β| + |ln α| + |ln κ|)/2) it may go
-# either way. Each log rounds to half a unit of its own magnitude, so the band grows with them.
-EDGE_UNITS_PER_LOG_MAGNITUDE = 2
 EDGE_OUTSIDE_UNITS = 100
 EDGE_PINS = [
     ((0.0, 2.03309322517746e241, 7.5e-20, 1e-300), 2e-16, "finite"),
     ((0.0, 1.6450995936628e300, 0.001, 5e-324), 0.9425, "#NUM!"),
     ((0.0, 1.63958774131088e289, 0.0009061, 1e-310), 0.920902973771204, "finite"),
     ((0.0, 1.6396843059997e289, 0.000942, 1e-310), 0.928467257711707, "#NUM!"),
+    # β = α, κ near the last finite exponential: its review's case, past the threshold.
+    ((0.0, 12.415248270942, 0.0007291, 0.0007291), 0.647467689522027, "finite"),
 ]
-OUTSIDE_EDGE_CONFIGS = [(0.000942, 0.928467257711707, 1e-310), (0.001, 0.9425, 5e-324), (7.5e-20, 2e-16, 1e-300), (0.002, 0.95, 1e-200)]
+OUTSIDE_EDGE_CONFIGS = [
+    (0.000942, 0.928467257711707, 1e-310),
+    (0.001, 0.9425, 5e-324),
+    (7.5e-20, 2e-16, 1e-300),
+    (0.002, 0.95, 1e-200),
+    (0.0007291, 0.647467689522027, 0.0007291),
+]
 
 
 def main():
-    mp.mp.prec = PRECISION_BITS
-    cases = [answer_case(prior, level) for prior, level in ISSUE_CASES + ROUNDED_AWAY_CASES]
+    cases = [answer_case(prior, level) for prior, level in ISSUE_CASES + BAND_EDGE_CASES + ROUNDED_AWAY_CASES]
+    cases += [error_case(prior, level) for prior, level in ISSUE_ERROR_CASES]
     cases += [case for df in SWITCH_DFS for case in straddle_cases(df)]
     cases += sampled_cases()
     cases += [edge_pin(*pin) for pin in EDGE_PINS]
