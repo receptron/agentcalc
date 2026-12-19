@@ -17,7 +17,7 @@ import { isSpreadsheetError, spreadsheetError } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 import type { Evaluate } from "./unionCalls";
 import { passedThrough, passesDirectly } from "./passedReference";
-import { inBracketedChain, type InBracketedChain } from "./groupedRangeEnd";
+import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
 import { passingReader } from "./answeredReferences";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
@@ -60,15 +60,15 @@ function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext)
 }
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
- *  read piece by piece; an IFERROR, IFNA or LET only where `inBracketed` says its chain had no bracketed operand. */
-function resolvedAt(text: string, match: RegExpMatchArray, inBracketed: InBracketedChain, context: EvaluatorContext): string {
+ *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand. */
+function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => boolean, context: EvaluatorContext): string {
   const start = match.index ?? 0;
   const blanked = blankedLiterals(text);
   const close = closingBracket(blanked, start + match[0].length - 1);
   if (close === -1 || !besideRangeOperator(text, start, close + 1)) return text;
   if (enclosingCalls(blanked, start).some((name) => READ_PIECE_BY_PIECE.has(name))) return text;
   const call = text.slice(start, close + 1);
-  if (passesDirectly(call) && inBracketed(start)) return text;
+  if (passesDirectly(call) && isBracketed()) return text;
   const cell = chosenCell(call, caughtEvaluate(context), context);
   return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
 }
@@ -77,7 +77,9 @@ function resolvedAt(text: string, match: RegExpMatchArray, inBracketed: InBracke
 export function resolveChoiceRanges(formula: string, context: EvaluatorContext): string {
   if (!NAMES_A_CHOOSING_CALL.test(formula) || !formula.includes(":")) return formula;
   const starts = matchesStartingNames(blankedLiterals(formula), CHOOSING_CALL);
-  const inBracketed = inBracketedChain(formula);
-  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match, inBracketed, context), formula);
+  const known: { bracketed?: boolean } = {};
+  // Read from the formula as received: a rewrite on another sheet writes brackets of its own.
+  const isBracketed = (): boolean => (known.bracketed ??= holdsBracketedRangeOperand(formula));
+  const resolved = starts.reduceRight((text, match) => resolvedAt(text, match, isBracketed, context), formula);
   return resolved === formula ? formula : withSheetNamedOnceInEvaluatorForm(resolved);
 }

@@ -40,13 +40,16 @@ choosers, and each fix to that reading's cost or error handling uncovered anothe
   `=LET(f,IFERROR,SUM(A1:f(B2,1)))`, `=ROWS(A1:IFNA(+B2,1))` and `=SUM(A1:IFERROR(B1:B3 A2:C2,1))` are followed, as
   their IF spellings are; main answered `#VALUE!` for each. Keeping main there would need the text as typed, which
   the reader does not have.
-- A call in a range chain with a bracketed operand anywhere in it (`(A1):IFERROR(B2,Sheet2!A1)`,
-  `(A1):D5:LET(x,Sheet2!A1,B2)`) is not rewritten (`src/engine/groupedRangeEnd.ts`, pure). Such a chain keeps its
-  brackets when it names a sheet, and the reference written in would leave `(A1):B2`, which reads as one row. This is
-  decided from the formula as `resolveChoiceRanges` receives it, before any call in it is rewritten (a rewrite on
-  another sheet writes its own brackets), with the chain and its operands as rangeOperands.ts reads them. Brackets
-  after a name and spaces are that call's arguments (`OFFSET (A1,0,0)`), not a grouping. Main's `#VALUE!` is kept for
-  these. Where no sheet is named the brackets are gone before this reader, so `=SUM((A1):IFERROR(B2,1))` is 26.
+- No IFERROR, IFNA or LET is rewritten in a formula that holds a bracketed operand beside any range operator, at any
+  depth (`(A1):IFERROR(B2,Sheet2!A1)`, `(A1):D5:LET(x,Sheet2!A1,B2)`, `OFFSET(A1,ROWS((A1):IFERROR(B2,Sheet2!A1)),0)`)
+  (`src/engine/groupedRangeEnd.ts`, pure). A chain naming a sheet keeps such brackets, and a reference written in would
+  leave them round one operand, which reads as one row. It is decided once, on the formula as `resolveChoiceRanges`
+  receives it, before any call in it is rewritten (a rewrite on another sheet writes brackets of its own). Brackets after
+  a name, spaces between or not, are that call's arguments (`OFFSET (A1,0,0)`), not a grouping. The test is
+  deliberately coarse: a call elsewhere in such a formula keeps main's answer too (`(S!A1):OFFSET(A1,ROWS(A1:IFERROR(B2,1)),0)`
+  stays `#VALUE!`), the safe side of the narrowed scope. Where no sheet is named the brackets are gone before this
+  reader, so `=SUM((A1):IFERROR(B2,1))` is 26. A formula the evaluator reads in pieces (a spaced call mid-chain) is
+  judged piece by piece, and answers as its IF spelling.
 - What is evaluated: only plain references, and a LET all of whose values are plain references. No call inside is
   evaluated ahead of the formula, so no draw is read and no nest is multiplied.
 - `passingReader` (answeredReferences.ts) builds the reader from the evaluator context.
@@ -76,6 +79,11 @@ choosers, and each fix to that reading's cost or error handling uncovered anothe
 - A range starting on row 1 with a bound name for a column (`LET(b,B5,B1:B9)`) is declined with the bounded whole
   columns it cannot be told from.
 
+- Main reads a bracketed operand naming a sheet beside an OFFSET whose arguments hold a call read piece by piece as one
+  row (`=ROWS((S!A1):OFFSET(A1,IF(TRUE,11),0))` is 1 on main, 12 in Excel). A formula declined here whose OFFSET
+  argument holds a permitted call reaches that reading (`=ROWS((S!A1):OFFSET(A1,ROWS(A1:IFERROR(A11,1)),0))` is 1 where
+  main errored). That reading is main's, at evaluation, and is left to its own fix.
+
 ## Verification
 
 - `tests/engine/test_passedReference.ts`: `directlyPassed` with an injected reader in both directions (each permitted
@@ -103,8 +111,8 @@ choosers, and each fix to that reading's cost or error handling uncovered anothe
   are evaluated, and pins the core counts of fixed nests to main's.
 - Break-verified by reverting each decision on its own (the plain-cell first argument, the error check on each
   argument, the missing-sheet check, LET's plain values, LET's agreement check, the routing in choiceRanges.ts, the
-  bracketed-chain decline, deciding it before the rewrites, the name before spaced brackets, the handler's catch and
-  the non-finite check). A
+  bracketed-operand decline on either side, deciding it before the rewrites, the name before spaced brackets, the
+  handler's catch, the table check and the non-finite check). A
   direct path added to `calledReference` changed no answer in a probe of grouped, spaced, sheet-qualified, chained and
   nested forms, so it is left out and evaluator.ts is main's.
 - The gate in CLAUDE.md.

@@ -1,55 +1,42 @@
 /**
- * Which places of a formula lie in a range chain with a bracketed operand (`(A1):IFERROR(B2,Sheet2!A1)`,
- * `(A1):D5:LET(x,B2,x)`), read from the formula as written, before any call in it is rewritten. Such a chain keeps its
- * brackets where it names a sheet, and a reference written in for a call there leaves them round one operand, so an
- * IFERROR, IFNA or LET in it is not rewritten. Operands and brackets are rangeOperands.ts's to say. Pure.
+ * Whether a formula, as written, holds a bracketed operand beside any range operator (`(A1):B2`, `A1:(B2)`,
+ * `OFFSET(A1,ROWS((A1):B2),0)`), at any depth. A chain naming a sheet keeps such brackets, and a reference written in
+ * for an IFERROR, IFNA or LET there would leave them round one operand, so none is rewritten in such a formula.
+ * Brackets after a name, spaces between or not, are that call's arguments (`OFFSET (A1,0,0):B2`), not a grouping.
+ * Pure: reads the formula's tokens, its literals blanked.
  */
 
 import { evaluatorFormTokens } from "./evaluatorFormTokens";
-import { rangeChains, type RangeChain, type RangeOperand } from "./rangeOperands";
-import { isWhitespace, type FormulaToken } from "./formulaTokens";
+import { isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { isSoleReference } from "./spillCandidate";
 
-/** Whether the place `at` of the formula lies in a range chain with a bracketed operand. */
-export type InBracketedChain = (at: number) => boolean;
+const RANGE_OPERATOR = ":";
 
-/** Where each token of `texts` starts, as an offset into their joined text. */
-const startsOf = (texts: readonly string[]): number[] => texts.reduce<number[]>((starts, text, at) => [...starts, (starts[at] ?? 0) + text.length], [0]);
-
-/** The span of `chain` in the formula, from its first operand's start to its last operand's end. */
-function spanOf(chain: RangeChain, starts: readonly number[]): Span {
-  const first = chain.operands[0]?.first ?? 0;
-  const last = chain.operands.at(-1)?.last ?? 0;
-  return { from: starts[first] ?? 0, to: starts[last + 1] ?? 0 };
+/** For each `)` of `tokens`, the index of the `(` it closes; -1 for any other token or an unmatched one. */
+function openers(tokens: readonly FormulaToken[]): number[] {
+  const open: number[] = [];
+  return tokens.map((token, at) => {
+    if (isOther(token, "(")) open.push(at);
+    return isOther(token, ")") ? (open.pop() ?? -1) : -1;
+  });
 }
 
-interface Span {
-  from: number;
-  to: number;
-}
-
-/** Whether `operand` is bracketed as a grouping, not as the arguments of a name written before it past spaces
- *  (`OFFSET (A1,0,0)`, which the evaluator calls). */
-function isGrouped(operand: RangeOperand, tokens: readonly FormulaToken[]): boolean {
-  if (!operand.bracketed) return false;
-  const before = tokens.slice(0, operand.first).findLast((token) => !isWhitespace(token));
+/** Whether the brackets opening at `open` group an operand rather than hold a call's arguments. */
+function groups(tokens: readonly FormulaToken[], open: number): boolean {
+  const before = tokens[open - 1];
   return before?.kind !== "word" || isSoleReference(before.text);
 }
 
-/** The spans of `formula` taken by range chains with a bracketed operand. */
-function bracketedSpans(formula: string): Span[] {
-  const tokens = evaluatorFormTokens(formula);
-  const starts = startsOf(tokens.map((token) => token.text));
-  return rangeChains(tokens)
-    .filter((chain) => chain.operands.some((operand) => isGrouped(operand, tokens)))
-    .map((chain) => spanOf(chain, starts));
+/** Whether the range operator at `at` of `tokens` has a bracketed operand on either side. */
+function besideBrackets(tokens: readonly FormulaToken[], opened: readonly number[], at: number): boolean {
+  if (isOther(tokens[at + 1], "(")) return true;
+  const open = opened[at - 1] ?? -1;
+  return open >= 0 && groups(tokens, open);
 }
 
-/** The places of `formula` that lie in a range chain with a bracketed operand, read once it is first asked. */
-export function inBracketedChain(formula: string): InBracketedChain {
-  const known: { spans?: Span[] } = {};
-  return (at) => {
-    known.spans ??= bracketedSpans(formula);
-    return known.spans.some(({ from, to }) => from <= at && at < to);
-  };
+/** Whether `formula` holds a bracketed operand beside a range operator. */
+export function holdsBracketedRangeOperand(formula: string): boolean {
+  const tokens = evaluatorFormTokens(formula).filter((token) => !isWhitespace(token));
+  const opened = openers(tokens);
+  return tokens.some((token, at) => isOther(token, RANGE_OPERATOR) && besideBrackets(tokens, opened, at));
 }
