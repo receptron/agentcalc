@@ -37,6 +37,7 @@ CASES = [
     ("SHARPE", [1e308, 1e308, -1e308, -1e308, 1e-100], 0.0, 1e308),
     ("SORTINO", [1e308, 1e308, -1e308, -1e308, 1e-100], 0.0, 1e308),
     ("SORTINO", [8.778810012547002e127, -2.819417967180913e-181, 0.0], 0.0, 1.0),
+    ("SORTINO", [1.0, -1e-200], 0.0, 1.0),
 ]
 
 # One shortfall of -2^665 and many of -2^638: shifted, each small square lies below half the large one's last unit.

@@ -6,6 +6,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { valuesOf } from "./formulaColumns.ts";
 import { scaledDownsideDeviation } from "../../src/engine/functions/downside-deviation-math.ts";
+import { mayRescue } from "../../src/engine/functions/ratio-rescue-math.ts";
 import { sharpeRatio, sortinoRatio } from "../../src/engine/functions/risk-metrics-math.ts";
 
 // The engine rounds its spread, root, √periods and quotient on the way, so a ratio can sit a couple of units from mpmath's.
@@ -118,8 +119,8 @@ describe("SORTINO past the double range of its mean or squared shortfalls", () =
 describe("scaledDownsideDeviation", () => {
   const plainRoot = (values: readonly number[]): number => Math.sqrt(values.reduce((sum, value) => sum + Math.min(value, 0) ** 2, 0) / values.length);
 
-  it("is the plain root at exponent 0 wherever that is positive and finite, or a shortfall is NaN", () => {
-    [[0.01, -0.02, 0.015, -0.005], [1, 2], [-1e150, 1], [-1e-150, 1], [Number.NaN, -1e200], []].forEach((values) =>
+  it("is the plain root at exponent 0 wherever that is positive and finite", () => {
+    [[0.01, -0.02, 0.015, -0.005], [1, 2], [-1e150, 1], [-1e-150, 1], []].forEach((values) =>
       assert.deepEqual(scaledDownsideDeviation(values), { mantissa: plainRoot(values), exponent: 0 }, values.join(",")),
     );
   });
@@ -128,6 +129,35 @@ describe("scaledDownsideDeviation", () => {
     assert.deepEqual(scaledDownsideDeviation([-1.5e308, 1]), { mantissa: plainRoot([-1.5e308 / 2 ** 1023, 1]), exponent: 1023 });
     assert.deepEqual(scaledDownsideDeviation([-5e-324, 1]), { mantissa: plainRoot([-1, 1]), exponent: -1074 });
     assert.deepEqual(scaledDownsideDeviation([1, 2]), { mantissa: 0, exponent: 0 });
-    assert.deepEqual(scaledDownsideDeviation([Number.NEGATIVE_INFINITY, 1]), { mantissa: Number.POSITIVE_INFINITY, exponent: 0 });
+  });
+});
+
+const SHORTFALL_UNDERFLOWS = [1, -1e-200];
+
+describe("mayRescue", () => {
+  it("is true only for finite excess returns, a finite level and finite periods above 0", () => {
+    assert.equal(mayRescue({ excess: [1e308, -1e-200], level: 0, periodsPerYear: 1 }), true);
+    assert.equal(mayRescue({ excess: [], level: -1, periodsPerYear: 5e-324 }), true);
+  });
+
+  it("is false where any one operand is not finite, or periods are at or below 0", () => {
+    [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY].forEach((bad) => {
+      assert.equal(mayRescue({ excess: [1, bad], level: 0, periodsPerYear: 1 }), false, `excess ${String(bad)}`);
+      assert.equal(mayRescue({ excess: [1, -1], level: bad, periodsPerYear: 1 }), false, `level ${String(bad)}`);
+      assert.equal(mayRescue({ excess: [1, -1], level: 0, periodsPerYear: bad }), false, `periods ${String(bad)}`);
+    });
+    [0, -0, -1, -Number.MAX_VALUE].forEach((periods) =>
+      assert.equal(mayRescue({ excess: [1, -1], level: 0, periodsPerYear: periods }), false, String(periods)),
+    );
+  });
+
+  // The rule deliberately rejects some inputs the rescue would answer safely, such as a tiny shortfall with
+  // periods NaN or +Infinity: they take main's path, which may answer less well, so that main's checks keep their order.
+  it("sends every rejected input down main's path, main's answer kept as a compatibility snapshot", () => {
+    [Number.NaN, Number.POSITIVE_INFINITY].forEach((periods) => {
+      assert.equal(String(sortinoRatio(SHORTFALL_UNDERFLOWS, 0, periods)), "#DIV/0!", `SORTINO ${String(periods)}`);
+      assert.equal(String(sharpeRatio(SHORTFALL_UNDERFLOWS, 0, periods)), "#NUM!", `SHARPE ${String(periods)}`);
+    });
+    assertNear("=SORTINO({1,-1E-200},0,1)", 7.071067811865475e199);
   });
 });

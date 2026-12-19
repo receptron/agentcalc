@@ -16,9 +16,12 @@ The same family, found while widening the view:
 
 ## Fix
 
-- Gate: `annualisedRatio` keeps main's `sampleMean / spread · √periods` wherever main's plain mean is finite and the
-  spread sits at exponent 0, and wherever a value is not finite (its mean is then not finite either). Only the
-  remaining cases, finite excess returns whose plain mean or spread left the range, take the scaled path.
+- Rule: one pure predicate, `mayRescue` (new, `ratio-rescue-math.ts`), decides the path for both ratios. It is true
+  only for finite excess returns, a finite level and finite periods above 0. Every other input takes main's SHARPE or
+  SORTINO verbatim, with main's checks in main's order. The rule deliberately rejects some inputs the rescue would
+  answer safely (a tiny shortfall with periods NaN or +Infinity): they keep main's answer, which may be less good.
+- In range: on the rescue path, `annualisedRatio` still divides main's plain way wherever main's plain mean is finite
+  and the spread sits at exponent 0. Only finite inputs whose plain mean or spread left the range take the scaled path.
 - SHARPE's spread: `scaledSampleStdev` (#324), a `ScaledNumber`. Exponent 0 is the plain `sampleStdev`.
 - SORTINO's downside deviation: `scaledDownsideDeviation` (new, `downside-deviation-math.ts`). It is main's plain root
   at exponent 0 unless the squares of finite excess returns made it 0 or infinite; then it is the root of the shortfalls shifted
@@ -34,8 +37,8 @@ The same family, found while widening the view:
 ## Scope
 
 Fixed: `SHARPE` and `SORTINO` for any series of finite excess returns whose plain mean or spread left the double
-range. Every answer whose plain mean and spread were in range, or with a value that is not finite, is unchanged bit
-for bit.
+range. Every answer whose plain mean and spread were in range, or that `mayRescue` rejects (a non-finite return,
+level or periods, or periods at or below 0), is unchanged bit for bit.
 
 Left:
 
@@ -63,15 +66,17 @@ Left:
 - Differential: main's `risk-metrics-math.ts` (`origin/main`) copied verbatim into a scratch harness, run beside the
   new code over generated series (near-largest values of both signs, wide magnitudes, subnormals, signed zeros, NaN
   and infinities, powers of two far apart, equal values, empty and short series), levels, and periods (tiny, huge,
-  fractional, at or below 0, infinite), comparing numbers with `Object.is` and errors as strings. No answer whose
-  plain mean and spread were in range, or with a non-finite value, may change; every answer finite on main that
+  fractional, at or below 0, infinite), comparing numbers with `Object.is` and errors as strings. Every
+  rescue-triggering series is also crossed with every rejected period and level. No answer that `mayRescue` rejects,
+  or whose plain mean and spread were in range, may change; every answer finite on main that
   changed must have been ±0 from a division by infinity; a sample of changed answers is held to an exact-Fraction
   mpmath oracle.
 - References from mpmath in `tests/tools/generate_sharpe_sortino_overflow_reference.py`, pinned in
   `tests/engine/test_sharpeSortinoOverflow.ts` with the abnormal inputs (empty, one value, no spread, no shortfall,
-  NaN and infinities, periods at or below 0) and the unit tests of `scaledDownsideDeviation`.
+  NaN and infinities, periods at or below 0, rejected periods beside a tiny shortfall) and the unit tests of
+  `scaledDownsideDeviation` and `mayRescue` (each operand non-finite on its own, periods 0 and negative, all finite).
 - Each listed reversion fails at least one test: the plain mean kept where it overflows, a shifted spread sent down
   the plain path, the spread unshifted, the exact sum replaced by a plain one, the count or √periods dropped from the
   scaled path, √periods applied after the power is restored, the rescued squares summed plainly, the rescue dropped,
-  the shift taken over the whole excess or applied the wrong way, non-finite inputs rescued or sent down the scaled
-  path, and the in-range plain path dropped (pinned by main compatibility snapshots).
+  the shift taken over the whole excess or applied the wrong way, each clause of `mayRescue` dropped in turn, and the
+  in-range plain path dropped (pinned by main compatibility snapshots).
