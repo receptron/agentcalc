@@ -6,15 +6,13 @@ import { describe, it } from "node:test";
 import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { passedThrough, readingOnce, type PassingReader } from "../../src/engine/passedReference.ts";
-import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import { answersTable } from "../../src/engine/registry.ts";
 import { isCellArray } from "../../src/engine/cellArray.ts";
 import { holdsNoError } from "../../src/engine/answersAgree.ts";
 import { callParts } from "../../src/engine/unionCalls.ts";
-import { NA_ERROR, VALUE_ERROR, isSpreadsheetError, spreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
+import { NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { FormulaValue } from "../../src/engine/types.ts";
-import { cellAt } from "./cellAccess.ts";
-import { A1_B2, GRID, ROWS, answer, expectAnswers } from "./passedReferenceSheet.ts";
+import { A1_B2, answer, engineValues, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const baseSeed = Number(process.env["PASSED_REFERENCE_SEED"] ?? Date.now() % 1_000_000);
@@ -31,12 +29,13 @@ const catchesStub = (name: string, value: FormulaValue): boolean => (name === "I
 interface Counted {
   evaluations: number;
   byText: Map<string, number>;
+  followChecks: number;
 }
 
 /** A text evaluated as the engine would, each evaluation counted: the range inside resolved first, IFERROR
  *  and IFNA read as they are defined, a table first answered element by element. */
 function countingReader(): { reader: PassingReader; counted: Counted } {
-  const counted: Counted = { evaluations: 0, byText: new Map() };
+  const counted: Counted = { evaluations: 0, byText: new Map(), followChecks: 0 };
   const evaluateText = (text: string): FormulaValue => {
     counted.evaluations += 1;
     counted.byText.set(text, (counted.byText.get(text) ?? 0) + 1);
@@ -50,9 +49,13 @@ function countingReader(): { reader: PassingReader; counted: Counted } {
   const reader: PassingReader = {
     evaluate: evaluateText,
     evaluateKeepingTables: evaluateText,
-    mayBeFollowed: () => true,
+    mayBeFollowed: () => {
+      counted.followChecks += 1;
+      return true;
+    },
     mayAnswerTable: (text) => text.includes("SORT("),
     takesLetArguments: () => true,
+    takesArgumentCount: () => true,
   };
   return { reader, counted };
 }
@@ -63,6 +66,7 @@ describe("evaluations through a nest", () => {
   // The first argument and the argument passed, read once at each level.
   const EVALUATIONS_PER_LEVEL = 2;
   const DIRECT_DEPTHS = [4, 8, 16, 32];
+  const FOLLOW_CHECKS_PER_LEVEL = 4;
 
   it("grows by a fixed count per level, not by doubling", () => {
     [1, 4, 8, 12, 16].forEach((depth) => {
@@ -91,6 +95,15 @@ describe("evaluations through a nest", () => {
       const { reader, counted } = countingReader();
       passedThrough(directNestOf(depth), reader);
       assert.equal(counted.byText.get("B2"), 1, `depth ${depth}`);
+    });
+  });
+
+  // Each level's text is scanned on every check, so checks growing with depth at every level grow its cost by its square.
+  it("checks each level of a direct nest a fixed number of times", () => {
+    DIRECT_DEPTHS.forEach((depth) => {
+      const { reader, counted } = countingReader();
+      passedThrough(directNestOf(depth), reader);
+      assert.ok(counted.followChecks <= FOLLOW_CHECKS_PER_LEVEL * depth, `${counted.followChecks} checks at depth ${depth}`);
     });
   });
 
@@ -130,19 +143,6 @@ function fallbackCall(random: Random, depth: number): string {
 /** Every text a call is read from, itself included, an omitted argument left out. */
 const textsOf = (text: string): string[] => [text, ...(callParts(text)?.args ?? []).filter((arg) => arg.trim() !== "").flatMap(textsOf)];
 
-/** What each formula `texts` writes answers below a grid of numbers with #N/A in E8, an error read as its value. */
-function engineValues(texts: readonly string[]): Map<string, FormulaValue> {
-  const grid = GRID.map((row, at) => row.map((cell, col) => (at === 7 && col === 4 ? { v: "=NA()" } : cell)));
-  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...grid, ...texts.map((text) => [{ v: `=${text}` }])] }]);
-  assert.ok(sheet, "the sheet is calculated");
-  return new Map(
-    texts.map((text, at) => {
-      const value = cellAt(sheet.data, ROWS + at, 0);
-      return [text, isSpreadsheetError(value) ? spreadsheetError(value) : value];
-    }),
-  );
-}
-
 describe(`an IFERROR or IFNA read from its arguments (seed ${baseSeed})`, () => {
   it("answers what the engine evaluates the call to", () => {
     const random = seededRandom(baseSeed);
@@ -155,6 +155,7 @@ describe(`an IFERROR or IFNA read from its arguments (seed ${baseSeed})`, () => 
       mayBeFollowed: () => true,
       mayAnswerTable: answersTable,
       takesLetArguments: () => true,
+      takesArgumentCount: () => true,
     };
     calls.forEach((call) => assert.deepEqual(readingOnce(reader).readOf(call), engineValue(call), `seed ${baseSeed}: ${call}`));
   });

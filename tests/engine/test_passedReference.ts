@@ -36,6 +36,7 @@ const STUB_READER: PassingReader = {
   mayBeFollowed: (text) => mayBeFollowed(text, (name) => name !== "DRAW" && name !== "RAND"),
   mayAnswerTable: (text) => text.startsWith("{"),
   takesLetArguments: (count) => count <= LET_MOST_ARGUMENTS,
+  takesArgumentCount: () => true,
 };
 
 describe("passedArgument", () => {
@@ -85,7 +86,7 @@ describe("passedArgument", () => {
   it("follows every passing call to what it reaches, and reaches nothing written empty", () => {
     assert.equal(passedThrough("IF(TRUE,IFERROR(LET(x,B2,x),1))", reader), "B2");
     assert.equal(passedThrough("IFERROR(1/0,IFNA(NA(),C3))", reader), "C3");
-    assert.equal(passedThrough("IFERROR(1/0,SUM(C3))", reader), "SUM(C3)");
+    assert.equal(passedThrough("IFERROR(1/0,SUM(C3))", reader), null);
     assert.equal(passedThrough("IFERROR(1/0,)", reader), null);
     assert.equal(passedThrough("B2", reader), null);
   });
@@ -299,6 +300,7 @@ describe("a volatile call", () => {
     mayBeFollowed: (text) => mayBeFollowed(text, (name) => functionRegistry.isBuiltIn(name) && !["RAND", "RANDBETWEEN"].includes(name)),
     mayAnswerTable: refusing,
     takesLetArguments: () => true,
+    takesArgumentCount: () => true,
   };
   it("is declined from its text before anything is evaluated", () => {
     ["IFERROR(RAND(),B2)", "IFNA(IF(RAND()<0.5,B2,C3),D5)", "IFERROR(1/0,IF(SUM(MAP(1,10,RANDBETWEEN))<5,B2,C3))", "LET(x,RAND(),B2)"].forEach((text) =>

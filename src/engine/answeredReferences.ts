@@ -81,11 +81,14 @@ function shapeKeptOutcomeOf(text: string, context: EvaluatorContext): FormulaVal
   }
 }
 
-/** Whether LET takes `count` arguments, as it is registered. */
-function takesLetArguments(count: number): boolean {
-  const definition = functionRegistry.get("LET");
+/** Whether the function `name` takes `count` arguments, as it is registered. */
+function takesRegisteredCount(name: string, count: number): boolean {
+  const definition = functionRegistry.get(name);
   return definition !== undefined && takesArgumentCount(definition, count);
 }
+
+/** Whether LET takes `count` arguments, as it is registered. */
+const takesLetArguments = (count: number): boolean => takesRegisteredCount("LET", count);
 
 /** How a call beside a range operator passes a reference through (passedReference.ts), read in `context`:
  *  the choosers' deciding arguments by `evaluate`, IFERROR's and IFNA's first argument with its table kept. */
@@ -95,6 +98,7 @@ const passingReader = (context: EvaluatorContext, evaluate: Evaluate): PassingRe
   mayAnswerTable: answersTable,
   mayBeFollowed: (text) => mayBeFollowed(text, (name) => functionRegistry.isBuiltIn(name) && !answersAnew(name)),
   takesLetArguments,
+  takesArgumentCount: takesRegisteredCount,
 });
 
 // Calls answering a reference they pick or name. OFFSET and INDIRECT reach here only in a formula resolved

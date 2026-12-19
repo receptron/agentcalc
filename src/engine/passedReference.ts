@@ -8,7 +8,10 @@
 import { callParts, chosenArgument, choosesArgument, type Evaluate } from "./unionCalls";
 import { answersAgree, holdsNoError } from "./answersAgree";
 import { isCellArray } from "./cellArray";
+import { accepts } from "./chosenReading";
+import { isSoleReference } from "./spillCandidate";
 import { plainLetReference, type TakesLetArguments } from "./plainLetReference";
+import { suppliesReference } from "./suppliesReference";
 import { isErrorResult, isSpreadsheetErrorValue, NA_ERROR } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
@@ -22,6 +25,8 @@ export interface PassingReader {
   /** Whether `text` may answer a table, read from its text: a table of one error evaluates to that error. */
   mayAnswerTable: (text: string) => boolean;
   takesLetArguments: TakesLetArguments;
+  /** Whether the function `name` takes `count` arguments, as it is registered. */
+  takesArgumentCount: (name: string, count: number) => boolean;
 }
 
 // An IFERROR or IFNA deciding element by element (its first a table, or a caught first that may be one): it
@@ -38,9 +43,12 @@ export interface ReadingOnce {
   readOf: (text: string) => FallbackRead;
   /** `evaluateKeepingTables` of the text whole. */
   wholeOf: Evaluate;
+  /** What `text` passes on past IFERROR, IFNA or LET, as `reached` follows it with tables kept. */
+  reachOf: (text: string) => string | null;
   mayBeFollowed: (text: string) => boolean;
   mayAnswerTable: (text: string) => boolean;
   takesLetArguments: TakesLetArguments;
+  takesArgumentCount: (name: string, count: number) => boolean;
 }
 
 const FALLBACK_ARGUMENTS = 2;
@@ -55,21 +63,64 @@ const catches = (name: string, value: FormulaValue | null): boolean =>
 /** IFERROR's or IFNA's argument read as the handler reads it: an omitted one is 0. */
 const argumentRead = (text: string | undefined, once: ReadingOnce): FallbackRead => (text === undefined || text.trim() === "" ? 0 : once.readOf(text));
 
-/** `written` when `answer`, its read, holds no error, else null. */
-const passedWhenSettled = (written: string | undefined, answer: FallbackRead): string | null =>
-  written !== undefined && answer !== PER_ELEMENT && holdsNoError(answer) ? written : null;
+/** `written` when `answer`, its read, holds no error, or when `written` reaches a reference, whose cells may hold
+ *  errors as its IF spelling passes them; else null. */
+function passedWhenSettled(written: string | undefined, answer: FallbackRead, once: ReadingOnce): string | null {
+  if (written === undefined || answer === PER_ELEMENT) return null;
+  return holdsNoError(answer) || referenceReached(written, once) !== null ? written : null;
+}
 
 /** IFERROR's or IFNA's argument as written: the second when the first's value is the error caught, else
  *  the first; null for a first argument that is or may be a table, which the call decides element by
  *  element, for an argument whose value holds an error, and for a malformed call. The call then answers the
  *  argument it passes, so that value is its agreement check. */
 function fallbackPassed(name: string, args: string[], once: ReadingOnce): string | null {
-  if (args.length !== FALLBACK_ARGUMENTS) return null;
-  const first = argumentRead(args[0], once);
+  if (args.length !== FALLBACK_ARGUMENTS || !mayPass(args, once)) return null;
+  const first = reachedRead(args[0], once);
   if (first === PER_ELEMENT || isCellArray(first)) return null;
-  if (!catches(name, first)) return passedWhenSettled(args[0], first);
+  if (!catches(name, first)) return passedWhenSettled(args[0], first, once);
   if (once.mayAnswerTable(args[0] ?? "")) return null;
-  return passedWhenSettled(args[1], argumentRead(args[1], once));
+  return passedWhenSettled(args[1], reachedRead(args[1], once), once);
+}
+
+/** An argument of IFERROR or IFNA read as `argumentRead` does, a chooser reaching a reference read as that
+ *  reference, which it answers: its deciding arguments are then read once, by the chain, not again whole. */
+function reachedRead(text: string | undefined, once: ReadingOnce): FallbackRead {
+  const reference = text === undefined ? null : referenceReached(text, once);
+  return reference !== null && reference !== text ? once.readOf(reference) : argumentRead(text, once);
+}
+
+/** The reference `text` is, or that a well-formed chooser `text` reaches; null for anything else. */
+function referenceReached(text: string, once: ReadingOnce): string | null {
+  if (isSoleReference(text)) return text;
+  if (!choosesArgument(callParts(text)?.name ?? "")) return null;
+  const reach = once.reachOf(text);
+  return reach !== null && isSoleReference(reach) && isFormedChoice(text, once) ? reach : null;
+}
+
+/** Whether every chooser `text` passes through on its way to what it reaches is written with an argument count
+ *  its function takes; a malformed one answers its error, not the reference it would choose. */
+function isFormedChoice(text: string, once: ReadingOnce): boolean {
+  const call = callParts(text);
+  if (call === null || !choosesArgument(call.name)) return true;
+  if (!accepts(call.name, call.args, once.takesArgumentCount)) return false;
+  const chosen = chosenArgument(call.name, call.args, keepingTables(once).valueOf);
+  return chosen === null || isFormedChoice(chosen, once);
+}
+
+/** Whether what `first`, IFERROR's or IFNA's first argument, reaches can supply a reference, found before
+ *  `first` is evaluated whole. */
+function firstSupplies(first: string, once: ReadingOnce): boolean {
+  if (!isPassingCall(first)) return suppliesReference(first, once.takesLetArguments);
+  const reach = once.reachOf(first);
+  return reach !== null && suppliesReference(reach, once.takesLetArguments);
+}
+
+/** Whether IFERROR's or IFNA's arguments `args` may pass a reference, before either is evaluated whole: the
+ *  second when it can supply one, the first when what it reaches can. */
+function mayPass(args: string[], once: ReadingOnce): boolean {
+  const [first = "", second = ""] = args;
+  return suppliesReference(second, once.takesLetArguments) || firstSupplies(first, once);
 }
 
 /** LET's plain reference, when the LET evaluated as it is answers what the reference does. */
@@ -124,9 +175,11 @@ export function readingOnce(reader: PassingReader): ReadingOnce {
     valueOf: remembering(reader.evaluate, steady),
     wholeOf: remembering(reader.evaluateKeepingTables, steady),
     readOf: remembering((text) => fallbackRead(text, once), steady),
+    reachOf: remembering((text) => reached(text, keepingTables(once), true), steady),
     mayBeFollowed: reader.mayBeFollowed,
     mayAnswerTable: reader.mayAnswerTable,
     takesLetArguments: reader.takesLetArguments,
+    takesArgumentCount: reader.takesArgumentCount,
   };
   return once;
 }
@@ -147,7 +200,7 @@ function reached(text: string, once: ReadingOnce, crossed: boolean): string | nu
   const passed = passedArgumentOnce(text, once);
   if (passed === null || passed.trim() === "") return null;
   if (!crossed && !NEWLY_PASSING.has(callParts(text)?.name ?? "")) return reached(passed, once, false) ?? passed;
-  return reached(passed, crossed ? once : keepingTables(once), true) ?? (isPassingCall(passed) ? null : passed);
+  return once.reachOf(passed) ?? (isPassingCall(passed) ? null : passed);
 }
 
 /** The argument the call `text`, whole, passes through, as written, one call deep; null for any other text

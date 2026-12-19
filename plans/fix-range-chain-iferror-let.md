@@ -44,10 +44,26 @@ CHOOSE and SWITCH, and LET only to a union:
   there declines their read ahead, which reads a range end as RAND's is read (`COUNTBLANK(A1:SUM(SAMPLE(A1:A9,1)))`
   would turn from `#VALUE!` to 0, as `COUNTBLANK(A1:RAND())` is 0 on main), so that is left for its own change.
 - IFERROR and IFNA evaluate their first argument with its shape kept (a one-cell table stays a table): a table is
-  not followed; an uncaught value is passed when it holds no error; a caught error is followed to the second argument
-  when the first may not answer a table (`answersTable`, as a one-cell table of an error evaluates to that error) and
-  the second's value holds no error. An omitted argument is 0, as the call's handler reads it (`answerArgumentWhole`).
-  The call answers the argument it passes, so that value is its agreement check, and the call is not evaluated again.
+  not followed; an uncaught first argument is passed, and a caught error is followed to the second argument when the
+  first may not answer a table (`answersTable`, as a one-cell table of an error evaluates to that error). The argument
+  passed must hold no error, unless it is a reference or a well-formed chooser reaching one: such an argument is
+  passed even when its cells hold an error, as the IF spelling passes it (`=ROWS(A1:IFNA(F8,D5))` with `=1/0` in F8
+  is 8, as `=ROWS(A1:IF(ISNA(F8),D5,F8))` is). An omitted argument is 0, as the call's handler reads it
+  (`answerArgumentWhole`). The call answers the argument it passes, so that value is its agreement check: one reading
+  of the chain needs no separate evaluation of the whole call to check it. The formula's own evaluation still
+  evaluates the call afterwards, and a rewrite the evaluation tries again reads afresh; what bounds that is the
+  decline below, made before anything is evaluated.
+- A chooser argument that reaches a reference is read as that reference, which it answers, so its deciding arguments
+  are read once, by the chain. A chooser written with an argument count its function refuses (`IF(TRUE,B2,1,2)`, an
+  IFS with an odd count; `accepts`, chosenReading.ts) answers its error, not the reference, so it is not read so.
+- Before either argument is evaluated, IFERROR and IFNA are read from their text (`suppliesReference`,
+  `src/engine/suppliesReference.ts`, pure): a reference, a call that may name one (`mayNameReference`, the list the
+  range arguments already use), an IFERROR or IFNA either argument of which can, or a LET with a plain reference.
+  The call passes nothing, with nothing evaluated, when its second argument cannot supply a reference and what its
+  first reaches (choosers decided, nothing evaluated whole) cannot either. So a value nest such as
+  `SUM(A1:IFERROR(SUM(A1:IFERROR(B2,0)),0))` evaluates its core as often at any depth as on main.
+- What a passing call reaches is remembered per chain (`reachOf`), and the chain's own walk goes through that memo, so
+  each level of a direct nest is followed once rather than once for every level above it.
 - One door to evaluation (`readingOnce`): every evaluation `passedThrough` causes goes through one memo per chain,
   keyed by the text and the kind of reading (one value, shape kept, an IFERROR or IFNA read from its arguments), and
   no other code in passedReference.ts touches the injected evaluators. Within one chain each text that answers alike
@@ -95,10 +111,17 @@ CHOOSE and SWITCH, and LET only to a union:
   `IFERROR(IF(SUM(MAP(1,10,RANDBETWEEN))<5,B2,C3),D5)`) is not followed and stays `#VALUE!`, as on main. Main read a
   LET holding a draw once more than it is evaluated, which shifted later draws in the formula; the LET is now read
   only as it is evaluated, so a draw after it in the formula comes one earlier than on main.
-- A one-cell range is a reference, not a table (`isSoleReference` in `answersTable`), so IFERROR and IFNA pass it, or,
-  its error caught, their second argument: `=ROWS(A1:IFERROR(B2:B2,D5))` is 2 and, with `=NA()` in E8,
+- A one-cell range written directly as the first argument is a reference, not a table (`isSoleReference` in
+  `answersTable`), so IFERROR and IFNA pass it, or, its error caught, their second argument: `=ROWS(A1:IFERROR(B2:B2,D5))` is 2 and, with `=NA()` in E8,
   `=ROWS(A1:IFNA(E8:E8,D5))` is 5, both `#VALUE!` on main. A one-cell table of an error (`SORT(E8:E8)`) is not
-  followed and stays `#VALUE!`.
+  followed and stays `#VALUE!`. The exception is the direct argument's only: with `=1/0` in F8,
+  `=ROWS(A1:IFERROR(IFNA(F8:F8,D5),D5))` stays `#VALUE!`, as the outer call's table check reads the IFNA holding the
+  range, while `=ROWS(A1:IFERROR(IFNA(F8,D5),D5))` is 5.
+- A nest whose fallback is a reference (`SUM(A1:IFERROR(SUM(A1:IFERROR(B2,B2)),B2))` and deeper) still evaluates
+  its core a number of times that doubles with each level: deciding the catch needs the first argument's value, which
+  the formula's own evaluation evaluates again. Its IF spelling (`IF(ISERROR(x),B2,x)`) evaluates the core more often
+  at every depth on main and on this branch, and the test holds the written nest to no more than its spelling.
+  Bounding it below that would need the evaluation to reuse the chain's reading.
 - An IFERROR or IFNA whose first argument is an IFERROR or IFNA deciding element by element passes nothing, without
   that call's value being read; were that value an error caught by the outer call while the inner text may not
   answer a table, the outer call would have passed its second argument. Both keep main's `#VALUE!`.
@@ -118,10 +141,16 @@ CHOOSE and SWITCH, and LET only to a union:
   count (`tests/engine/test_passedReferenceReading.ts` from here to the one-cell range boundary) of evaluations
   through a nest of IFERRORs, each resolving the range inside its first argument, and through
   IFERRORs and IFNAs nested directly round a table, a one-cell error and a value, that grows by a fixed count per
-  level, whole-call evaluations included, the value at the core evaluated once; a source check that the injected
+  level, whole-call evaluations included, the value at the core evaluated once, each level of a direct nest checked a
+  fixed number of times; a source check that the injected
   evaluators are read only inside the memo; a generated comparison of IFERROR and IFNA read from their arguments
   (omitted, blank, error, text and nested arguments, and malformed arities) with the engine's own evaluation of the
-  call; an omitted argument a chooser decides on; the one-cell range boundary; every function registered beside a read of the
+  call; an omitted argument a chooser decides on; the one-cell range boundary;
+  `tests/engine/test_suppliesReference.ts`: `suppliesReference` in both directions and against the calls the range
+  operator follows; a real-engine count, through a counted function at the core, of evaluations through nests of
+  IFERROR and IFNA (value nests, a reference decoy, a chooser passing the nest, a nest in a chooser's condition)
+  at depths up to 16, bounded at every depth; a reference fallback held to its IF spelling's count and answer; a
+  reference passed with an error in its cells; a malformed chooser not read through; the direct one-cell boundary; every function registered beside a read of the
   cell's random stream has a probe, and counts as answering anew exactly when evaluating it shifts the next draw;
   a rejected array chooser below a scalar one, at two depths and on both readers; an array condition reached through IFERROR or IFNA; `B2:C3` with `b` bound.
   Break-verified by reverting the routing in choiceRanges.ts and evaluator.ts, and each guard, on its own.
