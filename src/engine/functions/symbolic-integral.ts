@@ -17,7 +17,8 @@
  * - whole powers and products of SIN and COS of linear angles, by the product-to-sum formulas (trig-product-math.ts), alone or times a polynomial, then by parts.
  * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, the squares of TAN, SEC, CSC, COT and TANH, and a polynomial of
  *   degree 0 or 1 times SEC², CSC², SEC·TAN or CSC·COT of a linear u, by parts once (symbolic-integral-tangent.ts).
- * Every number written is exact: u, n and p are read as exact fractions (the ratio reader), every coefficient
+ * Every number written is exact: u, n and p are read as exact fractions (the ratio reader; a constant written as
+ * arithmetic only where the engine computes the same value, symbolic-float.ts), every coefficient
  * is worked in BigInt and written only while it fits 10^15, so neither rounding nor a hidden step (SIGN, a
  * comparison, IF) can pass for a straight line. The constant of integration is left out, as sympy leaves it. Pure.
  */
@@ -41,6 +42,7 @@ import {
   ZERO,
   type RationalPolynomial,
 } from "./rational-polynomial-math";
+import { floatOf, powerParts } from "./symbolic-float";
 import { LARGEST_WRITTEN, ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
@@ -54,12 +56,13 @@ import {
   type LinearSecantParts,
   type TangentName,
 } from "./symbolic-integral-tangent";
+import { factorsOf, signedFactorsOf, writtenFactorCount } from "./symbolic-product-factors";
 import { integratedTrigTerms, linearizedTrigProduct, type TrigFactor, type TrigTerm } from "./trig-product-math";
 import { isCircularArgument } from "./trigonometry-math";
 
 // Repeated integration by parts takes a polynomial factor of at most this degree.
 const MAX_PARTS_DEGREE = 50;
-// A flattened product is rebuilt as a chain of this many factors at most, so its depth stays within the readers' reach.
+// A product is rebuilt from this many factors as written at most, so its depth stays within the readers' reach.
 const MAX_PRODUCT_FACTORS = 64;
 // Partial fractions of a denominator past this degree take seconds and rarely split into linear and quadratic factors.
 const MAX_FRACTION_DEGREE = 30;
@@ -458,27 +461,6 @@ function powerOfLinear(context: Context, base: Expr, exponent: Expr, n: Fraction
   return raised.denominator === 1n && whole === null ? null : scaled(context, divide(ONE, multiply(raised, slope)), power);
 }
 
-const FLOAT_STEPS: Readonly<Record<string, (a: number, b: number) => number>> = {
-  "+": (a, b) => a + b,
-  "-": (a, b) => a - b,
-  "*": (a, b) => a * b,
-  "/": (a, b) => a / b,
-};
-
-/** A node written from numbers alone, evaluated in floating point as the engine does; null for anything else. */
-function floatOf(node: Expr): number | null {
-  if (node.kind === "number") return node.value;
-  if (node.kind === "negate") return outsideNumber(floatOf(node.operand), (value) => -value);
-  const power = powerParts(node);
-  const [base, exponent] = power === null ? [null, null] : [floatOf(power[0]), floatOf(power[1])];
-  if (power !== null) return base === null || exponent === null || (base === 0 && exponent <= 0) ? null : base ** exponent;
-  if (node.kind !== "arithmetic") return null;
-  const [left, right, step] = [floatOf(node.left), floatOf(node.right), FLOAT_STEPS[node.operator]];
-  return left === null || right === null || step === undefined ? null : step(left, right);
-}
-
-const outsideNumber = (value: number | null, combine: (value: number) => number): number | null => (value === null ? null : combine(value));
-
 /**
  * A base whose c^u has an antiderivative c^u/(a·LN c): a number above 0 and not 1 both exactly and as the engine
  * evaluates it (so LN c is no 0). A parameter or reference is no base: where it is 0 or 1 the text would fail where the body does not.
@@ -503,9 +485,6 @@ function powerRule(context: Context, base: Expr, exponent: Expr): Expr | null {
   if (n !== null) return powerOfLinear(context, base, exponent, n);
   return context.mentions(exponent) ? exponentialOfLinear(context, base, exponent) : null;
 }
-
-/** The factors of nested products, left to right. */
-const factorsOf = (node: Expr): Expr[] => (node.kind === "arithmetic" && node.operator === "*" ? [...factorsOf(node.left), ...factorsOf(node.right)] : [node]);
 
 const productOf = (algebra: ExactWriter, factors: Expr[]): Expr | null =>
   factors.reduce<Expr | null>((product, factor) => (product === null ? factor : algebra.multiply(product, factor)), null);
@@ -685,14 +664,28 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
  * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c, so the text multiplies in the body's own
  * order and no step overflows or underflows where the body does not; with x on both sides, the factors free of x go
  * in front in the body's order and the rest are integrated together, else (a coefficient past 10^15 on the way) all
- * the factors are integrated together.
+ * the factors are integrated together. A side free of x whose in-place form fails goes the same way, and last a
+ * unary minus among the factors is taken out as one sign.
  */
 function productRule(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
-  if (!mentions(node.right)) return outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
-  if (!mentions(node.left)) return outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
-  const factors = factorsOf(node);
-  if (factors.length > MAX_PRODUCT_FACTORS) return null;
+  const timesRight = mentions(node.right) ? null : outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
+  const timesLeft = timesRight !== null || mentions(node.left) ? null : outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
+  return timesRight ?? timesLeft ?? factorProduct(context, integrate, factorsOf(mentions, node)) ?? signedProduct(context, integrate, node);
+}
+
+/** ∫ of the product with its unary minuses taken out, negated when they are odd in number; null when there are none. */
+function signedProduct(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
+  const { factors, signed, negated } = signedFactorsOf(context.mentions, node);
+  if (!signed) return null;
+  const integral = factorProduct(context, integrate, factors);
+  return negated ? outside(integral, context.algebra.negate) : integral;
+}
+
+/** The factors free of x in front and the rest integrated together, else all of them integrated together. */
+function factorProduct(context: Context, integrate: Integrate, factors: Expr[]): Expr | null {
+  const { algebra, mentions } = context;
+  if (writtenFactorCount(mentions, factors) > MAX_PRODUCT_FACTORS) return null;
   const constant = productOf(
     algebra,
     factors.filter((factor) => !mentions(factor)),
@@ -754,11 +747,16 @@ function rationalIntegral(context: Context, ratio: Ratio): Expr | null {
 /** A number written that is no finite number (1E309), which no text could write back. */
 const hasNonFinite = (node: Expr): boolean => (node.kind === "number" ? !Number.isFinite(node.value) : childrenOf(node).some(hasNonFinite));
 
-/** base and exponent of ^ or POWER, else null. */
-function powerParts(node: Expr): [Expr, Expr] | null {
-  if (node.kind === "arithmetic" && node.operator === "^") return [node.left, node.right];
-  const [base, exponent] = node.kind === "call" && node.name.toUpperCase() === "POWER" && node.args.length === 2 ? node.args : [];
-  return base === undefined || exponent === undefined ? null : [base, exponent];
+// Nodes are interned, so a subtree the product rule's fallbacks reach again is integrated once, not once per path.
+function memoised(integrateOnce: Integrate): Integrate {
+  const integrated = new Map<Expr, Expr | null>();
+  return (node) => {
+    const known = integrated.get(node);
+    if (known !== undefined) return known;
+    const answer = integrateOnce(node);
+    integrated.set(node, answer);
+    return answer;
+  };
 }
 
 /** An antiderivative of `body` in the parameter `name`, or null when no rule applies; a power of a linear term is integrated as one, not expanded, so its values do not cancel. */
@@ -773,7 +771,7 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     rationals: new Map(),
     failedDenominators: new Set(),
   };
-  const integrate: Integrate = (node) => {
+  const integrateOnce: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
@@ -787,5 +785,6 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     if (node.kind === "call") return callRule(context, node);
     return node.kind === "arithmetic" ? arithmeticRule(context, integrate, node) : null;
   };
+  const integrate = memoised(integrateOnce);
   return integrate(body);
 }

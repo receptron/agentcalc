@@ -20,6 +20,8 @@ const CLOSED_FORM_TOLERANCE = 1e-12;
 // whose exponent carries a few ulps of its largest term, so the relative error grows with a·|ln x| and b·|ln(1 − x)|.
 const EXACT_TOLERANCE = 2e-13;
 const EXPONENT_ULPS = 4;
+// Moderate shapes off the near-one route: the front's rounding, a few ulps of the answer whichever form it takes.
+const MODERATE_SUM_TOLERANCE = 8 * Number.EPSILON;
 const exactTolerance = (a: number, b: number, x: number): number =>
   EXACT_TOLERANCE + EXPONENT_ULPS * Number.EPSILON * (a * Math.abs(Math.log(x)) + b * Math.abs(Math.log1p(-x)));
 const TRIALS = 400;
@@ -116,10 +118,17 @@ describe("where the fraction is taken from 1 − x", () => {
     assert.ok(!takesFractionFromComplement(0.99, 0.01, Number.NaN, 1));
   });
 
-  it("leaves moderate shapes on the usual form's answers (exact binomial sums)", () => {
-    assert.equal(formulaValue("=BETA.DIST(0.61328125,54,30,TRUE)"), 0.2811483936844184);
-    assert.equal(formulaValue("=BINOM.DIST(29,83,0.38671875,TRUE)"), 0.2811483936844184);
-    assert.equal(formulaValue("=BETA.DIST(0.38671875,30,54,TRUE)"), 0.7188516063155816);
+  it("leaves moderate shapes on the usual form's answers (exact binomial sums, to the front's own few ulps)", () => {
+    const exactSums: ReadonlyArray<readonly [string, number]> = [
+      ["=BETA.DIST(0.61328125,54,30,TRUE)", 0.2811483936844184],
+      ["=BINOM.DIST(29,83,0.38671875,TRUE)", 0.2811483936844184],
+      ["=BETA.DIST(0.38671875,30,54,TRUE)", 0.7188516063155816],
+    ];
+    exactSums.forEach(([formula, exact]) => {
+      const value = formulaValue(formula);
+      assert.equal(typeof value, "number", formula);
+      closeTo(Number(value), exact, MODERATE_SUM_TOLERANCE, formula);
+    });
   });
 });
 

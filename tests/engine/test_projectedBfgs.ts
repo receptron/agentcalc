@@ -5,6 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { bfgsUpdated } from "../../src/engine/functions/bfgs-update-math.ts";
 import { projectedBfgs, type ValueAndGradient } from "../../src/engine/functions/projected-bfgs-math.ts";
+import { ruleHolds } from "./scipyStopRules.ts";
 import { forTrials } from "./seededRandom.ts";
 
 // scipy's gtol bounds the projected gradient where the search stops; a quadratic with curvature 2a is then within
@@ -51,7 +52,16 @@ describe("projected BFGS on small problems", () => {
   it("stays at a start whose projected gradient is within gtol, and at one whose value is not finite", () => {
     assert.deepEqual(projectedBfgs(diagonalQuadratic([1], [1e-6]), [0], { lower: [-1], upper: [1] }).x, [0]);
     const failed = (): ValueAndGradient => ({ value: Infinity, gradient: [0, 0] });
-    assert.deepEqual(projectedBfgs(failed, [3, 4], WIDE), { x: [3, 4], value: Infinity, settled: true });
+    assert.deepEqual(projectedBfgs(failed, [3, 4], WIDE), {
+      x: [3, 4],
+      value: Infinity,
+      settled: true,
+      stop: "gtol",
+      previousValue: null,
+      iterations: 0,
+      evaluations: 1,
+      evaluationsAtLastStep: 1,
+    });
   });
 });
 
@@ -78,6 +88,13 @@ const SCIPY_REPEAT_CALLS = [0, 4, 0, 4, 0, 4];
 const RAMP_UPPER = 1e13;
 const SCIPY_RAMP_END = 8340000000001;
 const SCIPY_RAMP_CALLS = 15014;
+// −x, bending up past the kink, in [0, 1E13]: scipy 1.18.1 checks maxfun after its last accepted step, under it, and
+// its last line search then fails past it.
+const KINK = 8331000000000;
+const SCIPY_KINKED_END = 8330000000001;
+const SCIPY_KINKED_STEPS = 834;
+const SCIPY_KINKED_CALLS = 15016;
+const SCIPY_KINKED_CALLS_AT_LAST_STEP = 14996;
 // The gradient at 0 is 2⁵²⁰, whose square, and its product with d = 2⁵²⁰, overflow.
 const STEEP_WEIGHT = 2 ** 519;
 // Steep enough that every step from 1 down to 2⁻¹⁹ projects onto the opposite bound, as far from 0 as the start.
@@ -153,9 +170,44 @@ describe("projected BFGS's steps and updates", () => {
 
   it("takes the first step 1 / |d| where |d|² and g·d overflow, reaching a steep minimum", () => {
     const answer = projectedBfgs(diagonalQuadratic([STEEP_WEIGHT], [1]), [0], { lower: [], upper: [] });
-    assert.deepEqual(answer, { x: [1], value: 0, settled: true });
+    assert.deepEqual(answer, {
+      x: [1],
+      value: 0,
+      settled: true,
+      stop: "gtol",
+      previousValue: 1.7161994150326524e156,
+      iterations: 1,
+      evaluations: 2,
+      evaluationsAtLastStep: 2,
+    });
   });
 });
+
+/** ½(x − 2⁵⁴ − 8)² + 2⁵⁰, whose first step from 2⁵⁴ rounds back to the start. */
+const shallow = (x: number[]): ValueAndGradient => {
+  const offset = (x[0] ?? 0) - (FAR_START + FAR_CENTRE_OFFSET);
+  return { value: FAR_FLOOR + offset ** 2 / 2, gradient: [offset] };
+};
+
+const REPEAT_BOX = { lower: [FAR_START], upper: [FAR_START + REPEAT_ROOM] };
+
+/** (x − 2⁵⁴ − 2.0625)², each x it is called at recorded as its offset from 2⁵⁴. */
+const repeatedRecording =
+  (calls: number[]) =>
+  (x: number[]): ValueAndGradient => {
+    calls.push((x[0] ?? 0) - FAR_START);
+    const offset = (x[0] ?? 0) - FAR_START - REPEAT_CENTRE_OFFSET;
+    return { value: offset ** 2, gradient: [2 * offset] };
+  };
+
+/** −x + t², t = max(0, x − KINK): a ramp that bends up past the kink. */
+const kinked = (x: number[]): ValueAndGradient => {
+  const past = Math.max(0, (x[0] ?? 0) - KINK);
+  return { value: -(x[0] ?? 0) + past ** 2, gradient: [-1 + 2 * past] };
+};
+
+/** −x, a ramp falling for ever. */
+const ramp = (x: number[]): ValueAndGradient => ({ value: -(x[0] ?? 0), gradient: [-1] });
 
 describe("projected BFGS's whole step and its start", () => {
   it("reaches the projected point of a whole step exactly, though x + d rounds away from it", () => {
@@ -169,12 +221,17 @@ describe("projected BFGS's whole step and its start", () => {
 
   it("hands dcsrch a first trial that rounds back to the start, and stops where scipy's L-BFGS-B stops", () => {
     // From 2⁵⁴, d = 8 and the first step 1/8 adds 1, which rounds away; dcsrch extrapolates to 5, which rounds to 4.
-    const shallow = (x: number[]): ValueAndGradient => {
-      const offset = (x[0] ?? 0) - (FAR_START + FAR_CENTRE_OFFSET);
-      return { value: FAR_FLOOR + offset ** 2 / 2, gradient: [offset] };
-    };
     const answer = projectedBfgs(shallow, [FAR_START], { lower: [-Infinity], upper: [Infinity] });
-    assert.deepEqual(answer, { x: [FAR_START + SCIPY_FAR_STEP], value: FAR_FLOOR + (SCIPY_FAR_STEP - FAR_CENTRE_OFFSET) ** 2 / 2, settled: true });
+    assert.deepEqual(answer, {
+      x: [FAR_START + SCIPY_FAR_STEP],
+      value: FAR_FLOOR + (SCIPY_FAR_STEP - FAR_CENTRE_OFFSET) ** 2 / 2,
+      settled: true,
+      stop: "ftol",
+      previousValue: 1125899906842656,
+      iterations: 1,
+      evaluations: 2,
+      evaluationsAtLastStep: 2,
+    });
   });
 
   it("updates with the step stp·d, not the rounded move between the points, as scipy's L-BFGS-B", () => {
@@ -185,30 +242,54 @@ describe("projected BFGS's whole step and its start", () => {
       return { value: WIDE_FLOOR + offset ** 2 / 2, gradient: [offset] };
     };
     const answer = projectedBfgs(rounded, [start], { lower: [-Infinity], upper: [Infinity] });
-    assert.deepEqual(answer, { x: [start + SCIPY_WIDE_STEP], value: SCIPY_WIDE_VALUE, settled: true });
+    assert.deepEqual(answer, {
+      x: [start + SCIPY_WIDE_STEP],
+      value: SCIPY_WIDE_VALUE,
+      settled: true,
+      stop: "ftol",
+      previousValue: 3000000006.125,
+      iterations: 2,
+      evaluations: 3,
+      evaluationsAtLastStep: 3,
+    });
   });
 
   it("reuses the last point evaluated when a trial rounds onto it, calling f where scipy's L-BFGS-B calls it", () => {
     // Interpolating back from start + 4 proposes start + 2.0625, which rounds to start + 4 again.
     const calls: number[] = [];
-    const repeated = (x: number[]): ValueAndGradient => {
-      calls.push((x[0] ?? 0) - FAR_START);
-      const offset = (x[0] ?? 0) - FAR_START - REPEAT_CENTRE_OFFSET;
-      return { value: offset ** 2, gradient: [2 * offset] };
-    };
-    const answer = projectedBfgs(repeated, [FAR_START], { lower: [FAR_START], upper: [FAR_START + REPEAT_ROOM] });
+    const answer = projectedBfgs(repeatedRecording(calls), [FAR_START], REPEAT_BOX);
     assert.deepEqual(calls, SCIPY_REPEAT_CALLS);
-    assert.deepEqual(answer, { x: [FAR_START + SCIPY_FAR_STEP], value: (SCIPY_FAR_STEP - REPEAT_CENTRE_OFFSET) ** 2, settled: false });
+    assert.deepEqual(answer, {
+      x: [FAR_START + SCIPY_FAR_STEP],
+      value: (SCIPY_FAR_STEP - REPEAT_CENTRE_OFFSET) ** 2,
+      settled: false,
+      stop: "line search",
+      previousValue: 4.25390625,
+      iterations: 1,
+      evaluations: 6,
+      evaluationsAtLastStep: 4,
+    });
   });
+});
 
+describe("projected BFGS's budgets and its start", () => {
   it("finishes the line search under way when maxfun runs out, stopping where scipy's L-BFGS-B stops", () => {
     const calls = { count: 0 };
     const descent = (x: number[]): ValueAndGradient => {
       calls.count += 1;
-      return { value: -(x[0] ?? 0), gradient: [-1] };
+      return ramp(x);
     };
     const answer = projectedBfgs(descent, [0], { lower: [0], upper: [RAMP_UPPER] });
-    assert.deepEqual(answer, { x: [SCIPY_RAMP_END], value: -SCIPY_RAMP_END, settled: false });
+    assert.deepEqual(answer, {
+      x: [SCIPY_RAMP_END],
+      value: -SCIPY_RAMP_END,
+      settled: false,
+      stop: "budget",
+      previousValue: -8330000000001,
+      iterations: 835,
+      evaluations: SCIPY_RAMP_CALLS,
+      evaluationsAtLastStep: SCIPY_RAMP_CALLS,
+    });
     assert.equal(calls.count, SCIPY_RAMP_CALLS);
   });
 
@@ -300,5 +381,74 @@ describe("the BFGS update at the edges of the doubles", () => {
     const { inverse } = bfgsUpdated({ inverse: [[1]], learned: true }, [1], [LARGE_SLOPE_CHANGE], [-1]);
     const value = inverse[0]?.[0] ?? 0;
     assert.ok(Math.abs(value - 1 / LARGE_SLOPE_CHANGE) <= 1e-12 / LARGE_SLOPE_CHANGE, `${value}`);
+  });
+});
+
+// scipy's maxiter and maxfun.
+const MAX_ITERATIONS = 15000;
+const MAX_EVALUATIONS = 15000;
+const UNBOUNDED = { lower: [-Infinity], upper: [Infinity] };
+// A share of the value well past ftol's 1e7·ε.
+const PAST_FTOL_SHARE = 1e-6;
+
+describe("scipy's stopping rules, re-checked from outside the search", () => {
+  it("holds at each kind of stop the search makes, a spent budget at a bound included", () => {
+    assert.equal(ruleHolds(projectedBfgs(diagonalQuadratic([1, 3], [2, -1]), [0, 0], WIDE), diagonalQuadratic([1, 3], [2, -1]), WIDE), true, "gtol");
+    assert.equal(ruleHolds(projectedBfgs(shallow, [FAR_START], UNBOUNDED), shallow, UNBOUNDED), true, "ftol");
+    const repeated = repeatedRecording([]);
+    assert.equal(ruleHolds(projectedBfgs(repeated, [FAR_START], REPEAT_BOX), repeated, REPEAT_BOX), true, "line search");
+    const toTheEnd = { lower: [0], upper: [SCIPY_RAMP_END] };
+    const atBound = projectedBfgs(ramp, [0], toTheEnd);
+    assert.deepEqual([atBound.stop, atBound.x], ["budget", [SCIPY_RAMP_END]]);
+    assert.equal(ruleHolds(atBound, ramp, toTheEnd), true, "a budget spent at a bound, no slope left");
+  });
+
+  it("would catch a converged stop that is unsettled, past its tolerance, or within a spent budget", () => {
+    const quadratic = diagonalQuadratic([1, 3], [2, -1]);
+    const atGtol = projectedBfgs(quadratic, [0, 0], WIDE);
+    const atFtol = projectedBfgs(shallow, [FAR_START], UNBOUNDED);
+    assert.equal(ruleHolds({ ...atGtol, settled: false }, quadratic, WIDE), false, "gtol unsettled");
+    assert.equal(ruleHolds({ ...atFtol, settled: false }, shallow, UNBOUNDED), false, "ftol unsettled");
+    assert.equal(ruleHolds({ ...atFtol, stop: "gtol" }, shallow, UNBOUNDED), false, "gtol with the slope past it");
+    assert.equal(ruleHolds({ ...atFtol, previousValue: atFtol.value * (1 + PAST_FTOL_SHARE) }, shallow, UNBOUNDED), false, "a decrease past ftol");
+    assert.equal(ruleHolds({ ...atFtol, previousValue: null }, shallow, UNBOUNDED), false, "ftol without a step");
+    assert.equal(ruleHolds({ ...atGtol, iterations: MAX_ITERATIONS }, quadratic, WIDE), false, "gtol after the budget ran out");
+  });
+
+  it("would catch a budget not spent, and a line search that does not fail when run again", () => {
+    const atFtol = projectedBfgs(shallow, [FAR_START], UNBOUNDED);
+    const unsettled = { ...atFtol, settled: false };
+    assert.equal(ruleHolds({ ...unsettled, stop: "budget" }, shallow, UNBOUNDED), false, "budget unspent");
+    assert.equal(ruleHolds({ ...unsettled, stop: "line search" }, shallow, UNBOUNDED), false, "ftol relabelled a failed line search");
+    const start = { x: [FAR_START], value: shallow([FAR_START]).value, previousValue: null, iterations: 0, evaluations: 1, evaluationsAtLastStep: 1 };
+    assert.equal(ruleHolds({ ...start, settled: false, stop: "line search" }, shallow, UNBOUNDED), false, "aborted at the start");
+    const repeated = repeatedRecording([]);
+    const failed = projectedBfgs(repeated, [FAR_START], REPEAT_BOX);
+    assert.equal(ruleHolds({ ...failed, settled: true }, repeated, REPEAT_BOX), false, "a failed line search reported settled");
+    assert.equal(ruleHolds({ ...failed, iterations: MAX_ITERATIONS }, repeated, REPEAT_BOX), false, "a line search after the budget ran out");
+    const quadratic = diagonalQuadratic([1, 3], [2, -1]);
+    const atGtol = projectedBfgs(quadratic, [0, 0], WIDE);
+    assert.equal(ruleHolds({ ...atGtol, settled: false, stop: "line search" }, quadratic, WIDE), false, "a line search within gtol");
+  });
+
+  it("holds at a line search that fails past maxfun, which scipy checks only after an accepted step", () => {
+    const box = { lower: [0], upper: [RAMP_UPPER] };
+    const crossed = projectedBfgs(kinked, [0], box);
+    assert.deepEqual(crossed, {
+      x: [SCIPY_KINKED_END],
+      value: -SCIPY_KINKED_END,
+      settled: false,
+      stop: "line search",
+      previousValue: -8320000000001,
+      iterations: SCIPY_KINKED_STEPS,
+      evaluations: SCIPY_KINKED_CALLS,
+      evaluationsAtLastStep: SCIPY_KINKED_CALLS_AT_LAST_STEP,
+    });
+    assert.equal(ruleHolds(crossed, kinked, box), true, "maxfun crossed by the failed line search");
+    assert.equal(ruleHolds({ ...crossed, evaluationsAtLastStep: MAX_EVALUATIONS + 1 }, kinked, box), false, "maxfun crossed before it");
+    assert.equal(ruleHolds({ ...crossed, iterations: MAX_ITERATIONS }, kinked, box), false, "maxiter reached before it");
+    assert.equal(ruleHolds({ ...crossed, evaluationsAtLastStep: MAX_EVALUATIONS }, kinked, box), true, "maxfun reached, not exceeded, before it");
+    assert.equal(ruleHolds({ ...crossed, stop: "budget" }, kinked, box), false, "relabelled a budget spent by the failed line search");
+    assert.equal(ruleHolds({ ...crossed, previousValue: crossed.value + 1 }, kinked, box), false, "a last step within ftol, which stops first");
   });
 });

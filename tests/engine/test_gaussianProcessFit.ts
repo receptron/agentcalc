@@ -1,6 +1,7 @@
 // GPR fitting the hyperparameters left out, against scikit-learn 1.10.0's default optimizer
-// (tests/tools/generate_gpr_fit_reference.py writes the fixtures), its limits, and generated properties of a
-// maximum: no small move of a fitted hyperparameter raises the likelihood, and none falls below the start's.
+// (tests/tools/generate_gpr_fit_reference.py writes the fixtures), its limits, and generated properties of where it
+// stops: where scipy's L-BFGS-B rules stop the engine's search, the rule it reports holding there, and never below
+// the start's likelihood.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +9,9 @@ import type { CellValue } from "../../src/engine/types.ts";
 import { MAX_FITTED_POINTS } from "../../src/engine/functions/gaussian-process.ts";
 import { KERNEL_KINDS } from "../../src/engine/functions/gp-kernel-math.ts";
 import { gpFit } from "../../src/engine/functions/gp-regression-math.ts";
+import type { ProjectedBfgsResult } from "../../src/engine/functions/projected-bfgs-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { brokenStop, replayedStop, type FittingTable } from "./gprScipyStop.ts";
 import { exactSpill, field, firstCell, isMatrix, isNumbers, type Cells } from "./latentSheet.ts";
 import { expectRelative, gprRanges, sheetOf } from "./gprSheet.ts";
 import { referenceCases } from "./referenceFixture.ts";
@@ -268,10 +271,6 @@ const X_RANGE = 10;
 const Y_RANGE = 20;
 const HUNDREDTHS = 100;
 const HALF = 0.5;
-// Moves of these sizes in a log hyperparameter, the smaller ones for a peak closer than the largest, and the
-// relative rise in the likelihood a settled search may leave.
-const LOG_STEPS = [0.01, 0.003, 0.001];
-const RISE_TOLERANCE = 1e-7;
 // The fit reports the likelihood of the very settings it prints, so only the last bits may differ.
 const REPORTED_TOLERANCE = 1e-12;
 // scikit-learn's bounds as the search reaches them, through its log/exp round trip.
@@ -301,7 +300,7 @@ const numberIn = (row: readonly (number | string)[], column: number): number => 
 
 /** The likelihood at `settings` from the fit itself, the doubles as they are: a formula would read them back
  *  through 15 significant digits and the log/exp round trip, which can move them. */
-function likelihoodAt(kind: string, sheet: Cells, settings: Map<string, number>): number {
+function likelihoodAt(kind: string, sheet: Cells, settings: Map<string, number>, label: string): number {
   const settingsLabel = JSON.stringify([...settings]);
   const kernel = KERNEL_KINDS.find((name) => `"${name}"` === kind);
   assert.ok(kernel !== undefined, `unknown kernel ${kind}`);
@@ -318,88 +317,72 @@ function likelihoodAt(kind: string, sheet: Cells, settings: Map<string, number>)
     sheet.map((row) => numberIn(row, 1)),
   );
   const value = isSpreadsheetErrorValue(fit) ? Number.NaN : fit.logMarginalLikelihood;
-  assert.ok(Number.isFinite(value), `seed ${baseSeed}: ${kind} ${settingsLabel} gives ${String(value)}`);
+  assert.ok(Number.isFinite(value), `${label}: ${kind} ${settingsLabel} gives ${String(value)}`);
   return value;
 }
 
-function fittedAt(kind: string, end: number, sheet: Cells): Fitted {
+function fittedAt(kind: string, end: number, sheet: Cells, label: string): Fitted {
   const rows = exactSpill(`=GPR(S!A1:A${end}, S!B1:B${end}, {0}, ${kind}, , "parameters")`, sheet, rowsOf(kind), 2);
   const values = parametersOf(rows);
   const likelihood = values.get("log_marginal_likelihood");
-  assert.ok(typeof likelihood === "number" && Number.isFinite(likelihood), `seed ${baseSeed}: fitted ${String(likelihood)}`);
-  if (kind === '"matern"') assert.equal(values.get("nu"), DEFAULT_NU, `seed ${baseSeed}: Matérn's ν`);
+  assert.ok(typeof likelihood === "number" && Number.isFinite(likelihood), `${label}: fitted ${String(likelihood)}`);
+  if (kind === '"matern"') assert.equal(values.get("nu"), DEFAULT_NU, `${label}: Matérn's ν`);
   return { values, likelihood };
 }
 
 const freeNames = (kind: string): string[] => [...ORDER, ...(kind === '"rational_quadratic"' ? ["alpha"] : [])];
 
-function numericSettings(fitted: Fitted, kind: string): Map<string, number> {
+function numericSettings(fitted: Fitted, kind: string, label: string): Map<string, number> {
   return new Map(
     freeNames(kind).map((name) => {
       const value = fitted.values.get(name);
-      assert.ok(typeof value === "number" && value >= LOWER_BOUND && value <= UPPER_BOUND, `seed ${baseSeed}: fitted ${name} ${String(value)}`);
+      assert.ok(typeof value === "number" && value >= LOWER_BOUND && value <= UPPER_BOUND, `${label}: fitted ${name} ${String(value)}`);
       return [name, value];
     }),
   );
 }
 
-/** A move of one of LOG_STEPS in one log hyperparameter, clamped into the bounds, that raises the likelihood beyond
- *  RISE_TOLERANCE; null where none does. A move the bounds leave at its start is no move. */
-function risingMove(kind: string, sheet: Cells, settings: Map<string, number>): string | null {
-  const reached = likelihoodAt(kind, sheet, settings);
-  const moves = freeNames(kind).flatMap((name) => LOG_STEPS.flatMap((size) => [-size, size]).map((step) => ({ name, step })));
-  const rising = moves.find(({ name, step }) => {
-    const current = settings.get(name) ?? 1;
-    const moved = Math.min(Math.max(current * Math.exp(step), LOWER_BOUND), UPPER_BOUND);
-    if (moved === current) return false;
-    return likelihoodAt(kind, sheet, new Map([...settings, [name, moved]])) > reached + RISE_TOLERANCE * Math.abs(reached);
-  });
-  return rising === undefined ? null : `${rising.name} ${rising.step}`;
+// The spill's names for the engine's free hyperparameters.
+const SPILL_NAMES: Record<string, string> = { amplitude: "amplitude", shape: "alpha", lengthScale: "length_scale", noise: "noise" };
+
+const kindOf = (kind: string): FittingTable["kind"] => KERNEL_KINDS.find((name) => `"${name}"` === kind) ?? "rbf";
+
+const tableOf = (kind: string, sheet: Cells): FittingTable => ({
+  kind: kindOf(kind),
+  points: sheet.map((row) => [numberIn(row, 0)]),
+  values: sheet.map((row) => numberIn(row, 1)),
+});
+
+/** The formula's fit checked against the search replayed: the same hyperparameters, and the rule it reports holding. */
+function expectScipyStop(kind: string, sheet: Cells, label: string): ProjectedBfgsResult {
+  const fitted = fittedAt(kind, sheet.length, sheet, label);
+  recomputedLikelihood(kind, sheet, fitted, label);
+  const replay = replayedStop(tableOf(kind, sheet));
+  const { held, stop } = replay;
+  held.free.forEach((name, i) => assert.equal(fitted.values.get(SPILL_NAMES[name] ?? name), Math.exp(stop.x[i] ?? Number.NaN), `${label}: ${name}`));
+  assert.equal(brokenStop(replay), null, label);
+  return stop;
 }
 
-// Half a percent above the lower bound, so a full LOG_STEP down crosses it.
-const NEAR_LOWER_AMPLITUDE = 1.005e-5;
-// Noise and amplitude summing to 1.002, a fifth of a percent past the variance that maximises the likelihood.
-const NEAR_PEAK_SHARE = 0.501;
+/** Every trial of a seed's generated tables checked as expectScipyStop checks one. */
+const expectScipyStops = (seed: number): void =>
+  forTrials(seed, TRIALS, (random) => {
+    const sheet = drawnSheet(random);
+    const kind = pick(random, KINDS);
+    expectScipyStop(kind, sheet, `seed ${seed} ${kind}`);
+  });
 
 /** The likelihood recomputed at the fitted hyperparameters, checked to be the one the fit reports. */
-function recomputedLikelihood(kind: string, sheet: Cells, fitted: Fitted): number {
-  const recomputed = likelihoodAt(kind, sheet, numericSettings(fitted, kind));
+function recomputedLikelihood(kind: string, sheet: Cells, fitted: Fitted, label: string): number {
+  const recomputed = likelihoodAt(kind, sheet, numericSettings(fitted, kind, label), label);
   const gap = Math.abs(recomputed - fitted.likelihood);
-  assert.ok(gap <= REPORTED_TOLERANCE * Math.abs(recomputed), `seed ${baseSeed} ${kind}: reported ${fitted.likelihood}, recomputed ${recomputed}`);
+  assert.ok(gap <= REPORTED_TOLERANCE * Math.abs(recomputed), `${label}: reported ${fitted.likelihood}, recomputed ${recomputed}`);
   return recomputed;
 }
 
 describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed})`, () => {
-  it("fits to a maximum: no small move of a hyperparameter within the bounds raises the likelihood", () => {
-    forTrials(baseSeed, TRIALS, (random) => {
-      const sheet = drawnSheet(random);
-      const kind = pick(random, KINDS);
-      const fitted = fittedAt(kind, sheet.length, sheet);
-      recomputedLikelihood(kind, sheet, fitted);
-      assert.equal(risingMove(kind, sheet, numericSettings(fitted, kind)), null, `seed ${baseSeed} ${kind}`);
-    });
-  });
-
-  it("would catch a point below its maximum where the rising move is cut short by a bound", () => {
-    const sheet: Cells = [0, 1, 2, 3].map((x) => [x, 1]);
-    const settings = new Map([
-      ["noise", LOWER_BOUND],
-      ["length_scale", LOWER_BOUND],
-      ["amplitude", NEAR_LOWER_AMPLITUDE],
-    ]);
-    assert.equal(risingMove('"rbf"', sheet, settings), "amplitude -0.01");
-  });
-
-  it("would catch a point whose peak is closer than the largest move", () => {
-    // The covariance is all but diagonal, with variance 1.002 against the likelihood's peak at 1.
-    const sheet: Cells = [-1, 1, -1, 1].map((y, x) => [x, y]);
-    const settings = new Map([
-      ["noise", NEAR_PEAK_SHARE],
-      ["length_scale", LOWER_BOUND],
-      ["amplitude", NEAR_PEAK_SHARE],
-    ]);
-    assert.equal(risingMove('"rbf"', sheet, settings), "noise -0.003");
+  it("stops where scipy's L-BFGS-B rules stop the engine's search, the rule it reports holding there", () => {
+    expectScipyStops(baseSeed);
   });
 
   it("would catch a fit that reports a likelihood its hyperparameters do not have", () => {
@@ -410,22 +393,53 @@ describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed
       [9, 1],
       [9.01, 1],
     ];
-    const start = likelihoodAt('"rbf"', sheet, new Map(ORDER.map((name) => [name, 1])));
+    const label = "the diagonal table";
+    const start = likelihoodAt('"rbf"', sheet, new Map(ORDER.map((name) => [name, 1])), label);
     const values = new Map<CellValue, CellValue>([
       ["noise", HALF],
       ["length_scale", LOWER_BOUND],
       ["amplitude", HALF],
     ]);
-    assert.throws(() => recomputedLikelihood('"rbf"', sheet, { values, likelihood: start }), /reported/);
+    assert.throws(() => recomputedLikelihood('"rbf"', sheet, { values, likelihood: start }, label), /reported/);
   });
 
   it("never ends below the likelihood at scikit-learn's start", () => {
     forTrials(baseSeed, TRIALS, (random) => {
       const sheet = drawnSheet(random);
       const kind = pick(random, KINDS);
+      const label = `seed ${baseSeed} ${kind}`;
       const start = new Map(freeNames(kind).map((name) => [name, 1]));
-      const fitted = fittedAt(kind, sheet.length, sheet);
-      assert.ok(recomputedLikelihood(kind, sheet, fitted) >= likelihoodAt(kind, sheet, start), `seed ${baseSeed} ${kind}`);
+      const fitted = fittedAt(kind, sheet.length, sheet, label);
+      assert.ok(recomputedLikelihood(kind, sheet, fitted, label) >= likelihoodAt(kind, sheet, start, label), label);
     });
+  });
+});
+
+// Seeds where the earlier property "fits to a maximum" failed: every seed reported on #201 and #245, and those met in
+// other gate runs and review.
+const REPORTED_SEEDS = [
+  8327, 67647, 158066, 342633, 350855, 383547, 414041, 479961, 505047, 520316, 524685, 577708, 600004, 600028, 600047, 600056, 600060, 600070, 600075, 729261,
+  789366, 814841, 843496, 885457, 901352, 919943, 937480, 974415,
+];
+const OTHER_SEEDS = [81179, 253729, 321647, 322834, 429727, 772305, 947310, 973061];
+
+describe("GPR's stop on seeds whose fits fall short of a maximum", () => {
+  it("stops by scipy's rules on each, the rule holding there", () => {
+    [...REPORTED_SEEDS, ...OTHER_SEEDS].forEach(expectScipyStops);
+  });
+});
+
+const column = (values: readonly number[], ys: readonly number[]): Cells => values.map((x, i) => [x, ys[i] ?? Number.NaN]);
+// Tables stopping, on one Node or another, by gtol, by ftol, and by a failed line search or ftol: the kind can turn
+// on Math's last bits, so only the rule is pinned here; test_projectedBfgs.ts pins each kind on exact arithmetic.
+const GTOL_SHEET = column([4.99, 2.67, 9.17, 6.01], [-0.82, -5.37, 1.9, -0.48]);
+const FTOL_SHEET = column([4.65, 9.35, 4.03, 8.7, 2.97, 5.71, 2.34, 8.58, 8.69], [-2.29, 4.92, 4.17, -3.55, -9.66, -8.41, 2.66, 9.08, -4.09]);
+const LINE_SEARCH_SHEET = column([5.6, 2.23, 9.99, 7.44], [0.84, -7.02, 5.62, 4.39]);
+
+describe("scipy's stopping rules at GPR's stop on fixed tables", () => {
+  it("stops where the rule it reports holds", () => {
+    expectScipyStop('"rbf"', GTOL_SHEET, "gtol table");
+    expectScipyStop('"matern"', FTOL_SHEET, "ftol table");
+    expectScipyStop('"rational_quadratic"', LINE_SEARCH_SHEET, "line search table");
   });
 });

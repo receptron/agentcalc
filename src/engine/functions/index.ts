@@ -150,6 +150,7 @@ import "./ode";
 import "./robust-regression";
 import "./class-regression";
 import "./cox";
+import "./survreg";
 import "./lambda-calculus";
 import "./numeric-series";
 import "./minimize";

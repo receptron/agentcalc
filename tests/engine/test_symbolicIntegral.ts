@@ -645,3 +645,120 @@ describe(`generated polynomial times SEC², CSC², SEC·TAN, CSC·COT and TANH²
     });
   });
 });
+
+// Rounds to 2 + 1 in the engine: (0.1 + 0.2 − 0.3) is 2⁻⁵⁴ there, not 0.
+const COMPUTED_THREE = "(2+(0.1+0.2-0.3)*2^30*2^24)";
+
+describe("INTEG.TEXT reads a constant written as arithmetic only where the engine computes the same value", () => {
+  it("answers #N/A for a constant the engine computes otherwise: an exponent read as 2 but computed as 3, or a 0 that is not", () => {
+    [
+      `x^${COMPUTED_THREE}`,
+      `POWER(x, ${COMPUTED_THREE})`,
+      `SIN(x)^${COMPUTED_THREE}`,
+      `TAN(x)^${COMPUTED_THREE}`,
+      `x*SIN(x)^${COMPUTED_THREE}`,
+      "x^((0.1+0.2-0.3)*2^54)",
+      // A step below the smallest normal double, which the engine flushes to 0, and a step the engine answers #DIV/0!.
+      "x^(2+(0.1+0.2-0.3)*2^30*2^24-(0.1+0.2-0.3)^19*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^30*2^24)",
+      "x^((1/(1-(0.1+0.2-0.3)*2^30*2^24))^0)",
+      // A negative base to 0.3/0.1, which the engine computes just below 3: #NUM! there, not (−2)³.
+      "x^((-2)^(0.3/0.1))",
+      // A subnormal fractional power and a subnormal difference, which the engine keeps and scales back up to 1.
+      "x^(2+(0.1+0.2-0.3)^(19+(0.1+0.2-0.3)*2^30*2^23)*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^40*2^41)",
+      "x^(2+((0.1+0.2-0.3)^18*2^-48-(0.1+0.2-0.3)^18*2^-48*(1-(0.1+0.2-0.3)*16))*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^49*2^49)",
+      // The engine's unary minus keeps that subnormal power positive, so the sum is not 0.
+      "x^(2+((0.1+0.2-0.3)^(19+(0.1+0.2-0.3)*2^30*2^23)+(-((0.1+0.2-0.3)^(19+(0.1+0.2-0.3)*2^30*2^23))))*((1+(0.1+0.2-0.3)*2^30*2^24)^18)^54*2^40*2^40)",
+      // An odd root of a negative subnormal to a power near −1, infinite and so #NUM! in the engine, then ^0.
+      "x^(POWER((0.1+0.2-0.3)*2^30*2^24-1-(0.1+0.2-0.3)^(19+(0.1+0.2-0.3)*2^30*2^23),-0.3/0.1/3)^0)",
+      "1/(x^2+(0.1+0.2-0.3))",
+      "(x+1*(0.1+0.2-0.3))^2",
+    ].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+  });
+
+  it("keeps such a factor as written, in front, where it is free of x", () => {
+    assert.equal(integralOf("(0.1+0.2-0.3)*2^54*x"), "(0.1 + 0.2 - 0.3)*2^54*(1/2*x^2)");
+    assert.equal(integralOf("EXP(x)*((0.1+0.2-0.3)*2^54)"), "EXP(x)*((0.1 + 0.2 - 0.3)*2^54)");
+  });
+
+  it("keeps a product free of x whole between factors with x, so its steps run in the body's order", () => {
+    const big = "(1+(0.1+0.2-0.3)*2^30*2^24)";
+    const one = `(0.1+0.2-0.3)^18*((0.1+0.2-0.3)^2*(${big}^18)^54)*(${big}^2)^54`;
+    assert.equal(formulaValue(`=LET(x, 1, ${one})`), 1);
+    const integral = integralOf(`x*(${one})*x`);
+    assert.equal(formulaValue(`=LET(x, 1, ${integral})`), 1 / 3, String(integral));
+    assert.equal(integralOf("x*(2*3)*x"), "2*x^3");
+  });
+
+  it("still counts each written factor of such a product toward the limit of 64", () => {
+    const twos = (count: number): string => Array.from({ length: count }, () => "2").join("*");
+    // SIN, COS and the twos: 64 factors as written are integrated, 65 are not, grouped or signed.
+    assert.ok(!String(integralOf(`SIN(x)*(${twos(62)})*COS(x)`)).startsWith("#"));
+    assert.equal(integralOf(`SIN(x)*(${twos(63)})*COS(x)`), "#N/A");
+    assert.equal(integralOf(`-SIN(x)*(${twos(63)})*COS(x)`), "#N/A");
+  });
+
+  it("still reads a constant the engine reaches up to rounding exactly", () => {
+    assert.equal(integralOf("(0.1+0.2)*x"), "3/20*x^2");
+    assert.equal(integralOf("x^(4/2)"), "1/3*x^3");
+    assert.equal(integralOf("x^(0.1+0.2)"), "10/13*(x*x^(0.1 + 0.2))");
+    assert.equal(integralOf("(x+1)^3*0.1"), "1/40*x^4 + 1/10*x^3 + 3/20*x^2 + 1/10*x");
+    // A step inside may cancel as long as the part as a whole agrees.
+    assert.equal(integralOf("(x+(1-(0.1+0.2-0.3)))^2"), "1/3*(x + (1 - (0.1 + 0.2 - 0.3)))^3");
+    assert.equal(integralOf("x^(((0.1+0.2-0.3)-0.1)-0.2)"), "10/7*(x*x^(0.1 + 0.2 - 0.3 - 0.1 - 0.2))");
+  });
+});
+
+// A unary minus on a factor, or a constant factor written after the ones with x: the same rules, read through the sign.
+// A large trailing constant would amplify the rounding of F' where f cancels to 0; the explicit tests cover one.
+const SIGNED_SHAPES: readonly ((random: Random) => string)[] = [
+  (random) => `-${pick(random, FUNCTIONS)}(${linear(random)})*${polynomial(random)}`,
+  (random) => `${polynomial(random)}*-${pick(random, FUNCTIONS)}(${linear(random)})`,
+  (random) => `-${pick(random, ["SIN", "COS"])}(${linear(random)})*${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `-EXP(${linear(random)}/2)*-${pick(random, ["SIN", "COS"])}(${linear(random)})`,
+  (random) => `${polynomial(random)}*${pick(random, FUNCTIONS)}(${linear(random)})*${pick(random, [3, 0.5, -2])}`,
+  (random) => `${pick(random, ["SIN", "COS"])}(${linear(random)})*${pick(random, ["SIN", "COS"])}(${linear(random)})*${coefficient(random)}`,
+];
+
+describe(`generated bodies with a unary minus or a trailing constant (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
+  it("always integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
+    forTrials(baseSeed + 8, 60, (random) => {
+      const body = generatedBody(random, SIGNED_SHAPES);
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      const [a, b] = [point(random), point(random)];
+      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
+      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+    });
+  });
+});
+
+// Deep enough that integrating each inner product once per path, rather than once, would not finish.
+const DEEP_NESTING = 40;
+
+describe("INTEG.TEXT reads a unary minus on a factor and a constant factor written last", () => {
+  it("takes a unary minus among the factors out as one sign", () => {
+    assert.equal(integralOf("-SIN(x)*COS(x)"), "1/4*COS(2*x)");
+    assert.equal(integralOf("SIN(x)*-COS(x)"), "1/4*COS(2*x)");
+    assert.equal(integralOf("-SIN(x)*-COS(x)"), "-(1/4*COS(2*x))");
+    assert.equal(integralOf("-EXP(x)*SIN(x)"), "-(EXP(x)*(1/2*SIN(x) - 1/2*COS(x)))");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*-SIN(x)*COS(x)))"), "y*(1/4*COS(2*x))");
+  });
+
+  it("keeps the answers it gave before for a minus it already read", () => {
+    assert.equal(integralOf("-x*EXP(x)"), "-(x*EXP(x)) + EXP(x)");
+    assert.equal(integralOf("-(SIN(x)*COS(x))"), "1/4*COS(2*x)");
+    assert.equal(integralOf("x*EXP(x)*3"), "(x*EXP(x) - EXP(x))*3");
+  });
+
+  it("integrates all the factors together when a constant written last would need a coefficient past 10^15", () => {
+    const expected = "x*EXP(100000000*x) - 1/100000000*EXP(100000000*x)";
+    assert.equal(integralOf("x*EXP(100000000*x)*100000000"), expected);
+    assert.equal(integralOf("100000000*x*EXP(100000000*x)"), expected);
+  });
+
+  it("answers #N/A where the factors are still outside the rules", () => {
+    ["-x*TAN(x)", "-LN(x)*SIN(x)", "x*-EXP(x^2)", "EXP(x^2)*3", "-(x*TAN(x))*2"].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+    // Each fallback reaches the same inner products again; they are integrated once, so this answers at once.
+    assert.equal(integralOf(`${"2*-(".repeat(DEEP_NESTING)}ABS(x)${")".repeat(DEEP_NESTING)}`), "#N/A");
+  });
+});

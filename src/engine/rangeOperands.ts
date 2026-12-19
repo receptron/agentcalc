@@ -66,14 +66,14 @@ function pairedBracket(tokens: readonly FormulaToken[], from: number, step: 1 | 
   const opening = tokens[from]?.text ?? "";
   const closing = (step === 1 ? BRACKETS : CLOSERS)[opening];
   if (tokens[from]?.kind !== "other" || closing === undefined) return -1;
-  const depth = { value: 0 };
-  const indices = Array.from({ length: step === 1 ? tokens.length - from : from + 1 }, (_, offset) => from + offset * step);
-  const found = indices.find((index) => {
-    if (isOther(tokens[index], opening)) depth.value++;
-    if (isOther(tokens[index], closing)) depth.value--;
-    return depth.value === 0;
-  });
-  return found ?? -1;
+  let depth = 0;
+  // A scan that stops at the pair, so reading every operand of a long chain costs its length, not its square.
+  for (let index = from; index >= 0 && index < tokens.length; index += step) {
+    if (isOther(tokens[index], opening)) depth++;
+    if (isOther(tokens[index], closing)) depth--;
+    if (depth === 0) return index;
+  }
+  return -1;
 }
 
 /** The first token from `at` on, by `step`, that is no space, or -1. */

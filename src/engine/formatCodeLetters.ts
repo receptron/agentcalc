@@ -18,12 +18,13 @@ const aRunLength = (code: string, start: number): number => {
   return end === -1 ? rest.length : end;
 };
 
-/** How many characters from `start` are letters printed as text: 0 for a code letter or a non-letter. */
+/** How many UTF-16 units from `start` are letters printed as text: 0 for a code letter or a non-letter. */
 export function textLetterRun(code: string, start: number): number {
-  const char = code[start] ?? "";
+  const codePoint = code.codePointAt(start);
+  const char = codePoint === undefined ? "" : String.fromCodePoint(codePoint);
   if (char.toLowerCase() === "a") {
     const run = aRunLength(code, start);
     return run <= LONGEST_TEXT_A_RUN ? run : 0;
   }
-  return LETTER.test(char) && !CODE_LETTER.test(char) && !FULL_WIDTH_LATIN.test(char) ? 1 : 0;
+  return LETTER.test(char) && !CODE_LETTER.test(char) && !FULL_WIDTH_LATIN.test(char) ? char.length : 0;
 }

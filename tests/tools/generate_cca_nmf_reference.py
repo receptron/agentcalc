@@ -94,6 +94,12 @@ def cca_case(full=False):
     x_cells, y_cells = as_cells(x), as_cells(y)
     kept = with_holes([x_cells, y_cells])
     count = min(len(kept), columns, targets) if full else rng.randint(1, min(len(kept), columns, targets))
+    return cca_reference(x, y, x_cells, y_cells, kept, count)
+
+
+def cca_reference(x, y, x_cells, y_cells, kept, count):
+    """scikit-learn's CCA of the kept rows as a case, or None when the fit warns, raises or is not finite."""
+    columns = x.shape[1]
     model = quiet_fit(lambda: CCA(n_components=count).fit(x[kept], y[kept]))
     if model is None or not np.all(np.isfinite(model.coef_)):
         return None
@@ -185,6 +191,15 @@ def drawn(make, wanted):
     return cases
 
 
+def summation_order_case():
+    """One X column whose mean numpy adds pairwise: four 2^52 and four 2^52+2 average 2^52+1, which adding from the top
+    rounds to 2^52 (#59)."""
+    x = np.array([[2.0**52]] * 4 + [[2.0**52 + 2]] * 4)
+    y = np.array([[-1.0]] * 4 + [[1.0]] * 4)
+    return cca_reference(x, y, as_cells(x), as_cells(y), list(range(len(x))), 1)
+
+
 cases = drawn(cca_case, CCA_CASES) + drawn(lambda: cca_case(full=True), FULL_CCA_CASES) + drawn(nmf_case, NMF_CASES)
+cases.append(summation_order_case())
 OUT.write_text(json.dumps({"cases": cases}, indent=1) + "\n")
 print(f"wrote {len(cases)} cases to {OUT}")

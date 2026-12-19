@@ -11,7 +11,8 @@ import { isObject } from "./referenceTableCase.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { dot, drawn, generatedProblem, small, transposed } from "./quadraticProgramGenerator.ts";
 import { boundedLeastSquares } from "../../src/engine/functions/bounded-least-squares-math.ts";
-import { assertClose, checkFeasible, checkStationary, objective, scaleOf, SLACK } from "./quadraticProgramChecks.ts";
+import { assertClose, objective, scaleOf, SLACK } from "./quadraticProgramChecks.ts";
+import { checkAgainstExact } from "./quadraticProgramVerdict.ts";
 import { solveQuadraticProgram, type QuadraticOptimum, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -198,8 +199,7 @@ function spec(q: number[][], c: number[], lower: number[], upper: number[]): Qua
 
 function checkOptimal(problem: QuadraticProgramSpec, point: number[], optimum: QuadraticOptimum, random: Random): void {
   const scale = scaleOf(problem, [...optimum.x, ...point]);
-  checkFeasible(problem, optimum.x, `seed ${SEED}`);
-  checkStationary(problem, optimum.x, `seed ${SEED}`);
+  checkAgainstExact(problem, optimum.x, `seed ${SEED}`);
   assert.ok(Math.abs(objective(problem, optimum.x) - optimum.fun) <= SLACK * scale * scale, `seed ${SEED} objective is that of x`);
   Array.from({ length: SAMPLED_POINTS }).forEach(() => {
     const share = random();
@@ -209,7 +209,7 @@ function checkOptimal(problem: QuadraticProgramSpec, point: number[], optimum: Q
 }
 
 describe(`QUADPROG over generated programs (seed ${SEED})`, () => {
-  it("stays feasible, meets the KKT conditions, and beats feasible points", () =>
+  it("stays feasible, reaches the exact optimal value, and beats feasible points", () =>
     forTrials(SEED, TRIALS, (random) => {
       const { problem, point } = generatedProblem(random);
       const optimum = solveQuadraticProgram(problem);

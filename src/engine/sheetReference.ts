@@ -3,7 +3,7 @@
  * quoted name holding an apostrophe written twice, as Excel writes it (`'It''s'!A1` names It's).
  */
 
-import { NAME_CHARACTERS, NAME_SOURCE, WORD_CHARACTERS } from "./nameCharacters";
+import { characterBefore, NAME_CHARACTERS, NAME_SOURCE, WORD_CHARACTERS } from "./nameCharacters";
 
 /** A sheet name Excel lets you write without quotes is spelled as any other name (`基準!B1`, `Sheet_1!B1`),
  *  so `基準!B1` and `基準!A:A` reach the same sheet. Its characters after the first, for a character class: */
@@ -48,7 +48,7 @@ const CONTINUES_NAME = new RegExp(`[${UNQUOTED_SHEET_NAME_CHARACTERS}]`, "u");
 /** The unquoted sheet name written at `start`, whole, when its `!` follows (`Z0日` of `Z0日!B1`) or it opens a
  *  3-D span (`Jan` of `Jan:Mar!B1`); null otherwise, and inside a longer name. */
 export function bareSheetNameAt(text: string, start: number): string | null {
-  if (CONTINUES_NAME.test(text[start - 1] ?? "")) return null;
+  if (CONTINUES_NAME.test(characterBefore(text, start))) return null;
   UNQUOTED_SHEET_NAME_AT.lastIndex = start;
   const name = UNQUOTED_SHEET_NAME_AT.exec(text)?.[0];
   if (name === undefined) return null;

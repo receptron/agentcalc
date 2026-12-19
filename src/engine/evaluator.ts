@@ -394,6 +394,9 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
 
     if (depth === 0) {
       const fullMatch = expr.substring(funcStartIndex, argsEndIndex);
+      // A value before a range operator fails the range before the call after it is evaluated, or even looked into.
+      const decidedBefore = decidedRange(expr, funcStartIndex);
+      if (decidedBefore !== undefined) throw rangeFailure(expr, decidedBefore, context);
       // A call answering an empty cell is written as its reference, read below as the cell is.
       const blankCell = blankChosenBy(fullMatch, context);
       if (blankCell !== null) {
@@ -401,9 +404,6 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
         searchIndex = funcStartIndex + blankCell.length;
         continue;
       }
-      // A value before a range operator fails the range before the call after it is evaluated.
-      const decidedBefore = decidedRange(expr, funcStartIndex);
-      if (decidedBefore !== undefined) throw rangeFailure(expr, decidedBefore, context);
       const operandReference = besideRangeOperator(expr, funcStartIndex, argsEndIndex) ? calledReference(fullMatch, context) : null;
       // With the call written as its reference, the formula is read afresh: it may now be a range, or an array over one.
       if (operandReference !== null)

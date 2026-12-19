@@ -20,6 +20,8 @@ export interface StandardFamily {
   cdf: (y: number, shapes: Shapes) => number;
   sf: (y: number, shapes: Shapes) => number;
   ppf: (q: number, shapes: Shapes) => number;
+  /** scale · ppf(q) for 0 < q < 1, where ppf(q) is past the largest double but the product need not be. */
+  scaledPpf?: (q: number, shapes: Shapes, scale: number) => number;
 }
 
 /** The whole line, the support of most location-scale families. */

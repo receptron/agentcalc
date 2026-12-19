@@ -2,7 +2,7 @@
  * Lookup and Reference Functions
  */
 
-import { numberArgument, functionRegistry, answersTable, requiredArg, type FunctionHandler, type FunctionContext } from "../registry";
+import { numberArgument, numberOrError, functionRegistry, answersTable, requiredArg, type FunctionHandler, type FunctionContext } from "../registry";
 import { indexToColumn } from "../parser";
 import { parseRangeBounds, positionOutsideError, resolveIndexArea, resolveTableOffset, tableShape, type RangeBounds } from "../formulaRefs";
 import { approximateMatchIndex, isApproximateMatch, type LookupCell } from "./lookup-math";
@@ -32,6 +32,7 @@ import {
 } from "./lookupReading";
 import { BLANK_ELEMENT } from "../blankElement";
 import type { CellValue } from "../types";
+import { propagatedError } from "../formulaError";
 import { xlookupChosenArgument, xlookupHandler, xmatchHandler } from "./xlookup";
 import { lookupCellOf, lookupRowsOf } from "../lookupBlankCells";
 
@@ -71,8 +72,8 @@ function tableLine(table: LookupTable, alongRow: boolean): LookupCell[] {
 }
 
 /** VLOOKUP / HLOOKUP's `range_lookup` as a match type (approximate when left out); an error in it is the answer. */
-function classicMatchType(args: string[], context: FunctionContext): 0 | 1 | SpreadsheetError {
-  const rangeLookup = args.length === 4 ? context.evaluateFormula(requiredArg(context, args, 3)) : true;
+function classicMatchType(args: string[], context: FunctionContext, written: WrittenValues): 0 | 1 | SpreadsheetError {
+  const rangeLookup = args.length === 4 ? valueAt(args, context, written, 3) : true;
   if (isSpreadsheetErrorValue(rangeLookup)) return rangeLookup;
   return isApproximateMatch(rangeLookup) ? 1 : 0;
 }
@@ -81,39 +82,60 @@ function classicMatchType(args: string[], context: FunctionContext): 0 | 1 | Spr
  *  a call answering a table. */
 const isWrittenTable = (arg: string): boolean => !isSoleReference(arg) && !answersTable(arg);
 
-/** The error a written argument calculates to: Excel calculates every argument written in place
- *  before the function reads any, where a referenced cell is read only when the function needs it.
- *  Null for a reference, an array, a call answering a table, an empty argument or a value that is
- *  not an error. */
-function writtenError(arg: string, context: FunctionContext): SpreadsheetError | null {
-  if (!isWrittenTable(arg) || arg.trim() === "") return null;
-  const value = context.evaluateFormula(arg);
-  return isSpreadsheetErrorValue(value) ? value : null;
+/** The value of each argument after the first written in place (not a reference, an array, a call answering a table
+ *  or empty), by position, calculated once: Excel calculates them all before the function reads any, where a
+ *  referenced cell is read only when the function needs it. The first error stops it, as it is the answer. */
+type WrittenValues = ReadonlyMap<number, CellValue>;
+
+function writtenValues(args: string[], context: FunctionContext): WrittenValues {
+  const values = new Map<number, CellValue>();
+  args.some((arg, at) => {
+    if (at === 0 || !isWrittenTable(arg) || arg.trim() === "") return false;
+    const value = context.evaluateFormula(arg);
+    values.set(at, value);
+    return isSpreadsheetErrorValue(value);
+  });
+  return values;
 }
 
-/** The first error written in place among `args`, left to right. */
-const firstWrittenError = (args: string[], context: FunctionContext): SpreadsheetError | null =>
-  args.reduce<SpreadsheetError | null>((found, arg) => found ?? writtenError(arg, context), null);
+/** The first error among the written values, left to right. */
+const firstWrittenError = (written: WrittenValues): SpreadsheetError | null => [...written.values()].find(isSpreadsheetErrorValue) ?? null;
+
+/** Argument `at`'s value: the one already calculated when it is written in place, else read now. */
+const valueAt = (args: string[], context: FunctionContext, written: WrittenValues, at: number): CellValue =>
+  written.get(at) ?? context.evaluateFormula(requiredArg(context, args, at));
 
 /** VLOOKUP's and HLOOKUP's table to search, or the answer for a value written in its place. */
-function searchedTable(arg: string, context: FunctionContext): LookupTable | SpreadsheetError {
+function searchedTable(args: string[], context: FunctionContext, written: WrittenValues): LookupTable | SpreadsheetError {
+  const arg = requiredArg(context, args, 1);
   const table = lookupTable(arg, context, context.getCalledTableKeepingBlanks ?? context.getRangeGrid);
   if (table) return table;
-  if (isWrittenTable(arg)) return writtenTableAnswer(context.evaluateFormula(arg));
+  if (isWrittenTable(arg)) return writtenTableAnswer(valueAt(args, context, written, 1));
   throw new Error("Invalid table array range");
 }
 
-/** A lookup's position argument (VLOOKUP's column, HLOOKUP's row, MATCH's match type) as a number:
- *  a reference to a cell holding an error is #REF!; anything else as `numberArgument` reads it. */
-function positionArgument(arg: string, context: FunctionContext): number | SpreadsheetError {
+/** A lookup's position argument `at` (VLOOKUP's column, HLOOKUP's row, MATCH's match type) as a number: a reference to
+ *  a cell holding an error is #REF!; a value written in place as `numberArgument` reads it, from its one calculation. */
+function positionArgument(args: string[], context: FunctionContext, written: WrittenValues, at: number): number | SpreadsheetError {
+  const arg = requiredArg(context, args, at);
+  const value = written.get(at);
+  if (value !== undefined) return writtenNumber(arg, value, context);
   const referenced = isSoleReference(arg) ? readThroughReference(context.evaluateFormula(arg), true, REF_ERROR) : "";
   return isSpreadsheetErrorValue(referenced) ? referenced : numberArgument(arg, context);
 }
 
+/** `numberArgument` over a value already calculated: a blank reference is 0, an error is raised. */
+function writtenNumber(arg: string, value: CellValue, context: FunctionContext): number {
+  if (context.isBlankReference?.(arg) === true) return 0;
+  const number = numberOrError(value, context);
+  if (isSpreadsheetErrorValue(number)) throw propagatedError(number.code);
+  return number;
+}
+
 /** VLOOKUP's column (`alongRow` false) or HLOOKUP's row offset in the table, read after the search
  *  as Excel reads it: an error there, a position outside the table, is the answer. */
-function tableOffset(args: string[], context: FunctionContext, bounds: RangeBounds, alongRow: boolean): number | SpreadsheetError {
-  const position = positionArgument(requiredArg(context, args, 2), context);
+function tableOffset(args: string[], context: FunctionContext, written: WrittenValues, bounds: RangeBounds, alongRow: boolean): number | SpreadsheetError {
+  const position = positionArgument(args, context, written, 2);
   if (isSpreadsheetErrorValue(position)) return position;
   const whole = snappedWhole(position);
   const size = alongRow ? bounds.endRow - bounds.startRow + 1 : bounds.endCol - bounds.startCol + 1;
@@ -129,15 +151,16 @@ const tableLookupHandler =
     const lookupValue = classicLookupValue(context, requiredArg(context, args, 0));
     if (isSpreadsheetErrorValue(lookupValue)) return lookupValue;
     const tableArg = requiredArg(context, args, 1);
-    const written = firstWrittenError(args.slice(1), context);
-    if (written) return written;
-    const matchType = classicMatchType(args, context);
+    const written = writtenValues(args, context);
+    const writtenError = firstWrittenError(written);
+    if (writtenError) return writtenError;
+    const matchType = classicMatchType(args, context, written);
     if (isSpreadsheetErrorValue(matchType)) return matchType;
-    const table = searchedTable(tableArg, context);
+    const table = searchedTable(args, context, written);
     if (isSpreadsheetErrorValue(table)) return table;
     const matchIdx = tableMatchIndex(context, tableArg, table, lookupValue, matchType, alongRow);
     if (matchIdx === -1) return NA_ERROR;
-    const offset = tableOffset(args, context, table.bounds, alongRow);
+    const offset = tableOffset(args, context, written, table.bounds, alongRow);
     if (isSpreadsheetErrorValue(offset)) return offset;
     const { startRow, startCol } = table.bounds;
     return alongRow
@@ -153,9 +176,9 @@ function foundCell(tableArg: string, table: LookupTable, row: number, col: numbe
 }
 
 /** MATCH's match type, truncated (0.9999999 is an exact match); approximate when left out. */
-const matchTypeOf = (args: string[], context: FunctionContext): number | SpreadsheetError => {
+const matchTypeOf = (args: string[], context: FunctionContext, written: WrittenValues): number | SpreadsheetError => {
   if (args.length !== 3) return 1;
-  const matchType = positionArgument(requiredArg(context, args, 2), context);
+  const matchType = positionArgument(args, context, written, 2);
   return isSpreadsheetErrorValue(matchType) ? matchType : Math.trunc(matchType);
 };
 
@@ -163,11 +186,12 @@ const matchHandler: FunctionHandler = (args, context) => {
   const lookupValue = classicLookupValue(context, requiredArg(context, args, 0));
   if (isSpreadsheetErrorValue(lookupValue)) return lookupValue;
   const lookupArrayRange = requiredArg(context, args, 1);
-  const written = firstWrittenError(args.slice(1), context);
-  if (written) return written;
-  const matchType = matchTypeOf(args, context);
+  const written = writtenValues(args, context);
+  const writtenError = firstWrittenError(written);
+  if (writtenError) return writtenError;
+  const matchType = matchTypeOf(args, context, written);
   if (isSpreadsheetErrorValue(matchType)) return matchType;
-  if (isWrittenTable(lookupArrayRange)) return writtenTableAnswer(context.evaluateFormula(lookupArrayRange));
+  if (isWrittenTable(lookupArrayRange)) return writtenTableAnswer(valueAt(args, context, written, 1));
 
   // Every cell, not numbers only: MATCH answers with a POSITION, so a dropped text
   // cell renumbers everything after it and returns a different row (#2765).

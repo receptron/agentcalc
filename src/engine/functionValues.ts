@@ -12,7 +12,7 @@ import { parameterOf } from "./lambdaParameters";
 import { calledTextKind, isBareName, nextNonSpace, writtenNames, type WrittenName } from "./calledText";
 import { isOnExcelGrid } from "./excelGrid";
 import { CALLED_VALUE, DEFERRED_CALL } from "./boundNames";
-import { isNameSpelling } from "./nameCharacters";
+import { endBeforeSpaces, isNameSpelling } from "./nameCharacters";
 
 /** Whether a name is a function's, as the registry knows it. */
 export type IsFunctionName = (name: string) => boolean;
@@ -30,11 +30,15 @@ interface Span {
   end: number;
 }
 
-/** A formula's text as these rules read it: its names and its brackets. */
+/** A formula's text as these rules read it: its names and its brackets, also by where each opens, which bracket
+ *  is the innermost around each position, and which bracket holds each. */
 interface Scanned {
   text: string;
   names: WrittenName[];
   brackets: Bracket[];
+  openingAt: ReadonlyMap<number, Bracket>;
+  innermostAt: readonly (Bracket | undefined)[];
+  holderOf: ReadonlyMap<Bracket, Bracket | undefined>;
 }
 
 const VALUE_ERROR_TEXT = "#VALUE!";
@@ -73,9 +77,43 @@ function bracketsOf(text: string, names: readonly WrittenName[]): Bracket[] {
   return found;
 }
 
+/** For each position of `text` (its end included), the innermost of `brackets` that opens before it and closes at or
+ *  after it; and for each bracket, the bracket holding it. The brackets nest, as bracketsOf pairs them. */
+function nesting(text: string, brackets: readonly Bracket[]): Pick<Scanned, "innermostAt" | "holderOf"> {
+  const byOpen = brackets.toSorted((left, right) => left.open - right.open);
+  const open: Bracket[] = [];
+  const holderOf = new Map<Bracket, Bracket | undefined>();
+  const next = { index: 0 };
+  const innermostAt = Array.from({ length: text.length + 1 }, (_, at) => {
+    while ((open.at(-1)?.close ?? at) < at) open.pop();
+    while ((byOpen[next.index]?.open ?? at) < at) {
+      const bracket = byOpen[next.index];
+      if (bracket) {
+        holderOf.set(bracket, open.at(-1));
+        open.push(bracket);
+      }
+      next.index += 1;
+    }
+    return open.at(-1);
+  });
+  return { innermostAt, holderOf };
+}
+
+/** `bracket` and the brackets holding it, innermost first. */
+function outwardFrom(scanned: Scanned, bracket: Bracket | undefined): Bracket[] {
+  const chain: Bracket[] = [];
+  const step = { bracket };
+  while (step.bracket) {
+    chain.push(step.bracket);
+    step.bracket = scanned.holderOf.get(step.bracket);
+  }
+  return chain;
+}
+
 const scan = (text: string): Scanned => {
   const names = writtenNames(text);
-  return { text, names, brackets: bracketsOf(text, names) };
+  const brackets = bracketsOf(text, names);
+  return { text, names, brackets, openingAt: new Map(brackets.map((bracket) => [bracket.open, bracket])), ...nesting(text, brackets) };
 };
 
 /** The texts of a bracket's top-level arguments. */
@@ -92,15 +130,13 @@ function boundBy(text: string, bracket: Bracket): string[] {
 }
 
 /** Whether `name` at `at` is bound by a LET or LAMBDA around it. */
-const isBoundAt = ({ text, brackets }: Scanned, at: number, name: string): boolean =>
-  brackets.some((bracket) => bracket.open < at && at < bracket.close && boundBy(text, bracket).includes(name.toUpperCase()));
-
-const bracketOpeningAt = (brackets: readonly Bracket[], open: number): Bracket | undefined => brackets.find((bracket) => bracket.open === open);
+const isBoundAt = (scanned: Scanned, at: number, name: string): boolean =>
+  outwardFrom(scanned, scanned.innermostAt[at]).some((bracket) => at < bracket.close && boundBy(scanned.text, bracket).includes(name.toUpperCase()));
 
 /** The span of the uncalled, valid LAMBDA written at `written`, or null. */
-function uncalledLambda({ text, brackets }: Scanned, written: WrittenName): Span | null {
+function uncalledLambda({ text, openingAt }: Scanned, written: WrittenName): Span | null {
   if (written.callOpen === -1 || calleeKey(written.name) !== "LAMBDA") return null;
-  const bracket = bracketOpeningAt(brackets, written.callOpen);
+  const bracket = openingAt.get(written.callOpen);
   if (!bracket || text[bracket.close + 1] === "(") return null;
   const span = { start: written.start, end: bracket.close + 1 };
   return parseLambda(text.slice(span.start, span.end)) ? span : null;
@@ -116,17 +152,15 @@ function functionValueAtoms(scanned: Scanned, isFunctionName: IsFunctionName): S
   });
 }
 
-const previousNonSpace = (text: string, before: number): number => {
-  const trimmed = text.slice(0, before).trimEnd();
-  return trimmed.length - 1;
-};
+const previousNonSpace = (text: string, before: number): number => endBeforeSpaces(text, before) - 1;
 
 /** `span` widened over grouping brackets that hold nothing else: `((SUM))`. */
-function operandSpan({ text, brackets }: Scanned, span: Span): Span {
+function operandSpan(scanned: Scanned, span: Span): Span {
+  const { text, openingAt } = scanned;
   const before = previousNonSpace(text, span.start);
-  const group = text[before] === "(" ? bracketOpeningAt(brackets, before) : undefined;
+  const group = text[before] === "(" ? openingAt.get(before) : undefined;
   if (!group || group.callee !== null || nextNonSpace(text, span.end) !== group.close) return span;
-  return operandSpan({ text, names: [], brackets }, { start: group.open, end: group.close + 1 });
+  return operandSpan(scanned, { start: group.open, end: group.close + 1 });
 }
 
 const KEEPS_EVERY_ARGUMENT = new Set([
@@ -193,10 +227,19 @@ export function keepsFunctionValue(callee: string, index: number): boolean {
 }
 
 /** The innermost bracket holding `span`. */
-const enclosingBracket = (brackets: readonly Bracket[], span: Span): Bracket | undefined =>
-  brackets
-    .filter((bracket) => bracket.open < span.start && span.end <= bracket.close)
-    .reduce<Bracket | undefined>((inner, bracket) => (inner && inner.open > bracket.open ? inner : bracket), undefined);
+const enclosingBracket = (scanned: Scanned, span: Span): Bracket | undefined =>
+  outwardFrom(scanned, scanned.innermostAt[span.start]).find((bracket) => span.end <= bracket.close);
+
+/** How many of `commas`, in order, come before `at`. */
+function commasBefore(commas: readonly number[], at: number): number {
+  const range = { low: 0, high: commas.length };
+  while (range.low < range.high) {
+    const middle = (range.low + range.high) >> 1;
+    if ((commas[middle] ?? at) < at) range.low = middle + 1;
+    else range.high = middle;
+  }
+  return range.low;
+}
 
 const STACKS = new Set(["HSTACK", "VSTACK"]);
 /** The argument of GROUPBY and PIVOTBY that takes a function, or a vector of them. */
@@ -216,11 +259,11 @@ const isAloneIn = (text: string, span: Span, group: Bracket): boolean =>
 
 /** Whether a stack at `span` is the function argument, alone in brackets or inside a stack that is. */
 function slotsFunctionVector(scanned: Scanned, span: Span): boolean {
-  const outer = enclosingBracket(scanned.brackets, span);
+  const outer = enclosingBracket(scanned, span);
   if (!outer) return false;
   if (outer.callee === null) return isAloneIn(scanned.text, span, outer) && slotsFunctionVector(scanned, { start: outer.open, end: outer.close + 1 });
   if (STACKS.has(calleeKey(outer.callee))) return slotsFunctionVector(scanned, callSpan(outer, outer.callee));
-  return FUNCTION_SLOT[calleeKey(outer.callee)] === outer.commas.filter((comma) => comma < span.start).length;
+  return FUNCTION_SLOT[calleeKey(outer.callee)] === commasBefore(outer.commas, span.start);
 }
 
 /** Whether the function value at `span` is used as a value: beside an operator, or given to a function that reads values. */
@@ -228,23 +271,56 @@ function isUsedAsValue(scanned: Scanned, span: Span): boolean {
   const { text } = scanned;
   const [before, after] = [text[previousNonSpace(text, span.start)] ?? "", text[nextNonSpace(text, span.end)] ?? ""];
   if (OPERATOR.test(before) || OPERATOR.test(after)) return true;
-  const call = enclosingBracket(scanned.brackets, span);
+  const call = enclosingBracket(scanned, span);
   if (!call?.callee || !"(,".includes(before || " ") || !",)".includes(after || " ")) return false;
   // A name a LET or LAMBDA binds may stand for a LAMBDA, given the function value as its argument.
   if (isBoundAt(scanned, call.open, call.callee)) return false;
   if (isFunctionVector(scanned, call)) return false;
-  return !keepsFunctionValue(call.callee, call.commas.filter((comma) => comma < span.start).length);
+  return !keepsFunctionValue(call.callee, commasBefore(call.commas, span.start));
+}
+
+const spanKey = (span: Span): string => `${span.start}:${span.end}`;
+
+/** The bounds that more than one span of `spans` has. */
+function twinBounds(spans: readonly Span[]): Set<string> {
+  const byBounds = new Map<string, Set<Span>>();
+  spans.forEach((span) => byBounds.set(spanKey(span), (byBounds.get(spanKey(span)) ?? new Set<Span>()).add(span)));
+  return new Set([...byBounds].filter(([, alike]) => alike.size > 1).map(([key]) => key));
+}
+
+/** The spans another of `spans` holds: in order of start, longest first, a span ending no later than the furthest end
+ *  before it lies inside that one; spans of the same bounds hold each other. */
+function heldSpans(spans: readonly Span[]): Set<Span> {
+  const twins = twinBounds(spans);
+  const ordered = [...new Set(spans)].toSorted((left, right) => left.start - right.start || right.end - left.end);
+  const reach = { end: -Infinity };
+  return new Set(
+    ordered.filter((span) => {
+      const held = span.end <= reach.end || twins.has(spanKey(span));
+      reach.end = Math.max(reach.end, span.end);
+      return held;
+    }),
+  );
 }
 
 /** The outermost of `spans`, none inside another. */
-const outermost = (spans: readonly Span[]): Span[] =>
-  spans.filter((span) => !spans.some((other) => other !== span && other.start <= span.start && span.end <= other.end));
+const outermost = (spans: readonly Span[]): Span[] => {
+  const held = heldSpans(spans);
+  return spans.filter((span) => !held.has(span));
+};
 
 /** `text` with each of `spans` (none overlapping) replaced by `replacement`. */
-const replaced = (text: string, spans: readonly Span[], replacement: string): string =>
-  spans
-    .toSorted((left, right) => right.start - left.start)
-    .reduce((written, span) => written.slice(0, span.start) + replacement + written.slice(span.end), text);
+function replaced(text: string, spans: readonly Span[], replacement: string): string {
+  const pieces: string[] = [];
+  const kept = spans
+    .toSorted((left, right) => left.start - right.start)
+    .reduce((from, span) => {
+      pieces.push(text.slice(from, span.start), replacement);
+      return span.end;
+    }, 0);
+  pieces.push(text.slice(kept));
+  return pieces.join("");
+}
 
 /** Whether any name written could be a function value: a bare function name, or a LAMBDA. */
 const mayHoldFunctionValue = (names: readonly WrittenName[], isFunctionName: IsFunctionName): boolean =>
@@ -319,8 +395,8 @@ interface CallSite {
 }
 
 /** The call site whose call bracket opens at `open`, or null when nothing is called there. */
-function callSiteAt({ text, names, brackets }: Scanned, open: number, isFunctionName: IsFunctionName): CallSite | null {
-  const call = bracketOpeningAt(brackets, open);
+function callSiteAt({ text, names, brackets, openingAt }: Scanned, open: number, isFunctionName: IsFunctionName): CallSite | null {
+  const call = openingAt.get(open);
   if (!call) return null;
   const reference = names.find((written) => written.callOpen === open && written.end === open && written.isReference && !isFunctionName(written.name));
   if (reference) return { start: reference.start, call };

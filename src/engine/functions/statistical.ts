@@ -24,12 +24,11 @@ import {
   computeMode,
   computeModes,
   modeWrittenNumbers,
-  sampleStdev,
-  sampleVariance,
   writtenValueNumber,
   type WrittenValueReading,
 } from "./statistical-math";
 import { overflowSafe } from "./overflowSafe";
+import { worksheetSampleStdev, worksheetSampleVariance } from "./worksheet-spread-math";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { emptyListReading, type EmptyListReading } from "../emptyListArgument";
 import { isRangeNumber, toScalarNumber } from "../numericCoercion";
@@ -223,9 +222,9 @@ const modeMultHandler: FunctionHandler = blankFirst((args, context) => {
   return Array.isArray(modes) ? modes.map((mode) => [mode]) : modes;
 });
 
-const stdevHandler = overNumbers(sampleStdev);
+const stdevHandler = overNumbers(worksheetSampleStdev);
 
-const varHandler = overNumbers(sampleVariance);
+const varHandler = overNumbers(worksheetSampleVariance);
 
 const isFilledValue = (value: CellValue): boolean => value !== null && value !== undefined && value !== "";
 

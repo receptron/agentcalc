@@ -151,7 +151,7 @@ function everyComplex(args: string[], context: FunctionContext): Read<ReadComple
         .map((cell) => complexOfValue(cell, readNumber));
     }
     const value = context.evaluateValue ? context.evaluateValue(arg) : context.evaluateFormula(arg);
-    if (!Array.isArray(value)) return [complexArgument(arg, context)];
+    if (!Array.isArray(value)) return [complexOfValue(context.isBlankReference?.(arg) === true ? "" : value, readNumber)];
     return cellsOf(value)
       .filter((cell) => cell !== "" && cell !== null)
       .map((cell) => complexOfValue(cell, readNumber));

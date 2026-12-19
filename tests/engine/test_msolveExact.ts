@@ -14,7 +14,7 @@ import { solveSystem } from "../../src/engine/functions/linear-algebra-math.ts";
 import { timesPowerOfTwo } from "../../src/engine/functions/scaledNumber.ts";
 import type { Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { absolute, atMostRational, exactSolution, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
+import { absolute, atMostRational, dividedBy, exactSolution, minus, plus, rationalOf, times, type Rational } from "./exactRational.ts";
 
 const GENERATED_CASES = 200;
 const MAX_SIDE = 4;
@@ -81,23 +81,66 @@ function randomSystem(random: Random): { a: Matrix; b: Matrix; columnShifts: num
   return { a, b, columnShifts };
 }
 
-// One rounding at 53 bits is half a unit. An entry may also be off by the smallest number: when the solution
-// reaches the top of the range, B's column fits only shifted below the solution's own size, so a subnormal
-// entry is rounded there and shifted back.
+// An entry of a diagonal system is one quotient rounded once: within half a unit of its size, or below the normal
+// range, where the grid's step is fixed, within half that step.
 const HALF_UNIT: Rational = rationalOf(2 ** -53);
-const SMALLEST: Rational = rationalOf(Number.MIN_VALUE);
+const HALF_SMALLEST: Rational = dividedBy(rationalOf(Number.MIN_VALUE), rationalOf(2));
+const SMALLEST_NORMAL_RATIONAL: Rational = rationalOf(SMALLEST_NORMAL);
 // A diagonal system's B spans the number range: entries from 2^-FULL_SPAN to 2^FULL_SPAN.
 const FULL_SPAN = 1070;
 
-/** Each entry of `answer` within HALF_UNIT of the exact entry's size plus SMALLEST of it. */
+/** One rounding of `value`. */
+const entryBound = (value: Rational): Rational =>
+  atMostRational(SMALLEST_NORMAL_RATIONAL, absolute(value)) ? times(HALF_UNIT, absolute(value)) : HALF_SMALLEST;
+
+const isEntryClose = (answer: number, value: Rational): boolean => atMostRational(absolute(minus(rationalOf(answer), value)), entryBound(value));
+
+/** Each entry of `answer` within entryBound of the exact entry. */
 function assertEntriesClose(answer: Matrix, exact: Rational[][], label: string): void {
-  exact.forEach((row, r) =>
-    row.forEach((value, c) => {
-      const bound = plus(times(HALF_UNIT, absolute(value)), SMALLEST);
-      assert.ok(atMostRational(absolute(minus(rationalOf(answer[r]?.[c] ?? 0), value)), bound), `${label} entry ${r},${c}`);
-    }),
-  );
+  exact.forEach((row, r) => row.forEach((value, c) => assert.ok(isEntryClose(answer[r]?.[c] ?? 0, value), `${label} entry ${r},${c}`)));
 }
+
+// The bound alone admits a neighbour of the nearest entry, and both at an exact half step; the contract is one
+// IEEE division per entry, so each entry is also compared with the division itself.
+/** Each entry of `answer`, for a diagonal `a` with its rows shuffled, as B's entry over A's: Object.is, so the
+ *  rounding and the sign of a zero are division's. */
+function assertDividedExactly(a: Matrix, b: Matrix, answer: Matrix, label: string): void {
+  a.forEach((row, r) => {
+    const col = row.findIndex((value) => value !== 0);
+    (b[r] ?? []).forEach((value, j) => assert.ok(Object.is(answer[col]?.[j], value / (row[col] ?? 1)), `${label} entry ${col},${j}`));
+  });
+}
+
+/** MSOLVE's answer to a diagonal `a`·X = `b` (rows shuffled or not), held to the exact solution and to division. */
+function assertDiagonalSolved(a: Matrix, b: Matrix, label: string): void {
+  const exact = exactSolution(a, b);
+  const answer = solveSystem(a, b);
+  if (exact === null || isSpreadsheetErrorValue(answer)) return assert.fail(`${label}: expected a finite answer`);
+  assertEntriesClose(answer, exact, label);
+  assertDividedExactly(a, b, answer, label);
+}
+
+describe("the entry bound, on either side of the smallest normal number", () => {
+  const steps = (count: number): number => count * Number.MIN_VALUE;
+  const isOffBy = (value: number, count: number): boolean =>
+    isEntryClose(value + steps(count), rationalOf(value)) || isEntryClose(value - steps(count), rationalOf(value));
+  // Two fifths of a grid step past `value`: nearer it than the next step.
+  const pastBy = (value: number): Rational => plus(rationalOf(value), times(rationalOf(steps(1)), dividedBy(rationalOf(2), rationalOf(5))));
+
+  [steps(612), SMALLEST_NORMAL - steps(1), SMALLEST_NORMAL, SMALLEST_NORMAL + steps(1)].forEach((value) => {
+    it(`accepts ${value} itself and rejects one step from it`, () => {
+      assert.ok(isEntryClose(value, rationalOf(value)));
+      assert.ok(!isOffBy(value, 1));
+    });
+  });
+
+  [steps(612), SMALLEST_NORMAL - steps(1), SMALLEST_NORMAL, SMALLEST_NORMAL + steps(1)].forEach((value) => {
+    it(`answers a value between steps past ${value} only with the nearer step`, () => {
+      assert.ok(isEntryClose(value, pastBy(value)));
+      assert.ok(!isEntryClose(value + steps(1), pastBy(value)));
+    });
+  });
+});
 
 describe("MSOLVE against the exact solution", () => {
   it("keeps a solution's smallest entry beside one near the largest number", () => {
@@ -114,7 +157,7 @@ describe("MSOLVE against the exact solution", () => {
     assert.deepEqual(solveSystem(a, b), b);
   });
 
-  it("keeps a subnormal entry within one smallest number when B's column overflows at the solution's own size", () => {
+  it("rounds a subnormal quotient once when B's column overflows at the solution's own size", () => {
     const a = [
       [0, 0, 1.278741661431958e60, 0],
       [1.3934830702362848e-134, 0, 0, 0],
@@ -122,10 +165,7 @@ describe("MSOLVE against the exact solution", () => {
       [0, 0, 0, 2.715232279337608e-124],
     ];
     const b = [[-2.1521500225911177e235], [-2.39069643671902e174], [-7.358460727609339e-212], [-1.0680202888499945e33]];
-    const exact = exactSolution(a, b);
-    const answer = solveSystem(a, b);
-    if (exact === null || isSpreadsheetErrorValue(answer)) return assert.fail("expected a finite answer");
-    assertEntriesClose(answer, exact, "pinned");
+    assertDiagonalSolved(a, b, "pinned");
   });
 
   it("answers a solution that the first substitution overflows, not #NUM!", () => {
@@ -138,6 +178,101 @@ describe("MSOLVE against the exact solution", () => {
     const answer = solveSystem(a, b);
     if (exact === null || isSpreadsheetErrorValue(answer)) return assert.fail(JSON.stringify(answer));
     [0, 1].forEach((row) => assertColumnClose([answer[row] ?? []], [exact[row] ?? []], [rationalOf(1)], 0, `row ${row}`));
+  });
+});
+
+// In each failed seed the small entry of B is below the normal range once its row is scaled, and the column of
+// R·B reaches past the largest number, so the column was solved shifted down, on a grid coarser than the answer's.
+describe("MSOLVE on the diagonal systems of failed seeds, whose quotients are subnormal", () => {
+  it("rounds a subnormal quotient once where B's entry is below the normal range at its row's scale and the column's shift coarsens its grid (seed 371942)", () => {
+    const a = [
+      [6.837279460873453e45, 0],
+      [0, 2.6035114144305885e-39],
+    ];
+    const b = [
+      [2.1538003546206824e-271, 7.020645387830156e242],
+      [-4.2061019303890676e269, 4.456195799223482e201],
+    ];
+    assertDiagonalSolved(a, b, "seed 371942");
+  });
+
+  it("rounds a subnormal quotient once where B's entry is below the normal range at its row's scale and the column's shift coarsens its grid (seed 74104)", () => {
+    const a = [
+      [0, 1.9308334286712187e57, 0, 0],
+      [0, 0, 0, -1.48205141693674e43],
+      [0, 0, 8.398678794783769e26, 0],
+      [6.954883315122303e-62, 0, 0, 0],
+    ];
+    const b = [
+      [4.958108270994482e252, 7.32574976956462e103],
+      [-4.478723286139632e-278, -1.1693189067209233e32],
+      [-4.0456886349141067e-141, -5.148886170790665e118],
+      [-8.622021954819156e246, 2.7096371028298197e62],
+    ];
+    assertDiagonalSolved(a, b, "seed 74104");
+  });
+});
+
+// Beside an entry whose column of R·B passes the largest number, so a column-wide shift would round the other.
+const NEAR_LARGEST = 1.125 * 2 ** 1023;
+
+describe("MSOLVE on diagonal systems at the smallest normal number and at zero", () => {
+  it("answers an exact quotient one step below the smallest normal number as itself", () => {
+    const answer = solveSystem(
+      [
+        [2, 0],
+        [0, 0.75],
+      ],
+      [[2 * (SMALLEST_NORMAL - Number.MIN_VALUE)], [NEAR_LARGEST]],
+    );
+    assert.ok(!isSpreadsheetErrorValue(answer) && answer[0]?.[0] === SMALLEST_NORMAL - Number.MIN_VALUE);
+  });
+
+  it("answers a quotient a third of a step past the smallest normal number plus one as its nearest", () => {
+    const a = [
+      [1.5, 0],
+      [0, 0.75],
+    ];
+    const b = [[1.5 * SMALLEST_NORMAL + 2 * Number.MIN_VALUE], [NEAR_LARGEST]];
+    assertDiagonalSolved(a, b, "above the smallest normal");
+    const answer = solveSystem(a, b);
+    assert.ok(!isSpreadsheetErrorValue(answer) && answer[0]?.[0] === SMALLEST_NORMAL + Number.MIN_VALUE);
+  });
+
+  // A quotient of two numbers falls exactly halfway between neighbours only below the normal range.
+  [
+    { quotientOf: [Number.MIN_VALUE, 2], nearest: 0 },
+    { quotientOf: [-Number.MIN_VALUE, 2], nearest: -0 },
+    { quotientOf: [3 * Number.MIN_VALUE, 2], nearest: 2 * Number.MIN_VALUE },
+    { quotientOf: [2 * SMALLEST_NORMAL - Number.MIN_VALUE, 2], nearest: SMALLEST_NORMAL },
+  ].forEach(({ quotientOf: [dividend, divisor], nearest }) => {
+    it(`answers ${dividend} / ${divisor}, exactly halfway, as the even neighbour ${Object.is(nearest, -0) ? "-0" : nearest}`, () => {
+      const [a, b] = [[[divisor ?? 1]], [[dividend ?? 0]]];
+      assertDiagonalSolved(a, b, "halfway");
+      const answer = solveSystem(a, b);
+      assert.ok(!isSpreadsheetErrorValue(answer) && Object.is(answer[0]?.[0], nearest));
+    });
+  });
+
+  it("keeps the sign of a zero in B", () => {
+    const identity = [0, 1, 2].map((row) => [0, 1, 2].map((col) => (row === col ? 1 : 0)));
+    const answer = solveSystem(identity, [[-0], [SMALLEST_NORMAL], [2 ** 960]]);
+    assert.ok(!isSpreadsheetErrorValue(answer) && Object.is(answer[0]?.[0], -0));
+  });
+});
+
+describe("MSOLVE on a system that is not diagonal, as before", () => {
+  it("keeps two small terms that cancel beside a large one, answering exactly 0", () => {
+    const [tiny, huge] = [2 ** -960, 2 ** 960];
+    const a = [
+      [1, 1, 1, tiny],
+      [0, 1, 0, 0],
+      [0, 0, 1, 0],
+      [0, 0, 0, 1],
+    ];
+    const answer = solveSystem(a, [[huge], [huge], [tiny], [-1]]);
+    if (isSpreadsheetErrorValue(answer)) return assert.fail(answer.code);
+    [0, huge, tiny, -1].forEach((value, row) => assert.ok(Object.is(answer[row]?.[0], value), `row ${row}`));
   });
 });
 
@@ -182,6 +317,7 @@ describe(`MSOLVE against the exact solution on widely scaled systems (seed ${bas
       const answer = solveSystem(a, b);
       if (isSpreadsheetErrorValue(answer)) return assert.fail(`${label} answered ${answer.code}`);
       assertEntriesClose(answer, exact, label);
+      assertDividedExactly(a, b, answer, label);
     });
   });
 });

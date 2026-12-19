@@ -12,7 +12,7 @@ import { isColourName } from "./formatColour";
 
 const GENERAL_CODE = "G";
 // What writes text and no digits: quoted text, an escaped character, the width of one (`_)`), a fill (`*-`).
-const WRITTEN_TEXT = /"[^"]*"|\\.|_.|\*./g;
+const WRITTEN_TEXT = /"[^"]*"|\\.|_.|\*./gu;
 const CURRENCY = /[$¥€£]|\[\$[^\]]*\]/;
 const BRACKETS = /\[([^\]]*)\]/g;
 const PLACEHOLDER = /[0#?]/;

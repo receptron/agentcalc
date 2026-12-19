@@ -11,8 +11,11 @@ import type { CellValue } from "./types";
 import { callParts } from "./unionCalls";
 import { withoutGroupingBrackets } from "./bracketedReference";
 
-/** The chosen argument as written, or the one value the call answers. */
-export type ChosenReading = { kind: "argument"; text: string } | { kind: "value"; value: CellValue };
+/** The chosen argument as written, or the one value the call answers. `unreached` is the text read again in its place: a
+ *  LET's own text, since its calculation with the names written in is read only to find a reference and does not
+ *  calculate alike (an omitted binding, bound text, a union), or a choice or picker call whose decision does not settle
+ *  its value; the reference or error code reached gives only the argument's identity. */
+export type ChosenReading = { kind: "argument"; text: string; unreached?: string } | { kind: "value"; value: CellValue };
 
 /** A call's arguments as read by place, each evaluated at most once: its one value as the function
  *  reads it, or whether it answers a table. */

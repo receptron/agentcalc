@@ -16,16 +16,19 @@ import { isLeftOut } from "./table-args";
 import { DETAIL_SPILLS, tailsArg } from "./testArgs";
 import { testAnswer } from "./testResult";
 import { tailOf, tTailProbability, type TTail } from "./tTails";
+import { studentReach, twoTailCritical, type StudentCritical } from "./student-reach-math";
+import { marginOverSize, normalMargin } from "./normal-margin-math";
+import { locationPlusScaled } from "./location-scale-math";
 import {
   normalCdf,
   normalDensity,
   normalQuantile,
-  normalUpperQuantile,
   pairedT,
   pooledT,
   studentCdf,
   studentDensity,
   studentQuantile,
+  studentTwoTailQuantile,
   studentUpperQuantile,
   studentTwoTail,
   studentUpperTail,
@@ -70,7 +73,7 @@ const tInv = ([p = 0, rawDf = 0]: number[]): Result => {
 const tInvTwoTailed = (values: number[]): Result => {
   const [p = 0, rawDf = 0] = values;
   const df = Math.trunc(rawDf);
-  return tInvTwoTailedDomain(values) ?? (p <= 1 ? studentUpperQuantile(p / 2, df) : -studentUpperQuantile(1 - p / 2, df));
+  return tInvTwoTailedDomain(values) ?? (p <= 1 ? studentTwoTailQuantile(p, df) : -studentUpperQuantile(1 - p / 2, df));
 };
 
 // ---------------------------------------------------------------- t-test
@@ -147,7 +150,8 @@ const normStandardDist: FunctionHandler = (args, context) => {
   return cumulative ? normalCdf(z) : normalDensity(z);
 };
 
-const normInv = ([p = 0, mean = 0, sd = 0]: number[]): Result => (!isOpenProbability(p) || sd <= 0 ? NUM_ERROR : mean + sd * normalQuantile(p));
+const normInv = ([p = 0, mean = 0, sd = 0]: number[]): Result =>
+  !isOpenProbability(p) || sd <= 0 ? NUM_ERROR : locationPlusScaled(mean, sd, normalQuantile(p));
 
 const normStandardInv = ([p = 0]: number[]): Result => (isOpenProbability(p) ? normalQuantile(p) : NUM_ERROR);
 
@@ -161,14 +165,16 @@ function confidenceArguments([alpha = 0, sd = 0, rawSize = 0]: number[]): { alph
 
 const confidenceNorm = (values: number[]): Result => {
   const checked = confidenceArguments(values);
-  return "size" in checked ? (normalUpperQuantile(checked.alpha / 2) * checked.sd) / Math.sqrt(checked.size) : checked;
+  return "size" in checked ? normalMargin(checked.alpha, checked.sd, checked.size) : checked;
 };
+
+const marginOf = (critical: StudentCritical, sd: number, size: number): number => marginOverSize((scale) => studentReach(critical, scale), sd, size);
 
 export const confidenceT = (values: number[]): Result => {
   const checked = confidenceArguments(values);
   if (!("size" in checked)) return checked;
   if (checked.size === 1) return DIV_ZERO_ERROR;
-  return (studentUpperQuantile(checked.alpha / 2, checked.size - 1) * checked.sd) / Math.sqrt(checked.size);
+  return marginOf(twoTailCritical(checked.alpha, checked.size - 1), checked.sd, checked.size);
 };
 
 interface DistributionFunction {

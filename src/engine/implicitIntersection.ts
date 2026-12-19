@@ -12,6 +12,8 @@ import { columnToIndex, indexToColumn } from "./parser";
 import type { CellCoordinates } from "./cellCoordinates";
 import { UNQUOTED_SHEET_NAME } from "./sheetReference";
 import { NAME_CHARACTERS, NAME_SOURCE } from "./nameCharacters";
+import { codeUnits } from "./codeUnits";
+import { characterBefore } from "./nameCharacters";
 
 /** A rectangle by its first and last row (1-based) and column (0-based). */
 export interface Rectangle {
@@ -73,18 +75,20 @@ function intersectedText(prefix: string, body: string, cell: CellCoordinates | u
 /** `text` with the inside of each Excel literal and quoted sheet name blanked to `_`, the length kept. */
 function blankedExcelLiterals(text: string): string {
   const state = { quote: "" };
-  return Array.from(text, (char) => {
-    const inside = state.quote !== "";
-    if (char === state.quote) state.quote = "";
-    else if (!inside && (char === '"' || char === "'")) state.quote = char;
-    return inside && state.quote !== "" ? "_" : char;
-  }).join("");
+  return codeUnits(text)
+    .map((char) => {
+      const inside = state.quote !== "";
+      if (char === state.quote) state.quote = "";
+      else if (!inside && (char === '"' || char === "'")) state.quote = char;
+      return inside && state.quote !== "" ? "_" : char;
+    })
+    .join("");
 }
 
 /** Index just past the `)` that closes the bracket opening at `open` in blanked text, or the text's end. */
 function pastClosingBracket(blanked: string, open: number): number {
   const depth = { value: 0 };
-  const close = Array.from(blanked.slice(open)).findIndex((char) => {
+  const close = codeUnits(blanked.slice(open)).findIndex((char) => {
     depth.value += char === "(" ? 1 : char === ")" ? -1 : 0;
     return depth.value === 0;
   });
@@ -140,7 +144,7 @@ function plainOperandAt(formula: string, blanked: string, at: number, cell: Cell
 /** A SINGLE call starting at `at` whose argument is a lone reference, as the cell it picks; null otherwise. */
 function singleCallAt(formula: string, blanked: string, at: number, cell: CellCoordinates | undefined): Rewritten | null {
   const opening = SINGLE_CALL_AT.exec(blanked.slice(at));
-  if (!opening || NAME_CHARACTER.test(blanked[at - 1] ?? "")) return null;
+  if (!opening || NAME_CHARACTER.test(characterBefore(blanked, at))) return null;
   const open = at + opening[0].length - 1;
   const end = pastClosingBracket(blanked, open);
   const lone = loneReference(formula.slice(open + 1, end - 1));

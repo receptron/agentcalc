@@ -24,6 +24,7 @@ Regenerate with:  python3 tests/tools/generate_effect_size_reference.py
 """
 
 import json
+from decimal import Decimal, getcontext
 from fractions import Fraction
 import math
 import random
@@ -35,6 +36,8 @@ from scipy import stats
 from scipy.stats._resampling import _bca_interval
 
 SEED = 1240
+# Digits for the exact standard deviation's root: far past a double's, so rounding it to one is rounding once.
+getcontext().prec = 60
 FIXTURES = Path(__file__).resolve().parents[1] / "engine" / "fixtures"
 UINT32 = 2**32
 MASK = UINT32 - 1
@@ -57,7 +60,21 @@ def exact_mean(x, axis=-1):
     return np.apply_along_axis(lambda row: math.fsum(row) / len(row), axis, np.asarray(x, dtype=float))
 
 
-ENGINE_STATISTICS = {"AVERAGE": exact_mean, "MEDIAN": np.median, "LAMBDA(x,STDEV.S(x))": lambda x, axis=-1: np.std(x, ddof=1, axis=axis)}
+def exact_sample_deviation(x, axis=-1):
+    """The sample standard deviation worked in exact arithmetic and rounded once. numpy's rounded sums of
+    squares move a resample's or a jackknife sample's spread by an ulp, and BCa's acceleration and
+    sides follow those ulps; the engine sums them compensated, so the reference keeps exact arithmetic."""
+
+    def deviation(row):
+        values = [Fraction(v) for v in row]
+        center = sum(values) / len(values)
+        variance = sum((v - center) ** 2 for v in values) / (len(values) - 1)
+        return float((Decimal(variance.numerator) / Decimal(variance.denominator)).sqrt())
+
+    return np.apply_along_axis(deviation, axis, np.asarray(x, dtype=float))
+
+
+ENGINE_STATISTICS = {"AVERAGE": exact_mean, "MEDIAN": np.median, "LAMBDA(x,STDEV.S(x))": exact_sample_deviation}
 
 
 def uniform_stream(seed):

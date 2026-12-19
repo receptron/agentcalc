@@ -148,6 +148,8 @@ describe("DATE.RANGE holidays and display", () => {
     // TO_TEXT writes the number as the cell shows it: a whole day as a date, a time of day with its clock.
     assert.equal(formulaValue("=TO_TEXT(DATE.RANGE(DATE(2026,1,1),,1))"), "01/01/2026");
     assert.equal(formulaValue('=TO_TEXT(DATE.RANGE(DATE(2026,1,1)+0.5,,1,"h"))'), "2026-01-01 12:00:00");
+    // A monthly series keeps a fractional start's clock, and shows it.
+    assert.deepEqual(spilledBeside('=DATE.RANGE(DATE(2026,1,15)+0.5,,2,"MS")', [[]]), [["2026-02-01 12:00:00"], ["2026-03-01 12:00:00"]]);
   });
 });
 
@@ -174,6 +176,12 @@ const failures: Record<string, string[]> = {
     '1,,2,"B",FALSE',
     '1,,2,"B",""',
     '1,,2,"B","bad"',
+    // Date text before 1900 in a bound and in a holiday.
+    '"1899-12-31",,1',
+    '46023,,1,"B","1899-12-31"',
+    // Holidays are refused with BMS and BME, as with D and ME.
+    '46023,,2,"BME",46023',
+    '46023,,2,"BMS",46023',
   ],
   "#NUM!": [
     "0,2",
@@ -233,7 +241,8 @@ it("rounds a start within half a millisecond after midnight to midnight", () => 
   assert.deepEqual(answer('A1,A2,,"s"', [[46023.000000005784], [46023.00001157408]]), [46023, 46023 + 1 / SECONDS_PER_DAY]);
 });
 it("treats a referenced empty text as text, not as a missing argument", () => {
-  for (const args of ["46023,A1,2", "A1,46024,2", "46023,,A1", "46023,,2,A1"]) {
+  // With both bounds given, an empty-text periods is still an argument, not one left out.
+  for (const args of ["46023,A1,2", "A1,46024,2", "46023,,A1", "46023,46024,A1", "46023,,2,A1"]) {
     assert.deepEqual(answer(args, [['=""']]), ["#VALUE!"], args);
   }
 });

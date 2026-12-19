@@ -5,8 +5,9 @@
  * other two. Pure.
  */
 
-import { normalCdf, normalUpperQuantile, studentUpperQuantile, studentUpperTail } from "./distribution-math";
+import { cappedStudentUpperQuantile, normalCdf, normalUpperQuantile, studentUpperTail } from "./distribution-math";
 import { noncentralTCdf } from "./noncentral-t-math";
+import { SMALLEST_NORMAL } from "../decimalText";
 
 export const ALTERNATIVES = ["two-sided", "larger", "smaller"] as const;
 type Alternative = (typeof ALTERNATIVES)[number];
@@ -28,6 +29,9 @@ const tailAlpha = ({ alpha, alternative }: TestDesign): number => (alternative =
 const hasUpperTail = ({ alternative }: TestDesign): boolean => alternative !== "smaller";
 const hasLowerTail = ({ alternative }: TestDesign): boolean => alternative !== "larger";
 
+/** Whether the exact tail level (half alpha, two-sided) is subnormal, where the power 1 − CDF cannot resolve it. */
+const hasSubnormalTail = ({ alpha, alternative }: TestDesign): boolean => alpha < (alternative === "two-sided" ? 2 : 1) * SMALLEST_NORMAL;
+
 /** The n of one sample with group 1's and group 2's precision: 1 / (1/n₁ + 1/n₂). */
 const pooledNobs = (nobs: number, ratio: number): number => 1 / (1 / nobs + 1 / (nobs * ratio));
 
@@ -35,17 +39,18 @@ const pooledNobs = (nobs: number, ratio: number): number => 1 / (1 / nobs + 1 / 
 // past the largest number (ν near 0 puts it there).
 const CRITICAL_TOLERANCE = 1e-9;
 
-/** The t critical value for a tail of `tail`, or NaN when there is none: ν ≤ 0, or the value past the largest number. */
+/** The t critical value for a tail of `tail`, or NaN when there is none: ν ≤ 0, or the value past the largest number.
+ *  Its bracket keeps the cap, as a critical value past it leaves a power 1 − CDF below cannot resolve. */
 function tCritical(tail: number, df: number): number {
   if (!(df > 0)) return Number.NaN;
-  const critical = studentUpperQuantile(tail, df);
+  const critical = cappedStudentUpperQuantile(tail, df);
   return Math.abs(studentUpperTail(critical, df) - tail) <= CRITICAL_TOLERANCE * tail ? critical : Number.NaN;
 }
 
 /** TTestIndPower.power: the noncentral t's mass past the critical values, ν = n₁ + n₂ − 2, δ = d √n; NaN without degrees of freedom. */
 export const tTestPower: PowerOf = (effect, nobs, design) => {
   const df = nobs * (1 + design.ratio) - 2;
-  const critical = tCritical(tailAlpha(design), df);
+  const critical = hasSubnormalTail(design) ? Number.NaN : tCritical(tailAlpha(design), df);
   if (Number.isNaN(critical)) return critical;
   const noncentrality = effect * Math.sqrt(pooledNobs(nobs, design.ratio));
   const upper = hasUpperTail(design) ? 1 - noncentralTCdf(critical, df, noncentrality) : 0;

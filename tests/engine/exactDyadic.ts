@@ -123,3 +123,22 @@ export function exactProduct(left: number, right: number): Dyadic {
 /** start + Σ uₖ·vₖ, exactly. */
 export const exactSumOfProducts = (start: number, u: readonly number[], v: readonly number[]): Dyadic =>
   u.reduce((sum, entry, at) => exactSum(sum, exactProduct(entry, v[at] ?? 0)), dyadicOf(start));
+
+// Bits kept below the quotient before the sticky bit: far more than a double's 53 plus a ties guard.
+const QUOTIENT_GUARD_BITS = 128;
+
+/** `value` / `divisor` for a positive integer divisor, rounded once: the quotient's lost remainder kept as a sticky bit. */
+export function roundedQuotient({ integer, power }: Dyadic, divisor: number): number {
+  const scaled = integer << BigInt(QUOTIENT_GUARD_BITS);
+  const quotient = scaled / BigInt(divisor);
+  const inexact = quotient * BigInt(divisor) !== scaled;
+  const sticky = inexact ? (scaled < 0n ? -1n : 1n) : 0n;
+  return roundedToDouble({ integer: quotient * 2n + sticky, power: power - QUOTIENT_GUARD_BITS - 1 });
+}
+
+/** The mean of finite doubles, its exact sum divided once and rounded once. */
+export const exactMean = (values: readonly number[]): number =>
+  roundedQuotient(
+    values.reduce<Dyadic>((sum, value) => exactSum(sum, dyadicOf(value)), { integer: 0n, power: 0 }),
+    values.length,
+  );

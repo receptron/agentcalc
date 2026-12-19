@@ -9,6 +9,7 @@
  */
 
 import { matchStartingName } from "./nameCharacters";
+import { codeUnits } from "./codeUnits";
 
 /** Which way the reference spans the grid, and whether it is one column or row. */
 export interface WholeAxis {
@@ -33,7 +34,7 @@ const isWrittenStep = (arg: string | undefined): boolean => arg !== undefined &&
 function argumentCuts(text: string): { commas: number[]; close: number } {
   const state = { depth: 0, quoted: false, close: -1 };
   const commas: number[] = [];
-  Array.from(text).some((char, index) => {
+  codeUnits(text).some((char, index) => {
     if (char === "'") state.quoted = !state.quoted;
     if (state.quoted) return false;
     if (char === "(" || char === "{") state.depth += 1;

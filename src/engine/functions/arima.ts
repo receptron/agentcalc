@@ -30,7 +30,7 @@ import { differencingStates, parameterCount, type ArimaSpec } from "./arima-mode
 import type { ArimaData } from "./arima-start-math";
 import { arimaNames, forecastTable, residualCells, summaryTable, type FitSummary } from "./arima-table-math";
 import type { Matrix } from "./matrix-math";
-import { cellLineArg } from "./series-fill";
+import { lineWithMissingArg } from "./series-fill";
 import { allRead, isLeftOut, numberCellsArg, optionalNumberArg, tableArg, type Read } from "./table-args";
 import { alongSeries } from "./time-series";
 import { wordArg } from "./wordArg";
@@ -49,7 +49,7 @@ export interface Points {
 }
 
 export function pointsArg(args: string[], context: FunctionContext): Read<Points> {
-  const line = cellLineArg(args, context, 0);
+  const line = lineWithMissingArg(args, context, 0);
   if (isSpreadsheetErrorValue(line)) return line;
   const values = seriesPoints(line.cells);
   return isSpreadsheetErrorValue(values) ? values : { values, isRow: line.isRow };

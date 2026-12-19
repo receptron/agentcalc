@@ -52,9 +52,9 @@ export function withSheetOnReferences(body: string, sheetName: string): string {
   return tokens.map((token, index) => (startsSheetlessReference(tokens, index) ? prefix + token.text : token.text)).join("");
 }
 
-/** Where in `text` each end of a column or row range starts (`A` and `C` of `A:C`): a name spelled as a column is no name there. */
-export function lineRangeOffsets(text: string): ReadonlySet<number> {
-  const tokens = formulaTokens(text);
+/** Where in `text`, cut by `tokensOf`, each end of a column or row range starts (`A` and `C` of `A:C`): a name spelled as a column is no name there. */
+export function lineRangeOffsets(text: string, tokensOf: (text: string) => FormulaToken[] = formulaTokens): ReadonlySet<number> {
+  const tokens = tokensOf(text);
   const offsets = tokens.map((_, index) => tokens.slice(0, index).reduce((length, token) => length + token.text.length, 0));
   const ends = tokens.flatMap((_, index) => {
     const end = Math.max(lineRangeEnd(tokens, index, COLUMN), lineRangeEnd(tokens, index, ROW));

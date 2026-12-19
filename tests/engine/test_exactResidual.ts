@@ -44,6 +44,15 @@ describe(`sumOfProducts (seed ${SEED})`, () => {
     assert.equal(exactResidual([[1e-162, 1e-162]], [0], [1e-162, 1e-162])[0], oracle(0, [1e-162, 1e-162], [-1e-162, -1e-162]));
   });
 
+  it("rounds once when the sum rounds to the smallest normal from a tie on the subnormal grid", () => {
+    const [u, v] = [
+      [2 ** -500, -5 * 2 ** -500],
+      [2 ** -522, 2 ** -577],
+    ];
+    assert.equal(sumOfProducts(0, u, v), 2 ** -1022 - Number.MIN_VALUE);
+    assert.equal(sumOfProducts(0, u, v), oracle(0, u, v));
+  });
+
   it("keeps the small term of a sum that cancels", () => {
     assert.equal(exactSum([1e20, 1, -1e20]), 1);
     assert.equal(exactSum([1e60, 1e30, 1, -1e30, -1e60]), 1);
