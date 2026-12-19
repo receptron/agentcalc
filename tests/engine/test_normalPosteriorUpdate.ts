@@ -15,8 +15,10 @@ const FIELD_STEPS = 4;
 // The ends carry the t critical value's own rounding as well.
 const END_STEPS = 16;
 const MAX = Number.MAX_VALUE;
-// A weighted mean of μ0 and x̄ rounds a few times, so it can pass the larger of them by a few units.
-const ROUNDING_SLACK = 4 * Number.EPSILON;
+// Near the largest double finite or #NUM! follows the rebuilt shift's and the β sum's roundings, measured within this
+// many units of its last place of the threshold MAX + ½ unit; the band pins must lie inside it.
+const BAND_UNITS = 2;
+const HALF_UNIT = 0.5;
 const baseSeed = Number(process.env["UPDATE_SEED"] ?? 312);
 
 type Pin = [name: string, data: number[], prior: [number, number, number, number], level: number, expected: (number | string)[]];
@@ -89,10 +91,73 @@ describe("BAYES.NORMAL where its update's products overflow, against mpmath", ()
   });
 });
 
+type BandPin = [name: string, data: number[], prior: [number, number, number, number], distanceFromMax: number];
+
+// Printed by generate_bayes_normal_update_reference.py: βn's exact distance from the largest double, in its last place.
+const BAND_PINS: BandPin[] = [
+  ["κ0 ≤ 1, just below the largest double, answers #NUM!", [5.105541152072283e154], [0.0, 0.16, 1.0, 1.0], -0.06775641261377764],
+  ["κ0 > 1, below the largest double, answers #NUM!", [2.6749158221504098e154], [0.0, 1.01, 1.0, 1.0], -0.3988865290902787],
+  ["κ0 ≤ 1, past the rounding threshold, answers a row", [1.9056075494240355e155], [0.0, 0.01, 1.0, 1.0], 0.7440275763146029],
+  ["κ0 > 1, past the rounding threshold, answers a row", [2.6619640401422935e154], [0.0, 1.03, 1.0, 1.0], 0.6590531046938453],
+  ["a finite shift whose β sum answers #NUM! below the largest double", [1.5e154], [0.0, 1.3, 1.0, 1.1618235696449242e308], -0.17519318066773173],
+  [
+    "the widest measured below, answers #NUM!",
+    [2.5694882688047358e154, 2.5694882688047358e154, 2.5694882688047358e154, 2.5694882688047358e154],
+    [0.0, 0.630390910867136, 1.0, 1.0],
+    -1.3667426368178943,
+  ],
+  [
+    "the widest measured past, answers a row",
+    [7.50055333167683e154, 7.50055333167683e154],
+    [0.0, 0.045980657634790985, 1.0, 5.333636629789259e307],
+    1.523780780121536,
+  ],
+  ["a formula's literals, past the threshold, answer a row", [3.4131461998387e154], [0.0, 0.4464, 1.0, 1.0], 2.2335757918429215],
+  ["a formula's literals, below the largest double, answer #NUM!", [6.94404231926147e154, 6.94404231926147e154], [0.0, 0.07745, 1.0, 1.0], -1.1700479887548645],
+];
+
+// Engine snapshots, not mpmath claims: what the engine answers for βn inside the band, either side of the threshold.
+const BAND_SNAPSHOTS: Record<string, number | string> = {
+  "κ0 ≤ 1, just below the largest double, answers #NUM!": "#NUM!",
+  "κ0 > 1, below the largest double, answers #NUM!": "#NUM!",
+  "κ0 ≤ 1, past the rounding threshold, answers a row": 1.7976931348623157e308,
+  "κ0 > 1, past the rounding threshold, answers a row": 1.7976931348623155e308,
+  "a finite shift whose β sum answers #NUM! below the largest double": "#NUM!",
+  "the widest measured below, answers #NUM!": "#NUM!",
+  "the widest measured past, answers a row": 1.7976931348623157e308,
+  "a formula's literals, past the threshold, answer a row": 1.7976931348623157e308,
+  "a formula's literals, below the largest double, answer #NUM!": "#NUM!",
+};
+
+describe("BAYES.NORMAL's βn within its rounding band of the largest double", () => {
+  // Engine snapshot, not an mpmath claim: βn sums β0, then S/2, then the rebuilt shift, and that order decides the band.
+  it("sums βn in its order where the data have a spread", () => {
+    const found = normalPosterior([1.510438877993815e154, 1.510466758443422e154], priorOf([0, 1.4777270502410829, 1, 4.1957061989232905e307]), 0.5);
+    assert.ok(Array.isArray(found) && Object.is(found[3], 1.3889930358126548e308), String(found));
+  });
+
+  it("answers both sides of the band as formulas", () => {
+    const row = (formula: string): unknown[] => spilledBeside(formula, [[0]]).flat();
+    assert.equal(row("=BAYES.NORMAL({3.4131461998387E154},0,0.4464,1,1,0.95)")[3], MAX);
+    assert.deepEqual(row("=BAYES.NORMAL({6.94404231926147E154,6.94404231926147E154},0,0.07745,1,1,0.95)"), ["#NUM!"]);
+  });
+
+  BAND_PINS.forEach(([name, data, prior, distanceFromMax]) => {
+    it(name, () => {
+      assert.ok(Math.abs(distanceFromMax - HALF_UNIT) <= BAND_UNITS, `${distanceFromMax} units from the largest double`);
+      const found = normalPosterior(data, priorOf(prior), 0.5);
+      const answer = Array.isArray(found) ? found[3] : String(found);
+      assert.equal(answer, BAND_SNAPSHOTS[name]);
+    });
+  });
+});
+
 const plainMean = ({ priorMean, priorKappa, count, dataMean, kappa }: UpdateTerms): number => (priorKappa * priorMean + count * dataMean) / kappa;
 const plainShift = ({ priorMean, priorKappa, count, dataMean, kappa }: UpdateTerms): number => (priorKappa * count * (dataMean - priorMean) ** 2) / (2 * kappa);
-const plainPartsFinite = ({ priorMean, priorKappa, count, dataMean, kappa }: UpdateTerms): boolean =>
-  [priorKappa * priorMean + count * dataMean, priorKappa * count * (dataMean - priorMean) ** 2, 2 * kappa].every(Number.isFinite);
+const meanPartsFinite = ({ priorMean, priorKappa, count, dataMean, kappa }: UpdateTerms): boolean =>
+  [priorKappa * priorMean + count * dataMean, kappa].every(Number.isFinite);
+const shiftPartsFinite = ({ priorMean, priorKappa, count, dataMean, kappa }: UpdateTerms): boolean =>
+  [priorKappa * count * (dataMean - priorMean) ** 2, 2 * kappa].every(Number.isFinite);
 
 function drawnTerms(random: Random): UpdateTerms {
   const spread = (): number => pick(random, [4, 60, 400, 1023]);
@@ -109,29 +174,61 @@ const terms = (priorMean: number, priorKappa: number, count: number, dataMean: n
   kappa: priorKappa + count,
 });
 
-describe("updatedMean and updatedShift", () => {
-  it("are the plain quotients, bit for bit, wherever their numerators and denominators are finite", () => {
+describe("updatedMean and updatedShift, plain or rebuilt", () => {
+  it("are each the plain quotient, bit for bit, wherever that quotient's own parts are finite", () => {
     forTrials(baseSeed, 4000, (random) => {
       const drawn = drawnTerms(random);
-      if (!plainPartsFinite(drawn)) return;
-      assert.ok(Object.is(updatedMean(drawn), plainMean(drawn)), `seed ${baseSeed}: ${JSON.stringify(drawn)}`);
-      assert.ok(Object.is(updatedShift(drawn), plainShift(drawn)), `seed ${baseSeed}: ${JSON.stringify(drawn)}`);
+      if (meanPartsFinite(drawn)) assert.ok(Object.is(updatedMean(drawn), plainMean(drawn)), `seed ${baseSeed}: ${JSON.stringify(drawn)}`);
+      if (shiftPartsFinite(drawn)) assert.ok(Object.is(updatedShift(drawn), plainShift(drawn)), `seed ${baseSeed}: ${JSON.stringify(drawn)}`);
     });
   });
 
-  it("stay finite and within the data and prior's reach wherever the plain parts overflow", () => {
+  it("keep one quotient plain where only the other is rebuilt", () => {
+    const shiftOverflows = terms(0, 1e300, 1, 1e10);
+    assert.ok(!shiftPartsFinite(shiftOverflows) && meanPartsFinite(shiftOverflows));
+    assert.ok(Object.is(updatedMean(shiftOverflows), 9.999999999999999e-291));
+    const meanOverflows = terms(1e10, 1e300, 1, 1e10 + 7);
+    assert.ok(!meanPartsFinite(meanOverflows) && shiftPartsFinite(meanOverflows));
+    assert.ok(Object.is(updatedShift(meanOverflows), 24.499999999999996));
+  });
+
+  it("stay finite and between μ0 and x̄ wherever the plain mean's parts overflow", () => {
     forTrials(baseSeed + 1, 4000, (random) => {
       const drawn = drawnTerms(random);
-      if (plainPartsFinite(drawn) || drawn.kappa === 0) return;
-      const reach = Math.max(Math.abs(drawn.priorMean), Math.abs(drawn.dataMean)) * (1 + ROUNDING_SLACK);
-      assert.ok(Math.abs(updatedMean(drawn)) <= reach, `seed ${baseSeed + 1}: ${JSON.stringify(drawn)}`);
+      if (meanPartsFinite(drawn) || drawn.kappa === 0) return;
+      const mean = updatedMean(drawn);
+      assert.ok(Number.isFinite(mean), `seed ${baseSeed + 1}: ${JSON.stringify(drawn)}`);
+      assert.ok(
+        mean >= Math.min(drawn.priorMean, drawn.dataMean) && mean <= Math.max(drawn.priorMean, drawn.dataMean),
+        `seed ${baseSeed + 1}: ${JSON.stringify(drawn)}`,
+      );
+    });
+  });
+
+  it("keep the shift finite wherever the plain shift's parts overflow and 2n·h² does not", () => {
+    forTrials(baseSeed + 2, 4000, (random) => {
+      const drawn = drawnTerms(random);
+      if (shiftPartsFinite(drawn) || drawn.kappa === 0) return;
       const halfGap = drawn.dataMean / 2 - drawn.priorMean / 2;
       const shift = updatedShift(drawn);
       if (Number.isFinite(2 * drawn.count * halfGap * halfGap))
-        assert.ok(shift >= 0 && Number.isFinite(shift), `seed ${baseSeed + 1}: ${JSON.stringify(drawn)}`);
+        assert.ok(shift >= 0 && Number.isFinite(shift), `seed ${baseSeed + 2}: ${JSON.stringify(drawn)}`);
     });
   });
 
+  it("hold a rebuilt mean at the largest double where its roundings would pass it", () => {
+    assert.equal(updatedMean({ priorMean: -9.168234987797809e306, priorKappa: 0, count: 2, dataMean: MAX, kappa: 2 }), MAX);
+    assert.equal(updatedMean({ priorMean: 9.168234987797809e306, priorKappa: 0, count: 2, dataMean: -MAX, kappa: 2 }), -MAX);
+  });
+
+  // Engine snapshots, not mpmath claims: each order's rounding, which decides the band near the largest double.
+  it("keep each rebuilt shift's order of rounding", () => {
+    assert.ok(Object.is(updatedShift(terms(0, 1.0360834505409002, 3, 1.4532815768383444e154)), 8.132524770041618e307));
+    assert.ok(Object.is(updatedShift(terms(0, 0.1722003907817416, 5, 2.0493133504409342e154)), 3.495550149785821e307));
+  });
+});
+
+describe("updatedMean and updatedShift at their edges", () => {
   it("leave the prior as it is without data, however far μ0 is from 0", () => {
     [1e200, -MAX, MAX].forEach((priorMean) => {
       [1, 1e-300, Number.MIN_VALUE, 1e300, MAX].forEach((priorKappa) => {

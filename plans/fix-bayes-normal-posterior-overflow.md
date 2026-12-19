@@ -20,17 +20,28 @@ either can pass the largest double where the quotient is a double:
   plain quotient wherever its numerator and denominator are both finite, so those answers are main's bit for bit.
 - Elsewhere the quotient is rebuilt from the weights n/κn and κ0/κn, each at most 1, and the half gap
   h = x̄/2 − μ0/2, which cannot overflow:
-  - μn = 2·(μ0/2 + (n/κn)·h), the issue's μ0 + n·(x̄ − μ0)/κn with each step at most half the larger of |μ0| and |x̄|,
-    since n·(x̄ − μ0)/κn alone can pass the largest double where μn does not.
+  - μn = 2·(μ0/2 + (n/κn)·h), the issue's μ0 + n·(x̄ − μ0)/κn halved, since n·(x̄ − μ0)/κn alone can pass the
+    largest double where μn does not. Its roundings can still carry it past the larger of μ0 and x̄ (to infinity at an
+    exact mean of the largest double), so it is clamped between μ0 and x̄, where a weighted mean of the two lies.
   - the shift = 2n·(κ0/κn)·h², the ratio taken first, as the issue suggests. Where κ0 ≤ 1 the ratio κ0/κn can fall
     below the normal doubles and lose digits, so there κ0 multiplies h before the division. Both orders multiply by
     2n before the second h, so without data the shift is 0 for any finite h.
+- Each quotient decides on its own parts: a finite plain mean is kept where the shift is rebuilt, and the other way round.
 - `updated` in `conjugate-posterior-math.ts` routes μn and the shift through the rule; the summary, κn, αn and the
   interval are unchanged.
 
 Deciding on the numerator and denominator rather than on the quotient: a finite quotient whose denominator 2κn
 overflowed is the wrong 0 above, so the rule "rebuild only where main's answer is not finite" would keep it. Main's
 answers change only there, where κ0 is past half the largest double; everywhere else a finite answer is main's.
+
+## Limits
+
+- Near the largest double, finite or `#NUM!` follows the rebuilt shift's rounding and the β sum's, as with `VAR.PARAM`
+  (#319) and `SHARPE` / `SORTINO` (#328): the decision is not rechecked at higher precision. Over generated rebuilt
+  inputs near the threshold (MAX plus half a unit in the last place), every answer on the wrong side had an exact βn
+  within a couple of units of it, for example `=BAYES.NORMAL({6.94404231926147E154,6.94404231926147E154},0,0.07745,1,1,0.95)`
+  answering `#NUM!` below the largest double. The test pins such cases on both sides as engine snapshots, and checks with
+  mpmath that each lies inside the stated band.
 
 ## Scope
 
