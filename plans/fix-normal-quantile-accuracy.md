@@ -18,11 +18,12 @@ the central band still misses the nearest double now and then.
   digits where Φ(z) and p agree to the last place of a double.
 - `normalQuantile`: for SERIES_FROM (1e-5) ≤ p ≤ ½, one Halley step on `normalCdfExcess` from the existing start
   (√2·erfinv(2p − 1) in the central band, Acklam's elsewhere). Below SERIES_FROM the steps on `normalCdf`, the subnormal
-  branch, the mirror for p > ½ and the answers at 0, 1 and NaN are unchanged; the Halley step is one function for both.
+  branch, the mirror for p > ½ and the answers at 0, 1 and NaN are unchanged.
 - Near halfway: where the step's rounded sum lies within HALFWAY_SCREEN of a unit of halfway (far wider than the step's
   own error), the residual is taken again at the rounded z and the nearer of z and its neighbour is kept. The residual's
-  error bounds how close to halfway that decides correctly; it is largest at the band's low edge. Closer than that,
-  either neighbour may be answered.
+  error sets how close to halfway that decides correctly, an observed scale rather than a proven bound; it is largest at
+  the band's low edge. Closer than that, either neighbour may be answered. The decision itself, `nearerDouble`, is its
+  own pure function, tested from both doubles beside halfway.
 
 ## Scope
 
