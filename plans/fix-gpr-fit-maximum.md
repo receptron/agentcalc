@@ -28,10 +28,13 @@ at its bound) reach the same likelihood and hyperparameters as scikit-learn 1.10
   (`fittingStart`) that `gpFitted` already used, so a test can replay the search.
 - `tests/engine/scipyStopRules.ts` re-checks the reported rule from outside: gtol (settled, projected gradient within
   scipy's gtol), ftol (settled, the last step lowered the value by no more than scipy's ftol relative to it), both only
-  with the budget unspent, since the budget is checked first; budget (unsettled, maxiter or maxfun reached, whatever
-  the slope); line search (unsettled, past gtol, and a fresh line search from the stop fails too, within the budget as
-  scipy checks it: maxiter, and maxfun at the last accepted step, since scipy checks maxfun only after an accepted
-  step and the line search that fails after it may itself run past maxfun; #338).
+  with the budget unspent, since the budget is checked first; budget (unsettled, maxiter reached or maxfun exceeded at
+  an accepted step, whatever the slope). Each of these comes where the budget was last checked, right after an
+  accepted step or at the start's own gtol check, so its final evaluation count must equal `evaluationsAtLastStep`.
+  Line search (unsettled, past gtol, the last accepted step past ftol, and a fresh line search from the stop fails
+  too, within the budget as scipy checks it: maxiter not reached and maxfun not exceeded at the last accepted step,
+  since scipy checks maxfun only after an accepted step and the line search that fails after it may itself run past
+  maxfun; #338).
 - `tests/engine/gprScipyStop.ts` replays GPR's search. The generated property replaces "fits to a maximum": the
   formula's hyperparameters are the replayed stop's, and the reported rule holds there. "Never below the start" and
   the scikit-learn fixtures stay as they were.

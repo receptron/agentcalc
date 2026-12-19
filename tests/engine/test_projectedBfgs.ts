@@ -447,5 +447,8 @@ describe("scipy's stopping rules, re-checked from outside the search", () => {
     assert.equal(ruleHolds(crossed, kinked, box), true, "maxfun crossed by the failed line search");
     assert.equal(ruleHolds({ ...crossed, evaluationsAtLastStep: MAX_EVALUATIONS + 1 }, kinked, box), false, "maxfun crossed before it");
     assert.equal(ruleHolds({ ...crossed, iterations: MAX_ITERATIONS }, kinked, box), false, "maxiter reached before it");
+    assert.equal(ruleHolds({ ...crossed, evaluationsAtLastStep: MAX_EVALUATIONS }, kinked, box), true, "maxfun reached, not exceeded, before it");
+    assert.equal(ruleHolds({ ...crossed, stop: "budget" }, kinked, box), false, "relabelled a budget spent by the failed line search");
+    assert.equal(ruleHolds({ ...crossed, previousValue: crossed.value + 1 }, kinked, box), false, "a last step within ftol, which stops first");
   });
 });

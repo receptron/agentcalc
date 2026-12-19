@@ -33,12 +33,23 @@ function convergedHolds(stop: ProjectedBfgsResult, slope: number): boolean {
   return stop.stop === "gtol" ? slope <= GRADIENT_TOLERANCE : isFtolStop(stop);
 }
 
-/** Whether the rule the stop reports holds there: gtol or ftol, the budget spent whatever the slope, or a line search
- *  that fails again when run fresh from the stop, past gtol and within the budget as it stood at the last accepted step. */
+/** Whether the stop came where the budget was last checked: after an accepted step, or at the start. Every stop but a
+ *  failed line search does, since only that one evaluates past it. */
+const atLastStep = (stop: ProjectedBfgsResult): boolean => stop.evaluations === stop.evaluationsAtLastStep;
+
+/** Whether a failed line search holds: unsettled, within the budget as it stood at the last accepted step, that step
+ *  past ftol (or the search would have stopped there), past gtol, and failing again when run fresh from the stop. */
+function lineSearchHolds(stop: ProjectedBfgsResult, slope: number, objective: (x: number[]) => ValueAndGradient, box: Box): boolean {
+  if (stop.settled || budgetSpentBeforeLineSearch(stop) || isFtolStop(stop)) return false;
+  return slope > GRADIENT_TOLERANCE && freshStepFails(objective, [...stop.x], box, stop.iterations);
+}
+
+/** Whether the rule the stop reports holds there: gtol or ftol, the budget spent whatever the slope, each where the
+ *  budget was last checked; or a failed line search (lineSearchHolds). */
 export function ruleHolds(stop: ProjectedBfgsResult, objective: (x: number[]) => ValueAndGradient, box: Box): boolean {
   const slope = projectedSlope(stop.x, objective([...stop.x]).gradient, box);
+  if (stop.stop === "line search") return lineSearchHolds(stop, slope, objective, box);
+  if (!atLastStep(stop)) return false;
   if (stop.stop === "gtol" || stop.stop === "ftol") return convergedHolds(stop, slope);
-  if (stop.settled) return false;
-  if (stop.stop === "budget") return budgetSpent(stop);
-  return !budgetSpentBeforeLineSearch(stop) && slope > GRADIENT_TOLERANCE && freshStepFails(objective, [...stop.x], box, stop.iterations);
+  return !stop.settled && budgetSpent(stop);
 }
