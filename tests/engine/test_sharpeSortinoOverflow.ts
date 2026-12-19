@@ -1,6 +1,7 @@
 // SHARPE and SORTINO where the excess returns' plain sum, their spread or their squared shortfalls leave the double
 // range though the ratio does not (#327). The pins are mpmath's, from
-// tests/tools/generate_sharpe_sortino_overflow_reference.py, over the exact binary inputs.
+// tests/tools/generate_sharpe_sortino_overflow_reference.py, over the exact binary inputs. Test names describe the
+// current engine; "which was" / "which made" name main's answer before #327. SORTINO is one exact rational since #333.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -8,7 +9,8 @@ import { valuesOf } from "./formulaColumns.ts";
 import { mayRescue } from "../../src/engine/functions/ratio-rescue-math.ts";
 import { sharpeRatio, sortinoRatio } from "../../src/engine/functions/risk-metrics-math.ts";
 
-// The engine rounds its spread, root, √periods and quotient on the way, so a ratio can sit a couple of units from mpmath's.
+// SHARPE rounds its spread, root, √periods and quotient on the way; SORTINO rounds once against the engine's mean, which
+// a plain sum can round: so a ratio can sit a couple of units from mpmath's.
 const RELATIVE_UNITS = 2;
 
 const MANY_SMALL_SQUARES = 10_000;
@@ -74,12 +76,12 @@ describe("SORTINO past the double range of its mean or squared shortfalls", () =
     assertNear("=SORTINO({1E200,1,-1E200,-0.5},0,1)", 2.5e-201);
   });
 
-  it("annualises before the power of two is restored", () => {
+  it("annualises before the answer is rounded", () => {
     assertNear("=SORTINO({1E308,1E308,-0.1},0,0.01)", 1.1547005383792515e308);
     assertNear("=SORTINO({1E308,1E308,-1E308,-1E308,1E-100},0,1E308)", 3.1622776601683793e-255);
   });
 
-  it("sums the shifted squares compensated, so many small ones beside a large one are kept", () => {
+  it("keeps many small squares beside a large one", () => {
     const shortfalls = [-(2 ** 665), ...Array.from({ length: MANY_SMALL_SQUARES }, () => -(2 ** 638))];
     const ratio = sortinoRatio(shortfalls, 0, 1);
     const expected = -0.010000245058303683;
@@ -90,9 +92,11 @@ describe("SORTINO past the double range of its mean or squared shortfalls", () =
     assert.equal(answerOf("=SORTINO({1,2,-5E-324},0,1)"), "#NUM!");
   });
 
-  it("decides finite or #NUM! on its rounded quotient within a fraction of a unit of the largest double", () => {
-    // Engine snapshot: mpmath's ratio lies below the largest double by a fraction of a unit and rounds to it.
+  it("answers the formula #NUM!, its literals read at 15 digits, and the exact doubles the largest double", () => {
+    // Formula snapshot: the sheet reads 8.778810012547E127 and −2.81941796718091E−181, whose ratio overflows.
     assert.equal(answerOf("=SORTINO({8.778810012547002E127,-2.819417967180913E-181,0},0,1)"), "#NUM!");
+    // The binary doubles themselves: the exact ratio lies a fraction of a unit below the largest double and rounds to it.
+    assert.equal(sortinoRatio([8.778810012547002e127, -2.819417967180913e-181, 0], 0, 1), Number.MAX_VALUE);
   });
 
   it("keeps its errors: no shortfall, empty input, a non-finite return and periods at or below 0", () => {
@@ -105,7 +109,7 @@ describe("SORTINO past the double range of its mean or squared shortfalls", () =
     assert.equal(String(sortinoRatio([Number.POSITIVE_INFINITY, -1e-200], 0, 1)), "#DIV/0!");
   });
 
-  it("keeps main's plain answer wherever its mean and downside deviation are doubles", () => {
+  it("keeps main's mean wherever it is finite and the plain mean square is finite and nonzero", () => {
     // Main compatibility snapshot: the plain sum loses the 1, as on main, though the exact mean is 1/3.
     assert.ok(Object.is(sortinoRatio([1e16, 1, -1e16], 0, 1), 0));
   });

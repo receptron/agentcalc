@@ -29,8 +29,9 @@ and so crossed the overflow threshold early.
   exact, and `nearestRootOf` rounds the root once, ties to even, subnormal answers and overflow included. Nothing is
   rounded before the answer, so no quotient overflows or underflows on the way and finite or `#NUM!` follows the
   exact value of the engine's mean · √(periods · n / Σs²).
-- The mean follows #328's rule: the engine's `sampleMean` wherever it and main's plain mean square are numbers other
-  than 0, so answers there keep main's mean; else the exact sum over n.
+- The mean follows #328's rule: a finite `sampleMean`, including zero (whose sign, a −0 included, is the answer's),
+  where the plain mean square is finite and nonzero, so answers there keep main's mean; otherwise the exact sum over
+  n. The computed excesses must be finite, as `mayRescue` requires.
 - Main's value is kept only on main's path: inputs `mayRescue` rejects answer only errors (`#DIV/0!` or `#NUM!`), so
   `plainSortino` keeps main's arithmetic and its error precedence. On the rescue path an empty series stays `#NUM!` and
   no shortfall at all stays `#DIV/0!`; plain 0, ∞ or NaN mean squares are no longer sentinels there, as the exact sum
@@ -43,9 +44,11 @@ and so crossed the overflow threshold early.
 
 - Contract: the ratio is the double nearest the engine's mean · √(periods · n / Σs²), one rounding, under no range
   assumption. Against the fully exact ratio it differs only by the engine mean's own rounding.
-- Band: outside `BAND_UNITS` of the largest double's last unit around the overflow threshold, finite or `#NUM!`
-  agrees with the fully exact ratio wherever the engine's mean rounds within that band; the test derives each case's
-  side of the threshold from its input, squared, with no stored distance.
+- Class: finite or `#NUM!` follows the engine-mean ratio exactly; the test checks it, both sides of the threshold at
+  each tested periods, on the plain-mean path, from each input squared, with no stored distance.
+- Band (conditional): agreement with the fully exact ratio outside `BAND_UNITS` holds only where the engine's mean
+  rounds within that band. A plain mean can drop terms by more, so this is checked for the pinned near-overflow series
+  only, and two class-change snapshots record series where it does not hold.
 
 ## Verification
 
@@ -56,11 +59,13 @@ and so crossed the overflow threshold early.
 - Oracle: the mean square equals the BigInt oracle in `exactDyadic.ts` over every ordered triple of −i/10 and over
   generated series across the double range, subnormals included; the exact sum of squares is equal under any order.
 - Contract: checked exactly, squared, over the triples and over generated series at square and non-square periods.
-- Band: generated near-threshold series at periods below 1, non-square and above; each class is checked against the
-  exact side of the threshold computed from the input.
+- Class: generated near-threshold series at periods below 1, non-square and above, on the plain-mean path, covering
+  both sides at each periods; a number is required on the finite side. The nearest-double check uses the midpoints to
+  both neighbours and rejects the odd double at a tie; a test shows the half-unit check it replaces accepting both.
 - Break-verify: rounding the squares before the sum, working the ratio in doubles, rounding periods through its root,
   dropping #328's mean rule, or replacing main's zero test on the plain path each fails at least one test.
 - Differential: main's `risk-metrics-math.ts` and `downside-deviation-math.ts` (import paths only rewritten) beside
   the new code over triples and generated ordinary, mixed-scale, large-beside-small and edge inputs, and a separate
-  near-threshold sample. Class changes occurred only in the near-threshold sample, each where main's class disagreed
-  with the exact ratio; the commands and counts are in the PR.
+  near-threshold sample. In those samples class changes occurred only near the threshold, each where main's class
+  disagreed with the exact ratio; this is a measured sample, not a bound, and the dropped-gains snapshot shows a class
+  change where the fully exact ratio disagrees with the engine-mean one.

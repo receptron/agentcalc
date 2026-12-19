@@ -25,9 +25,12 @@ const NEAR_OVERFLOW_PERIODS = [0.25, 3, 4];
 const NEAR_OVERFLOW_STEPS = 20;
 const TRIPLE_STEPS = 20;
 const TRIPLE_STEP = 10;
-// Within this many of the largest double's last units of the threshold, the class may follow the engine's mean.
+// Within this many of the largest double's last units of the threshold, the fully exact class may differ; only where
+// the engine's mean rounds within it, which a plain sum need not (see the class-change snapshots).
 const BAND_UNITS = 1;
 const MEAN_SQUARE_UNITS = 2 * UNIT_EXPONENT;
+const TIE_THIRD = 3002399751580331;
+const TIE_PERIODS = 4.5;
 
 const seedOf = (): number => {
   const seed = Number(process.env["SORTINO_SEED"] ?? Date.now() % 1_000_000);
@@ -119,19 +122,36 @@ const triples = (): number[][] => {
 
 const times = (left: Dyadic, right: Dyadic): Dyadic => ({ integer: left.integer * right.integer, power: left.power + right.power });
 const whole = (count: number): Dyadic => ({ integer: BigInt(count), power: 0 });
-const negated = ({ integer, power }: Dyadic): Dyadic => ({ integer: -integer, power });
 const squared = (value: Dyadic): Dyadic => times(value, value);
 
-/** Whether `ratio` is the double nearest mean · √(periods · n / Σs²): within half its last unit, checked squared. */
+const SIGNIFICAND_TOP = 1n << 52n;
+const SMALLEST_POWER = -1074;
+
+/** The doubles just below and above a positive double held as integer · 2^power. */
+function neighbours({ integer, power }: Dyadic): [Dyadic, Dyadic] {
+  const below = integer === SIGNIFICAND_TOP && power > SMALLEST_POWER ? { integer: 2n * integer - 1n, power: power - 1 } : { integer: integer - 1n, power };
+  return [below, { integer: integer + 1n, power }];
+}
+
+const midpoint = (left: Dyadic, right: Dyadic): Dyadic => {
+  const { integer, power } = exactSum(left, right);
+  return { integer, power: power - 1 };
+};
+
+/** Whether `answer` is the double nearest mean · √(periods · n / Σs²): between the midpoints to its two neighbours,
+ *  checked squared; a tie at a midpoint is the answer's only where its significand is even. */
 function isNearest(answer: number, mean: number, periods: number, excess: readonly number[]): boolean {
-  if (mean === 0) return answer === 0;
+  if (mean === 0) return Object.is(answer, mean);
   const magnitude = dyadicOf(Math.abs(answer));
-  const half: Dyadic = { integer: 1n, power: magnitude.power - 1 };
+  const [below, above] = neighbours(magnitude).map((neighbour) => midpoint(neighbour, magnitude));
   const shortfalls = shortfallsOf(excess);
   const squares = exactSumOfProducts(0, shortfalls, shortfalls);
   const target = times(squared(dyadicOf(mean)), times(dyadicOf(periods), whole(excess.length)));
-  const [low, high] = [exactSum(magnitude, negated(half)), exactSum(magnitude, half)];
-  return Math.sign(answer) === Math.sign(mean) && atMost(times(squared(low), squares), target) && atMost(target, times(squared(high), squares));
+  const [low, high] = [times(squared(below ?? magnitude), squares), times(squared(above ?? magnitude), squares)];
+  const even = magnitude.integer % 2n === 0n;
+  const aboveLow = even ? atMost(low, target) : !atMost(target, low);
+  const belowHigh = even ? atMost(target, high) : !atMost(high, target);
+  return Math.sign(answer) === Math.sign(mean) && aboveLow && belowHigh;
 }
 
 describe("SORTINO's downside deviation keeps small squares beside a large one", () => {
@@ -190,6 +210,16 @@ describe("the ratio is the double nearest the engine's mean · √(periods · n 
     triples().forEach((excess) => checkNearest(excess, 1, excess.join(",")));
   });
 
+  it("rejects a neighbour past the midpoint and the odd double at a tie", () => {
+    assert.equal(isNearest(1, 1, 0.5 - 2 ** -54, [-1, 3]), false, "√(1 − 2⁻⁵³) lies below 1 − 2⁻⁵⁴");
+    assert.equal(isNearest(0.9999999999999999, 1, 0.5 - 2 ** -54, [-1, 3]), true);
+    // (2⁵³ + 1) / 3 · 2⁻⁵³ as the mean, at 4.5 periods over two returns: the exact ratio is 1 + 2⁻⁵³, a tie.
+    const tie = [-1, 1 + TIE_THIRD * 2 ** -52];
+    assert.equal(isNearest(1 + 2 ** -52, sampleMean(tie), TIE_PERIODS, tie), false);
+    assert.equal(isNearest(1, sampleMean(tie), TIE_PERIODS, tie), true);
+    assert.equal(sortinoRatio(tie, 0, TIE_PERIODS), 1);
+  });
+
   it("over generated series in the double range, at square and non-square periods (seed printed)", () => {
     const seed = seedOf();
     forTrials(seed, TRIALS, (random) => checkNearest(drawnSeries(random, IN_RANGE_EXPONENTS), pick(random, PERIODS), `seed ${seed}`));
@@ -200,38 +230,74 @@ describe("the ratio is the double nearest the engine's mean · √(periods · n 
 const THRESHOLD: Dyadic = { integer: (1n << 54n) - 1n, power: 970 };
 const LAST_UNIT: Dyadic = { integer: 1n, power: 971 };
 
-/** The fully exact ratio's side of the threshold from the input: R² = (Σx)² · periods / (n · Σs²), compared squared. */
-function overflowSide(excess: readonly number[], periods: number): { exceeds: boolean; inBand: boolean } {
-  const sum = excess.reduce<Dyadic>((total, value) => exactSum(total, dyadicOf(value)), { integer: 0n, power: 0 });
-  const shortfalls = shortfallsOf(excess);
-  const left = times(squared(sum), dyadicOf(periods));
-  const scale = times(whole(excess.length), exactSumOfProducts(0, shortfalls, shortfalls));
+interface Side {
+  exceeds: boolean;
+  inBand: boolean;
+}
+
+/** Which side of the threshold left / scale lies, its square against the threshold's (and the band's) squared. */
+function sideOf(left: Dyadic, scale: Dyadic): Side {
   const at = (units: number): Dyadic => times(squared(exactSum(THRESHOLD, times(whole(units), LAST_UNIT))), scale);
   return { exceeds: atMost(at(0), left), inBand: atMost(at(-BAND_UNITS), left) && atMost(left, at(BAND_UNITS)) };
 }
 
-function checkOverflowSide(excess: readonly number[], periods: number, label: string): void {
-  const { exceeds, inBand } = overflowSide(excess, periods);
-  if (inBand) return;
-  assert.equal(sortinoRatio(excess, 0, periods) === NUM_ERROR, exceeds, `${label} at periods ${String(periods)}`);
+const squaresOf = (excess: readonly number[]): Dyadic => {
+  const shortfalls = shortfallsOf(excess);
+  return exactSumOfProducts(0, shortfalls, shortfalls);
+};
+
+/** The engine-mean ratio's side: R² = m² · periods · n / Σs², m the engine's sampleMean. */
+const engineMeanSide = (excess: readonly number[], periods: number): Side =>
+  sideOf(times(squared(dyadicOf(sampleMean(excess))), times(dyadicOf(periods), whole(excess.length))), squaresOf(excess));
+
+/** The fully exact ratio's side: R² = (Σx)² · periods / (n · Σs²). */
+function exactSide(excess: readonly number[], periods: number): Side {
+  const sum = excess.reduce<Dyadic>((total, value) => exactSum(total, dyadicOf(value)), { integer: 0n, power: 0 });
+  return sideOf(times(squared(sum), dyadicOf(periods)), times(whole(excess.length), squaresOf(excess)));
+}
+
+/** Finite or #NUM! as the side says: a number, not any other error, on the finite side. */
+function assertClass(answer: unknown, exceeds: boolean, label: string): void {
+  if (exceeds) return assert.equal(answer, NUM_ERROR, label);
+  assert.equal(typeof answer, "number", `${label}: ${String(answer)}`);
 }
 
 const nearStep = (random: Random): number => 1 + (Math.floor(random() * 2 * NEAR_OVERFLOW_STEPS) - NEAR_OVERFLOW_STEPS) * Number.EPSILON;
+const NEAR_OVERFLOW_ZEROS = 14;
+const GAIN_EXPONENTS = 20;
+const LOWEST_GAIN_EXPONENT = 1000;
 
-describe("finite or #NUM! follows the exact ratio outside the band around the largest double", () => {
-  it("for the pinned near-overflow series", () => {
-    ENGINE.slice(1, 6).forEach(([label, returns, periods]) => checkOverflowSide(returns, periods, label));
-  });
-
-  it("over generated series near the threshold at periods below 1, non-square and above (seed printed)", () => {
+describe("finite or #NUM! near the largest double", () => {
+  it("follows the engine-mean ratio exactly, over generated series on the plain-mean path, both sides at each periods (seed printed)", () => {
     const seed = seedOf();
+    const sides = new Map<number, Set<boolean>>(NEAR_OVERFLOW_PERIODS.map((periods) => [periods, new Set<boolean>()]));
     forTrials(seed, TRIALS, (random) => {
       const periods = pick(random, NEAR_OVERFLOW_PERIODS);
-      const small = -(2 ** -(28 + random() * 2));
-      const gain = Math.min((2 ** 1024 / Math.sqrt(periods)) * nearStep(random), Number.MAX_VALUE);
-      checkOverflowSide(series(gain, -0.25, small, 14), periods, `seed ${seed}`);
-      checkOverflowSide([Number.MAX_VALUE, ...series(Number.MAX_VALUE, -0.5 * Math.sqrt(periods) * nearStep(random), small, 13)], periods, `seed ${seed}`);
+      const gain = 2 ** (LOWEST_GAIN_EXPONENT + Math.floor(random() * GAIN_EXPONENTS)) * (1 + random());
+      const loss = ((gain / Number.MAX_VALUE) * Math.sqrt(periods) * nearStep(random)) / 4;
+      const excess = [gain, -loss, ...Array<number>(NEAR_OVERFLOW_ZEROS).fill(0)];
+      const { exceeds } = engineMeanSide(excess, periods);
+      sides.get(periods)?.add(exceeds);
+      assertClass(sortinoRatio(excess, 0, periods), exceeds, `seed ${seed}: gain ${String(gain)}, loss ${String(loss)}, periods ${String(periods)}`);
     });
+    sides.forEach((seen, periods) => assert.equal(seen.size, 2, `seed ${seed}: both sides at periods ${String(periods)}`));
+  });
+
+  it("follows the fully exact ratio outside the band, conditional on the engine mean rounding within it, for the pinned series", () => {
+    ENGINE.slice(1, 6).forEach(([label, returns, periods]) => {
+      const { exceeds, inBand } = exactSide(returns, periods);
+      if (!inBand) assertClass(sortinoRatio(returns, 0, periods), exceeds, label);
+      assertClass(sortinoRatio(returns, 0, periods), engineMeanSide(returns, periods).exceeds, `${label}: engine mean`);
+    });
+  });
+
+  it("class-change snapshots where the engine mean drops terms: #NUM! on main, finite now", () => {
+    // The plain sum loses the 13 gains: the fully exact ratio lies past the threshold, the engine-mean ratio below it.
+    const droppedGains = [2 ** 1023, -0.25, -3 * 2 ** -30, ...Array<number>(13).fill(2 ** 969)];
+    assert.equal(sortinoRatio(droppedGains, 0, 4), Number.MAX_VALUE);
+    assert.equal(exactSide(droppedGains, 4).exceeds, true);
+    // The quotient 1E308 / 0.05 overflowed before √0.01 brought it back.
+    assert.equal(sortinoRatio([1e308, -0.1], 0, 0.01), 7.071067811865475e307);
   });
 });
 
@@ -243,6 +309,10 @@ describe("SORTINO's errors and main's plain path", () => {
     assert.equal(sortinoRatio([1, -Infinity], 0, 1), NUM_ERROR);
     assert.equal(sortinoRatio([], 0, 1), NUM_ERROR);
     assert.equal(sortinoRatio([1, -(2 ** -537), -(2 ** -538)], 0, Number.NaN), DIV_ZERO_ERROR, "main's plain squares underflow to 0");
+  });
+
+  it("keeps the sign of a zero engine mean, as main does", () => {
+    assert.ok(Object.is(sortinoRatio([1, -1, -Number.MIN_VALUE], 0, 1), -0));
   });
 
   it("answers where the plain sum of squares overflows though the mean square does not", () => {

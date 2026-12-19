@@ -8,9 +8,9 @@ early (#333): pinned in tests/engine/test_sortinoDownsideSum.ts.
 Run: uv run -q --with mpmath python3 tests/tools/generate_sortino_downside_sum_reference.py
 
 Inputs are exact binary doubles; the excess r - target is rounded to a double as the engine's subtraction does.
-EXACT values take the exact mean. ENGINE values take the engine's mean by #328's rule (its plain left-to-right sum
-over n wherever that and the plain mean square are doubles other than 0, else the exact mean) and are the double
-nearest mean * sqrt(periods * n / sum of squares). MEAN_SQUARES are exact Fractions rounded once. Roots and ratios are
+EXACT values take the exact mean. ENGINE values take the engine's mean by #328's rule (a finite plain left-to-right
+mean, including zero, where the plain mean square is finite and nonzero; otherwise the exact sum over n; the computed
+excesses must be finite) and are the double nearest mean * sqrt(periods * n / sum of squares). MEAN_SQUARES are exact Fractions rounded once. Roots and ratios are
 mpmath at 400 bits, rounded once to a double.
 """
 
@@ -94,6 +94,8 @@ ENGINE = [
     ("shifted shortfalls", [v * 2.0**600 for v in [-0.1, -0.1, -0.4]], 1.0),
     ("correction overflow", CODEX_SQUARES[3][1], 1.0),
     ("correction overflow reversed", list(reversed(CODEX_SQUARES[3][1])), 1.0),
+    ("dropped gains, 4 periods", [2.0**1023, -0.25, -3 * 2.0**-30] + [2.0**969] * 13, 4.0),
+    ("1E308 over 0.1, periods 0.01", [1e308, -0.1], 0.01),
 ] + [(f"mean square: {label}", values, 1.0) for label, values in CODEX_SQUARES[:3]]
 
 print("ENGINE")
@@ -104,5 +106,5 @@ for label, values, periods in ENGINE:
 UNIT = mpmath.mpf(2) ** 971
 THRESHOLD = mpmath.mpf(2) ** 1024 - mpmath.mpf(2) ** 970
 print("DISTANCES")
-for label, values, periods in ENGINE[1:6]:
+for label, values, periods in ENGINE[1:6] + ENGINE[10:12]:
     print(f'  ["{label}", {number((ratio(exact_mean(values), values, periods) - THRESHOLD) / UNIT)}],')

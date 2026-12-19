@@ -1,6 +1,6 @@
 /**
- * Whether SHARPE and SORTINO may take their rescue path, which carries the mean and spread with their powers of two
- * apart. Pure.
+ * Whether SHARPE and SORTINO may take their rescue path: SHARPE's carries the mean and spread with their powers of
+ * two apart (#327); SORTINO's works the ratio as one exact rational (#333). Pure.
  */
 
 export interface RatioInputs {
