@@ -253,6 +253,25 @@ RISK_PARAMETRIC_CASES = [
     ('=CVAR({-1E308,1E308},0.975,"parametric")', lambda: parametric_cvar([-1e308, 1e308], 0.975)),
 ]
 
+# VAR.PARAM and CVAR's parametric method where the fit itself overflows (#319): the returns' sum, the spread, or both
+# past the largest double, as (formula, answer).
+RISK_FIT_OVERFLOW_CASES = [
+    ("=VAR.PARAM({1E308,1.7E308},0.99)", lambda: parametric_var([1e308, 1.7e308], 0.99)),
+    ('=CVAR({1E308,1.7E308},0.99,"parametric")', lambda: parametric_cvar([1e308, 1.7e308], 0.99)),
+    ("=VAR.PARAM({-1.5E308,1.5E308},0.6)", lambda: parametric_var([-1.5e308, 1.5e308], 0.6)),
+    ('=CVAR({-1.5E308,1.5E308},0.5,"parametric")', lambda: parametric_cvar([-1.5e308, 1.5e308], 0.5)),
+    ("=VAR.PARAM({-1.4E308,1.5E308},0.5)", lambda: parametric_var([-1.4e308, 1.5e308], 0.5)),
+    ('=CVAR({-1.4E308,1.5E308},0.5,"parametric")', lambda: parametric_cvar([-1.4e308, 1.5e308], 0.5)),
+    # Mirrored: the loss quantile of a negated series above ½.
+    ("=VAR.PARAM({1.5E308,-1.5E308},0.4)", lambda: parametric_var([1.5e308, -1.5e308], 0.4)),
+    # Both the sum and the spread past it.
+    ("=VAR.PARAM({1.5E308,1.7E308,-1.6E308},0.7)", lambda: parametric_var([1.5e308, 1.7e308, -1.6e308], 0.7)),
+    ('=CVAR({1.5E308,1.7E308,-1.6E308},0.7,"parametric")', lambda: parametric_cvar([1.5e308, 1.7e308, -1.6e308], 0.7)),
+    # Past the largest double: -inf or inf.
+    ("=VAR.PARAM({-1.5E308,1.5E308},0.975)", lambda: parametric_var([-1.5e308, 1.5e308], 0.975)),
+    ("=VAR.PARAM({1.7E308,1.7E308,1.6E308},0.01)", lambda: parametric_var([1.7e308, 1.7e308, 1.6e308], 0.01)),
+]
+
 
 # The upper-tail quantiles no Excel name reaches with a subnormal target, as (name, arguments, answer).
 UPPER_CASES = [
@@ -295,7 +314,7 @@ def main() -> None:
         print(f"  {name}({arguments}): {float(answer())!r}")
     for name, answer in REACH_CASES + SCALED_CDF_CASES:
         print(f"  {name}: {float(answer())!r}")
-    for formula, answer in LOCATION_SCALE_EDGE_CASES + RISK_PARAMETRIC_CASES:
+    for formula, answer in LOCATION_SCALE_EDGE_CASES + RISK_PARAMETRIC_CASES + RISK_FIT_OVERFLOW_CASES:
         print(f"  {json.dumps(formula)}: {float(answer())!r}")
 
 
