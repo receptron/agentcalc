@@ -15,6 +15,7 @@ import { logsOfRatioShare } from "./ratio-share-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 import { sampleMean } from "./sampleMean";
 import { LARGE_DF, studentCentralMass } from "./student-central-mass-math";
+import { isCentralMassRoute } from "./student-lower-tail-route-math";
 import { targetScale } from "./subnormal-target-math";
 import { BRACKET_CAP, CAPPED_BELOW_LARGEST, TO_LARGEST_DOUBLE, type BracketRule } from "./doubling-bracket-math";
 
@@ -128,6 +129,7 @@ export function studentDensity(t: number, df: number): number {
 export function studentUpperTail(t: number, df: number, scale = 1): number {
   if (t === 0) return HALF_TAIL * scale;
   if (df >= LARGE_DF) return largeDfUpperTail(t, df, scale);
+  if (t < 0 && isCentralMassRoute(df)) return scale * (HALF_TAIL + studentCentralMass(-t, df));
   const half = studentTailBeta(t, df, HALF_TAIL * scale);
   return t >= 0 ? half : scale - half;
 }
