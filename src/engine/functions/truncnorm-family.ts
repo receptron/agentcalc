@@ -6,7 +6,7 @@
 
 import { normalCdf } from "./distribution-math";
 import { logNormalCdf, normalQuantileOfLog } from "./log-normal-tail-math";
-import { narrowCdf, narrowLogMass, narrowNormal, narrowQuantile, narrowSf, type NarrowNormal } from "./narrow-normal-math";
+import { narrowCdf, narrowLogDensity, narrowLogMass, narrowNormal, narrowQuantile, narrowSf, type NarrowNormal } from "./narrow-normal-math";
 import type { StandardFamily } from "./standard-family";
 
 const LOG_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
@@ -51,8 +51,10 @@ function tailOf(a: number, b: number, narrowTail: (narrow: NarrowNormal) => numb
   return narrow === undefined ? Math.exp(logTail()) : narrowTail(narrow);
 }
 
-/** The log-density on [a, b], its log mass taken once. */
+/** The log-density on [a, b], its log mass (or narrow form) taken once. */
 function densityFor([a = Number.NaN, b = Number.NaN]: readonly number[]): (y: number) => number {
+  const narrow = narrowNormal(a, b);
+  if (narrow !== undefined) return (y) => narrowLogDensity(narrow, y);
   const mass = logMass(a, b);
   return (y) => -0.5 * y * y - LOG_SQRT_2PI - mass;
 }

@@ -1,15 +1,18 @@
 /**
  * The standard normal on an interval [a, b] narrow enough that the density barely moves across it, in one scaled
- * form for its mass, CDF, SF and quantile. With m the midpoint, h = (b − a)/2 and y = m + hs, φ(y) = φ(m)·g(s),
+ * form for its mass, density, CDF, SF and quantile. With m the midpoint, h = (b − a)/2 and y = m + hs, φ(y) = φ(m)·g(s),
  * g(s) = e^(−cs − ds²), c = mh, d = h²/2; on |s| ≤ 1, |cs + ds²| ≤ U = |c| + d and g = 1 − cs − ds² + r, |r| ≤ U²e^U/2.
  *   - Mass: ∫g = 2(1 + ε), the odd cs cancelling, |ε| ≤ h²/6 + U²e^U/2 (midpointMassError). Taken where that is at most
  *     NARROW_SHARE, where Φ(b) − Φ(a) would cancel all but a share of about h of Φ's digits, or round to 0.
+ *   - Density: log φ(y) − log(mass) is −(y − m)(y + m)/2 − log(b − a) − log(1 + ε), the midpoint carried as an exact
+ *     pair, so no log near −m²/2 is subtracted from another.
  *   - CDF at u = (y − a)/(b − a): ∫ from −1 of 1 − cs, over 2, is u + c·u·v, v = 1 − u, the tilt the mass cancels but a
  *     sub-interval does not. The dropped terms are at most 2u·(h²/2 + U²e^U/2) on top, under 2^-52 of u where the mass
- *     is taken; the SF is v − c·u·v alike.
+ *     is taken; the SF is v − c·u·v alike, each a quotient of differences that do not cancel.
  *   - Quantile: u = q − c·q·(1 − q) inverts u + c·u·v but for c²/4·|1 − 2q|, so with the CDF's dropped d-term it is
- *     within a unit of the exact quantile plus (b − a)·((c²/4 + d/6)·|1 − 2q| + 2U²e^U); y = a + q(b − a) −
- *     c·q(1 − q)(b − a) is summed compensated, so a and b of opposite sign do not cancel its digits.
+ *     within a unit of the exact quantile plus (b − a)·((c²/4 + d/6)·|1 − 2q| + 2U²e^U + 2^-52·|c|·q(1 − q)), the
+ *     last the tilt term's own rounding. y = a + q·b − q·a, each product an exact pair, is summed by two cascades of
+ *     TwoSum and a final sum, which leave under 2^-140 of |a| + |b| however a and b cancel, so either end serves.
  * Pure.
  */
 
@@ -18,12 +21,16 @@ import { twoProduct, twoSum } from "./double-double-math";
 const LOG_SQRT_2PI = 0.5 * Math.log(2 * Math.PI);
 // A quarter of a unit of the mass: the midpoint form is then as accurate as its own rounding.
 export const NARROW_SHARE = 2 ** -55;
+// Cascades of TwoSum before the final sum: each squares the relative error left on the terms' magnitudes.
+const SUM_CASCADES = 2;
 
-/** [a, b] with its width and tilt c = mh, the form's one shape. */
+/** [a, b] with its width, its midpoint as an exact pair, and its tilt c = mh, the form's one shape. */
 export interface NarrowNormal {
   a: number;
   b: number;
   width: number;
+  middle: number;
+  middleLow: number;
   tilt: number;
   logMass: number;
 }
@@ -38,14 +45,21 @@ export function midpointMassError(middle: number, half: number): number {
 export function narrowNormal(a: number, b: number): NarrowNormal | undefined {
   if (!(b > a)) return undefined;
   const width = b - a;
-  const half = width / 2;
-  const middle = a + half;
-  if (!(midpointMassError(middle, half) <= NARROW_SHARE)) return undefined;
-  return { a, b, width, tilt: middle * half, logMass: Math.log(width) - (middle * middle) / 2 - LOG_SQRT_2PI };
+  const [sum, sumLow] = twoSum(a, b);
+  const [middle, middleLow] = [sum / 2, sumLow / 2];
+  if (!(midpointMassError(middle, width / 2) <= NARROW_SHARE)) return undefined;
+  const logMass = Math.log(width) - (middle * middle) / 2 - LOG_SQRT_2PI;
+  return { a, b, width, middle, middleLow, tilt: (middle * width) / 2, logMass };
 }
 
 /** log(Φ(b) − Φ(a)) as log(b − a) + log φ((a + b)/2) where that is within NARROW_SHARE; undefined elsewhere. */
 export const narrowLogMass = (a: number, b: number): number | undefined => narrowNormal(a, b)?.logMass;
+
+/** The log-density at y on the interval, relative to its mass. */
+export function narrowLogDensity({ width, middle, middleLow }: NarrowNormal, y: number): number {
+  const fromMiddle = y - middle - middleLow;
+  return (-fromMiddle * (y + middle + middleLow)) / 2 - Math.log(width);
+}
 
 /** P(Y ≤ y) on the interval. */
 export function narrowCdf({ a, b, width, tilt }: NarrowNormal, y: number): number {
@@ -63,10 +77,27 @@ export function narrowSf({ a, b, width, tilt }: NarrowNormal, y: number): number
   return above - tilt * below * above;
 }
 
-/** The y with P(Y ≤ y) = q, a + q(b − a) less the tilt's share, summed compensated. */
+/** One pass of TwoSum down the terms: the same exact sum, the rounding errors left behind the running total. */
+function cascade(terms: readonly number[]): number[] {
+  const { total, errors } = terms.reduce<{ total: number; errors: number[] }>(
+    (state, term) => {
+      const [next, error] = twoSum(state.total, term);
+      return { total: next, errors: [...state.errors, error] };
+    },
+    { total: 0, errors: [] },
+  );
+  return [...errors, total];
+}
+
+/** The sum of the terms to within a unit of it, Ogita, Rump and Oishi's SumK. */
+function accurateSum(terms: readonly number[]): number {
+  const cascaded = Array.from({ length: SUM_CASCADES }).reduce<number[]>((current) => cascade(current), [...terms]);
+  return cascaded.reduce((total, term) => total + term, 0);
+}
+
+/** The y with P(Y ≤ y) = q: a + q·b − q·a, each product an exact pair, less the tilt's share. */
 export function narrowQuantile({ a, b, width, tilt }: NarrowNormal, q: number): number {
-  const [widthHi, widthLo] = twoSum(b, -a);
-  const [stepHi, stepLo] = twoProduct(q, widthHi);
-  const [sumHi, sumLo] = twoSum(a, stepHi);
-  return sumHi + (sumLo + stepLo + q * widthLo - tilt * q * (1 - q) * width);
+  const [towardHi, towardLo] = twoProduct(q, b);
+  const [awayHi, awayLo] = twoProduct(q, -a);
+  return accurateSum([a, towardHi, awayHi, towardLo, awayLo, -tilt * q * (1 - q) * width]);
 }

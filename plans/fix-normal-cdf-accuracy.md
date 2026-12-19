@@ -34,22 +34,29 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   inside the band: it costs a second evaluation for a gain of one unit on a set of z that rarely occurs.
   Beyond the reach, ±Infinity and NaN keep `normalUpperTail(−z)`. `normalUpperTail`, `normalCdfExcess` and the
   quantile's band are unchanged.
-- `narrow-normal-math.ts`: one scaled form of the normal on a narrow [a, b], for its mass, CDF, SF and quantile, rather
+- `narrow-normal-math.ts`: one scaled form of the normal on a narrow [a, b], for its mass, density, CDF, SF and quantile, rather
   than a patch per function. With m the midpoint, h the half-width and y = m + hs, φ(y) = φ(m)·e^(−cs − ds²),
   c = mh, d = h²/2, U = |c| + d, and e^(−cs − ds²) = 1 − cs − ds² + r with |r| ≤ U²e^U/2.
   - Mass: ∫ₐᵇ φ = 2hφ(m)(1 + ε), the odd cs cancelling, |ε| ≤ h²/6 + U²e^U/2. `narrowNormal(a, b)` takes the form
-    where that is at most NARROW_SHARE, a quarter of a unit, for any b > a (the full width kept inside the log, so a
-    width of one or two subnormals, whose half rounds to 0, still takes it).
+    where that is at most NARROW_SHARE, a quarter of a unit, for any b > a. The full width stays inside the log: a width
+    of two subnormals halves to one, but its sub-intervals, a subnormal wide, halve to 0, as does an interval a
+    subnormal wide, and both still take the form.
   - CDF at u = (y − a)/(b − a): u + c·u·v, v = 1 − u, the tilt a sub-interval keeps though the whole interval cancels it.
     The dropped terms are at most 2u·(h²/2 + U²e^U/2), under 2^-52 of the CDF where the form is taken; the SF is
     v − c·u·v, so the two sum to 1 to rounding.
-  - Quantile: u = q − c·q(1 − q), y = a + q(b − a) − c·q(1 − q)(b − a), the first part summed compensated (the width
-    and q times it as exact pairs) so endpoints of opposite sign do not cancel. The contract, by inverting the CDF: within
-    a unit of the exact quantile x* plus (b − a)·E(q), E(q) = (c²/4 + d/6)·|1 − 2q| + 2U²e^U; the c² and d terms are
-    what u + c·u·v and its inverse leave, and they vanish at q = ½.
+  - Density: −(y − m)(y + m)/2 − log(b − a), the midpoint as an exact pair, the identity log φ(y) − log φ(m) =
+    −(y − m)(y + m)/2 taken directly; far out, −y²/2 less a log mass near −m²/2 would subtract two logs of that size.
+  - Quantile: u = q − c·q(1 − q), y = a + q·b − q·a − c·q(1 − q)(b − a). q·b and q·a are each an exact pair (TwoProduct)
+    and the five parts and the tilt are summed by two TwoSum cascades and a final sum, which leave under 2^-140 of
+    |a| + |b|, so endpoints of opposite sign cancel exactly whichever end is near; a rounded width times q does not, as
+    #332's third review found near q = 1. The contract, by inverting the CDF: within a unit of the exact quantile x*
+    plus (b − a)·E(q) and that summation's share, E(q) = (c²/4 + d/6)·|1 − 2q| + 2U²e^U + 2^-52·|c|·q(1 − q); the c² and
+    d terms are what u + c·u·v and its inverse leave, the last the tilt term's rounding.
+  - No narrow output subtracts two large quantities: u and v are each a quotient of a difference of nearby or
+    opposite-signed doubles, the tilt and its corrections are small, and the mass is a value, not a difference.
   - `truncnorm-family.ts`: `logMass` takes `narrowLogMass` first; cdf and sf take `narrowCdf` / `narrowSf` where the
     whole interval is narrow, and `logTails` otherwise, whose sub-intervals can still take the narrow mass;
-    `truncatedQuantile` takes `narrowQuantile`. The fits take it with the rest of `logMass`.
+    `truncatedQuantile` takes `narrowQuantile`; `densityFor` takes `narrowLogDensity`, so the fits do too, hoisted.
 - `logDensityFor(shapes)`, optional on a `StandardFamily`, returns the log density with the shapes' invariants taken
   once. truncnorm's takes `logMass(a, b)` once rather than per row; `logDensities` in `distribution-fit-families.ts`
   hoists it, the support and log(scale) over a column, and `logLikelihood` and `shaped-fits.ts` sum it. Bit-identical:
@@ -75,7 +82,10 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   to about e^|w| before they fall, so the count the bound needs grows with |z|, and near the reach a call still costs
   several times the gamma tail's; a cheaper Φ there needs another method than this series. And truncnorm's moderately
   narrow intervals, too wide for the midpoint form, whose mass Φ(b) − Φ(a) still cancels digits (main's did too); a
-  Hermite expansion of the mass about the midpoint, 2φ(m)·Σ He₂ₖ(m)h^(2k+1)/(2k+1)!, would cover them. Beyond the
+  Hermite expansion of the mass about the midpoint, 2φ(m)·Σ He₂ₖ(m)h^(2k+1)/(2k+1)!, would cover them. And in a far tail the
+  wide path's CDF, logMass(a, y) − logMass(a, b) from Φ's log tails, subtracts two logs near −a²/2 and loses digits
+  growing with a² (at a = 1000 about 2.7e-8 of it), as main's does; the narrow form avoids it only where the whole
+  interval is narrow. Beyond the
   reach the upper tail is the nearest double at the points sampled, not everywhere: at z = 4.524052 it is a unit off.
 
 ## Tests
@@ -90,9 +100,10 @@ The engine reads a formula's literal to its first 15 significant digits, as Exce
   and the rounded complements of those p evaluated at each double, on the nearest double away from halfway and a
   neighbour of it near halfway, the neighbour being the other double bracketing the exact value, from the signed
   residual, so the wrong-side one fails; truncnorm on narrow intervals (a few to a million units wide, across 0 with
-  endpoints far apart in units, off 0 up to the criterion, one and two subnormals wide, q near ½), drawn clear of the
+  endpoints far apart in units, symmetric or asymmetric with q near either end, off 0 up to the criterion, far tails
+  out to |a| near 2^12.5, one and two subnormals wide, q near ½), drawn clear of the
   criterion: the log pdf within the log-density's rounding of mpmath, cdf and sf within 2^-50 relative and summing to 1,
-  the ppf within its contract; #332's three `DIST` formulas; and the midpoint form taken only where its true error is
+  the ppf within its contract; #332's `DIST` formulas, the far-tail pdf among them; and the midpoint form taken only where its true error is
   within a quarter unit, with the bound above that error. References at 80 digits from Φ, or from φ's integral over
   [0, 1] scaled by φ(a) and the width where Φ(b) − Φ(a) would keep too few digits. From
   `tests/tools/generate_normal_cdf_nearest_reference.py`.

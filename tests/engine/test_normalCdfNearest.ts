@@ -27,8 +27,10 @@ import { valuesOf } from "./formulaColumns.ts";
 const HALFWAY_MARGIN = 1 / 32;
 // A term ratio this close to 1 in log2, or |w| this close to a whole number, is within the doubles' rounding of the cut.
 const TERM_SLACK = 1e-9;
-// The narrow log-density's terms are each below 2^10 in size and round to 2^-53 of themselves: their sum stays within this.
+// The narrow log-density is −log(b − a), under 745 and rounded to 2^-53 of itself, less a product under the tilt.
 const LOG_PDF_ABSOLUTE = 2 ** -42;
+// The quantile's TwoSum cascades leave a share of the terms' sizes this small, against a, b far from 0.
+const SUM_SHARE = 2 ** -140;
 // The scaled form's dropped terms are under 2^-52 of the CDF, its arithmetic a few roundings of 2^-53.
 const TAIL_RELATIVE = 2 ** -50;
 // A quarter of a unit of the mass: where the midpoint form is taken its own error must stay below this.
@@ -80,12 +82,14 @@ const assertWithinBand = ({ z, cdf, bracket, fromHalfway, band }: BandedCase): v
 };
 const assertRelative = (actual: number, expected: number, label: string): void =>
   assert.ok(expected === 0 ? actual === 0 : Math.abs(actual - expected) <= TAIL_RELATIVE * expected, `${label}: ${actual} vs ${expected}`);
-/** The quantile contract's share of b − a at q: (c²/4 + d/6)·|1 − 2q| + 2U²e^U, c = mh, d = h²/2, U = |c| + d. */
+/** The quantile contract's share of b − a at q: (c²/4 + d/6)·|1 − 2q| + 2U²e^U + 2^-52·|c|·q(1 − q), c = mh, d = h²/2,
+ *  U = |c| + d. */
 const quantileShare = (a: number, b: number, q: number): number => {
   const half = (b - a) / 2;
   const tilt = Math.abs((a + half) * half);
   const reach = tilt + (half * half) / 2;
-  return ((tilt * tilt) / 4 + (half * half) / 12) * Math.abs(1 - 2 * q) + 2 * reach * reach * Math.exp(reach);
+  const curvature = ((tilt * tilt) / 4 + (half * half) / 12) * Math.abs(1 - 2 * q);
+  return curvature + 2 * reach * reach * Math.exp(reach) + 2 ** -52 * tilt * q * (1 - q);
 };
 
 describe("the normal CDF within the series' reach", () => {
@@ -166,18 +170,30 @@ describe("truncnorm on an interval whose two Φ round alike", () => {
     });
   });
 
-  it("answers its quantile within a unit of the exact one plus (b − a)·E(q), across 0 too", () => {
+  it("answers its quantile within a unit of the exact one plus (b − a)·E(q), across 0 and near either end too", () => {
     truncnormCases.forEach(({ a, b, q, ppf }) => {
       const answer = truncnorm.ppf(q, [a, b]);
-      assert.ok(Math.abs(answer - ppf) <= unitOf(ppf) + (b - a) * quantileShare(a, b, q), `q=${q} on [${a}, ${b}]: ${answer} vs ${ppf}`);
+      const allowed = unitOf(ppf) + (b - a) * quantileShare(a, b, q) + SUM_SHARE * (Math.abs(a) + Math.abs(b));
+      assert.ok(Math.abs(answer - ppf) <= allowed, `q=${q} on [${a}, ${b}]: ${answer} vs ${ppf}`);
     });
   });
 
-  it("answers ½ for both tails at the middle of two subnormals, and #332's quantile across 0", () => {
-    const [middle] = valuesOf(['=DIST("truncnorm",5E-324,{0,1E-323},"cdf")']);
-    const [upper] = valuesOf(['=DIST("truncnorm",5E-324,{0,1E-323},"sf")']);
-    const [across] = valuesOf(['=DIST("truncnorm",0.500000000000001,{-1E-8,1E-8},"ppf")']);
-    assert.deepEqual([middle, upper, across], [0.5, 0.5, 1.9984014443252817e-23]);
+  it("answers ½ for both tails at the middle of two subnormals, and #332's quantiles across 0", () => {
+    const formulas = [
+      '=DIST("truncnorm",5E-324,{0,1E-323},"cdf")',
+      '=DIST("truncnorm",5E-324,{0,1E-323},"sf")',
+      '=DIST("truncnorm",0.500000000000001,{-1E-8,1E-8},"ppf")',
+      '=DIST("truncnorm",1-2^-53,{-1E-30,1.11022302462516E-46},"ppf")',
+      '=DIST("truncnorm",2^-53,{-1.11022302462516E-46,1E-30},"ppf")',
+    ];
+    assert.deepEqual(valuesOf(formulas), [0.5, 0.5, 1.9984014443252817e-23, 3.182717349922948e-61, -3.182717349922948e-61]);
+  });
+
+  it("answers the far tail's pdf without subtracting two logs near −500000", () => {
+    const [answer] = valuesOf(['=DIST("truncnorm",1000,{1000,1000.00000000001},"pdf")']);
+    const far = truncnormCases.find(({ a, b }) => a === 1000 && b === 1000.00000000001);
+    assert.ok(typeof answer === "number" && far !== undefined);
+    assert.ok(Math.abs(Math.log(answer) - far.logPdf) <= LOG_PDF_ABSOLUTE, `far pdf: ${answer}`);
   });
 
   it("takes the midpoint mass only where its true error is within a quarter unit, and bounds that error everywhere", () => {
