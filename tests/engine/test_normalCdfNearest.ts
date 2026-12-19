@@ -1,6 +1,7 @@
 // The standard normal CDF summed from Φ's series in double-double for |z| ≤ 4.5, against
 // fixtures/normal-cdf-nearest-reference.json (tests/tools/generate_normal_cdf_nearest_reference.py):
-//   - normalCdf lands on the double nearest Φ(z) at every generated z within the reach, both tails and a subnormal z
+//   - normalCdf lands on the double nearest Φ(z) at every generated z within the reach, both tails and a subnormal z,
+//     and its truncated series rounds as the untruncated one does
 //   - beyond the reach the gamma tail is kept: the nearest double in the upper tail, main's answers in the lower one
 //   - NORM.S.DIST, NORM.DIST and NORMSDIST answer the nearest double at #321's arguments
 //   - the quantile, which steps on normalCdf below 1e-5, lands on the nearest double there away from halfway
@@ -11,6 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { normalCdf, normalQuantile } from "../../src/engine/functions/distribution-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
+import { normalCdfExcess } from "../../src/engine/functions/normal-cdf-excess-math.ts";
 import { valuesOf } from "./formulaColumns.ts";
 
 // Halley steps on a Φ rounded to the nearest double leave z this share of a unit from the root, an observed scale.
@@ -51,6 +53,10 @@ const assertNearest = ({ z, cdf }: CdfCase): void => assert.ok(Object.is(normalC
 describe("the normal CDF within the series' reach", () => {
   it("lands on the rounded 60-digit Φ at every generated z", () => {
     cdfCasesOf("cdf").forEach(assertNearest);
+  });
+
+  it("cuts the series without moving a double: the untruncated sum, normalCdfExcess(z, 0), rounds alike", () => {
+    cdfCasesOf("cdf").forEach(({ z }) => assert.ok(Object.is(normalCdf(z), normalCdfExcess(z, 0)), `z=${z}`));
   });
 
   it("answers NORM.S.DIST, NORM.DIST and NORMSDIST at #321's arguments as the rounded Φ", () => {

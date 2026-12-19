@@ -9,6 +9,7 @@ import { centralNormalQuantile, isCentralProbability } from "./central-normal-qu
 import { normalQuantileOfLog } from "./log-normal-tail-math";
 import { nearerDouble } from "./nearer-double-math";
 import { normalCdfExcess, SERIES_REACH } from "./normal-cdf-excess-math";
+import { normalCdfSeries } from "./normal-cdf-series-math";
 import { nextAfter, twoSum } from "./double-double-math";
 import { logsOfRatioShare } from "./ratio-share-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
@@ -36,7 +37,7 @@ export function normalUpperTail(z: number, scale = 1): number {
 }
 
 /** P(Z ≤ z): within its reach the series rounds to the nearest double, where the gamma tail is dozens of units off. */
-export const normalCdf = (z: number): number => (Math.abs(z) <= SERIES_REACH ? normalCdfExcess(z, 0) : normalUpperTail(-z));
+export const normalCdf = (z: number): number => (Math.abs(z) <= SERIES_REACH ? normalCdfSeries(z) : normalUpperTail(-z));
 
 // Acklam's rational approximation of the normal quantile, refined below by Halley steps.
 const ACKLAM_A = [-39.69683028665376, 220.9460984245205, -275.9285104469687, 138.357751867269, -30.66479806614716, 2.506628277459239];
