@@ -8,8 +8,10 @@ Writes tests/engine/fixtures/bayes-normal-far-critical-reference.json, which tes
 compares the engine against. Each half-width is the t critical value with P(|T| > t) = 1 − level, the regularized
 incomplete beta inverted on ln t at 400 bits from the exact level (never from a rounded (1 − level)/2), times
 √(βn/(αn·κn)) from the posterior's doubles. Each case says where that exact t lies: "past" the cap by more than the
-its signed distance ln(t/cap), "past" the cap or "below" it, never within the engine's distance rounding below it,
-where either answer may come; the suite decides from that, not from the engine's own log, which answer it expects.
+its signed distance ln(t/cap), "past" the cap or "below" it; the suite decides from that, not from the engine's own
+log, which answer it expects. Where the engine's pair-worked distance is within DISTANCE_AMBIGUITY of the cap, on
+either side, it leaves the side undecided and its search answers; no case is put within twice that of the cap, so that
+every case's side is decided.
 The cases:
 - the issues' formulas (#304's, #306's and its reviews'), in pairs on each side of the cap, and a level whose 1 − level
   rounds to 1;
@@ -19,6 +21,8 @@ The cases:
 - the overflow edge of the log route: inputs inside the edge band, pinned at the answers the engine gives, and inputs
   just outside it on both sides, which must answer by the side they are on. The band is a first-order bound on the
   rounding of the logs the engine adds, term by term (edge_tolerance_units).
+Also writes bayes-normal-far-distance-reference.json: levels and degrees of freedom at the reachable extremes of the
+engine's pair-worked distance, which no 15-digit formula can write, for its functions to be given directly.
 Regenerate with:  uv run tests/tools/generate_bayes_far_critical_reference.py
 """
 
@@ -30,13 +34,14 @@ from pathlib import Path
 import mpmath as mp
 
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "bayes-normal-far-critical-reference.json"
+DIRECT_OUT = OUT.with_name("bayes-normal-far-distance-reference.json")
 PRECISION_BITS = 400
 mp.mp.prec = PRECISION_BITS
 LARGEST = mp.mpf(2) ** 1024 - mp.mpf(2) ** 971
 LARGEST_UNIT = mp.mpf(2) ** 971
 THRESHOLD = LARGEST + LARGEST_UNIT / 2
 SEARCH_CAP = mp.mpf(2) ** 1023
-# Twice the engine's DISTANCE_AMBIGUITY: within it of the cap the engine leaves the side undecided, so no case is put there.
+# Twice the engine's DISTANCE_AMBIGUITY, within which its search answers: no case is put this near the cap, either side.
 AMBIGUOUS = 2e-22
 # Half a unit in the last place, relative, and the room left for the far quantile's ln Γ rise, held as a double.
 HALF_UNIT = 2.0**-53
@@ -121,6 +126,31 @@ def hunted_cases():
             if AMBIGUOUS < abs(distance) < HUNT_REACH and len(side) < HUNT_COUNT:
                 side.append(answer_case((0.0, 1.0, alpha, alpha), level))
     return found["past"] + found["below"]
+
+
+def direct_pin(df, level):
+    """A level and ν the formula parser cannot write, given to the engine's functions directly: mpmath's ln(t/cap) and
+    the half-width at κ = 1, β = α, from the asymptote at DIRECT_PRECISION_BITS, enough for a subnormal ν."""
+    with mp.workprec(DIRECT_PRECISION_BITS):
+        alpha = df / 2
+        distance = asymptote_distance(alpha, level)
+        assert abs(distance) > AMBIGUOUS, distance
+        reach = mp.exp(distance + mp.log(SEARCH_CAP))
+        return {"alpha": alpha, "level": level, "distance": float(distance), "reach": float(reach)}
+
+
+def direct_pins():
+    """The reachable extremes of the pair-worked distance: the largest level below 1 at the largest ν whose t is near
+    the cap, a double of ν either side; and a subnormal ν, the doubles of the level either side of its crossing."""
+    top = [direct_pin(df, TOP_LEVEL) for df in (TOP_DF, math.nextafter(TOP_DF, 1))]
+    with mp.workprec(DIRECT_PRECISION_BITS):
+        df = mp.mpf(SUBNORMAL_DF)
+        log_constant = mp.log(2) + (df - 2) / 2 * mp.log(df) - mp.log(mp.beta(df / 2, mp.mpf(1) / 2))
+        switch = float(-mp.expm1(log_constant - df * mp.log(SEARCH_CAP)))
+    bottom = [direct_pin(SUBNORMAL_DF, level) for level in (math.nextafter(switch, 0), math.nextafter(switch, 1))]
+    pins = top + bottom
+    assert sorted(pin["distance"] > 0 for pin in pins) == [False, False, True, True], pins
+    return pins
 
 
 def switch_level(df):
@@ -257,6 +287,11 @@ ROUNDED_AWAY_CASES = [((0.0, 1.0, 1.83e-20, 1.83e-200), 3e-17)]
 SWITCH_DFS = [0.02, 0.004, 0.001, 1e-4]
 SWITCH_SLACK = 1e-9
 SWITCH_SCALE_SQUARED = 1e-200
+# The largest level below 1, and the ν at which its t is just past the cap: the shape series' largest reachable b.
+TOP_LEVEL = 1 - 2.0**-53
+TOP_DF = 0.05165148354903855
+SUBNORMAL_DF = 2e-310
+DIRECT_PRECISION_BITS = 1300
 HUNT_SEED = 317
 HUNT_COUNT = 8
 HUNT_REACH = 1e-14
@@ -295,6 +330,9 @@ def main():
     cases += [case for config in OUTSIDE_EDGE_CONFIGS for case in outside_edge_cases(*config)]
     OUT.write_text(json.dumps({"mpmath": "1.3.0", "cases": cases}, indent=2) + "\n")
     print(f"wrote {len(cases)} cases to {OUT}")
+    pins = direct_pins()
+    DIRECT_OUT.write_text(json.dumps({"mpmath": "1.3.0", "cases": pins}, indent=2) + "\n")
+    print(f"wrote {len(pins)} cases to {DIRECT_OUT}")
 
 
 if __name__ == "__main__":

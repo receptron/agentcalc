@@ -17,11 +17,13 @@ import {
   LOG_SEARCH_CAP,
   NEAR_CAP_WINDOW,
   sideOfCap,
+  sideOfDistance,
   takesLogRoute,
 } from "../../src/engine/functions/normal-posterior-far-reach-math.ts";
-import { farShapeDifference, SERIES_REACH } from "../../src/engine/functions/far-shape-difference-math.ts";
+import { farShapeDifference } from "../../src/engine/functions/far-shape-difference-math.ts";
 import { LN2_PAIR } from "../../src/engine/functions/double-double-log-math.ts";
 import { normalPosteriorReach } from "../../src/engine/functions/normal-posterior-reach-math.ts";
+import { normalPosterior } from "../../src/engine/functions/conjugate-posterior-math.ts";
 import type { StoredCellValue } from "../../src/engine/types.ts";
 
 // The log route adds logs near the largest exponent before one exponential, so its error is that sum's rounding; the
@@ -103,7 +105,8 @@ function logAnswer(reference: AnswerCase): unknown[] {
   return Number.isFinite(reach) ? [mean, kappa, alpha, beta, mean - reach, mean + reach] : ["#NUM!"];
 }
 
-const sameBits = (found: unknown[], expected: unknown[]): boolean => JSON.stringify(found) === JSON.stringify(expected);
+const sameBits = (found: unknown[], expected: unknown[]): boolean =>
+  found.length === expected.length && found.every((value, index) => Object.is(value, expected[index]));
 const routesDiffer = (reference: AnswerCase): boolean => !sameBits(logAnswer(reference), searchAnswer(reference));
 
 /** The root of the search's own equation on its rounded tail, found by the uncapped search: NaN past the largest double. */
@@ -210,7 +213,44 @@ describe("sideOfCap", () => {
   });
 
   it("leaves the side undecided near the cap where the distance is not worked", () => {
-    assert.equal(sideOfCap(HALF, 4 * SERIES_REACH, LOG_SEARCH_CAP), 0);
+    assert.equal(sideOfCap(HALF, 1, LOG_SEARCH_CAP), 0);
+  });
+});
+
+interface DirectPin {
+  alpha: number;
+  level: number;
+  distance: number;
+  reach: number;
+}
+const isDirectPin = (value: unknown): value is DirectPin =>
+  isObject(value) && ["alpha", "level", "distance", "reach"].every((key) => typeof field(value, key) === "number");
+const directPins = referenceCases("bayes-normal-far-distance-reference.json", isDirectPin);
+
+describe("the pair-worked distance at its reachable extremes, given to the engine directly", () => {
+  directPins.forEach(({ alpha, level, distance, reach }) => {
+    const df = 2 * alpha;
+    const label = JSON.stringify({ alpha, level, distance });
+    it(`${label}: mpmath's distance, and the answer of its side`, () => {
+      assert.ok(Math.abs(farCriticalDistance(level, df) - distance) <= DISTANCE_AMBIGUITY / PAIR_ERROR_ROOM, label);
+      const found = normalPosterior([], { mean: 0, kappa: 1, alpha, beta: alpha }, level);
+      assert.ok(Array.isArray(found), label);
+      const search = normalPosteriorReach(cappedStudentUpperQuantile((1 - level) / 2, df), { alpha, kappa: 1, beta: alpha });
+      const logRoute = distance > 0 || isRootPastCap(studentUpperQuantile((1 - level) / 2, df));
+      if (logRoute) assert.ok(close(found[5], reach, MPMATH_AGREEMENT) && !Object.is(found[5], search), label);
+      else assert.ok(Object.is(found[5], search), label);
+    });
+  });
+});
+
+describe("sideOfDistance", () => {
+  it("decides by the sign only beyond 1e-22 of the cap, on either side", () => {
+    const band = 1e-22;
+    [0, band / 2, band, -band / 2, -band, Number.NaN].forEach((distance) => assert.equal(sideOfDistance(distance), 0, String(distance)));
+    [1.5 * band, 1e-14, 1].forEach((distance) => {
+      assert.equal(sideOfDistance(distance), 1, String(distance));
+      assert.equal(sideOfDistance(-distance), -1, String(-distance));
+    });
   });
 });
 
@@ -245,9 +285,10 @@ describe("farCriticalDistance", () => {
 });
 
 describe("farShapeDifference", () => {
-  it("is −2 ln 2 at 0, and NaN below 0 and past its series' reach", () => {
+  it("is −2 ln 2 at 0, a pair up to 1/32, which the largest level's crossing needs, and NaN past it or below 0", () => {
     assert.deepEqual(farShapeDifference(0), { hi: -2 * LN2_PAIR.hi, lo: -2 * LN2_PAIR.lo });
-    [-SERIES_REACH, 2 * SERIES_REACH, Number.NaN].forEach((b) => assert.ok(Number.isNaN(farShapeDifference(b).hi), String(b)));
+    [0.026, 1 / 32].forEach((b) => assert.ok(Number.isFinite(farShapeDifference(b).hi), String(b)));
+    [-1e-300, 0.04, Number.NaN].forEach((b) => assert.ok(Number.isNaN(farShapeDifference(b).hi), String(b)));
   });
 });
 

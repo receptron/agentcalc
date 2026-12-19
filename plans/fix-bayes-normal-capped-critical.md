@@ -81,7 +81,8 @@ land on their own sides.
   engine's log or its own predicate. Where the two routes' answers differ in their bits, the log route's must be
   returned exactly. Finite edge pins carry the exact half-width's offset from the threshold and the bound, and the
   returned offset must lie within the bound. A seeded hunt adds levels whose exact distance is within a hair of the cap
-  on each side.
+  on each side, and direct pins (given to the engine's functions, past the formula parser) cover the reachable
+  extremes of the pair-worked distance: the largest level below 1 at the largest ν it crosses at, and a subnormal ν.
 - Tests: the issue's formulas, #304's formula moved from its cap pin to the true half-width, both sides of the switch
   at a few degrees of freedom, the overflow edge on both sides, the median and the huge-df pins at main's values, and
   the rule in both directions. Each new test is broken once by reverting its part of the fix.
