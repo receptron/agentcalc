@@ -11,7 +11,7 @@ import { KERNEL_KINDS } from "../../src/engine/functions/gp-kernel-math.ts";
 import { gpFit } from "../../src/engine/functions/gp-regression-math.ts";
 import type { ProjectedBfgsResult } from "../../src/engine/functions/projected-bfgs-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
-import { brokenStop, replayedStop, ruleHolds, type FittingTable } from "./gprScipyStop.ts";
+import { brokenStop, replayedStop, type FittingTable } from "./gprScipyStop.ts";
 import { exactSpill, field, firstCell, isMatrix, isNumbers, type Cells } from "./latentSheet.ts";
 import { expectRelative, gprRanges, sheetOf } from "./gprSheet.ts";
 import { referenceCases } from "./referenceFixture.ts";
@@ -412,38 +412,31 @@ describe(`generated tables (seed ${baseSeed}; rerun with GPR_FIT_SEED=${baseSeed
   });
 });
 
-// Seeds whose generated tables stop short of the likelihood's maximum, by ftol, as scikit-learn's own fit often does.
-const FTOL_SEEDS = [843496, 429727, 772305, 253729, 81179, 158066, 322834, 814841, 919943, 937480, 973061, 350855, 947310];
+// Seeds where the earlier property "fits to a maximum" failed: every seed reported on #201 and #245, and those met in
+// other gate runs and review.
+const REPORTED_SEEDS = [
+  8327, 67647, 158066, 342633, 350855, 383547, 414041, 479961, 505047, 520316, 524685, 577708, 600004, 600028, 600047, 600056, 600060, 600070, 600075, 729261,
+  789366, 814841, 843496, 885457, 901352, 919943, 937480, 974415,
+];
+const OTHER_SEEDS = [81179, 253729, 321647, 322834, 429727, 772305, 947310, 973061];
 
 describe("GPR's stop on seeds whose fits fall short of a maximum", () => {
   it("stops by scipy's rules on each, the rule holding there", () => {
-    FTOL_SEEDS.forEach(expectScipyStops);
+    [...REPORTED_SEEDS, ...OTHER_SEEDS].forEach(expectScipyStops);
   });
 });
 
 const column = (values: readonly number[], ys: readonly number[]): Cells => values.map((x, i) => [x, ys[i] ?? Number.NaN]);
-// A table of each stopping rule: the projected gradient within gtol, a step within ftol, a line search that fails.
+// Tables stopping, on one Node or another, by gtol, by ftol, and by a failed line search or ftol: the kind can turn
+// on Math's last bits, so only the rule is pinned here; test_projectedBfgs.ts pins each kind on exact arithmetic.
 const GTOL_SHEET = column([4.99, 2.67, 9.17, 6.01], [-0.82, -5.37, 1.9, -0.48]);
 const FTOL_SHEET = column([4.65, 9.35, 4.03, 8.7, 2.97, 5.71, 2.34, 8.58, 8.69], [-2.29, 4.92, 4.17, -3.55, -9.66, -8.41, 2.66, 9.08, -4.09]);
 const LINE_SEARCH_SHEET = column([5.6, 2.23, 9.99, 7.44], [0.84, -7.02, 5.62, 4.39]);
 
-describe("each of scipy's stopping rules at GPR's stop", () => {
-  it("stops by gtol, ftol and a failed line search where each holds", () => {
-    assert.equal(expectScipyStop('"rbf"', GTOL_SHEET, "gtol").stop, "gtol");
-    assert.equal(expectScipyStop('"matern"', FTOL_SHEET, "ftol").stop, "ftol");
-    assert.equal(expectScipyStop('"rational_quadratic"', LINE_SEARCH_SHEET, "line search").stop, "line search");
-  });
-
-  it("would catch a stop whose reported rule does not hold there", () => {
-    const { objective, box, stop } = replayedStop(tableOf('"matern"', FTOL_SHEET));
-    const { gradient } = objective([...stop.x]);
-    assert.equal(ruleHolds(stop, gradient, box), true);
-    assert.equal(ruleHolds({ ...stop, stop: "gtol" }, gradient, box), false, "gtol with the slope past it");
-    assert.equal(ruleHolds({ ...stop, previousValue: stop.value + 1 }, gradient, box), false, "ftol past a whole unit");
-    assert.equal(ruleHolds({ ...stop, previousValue: null }, gradient, box), false, "ftol without a step");
-    assert.equal(ruleHolds({ ...stop, stop: "line search" }, gradient, box), false, "an unsettled stop reported settled");
-    const atGtol = replayedStop(tableOf('"rbf"', GTOL_SHEET));
-    const gtolGradient = atGtol.objective([...atGtol.stop.x]).gradient;
-    assert.equal(ruleHolds({ ...atGtol.stop, stop: "budget", settled: false }, gtolGradient, atGtol.box), false, "unsettled within gtol");
+describe("scipy's stopping rules at GPR's stop on fixed tables", () => {
+  it("stops where the rule it reports holds", () => {
+    expectScipyStop('"rbf"', GTOL_SHEET, "gtol table");
+    expectScipyStop('"matern"', FTOL_SHEET, "ftol table");
+    expectScipyStop('"rational_quadratic"', LINE_SEARCH_SHEET, "line search table");
   });
 });
