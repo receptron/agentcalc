@@ -48,6 +48,14 @@ Left:
   generated ordinary, huge and near-edge series, compared with `Object.is`; every changed answer must be one where main
   was not finite with a finite fit, every answer with a non-finite fit must equal main's, and every overflowing term of
   a finite fit is checked against the exact oracle.
-- References from mpmath in `tests/tools/generate_inverse_subnormal_target_reference.py`.
-- Tests: both issue formulas, a cancelling mean, an answer past the largest double still `#NUM!`, ordinary answers
-  unchanged, unit tests of the pure function both ways; each test fails when its part of the fix is reverted.
+- References from mpmath in `tests/tools/generate_inverse_subnormal_target_reference.py`, its normal quantile signed
+  on either side of ½ and α the double the engine forms.
+- Tests distinguish the observable regressions and the named shortcuts, each by the test named here:
+  - the plain product restored in either function: the mpmath references and the exact-oracle rows;
+  - a halved sum (VAR at 1.3E308) or CVAR regrouped through `locationPlusScaled` (the two boundary rows): the
+    exact-oracle rows;
+  - the sum rounded once where the term is finite: the finite-branch tests over the ordinary series;
+  - VAR's non-finite-fit guard removed: the symmetric infinite-spread pair at 0.5;
+  - CVAR's non-finite-fit guard removed: only the unit check of an infinite mean, since at the formula level
+    `sumOfProducts`' fallback for a non-finite input gives the same `#NUM!`;
+  - a result clamped to the largest double: the past-the-largest-double tests.

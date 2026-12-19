@@ -24,6 +24,7 @@ const REFERENCES: readonly (readonly [string, number])[] = [
   ["=VAR.PARAM({0,1.5E308},0.975)", -1.3288557365245166e308],
   ['=CVAR({0,1.5E308},0.975,"parametric")', -1.7296143111636977e308],
   ["=VAR.PARAM({0,8E307},0.9999)", -1.7037934209682341e308],
+  ["=VAR.PARAM({0,-1.5E308},0.025)", 1.3288557365245166e308],
   ["=VAR.PARAM({1.5E308,-1E307},0.95)", -1.160939445882678e308],
   ['=CVAR({1.5E308,-1E307},0.9,"parametric")', -1.2855369695422247e308],
 ];
@@ -50,6 +51,7 @@ const ROUNDED_ONCE: readonly (readonly [string, readonly number[], number, (fit:
   ["=VAR.PARAM({0,1.5E308},0.975)", [0, 1.5e308], 0.975, zOf],
   ["=VAR.PARAM({0,1.3E308},0.975)", [0, 1.3e308], 0.975, zOf],
   ["=VAR.PARAM({0,8E307},0.9999)", [0, 8e307], 0.9999, zOf],
+  ["=VAR.PARAM({0,-1.5E308},0.025)", [0, -1.5e308], 0.025, zOf],
   ["=VAR.PARAM({1.5E308,-1E307},0.95)", [1.5e308, -1e307], 0.95, zOf],
   ['=CVAR({0,1.5E308},0.975,"parametric")', [0, 1.5e308], 0.975, shortfallFactorOf],
   ['=CVAR({1.5E308,-1E307},0.9,"parametric")', [1.5e308, -1e307], 0.9, shortfallFactorOf],

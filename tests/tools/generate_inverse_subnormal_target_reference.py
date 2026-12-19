@@ -14,7 +14,7 @@ Regenerate with:  uv run tests/tools/generate_inverse_subnormal_target_reference
 
 import json
 
-from mpmath import mp, mpf, beta, betainc, cot, erfc, exp, gammainc, inf, log, log1p, pi, quad, sqrt
+from mpmath import mp, mpf, beta, betainc, cot, erfc, erfinv, exp, gammainc, inf, log, log1p, pi, quad, sqrt
 
 mp.prec = 400
 # The bisection stops once the bracket is this many bits narrower than its top, far below a double's 53.
@@ -214,17 +214,27 @@ def normal_fit(values):
     return mean, sqrt(sum((r - mean) ** 2 for r in returns) / (len(returns) - 1))
 
 
+def fitted_tail(confidence):
+    """α = 1 − confidence, the double the engine forms."""
+    return mpf(1.0 - confidence)
+
+
+def normal_quantile(tail):
+    """Φ⁻¹(tail), signed, on either side of ½."""
+    return sqrt(2) * erfinv(2 * tail - 1)
+
+
 def parametric_var(values, confidence):
-    """mean + spread · Φ⁻¹(α), α = 1 − confidence taken as the double the engine forms."""
+    """mean + spread · Φ⁻¹(α)."""
     mean, spread = normal_fit(values)
-    return mean - spread * normal_upper_quantile(1 - mpf(confidence))
+    return mean + spread * normal_quantile(fitted_tail(confidence))
 
 
 def parametric_cvar(values, confidence):
     """mean − spread · φ(Φ⁻¹(α)) / α."""
     mean, spread = normal_fit(values)
-    tail = 1 - mpf(confidence)
-    z = normal_upper_quantile(tail)
+    tail = fitted_tail(confidence)
+    z = normal_quantile(tail)
     return mean - spread * exp(-(z**2) / 2) / sqrt(2 * pi) / tail
 
 
@@ -233,6 +243,8 @@ RISK_PARAMETRIC_CASES = [
     ("=VAR.PARAM({0,1.5E308},0.975)", lambda: parametric_var([0, 1.5e308], 0.975)),
     ('=CVAR({0,1.5E308},0.975,"parametric")', lambda: parametric_cvar([0, 1.5e308], 0.975)),
     ("=VAR.PARAM({0,8E307},0.9999)", lambda: parametric_var([0, 8e307], 0.9999)),
+    # Mirrored: the loss quantile of a negated series, past the largest double the other way.
+    ("=VAR.PARAM({0,-1.5E308},0.025)", lambda: parametric_var([0, -1.5e308], 0.025)),
     # A mean of the opposite sign that cancels part of the overflowing term.
     ("=VAR.PARAM({1.5E308,-1E307},0.95)", lambda: parametric_var([1.5e308, -1e307], 0.95)),
     ('=CVAR({1.5E308,-1E307},0.9,"parametric")', lambda: parametric_cvar([1.5e308, -1e307], 0.9)),
