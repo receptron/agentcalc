@@ -27,7 +27,9 @@ the central band still misses the nearest double now and then.
 
 ## Scope
 
-- Every caller of `normalQuantile` changes by the units it gains in that band. `normalCdf` itself, wrong by the same
+- Every caller of `normalQuantile` receives the improved z in that band; a caller's own output can move by much more
+  than z's units where it cancels or exponentiates (`=LOGNORM.INV(0.05,1.64485362695147E15,1E15)`), so the old
+  outputs are not a tolerance to restore. `normalCdf` itself, wrong by the same
   units in the same band, is left as it is: it is a separate function with its own callers (`NORM.S.DIST`, …).
 - Below SERIES_FROM the quantile keeps Acklam's start and Halley steps on `normalCdf`; the resulting quantile was measured within a unit in z there (the CDF itself is not that accurate), and the subnormal branch keeps its own log route;
   the series loses too many digits to cancellation further out.
