@@ -16,6 +16,9 @@ spellings without IF are 12.
   `insidePieceByPieceCall(blanked, at)`, whether a call read piece by piece encloses position `at`.
 - `resolveReferenceCalls` decides per call: a reference call, or an INDEX ending a range, is left as written only when
   `insidePieceByPieceCall` holds for it. Nothing else changes in how a call is resolved.
+- An OFFSET whose reference argument calls one of them (`OFFSET(IF(c,A1),1,0)`) is replaced ahead only by a
+  reference; anything else it would be (an error the choice answers, the `#VALUE!` of a value) is left to OFFSET's own
+  evaluation, as before, since read ahead a choice naming no reference is `#VALUE!` where OFFSET answers its error.
 - `resolveChoiceRanges` uses the same rule in place of its own list.
 
 ## Scope

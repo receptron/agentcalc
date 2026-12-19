@@ -5,7 +5,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { codeUnits } from "../../src/engine/codeUnits.ts";
-import { enclosingCalls } from "../../src/engine/choiceRanges.ts";
+import { enclosingCalls } from "../../src/engine/pieceByPieceCalls.ts";
 import { withIntersectionsResolved } from "../../src/engine/implicitIntersection.ts";
 import { laterArguments } from "../../src/engine/gridSizedReading.ts";
 import { closingBracket } from "../../src/engine/referenceCalls.ts";
