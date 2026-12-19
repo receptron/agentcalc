@@ -5,6 +5,7 @@
  */
 
 import { correctedSumOfProducts, deviationsFromMean } from "./centredDeviations";
+import { scaledDownsideDeviation } from "./downside-deviation-math";
 import { normalDensity, normalQuantile } from "./distribution-math";
 import { locationPlusScaled, locationPlusScaledNumber } from "./location-scale-math";
 import { normalShortfall } from "./normal-shortfall-math";
@@ -13,6 +14,7 @@ import { quantile } from "./quantile-math";
 import { sampleMean } from "./sampleMean";
 import { scaledSampleStdev } from "./scaled-spread-math";
 import type { ScaledNumber } from "./scaledNumber";
+import { scaledRatio } from "./scaledSum";
 import { sampleStdev, sampleVariance } from "./statistical-math";
 import { equivalentRate } from "../moreFinancialMath";
 import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -55,21 +57,25 @@ export const volatility = (returns: readonly number[], periodsPerYear: number): 
 
 const excess = (returns: readonly number[], level: number): number[] => returns.map((value) => value - level);
 
+/** mean / spread; a shifted spread is divided with its power apart, as the ratio is a double where the spread is not. */
+const meanOverSpread = (mean: number, spread: ScaledNumber): number =>
+  spread.exponent === 0 ? mean / spread.mantissa : scaledRatio({ mantissa: mean, exponent: 0 }, spread);
+
 /** `mean(r - rf) / std(r - rf, ddof=1) * sqrt(periods)`; periods at or below 0 #NUM! before no spread #DIV/0!. */
 export function sharpeRatio(returns: readonly number[], riskFree: number, periodsPerYear: number): Answer {
   if (periodsPerYear <= 0) return NUM_ERROR;
   const over = excess(returns, riskFree);
-  const spread = sampleStdev(over);
-  if (typeof spread !== "number") return spread;
-  return spread === 0 ? DIV_ZERO_ERROR : annualised(sampleMean(over) / spread, periodsPerYear);
+  const spread = scaledSampleStdev(over);
+  if (isSpreadsheetErrorValue(spread)) return spread;
+  return spread.mantissa === 0 ? DIV_ZERO_ERROR : annualised(meanOverSpread(overflowFreeMean(over), spread), periodsPerYear);
 }
 
 /** `mean(r - t) / sqrt(mean(min(r - t, 0)²)) * sqrt(periods)`; no return below the target is #DIV/0!. */
 export function sortinoRatio(returns: readonly number[], target: number, periodsPerYear: number): Answer {
   if (periodsPerYear <= 0) return NUM_ERROR;
   const over = excess(returns, target);
-  const shortfall = over.reduce((sum, value) => sum + Math.min(value, 0) ** 2, 0) / over.length;
-  return shortfall === 0 ? DIV_ZERO_ERROR : annualised(sampleMean(over) / Math.sqrt(shortfall), periodsPerYear);
+  const downside = scaledDownsideDeviation(over);
+  return downside.mantissa === 0 ? DIV_ZERO_ERROR : annualised(meanOverSpread(overflowFreeMean(over), downside), periodsPerYear);
 }
 
 const isConfidence = (confidence: number): boolean => confidence > 0 && confidence < 1;
