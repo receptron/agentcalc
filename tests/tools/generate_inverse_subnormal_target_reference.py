@@ -227,18 +227,24 @@ def normal_quantile(tail):
     return sqrt(2) * erfinv(2 * tail - 1)
 
 
+# 1 − α for the smallest subnormal confidence, 2^−1074, needs more bits than mp.prec to stay below 1.
+EXACT_TAIL_PREC = 1300
+
+
 def parametric_var(values, confidence):
     """mean + spread · Φ⁻¹(α)."""
-    mean, spread = normal_fit(values)
-    return mean + spread * normal_quantile(fitted_tail(confidence))
+    with mp.workprec(EXACT_TAIL_PREC):
+        mean, spread = normal_fit(values)
+        return mean + spread * normal_quantile(fitted_tail(confidence))
 
 
 def parametric_cvar(values, confidence):
     """mean − spread · φ(Φ⁻¹(α)) / α."""
-    mean, spread = normal_fit(values)
-    tail = fitted_tail(confidence)
-    z = normal_quantile(tail)
-    return mean - spread * exp(-(z**2) / 2) / sqrt(2 * pi) / tail
+    with mp.workprec(EXACT_TAIL_PREC):
+        mean, spread = normal_fit(values)
+        tail = fitted_tail(confidence)
+        z = normal_quantile(tail)
+        return mean - spread * exp(-(z**2) / 2) / sqrt(2 * pi) / tail
 
 
 # VAR.PARAM and CVAR's parametric method where spread times the normal factor overflows (#315), as (formula, answer).
@@ -292,11 +298,18 @@ RISK_SMALL_CONFIDENCE_CASES = [
     # 1 − 6E-17 and 1 − 1.6E-16 round to the same double below 1.
     ("=VAR.PARAM({1.04,1.16},6E-17)", lambda: parametric_var([1.04, 1.16], 6e-17)),
     ("=VAR.PARAM({1.04,1.16},1.6E-16)", lambda: parametric_var([1.04, 1.16], 1.6e-16)),
-    ('=CVAR({1.04,1.16},6E-17,"parametric")', lambda: parametric_cvar([1.04, 1.16], 6e-17)),
-    ('=CVAR({1.04,1.16},1.6E-16,"parametric")', lambda: parametric_cvar([1.04, 1.16], 1.6e-16)),
-    # Far below a unit of 1, yet within mp.prec of it.
+    # About a mean of 0, CVAR's term is not lost to the mean's rounding.
+    ('=CVAR({-1,1},6E-17,"parametric")', lambda: parametric_cvar([-1, 1], 6e-17)),
+    ('=CVAR({-1,1},1.6E-16,"parametric")', lambda: parametric_cvar([-1, 1], 1.6e-16)),
+    # Far below a unit of 1.
     ("=VAR.PARAM({0.01,-0.02},1E-100)", lambda: parametric_var([0.01, -0.02], 1e-100)),
     ('=CVAR({0.01,-0.02},1E-100,"parametric")', lambda: parametric_cvar([0.01, -0.02], 1e-100)),
+    # The smallest subnormal confidence, where φ(z) is subnormal: a spread near the largest double brings the term back.
+    ("=VAR.PARAM({-1,1},5E-324)", lambda: parametric_var([-1, 1], 5e-324)),
+    ('=CVAR({-1E308,1E308},5E-324,"parametric")', lambda: parametric_cvar([-1e308, 1e308], 5e-324)),
+    ('=CVAR({-1E308,1E308,5.67E-14},5E-324,"parametric")', lambda: parametric_cvar([-1e308, 1e308, 5.67e-14], 5e-324)),
+    ('=CVAR({-1.5E308,1.5E308},5E-324,"parametric")', lambda: parametric_cvar([-1.5e308, 1.5e308], 5e-324)),
+    ('=CVAR({-1,1},1E-310,"parametric")', lambda: parametric_cvar([-1, 1], 1e-310)),
     # A decimal confidence whose complement rounds.
     ("=VAR.PARAM({0.01,-0.02,0.015},0.3)", lambda: parametric_var([0.01, -0.02, 0.015], 0.3)),
     ('=CVAR({0.01,-0.02,0.015},0.3,"parametric")', lambda: parametric_cvar([0.01, -0.02, 0.015], 0.3)),

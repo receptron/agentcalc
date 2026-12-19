@@ -112,7 +112,7 @@ const DEFINITIONS: FunctionDefinition[] = [
     handler: seriesHandler([DEFAULT_CONFIDENCE], (returns, [confidence = DEFAULT_CONFIDENCE]) => parametricVar(returns, confidence)),
     minArgs: 1,
     maxArgs: 2,
-    description: `Parametric (normal) value at risk of a return series: mean + stdev × NORM.S.INV(1 − confidence), stdev with ddof 1, a loss as a negative return; ${CONFIDENCE} ${NOT_EXCEL}`,
+    description: `Parametric (normal) value at risk of a return series: mean + stdev × NORM.S.INV(1 − confidence), below 0.5 taken as mean − stdev × NORM.S.INV(confidence) so a small confidence keeps its digits, stdev with ddof 1, a loss as a negative return; ${CONFIDENCE} ${NOT_EXCEL}`,
     examples: ["VAR.PARAM(C2:C1000, 0.99)"],
   },
   {

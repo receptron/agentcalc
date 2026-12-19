@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { assertRelativelyClose } from "./closeness.ts";
+import { closeTo } from "./closeness.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { normalQuantile } from "../../src/engine/functions/distribution-math.ts";
@@ -17,17 +17,27 @@ const TRIALS = 20000;
 const HALF = 0.5;
 const SMALLEST_EXPONENT = -320;
 
-const REFERENCES: readonly (readonly [string, number])[] = [
-  ["=VAR.PARAM({1,1.01},1E-20)", 1.0704946348715247],
-  ['=CVAR({1,1.01},1E-20,"parametric")', 1.005],
-  ["=VAR.PARAM({1.04,1.16},6E-17)", 1.8028451466779816],
-  ["=VAR.PARAM({1.04,1.16},1.6E-16)", 1.7928690600564525],
-  ['=CVAR({1.04,1.16},6E-17,"parametric")', 1.0999999999999999],
-  ['=CVAR({1.04,1.16},1.6E-16,"parametric")', 1.0999999999999999],
-  ["=VAR.PARAM({0.01,-0.02},1E-100)", 0.4462780981664706],
-  ['=CVAR({0.01,-0.02},1E-100,"parametric")', -0.005],
-  ["=VAR.PARAM({0.01,-0.02,0.015},0.3)", 0.011593408160532118],
-  ['=CVAR({0.01,-0.02,0.015},0.3,"parametric")', -0.00773578327882816],
+// Relative, as several answers are far below 1. φ(z)'s relative error is z² times z's, and a double z near 38 carries half a unit: the subnormal-φ rows get this much.
+const SUBNORMAL_DENSITY_TOLERANCE = 2e-13;
+// The mean cancels most of that term, which multiplies its error by their ratio.
+const CANCELLING_TOLERANCE = 5e-11;
+
+const REFERENCES: readonly (readonly [string, number, number])[] = [
+  ["=VAR.PARAM({1,1.01},1E-20)", 1.0704946348715247, Z_TOLERANCE],
+  ['=CVAR({1,1.01},1E-20,"parametric")', 1.005, Z_TOLERANCE],
+  ["=VAR.PARAM({1.04,1.16},6E-17)", 1.8028451466779816, Z_TOLERANCE],
+  ["=VAR.PARAM({1.04,1.16},1.6E-16)", 1.7928690600564525, Z_TOLERANCE],
+  ['=CVAR({-1,1},6E-17,"parametric")', -7.128103010487687e-16, Z_TOLERANCE],
+  ['=CVAR({-1,1},1.6E-16,"parametric")', -1.8745867420854403e-15, Z_TOLERANCE],
+  ["=VAR.PARAM({0.01,-0.02},1E-100)", 0.4462780981664706, Z_TOLERANCE],
+  ['=CVAR({0.01,-0.02},1E-100,"parametric")', -0.005, Z_TOLERANCE],
+  ["=VAR.PARAM({-1,1},5E-324)", 54.401126733072516, Z_TOLERANCE],
+  ['=CVAR({-1E308,1E308},5E-324,"parametric")', -2.6895867148385885e-14, SUBNORMAL_DENSITY_TOLERANCE],
+  ['=CVAR({-1E308,1E308,5.67E-14},5E-324,"parametric")', -1.1825004651615047e-16, CANCELLING_TOLERANCE],
+  ['=CVAR({-1.5E308,1.5E308},5E-324,"parametric")', -4.034380072257883e-14, SUBNORMAL_DENSITY_TOLERANCE],
+  ['=CVAR({-1,1},1E-310,"parametric")', -5.330110705371083e-309, SUBNORMAL_DENSITY_TOLERANCE],
+  ["=VAR.PARAM({0.01,-0.02,0.015},0.3)", 0.011593408160532118, Z_TOLERANCE],
+  ['=CVAR({0.01,-0.02,0.015},0.3,"parametric")', -0.00773578327882816, Z_TOLERANCE],
 ];
 
 /** A double `steps` units of the last place away from `x`, within one binade. */
@@ -81,12 +91,16 @@ describe("lossTail", () => {
 
 describe("VAR.PARAM and CVAR at a confidence whose complement rounds (#325)", () => {
   it("answer the exact tail's quantile and shortfall, against mpmath", () => {
-    REFERENCES.forEach(([formula, expected]) => assertRelativelyClose(formulaValue(formula), expected, formula, Z_TOLERANCE));
+    REFERENCES.forEach(([formula, expected, tolerance]) => {
+      const value = formulaValue(formula);
+      assert.ok(typeof value === "number", `${formula}: ${String(value)}`);
+      closeTo(value, expected, tolerance, formula);
+    });
   });
 
   it("tell apart confidences whose complements round to the same double", () => {
     assert.notEqual(formulaValue("=VAR.PARAM({1.04,1.16},6E-17)"), formulaValue("=VAR.PARAM({1.04,1.16},1.6E-16)"));
-    assert.notEqual(formulaValue('=CVAR({1.04,1.16},6E-17,"parametric")'), formulaValue('=CVAR({1.04,1.16},1.6E-16,"parametric")'));
+    assert.notEqual(formulaValue('=CVAR({-1,1},6E-17,"parametric")'), formulaValue('=CVAR({-1,1},1.6E-16,"parametric")'));
   });
 
   it("keep #NUM! at a confidence of 0, 1 or outside them", () => {
