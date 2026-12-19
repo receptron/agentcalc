@@ -7,8 +7,9 @@ import assert from "node:assert/strict";
 import type { CellValue } from "../../src/engine/types.ts";
 import { MAX_FITTED_POINTS } from "../../src/engine/functions/gaussian-process.ts";
 import { KERNEL_KINDS } from "../../src/engine/functions/gp-kernel-math.ts";
-import { gpFit } from "../../src/engine/functions/gp-regression-math.ts";
+import { gpFit, type GpFit } from "../../src/engine/functions/gp-regression-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { likelihoodRounding } from "./gprLikelihoodRounding.ts";
 import { exactSpill, field, firstCell, isMatrix, isNumbers, type Cells } from "./latentSheet.ts";
 import { expectRelative, gprRanges, sheetOf } from "./gprSheet.ts";
 import { referenceCases } from "./referenceFixture.ts";
@@ -122,10 +123,10 @@ const FLAT_START = { noise: 1, likelihood: -6.675406265664787 };
 const LONG_WAY_BACK = { amplitude: 1.0000045548908232, likelihood: -2.83788079306286 };
 
 // scikit-learn 1.10.0 (measured): scipy takes the first iteration's step whole but never lengthens it, so a gradient
-// as small as this one moves the noise only a little before the decrease falls within ftol.
+// as small as this one moves the noise only a little before the decrease falls within ftol, and it stops there.
 const FIRST_STEP = { noise: 0.9999888891975224, likelihood: -6.276158528445107 };
-// One deterministic step from the start, 1.1E-5 away from it, so it is pinned far tighter than a fitted value.
-const FIRST_STEP_TOLERANCE = 1e-12;
+// The amplitude given there, so large that the noise's slope starts just past gtol.
+const LARGE_AMPLITUDE = 45000;
 // scikit-learn 1.10.0 keeps amplitude and length scale at 1 there; its log_marginal_likelihood at them.
 const OVERFLOWING_SLOPE_LIKELIHOOD = -1.5501949941797866;
 // Two points too far apart for any correlation: with y standardised to ±1, the likelihood peaks at a diagonal of 1.
@@ -181,12 +182,14 @@ describe("GPR fitting's line search and given values, as scikit-learn", () => {
 });
 
 describe("GPR fitting's first step and vanishing correlations", () => {
-  it("never lengthens the first step, stopping where scikit-learn stops", () => {
-    const byName = parametersOf(exactSpill('=GPR({0}, {1}, {0}, "rbf", , "parameters", 1, 45000)', [], 4, 2));
+  it("goes on past the first step where scikit-learn's ftol stops it, until the noise's slope is within gtol", () => {
+    const byName = parametersOf(exactSpill(`=GPR({0}, {1}, {0}, "rbf", , "parameters", 1, ${LARGE_AMPLITUDE})`, [], 4, 2));
     const noise = byName.get("noise");
-    assert.ok(typeof noise === "number" && noise < 1, `noise ${String(noise)} never left the start`);
-    expectRelative([[noise]], [[FIRST_STEP.noise]], FIRST_STEP_TOLERANCE, "noise");
-    expectRelative([[byName.get("log_marginal_likelihood") ?? ""]], [[FIRST_STEP.likelihood]], LIKELIHOOD_TOLERANCE, "likelihood");
+    const likelihood = byName.get("log_marginal_likelihood");
+    assert.ok(typeof noise === "number" && noise < FIRST_STEP.noise, `noise ${String(noise)} stopped where scikit-learn does`);
+    assert.ok(typeof likelihood === "number" && likelihood > FIRST_STEP.likelihood, `likelihood ${String(likelihood)}`);
+    // One point standardises to 0, so the likelihood is −½ ln(amplitude + noise + jitter) − ½ ln 2π.
+    assert.ok(noise / (2 * (LARGE_AMPLITUDE + noise + JITTER)) <= GRADIENT_TOLERANCE, `noise ${noise}: slope past gtol`);
   });
 
   it("fits the others where the length scale squared underflows to 0", () => {
@@ -268,10 +271,10 @@ const X_RANGE = 10;
 const Y_RANGE = 20;
 const HUNDREDTHS = 100;
 const HALF = 0.5;
-// Moves of these sizes in a log hyperparameter, the smaller ones for a peak closer than the largest, and the
-// relative rise in the likelihood a settled search may leave.
+// Moves of these sizes in a log hyperparameter, the smaller ones for a peak closer than the largest.
 const LOG_STEPS = [0.01, 0.003, 0.001];
-const RISE_TOLERANCE = 1e-7;
+// scipy's gtol: the fit stops once no log hyperparameter's slope, the bounds aside, is past it.
+const GRADIENT_TOLERANCE = 1e-5;
 // The fit reports the likelihood of the very settings it prints, so only the last bits may differ.
 const REPORTED_TOLERANCE = 1e-12;
 // scikit-learn's bounds as the search reaches them, through its log/exp round trip.
@@ -301,7 +304,7 @@ const numberIn = (row: readonly (number | string)[], column: number): number => 
 
 /** The likelihood at `settings` from the fit itself, the doubles as they are: a formula would read them back
  *  through 15 significant digits and the log/exp round trip, which can move them. */
-function likelihoodAt(kind: string, sheet: Cells, settings: Map<string, number>): number {
+function fitAt(kind: string, sheet: Cells, settings: Map<string, number>): GpFit {
   const settingsLabel = JSON.stringify([...settings]);
   const kernel = KERNEL_KINDS.find((name) => `"${name}"` === kind);
   assert.ok(kernel !== undefined, `unknown kernel ${kind}`);
@@ -318,9 +321,11 @@ function likelihoodAt(kind: string, sheet: Cells, settings: Map<string, number>)
     sheet.map((row) => numberIn(row, 1)),
   );
   const value = isSpreadsheetErrorValue(fit) ? Number.NaN : fit.logMarginalLikelihood;
-  assert.ok(Number.isFinite(value), `seed ${baseSeed}: ${kind} ${settingsLabel} gives ${String(value)}`);
-  return value;
+  assert.ok(!isSpreadsheetErrorValue(fit) && Number.isFinite(value), `seed ${baseSeed}: ${kind} ${settingsLabel} gives ${String(value)}`);
+  return fit;
 }
+
+const likelihoodAt = (kind: string, sheet: Cells, settings: Map<string, number>): number => fitAt(kind, sheet, settings).logMarginalLikelihood;
 
 function fittedAt(kind: string, end: number, sheet: Cells): Fitted {
   const rows = exactSpill(`=GPR(S!A1:A${end}, S!B1:B${end}, {0}, ${kind}, , "parameters")`, sheet, rowsOf(kind), 2);
@@ -343,17 +348,53 @@ function numericSettings(fitted: Fitted, kind: string): Map<string, number> {
   );
 }
 
-/** A move of one of LOG_STEPS in one log hyperparameter, clamped into the bounds, that raises the likelihood beyond
- *  RISE_TOLERANCE; null where none does. A move the bounds leave at its start is no move. */
+interface Move {
+  name: string;
+  step: number;
+}
+
+interface Risen {
+  rise: number;
+  logStep: number;
+  clamped: boolean;
+  rounding: number;
+}
+
+/** The fit a probe starts from: its likelihood and how far rounding the correlations can move it. */
+interface Reached {
+  likelihood: number;
+  rounding: number;
+}
+
+/** The likelihood's rise from `reached` at `move`, clamped into the bounds, with the log step it took, whether a
+ *  bound cut it short and the moved likelihood's rounding; null where the bounds leave it at its start. */
+function riseAt(kind: string, sheet: Cells, settings: Map<string, number>, reached: Reached, move: Move): Risen | null {
+  const current = settings.get(move.name) ?? 1;
+  const unclamped = current * Math.exp(move.step);
+  const moved = Math.min(Math.max(unclamped, LOWER_BOUND), UPPER_BOUND);
+  if (moved === current) return null;
+  const fit = fitAt(kind, sheet, new Map([...settings, [move.name, moved]]));
+  const rise = fit.logMarginalLikelihood - reached.likelihood;
+  return { rise, logStep: Math.log(moved / current), clamped: moved !== unclamped, rounding: likelihoodRounding(fit) };
+}
+
+/** The move of `size` either way in `name` whose rise, less the upward curvature the pair shows, is past gtol times
+ *  its log step and the two likelihoods' rounding: what a fit stopped on its gradient can still leave is that
+ *  curvature, on a ridge or a bound, and what rounding hides. */
+function risingPair(kind: string, sheet: Cells, settings: Map<string, number>, reached: Reached, name: string, size: number): Move | undefined {
+  const pair = [-size, size].map((step) => ({ move: { name, step }, risen: riseAt(kind, sheet, settings, reached, { name, step }) }));
+  const [down, up] = pair.map(({ risen }) => risen);
+  const curvature = down && up && !down.clamped && !up.clamped ? Math.max((down.rise + up.rise) / 2, 0) : 0;
+  const allowed = (risen: Risen): number => GRADIENT_TOLERANCE * Math.abs(risen.logStep) + reached.rounding + risen.rounding;
+  return pair.find(({ risen }) => risen !== null && risen.rise - curvature > allowed(risen))?.move;
+}
+
+/** A move of one of LOG_STEPS in one log hyperparameter that rises past what gtol and rounding allow; null if none. */
 function risingMove(kind: string, sheet: Cells, settings: Map<string, number>): string | null {
-  const reached = likelihoodAt(kind, sheet, settings);
-  const moves = freeNames(kind).flatMap((name) => LOG_STEPS.flatMap((size) => [-size, size]).map((step) => ({ name, step })));
-  const rising = moves.find(({ name, step }) => {
-    const current = settings.get(name) ?? 1;
-    const moved = Math.min(Math.max(current * Math.exp(step), LOWER_BOUND), UPPER_BOUND);
-    if (moved === current) return false;
-    return likelihoodAt(kind, sheet, new Map([...settings, [name, moved]])) > reached + RISE_TOLERANCE * Math.abs(reached);
-  });
+  const fit = fitAt(kind, sheet, settings);
+  const reached = { likelihood: fit.logMarginalLikelihood, rounding: likelihoodRounding(fit) };
+  const pairs = freeNames(kind).flatMap((name) => LOG_STEPS.map((size) => ({ name, size })));
+  const rising = pairs.reduce<Move | undefined>((found, { name, size }) => found ?? risingPair(kind, sheet, settings, reached, name, size), undefined);
   return rising === undefined ? null : `${rising.name} ${rising.step}`;
 }
 
