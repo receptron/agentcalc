@@ -9,8 +9,9 @@ for x > 0, its SF for x < 0, and KS.1SAMP / one-sample KS.TEST through `testAgai
 ## Change
 
 - `src/engine/functions/student-lower-tail-route-math.ts`: `isCentralMassRoute(ν)`, the rule: below
-  `CENTRAL_MASS_DF_BELOW` the lower tail is taken as ½ + P(0 < T < |t|). The bound sits where the upper tail at the
-  largest double is still above ¼, so every finite t takes the same form and no switch steps the CDF down between
+  `CENTRAL_MASS_DF_BELOW` the lower tail is taken as ½ + P(0 < T < |t|). The bound is where the mass, measured
+  against mpmath, stays within a unit; there the upper tail at the largest double is still above ¼, so every finite t
+  takes the same form and no switch steps the CDF down between
   two neighbouring x, as a switch on the tail's own value (¼, the t quantile's switch) did. Within the form, the mass's
   own last unit can still reverse between neighbours, far less often than 1 − tail did; the mass is left as it is.
 - `studentUpperTail`: for a negative t on the incomplete-beta route, asks the rule and answers
@@ -21,9 +22,12 @@ for x > 0, its SF for x < 0, and KS.1SAMP / one-sample KS.TEST through `testAgai
 ## Why not the issue's suggested fix
 
 `0.5 + studentCentralMass(-t, df)` for every negative t fixes the example, but the central mass's own incomplete beta
-loses digits as ν grows: from ν near 1e-3 up it is sometimes further from the rounded answer than `1 − tail` was. The
-bound was measured against mpmath on generated (t, ν): below it every changed answer is within a unit of the rounded
-value, nearly all on it; a few that were on it are now a unit away, the cost of rounding once instead of twice.
+loses digits as ν grows: from ν near 1e-3 up it is sometimes further from the rounded answer than `1 − tail` was, and
+between the bound and there, at a large t, it can be two units away though `1 − tail` was the rounded value. The
+bound was measured against mpmath on generated (t, ν), weighted to large t: below it every changed answer is within a
+unit of the rounded value, nearly all on it; a few that were on it are now a unit away, the cost of rounding once
+instead of twice. The ν from the bound up keep `1 − tail`, still off by tens of units; a more accurate mass there is
+left out.
 
 ## Scope
 

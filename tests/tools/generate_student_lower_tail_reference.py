@@ -26,14 +26,15 @@ PRECISION_BITS = 400
 FIXTURE = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "student-lower-tail-reference.json"
 HALF = mpmath.mpf(1) / 2
 # ν below the engine's bound for the mass, CENTRAL_MASS_DF_BELOW, spread evenly in their exponent.
-FREEDOM_EXPONENTS = (-15, math.log10(9e-4))
+FREEDOM_EXPONENTS = (-15, math.log10(1e-4))
 # |x| from far below to far above 1: at a tiny ν the tail stays near ½ across the whole double range.
 SMALL_X_EXPONENTS = (-20, 1)
 WIDE_X_EXPONENTS = (-300, 300)
 DRAWS = 120
 # The issue's example, DIST("t", 1E129, {1E-13, 0, 1}, "cdf") and the SF at −1E129, first; then a central tail
-# where the mass is a unit from the rounded value and 1 − tail was on it.
-EXAMPLES = [(1e129, 1e-13), (1e300, 0.000089)]
+# where the mass is a unit from the rounded value and 1 − tail was on it; then a ν above the bound, where the mass
+# would be two units away and 1 − tail is kept.
+EXAMPLES = [(1e129, 1e-13), (1e300, 0.000089), (1.2876902234042757e240, 0.0008977466995)]
 
 mpmath.mp.prec = PRECISION_BITS
 rng = random.Random(SEED)

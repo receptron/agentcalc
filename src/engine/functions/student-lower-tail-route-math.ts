@@ -4,8 +4,8 @@
  * between 0 and t keeps its relative ones there, so ½ + mass rounds once and lands within a unit.
  */
 
-// Below this ν the tail at the largest double stays above ¼, so the mass's incomplete beta keeps its digits for every t.
-export const CENTRAL_MASS_DF_BELOW = 9e-4;
+// Measured against mpmath: below it the mass stays small for every finite t and ½ + mass within a unit; nearer 1e-3 it is not.
+export const CENTRAL_MASS_DF_BELOW = 1e-4;
 
 /** Whether P(T ≤ t), t > 0, at ν is taken as ½ + P(0 < T < t). */
 export const isCentralMassRoute = (df: number): boolean => df < CENTRAL_MASS_DF_BELOW;
