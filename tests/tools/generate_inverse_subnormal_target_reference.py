@@ -218,8 +218,8 @@ def normal_fit(values):
 
 
 def fitted_tail(confidence):
-    """α = 1 − confidence, the double the engine forms."""
-    return mpf(1.0 - confidence)
+    """α = 1 − confidence, exactly: below ½ the double 1 − confidence would drop a small confidence's digits."""
+    return 1 - mpf(confidence)
 
 
 def normal_quantile(tail):
@@ -283,6 +283,25 @@ RISK_FIT_OVERFLOW_CASES = [
     ("=VAR.PARAM({1.7E308,1.7E308,1.6E308},0.01)", lambda: parametric_var([1.7e308, 1.7e308, 1.6e308], 0.01)),
 ]
 
+# VAR.PARAM and CVAR's parametric method at a confidence whose double complement 1 − confidence rounds (#325), as
+# (formula, answer).
+RISK_SMALL_CONFIDENCE_CASES = [
+    # 1 − 1E-20 rounds to 1.
+    ("=VAR.PARAM({1,1.01},1E-20)", lambda: parametric_var([1, 1.01], 1e-20)),
+    ('=CVAR({1,1.01},1E-20,"parametric")', lambda: parametric_cvar([1, 1.01], 1e-20)),
+    # 1 − 6E-17 and 1 − 1.6E-16 round to neighbouring doubles below 1.
+    ("=VAR.PARAM({1.04,1.16},6E-17)", lambda: parametric_var([1.04, 1.16], 6e-17)),
+    ("=VAR.PARAM({1.04,1.16},1.6E-16)", lambda: parametric_var([1.04, 1.16], 1.6e-16)),
+    ('=CVAR({1.04,1.16},6E-17,"parametric")', lambda: parametric_cvar([1.04, 1.16], 6e-17)),
+    ('=CVAR({1.04,1.16},1.6E-16,"parametric")', lambda: parametric_cvar([1.04, 1.16], 1.6e-16)),
+    # Far below a unit of 1, yet within mp.prec of it.
+    ("=VAR.PARAM({0.01,-0.02},1E-100)", lambda: parametric_var([0.01, -0.02], 1e-100)),
+    ('=CVAR({0.01,-0.02},1E-100,"parametric")', lambda: parametric_cvar([0.01, -0.02], 1e-100)),
+    # A decimal confidence whose complement rounds.
+    ("=VAR.PARAM({0.01,-0.02,0.015},0.3)", lambda: parametric_var([0.01, -0.02, 0.015], 0.3)),
+    ('=CVAR({0.01,-0.02,0.015},0.3,"parametric")', lambda: parametric_cvar([0.01, -0.02, 0.015], 0.3)),
+]
+
 
 # The upper-tail quantiles no Excel name reaches with a subnormal target, as (name, arguments, answer).
 UPPER_CASES = [
@@ -325,7 +344,7 @@ def main() -> None:
         print(f"  {name}({arguments}): {float(answer())!r}")
     for name, answer in REACH_CASES + SCALED_CDF_CASES:
         print(f"  {name}: {float(answer())!r}")
-    for formula, answer in LOCATION_SCALE_EDGE_CASES + RISK_PARAMETRIC_CASES + RISK_FIT_OVERFLOW_CASES:
+    for formula, answer in LOCATION_SCALE_EDGE_CASES + RISK_PARAMETRIC_CASES + RISK_FIT_OVERFLOW_CASES + RISK_SMALL_CONFIDENCE_CASES:
         print(f"  {json.dumps(formula)}: {float(answer())!r}")
 
 

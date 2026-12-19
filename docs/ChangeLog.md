@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: `VAR.PARAM` and `CVAR`'s `"parametric"` method keep a confidence below ½ whose complement `1 - confidence` rounds: the normal quantile is now `-NORM.S.INV(confidence)`, the mirror of the exact tail, and CVAR's factor takes it. `=VAR.PARAM({1,1.01},1E-20)` and `=CVAR({1,1.01},1E-20,"parametric")`, `#NUM!` before, are finite; `=VAR.PARAM({1.04,1.16},6E-17)` and `=VAR.PARAM({1.04,1.16},1.6E-16)`, the same answer before, differ. An answer at a confidence below ½ can change in its last digits wherever `1 - confidence` rounds; at and above ½ nothing changes ([#325](https://github.com/receptron/agentcalc/issues/325)).
 - New: `INTEG.TEXT` integrates a polynomial of degree 0 or 1 times `SEC(u)^2`, `CSC(u)^2`, `SEC(u)*TAN(u)` or `CSC(u)*COT(u)` of a linear argument by parts, such as `x*SEC(x)^2`, and the square of `TANH` of a linear argument, such as `TANH(x)^2`. See [the function list](https://github.com/receptron/agentcalc/blob/main/docs/functions.md) ([#128](https://github.com/receptron/agentcalc/issues/128)).
 
 ## 1.4.1

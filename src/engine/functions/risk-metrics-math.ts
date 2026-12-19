@@ -5,8 +5,9 @@
  */
 
 import { correctedSumOfProducts, deviationsFromMean } from "./centredDeviations";
-import { normalDensity, normalQuantile } from "./distribution-math";
+import { normalDensity } from "./distribution-math";
 import { locationPlusScaled, locationPlusScaledNumber } from "./location-scale-math";
+import { lossTail, type LossTail } from "./loss-tail-math";
 import { normalShortfall } from "./normal-shortfall-math";
 import { overflowFreeMean } from "./overflow-free-mean-math";
 import { quantile } from "./quantile-math";
@@ -118,7 +119,7 @@ export const historicalVar = (returns: readonly number[], confidence: number): A
 interface NormalFit {
   mean: number;
   spread: ScaledNumber;
-  tail: number;
+  loss: LossTail;
 }
 
 /** The normal fit's mean and sample standard deviation, and its z at 1 − confidence. */
@@ -127,21 +128,20 @@ function normalFit(returns: readonly number[], confidence: number): NormalFit | 
   const spread = scaledSampleStdev(returns);
   if (isSpreadsheetErrorValue(spread)) return spread;
   if (spread.mantissa === 0) return DIV_ZERO_ERROR;
-  return { mean: overflowFreeMean(returns), spread, tail: 1 - confidence };
+  return { mean: overflowFreeMean(returns), spread, loss: lossTail(confidence) };
 }
 
 /** mean + spread · z; a fit over a non-finite return keeps the plain sum, as its rounding is not this rule's. */
-function fittedQuantile({ mean, spread, tail }: NormalFit): number {
-  const z = normalQuantile(tail);
+function fittedQuantile({ mean, spread, loss: { z } }: NormalFit): number {
   if (spread.exponent !== 0) return locationPlusScaledNumber(mean, spread, z);
   const plain = spread.mantissa;
   return Number.isFinite(mean) && Number.isFinite(plain) ? locationPlusScaled(mean, plain, z) : mean + plain * z;
 }
 
 /** The fit's mean below its quantile; a shifted spread takes φ(z) / α rounded once, as that spread cannot be a finite double. */
-function fittedShortfall({ mean, spread, tail }: NormalFit): number {
-  if (spread.exponent === 0) return normalShortfall(mean, spread.mantissa, tail);
-  return locationPlusScaledNumber(mean, spread, -(normalDensity(normalQuantile(tail)) / tail));
+function fittedShortfall({ mean, spread, loss }: NormalFit): number {
+  if (spread.exponent === 0) return normalShortfall(mean, spread.mantissa, loss);
+  return locationPlusScaledNumber(mean, spread, -(normalDensity(loss.z) / loss.tail));
 }
 
 /** `norm.ppf(1 - confidence, r.mean(), r.std(ddof=1))`. */

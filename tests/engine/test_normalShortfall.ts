@@ -11,6 +11,7 @@ import { assertRelativelyClose, closeTo } from "./closeness.ts";
 import { dyadicOf, exactMean, exactProduct, exactSum, exactSumOfProducts, roundedToDouble } from "./exactDyadic.ts";
 import { formulaValue } from "./formulaAnswers.ts";
 import { normalDensity, normalQuantile } from "../../src/engine/functions/distribution-math.ts";
+import { lossTail, type LossTail } from "../../src/engine/functions/loss-tail-math.ts";
 import { normalShortfall } from "../../src/engine/functions/normal-shortfall-math.ts";
 import { conditionalVar, parametricVar } from "../../src/engine/functions/risk-metrics-math.ts";
 import { sampleMean } from "../../src/engine/functions/sampleMean.ts";
@@ -27,20 +28,21 @@ const REFERENCES: readonly (readonly [string, number])[] = [
   ["=VAR.PARAM({0,1.5E308},0.975)", -1.3288557365245166e308],
   ['=CVAR({0,1.5E308},0.975,"parametric")', -1.7296143111636977e308],
   ["=VAR.PARAM({0,8E307},0.9999)", -1.7037934209682341e308],
-  ["=VAR.PARAM({0,-1.5E308},0.025)", 1.3288557365245166e308],
+  ["=VAR.PARAM({0,-1.5E308},0.025)", 1.328855736524517e308],
   ["=VAR.PARAM({1.5E308,-1E307},0.95)", -1.160939445882678e308],
   ['=CVAR({1.5E308,-1E307},0.9,"parametric")', -1.2855369695422247e308],
 ];
 
-const fitOf = (returns: readonly number[], confidence: number): { mean: number; spread: number; tail: number } => ({
+const fitOf = (returns: readonly number[], confidence: number): { mean: number; spread: number; loss: LossTail } => ({
   mean: sampleMean(returns),
   spread: Number(sampleStdev([...returns])),
-  tail: 1 - confidence,
+  loss: lossTail(confidence),
 });
 
 type Fit = ReturnType<typeof fitOf>;
-const zOf = ({ tail }: Fit): number => normalQuantile(tail);
-const shortfallFactorOf = ({ tail }: Fit): number => -(normalDensity(normalQuantile(tail)) / tail);
+const zOf = ({ loss }: Fit): number => loss.z;
+const shortfallFactorOf = ({ loss }: Fit): number => -(normalDensity(loss.z) / loss.tail);
+const atTail = (tail: number): LossTail => ({ z: normalQuantile(tail), tail });
 
 /** The exact mean + spread · factor of the engine's fitted doubles, rounded once; past the largest double #NUM!. */
 function roundedOnce(returns: readonly number[], confidence: number, factorOf: (fit: Fit) => number): number | string {
@@ -99,10 +101,10 @@ describe("VAR.PARAM and CVAR where the spread times the normal factor overflows"
 
   it("keep every answer whose scaled term is finite as written, rounded twice", () => {
     const fit = fitOf(RETURNS, 0.95);
-    assert.equal(parametricVar(RETURNS, 0.95), fit.mean + fit.spread * normalQuantile(fit.tail));
+    assert.equal(parametricVar(RETURNS, 0.95), fit.mean + fit.spread * fit.loss.z);
     [0.9, 0.95].forEach((confidence) => {
-      const { mean, spread, tail } = fitOf(RETURNS, confidence);
-      const expected = mean - (spread * normalDensity(normalQuantile(tail))) / tail;
+      const { mean, spread, loss } = fitOf(RETURNS, confidence);
+      const expected = mean - (spread * normalDensity(loss.z)) / loss.tail;
       assert.equal(conditionalVar(RETURNS, confidence, "parametric"), expected, `CVAR at ${confidence}`);
     });
   });
@@ -112,27 +114,27 @@ describe("normalShortfall", () => {
   it("is mean − (spread · φ(z)) / tail as written where that term is finite", () => {
     [0.1, 0.05, 0.025].forEach((tail) => {
       const density = normalDensity(normalQuantile(tail));
-      assert.equal(normalShortfall(0.003, 0.02, tail), 0.003 - (0.02 * density) / tail, `tail ${tail}`);
+      assert.equal(normalShortfall(0.003, 0.02, atTail(tail)), 0.003 - (0.02 * density) / tail, `tail ${tail}`);
     });
-    assert.equal(normalShortfall(0, LARGEST / 4, 0.5), -(LARGEST / 4) * normalDensity(0) * 2);
+    assert.equal(normalShortfall(0, LARGEST / 4, atTail(0.5)), -(LARGEST / 4) * normalDensity(0) * 2);
   });
 
   it("rounds the factor φ(z) / tail once and the sum once where the term overflows", () => {
     const tail = 0.025;
     const factor = -(normalDensity(normalQuantile(tail)) / tail);
     assert.equal(((LARGEST / 2) * normalDensity(normalQuantile(tail))) / tail, Number.POSITIVE_INFINITY);
-    const answer = normalShortfall(LARGEST, LARGEST / 2, tail);
+    const answer = normalShortfall(LARGEST, LARGEST / 2, atTail(tail));
     assert.ok(Number.isFinite(answer), String(answer));
     assert.equal(answer, roundedToDouble(exactSumOfProducts(LARGEST, [LARGEST / 2], [factor])));
   });
 
   it("is −Infinity where the answer is past the largest double, and passes NaN through", () => {
-    assert.equal(normalShortfall(0, LARGEST, 0.025), Number.NEGATIVE_INFINITY);
-    assert.equal(normalShortfall(-LARGEST, LARGEST / 2, 0.01), Number.NEGATIVE_INFINITY);
-    assert.ok(Number.isNaN(normalShortfall(Number.NaN, LARGEST, 0.025)));
-    assert.ok(Number.isNaN(normalShortfall(0, 1, Number.NaN)));
+    assert.equal(normalShortfall(0, LARGEST, atTail(0.025)), Number.NEGATIVE_INFINITY);
+    assert.equal(normalShortfall(-LARGEST, LARGEST / 2, atTail(0.01)), Number.NEGATIVE_INFINITY);
+    assert.ok(Number.isNaN(normalShortfall(Number.NaN, LARGEST, atTail(0.025))));
+    assert.ok(Number.isNaN(normalShortfall(0, 1, atTail(Number.NaN))));
     // Spread times the rounded factor is finite here though the written term overflows.
-    assert.ok(Number.isNaN(normalShortfall(Number.POSITIVE_INFINITY, 1.1796691751436367e308, 1 - 0.84097)));
+    assert.ok(Number.isNaN(normalShortfall(Number.POSITIVE_INFINITY, 1.1796691751436367e308, atTail(1 - 0.84097))));
   });
 });
 
@@ -167,7 +169,7 @@ const MEAN_REFERENCES: readonly (readonly [string, number, number])[] = [
 function shiftedRoundedOnce(returns: readonly number[], confidence: number, factorOf: (fit: Fit) => number): number {
   const spread = scaledSampleStdev(returns);
   assert.ok(typeof spread === "object" && "mantissa" in spread && spread.exponent > 0, JSON.stringify(spread));
-  const factor = factorOf({ mean: 0, spread: 0, tail: 1 - confidence });
+  const factor = factorOf({ mean: 0, spread: 0, loss: lossTail(confidence) });
   const product = exactProduct(spread.mantissa, factor);
   const mean = exactMean(returns);
   return roundedToDouble(exactSum(dyadicOf(mean), { integer: product.integer, power: product.power + spread.exponent }));
