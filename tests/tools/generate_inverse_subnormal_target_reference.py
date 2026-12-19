@@ -13,6 +13,7 @@ Regenerate with:  uv run tests/tools/generate_inverse_subnormal_target_reference
 """
 
 import json
+from fractions import Fraction
 
 from mpmath import mp, mpf, beta, betainc, cot, erfc, erfinv, exp, gammainc, inf, log, log1p, pi, quad, sqrt
 
@@ -208,9 +209,11 @@ LOCATION_SCALE_EDGE_CASES = [
 ]
 
 def normal_fit(values):
-    """The returns' mean and sample standard deviation, exactly."""
+    """The returns' mean and sample standard deviation, exactly: the mean as a Fraction of the binary inputs first, as
+    returns near the largest double that cancel need more bits than mp.prec to keep a small one."""
+    exact_mean = sum(Fraction(v) for v in values) / len(values)
+    mean = mpf(exact_mean.numerator) / exact_mean.denominator
     returns = [mpf(v) for v in values]
-    mean = sum(returns) / len(returns)
     return mean, sqrt(sum((r - mean) ** 2 for r in returns) / (len(returns) - 1))
 
 
@@ -251,6 +254,33 @@ RISK_PARAMETRIC_CASES = [
     # Past the largest double: -inf.
     ("=VAR.PARAM({-1E308,1E308},0.975)", lambda: parametric_var([-1e308, 1e308], 0.975)),
     ('=CVAR({-1E308,1E308},0.975,"parametric")', lambda: parametric_cvar([-1e308, 1e308], 0.975)),
+]
+
+# VAR.PARAM and CVAR's parametric method where the fit itself overflows (#319): the returns' sum, the spread, or both
+# past the largest double, as (formula, answer).
+RISK_FIT_OVERFLOW_CASES = [
+    ("=VAR.PARAM({1E308,1.7E308},0.99)", lambda: parametric_var([1e308, 1.7e308], 0.99)),
+    ('=CVAR({1E308,1.7E308},0.99,"parametric")', lambda: parametric_cvar([1e308, 1.7e308], 0.99)),
+    ("=VAR.PARAM({-1.5E308,1.5E308},0.6)", lambda: parametric_var([-1.5e308, 1.5e308], 0.6)),
+    ('=CVAR({-1.5E308,1.5E308},0.5,"parametric")', lambda: parametric_cvar([-1.5e308, 1.5e308], 0.5)),
+    ("=VAR.PARAM({-1.4E308,1.5E308},0.5)", lambda: parametric_var([-1.4e308, 1.5e308], 0.5)),
+    ('=CVAR({-1.4E308,1.5E308},0.5,"parametric")', lambda: parametric_cvar([-1.4e308, 1.5e308], 0.5)),
+    # Mirrored: the loss quantile of a negated series above ½.
+    ("=VAR.PARAM({1.5E308,-1.5E308},0.4)", lambda: parametric_var([1.5e308, -1.5e308], 0.4)),
+    # Both the sum and the spread past it.
+    ("=VAR.PARAM({1.5E308,1.7E308,-1.6E308},0.7)", lambda: parametric_var([1.5e308, 1.7e308, -1.6e308], 0.7)),
+    ('=CVAR({1.5E308,1.7E308,-1.6E308},0.7,"parametric")', lambda: parametric_cvar([1.5e308, 1.7e308, -1.6e308], 0.7)),
+    # At 0.5, z is 0 and VAR is the mean: returns whose plain sum overflows though they cancel to a small one, in
+    # several orders, the mean taken exactly from the binary inputs.
+    ("=VAR.PARAM({1E308,1E308,5,-1E308,-1E308},0.5)", lambda: parametric_var([1e308, 1e308, 5, -1e308, -1e308], 0.5)),
+    ("=VAR.PARAM({5,1E308,1E308,-1E308,-1E308},0.5)", lambda: parametric_var([5, 1e308, 1e308, -1e308, -1e308], 0.5)),
+    ("=VAR.PARAM({1E308,1E308,-1E308,-1E308,5},0.5)", lambda: parametric_var([1e308, 1e308, -1e308, -1e308, 5], 0.5)),
+    ("=VAR.PARAM({1.7E308,1.7E308,0.1,-1.7E308,-1.7E308,0.2},0.5)", lambda: parametric_var([1.7e308, 1.7e308, 0.1, -1.7e308, -1.7e308, 0.2], 0.5)),
+    ("=VAR.PARAM({0.2,1.7E308,1.7E308,-1.7E308,0.1,-1.7E308},0.5)", lambda: parametric_var([0.2, 1.7e308, 1.7e308, -1.7e308, 0.1, -1.7e308], 0.5)),
+    ("=VAR.PARAM({-1.7E308,-1.7E308,-0.3,1.7E308,1.7E308},0.5)", lambda: parametric_var([-1.7e308, -1.7e308, -0.3, 1.7e308, 1.7e308], 0.5)),
+    # Past the largest double: -inf or inf.
+    ("=VAR.PARAM({-1.5E308,1.5E308},0.975)", lambda: parametric_var([-1.5e308, 1.5e308], 0.975)),
+    ("=VAR.PARAM({1.7E308,1.7E308,1.6E308},0.01)", lambda: parametric_var([1.7e308, 1.7e308, 1.6e308], 0.01)),
 ]
 
 
@@ -295,7 +325,7 @@ def main() -> None:
         print(f"  {name}({arguments}): {float(answer())!r}")
     for name, answer in REACH_CASES + SCALED_CDF_CASES:
         print(f"  {name}: {float(answer())!r}")
-    for formula, answer in LOCATION_SCALE_EDGE_CASES + RISK_PARAMETRIC_CASES:
+    for formula, answer in LOCATION_SCALE_EDGE_CASES + RISK_PARAMETRIC_CASES + RISK_FIT_OVERFLOW_CASES:
         print(f"  {json.dumps(formula)}: {float(answer())!r}")
 
 

@@ -5,14 +5,17 @@
  */
 
 import { correctedSumOfProducts, deviationsFromMean } from "./centredDeviations";
-import { normalQuantile } from "./distribution-math";
-import { locationPlusScaled } from "./location-scale-math";
+import { normalDensity, normalQuantile } from "./distribution-math";
+import { locationPlusScaled, locationPlusScaledNumber } from "./location-scale-math";
 import { normalShortfall } from "./normal-shortfall-math";
+import { overflowFreeMean } from "./overflow-free-mean-math";
 import { quantile } from "./quantile-math";
 import { sampleMean } from "./sampleMean";
+import { scaledSampleStdev } from "./scaled-spread-math";
+import type { ScaledNumber } from "./scaledNumber";
 import { sampleStdev, sampleVariance } from "./statistical-math";
 import { equivalentRate } from "../moreFinancialMath";
-import { DIV_ZERO_ERROR, finiteOrNum, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { DIV_ZERO_ERROR, finiteOrNum, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 
 type Answer = number | SpreadsheetError;
 
@@ -75,25 +78,39 @@ const isConfidence = (confidence: number): boolean => confidence > 0 && confiden
 export const historicalVar = (returns: readonly number[], confidence: number): Answer =>
   isConfidence(confidence) ? quantile(returns, 1 - confidence, "linear") : NUM_ERROR;
 
-/** The normal fit's mean and sample standard deviation, and its z at 1 − confidence. */
-function normalFit(returns: readonly number[], confidence: number): { mean: number; spread: number; tail: number } | SpreadsheetError {
-  if (!isConfidence(confidence)) return NUM_ERROR;
-  const spread = sampleStdev([...returns]);
-  if (typeof spread !== "number") return spread;
-  if (spread === 0) return DIV_ZERO_ERROR;
-  return { mean: sampleMean(returns), spread, tail: 1 - confidence };
+interface NormalFit {
+  mean: number;
+  spread: ScaledNumber;
+  tail: number;
 }
 
-/** mean + spread · z; a fit whose mean or spread overflowed keeps the plain sum, as its rounding is not this rule's. */
-function fittedQuantile(mean: number, spread: number, tail: number): number {
+/** The normal fit's mean and sample standard deviation, and its z at 1 − confidence. */
+function normalFit(returns: readonly number[], confidence: number): NormalFit | SpreadsheetError {
+  if (!isConfidence(confidence)) return NUM_ERROR;
+  const spread = scaledSampleStdev(returns);
+  if (isSpreadsheetErrorValue(spread)) return spread;
+  if (spread.mantissa === 0) return DIV_ZERO_ERROR;
+  return { mean: overflowFreeMean(returns), spread, tail: 1 - confidence };
+}
+
+/** mean + spread · z; a fit over a non-finite return keeps the plain sum, as its rounding is not this rule's. */
+function fittedQuantile({ mean, spread, tail }: NormalFit): number {
   const z = normalQuantile(tail);
-  return Number.isFinite(mean) && Number.isFinite(spread) ? locationPlusScaled(mean, spread, z) : mean + spread * z;
+  if (spread.exponent !== 0) return locationPlusScaledNumber(mean, spread, z);
+  const plain = spread.mantissa;
+  return Number.isFinite(mean) && Number.isFinite(plain) ? locationPlusScaled(mean, plain, z) : mean + plain * z;
+}
+
+/** The fit's mean below its quantile; a shifted spread takes φ(z) / α rounded once, as that spread cannot be a finite double. */
+function fittedShortfall({ mean, spread, tail }: NormalFit): number {
+  if (spread.exponent === 0) return normalShortfall(mean, spread.mantissa, tail);
+  return locationPlusScaledNumber(mean, spread, -(normalDensity(normalQuantile(tail)) / tail));
 }
 
 /** `norm.ppf(1 - confidence, r.mean(), r.std(ddof=1))`. */
 export function parametricVar(returns: readonly number[], confidence: number): Answer {
   const fit = normalFit(returns, confidence);
-  return "mean" in fit ? fittedQuantile(fit.mean, fit.spread, fit.tail) : fit;
+  return "mean" in fit ? fittedQuantile(fit) : fit;
 }
 
 /** Historical: the mean of the returns at or below the historical VaR; parametric: the normal fit's
@@ -101,7 +118,7 @@ export function parametricVar(returns: readonly number[], confidence: number): A
 export function conditionalVar(returns: readonly number[], confidence: number, method: CvarMethod): Answer {
   if (method === "parametric") {
     const fit = normalFit(returns, confidence);
-    return "mean" in fit ? normalShortfall(fit.mean, fit.spread, fit.tail) : fit;
+    return "mean" in fit ? fittedShortfall(fit) : fit;
   }
   const threshold = historicalVar(returns, confidence);
   if (typeof threshold !== "number") return threshold;
