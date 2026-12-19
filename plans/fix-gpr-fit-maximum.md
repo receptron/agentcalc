@@ -21,21 +21,24 @@ at its bound) reach the same likelihood and hyperparameters as scikit-learn 1.10
 ## Fix: test what the fit promises
 
 - `projectedBfgs` reports which of scipy's rules stopped it (`stop`), the value the last accepted step started from
-  (`previousValue`), and its accepted steps and evaluations (`iterations`, `evaluations`). `freshStepFails` reruns
-  one line search with fresh curvature from a point. None of it changes where the search stops.
+  (`previousValue`), its accepted steps and evaluations (`iterations`, `evaluations`), and the evaluations counted when
+  the last step was accepted (`evaluationsAtLastStep`). `freshStepFails` reruns one line search with fresh curvature
+  from a point. None of it changes where the search stops.
 - `gp-fitting-math.ts` exports the objective (`negativeLikelihood`), the box (`fittingBox`) and the start
   (`fittingStart`) that `gpFitted` already used, so a test can replay the search.
 - `tests/engine/scipyStopRules.ts` re-checks the reported rule from outside: gtol (settled, projected gradient within
   scipy's gtol), ftol (settled, the last step lowered the value by no more than scipy's ftol relative to it), both only
   with the budget unspent, since the budget is checked first; budget (unsettled, maxiter or maxfun reached, whatever
-  the slope); line search (unsettled, within the budget, past gtol, and a fresh line search from the stop fails too).
+  the slope); line search (unsettled, past gtol, and a fresh line search from the stop fails too, within the budget as
+  scipy checks it: maxiter, and maxfun at the last accepted step, since scipy checks maxfun only after an accepted
+  step and the line search that fails after it may itself run past maxfun; #338).
 - `tests/engine/gprScipyStop.ts` replays GPR's search. The generated property replaces "fits to a maximum": the
   formula's hyperparameters are the replayed stop's, and the reported rule holds there. "Never below the start" and
   the scikit-learn fixtures stay as they were.
 - Pins: every seed reported on #201 and #245, and those met in other gate runs and review; fixed GPR tables that
   stop by gtol, ftol and a failed line search, pinned by rule only, since the kind can turn on Math's last bits across
   Node versions; and, in `test_projectedBfgs.ts`, each kind of stop on exact arithmetic with doctored stops that each
-  clause alone rejects.
+  clause alone rejects, and a line search that scipy and the engine both end past maxfun.
 
 ## Scope
 

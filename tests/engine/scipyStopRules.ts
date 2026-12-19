@@ -24,6 +24,9 @@ const isFtolStop = (stop: ProjectedBfgsResult): boolean =>
 
 const budgetSpent = (stop: ProjectedBfgsResult): boolean => stop.iterations >= MAX_ITERATIONS || stop.evaluations > MAX_EVALUATIONS;
 
+/** The budget as scipy checks it after the last accepted step: the line search that failed after it may run past maxfun. */
+const budgetSpentBeforeLineSearch = (stop: ProjectedBfgsResult): boolean => stop.iterations >= MAX_ITERATIONS || stop.evaluationsAtLastStep > MAX_EVALUATIONS;
+
 /** Whether a converged rule holds: settled, the budget unspent (it is checked first), and gtol or ftol at the stop. */
 function convergedHolds(stop: ProjectedBfgsResult, slope: number): boolean {
   if (!stop.settled || budgetSpent(stop)) return false;
@@ -31,11 +34,11 @@ function convergedHolds(stop: ProjectedBfgsResult, slope: number): boolean {
 }
 
 /** Whether the rule the stop reports holds there: gtol or ftol, the budget spent whatever the slope, or a line search
- *  that fails again when run fresh from the stop, past gtol and within the budget. */
+ *  that fails again when run fresh from the stop, past gtol and within the budget as it stood at the last accepted step. */
 export function ruleHolds(stop: ProjectedBfgsResult, objective: (x: number[]) => ValueAndGradient, box: Box): boolean {
   const slope = projectedSlope(stop.x, objective([...stop.x]).gradient, box);
   if (stop.stop === "gtol" || stop.stop === "ftol") return convergedHolds(stop, slope);
   if (stop.settled) return false;
   if (stop.stop === "budget") return budgetSpent(stop);
-  return !budgetSpent(stop) && slope > GRADIENT_TOLERANCE && freshStepFails(objective, [...stop.x], box, stop.iterations);
+  return !budgetSpentBeforeLineSearch(stop) && slope > GRADIENT_TOLERANCE && freshStepFails(objective, [...stop.x], box, stop.iterations);
 }
