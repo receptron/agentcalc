@@ -1,70 +1,71 @@
-# fix: GPR's fit goes on past scipy's ftol stop, to the gradient (#245, #201)
+# fix: GPR's fit settles only at a stationary point (#245, #201)
 
 ## Observed
 
-The generated property "fits to a maximum: no small move of a hyperparameter within the bounds raises the
-likelihood" in `tests/engine/test_gaussianProcessFit.ts` failed at random seeds on every kernel, on PRs that do not
-touch GPR. Every seed reported on #245 and #201 reproduces on main.
+The generated property "fits to a maximum" in `tests/engine/test_gaussianProcessFit.ts` failed at random seeds on
+every kernel, on PRs that do not touch GPR. Every seed reported on #245 and #201 reproduces on main.
 
 ## Cause: the search stops short of a maximum (an engine defect)
 
-Each failing trial was traced with the search instrumented (scratch only):
+The engine's search is a projected BFGS that stops by scipy's L-BFGS-B rules. Its path is not L-BFGS-B's, so where it
+stops differs from where scipy stops. Each failing trial was traced with the search instrumented (scratch only):
 
-- The fit never stopped on the gradient. It stopped on scipy's ftol rule (one step lowering −log likelihood by at
-  most `1e7·ε` of it) with the projected gradient far past gtol.
-- The probe's rise is many orders of magnitude above the likelihood's rounding, so it is no floating-point noise.
-- Searching on from the stop raises the likelihood in every case, sometimes by whole units.
-- The stop is not at any local maximum, so it is not a different maximum either.
+- The fit never stopped on the gradient. It stopped on ftol (one step lowering −log likelihood by at most `1e7·ε`
+  of it) with the projected gradient far past gtol.
+- The probe's rise is many orders of magnitude above the likelihood's rounding at those points.
+- Searching on from the stop raises the likelihood in every case, sometimes by whole units. The stop is no
+  stationary point, so it is not a different maximum either.
 
-The mechanism: on a flat ridge (amplitude against noise, a length scale with little effect) the inverse Hessian
-BFGS learned elsewhere shrinks the step to almost nothing, so one step barely lowers the value and ftol ends the
-search. scikit-learn stops early on the same tables too, usually with a ConvergenceWarning. Its stopping points do not
-match the engine's, because the two searches follow different paths. Example, seed 158066, trial 0 (Matérn):
-the likelihood was −12.7136 at the stop, scikit-learn reaches −11.6141, and the fixed fit reaches the same.
+The mechanism: on a flat ridge (amplitude against noise, a length scale with little effect), BFGS's learned
+curvature shrinks the step to almost nothing, so one step barely lowers the value and ftol ends the search.
+scikit-learn also stops early on most of these tables, usually with a ConvergenceWarning, at points of its own.
 
 ## Fix
 
-- `projectedBfgs` takes a stop rule. The default, `SCIPY_STOP`, is scipy's L-BFGS-B, unchanged.
-- `gpFitted` uses `TO_THE_GRADIENT`: no ftol, and a step that barely lowers the value under a learned inverse
-  Hessian starts it afresh at the identity instead of ending the search. The search then ends only where the
-  projected gradient is within gtol, where a step along the gradient itself lowers nothing, or on scipy's budgets.
-  Up to the point where scipy's ftol would stop, the path is scipy's own, so a fit that stopped on the gradient is
-  unchanged.
+- `projectedBfgs` takes a `StopRule`. The default, `SCIPY_STOP`, is unchanged. With `freshAfterStall`, a step that
+  lowers too little under learned curvature restarts the curvature at the identity, and a stall along the gradient
+  itself ends the search unsettled. Only the projected gradient within gtol is a settled stop. `isStationary` is
+  exported.
+- `stationarySearch` (new) runs `projectedBfgs`. Where it ends with the projected gradient past gtol (a stall, a
+  failed line search, its budgets), rounds of `coordinateSweep` (new, values only, steps from 1 down to 2⁻²⁰ in
+  each log hyperparameter, the best point kept) alternate with `projectedBfgs` from the best point. The rounds
+  stop at a stationary point, or when a sweep lowers nothing or their own evaluation budget runs out: a best-effort
+  exit.
+- `gpFitted` uses it with `{ decreaseTolerance: 0, freshAfterStall: true }`.
 
-Two first attempts were dropped:
+Best-effort exits remain where the likelihood's double rounding exceeds what its remaining slope gives over any step.
+For example, y = x on 0…9 with a rational quadratic: tiny moves change the likelihood by about 1e-3 in doubles, while
+a 60-digit evaluation shows a smooth slope. There the fit stops at a point no coordinate step improves. In 60-digit
+arithmetic too, that point has a higher likelihood than main's stop.
 
-- Restarting the scipy-rule search from its stop while a restart lowered the value by more than ftol. It left fits
-  with the gradient still past gtol, because a fresh start's first step along a small gradient lowers the value by
-  about the gradient's square, which can be below ftol.
-- Dropping ftol alone. BFGS's learned curvature can shrink a step until it lowers nothing at all, with a large
-  gradient left, which is why a stalled step now restarts the curvature estimate.
+Two earlier attempts were dropped:
 
-## The property, restated from the stop rule
+- Restarting the scipy-rule search while a restart lowered the value by more than ftol. It left gradients past gtol.
+- Dropping ftol alone. Learned curvature can shrink a step until it lowers nothing, with a large gradient left.
 
-The old threshold, a rise of 1e-7 of the likelihood, was not derived from anything. A fit that stops on the
-gradient promises that no log hyperparameter's slope is past gtol. A move of h may therefore rise by gtol·|h| to
-first order, plus two terms:
+## The property: stationarity, checked on the gradient
 
-- On a ridge or a bound face the likelihood can curve up along a coordinate at such a stop. The probe measures that
-  second-order part from the pair of opposite moves and sets it aside.
-- The rounding of the two likelihoods compared. `tests/engine/gprLikelihoodRounding.ts` bounds it to first order:
-  ½ Σ |ααᵀ − K⁻¹|ᵢⱼ · |δKᵢⱼ|, where each correlation's relative rounding is a few ε times what its formula
-  amplifies. For the rational quadratic that is α, because the formula raises a rounded base to the power α. For the
-  RBF and Matérn kernels it is the scaled distance in the exponent. The bound only matters for a rational
-  quadratic with α near its upper bound. There, for example at seed 100627 with α at 1e5, the likelihood is
-  jagged at the 1e-7 level and the analytic gradient points the wrong way.
+"Fits to a stationary point": the projected analytic gradient at the fit is within gtol, or, at a best-effort exit,
+no step of the coordinate search's sizes along any one log hyperparameter raises the likelihood
+(`tests/engine/gprStationarity.ts`). The first clause is the guarantee. The second is the engine's own exit
+condition, checked from outside.
+
+The earlier probe, with pair-averaged curvature and a per-kernel rounding allowance, is gone. Its rounding factors
+were estimates, not bounds, and the pair average measured a central difference.
 
 ## scikit-learn parity
 
-The scikit-learn fixtures (clean cases only) still match within their tolerances. One pinned test, a single point
-with amplitude 45000, documented scikit-learn stopping on ftol one step from the start. The engine now goes on to
-the gradient there, so that test checks that the likelihood rises past scikit-learn's and the noise's slope ends
-within gtol.
+The clean scikit-learn fixtures still match within their tolerances. Two pinned tests document where the engine now
+goes past scikit-learn's stop:
+
+- A single point with amplitude 45000, where scikit-learn stops on ftol one step from the start.
+- Points 1E154 apart with α 1E308, where the first slope overflows and scikit-learn stays at the start. The
+  coordinate rounds lower the amplitude to its bound there, raising the likelihood.
 
 ## Verification
 
 - Every seed on #245 and #201 passes.
-- The property over many seeds per kernel, run sequentially, with a scratch sweep that forces the kernel.
-- Break-verify: with the old fit restored, the test fails on the reported seeds.
-- A differential of main's fit beside the new one over generated tables. Every changed fit has a higher
-  likelihood.
+- The property over many seeds per kernel, run sequentially, counting best-effort exits.
+- A differential of main's fit beside the new one over generated tables: no fit loses likelihood.
+- Pins: y = x on 0…7 and 0…9 (higher than main's stop, and main's stop fails the property); seed 158066's first
+  table (likelihood above −12 and the gradient within gtol). With `freshAfterStall` false it fails.
