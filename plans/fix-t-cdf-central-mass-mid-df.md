@@ -18,28 +18,33 @@ large x, could be about a unit off, and ½ + mass then lands two units away wher
 ## Change
 
 - `square-ratio-log-math.ts` (new, pure): ln(t²/ν) as the plain double 2·ln t − ln ν, which every route reads as
-  before, and what that double left out, from each number's binade (ln 2 times the exponent as a pair, plus the
-  mantissa's log).
+  before, and what that double left out, from each number's binade (ln 2 times the exponent and the mantissa's log,
+  each as a pair).
 - `ratio-share-math.ts`: `logsOfRatioShare` also returns what ln(1 − x) left out: the low part of ln r times its slope,
   and the rounding of its own sum. `logX` and `logComplement` are formed exactly as before.
 - `special-functions.ts`: `regularizedBetaFromLogs` takes that low part, optional, and hands it to the small-shape route
   only.
 - `small-shape-past-turn-math.ts`: M's double is the same plain sum; a caller that passes a low part gets M with each
   step's rounding and that low part beside it, b·M by TwoProduct (its own rounding kept where Veltkamp's split
-  overflows, for an M near the largest double), and e^(b·M) − 1 from e^(b·M) as a pair, so the answer is rounded once
-  and the mass at a large t is the rounded value; the t quantile decides from that mass at the largest double whether
-  its root is a double. A caller that passes none takes the old arithmetic: where ln y is not large, M's own parts
+  overflows, for an M near the largest double), and e^(b·M) − 1 as a pair (its Taylor series for a small b·M, from
+  e^(b·M) as a pair otherwise). For a = ½ and a y small enough that the series term is far below M's pair digits, M is ln y plus the far-tail shape series as one pair, so
+  M's own parts are not each rounded. A caller that passes none takes the old arithmetic: where ln y is not large, M's own parts
   are rounded about as much as their sum, and the pairs would move answers either way by that rounding.
 - `student-central-mass-math.ts`: the mass passes the low part for ν below the CDF's bound, where the mass is the
   CDF's answer. Above it b is large enough that M's own parts set its digits, and the pairs only moved the t
   quantile's root, sometimes further from its target.
+- `distribution-math.ts` / `student-central-mass-math.ts`: the t quantile's search decides at the largest double
+  whether its root is a double at all. A rounded mass equal to ½ − q there does not say which side the exact mass is
+  on, and t's spacing there is far wider than the mass's, so the central search compares the mass as a pair with
+  ½ − q at that point only; elsewhere, and in the capped search, the rounded mass is compared as before.
 - `student-lower-tail-route-math.ts`: the bound moves up to where the mass, measured against mpmath, stays within
   a unit of ½ + mass at the sampled t; above it, near t ≈ √ν, the mass's incomplete beta passes a unit.
 
 ## Scope
 
 - Changed: the CDF for x > 0 (and SF for x < 0, KS.1SAMP, one-sample KS.TEST) for ν below the new bound; the t
-  quantile there, through the shared mass. Other callers of the incomplete beta and of `logsOfRatioShare` are
+  quantile there, through the shared mass, including the capped search under the conjugate posteriors (`BAYES.NORMAL`
+  with no numeric sample reaches it), whose ends may move by the last digits. Other callers of the incomplete beta and of `logsOfRatioShare` are
   unchanged, bit for bit.
 - Left open (#351 stays open): ν from the new bound up to `LARGE_DF`. There the mass's incomplete beta near t ≈ √ν,
   and from ν near ½ the incomplete beta at ordinary shapes the mass and the tail share, are the limit.

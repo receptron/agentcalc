@@ -10,6 +10,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { studentCdf, studentQuantile, studentTwoTailQuantile, studentUpperTail } from "../../src/engine/functions/distribution-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { logsOfRatioShare } from "../../src/engine/functions/ratio-share-math.ts";
+import { farHalfShapePair } from "../../src/engine/functions/small-shape-past-turn-math.ts";
 import { logSquareRatio } from "../../src/engine/functions/square-ratio-log-math.ts";
 import { studentCentralMass } from "../../src/engine/functions/student-central-mass-math.ts";
 import { CENTRAL_MASS_DF_BELOW, isCentralMassRoute } from "../../src/engine/functions/student-lower-tail-route-math.ts";
@@ -25,8 +26,10 @@ const HALF = 0.5;
 const EARLIER_BOUND = 1e-4;
 const MEASURED_BOUND = 0.03;
 const BOUND_NEIGHBOURS = { below: 0.0299, above: 0.0301 };
-// The pairs keep ln 2 times the exponent far past a double; the mantissas' logs, below 1, each add an ulp of their own.
+// The fixture splits ln(x²/ν) into a double and its rest, so the pair can be held no closer than the rest's own rounding.
 const PAIR_ROOM = 2 * Number.EPSILON;
+// A pair's relative reach, short of its 106 bits by what M's few roundings and the far series' table leave.
+const MASS_PAIR_ROOM = 2 ** -90;
 // Codex's pair across the old ¼ switch, at a ν above the bound: the CDF stepped down there.
 const STEP_PAIR = { lower: 2.7004117814072315e304, upper: 2.700411781407232e304, df: 0.000983 };
 const ADJACENT_PAIRS = 64;
@@ -153,10 +156,16 @@ interface EdgeCase {
   q: number;
   df: number;
   massAtLargest: number;
+  massAtLargestLow: number;
+  rootIsDouble: boolean;
 }
 
 const isEdgeCase = (value: unknown): value is EdgeCase =>
-  isObject(value) && ["q", "df", "massAtLargest"].every((key) => typeof Reflect.get(value, key) === "number");
+  isObject(value) &&
+  ["q", "df", "massAtLargest", "massAtLargestLow"].every((key) => typeof Reflect.get(value, key) === "number") &&
+  typeof Reflect.get(value, "rootIsDouble") === "boolean";
+
+const isFiniteNumber = (value: unknown): boolean => typeof value === "number" && Number.isFinite(value);
 
 describe("the t quantile's root at the largest double (fixtures/student-quantile-edge-reference.json)", () => {
   const edges = referenceCases("student-quantile-edge-reference.json", isEdgeCase);
@@ -165,15 +174,34 @@ describe("the t quantile's root at the largest double (fixtures/student-quantile
     edges.forEach(({ df, massAtLargest }) => assert.equal(studentCentralMass(Number.MAX_VALUE, df), massAtLargest));
   });
 
-  it("answers a finite root where the mass there reaches ½ − q, through both searches and DIST, and none just past it", () => {
-    edges.forEach(({ q, df, massAtLargest }) => {
-      assert.ok(massAtLargest >= HALF - q);
-      assert.ok(Number.isFinite(studentQuantile(q, df)) && Number.isFinite(studentTwoTailQuantile(2 * q, df)), `q ${q}, ν ${df}`);
-      const [answer] = valuesOf([`=DIST("t",A1,{${df},0,1},"ppf")`], [[q]]);
-      assert.ok(typeof answer === "number" && Number.isFinite(answer), `DIST ppf at ${q}: ${String(answer)}`);
-      const past = nextAfter(q, 0);
-      assert.ok(massAtLargest < HALF - past);
-      assert.ok(Number.isNaN(studentQuantile(past, df)), `q ${past}, ν ${df}`);
+  it("keeps the mass there as a pair far past a double's digits", () => {
+    edges.forEach(({ df, massAtLargest, massAtLargestLow }) => {
+      const logRatio = logSquareRatio(Number.MAX_VALUE, df);
+      const { logComplement, logComplementLow } = logsOfRatioShare(logRatio.hi, logRatio.lo);
+      const doubled = farHalfShapePair(Math.exp(logComplement), logComplement, logComplementLow, df / 2);
+      assert.ok(doubled !== undefined, `ν ${df}`);
+      const gap = Math.abs(doubled.hi / 2 - massAtLargest + (doubled.lo / 2 - massAtLargestLow));
+      assert.ok(gap <= MASS_PAIR_ROOM * massAtLargest, `ν ${df}: ${gap}`);
     });
+  });
+
+  it("answers a root there exactly when the exact mass reaches ½ − q, through both searches", () => {
+    edges.forEach(({ q, df, rootIsDouble }) => {
+      const found = [studentQuantile(q, df), studentTwoTailQuantile(2 * q, df)].map(isFiniteNumber);
+      assert.deepEqual(found, [rootIsDouble, rootIsDouble], `q ${q}, ν ${df}`);
+    });
+  });
+
+  // Where the search has no root, DIST answers from the far-tail form, whose own rounding decides near the largest double.
+  it("gives DIST's quantile the search's root where there is one", () => {
+    edges
+      .filter((edge) => edge.rootIsDouble)
+      .forEach(({ q, df }) => assert.deepEqual(valuesOf(['=DIST("t",A1,B1:D1,"ppf")'], [[q], [df], [0], [1]]), [studentQuantile(q, df)]));
+  });
+
+  it("holds cases on both sides, among them masses that round onto ½ − q", () => {
+    assert.ok(edges.some((edge) => edge.rootIsDouble) && edges.some((edge) => !edge.rootIsDouble));
+    assert.ok(edges.some((edge) => edge.massAtLargest === HALF - edge.q && !edge.rootIsDouble));
+    assert.ok(edges.some((edge) => edge.massAtLargest === HALF - edge.q && edge.rootIsDouble));
   });
 });

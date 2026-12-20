@@ -3,8 +3,11 @@
  * absolute digits, so a quantile solved on it stops short; this mass goes to 0 with t and keeps relative ones.
  */
 
+import { ddAdd, ddOf, ddValue, type DoubleDouble } from "./double-double-math";
+import { ddTimesPowerOfTwo } from "./double-double-log-math";
 import { erf } from "./engineering-math";
 import { logsOfRatioShare } from "./ratio-share-math";
+import { farHalfShapePair } from "./small-shape-past-turn-math";
 import { regularizedBetaFromLogs } from "./special-functions";
 import { logSquareRatio } from "./square-ratio-log-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
@@ -32,4 +35,20 @@ export function studentCentralMass(t: number, df: number): number {
   const { logX, logComplement, logComplementLow } = logsOfRatioShare(logRatio.hi, logRatio.lo);
   // Above the CDF's bound b is large enough that M's own parts, not ln y, set its digits, and the pair only moves the quantile's root.
   return HALF * regularizedBetaFromLogs(logX, logComplement, HALF, df / 2, 1, isCentralMassRoute(df) ? logComplementLow : undefined);
+}
+
+/** 2·P(0 < T < t) = I_x(½, ν/2) as a pair, where its far form holds and the CDF's route keeps ln(1 − x)'s low part. */
+function doubledCentralMassPair(t: number, df: number): DoubleDouble | undefined {
+  if (!(isCentralMassRoute(df) && t > 0 && t < Number.POSITIVE_INFINITY)) return undefined;
+  const logRatio = logSquareRatio(t, df);
+  const { logComplement, logComplementLow } = logsOfRatioShare(logRatio.hi, logRatio.lo);
+  return farHalfShapePair(Math.exp(logComplement), logComplement, logComplementLow, df / 2);
+}
+
+/** Whether P(0 < T < t) ≥ target, from the mass as a pair where there is one: a rounded mass equal to the target does
+ *  not say which side of it the mass lies. Elsewhere the rounded mass is compared. */
+export function studentCentralMassReaches(t: number, df: number, target: number): boolean {
+  const doubled = doubledCentralMassPair(t, df);
+  if (doubled === undefined) return studentCentralMass(t, df) >= target;
+  return ddValue(ddAdd(ddTimesPowerOfTwo(doubled, -1), ddOf(-target))) >= 0;
 }

@@ -6,8 +6,9 @@
  * multiplied in once at the end.
  */
 
-import { ddAdd, ddOf, ddValue, twoProduct, twoSum, type DoubleDouble } from "./double-double-math";
+import { ddAdd, ddDivideBy, ddMultiply, ddNegate, ddOf, ddValue, twoProduct, twoSum, type DoubleDouble } from "./double-double-math";
 import { ddExp } from "./double-double-log-math";
+import { farShapeDifference, SERIES_REACH } from "./far-shape-difference-math";
 
 const EULER_GAMMA = 0.5772156649015329;
 // ζ(k) − 1 for k = 2, 3, …: the terms of ln Γ(1 + b) + ln(1 + b) − (1 − γ) b, as (−b)^k (ζ(k) − 1) / k.
@@ -28,11 +29,14 @@ const HALF = 0.5;
 const STIRLING_FROM = 10;
 const EPSILON = 1e-16;
 const MAX_ITERATIONS = 200;
+// Below it S ≈ y/2 is so small that its double's rounding falls under a pair's last digit of M, ln y being past thirty.
+const FAR_Y = 2 ** -50;
 // Below this −expm1(t) is −t to the last bit; above it the answer stays normal when halved, so halving it is exact.
 const LINEAR_BELOW = 1e-300;
-// From here e^x − 1 taken from e^x as a pair keeps far more than a double's digits after the 1 is subtracted; below,
-// Math.expm1's own unit is what is left, and it is already far below the answer's when that answer is ½ + a mass.
+// Below it e^x − 1 as a pair is its Taylor series, whose terms past EXPM1_SERIES_TERMS fall under a pair's last digit;
+// from it e^x − 1 is taken from e^x as a pair, the 1 it subtracts costing a pair at most this many bits.
 const PAIRED_EXPM1_FROM = 2 ** -20;
+const EXPM1_SERIES_TERMS = 7;
 // e^x as a pair holds for |x| below this (double-double-log-math.ts); past it e^x is far below 1 or overflows.
 const PAIRED_EXPM1_BELOW = 340;
 
@@ -118,6 +122,20 @@ function upperLogOverB(y: number, logY: number, a: number, b: number, stirlingRi
   return compensatedSum([logY, Math.log(top + b), -logGammaOnePlusOverB(b), rest, relativeLog(b * series) * series], logYLow);
 }
 
+/** M for a = ½ and a y at most FAR_Y as a pair: ln y, the shape terms, which the far-tail series gives as one pair where
+ *  separately rounded parts would leave M a few ulps of their own size off, and ln(1 + b S)/b, small enough as a double. */
+function farUpperLogOverB(y: number, logY: number, b: number, logYLow: number): DoubleDouble {
+  const series = riseSeries(y, HALF, b);
+  return ddAdd(ddAdd({ hi: logY, lo: logYLow }, farShapeDifference(b)), ddOf(relativeLog(b * series) * series));
+}
+
+const takesFarForm = (y: number, a: number, b: number): boolean => a === HALF && b > 0 && b <= SERIES_REACH && y <= FAR_Y;
+
+function pairedUpperLogOverB(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB, logYLow: number): DoubleDouble {
+  if (takesFarForm(y, a, b)) return farUpperLogOverB(y, logY, b, logYLow);
+  return upperLogOverB(y, logY, a, b, stirlingRiseOverB, logYLow);
+}
+
 /** b·M as a pair, so the product b·M, near the answer's own size, is not rounded before e^(b·M) − 1 is taken. */
 function exponentPair(b: number, logUpperOverB: DoubleDouble): DoubleDouble {
   const [product, error] = twoProduct(b, logUpperOverB.hi);
@@ -126,14 +144,31 @@ function exponentPair(b: number, logUpperOverB: DoubleDouble): DoubleDouble {
   return { hi, lo };
 }
 
-/** e^(hi + lo) − 1 = (e^hi − 1) + e^hi·(e^lo − 1), e^lo − 1 being lo to a double's digits; e^hi − 1 from e^hi as a pair
- *  where that keeps more digits than Math.expm1, so the sum is rounded once. */
-function expm1OfPair({ hi, lo }: DoubleDouble): number {
-  const size = Math.abs(hi);
-  if (!(size >= PAIRED_EXPM1_FROM && size < PAIRED_EXPM1_BELOW)) return Math.expm1(hi) + Math.exp(hi) * lo;
-  const power = ddExp(hi);
-  const shifted = ddAdd(power, ddOf(-1));
-  return shifted.hi + (shifted.lo + power.hi * lo);
+/** e^x − 1 for |x| below PAIRED_EXPM1_FROM as a pair: x(1 + x/2(1 + x/3(…))) by Horner's rule. */
+const expm1SeriesPair = (x: DoubleDouble): DoubleDouble =>
+  ddMultiply(
+    x,
+    Array.from({ length: EXPM1_SERIES_TERMS }, (_, index) => EXPM1_SERIES_TERMS - index).reduce<DoubleDouble>(
+      (sum, n) => ddAdd(ddOf(1), ddMultiply(ddDivideBy(x, n + 1), sum)),
+      ddOf(1),
+    ),
+  );
+
+/** e^(hi + lo) − 1 as a pair: (e^hi − 1) + e^hi·(e^lo − 1), e^lo − 1 being lo to a pair's digits, from e^hi as a pair
+ *  within its domain; past it e^x is far below 1 or overflows, and the double formula is kept. */
+function expm1Pair(x: DoubleDouble): DoubleDouble {
+  const size = Math.abs(x.hi);
+  if (size < PAIRED_EXPM1_FROM) return expm1SeriesPair(x);
+  if (!(size < PAIRED_EXPM1_BELOW)) return ddOf(Math.expm1(x.hi) + Math.exp(x.hi) * x.lo);
+  const power = ddExp(x.hi);
+  return ddAdd(ddAdd(power, ddOf(-1)), ddMultiply(power, ddOf(x.lo)));
+}
+
+/** I_x(½, b) = −(e^(b·M) − 1) as a pair, for a y = 1 − x at most FAR_Y and a b within the far series' reach; undefined
+ *  elsewhere. A caller deciding a comparison the rounded answer ties reads it. */
+export function farHalfShapePair(y: number, logY: number, logYLow: number, b: number): DoubleDouble | undefined {
+  if (!takesFarForm(y, HALF, b)) return undefined;
+  return ddNegate(expm1Pair(exponentPair(b, farUpperLogOverB(y, logY, b, logYLow))));
 }
 
 /** −scale·(e^(b·M) − 1) with M and b·M each rounded to a double. */
@@ -148,7 +183,7 @@ function plainAnswer(b: number, logUpperOverB: number, scale: number): number {
 function pairedAnswer(b: number, logUpperOverB: DoubleDouble, scale: number): number {
   const exponent = exponentPair(b, logUpperOverB);
   if (Math.abs(exponent.hi) < LINEAR_BELOW) return -(b * (scale * ddValue(logUpperOverB)));
-  return -scale * expm1OfPair(exponent);
+  return -scale * ddValue(expm1Pair(exponent));
 }
 
 /** The answer's scale, a power of 2, and what the caller's ln y left out, where it keeps that. */
@@ -168,6 +203,6 @@ export function smallShapePastTurn(
   stirlingRiseOverB: StirlingRiseOverB,
   { scale = 1, logYLow }: PastTurnOptions = {},
 ): number {
-  const logUpperOverB = upperLogOverB(y, logY, a, b, stirlingRiseOverB, logYLow ?? 0);
-  return logYLow === undefined ? plainAnswer(b, logUpperOverB.hi, scale) : pairedAnswer(b, logUpperOverB, scale);
+  if (logYLow === undefined) return plainAnswer(b, upperLogOverB(y, logY, a, b, stirlingRiseOverB, 0).hi, scale);
+  return pairedAnswer(b, pairedUpperLogOverB(y, logY, a, b, stirlingRiseOverB, logYLow), scale);
 }
