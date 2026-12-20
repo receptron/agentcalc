@@ -48,7 +48,7 @@ import {
   namesPieceByPieceCall,
   type LazyArgumentHolder,
 } from "./pieceByPieceCalls";
-import { argumentSpan, readsAlikeAhead } from "./heldReferenceCalls";
+import { argumentSpan, placeholderFence, readsAlikeAhead, withPlaceholders, withPlaceholdersRestored, type SetAsideArgument } from "./heldReferenceCalls";
 import { withDrawsGivenBack } from "./functions/random";
 import { cellsOf } from "./cellArray";
 
@@ -404,16 +404,10 @@ export function resolveReferenceCalls(formula: string, context: EvaluatorContext
   const namesChoice = namesPieceByPieceCall(blanked);
   if (namesChoice && !readsAheadBesideChoice(formula, blanked)) return formula;
   if (namesChoice) return resolvedByPasses(formula, context, true, referenceOf);
-  const { text, setAside } = withUnreadArgumentsSetAside(formula, context, referenceOf);
-  return withSetAsideRestored(resolvedByPasses(text, context, false, referenceOf), setAside);
+  const fence = placeholderFence(formula);
+  const setAside = unreadArgumentsResolved(formula, context, referenceOf);
+  return withPlaceholdersRestored(resolvedByPasses(withPlaceholders(formula, setAside, fence), context, false, referenceOf), setAside, fence);
 }
-
-// Stands in a formula for an argument already resolved, so the passes, which read no string, resolve it only once.
-const setAsidePlaceholder = (at: number): string => `"\u0000${at}\u0000"`;
-
-/** `resolved` with each placeholder written back as the argument it stands for. */
-const withSetAsideRestored = (resolved: string, setAside: readonly string[]): string =>
-  setAside.reduce((text, argument, at) => text.replace(setAsidePlaceholder(at), () => argument), resolved);
 
 /** `formula` with its reference calls resolved by the two passes, as they stand. */
 function resolvedByPasses(formula: string, context: EvaluatorContext, namesChoice: boolean, referenceOf?: ReferenceOf): string {
@@ -422,36 +416,37 @@ function resolvedByPasses(formula: string, context: EvaluatorContext, namesChoic
   return resolved === withIndexRanges ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
 }
 
-/** `formula` with each argument an XLOOKUP, FILTER or ISOMITTED standing in the formula itself reads only when needed
- *  resolved ahead by the passes, its draws given back, and written as a placeholder the passes then leave alone, when it
- *  holds a reference call that may answer anew and the holder is decided not to read it: resolved once, as the passes
- *  resolve it in place, but without draws nothing reads. */
-function withUnreadArgumentsSetAside(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf): SetAside {
-  const holders = holdersOfCallsAnew(formula);
-  return holders.reduceRight<SetAside>((done, holder) => setAsideIfUnread(done, holder, context, referenceOf), { text: formula, setAside: [] });
+/** A formula with its literal-blanked text and, for each position, the `)` closing a `(` there. */
+interface ScannedFormula {
+  readonly formula: string;
+  readonly blanked: string;
+  readonly closes: readonly number[];
 }
 
-/** A formula with the arguments set aside so far written as placeholders, and those arguments resolved, by placeholder. */
-interface SetAside {
-  readonly text: string;
-  readonly setAside: readonly string[];
+/** Each argument an XLOOKUP, FILTER or ISOMITTED standing in the formula itself reads only when needed, in order,
+ *  resolved ahead by the passes with its draws given back, when it holds a reference call that may answer anew and the
+ *  holder is decided not to read it. The caller writes each as a placeholder the passes leave alone, so it is resolved
+ *  once, as the passes resolve it in place, but without draws nothing reads. The holders are disjoint, so each is
+ *  decided on the formula as written. */
+function unreadArgumentsResolved(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf): SetAsideArgument[] {
+  const blanked = blankedLiterals(formula);
+  const scanned: ScannedFormula = { formula, blanked, closes: closingBrackets(blanked) };
+  return holdersOfCallsAnew(scanned).flatMap((holder) => unreadArgumentResolved(scanned, holder, context, referenceOf) ?? []);
 }
 
 /** The holders standing in the formula itself (one each, left to right) of the reference calls the resolver would
  *  resolve ahead whose own text may answer anew. */
-function holdersOfCallsAnew(formula: string): LazyArgumentHolder[] {
-  const blanked = blankedLiterals(formula);
-  const calls = resolvedAheadCallsAnew(formula, blanked);
+function holdersOfCallsAnew(scanned: ScannedFormula): LazyArgumentHolder[] {
+  const calls = resolvedAheadCallsAnew(scanned);
   if (calls.length === 0) return [];
-  return holdersInFormulaAt(blanked, calls)
-    .filter((holder) => namedAlone(blanked, holder))
+  return holdersInFormulaAt(scanned.blanked, calls)
+    .filter((holder) => namedAlone(scanned.blanked, holder))
     .sort((left, right) => left.open - right.open);
 }
 
 /** Where the reference calls the resolver resolves ahead (OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY, and INDEX ending a
- *  range) start in `formula`, for those whose own text may answer anew. */
-function resolvedAheadCallsAnew(formula: string, blanked: string): number[] {
-  const closes = closingBrackets(blanked);
+ *  range) start in the formula, for those whose own text may answer anew. */
+function resolvedAheadCallsAnew({ formula, blanked, closes }: ScannedFormula): number[] {
   const calls = [...matchesStartingNames(blanked, REFERENCE_CALL), ...matchesStartingNames(blanked, INDEX_CALL)].map((match) => {
     const start = match.index ?? 0;
     const close = closes[start + match[0].length - 1] ?? -1;
@@ -469,21 +464,19 @@ function namedAlone(blanked: string, holder: LazyArgumentHolder): boolean {
   return start >= 0 && !followsNameCharacter(blanked, start);
 }
 
-/** `done` with the argument `holder` reads only when needed resolved ahead with its draws given back and written as a
- *  placeholder, when its other arguments answer alike and it is decided not to read that argument. An argument the
- *  parser reads otherwise than its span (malformed text) is left to the passes. */
-function setAsideIfUnread(done: SetAside, holder: LazyArgumentHolder, context: EvaluatorContext, referenceOf?: ReferenceOf): SetAside {
-  const { text, setAside } = done;
-  const blanked = blankedLiterals(text);
-  const close = closingBracket(blanked, holder.open);
+/** The argument `holder` reads only when needed, its span and its text resolved ahead with draws given back, when its
+ *  other arguments answer alike and it is decided not to read that argument. An argument the parser reads otherwise
+ *  than its span (malformed text) is left to the passes. */
+function unreadArgumentResolved(scanned: ScannedFormula, holder: LazyArgumentHolder, context: EvaluatorContext, referenceOf?: ReferenceOf): SetAsideArgument | undefined {
+  const { formula, blanked } = scanned;
+  const close = scanned.closes[holder.open] ?? -1;
   const span = close === -1 ? null : argumentSpan(blanked, holder.open, close, holder.argument);
-  const args = close === -1 ? [] : parseFunctionArgs(text.slice(holder.open + 1, close));
-  const argument = span === null ? undefined : text.slice(span.start, span.end);
-  if (span === null || argument?.trim() !== args[holder.argument]?.trim()) return done;
-  if (!readsAlikeAhead(holder.name, args, answersAlike) || !decidedUnread(holder, args, context)) return done;
+  const args = close === -1 ? [] : parseFunctionArgs(formula.slice(holder.open + 1, close));
+  const argument = span === null ? undefined : formula.slice(span.start, span.end);
+  if (span === null || argument?.trim() !== args[holder.argument]?.trim()) return undefined;
+  if (!readsAlikeAhead(holder.name, args, answersAlike) || !decidedUnread(holder, args, context)) return undefined;
   const resolved = resolvedWithDrawsGivenBack(argument, context, referenceOf);
-  if (resolved === undefined) return done;
-  return { text: `${text.slice(0, span.start)}${setAsidePlaceholder(setAside.length)}${text.slice(span.end)}`, setAside: [...setAside, resolved] };
+  return resolved === undefined ? undefined : { ...span, resolved };
 }
 
 /** `argument` as the passes resolve it, its draws given back; undefined when resolving it fails. */

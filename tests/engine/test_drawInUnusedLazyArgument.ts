@@ -315,6 +315,23 @@ describe("setting aside: failures, names and malformed text", () => {
   });
 });
 
+describe("setting aside: strings the formula already holds", () => {
+  const NUL = "\u0000";
+  const slot = `${NUL}0${NUL}`;
+
+  it("leaves a string spelled as a placeholder as it is, before and inside a holder", () => {
+    assert.equal(answer(`=XLOOKUP("${slot}",{"${slot}"},{123},OFFSET(A1,RAND()*0,0))`), 123);
+    assert.equal(answer(`="${slot}"&ISOMITTED(OFFSET(A1,FOO(),0))`), `${slot}FALSE`);
+  });
+
+  it("leaves such strings as they are beside several holders, and fences past a longer run", () => {
+    const several = `="${slot}"&XLOOKUP(9,A1:A2,A1:A2,OFFSET(A1,RAND(),0))&"${slot}"&ISOMITTED(OFFSET(A1,RAND(),0))&"${NUL}1${NUL}"`;
+    assert.equal(answer(several), `${slot}1${slot}FALSE${NUL}1${NUL}`);
+    const doubled = `${NUL}${NUL}1${NUL}${NUL}`;
+    assert.equal(answer(`=XLOOKUP("${NUL}${slot}${NUL}",A1:A2,A1:A2,OFFSET(A1,RAND()*0,0))&ISOMITTED(OFFSET(A1,RAND(),0))&"${doubled}"`), `1FALSE${doubled}`);
+  });
+});
+
 describe("withDrawsGivenBack", () => {
   const cell = { row: 0, col: 0 };
   const context = { currentCell: cell, functionName: "RAND", getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: () => 0 };

@@ -111,6 +111,7 @@ interface HolderFrame {
   readonly name: string;
   readonly open: number;
   argument: number;
+  readonly outermostCall: HolderFrame | undefined;
 }
 
 /** A call holding a position in an argument it reads only when needed: its name, where its `(` is, which argument. */
@@ -127,6 +128,15 @@ const READS_NO_ARGUMENT = "ISOMITTED";
  *  the call's other arguments decide. A choosing call's are left out: which it reads is its own decision. */
 const readsOneArgumentWhenNeeded = ({ name, argument }: HolderFrame): boolean => name === READS_NO_ARGUMENT || ARGUMENT_READ_WHEN_NEEDED.get(name) === argument;
 
+/** A frame opened at `open` inside `enclosing`, carrying the outermost named call it stands in. */
+function frameOpened(name: string, open: number, enclosing: HolderFrame | undefined): HolderFrame {
+  const frame: { name: string; open: number; argument: number; outermostCall: HolderFrame | undefined } = { name, open, argument: 0, outermostCall: enclosing?.outermostCall };
+  if (frame.outermostCall === undefined && name !== "") frame.outermostCall = frame;
+  return frame;
+}
+
+const holderOf = ({ name, open, argument }: HolderFrame): LazyArgumentHolder => ({ name, open, argument });
+
 /** For each position `at` of literal-blanked text, the call holding it in FILTER's if_empty, XLOOKUP's if_not_found or
  *  ISOMITTED's argument that stands in the formula itself, held by groups alone; one each, in the order of `at`, in one
  *  pass over the text. */
@@ -136,10 +146,10 @@ export function holdersInFormulaAt(blanked: string, at: readonly number[]): Lazy
   const scan: NameScan = { run: "", afterSpace: false };
   const found = new Map<number, LazyArgumentHolder>();
   codeUnits(blanked).forEach((char, index) => {
-    const outermostCall = asked.has(index) ? open.find((frame) => frame.name !== "") : undefined;
-    if (outermostCall !== undefined && readsOneArgumentWhenNeeded(outermostCall)) found.set(outermostCall.open, { ...outermostCall });
     const innermost = open.at(-1);
-    if (OPENS.has(char)) open.push({ name: openedName(char, scan), open: index, argument: 0 });
+    const outermostCall = asked.has(index) ? innermost?.outermostCall : undefined;
+    if (outermostCall !== undefined && readsOneArgumentWhenNeeded(outermostCall)) found.set(outermostCall.open, holderOf(outermostCall));
+    if (OPENS.has(char)) open.push(frameOpened(openedName(char, scan), index, innermost));
     else if (CLOSES.has(char)) open.pop();
     else if (char === "," && innermost !== undefined) innermost.argument += 1;
     scanned(scan, char);
