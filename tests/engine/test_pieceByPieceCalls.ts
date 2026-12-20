@@ -216,10 +216,8 @@ const holdsByReading = ({ name, argument }: { name: string; argument: number }):
 const heldByReading = (text: string, at: number): boolean => openAt(text, at).some(holdsByReading);
 
 /** lazyArgumentHolders' answer at `at`, read from `text` before it alone. */
-const holdersByReading = (text: string, at: number): { name: string; open: number }[] =>
-  openAt(text, at)
-    .filter(holdsByReading)
-    .map(({ name, open }) => ({ name, open }));
+const holdersByReading = (text: string, at: number): { name: string; open: number; argument: number }[] =>
+  openAt(text, at).filter(({ name, argument }) => name === "ISOMITTED" || LAZY_ARGUMENT[name] === argument);
 
 const TRIALS = 400;
 
@@ -227,16 +225,17 @@ describe("lazyArgumentHolders and readsOnlyWhenNeeded", () => {
   it("names each call whose argument read only when needed holds a position, with its bracket", () => {
     const formula = "SUM(XLOOKUP(1,A1:A2,A1:A2,FILTER(B1:B2,B1:B2>0,OFFSET(A1,RAND(),0))))";
     assert.deepEqual(lazyArgumentHolders(formula, formula.indexOf("OFFSET")), [
-      { name: "XLOOKUP", open: formula.indexOf("(", formula.indexOf("XLOOKUP")) },
-      { name: "FILTER", open: formula.indexOf("(", formula.indexOf("FILTER")) },
+      { name: "XLOOKUP", open: formula.indexOf("(", formula.indexOf("XLOOKUP")), argument: 3 },
+      { name: "FILTER", open: formula.indexOf("(", formula.indexOf("FILTER")), argument: 2 },
     ]);
-    assert.deepEqual(lazyArgumentHolders("ISOMITTED(OFFSET(A1,1,0))", "ISOMITTED(".length), [{ name: "ISOMITTED", open: "ISOMITTED".length }]);
+    assert.deepEqual(lazyArgumentHolders("ISOMITTED(OFFSET(A1,1,0))", "ISOMITTED(".length), [{ name: "ISOMITTED", open: "ISOMITTED".length, argument: 0 }]);
   });
 
   it("names none for a position no such argument holds", () => {
     ["XLOOKUP(OFFSET(A1,1,0),A1:A2,A1:A2,1)", "FILTER(A1:A2,OFFSET(A1,1,0)>0,1)", "SUM(OFFSET(A1,1,0))", "XLOOKUP(1,A1:A2,A1:A2,1,OFFSET(A1,1,0))"].forEach(
       (formula) => assert.deepEqual(lazyArgumentHolders(formula, formula.indexOf("OFFSET")), [], formula),
     );
+    assert.deepEqual(lazyArgumentHolders("IF(TRUE,1,OFFSET(A1,1,0))", "IF(TRUE,1,".length), []);
     assert.deepEqual(lazyArgumentHolders("", 0), []);
     assert.deepEqual(lazyArgumentHolders(")XLOOKUP(", 9), []);
   });
@@ -267,7 +266,7 @@ describe("generated: heldBackPositions", () => {
     });
   });
 
-  it(`finds the calls holding each position in an argument read when needed as that position read on its own (seed ${seed})`, () => {
+  it(`finds the calls holding each position in an if_empty, if_not_found or ISOMITTED argument as that position read on its own (seed ${seed})`, () => {
     const random = seededRandom(seed);
     Array.from({ length: TRIALS }, () => formulaText(random)).forEach((text) =>
       [...text].forEach((_, at) =>

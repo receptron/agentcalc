@@ -144,13 +144,6 @@ export const xlookupChosenArgument = (args: string[], context: FunctionContext):
 
 const XLOOKUP_ARGUMENTS = { min: 3, max: 6 };
 
-/** Whether XLOOKUP reads its if_not_found: when nothing matches one lookup value. Undefined for an array of lookup
- *  values, read element by element, and for a call of the wrong argument count. */
-export const xlookupReadsIfNotFound = (args: string[], context: FunctionContext): boolean | undefined => {
-  if (args.length < XLOOKUP_ARGUMENTS.min || args.length > XLOOKUP_ARGUMENTS.max || answersTable((args[0] ?? "").trim())) return undefined;
-  return xlookupSearch(args, context) === -1;
-};
-
 /** The bounds of an argument written as one reference (not a union), or null. */
 function writtenBounds(arg: string): RangeBounds | null {
   const reference = arg.trim();

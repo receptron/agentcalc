@@ -18,35 +18,37 @@ and the calls themselves read their arguments when needed.
 The rule, as what is held back: a reference call in an argument read only when needed (`heldBackPositions`) is left as
 written, to be resolved when that argument is read, when the formula names a choosing call or LET (as before), or when
 the call's own text may answer anew (RAND, RANDBETWEEN, RANDARRAY, NOW, TODAY or a workbook function, called or handed
-by name) and some call holding it there is decided ahead not to read that argument. Deciding ahead reads the holder's
-other arguments, so it is done only when they answer alike: XLOOKUP reads if_not_found when one lookup value matches
-nothing, FILTER reads if_empty when nothing is kept, ISOMITTED never reads its argument. Anything else, an argument that
-is read or one that cannot be told ahead (an array of lookup values, a draw among the other arguments), is resolved
-ahead as before, since many readers of a reference (TYPE, ISREF, CELL, AREAS, a range ending in the call) need it
-written as one.
+by name) and a holder is decided ahead not to read that argument. A holder is decided only when
 
-Holding every drawing call in those arguments was measured and rejected: an argument then read loses its reference
-(`=TYPE(XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,0,0,NOW()*0+3)))` 64 → 16, `=ROWS(XLOOKUP(99,A1:A2,A1:A2,A1:OFFSET(A1,RAND()*0+2,0)))`
-3 → `#VALUE!`).
+1. it is XLOOKUP (if_not_found), FILTER (if_empty) or ISOMITTED, not a choosing call;
+2. it is an operand of the formula itself, held by groups alone: a call holding it in an argument may read it ahead or
+   as a reference (COUNTBLANK, ROWS, ISREF, TYPE, a picking XLOOKUP), and each of those treats text holding a draw
+   otherwise than text holding none;
+3. its other arguments answer alike (no draw, clock or workbook function, called or handed by name), so deciding takes
+   no draw.
 
-XLOOKUP's found reference: the picking reading (`pickedArgument`, chosenArgument.ts) refused any XLOOKUP whose text
-draws, so a call held in its unread if_not_found would lose the reference XLOOKUP finds. It now checks only the arguments
-the pick reads (`readsAlikeAhead`), handing if_not_found on as written.
+Deciding evaluates the holder as written with that argument replaced by a marker string: it reads the argument exactly
+when it answers the marker. The engine's own evaluation reads the other arguments (unary plus, a return range ending in
+a reference call, blank lookup values), so the decision is the holder's own. A failure is undecided.
 
-- `src/engine/heldReferenceCalls.ts` (pure): `leftUntilRead`, the decision; `readsAlikeAhead`, whether a call's
-  arguments other than those read only when needed answer alike.
-- `src/engine/pieceByPieceCalls.ts`: `lazyArgumentHolders` (the calls whose argument read only when needed holds a
-  position) and `readsOnlyWhenNeeded`.
-- `FunctionDefinition.readsArgumentWhenNeeded` (registry.ts), set for XLOOKUP, FILTER and ISOMITTED.
-- `src/engine/referenceCalls.ts`: both passes ask `leftUntilRead` for each call, with the call's own text.
+Anything else is resolved ahead as before.
+
+Measured and rejected:
+- holding every drawing call in those arguments: an argument that is then read loses its reference
+  (`=TYPE(XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,0,0,NOW()*0+3)))` 64 → 16);
+- deciding holders inside other calls' arguments, with XLOOKUP's pick narrowed to the arguments it reads: readers that
+  check a whole argument for draws (argumentReadAhead, COUNTBLANK, the pick) then answer otherwise
+  (`=COUNTBLANK(XLOOKUP(NA(),A1:A2,A1:A2,OFFSET(S!A1,INT(RAND()*0)+2,0)))` `#N/A` → 0).
+
+- `src/engine/heldReferenceCalls.ts` (pure): `leftUntilRead`, the decision; `readsAlikeAhead`.
+- `src/engine/pieceByPieceCalls.ts`: `lazyArgumentHolders`, `readsOnlyWhenNeeded`.
+- `src/engine/referenceCalls.ts`: both passes ask `leftUntilRead` for each call; `decidedUnread` decides a holder.
 
 ## Scope
 
-- Changed: formulas naming no choosing call or LET, for reference calls in XLOOKUP's if_not_found, FILTER's if_empty,
-  ISOMITTED's argument whose own text may answer anew and whose argument is decided unread; and XLOOKUP calls whose
-  if_not_found draws, read as the reference they find.
-- Unchanged: every formula whose reference calls in those arguments answer alike; checked by running main's engine
-  beside this one over generated formulas.
-- Not covered: an argument read, or one that cannot be decided ahead, keeps main's reading ahead (its draw is taken
-  before the draws written to its left); an unused LET binding with a draw (`LET(a,1,b,RAND(),a)` takes the draw), where
-  the resolver is not involved.
+- Changed: formulas naming no choosing call or LET, for reference calls answering anew in the if_not_found, if_empty or
+  argument of an XLOOKUP, FILTER or ISOMITTED that stands in the formula itself and is decided not to read it.
+- Unchanged: every other formula; checked by running main's engine beside this one over generated formulas.
+- Not covered (#349 stays open): such a holder inside another call's argument; an argument whose reading cannot be
+  decided ahead; an argument that is read keeps main's reading ahead, so its draw comes before the draws written to its
+  left; an unused LET binding's draw (`LET(a,1,b,RAND(),a)`), which the resolver does not take.

@@ -9,8 +9,9 @@ import { parseFunctionArgs } from "./expressionText";
 import { blankedLiterals } from "./percentOperator";
 import { stripOuterParens } from "./outerParens";
 import { withDefinedNames } from "./definedNameExpansion";
-import { isSoleRangeReference, isSoleReference } from "./spillCandidate";
-import { answersTable, functionRegistry, numberOrError, type FunctionContext } from "./registry";
+import { isSoleReference } from "./spillCandidate";
+import { answersTable, functionRegistry, numberOrError } from "./registry";
+import { cellsOf } from "./cellArray";
 import { snappedToWhole } from "./digitCount";
 import { answersAnew, evaluatesAlike } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
@@ -40,7 +41,15 @@ import { joinedOnSheets } from "./rangeOperandBrackets";
 import { offsetBase } from "./offsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
-import { computesAnOffsetBase, heldBackPositions, lazyArgumentHolders, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
+import {
+  computesAnOffsetBase,
+  enclosingCalls,
+  heldBackPositions,
+  lazyArgumentHolders,
+  namesHandedAlone,
+  namesPieceByPieceCall,
+  type LazyArgumentHolder,
+} from "./pieceByPieceCalls";
 import { leftUntilRead, readsAlikeAhead } from "./heldReferenceCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
@@ -416,33 +425,37 @@ function heldForItsPiece(formula: string, namesChoice: boolean, context: Evaluat
   };
 }
 
-/** Whether some call holding position `at` of `text` in an argument it reads only when needed is decided ahead, from
- *  its other arguments answering alike, not to read that argument. */
+/** Whether some call holding position `at` of `text` in an argument it reads only when needed is decided ahead not to
+ *  read that argument. */
 function leftUnreadAt(text: string, at: number, context: EvaluatorContext): boolean {
   const blanked = blankedLiterals(text);
-  return lazyArgumentHolders(blanked, at).some(({ name, open }) => {
-    const close = closingBracket(blanked, open);
-    const args = close === -1 ? [] : parseFunctionArgs(text.slice(open + 1, close));
-    const reads = functionRegistry.get(name)?.readsArgumentWhenNeeded;
-    if (close === -1 || reads === undefined || !readsAlikeAhead(name, args, (called) => functionRegistry.isBuiltIn(called))) return false;
-    return decidedRead(() => reads(args, decidingContext(name, context))) === false;
-  });
+  return lazyArgumentHolders(blanked, at).some((holder) => decidedUnread(text, blanked, holder, context));
 }
 
-/** `context` as the call `name` reads its arguments in: a reference to one blank cell is told blank, as the evaluator tells it. */
-const decidingContext = (name: string, context: EvaluatorContext): FunctionContext => ({
-  ...context,
-  functionName: name,
-  isBlankReference: (arg) => {
-    const cell = stripOuterParens(arg.trim()).trim();
-    return isSoleReference(cell) && !isSoleRangeReference(cell) && context.isCellEmpty?.(cell) === true;
-  },
-});
+// Written in place of the argument read only when needed: the holder answers it only when it reads that argument.
+const READ_MARKER = "agentcalc:argument read when needed";
 
-/** What `decide` answers, undefined when deciding fails (the call then answers its failure, decided when read). */
-function decidedRead(decide: () => boolean | undefined): boolean | undefined {
+/** Whether the call `holder` is decided not to read its argument: an operand of the formula itself, its other arguments
+ *  answering alike, and evaluated as written with that argument replaced by a marker, it answers no marker. A failure is
+ *  undecided, and so read ahead. */
+function decidedUnread(text: string, blanked: string, holder: LazyArgumentHolder, context: EvaluatorContext): boolean {
+  const close = closingBracket(blanked, holder.open);
+  const args = close === -1 ? [] : parseFunctionArgs(text.slice(holder.open + 1, close));
+  if (close === -1 || !operandOfFormula(blanked, holder.open) || !readsAlikeAhead(holder.name, args, answersAlike)) return false;
+  const marked = args.map((arg, at) => (at === holder.argument ? `"${READ_MARKER}"` : arg));
+  const answer = answerOrFailure(`${holder.name}(${marked.join(",")})`, context);
+  return answer !== undefined && !cellsOf(answer).includes(READ_MARKER);
+}
+
+/** Whether the call opening its bracket at `open` of literal-blanked text is an operand of the formula itself, held by
+ *  groups alone: an argument of another call may be read by that call ahead or as text (COUNTBLANK, ROWS, ISREF), which
+ *  a held draw would change. */
+const operandOfFormula = (blanked: string, open: number): boolean => enclosingCalls(blanked, open).every((name) => name === "");
+
+/** What `text` answers, a table kept whole; undefined when it fails. */
+function answerOrFailure(text: string, context: EvaluatorContext): FormulaValue | undefined {
   try {
-    return decide();
+    return (context.evaluateValue ?? context.evaluateFormula)(text);
   } catch (failure) {
     if (isFormulaError(failure)) return undefined;
     throw failure;

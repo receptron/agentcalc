@@ -3,7 +3,6 @@
  */
 
 import { readsOnlyWhenNeeded } from "./pieceByPieceCalls";
-import { evaluatesAlike } from "./answersAlike";
 
 /** Where a reference call stands, as the decision reads it. */
 export interface ReferenceCallPlace {
@@ -23,7 +22,7 @@ export interface ReferenceCallPlace {
 export const leftUntilRead = ({ inArgumentReadWhenNeeded, formulaNamesChoice, callAnswersAlike, argumentUnread }: ReferenceCallPlace): boolean =>
   inArgumentReadWhenNeeded && (formulaNamesChoice || (!callAnswersAlike && argumentUnread()));
 
-/** Whether every argument a call `name` reads other than those it reads only when needed answers alike each time, so
- *  deciding the call ahead takes no draw its own evaluation would take. */
-export const readsAlikeAhead = (name: string, args: readonly string[], isBuiltIn: (called: string) => boolean): boolean =>
-  args.every((arg, at) => readsOnlyWhenNeeded(name, at) || evaluatesAlike(arg, isBuiltIn));
+/** Whether every argument a call `name` reads other than those it reads only when needed answers alike each time
+ *  (`answersAlike`), so deciding the call ahead takes no draw its own evaluation would take. */
+export const readsAlikeAhead = (name: string, args: readonly string[], answersAlike: (text: string) => boolean): boolean =>
+  args.every((arg, at) => readsOnlyWhenNeeded(name, at) || answersAlike(arg));

@@ -23,7 +23,6 @@ import { closingBracket, indexCallReference, resolvedCall } from "../referenceCa
 import { blankedLiterals } from "../percentOperator";
 import { parseFunctionArgs } from "../expressionText";
 import { readingThrough, referenceThrough, type ArgumentReading } from "../referenceThroughChoice";
-import { readsAlikeAhead } from "../heldReferenceCalls";
 
 type Remembered = { value: FormulaValue } | { thrown: unknown };
 
@@ -107,17 +106,15 @@ function letReadingOf(arg: string, evaluate: (text: string) => FormulaValue, ref
 const CALLED_NAME = /^([A-Z][\w.]*)\s*\(/i;
 
 /** The argument a whole call to a function answering a reference it picks (XLOOKUP) answers with, as
- *  written; null for any other text and for a call whose picking may answer anew when evaluated again. */
+ *  written; null for any other text and for a call that may answer anew when evaluated again. */
 function pickedArgument(arg: string, context: FunctionContext): string | null {
   const call = stripOuterParens(arg.trim());
   const name = (CALLED_NAME.exec(call)?.[1] ?? "").toUpperCase();
   const pick = functionRegistry.get(name)?.chosenArgument;
   const open = call.indexOf("(");
   if (pick === undefined || closingBracket(blankedLiterals(call), open) !== call.length - 1) return null;
-  const args = parseFunctionArgs(call.slice(open + 1, -1));
-  // The argument read only when needed (XLOOKUP's if_not_found) is handed on as written, so a draw there is not taken here.
-  if (!readsAlikeAhead(name, args, (called) => functionRegistry.isBuiltIn(called))) return null;
-  return pick(args, {
+  if (!evaluatesAlike(call, (called) => functionRegistry.isBuiltIn(called))) return null;
+  return pick(parseFunctionArgs(call.slice(open + 1, -1)), {
     ...context,
     functionName: name,
     isBlankReference: context.isBlankReference ?? namesBlankCell(context),

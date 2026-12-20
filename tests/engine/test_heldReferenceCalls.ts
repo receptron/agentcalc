@@ -4,9 +4,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { leftUntilRead, readsAlikeAhead } from "../../src/engine/heldReferenceCalls.ts";
+import { evaluatesAlike } from "../../src/engine/answersAlike.ts";
 
 const FLAGS = [false, true];
-const isBuiltIn = (name: string): boolean => ["SUM", "RAND", "NOW", "OFFSET", "XLOOKUP", "FILTER"].includes(name.toUpperCase());
+const BUILT_IN = ["SUM", "RAND", "NOW", "OFFSET", "XLOOKUP", "FILTER"];
+const alike = (text: string): boolean => evaluatesAlike(text, (name) => BUILT_IN.includes(name.toUpperCase()));
 
 describe("leftUntilRead", () => {
   it("waits only in an argument read when needed, beside a choosing call or for a call answering anew in one decided unread", () => {
@@ -40,10 +42,10 @@ describe("leftUntilRead", () => {
 
 describe("readsAlikeAhead", () => {
   it("passes over the arguments a call reads only when needed", () => {
-    assert.equal(readsAlikeAhead("XLOOKUP", ["1", "A1:A2", "A1:A2", "RAND()"], isBuiltIn), true);
-    assert.equal(readsAlikeAhead("FILTER", ["A1:A2", "A1:A2>0", "OFFSET(A1,RAND(),0)"], isBuiltIn), true);
-    assert.equal(readsAlikeAhead("ISOMITTED", ["OFFSET(A1,RAND(),0)"], isBuiltIn), true);
-    assert.equal(readsAlikeAhead("XLOOKUP", ["SUM(1)", "A1:A2", "A1:A2"], isBuiltIn), true);
+    assert.equal(readsAlikeAhead("XLOOKUP", ["1", "A1:A2", "A1:A2", "RAND()"], alike), true);
+    assert.equal(readsAlikeAhead("FILTER", ["A1:A2", "A1:A2>0", "OFFSET(A1,RAND(),0)"], alike), true);
+    assert.equal(readsAlikeAhead("ISOMITTED", ["OFFSET(A1,RAND(),0)"], alike), true);
+    assert.equal(readsAlikeAhead("XLOOKUP", ["SUM(1)", "A1:A2", "A1:A2"], alike), true);
   });
 
   it("refuses a draw, the clock or a function not built in among the arguments it reads", () => {
@@ -53,10 +55,10 @@ describe("readsAlikeAhead", () => {
       ["FILTER", ["A1:A2", "A1:A2>RAND()", "1"]],
       ["XLOOKUP", ["MYFUNC(1)", "A1:A2", "A1:A2", "1"]],
       ["SUM", ["RAND()"]],
-    ].forEach(([name, args]) => assert.equal(readsAlikeAhead(String(name), [...args], isBuiltIn), false, `${String(name)}(${String(args)})`));
+    ].forEach(([name, args]) => assert.equal(readsAlikeAhead(String(name), [...args], alike), false, `${String(name)}(${String(args)})`));
   });
 
   it("reads a call with no arguments as alike", () => {
-    assert.equal(readsAlikeAhead("XLOOKUP", [], isBuiltIn), true);
+    assert.equal(readsAlikeAhead("XLOOKUP", [], alike), true);
   });
 });

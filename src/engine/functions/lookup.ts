@@ -33,7 +33,7 @@ import {
 import { BLANK_ELEMENT } from "../blankElement";
 import type { CellValue } from "../types";
 import { propagatedError } from "../formulaError";
-import { xlookupChosenArgument, xlookupHandler, xlookupReadsIfNotFound, xmatchHandler } from "./xlookup";
+import { xlookupChosenArgument, xlookupHandler, xmatchHandler } from "./xlookup";
 import { lookupCellOf, lookupRowsOf } from "../lookupBlankCells";
 
 /** MATCH's, VLOOKUP's and HLOOKUP's position: match type 0 exact, 1 the largest value not past the
@@ -386,7 +386,6 @@ functionRegistry.register({
   name: "XLOOKUP",
   handler: xlookupHandler,
   chosenArgument: xlookupChosenArgument,
-  readsArgumentWhenNeeded: xlookupReadsIfNotFound,
   minArgs: 3,
   maxArgs: 6,
   spills: true,

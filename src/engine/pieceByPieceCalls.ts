@@ -113,9 +113,23 @@ interface HolderFrame {
   argument: number;
 }
 
-/** The calls whose argument read only when needed holds position `at` of literal-blanked text, outermost first, each
- *  with its name and where its `(` is. */
-export function lazyArgumentHolders(blanked: string, at: number): { name: string; open: number }[] {
+/** A call holding a position in an argument it reads only when needed: its name, where its `(` is, which argument. */
+export interface LazyArgumentHolder {
+  readonly name: string;
+  readonly open: number;
+  readonly argument: number;
+}
+
+// The one call reading every argument only when needed whose reading no value decides: ISOMITTED reads none.
+const READS_NO_ARGUMENT = "ISOMITTED";
+
+/** Whether the frame is FILTER's if_empty, XLOOKUP's if_not_found or ISOMITTED's argument: an argument whose reading
+ *  the call's other arguments decide. A choosing call's are left out: which it reads is its own decision. */
+const readsOneArgumentWhenNeeded = ({ name, argument }: HolderFrame): boolean => name === READS_NO_ARGUMENT || ARGUMENT_READ_WHEN_NEEDED.get(name) === argument;
+
+/** The calls holding position `at` of literal-blanked text in FILTER's if_empty, XLOOKUP's if_not_found or ISOMITTED's
+ *  argument, outermost first. */
+export function lazyArgumentHolders(blanked: string, at: number): LazyArgumentHolder[] {
   const open: HolderFrame[] = [];
   const scan: NameScan = { run: "", afterSpace: false };
   codeUnits(blanked.slice(0, at)).forEach((char, index) => {
@@ -125,7 +139,7 @@ export function lazyArgumentHolders(blanked: string, at: number): { name: string
     else if (char === "," && innermost !== undefined) innermost.argument += 1;
     scanned(scan, char);
   });
-  return open.filter((frame) => holdsBack({ ...frame, inherited: false })).map(({ name, open: at }) => ({ name, open: at }));
+  return open.filter(readsOneArgumentWhenNeeded).map(({ name, open: at, argument }) => ({ name, open: at, argument }));
 }
 
 /** A bracket open at a position, as computesAnOffsetBase reads it: its call's name, which argument, and whether it
