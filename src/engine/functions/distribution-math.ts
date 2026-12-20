@@ -14,7 +14,7 @@ import { nextAfter, twoSum } from "./double-double-math";
 import { logsOfRatioShare } from "./ratio-share-math";
 import { logBeta, regularizedBetaFromLogs, regularizedGammaUpper } from "./special-functions";
 import { sampleMean } from "./sampleMean";
-import { LARGE_DF, studentCentralMass } from "./student-central-mass-math";
+import { LARGE_DF, studentCentralMass, studentCentralMassReaches } from "./student-central-mass-math";
 import { isCentralMassRoute } from "./student-lower-tail-route-math";
 import { targetScale } from "./subnormal-target-math";
 import { BRACKET_CAP, CAPPED_BELOW_LARGEST, TO_LARGEST_DOUBLE, type BracketRule } from "./doubling-bracket-math";
@@ -171,13 +171,17 @@ interface QuantileEquation {
   falling: boolean;
   scale: number;
   rule: BracketRule;
+  reachesTarget?: (t: number, df: number) => boolean;
 }
 
 /** From q = ¼ up the tail holds too few relative digits for a small t, so the quantile solves the mass
  *  P(0 < T < t) = ½ − q instead, which is exact there. A tail target is `scaledTarget` / `scale`, a subnormal
  *  one compared at its scale. */
 function quantileEquation(q: number, scaledTarget: number, scale: number, rule: BracketRule): QuantileEquation {
-  if (isCentralProbability(q)) return { measure: studentCentralMass, target: 0.5 - q, falling: false, scale: 1, rule };
+  if (isCentralProbability(q)) {
+    const target = 0.5 - q;
+    return { measure: studentCentralMass, target, falling: false, scale: 1, rule, reachesTarget: (t, df) => studentCentralMassReaches(t, df, target) };
+  }
   return { measure: (t, df) => studentUpperTail(t, df, scale), target: scaledTarget, falling: true, scale, rule };
 }
 
@@ -185,8 +189,15 @@ const directionOf = (equation: QuantileEquation): number => (equation.falling ? 
 /** Whether a measure of `value` puts t below the root. */
 const isBelowRoot = (equation: QuantileEquation, value: number): boolean => directionOf(equation) * (value - equation.target) > 0;
 
+/** Whether t is below the root. Whether the root is a double at all is decided at the largest double, where a measure
+ *  that keeps more than its rounding is read: a rounded mass equal to the target there leaves the root on either side. */
+function isBelowRootAt(equation: QuantileEquation, t: number, df: number): boolean {
+  if (t === Number.MAX_VALUE && equation.reachesTarget !== undefined) return !equation.reachesTarget(t, df);
+  return isBelowRoot(equation, equation.measure(t, df));
+}
+
 /** A t ≥ 0 at or above the root, found by doubling from 1; NaN where the root is past the largest double. */
-const upperBracket = (equation: QuantileEquation, df: number): number => equation.rule.top(1, (t) => isBelowRoot(equation, equation.measure(t, df)));
+const upperBracket = (equation: QuantileEquation, df: number): number => equation.rule.top(1, (t) => isBelowRootAt(equation, t, df));
 
 /** One safeguarded Newton step on ln measure(t) = ln target, kept inside [low, high]. */
 function newtonStep(t: number, equation: QuantileEquation, df: number, bracket: { low: number; high: number }): number {
