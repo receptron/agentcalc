@@ -12,22 +12,33 @@ const ANSWERS_ANEW = new Set(["RAND", "RANDBETWEEN", "RANDARRAY", "NOW", "TODAY"
 const NAME_RUN = new RegExp(`[${NAME_CHARACTERS}]+`, "gu");
 const NAME_START = /[\p{L}_]/u;
 const OPENS_CALL = /\s*\(/y;
+const NAMES_SHEET = /!/y;
 
-/** Each name in literal-blanked text, from its first letter or `_`, and whether a `(` follows it (a call) or not (the
- *  name written alone). Each run of name characters is read once, so a long name costs no more than its length. */
-function namesWritten(blanked: string): { readonly name: string; readonly called: boolean }[] {
+/** How a name is written: called (`(` follows), naming a sheet (`!` follows) or alone. */
+type NameUse = "called" | "sheet" | "alone";
+
+/** Each name in literal-blanked text, from its first letter or `_`, and how it is used. Each run of name characters is
+ *  read once, so a long name costs no more than its length. */
+function namesWritten(blanked: string): { readonly name: string; readonly use: NameUse }[] {
   return Array.from(blanked.matchAll(NAME_RUN)).flatMap((run) => {
-    OPENS_CALL.lastIndex = (run.index ?? 0) + run[0].length;
     const start = run[0].search(NAME_START);
-    return start === -1 ? [] : [{ name: run[0].slice(start), called: OPENS_CALL.test(blanked) }];
+    return start === -1 ? [] : [{ name: run[0].slice(start), use: useAfter(blanked, (run.index ?? 0) + run[0].length) }];
   });
 }
 
-/** The names called in literal-blanked text: each run of name characters followed by `(`, from its first letter or `_`. */
-export const calledNames = (blanked: string): string[] => namesWritten(blanked).flatMap(({ name, called }) => (called ? [name] : []));
+/** How the name ending at `end` of `blanked` is used, read from what follows it. */
+function useAfter(blanked: string, end: number): NameUse {
+  [OPENS_CALL.lastIndex, NAMES_SHEET.lastIndex] = [end, end];
+  if (OPENS_CALL.test(blanked)) return "called";
+  return NAMES_SHEET.test(blanked) ? "sheet" : "alone";
+}
 
-/** The names written alone in literal-blanked text, as a function handed by name to a helper (`MAP(A1:A2,RAND)`). */
-export const namesWrittenAlone = (blanked: string): string[] => namesWritten(blanked).flatMap(({ name, called }) => (called ? [] : [name]));
+/** The names called in literal-blanked text: each run of name characters followed by `(`, from its first letter or `_`. */
+export const calledNames = (blanked: string): string[] => namesWritten(blanked).flatMap(({ name, use }) => (use === "called" ? [name] : []));
+
+/** The names written alone in literal-blanked text, neither called nor naming a sheet, as a function handed by name to a
+ *  helper (`MAP(A1:A2,RAND)`). */
+export const namesWrittenAlone = (blanked: string): string[] => namesWritten(blanked).flatMap(({ name, use }) => (use === "alone" ? [name] : []));
 
 /** Whether the function `name` answers anew each time it is called: a draw or the clock. */
 export const answersAnew = (name: string): boolean => ANSWERS_ANEW.has(name.toUpperCase());
