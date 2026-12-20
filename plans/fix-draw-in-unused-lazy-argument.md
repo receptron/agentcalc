@@ -30,16 +30,20 @@ resolved as the passes would resolve it, with the draws that takes given back (`
    draws nothing, and answers no cell that follows the marker (a cell equal to the marker is probed again with a second
    marker; only a cell that changes with it counts as read).
 
-The argument is then written as a placeholder string the passes do not read, fenced by a run of NUL longer than any
-the formula holds so it matches none of the formula's own strings, and all placeholders are written back in one pass
-once the passes are done, so it is resolved by one run of the passes, as in place (a second run would resolve further: an INDEX ending a range whose
+The argument is then written as a placeholder: a whole double-quoted literal, which the passes do not read, holding
+NUL, a tag no literal of the formula spells that way, and its number. Once the passes are done, every placeholder is
+written back in one pass, and only where a whole double-quoted literal, read as the engine reads literals, is one, so
+the formula's own strings and the sheet names the passes write stay as they are. A formula whose brackets do not pair
+by kind is left to the passes as they stand. The argument is thus so it is resolved by one run of the passes, as in place (a second run would resolve further: an INDEX ending a range whose
 base the first run resolved). The text then is the text the passes give, so every reader of the formula (an operator taking the reference XLOOKUP
 finds, `referencedOperands`, `pickedArgument`, a whole-text check for draws) sees what it sees on main: calls the passes
 leave as text stay text, a draw beside the call stays, and the formula's own strings stay as written. Only the draws differ, and the holder never reads the
-argument they went into. A probe that drew is undecided because a function drawing with its seed left out (LHS,
+argument they went into. This is not a licence to write any value-neutral draw as a value: a draw beside the call
+changes how the argument is read once written as a value, so the generated oracle keeps to draws inside the call's
+own arguments, and the rest is compared with main. A probe that drew is undecided because a function drawing with its seed left out (LHS,
 SAMPLE, RANDOM.DRAW) is not in the list of item 4, and the draw the probe reaches need not be the one the holder
 reaches. Each holder is decided once, on the formula as written, however many calls the argument holds: the holders
-are disjoint, so the formula is scanned once and the placeholders written in one pass.
+are disjoint, so the formula is blanked and scanned once and the placeholders written in one pass.
 
 Anything else is resolved ahead as before.
 
@@ -54,8 +58,8 @@ Measured and rejected:
   then vanish, so an operator reading the found reference sees blanks otherwise
   (`=XLOOKUP(1,A1:A2,A11:B12,OFFSET(A1,RAND()*0,0)+RAND()*0)=""` `{FALSE,FALSE}` → `{TRUE,TRUE}`).
 
-- `src/engine/heldReferenceCalls.ts` (pure): `readsAlikeAhead`, `argumentSpan`, `placeholderFence`, `withPlaceholders`,
-  `withPlaceholdersRestored`.
+- `src/engine/heldReferenceCalls.ts` (pure): `readsAlikeAhead`, `argumentSpan`, `placeholderTag`, `doubleQuotedLiterals`,
+  `withPlaceholders`, `withPlaceholdersRestored`, `bracketsPair`.
 - `src/engine/pieceByPieceCalls.ts`: `holdersInFormulaAt` (one pass over the text for every call asked about),
   `readsOnlyWhenNeeded`.
 - `src/engine/referenceCalls.ts`: `unreadArgumentsResolved` ahead of both passes (`resolvedByPasses`, the passes
