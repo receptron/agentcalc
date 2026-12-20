@@ -195,14 +195,21 @@ describe("QUADPROG's search where a release is rounding", () => {
     );
   });
 
-  it("does not take back a release whose sign the solve settles, even where the rounded step turns back", () => {
-    // On (−3t, 0, t), 0 ≤ t ≤ 2/3, the objectives fall to −0.05 and −2/3; the search cannot settle these, so an error.
-    assert.deepEqual(spilled("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,-1E33,-1},{0,3,0;0,0,-1},{0;0},{3,3,9},0,{-2,2;-2,2;-2,2})"), ["#NUM!"]);
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,-1E33*INDEX(p,2)-INDEX(p,3)),{0,0,0},-2,2,,{0,3,0;0,0,-1},{0;0},{3,3,9},0)"), ["#NUM!"]);
+  it("does not take back a release whose exact multiplier is negative, even where the rounded step turns back", () => {
+    // Along a feasible line from 0 each objective falls (z ≥ 0 weighs exactly −1); the search cannot settle these, so
+    // an error as on main, never the false optimum 0.
+    [
+      "=QUADPROG({1,0,0;0,1,0;0,0,1},{0,-1E33,-1},{0,3,0;0,0,-1},{0;0},{3,3,9},0,{-2,2;-2,2;-2,2})",
+      "=MINIMIZE(LAMBDA(p,-1E33*INDEX(p,2)-INDEX(p,3)),{0,0,0},-2,2,,{0,3,0;0,0,-1},{0;0},{3,3,9},0)",
+      "=QUADPROG({1,0,0;0,1,0;0,0,1},{0,-1E33,-1},{0,7,0;0,0,-1},{0;0},{1,10,2},0,{-2,2;-2,2;-2,2})",
+      "=MINIMIZE(LAMBDA(p,-1E33*INDEX(p,2)-INDEX(p,3)),{0,0,0},-2,2,,{0,7,0;0,0,-1},{0;0},{1,10,2},0)",
+      "=QUADPROG({1,0,0;0,1,0;0,0,1},{0,-1E50,-1},{0,3,0;0,0,-1},{0;0},{1,3,1},0,{-2,2;-2,2;-2,2})",
+      "=MINIMIZE(LAMBDA(p,-1E50*INDEX(p,2)-INDEX(p,3)),{0,0,0},-2,2,,{0,3,0;0,0,-1},{0;0},{1,3,1},0)",
+    ].forEach((formula) => assert.deepEqual(spilled(formula), ["#NUM!"], formula));
   });
 
   it("takes the full step where the released row lies beyond it", () => {
-    // The last row's slack is one ε, so the full step never reaches it and main drops the y side there.
+    // The last row's slack is one ε, so the full step never reaches it; main drops that row and keeps y ≤ 0.
     const found = activeSetSearch(
       {
         q: IDENTITY_4,

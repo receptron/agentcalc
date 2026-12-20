@@ -28,7 +28,8 @@ import {
   type NoisyGradient,
   type SubspaceStep,
 } from "./quadratic-step-math";
-import { isRoundingRelease, isSignOpen, type BlockingShare } from "./rounding-release-math";
+import { exactMultiplierSign } from "./exact-multiplier-sign-math";
+import { isRoundingRelease, type BlockingShare } from "./rounding-release-math";
 
 /** normal·x ≤ rhs, or = rhs for an equality; a box's row names its variable and bound, so x can be set to it. */
 export interface Constraint {
@@ -50,8 +51,7 @@ export interface Point {
 }
 
 /** Where the search is: the point, the constraints held at equality, and whether x minimises over them; the
- *  constraint the last move released when its sign was open, and those whose release was undone as rounding in this
- *  working set. */
+ *  constraint the last move released, and those whose release was undone as rounding in this working set. */
 export interface SearchState extends Point {
   working: number[];
   atMinimum: boolean;
@@ -104,9 +104,8 @@ export function constraintMultipliers(problem: ActiveSetProblem, state: SearchSt
   return problem.constraints.map((_, index) => fitted[state.working.indexOf(index)]?.value ?? 0);
 }
 
-/** The lowest-numbered working inequality whose multiplier is negative beyond its rounding, and whether the solve
- *  leaves that sign open; none at the optimum. */
-function leavingConstraint(problem: ActiveSetProblem, state: SearchState): { index: number; signOpen: boolean } | undefined | SpreadsheetError {
+/** The lowest-numbered working inequality whose multiplier is negative beyond its rounding; none at the optimum. */
+function leavingConstraint(problem: ActiveSetProblem, state: SearchState): number | undefined | SpreadsheetError {
   const noise = gradientNoise(problem, problem.c, state.x);
   const multipliers = workingMultipliers(normalsOf(problem, state.working), gradientAt(problem, state.x), noise);
   if (isSpreadsheetErrorValue(multipliers)) return multipliers;
@@ -115,10 +114,7 @@ function leavingConstraint(problem: ActiveSetProblem, state: SearchState): { ind
     if (state.keptOnRounding.includes(index)) return false;
     return problem.constraints[index]?.equality === false && multiplier !== undefined && multiplier.value < -multiplier.noise;
   });
-  if (leaving.length === 0) return undefined;
-  const index = Math.min(...leaving);
-  const multiplier = multipliers[state.working.indexOf(index)];
-  return { index, signOpen: multiplier !== undefined && isSignOpen(multiplier) };
+  return leaving.length === 0 ? undefined : Math.min(...leaving);
 }
 
 // A direction or a blocking distance is exact to a few ε of its largest term.
@@ -182,8 +178,7 @@ function atMinimum(problem: ActiveSetProblem, state: SearchState): "moved" | "op
   const leaving = leavingConstraint(problem, state);
   if (isSpreadsheetErrorValue(leaving)) return leaving;
   if (leaving === undefined) return "optimal";
-  const released = leaving.signOpen ? leaving.index : undefined;
-  Object.assign(state, { working: state.working.filter((index) => index !== leaving.index), atMinimum: false, released });
+  Object.assign(state, { working: state.working.filter((index) => index !== leaving), atMinimum: false, released: leaving });
   return "moved";
 }
 
@@ -199,12 +194,19 @@ function stepTo(problem: ActiveSetProblem, state: SearchState, step: SubspaceSte
   return "moved";
 }
 
+/** Whether, with `released` held again at a vertex, its multiplier is exactly 0 or more at x: the release was rounding. */
+function isExactlyHeld(problem: ActiveSetProblem, state: SearchState, released: number): boolean {
+  const working = [...state.working, released];
+  const sign = exactMultiplierSign(normalsOf(problem, working), problem.q, problem.c, state.x, working.length - 1);
+  return sign !== undefined && sign >= 0;
+}
+
 /** The step after a release, or the release undone as rounding (see rounding-release-math.ts): the row is held again
  *  and kept from release while the working set stays the one it was kept in. Any step taken frees every kept row. */
 function stepAfterRelease(problem: ActiveSetProblem, state: SearchState, step: SubspaceStep, blocking: BlockingShare | undefined): "moved" | "unbounded" {
   const released = state.released;
   state.released = undefined;
-  if (released !== undefined && isRoundingRelease(released, blocking, step.ray)) {
+  if (released !== undefined && isRoundingRelease(released, blocking, step.ray) && isExactlyHeld(problem, state, released)) {
     Object.assign(state, { working: [...state.working, released], keptOnRounding: [...state.keptOnRounding, released], atMinimum: true });
     return "moved";
   }

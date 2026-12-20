@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isRoundingRelease, isSignOpen } from "../../src/engine/functions/rounding-release-math.ts";
+import { isRoundingRelease } from "../../src/engine/functions/rounding-release-math.ts";
 
 describe("isRoundingRelease", () => {
   it("is true when the released constraint blocks the step at length 0", () => {
@@ -33,29 +33,5 @@ describe("isRoundingRelease", () => {
 
   it("reads index 0 as a constraint like any other", () => {
     assert.equal(isRoundingRelease(0, { index: 0, length: 0, lengthNoise: 0 }, false), true);
-  });
-});
-
-describe("isSignOpen", () => {
-  it("is open where the correction brings a tiny negative back to 0", () => {
-    assert.equal(isSignOpen({ value: -(2 ** -260), noise: 0, correction: 2 ** -260, correctionRounding: 0 }), true);
-  });
-
-  it("is open where the corrected value is within the correction's size", () => {
-    assert.equal(isSignOpen({ value: -1e-30, noise: 0, correction: 0.9e-30, correctionRounding: 0 }), true);
-  });
-
-  it("is settled for a multiplier the correction leaves clearly negative", () => {
-    assert.equal(isSignOpen({ value: -0.9, noise: 1e-14, correction: -0.1, correctionRounding: 0 }), false);
-    assert.equal(isSignOpen({ value: -1, noise: 0, correction: 0, correctionRounding: 0 }), false);
-  });
-
-  it("counts the noise and the correction's rounding toward an open sign", () => {
-    assert.equal(isSignOpen({ value: -2, noise: 1, correction: 0, correctionRounding: 1 }), true);
-    assert.equal(isSignOpen({ value: -2, noise: 1, correction: 0, correctionRounding: 0.5 }), false);
-  });
-
-  it("is open at exactly 0", () => {
-    assert.equal(isSignOpen({ value: 0, noise: 0, correction: 0, correctionRounding: 0 }), true);
   });
 });

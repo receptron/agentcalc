@@ -11,7 +11,6 @@ import { orthogonalComplement } from "./factorization-math";
 import { largestMagnitude, scaleExponent } from "./equilibration";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { dot, transpose } from "./linear-algebra-math";
-import { exactDot, exactResidual } from "./exact-residual-math";
 import { leastSquaresSolution } from "./least-squares-solve-math";
 import type { Matrix } from "./matrix-math";
 
@@ -178,13 +177,10 @@ export function subspaceStep(curvature: Curvature, basis: Matrix, gradient: read
   return { direction: summed(directions, weights, n), ray };
 }
 
-/** A working constraint's multiplier and its rounding; and the exact correction its solve leaves (the stationarity
- *  residual carried back through the solve), with that correction's own rounding. */
+/** A working constraint's multiplier and its rounding. */
 export interface Multiplier {
   value: number;
   noise: number;
-  correction: number;
-  correctionRounding: number;
 }
 
 /** The multipliers λ with Nᵀ·λ = −g, least squares over the working normals N, each with the rounding g's noise carries
@@ -198,20 +194,10 @@ export function workingMultipliers(normals: Matrix, gradient: readonly number[],
   const reach = noise.map((_, k) => leastSquaresSolution(columns, shifted(unitVector(noise.length, k))));
   const failed = reach.find(isSpreadsheetErrorValue);
   if (failed !== undefined) return failed;
-  const residual = exactResidual(
-    transpose(normals),
-    gradient.map((value) => -value),
-    values,
-  );
-  return values.map((value, i) => {
-    const reachOfI = reach.map((column) => (Array.isArray(column) ? (column[i] ?? 0) : 0));
-    return {
-      value,
-      noise: sumOfProducts(reachOfI, noise),
-      correction: exactDot(reachOfI, residual),
-      correctionRounding: DEPENDENCE_SHARE * sumOfProducts(reachOfI, residual),
-    };
-  });
+  return values.map((value, i) => ({
+    value,
+    noise: reach.reduce((sum, column, k) => sum + (Array.isArray(column) ? Math.abs(column[i] ?? 0) : 0) * (noise[k] ?? 0), 0),
+  }));
 }
 
 export const unitVector = (n: number, at: number, sign = 1): number[] => Array.from({ length: n }, (_, j) => (j === at ? sign : 0));
