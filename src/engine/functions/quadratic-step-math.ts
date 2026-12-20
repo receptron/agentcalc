@@ -11,6 +11,7 @@ import { orthogonalComplement } from "./factorization-math";
 import { largestMagnitude, scaleExponent } from "./equilibration";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { dot, transpose } from "./linear-algebra-math";
+import { exactResidual } from "./exact-residual-math";
 import { leastSquaresSolution } from "./least-squares-solve-math";
 import { multiplierRounding } from "./multiplier-rounding-math";
 import type { Matrix } from "./matrix-math";
@@ -197,7 +198,12 @@ export function workingMultipliers(normals: Matrix, gradient: readonly number[],
   const failed = reach.find(isSpreadsheetErrorValue);
   if (failed !== undefined) return failed;
   const columnsReached = reach.filter((column): column is number[] => Array.isArray(column));
-  const rounding = multiplierRounding(columnsReached, gradient, noise, DEPENDENCE_SHARE);
+  const residual = exactResidual(
+    transpose(normals),
+    gradient.map((value) => -value),
+    values,
+  );
+  const rounding = multiplierRounding(columnsReached, noise, residual);
   return values.map((value, i) => ({ value, noise: rounding[i] ?? 0 }));
 }
 

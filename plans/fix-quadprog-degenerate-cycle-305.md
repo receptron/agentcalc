@@ -18,14 +18,17 @@ at random.
 
 ## Change
 
-- Each multiplier's rounding also carries the solve's own: a least-squares solve is exact to a few ε of its largest
-  entry, so the part of λ that gradient entry k sets is exact to DEPENDENCE_SHARE · max_i |reach_ik| · |g_k|. The rule
-  lives in a pure function in its own file and `workingMultipliers` adds it.
+- Each multiplier's rounding also carries the solve's own error. For the consistent system Nᵀ·λ = −g the computed λ
+  is off by (Nᵀ)⁺ applied to its exact residual, so that residual is carried back through the same reach as the
+  gradient's noise. The rule lives in a pure function in its own file (`multiplier-rounding-math.ts`) and
+  `workingMultipliers` adds it.
+- Rejected: an allowance of a few ε of each gradient entry times its largest reach. It fixed this program but hid the
+  multiplier of #292's 2^45 case, which `test_minimizeConstraintsReview.ts` pins as answered.
 - A test pins the program above (QUADPROG answers 0) and the rule in both directions.
 
 ## Scope
 
 - Only the allowance a multiplier must pass to leave the working set. #292 is the other side of the same allowance (a
-  real negative multiplier read as 0 beside large gradient entries); this change does not address it and is kept per
-  gradient entry so it does not widen that case beyond its own entry's scale. #229 and #293 are untouched.
+  real negative multiplier read as 0 beside large gradient entries); this change does not address it, and the
+  residual-based allowance leaves its pinned cases as they were. #229 and #293 are untouched.
 - Verified by an old-against-new run of `solveQuadraticProgramWithMultipliers` over generated programs.

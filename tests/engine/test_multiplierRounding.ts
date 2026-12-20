@@ -2,34 +2,31 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { multiplierRounding } from "../../src/engine/functions/multiplier-rounding-math.ts";
 
-const SHARE = 2 ** -10;
-
 describe("multiplierRounding", () => {
-  it("gives a multiplier the gradient entry does not reach the solve's rounding of that entry's part", () => {
-    // Entry 1 sets only the second multiplier, exactly; the solve can still leave a rounding of 5 in the first.
+  it("carries the solve's residual back to a multiplier whose gradient entry has no noise", () => {
+    // λ₀ solved as −2⁻²⁶⁰ where it is exactly 0 leaves that residual on its own equation.
     assert.deepEqual(
       multiplierRounding(
         [
-          [1, 0],
+          [-1, 0],
           [0, 1],
         ],
-        [0, 5],
         [0, 0],
-        SHARE,
+        [2 ** -260, 0],
       ),
-      [5 * SHARE, 5 * SHARE],
+      [2 ** -260, 0],
     );
   });
 
   it("carries each entry's noise through its reach", () => {
-    assert.deepEqual(multiplierRounding([[2, 0]], [0], [3], SHARE), [6, 0]);
+    assert.deepEqual(multiplierRounding([[2, 0]], [3], [0]), [6, 0]);
   });
 
-  it("scales the solve's share by the largest multiplier the entry moves", () => {
-    assert.deepEqual(multiplierRounding([[-4, 1]], [2], [0], SHARE), [8 * SHARE, 8 * SHARE]);
+  it("adds the residual to the noise of the same entry", () => {
+    assert.deepEqual(multiplierRounding([[-4, 1]], [1], [-2]), [12, 3]);
   });
 
-  it("is 0 where the gradient and its noise are 0", () => {
+  it("is 0 where the noise and the residual are 0, whatever the reach", () => {
     assert.deepEqual(
       multiplierRounding(
         [
@@ -38,36 +35,34 @@ describe("multiplierRounding", () => {
         ],
         [0, 0],
         [0, 0],
-        SHARE,
       ),
       [0, 0],
     );
   });
 
-  it("is only the carried noise with no solve share", () => {
+  it("is 0 for a multiplier no entry reaches", () => {
     assert.deepEqual(
       multiplierRounding(
         [
-          [1, 2],
-          [3, 4],
+          [0, 1],
+          [0, 2],
         ],
-        [9, 9],
+        [5, 5],
         [1, 1],
-        0,
       ),
-      [4, 6],
+      [0, 18],
     );
   });
 
   it("is empty with no gradient entries", () => {
-    assert.deepEqual(multiplierRounding([], [], [], SHARE), []);
+    assert.deepEqual(multiplierRounding([], [], []), []);
   });
 
-  it("reads a gradient or noise entry it is not given as 0", () => {
-    assert.deepEqual(multiplierRounding([[1], [1]], [4], [1], SHARE), [1 + 4 * SHARE]);
+  it("reads a noise or residual entry it is not given as 0", () => {
+    assert.deepEqual(multiplierRounding([[1], [1]], [1], []), [1]);
   });
 
-  it("reads a negative gradient entry by its size", () => {
-    assert.deepEqual(multiplierRounding([[1]], [-4], [0], SHARE), multiplierRounding([[1]], [4], [0], SHARE));
+  it("reads a negative residual by its size", () => {
+    assert.deepEqual(multiplierRounding([[1]], [0], [-4]), multiplierRounding([[1]], [0], [4]));
   });
 });
