@@ -434,6 +434,64 @@ describe("setting aside: reads made ahead", () => {
   });
 });
 
+describe("setting aside: no calculation set off ahead", () => {
+  /** The sheet `rows` (null for an empty cell) calculates to, with iteration settings when given. */
+  function calculated(rows: (string | number | null)[][], iterativeCalculation?: { enabled: boolean; maxIterations: number }) {
+    const data = rows.map((row) => row.map((v) => (v === null ? {} : { v })));
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data, ...(iterativeCalculation ? { iterativeCalculation } : {}) }]);
+    assert.ok(sheet, "the sheet is calculated");
+    return {
+      at: (row: number, col: number) => cellAt(sheet.data, row, col),
+      loops: sheet.circularLoops ?? [],
+      errors: sheet.errors.map(({ error }) => error),
+      iterations: sheet.iteration?.iterations,
+    };
+  }
+
+  it("spills a table whose lookup reads past the cell it picks as main does, with no loop", () => {
+    ["RAND()*0", "FOO()"].forEach((inner) => {
+      const sheet = calculated([
+        [1, 2],
+        [3, 4],
+        [`=XLOOKUP(1,A1:A2,B2:B3,OFFSET(A1,${inner},0))&SEQUENCE(1,2)`, null],
+      ]);
+      assert.deepEqual([sheet.at(2, 0), sheet.at(2, 1), sheet.loops.length], ["41", "42", 0], inner);
+    });
+  });
+
+  it("iterates as main does: one pass, the other cell's value unchanged", () => {
+    const sheet = calculated(
+      [
+        [1, "=B1+0.0005"],
+        [3, null],
+        [`=XLOOKUP(1,A1:A2,A2:A3,OFFSET(A1,RAND()*0,0))&"!"`, null],
+      ],
+      { enabled: true, maxIterations: 5 },
+    );
+    assert.deepEqual([sheet.at(0, 1), sheet.at(2, 0), sheet.iterations], [0.0005, "3!", 1]);
+  });
+
+  it("finds only the loops main finds when another loop forces the traced calculation", () => {
+    const own = calculated([["=ISOMITTED(OFFSET(A1,A1+RAND()*0,0))+OFFSET(A1,SQRT(1,2),0)", "=B1"]]);
+    assert.deepEqual([own.loops, own.errors.some((error) => error.startsWith("SQRT"))], [[[{ sheet: "S", row: 0, col: 1 }]], true]);
+    const unselected = calculated([
+      [1, null, "=C1"],
+      [3, null, null],
+      [`=XLOOKUP(1,A1:A2,A2:A3,OFFSET(A1,RAND()*0,0))&"!"`, null, null],
+    ]);
+    assert.deepEqual([unselected.at(2, 0), unselected.loops], ["3!", [[{ sheet: "S", row: 0, col: 2 }]]]);
+  });
+
+  it("answers as main beside a table still to spill into what the holder reads", () => {
+    const sheet = calculated([
+      ["=XLOOKUP(1,{1;2},B1:B2,OFFSET(B1,RAND()*0,0))", "=SEQUENCE(2)"],
+      [null, null],
+      ["=SEQUENCE(2)", null],
+    ]);
+    assert.deepEqual([sheet.at(0, 0), sheet.at(0, 1), sheet.at(1, 1), sheet.at(2, 0), sheet.at(3, 0)], [1, 1, 2, 1, 2]);
+  });
+});
+
 describe("withDrawsGivenBack", () => {
   const cell = { row: 0, col: 0 };
   const context = { currentCell: cell, functionName: "RAND", getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: () => 0 };

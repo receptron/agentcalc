@@ -1,12 +1,14 @@
 /**
  * Evaluating a formula ahead of its own evaluation, to decide something about it, without changing what the calculation
- * then does: such an evaluation may read only cells already calculated, and when asked, leaves no trace of its reads.
+ * then does: such an evaluation calculates no formula cell and reads no cell a table still to be calculated may reach,
+ * so it sets off no calculation, probes no table and records no read against one.
  */
 
-/** Thrown when an evaluation ahead reaches a cell not yet calculated: calculating it there would do so out of turn. */
+/** Thrown when an evaluation ahead would calculate a formula cell or read a cell a pending table may reach: doing so
+ *  there could calculate, probe or record out of turn. */
 export class SpeculativeReadRefused extends Error {
   constructor() {
-    super("A cell not yet calculated was read ahead of the formula's own evaluation");
+    super("A cell was read ahead of the formula's own evaluation that only its turn may read");
     this.name = "SpeculativeReadRefused";
   }
 }
@@ -14,26 +16,22 @@ export class SpeculativeReadRefused extends Error {
 /** The evaluations ahead under way in a calculation. */
 export interface Speculation {
   depth: number;
-  quiet: number;
   refused: boolean;
 }
 
-export const newSpeculation = (): Speculation => ({ depth: 0, quiet: 0, refused: false });
+export const newSpeculation = (): Speculation => ({ depth: 0, refused: false });
 
-/** What an evaluation ahead answered; undefined, refused, when it reached a cell not yet calculated. */
+/** What an evaluation ahead answered; undefined, refused, when it reached a cell it may not read. */
 export interface SpeculativeAnswer<T> {
   readonly answer: T | undefined;
   readonly refused: boolean;
 }
 
-/** How an evaluation ahead is run: `quiet` leaves its reads out of the loop finding. */
-export type Speculate = <T>(evaluate: () => T, quiet: boolean) => SpeculativeAnswer<T>;
+/** How an evaluation ahead is run. */
+export type Speculate = <T>(evaluate: () => T) => SpeculativeAnswer<T>;
 
-/** Whether reads are being made ahead, so a cell not yet calculated must not be calculated. */
+/** Whether reads are being made ahead, so no formula cell may be calculated and no pending table reached. */
 export const speculating = (speculation: Speculation): boolean => speculation.depth > 0;
-
-/** Whether reads are left out of the loop finding. */
-export const readsQuietly = (speculation: Speculation): boolean => speculation.quiet > 0;
 
 /** Marks the evaluation ahead refused and stops it; the mark stays even where a caller swallows the throw. */
 export function refuseSpeculativeRead(speculation: Speculation): never {
@@ -41,13 +39,12 @@ export function refuseSpeculativeRead(speculation: Speculation): never {
   throw new SpeculativeReadRefused();
 }
 
-/** `evaluate` run ahead under `speculation`: refused once it reaches a cell not yet calculated, whatever it then
- *  answered. Any other throw is passed on. */
-export function speculatively<T>(speculation: Speculation, evaluate: () => T, quiet: boolean): SpeculativeAnswer<T> {
+/** `evaluate` run ahead under `speculation`: refused once it reaches a cell it may not read, whatever it then answered.
+ *  Any other throw is passed on. */
+export function speculatively<T>(speculation: Speculation, evaluate: () => T): SpeculativeAnswer<T> {
   const outerRefused = speculation.refused;
   speculation.refused = false;
   speculation.depth += 1;
-  speculation.quiet += quiet ? 1 : 0;
   try {
     const answer = evaluate();
     return speculation.refused ? { answer: undefined, refused: true } : { answer, refused: false };
@@ -56,7 +53,6 @@ export function speculatively<T>(speculation: Speculation, evaluate: () => T, qu
     throw failure;
   } finally {
     speculation.depth -= 1;
-    speculation.quiet -= quiet ? 1 : 0;
     speculation.refused = outerRefused || speculation.refused;
   }
 }

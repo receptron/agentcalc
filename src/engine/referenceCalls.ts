@@ -502,7 +502,7 @@ function unreadArgumentResolved(
  *  formula's own evaluation then decides which failure, if any, it reports. */
 function resolvedWithDrawsGivenBack(argument: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string | undefined {
   try {
-    return aheadOfTurn(context, false, () => withDrawsGivenBack(context.currentCell, () => resolvedByPasses(argument, context, false, referenceOf)).answer);
+    return aheadOfTurn(context, () => withDrawsGivenBack(context.currentCell, () => resolvedByPasses(argument, context, false, referenceOf)).answer);
   } catch {
     return undefined;
   }
@@ -528,17 +528,15 @@ function decidedUnread(holder: LazyArgumentHolder, args: readonly string[], cont
  *  fails or draws, since its own evaluation would then draw otherwise. */
 function markedCells(holder: LazyArgumentHolder, args: readonly string[], marker: string, context: EvaluatorContext): readonly FormulaValue[] | undefined {
   const marked = args.map((arg, at) => (at === holder.argument ? `"${marker}"` : arg));
-  const probed = aheadOfTurn(context, true, () =>
-    withDrawsGivenBack(context.currentCell, () => answerOrFailure(`${holder.name}(${marked.join(",")})`, context)),
-  );
+  const probed = aheadOfTurn(context, () => withDrawsGivenBack(context.currentCell, () => answerOrFailure(`${holder.name}(${marked.join(",")})`, context)));
   return probed === undefined || probed.answer === undefined || probed.drew ? undefined : cellsOf(probed.answer);
 }
 
-/** `evaluate` run ahead of the formula's own evaluation; undefined, as undecided, when it reaches a cell not yet
- *  calculated, which only the formula's own evaluation may calculate. `quiet` leaves its reads out of the loop finding. */
-function aheadOfTurn<T>(context: EvaluatorContext, quiet: boolean, evaluate: () => T): T | undefined {
+/** `evaluate` run ahead of the formula's own evaluation; undefined, as undecided, when it would calculate a formula cell
+ *  or read a cell a pending table may reach, which only the formula's own evaluation may do. */
+function aheadOfTurn<T>(context: EvaluatorContext, evaluate: () => T): T | undefined {
   if (context.speculate === undefined) return evaluate();
-  const { answer, refused } = context.speculate(evaluate, quiet);
+  const { answer, refused } = context.speculate(evaluate);
   return refused ? undefined : answer;
 }
 

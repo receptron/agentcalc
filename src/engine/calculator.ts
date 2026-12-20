@@ -50,7 +50,7 @@ import { arrayFormulaRanges } from "./arrayFormulaRanges";
 import { fittedAnswer } from "./arrayFormulaFit";
 import { sheetCellReads } from "./sheetCellReads";
 import { sheetEvaluation } from "./sheetEvaluation";
-import { readsQuietly, refuseSpeculativeRead, speculating, speculatively } from "./speculativeReads";
+import { refuseSpeculativeRead, speculating, speculatively } from "./speculativeReads";
 import { sheetFinish } from "./sheetFinish";
 import { tableSetOf } from "./tables";
 import { withStructuredReferences } from "./structuredReferences";
@@ -314,7 +314,6 @@ function openSheet(
   // error value in the cell — never a swallowed bare string/number (#2359).
   const calculateFormulaCell = (formulaText: string, { cells, row, col }: CellPosition): CellValue => {
     const positionKey = `${row},${col}`;
-    if (speculating(speculation) && !evaluated.has(positionKey)) refuseSpeculativeRead(speculation);
     const tracedKey = trace.recording ? traceKeyOf(row, col) : null;
     if (tracedKey !== null && trace.loopCells.has(tracedKey)) return answerLoopCell(formulaText, { cells, row, col });
     if (calculating.has(positionKey)) {
@@ -380,6 +379,7 @@ function openSheet(
 
   /** A formula cell's value, calculated once; a loop cell's value is kept for the next pass. */
   const resolveFormulaCell = (formulaText: string, position: CellPosition): CellValue => {
+    if (speculating(speculation)) refuseSpeculativeRead(speculation);
     const earlier = lastPassValue(position.row, position.col);
     if (earlier !== undefined) return earlier;
     const value = calculateFormulaCell(formulaText, position);
@@ -408,7 +408,6 @@ function openSheet(
 
   /** A read of a cell, for finding loops: of the formula there, or of the formula whose table spilled there. */
   const noteReadAt = (row: number, col: number): void => {
-    if (readsQuietly(speculation)) return;
     if (isFormulaSource(data[row]?.[col])) noteRead(trace, traceKeyOf(row, col));
     const spilledFrom = spilledCells.get(`${row},${col}`)?.anchor;
     if (spilledFrom) noteRead(trace, traceKeyOf(spilledFrom.row, spilledFrom.col));
@@ -519,7 +518,7 @@ function openSheet(
     journal,
     cellsBeingCalculated,
     sparklines,
-    speculate: (evaluate, quiet) => speculatively(speculation, evaluate, quiet),
+    speculate: (evaluate) => speculatively(speculation, evaluate),
     resolveSheetData,
     sourceSheetOf,
     getCellValue,

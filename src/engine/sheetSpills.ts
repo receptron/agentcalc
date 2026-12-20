@@ -22,6 +22,7 @@ import { blockingCells, tableReachesArea, type CalculationInProgress, type Defer
 import { knownNotToReach, reachOfAnswer, type TableReach } from "./tableReach";
 import type { ExtentReach, SheetExtent } from "./wholeReferences";
 import { isSameStamp, type ReadStamp } from "./keptReadStamp";
+import { refuseSpeculativeRead, speculating } from "./speculativeReads";
 
 /** A cell a table spilled into, and the formula cell it spilled from. */
 export interface SpilledCell {
@@ -141,6 +142,7 @@ export function sheetSpills(sources: SpillSources) {
   const candidatesUpTo = (row: number): CellCoordinates[] => spillCandidates.slice(pending.start, Math.max(pending.start, endOfRowsUpTo(spillCandidates, row)));
   const isEvaluated = ({ row, col }: CellCoordinates): boolean => evaluated.has(`${row},${col}`);
   const ensureSpillsReaching = (row: number, col: number, from: CellCoordinates = { row, col }): void => {
+    if (speculating(inProgress.speculation) && spillsPendingReaching(row, col)) refuseSpeculativeRead(inProgress.speculation);
     if (pending.start >= spillCandidates.length) return;
     const area: ReadArea = { top: from.row, left: from.col, bottom: row, right: col };
     candidatesUpTo(row).forEach((candidate) => {
