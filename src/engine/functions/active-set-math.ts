@@ -25,7 +25,9 @@ import {
   workingMultipliers,
   type Curvature,
   type NoisyGradient,
+  type SubspaceStep,
 } from "./quadratic-step-math";
+import { isRoundingRelease, type BlockingShare } from "./rounding-release-math";
 
 /** normal·x ≤ rhs, or = rhs for an equality; a box's row names its variable and bound, so x can be set to it. */
 export interface Constraint {
@@ -46,10 +48,13 @@ export interface Point {
   drift: number[];
 }
 
-/** Where the search is: the point, the constraints held at equality, and whether x minimises over them. */
+/** Where the search is: the point, the constraints held at equality, and whether x minimises over them; the
+ *  constraint the last move released, and those whose release proved rounding at this x (kept until x moves). */
 export interface SearchState extends Point {
   working: number[];
   atMinimum: boolean;
+  released?: number;
+  keptOnRounding: number[];
 }
 
 // Moves the search may make per constraint and variable before it is #NUM!: an active-set search takes a few per
@@ -104,17 +109,10 @@ function leavingConstraint(problem: ActiveSetProblem, state: SearchState): numbe
   if (isSpreadsheetErrorValue(multipliers)) return multipliers;
   const leaving = state.working.filter((index, at) => {
     const multiplier = multipliers[at];
+    if (state.keptOnRounding.includes(index)) return false;
     return problem.constraints[index]?.equality === false && multiplier !== undefined && multiplier.value < -multiplier.noise;
   });
   return leaving.length === 0 ? undefined : Math.min(...leaving);
-}
-
-/** A constraint the step meets: its index, the share of the step that reaches it, and that share's rounding (a few ε
- *  of the terms of normal·x − rhs, over the approach). */
-interface Blocking {
-  index: number;
-  length: number;
-  lengthNoise: number;
 }
 
 // A direction or a blocking distance is exact to a few ε of its largest term.
@@ -127,7 +125,7 @@ const approachNoise = (normal: readonly number[], direction: readonly number[]):
 /** The first constraint outside the working set that the step meets beyond rounding, and the share of the step that
  *  reaches it; ties to the lowest-numbered. A constraint dependent on the working set is never met: the step keeps every
  *  working normal level, so any approach it shows is the step's own rounding. */
-function firstBlocking(problem: ActiveSetProblem, state: SearchState, direction: readonly number[]): Blocking | undefined {
+function firstBlocking(problem: ActiveSetProblem, state: SearchState, direction: readonly number[]): BlockingShare | undefined {
   const normals = normalsOf(problem, state.working);
   const ratios = problem.constraints.flatMap((constraint, index) => {
     const approach = dot(constraint.normal, direction);
@@ -178,19 +176,12 @@ function atMinimum(problem: ActiveSetProblem, state: SearchState): "moved" | "op
   const leaving = leavingConstraint(problem, state);
   if (isSpreadsheetErrorValue(leaving)) return leaving;
   if (leaving === undefined) return "optimal";
-  Object.assign(state, { working: state.working.filter((index) => index !== leaving), atMinimum: false });
+  Object.assign(state, { working: state.working.filter((index) => index !== leaving), atMinimum: false, released: leaving });
   return "moved";
 }
 
-/** One move: at a subspace minimum see atMinimum, else step until a constraint blocks; "unbounded" for a ray none stops. */
-function advance(problem: ActiveSetProblem, state: SearchState): "moved" | "optimal" | "unbounded" | SpreadsheetError {
-  if (state.atMinimum) return atMinimum(problem, state);
-  const normals = normalsOf(problem, state.working);
-  const reduced = reducedAt(problem, normals, state);
-  if (isSpreadsheetErrorValue(reduced)) return reduced;
-  const step = subspaceStep(problem, nullSpace(normals, state.x.length), reduced.gradient, reduced.noise);
-  if (isSpreadsheetErrorValue(step)) return step;
-  const blocking = firstBlocking(problem, state, step.direction);
+/** The step to where `blocking` stops it, or in full; "unbounded" for a ray none stops. */
+function stepTo(problem: ActiveSetProblem, state: SearchState, step: SubspaceStep, blocking: BlockingShare | undefined): "moved" | "unbounded" {
   if (blocking === undefined || (!step.ray && blocking.length >= 1)) {
     if (step.ray) return "unbounded";
     Object.assign(state, { ...moved(state, step.direction, 1), atMinimum: true });
@@ -201,10 +192,36 @@ function advance(problem: ActiveSetProblem, state: SearchState): "moved" | "opti
   return "moved";
 }
 
+/** The step after a release, or the release undone when the step proves it rounding: the constraint is held and kept
+ *  again, and x is still the minimum over that working set. Rows kept on rounding are freed once x moves. */
+function stepAfterRelease(problem: ActiveSetProblem, state: SearchState, step: SubspaceStep, blocking: BlockingShare | undefined): "moved" | "unbounded" {
+  const released = state.released;
+  state.released = undefined;
+  if (released !== undefined && isRoundingRelease(released, blocking)) {
+    Object.assign(state, { working: [...state.working, released], keptOnRounding: [...state.keptOnRounding, released], atMinimum: true });
+    return "moved";
+  }
+  const before = state.x;
+  const outcome = stepTo(problem, state, step, blocking);
+  if (state.x.some((value, at) => value !== before[at])) state.keptOnRounding = [];
+  return outcome;
+}
+
+/** One move: at a subspace minimum see atMinimum, else step until a constraint blocks; "unbounded" for a ray none stops. */
+function advance(problem: ActiveSetProblem, state: SearchState): "moved" | "optimal" | "unbounded" | SpreadsheetError {
+  if (state.atMinimum) return atMinimum(problem, state);
+  const normals = normalsOf(problem, state.working);
+  const reduced = reducedAt(problem, normals, state);
+  if (isSpreadsheetErrorValue(reduced)) return reduced;
+  const step = subspaceStep(problem, nullSpace(normals, state.x.length), reduced.gradient, reduced.noise);
+  if (isSpreadsheetErrorValue(step)) return step;
+  return stepAfterRelease(problem, state, step, firstBlocking(problem, state, step.direction));
+}
+
 /** The search from `start`, a point meeting every constraint: x and the constraints held there; "unbounded" when a ray
  *  lowers the objective without end; #NUM! past the move budget. */
 export function activeSetSearch(problem: ActiveSetProblem, start: Point): SearchState | "unbounded" | SpreadsheetError {
-  const state: SearchState = { ...start, working: startingSet(problem, start), atMinimum: false };
+  const state: SearchState = { ...start, working: startingSet(problem, start), atMinimum: false, keptOnRounding: [] };
   state.x = heldAtBounds(problem, state);
   const moves = moveBudget(start.x.length, problem.constraints.length);
   for (let move = 0; move < moves; move += 1) {

@@ -18,21 +18,21 @@ at random.
 
 ## Change
 
-- Each multiplier's rounding also carries the solve's own error. With the working normals N of full column rank, the
-  exact λ of Nᵀ·λ = −g is the computed one plus Σ_k reach_k·r_k, where reach_k is the shifted equations' solve for a
-  unit change of g_k and r the exact residual at the computed λ. That correction is summed exactly and signed (terms
-  that cancel cancel), and allowed a few ε of its own terms for the rounding of reach. The gradient's noise is carried
-  separately, as before. The rule lives in a pure function in its own file (`multiplier-rounding-math.ts`) and
-  `workingMultipliers` adds it.
-- Rejected: a few ε of each gradient entry times its largest reach (hid #292's pinned 2^45 multiplier), and the
-  residual carried in magnitude term by term (cancelling contributions added up and hid a −2 multiplier below #292's
-  threshold; a one-unit shortfall still cycled).
-- Tests pin the #305 program, the review's cancelling-equality programs in QUADPROG and MINIMIZE, the one-unit
-  shortfall program, and the rule in both directions.
+- The multiplier allowance stays as on main. The cycle is closed where it happens. In exact arithmetic, releasing a
+  working inequality whose multiplier is negative lets the next step move away from it (Nocedal and Wright,
+  Theorem 16.5). So a step that the row just released blocks within its own length's rounding shows that the
+  release was rounding. The search puts that row back, keeps it out of `leavingConstraint` until x moves, and reads
+  the next candidate, or stops as optimal. The rule is `isRoundingRelease` in `rounding-release-math.ts`, a pure
+  function. `activeSetSearch` records the row it released and the rows kept on rounding.
+- Rejected (review rounds 1 and 2): widening the allowance by the solve's error, in three forms (a share of each
+  gradient entry, the residual in magnitude term by term, the signed exact correction). Each form hid a real negative
+  multiplier somewhere, or still fell one rounding short where reach itself lost digits.
+- Tests pin the #305 program and the review's programs: the ones that must still release, and the ones that must stop
+  at 0. The rule is tested in both directions.
 
 ## Scope
 
-- Only the allowance a multiplier must pass to leave the working set. #292 is the other side of the same allowance (a
-  real negative multiplier read as 0 beside large gradient entries); this change does not address it, and the
-  residual-based allowance leaves its pinned cases as they were. #229 and #293 are untouched.
-- Verified by an old-against-new run of `solveQuadraticProgramWithMultipliers` over generated programs.
+- Only the step that follows a release. #292 (a real negative multiplier hidden by the allowance) is left as it is,
+  and so are its pinned cases. #229 and #293 are untouched.
+- Verified by an old-against-new run of `solveQuadraticProgramWithMultipliers` over generated programs: plain ones,
+  ones with the objective and rows scaled, and ones with c shifted along the equality normals.

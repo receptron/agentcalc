@@ -19,6 +19,10 @@ const ROW_FACTOR = 3;
 // Two answers agree when they differ by no more than the rounding of a few steps near 1.
 const NEAR = 1e-12;
 
+/** Whether each expected value is within NEAR of the answer's entry. */
+const near = (actual: readonly CellValue[], expected: readonly number[]): void =>
+  expected.forEach((value, at) => assert.ok(Math.abs(Number(actual[at]) - value) <= NEAR, JSON.stringify(actual)));
+
 /** The program with each box side as an inequality row (scaled by ROW_FACTOR) and no box. */
 function boxAsRows(problem: QuadraticProgramSpec): QuadraticProgramSpec {
   const n = problem.c.length;
@@ -151,9 +155,6 @@ describe("QUADPROG's multipliers where a solve rounds an exact 0 below it", () =
 
 describe("QUADPROG's multipliers beside an equality that cancels large gradient entries", () => {
   // c of opposite large entries cancelled by x = y: on x = y the objective is t² − 2t, least at t = 1, and y ≥ 0 weighs −2.
-  const near = (actual: readonly CellValue[], expected: readonly number[]): void =>
-    expected.forEach((value, at) => assert.ok(Math.abs(Number(actual[at]) - value) <= NEAR, JSON.stringify(actual)));
-
   it("leaves the start for the minimum in QUADPROG", () => {
     near(spilled("=QUADPROG({1,0;0,1},{70268744177663,-70268744177665},,,{3,-3},0,{0,1})"), [1, 1]);
   });
@@ -162,7 +163,24 @@ describe("QUADPROG's multipliers beside an equality that cancels large gradient 
     near(spilled("=MINIMIZE(LAMBDA(p,70268744177664*(INDEX(p,1)-INDEX(p,2))-SUM(p)),{0,0},0,1,,,,{3,-3},0)"), [1, 1, -2]);
   });
 
-  it("keeps a side whose multiplier is off zero by one unit of the solve's correction", () => {
+  it("descends where the exact multiplier is a fraction a large gradient entry beside it rounds", () => {
+    const answer = spilled("=QUADPROG({1,0;0,1},{56926316715251,-70320744177665},,,{17,-21},0,{0,1})");
+    assert.ok(Number(answer[2]) < 0, JSON.stringify(answer));
+  });
+});
+
+describe("QUADPROG's search where a release is rounding", () => {
+  // Each program's only feasible point or minimum is 0 with y ≤ 0 held; a row's multiplier is 0 solved as a tiny negative.
+  it("stops at the minimum where the rows leave a one-unit shortfall", () => {
     assert.deepEqual(spilled("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,-3,0},{0,0,-3},0,{-1,3,1},0,{-2,1;-2,0;-1,1})"), [0, 0, 0, 0]);
+  });
+
+  it("stops at the minimum beside nearly parallel rows", () => {
+    assert.deepEqual(spilled("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,-3,0},{9,0,3.000001},0,{9,4,3},0,{-1,1;-1,0;-1,1})"), [0, 0, 0, 0]);
+  });
+
+  it("still releases a row whose multiplier is negative while a large gradient entry is held", () => {
+    near(spilled("=QUADPROG({1,0;0,1},{-1,-2E16},{-9,2;0,7},{0;0},,,{-2,2;-2,2})"), [1, 0, -0.5]);
+    near(spilled("=MINIMIZE(LAMBDA(p,-INDEX(p,1)-2E16*INDEX(p,2)),{0,0},-1,1,,{-9,2;0,7},{0;0})"), [1, 0, -1]);
   });
 });
