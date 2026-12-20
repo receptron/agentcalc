@@ -13,6 +13,8 @@ import { GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const DRAWS = 4;
+// main's answer, with the choosing call in place: RANDBETWEEN handed to REDUCE draws in written order.
+const DRAWN_BY_NAME = 130;
 const TRIALS = 400;
 const SEED = Number(process.env["CHOICE_ARGUMENT_SEED"] ?? Date.now() % 1_000_000);
 const BRACKET_PIECES = ["(", ")", "A", ","];
@@ -93,6 +95,22 @@ describe("a reference call left for the piece holding it, or for its own evaluat
     ]);
   });
 
+  it("is resolved ahead, its choosing call evaluated, where it stands inside none", () => {
+    const evaluated: string[] = [];
+    const context = {
+      getCellValue: () => 0,
+      getRangeValues: () => [],
+      evaluateFormula: (text: string) => {
+        evaluated.push(text);
+        return text === "IF(TRUE,1)" ? 1 : Number(text);
+      },
+    };
+    assert.equal(resolveReferenceCalls("SUM(A1:OFFSET(A1,IF(TRUE,1),0))", context), "SUM(A1:A2)");
+    assert.deepEqual(evaluated, ["IF(TRUE,1)", "0"]);
+  });
+});
+
+describe("text the resolver leaves unread beside a choosing call", () => {
   it("reads nothing for a call an argument read only when needed holds, in either pass", () => {
     const readsNothing = {
       getCellValue: () => assert.fail("read"),
@@ -110,21 +128,25 @@ describe("a reference call left for the piece holding it, or for its own evaluat
       "SUM(FILTER(A1:A2,A1:A2>0,A1:INDEX(A1:A3,2)))+IF(TRUE,0)",
       "ROWS(A1:OFFSET(IF(TRUE,A1),1,0))",
       "ROWS(A1:OFFSET(LET(x,A1,x),1,0))",
+      "SUM(REDUCE(1,{100},RANDBETWEEN),OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),IF(TRUE,0)))",
+      "SUM(MAP({1},NOW),A1:OFFSET(A1,IF(TRUE,1),0))",
     ].forEach((formula) => assert.equal(resolveReferenceCalls(formula, readsNothing), formula, formula));
   });
 
-  it("is resolved ahead, its choosing call evaluated, where it stands inside none", () => {
-    const evaluated: string[] = [];
-    const context = {
-      getCellValue: () => 0,
-      getRangeValues: () => [],
-      evaluateFormula: (text: string) => {
-        evaluated.push(text);
-        return text === "IF(TRUE,1)" ? 1 : Number(text);
-      },
+  it("reads nothing where a workbook LAMBDA still standing is handed to a helper by name", () => {
+    const definedNames = {
+      table: { workbook: new Map(), sheets: new Map(), problems: [] },
+      seen: new Map(),
+      isFunctionName: (name: string) => name === "MYDRAW",
     };
-    assert.equal(resolveReferenceCalls("SUM(A1:OFFSET(A1,IF(TRUE,1),0))", context), "SUM(A1:A2)");
-    assert.deepEqual(evaluated, ["IF(TRUE,1)", "0"]);
+    const readsNothing = {
+      getCellValue: () => assert.fail("read"),
+      getRangeValues: () => assert.fail("read"),
+      evaluateFormula: () => assert.fail("evaluated"),
+      definedNames,
+    };
+    const formula = "SUM(MAP({1},MYDRAW),A1:OFFSET(A1,IF(TRUE,1),0))";
+    assert.equal(resolveReferenceCalls(formula, readsNothing), formula);
   });
 });
 
@@ -171,6 +193,7 @@ describe("draws read by a reference call beside a choosing call", () => {
     const picked = Math.trunc(second * 2) === 1 ? 11 : 1;
     assert.equal(answer("=SUM(RAND(),OFFSET(A1,IF(TRUE,INT(RAND()*2)),0))"), first + picked);
     assert.equal(answer("=(SUM(A1:INDEX(A1:A3,IF(TRUE,1)),RAND(),OFFSET(A1,INT(RAND()*2),0)))"), 1 + first + picked);
+    assert.equal(answer("=SUM(REDUCE(1,{100},RANDBETWEEN),OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),IF(TRUE,0)))"), DRAWN_BY_NAME);
   });
 });
 

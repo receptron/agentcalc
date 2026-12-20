@@ -14,7 +14,8 @@ spellings without IF are 12.
 
 The rule, stated as what is newly permitted: in a formula naming one of those calls (as first received, through both
 passes) and answering alike each time as a whole (no draw, no clock, no workbook function: the engine evaluates
-rewritten text again, so a draw read ahead could change which draw each call takes) and with no call computing any
+rewritten text again, so a draw read ahead could change which draw each call takes), handing no draw, clock or
+workbook LAMBDA to a helper by name (`REDUCE(1,{9},RANDBETWEEN)`), and with no call computing any
 OFFSET's reference (read ahead, or once a nested rewrite has taken the formula's choosing call, such a base names no
 reference where OFFSET's own evaluation answers the error it gives), a reference call is resolved ahead only when no
 argument read only when needed holds it. A
@@ -34,9 +35,11 @@ formula naming none of them is resolved as before.
 ## Scope
 
 - Changed: formulas naming one of those calls and answering alike, for reference calls outside all of them.
+- Each condition is checked on the text one resolver invocation receives: a branch the engine evaluates on its own
+  (`IF(TRUE,SUM(A1:OFFSET(A1,IF(TRUE,1),0)),OFFSET(INDEX(1/0,1),0,0))`) is decided on its own text.
 - Not changed: formulas naming none, including a lazy argument there (#349); formulas naming a draw, the clock or a
-  workbook function; formulas where a call computes some OFFSET's reference (their answer is main's for the formula
-  as written, not its plain spelling); calls inside a choosing call; INDEX whose reference is a choice or whose
+  workbook function, or handing one to a helper by name; formulas where a call computes some OFFSET's reference
+  (main's answer for that text as written, not its plain spelling); calls inside a choosing call; INDEX whose reference is a choice or whose
   positions are written with LET.
 
 ## Verification

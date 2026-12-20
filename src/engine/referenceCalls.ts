@@ -12,7 +12,7 @@ import { withDefinedNames } from "./definedNameExpansion";
 import { isSoleReference } from "./spillCandidate";
 import { answersTable, functionRegistry, numberOrError } from "./registry";
 import { snappedToWhole } from "./digitCount";
-import { evaluatesAlike } from "./answersAlike";
+import { answersAnew, evaluatesAlike, namesWrittenAlone } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
 import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { isFormulaError } from "./formulaError";
@@ -392,7 +392,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
 export function resolveReferenceCalls(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string {
   const blanked = blankedLiterals(formula);
   const namesChoice = namesPieceByPieceCall(blanked);
-  if (namesChoice && !readsAheadBesideChoice(formula, blanked)) return formula;
+  if (namesChoice && !readsAheadBesideChoice(formula, blanked, context)) return formula;
   const withIndexRanges = INDEX_CALL_NAMED.test(formula) ? resolveIndexRanges(formula, context, namesChoice) : formula;
   const resolved = resolveOffsetAndIndirect(withIndexRanges, context, namesChoice, referenceOf);
   return resolved === withIndexRanges ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
@@ -409,13 +409,19 @@ function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) =>
 
 /** Whether a formula naming a choosing call or LET (`blanked` its literal-blanked text) has its reference calls read
  *  ahead at all. Only when it names one, answers alike each time (the engine evaluates rewritten text again, so a draw
- *  read ahead could change which draw each call takes), and no call computes an OFFSET's reference (read ahead, or
- *  once a nested rewrite has taken the formula's choosing call, such a base names no reference where OFFSET's own
- *  evaluation answers the error it gives). */
-const readsAheadBesideChoice = (formula: string, blanked: string): boolean =>
+ *  read ahead could change which draw each call takes), hands no function that may answer anew to a helper by name,
+ *  and no call computes an OFFSET's reference (read ahead, or once a nested rewrite has taken the formula's choosing
+ *  call, such a base names no reference where OFFSET's own evaluation answers the error it gives). */
+const readsAheadBesideChoice = (formula: string, blanked: string, context: EvaluatorContext): boolean =>
   (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) &&
   !computesAnOffsetBase(blanked) &&
-  evaluatesAlike(formula, (name) => functionRegistry.isBuiltIn(name));
+  evaluatesAlike(formula, (name) => functionRegistry.isBuiltIn(name)) &&
+  !handsAnewByName(blanked, context);
+
+/** Whether a name written alone may be a function answering anew once a helper calls it: a draw or the clock, or a
+ *  workbook LAMBDA still standing by name, whose body is not read here. */
+const handsAnewByName = (blanked: string, context: EvaluatorContext): boolean =>
+  namesWrittenAlone(blanked).some((name) => answersAnew(name) || context.definedNames?.isFunctionName(name) === true);
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, referenceOf?: ReferenceOf): string {
