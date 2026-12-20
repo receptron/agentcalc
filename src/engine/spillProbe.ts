@@ -4,6 +4,7 @@
  * changed is undone, and it is calculated again in its turn.
  */
 import type { CellCoordinates } from "./cellCoordinates";
+import { newSpeculation, type Speculation } from "./speculativeReads";
 
 /** The cells a read covers, by their first and last row and column. */
 export interface ReadArea {
@@ -92,6 +93,13 @@ export interface CalculationInProgress {
   calculating: Set<string>;
   /** The cells read while they were being calculated, in order: each is a loop, or a probe that read too soon. */
   loopReads: string[];
+  /** The evaluations ahead of a formula's own evaluation under way, on any sheet. */
+  speculation: Speculation;
 }
 
-export const newCalculationInProgress = (): CalculationInProgress => ({ journal: newProbeJournal(), calculating: new Set(), loopReads: [] });
+export const newCalculationInProgress = (): CalculationInProgress => ({
+  journal: newProbeJournal(),
+  calculating: new Set(),
+  loopReads: [],
+  speculation: newSpeculation(),
+});

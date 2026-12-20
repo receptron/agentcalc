@@ -397,6 +397,43 @@ describe("setting aside: what deciding ahead must not change", () => {
   });
 });
 
+describe("setting aside: reads made ahead", () => {
+  /** A3's value, the errors reported and the loops met, below 1 and 3 in A1:A2. */
+  function belowOneAndThree(formula: string): { value: CellValue; errors: string[]; loops: number } {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: 1 }], [{ v: 3 }], [{ v: formula }]] }]);
+    assert.ok(sheet, "the sheet is calculated");
+    return { value: cellAt(sheet.data, 2, 0), errors: sheet.errors.map(({ error }) => error), loops: sheet.circularLoops?.length ?? 0 };
+  }
+
+  it("does not read the formula's own cell while deciding, when the holder's own evaluation does not", () => {
+    ["RAND()*0", "FOO()"].forEach((inner) =>
+      assert.deepEqual(belowOneAndThree(`=XLOOKUP(1,A1:A2,A2:A3,OFFSET(A1,${inner},0))&"!"`), { value: "3!", errors: [], loops: 0 }, inner),
+    );
+    assert.deepEqual(belowOneAndThree("=A1:1+FILTER(A1:A2,A3,OFFSET(A1,RAND(),0))").loops, 0);
+  });
+
+  it("does not read the formula's own cell resolving an argument ahead, so a failure on its right reports first", () => {
+    ["OFFSET(A1,A3,ABS(1,2)+RAND())", "OFFSET(A1,A3+RAND()*0,0)", "OFFSET(A1,ABS(1,2)+RAND(),0)"].forEach((call) => {
+      const { errors, loops } = belowOneAndThree(`=ISOMITTED(${call})+OFFSET(A1,SQRT(1,2),0)`);
+      assert.deepEqual({ sqrtReported: errors.some((error) => error.startsWith("SQRT")), loops }, { sqrtReported: true, loops: 0 }, call);
+    });
+  });
+
+  it("draws the chart main draws when SPARKLINE is handed by name", () => {
+    ["RAND()*0", "FOO()"].forEach((inner) => {
+      const held = (column: string): string => `XLOOKUP(1,{1},{""},OFFSET(A1,SUM(MAP(${column}1:${column}2,SPARKLINE))+${inner},0))`;
+      const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+        { name: "S", data: [[{ v: 1 }, { v: 2 }], [{ v: 3 }, { v: 4 }], [{ v: `=${held("A")}&${held("B")}` }]] },
+      ]);
+      assert.deepEqual(
+        sheet?.sparklines?.map(({ chart }) => chart.values),
+        [[3]],
+        inner,
+      );
+    });
+  });
+});
+
 describe("withDrawsGivenBack", () => {
   const cell = { row: 0, col: 0 };
   const context = { currentCell: cell, functionName: "RAND", getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: () => 0 };
