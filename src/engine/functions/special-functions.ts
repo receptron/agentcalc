@@ -192,8 +192,9 @@ function betaFront(logX: number, logComplement: number, x: number, complement: n
  *  of 2, so it is exact: ½ or 1 for a t tail, or a subnormal target's scale above 1. Every route whose answer can be
  *  subnormal applies it before that answer is rounded, so a caller's ½ does not round it twice and a target's scale
  *  keeps the digits below the subnormal grid; the routes whose answer is near 1 multiply their rounded answer. The
- *  vanishing tests are not scaled: an answer they send to 0 is below half the smallest double, under any target. */
-export function regularizedBetaFromLogs(logX: number, logComplement: number, a: number, b: number, scale = 1): number {
+ *  vanishing tests are not scaled: an answer they send to 0 is below half the smallest double, under any target.
+ *  `logComplementLow`, what ln(1 − x) left out where the caller keeps it, is read only by the small-shape route. */
+export function regularizedBetaFromLogs(logX: number, logComplement: number, a: number, b: number, scale = 1, logComplementLow?: number): number {
   if (logX === -Infinity) return 0;
   if (logComplement === -Infinity) return scale;
   const x = Math.exp(logX);
@@ -202,7 +203,7 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   const bySeries = takesPowerSeries(complement, a, b, belowTurn);
   // Asked as "not past", so a NaN ln x keeps out of a route that never reads x.
   if (takesSmallShapePastTurn(complement, a, b, Number.isNaN(x) || belowTurn))
-    return smallShapePastTurn(complement, logComplement, a, b, stirlingCorrectionRiseOverB, scale);
+    return smallShapePastTurn(complement, logComplement, a, b, stirlingCorrectionRiseOverB, scale, logComplementLow);
   const tail = tinyShapeTail(complement, logComplement, a, b, !belowTurn, scale);
   if (tail !== null) return tail;
   // A tiny a by symmetry, I_x(a, b) = 1 − I_(1−x)(b, a): the fraction below loses about −ln a ulps in its front.

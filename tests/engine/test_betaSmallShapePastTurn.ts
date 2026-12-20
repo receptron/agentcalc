@@ -38,6 +38,9 @@ const EULER_GAMMA = 0.5772156649015329;
 const STIRLING_RISE_TOLERANCE = 1e-12;
 // A subnormal near 2e-310 keeps about 14 digits.
 const SUBNORMAL_RELATIVE_TOLERANCE = 1e-12;
+// A low part this size moves the answer far past its rounding; that rounding, over the step, bounds the slope's error.
+const LOW_STEP = 1e-6;
+const SLOPE_TOLERANCE = 1e-5;
 // Equal tiny shapes leave the CDF within ulps of ½ over most of (0, 1); the inverse at ½ must stay near the middle.
 const MEDIAN_ROOM = 1e-12;
 
@@ -121,6 +124,19 @@ describe("past the turning point with a small second shape (fixtures/beta-small-
     referenceCases("beta-small-shape-reference.json", isSmallShapeCase).forEach(({ logX, logComplement, a, b, expected }) =>
       closeTo(regularizedBetaFromLogs(logX, logComplement, a, b), expected, REFERENCE_TOLERANCE, `I(ln x = ${logX}; ${a}, ${b})`),
     );
+  });
+
+  it("matches mpmath with M and b·M taken as pairs, as a caller keeping ln(1 − x)'s low part gets them", () => {
+    referenceCases("beta-small-shape-reference.json", isSmallShapeCase).forEach(({ logX, logComplement, a, b, expected }) =>
+      closeTo(regularizedBetaFromLogs(logX, logComplement, a, b, 1, 0), expected, REFERENCE_TOLERANCE, `paired I(ln x = ${logX}; ${a}, ${b})`),
+    );
+  });
+
+  it("moves the paired answer by −b·(1 − I) per unit of ln(1 − x)'s low part, and keeps it NaN for a NaN one", () => {
+    const [y, a, b] = [1e-200, 0.5, 0.01];
+    const at = (low: number): number => smallShapePastTurn(y, Math.log(y), a, b, stirlingCorrectionRiseOverB, 1, low);
+    closeTo((at(LOW_STEP) - at(-LOW_STEP)) / (2 * LOW_STEP), -b * (1 - at(0)), SLOPE_TOLERANCE, "slope in the low part");
+    assert.ok(Number.isNaN(at(Number.NaN)));
   });
 
   it("answers the issue's example, off by much more before", () => {

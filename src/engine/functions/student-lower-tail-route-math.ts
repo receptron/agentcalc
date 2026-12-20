@@ -4,8 +4,9 @@
  * between 0 and t keeps its relative ones there, so ½ + mass rounds once and lands within a unit.
  */
 
-// Measured against mpmath: below it the mass stays small for every finite t and ½ + mass within a unit; nearer 1e-3 it is not.
-export const CENTRAL_MASS_DF_BELOW = 1e-4;
+// Measured against mpmath: below it the mass is within half a unit of ½ + mass at every t, so the sum lands within a
+// unit; above, near t ≈ √ν, the mass's own incomplete beta passes a unit and from ν near ½ shares the tail's error.
+export const CENTRAL_MASS_DF_BELOW = 0.03;
 
 /** Whether P(T ≤ t), t > 0, at ν is taken as ½ + P(0 < T < t). */
 export const isCentralMassRoute = (df: number): boolean => df < CENTRAL_MASS_DF_BELOW;

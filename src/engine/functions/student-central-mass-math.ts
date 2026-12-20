@@ -6,6 +6,8 @@
 import { erf } from "./engineering-math";
 import { logsOfRatioShare } from "./ratio-share-math";
 import { regularizedBetaFromLogs } from "./special-functions";
+import { logSquareRatio } from "./square-ratio-log-math";
+import { isCentralMassRoute } from "./student-lower-tail-route-math";
 
 // From here up the large-ν approximation is the more accurate one (measured against the asymptotic
 // expansion of the t tail); below, the incomplete beta keeps its digits.
@@ -21,11 +23,13 @@ function largeDfCentralMass(t: number, df: number): number {
   return normalCentralMass((t * (1 - quarterInverse)) / Math.hypot(1, t * Math.sqrt(2 * quarterInverse)));
 }
 
-/** P(0 < T < t) for t ≥ 0: ½ · I_x(½, ν/2) with x = t² / (ν + t²), taken through ln(t²/ν). */
+/** P(0 < T < t) for t ≥ 0: ½ · I_x(½, ν/2) with x = t² / (ν + t²), taken through ln(t²/ν), whose low part reaches the route past the turn below the CDF's bound. */
 export function studentCentralMass(t: number, df: number): number {
   if (t === 0) return 0;
   if (t === Number.POSITIVE_INFINITY) return HALF;
   if (df >= LARGE_DF) return largeDfCentralMass(t, df);
-  const { logX, logComplement } = logsOfRatioShare(2 * Math.log(t) - Math.log(df));
-  return HALF * regularizedBetaFromLogs(logX, logComplement, HALF, df / 2);
+  const logRatio = logSquareRatio(t, df);
+  const { logX, logComplement, logComplementLow } = logsOfRatioShare(logRatio.hi, logRatio.lo);
+  // Above the CDF's bound b is large enough that M's own parts, not ln y, set its digits, and the pair only moves the quantile's root.
+  return HALF * regularizedBetaFromLogs(logX, logComplement, HALF, df / 2, 1, isCentralMassRoute(df) ? logComplementLow : undefined);
 }
