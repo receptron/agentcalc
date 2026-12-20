@@ -40,10 +40,11 @@ import { joinedOnSheets } from "./rangeOperandBrackets";
 import { offsetBase } from "./offsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
-import { heldBackPositions, namesPieceByPieceCall } from "./pieceByPieceCalls";
+import { computesAnOffsetBase, heldBackPositions, namesPieceByPieceCall } from "./pieceByPieceCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
+const INDEX_CALL_NAMED = /\bINDEX\s*\(/i;
 
 /** Index of the `)` closing the bracket that opens at `open` in literal-blanked text, or -1. */
 export function closingBracket(blanked: string, open: number): number {
@@ -389,9 +390,10 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
  *  (the last to start holds no other), and each INDEX call that ends a range by its cell. Text in
  *  string literals is left alone. */
 export function resolveReferenceCalls(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string {
-  const namesChoice = namesPieceByPieceCall(blankedLiterals(formula));
-  if (namesChoice && !readsAlikeAhead(formula)) return formula;
-  const withIndexRanges = /\bINDEX\s*\(/i.test(formula) ? resolveIndexRanges(formula, context, namesChoice) : formula;
+  const blanked = blankedLiterals(formula);
+  const namesChoice = namesPieceByPieceCall(blanked);
+  if (namesChoice && !readsAheadBesideChoice(formula, blanked)) return formula;
+  const withIndexRanges = INDEX_CALL_NAMED.test(formula) ? resolveIndexRanges(formula, context, namesChoice) : formula;
   const resolved = resolveOffsetAndIndirect(withIndexRanges, context, namesChoice, referenceOf);
   return resolved === withIndexRanges ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
 }
@@ -405,16 +407,15 @@ function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) =>
   return (at) => held[at] === true;
 }
 
-/** Whether a formula naming a choosing call or LET has its reference calls read ahead at all: only when it answers alike
- *  each time, since the engine evaluates rewritten text again, and a draw read ahead there changes which draw each takes. */
-const readsAlikeAhead = (formula: string): boolean => evaluatesAlike(formula, (name) => functionRegistry.isBuiltIn(name));
-
-const NAMES_A_CALL = /[A-Za-z_][\w.]*\s*\(/;
-
-/** Whether an OFFSET's reference is computed by a call: read ahead such a base can name no reference where OFFSET's own
- *  evaluation answers the error it gives (a choice's, or INDEX's), so it is left as written. */
-const computesItsBase = (name: string, args: readonly string[]): boolean =>
-  name.toUpperCase() === "OFFSET" && NAMES_A_CALL.test(blankedLiterals(args[0] ?? ""));
+/** Whether a formula naming a choosing call or LET (`blanked` its literal-blanked text) has its reference calls read
+ *  ahead at all. Only when it names one, answers alike each time (the engine evaluates rewritten text again, so a draw
+ *  read ahead could change which draw each call takes), and no call computes an OFFSET's reference (read ahead, or
+ *  once a nested rewrite has taken the formula's choosing call, such a base names no reference where OFFSET's own
+ *  evaluation answers the error it gives). */
+const readsAheadBesideChoice = (formula: string, blanked: string): boolean =>
+  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) &&
+  !computesAnOffsetBase(blanked) &&
+  evaluatesAlike(formula, (name) => functionRegistry.isBuiltIn(name));
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, referenceOf?: ReferenceOf): string {
@@ -426,7 +427,7 @@ function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, na
     const open = (match.index ?? 0) + match[0].length - 1;
     if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
-    if (close === -1 || (namesChoice && computesItsBase(match[1] ?? "", parseFunctionArgs(text.slice(open + 1, close))))) return text;
+    if (close === -1) return text;
     const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, referenceOf);
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
     const onSheets = besideRangeOperator(text, match.index ?? 0, close + 1) ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;

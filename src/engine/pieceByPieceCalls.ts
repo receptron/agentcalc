@@ -72,11 +72,14 @@ function scanned(scan: NameScan, char: string): void {
   else [scan.run, scan.afterSpace] = ["", false];
 }
 
+/** The name of the bracket `char` opens: `{` for an array constant, else the call named before it, "" for a group. */
+const openedName = (char: string, scan: NameScan): string => (char === ARRAY_CONSTANT ? ARRAY_CONSTANT : nameOfRun(scan.run));
+
 /** `open` after the bracket or comma `char`, the name before it read from `scan`; an array constant's commas are its own. */
 function bracketed(open: OpenBracket[], char: string, scan: NameScan): void {
   const innermost = open.at(-1);
   const inherited = innermost !== undefined && holdsBack(innermost);
-  if (OPENS.has(char)) open.push({ name: char === ARRAY_CONSTANT ? ARRAY_CONSTANT : nameOfRun(scan.run), argument: 0, inherited });
+  if (OPENS.has(char)) open.push({ name: openedName(char, scan), argument: 0, inherited });
   else if (CLOSES.has(char)) open.pop();
   else if (char === "," && innermost !== undefined) innermost.argument += 1;
 }
@@ -93,5 +96,32 @@ export function heldBackPositions(blanked: string): readonly boolean[] {
     bracketed(open, char, scan);
     scanned(scan, char);
     return held;
+  });
+}
+
+/** A bracket open at a position, as computesAnOffsetBase reads it: its call's name, which argument, and whether it
+ *  sits inside an OFFSET's reference. */
+interface BaseFrame {
+  readonly name: string;
+  argument: number;
+  readonly inBase: boolean;
+}
+
+const inOffsetBase = (frame: BaseFrame | undefined): boolean => frame !== undefined && (frame.inBase || (frame.name === "OFFSET" && frame.argument === 0));
+
+/** Whether a call computes some OFFSET's reference in literal-blanked text (`OFFSET(INDEX(…),…)`, `OFFSET((IF(…)),…)`):
+ *  one pass, a bracket opened with a name inside an OFFSET's first argument. */
+export function computesAnOffsetBase(blanked: string): boolean {
+  const open: BaseFrame[] = [];
+  const scan: NameScan = { run: "", afterSpace: false };
+  return codeUnits(blanked).some((char) => {
+    const innermost = open.at(-1);
+    const name = OPENS.has(char) ? openedName(char, scan) : "";
+    const computes = char === "(" && name !== "" && inOffsetBase(innermost);
+    if (OPENS.has(char)) open.push({ name, argument: 0, inBase: inOffsetBase(innermost) });
+    else if (CLOSES.has(char)) open.pop();
+    else if (char === "," && innermost !== undefined) innermost.argument += 1;
+    scanned(scan, char);
+    return computes;
   });
 }

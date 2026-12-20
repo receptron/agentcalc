@@ -5,7 +5,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { heldBackPositions, insidePieceByPieceCall, namesPieceByPieceCall } from "../../src/engine/pieceByPieceCalls.ts";
+import { computesAnOffsetBase, heldBackPositions, insidePieceByPieceCall, namesPieceByPieceCall } from "../../src/engine/pieceByPieceCalls.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { blankedLiterals } from "../../src/engine/percentOperator.ts";
 
@@ -91,6 +91,39 @@ describe("namesPieceByPieceCall", () => {
   });
 });
 
+describe("computesAnOffsetBase", () => {
+  it("finds a call anywhere in an OFFSET's reference, grouped or nested", () => {
+    [
+      "OFFSET(INDEX(1/0,1),0,0)",
+      "SUM(OFFSET((IF(TRUE,A1)),0,0))",
+      "OFFSET(A1:INDEX(A1:A3,2),0,0)",
+      'OFFSET( INDIRECT("A1") ,1,0)',
+      "offset(x.y(1),0,0)",
+    ].forEach((text) => assert.equal(computesAnOffsetBase(text), true, text));
+  });
+
+  it("finds none in a written reference, a group, an array constant or another argument", () => {
+    [
+      "OFFSET(A1,IF(TRUE,1),0)",
+      "OFFSET((A1),0,0)",
+      "OFFSET({1,2},0,0)",
+      "OFFSET(A1:B2,0,0,ROWS(A1:A3))",
+      "NOTOFFSET(SUM(1),0)",
+      "SUM(1)",
+      "",
+      "OFFSET(",
+      ")OFFSET(A1)",
+    ].forEach((text) => assert.equal(computesAnOffsetBase(text), false, text));
+  });
+});
+
+/** computesAnOffsetBase's answer, read at each `(` from the text before it alone. */
+const computesByReading = (text: string): boolean =>
+  [...text].some(
+    (char, at) =>
+      char === "(" && CALL_NAME_BEFORE.test(text.slice(0, at)) && openAt(text, at).some(({ name, argument }) => name === "OFFSET" && argument === 0),
+  );
+
 const CALL_NAMES = ["IF", "LET", "SUM", "FILTER", "XLOOKUP", "OFFSET", "LAMBDA.APPLY", "IFNA", "ISOMITTED", "X1", ""];
 const PIECES = ["A1", "1", ",", "(", ")", " ", "B$2", "{", "}"];
 
@@ -129,5 +162,12 @@ describe("generated: heldBackPositions", () => {
       const held = heldBackPositions(text);
       held.forEach((isHeld, at) => assert.equal(isHeld, heldByReading(text, at), `seed ${seed}: ${JSON.stringify(text)} at ${at}`));
     });
+  });
+
+  it(`finds a computed OFFSET reference as each bracket read on its own (seed ${seed})`, () => {
+    const random = seededRandom(seed);
+    Array.from({ length: TRIALS }, () => formulaText(random)).forEach((text) =>
+      assert.equal(computesAnOffsetBase(text), computesByReading(text), `seed ${seed}: ${JSON.stringify(text)}`),
+    );
   });
 });

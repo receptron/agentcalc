@@ -14,8 +14,10 @@ spellings without IF are 12.
 
 The rule, stated as what is newly permitted: in a formula naming one of those calls (as first received, through both
 passes) and answering alike each time as a whole (no draw, no clock, no workbook function: the engine evaluates
-rewritten text again, so a draw read ahead could change which draw each call takes), a reference call is resolved
-ahead only when no argument read only when needed holds it and, for OFFSET, no call computes its own reference. A
+rewritten text again, so a draw read ahead could change which draw each call takes) and with no call computing any
+OFFSET's reference (read ahead, or once a nested rewrite has taken the formula's choosing call, such a base names no
+reference where OFFSET's own evaluation answers the error it gives), a reference call is resolved ahead only when no
+argument read only when needed holds it. A
 formula naming none of them is resolved as before.
 
 - `src/engine/pieceByPieceCalls.ts` (pure): `enclosingCalls` (moved from choiceRanges.ts), `insidePieceByPieceCall`,
@@ -23,18 +25,19 @@ formula naming none of them is resolved as before.
   needed holds: any argument of IF, IFS, IFERROR, IFNA, CHOOSE, SWITCH, LET, LAMBDA, ISOMITTED or a deferred LAMBDA
   call, FILTER's if_empty and XLOOKUP's if_not_found; an array constant's commas count as its own.
 - `resolveReferenceCalls` (referenceCalls.ts) decides once whether the formula names such a call and hands that to both
-  passes, and leaves the formula as written unless it answers alike; each pass skips a call `heldBackPositions` marks
-  and an OFFSET whose reference a call computes (read ahead such a base names no reference where OFFSET's own
-  evaluation answers the error it gives). `closingBrackets` finds every bracket's close in one pass, scanned again only
-  after a replacement.
+  passes, and leaves the formula as written unless it answers alike and `computesAnOffsetBase` (pieceByPieceCalls.ts,
+  one pass) finds no computed OFFSET reference; each pass skips a call `heldBackPositions` marks. `closingBrackets`
+  finds every bracket's close in one pass, scanned again only after a replacement; `calledNames` (answersAlike.ts)
+  reads each name run once, so `evaluatesAlike` stays linear on a long name.
 - `resolveChoiceRanges` uses `insidePieceByPieceCall`, main's rule, unchanged.
 
 ## Scope
 
 - Changed: formulas naming one of those calls and answering alike, for reference calls outside all of them.
 - Not changed: formulas naming none, including a lazy argument there (#349); formulas naming a draw, the clock or a
-  workbook function; calls inside a choosing call; OFFSET whose reference a call computes; INDEX whose reference is a
-  choice or whose positions are written with LET.
+  workbook function; formulas where a call computes some OFFSET's reference (their answer is main's for the formula
+  as written, not its plain spelling); calls inside a choosing call; INDEX whose reference is a choice or whose
+  positions are written with LET.
 
 ## Verification
 
