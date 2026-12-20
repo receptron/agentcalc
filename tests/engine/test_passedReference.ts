@@ -285,7 +285,6 @@ describe("forms outside the permitted ones", () => {
       ["=ROWS(IFERROR(A11,1):LET(x,Sheet2!B2,x))", "#VALUE!"],
       ["=ROWS(A1:OFFSET(A1,ROWS((A1):IFERROR(B2,Sheet2!A1)),0))", "#VALUE!"],
       ["=ROWS(A1:OFFSET(A1,ROWS((A1):LET(x,Sheet2!A1,B2)),0))", "#VALUE!"],
-      ["=ROWS((S!A1):OFFSET(A1,ROWS(A1:IFERROR(B2,1)),0))", "#VALUE!"],
       ["=ROWS(IFERROR (B2,Sheet2!A1):(A1))", "#NAME?"],
       ["=ROWS(IFNA (B2,Sheet2!A1):D5:(A1))", "#NAME?"],
       ["=ROWS(A1:IFERROR(ATAN2,D5))", 1],

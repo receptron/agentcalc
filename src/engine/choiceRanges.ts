@@ -21,22 +21,10 @@ import { holdsBracketedRangeOperand } from "./groupedRangeEnd";
 import { passingReader } from "./answeredReferences";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { matchesStartingNames } from "./nameCharacters";
-import { codeUnits } from "./codeUnits";
+import { insidePieceByPieceCall } from "./pieceByPieceCalls";
 
 const CHOOSING_CALL = /(?<![\w.$])(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/gi;
 const NAMES_A_CHOOSING_CALL = /\b(?:IF|IFS|CHOOSE|SWITCH|IFERROR|IFNA|LET)\s*\(/i;
-const READ_PIECE_BY_PIECE = new Set(["LET", "LAMBDA", "IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH"]);
-const CALL_NAME_BEFORE = /([A-Za-z_][\w.]*)\s*$/;
-
-/** The names of the calls whose brackets hold position `at` of literal-blanked text, outermost first. */
-export function enclosingCalls(blanked: string, at: number): string[] {
-  const open: string[] = [];
-  codeUnits(blanked.slice(0, at)).forEach((char, index) => {
-    if (char === "(") open.push((CALL_NAME_BEFORE.exec(blanked.slice(0, index))?.[1] ?? "").toUpperCase());
-    else if (char === ")") open.pop();
-  });
-  return open;
-}
 
 /** `evaluate` as the choosing functions read a deciding argument, a failure as its error value. */
 const caughtEvaluate =
@@ -66,7 +54,7 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   const blanked = blankedLiterals(text);
   const close = closingBracket(blanked, start + match[0].length - 1);
   if (close === -1 || !besideRangeOperator(text, start, close + 1)) return text;
-  if (enclosingCalls(blanked, start).some((name) => READ_PIECE_BY_PIECE.has(name))) return text;
+  if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
   const cell = chosenCell(call, caughtEvaluate(context), context);

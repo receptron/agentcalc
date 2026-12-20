@@ -6,7 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { readingThrough, referenceThrough, type ReadingSteps, type ReferenceSteps } from "../../src/engine/referenceThroughChoice.ts";
-import { enclosingCalls } from "../../src/engine/choiceRanges.ts";
+import { enclosingCalls } from "../../src/engine/pieceByPieceCalls.ts";
 import { valueBelow } from "./formulaAnswers.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 

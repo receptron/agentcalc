@@ -1,0 +1,264 @@
+// A range ending in OFFSET, INDIRECT or INDEX answers its reference when the call's own arguments hold a choosing call
+// or LET (#346). The generated check: such a range answers as its spelling with each choosing call written as the value
+// it answers. Rerun with CHOICE_ARGUMENT_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { closingBracket, closingBrackets, resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
+import { codeUnits } from "../../src/engine/codeUnits.ts";
+import { cellAt } from "./cellAccess.ts";
+import { GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
+import { pick, seededRandom, type Random } from "./seededRandom.ts";
+
+const DRAWS = 4;
+// main's answer, with the choosing call in place: RANDBETWEEN handed to REDUCE draws in written order.
+const DRAWN_BY_NAME = 130;
+const TRIALS = 400;
+const SEED = Number(process.env["CHOICE_ARGUMENT_SEED"] ?? Date.now() % 1_000_000);
+const BRACKET_PIECES = ["(", ")", "A", ","];
+const BRACKET_TEXT_LENGTH = 24;
+const SEPARATOR = "|";
+
+/** The first draws of a formula's calculation, in order. */
+const draws = (): number[] =>
+  String(answer(`=${Array.from({ length: DRAWS }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`))
+    .split(SEPARATOR)
+    .map(Number);
+
+/** For each formula, how many draws its calculation takes before a RAND() written after it. */
+function expectDrawsBefore(cases: readonly (readonly [string, number])[]): void {
+  const sequence = draws();
+  cases.forEach(([formula, count]) => {
+    const next = Number(
+      String(answer(`=${formula}&"${SEPARATOR}"&RAND()`))
+        .split(SEPARATOR)
+        .at(-1),
+    );
+    assert.equal(sequence.indexOf(next), count, formula);
+  });
+}
+
+describe("a reference call whose arguments hold a choosing call, beside the range operator", () => {
+  it("answers the range its spelling without the choosing call answers", () => {
+    expectAnswers([
+      ["=ROWS((S!A1):OFFSET(A1,IF(TRUE,11),0))", 12],
+      ["=ROWS(S!A1:OFFSET(A1,IF(TRUE,11),0))", 12],
+      ["=ROWS((A1):OFFSET(A1,IF(TRUE,11),0))", 12],
+      ["=ROWS(A1:OFFSET(A1,IF(TRUE,9),0))", 10],
+      ["=ROWS(OFFSET(A1,IF(TRUE,11),0):(S!A1))", 12],
+      ["=ROWS((S!A1):OFFSET(A1,ROWS(A1:IFERROR(A11,1)),0))", 12],
+      ["=ROWS((S!A1):OFFSET(A1,ROWS(A1:IFERROR(B2,1)),0))", 3],
+      ["=SUM(A1:OFFSET(A1,IF(TRUE,1),0))", 12],
+      ["=SUM(A1:OFFSET(A1,LET(y,1,y),0))", 12],
+      ["=SUM(A1:INDEX(A1:A12,IF(TRUE,2)))", 12],
+      ['=ROWS(A1:INDIRECT(IF(TRUE,"A10")))', 10],
+      ['=ROWS((S!A1):INDIRECT(CHOOSE(1,"A12")))', 12],
+      ["=COLUMNS((S!A1):OFFSET(A1,0,IF(TRUE,3)))", 4],
+      ["=AREAS((S!A1):OFFSET(A1,IF(TRUE,11),0))", 1],
+      ["=ROWS((Sheet2!A1):OFFSET(Sheet2!A1,IF(TRUE,1),0))", 2],
+      ["=SUM(A1:OFFSET(A1,IF(TRUE,1),0))+IF(TRUE,0,1)", 12],
+    ]);
+  });
+
+  it("is still resolved inside a branch only when that branch is taken", () => {
+    expectAnswers([
+      ["=IF(TRUE,ROWS(A1:OFFSET(A1,IF(TRUE,11),0)),0)", 12],
+      ["=IF(FALSE,ROWS(A1:OFFSET(A1,1/0,0)),5)", 5],
+      ['=IF(FALSE,INDIRECT("Z"&1/0),1)', 1],
+    ]);
+  });
+});
+
+describe("a reference call left for the piece holding it, or for its own evaluation", () => {
+  it("leaves an OFFSET whose reference a call computes to OFFSET's own evaluation, as on main", () => {
+    expectAnswers([
+      ["=OFFSET(INDEX(1/0,1),IF(TRUE,0),0)", "#DIV/0!"],
+      ["=OFFSET(INDEX({1,2},1,3),IF(TRUE,0),0)", "#REF!"],
+      ["=SUM(A1:OFFSET(INDEX(1/0,1),IF(TRUE,0),0))", "#DIV/0!"],
+      ["=SUM(OFFSET(INDEX(1/0,1),OFFSET(A1,IF(TRUE,0),0),0))", "#DIV/0!"],
+      ["=SUM(OFFSET(INDEX(1/0,1),SUM(A1:INDEX(A1:A3,IF(TRUE,1))),0))", "#DIV/0!"],
+      ['=SUM(OFFSET(INDEX(1/0,1),INDIRECT(IF(TRUE,"A1")),0))', "#DIV/0!"],
+      ['=SUM(A1:OFFSET(INDIRECT("A1"),IF(TRUE,1),0))', "#VALUE!"],
+      ["=OFFSET(IF(TRUE,1/0),0,0)", "#DIV/0!"],
+      ["=OFFSET(LET(x,#DIV/0!,x),0,0)", "#DIV/0!"],
+      ["=SUM(A1:OFFSET(IF(TRUE,1/0),0,0))", "#DIV/0!"],
+      ["=OFFSET(SWITCH(1,1,#N/A),0,0)", "#N/A"],
+      ["=OFFSET(IF(TRUE,5),0,0)", "#VALUE!"],
+      ['=OFFSET(LET(x,"a",x),0,0)', "#VALUE!"],
+      ["=OFFSET(INDEX(IF(TRUE,A1:A3),2),1,0)", "#VALUE!"],
+      ["=OFFSET(IF(TRUE,A1),1,0)", 11],
+      ["=ROWS(A1:OFFSET(IF(TRUE,A1),1,0))", "#VALUE!"],
+      ["=OFFSET(IF(TRUE,A1),0,0,IF(RAND()<0.5,0,0))", "#REF!"],
+      ["=OFFSET(IF(RAND()<0.5,5,A1),0,0)", "#VALUE!"],
+    ]);
+  });
+
+  it("is resolved ahead, its choosing call evaluated, where it stands inside none", () => {
+    const evaluated: string[] = [];
+    const context = {
+      getCellValue: () => 0,
+      getRangeValues: () => [],
+      evaluateFormula: (text: string) => {
+        evaluated.push(text);
+        return text === "IF(TRUE,1)" ? 1 : Number(text);
+      },
+    };
+    assert.equal(resolveReferenceCalls("SUM(A1:OFFSET(A1,IF(TRUE,1),0))", context), "SUM(A1:A2)");
+    assert.deepEqual(evaluated, ["IF(TRUE,1)", "0"]);
+  });
+});
+
+describe("text the resolver leaves unread beside a choosing call", () => {
+  it("reads nothing for a call an argument read only when needed holds, in either pass", () => {
+    const readsNothing = {
+      getCellValue: () => assert.fail("read"),
+      getRangeValues: () => assert.fail("read"),
+      evaluateFormula: () => assert.fail("evaluated"),
+    };
+    [
+      "IF(FALSE,SUM(A1:INDEX(A1:A3,2)),1)",
+      "IF(FALSE,A1:OFFSET(A1,1,0),1)",
+      "IFS(FALSE,A1:INDIRECT(A9),TRUE,1)",
+      "LET(x,A1,ROWS(A1:OFFSET(x,1,0)))",
+      "SUM(MAP(A1:A2,LAMBDA(r,ROWS(A1:OFFSET(r,1,0)))))",
+      "XLOOKUP(1,A1:A2,A1:A2,A1:INDEX(A1:A3,2))+IF(TRUE,0)",
+      "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,1,0))+IF(TRUE,0)",
+      "SUM(FILTER(A1:A2,A1:A2>0,A1:INDEX(A1:A3,2)))+IF(TRUE,0)",
+      "ROWS(A1:OFFSET(IF(TRUE,A1),1,0))",
+      "ROWS(A1:OFFSET(LET(x,A1,x),1,0))",
+      "SUM(REDUCE(1,{100},RANDBETWEEN),OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),IF(TRUE,0)))",
+      "SUM(MAP({1},NOW),A1:OFFSET(A1,IF(TRUE,1),0))",
+      "SUM(LET(f,RANDBETWEEN,REDUCE(1,{100},f)),A1:OFFSET(A1,IF(TRUE,1),0))",
+      "SUM(REDUCE(1,{100},(RANDBETWEEN)),A1:OFFSET(A1,IF(TRUE,1),0))",
+    ].forEach((formula) => assert.equal(resolveReferenceCalls(formula, readsNothing), formula, formula));
+  });
+});
+
+describe("the resolver's two passes", () => {
+  const answersOne = { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: () => 1 };
+
+  it("holds a lazy argument in the second pass once the first has taken the formula's only choosing call", () => {
+    const formula = "XLOOKUP(ROWS(A1:INDEX(A1:A3,IF(TRUE,1))),A1:A2,A1:A2,OFFSET(A1,1,0))";
+    assert.equal(resolveReferenceCalls(formula, answersOne), "XLOOKUP(ROWS(A1:A1),A1:A2,A1:A2,OFFSET(A1,1,0))");
+  });
+
+  it(`finds each call's closing bracket as closingBracket does, at every position (seed ${SEED})`, () => {
+    const random = seededRandom(SEED);
+    const texts = Array.from({ length: TRIALS }, () =>
+      Array.from({ length: 1 + Math.trunc(random() * BRACKET_TEXT_LENGTH) }, () => pick(random, BRACKET_PIECES)).join(""),
+    );
+    texts.forEach((text) => {
+      const closes = closingBrackets(text);
+      codeUnits(text).forEach((char, at) => assert.equal(closes[at], char === "(" ? closingBracket(text, at) : -1, `${text} at ${at}`));
+    });
+  });
+});
+
+describe("draws read by a reference call beside a choosing call", () => {
+  it("reads no draw ahead: an unused if_empty, if_not_found or ISOMITTED argument, or one behind a failing base", () => {
+    expectDrawsBefore([
+      ["XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,IF(TRUE,RAND()),0))", 0],
+      ["XLOOKUP(1,{1,2},{1,2},OFFSET(A1,IF(TRUE,RAND()),0))", 0],
+      ["SUM(FILTER(A1:A2,A1:A2>0,OFFSET(A1,IF(TRUE,RAND()),0)))", 0],
+      ["SUM(FILTER({1,2},{TRUE,TRUE},OFFSET(A1,IF(TRUE,RAND()),0)))", 0],
+      ["XLOOKUP(1,A1:A2,A1:A2,A1:INDEX(A1:A3,IF(TRUE,RAND()*3)))", 0],
+      ['XLOOKUP(1,A1:A2,A1:A2,INDIRECT(IF(TRUE,"A"&RANDBETWEEN(1,3))))', 0],
+      ["ISERROR(OFFSET(IF(TRUE,1/0),1,0,OFFSET(A1,RAND(),0)))", 0],
+      ["ISERROR(INDIRECT(IF(TRUE,1/0),OFFSET(A1,RAND(),0)))", 0],
+      ["ISOMITTED(OFFSET(A1,IF(TRUE,RAND()),0))", 0],
+      ["ISOMITTED(A1:INDEX(A1:A3,IF(TRUE,RAND()*0+1)))", 0],
+      ["ROWS(A1:INDEX((A1:A3),IF(RAND()<0.5,0,2)))", 1],
+      ["XLOOKUP(ROWS(A1:INDEX(A1:A3,IF(TRUE,1))),A1:A2,A1:A2,OFFSET(A1,RAND(),0))", 0],
+    ]);
+  });
+
+  it("reads a draw in a reference call in its written order", () => {
+    const [first, second] = draws();
+    const picked = Math.trunc(second * 2) === 1 ? 11 : 1;
+    assert.equal(answer("=SUM(RAND(),OFFSET(A1,IF(TRUE,INT(RAND()*2)),0))"), first + picked);
+    assert.equal(answer("=(SUM(A1:INDEX(A1:A3,IF(TRUE,1)),RAND(),OFFSET(A1,INT(RAND()*2),0)))"), 1 + first + picked);
+    assert.equal(answer("=SUM(REDUCE(1,{100},RANDBETWEEN),OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),IF(TRUE,0)))"), DRAWN_BY_NAME);
+    [
+      "=SUM(REDUCE(1,{100},RANDBETWEEN),OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),IF(TRUE,0,LET(randbetween,0,randbetween))))",
+      "=SUM(LET(randbetween,REDUCE(1,{100},RANDBETWEEN),randbetween),OFFSET(A1,LET(randbetween,REDUCE(1,{9},RANDBETWEEN),randbetween),IF(TRUE,0)))",
+    ].forEach((formula) => assert.equal(answer(formula), DRAWN_BY_NAME, formula));
+  });
+});
+
+// Each argument spelling with the value it answers; INDEX's positions skip LET, which may answer an array there.
+const WRAPS: readonly ((value: string) => string)[] = [
+  (value) => value,
+  (value) => `IF(TRUE,${value})`,
+  (value) => `IF(FALSE,0,${value})`,
+  (value) => `CHOOSE(1,${value})`,
+  (value) => `IFERROR(${value},0)`,
+  (value) => `IFNA(${value},0)`,
+  (value) => `SWITCH(1,1,${value})`,
+  (value) => `IFS(TRUE,${value})`,
+  (value) => `LET(y,${value},y)`,
+];
+const INDEX_WRAPS = WRAPS.slice(0, -1);
+const LEFT_ENDS = ["A1", "(A1)", "S!A1", "(S!A1)", "B2", "$A$1", "A1:B2", "(S!B2)"];
+const CONSUMERS = ["ROWS", "COLUMNS", "SUM", "AREAS", "COUNTA", "COUNTBLANK", "ISREF", "MAX"];
+const [STEPS, ROW_PLACES, HEIGHTS] = [
+  ["0", "1", "2"],
+  ["0", "1", "2", "9", "11"],
+  ["1", "2", "3"],
+];
+
+interface Spelling {
+  readonly written: string;
+  readonly plain: string;
+}
+
+const spelled = (random: Random, value: string, wraps = WRAPS): Spelling => ({ written: pick(random, wraps)(value), plain: value });
+const joined = (name: string, args: readonly Spelling[]): Spelling => ({
+  written: `${name}(${args.map((arg) => arg.written).join(",")})`,
+  plain: `${name}(${args.map((arg) => arg.plain).join(",")})`,
+});
+const fixed = (text: string): Spelling => ({ written: text, plain: text });
+
+function referenceCall(random: Random): Spelling {
+  const kind = pick(random, ["OFFSET", "INDEX", "INDIRECT"]);
+  if (kind === "INDIRECT") return joined(kind, [spelled(random, `"${pick(random, ["A10", "A12", "B3", "C1"])}"`)]);
+  if (kind === "INDEX")
+    return joined(kind, [fixed("A1:C12"), spelled(random, pick(random, ROW_PLACES), INDEX_WRAPS), spelled(random, pick(random, STEPS), INDEX_WRAPS)]);
+  const base = fixed(pick(random, ["A1", "B2", "S!A1"]));
+  return joined(kind, [base, spelled(random, pick(random, ROW_PLACES)), spelled(random, pick(random, STEPS)), spelled(random, pick(random, HEIGHTS))]);
+}
+
+function rangeFormula(random: Random): Spelling {
+  const [left, call, consumer] = [pick(random, LEFT_ENDS), referenceCall(random), pick(random, CONSUMERS)];
+  const callFirst = random() < 1 / 2;
+  const range = (text: string): string => (callFirst ? `${text}:${left}` : `${left}:${text}`);
+  return { written: `=${consumer}(${range(call.written)})`, plain: `=${consumer}(${range(call.plain)})` };
+}
+
+const FORMULA_COLUMN = 9;
+
+/** What each formula answers on sheet S, written in a column no reference here reaches, beside a Sheet2. */
+function answers(formulas: readonly string[]): CellValue[] {
+  const rows = Math.max(GRID.length, formulas.length);
+  const data = Array.from({ length: rows }, (_, row) => [
+    ...Array.from({ length: FORMULA_COLUMN }, (_cell, col) => GRID[row]?.[col] ?? { v: "" }),
+    { v: formulas[row] ?? "" },
+  ]);
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+    { name: "S", data },
+    { name: "Sheet2", data: [[{ v: 5 }]] },
+  ]);
+  assert.ok(sheet, "the sheet is calculated");
+  return formulas.map((_, row) => cellAt(sheet.data, row, FORMULA_COLUMN));
+}
+
+describe("generated: a range ending in a reference call with choosing calls in its arguments", () => {
+  const seed = SEED;
+  it(`answers as its spelling without them (seed ${seed})`, () => {
+    const random = seededRandom(seed);
+    const cases = Array.from({ length: TRIALS }, () => rangeFormula(random));
+    const values = answers(cases.flatMap(({ written, plain }) => [written, plain]));
+    cases.forEach(({ written }, at) => assert.deepEqual(values[2 * at], values[2 * at + 1], `seed ${seed}: ${written}`));
+  });
+});
