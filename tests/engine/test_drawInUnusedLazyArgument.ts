@@ -11,6 +11,7 @@ import { cellAt } from "./cellAccess.ts";
 import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
+import { FormulaError } from "../../src/engine/formulaError.ts";
 import { nextStream, withDrawsGivenBack } from "../../src/engine/functions/random.ts";
 import { isSpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -128,13 +129,15 @@ describe("deciding whether an argument read only when needed is read", () => {
   it("leaves every cell of the spill as main has it: calls the passes leave as text, and draws beside the call", () => {
     const leftAsText = ["TRIMRANGE(A1:A2+RAND()*0)", "A1:INDEX({1;2},RAND()*0+1)", "ANCHORARRAY(RAND())", "TRIMRANGE(FOO())"];
     const beside = ["OFFSET(A1,RAND()*0,0)+RAND()*0", "OFFSET(A1,RAND()*0,0)+INDEX(A1:A2,RAND()*0+1)", "税OFFSET(A1,RAND()*0,0)"];
+    // One resolution leaves the INDEX ending the range as written, its base resolved; a second would resolve it too.
+    const resolvedOnce = ["A1:INDEX(OFFSET(A1,0,0,2),RAND()*0+1)", 'A1:INDEX(INDIRECT("A1:A2"),RAND()*0+1)', "A1:INDEX(OFFSET(S!A1,0,0,2),NOW()*0+1)"];
     const resolved = ["OFFSET(A1,RAND()*0,0)", "A1:OFFSET(A1,RAND()*0+1,0)", 'INDIRECT("A"&RANDBETWEEN(1,1))'];
     // A lookup down A1:A2 answers a row of A11:B12, one across A1:B1 a column.
     const spilled = (fallback: string, blank: boolean): void => {
       assert.deepEqual(spillOf(`=XLOOKUP(1,A1:A2,A11:B12,${fallback})=""`, [1, 2]), [[blank, blank]], fallback);
       assert.deepEqual(spillOf(`=XLOOKUP(1,A1:B1,A11:B12,${fallback})=""`, [2, 1]), [[blank], [blank]], fallback);
     };
-    [...leftAsText, ...beside].forEach((fallback) => spilled(fallback, false));
+    [...leftAsText, ...beside, ...resolvedOnce].forEach((fallback) => spilled(fallback, false));
     resolved.forEach((fallback) => spilled(fallback, true));
   });
 
@@ -276,6 +279,20 @@ describe("setting aside an argument read only when needed", () => {
       holderEvaluations("XLOOKUP(MAP({1},{1},RANDBETWEEN),A1:A2,A1:A2,OFFSET(A1,RAND(),0))", () => 1),
       0,
     );
+  });
+
+  it("takes the draws of an argument as before when deciding fails", () => {
+    const cell = { row: 3, col: 3 };
+    const drawContext = { currentCell: cell, functionName: "RAND", getCellValue: () => 0, getRangeValues: () => [] };
+    const evaluateFormula = (text: string): number => {
+      if (text.startsWith("XLOOKUP(")) throw new FormulaError("invalid_ref", "#REF!");
+      return text === "RAND()" ? nextStream({ ...drawContext, evaluateFormula })() : Number(text);
+    };
+    const context = { ...drawContext, evaluateFormula };
+    resolveReferenceCalls("XLOOKUP(Sheet9!A1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))", context);
+    const fresh = { ...context, currentCell: { row: 3, col: 3 } };
+    const [, second] = [nextStream(fresh)(), nextStream(fresh)()];
+    assert.equal(nextStream(context)(), second);
   });
 
   it("does not evaluate a holder for a name only ending in a reference call's, nor for malformed text", () => {

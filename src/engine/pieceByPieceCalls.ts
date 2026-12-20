@@ -106,7 +106,7 @@ export function heldBackPositions(blanked: string): readonly boolean[] {
   });
 }
 
-/** A call open at a position, as lazyArgumentHolders reads it: its name, where its `(` is, which argument. */
+/** A call open at a position, as holdersInFormulaAt reads it: its name, where its `(` is, which argument. */
 interface HolderFrame {
   readonly name: string;
   readonly open: number;
@@ -127,19 +127,24 @@ const READS_NO_ARGUMENT = "ISOMITTED";
  *  the call's other arguments decide. A choosing call's are left out: which it reads is its own decision. */
 const readsOneArgumentWhenNeeded = ({ name, argument }: HolderFrame): boolean => name === READS_NO_ARGUMENT || ARGUMENT_READ_WHEN_NEEDED.get(name) === argument;
 
-/** The calls holding position `at` of literal-blanked text in FILTER's if_empty, XLOOKUP's if_not_found or ISOMITTED's
- *  argument, outermost first. */
-export function lazyArgumentHolders(blanked: string, at: number): LazyArgumentHolder[] {
+/** For each position `at` of literal-blanked text, the call holding it in FILTER's if_empty, XLOOKUP's if_not_found or
+ *  ISOMITTED's argument that stands in the formula itself, held by groups alone; one each, in the order of `at`, in one
+ *  pass over the text. */
+export function holdersInFormulaAt(blanked: string, at: readonly number[]): LazyArgumentHolder[] {
+  const asked = new Set(at);
   const open: HolderFrame[] = [];
   const scan: NameScan = { run: "", afterSpace: false };
-  codeUnits(blanked.slice(0, at)).forEach((char, index) => {
+  const found = new Map<number, LazyArgumentHolder>();
+  codeUnits(blanked).forEach((char, index) => {
+    const outermostCall = asked.has(index) ? open.find((frame) => frame.name !== "") : undefined;
+    if (outermostCall !== undefined && readsOneArgumentWhenNeeded(outermostCall)) found.set(outermostCall.open, { ...outermostCall });
     const innermost = open.at(-1);
     if (OPENS.has(char)) open.push({ name: openedName(char, scan), open: index, argument: 0 });
     else if (CLOSES.has(char)) open.pop();
     else if (char === "," && innermost !== undefined) innermost.argument += 1;
     scanned(scan, char);
   });
-  return open.filter(readsOneArgumentWhenNeeded).map(({ name, open: at, argument }) => ({ name, open: at, argument }));
+  return [...found.values()];
 }
 
 /** A bracket open at a position, as computesAnOffsetBase reads it: its call's name, which argument, and whether it

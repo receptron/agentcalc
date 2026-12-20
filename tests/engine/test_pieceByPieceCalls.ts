@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import {
   computesAnOffsetBase,
   heldBackPositions,
-  lazyArgumentHolders,
+  holdersInFormulaAt,
   namesHandedAlone,
   readsOnlyWhenNeeded,
   insidePieceByPieceCall,
@@ -215,29 +215,41 @@ const holdsByReading = ({ name, argument }: { name: string; argument: number }):
 /** heldBackPositions' answer at `at`, read from `text` before it alone. */
 const heldByReading = (text: string, at: number): boolean => openAt(text, at).some(holdsByReading);
 
-/** lazyArgumentHolders' answer at `at`, read from `text` before it alone. */
-const holdersByReading = (text: string, at: number): { name: string; open: number; argument: number }[] =>
-  openAt(text, at).filter(({ name, argument }) => name === "ISOMITTED" || LAZY_ARGUMENT[name] === argument);
+/** holdersInFormulaAt's answer at `at`, read from `text` before it alone: the outermost call, held by groups alone,
+ *  when it reads that argument only when needed. */
+function holderByReading(text: string, at: number): { name: string; open: number; argument: number }[] {
+  const outermost = openAt(text, at).find(({ name }) => name !== "");
+  return outermost !== undefined && (outermost.name === "ISOMITTED" || LAZY_ARGUMENT[outermost.name] === outermost.argument) ? [outermost] : [];
+}
 
 const TRIALS = 400;
 
-describe("lazyArgumentHolders and readsOnlyWhenNeeded", () => {
-  it("names each call whose argument read only when needed holds a position, with its bracket", () => {
-    const formula = "SUM(XLOOKUP(1,A1:A2,A1:A2,FILTER(B1:B2,B1:B2>0,OFFSET(A1,RAND(),0))))";
-    assert.deepEqual(lazyArgumentHolders(formula, formula.indexOf("OFFSET")), [
-      { name: "XLOOKUP", open: formula.indexOf("(", formula.indexOf("XLOOKUP")), argument: 3 },
-      { name: "FILTER", open: formula.indexOf("(", formula.indexOf("FILTER")), argument: 2 },
-    ]);
-    assert.deepEqual(lazyArgumentHolders("ISOMITTED(OFFSET(A1,1,0))", "ISOMITTED(".length), [{ name: "ISOMITTED", open: "ISOMITTED".length, argument: 0 }]);
+describe("holdersInFormulaAt and readsOnlyWhenNeeded", () => {
+  it("names the call standing in the formula whose argument read only when needed holds a position, once each", () => {
+    const formula = "(XLOOKUP(1,A1:A2,A1:A2,FILTER(B1:B2,B1:B2>0,OFFSET(A1,RAND(),0))+OFFSET(A1,1,0)))";
+    const xlookup = { name: "XLOOKUP", open: formula.indexOf("(", formula.indexOf("XLOOKUP")), argument: 3 };
+    assert.deepEqual(holdersInFormulaAt(formula, [formula.indexOf("OFFSET"), formula.lastIndexOf("OFFSET")]), [xlookup]);
+    assert.deepEqual(holdersInFormulaAt("ISOMITTED(OFFSET(A1,1,0))", ["ISOMITTED(".length]), [{ name: "ISOMITTED", open: "ISOMITTED".length, argument: 0 }]);
+    const twice = "XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,1,0))+FILTER(A1:A2,A1:A2>0,OFFSET(A1,1,0))";
+    assert.deepEqual(
+      holdersInFormulaAt(twice, [twice.lastIndexOf("OFFSET"), twice.indexOf("OFFSET")]).map(({ name }) => name),
+      ["XLOOKUP", "FILTER"],
+    );
   });
 
-  it("names none for a position no such argument holds", () => {
-    ["XLOOKUP(OFFSET(A1,1,0),A1:A2,A1:A2,1)", "FILTER(A1:A2,OFFSET(A1,1,0)>0,1)", "SUM(OFFSET(A1,1,0))", "XLOOKUP(1,A1:A2,A1:A2,1,OFFSET(A1,1,0))"].forEach(
-      (formula) => assert.deepEqual(lazyArgumentHolders(formula, formula.indexOf("OFFSET")), [], formula),
-    );
-    assert.deepEqual(lazyArgumentHolders("IF(TRUE,1,OFFSET(A1,1,0))", "IF(TRUE,1,".length), []);
-    assert.deepEqual(lazyArgumentHolders("", 0), []);
-    assert.deepEqual(lazyArgumentHolders(")XLOOKUP(", 9), []);
+  it("names none for a position no such argument holds, or one held inside another call", () => {
+    [
+      "XLOOKUP(OFFSET(A1,1,0),A1:A2,A1:A2,1)",
+      "FILTER(A1:A2,OFFSET(A1,1,0)>0,1)",
+      "SUM(OFFSET(A1,1,0))",
+      "XLOOKUP(1,A1:A2,A1:A2,1,OFFSET(A1,1,0))",
+      "SUM(XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,1,0)))",
+      "{XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,1,0))}",
+    ].forEach((formula) => assert.deepEqual(holdersInFormulaAt(formula, [formula.indexOf("OFFSET")]), [], formula));
+    assert.deepEqual(holdersInFormulaAt("IF(TRUE,1,OFFSET(A1,1,0))", ["IF(TRUE,1,".length]), []);
+    assert.deepEqual(holdersInFormulaAt("", [0]), []);
+    assert.deepEqual(holdersInFormulaAt(")XLOOKUP(", [9]), []);
+    assert.deepEqual(holdersInFormulaAt("XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,1,0))", []), []);
   });
 
   it("tells which arguments a call reads only when needed", () => {
@@ -266,11 +278,11 @@ describe("generated: heldBackPositions", () => {
     });
   });
 
-  it(`finds the calls holding each position in an if_empty, if_not_found or ISOMITTED argument as that position read on its own (seed ${seed})`, () => {
+  it(`finds the call standing in the formula holding each position in an if_empty, if_not_found or ISOMITTED argument as that position read on its own (seed ${seed})`, () => {
     const random = seededRandom(seed);
     Array.from({ length: TRIALS }, () => formulaText(random)).forEach((text) =>
       [...text].forEach((_, at) =>
-        assert.deepEqual(lazyArgumentHolders(text, at), holdersByReading(text, at), `seed ${seed}: ${JSON.stringify(text)} at ${at}`),
+        assert.deepEqual(holdersInFormulaAt(text, [at]), holderByReading(text, at), `seed ${seed}: ${JSON.stringify(text)} at ${at}`),
       ),
     );
   });

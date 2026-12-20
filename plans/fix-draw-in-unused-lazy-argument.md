@@ -30,7 +30,9 @@ resolved as the passes would resolve it, with the draws that takes given back (`
    draws nothing, and answers no cell that follows the marker (a cell equal to the marker is probed again with a second
    marker; only a cell that changes with it counts as read).
 
-The text then is the text the passes give, so every reader of the formula (an operator taking the reference XLOOKUP
+The argument is then written as a placeholder string the passes do not read, and written back once they are done, so
+it is resolved by one run of the passes, as in place (a second run would resolve further: an INDEX ending a range whose
+base the first run resolved). The text then is the text the passes give, so every reader of the formula (an operator taking the reference XLOOKUP
 finds, `referencedOperands`, `pickedArgument`, a whole-text check for draws) sees what it sees on main: calls the passes
 leave as text stay text, and a draw beside the call stays. Only the draws differ, and the holder never reads the
 argument they went into. A probe that drew is undecided because a function drawing with its seed left out (LHS,
@@ -50,7 +52,8 @@ Measured and rejected:
   (`=XLOOKUP(1,A1:A2,A11:B12,OFFSET(A1,RAND()*0,0)+RAND()*0)=""` `{FALSE,FALSE}` → `{TRUE,TRUE}`).
 
 - `src/engine/heldReferenceCalls.ts` (pure): `readsAlikeAhead`, `argumentSpan`.
-- `src/engine/pieceByPieceCalls.ts`: `lazyArgumentHolders`, `readsOnlyWhenNeeded`.
+- `src/engine/pieceByPieceCalls.ts`: `holdersInFormulaAt` (one pass over the text for every call asked about),
+  `readsOnlyWhenNeeded`.
 - `src/engine/referenceCalls.ts`: `withUnreadArgumentsSetAside` ahead of both passes (`resolvedByPasses`, the passes
   as main runs them); `decidedUnread`, `markedCells`, `namedAlone`.
 - `src/engine/functions/random.ts`: `withDrawsGivenBack`.
