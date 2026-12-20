@@ -11,13 +11,15 @@ an mpf rounds correctly. Each case also carries ln(x²/ν) and ln y, each split 
 what that one left out, which the mass reads past its turn.
 
 Writes tests/engine/fixtures/student-lower-tail-reference.json, which tests/engine/test_studentLowerTail.ts compares
-studentCdf, studentUpperTail and DIST against.
+studentCdf, studentUpperTail and DIST against, and student-quantile-edge-reference.json, the mass at the largest
+double that the t quantile's search compares with its target.
 Regenerate with:  uv run tests/tools/generate_student_lower_tail_reference.py
 """
 
 import json
 import math
 import random
+import sys
 from pathlib import Path
 
 import mpmath
@@ -25,6 +27,7 @@ import mpmath
 SEED = 165
 PRECISION_BITS = 400
 FIXTURE = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "student-lower-tail-reference.json"
+EDGE_FIXTURE = FIXTURE.with_name("student-quantile-edge-reference.json")
 HALF = mpmath.mpf(1) / 2
 # ν below the engine's bound for the mass, CENTRAL_MASS_DF_BELOW, spread evenly in their exponent.
 FREEDOM_EXPONENTS = (-15, math.log10(0.03))
@@ -34,8 +37,18 @@ WIDE_X_EXPONENTS = (-300, 300)
 DRAWS = 120
 # #165's example, DIST("t", 1E129, {1E-13, 0, 1}, "cdf") and the SF at −1E129, first; then a central tail where the
 # mass is a unit from the rounded value and 1 − tail was on it; then the large x where the mass, its ln y rounded
-# at hundreds, was more than a unit away; then #351's example, far off through 1 − tail.
-EXAMPLES = [(1e129, 1e-13), (1e300, 0.000089), (1.2876902234042757e240, 0.0008977466995), (0.05983624812934589, 0.00044358751625926137)]
+# at hundreds, was more than a unit away; then #351's example, far off through 1 − tail; then a ν just below the bound
+# near x ≈ √ν, where the mass's own incomplete beta is furthest off below the bound.
+EXAMPLES = [
+    (1e129, 1e-13),
+    (1e300, 0.000089),
+    (1.2876902234042757e240, 0.0008977466995),
+    (0.05983624812934589, 0.00044358751625926137),
+    (0.20721618254708615, 0.02966989999965611),
+]
+# The t quantile's search decides from the mass at the largest double whether its root is a double at all: at this q
+# the exact mass there is just above ½ − q, so the root is finite, and its lower neighbour's target is past it.
+EDGE_QUANTILES = [(0.38678181922214155, 0.000359368)]
 
 mpmath.mp.prec = PRECISION_BITS
 rng = random.Random(SEED)
@@ -76,6 +89,14 @@ def case(x, df):
     }
 
 
+def edge(q, df):
+    """The mass P(0 < T < t) at the largest double, which a central quantile at q compares with ½ − q."""
+    largest = mpmath.mpf(sys.float_info.max)
+    df = mpmath.mpf(df)
+    mass = HALF - HALF * mpmath.betainc(df / 2, HALF, 0, df / (df + largest * largest), regularized=True)
+    return {"q": q, "df": float(df), "massAtLargest": float(mass)}
+
+
 def drawn_case():
     df = 10 ** rng.uniform(*FREEDOM_EXPONENTS)
     size = 10 ** rng.uniform(*(SMALL_X_EXPONENTS if rng.random() < HALF else WIDE_X_EXPONENTS))
@@ -86,6 +107,7 @@ def main():
     pairs = EXAMPLES + [drawn_case() for _ in range(DRAWS)]
     cases = [case(sign * size, df) for size, df in pairs for sign in (1, -1)]
     FIXTURE.write_text(json.dumps({"seed": SEED, "cases": cases}, indent=1) + "\n")
+    EDGE_FIXTURE.write_text(json.dumps({"cases": [edge(q, df) for q, df in EDGE_QUANTILES]}, indent=1) + "\n")
     print(f"{len(cases)} cases -> {FIXTURE}")
 
 

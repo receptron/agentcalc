@@ -6,7 +6,8 @@
  * multiplied in once at the end.
  */
 
-import { ddValue, twoProduct, twoSum, type DoubleDouble } from "./double-double-math";
+import { ddAdd, ddOf, ddValue, twoProduct, twoSum, type DoubleDouble } from "./double-double-math";
+import { ddExp } from "./double-double-log-math";
 
 const EULER_GAMMA = 0.5772156649015329;
 // ζ(k) − 1 for k = 2, 3, …: the terms of ln Γ(1 + b) + ln(1 + b) − (1 − γ) b, as (−b)^k (ζ(k) − 1) / k.
@@ -29,6 +30,11 @@ const EPSILON = 1e-16;
 const MAX_ITERATIONS = 200;
 // Below this −expm1(t) is −t to the last bit; above it the answer stays normal when halved, so halving it is exact.
 const LINEAR_BELOW = 1e-300;
+// From here e^x − 1 taken from e^x as a pair keeps far more than a double's digits after the 1 is subtracted; below,
+// Math.expm1's own unit is what is left, and it is already far below the answer's when that answer is ½ + a mass.
+const PAIRED_EXPM1_FROM = 2 ** -20;
+// e^x as a pair holds for |x| below this (double-double-log-math.ts); past it e^x is far below 1 or overflows.
+const PAIRED_EXPM1_BELOW = 340;
 
 /** (δ(x + b) − δ(x)) / b for δ the remainder of ln Γ past Stirling's formula, x ≥ 10. */
 export type StirlingRiseOverB = (x: number, b: number) => number;
@@ -115,8 +121,19 @@ function upperLogOverB(y: number, logY: number, a: number, b: number, stirlingRi
 /** b·M as a pair, so the product b·M, near the answer's own size, is not rounded before e^(b·M) − 1 is taken. */
 function exponentPair(b: number, logUpperOverB: DoubleDouble): DoubleDouble {
   const [product, error] = twoProduct(b, logUpperOverB.hi);
-  const [hi, lo] = twoSum(product, error + b * logUpperOverB.lo);
+  // Veltkamp's split overflows for an M near the largest double, where the product's own rounding is then kept.
+  const [hi, lo] = twoSum(product, (Number.isFinite(error) ? error : 0) + b * logUpperOverB.lo);
   return { hi, lo };
+}
+
+/** e^(hi + lo) − 1 = (e^hi − 1) + e^hi·(e^lo − 1), e^lo − 1 being lo to a double's digits; e^hi − 1 from e^hi as a pair
+ *  where that keeps more digits than Math.expm1, so the sum is rounded once. */
+function expm1OfPair({ hi, lo }: DoubleDouble): number {
+  const size = Math.abs(hi);
+  if (!(size >= PAIRED_EXPM1_FROM && size < PAIRED_EXPM1_BELOW)) return Math.expm1(hi) + Math.exp(hi) * lo;
+  const power = ddExp(hi);
+  const shifted = ddAdd(power, ddOf(-1));
+  return shifted.hi + (shifted.lo + power.hi * lo);
 }
 
 /** −scale·(e^(b·M) − 1) with M and b·M each rounded to a double. */
@@ -131,8 +148,7 @@ function plainAnswer(b: number, logUpperOverB: number, scale: number): number {
 function pairedAnswer(b: number, logUpperOverB: DoubleDouble, scale: number): number {
   const exponent = exponentPair(b, logUpperOverB);
   if (Math.abs(exponent.hi) < LINEAR_BELOW) return -(b * (scale * ddValue(logUpperOverB)));
-  // e^(hi + lo) − 1 = (e^hi − 1) + e^hi·(e^lo − 1), and e^lo − 1 is lo to a double's digits.
-  return -scale * (Math.expm1(exponent.hi) + Math.exp(exponent.hi) * exponent.lo);
+  return -scale * expm1OfPair(exponent);
 }
 
 /** The answer's scale, a power of 2, and what the caller's ln y left out, where it keeps that. */

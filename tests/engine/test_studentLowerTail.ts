@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { valuesOf } from "./formulaColumns.ts";
 import { referenceCases } from "./referenceFixture.ts";
-import { studentCdf, studentUpperTail } from "../../src/engine/functions/distribution-math.ts";
+import { studentCdf, studentQuantile, studentTwoTailQuantile, studentUpperTail } from "../../src/engine/functions/distribution-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { logsOfRatioShare } from "../../src/engine/functions/ratio-share-math.ts";
 import { logSquareRatio } from "../../src/engine/functions/square-ratio-log-math.ts";
@@ -21,8 +21,10 @@ const TAIL_SIDE_UNITS = 64;
 const MANTISSA_BITS = 52;
 const KS_SAMPLE_SIZE = 10;
 const HALF = 0.5;
-// #347's bound, below which the mass was already taken.
+// #347's bound, below which the mass was already taken, and this one, written out so a moved bound shows here.
 const EARLIER_BOUND = 1e-4;
+const MEASURED_BOUND = 0.03;
+const BOUND_NEIGHBOURS = { below: 0.0299, above: 0.0301 };
 // The pairs keep ln 2 times the exponent far past a double; the mantissas' logs, below 1, each add an ulp of their own.
 const PAIR_ROOM = 2 * Number.EPSILON;
 // Codex's pair across the old ¼ switch, at a ν above the bound: the CDF stepped down there.
@@ -94,8 +96,12 @@ describe("isCentralMassRoute", () => {
     assert.equal(isCentralMassRoute(Number.POSITIVE_INFINITY), false);
   });
 
-  it("sits above the earlier bound, so the ν #351 names take the mass", () => {
-    assert.ok(CENTRAL_MASS_DF_BELOW > EARLIER_BOUND);
+  it("sits at the measured bound, above the earlier one, so the ν #351 names take the mass", () => {
+    assert.equal(CENTRAL_MASS_DF_BELOW, MEASURED_BOUND);
+    assert.equal(isCentralMassRoute(BOUND_NEIGHBOURS.below), true);
+    assert.equal(isCentralMassRoute(nextAfter(MEASURED_BOUND, 0)), true);
+    assert.equal(isCentralMassRoute(MEASURED_BOUND), false);
+    assert.equal(isCentralMassRoute(BOUND_NEIGHBOURS.above), false);
   });
 });
 
@@ -140,5 +146,34 @@ describe("ln(x²/ν) and ln(1 − x) with their low parts", () => {
     assert.deepEqual(logsOfRatioShare(-3), { logX: -3 - Math.log1p(Math.exp(-3)), logComplement: -Math.log1p(Math.exp(-3)), logComplementLow: -0 });
     assert.equal(logsOfRatioShare(0).logComplementLow, -0);
     assert.ok(Number.isNaN(logsOfRatioShare(Number.NaN).logComplementLow));
+  });
+});
+
+interface EdgeCase {
+  q: number;
+  df: number;
+  massAtLargest: number;
+}
+
+const isEdgeCase = (value: unknown): value is EdgeCase =>
+  isObject(value) && ["q", "df", "massAtLargest"].every((key) => typeof Reflect.get(value, key) === "number");
+
+describe("the t quantile's root at the largest double (fixtures/student-quantile-edge-reference.json)", () => {
+  const edges = referenceCases("student-quantile-edge-reference.json", isEdgeCase);
+
+  it("reads the mass there as the rounded mpmath value", () => {
+    edges.forEach(({ df, massAtLargest }) => assert.equal(studentCentralMass(Number.MAX_VALUE, df), massAtLargest));
+  });
+
+  it("answers a finite root where the mass there reaches ½ − q, through both searches and DIST, and none just past it", () => {
+    edges.forEach(({ q, df, massAtLargest }) => {
+      assert.ok(massAtLargest >= HALF - q);
+      assert.ok(Number.isFinite(studentQuantile(q, df)) && Number.isFinite(studentTwoTailQuantile(2 * q, df)), `q ${q}, ν ${df}`);
+      const [answer] = valuesOf([`=DIST("t",A1,{${df},0,1},"ppf")`], [[q]]);
+      assert.ok(typeof answer === "number" && Number.isFinite(answer), `DIST ppf at ${q}: ${String(answer)}`);
+      const past = nextAfter(q, 0);
+      assert.ok(massAtLargest < HALF - past);
+      assert.ok(Number.isNaN(studentQuantile(past, df)), `q ${past}, ν ${df}`);
+    });
   });
 });

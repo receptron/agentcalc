@@ -139,6 +139,10 @@ describe("past the turning point with a small second shape (fixtures/beta-small-
     assert.ok(Number.isNaN(at(Number.NaN)));
   });
 
+  it("keeps an ln(1 − x) near the largest double finite in the paired route, as in the plain one", () => {
+    assert.equal(regularizedBetaFromLogs(0, -1e308, HALF, 1e-310, 1, 0), regularizedBetaFromLogs(0, -1e308, HALF, 1e-310));
+  });
+
   it("answers the issue's example, off by much more before", () => {
     const x = 0.999907405463143;
     closeTo(regularizedBetaFromLogs(Math.log(x), Math.log1p(-x), 10798, 0.000021), 4.608430331686701e-6, REFERENCE_TOLERANCE, "issue example");

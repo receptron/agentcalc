@@ -25,14 +25,16 @@ large x, could be about a unit off, and ½ + mass then lands two units away wher
 - `special-functions.ts`: `regularizedBetaFromLogs` takes that low part, optional, and hands it to the small-shape route
   only.
 - `small-shape-past-turn-math.ts`: M's double is the same plain sum; a caller that passes a low part gets M with each
-  step's rounding and that low part beside it, b·M by TwoProduct, and e^(hi + lo) − 1 as expm1(hi) + e^hi·lo. A caller
-  that passes none takes the old arithmetic: where ln y is not large, M's own parts are rounded about as much as their
-  sum, and the pairs would move answers either way by that rounding.
+  step's rounding and that low part beside it, b·M by TwoProduct (its own rounding kept where Veltkamp's split
+  overflows, for an M near the largest double), and e^(b·M) − 1 from e^(b·M) as a pair, so the answer is rounded once
+  and the mass at a large t is the rounded value; the t quantile decides from that mass at the largest double whether
+  its root is a double. A caller that passes none takes the old arithmetic: where ln y is not large, M's own parts
+  are rounded about as much as their sum, and the pairs would move answers either way by that rounding.
 - `student-central-mass-math.ts`: the mass passes the low part for ν below the CDF's bound, where the mass is the
   CDF's answer. Above it b is large enough that M's own parts set its digits, and the pairs only moved the t
   quantile's root, sometimes further from its target.
 - `student-lower-tail-route-math.ts`: the bound moves up to where the mass, measured against mpmath, stays within
-  half a unit of ½ + mass for every t; above it, near t ≈ √ν, the mass's incomplete beta passes a unit.
+  a unit of ½ + mass at the sampled t; above it, near t ≈ √ν, the mass's incomplete beta passes a unit.
 
 ## Scope
 

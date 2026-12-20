@@ -4,7 +4,7 @@
  * between 0 and t keeps its relative ones there, so ½ + mass rounds once and lands within a unit.
  */
 
-// Measured against mpmath: below it the mass is within half a unit of ½ + mass at every t, so the sum lands within a
+// Measured against mpmath over generated t: below it the mass stayed within a unit of ½ + mass, so the sum lands within a
 // unit; above, near t ≈ √ν, the mass's own incomplete beta passes a unit and from ν near ½ shares the tail's error.
 export const CENTRAL_MASS_DF_BELOW = 0.03;
 
