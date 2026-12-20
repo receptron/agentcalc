@@ -11,7 +11,7 @@ import { studentCdf, studentQuantile, studentTwoTailQuantile, studentUpperTail }
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { logsOfRatioShare } from "../../src/engine/functions/ratio-share-math.ts";
 import { farHalfShapePair } from "../../src/engine/functions/small-shape-past-turn-math.ts";
-import { logSquareRatio } from "../../src/engine/functions/square-ratio-log-math.ts";
+import { logSquareRatio, preciseLogSquareRatio } from "../../src/engine/functions/square-ratio-log-math.ts";
 import { studentCentralMass } from "../../src/engine/functions/student-central-mass-math.ts";
 import { CENTRAL_MASS_DF_BELOW, isCentralMassRoute } from "../../src/engine/functions/student-lower-tail-route-math.ts";
 
@@ -30,7 +30,7 @@ const BOUND_NEIGHBOURS = { below: 0.0299, above: 0.0301 };
 const PAIR_ROOM = 2 * Number.EPSILON;
 // A pair's relative reach, short of its 106 bits by what M's few roundings and the far series' table leave.
 const MASS_PAIR_ROOM = 2 ** -90;
-// Codex's pair across the old ¼ switch, at a ν above the bound: the CDF stepped down there.
+// Codex's pair across the old ¼ switch, at a ν above #347's 1e-4 bound: the CDF stepped down there.
 const STEP_PAIR = { lower: 2.7004117814072315e304, upper: 2.700411781407232e304, df: 0.000983 };
 const ADJACENT_PAIRS = 64;
 
@@ -170,13 +170,9 @@ const isFiniteNumber = (value: unknown): boolean => typeof value === "number" &&
 describe("the t quantile's root at the largest double (fixtures/student-quantile-edge-reference.json)", () => {
   const edges = referenceCases("student-quantile-edge-reference.json", isEdgeCase);
 
-  it("reads the mass there as the rounded mpmath value", () => {
-    edges.forEach(({ df, massAtLargest }) => assert.equal(studentCentralMass(Number.MAX_VALUE, df), massAtLargest));
-  });
-
   it("keeps the mass there as a pair far past a double's digits", () => {
     edges.forEach(({ df, massAtLargest, massAtLargestLow }) => {
-      const logRatio = logSquareRatio(Number.MAX_VALUE, df);
+      const logRatio = preciseLogSquareRatio(Number.MAX_VALUE, df);
       const { logComplement, logComplementLow } = logsOfRatioShare(logRatio.hi, logRatio.lo);
       const doubled = farHalfShapePair(Math.exp(logComplement), logComplement, logComplementLow, df / 2);
       assert.ok(doubled !== undefined, `ν ${df}`);

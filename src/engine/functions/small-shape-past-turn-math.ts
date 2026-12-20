@@ -102,7 +102,8 @@ export function takesSmallShapePastTurn(y: number, a: number, b: number, belowTu
   return !belowTurn && b > 0 && b <= SMALL_SHAPE && a >= SMALLEST_FIRST_SHAPE && a * y <= SPAN && y <= HALF;
 }
 
-/** The parts summed left to right as a pair: the double is the plain sum, and the low part holds each step's rounding. */
+/** The parts summed left to right as a pair, not normalized: the double is the plain sum, and the low part holds each
+ *  step's rounding. */
 const compensatedSum = (parts: number[], low: number): DoubleDouble =>
   parts.slice(1).reduce<DoubleDouble>(
     (sum, part) => {
@@ -130,11 +131,6 @@ function farUpperLogOverB(y: number, logY: number, b: number, logYLow: number): 
 }
 
 const takesFarForm = (y: number, a: number, b: number): boolean => a === HALF && b > 0 && b <= SERIES_REACH && y <= FAR_Y;
-
-function pairedUpperLogOverB(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB, logYLow: number): DoubleDouble {
-  if (takesFarForm(y, a, b)) return farUpperLogOverB(y, logY, b, logYLow);
-  return upperLogOverB(y, logY, a, b, stirlingRiseOverB, logYLow);
-}
 
 /** b·M as a pair, so the product b·M, near the answer's own size, is not rounded before e^(b·M) − 1 is taken. */
 function exponentPair(b: number, logUpperOverB: DoubleDouble): DoubleDouble {
@@ -183,7 +179,8 @@ function plainAnswer(b: number, logUpperOverB: number, scale: number): number {
 function pairedAnswer(b: number, logUpperOverB: DoubleDouble, scale: number): number {
   const exponent = exponentPair(b, logUpperOverB);
   if (Math.abs(exponent.hi) < LINEAR_BELOW) return -(b * (scale * ddValue(logUpperOverB)));
-  return -scale * ddValue(expm1Pair(exponent));
+  // e^(hi + lo) − 1 = (e^hi − 1) + e^hi·(e^lo − 1), and e^lo − 1 is lo to a double's digits.
+  return -scale * (Math.expm1(exponent.hi) + Math.exp(exponent.hi) * exponent.lo);
 }
 
 /** The answer's scale, a power of 2, and what the caller's ln y left out, where it keeps that. */
@@ -204,5 +201,5 @@ export function smallShapePastTurn(
   { scale = 1, logYLow }: PastTurnOptions = {},
 ): number {
   if (logYLow === undefined) return plainAnswer(b, upperLogOverB(y, logY, a, b, stirlingRiseOverB, 0).hi, scale);
-  return pairedAnswer(b, pairedUpperLogOverB(y, logY, a, b, stirlingRiseOverB, logYLow), scale);
+  return pairedAnswer(b, upperLogOverB(y, logY, a, b, stirlingRiseOverB, logYLow), scale);
 }

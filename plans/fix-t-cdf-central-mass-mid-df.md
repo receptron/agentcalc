@@ -18,20 +18,20 @@ large x, could be about a unit off, and ½ + mass then lands two units away wher
 ## Change
 
 - `square-ratio-log-math.ts` (new, pure): ln(t²/ν) as the plain double 2·ln t − ln ν, which every route reads as
-  before, and what that double left out, from each number's binade (ln 2 times the exponent and the mantissa's log,
-  each as a pair).
+  before, and what that double left out, from each number's binade (ln 2 times the exponent as a pair, the mantissa's log as a double, or as a pair in
+  `preciseLogSquareRatio`, which costs a few times more and only the root decision below reads).
 - `ratio-share-math.ts`: `logsOfRatioShare` also returns what ln(1 − x) left out: the low part of ln r times its slope,
   and the rounding of its own sum. `logX` and `logComplement` are formed exactly as before.
 - `special-functions.ts`: `regularizedBetaFromLogs` takes that low part, optional, and hands it to the small-shape route
   only.
 - `small-shape-past-turn-math.ts`: M's double is the same plain sum; a caller that passes a low part gets M with each
   step's rounding and that low part beside it, b·M by TwoProduct (its own rounding kept where Veltkamp's split
-  overflows, for an M near the largest double), and e^(b·M) − 1 as a pair (its Taylor series for a small b·M, from
-  e^(b·M) as a pair otherwise). For a = ½ and a y small enough that the series term is far below M's pair digits, M is ln y plus the far-tail shape series as one pair, so
-  M's own parts are not each rounded. A caller that passes none takes the old arithmetic: where ln y is not large, M's own parts
+  overflows, for an M near the largest double), and e^(b·M) − 1 as expm1(hi) + e^hi·lo. `farHalfShapePair` gives
+  I_x(½, b) for a tiny y as a pair to a pair's digits (M as ln y plus the far-tail shape series, e^(b·M) − 1 as a pair),
+  for the root decision only, so the mass's every evaluation does not pay for it. A caller that passes none takes the old arithmetic: where ln y is not large, M's own parts
   are rounded about as much as their sum, and the pairs would move answers either way by that rounding.
-- `student-central-mass-math.ts`: the mass passes the low part for ν below the CDF's bound, where the mass is the
-  CDF's answer. Above it b is large enough that M's own parts set its digits, and the pairs only moved the t
+- `student-central-mass-math.ts`: the mass forms and passes the low part only for ν below the CDF's bound, where the
+  mass is the CDF's answer; above it ln(t²/ν) is the plain double, as before, with no pair work. Above it b is large enough that M's own parts set its digits, and the pairs only moved the t
   quantile's root, sometimes further from its target.
 - `distribution-math.ts` / `student-central-mass-math.ts`: the t quantile's search decides at the largest double
   whether its root is a double at all. A rounded mass equal to ½ − q there does not say which side the exact mass is
