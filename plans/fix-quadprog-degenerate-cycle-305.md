@@ -18,7 +18,7 @@ at random.
 
 ## Change
 
-- The multiplier allowance stays as on main. A release is answered as rounding only when both of these hold:
+- The multiplier allowance stays as on main. A release is answered as rounding only when all of these hold:
   - The row just released stops the very next step before it moves. It blocks first, within the length's rounding,
     and short of the full step a non-ray takes (`isRoundingRelease`, `rounding-release-math.ts`).
   - With that row held again, x is an exact KKT point (`isExactKktVertex`, `exact-kkt-math.ts`). x meets every row,
@@ -27,9 +27,16 @@ at random.
     (`exactMultiplierSign`: Cramer's rule, with each double read bit for bit, each row scaled by a power of two to
     whole numbers, Q·x + c summed exactly, and Bareiss determinants in BigInt). For Q positive semidefinite such a
     point is a minimum, so the search answers it at once.
+  - QUADPROG's own program only, and only where that program is the given one exactly (`isExactProgram`): Q is
+    exactly symmetric and positive semidefinite as stored (`isExactlySemidefinite`, symmetric Bareiss elimination in
+    BigInt), and no row loses a digit to its scaling to a unit row (`scalesLosslessly`). QUADPROG accepts a Q that
+    curves down within rounding, and a scaled row can drop an entry; either can make an exact KKT point of the
+    search's program no minimum of the given one (review round 8). The feasibility search and `MINIMIZE`'s
+    subproblems never take the shortcut.
 
-  Where either condition fails, the search takes main's step. Nothing is carried to later moves.
+  Where any condition fails, the search takes main's step. Nothing is carried to later moves.
 
+- Rejected (review round 8): the certificate on the search's program alone, without the exact-program condition above.
 - Rejected (review rounds 6 and 7): putting the row back and keeping it out of later releases, even with exact checks
   on the released row and, at the answer, on every held row's sign. A kept row was freed by a later step before the
   final check, the check ignored rows outside the working set, and one chosen basis at a degenerate vertex refused
@@ -40,19 +47,21 @@ at random.
 - Rejected (review rounds 1 and 2): widening the allowance by the solve's error, in three forms (a share of each
   gradient entry, the residual in magnitude term by term, the signed exact correction). Each form hid a real negative
   multiplier somewhere, or still fell one rounding short where reach itself lost digits.
-- Tests pin the #305 program and every review program: those that must stop at 0, and those that must keep main's
-  answer or error. Each part of the certificate is pinned by a program that fails without it.
+- Tests pin the #305 program and every review program except the two-row cycle left out of scope below: those that
+  must stop at 0, and those that must keep main's answer or error. Each part of the certificate is pinned by a program
+  that fails without it.
 
 ## Scope
 
-- Only a release that the very next step undoes, at a point that is an exact KKT point. A cycle through two or more rows at one point (review round 3: four
-  variables, two rows alternately released and met at length 0) is `#NUM!` on main and here alike, and is left for a
-  separate issue.
+- Only a release that the very next step undoes, at a point that is an exact KKT point. A cycle through two or more
+  rows at one point (review round 3: four variables, two rows alternately released and met at length 0) is `#NUM!` on
+  main and here alike, and is left for a separate issue.
 - Only the step that follows a release. #292 (a real negative multiplier hidden by the allowance) is left as it is,
   and so are its pinned cases. #229 and #293 are untouched.
 - Verified by an old-against-new run of `solveQuadraticProgramWithMultipliers` over generated programs: plain ones,
   ones with the objective and rows scaled, and ones with c shifted along the equality normals; and degenerate vertices
   (more rows than variables tight at one integer point), with c lifted along a tight row and with a translated row a
   small slack off a large rhs. A third set perturbs every pinned program (variables permuted, rows and objective scaled
-  by small integers, c nudged, far box sides widened); it reaches the certificate, and each changed answer is checked
-  against the exact optimum found by enumerating every active set in rational arithmetic (the script is posted on the PR).
+  by small integers, c nudged, far box sides widened); it reaches the certificate, and each changed answer's x is checked
+  against every row, and its objective against the exact optimum found by enumerating every active set in rational
+  arithmetic over the stored doubles (the script is posted on the PR).

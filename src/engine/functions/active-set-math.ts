@@ -42,6 +42,9 @@ export interface Constraint {
 export interface ActiveSetProblem extends Curvature {
   c: number[];
   constraints: Constraint[];
+  /** Whether q, c and the constraints are the caller's program exactly, with q positive semidefinite exactly, so an
+   *  exact KKT point is its minimum; asked only where a release is rounding. Absent: never. */
+  isExactProgram?: () => boolean;
 }
 
 /** A point and, per entry, a bound on the rounding its moves have left in it. */
@@ -205,7 +208,7 @@ function stepAfterRelease(
   state.released = undefined;
   if (released !== undefined && isRoundingRelease(released, blocking, step.ray)) {
     const working = [...state.working, released];
-    if (isExactKktVertex(problem.constraints, working, problem.q, problem.c, state.x)) {
+    if (isExactKktVertex(problem.constraints, working, problem.q, problem.c, state.x) && problem.isExactProgram?.() === true) {
       state.working = working;
       return "optimal";
     }

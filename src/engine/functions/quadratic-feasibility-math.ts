@@ -26,6 +26,13 @@ export function unitScaled(constraint: Constraint): Constraint {
   };
 }
 
+/** Whether unitScaled loses nothing on this row: each scaled entry shifted back is the entry itself. */
+export function scalesLosslessly(constraint: Constraint): boolean {
+  const exponent = -scaleExponent(constraint.normal);
+  const back = (value: number): boolean => timesPowerOfTwo(timesPowerOfTwo(value, exponent), -exponent) === value;
+  return [...constraint.normal, constraint.rhs].every(back);
+}
+
 /** A row, scaled, with t subtracted: normal·x − t ≤ rhs; an equality gives the row and its negation. */
 function relaxedRows(constraint: Constraint): Constraint[] {
   const scaled = unitScaled(constraint);

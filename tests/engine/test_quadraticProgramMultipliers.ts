@@ -272,4 +272,19 @@ describe("QUADPROG's search where a release would be taken back short of an exac
     const formula = "=QUADPROG({1,0,0,0;0,1,0,0;0,0,1,0;0,0,0,0},{0,-5,0,0},{0,-1,0,1},0.99999999999999,{-1,3,4,0;0,0,0,1},{0;1},{-2000,2000;-200,0;0,2;1,1})";
     assert.deepEqual(spilled(formula), ["#NUM!"]);
   });
+
+  it("does not answer where Q curves down within its rounding allowance", () => {
+    // Along (0, 0, 0, w) the objective is −5E-13·w²: unbounded, and below the start with w bounded, so an error as on main.
+    [
+      '=QUADPROG({1,0,0,0;0,1,0,0;0,0,1,0;0,0,0,-1E-12},{0,-5,0,0},,,{-1,3,4,0},0,{-2,2;-2,0;0,2;0,"inf"})',
+      "=QUADPROG({1,0,0,0;0,1,0,0;0,0,1,0;0,0,0,-1E-12},{0,-5,0,0},,,{-1,3,4,0},0,{-2,2;-2,0;0,2;0,1E8})",
+    ].forEach((formula) => assert.deepEqual(spilled(formula), ["#NUM!"], formula));
+  });
+
+  it("does not answer where a row's scaling loses an entry the search then cannot see", () => {
+    // Scaled to a unit row, 1E200·u − 1E-130·v = 0 loses v, though v = 1E160 with u to match lowers the objective.
+    const formula =
+      "=QUADPROG({1,0,0,0,0;0,1,0,0,0;0,0,1,0,0;0,0,0,0,0;0,0,0,0,0},{0,-5,0,-1E200,0},,,{-1,3,4,0,0;0,0,0,1E200,-1E-130},{0;0},{-2,2;-2,0;0,2;-2,2;0,1E160})";
+    assert.deepEqual(spilled(formula), ["#NUM!"]);
+  });
 });

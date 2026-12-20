@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { isExactKktVertex, type ExactRow } from "../../src/engine/functions/exact-kkt-math.ts";
+import { scalesLosslessly } from "../../src/engine/functions/quadratic-feasibility-math.ts";
 
 const IDENTITY_2 = [
   [1, 0],
@@ -37,5 +38,17 @@ describe("isExactKktVertex: points it refuses", () => {
     assert.equal(isExactKktVertex([row([1, 0], 0), row([2, 0], 0)], [0, 1], IDENTITY_2, [-1, 0], [0, 0]), false);
     assert.equal(isExactKktVertex([row([1, 0], 0, true), row([2, 0], 0, true)], [0, 1], IDENTITY_2, [0, 0], [0, 0]), false);
     assert.equal(isExactKktVertex(CORNER, [], IDENTITY_2, [0, 0], [0, 0]), false);
+  });
+});
+
+describe("scalesLosslessly", () => {
+  it("holds where every entry survives the shift to a unit row and back", () => {
+    assert.equal(scalesLosslessly({ normal: [3, -1e-300, 0], rhs: 7, equality: false }), true);
+    assert.equal(scalesLosslessly({ normal: [0, 0], rhs: 0, equality: true }), true);
+  });
+
+  it("fails where a small entry underflows beside a large one", () => {
+    assert.equal(scalesLosslessly({ normal: [1e200, -1e-130], rhs: 0, equality: true }), false);
+    assert.equal(scalesLosslessly({ normal: [1e300], rhs: 2 ** -1074, equality: false }), false);
   });
 });

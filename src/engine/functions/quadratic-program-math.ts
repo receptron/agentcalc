@@ -9,10 +9,11 @@ import { activeSetSearch, constraintMultipliers, type ActiveSetProblem, type Con
 import { symmetricEigen } from "./eigen-math";
 import { scaleExponent } from "./equilibration";
 import { exactDot } from "./exact-residual-math";
+import { isExactlySemidefinite } from "./exact-semidefinite-math";
 import { symmetricPart } from "./linear-algebra-math";
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import type { Matrix } from "./matrix-math";
-import { feasibleStart, onEveryRow, unitScaled } from "./quadratic-feasibility-math";
+import { feasibleStart, onEveryRow, scalesLosslessly, unitScaled } from "./quadratic-feasibility-math";
 import { ROUNDING_SHARE, unitVector, type Curvature } from "./quadratic-step-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
@@ -110,6 +111,17 @@ interface Searched {
   found: SearchState;
 }
 
+/** Whether the search's program is the given one exactly: Q is the curvature the search uses and is positive
+ *  semidefinite exactly, and no row lost a digit to its scaling. Only then is an exact KKT point the minimum. */
+const isExactProgram = (spec: QuadraticProgramSpec, q: Matrix, rows: readonly Constraint[]): boolean =>
+  spec.q.every((row, i) => row.every((value, j) => value === q[i]?.[j])) && rows.every(scalesLosslessly) && isExactlySemidefinite(q);
+
+/** The answer of `compute`, worked out on the first call only. */
+function once(compute: () => boolean): () => boolean {
+  const memo: { value?: boolean } = {};
+  return () => (memo.value ??= compute());
+}
+
 function searched(spec: QuadraticProgramSpec): Searched | SpreadsheetError {
   const curvature = semidefinite(spec.q);
   if (isSpreadsheetErrorValue(curvature)) return curvature;
@@ -120,7 +132,7 @@ function searched(spec: QuadraticProgramSpec): Searched | SpreadsheetError {
   // Boxes before the inequalities: where both hold x at the same place, the working set keeps the box and x is set to it.
   const scaled = rows.map(unitScaled);
   const constraints = [...scaled.filter((row) => row.equality), ...boxes, ...scaled.filter((row) => !row.equality)];
-  const problem = { ...curvature, c: spec.c, constraints };
+  const problem: ActiveSetProblem = { ...curvature, c: spec.c, constraints, isExactProgram: once(() => isExactProgram(spec, curvature.q, rows)) };
   const found = activeSetSearch(problem, start);
   if (found === "unbounded") return NUM_ERROR;
   if (isSpreadsheetErrorValue(found)) return found;
