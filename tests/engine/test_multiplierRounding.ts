@@ -4,7 +4,7 @@ import { multiplierRounding } from "../../src/engine/functions/multiplier-roundi
 
 const SHARE = 2 ** -10;
 
-describe("multiplierRounding", () => {
+describe("multiplierRounding: the solve's correction", () => {
   it("carries the solve's residual back to a multiplier whose gradient entry has no noise", () => {
     // λ₀ solved as −2⁻²⁶⁰ where it is exactly 0 leaves that residual on its own equation.
     assert.deepEqual(
@@ -28,7 +28,9 @@ describe("multiplierRounding", () => {
   it("adds the share of the correction's terms to the correction", () => {
     assert.deepEqual(multiplierRounding([[2], [1]], [0, 0], [1, 1], SHARE), [3 + 3 * SHARE]);
   });
+});
 
+describe("multiplierRounding: the gradient's noise and edge inputs", () => {
   it("carries each entry's noise through its reach, apart from the residual", () => {
     assert.deepEqual(multiplierRounding([[2, 0]], [3], [0], SHARE), [6, 0]);
     assert.deepEqual(multiplierRounding([[-4, 1]], [1], [-2], 0), [12, 3]);
