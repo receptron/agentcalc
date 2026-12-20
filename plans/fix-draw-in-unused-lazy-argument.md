@@ -15,26 +15,27 @@ and the calls themselves read their arguments when needed.
 
 ## Change
 
-The rule, as what is set aside: before the resolver's passes, in a formula naming no choosing call or LET, an argument
-read only when needed (XLOOKUP's if_not_found, FILTER's if_empty, ISOMITTED's argument) is written as an inert string,
-the marker it was decided with, when
+The rule, as what is resolved with its draws given back: before the resolver's passes, in a formula naming no choosing
+call or LET, an argument read only when needed (XLOOKUP's if_not_found, FILTER's if_empty, ISOMITTED's argument) is
+resolved as the passes would resolve it, with the draws that takes given back (`withDrawsGivenBack`, random.ts), when
 
 1. it holds a reference call the resolver resolves ahead (OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY, or INDEX ending a
-   range) whose own text may answer anew (a draw, the clock or a workbook function, called or handed by name);
-2. its holder is an operand of the formula itself, held by groups alone: a call holding it in an argument may read it
-   ahead or as a reference (COUNTBLANK, ROWS, ISREF, TYPE), and each of those treats it as main does only if it is left
-   as main leaves it;
-3. the holder's other arguments, as written, name no draw, clock or workbook function;
-4. the holder, evaluated with that argument replaced by the marker and its draws given back (`withDrawsGivenBack`,
-   random.ts), fails nowhere, draws nothing, and answers no cell that follows the marker (a cell equal to the marker is
-   probed again with a second marker; only a cell that changes with it counts as read).
+   range), named as the passes read names, whose own text may answer anew (a draw, the clock or a workbook function,
+   called or handed by name);
+2. its holder is an operand of the formula itself, held by groups alone, and named as the passes read names: a call
+   holding it in an argument may read it ahead or as a reference (COUNTBLANK, ROWS, ISREF, TYPE);
+3. the argument as the parser reads it is the argument as its span reads it (malformed text is left to the passes);
+4. the holder's other arguments, as written, name no draw, clock or workbook function;
+5. the holder, evaluated with that argument replaced by a marker string and its draws given back, fails nowhere,
+   draws nothing, and answers no cell that follows the marker (a cell equal to the marker is probed again with a second
+   marker; only a cell that changes with it counts as read).
 
-The holder's own evaluation reads exactly what the probe read, so the formula answers as it does with the argument
-written as the marker: the reference calls in it are neither resolved nor drawn, and nothing is left in the text for
-another reader (an operator taking the reference XLOOKUP finds, `referencedOperands` and `pickedArgument`) to see as
-answering anew. A probe that drew is undecided because a function drawing with its seed left out (LHS, SAMPLE,
-RANDOM.DRAW) is not in the list of item 3, and the draw the probe reaches need not be the one the holder reaches.
-Each holder is decided once, before any rewriting, however many calls the argument holds.
+The text then is the text the passes give, so every reader of the formula (an operator taking the reference XLOOKUP
+finds, `referencedOperands`, `pickedArgument`, a whole-text check for draws) sees what it sees on main: calls the passes
+leave as text stay text, and a draw beside the call stays. Only the draws differ, and the holder never reads the
+argument they went into. A probe that drew is undecided because a function drawing with its seed left out (LHS,
+SAMPLE, RANDOM.DRAW) is not in the list of item 4, and the draw the probe reaches need not be the one the holder
+reaches. Each holder is decided once, before any rewriting, however many calls the argument holds.
 
 Anything else is resolved ahead as before.
 
@@ -43,11 +44,15 @@ Measured and rejected:
   (`=TYPE(XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,0,0,NOW()*0+3)))` 64 → 16);
 - holding the calls of an argument decided unread as text: readers that check a whole argument for draws then answer
   otherwise, inside another call's argument (`=COUNTBLANK(XLOOKUP(NA(),A1:A2,A1:A2,OFFSET(S!A1,INT(RAND()*0)+2,0)))`
-  `#N/A` → 0) and under an operator (`=XLOOKUP(1,A1:A2,A11:B12,OFFSET(A1,RAND()*0,0))&"!"` `!` → `0!`).
+  `#N/A` → 0) and under an operator (`=XLOOKUP(1,A1:A2,A11:B12,OFFSET(A1,RAND()*0,0))&"!"` `!` → `0!`);
+- writing an argument decided unread as an inert string: calls the passes leave as text, and draws beside the call,
+  then vanish, so an operator reading the found reference sees blanks otherwise
+  (`=XLOOKUP(1,A1:A2,A11:B12,OFFSET(A1,RAND()*0,0)+RAND()*0)=""` `{FALSE,FALSE}` → `{TRUE,TRUE}`).
 
 - `src/engine/heldReferenceCalls.ts` (pure): `readsAlikeAhead`, `argumentSpan`.
 - `src/engine/pieceByPieceCalls.ts`: `lazyArgumentHolders`, `readsOnlyWhenNeeded`.
-- `src/engine/referenceCalls.ts`: `withUnreadArgumentsSetAside` ahead of both passes; `decidedUnread`, `markedCells`.
+- `src/engine/referenceCalls.ts`: `withUnreadArgumentsSetAside` ahead of both passes (`resolvedByPasses`, the passes
+  as main runs them); `decidedUnread`, `markedCells`, `namedAlone`.
 - `src/engine/functions/random.ts`: `withDrawsGivenBack`.
 
 ## Scope

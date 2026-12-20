@@ -1,13 +1,16 @@
-// A draw in a reference call inside an argument read only when needed (XLOOKUP's if_not_found, FILTER's if_empty,
-// ISOMITTED's) is taken only when that argument is read (#349). The generated check: a formula holding such a call in an
+// A draw in a reference call the resolver resolves ahead, inside an argument read only when needed (XLOOKUP's
+// if_not_found, FILTER's if_empty, ISOMITTED's) of a holder standing in the formula itself, is not taken when the holder
+// is decided, drawing nothing, not to read that argument (#349); elsewhere it is taken as before. The generated check: a formula holding such a call in an
 // argument not read, its draws leaving its value as it is, answers as its spelling with each draw written as its value.
 // Rerun with LAZY_DRAW_SEED=<seed>.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answer } from "./passedReferenceSheet.ts";
+import { answer, GRID, ROWS } from "./passedReferenceSheet.ts";
+import { cellAt } from "./cellAccess.ts";
+import { SpreadsheetEngine } from "../../src/engine/index.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 import { resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
-import { FormulaError } from "../../src/engine/formulaError.ts";
 import { nextStream, withDrawsGivenBack } from "../../src/engine/functions/random.ts";
 import { isSpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -22,6 +25,13 @@ const draws = (): number[] =>
   String(answer(`=${Array.from({ length: DRAWS }, () => "RAND()").join(`&"${SEPARATOR}"&`)}`))
     .split(SEPARATOR)
     .map(Number);
+
+/** The cells, rows by columns, of the spill `formula` answers below the grid. */
+function spillOf(formula: string, [rows, columns]: readonly [number, number]): CellValue[][] {
+  const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [...GRID, [{ v: formula }, {}], [{}, {}]] }]);
+  assert.ok(sheet, "the sheet is calculated");
+  return Array.from({ length: rows }, (_, row) => Array.from({ length: columns }, (_, column) => cellAt(sheet.data, ROWS + row, column)));
+}
 
 /** For each formula, how many draws its calculation takes before a RAND() written after it. */
 function expectDrawsBefore(cases: readonly (readonly [string, number])[]): void {
@@ -113,6 +123,19 @@ describe("deciding whether an argument read only when needed is read", () => {
 
   it("is read ahead as before when a reference call drawing stands in the other arguments", () => {
     expectDrawsBefore([["XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),OFFSET(A1,RAND()*0,0)-1)", 2]]);
+  });
+
+  it("leaves every cell of the spill as main has it: calls the passes leave as text, and draws beside the call", () => {
+    const leftAsText = ["TRIMRANGE(A1:A2+RAND()*0)", "A1:INDEX({1;2},RAND()*0+1)", "ANCHORARRAY(RAND())", "TRIMRANGE(FOO())"];
+    const beside = ["OFFSET(A1,RAND()*0,0)+RAND()*0", "OFFSET(A1,RAND()*0,0)+INDEX(A1:A2,RAND()*0+1)", "税OFFSET(A1,RAND()*0,0)"];
+    const resolved = ["OFFSET(A1,RAND()*0,0)", "A1:OFFSET(A1,RAND()*0+1,0)", 'INDIRECT("A"&RANDBETWEEN(1,1))'];
+    // A lookup down A1:A2 answers a row of A11:B12, one across A1:B1 a column.
+    const spilled = (fallback: string, blank: boolean): void => {
+      assert.deepEqual(spillOf(`=XLOOKUP(1,A1:A2,A11:B12,${fallback})=""`, [1, 2]), [[blank, blank]], fallback);
+      assert.deepEqual(spillOf(`=XLOOKUP(1,A1:B1,A11:B12,${fallback})=""`, [2, 1]), [[blank], [blank]], fallback);
+    };
+    [...leftAsText, ...beside].forEach((fallback) => spilled(fallback, false));
+    resolved.forEach((fallback) => spilled(fallback, true));
   });
 
   it("keeps the reference XLOOKUP finds for an operator reading it, as the formula spelled without the call does", () => {
@@ -255,13 +278,19 @@ describe("setting aside an argument read only when needed", () => {
     );
   });
 
-  it("resolves the argument ahead as before when deciding fails", () => {
-    const fails = (): never => {
-      throw new FormulaError("invalid_ref", "#REF!");
-    };
-    const { text } = resolvedWith("XLOOKUP(Sheet9!A1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))", fails);
-    assert.equal(text.includes("agentcalc:"), false, text);
-    assert.equal(resolvedWith("XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))", () => 1).text, 'XLOOKUP(1,A1:A2,A1:A2,"agentcalc:argument read when needed")');
+  it("does not evaluate a holder for a name only ending in a reference call's, nor for malformed text", () => {
+    assert.equal(
+      holderEvaluations("XLOOKUP(1,A1:A2,A1:A2,税OFFSET(A1,RAND(),0))", () => 1),
+      0,
+    );
+    assert.equal(
+      holderEvaluations("税XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))", () => 1),
+      0,
+    );
+    assert.equal(
+      holderEvaluations("XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*0,0)+[a,-1)", () => 1),
+      0,
+    );
   });
 });
 
