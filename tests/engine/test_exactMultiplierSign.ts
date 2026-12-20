@@ -93,7 +93,9 @@ describe("exactMultiplierSign", () => {
     assert.equal(exactMultiplierSign(IDENTITY_3, IDENTITY_3, [-1 - 2 ** -52, 0, 0], [1, 0, 0], 0), 1);
     assert.equal(exactMultiplierSign(IDENTITY_3, IDENTITY_3, [-1, 0, 0], [1, 0, 0], 0), 0);
   });
+});
 
+describe("exactMultiplierSign: inputs it cannot certify, and extreme doubles", () => {
   it("is undefined unless the normals are n independent rows", () => {
     assert.equal(exactMultiplierSign([[1, 0, 0]], IDENTITY_3, [0, 0, 0], [0, 0, 0], 0), undefined);
     assert.equal(
