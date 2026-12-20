@@ -4,6 +4,8 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { formulaTokens, type FormulaToken } from "../../src/engine/formulaTokens.ts";
 import { innermostGroup } from "../../src/engine/innermostGroup.ts";
 import { chainSheet, isRangeWithNonReference, rangeChains, wholeReference } from "../../src/engine/rangeOperands.ts";
@@ -18,6 +20,10 @@ const MOST_DEPTH = 4;
 const MOST_EXTRA_PAIRS = 6;
 // Far past the depth at which reading one pair per stack level ran out of stack.
 const DEEP = 20_000;
+// A stack small enough that one level per dropped pair runs out of it, and pairs enough to need that many levels.
+const SMALL_STACK_KB = 128;
+const DROPPED_ONE_BY_ONE = 2000;
+const DROP_CHILD = fileURLToPath(new URL("./groupedDropChild.ts", import.meta.url));
 
 const tokensOf = (text: string): FormulaToken[] => formulaTokens(text, SPREADSHEET_ERRORS);
 const deep = (text: string, spaces = ""): string => `${`(${spaces}`.repeat(DEEP)}${text}${`${spaces})`.repeat(DEEP)}`;
@@ -65,6 +71,14 @@ describe("a deeply grouped operand beside ':'", () => {
 
   it("has its brackets dropped", () => {
     assert.ok(withRangeOperandBracketsDropped(`ROWS(${deep("A1")}:IF(1,A2,Sheet2!A1))`) === "ROWS(A1:IF(1,A2,Sheet2!A1))");
+  });
+
+  it("has its brackets dropped one pair at a time in a chain naming no sheet, without a stack level per pair", () => {
+    const child = spawnSync(process.execPath, [`--stack-size=${SMALL_STACK_KB}`, "--import", "tsx", DROP_CHILD, String(DROPPED_ONE_BY_ONE)], {
+      encoding: "utf8",
+    });
+    assert.equal(child.stderr.includes("Maximum call stack"), false, child.stderr.slice(0, 500));
+    assert.equal(child.stdout, "ROWS(A1:A2)");
   });
 
   it("is written on its sheet in a chain naming one", () => {
