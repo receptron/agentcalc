@@ -5,6 +5,7 @@
  */
 
 import { codeUnits } from "./codeUnits";
+import { isNameSpelling } from "./nameCharacters";
 import { DEFERRED_CALL } from "./boundNames";
 
 const PIECE_BY_PIECE_NAMES = ["LET", "LAMBDA", "IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH"] as const;
@@ -124,4 +125,37 @@ export function computesAnOffsetBase(blanked: string): boolean {
     scanned(scan, char);
     return computes;
   });
+}
+
+/** Where an argument stands so far, as namesHandedAlone reads it: blank, one token, or more than one. */
+interface ArgumentSoFar {
+  start: number;
+  end: number;
+  tokens: number;
+}
+
+const ENDS_ARGUMENT = new Set([",", ")", "}"]);
+const BREAKS_TOKEN = /[\s,(){};]/;
+
+/** The text written alone as a whole argument of a call in literal-blanked text, when it spells a name
+ *  (`MAP(A1:A2,RAND)` hands `RAND`): one pass, each argument's single token kept by its bounds. */
+export function namesHandedAlone(blanked: string): string[] {
+  const open: ArgumentSoFar[] = [];
+  const handed: string[] = [];
+  codeUnits(blanked).forEach((char, at) => {
+    const current = open.at(-1);
+    if (current !== undefined && ENDS_ARGUMENT.has(char) && current.tokens === 1) handed.push(blanked.slice(current.start, current.end));
+    if (current !== undefined && !BREAKS_TOKEN.test(char)) extendToken(current, at);
+    if (OPENS.has(char)) open.push({ start: at + 1, end: at + 1, tokens: 0 });
+    if (current !== undefined && OPENS.has(char)) current.tokens = 2;
+    if (CLOSES.has(char)) open.pop();
+    if (char === "," && current !== undefined) Object.assign(current, { start: at + 1, end: at + 1, tokens: 0 });
+  });
+  return handed.filter(isNameSpelling);
+}
+
+/** `argument` with the token character at `at` taken in: a new token unless the one before it ended just here. */
+function extendToken(argument: ArgumentSoFar, at: number): void {
+  if (argument.tokens === 0 || argument.end !== at) Object.assign(argument, { start: at, tokens: argument.tokens + 1 });
+  argument.end = at + 1;
 }

@@ -12,8 +12,8 @@ import { withDefinedNames } from "./definedNameExpansion";
 import { isSoleReference } from "./spillCandidate";
 import { answersTable, functionRegistry, numberOrError } from "./registry";
 import { snappedToWhole } from "./digitCount";
-import { answersAnew, calledNames, evaluatesAlike, namesWrittenAlone } from "./answersAlike";
-import type { NameTable } from "./definedNames";
+import { answersAnew, evaluatesAlike } from "./answersAlike";
+import { bindingScopes } from "./bindingScopes";
 import { logicalOf } from "./logicalValues";
 import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { isFormulaError } from "./formulaError";
@@ -41,7 +41,7 @@ import { joinedOnSheets } from "./rangeOperandBrackets";
 import { offsetBase } from "./offsetBase";
 import type { ReferenceOf } from "./referenceOf";
 import { codeUnits } from "./codeUnits";
-import { computesAnOffsetBase, heldBackPositions, namesPieceByPieceCall } from "./pieceByPieceCalls";
+import { computesAnOffsetBase, heldBackPositions, namesHandedAlone, namesPieceByPieceCall } from "./pieceByPieceCalls";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -393,7 +393,7 @@ function resolveIndexRanges(formula: string, context: EvaluatorContext, namesCho
 export function resolveReferenceCalls(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string {
   const blanked = blankedLiterals(formula);
   const namesChoice = namesPieceByPieceCall(blanked);
-  if (namesChoice && !readsAheadBesideChoice(formula, blanked, context)) return formula;
+  if (namesChoice && !readsAheadBesideChoice(formula, blanked)) return formula;
   const withIndexRanges = INDEX_CALL_NAMED.test(formula) ? resolveIndexRanges(formula, context, namesChoice) : formula;
   const resolved = resolveOffsetAndIndirect(withIndexRanges, context, namesChoice, referenceOf);
   return resolved === withIndexRanges ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
@@ -413,25 +413,22 @@ function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) =>
  *  read ahead could change which draw each call takes), hands no function that may answer anew to a helper by name,
  *  and no call computes an OFFSET's reference (read ahead, or once a nested rewrite has taken the formula's choosing
  *  call, such a base names no reference where OFFSET's own evaluation answers the error it gives). */
-const readsAheadBesideChoice = (formula: string, blanked: string, context: EvaluatorContext): boolean =>
+const readsAheadBesideChoice = (formula: string, blanked: string): boolean =>
   (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) &&
   !computesAnOffsetBase(blanked) &&
   evaluatesAlike(formula, (name) => functionRegistry.isBuiltIn(name)) &&
-  !handsAnewByName(blanked, context);
+  !handsAnewByName(formula, blanked);
 
-/** Whether a name written alone may be a function answering anew once a helper calls it: a draw or the clock, a
- *  workbook's own function, or a defined name standing for a calculation, whose text is not read here. */
-const handsAnewByName = (blanked: string, context: EvaluatorContext): boolean =>
-  namesWrittenAlone(blanked).some((name) => answersAnew(name) || isWorkbookFunction(name) || namesCalculation(name, context.definedNames?.table));
+/** Whether a name handed alone as an argument may be a function answering anew once a helper calls it: a draw or the
+ *  clock, or a workbook's own function. A name LET or LAMBDA binds is its bound value, whose text is read in place. */
+function handsAnewByName(formula: string, blanked: string): boolean {
+  const handed = namesHandedAlone(blanked).filter((name) => answersAnew(name) || isWorkbookFunction(name));
+  if (handed.length === 0) return false;
+  const bound = new Set(bindingScopes(formula).flatMap(({ names }) => [...names]));
+  return handed.some((name) => !bound.has(name.toUpperCase()));
+}
 
 const isWorkbookFunction = (name: string): boolean => functionRegistry.hasFunction(name) && !functionRegistry.isBuiltIn(name);
-
-/** Whether `name` is a defined name of `table` (any scope) whose definition calls a function: a LAMBDA, or any other. */
-function namesCalculation(name: string, table: NameTable | undefined): boolean {
-  const key = name.toUpperCase();
-  const scopes = table === undefined ? [] : [table.workbook, ...table.sheets.values()];
-  return scopes.some((scope) => calledNames(blankedLiterals(scope.get(key)?.body ?? "")).length > 0);
-}
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, referenceOf?: ReferenceOf): string {

@@ -5,7 +5,13 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { computesAnOffsetBase, heldBackPositions, insidePieceByPieceCall, namesPieceByPieceCall } from "../../src/engine/pieceByPieceCalls.ts";
+import {
+  computesAnOffsetBase,
+  heldBackPositions,
+  namesHandedAlone,
+  insidePieceByPieceCall,
+  namesPieceByPieceCall,
+} from "../../src/engine/pieceByPieceCalls.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 import { blankedLiterals } from "../../src/engine/percentOperator.ts";
 
@@ -117,6 +123,59 @@ describe("computesAnOffsetBase", () => {
   });
 });
 
+describe("namesHandedAlone", () => {
+  it("finds a name that is a whole argument, grouped or spaced", () => {
+    assert.deepEqual(namesHandedAlone("MAP(A1:A2,RAND)"), ["RAND"]);
+    assert.deepEqual(namesHandedAlone("REDUCE(1,{9}, (RANDBETWEEN) )"), ["RANDBETWEEN"]);
+    assert.deepEqual(namesHandedAlone("LET(f,TICK,MAP(A1,f))"), ["f", "TICK", "A1", "f"]);
+  });
+
+  it("finds none in a call, a reference, a sheet name, a literal or an expression", () => {
+    ["MAP(A1:A2,RAND())", "SUM(RAND!A1)", 'SUM("__")', "SUM(RAND+1)", "SUM(1)", "", "RAND", "SUM(", ")RAND,"].forEach((text) =>
+      assert.deepEqual(namesHandedAlone(text), [], text),
+    );
+  });
+});
+
+/** namesHandedAlone's answer, read from each bracket's arguments split on their own. */
+function handedByReading(text: string): string[] {
+  const handed: string[] = [];
+  [...text].forEach((char, at) => {
+    if (char !== ")" && char !== "}" && char !== ",") return;
+    const frames = openAt(text, at);
+    const opened = frames.length === 0 ? -1 : lastOpenBefore(text, at);
+    if (opened === -1) return;
+    const argument = text.slice(Math.max(opened, lastSeparatorBefore(text, at, opened)) + 1, at).trim();
+    if (/^[A-Za-z_][\w.]*$/.test(argument)) handed.push(argument);
+  });
+  return handed;
+}
+
+/** Where the bracket still open at `at` of `text` opened, or -1. */
+function lastOpenBefore(text: string, at: number): number {
+  const depth = { value: 0 };
+  return (
+    [...text.slice(0, at)]
+      .map((char, index) => ({ char, index }))
+      .reverse()
+      .find(({ char }) => {
+        if (char === ")" || char === "}") depth.value += 1;
+        if ((char === "(" || char === "{") && depth.value === 0) return true;
+        if (char === "(" || char === "{") depth.value -= 1;
+        return false;
+      })?.index ?? -1
+  );
+}
+
+/** The last comma of the bracket opened at `opened` before `at`, or -1. */
+const lastSeparatorBefore = (text: string, at: number, opened: number): number =>
+  Math.max(
+    -1,
+    ...[...text.slice(opened + 1, at)].flatMap((char, index) =>
+      char === "," && openAt(text, opened + 1 + index).length === openAt(text, at).length ? [opened + 1 + index] : [],
+    ),
+  );
+
 /** computesAnOffsetBase's answer, read at each `(` from the text before it alone. */
 const computesByReading = (text: string): boolean =>
   [...text].some(
@@ -162,6 +221,13 @@ describe("generated: heldBackPositions", () => {
       const held = heldBackPositions(text);
       held.forEach((isHeld, at) => assert.equal(isHeld, heldByReading(text, at), `seed ${seed}: ${JSON.stringify(text)} at ${at}`));
     });
+  });
+
+  it(`finds the names handed alone as each argument read on its own (seed ${seed})`, () => {
+    const random = seededRandom(seed);
+    Array.from({ length: TRIALS }, () => formulaText(random)).forEach((text) =>
+      assert.deepEqual(namesHandedAlone(text), handedByReading(text), `seed ${seed}: ${JSON.stringify(text)}`),
+    );
   });
 
   it(`finds a computed OFFSET reference as each bracket read on its own (seed ${seed})`, () => {

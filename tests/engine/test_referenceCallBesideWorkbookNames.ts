@@ -1,5 +1,6 @@
 // A range ending in a reference call beside a choosing call (#346), in a workbook with its own functions, defined names
-// or a sheet named as a function: each answer is main's for the formula as written.
+// or names spelled as functions: a function handed by name keeps main's order of calls, and every other name still
+// lets the range resolve.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -9,17 +10,17 @@ import type { CellValue, DefinedNameSpec } from "../../src/engine/types.ts";
 import { cellAt } from "./cellAccess.ts";
 import { GRID, ROWS } from "./passedReferenceSheet.ts";
 
-// A1 + A2 + A3, OFFSET taking the second call's count as its row offset; and A1 + A2.
-const [TICKED_IN_ORDER, A1_TO_A2] = [24, 12];
-// main's answer and next draw, a named LAMBDA drawing for both REDUCE calls in written order.
-const NAMED_DRAWS = "118|0.484973463928327";
+// A1 + A2 + A3, OFFSET taking the second call's count as its row offset; A1 + A2; and 1 + 9 + A1 + A2.
+const [TICKED_IN_ORDER, A1_TO_A2, REDUCED_BESIDE] = [24, 12, 22];
+// main's answers, a named LAMBDA drawing for both REDUCE calls in written order, then with the next draw.
+const [NAMED_DRAWN, NAMED_DRAWS] = [118, "118|0.484973463928327"];
 
 /** What `formula` answers on sheet S beside a sheet named RAND, both holding the passed-reference grid. */
-function answerIn(formula: string, names?: DefinedNameSpec[]): CellValue {
+function answerIn(formula: string, names?: DefinedNameSpec[], otherNames?: DefinedNameSpec[]): CellValue {
   const grid = (): { v: string | number }[][] => GRID.map((row) => [...row]);
   const [sheet] = new SpreadsheetEngine().calculateWorkbook([
     { name: "S", data: [...grid(), [{ v: formula }]], names },
-    { name: "RAND", data: grid() },
+    { name: "RAND", data: grid(), names: otherNames },
   ]);
   assert.ok(sheet, "the sheet is calculated");
   return cellAt(sheet.data, ROWS, 0);
@@ -44,6 +45,7 @@ describe("a reference call beside a choosing call, in a workbook's own names", (
 
   it("keeps a defined LAMBDA handed to a helper by name in written order", () => {
     const names = [{ name: "MYDRAW", refersTo: "=LAMBDA(a,b,RANDBETWEEN(a,b))" }];
+    assert.equal(answerIn("=SUM(REDUCE(1,{100},MYDRAW),OFFSET(A1,REDUCE(1,{9},MYDRAW),IF(TRUE,0)))", names), NAMED_DRAWN);
     assert.equal(answerIn('=SUM(REDUCE(1,{100},MYDRAW),OFFSET(A1,REDUCE(1,{9},MYDRAW),IF(TRUE,0)))&"|"&RAND()', names), NAMED_DRAWS);
   });
 
@@ -51,5 +53,14 @@ describe("a reference call beside a choosing call, in a workbook's own names", (
     assert.equal(answerIn("=SUM(A1:OFFSET(A1,IF(TRUE,1),0))", [{ name: "Tax", refersTo: "=1" }]), A1_TO_A2);
     assert.equal(answerIn("=SUM(RAND!A1:OFFSET(RAND!A1,IF(TRUE,1),0))"), A1_TO_A2);
     assert.equal(answerIn("=SUM('RAND'!A1:OFFSET('RAND'!A1,IF(TRUE,1),0))"), A1_TO_A2);
+  });
+
+  it("resolves beside a LET name spelled as a function, a name another sheet holds, and literals", () => {
+    const calculation = (name: string): DefinedNameSpec[] => [{ name, refersTo: "=SUM(1)" }];
+    assert.equal(answerIn("=SUM(A1:OFFSET(A1,LET(rand,1,rand),0))"), A1_TO_A2);
+    assert.equal(answerIn("=LET(rand,LAMBDA(a,b,a+b),SUM(REDUCE(1,{9},rand),A1:OFFSET(A1,IF(TRUE,1),0)))"), REDUCED_BESIDE);
+    assert.equal(answerIn("=SUM(A1:OFFSET(A1,LET(x,1,x),0))", undefined, [{ name: "x", refersTo: "=SUM(1)", scope: "sheet" }]), A1_TO_A2);
+    assert.equal(answerIn('=SUM(A1:INDIRECT(IF(TRUE,"A2")))', calculation("__")), A1_TO_A2);
+    assert.equal(answerIn('=SUM(A1:OFFSET(A1,IF("a"="a",1),0))', calculation("_x")), A1_TO_A2);
   });
 });

@@ -8,7 +8,6 @@ import { SpreadsheetEngine } from "../../src/engine/index.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { closingBracket, closingBrackets, resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
 import { codeUnits } from "../../src/engine/codeUnits.ts";
-import type { DefinedName } from "../../src/engine/definedNames.ts";
 import { cellAt } from "./cellAccess.ts";
 import { GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
@@ -131,20 +130,9 @@ describe("text the resolver leaves unread beside a choosing call", () => {
       "ROWS(A1:OFFSET(LET(x,A1,x),1,0))",
       "SUM(REDUCE(1,{100},RANDBETWEEN),OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),IF(TRUE,0)))",
       "SUM(MAP({1},NOW),A1:OFFSET(A1,IF(TRUE,1),0))",
+      "SUM(LET(f,RANDBETWEEN,REDUCE(1,{100},f)),A1:OFFSET(A1,IF(TRUE,1),0))",
+      "SUM(REDUCE(1,{100},(RANDBETWEEN)),A1:OFFSET(A1,IF(TRUE,1),0))",
     ].forEach((formula) => assert.equal(resolveReferenceCalls(formula, readsNothing), formula, formula));
-  });
-
-  it("reads nothing where a defined LAMBDA still standing is handed to a helper by name", () => {
-    const lambda: DefinedName = { name: "MYDRAW", body: "LAMBDA(a,RAND())", sheet: "S", scope: "workbook" };
-    const definedNames = { table: { workbook: new Map([["MYDRAW", lambda]]), sheets: new Map(), problems: [] }, seen: new Map(), isFunctionName: () => false };
-    const readsNothing = {
-      getCellValue: () => assert.fail("read"),
-      getRangeValues: () => assert.fail("read"),
-      evaluateFormula: () => assert.fail("evaluated"),
-      definedNames,
-    };
-    const formula = "SUM(MAP({1},MYDRAW),A1:OFFSET(A1,IF(TRUE,1),0))";
-    assert.equal(resolveReferenceCalls(formula, readsNothing), formula);
   });
 });
 
