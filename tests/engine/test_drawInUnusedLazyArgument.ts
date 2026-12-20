@@ -1,9 +1,10 @@
 // A draw in a reference call the resolver resolves ahead, inside an argument read only when needed (XLOOKUP's
 // if_not_found, FILTER's if_empty, ISOMITTED's) of a holder standing in the formula itself, is not taken when the holder
 // is decided, drawing nothing, not to read that argument (#349); elsewhere it is taken as before. The generated check: a formula holding such a call in an
-// argument not read, its draws inside the reference call's own arguments leaving the reference it names as it is, answers
-// as its spelling with each draw written as its value. A draw beside the call is compared with main instead, because
-// writing it as a value changes how the argument is read (the whole-spill tests).
+// argument not read, its draws inside the reference call's own arguments, where the call is resolved and none is left as
+// text, answers as its spelling with each draw written as its value. A draw beside the call, or in a call the passes
+// leave as text (an INDEX inside a range they do not resolve), is compared with main instead, because writing it as a
+// value changes how the argument is read (the whole-spill tests).
 // Rerun with LAZY_DRAW_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -316,6 +317,10 @@ describe("setting aside: failures, names and malformed text", () => {
       holderEvaluations("XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*0,0)+[a,-1)", () => 1),
       0,
     );
+    assert.equal(
+      holderEvaluations("XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,RAND()*0,0)+[a,-1])", () => 1),
+      0,
+    );
   });
 });
 
@@ -368,6 +373,27 @@ describe("setting aside: sheet names, long strings and crossed brackets", () => 
       holderEvaluations("ISOMITTED(OFFSET(A1,RAND(),0)+}ISOMITTED(OFFSET(A1,RAND(),0)))", () => 1),
       0,
     );
+  });
+});
+
+describe("setting aside: what deciding ahead must not change", () => {
+  const held = (column: string, inner: string): string => `XLOOKUP(1,{1},{""},OFFSET(A1,LEN(SPARKLINE(${column}1:${column}2))+${inner},0))`;
+
+  /** The charts a formula below a two-by-two grid draws, and its value. */
+  function chartsOf(formula: string, names: { name: string; refersTo: string }[] = []): { charts: unknown; value: CellValue } {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: [[{ v: 1 }, { v: 2 }], [{ v: 3 }, { v: 4 }], [{ v: formula }]], names }]);
+    assert.ok(sheet, "the sheet is calculated");
+    return { charts: sheet.sparklines?.map(({ chart }) => chart.values), value: cellAt(sheet.data, 2, 0) };
+  }
+
+  it("lets an error the formula meets earlier win over one deciding would meet", () => {
+    ["FOO()", "RAND()*0"].forEach((inner) => assert.equal(answer(`=A1:1+XLOOKUP(ABS(1,2),A1:A2,A1:A2,OFFSET(A1,${inner},0))`), "#VALUE!", inner));
+  });
+
+  it("draws the chart main draws when a held argument charts, written in it or through a defined name", () => {
+    ["RAND()*0", "FOO()"].forEach((inner) => assert.deepEqual(chartsOf(`=${held("A", inner)}&${held("B", inner)}`), { charts: [[1, 3]], value: "" }, inner));
+    const named = `=${held("A", "RAND()*0")}&XLOOKUP(1,{1},{""},OFFSET(A1,chartLength+RAND()*0,0))`;
+    assert.deepEqual(chartsOf(named, [{ name: "chartLength", refersTo: "=LEN(SPARKLINE(B1:B2))" }]), { charts: [[1, 3]], value: "" });
   });
 });
 

@@ -412,11 +412,17 @@ export function resolveReferenceCalls(formula: string, context: EvaluatorContext
   const namesChoice = namesPieceByPieceCall(blanked);
   if (namesChoice && !readsAheadBesideChoice(formula, blanked)) return formula;
   if (namesChoice) return resolvedByPasses(formula, context, true, referenceOf);
-  if (!bracketsPair(blanked)) return resolvedByPasses(formula, context, false, referenceOf);
+  if (!bracketsPair(blanked) || drawsChart(formula, context)) return resolvedByPasses(formula, context, false, referenceOf);
   const tag = placeholderTag(formula);
   const setAside = unreadArgumentsResolved({ formula, blanked, closes: closingBrackets(blanked) }, context, referenceOf);
   return withPlaceholdersRestored(resolvedByPasses(withPlaceholders(formula, setAside, tag), context, false, referenceOf), setAside, tag);
 }
+
+const SPARKLINE_CALL = /(?<![\w.$])SPARKLINE\s*\(/gi;
+
+// SPARKLINE records a chart beside its value, the last drawn per cell, so deciding ahead could change which chart shows.
+const drawsChart = (formula: string, context: EvaluatorContext): boolean =>
+  matchesStartingNames(blankedLiterals(context.definedNames ? withDefinedNames(formula, context.definedNames) : formula), SPARKLINE_CALL).length > 0;
 
 /** `formula` with its reference calls resolved by the two passes, as they stand. */
 function resolvedByPasses(formula: string, context: EvaluatorContext, namesChoice: boolean, referenceOf?: ReferenceOf): string {
@@ -491,13 +497,13 @@ function unreadArgumentResolved(
   return resolved === undefined ? undefined : { ...span, resolved };
 }
 
-/** `argument` as the passes resolve it, its draws given back; undefined when resolving it fails. */
+/** `argument` as the passes resolve it, its draws given back; undefined when resolving it throws anything, since the
+ *  formula's own evaluation then decides which failure, if any, it reports. */
 function resolvedWithDrawsGivenBack(argument: string, context: EvaluatorContext, referenceOf?: ReferenceOf): string | undefined {
   try {
     return withDrawsGivenBack(context.currentCell, () => resolvedByPasses(argument, context, false, referenceOf)).answer;
-  } catch (failure) {
-    if (isFormulaError(failure)) return undefined;
-    throw failure;
+  } catch {
+    return undefined;
   }
 }
 
@@ -525,13 +531,13 @@ function markedCells(holder: LazyArgumentHolder, args: readonly string[], marker
   return answer === undefined || drew ? undefined : cellsOf(answer);
 }
 
-/** What `text` answers, a table kept whole; undefined when it fails. */
+/** What `text` answers, a table kept whole; undefined when it throws anything, since the formula's own evaluation then
+ *  decides which failure, if any, it reports (an earlier error may win over this one). */
 function answerOrFailure(text: string, context: EvaluatorContext): FormulaValue | undefined {
   try {
     return (context.evaluateValue ?? context.evaluateFormula)(text);
-  } catch (failure) {
-    if (isFormulaError(failure)) return undefined;
-    throw failure;
+  } catch {
+    return undefined;
   }
 }
 
