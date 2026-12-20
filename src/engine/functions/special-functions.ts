@@ -203,7 +203,7 @@ export function regularizedBetaFromLogs(logX: number, logComplement: number, a: 
   const bySeries = takesPowerSeries(complement, a, b, belowTurn);
   // Asked as "not past", so a NaN ln x keeps out of a route that never reads x.
   if (takesSmallShapePastTurn(complement, a, b, Number.isNaN(x) || belowTurn))
-    return smallShapePastTurn(complement, logComplement, a, b, stirlingCorrectionRiseOverB, scale, logComplementLow);
+    return smallShapePastTurn(complement, logComplement, a, b, stirlingCorrectionRiseOverB, { scale, logYLow: logComplementLow });
   const tail = tinyShapeTail(complement, logComplement, a, b, !belowTurn, scale);
   if (tail !== null) return tail;
   // A tiny a by symmetry, I_x(a, b) = 1 − I_(1−x)(b, a): the fraction below loses about −ln a ulps in its front.

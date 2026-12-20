@@ -33,16 +33,15 @@ interface CdfCase {
   x: number;
   df: number;
   cdf: number;
-  logRatio: number[];
-  logComplement: number[];
+  logRatio: number;
+  logRatioLow: number;
+  logComplement: number;
+  logComplementLow: number;
 }
 
 const isObject = (value: unknown): value is object => typeof value === "object" && value !== null;
-const isPair = (value: unknown): boolean => Array.isArray(value) && value.length === 2 && value.every((part) => typeof part === "number");
-const isCdfCase = (value: unknown): value is CdfCase =>
-  isObject(value) &&
-  ["x", "df", "cdf"].every((key) => typeof Reflect.get(value, key) === "number") &&
-  ["logRatio", "logComplement"].every((key) => isPair(Reflect.get(value, key)));
+const CASE_KEYS = ["x", "df", "cdf", "logRatio", "logRatioLow", "logComplement", "logComplementLow"];
+const isCdfCase = (value: unknown): value is CdfCase => isObject(value) && CASE_KEYS.every((key) => typeof Reflect.get(value, key) === "number");
 const cases = referenceCases("student-lower-tail-reference.json", isCdfCase);
 const [example] = cases;
 
@@ -119,22 +118,21 @@ describe("studentCdf's route through the rule", () => {
 });
 
 describe("ln(x²/ν) and ln(1 − x) with their low parts", () => {
-  const pairGap = (hi: number, lo: number, [expectedHi = Number.NaN, expectedLo = Number.NaN]: number[]): number =>
-    Math.abs(hi - expectedHi + (lo - expectedLo));
+  const pairGap = (hi: number, lo: number, expectedHi: number, expectedLo: number): number => Math.abs(hi - expectedHi + (lo - expectedLo));
 
   it("keeps ln(x²/ν) to within a few ulps of 1, not of its own size, with the plain double as its high part", () => {
-    cases.forEach(({ x, df, logRatio }) => {
+    cases.forEach(({ x, df, logRatio, logRatioLow }) => {
       const { hi, lo } = logSquareRatio(Math.abs(x), df);
       assert.equal(hi, 2 * Math.log(Math.abs(x)) - Math.log(df));
-      assert.ok(pairGap(hi, lo, logRatio) <= PAIR_ROOM, `x ${x}, ν ${df}: ${hi} + ${lo} against ${logRatio.join(" + ")}`);
+      assert.ok(pairGap(hi, lo, logRatio, logRatioLow) <= PAIR_ROOM, `x ${x}, ν ${df}: ${hi} + ${lo} against ${logRatio} + ${logRatioLow}`);
     });
   });
 
   it("carries the ratio's low part and its own rounding into ln(1 − x)", () => {
-    cases.forEach(({ x, df, logComplement }) => {
+    cases.forEach(({ x, df, logComplement, logComplementLow }) => {
       const ratio = logSquareRatio(Math.abs(x), df);
       const share = logsOfRatioShare(ratio.hi, ratio.lo);
-      assert.ok(pairGap(share.logComplement, share.logComplementLow, logComplement) <= PAIR_ROOM, `x ${x}, ν ${df}`);
+      assert.ok(pairGap(share.logComplement, share.logComplementLow, logComplement, logComplementLow) <= PAIR_ROOM, `x ${x}, ν ${df}`);
     });
   });
 

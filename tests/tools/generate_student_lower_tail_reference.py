@@ -65,7 +65,15 @@ def logs(x, df):
 
 def case(x, df):
     (ratio, ratio_low), (complement, complement_low) = logs(abs(x), df)
-    return {"x": x, "df": df, "cdf": float(cdf(x, df)), "logRatio": [ratio, ratio_low], "logComplement": [complement, complement_low]}
+    return {
+        "x": x,
+        "df": df,
+        "cdf": float(cdf(x, df)),
+        "logRatio": ratio,
+        "logRatioLow": ratio_low,
+        "logComplement": complement,
+        "logComplementLow": complement_low,
+    }
 
 
 def drawn_case():

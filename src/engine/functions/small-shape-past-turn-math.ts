@@ -135,10 +135,23 @@ function pairedAnswer(b: number, logUpperOverB: DoubleDouble, scale: number): nu
   return -scale * (Math.expm1(exponent.hi) + Math.exp(exponent.hi) * exponent.lo);
 }
 
-/** scale · I_x(a, b) = scale · (1 − I_y(b, a)) for a small b, from y = 1 − x and ln y; scale is a power of 2. A caller
- *  that keeps what its ln y left out passes it as `logYLow` and gets M and b·M as pairs; for the others M's own
- *  parts are rounded about as much as their sum, and the pairs would only move answers by that rounding. */
-export function smallShapePastTurn(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB, scale = 1, logYLow?: number): number {
+/** The answer's scale, a power of 2, and what the caller's ln y left out, where it keeps that. */
+export interface PastTurnOptions {
+  scale?: number;
+  logYLow?: number;
+}
+
+/** scale · I_x(a, b) = scale · (1 − I_y(b, a)) for a small b, from y = 1 − x and ln y. A caller that keeps what its
+ *  ln y left out passes it as `logYLow` and gets M and b·M as pairs; for the others M's own parts are rounded about as
+ *  much as their sum, and the pairs would only move answers by that rounding. */
+export function smallShapePastTurn(
+  y: number,
+  logY: number,
+  a: number,
+  b: number,
+  stirlingRiseOverB: StirlingRiseOverB,
+  { scale = 1, logYLow }: PastTurnOptions = {},
+): number {
   const logUpperOverB = upperLogOverB(y, logY, a, b, stirlingRiseOverB, logYLow ?? 0);
   return logYLow === undefined ? plainAnswer(b, logUpperOverB.hi, scale) : pairedAnswer(b, logUpperOverB, scale);
 }

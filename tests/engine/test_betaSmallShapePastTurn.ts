@@ -134,7 +134,7 @@ describe("past the turning point with a small second shape (fixtures/beta-small-
 
   it("moves the paired answer by −b·(1 − I) per unit of ln(1 − x)'s low part, and keeps it NaN for a NaN one", () => {
     const [y, a, b] = [1e-200, 0.5, 0.01];
-    const at = (low: number): number => smallShapePastTurn(y, Math.log(y), a, b, stirlingCorrectionRiseOverB, 1, low);
+    const at = (low: number): number => smallShapePastTurn(y, Math.log(y), a, b, stirlingCorrectionRiseOverB, { logYLow: low });
     closeTo((at(LOW_STEP) - at(-LOW_STEP)) / (2 * LOW_STEP), -b * (1 - at(0)), SLOPE_TOLERANCE, "slope in the low part");
     assert.ok(Number.isNaN(at(Number.NaN)));
   });
