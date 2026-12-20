@@ -18,6 +18,8 @@ const TRIALS = 200;
 const ROW_FACTOR = 3;
 // Two answers agree when they differ by no more than the rounding of a few steps near 1.
 const NEAR = 1e-12;
+// How far an answer beside gradient entries that an equality cancels may be from its exact value.
+const CANCELLED = 0.01;
 
 /** Whether each expected value is within NEAR of the answer's entry. */
 const near = (actual: readonly CellValue[], expected: readonly number[]): void =>
@@ -164,8 +166,10 @@ describe("QUADPROG's multipliers beside an equality that cancels large gradient 
   });
 
   it("descends where the exact multiplier is a fraction a large gradient entry beside it rounds", () => {
+    // On (21t, 17t) the objective is 365t² − 34t, least at t = 17/365; the large entries cost digits there (#292).
+    const t = 17 / 365;
     const answer = spilled("=QUADPROG({1,0;0,1},{56926316715251,-70320744177665},,,{17,-21},0,{0,1})");
-    assert.ok(Number(answer[2]) < 0, JSON.stringify(answer));
+    [21 * t, 17 * t, 365 * t * t - 34 * t].forEach((value, at) => assert.ok(Math.abs(Number(answer[at]) - value) <= CANCELLED, JSON.stringify(answer)));
   });
 });
 
@@ -177,6 +181,16 @@ describe("QUADPROG's search where a release is rounding", () => {
 
   it("stops at the minimum beside nearly parallel rows", () => {
     assert.deepEqual(spilled("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,-3,0},{9,0,3.000001},0,{9,4,3},0,{-1,1;-1,0;-1,1})"), [0, 0, 0, 0]);
+  });
+
+  it("releases a kept row once another row joins the working set and its multiplier turns negative", () => {
+    // From 0, w ≥ 0 gives way to w ≤ z at length 0, after which z ≥ 0 weighs −1; the minimum is at (1/3, 0, 1/3, 1/3).
+    const third = 1 / 3;
+    near(spilled("=QUADPROG({1,0,0,0;0,1,0,0;0,0,1,0;0,0,0,1},{0,-5,0,-1},{0,0,-1,1},0,{-1,3,1,0},0,{-2,2;-2,0;0,2;0,2})"), [third, 0, third, third, -1 / 6]);
+    near(
+      spilled("=MINIMIZE(LAMBDA(p,-5*INDEX(p,2)-INDEX(p,4)),{0,0,0,0},-2,2,,{0,1,0,0;0,0,-1,0;0,0,0,-1;0,0,-1,1},{0;0;0;0},{-1,3,1,0},0)"),
+      [2, 0, 2, 2, -2],
+    );
   });
 
   it("still releases a row whose multiplier is negative while a large gradient entry is held", () => {

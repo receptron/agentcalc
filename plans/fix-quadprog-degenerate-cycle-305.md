@@ -20,10 +20,11 @@ at random.
 
 - The multiplier allowance stays as on main. The cycle is closed where it happens. In exact arithmetic, releasing a
   working inequality whose multiplier is negative lets the next step move away from it (Nocedal and Wright,
-  Theorem 16.5). So a step that the row just released blocks within its own length's rounding shows that the
-  release was rounding. The search puts that row back, keeps it out of `leavingConstraint` until x moves, and reads
-  the next candidate, or stops as optimal. The rule is `isRoundingRelease` in `rounding-release-math.ts`, a pure
-  function. `activeSetSearch` records the row it released and the rows kept on rounding.
+  Theorem 16.5). So when a step is blocked by the row just released, within its own length's rounding, the release is
+  read as rounding. This is a heuristic, since the computed step itself rounds. The search puts the row back and keeps
+  it out of `leavingConstraint` while the working set stays the one it was kept in. Any step taken frees every kept
+  row, since a row joining at a fixed x can turn a kept multiplier truly negative. The rule is `isRoundingRelease` in
+  `rounding-release-math.ts`, a pure function.
 - Rejected (review rounds 1 and 2): widening the allowance by the solve's error, in three forms (a share of each
   gradient entry, the residual in magnitude term by term, the signed exact correction). Each form hid a real negative
   multiplier somewhere, or still fell one rounding short where reach itself lost digits.
@@ -32,6 +33,9 @@ at random.
 
 ## Scope
 
+- Only a release that the very next step undoes. A cycle through two or more rows at one point (review round 3: four
+  variables, two rows alternately released and met at length 0) is `#NUM!` on main and here alike, and is left for a
+  separate issue.
 - Only the step that follows a release. #292 (a real negative multiplier hidden by the allowance) is left as it is,
   and so are its pinned cases. #229 and #293 are untouched.
 - Verified by an old-against-new run of `solveQuadraticProgramWithMultipliers` over generated programs: plain ones,

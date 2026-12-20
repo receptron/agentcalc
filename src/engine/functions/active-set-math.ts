@@ -49,7 +49,7 @@ export interface Point {
 }
 
 /** Where the search is: the point, the constraints held at equality, and whether x minimises over them; the
- *  constraint the last move released, and those whose release proved rounding at this x (kept until x moves). */
+ *  constraint the last move released, and those whose release was undone as rounding in this working set. */
 export interface SearchState extends Point {
   working: number[];
   atMinimum: boolean;
@@ -192,8 +192,9 @@ function stepTo(problem: ActiveSetProblem, state: SearchState, step: SubspaceSte
   return "moved";
 }
 
-/** The step after a release, or the release undone when the step proves it rounding: the constraint is held and kept
- *  again, and x is still the minimum over that working set. Rows kept on rounding are freed once x moves. */
+/** The step after a release, or, when the released row blocks it at once, the release undone as rounding (a heuristic:
+ *  exactly, a release on a negative multiplier steps away from the row): the row is held again and kept from release
+ *  while the working set stays the one it was kept in. Any step taken frees every kept row. */
 function stepAfterRelease(problem: ActiveSetProblem, state: SearchState, step: SubspaceStep, blocking: BlockingShare | undefined): "moved" | "unbounded" {
   const released = state.released;
   state.released = undefined;
@@ -201,10 +202,8 @@ function stepAfterRelease(problem: ActiveSetProblem, state: SearchState, step: S
     Object.assign(state, { working: [...state.working, released], keptOnRounding: [...state.keptOnRounding, released], atMinimum: true });
     return "moved";
   }
-  const before = state.x;
-  const outcome = stepTo(problem, state, step, blocking);
-  if (state.x.some((value, at) => value !== before[at])) state.keptOnRounding = [];
-  return outcome;
+  state.keptOnRounding = [];
+  return stepTo(problem, state, step, blocking);
 }
 
 /** One move: at a subspace minimum see atMinimum, else step until a constraint blocks; "unbounded" for a ray none stops. */
