@@ -454,6 +454,8 @@ const LET_LAMBDA_FUNCTIONS = [
   {
     name: "ISOMITTED",
     handler: isOmittedHandler,
+    // ISOMITTED reads its argument's text, never its value.
+    readsArgumentWhenNeeded: () => false,
     minArgs: 1,
     maxArgs: 1,
     description:

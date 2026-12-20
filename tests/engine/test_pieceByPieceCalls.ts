@@ -8,7 +8,9 @@ import assert from "node:assert/strict";
 import {
   computesAnOffsetBase,
   heldBackPositions,
+  lazyArgumentHolders,
   namesHandedAlone,
+  readsOnlyWhenNeeded,
   insidePieceByPieceCall,
   namesPieceByPieceCall,
 } from "../../src/engine/pieceByPieceCalls.ts";
@@ -195,23 +197,65 @@ const CALL_NAME_BEFORE = /([A-Za-z_][\w.]*)\s*$/;
 const EVERY_ARGUMENT = ["LET", "LAMBDA", "IF", "IFS", "IFERROR", "IFNA", "CHOOSE", "SWITCH", "LAMBDA.APPLY", "ISOMITTED"];
 const LAZY_ARGUMENT: Readonly<Record<string, number>> = { FILTER: 2, XLOOKUP: 3 };
 
-/** The brackets open at `at` of `text`, outermost first, each its call's name (`{` for an array constant) and argument. */
-function openAt(text: string, at: number): { name: string; argument: number }[] {
-  const open: { name: string; argument: number }[] = [];
+/** The brackets open at `at` of `text`, outermost first, each its call's name (`{` for an array constant), where it
+ *  opens and which argument. */
+function openAt(text: string, at: number): { name: string; open: number; argument: number }[] {
+  const open: { name: string; open: number; argument: number }[] = [];
   [...text.slice(0, at)].forEach((char, index) => {
     const name = char === "{" ? "{" : (CALL_NAME_BEFORE.exec(text.slice(0, index))?.[1] ?? "").toUpperCase();
-    if (char === "(" || char === "{") open.push({ name, argument: 0 });
+    if (char === "(" || char === "{") open.push({ name, open: index, argument: 0 });
     else if (char === ")" || char === "}") open.pop();
     else if (char === ",") open.splice(-1, 1, ...open.slice(-1).map((last) => ({ ...last, argument: last.argument + 1 })));
   });
   return open;
 }
 
+const holdsByReading = ({ name, argument }: { name: string; argument: number }): boolean => EVERY_ARGUMENT.includes(name) || LAZY_ARGUMENT[name] === argument;
+
 /** heldBackPositions' answer at `at`, read from `text` before it alone. */
-const heldByReading = (text: string, at: number): boolean =>
-  openAt(text, at).some(({ name, argument }) => EVERY_ARGUMENT.includes(name) || LAZY_ARGUMENT[name] === argument);
+const heldByReading = (text: string, at: number): boolean => openAt(text, at).some(holdsByReading);
+
+/** lazyArgumentHolders' answer at `at`, read from `text` before it alone. */
+const holdersByReading = (text: string, at: number): { name: string; open: number }[] =>
+  openAt(text, at)
+    .filter(holdsByReading)
+    .map(({ name, open }) => ({ name, open }));
 
 const TRIALS = 400;
+
+describe("lazyArgumentHolders and readsOnlyWhenNeeded", () => {
+  it("names each call whose argument read only when needed holds a position, with its bracket", () => {
+    const formula = "SUM(XLOOKUP(1,A1:A2,A1:A2,FILTER(B1:B2,B1:B2>0,OFFSET(A1,RAND(),0))))";
+    assert.deepEqual(lazyArgumentHolders(formula, formula.indexOf("OFFSET")), [
+      { name: "XLOOKUP", open: formula.indexOf("(", formula.indexOf("XLOOKUP")) },
+      { name: "FILTER", open: formula.indexOf("(", formula.indexOf("FILTER")) },
+    ]);
+    assert.deepEqual(lazyArgumentHolders("ISOMITTED(OFFSET(A1,1,0))", "ISOMITTED(".length), [{ name: "ISOMITTED", open: "ISOMITTED".length }]);
+  });
+
+  it("names none for a position no such argument holds", () => {
+    ["XLOOKUP(OFFSET(A1,1,0),A1:A2,A1:A2,1)", "FILTER(A1:A2,OFFSET(A1,1,0)>0,1)", "SUM(OFFSET(A1,1,0))", "XLOOKUP(1,A1:A2,A1:A2,1,OFFSET(A1,1,0))"].forEach(
+      (formula) => assert.deepEqual(lazyArgumentHolders(formula, formula.indexOf("OFFSET")), [], formula),
+    );
+    assert.deepEqual(lazyArgumentHolders("", 0), []);
+    assert.deepEqual(lazyArgumentHolders(")XLOOKUP(", 9), []);
+  });
+
+  it("tells which arguments a call reads only when needed", () => {
+    assert.equal(readsOnlyWhenNeeded("XLOOKUP", 3), true);
+    assert.equal(readsOnlyWhenNeeded("xlookup", 3), true);
+    assert.equal(readsOnlyWhenNeeded("FILTER", 2), true);
+    assert.equal(readsOnlyWhenNeeded("ISOMITTED", 0), true);
+    assert.equal(readsOnlyWhenNeeded("IF", 1), true);
+    [
+      ["XLOOKUP", 0],
+      ["XLOOKUP", 4],
+      ["FILTER", 1],
+      ["SUM", 0],
+      ["", 0],
+    ].forEach(([name, at]) => assert.equal(readsOnlyWhenNeeded(String(name), Number(at)), false, `${name} ${at}`));
+  });
+});
 
 describe("generated: heldBackPositions", () => {
   const seed = Number(process.env["HELD_BACK_SEED"] ?? Date.now() % 1_000_000);
@@ -221,6 +265,15 @@ describe("generated: heldBackPositions", () => {
       const held = heldBackPositions(text);
       held.forEach((isHeld, at) => assert.equal(isHeld, heldByReading(text, at), `seed ${seed}: ${JSON.stringify(text)} at ${at}`));
     });
+  });
+
+  it(`finds the calls holding each position in an argument read when needed as that position read on its own (seed ${seed})`, () => {
+    const random = seededRandom(seed);
+    Array.from({ length: TRIALS }, () => formulaText(random)).forEach((text) =>
+      [...text].forEach((_, at) =>
+        assert.deepEqual(lazyArgumentHolders(text, at), holdersByReading(text, at), `seed ${seed}: ${JSON.stringify(text)} at ${at}`),
+      ),
+    );
   });
 
   it(`finds the names handed alone as each argument read on its own (seed ${seed})`, () => {

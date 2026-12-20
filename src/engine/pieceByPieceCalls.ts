@@ -21,6 +21,12 @@ const ARGUMENT_READ_WHEN_NEEDED: ReadonlyMap<string, number> = new Map([
   ["XLOOKUP", 3],
 ]);
 
+/** Whether a call `name` reads its argument `at`, counted from 0, only when needed (holdsBack's rule for one call). */
+export const readsOnlyWhenNeeded = (name: string, at: number): boolean => {
+  const upper = name.toUpperCase();
+  return HOLDS_EVERY_ARGUMENT.has(upper) || ARGUMENT_READ_WHEN_NEEDED.get(upper) === at;
+};
+
 /** The names of the calls whose brackets hold position `at` of literal-blanked text, outermost first. */
 export function enclosingCalls(blanked: string, at: number): string[] {
   const open: string[] = [];
@@ -98,6 +104,28 @@ export function heldBackPositions(blanked: string): readonly boolean[] {
     scanned(scan, char);
     return held;
   });
+}
+
+/** A call open at a position, as lazyArgumentHolders reads it: its name, where its `(` is, which argument. */
+interface HolderFrame {
+  readonly name: string;
+  readonly open: number;
+  argument: number;
+}
+
+/** The calls whose argument read only when needed holds position `at` of literal-blanked text, outermost first, each
+ *  with its name and where its `(` is. */
+export function lazyArgumentHolders(blanked: string, at: number): { name: string; open: number }[] {
+  const open: HolderFrame[] = [];
+  const scan: NameScan = { run: "", afterSpace: false };
+  codeUnits(blanked.slice(0, at)).forEach((char, index) => {
+    const innermost = open.at(-1);
+    if (OPENS.has(char)) open.push({ name: openedName(char, scan), open: index, argument: 0 });
+    else if (CLOSES.has(char)) open.pop();
+    else if (char === "," && innermost !== undefined) innermost.argument += 1;
+    scanned(scan, char);
+  });
+  return open.filter((frame) => holdsBack({ ...frame, inherited: false })).map(({ name, open: at }) => ({ name, open: at }));
 }
 
 /** A bracket open at a position, as computesAnOffsetBase reads it: its call's name, which argument, and whether it

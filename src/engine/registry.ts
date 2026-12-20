@@ -207,6 +207,9 @@ export interface FunctionDefinition {
   /** For a function answering a reference it picks (XLOOKUP): the argument it answers with when one value
    *  decides it, a cell or row it finds written as its reference; null when it answers otherwise. */
   chosenArgument?: (args: string[], context: FunctionContext) => string | null;
+  /** For a function reading one argument only when needed (XLOOKUP's if_not_found, FILTER's if_empty): whether this
+   *  call reads it, decided from its other arguments; undefined when that cannot be told ahead. */
+  readsArgumentWhenNeeded?: (args: string[], context: FunctionContext) => boolean | undefined;
   /** Told the shape of table the cell has room for (FunctionContext.refusesTable), when the call is
    *  the cell's whole formula, so a table too large for the sheet need not be built. */
   asksSpillRoom?: boolean;

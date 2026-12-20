@@ -59,15 +59,25 @@ import { filterRowLocal } from "./rowLocalFilter";
 import type { SparseGrid } from "../sparseCells";
 
 const MAX_ARGS = 255;
+const [FILTER_LEAST_ARGUMENTS, FILTER_MOST_ARGUMENTS] = [2, 3];
 const ASCENDING = 1;
 
 /** FILTER(array, include, [if_empty]): if_empty is read only when nothing is kept. */
 const filterHandler: FunctionHandler = (args, context) => {
-  const cut = rowLocalFiltered(args, context);
-  const kept = cut === undefined ? filterTable(tableArg(args, context, 0), tableArg(args, context, 1)) : cut;
+  const kept = filterKept(args, context);
   if (kept !== null) return kept;
   return (args[2]?.trim() ?? "") === "" ? CALC_ERROR : ifEmptyAnswer(tableArg(args, context, 2));
 };
+
+/** What FILTER keeps of its array, or its error; null when nothing is kept. */
+function filterKept(args: string[], context: FunctionContext): ReturnType<typeof filterTable> {
+  const cut = rowLocalFiltered(args, context);
+  return cut === undefined ? filterTable(tableArg(args, context, 0), tableArg(args, context, 1)) : cut;
+}
+
+/** Whether FILTER reads its if_empty: when nothing is kept. */
+const filterReadsIfEmpty = (args: string[], context: FunctionContext): boolean | undefined =>
+  args.length < FILTER_LEAST_ARGUMENTS || args.length > FILTER_MOST_ARGUMENTS ? undefined : filterKept(args, context) === null;
 
 /** FILTER over its arguments read row by row past the sheet (rowLocalFilter.ts), array first as the
  *  whole read reads it; undefined when either is no such read or the whole must be read. */
@@ -304,6 +314,7 @@ interface ArrayFunction {
   category: string;
   asksSpillRoom?: boolean;
   chosenArgument?: (args: string[], context: FunctionContext) => string | null;
+  readsArgumentWhenNeeded?: (args: string[], context: FunctionContext) => boolean | undefined;
 }
 
 const LOOKUP = "Lookup & Reference";
@@ -312,8 +323,9 @@ const ARRAY_FUNCTIONS: ArrayFunction[] = [
   {
     name: "FILTER",
     handler: filterHandler,
-    minArgs: 2,
-    maxArgs: 3,
+    readsArgumentWhenNeeded: filterReadsIfEmpty,
+    minArgs: FILTER_LEAST_ARGUMENTS,
+    maxArgs: FILTER_MOST_ARGUMENTS,
     description:
       "Keeps the rows of a range whose include value is TRUE (or a number other than 0), or its columns when include is a row; if_empty, or #CALC!, when none is kept; spills",
     examples: ["FILTER(A2:C20, B2:B20 > 100)", 'FILTER(A2:C20, (B2:B20 = "East") * (C2:C20 > 5), "none")'],
