@@ -259,12 +259,23 @@ function withStandingDropped(tokens: readonly FormulaToken[], chains: readonly {
 /** The tokens with every droppable operand's brackets left out: the chains read as written at once, the rest one pair
  *  at a time, as on main. The operands are dropped last first, so each one's place still holds. */
 function withAllDropped(tokens: readonly FormulaToken[]): readonly FormulaToken[] {
+  const reached: { tokens: readonly FormulaToken[]; next: readonly FormulaToken[] | null } = { tokens, next: withOnceDropped(tokens) };
+  while (reached.next !== null) {
+    reached.tokens = reached.next;
+    reached.next = withOnceDropped(reached.next);
+  }
+  return reached.tokens;
+}
+
+/** The tokens after one pass of `withAllDropped`: every chain read as written at once, else the first droppable
+ *  operand's brackets; null when nothing goes. */
+function withOnceDropped(tokens: readonly FormulaToken[]): FormulaToken[] | null {
   const binds = bindsNames(tokens);
   const chains = rangeChains(tokens).map(({ operands }) => chainDroppable(tokens, operands, binds));
   const standing = withStandingDropped(tokens, chains);
-  if (standing !== null) return withAllDropped(standing);
+  if (standing !== null) return standing;
   const [next] = chains.flatMap((chain) => chain.droppable);
-  return next === undefined ? tokens : withAllDropped(withoutBrackets(tokens, next));
+  return next === undefined ? null : withoutBrackets(tokens, next);
 }
 
 /** A formula body (no leading `=`) with each bracketed reference or call beside a range operator written without its
