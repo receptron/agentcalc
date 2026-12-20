@@ -24,12 +24,16 @@ by name) and a holder is decided ahead not to read that argument. A holder is de
 2. it is an operand of the formula itself, held by groups alone: a call holding it in an argument may read it ahead or
    as a reference (COUNTBLANK, ROWS, ISREF, TYPE, a picking XLOOKUP), and each of those treats text holding a draw
    otherwise than text holding none;
-3. its other arguments answer alike (no draw, clock or workbook function, called or handed by name), so deciding takes
-   no draw.
+3. its other arguments, as the resolver has rewritten them so far (a reference call in them already resolved counts as
+   its reference), name no draw, clock or workbook function, called or handed by name.
 
-Deciding evaluates the holder as written with that argument replaced by a marker string: it reads the argument exactly
-when it answers the marker. The engine's own evaluation reads the other arguments (unary plus, a return range ending in
-a reference call, blank lookup values), so the decision is the holder's own. A failure is undecided.
+Deciding evaluates the holder as written with that argument replaced by a marker string, and gives back any draw it
+took (`withDrawsGivenBack`, random.ts). The engine's own evaluation reads the other arguments (unary plus, a return range
+ending in a reference call, blank lookup values), so the decision is the holder's own. A failure is undecided, and so is
+a probe that drew: a function drawing with its seed left out (LHS, SAMPLE, RANDOM.DRAW) is not named in the list above,
+and the draw the probe reaches need not be the one the holder's own evaluation reaches. The holder reads the argument
+when a cell of its answer follows the marker: a cell equal to the marker is probed again with a second marker, and only
+a cell that changes with it counts.
 
 Anything else is resolved ahead as before.
 
@@ -42,7 +46,9 @@ Measured and rejected:
 
 - `src/engine/heldReferenceCalls.ts` (pure): `leftUntilRead`, the decision; `readsAlikeAhead`.
 - `src/engine/pieceByPieceCalls.ts`: `lazyArgumentHolders`, `readsOnlyWhenNeeded`.
-- `src/engine/referenceCalls.ts`: both passes ask `leftUntilRead` for each call; `decidedUnread` decides a holder.
+- `src/engine/referenceCalls.ts`: both passes ask `leftUntilRead` for each call (a standalone INDEX is passed over
+  before it is asked); `decidedUnread` decides a holder, once per holder.
+- `src/engine/functions/random.ts`: `withDrawsGivenBack`.
 
 ## Scope
 
@@ -50,5 +56,6 @@ Measured and rejected:
   argument of an XLOOKUP, FILTER or ISOMITTED that stands in the formula itself and is decided not to read it.
 - Unchanged: every other formula; checked by running main's engine beside this one over generated formulas.
 - Not covered (#349 stays open): such a holder inside another call's argument; an argument whose reading cannot be
-  decided ahead; an argument that is read keeps main's reading ahead, so its draw comes before the draws written to its
+  decided ahead, including one whose other arguments draw; a held call drawing only through a seed left out
+  (`ISOMITTED(OFFSET(A1,SUM(SAMPLE(A1:A2,1))*0,0))`), which is not known to draw and so is resolved ahead; an argument that is read keeps main's reading ahead, so its draw comes before the draws written to its
   left; an unused LET binding's draw (`LET(a,1,b,RAND(),a)`), which the resolver does not take.

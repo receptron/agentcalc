@@ -83,6 +83,33 @@ describe("a draw in an argument read only when needed", () => {
     ]);
   });
 
+  it("is read ahead as before when deciding would draw, as a seed left out does, and the decision takes no draw", () => {
+    expectDrawsBefore([
+      ["XLOOKUP(1+0*SUM(LHS(1,1)),A1:A2,A1:A2,OFFSET(A1,NOW()*0,0))", 1],
+      ["XLOOKUP(1+0*SUM(SAMPLE(A1:A2,1)),A1:A2,A1:A2,OFFSET(A1,NOW()*0,0))", 1],
+      ['XLOOKUP(1+0*SUM(RANDOM.DRAW("normal",{0,1},1)),A1:A2,A1:A2,OFFSET(A1,NOW()*0,0))', 1],
+      ["XLOOKUP(1+0*SUM(LHS(1,1,7)),A1:A2,A1:A2,OFFSET(A1,RAND(),0))", 0],
+      // Deciding at the draw the resolver has reached would hold a fallback the lookup, drawing later, reads.
+      ["XLOOKUP(SUM(LHS(1,1)),{0.5},{100},OFFSET(A1,RAND()*2,0),1)", 2],
+      ["XLOOKUP(1+0*SUM(LHS(1,1)),A1:A2,A1:A2,OFFSET(A1,NOW()*0,0))&ROWS(OFFSET(A1,0,0,RAND()*0+1))", 2],
+    ]);
+    assert.equal(answer("=XLOOKUP(SUM(LHS(1,1)),{0.2},{100},OFFSET(A1,NOW()*0,0),1)"), answer("=XLOOKUP(SUM(LHS(1,1)),{0.2},{100},A1,1)"));
+  });
+
+  it("tells a found cell equal to the marker from the argument read", () => {
+    expectDrawsBefore([
+      ['XLOOKUP(1,{1},{"agentcalc:argument read when needed"},OFFSET(A1,RAND(),0))', 0],
+      ['FILTER({"agentcalc:argument read when needed"},{TRUE},OFFSET(A1,RAND(),0))', 0],
+      ['XLOOKUP(1,{1},{"agentcalc:argument read when needed, again"},OFFSET(A1,RAND(),0))', 0],
+      ['XLOOKUP({1;99},{1},{"agentcalc:argument read when needed"},OFFSET(A1,RAND(),0))', 1],
+      ['XLOOKUP({1;2},{1;2},{"agentcalc:argument read when needed";"agentcalc:argument read when needed, again"},OFFSET(A1,RAND(),0))', 0],
+    ]);
+  });
+
+  it("decides on the other arguments as resolved so far: a reference call drawing in them is resolved first", () => {
+    expectDrawsBefore([["XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),OFFSET(A1,RAND()*0,0)-1)", 1]]);
+  });
+
   it("decides as the holder's own evaluation does: computed ranges and unary plus", () => {
     [
       ["=XLOOKUP(99,A1:A2,A1:OFFSET(A1,1,0),OFFSET(A1,RAND()*0+2,0))", 21],

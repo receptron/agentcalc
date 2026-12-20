@@ -32,6 +32,19 @@ export function nextStream(context: FunctionContext): () => number {
   return uniformStream(hashKey(`${context.currentSheet ?? ""}\u0000${row}\u0000${col}\u0000${ordinal}`));
 }
 
+/** What `evaluate` answers, and whether it drew, with the formula's draws left where they stood: the draws it took are
+ *  given back, so a formula's later calls draw as if it had never run. Outside a cell nothing is counted, nor drawn. */
+export function withDrawsGivenBack<T>(cell: CellCoordinates | undefined, evaluate: () => T): { readonly answer: T; readonly drew: boolean } {
+  const made = cell ? callsMade.get(cell) : undefined;
+  try {
+    const answer = evaluate();
+    return { answer, drew: cell !== undefined && callsMade.get(cell) !== made };
+  } finally {
+    if (cell && made === undefined) callsMade.delete(cell);
+    if (cell && made !== undefined) callsMade.set(cell, made);
+  }
+}
+
 const randHandler: FunctionHandler = (_args, context) => nextStream(context)();
 
 /** RANDBETWEEN: top's failure ahead of bottom's, as Excel has it (`RANDBETWEEN(1/0,"x")` is #VALUE!). */
