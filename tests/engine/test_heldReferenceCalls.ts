@@ -3,7 +3,15 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { argumentSpan, placeholderFence, readsAlikeAhead, withPlaceholders, withPlaceholdersRestored } from "../../src/engine/heldReferenceCalls.ts";
+import {
+  argumentSpan,
+  bracketsPair,
+  doubleQuotedLiterals,
+  placeholderTag,
+  readsAlikeAhead,
+  withPlaceholders,
+  withPlaceholdersRestored,
+} from "../../src/engine/heldReferenceCalls.ts";
 import { evaluatesAlike } from "../../src/engine/answersAlike.ts";
 import { blankedLiterals } from "../../src/engine/percentOperator.ts";
 import { closingBracket } from "../../src/engine/referenceCalls.ts";
@@ -69,29 +77,51 @@ describe("placeholders for set-aside arguments", () => {
     { start: 7, end: 8, resolved: "S!B2" },
   ];
 
-  it("fences past the longest run of NUL the formula holds", () => {
-    assert.equal(placeholderFence(""), NUL);
-    assert.equal(placeholderFence(`a${NUL}b${NUL}${NUL}${NUL}c${NUL}`), NUL.repeat(4));
+  it("reads double-quoted literals as the engine does, a single-quoted name being one piece", () => {
+    assert.deepEqual(doubleQuotedLiterals(`"a"&'x"y'!A1&"b\\"c"`), [
+      { start: 0, end: 3 },
+      { start: 13, end: 19 },
+    ]);
+    assert.deepEqual(doubleQuotedLiterals(`'"q"'`), []);
+  });
+
+  it("tags past every tag the formula's own literals spell, and only whole literals count", () => {
+    assert.equal(placeholderTag(""), "0");
+    assert.equal(placeholderTag(`"${NUL}0.0"&"${NUL}1.3"`), "2");
+    assert.equal(placeholderTag(`"${NUL}1.0"`), "0");
+    assert.equal(placeholderTag(`"x${NUL}0.0"&'${NUL}0.0'!A1`), "0");
   });
 
   it("writes each span as a numbered placeholder, in order, and writes nothing when none is set aside", () => {
-    assert.equal(withPlaceholders("0123456789", setAside, NUL), `01"${NUL}0${NUL}"56"${NUL}1${NUL}"89`);
-    assert.equal(withPlaceholders("0123456789", [], NUL), "0123456789");
+    assert.equal(withPlaceholders("0123456789", setAside, "4"), `01"${NUL}4.0"56"${NUL}4.1"89`);
+    assert.equal(withPlaceholders("0123456789", [], "4"), "0123456789");
   });
 
-  it("restores every placeholder once, leaving strings fenced otherwise and unknown slots as they are", () => {
-    const fence = placeholderFence(`"${NUL}0${NUL}"`);
-    const written = withPlaceholders("0123456789", setAside, fence);
-    assert.equal(withPlaceholdersRestored(`"${NUL}0${NUL}"&${written}`, setAside, fence), `"${NUL}0${NUL}"&01A156S!B289`);
-    assert.equal(withPlaceholdersRestored(`"${fence}7${fence}"`, setAside, fence), `"${fence}7${fence}"`);
-    assert.equal(withPlaceholdersRestored(`"${NUL}0${NUL}"`, [], NUL), `"${NUL}0${NUL}"`);
+  it("restores whole placeholder literals of its tag once, leaving other literals, sheet names and unknown slots", () => {
+    const own = `"${NUL}0.0"`;
+    const tag = placeholderTag(own);
+    const written = withPlaceholders("0123456789", setAside, tag);
+    assert.equal(withPlaceholdersRestored(`${own}&${written}`, setAside, tag), `${own}&01A156S!B289`);
+    assert.equal(withPlaceholdersRestored(`'"${NUL}${tag}.0"'!A1`, setAside, tag), `'"${NUL}${tag}.0"'!A1`);
+    assert.equal(withPlaceholdersRestored(`"${NUL}${tag}.7"&"x${NUL}${tag}.0"`, setAside, tag), `"${NUL}${tag}.7"&"x${NUL}${tag}.0"`);
+    assert.equal(withPlaceholdersRestored(own, [], "0"), own);
   });
 
   it("does not read a restored argument again as a placeholder", () => {
     const nested = [
-      { start: 0, end: 1, resolved: `"${NUL}1${NUL}"` },
+      { start: 0, end: 1, resolved: `"${NUL}0.1"` },
       { start: 1, end: 2, resolved: "B" },
     ];
-    assert.equal(withPlaceholdersRestored(withPlaceholders("xy", nested, NUL), nested, NUL), `"${NUL}1${NUL}"B`);
+    assert.equal(withPlaceholdersRestored(withPlaceholders("xy", nested, "0"), nested, "0"), `"${NUL}0.1"B`);
+  });
+});
+
+describe("bracketsPair", () => {
+  it("accepts brackets closing their own kind, nested or not", () => {
+    ["", "A(B[C]{D})", "((){}[])", "T[[#This Row],[C]]"].forEach((text) => assert.equal(bracketsPair(text), true, text));
+  });
+
+  it("rejects a bracket closing another kind, a stray close and one left open", () => {
+    ["(}", "ISOMITTED(A1+}ISOMITTED(A1))", "a)", "(a", "{(}", "[)"].forEach((text) => assert.equal(bracketsPair(text), false, text));
   });
 });

@@ -1,7 +1,9 @@
 // A draw in a reference call the resolver resolves ahead, inside an argument read only when needed (XLOOKUP's
 // if_not_found, FILTER's if_empty, ISOMITTED's) of a holder standing in the formula itself, is not taken when the holder
 // is decided, drawing nothing, not to read that argument (#349); elsewhere it is taken as before. The generated check: a formula holding such a call in an
-// argument not read, its draws leaving its value as it is, answers as its spelling with each draw written as its value.
+// argument not read, its draws inside the reference call's own arguments leaving the reference it names as it is, answers
+// as its spelling with each draw written as its value. A draw beside the call is compared with main instead, because
+// writing it as a value changes how the argument is read (the whole-spill tests).
 // Rerun with LAZY_DRAW_SEED=<seed>.
 
 import { describe, it } from "node:test";
@@ -19,6 +21,8 @@ import { pick, seededRandom, type Random } from "./seededRandom.ts";
 const DRAWS = 4;
 const SEPARATOR = "|";
 const TRIALS = 150;
+// Past the length a regular expression built from a run of it could hold.
+const LONG_STRING_LENGTH = 40_000;
 const SEED = Number(process.env["LAZY_DRAW_SEED"] ?? Date.now() % 1_000_000);
 
 /** The first draws of a formula's calculation, in order. */
@@ -322,6 +326,7 @@ describe("setting aside: strings the formula already holds", () => {
   it("leaves a string spelled as a placeholder as it is, before and inside a holder", () => {
     assert.equal(answer(`=XLOOKUP("${slot}",{"${slot}"},{123},OFFSET(A1,RAND()*0,0))`), 123);
     assert.equal(answer(`="${slot}"&ISOMITTED(OFFSET(A1,FOO(),0))`), `${slot}FALSE`);
+    assert.equal(answer(`=XLOOKUP("${NUL}0.0",{"${NUL}0.0"},{123},OFFSET(A1,RAND()*0,0))&"${NUL}1.0"`), `123${NUL}1.0`);
   });
 
   it("leaves such strings as they are beside several holders, and fences past a longer run", () => {
@@ -329,6 +334,40 @@ describe("setting aside: strings the formula already holds", () => {
     assert.equal(answer(several), `${slot}1${slot}FALSE${NUL}1${NUL}`);
     const doubled = `${NUL}${NUL}1${NUL}${NUL}`;
     assert.equal(answer(`=XLOOKUP("${NUL}${slot}${NUL}",A1:A2,A1:A2,OFFSET(A1,RAND()*0,0))&ISOMITTED(OFFSET(A1,RAND(),0))&"${doubled}"`), `1FALSE${doubled}`);
+  });
+});
+
+describe("setting aside: sheet names, long strings and crossed brackets", () => {
+  const NUL = "\u0000";
+
+  it("leaves a sheet name the passes write as it is, whatever string it spells", () => {
+    [`"${NUL}0${NUL}"`, `"${NUL}0.0"`].forEach((name) =>
+      ["RAND()*0", "FOO()"].forEach((inner) => {
+        const [sheet] = new SpreadsheetEngine().calculateWorkbook([
+          { name: "S", data: [[{ v: `'${name}'!A1` }, { v: `=INDIRECT(A1)&ISOMITTED(OFFSET(A1,${inner},0))` }]] },
+          { name, data: [[{ v: 123 }]] },
+        ]);
+        assert.ok(sheet, "the sheet is calculated");
+        assert.equal(cellAt(sheet.data, 0, 1), "123FALSE", `${JSON.stringify(name)} ${inner}`);
+      }),
+    );
+  });
+
+  it("answers a long string beside holders as the same string beside no reference call", () => {
+    const long = `"${NUL.repeat(LONG_STRING_LENGTH)}"`;
+    assert.equal(
+      answer(`=${long}&ISOMITTED(OFFSET(A1,FOO(),0))&${long}&ISOMITTED(OFFSET(A1,RAND()*0,0))`),
+      answer(`=${long}&ISOMITTED(A1)&${long}&ISOMITTED(A1)`),
+    );
+  });
+
+  it("leaves a formula whose brackets cross to the passes as they stand", () => {
+    const zero = { currentCell: { row: 0, col: 0 }, functionName: "", getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: () => 0 };
+    assert.equal(resolveReferenceCalls("ISOMITTED(OFFSET(A1,RAND(),0)+}ISOMITTED(OFFSET(A1,RAND(),0)))", zero), "ISOMITTED(A1+}ISOMITTED(A1))");
+    assert.equal(
+      holderEvaluations("ISOMITTED(OFFSET(A1,RAND(),0)+}ISOMITTED(OFFSET(A1,RAND(),0)))", () => 1),
+      0,
+    );
   });
 });
 

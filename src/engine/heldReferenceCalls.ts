@@ -4,6 +4,7 @@
  */
 
 import { codeUnits } from "./codeUnits";
+import { endOfStringLiteral } from "./expressionText";
 import { readsOnlyWhenNeeded } from "./pieceByPieceCalls";
 
 /** Whether every argument a call `name` reads other than those it reads only when needed answers alike each time
@@ -34,33 +35,85 @@ export interface SetAsideArgument {
   readonly resolved: string;
 }
 
-const FENCE_CHARACTER = "\u0000";
+// Starts a placeholder's text; a placeholder is a whole double-quoted literal, so text elsewhere is never read as one.
+const PLACEHOLDER_START = "\u0000";
+const PLACEHOLDER_TEXT = /^\u0000(\d+)\.(\d+)$/u;
+const DOUBLE_QUOTE = '"';
+const SINGLE_QUOTE = "'";
 
-/** A run of NUL longer than any in `formula`, so a placeholder fenced by it matches no string the formula holds. */
-export function placeholderFence(formula: string): string {
-  const runs = codeUnits(formula).reduce(
-    (run, char) => {
-      const current = char === FENCE_CHARACTER ? run.current + 1 : 0;
-      return { current, longest: Math.max(run.longest, current) };
-    },
-    { current: 0, longest: 0 },
-  );
-  return FENCE_CHARACTER.repeat(runs.longest + 1);
+/** Where each double-quoted literal of `text` starts and ends, as the engine reads literals: a single-quoted name
+ *  (a sheet's) is one piece, so a double quote inside it starts none. */
+export function doubleQuotedLiterals(text: string): { readonly start: number; readonly end: number }[] {
+  const literals: { start: number; end: number }[] = [];
+  const cursor = { at: 0 };
+  while (cursor.at < text.length) {
+    const char = text[cursor.at];
+    const end = char === DOUBLE_QUOTE || char === SINGLE_QUOTE ? endOfStringLiteral(text, cursor.at) : cursor.at + 1;
+    if (char === DOUBLE_QUOTE) literals.push({ start: cursor.at, end });
+    cursor.at = end;
+  }
+  return literals;
 }
 
-const placeholder = (fence: string, at: number): string => `"${fence}${at}${fence}"`;
+/** The text of a double-quoted literal spanning `start` to `end`, quotes taken off. */
+const literalText = (text: string, start: number, end: number): string => text.slice(start + 1, end - 1);
 
-/** `formula` with each set-aside span (disjoint, in order) written as a placeholder string fenced by `fence`. */
-export function withPlaceholders(formula: string, setAside: readonly SetAsideArgument[], fence: string): string {
+/** The smallest tag no literal of `formula` spells as a placeholder's, so placeholders tagged with it match none of the
+ *  formula's own strings. */
+export function placeholderTag(formula: string): string {
+  const used = new Set(doubleQuotedLiterals(formula).flatMap(({ start, end }) => PLACEHOLDER_TEXT.exec(literalText(formula, start, end))?.[1] ?? []));
+  const tag = Array.from({ length: used.size + 1 }, (_, at) => String(at)).find((candidate) => !used.has(candidate));
+  return tag ?? String(used.size);
+}
+
+const placeholder = (tag: string, at: number): string => `"${PLACEHOLDER_START}${tag}.${at}"`;
+
+/** `formula` with each set-aside span (disjoint, in order) written as a placeholder literal tagged `tag`. */
+export function withPlaceholders(formula: string, setAside: readonly SetAsideArgument[], tag: string): string {
   const parts: string[] = [];
   const rest = setAside.reduce((from, { start, end }, at) => {
-    parts.push(formula.slice(from, start), placeholder(fence, at));
+    parts.push(formula.slice(from, start), placeholder(tag, at));
     return end;
   }, 0);
   parts.push(formula.slice(rest));
   return parts.join("");
 }
 
-/** `text` with every placeholder fenced by `fence` written back, in one pass, as the argument it stands for. */
-export const withPlaceholdersRestored = (text: string, setAside: readonly SetAsideArgument[], fence: string): string =>
-  setAside.length === 0 ? text : text.replace(new RegExp(`"${fence}(\\d+)${fence}"`, "gu"), (whole, at: string) => setAside[Number(at)]?.resolved ?? whole);
+/** The argument a whole literal tagged `tag` stands for, if it is such a placeholder. */
+function setAsideFor(literal: string, setAside: readonly SetAsideArgument[], tag: string): string | undefined {
+  const match = PLACEHOLDER_TEXT.exec(literal);
+  return match?.[1] === tag ? setAside[Number(match[2])]?.resolved : undefined;
+}
+
+/** `text` with every whole literal that is a placeholder tagged `tag` written back, in one pass, as the argument it
+ *  stands for; text inside other literals and sheet names is left alone. */
+export function withPlaceholdersRestored(text: string, setAside: readonly SetAsideArgument[], tag: string): string {
+  if (setAside.length === 0) return text;
+  const parts: string[] = [];
+  const rest = doubleQuotedLiterals(text).reduce((from, { start, end }) => {
+    const restored = setAsideFor(literalText(text, start, end), setAside, tag);
+    if (restored === undefined) return from;
+    parts.push(text.slice(from, start), restored);
+    return end;
+  }, 0);
+  parts.push(text.slice(rest));
+  return parts.join("");
+}
+
+const OPENING_OF = new Map([
+  [")", "("],
+  ["]", "["],
+  ["}", "{"],
+]);
+
+/** Whether every bracket of literal-blanked text closes one of its own kind, so spans found by brackets nest. */
+export function bracketsPair(blanked: string): boolean {
+  const open: string[] = [];
+  return (
+    codeUnits(blanked).every((char) => {
+      if (char === "(" || char === "[" || char === "{") open.push(char);
+      const opening = OPENING_OF.get(char);
+      return opening === undefined || open.pop() === opening;
+    }) && open.length === 0
+  );
+}

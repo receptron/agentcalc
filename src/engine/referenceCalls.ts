@@ -48,7 +48,15 @@ import {
   namesPieceByPieceCall,
   type LazyArgumentHolder,
 } from "./pieceByPieceCalls";
-import { argumentSpan, placeholderFence, readsAlikeAhead, withPlaceholders, withPlaceholdersRestored, type SetAsideArgument } from "./heldReferenceCalls";
+import {
+  argumentSpan,
+  bracketsPair,
+  placeholderTag,
+  readsAlikeAhead,
+  withPlaceholders,
+  withPlaceholdersRestored,
+  type SetAsideArgument,
+} from "./heldReferenceCalls";
 import { withDrawsGivenBack } from "./functions/random";
 import { cellsOf } from "./cellArray";
 
@@ -404,9 +412,10 @@ export function resolveReferenceCalls(formula: string, context: EvaluatorContext
   const namesChoice = namesPieceByPieceCall(blanked);
   if (namesChoice && !readsAheadBesideChoice(formula, blanked)) return formula;
   if (namesChoice) return resolvedByPasses(formula, context, true, referenceOf);
-  const fence = placeholderFence(formula);
-  const setAside = unreadArgumentsResolved(formula, context, referenceOf);
-  return withPlaceholdersRestored(resolvedByPasses(withPlaceholders(formula, setAside, fence), context, false, referenceOf), setAside, fence);
+  if (!bracketsPair(blanked)) return resolvedByPasses(formula, context, false, referenceOf);
+  const tag = placeholderTag(formula);
+  const setAside = unreadArgumentsResolved({ formula, blanked, closes: closingBrackets(blanked) }, context, referenceOf);
+  return withPlaceholdersRestored(resolvedByPasses(withPlaceholders(formula, setAside, tag), context, false, referenceOf), setAside, tag);
 }
 
 /** `formula` with its reference calls resolved by the two passes, as they stand. */
@@ -428,9 +437,7 @@ interface ScannedFormula {
  *  holder is decided not to read it. The caller writes each as a placeholder the passes leave alone, so it is resolved
  *  once, as the passes resolve it in place, but without draws nothing reads. The holders are disjoint, so each is
  *  decided on the formula as written. */
-function unreadArgumentsResolved(formula: string, context: EvaluatorContext, referenceOf?: ReferenceOf): SetAsideArgument[] {
-  const blanked = blankedLiterals(formula);
-  const scanned: ScannedFormula = { formula, blanked, closes: closingBrackets(blanked) };
+function unreadArgumentsResolved(scanned: ScannedFormula, context: EvaluatorContext, referenceOf?: ReferenceOf): SetAsideArgument[] {
   return holdersOfCallsAnew(scanned).flatMap((holder) => unreadArgumentResolved(scanned, holder, context, referenceOf) ?? []);
 }
 
