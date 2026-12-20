@@ -44,6 +44,7 @@ are disjoint, so the formula is scanned once and the placeholders written in one
 Anything else is resolved ahead as before.
 
 Measured and rejected:
+
 - holding every drawing call in those arguments as text: an argument that is then read loses its reference
   (`=TYPE(XLOOKUP(99,A1:A2,A1:A2,OFFSET(A1,0,0,NOW()*0+3)))` 64 → 16);
 - holding the calls of an argument decided unread as text: readers that check a whole argument for draws then answer

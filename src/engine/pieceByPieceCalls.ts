@@ -130,7 +130,12 @@ const readsOneArgumentWhenNeeded = ({ name, argument }: HolderFrame): boolean =>
 
 /** A frame opened at `open` inside `enclosing`, carrying the outermost named call it stands in. */
 function frameOpened(name: string, open: number, enclosing: HolderFrame | undefined): HolderFrame {
-  const frame: { name: string; open: number; argument: number; outermostCall: HolderFrame | undefined } = { name, open, argument: 0, outermostCall: enclosing?.outermostCall };
+  const frame: { name: string; open: number; argument: number; outermostCall: HolderFrame | undefined } = {
+    name,
+    open,
+    argument: 0,
+    outermostCall: enclosing?.outermostCall,
+  };
   if (frame.outermostCall === undefined && name !== "") frame.outermostCall = frame;
   return frame;
 }

@@ -467,7 +467,12 @@ function namedAlone(blanked: string, holder: LazyArgumentHolder): boolean {
 /** The argument `holder` reads only when needed, its span and its text resolved ahead with draws given back, when its
  *  other arguments answer alike and it is decided not to read that argument. An argument the parser reads otherwise
  *  than its span (malformed text) is left to the passes. */
-function unreadArgumentResolved(scanned: ScannedFormula, holder: LazyArgumentHolder, context: EvaluatorContext, referenceOf?: ReferenceOf): SetAsideArgument | undefined {
+function unreadArgumentResolved(
+  scanned: ScannedFormula,
+  holder: LazyArgumentHolder,
+  context: EvaluatorContext,
+  referenceOf?: ReferenceOf,
+): SetAsideArgument | undefined {
   const { formula, blanked } = scanned;
   const close = scanned.closes[holder.open] ?? -1;
   const span = close === -1 ? null : argumentSpan(blanked, holder.open, close, holder.argument);

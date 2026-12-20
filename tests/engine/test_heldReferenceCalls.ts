@@ -88,7 +88,10 @@ describe("placeholders for set-aside arguments", () => {
   });
 
   it("does not read a restored argument again as a placeholder", () => {
-    const nested = [{ start: 0, end: 1, resolved: `"${NUL}1${NUL}"` }, { start: 1, end: 2, resolved: "B" }];
+    const nested = [
+      { start: 0, end: 1, resolved: `"${NUL}1${NUL}"` },
+      { start: 1, end: 2, resolved: "B" },
+    ];
     assert.equal(withPlaceholdersRestored(withPlaceholders("xy", nested, NUL), nested, NUL), `"${NUL}1${NUL}"B`);
   });
 });

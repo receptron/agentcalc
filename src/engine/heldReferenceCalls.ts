@@ -63,6 +63,4 @@ export function withPlaceholders(formula: string, setAside: readonly SetAsideArg
 
 /** `text` with every placeholder fenced by `fence` written back, in one pass, as the argument it stands for. */
 export const withPlaceholdersRestored = (text: string, setAside: readonly SetAsideArgument[], fence: string): string =>
-  setAside.length === 0
-    ? text
-    : text.replace(new RegExp(`"${fence}(\\d+)${fence}"`, "gu"), (whole, at: string) => setAside[Number(at)]?.resolved ?? whole);
+  setAside.length === 0 ? text : text.replace(new RegExp(`"${fence}(\\d+)${fence}"`, "gu"), (whole, at: string) => setAside[Number(at)]?.resolved ?? whole);
