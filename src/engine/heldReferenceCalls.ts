@@ -37,7 +37,13 @@ export interface SetAsideArgument {
 
 // Starts a placeholder's text; a placeholder is a whole double-quoted literal, so text elsewhere is never read as one.
 const PLACEHOLDER_START = "\u0000";
-const PLACEHOLDER_TEXT = /^\u0000(\d+)\.(\d+)$/u;
+const DIGITS = /^\d+$/u;
+
+/** The tag and number a placeholder's text spells, if it spells one. */
+function placeholderParts(text: string): { readonly tag: string; readonly at: string } | undefined {
+  const [tag = "", at = "", ...rest] = text.slice(PLACEHOLDER_START.length).split(".");
+  return text.startsWith(PLACEHOLDER_START) && rest.length === 0 && DIGITS.test(tag) && DIGITS.test(at) ? { tag, at } : undefined;
+}
 const DOUBLE_QUOTE = '"';
 const SINGLE_QUOTE = "'";
 
@@ -61,7 +67,7 @@ const literalText = (text: string, start: number, end: number): string => text.s
 /** The smallest tag no literal of `formula` spells as a placeholder's, so placeholders tagged with it match none of the
  *  formula's own strings. */
 export function placeholderTag(formula: string): string {
-  const used = new Set(doubleQuotedLiterals(formula).flatMap(({ start, end }) => PLACEHOLDER_TEXT.exec(literalText(formula, start, end))?.[1] ?? []));
+  const used = new Set(doubleQuotedLiterals(formula).flatMap(({ start, end }) => placeholderParts(literalText(formula, start, end))?.tag ?? []));
   const tag = Array.from({ length: used.size + 1 }, (_, at) => String(at)).find((candidate) => !used.has(candidate));
   return tag ?? String(used.size);
 }
@@ -81,8 +87,8 @@ export function withPlaceholders(formula: string, setAside: readonly SetAsideArg
 
 /** The argument a whole literal tagged `tag` stands for, if it is such a placeholder. */
 function setAsideFor(literal: string, setAside: readonly SetAsideArgument[], tag: string): string | undefined {
-  const match = PLACEHOLDER_TEXT.exec(literal);
-  return match?.[1] === tag ? setAside[Number(match[2])]?.resolved : undefined;
+  const parts = placeholderParts(literal);
+  return parts?.tag === tag ? setAside[Number(parts.at)]?.resolved : undefined;
 }
 
 /** `text` with every whole literal that is a placeholder tagged `tag` written back, in one pass, as the argument it
