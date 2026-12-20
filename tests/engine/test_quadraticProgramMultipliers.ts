@@ -6,6 +6,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { solveQuadraticProgram, solveQuadraticProgramWithMultipliers, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import { activeSetSearch } from "../../src/engine/functions/active-set-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { dot, generatedProblem, times } from "./quadraticProgramGenerator.ts";
 import { scaleOf, SLACK, spilled } from "./quadraticProgramChecks.ts";
@@ -20,6 +21,7 @@ const ROW_FACTOR = 3;
 const NEAR = 1e-12;
 // How far an answer beside gradient entries that an equality cancels may be from its exact value.
 const CANCELLED = 0.01;
+const IDENTITY_4 = [0, 1, 2, 3].map((row) => [0, 1, 2, 3].map((column) => (row === column ? 1 : 0)));
 
 /** Whether each expected value is within NEAR of the answer's entry. */
 const near = (actual: readonly CellValue[], expected: readonly number[]): void =>
@@ -191,6 +193,33 @@ describe("QUADPROG's search where a release is rounding", () => {
       spilled("=MINIMIZE(LAMBDA(p,-5*INDEX(p,2)-INDEX(p,4)),{0,0,0,0},-2,2,,{0,1,0,0;0,0,-1,0;0,0,0,-1;0,0,-1,1},{0;0;0;0},{-1,3,1,0},0)"),
       [2, 0, 2, 2, -2],
     );
+  });
+
+  it("does not take back a release whose sign the solve settles, even where the rounded step turns back", () => {
+    // On (−3t, 0, t), 0 ≤ t ≤ 2/3, the objectives fall to −0.05 and −2/3; the search cannot settle these, so an error.
+    assert.deepEqual(spilled("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,-1E33,-1},{0,3,0;0,0,-1},{0;0},{3,3,9},0,{-2,2;-2,2;-2,2})"), ["#NUM!"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,-1E33*INDEX(p,2)-INDEX(p,3)),{0,0,0},-2,2,,{0,3,0;0,0,-1},{0;0},{3,3,9},0)"), ["#NUM!"]);
+  });
+
+  it("takes the full step where the released row lies beyond it", () => {
+    // The last row's slack is one ε, so the full step never reaches it and main drops the y side there.
+    const found = activeSetSearch(
+      {
+        q: IDENTITY_4,
+        scale: 1,
+        c: [0, -5, 0, -1],
+        constraints: [
+          { normal: [-0.25, 0.75, 1, 0], rhs: 0, equality: true },
+          { normal: [0, 0, 0, 1], rhs: 1, equality: true },
+          { normal: [0, 1, 0, 0], rhs: 0, equality: false },
+          { normal: [0, 0, -1, 1], rhs: 1 + Number.EPSILON, equality: false },
+        ],
+      },
+      { x: [0, 0, 0, 1], drift: [0, 0, 0, 0] },
+    );
+    assert.ok(typeof found === "object" && !isSpreadsheetErrorValue(found), JSON.stringify(found));
+    assert.deepEqual(found.working, [0, 1, 2]);
+    assert.ok((found.x[2] ?? 0) < 0, JSON.stringify(found));
   });
 
   it("still releases a row whose multiplier is negative while a large gradient entry is held", () => {

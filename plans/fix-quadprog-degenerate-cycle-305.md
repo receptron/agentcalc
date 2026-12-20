@@ -18,13 +18,18 @@ at random.
 
 ## Change
 
-- The multiplier allowance stays as on main. The cycle is closed where it happens. In exact arithmetic, releasing a
-  working inequality whose multiplier is negative lets the next step move away from it (Nocedal and Wright,
-  Theorem 16.5). So when a step is blocked by the row just released, within its own length's rounding, the release is
-  read as rounding. This is a heuristic, since the computed step itself rounds. The search puts the row back and keeps
-  it out of `leavingConstraint` while the working set stays the one it was kept in. Any step taken frees every kept
-  row, since a row joining at a fixed x can turn a kept multiplier truly negative. The rule is `isRoundingRelease` in
-  `rounding-release-math.ts`, a pure function.
+- The multiplier allowance stays as on main. The cycle is closed where it happens, by taking a release back only when
+  both of these hold:
+  - The solve leaves the multiplier's sign open (`isSignOpen`). `workingMultipliers` now also returns, for each
+    multiplier, the exact correction its solve leaves: the stationarity residual carried back through the same reach,
+    summed exactly. The sign is open when the corrected value is within the noise plus the size of that correction.
+  - The row just released stops the very next step before it moves: it blocks first, within the length's rounding,
+    and short of the full step a non-ray takes (`isRoundingRelease`).
+
+  In exact arithmetic a release on a negative multiplier steps away from the row (Nocedal and Wright, Theorem 16.5),
+  but the computed step rounds too (review round 4), so the self-block alone is not taken as proof. The row taken back
+  is kept out of `leavingConstraint` while the working set stays the one it was kept in, and any step frees every kept
+  row (review round 3). Both rules are in `rounding-release-math.ts`.
 - Rejected (review rounds 1 and 2): widening the allowance by the solve's error, in three forms (a share of each
   gradient entry, the residual in magnitude term by term, the signed exact correction). Each form hid a real negative
   multiplier somewhere, or still fell one rounding short where reach itself lost digits.
