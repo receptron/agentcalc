@@ -40,9 +40,10 @@ cell, which deciding ahead would reorder), is left to the passes as they stand. 
 run of the passes, as in place (a second run would resolve further: an INDEX ending a range whose
 base the first run resolved). The text then is the text the passes give, so every reader of the formula (an operator taking the reference XLOOKUP
 finds, `referencedOperands`, `pickedArgument`, a whole-text check for draws) sees what it sees on main: calls the passes
-leave as text stay text, a draw beside the call stays, and the formula's own strings stay as written. Deciding and resolving ahead may read only cells already calculated: reaching any other, the formula's own included,
-refuses the decision before that cell is calculated or a loop noted (`speculativeReads.ts`, through the calculator),
-and the probe's reads stay out of the loop finding. Within those limits only the draws differ, and the holder never reads the
+leave as text stay text, a draw beside the call stays, and the formula's own strings stay as written. Deciding and resolving ahead may calculate no formula cell and read no cell a table still to be calculated may reach:
+either refuses the decision before anything is calculated, probed or recorded (`speculativeReads.ts`, through the
+calculator's `resolveFormulaCell` and the sheet's `ensureSpillsReaching`), and the passes then resolve the argument as
+they stand. Within those limits only the draws differ, and the holder never reads the
 argument they went into. This is not a licence to write any value-neutral draw as a value: a draw beside the call
 changes how the argument is read once written as a value, so the generated oracle keeps to draws inside the call's
 own arguments where the call is resolved and none is left as text, and the rest (a draw beside the call, or in an INDEX
