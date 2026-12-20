@@ -35,12 +35,14 @@ The argument is then written as a placeholder: a whole double-quoted literal, wh
 NUL, a tag no literal of the formula spells that way, and its number. Once the passes are done, every placeholder is
 written back in one pass, and only where a whole double-quoted literal, read as the engine reads literals, is one, so
 the formula's own strings and the sheet names the passes write stay as they are. A formula whose brackets do not pair
-by kind, or that draws a chart (SPARKLINE, written or through a defined name: it records the last chart drawn in the
+by kind, or that draws a chart (SPARKLINE called or handed by name, written or through a defined name: it records the last chart drawn in the
 cell, which deciding ahead would reorder), is left to the passes as they stand. The argument is thus resolved by one
 run of the passes, as in place (a second run would resolve further: an INDEX ending a range whose
 base the first run resolved). The text then is the text the passes give, so every reader of the formula (an operator taking the reference XLOOKUP
 finds, `referencedOperands`, `pickedArgument`, a whole-text check for draws) sees what it sees on main: calls the passes
-leave as text stay text, a draw beside the call stays, and the formula's own strings stay as written. Only the draws differ, and the holder never reads the
+leave as text stay text, a draw beside the call stays, and the formula's own strings stay as written. Deciding and resolving ahead may read only cells already calculated: reaching any other, the formula's own included,
+refuses the decision before that cell is calculated or a loop noted (`speculativeReads.ts`, through the calculator),
+and the probe's reads stay out of the loop finding. Within those limits only the draws differ, and the holder never reads the
 argument they went into. This is not a licence to write any value-neutral draw as a value: a draw beside the call
 changes how the argument is read once written as a value, so the generated oracle keeps to draws inside the call's
 own arguments where the call is resolved and none is left as text, and the rest (a draw beside the call, or in an INDEX
