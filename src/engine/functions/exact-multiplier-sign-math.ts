@@ -26,6 +26,12 @@ function negatedGradientEntry(q: Matrix, c: readonly number[], x: readonly numbe
   return { integer: -integer, power: lowestPower(terms) };
 }
 
+/** Whether normal·x = rhs holds exactly for the doubles as stored: the point lies on the row, not within rounding of it. */
+export function isExactlyOn(normal: readonly number[], rhs: number, x: readonly number[]): boolean {
+  const terms = [...normal.map((entry, k) => product(dyadicOf(entry), dyadicOf(x[k] ?? 0))), dyadicOf(-rhs)];
+  return wholeNumbers(terms).reduce((sum, value) => sum + value, 0n) === 0n;
+}
+
 /** The sign of det(m) for a square matrix of whole numbers, by Bareiss elimination with row swaps. */
 export function determinantSign(m: readonly (readonly bigint[])[]): number {
   const rows = m.map((row) => [...row]);

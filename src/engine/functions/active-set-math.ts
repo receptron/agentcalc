@@ -28,7 +28,7 @@ import {
   type NoisyGradient,
   type SubspaceStep,
 } from "./quadratic-step-math";
-import { exactMultiplierSign } from "./exact-multiplier-sign-math";
+import { exactMultiplierSign, isExactlyOn } from "./exact-multiplier-sign-math";
 import { isRoundingRelease, type BlockingShare } from "./rounding-release-math";
 
 /** normal·x ≤ rhs, or = rhs for an equality; a box's row names its variable and bound, so x can be set to it. */
@@ -177,7 +177,7 @@ function atMinimum(problem: ActiveSetProblem, state: SearchState): "moved" | "op
   }
   const leaving = leavingConstraint(problem, state);
   if (isSpreadsheetErrorValue(leaving)) return leaving;
-  if (leaving === undefined) return "optimal";
+  if (leaving === undefined) return state.keptOnRounding.length === 0 || isExactlyOptimal(problem, state) ? "optimal" : NUM_ERROR;
   Object.assign(state, { working: state.working.filter((index) => index !== leaving), atMinimum: false, released: leaving });
   return "moved";
 }
@@ -194,11 +194,29 @@ function stepTo(problem: ActiveSetProblem, state: SearchState, step: SubspaceSte
   return "moved";
 }
 
-/** Whether, with `released` held again at a vertex, its multiplier is exactly 0 or more at x: the release was rounding. */
+/** Whether, with `released` held again, x is an exact vertex of the working rows and the released row's multiplier is
+ *  exactly 0 or more: the release was rounding. A row merely within rounding of x may have real slack, and leaving it a
+ *  real descent. */
 function isExactlyHeld(problem: ActiveSetProblem, state: SearchState, released: number): boolean {
   const working = [...state.working, released];
+  const onEvery = working.every((index) => {
+    const constraint = problem.constraints[index];
+    return constraint !== undefined && isExactlyOn(constraint.normal, constraint.rhs, state.x);
+  });
+  if (!onEvery) return false;
   const sign = exactMultiplierSign(normalsOf(problem, working), problem.q, problem.c, state.x, working.length - 1);
   return sign !== undefined && sign >= 0;
+}
+
+/** Whether every working inequality's multiplier is exactly 0 or more at x. Only asked after a release was undone, when
+ *  the working set is a vertex: the rounded allowance could hide another row's real negative there. */
+function isExactlyOptimal(problem: ActiveSetProblem, state: SearchState): boolean {
+  const normals = normalsOf(problem, state.working);
+  return state.working.every((index, at) => {
+    if (problem.constraints[index]?.equality !== false) return true;
+    const sign = exactMultiplierSign(normals, problem.q, problem.c, state.x, at);
+    return sign !== undefined && sign >= 0;
+  });
 }
 
 /** The step after a release, or the release undone as rounding (see rounding-release-math.ts): the row is held again

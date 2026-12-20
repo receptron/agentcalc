@@ -234,3 +234,22 @@ describe("QUADPROG's search where a release is rounding", () => {
     near(spilled("=MINIMIZE(LAMBDA(p,-INDEX(p,1)-2E16*INDEX(p,2)),{0,0},-1,1,,{-9,2;0,7},{0;0})"), [1, 0, -1]);
   });
 });
+
+describe("QUADPROG's search where a release would be taken back off a vertex's exact optimum", () => {
+  it("does not take back a release from a row x is only within rounding of", () => {
+    // w − z ≤ 1E16 + 100 has slack 100 at the start, and leaving it lowers the objective (to z = −100 on
+    // −9x + 6y + z = 0); the search cannot settle this, so an error as on main, never the false optimum 0.
+    const formula =
+      "=QUADPROG({1,0,0,0;0,1,0,0;0,0,1,0;0,0,0,0},{0,-1e+100,512,0},{0,1,0,0;0,0,-1,1},{0;10000000000000100},{-9,6,1,0;0,0,0,1},{0;1E16},{-2000,2000;-2,0;-200,200;1E16,1E16})";
+    assert.deepEqual(spilled(formula), ["#NUM!"]);
+  });
+
+  it("does not answer a vertex where another working row's exact multiplier is negative", () => {
+    // u = v = t is feasible and lowers each objective; at 0 the lower bound on u weighs exactly −2, hidden by its
+    // rounding, so an error as on main, never the false optimum 0.
+    [
+      "=QUADPROG({1,0,0,0,0;0,1,0,0,0;0,0,1,0,0;0,0,0,1,0;0,0,0,0,1},{0,-5,0,70368744177663,-70368744177665},,,{-1,3,4,0,0;0,0,0,1,-1},{0;0},{-2,2;-2,0;0,2;0,1;0,1})",
+      "=MINIMIZE(LAMBDA(p,-5*INDEX(p,2)+2^46*(INDEX(p,4)-INDEX(p,5))-INDEX(p,4)-INDEX(p,5)),{0,0,0,0,0},-2,2,,{0,1,0,0,0;0,0,-1,0,0;0,0,0,-1,0;0,0,0,0,-1},{0;0;0;0},{-1,3,4,0,0;0,0,0,1,-1},{0;0})",
+    ].forEach((formula) => assert.deepEqual(spilled(formula), ["#NUM!"], formula));
+  });
+});

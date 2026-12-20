@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { determinantSign, exactMultiplierSign } from "../../src/engine/functions/exact-multiplier-sign-math.ts";
+import { determinantSign, exactMultiplierSign, isExactlyOn } from "../../src/engine/functions/exact-multiplier-sign-math.ts";
 
 const IDENTITY_3 = [
   [1, 0, 0],
@@ -93,6 +93,12 @@ describe("exactMultiplierSign", () => {
     assert.equal(exactMultiplierSign(IDENTITY_3, IDENTITY_3, [-1 - 2 ** -52, 0, 0], [1, 0, 0], 0), 1);
     assert.equal(exactMultiplierSign(IDENTITY_3, IDENTITY_3, [-1, 0, 0], [1, 0, 0], 0), 0);
   });
+
+  it("carries a product that rounds to 1 exactly", () => {
+    // −x ≤ 0 with Q = 1 + ε, x = 1 − ε, c = −1: the gradient is −ε², which rounds to 0, so the multiplier is −ε².
+    const e = Number.EPSILON;
+    assert.equal(exactMultiplierSign([[-1]], [[1 + e]], [-1], [1 - e], 0), -1);
+  });
 });
 
 describe("exactMultiplierSign: inputs it cannot certify, and extreme doubles", () => {
@@ -122,5 +128,19 @@ describe("exactMultiplierSign: inputs it cannot certify, and extreme doubles", (
   it("reads subnormal and huge entries exactly", () => {
     assert.equal(exactMultiplierSign(IDENTITY_3, ZERO_3, [-(2 ** -1074), 0, 0], [0, 0, 0], 0), 1);
     assert.equal(exactMultiplierSign(IDENTITY_3, ZERO_3, [1e300, 0, 0], [0, 0, 0], 0), -1);
+  });
+});
+
+describe("isExactlyOn", () => {
+  it("holds only where normal·x equals rhs for the doubles as stored", () => {
+    assert.equal(isExactlyOn([0.5, 0.25], 1, [1, 2]), true);
+    assert.equal(isExactlyOn([], 0, []), true);
+    assert.equal(isExactlyOn([0, 0, -1, 1], 1e16 + 100, [0, 0, 0, 1e16]), false);
+  });
+
+  it("is false where the rounded dot product lands on rhs but the exact one does not", () => {
+    assert.equal(0.1 + 0.9, 1);
+    assert.equal(isExactlyOn([1, 1], 1, [0.1, 0.9]), false);
+    assert.equal(isExactlyOn([1 + Number.EPSILON], 1, [1 - Number.EPSILON]), false);
   });
 });
