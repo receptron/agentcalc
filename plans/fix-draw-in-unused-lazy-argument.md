@@ -25,7 +25,8 @@ resolved as the passes would resolve it, with the draws that takes given back (`
 2. its holder is an operand of the formula itself, held by groups alone, and named as the passes read names: a call
    holding it in an argument may read it ahead or as a reference (COUNTBLANK, ROWS, ISREF, TYPE);
 3. the argument as the parser reads it is the argument as its span reads it (malformed text is left to the passes);
-4. the holder's other arguments, as written, name no draw, clock or workbook function;
+4. the holder's other arguments, as written, name no draw, clock or workbook function, and the argument itself calls
+   only built-in functions and hands no workbook function by name;
 5. the holder, evaluated with that argument replaced by a marker string and its draws given back, throws nothing (any
    throw is undecided, so the formula's own evaluation picks which failure it reports),
    draws nothing, and answers no cell that follows the marker (a cell equal to the marker is probed again with a second
@@ -40,10 +41,11 @@ cell, which deciding ahead would reorder), is left to the passes as they stand. 
 run of the passes, as in place (a second run would resolve further: an INDEX ending a range whose
 base the first run resolved). The text then is the text the passes give, so every reader of the formula (an operator taking the reference XLOOKUP
 finds, `referencedOperands`, `pickedArgument`, a whole-text check for draws) sees what it sees on main: calls the passes
-leave as text stay text, a draw beside the call stays, and the formula's own strings stay as written. Deciding and resolving ahead may calculate no formula cell and read no cell a table still to be calculated may reach:
+leave as text stay text, a draw beside the call stays, and the formula's own strings stay as written. Deciding and resolving ahead may read no formula or spilled cell and no cell a table still to be calculated may reach:
 either refuses the decision before anything is calculated, probed or recorded (`speculativeReads.ts`, through the
-calculator's `resolveFormulaCell` and the sheet's `ensureSpillsReaching`), and the passes then resolve the argument as
-they stand. Within those limits only the draws differ, and the holder never reads the
+calculator's `getRawValue` and the sheet's `ensureSpillsReaching`), and the passes then resolve the argument as
+they stand. An argument calling a workbook function, or handing one by name, is left to the passes too: such a
+function may keep state between calls, which a call ahead would change. Within those limits only the draws differ, and the holder never reads the
 argument they went into. This is not a licence to write any value-neutral draw as a value: a draw beside the call
 changes how the argument is read once written as a value, so the generated oracle keeps to draws inside the call's
 own arguments where the call is resolved and none is left as text, and the rest (a draw beside the call, or in an INDEX
