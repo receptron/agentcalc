@@ -7,18 +7,27 @@
 
 import { ddAdd, ddMultiply, ddNegate, ddOf, ddValue, type DoubleDouble } from "./double-double-math";
 import { ddLog, ddTimesPowerOfTwo, LN2_PAIR } from "./double-double-log-math";
-import { scaleExponent } from "./equilibration";
-import { timesPowerOfTwo } from "./scaledNumber";
+
+const LARGEST_EXPONENT = 1023;
 
 type MantissaLog = (mantissa: number) => DoubleDouble;
 
 const plainMantissaLog: MantissaLog = (mantissa) => ddOf(Math.log(mantissa));
 const pairedMantissaLog: MantissaLog = (mantissa) => ddLog(ddOf(mantissa));
 
-/** ln v for v > 0, from v = mantissa × 2^exponent with the mantissa in [1, 2). */
+/** v = mantissa × 2^exponent with the mantissa in [1, 2), for finite v > 0. Math.log2 can round a value just below a
+ *  power of two up to it (the largest double to 2^1024, past every double), which the cap and the step back correct;
+ *  dividing by a power of two that is a double is exact. */
+function binadeOf(value: number): { exponent: number; mantissa: number } {
+  const guess = Math.min(Math.floor(Math.log2(value)), LARGEST_EXPONENT);
+  const mantissa = value / 2 ** guess;
+  return mantissa < 1 ? { exponent: guess - 1, mantissa: mantissa * 2 } : { exponent: guess, mantissa };
+}
+
+/** ln v for finite v > 0, as ln 2 times the binade's exponent plus the mantissa's log. */
 function binadeLog(value: number, mantissaLog: MantissaLog): DoubleDouble {
-  const exponent = scaleExponent([value]);
-  return ddAdd(ddMultiply(ddOf(exponent), LN2_PAIR), mantissaLog(timesPowerOfTwo(value, -exponent)));
+  const { exponent, mantissa } = binadeOf(value);
+  return ddAdd(ddMultiply(ddOf(exponent), LN2_PAIR), mantissaLog(mantissa));
 }
 
 function squareRatioFromBinades(t: number, df: number, mantissaLog: MantissaLog): DoubleDouble {

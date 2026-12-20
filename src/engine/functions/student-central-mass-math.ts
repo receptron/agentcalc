@@ -6,7 +6,7 @@
 import { ddAdd, ddOf, ddValue, type DoubleDouble } from "./double-double-math";
 import { ddTimesPowerOfTwo } from "./double-double-log-math";
 import { erf } from "./engineering-math";
-import { logsOfRatioShare } from "./ratio-share-math";
+import { logsOfRatioShare, logsOfRatioSharePair } from "./ratio-share-math";
 import { farHalfShapePair } from "./small-shape-past-turn-math";
 import { regularizedBetaFromLogs } from "./special-functions";
 import { logSquareRatio, preciseLogSquareRatio } from "./square-ratio-log-math";
@@ -37,7 +37,7 @@ export function studentCentralMass(t: number, df: number): number {
     return HALF * regularizedBetaFromLogs(logX, logComplement, HALF, df / 2);
   }
   const logRatio = logSquareRatio(t, df);
-  const { logX, logComplement, logComplementLow } = logsOfRatioShare(logRatio.hi, logRatio.lo);
+  const { logX, logComplement, logComplementLow } = logsOfRatioSharePair(logRatio.hi, logRatio.lo);
   return HALF * regularizedBetaFromLogs(logX, logComplement, HALF, df / 2, 1, logComplementLow);
 }
 
@@ -45,7 +45,7 @@ export function studentCentralMass(t: number, df: number): number {
 function doubledCentralMassPair(t: number, df: number): DoubleDouble | undefined {
   if (!(isCentralMassRoute(df) && t > 0 && t < Number.POSITIVE_INFINITY)) return undefined;
   const logRatio = preciseLogSquareRatio(t, df);
-  const { logComplement, logComplementLow } = logsOfRatioShare(logRatio.hi, logRatio.lo);
+  const { logComplement, logComplementLow } = logsOfRatioSharePair(logRatio.hi, logRatio.lo);
   return farHalfShapePair(Math.exp(logComplement), logComplement, logComplementLow, df / 2);
 }
 

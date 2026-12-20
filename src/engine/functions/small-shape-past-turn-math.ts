@@ -31,7 +31,8 @@ const EPSILON = 1e-16;
 const MAX_ITERATIONS = 200;
 // Below it S ≈ y/2 is so small that its double's rounding falls under a pair's last digit of M, ln y being past thirty.
 const FAR_Y = 2 ** -50;
-// Below this −expm1(t) is −t to the last bit; above it the answer stays normal when halved, so halving it is exact.
+// Below this −expm1(t) is −t to the last bit, though M itself is rounded first; above it the answer stays normal when
+// halved, so halving it is exact.
 const LINEAR_BELOW = 1e-300;
 // Below it e^x − 1 as a pair is its Taylor series, whose terms past EXPM1_SERIES_TERMS fall under a pair's last digit;
 // from it e^x − 1 is taken from e^x as a pair, the 1 it subtracts costing a pair at most this many bits.
@@ -113,9 +114,18 @@ const compensatedSum = (parts: number[], low: number): DoubleDouble =>
     { hi: parts[0] ?? 0, lo: low },
   );
 
-/** M = ln I_y(b, a) / b as a pair whose double is the plain sum of its parts, and whose low part holds what that sum's
- *  roundings and the caller's ln y (`logYLow`) left out: past the turn ln y runs to hundreds, and so does M. */
-function upperLogOverB(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB, logYLow: number): DoubleDouble {
+/** M = ln I_y(b, a) / b, its parts summed left to right as doubles. */
+function upperLogOverB(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB): number {
+  // I_y(b, 1) = y^b: the parts cancel exactly, and summed they can land a subnormal answer on a rounding midpoint.
+  if (a === 1) return logY;
+  const series = riseSeries(y, a, b);
+  const { top, rest } = riseBesideLogTop(a, b, stirlingRiseOverB);
+  return logY + Math.log(top + b) - logGammaOnePlusOverB(b) + rest + relativeLog(b * series) * series;
+}
+
+/** M as a pair whose double is `upperLogOverB`'s sum, and whose low part holds what that sum's roundings and the
+ *  caller's ln y (`logYLow`) left out: past the turn ln y runs to hundreds, and so does M. */
+function pairedUpperLogOverB(y: number, logY: number, a: number, b: number, stirlingRiseOverB: StirlingRiseOverB, logYLow: number): DoubleDouble {
   // I_y(b, 1) = y^b: the parts cancel exactly, and summed they can land a subnormal answer on a rounding midpoint.
   if (a === 1) return { hi: logY, lo: logYLow };
   const series = riseSeries(y, a, b);
@@ -160,7 +170,7 @@ function expm1Pair(x: DoubleDouble): DoubleDouble {
   return ddAdd(ddAdd(power, ddOf(-1)), ddMultiply(power, ddOf(x.lo)));
 }
 
-/** I_x(½, b) = −(e^(b·M) − 1) as a pair, for a y = 1 − x at most FAR_Y and a b within the far series' reach; undefined
+/** I_x(½, b) = −(e^(b·M) − 1) as a pair, for a finite ln y and a y = 1 − x at most FAR_Y and a b within the far series' reach; undefined
  *  elsewhere. A caller deciding a comparison the rounded answer ties reads it. */
 export function farHalfShapePair(y: number, logY: number, logYLow: number, b: number): DoubleDouble | undefined {
   if (!takesFarForm(y, HALF, b)) return undefined;
@@ -190,8 +200,8 @@ export interface PastTurnOptions {
 }
 
 /** scale · I_x(a, b) = scale · (1 − I_y(b, a)) for a small b, from y = 1 − x and ln y. A caller that keeps what its
- *  ln y left out passes it as `logYLow` and gets M and b·M as pairs; for the others M's own parts are rounded about as
- *  much as their sum, and the pairs would only move answers by that rounding. */
+ *  ln y left out passes it as `logYLow`, with a finite ln y, and gets M and b·M as pairs; for the others M's own parts
+ *  are rounded about as much as their sum, and the pairs would only move answers by that rounding. */
 export function smallShapePastTurn(
   y: number,
   logY: number,
@@ -200,6 +210,6 @@ export function smallShapePastTurn(
   stirlingRiseOverB: StirlingRiseOverB,
   { scale = 1, logYLow }: PastTurnOptions = {},
 ): number {
-  if (logYLow === undefined) return plainAnswer(b, upperLogOverB(y, logY, a, b, stirlingRiseOverB, 0).hi, scale);
-  return pairedAnswer(b, upperLogOverB(y, logY, a, b, stirlingRiseOverB, logYLow), scale);
+  if (logYLow === undefined) return plainAnswer(b, upperLogOverB(y, logY, a, b, stirlingRiseOverB), scale);
+  return pairedAnswer(b, pairedUpperLogOverB(y, logY, a, b, stirlingRiseOverB, logYLow), scale);
 }

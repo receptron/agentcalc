@@ -9,7 +9,7 @@ import { valuesOf } from "./formulaColumns.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { studentCdf, studentQuantile, studentTwoTailQuantile, studentUpperTail } from "../../src/engine/functions/distribution-math.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
-import { logsOfRatioShare } from "../../src/engine/functions/ratio-share-math.ts";
+import { logsOfRatioShare, logsOfRatioSharePair } from "../../src/engine/functions/ratio-share-math.ts";
 import { farHalfShapePair } from "../../src/engine/functions/small-shape-past-turn-math.ts";
 import { logSquareRatio, preciseLogSquareRatio } from "../../src/engine/functions/square-ratio-log-math.ts";
 import { studentCentralMass } from "../../src/engine/functions/student-central-mass-math.ts";
@@ -30,6 +30,8 @@ const BOUND_NEIGHBOURS = { below: 0.0299, above: 0.0301 };
 const PAIR_ROOM = 2 * Number.EPSILON;
 // A pair's relative reach, short of its 106 bits by what M's few roundings and the far series' table leave.
 const MASS_PAIR_ROOM = 2 ** -90;
+// #347's large x, where dropping ln(1 − x)'s low part moves the mass by a unit.
+const LARGE_X_EXAMPLE = { x: 1.2876902234042757e240, df: 0.0008977466995 };
 // Codex's pair across the old ¼ switch, at a ν above #347's 1e-4 bound: the CDF stepped down there.
 const STEP_PAIR = { lower: 2.7004117814072315e304, upper: 2.700411781407232e304, df: 0.000983 };
 const ADJACENT_PAIRS = 64;
@@ -117,6 +119,12 @@ describe("studentCdf's route through the rule", () => {
     });
   });
 
+  it("hands the mass ln(1 − x)'s low part: #347's large-x example is the rounded value", () => {
+    const example = cases.find((row) => row.x === LARGE_X_EXAMPLE.x && row.df === LARGE_X_EXAMPLE.df);
+    assert.ok(example !== undefined);
+    assert.equal(studentCdf(example.x, example.df), example.cdf);
+  });
+
   it("takes no step down from a switch between forms, at the old switch and near the largest double", () => {
     assert.ok(studentCdf(STEP_PAIR.upper, STEP_PAIR.df) >= studentCdf(STEP_PAIR.lower, STEP_PAIR.df));
     const below = nextAfter(CENTRAL_MASS_DF_BELOW, 0);
@@ -140,15 +148,16 @@ describe("ln(x²/ν) and ln(1 − x) with their low parts", () => {
   it("carries the ratio's low part and its own rounding into ln(1 − x)", () => {
     cases.forEach(({ x, df, logComplement, logComplementLow }) => {
       const ratio = logSquareRatio(Math.abs(x), df);
-      const share = logsOfRatioShare(ratio.hi, ratio.lo);
+      const share = logsOfRatioSharePair(ratio.hi, ratio.lo);
       assert.ok(pairGap(share.logComplement, share.logComplementLow, logComplement, logComplementLow) <= PAIR_ROOM, `x ${x}, ν ${df}`);
     });
   });
 
-  it("forms ln x and ln(1 − x) as before, and no low part where none is given and the sum is exact", () => {
-    assert.deepEqual(logsOfRatioShare(-3), { logX: -3 - Math.log1p(Math.exp(-3)), logComplement: -Math.log1p(Math.exp(-3)), logComplementLow: -0 });
-    assert.equal(logsOfRatioShare(0).logComplementLow, -0);
-    assert.ok(Number.isNaN(logsOfRatioShare(Number.NaN).logComplementLow));
+  it("forms ln x and ln(1 − x) as the plain share does, and no low part where none is given and the sum is exact", () => {
+    assert.deepEqual(logsOfRatioSharePair(-3, 0), { ...logsOfRatioShare(-3), logComplementLow: -0 });
+    assert.deepEqual(logsOfRatioSharePair(3, 0), { ...logsOfRatioShare(3), logComplementLow: logsOfRatioSharePair(3, 0).logComplementLow });
+    assert.equal(logsOfRatioSharePair(0, 0).logComplementLow, -0);
+    assert.ok(Number.isNaN(logsOfRatioSharePair(Number.NaN, 0).logComplementLow));
   });
 });
 
@@ -173,7 +182,7 @@ describe("the t quantile's root at the largest double (fixtures/student-quantile
   it("keeps the mass there as a pair far past a double's digits", () => {
     edges.forEach(({ df, massAtLargest, massAtLargestLow }) => {
       const logRatio = preciseLogSquareRatio(Number.MAX_VALUE, df);
-      const { logComplement, logComplementLow } = logsOfRatioShare(logRatio.hi, logRatio.lo);
+      const { logComplement, logComplementLow } = logsOfRatioSharePair(logRatio.hi, logRatio.lo);
       const doubled = farHalfShapePair(Math.exp(logComplement), logComplement, logComplementLow, df / 2);
       assert.ok(doubled !== undefined, `ν ${df}`);
       const gap = Math.abs(doubled.hi / 2 - massAtLargest + (doubled.lo / 2 - massAtLargestLow));

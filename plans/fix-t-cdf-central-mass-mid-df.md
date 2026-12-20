@@ -20,7 +20,7 @@ large x, could be about a unit off, and ½ + mass then lands two units away wher
 - `square-ratio-log-math.ts` (new, pure): ln(t²/ν) as the plain double 2·ln t − ln ν, which every route reads as
   before, and what that double left out, from each number's binade (ln 2 times the exponent as a pair, the mantissa's log as a double, or as a pair in
   `preciseLogSquareRatio`, which costs a few times more and only the root decision below reads).
-- `ratio-share-math.ts`: `logsOfRatioShare` also returns what ln(1 − x) left out: the low part of ln r times its slope,
+- `ratio-share-math.ts`: `logsOfRatioShare` is unchanged; a new `logsOfRatioSharePair` also returns what ln(1 − x) left out: the low part of ln r times its slope,
   and the rounding of its own sum. `logX` and `logComplement` are formed exactly as before.
 - `special-functions.ts`: `regularizedBetaFromLogs` takes that low part, optional, and hands it to the small-shape route
   only.
