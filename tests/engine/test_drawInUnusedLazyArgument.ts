@@ -82,7 +82,9 @@ describe("a draw in an argument read only when needed", () => {
       ["FILTER(A1:A2,MAP({1;1},{1;1},RANDBETWEEN),OFFSET(A1,RAND(),0))", 3],
     ]);
   });
+});
 
+describe("deciding whether an argument read only when needed is read", () => {
   it("is read ahead as before when deciding would draw, as a seed left out does, and the decision takes no draw", () => {
     expectDrawsBefore([
       ["XLOOKUP(1+0*SUM(LHS(1,1)),A1:A2,A1:A2,OFFSET(A1,NOW()*0,0))", 1],
