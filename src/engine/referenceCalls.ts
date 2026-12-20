@@ -11,7 +11,6 @@ import { stripOuterParens } from "./outerParens";
 import { withDefinedNames } from "./definedNameExpansion";
 import { isSoleReference } from "./spillCandidate";
 import { answersTable, functionRegistry, numberOrError } from "./registry";
-import { cellsOf } from "./cellArray";
 import { snappedToWhole } from "./digitCount";
 import { answersAnew, evaluatesAlike } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
@@ -50,8 +49,9 @@ import {
   namesPieceByPieceCall,
   type LazyArgumentHolder,
 } from "./pieceByPieceCalls";
-import { leftUntilRead, readsAlikeAhead } from "./heldReferenceCalls";
+import { argumentSpan, readsAlikeAhead } from "./heldReferenceCalls";
 import { withDrawsGivenBack } from "./functions/random";
+import { cellsOf } from "./cellArray";
 
 const REFERENCE_CALL = /(?<![\w.$])(OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/gi;
 const NAMES_A_REFERENCE_CALL = /\b(?:OFFSET|INDIRECT|TRIMRANGE|ANCHORARRAY)\s*\(/i;
@@ -377,13 +377,13 @@ export function joinedAtRangeOperator(before: string, reference: string, after: 
  *  that reads an array is left as written. */
 function resolveIndexRanges(formula: string, context: EvaluatorContext, namesChoice: boolean): string {
   const starts = matchesStartingNames(blankedLiterals(formula), INDEX_CALL);
-  const isHeld = heldForItsPiece(formula, namesChoice, context);
+  const isHeld = heldForItsPiece(formula, namesChoice);
   const scanned = scannedText();
   const resolved = starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
+    if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
     if (close === -1 || !besideRangeOperator(text, match.index ?? 0, close + 1)) return text;
-    if (isHeld(match.index ?? 0, text.slice(match.index, close + 1), text)) return text;
     const args = parseFunctionArgs(text.slice(open + 1, close));
     const reference = indexReference(args, context, isCellReferenceArgument(args[0] ?? "") ? "area" : "cell");
     if (reference === null) return text;
@@ -404,42 +404,56 @@ export function resolveReferenceCalls(formula: string, context: EvaluatorContext
   const blanked = blankedLiterals(formula);
   const namesChoice = namesPieceByPieceCall(blanked);
   if (namesChoice && !readsAheadBesideChoice(formula, blanked)) return formula;
-  const withIndexRanges = INDEX_CALL_NAMED.test(formula) ? resolveIndexRanges(formula, context, namesChoice) : formula;
+  const asked = namesChoice ? formula : withUnreadArgumentsSetAside(formula, context);
+  const withIndexRanges = INDEX_CALL_NAMED.test(asked) ? resolveIndexRanges(asked, context, namesChoice) : asked;
   const resolved = resolveOffsetAndIndirect(withIndexRanges, context, namesChoice, referenceOf);
   return resolved === withIndexRanges ? resolved : withSheetNamedOnceInEvaluatorForm(resolved);
 }
 
-/** Whether the call starting at `at` in `text` (a pass's text so far over `formula`), written `call`, is left as written
- *  for now, to be read when the argument holding it is (heldReferenceCalls.ts); `namesChoice` is whether the formula as
- *  first received names a choosing call or LET. Held positions are scanned once, on the first call asked about. */
-function heldForItsPiece(formula: string, namesChoice: boolean, context: EvaluatorContext): (at: number, call: string, text: string) => boolean {
-  const held: { positions?: readonly boolean[] } = {};
-  const decided = new Map<string, boolean>();
-  return (at, call, text) => {
-    held.positions ??= heldBackPositions(blankedLiterals(formula));
-    const inArgumentReadWhenNeeded = held.positions[at] === true;
-    return leftUntilRead({
-      inArgumentReadWhenNeeded,
-      formulaNamesChoice: namesChoice,
-      callAnswersAlike: inArgumentReadWhenNeeded && answersAlike(call),
-      argumentUnread: () => leftUnreadAt(text, at, context, decided),
-    });
-  };
+/** `formula` with each argument an XLOOKUP, FILTER or ISOMITTED standing in the formula itself reads only when needed
+ *  set aside, written as the marker it was decided with, when it holds a reference call that may answer anew and the
+ *  holder is decided not to read it: resolving that call ahead would take its draws though nothing reads it. */
+function withUnreadArgumentsSetAside(formula: string, context: EvaluatorContext): string {
+  const holders = holdersOfCallsAnew(formula);
+  return holders.length === 0 ? formula : holders.reduceRight((text, holder) => setAsideIfUnread(text, holder, context), formula);
 }
 
-/** Whether some call holding position `at` of `text` in an argument it reads only when needed is decided ahead not to
- *  read that argument; `decided` keeps each holder's decision, so one holding many calls is evaluated once. */
-function leftUnreadAt(text: string, at: number, context: EvaluatorContext, decided: Map<string, boolean>): boolean {
-  const blanked = blankedLiterals(text);
-  return lazyArgumentHolders(blanked, at).some((holder) => {
-    const close = closingBracket(blanked, holder.open);
-    if (close === -1 || !operandOfFormula(blanked, holder.open)) return false;
-    const args = parseFunctionArgs(text.slice(holder.open + 1, close));
-    const key = `${holder.argument}\u0000${holder.name}\u0000${text.slice(holder.open, close + 1)}`;
-    const decision = decided.get(key) ?? decidedUnread(holder, args, context);
-    decided.set(key, decision);
-    return decision;
+/** The holders standing in the formula itself (one each, left to right) of the reference calls the resolver would
+ *  resolve ahead whose own text may answer anew. */
+function holdersOfCallsAnew(formula: string): LazyArgumentHolder[] {
+  const blanked = blankedLiterals(formula);
+  const byOpen = new Map<number, LazyArgumentHolder>();
+  resolvedAheadCallsAnew(formula, blanked).forEach((at) =>
+    lazyArgumentHolders(blanked, at)
+      .filter((holder) => operandOfFormula(blanked, holder.open))
+      .forEach((holder) => byOpen.set(holder.open, holder)),
+  );
+  return [...byOpen.values()].sort((left, right) => left.open - right.open);
+}
+
+/** Where the reference calls the resolver resolves ahead (OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY, and INDEX ending a
+ *  range) start in `formula`, for those whose own text may answer anew. */
+function resolvedAheadCallsAnew(formula: string, blanked: string): number[] {
+  const calls = [...blanked.matchAll(REFERENCE_CALL), ...blanked.matchAll(INDEX_CALL)].map((match) => {
+    const start = match.index ?? 0;
+    const close = closingBracket(blanked, start + match[0].length - 1);
+    return { start, end: close + 1, isIndex: /^INDEX/i.test(match[0]) };
   });
+  return calls
+    .filter(({ start, end, isIndex }) => end > 0 && (!isIndex || besideRangeOperator(formula, start, end)) && !answersAlike(formula.slice(start, end)))
+    .map(({ start }) => start);
+}
+
+/** `text` with the argument `holder` reads only when needed written as the marker, when its other arguments answer
+ *  alike and it is decided not to read that argument. */
+function setAsideIfUnread(text: string, holder: LazyArgumentHolder, context: EvaluatorContext): string {
+  const blanked = blankedLiterals(text);
+  const close = closingBracket(blanked, holder.open);
+  const span = close === -1 ? null : argumentSpan(blanked, holder.open, close, holder.argument);
+  if (span === null) return text;
+  const args = parseFunctionArgs(text.slice(holder.open + 1, close));
+  if (!readsAlikeAhead(holder.name, args, answersAlike) || !decidedUnread(holder, args, context)) return text;
+  return `${text.slice(0, span.start)}"${READ_MARKER}"${text.slice(span.end)}`;
 }
 
 // Written in place of the argument read only when needed: the holder answers one only when it reads that argument. The
@@ -447,11 +461,10 @@ function leftUnreadAt(text: string, at: number, context: EvaluatorContext, decid
 const READ_MARKER = "agentcalc:argument read when needed";
 const SECOND_READ_MARKER = "agentcalc:argument read when needed, again";
 
-/** Whether the call `holder`, written with `args`, is decided not to read its argument: its other arguments answering
- *  alike, it is evaluated as written with that argument replaced by a marker, drawing nothing, and no cell of its answer
- *  follows the marker. A failure, or a draw, is undecided, and so read ahead. */
+/** Whether the call `holder`, written with `args`, is decided not to read its argument: evaluated as written with that
+ *  argument replaced by a marker, drawing nothing, no cell of its answer follows the marker. A failure, or a draw, is
+ *  undecided. */
 function decidedUnread(holder: LazyArgumentHolder, args: readonly string[], context: EvaluatorContext): boolean {
-  if (!readsAlikeAhead(holder.name, args, answersAlike)) return false;
   const first = markedCells(holder, args, READ_MARKER, context);
   if (first === undefined) return false;
   if (!first.includes(READ_MARKER)) return true;
@@ -469,7 +482,7 @@ function markedCells(holder: LazyArgumentHolder, args: readonly string[], marker
 
 /** Whether the call opening its bracket at `open` of literal-blanked text is an operand of the formula itself, held by
  *  groups alone: an argument of another call may be read by that call ahead or as text (COUNTBLANK, ROWS, ISREF), which
- *  a held draw would change. */
+ *  setting it aside would change. */
 const operandOfFormula = (blanked: string, open: number): boolean => enclosingCalls(blanked, open).every((name) => name === "");
 
 /** What `text` answers, a table kept whole; undefined when it fails. */
@@ -486,13 +499,25 @@ function answerOrFailure(text: string, context: EvaluatorContext): FormulaValue 
  *  to a helper by name. */
 const answersAlike = (text: string): boolean => evaluatesAlike(text, (name) => functionRegistry.isBuiltIn(name)) && !handsAnewByName(blankedLiterals(text));
 
+/** Whether the call starting at a position of `formula` is left as written for now, to be read when the piece holding it
+ *  is evaluated: in a formula that, as first received (`namesChoice`), names a choosing call or LET, every call an
+ *  argument read only when needed holds. A formula naming none holds none. */
+function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) => boolean {
+  if (!namesChoice) return () => false;
+  const held = heldBackPositions(blankedLiterals(formula));
+  return (at) => held[at] === true;
+}
+
 /** Whether a formula naming a choosing call or LET (`blanked` its literal-blanked text) has its reference calls read
  *  ahead at all. Only when it names one, answers alike each time (the engine evaluates rewritten text again, so a draw
  *  read ahead could change which draw each call takes), hands no function that may answer anew to a helper by name,
  *  and no call computes an OFFSET's reference (read ahead, or once a nested rewrite has taken the formula's choosing
  *  call, such a base names no reference where OFFSET's own evaluation answers the error it gives). */
 const readsAheadBesideChoice = (formula: string, blanked: string): boolean =>
-  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) && !computesAnOffsetBase(blanked) && answersAlike(formula);
+  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) &&
+  !computesAnOffsetBase(blanked) &&
+  evaluatesAlike(formula, (name) => functionRegistry.isBuiltIn(name)) &&
+  !handsAnewByName(blanked);
 
 /** Whether a name handed alone as an argument may be a function answering anew once a helper calls it: a draw or the
  *  clock, or a workbook's own function. Read by spelling alone, so a LET or LAMBDA name spelled as one counts too. */
@@ -504,12 +529,13 @@ const isWorkbookFunction = (name: string): boolean => functionRegistry.hasFuncti
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, referenceOf?: ReferenceOf): string {
   if (!NAMES_A_REFERENCE_CALL.test(formula)) return formula;
   const starts = matchesStartingNames(blankedLiterals(formula), REFERENCE_CALL);
-  const isHeld = heldForItsPiece(formula, namesChoice, context);
+  const isHeld = heldForItsPiece(formula, namesChoice);
   const scanned = scannedText();
   return starts.reduceRight((text, match) => {
     const open = (match.index ?? 0) + match[0].length - 1;
+    if (isHeld(match.index ?? 0)) return text;
     const close = scanned(text).closes[open] ?? -1;
-    if (close === -1 || isHeld(match.index ?? 0, text.slice(match.index, close + 1), text)) return text;
+    if (close === -1) return text;
     const replacement = resolvedCall(match[1] ?? "", text.slice(open + 1, close), context, referenceOf);
     const [before, after] = [text.slice(0, match.index), text.slice(close + 1)];
     const onSheets = besideRangeOperator(text, match.index ?? 0, close + 1) ? joinedOnSheets(before, replacement, after, context.currentSheet ?? null) : null;

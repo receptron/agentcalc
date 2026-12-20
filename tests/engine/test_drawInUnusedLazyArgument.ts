@@ -6,6 +6,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { answer } from "./passedReferenceSheet.ts";
+import { resolveReferenceCalls } from "../../src/engine/referenceCalls.ts";
+import { FormulaError } from "../../src/engine/formulaError.ts";
+import { nextStream, withDrawsGivenBack } from "../../src/engine/functions/random.ts";
 import { isSpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
@@ -108,8 +111,18 @@ describe("deciding whether an argument read only when needed is read", () => {
     ]);
   });
 
-  it("decides on the other arguments as resolved so far: a reference call drawing in them is resolved first", () => {
-    expectDrawsBefore([["XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),OFFSET(A1,RAND()*0,0)-1)", 1]]);
+  it("is read ahead as before when a reference call drawing stands in the other arguments", () => {
+    expectDrawsBefore([["XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),OFFSET(A1,RAND()*0,0)-1)", 2]]);
+  });
+
+  it("keeps the reference XLOOKUP finds for an operator reading it, as the formula spelled without the call does", () => {
+    ["A11:B12", "A11:A12", "A1:B1"].forEach((found) => {
+      const lookIn = found === "A1:B1" ? "A1:B1" : "A1:A2";
+      [`&"!"`, `=""`, `=0`].forEach((operator) => {
+        const drawn = `=XLOOKUP(1,${lookIn},${found},OFFSET(A1,RAND()*0,0))${operator}`;
+        assert.deepEqual(answer(drawn), answer(`=XLOOKUP(1,${lookIn},${found},A1)${operator}`), drawn);
+      });
+    });
   });
 
   it("decides as the holder's own evaluation does: computed ranges and unary plus", () => {
@@ -149,7 +162,7 @@ function referenceCall(random: Random): Spelling {
 function holding(random: Random, call: Spelling): Spelling {
   // Each holder reads no argument it holds the call in: a value found, a row kept, an error before the fallback.
   const [found, mode] = [pick(random, ["1", "11", "NA()", "1/0"]), pick(random, ["0", "-1", "1"])];
-  const holder = pick(random, [
+  const oneColumn = [
     (inner: string) => `XLOOKUP(${found},A1:A2,A1:A2,${inner})`,
     (inner: string) => `XLOOKUP(${found},{1,11},{1,11},${inner})`,
     (inner: string) => `XLOOKUP(${found},A1:A2,A1:A2,${inner},${mode})`,
@@ -157,8 +170,21 @@ function holding(random: Random, call: Spelling): Spelling {
     (inner: string) => `FILTER(A1:A2,A1:A2>0,${inner})`,
     (inner: string) => `XLOOKUP(${found},A1:A2,A1:A2,FILTER(B1:B2,B1:B2>0,${inner}))`,
     (inner: string) => `ISOMITTED(${inner})`,
+  ];
+  // Blank cells found in two dimensions; a lone INDEX is not resolved ahead, so its text stays and, on main as here,
+  // stops the found reference reaching an operator.
+  const twoDimensions = [
+    (inner: string) => `XLOOKUP(${found},A1:A2,A11:B12,${inner})`,
+    (inner: string) => `XLOOKUP(${found === "11" ? "2" : found},A1:B1,A11:B12,${inner})`,
+  ];
+  const holder = pick(random, call.plain.startsWith("INDEX(") ? oneColumn : [...oneColumn, ...twoDimensions]);
+  const operand = pick(random, [
+    (body: string) => body,
+    (body: string) => `(${body})`,
+    (body: string) => `${body}&"|"`,
+    (body: string) => `1+(${body})`,
+    (body: string) => `${body}=""`,
   ]);
-  const operand = pick(random, [(body: string) => body, (body: string) => `(${body})`, (body: string) => `${body}&"|"`, (body: string) => `1+(${body})`]);
   const spelled = (inner: string): string => `=${operand(holder(inner))}`;
   return { drawn: spelled(call.drawn), plain: spelled(call.plain) };
 }
@@ -172,10 +198,99 @@ describe("generated: a draw that leaves its value as it is", () => {
       assert.deepEqual(value, answer(plain), `seed ${SEED}: ${drawn}`);
       // An error answered is the whole formula's, so no draw after it shows.
       if (isSpreadsheetError(value)) return;
-      const next = String(answer(`${drawn}&"${SEPARATOR}"&RAND()`))
+      const next = String(answer(`=(${drawn.slice(1)})&"${SEPARATOR}"&RAND()`))
         .split(SEPARATOR)
         .at(-1);
       assert.equal(Number(next), first, `seed ${SEED}: ${drawn} takes a draw`);
     });
+  });
+});
+
+describe("setting aside an argument read only when needed", () => {
+  /** How many times resolving `formula` evaluates its holder, the holder answering `holderAnswers` of the text asked. */
+  function holderEvaluations(formula: string, holderAnswers: (text: string) => string | number): number {
+    return resolvedWith(formula, holderAnswers).count;
+  }
+
+  /** What resolving `formula` gives, and how many times it evaluates its holder, answering `holderAnswers`. */
+  function resolvedWith(formula: string, holderAnswers: (text: string) => string | number): { text: string; count: number } {
+    const asked = { count: 0 };
+    const evaluateFormula = (text: string): string | number => {
+      if (!text.startsWith("XLOOKUP(")) return Number(text);
+      asked.count += 1;
+      return holderAnswers(text);
+    };
+    const text = resolveReferenceCalls(formula, { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula });
+    return { text, count: asked.count };
+  }
+  const fallback = (calls: number): string => Array.from({ length: calls }, () => "OFFSET(A1,RAND(),0)").join("+");
+  const markerOf = (text: string): string => /"(agentcalc:[^"]*)"/.exec(text)?.[1] ?? "";
+
+  it("decides each holder once, however many calls its argument holds", () => {
+    [1, 5, 20].forEach((calls) => {
+      assert.equal(
+        holderEvaluations(`XLOOKUP(1,A1:A2,A1:A2,${fallback(calls)})`, () => 1),
+        1,
+        `unread, ${calls} calls`,
+      );
+      assert.equal(holderEvaluations(`XLOOKUP(99,A1:A2,A1:A2,${fallback(calls)})`, markerOf), 2, `read, ${calls} calls`);
+    });
+  });
+
+  it("does not evaluate a holder whose argument holds no call resolved ahead that may answer anew, or whose other arguments draw", () => {
+    ["OFFSET(A1,1,0)", "INDEX(A1:C12,RAND()+1,1)", "SUM(A1:A2)+RAND()"].forEach((argument) =>
+      assert.equal(
+        holderEvaluations(`XLOOKUP(1,A1:A2,A1:A2,${argument})`, () => 1),
+        0,
+        argument,
+      ),
+    );
+    assert.equal(
+      holderEvaluations("XLOOKUP(RAND(),A1:A2,A1:A2,OFFSET(A1,RAND(),0))", () => 1),
+      0,
+    );
+    assert.equal(
+      holderEvaluations("XLOOKUP(MAP({1},{1},RANDBETWEEN),A1:A2,A1:A2,OFFSET(A1,RAND(),0))", () => 1),
+      0,
+    );
+  });
+
+  it("resolves the argument ahead as before when deciding fails", () => {
+    const fails = (): never => {
+      throw new FormulaError("invalid_ref", "#REF!");
+    };
+    const { text } = resolvedWith("XLOOKUP(Sheet9!A1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))", fails);
+    assert.equal(text.includes("agentcalc:"), false, text);
+    assert.equal(resolvedWith("XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0))", () => 1).text, 'XLOOKUP(1,A1:A2,A1:A2,"agentcalc:argument read when needed")');
+  });
+});
+
+describe("withDrawsGivenBack", () => {
+  const cell = { row: 0, col: 0 };
+  const context = { currentCell: cell, functionName: "RAND", getCellValue: () => 0, getRangeValues: () => [], evaluateFormula: () => 0 };
+  const draw = (): number => nextStream(context)();
+
+  it("gives back the draws it took, after draws before it and with none before, and says it drew", () => {
+    const fresh = { ...context, currentCell: { row: 1, col: 1 } };
+    const { drew: freshDrew } = withDrawsGivenBack(fresh.currentCell, () => nextStream(fresh)());
+    const afterFresh = nextStream(fresh)();
+    assert.equal(freshDrew, true);
+    assert.equal(afterFresh, nextStream({ ...fresh, currentCell: { row: 1, col: 1 } })());
+    const first = draw();
+    const { answer: probed, drew } = withDrawsGivenBack(cell, draw);
+    assert.equal(drew, true);
+    assert.notEqual(probed, first);
+    assert.equal(draw(), probed);
+  });
+
+  it("says it drew nothing when it took no draw, and gives back on a throw", () => {
+    const quiet = { row: 2, col: 2 };
+    assert.equal(withDrawsGivenBack(quiet, () => 1).drew, false);
+    const quietDraw = (): number => nextStream({ ...context, currentCell: quiet })();
+    quietDraw();
+    const taken: number[] = [];
+    assert.throws(() => withDrawsGivenBack(quiet, () => assert.fail(String(taken.push(quietDraw())))));
+    assert.equal(quietDraw(), taken[0]);
+    assert.equal(withDrawsGivenBack(undefined, draw).drew, false);
   });
 });

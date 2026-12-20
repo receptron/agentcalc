@@ -33,7 +33,7 @@ export function nextStream(context: FunctionContext): () => number {
 }
 
 /** What `evaluate` answers, and whether it drew, with the formula's draws left where they stood: the draws it took are
- *  given back, so a formula's later calls draw as if it had never run. Outside a cell nothing is counted, nor drawn. */
+ *  given back, so a formula's later calls draw as if it had never run. Outside a cell there is no count, so it is left alone and `drew` is false. */
 export function withDrawsGivenBack<T>(cell: CellCoordinates | undefined, evaluate: () => T): { readonly answer: T; readonly drew: boolean } {
   const made = cell ? callsMade.get(cell) : undefined;
   try {
