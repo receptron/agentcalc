@@ -18,41 +18,41 @@ at random.
 
 ## Change
 
-- The multiplier allowance stays as on main. A release is taken back as rounding only when both of these hold:
+- The multiplier allowance stays as on main. A release is answered as rounding only when both of these hold:
   - The row just released stops the very next step before it moves. It blocks first, within the length's rounding,
     and short of the full step a non-ray takes (`isRoundingRelease`, `rounding-release-math.ts`).
-  - x lies exactly on the released row and on every working row: normal·x − rhs is 0 for the doubles as stored
-    (`isExactlyOn`). A row merely within rounding of x can have real slack, and leaving it a real descent (review
-    round 6). With the next condition, the undo is permitted only at an exact KKT vertex.
-  - The released row's multiplier is exactly 0 or more at x, where the working set with that row held is n
-    independent rows over n variables (`exactMultiplierSign`, `exact-multiplier-sign-math.ts`). Cramer's rule gives the
-    sign from two determinants. Every double is read bit for bit, each row is scaled by a power of two to whole
-    numbers, and the determinants are taken by Bareiss elimination in BigInt, so the sign is exact. Q·x + c is summed
-    exactly.
+  - With that row held again, x is an exact KKT point (`isExactKktVertex`, `exact-kkt-math.ts`). x meets every row,
+    and lies on every held row and every equality, exactly as the doubles are stored (`residualSign`). The held rows
+    are n independent rows over n variables. Every held inequality's multiplier is exactly 0 or more
+    (`exactMultiplierSign`: Cramer's rule, with each double read bit for bit, each row scaled by a power of two to
+    whole numbers, Q·x + c summed exactly, and Bareiss determinants in BigInt). For Q positive semidefinite such a
+    point is a minimum, so the search answers it at once.
 
-  Where any condition fails, the release stands exactly as on main. A vertex reached by taking a release back is
-  answered only if every working inequality's multiplier there is exactly 0 or more; otherwise the search is `#NUM!`,
-  as main is on such a program. The rounded allowance can hide another row's real negative there (#292's region,
-  review round 6). A row taken back is kept out of
-  `leavingConstraint` while the working set stays the one it was kept in, and any step frees it.
+  Where either condition fails, the search takes main's step. Nothing is carried to later moves.
 
+- Rejected (review rounds 6 and 7): putting the row back and keeping it out of later releases, even with exact checks
+  on the released row and, at the answer, on every held row's sign. A kept row was freed by a later step before the
+  final check, the check ignored rows outside the working set, and one chosen basis at a degenerate vertex refused
+  main's correct answer. The certificate above replaces all of it.
 - Rejected (review rounds 3 to 5): the self-block alone, and the self-block with a rounded sign test. Each round found
   a program where a rounded step turned back toward a truly negative multiplier, and main's `#NUM!` became a false
   optimum.
 - Rejected (review rounds 1 and 2): widening the allowance by the solve's error, in three forms (a share of each
   gradient entry, the residual in magnitude term by term, the signed exact correction). Each form hid a real negative
   multiplier somewhere, or still fell one rounding short where reach itself lost digits.
-- Tests pin the #305 program and the review's programs: the ones that must still release, and the ones that must stop
-  at 0. The rule is tested in both directions.
+- Tests pin the #305 program and every review program: those that must stop at 0, and those that must keep main's
+  answer or error. Each part of the certificate is pinned by a program that fails without it.
 
 ## Scope
 
-- Only a release that the very next step undoes. A cycle through two or more rows at one point (review round 3: four
+- Only a release that the very next step undoes, at a point that is an exact KKT point. A cycle through two or more rows at one point (review round 3: four
   variables, two rows alternately released and met at length 0) is `#NUM!` on main and here alike, and is left for a
   separate issue.
-- Only the step that follows a release, and the answer at the vertex it leads to. #292 (a real negative multiplier hidden by the allowance) is left as it is,
+- Only the step that follows a release. #292 (a real negative multiplier hidden by the allowance) is left as it is,
   and so are its pinned cases. #229 and #293 are untouched.
 - Verified by an old-against-new run of `solveQuadraticProgramWithMultipliers` over generated programs: plain ones,
   ones with the objective and rows scaled, and ones with c shifted along the equality normals; and degenerate vertices
   (more rows than variables tight at one integer point), with c lifted along a tight row and with a translated row a
-  small slack off a large rhs.
+  small slack off a large rhs. A third set perturbs every pinned program (variables permuted, rows and objective scaled
+  by small integers, c nudged, far box sides widened); it reaches the certificate, and each changed answer is checked
+  against the exact optimum found by enumerating every active set in rational arithmetic (the script is posted on the PR).

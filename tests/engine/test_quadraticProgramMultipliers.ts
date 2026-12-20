@@ -185,14 +185,13 @@ describe("QUADPROG's search where a release is rounding", () => {
     assert.deepEqual(spilled("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,-3,0},{9,0,3.000001},0,{9,4,3},0,{-1,1;-1,0;-1,1})"), [0, 0, 0, 0]);
   });
 
-  it("releases a kept row once another row joins the working set and its multiplier turns negative", () => {
-    // From 0, w ≥ 0 gives way to w ≤ z at length 0, after which z ≥ 0 weighs −1; the minimum is at (1/3, 0, 1/3, 1/3).
-    const third = 1 / 3;
-    near(spilled("=QUADPROG({1,0,0,0;0,1,0,0;0,0,1,0;0,0,0,1},{0,-5,0,-1},{0,0,-1,1},0,{-1,3,1,0},0,{-2,2;-2,0;0,2;0,2})"), [third, 0, third, third, -1 / 6]);
-    near(
-      spilled("=MINIMIZE(LAMBDA(p,-5*INDEX(p,2)-INDEX(p,4)),{0,0,0,0},-2,2,,{0,1,0,0;0,0,-1,0;0,0,0,-1;0,0,-1,1},{0;0;0;0},{-1,3,1,0},0)"),
-      [2, 0, 2, 2, -2],
-    );
+  it("does not answer 0 where a row joining at 0 turns another multiplier negative", () => {
+    // From 0, w ≥ 0 gives way to w ≤ z at length 0, after which z ≥ 0 weighs −1, so 0 is no minimum (the minimum is at
+    // (1/3, 0, 1/3, 1/3)); the search cannot settle these, so an error as on main, never the false optimum 0.
+    [
+      "=QUADPROG({1,0,0,0;0,1,0,0;0,0,1,0;0,0,0,1},{0,-5,0,-1},{0,0,-1,1},0,{-1,3,1,0},0,{-2,2;-2,0;0,2;0,2})",
+      "=MINIMIZE(LAMBDA(p,-5*INDEX(p,2)-INDEX(p,4)),{0,0,0,0},-2,2,,{0,1,0,0;0,0,-1,0;0,0,0,-1;0,0,-1,1},{0;0;0;0},{-1,3,1,0},0)",
+    ].forEach((formula) => assert.deepEqual(spilled(formula), ["#NUM!"], formula));
   });
 
   it("does not take back a release whose exact multiplier is negative, even where the rounded step turns back", () => {
@@ -235,7 +234,7 @@ describe("QUADPROG's search where a release is rounding", () => {
   });
 });
 
-describe("QUADPROG's search where a release would be taken back off a vertex's exact optimum", () => {
+describe("QUADPROG's search where a release would be taken back short of an exact optimum", () => {
   it("does not take back a release from a row x is only within rounding of", () => {
     // w − z ≤ 1E16 + 100 has slack 100 at the start, and leaving it lowers the objective (to z = −100 on
     // −9x + 6y + z = 0); the search cannot settle this, so an error as on main, never the false optimum 0.
@@ -251,5 +250,26 @@ describe("QUADPROG's search where a release would be taken back off a vertex's e
       "=QUADPROG({1,0,0,0,0;0,1,0,0,0;0,0,1,0,0;0,0,0,1,0;0,0,0,0,1},{0,-5,0,70368744177663,-70368744177665},,,{-1,3,4,0,0;0,0,0,1,-1},{0;0},{-2,2;-2,0;0,2;0,1;0,1})",
       "=MINIMIZE(LAMBDA(p,-5*INDEX(p,2)+2^46*(INDEX(p,4)-INDEX(p,5))-INDEX(p,4)-INDEX(p,5)),{0,0,0,0,0},-2,2,,{0,1,0,0,0;0,0,-1,0,0;0,0,0,-1,0;0,0,0,0,-1},{0;0;0;0},{-1,3,4,0,0;0,0,0,1,-1},{0;0})",
     ].forEach((formula) => assert.deepEqual(spilled(formula), ["#NUM!"], formula));
+  });
+
+  it("does not answer a vertex another working row's negative multiplier leaves after a second release", () => {
+    // The two lower bounds on the 2⁴⁶-weighted pair weigh −2 and −1 at the point a second release reaches; setting
+    // both to 1 lowers the objective, so an error as on main.
+    const formula =
+      "=QUADPROG({1,0,0,0,0,0;0,1,0,0,0,0;0,0,1,0,0,0;0,0,0,1,0,0;0,0,0,0,1,0;0,0,0,0,0,1},{0,-5,0,70368744177663,-70368744177665,-1},{0,0,-1,0,0,1},0,{-1,3,1,0,0,0;0,0,0,1,-1,0},{0;0},{-2,2;-2,0;0,2;0,1;0,1;0,2})";
+    assert.deepEqual(spilled(formula), ["#NUM!"]);
+  });
+
+  it("keeps main's answer where the side x is fixed by carries the multiplier the other side cannot", () => {
+    // Coordinate 4 is fixed at 0 and 5 equals it, so 0 is the unique minimum of ½‖x‖² − 5y with y ≤ 0.
+    const formula =
+      "=QUADPROG({1,0,0,0,0;0,1,0,0,0;0,0,1,0,0;0,0,0,1,0;0,0,0,0,1},{0,-5,0,70368744177663,-70368744177665},{0,1,0,0,0},0,{-7,4,1,0,0;0,0,0,1,-1},{0;0},{-2,2;-2,2;0,2;0,0;0,1})";
+    assert.deepEqual(spilled(formula), [0, 0, 0, 0, 0, 0]);
+  });
+
+  it("does not answer a point that misses a row outside the working set", () => {
+    // w = 1 and y ≤ 0 force w − y ≥ 1, past the row's 0.99999999999999: the program is infeasible, an error as on main.
+    const formula = "=QUADPROG({1,0,0,0;0,1,0,0;0,0,1,0;0,0,0,0},{0,-5,0,0},{0,-1,0,1},0.99999999999999,{-1,3,4,0;0,0,0,1},{0;1},{-2000,2000;-200,0;0,2;1,1})";
+    assert.deepEqual(spilled(formula), ["#NUM!"]);
   });
 });

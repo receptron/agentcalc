@@ -1,8 +1,8 @@
 /**
  * When the active-set search may take a release back as rounding. In exact arithmetic, releasing a working inequality
  * whose multiplier is negative lets the next step move away from it (Nocedal and Wright, Theorem 16.5), but the
- * computed step rounds too, so a self-block alone proves nothing: the search also needs the multiplier's exact sign
- * (exact-multiplier-sign-math.ts). This is the step half of that test. Pure.
+ * computed step rounds too, so a self-block alone proves nothing: the search also needs an exact KKT certificate at x
+ * (exact-kkt-math.ts). This is the step half of that test. Pure.
  */
 
 /** A constraint a step meets: its index, the share of the step that reaches it, and that share's rounding (a few ε

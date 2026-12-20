@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { determinantSign, exactMultiplierSign, isExactlyOn } from "../../src/engine/functions/exact-multiplier-sign-math.ts";
+import { determinantSign, exactMultiplierSign, residualSign } from "../../src/engine/functions/exact-multiplier-sign-math.ts";
 
 const IDENTITY_3 = [
   [1, 0, 0],
@@ -131,16 +131,17 @@ describe("exactMultiplierSign: inputs it cannot certify, and extreme doubles", (
   });
 });
 
-describe("isExactlyOn", () => {
-  it("holds only where normal·x equals rhs for the doubles as stored", () => {
-    assert.equal(isExactlyOn([0.5, 0.25], 1, [1, 2]), true);
-    assert.equal(isExactlyOn([], 0, []), true);
-    assert.equal(isExactlyOn([0, 0, -1, 1], 1e16 + 100, [0, 0, 0, 1e16]), false);
+describe("residualSign", () => {
+  it("is the sign of normal·x − rhs for the doubles as stored", () => {
+    assert.equal(residualSign([0.5, 0.25], 1, [1, 2]), 0);
+    assert.equal(residualSign([], 0, []), 0);
+    assert.equal(residualSign([0, 0, -1, 1], 1e16 + 100, [0, 0, 0, 1e16]), -1);
+    assert.equal(residualSign([1], -(2 ** -1074), [0]), 1);
   });
 
-  it("is false where the rounded dot product lands on rhs but the exact one does not", () => {
+  it("is not 0 where the rounded dot product lands on rhs but the exact one does not", () => {
     assert.equal(0.1 + 0.9, 1);
-    assert.equal(isExactlyOn([1, 1], 1, [0.1, 0.9]), false);
-    assert.equal(isExactlyOn([1 + Number.EPSILON], 1, [1 - Number.EPSILON]), false);
+    assert.equal(residualSign([1, 1], 1, [0.1, 0.9]), 1);
+    assert.equal(residualSign([1 + Number.EPSILON], 1, [1 - Number.EPSILON]), -1);
   });
 });
