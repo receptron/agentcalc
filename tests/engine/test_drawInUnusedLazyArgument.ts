@@ -125,7 +125,9 @@ describe("deciding whether an argument read only when needed is read", () => {
   it("is read ahead as before when a reference call drawing stands in the other arguments", () => {
     expectDrawsBefore([["XLOOKUP(1,A1:A2,A1:A2,OFFSET(A1,RAND(),0),OFFSET(A1,RAND()*0,0)-1)", 2]]);
   });
+});
 
+describe("what other readers of the formula see", () => {
   it("leaves every cell of the spill as main has it: calls the passes leave as text, and draws beside the call", () => {
     const leftAsText = ["TRIMRANGE(A1:A2+RAND()*0)", "A1:INDEX({1;2},RAND()*0+1)", "ANCHORARRAY(RAND())", "TRIMRANGE(FOO())"];
     const beside = ["OFFSET(A1,RAND()*0,0)+RAND()*0", "OFFSET(A1,RAND()*0,0)+INDEX(A1:A2,RAND()*0+1)", "税OFFSET(A1,RAND()*0,0)"];
@@ -232,26 +234,26 @@ describe("generated: a draw that leaves its value as it is", () => {
   });
 });
 
+/** How many times resolving `formula` evaluates its holder, the holder answering `holderAnswers` of the text asked. */
+function holderEvaluations(formula: string, holderAnswers: (text: string) => string | number): number {
+  return resolvedWith(formula, holderAnswers).count;
+}
+
+/** What resolving `formula` gives, and how many times it evaluates its holder, answering `holderAnswers`. */
+function resolvedWith(formula: string, holderAnswers: (text: string) => string | number): { text: string; count: number } {
+  const asked = { count: 0 };
+  const evaluateFormula = (text: string): string | number => {
+    if (!text.startsWith("XLOOKUP(")) return Number(text);
+    asked.count += 1;
+    return holderAnswers(text);
+  };
+  const text = resolveReferenceCalls(formula, { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula });
+  return { text, count: asked.count };
+}
+const fallback = (calls: number): string => Array.from({ length: calls }, () => "OFFSET(A1,RAND(),0)").join("+");
+const markerOf = (text: string): string => /"(agentcalc:[^"]*)"/.exec(text)?.[1] ?? "";
+
 describe("setting aside an argument read only when needed", () => {
-  /** How many times resolving `formula` evaluates its holder, the holder answering `holderAnswers` of the text asked. */
-  function holderEvaluations(formula: string, holderAnswers: (text: string) => string | number): number {
-    return resolvedWith(formula, holderAnswers).count;
-  }
-
-  /** What resolving `formula` gives, and how many times it evaluates its holder, answering `holderAnswers`. */
-  function resolvedWith(formula: string, holderAnswers: (text: string) => string | number): { text: string; count: number } {
-    const asked = { count: 0 };
-    const evaluateFormula = (text: string): string | number => {
-      if (!text.startsWith("XLOOKUP(")) return Number(text);
-      asked.count += 1;
-      return holderAnswers(text);
-    };
-    const text = resolveReferenceCalls(formula, { getCellValue: () => 0, getRangeValues: () => [], evaluateFormula });
-    return { text, count: asked.count };
-  }
-  const fallback = (calls: number): string => Array.from({ length: calls }, () => "OFFSET(A1,RAND(),0)").join("+");
-  const markerOf = (text: string): string => /"(agentcalc:[^"]*)"/.exec(text)?.[1] ?? "";
-
   it("decides each holder once, however many calls its argument holds", () => {
     [1, 5, 20].forEach((calls) => {
       assert.equal(
@@ -280,7 +282,9 @@ describe("setting aside an argument read only when needed", () => {
       0,
     );
   });
+});
 
+describe("setting aside: failures, names and malformed text", () => {
   it("takes the draws of an argument as before when deciding fails", () => {
     const cell = { row: 3, col: 3 };
     const drawContext = { currentCell: cell, functionName: "RAND", getCellValue: () => 0, getRangeValues: () => [] };
