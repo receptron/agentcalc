@@ -26,7 +26,8 @@ resolved as the passes would resolve it, with the draws that takes given back (`
    holding it in an argument may read it ahead or as a reference (COUNTBLANK, ROWS, ISREF, TYPE);
 3. the argument as the parser reads it is the argument as its span reads it (malformed text is left to the passes);
 4. the holder's other arguments, as written, name no draw, clock or workbook function;
-5. the holder, evaluated with that argument replaced by a marker string and its draws given back, fails nowhere,
+5. the holder, evaluated with that argument replaced by a marker string and its draws given back, throws nothing (any
+   throw is undecided, so the formula's own evaluation picks which failure it reports),
    draws nothing, and answers no cell that follows the marker (a cell equal to the marker is probed again with a second
    marker; only a cell that changes with it counts as read).
 
@@ -34,13 +35,16 @@ The argument is then written as a placeholder: a whole double-quoted literal, wh
 NUL, a tag no literal of the formula spells that way, and its number. Once the passes are done, every placeholder is
 written back in one pass, and only where a whole double-quoted literal, read as the engine reads literals, is one, so
 the formula's own strings and the sheet names the passes write stay as they are. A formula whose brackets do not pair
-by kind is left to the passes as they stand. The argument is thus so it is resolved by one run of the passes, as in place (a second run would resolve further: an INDEX ending a range whose
+by kind, or that draws a chart (SPARKLINE, written or through a defined name: it records the last chart drawn in the
+cell, which deciding ahead would reorder), is left to the passes as they stand. The argument is thus resolved by one
+run of the passes, as in place (a second run would resolve further: an INDEX ending a range whose
 base the first run resolved). The text then is the text the passes give, so every reader of the formula (an operator taking the reference XLOOKUP
 finds, `referencedOperands`, `pickedArgument`, a whole-text check for draws) sees what it sees on main: calls the passes
 leave as text stay text, a draw beside the call stays, and the formula's own strings stay as written. Only the draws differ, and the holder never reads the
 argument they went into. This is not a licence to write any value-neutral draw as a value: a draw beside the call
 changes how the argument is read once written as a value, so the generated oracle keeps to draws inside the call's
-own arguments, and the rest is compared with main. A probe that drew is undecided because a function drawing with its seed left out (LHS,
+own arguments where the call is resolved and none is left as text, and the rest (a draw beside the call, or in an INDEX
+the passes leave as text) is compared with main. A probe that drew is undecided because a function drawing with its seed left out (LHS,
 SAMPLE, RANDOM.DRAW) is not in the list of item 4, and the draw the probe reaches need not be the one the holder
 reaches. Each holder is decided once, on the formula as written, however many calls the argument holds: the holders
 are disjoint, so the formula is blanked and scanned once and the placeholders written in one pass.
