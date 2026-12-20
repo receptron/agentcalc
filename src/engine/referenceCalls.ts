@@ -13,7 +13,6 @@ import { isSoleReference } from "./spillCandidate";
 import { answersTable, functionRegistry, numberOrError } from "./registry";
 import { snappedToWhole } from "./digitCount";
 import { answersAnew, evaluatesAlike } from "./answersAlike";
-import { bindingScopes } from "./bindingScopes";
 import { logicalOf } from "./logicalValues";
 import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { isFormulaError } from "./formulaError";
@@ -417,16 +416,11 @@ const readsAheadBesideChoice = (formula: string, blanked: string): boolean =>
   (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) &&
   !computesAnOffsetBase(blanked) &&
   evaluatesAlike(formula, (name) => functionRegistry.isBuiltIn(name)) &&
-  !handsAnewByName(formula, blanked);
+  !handsAnewByName(blanked);
 
 /** Whether a name handed alone as an argument may be a function answering anew once a helper calls it: a draw or the
- *  clock, or a workbook's own function. A name LET or LAMBDA binds is its bound value, whose text is read in place. */
-function handsAnewByName(formula: string, blanked: string): boolean {
-  const handed = namesHandedAlone(blanked).filter((name) => answersAnew(name) || isWorkbookFunction(name));
-  if (handed.length === 0) return false;
-  const bound = new Set(bindingScopes(formula).flatMap(({ names }) => [...names]));
-  return handed.some((name) => !bound.has(name.toUpperCase()));
-}
+ *  clock, or a workbook's own function. Read by spelling alone, so a LET or LAMBDA name spelled as one counts too. */
+const handsAnewByName = (blanked: string): boolean => namesHandedAlone(blanked).some((name) => answersAnew(name) || isWorkbookFunction(name));
 
 const isWorkbookFunction = (name: string): boolean => functionRegistry.hasFunction(name) && !functionRegistry.isBuiltIn(name);
 

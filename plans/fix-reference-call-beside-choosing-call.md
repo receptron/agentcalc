@@ -15,8 +15,8 @@ spellings without IF are 12.
 The rule, stated as what is newly permitted: in a formula naming one of those calls (as first received, through both
 passes) and answering alike each time as a whole (no draw, no clock, no workbook function: the engine evaluates
 rewritten text again, so a draw read ahead could change which draw each call takes), handing no draw or clock
-function, or workbook function, to a helper by name as a whole argument (`REDUCE(1,{9},RANDBETWEEN)`; a name LET or
-LAMBDA binds is its bound value, read in place; defined names are written out before the resolver sees the text), and with no call computing any
+function, or workbook function, to a helper by name as a whole argument (`REDUCE(1,{9},RANDBETWEEN)`, read by spelling, so a LET or LAMBDA name spelled as one counts too; defined names are
+written out before the resolver sees the text), and with no call computing any
 OFFSET's reference (read ahead, or once a nested rewrite has taken the formula's choosing call, such a base names no
 reference where OFFSET's own evaluation answers the error it gives), a reference call is resolved ahead only when no
 argument read only when needed holds it. A
@@ -39,7 +39,8 @@ formula naming none of them is resolved as before.
 - Each condition is checked on the text one resolver invocation receives: a branch the engine evaluates on its own
   (`IF(TRUE,SUM(A1:OFFSET(A1,IF(TRUE,1),0)),OFFSET(INDEX(1/0,1),0,0))`) is decided on its own text.
 - Not changed: formulas naming none, including a lazy argument there (#349); formulas naming a draw, the clock or a
-  workbook function, or handing one to a helper by name; formulas where a call computes some OFFSET's reference
+  workbook function (a direct call through a local function, `LET(f,LAMBDA(x,x),f(1))`, included), or handing one to a
+  helper by name, or naming a LET or LAMBDA name spelled as one, written alone as an argument; formulas where a call computes some OFFSET's reference
   (main's answer for that text as written, not its plain spelling); calls inside a choosing call; INDEX whose reference is a choice or whose
   positions are written with LET.
 

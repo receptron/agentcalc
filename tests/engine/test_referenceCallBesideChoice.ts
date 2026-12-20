@@ -180,6 +180,10 @@ describe("draws read by a reference call beside a choosing call", () => {
     assert.equal(answer("=SUM(RAND(),OFFSET(A1,IF(TRUE,INT(RAND()*2)),0))"), first + picked);
     assert.equal(answer("=(SUM(A1:INDEX(A1:A3,IF(TRUE,1)),RAND(),OFFSET(A1,INT(RAND()*2),0)))"), 1 + first + picked);
     assert.equal(answer("=SUM(REDUCE(1,{100},RANDBETWEEN),OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),IF(TRUE,0)))"), DRAWN_BY_NAME);
+    [
+      "=SUM(REDUCE(1,{100},RANDBETWEEN),OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),IF(TRUE,0,LET(randbetween,0,randbetween))))",
+      "=SUM(LET(randbetween,REDUCE(1,{100},RANDBETWEEN),randbetween),OFFSET(A1,LET(randbetween,REDUCE(1,{9},RANDBETWEEN),randbetween),IF(TRUE,0)))",
+    ].forEach((formula) => assert.equal(answer(formula), DRAWN_BY_NAME, formula));
   });
 });
 
