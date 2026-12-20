@@ -12,6 +12,7 @@ import { largestMagnitude, scaleExponent } from "./equilibration";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { dot, transpose } from "./linear-algebra-math";
 import { leastSquaresSolution } from "./least-squares-solve-math";
+import { multiplierRounding } from "./multiplier-rounding-math";
 import type { Matrix } from "./matrix-math";
 
 // The share of a sum's own terms within which it is taken for rounding: far above the few ε a dot product, a covariance
@@ -184,8 +185,9 @@ export interface Multiplier {
 }
 
 /** The multipliers λ with Nᵀ·λ = −g, least squares over the working normals N, each with the rounding g's noise carries
- *  into it through (Nᵀ)⁺: λ_i ≥ 0 on an inequality at the optimum. The equations are shifted (shiftedEquations): at a
- *  stationary point the system is consistent, so its solution is unchanged. */
+ *  into it through (Nᵀ)⁺ and the solve's own (multiplierRounding): λ_i ≥ 0 on an inequality at the optimum. The
+ *  equations are shifted (shiftedEquations): at a stationary point the system is consistent, so its solution is
+ *  unchanged. */
 export function workingMultipliers(normals: Matrix, gradient: readonly number[], noise: readonly number[]): Multiplier[] | SpreadsheetError {
   if (normals.length === 0) return [];
   const { columns, shifted } = shiftedEquations(normals);
@@ -194,10 +196,9 @@ export function workingMultipliers(normals: Matrix, gradient: readonly number[],
   const reach = noise.map((_, k) => leastSquaresSolution(columns, shifted(unitVector(noise.length, k))));
   const failed = reach.find(isSpreadsheetErrorValue);
   if (failed !== undefined) return failed;
-  return values.map((value, i) => ({
-    value,
-    noise: reach.reduce((sum, column, k) => sum + (Array.isArray(column) ? Math.abs(column[i] ?? 0) : 0) * (noise[k] ?? 0), 0),
-  }));
+  const columnsReached = reach.filter((column): column is number[] => Array.isArray(column));
+  const rounding = multiplierRounding(columnsReached, gradient, noise, DEPENDENCE_SHARE);
+  return values.map((value, i) => ({ value, noise: rounding[i] ?? 0 }));
 }
 
 export const unitVector = (n: number, at: number, sign = 1): number[] => Array.from({ length: n }, (_, j) => (j === at ? sign : 0));

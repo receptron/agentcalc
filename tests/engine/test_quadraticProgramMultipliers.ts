@@ -53,6 +53,16 @@ function checkedRows(problem: QuadraticProgramSpec): { x: number[]; residual: nu
   return { x, residual, tolerance, context };
 }
 
+/** The program's multipliers checked with its box kept: what is left of Q·x + c + Σ λ·a only a held box side balances. */
+function assertBoxBalances(problem: QuadraticProgramSpec): void {
+  const { x, residual, tolerance, context } = checkedRows(problem);
+  residual.forEach((entry, k) => {
+    const side = problem.bounds[k];
+    assert.ok(entry <= tolerance || x[k] === side?.lower, `${context} stationarity ${k}: ${entry} off the lower side`);
+    assert.ok(entry >= -tolerance || x[k] === side?.upper, `${context} stationarity ${k}: ${entry} off the upper side`);
+  });
+}
+
 describe(`QUADPROG's multipliers over generated programs (seed ${SEED}, rerun with QUADPROG_MULTIPLIER_SEED)`, () => {
   it("are nonnegative on inequalities, 0 on slack rows, and make Q·x + c + Σ λ·a vanish", () =>
     forTrials(SEED, TRIALS, (random) => {
@@ -61,15 +71,7 @@ describe(`QUADPROG's multipliers over generated programs (seed ${SEED}, rerun wi
     }));
 
   it("leave only what a held box side can balance where the program keeps its box", () =>
-    forTrials(SEED, TRIALS, (random) => {
-      const { problem } = generatedProblem(random);
-      const { x, residual, tolerance, context } = checkedRows(problem);
-      residual.forEach((entry, k) => {
-        const side = problem.bounds[k];
-        assert.ok(entry <= tolerance || x[k] === side?.lower, `${context} stationarity ${k}: ${entry} off the lower side`);
-        assert.ok(entry >= -tolerance || x[k] === side?.upper, `${context} stationarity ${k}: ${entry} off the upper side`);
-      });
-    }));
+    forTrials(SEED, TRIALS, (random) => assertBoxBalances(generatedProblem(random).problem)));
 
   it("leave x and the objective as solveQuadraticProgram gives them, bit for bit", () =>
     forTrials(SEED, TRIALS, (random) => {
@@ -98,5 +100,48 @@ describe("QUADPROG's multipliers beside a box", () => {
       ],
     });
     assert.deepEqual(solved, { x: [1, 1], fun: -5, inequalityMultipliers: [1], equalityMultipliers: [] });
+  });
+});
+
+describe("QUADPROG's multipliers where a solve rounds an exact 0 below it", () => {
+  // Only x = 0 is feasible; at the start two multipliers are exactly 0 on gradient entries with no rounding of their own.
+  const pinned: QuadraticProgramSpec = {
+    q: [
+      [25, 14, 28],
+      [14, 8, 16],
+      [28, 16, 32],
+    ],
+    c: [0, -5, 0],
+    inequalities: {
+      coefficients: [
+        [4, 1, -3],
+        [4, 1, 3],
+        [-1, 0, 0],
+      ],
+      rhs: [2, 1, 0],
+    },
+    equalities: { coefficients: [[-1, 3, 4]], rhs: [0] },
+    bounds: [
+      { lower: -2, upper: 1 },
+      { lower: -2, upper: 0 },
+      { lower: 0, upper: 0 },
+    ],
+  };
+
+  it("keeps the side it holds, and answers the one feasible point", () => {
+    assert.deepEqual(solveQuadraticProgram(pinned), { x: [0, 0, 0], fun: 0 });
+    assertBoxBalances(pinned);
+  });
+
+  it("still releases a side whose multiplier is negative beyond rounding", () => {
+    // ½x² − x from x = 0 on its lower side: the side's multiplier is −1, so the search leaves it for x = 1.
+    const released = solveQuadraticProgram({
+      q: [[1]],
+      c: [-1],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [], rhs: [] },
+      bounds: [{ lower: 0, upper: 5 }],
+    });
+    assert.deepEqual(released, { x: [1], fun: -0.5 });
   });
 });
