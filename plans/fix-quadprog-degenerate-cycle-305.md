@@ -18,13 +18,17 @@ at random.
 
 ## Change
 
-- Each multiplier's rounding also carries the solve's own error. For the consistent system Nᵀ·λ = −g the computed λ
-  is off by (Nᵀ)⁺ applied to its exact residual, so that residual is carried back through the same reach as the
-  gradient's noise. The rule lives in a pure function in its own file (`multiplier-rounding-math.ts`) and
+- Each multiplier's rounding also carries the solve's own error. With the working normals N of full column rank, the
+  exact λ of Nᵀ·λ = −g is the computed one plus Σ_k reach_k·r_k, where reach_k is the shifted equations' solve for a
+  unit change of g_k and r the exact residual at the computed λ. That correction is summed exactly and signed (terms
+  that cancel cancel), and allowed a few ε of its own terms for the rounding of reach. The gradient's noise is carried
+  separately, as before. The rule lives in a pure function in its own file (`multiplier-rounding-math.ts`) and
   `workingMultipliers` adds it.
-- Rejected: an allowance of a few ε of each gradient entry times its largest reach. It fixed this program but hid the
-  multiplier of #292's 2^45 case, which `test_minimizeConstraintsReview.ts` pins as answered.
-- A test pins the program above (QUADPROG answers 0) and the rule in both directions.
+- Rejected: a few ε of each gradient entry times its largest reach (hid #292's pinned 2^45 multiplier), and the
+  residual carried in magnitude term by term (cancelling contributions added up and hid a −2 multiplier below #292's
+  threshold; a one-unit shortfall still cycled).
+- Tests pin the #305 program, the review's cancelling-equality programs in QUADPROG and MINIMIZE, the one-unit
+  shortfall program, and the rule in both directions.
 
 ## Scope
 

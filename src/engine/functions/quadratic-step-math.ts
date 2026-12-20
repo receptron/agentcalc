@@ -186,7 +186,8 @@ export interface Multiplier {
 }
 
 /** The multipliers λ with Nᵀ·λ = −g, least squares over the working normals N, each with the rounding g's noise carries
- *  into it through (Nᵀ)⁺ and the solve's own (multiplierRounding): λ_i ≥ 0 on an inequality at the optimum. The
+ *  into it through the shifted equations' solve and, N being of full column rank, that solve's own error
+ *  (multiplierRounding): λ_i ≥ 0 on an inequality at the optimum. The
  *  equations are shifted (shiftedEquations): at a stationary point the system is consistent, so its solution is
  *  unchanged. */
 export function workingMultipliers(normals: Matrix, gradient: readonly number[], noise: readonly number[]): Multiplier[] | SpreadsheetError {
@@ -203,7 +204,7 @@ export function workingMultipliers(normals: Matrix, gradient: readonly number[],
     gradient.map((value) => -value),
     values,
   );
-  const rounding = multiplierRounding(columnsReached, noise, residual);
+  const rounding = multiplierRounding(columnsReached, noise, residual, DEPENDENCE_SHARE);
   return values.map((value, i) => ({ value, noise: rounding[i] ?? 0 }));
 }
 

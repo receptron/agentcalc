@@ -8,13 +8,16 @@ import assert from "node:assert/strict";
 import { solveQuadraticProgram, solveQuadraticProgramWithMultipliers, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { dot, generatedProblem, times } from "./quadraticProgramGenerator.ts";
-import { scaleOf, SLACK } from "./quadraticProgramChecks.ts";
+import { scaleOf, SLACK, spilled } from "./quadraticProgramChecks.ts";
+import type { CellValue } from "../../src/engine/types.ts";
 import { forTrials } from "./seededRandom.ts";
 
 const SEED = Number(process.env["QUADPROG_MULTIPLIER_SEED"] ?? Date.now() % 1_000_000);
 const TRIALS = 200;
 // Each row scaled by a factor that is not a power of two, so a multiplier read on the unit-scaled row would be off.
 const ROW_FACTOR = 3;
+// Two answers agree when they differ by no more than the rounding of a few steps near 1.
+const NEAR = 1e-12;
 
 /** The program with each box side as an inequality row (scaled by ROW_FACTOR) and no box. */
 function boxAsRows(problem: QuadraticProgramSpec): QuadraticProgramSpec {
@@ -143,5 +146,23 @@ describe("QUADPROG's multipliers where a solve rounds an exact 0 below it", () =
       bounds: [{ lower: 0, upper: 5 }],
     });
     assert.deepEqual(released, { x: [1], fun: -0.5 });
+  });
+});
+
+describe("QUADPROG's multipliers beside an equality that cancels large gradient entries", () => {
+  // c of opposite large entries cancelled by x = y: on x = y the objective is t² − 2t, least at t = 1, and y ≥ 0 weighs −2.
+  const near = (actual: readonly CellValue[], expected: readonly number[]): void =>
+    expected.forEach((value, at) => assert.ok(Math.abs(Number(actual[at]) - value) <= NEAR, JSON.stringify(actual)));
+
+  it("leaves the start for the minimum in QUADPROG", () => {
+    near(spilled("=QUADPROG({1,0;0,1},{70268744177663,-70268744177665},,,{3,-3},0,{0,1})"), [1, 1]);
+  });
+
+  it("leaves the start for the minimum in MINIMIZE's subproblems", () => {
+    near(spilled("=MINIMIZE(LAMBDA(p,70268744177664*(INDEX(p,1)-INDEX(p,2))-SUM(p)),{0,0},0,1,,,,{3,-3},0)"), [1, 1, -2]);
+  });
+
+  it("keeps a side whose multiplier is off zero by one unit of the solve's correction", () => {
+    assert.deepEqual(spilled("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,-3,0},{0,0,-3},0,{-1,3,1},0,{-2,1;-2,0;-1,1})"), [0, 0, 0, 0]);
   });
 });
