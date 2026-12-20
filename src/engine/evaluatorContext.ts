@@ -88,8 +88,8 @@ export interface EvaluatorContext {
   rootEvaluation?: ((formula: string) => FormulaValue) | undefined;
   /** Hand the calculation a chart to draw in the formula's cell; see FunctionContext. */
   drawSparkline?: ((chart: SparklineChart) => void) | undefined;
-  /** Evaluate ahead of the formula's own evaluation: refused once it would calculate a formula cell or read a cell a
-   *  pending table may reach. */
+  /** Evaluate ahead of the formula's own evaluation: refused once it would read a formula or spilled cell, or a cell
+   *  a pending table may reach. */
   speculate?: Speculate | undefined;
   /** The defined names a formula sees, written in again wherever a part of it is evaluated: a named LAMBDA's call of
    *  itself is left as its name until then. */

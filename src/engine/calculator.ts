@@ -379,7 +379,6 @@ function openSheet(
 
   /** A formula cell's value, calculated once; a loop cell's value is kept for the next pass. */
   const resolveFormulaCell = (formulaText: string, position: CellPosition): CellValue => {
-    if (speculating(speculation)) refuseSpeculativeRead(speculation);
     const earlier = lastPassValue(position.row, position.col);
     if (earlier !== undefined) return earlier;
     const value = calculateFormulaCell(formulaText, position);
@@ -413,6 +412,8 @@ function openSheet(
     if (spilledFrom) noteRead(trace, traceKeyOf(spilledFrom.row, spilledFrom.col));
   };
 
+  // A formula's or a spilled cell's value comes from a calculation, whose reads an evaluation ahead must not record.
+  const holdsMoreThanWritten = ({ row, col }: CellPosition): boolean => isFormulaSource(data[row]?.[col]) || spilledCells.has(`${row},${col}`);
   // The written cell is looked at first: most cells read hold no formula, and the key costs a string per read.
   const isCalculatedFormula = ({ row, col }: CellPosition): boolean => isFormulaSource(data[row]?.[col]) && evaluated.has(`${row},${col}`);
   // Read off the cell as written, since the walk copies only its value into the grid.
@@ -430,6 +431,7 @@ function openSheet(
 
   // Helper to extract raw value from cell with recursive formula evaluation
   const getRawValue = (cell: any, position?: CellPosition): CellValue => {
+    if (speculating(speculation) && position && holdsMoreThanWritten(position)) refuseSpeculativeRead(speculation);
     if (trace.recording && position) noteReadAt(position.row, position.col);
     // A formula already calculated holds its answer, which reads as it was answered: its "" stays
     // "" and its text "1,200" stays text, as they read before it was calculated.

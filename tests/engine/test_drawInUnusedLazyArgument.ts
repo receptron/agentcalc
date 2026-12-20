@@ -18,6 +18,7 @@ import { FormulaError } from "../../src/engine/formulaError.ts";
 import { nextStream, withDrawsGivenBack } from "../../src/engine/functions/random.ts";
 import { isSpreadsheetError } from "../../src/engine/spreadsheet-errors.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
+import { calculateWith, loadCustomFunctions } from "../../src/engine/customFunctions.ts";
 
 const DRAWS = 4;
 const SEPARATOR = "|";
@@ -489,6 +490,61 @@ describe("setting aside: no calculation set off ahead", () => {
       ["=SEQUENCE(2)", null],
     ]);
     assert.deepEqual([sheet.at(0, 0), sheet.at(0, 1), sheet.at(1, 1), sheet.at(2, 0), sheet.at(3, 0)], [1, 1, 2, 1, 2]);
+  });
+});
+
+describe("setting aside: what is read and called ahead", () => {
+  /** The values at `at`, and the loops met, of the sheet `rows` (null for an empty cell). */
+  function sheetOf(rows: (string | number | null)[][]) {
+    const [sheet] = new SpreadsheetEngine().calculateWorkbook([{ name: "S", data: rows.map((row) => row.map((v) => (v === null ? {} : { v }))) }]);
+    assert.ok(sheet, "the sheet is calculated");
+    return { at: (row: number, col: number) => cellAt(sheet.data, row, col), loops: sheet.circularLoops ?? [], errors: sheet.errors.map(({ error }) => error) };
+  }
+
+  it("records no read of a formula still being calculated, deciding or resolving ahead", () => {
+    const deciding = sheetOf([
+      ["=B1", `=XLOOKUP(2,{1;2},A1:A2,OFFSET(A1,FOO(),0))&"!"`, "=C1"],
+      [3, null, null],
+    ]);
+    assert.deepEqual([deciding.at(0, 0), deciding.at(0, 1), deciding.loops], ["3!", "3!", [[{ sheet: "S", row: 0, col: 2 }]]]);
+    const resolving = sheetOf([
+      ["=B1", "=ISOMITTED(OFFSET(A1,A1+RAND()*0,0))+OFFSET(A1,SQRT(1,2),0)", "=C1"],
+      [3, null, null],
+    ]);
+    assert.deepEqual([resolving.loops, resolving.errors.some((error) => error.startsWith("SQRT"))], [[[{ sheet: "S", row: 0, col: 2 }]], true]);
+  });
+
+  it("calls a workbook's own function in the argument as main does: in turn, once", async () => {
+    const tick = { name: "TICK", params: [], body: "globalThis.n=(globalThis.n||0)+1;return globalThis.n;" };
+    const answers = async (rows: (string | number | null)[][]): Promise<CellValue[]> => {
+      const sheet = { name: "S", data: rows.map((row) => row.map((v) => (v === null ? {} : { v }))), functions: [tick] };
+      const set = await loadCustomFunctions([sheet]);
+      try {
+        const [calculated] = calculateWith(set, () => new SpreadsheetEngine().calculateWorkbook([sheet]));
+        assert.ok(calculated, "the sheet is calculated");
+        return [cellAt(calculated.data, 2, 1), cellAt(calculated.data, 4, 0)];
+      } finally {
+        set.dispose();
+      }
+    };
+    const [held] = await answers([
+      [1, null],
+      [2, null],
+      [3, "=ISOMITTED(OFFSET(A1,TICK(),0))&OFFSET(A1,TICK(),0)"],
+      [4, null],
+      [null, null],
+    ]);
+    assert.equal(held, "FALSE2");
+    assert.deepEqual(
+      await answers([
+        [1, null],
+        [2, null],
+        [3, "=ISOMITTED(OFFSET(A1,TICK(),B4))&TICK()"],
+        [4, "=0"],
+        ["=TICK()", null],
+      ]),
+      ["FALSE2", 3],
+    );
   });
 });
 

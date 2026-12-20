@@ -15,6 +15,12 @@ describe("speculatively", () => {
     assert.equal(speculating(speculation), false);
   });
 
+  it("leaves nothing behind once refused, so the next evaluation starts afresh", () => {
+    const speculation = newSpeculation();
+    speculatively(speculation, () => refuseSpeculativeRead(speculation));
+    assert.deepEqual(speculation, newSpeculation());
+  });
+
   it("is refused when a read is refused, whether the throw escapes or is swallowed", () => {
     const speculation = newSpeculation();
     assert.deepEqual(
@@ -51,6 +57,7 @@ describe("speculatively", () => {
     const speculation = newSpeculation();
     const outer = speculatively(speculation, () => speculatively(speculation, () => refuseSpeculativeRead(speculation)).refused);
     assert.deepEqual(outer, { answer: undefined, refused: true });
+    assert.deepEqual(speculation, newSpeculation());
   });
 
   it("names its refusal", () => {

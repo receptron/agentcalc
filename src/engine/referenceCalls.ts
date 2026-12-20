@@ -12,7 +12,7 @@ import { withDefinedNames } from "./definedNameExpansion";
 import { isSoleReference } from "./spillCandidate";
 import { answersTable, functionRegistry, numberOrError } from "./registry";
 import { snappedToWhole } from "./digitCount";
-import { answersAnew, evaluatesAlike } from "./answersAlike";
+import { answersAnew, calledNames, evaluatesAlike } from "./answersAlike";
 import { logicalOf } from "./logicalValues";
 import { isSpreadsheetErrorValue, REF_ERROR, spreadsheetError, VALUE_ERROR, type SpreadsheetError } from "./spreadsheet-errors";
 import { isFormulaError } from "./formulaError";
@@ -493,7 +493,7 @@ function unreadArgumentResolved(
   const args = close === -1 ? [] : parseFunctionArgs(formula.slice(holder.open + 1, close));
   const argument = span === null ? undefined : formula.slice(span.start, span.end);
   if (span === null || argument?.trim() !== args[holder.argument]?.trim()) return undefined;
-  if (!readsAlikeAhead(holder.name, args, answersAlike) || !decidedUnread(holder, args, context)) return undefined;
+  if (!callsOnlyBuiltIns(argument) || !readsAlikeAhead(holder.name, args, answersAlike) || !decidedUnread(holder, args, context)) return undefined;
   const resolved = resolvedWithDrawsGivenBack(argument, context, referenceOf);
   return resolved === undefined ? undefined : { ...span, resolved };
 }
@@ -532,8 +532,8 @@ function markedCells(holder: LazyArgumentHolder, args: readonly string[], marker
   return probed === undefined || probed.answer === undefined || probed.drew ? undefined : cellsOf(probed.answer);
 }
 
-/** `evaluate` run ahead of the formula's own evaluation; undefined, as undecided, when it would calculate a formula cell
- *  or read a cell a pending table may reach, which only the formula's own evaluation may do. */
+/** `evaluate` run ahead of the formula's own evaluation; undefined, as undecided, when it would read a formula or spilled
+ *  cell, or a cell a pending table may reach, which only the formula's own evaluation may do. */
 function aheadOfTurn<T>(context: EvaluatorContext, evaluate: () => T): T | undefined {
   if (context.speculate === undefined) return evaluate();
   const { answer, refused } = context.speculate(evaluate);
@@ -579,6 +579,12 @@ const readsAheadBesideChoice = (formula: string, blanked: string): boolean =>
 const handsAnewByName = (blanked: string): boolean => namesHandedAlone(blanked).some((name) => answersAnew(name) || isWorkbookFunction(name));
 
 const isWorkbookFunction = (name: string): boolean => functionRegistry.hasFunction(name) && !functionRegistry.isBuiltIn(name);
+
+// A workbook's own function may keep state between calls, which resolving its argument ahead would call out of turn.
+const callsOnlyBuiltIns = (text: string): boolean => {
+  const blanked = blankedLiterals(text);
+  return calledNames(blanked).every((name) => functionRegistry.isBuiltIn(name)) && !namesHandedAlone(blanked).some(isWorkbookFunction);
+};
 
 /** `formula` with every OFFSET, INDIRECT and TRIMRANGE call replaced by the reference it names. */
 function resolveOffsetAndIndirect(formula: string, context: EvaluatorContext, namesChoice: boolean, referenceOf?: ReferenceOf): string {
