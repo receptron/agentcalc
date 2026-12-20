@@ -11,6 +11,7 @@ import { isOther, isWhitespace, type FormulaToken } from "./formulaTokens";
 import { endKind, type EndKind } from "./referenceRuns";
 import { isOnExcelGrid } from "./excelGrid";
 import { sameSheetName, unquotedSheetName } from "./sheetNames";
+import { innermostGroup } from "./innermostGroup";
 
 /** What an operand is: a `call` or a `name` is read when the formula is evaluated. */
 export type OperandKind = "reference" | "literal" | "error" | "calculation" | "call" | "name";
@@ -98,11 +99,16 @@ function operandEndingAt(tokens: readonly FormulaToken[], last: number): Extent 
 /** The operand starting at the token `first`: signs and what they sign, a bracket group, an array, a call, or an end
  *  perhaps after `Sheet!`. */
 function operandStartingAt(tokens: readonly FormulaToken[], first: number): Extent | undefined {
+  const unsigned = { at: first };
+  while (tokens[unsigned.at]?.kind === "other" && SIGNS.has(tokens[unsigned.at]?.text ?? "")) unsigned.at += 1;
+  const operand = unsignedOperandAt(tokens, unsigned.at);
+  return operand === undefined ? undefined : { first, last: operand.last };
+}
+
+/** The operand starting at the token `first`, which is no sign: a bracket group, an array, a call, or an end perhaps
+ *  after `Sheet!`. */
+function unsignedOperandAt(tokens: readonly FormulaToken[], first: number): Extent | undefined {
   const token = tokens[first];
-  if (token?.kind === "other" && SIGNS.has(token.text)) {
-    const signed = operandStartingAt(tokens, first + 1);
-    return signed === undefined ? undefined : { first, last: signed.last };
-  }
   if (isOther(token, "(") || isOther(token, "{")) {
     const close = pairedBracket(tokens, first, 1);
     return close === -1 ? undefined : { first, last: close };
@@ -170,7 +176,8 @@ function hasTopLevelValueOperator(tokens: readonly FormulaToken[]): boolean {
 
 /** What a bracket group's content is: the operand or chain it holds wholly, else a calculation when a value operator
  *  stands at its top, else a name (a union, an intersection: read when evaluated). */
-function bracketedKind(tokens: readonly FormulaToken[], { first, last }: Extent): OperandKind {
+function bracketedKind(tokens: readonly FormulaToken[], group: Extent): OperandKind {
+  const { first, last } = innermostGroup(tokens, group);
   const content = tokens.slice(first + 1, last);
   const operands = wholeOperands(content);
   if (operands === null) return hasTopLevelValueOperator(content) ? "calculation" : "name";
@@ -392,7 +399,8 @@ function joinsSpan(tokens: readonly FormulaToken[], { operands }: RangeChain): b
 }
 
 /** The ends of a bracketed reference: those of what it holds, read as a chain of its own; null when unreadable. */
-function bracketedEnds(tokens: readonly FormulaToken[], { first, last }: RangeOperand): SheetedEnd[] | null {
+function bracketedEnds(tokens: readonly FormulaToken[], operand: RangeOperand): SheetedEnd[] | null {
+  const { first, last } = innermostGroup(tokens, operand);
   const content = tokens.slice(first + 1, last);
   const operands = wholeOperands(content);
   const start = nextSolid(content, 0, 1);
