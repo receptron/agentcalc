@@ -10,7 +10,7 @@ import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandl
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import type { FormulaValue } from "../types";
 import { matrixArg } from "./matrix";
-import type { Matrix } from "./matrix-math";
+import { NUMPY_VERDICT, type Matrix } from "./matrix-math";
 import { cholesky, solveSystem, trace } from "./linear-algebra-math";
 import { symmetricEigen, type Eigen } from "./eigen-math";
 import { singularValueDecomposition, type Svd } from "./svd-math";
@@ -88,7 +88,7 @@ const msvd = withMatrix(
 
 const msolve = withMatrix(
   (args, context) => matrixArg(args, context, 1),
-  (a, b) => solveSystem(a, b),
+  (a, b) => solveSystem(a, b, NUMPY_VERDICT),
 );
 
 const toleranceArg = (args: string[], context: FunctionContext): Read<number> | undefined => (isLeftOut(args, 1) ? undefined : numberArg(args, context, 1));

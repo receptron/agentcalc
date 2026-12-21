@@ -4,7 +4,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { decompose, finiteOrNum, isSquare, type Matrix } from "./matrix-math";
+import { decomposeEquilibrated, finiteOrNum, isSquare, OWN_VERDICT, type Matrix, type SingularRule } from "./matrix-math";
 import { equilibrated, halfScaleExponent, largestMagnitude } from "./equilibration";
 import { solvedColumn } from "./rightSideSolve";
 import { permutedDiagonalColumns, permutedDiagonalSolution } from "./diagonalSolve";
@@ -98,12 +98,12 @@ export const upperPairs = (size: number): [number, number][] =>
  *  by dividing (diagonalSolve.ts); any other is solved on A equilibrated (equilibration.ts),
  *  each column of B at a power of two chosen from its solution (rightSideSolve.ts), and shifted back; an X
  *  past the largest number is #NUM!. */
-export function solveSystem(a: Matrix, b: Matrix): Matrix | SpreadsheetError {
+export function solveSystem(a: Matrix, b: Matrix, rule: SingularRule = OWN_VERDICT): Matrix | SpreadsheetError {
   if (!isSquare(a) || b.length !== a.length) return VALUE_ERROR;
   const columnOfRow = permutedDiagonalColumns(a);
   if (columnOfRow) return finiteOrNum(permutedDiagonalSolution(a, b, columnOfRow));
   const balanced = equilibrated(a);
-  const decomposition = decompose(balanced.matrix);
+  const decomposition = decomposeEquilibrated(balanced, rule);
   if (!decomposition) return NUM_ERROR;
   const columns = transpose(b).map((column) => solvedColumn(decomposition, column, balanced.rowExponents));
   const shiftedBack = columns.map(({ values, exponent }) =>

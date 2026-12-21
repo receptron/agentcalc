@@ -7,7 +7,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { solveSystem } from "./linear-algebra-math";
-import { finiteOrNum, identity, inverse, isSquare, multiply, type Matrix } from "./matrix-math";
+import { finiteOrNum, identity, inverse, isSquare, multiply, NUMPY_VERDICT, type Matrix } from "./matrix-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 const BINARY = 2;
@@ -42,7 +42,7 @@ export function matrixPower(a: Matrix, n: number): Matrix | SpreadsheetError {
   if (!isSquare(a)) return VALUE_ERROR;
   if (!Number.isInteger(n)) return NUM_ERROR;
   if (n === 0) return identity(a.length);
-  const base = n < 0 ? inverse(a) : a;
+  const base = n < 0 ? inverse(a, NUMPY_VERDICT) : a;
   return isSpreadsheetErrorValue(base) ? base : finiteOrNum(positivePower(base, Math.abs(n)));
 }
 

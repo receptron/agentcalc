@@ -9,7 +9,7 @@ import { CALC_ERROR, isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type Sprea
 import { scaleExponent } from "./equilibration";
 import { orthogonalComplement, qrFactorization } from "./factorization-math";
 import { shiftedMatrix, transpose, withLeadingPositive } from "./linear-algebra-math";
-import { finiteOrNum, identity, inverse, type Matrix } from "./matrix-math";
+import { finiteOrNum, identity, inverse, NUMPY_VERDICT, type Matrix } from "./matrix-math";
 import { matrixNorm, type NormOrder } from "./matrix-norm-math";
 import { singularValueDecomposition } from "./svd-math";
 
@@ -64,7 +64,7 @@ export function conditionNumber(matrix: Matrix, order: NormOrder): number | Spre
 
 /** MNORM(A, p)·MNORM(A⁻¹, p) for a norm order other than ±2. */
 function normCondition(a: Matrix, order: NormOrder): number | SpreadsheetError {
-  const inverted = inverse(a);
+  const inverted = inverse(a, NUMPY_VERDICT);
   if (isSpreadsheetErrorValue(inverted)) return inverted;
   const norm = matrixNorm(a, order);
   if (isSpreadsheetErrorValue(norm)) return norm;
