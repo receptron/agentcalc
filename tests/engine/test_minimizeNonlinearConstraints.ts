@@ -305,12 +305,17 @@ describe("the search with LAMBDA constraints: rejected trials and the way back t
 });
 
 describe("the search with LAMBDA constraints: the fallback's edges", () => {
-  it("reads a miss that falls as falling, though its square overflows", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,-p/4),0,0,2,,,,,,LAMBDA(p,1E155*(1-p^3)))", [2], -0.5);
+  it("reads restoration's falling miss as falling where its squares overflow, rows repeated or not", () => {
+    const row = "1E156*(1-0.5*p^2+0.05*p^4)";
+    [row, `${row}*{1,1}`].forEach((g) => {
+      const answer = spilled(`=MINIMIZE(LAMBDA(p,0),0,0,3,,,,,,LAMBDA(p,${g}))`);
+      const x = answer[0];
+      assert.ok(typeof x === "number" && 1 - 0.5 * x ** 2 + 0.05 * x ** 4 <= 0, g + JSON.stringify(answer));
+    });
   });
 
-  it("reads a falling miss as falling where every row's square overflows, rows repeated or not", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,-p/4),0,0,2,,,,,,LAMBDA(p,1.5E308*MAX(0,1-(2*p)^5)*{1,1}))", [2], -0.5);
+  it("searches f's step past a left-out row though an ordinary step settled just before", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,-p*(p+1)),-1,-1,2,,,,,,LAMBDA(p,2-p^3))", [2], -6);
   });
 
   it("keeps the comparison of linear rows alone where their squares overflow", () => {

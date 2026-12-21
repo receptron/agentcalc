@@ -103,6 +103,8 @@ interface State {
   updates: number;
   // Kraft's test after the step that reached at: |Δf| or ‖s‖ below ACCURACY.
   settled: boolean;
+  // That step was f's, taken past a left-out missed row; restoration clears it.
+  pastLeftOut?: boolean;
 }
 
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, index) => total + value * (b[index] ?? 0), 0);
@@ -338,12 +340,18 @@ function advance(search: Search, state: State): Outcome {
   const feasible = isFeasible(search.problem, at);
   const leftOut = leftOutMisses(search.problem, at, step);
   // Past a left-out missed row f's step is searched as any other, as scipy's is, until it settles short of the rows.
-  const restoring = leftOut ? state.settled : step.relaxation >= 1 - RELAXATION_STUCK;
+  const restoring = leftOut ? state.settled && state.pastLeftOut === true : step.relaxation >= 1 - RELAXATION_STUCK;
   if (!feasible && restoring) return restoredOrUnmet(search, state);
   if (feasible && kraftHolds(state, step)) return { done: true };
   const outcome = moved(search, state, step);
-  if (!feasible && leftOut && !isMissed(outcome) && !isSpreadsheetErrorValue(outcome) && search.retryOrigin === undefined) search.retryOrigin = state;
-  return isMissed(outcome) ? stalled(search, state, step, feasible) : outcome;
+  if (isMissed(outcome)) return stalled(search, state, step, feasible);
+  return !feasible && leftOut && !isSpreadsheetErrorValue(outcome) && "next" in outcome ? pastLeftOut(search, state, outcome.next) : outcome;
+}
+
+/** f's step taken past a left-out missed row from `state`: marked so, and `state` kept as the retry origin if none was. */
+function pastLeftOut(search: Search, state: State, next: State): Outcome {
+  if (search.retryOrigin === undefined) search.retryOrigin = state;
+  return { next: { ...next, pastLeftOut: true } };
 }
 
 /** Whether the flat-row rule left out a missed row's linearisation. */
@@ -502,7 +510,7 @@ function restored(search: Search, state: State): Outcome | null {
   const found = d ? restoredPoint(search, at, d) : null;
   if (!found || isSpreadsheetErrorValue(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
-  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false } };
+  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, pastLeftOut: false } };
 }
 
 /** The first iterate: f first, so that its error at the start is the answer before a constraint's; #VALUE! once a

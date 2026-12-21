@@ -27,7 +27,9 @@ differenced rows that are nearly dependent or nearly zero.
 - Left-out rows get multiplier 0. Where a missed row is left out, the subproblem's step, which follows f where
   restoration would follow a left-out row's rounding, is searched on the penalty as any step is (scipy searches it
   so too), B updated after it; restoration takes over only once such a step settles short of the rows (Kraft's
-  |Δf| or ‖s‖ test). Earlier rounds took that step only where the miss fell, which took a full step onto a maximum
+  |Δf| or ‖s‖ test on that step itself, not on an earlier ordinary one). Where restoration and f's step undo each
+  other short of the rows, the search ends unconverged (`#NUM!`) rather than `#N/A`: a documented limit, not a
+  cycle filter. Earlier rounds took that step only where the miss fell, which took a full step onto a maximum
   of f and refused a step whose miss rounded unchanged, both where scipy succeeds; the ordinary search is the rule
   that settles both. The first state from which that step is taken is kept for the whole search: when restoration
   later dead-ends or reaches the rows only where f fails, restoration from there is tried once, never re-armed, and
