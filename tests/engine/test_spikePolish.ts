@@ -170,7 +170,7 @@ const FAR_SAMPLES: [SpikeFamily, number[]][] = [
 ];
 /** Fréchet-shaped samples (quantiles of exp(−x^−1/a) at these a) whose peak with loc held at 1 sits on a ridge where the
  *  end's gap is far finer than the values' distance to loc. */
-const [RIDGE_SIZE, RIDGE_HELD, RIDGE_EXPONENTS] = [100, 1, [10.3125, 10.155000000000001]];
+const [RIDGE_SIZE, RIDGE_HELD, RIDGE_EXPONENTS] = [100, 1, [10.3125, 10.155000000000001, 10.780000000000001, 10.65]];
 const ridgeSample = (exponent: number): number[] => Array.from({ length: RIDGE_SIZE }, (_, i) => (-Math.log((i + 0.5) / RIDGE_SIZE)) ** -exponent);
 /** A t sample with values far out on both sides, and its peak's loglik. */
 const [WIDE_T, WIDE_T_LOGLIK] = [[-1e17, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1e17], -136.6414255061691];

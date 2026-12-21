@@ -34,8 +34,10 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
   settles: neither chart's own loglik rises by more than rounding. Between rounds a free loc is carried as an
   unevaluated sum (its double and the rest), and with loc held the end's gap as the end chart left it (the scale
   |c| (distance + gap) cannot hold a gap far below the distance), so a rise only a point finer than its fit's doubles
-  reaches is kept, not found again; a centred climb that rises no more than rounding leaves the point, and its carried
-  gap, as they were. A rise no fit can follow repeats each round until the rounds run out, and answers no peak. In exact
+  reaches is kept, not found again. The end climb starts from the carried point, gap and all, unless the centred climb
+  rose past rounding above the point's own loglik (the end chart's at the carried gap, which the fit's coarser gap can
+  sit below); with no end climb the round's point is the centred climb's. A held fit whose point carried a gap is
+  settled again from its own doubles until that finds nothing higher. A rise no fit can follow repeats each round until the rounds run out, and answers no peak. In exact
   arithmetic a spike never settles; in doubles a climb that stalls with no rise at all could, which the room test and
   the shape bound below catch in the cases checked.
 - **The answer.** A fit's loc is a double. Where the settled point's loc is one, it is the answer. Otherwise the

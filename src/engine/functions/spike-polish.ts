@@ -210,14 +210,25 @@ interface Round {
   ended: Climb | null;
 }
 
-/** The centred climb, then from where it stopped the end chart's: from the point itself, with its carried gap, where the
- *  centred climb rose no more than rounding, which a fit's coarser gap alone can give it. */
+/** The centred climb, then the end chart's: from the point itself, with its carried gap, where the centred climb rose no
+ *  more than rounding above the point's own loglik; else from where the centred climb stopped. */
 function round(family: SpikeFamily, values: readonly number[], point: Point, held: number | null): Round | null {
-  const centred = climbedOn(centredChart(family, values, point.fit, held, point.locLow));
-  const base = centred !== null && centred.rise <= roundingOf(centred.from, values) ? point : centred?.point;
-  const chart = base === undefined || family !== "genextreme" ? null : endChart(values, base.fit, held, base.locLow, base.gap);
+  const climbed = climbedOn(centredChart(family, values, point.fit, held, point.locLow));
+  if (climbed === null) return null;
+  const centred = fromCarried(values, point, held, climbed);
+  const base = centred.rise <= roundingOf(centred.from, values) ? point : centred.point;
+  const chart = family === "genextreme" ? endChart(values, base.fit, held, base.locLow, base.gap) : null;
   const ended = chart === null ? null : climbedOn(chart);
-  return centred === null || (chart !== null && ended === null) ? null : { centred, ended };
+  return chart !== null && ended === null ? null : { centred, ended };
+}
+
+/** The centred climb measured from the point's own loglik: where it carries a gap, the end chart's at it, which the
+ *  fit's coarser gap (all the centred chart sees) can sit below. */
+function fromCarried(values: readonly number[], point: Point, held: number | null, centred: Climb): Climb {
+  const chart = point.gap === undefined ? null : endChart(values, point.fit, held, point.locLow, point.gap);
+  const own = chart === null ? -Infinity : chart.loglik(chart.start);
+  const from = Number.isFinite(own) ? Math.max(centred.from, own) : centred.from;
+  return { ...centred, from, rise: centred.from + centred.rise - from };
 }
 
 const roundPoint = ({ centred, ended }: Round): Point => (ended ?? centred).point;
@@ -254,14 +265,28 @@ function settledPoint(family: SpikeFamily, values: readonly number[], point: Poi
 /** A settled point as fits: where its loc is a double, the point itself with loc as held; else the peaks with loc held
  *  at each of the two doubles about it, as a fit must have one. Each starts with genextreme's end where the point has
  *  it (the scale moved by c times the loc's move), so rounding loc cannot leave a value outside the support. */
-function representable(family: SpikeFamily, values: readonly number[], { fit, locLow }: Point, held: number | null, rounds: number): HeldFit[] {
-  if (locLow === 0) return [{ fit, held }];
+function representable(family: SpikeFamily, values: readonly number[], { fit, locLow, gap }: Point, held: number | null, rounds: number): HeldFit[] {
+  if (locLow === 0) {
+    const steady = gap === undefined ? fit : steadyFit(family, values, fit, held, rounds);
+    return steady === null ? [] : [{ fit: steady, held }];
+  }
   const [shape = Number.NaN] = fit.shapes;
   return [fit.loc, nextAfter(fit.loc, locLow)].flatMap((loc) => {
     const scale = family === "genextreme" ? fit.scale + shape * (fit.loc - loc + locLow) : fit.scale;
     const peak = scale > 0 ? settledPoint(family, values, { fit: { ...fit, loc, scale }, locLow: 0 }, loc, rounds) : null;
     return peak === null ? [] : [{ fit: peak.fit, held: loc }];
   });
+}
+
+/** A fit whose point carried a gap finer than its scale holds, settled again from its own doubles until that finds
+ *  nothing higher than rounding: the fit can sit below one polishing reaches from it. Null if it still rises when the
+ *  rounds run out. */
+function steadyFit(family: SpikeFamily, values: readonly number[], fit: FamilyParameters, held: number | null, rounds: number): FamilyParameters | null {
+  const loglik = sampleLoglik(family, fit, values);
+  const again = rounds === 0 ? null : settledPoint(family, values, { fit, locLow: 0 }, held, MAX_ROUNDS);
+  const higher = again !== null && sampleLoglik(family, again.fit, values) > loglik + roundingOf(loglik, values);
+  if (!higher) return rounds === 0 ? null : fit;
+  return steadyFit(family, values, again.fit, held, rounds - 1);
 }
 
 /** A fit and the loc it was climbed with held (null for a free loc), which its room is judged about. */
