@@ -49,6 +49,7 @@ MAX_ITER = 10
 TIE_SHIFT = 1e-6
 SAME_ANSWER = 1e-11
 NUDGE = 1e-12
+SIGN_SEED = 361
 UNSTABLE = 1e-9
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "impute-iterative-reference.json"
 LETTERS = "ABCDEFGHIJ"
@@ -104,12 +105,15 @@ def near_a_stop(array: np.ndarray, out: np.ndarray) -> bool:
 
 
 def unstable(array: np.ndarray, out: np.ndarray, by_column: bool = True) -> bool:
-    """Whether a rounding-sized change to the known cells moves the fills past UNSTABLE, for either of two sign
-    patterns: alternating cell by cell along the rows, and alternating down each column. The change is NUDGE of each
+    """Whether a rounding-sized change to the known cells moves the fills past UNSTABLE, for any of three sign
+    patterns: alternating cell by cell along the rows, alternating down each column, and a fixed pseudo-random one
+    (which varies the signs among whichever rows a column is known in, where the first two can be constant on
+    them). The change is NUDGE of each
     cell and, `by_column`, also NUDGE of its column's largest known magnitude, which moves a zero or a cell small
     beside its column and so the tiny overlaps between nearly orthogonal columns of very different sizes."""
     rows, columns = np.indices(array.shape)
-    signs = [np.where(pattern == 0, 1.0, -1.0) for pattern in [(rows * array.shape[1] + columns) % 2, rows % 2]]
+    scrambled = np.random.default_rng(SIGN_SEED).integers(0, 2, array.shape)
+    signs = [np.where(pattern == 0, 1.0, -1.0) for pattern in [(rows * array.shape[1] + columns) % 2, rows % 2, scrambled]]
     column_scale = np.nan_to_num(np.abs(array)).max(axis=0)
     nudges = [imputed(array * (1 + NUDGE * sign)) for sign in signs]
     nudges += [imputed(array + NUDGE * column_scale * sign) for sign in signs] if by_column else []
@@ -174,11 +178,21 @@ def offset_table() -> list[list]:
 
 def unstable_cases() -> list[dict]:
     """Tables found in review. "collinear": the fills are LAPACK's rounding. "offset": the fill moves with a
-    rounding-sized change to the inputs, but is fixed by the inputs given, and the engine must reproduce it."""
+    rounding-sized change to the inputs, but is fixed by the inputs given, and the engine must reproduce it.
+    "outside": the fill is decided by a tiny overlap of nearly orthogonal columns of very different sizes, or by a
+    rounded mean, and the engine only has to answer finite fills."""
     near = [[1000.0, 1000.0, 1000.0], [2000.0, 2000.001, 2000.0], [3000.0, 3000.0, 3000.0], [4000.0, 4000.0, 4000.0], [4000.0, 0.0, None]]
     exact = [[1000.0, 1000.0, 1000.0], [2000.0, 2000.0, 2000.0], [3000.0, 3000.0, 3000.0], [4000.0, 4000.0, 4000.0], [4000.0, 0.0, None]]
-    overlaps = [unstable_case(overlap_table(rows, small), "overlap") for rows, small in [(128, 2.56e-14), (4, 1e-15)]]
+    overlaps = [unstable_case(overlap_table(rows, small), "outside") for rows, small in [(128, 2.56e-14), (4, 1e-15)]]
+    overlaps += [unstable_case(alternating_offset_table(), "outside")]
     return [unstable_case(near, "collinear"), unstable_case(exact, "collinear"), unstable_case(offset_table(), "offset")] + overlaps
+
+
+def alternating_offset_table() -> list[list]:
+    """A predictor's spread far below its mean, with the target known only on every other row: the fill hangs on
+    rounding the mean, and only signs that vary among the known rows move it."""
+    c = 1e15 + 0.5
+    return [[c - 64.0, -64.0], [0.0, None], [c + 64.0, 64.0], [0.0, None]] * 6
 
 
 def overlap_table(rows: int, small: float) -> list[list]:

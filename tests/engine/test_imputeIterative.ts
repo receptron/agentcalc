@@ -150,9 +150,16 @@ describe("against scikit-learn", () => {
   });
 });
 
-// Matrices with columns near the subnormals and cancellation residue: rotating the residue kept the pair-judged sweeps
-// going to their limit.
+// Matrices with columns near the subnormals that kept the pair-judged sweeps going to their limit: the last one's
+// tangent, γ/(β − α) beside a much longer partner, rounded to 0 where θ overflows.
 const ROUNDING_BACK: number[][][] = [
+  [
+    [9.39453918754206e-294, 0, 2, -3, 0],
+    [-6.26302612502804e-294, 4, -1, 0, 2],
+    [-1.252605225005608e-293, 0, -4, 0, -3],
+    [0, 0, 0, -3, 4],
+    [-6.26302612502804e-294, 1, -1, 0, 1],
+  ],
   [
     [0, 0, 0],
     [0, -1, 1.909335227187253e-152],
@@ -170,9 +177,22 @@ const ROUNDING_BACK: number[][][] = [
 
 // Columns whose squared lengths underflow though the columns are not 0: still rotated, on the pair shifted.
 const UNDERFLOWING = [
-  [1, 0, 0],
-  [0, 1e-200, 1e-200],
-  [0, 0, 1e-200],
+  [
+    [1, 0, 0],
+    [0, 1e-200, 1e-200],
+    [0, 0, 1e-200],
+  ],
+  [
+    [1, 1e-200],
+    [0, 1e-200],
+  ],
+  [
+    [-1, -1.101803207925311e-280, 0],
+    [2, 1.101803207925311e-280, 0],
+    [1, 0, 0],
+    [-2, 1.6527048118879665e-280, -2],
+    [-1, -1.101803207925311e-280, 4],
+  ],
 ];
 const ORTHOGONAL = 1e-12;
 
@@ -195,15 +215,17 @@ const SUBNORMAL_ENTRIES: number[][][] = [
 ];
 
 describe("the pair-judged SVD near the subnormals", () => {
-  it("makes columns orthogonal whose squared lengths underflow", () => {
-    const svd = tallKeptSvd(UNDERFLOWING, 0, { sweeps: 0 }, "pair");
-    assert.ok(!isSpreadsheetErrorValue(svd));
-    const left = columnsOf(svd.u);
-    assert.equal(left.length, UNDERFLOWING.length);
-    left.forEach((a, i) => left.forEach((b, j) => assert.ok(Math.abs(dotOf(a, b) - (i === j ? 1 : 0)) < ORTHOGONAL, `${i},${j}: ${dotOf(a, b)}`)));
+  it("makes columns orthogonal whose squared lengths underflow, beside a tiny partner or a large one", () => {
+    UNDERFLOWING.forEach((matrix) => {
+      const svd = tallKeptSvd(matrix, 0, { sweeps: 0 }, "pair");
+      assert.ok(!isSpreadsheetErrorValue(svd));
+      const left = columnsOf(svd.u);
+      assert.equal(left.length, matrix[0]?.length);
+      left.forEach((a, i) => left.forEach((b, j) => assert.ok(Math.abs(dotOf(a, b) - (i === j ? 1 : 0)) < ORTHOGONAL, `${i},${j}: ${dotOf(a, b)}`)));
+    });
   });
 
-  it("settles where a column shrinks to residue or holds only subnormal entries", () => {
+  it("settles beside columns of very different lengths, and where a column holds only subnormal entries", () => {
     [...ROUNDING_BACK, ...SUBNORMAL_ENTRIES].forEach((matrix) => {
       const svd = tallKeptSvd(matrix, 0, { sweeps: 0 }, "pair");
       assert.ok(!isSpreadsheetErrorValue(svd) && svd.values.every(Number.isFinite), JSON.stringify(matrix));
@@ -256,10 +278,10 @@ describe("the tables at the edges of the contract", () => {
 });
 
 describe("the tables the stability screen sets aside", () => {
-  it("fills nearly orthogonal predictors of very different sizes, outside the contract", () => {
-    const overlap = UNSTABLE.filter(({ kind }) => kind === "overlap");
-    assert.ok(overlap.length > 0);
-    overlap.forEach(({ rows }) => {
+  it("answers finite fills where a tiny overlap or a rounded mean decides them, outside the contract", () => {
+    const outside = UNSTABLE.filter(({ kind }) => kind === "outside");
+    assert.ok(outside.length > 0);
+    outside.forEach(({ rows }) => {
       const answer = imputed(
         rows.map((row) => row.map(placed)),
         "iterative",

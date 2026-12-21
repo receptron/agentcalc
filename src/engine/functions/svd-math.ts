@@ -16,6 +16,7 @@ import {
   needsRotation,
   leadingSign,
   rotatePair,
+  type Rotation,
   roundingFloor,
   shiftedMatrix,
   timesSign,
@@ -48,8 +49,8 @@ function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor:
 }
 
 /** Below what a pair is taken as orthogonal: "matrix", the matrix's own rounding, or "pair", only its own cosine. In
- *  "pair" a rotation is permitted when |γ| passes the rounding of the pair's dot product and neither column has shrunk
- *  to the rounding of its own largest length nor has only subnormal entries. */
+ *  "pair" a rotation is permitted when |γ| passes the rounding of the pair's dot product, n·ε times the two columns'
+ *  lengths, and neither column has only subnormal entries. */
 export type RotationFloor = "matrix" | "pair";
 
 // Below this a squared length has lost digits to the subnormal range (2^-1022 is the smallest normal double).
@@ -62,52 +63,70 @@ function pairShift(largest: number): [number, number] {
   return [2 ** -half, 2 ** (half - exponent)];
 }
 
+/** A pair's α, β and γ, and the two powers of two they were taken at (1 and 1 when unshifted). */
+interface ShiftedProducts {
+  products: [number, number, number];
+  shift: [number, number];
+}
+
 /** α, β and γ of a pair; when either squared length is near the subnormals (or has underflowed to 0 though the column
  *  is not 0), they are taken on the pair shifted together by `largest`'s power of two, which loses nothing and leaves
  *  the angle between the columns as it is. */
-function pairProducts(wi: readonly number[], wj: readonly number[], products: [number, number, number], largest: number): [number, number, number] {
-  if (Math.min(products[0], products[1]) >= SUBNORMAL_RISK || largest === 0) return products;
-  const [first, second] = pairShift(largest);
+function pairProducts(wi: readonly number[], wj: readonly number[], products: [number, number, number], largest: number): ShiftedProducts {
+  if (Math.min(products[0], products[1]) >= SUBNORMAL_RISK || largest === 0) return { products, shift: [1, 1] };
+  const shift = pairShift(largest);
+  const [first, second] = shift;
   const shiftedDot = (a: readonly number[], b: readonly number[]): number =>
     a.reduce((sum, value, k) => sum + value * first * second * ((b[k] ?? 0) * first * second), 0);
-  return [shiftedDot(wi, wi), shiftedDot(wj, wj), shiftedDot(wi, wj)];
+  return { products: [shiftedDot(wi, wi), shiftedDot(wj, wj), shiftedDot(wi, wj)], shift };
 }
 
 // Below the smallest normal double an entry holds fewer digits than a double, and rotations only shed them.
 const SMALLEST_NORMAL = 2 ** -1022;
 
-/** A column's largest entry, its length, and the largest length it has had; kept up to date as it rotates. */
+/** A column's largest entry and its length, kept up to date as it rotates. */
 interface ColumnSize {
   largest: number;
   length: number;
-  peak: number;
 }
 
-/** `column`'s size now, its peak carried on from `before`; the length is taken without underflow. */
-function sizeOf(column: readonly number[], before?: ColumnSize): ColumnSize {
+/** `column`'s size, its length taken without underflow. */
+function sizeOf(column: readonly number[]): ColumnSize {
   const squared = dot(column, column);
-  const length = squared >= SUBNORMAL_RISK ? Math.sqrt(squared) : euclidean(column);
-  return { largest: largestMagnitude(column), length, peak: Math.max(before?.peak ?? 0, length) };
+  return { largest: largestMagnitude(column), length: squared >= SUBNORMAL_RISK ? Math.sqrt(squared) : euclidean(column) };
 }
 
-/** Whether a column has nothing to rotate: it has shrunk to the rounding of its own largest length, n·ε of it
- *  (cancellation residue, which rotations only reshuffle, as in a rank-deficient matrix; a zero column too), or its
- *  entries are all subnormal and hold too few digits for rotations to settle. */
-const isSpent = ({ largest, length, peak }: ColumnSize, size: number): boolean => length <= Number.EPSILON * size * peak || largest < SMALLEST_NORMAL;
+/** Whether a column has nothing to rotate: its entries are all subnormal (or 0), too few digits for rotations to settle. */
+const isSpent = ({ largest }: ColumnSize): boolean => largest < SMALLEST_NORMAL;
 
-/** rotate judged on the pair alone: √α·√β taken apart, so two small lengths do not underflow to a zero bar; a spent
- *  column, judged on its own `sizes`, never on its partner's, has nothing to rotate. */
+// Past this ratio of |β − α| to |γ|, θ = (β − α)/2γ can overflow; the tangent is then 1/2θ to double precision.
+const TANGENT_ONLY = 2 ** 500;
+
+/** jacobiRotation, with the tangent taken as γ/(β − α) where θ would overflow and round the angle to 0. */
+function pairRotation(alpha: number, beta: number, gamma: number): Rotation {
+  if (Math.abs(beta - alpha) <= TANGENT_ONLY * Math.abs(gamma)) return jacobiRotation(alpha, beta, gamma);
+  const tangent = gamma / (beta - alpha);
+  const cos = 1 / Math.hypot(1, tangent);
+  return { cos, sin: tangent * cos };
+}
+
+/** rotate judged on the pair alone: the bar is the product of the two lengths, so a small length does not underflow to
+ *  a zero bar, and the rotation is taken from α, β and γ, which stays right where β underflows beside α; a column
+ *  of only subnormal entries, judged on its own `sizes`, has nothing to rotate. */
 function rotateOnOwnCosine(work: Matrix, vColumns: Matrix, [i, j]: [number, number], sizes: ColumnSize[]): boolean {
   const [wi = [], wj = []] = [work[i], work[j]];
   const [si, sj] = [sizes[i], sizes[j]];
-  if (si === undefined || sj === undefined || isSpent(si, wi.length) || isSpent(sj, wj.length)) return false;
-  const [alpha, beta, gamma] = pairProducts(wi, wj, [dot(wi, wi), dot(wj, wj), dot(wi, wj)], Math.max(si.largest, sj.largest));
-  if (alpha === 0 || beta === 0 || Math.abs(gamma) <= Number.EPSILON * wi.length * Math.sqrt(alpha) * Math.sqrt(beta)) return false;
-  const rotation = jacobiRotation(alpha, beta, gamma);
+  if (si === undefined || sj === undefined || isSpent(si) || isSpent(sj)) return false;
+  const { products, shift } = pairProducts(wi, wj, [dot(wi, wi), dot(wj, wj), dot(wi, wj)], Math.max(si.largest, sj.largest));
+  const [alpha, beta, gamma] = products;
+  const shifted = (length: number): number => length * shift[0] * shift[1];
+  // The lengths, not √α and √β: a column far smaller than its partner keeps its length where its square underflows.
+  if (Math.abs(gamma) <= Number.EPSILON * wi.length * shifted(si.length) * shifted(sj.length)) return false;
+  const rotation = pairRotation(alpha, beta, gamma);
   rotatePair(wi, wj, rotation);
   rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
-  sizes[i] = sizeOf(wi, si);
-  sizes[j] = sizeOf(wj, sj);
+  sizes[i] = sizeOf(wi);
+  sizes[j] = sizeOf(wj);
   return true;
 }
 
