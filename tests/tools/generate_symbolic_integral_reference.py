@@ -141,6 +141,25 @@ CASES = [
     ("x*CSC(x)*COT(x)", x * sp.csc(x) * sp.cot(x), [(0.2, 3)]),
     ("SEC(x)*TAN(x)", sp.sec(x) * sp.tan(x), [(-1.4, 1.4)]),
     ("CSC(2*x)*COT(2*x)", sp.csc(2 * x) * sp.cot(2 * x), [(0.1, 1.5)]),
+    # Substitution t = g(x) for a polynomial g of degree 2 or more, the rest of the product a constant times g'.
+    ("x*EXP(x^2)", x * sp.exp(x**2), [(-1, 1.5), (0, 2)]),
+    ("(2*x + 1)*COS(x^2 + x)", (2 * x + 1) * sp.cos(x**2 + x), [(-2, 1)]),
+    ("x^2*SIN(x^3)", x**2 * sp.sin(x**3), [(-1, 1.2)]),
+    ("SINH(x^2)*3*x", sp.sinh(x**2) * 3 * x, [(-1, 2)]),
+    ("x*COSH(1 - x^2)", x * sp.cosh(1 - x**2), [(-1.5, 1)]),
+    ("x*SQRT(x^2 + 1)", x * sp.sqrt(x**2 + 1), [(-2, 3)]),
+    ("x^2*POWER(x^3 + 1, 1/3)", x**2 * sp.cbrt(x**3 + 1), [(0, 2)]),
+    ("(x^2 + 1)^-1.5*x", (x**2 + 1) ** sp.Rational(-3, 2) * x, [(-2, 3)]),
+    ("x/SQRT(1 - x^2)", x / sp.sqrt(1 - x**2), [(-0.9, 0.5)]),
+    ("(4*x - 2)/(x^2 - x + 3)^(1/3)", (4 * x - 2) / sp.cbrt(x**2 - x + 3), [(-1, 2)]),
+    ("x^3/(x^4 + 1)", x**3 / (x**4 + 1), [(-1, 2)]),
+    ("x^3*(x^4 + 2)^-2", x**3 * (x**4 + 2) ** -2, [(-1, 2)]),
+    ("x*2^(x^2)", x * 2 ** (x**2), [(-1, 1.5)]),
+    ("x*TAN(x^2)", x * sp.tan(x**2), [(-1, 1.1)]),
+    ("x*TANH(x^2 - 1)", x * sp.tanh(x**2 - 1), [(-2, 1.5)]),
+    ("x*COT(x^2)", x * sp.cot(x**2), [(0.5, 1.5)]),
+    ("x*SEC(x^2)", x * sp.sec(x**2), [(-1, 1.1)]),
+    ("x*CSC(x^2)", x * sp.csc(x**2), [(0.5, 1.5)]),
 ]
 
 

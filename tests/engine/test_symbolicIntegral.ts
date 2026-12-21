@@ -11,13 +11,24 @@ import { formulaValue } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
+import {
+  baseSeed,
+  closeTo,
+  coefficient,
+  derivativeMatches,
+  difference,
+  FUNCTIONS,
+  generatedBody,
+  integralMatches,
+  integralOf,
+  point,
+  POINT_RANGE,
+  SMALL,
+  valueAt,
+} from "./symbolicIntegralChecks.ts";
 
 // F(b) − F(a) from a few dozen operations against sympy's 30-digit value.
 const AGREEMENT = 1e-9;
-// F' is DERIV.TEXT's text of F, so its rounding is that of two texts' worth of operations.
-const DERIVATIVE_AGREEMENT = 1e-8;
-// INTEGRATE's own default tolerance is 1.49E-8.
-const QUADRATURE_AGREEMENT = 1e-7;
 
 type Interval = [number, number, number];
 
@@ -35,21 +46,6 @@ const isIntegralCase = (value: unknown): value is IntegralCase =>
   Reflect.get(value, "intervals").every(isInterval);
 
 const cases = referenceCases("symbolic-integral-reference.json", isIntegralCase);
-
-const closeTo = (actual: unknown, expected: number, tolerance: number): boolean =>
-  typeof actual === "number" && Math.abs(actual - expected) <= tolerance * Math.max(1, Math.abs(expected));
-
-/** INTEG.TEXT's answer for a body in x. */
-const integralOf = (body: string): unknown => formulaValue(`=INTEG.TEXT(LAMBDA(x, ${body}))`);
-
-/** The text's value at `point`, re-entered as a LAMBDA. */
-const valueAt = (text: string, point: number): unknown => formulaValue(`=LAMBDA(x, ${text})(${point})`);
-
-/** F(b) − F(a) for the text F. */
-function difference(text: string, a: number, b: number): unknown {
-  const [upper, lower] = [valueAt(text, b), valueAt(text, a)];
-  return typeof upper === "number" && typeof lower === "number" ? upper - lower : `${String(lower)}…${String(upper)}`;
-}
 
 describe("INTEG.TEXT agrees with sympy's integrate on every interval", () => {
   cases.forEach(({ body, intervals }) => {
@@ -389,10 +385,6 @@ describe("the arguments", () => {
 });
 
 // Generated bodies inside the rules: a sum of terms, each a coefficient times one shape below.
-const SMALL = [1, 2, 3, 0.5, 1.5, -1, -2, -0.5];
-const FUNCTIONS = ["EXP", "SIN", "COS", "SINH", "COSH"];
-
-const coefficient = (random: Random): string => `(${pick(random, SMALL)})`;
 const linear = (random: Random): string => `(${pick(random, SMALL)}*x + ${pick(random, SMALL)})`;
 const polynomial = (random: Random): string => `(${coefficient(random)}*x^${pick(random, [1, 2, 3])} + ${coefficient(random)}*x + ${coefficient(random)})`;
 
@@ -439,36 +431,14 @@ const INVERSE_SHAPES: readonly ((random: Random) => string)[] = [
   (random) => `${inverseCall(random)}*x^${pick(random, [1, 2, 3])}`,
 ];
 
-/** A sum of one to three terms, each a coefficient times a shape. */
-const generatedBody = (random: Random, shapes: readonly ((random: Random) => string)[]): string =>
-  Array.from({ length: 1 + Math.floor(random() * 3) }, () => `${coefficient(random)}*${pick(random, shapes)(random)}`).join(" + ");
-
-/** F' against f at a point, both through the engine; true where f has no value there. */
-function derivativeMatches(body: string, text: string, point: number): boolean {
-  const expected = valueAt(body, point);
-  if (typeof expected !== "number") return true;
-  const derivativeText = formulaValue(`=DERIV.TEXT(LAMBDA(x, ${text}))`);
-  return typeof derivativeText === "string" && closeTo(valueAt(derivativeText, point), expected, DERIVATIVE_AGREEMENT);
-}
-
 /** Whether DERIV.TEXT's F' has a value at the point: x*x^0.5 has none at 0, where its derivative divides by x^0.5. */
 const derivativeDefined = (text: string, at: number): boolean => {
   const derivativeText = formulaValue(`=DERIV.TEXT(LAMBDA(x, ${text}))`);
   return typeof derivativeText === "string" && typeof valueAt(derivativeText, at) === "number";
 };
 
-/** F(b) − F(a) against INTEGRATE's value; true where INTEGRATE answers no number. */
-function integralMatches(body: string, text: string, a: number, b: number): boolean {
-  const expected = formulaValue(`=INTEGRATE(LAMBDA(x, ${body}), ${a}, ${b})`);
-  return typeof expected !== "number" || closeTo(difference(text, a, b), expected, QUADRATURE_AGREEMENT);
-}
-
-const POINT_RANGE = 4;
 // A point inside [−POINT_RANGE, POINT_RANGE] by this factor stays off the ends, where u = ±1.
 const INTERIOR = 0.99;
-const point = (random: Random): number => Math.round((random() * 2 - 1) * POINT_RANGE * 100) / 100;
-
-const baseSeed = Number(process.env["INTEG_SEED"] ?? Date.now() % 1_000_000);
 
 describe(`generated bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
   it("inside the rules: always integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
@@ -719,7 +689,7 @@ describe("INTEG.TEXT reads a unary minus on a factor and a constant factor writt
   });
 
   it("answers #N/A where the factors are still outside the rules", () => {
-    ["-x*TAN(x)", "-LN(x)*SIN(x)", "x*-EXP(x^2)", "EXP(x^2)*3", "-(x*TAN(x))*2"].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
+    ["-x*TAN(x)", "-LN(x)*SIN(x)", "EXP(x^2)*3", "-(x*TAN(x))*2"].forEach((body) => assert.equal(integralOf(body), "#N/A", body));
     // Each fallback reaches the same inner products again; they are integrated once, so this answers at once.
     assert.equal(integralOf(`${"2*-(".repeat(DEEP_NESTING)}ABS(x)${")".repeat(DEEP_NESTING)}`), "#N/A");
   });
