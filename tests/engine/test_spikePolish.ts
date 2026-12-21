@@ -164,8 +164,10 @@ const FAR_SAMPLES: [SpikeFamily, number[]][] = [
   ["genextreme", [0, 1, 2, 3, 4, 10, 100]],
   ["genextreme", [0, 1, 4, 5, 6, 7, 9, 10, 10, 11, 12]],
   ["t", [0, 0, 1, 2, 15]],
-  ["genextreme", [0, 0, 5, 6, 9]],
+  ["genextreme", [3, 6, 7, 8, 9, 9, 10, 11]],
 ];
+/** A t sample with values far out on both sides, and its peak's loglik. */
+const [WIDE_T, WIDE_T_LOGLIK] = [[-1e17, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1e17], -136.6414255061691];
 /** Samples t fits only at their normal limit. */
 const FAR_NORMALS = [
   [0, 0, 0, 1, 2, 3, 4, 5, 7],
@@ -244,6 +246,11 @@ describe("DIST.FIT far from 0, and at its normal limit", () => {
       const reversed = fitDistribution([...values].reverse(), family, null);
       assert.ok("parameters" in reversed && Math.abs(reversed.logLikelihood - fit.logLikelihood) <= rounding, inspect({ fit, reversed }));
     });
+  });
+
+  it("keep the peak t's search reaches where values far out on both sides dwarf the rest", () => {
+    const fit = fitDistribution(WIDE_T, "t", null);
+    assert.ok("parameters" in fit && fit.logLikelihood >= WIDE_T_LOGLIK - ROUND_OFF * (Math.abs(WIDE_T_LOGLIK) + WIDE_T.length), inspect(fit));
   });
 
   it("answer #NUM! far from 0 where t climbs toward its normal limit: the limit is the normal at the mean, which no double need hold", () => {

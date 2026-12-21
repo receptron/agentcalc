@@ -46,8 +46,6 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
   rest: no double need hold the mean. Its loglik is formed in logs from deviations scaled by the largest, and a peak
   must clear it by rounding's share of it and of one per value. It is t's `keeps`, applied to the settled point at its
   carried loc before any double is tried, so a climb toward the normal cannot become a fit through rounding loc.
-- **The free search** standardises offsets from the smallest value, carried back past loc's double, so far from 0
-  neither the values' order nor the mean's rounding moves the candidates.
 - **Room.** The settled point counts only where, for some chart, each probe (a positive parameter halved and doubled)
   is another point with a finite loglik in the chart, and, where the point is a fit (loc a double), in the fit too: on
   a spike's floor the chart still resolves a gap no fit can hold. A probe that rounds back to the point (a subnormal
@@ -86,7 +84,8 @@ genextreme's log-density, whose c ≠ 0 branch is now written through its log t.
 ## Left as it is
 
 - Far from 0 the answer is the best fit a double holds about the peak each climb reaches. A second mode no start
-  reaches is not searched, near 0 or far.
+  reaches is not searched, near 0 or far. The free search standardises about the mean, whose rounding far from 0 can
+  depend on the values' order, as on main; searching offsets from the smallest value instead lost peaks main finds.
 
 - t with loc held a little off a value can have a peak whose room test leaves the arithmetic: halving the scale
   overflows t's log-density, which is `#NUM!` as on main. That limit is t's density, shared with `DIST`, not this fix.

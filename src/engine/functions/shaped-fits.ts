@@ -100,22 +100,20 @@ function climbed(search: Search, data: Standardised, held: number | null): Famil
 /** Every finite admissible climb, converged or not (polishing settles one still rising), in the user's units. A held
  *  loc is the standardised data's origin, so one a few ulps off a value stays off it; it comes back as given (−0 too). */
 function candidates(search: Search, values: number[], loc: number | null): Point[] {
-  const anchor = loc === null ? smallest(values) : 0;
-  const data = loc === null ? standardised(values.map((x) => x - anchor)) : standardised(values, loc);
+  const data = standardised(values, loc);
   if (data === null) return [];
   const held = loc === null ? null : 0;
   const { likelihood, admissible } = climbing(search, data, held);
   return simplexClimbs(likelihood, search.starts(data, held), search.bounds?.(held))
     .filter((climb) => Number.isFinite(climb.value) && admissible(climb.x))
-    .map((climb) => restoredCarried(search.unpack(climb.x, held, data), data, loc, anchor));
+    .map((climb) => restoredCarried(search.unpack(climb.x, held, data), data, loc));
 }
 
-/** The fit in the user's units. A free loc is searched as an offset from the smallest value, which far from 0 neither
- *  the values' order nor their mean's rounding moves, and is carried past its double, which restoring would round away. */
-function restoredCarried(standard: FamilyParameters, data: Standardised, held: number | null, anchor: number): Point {
+/** The fit in the user's units, a free loc carried past its double, which restoring would round away. */
+function restoredCarried(standard: FamilyParameters, data: Standardised, held: number | null): Point {
   const fit = restored(standard, data);
   if (held !== null) return { fit: { ...fit, loc: held }, locLow: 0 };
-  const [loc, locLow] = twoSum(anchor, data.centre + data.spread * standard.loc);
+  const [loc, locLow] = twoSum(data.centre, data.spread * standard.loc);
   return { fit: { ...fit, loc }, locLow };
 }
 
