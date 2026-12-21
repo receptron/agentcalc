@@ -45,14 +45,17 @@ sign of k or of F is written once, in front. A whole 1 − e is written as the p
   So `(x + 1)^(-1 + (0.1 + 0.2 - 0.3)*256)` stays `LN(ABS(x + 1))`, as on main, and `x^3/(x^4 + 2)^(1 + …)` gives
   `1/4*LN(ABS(x^4 + 2))`.
 - **Reading r.** r is read with the ratio reader's own bounds; the by-parts degree cap does not apply.
-- **A part with x that reads as a constant** (#344) skips the engine-value check in the shared reader, for this rule
-  as for every rule. It is fixed there, not here.
+- **Cancellation the engine does not do** (#344): the shared reader checks a part against the engine only where it is
+  written from numbers alone. So a part with x that reads as a constant, and terms in x whose coefficients cancel
+  exactly but not as the engine computes them (`C*x - 99999999999999*x` for a C read as 10^14 that the engine has one
+  unit higher), are read as written, for this rule as for every rule. They are fixed there, by #344's rule of which
+  cancellations are permitted, not here.
 - **Where the text has a value**, within the double range of its intermediate steps and apart from the fifth
   family's SEC and CSC gaps (both stated in the function list). g, the call, and a SQRT or a power that is not whole the body divides by are the body's own nodes, so
   F(g) is evaluated over the same doubles as the body. SQRT(g) and g^(3/2) both need g ≥ 0; g·g^e and g/g^e have a
   value wherever g^e does; LN(ABS(g)) wherever g ≠ 0, as 1/g needs. The SEC and CSC gaps of the fifth family carry over.
 - **Order.** The body is integrated twice at most: first with the substitution rule off, and only if that fails, again
-  with it on. So every body the other rules took keeps its text, retries included: an outer product's all-factor
+  with it on, each part the first pass integrated keeping that text. So every body the other rules took keeps its text, and so does each part of a sum, retries included: an outer product's all-factor
   retry, where a constant brings a coefficient back below 10^15, would otherwise lose to substitution on an inner
   product. On the second pass the rule sits after partial fractions for a ratio, and in a product after EXP times SIN
   or COS, the SIN and COS products and the secant rule, before the parts rule. A g of degree 1 is left to the other rules.

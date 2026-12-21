@@ -738,8 +738,7 @@ function rationalIntegral(context: Context, ratio: Ratio): Expr | null {
 const hasNonFinite = (node: Expr): boolean => (node.kind === "number" ? !Number.isFinite(node.value) : childrenOf(node).some(hasNonFinite));
 
 // Nodes are interned, so a subtree the product rule's fallbacks reach again is integrated once, not once per path.
-function memoised(integrateOnce: Integrate): Integrate {
-  const integrated = new Map<Expr, Expr | null>();
+function memoised(integrateOnce: Integrate, integrated: Map<Expr, Expr | null>): Integrate {
   return (node) => {
     const known = integrated.get(node);
     if (known !== undefined) return known;
@@ -761,11 +760,16 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
     rationals: new Map<string, Expr | null>(),
     failedDenominators: new Set<string>(),
   };
-  return integratePass({ ...shared, substitution: false }, body) ?? integratePass({ ...shared, substitution: true }, body);
+  const firstPass = new Map<Expr, Expr | null>();
+  const integral = integratePass({ ...shared, substitution: false }, body, firstPass);
+  if (integral !== null) return integral;
+  // A part the first pass integrated keeps that text inside the whole the second pass takes, as it would alone.
+  const integrated = [...firstPass].filter((entry): entry is [Expr, Expr] => entry[1] !== null);
+  return integratePass({ ...shared, substitution: true }, body, new Map<Expr, Expr | null>(integrated));
 }
 
-/** ∫ body on one pass of the rules, each node integrated once on it. */
-function integratePass(context: Context, body: Expr): Expr | null {
+/** ∫ body on one pass of the rules, each node integrated once on it and recorded in `integrated`. */
+function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr | null>): Expr | null {
   const { algebra, mentions } = context;
   const integrateOnce: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
@@ -781,6 +785,6 @@ function integratePass(context: Context, body: Expr): Expr | null {
     if (node.kind === "call") return callRule(context, node);
     return node.kind === "arithmetic" ? arithmeticRule(context, integrate, node) : null;
   };
-  const integrate = memoised(integrateOnce);
+  const integrate = memoised(integrateOnce, integrated);
   return integrate(body);
 }

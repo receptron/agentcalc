@@ -40,11 +40,16 @@ describe("INTEG.TEXT's substitution rule", () => {
     assert.equal(integralOf("x^3*(x^4 + 2)/(x^4 + 2)^2"), "1/8*LN(ABS((x^4 + 2)^2))");
     assert.equal(integralOf("x^3*(x^4 + 2)/POWER(x^4 + 2, 2)"), "1/8*LN(ABS(POWER(x^4 + 2, 2)))");
     assert.equal(integralOf("x^30/(x^31 + 2)"), "1/31*LN(ABS(x^31 + 2))");
-    // Every other rule is tried on the whole body first, an outer product's retry with its constant included.
-    ["((x^2 + 1)/2)^-1", "POWER((x^2 + 1)/2, -1)"].forEach((divisor) =>
-      ["x", "x, abs"].forEach((parameters) =>
-        assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(${parameters}, 0.5*((600000000000000*x + 0)*${divisor})))`), "300000000000000*LN(x^2 + 1)"),
-      ),
+    // Every other rule is tried on the whole body first, an outer product's retry with its constant included, and a
+    // part they integrate keeps that text in a sum the rule completes.
+    const retried = (divisor: string): string => `0.5*((600000000000000*x + 0)*${divisor})`;
+    const bodies = ["((x^2 + 1)/2)^-1", "POWER((x^2 + 1)/2, -1)"].flatMap((divisor) => [
+      [retried(divisor), "300000000000000*LN(x^2 + 1)"],
+      [`${retried(divisor)} + x*EXP(x^2)`, "300000000000000*LN(x^2 + 1) + 1/2*EXP(x^2)"],
+      [`${retried(divisor)} - x*EXP(x^2)`, "300000000000000*LN(x^2 + 1) - 1/2*EXP(x^2)"],
+    ]);
+    bodies.forEach(([body = "", text]) =>
+      ["x", "x, abs"].forEach((parameters) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(${parameters}, ${body}))`), text, `${parameters}: ${body}`)),
     );
     // A ratio partial fractions split keeps its text.
     assert.equal(integralOf("x/(x^2 + 1)"), "1/2*LN(x^2 + 1)");
