@@ -9,6 +9,11 @@ import { formulaValue } from "./formulaAnswers.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { baseSeed, derivativeMatches, FUNCTIONS, generatedBody, integralMatches, integralOf, point, valueAt } from "./symbolicIntegralChecks.ts";
 
+// Read exactly as 10^14, a whole number; the engine computes 10^14 + 1, as (0.1 + 0.2 − 0.3) is 2⁻⁵⁴ there.
+const ONE_UNIT_OFF = "(100000000000000+(0.1+0.2-0.3)*2^30*2^24)";
+// Read exactly as 0; the engine computes 2⁻⁴⁶.
+const ROUNDING_SIZED = "(0.1+0.2-0.3)*256";
+
 describe("INTEG.TEXT's substitution rule", () => {
   it("integrates r·f(g) as k·F(g) for a polynomial g of degree 2 or more and r = k·g′, over the body's own g", () => {
     assert.equal(integralOf("x*EXP(x^2)"), "1/2*EXP(x^2)");
@@ -38,6 +43,17 @@ describe("INTEG.TEXT's substitution rule", () => {
     // A ratio partial fractions split keeps its text.
     assert.equal(integralOf("x/(x^2 + 1)"), "1/2*LN(x^2 + 1)");
   });
+});
+
+describe("INTEG.TEXT's substitution rule, read against the engine", () => {
+  it("keeps the logarithm where e + 1 is exactly 0 and the engine has a rounding-sized number, and an exponent near −1 it reads alike", () => {
+    [`(x + 1)^(-1 + ${ROUNDING_SIZED})`, `x^3/(x^4 + 2)^(1 + ${ROUNDING_SIZED})`].forEach((body) => {
+      const text = String(integralOf(body));
+      assert.ok(text.startsWith("LN(") || text.startsWith("1/4*LN("), `${body}: ${text}`);
+      [0.5, 1.5, 3].forEach((at) => assert.ok(derivativeMatches(body, text, at), `${body}: F' of ${text} at ${at}`));
+    });
+    assert.equal(integralOf("(x + 1)^-0.9999"), "10000*((x + 1)*(x + 1)^-0.9999)");
+  });
 
   it("has a value wherever the body does, g crossing 0 included", () => {
     ["x*SQRT(x^2 - 1)", "x/SQRT(2 - x^2)", "x*(x^2 - 1)^(1/3)", "x/(x^2 - 2)^(1/3)", "x^3/(x^4 - 2)", "x*(x^2 - 1)^(2/3)"].forEach((body) => {
@@ -48,7 +64,9 @@ describe("INTEG.TEXT's substitution rule", () => {
       );
     });
   });
+});
 
+describe("the bodies outside INTEG.TEXT's substitution rule", () => {
   it("answers #N/A where r is no constant times g′, f is outside the table, or k is past 10^15", () => {
     [
       "x*EXP(x^2)*x",
@@ -73,6 +91,10 @@ describe("INTEG.TEXT's substitution rule", () => {
       "x*(x^2 + 1)^(-1 + 1/2^46 - (0.1 + 0.2 - 0.3)*256)",
       "x/(x^2 + 1)^(1 - 1/2^46 + (0.1 + 0.2 - 0.3)*256)",
       "(x + 1)^(-1 + 1/2^46 - (0.1 + 0.2 - 0.3)*256)",
+      // A whole exponent read one unit off the engine's would flip a negative base's sign.
+      `x*(x^2 - 2)^-${ONE_UNIT_OFF}`,
+      `x/(x^2 - 2)^${ONE_UNIT_OFF}`,
+      `(x - 2)^-${ONE_UNIT_OFF}`,
     ].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));
   });
 });

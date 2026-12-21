@@ -7,7 +7,8 @@
  * - over a divisor: 1/SQRT(t), F(t) = 2·SQRT(t), and 1/tᵉ, the divisor's base or the whole divisor as t (g alone being
  *   e = 1, F = LN|t|).
  * F is written over the body's own g; a SQRT or a power that is not whole the body divides by is kept as written, and a
- * whole one becomes g to a whole power, so F has a value wherever the body does. Pure: it only builds expressions with
+ * whole one becomes g to a whole power, so F has a value wherever the body does, within the double range of its steps
+ * and the SEC and CSC gaps of symbolic-integral-tangent.ts. Pure: it only builds expressions with
  * the writer it is given.
  */
 

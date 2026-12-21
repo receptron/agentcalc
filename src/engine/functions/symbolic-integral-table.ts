@@ -8,7 +8,7 @@ import type { Fraction } from "./rational-math";
 import { divide, fraction, isZero } from "./rational-polynomial-math";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import type { Expr } from "./symbolic-expression";
-import { agreesWithEngine, floatOf } from "./symbolic-float";
+import { floatOf } from "./symbolic-float";
 import { LARGEST_WRITTEN } from "./symbolic-rational-reader";
 
 export const fits = (n: bigint): boolean => (n < 0n ? -n : n) <= LARGEST_WRITTEN;
@@ -84,11 +84,22 @@ export function evaluatedRaise(exponent: Expr | null, sign: 1 | -1): number | nu
   return e === null ? null : 1 + sign * e;
 }
 
+// The text's slope is the body's times (m + 1 as the engine has it)/(m + 1 exact): kept within this of 1, relative.
+const RAISED_AGREEMENT = 1e-10;
+
+/**
+ * Whether m + 1 exact and as the engine computes it agree: equal for a whole one, whose parity decides the sign of a
+ * negative base's power, else within RAISED_AGREEMENT, as dividing by m + 1 magnifies what rounding left in m.
+ */
+function raiseAgrees(raised: Fraction, evaluated: number): boolean {
+  const exact = Number(raised.numerator) / Number(raised.denominator);
+  return raised.denominator === 1n ? evaluated === exact : Math.abs(evaluated - exact) <= RAISED_AGREEMENT * Math.abs(exact);
+}
+
 /** scale·∫tᵐ dt at t = base: LN(ABS(base)) for raised = 0, base^raised for a whole raised, else the written power over raised; null past 10^15. */
 export function powerIntegral(algebra: ExactWriter, { base, raised, written: power, evaluated }: RaisedPower, scale: Fraction): Expr | null {
-  // Dividing by m + 1 magnifies what rounding left in m: where the engine's m is −1 and the exact one is not, the text is flat.
-  if (evaluated !== null && !agreesWithEngine(raised, evaluated)) return null;
   if (isZero(raised)) return scaled(algebra, scale, algebra.call("LN", algebra.call("ABS", base)));
+  if (evaluated !== null && !raiseAgrees(raised, evaluated)) return null;
   const whole = raised.denominator === 1n ? fractionExpr(algebra, raised) : null;
   if (raised.denominator === 1n && whole === null) return null;
   return scaled(algebra, divide(scale, raised), whole === null ? power() : algebra.power(base, whole));

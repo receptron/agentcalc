@@ -32,14 +32,21 @@ sign of k or of F is written once, in front. A whole 1 − e is written as the p
 - **Method.** d/dx F(g(x)) = f(g(x))·g′(x), so ∫k·g′·f(g) dx = k·F(g). r = k·g′ is checked exactly
   (`substitution-math.ts`, pure).
 - **The exponent as the engine computes it.** An exponent written from numbers alone is read exactly only where the
-  engine agrees up to rounding, and dividing by e + 1 (or 1 − e) magnifies that rounding. So e + 1 must agree with the
-  engine's own e + 1 too; `x*(x^2 + 1)^(-1 + 1/2^46 - (0.1 + 0.2 - 0.3)*256)`, whose exponent the engine computes as
-  −1, is `#N/A`. The check is in the power rule both this rule and the core table's u^e use, so it fixes the core
-  table's `(x + 1)^(…)` too, which wrote a flat text there.
+  engine agrees up to rounding. The power rule divides by e + 1 (or 1 − e), which magnifies that rounding, and a whole
+  e + 1 decides the sign of a negative base's power. So where e + 1 is not 0, it must agree with e + 1 as the engine
+  computes it: exactly where it is whole, and within `RAISED_AGREEMENT`, relative, otherwise.
+  `x*(x^2 + 1)^(-1 + 1/2^46 - (0.1 + 0.2 - 0.3)*256)`, whose exponent the engine computes as −1, is `#N/A`. So is a
+  whole exponent read one unit off the engine's, such as `100000000000000 + (0.1 + 0.2 - 0.3)*2^30*2^24`. The check
+  is in the power rule both this rule and the core table's u^e use, so it covers the core table too.
+- **Exempt: e + 1 exactly 0.** The logarithm divides by nothing. Where the engine has e + 1 as a rounding-sized
+  number instead, the text's slope differs from the body's by that number times ln g, relatively, which is rounding.
+  So `(x + 1)^(-1 + (0.1 + 0.2 - 0.3)*256)` stays `LN(ABS(x + 1))`, as on main, and `x^3/(x^4 + 2)^(1 + …)` gives
+  `LN(ABS(x^4 + 2))`.
 - **Reading r.** r is read with the ratio reader's own bounds; the by-parts degree cap does not apply.
 - **A part with x that reads as a constant** (#344) skips the engine-value check in the shared reader, for this rule
   as for every rule. It is fixed there, not here.
-- **Where the text has a value.** g, the call, and a SQRT or a power that is not whole the body divides by are the body's own nodes, so
+- **Where the text has a value**, within the double range of its intermediate steps and apart from the fifth
+  family's SEC and CSC gaps (both stated in the function list). g, the call, and a SQRT or a power that is not whole the body divides by are the body's own nodes, so
   F(g) is evaluated over the same doubles as the body. SQRT(g) and g^(3/2) both need g ≥ 0; g·g^e and g/g^e have a
   value wherever g^e does; LN(ABS(g)) wherever g ≠ 0, as 1/g needs. The SEC and CSC gaps of the fifth family carry over.
 - **Order.** The rule is tried after the earlier product rules, and after partial fractions for a ratio, so every
@@ -62,7 +69,8 @@ sympy 1.14.0 `integrate`, each value checked against scipy 1.18.1 `quad` by the 
 - `src/engine/functions/substitution-math.ts` (pure): `substitutionScale(r, g)` gives k with r = k·g′, else null.
 - `src/engine/functions/symbolic-integral-substitution.ts`: reads a factor or a divisor as f(g) and writes k·F(g).
 - `src/engine/functions/symbolic-integral-table.ts`: the pieces both rule files share, moved out of
-  `symbolic-integral.ts` unchanged (exact coefficients, the cycling table, the power rule over a written base).
+  `symbolic-integral.ts` (exact coefficients, the cycling table, the power rule over a written base), unchanged but
+  for the exponent check above.
 - `src/engine/functions/symbolic-integral.ts`: tries the rule in `varyingProduct` and for a quotient with x on both sides.
 
 ## Tests
