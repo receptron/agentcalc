@@ -26,7 +26,7 @@ kept, screened by the rest, as the engine is held to scikit-learn's fills there 
 keeps tables found by review, each checked to be caught by the screen, with scikit-learn's fills.
 
 Each "ridges" entry is BayesianRidge() fitted to x (rows) and y: its coef_ and intercept_, over tall, square and
-wide x, a constant y, a constant column, a single row, a large intercept and predictors of very different sizes
+wide x, a constant y, a constant column, a single row, a large intercept, a fit that runs to the update cap, and predictors of very different sizes
 (small columns beside 1e18 and 1e100, a small correlated part beside a large one, a small pair beside 1e140 at two sizes, sparse 0/1 tables, and a 0/1 table with dependent columns).
 
 Writes tests/engine/fixtures/impute-iterative-reference.json, which tests/engine/test_imputeIterative.ts
@@ -321,6 +321,15 @@ def ridge(xs: list[list[float]], ys: list[float]) -> dict:
     return {"x": xs, "y": ys, "coef": [float(c) for c in fit.coef_], "intercept": float(fit.intercept_)}
 
 
+def capped_ridge() -> dict:
+    """Four identical predictors whose updates never settle: the fit stops at BayesianRidge's update cap, and its
+    coefficients show where that cap is."""
+    xs = [[-1.0] * 4, [1.0] * 4, [0.0] * 4, [0.0] * 4]
+    ys = [-50.0, 50.0, -85.5, 85.5]
+    assert BayesianRidge().fit(np.array(xs), np.array(ys)).n_iter_ == BayesianRidge().max_iter, "the fit settled"
+    return ridge(xs, ys)
+
+
 def ridge_cases(rng: random.Random) -> list[dict]:
     cases = []
     for rows, width in RIDGE_SHAPES:
@@ -330,6 +339,7 @@ def ridge_cases(rng: random.Random) -> list[dict]:
     cases.append(ridge([[1.0, 2.0], [2.0, 2.0], [3.0, 2.0], [4.0, 2.0]], [1.5, 2.5, 2.0, 4.0]))
     cases.append(ridge([[1.0, 5.0], [2.0, 3.0], [3.0, 8.0]], [7.0, 7.0, 7.0]))
     cases.append(ridge([[1.0, 5.0], [2.0, 3.5], [3.0, 8.0], [4.5, 1.0]], [1e6 + 1.0, 1e6 + 2.5, 1e6 + 2.0, 1e6 + 6.0]))
+    cases.append(capped_ridge())
     for table in [mixed_scale_table(), mixed_scale_table(1e100), small_beside_large_table(), subnormal_pair_table(), subnormal_pair_table(1e-170), binary_table(), dependent_binary_table()]:
         known = table[:-1]
         cases.append(ridge([row[:-1] for row in known], [row[-1] for row in known]))
