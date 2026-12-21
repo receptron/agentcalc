@@ -51,7 +51,8 @@ within 1e-12 of |intercept| + largest coefficient × largest |x|, the terms it i
 The contract covers the tables the generator keeps. It skips a table where either tol, moved slightly, changes
 scikit-learn's answer (rounding could flip a stop and move the fills by a whole round), and a table where a
 rounding-sized change to the known values moves scikit-learn's fills by more than 1e-9 × the largest known magnitude
-in any of three sign patterns (one pseudo-random, so the signs vary among whichever rows a column is known in),
+in any of several sign patterns (along rows, down columns, and for each column with a missing cell by row among
+the rows it is known in, so a fit's training rows see both signs),
 whether the change is to each value in proportion or to every cell at its column's
 largest magnitude (near-collinear columns, where the fills are LAPACK's rounding; a spread far below a column's mean;
 nearly orthogonal predictors of very different sizes, whose tiny overlap decides the fill). The screen is empirical,

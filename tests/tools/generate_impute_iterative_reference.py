@@ -15,7 +15,7 @@ A case is skipped when one of the two stopping rules is near its threshold: the 
 IterativeImputer's tol and BayesianRidge's tol each moved by TIE_SHIFT, and a case whose answer then moves is
 one where rounding could flip a stop and change the fills by a whole round. A case is also skipped when
 scikit-learn's own answer is not stable: the known cells are moved by NUDGE of themselves, a rounding-sized
-change, in two sign patterns, and a case whose fills then move by more than UNSTABLE × the largest known magnitude is
+change, in several sign patterns (see sign_patterns), and a case whose fills then move by more than UNSTABLE × the largest known magnitude is
 one where the fills hang on rounding (near-collinear columns, where they are LAPACK's, or a spread far below a
 column's mean). The cells are also moved by NUDGE of their column's largest known magnitude, which reaches zeros and the tiny
 overlaps of nearly orthogonal columns of very different sizes. The screen is empirical: directions of change, not a
@@ -49,7 +49,6 @@ MAX_ITER = 10
 TIE_SHIFT = 1e-6
 SAME_ANSWER = 1e-11
 NUDGE = 1e-12
-SIGN_SEED = 361
 UNSTABLE = 1e-9
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "impute-iterative-reference.json"
 LETTERS = "ABCDEFGHIJ"
@@ -105,19 +104,31 @@ def near_a_stop(array: np.ndarray, out: np.ndarray) -> bool:
 
 
 def unstable(array: np.ndarray, out: np.ndarray, by_column: bool = True) -> bool:
-    """Whether a rounding-sized change to the known cells moves the fills past UNSTABLE, for any of three sign
-    patterns: alternating cell by cell along the rows, alternating down each column, and a fixed pseudo-random one
-    (which varies the signs among whichever rows a column is known in, where the first two can be constant on
-    them). The change is NUDGE of each
-    cell and, `by_column`, also NUDGE of its column's largest known magnitude, which moves a zero or a cell small
-    beside its column and so the tiny overlaps between nearly orthogonal columns of very different sizes."""
-    rows, columns = np.indices(array.shape)
-    scrambled = np.random.default_rng(SIGN_SEED).integers(0, 2, array.shape)
-    signs = [np.where(pattern == 0, 1.0, -1.0) for pattern in [(rows * array.shape[1] + columns) % 2, rows % 2, scrambled]]
+    """Whether a rounding-sized change to the known cells moves the fills past UNSTABLE, for any of the sign_patterns.
+    The change is NUDGE of each cell and, `by_column`, also NUDGE of its column's largest known magnitude, which moves
+    a zero or a cell small beside its column and so the tiny overlaps between nearly orthogonal columns of very
+    different sizes."""
+    signs = sign_patterns(array)
     column_scale = np.nan_to_num(np.abs(array)).max(axis=0)
     nudges = [imputed(array * (1 + NUDGE * sign)) for sign in signs]
     nudges += [imputed(array + NUDGE * column_scale * sign) for sign in signs] if by_column else []
     return any(moved(out, nudged, UNSTABLE * largest_known(array)) for nudged in nudges)
+
+
+def sign_patterns(array: np.ndarray) -> list[np.ndarray]:
+    """±1 for each cell: alternating cell by cell along the rows, alternating down each column, and, for each column
+    with a missing cell, whole rows alternating by their position among the rows that column is known in, so the
+    rows a fit is trained on always see both signs."""
+    rows, columns = np.indices(array.shape)
+    patterns = [np.where((rows * array.shape[1] + columns) % 2 == 0, 1.0, -1.0), np.where(rows % 2 == 0, 1.0, -1.0)]
+    for target in range(array.shape[1]):
+        known = ~np.isnan(array[:, target])
+        if known.all():
+            continue
+        position = np.cumsum(known) - 1
+        row_signs = np.where(known & (position % 2 == 1), -1.0, 1.0)
+        patterns.append(np.repeat(row_signs[:, None], array.shape[1], axis=1))
+    return patterns
 
 
 def restored(table: list[list], out: np.ndarray) -> list[list]:
@@ -184,7 +195,7 @@ def unstable_cases() -> list[dict]:
     near = [[1000.0, 1000.0, 1000.0], [2000.0, 2000.001, 2000.0], [3000.0, 3000.0, 3000.0], [4000.0, 4000.0, 4000.0], [4000.0, 0.0, None]]
     exact = [[1000.0, 1000.0, 1000.0], [2000.0, 2000.0, 2000.0], [3000.0, 3000.0, 3000.0], [4000.0, 4000.0, 4000.0], [4000.0, 0.0, None]]
     overlaps = [unstable_case(overlap_table(rows, small), "outside") for rows, small in [(128, 2.56e-14), (4, 1e-15)]]
-    overlaps += [unstable_case(alternating_offset_table(), "outside")]
+    overlaps += [unstable_case(alternating_offset_table(), "outside"), unstable_case(masked_offset_table(), "outside")]
     return [unstable_case(near, "collinear"), unstable_case(exact, "collinear"), unstable_case(offset_table(), "offset")] + overlaps
 
 
@@ -193,6 +204,16 @@ def alternating_offset_table() -> list[list]:
     rounding the mean, and only signs that vary among the known rows move it."""
     c = 1e15 + 0.5
     return [[c - 64.0, -64.0], [0.0, None], [c + 64.0, 64.0], [0.0, None]] * 6
+
+
+def masked_offset_table() -> list[list]:
+    """The alternating offset with the target known on rows no fixed pattern alternates over."""
+    table: list[list] = [[0.0, None] for _ in range(37)]
+    known_rows = [2, 4, 6, 10, 14, 16, 18, 20, 28, 30, 34, 36]
+    for position, row in enumerate(known_rows):
+        spread = -64.0 if position % 2 == 0 else 64.0
+        table[row] = [1e15 + 0.5 + spread, spread]
+    return table
 
 
 def overlap_table(rows: int, small: float) -> list[list]:
