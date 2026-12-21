@@ -129,6 +129,17 @@ describe("LINPROG and MILP arguments", () => {
     ["=LINPROG(0,,,{1;1},{1E308;1.5E308})", ["#NUM!"]],
     ["=LINPROG(0,,,{1;1},{1E308;1E308})", [1e308, 0]],
     ["=LINPROG({0,-1},,,{1,1;1,1.0000000000001},{1;1.0000000001})", [0, 1, -1]],
+    ["=LINPROG({-1,-2},{1E-17,-1;1,1;0,1},{0;2;1},,,,TRUE)", [1, 1, -3, 0, -1, -1]],
+    ["=LINPROG({-1,-2},{1E-17,-1;1,1},{0;2},,,,TRUE)", [0, 2, -4, 0, -2]],
+    ["=LINPROG({0,0,0},,,{1,0,0;1E7,1,0;0,1E7,1;0,0,1;0,0,1},{1;10000001;10000001;1;2})", ["#NUM!"]],
+    ["=LINPROG({0,0,0},,,{1,1,-1},1E-11,{1E6,1E6;1E-11,1E-11;1E6,1E6})", [1e6, 1e-11, 1e6, 0]],
+    ["=LINPROG({0,0,0},,,{1,1,-1},1,{1E6,1E6;1E-11,1E-11;1E6,1E6})", ["#NUM!"]],
+    ["=LINPROG({-1,-1},{1E-12,-1E300;1,0;0,1},{0;1;1})", [1, 1, -2]],
+    ["=LINPROG({-1,-1},{3,5E-324;3,5E-324;0,1},{3;3;1},,,,TRUE)", [1, 1, -2, -1 / 3, 0, -1]],
+    ["=LINPROG({0,0},,,{1,0;1,1},{1E308;1E308})", [1e308, 0, 0]],
+    ["=LINPROG(0,-1E308,0,1,2)", [2, 0]],
+    ["=LINPROG(0,,,,,{-9E307,9E307})", [-9e307, 0]],
+    ["=MILP({0,-1E-10},{-2,1;1,1},{0;1.5},,,,{1,0})", [1, 0.5, -5e-11]],
     ["=MILP({-3,-3,-1,1E8},{7,6,6,0;2,7,2,0;3,5,6,0},{20.5;12.5;14.5},,,,1)", [2, 1, 0, 0, -9]],
     ["=MILP({1,1}, , , , , , 2)", ["#VALUE!"]],
     ["=MILP({1,1}, , , , , , {1,1,1})", ["#VALUE!"]],
@@ -312,7 +323,7 @@ describe(`LINPROG and MILP properties (seed ${SEED}; rerun with LINPROG_SEED=<se
       const [answer, again] = [solveLinearProgram(spec), solveLinearProgram(scaled)];
       const context = JSON.stringify({ spec, below, equal, cost });
       if (isSpreadsheetErrorValue(answer) || isSpreadsheetErrorValue(again)) return assert.deepEqual(again, answer, context);
-      assert.ok(feasible(scaled, again.x), context);
+      assert.ok(feasible(scaled, again.x) && feasible(spec, again.x), context);
       const size = Math.max(Math.abs(answer.fun), Math.abs(dot(spec.c.map(Math.abs), again.x.map(Math.abs))));
       assert.ok(Math.abs(again.fun / cost - answer.fun) <= FEASIBLE * size, context);
     }));

@@ -6,7 +6,7 @@ import { solveLinear, type LinearProgram, type LinearResult, type LinearRow, typ
 /** How far from a whole number a value may be and still count as whole, and the most a node may beat the best by and
  *  still be pruned. */
 const WHOLE_TOLERANCE = 1e-6;
-/** A node beating the best by no more than this share of its objective's terms is pruned as rounding. */
+/** A node beating the best by no more than this share of the terms it differs by is pruned as rounding. */
 const PRUNE_SHARE = 1e-9;
 /** At most this many linear programs are solved for one problem. */
 export const BRANCH_NODES = 1_000;
@@ -22,10 +22,13 @@ interface Search {
 
 const dot = (coefficients: number[], x: number[]): number => coefficients.reduce((total, value, index) => total + value * (x[index] ?? 0), 0);
 
-/** How much a node may beat the best by and still be pruned: never more than main's fixed margin, and no more than the
- *  rounding of the node's own objective terms, so a tiny objective's better node is not pruned. */
-const pruneMargin = (objective: number[], x: number[]): number =>
-  Math.min(WHOLE_TOLERANCE, PRUNE_SHARE * objective.reduce((total, cost, at) => total + Math.abs(cost * (x[at] ?? 0)), 0));
+/** Whether a node at x does not beat the best by more than rounding: the gain summed term by term over where they differ,
+ *  against the fixed margin or that share of the differing terms, whichever is smaller. Terms they share cancel exactly. */
+function isNoBetter(objective: number[], x: number[], best: number[]): boolean {
+  const terms = objective.map((cost, at) => cost * ((x[at] ?? 0) - (best[at] ?? 0)));
+  const gain = terms.reduce((total, term) => total + term, 0);
+  return gain <= Math.min(WHOLE_TOLERANCE, PRUNE_SHARE * terms.reduce((total, term) => total + Math.abs(term), 0));
+}
 
 /** The first expression that is not whole at x, with its value, or null when all are. */
 function fractional(wholes: number[][], x: number[]): { coefficients: number[]; value: number } | null {
@@ -44,7 +47,7 @@ function visit(program: LinearProgram, wholes: number[][], search: Search, extra
     search.pending = [];
   }
   if (result.kind !== "optimal") return;
-  if (search.best !== null && result.value <= search.best.value + pruneMargin(program.objective, result.x)) return;
+  if (search.best !== null && isNoBetter(program.objective, result.x, search.best.x)) return;
   const split = fractional(wholes, result.x);
   if (split === null) {
     search.best = { x: result.x, value: result.value };

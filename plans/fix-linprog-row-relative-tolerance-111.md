@@ -17,33 +17,32 @@ MILP's rows go through the same simplex, so it answered the issue's shapes the s
 
 ## Change
 
-The given program is solved as given; nothing is rescaled.
+The given program is solved first, with main's pivot decisions unchanged. Its answer is then checked; only an answer in
+doubt is weighed against a second solve of the same program shifted to unit scale by powers of two.
 
 - `simplex-noise-math.ts` (pure): each tableau cell carries an error bound, first order in the unit roundoff. A cell as
-  given is exact. Dividing the pivot row and subtracting a multiple of it add their own rounding and carry the errors
-  of the cells, the pivot and the factor. A value counts as positive once it passes the fixed `1e-9`, as on main, or
-  once it is `SURE` times its own bound. A ratio tie needs both: within `1e-9` and within `SURE` times the two ratios'
-  bounds, so a tie never picks a ratio surely larger than another.
-- `simplex-math.ts`: the entering reduced cost, the ratio-test entry, the ratio tie and the cleanup pivot use those
-  decisions. Artificials still basic after phase one have their right side set to 0 before cleanup, and each cleanup
-  pivot is charged to the stop.
-- `simplex-feasibility-math.ts` (pure): phase one's end is judged row by row: each row's excess at phase one's point
-  against `1e-9 ×` the larger of its |right side| and the sum of its |products|, plus `SURE ×` the sum of
-  |coefficient| × the error bound of each value. Terms are divided by the row's largest before summing, so nothing
-  overflows; a term that is not finite fails the row. No other row's size enters.
+  given is exact; dividing the pivot row and subtracting a multiple of it add their own rounding and carry the errors of
+  the cells, the pivot and the factor. The bounds decide no pivot. They say whether a point meets its rows, and whether
+  a value is surely above 0 (normal and past `SURE` times its bound).
+- `simplex-feasibility-math.ts` (pure): a point is judged row by row. Each row's excess is measured against `1e-9 ×`
+  the larger of its |right side| and the sum of its |products|, in units of its own largest term, plus `SURE ×` the
+  errors its values carry. A value may not sit below 0 past the tolerance and its bound. Rounding admits a point only
+  where main's total test also does, so it never accepts a point main refused.
+- `simplex-math.ts`: one attempt is main's two-phase solve, with cleanup pivots charged to the stop. It reports a doubt: the optimum misses a row; it may be beaten (a reduced cost that is a small
+  but sure gain, one whose rounding could hide a gain past the tolerance, or a row the tableau holds tight that is not
+  tight at the answer); phase one called it infeasible with a small gain left or at a point that misses a row; or a ray
+  has an entry above 0 that the ratio test ignored.
+- `simplex-scaling-math.ts` (pure): the shift to unit scale (rows, then columns, then the objective, each by a power of
+  two) and the shift of the answer back. Powers of two are exact, so the feasible set is the same.
+- `simplex-choice-math.ts` (pure): which answer stands. Main's answer stands when nothing is in doubt. Against a missed
+  row, the scaled answer stands if it meets every row, else infeasible. Against a doubted infeasible, only a sound
+  scaled optimum. Against a doubted ray, only a scaled optimum in no doubt. Against a possible gain, a sound scaled
+  optimum surely higher (its gain past the rounding of the terms it differs by), or a sure scaled ray.
 - `branch-and-bound-math.ts`: a node is pruned when it beats the best by no more than the smaller of `1e-6` and
-  `1e-9 ×` its own Σ|cⱼxⱼ|, so a tiny objective is not pruned whole.
-- The work budget meters each pivot as the cells of the tableau it is made on (`SimplexStop`), not as the root
-  program's size. Branch and bound adds a row per level, so a deep search on main was charged far less than it did and
-  could run for hours inside its budget; with rows read rightly some generated MILPs reach those searches.
-
-## Scope
-
-- In: the simplex behind LINPROG and MILP, and MILP's pruning, for rows, columns and objectives far from 1; the work
-  budget's charge per pivot, cleanup included.
-- Out: the whole-number test (`1e-6` on a whole variable's value) is a tolerance on x itself and stays absolute, as
-  scipy's `mip_feasibility_tolerance` is. The fixed `1e-9` still counts a value as positive on its own, so a value that
-  is past it but within its rounding is read as main read it. QUADPROG, MINIMIZE and QUANTREG do not use this simplex.
+  `1e-9 ×` the Σ|cⱼ(xⱼ − bestⱼ)| it differs by, so a tiny objective is not pruned whole.
+- `linear-program-math.ts`: the rounding of shifting a row by the variables' lower bounds is carried as the row's
+  right-side error.
+- The work budget meters each pivot as the cells of the tableau it is made on (`SimplexStop`), cleanup included.
 
 ## Verification
 
@@ -51,8 +50,10 @@ The given program is solved as given; nothing is rescaled.
   in `tests/engine/test_linearProgramming.ts`.
 - A generated property there: each row of a generated program, and its objective, scaled by its own 2^k for k within
   ±`SHIFT` gives the same status, an x that meets the scaled program, and the objective times its power.
-- `tests/engine/test_simplexNoise.ts`: the error bounds, the decisions and the row test both ways.
+- `tests/engine/test_simplexNoise.ts`: the error bounds, the row test, the scaling and the choice, both ways.
 - The work budget: a pivot on a branch is charged more than the root's, cleanup pivots are charged, and a whole search
   on free whole variables with no whole point ends in `#NUM!`.
 - Old (main, verbatim) against new over generated programs, each against scipy on the unscaled program (row shifts by
   powers of two leave the feasible set exactly as it was): see the PR for the counts and the command.
+- Each doubt, each branch of the choice, the cleanup charge and the relative prune were broken in turn;
+  the suites fail on each.
