@@ -254,7 +254,7 @@ const formatAsText = (value: number, format: string): string | SpreadsheetError 
   if (format === "") return value < 0 ? "-" : "";
   if (chosenSectionMixes(value, format)) return VALUE_ERROR;
   const date = parseDateFormat(format, value);
-  if (!date) return formatWithPattern(value, format);
+  if (!date) return formatWithPattern(value, format, "dropped");
   return isRenderableSerial(date.serial, date.tokens) ? renderDatePattern(date.serial, date.tokens, date.numerals, date.names) : VALUE_ERROR;
 };
 
