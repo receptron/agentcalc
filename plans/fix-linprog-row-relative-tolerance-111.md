@@ -34,6 +34,7 @@ doubt is weighed against a second solve of the same program shifted to unit scal
   has an entry above 0 that the ratio test ignored.
 - `simplex-scaling-math.ts` (pure): the shift to unit scale (rows, then columns, then the objective, each by a power of
   two) and the shift of the answer back. Powers of two are exact, so the feasible set is the same.
+  The second solve also takes a reduced cost past its own rounding as a gain, however small.
 - `simplex-choice-math.ts` (pure): which answer stands. Main's answer stands when nothing is in doubt. Against a missed
   row, the scaled answer stands if it meets every row, else infeasible. Against a doubted infeasible, only a sound
   scaled optimum. Against a doubted ray, only a scaled optimum in no doubt. Against a possible gain, a sound scaled

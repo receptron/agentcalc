@@ -153,6 +153,13 @@ describe("LINPROG and MILP arguments", () => {
     assert.deepEqual(spilledBeside("=LINPROG({1;1}, , , , , 2)", [[""]]), [[2], [2], [4]]);
   });
 
+  it("keeps a better whole point that differs only where cancelling fixed costs do not", () => {
+    const answer = spilled("=MILP({0,-1E-10,1,-1},{-2,1,0,0;1,1,0,0},{0;1.5},{0,0,1,0;0,0,0,1},{1;1},,{1,0,0,0})");
+    [1, 0.5, 1, 1].forEach((value, at) => assert.ok(near(answer[at], value), JSON.stringify(answer)));
+    const fun = answer[4];
+    assert.ok(typeof fun === "number" && Math.abs(fun + 5e-11) <= 1e-17, JSON.stringify(answer));
+  });
+
   it("solves a feasible program with a redundant zero equality", () => {
     const answer = spilled("=LINPROG({0,0,0},,,{-2,1,3;4,2,-1;5,-4,-2;0,0,1},{-1;6;1;0})");
     [1, 1, 0, 0].forEach((value, at) => assert.ok(near(answer[at], value), JSON.stringify(answer)));

@@ -125,9 +125,15 @@ function reducedCostNoise(tableau: Tableau, costs: number[], column: number): nu
   );
 }
 
+/** Which reduced cost counts as a gain: past the tolerance (the first solve), or also past its own rounding however
+ *  small (the second, whose answer stands only where it surely gains). */
+type GainRule = "tolerance" | "evidence";
+
 /** Bland's entering column: the first allowed one that gains, or null at an optimum. */
-function enteringColumn(tableau: Tableau, costs: number[], width: number, allowed: (column: number) => boolean): number | null {
-  const index = reducedCosts(tableau, costs, width).findIndex((cost, column) => allowed(column) && cost > SIMPLEX_TOLERANCE);
+function enteringColumn(tableau: Tableau, costs: number[], width: number, allowed: (column: number) => boolean, rule: GainRule): number | null {
+  const gains = (cost: number, column: number): boolean =>
+    cost > SIMPLEX_TOLERANCE || (rule === "evidence" && isBeyondNoise(cost, reducedCostNoise(tableau, costs, column)));
+  const index = reducedCosts(tableau, costs, width).findIndex((cost, column) => allowed(column) && gains(cost, column));
   return index < 0 ? null : index;
 }
 
@@ -154,15 +160,21 @@ function leavingRow(tableau: Tableau, column: number, width: number): number | n
   return best === null ? null : best.row;
 }
 
+/** How one solve runs: its gain rule and the work budget's stop. */
+interface SolveRules {
+  rule: GainRule;
+  stopped: SimplexStop;
+}
+
 /** A phase's end. An unbounded column is a sure ray only when none of its entries is above 0. */
 type PhaseEnd = { kind: "optimal"; tableau: Tableau } | { kind: "unbounded"; sure: boolean } | { kind: "limit" };
 
 /** Pivots until no allowed column gains, at most SIMPLEX_PIVOTS of them and while `stopped` allows. */
-function runPhase(start: Tableau, costs: number[], width: number, allowed: (column: number) => boolean, stopped: SimplexStop): PhaseEnd {
+function runPhase(start: Tableau, costs: number[], width: number, allowed: (column: number) => boolean, solve: SolveRules): PhaseEnd {
   const state = { tableau: start };
   for (let step = 0; step < SIMPLEX_PIVOTS; step += 1) {
-    if (stopped(tableauCells(state.tableau, width))) return { kind: "limit" };
-    const column = enteringColumn(state.tableau, costs, width, allowed);
+    if (solve.stopped(tableauCells(state.tableau, width))) return { kind: "limit" };
+    const column = enteringColumn(state.tableau, costs, width, allowed, solve.rule);
     if (column === null) return { kind: "optimal", tableau: state.tableau };
     const row = leavingRow(state.tableau, column, width);
     if (row === null) return { kind: "unbounded", sure: state.tableau.rows.every((cells) => !((cells[column] ?? 0) > 0)) };
@@ -265,13 +277,13 @@ function hasLooseHeldRow(start: PhaseOneEnd, tableau: Tableau, result: LinearRes
 }
 
 /** Phase two from phase one's end, and its answer with what puts it in doubt. */
-function phaseTwo(program: LinearProgram, start: PhaseOneEnd, tableau: Tableau, stopped: SimplexStop): Attempt {
+function phaseTwo(program: LinearProgram, start: PhaseOneEnd, tableau: Tableau, solve: SolveRules): Attempt {
   const variables = program.objective.length;
-  const cleaned = withoutArtificials(tableau, start.isArtificial, start.width, stopped);
+  const cleaned = withoutArtificials(tableau, start.isArtificial, start.width, solve.stopped);
   if (cleaned === null) return { result: { kind: "limit" }, doubt: "none" };
   const costs = Array.from({ length: start.width }, (_, column) => (column < variables ? (program.objective[column] ?? 0) : 0));
   const allowed = (column: number): boolean => !start.isArtificial(column);
-  const end = runPhase(cleaned, costs, start.width, allowed, stopped);
+  const end = runPhase(cleaned, costs, start.width, allowed, solve);
   if (end.kind === "limit") return { result: end, doubt: "none" };
   if (end.kind === "unbounded") return { result: { kind: "unbounded" }, doubt: end.sure ? "none" : "ray" };
   const result = optimumOf(program, end.tableau, costs, start.width, start.columns);
@@ -282,13 +294,13 @@ function phaseTwo(program: LinearProgram, start: PhaseOneEnd, tableau: Tableau, 
 
 /** One two-phase solve of the program as it is given, and what puts its answer in doubt. Phase one is bounded, so a
  *  column it finds unbounded has an entry the tolerance hid: its answer is in doubt. */
-function attempt(program: LinearProgram, stopped: SimplexStop): Attempt {
+function attempt(program: LinearProgram, solve: SolveRules): Attempt {
   const variables = program.objective.length;
   const rows = program.rows.map(nonNegativeRhs);
   const { tableau, width, artificials, columns } = initialTableau(rows, variables);
   const isArtificial = (column: number): boolean => artificials.includes(column);
   const phaseOneCosts = Array.from({ length: width }, (_, column) => (isArtificial(column) ? -1 : 0));
-  const phaseOne = runPhase(tableau, phaseOneCosts, width, () => true, stopped);
+  const phaseOne = runPhase(tableau, phaseOneCosts, width, () => true, solve);
   if (phaseOne.kind === "unbounded") return { result: { kind: "limit" }, doubt: "infeasible" };
   if (phaseOne.kind !== "optimal") return { result: { kind: "limit" }, doubt: "none" };
   const total = artificialTotal(phaseOne.tableau, artificials, width);
@@ -297,15 +309,16 @@ function attempt(program: LinearProgram, stopped: SimplexStop): Attempt {
     return { result: { kind: "infeasible" }, doubt };
   }
   if (!meetsRowsAt(rows, phaseOne.tableau, variables, width, total)) return { result: { kind: "infeasible" }, doubt: "infeasible" };
-  return phaseTwo(program, { rows, width, columns, isArtificial, total }, phaseOne.tableau, stopped);
+  return phaseTwo(program, { rows, width, columns, isArtificial, total }, phaseOne.tableau, solve);
 }
 
 /** Maximise the program's objective over x ≥ 0: optimal with x, or why there is no optimum (limit when `stopped` says so).
- *  The program is solved as given; only an answer in doubt is weighed against the solve at unit scale. */
+ *  The program is solved as given; only an answer in doubt is weighed against a second solve at unit scale that also
+ *  takes gains below the tolerance. */
 export function solveLinear(program: LinearProgram, stopped: SimplexStop = () => false): LinearResult {
-  const given = attempt(program, stopped);
+  const given = attempt(program, { rule: "tolerance", stopped });
   if (given.doubt === "none") return given.result;
   const scaling = programScaling(program);
-  const scaled = attempt(scaledProgram(program, scaling), stopped);
+  const scaled = attempt(scaledProgram(program, scaling), { rule: "evidence", stopped });
   return chosenResult(given, { result: unscaledResult(scaled.result, program, scaling), doubt: scaled.doubt }, program.objective);
 }
