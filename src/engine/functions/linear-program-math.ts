@@ -7,7 +7,7 @@
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { unmetered, type WorkMeter } from "../workMeter";
 import { solveWhole } from "./branch-and-bound-math";
-import { compensatedDot } from "./compensatedDot";
+import { sumOfProducts } from "./exact-residual-math";
 import { solveLinear, type LinearResult, type LinearRow, type SimplexStop } from "./simplex-math";
 
 /** Rows of coefficients and their right sides. */
@@ -86,20 +86,27 @@ function overColumns(weights: number[], variables: VariableColumns[]): number[] 
 
 const dot = (weights: number[], values: number[]): number => weights.reduce((total, weight, at) => total + weight * (values[at] ?? 0), 0);
 
-/** A row over variables as one over columns, its right side less what the offsets contribute, summed in twice a double's
- *  precision so that offsets which cancel do not take the right side's small part with them. */
+/** A row over variables as one over columns, its right side less what the offsets contribute, worked exactly and rounded
+ *  once so that offsets which cancel do not take the right side's small part with them. */
 function shiftedRow(weights: number[], rhs: number, op: LinearRow["op"], variables: VariableColumns[]): LinearRow {
   const offsets = variables.map((variable) => variable.offset);
-  const shifted = compensatedDot([1, ...weights.map((weight) => -weight)], [rhs, ...offsets]);
-  return { coefficients: overColumns(weights, variables), op, rhs: shifted };
+  const shifted = sumOfProducts(
+    rhs,
+    weights.map((weight) => -weight),
+    offsets,
+  );
+  const shiftedSize = weights.reduce((total, weight, at) => total + Math.abs(weight * (offsets[at] ?? 0)), 0);
+  const row = { coefficients: overColumns(weights, variables), op, rhs: shifted };
+  return shiftedSize === 0 ? row : { ...row, shiftedSize };
 }
 
-/** Each box with both sides finite as the row y ≤ upper − lower on its column. */
+/** Each box with both sides finite as the row y ≤ upper − lower on its column, the lower side moved out of it. */
 function boxRows(bounds: VariableBound[], variables: VariableColumns[]): LinearRow[] {
   return bounds.flatMap((bound, at): LinearRow[] => {
     if (!Number.isFinite(bound.lower) || !Number.isFinite(bound.upper)) return [];
     const weights = bounds.map((_, other) => (other === at ? 1 : 0));
-    return [{ coefficients: overColumns(weights, variables), op: "<=", rhs: bound.upper - bound.lower }];
+    const row: LinearRow = { coefficients: overColumns(weights, variables), op: "<=", rhs: bound.upper - bound.lower };
+    return [bound.lower === 0 ? row : { ...row, shiftedSize: Math.abs(bound.lower) }];
   });
 }
 

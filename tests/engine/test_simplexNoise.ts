@@ -168,7 +168,7 @@ describe("isSurelyHigher and chosenResult", () => {
     assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "ray"), tried({ kind: "unbounded" }), judge), { kind: "unbounded" });
   });
 
-  it("takes a scaled optimum over one with a small gain left only when acceptable, no looser and surely higher", () => {
+  it("takes a scaled optimum over one with a small gain left only when acceptable and surely higher", () => {
     assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([2, 0])), judge), optimum([2, 0]));
     assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([0, 1])), judge), optimum([1, 0]));
     assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([0, 0])), judge), optimum([1, 0]));

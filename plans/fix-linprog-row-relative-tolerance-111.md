@@ -34,18 +34,19 @@ doubt is weighed against a second solve of the same program shifted to unit scal
 - `simplex-scaling-math.ts` (pure): the shift to unit scale (rows, then columns, then the objective, each by a power of
   two) and the shift of the answer back. Powers of two are exact, so the feasible set is the same.
   The second solve also takes a reduced cost past its own rounding as a gain, however small.
-- `simplex-certificate-math.ts` (pure): a certificate in the given program's units. A point needs every value ≥ 0
-  exactly and every row to hold once its terms (products and −b, in units of the largest) are summed, within twice
-  that sum's own rounding. A product of nonzero operands that underflows to 0, or a non-finite term, refuses the row.
-  A ray needs finite components ≥ 0, every row held along it with right side 0, and a gain past its own rounding.
+- `simplex-certificate-math.ts` (pure): a certificate in the given program's units, each row's sum worked exactly
+  (`exact-residual-math.ts`). A point needs every value ≥ 0 exactly and every row met within half a unit in the last
+  place of each of its products and of the terms its bounds moved; a non-finite term refuses the row. A ray needs
+  finite components ≥ 0, every row held along it exactly with right side 0, and an exactly positive gain.
 - `simplex-choice-math.ts` (pure): which answer stands. The scaled answer is read back in the given units. Main's
   answer stands when nothing is in doubt. A certified scaled optimum answers a missed row (else infeasible), a doubted
   infeasible and a doubted ray. Against a possible gain, it must also surely gain; a scaled ray must be certified. A
   ray from a phase one that missed a row takes a certified optimum or a settled infeasible or ray.
-- `linear-program-math.ts`: the right side shifted by lower bounds is summed with `compensatedDot`, so fixed boxes
-  whose values cancel do not lose the point.
-- `branch-and-bound-math.ts`: a node is pruned when it beats the best by no more than the smaller of `1e-6` and
-  `1e-9 ×` the Σ|cⱼ(xⱼ − bestⱼ)| it differs by, so a tiny objective is not pruned whole.
+- `linear-program-math.ts`: the right side shifted by lower bounds is worked exactly and rounded once, so fixed boxes
+  whose values cancel do not lose the point; each shifted row keeps the size of what was moved (`shiftedSize`), so a
+  fixed decimal box is judged at its stated size.
+- `branch-and-bound-math.ts`: a node is pruned when its exact gain c·x − c·best is no more than the smaller of `1e-6`
+  and `1e-9 ×` the Σ|cⱼ(xⱼ − bestⱼ)| it differs by, so a tiny objective is not pruned whole.
 - The work budget meters each pivot as the cells of the tableau it is made on (`SimplexStop`), cleanup included; a
   stop in either solve answers limit.
 

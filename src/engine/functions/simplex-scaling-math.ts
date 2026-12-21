@@ -28,7 +28,8 @@ export function unitExponent(measured: readonly number[], carried: readonly numb
 const rowsShifted = (rows: readonly LinearRow[], exponents: readonly number[]): LinearRow[] =>
   rows.map((row, at) => {
     const exponent = exponents[at] ?? 0;
-    return { op: row.op, coefficients: row.coefficients.map((value) => shift(value, exponent)), rhs: shift(row.rhs, exponent) };
+    const scaled = { op: row.op, coefficients: row.coefficients.map((value) => shift(value, exponent)), rhs: shift(row.rhs, exponent) };
+    return row.shiftedSize === undefined ? scaled : { ...scaled, shiftedSize: shift(row.shiftedSize, exponent) };
   });
 
 const columnsShifted = (rows: readonly LinearRow[], exponents: readonly number[]): LinearRow[] =>

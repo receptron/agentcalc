@@ -1,6 +1,7 @@
 // A linear program some of whose expressions must be whole numbers, solved by branch and bound over
 // the simplex: depth first, the lower branch first, so the same problem always gives the same answer.
 
+import { sumOfProducts } from "./exact-residual-math";
 import { solveLinear, type LinearProgram, type LinearResult, type LinearRow, type SimplexStop } from "./simplex-math";
 
 /** How far from a whole number a value may be and still count as whole, and the most a node may beat the best by and
@@ -22,11 +23,11 @@ interface Search {
 
 const dot = (coefficients: number[], x: number[]): number => coefficients.reduce((total, value, index) => total + value * (x[index] ?? 0), 0);
 
-/** Whether a node at x does not beat the best by more than rounding: the gain summed term by term over where they differ,
- *  against the fixed margin or that share of the differing terms, whichever is smaller. Terms they share cancel exactly. */
+/** Whether a node at x does not beat the best by more than rounding: the gain c·x − c·best worked exactly, against the
+ *  fixed margin or a share of the terms it differs by, whichever is smaller. */
 function isNoBetter(objective: number[], x: number[], best: number[]): boolean {
   const terms = objective.map((cost, at) => cost * ((x[at] ?? 0) - (best[at] ?? 0)));
-  const gain = terms.reduce((total, term) => total + term, 0);
+  const gain = sumOfProducts(0, [...objective, ...objective.map((cost) => -cost)], [...x, ...best]);
   return gain <= Math.min(WHOLE_TOLERANCE, PRUNE_SHARE * terms.reduce((total, term) => total + Math.abs(term), 0));
 }
 

@@ -14,6 +14,8 @@ export interface LinearRow {
   coefficients: number[];
   op: "<=" | ">=" | "=";
   rhs: number;
+  /** The size of the terms the variables' lower bounds moved into the right side, so the row is judged at its stated size. */
+  shiftedSize?: number;
 }
 
 /** Maximise objective · x over x ≥ 0 subject to the rows. */
