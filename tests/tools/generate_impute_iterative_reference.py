@@ -31,8 +31,8 @@ wide x, a constant y, a constant column, a single row, a large intercept and pre
 
 Writes tests/engine/fixtures/impute-iterative-reference.json, which tests/engine/test_imputeIterative.ts
 compares the engine against; "ran_out" is True where the change between rounds never fell under tol within
-max_iter (scikit-learn 1.10 does not warn), read from n_iter_ of a run allowed one round more; a #VALUE! case did
-not run, so it is False there.
+max_iter (scikit-learn 1.10 does not warn), read from n_iter_ of a run allowed one round more; a #VALUE! case is a
+table with text, which scikit-learn rejects and so did not run, and it is False there; any other error is raised.
 Regenerate with:  uv run tests/tools/generate_impute_iterative_reference.py && yarn format
 """
 
@@ -119,9 +119,10 @@ def unstable(array: np.ndarray, out: np.ndarray, by_column: bool = True) -> bool
 
 
 def sign_patterns(array: np.ndarray) -> list[np.ndarray]:
-    """±1 for each cell: alternating cell by cell along the rows, alternating down each column, and, for each column
-    with a missing cell, whole rows alternating by their position among the rows that column is known in, so the
-    rows a fit is trained on always see both signs."""
+    """±1 or 0 for each cell: alternating cell by cell along the rows, alternating down each column, and, for each
+    column with a missing cell, whole rows alternating by their position among the rows that column is known in, so
+    the rows a fit is trained on always see both signs, and that column alone alternating the same way, so a fit's
+    target moves without its predictors."""
     rows, columns = np.indices(array.shape)
     patterns = [np.where((rows * array.shape[1] + columns) % 2 == 0, 1.0, -1.0), np.where(rows % 2 == 0, 1.0, -1.0)]
     for target in range(array.shape[1]):
@@ -131,6 +132,7 @@ def sign_patterns(array: np.ndarray) -> list[np.ndarray]:
         position = np.cumsum(known) - 1
         row_signs = np.where(known & (position % 2 == 1), -1.0, 1.0)
         patterns.append(np.repeat(row_signs[:, None], array.shape[1], axis=1))
+        patterns.append(np.where(columns == target, row_signs[:, None], 0.0))
     return patterns
 
 
@@ -178,15 +180,23 @@ def formula(table: list[list], header: bool) -> str:
 def case(table: list[list], header: bool = False, by_column: bool = True) -> dict | None:
     head = [[f"h{c + 1}" for c in range(len(table[0]))]] if header else []
     cells = [[cell_text(cell) for cell in row] for row in head + table]
-    try:
-        array = as_array(table)
-        out = imputed(array)
-    except ValueError:
+    if any(isinstance(cell, str) for row in table for cell in row):
+        assert rejects_text(table), "scikit-learn accepted a table with text"
         return {"formula": formula(table, header), "rows": cells, "values": [["#VALUE!"]], "ran_out": False}
+    array = as_array(table)
+    out = imputed(array)
     if screened_out(array, out, by_column):
         return None
     values = head + [[cell_text(cell) for cell in row] for row in restored(table, out)]
     return {"formula": formula(table, header), "rows": cells, "values": values, "ran_out": ran_out(array)}
+
+
+def rejects_text(table: list[list]) -> bool:
+    try:
+        imputed(as_array(table))
+    except ValueError:
+        return True
+    return False
 
 
 def unstable_case(table: list[list], kind: str) -> dict:
@@ -204,6 +214,13 @@ def offset_table() -> list[list]:
     return [row for pair in pairs for row in pair] + [[0.0, None]]
 
 
+def target_only_table() -> list[list]:
+    """Two predictors whose every whole-row sign pattern keeps the target equal to the first: only a change to the
+    target alone shows the fill hanging on rounding."""
+    b = 322000000.0
+    return [[b, 1.0, b], [-b, -1.0, -b], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0], [0.0, b, None]]
+
+
 def unstable_cases() -> list[dict]:
     """Tables found in review. "collinear": the fills are LAPACK's rounding. "offset": the fill moves with a
     rounding-sized change to the inputs, but is fixed by the inputs given, and the engine must reproduce it.
@@ -214,6 +231,7 @@ def unstable_cases() -> list[dict]:
     overlaps = [unstable_case(overlap_table(rows, small), "outside") for rows, small in [(128, 2.56e-14), (4, 1e-15)]]
     overlaps += [unstable_case(alternating_offset_table(), "outside"), unstable_case(masked_offset_table(), "outside")]
     overlaps += [unstable_case(one_predictor_offset_table(), "outside"), unstable_case(training_offset_table(), "outside")]
+    overlaps += [unstable_case(target_only_table(), "outside")]
     return [unstable_case(near, "collinear"), unstable_case(exact, "collinear"), unstable_case(offset_table(), "offset")] + overlaps
 
 

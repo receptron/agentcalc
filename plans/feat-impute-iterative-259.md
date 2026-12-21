@@ -45,14 +45,16 @@ but is still checked, as it is for mean and median. Other settings can be added 
 `tests/tools/generate_impute_iterative_reference.py` runs scikit-learn and writes the fixture. A fill must come within
 1e-8 × the table's largest known magnitude (no floor; an all-zero table must fill exactly 0): a fill is a regression
 on the table's values, so its rounding scales with them, and the engine's Jacobi SVD rounds apart from LAPACK's, the
-rounds carrying that on. A BayesianRidge coefficient must come within 1e-12 of the largest coefficient, the intercept
-within 1e-12 of |intercept| + largest coefficient × largest |x|, the terms it is formed from.
+rounds carrying that on. A BayesianRidge coefficient in the fixture's fits must come within 1e-12 of the largest coefficient, the intercept
+within 1e-12 of |intercept| + largest coefficient × largest |x|, the terms it is formed from. That bound is for those fits only: a fit inside a table the screen sets aside (a
+target whose fill moves when only the target is nudged) can differ by far more, as scikit-learn's own answer does.
 
 The contract covers the tables the generator keeps. It skips a table where either tol, moved slightly, changes
 scikit-learn's answer (rounding could flip a stop and move the fills by a whole round), and a table where a
 rounding-sized change to the known values moves scikit-learn's fills by more than 1e-9 × the largest known magnitude
 in any of several sign patterns (along rows, down columns, and for each column with a missing cell by row among
-the rows it is known in, so a fit's training rows see both signs),
+the rows it is known in, so a fit's training rows see both signs, and that column alone the same way, so a target
+moves without its predictors),
 whether the change is to each value in proportion or to every cell at its column's
 largest magnitude (near-collinear columns, where the fills are LAPACK's rounding; a spread far below a column's mean;
 nearly orthogonal predictors of very different sizes, whose tiny overlap decides the fill). The screen is empirical,

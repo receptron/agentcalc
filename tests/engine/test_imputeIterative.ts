@@ -278,7 +278,7 @@ describe("the tables at the edges of the contract", () => {
 });
 
 describe("the tables the stability screen sets aside", () => {
-  it("answers finite fills where a tiny overlap or a rounded mean decides them, outside the contract", () => {
+  it("answers finite fills where a tiny overlap, a rounded mean or a target nudged alone decides them, outside the contract", () => {
     const outside = UNSTABLE.filter(({ kind }) => kind === "outside");
     assert.ok(outside.length > 0);
     outside.forEach(({ rows }) => {
