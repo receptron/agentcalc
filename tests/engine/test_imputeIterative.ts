@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { forTrials, pick } from "./seededRandom.ts";
-import { ITERATIVE_WORK_LIMIT, imputed } from "../../src/engine/functions/impute-math.ts";
+import { ITERATIVE_WORK_LIMIT, KNN_WORK_LIMIT, imputed } from "../../src/engine/functions/impute-math.ts";
 import { iterativeFill, iterativeWork, prepareWork, sweepWork, updateWork, type WorkBudget } from "../../src/engine/functions/iterative-impute-math.ts";
 import { bayesianRidge } from "../../src/engine/functions/bayesian-ridge-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -91,6 +91,8 @@ const NEAR_THE_LINE = 1e-3;
 const EVEN_SPLIT = 2000;
 // The bound docs/functions.md states.
 const DOCUMENTED_LIMIT = 300_000_000;
+// Two rows this wide, one cell blank, cost just under DOCUMENTED_LIMIT: past any smaller default.
+const NEAR_LIMIT_WIDTH = 7_066;
 
 const placed = (cell: string): number | string => (cell !== "" && !Number.isNaN(Number(cell)) ? Number(cell) : cell);
 const largestKnown = (rows: string[][]): number =>
@@ -430,12 +432,22 @@ describe("the work bound", () => {
     const complete = Array.from({ length: 64 }, (_, row) => Array.from({ length: 16_384 }, (_, column) => row + column));
     assert.deepEqual(imputed(complete, "iterative", 5), complete);
   });
+});
 
+describe("the default work bound", () => {
   it("holds the documented bound, and refuses a table whose first round alone passes it", () => {
     assert.equal(ITERATIVE_WORK_LIMIT, DOCUMENTED_LIMIT);
     const wide = Array.from({ length: 800 }, (_, row) => Array.from({ length: 80 }, (_, column): number | string => (row === column ? "" : row + column)));
     assert.ok(iterativeWork(800, 80, 80) > ITERATIVE_WORK_LIMIT);
     assert.equal(imputed(wide, "iterative", 5), NUM_ERROR);
+  });
+
+  it("answers by default a table whose work comes just under the documented bound", () => {
+    const zeros = (): (number | string)[] => Array.from({ length: NEAR_LIMIT_WIDTH }, () => 0);
+    const table = [zeros(), zeros()];
+    table[1][0] = "";
+    assert.deepEqual(imputed(table, "iterative", 5), [zeros(), zeros()]);
+    assert.equal(imputed(table, "iterative", 5, KNN_WORK_LIMIT), NUM_ERROR);
   });
 });
 

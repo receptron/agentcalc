@@ -135,7 +135,7 @@ function iterativeImputed(rows: CellArray, width: number, columns: readonly Cell
 }
 
 /** IMPUTE over the body rows: an error other than #N/A is the answer; text or a logical among the known
- *  values is #VALUE! for mean, median and knn, and for most_frequent unless its column is all text. */
+ *  values is #VALUE! for mean, median, knn and iterative, and for most_frequent unless its column is all text. */
 export function imputed(
   rows: CellArray,
   method: ImputeMethod,
