@@ -381,6 +381,8 @@ it("keeps a pair's root and log finite where α, μ or b/μ is at the edge of th
     [symmetric[1]?.[0], 1e-20],
     [chain[2]?.[0], -5e-41],
   ].forEach(([value = 0, expected = 0]) => assert.ok(Math.abs(value - expected) <= TOLERANCE * Math.abs(expected), `near I ${value}`));
+  // A standard pair near I keeps its closed form, where the Padé rule on A − I would round the subnormal entry to 0.
+  assert.equal(matrix(spilledBeside("=MLOGM({1,0.125;-5E-324,1})", [[]]))[1]?.[0], -5e-324);
   // X = A − I with a subnormal norm: log(I + X) = X, as X² underflows.
   assert.equal(matrix(spilledBeside("=MLOGM({1,5E-324;0,1})", [[]]))[0]?.[1], 5e-324);
   assert.equal(matrix(spilledBeside("=MLOGM({1,0;5E-324,1})", [[]]))[1]?.[0], 5e-324);
