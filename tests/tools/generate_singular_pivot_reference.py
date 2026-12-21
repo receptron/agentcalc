@@ -129,6 +129,7 @@ FIXED = [
     *[(f"Hilbert {n}x{n}", hilbert(n)) for n in range(2, 13)],
     ("1/pivot rounds apart when shifted, invertible", [[9e307, 0.9000000000000001], [1e308, 1]]),
     ("1/pivot rounds apart when shifted, singular", [[5e307, 0.7142857142857143], [7e307, 1]]),
+    ("identical columns, a later column past the largest number", [[11, 11, 8e307], [15, 15, -1.5e308], [0, 0, 1]]),
     ("identical columns, pivot below sfmin", [[19 * 2.0**-1027, 19 * 2.0**-1027], [21 * 2.0**-1027, 21 * 2.0**-1027]]),
     ("subnormal diagonal", [[2.0**-1060, 0], [0, 2.0**-1060]]),
     ("subnormal singular", [[1e-310, 2e-310], [2e-310, 4e-310]]),

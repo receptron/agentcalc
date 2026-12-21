@@ -36,7 +36,7 @@ function eliminateBelow(lu: number[][], k: number): void {
 /** Column `k`'s step: its pivot row brought up and the rows below eliminated, unless it has no pivot. */
 function step(lu: number[][], k: number): Step {
   const column = lu.slice(k).map((row) => row[k] ?? 0);
-  // Past the largest number getrf's arithmetic is no longer a verdict on the matrix.
+  // A pivot column past the largest number cannot be all 0, and what follows from it is no verdict.
   if (!column.every(Number.isFinite)) return "no verdict";
   const offset = getrfPivotIndex(column);
   if (offset === -1) return "zero pivot";
@@ -47,7 +47,7 @@ function step(lu: number[][], k: number): Step {
   return "going";
 }
 
-/** Whether getrf on `matrix` reaches an exact 0 pivot; false once a value of its elimination is not finite. */
+/** Whether getrf on `matrix` reaches an exact 0 pivot; false once the column it pivots in holds a value that is not finite. */
 export function getrfReachesZeroPivot(matrix: readonly (readonly number[])[]): boolean {
   const lu = matrix.map((row) => [...row]);
   const outcome = lu.reduce<Step>((state, _, k) => (state === "going" ? step(lu, k) : state), "going");

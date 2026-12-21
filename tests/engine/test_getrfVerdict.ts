@@ -23,10 +23,14 @@ const ISSUE_EXAMPLE = [
   [11, 11],
   [15, 15],
 ];
-// Its elimination passes the largest number: 1E308 − (−1)·1E308.
+// Its second pivot column passes the largest number: 1E308 − (−1)·1E308.
 const OVERFLOWING = [
   [1, 1e308],
   [-1, 1e308],
+];
+const OVERFLOWS_UNTIL_CENTRED = [
+  [4e307, 8.163265306122449e307],
+  [4.9e307, 1e308],
 ];
 // A pivot below sfmin, whose multiplier getf2 divides for; shifted up, 19·(1/21) would round otherwise.
 const BELOW_SFMIN = 2 ** -1027;
@@ -137,7 +141,7 @@ describe("getrfReachesZeroPivot: not singular, or no verdict", () => {
     );
   });
 
-  it("decides nothing (false) once a value is not finite, nor for no matrix", () => {
+  it("decides nothing (false) once a pivot column holds a value that is not finite, nor for no matrix", () => {
     assert.equal(getrfReachesZeroPivot([]), false);
     assert.equal(
       getrfReachesZeroPivot([
@@ -190,6 +194,9 @@ describe("the worksheet functions refuse what numpy refuses", () => {
     ];
     const retried = conditionNumber(invertibleBelowSfmin, 1);
     assert.ok(typeof retried === "number" && Number.isFinite(retried), `MCOND of an invertible matrix below sfmin: ${String(retried)}`);
+    // Its 1-norm overflows at its own scale, and centred, getrf would reach a 0 pivot that it does not reach as written.
+    const singularOnlyCentred = conditionNumber(OVERFLOWS_UNTIL_CENTRED, 1);
+    assert.ok(typeof singularOnlyCentred === "number" && Number.isFinite(singularOnlyCentred), `MCOND retried: ${String(singularOnlyCentred)}`);
   });
 
   it("leaves the engine's own verdict to the functions that do not mirror numpy", () => {
@@ -245,6 +252,7 @@ describe("singular exactly where getrf reaches an exact 0 pivot (scipy.linalg.lu
         assert.deepEqual(inverse(each.a, NUMPY_VERDICT), inverse(each.a), where);
         assert.deepEqual(determinant(each.a, NUMPY_VERDICT), determinant(each.a), where);
         assert.deepEqual(solveSystem(each.a, ones(each.a.length), NUMPY_VERDICT), solveSystem(each.a, ones(each.a.length)), where);
+        assert.deepEqual(matrixPower(each.a, -1), inverse(each.a), where);
       });
   });
 

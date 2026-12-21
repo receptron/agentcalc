@@ -463,6 +463,18 @@
       "cond1": null
     },
     {
+      "label": "identical columns, a later column past the largest number",
+      "a": [
+        [11.0, 11.0, 8e307],
+        [15.0, 15.0, -1.5e308],
+        [0.0, 0.0, 1.0]
+      ],
+      "singular": true,
+      "detIsZero": true,
+      "inverse": null,
+      "cond1": null
+    },
+    {
       "label": "identical columns, pivot below sfmin",
       "a": [
         [1.321137603488651e-308, 1.321137603488651e-308],

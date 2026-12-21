@@ -29,8 +29,8 @@ other linear-algebra functions.
   arithmetic: shifted by powers of two, 1/pivot and sfmin round differently) and reports whether it reaches
   an exact 0 pivot. The worksheet functions that mirror numpy.linalg (MINVERSE, MDETERM, MSOLVE, MPOWER with a
   power below 0, MCOND's norm orders) refuse a matrix when either elimination reaches 0. MCOND judges the
-  input once, before its rescaled retry. Where the followed elimination passes the largest number it decides
-  nothing.
+  input once, before its rescaled retry. Where a column the followed elimination is about to pivot in has passed
+  the largest number, it stops and decides nothing.
 
 ## Scope
 
