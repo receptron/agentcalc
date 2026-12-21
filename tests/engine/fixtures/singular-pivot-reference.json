@@ -441,6 +441,39 @@
       "cond1": null
     },
     {
+      "label": "1/pivot rounds apart when shifted, invertible",
+      "a": [
+        [9e307, 0.9000000000000001],
+        [1e308, 1.0]
+      ],
+      "singular": false,
+      "detIsZero": false,
+      "inverse": null,
+      "cond1": null
+    },
+    {
+      "label": "1/pivot rounds apart when shifted, singular",
+      "a": [
+        [5e307, 0.7142857142857143],
+        [7e307, 1.0]
+      ],
+      "singular": true,
+      "detIsZero": true,
+      "inverse": null,
+      "cond1": null
+    },
+    {
+      "label": "identical columns, pivot below sfmin",
+      "a": [
+        [1.321137603488651e-308, 1.321137603488651e-308],
+        [1.460204719645351e-308, 1.460204719645351e-308]
+      ],
+      "singular": true,
+      "detIsZero": true,
+      "inverse": null,
+      "cond1": null
+    },
+    {
       "label": "subnormal diagonal",
       "a": [
         [8.095e-320, 0.0],

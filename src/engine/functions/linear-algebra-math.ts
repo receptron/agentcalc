@@ -4,7 +4,7 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { decomposeEquilibrated, finiteOrNum, isSquare, OWN_VERDICT, type Matrix, type SingularRule } from "./matrix-math";
+import { decompose, finiteOrNum, isSquare, OWN_VERDICT, refusedAsNumpy, type Matrix, type SingularRule } from "./matrix-math";
 import { equilibrated, halfScaleExponent, largestMagnitude } from "./equilibration";
 import { solvedColumn } from "./rightSideSolve";
 import { permutedDiagonalColumns, permutedDiagonalSolution } from "./diagonalSolve";
@@ -102,8 +102,9 @@ export function solveSystem(a: Matrix, b: Matrix, rule: SingularRule = OWN_VERDI
   if (!isSquare(a) || b.length !== a.length) return VALUE_ERROR;
   const columnOfRow = permutedDiagonalColumns(a);
   if (columnOfRow) return finiteOrNum(permutedDiagonalSolution(a, b, columnOfRow));
+  if (refusedAsNumpy(a, rule)) return NUM_ERROR;
   const balanced = equilibrated(a);
-  const decomposition = decomposeEquilibrated(balanced, rule);
+  const decomposition = decompose(balanced.matrix);
   if (!decomposition) return NUM_ERROR;
   const columns = transpose(b).map((column) => solvedColumn(decomposition, column, balanced.rowExponents));
   const shiftedBack = columns.map(({ values, exponent }) =>

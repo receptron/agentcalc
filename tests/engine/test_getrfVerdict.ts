@@ -5,7 +5,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { getrfMultiplier, getrfPivotIndex, getrfReachesZeroPivot } from "../../src/engine/functions/getrfVerdict.ts";
-import { equilibrated } from "../../src/engine/functions/equilibration.ts";
 import { determinant, inverse, NUMPY_VERDICT, type Matrix } from "../../src/engine/functions/matrix-math.ts";
 import { solveSystem } from "../../src/engine/functions/linear-algebra-math.ts";
 import { conditionNumber } from "../../src/engine/functions/matrix-subspace-math.ts";
@@ -15,7 +14,6 @@ import { expectAll } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 
 const SMALLEST_SUBNORMAL = 2 ** -1074;
-const LARGEST_EXPONENT = 1023;
 // An inverse entry may differ from scipy's by this many rounding units of the inverse's largest entry, times
 // the condition number: both are backward stable, but their pivots and sums round apart.
 const INVERSE_TOLERANCE = 64 * Number.EPSILON;
@@ -25,14 +23,17 @@ const ISSUE_EXAMPLE = [
   [11, 11],
   [15, 15],
 ];
-// Rows shifted far apart: the weighed elimination overflows where getrf on the matrix as written does not.
-const ROWS_FAR_APART = [
-  [1.17785250285e-313, 1.326056557585291e-308, -1.0026549473404884, 6.536885892896492e-111],
-  [-1.1124754026532173, 1.9190024081617594, 0, 0],
-  [1.2435581266225969e-196, 0, 0, -1.2687965985387564],
-  [0, 9.451172729624132e-307, -1.8953240271657705, 4.934386136728151e-114],
+// Its elimination passes the largest number: 1E308 − (−1)·1E308.
+const OVERFLOWING = [
+  [1, 1e308],
+  [-1, 1e308],
 ];
-const ROWS_FAR_APART_EXPONENTS = [618, -412, 242, 601];
+// A pivot below sfmin, whose multiplier getf2 divides for; shifted up, 19·(1/21) would round otherwise.
+const BELOW_SFMIN = 2 ** -1027;
+const DEPENDENT_BELOW_SFMIN = [
+  [19 * BELOW_SFMIN, 19 * BELOW_SFMIN],
+  [21 * BELOW_SFMIN, 21 * BELOW_SFMIN],
+];
 
 const isNumError = (value: unknown): boolean => isSpreadsheetErrorValue(value) && value.code === "#NUM!";
 const hilbert = (n: number): Matrix => Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_c, j) => 1 / (i + j + 1)));
@@ -44,14 +45,6 @@ describe("getrfPivotIndex: getrf's pivot (idamax) in a column", () => {
     assert.equal(getrfPivotIndex([2, -7, 7, -7]), 1);
     assert.equal(getrfPivotIndex([0, 0, 1]), 2);
     assert.equal(getrfPivotIndex([5]), 0);
-  });
-
-  it("weighs each entry by 2^its row's exponent, exactly, however far apart the exponents", () => {
-    assert.equal(getrfPivotIndex([1.375, 1.875], [3, 3]), 1);
-    assert.equal(getrfPivotIndex([1.875, 1.375], [0, 1]), 1);
-    assert.equal(getrfPivotIndex([1.5, 1.5], [-1074, LARGEST_EXPONENT]), 1);
-    assert.equal(getrfPivotIndex([1.5, 1.25], [LARGEST_EXPONENT, LARGEST_EXPONENT]), 0);
-    assert.equal(getrfPivotIndex([1, 1.5, 3], [1]), 2);
   });
 
   it("tells subnormal entries apart by size", () => {
@@ -79,6 +72,8 @@ describe("getrfMultiplier: getf2's multiplier of the pivot row", () => {
   it("divides by a pivot below the smallest normal number, whose reciprocal overflows", () => {
     assert.equal(getrfMultiplier(SMALLEST_SUBNORMAL, 2 * SMALLEST_SUBNORMAL), 0.5);
     assert.equal(getrfMultiplier(2 ** -1060, 2 ** -1060), 1);
+    assert.equal(getrfMultiplier(19 * BELOW_SFMIN, 21 * BELOW_SFMIN), (19 * BELOW_SFMIN) / (21 * BELOW_SFMIN));
+    assert.notEqual(getrfMultiplier(19 * BELOW_SFMIN, 21 * BELOW_SFMIN), 19 * (1 / 21));
   });
 });
 
@@ -98,9 +93,8 @@ describe("getrfReachesZeroPivot: singular", () => {
     );
   });
 
-  it("weighs an equilibrated matrix back to the one it came from", () => {
-    const balanced = equilibrated(ISSUE_EXAMPLE);
-    assert.equal(getrfReachesZeroPivot(balanced.matrix, balanced.rowExponents), true);
+  it("follows getf2 below sfmin, dividing by the pivot", () => {
+    assert.equal(getrfReachesZeroPivot(DEPENDENT_BELOW_SFMIN), true);
   });
 });
 
@@ -159,7 +153,7 @@ describe("getrfReachesZeroPivot: not singular, or no verdict", () => {
       ]),
       false,
     );
-    assert.equal(getrfReachesZeroPivot(ROWS_FAR_APART, ROWS_FAR_APART_EXPONENTS), false);
+    assert.equal(getrfReachesZeroPivot(OVERFLOWING), false);
   });
 });
 
@@ -186,9 +180,22 @@ describe("the worksheet functions refuse what numpy refuses", () => {
     });
   });
 
+  it("judges a pivot below sfmin as getf2 does, and MCOND keeps that verdict through its rescaled retry", () => {
+    assert.ok(isNumError(solveSystem(DEPENDENT_BELOW_SFMIN, DEPENDENT_BELOW_SFMIN, NUMPY_VERDICT)));
+    assert.ok(isNumError(conditionNumber(DEPENDENT_BELOW_SFMIN, 1)));
+    assert.equal(determinant(DEPENDENT_BELOW_SFMIN, NUMPY_VERDICT), 0);
+    const invertibleBelowSfmin = [
+      [1 * BELOW_SFMIN, 2 * BELOW_SFMIN],
+      [3 * BELOW_SFMIN, 4 * BELOW_SFMIN],
+    ];
+    const retried = conditionNumber(invertibleBelowSfmin, 1);
+    assert.ok(typeof retried === "number" && Number.isFinite(retried), `MCOND of an invertible matrix below sfmin: ${String(retried)}`);
+  });
+
   it("leaves the engine's own verdict to the functions that do not mirror numpy", () => {
     assert.ok(!isSpreadsheetErrorValue(inverse(ISSUE_EXAMPLE)));
     assert.notEqual(determinant(ISSUE_EXAMPLE), 0);
+    assert.ok(!isSpreadsheetErrorValue(solveSystem(ISSUE_EXAMPLE, [[1], [2]])));
   });
 });
 
@@ -226,13 +233,19 @@ describe("singular exactly where getrf reaches an exact 0 pivot (scipy.linalg.lu
   const cases = referenceCases("singular-pivot-reference.json", isPivotCase);
   const ones = (n: number): Matrix => Array.from({ length: n }, () => [1]);
 
-  it("getrfReachesZeroPivot agrees with getrf on every case, on the matrix and on it equilibrated", () => {
-    cases.forEach((each) => {
-      const where = `${each.label}: ${JSON.stringify(each.a)}`;
-      const balanced = equilibrated(each.a);
-      assert.equal(getrfReachesZeroPivot(each.a), each.singular, where);
-      assert.equal(getrfReachesZeroPivot(balanced.matrix, balanced.rowExponents), each.singular, where);
-    });
+  it("getrfReachesZeroPivot agrees with getrf on every case", () => {
+    cases.forEach((each) => assert.equal(getrfReachesZeroPivot(each.a), each.singular, `${each.label}: ${JSON.stringify(each.a)}`));
+  });
+
+  it("MINVERSE, MSOLVE, MPOWER, MCOND(·, 1) and MDETERM answer a matrix getrf does not find singular as before", () => {
+    cases
+      .filter((each) => !each.singular)
+      .forEach((each) => {
+        const where = `${each.label}: ${JSON.stringify(each.a)}`;
+        assert.deepEqual(inverse(each.a, NUMPY_VERDICT), inverse(each.a), where);
+        assert.deepEqual(determinant(each.a, NUMPY_VERDICT), determinant(each.a), where);
+        assert.deepEqual(solveSystem(each.a, ones(each.a.length), NUMPY_VERDICT), solveSystem(each.a, ones(each.a.length)), where);
+      });
   });
 
   it("MINVERSE, MSOLVE, MPOWER and MCOND(·, 1) are #NUM! for a singular matrix and MDETERM is 0, as numpy's det", () => {

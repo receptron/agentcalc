@@ -7,7 +7,7 @@
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
-import { determinantShift, equilibrated, inverseShift, type Equilibrated } from "./equilibration";
+import { determinantShift, equilibrated, inverseShift } from "./equilibration";
 import { getrfReachesZeroPivot } from "./getrfVerdict";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
@@ -92,9 +92,8 @@ export interface SingularRule {
 export const NUMPY_VERDICT: SingularRule = { numpyVerdict: true };
 export const OWN_VERDICT: SingularRule = { numpyVerdict: false };
 
-/** The equilibrated matrix's decomposition, or null when it is singular under `rule`. */
-export const decomposeEquilibrated = (balanced: Equilibrated, rule: SingularRule): Decomposition | null =>
-  rule.numpyVerdict && getrfReachesZeroPivot(balanced.matrix, balanced.rowExponents) ? null : decompose(balanced.matrix);
+/** Whether `rule` refuses a square `matrix` as numpy does, judged on the matrix as written. */
+export const refusedAsNumpy = (matrix: Matrix, rule: SingularRule): boolean => rule.numpyVerdict && isSquare(matrix) && getrfReachesZeroPivot(matrix);
 
 /** The x with A·x = b, from A's decomposition. */
 export function solve({ lu, rows }: Decomposition, b: number[]): number[] {
@@ -116,8 +115,9 @@ export function solve({ lu, rows }: Decomposition, b: number[]): number[] {
  *  with an entry past the largest number #NUM!. Worked on the equilibrated matrix and shifted back. */
 export function inverse(matrix: Matrix, rule: SingularRule = OWN_VERDICT): Matrix | SpreadsheetError {
   if (!isSquare(matrix)) return VALUE_ERROR;
+  if (refusedAsNumpy(matrix, rule)) return NUM_ERROR;
   const balanced = equilibrated(matrix);
-  const decomposition = decomposeEquilibrated(balanced, rule);
+  const decomposition = decompose(balanced.matrix);
   if (!decomposition) return NUM_ERROR;
   const columns = identity(matrix.length).map((unit) => solve(decomposition, unit));
   return finiteOrNum(matrix.map((_, row) => columns.map((column, col) => timesPowerOfTwo(column[row] ?? 0, inverseShift(balanced, row, col)))));
@@ -139,8 +139,9 @@ const diagonalProduct = ({ lu, sign }: Decomposition): ScaledNumber =>
  *  determinant past the largest number #NUM!. Worked on the equilibrated matrix and shifted back. */
 export function determinant(matrix: Matrix, rule: SingularRule = OWN_VERDICT): number | SpreadsheetError {
   if (!isSquare(matrix)) return VALUE_ERROR;
+  if (refusedAsNumpy(matrix, rule)) return 0;
   const balanced = equilibrated(matrix);
-  const decomposition = decomposeEquilibrated(balanced, rule);
+  const decomposition = decompose(balanced.matrix);
   if (!decomposition) return 0;
   const { mantissa, exponent } = diagonalProduct(decomposition);
   return finiteOrNum(timesPowerOfTwo(mantissa, exponent + determinantShift(balanced)));

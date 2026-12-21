@@ -1,44 +1,20 @@
 /**
  * Whether LAPACK's getrf, the LU elimination numpy.linalg's inv, solve and det run, reaches an exact 0 pivot:
- * where numpy refuses a matrix as singular. Each pivot is the entry of largest magnitude in the matrix as
- * written, the first of those that tie (BLAS idamax), and each multiplier is taken times 1/pivot (getf2), so an
- * exactly dependent column cancels to an exact 0 where a scaled elimination can leave a rounding residual.
- * Worked on an equilibrated matrix, each row weighed back by 2^its exponent, which shifts every value of the
- * elimination by a power of two and so leaves its digits unchanged. Pure.
+ * where numpy refuses a matrix as singular. Each pivot is the entry of largest magnitude, the first of those
+ * that tie (BLAS idamax), and each multiplier is taken times 1/pivot (getf2), so an exactly dependent column
+ * cancels to an exact 0 where a scaled elimination can leave a rounding residual. Worked on the matrix as
+ * written, in its own arithmetic: shifted by powers of two, 1/pivot and sfmin round differently. Pure.
  */
-
-import { scaleExponent } from "./equilibration";
-import { timesPowerOfTwo } from "./scaledNumber";
 
 // LAPACK's sfmin: from here up 1/pivot cannot overflow, and getf2 multiplies by it rather than dividing.
 const SMALLEST_NORMAL = 2 ** -1022;
 
-/** |value| × 2^rowExponent as an exponent and a mantissa in [1, 2), so no weight over- or underflows. */
-interface Magnitude {
-  readonly exponent: number;
-  readonly mantissa: number;
-}
-
-function magnitudeOf(value: number, rowExponent: number): Magnitude | null {
-  const size = Math.abs(value);
-  if (!(size > 0)) return null;
-  const exponent = scaleExponent([size]);
-  return { exponent: exponent + rowExponent, mantissa: timesPowerOfTwo(size, -exponent) };
-}
-
-const isLarger = (candidate: Magnitude, largest: Magnitude): boolean =>
-  candidate.exponent > largest.exponent || (candidate.exponent === largest.exponent && candidate.mantissa > largest.mantissa);
-
-/** getrf's pivot in `column`, entry i weighed by 2^rowExponents[i] (0 when left out); -1 when every entry is 0. */
-export const getrfPivotIndex = (column: readonly number[], rowExponents: readonly number[] = []): number =>
-  column.reduce<{ index: number; magnitude: Magnitude | null }>(
-    (largest, value, index) => {
-      const magnitude = magnitudeOf(value, rowExponents[index] ?? 0);
-      const wins = magnitude !== null && (largest.magnitude === null || isLarger(magnitude, largest.magnitude));
-      return wins ? { index, magnitude } : largest;
-    },
-    { index: -1, magnitude: null },
-  ).index;
+/** getrf's pivot in `column`: the largest magnitude, the first of those that tie; -1 when every entry is 0 or NaN. */
+export const getrfPivotIndex = (column: readonly number[]): number =>
+  column.reduce<{ index: number; size: number }>((largest, value, index) => (Math.abs(value) > largest.size ? { index, size: Math.abs(value) } : largest), {
+    index: -1,
+    size: 0,
+  }).index;
 
 /** `entry`'s multiplier of the pivot row as getf2 forms it: times 1/pivot, or divided by a pivot below sfmin. */
 export const getrfMultiplier = (entry: number, pivot: number): number => (Math.abs(pivot) >= SMALLEST_NORMAL ? entry * (1 / pivot) : entry / pivot);
@@ -58,25 +34,22 @@ function eliminateBelow(lu: number[][], k: number): void {
 }
 
 /** Column `k`'s step: its pivot row brought up and the rows below eliminated, unless it has no pivot. */
-function step(lu: number[][], weights: number[], k: number): Step {
+function step(lu: number[][], k: number): Step {
   const column = lu.slice(k).map((row) => row[k] ?? 0);
-  // Past the largest number the weighed elimination is not getrf's, so it decides nothing.
+  // Past the largest number getrf's arithmetic is no longer a verdict on the matrix.
   if (!column.every(Number.isFinite)) return "no verdict";
-  const offset = getrfPivotIndex(column, weights.slice(k));
+  const offset = getrfPivotIndex(column);
   if (offset === -1) return "zero pivot";
-  [lu, weights].forEach((items: unknown[]) => {
-    const held = items[k];
-    items[k] = items[k + offset];
-    items[k + offset] = held;
-  });
+  const pivotRow = lu[k + offset];
+  const current = lu[k];
+  if (pivotRow !== undefined && current !== undefined) [lu[k], lu[k + offset]] = [pivotRow, current];
   eliminateBelow(lu, k);
   return "going";
 }
 
-/** Whether getrf on `matrix`, row i weighed by 2^rowExponents[i] (0 when left out), reaches an exact 0 pivot. */
-export function getrfReachesZeroPivot(matrix: readonly (readonly number[])[], rowExponents: readonly number[] = []): boolean {
+/** Whether getrf on `matrix` reaches an exact 0 pivot; false once a value of its elimination is not finite. */
+export function getrfReachesZeroPivot(matrix: readonly (readonly number[])[]): boolean {
   const lu = matrix.map((row) => [...row]);
-  const weights = lu.map((_, index) => rowExponents[index] ?? 0);
-  const outcome = lu.reduce<Step>((state, _, k) => (state === "going" ? step(lu, weights, k) : state), "going");
+  const outcome = lu.reduce<Step>((state, _, k) => (state === "going" ? step(lu, k) : state), "going");
   return outcome === "zero pivot";
 }

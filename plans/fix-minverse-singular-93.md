@@ -25,10 +25,12 @@ other linear-algebra functions.
 - getrf on the equilibrated matrix. Fixes the example but agrees with numpy's verdict on fewer exactly singular
   matrices than today.
 - Chosen: keep the elimination and every value it gives, and add numpy's verdict. A pure function follows
-  getrf's elimination (idamax pivot weighed back by each row's equilibration exponent, getf2 multipliers) and
-  reports whether it reaches an exact 0 pivot. The worksheet functions that mirror numpy.linalg (MINVERSE,
-  MDETERM, MSOLVE, MPOWER with a power below 0, MCOND's norm orders) refuse a matrix when either elimination
-  reaches 0. Where the followed elimination leaves the range of numbers it decides nothing.
+  getrf's elimination on the matrix as written (idamax pivot, getf2 multipliers, in the matrix's own
+  arithmetic: shifted by powers of two, 1/pivot and sfmin round differently) and reports whether it reaches
+  an exact 0 pivot. The worksheet functions that mirror numpy.linalg (MINVERSE, MDETERM, MSOLVE, MPOWER with a
+  power below 0, MCOND's norm orders) refuse a matrix when either elimination reaches 0. MCOND judges the
+  input once, before its rescaled retry. Where the followed elimination passes the largest number it decides
+  nothing.
 
 ## Scope
 
