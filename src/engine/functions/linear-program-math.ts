@@ -7,8 +7,8 @@
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { unmetered, type WorkMeter } from "../workMeter";
 import { solveWhole } from "./branch-and-bound-math";
-import { sumOfProducts } from "./exact-residual-math";
-import { solveLinear, type LinearResult, type LinearRow, type SimplexStop } from "./simplex-math";
+import { solveLinear, type LinearResult, type LinearRow } from "./simplex-math";
+import { meetsStatedProgram } from "./stated-program-math";
 
 /** Rows of coefficients and their right sides. */
 export interface LinearRows {
@@ -86,27 +86,18 @@ function overColumns(weights: number[], variables: VariableColumns[]): number[] 
 
 const dot = (weights: number[], values: number[]): number => weights.reduce((total, weight, at) => total + weight * (values[at] ?? 0), 0);
 
-/** A row over variables as one over columns, its right side less what the offsets contribute, worked exactly and rounded
- *  once so that offsets which cancel do not take the right side's small part with them. */
+/** A row over variables as one over columns, its right side less what the offsets contribute. */
 function shiftedRow(weights: number[], rhs: number, op: LinearRow["op"], variables: VariableColumns[]): LinearRow {
   const offsets = variables.map((variable) => variable.offset);
-  const shifted = sumOfProducts(
-    rhs,
-    weights.map((weight) => -weight),
-    offsets,
-  );
-  const shiftedSize = weights.reduce((total, weight, at) => total + Math.abs(weight * (offsets[at] ?? 0)), 0);
-  const row = { coefficients: overColumns(weights, variables), op, rhs: shifted };
-  return shiftedSize === 0 ? row : { ...row, shiftedSize };
+  return { coefficients: overColumns(weights, variables), op, rhs: rhs - dot(weights, offsets) };
 }
 
-/** Each box with both sides finite as the row y ≤ upper − lower on its column, the lower side moved out of it. */
+/** Each box with both sides finite as the row y ≤ upper − lower on its column. */
 function boxRows(bounds: VariableBound[], variables: VariableColumns[]): LinearRow[] {
   return bounds.flatMap((bound, at): LinearRow[] => {
     if (!Number.isFinite(bound.lower) || !Number.isFinite(bound.upper)) return [];
     const weights = bounds.map((_, other) => (other === at ? 1 : 0));
-    const row: LinearRow = { coefficients: overColumns(weights, variables), op: "<=", rhs: bound.upper - bound.lower };
-    return [bound.lower === 0 ? row : { ...row, shiftedSize: Math.abs(bound.lower) }];
+    return [{ coefficients: overColumns(weights, variables), op: "<=", rhs: bound.upper - bound.lower }];
   });
 }
 
@@ -130,10 +121,10 @@ const wholeExpressions = (spec: LinearProgramSpec, variables: VariableColumns[])
       : [],
   );
 
-/** A stop that meters each pivot as the cells it is told and stops once the budget is spent. */
-function budgetStop(meter: WorkMeter): SimplexStop {
+/** A stop that meters each pivot as `cells` updates and stops once the budget is spent. */
+function budgetStop(cells: number, meter: WorkMeter): () => boolean {
   const spent = { cells: 0 };
-  return (cells) => {
+  return () => {
     meter(cells);
     spent.cells += cells;
     return spent.cells > LINEAR_WORK_BUDGET;
@@ -142,12 +133,18 @@ function budgetStop(meter: WorkMeter): SimplexStop {
 
 const unsigned = (value: number): number => (value === 0 ? 0 : value);
 
+/** How far a point may miss a stated row, as a share of the row's own size. */
+const STATED_TOLERANCE = 1e-9;
+
+type OptimalResult = Extract<LinearResult, { kind: "optimal" }>;
+
+/** Each variable's value from its columns, before whole ones are rounded. */
+const pointOf = (variables: VariableColumns[], result: OptimalResult): number[] =>
+  variables.map((variable) => variable.offset + variable.columns.reduce((total, { index, sign }) => total + sign * (result.x[index] ?? 0), 0));
+
 /** The optimum over variables from the program's: x from the columns (whole ones rounded), c·x, and the marginals. */
-function optimumOf(spec: LinearProgramSpec, variables: VariableColumns[], result: Extract<LinearResult, { kind: "optimal" }>): LinearOptimum {
-  const x = variables.map((variable, at) => {
-    const value = variable.offset + variable.columns.reduce((total, { index, sign }) => total + sign * (result.x[index] ?? 0), 0);
-    return unsigned(spec.whole[at] === true ? Math.round(value) : value);
-  });
+function optimumOf(spec: LinearProgramSpec, variables: VariableColumns[], result: OptimalResult): LinearOptimum {
+  const x = pointOf(variables, result).map((value, at) => unsigned(spec.whole[at] === true ? Math.round(value) : value));
   const marginals = (result.prices?.rows ?? []).map((price) => unsigned(-price));
   const inequalityCount = spec.inequalities.coefficients.length;
   const ineqlin = spec.whole.some(Boolean) ? [] : marginals.slice(0, inequalityCount);
@@ -155,17 +152,20 @@ function optimumOf(spec: LinearProgramSpec, variables: VariableColumns[], result
   return { x, fun: unsigned(dot(spec.c, x)), ineqlin, eqlin };
 }
 
-/** The program solved: its optimum, or #NUM! when it is infeasible, unbounded, or past the work budget. */
+/** The program solved: its optimum, or #NUM! when it is infeasible, unbounded, or past the work budget, or when the
+ *  simplex's point misses a stated row by more than that row's own share: its feasibility test is scaled by the largest
+ *  right side of all, which can excuse a miss in a smaller row. */
 export function solveLinearProgram(spec: LinearProgramSpec, meter: WorkMeter = unmetered): LinearOptimum | SpreadsheetError {
   const bounds = spec.bounds.map((bound, at) => roundedInward(bound, spec.whole[at] === true));
   if (bounds.some((bound) => !(bound.lower <= bound.upper))) return NUM_ERROR;
   const variables = variableColumns(bounds);
   const rows = programRows(spec, bounds, variables);
   const program = { objective: overColumns(spec.c, variables).map((weight) => -weight), rows };
-  const stopped = budgetStop(meter);
+  const stopped = budgetStop((rows.length + 1) * (columnCount(variables) + 2 * rows.length + 1), meter);
   const wholes = wholeExpressions(spec, variables);
   const result = wholes.length > 0 ? solveWhole(program, wholes, stopped) : solveLinear(program, stopped);
   if (result.kind !== "optimal") return NUM_ERROR;
+  if (!meetsStatedProgram({ ...spec, bounds }, pointOf(variables, result), STATED_TOLERANCE)) return NUM_ERROR;
   const optimum = optimumOf(spec, variables, result);
   return [...optimum.x, optimum.fun].every(Number.isFinite) ? optimum : NUM_ERROR;
 }
