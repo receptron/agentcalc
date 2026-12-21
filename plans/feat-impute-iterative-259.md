@@ -20,9 +20,11 @@ but is still checked, as it is for mean and median. Other settings can be added 
   the fit at the last α and λ. Means are summed with compensation (Neumaier), as numpy's pairwise mean keeps a
   spread far below an offset; the intercept reuses `atDataScale` from RIDGE's module. The SVD runs in a new `"pair"`
   rotation mode of `svd-math.ts`, stated as what it permits: a pair is rotated exactly when both squared lengths are
-  nonzero and |γ| passes n·ε·√α·√β (the rounding of its dot product), with no floor from the other columns; near
-  the subnormals the three products are taken on the pair shifted together by its own power of two (exact, no copies), and a
-  rotation counts as progress only when it changes a stored entry, so a sweep that changes nothing ends the sweeps.
+  nonzero and |γ| passes n·ε·√α·√β (the rounding of its dot product), with no floor from the other columns; when
+  either squared length is near the subnormals, or has underflowed though the column is not 0, the three products are
+  taken on the pair shifted together by its own power of two (exact, no copies); a column whose squared length has
+  fallen to (n·ε)² of its own largest so far is cancellation residue and is not rotated (judged on its own history,
+  never on its partner's size).
   The default mode, and `jacobiSweeps.ts` without a `mayRun`, are unchanged (old and new run side by side over
   generated matrices for the SVD and the eigen decomposition, identical).
 - `iterative-impute-math.ts` (new): mean start; columns with a missing cell ordered by missing count, ties by
@@ -62,7 +64,8 @@ every column; all known values zero (the threshold is 0, so scikit-learn runs al
 round, which changes nothing, and the fills are exactly 0 either way); the
 same table scaled to 1e-150 and 1e150; tables that run out of rounds (marked `ran_out`, read from `n_iter_` of a run
 allowed an 11th round); near-collinear and exactly collinear columns; a spread far below its mean; small predictors beside columns of 1e18
-and 1e100, a small correlated part beside a large one, a small pair beside 1e140 at two sizes, and a sparse 0/1 table whose fit leaves a single subnormal; a wide table with no missing cell; empty columns beside a
+and 1e100, a small correlated part beside a large one, a small pair beside 1e140 at two sizes, and a sparse 0/1 table whose fit leaves a single subnormal, and a 0/1 table with dependent columns (zero and signed
+targets); a wide table with no missing cell; empty columns beside a
 single valued one; text (`#VALUE!`, where scikit-learn
 raises); a header row; an error in the data; `#N/A` as missing; the work budget at its exact amount for a table and
 one unit below (a one-predictor table and a several-sweep one, each with and without empty columns), refusal

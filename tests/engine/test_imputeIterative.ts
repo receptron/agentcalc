@@ -150,8 +150,8 @@ describe("against scikit-learn", () => {
   });
 });
 
-// Matrices with columns near the subnormals whose rotations can round back to the stored values: counting those as
-// progress kept the pair-judged sweeps going to their limit.
+// Matrices with columns near the subnormals and cancellation residue: rotating the residue kept the pair-judged sweeps
+// going to their limit.
 const ROUNDING_BACK: number[][][] = [
   [
     [0, 0, 0],
@@ -169,7 +169,7 @@ const ROUNDING_BACK: number[][][] = [
 ];
 
 describe("the pair-judged SVD near the subnormals", () => {
-  it("settles where a rotation changes no stored value", () => {
+  it("settles where a column shrinks to residue", () => {
     ROUNDING_BACK.forEach((matrix) => {
       const svd = tallKeptSvd(matrix, 0, { sweeps: 0 }, "pair");
       assert.ok(!isSpreadsheetErrorValue(svd) && svd.values.every(Number.isFinite), JSON.stringify(matrix));
