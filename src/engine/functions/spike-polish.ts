@@ -53,8 +53,8 @@ const SHAPE_COORDINATE: Record<SpikeFamily, { to: (shape: number) => number; fro
 const SETTLED_SHARE = 1e-10;
 /** Rounds of climbing a candidate may take to settle; in exact arithmetic a spike never does. */
 const MAX_ROUNDS = 4;
-/** genextreme's end must sit at least this many ulps of its distance to loc off the nearest value: closer, the scale
- *  |c| times that distance cannot place it, and the fit's loglik turns on the scale's last bits, not on the peak. */
+/** genextreme's end must sit at least this many ulps of its distance to loc off the nearest value: a margin over the
+ *  scale's rounding, inside which the fit's loglik turns on the scale's last bits rather than on the peak. */
 const RESOLVED_ULPS = 1024;
 /** The edge test halves and doubles each positive parameter. */
 const EDGE_STEP = Math.LN2;
@@ -284,9 +284,9 @@ interface HeldFit {
   held: number | null;
 }
 
-/** Whether a fit places genextreme's end (if beside the data) resolvably off the nearest value; t has no end. */
-export function isResolved(fit: FamilyParameters, values: readonly number[]): boolean {
-  const end = endOf(fit, values, 0);
+/** Whether a fit puts genextreme's end (if beside the data) the margin off the nearest value; t has no end. */
+export function isResolved(family: SpikeFamily, fit: FamilyParameters, values: readonly number[]): boolean {
+  const end = family === "genextreme" ? endOf(fit, values, 0) : null;
   return end === null || end.gap >= RESOLVED_ULPS * Number.EPSILON * end.toLoc;
 }
 
@@ -307,13 +307,23 @@ export function polishedPeak(
   { candidateLow = 0, rounds = MAX_ROUNDS, keeps = () => true }: PolishOptions = {},
 ): FamilyParameters | null {
   const point = settledPoint(family, values, { fit: candidate, locLow: held === null ? candidateLow : 0 }, held, rounds);
-  const fits = point !== null && isAnswerable(family, values, point, held, keeps) ? representable(family, values, point, held, rounds) : [];
+  const fits =
+    point !== null && isAnswerable(family, values, point, held, keeps)
+      ? [...representable(family, values, point, held, rounds), ...asSettled(family, values, candidate, point, held)]
+      : [];
   return (
     fits
       .map(({ fit, held: about }) => ({ fit, about, loglik: sampleLoglik(family, fit, values) }))
-      .filter(({ fit, about, loglik }) => keeps(fit, loglik) && isResolved(fit, values) && hasRoom(family, values, fit, about))
+      .filter(({ fit, about, loglik }) => keeps(fit, loglik) && isResolved(family, fit, values) && hasRoom(family, values, fit, about))
       .reduce<{ fit: FamilyParameters; loglik: number } | null>((best, next) => (best === null || next.loglik > best.loglik ? next : best), null)?.fit ?? null
   );
+}
+
+/** The candidate itself where it is already a fit (loc held or a double) within rounding of where it settled: a move that
+ *  gains no more than rounding must not carry an answerable fit across the margin or out of room. */
+function asSettled(family: SpikeFamily, values: readonly number[], candidate: FamilyParameters, point: Point, held: number | null): HeldFit[] {
+  const [from, to] = [sampleLoglik(family, candidate, values), sampleLoglik(family, point.fit, values)];
+  return point.locLow === 0 && from >= to - roundingOf(to, values) ? [{ fit: candidate, held }] : [];
 }
 
 /** Which polished points may be answered, given the loglik they reach. */

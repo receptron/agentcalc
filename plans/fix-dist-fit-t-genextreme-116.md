@@ -49,9 +49,13 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
   rest: no double need hold the mean. Its loglik is formed in logs from deviations scaled by the largest, and a peak
   must clear it by rounding's share of it and of one per value. It is t's `keeps`, applied to the settled point at its
   carried loc before any double is tried, so a climb toward the normal cannot become a fit through rounding loc.
-- **An end the fit can place.** genextreme's answer must put its end at least `RESOLVED_ULPS` ulps of the end's
-  distance to loc off the nearest value. Closer, the scale |c| (distance + gap) cannot place the gap, the fit's loglik
-  turns on the scale's last bits, and polishing the answer again can move it: such a held ridge is `#NUM!`, as on main.
+- **A margin for the end.** genextreme's answer must put its end at least `RESOLVED_ULPS` ulps of the end's distance
+  to loc off the nearest value: a margin over the scale's rounding, inside which the fit's loglik turns on the scale's
+  last bits and polishing the answer again can move it. Such a held ridge is `#NUM!`, as on main. A candidate that is
+  already a fit and within rounding of where it settles is answered as itself, so polishing an answer at the margin
+  again cannot carry it across. t has no end and no margin.
+- **Far from 0 the answer is a held peak.** It is the peak with loc held at a double about the free peak: polished
+  again with loc held there it stays; with loc free it may climb to another basin.
 - **Room.** The settled point counts only where, for some chart, each probe (a positive parameter halved and doubled)
   is another point with a finite loglik in the chart, and, where the point is a fit (loc a double), in the fit too: on
   a spike's floor the chart still resolves a gap no fit can hold. A probe that rounds back to the point (a subnormal

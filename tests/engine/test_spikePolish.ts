@@ -125,9 +125,15 @@ describe("an end the fit can place", () => {
   it("count genextreme's end as placed only some ulps of its distance to loc off the nearest value", () => {
     const toLoc = 1;
     const fitWithGap = (gap: number) => ({ shapes: [-1], loc: RESOLVED_MIN + toLoc - gap, scale: toLoc });
-    assert.equal(isResolved(fitWithGap(RESOLVED_FAR_ULPS * Number.EPSILON), [RESOLVED_MIN, RESOLVED_MIN + 1]), true);
-    assert.equal(isResolved(fitWithGap(RESOLVED_NEAR_ULPS * Number.EPSILON), [RESOLVED_MIN, RESOLVED_MIN + 1]), false);
-    assert.equal(isResolved({ shapes: [1], loc: 0, scale: 1 }, ROW_2), true);
+    assert.equal(isResolved("genextreme", fitWithGap(RESOLVED_FAR_ULPS * Number.EPSILON), [RESOLVED_MIN, RESOLVED_MIN + 1]), true);
+    assert.equal(isResolved("genextreme", fitWithGap(RESOLVED_NEAR_ULPS * Number.EPSILON), [RESOLVED_MIN, RESOLVED_MIN + 1]), false);
+    assert.equal(isResolved("t", { shapes: [1], loc: 0, scale: 1 }, ROW_2), true);
+  });
+
+  it("hold t to no end: a held t fit and its mirror image polish alike", () => {
+    const start = { shapes: [1], loc: 0, scale: 1 };
+    const mirrored = T_MIRROR.map((x, i) => (i === T_MIRROR.length - 1 ? -x : x));
+    [T_MIRROR, mirrored].forEach((values) => assert.notEqual(polishedPeak("t", values, start, 0), null, inspect(values)));
   });
 });
 
@@ -177,10 +183,14 @@ const FAR_SAMPLES: [SpikeFamily, number[]][] = [
   ["genextreme", [0, 1, 4, 5, 6, 7, 9, 10, 10, 11, 12]],
   ["t", [0, 0, 1, 2, 15]],
   ["genextreme", [3, 6, 7, 8, 9, 9, 10, 11]],
+  ["genextreme", [2, 5, 1, 7]],
+  ["genextreme", [1, 6, 9, 13, 9, 1, 2]],
 ];
 /** Fréchet-shaped samples (quantiles of exp(−x^−1/a) at these a) whose peak with loc held at 1 sits on a ridge where the
  *  end's gap is far finer than the values' distance to loc. */
 const RIDGE_HELD = 1;
+/** A t sample whose last value, mirrored, leaves every held-at-0 t likelihood as it is. */
+const T_MIRROR = [-5.474178435810781, -0.18267581368159952, 0.999999999999998];
 /** The smallest value of a pair whose end is placed off it by many ulps, or by a few. */
 const [RESOLVED_MIN, RESOLVED_FAR_ULPS, RESOLVED_NEAR_ULPS] = [0, 2 ** 20, 2 ** 4];
 /** [size, a] where the peak's end sits well off the smallest value, and where it sits within a few ulps of it. */
@@ -189,6 +199,8 @@ const RESOLVED_RIDGES = [
   [100, 9.5],
   [120, 10],
   [150, 10.3125],
+  [100, 9.89162827795],
+  [150, 10.54944244429],
 ];
 const UNRESOLVED_RIDGES = [
   [100, 10.3125],
@@ -196,6 +208,7 @@ const UNRESOLVED_RIDGES = [
   [100, 10.780000000000001],
   [120, 10.65],
   [150, 11.5],
+  [120, 11.5],
 ];
 const ridgeSample = ([size = 0, exponent = Number.NaN]: number[]): number[] =>
   Array.from({ length: size }, (_, i) => (-Math.log((i + 0.5) / size)) ** -exponent);
@@ -250,7 +263,7 @@ describe("polishing a candidate", () => {
     assert.equal(polishedPeak("t", repeated.values, candidate, null), null);
   });
 
-  it("settle on a held ridge, the end's gap carried between rounds, where polishing again finds nothing higher", () => {
+  it("settle on a held ridge, the end's gap carried between rounds, where polishing again finds nothing higher (at the margin too)", () => {
     RESOLVED_RIDGES.map(ridgeSample).forEach((values) => {
       const fit = fitDistribution(values, "genextreme", RIDGE_HELD);
       assert.ok("parameters" in fit, inspect({ values, fit }));
@@ -261,7 +274,7 @@ describe("polishing a candidate", () => {
     });
   });
 
-  it("answer #NUM! on a held ridge whose end no scale can place off the smallest value", () => {
+  it("answer #NUM! on a held ridge whose end sits within the margin of the smallest value", () => {
     UNRESOLVED_RIDGES.map(ridgeSample).forEach((values) => assert.equal(fitDistribution(values, "genextreme", RIDGE_HELD), NUM_ERROR, inspect(values)));
   });
 
@@ -293,6 +306,9 @@ describe("DIST.FIT far from 0, and at its normal limit", () => {
       });
       const reversed = fitDistribution([...values].reverse(), family, null);
       assert.ok("parameters" in reversed && Math.abs(reversed.logLikelihood - fit.logLikelihood) <= rounding, inspect({ fit, reversed }));
+      // The answer is a peak with loc held at its double: polished again so, it stays (with loc free it may climb elsewhere).
+      const again = polishedPeak(family, values, fit.parameters, fit.parameters.loc);
+      assert.ok(again !== null && sampleLoglik(family, again, values) - fit.logLikelihood <= rounding, inspect({ fit, again }));
     });
   });
 
