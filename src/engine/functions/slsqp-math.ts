@@ -295,7 +295,9 @@ const totalMiss = (values: Values): number =>
 
 /** Kraft's tests at x: the rows' total miss below ACCURACY, and after the step that reached it, or before this one on
  *  its first-order change (slsqp.c tests the step's length only after taking it). */
-const kraftHolds = (state: State, step: Step): boolean => totalMiss(state.at.values) < ACCURACY && (state.settled || kraftStationary(state.at, step));
+// A step past a left-out row is sized by f alone, so its short length says nothing about stationarity.
+const kraftHolds = (state: State, step: Step): boolean =>
+  totalMiss(state.at.values) < ACCURACY && ((state.settled && state.pastLeftOut !== true) || kraftStationary(state.at, step));
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
 const lagrangianGradient = (at: Iterate, step: Step): number[] =>
@@ -500,7 +502,27 @@ function unmet(search: Search, failure: Outcome | null): Outcome {
   if (!origin) return failure ?? NA_ERROR;
   search.retryOrigin = null;
   const retried = restored(search, origin);
-  return retried && !isSpreadsheetErrorValue(retried) ? retried : (failure ?? retried ?? NA_ERROR);
+  if (!retried || isSpreadsheetErrorValue(retried) || !("next" in retried)) return failure ?? retried ?? NA_ERROR;
+  return { next: nearestCrossing(search, origin, retried.next) };
+}
+
+/** The point nearest `origin`, among halvings of the way to `reached`, that still meets the rows with f finite:
+ *  restoration's linearisation can carry the retry far past a row's crossing, where f may be higher. */
+function nearestCrossing(search: Search, origin: State, reached: State): State {
+  const way = reached.at.x.map((entry, k) => entry - (origin.at.x[k] ?? 0));
+  const nearest: { found: { x: number[]; value: number; values: Values } | null } = { found: null };
+  SHARES.slice(1).every((share) => {
+    if (!affordsTrial(search)) return false;
+    const x = origin.at.x.map((entry, k) => entry + share * (way[k] ?? 0));
+    const values = valuesAt(search, x);
+    if (isSpreadsheetErrorValue(values) || search.malformed || totalMiss(values) >= ACCURACY) return false;
+    const value = objectiveAt(search, x);
+    if (Number.isFinite(value)) nearest.found = { x, value, values };
+    return Number.isFinite(value);
+  });
+  if (!nearest.found) return reached;
+  const at = iterateAt(search, nearest.found.x, nearest.found.value, nearest.found.values);
+  return isSpreadsheetErrorValue(at) ? reached : { ...reached, at };
 }
 
 /** A step toward the constraints from an infeasible point: Gauss–Newton's, the miss falling by Armijo's share. Null when

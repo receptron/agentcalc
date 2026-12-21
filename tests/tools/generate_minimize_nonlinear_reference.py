@@ -15,6 +15,8 @@ compares the engine against, in the shape of minimize-constraints-reference.json
 Each formula's LAMBDAs are the same functions as the Python ones beside them. The engine reads g_ub(x) <= 0; scipy's
 "ineq" is fun(x) >= 0, so it is given -g_ub(x).
 Regenerate with:  uv run tests/tools/generate_minimize_nonlinear_reference.py
+on an x86_64 Python (under Rosetta on Apple Silicon): scipy's native arm64 build stops one of these cases on its line
+search (status 8) where the x86_64 build converges, and the fixture holds the x86_64 answers.
 """
 
 import json

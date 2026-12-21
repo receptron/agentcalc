@@ -16,6 +16,8 @@ const BUDGETED_CALLS = 8;
 
 // How much further than scipy's default run the engine's f may sit from the tight run, relative to max(1, |f|).
 const OBJECTIVE_SLACK = 1e-9;
+// The search counts a row met within Kraft's accuracy.
+const MET_WITHIN = 1e-6;
 
 interface FeasibleCase {
   formula: string;
@@ -288,13 +290,14 @@ describe("the search with LAMBDA constraints: rejected trials and the way back t
     assert.ok(failures.count > 0);
   });
 
-  it("restores once from where f's step was first taken past a left-out row, and stops after that", () => {
+  it("restores once from where f's step was first taken past a left-out row, to the rows' crossing", () => {
     const sextic = "LAMBDA(p,10*(1-p^2+16*p^4-256/3*p^6))";
     const answer = spilled(`=MINIMIZE(LAMBDA(p,p/4),0,-0.5,3,,,,,,${sextic})`);
     const x = answer[0];
-    assert.ok(typeof x === "number" && x > 0.5 && Math.abs(10 * (1 - x ** 2 + 16 * x ** 4 - (256 / 3) * x ** 6)) < 1e-6, JSON.stringify(answer));
+    const g = (p: number): number => 10 * (1 - p ** 2 + 16 * p ** 4 - (256 / 3) * p ** 6);
+    assert.ok(typeof x === "number" && x > 0.5 && g(x) <= MET_WITHIN && g(x - LOCATION_TOLERANCE) > 0, JSON.stringify(answer));
     assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,IF(p< -0.25,1/0,p/4)),0,-0.5,3,,,,,,${sextic})`), ["#NUM!"]);
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,3*p),0,-0.5,3,,,,,,LAMBDA(p,HSTACK(10*(1-MIN(2,p)^2),-p-MAX(1-p,0)^2)))"), ["#N/A"]);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,3*p),0,-0.5,3,,,,,,LAMBDA(p,HSTACK(10*(1-MIN(2,p)^2),-p-MAX(1-p,0)^2)))", [1], 3);
   });
 
   it("answers a constraint LAMBDA's error where its difference fails and the box leaves no room behind, and differences no fixed coordinate", () => {
@@ -333,6 +336,16 @@ describe("the search with LAMBDA constraints: the fallback's edges", () => {
         16404.00610351564,
       );
     });
+  });
+
+  it("asks Kraft's stationarity, not the step's length, of a step past a left-out row", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,-0.0009*p),0,0,2,,,,,,LAMBDA(p,1-10*p^2-(1250*p)^10))", [2], -0.0018);
+  });
+
+  it("brings the retry's restoration back from deep in a row's slack to near its crossing", () => {
+    const answer = spilled("=MINIMIZE(LAMBDA(p,0.1*p/(1+10*p)),0,-0.01,2,,,,,,LAMBDA(p,1-1000*p^2))");
+    const x = answer[0];
+    assert.ok(typeof x === "number" && Math.abs(x - 1 / Math.sqrt(1000)) < LOCATION_TOLERANCE, JSON.stringify(answer));
   });
 
   it("counts the equality LAMBDA's calls with the inequality's", () => {
