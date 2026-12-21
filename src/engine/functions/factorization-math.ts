@@ -29,14 +29,14 @@ export interface Lu {
 const SMALLEST_BETA = 2 ** -970;
 
 /** One Householder reflector H = I − τ·v·vᵀ with v₀ = 1, as LAPACK's larfg makes it for the column x. */
-interface Reflector {
+export interface Reflector {
   v: number[];
   tau: number;
   beta: number;
 }
 
 /** larfg: the reflector taking x to (β, 0, …, 0), β = −sign(x₀)·‖x‖; τ = 0 (H = I) when x is 0 below its head. */
-function reflectorOf(x: readonly number[]): Reflector {
+export function reflectorOf(x: readonly number[]): Reflector {
   const alpha = x[0] ?? 0;
   const tailNorm = euclidean(x.slice(1));
   if (tailNorm === 0) return { v: x.map((_, i) => (i === 0 ? 1 : 0)), tau: 0, beta: alpha };
@@ -55,7 +55,7 @@ function rescaledReflector(x: readonly number[]): Reflector {
 }
 
 /** H·M on rows from `first` on, for the columns from `fromCol` on. */
-function reflectRows(m: Matrix, { v, tau }: Reflector, first: number, fromCol: number): void {
+export function reflectRows(m: Matrix, { v, tau }: Reflector, first: number, fromCol: number): void {
   if (tau === 0) return;
   (m[0] ?? []).forEach((_, col) => {
     if (col < fromCol) return;
