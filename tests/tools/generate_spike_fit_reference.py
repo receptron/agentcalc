@@ -77,6 +77,8 @@ SPIKES = [
     ("genextreme", [-30.708184606302954] * 7 + [0.0, -30.708184606464968], None, (-2.817019139072175, -30.70818460639499, 2.0116371198347226e-10)),
     # Held just above the smallest value: the end closes on it with c held, which no fit can follow far.
     ("genextreme", [0.0, 1.0], 1e-280, (-286.78390420901155, 1e-280, 2.867839042090116e-278)),
+    ("genextreme", [0.0, 1.0], 1e-126, (-132.6962335697484, 1e-126, 1.326962335697484e-124)),
+    ("genextreme", [0.0, 1.0], 1e-161, (-167.0, 1e-161, 1.6701e-159)),
     # A t spike on a repeated value, a few ulps of loc wide, that each round still raises.
     ("t", [0.14667771942404392, 0.14667771942404392, 0.7333885971202196], None, (0.06986058987093163, 0.14667771942404395, 3.460322410573461e-17)),
 ]
@@ -105,8 +107,10 @@ def exact_extreme_loglik(distances: list, c, gap, scale):
 
 def witness_path(family: str, values: list[float], held: float | None, fit: tuple) -> list[float] | None:
     """The exact loglik along a spike's path from the fit, shape held. t: the scale shrinks about the fit's loc.
-    genextreme with loc free or held on the smallest value: loc on it, the scale shrinks (rising for c below
-    −(n − k)/k). Held above it: the end closes on it, its 1 − c·y shrinking. Held below it: no path (None)."""
+    genextreme with loc free or held on the smallest value: the scale and the end's gap below it shrink together from
+    the fit's (where the end sits on that value within rounding, from 1 − c·y of 2^-PATH_FROM_BITS there), 1 − c·y
+    held (rising for c below −(n − k)/k). Held above it: the end closes on it, its 1 − c·y shrinking. Held below it:
+    no path (None)."""
     shape, loc, scale = (mp.mpf(p) for p in fit)
     shrink = [mp.mpf(2) ** (-PATH_STEP_BITS * k) for k in range(PATH_STEPS)]
     if family == "t":
@@ -116,7 +120,9 @@ def witness_path(family: str, values: list[float], held: float | None, fit: tupl
         return None
     distances = [mp.mpf(x) - least for x in values]
     if held is None or held == least:
-        return [float(exact_extreme_loglik(distances, shape, scale * f / abs(shape), scale * f)) for f in shrink]
+        gap = least - (loc + scale / shape)
+        gap = gap if gap > 0 else mp.mpf(2) ** -PATH_FROM_BITS * scale / abs(shape)
+        return [float(exact_extreme_loglik(distances, shape, gap * f, scale * f)) for f in shrink]
     inside = mp.mpf(held) - least
     gaps = [b * inside / (1 - b) for b in (mp.mpf(2) ** -PATH_FROM_BITS * f for f in shrink)]
     return [float(exact_extreme_loglik(distances, shape, gap, abs(shape) * (inside + gap))) for gap in gaps]
@@ -206,7 +212,7 @@ def main() -> None:
         path = witness_path(family, values, held, fit)
         assert rising(path), (family, held, path)
         spikes.append({"family": family, "values": values, "loc": held, "rises": rises, "path": path})
-    OUT.write_text(json.dumps({"peaks": peaks, "spikes": spikes}, indent=1) + "\n")
+    OUT.write_text(json.dumps({"peaks": peaks, "spikes": spikes}, indent=1, allow_nan=False) + "\n")
     print(f"wrote {OUT}")
 
 
