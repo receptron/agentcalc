@@ -8,6 +8,7 @@ import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { unmetered, type WorkMeter } from "../workMeter";
 import { solveWhole } from "./branch-and-bound-math";
 import { solveLinear, type LinearResult, type LinearRow } from "./simplex-math";
+import { meetsStatedProgram } from "./stated-program-math";
 
 /** Rows of coefficients and their right sides. */
 export interface LinearRows {
@@ -132,12 +133,18 @@ function budgetStop(cells: number, meter: WorkMeter): () => boolean {
 
 const unsigned = (value: number): number => (value === 0 ? 0 : value);
 
+/** How far a point may miss a stated row, as a share of the row's own size. */
+const STATED_TOLERANCE = 1e-9;
+
+type OptimalResult = Extract<LinearResult, { kind: "optimal" }>;
+
+/** Each variable's value from its columns, before whole ones are rounded. */
+const pointOf = (variables: VariableColumns[], result: OptimalResult): number[] =>
+  variables.map((variable) => variable.offset + variable.columns.reduce((total, { index, sign }) => total + sign * (result.x[index] ?? 0), 0));
+
 /** The optimum over variables from the program's: x from the columns (whole ones rounded), c·x, and the marginals. */
-function optimumOf(spec: LinearProgramSpec, variables: VariableColumns[], result: Extract<LinearResult, { kind: "optimal" }>): LinearOptimum {
-  const x = variables.map((variable, at) => {
-    const value = variable.offset + variable.columns.reduce((total, { index, sign }) => total + sign * (result.x[index] ?? 0), 0);
-    return unsigned(spec.whole[at] === true ? Math.round(value) : value);
-  });
+function optimumOf(spec: LinearProgramSpec, variables: VariableColumns[], result: OptimalResult): LinearOptimum {
+  const x = pointOf(variables, result).map((value, at) => unsigned(spec.whole[at] === true ? Math.round(value) : value));
   const marginals = (result.prices?.rows ?? []).map((price) => unsigned(-price));
   const inequalityCount = spec.inequalities.coefficients.length;
   const ineqlin = spec.whole.some(Boolean) ? [] : marginals.slice(0, inequalityCount);
@@ -145,7 +152,9 @@ function optimumOf(spec: LinearProgramSpec, variables: VariableColumns[], result
   return { x, fun: unsigned(dot(spec.c, x)), ineqlin, eqlin };
 }
 
-/** The program solved: its optimum, or #NUM! when it is infeasible, unbounded, or past the work budget. */
+/** The program solved: its optimum, or #NUM! when it is infeasible, unbounded, or past the work budget, or when both
+ *  the simplex's point and the answer from it (whole variables rounded) miss a stated row or bound by more than that
+ *  row's own share: the simplex's own test is scaled by the largest right side of all, which can excuse such a miss. */
 export function solveLinearProgram(spec: LinearProgramSpec, meter: WorkMeter = unmetered): LinearOptimum | SpreadsheetError {
   const bounds = spec.bounds.map((bound, at) => roundedInward(bound, spec.whole[at] === true));
   if (bounds.some((bound) => !(bound.lower <= bound.upper))) return NUM_ERROR;
@@ -157,5 +166,9 @@ export function solveLinearProgram(spec: LinearProgramSpec, meter: WorkMeter = u
   const result = wholes.length > 0 ? solveWhole(program, wholes, stopped) : solveLinear(program, stopped);
   if (result.kind !== "optimal") return NUM_ERROR;
   const optimum = optimumOf(spec, variables, result);
+  const meets = (x: number[]): boolean => meetsStatedProgram(spec, x, STATED_TOLERANCE);
+  const point = pointOf(variables, result);
+  const rounded = optimum.x.some((value, at) => value !== point[at]);
+  if (!meets(point) && !(rounded && meets(optimum.x))) return NUM_ERROR;
   return [...optimum.x, optimum.fun].every(Number.isFinite) ? optimum : NUM_ERROR;
 }
