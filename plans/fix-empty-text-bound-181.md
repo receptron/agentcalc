@@ -41,5 +41,6 @@ text and logicals in a bound, which differs from LINPROG's.
   0); a range mixing a blank and `=""`; the pure functions both ways.
 - Existing tests that used `""` for "no bound" now use `"-inf"` / `"inf"` or expect `#VALUE!`.
 - Differential run (not committed): generated bound cells and literals through every entry point and argument
-  shape, on `main` and on this branch. Every answer that differs is `#VALUE!` here and reads empty text; no case
-  that reads empty text keeps a non-error answer; no case without empty text changes.
+  shape, on `main` and on this branch. Every answer that differs is either `#VALUE!` here with empty text read, or a
+  MINIMIZE.SCALAR / MAXIMIZE.SCALAR end given a blank through a call, now no bound as the cell itself is (0 before);
+  no case that reads empty text keeps a non-error answer.
