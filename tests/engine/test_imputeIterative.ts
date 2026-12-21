@@ -91,7 +91,7 @@ const NEAR_THE_LINE = 1e-3;
 const EVEN_SPLIT = 2000;
 // The bound docs/functions.md states.
 const DOCUMENTED_LIMIT = 300_000_000;
-// Two rows this wide, one cell blank, cost just under DOCUMENTED_LIMIT: past any smaller default.
+// Two rows this wide, one cell blank, cost just under DOCUMENTED_LIMIT: past the kNN default.
 const NEAR_LIMIT_WIDTH = 7_066;
 
 const placed = (cell: string): number | string => (cell !== "" && !Number.isNaN(Number(cell)) ? Number(cell) : cell);
