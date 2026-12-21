@@ -31,11 +31,19 @@ at random.
     exactly symmetric and positive semidefinite as stored (`isExactlySemidefinite`, symmetric Bareiss elimination in
     BigInt), and no row loses a digit to its scaling to a unit row (`scalesLosslessly`). QUADPROG accepts a Q that
     curves down within rounding, and a scaled row can drop an entry; either can make an exact KKT point of the
-    search's program no minimum of the given one (review round 8). The feasibility search and `MINIMIZE`'s
-    subproblems never take the shortcut.
+    search's program no minimum of the given one (review round 8).
+  - Only where the caller opts in (`SolveOptions.certifyRoundingRelease`). QUADPROG's handler is the only caller that
+    does. `MINIMIZE`'s SLSQP subproblems and `SURVREG`'s start build their own programs and stay on main's path, bit
+    for bit (review round 9).
 
   Where any condition fails, the search takes main's step. Nothing is carried to later moves.
 
+- At a certified point, the objective is ½·xᵀ·Q·x + c·x summed exactly over the given Q and rounded once
+  (`exactObjective`), since the terms can cancel past a rounded Q·x (review round 9). A held row whose exact multiplier
+  is 0 reports 0; the solve's rounding there, rescaled back through the row's power-of-two scaling, could be any size,
+  infinite included (review round 9).
+
+- Rejected (review round 9): the certificate on every caller's program. It also reached `MINIMIZE` and `SURVREG`.
 - Rejected (review round 8): the certificate on the search's program alone, without the exact-program condition above.
 - Rejected (review rounds 6 and 7): putting the row back and keeping it out of later releases, even with exact checks
   on the released row and, at the answer, on every held row's sign. A kept row was freed by a later step before the
@@ -64,4 +72,8 @@ at random.
   small slack off a large rhs. A third set perturbs every pinned program (variables permuted, rows and objective scaled
   by small integers, c nudged, far box sides widened); it reaches the certificate, and each changed answer's x is checked
   against every row, and its objective against the exact optimum found by enumerating every active set in rational
-  arithmetic over the stored doubles (the script is posted on the PR).
+  arithmetic over the stored doubles (the script is posted on the PR). The oracle also checks that Q is exactly
+  symmetric, that the reported objective is f(x) rounded once, and that every multiplier is finite and every
+  inequality multiplier is 0 or more.
+- `MINIMIZE` and `SURVREG` are checked end to end on main and here: every such formula the test suites hold gives the
+  same answer.
