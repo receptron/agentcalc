@@ -88,6 +88,11 @@ describe("the LAMBDA constraint arguments", () => {
     assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p,(INDEX(p,1)-3)^2),{0},,,,,,,,LAMBDA(p,IF(INDEX(p,1)>4,"bad",-1)))'), ["#VALUE!"]);
   });
 
+  it("is #VALUE! for text at a Jacobian probe, and treats an error there as the probe failing", () => {
+    assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p,p^2),0,-1,1,,,,,,LAMBDA(p,IF(p>0,"bad",-1)))'), ["#VALUE!"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,-1,1,,,,,,LAMBDA(p,IF(p>0,1/0,-1)))"), [0, 0, 5]);
+  });
+
   it("reads a constraint LAMBDA's answer as its numbers in reading order", () => {
     assert.deepEqual(constraintAnswer(3), [3]);
     assert.deepEqual(
@@ -139,6 +144,7 @@ describe("the search with LAMBDA constraints: #N/A where the linearised rows can
       "=MINIMIZE(LAMBDA(p,0.1*p/(1+10*p)),0,0,2,,,,,,LAMBDA(p,1E-10*(1-1000*p^2)))",
       "=MINIMIZE(LAMBDA(p,p),0,0,2,,,,,,LAMBDA(p,1E-10*(1-p^3)))",
       "=MINIMIZE(LAMBDA(p,0.25*(p-0.25)^2),0,0,0.5,,,,,,LAMBDA(p,1-1.999999*p-p^2))",
+      "=MINIMIZE(LAMBDA(p,0.25*(p-0.5)^2),0,0,1,,,,,,LAMBDA(p,1.0000000001-p-p^4))",
     ].forEach((formula) => assert.deepEqual(spilled(formula), ["#N/A"], formula));
   });
 

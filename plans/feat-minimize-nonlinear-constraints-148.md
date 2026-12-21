@@ -20,8 +20,14 @@ differenced rows that are nearly dependent or nearly zero.
   at a point within the rows' tolerance. With a LAMBDA the answer there is `#N/A`, and restoration is not
   tried: both a relaxed step and the Gauss–Newton step follow a differenced slope, and a relaxed step can land where
   Kraft's tests hold short of the minimum (an increasing f with a row whose slope at the start is tiny stopped at
-  the far end of the box, where scipy reaches the row's crossing). An error is the answer rather than such a point. This covers a violated row whose differenced slope is 0 or
-  rounding, a step past the bounds, and rows whose linearisations contradict.
+  the far end of the box, where scipy reaches the row's crossing). An error is the answer rather than such a point.
+  This covers a violated row whose differenced slope is 0 or rounding, a step past the bounds, and rows whose
+  linearisations contradict.
+- With a constraint LAMBDA the subproblem's step, clipped into the box as the search takes it, must also meet every
+  linearised row to rounding of max(1, its terms); the subproblem can answer δ = 0 while accepting a miss within its
+  own tolerance, and the clipped step can then cross a row and stop the search short of the minimum. Elsewhere the
+  stops are scipy's: first-order points (a maximum included), a forward difference reading curvature as slope, and
+  rows scaled within the tolerance everywhere.
 - Twins: a LAMBDA row that repeats another up to its differences' rounding can stop on a false minimum, sometimes
   where scipy goes on. Documented as a limit; a rank decision over twin rows stays open on #148.
 - With no LAMBDA rows nothing changes, so previously valid calls without LAMBDA rows are unchanged (the arity grows
@@ -54,3 +60,5 @@ silent wrong answers on smooth rows in what happened after a row was left out, s
 - Open findings against that design: restoration overshooting a crossing; a total miss against per-row tolerance for
   a scaled row; the nearest halving landing on a strict maximum; Kraft's stationarity accepting a descending point.
   A rebuild must answer these before it ships.
+- Not from this PR: f's forward difference at a bound, where the probe ahead fails and the bound leaves no room
+  behind, reads as a zero slope (main does the same without LAMBDA rows).

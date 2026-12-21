@@ -11,7 +11,7 @@ import { factorTimes, identityFactor, rankOneUpdated, type LdlFactor } from "./l
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
-import { isLinearisationUnmet } from "./slsqp-unmet-math";
+import { isLinearisationUnmet, stepMissesLinearisation } from "./slsqp-unmet-math";
 import { forwardGradient, forwardJacobian } from "./forward-difference-math";
 
 const MAX_ITERATIONS = 200;
@@ -322,7 +322,9 @@ function advance(search: Search, state: State): Outcome {
   // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.
   if (isSpreadsheetErrorValue(step)) return state.updates === 0 ? NUM_ERROR : { next: afresh(state) };
   const feasible = isFeasible(search.problem, at);
-  if (isLinearisationUnmet(step.relaxation, hasLambdaRows(search.problem), feasible)) return restoredOrUnmet(search, state);
+  const lambdaRows = hasLambdaRows(search.problem);
+  if (isLinearisationUnmet(step.relaxation, lambdaRows, feasible)) return restoredOrUnmet(search, state);
+  if (lambdaRows && stepMissesLinearisation(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
   if (feasible && kraftHolds(state, step)) return { done: true };
   const outcome = moved(search, state, step);
   return isMissed(outcome) ? stalled(search, state, step, feasible) : outcome;

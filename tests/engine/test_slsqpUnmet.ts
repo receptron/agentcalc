@@ -3,10 +3,17 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isLinearisationUnmet } from "../../src/engine/functions/slsqp-unmet-math.ts";
+import { isLinearisationUnmet, stepMissesLinearisation } from "../../src/engine/functions/slsqp-unmet-math.ts";
 
 const STUCK_WITHIN = 1e-6;
 const TINY_RELAXATION = 5e-7;
+const FREE = { lower: -Infinity, upper: Infinity };
+const rows = (inequalityValues: number[], inequalityGradients: number[][], equalityValues: number[] = [], equalityGradients: number[][] = []) => ({
+  inequalityValues,
+  inequalityGradients,
+  equalityValues,
+  equalityGradients,
+});
 
 describe("isLinearisationUnmet", () => {
   it("counts only δ near 1 at a point that misses a row, with linear rows alone", () => {
@@ -28,5 +35,27 @@ describe("isLinearisationUnmet", () => {
 
   it("never counts a negative δ, which no relaxed subproblem gives", () => {
     [false, true].forEach((lambdaRows) => assert.equal(isLinearisationUnmet(-1, lambdaRows, false), false));
+  });
+});
+
+describe("stepMissesLinearisation", () => {
+  it("passes a step that meets every linearised row, to rounding, near 0 too", () => {
+    assert.equal(stepMissesLinearisation(rows([1], [[-1]]), [1], [FREE]), false);
+    assert.equal(stepMissesLinearisation(rows([0.1], [[-1]]), [0.1 + 1e-17], [FREE]), false);
+    assert.equal(stepMissesLinearisation(rows([0], [[0, 1]]), [0, 1e-35], [FREE, FREE]), false);
+    assert.equal(stepMissesLinearisation(rows([], [], [3], [[2]]), [-1.5], [FREE]), false);
+    assert.equal(stepMissesLinearisation(rows([], [], []), [], []), false);
+  });
+
+  it("catches a step that misses a row beyond rounding, the box's clip included", () => {
+    assert.equal(stepMissesLinearisation(rows([1.0000000001], [[-1]]), [1.00000000005], [{ lower: 0, upper: 1 }]), true);
+    assert.equal(stepMissesLinearisation(rows([1], [[-1]]), [0.9], [FREE]), true);
+    assert.equal(stepMissesLinearisation(rows([], [], [3], [[2]]), [-1.4], [FREE]), true);
+    assert.equal(stepMissesLinearisation(rows([], [], [3], [[2]]), [-1.6], [FREE]), true);
+  });
+
+  it("reads a missing gradient entry or step entry as 0", () => {
+    assert.equal(stepMissesLinearisation(rows([1], [[]]), [5], [FREE]), true);
+    assert.equal(stepMissesLinearisation(rows([-1], [[1, 1]]), [0.5], [FREE]), false);
   });
 });
