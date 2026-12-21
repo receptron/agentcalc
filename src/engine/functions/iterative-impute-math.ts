@@ -103,8 +103,11 @@ export function iterativeFill(rows: Matrix, width: number): Matrix | Spreadsheet
 }
 
 /** The compact table's columns put back in their places among `width`, NaN in the others. */
-const expanded = (compact: Matrix, kept: readonly number[], width: number): Matrix =>
-  compact.map((row) => Array.from({ length: width }, (_, column) => (kept.includes(column) ? (row[kept.indexOf(column)] ?? Number.NaN) : Number.NaN)));
+function expanded(compact: Matrix, kept: readonly number[], width: number): Matrix {
+  const places = Array.from({ length: width }, (): number | undefined => undefined);
+  kept.forEach((column, at) => (places[column] = at));
+  return compact.map((row) => places.map((at) => (at === undefined ? Number.NaN : (row[at] ?? Number.NaN))));
+}
 
 function plan(compact: Matrix): Plan {
   const missing = compact.map((row) => row.map(Number.isNaN));
@@ -112,7 +115,7 @@ function plan(compact: Matrix): Plan {
   return { missing, order: imputationOrder(missing, compact[0]?.length ?? 0), threshold: TOLERANCE * largest };
 }
 
-/** The work's bound: rounds × columns imputed × rows × columns × (columns + BayesianRidge's updates), the SVD and
- *  each update's squared error being rows × columns² and rows × columns. */
+/** The work's bound: rounds × columns imputed × rows × columns × (columns + BayesianRidge's updates), one SVD sweep
+ *  and each update's squared error being rows × columns² and rows × columns; the sweeps settle in a few. */
 export const iterativeWork = (rowCount: number, width: number, imputedColumns: number): number =>
   MAX_ROUNDS * imputedColumns * rowCount * width * (width + BAYESIAN_RIDGE_MAX_ITERATIONS);

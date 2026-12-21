@@ -16,7 +16,12 @@ interface IterativeCase {
   formula: string;
   rows: string[][];
   values: string[][];
-  converged: boolean;
+  ran_out: boolean;
+}
+
+interface UnstableCase {
+  rows: string[][];
+  values: string[][];
 }
 
 interface RidgeCase {
@@ -38,8 +43,10 @@ const isIterativeCase = (value: unknown): value is IterativeCase =>
   isStringGrid(value.rows) &&
   "values" in value &&
   isStringGrid(value.values) &&
-  "converged" in value &&
-  typeof value.converged === "boolean";
+  "ran_out" in value &&
+  typeof value.ran_out === "boolean";
+const isUnstableCase = (value: unknown): value is UnstableCase =>
+  typeof value === "object" && value !== null && "rows" in value && isStringGrid(value.rows) && "values" in value && isStringGrid(value.values);
 const isRidgeCase = (value: unknown): value is RidgeCase =>
   typeof value === "object" &&
   value !== null &&
@@ -60,19 +67,25 @@ const field = (name: string): unknown[] => {
 };
 const CASES = field("tables").filter(isIterativeCase);
 const RIDGES = field("ridges").filter(isRidgeCase);
+const UNSTABLE = field("unstable").filter(isUnstableCase);
 
 // A fill is a regression on the table's other values, so its rounding scales with the table's largest magnitude, not
 // with the fill; the engine's SVD (Jacobi) and scikit-learn's (LAPACK) round apart, and the rounds carry that on.
 const TABLE_TOLERANCE = 1e-8;
-// One fit has no rounds to carry rounding on: it sits near the doubles' own spacing.
+// One fit has no rounds to carry rounding on: a coefficient sits near the doubles' spacing at the largest coefficient,
+// the intercept ȳ − x̄·w at the size of the terms it is formed from.
 const RIDGE_TOLERANCE = 1e-12;
 // BayesianRidge shrinks a little towards no slope, so a fill sits near the line, not on it.
 const NEAR_THE_LINE = 1e-3;
+// The fixture's exactly collinear table: x₃ = x₁ = x₂ where known, so the row (4000, 0) is filled at half of 4000.
+const EVEN_SPLIT = 2000;
+// The bound docs/functions.md states.
+const DOCUMENTED_LIMIT = 1_000_000_000;
 
 const placed = (cell: string): number | string => (cell !== "" && !Number.isNaN(Number(cell)) ? Number(cell) : cell);
 const largestKnown = (rows: string[][]): number =>
   Math.max(
-    1,
+    0,
     ...rows
       .flat()
       .map(placed)
@@ -92,8 +105,9 @@ describe("against scikit-learn", () => {
     assert.ok(CASES.length > 50 && CASES.length === field("tables").length);
     assert.ok(CASES.some(({ formula }) => formula.includes("TRUE")));
     assert.ok(CASES.some(({ values }) => values[0]?.[0] === "#VALUE!"));
-    assert.ok(CASES.some(({ converged }) => !converged));
+    assert.ok(CASES.some(({ ran_out }) => ran_out));
     assert.ok(RIDGES.length > 5 && RIDGES.length === field("ridges").length);
+    assert.ok(UNSTABLE.length === field("unstable").length && UNSTABLE.length > 0);
   });
 
   it("spills IterativeImputer's table within 1e-8 of the table's largest magnitude, a column with no value left blank", () => {
@@ -111,15 +125,50 @@ describe("against scikit-learn", () => {
     });
   });
 
-  it("fits BayesianRidge's coefficients and intercept within 1e-12 of the largest of them", () => {
+  it("fits BayesianRidge's coefficients within 1e-12 of the largest, the intercept within 1e-12 of its terms", () => {
     RIDGES.forEach(({ x, y, coef, intercept }) => {
       const fit = bayesianRidge({ ys: y, columns: (x[0] ?? []).map((_, column) => x.map((row) => row[column] ?? 0)) });
       assert.ok(!isSpreadsheetErrorValue(fit), JSON.stringify(x));
-      const scale = Math.max(1, Math.abs(intercept), ...coef.map(Math.abs));
-      [...fit.coefficients, fit.intercept].forEach((value, index) =>
-        assert.ok(Math.abs(value - ([...coef, intercept][index] ?? Number.NaN)) <= RIDGE_TOLERANCE * scale, `${JSON.stringify(x)} [${index}]`),
+      const largestCoefficient = Math.max(...coef.map(Math.abs));
+      const interceptTerms = Math.abs(intercept) + largestCoefficient * Math.max(...x.flat().map(Math.abs));
+      fit.coefficients.forEach((value, index) =>
+        assert.ok(Math.abs(value - (coef[index] ?? Number.NaN)) <= RIDGE_TOLERANCE * largestCoefficient, `${JSON.stringify(x)} [${index}]`),
       );
+      assert.ok(Math.abs(fit.intercept - intercept) <= RIDGE_TOLERANCE * interceptTerms, JSON.stringify(x));
     });
+  });
+});
+
+describe("the tables at the edges of the contract", () => {
+  it("fills exactly 0 where every known value is 0, though the rounds run out there", () => {
+    const zero = CASES.find(({ rows }) => rows.flat().every((cell) => cell === "" || Number(cell) === 0));
+    assert.ok(zero?.ran_out);
+    assert.deepEqual(
+      imputed(
+        zero.rows.map((row) => row.map(placed)),
+        "iterative",
+        5,
+      ),
+      zero.rows.map((row) => row.map(() => 0)),
+    );
+  });
+
+  it("splits an exactly collinear pair evenly, where scikit-learn's fill is LAPACK's rounding", () => {
+    UNSTABLE.forEach(({ rows }) => {
+      const answer = imputed(
+        rows.map((row) => row.map(placed)),
+        "iterative",
+        5,
+      );
+      assert.ok(Array.isArray(answer) && answer.flat().every((cell) => typeof cell === "number" && Number.isFinite(cell)));
+    });
+    const exact = imputed(
+      (UNSTABLE[1]?.rows ?? []).map((row) => row.map(placed)),
+      "iterative",
+      5,
+    );
+    assert.ok(Array.isArray(exact));
+    assert.ok(Math.abs(Number(exact.at(-1)?.at(-1)) - EVEN_SPLIT) < NEAR_THE_LINE * EVEN_SPLIT, String(exact.at(-1)?.at(-1)));
   });
 });
 
@@ -166,7 +215,9 @@ describe("the argument and error rules", () => {
     );
     assert.equal(spilledBeside('=IMPUTE(A1:B4,"iterative",0)', TABLE)[0]?.[0], "#NUM!");
   });
+});
 
+describe("the work bound", () => {
   it("is #NUM! past its work bound, counted over the columns with a missing cell", () => {
     assert.equal(iterativeWork(10, 3, 2), MAX_ROUNDS * 2 * 10 * 3 * (3 + BAYESIAN_RIDGE_MAX_ITERATIONS));
     const work = iterativeWork(TABLE.length, 2, 2);
@@ -185,7 +236,12 @@ describe("the argument and error rules", () => {
         ),
       ),
     );
-    assert.ok(iterativeWork(2000, 10, 10) <= ITERATIVE_WORK_LIMIT);
+    assert.equal(ITERATIVE_WORK_LIMIT, DOCUMENTED_LIMIT);
+    const wide = Array.from({ length: 3300 }, (_, row) => Array.from({ length: 10 }, (_, column): number | string => (row === column ? "" : row + column)));
+    assert.ok(iterativeWork(3300, 10, 10) > ITERATIVE_WORK_LIMIT);
+    assert.equal(imputed(wide, "iterative", 5), NUM_ERROR);
+    const complete = Array.from({ length: 64 }, (_, row) => Array.from({ length: 16_384 }, (_, column) => row + column));
+    assert.deepEqual(imputed(complete, "iterative", 5), complete);
   });
 });
 

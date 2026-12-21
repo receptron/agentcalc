@@ -2,7 +2,7 @@
  * scikit-learn's BayesianRidge at its defaults: the ridge fit whose penalty λ/α is set by MacKay's evidence
  * updates, from α = 1/(var y + ε) and λ = 1, until an update moves the coefficients by less than TOLERANCE in
  * total or MAX_ITERATIONS have run, then the ridge fit at the last α and λ. Worked on the centred data through
- * its thin SVD X = U·S·Vᵀ, the coefficients V·diag(s/(s² + λ/α))·Uᵀy, as scikit-learn works them. Pure.
+ * its thin SVD X = U·S·Vᵀ, the coefficients formed in scikit-learn's order for a tall and a wide x. Pure.
  */
 
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
@@ -10,19 +10,22 @@ import type { RegressionData } from "./linest-math";
 import { dot, transpose } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 import { atDataScale, centred, type PenaltyFit } from "./penalized-regression-math";
-import { singularValueDecomposition } from "./svd-math";
+import { tallKeptSvd } from "./svd-math";
 
 export const BAYESIAN_RIDGE_MAX_ITERATIONS = 300;
 const TOLERANCE = 1e-3;
 // The Gamma priors on α and λ, scikit-learn's alpha_1 = alpha_2 = lambda_1 = lambda_2.
 const PRIOR = 1e-6;
 
-/** The centred data's singular values, right vectors and Uᵀy, and what each update reads. */
+/** The centred data's nonzero singular values s and their vectors: for a tall x (more rows than columns) the right
+ *  vectors V and Vᵀ·xᵀy, else the left vectors U and Uᵀy, as scikit-learn's two branches use them. */
 interface Spectrum {
   values: number[];
-  v: Matrix;
-  uy: number[];
+  basis: Matrix;
+  projected: number[];
+  tall: boolean;
   rows: Matrix;
+  columns: Matrix;
   ys: number[];
 }
 
@@ -33,10 +36,16 @@ interface Evidence {
 
 const sumOf = (values: readonly number[]): number => values.reduce((sum, value) => sum + value, 0);
 
-/** The posterior mean at the penalty ratio λ/α: V·diag(s/(s² + ratio))·Uᵀy. */
-function coefficientsAt({ values, v, uy }: Spectrum, ratio: number): number[] {
-  const weights = values.map((value, index) => (value * (uy[index] ?? 0)) / (value * value + ratio));
-  return v.map((row) => dot(row, weights));
+/** basis·weights, one entry per row of the basis, a basis with no column giving zeros. */
+const combined = (basis: Matrix, weights: readonly number[], length: number): number[] =>
+  Array.from({ length }, (_, index) => dot(basis[index] ?? [], weights));
+
+/** The posterior mean at the penalty ratio λ/α: V·diag(1/(s² + ratio))·Vᵀxᵀy for a tall x, xᵀ·U·diag(1/(s² + ratio))·Uᵀy else. */
+function coefficientsAt({ values, basis, projected, tall, columns, ys }: Spectrum, ratio: number): number[] {
+  const weights = values.map((value, index) => (projected[index] ?? 0) / (value * value + ratio));
+  if (tall) return combined(basis, weights, columns.length);
+  const perRow = combined(basis, weights, ys.length);
+  return columns.map((column) => dot(column, perRow));
 }
 
 /** MacKay's update from the fit at the current α and λ: γ, the effective number of coefficients, then λ and α. */
@@ -60,14 +69,24 @@ function settled(spectrum: Spectrum, evidence: Evidence, previous: readonly numb
   return done ? next : settled(spectrum, next, coefficients, iteration + 1);
 }
 
+/** The spectrum of the centred x. Only the nonzero singular values are kept: a zero one adds nothing to the
+ *  coefficients or to γ, and leaving it out spares completing its vector. */
+function spectrumOf(columns: Matrix, ys: number[]): Spectrum | SpreadsheetError {
+  const rows = transpose(columns);
+  const tall = ys.length > columns.length;
+  // The decomposition of xᵀ when x is wide: its right vectors are x's left ones.
+  const svd = tallKeptSvd(tall ? rows : columns, 0);
+  if (isSpreadsheetErrorValue(svd)) return svd;
+  const target = tall ? columns.map((column) => dot(column, ys)) : ys;
+  const projected = transpose(svd.v).map((vector) => dot(vector, target));
+  return { values: svd.values, basis: svd.v, projected, tall, rows, columns, ys };
+}
+
 /** BayesianRidge's intercept and coefficients for the columns of `data`; #NUM! when the SVD fails. */
 export function bayesianRidge(data: Pick<RegressionData, "ys" | "columns">): PenaltyFit | SpreadsheetError {
   const centredData = centred({ ...data, byRows: false }, false);
-  const rows = transpose(centredData.columns);
-  const svd = singularValueDecomposition(rows);
-  if (isSpreadsheetErrorValue(svd)) return svd;
-  const uy = transpose(svd.u).map((column) => dot(column, centredData.ys));
-  const spectrum: Spectrum = { values: svd.values, v: svd.v, uy, rows, ys: centredData.ys };
+  const spectrum = spectrumOf(centredData.columns, centredData.ys);
+  if (isSpreadsheetErrorValue(spectrum)) return spectrum;
   const variance = sumOf(centredData.ys.map((y) => y * y)) / centredData.ys.length;
   const evidence = settled(spectrum, { alpha: 1 / (variance + Number.EPSILON), lambda: 1 }, undefined, 0);
   return atDataScale(coefficientsAt(spectrum, evidence.lambda / evidence.alpha), centredData);

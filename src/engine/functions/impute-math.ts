@@ -64,6 +64,9 @@ function simpleFill(known: readonly CellValue[], method: Exclude<ImputeMethod, "
 const numericRows = (rows: CellArray, width: number): number[][] =>
   rows.map((row) => Array.from({ length: width }, (_, column) => row[column] ?? "").map((cell) => (typeof cell === "number" ? cell : Number.NaN)));
 
+/** The table as it is, each row as wide as the widest. */
+const padded = (rows: CellArray, width: number): CellArray => rows.map((row) => Array.from({ length: width }, (_, column) => row[column] ?? ""));
+
 /** The first error that is not a missing cell, which is the answer. */
 const firstError = (rows: CellArray): SpreadsheetError | undefined =>
   rows.flat().find((cell): cell is SpreadsheetError => isSpreadsheetErrorValue(cell) && !isMissing(cell));
@@ -100,7 +103,7 @@ const receiverCount = (rows: CellArray, width: number): number =>
 function knnImputed(rows: CellArray, width: number, columns: readonly CellValue[][], k: number, workLimit: number): CellArray | SpreadsheetError {
   if (columns.some((known) => known.some((cell) => typeof cell !== "number"))) return VALUE_ERROR;
   const receivers = receiverCount(rows, width);
-  if (receivers === 0) return rows.map((row) => Array.from({ length: width }, (_, column) => row[column] ?? ""));
+  if (receivers === 0) return padded(rows, width);
   if (knnWork(receivers, rows.length, width) > workLimit) return NUM_ERROR;
   const numbers = numericRows(rows, width);
   const orderOf = latestDonorOrder(numbers);
@@ -119,7 +122,9 @@ const missingColumnCount = (rows: CellArray, width: number): number =>
 /** iterative over numeric columns: text or a logical among the known values is #VALUE!, too much work #NUM!. */
 function iterativeImputed(rows: CellArray, width: number, columns: readonly CellValue[][], workLimit: number): CellArray | SpreadsheetError {
   if (columns.some((known) => known.some((cell) => typeof cell !== "number"))) return VALUE_ERROR;
-  if (iterativeWork(rows.length, width, missingColumnCount(rows, width)) > workLimit) return NUM_ERROR;
+  const imputedColumns = missingColumnCount(rows, width);
+  if (imputedColumns === 0) return padded(rows, width);
+  if (iterativeWork(rows.length, width, imputedColumns) > workLimit) return NUM_ERROR;
   const fills = iterativeFill(numericRows(rows, width), width);
   if (isSpreadsheetErrorValue(fills)) return fills;
   return filled(

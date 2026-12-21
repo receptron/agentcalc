@@ -13,14 +13,19 @@ where scikit-learn raises.
 
 A case is skipped when one of the two stopping rules is near its threshold: the table is imputed again with
 IterativeImputer's tol and BayesianRidge's tol each moved by TIE_SHIFT, and a case whose answer then moves is
-one where rounding could flip a stop and change the fills by a whole round.
+one where rounding could flip a stop and change the fills by a whole round. A case is also skipped when
+scikit-learn's own answer is not stable: the known cells are moved by NUDGE of themselves, a rounding-sized
+change, and a case whose fills then move by more than UNSTABLE × the largest known magnitude is one (near-collinear
+columns) where the fills are LAPACK's rounding, which no other SVD reproduces. "unstable" keeps two such tables
+(found by review), checked to be caught by that screen, with scikit-learn's fills for the record only.
 
 Each "ridges" entry is BayesianRidge() fitted to x (rows) and y: its coef_ and intercept_, over tall, square and
-wide x, a constant y, a constant column and a single row.
+wide x, a constant y, a constant column, a single row and a large intercept.
 
 Writes tests/engine/fixtures/impute-iterative-reference.json, which tests/engine/test_imputeIterative.ts
-compares the engine against; "converged" is False where max_iter ran out before the change between rounds fell
-under tol (scikit-learn 1.10 does not warn): one more round would still move the fills.
+compares the engine against; "ran_out" is True where the change between rounds never fell under tol within
+max_iter (scikit-learn 1.10 does not warn), read from n_iter_ of a run allowed one round more; a #VALUE! case did
+not run, so it is False there.
 Regenerate with:  uv run tests/tools/generate_impute_iterative_reference.py && yarn format
 """
 
@@ -38,6 +43,8 @@ TOL = 1e-3
 MAX_ITER = 10
 TIE_SHIFT = 1e-6
 SAME_ANSWER = 1e-11
+NUDGE = 1e-12
+UNSTABLE = 1e-9
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "impute-iterative-reference.json"
 LETTERS = "ABCDEFGHIJ"
 
@@ -61,20 +68,41 @@ def as_array(table: list[list]) -> np.ndarray:
     return np.array([[np.nan if cell is None else cell for cell in row] for row in table], dtype=object if has_text else float)
 
 
-def imputed(array: np.ndarray, imputer_tol: float = TOL, ridge_tol: float = TOL, max_iter: int = MAX_ITER) -> np.ndarray:
-    """IterativeImputer's answer at its defaults, but for the tols and max_iter given."""
-    return IterativeImputer(estimator=BayesianRidge(tol=ridge_tol), tol=imputer_tol, max_iter=max_iter).fit_transform(array)
+def imputer(imputer_tol: float = TOL, ridge_tol: float = TOL, max_iter: int = MAX_ITER) -> IterativeImputer:
+    """IterativeImputer at its defaults, but for the tols and max_iter given."""
+    return IterativeImputer(estimator=BayesianRidge(tol=ridge_tol), tol=imputer_tol, max_iter=max_iter)
 
 
-def ran_out(array: np.ndarray, out: np.ndarray) -> bool:
-    """Whether max_iter ended the rounds: a round more would still have moved the fills."""
-    return not np.array_equal(imputed(array, max_iter=MAX_ITER + 1), out)
+def imputed(array: np.ndarray, *settings) -> np.ndarray:
+    return imputer(*settings).fit_transform(array)
+
+
+def ran_out(array: np.ndarray) -> bool:
+    """Whether max_iter ended the rounds: a run allowed one round more reaches it."""
+    longer = imputer(max_iter=MAX_ITER + 1)
+    longer.fit_transform(array)
+    return longer.n_iter_ > MAX_ITER
+
+
+def largest_known(array: np.ndarray) -> float:
+    known = array[~np.isnan(array)]
+    return float(np.max(np.abs(known))) if known.size else 0.0
+
+
+def moved(out: np.ndarray, other: np.ndarray, limit: float) -> bool:
+    return bool(np.max(np.abs(other - out), initial=0.0) > limit)
 
 
 def near_a_stop(array: np.ndarray, out: np.ndarray) -> bool:
-    scale = max(1.0, float(np.max(np.abs(out)))) if out.size else 1.0
     shifts = [(TOL * (1 + TIE_SHIFT), TOL), (TOL * (1 - TIE_SHIFT), TOL), (TOL, TOL * (1 + TIE_SHIFT)), (TOL, TOL * (1 - TIE_SHIFT))]
-    return any(np.max(np.abs(imputed(array, *shift) - out), initial=0.0) > SAME_ANSWER * scale for shift in shifts)
+    return any(moved(out, imputed(array, *shift), SAME_ANSWER * largest_known(array)) for shift in shifts)
+
+
+def unstable(array: np.ndarray, out: np.ndarray) -> bool:
+    """Whether a rounding-sized change to the known cells, alternating in sign, moves the fills past UNSTABLE."""
+    signs = np.where(np.arange(array.size).reshape(array.shape) % 2 == 0, 1.0, -1.0)
+    nudged = imputed(array * (1 + NUDGE * signs))
+    return moved(out, nudged, UNSTABLE * largest_known(array))
 
 
 def restored(table: list[list], out: np.ndarray) -> list[list]:
@@ -95,6 +123,10 @@ def cell_text(cell) -> str:
     return cell if isinstance(cell, str) else repr(float(cell))
 
 
+def screened_out(array: np.ndarray, out: np.ndarray) -> bool:
+    return near_a_stop(array, out) or unstable(array, out)
+
+
 def formula(table: list[list], header: bool) -> str:
     height = len(table) + (1 if header else 0)
     return f'=IMPUTE(A1:{LETTERS[len(table[0]) - 1]}{height},"iterative",5,{"TRUE" if header else "FALSE"})'
@@ -107,11 +139,24 @@ def case(table: list[list], header: bool = False) -> dict | None:
         array = as_array(table)
         out = imputed(array)
     except ValueError:
-        return {"formula": formula(table, header), "rows": cells, "values": [["#VALUE!"]], "converged": True}
-    if near_a_stop(array, out):
+        return {"formula": formula(table, header), "rows": cells, "values": [["#VALUE!"]], "ran_out": False}
+    if screened_out(array, out):
         return None
     values = head + [[cell_text(cell) for cell in row] for row in restored(table, out)]
-    return {"formula": formula(table, header), "rows": cells, "values": values, "converged": not ran_out(array, out)}
+    return {"formula": formula(table, header), "rows": cells, "values": values, "ran_out": ran_out(array)}
+
+
+def unstable_case(table: list[list]) -> dict:
+    array = as_array(table)
+    out = imputed(array)
+    assert unstable(array, out), "a table found unstable in review passes the screen"
+    return {"rows": [[cell_text(cell) for cell in row] for row in table], "values": [[cell_text(cell) for cell in row] for row in restored(table, out)]}
+
+
+def unstable_cases() -> list[dict]:
+    near = [[1000.0, 1000.0, 1000.0], [2000.0, 2000.001, 2000.0], [3000.0, 3000.0, 3000.0], [4000.0, 4000.0, 4000.0], [4000.0, 0.0, None]]
+    exact = [[1000.0, 1000.0, 1000.0], [2000.0, 2000.0, 2000.0], [3000.0, 3000.0, 3000.0], [4000.0, 4000.0, 4000.0], [4000.0, 0.0, None]]
+    return [unstable_case(near), unstable_case(exact)]
 
 
 RIDGE_SHAPES = [(12, 2), (30, 4), (5, 5), (3, 6), (1, 2), (8, 1)]
@@ -130,6 +175,7 @@ def ridge_cases(rng: random.Random) -> list[dict]:
         cases.append(ridge(xs, ys))
     cases.append(ridge([[1.0, 2.0], [2.0, 2.0], [3.0, 2.0], [4.0, 2.0]], [1.5, 2.5, 2.0, 4.0]))
     cases.append(ridge([[1.0, 5.0], [2.0, 3.0], [3.0, 8.0]], [7.0, 7.0, 7.0]))
+    cases.append(ridge([[1.0, 5.0], [2.0, 3.5], [3.0, 8.0], [4.5, 1.0]], [1e6 + 1.0, 1e6 + 2.5, 1e6 + 2.0, 1e6 + 6.0]))
     return cases
 
 
@@ -143,8 +189,13 @@ def special_tables() -> list[tuple[list[list], bool]]:
     all_zero = [[0.0, None], [None, 0.0], [0.0, 0.0], [0.0, None]]
     text = [["a", 1.0], [None, 2.0], ["b", 3.0]]
     header = [[1.0, 10.0], [None, 21.0], [3.0, None], [4.0, 39.5], [5.5, 52.0]]
-    tables = [no_blanks, blank_column, one_column, one_known_column, constant, every_column, all_zero, text]
+    tiny, huge = scaled(every_column, 1e-150), scaled(every_column, 1e150)
+    tables = [no_blanks, blank_column, one_column, one_known_column, constant, every_column, all_zero, text, tiny, huge]
     return [(table, False) for table in tables] + [(header, True)]
+
+
+def scaled(table: list[list], factor: float) -> list[list]:
+    return [[None if cell is None else cell * factor for cell in row] for row in table]
 
 
 def main() -> None:
@@ -156,9 +207,9 @@ def main() -> None:
         found = case(correlated_table(rng), header=rng.random() < 0.1)
         if found is not None:
             cases.append(found)
-    assert any(not found["converged"] for found in cases), "no table runs out of max_iter"
-    OUT.write_text(json.dumps({"seed": SEED, "ridges": ridges, "tables": cases}, indent=1) + "\n")
-    print(f"wrote {len(cases)} tables to {OUT}, {sum(not found['converged'] for found in cases)} not converged")
+    assert any(found["ran_out"] for found in cases[len(special_tables()) :]), "no generated table runs out of max_iter"
+    OUT.write_text(json.dumps({"seed": SEED, "ridges": ridges, "tables": cases, "unstable": unstable_cases()}, indent=1) + "\n")
+    print(f"wrote {len(cases)} tables to {OUT}, {sum(found['ran_out'] for found in cases)} ran out of rounds")
 
 
 if __name__ == "__main__":
