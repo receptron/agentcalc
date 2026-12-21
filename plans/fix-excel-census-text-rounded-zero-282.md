@@ -23,8 +23,9 @@ TEXT, which shares the formatter.
 
 - `src/engine/roundedZeroMinus.ts` (pure): `numberMinus`, the minus a section that shows the sign writes before its
   number. Where the written digits are not all zero, or a subnormal one writes its signed digitless form, the minus is
-  written. Where they round to zero, `"kept"` (the cell display) writes it and `"dropped"` (TEXT) does not. A subnormal
-  one in plain digits writes none, as before.
+  written. Where they are zeros only, `"kept"` (the cell display) writes it and `"dropped"` (TEXT) does not. A subnormal
+  one in plain digits writes none, as before. A number written with no zero digit either (an empty `#`, an overflowed
+  scaling such as `TEXT(-1E307,"0%")`) keeps main's minus in both: no recording covers it.
 - `src/engine/textFormat.ts`: `formatWithPattern` takes that choice, `"kept"` by default, and reads the minus through
   `numberMinus`.
 - `src/engine/functions/text.ts`: TEXT passes `"dropped"`.
@@ -37,13 +38,15 @@ A negative section (`0;(0)`) writes its own text in both, unchanged (`(0)`, as E
 - General, exponent and fraction forms are unchanged where their digits are not zero; a fraction of a non-subnormal
   negative that rounds to zero (`TEXT(-0.04,"# ?/?")`) now follows the same rule, with no recording either way.
 - FIXED and DOLLAR have their own writers and are unchanged.
+- Limit: a bare digit written in the code as text (`TEXT(-0.04,"0 1")`) is read as a written digit, so that minus
+  stays; quoted (`"0"" 1"""`) it is dropped. No recording covers either spelling.
 
 ## Tests
 
 - `tests/engine/test_roundedZeroMinus.ts`: both modes over digits that are and are not all zero, a subnormal in plain
   and in signed forms, and numbers that show no minus.
-- `tests/engine/fixtures/text-rounded-zero-minus-excel.json` with `test_textRoundedZeroMinusExcel.ts`: every format
-  column of the rows whose value rounds to zero under some format, as Excel saved them (the kept minus of `-0.33` and
+- `tests/engine/fixtures/text-rounded-zero-minus-excel.json` with `test_textRoundedZeroMinusExcel.ts`: every recorded
+  format column of the rows whose value rounds to zero under some format, as Excel saved them (the kept minus of `-0.33` and
   the scientific form included).
 - `tests/engine/test_textSectionDisplay.ts`: the display keeps the minus and TEXT drops it; the generated
   display-vs-TEXT check compares them with that minus aside.

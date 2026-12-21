@@ -1,5 +1,5 @@
 {
-  "source": "IronCalc xlsx/tests/calc_tests TEXT.xlsx, sheet NUMBERS, as formulon imports it into tests/oracle/external/ironcalc/golden (commit 106c587d797ff5c2c135ae43b066520a8736be6f, saved by Mac Excel): the values Excel cached for TEXT over the rows whose value is a negative that rounds to zero under some of the formats (-1/3, and -2.7E-18 up to -1E-08), every format column of those rows; setup = the value and format cells the formula reads.",
+  "source": "IronCalc xlsx/tests/calc_tests TEXT.xlsx, sheet NUMBERS, as formulon imports it into tests/oracle/external/ironcalc/golden (commit 106c587d797ff5c2c135ae43b066520a8736be6f, saved by Excel): the values Excel cached for TEXT over the rows whose value is a negative that rounds to zero under some of the formats (-1/3, and -2.7E-18 up to -1E-08), every recorded format column of those rows; setup = the value and format cells the formula reads.",
   "cases": [
     {
       "id": "B7",

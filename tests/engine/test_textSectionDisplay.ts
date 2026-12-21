@@ -74,6 +74,11 @@ describe("the sign of a negative that rounds to zero", () => {
     assert.equal(formatWithPattern(-0.4, "0;(0)"), "(0)");
     assert.equal(formatWithPattern(-Number.MIN_VALUE, "0.000"), "0.000");
   });
+
+  it("is kept by both where no zero digit is written either: an empty # and an overflowed scaling", () => {
+    assert.deepEqual(shown([{ v: -0.4, f: "#" }, { v: '=TEXT(A1,"#")' }]), ["-", "-"]);
+    assert.deepEqual(shown([{ v: -1e307, f: "0%" }, { v: '=TEXT(A1,"0%")' }]), ["-I%", "-I%"]);
+  });
 });
 
 const SEED = Number(process.env["TEXT_SECTION_DISPLAY_SEED"] ?? Date.now() % 1_000_000);
@@ -85,8 +90,9 @@ const NUMBER_CODES = ["0", "0.00", "#,##0", "0%", "$#,##0.00", "0.0E+00", "# ?/?
 
 const quoted = (format: string): string => `"${format.replaceAll('"', '""')}"`;
 
-/** What TEXT writes where the display shows `displayed`: the same, less the minus of digits that round to zero. */
-const asTextWrites = (displayed: CellValue): CellValue => (typeof displayed === "string" && !/[1-9]/.test(displayed) ? displayed.replace(/^-/, "") : displayed);
+/** What TEXT writes where the display shows `displayed`: the same, less the minus of a number written as zeros only. */
+const asTextWrites = (displayed: CellValue): CellValue =>
+  typeof displayed === "string" && !/[1-9]/.test(displayed) && displayed.includes("0") ? displayed.replace(/^-/, "") : displayed;
 
 describe(`the cell display agrees with TEXT, a rounded zero's minus aside (seed ${SEED})`, () => {
   it("for text and numbers under generated codes", () => {

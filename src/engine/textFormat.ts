@@ -1,6 +1,7 @@
 /**
  * Excel number-format patterns for the TEXT function, and for the cell display
- * (`formatter.formatNumber`): Excel writes a number code the same way in both.
+ * (`formatter.formatNumber`): Excel writes a number code the same way in both, except the minus of a negative
+ * written as zeros only, which the display keeps and TEXT drops (roundedZeroMinus.ts).
  */
 
 import {

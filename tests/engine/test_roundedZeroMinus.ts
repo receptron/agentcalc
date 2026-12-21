@@ -19,11 +19,20 @@ describe("numberMinus: a negative whose digits are not all zero", () => {
   });
 });
 
-describe("numberMinus: a negative whose digits round to zero", () => {
-  ["0", "0.00", "0.00%", "00-00-00-00", ".00 Millions!", "", "0    "].forEach((digits) => {
+describe("numberMinus: a negative written as zeros only", () => {
+  ["0", "0.00", "0.00%", "00-00-00-00", ".00 Millions!", "0    "].forEach((digits) => {
     it(`keeps the minus before ${JSON.stringify(digits)} for the display, drops it for TEXT`, () => {
       assert.equal(numberMinus(negative(digits), "kept"), "-");
       assert.equal(numberMinus(negative(digits), "dropped"), "");
+    });
+  });
+});
+
+describe("numberMinus: a negative written with no digit at all", () => {
+  ["", "I%", "$"].forEach((digits) => {
+    it(`keeps the minus before ${JSON.stringify(digits)} in both modes`, () => {
+      assert.equal(numberMinus(negative(digits), "kept"), "-");
+      assert.equal(numberMinus(negative(digits), "dropped"), "-");
     });
   });
 });

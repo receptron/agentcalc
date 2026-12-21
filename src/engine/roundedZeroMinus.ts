@@ -3,13 +3,15 @@
  * (the first, when the code has no negative section). Pure.
  *
  * Where the written digits are not all zero, or a subnormal one writes its digitless exponent or fraction form
- * (subnormalText.ts), the minus is written. Where the digits round to zero (-0.4 under `0`, -1E-17 under `0.00%`),
- * TEXT drops it, as Excel's saved TEXT answers show (`TEXT(-1/3,"0")` is `0`), while the cell display keeps it (`-0`).
+ * (subnormalText.ts), the minus is written. Where they are zeros only (-0.4 under `0`, -1E-17 under `0.00%`), TEXT
+ * drops it, as Excel's saved TEXT answers show (`TEXT(-1/3,"0")` is `0`), while the cell display keeps it (`-0`).
+ * A number written with no zero digit either (an empty `#`, an overflowed scaling) keeps main's minus in both.
  */
 
 const NONZERO_DIGIT = /[1-9]/;
+const ZERO_DIGIT = /0/;
 
-/** Whether a negative whose written digits round to zero keeps its minus: the cell display does, TEXT does not. */
+/** Whether a negative written as zeros only keeps its minus: the cell display does, TEXT does not. */
 export type RoundedZeroSign = "kept" | "dropped";
 
 export interface SignedNumber {
@@ -27,5 +29,6 @@ export interface SignedNumber {
 export function numberMinus(number: SignedNumber, roundedZero: RoundedZeroSign): "-" | "" {
   if (!number.showsMinus) return "";
   if (NONZERO_DIGIT.test(number.writtenDigits) || number.signsZeroDigits) return "-";
-  return !number.hasNoDigits && roundedZero === "kept" ? "-" : "";
+  if (number.hasNoDigits) return "";
+  return roundedZero === "kept" || !ZERO_DIGIT.test(number.writtenDigits) ? "-" : "";
 }
