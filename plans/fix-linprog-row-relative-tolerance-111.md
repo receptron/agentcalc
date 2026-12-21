@@ -17,16 +17,17 @@ a second solve whose answer replaces the first) turned some answer main gets rig
 - `stated-program-math.ts` (pure): whether a point meets the program as the user stated it, each row in its own terms.
   A row's excess is `a·x − b`, worked exactly and rounded once (`sumOfProducts`), against `1e-9 ×` the row's size,
   `|b| + Σ|aⱼ|·max(1, |xⱼ|)`. Values count as at least 1, as main's own test counts its right sides, so rounding
-  around 0 is not judged against itself. Upper bounds are judged the same way; lower bounds are kept by the simplex's
-  construction.
-- `linear-program-math.ts`: the simplex's point, before whole variables are rounded, is judged that way; a point that
-  fails answers `#NUM!`. The simplex, its pivot rules, the bound shift, branch and bound and the work budget are main's,
+  around 0 is not judged against itself. Each bound is judged as the row x ≤ upper or −x ≤ −lower. The miss and the
+  allowance are compared as scaled numbers, so neither overflows nor underflows.
+- `linear-program-math.ts`: the simplex's point, and the answer from it with whole variables rounded, are judged that
+  way; when both fail, the answer is `#NUM!`. Either may be the one that meets the rows: a near-whole relaxation such
+  as 0.9999999 is scipy's answer as it stands, while a relaxation of 1e-7 counted whole meets its rows only once rounded. The simplex, its pivot rules, the bound shift, branch and bound and the work budget are main's,
   unchanged. So an answer either stays exactly main's or becomes `#NUM!`; it never becomes a different point.
 
 ## Scope
 
-- In: the "wrongly feasible" direction — a point main returns that misses a stated row or upper bound by more than
-  that row's own share.
+- In: the "wrongly feasible" direction — a point main returns that misses a stated row or bound by more than that
+  row's own share.
 - Out (parked, as on main): programs main calls infeasible or unbounded that are not; tiny costs that never enter;
   MILP's absolute prune margin; the work budget's per-pivot charge. QUADPROG, MINIMIZE and QUANTREG do not use this
   simplex.

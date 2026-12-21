@@ -2,7 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { meetsStatedProgram, meetsStatedRow, meetsUpperBound } from "../../src/engine/functions/stated-program-math.ts";
+import { meetsStatedBound, meetsStatedProgram, meetsStatedRow } from "../../src/engine/functions/stated-program-math.ts";
 
 const TOLERANCE = 1e-9;
 const unbounded = { lower: 0, upper: Number.POSITIVE_INFINITY };
@@ -30,6 +30,18 @@ describe("meetsStatedRow", () => {
     assert.ok(!meetsStatedRow([1, 6, 7], 0, [1e-3, 0, 0], true, TOLERANCE));
   });
 
+  it("puts the allowance at the row's size: at 1 + 1.5e-9 within, at 1 + 3e-9 past", () => {
+    assert.ok(meetsStatedRow([1], 1, [1 + 1.5e-9], false, TOLERANCE));
+    assert.ok(!meetsStatedRow([1], 1, [1 + 3e-9], false, TOLERANCE));
+  });
+
+  it("compares the miss and the allowance without overflow or underflow", () => {
+    assert.ok(!meetsStatedRow([-9e307, 0], -9e307, [0, -9e307], false, TOLERANCE));
+    assert.ok(!meetsStatedRow([5e-324], 0, [0.5], false, TOLERANCE));
+    assert.ok(meetsStatedRow([5e-324], 0, [0], false, TOLERANCE));
+    assert.ok(meetsStatedRow([1e154, 1e154], 0, [1e154, -1e154], true, TOLERANCE));
+  });
+
   it("works the sum exactly, so cancelling products keep their small part", () => {
     assert.ok(meetsStatedRow([1, 1, 1], 1, [1e20, 1, -1e20], true, 0));
     assert.ok(!meetsStatedRow([1, 1, 1], 0, [1e20, 1, -1e20], true, 0));
@@ -44,13 +56,21 @@ describe("meetsStatedRow", () => {
   });
 });
 
-describe("meetsUpperBound", () => {
-  it("meets a value at or below its upper bound, or past it by its own share, and refuses more", () => {
-    assert.ok(meetsUpperBound({ lower: 0, upper: 1 }, 1, TOLERANCE));
-    assert.ok(meetsUpperBound({ lower: 0, upper: 1e10 }, 1e10 + 1, TOLERANCE));
-    assert.ok(!meetsUpperBound({ lower: 0, upper: 1 }, 1.001, TOLERANCE));
-    assert.ok(!meetsUpperBound({ lower: 0, upper: 0 }, 1e-6, TOLERANCE));
-    assert.ok(meetsUpperBound(unbounded, 1e300, TOLERANCE));
+describe("meetsStatedBound", () => {
+  it("judges each bound as a row: met, or past by the row's own share, and refused past more", () => {
+    assert.ok(meetsStatedBound({ lower: 0, upper: 1 }, 1, TOLERANCE));
+    assert.ok(meetsStatedBound({ lower: 0, upper: 1 }, 1 + 1.5e-9, TOLERANCE));
+    assert.ok(!meetsStatedBound({ lower: 0, upper: 1 }, 1 + 3e-9, TOLERANCE));
+    assert.ok(meetsStatedBound({ lower: 0, upper: 1e10 }, 1e10 + 1, TOLERANCE));
+    assert.ok(!meetsStatedBound({ lower: 0, upper: 0 }, 1e-6, TOLERANCE));
+    assert.ok(meetsStatedBound(unbounded, 1e300, TOLERANCE));
+  });
+
+  it("judges the lower bound too, past rounding around 0 only", () => {
+    assert.ok(meetsStatedBound(unbounded, -1e-17, TOLERANCE));
+    assert.ok(!meetsStatedBound(unbounded, -1, TOLERANCE));
+    assert.ok(!meetsStatedBound({ lower: 5, upper: 10 }, 4.9, TOLERANCE));
+    assert.ok(meetsStatedBound({ lower: Number.NEGATIVE_INFINITY, upper: Number.POSITIVE_INFINITY }, -1e300, TOLERANCE));
   });
 });
 

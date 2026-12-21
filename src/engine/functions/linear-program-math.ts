@@ -152,9 +152,9 @@ function optimumOf(spec: LinearProgramSpec, variables: VariableColumns[], result
   return { x, fun: unsigned(dot(spec.c, x)), ineqlin, eqlin };
 }
 
-/** The program solved: its optimum, or #NUM! when it is infeasible, unbounded, or past the work budget, or when the
- *  simplex's point misses a stated row by more than that row's own share: its feasibility test is scaled by the largest
- *  right side of all, which can excuse a miss in a smaller row. */
+/** The program solved: its optimum, or #NUM! when it is infeasible, unbounded, or past the work budget, or when both
+ *  the simplex's point and the answer from it (whole variables rounded) miss a stated row or bound by more than that
+ *  row's own share: the simplex's own test is scaled by the largest right side of all, which can excuse such a miss. */
 export function solveLinearProgram(spec: LinearProgramSpec, meter: WorkMeter = unmetered): LinearOptimum | SpreadsheetError {
   const bounds = spec.bounds.map((bound, at) => roundedInward(bound, spec.whole[at] === true));
   if (bounds.some((bound) => !(bound.lower <= bound.upper))) return NUM_ERROR;
@@ -165,7 +165,8 @@ export function solveLinearProgram(spec: LinearProgramSpec, meter: WorkMeter = u
   const wholes = wholeExpressions(spec, variables);
   const result = wholes.length > 0 ? solveWhole(program, wholes, stopped) : solveLinear(program, stopped);
   if (result.kind !== "optimal") return NUM_ERROR;
-  if (!meetsStatedProgram({ ...spec, bounds }, pointOf(variables, result), STATED_TOLERANCE)) return NUM_ERROR;
   const optimum = optimumOf(spec, variables, result);
+  const meets = (x: number[]): boolean => meetsStatedProgram(spec, x, STATED_TOLERANCE);
+  if (!meets(pointOf(variables, result)) && !meets(optimum.x)) return NUM_ERROR;
   return [...optimum.x, optimum.fun].every(Number.isFinite) ? optimum : NUM_ERROR;
 }

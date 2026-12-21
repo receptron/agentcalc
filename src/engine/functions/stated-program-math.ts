@@ -2,11 +2,11 @@
  * Whether a point meets a linear program as it was stated, each row judged in its own terms: how far its exact sum
  * passes its right side, against `tolerance` times its right side and its products, each value counted as at least 1
  * as the simplex's own test counts its right sides, so rounding around 0 is not judged against itself. No other
- * row's size enters, so a large right side elsewhere cannot excuse a missed row. Upper bounds are judged the same way;
- * lower bounds are not, as the simplex keeps its columns at 0 or more by construction. Pure.
+ * row's size enters, so a large right side elsewhere cannot excuse a missed row. Each bound is judged as the row
+ * x ≤ upper or −x ≤ −lower. Both sides are kept as scaled numbers, so no sum overflows or underflows. Pure.
  */
 
-import { sumOfProducts } from "./exact-residual-math";
+import { productPieces, scaledOf, scaledSum, type Piece } from "./exact-residual-math";
 import type { LinearRows, VariableBound } from "./linear-program-math";
 
 /** The rows and bounds of a program as stated. */
@@ -16,27 +16,36 @@ export interface StatedProgram {
   bounds: VariableBound[];
 }
 
-/** a·x − b worked exactly and rounded once, and the row's size |b| + Σ|aⱼ|·max(1, |xⱼ|). */
-function rowExcess(coefficients: readonly number[], rhs: number, x: readonly number[]): { excess: number; size: number } {
-  const excess = sumOfProducts(-rhs, coefficients, x);
-  const size = coefficients.reduce((total, coefficient, at) => total + Math.abs(coefficient) * Math.max(1, Math.abs(x[at] ?? 0)), Math.abs(rhs));
-  return { excess, size };
+const productsOf = (coefficients: readonly number[], values: readonly number[]): Piece[] =>
+  coefficients.flatMap((coefficient, at) => {
+    const value = values[at] ?? 0;
+    return coefficient === 0 || value === 0 ? [] : productPieces(scaledOf(coefficient), scaledOf(value));
+  });
+
+const signOf = (pieces: readonly Piece[]): number => Math.sign(scaledSum(pieces).mantissa);
+
+/** `tolerance` times the row's size |b| + Σ|aⱼ|·max(1, |xⱼ|), as a piece. */
+function allowanceOf(coefficients: readonly number[], rhs: number, x: readonly number[], tolerance: number): Piece {
+  const floored = x.map((value) => Math.max(1, Math.abs(value)));
+  const size = scaledSum([...productsOf(coefficients.map(Math.abs), floored), [Math.abs(rhs), 0]]);
+  return [size.mantissa * tolerance, size.exponent];
 }
 
 /** Whether x keeps a·x ≤ b (or = b) within `tolerance` of the row's own size. A right side of +∞ is always met. */
 export function meetsStatedRow(coefficients: readonly number[], rhs: number, x: readonly number[], equality: boolean, tolerance: number): boolean {
   if (!equality && rhs === Infinity) return true;
-  if (!Number.isFinite(rhs)) return false;
-  const { excess, size } = rowExcess(coefficients, rhs, x);
-  const allowed = tolerance * size;
-  return equality ? Math.abs(excess) <= allowed : excess <= allowed;
+  if (![...coefficients, rhs].every(Number.isFinite)) return false;
+  const excess: Piece[] = [...productsOf(coefficients, x), [-rhs, 0]];
+  const [allowance, power] = allowanceOf(coefficients, rhs, x, tolerance);
+  const notAbove = signOf([...excess, [-allowance, power]]) <= 0;
+  return equality ? notAbove && signOf([...excess, [allowance, power]]) >= 0 : notAbove;
 }
 
-/** Whether a value is no more than `tolerance` of its own size, at least 1, above its upper bound. */
-export const meetsUpperBound = (bound: VariableBound, value: number, tolerance: number): boolean =>
-  !(value > bound.upper) || value - bound.upper <= tolerance * Math.max(1, Math.abs(bound.upper), Math.abs(value));
+/** Whether a value meets its bounds, each judged as a row in its own terms. */
+export const meetsStatedBound = (bound: VariableBound, value: number, tolerance: number): boolean =>
+  meetsStatedRow([1], bound.upper, [value], false, tolerance) && meetsStatedRow([-1], -bound.lower, [value], false, tolerance);
 
-/** Whether x meets every inequality, equality and upper bound of the program, each in its own terms. */
+/** Whether x meets every inequality, equality and bound of the program, each in its own terms. */
 export function meetsStatedProgram(program: StatedProgram, x: readonly number[], tolerance: number): boolean {
   const rowsMet = (rows: LinearRows, equality: boolean): boolean =>
     rows.coefficients.every((coefficients, at) => meetsStatedRow(coefficients, rows.rhs[at] ?? 0, x, equality, tolerance));
@@ -44,6 +53,6 @@ export function meetsStatedProgram(program: StatedProgram, x: readonly number[],
     x.every(Number.isFinite) &&
     rowsMet(program.inequalities, false) &&
     rowsMet(program.equalities, true) &&
-    program.bounds.every((bound, at) => meetsUpperBound(bound, x[at] ?? 0, tolerance))
+    program.bounds.every((bound, at) => meetsStatedBound(bound, x[at] ?? 0, tolerance))
   );
 }
