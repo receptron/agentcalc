@@ -14,12 +14,13 @@ differenced rows that are nearly dependent or nearly zero.
   (`forwardJacobian`, the same step as f's gradient). f's error at the start comes first; a constraint's error at the
   start is the answer, later it rejects the point (never taken, not even as Kraft's last trial). Every LAMBDA call
   counts against the budget. Each row goes through the ordinary SLSQP subproblem, as scipy's does.
-- One rule for what the search cannot do (`slsqp-unmet-math.ts`, pure): at a point that misses a row, the
-  linearised rows count as unmeetable where the relaxed subproblem's δ is near 1 (linear rows alone, as before) or,
-  with a constraint LAMBDA, any δ past rounding. With a LAMBDA the answer there is `#N/A`, and restoration is not
+- One rule for what the search cannot do (`slsqp-unmet-math.ts`, pure): the linearised rows count as unmeetable
+  where the relaxed subproblem's δ is near 1 at a point that misses a row (linear rows alone, as before) or, with a
+  constraint LAMBDA, wherever δ is above 0 (the subproblem answers δ = 0 wherever it meets the rows unrelaxed), even
+  at a point within the rows' tolerance. With a LAMBDA the answer there is `#N/A`, and restoration is not
   tried: both a relaxed step and the Gauss–Newton step follow a differenced slope, and a relaxed step can land where
-  Kraft's tests hold short of the minimum (an increasing f with a row whose slope at the start is tiny stopped at the far end of the box, where scipy reaches the row's crossing).
-  An error is the answer rather than such a point. This covers a violated row whose differenced slope is 0 or
+  Kraft's tests hold short of the minimum (an increasing f with a row whose slope at the start is tiny stopped at
+  the far end of the box, where scipy reaches the row's crossing). An error is the answer rather than such a point. This covers a violated row whose differenced slope is 0 or
   rounding, a step past the bounds, and rows whose linearisations contradict.
 - Twins: a LAMBDA row that repeats another up to its differences' rounding can stop on a false minimum, sometimes
   where scipy goes on. Documented as a limit; a rank decision over twin rows stays open on #148.

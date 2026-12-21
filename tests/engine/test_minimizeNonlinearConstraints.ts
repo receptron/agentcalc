@@ -133,8 +133,34 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
 });
 
 describe("the search with LAMBDA constraints: #N/A where the linearised rows cannot be met", () => {
-  it("answers #N/A rather than stop at a point a relaxed step reached short of the minimum", () => {
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,0.1*p/(1+10*p)),0,0,2,,,,,,LAMBDA(p,1-1000*p^2))"), ["#N/A"]);
+  it("answers #N/A rather than stop at a point a relaxed step reached short of the minimum, a row within tolerance too", () => {
+    [
+      "=MINIMIZE(LAMBDA(p,0.1*p/(1+10*p)),0,0,2,,,,,,LAMBDA(p,1-1000*p^2))",
+      "=MINIMIZE(LAMBDA(p,0.1*p/(1+10*p)),0,0,2,,,,,,LAMBDA(p,1E-10*(1-1000*p^2)))",
+      "=MINIMIZE(LAMBDA(p,p),0,0,2,,,,,,LAMBDA(p,1E-10*(1-p^3)))",
+      "=MINIMIZE(LAMBDA(p,0.25*(p-0.25)^2),0,0,0.5,,,,,,LAMBDA(p,1-1.999999*p-p^2))",
+    ].forEach((formula) => assert.deepEqual(spilled(formula), ["#N/A"], formula));
+  });
+
+  it("answers #N/A where no trial is taken from a point that misses the row, and tries no restoration", () => {
+    const usable = [0, Math.sqrt(Number.EPSILON)];
+    const calls = { g: 0 };
+    const found = constrainedMinimum({
+      start: [0],
+      box: [{ lower: 0, upper: 2 }],
+      objective: ([x = 0]) => x,
+      constraints: {
+        linearEqualities: NO_ROWS,
+        linearInequalities: NO_ROWS,
+        inequalities: ([x = 0]) => {
+          calls.g += 1;
+          return usable.includes(x) ? [1 - x] : DIV_ZERO_ERROR;
+        },
+      },
+      evaluations: 100000,
+    });
+    assert.equal(found, NA_ERROR);
+    assert.equal(calls.g, 13);
   });
 
   it("answers #N/A where the start's linearisation asks a step past the box, though a point in it meets the row", () => {

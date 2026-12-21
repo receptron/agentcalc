@@ -322,7 +322,7 @@ function advance(search: Search, state: State): Outcome {
   // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.
   if (isSpreadsheetErrorValue(step)) return state.updates === 0 ? NUM_ERROR : { next: afresh(state) };
   const feasible = isFeasible(search.problem, at);
-  if (!feasible && isLinearisationUnmet(step.relaxation, hasLambdaRows(search.problem))) return restoredOrUnmet(search, state);
+  if (isLinearisationUnmet(step.relaxation, hasLambdaRows(search.problem), feasible)) return restoredOrUnmet(search, state);
   if (feasible && kraftHolds(state, step)) return { done: true };
   const outcome = moved(search, state, step);
   return isMissed(outcome) ? stalled(search, state, step, feasible) : outcome;

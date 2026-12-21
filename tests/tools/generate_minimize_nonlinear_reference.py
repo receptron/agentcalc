@@ -244,7 +244,7 @@ CASES = [
         1,
         None,
     ),
-    # A zero derivative at a bound, where the first step lowers the miss only a little.
+    # A zero derivative at a bound, where scipy's first step lowers the miss only a little (ENGINE_ERRORS).
     (
         "=MINIMIZE(LAMBDA(p,(p-0.01)^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
         lambda p: (p[0] - 0.01) ** 2,
@@ -254,7 +254,7 @@ CASES = [
         1,
         None,
     ),
-    # A zero derivative at a bound, which a one-sided difference cannot resolve: the step follows f to 2.
+    # A zero derivative at a bound, which a one-sided difference cannot resolve; scipy follows f to 2 (ENGINE_ERRORS).
     (
         "=MINIMIZE(LAMBDA(p,(p-2)^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
         lambda p: (p[0] - 2) ** 2,
@@ -294,7 +294,7 @@ CASES = [
         1,
         None,
     ),
-    # A row with no slope at the start, on whose either side it is met: the step follows f, not the row's rounding.
+    # A row with no slope at the start, on whose either side it is met; scipy follows f (ENGINE_ERRORS).
     (
         "=MINIMIZE(LAMBDA(p,(p+2)^2),0,-3,3,,,,,,LAMBDA(p,0.01*(1-p^2)))",
         lambda p: (p[0] + 2) ** 2,
@@ -304,7 +304,7 @@ CASES = [
         1,
         None,
     ),
-    # Where f's step leads away from the rows, restoration from where it was taken still reaches them.
+    # A row with no slope at the start where f's step leads away from it; scipy still reaches it (ENGINE_ERRORS).
     (
         "=MINIMIZE(LAMBDA(p,(p+0.01)^2),0,-0.5,3,,,,,,LAMBDA(p,10*(1-p^2)))",
         lambda p: (p[0] + 0.01) ** 2,
@@ -314,7 +314,7 @@ CASES = [
         1,
         None,
     ),
-    # After f's step past a flat row, B learns from that move as from any other, so the search goes on to the bound.
+    # A row with no slope at the start and f falling to the bound; scipy goes on to the bound (ENGINE_ERRORS).
     (
         "=MINIMIZE(LAMBDA(p,-0.0003*p),0,0,1000,,,,,,LAMBDA(p,1-p^2))",
         lambda p: -0.0003 * p[0],
@@ -324,7 +324,7 @@ CASES = [
         1,
         None,
     ),
-    # Past a flat row f's step is searched as any step: where the full step meets the row but raises f, it backs off.
+    # A row with no slope at the start where scipy's full step meets the row but raises f, so it backs off (ENGINE_ERRORS).
     (
         "=MINIMIZE(LAMBDA(p,(p-2)^2+3000*p^2*(3-p)-10000*(p*(2-p))^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
         lambda p: (p[0] - 2) ** 2 + 3000 * p[0] ** 2 * (3 - p[0]) - 10000 * (p[0] * (2 - p[0])) ** 2,
