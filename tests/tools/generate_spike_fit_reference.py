@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["scipy==1.18.1", "numpy==2.5.2"]
+# dependencies = ["scipy==1.18.1", "numpy==2.5.2", "mpmath==1.3.0"]
 # ///
 """Reference peaks for DIST.FIT's t and genextreme (#116), from scipy itself.
 
@@ -9,8 +9,11 @@ Each sample here is fitted by scipy (t.fit / genextreme.fit, with floc when loc 
 another region (the spike, c above 1, or t's normal limit at a huge df) started at the rough point given, then polished
 round after round by scipy's Nelder-Mead and Powell in two charts until a round gains nothing: (shape, loc offset, log scale) about
 the fit, and for genextreme also its end chart, (c, log of the gap from the nearest value to the support's end, log
-scale). "peaks" records the polished loglik and parameters. "spikes" are samples whose polish keeps rising round after
-round, toward a scale or gap of 0: their likelihood has no maximum there, and "rises" records the logliks reached.
+scale). "peaks" records the polished loglik and parameters. "spikes" are samples whose polish runs to the floor of the
+arithmetic, toward a scale or gap of 0; "rises" records the logliks reached. Each spike also carries "path", a witness
+in exact arithmetic (mpmath) past where doubles stop, with the shape held: the loglik as the scale keeps shrinking
+about a value, or with loc held above the smallest value as genextreme's end closes on it. It must keep rising; for
+each peak where such a path exists it must not.
 
 The samples are written out as numbers, so the test fits exactly these doubles.
 Writes tests/engine/fixtures/spike-fit-reference.json, which tests/engine/test_spikePolish.ts compares the engine with.
@@ -21,6 +24,7 @@ import json
 import math
 from pathlib import Path
 
+import mpmath as mp
 import numpy as np
 import scipy.stats as st
 from scipy import optimize
@@ -32,6 +36,12 @@ ROUNDS = 8
 NELDER_MEAD = {"xatol": 1e-12, "fatol": 1e-14, "maxiter": 20000}
 # A round that gains no more than this has settled.
 SETTLED = 1e-12
+# The witness path: this many steps, each shrinking the scale (from the polished one) or, loc held above the smallest
+# value, genextreme's 1 − c·y there (from 2^-PATH_FROM_BITS) by 2^-PATH_STEP_BITS.
+PATH_STEPS = 6
+PATH_STEP_BITS = 16
+PATH_FROM_BITS = 64
+mp.mp.dps = 80
 
 
 def frechet(n: int, a: float) -> list[float]:
@@ -51,6 +61,8 @@ PEAKS = [
     ("t", [0.0, 1.0], -1e-18, (0.0443, -1e-18, 1.45e-18)),
     ("genextreme", [0.1, 0.2], 0.09999999999999999, (-17.7, 0.09999999999999999, 1.52e-17)),
     ("t", [0.1, 0.2], 0.09999999999999999, (0.0498, 0.09999999999999999, 2.01e-17)),
+    # Near Gumbel, where genextreme's end lies far from the data.
+    ("genextreme", [0.0, 1.0, 2.0, 3.0, 4.0, 6.64044087], None, None),
 ]
 SPIKES = [
     ("t", [0.0, 1.0, 1 + 1.4678e-11, 1 + 2.9356e-11, 5.0], None, None),
@@ -63,6 +75,8 @@ SPIKES = [
         (-5.040005658316147, 0.03498424423742108, 0.008348897611441697),
     ),
     ("genextreme", [-30.708184606302954] * 7 + [0.0, -30.708184606464968], None, (-2.817019139072175, -30.70818460639499, 2.0116371198347226e-10)),
+    # Held just above the smallest value: the end closes on it with c held, which no fit can follow far.
+    ("genextreme", [0.0, 1.0], 1e-280, (-286.78390420901155, 1e-280, 2.867839042090116e-278)),
     # A t spike on a repeated value, a few ulps of loc wide, that each round still raises.
     ("t", [0.14667771942404392, 0.14667771942404392, 0.7333885971202196], None, (0.06986058987093163, 0.14667771942404395, 3.460322410573461e-17)),
 ]
@@ -74,6 +88,42 @@ def loglik(family: str, x: np.ndarray, shape: float, loc: float, scale: float) -
     with np.errstate(all="ignore"):
         total = float(np.sum(FAMILIES[family].logpdf(x, shape, loc=loc, scale=scale)))
     return total if math.isfinite(total) else -math.inf
+
+
+def exact_t_loglik(values: list[float], df, loc, scale):
+    """t's loglik in mpmath."""
+    head = mp.loggamma((df + 1) / 2) - mp.loggamma(df / 2) - mp.log(df * mp.pi) / 2 - mp.log(scale)
+    return sum(head - (df + 1) / 2 * mp.log1p(((mp.mpf(x) - loc) / scale) ** 2 / df) for x in values)
+
+
+def exact_extreme_loglik(distances: list, c, gap, scale):
+    """genextreme's loglik in mpmath from each value's distance past the nearest one and the end's gap below it:
+    1 − c·y is |c|·(distance + gap)/scale, so no loc is formed."""
+    bases = [abs(c) * (d + gap) / scale for d in distances]
+    return sum(-(b ** (1 / c)) + (1 / c - 1) * mp.log(b) - mp.log(scale) for b in bases)
+
+
+def witness_path(family: str, values: list[float], held: float | None, fit: tuple) -> list[float] | None:
+    """The exact loglik along a spike's path from the fit, shape held. t: the scale shrinks about the fit's loc.
+    genextreme with loc free or held on the smallest value: loc on it, the scale shrinks (rising for c below
+    −(n − k)/k). Held above it: the end closes on it, its 1 − c·y shrinking. Held below it: no path (None)."""
+    shape, loc, scale = (mp.mpf(p) for p in fit)
+    shrink = [mp.mpf(2) ** (-PATH_STEP_BITS * k) for k in range(PATH_STEPS)]
+    if family == "t":
+        return [float(exact_t_loglik(values, shape, loc, scale * f)) for f in shrink]
+    least = mp.mpf(min(values))
+    if shape >= 0 or (held is not None and held < least):
+        return None
+    distances = [mp.mpf(x) - least for x in values]
+    if held is None or held == least:
+        return [float(exact_extreme_loglik(distances, shape, scale * f / abs(shape), scale * f)) for f in shrink]
+    inside = mp.mpf(held) - least
+    gaps = [b * inside / (1 - b) for b in (mp.mpf(2) ** -PATH_FROM_BITS * f for f in shrink)]
+    return [float(exact_extreme_loglik(distances, shape, gap, abs(shape) * (inside + gap))) for gap in gaps]
+
+
+def rising(path: list[float] | None) -> bool:
+    return path is not None and all(b > a for a, b in zip(path, path[1:]))
 
 
 def centred_chart(family: str, fit: tuple, held: float | None):
@@ -148,11 +198,14 @@ def main() -> None:
         (shape, loc, scale), rises = polish(family, values, held, start)
         assert rises[-1] - rises[-2] <= SETTLED, (family, held, rises)
         assert family == "t" or shape <= 1, (family, held, shape)
+        assert not rising(witness_path(family, values, held, (shape, loc, scale))), (family, held)
         peaks.append({"family": family, "values": values, "loc": held, "shape": shape, "fitLoc": loc, "scale": scale, "loglik": rises[-1]})
     spikes = []
     for family, values, held, start in SPIKES:
-        _, rises = polish(family, values, held, start)
-        spikes.append({"family": family, "values": values, "loc": held, "rises": rises})
+        fit, rises = polish(family, values, held, start)
+        path = witness_path(family, values, held, fit)
+        assert rising(path), (family, held, path)
+        spikes.append({"family": family, "values": values, "loc": held, "rises": rises, "path": path})
     OUT.write_text(json.dumps({"peaks": peaks, "spikes": spikes}, indent=1) + "\n")
     print(f"wrote {OUT}")
 

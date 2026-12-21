@@ -37,6 +37,8 @@ const SETTLED_SHARE = 1e-10;
 const MAX_ROUNDS = 4;
 /** The edge test halves and doubles each positive parameter. */
 const EDGE_STEP = Math.LN2;
+/** The end chart is used where the end's distance to the data or to loc is at most this share of the other. */
+const END_NEAR_SHARE = 0.5;
 
 export const sampleLoglik = (family: SpikeFamily, fit: FamilyParameters, values: readonly number[]): number =>
   numpySum(values.map((x) => logDensity(family, fit, x)));
@@ -65,7 +67,7 @@ export function centredChart(family: SpikeFamily, values: readonly number[], fit
     loglik: (vector) => sampleLoglik(family, standard(vector), units) - offset,
     fitAt: (vector) => {
       const { shapes, loc, scale } = standard(vector);
-      return { shapes, loc: centre + unit * loc, scale: unit * scale };
+      return { shapes, loc: held ?? centre + unit * loc, scale: unit * scale };
     },
   };
 }
@@ -87,11 +89,16 @@ interface End {
 function endOf({ shapes: [c = Number.NaN], loc, scale }: FamilyParameters, values: readonly number[]): End | null {
   if (!(c !== 0 && Number.isFinite(c))) return null;
   const side = c < 0 ? 1 : -1;
-  const nearest = c < 0 ? Math.min(...values) : Math.max(...values);
+  const nearest = c < 0 ? values.reduce((least, x) => Math.min(least, x), Infinity) : values.reduce((most, x) => Math.max(most, x), -Infinity);
   const toLoc = scale / Math.abs(c);
   const gap = side * (nearest - loc) + toLoc;
   return gap > 0 && toLoc > 0 ? { c, side, nearest, gap, toLoc } : null;
 }
+
+/** Whether the end is near the data: its smaller distance, to the nearest value or to loc, is at most END_NEAR_SHARE of
+ *  the larger. Farther off the centred chart resolves it, and near Gumbel (both distances ≈ scale / |c|) the end
+ *  chart's loglik loses its digits to that difference. */
+const isNearEnd = ({ gap, toLoc }: End): boolean => Math.min(gap, toLoc) <= END_NEAR_SHARE * Math.max(gap, toLoc);
 
 /** With loc held, the end's distances to the nearest value (the gap) and to the held loc (scale / |c|) differ by the held
  *  loc's own distance into the data; the smaller is charted by its log, so neither can reach 0 or below. */
@@ -108,7 +115,7 @@ function heldEndParts(heldDistance: number, { gap, toLoc }: End) {
  *  t = 1 − cy is |c| (distance to that value + gap) / scale, so a gap far below the values' rounding still counts. */
 export function endChart(values: readonly number[], fit: FamilyParameters, held: number | null): Chart | null {
   const end = endOf(fit, values);
-  if (end === null) return null;
+  if (end === null || !isNearEnd(end)) return null;
   const parts = endParts(end, fit.scale, held);
   const distances = values.map((x) => end.side * (x - end.nearest));
   return {
@@ -165,17 +172,20 @@ function round(family: SpikeFamily, values: readonly number[], fit: FamilyParame
 
 const roundFit = ({ centred, ended }: Round): FamilyParameters => (ended ?? centred).fit;
 
-/** Whether the chart's loglik stays finite with each of its positive parameters halved and doubled. */
-const roomIn = (chart: Chart): boolean =>
+/** Whether the fits the chart puts at each of its positive parameters halved and doubled keep a finite loglik. The
+ *  fit's own, not the chart's: on the spike's floor the chart still resolves a gap no fit can hold. */
+const roomIn = (family: SpikeFamily, values: readonly number[], chart: Chart): boolean =>
   chart.logCoordinates.every((at) =>
-    [-EDGE_STEP, EDGE_STEP].every((step) => Number.isFinite(chart.loglik(chart.start.map((x, index) => (index === at ? x + step : x))))),
+    [-EDGE_STEP, EDGE_STEP].every((step) => {
+      const probe = chart.fitAt(chart.start.map((x, index) => (index === at ? x + step : x)));
+      return Number.isFinite(sampleLoglik(family, probe, values));
+    }),
   );
 
-/** Whether some chart has room around the fit. Each sees the edge of the arithmetic where it resolves the fit: the
- *  centred one misses it as the support's end nears a value, the end chart as c nears 0 and the end runs off. */
+/** Whether some chart has room around the fit: the centred one loses it as the support's end nears a value. */
 export function hasRoom(family: SpikeFamily, values: readonly number[], fit: FamilyParameters, held: number | null): boolean {
   const ended = family === "genextreme" ? endChart(values, fit, held) : null;
-  return [centredChart(family, values, fit, held), ...(ended === null ? [] : [ended])].some(roomIn);
+  return [centredChart(family, values, fit, held), ...(ended === null ? [] : [ended])].some((chart) => roomIn(family, values, chart));
 }
 
 /** The fits one ulp from the fit in each of its parameters, either way (a held loc stays). */
@@ -195,8 +205,8 @@ export function resolution(family: SpikeFamily, values: readonly number[], fit: 
   return Math.max(0, ...changes.filter(Number.isFinite));
 }
 
-/** Whether a round raised the fit by no more than rounding. The charts see finer than a fit can hold: a rise in one
- *  past what one ulp of the fit moves is a higher region no fit reaches, the spike's. */
+/** Whether a round raised the fit by no more than rounding, and neither chart past what one ulp of the fit moves. The
+ *  charts see finer than a fit can hold; a chart rising past that while the fit does not is taken as the spike's. */
 function settled(family: SpikeFamily, values: readonly number[], held: number | null, from: FamilyParameters, next: Round): boolean {
   const before = sampleLoglik(family, from, values);
   const rounding = SETTLED_SHARE * (Math.abs(before) + values.length);

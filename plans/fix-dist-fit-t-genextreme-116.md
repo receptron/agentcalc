@@ -25,22 +25,26 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
   of its scale, so every move is resolved and a held loc is the answer's loc bit for bit. genextreme also has an end
   chart: c, the log of the gap from the nearest value to the support's end, and the log scale. Its t = 1 − cy is
   formed from that gap, so the gap is resolved far below the values' rounding. With loc held, the smaller of the gap
-  and the end's distance to the held loc is the charted one, so neither can reach 0.
+  and the end's distance to the held loc is the charted one, so neither can reach 0. The end chart is used only where
+  the end lies near the data (the smaller distance at most half the larger): farther off the centred chart resolves
+  it, and near Gumbel both distances are about scale / |c| and the chart's loglik loses its digits to their difference.
 - **Rounds.** A round climbs the centred chart, then for genextreme the end chart. A candidate is climbed round after
   round until a round settles: it raises the fit's loglik by no more than rounding, and neither chart's own loglik
   by more than one ulp of the fit's parameters moves it. A spike keeps rising and never settles. The charts resolve
   moves finer than the fit's ulps, so a chart can rise where no fit can follow: within an ulp's reach that is the
   limit of the fit's numbers (data far from 0, where loc's ulp is a share of the scale), past it the round has found
-  the spike's region, and a round that rises in a chart but not in the fit answers no peak.
-- **Room.** The settled point counts only where some chart's loglik stays finite with each positive parameter halved
-  and doubled. A spike climbs until the arithmetic runs out (the scale or gap at the edge of the doubles), where a
-  peak has room around it. Room in either chart: the centred chart loses it as genextreme's end nears a value, and
-  the end chart as c nears 0.
+  the spike's region, and a round that rises in a chart but not in the fit answers no peak. These are finite checks:
+  a spike whose climb stalls inside them can still settle, which the room test and the shape bound below catch in the
+  cases checked.
+- **Room.** The settled point counts only where, for some chart, the fits it puts at each positive parameter halved
+  and doubled keep a finite loglik. The fits' own loglik, not the chart's: on a spike's floor the chart still resolves
+  a gap no fit can hold. A spike climbs until the arithmetic runs out (the scale or gap at the edge of the doubles),
+  where a peak has room around it. Room in either chart: the centred chart loses it as genextreme's end nears a value.
 
 `shaped-fits.ts`: t and genextreme search the data standardised about the held loc (so a held loc a few ulps off a
 value stays off it), polish every finite climb, converged or not, and answer the highest kept. t's smallest-gap test
-is gone; genextreme's shape bound stays as the filter on its candidates; a polished fit below it would be on the spike, which
-has no room. Every other family keeps its search.
+is gone; genextreme's shape bound filters both its candidates and the polished fits, since polishing can carry a
+candidate below it, onto the spike. A held loc comes back as given, −0 included. Every other family keeps its search.
 
 ## What did not work (from #63) and why this differs
 
@@ -51,12 +55,14 @@ has no room. Every other family keeps its search.
 
 - `tests/tools/generate_spike_fit_reference.py` polishes scipy's fits (or a rough start where scipy's own fit runs to
   the spike, c above 1 or t's normal limit) in both charts until a round gains nothing, and records the samples whose
-  polish keeps rising. `test_spikePolish.ts` compares DIST.FIT with those peaks, both ways, and asserts `#NUM!` on the
-  spikes.
+  polish runs to the arithmetic's floor. Each spike carries a witness in exact arithmetic (mpmath): the loglik along
+  its spike's path past where doubles stop must keep rising, and for each peak where such a path exists it must not.
+  `test_spikePolish.ts` compares DIST.FIT with those peaks, both ways, and asserts `#NUM!` on the spikes.
 - The charts and the room test, both ways, including a gap below the values' rounding and a near-Gumbel fit far from
   zero.
 - `resolution` both ways, the samples whose charts rise past an ulp's reach (from the generator's spikes), and data
   far from 0 that still fits.
+- The end chart's absence near Gumbel, a sample too large to spread into one call, and a held −0.
 - Over generated samples: every fit is a fixed point of polishing and a held loc comes back exactly.
 
 ## Unchanged
@@ -65,6 +71,9 @@ Every other family is unchanged: an old-vs-new run over generated samples gives 
 genextreme's log-density, whose c ≠ 0 branch is now written through its log t.
 
 ## Left as it is
+
+- t with loc held a little off a value can have a peak whose room test leaves the arithmetic: halving the scale
+  overflows t's log-density, which is `#NUM!` as on main. That limit is t's density, shared with `DIST`, not this fix.
 
 - A spike with loc held above the smallest value rises only logarithmically. The rounds see it climb, but a climb
   that stalls on that slope inside the arithmetic would settle there.

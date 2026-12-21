@@ -26,6 +26,7 @@ interface Spike {
   values: number[];
   loc: number | null;
   rises: number[];
+  path: number[];
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -39,7 +40,7 @@ const isPeak = (value: unknown): value is Peak =>
   isLoc(value["loc"]) &&
   isNumbers([value["shape"], value["fitLoc"], value["scale"], value["loglik"]]);
 const isSpike = (value: unknown): value is Spike =>
-  isRecord(value) && isFamily(value["family"]) && isNumbers(value["values"]) && isLoc(value["loc"]) && isNumbers(value["rises"]);
+  isRecord(value) && isFamily(value["family"]) && isNumbers(value["values"]) && isLoc(value["loc"]) && isNumbers(value["rises"]) && isNumbers(value["path"]);
 
 const REFERENCE: unknown = JSON.parse(readFileSync(new URL("./fixtures/spike-fit-reference.json", import.meta.url), "utf8"));
 const PEAKS = isRecord(REFERENCE) && Array.isArray(REFERENCE["peaks"]) && REFERENCE["peaks"].every(isPeak) ? REFERENCE["peaks"] : [];
@@ -51,6 +52,10 @@ const PEAK_TOLERANCE = 1e-10;
 const ROUND_OFF = 1e-12;
 const near = (actual: number, expected: number, size: number, share: number): boolean => Math.abs(actual - expected) <= share * (Math.abs(expected) + size);
 
+/** A genextreme c this close to 0 is near Gumbel. */
+const NEAR_GUMBEL = 1e-6;
+/** More values than one call can take as arguments. */
+const MANY_VALUES = 300_000;
 const ROW_2 = [0, 1, 1 + 1.4678e-11, 1 + 2.9356e-11, 5];
 /** main's fits before #116: t's spike on ROW_2, a genextreme climb on [0, 1] with loc held at 5e-7, and one stopped
  *  short of the peak on the first reference sample. */
@@ -71,6 +76,8 @@ describe("charts about a fit", () => {
     const chart = centredChart(peak.family, peak.values, { ...peakFit(peak), loc: 1 + 2 ** -52 }, 1);
     assert.equal(chart.fitAt(chart.start).loc, 1);
     assert.equal(chart.start.length, 2);
+    const negativeZero = centredChart(peak.family, peak.values, { ...peakFit(peak), loc: 0 }, -0);
+    assert.ok(Object.is(negativeZero.fitAt(negativeZero.start).loc, -0));
     const free = centredChart(peak.family, peak.values, peakFit(peak), null);
     assert.deepEqual(free.fitAt(free.start), peakFit(peak));
     assert.ok(near(free.loglik(free.start), peak.loglik, peak.values.length, ROUND_OFF));
@@ -94,6 +101,19 @@ describe("charts about a fit", () => {
     assert.equal(endChart(values, { shapes: [Number.NaN], loc: 0, scale: 1 }, null), null);
     assert.equal(endChart(values, { shapes: [-1], loc: 1, scale: 0.5 }, null), null);
     assert.equal(endChart(values, { shapes: [1], loc: 1, scale: 0.5 }, null), null);
+  });
+
+  it("have no end chart where the end lies far from the data, as near Gumbel", () => {
+    const nearGumbel = PEAKS.find((peak) => peak.family === "genextreme" && Math.abs(peak.shape) < NEAR_GUMBEL);
+    assert.ok(nearGumbel !== undefined);
+    assert.equal(endChart(nearGumbel.values, peakFit(nearGumbel), null), null);
+    assert.ok(endChart([0, 1, 2], { shapes: [-1], loc: 1, scale: 1.5 }, null) !== null);
+  });
+
+  it("chart a sample too large to spread into one call, on either side", () => {
+    const many = Array.from({ length: MANY_VALUES }, (_, i) => i / MANY_VALUES);
+    assert.ok(endChart(many, { shapes: [-1], loc: 0.5, scale: 0.75 }, null) !== null);
+    assert.ok(endChart(many, { shapes: [1], loc: 0.5, scale: 0.75 }, null) !== null);
   });
 });
 
@@ -179,6 +199,13 @@ describe("polishing a candidate", () => {
 });
 
 describe("DIST.FIT on scipy's polished peaks", () => {
+  it("answer a held −0 as −0", () => {
+    (["t", "genextreme"] as const).forEach((family) => {
+      const fit = fitDistribution([1, 2, 3, 4, 50], family, -0);
+      assert.ok("parameters" in fit && Object.is(fit.parameters.loc, -0), inspect({ family, fit }));
+    });
+  });
+
   it("land on each peak, at the held loc exactly", () => {
     assert.ok(PEAKS.length > 0 && SPIKES.length > 0, "the reference reads");
     PEAKS.forEach((peak) => {
@@ -189,9 +216,9 @@ describe("DIST.FIT on scipy's polished peaks", () => {
     });
   });
 
-  it("answer #NUM! where scipy's polish keeps rising", () => {
+  it("answer #NUM! where scipy's polish runs to the arithmetic's floor and the exact path past it keeps rising", () => {
     SPIKES.forEach((spike) => {
-      assert.ok((spike.rises.at(-1) ?? 0) > (spike.rises[0] ?? 0), inspect(spike));
+      assert.ok(spike.path.length > 1 && spike.path.every((value, i) => i === 0 || value > (spike.path[i - 1] ?? Infinity)), inspect(spike));
       assert.equal(fitDistribution(spike.values, spike.family, spike.loc), NUM_ERROR, inspect(spike));
     });
   });
