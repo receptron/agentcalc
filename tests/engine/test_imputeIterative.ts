@@ -1,0 +1,259 @@
+// IMPUTE's "iterative" method against scikit-learn 1.10.0's IterativeImputer and BayesianRidge
+// (tests/tools/generate_impute_iterative_reference.py), then its argument and error rules, and properties of generated tables.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { spilledBeside } from "./formulaAnswers.ts";
+import { forTrials, pick } from "./seededRandom.ts";
+import { ITERATIVE_WORK_LIMIT, imputed } from "../../src/engine/functions/impute-math.ts";
+import { MAX_ROUNDS, iterativeFill, iterativeWork } from "../../src/engine/functions/iterative-impute-math.ts";
+import { BAYESIAN_RIDGE_MAX_ITERATIONS, bayesianRidge } from "../../src/engine/functions/bayesian-ridge-math.ts";
+import type { CellValue } from "../../src/engine/types.ts";
+import { NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+
+interface IterativeCase {
+  formula: string;
+  rows: string[][];
+  values: string[][];
+  converged: boolean;
+}
+
+interface RidgeCase {
+  x: number[][];
+  y: number[];
+  coef: number[];
+  intercept: number;
+}
+
+const isStringGrid = (value: unknown): value is string[][] =>
+  Array.isArray(value) && value.every((row) => Array.isArray(row) && row.every((cell) => typeof cell === "string"));
+const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((cell) => typeof cell === "number");
+const isIterativeCase = (value: unknown): value is IterativeCase =>
+  typeof value === "object" &&
+  value !== null &&
+  "formula" in value &&
+  typeof value.formula === "string" &&
+  "rows" in value &&
+  isStringGrid(value.rows) &&
+  "values" in value &&
+  isStringGrid(value.values) &&
+  "converged" in value &&
+  typeof value.converged === "boolean";
+const isRidgeCase = (value: unknown): value is RidgeCase =>
+  typeof value === "object" &&
+  value !== null &&
+  "x" in value &&
+  Array.isArray(value.x) &&
+  value.x.every(isNumbers) &&
+  "y" in value &&
+  isNumbers(value.y) &&
+  "coef" in value &&
+  isNumbers(value.coef) &&
+  "intercept" in value &&
+  typeof value.intercept === "number";
+
+const parsed: unknown = JSON.parse(readFileSync(new URL("./fixtures/impute-iterative-reference.json", import.meta.url), "utf8"));
+const field = (name: string): unknown[] => {
+  const value: unknown = typeof parsed === "object" && parsed !== null && name in parsed ? Reflect.get(parsed, name) : [];
+  return Array.isArray(value) ? value : [];
+};
+const CASES = field("tables").filter(isIterativeCase);
+const RIDGES = field("ridges").filter(isRidgeCase);
+
+// A fill is a regression on the table's other values, so its rounding scales with the table's largest magnitude, not
+// with the fill; the engine's SVD (Jacobi) and scikit-learn's (LAPACK) round apart, and the rounds carry that on.
+const TABLE_TOLERANCE = 1e-8;
+// One fit has no rounds to carry rounding on: it sits near the doubles' own spacing.
+const RIDGE_TOLERANCE = 1e-12;
+// BayesianRidge shrinks a little towards no slope, so a fill sits near the line, not on it.
+const NEAR_THE_LINE = 1e-3;
+
+const placed = (cell: string): number | string => (cell !== "" && !Number.isNaN(Number(cell)) ? Number(cell) : cell);
+const largestKnown = (rows: string[][]): number =>
+  Math.max(
+    1,
+    ...rows
+      .flat()
+      .map(placed)
+      .filter((cell) => typeof cell === "number")
+      .map(Math.abs),
+  );
+
+function cellMatches(actual: CellValue | undefined, expected: string, scale: number): boolean {
+  if (expected === "") return actual === "" || actual === null || actual === undefined;
+  const number = Number(expected);
+  if (Number.isNaN(number)) return actual === expected;
+  return typeof actual === "number" && Math.abs(actual - number) <= TABLE_TOLERANCE * scale;
+}
+
+describe("against scikit-learn", () => {
+  it("reads every table of the fixture: a has_header case, a #VALUE! case, and tables that run out of rounds", () => {
+    assert.ok(CASES.length > 50 && CASES.length === field("tables").length);
+    assert.ok(CASES.some(({ formula }) => formula.includes("TRUE")));
+    assert.ok(CASES.some(({ values }) => values[0]?.[0] === "#VALUE!"));
+    assert.ok(CASES.some(({ converged }) => !converged));
+    assert.ok(RIDGES.length > 5 && RIDGES.length === field("ridges").length);
+  });
+
+  it("spills IterativeImputer's table within 1e-8 of the table's largest magnitude, a column with no value left blank", () => {
+    CASES.forEach(({ formula, rows, values }) => {
+      const answer = spilledBeside(
+        formula,
+        rows.map((row) => row.map(placed)),
+      );
+      const scale = largestKnown(rows);
+      values.forEach((row, r) =>
+        row.forEach((expected, c) =>
+          assert.ok(cellMatches(answer[r]?.[c], expected, scale), `${formula} [${r},${c}]: ${String(answer[r]?.[c])} vs ${expected}`),
+        ),
+      );
+    });
+  });
+
+  it("fits BayesianRidge's coefficients and intercept within 1e-12 of the largest of them", () => {
+    RIDGES.forEach(({ x, y, coef, intercept }) => {
+      const fit = bayesianRidge({ ys: y, columns: (x[0] ?? []).map((_, column) => x.map((row) => row[column] ?? 0)) });
+      assert.ok(!isSpreadsheetErrorValue(fit), JSON.stringify(x));
+      const scale = Math.max(1, Math.abs(intercept), ...coef.map(Math.abs));
+      [...fit.coefficients, fit.intercept].forEach((value, index) =>
+        assert.ok(Math.abs(value - ([...coef, intercept][index] ?? Number.NaN)) <= RIDGE_TOLERANCE * scale, `${JSON.stringify(x)} [${index}]`),
+      );
+    });
+  });
+});
+
+const TABLE: (number | string)[][] = [
+  [1, 10],
+  ["", 21],
+  [3, ""],
+  [4, 39],
+];
+
+describe("the argument and error rules", () => {
+  it("reads the method in any case, reads #N/A as missing and keeps a header row", () => {
+    const lower = spilledBeside('=IMPUTE(A1:B4,"iterative")', TABLE);
+    assert.deepEqual(spilledBeside('=IMPUTE(A1:B4,"Iterative")', TABLE), lower);
+    const withNa = TABLE.map((row) => row.map((cell) => (cell === "" ? "=NA()" : cell)));
+    assert.deepEqual(spilledBeside('=IMPUTE(A1:B4,"iterative")', withNa), lower);
+    assert.deepEqual(spilledBeside('=IMPUTE(A1:B5,"iterative",,TRUE)', [["x", "y"], ...TABLE]).slice(1), lower);
+  });
+
+  it("answers an error in the table, refuses text, and still checks k", () => {
+    assert.equal(
+      spilledBeside('=IMPUTE(A1:B3,"iterative")', [
+        [1, 2],
+        ["=1/0", ""],
+        [3, 4],
+      ])[0]?.[0],
+      "#DIV/0!",
+    );
+    assert.equal(
+      spilledBeside('=IMPUTE(A1:B3,"iterative")', [
+        ["a", 1],
+        ["", 2],
+        ["b", 3],
+      ])[0]?.[0],
+      "#VALUE!",
+    );
+    assert.equal(
+      spilledBeside('=IMPUTE(A1:B3,"iterative")', [
+        ["=TRUE", 1],
+        ["", 2],
+        [1, 3],
+      ])[0]?.[0],
+      "#VALUE!",
+    );
+    assert.equal(spilledBeside('=IMPUTE(A1:B4,"iterative",0)', TABLE)[0]?.[0], "#NUM!");
+  });
+
+  it("is #NUM! past its work bound, counted over the columns with a missing cell", () => {
+    assert.equal(iterativeWork(10, 3, 2), MAX_ROUNDS * 2 * 10 * 3 * (3 + BAYESIAN_RIDGE_MAX_ITERATIONS));
+    const work = iterativeWork(TABLE.length, 2, 2);
+    assert.equal(imputed(TABLE, "iterative", 5, work - 1), NUM_ERROR);
+    assert.ok(Array.isArray(imputed(TABLE, "iterative", 5, work)));
+    assert.ok(
+      Array.isArray(
+        imputed(
+          [
+            [1, 2],
+            [3, 4],
+          ],
+          "iterative",
+          5,
+          0,
+        ),
+      ),
+    );
+    assert.ok(iterativeWork(2000, 10, 10) <= ITERATIVE_WORK_LIMIT);
+  });
+});
+
+describe("the tables the rounds do not reach", () => {
+  it("fills by the mean where one column has a known value, and leaves a table with nothing missing as it is", () => {
+    assert.deepEqual(
+      imputed(
+        [
+          [1, ""],
+          ["", NA_ERROR],
+          [4, ""],
+        ],
+        "iterative",
+        5,
+      ),
+      [
+        [1, ""],
+        [2.5, ""],
+        [4, ""],
+      ],
+    );
+    assert.deepEqual(imputed([[1], [""], [5]], "iterative", 5), [[1], [3], [5]]);
+    assert.deepEqual(
+      imputed(
+        [
+          [1, 2],
+          [3, 5],
+        ],
+        "iterative",
+        5,
+      ),
+      [
+        [1, 2],
+        [3, 5],
+      ],
+    );
+  });
+
+  it("fills a column that is a line in another close to that line", () => {
+    const line = Array.from({ length: 12 }, (_, index) => [index, 2 * index + 1]);
+    const holed = line.map((row, index) => (index % 4 === 1 ? [row[0] ?? 0, ""] : row));
+    const answer = iterativeFill(
+      holed.map((row) => row.map((cell) => (typeof cell === "number" ? cell : Number.NaN))),
+      2,
+    );
+    assert.ok(Array.isArray(answer));
+    [1, 5, 9].forEach((index) => assert.ok(Math.abs((answer[index]?.[1] ?? 0) - (2 * index + 1)) < NEAR_THE_LINE, String(answer[index]?.[1])));
+  });
+});
+
+describe("generated tables", () => {
+  it("keeps every known cell, fills every missing cell of a column with a value, and answers the same twice", () => {
+    forTrials(259, 40, (random) => {
+      const width = 1 + Math.floor(random() * 4);
+      const share = pick(random, [0.1, 0.3, 0.6]);
+      const rows: (number | string)[][] = Array.from({ length: 2 + Math.floor(random() * 12) }, () =>
+        Array.from({ length: width }, () => (random() < share ? "" : Math.round((random() - 0.5) * 2000) / 10)),
+      );
+      const answer = imputed(rows, "iterative", 5);
+      assert.ok(Array.isArray(answer));
+      assert.deepEqual(imputed(rows, "iterative", 5), answer);
+      rows.forEach((row, r) =>
+        row.forEach((cell, c) => {
+          const columnKnown = rows.some((other) => typeof other[c] === "number");
+          const got = answer[r]?.[c];
+          assert.ok(cell === "" ? (columnKnown ? typeof got === "number" && Number.isFinite(got) : got === "") : got === cell, JSON.stringify(rows));
+        }),
+      );
+    });
+  });
+});

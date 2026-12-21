@@ -1,0 +1,165 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["numpy==2.5.5", "scikit-learn==1.10.0"]
+# ///
+"""Reference tables for IMPUTE's "iterative" method, from scikit-learn's IterativeImputer, and the
+BayesianRidge fits it is built on.
+
+Each case is a table with holes (None, a blank cell) imputed by IterativeImputer() at its defaults:
+BayesianRidge(), max_iter=10, tol=1e-3, initial_strategy="mean", imputation_order="ascending",
+sample_posterior=False. scikit-learn drops a column with no known value (keep_empty_features=False); the
+engine leaves it in place, so the column is put back as it was. A table holding text is #VALUE!, checked to be
+where scikit-learn raises.
+
+A case is skipped when one of the two stopping rules is near its threshold: the table is imputed again with
+IterativeImputer's tol and BayesianRidge's tol each moved by TIE_SHIFT, and a case whose answer then moves is
+one where rounding could flip a stop and change the fills by a whole round.
+
+Each "ridges" entry is BayesianRidge() fitted to x (rows) and y: its coef_ and intercept_, over tall, square and
+wide x, a constant y, a constant column and a single row.
+
+Writes tests/engine/fixtures/impute-iterative-reference.json, which tests/engine/test_imputeIterative.ts
+compares the engine against; "converged" is False where max_iter ran out before the change between rounds fell
+under tol (scikit-learn 1.10 does not warn): one more round would still move the fills.
+Regenerate with:  uv run tests/tools/generate_impute_iterative_reference.py && yarn format
+"""
+
+import json
+import random
+from pathlib import Path
+
+import numpy as np
+from sklearn.impute import IterativeImputer
+from sklearn.linear_model import BayesianRidge
+
+SEED = 259
+RANDOM_CASES = 70
+TOL = 1e-3
+MAX_ITER = 10
+TIE_SHIFT = 1e-6
+SAME_ANSWER = 1e-11
+OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "impute-iterative-reference.json"
+LETTERS = "ABCDEFGHIJ"
+
+
+def correlated_table(rng: random.Random) -> list[list]:
+    """Columns that are each a line in one shared latent value plus noise, with holes."""
+    rows, width = rng.randint(4, 30), rng.randint(2, 5)
+    slopes = [rng.uniform(-3, 3) for _ in range(width)]
+    offsets = [rng.uniform(-20, 20) for _ in range(width)]
+    noise = rng.choice([0.01, 0.5, 3.0])
+    share = rng.choice([0.1, 0.25, 0.4])
+    table = []
+    for _ in range(rows):
+        latent = rng.gauss(0, 5)
+        table.append([round(slopes[c] * latent + offsets[c] + rng.gauss(0, noise), 3) for c in range(width)])
+    return [[None if rng.random() < share else cell for cell in row] for row in table]
+
+
+def as_array(table: list[list]) -> np.ndarray:
+    has_text = any(isinstance(cell, str) for row in table for cell in row)
+    return np.array([[np.nan if cell is None else cell for cell in row] for row in table], dtype=object if has_text else float)
+
+
+def imputed(array: np.ndarray, imputer_tol: float = TOL, ridge_tol: float = TOL, max_iter: int = MAX_ITER) -> np.ndarray:
+    """IterativeImputer's answer at its defaults, but for the tols and max_iter given."""
+    return IterativeImputer(estimator=BayesianRidge(tol=ridge_tol), tol=imputer_tol, max_iter=max_iter).fit_transform(array)
+
+
+def ran_out(array: np.ndarray, out: np.ndarray) -> bool:
+    """Whether max_iter ended the rounds: a round more would still have moved the fills."""
+    return not np.array_equal(imputed(array, max_iter=MAX_ITER + 1), out)
+
+
+def near_a_stop(array: np.ndarray, out: np.ndarray) -> bool:
+    scale = max(1.0, float(np.max(np.abs(out)))) if out.size else 1.0
+    shifts = [(TOL * (1 + TIE_SHIFT), TOL), (TOL * (1 - TIE_SHIFT), TOL), (TOL, TOL * (1 + TIE_SHIFT)), (TOL, TOL * (1 - TIE_SHIFT))]
+    return any(np.max(np.abs(imputed(array, *shift) - out), initial=0.0) > SAME_ANSWER * scale for shift in shifts)
+
+
+def restored(table: list[list], out: np.ndarray) -> list[list]:
+    """scikit-learn's answer with every column that had no known value put back as it was."""
+    kept = [c for c in range(len(table[0])) if any(row[c] is not None for row in table)]
+    rows = []
+    for r, row in enumerate(table):
+        cells = list(row)
+        for position, column in enumerate(kept):
+            cells[column] = out[r, position]
+        rows.append(cells)
+    return rows
+
+
+def cell_text(cell) -> str:
+    if cell is None:
+        return ""
+    return cell if isinstance(cell, str) else repr(float(cell))
+
+
+def formula(table: list[list], header: bool) -> str:
+    height = len(table) + (1 if header else 0)
+    return f'=IMPUTE(A1:{LETTERS[len(table[0]) - 1]}{height},"iterative",5,{"TRUE" if header else "FALSE"})'
+
+
+def case(table: list[list], header: bool = False) -> dict | None:
+    head = [[f"h{c + 1}" for c in range(len(table[0]))]] if header else []
+    cells = [[cell_text(cell) for cell in row] for row in head + table]
+    try:
+        array = as_array(table)
+        out = imputed(array)
+    except ValueError:
+        return {"formula": formula(table, header), "rows": cells, "values": [["#VALUE!"]], "converged": True}
+    if near_a_stop(array, out):
+        return None
+    values = head + [[cell_text(cell) for cell in row] for row in restored(table, out)]
+    return {"formula": formula(table, header), "rows": cells, "values": values, "converged": not ran_out(array, out)}
+
+
+RIDGE_SHAPES = [(12, 2), (30, 4), (5, 5), (3, 6), (1, 2), (8, 1)]
+
+
+def ridge(xs: list[list[float]], ys: list[float]) -> dict:
+    fit = BayesianRidge().fit(np.array(xs), np.array(ys))
+    return {"x": xs, "y": ys, "coef": [float(c) for c in fit.coef_], "intercept": float(fit.intercept_)}
+
+
+def ridge_cases(rng: random.Random) -> list[dict]:
+    cases = []
+    for rows, width in RIDGE_SHAPES:
+        xs = [[round(rng.uniform(-10, 10), 3) for _ in range(width)] for _ in range(rows)]
+        ys = [round(sum((c + 1) * x for c, x in enumerate(row)) + rng.gauss(0, 1), 3) for row in xs]
+        cases.append(ridge(xs, ys))
+    cases.append(ridge([[1.0, 2.0], [2.0, 2.0], [3.0, 2.0], [4.0, 2.0]], [1.5, 2.5, 2.0, 4.0]))
+    cases.append(ridge([[1.0, 5.0], [2.0, 3.0], [3.0, 8.0]], [7.0, 7.0, 7.0]))
+    return cases
+
+
+def special_tables() -> list[tuple[list[list], bool]]:
+    no_blanks = [[1.0, 2.0], [3.0, 5.0], [4.0, 9.0]]
+    blank_column = [[1.0, None, 2.0], [2.0, None, None], [None, None, 6.5], [4.0, None, 8.0], [5.0, None, 9.5]]
+    one_column = [[1.0], [None], [4.0], [None], [7.5]]
+    one_known_column = [[1.0, None], [None, None], [4.0, None]]
+    constant = [[2.0, 1.0, 5.0], [2.0, None, 7.0], [None, 3.0, 9.5], [2.0, 4.0, None], [2.0, 5.5, 13.0]]
+    every_column = [[1.0, None, 3.0], [None, 4.0, 5.5], [3.0, 6.5, None], [4.5, None, 9.0], [5.0, 9.0, 11.0], [None, 10.0, 12.5]]
+    all_zero = [[0.0, None], [None, 0.0], [0.0, 0.0], [0.0, None]]
+    text = [["a", 1.0], [None, 2.0], ["b", 3.0]]
+    header = [[1.0, 10.0], [None, 21.0], [3.0, None], [4.0, 39.5], [5.5, 52.0]]
+    tables = [no_blanks, blank_column, one_column, one_known_column, constant, every_column, all_zero, text]
+    return [(table, False) for table in tables] + [(header, True)]
+
+
+def main() -> None:
+    rng = random.Random(SEED)
+    ridges = ridge_cases(rng)
+    cases = [found for table, header in special_tables() if (found := case(table, header)) is not None]
+    assert len(cases) == len(special_tables()), "a special table sits near a stopping threshold"
+    while len(cases) < RANDOM_CASES:
+        found = case(correlated_table(rng), header=rng.random() < 0.1)
+        if found is not None:
+            cases.append(found)
+    assert any(not found["converged"] for found in cases), "no table runs out of max_iter"
+    OUT.write_text(json.dumps({"seed": SEED, "ridges": ridges, "tables": cases}, indent=1) + "\n")
+    print(f"wrote {len(cases)} tables to {OUT}, {sum(not found['converged'] for found in cases)} not converged")
+
+
+if __name__ == "__main__":
+    main()

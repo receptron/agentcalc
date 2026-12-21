@@ -1,0 +1,118 @@
+/**
+ * IMPUTE's "iterative" rule, as scikit-learn's IterativeImputer at its defaults: the missing cells start at
+ * their column's mean; then, round by round, each column with a missing cell (fewest missing first, ties in
+ * column order) is fitted by BayesianRidge on the other columns over the rows that know it, and its missing
+ * cells are set to the fit's prediction from those rows' current values. The rounds stop once one changes the
+ * table by less than TOLERANCE × the largest known magnitude, in the largest row sum of absolute changes
+ * (numpy's matrix ∞-norm), or after MAX_ROUNDS. A table with one column that has a known value is
+ * filled by the mean, as scikit-learn returns its first fill there. Rows are numbers, NaN where missing;
+ * a column with no known value stays NaN. Pure.
+ */
+
+import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { BAYESIAN_RIDGE_MAX_ITERATIONS, bayesianRidge } from "./bayesian-ridge-math";
+import { exactMean } from "./exactMoments";
+import { dot } from "./linear-algebra-math";
+import type { Matrix } from "./matrix-math";
+
+export const MAX_ROUNDS = 10;
+const TOLERANCE = 1e-3;
+
+/** The cells the rounds may change, by row; the columns imputed, in their order; the stopping threshold. */
+interface Plan {
+  missing: boolean[][];
+  order: number[];
+  threshold: number;
+}
+
+const knownValues = (rows: Matrix, column: number): number[] => rows.map((row) => row[column] ?? Number.NaN).filter((value) => !Number.isNaN(value));
+
+/** Each column's missing cells set to its mean; a column with no known value is left NaN. */
+function meanFilled(rows: Matrix): Matrix {
+  const width = rows[0]?.length ?? 0;
+  const means = Array.from({ length: width }, (_, column) => {
+    const known = knownValues(rows, column);
+    return known.length > 0 ? exactMean(known) : Number.NaN;
+  });
+  return rows.map((row) => row.map((value, column) => (Number.isNaN(value) ? (means[column] ?? Number.NaN) : value)));
+}
+
+/** Column `column` refitted on the others over its known rows, its missing cells set to the prediction (in place). */
+function imputeColumn(table: Matrix, missing: readonly boolean[][], column: number): SpreadsheetError | undefined {
+  const predictors = (table[0] ?? []).map((_, index) => index).filter((index) => index !== column);
+  const known = table.filter((_, row) => !missing[row]?.[column]);
+  const fit = bayesianRidge({ ys: known.map((row) => row[column] ?? 0), columns: predictors.map((index) => known.map((row) => row[index] ?? 0)) });
+  if (isSpreadsheetErrorValue(fit)) return fit;
+  table.forEach((row, at) => {
+    if (missing[at]?.[column])
+      row[column] =
+        dot(
+          predictors.map((index) => row[index] ?? 0),
+          fit.coefficients,
+        ) + fit.intercept;
+  });
+  return undefined;
+}
+
+/** One round over the plan's columns, Gauss–Seidel: each fit sees the columns imputed before it. */
+function round(table: Matrix, plan: Plan): Matrix | SpreadsheetError {
+  const next = table.map((row) => [...row]);
+  const failed = plan.order.reduce<SpreadsheetError | undefined>((error, column) => error ?? imputeColumn(next, plan.missing, column), undefined);
+  return failed ?? next;
+}
+
+/** numpy's ∞-norm of the matrix of changes: the largest row sum of absolute changes. */
+const change = (before: Matrix, after: Matrix): number =>
+  after.reduce(
+    (largest, row, at) =>
+      Math.max(
+        largest,
+        row.reduce((sum, value, column) => sum + Math.abs(value - (before[at]?.[column] ?? 0)), 0),
+      ),
+    0,
+  );
+
+function rounds(table: Matrix, plan: Plan, done: number): Matrix | SpreadsheetError {
+  const next = round(table, plan);
+  if (isSpreadsheetErrorValue(next)) return next;
+  return change(table, next) < plan.threshold || done + 1 >= MAX_ROUNDS ? next : rounds(next, plan, done + 1);
+}
+
+/** The columns with a missing cell, fewest missing first and ties in column order, as a stable argsort. */
+function imputationOrder(missing: readonly boolean[][], width: number): number[] {
+  const counts = Array.from({ length: width }, (_, column) => missing.filter((row) => row[column]).length);
+  return counts
+    .map((count, column) => ({ count, column }))
+    .filter(({ count }) => count > 0)
+    .sort((a, b) => a.count - b.count || a.column - b.column)
+    .map(({ column }) => column);
+}
+
+/** The columns that have a known value, each column's index among the rows' cells. */
+const keptColumns = (rows: Matrix, width: number): number[] =>
+  Array.from({ length: width }, (_, column) => column).filter((column) => knownValues(rows, column).length > 0);
+
+/** The table with its missing cells imputed; a column with no known value stays NaN. */
+export function iterativeFill(rows: Matrix, width: number): Matrix | SpreadsheetError {
+  const kept = keptColumns(rows, width);
+  const compact = rows.map((row) => kept.map((column) => row[column] ?? Number.NaN));
+  const start = meanFilled(compact);
+  const filledCompact = kept.length <= 1 ? start : rounds(start, plan(compact), 0);
+  if (isSpreadsheetErrorValue(filledCompact)) return filledCompact;
+  return expanded(filledCompact, kept, width);
+}
+
+/** The compact table's columns put back in their places among `width`, NaN in the others. */
+const expanded = (compact: Matrix, kept: readonly number[], width: number): Matrix =>
+  compact.map((row) => Array.from({ length: width }, (_, column) => (kept.includes(column) ? (row[kept.indexOf(column)] ?? Number.NaN) : Number.NaN)));
+
+function plan(compact: Matrix): Plan {
+  const missing = compact.map((row) => row.map(Number.isNaN));
+  const largest = compact.flat().reduce((most, value) => (Number.isNaN(value) ? most : Math.max(most, Math.abs(value))), 0);
+  return { missing, order: imputationOrder(missing, compact[0]?.length ?? 0), threshold: TOLERANCE * largest };
+}
+
+/** The work's bound: rounds × columns imputed × rows × columns × (columns + BayesianRidge's updates), the SVD and
+ *  each update's squared error being rows × columns² and rows × columns. */
+export const iterativeWork = (rowCount: number, width: number, imputedColumns: number): number =>
+  MAX_ROUNDS * imputedColumns * rowCount * width * (width + BAYESIAN_RIDGE_MAX_ITERATIONS);
