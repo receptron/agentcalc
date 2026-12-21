@@ -8,12 +8,12 @@ everywhere (#190, #197, #198, #207, #209, #211, #217). The issue's substitution 
 
 For a polynomial g of degree 2 or more read with exact coefficients, and a polynomial r = k·g′ for an exact constant k:
 
-| Body            | Text                                      |
-| --------------- | ----------------------------------------- |
-| `r*f(g)`        | k·F(g), F′ = f, written over the body's g |
-| `r/SQRT(g)`     | 2k·`SQRT(g)`, the body's divisor          |
-| `r/g^e`         | k·(g/g^e)/(1 − e), g^e as the body has it |
-| `r/g`, `r*g^-1` | k·`LN(ABS(g))`                            |
+| Body            | Text                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| `r*f(g)`        | k·F(g), F′ = f, written over the body's g                                                        |
+| `r/SQRT(g)`     | 2k·`SQRT(g)`, the body's divisor                                                                 |
+| `r/g^e`         | k·(g/g^e)/(1 − e), g^e as the body has it; g^(1 − e) for a whole 1 − e; k·`LN(ABS(g))` for e = 1 |
+| `r/g`, `r*g^-1` | k·`LN(ABS(g))`                                                                                   |
 
 f is one of:
 
@@ -24,12 +24,22 @@ f is one of:
   e as written, t^(e + 1) for a whole e + 1, LN(ABS(t)) for e = −1;
 - c^t for a constant base c: c^t/LN(c), with the core table's test of c.
 
+For `r/g^e` the base is tried as g first, then the whole divisor as g with e = 1 (`x^3*(x^4 + 2)/(x^4 + 2)^2`).
+
 k, and k divided by e + 1 or 1 − e, are written exactly and are `#N/A` past 10^15. For a call, and for c^g, a minus
 sign of k or of F is written once, in front. A whole 1 − e is written as the power g^(1 − e).
 
 - **Method.** d/dx F(g(x)) = f(g(x))·g′(x), so ∫k·g′·f(g) dx = k·F(g). r = k·g′ is checked exactly
   (`substitution-math.ts`, pure).
-- **Where the text has a value.** g, the call, and any power or SQRT the body divides by are the body's own nodes, so
+- **The exponent as the engine computes it.** An exponent written from numbers alone is read exactly only where the
+  engine agrees up to rounding, and dividing by e + 1 (or 1 − e) magnifies that rounding. So e + 1 must agree with the
+  engine's own e + 1 too; `x*(x^2 + 1)^(-1 + 1/2^46 - (0.1 + 0.2 - 0.3)*256)`, whose exponent the engine computes as
+  −1, is `#N/A`. The check is in the power rule both this rule and the core table's u^e use, so it fixes the core
+  table's `(x + 1)^(…)` too, which wrote a flat text there.
+- **Reading r.** r is read with the ratio reader's own bounds; the by-parts degree cap does not apply.
+- **A part with x that reads as a constant** (#344) skips the engine-value check in the shared reader, for this rule
+  as for every rule. It is fixed there, not here.
+- **Where the text has a value.** g, the call, and a SQRT or a power that is not whole the body divides by are the body's own nodes, so
   F(g) is evaluated over the same doubles as the body. SQRT(g) and g^(3/2) both need g ≥ 0; g·g^e and g/g^e have a
   value wherever g^e does; LN(ABS(g)) wherever g ≠ 0, as 1/g needs. The SEC and CSC gaps of the fifth family carry over.
 - **Order.** The rule is tried after the earlier product rules, and after partial fractions for a ratio, so every

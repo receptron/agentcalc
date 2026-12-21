@@ -21,6 +21,8 @@ describe("INTEG.TEXT's substitution rule", () => {
     assert.equal(integralOf("x*2^(x^2)"), "1/2*(2^(x^2)/LN(2))");
     assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*x*COSH(x^2)))"), "y*(1/2*SINH(x^2))");
     assert.equal(integralOf("x*-EXP(x^2)"), "-(1/2*EXP(x^2))");
+    // The product's polynomial is read with the reader's own bounds, not the by-parts degree cap.
+    assert.equal(integralOf("x^51*EXP(x^52)"), "1/52*EXP(x^52)");
   });
 
   it("integrates r over SQRT(g), a constant power of g, or g itself, where partial fractions do not", () => {
@@ -29,14 +31,19 @@ describe("INTEG.TEXT's substitution rule", () => {
     // x^4 + 2 has no rational factor, so partial fractions decline it.
     assert.equal(integralOf("x^3/(x^4 + 2)"), "1/4*LN(ABS(x^4 + 2))");
     assert.equal(integralOf("x^3*(x^4 + 2)^-2"), "-(1/4)*(x^4 + 2)^-1");
+    // A powered divisor whose base does not fit is tried whole, as g with e = 1.
+    assert.equal(integralOf("x^3*(x^4 + 2)/(x^4 + 2)^2"), "1/8*LN(ABS((x^4 + 2)^2))");
+    assert.equal(integralOf("x^3*(x^4 + 2)/POWER(x^4 + 2, 2)"), "1/8*LN(ABS(POWER(x^4 + 2, 2)))");
+    assert.equal(integralOf("x^30/(x^31 + 2)"), "1/31*LN(ABS(x^31 + 2))");
     // A ratio partial fractions split keeps its text.
     assert.equal(integralOf("x/(x^2 + 1)"), "1/2*LN(x^2 + 1)");
   });
 
   it("has a value wherever the body does, g crossing 0 included", () => {
-    ["x*SQRT(x^2 - 2)", "x/SQRT(2 - x^2)", "x*(x^2 - 2)^(1/3)", "x/(x^2 - 2)^(1/3)", "x^3/(x^4 - 2)"].forEach((body) => {
+    ["x*SQRT(x^2 - 1)", "x/SQRT(2 - x^2)", "x*(x^2 - 1)^(1/3)", "x/(x^2 - 2)^(1/3)", "x^3/(x^4 - 2)", "x*(x^2 - 1)^(2/3)"].forEach((body) => {
       const text = String(integralOf(body));
-      [-3, -1.5, -0.5, 0, 0.5, 1.5, 3].forEach((at) =>
+      assert.ok(!text.startsWith("#"), `${body}: ${text}`);
+      [-3, -1.5, -1, -0.5, 0, 0.5, 1, 1.5, 3].forEach((at) =>
         assert.ok(typeof valueAt(body, at) !== "number" || typeof valueAt(text, at) === "number", `${body}: ${text} at ${at}`),
       );
     });
@@ -60,6 +67,12 @@ describe("INTEG.TEXT's substitution rule", () => {
       "x/(x^2 + 1)^x",
       "x*EXP(1000000000000000*x^2)",
       "COS(x)*EXP(SIN(x))",
+      // k = 1/1200000000000000 is past 10^15, though 2k would be written.
+      "x/SQRT(600000000000000*x^2)",
+      // The engine computes these exponents as −1 and 1, though they read just off them: 1/(e + 1) would magnify that.
+      "x*(x^2 + 1)^(-1 + 1/2^46 - (0.1 + 0.2 - 0.3)*256)",
+      "x/(x^2 + 1)^(1 - 1/2^46 + (0.1 + 0.2 - 0.3)*256)",
+      "(x + 1)^(-1 + 1/2^46 - (0.1 + 0.2 - 0.3)*256)",
     ].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));
   });
 });

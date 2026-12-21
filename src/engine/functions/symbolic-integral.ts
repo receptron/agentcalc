@@ -59,7 +59,18 @@ import {
 } from "./symbolic-integral-tangent";
 import { factorsOf, signedFactorsOf, writtenFactorCount } from "./symbolic-product-factors";
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
-import { CYCLES, exponentialOver, fits, fractionExpr, powerIntegral, scaled, threeHalvesPower, timesPower, written } from "./symbolic-integral-table";
+import {
+  CYCLES,
+  evaluatedRaise,
+  exponentialOver,
+  fits,
+  fractionExpr,
+  powerIntegral,
+  scaled,
+  threeHalvesPower,
+  timesPower,
+  written,
+} from "./symbolic-integral-table";
 import { integratedTrigTerms, linearizedTrigProduct, type TrigFactor, type TrigTerm } from "./trig-product-math";
 import { isCircularArgument } from "./trigonometry-math";
 
@@ -389,7 +400,13 @@ function substitutionTools(context: Context): SubstitutionTools {
     polynomialOf: (node) => exactPolynomial(context, node),
     constantOf: (node) => exactConstant(context, node),
     isExponentialBase: (base) => isExponentialBase(context, base),
-    rest: (varying, taken) => polynomialRest(context, varying, (k) => k === taken),
+    rest: (varying, taken) => {
+      const rest = productOf(
+        context.algebra,
+        varying.filter((_, k) => k !== taken),
+      );
+      return rest === null ? null : exactPolynomial(context, rest);
+    },
   };
 }
 
@@ -422,7 +439,11 @@ function powerOfLinear(context: Context, base: Expr, exponent: Expr, n: Fraction
   const slope = slopeOf(context, base);
   return slope === null
     ? null
-    : powerIntegral(context.algebra, { base, raised: add(n, ONE), written: () => timesPower(context.algebra, base, exponent) }, divide(ONE, slope));
+    : powerIntegral(
+        context.algebra,
+        { base, raised: add(n, ONE), written: () => timesPower(context.algebra, base, exponent), evaluated: evaluatedRaise(exponent, 1) },
+        divide(ONE, slope),
+      );
 }
 
 /**

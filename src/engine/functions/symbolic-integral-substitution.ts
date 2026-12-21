@@ -4,9 +4,11 @@
  * - EXP, SIN, COS, SINH and COSH (F from the cycling table), TAN, COT, SEC, CSC and TANH (symbolic-integral-tangent.ts),
  *   and SQRT, F(t) = (2/3)·t^(3/2);
  * - a constant power tᵉ, e not a whole number from 0, and c^t for a constant base c;
- * - over a divisor: 1/SQRT(t), F(t) = 2·SQRT(t), and 1/tᵉ, g alone as the divisor being e = 1.
- * F is written over the body's own g, and a power or SQRT the body divides by is kept as written, so F has a value
- * wherever the body does. Pure: it only builds expressions with the writer it is given.
+ * - over a divisor: 1/SQRT(t), F(t) = 2·SQRT(t), and 1/tᵉ, the divisor's base or the whole divisor as t (g alone being
+ *   e = 1, F = LN|t|).
+ * F is written over the body's own g; a SQRT or a power that is not whole the body divides by is kept as written, and a
+ * whole one becomes g to a whole power, so F has a value wherever the body does. Pure: it only builds expressions with
+ * the writer it is given.
  */
 
 import type { Fraction } from "./rational-math";
@@ -15,7 +17,18 @@ import type { ExactWriter } from "./symbolic-exact-writer";
 import type { Expr } from "./symbolic-expression";
 import { powerParts } from "./symbolic-float";
 import { isTangentName, tangentAntiderivative } from "./symbolic-integral-tangent";
-import { CYCLES, exponentialOver, powerIntegral, scaled, threeHalvesPower, timesPower, TWO_THIRDS, type RaisedPower } from "./symbolic-integral-table";
+import {
+  CYCLES,
+  evaluatedRaise,
+  exponentialOver,
+  powerIntegral,
+  scaled,
+  threeHalvesPower,
+  timesPower,
+  TWO_THIRDS,
+  written,
+  type RaisedPower,
+} from "./symbolic-integral-table";
 import { isSubstitutedInner, substitutionScale } from "./substitution-math";
 
 const TWO = fraction(2n);
@@ -84,28 +97,37 @@ function powerComposite(tools: SubstitutionTools, base: Expr, exponent: Expr): C
   }
   const [g, e] = [innerPolynomial(tools, base), tools.constantOf(exponent)];
   if (g === null || e === null || (e.denominator === 1n && e.numerator >= 0n)) return null;
-  const power: RaisedPower = { base, raised: add(e, ONE), written: () => timesPower(algebra, base, exponent) };
+  const power: RaisedPower = { base, raised: add(e, ONE), written: () => timesPower(algebra, base, exponent), evaluated: evaluatedRaise(exponent, 1) };
   return { g, antiderivative: (k) => powerIntegral(algebra, power, k) };
 }
 
-/** 1/divisor as f(g): SQRT(g), or g^e for an exact constant e (g alone being e = 1); else null. */
-function reciprocalCompositeOf(tools: SubstitutionTools, divisor: Expr): Composite | null {
+/** 1/divisor as f(g): SQRT(g); g^e for an exact constant e; and the divisor itself as g (e = 1), a power of g included. */
+function reciprocalCompositesOf(tools: SubstitutionTools, divisor: Expr): Composite[] {
   const { algebra } = tools;
   const [root] = divisor.kind === "call" && divisor.name.toUpperCase() === "SQRT" && divisor.args.length === 1 ? divisor.args : [];
   const rootInner = root === undefined ? null : innerPolynomial(tools, root);
-  if (root !== undefined) return rootInner === null ? null : { g: rootInner, antiderivative: (k) => signed(algebra, multiply(k, TWO), divisor) };
-  const [base, exponent] = powerParts(divisor) ?? [divisor, null];
+  if (root !== undefined) return rootInner === null ? [] : [{ g: rootInner, antiderivative: (k) => signed(algebra, multiply(k, TWO), divisor) }];
+  const parts = powerParts(divisor);
+  const whole = reciprocalPower(tools, divisor, null, divisor);
+  const powered = parts === null ? null : reciprocalPower(tools, parts[0], parts[1], divisor);
+  return [powered, whole].filter((composite): composite is Composite => composite !== null);
+}
+
+/** 1/divisor for the divisor base^exponent (base alone for no exponent) as t^−e at t = base; else null. */
+function reciprocalPower(tools: SubstitutionTools, base: Expr, exponent: Expr | null, divisor: Expr): Composite | null {
+  const { algebra } = tools;
   const e = exponent === null ? ONE : tools.mentions(exponent) ? null : tools.constantOf(exponent);
   const g = innerPolynomial(tools, base);
   if (g === null || e === null) return null;
-  const power: RaisedPower = { base, raised: subtract(ONE, e), written: () => algebra.store.arithmetic("/", base, divisor) };
+  const written = (): Expr => algebra.store.arithmetic("/", base, divisor);
+  const power: RaisedPower = { base, raised: subtract(ONE, e), written, evaluated: evaluatedRaise(exponent, -1) };
   return { g, antiderivative: (k) => powerIntegral(algebra, power, k) };
 }
 
 /** k·F(g) where the polynomial r is k·g′; else null. */
 function substituted({ g, antiderivative }: Composite, r: RationalPolynomial): Expr | null {
   const k = substitutionScale(r, g);
-  return k === null ? null : antiderivative(k);
+  return k === null || written(k) === null ? null : antiderivative(k);
 }
 
 /** ∫ of a product: the one factor f(g) among the factors, the rest an exact polynomial r = k·g′; else null. */
@@ -119,9 +141,9 @@ export function substitutionProduct(tools: SubstitutionTools, varying: Expr[]): 
   return r === null || only === undefined ? null : substituted(only.composite, r);
 }
 
-/** ∫ numerator/divisor: an exact polynomial r = k·g′ over SQRT(g) or a constant power of g; else null. */
+/** ∫ numerator/divisor: an exact polynomial r = k·g′ over SQRT(g) or a constant power of g, the first reading that fits; else null. */
 export function substitutionQuotient(tools: SubstitutionTools, numerator: Expr, divisor: Expr): Expr | null {
-  const composite = reciprocalCompositeOf(tools, divisor);
-  const r = composite === null ? null : tools.polynomialOf(numerator);
-  return composite === null || r === null ? null : substituted(composite, r);
+  const composites = reciprocalCompositesOf(tools, divisor);
+  const r = composites.length === 0 ? null : tools.polynomialOf(numerator);
+  return r === null ? null : composites.reduce<Expr | null>((found, composite) => found ?? substituted(composite, r), null);
 }

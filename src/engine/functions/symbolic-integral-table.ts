@@ -8,6 +8,7 @@ import type { Fraction } from "./rational-math";
 import { divide, fraction, isZero } from "./rational-polynomial-math";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import type { Expr } from "./symbolic-expression";
+import { agreesWithEngine, floatOf } from "./symbolic-float";
 import { LARGEST_WRITTEN } from "./symbolic-rational-reader";
 
 export const fits = (n: bigint): boolean => (n < 0n ? -n : n) <= LARGEST_WRITTEN;
@@ -73,10 +74,20 @@ export interface RaisedPower {
   base: Expr;
   raised: Fraction;
   written: () => Expr;
+  /** m + 1 as the engine computes m, where the exponent is written from numbers alone; else null. */
+  evaluated: number | null;
+}
+
+/** 1 + sign·e for the engine's value of the exponent e, or null where e is not written from numbers alone. */
+export function evaluatedRaise(exponent: Expr | null, sign: 1 | -1): number | null {
+  const e = exponent === null ? 1 : floatOf(exponent);
+  return e === null ? null : 1 + sign * e;
 }
 
 /** scale·∫tᵐ dt at t = base: LN(ABS(base)) for raised = 0, base^raised for a whole raised, else the written power over raised; null past 10^15. */
-export function powerIntegral(algebra: ExactWriter, { base, raised, written: power }: RaisedPower, scale: Fraction): Expr | null {
+export function powerIntegral(algebra: ExactWriter, { base, raised, written: power, evaluated }: RaisedPower, scale: Fraction): Expr | null {
+  // Dividing by m + 1 magnifies what rounding left in m: where the engine's m is −1 and the exact one is not, the text is flat.
+  if (evaluated !== null && !agreesWithEngine(raised, evaluated)) return null;
   if (isZero(raised)) return scaled(algebra, scale, algebra.call("LN", algebra.call("ABS", base)));
   const whole = raised.denominator === 1n ? fractionExpr(algebra, raised) : null;
   if (raised.denominator === 1n && whole === null) return null;
