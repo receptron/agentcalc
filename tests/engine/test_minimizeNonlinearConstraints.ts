@@ -314,6 +314,15 @@ describe("the search with LAMBDA constraints: the fallback's edges", () => {
     });
   });
 
+  it("keeps a row with a kink at x, where a central difference's opposite slopes would cancel", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(p+1)^2/16384),0,-65536,65536,,,,,,LAMBDA(p,16384-ABS(p)+MAX(-p-1,0)/2))", [16384], 16386.000061035156);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,-65536*p),0,-65536,65536,,,,,,LAMBDA(p,MIN(ABS(p),32768)-16384))", [16384], -1073741824);
+  });
+
+  it("counts the equality LAMBDA's calls with the inequality's", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,2,,,,,,LAMBDA(p,p-1),LAMBDA(p,p))"), [0, 0, 6]);
+  });
+
   it("searches f's step past a left-out row though an ordinary step settled just before", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,-p*(p+1)),-1,-1,2,,,,,,LAMBDA(p,2-p^3))", [2], -6);
   });

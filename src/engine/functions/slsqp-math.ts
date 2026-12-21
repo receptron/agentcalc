@@ -23,8 +23,8 @@ const FEASIBILITY_TOLERANCE = 1e-9;
 // The relaxed subproblem leaving δ this close to 1 makes no progress toward the constraints: they cannot be met.
 const RELAXATION_STUCK = 1e-6;
 const ARMIJO = 1e-4;
-// A central difference's step against max(1, ‖x‖∞): ε^(1/3), where its rounding and its truncation balance.
-const CENTRAL_STEP = Math.cbrt(Number.EPSILON);
+// A second-order difference's step against max(1, ‖x‖∞): ε^(1/3), where its rounding and its truncation balance.
+const SECOND_ORDER_STEP = Math.cbrt(Number.EPSILON);
 const HALVINGS = 40;
 const HALF = 0.5;
 // Kraft's search (scipy's slsqp.c): a trial is taken where the penalty falls by its first-order change divided by
@@ -375,22 +375,14 @@ interface Stencil {
   atX: number;
 }
 
-/** A central difference where both sides lie in the box, else a one-sided second-order one toward the side that has
- *  room for two steps; none where neither does. */
+/** A one-sided second-order difference along the direction where the box has room for two steps, else against it;
+ *  none where neither side does. One-sided so that slopes of opposite sign across a kink at x cannot cancel. */
 function stencilFor(box: VariableBound[], x: number[], direction: number[], step: number): Stencil | undefined {
   const inside = (t: number): boolean =>
     x.every((entry, k) => {
       const moved = entry + t * (direction[k] ?? 0);
       return moved >= (box[k]?.lower ?? -Infinity) && moved <= (box[k]?.upper ?? Infinity);
     });
-  if (inside(step) && inside(-step))
-    return {
-      samples: [
-        [step, 1 / (2 * step)],
-        [-step, -1 / (2 * step)],
-      ],
-      atX: 0,
-    };
   const side = [1, -1].find((sign) => inside(sign * step) && inside(2 * sign * step));
   if (side === undefined) return undefined;
   const width = 2 * side * step;
@@ -407,7 +399,7 @@ function stencilFor(box: VariableBound[], x: number[], direction: number[], step
  *  the box leaves no room or the budget cannot spare the calls. */
 function slopeAlong(search: Search, at: Iterate, row: RowAt, direction: number[]): MeasuredSlope | undefined {
   const { problem } = search;
-  const stencil = stencilFor(problem.box, at.x, direction, CENTRAL_STEP * Math.max(1, largest(at.x)));
+  const stencil = stencilFor(problem.box, at.x, direction, SECOND_ORDER_STEP * Math.max(1, largest(at.x)));
   if (!stencil || search.evaluations + stencil.samples.length + pointCost(problem) + jacobianCost(problem) > problem.evaluations) return undefined;
   const linear = (row.equality ? problem.constraints.linearEqualities : problem.constraints.linearInequalities).coefficients.length;
   const atX = (row.equality ? at.values.equality : at.values.inequality)[row.index] ?? Number.NaN;
