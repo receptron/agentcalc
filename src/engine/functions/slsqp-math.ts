@@ -8,11 +8,11 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type Spreads
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import { exactDot } from "./exact-residual-math";
 import { factorTimes, identityFactor, rankOneUpdated, type LdlFactor } from "./ldl-factor-math";
-import type { MeasuredSlope, RowAt } from "./slsqp-flat-rows-math";
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
-import { forwardGradient, forwardJacobian, scipyStep } from "./forward-difference-math";
+import { isLinearisationUnmet } from "./slsqp-unmet-math";
+import { forwardGradient, forwardJacobian } from "./forward-difference-math";
 
 const MAX_ITERATIONS = 200;
 // Kraft's stopping tests, with scipy's default acc: the change in f or the step, and the first-order change along the
@@ -20,14 +20,9 @@ const MAX_ITERATIONS = 200;
 const ACCURACY = 1e-6;
 // A constraint is met when its violation is within this share of max(1, ‖x‖∞, its own right-hand side).
 const FEASIBILITY_TOLERANCE = 1e-9;
-// The relaxed subproblem leaving δ this close to 1 makes no progress toward the constraints: they cannot be met.
-const RELAXATION_STUCK = 1e-6;
 const ARMIJO = 1e-4;
-// A second-order difference's step against max(1, ‖x‖∞): ε^(1/3), where its rounding and its truncation balance.
-const SECOND_ORDER_STEP = Math.cbrt(Number.EPSILON);
 const HALVINGS = 40;
 const HALF = 0.5;
-const OPEN_BOUND: VariableBound = { lower: -Infinity, upper: Infinity };
 // Kraft's search (scipy's slsqp.c): a trial is taken where the penalty falls by its first-order change divided by
 // this, the step shrinks by no more than this share at a trial, and the trial after this many is taken whatever it does.
 const KRAFT_SUFFICIENT_DIVISOR = 10;
@@ -91,9 +86,6 @@ interface Search {
   malformed: boolean;
   // The budget has no room for another trial point and its Jacobian: the search ends unconverged.
   spent: boolean;
-  // The first infeasible state from which f's step was taken past a left-out missed row, kept for one restoration from
-  // there if the search later finds no way toward the rows (that step followed f and may have led away); null once used.
-  retryOrigin?: State | null;
 }
 
 interface State {
@@ -104,8 +96,6 @@ interface State {
   updates: number;
   // Kraft's test after the step that reached at: |Δf| or ‖s‖ below ACCURACY.
   settled: boolean;
-  // That step was f's, taken past a left-out missed row; restoration clears it.
-  pastLeftOut?: boolean;
 }
 
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, index) => total + value * (b[index] ?? 0), 0);
@@ -168,7 +158,6 @@ function iterateAt(search: Search, x: number[], value: number, values: Values): 
     inequalityGradients: [...constraints.linearInequalities.coefficients, ...inequalityRows],
     equalityValues: values.equality,
     equalityGradients: [...constraints.linearEqualities.coefficients, ...equalityRows],
-    differenced: { inequalities: inequalityRows.length, equalities: equalityRows.length },
   };
   return { x, value, values, gradient, linearised };
 }
@@ -180,8 +169,8 @@ const penalty = (values: Values, penalties: Values): number =>
   ) + dot(values.equality.map(Math.abs), penalties.equality);
 
 /** Whether each row's miss is within the tolerance on its own scale: max(1, ‖x‖∞, its right-hand side). */
-const isRowMet = (miss: number, rhs: number, x: number[]): boolean => miss <= FEASIBILITY_TOLERANCE * Math.max(1, largest(x), Math.abs(rhs));
-const rowsMet = (misses: number[], rhs: number[], x: number[]): boolean => misses.every((miss, at) => isRowMet(miss, rhs[at] ?? 0, x));
+const rowsMet = (misses: number[], rhs: number[], x: number[]): boolean =>
+  misses.every((miss, at) => miss <= FEASIBILITY_TOLERANCE * Math.max(1, largest(x), Math.abs(rhs[at] ?? 0)));
 
 /** Whether every constraint is met, each judged on its own miss and scale (a repeated row must not double it, and an
  *  unrelated large row must not loosen it). */
@@ -295,9 +284,7 @@ const totalMiss = (values: Values): number =>
 
 /** Kraft's tests at x: the rows' total miss below ACCURACY, and after the step that reached it, or before this one on
  *  its first-order change (slsqp.c tests the step's length only after taking it). */
-// A step past a left-out row is sized by f alone, so its short length says nothing about stationarity.
-const kraftHolds = (state: State, step: Step): boolean =>
-  totalMiss(state.at.values) < ACCURACY && ((state.settled && state.pastLeftOut !== true) || kraftStationary(state.at, step));
+const kraftHolds = (state: State, step: Step): boolean => totalMiss(state.at.values) < ACCURACY && (state.settled || kraftStationary(state.at, step));
 
 /** ∇f + Jᵀλ: the Lagrangian's gradient at an iterate for the step's multipliers. */
 const lagrangianGradient = (at: Iterate, step: Step): number[] =>
@@ -331,101 +318,14 @@ const afresh = (state: State): State => ({ ...state, curvature: identityFactor(s
  *  answer, as in scipy. */
 function advance(search: Search, state: State): Outcome {
   const { at } = state;
-  const step = subproblemStep({
-    curvature: state.curvature,
-    gradient: at.gradient,
-    box: shiftedBox(search.problem.box, at.x),
-    slopeAlong: (row, direction) => slopeAlong(search, at, row, direction),
-    ...at.linearised,
-  });
+  const step = subproblemStep({ curvature: state.curvature, gradient: at.gradient, box: shiftedBox(search.problem.box, at.x), ...at.linearised });
   // B can learn a curvature so flat that the subproblem has no solution; the identity's always has one.
   if (isSpreadsheetErrorValue(step)) return state.updates === 0 ? NUM_ERROR : { next: afresh(state) };
   const feasible = isFeasible(search.problem, at);
-  const leftOut = leftOutMisses(search.problem, at, step);
-  // Past a left-out missed row f's step is searched as any other, as scipy's is, until it settles short of the rows.
-  const restoring = leftOut ? state.settled && state.pastLeftOut === true : step.relaxation >= 1 - RELAXATION_STUCK;
-  if (!feasible && restoring) return restoredOrUnmet(search, state);
+  if (!feasible && isLinearisationUnmet(step.relaxation, hasLambdaRows(search.problem))) return restoredOrUnmet(search, state);
   if (feasible && kraftHolds(state, step)) return { done: true };
   const outcome = moved(search, state, step);
-  if (isMissed(outcome)) return stalled(search, state, step, feasible);
-  return !feasible && leftOut && !isSpreadsheetErrorValue(outcome) && "next" in outcome ? pastLeftOut(search, state, outcome.next) : outcome;
-}
-
-/** f's step taken past a left-out missed row from `state`: marked so, and `state` kept as the retry origin if none was. */
-function pastLeftOut(search: Search, state: State, next: State): Outcome {
-  if (search.retryOrigin === undefined) search.retryOrigin = state;
-  return { next: { ...next, pastLeftOut: true } };
-}
-
-/** Whether the flat-row rule left out a missed row's linearisation. */
-function leftOutMisses(problem: ConstrainedProblem, at: Iterate, step: Step): boolean {
-  const { kept } = step;
-  if (!kept) return false;
-  const [inequalityRhs, equalityRhs] = [problem.constraints.linearInequalities.rhs, problem.constraints.linearEqualities.rhs];
-  const missed = [
-    ...at.values.inequality.map((value, row) => ({
-      met: isRowMet(Math.max(value, 0), inequalityRhs[row] ?? 0, at.x),
-      leftOut: kept.inequalities[row] === false,
-    })),
-    ...at.values.equality.map((value, row) => ({ met: isRowMet(Math.abs(value), equalityRhs[row] ?? 0, at.x), leftOut: kept.equalities[row] === false })),
-  ].filter((row) => !row.met);
-  return missed.some((row) => row.leftOut);
-}
-
-/** A slope's samples: (offset along the direction, weight), beside the weight on g at x itself. */
-interface Stencil {
-  samples: [number, number][];
-  atX: number;
-}
-
-/** A one-sided second-order difference toward `preferred` (±1 along the direction) where the box has room for two
- *  steps, else the other way; none where neither side does. One-sided so that slopes of opposite sign across a kink
- *  at x cannot cancel. */
-function stencilFor(box: VariableBound[], x: number[], direction: number[], step: number, preferred: number): Stencil | undefined {
-  const inside = (t: number): boolean =>
-    x.every((entry, k) => {
-      const moved = entry + t * (direction[k] ?? 0);
-      return moved >= (box[k]?.lower ?? -Infinity) && moved <= (box[k]?.upper ?? Infinity);
-    });
-  const side = [preferred, -preferred].find((sign) => inside(sign * step) && inside(2 * sign * step));
-  if (side === undefined) return undefined;
-  const width = 2 * side * step;
-  return {
-    samples: [
-      [side * step, 4 / width],
-      [2 * side * step, -1 / width],
-    ],
-    atX: -3 / width,
-  };
-}
-
-/** +1 or −1 along the direction: the side the forward Jacobian's probes took, so the measurement sees what they saw. */
-function probeSide(box: VariableBound[], x: number[], direction: number[]): number {
-  const agreement = direction.reduce((total, entry, k) => total + entry * Math.sign(scipyStep(x[k] ?? 0, box[k] ?? OPEN_BOUND)), 0);
-  return agreement < 0 ? -1 : 1;
-}
-
-/** g's slope for one LAMBDA row along a unit direction, measured by `stencilFor`'s difference; undefined where g fails,
- *  the box leaves no room or the budget cannot spare the calls. */
-function slopeAlong(search: Search, at: Iterate, row: RowAt, direction: number[]): MeasuredSlope | undefined {
-  const { problem } = search;
-  const step = SECOND_ORDER_STEP * Math.max(1, largest(at.x.filter((_, k) => (direction[k] ?? 0) !== 0)));
-  const stencil = stencilFor(problem.box, at.x, direction, step, probeSide(problem.box, at.x, direction));
-  if (!stencil || search.evaluations + stencil.samples.length + pointCost(problem) + jacobianCost(problem) > problem.evaluations) return undefined;
-  const linear = (row.equality ? problem.constraints.linearEqualities : problem.constraints.linearInequalities).coefficients.length;
-  const atX = (row.equality ? at.values.equality : at.values.inequality)[row.index] ?? Number.NaN;
-  const terms = stencil.samples.map(([offset, weight]) => {
-    const values = lambdaAt(
-      search,
-      row.equality ? "equalities" : "inequalities",
-      at.x.map((entry, k) => entry + offset * (direction[k] ?? 0)),
-    );
-    return isSpreadsheetErrorValue(values) ? Number.NaN : weight * (values[row.index - linear] ?? Number.NaN);
-  });
-  const allTerms = [stencil.atX * atX, ...terms];
-  const slope = allTerms.reduce((total, term) => total + term, 0);
-  const rounding = allTerms.reduce((total, term) => total + Number.EPSILON * Math.abs(term), 0);
-  return Number.isFinite(slope) ? { slope, rounding } : undefined;
+  return isMissed(outcome) ? stalled(search, state, step, feasible) : outcome;
 }
 
 /** The next state along the step, B updated by damped BFGS; Missed when the search takes no point. */
@@ -454,20 +354,6 @@ function stalled(search: Search, state: State, step: Step, feasible: boolean): O
 const squaredMiss = (values: Values): number =>
   values.inequality.reduce((total, value) => total + Math.max(value, 0) ** 2, 0) + values.equality.reduce((total, value) => total + value ** 2, 0);
 
-const missesOf = (values: Values): number[] => [...values.inequality.map((value) => Math.max(value, 0)), ...values.equality.map(Math.abs)];
-const largestMiss = (values: Values): number => missesOf(values).reduce((most, miss) => Math.max(most, miss), 0);
-const scaledSquaredMiss = (values: Values, scale: number): number => missesOf(values).reduce((total, miss) => total + (miss / scale) ** 2, 0);
-
-/** Whether the squared miss at `values` is below `factor` times the start's. Where the start's squares overflow and a
- *  constraint LAMBDA is given, both misses are divided by one common scale first, so a finite miss that falls reads as
- *  falling; with linear rows alone the comparison is as it was before LAMBDA rows existed. */
-function missFalls(search: Search, values: Values, startValues: Values, start: number, factor: number): boolean {
-  const { inequalities, equalities } = search.problem.constraints;
-  const scale = Math.max(largestMiss(values), largestMiss(startValues));
-  if (Number.isFinite(start) || (!inequalities && !equalities) || !Number.isFinite(scale)) return squaredMiss(values) < factor * start;
-  return scaledSquaredMiss(values, scale) < factor * scaledSquaredMiss(startValues, scale);
-}
-
 /** The point along a restoration step where the squared miss falls by its sufficient share and f is finite; null when
  *  the miss falls nowhere, #NUM! when it falls only where f is not finite (the rows may be met elsewhere). However
  *  short the step, what it does to the miss decides. */
@@ -481,8 +367,7 @@ function restoredPoint(search: Search, at: Iterate, d: number[]): Read<{ x: numb
       search.problem.box,
     );
     const values = valuesAt(search, x);
-    if (search.malformed) return null;
-    const falls = !isSpreadsheetErrorValue(values) && missFalls(search, values, at.values, start, 1 - ARMIJO * share);
+    const falls = !isSpreadsheetErrorValue(values) && squaredMiss(values) < (1 - ARMIJO * share) * start;
     misses.fell ||= falls;
     const value = falls ? objectiveAt(search, x) : Infinity;
     if (Number.isFinite(value) && !isSpreadsheetErrorValue(values)) return { x, value, values };
@@ -490,50 +375,23 @@ function restoredPoint(search: Search, at: Iterate, d: number[]): Read<{ x: numb
   return misses.fell ? NUM_ERROR : null;
 }
 
-/** Restoration from an infeasible point; where it reaches no point, `unmet` decides. */
+const hasLambdaRows = (problem: ConstrainedProblem): boolean => Boolean(problem.constraints.inequalities ?? problem.constraints.equalities);
+
+/** Restoration where the linearised rows cannot be met; #N/A with a constraint LAMBDA, whose linearisation restoration
+ *  would follow is only differenced. */
 function restoredOrUnmet(search: Search, state: State): Outcome {
-  const restoration = restored(search, state);
-  return restoration && !isSpreadsheetErrorValue(restoration) ? restoration : unmet(search, restoration);
+  if (hasLambdaRows(search.problem)) return NA_ERROR;
+  return restored(search, state) ?? NA_ERROR;
 }
 
-/** No way toward the rows from here: restoration from the search's retry origin, once; else `failure`, or #N/A. */
-function unmet(search: Search, failure: Outcome | null): Outcome {
-  const origin = search.retryOrigin;
-  if (!origin) return failure ?? NA_ERROR;
-  search.retryOrigin = null;
-  const retried = restored(search, origin);
-  if (!retried || isSpreadsheetErrorValue(retried) || !("next" in retried)) return failure ?? retried ?? NA_ERROR;
-  return { next: nearestCrossing(search, origin, retried.next) };
-}
-
-/** The point nearest `origin`, among halvings of the way to `reached`, that still meets the rows with f finite:
- *  restoration's linearisation can carry the retry far past a row's crossing, where f may be higher. */
-function nearestCrossing(search: Search, origin: State, reached: State): State {
-  const way = reached.at.x.map((entry, k) => entry - (origin.at.x[k] ?? 0));
-  const nearest: { found: { x: number[]; value: number; values: Values } | null } = { found: null };
-  SHARES.slice(1).every((share) => {
-    if (!affordsTrial(search)) return false;
-    const x = origin.at.x.map((entry, k) => entry + share * (way[k] ?? 0));
-    const values = valuesAt(search, x);
-    if (isSpreadsheetErrorValue(values) || search.malformed || totalMiss(values) >= ACCURACY) return false;
-    const value = objectiveAt(search, x);
-    if (Number.isFinite(value)) nearest.found = { x, value, values };
-    return Number.isFinite(value);
-  });
-  if (!nearest.found) return reached;
-  const at = iterateAt(search, nearest.found.x, nearest.found.value, nearest.found.values);
-  return isSpreadsheetErrorValue(at) ? reached : { ...reached, at };
-}
-
-/** A step toward the constraints from an infeasible point: Gauss–Newton's, the miss falling by Armijo's share. Null when
- *  no share of the step lowers the miss enough. */
+/** A Gauss–Newton step toward the constraints from an infeasible point; null when no such step lowers their miss. */
 function restored(search: Search, state: State): Outcome | null {
   const { at } = state;
   const d = restorationStep(at.linearised, shiftedBox(search.problem.box, at.x));
   const found = d ? restoredPoint(search, at, d) : null;
   if (!found || isSpreadsheetErrorValue(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
-  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false, pastLeftOut: false } };
+  return isSpreadsheetErrorValue(next) ? next : { next: { ...state, at: next, settled: false } };
 }
 
 /** The first iterate: f first, so that its error at the start is the answer before a constraint's; #VALUE! once a

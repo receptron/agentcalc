@@ -159,7 +159,9 @@
       "x_best": [1.0],
       "fun_best": 0.9801,
       "x_default": [1.000000160852376],
-      "fun_default": 0.9801003184877305
+      "fun_default": 0.9801003184877305,
+      "engine_error": "#N/A",
+      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,(p-2)^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
@@ -167,7 +169,9 @@
       "x_best": [1.9999999999991491],
       "fun_best": 7.239881398192567e-25,
       "x_default": [1.9999999999991491],
-      "fun_default": 7.239881398192567e-25
+      "fun_default": 7.239881398192567e-25,
+      "engine_error": "#N/A",
+      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,SUMSQ(p-{2,2})),{0,0},,,,,,,,LAMBDA(p,HSTACK(SUMSQ(p)-1,SUMSQ(p)-1)))",
@@ -199,7 +203,9 @@
       "x_best": [-2.0000000051985665],
       "fun_best": 2.7025093303408943e-17,
       "x_default": [-2.0000000051985665],
-      "fun_default": 2.7025093303408943e-17
+      "fun_default": 2.7025093303408943e-17,
+      "engine_error": "#N/A",
+      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,(p+0.01)^2),0,-0.5,3,,,,,,LAMBDA(p,10*(1-p^2)))",
@@ -207,7 +213,9 @@
       "x_best": [1.0],
       "fun_best": 1.0201,
       "x_default": [1.0000000001601046],
-      "fun_default": 1.0201000003234113
+      "fun_default": 1.0201000003234113,
+      "engine_error": "#N/A",
+      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,-0.0003*p),0,0,1000,,,,,,LAMBDA(p,1-p^2))",
@@ -215,7 +223,9 @@
       "x_best": [1000.0],
       "fun_best": -0.3,
       "x_default": [1000.0],
-      "fun_default": -0.3
+      "fun_default": -0.3,
+      "engine_error": "#N/A",
+      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,(p-2)^2+3000*p^2*(3-p)-10000*(p*(2-p))^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
@@ -223,7 +233,9 @@
       "x_best": [0.9999999999997108],
       "fun_best": -3999.0000000026002,
       "x_default": [1.000000000000241],
-      "fun_default": -3998.9999999978327
+      "fun_default": -3998.9999999978327,
+      "engine_error": "#N/A",
+      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p,(p-2)^2),1,0,3,,,,,,LAMBDA(p,1E-180*(p-1)))",
@@ -239,7 +251,9 @@
       "x_best": [-2.0000000051985665],
       "fun_best": 2.7025093303408943e-17,
       "x_default": [-2.0000000051985665],
-      "fun_default": 2.7025093303408943e-17
+      "fun_default": 2.7025093303408943e-17,
+      "engine_error": "#N/A",
+      "reason": "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves the box, so the linearised rows cannot be met; going on past such a row is a later part of #148"
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {0,0}, , , , , , , , LAMBDA(p, HSTACK(SUMSQ(p)-1, 3-INDEX(p,1)-INDEX(p,2))))",
@@ -247,7 +261,9 @@
     },
     {
       "formula": "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1,1}, , , , , , , , , LAMBDA(p, SUMSQ(p)+1))",
-      "infeasible": true
+      "infeasible": true,
+      "engine_error": "#NUM!",
+      "reason": "no point meets the equality and its linearisation stays meetable, so the search runs out unconverged; scipy stops with its own error (status 6)"
     }
   ]
 }

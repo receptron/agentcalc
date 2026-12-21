@@ -12,6 +12,7 @@ compares the engine against, in the shape of minimize-constraints-reference.json
   against the minimum known in closed form ("known"). Where a LAMBDA row repeats another up to its differences'
   rounding, scipy can stop on a false minimum; the engine is held to that same stop.
 - "infeasible": no point meets the constraints (shown by the least violation), and the engine must answer #N/A.
+- "engine_error"/"reason": the engine answers that error instead, for the reason given, scipy's answer kept beside it.
 Each formula's LAMBDAs are the same functions as the Python ones beside them. The engine reads g_ub(x) <= 0; scipy's
 "ineq" is fun(x) >= 0, so it is given -g_ub(x).
 Regenerate with:  uv run tests/tools/generate_minimize_nonlinear_reference.py
@@ -369,6 +370,27 @@ INFEASIBLE = [
 ]
 LEAST_VIOLATION = 0.1
 
+# Cases the engine answers with an error, scipy's answer kept beside it for the later part of #148 that can restore it.
+FLAT_ROW = (
+    "#N/A",
+    "the violated LAMBDA row's differenced slope at the start is 0 or so small that meeting its linearisation leaves "
+    "the box, so the linearised rows cannot be met; going on past such a row is a later part of #148",
+)
+ENGINE_ERRORS = {
+    "=MINIMIZE(LAMBDA(p,(p-0.01)^2),0,0,2,,,,,,LAMBDA(p,1-p^3))": FLAT_ROW,
+    "=MINIMIZE(LAMBDA(p,(p-2)^2),0,0,2,,,,,,LAMBDA(p,1-p^3))": FLAT_ROW,
+    "=MINIMIZE(LAMBDA(p,(p+2)^2),0,-3,3,,,,,,LAMBDA(p,0.01*(1-p^2)))": FLAT_ROW,
+    "=MINIMIZE(LAMBDA(p,(p+0.01)^2),0,-0.5,3,,,,,,LAMBDA(p,10*(1-p^2)))": FLAT_ROW,
+    "=MINIMIZE(LAMBDA(p,-0.0003*p),0,0,1000,,,,,,LAMBDA(p,1-p^2))": FLAT_ROW,
+    "=MINIMIZE(LAMBDA(p,(p-2)^2+3000*p^2*(3-p)-10000*(p*(2-p))^2),0,0,2,,,,,,LAMBDA(p,1-p^3))": FLAT_ROW,
+    "=MINIMIZE(LAMBDA(p,(p+2)^2),0,-3,0.5,,,,,,LAMBDA(p,0.01*(1-p^2)))": FLAT_ROW,
+    "=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1,1}, , , , , , , , , LAMBDA(p, SUMSQ(p)+1))": (
+        "#NUM!",
+        "no point meets the equality and its linearisation stays meetable, so the search runs out unconverged; scipy "
+        "stops with its own error (status 6)",
+    ),
+}
+
 
 def solved(objective, start, bounds, constraints, sense, options):
     return minimize(
@@ -384,7 +406,14 @@ def solved(objective, start, bounds, constraints, sense, options):
 def infeasible_case(formula, start, violation):
     least = minimize(violation, np.array(start, float), method="Nelder-Mead", options={"xatol": 1e-12, "fatol": 1e-14})
     assert least.fun > LEAST_VIOLATION, (formula, least.fun)
-    return {"formula": formula, "infeasible": True}
+    return with_engine_error({"formula": formula, "infeasible": True})
+
+
+def with_engine_error(entry):
+    if entry["formula"] not in ENGINE_ERRORS:
+        return entry
+    error, reason = ENGINE_ERRORS[entry["formula"]]
+    return {**entry, "engine_error": error, "reason": reason}
 
 
 def tightest(objective, start, bounds, constraints, sense, size):
@@ -399,14 +428,14 @@ def case(formula, objective, start, bounds, constraints, sense, known):
     else:
         assert np.max(np.abs(default.x - np.array(known, float))) < KNOWN_TOLERANCE, (formula, default.x)
     tight = tightest(objective, start, bounds, constraints, sense, max(1.0, abs(float(default.fun)))) or default
-    return {
+    return with_engine_error({
         "formula": formula,
         "infeasible": False,
         "x_best": tight.x.tolist(),
         "fun_best": sense * float(tight.fun),
         "x_default": default.x.tolist(),
         "fun_default": sense * float(default.fun),
-    }
+    })
 
 
 def main():

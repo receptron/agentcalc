@@ -11,7 +11,6 @@ import { choleskyLower, factorTimes, type LdlFactor } from "./ldl-factor-math";
 import type { Matrix } from "./matrix-math";
 import { solveQuadraticProgramWithMultipliers } from "./quadratic-program-math";
 import { factoredProgram, unfactored, type UncurvedProgram } from "./slsqp-factored-math";
-import { keptRows, type KeptRows, type SlopeAlong } from "./slsqp-flat-rows-math";
 import { diagonalExponents, scaledSubproblem, unscaledStep } from "./slsqp-scaling-math";
 // δ's curvature in the relaxed subproblem, against B's: large, so δ stays 0 whenever the constraints allow.
 const RELAXATION_WEIGHT = 1e6;
@@ -24,8 +23,6 @@ export interface Linearised {
   inequalityGradients: Matrix;
   equalityValues: number[];
   equalityGradients: Matrix;
-  /** How many rows of each kind, at the end, are differenced from a LAMBDA; none when left out. */
-  differenced?: { inequalities: number; equalities: number };
 }
 
 export interface SubproblemInput extends Linearised {
@@ -33,8 +30,6 @@ export interface SubproblemInput extends Linearised {
   curvature: LdlFactor;
   gradient: number[];
   box: VariableBound[];
-  /** g's measured slope along a direction, which confirms a differenced row has none. */
-  slopeAlong?: SlopeAlong;
 }
 
 /** The step, how far the constraints were relaxed (0: not at all, 1: wholly), and the multipliers at the step. */
@@ -43,8 +38,6 @@ export interface Step {
   relaxation: number;
   inequalityMultipliers: number[];
   equalityMultipliers: number[];
-  /** The rows the flat-row rule kept; every row when absent. */
-  kept?: KeptRows;
 }
 
 const rowsOf = (gradients: Matrix, values: number[], shift: (value: number) => number[]): LinearRows => ({
@@ -95,38 +88,8 @@ function solvedFactored(input: SubproblemInput, relaxed: boolean): ScaledSolutio
   };
 }
 
-const keptOnly = <T>(entries: T[], kept: boolean[]): T[] => entries.filter((_, at) => kept[at] === true);
-
-/** Each row's multiplier, 0 for a row left out. */
-const widened = (multipliers: number[], kept: boolean[]): number[] => {
-  const held = multipliers.values();
-  return kept.map((isKept) => (isKept ? (held.next().value ?? 0) : 0));
-};
-
-/** The step solving the subproblem over the rows slsqp-flat-rows-math.ts keeps, the rest given
- *  multiplier 0; with no differenced row, every row. */
-export function subproblemStep(input: SubproblemInput): Step | SpreadsheetError {
-  const differenced = input.differenced ?? { inequalities: 0, equalities: 0 };
-  if (differenced.inequalities + differenced.equalities === 0) return keptStep(input);
-  const kept: KeptRows = keptRows({ ...input, differenced });
-  const step = keptStep({
-    ...input,
-    inequalityGradients: keptOnly(input.inequalityGradients, kept.inequalities),
-    inequalityValues: keptOnly(input.inequalityValues, kept.inequalities),
-    equalityGradients: keptOnly(input.equalityGradients, kept.equalities),
-    equalityValues: keptOnly(input.equalityValues, kept.equalities),
-  });
-  if (isSpreadsheetErrorValue(step)) return step;
-  return {
-    ...step,
-    inequalityMultipliers: widened(step.inequalityMultipliers, kept.inequalities),
-    equalityMultipliers: widened(step.equalityMultipliers, kept.equalities),
-    kept,
-  };
-}
-
 /** The step solving the subproblem, relaxed when the linearised constraints are incompatible; the solve's error when even that fails. */
-function keptStep(input: SubproblemInput): Step | SpreadsheetError {
+export function subproblemStep(input: SubproblemInput): Step | SpreadsheetError {
   const exponents = diagonalExponents(input.curvature);
   const scaled = scaledSubproblem(input, exponents);
   const plain = solvedFactored(scaled, false);

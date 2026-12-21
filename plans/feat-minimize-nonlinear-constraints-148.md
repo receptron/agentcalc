@@ -1,4 +1,4 @@
-# feat: nonlinear (LAMBDA) constraints in MINIMIZE and MAXIMIZE (#148)
+# feat: nonlinear (LAMBDA) constraints in MINIMIZE and MAXIMIZE (part of #148)
 
 ## Goal
 
@@ -13,46 +13,43 @@ differenced rows that are nearly dependent or nearly zero.
 - Search (`slsqp-math.ts`): LAMBDA values follow the linear rows; their Jacobian is scipy's forward differences
   (`forwardJacobian`, the same step as f's gradient). f's error at the start comes first; a constraint's error at the
   start is the answer, later it rejects the point (never taken, not even as Kraft's last trial). Every LAMBDA call
-  counts against the budget.
-- One flat-row rule (`slsqp-flat-rows-math.ts`, pure): a differenced row is left out of the subproblem only where it
-  has no slope a measurement can detect. Its gradient over the free coordinates (the box's fixed ones zeroed) is
-  exactly zero, or small beside its value and a one-sided second-order difference of its LAMBDA along it
-  (on the side the forward difference probed, the other where the box leaves no room, over a distance set by the
-  coordinates it moves; never central, whose samples cancel across a kink) is within a few times that difference's own rounding of zero. No measurement
-  (the box, the budget, an error) keeps the row. Every other row is kept, exact or not.
-  The rule assumes g is smooth over the span its measurement covers, as scipy's single forward probe does.
-  Non-smooth rows are a documented limit, not something more probes chase: probes of mixed sign across
-  coordinates, a forward probe that failed and was retried backward, or a feature narrower than the measurement's
-  step can make a real slope read as flat, and the search may stop at a worse local minimum or answer `#NUM!`.
-  Leaving a flat row out also lets f choose the local minimum. Where scipy keeps a row whose differenced slope is
-  truncation only, its large multiplier can carry it to another local minimum, lower or higher. No rule matches
-  scipy on both shapes: keeping such rows loses the reference cases where scipy's answer follows f.
-- Scope narrowed to part of #148: the issue's rank decision over twin rows (a differenced row implied by kept rows)
-  was tried over two review rounds and failed both ways — dropping real rows with small slopes (a silent wrong
-  answer) and keeping twins whose differences disagree beyond any fixed tolerance. Kept twins can stop on a false
-  minimum. Where their rounding differs scipy often stops too, but not always: a LAMBDA twin of an exact linear row,
-  or two LAMBDA rows meeting along a line, can stop where scipy goes on. Documented as a limit; leaving twins out stays open on #148.
-- Left-out rows get multiplier 0. Where a missed row is left out, the subproblem's step, which follows f where
-  restoration would follow a left-out row's rounding, is searched on the penalty as any step is (scipy searches it
-  so too), B updated after it; restoration takes over only once such a step settles short of the rows (Kraft's
-  |Δf| or ‖s‖ test on that step itself, not on an earlier ordinary one). Once such a step meets the rows, only Kraft's
-  stationarity test can end the search there: the step was sized by f alone. Where restoration and f's step undo each
-  other short of the rows, the search ends unconverged (`#NUM!`) rather than `#N/A`: a documented limit, not a
-  cycle filter. Earlier rounds took that step only where the miss fell, which took a full step onto a maximum
-  of f and refused a step whose miss rounded unchanged, both where scipy succeeds; the ordinary search is the rule
-  that settles both. The first state from which that step is taken is kept for the whole search: when restoration
-  later dead-ends or reaches the rows only where f fails, restoration from there is tried once, never re-armed (and
-  brought back, among halvings of its way, to the point nearest that state that still meets the rows), and
-  past that the failure is the answer. An error on an ordinary step is the answer as elsewhere and does not use the
-  retry. With no LAMBDA rows no row is ever left out, so previously valid calls without LAMBDA rows are unchanged
-  (the arity grows by g_ub and g_eq, so a call with blank trailing slots past the former last argument, formerly
-  `#ERROR!`, is now accepted).
+  counts against the budget. Each row goes through the ordinary SLSQP subproblem, as scipy's does.
+- One rule for what the search cannot do (`slsqp-unmet-math.ts`, pure): at a point that misses a row, the
+  linearised rows count as unmeetable where the relaxed subproblem's δ is near 1 (linear rows alone, as before) or,
+  with a constraint LAMBDA, any δ past rounding. With a LAMBDA the answer there is `#N/A`, and restoration is not
+  tried: both a relaxed step and the Gauss–Newton step follow a differenced slope, and a relaxed step can land where
+  Kraft's tests hold short of the minimum (an increasing f with a row whose slope at the start is tiny stopped at the far end of the box, where scipy reaches the row's crossing).
+  An error is the answer rather than such a point. This covers a violated row whose differenced slope is 0 or
+  rounding, a step past the bounds, and rows whose linearisations contradict.
+- Twins: a LAMBDA row that repeats another up to its differences' rounding can stop on a false minimum, sometimes
+  where scipy goes on. Documented as a limit; a rank decision over twin rows stays open on #148.
+- With no LAMBDA rows nothing changes, so previously valid calls without LAMBDA rows are unchanged (the arity grows
+  by g_ub and g_eq, so a call with blank trailing slots past the former last argument, formerly `#ERROR!`, is now
+  accepted).
 
 ## Verification
 
 - `tests/tools/generate_minimize_nonlinear_reference.py` → `fixtures/minimize-nonlinear-reference.json` (scipy
-  1.18.1): the issue's three cases, the earlier LAMBDA cases, rows with small slopes of their own, rows with no
-  slope at the start, and twins whose differences round apart, where the engine stops where scipy stops.
-- `tests/engine/test_slsqpFlatRows.ts`: the rule both ways (left out / kept) and on abnormal rows.
+  1.18.1). Cases the engine now answers with an error carry `engine_error` and a one-line `reason`, scipy's answer
+  kept beside them so a later part of #148 can restore them.
+- `tests/engine/test_slsqpUnmet.ts`: the rule both ways, with and without LAMBDA rows.
 - Differential: MINIMIZE/MAXIMIZE formulas and `constrainedMinimum` without LAMBDA constraints, old against new over
   generated programs, must agree exactly.
+
+## Leftovers (removed from this PR, to rebuild as a deliberate design)
+
+An earlier version of this PR went on past an unmeetable linearisation instead of answering `#N/A`. Review found
+silent wrong answers on smooth rows in what happened after a row was left out, so it is not shipped here:
+
+- Flat-row rule: a differenced row left out of the subproblem where its gradient over the free coordinates is
+  exactly 0, or small beside its value and a one-sided second-order difference along it (on the forward probe's side,
+  over a distance set by the moved coordinates) is within its own rounding of 0. It assumed g smooth over the
+  measurement's span.
+- Past a left-out missed row: f's step searched on the penalty as an ordinary step, B updated after it; restoration
+  once such a step settles short of the rows; only Kraft's stationarity test may end the search after such a step.
+- Retry: the first state from which such a step was taken kept; once restoration dead-ends, restoration from there
+  once, brought back among halvings to the point nearest that state that still meets the rows.
+- Overflow: restoration's miss compared on a common scale where the squared misses overflow.
+- Open findings against that design: restoration overshooting a crossing; a total miss against per-row tolerance for
+  a scaled row; the nearest halving landing on a strict maximum; Kraft's stationarity accepting a descending point.
+  A rebuild must answer these before it ships.
