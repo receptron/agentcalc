@@ -311,6 +311,16 @@ CASES = [
         1,
         None,
     ),
+    # After f's step past a flat row, B learns from that move as from any other, so the search goes on to the bound.
+    (
+        "=MINIMIZE(LAMBDA(p,-0.0003*p),0,0,1000,,,,,,LAMBDA(p,1-p^2))",
+        lambda p: -0.0003 * p[0],
+        [0],
+        [(0, 1000)],
+        [at_most_zero(lambda p: 1 - p[0] ** 2)],
+        1,
+        None,
+    ),
     # A slope whose square underflows is still a slope.
     (
         "=MINIMIZE(LAMBDA(p,(p-2)^2),1,0,3,,,,,,LAMBDA(p,1E-180*(p-1)))",

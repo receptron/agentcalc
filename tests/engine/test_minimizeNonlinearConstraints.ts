@@ -320,6 +320,10 @@ describe("the search with LAMBDA constraints: the fallback's edges", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,-131072*p),0,0,131072,,,,,,LAMBDA(p,2^1005*(MIN(p,100000)/65536-1)))", [65536], -8589934592);
   });
 
+  it("updates B after the subproblem's step taken for a flat row, so the search goes on to the minimum", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,-0.0003*p),0,0,1000,,,,,,LAMBDA(p,1-p^2))", [1000], -0.3);
+  });
+
   it("answers an error on an ordinary step as it is, without the fallback's retry", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p/4),0,-0.5,3,,,,,,LAMBDA(p,IF(AND(p> -0.5,p< -0.49),1/0,10*(1-p^2))))"), ["#DIV/0!"]);
   });

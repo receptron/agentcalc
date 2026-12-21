@@ -338,7 +338,7 @@ function advance(search: Search, state: State): Outcome {
   const feasible = isFeasible(search.problem, at);
   const leftOut = leftOutMisses(search.problem, at, step);
   // A step whose linearisations cannot see a missed row may still meet it: taken where restoration cannot move.
-  if (!feasible && (step.relaxation >= 1 - RELAXATION_STUCK || leftOut.every)) return restoredOrStepped(search, state, leftOut.some ? step.d : undefined);
+  if (!feasible && (step.relaxation >= 1 - RELAXATION_STUCK || leftOut.every)) return restoredOrStepped(search, state, leftOut.some ? step : undefined);
   if (feasible && kraftHolds(state, step)) return { done: true };
   const outcome = moved(search, state, step);
   return isMissed(outcome) ? stalled(search, state, step, feasible) : outcome;
@@ -423,10 +423,17 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
   if (isMissed(found)) return found;
   const next = iterateAt(search, found.x, found.value, found.values);
   if (isSpreadsheetErrorValue(next)) return next;
-  const s = next.x.map((entry, k) => entry - (at.x[k] ?? 0));
-  const y = lagrangianGradient(next, step).map((entry, k) => entry - (lagrangianGradient(at, step)[k] ?? 0));
-  const settled = Math.abs(next.value - at.value) < ACCURACY || norm(s) < ACCURACY;
-  return { next: { at: next, curvature: updatedCurvature(state.curvature, s, y), penalties, updates: state.updates + 1, settled } };
+  const settled = Math.abs(next.value - at.value) < ACCURACY || norm(difference(next.x, at.x)) < ACCURACY;
+  return { next: { ...learned(state, next, step), penalties, settled } };
+}
+
+const difference = (a: number[], b: number[]): number[] => a.map((entry, k) => entry - (b[k] ?? 0));
+
+/** The state at `next` after a move along the subproblem's step: B takes the damped BFGS update for that move. */
+function learned(state: State, next: Iterate, step: Step): State {
+  const s = difference(next.x, state.at.x);
+  const y = difference(lagrangianGradient(next, step), lagrangianGradient(state.at, step));
+  return { ...state, at: next, curvature: updatedCurvature(state.curvature, s, y), updates: state.updates + 1, settled: false };
 }
 
 /** d is no descent direction (Kraft resets B there). A feasible point where Kraft's tests hold is the answer.
@@ -479,13 +486,13 @@ function restoredPoint(search: Search, at: Iterate, d: number[], sufficient: num
   return misses.fell ? NUM_ERROR : null;
 }
 
-/** The subproblem's step `d` where given (it follows f, where restoration would follow a left-out row's rounding),
- *  else restoration, whichever reaches a point; else the first failure. */
-function restoredOrStepped(search: Search, state: State, d: number[] | undefined): Outcome {
-  const stepped = d ? restored(search, state, d) : null;
-  if (stepped && !isSpreadsheetErrorValue(stepped)) {
+/** The subproblem's step where given (it follows f, where restoration would follow a left-out row's rounding), B
+ *  updated for it as for any such step; else restoration, whichever reaches a point; else the first failure. */
+function restoredOrStepped(search: Search, state: State, step: Step | undefined): Outcome {
+  const stepped = step ? restored(search, state, step.d) : null;
+  if (step && stepped && !isSpreadsheetErrorValue(stepped) && "next" in stepped) {
     if (search.retryOrigin === undefined) search.retryOrigin = state;
-    return stepped;
+    return { next: learned(state, stepped.next.at, step) };
   }
   const restoration = restored(search, state);
   return restoration && !isSpreadsheetErrorValue(restoration) ? restoration : unmet(search, stepped ?? restoration);

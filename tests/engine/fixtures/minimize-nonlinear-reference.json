@@ -210,6 +210,14 @@
       "fun_default": 1.0201000003234113
     },
     {
+      "formula": "=MINIMIZE(LAMBDA(p,-0.0003*p),0,0,1000,,,,,,LAMBDA(p,1-p^2))",
+      "infeasible": false,
+      "x_best": [1000.0],
+      "fun_best": -0.3,
+      "x_default": [1000.0],
+      "fun_default": -0.3
+    },
+    {
       "formula": "=MINIMIZE(LAMBDA(p,(p-2)^2),1,0,3,,,,,,LAMBDA(p,1E-180*(p-1)))",
       "infeasible": false,
       "x_best": [1.0],

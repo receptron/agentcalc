@@ -27,11 +27,13 @@ differenced rows that are nearly dependent or nearly zero.
 - Left-out rows get multiplier 0. Where every missed row is left out, or some are and the relaxation is complete,
   the subproblem's step is tried first: it follows f, where restoration would follow a left-out row's rounding. It
   is taken if any share of it lowers the miss at all (its linearisations do not aim at the miss, so Armijo's share
-  is not asked); else restoration; the first failure is the answer only when both fail. The first point
+  is not asked), and B takes the same damped BFGS update as after an ordinary step; else restoration; the first failure is the answer only when both fail. The first point
   where that step is taken is kept for the whole search: when this fallback later dead-ends or reaches the rows
   only where f fails, restoration from there is tried once, never re-armed, and past that the failure is the
   answer. An error on an ordinary step is the answer as elsewhere and does not use the retry. With no LAMBDA rows no row
-  is ever left out, so the linear path is unchanged.
+  is ever left out, so the linear path is unchanged. Where the miss rounds unchanged along the whole step, the
+  answer is `#N/A` even where scipy, which takes f's step without asking the miss to fall, succeeds (`1-p^6` from 0):
+  a documented limit.
 
 ## Verification
 
