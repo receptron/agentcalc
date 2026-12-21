@@ -3,7 +3,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isLinearisationUnmet, stepMissesLinearisation } from "../../src/engine/functions/slsqp-unmet-math.ts";
+import { isLinearisationUnmet, rowOutOfReach, stepMissesLinearisation } from "../../src/engine/functions/slsqp-unmet-math.ts";
 
 const STUCK_WITHIN = 1e-6;
 const TINY_RELAXATION = 5e-7;
@@ -54,8 +54,37 @@ describe("stepMissesLinearisation", () => {
     assert.equal(stepMissesLinearisation(rows([], [], [3], [[2]]), [-1.6], [FREE]), true);
   });
 
+  it("holds the step in the box before judging it", () => {
+    assert.equal(stepMissesLinearisation(rows([1.0000000001], [[-1]]), [1.0000000001], [FREE]), false);
+    assert.equal(stepMissesLinearisation(rows([1.0000000001], [[-1]]), [1.0000000001], [{ lower: 0, upper: 1 }]), true);
+  });
+
   it("reads a missing gradient entry or step entry as 0", () => {
     assert.equal(stepMissesLinearisation(rows([1], [[]]), [5], [FREE]), true);
     assert.equal(stepMissesLinearisation(rows([-1], [[1, 1]]), [0.5], [FREE]), false);
+  });
+});
+
+describe("rowOutOfReach", () => {
+  const unit = [{ lower: 0, upper: 1 }];
+  it("catches a row the box keeps from 0 by more than its sum's rounding, however small", () => {
+    assert.equal(rowOutOfReach(rows([1.0000000001 / 1024], [[-1 / 1024]]), unit), true);
+    assert.equal(rowOutOfReach(rows([1.0000000000004], [[-1]]), unit), true);
+    assert.equal(rowOutOfReach(rows([], [], [-1], [[0.5]]), unit), true);
+    assert.equal(rowOutOfReach(rows([], [], [2], [[-1]]), unit), true);
+  });
+
+  it("passes a row the box lets reach 0, to rounding, or that an open side lets reach anything", () => {
+    assert.equal(rowOutOfReach(rows([1], [[-1]]), unit), false);
+    assert.equal(rowOutOfReach(rows([1 + Number.EPSILON], [[-1]]), unit), false);
+    assert.equal(rowOutOfReach(rows([5], [[-1]]), [FREE]), false);
+    assert.equal(rowOutOfReach(rows([], [], [0.5], [[-1]]), unit), false);
+    assert.equal(rowOutOfReach(rows([-1], [[0]]), [FREE]), false);
+    assert.equal(rowOutOfReach(rows([], [], []), []), false);
+  });
+
+  it("reads a zero entry as no slope, whatever its bound", () => {
+    assert.equal(rowOutOfReach(rows([1], [[0, -1]]), [FREE, unit[0] ?? FREE]), false);
+    assert.equal(rowOutOfReach(rows([2], [[0, -1]]), [FREE, unit[0] ?? FREE]), true);
   });
 });

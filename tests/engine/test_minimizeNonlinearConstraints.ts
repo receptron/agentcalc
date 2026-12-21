@@ -145,6 +145,8 @@ describe("the search with LAMBDA constraints: #N/A where the linearised rows can
       "=MINIMIZE(LAMBDA(p,p),0,0,2,,,,,,LAMBDA(p,1E-10*(1-p^3)))",
       "=MINIMIZE(LAMBDA(p,0.25*(p-0.25)^2),0,0,0.5,,,,,,LAMBDA(p,1-1.999999*p-p^2))",
       "=MINIMIZE(LAMBDA(p,0.25*(p-0.5)^2),0,0,1,,,,,,LAMBDA(p,1.0000000001-p-p^4))",
+      "=MINIMIZE(LAMBDA(p,0.25*(p-0.5)^2),0,0,1,,,,,,LAMBDA(p,(1.0000000001-p-p^4)/1024))",
+      "=MINIMIZE(LAMBDA(p,0.25*(p-0.5)^2),0,0,1,,,,,,LAMBDA(p,1.0000000000004-p-p^4))",
     ].forEach((formula) => assert.deepEqual(spilled(formula), ["#N/A"], formula));
   });
 

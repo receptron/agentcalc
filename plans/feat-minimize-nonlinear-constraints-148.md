@@ -25,7 +25,9 @@ differenced rows that are nearly dependent or nearly zero.
   linearisations contradict.
 - With a constraint LAMBDA the subproblem's step, clipped into the box as the search takes it, must also meet every
   linearised row to rounding of max(1, its terms); the subproblem can answer δ = 0 while accepting a miss within its
-  own tolerance, and the clipped step can then cross a row and stop the search short of the minimum. Elsewhere the
+  own tolerance, and the clipped step can then cross a row and stop the search short of the minimum. A row whose
+  linearisation stays off 0 over the whole box by more than its sum's rounding (n terms: n·ε·Σ|terms|) is also
+  `#N/A`, however small the miss, so scaling a row down cannot slip it under that allowance. Elsewhere the
   stops are scipy's: first-order points (a maximum included), a forward difference reading curvature as slope, and
   rows scaled within the tolerance everywhere.
 - Twins: a LAMBDA row that repeats another up to its differences' rounding can stop on a false minimum, sometimes

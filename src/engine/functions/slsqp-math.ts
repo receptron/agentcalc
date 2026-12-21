@@ -11,7 +11,7 @@ import { factorTimes, identityFactor, rankOneUpdated, type LdlFactor } from "./l
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
-import { isLinearisationUnmet, stepMissesLinearisation } from "./slsqp-unmet-math";
+import { isLinearisationUnmet, rowOutOfReach, stepMissesLinearisation } from "./slsqp-unmet-math";
 import { forwardGradient, forwardJacobian } from "./forward-difference-math";
 
 const MAX_ITERATIONS = 200;
@@ -324,7 +324,7 @@ function advance(search: Search, state: State): Outcome {
   const feasible = isFeasible(search.problem, at);
   const lambdaRows = hasLambdaRows(search.problem);
   if (isLinearisationUnmet(step.relaxation, lambdaRows, feasible)) return restoredOrUnmet(search, state);
-  if (lambdaRows && stepMissesLinearisation(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
+  if (lambdaRows && lambdaStepUnmet(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
   if (feasible && kraftHolds(state, step)) return { done: true };
   const outcome = moved(search, state, step);
   return isMissed(outcome) ? stalled(search, state, step, feasible) : outcome;
@@ -376,6 +376,10 @@ function restoredPoint(search: Search, at: Iterate, d: number[]): Read<{ x: numb
   }
   return misses.fell ? NUM_ERROR : null;
 }
+
+/** With a constraint LAMBDA, whether the step leaves a linearised row unmet that the subproblem let pass. */
+const lambdaStepUnmet = (linearised: Linearised, d: number[], box: VariableBound[]): boolean =>
+  rowOutOfReach(linearised, box) || stepMissesLinearisation(linearised, d, box);
 
 const hasLambdaRows = (problem: ConstrainedProblem): boolean => Boolean(problem.constraints.inequalities ?? problem.constraints.equalities);
 

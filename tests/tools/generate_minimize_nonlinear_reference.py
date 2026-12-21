@@ -7,9 +7,10 @@
 Writes tests/engine/fixtures/minimize-nonlinear-reference.json, which tests/engine/test_minimizeNonlinearConstraints.ts
 compares the engine against, in the shape of minimize-constraints-reference.json:
 - "x_best"/"fun_best": scipy at the tightest ftol it succeeds at, where the engine's x must land within the tests'
-  tolerance; "x_default"/"fun_default" are scipy's answer at its default options. Where no run reports success
-  (scipy stops on its line search at the minimum, status 8), the default run's x stands for both, checked here
-  against the minimum known in closed form ("known"). Where a LAMBDA row repeats another up to its differences'
+  tolerance; "x_default"/"fun_default" are scipy's answer at its default options. Where no tight run reports
+  success, the default run's x stands for both; where the default run fails too (scipy stops on its line search at
+  the minimum, status 8), a case must give the minimum known in closed form ("known") and the default is checked
+  against it. Where a LAMBDA row repeats another up to its differences'
   rounding, scipy can stop on a false minimum; the engine is held to that same stop.
 - "infeasible": no point meets the constraints (shown by the least violation), and the engine must answer #N/A.
 - "engine_error"/"reason": the engine answers that error instead, for the reason given, scipy's answer kept beside it.

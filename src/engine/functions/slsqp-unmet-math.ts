@@ -43,3 +43,33 @@ export function stepMissesLinearisation(linearised: Linearised, d: number[], box
   const equalities = linearised.equalityValues.map((value, row) => rowAtStep(value, linearised.equalityGradients[row] ?? [], step));
   return inequalities.some((row) => row.residual > row.rounding) || equalities.some((row) => Math.abs(row.residual) > row.rounding);
 }
+
+/** One row's terms at the end of the box where they are least (most with `sign` −1): Σ Jₖ·dₖ over the box, a zero
+ *  entry contributing nothing whatever its bound. */
+const extremeTerms = (gradient: number[], box: VariableBound[], sign: number): number[] =>
+  gradient.map((entry, k) => {
+    if (entry === 0) return 0;
+    const side = box[k] ?? { lower: -Infinity, upper: Infinity };
+    return sign * Math.min(sign * entry * side.lower, sign * entry * side.upper);
+  });
+
+/** Whether v + Σ terms provably stays above 0 (below with `sign` −1): beyond the rounding of a sum of these terms. */
+function provablyBeyond(value: number, terms: number[], sign: number): boolean {
+  const all = [value, ...terms];
+  const total = all.reduce((sum, term) => sum + term, 0);
+  const rounding = all.length * Number.EPSILON * all.reduce((sum, term) => sum + Math.abs(term), 0);
+  return sign * total > rounding;
+}
+
+/** Whether a linearised row cannot be met anywhere in the box, however small its miss: the subproblem may accept such a
+ *  miss within its own tolerance. */
+export function rowOutOfReach(linearised: Linearised, box: VariableBound[]): boolean {
+  const below = (value: number, gradient: number[]): boolean => provablyBeyond(value, extremeTerms(gradient, box, 1), 1);
+  const above = (value: number, gradient: number[]): boolean => provablyBeyond(value, extremeTerms(gradient, box, -1), -1);
+  const inequality = linearised.inequalityValues.some((value, row) => below(value, linearised.inequalityGradients[row] ?? []));
+  const equality = linearised.equalityValues.some((value, row) => {
+    const gradient = linearised.equalityGradients[row] ?? [];
+    return below(value, gradient) || above(value, gradient);
+  });
+  return inequality || equality;
+}
