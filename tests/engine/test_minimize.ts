@@ -122,7 +122,8 @@ describe("the argument rules", () => {
     ["=MINIMIZE.SCALAR(LAMBDA(x, x), , 1)", "#VALUE!"],
     ["=MINIMIZE.SCALAR(LAMBDA(x, x), 2, 1)", "#NUM!"],
     ['=MINIMIZE.SCALAR(LAMBDA(x, x), 0, "inf")', "#NUM!"],
-    ['=MINIMIZE.SCALAR(LAMBDA(x, x), "", 1)', "#NUM!"],
+    ['=MINIMIZE.SCALAR(LAMBDA(x, x), "-inf", 1)', "#NUM!"],
+    ['=MINIMIZE.SCALAR(LAMBDA(x, x), "", 1)', "#VALUE!"],
     ['=MINIMIZE.SCALAR(LAMBDA(x, x), "constructor", 1)', "#VALUE!"],
     ['=MINIMIZE.SCALAR(LAMBDA(x, x), 0, "__proto__")', "#VALUE!"],
     ['=MINIMIZE(LAMBDA(p, SUMSQ(p)), {1}, "constructor")', "#VALUE!"],
@@ -144,7 +145,7 @@ describe("the argument rules", () => {
   });
 
   it("bounds that bound nothing are none: BFGS runs and Nelder-Mead stays the default", () => {
-    const [x] = spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, "", "inf", "bfgs")');
+    const [x] = spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, "-inf", "inf", "bfgs")');
     assert.ok(typeof x === "number" && Math.abs(x - 3) < LOCATION_TOLERANCE, String(x));
     assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1}, "-inf", 1E+308)'), spilled("=MINIMIZE(LAMBDA(p, (INDEX(p, 1)-3)^2), {1})"));
   });
@@ -177,9 +178,9 @@ describe("the argument rules", () => {
     // A range from a cell to itself is that cell, at either end.
     assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), A1:A1, B1:B1)"), beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))"));
     assert.deepEqual(beside("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), D1:D1, A1:A1)"), beside('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), -5, "inf")'));
-    // A bound range of several cells keeps its blank among numbers: x ≈ [3, 5], as {"", 5}, not [0, 5] as {0, 5}.
+    // A bound range of several cells keeps its blank among numbers: x ≈ [3, 5], as {"inf", 5}, not [0, 5] as {0, 5}.
     const twoSides = beside("=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,7})), {1,1}, , B1:C1)");
-    assert.deepEqual(twoSides, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,7})), {1,1}, , {"",5})'));
+    assert.deepEqual(twoSides, beside('=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,7})), {1,1}, , {"inf",5})'));
     assert.notDeepEqual(twoSides, beside("=MINIMIZE(LAMBDA(p, SUMSQ(p-{3,7})), {1,1}, , {0,5})"));
     assert.ok(
       twoSides.every((cell) => typeof cell === "number"),
@@ -209,7 +210,7 @@ describe("the argument rules", () => {
 
   it("MINIMIZE.SCALAR with both ends no bound runs Brent's method, as with none", () => {
     const brent = spilled("=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2))");
-    ['"", "inf"', '"inf", "inf"', '"-inf", "-inf"', "-1E+308, 1E+308"].forEach((ends) =>
+    ['"-inf", "inf"', '"inf", "inf"', '"-inf", "-inf"', "-1E+308, 1E+308"].forEach((ends) =>
       assert.deepEqual(spilled(`=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), ${ends})`), brent, ends),
     );
     assert.deepEqual(spilled('=MINIMIZE.SCALAR(LAMBDA(x, (x-2)^2), "inf", "-inf")'), ["#NUM!"]);

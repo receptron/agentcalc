@@ -4,7 +4,8 @@
  * text and logicals are #VALUE!; an error cell is the answer. Pure over the tables.
  */
 
-import { isBlankElement } from "../blankElement";
+import { BLANK_ELEMENT, isBlankElement } from "../blankElement";
+import { isBlankBound } from "./boundBlank";
 import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import type { LinearRows, VariableBound } from "./linear-program-math";
@@ -43,9 +44,9 @@ export function rowsArg(matrix: CellArray | undefined, rhs: CellArray | undefine
   return sides.length === coefficients.length ? { coefficients, rhs: sides } : VALUE_ERROR;
 }
 
-/** A bound cell: a number (±1E+308 and beyond for none), "inf"/"-inf" or blank for none, its own error; else #VALUE!. */
+/** A bound cell: a number (±1E+308 and beyond for none), "inf"/"-inf" or blank for none, its own error; else #VALUE!, empty text too. */
 export function boundValue(cell: CellValue, none: number): Read<number> {
-  if (cell === "" || isBlankElement(cell)) return none;
+  if (isBlankBound(cell)) return none;
   if (typeof cell === "string") return infiniteWord(cell) ?? VALUE_ERROR;
   if (isSpreadsheetErrorValue(cell)) return cell;
   if (typeof cell !== "number") return VALUE_ERROR;
@@ -54,9 +55,9 @@ export function boundValue(cell: CellValue, none: number): Read<number> {
 
 /** One (lower, upper) pair read by `bound`; a lower bound of +∞ or an upper of −∞ is #VALUE!. */
 function boundPair(pair: CellValue[], bound: (cell: CellValue, none: number) => Read<number>): Read<VariableBound> {
-  const lower = bound(pair[0] ?? "", -Infinity);
+  const lower = bound(pair[0] ?? BLANK_ELEMENT, -Infinity);
   if (isSpreadsheetErrorValue(lower)) return lower;
-  const upper = bound(pair[1] ?? "", Infinity);
+  const upper = bound(pair[1] ?? BLANK_ELEMENT, Infinity);
   if (isSpreadsheetErrorValue(upper)) return upper;
   return lower === Infinity || upper === -Infinity ? VALUE_ERROR : { lower, upper };
 }
@@ -64,7 +65,7 @@ function boundPair(pair: CellValue[], bound: (cell: CellValue, none: number) => 
 /** Every variable's box: one value is each lower bound, a 1×2 pair every box, an n×2 table each box; else #VALUE!. */
 export function boundsArg(table: CellArray, count: number, bound: (cell: CellValue, none: number) => Read<number>): Read<VariableBound[]> {
   const width = table[0]?.length ?? 0;
-  if (table.length === 1 && width === 1) return boundsArg([[table[0]?.[0] ?? "", ""]], count, bound);
+  if (table.length === 1 && width === 1) return boundsArg([[table[0]?.[0] ?? BLANK_ELEMENT, BLANK_ELEMENT]], count, bound);
   if (table.length === 1 && width === 2) return allRead(Array.from({ length: count }, () => boundPair(table[0] ?? [], bound)));
   if (table.length === count && width === 2) return allRead(table.map((pair) => boundPair(pair, bound)));
   return VALUE_ERROR;

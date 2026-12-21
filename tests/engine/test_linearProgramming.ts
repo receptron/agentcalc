@@ -11,7 +11,7 @@ import { isObject } from "./referenceTableCase.ts";
 import { forTrials, type Random } from "./seededRandom.ts";
 import { LINEAR_WORK_BUDGET, solveLinearProgram, type LinearProgramSpec, type VariableBound } from "../../src/engine/functions/linear-program-math.ts";
 import { boundsArg, integralityArg, rowsArg } from "../../src/engine/functions/linear-program-args.ts";
-import { BLANK_ELEMENT } from "../../src/engine/blankElement.ts";
+import { BLANK_ELEMENT, isBlankElement } from "../../src/engine/blankElement.ts";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 
@@ -67,7 +67,7 @@ describe("LINPROG and MILP against scipy 1.18.1", () => {
 });
 
 /** A bound cell as a plain number, blank for none. */
-const plainBound = (cell: CellValue, none: number): number => (cell === "" ? none : Number(cell));
+const plainBound = (cell: CellValue, none: number): number => (isBlankElement(cell) ? none : Number(cell));
 
 describe("LINPROG and MILP arguments", () => {
   const expectations: [string, unknown[]][] = [
@@ -179,7 +179,7 @@ describe("LINPROG and MILP arguments", () => {
       { lower: 3, upper: Infinity },
       { lower: 3, upper: Infinity },
     ]);
-    assert.deepEqual(boundsArg([["", 5]], 1, plainBound), [{ lower: -Infinity, upper: 5 }]);
+    assert.deepEqual(boundsArg([[BLANK_ELEMENT, 5]], 1, plainBound), [{ lower: -Infinity, upper: 5 }]);
     assert.equal(boundsArg([[1, 2, 3]], 1, plainBound), VALUE_ERROR);
     assert.equal(boundsArg([], 1, plainBound), VALUE_ERROR);
     assert.deepEqual(integralityArg([[1]], 3), [true, true, true]);
