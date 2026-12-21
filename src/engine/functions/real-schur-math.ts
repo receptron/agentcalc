@@ -4,7 +4,7 @@
  * isolates permuted out (eigenvalue-isolation-math.ts), the rest reduced to Hessenberg form
  * (hessenberg-form-math.ts) and iterated to quasi-triangular form (schur-iteration-math.ts), the permutation
  * undone on Z's rows and the scaling on T. T is upper triangular but for standard 2×2 blocks, one per complex
- * conjugate pair of eigenvalues. Pure.
+ * conjugate pair of eigenvalues, unless undoing the scaling of a tiny matrix underflows a block's entry. Pure.
  */
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
@@ -21,7 +21,7 @@ export interface RealSchur {
 }
 
 // gees's smlnum = √safmin/ε and bignum = 1/smlnum, as powers of two.
-const SMALL_NORM = 2 ** -459;
+export const SMALL_NORM = 2 ** -459;
 const BIG_NORM = 1 / SMALL_NORM;
 // hseqr clears T below its first subdiagonal.
 const SUBDIAGONALS_KEPT = 1;

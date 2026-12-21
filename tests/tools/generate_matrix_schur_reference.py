@@ -2,7 +2,7 @@
 # requires-python = ">=3.11"
 # dependencies = ["numpy==2.5.5", "scipy==1.18.1"]
 # ///
-"""Run with uv run tests/tools/generate_matrix_schur_reference.py.
+"""Run with uv run tests/tools/generate_matrix_schur_reference.py, then npx prettier --write on the fixture.
 
 Record MSCHUR and MHESS formulas with scipy.linalg.schur and hessenberg(calc_q=True) answers. Each case also
 records whether scipy's own answer survives perturbing the matrix at rounding level: where it does not, a sign

@@ -95,6 +95,10 @@ export const OWN_VERDICT: SingularRule = { numpyVerdict: false };
 /** Whether `rule` refuses a square `matrix` as numpy does, judged on the matrix as written. */
 export const refusedAsNumpy = (matrix: Matrix, rule: SingularRule): boolean => rule.numpyVerdict && isSquare(matrix) && getrfReachesZeroPivot(matrix);
 
+/** Whether MINVERSE refuses a square matrix as singular, whatever its inverse's size: getrf's elimination or the
+ *  equilibrated one meets an exact 0 pivot. */
+export const isSingularAsMinverse = (matrix: Matrix): boolean => refusedAsNumpy(matrix, NUMPY_VERDICT) || decompose(equilibrated(matrix).matrix) === null;
+
 /** The x with A·x = b, from A's decomposition. */
 export function solve({ lu, rows }: Decomposition, b: number[]): number[] {
   const n = lu.length;

@@ -137,6 +137,19 @@ function tallSvd(matrix: Matrix, sweepWork: SweepWork): Svd | null {
   };
 }
 
+/** A tall matrix's right singular vectors V (columns in σ's descending order) with its singular values still shifted
+ *  by 2^-exponent, from the same sweeps as singularValueDecomposition but building no left vector, so a value past
+ *  the largest number or a rank-deficient matrix with many rows costs nothing more; null when the sweeps do not settle. */
+export function rightSingularVectors(matrix: Matrix): { shiftedValues: number[]; exponent: number; v: Matrix } | null {
+  const exponent = scaleExponent(matrix.flat());
+  const work = transpose(shiftedMatrix(matrix, -exponent));
+  const vColumns = identity(work.length);
+  if (!orthogonalize(work, vColumns, { sweeps: 0 })) return null;
+  const norms = work.map(euclidean);
+  const order = norms.map((_, index) => index).toSorted((left, right) => (norms[right] ?? 0) - (norms[left] ?? 0));
+  return { shiftedValues: order.map((index) => norms[index] ?? 0), exponent, v: transpose(order.map((index) => vColumns[index] ?? [])) };
+}
+
 /** Each uⱼ turned by leadingSign and vⱼ with it, so U·S·Vᵀ is unchanged. */
 function signed({ values, u, v }: Svd): Svd {
   const signs = transpose(u).map(leadingSign);
