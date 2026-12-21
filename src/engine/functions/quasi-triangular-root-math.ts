@@ -57,12 +57,27 @@ function rootOfPair(block: Matrix): Matrix {
   return rootOfPairInRange(shiftedMatrix(block, -2 * half)).map((row) => row.map((value) => timesPowerOfTwo(value, half)));
 }
 
-/** The principal root of a standard 2×2 block B with eigenvalues θ ± μi: α·I + (B − θ·I)/(2α) (Higham 1987). */
-function rootOfPairInRange(block: Matrix): Matrix {
+/** A standard 2×2 block's θ and μ (eigenvalues θ ± μi), and (B − θ·I)/μ entry by entry, with b/μ and c/μ taken as
+ *  ±√|b|/√|c| and ±√|c|/√|b| so that neither overflows where μ is tiny or rounded. */
+export function pairParts(block: Matrix): { theta: number; mu: number; overMu: Matrix } {
   const theta = HALF * ((block[0]?.[0] ?? 0) + (block[1]?.[1] ?? 0));
-  const mu = Math.sqrt(Math.abs(block[0]?.[1] ?? 0)) * Math.sqrt(Math.abs(block[1]?.[0] ?? 0));
+  const [rootB, rootC] = [Math.sqrt(Math.abs(block[0]?.[1] ?? 0)), Math.sqrt(Math.abs(block[1]?.[0] ?? 0))];
+  const ratios = [
+    [0, rootB / rootC],
+    [rootC / rootB, 0],
+  ];
+  const overMu = block.map((row, i) => row.map((value, j) => (i === j ? (value - theta) / rootB / rootC : Math.sign(value) * (ratios[i]?.[j] ?? 0))));
+  return { theta, mu: rootB * rootC, overMu };
+}
+
+/** The principal root α + βi of θ + μi applied to a standard 2×2 block: α·I + (B − θ·I)/(2α) (Higham 1987), the
+ *  quotient taken as β·(B − θ·I)/μ when θ < 0, where α can be too small to divide by. */
+function rootOfPairInRange(block: Matrix): Matrix {
+  const { theta, mu, overMu } = pairParts(block);
   const alpha = rootRealPart(theta, mu);
-  return block.map((row, i) => row.map((value, j) => (i === j ? alpha + (value - theta) / (2 * alpha) : value / (2 * alpha))));
+  const beta = Math.sqrt(HALF * (Math.hypot(theta, mu) - theta));
+  const part = (value: number, scaled: number): number => (theta >= 0 ? value / (2 * alpha) : beta * scaled);
+  return block.map((row, i) => row.map((value, j) => (i === j ? alpha : 0) + part(value - (i === j ? theta : 0), overMu[i]?.[j] ?? 0)));
 }
 
 /** A diagonal block's principal root; null for a negative 1×1 block, whose root is not real. */

@@ -10,7 +10,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { gaussRule } from "./gauss-nodes-math";
 import { shiftedMatrix, transpose } from "./linear-algebra-math";
 import { identity, inverse, multiply, type Matrix } from "./matrix-math";
-import { diagonalBlocks, quasiTriangularRoot, tinyHalfShift, type Block } from "./quasi-triangular-root-math";
+import { diagonalBlocks, pairParts, quasiTriangularRoot, tinyHalfShift, type Block } from "./quasi-triangular-root-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 // With ‖X‖₁ at most this, the [m/m] Padé approximant of log(I + X) for the degree below is accurate to rounding.
@@ -74,18 +74,17 @@ function pairLogarithm(t: Matrix, start: number): Matrix {
   return pairLogarithmInRange(shiftedMatrix(block, -2 * half)).map((row, i) => row.map((value, j) => value + (i === j ? 2 * half * Math.LN2 : 0)));
 }
 
-/** log of a standard 2×2 block B with eigenvalues θ ± μi: ln|λ|·I + (arg λ/μ)·(B − θ·I), with b/μ and c/μ taken as
- *  ±√|b|/√|c| and ±√|c|/√|b| so that a tiny μ cannot overflow arg λ/μ. */
+/** atan(x)/x, 1 at 0. */
+const atanRatio = (x: number): number => (x === 0 ? 1 : Math.atan(x) / x);
+
+/** log of a standard 2×2 block B with eigenvalues θ ± μi: ln|λ|·I + (arg λ/μ)·(B − θ·I). Where θ > 0 and μ < θ, arg λ/μ
+ *  is atan(μ/θ)/μ, taken as (B − θ·I)/θ times atan(x)/x, since (B − θ·I)/μ can overflow while arg λ is tiny. */
 function pairLogarithmInRange(block: Matrix): Matrix {
-  const [a, b, c, d] = [block[0]?.[0] ?? 0, block[0]?.[1] ?? 0, block[1]?.[0] ?? 0, block[1]?.[1] ?? 0];
-  const theta = (a + d) / 2;
-  const [rootB, rootC] = [Math.sqrt(Math.abs(b)), Math.sqrt(Math.abs(c))];
-  const angle = Math.atan2(rootB * rootC, theta);
-  const modulus = Math.log(Math.hypot(theta, rootB * rootC));
-  return [
-    [modulus + (angle * (a - theta)) / (rootB * rootC), angle * Math.sign(b) * (rootB / rootC)],
-    [angle * Math.sign(c) * (rootC / rootB), modulus + (angle * (d - theta)) / (rootB * rootC)],
-  ];
+  const { theta, mu, overMu } = pairParts(block);
+  const nearAxis = theta > 0 && mu < theta;
+  const modulus = Math.log(Math.hypot(theta, mu));
+  const part = (shifted: number, scaled: number): number => (nearAxis ? (shifted / theta) * atanRatio(mu / theta) : Math.atan2(mu, theta) * scaled);
+  return block.map((row, i) => row.map((value, j) => (i === j ? modulus : 0) + part(value - (i === j ? theta : 0), overMu[i]?.[j] ?? 0)));
 }
 
 function setEntry(m: Matrix, i: number, j: number, value: number): void {

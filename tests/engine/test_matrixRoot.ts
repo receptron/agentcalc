@@ -331,6 +331,32 @@ it("keeps small logarithms near 1, and a standard pair the Schur iteration would
     "standard pair log",
     TOLERANCE,
   );
+  // A pair near the negative axis whose root's real part is subnormal: the root's off-diagonals come from β·b/μ.
+  const nearNegative = [
+    [-1, 1.5e-323],
+    [-1.5e-323, -1],
+  ];
+  const nearNegativeRoot = matrix(matrixSquareRoot(nearNegative), "near-negative pair");
+  close(product(nearNegativeRoot, nearNegativeRoot), nearNegative, "near-negative pair", PROPERTY_TOLERANCE);
+  // A pair near the positive axis whose b/μ overflows while arg λ is tiny: the upper or lower entry stays b.
+  const nearPositive: [string, number, number][] = [
+    ["=MLOGM({1,1E300;-1E-320,1})", 0, 1],
+    ["=MLOGM({1,-1E-320;1E300,1})", 1, 0],
+  ];
+  nearPositive.forEach(([formula, i, j]) => {
+    const value = matrix(spilledBeside(formula, [[]]))[i]?.[j] ?? 0;
+    assert.ok(Math.abs(value - 1e300) <= TOLERANCE * 1e300, `${formula}: ${value}`);
+  });
+  // θ subnormal beside μ = 1: μ/θ overflows, so arg λ/μ must come from the general form.
+  close(
+    matrix(spilledBeside("=MLOGM({1E-310,1;-1,1E-310})", [[]])),
+    [
+      [0, Math.PI / 2],
+      [-Math.PI / 2, 0],
+    ],
+    "pair beside the imaginary axis",
+    TOLERANCE,
+  );
   // A standard pair followed by a nonzero subdiagonal entry is not yet a Schur form.
   const coupled = [
     [2, 1, 0],
