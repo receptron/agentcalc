@@ -61,7 +61,7 @@ functionRegistry.register({
   category: "Mathematical",
   spills: true,
   description:
-    'The x with F(x) = 0 for a LAMBDA of one argument, a table shaped as start, answering one value per equation, as scipy\'s optimize.root: spills x, then the residuals and the evaluations used (down a column when start is one); method "hybr" (the default, Powell\'s hybrid method, as many equations as unknowns) or "lm" (Levenberg–Marquardt, at least as many; more answer the least-squares point); tolerance 1E-8 on the residual norm by default; #NUM! when the search does not reach a root (not an Excel function)',
+    'The x with F(x) = 0 for a LAMBDA of one argument, a table shaped as start, answering one value per equation, as scipy\'s optimize.root: spills x, then the residuals and the evaluations used (down a column when start is one); method "hybr" (the default, Powell\'s hybrid method, as many equations as unknowns) or "lm" (Levenberg–Marquardt, at least as many; more answer the least-squares point); tolerance 1E-8 on the residual norm by default; #NUM! when the search on a square system does not reach a root (not an Excel function)',
   examples: [
     "SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)^2+INDEX(v,2)^2-4, INDEX(v,1)-INDEX(v,2))), {1;1})",
     'SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)+INDEX(v,2)-3, INDEX(v,1)-INDEX(v,2)-1, 2*INDEX(v,1)-4)), {0;0}, "lm")',

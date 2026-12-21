@@ -150,15 +150,17 @@ describe("SOLVE.SYSTEM's rules", () => {
 
   it("counts a later error, or another count of equations, as a failed point", () => {
     (["hybr", "lm"] as const).forEach((method) => {
-      const errors = { count: 0 };
+      const counter = { calls: 0, errors: 0 };
       const logarithm = (x: number[]) => {
+        counter.calls += 1;
         if ((x[0] ?? 0) > 0) return [Math.log(x[0] ?? 0) + 3];
-        errors.count += 1;
+        counter.errors += 1;
         return NA_ERROR;
       };
       const root = solvedSystem(problem(logarithm, [5], method));
-      assert.ok(errors.count > 0, `${method} met no error`);
+      assert.ok(counter.errors > 0, `${method} met no error`);
       assert.ok(!isSpreadsheetErrorValue(root) && near(root.x[0] ?? Number.NaN, Math.exp(-3), 1e-9), `${method}: ${JSON.stringify(root)}`);
+      assert.equal(root.evaluations, counter.calls, `${method} counts the calls that failed too`);
     });
     const grows = (x: number[]) => ((x[0] ?? 0) === 3 ? [1] : [0, 0]);
     assert.equal(solvedSystem(problem(grows, [3])), NUM_ERROR);
@@ -210,6 +212,13 @@ describe("SOLVE.SYSTEM's arguments", () => {
       assert.ok(!isSpreadsheetErrorValue(root) && root.evaluations > 1);
       assert.equal(cells.at(-1), root.evaluations);
     });
+  });
+
+  it("runs the method asked for", () => {
+    // lm's central difference at 0 reaches below 0, where this LAMBDA fails; hybr's forward one does not.
+    const failsBelowZero = "LAMBDA(v, IF(v<0, NA(), v-1))";
+    assert.deepEqual(spilled(`=SOLVE.SYSTEM(${failsBelowZero}, 0, "LM")`), ["#NUM!"]);
+    assert.equal(spilled(`=SOLVE.SYSTEM(${failsBelowZero}, 0)`)[0], 1);
   });
 
   it("reads the method in any case and the tolerance", () => {
