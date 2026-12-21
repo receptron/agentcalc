@@ -1,0 +1,113 @@
+// INTEG.TEXT's substitution rule (symbolic-integral-substitution.ts): r·f(g) = k·F(g) for a polynomial g of degree 2
+// or more and r = k·g′, and r over SQRT(g) or a power of g. Its texts, the bodies it leaves #N/A, a value wherever the
+// body has one, and generated bodies checked by F' = f (DERIV.TEXT) and F(b) − F(a) = INTEGRATE; sympy's values are
+// in test_symbolicIntegral.ts's fixture. They print their seed (rerun with INTEG_SEED=<seed>).
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { formulaValue } from "./formulaAnswers.ts";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
+import { baseSeed, derivativeMatches, FUNCTIONS, generatedBody, integralMatches, integralOf, point, valueAt } from "./symbolicIntegralChecks.ts";
+
+describe("INTEG.TEXT's substitution rule", () => {
+  it("integrates r·f(g) as k·F(g) for a polynomial g of degree 2 or more and r = k·g′, over the body's own g", () => {
+    assert.equal(integralOf("x*EXP(x^2)"), "1/2*EXP(x^2)");
+    assert.equal(integralOf("(2*x + 1)*COS(x^2 + x)"), "SIN(x^2 + x)");
+    assert.equal(integralOf("x^2*SIN(x^3)"), "-(1/3*COS(x^3))");
+    assert.equal(integralOf("EXP(x^2/3)*x"), "3/2*EXP(x^2/3)");
+    assert.equal(integralOf("x*TAN(x^2)"), "-(1/2*LN(ABS(COS(x^2))))");
+    assert.equal(integralOf("x*SQRT(x^2 + 1)"), "1/3*(x^2 + 1)^(3/2)");
+    assert.equal(integralOf("x^2*(x^3 + 1)^(1/3)"), "1/4*((x^3 + 1)*(x^3 + 1)^(1/3))");
+    assert.equal(integralOf("x*2^(x^2)"), "1/2*(2^(x^2)/LN(2))");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, y*x*COSH(x^2)))"), "y*(1/2*SINH(x^2))");
+    assert.equal(integralOf("x*-EXP(x^2)"), "-(1/2*EXP(x^2))");
+  });
+
+  it("integrates r over SQRT(g), a constant power of g, or g itself, where partial fractions do not", () => {
+    assert.equal(integralOf("x/SQRT(1 - x^2)"), "-SQRT(1 - x^2)");
+    assert.equal(integralOf("x/(x^2 + 1)^(1/3)"), "3/4*((x^2 + 1)/(x^2 + 1)^(1/3))");
+    // x^4 + 2 has no rational factor, so partial fractions decline it.
+    assert.equal(integralOf("x^3/(x^4 + 2)"), "1/4*LN(ABS(x^4 + 2))");
+    assert.equal(integralOf("x^3*(x^4 + 2)^-2"), "-(1/4)*(x^4 + 2)^-1");
+    // A ratio partial fractions split keeps its text.
+    assert.equal(integralOf("x/(x^2 + 1)"), "1/2*LN(x^2 + 1)");
+  });
+
+  it("has a value wherever the body does, g crossing 0 included", () => {
+    ["x*SQRT(x^2 - 2)", "x/SQRT(2 - x^2)", "x*(x^2 - 2)^(1/3)", "x/(x^2 - 2)^(1/3)", "x^3/(x^4 - 2)"].forEach((body) => {
+      const text = String(integralOf(body));
+      [-3, -1.5, -0.5, 0, 0.5, 1.5, 3].forEach((at) =>
+        assert.ok(typeof valueAt(body, at) !== "number" || typeof valueAt(text, at) === "number", `${body}: ${text} at ${at}`),
+      );
+    });
+  });
+
+  it("answers #N/A where r is no constant times g′, f is outside the table, or k is past 10^15", () => {
+    [
+      "x*EXP(x^2)*x",
+      "x^2*EXP(x^2)",
+      "(x^2 + 1)*EXP(x^3)",
+      "x*EXP(x^2)*EXP(x)",
+      "x*EXP(x^2)*SQRT(x^2 + 1)",
+      "x*SIN(x^2)^2",
+      "x*SEC(x^2)^2",
+      "x*LN(x^2 + 1)",
+      "x/EXP(x^2)",
+      "x/(x^4 + 1)",
+      "(x - x)*EXP(x^2)",
+      "x*EXP(y*x^2)",
+      "x*EXP(x^2 + SIGN(x))",
+      "x/(x^2 + 1)^x",
+      "x*EXP(1000000000000000*x^2)",
+      "COS(x)*EXP(SIN(x))",
+    ].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));
+  });
+});
+
+// g = a·x² + b·x + c beside its derivative r, with c > 0 and b = 0 where f needs g > 0.
+const QUADRATIC_LEADS = [0.5, -0.5, 0.25, 1];
+interface Inner {
+  g: string;
+  slope: string;
+}
+const someInner = (random: Random, positive: boolean): Inner => {
+  const a = positive ? pick(random, [0.5, 0.25, 1]) : pick(random, QUADRATIC_LEADS);
+  const b = positive ? 0 : pick(random, [0, 1, -0.5]);
+  const c = positive ? pick(random, [1, 2, 0.5]) : pick(random, [0, 1, -2]);
+  return { g: `${a}*x^2 + ${b}*x + ${c}`, slope: `(${2 * a}*x + ${b})` };
+};
+const either = (random: Random, r: string, f: string): string => (random() < 0.5 ? `${r}*${f}` : `${f}*${r}`);
+
+const SUBSTITUTION_SHAPES: readonly ((random: Random) => string)[] = [
+  (random) => {
+    const { g, slope } = someInner(random, false);
+    return either(random, slope, `${pick(random, [...FUNCTIONS, "TANH"])}(${g})`);
+  },
+  (random) => {
+    const { g, slope } = someInner(random, true);
+    return either(random, slope, pick(random, [`SQRT(${g})`, `(${g})^${pick(random, [0.5, -0.5, 1.5, -1.5, "(1/3)"])}`]));
+  },
+  (random) => {
+    const { g, slope } = someInner(random, true);
+    return `${slope}/${pick(random, [`SQRT(${g})`, `(${g})^${pick(random, [0.5, 1.5, "(2/3)"])}`])}`;
+  },
+  (random) => {
+    const { g, slope } = someInner(random, false);
+    return either(random, slope, `${pick(random, [2, 3, 0.5])}^(${g})`);
+  },
+  // No rational factor (Eisenstein's criterion), so only the substitution rule takes it.
+  (random) => `x^3/(x^4 + ${pick(random, [2, 3, 5])})`,
+];
+
+describe(`generated substitution bodies (seed ${baseSeed}; rerun with INTEG_SEED=${baseSeed})`, () => {
+  it("r·f(g) and r over a power of g: always integrated, with F' = f and F(b) − F(a) = INTEGRATE", () => {
+    forTrials(baseSeed + 9, 60, (random) => {
+      const body = generatedBody(random, SUBSTITUTION_SHAPES);
+      const text = integralOf(body);
+      assert.ok(typeof text === "string" && !text.startsWith("#"), `seed ${baseSeed}: ${body}: ${String(text)}`);
+      const [a, b] = [point(random), point(random)];
+      assert.ok(derivativeMatches(body, text, a), `seed ${baseSeed}: ${body}: F' of ${text} at ${a}`);
+      assert.ok(integralMatches(body, text, a, b), `seed ${baseSeed}: ${body}: ${text} on [${a}, ${b}]`);
+    });
+  });
+});

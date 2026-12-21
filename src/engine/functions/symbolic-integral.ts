@@ -16,7 +16,8 @@
  * - EXP(u) times SIN(v) or COS(v) for linear u and v, alone or times a polynomial, by parts (exp-trig-integral-math.ts);
  * - whole powers and products of SIN and COS of linear angles, by the product-to-sum formulas (trig-product-math.ts), alone or times a polynomial, then by parts.
  * - TAN, COT, SEC, CSC and TANH of a linear u, as G(u)/a, the squares of TAN, SEC, CSC, COT and TANH, and a polynomial of
- *   degree 0 or 1 times SEC², CSC², SEC·TAN or CSC·COT of a linear u, by parts once (symbolic-integral-tangent.ts).
+ *   degree 0 or 1 times SEC², CSC², SEC·TAN or CSC·COT of a linear u, by parts once (symbolic-integral-tangent.ts);
+ * - f(g)·k·g′ for a polynomial g of degree 2 or more, as k·F(g), by the substitution t = g (symbolic-integral-substitution.ts).
  * Every number written is exact: u, n and p are read as exact fractions (the ratio reader; a constant written as
  * arithmetic only where the engine computes the same value, symbolic-float.ts), every coefficient
  * is worked in BigInt and written only while it fits 10^15, so neither rounding nor a hidden step (SIGN, a
@@ -43,7 +44,7 @@ import {
   type RationalPolynomial,
 } from "./rational-polynomial-math";
 import { floatOf, powerParts } from "./symbolic-float";
-import { LARGEST_WRITTEN, ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
+import { ratioReader, type Ratio, type RatioReader } from "./symbolic-rational-reader";
 import { childrenOf, mentionsOf, type Expr } from "./symbolic-expression";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import { inversePartsRule, type InverseTools, type PartsRule } from "./symbolic-integral-inverse";
@@ -57,6 +58,8 @@ import {
   type TangentName,
 } from "./symbolic-integral-tangent";
 import { factorsOf, signedFactorsOf, writtenFactorCount } from "./symbolic-product-factors";
+import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
+import { CYCLES, exponentialOver, fits, fractionExpr, powerIntegral, scaled, threeHalvesPower, timesPower, written } from "./symbolic-integral-table";
 import { integratedTrigTerms, linearizedTrigProduct, type TrigFactor, type TrigTerm } from "./trig-product-math";
 import { isCircularArgument } from "./trigonometry-math";
 
@@ -84,9 +87,6 @@ type Arithmetic = Expr & { kind: "arithmetic" };
 type Polynomial = RationalPolynomial;
 type Integrate = (node: Expr) => Expr | null;
 
-/** q, or null when its numerator or denominator reaches 10^15. */
-const written = (q: Fraction): Fraction | null => (fits(q.numerator) && fits(q.denominator) ? q : null);
-
 /** A node free of x read as one exact fraction below 10^15 in numerator and denominator, else null. */
 function exactConstant(context: Context, node: Expr): Fraction | null {
   const ratio = context.read(node);
@@ -109,15 +109,6 @@ function exactPolynomial(context: Context, node: Expr): Polynomial | null {
 function slopeOf(context: Context, u: Expr): Fraction | null {
   const polynomial = exactPolynomial(context, u);
   return polynomial?.length === 2 ? (polynomial[1] ?? null) : null;
-}
-
-const fits = (n: bigint): boolean => (n < 0n ? -n : n) <= LARGEST_WRITTEN;
-
-/** A fraction as an expression, n or the quotient n/d; null past 10^15. */
-function fractionExpr(algebra: ExactWriter, q: Fraction): Expr | null {
-  if (!fits(q.numerator) || !fits(q.denominator)) return null;
-  const top = algebra.number(Number(q.numerator));
-  return q.denominator === 1n ? top : algebra.divide(top, algebra.number(Number(q.denominator)));
 }
 
 /** xᵏ written plainly: 1, x, or x^k. */
@@ -261,39 +252,6 @@ function partialFractionIntegral(context: Context, { top, bottom }: Ratio): Expr
   }, context.algebra.number(0));
 }
 
-/** c·node with c an exact fraction, built without folding so no number is rounded; null when c is too long to write. */
-function scaled(context: Context, c: Fraction, node: Expr): Expr | null {
-  if (c.numerator === c.denominator) return node;
-  if (c.numerator === -c.denominator) return context.algebra.negate(node);
-  const coefficient = fractionExpr(context.algebra, c);
-  return coefficient === null ? null : context.algebra.store.arithmetic("*", coefficient, node);
-}
-
-/** The j-th antiderivative of g(u) in u, as ±G(u): the functions whose antiderivatives cycle. */
-const CYCLES: Readonly<Record<string, readonly (readonly [string, 1 | -1])[]>> = {
-  EXP: [["EXP", 1]],
-  SIN: [
-    ["COS", -1],
-    ["SIN", -1],
-    ["COS", 1],
-    ["SIN", 1],
-  ],
-  COS: [
-    ["SIN", 1],
-    ["COS", -1],
-    ["SIN", -1],
-    ["COS", 1],
-  ],
-  SINH: [
-    ["COSH", 1],
-    ["SINH", 1],
-  ],
-  COSH: [
-    ["SINH", 1],
-    ["COSH", 1],
-  ],
-};
-
 interface LinearCall {
   cycle: readonly (readonly [string, 1 | -1])[];
   u: Expr;
@@ -331,15 +289,13 @@ function byParts(context: Context, p: Polynomial, { cycle, u, slope }: LinearCal
 /** ∫ SQRT(u) = (2/(3a))·u^(3/2) for a linear u. */
 function rootRule(context: Context, u: Expr): Expr | null {
   const slope = slopeOf(context, u);
-  const { algebra } = context;
-  const threeHalves = algebra.divide(algebra.number(3), algebra.number(2));
-  return slope === null ? null : scaled(context, divide(fraction(2n), multiply(fraction(3n), slope)), algebra.power(u, threeHalves));
+  return slope === null ? null : scaled(context.algebra, divide(fraction(2n), multiply(fraction(3n), slope)), threeHalvesPower(context.algebra, u));
 }
 
 /** ∫ TAN, COT, SEC, CSC or TANH of a linear u: G(u)/a (symbolic-integral-tangent.ts). */
 function tangentRule(context: Context, name: TangentName, u: Expr): Expr | null {
   const slope = slopeOf(context, u);
-  return slope === null ? null : scaled(context, divide(ONE, slope), tangentAntiderivative(context.algebra, name, u));
+  return slope === null ? null : scaled(context.algebra, divide(ONE, slope), tangentAntiderivative(context.algebra, name, u));
 }
 
 const SQUARE = fraction(2n);
@@ -354,8 +310,8 @@ function tangentSquareRule(context: Context, base: Expr, exponent: Expr): Expr |
   const { algebra, x } = context;
   // x − c·call(u) for TANH, so the text does not read x + -c·call(u).
   if (rule.uTerm === 1)
-    return outside(scaled(context, divide(fraction(BigInt(-rule.sign)), slope), algebra.call(rule.call, u)), (wave) => algebra.subtract(x, wave));
-  const wave = scaled(context, divide(fraction(BigInt(rule.sign)), slope), algebra.call(rule.call, u));
+    return outside(scaled(context.algebra, divide(fraction(BigInt(-rule.sign)), slope), algebra.call(rule.call, u)), (wave) => algebra.subtract(x, wave));
+  const wave = scaled(context.algebra, divide(fraction(BigInt(rule.sign)), slope), algebra.call(rule.call, u));
   return wave === null || rule.uTerm === 0 ? wave : algebra.subtract(wave, x);
 }
 
@@ -399,12 +355,12 @@ function secantPartsText(context: Context, { wave, log }: LinearSecantParts, int
   const { algebra } = context;
   const call = algebra.call(integrated, u);
   const [constant] = wave;
-  const written = wave.length === 1 && constant !== undefined ? scaled(context, constant, call) : multipliedBy(context, wave, call);
+  const written = wave.length === 1 && constant !== undefined ? scaled(context.algebra, constant, call) : multipliedBy(context, wave, call);
   if (written === null || isZero(log)) return written;
   const antiderivative = tangentAntiderivative(algebra, integrated, u);
   // Fold the sign of −LN(…) and of c into one + or −, so the text never reads + -c*-LN(…).
   const [logCall, factor] = antiderivative.kind === "negate" ? [antiderivative.operand, negate(log)] : [antiderivative, log];
-  const logTerm = scaled(context, magnitude(factor), logCall);
+  const logTerm = scaled(context.algebra, magnitude(factor), logCall);
   if (logTerm === null) return null;
   return factor.numerator < 0n ? algebra.subtract(written, logTerm) : algebra.add(written, logTerm);
 }
@@ -423,6 +379,18 @@ function callRule(context: Context, node: Expr & { kind: "call" }): Expr | null 
   if (isTangentName(name) && node.args.length === 1 && first !== undefined) return tangentRule(context, name, first);
   const rule = partsRuleOf(context, node);
   return rule === null ? null : rule([ONE]);
+}
+
+/** The tools the substitution rule works with, over this antiderivative's x. */
+function substitutionTools(context: Context): SubstitutionTools {
+  return {
+    algebra: context.algebra,
+    mentions: context.mentions,
+    polynomialOf: (node) => exactPolynomial(context, node),
+    constantOf: (node) => exactConstant(context, node),
+    isExponentialBase: (base) => isExponentialBase(context, base),
+    rest: (varying, taken) => polynomialRest(context, varying, (k) => k === taken),
+  };
 }
 
 /** The tools the inverse-function rule works with, over this antiderivative's x. */
@@ -451,14 +419,10 @@ function partsRuleOf(context: Context, node: Expr): PartsRule | null {
  * u·u^e/((n + 1)a) otherwise, keeping e as written so an odd root of a negative u has the value the engine gives u^e.
  */
 function powerOfLinear(context: Context, base: Expr, exponent: Expr, n: Fraction): Expr | null {
-  const { algebra } = context;
   const slope = slopeOf(context, base);
-  if (slope === null) return null;
-  if (n.numerator === -n.denominator) return scaled(context, divide(ONE, slope), algebra.call("LN", algebra.call("ABS", base)));
-  const raised = add(n, ONE);
-  const whole = raised.denominator === 1n ? fractionExpr(algebra, raised) : null;
-  const power = whole === null ? algebra.store.arithmetic("*", base, algebra.store.arithmetic("^", base, exponent)) : algebra.power(base, whole);
-  return raised.denominator === 1n && whole === null ? null : scaled(context, divide(ONE, multiply(raised, slope)), power);
+  return slope === null
+    ? null
+    : powerIntegral(context.algebra, { base, raised: add(n, ONE), written: () => timesPower(context.algebra, base, exponent) }, divide(ONE, slope));
 }
 
 /**
@@ -475,8 +439,7 @@ function isExponentialBase(context: Context, base: Expr): boolean {
 /** ∫ c^u for a linear u: c^u/(a·LN c). */
 function exponentialOfLinear(context: Context, base: Expr, exponent: Expr): Expr | null {
   const slope = isExponentialBase(context, base) ? slopeOf(context, exponent) : null;
-  const { store } = context.algebra;
-  return slope === null ? null : scaled(context, divide(ONE, slope), store.arithmetic("/", store.arithmetic("^", base, exponent), store.call("LN", [base])));
+  return slope === null ? null : scaled(context.algebra, divide(ONE, slope), exponentialOver(context.algebra, base, exponent));
 }
 
 /** ∫ base^exponent: an exact constant exponent, or an exponent in x over a constant base. */
@@ -644,8 +607,12 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
   const whole = productOf(context.algebra, varying);
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.read(whole);
-  if (ratio !== null) return rationalIntegral(context, ratio);
-  const pair = expTrigProduct(context, varying) ?? trigProduct(context, varying) ?? secantPartsRule(context, varying);
+  if (ratio !== null) return rationalIntegral(context, ratio) ?? substitutionProduct(substitutionTools(context), varying);
+  const pair =
+    expTrigProduct(context, varying) ??
+    trigProduct(context, varying) ??
+    secantPartsRule(context, varying) ??
+    substitutionProduct(substitutionTools(context), varying);
   if (pair !== null) return pair;
   const rules = varying.map((factor) => partsRuleOf(context, factor));
   const index = rules.findIndex((rule) => rule !== null);
@@ -699,7 +666,7 @@ function factorProduct(context: Context, integrate: Integrate, factors: Expr[]):
 function quotientRule(context: Context, integrate: Integrate, { left, right }: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
   if (!mentions(right)) return outside(integrate(left), (integral) => algebra.divide(integral, right));
-  if (mentions(left)) return null;
+  if (mentions(left)) return substitutionQuotient(substitutionTools(context), left, right);
   return outside(integrate(algebra.power(right, algebra.number(-1))), (integral) => algebra.multiply(left, integral));
 }
 

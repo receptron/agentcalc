@@ -1,0 +1,84 @@
+/**
+ * The pieces INTEG.TEXT's rules share (symbolic-integral.ts, symbolic-integral-substitution.ts): exact coefficients,
+ * written only below 10^15 so the engine reads back the number written, the antiderivatives that cycle, and the power
+ * rule over a written base. Pure: it only builds expressions with the writer it is given.
+ */
+
+import type { Fraction } from "./rational-math";
+import { divide, fraction, isZero } from "./rational-polynomial-math";
+import type { ExactWriter } from "./symbolic-exact-writer";
+import type { Expr } from "./symbolic-expression";
+import { LARGEST_WRITTEN } from "./symbolic-rational-reader";
+
+export const fits = (n: bigint): boolean => (n < 0n ? -n : n) <= LARGEST_WRITTEN;
+
+/** q, or null when its numerator or denominator reaches 10^15. */
+export const written = (q: Fraction): Fraction | null => (fits(q.numerator) && fits(q.denominator) ? q : null);
+
+/** A fraction as an expression, n or the quotient n/d; null past 10^15. */
+export function fractionExpr(algebra: ExactWriter, q: Fraction): Expr | null {
+  if (!fits(q.numerator) || !fits(q.denominator)) return null;
+  const top = algebra.number(Number(q.numerator));
+  return q.denominator === 1n ? top : algebra.divide(top, algebra.number(Number(q.denominator)));
+}
+
+/** c·node with c an exact fraction, built without folding so no number is rounded; null when c is too long to write. */
+export function scaled(algebra: ExactWriter, c: Fraction, node: Expr): Expr | null {
+  if (c.numerator === c.denominator) return node;
+  if (c.numerator === -c.denominator) return algebra.negate(node);
+  const coefficient = fractionExpr(algebra, c);
+  return coefficient === null ? null : algebra.store.arithmetic("*", coefficient, node);
+}
+
+/** The j-th antiderivative of g(u) in u, as ±G(u): the functions whose antiderivatives cycle. */
+export const CYCLES: Readonly<Record<string, readonly (readonly [string, 1 | -1])[]>> = {
+  EXP: [["EXP", 1]],
+  SIN: [
+    ["COS", -1],
+    ["SIN", -1],
+    ["COS", 1],
+    ["SIN", 1],
+  ],
+  COS: [
+    ["SIN", 1],
+    ["COS", -1],
+    ["SIN", -1],
+    ["COS", 1],
+  ],
+  SINH: [
+    ["COSH", 1],
+    ["SINH", 1],
+  ],
+  COSH: [
+    ["SINH", 1],
+    ["COSH", 1],
+  ],
+};
+
+/** base·base^exponent, keeping the exponent as written so an odd root of a negative base has the value the engine gives. */
+export const timesPower = (algebra: ExactWriter, base: Expr, exponent: Expr): Expr =>
+  algebra.store.arithmetic("*", base, algebra.store.arithmetic("^", base, exponent));
+
+export const TWO_THIRDS = fraction(2n, 3n);
+
+/** u^(3/2), the power in ∫SQRT(u) = (2/3)·u^(3/2). */
+export const threeHalvesPower = (algebra: ExactWriter, u: Expr): Expr => algebra.power(u, algebra.divide(algebra.number(3), algebra.number(2)));
+
+/** c^u/LN(c), the antiderivative of c^u in u, over the base and exponent as written. */
+export const exponentialOver = (algebra: ExactWriter, base: Expr, exponent: Expr): Expr =>
+  algebra.store.arithmetic("/", algebra.store.arithmetic("^", base, exponent), algebra.store.call("LN", [base]));
+
+/** tᵐ⁺¹ at t = base, with raised = m + 1 and `written` the text of base^raised for a raised that is not whole. */
+export interface RaisedPower {
+  base: Expr;
+  raised: Fraction;
+  written: () => Expr;
+}
+
+/** scale·∫tᵐ dt at t = base: LN(ABS(base)) for raised = 0, base^raised for a whole raised, else the written power over raised; null past 10^15. */
+export function powerIntegral(algebra: ExactWriter, { base, raised, written: power }: RaisedPower, scale: Fraction): Expr | null {
+  if (isZero(raised)) return scaled(algebra, scale, algebra.call("LN", algebra.call("ABS", base)));
+  const whole = raised.denominator === 1n ? fractionExpr(algebra, raised) : null;
+  if (raised.denominator === 1n && whole === null) return null;
+  return scaled(algebra, divide(scale, raised), whole === null ? power() : algebra.power(base, whole));
+}
