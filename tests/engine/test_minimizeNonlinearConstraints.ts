@@ -319,6 +319,22 @@ describe("the search with LAMBDA constraints: the fallback's edges", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,-65536*p),0,-65536,65536,,,,,,LAMBDA(p,MIN(ABS(p),32768)-16384))", [16384], -1073741824);
   });
 
+  it("measures a row on the side the forward difference probed, a negative slope included", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,p),0,,,,,,,,LAMBDA(p,16384-MAX(p,0)))", [16384], 16384);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,(p+10)^2/16384),0,-65536,65536,,,,,,LAMBDA(p,16384-MAX(p,0)-MAX(-p-1,0)/2))", [16384], 16404.00610351564);
+  });
+
+  it("measures over a distance set by the coordinates it moves along, not a fixed one's size", () => {
+    const row = "LAMBDA(p,LET(t,INDEX(p,1),16384-(t+1.5*MAX(-t-0.0001,0))*EXP(0-MAX(ABS(t)-40000,0)^2)))";
+    ["0", "1E10"].forEach((fixed) => {
+      assertLandsOn(
+        `=MINIMIZE(LAMBDA(p,(INDEX(p,1)+10)^2/16384),{0,${fixed}},{-150000,${fixed}},{150000,${fixed}},,,,,,${row})`,
+        [16384, Number(fixed)],
+        16404.00610351564,
+      );
+    });
+  });
+
   it("counts the equality LAMBDA's calls with the inequality's", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,2,,,,,,LAMBDA(p,p-1),LAMBDA(p,p))"), [0, 0, 6]);
   });

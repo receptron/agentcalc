@@ -116,6 +116,15 @@ describe("forwardJacobian samples g where scipy's forward difference does", () =
     return { calls, g: (x) => (calls.push(x), g(x)) };
   };
 
+  it("divides by the width the step really lands at, where rounding makes it larger than asked", () => {
+    const x = 2 ** 27 + 2 ** -25;
+    assert.equal(x + SCIPY_STEP - x, 2 * SCIPY_STEP);
+    assert.deepEqual(
+      forwardJacobian(([p = 0]) => [p], [x], [x], [OPEN]),
+      [[1]],
+    );
+  });
+
   it("steps each coordinate ahead by scipy's step, one call per coordinate, the others held", () => {
     const { calls, g } = traced(([a = 0, b = 0]) => [a * b, a + 3 * b]);
     const jacobian = forwardJacobian(g, [1, 2], [2, 7], [OPEN, OPEN]);

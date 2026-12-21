@@ -17,7 +17,8 @@ differenced rows that are nearly dependent or nearly zero.
 - One flat-row rule (`slsqp-flat-rows-math.ts`, pure): a differenced row is left out of the subproblem only where it
   has no slope a measurement can detect. Its gradient over the free coordinates (the box's fixed ones zeroed) is
   exactly zero, or small beside its value and a one-sided second-order difference of its LAMBDA along it
-  (two steps ahead, behind where the box leaves no room; never central, whose samples cancel across a kink) is within a few times that difference's own rounding of zero. No measurement
+  (on the side the forward difference probed, the other where the box leaves no room, over a distance set by the
+  coordinates it moves; never central, whose samples cancel across a kink) is within a few times that difference's own rounding of zero. No measurement
   (the box, the budget, an error) keeps the row. Every other row is kept, exact or not.
 - Scope narrowed to part of #148: the issue's rank decision over twin rows (a differenced row implied by kept rows)
   was tried over two review rounds and failed both ways — dropping real rows with small slopes (a silent wrong

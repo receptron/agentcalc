@@ -12,7 +12,7 @@ import type { MeasuredSlope, RowAt } from "./slsqp-flat-rows-math";
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
-import { forwardGradient, forwardJacobian } from "./forward-difference-math";
+import { forwardGradient, forwardJacobian, scipyStep } from "./forward-difference-math";
 
 const MAX_ITERATIONS = 200;
 // Kraft's stopping tests, with scipy's default acc: the change in f or the step, and the first-order change along the
@@ -27,6 +27,7 @@ const ARMIJO = 1e-4;
 const SECOND_ORDER_STEP = Math.cbrt(Number.EPSILON);
 const HALVINGS = 40;
 const HALF = 0.5;
+const OPEN_BOUND: VariableBound = { lower: -Infinity, upper: Infinity };
 // Kraft's search (scipy's slsqp.c): a trial is taken where the penalty falls by its first-order change divided by
 // this, the step shrinks by no more than this share at a trial, and the trial after this many is taken whatever it does.
 const KRAFT_SUFFICIENT_DIVISOR = 10;
@@ -375,15 +376,16 @@ interface Stencil {
   atX: number;
 }
 
-/** A one-sided second-order difference along the direction where the box has room for two steps, else against it;
- *  none where neither side does. One-sided so that slopes of opposite sign across a kink at x cannot cancel. */
-function stencilFor(box: VariableBound[], x: number[], direction: number[], step: number): Stencil | undefined {
+/** A one-sided second-order difference toward `preferred` (±1 along the direction) where the box has room for two
+ *  steps, else the other way; none where neither side does. One-sided so that slopes of opposite sign across a kink
+ *  at x cannot cancel. */
+function stencilFor(box: VariableBound[], x: number[], direction: number[], step: number, preferred: number): Stencil | undefined {
   const inside = (t: number): boolean =>
     x.every((entry, k) => {
       const moved = entry + t * (direction[k] ?? 0);
       return moved >= (box[k]?.lower ?? -Infinity) && moved <= (box[k]?.upper ?? Infinity);
     });
-  const side = [1, -1].find((sign) => inside(sign * step) && inside(2 * sign * step));
+  const side = [preferred, -preferred].find((sign) => inside(sign * step) && inside(2 * sign * step));
   if (side === undefined) return undefined;
   const width = 2 * side * step;
   return {
@@ -395,11 +397,18 @@ function stencilFor(box: VariableBound[], x: number[], direction: number[], step
   };
 }
 
+/** +1 or −1 along the direction: the side the forward Jacobian's probes took, so the measurement sees what they saw. */
+function probeSide(box: VariableBound[], x: number[], direction: number[]): number {
+  const agreement = direction.reduce((total, entry, k) => total + entry * Math.sign(scipyStep(x[k] ?? 0, box[k] ?? OPEN_BOUND)), 0);
+  return agreement < 0 ? -1 : 1;
+}
+
 /** g's slope for one LAMBDA row along a unit direction, measured by `stencilFor`'s difference; undefined where g fails,
  *  the box leaves no room or the budget cannot spare the calls. */
 function slopeAlong(search: Search, at: Iterate, row: RowAt, direction: number[]): MeasuredSlope | undefined {
   const { problem } = search;
-  const stencil = stencilFor(problem.box, at.x, direction, SECOND_ORDER_STEP * Math.max(1, largest(at.x)));
+  const step = SECOND_ORDER_STEP * Math.max(1, largest(at.x.filter((_, k) => (direction[k] ?? 0) !== 0)));
+  const stencil = stencilFor(problem.box, at.x, direction, step, probeSide(problem.box, at.x, direction));
   if (!stencil || search.evaluations + stencil.samples.length + pointCost(problem) + jacobianCost(problem) > problem.evaluations) return undefined;
   const linear = (row.equality ? problem.constraints.linearEqualities : problem.constraints.linearInequalities).coefficients.length;
   const atX = (row.equality ? at.values.equality : at.values.inequality)[row.index] ?? Number.NaN;
