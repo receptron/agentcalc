@@ -180,8 +180,8 @@ function normalLimit(values: number[], loc: number | null): number {
   return (-values.length / 2) * (Math.log(2 * Math.PI) + logVariance + 1);
 }
 
-/** As df → ∞ t's likelihood rises to the normal's; a peak no higher than that limit (by rounding's share of it and of one
- *  per value) is the climb running toward the normal, not a peak at a finite df, and the fit is #NUM!. */
+/** As df → ∞ t's likelihood rises to the normal's, so a peak at a finite df answers only if it beats that limit (by
+ *  rounding's share of it and of one per value); a lower one, even a true local peak, is #NUM!. */
 function isAboveNormalLimit(values: number[], loc: number | null, loglik: number): boolean {
   const limit = normalLimit(values, loc);
   return loglik > limit + T_LIMIT_MARGIN * (Math.abs(limit) + values.length);

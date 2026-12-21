@@ -192,6 +192,7 @@ const RIDGE_HELD = 1;
 /** A t candidate at a loc other than the held one, and a remainder a free candidate carries. */
 const OFF_HELD = { values: [0, 1, 2, 3, 50], candidate: { shapes: [0.05], loc: 0, scale: 1e-5 }, held: -1 };
 const CARRIED_LOW = 1e-17;
+const SIGNED_ZERO_RIDGE = [100, 9.89162827795];
 /** A t sample whose last value, mirrored, leaves every held-at-0 t likelihood as it is. */
 const T_MIRROR = [-5.474178435810781, -0.18267581368159952, 0.999999999999998];
 /** The smallest value of a pair whose end is placed off it by many ulps, or by a few. */
@@ -244,6 +245,14 @@ describe("a candidate answered as itself", () => {
     const keeps = (candidate: FamilyParameters): boolean => seen.push(candidate) > 0;
     polishedPeak("genextreme", values, fit.parameters, null, { candidateLow: CARRIED_LOW, keeps });
     assert.ok(!seen.includes(fit.parameters), inspect(seen));
+  });
+
+  it("not across the sign of a held zero", () => {
+    const values = ridgeSample(SIGNED_ZERO_RIDGE).map((x) => x - RIDGE_HELD);
+    const atPlusZero = fitDistribution(values, "genextreme", 0);
+    assert.ok("parameters" in atPlusZero, inspect(atPlusZero));
+    const answer = polishedPeak("genextreme", values, atPlusZero.parameters, -0);
+    assert.ok(answer === null || Object.is(answer.loc, -0), inspect(answer));
   });
 });
 

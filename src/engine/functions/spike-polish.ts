@@ -324,7 +324,7 @@ export function polishedPeak(
 /** The candidate itself where the climb started from it as it stands (at the held loc, or free with no remainder), settled
  *  on a double, and gained no more than rounding: such a move must not carry a fit across the margin or out of room. */
 function asSettled(family: SpikeFamily, values: readonly number[], start: Point, point: Point, held: number | null): HeldFit[] {
-  const climbedFromIt = held === null ? start.locLow === 0 : start.fit.loc === held;
+  const climbedFromIt = held === null ? start.locLow === 0 : Object.is(start.fit.loc, held);
   const [from, to] = [sampleLoglik(family, start.fit, values), sampleLoglik(family, point.fit, values)];
   return climbedFromIt && point.locLow === 0 && from >= to - roundingOf(to, values) ? [{ fit: start.fit, held }] : [];
 }
