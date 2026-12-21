@@ -6,15 +6,20 @@
 // sweeps than this; it only bounds the work.
 const MAX_SWEEPS = 100;
 
-/** The sweeps a decomposition has run, counted for a test that passes its own. */
+/** The sweeps a decomposition has run, counted for a caller that passes its own; `mayRun`, when given, is asked
+ *  before each sweep and stops the decomposition, unsettled, when it says no. */
 export interface SweepWork {
   sweeps: number;
+  mayRun?: () => boolean;
 }
 
-/** Runs `sweep` until one rotates nothing, or the limit; false when the limit is reached first. */
+/** Runs `sweep` until one rotates nothing, or the limit; false when the limit is reached first or a sweep is refused. */
 export function sweepUntilSettled(sweep: () => boolean, work: SweepWork): boolean {
-  return Array.from({ length: MAX_SWEEPS }).some(() => {
+  const state = { refused: false };
+  const settled = Array.from({ length: MAX_SWEEPS }).some(() => {
+    if (work.mayRun?.() === false) return (state.refused = true);
     work.sweeps += 1;
     return !sweep();
   });
+  return settled && !state.refused;
 }

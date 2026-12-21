@@ -7,7 +7,7 @@
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { identity, type Matrix } from "./matrix-math";
 import { timesPowerOfTwo } from "./scaledNumber";
-import { scaleExponent } from "./equilibration";
+import { largestMagnitude, scaleExponent } from "./equilibration";
 import { sweepUntilSettled, type SweepWork } from "./jacobiSweeps";
 import {
   dot,
@@ -16,6 +16,7 @@ import {
   needsRotation,
   leadingSign,
   rotatePair,
+  type Rotation,
   roundingFloor,
   shiftedMatrix,
   timesSign,
@@ -47,12 +48,97 @@ function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor:
   return true;
 }
 
+/** Below what a pair is taken as orthogonal: "matrix", the matrix's own rounding, or "pair", only its own cosine. In
+ *  "pair" a rotation is permitted when |γ| passes the rounding of the pair's dot product, n·ε times the two columns'
+ *  lengths, and neither column has only subnormal entries. */
+export type RotationFloor = "matrix" | "pair";
+
+// Below this a squared length has lost digits to the subnormal range (2^-1022 is the smallest normal double).
+const SUBNORMAL_RISK = 2 ** -900;
+/** The two powers of two that together bring the pair's largest entry into [1, 2): split in two, as 2^-e alone
+ *  passes the largest double for the smallest entries. */
+function pairShift(largest: number): [number, number] {
+  const exponent = Math.floor(Math.log2(largest));
+  const half = Math.ceil(exponent / 2);
+  return [2 ** -half, 2 ** (half - exponent)];
+}
+
+/** A pair's α, β and γ, and the two powers of two they were taken at (1 and 1 when unshifted). */
+interface ShiftedProducts {
+  products: [number, number, number];
+  shift: [number, number];
+}
+
+/** α, β and γ of a pair; when either squared length is near the subnormals (or has underflowed to 0 though the column
+ *  is not 0), they are taken on the pair shifted together by `largest`'s power of two, which loses nothing and leaves
+ *  the angle between the columns as it is. */
+function pairProducts(wi: readonly number[], wj: readonly number[], products: [number, number, number], largest: number): ShiftedProducts {
+  if (Math.min(products[0], products[1]) >= SUBNORMAL_RISK || largest === 0) return { products, shift: [1, 1] };
+  const shift = pairShift(largest);
+  const [first, second] = shift;
+  const shiftedDot = (a: readonly number[], b: readonly number[]): number =>
+    a.reduce((sum, value, k) => sum + value * first * second * ((b[k] ?? 0) * first * second), 0);
+  return { products: [shiftedDot(wi, wi), shiftedDot(wj, wj), shiftedDot(wi, wj)], shift };
+}
+
+// Below the smallest normal double an entry holds fewer digits than a double, and rotations only shed them.
+const SMALLEST_NORMAL = 2 ** -1022;
+
+/** A column's largest entry and its length, kept up to date as it rotates. */
+interface ColumnSize {
+  largest: number;
+  length: number;
+}
+
+/** `column`'s size, its length taken without underflow. */
+function sizeOf(column: readonly number[]): ColumnSize {
+  const squared = dot(column, column);
+  return { largest: largestMagnitude(column), length: squared >= SUBNORMAL_RISK ? Math.sqrt(squared) : euclidean(column) };
+}
+
+/** Whether a column has nothing to rotate: its entries are all subnormal (or 0), too few digits for rotations to settle. */
+const isSpent = ({ largest }: ColumnSize): boolean => largest < SMALLEST_NORMAL;
+
+// Past this ratio of |β − α| to |γ|, θ = (β − α)/2γ can overflow; the tangent is then 1/2θ to double precision.
+const TANGENT_ONLY = 2 ** 500;
+
+/** jacobiRotation, with the tangent taken as γ/(β − α) where θ would overflow and round the angle to 0. */
+function pairRotation(alpha: number, beta: number, gamma: number): Rotation {
+  if (Math.abs(beta - alpha) <= TANGENT_ONLY * Math.abs(gamma)) return jacobiRotation(alpha, beta, gamma);
+  const tangent = gamma / (beta - alpha);
+  const cos = 1 / Math.hypot(1, tangent);
+  return { cos, sin: tangent * cos };
+}
+
+/** rotate judged on the pair alone: the bar is the product of the two lengths, so a small length does not underflow to
+ *  a zero bar, and the rotation is taken from α, β and γ, which stays right where β underflows beside α; a column
+ *  of only subnormal entries, judged on its own `sizes`, has nothing to rotate. */
+function rotateOnOwnCosine(work: Matrix, vColumns: Matrix, [i, j]: [number, number], sizes: ColumnSize[]): boolean {
+  const [wi = [], wj = []] = [work[i], work[j]];
+  const [si, sj] = [sizes[i], sizes[j]];
+  if (si === undefined || sj === undefined || isSpent(si) || isSpent(sj)) return false;
+  const { products, shift } = pairProducts(wi, wj, [dot(wi, wi), dot(wj, wj), dot(wi, wj)], Math.max(si.largest, sj.largest));
+  const [alpha, beta, gamma] = products;
+  const shifted = (length: number): number => length * shift[0] * shift[1];
+  // The lengths, not √α and √β: a column far smaller than its partner keeps its length where its square underflows.
+  if (Math.abs(gamma) <= Number.EPSILON * wi.length * shifted(si.length) * shifted(sj.length)) return false;
+  const rotation = pairRotation(alpha, beta, gamma);
+  rotatePair(wi, wj, rotation);
+  rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
+  sizes[i] = sizeOf(wi);
+  sizes[j] = sizeOf(wj);
+  return true;
+}
+
 /** Sweeps until one rotates nothing, or the limit; false when the limit is reached first. */
-function orthogonalize(work: Matrix, vColumns: Matrix, sweepWork: SweepWork): boolean {
+function orthogonalize(work: Matrix, vColumns: Matrix, sweepWork: SweepWork, floorKind: RotationFloor = "matrix"): boolean {
   const pairs = upperPairs(work.length);
   // The squared lengths are rotated, so their floor is the squared size of the matrix (unchanged by rotation).
   const floor = roundingFloor(work.reduce((sum, column) => sum + dot(column, column), 0));
-  const sweep = (): boolean => pairs.reduce((rotated, pair) => rotate(work, vColumns, pair, floor) || rotated, false);
+  const sizes = floorKind === "pair" ? work.map((column) => sizeOf(column)) : [];
+  const rotateOne = (pair: [number, number]): boolean =>
+    floorKind === "pair" ? rotateOnOwnCosine(work, vColumns, pair, sizes) : rotate(work, vColumns, pair, floor);
+  const sweep = (): boolean => pairs.reduce((rotated, pair) => rotateOne(pair) || rotated, false);
   return sweepUntilSettled(sweep, sweepWork);
 }
 
@@ -169,11 +255,11 @@ export function singularValueDecomposition(matrix: Matrix, sweepWork: SweepWork 
 /** The thin SVD of a tall matrix kept to its singular values above `cutoff`·σmax, from the same sweeps as
  *  singularValueDecomposition (unsigned); no left vector is completed for the rest, so a rank-deficient matrix with
  *  many rows costs nothing more. #NUM! when the sweeps do not settle. */
-export function tallKeptSvd(matrix: Matrix, cutoff: number): Svd | SpreadsheetError {
+export function tallKeptSvd(matrix: Matrix, cutoff: number, sweepWork: SweepWork = { sweeps: 0 }, floorKind: RotationFloor = "matrix"): Svd | SpreadsheetError {
   const exponent = scaleExponent(matrix.flat());
   const work = transpose(shiftedMatrix(matrix, -exponent));
   const vColumns = identity(work.length);
-  if (!orthogonalize(work, vColumns, { sweeps: 0 })) return NUM_ERROR;
+  if (!orthogonalize(work, vColumns, sweepWork, floorKind)) return NUM_ERROR;
   const norms = work.map(euclidean);
   const threshold = cutoff * Math.max(...norms);
   const kept = norms.map((norm, index) => ({ norm, index })).filter(({ norm }) => norm > threshold);

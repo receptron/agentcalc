@@ -1,6 +1,6 @@
 /**
- * IMPUTE: not an Excel function; it fills the missing cells of a table as scikit-learn's SimpleImputer
- * and KNNImputer do. The rule lives in impute-math.ts.
+ * IMPUTE: not an Excel function; it fills the missing cells of a table as scikit-learn's SimpleImputer,
+ * KNNImputer and IterativeImputer do. The rule lives in impute-math.ts.
  */
 
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
@@ -11,7 +11,7 @@ import { imputed, isImputeMethod, type ImputeMethod } from "./impute-math";
 
 const DEFAULT_NEIGHBOURS = 5;
 
-/** The method: "mean" (the default), "median", "most_frequent" or "knn", in any case. */
+/** The method: "mean" (the default), "median", "most_frequent", "knn" or "iterative", in any case. */
 function methodArg(args: string[], context: FunctionContext): Read<ImputeMethod> {
   if (isLeftOut(args, 1)) return "mean";
   const value = context.evaluateFormula(requiredArg(context, args, 1));
@@ -44,8 +44,8 @@ functionRegistry.register({
   minArgs: 1,
   maxArgs: 4,
   description:
-    'The table with each missing cell (a blank or #N/A) filled from its column, as scikit-learn\'s imputers: "mean" (default), "median", "most_frequent" (the smallest of those tied; a column of text too), or "knn", the mean of the k (default 5) nearest rows by nan_euclidean distance that have the column; a column with no value is left blank; text is #VALUE! but for most_frequent; spills (not an Excel function)',
-  examples: ["IMPUTE(A2:F500)", 'IMPUTE(A1:F500, "knn", 5, TRUE)', 'IMPUTE(A2:C100, "most_frequent")'],
+    'The table with each missing cell (a blank or #N/A) filled from its column, as scikit-learn\'s imputers: "mean" (default), "median", "most_frequent" (the smallest of those tied; a column of text too), "knn", the mean of the k (default 5) nearest rows by nan_euclidean distance that have the column, or "iterative", each column regressed on the others by BayesianRidge round by round until the fills settle or 10 rounds have run (IterativeImputer\'s defaults); a column with no value is left blank; text is #VALUE! but for most_frequent; spills (not an Excel function)',
+  examples: ["IMPUTE(A2:F500)", 'IMPUTE(A1:F500, "knn", 5, TRUE)', 'IMPUTE(A2:C100, "most_frequent")', 'IMPUTE(A2:D300, "iterative")'],
   category: "Statistical",
   spills: true,
 });
