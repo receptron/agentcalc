@@ -9,6 +9,7 @@ import { identity, type Matrix } from "./matrix-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 import { largestMagnitude, scaleExponent } from "./equilibration";
 import { sweepUntilSettled, type SweepWork } from "./jacobiSweeps";
+import { completionCandidates } from "./completion-candidates";
 import {
   dot,
   euclidean,
@@ -180,13 +181,17 @@ function leastCandidate(basis: readonly number[][], estimates: readonly number[]
 
 const unitVector = (index: number, length: number): number[] => Array.from({ length }, (_, at) => (at === index ? 1 : 0));
 
-/** A unit vector orthogonal to `basis`: the first unit coordinate vector with the largest residual, normalised. Only
- *  the coordinates whose estimate can be the largest are projected, one at a time: no rows × rows table is built. */
+// Each projected coordinate costs rows × basis, so projecting every tied coordinate of a tall table grows with rows².
+// Only this many beyond the basis's count are projected: enough that one lies well off the basis, and none is skipped
+// in a table with no more rows than that.
+const MOST_PROJECTED = 64;
+
+/** A unit vector orthogonal to `basis`: of the first coordinates whose estimate can be the largest, the first with
+ *  the largest projected residual, normalised. No rows × rows table is built. */
 function completion(basis: readonly number[][], length: number): number[] {
   const estimates = estimatedResiduals(basis, length);
-  const least = leastCandidate(basis, estimates);
-  const best = estimates.reduce<{ vector: number[]; size: number } | null>((longest, estimate, index) => {
-    if (estimate < least) return longest;
+  const candidates = completionCandidates(estimates, leastCandidate(basis, estimates), MOST_PROJECTED + basis.length);
+  const best = candidates.reduce<{ vector: number[]; size: number } | null>((longest, index) => {
     const vector = residual(unitVector(index, length), basis);
     const size = euclidean(vector);
     return longest === null || size > longest.size ? { vector, size } : longest;
@@ -250,6 +255,16 @@ export function singularValueDecomposition(matrix: Matrix, sweepWork: SweepWork 
   const worked = tallSvd(tall ? matrix : transpose(matrix), sweepWork);
   if (worked === null || !worked.values.every(Number.isFinite)) return NUM_ERROR;
   return signed(tall ? worked : { values: worked.values, u: worked.v, v: worked.u });
+}
+
+/** singularValueDecomposition's values alone, from the same sweeps; no left vector is built or completed, so a
+ *  rank-deficient matrix with many rows costs nothing more. #NUM! where singularValueDecomposition is. */
+export function singularValues(matrix: Matrix): number[] | SpreadsheetError {
+  const tall = matrix.length >= (matrix[0]?.length ?? 0);
+  const right = rightSingularVectors(tall ? matrix : transpose(matrix));
+  if (right === null) return NUM_ERROR;
+  const values = right.shiftedValues.map((value) => timesPowerOfTwo(value, right.exponent));
+  return values.every(Number.isFinite) ? values : NUM_ERROR;
 }
 
 /** The thin SVD of a tall matrix kept to its singular values above `cutoff`·σmax, from the same sweeps as

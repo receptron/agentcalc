@@ -7,15 +7,10 @@ import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError 
 import { finiteOrNum, type Matrix } from "./matrix-math";
 import { euclidean, transpose } from "./linear-algebra-math";
 import { largestMagnitude } from "./equilibration";
-import { singularValueDecomposition } from "./svd-math";
+import { singularValues } from "./svd-math";
 
 /** numpy's ord: a number (±Infinity for "inf" and "-inf"), "fro" or "nuc". */
 export type NormOrder = number | "fro" | "nuc";
-
-const singularValues = (matrix: Matrix): number[] | SpreadsheetError => {
-  const svd = singularValueDecomposition(matrix);
-  return isSpreadsheetErrorValue(svd) ? svd : svd.values;
-};
 
 /** MRANK: how many singular values exceed `tolerance`, by default σmax·max(m, n)·ε as numpy's; one below 0 is #NUM!. */
 export function matrixRank(matrix: Matrix, tolerance?: number): number | SpreadsheetError {

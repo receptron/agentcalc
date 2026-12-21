@@ -11,7 +11,7 @@ import { orthogonalComplement, qrFactorization } from "./factorization-math";
 import { shiftedMatrix, transpose, withLeadingPositive } from "./linear-algebra-math";
 import { finiteOrNum, identity, inverse, NUMPY_VERDICT, refusedAsNumpy, type Matrix } from "./matrix-math";
 import { matrixNorm, type NormOrder } from "./matrix-norm-math";
-import { singularValueDecomposition } from "./svd-math";
+import { singularValueDecomposition, singularValues } from "./svd-math";
 
 /** numpy.kron replaces each entry of A with that multiple of B. */
 export function kroneckerProduct(a: Matrix, b: Matrix): Matrix | SpreadsheetError {
@@ -44,10 +44,10 @@ const centred = (a: Matrix): Matrix => {
 
 /** Order 2 gives σmax/σmin and -2 gives σmin/σmax. Only a zero denominator makes the ratio undefined. */
 function spectralCondition(a: Matrix, order: number): number | SpreadsheetError {
-  const svd = singularValueDecomposition(a);
-  if (isSpreadsheetErrorValue(svd)) return svd;
-  const largest = svd.values[0] ?? 0;
-  const smallest = svd.values.at(-1) ?? 0;
+  const values = singularValues(a);
+  if (isSpreadsheetErrorValue(values)) return values;
+  const largest = values[0] ?? 0;
+  const smallest = values.at(-1) ?? 0;
   return finiteOrNum(order === 2 ? largest / smallest : smallest / largest);
 }
 
