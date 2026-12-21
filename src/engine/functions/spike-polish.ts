@@ -284,7 +284,8 @@ interface HeldFit {
   held: number | null;
 }
 
-/** Whether a fit puts genextreme's end (if beside the data) the margin off the nearest value; t has no end. */
+/** Whether a fit puts genextreme's end (if beside the data) the margin off the nearest value; t has no end, and an end on
+ *  a value is no end here: room refuses it. */
 export function isResolved(family: SpikeFamily, fit: FamilyParameters, values: readonly number[]): boolean {
   const end = family === "genextreme" ? endOf(fit, values, 0) : null;
   return end === null || end.gap >= RESOLVED_ULPS * Number.EPSILON * end.toLoc;
@@ -306,10 +307,11 @@ export function polishedPeak(
   held: number | null,
   { candidateLow = 0, rounds = MAX_ROUNDS, keeps = () => true }: PolishOptions = {},
 ): FamilyParameters | null {
-  const point = settledPoint(family, values, { fit: candidate, locLow: held === null ? candidateLow : 0 }, held, rounds);
+  const start = { fit: candidate, locLow: held === null ? candidateLow : 0 };
+  const point = settledPoint(family, values, start, held, rounds);
   const fits =
     point !== null && isAnswerable(family, values, point, held, keeps)
-      ? [...representable(family, values, point, held, rounds), ...asSettled(family, values, candidate, point, held)]
+      ? [...representable(family, values, point, held, rounds), ...asSettled(family, values, start, point, held)]
       : [];
   return (
     fits
@@ -319,11 +321,12 @@ export function polishedPeak(
   );
 }
 
-/** The candidate itself where it is already a fit (loc held or a double) within rounding of where it settled: a move that
- *  gains no more than rounding must not carry an answerable fit across the margin or out of room. */
-function asSettled(family: SpikeFamily, values: readonly number[], candidate: FamilyParameters, point: Point, held: number | null): HeldFit[] {
-  const [from, to] = [sampleLoglik(family, candidate, values), sampleLoglik(family, point.fit, values)];
-  return point.locLow === 0 && from >= to - roundingOf(to, values) ? [{ fit: candidate, held }] : [];
+/** The candidate itself where the climb started from it as it stands (at the held loc, or free with no remainder), settled
+ *  on a double, and gained no more than rounding: such a move must not carry a fit across the margin or out of room. */
+function asSettled(family: SpikeFamily, values: readonly number[], start: Point, point: Point, held: number | null): HeldFit[] {
+  const climbedFromIt = held === null ? start.locLow === 0 : start.fit.loc === held;
+  const [from, to] = [sampleLoglik(family, start.fit, values), sampleLoglik(family, point.fit, values)];
+  return climbedFromIt && point.locLow === 0 && from >= to - roundingOf(to, values) ? [{ fit: start.fit, held }] : [];
 }
 
 /** Which polished points may be answered, given the loglik they reach. */

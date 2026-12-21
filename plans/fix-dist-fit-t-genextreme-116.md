@@ -51,8 +51,9 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
   carried loc before any double is tried, so a climb toward the normal cannot become a fit through rounding loc.
 - **A margin for the end.** genextreme's answer must put its end at least `RESOLVED_ULPS` ulps of the end's distance
   to loc off the nearest value: a margin over the scale's rounding, inside which the fit's loglik turns on the scale's
-  last bits and polishing the answer again can move it. Such a held ridge is `#NUM!`, as on main. A candidate that is
-  already a fit and within rounding of where it settles is answered as itself, so polishing an answer at the margin
+  last bits and polishing the answer again can move it. Such a held ridge is `#NUM!`, as on main. A candidate the climb
+  started from as it stands (at the held loc, or free with no remainder) and within rounding of where it settles is
+  answered as itself, so polishing an answer at the margin
   again cannot carry it across. t has no end and no margin.
 - **Far from 0 the answer is a held peak.** It is the peak with loc held at a double about the free peak: polished
   again with loc held there it stays; with loc free it may climb to another basin.

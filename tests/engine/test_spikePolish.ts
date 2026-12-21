@@ -189,6 +189,9 @@ const FAR_SAMPLES: [SpikeFamily, number[]][] = [
 /** Fréchet-shaped samples (quantiles of exp(−x^−1/a) at these a) whose peak with loc held at 1 sits on a ridge where the
  *  end's gap is far finer than the values' distance to loc. */
 const RIDGE_HELD = 1;
+/** A t candidate at a loc other than the held one, and a remainder a free candidate carries. */
+const OFF_HELD = { values: [0, 1, 2, 3, 50], candidate: { shapes: [0.05], loc: 0, scale: 1e-5 }, held: -1 };
+const CARRIED_LOW = 1e-17;
 /** A t sample whose last value, mirrored, leaves every held-at-0 t likelihood as it is. */
 const T_MIRROR = [-5.474178435810781, -0.18267581368159952, 0.999999999999998];
 /** The smallest value of a pair whose end is placed off it by many ulps, or by a few. */
@@ -229,6 +232,20 @@ const NORMAL_PAIRS = [
 ];
 /** A held t peak, and the factor its copy is scaled by, past where the variance times 2π overflows. */
 const [HELD_T_PEAK, HELD_T_SCALE] = [[1, 1, 12], 1e153];
+
+describe("a candidate answered as itself", () => {
+  it("only where the climb started from it: at the held loc, or free with no remainder", () => {
+    const elsewhere = polishedPeak("t", OFF_HELD.values, OFF_HELD.candidate, OFF_HELD.held);
+    assert.ok(elsewhere === null || elsewhere.loc === OFF_HELD.held, inspect(elsewhere));
+    const values = [0, 1, 2, 4, 8, 16];
+    const fit = fitDistribution(values, "genextreme", null);
+    assert.ok("parameters" in fit, inspect(fit));
+    const seen: FamilyParameters[] = [];
+    const keeps = (candidate: FamilyParameters): boolean => seen.push(candidate) > 0;
+    polishedPeak("genextreme", values, fit.parameters, null, { candidateLow: CARRIED_LOW, keeps });
+    assert.ok(!seen.includes(fit.parameters), inspect(seen));
+  });
+});
 
 describe("polishing a candidate", () => {
   it("climb a stop short of the peak onto scipy's polished peak, at the held loc exactly", () => {
