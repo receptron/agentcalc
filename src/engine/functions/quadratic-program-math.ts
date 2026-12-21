@@ -198,8 +198,8 @@ function givenMultipliers(spec: QuadraticProgramSpec, run: Searched): number[] |
 /** The rows as given, in the search's constraint order: the equalities, the boxes, the inequalities. */
 const givenRows = (run: Searched): Constraint[] => [...run.rows.filter((row) => row.equality), ...run.boxes, ...run.rows.filter((row) => !row.equality)];
 
-/** At a certified point, the exact multipliers of the held rows as given, each rounded once; #NUM! where one is past
- *  the largest number. */
+/** At a certified point, the exact multipliers of the held rows as given, each rounded once; #NUM! where one rounds
+ *  to infinity. */
 function certifiedMultipliers(spec: QuadraticProgramSpec, run: Searched): number[] | SpreadsheetError {
   const rows = givenRows(run);
   const { working, x } = run.found;

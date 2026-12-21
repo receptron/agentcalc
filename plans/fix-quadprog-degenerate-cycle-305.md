@@ -41,7 +41,7 @@ at random.
 - At a certified point, the objective is ½·xᵀ·Q·x + c·x summed exactly over the given Q and rounded once
   (`exactObjective`), since the terms can cancel past a rounded Q·x (review round 9). Each held row's multiplier is its
   exact value on the row as given, det Aⱼ / det A by Cramer's rule in BigInt, rounded once (`exactMultipliers`); one
-  past the largest number makes the multiplier helper `#NUM!`, while QUADPROG, which spills no multipliers, still
+  that rounds to infinity makes the multiplier helper `#NUM!`, while QUADPROG, which spills no multipliers, still
   answers x and the objective (review round 11). A refit in doubles, rescaled through a row's
   power-of-two scaling, could come out wrong in sign or size, infinite included (review rounds 9 and 10). The search
   checks the certificate only where the caller opted in, so other callers do no BigInt work (review round 10).
@@ -79,7 +79,7 @@ at random.
   against every row, and its objective against the exact optimum found by enumerating every active set in rational
   arithmetic over the stored doubles (the script is posted on the PR). The oracle also checks that Q is exactly
   symmetric, that the reported objective is f(x) rounded once, and that every multiplier is finite and every
-  inequality multiplier is 0 or more, and that x and the multipliers satisfy stationarity on the rows as given (a box
-  side may carry the rest).
+  inequality multiplier is 0 or more, and, within a relative tolerance on the rounded weights, that x and the multipliers
+  satisfy stationarity (a box side may carry the rest) and complementarity on the rows as given.
 - `MINIMIZE` and `SURVREG` are checked end to end on main and here: every such formula the test suites hold gives the
   same answer.

@@ -6,7 +6,7 @@
 import { dyadicOf, exactTotal, productOf, roundedToDouble } from "./dyadic-sum-math";
 import type { Matrix } from "./matrix-math";
 
-/** The objective at x, rounded once; ±Infinity past the largest number. */
+/** The objective at x, rounded once, to ±Infinity where it rounds past the largest double. */
 export function exactObjective(q: Matrix, c: readonly number[], x: readonly number[]): number {
   const at = x.map(dyadicOf);
   const half = at.map((entry) => ({ ...entry, power: entry.power - 1 }));

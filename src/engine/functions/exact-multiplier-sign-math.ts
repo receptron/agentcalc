@@ -80,7 +80,7 @@ export function exactMultiplierSign(normals: Matrix, q: Matrix, c: readonly numb
   return whole === 0 ? undefined : whole * determinantSign(rowsWith(j));
 }
 
-/** numerator / denominator rounded once; ±Infinity past the largest number. */
+/** numerator / denominator rounded once, to ±Infinity where it rounds past the largest double. */
 function signedRatio(numerator: bigint, denominator: bigint): number {
   if (numerator === 0n) return 0;
   const magnitude = roundedRatio(numerator < 0n ? -numerator : numerator, denominator < 0n ? -denominator : denominator);
