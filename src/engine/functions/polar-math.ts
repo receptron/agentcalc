@@ -96,7 +96,9 @@ function tallPolar(a: Matrix, side: PolarSide): Polar | SpreadsheetError {
   const w = transpose(orthonormalColumns(imageColumns, a.length));
   const product = multiply(w, transpose(svd.v));
   const u = isSpreadsheetErrorValue(product) ? product : finiteOrNum(product);
-  const p = (): Matrix | SpreadsheetError => finiteOrNum(shiftedMatrix(scaledGram(side === "right" ? svd.v : w, svd.shiftedValues), svd.exponent));
+  const valuesFinite = svd.shiftedValues.every((value) => Number.isFinite(timesPowerOfTwo(value, svd.exponent)));
+  const p = (): Matrix | SpreadsheetError =>
+    valuesFinite ? finiteOrNum(shiftedMatrix(scaledGram(side === "right" ? svd.v : w, svd.shiftedValues), svd.exponent)) : NUM_ERROR;
   return isSpreadsheetErrorValue(u) ? u : { u, p };
 }
 

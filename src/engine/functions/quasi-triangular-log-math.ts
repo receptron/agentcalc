@@ -10,7 +10,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { gaussRule } from "./gauss-nodes-math";
 import { shiftedMatrix, transpose } from "./linear-algebra-math";
 import { identity, inverse, multiply, type Matrix } from "./matrix-math";
-import { diagonalBlocks, quasiTriangularRoot, tinyBlockHalfShift, type Block } from "./quasi-triangular-root-math";
+import { diagonalBlocks, quasiTriangularRoot, tinyHalfShift, type Block } from "./quasi-triangular-root-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 // With ‖X‖₁ at most this, the [m/m] Padé approximant of log(I + X) for the degree below is accurate to rounding.
@@ -66,11 +66,11 @@ function padeLogarithm(x: Matrix): Matrix | SpreadsheetError {
   }, zero);
 }
 
-/** log of T's standard 2×2 block at `start`: log of the block shifted by 2^-2h for its tiny-block half shift h, plus
+/** log of T's standard 2×2 block at `start`: log of the block shifted by 2^-2h for its tiny half shift h, plus
  *  2h·ln 2 on the diagonal. */
 function pairLogarithm(t: Matrix, start: number): Matrix {
   const block = [0, 1].map((i) => [0, 1].map((j) => t[start + i]?.[start + j] ?? 0));
-  const half = tinyBlockHalfShift(block);
+  const half = tinyHalfShift(block);
   return pairLogarithmInRange(shiftedMatrix(block, -2 * half)).map((row, i) => row.map((value, j) => value + (i === j ? 2 * half * Math.LN2 : 0)));
 }
 

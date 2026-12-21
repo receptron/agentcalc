@@ -21,7 +21,7 @@ export interface RealSchur {
 }
 
 // gees's smlnum = √safmin/ε and bignum = 1/smlnum, as powers of two.
-const SMALL_NORM = 2 ** -459;
+export const SMALL_NORM = 2 ** -459;
 const BIG_NORM = 1 / SMALL_NORM;
 // hseqr clears T below its first subdiagonal.
 const SUBDIAGONALS_KEPT = 1;

@@ -9,6 +9,7 @@ import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../sp
 import { halfScaleExponent } from "./equilibration";
 import { shiftedMatrix, solveSystem } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
+import { SMALL_NORM } from "./real-schur-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 const HALF = 0.5;
@@ -45,13 +46,14 @@ function rootRealPart(theta: number, mu: number): number {
   return theta >= 0 ? Math.sqrt(HALF * (modulus + theta)) : mu / Math.sqrt(2 * (modulus - theta));
 }
 
-/** Half the even power of two a block whose entries are all below 1 is shifted up by, so that its modulus is not
- *  rounded at the bottom of the range: 0 for any other block, which a shift down could flush. */
-export const tinyBlockHalfShift = (block: Matrix): number => Math.min(0, halfScaleExponent(block.flat()));
+/** Half the even power of two a matrix whose entries are all below gees's smallest scaled norm is shifted up by, so
+ *  that its eigenvalues are not rounded at the bottom of the range; 0 for any other, where the shift's ln 2 multiple
+ *  would cancel a small logarithm or a shift down could flush an entry. */
+export const tinyHalfShift = (m: Matrix): number => (m.every((row) => row.every((value) => Math.abs(value) < SMALL_NORM)) ? halfScaleExponent(m.flat()) : 0);
 
-/** The principal root of a standard 2×2 block B, from B shifted by 2^-2h for its tiny-block half shift h, times 2^h. */
+/** The principal root of a standard 2×2 block B, from B shifted by 2^-2h for its tiny half shift h, times 2^h. */
 function rootOfPair(block: Matrix): Matrix {
-  const half = tinyBlockHalfShift(block);
+  const half = tinyHalfShift(block);
   return rootOfPairInRange(shiftedMatrix(block, -2 * half)).map((row) => row.map((value) => timesPowerOfTwo(value, half)));
 }
 

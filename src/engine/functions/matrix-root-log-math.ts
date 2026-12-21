@@ -6,11 +6,10 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { halfScaleExponent } from "./equilibration";
 import { shiftedMatrix, transpose } from "./linear-algebra-math";
 import { finiteOrNum, identity, isSingularAsMinverse, isSquare, multiply, type Matrix } from "./matrix-math";
 import { quasiTriangularLogarithm } from "./quasi-triangular-log-math";
-import { quasiTriangularRoot } from "./quasi-triangular-root-math";
+import { diagonalBlocks, quasiTriangularRoot, tinyHalfShift } from "./quasi-triangular-root-math";
 import { realSchur, type RealSchur } from "./real-schur-math";
 
 /** a·b for two square matrices of one size, which multiply cannot refuse. */
@@ -21,8 +20,22 @@ const times = (a: Matrix, b: Matrix): Matrix => {
 
 const isUpperTriangular = (a: Matrix): boolean => a.every((row, i) => row.every((value, j) => j >= i || value === 0));
 
-/** A's real Schur form; an upper triangular A is its own, so a scaling for its largest entry cannot erase its smallest. */
-const schurForm = (a: Matrix): RealSchur | SpreadsheetError => (isUpperTriangular(a) ? { t: a.map((row) => [...row]), z: identity(a.length) } : realSchur(a));
+/** Whether a 2×2 diagonal block is in standard form (equal diagonal entries, off-diagonal ones of opposite signs) with
+ *  nothing below the next diagonal entry to its left. */
+const isStandardPair = (a: Matrix, start: number): boolean =>
+  a[start]?.[start] === a[start + 1]?.[start + 1] &&
+  Math.sign(a[start]?.[start + 1] ?? 0) * Math.sign(a[start + 1]?.[start] ?? 0) < 0 &&
+  (a[start + 2]?.[start + 1] ?? 0) === 0;
+
+/** Whether A is already a standard real Schur form: zero below its first subdiagonal, and its 2×2 blocks standard. */
+const isStandardQuasiTriangular = (a: Matrix): boolean =>
+  a.every((row, i) => row.every((value, j) => j >= i - 1 || value === 0)) &&
+  diagonalBlocks(a).every(({ start, size }) => size === 1 || isStandardPair(a, start));
+
+/** A's real Schur form; one already standard (an upper triangular one, or one with standard pairs) is its own, so
+ *  neither a scaling for its largest entry nor the iteration's deflation can erase its smallest. */
+const schurForm = (a: Matrix): RealSchur | SpreadsheetError =>
+  isStandardQuasiTriangular(a) ? { t: a.map((row) => [...row]), z: identity(a.length) } : realSchur(a);
 
 /** f(A) = Z·f(T)·Zᵀ through the real Schur form of a square A, and f(Aᵀ)ᵀ for a lower triangular A, so that it too
  *  is its own Schur form; #VALUE! when A is not square. */
@@ -38,10 +51,6 @@ function throughSchur(a: Matrix, f: (t: Matrix) => Matrix | SpreadsheetError): M
   return isSpreadsheetErrorValue(fT) ? fT : finiteOrNum(times(times(schur.z, fT), transpose(schur.z)));
 }
 
-/** Half the even power of two a matrix whose entries are all below 1 is shifted up by, so that the Schur form's
- *  rotations do not round its eigenvalues among subnormals: 0 for any other matrix, which a shift down could flush. */
-const tinyMatrixHalfShift = (a: Matrix): number => Math.min(0, halfScaleExponent(a.flat()));
-
 /** f(A) for a square A that MINVERSE does not refuse as singular (a singular one's zero eigenvalues reach the Schur
  *  form moved off 0 by rounding, so neither its root nor, it has none, its logarithm is found reliably), from A
  *  shifted by 2^-2h for its half shift h, with `unshift` bringing the answer back. */
@@ -51,7 +60,7 @@ function nonsingularThroughSchur(
   unshift: (answer: Matrix, half: number) => Matrix,
 ): Matrix | SpreadsheetError {
   if (isSquare(a) && isSingularAsMinverse(a)) return NUM_ERROR;
-  const half = tinyMatrixHalfShift(a);
+  const half = tinyHalfShift(a);
   const answer = throughSchur(shiftedMatrix(a, -2 * half), f);
   return isSpreadsheetErrorValue(answer) ? answer : unshift(answer, half);
 }

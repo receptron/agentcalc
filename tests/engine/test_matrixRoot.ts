@@ -229,7 +229,14 @@ it("keeps U orthonormal, with resolved signs, where singular values are rounding
     "overflowing image",
     TOLERANCE,
   );
-  expectAll([["=MPOLAR({1.4E308;1.4E308})", NUM]]);
+  // P is #NUM! wherever a singular value passes the largest number, as scipy's is infinite, though its shifted Gram
+  // product would round to finite entries.
+  expectAll([
+    ["=MPOLAR({1.4E308;1.4E308})", NUM],
+    ['=MPOLAR({1.4E308;1.4E308},"P","left")', NUM],
+    ['=MPOLAR({1.4E308;1.4E308},,"left")', NUM],
+    ['=MPOLAR({1.4E308,1.4E308},"P")', NUM],
+  ]);
 });
 
 it("keeps a lower triangular matrix's diagonal, as an upper triangular one's, however wide its range", () => {
@@ -290,6 +297,48 @@ it("answers a subnormal matrix's root, logarithm and polar factor as its unit-sc
     ['=MPOLAR({5E-324,5E-324;0,5E-324},"U")', '=MPOLAR({1,1;0,1},"U")'],
     ['=MPOLAR({5E-324,0;5E-324,5E-324},"U")', '=MPOLAR({1,0;1,1},"U")'],
   ].forEach(([tiny = "", unit = ""]) => close(matrix(spilledBeside(tiny, [[]])), matrix(spilledBeside(unit, [[]])), tiny, TOLERANCE));
+});
+
+it("keeps small logarithms near 1, and a standard pair the Schur iteration would split", () => {
+  const nearOne: [string, number][] = [
+    ["1-2^-53", 1 - 2 ** -53],
+    ["0.999999999999", 0.999999999999],
+    ["0.5", 0.5],
+    ["1E-300", 1e-300],
+  ];
+  nearOne.forEach(([formula, value]) => {
+    const log = matrix(spilledBeside(`=MLOGM(${formula})`, [[]]))[0]?.[0] ?? 0;
+    assert.ok(Math.abs(log - Math.log(value)) <= TOLERANCE * Math.abs(Math.log(value)), `MLOGM(${formula}) = ${log}`);
+  });
+  // The pair's off-diagonal entries are far below rounding of its diagonal, so the iteration deflates it to -1, -1.
+  const root = matrix(spilledBeside("=MSQRTM({-1,1E-150;-1E-150,-1})", [[]]));
+  close(
+    root,
+    [
+      [5e-151, 1],
+      [-1, 5e-151],
+    ],
+    "standard pair root",
+    TOLERANCE,
+  );
+  assert.ok(Math.abs((root[0]?.[0] ?? 0) - 5e-151) <= TOLERANCE * 5e-151, "standard pair root's diagonal");
+  close(
+    matrix(spilledBeside("=MLOGM({-1,1E-150;-1E-150,-1})", [[]])),
+    [
+      [0, Math.PI],
+      [-Math.PI, 0],
+    ],
+    "standard pair log",
+    TOLERANCE,
+  );
+  // A standard pair followed by a nonzero subdiagonal entry is not yet a Schur form.
+  const coupled = [
+    [2, 1, 0],
+    [-1, 2, 1],
+    [0, 1, 2],
+  ];
+  const coupledRoot = matrix(matrixSquareRoot(coupled), "coupled pair");
+  close(product(coupledRoot, coupledRoot), coupled, "coupled pair", PROPERTY_TOLERANCE);
 });
 
 it("refuses an answer past the sheet's size before building it, and builds only the part asked for", () => {
