@@ -2,7 +2,8 @@
  * DIST.FIT's fits of t, triang, pareto, genpareto, genextreme and truncnorm. pareto with loc held is
  * scipy's closed form. scipy fits the others with its generic Nelder-Mead from one rough start and stops
  * near a maximum; DIST.FIT climbs the same likelihood from several starts on the data standardised by
- * mean and standard deviation (simplex-fit-math.ts), and keeps the highest peak. Where the likelihood has
+ * the mean (or, with loc held, about the held loc) and the standard deviation (simplex-fit-math.ts), and
+ * keeps the highest peak. Where the likelihood has
  * no maximum (genpareto's c below −1 or genextreme's above 1 let one density grow without bound), the
  * fit is #NUM!. truncnorm's a and b follow from loc and scale: the likelihood is highest with the cut at
  * the smallest and largest value, so only loc and scale are searched.
@@ -46,7 +47,8 @@ const [LOWER_QUARTILE, MEDIAN, UPPER_QUARTILE] = [0.25, 0.5, 0.75];
 const GUMBEL_SCALE = Math.sqrt(6) / Math.PI;
 const EULER_GAMMA = 0.5772156649015329;
 const T_START_DFS = [1, 5, 30];
-/** A finite df beats the normal limit only by more than this share of its loglik; rounding stays far below. */
+/** A finite df beats the normal limit only by more than this share of the limit's size and of one per value; rounding
+ *  stays far below. */
 const T_LIMIT_MARGIN = 1e-9;
 const EXTREME_START_SHAPES = [-0.5, 0, 0.5];
 const PARETO_START_SHAPES = [-0.5, 0, 0.5];

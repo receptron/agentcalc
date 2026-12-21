@@ -267,7 +267,7 @@ function settledPoint(family: SpikeFamily, values: readonly number[], point: Poi
 
 /** A settled point as fits: where its loc is a double, the point itself with loc as held; else the peaks with loc held
  *  at each of the two doubles about it, as a fit must have one. Each starts with genextreme's end where the point has
- *  it (the scale moved by c times the loc's move), so rounding loc cannot leave a value outside the support. */
+ *  it (c times the carried loc minus the held loc added to the scale), so rounding loc cannot leave a value outside the support. */
 function representable(family: SpikeFamily, values: readonly number[], { fit, locLow }: Point, held: number | null, rounds: number): HeldFit[] {
   if (locLow === 0) return [{ fit, held }];
   const [shape = Number.NaN] = fit.shapes;

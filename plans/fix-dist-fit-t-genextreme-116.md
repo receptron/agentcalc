@@ -43,7 +43,7 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
   answer is the higher of the peaks with loc held at the two doubles about it, each settled with its room judged about
   that double, and admitted by the free fit's own test (genextreme's free shape bound, t's normal limit): far from 0 the best representable fit need not sit at the nearest double,
   and either double can fail on its own (a value outside the support, a spike on a value). Each held climb starts with
-  genextreme's end where the point had it (the scale moved by c times loc's move). A free candidate's loc is carried
+  genextreme's end where the point had it (c times the carried loc minus the held loc added to the scale). A free candidate's loc is carried
   from the search's standardised units, not rounded on restoring.
 - **t's normal limit** is the normal at the mean, from deviations about a value, so data far from 0 keep the mean's
   rest: no double need hold the mean. Its loglik is formed in logs from deviations scaled by the largest, and a peak
