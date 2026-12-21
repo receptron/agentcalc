@@ -411,7 +411,7 @@ function slopeAlong(search: Search, at: Iterate, row: RowAt, direction: number[]
   });
   const allTerms = [stencil.atX * atX, ...terms];
   const slope = allTerms.reduce((total, term) => total + term, 0);
-  const rounding = Number.EPSILON * allTerms.reduce((total, term) => total + Math.abs(term), 0);
+  const rounding = allTerms.reduce((total, term) => total + Number.EPSILON * Math.abs(term), 0);
   return Number.isFinite(slope) ? { slope, rounding } : undefined;
 }
 
@@ -443,19 +443,18 @@ function stalled(search: Search, state: State, step: Step, feasible: boolean): O
 const squaredMiss = (values: Values): number =>
   values.inequality.reduce((total, value) => total + Math.max(value, 0) ** 2, 0) + values.equality.reduce((total, value) => total + value ** 2, 0);
 
-/** Whether the squared miss at `values` is below `factor` times the start's; where the start's squares overflow, the
- *  misses are compared scaled by their largest entry, so a finite miss that falls still reads as falling. */
-function missFalls(values: Values, startValues: Values, start: number, factor: number): boolean {
-  if (Number.isFinite(start)) return squaredMiss(values) < factor * start;
-  return scaledMissNorm(values) < Math.sqrt(factor) * scaledMissNorm(startValues);
-}
+const missesOf = (values: Values): number[] => [...values.inequality.map((value) => Math.max(value, 0)), ...values.equality.map(Math.abs)];
+const largestMiss = (values: Values): number => missesOf(values).reduce((most, miss) => Math.max(most, miss), 0);
+const scaledSquaredMiss = (values: Values, scale: number): number => missesOf(values).reduce((total, miss) => total + (miss / scale) ** 2, 0);
 
-/** The miss's Euclidean length, computed scaled by its largest entry so it does not overflow where it is finite. */
-function scaledMissNorm(values: Values): number {
-  const misses = [...values.inequality.map((value) => Math.max(value, 0)), ...values.equality.map(Math.abs)];
-  const largest = misses.reduce((most, miss) => Math.max(most, miss), 0);
-  if (largest === 0 || !Number.isFinite(largest)) return largest;
-  return largest * Math.sqrt(misses.reduce((total, miss) => total + (miss / largest) ** 2, 0));
+/** Whether the squared miss at `values` is below `factor` times the start's. Where the start's squares overflow and a
+ *  constraint LAMBDA is given, both misses are divided by one common scale first, so a finite miss that falls reads as
+ *  falling; with linear rows alone the comparison is as it was before LAMBDA rows existed. */
+function missFalls(search: Search, values: Values, startValues: Values, start: number, factor: number): boolean {
+  const { inequalities, equalities } = search.problem.constraints;
+  const scale = Math.max(largestMiss(values), largestMiss(startValues));
+  if (Number.isFinite(start) || (!inequalities && !equalities) || !Number.isFinite(scale)) return squaredMiss(values) < factor * start;
+  return scaledSquaredMiss(values, scale) < factor * scaledSquaredMiss(startValues, scale);
 }
 
 /** The point along a restoration step where the squared miss falls by its sufficient share and f is finite; null when
@@ -472,7 +471,7 @@ function restoredPoint(search: Search, at: Iterate, d: number[], sufficient: num
     );
     const values = valuesAt(search, x);
     if (search.malformed) return null;
-    const falls = !isSpreadsheetErrorValue(values) && missFalls(values, at.values, start, 1 - sufficient * share);
+    const falls = !isSpreadsheetErrorValue(values) && missFalls(search, values, at.values, start, 1 - sufficient * share);
     misses.fell ||= falls;
     const value = falls ? objectiveAt(search, x) : Infinity;
     if (Number.isFinite(value) && !isSpreadsheetErrorValue(values)) return { x, value, values };

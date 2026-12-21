@@ -307,6 +307,19 @@ describe("the search with LAMBDA constraints: the fallback's edges", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,-p/4),0,0,2,,,,,,LAMBDA(p,1E155*(1-p^3)))", [2], -0.5);
   });
 
+  it("reads a falling miss as falling where every row's square overflows, rows repeated or not", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,-p/4),0,0,2,,,,,,LAMBDA(p,1.5E308*MAX(0,1-(2*p)^5)*{1,1}))", [2], -0.5);
+  });
+
+  it("keeps the comparison of linear rows alone where their squares overflow", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,,,,,{1;1},{2E155;1})"), ["#N/A"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,IF(p>1,1/0,0)),0,0,,,,,{1;1},{2E155;1})"), ["#N/A"]);
+  });
+
+  it("keeps a row whose measured slope is large next to rounding, though the stencil's terms sum past overflow", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,-131072*p),0,0,131072,,,,,,LAMBDA(p,2^1005*(MIN(p,100000)/65536-1)))", [65536], -8589934592);
+  });
+
   it("answers an error on an ordinary step as it is, without the fallback's retry", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p/4),0,-0.5,3,,,,,,LAMBDA(p,IF(AND(p> -0.5,p< -0.49),1/0,10*(1-p^2))))"), ["#DIV/0!"]);
   });
