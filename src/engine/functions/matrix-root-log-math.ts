@@ -1,7 +1,7 @@
 /**
  * MSQRTM and MLOGM: the principal square root and logarithm of a real square matrix, as scipy.linalg's sqrtm and
  * logm answer them where that answer is real. Both work on a real Schur form A = Z·T·Zᵀ (real-schur-math.ts; an
- * upper triangular A is its own, as scipy takes it) and answer Z·f(T)·Zᵀ, f(T) from quasi-triangular-root-math.ts
+ * triangular A is its own, a lower triangular one through its transpose) and answer Z·f(T)·Zᵀ, f(T) from quasi-triangular-root-math.ts
  * and quasi-triangular-log-math.ts. Pure.
  */
 
@@ -23,9 +23,14 @@ const isUpperTriangular = (a: Matrix): boolean => a.every((row, i) => row.every(
 /** A's real Schur form; an upper triangular A is its own, so a scaling for its largest entry cannot erase its smallest. */
 const schurForm = (a: Matrix): RealSchur | SpreadsheetError => (isUpperTriangular(a) ? { t: a.map((row) => [...row]), z: identity(a.length) } : realSchur(a));
 
-/** f(A) = Z·f(T)·Zᵀ through the real Schur form of a square A; #VALUE! when it is not square. */
+/** f(A) = Z·f(T)·Zᵀ through the real Schur form of a square A, and f(Aᵀ)ᵀ for a lower triangular A, so that it too
+ *  is its own Schur form; #VALUE! when A is not square. */
 function throughSchur(a: Matrix, f: (t: Matrix) => Matrix | SpreadsheetError): Matrix | SpreadsheetError {
   if (!isSquare(a)) return VALUE_ERROR;
+  if (!isUpperTriangular(a) && isUpperTriangular(transpose(a))) {
+    const ofTranspose = throughSchur(transpose(a), f);
+    return isSpreadsheetErrorValue(ofTranspose) ? ofTranspose : transpose(ofTranspose);
+  }
   const schur = schurForm(a);
   if (isSpreadsheetErrorValue(schur)) return schur;
   const fT = f(schur.t);

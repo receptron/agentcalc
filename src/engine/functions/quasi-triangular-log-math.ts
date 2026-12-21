@@ -3,14 +3,14 @@
  * inverse scaling and squaring (Kenney and Laub 1989): T's square root taken k times until it lies within a quarter
  * of I in the 1-norm, then log(I + X) by the Gauss–Legendre rule, which equals the diagonal Padé approximant, times
  * 2^k. The diagonal blocks are then set from their closed forms (Higham 2008, §11.4): repeated roots round an
- * eigenvalue toward 1 and so lose its logarithm, while the entries above stay accurate. Pure.
+ * eigenvalue toward 1 and so lose its logarithm. The entries above are accurate normwise only. Pure.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { gaussRule } from "./gauss-nodes-math";
-import { transpose } from "./linear-algebra-math";
+import { shiftedMatrix, transpose } from "./linear-algebra-math";
 import { identity, inverse, multiply, type Matrix } from "./matrix-math";
-import { diagonalBlocks, quasiTriangularRoot, type Block } from "./quasi-triangular-root-math";
+import { diagonalBlocks, quasiTriangularRoot, tinyBlockHalfShift, type Block } from "./quasi-triangular-root-math";
 import { timesPowerOfTwo } from "./scaledNumber";
 
 // With ‖X‖₁ at most this, the [m/m] Padé approximant of log(I + X) for the degree below is accurate to rounding.
@@ -66,10 +66,18 @@ function padeLogarithm(x: Matrix): Matrix | SpreadsheetError {
   }, zero);
 }
 
+/** log of T's standard 2×2 block at `start`: log of the block shifted by 2^-2h for its tiny-block half shift h, plus
+ *  2h·ln 2 on the diagonal. */
+function pairLogarithm(t: Matrix, start: number): Matrix {
+  const block = [0, 1].map((i) => [0, 1].map((j) => t[start + i]?.[start + j] ?? 0));
+  const half = tinyBlockHalfShift(block);
+  return pairLogarithmInRange(shiftedMatrix(block, -2 * half)).map((row, i) => row.map((value, j) => value + (i === j ? 2 * half * Math.LN2 : 0)));
+}
+
 /** log of a standard 2×2 block B with eigenvalues θ ± μi: ln|λ|·I + (arg λ/μ)·(B − θ·I), with b/μ and c/μ taken as
  *  ±√|b|/√|c| and ±√|c|/√|b| so that a tiny μ cannot overflow arg λ/μ. */
-function pairLogarithm(t: Matrix, start: number): Matrix {
-  const [a, b, c, d] = [t[start]?.[start] ?? 0, t[start]?.[start + 1] ?? 0, t[start + 1]?.[start] ?? 0, t[start + 1]?.[start + 1] ?? 0];
+function pairLogarithmInRange(block: Matrix): Matrix {
+  const [a, b, c, d] = [block[0]?.[0] ?? 0, block[0]?.[1] ?? 0, block[1]?.[0] ?? 0, block[1]?.[1] ?? 0];
   const theta = (a + d) / 2;
   const [rootB, rootC] = [Math.sqrt(Math.abs(b)), Math.sqrt(Math.abs(c))];
   const angle = Math.atan2(rootB * rootC, theta);

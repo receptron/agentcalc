@@ -76,10 +76,12 @@ const orthonormalColumns = (columns: Matrix, length: number): Matrix =>
     return [...basis, size > DEPENDENT_SHARE * euclidean(scaled) ? remaining.map((value) => value / size) : completion(basis, length)];
   }, []);
 
-/** The columns of A·V, each from A itself unless that overflows, then from A shifted into [1, 2). */
+/** The columns of A·V from A shifted into [1, 2) where that shift is up (exact), else each from A itself unless that
+ *  overflows, then from the shifted A. */
 function images(a: Matrix, v: Matrix): Matrix | SpreadsheetError {
-  const plain = multiply(a, v);
-  const shifted = multiply(shiftedMatrix(a, -scaleExponent(a.flat())), v);
+  const exponent = scaleExponent(a.flat());
+  const shifted = multiply(shiftedMatrix(a, -exponent), v);
+  const plain = exponent < 0 ? shifted : multiply(a, v);
   if (isSpreadsheetErrorValue(plain) || isSpreadsheetErrorValue(shifted)) return NUM_ERROR;
   const [plainColumns, shiftedColumns] = [transpose(plain), transpose(shifted)];
   return plainColumns.map((column, j) => (column.every(Number.isFinite) ? column : (shiftedColumns[j] ?? column)));
@@ -94,8 +96,8 @@ function tallPolar(a: Matrix, side: PolarSide): Polar | SpreadsheetError {
   const w = transpose(orthonormalColumns(imageColumns, a.length));
   const product = multiply(w, transpose(svd.v));
   const u = isSpreadsheetErrorValue(product) ? product : finiteOrNum(product);
-  const values = svd.shiftedValues.map((value) => timesPowerOfTwo(value, svd.exponent));
-  return isSpreadsheetErrorValue(u) ? u : { u, p: () => finiteOrNum(scaledGram(side === "right" ? svd.v : w, values)) };
+  const values = (): number[] => svd.shiftedValues.map((value) => timesPowerOfTwo(value, svd.exponent));
+  return isSpreadsheetErrorValue(u) ? u : { u, p: () => finiteOrNum(scaledGram(side === "right" ? svd.v : w, values())) };
 }
 
 /** scipy.linalg.polar(A, side); #NUM! when the decomposition does not settle or an entry of U is not finite (P's

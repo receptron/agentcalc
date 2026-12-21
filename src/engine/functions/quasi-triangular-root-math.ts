@@ -6,8 +6,10 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { solveSystem } from "./linear-algebra-math";
+import { halfScaleExponent } from "./equilibration";
+import { shiftedMatrix, solveSystem } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
+import { timesPowerOfTwo } from "./scaledNumber";
 
 const HALF = 0.5;
 
@@ -43,8 +45,18 @@ function rootRealPart(theta: number, mu: number): number {
   return theta >= 0 ? Math.sqrt(HALF * (modulus + theta)) : mu / Math.sqrt(2 * (modulus - theta));
 }
 
-/** The principal root of a standard 2×2 block B with eigenvalues θ ± μi: α·I + (B − θ·I)/(2α) (Higham 1987). */
+/** Half the even power of two a block whose entries are all below 1 is shifted up by, so that its modulus is not
+ *  rounded at the bottom of the range: 0 for any other block, which a shift down could flush. */
+export const tinyBlockHalfShift = (block: Matrix): number => Math.min(0, halfScaleExponent(block.flat()));
+
+/** The principal root of a standard 2×2 block B, from B shifted by 2^-2h for its tiny-block half shift h, times 2^h. */
 function rootOfPair(block: Matrix): Matrix {
+  const half = tinyBlockHalfShift(block);
+  return rootOfPairInRange(shiftedMatrix(block, -2 * half)).map((row) => row.map((value) => timesPowerOfTwo(value, half)));
+}
+
+/** The principal root of a standard 2×2 block B with eigenvalues θ ± μi: α·I + (B − θ·I)/(2α) (Higham 1987). */
+function rootOfPairInRange(block: Matrix): Matrix {
   const theta = HALF * ((block[0]?.[0] ?? 0) + (block[1]?.[1] ?? 0));
   const mu = Math.sqrt(Math.abs(block[0]?.[1] ?? 0)) * Math.sqrt(Math.abs(block[1]?.[0] ?? 0));
   const alpha = rootRealPart(theta, mu);

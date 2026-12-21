@@ -232,6 +232,42 @@ it("keeps U orthonormal, with resolved signs, where singular values are rounding
   expectAll([["=MPOLAR({1.4E308;1.4E308})", NUM]]);
 });
 
+it("keeps a lower triangular matrix's diagonal, as an upper triangular one's, however wide its range", () => {
+  expectAll([["=MSQRTM({1E300,0;1,-1E-200})", NUM]]);
+  const root = matrix(spilledBeside("=MSQRTM({1E300,0;1,1E-200})", [[]]));
+  const log = matrix(spilledBeside("=MLOGM({1E300,0;1,1E-200})", [[]]));
+  [
+    [root[0]?.[0], 1e150],
+    [root[1]?.[1], 1e-100],
+    [log[0]?.[0], Math.log(1e300)],
+    [log[1]?.[1], Math.log(1e-200)],
+  ].forEach(([value = 0, expected = 0]) => assert.ok(Math.abs(value - expected) <= TOLERANCE * Math.abs(expected), `${value} vs ${expected}`));
+});
+
+it("answers a subnormal matrix's root, logarithm and polar factor as its unit-scale twin's, shifted", () => {
+  // 5E-324 is 2^-1074, whose root is 2^-537.
+  const [smallest, rootOfSmallest] = [5e-324, 2 ** -537];
+  const unitRoot = matrix(spilledBeside("=MSQRTM({1,1;-1,1})", [[]]));
+  const tinyRoot = matrix(spilledBeside("=MSQRTM({5E-324,5E-324;-5E-324,5E-324})", [[]]));
+  close(
+    tinyRoot.map((row) => row.map((value) => value / rootOfSmallest)),
+    unitRoot,
+    "subnormal root",
+    TOLERANCE,
+  );
+  const unitLog = matrix(spilledBeside("=MLOGM({1,1;-1,1})", [[]]));
+  close(
+    matrix(spilledBeside("=MLOGM({5E-324,5E-324;-5E-324,5E-324})", [[]])),
+    unitLog.map((row, i) => row.map((value, j) => value + (i === j ? Math.log(smallest) : 0))),
+    "subnormal log",
+    TOLERANCE,
+  );
+  [
+    ['=MPOLAR({5E-324,5E-324;0,5E-324},"U")', '=MPOLAR({1,1;0,1},"U")'],
+    ['=MPOLAR({5E-324,0;5E-324,5E-324},"U")', '=MPOLAR({1,0;1,1},"U")'],
+  ].forEach(([tiny = "", unit = ""]) => close(matrix(spilledBeside(tiny, [[]])), matrix(spilledBeside(unit, [[]])), tiny, TOLERANCE));
+});
+
 it("refuses an answer past the sheet's size before building it, and builds only the part asked for", () => {
   const column = "SEQUENCE(50000)";
   assert.equal(matrix(spilledBeside(`=MPOLAR(${column},"U","left")`, [[]])).length, 50000);

@@ -250,7 +250,7 @@ const DECOMPOSITION = { minArgs: 1, category: "Mathematical", spills: true };
     handler: withMatrix(nothing, matrixSquareRoot),
     maxArgs: 1,
     description:
-      "Returns the principal square root of a square matrix, as scipy.linalg.sqrtm where its answer is real; #NUM! for a negative real eigenvalue; spills",
+      "Returns the principal square root of a square matrix, as scipy.linalg.sqrtm where its answer is real; #NUM! for a negative real eigenvalue or a singular matrix; spills",
     examples: ["MSQRTM(A1:C3)", "MSQRTM({4,1;0,9})"],
   },
   {
@@ -259,7 +259,7 @@ const DECOMPOSITION = { minArgs: 1, category: "Mathematical", spills: true };
     handler: withMatrix(nothing, matrixLogarithm),
     maxArgs: 1,
     description:
-      "Returns the principal logarithm of a square matrix, as scipy.linalg.logm where its answer is real; #NUM! for a real eigenvalue at or below zero; spills",
+      "Returns the principal logarithm of a square matrix, as scipy.linalg.logm where its answer is real; #NUM! for a negative real eigenvalue or a singular matrix; spills",
     examples: ["MLOGM(A1:C3)", "MLOGM({0,-1;1,0})"],
   },
 ].forEach((definition) => functionRegistry.register(definition));
