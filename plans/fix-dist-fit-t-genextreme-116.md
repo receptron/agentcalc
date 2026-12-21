@@ -1,0 +1,63 @@
+# DIST.FIT's t and genextreme fits: polish each candidate and keep only a peak (#116)
+
+#63 left t and genextreme answering spikes and points short of a peak. Each row of #116 reproduces on main.
+
+| Row                                        | main                                                                   | Cause                                                                            |
+| ------------------------------------------ | ---------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| t `[0,1,1+1.4678e-11,1+2.9356e-11,5]` free | a spike (halving the scale raises the loglik)                          | the scale test compares with the smallest gap, which the close triple makes tiny |
+| genextreme `[0,1]` loc held 5e-7           | a point on the spike's slope                                           | the shape bound binds only loc free or held on the smallest value                |
+| genextreme Fréchet(50, 6.8) loc held 1     | short of scipy's peak                                                  | Nelder-Mead stalls on the ridge by the support's end                             |
+| a held loc a few ulps off a value          | the search sees loc on the value; the answer's loc is not the held loc | the held loc is standardised about the mean and rounds                           |
+
+## Root cause
+
+Both likelihoods rise without bound: t's with loc on a value and the scale shrinking, genextreme's as the support's
+end closes on a value (with loc held above the smallest value, as c runs to −∞). The climb works on data standardised
+by mean and standard deviation, where a move smaller than the standardised values' rounding cannot be made. A climb on
+the spike's slope stops there and looks converged. A climb on the narrow ridge by genextreme's end stops short. The
+filters on main (a scale against the smallest gap, a shape bound) each catch only some of the spike's forms.
+
+## Fix: accept a fit by its likelihood
+
+`spike-polish.ts` (pure):
+
+- **Charts centred on the candidate.** The data are measured from the candidate's loc (a held loc exactly) in units
+  of its scale, so every move is resolved and a held loc is the answer's loc bit for bit. genextreme also has an end
+  chart: c, the log of the gap from the nearest value to the support's end, and the log scale. Its t = 1 − cy is
+  formed from that gap, so the gap is resolved far below the values' rounding. With loc held, the smaller of the gap
+  and the end's distance to the held loc is the charted one, so neither can reach 0.
+- **Rounds.** A round climbs the centred chart, then for genextreme the end chart. A candidate is climbed round after
+  round until a round no longer raises the loglik beyond rounding. A spike keeps rising and never settles.
+- **Room.** The settled point counts only where some chart's loglik stays finite with each positive parameter halved
+  and doubled. A spike climbs until the arithmetic runs out (the scale or gap at the edge of the doubles), where a
+  peak has room around it. Room in either chart: the centred chart loses it as genextreme's end nears a value, and
+  the end chart as c nears 0.
+
+`shaped-fits.ts`: t and genextreme search the data standardised about the held loc (so a held loc a few ulps off a
+value stays off it), polish every finite climb, converged or not, and answer the highest kept. t's smallest-gap test
+is gone; genextreme's shape bound stays and also applies to the polished fit. Every other family keeps its search.
+
+## What did not work (from #63) and why this differs
+
+- A list of moves that must not raise the loglik, and a strict-peak test by central differences: both judge the
+  point from outside. Here the point is climbed again; it is kept only if the climb stops there.
+
+## Tests
+
+- `tests/tools/generate_spike_fit_reference.py` polishes scipy's fits (or a rough start where scipy's own fit runs to
+  the spike, c above 1 or t's normal limit) in both charts until a round gains nothing, and records the samples whose
+  polish keeps rising. `test_spikePolish.ts` compares DIST.FIT with those peaks, both ways, and asserts `#NUM!` on the
+  spikes.
+- The charts and the room test, both ways, including a gap below the values' rounding and a near-Gumbel fit far from
+  zero.
+- Over generated samples: every fit is a fixed point of polishing and a held loc comes back exactly.
+
+## Unchanged
+
+Every other family is unchanged: an old-vs-new run over generated samples gives identical answers, as it does for
+genextreme's log-density, whose c ≠ 0 branch is now written through its log t.
+
+## Left as it is
+
+- A spike with loc held above the smallest value rises only logarithmically. The rounds see it climb, but a climb
+  that stalls on that slope inside the arithmetic would settle there.
