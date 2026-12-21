@@ -58,10 +58,8 @@ function diagonalRoot(t: Matrix, block: Block): Matrix | null {
   return value < 0 ? null : [[Math.sqrt(value)]];
 }
 
-/** X with P·X + X·Q = C for P of size p and Q of size q, solved as one system in X's entries, column by column.
- *  C = 0 gives X = 0 even when P and Q share a zero eigenvalue, so a root such as diag(0, 0, 1)'s stays finite. */
+/** X with P·X + X·Q = C for P of size p and Q of size q, solved as one system in X's entries, column by column. */
 function sylvester(p: Matrix, q: Matrix, c: Matrix): Matrix | SpreadsheetError {
-  if (c.every((row) => row.every((value) => value === 0))) return c;
   const rows = p.length;
   const cells = Array.from({ length: rows * q.length }, (_, k) => ({ row: k % rows, col: Math.floor(k / rows) }));
   const coefficients = cells.map(({ row, col }) =>
@@ -101,9 +99,8 @@ function fillColumn(t: Matrix, r: Matrix, blocks: readonly Block[], index: numbe
   return [...blocks.slice(0, index)].reverse().reduce<SpreadsheetError | null>((failure, above) => failure ?? fillAbove(t, r, above, cols), null);
 }
 
-/** The principal square root of quasi triangular T; #NUM! for a negative real eigenvalue (no real principal root)
- *  or a singular block equation with a right side that is not zero (a repeated zero eigenvalue in a Jordan block,
- *  which has no square root). */
+/** The principal square root of quasi triangular T; #NUM! for a negative real eigenvalue (no real principal root) or
+ *  a singular block equation (zero eigenvalues met twice, where the recurrence cannot find a root). */
 export function quasiTriangularRoot(t: Matrix): Matrix | SpreadsheetError {
   const blocks = diagonalBlocks(t);
   const r = t.map((row) => row.map(() => 0));

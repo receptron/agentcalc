@@ -64,7 +64,7 @@ const TIE_ROUNDINGS = 64;
 const DEPARTURE_MARGIN = 4;
 
 /** `vector` less its projections on `basis`, twice over. */
-export function residual(vector: number[], basis: readonly number[][]): number[] {
+function residual(vector: number[], basis: readonly number[][]): number[] {
   const projectedOff = (remaining: number[], unit: readonly number[]): number[] => {
     const along = dot(unit, remaining);
     return remaining.map((value, index) => value - along * (unit[index] ?? 0));
@@ -96,7 +96,7 @@ const unitVector = (index: number, length: number): number[] => Array.from({ len
 
 /** A unit vector orthogonal to `basis`: the first unit coordinate vector with the largest residual, normalised. Only
  *  the coordinates whose estimate can be the largest are projected, one at a time: no rows × rows table is built. */
-export function completion(basis: readonly number[][], length: number): number[] {
+function completion(basis: readonly number[][], length: number): number[] {
   const estimates = estimatedResiduals(basis, length);
   const least = leastCandidate(basis, estimates);
   const best = estimates.reduce<{ vector: number[]; size: number } | null>((longest, estimate, index) => {
@@ -135,6 +135,19 @@ function tallSvd(matrix: Matrix, sweepWork: SweepWork): Svd | null {
     u: transpose(uColumns),
     v: transpose(order.map((index) => vColumns[index] ?? [])),
   };
+}
+
+/** A tall matrix's right singular vectors V (columns in σ's descending order) with its singular values still shifted
+ *  by 2^-exponent, from the same sweeps as singularValueDecomposition but building no left vector, so a value past
+ *  the largest number or a rank-deficient matrix with many rows costs nothing more; null when the sweeps do not settle. */
+export function rightSingularVectors(matrix: Matrix): { shiftedValues: number[]; exponent: number; v: Matrix } | null {
+  const exponent = scaleExponent(matrix.flat());
+  const work = transpose(shiftedMatrix(matrix, -exponent));
+  const vColumns = identity(work.length);
+  if (!orthogonalize(work, vColumns, { sweeps: 0 })) return null;
+  const norms = work.map(euclidean);
+  const order = norms.map((_, index) => index).toSorted((left, right) => (norms[right] ?? 0) - (norms[left] ?? 0));
+  return { shiftedValues: order.map((index) => norms[index] ?? 0), exponent, v: transpose(order.map((index) => vColumns[index] ?? [])) };
 }
 
 /** Each uⱼ turned by leadingSign and vⱼ with it, so U·S·Vᵀ is unchanged. */

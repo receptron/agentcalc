@@ -66,15 +66,17 @@ function padeLogarithm(x: Matrix): Matrix | SpreadsheetError {
   }, zero);
 }
 
-/** log of a standard 2×2 block B with eigenvalues θ ± μi: ln|λ|·I + (arg λ/μ)·(B − θ·I). */
+/** log of a standard 2×2 block B with eigenvalues θ ± μi: ln|λ|·I + (arg λ/μ)·(B − θ·I), with b/μ and c/μ taken as
+ *  ±√|b|/√|c| and ±√|c|/√|b| so that a tiny μ cannot overflow arg λ/μ. */
 function pairLogarithm(t: Matrix, start: number): Matrix {
   const [a, b, c, d] = [t[start]?.[start] ?? 0, t[start]?.[start + 1] ?? 0, t[start + 1]?.[start] ?? 0, t[start + 1]?.[start + 1] ?? 0];
   const theta = (a + d) / 2;
-  const mu = Math.sqrt(Math.abs(b)) * Math.sqrt(Math.abs(c));
-  const [modulus, turn] = [Math.log(Math.hypot(theta, mu)), Math.atan2(mu, theta) / mu];
+  const [rootB, rootC] = [Math.sqrt(Math.abs(b)), Math.sqrt(Math.abs(c))];
+  const angle = Math.atan2(rootB * rootC, theta);
+  const modulus = Math.log(Math.hypot(theta, rootB * rootC));
   return [
-    [modulus + turn * (a - theta), turn * b],
-    [turn * c, modulus + turn * (d - theta)],
+    [modulus + (angle * (a - theta)) / (rootB * rootC), angle * Math.sign(b) * (rootB / rootC)],
+    [angle * Math.sign(c) * (rootC / rootB), modulus + (angle * (d - theta)) / (rootB * rootC)],
   ];
 }
 

@@ -6,24 +6,17 @@
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { getrfReachesZeroPivot } from "./getrfVerdict";
 import { transpose } from "./linear-algebra-math";
-import { finiteOrNum, identity, isSquare, multiply, type Matrix } from "./matrix-math";
+import { finiteOrNum, identity, isSingularAsMinverse, isSquare, multiply, type Matrix } from "./matrix-math";
 import { quasiTriangularLogarithm } from "./quasi-triangular-log-math";
 import { quasiTriangularRoot } from "./quasi-triangular-root-math";
 import { realSchur, type RealSchur } from "./real-schur-math";
-
-// A root found for an exactly singular A squares back to it up to the rounding of R·R; where A has no root (a
-// nilpotent block) rounding gives a huge root of a nearby matrix instead, whose square misses A by A's own size.
-const SINGULAR_ROOT_RESIDUAL = 1e-6;
 
 /** a·b for two square matrices of one size, which multiply cannot refuse. */
 const times = (a: Matrix, b: Matrix): Matrix => {
   const product = multiply(a, b);
   return isSpreadsheetErrorValue(product) ? a : product;
 };
-
-const largestMagnitude = (m: Matrix): number => m.reduce((most, row) => row.reduce((rowMost, value) => Math.max(rowMost, Math.abs(value)), most), 0);
 
 const isUpperTriangular = (a: Matrix): boolean => a.every((row, i) => row.every((value, j) => j >= i || value === 0));
 
@@ -39,26 +32,17 @@ function throughSchur(a: Matrix, f: (t: Matrix) => Matrix | SpreadsheetError): M
   return isSpreadsheetErrorValue(fT) ? fT : finiteOrNum(times(times(schur.z, fT), transpose(schur.z)));
 }
 
-/** Whether R·R gives back A, to SINGULAR_ROOT_RESIDUAL of A's largest entry. */
-const squaresBack = (root: Matrix, a: Matrix): boolean => {
-  const square = times(root, root);
-  const miss = largestMagnitude(square.map((row, i) => row.map((value, j) => value - (a[i]?.[j] ?? 0))));
-  return miss <= SINGULAR_ROOT_RESIDUAL * largestMagnitude(a);
-};
-
-/** MSQRTM: scipy.linalg.sqrtm(A) where it is real; #NUM! for a negative real eigenvalue (scipy answers a complex
- *  root), a zero eigenvalue the root cannot be found for, or an exactly singular A whose found root does not square
- *  back to it (rounding gave a root of a nearby matrix, as for {1,1;-1,-1}, which has none). */
-export function matrixSquareRoot(a: Matrix): Matrix | SpreadsheetError {
-  const root = throughSchur(a, quasiTriangularRoot);
-  if (isSpreadsheetErrorValue(root) || !getrfReachesZeroPivot(a)) return root;
-  return squaresBack(root, a) ? root : NUM_ERROR;
+/** f(A) for a square A that MINVERSE does not refuse as singular: a singular one's zero eigenvalues reach the Schur
+ *  form moved off 0 by rounding, so neither its root nor (it has none) its logarithm is found reliably. */
+function nonsingularThroughSchur(a: Matrix, f: (t: Matrix) => Matrix | SpreadsheetError): Matrix | SpreadsheetError {
+  if (isSquare(a) && isSingularAsMinverse(a)) return NUM_ERROR;
+  return throughSchur(a, f);
 }
 
-/** MLOGM: scipy.linalg.logm(A) where it is real; #NUM! for an exactly singular A (no logarithm; scipy answers
- *  finite numbers), judged as MINVERSE judges it before rounding can move its zero eigenvalue, or a negative real
- *  eigenvalue (scipy answers a complex logarithm). */
-export function matrixLogarithm(a: Matrix): Matrix | SpreadsheetError {
-  if (isSquare(a) && getrfReachesZeroPivot(a)) return NUM_ERROR;
-  return throughSchur(a, quasiTriangularLogarithm);
-}
+/** MSQRTM: scipy.linalg.sqrtm(A) where it is real and A is not singular; #NUM! for a negative real eigenvalue (scipy
+ *  answers a complex root) or a singular A (scipy answers a root, infinities or a root of a nearby matrix). */
+export const matrixSquareRoot = (a: Matrix): Matrix | SpreadsheetError => nonsingularThroughSchur(a, quasiTriangularRoot);
+
+/** MLOGM: scipy.linalg.logm(A) where it is real; #NUM! for a singular A (no logarithm; scipy answers finite numbers)
+ *  or a negative real eigenvalue (scipy answers a complex logarithm). */
+export const matrixLogarithm = (a: Matrix): Matrix | SpreadsheetError => nonsingularThroughSchur(a, quasiTriangularLogarithm);

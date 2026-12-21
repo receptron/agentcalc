@@ -5,8 +5,8 @@
 """Run with uv run tests/tools/generate_matrix_root_reference.py, then npx prettier --write on the fixture.
 
 Record MSQRTM, MLOGM and MPOLAR formulas with scipy.linalg's sqrtm, logm and polar answers. Where sqrtm or logm
-answers a complex or non-finite matrix, the expected answer is #NUM!. logm is not asked of an exactly singular matrix:
-it answers finite numbers there that are not a logarithm, and the test checks MLOGM's #NUM! for those itself.
+answers a complex or non-finite matrix, the expected answer is #NUM!. Neither is asked of an exactly singular matrix,
+where MSQRTM and MLOGM answer #NUM! and scipy roots, infinities or finite numbers that are not a logarithm.
 For a rank-deficient matrix polar's U is not unique, so the case says so and the test checks only what holds.
 """
 
@@ -95,7 +95,9 @@ def squares(rng):
 
 
 def singular(a):
-    """Whether LU with partial pivoting meets an exact zero pivot, as MINVERSE and MLOGM judge a matrix."""
+    """Whether LU with partial pivoting meets an exact zero pivot, the first of MINVERSE's two tests for a singular matrix.
+
+    MSQRTM and MLOGM answer #NUM! for a singular matrix; the test checks those itself."""
     with np.errstate(all="ignore"), warnings.catch_warnings():
         warnings.simplefilter("ignore")
         lu, _ = scipy.linalg.lu_factor(a, check_finite=False)
@@ -113,9 +115,10 @@ def root_cases(rng):
     for a in root_only():
         yield {"formula": f"=MSQRTM({literal(a)})", "expected": real_or_num(scipy.linalg.sqrtm(a))}
     for a in squares(rng):
+        if singular(a):
+            continue
         yield {"formula": f"=MSQRTM({literal(a)})", "expected": real_or_num(scipy.linalg.sqrtm(a))}
-        if not singular(a):
-            yield {"formula": f"=MLOGM({literal(a)})", "expected": real_or_num(scipy.linalg.logm(a))}
+        yield {"formula": f"=MLOGM({literal(a)})", "expected": real_or_num(scipy.linalg.logm(a))}
 
 
 def polar_matrices(rng):

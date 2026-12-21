@@ -98,16 +98,27 @@ it("matches scipy's sqrtm, logm and polar, and answers #NUM! where sqrtm or logm
   referenceCases("matrix-root-reference.json", isCase).forEach(checkReference);
 });
 
-it("answers #NUM! for the logarithm of an exactly singular matrix, which scipy answers with finite numbers that are not one", () => {
-  // {2,2;2,2} and {1,1;-1,-1} reach the Schur form with their zero eigenvalue moved off 0 by rounding.
-  expectAll([
-    ["=MLOGM({0,0;0,0})", NUM],
-    ["=MLOGM({1,2;2,4})", NUM],
-    ["=MLOGM({0,1;0,0})", NUM],
-    ["=MLOGM({2,2;2,2})", NUM],
-    ["=MLOGM({1,1;-1,-1})", NUM],
-    ["=MLOGM(0)", NUM],
-  ]);
+it("answers #NUM! for a matrix MINVERSE refuses as singular, where scipy answers roots, infinities or false logarithms", () => {
+  // Rounding moves a singular matrix's zero eigenvalue off 0 in the Schur form: {2,2;2,2}'s logarithm and {1,1;-1,-1}'s
+  // root (it has none) come out finite there. {7,7;12,12} and {49,49;-49,-49} are refused by the equilibrated
+  // elimination, the second of MINVERSE's tests, and {11,11;15,15} only by getrf's, the first; a summand far away does
+  // not hide the nilpotent block.
+  const singular = [
+    "{0,0;0,0}",
+    "{1,2;2,4}",
+    "{0,1;0,0}",
+    "{2,2;2,2}",
+    "{1,1;-1,-1}",
+    "{7,7;12,12}",
+    "{11,11;15,15}",
+    "{49,49;-49,-49}",
+    "{1,1,0;-1,-1,0;0,0,1E10}",
+    "{0,0,0;0,0,0;0,0,1}",
+    "{0,1,1;0,1,1;0,0,0}",
+    "{0,1,1;0,2,2;0,0,0}",
+    "0",
+  ];
+  expectAll(singular.flatMap((literal) => [[`=MSQRTM(${literal})`, NUM] as const, [`=MLOGM(${literal})`, NUM] as const]));
 });
 
 it("answers the logarithms scipy leaves out or loses from their closed forms", () => {
@@ -135,6 +146,20 @@ it("answers the logarithms scipy leaves out or loses from their closed forms", (
     TOLERANCE,
   );
   assert.ok(Math.abs((unbalanced[0]?.[0] ?? 0) - modulus) <= TOLERANCE * modulus, "unbalanced pair's diagonal");
+  const jordan = matrix(spilledBeside("=MLOGM({2,1E16;0,2})", [[]]));
+  [jordan[0]?.[0], jordan[1]?.[1]].forEach((value) => assert.ok(Math.abs((value ?? 0) - Math.LN2) <= TOLERANCE * Math.LN2, `Jordan block's diagonal ${value}`));
+  // A pair whose μ is subnormal: arg λ/μ alone would overflow.
+  const tiny = matrix(spilledBeside("=MLOGM({1E-310,1E-310;-1E-310,1E-310})", [[]]));
+  const tinyModulus = Math.log(1e-310) + Math.LN2 / 2;
+  close(
+    tiny,
+    [
+      [tinyModulus, Math.PI / 4],
+      [-Math.PI / 4, tinyModulus],
+    ],
+    "subnormal pair",
+    TOLERANCE,
+  );
   close(
     matrix(spilledBeside("=MLOGM({1E-300,0;0,1})", [[]])),
     [
@@ -146,25 +171,11 @@ it("answers the logarithms scipy leaves out or loses from their closed forms", (
   );
 });
 
-it("answers the square root of a singular matrix whose zero eigenvalues are uncoupled, and #NUM! where there is none", () => {
-  // scipy answers infinite entries for diag(0, 0, 1), whose root is itself.
-  const diagonal = [
-    [0, 0, 0],
-    [0, 0, 0],
-    [0, 0, 1],
-  ];
-  assert.deepEqual(matrix(spilledBeside(`=MSQRTM(${literal(diagonal)})`, [[]])), diagonal);
-  assert.deepEqual(matrix(spilledBeside("=MSQRTM({0,0;0,0})", [[]])), [
-    [0, 0],
-    [0, 0],
-  ]);
-  // {1,1;-1,-1} squares to 0, so it has no root, but rounding gives one to a nearby matrix (scipy answers that one).
-  // {0,1,1;0,2,2;0,0,0} has a root, A/√2, that the block recurrence cannot find (scipy answers infinite entries).
+it("answers #NUM! for a negative real eigenvalue", () => {
   expectAll([
-    ["=MSQRTM({0,1;0,0})", NUM],
-    ["=MSQRTM({1,1;-1,-1})", NUM],
-    ["=MSQRTM({0,1,1;0,2,2;0,0,0})", NUM],
     ["=MSQRTM(-1)", NUM],
+    ["=MLOGM(-1)", NUM],
+    ["=MSQRTM({-1,0;0,4})", NUM],
   ]);
 });
 
@@ -186,18 +197,46 @@ it("stacks U above P when no part is asked, as VSTACK stacks them", () => {
   );
 });
 
-it("keeps U orthonormal in directions of rounding-level singular values, and their resolved signs", () => {
-  const u = matrix(spilledBeside('=MPOLAR({1,0,0;0,3E-16,1E-16;0,0,3E-16},"U")', [[]]));
-  checkOrthonormal(u, "tiny block");
+it("keeps U orthonormal, with resolved signs, where singular values are rounding-level, subnormal or past the largest number", () => {
+  // U in the directions of singular values at rounding level of the largest is that of a matrix within rounding of A,
+  // so its rotation there can differ from scipy's; it must still be orthonormal and give A back.
+  ['=MPOLAR({1,0,0;0,3E-16,1E-16;0,0,3E-16},"U")', '=MPOLAR({1E300,0;0,1.7E-23;0,1E-23},"U")', '=MPOLAR({1E300,0,0;0,1.7E-23,1E-23},"U")'].forEach((formula) =>
+    checkOrthonormal(matrix(spilledBeside(formula, [[]]), formula), formula),
+  );
+  close(
+    matrix(spilledBeside('=MPOLAR({1E300,0;0,1.7E-23;0,1E-23},"U")', [[]])),
+    [
+      [1, 0],
+      [0, 1.7 / Math.hypot(1.7, 1)],
+      [0, 1 / Math.hypot(1.7, 1)],
+    ],
+    "subnormal image",
+    TOLERANCE,
+  );
   assert.deepEqual(matrix(spilledBeside('=MPOLAR({1,0;0,-1E-18},"U")', [[]])), [
     [1, 0],
     [0, -1],
   ]);
+  close(matrix(spilledBeside('=MPOLAR({1.4E308;1.4E308},"U")', [[]])), [[Math.SQRT1_2], [Math.SQRT1_2]], "overflowing σ", TOLERANCE);
+  // An image entry past the largest number is taken from A shifted down; its direction is all U needs.
+  close(
+    matrix(spilledBeside('=MPOLAR({1.5E308,1.5E308;1.5E308,1.5E308;1,-1},"U")', [[]])),
+    [
+      [0.5, 0.5],
+      [0.5, 0.5],
+      [Math.SQRT1_2, -Math.SQRT1_2],
+    ],
+    "overflowing image",
+    TOLERANCE,
+  );
+  expectAll([["=MPOLAR({1.4E308;1.4E308})", NUM]]);
 });
 
 it("refuses an answer past the sheet's size before building it, and builds only the part asked for", () => {
   const column = "SEQUENCE(50000)";
   assert.equal(matrix(spilledBeside(`=MPOLAR(${column},"U","left")`, [[]])).length, 50000);
+  // A zero column's U is a completed coordinate vector; finding it must not cost rows × rows.
+  assert.equal(matrix(spilledBeside(`=MPOLAR(0*${column},"U")`, [[]]))[0]?.[0], 1);
   expectAll([
     [`=MPOLAR(${column},"P","left")`, NUM],
     [`=MPOLAR(${column},,"left")`, NUM],
