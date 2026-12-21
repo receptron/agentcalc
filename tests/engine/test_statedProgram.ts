@@ -117,6 +117,7 @@ describe("meetsStatedProgram", () => {
 
 const SEED = Number(process.env["STATED_SEED"] ?? 358);
 const GENERATED_ROWS = 20_000;
+const RHS_CHOICES = 5;
 
 /** A seeded generator of doubles across the range: whole numbers, decimals, wide, huge and subnormal values, and 0. */
 function generator(seed: number): () => number {
@@ -134,6 +135,14 @@ function generator(seed: number): () => number {
 }
 
 describe(`isPlainlyMet (seed ${SEED}; rerun with STATED_SEED=<seed>)`, () => {
+  it("decides an ordinary dense row by itself, and leaves a miss past the allowance to the exact comparison", () => {
+    const ones = Array.from({ length: 256 }, () => 1);
+    assert.ok(isPlainlyMet(ones, 256, ones, true, TOLERANCE));
+    assert.ok(isPlainlyMet(ones, 300, ones, false, TOLERANCE));
+    assert.ok(!isPlainlyMet([1], 1 - 3e-9, [1], false, TOLERANCE));
+    assert.ok(!meetsStatedRow([1], 1 - 3e-9, [1], false, TOLERANCE));
+  });
+
   it("never meets a row the exact comparison refuses, near the allowance or anywhere", () => {
     const value = generator(SEED);
     Array.from({ length: GENERATED_ROWS }).forEach((_, at) => {
@@ -141,8 +150,8 @@ describe(`isPlainlyMet (seed ${SEED}; rerun with STATED_SEED=<seed>)`, () => {
       const x = coefficients.map(value);
       const dot = coefficients.reduce((total, coefficient, index) => total + coefficient * (x[index] ?? 0), 0);
       const size = coefficients.reduce((total, coefficient, index) => total + Math.abs(coefficient) * Math.max(1, Math.abs(x[index] ?? 0)), 0);
-      const tolerance = at % 2 === 0 ? TOLERANCE : 0;
-      const rhs = [dot, dot - tolerance * size, dot + tolerance * size, value()][at % 4] ?? 0;
+      const tolerance = Math.floor(at / RHS_CHOICES) % 2 === 0 ? TOLERANCE : 0;
+      const rhs = [dot, dot - tolerance * size, dot + tolerance * size, value(), dot - 3 * TOLERANCE * size][at % RHS_CHOICES] ?? 0;
       const equality = at % 3 === 0;
       if (!Number.isFinite(rhs) || !isPlainlyMet(coefficients, rhs, x, equality, tolerance)) return;
       assert.ok(meetsExactly(coefficients, rhs, x, equality, tolerance), JSON.stringify({ coefficients, rhs, x, equality, tolerance }));
