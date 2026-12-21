@@ -71,11 +71,20 @@ function close(actual: Matrix, expected: Matrix, label: string, tolerance: numbe
 }
 
 /** A polar U that is not unique (A without full rank) must still give back A with the unique P. */
+/** U's columns orthonormal for a tall or square U, its rows for a wide one. */
+function checkOrthonormal(u: Matrix, label: string): void {
+  const [rows, columns] = [u.length, u[0]?.length ?? 0];
+  const gram = rows >= columns ? product(transpose(u), u) : product(u, transpose(u));
+  close(gram, identity(Math.min(rows, columns)), `${label} orthonormal`, PROPERTY_TOLERANCE, 1);
+}
+
+/** A polar U that is not unique (A without full rank) must still be orthonormal and give back A with the unique P. */
 function checkPolarU(formula: string): void {
   const a = inputOf(formula);
   const u = matrix(spilledBeside(formula, [[]]), formula);
   const p = matrix(spilledBeside(formula.replace('"U"', '"P"'), [[]]), formula);
   const left = formula.includes('"left"');
+  checkOrthonormal(u, formula);
   close(left ? product(p, u) : product(u, p), a, `${formula} reassembles`, PROPERTY_TOLERANCE, largest(a));
 }
 
@@ -89,16 +98,55 @@ it("matches scipy's sqrtm, logm and polar, and answers #NUM! where sqrtm or logm
   referenceCases("matrix-root-reference.json", isCase).forEach(checkReference);
 });
 
-it("answers #NUM! for the logarithm of a singular matrix, which scipy answers with finite numbers that are not one", () => {
+it("answers #NUM! for the logarithm of an exactly singular matrix, which scipy answers with finite numbers that are not one", () => {
+  // {2,2;2,2} and {1,1;-1,-1} reach the Schur form with their zero eigenvalue moved off 0 by rounding.
   expectAll([
     ["=MLOGM({0,0;0,0})", NUM],
     ["=MLOGM({1,2;2,4})", NUM],
     ["=MLOGM({0,1;0,0})", NUM],
+    ["=MLOGM({2,2;2,2})", NUM],
+    ["=MLOGM({1,1;-1,-1})", NUM],
     ["=MLOGM(0)", NUM],
   ]);
 });
 
-it("answers the square root of a singular matrix where one exists, and #NUM! for a nilpotent Jordan block", () => {
+it("answers the logarithms scipy leaves out or loses from their closed forms", () => {
+  // log of a standard pair θ ± μi: ln|λ|·I + (arg λ/μ)·(B − θI); scipy's logm leaves an imaginary residue on the first
+  // and loses the diagonal of the second.
+  const angle = Math.PI - Math.atan(1e-8);
+  close(
+    matrix(spilledBeside("=MLOGM({-1,1E-8;-1E-8,-1})", [[]])),
+    [
+      [0, angle],
+      [-angle, 0],
+    ],
+    "near-axis pair",
+    TOLERANCE,
+  );
+  const [modulus, turn] = [Math.log(Math.SQRT2), Math.PI / 4];
+  const unbalanced = matrix(spilledBeside("=MLOGM({1,-1E16;1E-16,1})", [[]]));
+  close(
+    unbalanced,
+    [
+      [modulus, -turn * 1e16],
+      [turn * 1e-16, modulus],
+    ],
+    "unbalanced pair",
+    TOLERANCE,
+  );
+  assert.ok(Math.abs((unbalanced[0]?.[0] ?? 0) - modulus) <= TOLERANCE * modulus, "unbalanced pair's diagonal");
+  close(
+    matrix(spilledBeside("=MLOGM({1E-300,0;0,1})", [[]])),
+    [
+      [Math.log(1e-300), 0],
+      [0, 0],
+    ],
+    "tiny diagonal",
+    TOLERANCE,
+  );
+});
+
+it("answers the square root of a singular matrix whose zero eigenvalues are uncoupled, and #NUM! where there is none", () => {
   // scipy answers infinite entries for diag(0, 0, 1), whose root is itself.
   const diagonal = [
     [0, 0, 0],
@@ -110,8 +158,12 @@ it("answers the square root of a singular matrix where one exists, and #NUM! for
     [0, 0],
     [0, 0],
   ]);
+  // {1,1;-1,-1} squares to 0, so it has no root, but rounding gives one to a nearby matrix (scipy answers that one).
+  // {0,1,1;0,2,2;0,0,0} has a root, A/√2, that the block recurrence cannot find (scipy answers infinite entries).
   expectAll([
     ["=MSQRTM({0,1;0,0})", NUM],
+    ["=MSQRTM({1,1;-1,-1})", NUM],
+    ["=MSQRTM({0,1,1;0,2,2;0,0,0})", NUM],
     ["=MSQRTM(-1)", NUM],
   ]);
 });
@@ -132,6 +184,25 @@ it("stacks U above P when no part is asked, as VSTACK stacks them", () => {
       ["5", "#N/A"],
     ],
   );
+});
+
+it("keeps U orthonormal in directions of rounding-level singular values, and their resolved signs", () => {
+  const u = matrix(spilledBeside('=MPOLAR({1,0,0;0,3E-16,1E-16;0,0,3E-16},"U")', [[]]));
+  checkOrthonormal(u, "tiny block");
+  assert.deepEqual(matrix(spilledBeside('=MPOLAR({1,0;0,-1E-18},"U")', [[]])), [
+    [1, 0],
+    [0, -1],
+  ]);
+});
+
+it("refuses an answer past the sheet's size before building it, and builds only the part asked for", () => {
+  const column = "SEQUENCE(50000)";
+  assert.equal(matrix(spilledBeside(`=MPOLAR(${column},"U","left")`, [[]])).length, 50000);
+  expectAll([
+    [`=MPOLAR(${column},"P","left")`, NUM],
+    [`=MPOLAR(${column},,"left")`, NUM],
+    [`=MPOLAR(TRANSPOSE(SEQUENCE(20000)),"P")`, NUM],
+  ]);
 });
 
 it("answers #VALUE! for a matrix that is not square, a part or side it does not have, or text", () => {
@@ -174,9 +245,9 @@ it("keeps A = U·P or P·U with U's columns or rows orthonormal and P symmetric 
     const label = `${literal(a)} ${side} (seed ${SEED})`;
     const polar = polarDecomposition(a, side);
     assert.ok("u" in polar, label);
-    close(side === "right" ? product(polar.u, polar.p) : product(polar.p, polar.u), a, label, PROPERTY_TOLERANCE, largest(a));
-    const gram = m >= n ? product(transpose(polar.u), polar.u) : product(polar.u, transpose(polar.u));
-    close(gram, identity(Math.min(m, n)), `${label} orthonormal`, PROPERTY_TOLERANCE, 1);
-    close(transpose(polar.p), polar.p, `${label} symmetric`, PROPERTY_TOLERANCE);
+    const p = matrix(polar.p(), label);
+    close(side === "right" ? product(polar.u, p) : product(p, polar.u), a, label, PROPERTY_TOLERANCE, largest(a));
+    checkOrthonormal(polar.u, label);
+    close(transpose(p), p, `${label} symmetric`, PROPERTY_TOLERANCE);
   });
 });

@@ -6,6 +6,7 @@
  * pseudo-inverse-math.ts, matrix-function-math.ts and matrix-root-log-math.ts.
  */
 
+import { fitsInSheet } from "../cellArray";
 import { functionRegistry, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, FormulaValue } from "../types";
@@ -20,7 +21,7 @@ import { matrixArg } from "./matrix";
 import { isSquare, type Matrix } from "./matrix-math";
 import { matrixExponential, matrixPower } from "./matrix-function-math";
 import { matrixLogarithm, matrixSquareRoot } from "./matrix-root-log-math";
-import { POLAR_SIDES, polarDecomposition, type PolarSide } from "./polar-math";
+import { POLAR_SIDES, polarDecomposition, positiveFactorSide, type PolarSide } from "./polar-math";
 import { leastSquares, pseudoInverse } from "./pseudo-inverse-math";
 import { realSchur } from "./real-schur-math";
 import { isLeftOut, numberArg, type Read } from "./table-args";
@@ -118,9 +119,22 @@ const polarArgs = (args: string[], context: Parameters<FunctionHandler>[1]): Rea
   return isSpreadsheetErrorValue(side) ? side : [part, side ?? "right"];
 };
 
-const mpolar = withMatrix(polarArgs, (matrix, [part, side]) => {
+/** The rows and columns MPOLAR answers: U is A's size, P is square on `side`, and both stack. */
+const polarAnswerSize = (matrix: Matrix, side: PolarSide, part: (typeof POLAR_PARTS)[number] | undefined): [number, number] => {
+  const [rows, columns] = [matrix.length, matrix[0]?.length ?? 0];
+  const sideP = positiveFactorSide(rows, columns, side);
+  if (part === "U") return [rows, columns];
+  return part === "P" ? [sideP, sideP] : [rows + sideP, Math.max(columns, sideP)];
+};
+
+const mpolar = withMatrix(polarArgs, (matrix, [part, side]): FormulaValue => {
+  if (!fitsInSheet(...polarAnswerSize(matrix, side, part))) return NUM_ERROR;
   const polar = polarDecomposition(matrix, side);
-  return isSpreadsheetErrorValue(polar) ? polar : partAnswer({ U: polar.u, P: polar.p }, part);
+  if (isSpreadsheetErrorValue(polar)) return polar;
+  if (part === "U") return polar.u;
+  const p = polar.p();
+  if (isSpreadsheetErrorValue(p)) return p;
+  return part === "P" ? p : stackVertically([polar.u, p]);
 });
 
 const mpinv = withMatrix(

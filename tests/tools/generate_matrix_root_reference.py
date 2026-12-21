@@ -5,12 +5,13 @@
 """Run with uv run tests/tools/generate_matrix_root_reference.py, then npx prettier --write on the fixture.
 
 Record MSQRTM, MLOGM and MPOLAR formulas with scipy.linalg's sqrtm, logm and polar answers. Where sqrtm or logm
-answers a complex or non-finite matrix, the expected answer is #NUM!. logm is not asked of a singular matrix:
+answers a complex or non-finite matrix, the expected answer is #NUM!. logm is not asked of an exactly singular matrix:
 it answers finite numbers there that are not a logarithm, and the test checks MLOGM's #NUM! for those itself.
 For a rank-deficient matrix polar's U is not unique, so the case says so and the test checks only what holds.
 """
 
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -73,8 +74,11 @@ def curated_square():
     yield np.array([[2.0, 1.0, 0.0], [0.0, 2.0, 1.0], [0.0, 0.0, 2.0]])
     yield np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 10.0]])
     yield np.array([[0.0, 0.0, 1.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]])
-    yield np.array([[1.0, -1e16], [1e-16, 1.0]])
     yield np.array([[1e-300, 0.0], [0.0, 1.0]])
+    yield np.array([[1.0, 1e20], [0.0, 1.0]])
+    yield np.array([[2.0, 1e16], [0.0, 2.0]])
+    yield np.diag([1e300, 1e-200])
+    yield np.diag([1e300, -1e-200])
     # A complex pair just off the negative real axis: the root's real part must come without cancellation.
     yield np.array([[-4.0, 1e-3], [-1e-3, -4.0]])
     for scale in FAR_SCALES:
@@ -91,12 +95,18 @@ def squares(rng):
 
 
 def singular(a):
-    return np.linalg.matrix_rank(a) < a.shape[0]
+    """Whether LU with partial pivoting meets an exact zero pivot, as MINVERSE and MLOGM judge a matrix."""
+    with np.errstate(all="ignore"), warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lu, _ = scipy.linalg.lu_factor(a, check_finite=False)
+    return bool(np.any(np.diag(lu) == 0))
 
 
 def root_only():
-    # logm answers this pair with complex rounding noise of its own, though its principal logarithm is real.
+    # logm answers these with rounding of its own, though their principal logarithms are real: complex noise for the
+    # first, a lost diagonal for the second. The test checks MLOGM of both against their closed forms.
     yield np.array([[-1.0, 1e-8], [-1e-8, -1.0]])
+    yield np.array([[1.0, -1e16], [1e-16, 1.0]])
 
 
 def root_cases(rng):

@@ -1,37 +1,21 @@
 /**
  * MSQRTM and MLOGM: the principal square root and logarithm of a real square matrix, as scipy.linalg's sqrtm and
- * logm answer them where that answer is real. Both work on the real Schur form A = Z·T·Zᵀ (real-schur-math.ts)
- * and answer Z·f(T)·Zᵀ. The root of T is Higham's block method (quasi-triangular-root-math.ts); the logarithm is
- * inverse scaling and squaring (Kenney and Laub 1989): T's root taken k times until it lies within a quarter of I in
- * the 1-norm, then log(I + X) by the Gauss–Legendre rule, which equals the diagonal Padé approximant, times 2^k. Pure.
+ * logm answer them where that answer is real. Both work on a real Schur form A = Z·T·Zᵀ (real-schur-math.ts; an
+ * upper triangular A is its own, as scipy takes it) and answer Z·f(T)·Zᵀ, f(T) from quasi-triangular-root-math.ts
+ * and quasi-triangular-log-math.ts. Pure.
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
-import { gaussRule } from "./gauss-nodes-math";
+import { getrfReachesZeroPivot } from "./getrfVerdict";
 import { transpose } from "./linear-algebra-math";
-import { finiteOrNum, identity, inverse, isSquare, multiply, type Matrix } from "./matrix-math";
-import { diagonalBlocks, quasiTriangularRoot } from "./quasi-triangular-root-math";
-import { realSchur } from "./real-schur-math";
+import { finiteOrNum, identity, isSquare, multiply, type Matrix } from "./matrix-math";
+import { quasiTriangularLogarithm } from "./quasi-triangular-log-math";
+import { quasiTriangularRoot } from "./quasi-triangular-root-math";
+import { realSchur, type RealSchur } from "./real-schur-math";
 
-// With ‖X‖₁ at most this, the [m/m] Padé approximant of log(I + X) for the degree below is accurate to rounding.
-const CLOSE_TO_IDENTITY = 0.25;
-const PADE_DEGREE = 8;
-// Each root halves log(T); past this many T's root is as close to I as rounding lets it get.
-const MAX_ROOTS = 64;
-// Gauss–Legendre nodes lie on [−1, 1]; the logarithm's integral runs over [0, 1].
-const HALF_INTERVAL = 0.5;
-
-const oneNorm = (m: Matrix): number =>
-  transpose(m).reduce(
-    (most, column) =>
-      Math.max(
-        most,
-        column.reduce((sum, value) => sum + Math.abs(value), 0),
-      ),
-    0,
-  );
-
-const minusIdentity = (m: Matrix): Matrix => m.map((row, i) => row.map((value, j) => (i === j ? value - 1 : value)));
+// A root found for an exactly singular A squares back to it up to the rounding of R·R; where A has no root (a
+// nilpotent block) rounding gives a huge root of a nearby matrix instead, whose square misses A by A's own size.
+const SINGULAR_ROOT_RESIDUAL = 1e-6;
 
 /** a·b for two square matrices of one size, which multiply cannot refuse. */
 const times = (a: Matrix, b: Matrix): Matrix => {
@@ -39,57 +23,42 @@ const times = (a: Matrix, b: Matrix): Matrix => {
   return isSpreadsheetErrorValue(product) ? a : product;
 };
 
-/** f(A) = Z·f(T)·Zᵀ from f(T), #NUM! when an entry is not finite. */
-const backTransformed = (z: Matrix, fT: Matrix | SpreadsheetError): Matrix | SpreadsheetError =>
-  isSpreadsheetErrorValue(fT) ? fT : finiteOrNum(times(times(z, fT), transpose(z)));
+const largestMagnitude = (m: Matrix): number => m.reduce((most, row) => row.reduce((rowMost, value) => Math.max(rowMost, Math.abs(value)), most), 0);
 
-/** f applied through the real Schur form of a square matrix; #VALUE! when it is not square. */
+const isUpperTriangular = (a: Matrix): boolean => a.every((row, i) => row.every((value, j) => j >= i || value === 0));
+
+/** A's real Schur form; an upper triangular A is its own, so a scaling for its largest entry cannot erase its smallest. */
+const schurForm = (a: Matrix): RealSchur | SpreadsheetError => (isUpperTriangular(a) ? { t: a.map((row) => [...row]), z: identity(a.length) } : realSchur(a));
+
+/** f(A) = Z·f(T)·Zᵀ through the real Schur form of a square A; #VALUE! when it is not square. */
 function throughSchur(a: Matrix, f: (t: Matrix) => Matrix | SpreadsheetError): Matrix | SpreadsheetError {
   if (!isSquare(a)) return VALUE_ERROR;
-  const schur = realSchur(a);
-  return isSpreadsheetErrorValue(schur) ? schur : backTransformed(schur.z, f(schur.t));
+  const schur = schurForm(a);
+  if (isSpreadsheetErrorValue(schur)) return schur;
+  const fT = f(schur.t);
+  return isSpreadsheetErrorValue(fT) ? fT : finiteOrNum(times(times(schur.z, fT), transpose(schur.z)));
 }
+
+/** Whether R·R gives back A, to SINGULAR_ROOT_RESIDUAL of A's largest entry. */
+const squaresBack = (root: Matrix, a: Matrix): boolean => {
+  const square = times(root, root);
+  const miss = largestMagnitude(square.map((row, i) => row.map((value, j) => value - (a[i]?.[j] ?? 0))));
+  return miss <= SINGULAR_ROOT_RESIDUAL * largestMagnitude(a);
+};
 
 /** MSQRTM: scipy.linalg.sqrtm(A) where it is real; #NUM! for a negative real eigenvalue (scipy answers a complex
- *  root) or a repeated zero eigenvalue the root does not exist for (scipy answers non-finite entries). */
-export const matrixSquareRoot = (a: Matrix): Matrix | SpreadsheetError => throughSchur(a, quasiTriangularRoot);
-
-/** T's root taken until it lies within CLOSE_TO_IDENTITY of I: that root and how many were taken. */
-function rootsTowardIdentity(t: Matrix, count = 0): { root: Matrix; count: number } | SpreadsheetError {
-  if (oneNorm(minusIdentity(t)) <= CLOSE_TO_IDENTITY) return { root: t, count };
-  if (count >= MAX_ROOTS) return NUM_ERROR;
-  const next = quasiTriangularRoot(t);
-  return isSpreadsheetErrorValue(next) ? next : rootsTowardIdentity(next, count + 1);
+ *  root), a zero eigenvalue the root cannot be found for, or an exactly singular A whose found root does not square
+ *  back to it (rounding gave a root of a nearby matrix, as for {1,1;-1,-1}, which has none). */
+export function matrixSquareRoot(a: Matrix): Matrix | SpreadsheetError {
+  const root = throughSchur(a, quasiTriangularRoot);
+  if (isSpreadsheetErrorValue(root) || !getrfReachesZeroPivot(a)) return root;
+  return squaresBack(root, a) ? root : NUM_ERROR;
 }
 
-/** One node's term w·X·(I + x·X)⁻¹ of log(I + X) = ∫₀¹ X·(I + s·X)⁻¹ ds, with the rule moved to [0, 1]. */
-function padeTerm(x: Matrix, node: number, weight: number): Matrix | SpreadsheetError {
-  const at = HALF_INTERVAL * (1 + node);
-  const shifted = identity(x.length).map((row, i) => row.map((value, j) => value + at * (x[i]?.[j] ?? 0)));
-  const inv = inverse(shifted);
-  return isSpreadsheetErrorValue(inv) ? inv : times(x, inv).map((row) => row.map((value) => HALF_INTERVAL * weight * value));
+/** MLOGM: scipy.linalg.logm(A) where it is real; #NUM! for an exactly singular A (no logarithm; scipy answers
+ *  finite numbers), judged as MINVERSE judges it before rounding can move its zero eigenvalue, or a negative real
+ *  eigenvalue (scipy answers a complex logarithm). */
+export function matrixLogarithm(a: Matrix): Matrix | SpreadsheetError {
+  if (isSquare(a) && getrfReachesZeroPivot(a)) return NUM_ERROR;
+  return throughSchur(a, quasiTriangularLogarithm);
 }
-
-/** log(I + X) by the PADE_DEGREE-point Gauss–Legendre rule. */
-function padeLogarithm(x: Matrix): Matrix | SpreadsheetError {
-  const rule = gaussRule("legendre", PADE_DEGREE, 0);
-  if (rule === null) return NUM_ERROR;
-  const zero = x.map((row) => row.map(() => 0));
-  return rule.nodes.reduce<Matrix | SpreadsheetError>((sum, node, index) => {
-    const term = isSpreadsheetErrorValue(sum) ? sum : padeTerm(x, node, rule.weights[index] ?? 0);
-    return isSpreadsheetErrorValue(sum) || isSpreadsheetErrorValue(term) ? term : sum.map((row, i) => row.map((value, j) => value + (term[i]?.[j] ?? 0)));
-  }, zero);
-}
-
-/** log(T) for quasi triangular T; #NUM! for a real eigenvalue at or below zero. */
-function quasiTriangularLogarithm(t: Matrix): Matrix | SpreadsheetError {
-  if (diagonalBlocks(t).some(({ start, size }) => size === 1 && (t[start]?.[start] ?? 0) <= 0)) return NUM_ERROR;
-  const scaled = rootsTowardIdentity(t);
-  if (isSpreadsheetErrorValue(scaled)) return scaled;
-  const log = padeLogarithm(minusIdentity(scaled.root));
-  return isSpreadsheetErrorValue(log) ? log : log.map((row) => row.map((value) => value * 2 ** scaled.count));
-}
-
-/** MLOGM: scipy.linalg.logm(A) where it is real; #NUM! for a zero eigenvalue (no logarithm) or a negative real
- *  one (scipy answers a complex logarithm). */
-export const matrixLogarithm = (a: Matrix): Matrix | SpreadsheetError => throughSchur(a, quasiTriangularLogarithm);

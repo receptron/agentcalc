@@ -64,7 +64,7 @@ const TIE_ROUNDINGS = 64;
 const DEPARTURE_MARGIN = 4;
 
 /** `vector` less its projections on `basis`, twice over. */
-function residual(vector: number[], basis: readonly number[][]): number[] {
+export function residual(vector: number[], basis: readonly number[][]): number[] {
   const projectedOff = (remaining: number[], unit: readonly number[]): number[] => {
     const along = dot(unit, remaining);
     return remaining.map((value, index) => value - along * (unit[index] ?? 0));
@@ -96,7 +96,7 @@ const unitVector = (index: number, length: number): number[] => Array.from({ len
 
 /** A unit vector orthogonal to `basis`: the first unit coordinate vector with the largest residual, normalised. Only
  *  the coordinates whose estimate can be the largest are projected, one at a time: no rows × rows table is built. */
-function completion(basis: readonly number[][], length: number): number[] {
+export function completion(basis: readonly number[][], length: number): number[] {
   const estimates = estimatedResiduals(basis, length);
   const least = leastCandidate(basis, estimates);
   const best = estimates.reduce<{ vector: number[]; size: number } | null>((longest, estimate, index) => {

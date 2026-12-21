@@ -1,0 +1,106 @@
+/**
+ * The principal logarithm of a real quasi upper triangular matrix T with no real eigenvalue at or below 0, by
+ * inverse scaling and squaring (Kenney and Laub 1989): T's square root taken k times until it lies within a quarter
+ * of I in the 1-norm, then log(I + X) by the Gauss–Legendre rule, which equals the diagonal Padé approximant, times
+ * 2^k. The diagonal blocks are then set from their closed forms (Higham 2008, §11.4): repeated roots round an
+ * eigenvalue toward 1 and so lose its logarithm, while the entries above stay accurate. Pure.
+ */
+
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { gaussRule } from "./gauss-nodes-math";
+import { transpose } from "./linear-algebra-math";
+import { identity, inverse, multiply, type Matrix } from "./matrix-math";
+import { diagonalBlocks, quasiTriangularRoot, type Block } from "./quasi-triangular-root-math";
+import { timesPowerOfTwo } from "./scaledNumber";
+
+// With ‖X‖₁ at most this, the [m/m] Padé approximant of log(I + X) for the degree below is accurate to rounding.
+const CLOSE_TO_IDENTITY = 0.25;
+const PADE_DEGREE = 8;
+// Each root halves log(T), whose entries are below 2^1024; this many brings any of them within CLOSE_TO_IDENTITY.
+const MAX_ROOTS = 1100;
+// Gauss–Legendre nodes lie on [−1, 1]; the logarithm's integral runs over [0, 1].
+const HALF_INTERVAL = 0.5;
+
+const oneNorm = (m: Matrix): number =>
+  transpose(m).reduce(
+    (most, column) =>
+      Math.max(
+        most,
+        column.reduce((sum, value) => sum + Math.abs(value), 0),
+      ),
+    0,
+  );
+
+const minusIdentity = (m: Matrix): Matrix => m.map((row, i) => row.map((value, j) => (i === j ? value - 1 : value)));
+
+/** a·b for two square matrices of one size, which multiply cannot refuse. */
+const times = (a: Matrix, b: Matrix): Matrix => {
+  const product = multiply(a, b);
+  return isSpreadsheetErrorValue(product) ? a : product;
+};
+
+/** T's root taken until it lies within CLOSE_TO_IDENTITY of I: that root and how many were taken. */
+function rootsTowardIdentity(t: Matrix, count = 0): { root: Matrix; count: number } | SpreadsheetError {
+  if (oneNorm(minusIdentity(t)) <= CLOSE_TO_IDENTITY) return { root: t, count };
+  if (count >= MAX_ROOTS) return NUM_ERROR;
+  const next = quasiTriangularRoot(t);
+  return isSpreadsheetErrorValue(next) ? next : rootsTowardIdentity(next, count + 1);
+}
+
+/** One node's term w·X·(I + s·X)⁻¹ of log(I + X) = ∫₀¹ X·(I + s·X)⁻¹ ds, the rule moved to [0, 1]. */
+function padeTerm(x: Matrix, node: number, weight: number): Matrix | SpreadsheetError {
+  const at = HALF_INTERVAL * (1 + node);
+  const shifted = identity(x.length).map((row, i) => row.map((value, j) => value + at * (x[i]?.[j] ?? 0)));
+  const inv = inverse(shifted);
+  return isSpreadsheetErrorValue(inv) ? inv : times(x, inv).map((row) => row.map((value) => HALF_INTERVAL * weight * value));
+}
+
+/** log(I + X) by the PADE_DEGREE-point Gauss–Legendre rule. */
+function padeLogarithm(x: Matrix): Matrix | SpreadsheetError {
+  const rule = gaussRule("legendre", PADE_DEGREE, 0);
+  if (rule === null) return NUM_ERROR;
+  const zero = x.map((row) => row.map(() => 0));
+  return rule.nodes.reduce<Matrix | SpreadsheetError>((sum, node, index) => {
+    const term = isSpreadsheetErrorValue(sum) ? sum : padeTerm(x, node, rule.weights[index] ?? 0);
+    return isSpreadsheetErrorValue(sum) || isSpreadsheetErrorValue(term) ? term : sum.map((row, i) => row.map((value, j) => value + (term[i]?.[j] ?? 0)));
+  }, zero);
+}
+
+/** log of a standard 2×2 block B with eigenvalues θ ± μi: ln|λ|·I + (arg λ/μ)·(B − θ·I). */
+function pairLogarithm(t: Matrix, start: number): Matrix {
+  const [a, b, c, d] = [t[start]?.[start] ?? 0, t[start]?.[start + 1] ?? 0, t[start + 1]?.[start] ?? 0, t[start + 1]?.[start + 1] ?? 0];
+  const theta = (a + d) / 2;
+  const mu = Math.sqrt(Math.abs(b)) * Math.sqrt(Math.abs(c));
+  const [modulus, turn] = [Math.log(Math.hypot(theta, mu)), Math.atan2(mu, theta) / mu];
+  return [
+    [modulus + turn * (a - theta), turn * b],
+    [turn * c, modulus + turn * (d - theta)],
+  ];
+}
+
+function setEntry(m: Matrix, i: number, j: number, value: number): void {
+  const row = m[i];
+  if (row) row[j] = value;
+}
+
+/** log(T)'s diagonal block at `block`, from its closed form. */
+function restoreBlock(log: Matrix, t: Matrix, { start, size }: Block): void {
+  if (size === 1) setEntry(log, start, start, Math.log(t[start]?.[start] ?? 0));
+  else pairLogarithm(t, start).forEach((values, i) => values.forEach((value, j) => setEntry(log, start + i, start + j, value)));
+}
+
+/** log(T)'s diagonal blocks, written from their closed forms. */
+const restoreFromClosedForms = (log: Matrix, t: Matrix, blocks: readonly Block[]): void => blocks.forEach((block) => restoreBlock(log, t, block));
+
+/** log(T) for quasi triangular T; #NUM! for a real eigenvalue at or below zero. */
+export function quasiTriangularLogarithm(t: Matrix): Matrix | SpreadsheetError {
+  const blocks = diagonalBlocks(t);
+  if (blocks.some(({ start, size }) => size === 1 && !((t[start]?.[start] ?? 0) > 0))) return NUM_ERROR;
+  const scaled = rootsTowardIdentity(t);
+  if (isSpreadsheetErrorValue(scaled)) return scaled;
+  const approximant = padeLogarithm(minusIdentity(scaled.root));
+  if (isSpreadsheetErrorValue(approximant)) return approximant;
+  const log = approximant.map((row) => row.map((value) => timesPowerOfTwo(value, scaled.count)));
+  restoreFromClosedForms(log, t, blocks);
+  return log;
+}
