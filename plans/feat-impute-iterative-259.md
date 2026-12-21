@@ -61,7 +61,9 @@ column-scale probe only, and are kept in the fixture: the engine matches scikit-
 review are kept under `unstable`, each checked to be caught by the screen: for the collinear ones the engine is only
 required to answer finite fills (an exactly collinear pair is split evenly), as for the "outside" ones (a tiny
 overlap of nearly orthogonal columns, or a mean rounded where the target is known on alternate rows); the offset one is fixed by its inputs,
-and the engine must match it within the contract.
+and the engine is held to it though it lies outside the contract. Besides the probes, a rule sets aside any table with
+a column whose known values spread, though not constant, over less than 1e-6 of their magnitude: there the fills
+follow how the mean was summed, and the probes kept finding new escapes of that one family.
 
 ## Edge cases covered
 

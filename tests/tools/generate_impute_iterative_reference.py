@@ -18,8 +18,9 @@ scikit-learn's own answer is not stable: the known cells are moved by NUDGE of t
 change, in several sign patterns (see sign_patterns), and a case whose fills then move by more than UNSTABLE × the largest known magnitude is
 one where the fills hang on rounding (near-collinear columns, where they are LAPACK's, or a spread far below a
 column's mean). The cells are also moved by NUDGE of their column's largest known magnitude, which reaches zeros and the tiny
-overlaps of nearly orthogonal columns of very different sizes. The screen is empirical: directions of change, not a
-bound on the conditioning. Small predictors beside columns of 1e18 and 1e100 fail the column-scale probe but are
+overlaps of nearly orthogonal columns of very different sizes. A case is also skipped, by rule rather than probe, where a column's known values
+spread over less than OFFSET_DOMINATED of their magnitude: there the fills follow how the mean was summed. The probes
+are empirical: directions of change, not a bound on the conditioning. Small predictors beside columns of 1e18 and 1e100 fail the column-scale probe but are
 kept, screened by the rest, as the engine is held to scikit-learn's fills there too. "unstable"
 keeps tables found by review, each checked to be caught by the screen, with scikit-learn's fills.
 
@@ -49,6 +50,7 @@ MAX_ITER = 10
 TIE_SHIFT = 1e-6
 SAME_ANSWER = 1e-11
 NUDGE = 1e-12
+OFFSET_DOMINATED = 1e-6
 UNSTABLE = 1e-9
 OUT = Path(__file__).resolve().parents[1] / "engine" / "fixtures" / "impute-iterative-reference.json"
 LETTERS = "ABCDEFGHIJ"
@@ -149,8 +151,16 @@ def cell_text(cell) -> str:
     return cell if isinstance(cell, str) else repr(float(cell))
 
 
+def offset_dominated(array: np.ndarray) -> bool:
+    """Whether a column's known values spread, though not constant, over less than OFFSET_DOMINATED of their
+    magnitude: there a mean
+    rounded one way or another moves every centred value, and the fills follow how the mean was summed."""
+    known = [array[~np.isnan(array[:, c]), c] for c in range(array.shape[1])]
+    return any(0 < np.ptp(v) < OFFSET_DOMINATED * np.abs(v).max() for v in known if len(v) > 1)
+
+
 def screened_out(array: np.ndarray, out: np.ndarray, by_column: bool = True) -> bool:
-    return near_a_stop(array, out) or unstable(array, out, by_column)
+    return offset_dominated(array) or near_a_stop(array, out) or unstable(array, out, by_column)
 
 
 def formula(table: list[list], header: bool) -> str:
@@ -175,7 +185,7 @@ def case(table: list[list], header: bool = False, by_column: bool = True) -> dic
 def unstable_case(table: list[list], kind: str) -> dict:
     array = as_array(table)
     out = imputed(array)
-    assert unstable(array, out), "a table found unstable in review passes the screen"
+    assert screened_out(array, out), "a table found in review passes the screen"
     rows = [[cell_text(cell) for cell in row] for row in table]
     return {"kind": kind, "rows": rows, "values": [[cell_text(cell) for cell in row] for row in restored(table, out)]}
 
@@ -196,6 +206,7 @@ def unstable_cases() -> list[dict]:
     exact = [[1000.0, 1000.0, 1000.0], [2000.0, 2000.0, 2000.0], [3000.0, 3000.0, 3000.0], [4000.0, 4000.0, 4000.0], [4000.0, 0.0, None]]
     overlaps = [unstable_case(overlap_table(rows, small), "outside") for rows, small in [(128, 2.56e-14), (4, 1e-15)]]
     overlaps += [unstable_case(alternating_offset_table(), "outside"), unstable_case(masked_offset_table(), "outside")]
+    overlaps += [unstable_case(one_predictor_offset_table(), "outside")]
     return [unstable_case(near, "collinear"), unstable_case(exact, "collinear"), unstable_case(offset_table(), "offset")] + overlaps
 
 
@@ -214,6 +225,13 @@ def masked_offset_table() -> list[list]:
         spread = -64.0 if position % 2 == 0 else 64.0
         table[row] = [1e15 + 0.5 + spread, spread]
     return table
+
+
+def one_predictor_offset_table() -> list[list]:
+    """One predictor and its target both near 1e15 with a spread of tens: no sign pattern needs to move it, the
+    offset rule sets it aside."""
+    xs = [1e15 + d for d in [45.875, 6.5, -5.5, -19.75, 1.5, 55.125]]
+    return [[x, x + 1.125] for x in xs] + [[0.0, None]]
 
 
 def overlap_table(rows: int, small: float) -> list[list]:
