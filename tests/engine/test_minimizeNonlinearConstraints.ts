@@ -1,0 +1,161 @@
+// MINIMIZE and MAXIMIZE with LAMBDA constraints g_ub(x) ≤ 0 and g_eq(x) = 0, checked against scipy 1.18.1's SLSQP
+// (fixtures/minimize-nonlinear-reference.json, from tests/tools/generate_minimize_nonlinear_reference.py) in the
+// shape test_minimizeConstraints.ts checks linear rows; then the arguments' rules and the search's, both ways.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { assertLandsOn, field, isNumbers, LOCATION_TOLERANCE, NO_ROWS, scale, spilled } from "./minimizeConstraintsShared.ts";
+import { referenceCases } from "./referenceFixture.ts";
+import { isObject } from "./referenceTableCase.ts";
+import { constraintAnswer } from "../../src/engine/functions/minimize-constraint-args.ts";
+import { constrainedMinimum, NOT_NUMBERS } from "../../src/engine/functions/slsqp-math.ts";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+
+// How much further than scipy's default run the engine's f may sit from the tight run, relative to max(1, |f|).
+const OBJECTIVE_SLACK = 1e-9;
+
+interface FeasibleCase {
+  formula: string;
+  infeasible: false;
+  x_best: number[];
+  fun_best: number;
+  x_default: number[];
+  fun_default: number;
+}
+
+interface InfeasibleCase {
+  formula: string;
+  infeasible: true;
+}
+
+const isReferenceCase = (value: unknown): value is FeasibleCase | InfeasibleCase => {
+  if (!isObject(value) || typeof field(value, "formula") !== "string") return false;
+  if (field(value, "infeasible") === true) return true;
+  return (
+    field(value, "infeasible") === false &&
+    isNumbers(field(value, "x_best")) &&
+    typeof field(value, "fun_best") === "number" &&
+    isNumbers(field(value, "x_default")) &&
+    typeof field(value, "fun_default") === "number"
+  );
+};
+
+/** Whether `found` sits at scipy's default answer or nearer the tight one, plus `slack`. */
+const asNearAsScipy = (found: number, best: number, scipyDefault: number, slack: number): boolean =>
+  Math.abs(found - best) <= Math.abs(scipyDefault - best) + slack * scale(best);
+
+describe("MINIMIZE with LAMBDA constraints agrees with scipy's SLSQP", () => {
+  referenceCases("minimize-nonlinear-reference.json", isReferenceCase).forEach((reference) => {
+    it(reference.formula, () => {
+      const answer = spilled(reference.formula);
+      if (reference.infeasible) {
+        assert.deepEqual(answer, ["#N/A"]);
+        return;
+      }
+      assert.ok(isNumbers(answer), String(answer));
+      const size = reference.x_best.length;
+      const [x, value] = [answer.slice(0, size), answer[size] ?? Number.NaN];
+      const context = `x ${String(x)}, f ${value} against scipy's default ${String(reference.x_default)}, ${reference.fun_default}`;
+      assert.ok(asNearAsScipy(value, reference.fun_best, reference.fun_default, OBJECTIVE_SLACK), context);
+      x.forEach((entry, at) => {
+        assert.ok(asNearAsScipy(entry, reference.x_best[at] ?? Number.NaN, reference.x_default[at] ?? Number.NaN, LOCATION_TOLERANCE), context);
+      });
+    });
+  });
+});
+
+describe("the LAMBDA constraint arguments", () => {
+  const objective = "LAMBDA(p, SUMSQ(p))";
+
+  it("answers a constraint LAMBDA's own error at the start, f's first, and #VALUE! for one that answers no number", () => {
+    assert.deepEqual(spilled(`=MINIMIZE(${objective}, {3,-1}, , , , , , , , LAMBDA(p, 1/0))`), ["#DIV/0!"]);
+    assert.deepEqual(spilled(`=MINIMIZE(${objective}, {3,-1}, , , , , , , , , LAMBDA(p, "one"))`), ["#VALUE!"]);
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p, NA()), {3,-1}, , , , , , , , LAMBDA(p, 1/0))`), ["#N/A"]);
+  });
+
+  it("is #VALUE! when a constraint LAMBDA changes how many values it answers, or answers no number later", () => {
+    const changing = "LAMBDA(p, TAKE({1,1}*(INDEX(p,1)-5), 1, IF(INDEX(p,1)>1, 2, 1)))";
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p, (INDEX(p,1)-3)^2), {0}, , , , , , , , ${changing})`), ["#VALUE!"]);
+    const steady = "LAMBDA(p, TAKE({1,1}*(INDEX(p,1)-5), 1, 2))";
+    assertLandsOn(`=MINIMIZE(LAMBDA(p, (INDEX(p,1)-3)^2), {0}, , , , , , , , ${steady})`, [3], 0);
+    assert.deepEqual(spilled('=MINIMIZE(LAMBDA(p,(INDEX(p,1)-3)^2),{0},,,,,,,,LAMBDA(p,IF(INDEX(p,1)>4,"bad",-1)))'), ["#VALUE!"]);
+  });
+
+  it("reads a constraint LAMBDA's answer as its numbers in reading order", () => {
+    assert.deepEqual(constraintAnswer(3), [3]);
+    assert.deepEqual(
+      constraintAnswer([
+        [1, 2],
+        [3, 4],
+      ]),
+      [1, 2, 3, 4],
+    );
+    assert.equal(constraintAnswer(DIV_ZERO_ERROR), DIV_ZERO_ERROR);
+    assert.equal(constraintAnswer([[1, NA_ERROR]]), NA_ERROR);
+    assert.equal(constraintAnswer("one"), NOT_NUMBERS);
+    assert.equal(constraintAnswer([[1, "one"]]), NOT_NUMBERS);
+    assert.equal(constraintAnswer([[1, true]]), NOT_NUMBERS);
+    assert.equal(constraintAnswer([]), NOT_NUMBERS);
+  });
+
+  it("takes g_ub and g_eq after b_eq and no argument past them, and calls them with the start's shape", () => {
+    const past = `=MINIMIZE(${objective}, {3,-1}, , , , , , , , LAMBDA(p, -1), LAMBDA(p, 0), LAMBDA(p, 0))`;
+    assert.deepEqual(spilled(past), ["#ERROR!"]);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{3;4},,,,,,,,LAMBDA(p,1-INDEX(p,2,1)))", [0, 1], 1);
+    assertLandsOn("=MAXIMIZE(LAMBDA(p,-SUMSQ(p)),{3,4},,,,,,,,,LAMBDA(p,INDEX(p,1,1)-1))", [1, 0], -1);
+  });
+
+  it("reads many constraint values without spreading them into one call", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0},,,,,,,,LAMBDA(p,SEQUENCE(150000,1,-1,0)))").slice(0, 2), [0, 0]);
+  });
+});
+
+describe("the search with LAMBDA constraints: cases earlier rounds found", () => {
+  it("keeps the multiplier of a row the relaxed subproblem holds", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0.2},0,2,,,,,,LAMBDA(p,1-SUMSQ(p)))", [1], 1);
+  });
+
+  it("moves toward constraints whose linearisations disagree, rather than calling them unmeetable", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{2},0,3,,,,1,1,,LAMBDA(p,SUMSQ(p)+INDEX(p,1)-2))", [1], 1);
+  });
+
+  it("takes a restoration step however short, judged by what it does to the miss", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{5E-11},,,,,,1,0,,LAMBDA(p,1000*SUM(p)+10000000*SUMSQ(p)))", [0], 0);
+  });
+
+  it("restores only to a point where f is finite", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,IF(ABS(SUM(p)-1.235)<0.01,1/0,SUMSQ(p))),{2},,,,,,1,1,,LAMBDA(p,SUMSQ(p)-1))", [1], 1);
+  });
+
+  it("leaves out a LAMBDA equality that repeats a linear one, from a feasible start or not", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))", [0.5, 0.5], 0.5);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{3,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))", [0.5, 0.5], 0.5);
+  });
+
+  it("answers #N/A where a LAMBDA equality contradicts a linear twin", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-2))"), ["#N/A"]);
+  });
+
+  it("stays within its evaluation budget, counting the constraint LAMBDA's calls, inside the line search too", () => {
+    const budget = 7;
+    const found = constrainedMinimum({
+      start: [0],
+      box: [{ lower: -Infinity, upper: Infinity }],
+      objective: ([x = 0]) => (x - 1) ** 2,
+      constraints: { linearEqualities: NO_ROWS, linearInequalities: NO_ROWS, inequalities: ([x = 0]) => (x > 0.1 ? DIV_ZERO_ERROR : [-1]) },
+      evaluations: budget,
+    });
+    assert.ok(!isSpreadsheetErrorValue(found) && found.evaluations <= budget && !found.converged, JSON.stringify(found));
+  });
+
+  it("never takes a point where a constraint LAMBDA fails, and stops at the edge of where it holds", () => {
+    const found = constrainedMinimum({
+      start: [0],
+      box: [{ lower: -Infinity, upper: Infinity }],
+      objective: ([x = 0]) => (x - 1) ** 2,
+      constraints: { linearEqualities: NO_ROWS, linearInequalities: NO_ROWS, inequalities: ([x = 0]) => (x > 0.5 ? DIV_ZERO_ERROR : [x - 0.5]) },
+      evaluations: 100000,
+    });
+    assert.ok(!isSpreadsheetErrorValue(found) && (found.x[0] ?? Number.NaN) <= 0.5, JSON.stringify(found));
+  });
+});

@@ -3,8 +3,10 @@
  * step): the same step means the same slope wherever f's higher derivatives are large. Pure.
  */
 
-import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { VariableBound } from "./linear-program-math";
+import type { Matrix } from "./matrix-math";
+import type { Read } from "./table-args";
 
 // scipy's SLSQP `eps`, passed to approx_derivative as an absolute step.
 export const SCIPY_STEP = Math.sqrt(Number.EPSILON);
@@ -41,4 +43,35 @@ export function forwardGradient(f: (x: number[]) => number, x: number[], value: 
   const free = { lower: -Infinity, upper: Infinity };
   const gradient = x.map((_, index) => partial(f, x, value, index, box[index] ?? free));
   return gradient.every(Number.isFinite) ? gradient : NUM_ERROR;
+}
+
+const FREE: VariableBound = { lower: -Infinity, upper: Infinity };
+
+/** Each of g's values differenced along coordinate k as `partial` differences f: ahead by scipy's step, and where g
+ *  fails or is not finite there, the same step back; g's error, or #NUM!, where it fails on both sides. */
+function partials(g: (x: number[]) => Read<number[]>, x: number[], values: number[], index: number, side: VariableBound): Read<number[]> {
+  const at = x[index] ?? 0;
+  const slopesAlong = (step: number): Read<number[]> => {
+    const target = Math.min(Math.max(at + step, side.lower), side.upper);
+    const width = target - at;
+    if (width === 0) return values.map(() => 0);
+    const moved = g(x.map((entry, position) => (position === index ? target : entry)));
+    if (isSpreadsheetErrorValue(moved)) return moved;
+    const slopes = values.map((value, row) => ((moved[row] ?? Number.NaN) - value) / width);
+    return slopes.every(Number.isFinite) ? slopes : NUM_ERROR;
+  };
+  const step = scipyStep(at, side);
+  const ahead = slopesAlong(step);
+  return isSpreadsheetErrorValue(ahead) ? slopesAlong(-step) : ahead;
+}
+
+/** The Jacobian of g's values at x, one row per value, by scipy's forward differences. */
+export function forwardJacobian(g: (x: number[]) => Read<number[]>, x: number[], values: number[], box: VariableBound[]): Read<Matrix> {
+  const columns: number[][] = [];
+  for (const index of x.keys()) {
+    const column = partials(g, x, values, index, box[index] ?? FREE);
+    if (isSpreadsheetErrorValue(column)) return column;
+    columns.push(column);
+  }
+  return values.map((_, row) => columns.map((column) => column[row] ?? 0));
 }

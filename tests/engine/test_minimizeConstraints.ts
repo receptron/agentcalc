@@ -1,4 +1,4 @@
-// MINIMIZE and MAXIMIZE with linear constraints (method "slsqp"), checked against scipy 1.18.1's SLSQP
+// MINIMIZE and MAXIMIZE with linear constraints (method "slsqp"; LAMBDA constraints in test_minimizeNonlinearConstraints.ts), checked against scipy 1.18.1's SLSQP
 // (fixtures/minimize-constraints-reference.json, from tests/tools/generate_minimize_constraints_reference.py):
 // f(x) agrees with scipy's tight run up to rounding, either way (lower would mean x misses the constraints),
 // with x beside scipy's. The contract on scaled, ill-conditioned programs (fixtures/minimize-contract-reference.json,
@@ -172,8 +172,8 @@ describe("the constraint arguments", () => {
     assert.deepEqual(blank, spilled(`=MINIMIZE(${objective}, {3,-1}, , , , {0,-1}, -1)`));
   });
 
-  it("takes no argument past b_eq, and answers the objective's error at the start", () => {
-    assert.deepEqual(spilled(`=MINIMIZE(${objective}, {3,-1}, , , , , , ${equality}, LAMBDA(p, SUM(p)-1))`), ["#ERROR!"]);
+  it("reads the argument after b_eq as g_ub, and answers the objective's error at the start", () => {
+    assert.deepEqual(spilled(`=MINIMIZE(${objective}, {3,-1}, , , , , , ${equality}, LAMBDA(p, "one"))`), ["#VALUE!"]);
     assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p, NA()), {3,-1}, , , , , , ${equality})`), ["#N/A"]);
   });
 
