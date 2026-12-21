@@ -119,6 +119,17 @@ describe("LINPROG and MILP arguments", () => {
     ["=LINPROG({-1,0},{1E-12,1;1E-12,-1},{1;1})", [1e12, 0, -1e12]],
     ["=MILP({-1E-12,-2E-12},{1,1},{1.5},,,,{1,1})", [0, 1, -2e-12]],
     ["=MILP({-3E-12,-3E-12,-1E-12},{7,6,6;2,7,2;3,5,6},{20.5;12.5;14.5},,,,1)", [2, 1, 0, -9.000000000000001e-12]],
+    ["=LINPROG({1E12,-1},{0,1},{3})", [0, 3, -3]],
+    ["=LINPROG({1E12,-1})", ["#NUM!"]],
+    ["=LINPROG({-1,0},{1,1E12;1,0},{1;10})", [1, 0, -1]],
+    ["=LINPROG({0,0},{1,0},{2},{1,-1E12},{1})", [1, 0, 0]],
+    ["=LINPROG({-1,0},{1,1E12;1,1E12},{2;1})", [1, 0, -1]],
+    ["=LINPROG({0,0},{0,1},{1},{1,0;1,-0.01},{1E10;10000000015})", ["#NUM!"]],
+    ["=LINPROG(0,,,{1;1},{1E10;10000000015})", ["#NUM!"]],
+    ["=LINPROG(0,,,{1;1},{1E308;1.5E308})", ["#NUM!"]],
+    ["=LINPROG(0,,,{1;1},{1E308;1E308})", [1e308, 0]],
+    ["=LINPROG({0,-1},,,{1,1;1,1.0000000000001},{1;1.0000000001})", [0, 1, -1]],
+    ["=MILP({-3,-3,-1,1E8},{7,6,6,0;2,7,2,0;3,5,6,0},{20.5;12.5;14.5},,,,1)", [2, 1, 0, 0, -9]],
     ["=MILP({1,1}, , , , , , 2)", ["#VALUE!"]],
     ["=MILP({1,1}, , , , , , {1,1,1})", ["#VALUE!"]],
     ['=MILP({1,1}, , , , , , "x")', ["#VALUE!"]],
@@ -129,6 +140,11 @@ describe("LINPROG and MILP arguments", () => {
 
   it("spills down a column when c is one", () => {
     assert.deepEqual(spilledBeside("=LINPROG({1;1}, , , , , 2)", [[""]]), [[2], [2], [4]]);
+  });
+
+  it("solves a feasible program with a redundant zero equality", () => {
+    const answer = spilled("=LINPROG({0,0,0},,,{-2,1,3;4,2,-1;5,-4,-2;0,0,1},{-1;6;1;0})");
+    [1, 1, 0, 0].forEach((value, at) => assert.ok(near(answer[at], value), JSON.stringify(answer)));
   });
 
   it("reads blank cells in c, A and b as 0 and answers an error cell", () => {
@@ -282,7 +298,7 @@ describe(`LINPROG and MILP properties (seed ${SEED}; rerun with LINPROG_SEED=<se
       candidates.forEach((point) => assert.ok(dot(spec.c, point) >= answer.fun - slack, JSON.stringify({ spec, point, x: answer.x })));
     }));
 
-  it("answers the same x, bit for bit, with any row or the objective scaled by a power of two; the objective and marginals scale with them", () =>
+  it("answers the same with any row or the objective scaled by a power of two: the status, a feasible x, the objective times its power", () =>
     forTrials(SEED, TRIALS, (random) => {
       const spec = generatedProgram(random);
       const power = (): number => 2 ** (Math.floor(random() * (2 * SHIFT + 1)) - SHIFT);
@@ -296,17 +312,9 @@ describe(`LINPROG and MILP properties (seed ${SEED}; rerun with LINPROG_SEED=<se
       const [answer, again] = [solveLinearProgram(spec), solveLinearProgram(scaled)];
       const context = JSON.stringify({ spec, below, equal, cost });
       if (isSpreadsheetErrorValue(answer) || isSpreadsheetErrorValue(again)) return assert.deepEqual(again, answer, context);
-      assert.deepEqual([again.x, again.fun], [answer.x, answer.fun * cost], context);
-      assert.deepEqual(
-        again.ineqlin.map((price, at) => (price * (below[at] ?? 1)) / cost),
-        answer.ineqlin,
-        context,
-      );
-      assert.deepEqual(
-        again.eqlin.map((price, at) => (price * (equal[at] ?? 1)) / cost),
-        answer.eqlin,
-        context,
-      );
+      assert.ok(feasible(scaled, again.x), context);
+      const size = Math.max(Math.abs(answer.fun), Math.abs(dot(spec.c.map(Math.abs), again.x.map(Math.abs))));
+      assert.ok(Math.abs(again.fun / cost - answer.fun) <= FEASIBLE * size, context);
     }));
 
   it("answers the same through the formula as through the rule", () => {

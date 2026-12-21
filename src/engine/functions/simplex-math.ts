@@ -1,9 +1,9 @@
 // A linear program solved by the two-phase simplex method on a dense tableau, with Bland's rule so
-// it never cycles: the same problem always takes the same pivots and gives the same answer. It works on the program
-// shifted by powers of two to unit rows, columns and objective, so its tolerances are relative to each.
+// it never cycles: the same problem always takes the same pivots and gives the same answer. Each row carries a bound on
+// its rounding, so a value that is small but sure (a row of tiny coefficients, a tiny cost) is not taken for zero.
 
 import { meetsEveryRow } from "./simplex-feasibility-math";
-import { programScaling, scaledProgram, unscaledResult } from "./simplex-scaling-math";
+import { dividedRow, eliminatedRow, isSurelyPositive, isTie, quotientNoise, sumNoise } from "./simplex-noise-math";
 
 /** One constraint: coefficients · x op rhs. */
 export interface LinearRow {
@@ -28,16 +28,22 @@ export interface LinearPrices {
 export type LinearResult =
   { kind: "optimal"; x: number[]; value: number; prices?: LinearPrices } | { kind: "infeasible" } | { kind: "unbounded" } | { kind: "limit" };
 
-/** How close to zero counts as zero in a pivot or a reduced cost of the scaled program, and a row's share of rounding. */
+/** Past this a pivot entry or a reduced cost counts as nonzero whatever its error bound; a row may miss by this share of its terms. */
 const SIMPLEX_TOLERANCE = 1e-9;
 /** At most this many pivots in each phase. */
 const SIMPLEX_PIVOTS = 5_000;
 
-/** Rows with the right-hand side last; `basis[i]` is the column basic in row i. */
+/** Rows with the right-hand side last; `basis[i]` is the column basic in row i; `noise` bounds each cell's rounding. */
 interface Tableau {
   rows: number[][];
   basis: number[];
+  noise: number[][];
 }
+
+/** Told each pivot's cost in tableau cells before it is made; true stops the search. */
+export type SimplexStop = (cells: number) => boolean;
+
+const tableauCells = (tableau: Tableau, width: number): number => tableau.rows.length * (width + 1);
 
 /** A row made to have a right-hand side of 0 or more, its comparison turned round when it is flipped. */
 function nonNegativeRhs(row: LinearRow): LinearRow {
@@ -77,20 +83,18 @@ function initialTableau(rows: LinearRow[], variables: number): { tableau: Tablea
     return cells;
   });
   const basis = columns.map((column) => column.artificial ?? column.slack ?? 0);
-  return { tableau: { rows: tableauRows, basis }, width, artificials, columns };
+  return { tableau: { rows: tableauRows, basis, noise: tableauRows.map((cells) => cells.map(() => 0)) }, width, artificials, columns };
 }
 
-/** The tableau after a pivot on (row, column): that column made basic in that row. */
+/** The tableau after a pivot on (row, column): that column made basic in that row, each cell's error bound carried. */
 function pivot(tableau: Tableau, row: number, column: number): Tableau {
-  const pivotRow = tableau.rows[row] ?? [];
-  const scale = pivotRow[column] ?? 1;
-  const scaled = pivotRow.map((value) => value / scale);
-  const rows = tableau.rows.map((cells, index) => {
-    if (index === row) return scaled;
-    const factor = cells[column] ?? 0;
-    return factor === 0 ? cells : cells.map((value, at) => value - factor * (scaled[at] ?? 0));
-  });
-  return { rows, basis: tableau.basis.map((basic, index) => (index === row ? column : basic)) };
+  const divided = dividedRow({ cells: tableau.rows[row] ?? [], noise: tableau.noise[row] ?? [] }, column);
+  const updated = tableau.rows.map((cells, index) => (index === row ? divided : eliminatedRow({ cells, noise: tableau.noise[index] ?? [] }, column, divided)));
+  return {
+    rows: updated.map((each) => each.cells),
+    basis: tableau.basis.map((basic, index) => (index === row ? column : basic)),
+    noise: updated.map((each) => each.noise),
+  };
 }
 
 /** Each column's reduced cost for maximising `costs`: how much the objective gains per unit of it. */
@@ -100,31 +104,54 @@ function reducedCosts(tableau: Tableau, costs: number[], width: number): number[
   );
 }
 
-/** Bland's entering column: the first allowed one that gains, or null at an optimum. */
+/** The error bound of a column's reduced cost: each basic cost times its row's bound, and the rounding of the sum. */
+function reducedCostNoise(tableau: Tableau, costs: number[], column: number): number {
+  const basicCost = (index: number): number => costs[tableau.basis[index] ?? 0] ?? 0;
+  const terms = [costs[column] ?? 0, ...tableau.rows.map((cells, index) => basicCost(index) * (cells[column] ?? 0))];
+  return sumNoise(
+    terms,
+    tableau.noise.map((noise, index) => Math.abs(basicCost(index)) * (noise[column] ?? 0)),
+  );
+}
+
+/** Bland's entering column: the first allowed one that surely gains, or null at an optimum. */
 function enteringColumn(tableau: Tableau, costs: number[], width: number, allowed: (column: number) => boolean): number | null {
-  const index = reducedCosts(tableau, costs, width).findIndex((cost, column) => allowed(column) && cost > SIMPLEX_TOLERANCE);
+  const gains = (cost: number, column: number): boolean =>
+    cost > SIMPLEX_TOLERANCE || (cost > 0 && isSurelyPositive(cost, reducedCostNoise(tableau, costs, column), SIMPLEX_TOLERANCE));
+  const index = reducedCosts(tableau, costs, width).findIndex((cost, column) => allowed(column) && gains(cost, column));
   return index < 0 ? null : index;
+}
+
+/** One row's ratio in the ratio test, with its error bound. */
+interface RatioCandidate {
+  row: number;
+  basic: number;
+  ratio: { value: number; noise: number };
+}
+
+function ratioOf(tableau: Tableau, row: number, column: number, width: number): RatioCandidate {
+  const rhs = { value: tableau.rows[row]?.[width] ?? 0, noise: tableau.noise[row]?.[width] ?? 0 };
+  const entry = { value: tableau.rows[row]?.[column] ?? 0, noise: tableau.noise[row]?.[column] ?? 0 };
+  return { row, basic: tableau.basis[row] ?? 0, ratio: { value: rhs.value / entry.value, noise: quotientNoise(rhs, entry) } };
+}
+
+/** The better of two rows for the ratio test: the surely smaller ratio, and between ratios equal within their rounding,
+ *  the smaller basic column. */
+function betterRatio(chosen: RatioCandidate | null, candidate: RatioCandidate): RatioCandidate {
+  if (chosen === null) return candidate;
+  if (isTie(candidate.ratio, chosen.ratio, SIMPLEX_TOLERANCE)) return candidate.basic < chosen.basic ? candidate : chosen;
+  return candidate.ratio.value < chosen.ratio.value ? candidate : chosen;
 }
 
 /** The leaving row by the ratio test, ties to the smallest basic column; null when the column is unbounded. */
 function leavingRow(tableau: Tableau, column: number, width: number): number | null {
-  const candidates = tableau.rows.flatMap((cells, row) => {
-    const entry = cells[column] ?? 0;
-    return entry > SIMPLEX_TOLERANCE ? [{ row, ratio: (cells[width] ?? 0) / entry, basic: tableau.basis[row] ?? 0 }] : [];
-  });
-  const best = candidates.reduce<(typeof candidates)[number] | null>((chosen, candidate) => {
-    if (chosen === null || candidate.ratio < chosen.ratio - SIMPLEX_TOLERANCE) return candidate;
-    return Math.abs(candidate.ratio - chosen.ratio) <= SIMPLEX_TOLERANCE && candidate.basic < chosen.basic ? candidate : chosen;
-  }, null);
-  return best === null ? null : best.row;
+  const candidates = tableau.rows.flatMap((cells, row) =>
+    isSurelyPositive(cells[column] ?? 0, tableau.noise[row]?.[column] ?? 0, SIMPLEX_TOLERANCE) ? [ratioOf(tableau, row, column, width)] : [],
+  );
+  return candidates.reduce<RatioCandidate | null>(betterRatio, null)?.row ?? null;
 }
 
 type PhaseEnd = { kind: "optimal"; tableau: Tableau } | { kind: "unbounded" } | { kind: "limit" };
-
-/** Told each pivot's cost in tableau cells before it is made; true stops the search. */
-export type SimplexStop = (cells: number) => boolean;
-
-const tableauCells = (tableau: Tableau, width: number): number => tableau.rows.length * (width + 1);
 
 /** Pivots until no allowed column gains, at most SIMPLEX_PIVOTS of them and while `stopped` allows. */
 function runPhase(start: Tableau, costs: number[], width: number, allowed: (column: number) => boolean, stopped: SimplexStop): PhaseEnd {
@@ -140,17 +167,36 @@ function runPhase(start: Tableau, costs: number[], width: number, allowed: (colu
   return { kind: "limit" };
 }
 
-/** The tableau with no artificial column basic: each is pivoted out, or its row dropped when the row is redundant. */
-function withoutArtificials(tableau: Tableau, isArtificial: (column: number) => boolean, width: number): Tableau {
-  return tableau.basis.reduce<Tableau>((current, _, original) => {
-    const row = current.rows.length - (tableau.rows.length - original);
-    const basic = current.basis[row] ?? 0;
-    if (!isArtificial(basic)) return current;
-    const cells = current.rows[row] ?? [];
-    const column = cells.findIndex((value, at) => at < width && !isArtificial(at) && Math.abs(value) > SIMPLEX_TOLERANCE);
-    if (column >= 0) return pivot(current, row, column);
-    return { rows: current.rows.filter((__, at) => at !== row), basis: current.basis.filter((__, at) => at !== row) };
-  }, tableau);
+/** The tableau with each artificial still basic at 0: phase one judged what it holds to be rounding, and a value left there
+ *  would move every other basic value when the artificial is pivoted out. */
+const artificialsZeroed = (tableau: Tableau, isArtificial: (column: number) => boolean, width: number): Tableau => ({
+  ...tableau,
+  rows: tableau.rows.map((cells, index) => (isArtificial(tableau.basis[index] ?? 0) ? cells.map((value, at) => (at === width ? 0 : value)) : cells)),
+});
+
+const withoutRow = (tableau: Tableau, row: number): Tableau => ({
+  rows: tableau.rows.filter((_, at) => at !== row),
+  basis: tableau.basis.filter((_, at) => at !== row),
+  noise: tableau.noise.filter((_, at) => at !== row),
+});
+
+/** The tableau with no artificial column basic: each is pivoted out, or its row dropped when the row is redundant; null
+ *  when `stopped` ends it. */
+function withoutArtificials(tableau: Tableau, isArtificial: (column: number) => boolean, width: number, stopped: SimplexStop): Tableau | null {
+  return tableau.basis.reduce<Tableau | null>(
+    (current, _, original) => {
+      if (current === null) return null;
+      const row = current.rows.length - (tableau.rows.length - original);
+      if (!isArtificial(current.basis[row] ?? 0)) return current;
+      const noise = current.noise[row] ?? [];
+      const column = (current.rows[row] ?? []).findIndex(
+        (value, at) => at < width && !isArtificial(at) && isSurelyPositive(Math.abs(value), noise[at] ?? 0, SIMPLEX_TOLERANCE),
+      );
+      if (column < 0) return withoutRow(current, row);
+      return stopped(tableauCells(current, width)) ? null : pivot(current, row, column);
+    },
+    artificialsZeroed(tableau, isArtificial, width),
+  );
 }
 
 /** The variables' values at a tableau: a basic one is its row's right-hand side, any other 0. */
@@ -158,6 +204,14 @@ function solutionOf(tableau: Tableau, variables: number, width: number): number[
   return Array.from({ length: variables }, (_, column) => {
     const row = tableau.basis.indexOf(column);
     return row < 0 ? 0 : (tableau.rows[row]?.[width] ?? 0);
+  });
+}
+
+/** The structural variables' values at a tableau and each one's error bound: its row's bound when basic, else 0. */
+function noiseOf(tableau: Tableau, variables: number, width: number): number[] {
+  return Array.from({ length: variables }, (_, column) => {
+    const row = tableau.basis.indexOf(column);
+    return row < 0 ? 0 : (tableau.noise[row]?.[width] ?? 0);
   });
 }
 
@@ -185,8 +239,13 @@ function optimumOf(program: LinearProgram, tableau: Tableau, costs: number[], wi
   return { kind: "optimal", x, value: x.reduce((total, value, index) => total + value * (program.objective[index] ?? 0), 0), prices };
 }
 
-/** The two phases on a program already scaled: infeasible when phase one ends at a point some row rejects in its own terms. */
-function solveScaled(program: LinearProgram, stopped: SimplexStop): LinearResult {
+/** Whether phase one ended at a point every row accepts in its own terms. */
+function meetsRowsAt(rows: LinearRow[], tableau: Tableau, variables: number, width: number): boolean {
+  return meetsEveryRow(rows, solutionOf(tableau, variables, width), noiseOf(tableau, variables, width), SIMPLEX_TOLERANCE);
+}
+
+/** Maximise the program's objective over x ≥ 0: optimal with x, or why there is no optimum (limit when `stopped` says so). */
+export function solveLinear(program: LinearProgram, stopped: SimplexStop = () => false): LinearResult {
   const variables = program.objective.length;
   const rows = program.rows.map(nonNegativeRhs);
   const { tableau, width, artificials, columns } = initialTableau(rows, variables);
@@ -199,14 +258,10 @@ function solveScaled(program: LinearProgram, stopped: SimplexStop): LinearResult
     stopped,
   );
   if (phaseOne.kind !== "optimal") return { kind: "limit" };
-  if (!meetsEveryRow(rows, solutionOf(phaseOne.tableau, variables, width), SIMPLEX_TOLERANCE)) return { kind: "infeasible" };
+  if (!meetsRowsAt(rows, phaseOne.tableau, variables, width)) return { kind: "infeasible" };
+  const start = withoutArtificials(phaseOne.tableau, isArtificial, width, stopped);
+  if (start === null) return { kind: "limit" };
   const costs = Array.from({ length: width }, (_, column) => (column < variables ? (program.objective[column] ?? 0) : 0));
-  const phaseTwo = runPhase(withoutArtificials(phaseOne.tableau, isArtificial, width), costs, width, (column) => !isArtificial(column), stopped);
+  const phaseTwo = runPhase(start, costs, width, (column) => !isArtificial(column), stopped);
   return phaseTwo.kind === "optimal" ? optimumOf(program, phaseTwo.tableau, costs, width, columns) : phaseTwo;
-}
-
-/** Maximise the program's objective over x ≥ 0: optimal with x, or why there is no optimum (limit when `stopped` says so). */
-export function solveLinear(program: LinearProgram, stopped: SimplexStop = () => false): LinearResult {
-  const scaling = programScaling(program);
-  return unscaledResult(solveScaled(scaledProgram(program, scaling), stopped), program, scaling);
 }
