@@ -56,7 +56,8 @@ export function eliminatedRow(row: NoisyRow, column: number, divided: NoisyRow):
   const noise = row.cells.map((value, at) => {
     const exact = (divided.cells[at] ?? 0) === 0;
     const product = roundingOf(factor * (divided.cells[at] ?? 0), exact);
-    return carried(at) + Math.abs(factor) * (divided.noise[at] ?? 0) + roundingOf(value, exact) + product;
+    const pivotRow = floored(Math.abs(factor) * (divided.noise[at] ?? 0), divided.noise[at] ?? 0);
+    return carried(at) + pivotRow + roundingOf(value, exact) + product;
   });
   return { cells, noise };
 }

@@ -5,9 +5,7 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   isFeasibleEnd,
-  isNoLooser,
   isNonNegative,
-  isSureRay,
   meetsEveryRow,
   meetsEveryRowExactly,
   meetsRow,
@@ -60,6 +58,8 @@ describe("simplex error bounds", () => {
     assert.ok((carried.noise[0] ?? 0) >= tiny);
     const factor = eliminatedRow({ cells: [0, 0], noise: [tiny, 0] }, 0, { cells: [1, 0.25], noise: [0, 0] });
     assert.ok((factor.noise[1] ?? 0) >= tiny);
+    const divided = dividedRow({ cells: [4, tiny], noise: [0, 0] }, 0);
+    assert.ok((eliminatedRow({ cells: [0.25, 0], noise: [0, 0] }, 0, divided).noise[1] ?? 0) >= tiny);
     const exact = dividedRow({ cells: [0, 4], noise: [0, 0] }, 1);
     assert.equal(exact.noise[0], 0);
   });
@@ -127,7 +127,7 @@ describe("unitExponent, programScaling, scaledProgram and unscaledResult", () =>
 
 const optimum = (x: number[]): Attempt["result"] => ({ kind: "optimal", x, value: x[0] ?? 0 });
 const tried = (result: Attempt["result"], doubt: Attempt["doubt"] = "none"): Attempt => ({ result, doubt });
-const judge: Judge = { rows: [row([1, 1], "<=", 3)], objective: [1, 1], tolerance: TOLERANCE };
+const judge: Judge = { rows: [row([1, 1], "<=", 3)], objective: [1, 1] };
 
 describe("isSurelyHigher and chosenResult", () => {
   it("calls a gain surely higher only past its rounding, terms both share cancelling", () => {
@@ -176,7 +176,7 @@ describe("isSurelyHigher and chosenResult", () => {
     assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([4, -1])), judge), optimum([1, 0]));
     assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([2, 0]), "misses"), judge), optimum([1, 0]));
     assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried({ kind: "limit" }), judge), optimum([1, 0]));
-    const edge: Judge = { rows: [row([1, 0], "<=", 1e6)], objective: [1, 0], tolerance: TOLERANCE };
+    const edge: Judge = { rows: [row([1, 0], "<=", 1e6)], objective: [1, 0] };
     assert.deepEqual(chosenResult(tried(optimum([1e6, 0]), "gain"), tried(optimum([1e6 + 5e-4, 0])), edge), optimum([1e6, 0]));
   });
 });
@@ -191,7 +191,7 @@ describe("chosenResult at a ray", () => {
   });
 
   it("answers a ray against an optimum with a small gain left only where the ray keeps every row and surely gains", () => {
-    const open: Judge = { rows: [row([1, -1], "<=", 3)], objective: [1, 1], tolerance: TOLERANCE };
+    const open: Judge = { rows: [row([1, -1], "<=", 3)], objective: [1, 1] };
     const ray = (direction: number[]): Attempt => ({ result: { kind: "unbounded" }, doubt: "none", ray: direction });
     assert.deepEqual(chosenResult(tried(optimum([3, 0]), "gain"), ray([1, 1]), open), { kind: "unbounded" });
     assert.deepEqual(chosenResult(tried(optimum([3, 0]), "gain"), ray([1, 0]), open), optimum([3, 0]));
@@ -207,8 +207,8 @@ describe("rowMiss and meetsRow", () => {
     assert.equal(rowMiss(row([1, 1], ">=", 2), at([1, 0]), TOLERANCE)?.excess, 0.5);
     assert.equal(rowMiss(row([1, 1], ">=", 2), at([1, 3]), TOLERANCE)?.excess, 0);
     assert.equal(rowMiss(row([1], "=", 2), at([3]), TOLERANCE)?.excess, 1 - 2 / 3);
-    assert.deepEqual(rowMiss(row([0], "=", 0), at([5]), TOLERANCE), { excess: 0, allowance: 0, rounding: 0 });
-    assert.deepEqual(rowMiss(row([], "<=", 0), at([]), TOLERANCE), { excess: 0, allowance: 0, rounding: 0 });
+    assert.deepEqual(rowMiss(row([0], "=", 0), at([5]), TOLERANCE), { excess: 0, allowance: 0 });
+    assert.deepEqual(rowMiss(row([], "<=", 0), at([]), TOLERANCE), { excess: 0, allowance: 0 });
   });
 
   it("allows the tolerance of the larger of the rhs and the products, not their sum, and no other row's size", () => {
@@ -282,28 +282,6 @@ describe("isFeasibleEnd", () => {
     assert.ok(meetsRow(row([1e-20, 1e308], "=", 1), at([1e20, 0]), TOLERANCE));
     assert.ok(!meetsRow(row([1e-20, 1e308], "=", 2), at([1e20, 0]), TOLERANCE));
     assert.ok(meetsRow(row([1e308, 1e308], "<=", 1e308), at([0.5, 0.5]), TOLERANCE));
-  });
-
-  it("calls a point no looser only where it misses no row by more than another point, past rounding", () => {
-    const rows = [row([1, 0], "<=", 1e6), row([0, 1], ">=", 1)];
-    assert.ok(isNoLooser(rows, [1e6, 2], [1e6, 1]));
-    assert.ok(isNoLooser(rows, [1e6 + 5e-4, 1], [1e6 + 5e-4, 1]));
-    assert.ok(!isNoLooser(rows, [1e6 + 5e-4, 1], [1e6, 1]));
-    assert.ok(!isNoLooser(rows, [0, 0.5], [0, 1]));
-    assert.ok(!isNoLooser(rows, [Number.POSITIVE_INFINITY, 1], [0, 1]));
-  });
-
-  it("calls a direction a sure ray only when finite, not below 0, keeping every row and surely gaining", () => {
-    const rows = [row([-1, 0], "<=", 3), row([-1e-12, 1], "=", 0)];
-    assert.ok(isSureRay([row([1, -1], "<=", 3)], [1, 1], [1, 1], TOLERANCE));
-    assert.ok(!isSureRay(rows, [1, 1], [1, 1], TOLERANCE));
-    assert.ok(isSureRay(rows, [1, 1], [1, 1e-12], TOLERANCE));
-    assert.ok(!isSureRay([row([1, -1], "<=", 3)], [1, 1], [1, 0], TOLERANCE));
-    assert.ok(!isSureRay([row([1, -1], ">=", 3)], [1, 1], [0, 1], TOLERANCE));
-    assert.ok(!isSureRay([], [1, 1], [1, -1], TOLERANCE));
-    assert.ok(!isSureRay([], [1, -1], [1, 1], TOLERANCE));
-    assert.ok(!isSureRay([], [1, 1], [0, 0], TOLERANCE));
-    assert.ok(!isSureRay([], [1, 1], [Number.NaN, 1], TOLERANCE));
   });
 
   it("refuses a value below 0 past the tolerance and its rounding", () => {

@@ -6,7 +6,7 @@
  * before they are summed; a term that is still not finite cannot be judged and fails. Pure.
  */
 
-import { isBeyondNoise, SURE, sumNoise } from "./simplex-noise-math";
+import { SURE } from "./simplex-noise-math";
 import type { LinearRow } from "./simplex-math";
 
 /** A point and, for each value, its error bound. */
@@ -15,11 +15,10 @@ export interface NoisyPoint {
   noise: readonly number[];
 }
 
-/** The row's excess at a point, what it may miss by, and the rounding of evaluating it, in the row's own units. */
+/** The row's excess at a point and what it may miss by, in the row's own units. */
 export interface RowMiss {
   excess: number;
   allowance: number;
-  rounding: number;
 }
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
@@ -54,10 +53,9 @@ function termsAt(row: LinearRow, point: NoisyPoint): { products: number[]; error
   return [...given.products, ...given.errors].every(Number.isFinite) ? given : termsOf(unitRow(row));
 }
 
-const NO_MISS: RowMiss = { excess: 0, allowance: 0, rounding: 0 };
+const NO_MISS: RowMiss = { excess: 0, allowance: 0 };
 
-/** The row's excess at the point, what it may miss by, and its evaluation's rounding, in units of its largest term; null
- *  when a term is not finite. */
+/** The row's excess at the point and what it may miss by, in units of its largest term; null when a term is not finite. */
 export function rowMiss(row: LinearRow, point: NoisyPoint, tolerance: number): RowMiss | null {
   const { products, errors, rhs } = termsAt(row, point);
   if (![...products, ...errors].every(Number.isFinite)) return null;
@@ -67,8 +65,7 @@ export function rowMiss(row: LinearRow, point: NoisyPoint, tolerance: number): R
   if (size === 0) return NO_MISS;
   const shares = products.map((value) => value / size);
   const allowance = tolerance * Math.max(Math.abs(rhs / size), sum(shares.map(Math.abs))) + SURE * sum(errors.map((value) => value / size));
-  const rounding = SURE * sumNoise([...shares, rhs / size], []);
-  return { excess: excessOf(row.op, sum(shares) - rhs / size), allowance, rounding };
+  return { excess: excessOf(row.op, sum(shares) - rhs / size), allowance };
 }
 
 /** Whether the point, whose values carry the error bounds in it, meets the row in its own terms. */
@@ -103,33 +100,3 @@ export const isNonNegative = (point: NoisyPoint, tolerance: number): boolean =>
 export const isFeasibleEnd = (rows: readonly LinearRow[], point: NoisyPoint, total: number, tolerance: number): boolean =>
   isNonNegative(point, tolerance) &&
   (meetsEveryRowExactly(rows, point.x, tolerance) || (totalWithinSlack(total, rows, tolerance) && meetsEveryRow(rows, point, tolerance)));
-
-/** Whether `next` misses no row by more than `current` does, beyond the rounding of evaluating both: a move that gains
- *  only by leaving a row is no gain. */
-export function isNoLooser(rows: readonly LinearRow[], next: readonly number[], current: readonly number[]): boolean {
-  return rows.every((row) => {
-    const after = rowMiss(row, { x: next, noise: [] }, 0);
-    const before = rowMiss(row, { x: current, noise: [] }, 0);
-    if (after === null) return false;
-    return before === null || after.excess <= before.excess + after.rounding + before.rounding;
-  });
-}
-
-/** Whether moving along `direction` keeps the row within `tolerance` of the size of its terms. */
-function holdsAlong(row: LinearRow, direction: readonly number[], tolerance: number): boolean {
-  const terms = row.coefficients.map((coefficient, at) => coefficient * (direction[at] ?? 0));
-  if (!terms.every(Number.isFinite)) return false;
-  const change = sum(terms);
-  const room = tolerance * sum(terms.map(Math.abs));
-  if (row.op === "<=") return change <= room;
-  if (row.op === ">=") return change >= -room;
-  return Math.abs(change) <= room;
-}
-
-/** Whether `direction` is a sure ray of the program: finite, not below 0, keeping every row, and surely gaining. */
-export function isSureRay(rows: readonly LinearRow[], objective: readonly number[], direction: readonly number[], tolerance: number): boolean {
-  const most = largest(direction);
-  if (!direction.every(Number.isFinite) || most === 0 || direction.some((value) => value < -tolerance * most)) return false;
-  const gains = objective.map((cost, at) => cost * (direction[at] ?? 0));
-  return rows.every((row) => holdsAlong(row, direction, tolerance)) && isBeyondNoise(sum(gains), sumNoise(gains, []));
-}

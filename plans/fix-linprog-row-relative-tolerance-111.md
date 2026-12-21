@@ -22,25 +22,28 @@ doubt is weighed against a second solve of the same program shifted to unit scal
 
 - `simplex-noise-math.ts` (pure): each tableau cell carries an error bound, first order in the unit roundoff. A cell as
   given is exact; dividing the pivot row and subtracting a multiple of it add their own rounding and carry the errors of
-  the cells, the pivot and the factor; a carried error is kept at least the smallest double. In the first solve the
+  the cells, the pivot and the factor; every term that carries a nonzero error is kept at least the smallest double. In the first solve the
   bounds decide no pivot. They say whether a point meets its rows, and whether a value is surely above 0 (normal and
   past `SURE` times its bound).
-- `simplex-feasibility-math.ts` (pure): a point is judged row by row, products formed as given unless one overflows. Each row's excess is measured against `1e-9 ×`
-  the larger of its |right side| and the sum of its |products|, in units of its own largest term, plus `SURE ×` the
-  errors its values carry. A value may not sit below 0 past the tolerance and its bound. Rounding admits a point only
-  where main's total test also does, so it never accepts a point main refused.
+- `simplex-feasibility-math.ts` (pure): the first solve's own point is judged row by row, products formed as given
+  unless one overflows; each row's excess against `1e-9 ×` its own size plus `SURE ×` the errors its values carry.
+  Rounding admits a point only where main's total test also does.
 - `simplex-math.ts`: one attempt is main's two-phase solve, with cleanup pivots charged to the stop. It reports a doubt: the optimum misses a row; it may be beaten (a reduced cost that is a small
   but sure gain, or one whose rounding could hide a gain past the tolerance); phase one called it infeasible with a small gain left or found a column unbounded; a ray whose
-  direction does not surely keep every row; or a ray reached from a phase-one point that missed a row.
+  direction has no certificate; or a ray reached from a phase-one point that missed a row.
 - `simplex-scaling-math.ts` (pure): the shift to unit scale (rows, then columns, then the objective, each by a power of
   two) and the shift of the answer back. Powers of two are exact, so the feasible set is the same.
   The second solve also takes a reduced cost past its own rounding as a gain, however small.
-- `simplex-choice-math.ts` (pure): which answer stands. The scaled answer is read back in the given units and judged
-  there. Main's answer stands when nothing is in doubt. An acceptable scaled optimum (every row met within `1e-9` of
-  its own size, no rounding allowance, nothing below 0) answers a missed row (else infeasible), a doubted infeasible
-  and a doubted ray. Against a possible gain, it must also miss no row by more and surely gain; a scaled ray must keep
-  every given row and surely gain. A ray from a phase one that missed a row takes an acceptable optimum or a settled
-  infeasible or ray.
+- `simplex-certificate-math.ts` (pure): a certificate in the given program's units. A point needs every value ≥ 0
+  exactly and every row to hold once its terms (products and −b, in units of the largest) are summed, within twice
+  that sum's own rounding. A product of nonzero operands that underflows to 0, or a non-finite term, refuses the row.
+  A ray needs finite components ≥ 0, every row held along it with right side 0, and a gain past its own rounding.
+- `simplex-choice-math.ts` (pure): which answer stands. The scaled answer is read back in the given units. Main's
+  answer stands when nothing is in doubt. A certified scaled optimum answers a missed row (else infeasible), a doubted
+  infeasible and a doubted ray. Against a possible gain, it must also surely gain; a scaled ray must be certified. A
+  ray from a phase one that missed a row takes a certified optimum or a settled infeasible or ray.
+- `linear-program-math.ts`: the right side shifted by lower bounds is summed with `compensatedDot`, so fixed boxes
+  whose values cancel do not lose the point.
 - `branch-and-bound-math.ts`: a node is pruned when it beats the best by no more than the smaller of `1e-6` and
   `1e-9 ×` the Σ|cⱼ(xⱼ − bestⱼ)| it differs by, so a tiny objective is not pruned whole.
 - The work budget meters each pivot as the cells of the tableau it is made on (`SimplexStop`), cleanup included; a
@@ -61,7 +64,8 @@ doubt is weighed against a second solve of the same program shifted to unit scal
   in `tests/engine/test_linearProgramming.ts`.
 - A generated property there: each row of a generated program, and its objective, scaled by its own 2^k for k within
   ±`SHIFT` gives the same status, an x that meets the scaled program, and the objective times its power.
-- `tests/engine/test_simplexNoise.ts`: the error bounds, the row test, the scaling and the choice, both ways.
+- `tests/engine/test_simplexNoise.ts` and `tests/engine/test_simplexCertificate.ts`: the error bounds, the row test,
+  the certificates, the scaling and the choice, both ways.
 - The work budget: a pivot on a branch is charged more than the root's, cleanup pivots are charged, and a whole search
   on free whole variables with no whole point ends in `#NUM!`.
 - Old (main, verbatim) against new over generated programs, each against scipy on the unscaled program (row shifts by

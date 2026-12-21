@@ -4,7 +4,8 @@
 // against a second solve on the program shifted to unit scale (see simplex-choice-math.ts).
 
 import { chosenResult, type Attempt, type Doubt } from "./simplex-choice-math";
-import { isFeasibleEnd, isSureRay } from "./simplex-feasibility-math";
+import { isCertifiedRay } from "./simplex-certificate-math";
+import { isFeasibleEnd } from "./simplex-feasibility-math";
 import { dividedRow, eliminatedRow, isBeyondNoise, SURE, sumNoise } from "./simplex-noise-math";
 import { programScaling, scaledProgram, unscaledRay, unscaledResult } from "./simplex-scaling-math";
 
@@ -288,7 +289,7 @@ function phaseTwo(program: LinearProgram, start: PhaseOneEnd, tableau: Tableau, 
   if (end.kind === "unbounded") {
     const ray = end.ray.slice(0, variables);
     if (!start.metRows) return { result: { kind: "unbounded" }, doubt: "unproven", ray };
-    const sure = isSureRay(program.rows, program.objective, ray, SIMPLEX_TOLERANCE);
+    const sure = isCertifiedRay(program.rows, program.objective, ray);
     return { result: { kind: "unbounded" }, doubt: sure ? "none" : "ray", ray };
   }
   const result = optimumOf(program, end.tableau, costs, start.width, start.columns);
@@ -328,5 +329,5 @@ export function solveLinear(program: LinearProgram, stopped: SimplexStop = () =>
   const scaled = attempt(scaledProgram(program, scaling), { rule: "evidence", stopped: watched });
   if (budget.spent) return { kind: "limit" };
   const back = { result: unscaledResult(scaled.result, program, scaling), doubt: scaled.doubt, ray: scaled.ray && unscaledRay(scaled.ray, scaling) };
-  return chosenResult(given, back, { rows: program.rows, objective: program.objective, tolerance: SIMPLEX_TOLERANCE });
+  return chosenResult(given, back, { rows: program.rows, objective: program.objective });
 }

@@ -7,6 +7,7 @@
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { unmetered, type WorkMeter } from "../workMeter";
 import { solveWhole } from "./branch-and-bound-math";
+import { compensatedDot } from "./compensatedDot";
 import { solveLinear, type LinearResult, type LinearRow, type SimplexStop } from "./simplex-math";
 
 /** Rows of coefficients and their right sides. */
@@ -85,10 +86,12 @@ function overColumns(weights: number[], variables: VariableColumns[]): number[] 
 
 const dot = (weights: number[], values: number[]): number => weights.reduce((total, weight, at) => total + weight * (values[at] ?? 0), 0);
 
-/** A row over variables as one over columns, its right side less what the offsets contribute. */
+/** A row over variables as one over columns, its right side less what the offsets contribute, summed in twice a double's
+ *  precision so that offsets which cancel do not take the right side's small part with them. */
 function shiftedRow(weights: number[], rhs: number, op: LinearRow["op"], variables: VariableColumns[]): LinearRow {
   const offsets = variables.map((variable) => variable.offset);
-  return { coefficients: overColumns(weights, variables), op, rhs: rhs - dot(weights, offsets) };
+  const shifted = compensatedDot([1, ...weights.map((weight) => -weight)], [rhs, ...offsets]);
+  return { coefficients: overColumns(weights, variables), op, rhs: shifted };
 }
 
 /** Each box with both sides finite as the row y ≤ upper − lower on its column. */
