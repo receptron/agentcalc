@@ -24,16 +24,17 @@ differenced rows that are nearly dependent or nearly zero.
   answer) and keeping twins whose differences disagree beyond any fixed tolerance. Kept twins can stop on a false
   minimum; where their rounding differs scipy stops too, but a LAMBDA twin of an exact linear row can stop where
   scipy, which rounds both alike, does not. Documented as a limit; leaving twins out stays open on #148.
-- Left-out rows get multiplier 0. Where every missed row is left out, or some are and the relaxation is complete,
-  the subproblem's step is tried first: it follows f, where restoration would follow a left-out row's rounding. It
-  is taken if any share of it lowers the miss at all (its linearisations do not aim at the miss, so Armijo's share
-  is not asked), and B takes the same damped BFGS update as after an ordinary step; else restoration; the first failure is the answer only when both fail. The first point
-  where that step is taken is kept for the whole search: when this fallback later dead-ends or reaches the rows
-  only where f fails, restoration from there is tried once, never re-armed, and past that the failure is the
-  answer. An error on an ordinary step is the answer as elsewhere and does not use the retry. With no LAMBDA rows no row
-  is ever left out, so the linear path is unchanged. Where the miss rounds unchanged along the whole step, the
-  answer is `#N/A` even where scipy, which takes f's step without asking the miss to fall, succeeds (`1-p^6` from 0):
-  a documented limit.
+- Left-out rows get multiplier 0. Where a missed row is left out, the subproblem's step, which follows f where
+  restoration would follow a left-out row's rounding, is searched on the penalty as any step is (scipy searches it
+  so too), B updated after it; restoration takes over only once such a step settles short of the rows (Kraft's
+  |Δf| or ‖s‖ test). Earlier rounds took that step only where the miss fell, which took a full step onto a maximum
+  of f and refused a step whose miss rounded unchanged, both where scipy succeeds; the ordinary search is the rule
+  that settles both. The first state from which that step is taken is kept for the whole search: when restoration
+  later dead-ends or reaches the rows only where f fails, restoration from there is tried once, never re-armed, and
+  past that the failure is the answer. An error on an ordinary step is the answer as elsewhere and does not use the
+  retry. With no LAMBDA rows no row is ever left out, so previously valid calls without LAMBDA rows are unchanged
+  (the arity grows by g_ub and g_eq, so a call with blank trailing slots past the former last argument, formerly
+  `#ERROR!`, is now accepted).
 
 ## Verification
 

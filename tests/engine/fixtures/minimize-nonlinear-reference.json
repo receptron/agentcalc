@@ -218,6 +218,14 @@
       "fun_default": -0.3
     },
     {
+      "formula": "=MINIMIZE(LAMBDA(p,(p-2)^2+3000*p^2*(3-p)-10000*(p*(2-p))^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
+      "infeasible": false,
+      "x_best": [0.9999999999997108],
+      "fun_best": -3999.0000000026002,
+      "x_default": [1.000000000000241],
+      "fun_default": -3998.9999999978327
+    },
+    {
       "formula": "=MINIMIZE(LAMBDA(p,(p-2)^2),1,0,3,,,,,,LAMBDA(p,1E-180*(p-1)))",
       "infeasible": false,
       "x_best": [1.0],

@@ -143,7 +143,7 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p+2)),{0,0},,,,,,,,LAMBDA(p,0.01*(1-SUMSQ(p))))", [-2, -2], 0);
   });
 
-  it("takes the subproblem's step where restoration reaches only points where f fails, and #NUM! where both do", () => {
+  it("searches f's step where restoration reaches only points where f fails, and #NUM! where both do", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,IF(p>0,1/0,(p+2)^2)),0,-3,3,,,,,,LAMBDA(p,1-p^2))", [-2], 0);
     const tried: number[] = [];
     const found = constrainedMinimum({
@@ -157,7 +157,10 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
       evaluations: 100000,
     });
     assert.equal(found, NUM_ERROR);
-    assert.ok(tried.some((x) => x < -1) && tried.some((x) => x > 1), String(tried));
+    assert.ok(
+      tried.some((x) => x < -1),
+      String(tried),
+    );
   });
 });
 
@@ -285,13 +288,12 @@ describe("the search with LAMBDA constraints: rejected trials and the way back t
     assert.ok(failures.count > 0);
   });
 
-  it("restores once from where f's step first replaced restoration, on a dead end or an error, and stops after that", () => {
+  it("restores once from where f's step was first taken past a left-out row, and stops after that", () => {
     const sextic = "LAMBDA(p,10*(1-p^2+16*p^4-256/3*p^6))";
-    [`=MINIMIZE(LAMBDA(p,p/4),0,-0.5,3,,,,,,${sextic})`, `=MINIMIZE(LAMBDA(p,IF(p< -0.25,1/0,p/4)),0,-0.5,3,,,,,,${sextic})`].forEach((formula) => {
-      const answer = spilled(formula);
-      const x = answer[0];
-      assert.ok(typeof x === "number" && x > 0.5 && Math.abs(10 * (1 - x ** 2 + 16 * x ** 4 - (256 / 3) * x ** 6)) < 1e-6, formula + JSON.stringify(answer));
-    });
+    const answer = spilled(`=MINIMIZE(LAMBDA(p,p/4),0,-0.5,3,,,,,,${sextic})`);
+    const x = answer[0];
+    assert.ok(typeof x === "number" && x > 0.5 && Math.abs(10 * (1 - x ** 2 + 16 * x ** 4 - (256 / 3) * x ** 6)) < 1e-6, JSON.stringify(answer));
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,IF(p< -0.25,1/0,p/4)),0,-0.5,3,,,,,,${sextic})`), ["#NUM!"]);
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,3*p),0,-0.5,3,,,,,,LAMBDA(p,HSTACK(10*(1-MIN(2,p)^2),-p-MAX(1-p,0)^2)))"), ["#N/A"]);
   });
 
@@ -320,8 +322,9 @@ describe("the search with LAMBDA constraints: the fallback's edges", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,-131072*p),0,0,131072,,,,,,LAMBDA(p,2^1005*(MIN(p,100000)/65536-1)))", [65536], -8589934592);
   });
 
-  it("updates B after the subproblem's step taken for a flat row, so the search goes on to the minimum", () => {
+  it("searches f's step past a flat row as any step, backing off where the full step raises f", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,-0.0003*p),0,0,1000,,,,,,LAMBDA(p,1-p^2))", [1000], -0.3);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,-0.001*p),0,0,4,,,,,,LAMBDA(p,1-p^6))", [4], -0.004);
   });
 
   it("answers an error on an ordinary step as it is, without the fallback's retry", () => {

@@ -321,6 +321,16 @@ CASES = [
         1,
         None,
     ),
+    # Past a flat row f's step is searched as any step: where the full step meets the row but raises f, it backs off.
+    (
+        "=MINIMIZE(LAMBDA(p,(p-2)^2+3000*p^2*(3-p)-10000*(p*(2-p))^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
+        lambda p: (p[0] - 2) ** 2 + 3000 * p[0] ** 2 * (3 - p[0]) - 10000 * (p[0] * (2 - p[0])) ** 2,
+        [0],
+        [(0, 2)],
+        [at_most_zero(lambda p: 1 - p[0] ** 3)],
+        1,
+        None,
+    ),
     # A slope whose square underflows is still a slope.
     (
         "=MINIMIZE(LAMBDA(p,(p-2)^2),1,0,3,,,,,,LAMBDA(p,1E-180*(p-1)))",
