@@ -1,12 +1,13 @@
 // The SVD's left vectors for singular values at or below σmax·ε are completed: each is the residual of the first unit
 // coordinate vector with the largest residual off the vectors before it, normalised. The generated check rebuilds
 // that pick by projecting every coordinate, here in the test, and accepts any coordinate whose residual is within
-// rounding of the largest; the fixtures name the coordinate. Rerun with SVD_COMPLETION_SEED=<seed>.
+// rounding of the largest; the fixtures name the coordinate. Rerun with SVD_COMPLETION_SEED=<seed>. Past a cap on
+// how many tied coordinates are projected the pick can differ; the generated matrices have fewer rows than the cap.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { seededRandom, type Random } from "./seededRandom.ts";
-import { singularValueDecomposition } from "../../src/engine/functions/svd-math.ts";
+import { singularValueDecomposition, singularValues } from "../../src/engine/functions/svd-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import type { Matrix } from "../../src/engine/functions/matrix-math.ts";
 
@@ -15,6 +16,18 @@ const MOST_ROWS = 40;
 const MOST_COLUMNS = 5;
 const CLOSE = 1e-12;
 const LARGE_ROWS = 20_000;
+// Projecting every tied coordinate of LARGE_ROWS rows took tens of seconds; the capped projection takes well under one.
+// Measured, not a test timeout: the work is synchronous, so node:test's timer cannot fire before it ends.
+const AT_ONCE_MS = 10_000;
+
+/** `work`'s answer, failing when it takes AT_ONCE_MS or longer. */
+function atOnce<T>(work: () => T): T {
+  const start = performance.now();
+  const answer = work();
+  const elapsed = performance.now() - start;
+  assert.ok(elapsed < AT_ONCE_MS, `took ${Math.round(elapsed)} ms`);
+  return answer;
+}
 const NEAR_EPSILON_SHARE = 0.25;
 const NEAR_EPSILON_SIZES = 4;
 
@@ -117,6 +130,59 @@ describe("the SVD's completed left vectors", () => {
     before.forEach((unit) => assert.ok(Math.abs(dotOf(unit, completed)) <= CLOSE));
     // The first row's value is the smallest, so its coordinate has the largest residual.
     assert.ok(completed.every((value) => Math.abs(value) <= Math.abs(completed[0] ?? 0)));
+  });
+});
+
+describe("a tall table whose rows all tie", () => {
+  const tied = (): Matrix => Array.from({ length: LARGE_ROWS }, () => [1, 1]);
+
+  it(`completes a unit vector orthogonal to the one before it for ${LARGE_ROWS} rows at once`, () => {
+    const [{ completed, before }] = atOnce(() => completedColumns(tied()));
+    assert.ok(Math.abs(lengthOf(completed) - 1) <= CLOSE);
+    before.forEach((unit) => assert.ok(Math.abs(dotOf(unit, completed)) <= CLOSE));
+  });
+
+  it("has the same singular values from singularValues, which completes nothing", () => {
+    const svd = atOnce(() => singularValueDecomposition(tied()));
+    assert.ok(!isSpreadsheetErrorValue(svd));
+    assert.deepEqual(
+      atOnce(() => singularValues(tied())),
+      svd.values,
+    );
+  });
+});
+
+/** Rows near ε in size, two runs of them past the cap, beside a 1: the vectors before the completed one are far from
+ *  orthonormal, so the projection reaches their complement only from some coordinates. */
+function correlatedNearEpsilon(): Matrix {
+  const run = 33;
+  const repeated = (row: number[]): Matrix => Array.from({ length: run }, () => [...row]);
+  return [[1, 0, 0, 0], ...repeated([0, 0.14 * Number.EPSILON, 0.2 * Number.EPSILON, 0]), ...repeated([0, 0.14 * Number.EPSILON, 0, 0]), [0, 0, 0, 0]];
+}
+
+/** The largest |qᵢ·qⱼ − δᵢⱼ| over the completed columns i of `q` (those whose σ is at or below σmax·ε) and every j. */
+function completedDeparture(q: Matrix, values: readonly number[]): number {
+  const columns = values.map((_, index) => column(q, index));
+  const floor = (values[0] ?? 0) * Number.EPSILON;
+  return values.reduce(
+    (worst, value, i) =>
+      value > floor ? worst : columns.reduce((most, other, j) => Math.max(most, Math.abs(dotOf(columns[i] ?? [], other) - (i === j ? 1 : 0))), worst),
+    0,
+  );
+}
+
+describe("a completion off vectors far from orthonormal, in a table longer than the cap", () => {
+  it("is a unit vector orthogonal to every other column of U for the tall table", () => {
+    const svd = singularValueDecomposition(correlatedNearEpsilon());
+    assert.ok(!isSpreadsheetErrorValue(svd));
+    assert.ok(completedDeparture(svd.u, svd.values) <= CLOSE);
+  });
+
+  it("is a unit vector orthogonal to every other column of V for its transpose", () => {
+    const tall = correlatedNearEpsilon();
+    const svd = singularValueDecomposition(Array.from({ length: tall[0]?.length ?? 0 }, (_, at) => column(tall, at)));
+    assert.ok(!isSpreadsheetErrorValue(svd));
+    assert.ok(completedDeparture(svd.v, svd.values) <= CLOSE);
   });
 });
 
