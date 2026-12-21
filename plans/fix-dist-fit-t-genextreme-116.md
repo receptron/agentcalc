@@ -22,7 +22,7 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
 `spike-polish.ts` (pure):
 
 - **Charts centred on the candidate.** The data are measured from the candidate's loc (a held loc exactly) in units
-  of its scale, so every move is resolved and a held loc is the answer's loc bit for bit. genextreme also has an end
+  of its scale, so moves within the chart are resolved and a held loc is the answer's loc bit for bit. genextreme also has an end
   chart: c, the log of the gap from the nearest value to the support's end, and the log scale. Its t = 1 − cy is
   formed from that gap, so the gap is resolved far below the values' rounding. With loc held, the smaller of the gap
   and the end's distance to the held loc is the charted one, so neither can reach 0. The end chart is used only where
@@ -32,8 +32,10 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
   point or at a halving or doubling of a positive parameter about it that is higher still: a simplex stalled on
   rounding (a subnormal gap) can miss a rise those probes see. A candidate is climbed round after round until a round
   settles: neither chart's own loglik rises by more than rounding. Between rounds a free loc is carried as an
-  unevaluated sum (its double and the rest), so a rise only a loc finer than its double reaches is kept, not found
-  again. A rise no fit can follow repeats each round until the rounds run out, and answers no peak. In exact
+  unevaluated sum (its double and the rest), and with loc held the end's gap as the end chart left it (the scale
+  |c| (distance + gap) cannot hold a gap far below the distance), so a rise only a point finer than its fit's doubles
+  reaches is kept, not found again; a centred climb that rises no more than rounding leaves the point, and its carried
+  gap, as they were. A rise no fit can follow repeats each round until the rounds run out, and answers no peak. In exact
   arithmetic a spike never settles; in doubles a climb that stalls with no rise at all could, which the room test and
   the shape bound below catch in the cases checked.
 - **The answer.** A fit's loc is a double. Where the settled point's loc is one, it is the answer. Otherwise the

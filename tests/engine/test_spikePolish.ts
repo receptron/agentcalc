@@ -56,6 +56,8 @@ const near = (actual: number, expected: number, size: number, share: number): bo
 
 /** A genextreme c this close to 0 is near Gumbel. */
 const NEAR_GUMBEL = 1e-6;
+/** Polishing an answer again raises its loglik by no more than this share (and of one per value): the polish's settling. */
+const REPOLISH_SHARE = 1e-10;
 /** More values than one call can take as arguments. */
 const MANY_VALUES = 300_000;
 const ROW_2 = [0, 1, 1 + 1.4678e-11, 1 + 2.9356e-11, 5];
@@ -166,6 +168,10 @@ const FAR_SAMPLES: [SpikeFamily, number[]][] = [
   ["t", [0, 0, 1, 2, 15]],
   ["genextreme", [3, 6, 7, 8, 9, 9, 10, 11]],
 ];
+/** Fréchet-shaped samples (quantiles of exp(−x^−1/a) at these a) whose peak with loc held at 1 sits on a ridge where the
+ *  end's gap is far finer than the values' distance to loc. */
+const [RIDGE_SIZE, RIDGE_HELD, RIDGE_EXPONENTS] = [100, 1, [10.3125, 10.155000000000001]];
+const ridgeSample = (exponent: number): number[] => Array.from({ length: RIDGE_SIZE }, (_, i) => (-Math.log((i + 0.5) / RIDGE_SIZE)) ** -exponent);
 /** A t sample with values far out on both sides, and its peak's loglik. */
 const [WIDE_T, WIDE_T_LOGLIK] = [[-1e17, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1e17], -136.6414255061691];
 /** Samples t fits only at their normal limit. */
@@ -215,6 +221,17 @@ describe("polishing a candidate", () => {
     assert.ok(repeated !== undefined);
     const candidate = { shapes: [0.06986058987093163], loc: 0.14667771942404395, scale: 3.460322410573461e-17 };
     assert.equal(polishedPeak("t", repeated.values, candidate, null), null);
+  });
+
+  it("settle on a held ridge whose gap no scale can hold, the gap carried between rounds, where polishing again finds nothing higher", () => {
+    RIDGE_EXPONENTS.map(ridgeSample).forEach((values) => {
+      const fit = fitDistribution(values, "genextreme", RIDGE_HELD);
+      assert.ok("parameters" in fit, inspect({ values, fit }));
+      const again = polishedPeak("genextreme", values, fit.parameters, RIDGE_HELD);
+      assert.ok(again !== null, inspect(fit));
+      const rise = sampleLoglik("genextreme", again, values) - fit.logLikelihood;
+      assert.ok(rise <= REPOLISH_SHARE * (Math.abs(fit.logLikelihood) + values.length), inspect({ fit, again, rise }));
+    });
   });
 
   it("keep nothing of a candidate whose loglik is not finite, or with no rounds left", () => {

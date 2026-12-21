@@ -3,9 +3,10 @@
  * on a value and the scale shrinking, genextreme's with the support's end closing on a value. A climb on the
  * standardised data can stop on that slope, where rounding hides its next step, or short of a peak on a narrow ridge
  * by the support's end. Each candidate is climbed again in charts centred on it, where moves finer than its own ulps
- * are resolved and a held loc is exact, until a round's charts rise no more than rounding. Between rounds a free loc is
- * carried as an unevaluated sum, so a rise that only a loc finer than its double reaches is kept, not found again; a
- * rise that no fit can follow keeps the rounds going until they run out. A settled point counts only with room about it,
+ * are resolved within the chart and a held loc is exact, until a round's charts rise no more than rounding. Between
+ * rounds a free loc is carried as an unevaluated sum, and with loc held the end's gap as the end chart left it, so a
+ * rise that only a point finer than its fit's doubles reaches is kept, not found again; a rise that no fit can follow
+ * keeps the rounds going until they run out, and so does one lost in a conversion nothing carries. A settled point counts only with room about it,
  * where its probes keep a finite loglik: in exact arithmetic the spike climbs without end, and in doubles it stops where
  * the arithmetic runs out, with no room around it. Where its loc is not a double, the answer is the higher of the
  * peaks with loc held at the doubles about it.
@@ -19,10 +20,12 @@ import { extremeLogDensityOfLog } from "./shaped-families";
 
 export type SpikeFamily = "t" | "genextreme";
 
-/** A fit whose loc is carried as the unevaluated sum fit.loc + locLow. */
+/** A fit whose loc is carried as the unevaluated sum fit.loc + locLow; with loc held, the gap from the nearest value to
+ *  genextreme's end as the end chart left it, finer than the scale |c| (distance + gap) keeps it. */
 export interface Point {
   fit: FamilyParameters;
   locLow: number;
+  gap?: number;
 }
 
 /** Coordinates about a point, the loglik of the data at them, and the point they stand for. */
@@ -101,13 +104,14 @@ interface End {
   toLoc: number;
 }
 
-/** The fit's end, its distances taken without forming the end itself, which rounds to loc's ulp. */
-function endOf({ shapes: [c = Number.NaN], loc, scale }: FamilyParameters, values: readonly number[], locLow: number): End | null {
+/** The fit's end, its distances taken without forming the end itself, which rounds to loc's ulp; a carried gap stands
+ *  in for the one the scale would give. */
+function endOf({ shapes: [c = Number.NaN], loc, scale }: FamilyParameters, values: readonly number[], locLow: number, carriedGap?: number): End | null {
   if (!(c !== 0 && Number.isFinite(c))) return null;
   const side = c < 0 ? 1 : -1;
   const nearest = c < 0 ? values.reduce((least, x) => Math.min(least, x), Infinity) : values.reduce((most, x) => Math.max(most, x), -Infinity);
-  const toLoc = scale / Math.abs(c);
-  const gap = side * (nearest - loc - locLow) + toLoc;
+  const toLoc = carriedGap === undefined ? scale / Math.abs(c) : carriedGap + side * (loc - nearest);
+  const gap = carriedGap ?? side * (nearest - loc - locLow) + toLoc;
   return gap > 0 && toLoc > 0 ? { c, side, nearest, gap, toLoc } : null;
 }
 
@@ -129,8 +133,8 @@ function heldEndParts(heldDistance: number, { gap, toLoc }: End) {
 /** genextreme charted by its end: c, the log of the gap from the nearest value to the end (loc held: of the smaller of
  *  that gap and the end's distance to the held loc), and with loc free the log scale, each relative to the fit's.
  *  t = 1 − cy is |c| (distance to that value + gap) / scale, so a gap far below the values' rounding still counts. */
-export function endChart(values: readonly number[], fit: FamilyParameters, held: number | null, locLow = 0): Chart | null {
-  const end = endOf(fit, values, held === null ? locLow : 0);
+export function endChart(values: readonly number[], fit: FamilyParameters, held: number | null, locLow = 0, carriedGap?: number): Chart | null {
+  const end = endOf(fit, values, held === null ? locLow : 0, held === null ? undefined : carriedGap);
   if (end === null || !isNearEnd(end)) return null;
   const parts = endParts(end, fit.scale, held);
   const distances = values.map((x) => end.side * (x - end.nearest));
@@ -144,8 +148,10 @@ export function endChart(values: readonly number[], fit: FamilyParameters, held:
     },
     pointAt: (vector) => {
       const { c, gap, scale } = parts(vector);
-      const at = held === null ? carried(end.nearest, -end.side * gap - scale / c) : { loc: held, locLow: 0 };
-      return { fit: { shapes: [c], loc: at.loc, scale }, locLow: at.locLow };
+      const fit = { shapes: [c], loc: held ?? Number.NaN, scale };
+      if (held !== null) return { fit, locLow: 0, gap };
+      const at = carried(end.nearest, -end.side * gap - scale / c);
+      return { fit: { ...fit, loc: at.loc }, locLow: at.locLow };
     },
   };
 }
@@ -192,23 +198,29 @@ function climbedOn(chart: Chart): Climb | null {
   return Number.isFinite(best.loglik) ? { point: chart.pointAt(best.x), from, rise: best.loglik - from } : null;
 }
 
+/** Rounding's reach in a loglik of this size over these values. */
+const roundingOf = (loglik: number, values: readonly number[]): number => SETTLED_SHARE * (Math.abs(loglik) + values.length);
+
+const samePoint = (a: Point, b: Point): boolean =>
+  a.fit.shapes[0] === b.fit.shapes[0] && a.fit.loc === b.fit.loc && a.locLow === b.locLow && a.fit.scale === b.fit.scale;
+
 /** A round's two climbs: the centred chart's from the point, then genextreme's end chart's from where it stopped. */
 interface Round {
   centred: Climb;
   ended: Climb | null;
 }
 
-function round(family: SpikeFamily, values: readonly number[], { fit, locLow }: Point, held: number | null): Round | null {
-  const centred = climbedOn(centredChart(family, values, fit, held, locLow));
-  const chart = centred === null || family !== "genextreme" ? null : endChart(values, centred.point.fit, held, centred.point.locLow);
+/** The centred climb, then from where it stopped the end chart's: from the point itself, with its carried gap, where the
+ *  centred climb rose no more than rounding, which a fit's coarser gap alone can give it. */
+function round(family: SpikeFamily, values: readonly number[], point: Point, held: number | null): Round | null {
+  const centred = climbedOn(centredChart(family, values, point.fit, held, point.locLow));
+  const base = centred !== null && centred.rise <= roundingOf(centred.from, values) ? point : centred?.point;
+  const chart = base === undefined || family !== "genextreme" ? null : endChart(values, base.fit, held, base.locLow, base.gap);
   const ended = chart === null ? null : climbedOn(chart);
   return centred === null || (chart !== null && ended === null) ? null : { centred, ended };
 }
 
 const roundPoint = ({ centred, ended }: Round): Point => (ended ?? centred).point;
-
-const samePoint = (a: Point, b: Point): boolean =>
-  a.fit.shapes[0] === b.fit.shapes[0] && a.fit.loc === b.fit.loc && a.locLow === b.locLow && a.fit.scale === b.fit.scale;
 
 /** Whether the chart's probes about its start (each positive parameter halved and doubled) are other points whose
  *  loglik is finite in the chart, and where the start is a fit (its loc a double), in the fits too: on the spike's floor
@@ -234,7 +246,7 @@ export function hasRoom(family: SpikeFamily, values: readonly number[], fit: Fam
 function settledPoint(family: SpikeFamily, values: readonly number[], point: Point, held: number | null, rounds: number): Point | null {
   const next = rounds === 0 ? null : round(family, values, point, held);
   if (next === null || !Number.isFinite(next.centred.from)) return null;
-  const rounding = SETTLED_SHARE * (Math.abs(next.centred.from) + values.length);
+  const rounding = roundingOf(next.centred.from, values);
   const settled = next.centred.rise <= rounding && (next.ended?.rise ?? 0) <= rounding;
   return settled ? roundPoint(next) : settledPoint(family, values, roundPoint(next), held, rounds - 1);
 }
