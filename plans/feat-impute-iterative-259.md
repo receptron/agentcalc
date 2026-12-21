@@ -22,9 +22,10 @@ but is still checked, as it is for mean and median. Other settings can be added 
   rotation mode of `svd-math.ts`, stated as what it permits: a pair is rotated exactly when both squared lengths are
   nonzero and |γ| passes n·ε·√α·√β (the rounding of its dot product), with no floor from the other columns; when
   either squared length is near the subnormals, or has underflowed though the column is not 0, the three products are
-  taken on the pair shifted together by its own power of two (exact, no copies); a column whose squared length has
-  fallen to (n·ε)² of its own largest so far is cancellation residue and is not rotated (judged on its own history,
-  never on its partner's size).
+  taken on the pair shifted together by its own power of two (exact, no copies); a spent column is not rotated:
+  one whose length has fallen to n·ε of its own largest so far (cancellation residue), or whose entries are all
+  subnormal (too few digits to settle). Both are judged on the column's own sizes, kept up to date as it rotates,
+  never on its partner's; lengths near the subnormals are taken without underflow.
   The default mode, and `jacobiSweeps.ts` without a `mayRun`, are unchanged (old and new run side by side over
   generated matrices for the SVD and the eigen decomposition, identical).
 - `iterative-impute-math.ts` (new): mean start; columns with a missing cell ordered by missing count, ties by
@@ -51,10 +52,13 @@ within 1e-12 of |intercept| + largest coefficient × largest |x|, the terms it i
 The contract covers the tables the generator keeps. It skips a table where either tol, moved slightly, changes
 scikit-learn's answer (rounding could flip a stop and move the fills by a whole round), and a table where a
 rounding-sized change to the known values moves scikit-learn's fills by more than 1e-9 × the largest known magnitude
-in either of two sign patterns (near-collinear columns, where the fills are LAPACK's rounding, or a spread far below
-a column's mean). The screen is empirical, two directions of change, not a bound on conditioning. Tables found in
+in either of two sign patterns, whether the change is to each value in proportion or to every cell at its column's
+largest magnitude (near-collinear columns, where the fills are LAPACK's rounding; a spread far below a column's mean;
+nearly orthogonal predictors of very different sizes, whose tiny overlap decides the fill). The screen is empirical,
+directions of change, not a bound on conditioning. Small predictors beside columns of 1e18 and 1e100 fail the
+column-scale probe only, and are kept in the fixture: the engine matches scikit-learn there too. Tables found in
 review are kept under `unstable`, each checked to be caught by the screen: for the collinear ones the engine is only
-required to answer finite fills (an exactly collinear pair is split evenly); the offset one is fixed by its inputs,
+required to answer finite fills (an exactly collinear pair is split evenly), as for the overlap ones; the offset one is fixed by its inputs,
 and the engine must match it within the contract.
 
 ## Edge cases covered

@@ -17,7 +17,10 @@ one where rounding could flip a stop and change the fills by a whole round. A ca
 scikit-learn's own answer is not stable: the known cells are moved by NUDGE of themselves, a rounding-sized
 change, in two sign patterns, and a case whose fills then move by more than UNSTABLE × the largest known magnitude is
 one where the fills hang on rounding (near-collinear columns, where they are LAPACK's, or a spread far below a
-column's mean). The screen is empirical: two directions of change, not a bound on the conditioning. "unstable"
+column's mean). The cells are also moved by NUDGE of their column's largest known magnitude, which reaches zeros and the tiny
+overlaps of nearly orthogonal columns of very different sizes. The screen is empirical: directions of change, not a
+bound on the conditioning. Small predictors beside columns of 1e18 and 1e100 fail the column-scale probe but are
+kept, screened by the rest, as the engine is held to scikit-learn's fills there too. "unstable"
 keeps tables found by review, each checked to be caught by the screen, with scikit-learn's fills.
 
 Each "ridges" entry is BayesianRidge() fitted to x (rows) and y: its coef_ and intercept_, over tall, square and
@@ -100,12 +103,16 @@ def near_a_stop(array: np.ndarray, out: np.ndarray) -> bool:
     return any(moved(out, imputed(array, *shift), SAME_ANSWER * largest_known(array)) for shift in shifts)
 
 
-def unstable(array: np.ndarray, out: np.ndarray) -> bool:
+def unstable(array: np.ndarray, out: np.ndarray, by_column: bool = True) -> bool:
     """Whether a rounding-sized change to the known cells moves the fills past UNSTABLE, for either of two sign
-    patterns: alternating cell by cell along the rows, and alternating down each column."""
+    patterns: alternating cell by cell along the rows, and alternating down each column. The change is NUDGE of each
+    cell and, `by_column`, also NUDGE of its column's largest known magnitude, which moves a zero or a cell small
+    beside its column and so the tiny overlaps between nearly orthogonal columns of very different sizes."""
     rows, columns = np.indices(array.shape)
-    patterns = [(rows * array.shape[1] + columns) % 2, rows % 2]
-    nudges = [imputed(array * (1 + NUDGE * np.where(pattern == 0, 1.0, -1.0))) for pattern in patterns]
+    signs = [np.where(pattern == 0, 1.0, -1.0) for pattern in [(rows * array.shape[1] + columns) % 2, rows % 2]]
+    column_scale = np.nan_to_num(np.abs(array)).max(axis=0)
+    nudges = [imputed(array * (1 + NUDGE * sign)) for sign in signs]
+    nudges += [imputed(array + NUDGE * column_scale * sign) for sign in signs] if by_column else []
     return any(moved(out, nudged, UNSTABLE * largest_known(array)) for nudged in nudges)
 
 
@@ -127,8 +134,8 @@ def cell_text(cell) -> str:
     return cell if isinstance(cell, str) else repr(float(cell))
 
 
-def screened_out(array: np.ndarray, out: np.ndarray) -> bool:
-    return near_a_stop(array, out) or unstable(array, out)
+def screened_out(array: np.ndarray, out: np.ndarray, by_column: bool = True) -> bool:
+    return near_a_stop(array, out) or unstable(array, out, by_column)
 
 
 def formula(table: list[list], header: bool) -> str:
@@ -136,7 +143,7 @@ def formula(table: list[list], header: bool) -> str:
     return f'=IMPUTE(A1:{LETTERS[len(table[0]) - 1]}{height},"iterative",5,{"TRUE" if header else "FALSE"})'
 
 
-def case(table: list[list], header: bool = False) -> dict | None:
+def case(table: list[list], header: bool = False, by_column: bool = True) -> dict | None:
     head = [[f"h{c + 1}" for c in range(len(table[0]))]] if header else []
     cells = [[cell_text(cell) for cell in row] for row in head + table]
     try:
@@ -144,7 +151,7 @@ def case(table: list[list], header: bool = False) -> dict | None:
         out = imputed(array)
     except ValueError:
         return {"formula": formula(table, header), "rows": cells, "values": [["#VALUE!"]], "ran_out": False}
-    if screened_out(array, out):
+    if screened_out(array, out, by_column):
         return None
     values = head + [[cell_text(cell) for cell in row] for row in restored(table, out)]
     return {"formula": formula(table, header), "rows": cells, "values": values, "ran_out": ran_out(array)}
@@ -170,7 +177,15 @@ def unstable_cases() -> list[dict]:
     rounding-sized change to the inputs, but is fixed by the inputs given, and the engine must reproduce it."""
     near = [[1000.0, 1000.0, 1000.0], [2000.0, 2000.001, 2000.0], [3000.0, 3000.0, 3000.0], [4000.0, 4000.0, 4000.0], [4000.0, 0.0, None]]
     exact = [[1000.0, 1000.0, 1000.0], [2000.0, 2000.0, 2000.0], [3000.0, 3000.0, 3000.0], [4000.0, 4000.0, 4000.0], [4000.0, 0.0, None]]
-    return [unstable_case(near, "collinear"), unstable_case(exact, "collinear"), unstable_case(offset_table(), "offset")]
+    overlaps = [unstable_case(overlap_table(rows, small), "overlap") for rows, small in [(128, 2.56e-14), (4, 1e-15)]]
+    return [unstable_case(near, "collinear"), unstable_case(exact, "collinear"), unstable_case(offset_table(), "offset")] + overlaps
+
+
+def overlap_table(rows: int, small: float) -> list[list]:
+    """Nearly orthogonal predictors of very different sizes, whose tiny overlap decides the fill: scikit-learn's and
+    the engine's SVDs resolve it differently, and a change of NUDGE at column scale moves it."""
+    head = [[1e9, small, 1e12], [-1e9, -small, -1e12], [0.0, 1.0, 0.0], [0.0, -1.0, 0.0]]
+    return head + [[0.0, 0.0, 0.0] for _ in range(rows - len(head))] + [[0.0, 1e9, None]]
 
 
 def mixed_scale_table(big: float = 1e18) -> list[list]:
@@ -235,7 +250,7 @@ def ridge_cases(rng: random.Random) -> list[dict]:
     return cases
 
 
-def special_tables() -> list[tuple[list[list], bool]]:
+def special_tables() -> list[tuple[list[list], bool, bool]]:
     no_blanks = [[1.0, 2.0], [3.0, 5.0], [4.0, 9.0]]
     blank_column = [[1.0, None, 2.0], [2.0, None, None], [None, None, 6.5], [4.0, None, 8.0], [5.0, None, 9.5]]
     one_column = [[1.0], [None], [4.0], [None], [7.5]]
@@ -247,8 +262,9 @@ def special_tables() -> list[tuple[list[list], bool]]:
     header = [[1.0, 10.0], [None, 21.0], [3.0, None], [4.0, 39.5], [5.5, 52.0]]
     tiny, huge = scaled(every_column, 1e-150), scaled(every_column, 1e150)
     tables = [no_blanks, blank_column, one_column, one_known_column, constant, every_column, all_zero, text, tiny, huge]
-    tables += [mixed_scale_table(), mixed_scale_table(1e100), small_beside_large_table(), subnormal_pair_table(), subnormal_pair_table(1e-170), binary_table(), dependent_binary_table(), dependent_binary_table(True)]
-    return [(table, False) for table in tables] + [(header, True)]
+    tables += [subnormal_pair_table(), subnormal_pair_table(1e-170), binary_table(), dependent_binary_table(), dependent_binary_table(True)]
+    beyond = [mixed_scale_table(), mixed_scale_table(1e100), small_beside_large_table()]
+    return [(table, False, True) for table in tables] + [(table, False, False) for table in beyond] + [(header, True, True)]
 
 
 def scaled(table: list[list], factor: float) -> list[list]:
@@ -258,7 +274,7 @@ def scaled(table: list[list], factor: float) -> list[list]:
 def main() -> None:
     rng = random.Random(SEED)
     ridges = ridge_cases(rng)
-    cases = [found for table, header in special_tables() if (found := case(table, header)) is not None]
+    cases = [found for table, header, by_column in special_tables() if (found := case(table, header, by_column)) is not None]
     assert len(cases) == len(special_tables()), "a special table sits near a stopping threshold"
     while len(cases) < RANDOM_CASES:
         found = case(correlated_table(rng), header=rng.random() < 0.1)

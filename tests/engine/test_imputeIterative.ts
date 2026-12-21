@@ -168,9 +168,43 @@ const ROUNDING_BACK: number[][][] = [
   ],
 ];
 
+// Columns whose squared lengths underflow though the columns are not 0: still rotated, on the pair shifted.
+const UNDERFLOWING = [
+  [1, 0, 0],
+  [0, 1e-200, 1e-200],
+  [0, 0, 1e-200],
+];
+const ORTHOGONAL = 1e-12;
+
+const columnsOf = (matrix: number[][]): number[][] => (matrix[0] ?? []).map((_, j) => matrix.map((row) => row[j] ?? 0));
+const dotOf = (a: readonly number[], b: readonly number[]): number => a.reduce((sum, value, k) => sum + value * (b[k] ?? 0), 0);
+
+// Matrices with a column of only subnormal entries, which holds too few digits for its rotations to settle.
+const SUBNORMAL_ENTRIES: number[][][] = [
+  [
+    [1.6578092e-316, -2.53e-321, 0, -2.7545080198132776e-281],
+    [-2.4867138e-316, 0, -3, -2.7545080198132776e-281],
+    [0, -5.06e-321, 2, 0],
+  ],
+  [
+    [0, 1.6527048118879665e-280, -1.1665795231290236e-302, 3],
+    [1.04300337117525e-309, 1.101803207925311e-280, 1.1665795231290236e-302, 0],
+    [0, 0, 0, 0],
+    [-3.4766779039175e-310, 1.6527048118879665e-280, -5.832897615645118e-303, 4],
+  ],
+];
+
 describe("the pair-judged SVD near the subnormals", () => {
-  it("settles where a column shrinks to residue", () => {
-    ROUNDING_BACK.forEach((matrix) => {
+  it("makes columns orthogonal whose squared lengths underflow", () => {
+    const svd = tallKeptSvd(UNDERFLOWING, 0, { sweeps: 0 }, "pair");
+    assert.ok(!isSpreadsheetErrorValue(svd));
+    const left = columnsOf(svd.u);
+    assert.equal(left.length, UNDERFLOWING.length);
+    left.forEach((a, i) => left.forEach((b, j) => assert.ok(Math.abs(dotOf(a, b) - (i === j ? 1 : 0)) < ORTHOGONAL, `${i},${j}: ${dotOf(a, b)}`)));
+  });
+
+  it("settles where a column shrinks to residue or holds only subnormal entries", () => {
+    [...ROUNDING_BACK, ...SUBNORMAL_ENTRIES].forEach((matrix) => {
       const svd = tallKeptSvd(matrix, 0, { sweeps: 0 }, "pair");
       assert.ok(!isSpreadsheetErrorValue(svd) && svd.values.every(Number.isFinite), JSON.stringify(matrix));
     });
@@ -218,6 +252,22 @@ describe("the tables at the edges of the contract", () => {
     );
     assert.ok(Array.isArray(exact));
     assert.ok(Math.abs(Number(exact.at(-1)?.at(-1)) - EVEN_SPLIT) < NEAR_THE_LINE * EVEN_SPLIT, String(exact.at(-1)?.at(-1)));
+  });
+});
+
+describe("the tables the stability screen sets aside", () => {
+  it("fills nearly orthogonal predictors of very different sizes, outside the contract", () => {
+    const overlap = UNSTABLE.filter(({ kind }) => kind === "overlap");
+    assert.ok(overlap.length > 0);
+    overlap.forEach(({ rows }) => {
+      const answer = imputed(
+        rows.map((row) => row.map(placed)),
+        "iterative",
+        5,
+      );
+      assert.ok(Array.isArray(answer) && answer.flat().every((cell) => typeof cell === "number" && Number.isFinite(cell)));
+      rows.forEach((row, r) => row.forEach((cell, c) => assert.ok(cell === "" || answer[r]?.[c] === Number(cell), `[${r},${c}]`)));
+    });
   });
 
   it("keeps a predictor's spread far below its mean, as scikit-learn's mean does", () => {
