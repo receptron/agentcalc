@@ -21,7 +21,8 @@ column's mean). The screen is empirical: two directions of change, not a bound o
 keeps tables found by review, each checked to be caught by the screen, with scikit-learn's fills.
 
 Each "ridges" entry is BayesianRidge() fitted to x (rows) and y: its coef_ and intercept_, over tall, square and
-wide x, a constant y, a constant column, a single row, a large intercept and predictors of very different sizes.
+wide x, a constant y, a constant column, a single row, a large intercept and predictors of very different sizes
+(small columns beside 1e18 and 1e100, and a small correlated part beside a large one).
 
 Writes tests/engine/fixtures/impute-iterative-reference.json, which tests/engine/test_imputeIterative.ts
 compares the engine against; "ran_out" is True where the change between rounds never fell under tol within
@@ -172,9 +173,15 @@ def unstable_cases() -> list[dict]:
     return [unstable_case(near, "collinear"), unstable_case(exact, "collinear"), unstable_case(offset_table(), "offset")]
 
 
-def mixed_scale_table() -> list[list]:
-    """A pair of small predictors beside columns of 1e18: each pair of columns must be judged on its own lengths."""
-    return [[1e18, 0.0, 0.0, 0.0], [-1e18, 0.0, 0.0, 0.0], [0.0, 1.0, 1.0, 1.0], [0.0, -1.0, -1.0, -1.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, -1.0, 0.0], [0.0, 0.0, 1e18, None]]
+def mixed_scale_table(big: float = 1e18) -> list[list]:
+    """A pair of small predictors beside columns of `big`: each pair of columns must be judged on its own lengths."""
+    return [[big, 0.0, 0.0, 0.0], [-big, 0.0, 0.0, 0.0], [0.0, 1.0, 1.0, 1.0], [0.0, -1.0, -1.0, -1.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, -1.0, 0.0], [0.0, 0.0, big, None]]
+
+
+def small_beside_large_table() -> list[list]:
+    """A small part of a predictor correlated with another, beside a large part: the pair must still be rotated."""
+    big = 1e18
+    return [[big, 1.0, 1.0], [-big, -1.0, -1.0], [0.0, 1.0, 1.0], [0.0, -1.0, -1.0], [0.0, big, None]]
 
 
 RIDGE_SHAPES = [(12, 2), (30, 4), (5, 5), (3, 6), (1, 2), (8, 1)]
@@ -194,8 +201,9 @@ def ridge_cases(rng: random.Random) -> list[dict]:
     cases.append(ridge([[1.0, 2.0], [2.0, 2.0], [3.0, 2.0], [4.0, 2.0]], [1.5, 2.5, 2.0, 4.0]))
     cases.append(ridge([[1.0, 5.0], [2.0, 3.0], [3.0, 8.0]], [7.0, 7.0, 7.0]))
     cases.append(ridge([[1.0, 5.0], [2.0, 3.5], [3.0, 8.0], [4.5, 1.0]], [1e6 + 1.0, 1e6 + 2.5, 1e6 + 2.0, 1e6 + 6.0]))
-    mixed = mixed_scale_table()[:-1]
-    cases.append(ridge([row[:3] for row in mixed], [row[3] for row in mixed]))
+    for table in [mixed_scale_table(), mixed_scale_table(1e100), small_beside_large_table()]:
+        known = table[:-1]
+        cases.append(ridge([row[:-1] for row in known], [row[-1] for row in known]))
     return cases
 
 
@@ -210,7 +218,8 @@ def special_tables() -> list[tuple[list[list], bool]]:
     text = [["a", 1.0], [None, 2.0], ["b", 3.0]]
     header = [[1.0, 10.0], [None, 21.0], [3.0, None], [4.0, 39.5], [5.5, 52.0]]
     tiny, huge = scaled(every_column, 1e-150), scaled(every_column, 1e150)
-    tables = [no_blanks, blank_column, one_column, one_known_column, constant, every_column, all_zero, text, tiny, huge, mixed_scale_table()]
+    tables = [no_blanks, blank_column, one_column, one_known_column, constant, every_column, all_zero, text, tiny, huge]
+    tables += [mixed_scale_table(), mixed_scale_table(1e100), small_beside_large_table()]
     return [(table, False) for table in tables] + [(header, True)]
 
 

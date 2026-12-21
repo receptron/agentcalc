@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 import { ITERATIVE_WORK_LIMIT, imputed } from "../../src/engine/functions/impute-math.ts";
-import { iterativeFill, iterativeWork, sweepWork, updateWork } from "../../src/engine/functions/iterative-impute-math.ts";
+import { iterativeFill, iterativeWork, prepareWork, sweepWork, updateWork, type WorkBudget } from "../../src/engine/functions/iterative-impute-math.ts";
 import { bayesianRidge } from "../../src/engine/functions/bayesian-ridge-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
@@ -88,7 +88,7 @@ const NEAR_THE_LINE = 1e-3;
 // The fixture's exactly collinear table: x₃ = x₁ = x₂ where known, so the row (4000, 0) is filled at half of 4000.
 const EVEN_SPLIT = 2000;
 // The bound docs/functions.md states.
-const DOCUMENTED_LIMIT = 250_000_000;
+const DOCUMENTED_LIMIT = 300_000_000;
 
 const placed = (cell: string): number | string => (cell !== "" && !Number.isNaN(Number(cell)) ? Number(cell) : cell);
 const largestKnown = (rows: string[][]): number =>
@@ -245,12 +245,40 @@ describe("the argument and error rules", () => {
   });
 });
 
+const NUMBERS = TABLE.map((row) => row.map((cell) => (typeof cell === "number" ? cell : Number.NaN)));
+// TABLE's whole work in prepareWork's, sweepWork's and updateWork's units, as the fits charge it.
+const TABLE_WORK = 2256;
+const ample = (): WorkBudget => ({ work: Number.MAX_SAFE_INTEGER, fits: 0 });
+
 describe("the work bound", () => {
-  it("refuses before any fit where the first round's least work passes the bound", () => {
-    assert.equal(sweepWork(10, 3), 10 * 3 * 3);
+  it("charges each fit's preparation, sweeps and updates, and answers within exactly that work", () => {
+    assert.equal(sweepWork(10, 3), 3 * 10 * 3 * 3);
     assert.equal(updateWork(10, 3), 10 * 3);
-    assert.equal(iterativeWork(10, 3, 2), 2 * (sweepWork(10, 3) + updateWork(10, 3)));
-    assert.equal(imputed(TABLE, "iterative", 5, iterativeWork(TABLE.length, 2, 2) - 1), NUM_ERROR);
+    assert.equal(prepareWork(10, 3), 24 * updateWork(10, 3));
+    assert.equal(iterativeWork(10, 3, 2), 2 * (prepareWork(10, 3) + sweepWork(10, 3) + updateWork(10, 3)));
+    const budget = ample();
+    assert.ok(Array.isArray(iterativeFill(NUMBERS, 2, budget)));
+    assert.equal(Number.MAX_SAFE_INTEGER - budget.work, TABLE_WORK);
+    assert.ok(Array.isArray(imputed(TABLE, "iterative", 5, TABLE_WORK)));
+    assert.equal(imputed(TABLE, "iterative", 5, TABLE_WORK - 1), NUM_ERROR);
+  });
+
+  it("refuses before any fit where the first round's least work passes the budget, and never overdraws it", () => {
+    const least = iterativeWork(NUMBERS.length, 2, 2);
+    const refused = { work: least - 1, fits: 0 };
+    assert.equal(iterativeFill(NUMBERS, 2, refused), NUM_ERROR);
+    assert.deepEqual(refused, { work: least - 1, fits: 0 });
+    const ranOut = { work: least, fits: 0 };
+    assert.equal(iterativeFill(NUMBERS, 2, ranOut), NUM_ERROR);
+    assert.ok(ranOut.fits > 0 && ranOut.work >= 0, JSON.stringify(ranOut));
+  });
+
+  it("counts only the columns with a value, and answers a table that needs no fit", () => {
+    const wideEmpty = [[1], [""], [3]].map((row) => [...row, ...Array.from({ length: 500 }, () => "")]);
+    const answer = imputed(wideEmpty, "iterative", 5);
+    assert.ok(Array.isArray(answer));
+    assert.deepEqual(answer[1]?.slice(0, 2), [2, ""]);
+    assert.deepEqual(imputed([Array.from({ length: 500 }, () => "")], "iterative", 5), [Array.from({ length: 500 }, () => "")]);
     assert.ok(
       Array.isArray(
         imputed(
@@ -264,17 +292,15 @@ describe("the work bound", () => {
         ),
       ),
     );
-    assert.equal(ITERATIVE_WORK_LIMIT, DOCUMENTED_LIMIT);
-    const wide = Array.from({ length: 800 }, (_, row) => Array.from({ length: 80 }, (_, column): number | string => (row === column ? "" : row + column)));
-    assert.ok(iterativeWork(800, 80, 80) > ITERATIVE_WORK_LIMIT);
-    assert.equal(imputed(wide, "iterative", 5), NUM_ERROR);
     const complete = Array.from({ length: 64 }, (_, row) => Array.from({ length: 16_384 }, (_, column) => row + column));
     assert.deepEqual(imputed(complete, "iterative", 5), complete);
   });
 
-  it("charges each fit's sweeps and updates as they run, #NUM! once they pass the bound", () => {
-    assert.ok(Array.isArray(imputed(TABLE, "iterative", 5, Number.POSITIVE_INFINITY)));
-    assert.equal(imputed(TABLE, "iterative", 5, iterativeWork(TABLE.length, 2, 2)), NUM_ERROR);
+  it("holds the documented bound, and refuses a table whose first round alone passes it", () => {
+    assert.equal(ITERATIVE_WORK_LIMIT, DOCUMENTED_LIMIT);
+    const wide = Array.from({ length: 800 }, (_, row) => Array.from({ length: 80 }, (_, column): number | string => (row === column ? "" : row + column)));
+    assert.ok(iterativeWork(800, 80, 80) > ITERATIVE_WORK_LIMIT);
+    assert.equal(imputed(wide, "iterative", 5), NUM_ERROR);
   });
 });
 

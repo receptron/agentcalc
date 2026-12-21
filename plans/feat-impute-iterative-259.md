@@ -17,21 +17,23 @@ but is still checked, as it is for mean and median. Other settings can be added 
   keeping only the nonzero singular values so no null vector is completed), in scikit-learn's two algebraic branches
   for each shape (the same algebra, not the same floating-point operations), MacKay's α/λ updates from
   α = 1/(var y + ε), λ = 1, stopping when the coefficients move by less than tol in total or after 300 updates, then
-  the fit at the last α and λ. Means are exact (`exactMean`), as numpy's pairwise mean keeps a spread far below an
-  offset; the intercept reuses `atDataScale` from RIDGE's module. The SVD runs in a new `"pair"` rotation mode of
-  `svd-math.ts`: a pair is rotated unless the smaller column is within the rounding of the largest column either was
-  formed from, so small columns beside very large ones are still made orthogonal, and residue left by a cancellation
-  does not cycle. The default mode is unchanged (old and new run side by side over generated matrices, identical).
+  the fit at the last α and λ. Means are summed with compensation (Neumaier), as numpy's pairwise mean keeps a
+  spread far below an offset; the intercept reuses `atDataScale` from RIDGE's module. The SVD runs in a new `"pair"`
+  rotation mode of `svd-math.ts`, stated as what it permits: a pair is rotated exactly when both squared lengths are
+  nonzero and |γ| passes n·ε·√α·√β (the rounding of its dot product), with no floor from the other columns.
+  The default mode, and `jacobiSweeps.ts` without a `mayRun`, are unchanged (old and new run side by side over
+  generated matrices for the SVD and the eigen decomposition, identical).
 - `iterative-impute-math.ts` (new): mean start; columns with a missing cell ordered by missing count, ties by
   column (a stable argsort); Gauss–Seidel rounds; stop when numpy's matrix ∞-norm of the change (largest row sum)
   is below tol × the largest known magnitude, or after 10 rounds. Columns with no known value are dropped while
   fitting and given back blank; a table with at most one column that has a value is filled by the mean, as
   scikit-learn returns its first fill there. A complete column is not refitted: its fit changes nothing.
 - `impute-math.ts`: "iterative" joins the methods; text or a logical among known values is `#VALUE!`; a work
-  bound, as knn has one: each fit's SVD sweeps (rows × columns² each) and α/λ updates (rows × columns each) are
-  charged as they run, and past the bound the call is `#NUM!`; it is refused before any fit where the first round's
-  least work (one sweep and one update per imputed column) already passes it. A table with no missing cell is
-  answered as it is, before any work.
+  budget, as knn has a bound: each fit pays for its preparation, each SVD sweep and each α/λ update before it runs
+  (`mayRun` / `mayUpdate`), so no fit overdraws it, and the call is `#NUM!` when it runs out. Before any fit the
+  call is refused where the first round's least work (one preparation, sweep and update per imputed column, over the
+  columns that have a value) already passes it. The unit weights were set from timings on narrow, dense and wide
+  tables. A table with no missing cell is answered as it is, before any work.
 
 ## Parity contract
 
@@ -55,12 +57,14 @@ and the engine must match it within the contract.
 No blanks; a fully blank column; one column; one column with a value beside a blank one; a constant column; blanks in
 every column; all known values zero (the threshold is 0, so all 10 rounds run, and the fills are exactly 0); the
 same table scaled to 1e-150 and 1e150; tables that run out of rounds (marked `ran_out`, read from `n_iter_` of a run
-allowed an 11th round); near-collinear and exactly collinear columns; a spread far below its mean; predictors of 1 beside columns of 1e18; a
-wide table with no missing cell; text (`#VALUE!`, where scikit-learn
-raises); a header row; an error in the data; `#N/A` as missing; the work bound, injected and at its default.
+allowed an 11th round); near-collinear and exactly collinear columns; a spread far below its mean; small predictors beside columns of 1e18
+and 1e100, and a small correlated part beside a large one; a wide table with no missing cell; empty columns beside a
+single valued one; text (`#VALUE!`, where scikit-learn
+raises); a header row; an error in the data; `#N/A` as missing; the work budget at its exact amount for a table and
+one unit below, refusal before any fit, and the default bound.
 
 ## Verification
 
 - The fixture and a wider run of the generator with another seed and more tables, compared with the engine.
 - Mutations of the round count, the order, the norm, the tolerance, the priors, the update limit and λ's start
-  each turn the fixture tests red; so does lifting the default work bound.
+  each turn the fixture tests red; so does lifting the default work bound, and the exact-budget test pins each charge.

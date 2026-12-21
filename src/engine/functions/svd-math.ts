@@ -47,23 +47,19 @@ function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor:
   return true;
 }
 
-/** Below what a pair is taken as orthogonal: "matrix", the matrix's own rounding, or "pair", each pair judged on the
- *  columns it has been formed from, so a small pair beside large columns is still rotated. */
+/** Below what a pair is taken as orthogonal: "matrix", the matrix's own rounding, or "pair", only its own cosine: a
+ *  pair is rotated exactly when |cos| passes the rounding of its dot product, whatever the other columns' sizes. */
 export type RotationFloor = "matrix" | "pair";
 
-/** Whether the smaller column of a pair is within the rounding of the largest column either was formed from: rotating
- *  it would only stir that rounding, and the sweeps would never settle. */
-const isResidue = (alpha: number, beta: number, scale: number, length: number): boolean => Math.min(alpha, beta) <= roundingFloor(scale * length);
-
-/** rotate with no floor but residue, each column's scale (the largest squared length it was formed from) carried on. */
-function rotateOnOwnScale(work: Matrix, vColumns: Matrix, [i, j]: [number, number], scales: number[]): boolean {
+/** rotate judged on the pair alone: √α·√β taken apart, so two small lengths do not underflow to a zero bar, and a
+ *  column whose squared length underflows to 0 has nothing to rotate. */
+function rotateOnOwnCosine(work: Matrix, vColumns: Matrix, [i, j]: [number, number]): boolean {
   const [wi = [], wj = []] = [work[i], work[j]];
-  const [alpha, beta] = [dot(wi, wi), dot(wj, wj)];
-  const scale = Math.max(scales[i] ?? 0, scales[j] ?? 0);
-  if (isResidue(alpha, beta, scale, wi.length) || !rotate(work, vColumns, [i, j], 0)) return false;
-  const merged = Math.max(scale, alpha, beta);
-  scales[i] = merged;
-  scales[j] = merged;
+  const [alpha, beta, gamma] = [dot(wi, wi), dot(wj, wj), dot(wi, wj)];
+  if (alpha === 0 || beta === 0 || Math.abs(gamma) <= Number.EPSILON * wi.length * Math.sqrt(alpha) * Math.sqrt(beta)) return false;
+  const rotation = jacobiRotation(alpha, beta, gamma);
+  rotatePair(wi, wj, rotation);
+  rotatePair(vColumns[i] ?? [], vColumns[j] ?? [], rotation);
   return true;
 }
 
@@ -72,9 +68,7 @@ function orthogonalize(work: Matrix, vColumns: Matrix, sweepWork: SweepWork, flo
   const pairs = upperPairs(work.length);
   // The squared lengths are rotated, so their floor is the squared size of the matrix (unchanged by rotation).
   const floor = roundingFloor(work.reduce((sum, column) => sum + dot(column, column), 0));
-  const scales = floorKind === "pair" ? work.map((column) => dot(column, column)) : [];
-  const rotateOne = (pair: [number, number]): boolean =>
-    floorKind === "pair" ? rotateOnOwnScale(work, vColumns, pair, scales) : rotate(work, vColumns, pair, floor);
+  const rotateOne = (pair: [number, number]): boolean => (floorKind === "pair" ? rotateOnOwnCosine(work, vColumns, pair) : rotate(work, vColumns, pair, floor));
   const sweep = (): boolean => pairs.reduce((rotated, pair) => rotateOne(pair) || rotated, false);
   return sweepUntilSettled(sweep, sweepWork);
 }

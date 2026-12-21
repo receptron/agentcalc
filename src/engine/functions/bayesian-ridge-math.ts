@@ -5,17 +5,19 @@
  * its thin SVD X = U·S·Vᵀ, in scikit-learn's two algebraic branches for a tall and a wide x. Pure.
  */
 
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { RegressionData } from "./linest-math";
 import { dot, transpose } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
 import { atDataScale, type Centred, type PenaltyFit } from "./penalized-regression-math";
-import { exactMean } from "./exactMoments";
+import { compensatedSum } from "./multivariate-sample-math";
 import type { SweepWork } from "./jacobiSweeps";
 
-/** The work a fit has done: its SVD's sweeps and its α/λ updates, counted for a caller that bounds them. */
+/** The work a fit has done: its SVD's sweeps and its α/λ updates, counted for a caller that bounds them; `mayUpdate`,
+ *  when given, is asked before each update, and a refusal makes the fit #NUM!, as `mayRun` does for a sweep. */
 export interface FitWork extends SweepWork {
   updates: number;
+  mayUpdate?: () => boolean;
 }
 import { tallKeptSvd } from "./svd-math";
 
@@ -69,7 +71,14 @@ const totalChange = (before: readonly number[], after: readonly number[]): numbe
   sumOf(after.map((weight, index) => Math.abs((before[index] ?? 0) - weight)));
 
 /** The α and λ the updates settle on: an update whose coefficients moved by less than TOLERANCE is the last. */
-function settled(spectrum: Spectrum, evidence: Evidence, previous: readonly number[] | undefined, iteration: number, work: FitWork): Evidence {
+function settled(
+  spectrum: Spectrum,
+  evidence: Evidence,
+  previous: readonly number[] | undefined,
+  iteration: number,
+  work: FitWork,
+): Evidence | SpreadsheetError {
+  if (work.mayUpdate?.() === false) return NUM_ERROR;
   work.updates += 1;
   const coefficients = coefficientsAt(spectrum, evidence.lambda / evidence.alpha);
   const next = updated(spectrum, coefficients, evidence);
@@ -91,10 +100,13 @@ function spectrumOf(columns: Matrix, ys: number[], sweepWork: SweepWork): Spectr
   return { values: svd.values, basis: svd.v, projected, tall, rows, columns, ys };
 }
 
-/** x and y less their means, each mean the exact one rounded once, so a large offset keeps the spread beneath it. */
-function centredExactly({ ys, columns }: Pick<RegressionData, "ys" | "columns">): Centred {
-  const xMeans = columns.map((column) => exactMean(column));
-  const yMean = exactMean(ys);
+/** A mean summed with compensation, as numpy's pairwise sum keeps a spread far below a large offset. */
+const meanOf = (values: readonly number[]): number => compensatedSum(values) / values.length;
+
+/** x and y less their means. */
+function centredOnMeans({ ys, columns }: Pick<RegressionData, "ys" | "columns">): Centred {
+  const xMeans = columns.map((column) => meanOf(column));
+  const yMean = meanOf(ys);
   return {
     columns: columns.map((column, index) => column.map((value) => value - (xMeans[index] ?? 0))),
     ys: ys.map((y) => y - yMean),
@@ -107,10 +119,11 @@ function centredExactly({ ys, columns }: Pick<RegressionData, "ys" | "columns">)
 /** BayesianRidge's intercept and coefficients for the columns of `data`; #NUM! when the SVD fails. Its work is
  *  counted into `work`. */
 export function bayesianRidge(data: Pick<RegressionData, "ys" | "columns">, work: FitWork = { sweeps: 0, updates: 0 }): PenaltyFit | SpreadsheetError {
-  const centredData = centredExactly(data);
+  const centredData = centredOnMeans(data);
   const spectrum = spectrumOf(centredData.columns, centredData.ys, work);
   if (isSpreadsheetErrorValue(spectrum)) return spectrum;
   const variance = sumOf(centredData.ys.map((y) => y * y)) / centredData.ys.length;
   const evidence = settled(spectrum, { alpha: 1 / (variance + Number.EPSILON), lambda: 1 }, undefined, 0, work);
+  if (isSpreadsheetErrorValue(evidence)) return evidence;
   return atDataScale(coefficientsAt(spectrum, evidence.lambda / evidence.alpha), centredData);
 }

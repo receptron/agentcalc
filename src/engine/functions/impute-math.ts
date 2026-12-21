@@ -7,7 +7,7 @@
 import { NUM_ERROR, VALUE_ERROR, finiteOrNum, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, CellValue } from "../types";
 import { donorOrder, knnValue } from "./knn-impute-math";
-import { iterativeFill, iterativeWork } from "./iterative-impute-math";
+import { iterativeFill } from "./iterative-impute-math";
 import { exactMean } from "./exactMoments";
 import { isMissing } from "./series-fill-math";
 
@@ -15,8 +15,8 @@ import { isMissing } from "./series-fill-math";
 // past it the call is #NUM!, so a sheet cannot stall on the quadratic search.
 export const KNN_WORK_LIMIT = 10_000_000;
 
-// iterative's bound on its work, in sweepWork's and updateWork's units: a fit at the bound takes a couple of seconds.
-export const ITERATIVE_WORK_LIMIT = 250_000_000;
+// iterative's bound on its work, in iterative-impute-math's units: work at the bound takes a couple of seconds.
+export const ITERATIVE_WORK_LIMIT = 300_000_000;
 
 export type ImputeMethod = "mean" | "median" | "most_frequent" | "knn" | "iterative";
 export const IMPUTE_METHODS: readonly ImputeMethod[] = ["mean", "median", "most_frequent", "knn", "iterative"];
@@ -124,9 +124,7 @@ function iterativeImputed(rows: CellArray, width: number, columns: readonly Cell
   if (columns.some((known) => known.some((cell) => typeof cell !== "number"))) return VALUE_ERROR;
   const imputedColumns = missingColumnCount(rows, width);
   if (imputedColumns === 0) return padded(rows, width);
-  const work = iterativeWork(rows.length, width, imputedColumns);
-  if (work > workLimit) return NUM_ERROR;
-  const fills = iterativeFill(numericRows(rows, width), width, workLimit);
+  const fills = iterativeFill(numericRows(rows, width), width, { work: workLimit, fits: 0 });
   if (isSpreadsheetErrorValue(fills)) return fills;
   return filled(
     rows,
