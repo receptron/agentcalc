@@ -62,6 +62,8 @@ export function solvedSystem(problem: SystemProblem, meter: WorkMeter = unmetere
   if (isSpreadsheetErrorValue(first)) return first;
   if (!first.every(Number.isFinite)) return NUM_ERROR;
   if (!takesEquations(problem.method, first.length, problem.start.length)) return VALUE_ERROR;
+  // A start that is already a root needs no Jacobian, whose difference points may lie outside F's domain.
+  if (first.every((value) => value === 0)) return { x: problem.start, residuals: first, evaluations: 1 };
   const { at, calls } = counted(problem.system, first.length);
   const stop = stopOf(problem.method, at, problem.start, meter);
   if (stop === null || !isRoot(stop.residuals, problem.start.length, problem.tolerance)) return NUM_ERROR;

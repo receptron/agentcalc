@@ -111,16 +111,17 @@ describe("Powell's hybrid search", () => {
     assert.ok(stop && near(stop.x[0] ?? Number.NaN, Math.exp(-3), 1e-9), JSON.stringify(stop));
   });
 
-  it("calls F at most its budget", () => {
+  it("is null once the budget runs out, whatever the residual there", () => {
     const counter = { calls: 0 };
-    powellHybrid(
+    const stop = powellHybrid(
       (x) => {
         counter.calls += 1;
-        return [Math.sin(1e6 * (x[0] ?? 0)) + 2];
+        return [Math.exp(-(x[0] ?? 0))];
       },
       [0],
     );
-    assert.ok(counter.calls <= hybridBudget(1), `${counter.calls} calls`);
+    assert.equal(stop, null);
+    assert.equal(counter.calls, hybridBudget(1));
   });
 });
 
@@ -150,6 +151,11 @@ describe("SOLVE.SYSTEM's rules", () => {
     assert.ok(!isSpreadsheetErrorValue(root) && near(root.x[0] ?? Number.NaN, 2, 1e-9));
     const grows = (x: number[]) => ((x[0] ?? 0) === 3 ? [1] : [1, 2]);
     assert.equal(solvedSystem(problem(grows, [3])), NUM_ERROR);
+  });
+
+  it("answers a start that is already a root without probing beside it", () => {
+    const outside = (x: number[]) => ((x[0] ?? 0) <= 1 ? [Math.sqrt(1 - (x[0] ?? 0))] : NA_ERROR);
+    assert.deepEqual(solvedSystem(problem(outside, [1])), { x: [1], residuals: [0], evaluations: 1 });
   });
 
   it("is #NUM! where the search stops above tolerance, and counts every call", () => {
@@ -184,8 +190,10 @@ describe("SOLVE.SYSTEM's arguments", () => {
     const values = numbersOf(spilled(`=SOLVE.SYSTEM(${circle}, {1;1}, "LM", 1E-6)`));
     assert.ok(near(values[0] ?? Number.NaN, Math.SQRT2, 1e-6));
     const overdetermined = numbersOf(spilled('=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)-1, INDEX(v,1)-3)), 0, "lm")'));
-    assert.ok(near(overdetermined[0] ?? Number.NaN, 2, 1e-9));
     assert.equal(overdetermined.length, 4);
+    [2, 1, -1].forEach((expected, at) => assert.ok(near(overdetermined[at] ?? Number.NaN, expected, 1e-9), `${at}: ${overdetermined[at]}`));
+    assert.ok(near(numbersOf(spilled("=SOLVE.SYSTEM(LAMBDA(v, v^2-2), 1, , 1E-8)"))[0] ?? Number.NaN, Math.SQRT2, 1e-9));
+    assert.deepEqual(spilled("=SOLVE.SYSTEM(LAMBDA(v, v^2-2), 1, , 1E-20)"), ["#NUM!"]);
   });
 
   it("refuses what it cannot read", () => {
@@ -199,8 +207,10 @@ describe("SOLVE.SYSTEM's arguments", () => {
       '=SOLVE.SYSTEM(LAMBDA(v, VSTACK("x", 1)), {1;1})',
       "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1), INDEX(v,2), 1)), {1;1})",
       "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(SQRT(-1), INDEX(v,2))), {1;1})",
+      "=SOLVE.SYSTEM(LAMBDA(v, EXP(-v)), 0)",
+      '=SOLVE.SYSTEM(LAMBDA(v, EXP(-v)), 0, "lm")',
     ].map(formulaValue);
-    assert.deepEqual(answers, ["#VALUE!", "#NUM!", "#NUM!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#NUM!"]);
+    assert.deepEqual(answers, ["#VALUE!", "#NUM!", "#NUM!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#NUM!", "#NUM!", "#NUM!"]);
   });
 });
 

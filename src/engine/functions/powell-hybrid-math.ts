@@ -17,7 +17,7 @@ export interface HybridStop {
   converged: boolean;
 }
 
-// hybrd's defaults: 200·(n + 1) evaluations, a first region of 100·‖D·x‖, and scipy's xtol.
+// hybrd's defaults for the budget per unknown and the first region's factor, and scipy's xtol.
 const EVALUATIONS_PER_UNKNOWN = 200;
 const FIRST_RADIUS_FACTOR = 100;
 const STEP_TOLERANCE = 1.49012e-8;
@@ -187,42 +187,45 @@ function steppedWalk(walk: Walk, trial: Trial): Walk {
     slowSteps: trial.actual >= SLOW_STEP_REDUCTION ? 0 : walk.slowSteps + 1,
     slowJacobians: trial.actual >= POOR_RATIO ? 0 : walk.slowJacobians + (walk.freshJacobian ? 1 : 0),
     freshJacobian: false,
-    first: false,
+    first: walk.first && !taken,
   };
 }
 
-/** The walk with a fresh difference Jacobian and D widened by its column norms; null where F fails. */
+const scaledNorm = (x: readonly number[], scale: readonly number[]): number => euclidean(x.map((value, j) => value * (scale[j] ?? 1)));
+
+/** The walk with a fresh difference Jacobian and D widened by its column norms; until a step is taken, the region
+ *  is hybrd's first, FIRST_RADIUS_FACTOR·‖D·x‖ (or the factor at 0). Null where F fails. */
 function refreshed(search: Search, walk: Walk): Walk | null {
   const jacobian = differenceJacobian(search, walk.x, walk.residuals);
   if (jacobian === null) return null;
   const norms = transpose(jacobian).map((column) => euclidean(column));
   const scale = norms.map((norm, j) => Math.max(walk.scale[j] ?? 0, norm) || 1);
-  return { ...walk, jacobian, scale, freshJacobian: true };
+  const radius = walk.first ? FIRST_RADIUS_FACTOR * scaledNorm(walk.x, scale) || FIRST_RADIUS_FACTOR : walk.radius;
+  return { ...walk, jacobian, scale, radius, freshJacobian: true };
 }
 
-const scaledNorm = (walk: Walk): number => euclidean(walk.x.map((value, j) => value * (walk.scale[j] ?? 1)));
-
-/** Whether hybrd stops: converged (the region within xtol of ‖D·x‖, or F = 0), or out of budget or progress. */
-function stopping(search: Search, walk: Walk): "converged" | "stalled" | undefined {
-  if (walk.radius <= STEP_TOLERANCE * scaledNorm(walk) || euclidean(walk.residuals) === 0) return "converged";
-  const exhausted = search.evaluations >= search.budget || walk.slowJacobians >= SLOW_JACOBIANS || walk.slowSteps >= SLOW_STEPS;
-  return exhausted ? "stalled" : undefined;
+/** Whether hybrd stops: converged (the region within xtol of ‖D·x‖, or F = 0), out of budget, or out of progress. */
+function stopping(search: Search, walk: Walk): "converged" | "exhausted" | "stalled" | undefined {
+  if (walk.radius <= STEP_TOLERANCE * scaledNorm(walk.x, walk.scale) || euclidean(walk.residuals) === 0) return "converged";
+  if (search.evaluations >= search.budget) return "exhausted";
+  return walk.slowJacobians >= SLOW_JACOBIANS || walk.slowSteps >= SLOW_STEPS ? "stalled" : undefined;
 }
 
-/** The first walk from x: the Jacobian there and hybrd's first radius, FIRST_RADIUS_FACTOR·‖D·x‖ (or the factor at 0). */
+/** The first walk from x: the Jacobian there and hybrd's first region. */
 function firstWalk(search: Search, x: number[], residuals: number[]): Walk | null {
   const counters = { successes: 0, failures: 0, slowSteps: 0, slowJacobians: 0 };
-  const walk = refreshed(search, { x, residuals, jacobian: [], scale: x.map(() => 0), radius: 0, ...counters, freshJacobian: true, first: true });
-  return walk && { ...walk, radius: FIRST_RADIUS_FACTOR * scaledNorm(walk) || FIRST_RADIUS_FACTOR };
+  return refreshed(search, { x, residuals, jacobian: [], scale: x.map(() => 0), radius: 0, ...counters, freshJacobian: true, first: true });
 }
 
-/** Walks from `start` until hybrd's tests stop it; null where F fails at the start or at a difference point. */
+/** Walks from `start` until hybrd's tests stop it; null where F fails at the start or at a difference point, or
+ *  the budget runs out first (a stop out of progress is returned, for the caller's residual test). */
 export function powellHybrid(at: ResidualsAt, start: readonly number[], meter: WorkMeter = unmetered): HybridStop | null {
   const search: Search = { at, meter, budget: hybridBudget(start.length), evaluations: 0 };
   const residuals = residualsOf(search, start);
   const state: { walk: Walk | null } = { walk: residuals && firstWalk(search, [...start], residuals) };
   while (state.walk) {
     const stop = stopping(search, state.walk);
+    if (stop === "exhausted") return null;
     if (stop) return { x: state.walk.x, residuals: state.walk.residuals, converged: stop === "converged" };
     const trial = trialFrom(search, state.walk);
     // A step of length 0 (F already 0 to the model) can move nowhere.
