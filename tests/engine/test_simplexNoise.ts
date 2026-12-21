@@ -5,8 +5,9 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
   isFeasibleEnd,
+  isNoLooser,
   isNonNegative,
-  isTight,
+  isSureRay,
   meetsEveryRow,
   meetsEveryRowExactly,
   meetsRow,
@@ -14,7 +15,7 @@ import {
   totalWithinSlack,
 } from "../../src/engine/functions/simplex-feasibility-math.ts";
 import { dividedRow, eliminatedRow, isBeyondNoise, SURE, sumNoise } from "../../src/engine/functions/simplex-noise-math.ts";
-import { chosenResult, isSurelyHigher, type Attempt } from "../../src/engine/functions/simplex-choice-math.ts";
+import { chosenResult, isSurelyHigher, type Attempt, type Judge } from "../../src/engine/functions/simplex-choice-math.ts";
 import { programScaling, scaledProgram, unitExponent, unscaledResult } from "../../src/engine/functions/simplex-scaling-math.ts";
 import { solveLinear, type LinearProgram, type LinearRow } from "../../src/engine/functions/simplex-math.ts";
 import { solveLinearProgram } from "../../src/engine/functions/linear-program-math.ts";
@@ -51,6 +52,16 @@ describe("simplex error bounds", () => {
     const eliminated = eliminatedRow(exact([1, 1e308]), 0, exact([1, 1e308]));
     assert.ok(eliminated.noise.every(Number.isFinite), JSON.stringify(eliminated));
     assert.ok(Number.isFinite(sumNoise([1e308, -1e308], [0, 0])));
+  });
+
+  it("keeps a carried error at least the smallest double where underflow would erase it", () => {
+    const tiny = Number.MIN_VALUE;
+    const carried = dividedRow({ cells: [0, 4], noise: [tiny, 0] }, 1);
+    assert.ok((carried.noise[0] ?? 0) >= tiny);
+    const factor = eliminatedRow({ cells: [0, 0], noise: [tiny, 0] }, 0, { cells: [1, 0.25], noise: [0, 0] });
+    assert.ok((factor.noise[1] ?? 0) >= tiny);
+    const exact = dividedRow({ cells: [0, 4], noise: [0, 0] }, 1);
+    assert.equal(exact.noise[0], 0);
   });
 
   it("carries the error of the cells, of the pivot and of the factor", () => {
@@ -93,12 +104,9 @@ describe("unitExponent, programScaling, scaledProgram and unscaledResult", () =>
     assert.equal(unitExponent([1e-300], [1e300]), 0);
   });
 
-  it("scales rows, then columns, then the objective, each to a largest entry in [1, 2), right-side rounding with its row", () => {
-    const scaling = programScaling({ ...program, rows: [{ ...row([1e-10, 2e-10], "<=", 1e-8), rhsNoise: 2 ** -60 }, program.rows[1] ?? row([], "=", 0)] });
-    const scaled = scaledProgram(
-      { ...program, rows: [{ ...row([1e-10, 2e-10], "<=", 1e-8), rhsNoise: 2 ** -60 }, program.rows[1] ?? row([], "=", 0)] },
-      scaling,
-    );
+  it("scales rows, then columns, then the objective, each to a largest entry in [1, 2), the right side with its row", () => {
+    const scaling = programScaling(program);
+    const scaled = scaledProgram(program, scaling);
     const largest = (values: number[]): number => Math.max(...values.map(Math.abs));
     [0, 1].forEach((column) => {
       const size = largest(scaled.rows.map((each) => each.coefficients[column] ?? 0));
@@ -106,7 +114,7 @@ describe("unitExponent, programScaling, scaledProgram and unscaledResult", () =>
     });
     const objective = largest(scaled.objective);
     assert.ok(objective >= 1 && objective < 2);
-    assert.equal(scaled.rows[0]?.rhsNoise, 2 ** (-60 + (scaling.rows[0] ?? 0)));
+    assert.equal(scaled.rows[0]?.rhs, 1e-8 * 2 ** (scaling.rows[0] ?? 0));
   });
 
   it("passes a result with no optimum through, and shifts x, the objective and the prices back", () => {
@@ -117,11 +125,11 @@ describe("unitExponent, programScaling, scaledProgram and unscaledResult", () =>
   });
 });
 
-describe("isSurelyHigher and chosenResult", () => {
-  const optimum = (x: number[]): Attempt["result"] => ({ kind: "optimal", x, value: x[0] ?? 0 });
-  const tried = (result: Attempt["result"], doubt: Attempt["doubt"] = "none"): Attempt => ({ result, doubt });
-  const objective = [1, 1];
+const optimum = (x: number[]): Attempt["result"] => ({ kind: "optimal", x, value: x[0] ?? 0 });
+const tried = (result: Attempt["result"], doubt: Attempt["doubt"] = "none"): Attempt => ({ result, doubt });
+const judge: Judge = { rows: [row([1, 1], "<=", 3)], objective: [1, 1], tolerance: TOLERANCE };
 
+describe("isSurelyHigher and chosenResult", () => {
   it("calls a gain surely higher only past its rounding, terms both share cancelling", () => {
     assert.ok(isSurelyHigher([1e-12], [1], [0]));
     assert.ok(!isSurelyHigher([1], [1], [1 + 1e-16]));
@@ -132,41 +140,63 @@ describe("isSurelyHigher and chosenResult", () => {
   });
 
   it("keeps the given answer when it is not in doubt, whatever the scaled one says", () => {
-    assert.deepEqual(chosenResult(tried(optimum([1, 0])), tried(optimum([9, 9])), objective), optimum([1, 0]));
-    assert.deepEqual(chosenResult(tried({ kind: "infeasible" }), tried(optimum([9, 9])), objective), { kind: "infeasible" });
-    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }), tried(optimum([9, 9])), objective), { kind: "unbounded" });
+    assert.deepEqual(chosenResult(tried(optimum([1, 0])), tried(optimum([2, 0])), judge), optimum([1, 0]));
+    assert.deepEqual(chosenResult(tried({ kind: "infeasible" }), tried(optimum([2, 0])), judge), { kind: "infeasible" });
+    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }), tried(optimum([2, 0])), judge), { kind: "unbounded" });
   });
 
-  it("replaces an optimum that misses a row by a sound one, or else answers infeasible", () => {
-    assert.deepEqual(chosenResult(tried(optimum([0, 0]), "misses"), tried(optimum([2, 0])), objective), optimum([2, 0]));
-    assert.deepEqual(chosenResult(tried(optimum([0, 0]), "misses"), tried(optimum([2, 0]), "misses"), objective), { kind: "infeasible" });
-    assert.deepEqual(chosenResult(tried(optimum([0, 0]), "misses"), tried({ kind: "limit" }), objective), { kind: "infeasible" });
-    assert.deepEqual(chosenResult(tried(optimum([0, 0]), "misses"), tried(optimum([2, 0]), "gain"), objective), optimum([2, 0]));
+  it("replaces an optimum that misses a row by one that meets every row and is not below 0 in given units, or else answers infeasible", () => {
+    assert.deepEqual(chosenResult(tried(optimum([0, 0]), "misses"), tried(optimum([2, 0])), judge), optimum([2, 0]));
+    assert.deepEqual(chosenResult(tried(optimum([0, 0]), "misses"), tried(optimum([2, 0]), "gain"), judge), optimum([2, 0]));
+    assert.deepEqual(chosenResult(tried(optimum([0, 0]), "misses"), tried(optimum([2, 0]), "misses"), judge), { kind: "infeasible" });
+    assert.deepEqual(chosenResult(tried(optimum([0, 0]), "misses"), tried(optimum([5, 0])), judge), { kind: "infeasible" });
+    assert.deepEqual(chosenResult(tried(optimum([0, 0]), "misses"), tried(optimum([4, -2])), judge), { kind: "infeasible" });
+    assert.deepEqual(chosenResult(tried(optimum([0, 0]), "misses"), tried({ kind: "limit" }), judge), { kind: "infeasible" });
   });
 
-  it("answers a doubted infeasible with a sound optimum only", () => {
-    assert.deepEqual(chosenResult(tried({ kind: "infeasible" }, "infeasible"), tried(optimum([2, 0])), objective), optimum([2, 0]));
-    assert.deepEqual(chosenResult(tried({ kind: "infeasible" }, "infeasible"), tried(optimum([2, 0]), "misses"), objective), { kind: "infeasible" });
-    assert.deepEqual(chosenResult(tried({ kind: "infeasible" }, "infeasible"), tried({ kind: "unbounded" }), objective), { kind: "infeasible" });
+  it("answers a doubted infeasible with an acceptable optimum only", () => {
+    assert.deepEqual(chosenResult(tried({ kind: "infeasible" }, "infeasible"), tried(optimum([2, 0])), judge), optimum([2, 0]));
+    assert.deepEqual(chosenResult(tried({ kind: "infeasible" }, "infeasible"), tried(optimum([5, 0])), judge), { kind: "infeasible" });
+    assert.deepEqual(chosenResult(tried({ kind: "infeasible" }, "infeasible"), tried(optimum([2, 0]), "misses"), judge), { kind: "infeasible" });
+    assert.deepEqual(chosenResult(tried({ kind: "infeasible" }, "infeasible"), tried({ kind: "unbounded" }), judge), { kind: "infeasible" });
   });
 
-  it("answers a doubted ray with an optimum in no doubt only", () => {
-    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "ray"), tried(optimum([2, 0])), objective), optimum([2, 0]));
-    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "ray"), tried(optimum([2, 0]), "gain"), objective), { kind: "unbounded" });
-    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "ray"), tried({ kind: "unbounded" }), objective), { kind: "unbounded" });
+  it("answers a doubted ray with an acceptable optimum in no doubt only", () => {
+    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "ray"), tried(optimum([2, 0])), judge), optimum([2, 0]));
+    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "ray"), tried(optimum([2, 0]), "gain"), judge), { kind: "unbounded" });
+    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "ray"), tried(optimum([5, 0])), judge), { kind: "unbounded" });
+    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "ray"), tried({ kind: "unbounded" }), judge), { kind: "unbounded" });
   });
 
-  it("takes a sound scaled optimum over one with a small gain left only when it is surely higher", () => {
-    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([2, 0])), objective), optimum([2, 0]));
-    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([0, 1])), objective), optimum([1, 0]));
-    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([0, 0])), objective), optimum([1, 0]));
-    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([5, 0]), "misses"), objective), optimum([1, 0]));
-    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried({ kind: "unbounded" }, "ray"), objective), optimum([1, 0]));
-    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried({ kind: "limit" }), objective), optimum([1, 0]));
+  it("takes a scaled optimum over one with a small gain left only when acceptable, no looser and surely higher", () => {
+    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([2, 0])), judge), optimum([2, 0]));
+    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([0, 1])), judge), optimum([1, 0]));
+    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([0, 0])), judge), optimum([1, 0]));
+    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([5, 0])), judge), optimum([1, 0]));
+    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([4, -1])), judge), optimum([1, 0]));
+    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried(optimum([2, 0]), "misses"), judge), optimum([1, 0]));
+    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried({ kind: "limit" }), judge), optimum([1, 0]));
+    const edge: Judge = { rows: [row([1, 0], "<=", 1e6)], objective: [1, 0], tolerance: TOLERANCE };
+    assert.deepEqual(chosenResult(tried(optimum([1e6, 0]), "gain"), tried(optimum([1e6 + 5e-4, 0])), edge), optimum([1e6, 0]));
+  });
+});
+
+describe("chosenResult at a ray", () => {
+  it("answers a ray whose phase one missed a row with an acceptable optimum, or a settled infeasible or ray", () => {
+    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "unproven"), tried(optimum([2, 0])), judge), optimum([2, 0]));
+    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "unproven"), tried({ kind: "infeasible" }), judge), { kind: "infeasible" });
+    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "unproven"), tried({ kind: "infeasible" }, "infeasible"), judge), { kind: "unbounded" });
+    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "unproven"), tried({ kind: "unbounded" }, "ray"), judge), { kind: "unbounded" });
+    assert.deepEqual(chosenResult(tried({ kind: "unbounded" }, "unproven"), tried(optimum([5, 0])), judge), { kind: "unbounded" });
   });
 
-  it("answers a sure ray against an optimum with a small gain left", () => {
-    assert.deepEqual(chosenResult(tried(optimum([1, 0]), "gain"), tried({ kind: "unbounded" }), objective), { kind: "unbounded" });
+  it("answers a ray against an optimum with a small gain left only where the ray keeps every row and surely gains", () => {
+    const open: Judge = { rows: [row([1, -1], "<=", 3)], objective: [1, 1], tolerance: TOLERANCE };
+    const ray = (direction: number[]): Attempt => ({ result: { kind: "unbounded" }, doubt: "none", ray: direction });
+    assert.deepEqual(chosenResult(tried(optimum([3, 0]), "gain"), ray([1, 1]), open), { kind: "unbounded" });
+    assert.deepEqual(chosenResult(tried(optimum([3, 0]), "gain"), ray([1, 0]), open), optimum([3, 0]));
+    assert.deepEqual(chosenResult(tried(optimum([3, 0]), "gain"), ray([-1, -1]), open), optimum([3, 0]));
+    assert.deepEqual(chosenResult(tried(optimum([3, 0]), "gain"), tried({ kind: "unbounded" }), open), optimum([3, 0]));
   });
 });
 
@@ -177,8 +207,8 @@ describe("rowMiss and meetsRow", () => {
     assert.equal(rowMiss(row([1, 1], ">=", 2), at([1, 0]), TOLERANCE)?.excess, 0.5);
     assert.equal(rowMiss(row([1, 1], ">=", 2), at([1, 3]), TOLERANCE)?.excess, 0);
     assert.equal(rowMiss(row([1], "=", 2), at([3]), TOLERANCE)?.excess, 1 - 2 / 3);
-    assert.deepEqual(rowMiss(row([0], "=", 0), at([5]), TOLERANCE), { excess: 0, allowance: 0 });
-    assert.deepEqual(rowMiss(row([], "<=", 0), at([]), TOLERANCE), { excess: 0, allowance: 0 });
+    assert.deepEqual(rowMiss(row([0], "=", 0), at([5]), TOLERANCE), { excess: 0, allowance: 0, rounding: 0 });
+    assert.deepEqual(rowMiss(row([], "<=", 0), at([]), TOLERANCE), { excess: 0, allowance: 0, rounding: 0 });
   });
 
   it("allows the tolerance of the larger of the rhs and the products, not their sum, and no other row's size", () => {
@@ -191,12 +221,11 @@ describe("rowMiss and meetsRow", () => {
     assert.ok(meetsRow(row([0], "<=", 0), at([5]), TOLERANCE));
   });
 
-  it("allows the error the point's values and the right side carry", () => {
+  it("allows the error the point's values carry", () => {
     assert.ok(!meetsRow(row([1], "=", 0), at([4.5e-17], [0]), TOLERANCE));
     assert.ok(meetsRow(row([1], "=", 0), at([4.5e-17], [1e-17]), TOLERANCE));
     assert.ok(!meetsRow(row([1], "=", 0), at([4.5e-17], [1e-18]), TOLERANCE));
     assert.ok(!meetsRow(row([1], "=", 1e-11), at([0]), TOLERANCE));
-    assert.ok(meetsRow({ ...row([1], "=", 1e-11), rhsNoise: 1e-12 }, at([0]), TOLERANCE));
   });
 
   it("does not overflow on finite inputs, and fails a term that is not finite", () => {
@@ -249,19 +278,40 @@ describe("isFeasibleEnd", () => {
     assert.ok(!isFeasibleEnd(boxed, at([0]), 1, TOLERANCE));
   });
 
+  it("forms products as given where they are finite, so a tiny coefficient beside a huge one still counts", () => {
+    assert.ok(meetsRow(row([1e-20, 1e308], "=", 1), at([1e20, 0]), TOLERANCE));
+    assert.ok(!meetsRow(row([1e-20, 1e308], "=", 2), at([1e20, 0]), TOLERANCE));
+    assert.ok(meetsRow(row([1e308, 1e308], "<=", 1e308), at([0.5, 0.5]), TOLERANCE));
+  });
+
+  it("calls a point no looser only where it misses no row by more than another point, past rounding", () => {
+    const rows = [row([1, 0], "<=", 1e6), row([0, 1], ">=", 1)];
+    assert.ok(isNoLooser(rows, [1e6, 2], [1e6, 1]));
+    assert.ok(isNoLooser(rows, [1e6 + 5e-4, 1], [1e6 + 5e-4, 1]));
+    assert.ok(!isNoLooser(rows, [1e6 + 5e-4, 1], [1e6, 1]));
+    assert.ok(!isNoLooser(rows, [0, 0.5], [0, 1]));
+    assert.ok(!isNoLooser(rows, [Number.POSITIVE_INFINITY, 1], [0, 1]));
+  });
+
+  it("calls a direction a sure ray only when finite, not below 0, keeping every row and surely gaining", () => {
+    const rows = [row([-1, 0], "<=", 3), row([-1e-12, 1], "=", 0)];
+    assert.ok(isSureRay([row([1, -1], "<=", 3)], [1, 1], [1, 1], TOLERANCE));
+    assert.ok(!isSureRay(rows, [1, 1], [1, 1], TOLERANCE));
+    assert.ok(isSureRay(rows, [1, 1], [1, 1e-12], TOLERANCE));
+    assert.ok(!isSureRay([row([1, -1], "<=", 3)], [1, 1], [1, 0], TOLERANCE));
+    assert.ok(!isSureRay([row([1, -1], ">=", 3)], [1, 1], [0, 1], TOLERANCE));
+    assert.ok(!isSureRay([], [1, 1], [1, -1], TOLERANCE));
+    assert.ok(!isSureRay([], [1, -1], [1, 1], TOLERANCE));
+    assert.ok(!isSureRay([], [1, 1], [0, 0], TOLERANCE));
+    assert.ok(!isSureRay([], [1, 1], [Number.NaN, 1], TOLERANCE));
+  });
+
   it("refuses a value below 0 past the tolerance and its rounding", () => {
     assert.ok(isNonNegative(at([0, 1, -1e-10]), TOLERANCE));
     assert.ok(!isNonNegative(at([0, -1]), TOLERANCE));
     assert.ok(isNonNegative(at([-1e-6], [1e-7]), TOLERANCE));
     assert.ok(!isNonNegative(at([Number.NaN]), TOLERANCE));
     assert.ok(!isFeasibleEnd([row([1], "<=", 5)], at([-1]), 0, TOLERANCE));
-  });
-
-  it("calls a row tight only when it holds as an equality in its own terms", () => {
-    assert.ok(isTight(row([1, 1], "<=", 2), [1, 1], TOLERANCE));
-    assert.ok(!isTight(row([1, 1], "<=", 2), [1, 0], TOLERANCE));
-    assert.ok(isTight(row([1e-14], ">=", 3e-14), [3], TOLERANCE));
-    assert.ok(!isTight(row([1e-14], ">=", 3e-14), [4], TOLERANCE));
   });
 
   it("reads the former total test against the largest |rhs|, at least 1", () => {
@@ -322,6 +372,25 @@ describe("solveLinear on rows and objectives far from 1", () => {
       whole: [false, false],
     });
     assert.ok("x" in result && Math.abs(result.fun - 16) <= 1e-9 * 16, JSON.stringify(result));
+  });
+});
+
+describe("solveLinear's work budget", () => {
+  it("answers limit when the budget stops either solve, never the other solve's answer", () => {
+    const program: LinearProgram = { objective: [1e-12], rows: [row([1], "<=", 1)] };
+    const free = solveLinear(program);
+    assert.ok(free.kind === "optimal" && free.x[0] === 1, JSON.stringify(free));
+    const charges = { count: 0 };
+    const total = solveLinear(program, () => (charges.count += 1) < 0);
+    assert.equal(total.kind, "optimal");
+    Array.from({ length: charges.count }, (_, stop) => stop + 1).forEach((stopAt) => {
+      const seen = { count: 0 };
+      assert.deepEqual(
+        solveLinear(program, () => (seen.count += 1) >= stopAt),
+        { kind: "limit" },
+        `stop at ${stopAt}`,
+      );
+    });
   });
 
   it("charges a cleanup pivot to the stop, and stops there when told", () => {

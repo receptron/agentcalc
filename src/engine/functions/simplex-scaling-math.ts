@@ -28,8 +28,7 @@ export function unitExponent(measured: readonly number[], carried: readonly numb
 const rowsShifted = (rows: readonly LinearRow[], exponents: readonly number[]): LinearRow[] =>
   rows.map((row, at) => {
     const exponent = exponents[at] ?? 0;
-    const rhsNoise = shift(row.rhsNoise ?? 0, exponent);
-    return { op: row.op, coefficients: row.coefficients.map((value) => shift(value, exponent)), rhs: shift(row.rhs, exponent), rhsNoise };
+    return { op: row.op, coefficients: row.coefficients.map((value) => shift(value, exponent)), rhs: shift(row.rhs, exponent) };
   });
 
 const columnsShifted = (rows: readonly LinearRow[], exponents: readonly number[]): LinearRow[] =>
@@ -65,3 +64,7 @@ export function unscaledResult(result: LinearResult, program: LinearProgram, sca
   const value = x.reduce((total, entry, column) => total + entry * (program.objective[column] ?? 0), 0);
   return { kind: "optimal", x, value, ...(result.prices === undefined ? {} : { prices: unscaledPrices(result.prices, scaling) }) };
 }
+
+/** A ray of the scaled program as one of the given program: each component shifted back by its column's power. */
+export const unscaledRay = (ray: readonly number[], scaling: ProgramScaling): number[] =>
+  ray.map((value, column) => shift(value, scaling.columns[column] ?? 0));

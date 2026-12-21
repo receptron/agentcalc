@@ -22,28 +22,38 @@ doubt is weighed against a second solve of the same program shifted to unit scal
 
 - `simplex-noise-math.ts` (pure): each tableau cell carries an error bound, first order in the unit roundoff. A cell as
   given is exact; dividing the pivot row and subtracting a multiple of it add their own rounding and carry the errors of
-  the cells, the pivot and the factor. The bounds decide no pivot. They say whether a point meets its rows, and whether
-  a value is surely above 0 (normal and past `SURE` times its bound).
-- `simplex-feasibility-math.ts` (pure): a point is judged row by row. Each row's excess is measured against `1e-9 ×`
+  the cells, the pivot and the factor; a carried error is kept at least the smallest double. In the first solve the
+  bounds decide no pivot. They say whether a point meets its rows, and whether a value is surely above 0 (normal and
+  past `SURE` times its bound).
+- `simplex-feasibility-math.ts` (pure): a point is judged row by row, products formed as given unless one overflows. Each row's excess is measured against `1e-9 ×`
   the larger of its |right side| and the sum of its |products|, in units of its own largest term, plus `SURE ×` the
   errors its values carry. A value may not sit below 0 past the tolerance and its bound. Rounding admits a point only
   where main's total test also does, so it never accepts a point main refused.
 - `simplex-math.ts`: one attempt is main's two-phase solve, with cleanup pivots charged to the stop. It reports a doubt: the optimum misses a row; it may be beaten (a reduced cost that is a small
-  but sure gain, one whose rounding could hide a gain past the tolerance, or a row the tableau holds tight that is not
-  tight at the answer); phase one called it infeasible with a small gain left or at a point that misses a row; or a ray
-  has an entry above 0 that the ratio test ignored.
+  but sure gain, or one whose rounding could hide a gain past the tolerance); phase one called it infeasible with a small gain left or found a column unbounded; a ray whose
+  direction does not surely keep every row; or a ray reached from a phase-one point that missed a row.
 - `simplex-scaling-math.ts` (pure): the shift to unit scale (rows, then columns, then the objective, each by a power of
   two) and the shift of the answer back. Powers of two are exact, so the feasible set is the same.
   The second solve also takes a reduced cost past its own rounding as a gain, however small.
-- `simplex-choice-math.ts` (pure): which answer stands. Main's answer stands when nothing is in doubt. Against a missed
-  row, the scaled answer stands if it meets every row, else infeasible. Against a doubted infeasible, only a sound
-  scaled optimum. Against a doubted ray, only a scaled optimum in no doubt. Against a possible gain, a sound scaled
-  optimum surely higher (its gain past the rounding of the terms it differs by), or a sure scaled ray.
+- `simplex-choice-math.ts` (pure): which answer stands. The scaled answer is read back in the given units and judged
+  there. Main's answer stands when nothing is in doubt. An acceptable scaled optimum (every row met within `1e-9` of
+  its own size, no rounding allowance, nothing below 0) answers a missed row (else infeasible), a doubted infeasible
+  and a doubted ray. Against a possible gain, it must also miss no row by more and surely gain; a scaled ray must keep
+  every given row and surely gain. A ray from a phase one that missed a row takes an acceptable optimum or a settled
+  infeasible or ray.
 - `branch-and-bound-math.ts`: a node is pruned when it beats the best by no more than the smaller of `1e-6` and
   `1e-9 ×` the Σ|cⱼ(xⱼ − bestⱼ)| it differs by, so a tiny objective is not pruned whole.
-- `linear-program-math.ts`: the rounding of shifting a row by the variables' lower bounds is carried as the row's
-  right-side error.
-- The work budget meters each pivot as the cells of the tableau it is made on (`SimplexStop`), cleanup included.
+- The work budget meters each pivot as the cells of the tableau it is made on (`SimplexStop`), cleanup included; a
+  stop in either solve answers limit.
+
+## Scope
+
+- In: the simplex behind LINPROG and MILP, and MILP's pruning, for rows, columns and objectives far from 1; the work
+  budget's charge per pivot, cleanup included.
+- Out: the whole-number test (`1e-6` on a whole variable's value) is a tolerance on x itself and stays absolute, as
+  scipy's `mip_feasibility_tolerance` is. A program both solves get wrong stays wrong; the second solve only settles
+  doubts the first one raises. Still open: a tiny gain blocked by a row whose other coefficient is huge, and a
+  subnormal cost. QUADPROG, MINIMIZE and QUANTREG do not use this simplex.
 
 ## Verification
 

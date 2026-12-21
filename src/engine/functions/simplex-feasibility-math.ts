@@ -1,12 +1,12 @@
 /**
  * Whether a point meets a linear row, judged in the row's own terms: how far the row's sum passes its right side,
  * against `tolerance` times the larger of its right side and the size of its products, plus (when asked) the error the
- * point's values and the right side may carry. No other row's size enters. The row is divided by its largest
- * coefficient or right side before any product is formed, and the products by their largest before they are summed,
- * so finite inputs do not overflow; a term that is still not finite cannot be judged and fails. Pure.
+ * point's values may carry. No other row's size enters. Products are formed as given; only where one
+ * overflows is the row first divided by its largest coefficient or right side. The products are divided by their largest
+ * before they are summed; a term that is still not finite cannot be judged and fails. Pure.
  */
 
-import { SURE } from "./simplex-noise-math";
+import { isBeyondNoise, SURE, sumNoise } from "./simplex-noise-math";
 import type { LinearRow } from "./simplex-math";
 
 /** A point and, for each value, its error bound. */
@@ -15,10 +15,11 @@ export interface NoisyPoint {
   noise: readonly number[];
 }
 
-/** The row's excess at a point and what it may miss by, in the row's own units. */
+/** The row's excess at a point, what it may miss by, and the rounding of evaluating it, in the row's own units. */
 export interface RowMiss {
   excess: number;
   allowance: number;
+  rounding: number;
 }
 
 const sum = (values: readonly number[]): number => values.reduce((total, value) => total + value, 0);
@@ -35,25 +36,39 @@ function excessOf(op: LinearRow["op"], over: number): number {
 const isOpenSide = (row: LinearRow): boolean => (row.op === "<=" && row.rhs === Infinity) || (row.op === ">=" && row.rhs === -Infinity);
 
 /** The row divided by its largest coefficient or right side, so no product with a finite value can overflow. */
-function unitRow(row: LinearRow): { coefficients: number[]; rhs: number; rhsNoise: number } {
+function unitRow(row: LinearRow): LinearRow {
   const scale = largest([...row.coefficients, row.rhs]);
   const by = scale === 0 ? 1 : scale;
-  return { coefficients: row.coefficients.map((value) => value / by), rhs: row.rhs / by, rhsNoise: (row.rhsNoise ?? 0) / by };
+  return { coefficients: row.coefficients.map((value) => value / by), op: row.op, rhs: row.rhs / by };
 }
 
-/** The row's excess at the point and what it may miss by, in units of its largest term; null when a term is not finite. */
+/** The row's products at the point, their errors and its right side: as given when all are finite, else from the row
+ *  divided by its largest coefficient or right side, where a tiny product may underflow but none overflows. */
+function termsAt(row: LinearRow, point: NoisyPoint): { products: number[]; errors: number[]; rhs: number } {
+  const termsOf = (scaled: LinearRow): { products: number[]; errors: number[]; rhs: number } => ({
+    products: scaled.coefficients.map((coefficient, at) => coefficient * (point.x[at] ?? 0)),
+    errors: scaled.coefficients.map((coefficient, at) => Math.abs(coefficient) * (point.noise[at] ?? 0)),
+    rhs: scaled.rhs,
+  });
+  const given = termsOf(row);
+  return [...given.products, ...given.errors].every(Number.isFinite) ? given : termsOf(unitRow(row));
+}
+
+const NO_MISS: RowMiss = { excess: 0, allowance: 0, rounding: 0 };
+
+/** The row's excess at the point, what it may miss by, and its evaluation's rounding, in units of its largest term; null
+ *  when a term is not finite. */
 export function rowMiss(row: LinearRow, point: NoisyPoint, tolerance: number): RowMiss | null {
-  const unit = unitRow(row);
-  const products = unit.coefficients.map((coefficient, at) => coefficient * (point.x[at] ?? 0));
-  const errors = [...unit.coefficients.map((coefficient, at) => Math.abs(coefficient) * (point.noise[at] ?? 0)), unit.rhsNoise];
+  const { products, errors, rhs } = termsAt(row, point);
   if (![...products, ...errors].every(Number.isFinite)) return null;
-  if (isOpenSide(row)) return { excess: 0, allowance: 0 };
-  if (!Number.isFinite(unit.rhs)) return null;
-  const size = largest([...products, unit.rhs]);
-  if (size === 0) return { excess: 0, allowance: 0 };
+  if (isOpenSide(row)) return NO_MISS;
+  if (!Number.isFinite(rhs)) return null;
+  const size = largest([...products, rhs]);
+  if (size === 0) return NO_MISS;
   const shares = products.map((value) => value / size);
-  const allowance = tolerance * Math.max(Math.abs(unit.rhs / size), sum(shares.map(Math.abs))) + SURE * sum(errors.map((value) => value / size));
-  return { excess: excessOf(row.op, sum(shares) - unit.rhs / size), allowance };
+  const allowance = tolerance * Math.max(Math.abs(rhs / size), sum(shares.map(Math.abs))) + SURE * sum(errors.map((value) => value / size));
+  const rounding = SURE * sumNoise([...shares, rhs / size], []);
+  return { excess: excessOf(row.op, sum(shares) - rhs / size), allowance, rounding };
 }
 
 /** Whether the point, whose values carry the error bounds in it, meets the row in its own terms. */
@@ -78,10 +93,6 @@ export const meetsEveryRowExactly = (rows: readonly LinearRow[], x: readonly num
 export const totalWithinSlack = (total: number, rows: readonly LinearRow[], tolerance: number): boolean =>
   total <= tolerance * Math.max(1, ...rows.map((row) => Math.abs(row.rhs)));
 
-/** Whether the point holds the row as an equality within `tolerance` of the row's own size, with no allowance for rounding. */
-export const isTight = (row: LinearRow, x: readonly number[], tolerance: number): boolean =>
-  meetsRow({ coefficients: row.coefficients, op: "=", rhs: row.rhs }, { x, noise: [] }, tolerance);
-
 /** Whether no value is below 0 by more than `tolerance` and SURE times its error bound. */
 export const isNonNegative = (point: NoisyPoint, tolerance: number): boolean =>
   point.x.every((value, at) => value >= -(tolerance + SURE * (point.noise[at] ?? 0)));
@@ -92,3 +103,33 @@ export const isNonNegative = (point: NoisyPoint, tolerance: number): boolean =>
 export const isFeasibleEnd = (rows: readonly LinearRow[], point: NoisyPoint, total: number, tolerance: number): boolean =>
   isNonNegative(point, tolerance) &&
   (meetsEveryRowExactly(rows, point.x, tolerance) || (totalWithinSlack(total, rows, tolerance) && meetsEveryRow(rows, point, tolerance)));
+
+/** Whether `next` misses no row by more than `current` does, beyond the rounding of evaluating both: a move that gains
+ *  only by leaving a row is no gain. */
+export function isNoLooser(rows: readonly LinearRow[], next: readonly number[], current: readonly number[]): boolean {
+  return rows.every((row) => {
+    const after = rowMiss(row, { x: next, noise: [] }, 0);
+    const before = rowMiss(row, { x: current, noise: [] }, 0);
+    if (after === null) return false;
+    return before === null || after.excess <= before.excess + after.rounding + before.rounding;
+  });
+}
+
+/** Whether moving along `direction` keeps the row within `tolerance` of the size of its terms. */
+function holdsAlong(row: LinearRow, direction: readonly number[], tolerance: number): boolean {
+  const terms = row.coefficients.map((coefficient, at) => coefficient * (direction[at] ?? 0));
+  if (!terms.every(Number.isFinite)) return false;
+  const change = sum(terms);
+  const room = tolerance * sum(terms.map(Math.abs));
+  if (row.op === "<=") return change <= room;
+  if (row.op === ">=") return change >= -room;
+  return Math.abs(change) <= room;
+}
+
+/** Whether `direction` is a sure ray of the program: finite, not below 0, keeping every row, and surely gaining. */
+export function isSureRay(rows: readonly LinearRow[], objective: readonly number[], direction: readonly number[], tolerance: number): boolean {
+  const most = largest(direction);
+  if (!direction.every(Number.isFinite) || most === 0 || direction.some((value) => value < -tolerance * most)) return false;
+  const gains = objective.map((cost, at) => cost * (direction[at] ?? 0));
+  return rows.every((row) => holdsAlong(row, direction, tolerance)) && isBeyondNoise(sum(gains), sumNoise(gains, []));
+}

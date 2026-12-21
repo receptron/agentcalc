@@ -1,19 +1,18 @@
 // A linear program solved by the two-phase simplex method on a dense tableau, with Bland's rule and a cap on pivots: the
-// same problem always takes the same pivots and gives the same answer. Each cell carries a bound on its rounding, which
-// decides no pivot but says whether the answer meets every row. An answer in doubt is checked against the same solve on
-// the program shifted to unit scale (see simplex-choice-math.ts).
+// same problem always takes the same pivots and gives the same answer. Each cell carries a bound on its rounding. In the
+// first solve the bounds decide no pivot; they say whether its answer meets every row. An answer in doubt is weighed
+// against a second solve on the program shifted to unit scale (see simplex-choice-math.ts).
 
 import { chosenResult, type Attempt, type Doubt } from "./simplex-choice-math";
-import { isFeasibleEnd, isTight } from "./simplex-feasibility-math";
+import { isFeasibleEnd, isSureRay } from "./simplex-feasibility-math";
 import { dividedRow, eliminatedRow, isBeyondNoise, SURE, sumNoise } from "./simplex-noise-math";
-import { programScaling, scaledProgram, unscaledResult } from "./simplex-scaling-math";
+import { programScaling, scaledProgram, unscaledRay, unscaledResult } from "./simplex-scaling-math";
 
-/** One constraint: coefficients · x op rhs, the rhs within `rhsNoise` (0 when absent) of its exact value. */
+/** One constraint: coefficients · x op rhs. */
 export interface LinearRow {
   coefficients: number[];
   op: "<=" | ">=" | "=";
   rhs: number;
-  rhsNoise?: number;
 }
 
 /** Maximise objective · x over x ≥ 0 subject to the rows. */
@@ -75,10 +74,10 @@ function extraColumns(rows: LinearRow[], variables: number): { columns: RowColum
   return { columns, width: state.artificial, artificials };
 }
 
-/** Each starting row's error bounds: 0 but for its right side's. Exact rows share one row of zeros, which is never written. */
+/** Each starting row's error bounds: 0, as given. The rows share one row of zeros, which is never written. */
 function initialNoise(rows: LinearRow[], width: number): number[][] {
   const exact = Array.from({ length: width + 1 }, () => 0);
-  return rows.map((row) => ((row.rhsNoise ?? 0) === 0 ? exact : exact.map((_, at) => (at === width ? (row.rhsNoise ?? 0) : 0))));
+  return rows.map(() => exact);
 }
 
 /** The starting tableau: each row's slack, or else its artificial, basic. */
@@ -166,8 +165,17 @@ interface SolveRules {
   stopped: SimplexStop;
 }
 
-/** A phase's end. An unbounded column is a sure ray only when none of its entries is above 0. */
-type PhaseEnd = { kind: "optimal"; tableau: Tableau } | { kind: "unbounded"; sure: boolean } | { kind: "limit" };
+/** A phase's end; at a ray, the direction the entering column moves every column. */
+type PhaseEnd = { kind: "optimal"; tableau: Tableau } | { kind: "unbounded"; ray: number[] } | { kind: "limit" };
+
+/** The direction an entering column moves the columns: itself up by 1, each basic column down by its entry. */
+function rayOf(tableau: Tableau, column: number, width: number): number[] {
+  const ray = Array.from({ length: width }, (_, at): number => (at === column ? 1 : 0));
+  tableau.basis.forEach((basic, row) => {
+    ray[basic] = -(tableau.rows[row]?.[column] ?? 0);
+  });
+  return ray;
+}
 
 /** Pivots until no allowed column gains, at most SIMPLEX_PIVOTS of them and while `stopped` allows. */
 function runPhase(start: Tableau, costs: number[], width: number, allowed: (column: number) => boolean, solve: SolveRules): PhaseEnd {
@@ -177,7 +185,7 @@ function runPhase(start: Tableau, costs: number[], width: number, allowed: (colu
     const column = enteringColumn(state.tableau, costs, width, allowed, solve.rule);
     if (column === null) return { kind: "optimal", tableau: state.tableau };
     const row = leavingRow(state.tableau, column, width);
-    if (row === null) return { kind: "unbounded", sure: state.tableau.rows.every((cells) => !((cells[column] ?? 0) > 0)) };
+    if (row === null) return { kind: "unbounded", ray: rayOf(state.tableau, column, width) };
     state.tableau = pivot(state.tableau, row, column);
   }
   return { kind: "limit" };
@@ -264,16 +272,8 @@ interface PhaseOneEnd {
   columns: RowColumns[];
   isArtificial: (column: number) => boolean;
   total: number;
-}
-
-/** Whether a row the tableau holds tight (its slack or surplus not basic) is not tight at the answer: rounding has worn
- *  that row away, so the optimum the tableau shows may not be one. */
-function hasLooseHeldRow(start: PhaseOneEnd, tableau: Tableau, result: LinearResult): boolean {
-  if (result.kind !== "optimal") return false;
-  return start.columns.some((column, index) => {
-    const row = start.rows[index];
-    return column.slack !== null && row !== undefined && !tableau.basis.includes(column.slack) && !isTight(row, result.x, SIMPLEX_TOLERANCE);
-  });
+  /** Whether phase one's own point met every row; a ray found from one that did not proves no feasible point. */
+  metRows: boolean;
 }
 
 /** Phase two from phase one's end, and its answer with what puts it in doubt. */
@@ -285,11 +285,15 @@ function phaseTwo(program: LinearProgram, start: PhaseOneEnd, tableau: Tableau, 
   const allowed = (column: number): boolean => !start.isArtificial(column);
   const end = runPhase(cleaned, costs, start.width, allowed, solve);
   if (end.kind === "limit") return { result: end, doubt: "none" };
-  if (end.kind === "unbounded") return { result: { kind: "unbounded" }, doubt: end.sure ? "none" : "ray" };
+  if (end.kind === "unbounded") {
+    const ray = end.ray.slice(0, variables);
+    if (!start.metRows) return { result: { kind: "unbounded" }, doubt: "unproven", ray };
+    const sure = isSureRay(program.rows, program.objective, ray, SIMPLEX_TOLERANCE);
+    return { result: { kind: "unbounded" }, doubt: sure ? "none" : "ray", ray };
+  }
   const result = optimumOf(program, end.tableau, costs, start.width, start.columns);
   if (!meetsRowsAt(start.rows, end.tableau, variables, start.width, start.total)) return { result, doubt: "misses" };
-  const beatable = hasSmallGain(end.tableau, costs, start.width, allowed) || hasLooseHeldRow(start, end.tableau, result);
-  return { result, doubt: beatable ? "gain" : "none" };
+  return { result, doubt: hasSmallGain(end.tableau, costs, start.width, allowed) ? "gain" : "none" };
 }
 
 /** One two-phase solve of the program as it is given, and what puts its answer in doubt. Phase one is bounded, so a
@@ -308,17 +312,21 @@ function attempt(program: LinearProgram, solve: SolveRules): Attempt {
     const doubt: Doubt = hasSmallGain(phaseOne.tableau, phaseOneCosts, width, () => true) ? "infeasible" : "none";
     return { result: { kind: "infeasible" }, doubt };
   }
-  if (!meetsRowsAt(rows, phaseOne.tableau, variables, width, total)) return { result: { kind: "infeasible" }, doubt: "infeasible" };
-  return phaseTwo(program, { rows, width, columns, isArtificial, total }, phaseOne.tableau, solve);
+  const metRows = meetsRowsAt(rows, phaseOne.tableau, variables, width, total);
+  return phaseTwo(program, { rows, width, columns, isArtificial, total, metRows }, phaseOne.tableau, solve);
 }
 
 /** Maximise the program's objective over x ≥ 0: optimal with x, or why there is no optimum (limit when `stopped` says so).
  *  The program is solved as given; only an answer in doubt is weighed against a second solve at unit scale that also
  *  takes gains below the tolerance. */
 export function solveLinear(program: LinearProgram, stopped: SimplexStop = () => false): LinearResult {
-  const given = attempt(program, { rule: "tolerance", stopped });
-  if (given.doubt === "none") return given.result;
+  const budget = { spent: false };
+  const watched: SimplexStop = (cells) => (budget.spent = budget.spent || stopped(cells));
+  const given = attempt(program, { rule: "tolerance", stopped: watched });
+  if (given.doubt === "none" || budget.spent) return budget.spent ? { kind: "limit" } : given.result;
   const scaling = programScaling(program);
-  const scaled = attempt(scaledProgram(program, scaling), { rule: "evidence", stopped });
-  return chosenResult(given, { result: unscaledResult(scaled.result, program, scaling), doubt: scaled.doubt }, program.objective);
+  const scaled = attempt(scaledProgram(program, scaling), { rule: "evidence", stopped: watched });
+  if (budget.spent) return { kind: "limit" };
+  const back = { result: unscaledResult(scaled.result, program, scaling), doubt: scaled.doubt, ray: scaled.ray && unscaledRay(scaled.ray, scaling) };
+  return chosenResult(given, back, { rows: program.rows, objective: program.objective, tolerance: SIMPLEX_TOLERANCE });
 }

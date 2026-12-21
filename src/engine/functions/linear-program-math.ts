@@ -8,7 +8,6 @@ import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { unmetered, type WorkMeter } from "../workMeter";
 import { solveWhole } from "./branch-and-bound-math";
 import { solveLinear, type LinearResult, type LinearRow, type SimplexStop } from "./simplex-math";
-import { sumNoise } from "./simplex-noise-math";
 
 /** Rows of coefficients and their right sides. */
 export interface LinearRows {
@@ -86,20 +85,10 @@ function overColumns(weights: number[], variables: VariableColumns[]): number[] 
 
 const dot = (weights: number[], values: number[]): number => weights.reduce((total, weight, at) => total + weight * (values[at] ?? 0), 0);
 
-/** The rounding of `rhs` less the given offset products: none when every product is 0, so nothing was subtracted. */
-function shiftNoise(rhs: number, products: number[]): number {
-  const subtracted = products.filter((product) => product !== 0);
-  return subtracted.length === 0 ? 0 : sumNoise([rhs, ...subtracted], []);
-}
-
-/** A row over variables as one over columns, its right side less what the offsets contribute, with that sum's rounding. */
+/** A row over variables as one over columns, its right side less what the offsets contribute. */
 function shiftedRow(weights: number[], rhs: number, op: LinearRow["op"], variables: VariableColumns[]): LinearRow {
   const offsets = variables.map((variable) => variable.offset);
-  const rhsNoise = shiftNoise(
-    rhs,
-    weights.map((weight, at) => weight * (offsets[at] ?? 0)),
-  );
-  return { coefficients: overColumns(weights, variables), op, rhs: rhs - dot(weights, offsets), rhsNoise };
+  return { coefficients: overColumns(weights, variables), op, rhs: rhs - dot(weights, offsets) };
 }
 
 /** Each box with both sides finite as the row y ≤ upper − lower on its column. */
@@ -107,8 +96,7 @@ function boxRows(bounds: VariableBound[], variables: VariableColumns[]): LinearR
   return bounds.flatMap((bound, at): LinearRow[] => {
     if (!Number.isFinite(bound.lower) || !Number.isFinite(bound.upper)) return [];
     const weights = bounds.map((_, other) => (other === at ? 1 : 0));
-    const rhsNoise = shiftNoise(bound.upper, [bound.lower]);
-    return [{ coefficients: overColumns(weights, variables), op: "<=", rhs: bound.upper - bound.lower, rhsNoise }];
+    return [{ coefficients: overColumns(weights, variables), op: "<=", rhs: bound.upper - bound.lower }];
   });
 }
 

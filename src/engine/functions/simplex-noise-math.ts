@@ -2,8 +2,8 @@
  * The simplex's rounding, tracked as an error bound on each tableau cell: how far the cell may be from its exact value,
  * first order in the unit roundoff, plus the absolute error an underflow can leave. A cell as given is exact (bound 0)
  * unless the caller says otherwise. Dividing the pivot row, and subtracting a multiple of it from another row, add their
- * own rounding and carry the errors of the cells, of the pivot and of the factor used. The bounds decide no pivot; they
- * only say whether an answer meets its rows and whether a value is surely not 0. Pure.
+ * own rounding and carry the errors of the cells, of the pivot and of the factor used. The bounds say whether an answer meets
+ * its rows and whether a value is surely not 0; only the second solve lets them admit a gain. Pure.
  */
 
 // The unit roundoff of a double.
@@ -21,6 +21,10 @@ export interface NoisyRow {
   noise: number[];
 }
 
+/** A bound computed from carried errors, kept at least the smallest double where any error was carried, so underflow does
+ *  not turn an error into none. */
+const floored = (noise: number, carried: number): number => (carried > 0 ? Math.max(noise, UNDERFLOW) : noise);
+
 /** The error a rounded operation with result `value` adds; none when the operation was exact. */
 const roundingOf = (value: number, exact: boolean): number => (exact ? 0 : ROUNDING * Math.abs(value) + UNDERFLOW);
 
@@ -29,9 +33,11 @@ export function dividedRow(row: NoisyRow, column: number): NoisyRow {
   const pivot = row.cells[column] ?? 1;
   const pivotNoise = row.noise[column] ?? 0;
   const cells = row.cells.map((value) => value / pivot);
-  const noise = cells.map(
-    (value, at) => ((row.noise[at] ?? 0) + Math.abs(value) * pivotNoise) / Math.abs(pivot) + roundingOf(value, (row.cells[at] ?? 0) === 0),
-  );
+  const noise = cells.map((value, at) => {
+    const carried = (row.noise[at] ?? 0) + Math.abs(row.cells[at] ?? 0) * pivotNoise;
+    const divided = ((row.noise[at] ?? 0) + Math.abs(value) * pivotNoise) / Math.abs(pivot);
+    return floored(divided, carried) + roundingOf(value, (row.cells[at] ?? 0) === 0);
+  });
   return { cells, noise };
 }
 
@@ -41,7 +47,10 @@ export function eliminatedRow(row: NoisyRow, column: number, divided: NoisyRow):
   const factor = row.cells[column] ?? 0;
   const factorNoise = row.noise[column] ?? 0;
   if (factor === 0 && factorNoise === 0) return row;
-  const carried = (at: number): number => (row.noise[at] ?? 0) + factorNoise * Math.abs(divided.cells[at] ?? 0);
+  const carried = (at: number): number => {
+    const scaled = factorNoise * Math.abs(divided.cells[at] ?? 0);
+    return (row.noise[at] ?? 0) + floored(scaled, factorNoise * ((divided.cells[at] ?? 0) === 0 ? 0 : 1));
+  };
   if (factor === 0) return { cells: row.cells, noise: row.cells.map((_, at) => carried(at)) };
   const cells = row.cells.map((value, at) => value - factor * (divided.cells[at] ?? 0));
   const noise = row.cells.map((value, at) => {
