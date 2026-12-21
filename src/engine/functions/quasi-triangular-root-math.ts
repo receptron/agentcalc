@@ -42,9 +42,11 @@ function write(r: Matrix, rows: readonly number[], cols: readonly number[], x: M
 
 /** The real part α of the principal root α + βi of θ + μi (μ > 0), without cancellation when θ < 0. */
 function rootRealPart(theta: number, mu: number): number {
-  const modulus = Math.hypot(theta, mu);
-  return theta >= 0 ? Math.sqrt(HALF * (modulus + theta)) : mu / Math.sqrt(2 * (modulus - theta));
+  return theta >= 0 ? Math.sqrt(HALF * (Math.hypot(theta, mu) + theta)) : mu / (2 * rootImaginaryPart(theta, mu));
 }
+
+/** The imaginary part β of the principal root α + βi of θ + μi (μ > 0), halved before its root so it cannot overflow. */
+const rootImaginaryPart = (theta: number, mu: number): number => Math.sqrt(HALF * (Math.hypot(theta, mu) - theta));
 
 /** Half the even power of two a matrix whose entries are all below gees's smallest scaled norm is shifted up by, so
  *  that its eigenvalues are not rounded at the bottom of the range; 0 for any other, where the shift's ln 2 multiple
@@ -71,12 +73,12 @@ export function pairParts(block: Matrix): { theta: number; mu: number; overMu: M
 }
 
 /** The principal root α + βi of θ + μi applied to a standard 2×2 block: α·I + (B − θ·I)/(2α) (Higham 1987), the
- *  quotient taken as β·(B − θ·I)/μ when θ < 0, where α can be too small to divide by. */
+ *  quotient taken as β·(B − θ·I)/μ when θ < 0, where α can be too small to divide by, unless b/μ overflows. */
 function rootOfPairInRange(block: Matrix): Matrix {
   const { theta, mu, overMu } = pairParts(block);
   const alpha = rootRealPart(theta, mu);
-  const beta = Math.sqrt(HALF * (Math.hypot(theta, mu) - theta));
-  const part = (value: number, scaled: number): number => (theta >= 0 ? value / (2 * alpha) : beta * scaled);
+  const beta = rootImaginaryPart(theta, mu);
+  const part = (value: number, scaled: number): number => (theta >= 0 || !Number.isFinite(beta * scaled) ? value / (2 * alpha) : beta * scaled);
   return block.map((row, i) => row.map((value, j) => (i === j ? alpha : 0) + part(value - (i === j ? theta : 0), overMu[i]?.[j] ?? 0)));
 }
 

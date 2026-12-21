@@ -18,6 +18,8 @@ import { forTrials, pick, type Random } from "./seededRandom.ts";
 const TOLERANCE = 1e-12;
 // Squaring a root, exponentiating a logarithm and multiplying the polar factors back add their own rounding,
 // growing with the matrix's departure from normality.
+// The scipy values quoted in a test are given to nine significant digits.
+const SCIPY_DIGITS = 1e-8;
 const PROPERTY_TOLERANCE = 1e-9;
 const SEED = Number(process.env["MATRIX_ROOT_SEED"] ?? Date.now());
 const TRIALS = 40;
@@ -331,6 +333,17 @@ it("keeps small logarithms near 1, and a standard pair the Schur iteration would
     "standard pair log",
     TOLERANCE,
   );
+  // A standard pair followed by a nonzero subdiagonal entry is not yet a Schur form.
+  const coupled = [
+    [2, 1, 0],
+    [-1, 2, 1],
+    [0, 1, 2],
+  ];
+  const coupledRoot = matrix(matrixSquareRoot(coupled), "coupled pair");
+  close(product(coupledRoot, coupledRoot), coupled, "coupled pair", PROPERTY_TOLERANCE);
+});
+
+it("keeps a pair's root and log finite where α, μ or b/μ is at the edge of the range", () => {
   // A pair near the negative axis whose root's real part is subnormal: the root's off-diagonals come from β·b/μ.
   const nearNegative = [
     [-1, 1.5e-323],
@@ -357,14 +370,25 @@ it("keeps small logarithms near 1, and a standard pair the Schur iteration would
     "pair beside the imaginary axis",
     TOLERANCE,
   );
-  // A standard pair followed by a nonzero subdiagonal entry is not yet a Schur form.
-  const coupled = [
-    [2, 1, 0],
-    [-1, 2, 1],
-    [0, 1, 2],
+  // A pair far left of the imaginary axis: 2·(|λ| − θ) would overflow, so α comes from μ/(2β).
+  const farLeft = [
+    [-5e307, 1e307],
+    [-1e307, -5e307],
   ];
-  const coupledRoot = matrix(matrixSquareRoot(coupled), "coupled pair");
-  close(product(coupledRoot, coupledRoot), coupled, "coupled pair", PROPERTY_TOLERANCE);
+  const farLeftRoot = matrix(matrixSquareRoot(farLeft), "far-left pair");
+  close(product(farLeftRoot, farLeftRoot), farLeft, "far-left pair", PROPERTY_TOLERANCE);
+  // A pair whose b/μ overflows while α is normal: (B − θI)/(2α) directly (scipy: α 4.55087698E-6, entry 1.09868933E305).
+  const steep: [string, number, number][] = [
+    ["=MSQRTM({-1E-10,1E300;-1E-320,-1E-10})", 0, 1],
+    ["=MSQRTM({-1E-10,-1E-320;1E300,-1E-10})", 1, 0],
+  ];
+  steep.forEach(([formula, i, j]) => {
+    const root = matrix(spilledBeside(formula, [[]]));
+    [
+      [root[0]?.[0] ?? 0, 4.55087698e-6],
+      [root[i]?.[j] ?? 0, 1.09868933e305],
+    ].forEach(([value = 0, expected = 0]) => assert.ok(Math.abs(value - expected) <= SCIPY_DIGITS * expected, `${formula}: ${value}`));
+  });
 });
 
 it("refuses an answer past the sheet's size before building it, and builds only the part asked for", () => {
