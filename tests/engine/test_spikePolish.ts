@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 import { fitDistribution } from "../../src/engine/functions/distribution-fit-math.ts";
 import type { FamilyParameters } from "../../src/engine/functions/distribution-fit-families.ts";
-import { centredChart, endChart, hasRoom, polishedPeak, sampleLoglik, type SpikeFamily } from "../../src/engine/functions/spike-polish.ts";
+import { centredChart, endChart, hasRoom, isResolved, polishedPeak, sampleLoglik, type SpikeFamily } from "../../src/engine/functions/spike-polish.ts";
 import { isPeakShape } from "../../src/engine/functions/shaped-fits.ts";
 import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
@@ -121,6 +121,16 @@ describe("charts about a fit", () => {
   });
 });
 
+describe("an end the fit can place", () => {
+  it("count genextreme's end as placed only some ulps of its distance to loc off the nearest value", () => {
+    const toLoc = 1;
+    const fitWithGap = (gap: number) => ({ shapes: [-1], loc: RESOLVED_MIN + toLoc - gap, scale: toLoc });
+    assert.equal(isResolved(fitWithGap(RESOLVED_FAR_ULPS * Number.EPSILON), [RESOLVED_MIN, RESOLVED_MIN + 1]), true);
+    assert.equal(isResolved(fitWithGap(RESOLVED_NEAR_ULPS * Number.EPSILON), [RESOLVED_MIN, RESOLVED_MIN + 1]), false);
+    assert.equal(isResolved({ shapes: [1], loc: 0, scale: 1 }, ROW_2), true);
+  });
+});
+
 describe("room around a fit", () => {
   it("find room at a peak by the support's end and at a genextreme near Gumbel far from 1", () => {
     const peak = firstPeak();
@@ -170,8 +180,25 @@ const FAR_SAMPLES: [SpikeFamily, number[]][] = [
 ];
 /** Fréchet-shaped samples (quantiles of exp(−x^−1/a) at these a) whose peak with loc held at 1 sits on a ridge where the
  *  end's gap is far finer than the values' distance to loc. */
-const [RIDGE_SIZE, RIDGE_HELD, RIDGE_EXPONENTS] = [100, 1, [10.3125, 10.155000000000001, 10.780000000000001, 10.65]];
-const ridgeSample = (exponent: number): number[] => Array.from({ length: RIDGE_SIZE }, (_, i) => (-Math.log((i + 0.5) / RIDGE_SIZE)) ** -exponent);
+const RIDGE_HELD = 1;
+/** The smallest value of a pair whose end is placed off it by many ulps, or by a few. */
+const [RESOLVED_MIN, RESOLVED_FAR_ULPS, RESOLVED_NEAR_ULPS] = [0, 2 ** 20, 2 ** 4];
+/** [size, a] where the peak's end sits well off the smallest value, and where it sits within a few ulps of it. */
+const RESOLVED_RIDGES = [
+  [100, 9],
+  [100, 9.5],
+  [120, 10],
+  [150, 10.3125],
+];
+const UNRESOLVED_RIDGES = [
+  [100, 10.3125],
+  [100, 10.65],
+  [100, 10.780000000000001],
+  [120, 10.65],
+  [150, 11.5],
+];
+const ridgeSample = ([size = 0, exponent = Number.NaN]: number[]): number[] =>
+  Array.from({ length: size }, (_, i) => (-Math.log((i + 0.5) / size)) ** -exponent);
 /** A t sample with values far out on both sides, and its peak's loglik. */
 const [WIDE_T, WIDE_T_LOGLIK] = [[-1e17, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 1e17], -136.6414255061691];
 /** Samples t fits only at their normal limit. */
@@ -223,8 +250,8 @@ describe("polishing a candidate", () => {
     assert.equal(polishedPeak("t", repeated.values, candidate, null), null);
   });
 
-  it("settle on a held ridge whose gap no scale can hold, the gap carried between rounds, where polishing again finds nothing higher", () => {
-    RIDGE_EXPONENTS.map(ridgeSample).forEach((values) => {
+  it("settle on a held ridge, the end's gap carried between rounds, where polishing again finds nothing higher", () => {
+    RESOLVED_RIDGES.map(ridgeSample).forEach((values) => {
       const fit = fitDistribution(values, "genextreme", RIDGE_HELD);
       assert.ok("parameters" in fit, inspect({ values, fit }));
       const again = polishedPeak("genextreme", values, fit.parameters, RIDGE_HELD);
@@ -232,6 +259,10 @@ describe("polishing a candidate", () => {
       const rise = sampleLoglik("genextreme", again, values) - fit.logLikelihood;
       assert.ok(rise <= REPOLISH_SHARE * (Math.abs(fit.logLikelihood) + values.length), inspect({ fit, again, rise }));
     });
+  });
+
+  it("answer #NUM! on a held ridge whose end no scale can place off the smallest value", () => {
+    UNRESOLVED_RIDGES.map(ridgeSample).forEach((values) => assert.equal(fitDistribution(values, "genextreme", RIDGE_HELD), NUM_ERROR, inspect(values)));
   });
 
   it("keep nothing of a candidate whose loglik is not finite, or with no rounds left", () => {

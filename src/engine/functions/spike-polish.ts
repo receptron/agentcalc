@@ -53,6 +53,9 @@ const SHAPE_COORDINATE: Record<SpikeFamily, { to: (shape: number) => number; fro
 const SETTLED_SHARE = 1e-10;
 /** Rounds of climbing a candidate may take to settle; in exact arithmetic a spike never does. */
 const MAX_ROUNDS = 4;
+/** genextreme's end must sit at least this many ulps of its distance to loc off the nearest value: closer, the scale
+ *  |c| times that distance cannot place it, and the fit's loglik turns on the scale's last bits, not on the peak. */
+const RESOLVED_ULPS = 1024;
 /** The edge test halves and doubles each positive parameter. */
 const EDGE_STEP = Math.LN2;
 /** The end chart is used where the end's distance to the data or to loc is at most this share of the other. */
@@ -265,11 +268,8 @@ function settledPoint(family: SpikeFamily, values: readonly number[], point: Poi
 /** A settled point as fits: where its loc is a double, the point itself with loc as held; else the peaks with loc held
  *  at each of the two doubles about it, as a fit must have one. Each starts with genextreme's end where the point has
  *  it (the scale moved by c times the loc's move), so rounding loc cannot leave a value outside the support. */
-function representable(family: SpikeFamily, values: readonly number[], { fit, locLow, gap }: Point, held: number | null, rounds: number): HeldFit[] {
-  if (locLow === 0) {
-    const steady = gap === undefined ? fit : steadyFit(family, values, fit, held, rounds);
-    return steady === null ? [] : [{ fit: steady, held }];
-  }
+function representable(family: SpikeFamily, values: readonly number[], { fit, locLow }: Point, held: number | null, rounds: number): HeldFit[] {
+  if (locLow === 0) return [{ fit, held }];
   const [shape = Number.NaN] = fit.shapes;
   return [fit.loc, nextAfter(fit.loc, locLow)].flatMap((loc) => {
     const scale = family === "genextreme" ? fit.scale + shape * (fit.loc - loc + locLow) : fit.scale;
@@ -278,21 +278,16 @@ function representable(family: SpikeFamily, values: readonly number[], { fit, lo
   });
 }
 
-/** A fit whose point carried a gap finer than its scale holds, settled again from its own doubles until that finds
- *  nothing higher than rounding: the fit can sit below one polishing reaches from it. Null if it still rises when the
- *  rounds run out. */
-function steadyFit(family: SpikeFamily, values: readonly number[], fit: FamilyParameters, held: number | null, rounds: number): FamilyParameters | null {
-  const loglik = sampleLoglik(family, fit, values);
-  const again = rounds === 0 ? null : settledPoint(family, values, { fit, locLow: 0 }, held, MAX_ROUNDS);
-  const higher = again !== null && sampleLoglik(family, again.fit, values) > loglik + roundingOf(loglik, values);
-  if (!higher) return rounds === 0 ? null : fit;
-  return steadyFit(family, values, again.fit, held, rounds - 1);
-}
-
 /** A fit and the loc it was climbed with held (null for a free loc), which its room is judged about. */
 interface HeldFit {
   fit: FamilyParameters;
   held: number | null;
+}
+
+/** Whether a fit places genextreme's end (if beside the data) resolvably off the nearest value; t has no end. */
+export function isResolved(fit: FamilyParameters, values: readonly number[]): boolean {
+  const end = endOf(fit, values, 0);
+  return end === null || end.gap >= RESOLVED_ULPS * Number.EPSILON * end.toLoc;
 }
 
 /** Whether a settled point may stand for a peak: room about it, and keeps admits it at its own loglik (the carried loc's,
@@ -316,7 +311,7 @@ export function polishedPeak(
   return (
     fits
       .map(({ fit, held: about }) => ({ fit, about, loglik: sampleLoglik(family, fit, values) }))
-      .filter(({ fit, about, loglik }) => keeps(fit, loglik) && hasRoom(family, values, fit, about))
+      .filter(({ fit, about, loglik }) => keeps(fit, loglik) && isResolved(fit, values) && hasRoom(family, values, fit, about))
       .reduce<{ fit: FamilyParameters; loglik: number } | null>((best, next) => (best === null || next.loglik > best.loglik ? next : best), null)?.fit ?? null
   );
 }

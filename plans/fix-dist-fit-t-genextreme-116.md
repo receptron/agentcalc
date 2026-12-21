@@ -36,8 +36,7 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
   |c| (distance + gap) cannot hold a gap far below the distance), so a rise only a point finer than its fit's doubles
   reaches is kept, not found again. The end climb starts from the carried point, gap and all, unless the centred climb
   rose past rounding above the point's own loglik (the end chart's at the carried gap, which the fit's coarser gap can
-  sit below); with no end climb the round's point is the centred climb's. A held fit whose point carried a gap is
-  settled again from its own doubles until that finds nothing higher. A rise no fit can follow repeats each round until the rounds run out, and answers no peak. In exact
+  sit below); with no end climb the round's point is the centred climb's. A rise no fit can follow repeats each round until the rounds run out, and answers no peak. In exact
   arithmetic a spike never settles; in doubles a climb that stalls with no rise at all could, which the room test and
   the shape bound below catch in the cases checked.
 - **The answer.** A fit's loc is a double. Where the settled point's loc is one, it is the answer. Otherwise the
@@ -50,6 +49,9 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
   rest: no double need hold the mean. Its loglik is formed in logs from deviations scaled by the largest, and a peak
   must clear it by rounding's share of it and of one per value. It is t's `keeps`, applied to the settled point at its
   carried loc before any double is tried, so a climb toward the normal cannot become a fit through rounding loc.
+- **An end the fit can place.** genextreme's answer must put its end at least `RESOLVED_ULPS` ulps of the end's
+  distance to loc off the nearest value. Closer, the scale |c| (distance + gap) cannot place the gap, the fit's loglik
+  turns on the scale's last bits, and polishing the answer again can move it: such a held ridge is `#NUM!`, as on main.
 - **Room.** The settled point counts only where, for some chart, each probe (a positive parameter halved and doubled)
   is another point with a finite loglik in the chart, and, where the point is a fit (loc a double), in the fit too: on
   a spike's floor the chart still resolves a gap no fit can hold. A probe that rounds back to the point (a subnormal
