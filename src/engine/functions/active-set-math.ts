@@ -29,7 +29,6 @@ import {
   type SubspaceStep,
 } from "./quadratic-step-math";
 import { isExactKktVertex } from "./exact-kkt-math";
-import { exactMultiplierSign } from "./exact-multiplier-sign-math";
 import { isRoundingRelease, type BlockingShare } from "./rounding-release-math";
 
 /** normal·x ≤ rhs, or = rhs for an equality; a box's row names its variable and bound, so x can be set to it. */
@@ -100,18 +99,12 @@ function startingSet(problem: ActiveSetProblem, point: Point): number[] {
 }
 
 /** Each constraint's multiplier μ at the state, gradient + Σ μ·normal = 0 over the working set as the search reads it
- *  to choose a constraint to leave; 0 for each constraint outside the working set, and, at a certified point, for each
- *  whose exact multiplier is 0 (the solve leaves rounding there, which a row's scaling can blow up). */
+ *  to choose a constraint to leave; 0 for each constraint outside the working set. */
 export function constraintMultipliers(problem: ActiveSetProblem, state: SearchState): number[] | SpreadsheetError {
   const noise = gradientNoise(problem, problem.c, state.x);
-  const normals = normalsOf(problem, state.working);
-  const fitted = workingMultipliers(normals, gradientAt(problem, state.x), noise);
+  const fitted = workingMultipliers(normalsOf(problem, state.working), gradientAt(problem, state.x), noise);
   if (isSpreadsheetErrorValue(fitted)) return fitted;
-  const isExactZero = (at: number): boolean => state.certified === true && exactMultiplierSign(normals, problem.q, problem.c, state.x, at) === 0;
-  return problem.constraints.map((_, index) => {
-    const at = state.working.indexOf(index);
-    return at < 0 || isExactZero(at) ? 0 : (fitted[at]?.value ?? 0);
-  });
+  return problem.constraints.map((_, index) => fitted[state.working.indexOf(index)]?.value ?? 0);
 }
 
 /** The lowest-numbered working inequality whose multiplier is negative beyond its rounding; none at the optimum. */
@@ -214,7 +207,7 @@ function stepAfterRelease(
 ): "moved" | "optimal" | "unbounded" {
   const released = state.released;
   state.released = undefined;
-  if (released !== undefined && isRoundingRelease(released, blocking, step.ray)) {
+  if (problem.isExactProgram !== undefined && released !== undefined && isRoundingRelease(released, blocking, step.ray)) {
     const working = [...state.working, released];
     if (isExactKktVertex(problem.constraints, working, problem.q, problem.c, state.x) && problem.isExactProgram?.() === true) {
       Object.assign(state, { working, certified: true });

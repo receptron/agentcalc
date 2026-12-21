@@ -5,6 +5,7 @@
  * whole numbers, so the determinants (Bareiss, fraction-free) are exact. Pure.
  */
 
+import { roundedRatio } from "./correlation-complement-math";
 import { dyadicOf, productOf, type Dyadic } from "./dyadic-sum-math";
 import type { Matrix } from "./matrix-math";
 
@@ -31,14 +32,19 @@ export function residualSign(normal: readonly number[], rhs: number, x: readonly
   return residual > 0n ? 1 : residual < 0n ? -1 : 0;
 }
 
-/** The sign of det(m) for a square matrix of whole numbers, by Bareiss elimination with row swaps. */
-export function determinantSign(m: readonly (readonly bigint[])[]): number {
+const signOf = (value: bigint): number => (value > 0n ? 1 : value < 0n ? -1 : 0);
+
+/** The sign of det(m) for a square matrix of whole numbers. */
+export const determinantSign = (m: readonly (readonly bigint[])[]): number => signOf(determinant(m));
+
+/** det(m) for a square matrix of whole numbers, by Bareiss elimination with row swaps. */
+export function determinant(m: readonly (readonly bigint[])[]): bigint {
   const rows = m.map((row) => [...row]);
   const n = rows.length;
   const state = { previous: 1n, sign: 1 };
   for (let k = 0; k < n; k += 1) {
     const pivotAt = rows.findIndex((row, at) => at >= k && (row[k] ?? 0n) !== 0n);
-    if (pivotAt < 0) return 0;
+    if (pivotAt < 0) return 0n;
     if (pivotAt !== k) {
       [rows[k], rows[pivotAt]] = [rows[pivotAt] ?? [], rows[k] ?? []];
       state.sign = -state.sign;
@@ -46,8 +52,7 @@ export function determinantSign(m: readonly (readonly bigint[])[]): number {
     eliminateBelow(rows, k, state.previous);
     state.previous = rows[k]?.[k] ?? 1n;
   }
-  const last = rows[n - 1]?.[n - 1] ?? 1n;
-  return n === 0 ? 1 : state.sign * (last > 0n ? 1 : last < 0n ? -1 : 0);
+  return n === 0 ? 1n : BigInt(state.sign) * (rows[n - 1]?.[n - 1] ?? 1n);
 }
 
 /** One Bareiss step: each entry below and right of pivot k, divided exactly by the previous pivot. */
@@ -73,4 +78,25 @@ export function exactMultiplierSign(normals: Matrix, q: Matrix, c: readonly numb
     Array.from({ length: n }, (_, k) => wholeNumbers([...normals.map((normal, i) => (i === replaced ? (right[k] ?? dyadicOf(0)) : dyadicOf(normal[k] ?? 0)))]));
   const whole = determinantSign(rowsWith(undefined));
   return whole === 0 ? undefined : whole * determinantSign(rowsWith(j));
+}
+
+/** numerator / denominator rounded once; ±Infinity past the largest number. */
+function signedRatio(numerator: bigint, denominator: bigint): number {
+  if (numerator === 0n) return 0;
+  const magnitude = roundedRatio(numerator < 0n ? -numerator : numerator, denominator < 0n ? -denominator : denominator);
+  return numerator < 0n !== denominator < 0n ? -magnitude : magnitude;
+}
+
+/** Every λ_j for `normals` at x, each exactly det Aⱼ / det A rounded once; undefined unless the normals are n
+ *  independent rows over n variables. Each row of A shares its power of two with the same row of every Aⱼ, so the
+ *  powers cancel in the ratio. */
+export function exactMultipliers(normals: Matrix, q: Matrix, c: readonly number[], x: readonly number[]): number[] | undefined {
+  const n = x.length;
+  if (normals.length !== n) return undefined;
+  const rows = Array.from({ length: n }, (_, k) => wholeNumbers([...normals.map((normal) => dyadicOf(normal[k] ?? 0)), negatedGradientEntry(q, c, x, k)]));
+  const matrixWith = (replaced: number | undefined): bigint[][] =>
+    rows.map((row) => row.slice(0, n).map((value, i) => (i === replaced ? (row[n] ?? 0n) : value)));
+  const whole = determinant(matrixWith(undefined));
+  if (whole === 0n) return undefined;
+  return normals.map((_, j) => signedRatio(determinant(matrixWith(j)), whole));
 }

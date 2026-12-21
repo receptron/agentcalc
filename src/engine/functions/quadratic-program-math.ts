@@ -9,6 +9,7 @@ import { activeSetSearch, constraintMultipliers, type ActiveSetProblem, type Con
 import { symmetricEigen } from "./eigen-math";
 import { scaleExponent } from "./equilibration";
 import { exactDot } from "./exact-residual-math";
+import { exactMultipliers } from "./exact-multiplier-sign-math";
 import { exactObjective } from "./exact-objective-math";
 import { isExactlySemidefinite } from "./exact-semidefinite-math";
 import { symmetricPart } from "./linear-algebra-math";
@@ -174,15 +175,40 @@ export function solveQuadraticProgramWithMultipliers(
   if (isSpreadsheetErrorValue(run)) return run;
   const optimum = optimumSearched(spec, run);
   if (isSpreadsheetErrorValue(optimum)) return optimum;
-  const multipliers = constraintMultipliers(run.problem, run.found);
-  if (isSpreadsheetErrorValue(multipliers)) return multipliers;
-  // The search held each row unit-scaled by a power of two; its multiplier on the row as given carries that factor.
-  const given = (row: Constraint, at: number): number => timesPowerOfTwo(multipliers[at] ?? 0, -scaleExponent(row.normal));
+  const given = givenMultipliers(spec, run);
+  if (isSpreadsheetErrorValue(given)) return given;
   const equalities = spec.equalities.coefficients.length;
   const inequalitiesFrom = equalities + run.boxes.length;
   return {
     ...optimum,
-    equalityMultipliers: run.rows.slice(0, equalities).map((row, at) => given(row, at)),
-    inequalityMultipliers: run.rows.slice(equalities).map((row, at) => Math.max(0, given(row, inequalitiesFrom + at))),
+    equalityMultipliers: run.rows.slice(0, equalities).map((_, at) => given[at] ?? 0),
+    inequalityMultipliers: run.rows.slice(equalities).map((_, at) => Math.max(0, given[inequalitiesFrom + at] ?? 0)),
   };
+}
+
+/** Each constraint's multiplier on its row as given, in the search's constraint order. */
+function givenMultipliers(spec: QuadraticProgramSpec, run: Searched): number[] | SpreadsheetError {
+  if (run.found.certified === true) return certifiedMultipliers(spec, run);
+  const multipliers = constraintMultipliers(run.problem, run.found);
+  if (isSpreadsheetErrorValue(multipliers)) return multipliers;
+  // The search held each row unit-scaled by a power of two; its multiplier on the row as given carries that factor.
+  return givenRows(run).map((row, at) => timesPowerOfTwo(multipliers[at] ?? 0, -scaleExponent(row.normal)));
+}
+
+/** The rows as given, in the search's constraint order: the equalities, the boxes, the inequalities. */
+const givenRows = (run: Searched): Constraint[] => [...run.rows.filter((row) => row.equality), ...run.boxes, ...run.rows.filter((row) => !row.equality)];
+
+/** At a certified point, the exact multipliers of the held rows as given, each rounded once; #NUM! where one is past
+ *  the largest number. */
+function certifiedMultipliers(spec: QuadraticProgramSpec, run: Searched): number[] | SpreadsheetError {
+  const rows = givenRows(run);
+  const { working, x } = run.found;
+  const held = exactMultipliers(
+    working.map((index) => rows[index]?.normal ?? []),
+    spec.q,
+    spec.c,
+    x,
+  );
+  if (held === undefined || !held.every(Number.isFinite)) return NUM_ERROR;
+  return rows.map((_, index) => held[working.indexOf(index)] ?? 0);
 }

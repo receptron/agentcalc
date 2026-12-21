@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { determinantSign, exactMultiplierSign, residualSign } from "../../src/engine/functions/exact-multiplier-sign-math.ts";
+import { determinant, determinantSign, exactMultipliers, exactMultiplierSign, residualSign } from "../../src/engine/functions/exact-multiplier-sign-math.ts";
 
 const IDENTITY_3 = [
   [1, 0, 0],
@@ -143,5 +143,67 @@ describe("residualSign", () => {
     assert.equal(0.1 + 0.9, 1);
     assert.equal(residualSign([1, 1], 1, [0.1, 0.9]), 1);
     assert.equal(residualSign([1 + Number.EPSILON], 1, [1 - Number.EPSILON]), -1);
+  });
+});
+
+describe("determinant", () => {
+  it("is the whole-number determinant, row swaps and singular matrices included", () => {
+    assert.equal(determinant([]), 1n);
+    assert.equal(determinant([[-3n]]), -3n);
+    assert.equal(
+      determinant([
+        [0n, 2n],
+        [3n, 0n],
+      ]),
+      -6n,
+    );
+    assert.equal(
+      determinant([
+        [2n, 1n, 0n],
+        [1n, 3n, 1n],
+        [0n, 1n, 4n],
+      ]),
+      18n,
+    );
+    assert.equal(
+      determinant([
+        [1n, 2n],
+        [2n, 4n],
+      ]),
+      0n,
+    );
+  });
+});
+
+describe("exactMultipliers", () => {
+  it("solves Nᵀ·λ = −(Q·x + c) exactly and rounds each λ once", () => {
+    // At x = 0 with Q = I: λ = −c over the unit rows, and over rows scaled by 2⁻¹⁰⁷⁴ it is −c · 2¹⁰⁷⁴ where that fits.
+    assert.deepEqual(exactMultipliers(IDENTITY_3, IDENTITY_3, [1, -2, 0], [0, 0, 0]), [-1, 2, 0]);
+    const tiny = IDENTITY_3.map((row) => row.map((value) => value * Number.MIN_VALUE));
+    assert.deepEqual(exactMultipliers(tiny, ZERO_3, [-Number.MIN_VALUE, 0, -2 * Number.MIN_VALUE], [0, 0, 0]), [1, 0, 2]);
+    // −(Q·x + c) at x = (1, 1, 1) with c = −(1 + ε, 1, 1): ε survives beside 1, and λ = 1/3 rounds once.
+    assert.deepEqual(exactMultipliers(IDENTITY_3, ZERO_3, [-(1 + Number.EPSILON), -1, -1], [1, 1, 1]), [1 + Number.EPSILON, 1, 1]);
+    assert.deepEqual(exactMultipliers([[3]], [[0]], [-1], [0]), [1 / 3]);
+  });
+
+  it("is ±Infinity past the largest number, and undefined for a singular or short set", () => {
+    assert.deepEqual(exactMultipliers([[Number.MIN_VALUE]], [[0]], [-(2 ** 1023)], [0]), [Infinity]);
+    assert.deepEqual(exactMultipliers([[Number.MIN_VALUE]], [[0]], [2 ** 1023], [0]), [-Infinity]);
+    assert.equal(
+      exactMultipliers(
+        [
+          [1, 0],
+          [2, 0],
+        ],
+        [
+          [0, 0],
+          [0, 0],
+        ],
+        [1, 1],
+        [0, 0],
+      ),
+      undefined,
+    );
+    assert.equal(exactMultipliers([[1, 0]], ZERO_3, [1, 1], [0, 0]), undefined);
   });
 });

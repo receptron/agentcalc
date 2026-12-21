@@ -319,32 +319,35 @@ describe("what QUADPROG reports at a point it certifies", () => {
     assert.deepEqual(solveQuadraticProgram(program, AS_QUADPROG), { x: [0, 0, 0, t, t], fun: 0.125 });
   });
 
-  it("gives a multiplier that is exactly 0 as 0, however far its row was scaled", () => {
-    // Stationarity forces the equality's weight to 0; its row of Number.MIN_VALUE entries is scaled up past 2¹⁰⁷⁰.
-    const a = Number.MIN_VALUE;
-    const solved = solveQuadraticProgramWithMultipliers(
-      {
-        q: [
-          [1, 0, 0],
-          [0, 1, 0],
-          [0, 0, 1],
-        ],
-        c: [0, -5 * 2 ** 256, 0],
-        inequalities: {
-          coefficients: [
-            [0, 1, 0],
-            [0, 0, -1],
-          ],
-          rhs: [0, 0],
-        },
-        equalities: { coefficients: [[-a, 3 * a, 4 * a]], rhs: [0] },
-        bounds: [BOX_2, BOX_2, BOX_2],
-      },
-      AS_QUADPROG,
-    );
-    assert.ok(!isSpreadsheetErrorValue(solved), JSON.stringify(solved));
-    assert.deepEqual(solved.equalityMultipliers, [0]);
-    assert.deepEqual(solved.inequalityMultipliers, [5 * 2 ** 256, 0]);
+  // ½|x|² + c·x at 0 over a·(−x + 3y + 4z) = 0, y ≤ 0 and −z ≤ 0, its equality row scaled far up by the search.
+  const tinyRowProgram = (a: number, cx: number): QuadraticProgramSpec => ({
+    q: [
+      [1, 0, 0],
+      [0, 1, 0],
+      [0, 0, 1],
+    ],
+    c: [cx, -5 * 2 ** 256, 0],
+    inequalities: {
+      coefficients: [
+        [0, 1, 0],
+        [0, 0, -1],
+      ],
+      rhs: [0, 0],
+    },
+    equalities: { coefficients: [[-a, 3 * a, 4 * a]], rhs: [0] },
+    bounds: [BOX_2, BOX_2, BOX_2],
+  });
+
+  it("gives each held row's exact multiplier, however far its row was scaled", () => {
+    // Stationarity: cx − a·λ = 0, −5·2²⁵⁶ + 3a·λ + μ₁ = 0, 4a·λ − μ₂ = 0.
+    [Number.MIN_VALUE, 2 ** -100].forEach((a) => {
+      const zero = solveQuadraticProgramWithMultipliers(tinyRowProgram(a, 0), AS_QUADPROG);
+      assert.ok(!isSpreadsheetErrorValue(zero), JSON.stringify(zero));
+      assert.deepEqual([zero.equalityMultipliers, zero.inequalityMultipliers], [[0], [5 * 2 ** 256, 0]], `a ${a}`);
+      const unit = solveQuadraticProgramWithMultipliers(tinyRowProgram(a, a), AS_QUADPROG);
+      assert.ok(!isSpreadsheetErrorValue(unit), JSON.stringify(unit));
+      assert.deepEqual([unit.equalityMultipliers, unit.inequalityMultipliers], [[1], [5 * 2 ** 256, 4 * a]], `a ${a}`);
+    });
   });
 
   it("does not answer where Q as given is not the symmetric curvature the search used", () => {
