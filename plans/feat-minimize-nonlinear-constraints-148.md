@@ -24,11 +24,14 @@ differenced rows that are nearly dependent or nearly zero.
   Non-smooth rows are a documented limit, not something more probes chase: probes of mixed sign across
   coordinates, a forward probe that failed and was retried backward, or a feature narrower than the measurement's
   step can make a real slope read as flat, and the search may stop at a worse local minimum or answer `#NUM!`.
+  Leaving a flat row out also lets f choose the local minimum. Where scipy keeps a row whose differenced slope is
+  truncation only, its large multiplier can carry it to another local minimum, lower or higher. No rule matches
+  scipy on both shapes: keeping such rows loses the reference cases where scipy's answer follows f.
 - Scope narrowed to part of #148: the issue's rank decision over twin rows (a differenced row implied by kept rows)
   was tried over two review rounds and failed both ways — dropping real rows with small slopes (a silent wrong
   answer) and keeping twins whose differences disagree beyond any fixed tolerance. Kept twins can stop on a false
-  minimum; where their rounding differs scipy stops too, but a LAMBDA twin of an exact linear row can stop where
-  scipy, which rounds both alike, does not. Documented as a limit; leaving twins out stays open on #148.
+  minimum. Where their rounding differs scipy often stops too, but not always: a LAMBDA twin of an exact linear row,
+  or two LAMBDA rows meeting along a line, can stop where scipy goes on. Documented as a limit; leaving twins out stays open on #148.
 - Left-out rows get multiplier 0. Where a missed row is left out, the subproblem's step, which follows f where
   restoration would follow a left-out row's rounding, is searched on the penalty as any step is (scipy searches it
   so too), B updated after it; restoration takes over only once such a step settles short of the rows (Kraft's
