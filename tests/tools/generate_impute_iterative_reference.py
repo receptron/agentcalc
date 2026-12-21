@@ -15,12 +15,13 @@ A case is skipped when one of the two stopping rules is near its threshold: the 
 IterativeImputer's tol and BayesianRidge's tol each moved by TIE_SHIFT, and a case whose answer then moves is
 one where rounding could flip a stop and change the fills by a whole round. A case is also skipped when
 scikit-learn's own answer is not stable: the known cells are moved by NUDGE of themselves, a rounding-sized
-change, and a case whose fills then move by more than UNSTABLE × the largest known magnitude is one (near-collinear
-columns) where the fills are LAPACK's rounding, which no other SVD reproduces. "unstable" keeps two such tables
-(found by review), checked to be caught by that screen, with scikit-learn's fills for the record only.
+change, in two sign patterns, and a case whose fills then move by more than UNSTABLE × the largest known magnitude is
+one where the fills hang on rounding (near-collinear columns, where they are LAPACK's, or a spread far below a
+column's mean). The screen is empirical: two directions of change, not a bound on the conditioning. "unstable"
+keeps tables found by review, each checked to be caught by the screen, with scikit-learn's fills.
 
 Each "ridges" entry is BayesianRidge() fitted to x (rows) and y: its coef_ and intercept_, over tall, square and
-wide x, a constant y, a constant column, a single row and a large intercept.
+wide x, a constant y, a constant column, a single row, a large intercept and predictors of very different sizes.
 
 Writes tests/engine/fixtures/impute-iterative-reference.json, which tests/engine/test_imputeIterative.ts
 compares the engine against; "ran_out" is True where the change between rounds never fell under tol within
@@ -99,10 +100,12 @@ def near_a_stop(array: np.ndarray, out: np.ndarray) -> bool:
 
 
 def unstable(array: np.ndarray, out: np.ndarray) -> bool:
-    """Whether a rounding-sized change to the known cells, alternating in sign, moves the fills past UNSTABLE."""
-    signs = np.where(np.arange(array.size).reshape(array.shape) % 2 == 0, 1.0, -1.0)
-    nudged = imputed(array * (1 + NUDGE * signs))
-    return moved(out, nudged, UNSTABLE * largest_known(array))
+    """Whether a rounding-sized change to the known cells moves the fills past UNSTABLE, for either of two sign
+    patterns: alternating cell by cell along the rows, and alternating down each column."""
+    rows, columns = np.indices(array.shape)
+    patterns = [(rows * array.shape[1] + columns) % 2, rows % 2]
+    nudges = [imputed(array * (1 + NUDGE * np.where(pattern == 0, 1.0, -1.0))) for pattern in patterns]
+    return any(moved(out, nudged, UNSTABLE * largest_known(array)) for nudged in nudges)
 
 
 def restored(table: list[list], out: np.ndarray) -> list[list]:
@@ -146,17 +149,32 @@ def case(table: list[list], header: bool = False) -> dict | None:
     return {"formula": formula(table, header), "rows": cells, "values": values, "ran_out": ran_out(array)}
 
 
-def unstable_case(table: list[list]) -> dict:
+def unstable_case(table: list[list], kind: str) -> dict:
     array = as_array(table)
     out = imputed(array)
     assert unstable(array, out), "a table found unstable in review passes the screen"
-    return {"rows": [[cell_text(cell) for cell in row] for row in table], "values": [[cell_text(cell) for cell in row] for row in restored(table, out)]}
+    rows = [[cell_text(cell) for cell in row] for row in table]
+    return {"kind": kind, "rows": rows, "values": [[cell_text(cell) for cell in row] for row in restored(table, out)]}
+
+
+def offset_table() -> list[list]:
+    """A predictor whose spread sits far below its mean: a mean summed in order loses the spread, numpy's does not."""
+    centre, gap = 1e15 + 32, 1024.0
+    pairs = [[[centre - gap, -gap], [centre + gap, gap]] for _ in range(512)]
+    return [row for pair in pairs for row in pair] + [[0.0, None]]
 
 
 def unstable_cases() -> list[dict]:
+    """Tables found in review. "collinear": the fills are LAPACK's rounding. "offset": the fill moves with a
+    rounding-sized change to the inputs, but is fixed by the inputs given, and the engine must reproduce it."""
     near = [[1000.0, 1000.0, 1000.0], [2000.0, 2000.001, 2000.0], [3000.0, 3000.0, 3000.0], [4000.0, 4000.0, 4000.0], [4000.0, 0.0, None]]
     exact = [[1000.0, 1000.0, 1000.0], [2000.0, 2000.0, 2000.0], [3000.0, 3000.0, 3000.0], [4000.0, 4000.0, 4000.0], [4000.0, 0.0, None]]
-    return [unstable_case(near), unstable_case(exact)]
+    return [unstable_case(near, "collinear"), unstable_case(exact, "collinear"), unstable_case(offset_table(), "offset")]
+
+
+def mixed_scale_table() -> list[list]:
+    """A pair of small predictors beside columns of 1e18: each pair of columns must be judged on its own lengths."""
+    return [[1e18, 0.0, 0.0, 0.0], [-1e18, 0.0, 0.0, 0.0], [0.0, 1.0, 1.0, 1.0], [0.0, -1.0, -1.0, -1.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, -1.0, 0.0], [0.0, 0.0, 1e18, None]]
 
 
 RIDGE_SHAPES = [(12, 2), (30, 4), (5, 5), (3, 6), (1, 2), (8, 1)]
@@ -176,6 +194,8 @@ def ridge_cases(rng: random.Random) -> list[dict]:
     cases.append(ridge([[1.0, 2.0], [2.0, 2.0], [3.0, 2.0], [4.0, 2.0]], [1.5, 2.5, 2.0, 4.0]))
     cases.append(ridge([[1.0, 5.0], [2.0, 3.0], [3.0, 8.0]], [7.0, 7.0, 7.0]))
     cases.append(ridge([[1.0, 5.0], [2.0, 3.5], [3.0, 8.0], [4.5, 1.0]], [1e6 + 1.0, 1e6 + 2.5, 1e6 + 2.0, 1e6 + 6.0]))
+    mixed = mixed_scale_table()[:-1]
+    cases.append(ridge([row[:3] for row in mixed], [row[3] for row in mixed]))
     return cases
 
 
@@ -190,7 +210,7 @@ def special_tables() -> list[tuple[list[list], bool]]:
     text = [["a", 1.0], [None, 2.0], ["b", 3.0]]
     header = [[1.0, 10.0], [None, 21.0], [3.0, None], [4.0, 39.5], [5.5, 52.0]]
     tiny, huge = scaled(every_column, 1e-150), scaled(every_column, 1e150)
-    tables = [no_blanks, blank_column, one_column, one_known_column, constant, every_column, all_zero, text, tiny, huge]
+    tables = [no_blanks, blank_column, one_column, one_known_column, constant, every_column, all_zero, text, tiny, huge, mixed_scale_table()]
     return [(table, False) for table in tables] + [(header, True)]
 
 

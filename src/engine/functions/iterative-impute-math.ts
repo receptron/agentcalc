@@ -9,8 +9,8 @@
  * a column with no known value stays NaN. Pure.
  */
 
-import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
-import { BAYESIAN_RIDGE_MAX_ITERATIONS, bayesianRidge } from "./bayesian-ridge-math";
+import { NUM_ERROR, isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
+import { bayesianRidge, type FitWork } from "./bayesian-ridge-math";
 import { exactMean } from "./exactMoments";
 import { dot } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
@@ -23,6 +23,7 @@ interface Plan {
   missing: boolean[][];
   order: number[];
   threshold: number;
+  spare: { work: number };
 }
 
 const knownValues = (rows: Matrix, column: number): number[] => rows.map((row) => row[column] ?? Number.NaN).filter((value) => !Number.isNaN(value));
@@ -37,12 +38,21 @@ function meanFilled(rows: Matrix): Matrix {
   return rows.map((row) => row.map((value, column) => (Number.isNaN(value) ? (means[column] ?? Number.NaN) : value)));
 }
 
+/** A fit's work taken from the spare work; false once it runs out. */
+function charged(plan: Plan, work: FitWork, rowCount: number, width: number): boolean {
+  plan.spare.work -= work.sweeps * sweepWork(rowCount, width) + work.updates * updateWork(rowCount, width);
+  return plan.spare.work >= 0;
+}
+
 /** Column `column` refitted on the others over its known rows, its missing cells set to the prediction (in place). */
-function imputeColumn(table: Matrix, missing: readonly boolean[][], column: number): SpreadsheetError | undefined {
+function imputeColumn(table: Matrix, plan: Plan, column: number): SpreadsheetError | undefined {
+  const { missing } = plan;
   const predictors = (table[0] ?? []).map((_, index) => index).filter((index) => index !== column);
   const known = table.filter((_, row) => !missing[row]?.[column]);
-  const fit = bayesianRidge({ ys: known.map((row) => row[column] ?? 0), columns: predictors.map((index) => known.map((row) => row[index] ?? 0)) });
+  const work = { sweeps: 0, updates: 0 };
+  const fit = bayesianRidge({ ys: known.map((row) => row[column] ?? 0), columns: predictors.map((index) => known.map((row) => row[index] ?? 0)) }, work);
   if (isSpreadsheetErrorValue(fit)) return fit;
+  if (!charged(plan, work, table.length, predictors.length + 1)) return NUM_ERROR;
   table.forEach((row, at) => {
     if (missing[at]?.[column])
       row[column] =
@@ -57,7 +67,7 @@ function imputeColumn(table: Matrix, missing: readonly boolean[][], column: numb
 /** One round over the plan's columns, Gauss–Seidel: each fit sees the columns imputed before it. */
 function round(table: Matrix, plan: Plan): Matrix | SpreadsheetError {
   const next = table.map((row) => [...row]);
-  const failed = plan.order.reduce<SpreadsheetError | undefined>((error, column) => error ?? imputeColumn(next, plan.missing, column), undefined);
+  const failed = plan.order.reduce<SpreadsheetError | undefined>((error, column) => error ?? imputeColumn(next, plan, column), undefined);
   return failed ?? next;
 }
 
@@ -92,12 +102,13 @@ function imputationOrder(missing: readonly boolean[][], width: number): number[]
 const keptColumns = (rows: Matrix, width: number): number[] =>
   Array.from({ length: width }, (_, column) => column).filter((column) => knownValues(rows, column).length > 0);
 
-/** The table with its missing cells imputed; a column with no known value stays NaN. */
-export function iterativeFill(rows: Matrix, width: number): Matrix | SpreadsheetError {
+/** The table with its missing cells imputed; a column with no known value stays NaN. The fits may take `spareWork`, in
+ *  sweepWork's and updateWork's units, before the call is #NUM!. */
+export function iterativeFill(rows: Matrix, width: number, spareWork = Number.POSITIVE_INFINITY): Matrix | SpreadsheetError {
   const kept = keptColumns(rows, width);
   const compact = rows.map((row) => kept.map((column) => row[column] ?? Number.NaN));
   const start = meanFilled(compact);
-  const filledCompact = kept.length <= 1 ? start : rounds(start, plan(compact), 0);
+  const filledCompact = kept.length <= 1 ? start : rounds(start, plan(compact, spareWork), 0);
   if (isSpreadsheetErrorValue(filledCompact)) return filledCompact;
   return expanded(filledCompact, kept, width);
 }
@@ -109,13 +120,18 @@ function expanded(compact: Matrix, kept: readonly number[], width: number): Matr
   return compact.map((row) => places.map((at) => (at === undefined ? Number.NaN : (row[at] ?? Number.NaN))));
 }
 
-function plan(compact: Matrix): Plan {
+function plan(compact: Matrix, spareWork: number): Plan {
   const missing = compact.map((row) => row.map(Number.isNaN));
   const largest = compact.flat().reduce((most, value) => (Number.isNaN(value) ? most : Math.max(most, Math.abs(value))), 0);
-  return { missing, order: imputationOrder(missing, compact[0]?.length ?? 0), threshold: TOLERANCE * largest };
+  return { missing, order: imputationOrder(missing, compact[0]?.length ?? 0), threshold: TOLERANCE * largest, spare: { work: spareWork } };
 }
 
-/** The work's bound: rounds × columns imputed × rows × columns × (columns + BayesianRidge's updates), one SVD sweep
- *  and each update's squared error being rows × columns² and rows × columns; the sweeps settle in a few. */
+/** One SVD sweep's work: rows × columns². */
+export const sweepWork = (rowCount: number, width: number): number => rowCount * width * width;
+
+/** One α/λ update's work, its squared error: rows × columns. */
+export const updateWork = (rowCount: number, width: number): number => rowCount * width;
+
+/** The least work the first round can take, checked before any: one sweep and one update for each column imputed. */
 export const iterativeWork = (rowCount: number, width: number, imputedColumns: number): number =>
-  MAX_ROUNDS * imputedColumns * rowCount * width * (width + BAYESIAN_RIDGE_MAX_ITERATIONS);
+  imputedColumns * (sweepWork(rowCount, width) + updateWork(rowCount, width));

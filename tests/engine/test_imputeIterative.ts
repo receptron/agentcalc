@@ -7,8 +7,8 @@ import { readFileSync } from "node:fs";
 import { spilledBeside } from "./formulaAnswers.ts";
 import { forTrials, pick } from "./seededRandom.ts";
 import { ITERATIVE_WORK_LIMIT, imputed } from "../../src/engine/functions/impute-math.ts";
-import { MAX_ROUNDS, iterativeFill, iterativeWork } from "../../src/engine/functions/iterative-impute-math.ts";
-import { BAYESIAN_RIDGE_MAX_ITERATIONS, bayesianRidge } from "../../src/engine/functions/bayesian-ridge-math.ts";
+import { iterativeFill, iterativeWork, sweepWork, updateWork } from "../../src/engine/functions/iterative-impute-math.ts";
+import { bayesianRidge } from "../../src/engine/functions/bayesian-ridge-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 
@@ -20,6 +20,7 @@ interface IterativeCase {
 }
 
 interface UnstableCase {
+  kind: string;
   rows: string[][];
   values: string[][];
 }
@@ -46,7 +47,14 @@ const isIterativeCase = (value: unknown): value is IterativeCase =>
   "ran_out" in value &&
   typeof value.ran_out === "boolean";
 const isUnstableCase = (value: unknown): value is UnstableCase =>
-  typeof value === "object" && value !== null && "rows" in value && isStringGrid(value.rows) && "values" in value && isStringGrid(value.values);
+  typeof value === "object" &&
+  value !== null &&
+  "kind" in value &&
+  typeof value.kind === "string" &&
+  "rows" in value &&
+  isStringGrid(value.rows) &&
+  "values" in value &&
+  isStringGrid(value.values);
 const isRidgeCase = (value: unknown): value is RidgeCase =>
   typeof value === "object" &&
   value !== null &&
@@ -80,7 +88,7 @@ const NEAR_THE_LINE = 1e-3;
 // The fixture's exactly collinear table: x₃ = x₁ = x₂ where known, so the row (4000, 0) is filled at half of 4000.
 const EVEN_SPLIT = 2000;
 // The bound docs/functions.md states.
-const DOCUMENTED_LIMIT = 1_000_000_000;
+const DOCUMENTED_LIMIT = 250_000_000;
 
 const placed = (cell: string): number | string => (cell !== "" && !Number.isNaN(Number(cell)) ? Number(cell) : cell);
 const largestKnown = (rows: string[][]): number =>
@@ -129,6 +137,7 @@ describe("against scikit-learn", () => {
     RIDGES.forEach(({ x, y, coef, intercept }) => {
       const fit = bayesianRidge({ ys: y, columns: (x[0] ?? []).map((_, column) => x.map((row) => row[column] ?? 0)) });
       assert.ok(!isSpreadsheetErrorValue(fit), JSON.stringify(x));
+      assert.equal(fit.coefficients.length, coef.length, JSON.stringify(x));
       const largestCoefficient = Math.max(...coef.map(Math.abs));
       const interceptTerms = Math.abs(intercept) + largestCoefficient * Math.max(...x.flat().map(Math.abs));
       fit.coefficients.forEach((value, index) =>
@@ -154,7 +163,9 @@ describe("the tables at the edges of the contract", () => {
   });
 
   it("splits an exactly collinear pair evenly, where scikit-learn's fill is LAPACK's rounding", () => {
-    UNSTABLE.forEach(({ rows }) => {
+    const collinear = UNSTABLE.filter(({ kind }) => kind === "collinear");
+    assert.ok(collinear.length > 0);
+    collinear.forEach(({ rows }) => {
       const answer = imputed(
         rows.map((row) => row.map(placed)),
         "iterative",
@@ -163,12 +174,29 @@ describe("the tables at the edges of the contract", () => {
       assert.ok(Array.isArray(answer) && answer.flat().every((cell) => typeof cell === "number" && Number.isFinite(cell)));
     });
     const exact = imputed(
-      (UNSTABLE[1]?.rows ?? []).map((row) => row.map(placed)),
+      (collinear[1]?.rows ?? []).map((row) => row.map(placed)),
       "iterative",
       5,
     );
     assert.ok(Array.isArray(exact));
     assert.ok(Math.abs(Number(exact.at(-1)?.at(-1)) - EVEN_SPLIT) < NEAR_THE_LINE * EVEN_SPLIT, String(exact.at(-1)?.at(-1)));
+  });
+
+  it("keeps a predictor's spread far below its mean, as scikit-learn's mean does", () => {
+    const offset = UNSTABLE.filter(({ kind }) => kind === "offset");
+    assert.ok(offset.length > 0);
+    offset.forEach(({ rows, values }) => {
+      const answer = imputed(
+        rows.map((row) => row.map(placed)),
+        "iterative",
+        5,
+      );
+      assert.ok(Array.isArray(answer));
+      const scale = largestKnown(rows);
+      values.forEach((row, r) =>
+        row.forEach((expected, c) => assert.ok(cellMatches(answer[r]?.[c], expected, scale), `[${r},${c}] ${String(answer[r]?.[c])}`)),
+      );
+    });
   });
 });
 
@@ -218,11 +246,11 @@ describe("the argument and error rules", () => {
 });
 
 describe("the work bound", () => {
-  it("is #NUM! past its work bound, counted over the columns with a missing cell", () => {
-    assert.equal(iterativeWork(10, 3, 2), MAX_ROUNDS * 2 * 10 * 3 * (3 + BAYESIAN_RIDGE_MAX_ITERATIONS));
-    const work = iterativeWork(TABLE.length, 2, 2);
-    assert.equal(imputed(TABLE, "iterative", 5, work - 1), NUM_ERROR);
-    assert.ok(Array.isArray(imputed(TABLE, "iterative", 5, work)));
+  it("refuses before any fit where the first round's least work passes the bound", () => {
+    assert.equal(sweepWork(10, 3), 10 * 3 * 3);
+    assert.equal(updateWork(10, 3), 10 * 3);
+    assert.equal(iterativeWork(10, 3, 2), 2 * (sweepWork(10, 3) + updateWork(10, 3)));
+    assert.equal(imputed(TABLE, "iterative", 5, iterativeWork(TABLE.length, 2, 2) - 1), NUM_ERROR);
     assert.ok(
       Array.isArray(
         imputed(
@@ -237,11 +265,16 @@ describe("the work bound", () => {
       ),
     );
     assert.equal(ITERATIVE_WORK_LIMIT, DOCUMENTED_LIMIT);
-    const wide = Array.from({ length: 3300 }, (_, row) => Array.from({ length: 10 }, (_, column): number | string => (row === column ? "" : row + column)));
-    assert.ok(iterativeWork(3300, 10, 10) > ITERATIVE_WORK_LIMIT);
+    const wide = Array.from({ length: 800 }, (_, row) => Array.from({ length: 80 }, (_, column): number | string => (row === column ? "" : row + column)));
+    assert.ok(iterativeWork(800, 80, 80) > ITERATIVE_WORK_LIMIT);
     assert.equal(imputed(wide, "iterative", 5), NUM_ERROR);
     const complete = Array.from({ length: 64 }, (_, row) => Array.from({ length: 16_384 }, (_, column) => row + column));
     assert.deepEqual(imputed(complete, "iterative", 5), complete);
+  });
+
+  it("charges each fit's sweeps and updates as they run, #NUM! once they pass the bound", () => {
+    assert.ok(Array.isArray(imputed(TABLE, "iterative", 5, Number.POSITIVE_INFINITY)));
+    assert.equal(imputed(TABLE, "iterative", 5, iterativeWork(TABLE.length, 2, 2)), NUM_ERROR);
   });
 });
 

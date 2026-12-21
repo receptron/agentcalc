@@ -47,12 +47,35 @@ function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor:
   return true;
 }
 
+/** Below what a pair is taken as orthogonal: "matrix", the matrix's own rounding, or "pair", each pair judged on the
+ *  columns it has been formed from, so a small pair beside large columns is still rotated. */
+export type RotationFloor = "matrix" | "pair";
+
+/** Whether the smaller column of a pair is within the rounding of the largest column either was formed from: rotating
+ *  it would only stir that rounding, and the sweeps would never settle. */
+const isResidue = (alpha: number, beta: number, scale: number, length: number): boolean => Math.min(alpha, beta) <= roundingFloor(scale * length);
+
+/** rotate with no floor but residue, each column's scale (the largest squared length it was formed from) carried on. */
+function rotateOnOwnScale(work: Matrix, vColumns: Matrix, [i, j]: [number, number], scales: number[]): boolean {
+  const [wi = [], wj = []] = [work[i], work[j]];
+  const [alpha, beta] = [dot(wi, wi), dot(wj, wj)];
+  const scale = Math.max(scales[i] ?? 0, scales[j] ?? 0);
+  if (isResidue(alpha, beta, scale, wi.length) || !rotate(work, vColumns, [i, j], 0)) return false;
+  const merged = Math.max(scale, alpha, beta);
+  scales[i] = merged;
+  scales[j] = merged;
+  return true;
+}
+
 /** Sweeps until one rotates nothing, or the limit; false when the limit is reached first. */
-function orthogonalize(work: Matrix, vColumns: Matrix, sweepWork: SweepWork): boolean {
+function orthogonalize(work: Matrix, vColumns: Matrix, sweepWork: SweepWork, floorKind: RotationFloor = "matrix"): boolean {
   const pairs = upperPairs(work.length);
   // The squared lengths are rotated, so their floor is the squared size of the matrix (unchanged by rotation).
   const floor = roundingFloor(work.reduce((sum, column) => sum + dot(column, column), 0));
-  const sweep = (): boolean => pairs.reduce((rotated, pair) => rotate(work, vColumns, pair, floor) || rotated, false);
+  const scales = floorKind === "pair" ? work.map((column) => dot(column, column)) : [];
+  const rotateOne = (pair: [number, number]): boolean =>
+    floorKind === "pair" ? rotateOnOwnScale(work, vColumns, pair, scales) : rotate(work, vColumns, pair, floor);
+  const sweep = (): boolean => pairs.reduce((rotated, pair) => rotateOne(pair) || rotated, false);
   return sweepUntilSettled(sweep, sweepWork);
 }
 
@@ -156,11 +179,11 @@ export function singularValueDecomposition(matrix: Matrix, sweepWork: SweepWork 
 /** The thin SVD of a tall matrix kept to its singular values above `cutoff`·σmax, from the same sweeps as
  *  singularValueDecomposition (unsigned); no left vector is completed for the rest, so a rank-deficient matrix with
  *  many rows costs nothing more. #NUM! when the sweeps do not settle. */
-export function tallKeptSvd(matrix: Matrix, cutoff: number): Svd | SpreadsheetError {
+export function tallKeptSvd(matrix: Matrix, cutoff: number, sweepWork: SweepWork = { sweeps: 0 }, floorKind: RotationFloor = "matrix"): Svd | SpreadsheetError {
   const exponent = scaleExponent(matrix.flat());
   const work = transpose(shiftedMatrix(matrix, -exponent));
   const vColumns = identity(work.length);
-  if (!orthogonalize(work, vColumns, { sweeps: 0 })) return NUM_ERROR;
+  if (!orthogonalize(work, vColumns, sweepWork, floorKind)) return NUM_ERROR;
   const norms = work.map(euclidean);
   const threshold = cutoff * Math.max(...norms);
   const kept = norms.map((norm, index) => ({ norm, index })).filter(({ norm }) => norm > threshold);

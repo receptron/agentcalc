@@ -2,14 +2,21 @@
  * scikit-learn's BayesianRidge at its defaults: the ridge fit whose penalty λ/α is set by MacKay's evidence
  * updates, from α = 1/(var y + ε) and λ = 1, until an update moves the coefficients by less than TOLERANCE in
  * total or MAX_ITERATIONS have run, then the ridge fit at the last α and λ. Worked on the centred data through
- * its thin SVD X = U·S·Vᵀ, the coefficients formed in scikit-learn's order for a tall and a wide x. Pure.
+ * its thin SVD X = U·S·Vᵀ, in scikit-learn's two algebraic branches for a tall and a wide x. Pure.
  */
 
 import { isSpreadsheetErrorValue, type SpreadsheetError } from "../spreadsheet-errors";
 import type { RegressionData } from "./linest-math";
 import { dot, transpose } from "./linear-algebra-math";
 import type { Matrix } from "./matrix-math";
-import { atDataScale, centred, type PenaltyFit } from "./penalized-regression-math";
+import { atDataScale, type Centred, type PenaltyFit } from "./penalized-regression-math";
+import { exactMean } from "./exactMoments";
+import type { SweepWork } from "./jacobiSweeps";
+
+/** The work a fit has done: its SVD's sweeps and its α/λ updates, counted for a caller that bounds them. */
+export interface FitWork extends SweepWork {
+  updates: number;
+}
 import { tallKeptSvd } from "./svd-math";
 
 export const BAYESIAN_RIDGE_MAX_ITERATIONS = 300;
@@ -62,32 +69,48 @@ const totalChange = (before: readonly number[], after: readonly number[]): numbe
   sumOf(after.map((weight, index) => Math.abs((before[index] ?? 0) - weight)));
 
 /** The α and λ the updates settle on: an update whose coefficients moved by less than TOLERANCE is the last. */
-function settled(spectrum: Spectrum, evidence: Evidence, previous: readonly number[] | undefined, iteration: number): Evidence {
+function settled(spectrum: Spectrum, evidence: Evidence, previous: readonly number[] | undefined, iteration: number, work: FitWork): Evidence {
+  work.updates += 1;
   const coefficients = coefficientsAt(spectrum, evidence.lambda / evidence.alpha);
   const next = updated(spectrum, coefficients, evidence);
   const done = (previous !== undefined && totalChange(previous, coefficients) < TOLERANCE) || iteration + 1 >= BAYESIAN_RIDGE_MAX_ITERATIONS;
-  return done ? next : settled(spectrum, next, coefficients, iteration + 1);
+  return done ? next : settled(spectrum, next, coefficients, iteration + 1, work);
 }
 
 /** The spectrum of the centred x. Only the nonzero singular values are kept: a zero one adds nothing to the
  *  coefficients or to γ, and leaving it out spares completing its vector. */
-function spectrumOf(columns: Matrix, ys: number[]): Spectrum | SpreadsheetError {
+function spectrumOf(columns: Matrix, ys: number[], sweepWork: SweepWork): Spectrum | SpreadsheetError {
   const rows = transpose(columns);
   const tall = ys.length > columns.length;
   // The decomposition of xᵀ when x is wide: its right vectors are x's left ones.
-  const svd = tallKeptSvd(tall ? rows : columns, 0);
+  // Each pair is judged on its own lengths: columns of very different sizes are each kept to their own precision.
+  const svd = tallKeptSvd(tall ? rows : columns, 0, sweepWork, "pair");
   if (isSpreadsheetErrorValue(svd)) return svd;
   const target = tall ? columns.map((column) => dot(column, ys)) : ys;
   const projected = transpose(svd.v).map((vector) => dot(vector, target));
   return { values: svd.values, basis: svd.v, projected, tall, rows, columns, ys };
 }
 
-/** BayesianRidge's intercept and coefficients for the columns of `data`; #NUM! when the SVD fails. */
-export function bayesianRidge(data: Pick<RegressionData, "ys" | "columns">): PenaltyFit | SpreadsheetError {
-  const centredData = centred({ ...data, byRows: false }, false);
-  const spectrum = spectrumOf(centredData.columns, centredData.ys);
+/** x and y less their means, each mean the exact one rounded once, so a large offset keeps the spread beneath it. */
+function centredExactly({ ys, columns }: Pick<RegressionData, "ys" | "columns">): Centred {
+  const xMeans = columns.map((column) => exactMean(column));
+  const yMean = exactMean(ys);
+  return {
+    columns: columns.map((column, index) => column.map((value) => value - (xMeans[index] ?? 0))),
+    ys: ys.map((y) => y - yMean),
+    xMeans,
+    yMean,
+    scales: columns.map(() => 1),
+  };
+}
+
+/** BayesianRidge's intercept and coefficients for the columns of `data`; #NUM! when the SVD fails. Its work is
+ *  counted into `work`. */
+export function bayesianRidge(data: Pick<RegressionData, "ys" | "columns">, work: FitWork = { sweeps: 0, updates: 0 }): PenaltyFit | SpreadsheetError {
+  const centredData = centredExactly(data);
+  const spectrum = spectrumOf(centredData.columns, centredData.ys, work);
   if (isSpreadsheetErrorValue(spectrum)) return spectrum;
   const variance = sumOf(centredData.ys.map((y) => y * y)) / centredData.ys.length;
-  const evidence = settled(spectrum, { alpha: 1 / (variance + Number.EPSILON), lambda: 1 }, undefined, 0);
+  const evidence = settled(spectrum, { alpha: 1 / (variance + Number.EPSILON), lambda: 1 }, undefined, 0, work);
   return atDataScale(coefficientsAt(spectrum, evidence.lambda / evidence.alpha), centredData);
 }
