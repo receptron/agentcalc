@@ -9,6 +9,7 @@ import { activeSetSearch, constraintMultipliers, type ActiveSetProblem, type Con
 import { symmetricEigen } from "./eigen-math";
 import { scaleExponent } from "./equilibration";
 import { exactDot } from "./exact-residual-math";
+import { exactObjective } from "./exact-objective-math";
 import { isExactlySemidefinite } from "./exact-semidefinite-math";
 import { symmetricPart } from "./linear-algebra-math";
 import type { LinearRows, VariableBound } from "./linear-program-math";
@@ -97,7 +98,7 @@ function optimumOf(
   // The search's directions are exact only to the solve's rounding, which a dependent equality it does not hold can
   // feel far beyond its own terms; the same correction as phase 1 then puts x back on every row.
   const { x } = onEveryRow(rows, held, { x: inBox, drift: state.drift });
-  const fun = objectiveAt(curvature.q, spec.c, x);
+  const fun = state.certified === true ? exactObjective(spec.q, spec.c, x) : objectiveAt(curvature.q, spec.c, x);
   return [...x, fun].every(Number.isFinite) ? { x: x.map((value) => value + 0), fun: fun + 0 } : NUM_ERROR;
 }
 
@@ -122,7 +123,14 @@ function once(compute: () => boolean): () => boolean {
   return () => (memo.value ??= compute());
 }
 
-function searched(spec: QuadraticProgramSpec): Searched | SpreadsheetError {
+/** How a solve may end. certifyRoundingRelease: a release the search's next step undoes may be answered where x is an
+ *  exact KKT point of this program exactly as given (active-set-math.ts); for a caller's own program, not for one a
+ *  caller built from another, whose minimum is not the answer it reports. */
+export interface SolveOptions {
+  certifyRoundingRelease?: boolean;
+}
+
+function searched(spec: QuadraticProgramSpec, options: SolveOptions): Searched | SpreadsheetError {
   const curvature = semidefinite(spec.q);
   if (isSpreadsheetErrorValue(curvature)) return curvature;
   const boxes = boxRows(spec.bounds);
@@ -132,7 +140,8 @@ function searched(spec: QuadraticProgramSpec): Searched | SpreadsheetError {
   // Boxes before the inequalities: where both hold x at the same place, the working set keeps the box and x is set to it.
   const scaled = rows.map(unitScaled);
   const constraints = [...scaled.filter((row) => row.equality), ...boxes, ...scaled.filter((row) => !row.equality)];
-  const problem: ActiveSetProblem = { ...curvature, c: spec.c, constraints, isExactProgram: once(() => isExactProgram(spec, curvature.q, rows)) };
+  const problem: ActiveSetProblem = { ...curvature, c: spec.c, constraints };
+  if (options.certifyRoundingRelease === true) problem.isExactProgram = once(() => isExactProgram(spec, curvature.q, rows));
   const found = activeSetSearch(problem, start);
   if (found === "unbounded") return NUM_ERROR;
   if (isSpreadsheetErrorValue(found)) return found;
@@ -144,8 +153,8 @@ const optimumSearched = (spec: QuadraticProgramSpec, run: Searched): QuadraticOp
 
 /** The program solved: its optimum; #N/A when infeasible; #NUM! when Q is not positive semidefinite, the program is
  *  unbounded, or a search passes its move budget; #VALUE! when Q is not symmetric. */
-export function solveQuadraticProgram(spec: QuadraticProgramSpec): QuadraticOptimum | SpreadsheetError {
-  const run = searched(spec);
+export function solveQuadraticProgram(spec: QuadraticProgramSpec, options: SolveOptions = {}): QuadraticOptimum | SpreadsheetError {
+  const run = searched(spec, options);
   return isSpreadsheetErrorValue(run) ? run : optimumSearched(spec, run);
 }
 
@@ -157,8 +166,11 @@ export interface QuadraticOptimumWithMultipliers extends QuadraticOptimum {
 }
 
 /** solveQuadraticProgram's optimum, with the multipliers of the working set it ends on. */
-export function solveQuadraticProgramWithMultipliers(spec: QuadraticProgramSpec): QuadraticOptimumWithMultipliers | SpreadsheetError {
-  const run = searched(spec);
+export function solveQuadraticProgramWithMultipliers(
+  spec: QuadraticProgramSpec,
+  options: SolveOptions = {},
+): QuadraticOptimumWithMultipliers | SpreadsheetError {
+  const run = searched(spec, options);
   if (isSpreadsheetErrorValue(run)) return run;
   const optimum = optimumSearched(spec, run);
   if (isSpreadsheetErrorValue(optimum)) return optimum;

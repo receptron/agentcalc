@@ -5,7 +5,12 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { solveQuadraticProgram, solveQuadraticProgramWithMultipliers, type QuadraticProgramSpec } from "../../src/engine/functions/quadratic-program-math.ts";
+import {
+  solveQuadraticProgram,
+  solveQuadraticProgramWithMultipliers,
+  type QuadraticProgramSpec,
+  type SolveOptions,
+} from "../../src/engine/functions/quadratic-program-math.ts";
 import { activeSetSearch } from "../../src/engine/functions/active-set-math.ts";
 import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
 import { dot, generatedProblem, times } from "./quadraticProgramGenerator.ts";
@@ -21,6 +26,8 @@ const ROW_FACTOR = 3;
 const NEAR = 1e-12;
 // How far an answer beside gradient entries that an equality cancels may be from its exact value.
 const CANCELLED = 0.01;
+// The program as QUADPROG solves it: a caller's own, so a rounding release may be certified.
+const AS_QUADPROG: SolveOptions = { certifyRoundingRelease: true };
 const IDENTITY_4 = [0, 1, 2, 3].map((row) => [0, 1, 2, 3].map((column) => (row === column ? 1 : 0)));
 
 /** Whether each expected value is within NEAR of the answer's entry. */
@@ -49,7 +56,7 @@ function boxAsRows(problem: QuadraticProgramSpec): QuadraticProgramSpec {
  *  (if any) must balance, with the rounding to allow in it. */
 function checkedRows(problem: QuadraticProgramSpec): { x: number[]; residual: number[]; tolerance: number; context: string } {
   const context = `seed ${SEED} ${JSON.stringify(problem)}`;
-  const solved = solveQuadraticProgramWithMultipliers(problem);
+  const solved = solveQuadraticProgramWithMultipliers(problem, AS_QUADPROG);
   assert.ok(!isSpreadsheetErrorValue(solved), context);
   const { x, inequalityMultipliers, equalityMultipliers } = solved;
   const weights = [...inequalityMultipliers, ...equalityMultipliers];
@@ -87,8 +94,8 @@ describe(`QUADPROG's multipliers over generated programs (seed ${SEED}, rerun wi
   it("leave x and the objective as solveQuadraticProgram gives them, bit for bit", () =>
     forTrials(SEED, TRIALS, (random) => {
       const { problem } = generatedProblem(random);
-      const plain = solveQuadraticProgram(problem);
-      const solved = solveQuadraticProgramWithMultipliers(problem);
+      const plain = solveQuadraticProgram(problem, AS_QUADPROG);
+      const solved = solveQuadraticProgramWithMultipliers(problem, AS_QUADPROG);
       assert.ok(!isSpreadsheetErrorValue(plain) && !isSpreadsheetErrorValue(solved), `seed ${SEED} ${JSON.stringify(problem)}`);
       assert.deepEqual({ x: solved.x, fun: solved.fun }, plain);
     }));
@@ -140,7 +147,7 @@ describe("QUADPROG's multipliers where a solve rounds an exact 0 below it", () =
   };
 
   it("keeps the side it holds, and answers the one feasible point", () => {
-    assert.deepEqual(solveQuadraticProgram(pinned), { x: [0, 0, 0], fun: 0 });
+    assert.deepEqual(solveQuadraticProgram(pinned, AS_QUADPROG), { x: [0, 0, 0], fun: 0 });
     assertBoxBalances(pinned);
   });
 
@@ -286,5 +293,67 @@ describe("QUADPROG's search where a release would be taken back short of an exac
     const formula =
       "=QUADPROG({1,0,0,0,0;0,1,0,0,0;0,0,1,0,0;0,0,0,0,0;0,0,0,0,0},{0,-5,0,-1E200,0},,,{-1,3,4,0,0;0,0,0,1E200,-1E-130},{0;0},{-2,2;-2,0;0,2;-2,2;0,1E160})";
     assert.deepEqual(spilled(formula), ["#NUM!"]);
+  });
+});
+
+describe("what QUADPROG reports at a point it certifies", () => {
+  const BOX_2 = { lower: -2, upper: 2 };
+
+  it("sums the objective exactly where its terms cancel", () => {
+    // Both fixed coordinates at t = 2²⁵: the linear term cancels 2.5t², leaving ½·2⁻⁵²·t² = 0.125.
+    const t = 2 ** 25;
+    const fixed = { lower: t, upper: t };
+    const program: QuadraticProgramSpec = {
+      q: [
+        [1, 0, 0, 0, 0],
+        [0, 1, 0, 0, 0],
+        [0, 0, 1, 0, 0],
+        [0, 0, 0, 1.5, 1],
+        [0, 0, 0, 1, 1.5 + 2 ** -52],
+      ],
+      c: [0, -5, 0, -41943040, -41943040],
+      inequalities: { coefficients: [], rhs: [] },
+      equalities: { coefficients: [[-1, 3, 4, 0, 0]], rhs: [0] },
+      bounds: [BOX_2, { lower: -2, upper: 0 }, { lower: 0, upper: 2 }, fixed, fixed],
+    };
+    assert.deepEqual(solveQuadraticProgram(program, AS_QUADPROG), { x: [0, 0, 0, t, t], fun: 0.125 });
+  });
+
+  it("gives a multiplier that is exactly 0 as 0, however far its row was scaled", () => {
+    // Stationarity forces the equality's weight to 0; its row of Number.MIN_VALUE entries is scaled up past 2¹⁰⁷⁰.
+    const a = Number.MIN_VALUE;
+    const solved = solveQuadraticProgramWithMultipliers(
+      {
+        q: [
+          [1, 0, 0],
+          [0, 1, 0],
+          [0, 0, 1],
+        ],
+        c: [0, -5 * 2 ** 256, 0],
+        inequalities: {
+          coefficients: [
+            [0, 1, 0],
+            [0, 0, -1],
+          ],
+          rhs: [0, 0],
+        },
+        equalities: { coefficients: [[-a, 3 * a, 4 * a]], rhs: [0] },
+        bounds: [BOX_2, BOX_2, BOX_2],
+      },
+      AS_QUADPROG,
+    );
+    assert.ok(!isSpreadsheetErrorValue(solved), JSON.stringify(solved));
+    assert.deepEqual(solved.equalityMultipliers, [0]);
+    assert.deepEqual(solved.inequalityMultipliers, [5 * 2 ** 256, 0]);
+  });
+
+  it("does not answer where Q as given is not the symmetric curvature the search used", () => {
+    // The skew pair ±1E-15 symmetrises to the identity, which would certify 0; Q as given is not that, so main's error.
+    assert.deepEqual(spilled("=QUADPROG({1,1E-15,0;-1E-15,1,0;0,0,1},{0,-5,0},,,{-1,3,4},0,{-2,2;-2,0;0,2})"), ["#NUM!"]);
+  });
+
+  it("leaves MINIMIZE's subproblems on main's path", () => {
+    // Its subproblem is a program MINIMIZE built, not the one a caller gave, so it is never certified.
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,-5*INDEX(p,2)),{0,0,0},-2,2,,{0,1,0;0,0,-1},{0;0},{-1,3,4},0)"), ["#NUM!"]);
   });
 });

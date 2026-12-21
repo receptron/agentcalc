@@ -56,7 +56,7 @@ export function roundedToDouble({ integer, power }: Dyadic): number {
 }
 
 /** The exact sum of `terms`, over the smallest power among them. */
-function exactTotal(terms: readonly Dyadic[]): Dyadic {
+export function exactTotal(terms: readonly Dyadic[]): Dyadic {
   const power = terms.reduce((least, term) => Math.min(least, term.power), 0);
   const integer = terms.reduce((sum, term) => sum + (term.integer << BigInt(term.power - power)), 0n);
   return { integer, power };
@@ -97,7 +97,7 @@ export const dyadicPiecesSum = (pieces: readonly (readonly [number, number])[]):
     ),
   );
 
-const productOf = (left: Dyadic, right: Dyadic): Dyadic => ({ integer: left.integer * right.integer, power: left.power + right.power });
+export const productOf = (left: Dyadic, right: Dyadic): Dyadic => ({ integer: left.integer * right.integer, power: left.power + right.power });
 
 /** yᵢ − Σⱼ aᵢⱼ·xⱼ exactly, x already read as dyadics. */
 const exactResidualEntry = (y: number, row: readonly number[], x: readonly Dyadic[]): Dyadic =>

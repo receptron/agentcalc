@@ -29,7 +29,7 @@ const quadprogHandler: FunctionHandler = (args, context) => {
   if (isSpreadsheetErrorValue(q)) return q;
   const spec = programArgs(programArgsAfterQ, context, c);
   if (isSpreadsheetErrorValue(spec)) return spec;
-  const optimum = solveQuadraticProgram({ ...spec, q });
+  const optimum = solveQuadraticProgram({ ...spec, q }, { certifyRoundingRelease: true });
   return isSpreadsheetErrorValue(optimum) ? optimum : spilled(cTable, optimum);
 };
 
