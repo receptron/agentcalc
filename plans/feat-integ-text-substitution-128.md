@@ -51,8 +51,12 @@ sign of k or of F is written once, in front. A whole 1 − e is written as the p
   family's SEC and CSC gaps (both stated in the function list). g, the call, and a SQRT or a power that is not whole the body divides by are the body's own nodes, so
   F(g) is evaluated over the same doubles as the body. SQRT(g) and g^(3/2) both need g ≥ 0; g·g^e and g/g^e have a
   value wherever g^e does; LN(ABS(g)) wherever g ≠ 0, as 1/g needs. The SEC and CSC gaps of the fifth family carry over.
-- **Order.** The rule is tried after the earlier product rules, and after partial fractions for a ratio, so every
-  body those rules took keeps its text. A g of degree 1 is left to them.
+- **Order.** The body is integrated twice at most: first with the substitution rule off, and only if that fails, again
+  with it on. So every body the other rules took keeps its text, retries included: an outer product's all-factor
+  retry, where a constant brings a coefficient back below 10^15, would otherwise lose to substitution on an inner
+  product. On the second pass the rule sits after partial fractions for a ratio, and in a product after EXP times SIN
+  or COS, the SIN and COS products and the secant rule, before the parts rule. A g of degree 1 is left to the other rules.
+  The exponent check above is the one exception.
 - **What is `#N/A`.**
   - r that is not a constant times g′ (`x^2*EXP(x^2)`), and a zero r.
   - Two factors that are functions of x besides r (`x*EXP(x^2)*EXP(x)`), and a power of f(g) (`x*SIN(x^2)^2`).

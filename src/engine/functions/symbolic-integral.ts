@@ -92,6 +92,8 @@ interface Context {
   // Partial fractions already worked, by ratio: a sum read at every level of a chain is the same ratio each time.
   rationals: Map<string, Expr | null>;
   failedDenominators: Set<string>;
+  // Off on the first pass, so a body the other rules integrate keeps their text, an outer retry's included.
+  substitution: boolean;
 }
 
 type Arithmetic = Expr & { kind: "arithmetic" };
@@ -392,6 +394,10 @@ function callRule(context: Context, node: Expr & { kind: "call" }): Expr | null 
   return rule === null ? null : rule([ONE]);
 }
 
+/** ∫ of the factors by substitution, on the pass that tries it; else null. */
+const substitutedProduct = (context: Context, varying: Expr[]): Expr | null =>
+  context.substitution ? substitutionProduct(substitutionTools(context), varying) : null;
+
 /** The tools the substitution rule works with, over this antiderivative's x. */
 function substitutionTools(context: Context): SubstitutionTools {
   return {
@@ -628,12 +634,8 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
   const whole = productOf(context.algebra, varying);
   if (varying.length === 1 && whole !== null) return integrate(whole);
   const ratio = whole === null ? null : context.read(whole);
-  if (ratio !== null) return rationalIntegral(context, ratio) ?? substitutionProduct(substitutionTools(context), varying);
-  const pair =
-    expTrigProduct(context, varying) ??
-    trigProduct(context, varying) ??
-    secantPartsRule(context, varying) ??
-    substitutionProduct(substitutionTools(context), varying);
+  if (ratio !== null) return rationalIntegral(context, ratio) ?? substitutedProduct(context, varying);
+  const pair = expTrigProduct(context, varying) ?? trigProduct(context, varying) ?? secantPartsRule(context, varying) ?? substitutedProduct(context, varying);
   if (pair !== null) return pair;
   const rules = varying.map((factor) => partsRuleOf(context, factor));
   const index = rules.findIndex((rule) => rule !== null);
@@ -687,7 +689,7 @@ function factorProduct(context: Context, integrate: Integrate, factors: Expr[]):
 function quotientRule(context: Context, integrate: Integrate, { left, right }: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
   if (!mentions(right)) return outside(integrate(left), (integral) => algebra.divide(integral, right));
-  if (mentions(left)) return substitutionQuotient(substitutionTools(context), left, right);
+  if (mentions(left)) return context.substitution ? substitutionQuotient(substitutionTools(context), left, right) : null;
   return outside(integrate(algebra.power(right, algebra.number(-1))), (integral) => algebra.multiply(left, integral));
 }
 
@@ -751,14 +753,20 @@ function memoised(integrateOnce: Integrate): Integrate {
 export function antiderivative(algebra: ExactWriter, body: Expr, name: string): Expr | null {
   if (hasNonFinite(body)) return null;
   const mentions = mentionsOf(name);
-  const context: Context = {
+  const shared = {
     algebra,
     x: algebra.store.variable(name),
     mentions,
     read: ratioReader(mentions),
-    rationals: new Map(),
-    failedDenominators: new Set(),
+    rationals: new Map<string, Expr | null>(),
+    failedDenominators: new Set<string>(),
   };
+  return integratePass({ ...shared, substitution: false }, body) ?? integratePass({ ...shared, substitution: true }, body);
+}
+
+/** ∫ body on one pass of the rules, each node integrated once on it. */
+function integratePass(context: Context, body: Expr): Expr | null {
+  const { algebra, mentions } = context;
   const integrateOnce: Integrate = (node) => {
     if (!mentions(node)) return algebra.multiply(node, context.x);
     const parts = powerParts(node);
