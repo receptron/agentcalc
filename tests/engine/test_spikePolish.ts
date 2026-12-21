@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { inspect } from "node:util";
 import { fitDistribution } from "../../src/engine/functions/distribution-fit-math.ts";
 import type { FamilyParameters } from "../../src/engine/functions/distribution-fit-families.ts";
-import { centredChart, endChart, hasRoom, polishedPeak, sampleLoglik, type SpikeFamily } from "../../src/engine/functions/spike-polish.ts";
+import { centredChart, endChart, hasRoom, polishedPeak, resolution, sampleLoglik, type SpikeFamily } from "../../src/engine/functions/spike-polish.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
@@ -115,6 +115,22 @@ describe("room around a fit", () => {
   });
 });
 
+/** The t spike on a repeated value has this many values. */
+const REPEATED_SIZE = 3;
+/** Where loc's ulp is a few hundredths of the values' spread. */
+const FAR_OFFSET = 5e14;
+
+describe("resolution", () => {
+  it("is what one ulp of the fit moves the loglik, a held loc left out", () => {
+    const peak = firstPeak();
+    const fit = peakFit(peak);
+    const held = resolution(peak.family, peak.values, fit, peak.loc);
+    assert.ok(held > 0 && held <= ROUND_OFF * (Math.abs(peak.loglik) + peak.values.length), String(held));
+    assert.ok(resolution(peak.family, peak.values, fit, null) >= held);
+    assert.equal(resolution("t", ROW_2, { shapes: [Number.NaN], loc: 1, scale: 1 }, null), 0);
+  });
+});
+
 describe("polishing a candidate", () => {
   it("climb a stop short of the peak onto scipy's polished peak, at the held loc exactly", () => {
     const peak = firstPeak();
@@ -127,6 +143,31 @@ describe("polishing a candidate", () => {
   it("keep nothing of a climb on the spike, t's or genextreme's", () => {
     assert.equal(polishedPeak("t", ROW_2, MAIN_T_SPIKE, null), null);
     assert.equal(polishedPeak("genextreme", [0, 1], MAIN_HELD_SPIKE, 5e-7), null);
+  });
+
+  it("keep nothing of a candidate whose charts rise past what a fit can hold", () => {
+    const [ended, centred] = SPIKES.filter((spike) => spike.family === "genextreme" && spike.loc === null);
+    assert.ok(ended !== undefined && centred !== undefined);
+    const fromEnded = { shapes: [-5.040005658316147], loc: 0.03498424423742108, scale: 0.008348897611441697 };
+    const fromCentred = { shapes: [-2.817019139072175], loc: -30.70818460639499, scale: 2.0116371198347226e-10 };
+    assert.equal(polishedPeak("genextreme", ended.values, fromEnded, null), null);
+    assert.equal(polishedPeak("genextreme", centred.values, fromCentred, null), null);
+  });
+
+  it("keep nothing of a t spike each round still raises, though a chart's rise is within an ulp's reach", () => {
+    const repeated = SPIKES.find((spike) => spike.family === "t" && spike.values.length === REPEATED_SIZE);
+    assert.ok(repeated !== undefined);
+    const candidate = { shapes: [0.06986058987093163], loc: 0.14667771942404395, scale: 3.460322410573461e-17 };
+    assert.equal(polishedPeak("t", repeated.values, candidate, null), null);
+  });
+
+  it("settle far from 0, where an ulp of loc is a sizeable share of the scale", () => {
+    const values = [0, 1, 2, 4, 8, 16].map((x) => x + FAR_OFFSET);
+    (["t", "genextreme"] as const).forEach((family) => {
+      const fit = fitDistribution(values, family, null);
+      assert.ok("parameters" in fit, inspect({ family, fit }));
+      assert.ok(resolution(family, values, fit.parameters, null) > ROUND_OFF * (Math.abs(fit.logLikelihood) + values.length), family);
+    });
   });
 
   it("keep nothing of a candidate whose loglik is not finite, or with no rounds left", () => {

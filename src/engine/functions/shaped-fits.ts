@@ -36,8 +36,8 @@ interface Search {
   regular?: (parameters: FamilyParameters, data: Standardised, held: number | null) => boolean;
   /** Search the data as they are: an end placed on a value must not move off it in the trip back. */
   unstandardised?: boolean;
-  /** A family whose likelihood has a spike: every candidate is polished (spike-polish.ts), and kept if `keeps` it then. */
-  spike?: { family: SpikeFamily; keeps: (fit: FamilyParameters, values: number[], loc: number | null) => boolean };
+  /** A family whose likelihood has a spike: its candidates are polished (spike-polish.ts) and kept only as peaks. */
+  spike?: SpikeFamily;
 }
 
 const [LOWER_QUARTILE, MEDIAN, UPPER_QUARTILE] = [0.25, 0.5, 0.75];
@@ -95,21 +95,23 @@ function climbed(search: Search, data: Standardised, held: number | null): Famil
   return best === null ? null : restored(search.unpack(best, held, data), data);
 }
 
-/** The highest of a spike family's candidates, every finite climb (polishing settles those still rising), that polishing keeps, in the user's units. A held loc is the standardised
- *  data's origin, so a held loc a few ulps off a value stays off it, and every candidate sits on it exactly. */
-function polishedClimb(search: Search, values: number[], loc: number | null): FamilyParameters | null {
-  const { spike } = search;
+/** Every finite admissible climb, converged or not (polishing settles one still rising), in the user's units. A held
+ *  loc is the standardised data's origin, so one a few ulps off a value stays off it and comes back exactly. */
+function candidates(search: Search, values: number[], loc: number | null): FamilyParameters[] {
   const data = standardised(values, loc);
-  if (spike === undefined || data === null) return null;
+  if (data === null) return [];
   const held = loc === null ? null : 0;
   const { likelihood, admissible } = climbing(search, data, held);
-  const climbs = simplexClimbs(likelihood, search.starts(data, held), search.bounds?.(held)).filter(
-    (climb) => Number.isFinite(climb.value) && admissible(climb.x),
-  );
-  const candidates = climbs.map((peak) => ({ ...restored(search.unpack(peak.x, held, data), data), ...(loc === null ? {} : { loc }) }));
-  const kept = candidates.flatMap((candidate) => {
-    const peak = polishedPeak(spike.family, values, candidate, loc);
-    return peak !== null && spike.keeps(peak, values, loc) ? [{ peak, loglik: sampleLoglik(spike.family, peak, values) }] : [];
+  return simplexClimbs(likelihood, search.starts(data, held), search.bounds?.(held))
+    .filter((climb) => Number.isFinite(climb.value) && admissible(climb.x))
+    .map((climb) => restored(search.unpack(climb.x, held, data), data));
+}
+
+/** The highest peak polishing keeps of a spike family's candidates. */
+function polishedClimb(search: Search, family: SpikeFamily, values: number[], loc: number | null): FamilyParameters | null {
+  const kept = candidates(search, values, loc).flatMap((candidate) => {
+    const peak = polishedPeak(family, values, candidate, loc);
+    return peak === null ? [] : [{ peak, loglik: sampleLoglik(family, peak, values) }];
   });
   return kept.reduce<(typeof kept)[number] | null>((best, next) => (best === null || next.loglik > best.loglik ? next : best), null)?.peak ?? null;
 }
@@ -117,7 +119,7 @@ function polishedClimb(search: Search, values: number[], loc: number | null): Fa
 function searched(search: Search): Fitter {
   return (values, loc) => {
     if (!(largest(values) > smallest(values))) return null;
-    if (search.spike) return polishedClimb(search, values, loc);
+    if (search.spike) return polishedClimb(search, search.spike, values, loc);
     const data = search.unstandardised ? { values, centre: 0, spread: 1 } : standardised(values);
     if (data === null) return null;
     return climbed(search, data, loc === null ? null : (loc - data.centre) / data.spread);
@@ -153,7 +155,7 @@ const t: Search = {
   family: "t",
   unpack: locScaleVector(Math.exp),
   starts: locStarts(tStarts),
-  spike: { family: "t", keeps: () => true },
+  spike: "t",
 };
 
 /** The highest loglik of t's limit as df grows, the normal: at loc (the mean when not held) and the root mean square about it. */
@@ -216,7 +218,7 @@ const genextreme: Search = {
   unpack: locScaleVector(ownShape),
   starts: locStarts(() => EXTREME_START_SHAPES.map((c) => [c, -EULER_GAMMA * GUMBEL_SCALE, Math.log(GUMBEL_SCALE)])),
   regular: ({ shapes: [c = Number.NaN] }, { values }, held) => isPeakShape(c, values, held),
-  spike: { family: "genextreme", keeps: ({ shapes: [c = Number.NaN] }, values, loc) => isPeakShape(c, values, loc) },
+  spike: "genextreme",
 };
 
 /** genpareto's starts: the excesses over loc have mean scale / (1 − c) on standardised data. */

@@ -2,12 +2,14 @@
  * The last step of DIST.FIT's t and genextreme fits. Both likelihoods rise without bound along a spike: t's with loc
  * on a value and the scale shrinking, genextreme's with the support's end closing on a value. A climb on the
  * standardised data can stop on that slope, where rounding hides its next step, or short of a peak on a narrow ridge
- * by the support's end. Each candidate is climbed again in charts centred on it, where every move is resolved and a
- * held loc is exact, until a round no longer raises the loglik. It counts only where the loglik stays finite on both
- * sides of it: the spike climbs until the arithmetic runs out, and a peak has room around it.
+ * by the support's end. Each candidate is climbed again in charts centred on it, where moves finer than its own ulps
+ * are resolved and a held loc is exact, until a round raises neither the fit past rounding nor a chart past what one
+ * ulp of the fit moves. It counts only where the loglik stays finite on both sides of it: the spike climbs until the
+ * arithmetic runs out, and a peak has room around it.
  */
 
 import { logDensity, type FamilyParameters } from "./distribution-fit-families";
+import { nextAfter } from "./double-double-math";
 import { restartedSimplex } from "./minimize-math";
 import { numpySum } from "./numpy-sum";
 import { extremeLogDensityOfLog } from "./shaped-families";
@@ -135,22 +137,33 @@ function endParts(end: End, fitScale: number, held: number | null) {
   };
 }
 
-/** The highest point a climb from the chart's start reaches, converged or not (a climb still rising has not settled,
- *  which the rounds see), or null where the loglik is not finite. */
-function climbedOn(chart: Chart): FamilyParameters | null {
-  const peak = restartedSimplex((vector) => -chart.loglik(vector), chart.start, undefined);
-  return Number.isFinite(peak.value) ? chart.fitAt(peak.x) : null;
+/** Where a climb from a chart's start ends, and how far it rose by the chart's own loglik. */
+interface Climb {
+  fit: FamilyParameters;
+  rise: number;
 }
 
-/** One round: a climb in the centred chart, then for genextreme one in its end chart from there; the higher. */
-function round(family: SpikeFamily, values: readonly number[], fit: FamilyParameters, held: number | null): FamilyParameters | null {
-  const centred = climbedOn(centredChart(family, values, fit, held));
-  if (centred === null || family !== "genextreme") return centred;
-  const chart = endChart(values, centred, held);
-  const ended = chart === null ? centred : climbedOn(chart);
-  if (ended === null) return null;
-  return sampleLoglik(family, ended, values) > sampleLoglik(family, centred, values) ? ended : centred;
+/** The highest point a climb from the chart's start reaches, converged or not (a climb still rising has not settled,
+ *  which the rounds see), or null where the loglik is not finite. */
+function climbedOn(chart: Chart): Climb | null {
+  const peak = restartedSimplex((vector) => -chart.loglik(vector), chart.start, undefined);
+  return Number.isFinite(peak.value) ? { fit: chart.fitAt(peak.x), rise: -peak.value - chart.loglik(chart.start) } : null;
 }
+
+/** A round's two climbs: the centred chart's from the candidate, then genextreme's end chart's from where it stopped. */
+interface Round {
+  centred: Climb;
+  ended: Climb | null;
+}
+
+function round(family: SpikeFamily, values: readonly number[], fit: FamilyParameters, held: number | null): Round | null {
+  const centred = climbedOn(centredChart(family, values, fit, held));
+  const chart = centred === null || family !== "genextreme" ? null : endChart(values, centred.fit, held);
+  const ended = chart === null ? null : climbedOn(chart);
+  return centred === null || (chart !== null && ended === null) ? null : { centred, ended };
+}
+
+const roundFit = ({ centred, ended }: Round): FamilyParameters => (ended ?? centred).fit;
 
 /** Whether the chart's loglik stays finite with each of its positive parameters halved and doubled. */
 const roomIn = (chart: Chart): boolean =>
@@ -165,9 +178,35 @@ export function hasRoom(family: SpikeFamily, values: readonly number[], fit: Fam
   return [centredChart(family, values, fit, held), ...(ended === null ? [] : [ended])].some(roomIn);
 }
 
-const settles = (from: number, to: number, size: number): boolean => to - from <= SETTLED_SHARE * (Math.abs(from) + size);
+/** The fits one ulp from the fit in each of its parameters, either way (a held loc stays). */
+function neighbours(fit: FamilyParameters, held: number | null): FamilyParameters[] {
+  const [shape = Number.NaN] = fit.shapes;
+  return [-Infinity, Infinity].flatMap((direction) => [
+    { ...fit, shapes: [nextAfter(shape, direction)] },
+    { ...fit, scale: nextAfter(fit.scale, direction) },
+    ...(held === null ? [{ ...fit, loc: nextAfter(fit.loc, direction) }] : []),
+  ]);
+}
 
-/** The candidate climbed until a round settles, if it settles within MAX_ROUNDS at a point with room around it; else null. */
+/** The largest finite loglik change one ulp of the fit's parameters makes. */
+export function resolution(family: SpikeFamily, values: readonly number[], fit: FamilyParameters, held: number | null): number {
+  const at = sampleLoglik(family, fit, values);
+  const changes = neighbours(fit, held).map((neighbour) => Math.abs(sampleLoglik(family, neighbour, values) - at));
+  return Math.max(0, ...changes.filter(Number.isFinite));
+}
+
+/** Whether a round raised the fit by no more than rounding. The charts see finer than a fit can hold: a rise in one
+ *  past what one ulp of the fit moves is a higher region no fit reaches, the spike's. */
+function settled(family: SpikeFamily, values: readonly number[], held: number | null, from: FamilyParameters, next: Round): boolean {
+  const before = sampleLoglik(family, from, values);
+  const rounding = SETTLED_SHARE * (Math.abs(before) + values.length);
+  const reach = Math.max(rounding, resolution(family, values, from, held));
+  const rises = [next.centred.rise, next.ended?.rise ?? 0];
+  return sampleLoglik(family, roundFit(next), values) - before <= rounding && rises.every((rise) => rise <= reach);
+}
+
+/** The candidate climbed until a round settles, if one does within MAX_ROUNDS at a point with room around it; else
+ *  null. A round that rises in a chart but not in the fit has found the spike's region, so it also answers null. */
 export function polishedPeak(
   family: SpikeFamily,
   values: readonly number[],
@@ -175,12 +214,13 @@ export function polishedPeak(
   held: number | null,
   rounds = MAX_ROUNDS,
 ): FamilyParameters | null {
-  if (rounds === 0) return null;
-  const next = round(family, values, candidate, held);
+  const next = rounds === 0 ? null : round(family, values, candidate, held);
   if (next === null) return null;
-  const [before, after] = [sampleLoglik(family, candidate, values), sampleLoglik(family, next, values)];
-  if (!Number.isFinite(after)) return null;
-  if (!settles(before, after, values.length)) return polishedPeak(family, values, next, held, rounds - 1);
-  const peak = after >= before ? next : candidate;
-  return hasRoom(family, values, peak, held) ? peak : null;
+  const [before, after] = [sampleLoglik(family, candidate, values), sampleLoglik(family, roundFit(next), values)];
+  if (!Number.isFinite(before)) return null;
+  if (settled(family, values, held, candidate, next)) {
+    const peak = after > before ? roundFit(next) : candidate;
+    return hasRoom(family, values, peak, held) ? peak : null;
+  }
+  return after > before ? polishedPeak(family, values, roundFit(next), held, rounds - 1) : null;
 }

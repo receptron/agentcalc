@@ -27,7 +27,11 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
   formed from that gap, so the gap is resolved far below the values' rounding. With loc held, the smaller of the gap
   and the end's distance to the held loc is the charted one, so neither can reach 0.
 - **Rounds.** A round climbs the centred chart, then for genextreme the end chart. A candidate is climbed round after
-  round until a round no longer raises the loglik beyond rounding. A spike keeps rising and never settles.
+  round until a round settles: it raises the fit's loglik by no more than rounding, and neither chart's own loglik
+  by more than one ulp of the fit's parameters moves it. A spike keeps rising and never settles. The charts resolve
+  moves finer than the fit's ulps, so a chart can rise where no fit can follow: within an ulp's reach that is the
+  limit of the fit's numbers (data far from 0, where loc's ulp is a share of the scale), past it the round has found
+  the spike's region, and a round that rises in a chart but not in the fit answers no peak.
 - **Room.** The settled point counts only where some chart's loglik stays finite with each positive parameter halved
   and doubled. A spike climbs until the arithmetic runs out (the scale or gap at the edge of the doubles), where a
   peak has room around it. Room in either chart: the centred chart loses it as genextreme's end nears a value, and
@@ -35,7 +39,8 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
 
 `shaped-fits.ts`: t and genextreme search the data standardised about the held loc (so a held loc a few ulps off a
 value stays off it), polish every finite climb, converged or not, and answer the highest kept. t's smallest-gap test
-is gone; genextreme's shape bound stays and also applies to the polished fit. Every other family keeps its search.
+is gone; genextreme's shape bound stays as the filter on its candidates; a polished fit below it would be on the spike, which
+has no room. Every other family keeps its search.
 
 ## What did not work (from #63) and why this differs
 
@@ -50,6 +55,8 @@ is gone; genextreme's shape bound stays and also applies to the polished fit. Ev
   spikes.
 - The charts and the room test, both ways, including a gap below the values' rounding and a near-Gumbel fit far from
   zero.
+- `resolution` both ways, the samples whose charts rise past an ulp's reach (from the generator's spikes), and data
+  far from 0 that still fits.
 - Over generated samples: every fit is a fixed point of polishing and a held loc comes back exactly.
 
 ## Unchanged
