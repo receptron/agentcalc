@@ -301,3 +301,13 @@ describe("the search with LAMBDA constraints: rejected trials and the way back t
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0,1},{0,-5},{0,5},,,,,,LAMBDA(p,IF(INDEX(p,1)<>0,1/0,INDEX(p,2)-3)))", [0, 0], 0);
   });
 });
+
+describe("the search with LAMBDA constraints: the fallback's edges", () => {
+  it("reads a miss that falls as falling, though its square overflows", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,-p/4),0,0,2,,,,,,LAMBDA(p,1E155*(1-p^3)))", [2], -0.5);
+  });
+
+  it("answers an error on an ordinary step as it is, without the fallback's retry", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p/4),0,-0.5,3,,,,,,LAMBDA(p,IF(AND(p> -0.5,p< -0.49),1/0,10*(1-p^2))))"), ["#DIV/0!"]);
+  });
+});

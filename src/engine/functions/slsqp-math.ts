@@ -443,6 +443,21 @@ function stalled(search: Search, state: State, step: Step, feasible: boolean): O
 const squaredMiss = (values: Values): number =>
   values.inequality.reduce((total, value) => total + Math.max(value, 0) ** 2, 0) + values.equality.reduce((total, value) => total + value ** 2, 0);
 
+/** Whether the squared miss at `values` is below `factor` times the start's; where the start's squares overflow, the
+ *  misses are compared scaled by their largest entry, so a finite miss that falls still reads as falling. */
+function missFalls(values: Values, startValues: Values, start: number, factor: number): boolean {
+  if (Number.isFinite(start)) return squaredMiss(values) < factor * start;
+  return scaledMissNorm(values) < Math.sqrt(factor) * scaledMissNorm(startValues);
+}
+
+/** The miss's Euclidean length, computed scaled by its largest entry so it does not overflow where it is finite. */
+function scaledMissNorm(values: Values): number {
+  const misses = [...values.inequality.map((value) => Math.max(value, 0)), ...values.equality.map(Math.abs)];
+  const largest = misses.reduce((most, miss) => Math.max(most, miss), 0);
+  if (largest === 0 || !Number.isFinite(largest)) return largest;
+  return largest * Math.sqrt(misses.reduce((total, miss) => total + (miss / largest) ** 2, 0));
+}
+
 /** The point along a restoration step where the squared miss falls by its sufficient share and f is finite; null when
  *  the miss falls nowhere, #NUM! when it falls only where f is not finite (the rows may be met elsewhere). However
  *  short the step, what it does to the miss decides. */
@@ -457,7 +472,7 @@ function restoredPoint(search: Search, at: Iterate, d: number[], sufficient: num
     );
     const values = valuesAt(search, x);
     if (search.malformed) return null;
-    const falls = !isSpreadsheetErrorValue(values) && squaredMiss(values) < (1 - sufficient * share) * start;
+    const falls = !isSpreadsheetErrorValue(values) && missFalls(values, at.values, start, 1 - sufficient * share);
     misses.fell ||= falls;
     const value = falls ? objectiveAt(search, x) : Infinity;
     if (Number.isFinite(value) && !isSpreadsheetErrorValue(values)) return { x, value, values };
