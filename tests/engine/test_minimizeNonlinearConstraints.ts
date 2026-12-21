@@ -135,27 +135,58 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
   it("answers #N/A where a LAMBDA equality contradicts a linear twin", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-2))"), ["#N/A"]);
   });
+});
 
-  it("stays within its evaluation budget, counting the constraint LAMBDA's calls, inside the line search too", () => {
-    const budget = 7;
+describe("the search with LAMBDA constraints: its budget and a LAMBDA's errors", () => {
+  it("stays within its evaluation budget, counting the constraint LAMBDA's calls, the rejected trial's too", () => {
+    const budget = 10;
+    const calls = { f: 0, g: 0, rejected: 0 };
     const found = constrainedMinimum({
       start: [0],
       box: [{ lower: -Infinity, upper: Infinity }],
-      objective: ([x = 0]) => (x - 1) ** 2,
-      constraints: { linearEqualities: NO_ROWS, linearInequalities: NO_ROWS, inequalities: ([x = 0]) => (x > 0.1 ? DIV_ZERO_ERROR : [-1]) },
+      objective: ([x = 0]) => {
+        calls.f += 1;
+        return (x - 1) ** 2;
+      },
+      constraints: {
+        linearEqualities: NO_ROWS,
+        linearInequalities: NO_ROWS,
+        inequalities: ([x = 0]) => {
+          calls.g += 1;
+          calls.rejected += x > 0.1 ? 1 : 0;
+          return x > 0.1 ? DIV_ZERO_ERROR : [-1];
+        },
+      },
       evaluations: budget,
     });
-    assert.ok(!isSpreadsheetErrorValue(found) && found.evaluations <= budget && !found.converged, JSON.stringify(found));
+    assert.ok(!isSpreadsheetErrorValue(found) && !found.converged, JSON.stringify(found));
+    assert.equal(found.evaluations, calls.f + calls.g);
+    assert.ok(found.evaluations <= budget && calls.rejected > 0, JSON.stringify(calls));
   });
 
-  it("never takes a point where a constraint LAMBDA fails, and stops at the edge of where it holds", () => {
+  it("never takes a point where a constraint LAMBDA fails, and goes on to the minimum where it holds", () => {
+    const failures = { count: 0 };
     const found = constrainedMinimum({
       start: [0],
       box: [{ lower: -Infinity, upper: Infinity }],
       objective: ([x = 0]) => (x - 1) ** 2,
-      constraints: { linearEqualities: NO_ROWS, linearInequalities: NO_ROWS, inequalities: ([x = 0]) => (x > 0.5 ? DIV_ZERO_ERROR : [x - 0.5]) },
+      constraints: {
+        linearEqualities: NO_ROWS,
+        linearInequalities: NO_ROWS,
+        inequalities: ([x = 0]) => {
+          failures.count += x > 0.6 ? 1 : 0;
+          return x > 0.6 ? DIV_ZERO_ERROR : [x * x - 0.25];
+        },
+      },
       evaluations: 100000,
     });
-    assert.ok(!isSpreadsheetErrorValue(found) && (found.x[0] ?? Number.NaN) <= 0.5, JSON.stringify(found));
+    assert.ok(!isSpreadsheetErrorValue(found) && found.converged && Math.abs((found.x[0] ?? Number.NaN) - 0.5) < 1e-6, JSON.stringify(found));
+    assert.ok(failures.count > 0);
+  });
+
+  it("answers a constraint LAMBDA's error where its difference fails and the box leaves no room behind, and differences no fixed coordinate", () => {
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),0,0,2,,,,,,LAMBDA(p,IF(p>0,1/0,-1)))"), ["#DIV/0!"]);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,p^2),2,0,2,,,,,,LAMBDA(p,IF(p<2,1/0,-1)))"), ["#DIV/0!"]);
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{0,1},{0,-5},{0,5},,,,,,LAMBDA(p,IF(INDEX(p,1)<>0,1/0,INDEX(p,2)-3)))", [0, 0], 0);
   });
 });

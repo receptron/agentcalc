@@ -11,7 +11,7 @@ import { choleskyLower, factorTimes, type LdlFactor } from "./ldl-factor-math";
 import type { Matrix } from "./matrix-math";
 import { solveQuadraticProgramWithMultipliers } from "./quadratic-program-math";
 import { factoredProgram, unfactored, type UncurvedProgram } from "./slsqp-factored-math";
-import { keptRows, type KeptRows } from "./slsqp-rank-math";
+import { keptRows, type KeptRows, type SlopeAlong } from "./slsqp-rank-math";
 import { diagonalExponents, scaledSubproblem, unscaledStep } from "./slsqp-scaling-math";
 // δ's curvature in the relaxed subproblem, against B's: large, so δ stays 0 whenever the constraints allow.
 const RELAXATION_WEIGHT = 1e6;
@@ -35,6 +35,8 @@ export interface SubproblemInput extends Linearised {
   box: VariableBound[];
   /** How far apart two values may be and still say the same, as the search judges a row met. */
   valueTolerance?: number;
+  /** g's measured slope along a direction, which the rank decision confirms a twin by. */
+  slopeAlong?: SlopeAlong;
 }
 
 /** The step, how far the constraints were relaxed (0: not at all, 1: wholly), and the multipliers at the step. */

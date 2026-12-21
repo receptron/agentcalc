@@ -13,7 +13,8 @@ const NOISE = 1e-9;
 const FREE: VariableBound = { lower: -Infinity, upper: Infinity };
 const VALUE_TOLERANCE = 1e-9;
 
-/** Rows with `differenced` trailing ones of each kind, over a free box of `size` unless given. */
+/** Rows with `differenced` trailing ones of each kind, over a free box of `size` unless given; g measures flat along
+ *  every direction (each suspect row a twin) unless `slopeAlong` says otherwise. */
 const rows = (partial: Partial<RankRows> & { size?: number }): RankRows => ({
   inequalityGradients: [],
   inequalityValues: [],
@@ -22,8 +23,10 @@ const rows = (partial: Partial<RankRows> & { size?: number }): RankRows => ({
   differenced: { inequalities: 0, equalities: 0 },
   box: Array.from({ length: partial.size ?? 2 }, () => FREE),
   valueTolerance: VALUE_TOLERANCE,
+  slopeAlong: () => 0,
   ...partial,
 });
+const ONE_DIFFERENCED_INEQUALITY = { inequalities: 1, equalities: 0 };
 
 describe("the rank decision leaves out a differenced row that says nothing new", () => {
   it("leaves out a gradient that is noise beside its value, as a one-sided difference of a zero slope at a bound", () => {
@@ -231,11 +234,84 @@ describe("the subproblem over the rows the rank decision keeps", () => {
       inequalityValues: [0],
       valueTolerance: VALUE_TOLERANCE,
     };
-    const step = subproblemStep({ ...input, differenced: { inequalities: 1, equalities: 0 } });
+    const step = subproblemStep({ ...input, differenced: ONE_DIFFERENCED_INEQUALITY, slopeAlong: () => 0 });
     assert.ok(!isSpreadsheetErrorValue(step));
     assert.ok(Math.abs((step.d[0] ?? Number.NaN) + 1) < 1e-12 && Math.abs((step.d[1] ?? Number.NaN) - 1) < 1e-12, String(step.d));
     assert.deepEqual(step.inequalityMultipliers, [0]);
     const exact = subproblemStep(input);
     assert.ok(!isSpreadsheetErrorValue(exact) && Math.abs(exact.d[0] ?? Number.NaN) < 1e-6, String(isSpreadsheetErrorValue(exact) ? exact : exact.d));
+  });
+});
+
+describe("the rank decision confirms a suspect row by g's measured slope", () => {
+  const besideEquality = (slopeAlong: RankRows["slopeAlong"]): boolean[] =>
+    keptRows(
+      rows({
+        equalityGradients: [[1, 0]],
+        equalityValues: [0],
+        inequalityGradients: [[1, 2 ** -24]],
+        inequalityValues: [0],
+        differenced: ONE_DIFFERENCED_INEQUALITY,
+        slopeAlong,
+      }),
+    ).inequalities;
+
+  it("keeps a row whose slope along the direction it adds is its own, however small beside its length", () => {
+    assert.deepEqual(
+      besideEquality(() => 2 ** -24),
+      [true],
+    );
+    assert.deepEqual(
+      besideEquality(() => 0),
+      [false],
+    );
+  });
+
+  it("keeps a suspect row where the slope cannot be measured, or nothing measures it", () => {
+    assert.deepEqual(
+      besideEquality(() => undefined),
+      [true],
+    );
+    assert.deepEqual(besideEquality(undefined), [true]);
+  });
+
+  it("measures along the direction the row adds, a unit vector over every coordinate", () => {
+    const directions: number[][] = [];
+    keptRows(
+      rows({
+        box: [FREE, FREE, { lower: 0, upper: 0 }],
+        equalityGradients: [[1, 0, 5]],
+        equalityValues: [0],
+        inequalityGradients: [[1, 2 ** -24, 0]],
+        inequalityValues: [0],
+        differenced: ONE_DIFFERENCED_INEQUALITY,
+        slopeAlong: (_, direction) => {
+          directions.push(direction);
+          return 0;
+        },
+      }),
+    );
+    assert.deepEqual(directions, [[0, 1, 0]]);
+  });
+});
+
+describe("the rank decision measures a small gradient and reads exact inequalities as rays", () => {
+  it("leaves out a gradient small beside its value only where g's slope along it is small too", () => {
+    const nearlyFlat = (slope: number): boolean[] =>
+      keptRows(rows({ size: 1, inequalityGradients: [[1e-6]], inequalityValues: [1], differenced: ONE_DIFFERENCED_INEQUALITY, slopeAlong: () => slope }))
+        .inequalities;
+    assert.deepEqual(nearlyFlat(1e-9), [false]);
+    assert.deepEqual(nearlyFlat(1e-6), [true]);
+  });
+
+  it("reads opposite exact inequalities as the equality they make, in either order", () => {
+    const pair = [
+      [1, 1],
+      [-1, -1],
+    ];
+    [pair, [...pair].reverse()].forEach((exact) => {
+      const kept = keptRows(rows({ inequalityGradients: [...exact, [-1 - NOISE, -1]], inequalityValues: [0, 0, 0], differenced: ONE_DIFFERENCED_INEQUALITY }));
+      assert.deepEqual(kept.inequalities, [true, true, false]);
+    });
   });
 });

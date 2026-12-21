@@ -16,14 +16,20 @@ differenced rows that are nearly dependent or nearly zero.
   counts against the budget.
 - One rank decision (`slsqp-rank-math.ts`, pure): before each subproblem, over equalities, inequalities and the box
   sides x rests on, with coordinates the box fixes removed first. Exact rows are always kept (QUADPROG judges their
-  dependence). A differenced row may be left out only where it says nothing the kept rows do not: its gradient is
-  noise beside its value, or a combination of kept rows (equalities free, inequalities and box sides with weights
-  ≥ 0) whose values imply its own. The tolerance is a forward difference's error with room (`DIFFERENCE_SHARE`
-  against the larger of the row's length and its value); value agreement uses the search's own feasibility level
-  plus the weights' uncertainty. Equalities are judged first, then inequalities, the tightest first.
+  dependence). A differenced row may be left out only where a measurement confirms it says nothing the kept rows do
+  not. A forward difference cannot tell a twin whose rounding differs from a row with a small slope of its own, so
+  a row whose gradient is nearly a combination of kept rows (equalities free, inequalities and box sides with
+  weights ≥ 0) whose values imply its own is only suspect; it is left out when a central difference of its LAMBDA
+  along the direction it adds (exactly at right angles to the rows the fit leans on) finds no slope. Likewise a
+  gradient small beside its value is left out only when the measured slope along it is small too. No measurement
+  (the box, the budget, an error) keeps the row. Exact inequalities become references as rays, so opposite pairs
+  read as the equality they make in either order. Equalities are judged first, then inequalities, the tightest
+  first.
 - Left-out rows get multiplier 0. Where every missed row is left out (a zero slope at a bound, differenced
   one-sidedly), the iteration goes to restoration as a wholly relaxed one does, and where restoration cannot move,
-  the subproblem's step is taken if it lowers the miss. With no LAMBDA rows no row is ever left out, so the linear
+  the subproblem's step is taken if any share of it lowers the miss at all (its linearisations do not aim at
+  the miss, so Armijo's share is not asked). The same holds where some missed rows are left out and the
+  relaxation is complete. With no LAMBDA rows no row is ever left out, so the linear
   path is unchanged.
 
 ## Verification

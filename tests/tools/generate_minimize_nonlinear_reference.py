@@ -45,6 +45,12 @@ def equal_zero(g):
     return {"type": "eq", "fun": lambda p: np.asarray(g(p), float)}
 
 
+def linear(a, b):
+    """A.x <= b as scipy's ineq b - A.x >= 0."""
+    a, b = np.array(a, float), np.array(b, float)
+    return {"type": "ineq", "fun": lambda p: b - a @ p}
+
+
 def linear_eq(a, b):
     a, b = np.array(a, float), np.array(b, float)
     return {"type": "eq", "fun": lambda p: a @ p - b}
@@ -171,6 +177,67 @@ CASES = [
         1,
         None,
         [linear_eq([[1, 1, 1]], [1])],
+    ),
+    # A row with a small slope of its own beside an equality: not a twin, and it must be kept.
+    (
+        "=MINIMIZE(LAMBDA(p,(INDEX(p,2)-0.01)^2),{0,0},,,,,,{1,0},0,LAMBDA(p,INDEX(p,1)+2^(-24)*INDEX(p,2)))",
+        lambda p: (p[1] - 0.01) ** 2,
+        [0, 0],
+        None,
+        [linear_eq([[1, 0]], [0]), at_most_zero(lambda p: p[0] + 2 ** -24 * p[1])],
+        1,
+        None,
+    ),
+    (
+        "=MINIMIZE(LAMBDA(p,(INDEX(p,2)-1)^2),{0,0},,,,,,{1,0},0,LAMBDA(p,INDEX(p,1)+2^(-24)*INDEX(p,2)))",
+        lambda p: (p[1] - 1) ** 2,
+        [0, 0],
+        None,
+        [linear_eq([[1, 0]], [0]), at_most_zero(lambda p: p[0] + 2 ** -24 * p[1])],
+        1,
+        None,
+    ),
+    # A twin of an equality that two opposite linear inequalities make, in either order.
+    (
+        "=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,{1,1;-1,-1},{1;-1},,,LAMBDA(p,(1-SUM(p))*(1+INDEX(p,1)^2)))",
+        SQUARES,
+        [1, 0],
+        None,
+        [linear([[1, 1], [-1, -1]], [1, -1]), at_most_zero(lambda p: (1 - p[0] - p[1]) * (1 + p[0] ** 2))],
+        1,
+        None,
+        [linear([[1, 1], [-1, -1]], [1, -1])],
+    ),
+    (
+        "=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,{-1,-1;1,1},{-1;1},,,LAMBDA(p,(1-SUM(p))*(1+INDEX(p,1)^2)))",
+        SQUARES,
+        [1, 0],
+        None,
+        [linear([[-1, -1], [1, 1]], [-1, 1]), at_most_zero(lambda p: (1 - p[0] - p[1]) * (1 + p[0] ** 2))],
+        1,
+        None,
+        [linear([[-1, -1], [1, 1]], [-1, 1])],
+    ),
+    # A twin whose differences disagree beyond a forward difference's rounding (a steep factor along x1).
+    (
+        "=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,LAMBDA(p,(1-SUM(p))*EXP(20*(INDEX(p,1)-1))))",
+        SQUARES,
+        [1, 0],
+        None,
+        [linear_eq([[1, 1]], [1]), at_most_zero(lambda p: (1 - p[0] - p[1]) * math.exp(20 * (p[0] - 1)))],
+        1,
+        None,
+        [linear_eq([[1, 1]], [1])],
+    ),
+    # A zero derivative at a bound, where the first step lowers the miss only a little.
+    (
+        "=MINIMIZE(LAMBDA(p,(p-0.01)^2),0,0,2,,,,,,LAMBDA(p,1-p^3))",
+        lambda p: (p[0] - 0.01) ** 2,
+        [0],
+        [(0, 2)],
+        [at_most_zero(lambda p: 1 - p[0] ** 3)],
+        1,
+        None,
     ),
     # A zero derivative at a bound, which a one-sided difference cannot resolve: the step follows f to 2.
     (

@@ -48,13 +48,15 @@ export function forwardGradient(f: (x: number[]) => number, x: number[], value: 
 const FREE: VariableBound = { lower: -Infinity, upper: Infinity };
 
 /** Each of g's values differenced along coordinate k as `partial` differences f: ahead by scipy's step, and where g
- *  fails or is not finite there, the same step back; g's error, or #NUM!, where it fails on both sides. */
+ *  fails or is not finite there, the same step back; g's error, or #NUM!, where it fails on both sides or the box
+ *  leaves no room behind. A coordinate the box fixes has no slope. */
 function partials(g: (x: number[]) => Read<number[]>, x: number[], values: number[], index: number, side: VariableBound): Read<number[]> {
   const at = x[index] ?? 0;
+  if (!(side.lower < side.upper)) return values.map(() => 0);
   const slopesAlong = (step: number): Read<number[]> => {
     const target = Math.min(Math.max(at + step, side.lower), side.upper);
     const width = target - at;
-    if (width === 0) return values.map(() => 0);
+    if (width === 0) return NUM_ERROR;
     const moved = g(x.map((entry, position) => (position === index ? target : entry)));
     if (isSpreadsheetErrorValue(moved)) return moved;
     const slopes = values.map((value, row) => ((moved[row] ?? Number.NaN) - value) / width);
@@ -62,7 +64,9 @@ function partials(g: (x: number[]) => Read<number[]>, x: number[], values: numbe
   };
   const step = scipyStep(at, side);
   const ahead = slopesAlong(step);
-  return isSpreadsheetErrorValue(ahead) ? slopesAlong(-step) : ahead;
+  if (!isSpreadsheetErrorValue(ahead)) return ahead;
+  const behind = slopesAlong(-step);
+  return isSpreadsheetErrorValue(behind) && Math.min(Math.max(at - step, side.lower), side.upper) === at ? ahead : behind;
 }
 
 /** The Jacobian of g's values at x, one row per value, by scipy's forward differences. */
