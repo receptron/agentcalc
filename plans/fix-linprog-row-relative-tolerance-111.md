@@ -39,4 +39,7 @@ a second solve whose answer replaces the first) turned some answer main gets rig
 - `tests/engine/test_statedProgram.ts`: the judge both ways — met and missed rows of each kind, tiny rows, rounding
   around 0, exact cancellation, infinite and NaN right sides, upper bounds, non-finite points.
 - Main's code copied verbatim beside this branch over generated programs, each against scipy: no answer main gets
-  right becomes wrong or `#NUM!`. See the PR for the counts and the command.
+  right becomes wrong or `#NUM!`. The harness is a scratch script, so the PR records the families, the scipy version
+  and the counts on the final head.
+- A plain double pass decides rows its rounding bound proves met, before the exact comparison: a generated property in
+  `test_statedProgram.ts` holds that it never meets a row the exact comparison refuses.

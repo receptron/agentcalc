@@ -2,7 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { meetsStatedBound, meetsStatedProgram, meetsStatedRow } from "../../src/engine/functions/stated-program-math.ts";
+import { isPlainlyMet, meetsExactly, meetsStatedBound, meetsStatedProgram, meetsStatedRow } from "../../src/engine/functions/stated-program-math.ts";
 
 const TOLERANCE = 1e-9;
 const unbounded = { lower: 0, upper: Number.POSITIVE_INFINITY };
@@ -35,6 +35,11 @@ describe("meetsStatedRow", () => {
     assert.ok(!meetsStatedRow([1], 1, [1 + 3e-9], false, TOLERANCE));
   });
 
+  it("counts a large value at its own size in the allowance", () => {
+    assert.ok(meetsStatedRow([-1, -1], 0, [-1e10, 1e10 - 15], true, TOLERANCE));
+    assert.ok(!meetsStatedRow([-1, -1], 0, [-1e10, 1e10 - 25], true, TOLERANCE));
+  });
+
   it("keeps a miss exactly at the allowance, and refuses one past it by the smallest term", () => {
     assert.ok(meetsStatedRow([5], 0, [1e-9], false, TOLERANCE));
     assert.ok(meetsStatedRow([1, 1e-20], 0, [1e-9, 1e-9], false, TOLERANCE));
@@ -52,6 +57,8 @@ describe("meetsStatedRow", () => {
     assert.ok(meetsStatedRow([1, 1, 1], 1, [1e20, 1, -1e20], true, 0));
     assert.ok(!meetsStatedRow([1, 1, 1], 0, [1e20, 1, -1e20], true, 0));
     assert.ok(meetsStatedRow([1, 1, -1], 1, [1e20, 1, 1e20], true, 0));
+    assert.ok(!isPlainlyMet([1, 1, 1], 0.5, [1e20, 1, -1e20], false, 0));
+    assert.ok(!meetsStatedRow([1, 1, 1], 0.5, [1e20, 1, -1e20], false, 0));
   });
 
   it("always meets a right side of +∞, and never a right side that is −∞ or not a number", () => {
@@ -105,5 +112,40 @@ describe("meetsStatedProgram", () => {
     assert.ok(meetsStatedProgram(program, [0], TOLERANCE));
     assert.ok(!meetsStatedProgram(program, [Number.NaN], TOLERANCE));
     assert.ok(!meetsStatedProgram(program, [Number.POSITIVE_INFINITY], TOLERANCE));
+  });
+});
+
+const SEED = Number(process.env["STATED_SEED"] ?? 358);
+const GENERATED_ROWS = 20_000;
+
+/** A seeded generator of doubles across the range: whole numbers, decimals, wide, huge and subnormal values, and 0. */
+function generator(seed: number): () => number {
+  const state = { seed };
+  const random = (): number => (state.seed = (state.seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const kinds = [
+    () => Math.floor(random() * 2 ** 53),
+    () => Number((random() * 100).toFixed(3)),
+    () => random() * 2 ** Math.floor(random() * 200 - 100),
+    () => random() * 2 ** Math.floor(1000 + random() * 23),
+    () => random() * 2 ** Math.floor(-1074 + random() * 60),
+    () => 0,
+  ];
+  return () => (random() < 0.5 ? -1 : 1) * (kinds[Math.floor(random() * kinds.length)] ?? (() => 0))();
+}
+
+describe(`isPlainlyMet (seed ${SEED}; rerun with STATED_SEED=<seed>)`, () => {
+  it("never meets a row the exact comparison refuses, near the allowance or anywhere", () => {
+    const value = generator(SEED);
+    Array.from({ length: GENERATED_ROWS }).forEach((_, at) => {
+      const coefficients = Array.from({ length: 1 + (at % 5) }, value);
+      const x = coefficients.map(value);
+      const dot = coefficients.reduce((total, coefficient, index) => total + coefficient * (x[index] ?? 0), 0);
+      const size = coefficients.reduce((total, coefficient, index) => total + Math.abs(coefficient) * Math.max(1, Math.abs(x[index] ?? 0)), 0);
+      const tolerance = at % 2 === 0 ? TOLERANCE : 0;
+      const rhs = [dot, dot - tolerance * size, dot + tolerance * size, value()][at % 4] ?? 0;
+      const equality = at % 3 === 0;
+      if (!Number.isFinite(rhs) || !isPlainlyMet(coefficients, rhs, x, equality, tolerance)) return;
+      assert.ok(meetsExactly(coefficients, rhs, x, equality, tolerance), JSON.stringify({ coefficients, rhs, x, equality, tolerance }));
+    });
   });
 });

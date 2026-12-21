@@ -34,14 +34,36 @@ function allowanceOf(coefficients: readonly number[], rhs: number, x: readonly n
   return size.filter(([value]) => value !== 0).flatMap(([value, power]) => productPieces(scaledOf(value, power), scaledOf(tolerance)));
 }
 
-/** Whether x keeps a·x ≤ b (or = b) within `tolerance` of the row's own size. A right side of +∞ is always met. */
-export function meetsStatedRow(coefficients: readonly number[], rhs: number, x: readonly number[], equality: boolean, tolerance: number): boolean {
-  if (!equality && rhs === Infinity) return true;
-  if (![...coefficients, rhs].every(Number.isFinite)) return false;
+// A double's rounding unit, and the share of the allowance a plain sum's miss and rounding must stay inside to decide.
+const UNIT_ROUNDOFF = 2 ** -53;
+const PLAIN_SHARE = 0.5;
+
+/** Whether the plain double sum proves the row met: its miss and a bound on its rounding lie well inside the allowance.
+ *  False only means the exact comparison must decide. */
+export function isPlainlyMet(coefficients: readonly number[], rhs: number, x: readonly number[], equality: boolean, tolerance: number): boolean {
+  const products = coefficients.map((coefficient, at) => coefficient * (x[at] ?? 0));
+  const excess = products.reduce((total, product) => total + product, -rhs);
+  const magnitude = products.reduce((total, product) => total + Math.abs(product), Math.abs(rhs));
+  const size = coefficients.reduce((total, coefficient, at) => total + Math.abs(coefficient) * Math.max(1, Math.abs(x[at] ?? 0)), Math.abs(rhs));
+  const terms = coefficients.length + 1;
+  const rounding = 2 * (terms + 1) * UNIT_ROUNDOFF * magnitude + terms * Number.MIN_VALUE;
+  const reach = (equality ? Math.abs(excess) : excess) + rounding;
+  return Number.isFinite(reach) && Number.isFinite(size) && reach <= PLAIN_SHARE * tolerance * size;
+}
+
+/** Whether the row's miss, worked exactly, is within its allowance, worked exactly: the sign of their difference. */
+export function meetsExactly(coefficients: readonly number[], rhs: number, x: readonly number[], equality: boolean, tolerance: number): boolean {
   const excess: Piece[] = [...productsOf(coefficients, x), [-rhs, 0]];
   const allowance = allowanceOf(coefficients, rhs, x, tolerance);
   const notAbove = signOf([...excess, ...allowance.map(negated)]) <= 0;
   return equality ? notAbove && signOf([...excess, ...allowance]) >= 0 : notAbove;
+}
+
+/** Whether x keeps a·x ≤ b (or = b) within `tolerance` of the row's own size. A right side of +∞ is always met. */
+export function meetsStatedRow(coefficients: readonly number[], rhs: number, x: readonly number[], equality: boolean, tolerance: number): boolean {
+  if (!equality && rhs === Infinity) return true;
+  if (![...coefficients, rhs].every(Number.isFinite)) return false;
+  return isPlainlyMet(coefficients, rhs, x, equality, tolerance) || meetsExactly(coefficients, rhs, x, equality, tolerance);
 }
 
 /** Whether a value meets its bounds, each judged as a row in its own terms. */

@@ -167,6 +167,8 @@ export function solveLinearProgram(spec: LinearProgramSpec, meter: WorkMeter = u
   if (result.kind !== "optimal") return NUM_ERROR;
   const optimum = optimumOf(spec, variables, result);
   const meets = (x: number[]): boolean => meetsStatedProgram(spec, x, STATED_TOLERANCE);
-  if (!meets(pointOf(variables, result)) && !meets(optimum.x)) return NUM_ERROR;
+  const point = pointOf(variables, result);
+  const rounded = optimum.x.some((value, at) => value !== point[at]);
+  if (!meets(point) && !(rounded && meets(optimum.x))) return NUM_ERROR;
   return [...optimum.x, optimum.fun].every(Number.isFinite) ? optimum : NUM_ERROR;
 }
