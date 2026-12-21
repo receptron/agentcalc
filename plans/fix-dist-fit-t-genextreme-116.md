@@ -37,13 +37,17 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
   arithmetic a spike never settles; in doubles a climb that stalls with no rise at all could, which the room test and
   the shape bound below catch in the cases checked.
 - **The answer.** A fit's loc is a double. Where the settled point's loc is one, it is the answer. Otherwise the
-  answer is the higher of the peaks with loc held at the two doubles about it, each settled and judged as a held fit
-  (its room, and genextreme's shape bound): far from 0 the best representable fit need not sit at the nearest double,
+  answer is the higher of the peaks with loc held at the two doubles about it, each settled with its room judged about
+  that double, and admitted by the free fit's own test (genextreme's free shape bound, t's normal limit): far from 0 the best representable fit need not sit at the nearest double,
   and either double can fail on its own (a value outside the support, a spike on a value). Each held climb starts with
   genextreme's end where the point had it (the scale moved by c times loc's move). A free candidate's loc is carried
   from the search's standardised units, not rounded on restoring.
 - **t's normal limit** is the normal at the mean, from deviations about a value, so data far from 0 keep the mean's
-  rest: no double need hold the mean.
+  rest: no double need hold the mean. Its loglik is formed in logs from deviations scaled by the largest, and a peak
+  must clear it by rounding's share of it and of one per value. It is t's `keeps`, applied to the settled point at its
+  carried loc before any double is tried, so a climb toward the normal cannot become a fit through rounding loc.
+- **The free search** standardises offsets from the smallest value, carried back past loc's double, so far from 0
+  neither the values' order nor the mean's rounding moves the candidates.
 - **Room.** The settled point counts only where, for some chart, each probe (a positive parameter halved and doubled)
   is another point with a finite loglik in the chart, and, where the point is a fit (loc a double), in the fit too: on
   a spike's floor the chart still resolves a gap no fit can hold. A probe that rounds back to the point (a subnormal
@@ -80,6 +84,9 @@ Every other family is unchanged: an old-vs-new run over generated samples gives 
 genextreme's log-density, whose c ≠ 0 branch is now written through its log t.
 
 ## Left as it is
+
+- Far from 0 the answer is the best fit a double holds about the peak each climb reaches. A second mode no start
+  reaches is not searched, near 0 or far.
 
 - t with loc held a little off a value can have a peak whose room test leaves the arithmetic: halving the scale
   overflows t's log-density, which is `#NUM!` as on main. That limit is t's density, shared with `DIST`, not this fix.

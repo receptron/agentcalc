@@ -258,8 +258,15 @@ interface HeldFit {
   held: number | null;
 }
 
-/** The candidate polished: settled within MAX_ROUNDS with room around it, then as the highest fit with room about its
- *  own loc that keeps admits; else null. */
+/** Whether a settled point may stand for a peak: room about it, and keeps admits it at its own loglik (the carried loc's,
+ *  so a climb toward a limit is refused before rounding loc can turn it into a fit). */
+function isAnswerable(family: SpikeFamily, values: readonly number[], point: Point, held: number | null, keeps: Keeps): boolean {
+  const chart = centredChart(family, values, point.fit, held, point.locLow);
+  return hasRoom(family, values, point.fit, held, point.locLow) && keeps(point.fit, chart.loglik(chart.start));
+}
+
+/** The candidate polished: settled within MAX_ROUNDS as a point keeps admits with room around it, then as the highest
+ *  fit keeps admits with room about its own loc; else null. */
 export function polishedPeak(
   family: SpikeFamily,
   values: readonly number[],
@@ -268,20 +275,21 @@ export function polishedPeak(
   { candidateLow = 0, rounds = MAX_ROUNDS, keeps = () => true }: PolishOptions = {},
 ): FamilyParameters | null {
   const point = settledPoint(family, values, { fit: candidate, locLow: held === null ? candidateLow : 0 }, held, rounds);
-  const roomy = point !== null && hasRoom(family, values, point.fit, held, point.locLow);
-  const fits = roomy ? representable(family, values, point, held, rounds) : [];
+  const fits = point !== null && isAnswerable(family, values, point, held, keeps) ? representable(family, values, point, held, rounds) : [];
   return (
     fits
-      .filter(({ fit, held: about }) => keeps(fit) && hasRoom(family, values, fit, about))
-      .map(({ fit }) => ({ fit, loglik: sampleLoglik(family, fit, values) }))
+      .map(({ fit, held: about }) => ({ fit, about, loglik: sampleLoglik(family, fit, values) }))
+      .filter(({ fit, about, loglik }) => keeps(fit, loglik) && hasRoom(family, values, fit, about))
       .reduce<{ fit: FamilyParameters; loglik: number } | null>((best, next) => (best === null || next.loglik > best.loglik ? next : best), null)?.fit ?? null
   );
 }
+
+/** Which polished points may be answered, given the loglik they reach. */
+type Keeps = (fit: FamilyParameters, loglik: number) => boolean;
 
 export interface PolishOptions {
   /** The rest of a free candidate's loc below its double. */
   candidateLow?: number;
   rounds?: number;
-  /** Which polished fits may be answered. */
-  keeps?: (fit: FamilyParameters) => boolean;
+  keeps?: Keeps;
 }

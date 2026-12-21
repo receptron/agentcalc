@@ -39,7 +39,7 @@ interface Search {
   unstandardised?: boolean;
   /** A family whose likelihood has a spike: its candidates are polished (spike-polish.ts) and kept only as peaks that
    *  `keeps` admits, since polishing can carry a candidate into a region with no peak. */
-  spike?: { family: SpikeFamily; keeps: (fit: FamilyParameters, values: number[], loc: number | null) => boolean };
+  spike?: { family: SpikeFamily; keeps: (fit: FamilyParameters, values: number[], loc: number | null, loglik: number) => boolean };
 }
 
 const [LOWER_QUARTILE, MEDIAN, UPPER_QUARTILE] = [0.25, 0.5, 0.75];
@@ -100,27 +100,29 @@ function climbed(search: Search, data: Standardised, held: number | null): Famil
 /** Every finite admissible climb, converged or not (polishing settles one still rising), in the user's units. A held
  *  loc is the standardised data's origin, so one a few ulps off a value stays off it; it comes back as given (−0 too). */
 function candidates(search: Search, values: number[], loc: number | null): Point[] {
-  const data = standardised(values, loc);
+  const anchor = loc === null ? smallest(values) : 0;
+  const data = loc === null ? standardised(values.map((x) => x - anchor)) : standardised(values, loc);
   if (data === null) return [];
   const held = loc === null ? null : 0;
   const { likelihood, admissible } = climbing(search, data, held);
   return simplexClimbs(likelihood, search.starts(data, held), search.bounds?.(held))
     .filter((climb) => Number.isFinite(climb.value) && admissible(climb.x))
-    .map((climb) => restoredCarried(search.unpack(climb.x, held, data), data, loc));
+    .map((climb) => restoredCarried(search.unpack(climb.x, held, data), data, loc, anchor));
 }
 
-/** The fit in the user's units, a free loc carried past its double, which restoring would round away. */
-function restoredCarried(standard: FamilyParameters, data: Standardised, held: number | null): Point {
+/** The fit in the user's units. A free loc is searched as an offset from the smallest value, which far from 0 neither
+ *  the values' order nor their mean's rounding moves, and is carried past its double, which restoring would round away. */
+function restoredCarried(standard: FamilyParameters, data: Standardised, held: number | null, anchor: number): Point {
   const fit = restored(standard, data);
   if (held !== null) return { fit: { ...fit, loc: held }, locLow: 0 };
-  const [loc, locLow] = twoSum(data.centre, data.spread * standard.loc);
+  const [loc, locLow] = twoSum(anchor, data.centre + data.spread * standard.loc);
   return { fit: { ...fit, loc }, locLow };
 }
 
 /** The highest peak polishing keeps of a spike family's candidates. */
 function polishedClimb(search: Search, { family, keeps }: NonNullable<Search["spike"]>, values: number[], loc: number | null): FamilyParameters | null {
   const kept = candidates(search, values, loc).flatMap(({ fit, locLow }) => {
-    const peak = polishedPeak(family, values, fit, loc, { candidateLow: locLow, keeps: (polished) => keeps(polished, values, loc) });
+    const peak = polishedPeak(family, values, fit, loc, { candidateLow: locLow, keeps: (polished, loglik) => keeps(polished, values, loc, loglik) });
     return peak === null ? [] : [{ peak, loglik: sampleLoglik(family, peak, values) }];
   });
   return kept.reduce<(typeof kept)[number] | null>((best, next) => (best === null || next.loglik > best.loglik ? next : best), null)?.peak ?? null;
@@ -165,26 +167,27 @@ const t: Search = {
   family: "t",
   unpack: locScaleVector(Math.exp),
   starts: locStarts(tStarts),
-  spike: { family: "t", keeps: () => true },
+  spike: { family: "t", keeps: (_fit, values, loc, loglik) => isAboveNormalLimit(values, loc, loglik) },
 };
 
 /** The highest loglik of t's limit as df grows, the normal: at loc (the mean when not held, which no double need hold)
- *  and the root mean square about it. Deviations are taken from a value first, so data far from 0 keep the mean's rest. */
+ *  and the root mean square about it. Deviations are taken from a value first, so data far from 0 keep the mean's rest,
+ *  and scaled by the largest before squaring, so neither the variance nor 2π times it leaves the doubles. */
 function normalLimit(values: number[], loc: number | null): number {
   const offsets = values.map((x) => x - (loc ?? values[0] ?? Number.NaN));
   const mean = loc === null ? numpyMean(offsets) : 0;
-  const variance = numpyMean(offsets.map((x) => (x - mean) ** 2));
-  return (-values.length / 2) * (Math.log(2 * Math.PI * variance) + 1);
+  const deviations = offsets.map((x) => x - mean);
+  const largestDeviation = deviations.reduce((most, x) => Math.max(most, Math.abs(x)), 0);
+  const logVariance = 2 * Math.log(largestDeviation) + Math.log(numpyMean(deviations.map((x) => (x / largestDeviation) ** 2)));
+  return (-values.length / 2) * (Math.log(2 * Math.PI) + logVariance + 1);
 }
 
-/** As df → ∞ t's likelihood rises to the normal's; a peak no higher than that limit is the climb running
- *  toward the normal, not a peak at a finite df, and the fit is #NUM!. */
-const tFit: Fitter = (values, loc) => {
-  const peak = searched(t)(values, loc);
-  if (peak === null) return null;
+/** As df → ∞ t's likelihood rises to the normal's; a peak no higher than that limit (by rounding's share of it and of one
+ *  per value) is the climb running toward the normal, not a peak at a finite df, and the fit is #NUM!. */
+function isAboveNormalLimit(values: number[], loc: number | null, loglik: number): boolean {
   const limit = normalLimit(values, loc);
-  return sampleLoglik("t", peak, values) > limit + T_LIMIT_MARGIN * Math.abs(limit) ? peak : null;
-};
+  return loglik > limit + T_LIMIT_MARGIN * (Math.abs(limit) + values.length);
+}
 
 /** triang's vector keeps every value inside the support: c, then the roots of the gaps from the smallest
  *  value down to the lower end (left out when loc is held) and from the largest up to the upper end. A
@@ -265,7 +268,7 @@ const paretoFit: Fitter = (values, loc) => {
 };
 
 export const SHAPED_FITTERS = {
-  t: tFit,
+  t: searched(t),
   triang: searched(triang),
   pareto: paretoFit,
   genpareto: (values, loc) => searched(genpareto)(values, loc ?? 0),

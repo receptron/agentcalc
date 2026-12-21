@@ -164,13 +164,23 @@ const FAR_SAMPLES: [SpikeFamily, number[]][] = [
   ["genextreme", [0, 1, 2, 3, 4, 10, 100]],
   ["genextreme", [0, 1, 4, 5, 6, 7, 9, 10, 10, 11, 12]],
   ["t", [0, 0, 1, 2, 15]],
+  ["genextreme", [0, 0, 5, 6, 9]],
 ];
 /** Samples t fits only at their normal limit. */
 const FAR_NORMALS = [
   [0, 0, 0, 1, 2, 3, 4, 5, 7],
   [0, 0, 0, 1, 2, 4],
   [0, 0, 1, 2, 5],
+  [0, 1, 1, 1, 1, 2, 3, 8, 9, 14],
 ];
+/** Two values t fits only at its normal limit, wherever the loglik or the variance sits. */
+const NORMAL_PAIRS = [
+  [0, 1],
+  [0, 0.48394145],
+  [0, 4e-162],
+];
+/** A held t peak, and the factor its copy is scaled by, past where the variance times 2π overflows. */
+const [HELD_T_PEAK, HELD_T_SCALE] = [[1, 1, 12], 1e153];
 
 describe("polishing a candidate", () => {
   it("climb a stop short of the peak onto scipy's polished peak, at the held loc exactly", () => {
@@ -205,6 +215,21 @@ describe("polishing a candidate", () => {
     assert.equal(polishedPeak("t", repeated.values, candidate, null), null);
   });
 
+  it("keep nothing of a candidate whose loglik is not finite, or with no rounds left", () => {
+    const peak = firstPeak();
+    assert.equal(polishedPeak("genextreme", peak.values, { ...peakFit(peak), scale: 0 }, peak.loc), null);
+    assert.equal(polishedPeak("t", ROW_2, { shapes: [Number.NaN], loc: 1, scale: 1 }, null), null);
+    assert.equal(polishedPeak(peak.family, peak.values, peakFit(peak), peak.loc, { rounds: 0 }), null);
+  });
+
+  it("answer only a polished fit that keeps admits", () => {
+    const peak = firstPeak();
+    assert.equal(polishedPeak(peak.family, peak.values, peakFit(peak), peak.loc, { keeps: () => false }), null);
+    assert.notEqual(polishedPeak(peak.family, peak.values, peakFit(peak), peak.loc, { keeps: () => true }), null);
+  });
+});
+
+describe("DIST.FIT far from 0, and at its normal limit", () => {
   it("settle far from 0, where an ulp of loc is a sizeable share of the scale: the best peak held at a double about the loc", () => {
     FAR_SAMPLES.forEach(([family, offsets]) => {
       const values = offsets.map((x) => x + FAR_OFFSET);
@@ -225,19 +250,16 @@ describe("polishing a candidate", () => {
     FAR_NORMALS.forEach((offsets) => {
       [offsets, offsets.map((x) => x + FAR_OFFSET)].forEach((values) => assert.equal(fitDistribution(values, "t", null), NUM_ERROR, inspect(values)));
     });
+    NORMAL_PAIRS.forEach((values) => assert.equal(fitDistribution(values, "t", null), NUM_ERROR, inspect(values)));
   });
 
-  it("keep nothing of a candidate whose loglik is not finite, or with no rounds left", () => {
-    const peak = firstPeak();
-    assert.equal(polishedPeak("genextreme", peak.values, { ...peakFit(peak), scale: 0 }, peak.loc), null);
-    assert.equal(polishedPeak("t", ROW_2, { shapes: [Number.NaN], loc: 1, scale: 1 }, null), null);
-    assert.equal(polishedPeak(peak.family, peak.values, peakFit(peak), peak.loc, { rounds: 0 }), null);
-  });
-
-  it("answer only a polished fit that keeps admits", () => {
-    const peak = firstPeak();
-    assert.equal(polishedPeak(peak.family, peak.values, peakFit(peak), peak.loc, { keeps: () => false }), null);
-    assert.notEqual(polishedPeak(peak.family, peak.values, peakFit(peak), peak.loc, { keeps: () => true }), null);
+  it("compare t with its normal limit in logs: a scaled copy of a held peak keeps its df", () => {
+    const [unscaled, scaled] = [HELD_T_PEAK, HELD_T_PEAK.map((x) => x * HELD_T_SCALE)].map((values) => fitDistribution(values, "t", 0));
+    assert.ok("parameters" in unscaled && "parameters" in scaled, inspect({ unscaled, scaled }));
+    const [df, scaledDf] = [unscaled.parameters.shapes[0] ?? Number.NaN, scaled.parameters.shapes[0] ?? Number.NaN];
+    assert.ok(Math.abs(scaledDf - df) <= Math.sqrt(ROUND_OFF) * df, inspect({ unscaled, scaled }));
+    const shift = -HELD_T_PEAK.length * Math.log(HELD_T_SCALE);
+    assert.ok(Math.abs(scaled.logLikelihood - unscaled.logLikelihood - shift) <= Math.sqrt(ROUND_OFF) * Math.abs(shift), inspect({ unscaled, scaled }));
   });
 });
 
