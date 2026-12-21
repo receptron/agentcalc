@@ -20,6 +20,10 @@ differenced rows that are nearly dependent or nearly zero.
   (on the side the forward difference probed, the other where the box leaves no room, over a distance set by the
   coordinates it moves; never central, whose samples cancel across a kink) is within a few times that difference's own rounding of zero. No measurement
   (the box, the budget, an error) keeps the row. Every other row is kept, exact or not.
+  The rule assumes g is smooth over the span its measurement covers, as scipy's single forward probe does.
+  Non-smooth rows are a documented limit, not something more probes chase: probes of mixed sign across
+  coordinates, a forward probe that failed and was retried backward, or a feature narrower than the measurement's
+  step can make a real slope read as flat, and the search may stop at a worse local minimum or answer `#NUM!`.
 - Scope narrowed to part of #148: the issue's rank decision over twin rows (a differenced row implied by kept rows)
   was tried over two review rounds and failed both ways — dropping real rows with small slopes (a silent wrong
   answer) and keeping twins whose differences disagree beyond any fixed tolerance. Kept twins can stop on a false
