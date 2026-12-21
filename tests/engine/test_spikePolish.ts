@@ -193,6 +193,8 @@ const RIDGE_HELD = 1;
 const OFF_HELD = { values: [0, 1, 2, 3, 50], candidate: { shapes: [0.05], loc: 0, scale: 1e-5 }, held: -1 };
 const CARRIED_LOW = 1e-17;
 const SIGNED_ZERO_RIDGE = [100, 9.89162827795];
+/** A far t sample whose carried point keeps a loglik above floor while both fits held at its doubles fall below it. */
+const KEPT_CARRIED = { offsets: [2, 3, 4, 0, 1, 2, 3, 7], start: { shapes: [4], loc: 2, scale: 1.5 }, floor: -16.8 };
 /** A t sample whose last value, mirrored, leaves every held-at-0 t likelihood as it is. */
 const T_MIRROR = [-5.474178435810781, -0.18267581368159952, 0.999999999999998];
 /** The smallest value of a pair whose end is placed off it by many ulps, or by a few. */
@@ -315,6 +317,13 @@ describe("polishing a candidate", () => {
     const peak = firstPeak();
     assert.equal(polishedPeak(peak.family, peak.values, peakFit(peak), peak.loc, { keeps: () => false }), null);
     assert.notEqual(polishedPeak(peak.family, peak.values, peakFit(peak), peak.loc, { keeps: () => true }), null);
+  });
+
+  it("ask keeps again of each fit a double holds, not only of the carried point", () => {
+    const values = KEPT_CARRIED.offsets.map((x) => x + FAR_OFFSET);
+    const start = { ...KEPT_CARRIED.start, loc: KEPT_CARRIED.start.loc + FAR_OFFSET };
+    const keeps = (_fit: FamilyParameters, loglik: number): boolean => loglik > KEPT_CARRIED.floor;
+    assert.equal(polishedPeak("t", values, start, null, { keeps }), null);
   });
 });
 
