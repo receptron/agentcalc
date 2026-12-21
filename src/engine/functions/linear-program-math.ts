@@ -7,7 +7,7 @@
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { unmetered, type WorkMeter } from "../workMeter";
 import { solveWhole } from "./branch-and-bound-math";
-import { solveLinear, type LinearResult, type LinearRow } from "./simplex-math";
+import { solveLinear, type LinearResult, type LinearRow, type SimplexStop } from "./simplex-math";
 
 /** Rows of coefficients and their right sides. */
 export interface LinearRows {
@@ -120,10 +120,10 @@ const wholeExpressions = (spec: LinearProgramSpec, variables: VariableColumns[])
       : [],
   );
 
-/** A stop that meters each pivot as `cells` updates and stops once the budget is spent. */
-function budgetStop(cells: number, meter: WorkMeter): () => boolean {
+/** A stop that meters each pivot as the cells it is told and stops once the budget is spent. */
+function budgetStop(meter: WorkMeter): SimplexStop {
   const spent = { cells: 0 };
-  return () => {
+  return (cells) => {
     meter(cells);
     spent.cells += cells;
     return spent.cells > LINEAR_WORK_BUDGET;
@@ -152,7 +152,7 @@ export function solveLinearProgram(spec: LinearProgramSpec, meter: WorkMeter = u
   const variables = variableColumns(bounds);
   const rows = programRows(spec, bounds, variables);
   const program = { objective: overColumns(spec.c, variables).map((weight) => -weight), rows };
-  const stopped = budgetStop((rows.length + 1) * (columnCount(variables) + 2 * rows.length + 1), meter);
+  const stopped = budgetStop(meter);
   const wholes = wholeExpressions(spec, variables);
   const result = wholes.length > 0 ? solveWhole(program, wholes, stopped) : solveLinear(program, stopped);
   if (result.kind !== "optimal") return NUM_ERROR;

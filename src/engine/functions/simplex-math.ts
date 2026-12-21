@@ -121,11 +121,16 @@ function leavingRow(tableau: Tableau, column: number, width: number): number | n
 
 type PhaseEnd = { kind: "optimal"; tableau: Tableau } | { kind: "unbounded" } | { kind: "limit" };
 
+/** Told each pivot's cost in tableau cells before it is made; true stops the search. */
+export type SimplexStop = (cells: number) => boolean;
+
+const tableauCells = (tableau: Tableau, width: number): number => tableau.rows.length * (width + 1);
+
 /** Pivots until no allowed column gains, at most SIMPLEX_PIVOTS of them and while `stopped` allows. */
-function runPhase(start: Tableau, costs: number[], width: number, allowed: (column: number) => boolean, stopped: () => boolean): PhaseEnd {
+function runPhase(start: Tableau, costs: number[], width: number, allowed: (column: number) => boolean, stopped: SimplexStop): PhaseEnd {
   const state = { tableau: start };
   for (let step = 0; step < SIMPLEX_PIVOTS; step += 1) {
-    if (stopped()) return { kind: "limit" };
+    if (stopped(tableauCells(state.tableau, width))) return { kind: "limit" };
     const column = enteringColumn(state.tableau, costs, width, allowed);
     if (column === null) return { kind: "optimal", tableau: state.tableau };
     const row = leavingRow(state.tableau, column, width);
@@ -181,7 +186,7 @@ function optimumOf(program: LinearProgram, tableau: Tableau, costs: number[], wi
 }
 
 /** The two phases on a program already scaled: infeasible when phase one ends at a point some row rejects in its own terms. */
-function solveScaled(program: LinearProgram, stopped: () => boolean): LinearResult {
+function solveScaled(program: LinearProgram, stopped: SimplexStop): LinearResult {
   const variables = program.objective.length;
   const rows = program.rows.map(nonNegativeRhs);
   const { tableau, width, artificials, columns } = initialTableau(rows, variables);
@@ -201,7 +206,7 @@ function solveScaled(program: LinearProgram, stopped: () => boolean): LinearResu
 }
 
 /** Maximise the program's objective over x ≥ 0: optimal with x, or why there is no optimum (limit when `stopped` says so). */
-export function solveLinear(program: LinearProgram, stopped: () => boolean = () => false): LinearResult {
+export function solveLinear(program: LinearProgram, stopped: SimplexStop = () => false): LinearResult {
   const scaling = programScaling(program);
   return unscaledResult(solveScaled(scaledProgram(program, scaling), stopped), program, scaling);
 }

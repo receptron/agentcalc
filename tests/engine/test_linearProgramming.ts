@@ -203,6 +203,17 @@ describe("LINPROG and MILP work budget", () => {
     assert.equal(answer, NUM_ERROR);
     assert.ok(spent.cells > LINEAR_WORK_BUDGET && spent.cells <= LINEAR_WORK_BUDGET + spent.largest, `${spent.cells}`);
   });
+
+  it("meters each pivot as its tableau's cells, so a branch's added rows cost more than the root's", () => {
+    const pivots: number[] = [];
+    solveLinearProgram(jeroslow(5), (cells) => (cells > 0 ? pivots.push(cells) : undefined));
+    assert.ok(Math.max(...pivots) > (pivots[0] ?? Infinity), JSON.stringify(pivots.slice(0, 5)));
+  });
+
+  it("ends a whole search on free whole variables whose relaxation is feasible and has no whole point", () => {
+    const formula = '=MILP({-3,-4,-1,-1},{3,5,-1,-1},{2},{1,-2,-1,0;5,-1,-4,0},{-2.5;5},{"-inf","inf";-1,"inf";"-inf","inf";2,4},{1,0,1,0})';
+    assert.deepEqual(spilled(formula), ["#NUM!"]);
+  });
 });
 
 /** A generated program: up to four variables in small boxes (some open on one side), up to four rows of each kind. */

@@ -28,11 +28,18 @@ MILP's rows go through the same simplex, so it answered the issue's shapes the s
 - `branch-and-bound-math.ts`: the objective is shifted to unit size before the search, so the node-pruning tolerance is
   relative to it; the answer's value is recomputed from the given objective.
 
+- The work budget meters each pivot as the cells of the tableau it is made on (`SimplexStop`), not as the root
+  program's size. Branch and bound adds a row per level, so a deep search on main was charged far less than it did and
+  could run for hours inside its budget. This fix is needed here: a MILP whose scaled rows main wrongly judged
+  infeasible answered `#NUM!` at once on main. With its rows read rightly it runs that same long search, as its unscaled
+  form already did on main.
+
 Scaling a row by a power of two now gives the same x bit for bit, and that row's marginal times the power.
 
 ## Scope
 
-- In: the simplex behind LINPROG and MILP, and MILP's pruning, for rows, columns and objectives far from 1.
+- In: the simplex behind LINPROG and MILP, and MILP's pruning, for rows, columns and objectives far from 1; the work
+  budget's charge per pivot.
 - Out: the whole-number test (`1e-6` on a whole variable's value) is a tolerance on x itself and stays absolute, as
   scipy's `mip_feasibility_tolerance` is. QUADPROG, MINIMIZE and QUANTREG do not use this simplex.
 
@@ -44,5 +51,7 @@ Scaling a row by a power of two now gives the same x bit for bit, and that row's
   ±`SHIFT` gives the same x bit for bit, the objective times its power, and each marginal times its row's power over
   the objective's.
 - `tests/engine/test_simplexScaling.ts`: the scaling and the row test both ways.
+- The work budget: a pivot on a branch is charged more than the root's, and a whole search on free whole variables with
+  no whole point ends in `#NUM!`.
 - Old (main, verbatim) against new over generated programs, each against scipy on the unscaled program (row shifts by
   powers of two leave the feasible set exactly as it was): see the PR for the counts and the command.
