@@ -51,11 +51,24 @@ function rotate(work: Matrix, vColumns: Matrix, [i, j]: [number, number], floor:
  *  pair is rotated exactly when |cos| passes the rounding of its dot product, whatever the other columns' sizes. */
 export type RotationFloor = "matrix" | "pair";
 
+// Below this a squared length has lost digits to the subnormal range (2^-1022 is the smallest normal double).
+const SUBNORMAL_RISK = 2 ** -900;
+
+/** α, β and γ of a pair; a pair whose squared lengths near the subnormal range is first shifted together by a power
+ *  of two, exactly, which leaves the angle between the columns as it is. */
+function pairProducts(wi: readonly number[], wj: readonly number[]): [number, number, number] {
+  const products: [number, number, number] = [dot(wi, wi), dot(wj, wj), dot(wi, wj)];
+  if (Math.min(products[0], products[1]) >= SUBNORMAL_RISK) return products;
+  const exponent = scaleExponent([...wi, ...wj]);
+  const [si, sj] = [wi, wj].map((column) => column.map((value) => timesPowerOfTwo(value, -exponent)));
+  return [dot(si ?? [], si ?? []), dot(sj ?? [], sj ?? []), dot(si ?? [], sj ?? [])];
+}
+
 /** rotate judged on the pair alone: √α·√β taken apart, so two small lengths do not underflow to a zero bar, and a
- *  column whose squared length underflows to 0 has nothing to rotate. */
+ *  column whose squared length is 0 even beside its partner's scale has nothing to rotate. */
 function rotateOnOwnCosine(work: Matrix, vColumns: Matrix, [i, j]: [number, number]): boolean {
   const [wi = [], wj = []] = [work[i], work[j]];
-  const [alpha, beta, gamma] = [dot(wi, wi), dot(wj, wj), dot(wi, wj)];
+  const [alpha, beta, gamma] = pairProducts(wi, wj);
   if (alpha === 0 || beta === 0 || Math.abs(gamma) <= Number.EPSILON * wi.length * Math.sqrt(alpha) * Math.sqrt(beta)) return false;
   const rotation = jacobiRotation(alpha, beta, gamma);
   rotatePair(wi, wj, rotation);

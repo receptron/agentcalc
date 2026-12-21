@@ -76,6 +76,7 @@ const field = (name: string): unknown[] => {
 const CASES = field("tables").filter(isIterativeCase);
 const RIDGES = field("ridges").filter(isRidgeCase);
 const UNSTABLE = field("unstable").filter(isUnstableCase);
+const ample = (): WorkBudget => ({ work: Number.MAX_SAFE_INTEGER, fits: 0 });
 
 // A fill is a regression on the table's other values, so its rounding scales with the table's largest magnitude, not
 // with the fill; the engine's SVD (Jacobi) and scikit-learn's (LAPACK) round apart, and the rounds carry that on.
@@ -160,6 +161,15 @@ describe("the tables at the edges of the contract", () => {
       ),
       zero.rows.map((row) => row.map(() => 0)),
     );
+    const width = zero.rows[0]?.length ?? 0;
+    const budget = ample();
+    iterativeFill(
+      zero.rows.map((row) => row.map((cell) => (cell === "" ? Number.NaN : Number(cell)))),
+      width,
+      budget,
+    );
+    const targets = Array.from({ length: width }, (_, column) => zero.rows.some((row) => row[column] === "")).filter(Boolean).length;
+    assert.equal(budget.fits, targets, "a round that moves nothing is not repeated");
   });
 
   it("splits an exactly collinear pair evenly, where scikit-learn's fill is LAPACK's rounding", () => {
@@ -248,7 +258,17 @@ describe("the argument and error rules", () => {
 const NUMBERS = TABLE.map((row) => row.map((cell) => (typeof cell === "number" ? cell : Number.NaN)));
 // TABLE's whole work in prepareWork's, sweepWork's and updateWork's units, as the fits charge it.
 const TABLE_WORK = 2256;
-const ample = (): WorkBudget => ({ work: Number.MAX_SAFE_INTEGER, fits: 0 });
+// A table whose fits have three predictors, so each runs several sweeps; its whole work, as TABLE_WORK.
+const SWEEPING: (number | string)[][] = [
+  [1, 2, 4, 7],
+  [2, 5, 3, ""],
+  [3, 4, 9, 8],
+  [4, 8, 6, 15],
+  [5, 7, 12, 13],
+  ["", 9, 10, 20],
+];
+const SWEEPING_WORK = 13_032;
+const withBlankColumns = (rows: (number | string)[][]): (number | string)[][] => rows.map((row) => [...row, ...Array.from({ length: 500 }, () => "")]);
 
 describe("the work bound", () => {
   it("charges each fit's preparation, sweeps and updates, and answers within exactly that work", () => {
@@ -261,6 +281,14 @@ describe("the work bound", () => {
     assert.equal(Number.MAX_SAFE_INTEGER - budget.work, TABLE_WORK);
     assert.ok(Array.isArray(imputed(TABLE, "iterative", 5, TABLE_WORK)));
     assert.equal(imputed(TABLE, "iterative", 5, TABLE_WORK - 1), NUM_ERROR);
+    assert.ok(Array.isArray(imputed(SWEEPING, "iterative", 5, SWEEPING_WORK)));
+    assert.equal(imputed(SWEEPING, "iterative", 5, SWEEPING_WORK - 1), NUM_ERROR);
+  });
+
+  it("charges nothing for a column with no value, during the fits as before them", () => {
+    assert.ok(Array.isArray(imputed(withBlankColumns(TABLE), "iterative", 5, TABLE_WORK)));
+    assert.equal(imputed(withBlankColumns(TABLE), "iterative", 5, TABLE_WORK - 1), NUM_ERROR);
+    assert.ok(Array.isArray(imputed(withBlankColumns(SWEEPING), "iterative", 5, SWEEPING_WORK)));
   });
 
   it("refuses before any fit where the first round's least work passes the budget, and never overdraws it", () => {

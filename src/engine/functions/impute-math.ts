@@ -15,7 +15,7 @@ import { isMissing } from "./series-fill-math";
 // past it the call is #NUM!, so a sheet cannot stall on the quadratic search.
 export const KNN_WORK_LIMIT = 10_000_000;
 
-// iterative's bound on its work, in iterative-impute-math's units: work at the bound takes a couple of seconds.
+// iterative's bound on its work, in iterative-impute-math's units: work at the bound takes a few seconds.
 export const ITERATIVE_WORK_LIMIT = 300_000_000;
 
 export type ImputeMethod = "mean" | "median" | "most_frequent" | "knn" | "iterative";

@@ -4,7 +4,8 @@
  * column order) is fitted by BayesianRidge on the other columns over the rows that know it, and its missing
  * cells are set to the fit's prediction from those rows' current values. The rounds stop once one changes the
  * table by less than TOLERANCE × the largest known magnitude, in the largest row sum of absolute changes
- * (numpy's matrix ∞-norm), or after MAX_ROUNDS. A table with one column that has a known value is
+ * (numpy's matrix ∞-norm), or after MAX_ROUNDS; a round that changes nothing ends them too, as every later
+ * round would repeat it. A table with one column that has a known value is
  * filled by the mean, as scikit-learn returns its first fill there. Rows are numbers, NaN where missing;
  * a column with no known value stays NaN. Pure.
  */
@@ -101,10 +102,25 @@ const change = (before: Matrix, after: Matrix): number =>
     0,
   );
 
-function rounds(table: Matrix, plan: Plan, done: number): Matrix | SpreadsheetError {
-  const next = round(table, plan);
+/** The table after one more round, and whether the rounds stop there: a change below the threshold, or none at
+ *  all, as a round that moves nothing starts the next from the same table and every later round repeats it. */
+interface RoundState {
+  table: Matrix;
+  stopped: boolean;
+}
+
+function step(state: RoundState | SpreadsheetError, plan: Plan): RoundState | SpreadsheetError {
+  if (isSpreadsheetErrorValue(state) || state.stopped) return state;
+  const next = round(state.table, plan);
   if (isSpreadsheetErrorValue(next)) return next;
-  return change(table, next) < plan.threshold || done + 1 >= MAX_ROUNDS ? next : rounds(next, plan, done + 1);
+  const moved = change(state.table, next);
+  return { table: next, stopped: moved === 0 || moved < plan.threshold };
+}
+
+/** Up to MAX_ROUNDS rounds from `start`, holding only the latest table. */
+function rounds(start: Matrix, plan: Plan): Matrix | SpreadsheetError {
+  const last = Array.from({ length: MAX_ROUNDS }).reduce<RoundState | SpreadsheetError>((state) => step(state, plan), { table: start, stopped: false });
+  return isSpreadsheetErrorValue(last) ? last : last.table;
 }
 
 /** The columns with a missing cell, fewest missing first and ties in column order, as a stable argsort. */
@@ -142,7 +158,7 @@ function expanded(compact: Matrix, kept: readonly number[], width: number): Matr
 /** The rounds, refused before any fit where the first round's least work already passes the budget. */
 function planned(start: Matrix, fitPlan: Plan): Matrix | SpreadsheetError {
   const least = iterativeWork(start.length, start[0]?.length ?? 0, fitPlan.order.length);
-  return least > fitPlan.budget.work ? NUM_ERROR : rounds(start, fitPlan, 0);
+  return least > fitPlan.budget.work ? NUM_ERROR : rounds(start, fitPlan);
 }
 
 function plan(compact: Matrix, budget: WorkBudget): Plan {
