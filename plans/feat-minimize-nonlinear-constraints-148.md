@@ -30,6 +30,16 @@ differenced rows that are nearly dependent or nearly zero.
   `#N/A`, however small the miss, so scaling a row down cannot slip it under that allowance. Elsewhere the
   stops are scipy's: first-order points (a maximum included), a forward difference reading curvature as slope, and
   rows scaled within the tolerance everywhere.
+- Accepted as documented limits (review round n4; scipy reaches the minimum in each, the engine stops elsewhere
+  without an error):
+  - rows that each reach 0 in the box but miss jointly by a tolerance-sized amount:
+    `=MINIMIZE(LAMBDA(p,0.25*(INDEX(p,1)-0.5)^2+INDEX(p,2)^2),{0,0},{0,-1},1,,,,,,LAMBDA(p,(1.0000000001-INDEX(p,1)-INDEX(p,1)^4)/1024+INDEX(p,2)),LAMBDA(p,INDEX(p,2)))`
+    and `=MINIMIZE(LAMBDA(p,0.25*(INDEX(p,1)-0.5)^2+INDEX(p,2)^2),{0,0},0,2,,,,,,LAMBDA(p,HSTACK(1.0000000000004-INDEX(p,1)-INDEX(p,1)^4,SUM(p)-1)))`;
+  - the linear-row rounding limit with g_ub:
+    `=MINIMIZE(LAMBDA(p,0.12*INDEX(p,1)+0.25*INDEX(p,2)^2),{0,64},,,,,,,,LAMBDA(p,6400-INDEX(p,1)+(INDEX(p,1)*(INDEX(p,1)-6400)/1E6)^4))`;
+  - the linear-row cancellation limit with g_eq:
+    `=MINIMIZE(LAMBDA(p,2^46*(INDEX(p,1)-INDEX(p,2))-SUM(p)),{0,0},0,1,,,,,,,LAMBDA(p,INDEX(p,1)-INDEX(p,2)))`.
+  A joint check (bounds propagated across rows) is the way to close the first; it is a leftover.
 - Twins: a LAMBDA row that repeats another up to its differences' rounding can stop on a false minimum, sometimes
   where scipy goes on. Documented as a limit; a rank decision over twin rows stays open on #148.
 - With no LAMBDA rows nothing changes, so previously valid calls without LAMBDA rows are unchanged (the arity grows
