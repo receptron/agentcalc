@@ -1,9 +1,10 @@
-// A format's text section in the cell display, and the sign of a negative number that rounds to zero, both as TEXT
-// writes them. Rerun a generated case with TEXT_SECTION_DISPLAY_SEED=<seed>.
+// A format's text section in the cell display, as TEXT writes it, and the sign of a negative number that rounds to zero,
+// which the display keeps and TEXT drops. Rerun a generated case with TEXT_SECTION_DISPLAY_SEED=<seed>.
 //
 // Ground truth: Microsoft's "Review guidelines for customizing a number format" (the `@` of the text section is the
 // text typed; without a text section text is unaffected), and Excel Tips' "Getting Rid of Negative Zero Amounts"
-// (-0.000001325 with two decimals shows -0.00).
+// (-0.000001325 with two decimals shows -0.00); for TEXT, the answers Excel saved in IronCalc's TEXT workbook
+// (tests/engine/fixtures/text-rounded-zero-minus-excel.json: `TEXT(-1/3,"0")` is 0).
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -59,12 +60,12 @@ describe("a text cell under its format", () => {
 });
 
 describe("the sign of a negative that rounds to zero", () => {
-  it("is kept, as Excel shows -0 and -0.00", () => {
+  it("is kept in the display, as Excel shows -0 and -0.00, and dropped by TEXT", () => {
     assert.equal(formatWithPattern(-0.4, "0"), "-0");
     assert.equal(formatWithPattern(-0.001, "0.00"), "-0.00");
     assert.equal(formatWithPattern(-0.004, "0%"), "-0%");
     assert.equal(formatWithPattern(-0.4, "$#,##0"), "-$0");
-    assert.deepEqual(shown([{ v: -0.4, f: "0" }, { v: '=TEXT(A1,"0")' }]), ["-0", "-0"]);
+    assert.deepEqual(shown([{ v: -0.4, f: "0" }, { v: '=TEXT(A1,"0")' }]), ["-0", "0"]);
   });
 
   it("is not added where there is no negative: zero, minus zero, a negative section and a subnormal", () => {
@@ -72,6 +73,11 @@ describe("the sign of a negative that rounds to zero", () => {
     assert.equal(formatWithPattern(-0, "0"), "0");
     assert.equal(formatWithPattern(-0.4, "0;(0)"), "(0)");
     assert.equal(formatWithPattern(-Number.MIN_VALUE, "0.000"), "0.000");
+  });
+
+  it("is kept by both where no zero digit is written either: an empty # and an overflowed scaling", () => {
+    assert.deepEqual(shown([{ v: -0.4, f: "#" }, { v: '=TEXT(A1,"#")' }]), ["-", "-"]);
+    assert.deepEqual(shown([{ v: -1e307, f: "0%" }, { v: '=TEXT(A1,"0%")' }]), ["-I%", "-I%"]);
   });
 });
 
@@ -84,7 +90,11 @@ const NUMBER_CODES = ["0", "0.00", "#,##0", "0%", "$#,##0.00", "0.0E+00", "# ?/?
 
 const quoted = (format: string): string => `"${format.replaceAll('"', '""')}"`;
 
-describe(`the cell display agrees with TEXT (seed ${SEED})`, () => {
+/** What TEXT writes where the display shows `displayed`: the same, less the minus of a number written as zeros only. */
+const asTextWrites = (displayed: CellValue): CellValue =>
+  typeof displayed === "string" && !/[1-9]/.test(displayed) && displayed.includes("0") ? displayed.replace(/^-/, "") : displayed;
+
+describe(`the cell display agrees with TEXT, a rounded zero's minus aside (seed ${SEED})`, () => {
   it("for text and numbers under generated codes", () => {
     forTrials(SEED, TRIALS, (random) => {
       const [text, code] = [pick(random, TEXTS), pick(random, CODES)];
@@ -96,7 +106,7 @@ describe(`the cell display agrees with TEXT (seed ${SEED})`, () => {
         { v: `=TEXT(${number},${quoted(numberCode)})` },
       ]);
       assert.equal(row[0], row[1], `seed ${SEED}: ${text} under ${code}`);
-      assert.equal(row[2], row[3], `seed ${SEED}: ${number} under ${numberCode}`);
+      assert.equal(row[3], asTextWrites(row[2] ?? null), `seed ${SEED}: ${number} under ${numberCode}`);
     });
   });
 });

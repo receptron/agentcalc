@@ -113,7 +113,7 @@ describe("generated values: the written text when it fits, else #VALUE!", () => 
       assert.equal(answerBeside([value], `=FIXED(A1,${decimals},${noCommas})`), expectedAnswer(fixedText(value, decimals, noCommas)), `FIXED ${label}`);
       assert.equal(answerBeside([value], `=DOLLAR(A1,${decimals})`), expectedAnswer(yenText(value, decimals)), `DOLLAR ${label}`);
       assert.equal(answerBeside([value], `=USDOLLAR(A1,${decimals})`), expectedAnswer(dollarText(value, decimals)), `USDOLLAR ${label}`);
-      assert.equal(answerBeside([value], `=TEXT(A1,"${format}")`), expectedAnswer(formatWithPattern(value, format)), `TEXT ${label}`);
+      assert.equal(answerBeside([value], `=TEXT(A1,"${format}")`), expectedAnswer(formatWithPattern(value, format, "dropped")), `TEXT ${label}`);
     });
   });
 });
