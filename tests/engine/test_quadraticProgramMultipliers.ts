@@ -12,7 +12,7 @@ import {
   type SolveOptions,
 } from "../../src/engine/functions/quadratic-program-math.ts";
 import { activeSetSearch } from "../../src/engine/functions/active-set-math.ts";
-import { isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { dot, generatedProblem, times } from "./quadraticProgramGenerator.ts";
 import { scaleOf, SLACK, spilled } from "./quadraticProgramChecks.ts";
 import type { CellValue } from "../../src/engine/types.ts";
@@ -296,9 +296,28 @@ describe("QUADPROG's search where a release would be taken back short of an exac
   });
 });
 
-describe("what QUADPROG reports at a point it certifies", () => {
-  const BOX_2 = { lower: -2, upper: 2 };
+const BOX_2 = { lower: -2, upper: 2 };
 
+// ½|x|² + c·x at 0 over a·(−x + 3y + 4z) = 0, y ≤ 0 and −z ≤ 0, its equality row scaled far up by the search.
+const tinyRowProgram = (a: number, cx: number): QuadraticProgramSpec => ({
+  q: [
+    [1, 0, 0],
+    [0, 1, 0],
+    [0, 0, 1],
+  ],
+  c: [cx, -5 * 2 ** 256, 0],
+  inequalities: {
+    coefficients: [
+      [0, 1, 0],
+      [0, 0, -1],
+    ],
+    rhs: [0, 0],
+  },
+  equalities: { coefficients: [[-a, 3 * a, 4 * a]], rhs: [0] },
+  bounds: [BOX_2, BOX_2, BOX_2],
+});
+
+describe("what QUADPROG reports at a point it certifies", () => {
   it("sums the objective exactly where its terms cancel", () => {
     // Both fixed coordinates at t = 2²⁵: the linear term cancels 2.5t², leaving ½·2⁻⁵²·t² = 0.125.
     const t = 2 ** 25;
@@ -319,25 +338,18 @@ describe("what QUADPROG reports at a point it certifies", () => {
     assert.deepEqual(solveQuadraticProgram(program, AS_QUADPROG), { x: [0, 0, 0, t, t], fun: 0.125 });
   });
 
-  // ½|x|² + c·x at 0 over a·(−x + 3y + 4z) = 0, y ≤ 0 and −z ≤ 0, its equality row scaled far up by the search.
-  const tinyRowProgram = (a: number, cx: number): QuadraticProgramSpec => ({
-    q: [
-      [1, 0, 0],
-      [0, 1, 0],
-      [0, 0, 1],
-    ],
-    c: [cx, -5 * 2 ** 256, 0],
-    inequalities: {
-      coefficients: [
-        [0, 1, 0],
-        [0, 0, -1],
-      ],
-      rhs: [0, 0],
-    },
-    equalities: { coefficients: [[-a, 3 * a, 4 * a]], rhs: [0] },
-    bounds: [BOX_2, BOX_2, BOX_2],
+  it("does not answer where Q as given is not the symmetric curvature the search used", () => {
+    // The skew pair ±1E-15 symmetrises to the identity, which would certify 0; Q as given is not that, so main's error.
+    assert.deepEqual(spilled("=QUADPROG({1,1E-15,0;-1E-15,1,0;0,0,1},{0,-5,0},,,{-1,3,4},0,{-2,2;-2,0;0,2})"), ["#NUM!"]);
   });
 
+  it("leaves MINIMIZE's subproblems on main's path", () => {
+    // Its subproblem is a program MINIMIZE built, not the one a caller gave, so it is never certified.
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,-5*INDEX(p,2)),{0,0,0},-2,2,,{0,1,0;0,0,-1},{0;0},{-1,3,4},0)"), ["#NUM!"]);
+  });
+});
+
+describe("the multipliers at a point QUADPROG's search certifies", () => {
   it("gives each held row's exact multiplier, however far its row was scaled", () => {
     // Stationarity: cx − a·λ = 0, −5·2²⁵⁶ + 3a·λ + μ₁ = 0, 4a·λ − μ₂ = 0.
     [Number.MIN_VALUE, 2 ** -100].forEach((a) => {
@@ -350,13 +362,32 @@ describe("what QUADPROG reports at a point it certifies", () => {
     });
   });
 
-  it("does not answer where Q as given is not the symmetric curvature the search used", () => {
-    // The skew pair ±1E-15 symmetrises to the identity, which would certify 0; Q as given is not that, so main's error.
-    assert.deepEqual(spilled("=QUADPROG({1,1E-15,0;-1E-15,1,0;0,0,1},{0,-5,0},,,{-1,3,4},0,{-2,2;-2,0;0,2})"), ["#NUM!"]);
-  });
-
-  it("leaves MINIMIZE's subproblems on main's path", () => {
-    // Its subproblem is a program MINIMIZE built, not the one a caller gave, so it is never certified.
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,-5*INDEX(p,2)),{0,0,0},-2,2,,{0,1,0;0,0,-1},{0;0},{-1,3,4},0)"), ["#NUM!"]);
+  it("answers the point on the sheet but #NUM! from the multiplier helper where a held row's weight overflows", () => {
+    // Stationarity forces the equality's weight to 0, so the row a·y ≤ 0 weighs 5 / a: past the largest number at 2⁻¹⁰⁷⁴.
+    const program = (a: number): QuadraticProgramSpec => ({
+      q: [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ],
+      c: [0, -5, 0],
+      inequalities: {
+        coefficients: [
+          [0, a, 0],
+          [0, 0, -1],
+        ],
+        rhs: [0, 0],
+      },
+      equalities: { coefficients: [[-1, 3, 4]], rhs: [0] },
+      bounds: [BOX_2, BOX_2, BOX_2],
+    });
+    assert.deepEqual(spilled("=QUADPROG({1,0,0;0,1,0;0,0,1},{0,-5,0},{0,5e-324,0;0,0,-1},{0;0},{-1,3,4},0,{-2,2;-2,2;-2,2})"), [0, 0, 0, 0]);
+    assert.deepEqual(solveQuadraticProgramWithMultipliers(program(Number.MIN_VALUE), AS_QUADPROG), NUM_ERROR);
+    assert.deepEqual(solveQuadraticProgramWithMultipliers(program(2 ** -1021), AS_QUADPROG), {
+      x: [0, 0, 0],
+      fun: 0,
+      equalityMultipliers: [0],
+      inequalityMultipliers: [5 * 2 ** 1021, 0],
+    });
   });
 });
