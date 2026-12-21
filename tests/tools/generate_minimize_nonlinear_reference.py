@@ -10,8 +10,7 @@ compares the engine against, in the shape of minimize-constraints-reference.json
   tolerance; "x_default"/"fun_default" are scipy's answer at its default options. Where no run reports success
   (scipy stops on its line search at the minimum, status 8), the default run's x stands for both, checked here
   against the minimum known in closed form ("known"). Where a LAMBDA row repeats another up to its differences'
-  rounding, scipy stops on a false minimum as the engine once did: the answer is scipy's on the same problem with
-  that redundant row left out ("equivalent"), checked here to meet the row too.
+  rounding, scipy can stop on a false minimum; the engine is held to that same stop.
 - "infeasible": no point meets the constraints (shown by the least violation), and the engine must answer #N/A.
 Each formula's LAMBDAs are the same functions as the Python ones beside them. The engine reads g_ub(x) <= 0; scipy's
 "ineq" is fun(x) >= 0, so it is given -g_ub(x).
@@ -59,7 +58,7 @@ def linear_eq(a, b):
 SQUARES = lambda p: float(np.sum(np.square(p)))  # noqa: E731
 CIRCLE = lambda p: p[0] ** 2 + p[1] ** 2 - 1  # noqa: E731
 
-# (formula, objective, start, bounds or None, constraints, sense, known x or None[, equivalent constraints]); sense -1
+# (formula, objective, start, bounds or None, constraints, sense, known x or None); sense -1
 # is MAXIMIZE.
 CASES = [
     (
@@ -147,7 +146,7 @@ CASES = [
         [0.5, 0.5, 0],
     ),
     # Twins whose differences disagree in their rounding: (1 + x1^2) scales the row by a factor its difference along
-    # x1 rounds differently from its difference along x2.
+    # x1 rounds differently from its difference along x2. scipy stops at the start, and so does the engine.
     (
         "=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,LAMBDA(p,(1-SUM(p))*(1+INDEX(p,1)^2)))",
         SQUARES,
@@ -156,7 +155,6 @@ CASES = [
         [linear_eq([[1, 1]], [1]), at_most_zero(lambda p: (1 - p[0] - p[1]) * (1 + p[0] ** 2))],
         1,
         None,
-        [linear_eq([[1, 1]], [1])],
     ),
     (
         "=MINIMIZE(LAMBDA(p,SUMSQ(p)),{3,0},,,,,,{1,1},1,LAMBDA(p,(1-SUM(p))*(1+INDEX(p,1)^2)))",
@@ -166,7 +164,6 @@ CASES = [
         [linear_eq([[1, 1]], [1]), at_most_zero(lambda p: (1 - p[0] - p[1]) * (1 + p[0] ** 2))],
         1,
         None,
-        [linear_eq([[1, 1]], [1])],
     ),
     (
         "=MINIMIZE(LAMBDA(p,SUMSQ(p)),{2,-1,0},{-5,-5,0},{5,5,0},,,,{1,1,1},1,,LAMBDA(p,(SUM(p)-1)*(1+INDEX(p,1)^2)))",
@@ -176,9 +173,27 @@ CASES = [
         [linear_eq([[1, 1, 1]], [1]), equal_zero(lambda p: (p[0] + p[1] + p[2] - 1) * (1 + p[0] ** 2))],
         1,
         None,
-        [linear_eq([[1, 1, 1]], [1])],
     ),
-    # A row with a small slope of its own beside an equality: not a twin, and it must be kept.
+    # A row with a small slope of its own beside an equality: it must be kept, however small its slope, and however
+    # another coordinate dilutes it.
+    (
+        "=MINIMIZE(LAMBDA(p,(INDEX(p,2)-1)^2),{0,0},,,,,,{1,0},0,LAMBDA(p,INDEX(p,1)+2^(-30)*INDEX(p,2)))",
+        lambda p: (p[1] - 1) ** 2,
+        [0, 0],
+        None,
+        [linear_eq([[1, 0]], [0]), at_most_zero(lambda p: p[0] + 2 ** -30 * p[1])],
+        1,
+        None,
+    ),
+    (
+        "=MINIMIZE(LAMBDA(p,(INDEX(p,2)-0.01)^2),{0,0,0},{-1,-1,0},,,,,{1,0,0},0,LAMBDA(p,INDEX(p,1)+2^(-24)*INDEX(p,2)+1000*INDEX(p,3)^2))",
+        lambda p: (p[1] - 0.01) ** 2,
+        [0, 0, 0],
+        [(-1, None), (-1, None), (0, None)],
+        [linear_eq([[1, 0, 0]], [0]), at_most_zero(lambda p: p[0] + 2 ** -24 * p[1] + 1000 * p[2] ** 2)],
+        1,
+        None,
+    ),
     (
         "=MINIMIZE(LAMBDA(p,(INDEX(p,2)-0.01)^2),{0,0},,,,,,{1,0},0,LAMBDA(p,INDEX(p,1)+2^(-24)*INDEX(p,2)))",
         lambda p: (p[1] - 0.01) ** 2,
@@ -206,7 +221,6 @@ CASES = [
         [linear([[1, 1], [-1, -1]], [1, -1]), at_most_zero(lambda p: (1 - p[0] - p[1]) * (1 + p[0] ** 2))],
         1,
         None,
-        [linear([[1, 1], [-1, -1]], [1, -1])],
     ),
     (
         "=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,{-1,-1;1,1},{-1;1},,,LAMBDA(p,(1-SUM(p))*(1+INDEX(p,1)^2)))",
@@ -216,7 +230,6 @@ CASES = [
         [linear([[-1, -1], [1, 1]], [-1, 1]), at_most_zero(lambda p: (1 - p[0] - p[1]) * (1 + p[0] ** 2))],
         1,
         None,
-        [linear([[-1, -1], [1, 1]], [-1, 1])],
     ),
     # A twin whose differences disagree beyond a forward difference's rounding (a steep factor along x1).
     (
@@ -227,7 +240,6 @@ CASES = [
         [linear_eq([[1, 1]], [1]), at_most_zero(lambda p: (1 - p[0] - p[1]) * math.exp(20 * (p[0] - 1)))],
         1,
         None,
-        [linear_eq([[1, 1]], [1])],
     ),
     # A zero derivative at a bound, where the first step lowers the miss only a little.
     (
@@ -309,19 +321,8 @@ def tightest(objective, start, bounds, constraints, sense, size):
     return next((run for run in runs if run.success), None)
 
 
-def meets(constraints, x):
-    """Whether x meets every constraint, to KNOWN_TOLERANCE."""
-    values = [(c["type"], np.atleast_1d(c["fun"](x))) for c in constraints]
-    return all(np.all(v >= -KNOWN_TOLERANCE) if kind == "ineq" else np.all(np.abs(v) < KNOWN_TOLERANCE) for kind, v in values)
-
-
-def case(formula, objective, start, bounds, constraints, sense, known, equivalent=None):
-    if equivalent is not None:
-        default = solved(objective, start, bounds, equivalent, sense, {})
-        assert meets(constraints, default.x), (formula, default.x)
-        constraints = equivalent
-    else:
-        default = solved(objective, start, bounds, constraints, sense, {})
+def case(formula, objective, start, bounds, constraints, sense, known):
+    default = solved(objective, start, bounds, constraints, sense, {})
     if known is None:
         assert default.success, (formula, default.message)
     else:

@@ -127,13 +127,18 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
     assertLandsOn("=MINIMIZE(LAMBDA(p,IF(ABS(SUM(p)-1.235)<0.01,1/0,SUMSQ(p))),{2},,,,,,1,1,,LAMBDA(p,SUMSQ(p)-1))", [1], 1);
   });
 
-  it("leaves out a LAMBDA equality that repeats a linear one, from a feasible start or not", () => {
+  it("meets a LAMBDA equality that repeats a linear one exactly, from a feasible start or not", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))", [0.5, 0.5], 0.5);
     assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{3,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-1))", [0.5, 0.5], 0.5);
   });
 
   it("answers #N/A where a LAMBDA equality contradicts a linear twin", () => {
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-2))"), ["#N/A"]);
+  });
+
+  it("takes the subproblem's step where restoration reaches only points where f fails, and #NUM! where both do", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,IF(p>0,1/0,(p+2)^2)),0,-3,3,,,,,,LAMBDA(p,1-p^2))", [-2], 0);
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,IF(ABS(p)>0,1/0,1)),0,-3,3,,,,,,LAMBDA(p,1-p^2))"), ["#NUM!"]);
   });
 });
 
@@ -162,6 +167,31 @@ describe("the search with LAMBDA constraints: its budget and a LAMBDA's errors",
     assert.ok(!isSpreadsheetErrorValue(found) && !found.converged, JSON.stringify(found));
     assert.equal(found.evaluations, calls.f + calls.g);
     assert.ok(found.evaluations <= budget && calls.rejected > 0, JSON.stringify(calls));
+  });
+});
+
+describe("the search with LAMBDA constraints: measured and failing rows", () => {
+  it("counts the calls that measure a flat row's slope against the budget", () => {
+    const calls = { f: 0, g: 0 };
+    const found = constrainedMinimum({
+      start: [0],
+      box: [{ lower: 0, upper: 2 }],
+      objective: ([x = 0]) => {
+        calls.f += 1;
+        return (x - 2) ** 2;
+      },
+      constraints: {
+        linearEqualities: NO_ROWS,
+        linearInequalities: NO_ROWS,
+        inequalities: ([x = 0]) => {
+          calls.g += 1;
+          return [1 - x ** 3];
+        },
+      },
+      evaluations: 100000,
+    });
+    assert.ok(!isSpreadsheetErrorValue(found) && Math.abs((found.x[0] ?? Number.NaN) - 2) < 1e-6, JSON.stringify(found));
+    assert.equal(found.evaluations, calls.f + calls.g);
   });
 
   it("never takes a point where a constraint LAMBDA fails, and goes on to the minimum where it holds", () => {

@@ -14,29 +14,25 @@ differenced rows that are nearly dependent or nearly zero.
   (`forwardJacobian`, the same step as f's gradient). f's error at the start comes first; a constraint's error at the
   start is the answer, later it rejects the point (never taken, not even as Kraft's last trial). Every LAMBDA call
   counts against the budget.
-- One rank decision (`slsqp-rank-math.ts`, pure): before each subproblem, over equalities, inequalities and the box
-  sides x rests on, with coordinates the box fixes removed first. Exact rows are always kept (QUADPROG judges their
-  dependence). A differenced row may be left out only where a measurement confirms it says nothing the kept rows do
-  not. A forward difference cannot tell a twin whose rounding differs from a row with a small slope of its own, so
-  a row whose gradient is nearly a combination of kept rows (equalities free, inequalities and box sides with
-  weights ≥ 0) whose values imply its own is only suspect; it is left out when a central difference of its LAMBDA
-  along the direction it adds (exactly at right angles to the rows the fit leans on) finds no slope. Likewise a
-  gradient small beside its value is left out only when the measured slope along it is small too. No measurement
-  (the box, the budget, an error) keeps the row. Exact inequalities become references as rays, so opposite pairs
-  read as the equality they make in either order. Equalities are judged first, then inequalities, the tightest
-  first.
-- Left-out rows get multiplier 0. Where every missed row is left out (a zero slope at a bound, differenced
-  one-sidedly), the iteration goes to restoration as a wholly relaxed one does, and where restoration cannot move,
-  the subproblem's step is taken if any share of it lowers the miss at all (its linearisations do not aim at
-  the miss, so Armijo's share is not asked). The same holds where some missed rows are left out and the
-  relaxation is complete. With no LAMBDA rows no row is ever left out, so the linear
-  path is unchanged.
+- One flat-row rule (`slsqp-flat-rows-math.ts`, pure): a differenced row is left out of the subproblem only where
+  its gradient over the free coordinates (the box's fixed ones zeroed) is small beside its value and a central
+  difference of its LAMBDA along that gradient confirms the slope is too. No measurement (the box, the budget, an
+  error) keeps the row. Every other row is kept, exact or not.
+- Scope narrowed to part of #148: the issue's rank decision over twin rows (a differenced row implied by kept rows)
+  was tried over two review rounds and failed both ways — dropping real rows with small slopes (a silent wrong
+  answer) and keeping twins whose differences disagree beyond any fixed tolerance. Kept twins stop where scipy
+  stops, so the engine is held to scipy there; leaving twins out stays open on #148.
+- Left-out rows get multiplier 0. Where every missed row is left out, or some are and the relaxation is complete,
+  restoration is tried; where it cannot reach a point where f is finite, the subproblem's step is taken if any
+  share of it lowers the miss at all (its linearisations do not aim at the miss, so Armijo's share is not asked),
+  and the first failure is the answer only when both fail. With no LAMBDA rows no row is ever left out, so the
+  linear path is unchanged.
 
 ## Verification
 
 - `tests/tools/generate_minimize_nonlinear_reference.py` → `fixtures/minimize-nonlinear-reference.json` (scipy
-  1.18.1): the issue's three cases, the earlier LAMBDA cases, and twins whose differences round apart, where scipy
-  stops on a false minimum and the reference is scipy on the same problem without the redundant row.
-- `tests/engine/test_slsqpRank.ts`: the decision both ways (left out / kept) and on abnormal rows.
+  1.18.1): the issue's three cases, the earlier LAMBDA cases, rows with small slopes of their own, and twins whose
+  differences round apart, where the engine stops where scipy stops.
+- `tests/engine/test_slsqpFlatRows.ts`: the rule both ways (left out / kept) and on abnormal rows.
 - Differential: MINIMIZE/MAXIMIZE formulas and `constrainedMinimum` without LAMBDA constraints, old against new over
   generated programs, must agree exactly.

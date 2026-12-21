@@ -3,9 +3,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { referenceCases } from "./referenceFixture.ts";
-import { forwardGradient, SCIPY_STEP, scipyStep } from "../../src/engine/functions/forward-difference-math.ts";
+import { forwardGradient, forwardJacobian, SCIPY_STEP, scipyStep } from "../../src/engine/functions/forward-difference-math.ts";
 import type { VariableBound } from "../../src/engine/functions/linear-program-math.ts";
-import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 interface GradientCase {
   x: number[];
@@ -105,5 +105,49 @@ describe("the forward-difference gradient where f or the box is awkward", () => 
       NUM_ERROR,
     );
     assert.deepEqual(forwardGradient(f, [], 0, []), []);
+  });
+});
+
+describe("forwardJacobian samples g where scipy's forward difference does", () => {
+  const OPEN: VariableBound = { lower: -Infinity, upper: Infinity };
+  /** g wrapped to record each point it is called at. */
+  const traced = (g: (x: number[]) => number[] | typeof DIV_ZERO_ERROR): { calls: number[][]; g: typeof g } => {
+    const calls: number[][] = [];
+    return { calls, g: (x) => (calls.push(x), g(x)) };
+  };
+
+  it("steps each coordinate ahead by scipy's step, one call per coordinate, the others held", () => {
+    const { calls, g } = traced(([a = 0, b = 0]) => [a * b, a + b]);
+    const jacobian = forwardJacobian(g, [1, 2], [2, 3], [OPEN, OPEN]);
+    assert.deepEqual(calls, [
+      [1 + scipyStep(1, OPEN), 2],
+      [1, 2 + scipyStep(2, OPEN)],
+    ]);
+    assert.ok(!isSpreadsheetErrorValue(jacobian));
+    [2, 1, 1, 1].forEach((expected, at) => assert.ok(Math.abs((jacobian.flat()[at] ?? Number.NaN) - expected) < 1e-6, String(jacobian)));
+  });
+
+  it("turns back at an upper bound, shortens before one, and leaves a fixed coordinate alone", () => {
+    const { calls, g } = traced(([a = 0, b = 0, c = 0]) => [a + 2 * b + 3 * c]);
+    const box = [
+      { lower: 0, upper: 1 },
+      { lower: 0, upper: 1 + 1e-12 },
+      { lower: 5, upper: 5 },
+    ];
+    const jacobian = forwardJacobian(g, [1, 1, 5], [8], box);
+    assert.equal(calls.length, 2);
+    assert.ok((calls[0]?.[0] ?? Number.NaN) < 1 && (calls[1]?.[1] ?? Number.NaN) <= 1 + 1e-12, String(calls));
+    assert.ok(!isSpreadsheetErrorValue(jacobian) && jacobian[0]?.[2] === 0, String(jacobian));
+  });
+
+  it("retries the step back where g fails ahead, and keeps g's error where it fails on both sides", () => {
+    const ahead = traced(([a = 0]) => (a > 1 ? DIV_ZERO_ERROR : [a]));
+    const retried = forwardJacobian(ahead.g, [1], [1], [OPEN]);
+    assert.deepEqual(ahead.calls, [[1 + scipyStep(1, OPEN)], [1 - scipyStep(1, OPEN)]]);
+    assert.ok(!isSpreadsheetErrorValue(retried) && Math.abs((retried[0]?.[0] ?? Number.NaN) - 1) < 1e-6, String(retried));
+    assert.equal(
+      forwardJacobian(() => DIV_ZERO_ERROR, [1], [1], [OPEN]),
+      DIV_ZERO_ERROR,
+    );
   });
 });

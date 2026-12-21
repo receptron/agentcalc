@@ -11,7 +11,7 @@ import { choleskyLower, factorTimes, type LdlFactor } from "./ldl-factor-math";
 import type { Matrix } from "./matrix-math";
 import { solveQuadraticProgramWithMultipliers } from "./quadratic-program-math";
 import { factoredProgram, unfactored, type UncurvedProgram } from "./slsqp-factored-math";
-import { keptRows, type KeptRows, type SlopeAlong } from "./slsqp-rank-math";
+import { keptRows, type KeptRows, type SlopeAlong } from "./slsqp-flat-rows-math";
 import { diagonalExponents, scaledSubproblem, unscaledStep } from "./slsqp-scaling-math";
 // δ's curvature in the relaxed subproblem, against B's: large, so δ stays 0 whenever the constraints allow.
 const RELAXATION_WEIGHT = 1e6;
@@ -33,9 +33,7 @@ export interface SubproblemInput extends Linearised {
   curvature: LdlFactor;
   gradient: number[];
   box: VariableBound[];
-  /** How far apart two values may be and still say the same, as the search judges a row met. */
-  valueTolerance?: number;
-  /** g's measured slope along a direction, which the rank decision confirms a twin by. */
+  /** g's measured slope along a direction, which confirms a differenced row has none. */
   slopeAlong?: SlopeAlong;
 }
 
@@ -45,7 +43,7 @@ export interface Step {
   relaxation: number;
   inequalityMultipliers: number[];
   equalityMultipliers: number[];
-  /** The rows the rank decision kept; every row when absent. */
+  /** The rows the flat-row rule kept; every row when absent. */
   kept?: KeptRows;
 }
 
@@ -105,12 +103,12 @@ const widened = (multipliers: number[], kept: boolean[]): number[] => {
   return kept.map((isKept) => (isKept ? (held.next().value ?? 0) : 0));
 };
 
-/** The step solving the subproblem over the rows the rank decision keeps (slsqp-rank-math.ts), the rest given
+/** The step solving the subproblem over the rows slsqp-flat-rows-math.ts keeps, the rest given
  *  multiplier 0; with no differenced row, every row. */
 export function subproblemStep(input: SubproblemInput): Step | SpreadsheetError {
   const differenced = input.differenced ?? { inequalities: 0, equalities: 0 };
   if (differenced.inequalities + differenced.equalities === 0) return keptStep(input);
-  const kept: KeptRows = keptRows({ ...input, differenced, valueTolerance: input.valueTolerance ?? 0 });
+  const kept: KeptRows = keptRows({ ...input, differenced });
   const step = keptStep({
     ...input,
     inequalityGradients: keptOnly(input.inequalityGradients, kept.inequalities),

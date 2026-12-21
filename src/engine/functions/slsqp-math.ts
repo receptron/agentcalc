@@ -8,7 +8,7 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type Spreads
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import { exactDot } from "./exact-residual-math";
 import { factorTimes, identityFactor, rankOneUpdated, type LdlFactor } from "./ldl-factor-math";
-import type { RowAt } from "./slsqp-rank-math";
+import type { RowAt } from "./slsqp-flat-rows-math";
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
@@ -327,7 +327,6 @@ function advance(search: Search, state: State): Outcome {
     curvature: state.curvature,
     gradient: at.gradient,
     box: shiftedBox(search.problem.box, at.x),
-    valueTolerance: FEASIBILITY_TOLERANCE * Math.max(1, largest(at.x)),
     slopeAlong: (row, direction) => slopeAlong(search, at, row, direction),
     ...at.linearised,
   });
@@ -336,14 +335,13 @@ function advance(search: Search, state: State): Outcome {
   const feasible = isFeasible(search.problem, at);
   const leftOut = leftOutMisses(search.problem, at, step);
   // A step whose linearisations cannot see a missed row may still meet it: taken where restoration cannot move.
-  if (!feasible && (step.relaxation >= 1 - RELAXATION_STUCK || leftOut.every))
-    return restored(search, state) ?? (leftOut.some ? restored(search, state, step.d) : null) ?? NA_ERROR;
+  if (!feasible && (step.relaxation >= 1 - RELAXATION_STUCK || leftOut.every)) return restoredOrStepped(search, state, leftOut.some ? step.d : undefined);
   if (feasible && kraftHolds(state, step)) return { done: true };
   const outcome = moved(search, state, step);
   return isMissed(outcome) ? stalled(search, state, step, feasible) : outcome;
 }
 
-/** Whether the rank decision left out a missed row's linearisation, and whether it left out every one. */
+/** Whether the flat-row rule left out a missed row's linearisation, and whether it left out every one. */
 function leftOutMisses(problem: ConstrainedProblem, at: Iterate, step: Step): { some: boolean; every: boolean } {
   const { kept } = step;
   if (!kept) return { some: false, every: false };
@@ -458,6 +456,14 @@ function restoredPoint(search: Search, at: Iterate, d: number[], sufficient: num
     if (Number.isFinite(value) && !isSpreadsheetErrorValue(values)) return { x, value, values };
   }
   return misses.fell ? NUM_ERROR : null;
+}
+
+/** Restoration, else the subproblem's step `d` where given, whichever reaches a point; else the first failure. */
+function restoredOrStepped(search: Search, state: State, d: number[] | undefined): Outcome {
+  const restoration = restored(search, state);
+  if (restoration && !isSpreadsheetErrorValue(restoration)) return restoration;
+  const stepped = d ? restored(search, state, d) : null;
+  return (stepped && !isSpreadsheetErrorValue(stepped) ? stepped : (restoration ?? stepped)) ?? NA_ERROR;
 }
 
 /** A step toward the constraints from an infeasible point: Gauss–Newton's, the miss falling by Armijo's share; or, given
