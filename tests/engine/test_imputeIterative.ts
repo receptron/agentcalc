@@ -11,6 +11,7 @@ import { iterativeFill, iterativeWork, prepareWork, sweepWork, updateWork, type 
 import { bayesianRidge } from "../../src/engine/functions/bayesian-ridge-math.ts";
 import type { CellValue } from "../../src/engine/types.ts";
 import { NA_ERROR, NUM_ERROR, isSpreadsheetErrorValue } from "../../src/engine/spreadsheet-errors.ts";
+import { tallKeptSvd } from "../../src/engine/functions/svd-math.ts";
 
 interface IterativeCase {
   formula: string;
@@ -149,6 +150,33 @@ describe("against scikit-learn", () => {
   });
 });
 
+// Matrices with columns near the subnormals whose rotations can round back to the stored values: counting those as
+// progress kept the pair-judged sweeps going to their limit.
+const ROUNDING_BACK: number[][][] = [
+  [
+    [0, 0, 0],
+    [0, -1, 1.909335227187253e-152],
+    [-1.30375421396906e-310, -1, 3.818670454374506e-152],
+    [-8.691694759794e-311, 0, 0],
+  ],
+  [
+    [0, 0, 5.826828696250162e-157, 0, -1],
+    [3.97874211e-315, 0, 5.826828696250162e-157, 0, -1],
+    [0, -2, 0, 0, 4],
+    [-1.32624737e-315, -3, 0, -1, 0],
+    [1.32624737e-315, 0, 0, 1, -2],
+  ],
+];
+
+describe("the pair-judged SVD near the subnormals", () => {
+  it("settles where a rotation changes no stored value", () => {
+    ROUNDING_BACK.forEach((matrix) => {
+      const svd = tallKeptSvd(matrix, 0, { sweeps: 0 }, "pair");
+      assert.ok(!isSpreadsheetErrorValue(svd) && svd.values.every(Number.isFinite), JSON.stringify(matrix));
+    });
+  });
+});
+
 describe("the tables at the edges of the contract", () => {
   it("fills exactly 0 where every known value is 0, though the rounds run out there", () => {
     const zero = CASES.find(({ rows }) => rows.flat().every((cell) => cell === "" || Number(cell) === 0));
@@ -252,6 +280,12 @@ describe("the argument and error rules", () => {
       "#VALUE!",
     );
     assert.equal(spilledBeside('=IMPUTE(A1:B4,"iterative",0)', TABLE)[0]?.[0], "#NUM!");
+    assert.equal(spilledBeside('=IMPUTE(A1:B4,"iterative",1.5)', TABLE)[0]?.[0], "#NUM!");
+  });
+
+  it("ignores a valid k: it counts neighbours, not rounds", () => {
+    const byDefault = spilledBeside('=IMPUTE(A1:B4,"iterative")', TABLE);
+    [1, 2, 50].forEach((k) => assert.deepEqual(spilledBeside(`=IMPUTE(A1:B4,"iterative",${k})`, TABLE), byDefault, String(k)));
   });
 });
 
@@ -289,6 +323,7 @@ describe("the work bound", () => {
     assert.ok(Array.isArray(imputed(withBlankColumns(TABLE), "iterative", 5, TABLE_WORK)));
     assert.equal(imputed(withBlankColumns(TABLE), "iterative", 5, TABLE_WORK - 1), NUM_ERROR);
     assert.ok(Array.isArray(imputed(withBlankColumns(SWEEPING), "iterative", 5, SWEEPING_WORK)));
+    assert.equal(imputed(withBlankColumns(SWEEPING), "iterative", 5, SWEEPING_WORK - 1), NUM_ERROR);
   });
 
   it("refuses before any fit where the first round's least work passes the budget, and never overdraws it", () => {
