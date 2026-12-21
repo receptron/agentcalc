@@ -41,7 +41,8 @@ at random.
 - At a certified point, the objective is ½·xᵀ·Q·x + c·x summed exactly over the given Q and rounded once
   (`exactObjective`), since the terms can cancel past a rounded Q·x (review round 9). Each held row's multiplier is its
   exact value on the row as given, det Aⱼ / det A by Cramer's rule in BigInt, rounded once (`exactMultipliers`); one
-  past the largest number makes the multiplier helper `#NUM!`. A refit in doubles, rescaled through a row's
+  past the largest number makes the multiplier helper `#NUM!`, while QUADPROG, which spills no multipliers, still
+  answers x and the objective (review round 11). A refit in doubles, rescaled through a row's
   power-of-two scaling, could come out wrong in sign or size, infinite included (review rounds 9 and 10). The search
   checks the certificate only where the caller opted in, so other callers do no BigInt work (review round 10).
 
