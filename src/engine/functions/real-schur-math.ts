@@ -4,7 +4,7 @@
  * isolates permuted out (eigenvalue-isolation-math.ts), the rest reduced to Hessenberg form
  * (hessenberg-form-math.ts) and iterated to quasi-triangular form (schur-iteration-math.ts), the permutation
  * undone on Z's rows and the scaling on T. T is upper triangular but for standard 2×2 blocks, one per complex
- * conjugate pair of eigenvalues. Pure.
+ * conjugate pair of eigenvalues, unless undoing the scaling of a tiny matrix underflows a block's entry. Pure.
  */
 
 import { NUM_ERROR, type SpreadsheetError } from "../spreadsheet-errors";

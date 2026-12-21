@@ -1,8 +1,9 @@
 /**
- * MEIG, MQR, MLU, MSCHUR, MHESS, MPINV, MLSTSQ, MPOWER and MEXP: not Excel or Google Sheets functions; they
- * answer what numpy.linalg's eig, qr, pinv, lstsq and matrix_power and scipy.linalg's lu, schur, hessenberg and
- * expm do. A matrix is read as MINVERSE reads one; the rules live in general-eigen-math.ts, factorization-math.ts,
- * real-schur-math.ts, hessenberg-form-math.ts, pseudo-inverse-math.ts and matrix-function-math.ts.
+ * MEIG, MQR, MLU, MSCHUR, MHESS, MPOLAR, MPINV, MLSTSQ, MPOWER, MEXP, MSQRTM and MLOGM: not Excel or Google Sheets
+ * functions; they answer what numpy.linalg's eig, qr, pinv, lstsq and matrix_power and scipy.linalg's lu, schur,
+ * hessenberg, polar, expm, sqrtm and logm do. A matrix is read as MINVERSE reads one; the rules live in
+ * general-eigen-math.ts, factorization-math.ts, real-schur-math.ts, hessenberg-form-math.ts, polar-math.ts,
+ * pseudo-inverse-math.ts, matrix-function-math.ts and matrix-root-log-math.ts.
  */
 
 import { functionRegistry, type FunctionHandler } from "../registry";
@@ -18,6 +19,8 @@ import { choiceArg, nothing, withMatrix } from "./linear-algebra";
 import { matrixArg } from "./matrix";
 import { isSquare, type Matrix } from "./matrix-math";
 import { matrixExponential, matrixPower } from "./matrix-function-math";
+import { matrixLogarithm, matrixSquareRoot } from "./matrix-root-log-math";
+import { POLAR_SIDES, polarDecomposition, type PolarSide } from "./polar-math";
 import { leastSquares, pseudoInverse } from "./pseudo-inverse-math";
 import { realSchur } from "./real-schur-math";
 import { isLeftOut, numberArg, type Read } from "./table-args";
@@ -27,6 +30,7 @@ const QR_PARTS = ["Q", "R"] as const;
 const LU_PARTS = ["P", "L", "U"] as const;
 const SCHUR_PARTS = ["T", "Z"] as const;
 const HESSENBERG_PARTS = ["H", "Q"] as const;
+const POLAR_PARTS = ["U", "P"] as const;
 
 const cells = (rows: readonly (readonly Complex[])[]): CellArray => rows.map((row) => row.map(complexCell));
 
@@ -106,6 +110,19 @@ const mhess = withMatrix(
     ),
 );
 
+/** MPOLAR's part and side, the first error of the two answering; the side defaults to "right" as scipy's does. */
+const polarArgs = (args: string[], context: Parameters<FunctionHandler>[1]): Read<[(typeof POLAR_PARTS)[number] | undefined, PolarSide]> => {
+  const part = choiceArg(args, context, 1, POLAR_PARTS);
+  if (isSpreadsheetErrorValue(part)) return part;
+  const side = choiceArg(args, context, 2, POLAR_SIDES);
+  return isSpreadsheetErrorValue(side) ? side : [part, side ?? "right"];
+};
+
+const mpolar = withMatrix(polarArgs, (matrix, [part, side]) => {
+  const polar = polarDecomposition(matrix, side);
+  return isSpreadsheetErrorValue(polar) ? polar : partAnswer({ U: polar.u, P: polar.p }, part);
+});
+
 const mpinv = withMatrix(
   (args, context) => optionalNumber(args, context, 1),
   (matrix, rcond) => pseudoInverse(matrix, rcond),
@@ -157,7 +174,7 @@ const DECOMPOSITION = { minArgs: 1, category: "Mathematical", spills: true };
     handler: mschur,
     maxArgs: 2,
     description:
-      'Returns the real Schur form T above the orthogonal Z with A = Z·T·Zᵀ, T upper triangular but for a standard 2×2 block per complex pair of eigenvalues, as scipy.linalg.schur; part "T" or "Z" answers one; spills',
+      'Returns the real Schur form T above the orthogonal Z with A = Z·T·Zᵀ, T upper triangular but for a standard 2×2 block per complex pair of eigenvalues (unless one underflows when a tiny matrix is scaled back), as scipy.linalg.schur; part "T" or "Z" answers one; spills',
     examples: ["MSCHUR(A1:C3)", 'MSCHUR({0,1;-1,0}, "T")'],
   },
   {
@@ -168,6 +185,15 @@ const DECOMPOSITION = { minArgs: 1, category: "Mathematical", spills: true };
     description:
       'Returns the upper Hessenberg form H above the orthogonal Q with A = Q·H·Qᵀ, as scipy.linalg.hessenberg(A, calc_q=True) (LAPACK\'s signs); part "H" or "Q" answers one; spills',
     examples: ["MHESS(A1:D4)", 'MHESS(A1:D4, "H")'],
+  },
+  {
+    ...DECOMPOSITION,
+    name: "MPOLAR",
+    handler: mpolar,
+    maxArgs: 3,
+    description:
+      'Returns the polar decomposition, U (orthonormal columns, or rows when wider than tall) above the symmetric positive semi-definite P, with A = U·P for side "right" (the default) or A = P·U for "left", as scipy.linalg.polar; part "U" or "P" answers one; spills',
+    examples: ["MPOLAR(A1:C3)", 'MPOLAR(A1:C3, "P", "left")'],
   },
   {
     ...DECOMPOSITION,
@@ -203,5 +229,23 @@ const DECOMPOSITION = { minArgs: 1, category: "Mathematical", spills: true };
     maxArgs: 1,
     description: "Returns the matrix exponential e^A of a square matrix, as scipy.linalg.expm; spills",
     examples: ["MEXP(A1:C3)", "MEXP({0,1;-1,0})"],
+  },
+  {
+    ...DECOMPOSITION,
+    name: "MSQRTM",
+    handler: withMatrix(nothing, matrixSquareRoot),
+    maxArgs: 1,
+    description:
+      "Returns the principal square root of a square matrix, as scipy.linalg.sqrtm where its answer is real; #NUM! for a negative real eigenvalue; spills",
+    examples: ["MSQRTM(A1:C3)", "MSQRTM({4,1;0,9})"],
+  },
+  {
+    ...DECOMPOSITION,
+    name: "MLOGM",
+    handler: withMatrix(nothing, matrixLogarithm),
+    maxArgs: 1,
+    description:
+      "Returns the principal logarithm of a square matrix, as scipy.linalg.logm where its answer is real; #NUM! for a real eigenvalue at or below zero; spills",
+    examples: ["MLOGM(A1:C3)", "MLOGM({0,-1;1,0})"],
   },
 ].forEach((definition) => functionRegistry.register(definition));
