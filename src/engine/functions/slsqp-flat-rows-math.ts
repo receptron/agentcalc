@@ -1,11 +1,10 @@
 /**
  * Which differenced rows (a constraint LAMBDA's, linearised by forward differences) the SLSQP subproblem leaves out.
- * One kind only is permitted: a row whose forward-difference gradient over the coordinates d can move is small beside
- * its value, and whose LAMBDA, measured by a central difference along that gradient, confirms the slope is that small.
- * Such a linearisation asks for a step it cannot resolve (a zero slope at a bound, differenced one-sidedly, reads as
- * rounding), and kept it would stop the step; the search meets the row's miss by restoration instead. Every other row
- * is kept, exact or not: a row that repeats another is the subproblem's to judge, as it is in scipy. Pure, given the
- * measurement.
+ * One kind only is permitted: a row with no slope a measurement can detect. Its forward-difference gradient over the
+ * coordinates d can move is zero, or small beside its value and a second-order difference of its LAMBDA along it is
+ * within that difference's own rounding of zero. Such a linearisation is rounding (a zero slope at a bound,
+ * differenced one-sidedly), and kept it would stop the step; the search meets the row's miss without it. Every other
+ * row is kept, exact or not: a row that repeats another is the subproblem's to judge. Pure, given the measurement.
  */
 
 import type { VariableBound } from "./linear-program-math";
@@ -13,9 +12,9 @@ import type { Matrix } from "./matrix-math";
 
 // A forward difference's gradient, against the row's value, below which the row is suspect of having no slope.
 export const SUSPECT_SHARE = 1e-4;
-// g's measured slope against its value, below which its linearisation asks for a step it cannot resolve (a forward
-// difference's own rounding, √ε, with room).
-export const NULL_SHARE = 1e-7;
+// How many times its own rounding a measured slope may be and still read as none: room for the truncation of a
+// second-order difference of a slope that is truly zero.
+export const ROUNDING_ROOM = 4;
 
 /** A row of one kind by its index among that kind's rows. */
 export interface RowAt {
@@ -23,9 +22,15 @@ export interface RowAt {
   index: number;
 }
 
-/** g's slope for a row along a unit direction over every coordinate, by a central difference; undefined where it cannot
- *  be measured (the box, the budget, or g failing there). */
-export type SlopeAlong = (row: RowAt, direction: number[]) => number | undefined;
+/** A measured slope and the rounding of the values it was measured from. */
+export interface MeasuredSlope {
+  slope: number;
+  rounding: number;
+}
+
+/** g's slope for a row along a unit direction over every coordinate, by a second-order difference; undefined where it
+ *  cannot be measured (the box, the budget, or g failing there). */
+export type SlopeAlong = (row: RowAt, direction: number[]) => MeasuredSlope | undefined;
 
 export interface LinearisedRows {
   inequalityGradients: Matrix;
@@ -55,18 +60,18 @@ const freeGradient = (gradient: number[], box: VariableBound[]): number[] =>
     return side && !(side.lower < side.upper) ? 0 : entry;
   });
 
-/** Whether a differenced row has no slope a step could use: small beside its value, and measured so. */
+/** Whether a differenced row has no slope a measurement can detect. */
 function isNull(rows: LinearisedRows, row: RowAt, gradient: number[], value: number): boolean {
   const free = freeGradient(gradient, rows.box);
   const length = norm(free);
   const size = Math.abs(value);
   if (!(length <= SUSPECT_SHARE * size)) return false;
   if (length === 0) return true;
-  const slope = rows.slopeAlong?.(
+  const measured = rows.slopeAlong?.(
     row,
     free.map((entry) => entry / length),
   );
-  return slope !== undefined && Math.abs(slope) <= NULL_SHARE * size;
+  return measured !== undefined && Math.abs(measured.slope) <= ROUNDING_ROOM * measured.rounding;
 }
 
 /** For one kind's rows, which are kept: every exact one, and each differenced one unless it has no slope. */

@@ -8,7 +8,7 @@ import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR, type Spreads
 import type { LinearRows, VariableBound } from "./linear-program-math";
 import { exactDot } from "./exact-residual-math";
 import { factorTimes, identityFactor, rankOneUpdated, type LdlFactor } from "./ldl-factor-math";
-import type { RowAt } from "./slsqp-flat-rows-math";
+import type { MeasuredSlope, RowAt } from "./slsqp-flat-rows-math";
 import { subproblemStep, type Linearised, type Step } from "./slsqp-subproblem-math";
 import type { Read } from "./table-args";
 import { restorationStep } from "./slsqp-restoration-math";
@@ -392,7 +392,7 @@ function stencilFor(box: VariableBound[], x: number[], direction: number[], step
 
 /** g's slope for one LAMBDA row along a unit direction, measured by `stencilFor`'s difference; undefined where g fails,
  *  the box leaves no room or the budget cannot spare the calls. */
-function slopeAlong(search: Search, at: Iterate, row: RowAt, direction: number[]): number | undefined {
+function slopeAlong(search: Search, at: Iterate, row: RowAt, direction: number[]): MeasuredSlope | undefined {
   const { problem } = search;
   const stencil = stencilFor(problem.box, at.x, direction, CENTRAL_STEP * Math.max(1, largest(at.x)));
   if (!stencil || search.evaluations + stencil.samples.length + pointCost(problem) + jacobianCost(problem) > problem.evaluations) return undefined;
@@ -406,8 +406,10 @@ function slopeAlong(search: Search, at: Iterate, row: RowAt, direction: number[]
     );
     return isSpreadsheetErrorValue(values) ? Number.NaN : weight * (values[row.index - linear] ?? Number.NaN);
   });
-  const slope = terms.reduce((total, term) => total + term, stencil.atX * atX);
-  return Number.isFinite(slope) ? slope : undefined;
+  const allTerms = [stencil.atX * atX, ...terms];
+  const slope = allTerms.reduce((total, term) => total + term, 0);
+  const rounding = Number.EPSILON * allTerms.reduce((total, term) => total + Math.abs(term), 0);
+  return Number.isFinite(slope) ? { slope, rounding } : undefined;
 }
 
 /** The next state along the step, B updated by damped BFGS; Missed when the search takes no point. */
@@ -458,12 +460,13 @@ function restoredPoint(search: Search, at: Iterate, d: number[], sufficient: num
   return misses.fell ? NUM_ERROR : null;
 }
 
-/** Restoration, else the subproblem's step `d` where given, whichever reaches a point; else the first failure. */
+/** The subproblem's step `d` where given (it follows f, where restoration would follow a left-out row's rounding),
+ *  else restoration, whichever reaches a point; else the first failure. */
 function restoredOrStepped(search: Search, state: State, d: number[] | undefined): Outcome {
-  const restoration = restored(search, state);
-  if (restoration && !isSpreadsheetErrorValue(restoration)) return restoration;
   const stepped = d ? restored(search, state, d) : null;
-  return (stepped && !isSpreadsheetErrorValue(stepped) ? stepped : (restoration ?? stepped)) ?? NA_ERROR;
+  if (stepped && !isSpreadsheetErrorValue(stepped)) return stepped;
+  const restoration = restored(search, state);
+  return (restoration && !isSpreadsheetErrorValue(restoration) ? restoration : (stepped ?? restoration)) ?? NA_ERROR;
 }
 
 /** A step toward the constraints from an infeasible point: Gauss–Newton's, the miss falling by Armijo's share; or, given

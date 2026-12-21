@@ -9,7 +9,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { constraintAnswer } from "../../src/engine/functions/minimize-constraint-args.ts";
 import { constrainedMinimum, NOT_NUMBERS } from "../../src/engine/functions/slsqp-math.ts";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 // How much further than scipy's default run the engine's f may sit from the tight run, relative to max(1, |f|).
 const OBJECTIVE_SLACK = 1e-9;
@@ -136,9 +136,25 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-2))"), ["#N/A"]);
   });
 
+  it("follows f's step past a row with no slope at the start, where scipy calls the rows incompatible", () => {
+    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p+2)),{0,0},,,,,,,,LAMBDA(p,0.01*(1-SUMSQ(p))))", [-2, -2], 0);
+  });
+
   it("takes the subproblem's step where restoration reaches only points where f fails, and #NUM! where both do", () => {
     assertLandsOn("=MINIMIZE(LAMBDA(p,IF(p>0,1/0,(p+2)^2)),0,-3,3,,,,,,LAMBDA(p,1-p^2))", [-2], 0);
-    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,IF(ABS(p)>0,1/0,1)),0,-3,3,,,,,,LAMBDA(p,1-p^2))"), ["#NUM!"]);
+    const tried: number[] = [];
+    const found = constrainedMinimum({
+      start: [0],
+      box: [{ lower: -3, upper: 3 }],
+      objective: ([x = 0]) => {
+        tried.push(x);
+        return Math.abs(x) === 0 || Math.abs(x) === Math.sqrt(Number.EPSILON) ? (x + 2) ** 2 : Number.NaN;
+      },
+      constraints: { linearEqualities: NO_ROWS, linearInequalities: NO_ROWS, inequalities: ([x = 0]) => [1 - x ** 2] },
+      evaluations: 100000,
+    });
+    assert.equal(found, NUM_ERROR);
+    assert.ok(tried.some((x) => x < -1) && tried.some((x) => x > 1), String(tried));
   });
 });
 
@@ -171,8 +187,9 @@ describe("the search with LAMBDA constraints: its budget and a LAMBDA's errors",
 });
 
 describe("the search with LAMBDA constraints: measured and failing rows", () => {
-  it("counts the calls that measure a flat row's slope against the budget", () => {
-    const calls = { f: 0, g: 0 };
+  it("measures a flat row's slope one-sidedly at a bound, two steps in, and counts those calls against the budget", () => {
+    const gCalls: number[] = [];
+    const calls = { f: 0, g: gCalls };
     const found = constrainedMinimum({
       start: [0],
       box: [{ lower: 0, upper: 2 }],
@@ -184,14 +201,16 @@ describe("the search with LAMBDA constraints: measured and failing rows", () => 
         linearEqualities: NO_ROWS,
         linearInequalities: NO_ROWS,
         inequalities: ([x = 0]) => {
-          calls.g += 1;
-          return [1 - x ** 3];
+          calls.g.push(x);
+          return [1 - x ** 2];
         },
       },
       evaluations: 100000,
     });
+    const step = Math.cbrt(Number.EPSILON);
     assert.ok(!isSpreadsheetErrorValue(found) && Math.abs((found.x[0] ?? Number.NaN) - 2) < 1e-6, JSON.stringify(found));
-    assert.equal(found.evaluations, calls.f + calls.g);
+    assert.ok(calls.g.includes(step) && calls.g.includes(2 * step), String(calls.g));
+    assert.equal(found.evaluations, calls.f + calls.g.length);
   });
 
   it("never takes a point where a constraint LAMBDA fails, and goes on to the minimum where it holds", () => {

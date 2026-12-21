@@ -117,27 +117,28 @@ describe("forwardJacobian samples g where scipy's forward difference does", () =
   };
 
   it("steps each coordinate ahead by scipy's step, one call per coordinate, the others held", () => {
-    const { calls, g } = traced(([a = 0, b = 0]) => [a * b, a + b]);
-    const jacobian = forwardJacobian(g, [1, 2], [2, 3], [OPEN, OPEN]);
+    const { calls, g } = traced(([a = 0, b = 0]) => [a * b, a + 3 * b]);
+    const jacobian = forwardJacobian(g, [1, 2], [2, 7], [OPEN, OPEN]);
     assert.deepEqual(calls, [
       [1 + scipyStep(1, OPEN), 2],
       [1, 2 + scipyStep(2, OPEN)],
     ]);
     assert.ok(!isSpreadsheetErrorValue(jacobian));
-    [2, 1, 1, 1].forEach((expected, at) => assert.ok(Math.abs((jacobian.flat()[at] ?? Number.NaN) - expected) < 1e-6, String(jacobian)));
+    [2, 1, 1, 3].forEach((expected, at) => assert.ok(Math.abs((jacobian.flat()[at] ?? Number.NaN) - expected) < 1e-6, String(jacobian)));
   });
 
-  it("turns back at an upper bound, shortens before one, and leaves a fixed coordinate alone", () => {
+  it("turns back at an upper bound, shortens to the wider side of a box narrower than the step, and leaves a fixed coordinate alone", () => {
     const { calls, g } = traced(([a = 0, b = 0, c = 0]) => [a + 2 * b + 3 * c]);
-    const box = [
-      { lower: 0, upper: 1 },
-      { lower: 0, upper: 1 + 1e-12 },
-      { lower: 5, upper: 5 },
-    ];
-    const jacobian = forwardJacobian(g, [1, 1, 5], [8], box);
-    assert.equal(calls.length, 2);
-    assert.ok((calls[0]?.[0] ?? Number.NaN) < 1 && (calls[1]?.[1] ?? Number.NaN) <= 1 + 1e-12, String(calls));
-    assert.ok(!isSpreadsheetErrorValue(jacobian) && jacobian[0]?.[2] === 0, String(jacobian));
+    const narrow = { lower: 1 - 1e-9, upper: 1 + 3e-9 };
+    const box = [{ lower: 0, upper: 1 }, narrow, { lower: 5, upper: 5 }];
+    const jacobian = forwardJacobian(g, [1, 1, 5], [18], box);
+    assert.deepEqual(calls, [
+      [1 - scipyStep(1, OPEN), 1, 5],
+      [1, narrow.upper, 5],
+    ]);
+    const expected = [1, 2, 0];
+    assert.ok(!isSpreadsheetErrorValue(jacobian), String(jacobian));
+    expected.forEach((entry, at) => assert.ok(Math.abs((jacobian[0]?.[at] ?? Number.NaN) - entry) < 1e-6, String(jacobian)));
   });
 
   it("retries the step back where g fails ahead, and keeps g's error where it fails on both sides", () => {

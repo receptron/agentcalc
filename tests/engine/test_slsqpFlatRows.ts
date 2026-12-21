@@ -13,6 +13,9 @@ const NOISE = 1e-9;
 const FREE: VariableBound = { lower: -Infinity, upper: Infinity };
 const ONE_DIFFERENCED_INEQUALITY = { inequalities: 1, equalities: 0 };
 const ONE_DIFFERENCED_EQUALITY = { inequalities: 0, equalities: 1 };
+// The rounding of the values a slope is measured from, for a row of value about 1.
+const ROUNDING = 1e-10;
+const FLAT = { slope: 0, rounding: ROUNDING };
 
 /** Rows with `differenced` trailing ones of each kind, over a free box of `size` unless given; g measures flat along
  *  every direction unless `slopeAlong` says otherwise. */
@@ -23,23 +26,23 @@ const rows = (partial: Partial<LinearisedRows> & { size?: number }): LinearisedR
   equalityValues: [],
   differenced: { inequalities: 0, equalities: 0 },
   box: Array.from({ length: partial.size ?? 2 }, () => FREE),
-  slopeAlong: () => 0,
+  slopeAlong: () => FLAT,
   ...partial,
 });
 
-/** One differenced inequality with this gradient and value, over a free box, measured as `slope`. */
-const lone = (gradient: number[], value: number, slope?: number): boolean[] =>
+/** One differenced inequality with this gradient and value, over a free box, measured as `slope` with `rounding`. */
+const lone = (gradient: number[], value: number, slope?: number, rounding = ROUNDING): boolean[] =>
   keptRows(
     rows({
       size: gradient.length,
       inequalityGradients: [gradient],
       inequalityValues: [value],
       differenced: ONE_DIFFERENCED_INEQUALITY,
-      slopeAlong: () => slope,
+      slopeAlong: () => (slope === undefined ? undefined : { slope, rounding }),
     }),
   ).inequalities;
 
-describe("the flat-row rule leaves out a differenced row with no slope a step could use", () => {
+describe("the flat-row rule leaves out a differenced row with no slope a measurement can detect", () => {
   it("leaves out a gradient that is rounding beside its value, as a one-sided difference of a zero slope at a bound", () => {
     const kept = keptRows(
       rows({ size: 1, box: [{ lower: 0, upper: 2 }], inequalityGradients: [[-1e-16]], inequalityValues: [1], differenced: ONE_DIFFERENCED_INEQUALITY }),
@@ -70,7 +73,7 @@ describe("the flat-row rule leaves out a differenced row with no slope a step co
         differenced: ONE_DIFFERENCED_INEQUALITY,
         slopeAlong: (_, direction) => {
           directions.push(direction);
-          return 0;
+          return FLAT;
         },
       }),
     );
@@ -105,13 +108,15 @@ describe("the flat-row rule keeps every other row", () => {
 
   it("keeps a small gradient whose measured slope is its own, or cannot be measured", () => {
     assert.deepEqual(lone([1e-6], 1, 1e-6), [true]);
+    assert.deepEqual(lone([-1], 2 ** 24, -1, 6e-4), [true]);
     assert.deepEqual(lone([1e-6], 1, undefined), [true]);
     assert.deepEqual(
       keptRows(rows({ size: 1, inequalityGradients: [[1e-6]], inequalityValues: [1], differenced: ONE_DIFFERENCED_INEQUALITY, slopeAlong: undefined }))
         .inequalities,
       [true],
     );
-    assert.deepEqual(lone([1e-6], 1, 1e-9), [false]);
+    assert.deepEqual(lone([1e-6], 1, 1e-9), [true]);
+    assert.deepEqual(lone([1e-6], 1, 3e-10), [false]);
   });
 
   it("keeps a row that is not finite, and answers nothing for no rows", () => {
@@ -132,7 +137,7 @@ describe("the subproblem over the rows the flat-row rule keeps", () => {
       inequalityGradients: [[-1e-16]],
       inequalityValues: [1],
     };
-    const step = subproblemStep({ ...input, differenced: ONE_DIFFERENCED_INEQUALITY, slopeAlong: () => 0 });
+    const step = subproblemStep({ ...input, differenced: ONE_DIFFERENCED_INEQUALITY, slopeAlong: () => FLAT });
     assert.ok(!isSpreadsheetErrorValue(step));
     assert.ok(Math.abs((step.d[0] ?? Number.NaN) - 2) < 1e-12, String(step.d));
     assert.deepEqual(step.inequalityMultipliers, [0]);
