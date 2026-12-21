@@ -1,0 +1,185 @@
+// DIST.FIT's polish of t and genextreme candidates (spike-polish.ts): each chart and the room test both ways, and the
+// fits against the scipy-polished peaks of tests/tools/generate_spike_fit_reference.py (see that script for how they
+// are found). Generated cases print their seed; rerun one with SPIKE_POLISH_SEED=<seed>.
+
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { inspect } from "node:util";
+import { fitDistribution } from "../../src/engine/functions/distribution-fit-math.ts";
+import type { FamilyParameters } from "../../src/engine/functions/distribution-fit-families.ts";
+import { centredChart, endChart, hasRoom, polishedPeak, sampleLoglik, type SpikeFamily } from "../../src/engine/functions/spike-polish.ts";
+import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { pick, seededRandom } from "./seededRandom.ts";
+
+interface Peak {
+  family: SpikeFamily;
+  values: number[];
+  loc: number | null;
+  shape: number;
+  fitLoc: number;
+  scale: number;
+  loglik: number;
+}
+interface Spike {
+  family: SpikeFamily;
+  values: number[];
+  loc: number | null;
+  rises: number[];
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
+const isNumbers = (value: unknown): value is number[] => Array.isArray(value) && value.every((x) => typeof x === "number");
+const isFamily = (value: unknown): value is SpikeFamily => value === "t" || value === "genextreme";
+const isLoc = (value: unknown): value is number | null => value === null || typeof value === "number";
+const isPeak = (value: unknown): value is Peak =>
+  isRecord(value) &&
+  isFamily(value["family"]) &&
+  isNumbers(value["values"]) &&
+  isLoc(value["loc"]) &&
+  isNumbers([value["shape"], value["fitLoc"], value["scale"], value["loglik"]]);
+const isSpike = (value: unknown): value is Spike =>
+  isRecord(value) && isFamily(value["family"]) && isNumbers(value["values"]) && isLoc(value["loc"]) && isNumbers(value["rises"]);
+
+const REFERENCE: unknown = JSON.parse(readFileSync(new URL("./fixtures/spike-fit-reference.json", import.meta.url), "utf8"));
+const PEAKS = isRecord(REFERENCE) && Array.isArray(REFERENCE["peaks"]) && REFERENCE["peaks"].every(isPeak) ? REFERENCE["peaks"] : [];
+const SPIKES = isRecord(REFERENCE) && Array.isArray(REFERENCE["spikes"]) && REFERENCE["spikes"].every(isSpike) ? REFERENCE["spikes"] : [];
+
+/** Within this share of the loglik's size (and of one per value): the engine's and scipy's polished stops. */
+const PEAK_TOLERANCE = 1e-10;
+/** A loglik's share of round-off, with a floor per value. */
+const ROUND_OFF = 1e-12;
+const near = (actual: number, expected: number, size: number, share: number): boolean => Math.abs(actual - expected) <= share * (Math.abs(expected) + size);
+
+const ROW_2 = [0, 1, 1 + 1.4678e-11, 1 + 2.9356e-11, 5];
+/** main's fits before #116: t's spike on ROW_2, a genextreme climb on [0, 1] with loc held at 5e-7, and one stopped
+ *  short of the peak on the first reference sample. */
+const MAIN_T_SPIKE: FamilyParameters = { shapes: [0.04740455277781641], loc: 1.000000000014678, scale: 2.404127014805532e-16 };
+const MAIN_HELD_SPIKE: FamilyParameters = { shapes: [-8.088596326873766], loc: 5e-7, scale: 0.000004044298234994472 };
+const MAIN_SHORT_STOP: FamilyParameters = { shapes: [-10.570470628444667], loc: 1, scale: 10.570635142121022 };
+
+const peakFit = ({ shape, fitLoc, scale }: Peak): FamilyParameters => ({ shapes: [shape], loc: fitLoc, scale });
+const firstPeak = (): Peak => {
+  const [peak] = PEAKS;
+  assert.ok(peak !== undefined, "the reference has peaks");
+  return peak;
+};
+
+describe("charts about a fit", () => {
+  it("start the centred chart at the fit, its loglik the sample's, with a held loc exactly as given", () => {
+    const peak = firstPeak();
+    const chart = centredChart(peak.family, peak.values, { ...peakFit(peak), loc: 1 + 2 ** -52 }, 1);
+    assert.equal(chart.fitAt(chart.start).loc, 1);
+    assert.equal(chart.start.length, 2);
+    const free = centredChart(peak.family, peak.values, peakFit(peak), null);
+    assert.deepEqual(free.fitAt(free.start), peakFit(peak));
+    assert.ok(near(free.loglik(free.start), peak.loglik, peak.values.length, ROUND_OFF));
+  });
+
+  it("start the end chart at the fit and keep a gap far below the values' rounding", () => {
+    const peak = firstPeak();
+    const chart = endChart(peak.values, peakFit(peak), peak.loc);
+    assert.ok(chart !== null);
+    assert.ok(near(chart.loglik(chart.start), peak.loglik, peak.values.length, ROUND_OFF));
+    // Held one ulp below 0.1: the end sits below the held loc by less than half that ulp, so loc + scale/c rounds onto loc.
+    const held = 0.09999999999999999;
+    const tight = { shapes: [-17.72082594136], loc: held, scale: 1.51887194531e-17 };
+    const tightChart = endChart([0.1, 0.2], tight, held);
+    assert.ok(tightChart !== null && near(tightChart.loglik(tightChart.start), sampleLoglik("genextreme", tight, [0.1, 0.2]), 2, ROUND_OFF));
+  });
+
+  it("have no end chart at c = 0, at a c that is no number, or with the end inside the data", () => {
+    const values = [0, 1, 2];
+    assert.equal(endChart(values, { shapes: [0], loc: 0, scale: 1 }, null), null);
+    assert.equal(endChart(values, { shapes: [Number.NaN], loc: 0, scale: 1 }, null), null);
+    assert.equal(endChart(values, { shapes: [-1], loc: 1, scale: 0.5 }, null), null);
+    assert.equal(endChart(values, { shapes: [1], loc: 1, scale: 0.5 }, null), null);
+  });
+});
+
+describe("room around a fit", () => {
+  it("find room at a peak by the support's end and at a genextreme near Gumbel far from 1", () => {
+    const peak = firstPeak();
+    assert.ok(hasRoom(peak.family, peak.values, peakFit(peak), peak.loc));
+    const far = [0, 1, 2, 3, 4, 6.64044].map((x) => x * 1e80);
+    const fit = fitDistribution(far, "genextreme", null);
+    assert.ok("parameters" in fit && hasRoom("genextreme", far, fit.parameters, null), inspect(fit));
+  });
+
+  it("find none where halving the scale or the end's gap leaves the arithmetic", () => {
+    assert.equal(hasRoom("t", ROW_2, { shapes: [0.0036523798472188943], loc: 1.000000000014678, scale: 4.936444316119185e-153 }, null), false);
+    // Where polishing MAIN_HELD_SPIKE settles: the end's gap to 0 ran out of doubles, and the end sits on 0 itself.
+    const floor = { shapes: [-691.4997814790582], loc: 5e-7, scale: 0.00034574989073952913 };
+    assert.ok(endChart([0, 1], floor, 5e-7) === null && Number.isFinite(sampleLoglik("genextreme", floor, [0, 1])));
+    assert.equal(hasRoom("genextreme", [0, 1], floor, 5e-7), false);
+  });
+});
+
+describe("polishing a candidate", () => {
+  it("climb a stop short of the peak onto scipy's polished peak, at the held loc exactly", () => {
+    const peak = firstPeak();
+    const polished = polishedPeak("genextreme", peak.values, MAIN_SHORT_STOP, 1);
+    assert.ok(polished !== null);
+    assert.equal(polished.loc, 1);
+    assert.ok(near(sampleLoglik("genextreme", polished, peak.values), peak.loglik, peak.values.length, PEAK_TOLERANCE), inspect(polished));
+  });
+
+  it("keep nothing of a climb on the spike, t's or genextreme's", () => {
+    assert.equal(polishedPeak("t", ROW_2, MAIN_T_SPIKE, null), null);
+    assert.equal(polishedPeak("genextreme", [0, 1], MAIN_HELD_SPIKE, 5e-7), null);
+  });
+
+  it("keep nothing of a candidate whose loglik is not finite, or with no rounds left", () => {
+    const peak = firstPeak();
+    assert.equal(polishedPeak("genextreme", peak.values, { ...peakFit(peak), scale: 0 }, peak.loc), null);
+    assert.equal(polishedPeak("t", ROW_2, { shapes: [Number.NaN], loc: 1, scale: 1 }, null), null);
+    assert.equal(polishedPeak(peak.family, peak.values, peakFit(peak), peak.loc, 0), null);
+  });
+});
+
+describe("DIST.FIT on scipy's polished peaks", () => {
+  it("land on each peak, at the held loc exactly", () => {
+    assert.ok(PEAKS.length > 0 && SPIKES.length > 0, "the reference reads");
+    PEAKS.forEach((peak) => {
+      const fit = fitDistribution(peak.values, peak.family, peak.loc);
+      assert.ok("parameters" in fit, inspect({ peak, fit }));
+      assert.ok(near(fit.logLikelihood, peak.loglik, peak.values.length, PEAK_TOLERANCE), inspect({ peak, fit }));
+      if (peak.loc !== null) assert.equal(fit.parameters.loc, peak.loc);
+    });
+  });
+
+  it("answer #NUM! where scipy's polish keeps rising", () => {
+    SPIKES.forEach((spike) => {
+      assert.ok((spike.rises.at(-1) ?? 0) > (spike.rises[0] ?? 0), inspect(spike));
+      assert.equal(fitDistribution(spike.values, spike.family, spike.loc), NUM_ERROR, inspect(spike));
+    });
+  });
+});
+
+const seed = Number(process.env["SPIKE_POLISH_SEED"] ?? Date.now() % 1_000_000);
+const ROUNDS = 40;
+
+/** A sample of 3 to 30 values of a heavy or bounded tail, sometimes with a pair a few ulps apart. */
+function generatedSample(random: () => number): number[] {
+  const size = 3 + Math.floor(random() * 28);
+  const tail = pick(random, [-0.4, 0.3, 2]);
+  const values = Array.from({ length: size }, () => 10 * (-Math.log(1 - random())) ** -tail);
+  const first = values[0] ?? 0;
+  return random() < 0.3 ? [...values, first * (1 + 4 * Number.EPSILON)] : values;
+}
+
+describe(`fits over generated samples (seed ${seed})`, () => {
+  it("answer a fixed point of polishing, at the held loc exactly", () => {
+    const random = seededRandom(seed);
+    Array.from({ length: ROUNDS }).forEach(() => {
+      const [family, values] = [pick(random, ["t", "genextreme"] as const), generatedSample(random)];
+      const loc = random() < 0.5 ? null : Math.min(...values) - random();
+      const fit = fitDistribution(values, family, loc);
+      if (!("parameters" in fit)) return;
+      if (loc !== null) assert.equal(fit.parameters.loc, loc, `seed ${seed}`);
+      const again = polishedPeak(family, values, fit.parameters, loc);
+      assert.ok(again !== null, `seed ${seed} ${inspect({ family, values, loc, fit })}`);
+      assert.ok(sampleLoglik(family, again, values) - fit.logLikelihood <= ROUND_OFF * (Math.abs(fit.logLikelihood) + values.length), `seed ${seed}`);
+    });
+  });
+});

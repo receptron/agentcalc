@@ -12,7 +12,8 @@ import { percentileInclusive } from "./analysis-math";
 import { logDensity, type FamilyParameters, type FitFamily } from "./distribution-fit-families";
 import type { Box } from "./nelder-mead-math";
 import { numpyMean, numpyStd, numpySum } from "./numpy-sum";
-import { simplexMaximum } from "./simplex-fit-math";
+import { simplexClimbs, simplexMaximum } from "./simplex-fit-math";
+import { polishedPeak, sampleLoglik, type SpikeFamily } from "./spike-polish";
 
 type Fitter = (values: number[], loc: number | null) => FamilyParameters | null;
 
@@ -35,6 +36,8 @@ interface Search {
   regular?: (parameters: FamilyParameters, data: Standardised, held: number | null) => boolean;
   /** Search the data as they are: an end placed on a value must not move off it in the trip back. */
   unstandardised?: boolean;
+  /** A family whose likelihood has a spike: every candidate is polished (spike-polish.ts), and kept if `keeps` it then. */
+  spike?: { family: SpikeFamily; keeps: (fit: FamilyParameters, values: number[], loc: number | null) => boolean };
 }
 
 const [LOWER_QUARTILE, MEDIAN, UPPER_QUARTILE] = [0.25, 0.5, 0.75];
@@ -51,8 +54,9 @@ const TRIANG_MARGIN = 0.01;
 /** Below genpareto's c of −1 (above genextreme's 1) the density at an end of the data is unbounded. */
 const UNBOUNDED_SHAPE = 1;
 
-function standardised(values: number[]): Standardised | null {
-  const [centre, spread] = [numpyMean(values), numpyStd(values)];
+/** The data by their spread, about their mean or a given centre. */
+function standardised(values: number[], about: number | null = null): Standardised | null {
+  const [centre, spread] = [about ?? numpyMean(values), numpyStd(values)];
   return spread > 0 ? { values: values.map((x) => (x - centre) / spread), centre, spread } : null;
 }
 
@@ -76,20 +80,47 @@ const restored = ({ shapes, loc, scale }: FamilyParameters, { centre, spread }: 
   scale: spread * scale,
 });
 
-function climbed(search: Search, data: Standardised, held: number | null): FamilyParameters | null {
+/** The climb's pieces on the standardised data: its loglik and the admissibility of a converged vector. */
+function climbing(search: Search, data: Standardised, held: number | null) {
   const { family, unpack, regular = () => true } = search;
-  const likelihood = (v: number[]) => numpySum(data.values.map((u) => logDensity(family, unpack(v, held, data), u)));
-  const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), (v) => regular(unpack(v, held, data), data, held));
-  return best === null ? null : unpack(best, held, data);
+  return {
+    likelihood: (v: number[]) => numpySum(data.values.map((u) => logDensity(family, unpack(v, held, data), u))),
+    admissible: (v: number[]) => regular(unpack(v, held, data), data, held),
+  };
+}
+
+function climbed(search: Search, data: Standardised, held: number | null): FamilyParameters | null {
+  const { likelihood, admissible } = climbing(search, data, held);
+  const best = simplexMaximum(likelihood, search.starts(data, held), search.bounds?.(held), admissible);
+  return best === null ? null : restored(search.unpack(best, held, data), data);
+}
+
+/** The highest of a spike family's candidates, every finite climb (polishing settles those still rising), that polishing keeps, in the user's units. A held loc is the standardised
+ *  data's origin, so a held loc a few ulps off a value stays off it, and every candidate sits on it exactly. */
+function polishedClimb(search: Search, values: number[], loc: number | null): FamilyParameters | null {
+  const { spike } = search;
+  const data = standardised(values, loc);
+  if (spike === undefined || data === null) return null;
+  const held = loc === null ? null : 0;
+  const { likelihood, admissible } = climbing(search, data, held);
+  const climbs = simplexClimbs(likelihood, search.starts(data, held), search.bounds?.(held)).filter(
+    (climb) => Number.isFinite(climb.value) && admissible(climb.x),
+  );
+  const candidates = climbs.map((peak) => ({ ...restored(search.unpack(peak.x, held, data), data), ...(loc === null ? {} : { loc }) }));
+  const kept = candidates.flatMap((candidate) => {
+    const peak = polishedPeak(spike.family, values, candidate, loc);
+    return peak !== null && spike.keeps(peak, values, loc) ? [{ peak, loglik: sampleLoglik(spike.family, peak, values) }] : [];
+  });
+  return kept.reduce<(typeof kept)[number] | null>((best, next) => (best === null || next.loglik > best.loglik ? next : best), null)?.peak ?? null;
 }
 
 function searched(search: Search): Fitter {
   return (values, loc) => {
     if (!(largest(values) > smallest(values))) return null;
+    if (search.spike) return polishedClimb(search, values, loc);
     const data = search.unstandardised ? { values, centre: 0, spread: 1 } : standardised(values);
     if (data === null) return null;
-    const peak = climbed(search, data, loc === null ? null : (loc - data.centre) / data.spread);
-    return peak === null ? null : restored(peak, data);
+    return climbed(search, data, loc === null ? null : (loc - data.centre) / data.spread);
   };
 }
 
@@ -116,35 +147,20 @@ function tStarts(data: Standardised): number[][] {
   ]);
 }
 
-/** The smallest gap between two different values. */
-function smallestGap(values: number[]): number {
-  const sorted = values.toSorted((a, b) => a - b);
-  return sorted.slice(1).reduce((least, x, at) => {
-    const gap = x - (sorted[at] ?? x);
-    return gap > 0 ? Math.min(least, gap) : least;
-  }, Infinity);
-}
-
-/** At a scale this far below every gap between values, a value's density no longer feels the others. */
-const SPIKE_SHARE = 1e-6;
-
 /** t's likelihood has no maximum: loc on a value and the scale and df shrinking together raise it without
- *  bound. A climb that ends there has fallen into that spike; only a peak at a scale that spans values counts. */
+ *  bound. Polishing tells a climb that fell into that spike from a peak. */
 const t: Search = {
   family: "t",
   unpack: locScaleVector(Math.exp),
   starts: locStarts(tStarts),
-  regular: ({ scale }, { values }) => scale >= SPIKE_SHARE * smallestGap(values),
+  spike: { family: "t", keeps: () => true },
 };
-
-const sampleLoglik = (family: FitFamily, parameters: FamilyParameters, values: number[]): number =>
-  numpySum(values.map((x) => logDensity(family, parameters, x)));
 
 /** The highest loglik of t's limit as df grows, the normal: at loc (the mean when not held) and the root mean square about it. */
 function normalLimit(values: number[], loc: number | null): number {
   const centre = loc ?? numpyMean(values);
   const scale = Math.sqrt(numpyMean(values.map((x) => (x - centre) ** 2)));
-  return sampleLoglik("norm", { shapes: [], loc: centre, scale }, values);
+  return numpySum(values.map((x) => logDensity("norm", { shapes: [], loc: centre, scale }, x)));
 }
 
 /** As df → ∞ t's likelihood rises to the normal's; a peak no higher than that limit is the climb running
@@ -200,6 +216,7 @@ const genextreme: Search = {
   unpack: locScaleVector(ownShape),
   starts: locStarts(() => EXTREME_START_SHAPES.map((c) => [c, -EULER_GAMMA * GUMBEL_SCALE, Math.log(GUMBEL_SCALE)])),
   regular: ({ shapes: [c = Number.NaN] }, { values }, held) => isPeakShape(c, values, held),
+  spike: { family: "genextreme", keeps: ({ shapes: [c = Number.NaN] }, values, loc) => isPeakShape(c, values, loc) },
 };
 
 /** genpareto's starts: the excesses over loc have mean scale / (1 − c) on standardised data. */
