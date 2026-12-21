@@ -36,10 +36,14 @@ filters on main (a scale against the smallest gap, a shape bound) each catch onl
   until the rounds run out, and answers no peak. In exact arithmetic a spike never settles; in doubles a climb that
   stalls with no rise at all could, which the room test and the shape bound below catch in the cases checked.
 - **The answer.** The settled point is answered at its loc's double; where the carried rest is not 0, the shape and
-  scale are climbed again with loc held at that double, and the higher fit is kept.
+  scale are climbed again with loc held at that double, and the higher fit is kept. That climb starts with genextreme's
+  end where the point had it (the scale moved by c times the rest), so rounding loc cannot put a value outside the
+  support. A free candidate's loc is carried from the search's standardised units, not rounded on restoring.
+- **t's normal limit.** With loc free the normal is also taken at the peak's loc: far from 0 the mean's double can sit an
+  ulp of loc off, below the normal the peak itself reaches.
 - **Room.** The settled point counts only where, for some chart, the fits it puts at each positive parameter halved
   and doubled keep a finite loglik. The fits' own loglik, not the chart's: on a spike's floor the chart still resolves
-  a gap no fit can hold. A spike climbs until the arithmetic runs out (the scale or gap at the edge of the doubles),
+  a gap no fit can hold. A probe that rounds back to the point itself (a gap at the edge of the subnormals) is no room. A spike climbs until the arithmetic runs out (the scale or gap at the edge of the doubles),
   where a peak has room around it. Room in either chart: the centred chart loses it as genextreme's end nears a value.
 
 `shaped-fits.ts`: t and genextreme search the data standardised about the held loc (so a held loc a few ulps off a

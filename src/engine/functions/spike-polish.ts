@@ -163,6 +163,8 @@ function endParts(end: End, fitScale: number, held: number | null) {
 /** Where a climb from a chart's start ends, and how far it rose by the chart's own loglik. */
 interface Climb {
   point: Point;
+  /** The chart's loglik at its start, the point it is centred on. */
+  from: number;
   rise: number;
 }
 
@@ -170,7 +172,8 @@ interface Climb {
  *  which the rounds see), or null where the loglik is not finite. */
 function climbedOn(chart: Chart): Climb | null {
   const peak = restartedSimplex((vector) => -chart.loglik(vector), chart.start, undefined);
-  return Number.isFinite(peak.value) ? { point: chart.pointAt(peak.x), rise: -peak.value - chart.loglik(chart.start) } : null;
+  const from = chart.loglik(chart.start);
+  return Number.isFinite(peak.value) ? { point: chart.pointAt(peak.x), from, rise: -peak.value - from } : null;
 }
 
 /** A round's two climbs: the centred chart's from the point, then genextreme's end chart's from where it stopped. */
@@ -188,15 +191,21 @@ function round(family: SpikeFamily, values: readonly number[], { fit, locLow }: 
 
 const roundPoint = ({ centred, ended }: Round): Point => (ended ?? centred).point;
 
-/** Whether the fits the chart puts at each of its positive parameters halved and doubled keep a finite loglik. The
- *  fit's own, not the chart's: on the spike's floor the chart still resolves a gap no fit can hold. */
-const roomIn = (family: SpikeFamily, values: readonly number[], chart: Chart): boolean =>
-  chart.logCoordinates.every((at) =>
+const samePoint = (a: Point, b: Point): boolean =>
+  a.fit.shapes[0] === b.fit.shapes[0] && a.fit.loc === b.fit.loc && a.locLow === b.locLow && a.fit.scale === b.fit.scale;
+
+/** Whether the points the chart puts at each of its positive parameters halved and doubled are other points whose
+ *  fits keep a finite loglik. The fits' own, not the chart's: on the spike's floor the chart still resolves a gap no
+ *  fit can hold, and a probe that rounds back to the point itself has found no room either. */
+const roomIn = (family: SpikeFamily, values: readonly number[], chart: Chart): boolean => {
+  const centre = chart.pointAt(chart.start);
+  return chart.logCoordinates.every((at) =>
     [-EDGE_STEP, EDGE_STEP].every((step) => {
       const probe = chart.pointAt(chart.start.map((x, index) => (index === at ? x + step : x)));
-      return Number.isFinite(sampleLoglik(family, probe.fit, values));
+      return !samePoint(probe, centre) && Number.isFinite(sampleLoglik(family, probe.fit, values));
     }),
   );
+};
 
 /** Whether some chart has room around the fit: the centred one loses it as the support's end nears a value. */
 export function hasRoom(family: SpikeFamily, values: readonly number[], fit: FamilyParameters, held: number | null): boolean {
@@ -206,20 +215,22 @@ export function hasRoom(family: SpikeFamily, values: readonly number[], fit: Fam
 
 /** The point climbed until a round's charts rise no more than rounding, within the rounds left; else null. */
 function settledPoint(family: SpikeFamily, values: readonly number[], point: Point, held: number | null, rounds: number): Point | null {
-  const loglik = sampleLoglik(family, point.fit, values);
-  const next = rounds === 0 || !Number.isFinite(loglik) ? null : round(family, values, point, held);
-  if (next === null) return null;
-  const rounding = SETTLED_SHARE * (Math.abs(loglik) + values.length);
+  const next = rounds === 0 ? null : round(family, values, point, held);
+  if (next === null || !Number.isFinite(next.centred.from)) return null;
+  const rounding = SETTLED_SHARE * (Math.abs(next.centred.from) + values.length);
   const settled = next.centred.rise <= rounding && (next.ended?.rise ?? 0) <= rounding;
   return settled ? roundPoint(next) : settledPoint(family, values, roundPoint(next), held, rounds - 1);
 }
 
 /** The point as a fit: its loc's double, and where that is off the carried loc, the shape and scale climbed again
- *  with loc held there, whichever is higher. */
+ *  with loc held there, whichever is higher. The climb starts with genextreme's end where the point has it (the scale
+ *  moved by c times the rest), so rounding loc cannot leave a value outside the support. */
 function representable(family: SpikeFamily, values: readonly number[], { fit, locLow }: Point): FamilyParameters {
-  const reclimbed = locLow === 0 ? null : climbedOn(centredChart(family, values, fit, fit.loc));
+  const [shape = Number.NaN] = fit.shapes;
+  const seed = family === "genextreme" ? { ...fit, scale: fit.scale + shape * locLow } : fit;
+  const reclimbed = locLow === 0 || !(seed.scale > 0) ? null : climbedOn(centredChart(family, values, seed, fit.loc));
   const again = reclimbed?.point.fit;
-  return again !== undefined && sampleLoglik(family, again, values) > sampleLoglik(family, fit, values) ? again : fit;
+  return again !== undefined && !(sampleLoglik(family, again, values) <= sampleLoglik(family, fit, values)) ? again : fit;
 }
 
 /** The candidate polished: settled within MAX_ROUNDS, as a fit with room around it; else null. */
@@ -228,9 +239,9 @@ export function polishedPeak(
   values: readonly number[],
   candidate: FamilyParameters,
   held: number | null,
-  rounds = MAX_ROUNDS,
+  { candidateLow = 0, rounds = MAX_ROUNDS }: { candidateLow?: number; rounds?: number } = {},
 ): FamilyParameters | null {
-  const point = settledPoint(family, values, { fit: candidate, locLow: 0 }, held, rounds);
+  const point = settledPoint(family, values, { fit: candidate, locLow: held === null ? candidateLow : 0 }, held, rounds);
   const fit = point === null ? null : representable(family, values, point);
   return fit !== null && hasRoom(family, values, fit, held) ? fit : null;
 }

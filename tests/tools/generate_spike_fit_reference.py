@@ -79,6 +79,9 @@ SPIKES = [
     ("genextreme", [0.0, 1.0], 1e-280, (-286.78390420901155, 1e-280, 2.867839042090116e-278)),
     ("genextreme", [0.0, 1.0], 1e-126, (-132.6962335697484, 1e-126, 1.326962335697484e-124)),
     ("genextreme", [0.0, 1.0], 1e-161, (-167.0, 1e-161, 1.6701e-159)),
+    # Held where the end's gap below 0 is subnormal: halving it leaves the fit's doubles as they are.
+    ("genextreme", [0.0, 1.0], 1e-306, (-317.234374999993, 1e-306, 3.1723437499999306e-304)),
+    ("genextreme", [0.0, 1.0], 1e-307, (-319.0, 1e-307, 3.1901e-305)),
     # A t spike on a repeated value, a few ulps of loc wide, that each round still raises.
     ("t", [0.14667771942404392, 0.14667771942404392, 0.7333885971202196], None, (0.06986058987093163, 0.14667771942404395, 3.460322410573461e-17)),
 ]
@@ -120,7 +123,7 @@ def witness_path(family: str, values: list[float], held: float | None, fit: tupl
         return None
     distances = [mp.mpf(x) - least for x in values]
     if held is None or held == least:
-        gap = least - (loc + scale / shape)
+        gap = (least - loc) - scale / shape
         gap = gap if gap > 0 else mp.mpf(2) ** -PATH_FROM_BITS * scale / abs(shape)
         return [float(exact_extreme_loglik(distances, shape, gap * f, scale * f)) for f in shrink]
     inside = mp.mpf(held) - least

@@ -9,11 +9,12 @@
  */
 
 import { percentileInclusive } from "./analysis-math";
+import { twoSum } from "./double-double-math";
 import { logDensity, type FamilyParameters, type FitFamily } from "./distribution-fit-families";
 import type { Box } from "./nelder-mead-math";
 import { numpyMean, numpyStd, numpySum } from "./numpy-sum";
 import { simplexClimbs, simplexMaximum } from "./simplex-fit-math";
-import { polishedPeak, sampleLoglik, type SpikeFamily } from "./spike-polish";
+import { polishedPeak, sampleLoglik, type Point, type SpikeFamily } from "./spike-polish";
 
 type Fitter = (values: number[], loc: number | null) => FamilyParameters | null;
 
@@ -98,21 +99,28 @@ function climbed(search: Search, data: Standardised, held: number | null): Famil
 
 /** Every finite admissible climb, converged or not (polishing settles one still rising), in the user's units. A held
  *  loc is the standardised data's origin, so one a few ulps off a value stays off it; it comes back as given (−0 too). */
-function candidates(search: Search, values: number[], loc: number | null): FamilyParameters[] {
+function candidates(search: Search, values: number[], loc: number | null): Point[] {
   const data = standardised(values, loc);
   if (data === null) return [];
   const held = loc === null ? null : 0;
   const { likelihood, admissible } = climbing(search, data, held);
   return simplexClimbs(likelihood, search.starts(data, held), search.bounds?.(held))
     .filter((climb) => Number.isFinite(climb.value) && admissible(climb.x))
-    .map((climb) => restored(search.unpack(climb.x, held, data), data))
-    .map((fit) => (loc === null ? fit : { ...fit, loc }));
+    .map((climb) => restoredCarried(search.unpack(climb.x, held, data), data, loc));
+}
+
+/** The fit in the user's units, a free loc carried past its double, which restoring would round away. */
+function restoredCarried(standard: FamilyParameters, data: Standardised, held: number | null): Point {
+  const fit = restored(standard, data);
+  if (held !== null) return { fit: { ...fit, loc: held }, locLow: 0 };
+  const [loc, locLow] = twoSum(data.centre, data.spread * standard.loc);
+  return { fit: { ...fit, loc }, locLow };
 }
 
 /** The highest peak polishing keeps of a spike family's candidates. */
 function polishedClimb(search: Search, { family, keeps }: NonNullable<Search["spike"]>, values: number[], loc: number | null): FamilyParameters | null {
-  const kept = candidates(search, values, loc).flatMap((candidate) => {
-    const peak = polishedPeak(family, values, candidate, loc);
+  const kept = candidates(search, values, loc).flatMap(({ fit, locLow }) => {
+    const peak = polishedPeak(family, values, fit, loc, { candidateLow: locLow });
     return peak === null || !keeps(peak, values, loc) ? [] : [{ peak, loglik: sampleLoglik(family, peak, values) }];
   });
   return kept.reduce<(typeof kept)[number] | null>((best, next) => (best === null || next.loglik > best.loglik ? next : best), null)?.peak ?? null;
@@ -168,11 +176,12 @@ function normalLimit(values: number[], loc: number | null): number {
 }
 
 /** As df → ∞ t's likelihood rises to the normal's; a peak no higher than that limit is the climb running
- *  toward the normal, not a peak at a finite df, and the fit is #NUM!. */
+ *  toward the normal, not a peak at a finite df, and the fit is #NUM!. With loc free the normal is also taken at the
+ *  peak's loc: far from 0 the mean's double can sit an ulp of loc off, below the normal the peak itself reaches. */
 const tFit: Fitter = (values, loc) => {
   const peak = searched(t)(values, loc);
   if (peak === null) return null;
-  const limit = normalLimit(values, loc);
+  const limit = Math.max(normalLimit(values, loc), loc === null ? normalLimit(values, peak.loc) : -Infinity);
   return sampleLoglik("t", peak, values) > limit + T_LIMIT_MARGIN * Math.abs(limit) ? peak : null;
 };
 
