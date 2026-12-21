@@ -20,6 +20,9 @@ const PADE_DEGREE = 8;
 const MAX_ROOTS = 1100;
 // Gauss–Legendre nodes lie on [−1, 1]; the logarithm's integral runs over [0, 1].
 const HALF_INTERVAL = 0.5;
+const SMALLEST_NORMAL = 2 ** -1022;
+// Where |λ| lies in this range, (θ − 1)(θ + 1) + μ² is |λ|² − 1 without the rounding of |λ|² to 1.
+const NEAR_ONE = { low: 0.5, high: 2 };
 
 const oneNorm = (m: Matrix): number =>
   transpose(m).reduce(
@@ -55,8 +58,10 @@ function padeTerm(x: Matrix, node: number, weight: number): Matrix | Spreadsheet
   return isSpreadsheetErrorValue(inv) ? inv : times(x, inv).map((row) => row.map((value) => HALF_INTERVAL * weight * value));
 }
 
-/** log(I + X) by the PADE_DEGREE-point Gauss–Legendre rule. */
+/** log(I + X) by the PADE_DEGREE-point Gauss–Legendre rule; X itself where its norm is subnormal, as every weighted
+ *  term would round to 0 there while X² and beyond underflow. */
 function padeLogarithm(x: Matrix): Matrix | SpreadsheetError {
+  if (oneNorm(x) < SMALLEST_NORMAL) return x;
   const rule = gaussRule("legendre", PADE_DEGREE, 0);
   if (rule === null) return NUM_ERROR;
   const zero = x.map((row) => row.map(() => 0));
@@ -74,6 +79,12 @@ function pairLogarithm(t: Matrix, start: number): Matrix {
   return pairLogarithmInRange(shiftedMatrix(block, -2 * half)).map((row, i) => row.map((value, j) => value + (i === j ? 2 * half * Math.LN2 : 0)));
 }
 
+/** ln|θ + μi|, as ½·log1p((θ − 1)(θ + 1) + μ²) where |λ| is near 1, since |λ| itself rounds to 1 there. */
+const logModulus = (theta: number, mu: number): number => {
+  const modulus = Math.hypot(theta, mu);
+  return modulus >= NEAR_ONE.low && modulus <= NEAR_ONE.high ? HALF_INTERVAL * Math.log1p((theta - 1) * (theta + 1) + mu * mu) : Math.log(modulus);
+};
+
 /** atan(x)/x, 1 at 0. */
 const atanRatio = (x: number): number => (x === 0 ? 1 : Math.atan(x) / x);
 
@@ -82,7 +93,7 @@ const atanRatio = (x: number): number => (x === 0 ? 1 : Math.atan(x) / x);
 function pairLogarithmInRange(block: Matrix): Matrix {
   const { theta, mu, overMu } = pairParts(block);
   const nearAxis = theta > 0 && mu < theta;
-  const modulus = Math.log(Math.hypot(theta, mu));
+  const modulus = logModulus(theta, mu);
   const part = (shifted: number, scaled: number): number => (nearAxis ? (shifted / theta) * atanRatio(mu / theta) : Math.atan2(mu, theta) * scaled);
   return block.map((row, i) => row.map((value, j) => (i === j ? modulus : 0) + part(value - (i === j ? theta : 0), overMu[i]?.[j] ?? 0)));
 }

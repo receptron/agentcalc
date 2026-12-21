@@ -45,7 +45,8 @@ function rootRealPart(theta: number, mu: number): number {
   return theta >= 0 ? Math.sqrt(HALF * (Math.hypot(theta, mu) + theta)) : mu / (2 * rootImaginaryPart(theta, mu));
 }
 
-/** The imaginary part β of the principal root α + βi of θ + μi (μ > 0), halved before its root so it cannot overflow. */
+/** The imaginary part β of the principal root α + βi of θ + μi (μ > 0), halved before its root so it cannot overflow
+ *  there; |λ| − θ itself still overflows for θ and μ near the largest number. */
 const rootImaginaryPart = (theta: number, mu: number): number => Math.sqrt(HALF * (Math.hypot(theta, mu) - theta));
 
 /** Half the even power of two a matrix whose entries are all below gees's smallest scaled norm is shifted up by, so

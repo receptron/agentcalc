@@ -370,6 +370,12 @@ it("keeps a pair's root and log finite where α, μ or b/μ is at the edge of th
     "pair beside the imaginary axis",
     TOLERANCE,
   );
+  // A pair whose |λ| rounds to 1: each diagonal is ½·log1p(μ²).
+  const nearUnit = matrix(spilledBeside("=MLOGM({1,1E-8;-1E-8,1})", [[]]));
+  [nearUnit[0]?.[0], nearUnit[1]?.[1]].forEach((value = 0) => assert.ok(Math.abs(value - 5e-17) <= TOLERANCE * 5e-17, `near-unit diagonal ${value}`));
+  // X = A − I with a subnormal norm: log(I + X) = X, as X² underflows.
+  assert.equal(matrix(spilledBeside("=MLOGM({1,5E-324;0,1})", [[]]))[0]?.[1], 5e-324);
+  assert.equal(matrix(spilledBeside("=MLOGM({1,0;5E-324,1})", [[]]))[1]?.[0], 5e-324);
   // A pair far left of the imaginary axis: 2·(|λ| − θ) would overflow, so α comes from μ/(2β).
   const farLeft = [
     [-5e307, 1e307],
