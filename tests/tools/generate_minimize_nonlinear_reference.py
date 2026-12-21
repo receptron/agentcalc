@@ -301,6 +301,26 @@ CASES = [
         1,
         None,
     ),
+    # Where f's step leads away from the rows, restoration from where it was taken still reaches them.
+    (
+        "=MINIMIZE(LAMBDA(p,(p+0.01)^2),0,-0.5,3,,,,,,LAMBDA(p,10*(1-p^2)))",
+        lambda p: (p[0] + 0.01) ** 2,
+        [0],
+        [(-0.5, 3)],
+        [at_most_zero(lambda p: 10 * (1 - p[0] ** 2))],
+        1,
+        None,
+    ),
+    # A slope whose square underflows is still a slope.
+    (
+        "=MINIMIZE(LAMBDA(p,(p-2)^2),1,0,3,,,,,,LAMBDA(p,1E-180*(p-1)))",
+        lambda p: (p[0] - 2) ** 2,
+        [1],
+        [(0, 3)],
+        [at_most_zero(lambda p: 1e-180 * (p[0] - 1))],
+        1,
+        None,
+    ),
     (
         "=MINIMIZE(LAMBDA(p,(p+2)^2),0,-3,0.5,,,,,,LAMBDA(p,0.01*(1-p^2)))",
         lambda p: (p[0] + 2) ** 2,

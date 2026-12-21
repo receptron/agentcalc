@@ -51,7 +51,12 @@ export interface KeptRows {
   equalities: boolean[];
 }
 
-const norm = (values: number[]): number => Math.sqrt(values.reduce((total, value) => total + value * value, 0));
+// Scaled by the largest entry, so a tiny but nonzero gradient does not square to 0.
+const norm = (values: number[]): number => {
+  const largest = values.reduce((most, value) => Math.max(most, Math.abs(value)), 0);
+  if (largest === 0 || !Number.isFinite(largest)) return largest;
+  return largest * Math.sqrt(values.reduce((total, value) => total + (value / largest) ** 2, 0));
+};
 
 /** The gradient over the coordinates d can move (a fixed one's entry zeroed), its slope there being no step's. */
 const freeGradient = (gradient: number[], box: VariableBound[]): number[] =>

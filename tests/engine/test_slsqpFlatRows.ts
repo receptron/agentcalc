@@ -109,6 +109,7 @@ describe("the flat-row rule keeps every other row", () => {
   it("keeps a small gradient whose measured slope is its own, or cannot be measured", () => {
     assert.deepEqual(lone([1e-6], 1, 1e-6), [true]);
     assert.deepEqual(lone([-1], 2 ** 24, -1, 6e-4), [true]);
+    assert.deepEqual(lone([1e-180], 0), [true]);
     assert.deepEqual(lone([1e-6], 1, undefined), [true]);
     assert.deepEqual(
       keptRows(rows({ size: 1, inequalityGradients: [[1e-6]], inequalityValues: [1], differenced: ONE_DIFFERENCED_INEQUALITY, slopeAlong: undefined }))

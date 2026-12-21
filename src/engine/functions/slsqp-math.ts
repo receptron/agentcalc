@@ -100,6 +100,9 @@ interface State {
   updates: number;
   // Kraft's test after the step that reached at: |Δf| or ‖s‖ below ACCURACY.
   settled: boolean;
+  // Where a subproblem step was taken in place of restoration: restoration from there is tried once if the search
+  // later finds no way toward the rows, since that step followed f and may have led away from them.
+  retry?: State;
 }
 
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, index) => total + value * (b[index] ?? 0), 0);
@@ -423,7 +426,9 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
   const s = next.x.map((entry, k) => entry - (at.x[k] ?? 0));
   const y = lagrangianGradient(next, step).map((entry, k) => entry - (lagrangianGradient(at, step)[k] ?? 0));
   const settled = Math.abs(next.value - at.value) < ACCURACY || norm(s) < ACCURACY;
-  return { next: { at: next, curvature: updatedCurvature(state.curvature, s, y), penalties, updates: state.updates + 1, settled } };
+  return {
+    next: { at: next, curvature: updatedCurvature(state.curvature, s, y), penalties, updates: state.updates + 1, settled, retry: state.retry },
+  };
 }
 
 /** d is no descent direction (Kraft resets B there). A feasible point where Kraft's tests hold is the answer.
@@ -432,7 +437,7 @@ function moved(search: Search, state: State, step: Step): Outcome | Missed {
 function stalled(search: Search, state: State, step: Step, feasible: boolean): Outcome {
   if (feasible && kraftHolds(state, step)) return { done: true };
   if (state.updates > 0) return { next: afresh(state) };
-  return feasible ? { done: false } : (restored(search, state) ?? NA_ERROR);
+  return feasible ? { done: false } : (restored(search, state) ?? unmet(search, state));
 }
 
 const squaredMiss = (values: Values): number =>
@@ -464,10 +469,13 @@ function restoredPoint(search: Search, at: Iterate, d: number[], sufficient: num
  *  else restoration, whichever reaches a point; else the first failure. */
 function restoredOrStepped(search: Search, state: State, d: number[] | undefined): Outcome {
   const stepped = d ? restored(search, state, d) : null;
-  if (stepped && !isSpreadsheetErrorValue(stepped)) return stepped;
+  if (stepped && "next" in stepped) return { next: { ...stepped.next, retry: { ...state, retry: undefined } } };
   const restoration = restored(search, state);
-  return (restoration && !isSpreadsheetErrorValue(restoration) ? restoration : (stepped ?? restoration)) ?? NA_ERROR;
+  return (restoration && !isSpreadsheetErrorValue(restoration) ? restoration : (stepped ?? restoration)) ?? unmet(search, state);
 }
+
+/** No way toward the rows from here: restoration from where a subproblem step was last taken in its place, else #N/A. */
+const unmet = (search: Search, state: State): Outcome => (state.retry ? restored(search, state.retry) : null) ?? NA_ERROR;
 
 /** A step toward the constraints from an infeasible point: Gauss–Newton's, the miss falling by Armijo's share; or, given
  *  one, the subproblem's own step, which its linearisations do not aim at the miss, so any fall in it will do. Null when

@@ -213,6 +213,52 @@ describe("the search with LAMBDA constraints: measured and failing rows", () => 
     assert.equal(found.evaluations, calls.f + calls.g.length);
   });
 
+  it("measures no slope the budget cannot spare, however many rows ask", () => {
+    const budget = 10;
+    const calls = { count: 0 };
+    const found = constrainedMinimum({
+      start: [0],
+      box: [{ lower: 0, upper: 2 }],
+      objective: ([x = 0]) => {
+        calls.count += 1;
+        return (x - 2) ** 2;
+      },
+      constraints: {
+        linearEqualities: NO_ROWS,
+        linearInequalities: NO_ROWS,
+        inequalities: ([x = 0]) => {
+          calls.count += 1;
+          return Array.from({ length: 6 }, () => 1 - x ** 2);
+        },
+      },
+      evaluations: budget,
+    });
+    assert.ok(calls.count <= budget, String(calls.count));
+    assert.ok(isSpreadsheetErrorValue(found) || found.evaluations === calls.count, JSON.stringify(found));
+  });
+
+  it("rejects even Kraft's eleventh trial where a constraint LAMBDA fails there", () => {
+    const usable = [0, Math.sqrt(Number.EPSILON)];
+    const rejected: number[] = [];
+    const found = constrainedMinimum({
+      start: [0],
+      box: [{ lower: -Infinity, upper: Infinity }],
+      objective: ([x = 0]) => (x - 1) ** 2,
+      constraints: {
+        linearEqualities: NO_ROWS,
+        linearInequalities: NO_ROWS,
+        inequalities: ([x = 0]) => {
+          if (usable.includes(x)) return [-1];
+          rejected.push(x);
+          return DIV_ZERO_ERROR;
+        },
+      },
+      evaluations: 100000,
+    });
+    assert.ok(!isSpreadsheetErrorValue(found) && found.x[0] === 0 && !found.converged, JSON.stringify(found));
+    assert.equal(rejected.length, 11, String(rejected));
+  });
+
   it("never takes a point where a constraint LAMBDA fails, and goes on to the minimum where it holds", () => {
     const failures = { count: 0 };
     const found = constrainedMinimum({
