@@ -1,12 +1,14 @@
 /**
  * MMULT, MINVERSE, MDETERM, MUNIT, FREQUENCY and SUMPRODUCT over plain numbers. The inverse and the determinant
  * come from one LU decomposition with scaled partial pivoting (as LibreOffice computes them) of the
- * matrix equilibrated by powers of two (equilibration.ts); a matrix is singular when a pivot is exactly 0.
+ * matrix equilibrated by powers of two (equilibration.ts); a matrix is singular when a pivot is exactly 0,
+ * and for the worksheet functions also where numpy's getrf reaches an exact 0 pivot (getrfVerdict.ts).
  */
 
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellValue } from "../types";
 import { determinantShift, equilibrated, inverseShift } from "./equilibration";
+import { getrfReachesZeroPivot } from "./getrfVerdict";
 import { timesPowerOfTwo, type ScaledNumber } from "./scaledNumber";
 
 export type Matrix = number[][];
@@ -81,6 +83,18 @@ export function decompose(matrix: Matrix): Decomposition | null {
   return state.singular ? null : { lu, rows, sign: state.sign };
 }
 
+/** When a matrix is singular: its own elimination reaches an exact 0 pivot, or, with `numpyVerdict`, getrf's does too. */
+export interface SingularRule {
+  readonly numpyVerdict: boolean;
+}
+
+/** The worksheet functions refuse a matrix numpy refuses: its elimination can leave a rounding residual where getrf cancels to 0. */
+export const NUMPY_VERDICT: SingularRule = { numpyVerdict: true };
+export const OWN_VERDICT: SingularRule = { numpyVerdict: false };
+
+/** Whether `rule` refuses a square `matrix` as numpy does, judged on the matrix as written. */
+export const refusedAsNumpy = (matrix: Matrix, rule: SingularRule): boolean => rule.numpyVerdict && isSquare(matrix) && getrfReachesZeroPivot(matrix);
+
 /** The x with A·x = b, from A's decomposition. */
 export function solve({ lu, rows }: Decomposition, b: number[]): number[] {
   const n = lu.length;
@@ -99,8 +113,9 @@ export function solve({ lu, rows }: Decomposition, b: number[]): number[] {
 
 /** MINVERSE: a square matrix's inverse; one that is not square is #VALUE!, a singular one #NUM!, and one
  *  with an entry past the largest number #NUM!. Worked on the equilibrated matrix and shifted back. */
-export function inverse(matrix: Matrix): Matrix | SpreadsheetError {
+export function inverse(matrix: Matrix, rule: SingularRule = OWN_VERDICT): Matrix | SpreadsheetError {
   if (!isSquare(matrix)) return VALUE_ERROR;
+  if (refusedAsNumpy(matrix, rule)) return NUM_ERROR;
   const balanced = equilibrated(matrix);
   const decomposition = decompose(balanced.matrix);
   if (!decomposition) return NUM_ERROR;
@@ -122,8 +137,9 @@ const diagonalProduct = ({ lu, sign }: Decomposition): ScaledNumber =>
 
 /** MDETERM: a square matrix's determinant, 0 for a singular one; one that is not square is #VALUE!, and a
  *  determinant past the largest number #NUM!. Worked on the equilibrated matrix and shifted back. */
-export function determinant(matrix: Matrix): number | SpreadsheetError {
+export function determinant(matrix: Matrix, rule: SingularRule = OWN_VERDICT): number | SpreadsheetError {
   if (!isSquare(matrix)) return VALUE_ERROR;
+  if (refusedAsNumpy(matrix, rule)) return 0;
   const balanced = equilibrated(matrix);
   const decomposition = decompose(balanced.matrix);
   if (!decomposition) return 0;

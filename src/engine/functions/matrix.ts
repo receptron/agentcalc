@@ -11,7 +11,7 @@ import type { CellArray, CellValue } from "../types";
 import type { SparseGrid } from "../sparseCells";
 import { gridOfTable } from "../sparseProducts";
 import { sumOfFilledProducts } from "../filledProducts";
-import { determinant, frequencyOverBins, identity, inverse, multiply, sumOfProducts, type Matrix } from "./matrix-math";
+import { determinant, frequencyOverBins, identity, inverse, multiply, NUMPY_VERDICT, sumOfProducts, type Matrix } from "./matrix-math";
 import { numberArg, tableArg } from "./table-args";
 import { fitsInSheet } from "../cellArray";
 
@@ -116,7 +116,7 @@ const MATRIX_FUNCTIONS: MatrixFunction[] = [
   },
   {
     name: "MINVERSE",
-    handler: matrixHandler(inverse),
+    handler: matrixHandler((matrix) => inverse(matrix, NUMPY_VERDICT)),
     minArgs: 1,
     maxArgs: 1,
     description: "Returns the inverse of a square matrix (#NUM! when it has none); spills",
@@ -126,7 +126,7 @@ const MATRIX_FUNCTIONS: MatrixFunction[] = [
   },
   {
     name: "MDETERM",
-    handler: matrixHandler(determinant),
+    handler: matrixHandler((matrix) => determinant(matrix, NUMPY_VERDICT)),
     minArgs: 1,
     maxArgs: 1,
     description: "Returns the determinant of a square matrix",
