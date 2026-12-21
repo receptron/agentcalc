@@ -133,8 +133,8 @@ describe("SOLVE.SYSTEM's rules", () => {
 
   it("accepts a square system's stop within tolerance only, an overdetermined one's always", () => {
     assert.deepEqual(
-      [isRoot([1e-9, 0], 2, 1e-8), isRoot([1e-7, 0], 2, 1e-8), isRoot([1, 1, 1], 2, 1e-8), isRoot([Number.NaN, 0], 2, 1e-8)],
-      [true, false, true, false],
+      [isRoot([1e-9, 0], 2, 1e-8), isRoot([1e-7, 0], 2, 1e-8), isRoot([1, 1, 1], 2, 1e-8), isRoot([Number.NaN, 0], 2, 1e-8), isRoot([0.8, 0.8], 2, 1)],
+      [true, false, true, false, false],
     );
   });
 
@@ -146,9 +146,17 @@ describe("SOLVE.SYSTEM's rules", () => {
   });
 
   it("counts a later error, or another count of equations, as a failed point", () => {
-    const failsBelow = (x: number[]) => ((x[0] ?? 0) > 1 ? [(x[0] ?? 0) - 2] : NA_ERROR);
-    const root = solvedSystem(problem(failsBelow, [3]));
-    assert.ok(!isSpreadsheetErrorValue(root) && near(root.x[0] ?? Number.NaN, 2, 1e-9));
+    (["hybr", "lm"] as const).forEach((method) => {
+      const errors = { count: 0 };
+      const logarithm = (x: number[]) => {
+        if ((x[0] ?? 0) > 0) return [Math.log(x[0] ?? 0) + 3];
+        errors.count += 1;
+        return NA_ERROR;
+      };
+      const root = solvedSystem(problem(logarithm, [5], method));
+      assert.ok(errors.count > 0, `${method} met no error`);
+      assert.ok(!isSpreadsheetErrorValue(root) && near(root.x[0] ?? Number.NaN, Math.exp(-3), 1e-9), `${method}: ${JSON.stringify(root)}`);
+    });
     const grows = (x: number[]) => ((x[0] ?? 0) === 3 ? [1] : [1, 2]);
     assert.equal(solvedSystem(problem(grows, [3])), NUM_ERROR);
   });
@@ -184,6 +192,15 @@ describe("SOLVE.SYSTEM's arguments", () => {
     const row = spilledBeside(`=SOLVE.SYSTEM(${circle}, {1,1})`, [[0]]);
     assert.equal(row.length, 1);
     assert.equal(row[0]?.length, 5);
+  });
+
+  it("spills the count of LAMBDA calls the search made", () => {
+    (["hybr", "lm"] as const).forEach((method) => {
+      const root = solvedSystem(problem((x) => [(x[0] ?? 0) - 1], [0], method));
+      const cells = spilled(`=SOLVE.SYSTEM(LAMBDA(v, v-1), 0, "${method}")`);
+      assert.ok(!isSpreadsheetErrorValue(root) && root.evaluations > 1);
+      assert.equal(cells.at(-1), root.evaluations);
+    });
   });
 
   it("reads the method in any case and the tolerance", () => {

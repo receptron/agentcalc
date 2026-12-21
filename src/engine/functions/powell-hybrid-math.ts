@@ -227,11 +227,12 @@ export function powellHybrid(at: ResidualsAt, start: readonly number[], meter: W
     const stop = stopping(search, state.walk);
     if (stop === "exhausted") return null;
     if (stop) return { x: state.walk.x, residuals: state.walk.residuals, converged: stop === "converged" };
-    const trial = trialFrom(search, state.walk);
+    // As in hybrd, the stop tests come before the fresh Jacobian two poor steps call for.
+    const walk = state.walk.failures === POOR_STEPS_FOR_JACOBIAN && !state.walk.freshJacobian ? refreshed(search, state.walk) : state.walk;
+    const trial = walk && trialFrom(search, walk);
     // A step of length 0 (F already 0 to the model) can move nowhere.
-    if (trial.length === 0) return { x: state.walk.x, residuals: state.walk.residuals, converged: false };
-    const walk = steppedWalk(state.walk, trial);
-    state.walk = walk.failures === POOR_STEPS_FOR_JACOBIAN ? refreshed(search, walk) : walk;
+    if (walk && trial?.length === 0) return { x: walk.x, residuals: walk.residuals, converged: false };
+    state.walk = walk && trial && steppedWalk(walk, trial);
   }
   return null;
 }
