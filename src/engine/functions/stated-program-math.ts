@@ -3,7 +3,8 @@
  * passes its right side, against `tolerance` times its right side and its products, each value counted as at least 1
  * as the simplex's own test counts its right sides, so rounding around 0 is not judged against itself. No other
  * row's size enters, so a large right side elsewhere cannot excuse a missed row. Each bound is judged as the row
- * x ≤ upper or −x ≤ −lower. Both sides are kept as scaled numbers, so no sum overflows or underflows. Pure.
+ * x ≤ upper or −x ≤ −lower. The miss and the allowance are both worked exactly and compared by the sign of their
+ * difference, so nothing overflows, underflows or rounds on either side. Pure.
  */
 
 import { productPieces, scaledOf, scaledSum, type Piece } from "./exact-residual-math";
@@ -24,11 +25,13 @@ const productsOf = (coefficients: readonly number[], values: readonly number[]):
 
 const signOf = (pieces: readonly Piece[]): number => Math.sign(scaledSum(pieces).mantissa);
 
-/** `tolerance` times the row's size |b| + Σ|aⱼ|·max(1, |xⱼ|), as a piece. */
-function allowanceOf(coefficients: readonly number[], rhs: number, x: readonly number[], tolerance: number): Piece {
+const negated = ([value, power]: Piece): Piece => [-value, power];
+
+/** `tolerance` times the row's size |b| + Σ|aⱼ|·max(1, |xⱼ|), exactly, as pieces. */
+function allowanceOf(coefficients: readonly number[], rhs: number, x: readonly number[], tolerance: number): Piece[] {
   const floored = x.map((value) => Math.max(1, Math.abs(value)));
-  const size = scaledSum([...productsOf(coefficients.map(Math.abs), floored), [Math.abs(rhs), 0]]);
-  return [size.mantissa * tolerance, size.exponent];
+  const size: Piece[] = [...productsOf(coefficients.map(Math.abs), floored), [Math.abs(rhs), 0]];
+  return size.filter(([value]) => value !== 0).flatMap(([value, power]) => productPieces(scaledOf(value, power), scaledOf(tolerance)));
 }
 
 /** Whether x keeps a·x ≤ b (or = b) within `tolerance` of the row's own size. A right side of +∞ is always met. */
@@ -36,9 +39,9 @@ export function meetsStatedRow(coefficients: readonly number[], rhs: number, x: 
   if (!equality && rhs === Infinity) return true;
   if (![...coefficients, rhs].every(Number.isFinite)) return false;
   const excess: Piece[] = [...productsOf(coefficients, x), [-rhs, 0]];
-  const [allowance, power] = allowanceOf(coefficients, rhs, x, tolerance);
-  const notAbove = signOf([...excess, [-allowance, power]]) <= 0;
-  return equality ? notAbove && signOf([...excess, [allowance, power]]) >= 0 : notAbove;
+  const allowance = allowanceOf(coefficients, rhs, x, tolerance);
+  const notAbove = signOf([...excess, ...allowance.map(negated)]) <= 0;
+  return equality ? notAbove && signOf([...excess, ...allowance]) >= 0 : notAbove;
 }
 
 /** Whether a value meets its bounds, each judged as a row in its own terms. */

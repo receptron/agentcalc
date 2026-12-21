@@ -15,12 +15,12 @@ a second solve whose answer replaces the first) turned some answer main gets rig
 ## Change
 
 - `stated-program-math.ts` (pure): whether a point meets the program as the user stated it, each row in its own terms.
-  A row's excess is `a·x − b`, worked exactly and rounded once (`sumOfProducts`), against `1e-9 ×` the row's size,
-  `|b| + Σ|aⱼ|·max(1, |xⱼ|)`. Values count as at least 1, as main's own test counts its right sides, so rounding
-  around 0 is not judged against itself. Each bound is judged as the row x ≤ upper or −x ≤ −lower. The miss and the
-  allowance are compared as scaled numbers, so neither overflows nor underflows.
+  A row's excess `a·x − b` is compared with `1e-9 ×` the row's size, `|b| + Σ|aⱼ|·max(1, |xⱼ|)`; both are worked
+  exactly as pieces (`exact-residual-math.ts`) and only the sign of their difference is taken, so a miss exactly at the
+  allowance is kept and nothing overflows, underflows or rounds. Values count as at least 1, as main's own test counts its right sides, so rounding
+  around 0 is not judged against itself. Each bound is judged as the row x ≤ upper or −x ≤ −lower.
 - `linear-program-math.ts`: the simplex's point, and the answer from it with whole variables rounded, are judged that
-  way; when both fail, the answer is `#NUM!`. Either may be the one that meets the rows: a near-whole relaxation such
+  way, each as a whole point; when both fail, the answer is `#NUM!`. Either may be the one that meets the rows: a near-whole relaxation such
   as 0.9999999 is scipy's answer as it stands, while a relaxation of 1e-7 counted whole meets its rows only once rounded. The simplex, its pivot rules, the bound shift, branch and bound and the work budget are main's,
   unchanged. So an answer either stays exactly main's or becomes `#NUM!`; it never becomes a different point.
 

@@ -35,6 +35,12 @@ describe("meetsStatedRow", () => {
     assert.ok(!meetsStatedRow([1], 1, [1 + 3e-9], false, TOLERANCE));
   });
 
+  it("keeps a miss exactly at the allowance, and refuses one past it by the smallest term", () => {
+    assert.ok(meetsStatedRow([5], 0, [1e-9], false, TOLERANCE));
+    assert.ok(meetsStatedRow([1, 1e-20], 0, [1e-9, 1e-9], false, TOLERANCE));
+    assert.ok(!meetsStatedRow([3, 1e-25], 0, [1e-9, 1], false, TOLERANCE));
+  });
+
   it("compares the miss and the allowance without overflow or underflow", () => {
     assert.ok(!meetsStatedRow([-9e307, 0], -9e307, [0, -9e307], false, TOLERANCE));
     assert.ok(!meetsStatedRow([5e-324], 0, [0.5], false, TOLERANCE));
