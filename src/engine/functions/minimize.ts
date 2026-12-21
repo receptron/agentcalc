@@ -4,8 +4,9 @@
  * Solver. The rules live in minimize-math.ts, brent-minimize-math.ts, bounded-quasi-newton-math.ts and nelder-mead-math.ts.
  */
 
-import { isBlankElement } from "../blankElement";
-import { isCellArray } from "../cellArray";
+import { BLANK_ELEMENT } from "../blankElement";
+import { isBlankBound } from "./boundBlank";
+import { isCellArray, scalarOf } from "../cellArray";
 import { toScalarNumber } from "../numericCoercion";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
@@ -20,8 +21,8 @@ import {
   isLeftOut,
   isOneCellReference,
   optionalNumberArg,
-  cellsEmptyTextAsError,
-  referenceCellsEmptyTextAsError,
+  cellsBlanksMarked,
+  referenceCellsBlanksMarked,
   tableArg,
   type Read,
 } from "./table-args";
@@ -54,9 +55,9 @@ function objectiveArg(args: string[], context: FunctionContext, columns: number)
 /** A start cell: a number, its own error, or #VALUE! for anything else. */
 const startCell = (cell: CellValue): Read<number> => (isSpreadsheetErrorValue(cell) || typeof cell === "number" ? cell : VALUE_ERROR);
 
-/** A bound cell: a number (±1E+308 and beyond for none), "inf"/"-inf", or blank (a cell or a call's blank element) for none. */
+/** A bound cell: a number (±1E+308 and beyond for none), "inf"/"-inf", or blank (a cell or a call's blank element) for none; empty text is #VALUE!. */
 function boundCell(cell: CellValue, context: FunctionContext, none: number): Read<number> {
-  if (cell === "" || cell === null || isBlankElement(cell)) return none;
+  if (isBlankBound(cell)) return none;
   const word = typeof cell === "string" ? infiniteWord(cell) : undefined;
   if (word !== undefined) return word;
   const bound = isSpreadsheetErrorValue(cell) ? cell : toScalarNumber(cell, context);
@@ -67,9 +68,9 @@ function boundCell(cell: CellValue, context: FunctionContext, none: number): Rea
 /** One side's bounds, one per coordinate: the start's shape, or one value for all; another shape is #N/A. */
 function boundsArg(args: string[], context: FunctionContext, index: number, start: CellArray, none: number): Read<number[]> {
   if (isLeftOut(args, index)) return start.flat().map(() => none);
-  const table = cellsEmptyTextAsError(args, context, index, cellGridKeepingBlanks);
+  const table = cellsBlanksMarked(args, context, index, cellGridKeepingBlanks);
   const cells = table.flat();
-  if (cells.length === 1) return allRead(start.flat().map(() => boundCell(cells[0] ?? "", context, none)));
+  if (cells.length === 1) return allRead(start.flat().map(() => boundCell(cells[0] ?? BLANK_ELEMENT, context, none)));
   const sameShape = table.length === start.length && table.every((row, at) => row.length === (start[at]?.length ?? 0));
   return sameShape ? allRead(cells.map((cell) => boundCell(cell, context, none))) : NA_ERROR;
 }
@@ -109,12 +110,13 @@ const minimizeHandler =
     return isSpreadsheetErrorValue(minimum) ? minimum : spilled(startTable, minimum);
   };
 
-/** One end of MINIMIZE.SCALAR's interval: a reference to one blank cell stays blank (no bound), where evaluating it reads 0.
- *  A range of several cells is evaluated as before, without reading its cells a second time. */
+/** One end of MINIMIZE.SCALAR's interval: a reference to one blank cell, or a call answering a blank (TAKE), stays blank
+ *  (no bound), where evaluating it reads 0. A range of several cells is evaluated as before, without a second read. */
 function endCell(args: string[], context: FunctionContext, index: number): CellValue {
   const arg = requiredArg(context, args, index).trim();
-  const oneCell = isOneCellReference(arg) ? (referenceCellsEmptyTextAsError(arg, context) ?? context.getRangeGrid?.(arg)) : undefined;
-  return oneCell === undefined ? context.evaluateFormula(arg) : (oneCell[0]?.[0] ?? "");
+  const oneCell = isOneCellReference(arg) ? referenceCellsBlanksMarked(arg, context) : undefined;
+  if (oneCell !== undefined) return oneCell[0]?.[0] ?? BLANK_ELEMENT;
+  return context.evaluateKeepingBlanks ? scalarOf(context.evaluateKeepingBlanks(arg)) : context.evaluateFormula(arg);
 }
 
 /** MINIMIZE.SCALAR's interval: none, or both ends (both of them no bound is none, as for MINIMIZE); one alone is #VALUE!. */

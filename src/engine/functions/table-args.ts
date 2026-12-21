@@ -11,7 +11,7 @@ import { toScalarNumber } from "../numericCoercion";
 import { isSpreadsheetErrorValue, NA_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { failureAsValue } from "../argumentFailure";
 import { soleErrorOf } from "./soleError";
-import { emptyTextAsError } from "./emptyTextAsError";
+import { referenceBlanksMarked } from "./boundBlank";
 import { isSoleRangeReference, isSoleReference } from "../spillCandidate";
 import type { CellArray, CellValue } from "../types";
 
@@ -81,17 +81,18 @@ export function cellGridOrError(args: string[], context: FunctionContext, index:
 export const cellGridKeepingBlanks = (args: string[], context: FunctionContext, index: number): CellArray =>
   isSoleReference((args[index] ?? "").trim()) ? cellGrid(args, context, index) : tableArgKeepingBlanks(args, context, index);
 
-/** A reference's cells, those holding empty text ("" a formula answers) as #VALUE!, so a reader that takes "" for a
- *  blank cell does not take text for one; undefined for any other argument, or without the reader. */
-export function referenceCellsEmptyTextAsError(arg: string, context: FunctionContext): CellArray | undefined {
-  const cells = isGridReference(arg) ? context.getRangeGridCells?.(arg) : undefined;
-  return cells === undefined ? undefined : emptyTextAsError(cells.grid, cells.emptyText);
+/** A reference's cells, its blank cells as blank elements and its empty text ("" a formula answers) left as "", so a
+ *  reader that takes a blank cell for no value does not take text for one; undefined for any other argument. */
+export function referenceCellsBlanksMarked(arg: string, context: FunctionContext): CellArray | undefined {
+  if (!isGridReference(arg)) return undefined;
+  const cells = context.getRangeGridCells?.(arg) ?? (context.getRangeGrid ? { grid: context.getRangeGrid(arg), emptyText: new Set<number>() } : undefined);
+  return cells === undefined ? undefined : referenceBlanksMarked(cells.grid, cells.emptyText);
 }
 
-/** Argument `index` as `read` gives it, except that a reference is read with its empty text as #VALUE!: a "" written
- *  in the formula, or in a table a call answers, stays "" (IF or CHOOSE answering a reference answers the reference). */
-export function cellsEmptyTextAsError(args: string[], context: FunctionContext, index: number, read: TableRead): CellArray {
-  return referenceCellsEmptyTextAsError((args[index] ?? "").trim(), context) ?? read(args, context, index);
+/** Argument `index` as `read` gives it, except that a reference is read with its blank cells marked: a "" written in
+ *  the formula, or in a table a call answers, is text (a call answers a blank element for a blank cell). */
+export function cellsBlanksMarked(args: string[], context: FunctionContext, index: number, read: TableRead): CellArray {
+  return referenceCellsBlanksMarked((args[index] ?? "").trim(), context) ?? read(args, context, index);
 }
 
 type TableRead = (args: string[], context: FunctionContext, index: number) => CellArray;
