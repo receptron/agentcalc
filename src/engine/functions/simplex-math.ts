@@ -1,5 +1,9 @@
 // A linear program solved by the two-phase simplex method on a dense tableau, with Bland's rule so
-// it never cycles: the same problem always takes the same pivots and gives the same answer.
+// it never cycles: the same problem always takes the same pivots and gives the same answer. It works on the program
+// shifted by powers of two to unit rows, columns and objective, so its tolerances are relative to each.
+
+import { meetsEveryRow } from "./simplex-feasibility-math";
+import { programScaling, scaledProgram, unscaledResult } from "./simplex-scaling-math";
 
 /** One constraint: coefficients · x op rhs. */
 export interface LinearRow {
@@ -24,7 +28,7 @@ export interface LinearPrices {
 export type LinearResult =
   { kind: "optimal"; x: number[]; value: number; prices?: LinearPrices } | { kind: "infeasible" } | { kind: "unbounded" } | { kind: "limit" };
 
-/** How close to zero counts as zero in a pivot, a reduced cost or a phase-one total. */
+/** How close to zero counts as zero in a pivot or a reduced cost of the scaled program, and a row's share of rounding. */
 const SIMPLEX_TOLERANCE = 1e-9;
 /** At most this many pivots in each phase. */
 const SIMPLEX_PIVOTS = 5_000;
@@ -176,11 +180,8 @@ function optimumOf(program: LinearProgram, tableau: Tableau, costs: number[], wi
   return { kind: "optimal", x, value: x.reduce((total, value, index) => total + value * (program.objective[index] ?? 0), 0), prices };
 }
 
-/** How far from zero a phase-one total may be and still count as feasible, by the size of the right-hand sides. */
-const feasibilitySlack = (rows: LinearRow[]): number => SIMPLEX_TOLERANCE * Math.max(1, ...rows.map((row) => Math.abs(row.rhs)));
-
-/** Maximise the program's objective over x ≥ 0: optimal with x, or why there is no optimum (limit when `stopped` says so). */
-export function solveLinear(program: LinearProgram, stopped: () => boolean = () => false): LinearResult {
+/** The two phases on a program already scaled: infeasible when phase one ends at a point some row rejects in its own terms. */
+function solveScaled(program: LinearProgram, stopped: () => boolean): LinearResult {
   const variables = program.objective.length;
   const rows = program.rows.map(nonNegativeRhs);
   const { tableau, width, artificials, columns } = initialTableau(rows, variables);
@@ -193,9 +194,14 @@ export function solveLinear(program: LinearProgram, stopped: () => boolean = () 
     stopped,
   );
   if (phaseOne.kind !== "optimal") return { kind: "limit" };
-  const infeasibility = artificials.reduce((total, column) => total + (solutionOf(phaseOne.tableau, width, width)[column] ?? 0), 0);
-  if (infeasibility > feasibilitySlack(rows)) return { kind: "infeasible" };
+  if (!meetsEveryRow(rows, solutionOf(phaseOne.tableau, variables, width), SIMPLEX_TOLERANCE)) return { kind: "infeasible" };
   const costs = Array.from({ length: width }, (_, column) => (column < variables ? (program.objective[column] ?? 0) : 0));
   const phaseTwo = runPhase(withoutArtificials(phaseOne.tableau, isArtificial, width), costs, width, (column) => !isArtificial(column), stopped);
   return phaseTwo.kind === "optimal" ? optimumOf(program, phaseTwo.tableau, costs, width, columns) : phaseTwo;
+}
+
+/** Maximise the program's objective over x ≥ 0: optimal with x, or why there is no optimum (limit when `stopped` says so). */
+export function solveLinear(program: LinearProgram, stopped: () => boolean = () => false): LinearResult {
+  const scaling = programScaling(program);
+  return unscaledResult(solveScaled(scaledProgram(program, scaling), stopped), program, scaling);
 }

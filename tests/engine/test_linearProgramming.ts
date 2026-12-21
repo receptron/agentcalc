@@ -108,6 +108,17 @@ describe("LINPROG and MILP arguments", () => {
     ["=LINPROG({-1}, , , , , {-1E+308,2})", [2, -2]],
     ["=LINPROG({1}, , , , , NA())", ["#N/A"]],
     ["=MILP({1}, , , , , {0.2,0.8}, 1)", ["#NUM!"]],
+    ["=LINPROG(0,,,{1;1},{0;1},{0,1E10})", ["#NUM!"]],
+    ["=LINPROG(0,,,{1;1},{0;1},{0,10})", ["#NUM!"]],
+    ["=LINPROG(0,,,1E-10,1E-8)", [100, 0]],
+    ["=LINPROG(0,,,1,100)", [100, 0]],
+    ["=MILP(0,,,{1;1},{0;1},{0,1E10},1)", ["#NUM!"]],
+    ["=MILP(0,,,1E-10,1E-8,,1)", [100, 0]],
+    ["=LINPROG(-1E-12,,,,,{0,1})", [1, -1e-12]],
+    ["=LINPROG(-1,{1E-12},{1})", [1e12, -1e12]],
+    ["=LINPROG({-1,0},{1E-12,1;1E-12,-1},{1;1})", [1e12, 0, -1e12]],
+    ["=MILP({-1E-12,-2E-12},{1,1},{1.5},,,,{1,1})", [0, 1, -2e-12]],
+    ["=MILP({-3E-12,-3E-12,-1E-12},{7,6,6;2,7,2;3,5,6},{20.5;12.5;14.5},,,,1)", [2, 1, 0, -9.000000000000001e-12]],
     ["=MILP({1,1}, , , , , , 2)", ["#VALUE!"]],
     ["=MILP({1,1}, , , , , , {1,1,1})", ["#VALUE!"]],
     ['=MILP({1,1}, , , , , , "x")', ["#VALUE!"]],
@@ -211,6 +222,15 @@ function generatedProgram(random: Random): LinearProgramSpec {
   return { c: row(), inequalities: rows(integer(0, 4), -2, 12), equalities: rows(integer(0, 1), -2, 6), bounds: Array.from({ length: n }, box), whole };
 }
 
+// A generated row or objective is scaled by 2^k for k up to this either way: far past where an absolute tolerance holds.
+const SHIFT = 60;
+
+/** Each row and its right side times its power of two. */
+const scaledRows = (rows: LinearProgramSpec["inequalities"], powers: number[]): LinearProgramSpec["inequalities"] => ({
+  coefficients: rows.coefficients.map((weights, at) => weights.map((weight) => weight * (powers[at] ?? 1))),
+  rhs: rows.rhs.map((value, at) => value * (powers[at] ?? 1)),
+});
+
 const dot = (a: number[], b: number[]): number => a.reduce((total, value, at) => total + value * (b[at] ?? 0), 0);
 
 /** Whether x meets every row, box and whole-number mark, within FEASIBLE of each row's size. */
@@ -249,6 +269,33 @@ describe(`LINPROG and MILP properties (seed ${SEED}; rerun with LINPROG_SEED=<se
       assert.ok([...answer.x, answer.fun].every((value) => !Object.is(value, -0)));
       const slack = FEASIBLE * Math.max(1, Math.abs(answer.fun));
       candidates.forEach((point) => assert.ok(dot(spec.c, point) >= answer.fun - slack, JSON.stringify({ spec, point, x: answer.x })));
+    }));
+
+  it("answers the same x, bit for bit, with any row or the objective scaled by a power of two; the objective and marginals scale with them", () =>
+    forTrials(SEED, TRIALS, (random) => {
+      const spec = generatedProgram(random);
+      const power = (): number => 2 ** (Math.floor(random() * (2 * SHIFT + 1)) - SHIFT);
+      const [below, equal, cost] = [spec.inequalities.rhs.map(power), spec.equalities.rhs.map(power), power()];
+      const scaled = {
+        ...spec,
+        c: spec.c.map((weight) => weight * cost),
+        inequalities: scaledRows(spec.inequalities, below),
+        equalities: scaledRows(spec.equalities, equal),
+      };
+      const [answer, again] = [solveLinearProgram(spec), solveLinearProgram(scaled)];
+      const context = JSON.stringify({ spec, below, equal, cost });
+      if (isSpreadsheetErrorValue(answer) || isSpreadsheetErrorValue(again)) return assert.deepEqual(again, answer, context);
+      assert.deepEqual([again.x, again.fun], [answer.x, answer.fun * cost], context);
+      assert.deepEqual(
+        again.ineqlin.map((price, at) => (price * (below[at] ?? 1)) / cost),
+        answer.ineqlin,
+        context,
+      );
+      assert.deepEqual(
+        again.eqlin.map((price, at) => (price * (equal[at] ?? 1)) / cost),
+        answer.eqlin,
+        context,
+      );
     }));
 
   it("answers the same through the formula as through the rule", () => {
