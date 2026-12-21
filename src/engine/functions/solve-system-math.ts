@@ -48,7 +48,8 @@ function counted(system: SystemProblem["system"], equations: number): { at: Resi
   return { at, calls: () => record.calls };
 }
 
-/** Where the method's search stops from start: x and F(x), or null where it fails or does not converge. */
+/** Where the method's search stops from start: x and F(x), or null where F fails at a difference point or the
+ *  budget runs out; a hybr stop out of progress is returned too, for the residual test to judge. */
 function stopOf(method: SolveMethod, at: ResidualsAt, start: number[], meter: WorkMeter): { x: number[]; residuals: number[] } | null {
   if (method === "hybr") return powellHybrid(at, start, meter);
   const fit = leastSquares(at, start, meter);

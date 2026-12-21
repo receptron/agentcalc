@@ -165,7 +165,8 @@ function nextRadius(walk: Walk, trial: Trial, successes: number): number {
 /** Broyden's update in hybrd's scaled form: J + (F(x + p) − F(x) − J·p)·(D²·p)ᵀ / ‖D·p‖². */
 function broydenUpdate(walk: Walk, trial: Trial, reached: readonly number[]): number[][] {
   const miss = reached.map((value, row) => value - (walk.residuals[row] ?? 0) - dot(walk.jacobian[row] ?? [], trial.step));
-  const weights = trial.step.map((value, j) => ((walk.scale[j] ?? 1) ** 2 * value) / trial.length ** 2);
+  // Divided by the length before multiplying, so a tiny step's squared length cannot underflow to 0.
+  const weights = trial.step.map((value, j) => (((walk.scale[j] ?? 1) * value) / trial.length) * ((walk.scale[j] ?? 1) / trial.length));
   return walk.jacobian.map((row, i) => row.map((value, j) => value + (miss[i] ?? 0) * (weights[j] ?? 0)));
 }
 

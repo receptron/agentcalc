@@ -76,7 +76,7 @@ const problem = (system: SystemProblem["system"], start: number[], method: Solve
 });
 
 describe("Powell's hybrid search", () => {
-  it("solves a linear system in one Gauss–Newton step", () => {
+  it("solves a linear system", () => {
     const stop = powellHybrid(
       linear(
         [
@@ -157,7 +157,7 @@ describe("SOLVE.SYSTEM's rules", () => {
       assert.ok(errors.count > 0, `${method} met no error`);
       assert.ok(!isSpreadsheetErrorValue(root) && near(root.x[0] ?? Number.NaN, Math.exp(-3), 1e-9), `${method}: ${JSON.stringify(root)}`);
     });
-    const grows = (x: number[]) => ((x[0] ?? 0) === 3 ? [1] : [1, 2]);
+    const grows = (x: number[]) => ((x[0] ?? 0) === 3 ? [1] : [0, 0]);
     assert.equal(solvedSystem(problem(grows, [3])), NUM_ERROR);
   });
 
