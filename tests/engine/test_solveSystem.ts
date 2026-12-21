@@ -25,6 +25,7 @@ interface ReferenceCase {
   formula: string;
   method: SolveMethod;
   unknowns: number;
+  equations: number;
   root: number[] | null;
   norm: number;
 }
@@ -36,6 +37,7 @@ const isReferenceCase = (value: unknown): value is ReferenceCase =>
   typeof Reflect.get(value, "formula") === "string" &&
   (Reflect.get(value, "method") === "hybr" || Reflect.get(value, "method") === "lm") &&
   typeof Reflect.get(value, "unknowns") === "number" &&
+  typeof Reflect.get(value, "equations") === "number" &&
   (Reflect.get(value, "root") === null || isNumbers(Reflect.get(value, "root"))) &&
   typeof Reflect.get(value, "norm") === "number";
 
@@ -53,6 +55,7 @@ describe("SOLVE.SYSTEM against scipy's optimize.root", () => {
       const cells = spilled(reference.formula);
       if (reference.root === null) return assert.deepEqual(cells, ["#NUM!"]);
       const values = numbersOf(cells);
+      assert.equal(values.length, reference.unknowns + reference.equations + 1, "x, every residual and the count");
       const [x, residuals] = [values.slice(0, reference.unknowns), values.slice(reference.unknowns, -1)];
       x.forEach((value, at) => assert.ok(near(value, reference.root?.[at] ?? Number.NaN, ROOT_TOLERANCE), `x${at + 1} ${value} vs ${reference.root?.[at]}`));
       const norm = euclidean(residuals);
@@ -200,6 +203,13 @@ describe("SOLVE.SYSTEM's arguments", () => {
       const cells = spilled(`=SOLVE.SYSTEM(LAMBDA(v, v-1), 0, "${method}")`);
       assert.ok(!isSpreadsheetErrorValue(root) && root.evaluations > 1);
       assert.equal(cells.at(-1), root.evaluations);
+    });
+  });
+
+  it("holds a square system to a residual norm of 1E-8 by default", () => {
+    (["hybr", "lm"] as const).forEach((method) => {
+      assert.deepEqual(numbersOf(spilled(`=SOLVE.SYSTEM(LAMBDA(v, 0*v + 9E-9), 1, "${method}")`)).slice(0, 2), [1, 9e-9]);
+      assert.deepEqual(spilled(`=SOLVE.SYSTEM(LAMBDA(v, 0*v + 2E-8), 1, "${method}")`), ["#NUM!"]);
     });
   });
 

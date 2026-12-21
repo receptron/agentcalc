@@ -5,6 +5,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2)^2) - 3.9085000000000005, (INDEX(v,1) - 1.61*INDEX(v,2)) - 0.7812999999999999)), {1.62;0.5800000000000001}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.86, 0.6700000000000002],
       "norm": 0.0
     },
@@ -12,6 +13,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2)^2) - 3.9085000000000005, (INDEX(v,1) - 1.61*INDEX(v,2)) - 0.7812999999999999)), {1.62;0.5800000000000001}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.86, 0.6700000000000002],
       "norm": 0.0
     },
@@ -19,6 +21,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.76*SIN(INDEX(v,2))) - 0.11728410811648834, (INDEX(v,2) + 0.76*COS(INDEX(v,1))) - 0.45141891774265497)), {0.08000000000000002;-0.21000000000000002}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [0.32, -0.27],
       "norm": 0.0
     },
@@ -26,6 +29,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.76*SIN(INDEX(v,2))) - 0.11728410811648834, (INDEX(v,2) + 0.76*COS(INDEX(v,1))) - 0.45141891774265497)), {0.08000000000000002;-0.21000000000000002}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [0.32, -0.27],
       "norm": 0.0
     },
@@ -33,6 +37,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((EXP(0.76*INDEX(v,1)) + INDEX(v,2)) - 1.2717890552569948, (INDEX(v,1)*INDEX(v,2) + 1.25*INDEX(v,1)) - 0.486)), {0.72;-0.8899999999999999}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [0.9, -0.71],
       "norm": 0.0
     },
@@ -40,6 +45,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((EXP(0.76*INDEX(v,1)) + INDEX(v,2)) - 1.2717890552569948, (INDEX(v,1)*INDEX(v,2) + 1.25*INDEX(v,1)) - 0.486)), {0.72;-0.8899999999999999}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [0.9, -0.71],
       "norm": 0.0
     },
@@ -47,6 +53,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((10*(INDEX(v,2) - INDEX(v,1)^2)) - 0.0, (1 - INDEX(v,1)) - 0.0)), {1.02;0.95}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.0, 1.0],
       "norm": 0.0
     },
@@ -54,6 +61,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((10*(INDEX(v,2) - INDEX(v,1)^2)) - 0.0, (1 - INDEX(v,1)) - 0.0)), {1.02;0.95}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.0, 1.0],
       "norm": 0.0
     },
@@ -61,6 +69,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2) + INDEX(v,3)) - 4.0716, (INDEX(v,1) + INDEX(v,2)^2 - 0.99*INDEX(v,3)) - 1.1655000000000004, (INDEX(v,1)*INDEX(v,2)*INDEX(v,3)) - 2.2961120000000004)), {1.06;1.34;1.7799999999999998}, \"hybr\")",
       "method": "hybr",
       "unknowns": 3,
+      "equations": 3,
       "root": [1.0399999999999991, 1.3300000000000007, 1.6600000000000008],
       "norm": 0.0
     },
@@ -68,6 +77,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2) + INDEX(v,3)) - 4.0716, (INDEX(v,1) + INDEX(v,2)^2 - 0.99*INDEX(v,3)) - 1.1655000000000004, (INDEX(v,1)*INDEX(v,2)*INDEX(v,3)) - 2.2961120000000004)), {1.06;1.34;1.7799999999999998}, \"lm\")",
       "method": "lm",
       "unknowns": 3,
+      "equations": 3,
       "root": [1.04, 1.3300000000000003, 1.6600000000000001],
       "norm": 4.965068306494546e-16
     },
@@ -75,6 +85,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.78*SIN(INDEX(v,2)*INDEX(v,3))) - 0.23314012831346537, (INDEX(v,2) + 0.78*COS(INDEX(v,1) + INDEX(v,3))) - -0.5184413009234349, (INDEX(v,3) + EXP(-0.78*INDEX(v,1))) - 1.1161006386171965)), {0.8;-0.64;0.52}, \"hybr\")",
       "method": "hybr",
       "unknowns": 3,
+      "equations": 3,
       "root": [0.56, -0.92, 0.47000000000000003],
       "norm": 0.0
     },
@@ -82,6 +93,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.78*SIN(INDEX(v,2)*INDEX(v,3))) - 0.23314012831346537, (INDEX(v,2) + 0.78*COS(INDEX(v,1) + INDEX(v,3))) - -0.5184413009234349, (INDEX(v,3) + EXP(-0.78*INDEX(v,1))) - 1.1161006386171965)), {0.8;-0.64;0.52}, \"lm\")",
       "method": "lm",
       "unknowns": 3,
+      "equations": 3,
       "root": [0.56, -0.9199999999999999, 0.4700000000000001],
       "norm": 2.482534153247273e-16
     },
@@ -89,6 +101,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2)^2) - 3.2649999999999997, (INDEX(v,1) - 1.44*INDEX(v,2)) - 0.6764)), {1.93;0.6399999999999999}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.67, 0.69],
       "norm": 0.0
     },
@@ -96,6 +109,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2)^2) - 3.2649999999999997, (INDEX(v,1) - 1.44*INDEX(v,2)) - 0.6764)), {1.93;0.6399999999999999}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.67, 0.69],
       "norm": 0.0
     },
@@ -103,6 +117,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.56*SIN(INDEX(v,2))) - 1.709668012449114, (INDEX(v,2) + 0.56*COS(INDEX(v,1))) - -0.19532302978001287)), {1.96;0.07}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.76, -0.08999999999999997],
       "norm": 0.0
     },
@@ -110,6 +125,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.56*SIN(INDEX(v,2))) - 1.709668012449114, (INDEX(v,2) + 0.56*COS(INDEX(v,1))) - -0.19532302978001287)), {1.96;0.07}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.7600000000000002, -0.08999999999999994],
       "norm": 2.2887833992611187e-16
     },
@@ -117,6 +133,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((EXP(0.56*INDEX(v,1)) + INDEX(v,2)) - 1.5312883841182994, (INDEX(v,1)*INDEX(v,2) + 0.85*INDEX(v,1)) - -0.1792999999999998)), {1.38;-0.8099999999999999}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.63, -0.9599999999999999],
       "norm": 0.0
     },
@@ -124,6 +141,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((EXP(0.56*INDEX(v,1)) + INDEX(v,2)) - 1.5312883841182994, (INDEX(v,1)*INDEX(v,2) + 0.85*INDEX(v,1)) - -0.1792999999999998)), {1.38;-0.8099999999999999}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.63, -0.9599999999999999],
       "norm": 0.0
     },
@@ -131,6 +149,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((10*(INDEX(v,2) - INDEX(v,1)^2)) - 0.0, (1 - INDEX(v,1)) - 0.0)), {1.13;1.18}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.0, 1.0],
       "norm": 0.0
     },
@@ -138,6 +157,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((10*(INDEX(v,2) - INDEX(v,1)^2)) - 0.0, (1 - INDEX(v,1)) - 0.0)), {1.13;1.18}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.0, 1.0],
       "norm": 0.0
     },
@@ -145,6 +165,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2) + INDEX(v,3)) - 3.4564000000000004, (INDEX(v,1) + INDEX(v,2)^2 - 0.62*INDEX(v,3)) - 0.5442000000000001, (INDEX(v,1)*INDEX(v,2)*INDEX(v,3)) - 1.182384)), {1.25;0.54;1.6600000000000001}, \"hybr\")",
       "method": "hybr",
       "unknowns": 3,
+      "equations": 3,
       "root": [1.0800000000000003, 0.6799999999999997, 1.61],
       "norm": 4.965068306494546e-16
     },
@@ -152,6 +173,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2) + INDEX(v,3)) - 3.4564000000000004, (INDEX(v,1) + INDEX(v,2)^2 - 0.62*INDEX(v,3)) - 0.5442000000000001, (INDEX(v,1)*INDEX(v,2)*INDEX(v,3)) - 1.182384)), {1.25;0.54;1.6600000000000001}, \"lm\")",
       "method": "lm",
       "unknowns": 3,
+      "equations": 3,
       "root": [1.08, 0.6799999999999999, 1.61],
       "norm": 3.1401849173675503e-16
     },
@@ -159,6 +181,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.45*SIN(INDEX(v,2)*INDEX(v,3))) - -0.3005745724427856, (INDEX(v,2) + 0.45*COS(INDEX(v,1) + INDEX(v,3))) - 0.5281184150938854, (INDEX(v,3) + EXP(-0.45*INDEX(v,1))) - 0.1595021903371655)), {0.11000000000000001;0.17;-0.99}, \"hybr\")",
       "method": "hybr",
       "unknowns": 3,
+      "equations": 3,
       "root": [-0.17000000000000004, 0.32, -0.92],
       "norm": 0.0
     },
@@ -166,6 +189,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.45*SIN(INDEX(v,2)*INDEX(v,3))) - -0.3005745724427856, (INDEX(v,2) + 0.45*COS(INDEX(v,1) + INDEX(v,3))) - 0.5281184150938854, (INDEX(v,3) + EXP(-0.45*INDEX(v,1))) - 0.1595021903371655)), {0.11000000000000001;0.17;-0.99}, \"lm\")",
       "method": "lm",
       "unknowns": 3,
+      "equations": 3,
       "root": [-0.16999999999999998, 0.32, -0.92],
       "norm": 0.0
     },
@@ -173,6 +197,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2)^2) - 3.2474, (INDEX(v,1) - 1.19*INDEX(v,2)) - -0.6554999999999997)), {1.24;1.19}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.07, 1.45],
       "norm": 0.0
     },
@@ -180,6 +205,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2)^2) - 3.2474, (INDEX(v,1) - 1.19*INDEX(v,2)) - -0.6554999999999997)), {1.24;1.19}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.07, 1.45],
       "norm": 0.0
     },
@@ -187,6 +213,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.53*SIN(INDEX(v,2))) - 0.8867726241217457, (INDEX(v,2) + 0.53*COS(INDEX(v,1))) - -1.7946991218333102)), {1.2599999999999998;-1.71}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.39, -1.89],
       "norm": 0.0
     },
@@ -194,6 +221,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.53*SIN(INDEX(v,2))) - 0.8867726241217457, (INDEX(v,2) + 0.53*COS(INDEX(v,1))) - -1.7946991218333102)), {1.2599999999999998;-1.71}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.39, -1.89],
       "norm": 0.0
     },
@@ -201,6 +229,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((EXP(0.53*INDEX(v,1)) + INDEX(v,2)) - 0.13119460771200764, (INDEX(v,1)*INDEX(v,2) + 1.26*INDEX(v,1)) - -0.7611000000000003)), {1.57;-1.9400000000000002}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.29, -1.85],
       "norm": 0.0
     },
@@ -208,6 +237,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((EXP(0.53*INDEX(v,1)) + INDEX(v,2)) - 0.13119460771200764, (INDEX(v,1)*INDEX(v,2) + 1.26*INDEX(v,1)) - -0.7611000000000003)), {1.57;-1.9400000000000002}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.2900000000000003, -1.8500000000000003],
       "norm": 0.0
     },
@@ -215,6 +245,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((10*(INDEX(v,2) - INDEX(v,1)^2)) - 0.0, (1 - INDEX(v,1)) - 0.0)), {0.87;1.05}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.0, 1.0],
       "norm": 0.0
     },
@@ -222,6 +253,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((10*(INDEX(v,2) - INDEX(v,1)^2)) - 0.0, (1 - INDEX(v,1)) - 0.0)), {0.87;1.05}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.0, 1.0],
       "norm": 0.0
     },
@@ -229,6 +261,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2) + INDEX(v,3)) - 3.3044, (INDEX(v,1) + INDEX(v,2)^2 - 1.79*INDEX(v,3)) - 2.3362999999999996, (INDEX(v,1)*INDEX(v,2)*INDEX(v,3)) - 1.233936)), {0.84;1.73;0.97}, \"hybr\")",
       "method": "hybr",
       "unknowns": 3,
+      "equations": 3,
       "root": [0.8799999999999997, 1.7100000000000002, 0.8200000000000002],
       "norm": 0.0
     },
@@ -236,6 +269,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2) + INDEX(v,3)) - 3.3044, (INDEX(v,1) + INDEX(v,2)^2 - 1.79*INDEX(v,3)) - 2.3362999999999996, (INDEX(v,1)*INDEX(v,2)*INDEX(v,3)) - 1.233936)), {0.84;1.73;0.97}, \"lm\")",
       "method": "lm",
       "unknowns": 3,
+      "equations": 3,
       "root": [0.8799999999999998, 1.71, 0.8200000000000003],
       "norm": 4.965068306494546e-16
     },
@@ -243,6 +277,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.54*SIN(INDEX(v,2)*INDEX(v,3))) - -0.1598723106899455, (INDEX(v,2) + 0.54*COS(INDEX(v,1) + INDEX(v,3))) - 1.2893251406132817, (INDEX(v,3) + EXP(-0.54*INDEX(v,1))) - 1.5258602413209998)), {-0.07999999999999999;0.51;0.19999999999999998}, \"hybr\")",
       "method": "hybr",
       "unknowns": 3,
+      "equations": 3,
       "root": [-0.30000000000000004, 0.75, 0.3500000000000002],
       "norm": 5.551115123125783e-17
     },
@@ -250,6 +285,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.54*SIN(INDEX(v,2)*INDEX(v,3))) - -0.1598723106899455, (INDEX(v,2) + 0.54*COS(INDEX(v,1) + INDEX(v,3))) - 1.2893251406132817, (INDEX(v,3) + EXP(-0.54*INDEX(v,1))) - 1.5258602413209998)), {-0.07999999999999999;0.51;0.19999999999999998}, \"lm\")",
       "method": "lm",
       "unknowns": 3,
+      "equations": 3,
       "root": [-0.30000000000000004, 0.7499999999999999, 0.3500000000000001],
       "norm": 2.7755575615628914e-17
     },
@@ -257,6 +293,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2)^2) - 3.5801999999999996, (INDEX(v,1) - 1.13*INDEX(v,2)) - -1.1222999999999996)), {0.52;1.56}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [0.81, 1.71],
       "norm": 0.0
     },
@@ -264,6 +301,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2)^2) - 3.5801999999999996, (INDEX(v,1) - 1.13*INDEX(v,2)) - -1.1222999999999996)), {0.52;1.56}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [0.8100000000000002, 1.7099999999999997],
       "norm": 4.440892098500626e-16
     },
@@ -271,6 +309,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.24*SIN(INDEX(v,2))) - -0.5099512875991126, (INDEX(v,2) + 0.24*COS(INDEX(v,1))) - 0.9181171998114038)), {-0.8200000000000001;0.63}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [-0.67, 0.73],
       "norm": 0.0
     },
@@ -278,6 +317,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.24*SIN(INDEX(v,2))) - -0.5099512875991126, (INDEX(v,2) + 0.24*COS(INDEX(v,1))) - 0.9181171998114038)), {-0.8200000000000001;0.63}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [-0.67, 0.73],
       "norm": 0.0
     },
@@ -285,6 +325,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((EXP(0.24*INDEX(v,1)) + INDEX(v,2)) - 0.036071998339186395, (INDEX(v,1)*INDEX(v,2) + 1.24*INDEX(v,1)) - -0.1846000000000001)), {1.72;-1.61}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.42, -1.37],
       "norm": 0.0
     },
@@ -292,6 +333,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((EXP(0.24*INDEX(v,1)) + INDEX(v,2)) - 0.036071998339186395, (INDEX(v,1)*INDEX(v,2) + 1.24*INDEX(v,1)) - -0.1846000000000001)), {1.72;-1.61}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.4199999999999997, -1.37],
       "norm": 0.0
     },
@@ -299,6 +341,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((10*(INDEX(v,2) - INDEX(v,1)^2)) - 0.0, (1 - INDEX(v,1)) - 0.0)), {0.72;1.11}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.0, 1.0],
       "norm": 0.0
     },
@@ -306,6 +349,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((10*(INDEX(v,2) - INDEX(v,1)^2)) - 0.0, (1 - INDEX(v,1)) - 0.0)), {0.72;1.11}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.0, 1.0],
       "norm": 0.0
     },
@@ -313,6 +357,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2) + INDEX(v,3)) - 6.1521, (INDEX(v,1) + INDEX(v,2)^2 - 1.23*INDEX(v,3)) - 1.1105999999999998, (INDEX(v,1)*INDEX(v,2)*INDEX(v,3)) - 3.036285)), {1.89;1.12;1.55}, \"hybr\")",
       "method": "hybr",
       "unknowns": 3,
+      "equations": 3,
       "root": [1.89, 1.05, 1.53],
       "norm": 0.0
     },
@@ -320,6 +365,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2) + INDEX(v,3)) - 6.1521, (INDEX(v,1) + INDEX(v,2)^2 - 1.23*INDEX(v,3)) - 1.1105999999999998, (INDEX(v,1)*INDEX(v,2)*INDEX(v,3)) - 3.036285)), {1.89;1.12;1.55}, \"lm\")",
       "method": "lm",
       "unknowns": 3,
+      "equations": 3,
       "root": [1.89, 1.05, 1.53],
       "norm": 0.0
     },
@@ -327,6 +373,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.7*SIN(INDEX(v,2)*INDEX(v,3))) - 0.7503463952683789, (INDEX(v,2) + 0.7*COS(INDEX(v,1) + INDEX(v,3))) - -0.38176787590728445, (INDEX(v,3) + EXP(-0.7*INDEX(v,1))) - 1.0351874670674361)), {0.75;-0.3;0.74}, \"hybr\")",
       "method": "hybr",
       "unknowns": 3,
+      "equations": 3,
       "root": [0.92, -0.48, 0.51],
       "norm": 0.0
     },
@@ -334,6 +381,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.7*SIN(INDEX(v,2)*INDEX(v,3))) - 0.7503463952683789, (INDEX(v,2) + 0.7*COS(INDEX(v,1) + INDEX(v,3))) - -0.38176787590728445, (INDEX(v,3) + EXP(-0.7*INDEX(v,1))) - 1.0351874670674361)), {0.75;-0.3;0.74}, \"lm\")",
       "method": "lm",
       "unknowns": 3,
+      "equations": 3,
       "root": [0.92, -0.4799999999999999, 0.51],
       "norm": 5.551115123125783e-17
     },
@@ -341,6 +389,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2)^2) - 3.6986, (INDEX(v,1) - 1.93*INDEX(v,2)) - 0.5555000000000001)), {1.7;0.61}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.8099999999999998, 0.6499999999999999],
       "norm": 4.440892098500626e-16
     },
@@ -348,6 +397,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2)^2) - 3.6986, (INDEX(v,1) - 1.93*INDEX(v,2)) - 0.5555000000000001)), {1.7;0.61}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.8099999999999998, 0.6499999999999999],
       "norm": 4.440892098500626e-16
     },
@@ -355,6 +405,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.37*SIN(INDEX(v,2))) - 0.4789016649250766, (INDEX(v,2) + 0.37*COS(INDEX(v,1))) - 0.29646315768574494)), {0.75;-0.24}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [0.49, -0.030000000000000027],
       "norm": 0.0
     },
@@ -362,6 +413,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.37*SIN(INDEX(v,2))) - 0.4789016649250766, (INDEX(v,2) + 0.37*COS(INDEX(v,1))) - 0.29646315768574494)), {0.75;-0.24}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [0.48999999999999994, -0.03000000000000004],
       "norm": 5.551115123125783e-17
     },
@@ -369,6 +421,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((EXP(0.37*INDEX(v,1)) + INDEX(v,2)) - -0.041512412257128206, (INDEX(v,1)*INDEX(v,2) + 1.29*INDEX(v,1)) - -0.21419999999999995)), {0.81;-1.22}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.02, -1.5],
       "norm": 0.0
     },
@@ -376,6 +429,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((EXP(0.37*INDEX(v,1)) + INDEX(v,2)) - -0.041512412257128206, (INDEX(v,1)*INDEX(v,2) + 1.29*INDEX(v,1)) - -0.21419999999999995)), {0.81;-1.22}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.02, -1.5],
       "norm": 0.0
     },
@@ -383,6 +437,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((10*(INDEX(v,2) - INDEX(v,1)^2)) - 0.0, (1 - INDEX(v,1)) - 0.0)), {1.13;1.05}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.0, 1.0],
       "norm": 0.0
     },
@@ -390,6 +445,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((10*(INDEX(v,2) - INDEX(v,1)^2)) - 0.0, (1 - INDEX(v,1)) - 0.0)), {1.13;1.05}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.0, 1.0],
       "norm": 0.0
     },
@@ -397,6 +453,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2) + INDEX(v,3)) - 4.3864, (INDEX(v,1) + INDEX(v,2)^2 - 1.59*INDEX(v,3)) - -0.6240999999999999, (INDEX(v,1)*INDEX(v,2)*INDEX(v,3)) - 1.7128039999999998)), {1.2999999999999998;0.66;1.91}, \"hybr\")",
       "method": "hybr",
       "unknowns": 3,
+      "equations": 3,
       "root": [1.4200000000000004, 0.7399999999999997, 1.63],
       "norm": 2.220446049250313e-16
     },
@@ -404,6 +461,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2) + INDEX(v,3)) - 4.3864, (INDEX(v,1) + INDEX(v,2)^2 - 1.59*INDEX(v,3)) - -0.6240999999999999, (INDEX(v,1)*INDEX(v,2)*INDEX(v,3)) - 1.7128039999999998)), {1.2999999999999998;0.66;1.91}, \"lm\")",
       "method": "lm",
       "unknowns": 3,
+      "equations": 3,
       "root": [1.4200000000000002, 0.7399999999999999, 1.63],
       "norm": 0.0
     },
@@ -411,6 +469,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.31*SIN(INDEX(v,2)*INDEX(v,3))) - -0.12844141538068027, (INDEX(v,2) + 0.31*COS(INDEX(v,1) + INDEX(v,3))) - -0.5681634175483338, (INDEX(v,3) + EXP(-0.31*INDEX(v,1))) - 0.9675980790685338)), {-0.06999999999999999;-0.64;-0.2}, \"hybr\")",
       "method": "hybr",
       "unknowns": 3,
+      "equations": 3,
       "root": [-0.14999999999999997, -0.87, -0.07999999999999992],
       "norm": 0.0
     },
@@ -418,6 +477,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.31*SIN(INDEX(v,2)*INDEX(v,3))) - -0.12844141538068027, (INDEX(v,2) + 0.31*COS(INDEX(v,1) + INDEX(v,3))) - -0.5681634175483338, (INDEX(v,3) + EXP(-0.31*INDEX(v,1))) - 0.9675980790685338)), {-0.06999999999999999;-0.64;-0.2}, \"lm\")",
       "method": "lm",
       "unknowns": 3,
+      "equations": 3,
       "root": [-0.15, -0.87, -0.07999999999999999],
       "norm": 0.0
     },
@@ -425,6 +485,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2)^2) - 2.0362, (INDEX(v,1) - 1.74*INDEX(v,2)) - -1.6346000000000003)), {0.73;1.06}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [0.6099999999999998, 1.2900000000000003],
       "norm": 6.280369834735101e-16
     },
@@ -432,6 +493,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2)^2) - 2.0362, (INDEX(v,1) - 1.74*INDEX(v,2)) - -1.6346000000000003)), {0.73;1.06}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [0.6099999999999999, 1.2900000000000003],
       "norm": 6.280369834735101e-16
     },
@@ -439,6 +501,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.78*SIN(INDEX(v,2))) - -1.8304372762290892, (INDEX(v,2) + 0.78*COS(INDEX(v,1))) - -0.7413797961103572)), {-1.02;-1.1300000000000001}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [-1.15, -1.06],
       "norm": 0.0
     },
@@ -446,6 +509,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.78*SIN(INDEX(v,2))) - -1.8304372762290892, (INDEX(v,2) + 0.78*COS(INDEX(v,1))) - -0.7413797961103572)), {-1.02;-1.1300000000000001}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [-1.15, -1.06],
       "norm": 0.0
     },
@@ -453,6 +517,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((EXP(0.78*INDEX(v,1)) + INDEX(v,2)) - 1.001927173830473, (INDEX(v,1)*INDEX(v,2) + 0.84*INDEX(v,1)) - -1.0458)), {1.5;-1.66}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.26, -1.67],
       "norm": 0.0
     },
@@ -460,6 +525,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((EXP(0.78*INDEX(v,1)) + INDEX(v,2)) - 1.001927173830473, (INDEX(v,1)*INDEX(v,2) + 0.84*INDEX(v,1)) - -1.0458)), {1.5;-1.66}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.26, -1.67],
       "norm": 0.0
     },
@@ -467,6 +533,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((10*(INDEX(v,2) - INDEX(v,1)^2)) - 0.0, (1 - INDEX(v,1)) - 0.0)), {0.97;1.18}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.0, 1.0],
       "norm": 0.0
     },
@@ -474,6 +541,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((10*(INDEX(v,2) - INDEX(v,1)^2)) - 0.0, (1 - INDEX(v,1)) - 0.0)), {0.97;1.18}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": [1.0, 1.0],
       "norm": 0.0
     },
@@ -481,6 +549,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2) + INDEX(v,3)) - 3.3925, (INDEX(v,1) + INDEX(v,2)^2 - 0.59*INDEX(v,3)) - 1.2661, (INDEX(v,1)*INDEX(v,2)*INDEX(v,3)) - 0.58058)), {1.45;0.63;0.76}, \"hybr\")",
       "method": "hybr",
       "unknowns": 3,
+      "equations": 3,
       "root": [1.45, 0.52, 0.77],
       "norm": 0.0
     },
@@ -488,6 +557,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1)^2 + INDEX(v,2) + INDEX(v,3)) - 3.3925, (INDEX(v,1) + INDEX(v,2)^2 - 0.59*INDEX(v,3)) - 1.2661, (INDEX(v,1)*INDEX(v,2)*INDEX(v,3)) - 0.58058)), {1.45;0.63;0.76}, \"lm\")",
       "method": "lm",
       "unknowns": 3,
+      "equations": 3,
       "root": [1.4500000000000002, 0.5199999999999999, 0.7700000000000001],
       "norm": 5.087681048627601e-16
     },
@@ -495,6 +565,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.7*SIN(INDEX(v,2)*INDEX(v,3))) - 0.2417989871587911, (INDEX(v,2) + 0.7*COS(INDEX(v,1) + INDEX(v,3))) - 0.6256192558185063, (INDEX(v,3) + EXP(-0.7*INDEX(v,1))) - -0.08798776532181352)), {0.32;0.34;-0.8500000000000001}, \"hybr\")",
       "method": "hybr",
       "unknowns": 3,
+      "equations": 3,
       "root": [0.28, 0.06000000000000004, -0.91],
       "norm": 0.0
     },
@@ -502,6 +573,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK((INDEX(v,1) + 0.7*SIN(INDEX(v,2)*INDEX(v,3))) - 0.2417989871587911, (INDEX(v,2) + 0.7*COS(INDEX(v,1) + INDEX(v,3))) - 0.6256192558185063, (INDEX(v,3) + EXP(-0.7*INDEX(v,1))) - -0.08798776532181352)), {0.32;0.34;-0.8500000000000001}, \"lm\")",
       "method": "lm",
       "unknowns": 3,
+      "equations": 3,
       "root": [0.2800000000000001, 0.060000000000000116, -0.91],
       "norm": 2.220446049250313e-16
     },
@@ -509,6 +581,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)*EXP(INDEX(v,2)*0) - 2.27, INDEX(v,1)*EXP(INDEX(v,2)*1) - 1.6985582984033432, INDEX(v,1)*EXP(INDEX(v,2)*2) - 1.2709692921034625, INDEX(v,1)*EXP(INDEX(v,2)*3) - 0.9510200167921407, INDEX(v,1)*EXP(INDEX(v,2)*4) - 0.7116136306035141)), {1.0;-0.1}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 5,
       "root": [2.27, -0.29],
       "norm": 0.0
     },
@@ -516,6 +589,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)*EXP(INDEX(v,2)*0) - 2.227, INDEX(v,1)*EXP(INDEX(v,2)*1) - 1.705, INDEX(v,1)*EXP(INDEX(v,2)*2) - 1.189, INDEX(v,1)*EXP(INDEX(v,2)*3) - 0.894, INDEX(v,1)*EXP(INDEX(v,2)*4) - 0.649)), {1.0;-0.1}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 5,
       "root": [2.2483952012768067, -0.30749772931801816],
       "norm": 0.06255901022482814
     },
@@ -523,6 +597,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)*EXP(INDEX(v,2)*0) - 3.52, INDEX(v,1)*EXP(INDEX(v,2)*1) - 1.9906495442223706, INDEX(v,1)*EXP(INDEX(v,2)*2) - 1.12576295679339, INDEX(v,1)*EXP(INDEX(v,2)*3) - 0.6366475900122698, INDEX(v,1)*EXP(INDEX(v,2)*4) - 0.36004040763869194)), {1.0;-0.1}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 5,
       "root": [3.52, -0.57],
       "norm": 0.0
     },
@@ -530,6 +605,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)*EXP(INDEX(v,2)*0) - 3.607, INDEX(v,1)*EXP(INDEX(v,2)*1) - 1.964, INDEX(v,1)*EXP(INDEX(v,2)*2) - 1.15, INDEX(v,1)*EXP(INDEX(v,2)*3) - 0.723, INDEX(v,1)*EXP(INDEX(v,2)*4) - 0.378)), {1.0;-0.1}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 5,
       "root": [3.580757401708352, -0.5666018600867113],
       "norm": 0.10038534983301688
     },
@@ -537,6 +613,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)*EXP(INDEX(v,2)*0) - 1.83, INDEX(v,1)*EXP(INDEX(v,2)*1) - 1.439528985751793, INDEX(v,1)*EXP(INDEX(v,2)*2) - 1.1323736070052377, INDEX(v,1)*EXP(INDEX(v,2)*3) - 0.8907566284067482, INDEX(v,1)*EXP(INDEX(v,2)*4) - 0.7006939813344552)), {1.0;-0.1}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 5,
       "root": [1.83, -0.24],
       "norm": 0.0
     },
@@ -544,6 +621,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)*EXP(INDEX(v,2)*0) - 1.849, INDEX(v,1)*EXP(INDEX(v,2)*1) - 1.424, INDEX(v,1)*EXP(INDEX(v,2)*2) - 1.158, INDEX(v,1)*EXP(INDEX(v,2)*3) - 0.8, INDEX(v,1)*EXP(INDEX(v,2)*4) - 0.698)), {1.0;-0.1}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 5,
       "root": [1.8492864878255688, -0.25406725148124193],
       "norm": 0.0834050931941118
     },
@@ -551,6 +629,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)*EXP(INDEX(v,2)*0) - 1.57, INDEX(v,1)*EXP(INDEX(v,2)*1) - 1.1174794067372973, INDEX(v,1)*EXP(INDEX(v,2)*2) - 0.7953886780139756, INDEX(v,1)*EXP(INDEX(v,2)*3) - 0.566134056071733, INDEX(v,1)*EXP(INDEX(v,2)*4) - 0.4029574198170828)), {1.0;-0.1}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 5,
       "root": [1.57, -0.34],
       "norm": 0.0
     },
@@ -558,6 +637,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)*EXP(INDEX(v,2)*0) - 1.536, INDEX(v,1)*EXP(INDEX(v,2)*1) - 1.079, INDEX(v,1)*EXP(INDEX(v,2)*2) - 0.792, INDEX(v,1)*EXP(INDEX(v,2)*3) - 0.601, INDEX(v,1)*EXP(INDEX(v,2)*4) - 0.445)), {1.0;-0.1}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 5,
       "root": [1.5185670462366814, -0.31662205236792235],
       "norm": 0.04163141637579856
     },
@@ -565,6 +645,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)*EXP(INDEX(v,2)*0) - 1.31, INDEX(v,1)*EXP(INDEX(v,2)*1) - 0.8693818276785784, INDEX(v,1)*EXP(INDEX(v,2)*2) - 0.5769654674028591, INDEX(v,1)*EXP(INDEX(v,2)*3) - 0.38290327676192587, INDEX(v,1)*EXP(INDEX(v,2)*4) - 0.2541138554010684)), {1.0;-0.1}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 5,
       "root": [1.31, -0.41],
       "norm": 0.0
     },
@@ -572,6 +653,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)*EXP(INDEX(v,2)*0) - 1.364, INDEX(v,1)*EXP(INDEX(v,2)*1) - 0.88, INDEX(v,1)*EXP(INDEX(v,2)*2) - 0.585, INDEX(v,1)*EXP(INDEX(v,2)*3) - 0.365, INDEX(v,1)*EXP(INDEX(v,2)*4) - 0.246)), {1.0;-0.1}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 5,
       "root": [1.3628618815799245, -0.4313333617202802],
       "norm": 0.01456873641109506
     },
@@ -579,6 +661,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)*EXP(INDEX(v,2)*0) - 4.59, INDEX(v,1)*EXP(INDEX(v,2)*1) - 2.985836744780023, INDEX(v,1)*EXP(INDEX(v,2)*2) - 1.942313957838467, INDEX(v,1)*EXP(INDEX(v,2)*3) - 1.2634928943819632, INDEX(v,1)*EXP(INDEX(v,2)*4) - 0.8219136189137539)), {1.0;-0.1}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 5,
       "root": [4.59, -0.43],
       "norm": 0.0
     },
@@ -586,6 +669,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)*EXP(INDEX(v,2)*0) - 4.57, INDEX(v,1)*EXP(INDEX(v,2)*1) - 2.99, INDEX(v,1)*EXP(INDEX(v,2)*2) - 2.027, INDEX(v,1)*EXP(INDEX(v,2)*3) - 1.256, INDEX(v,1)*EXP(INDEX(v,2)*4) - 0.822)), {1.0;-0.1}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 5,
       "root": [4.575771499164424, -0.4222137950632201],
       "norm": 0.07363889526206528
     },
@@ -593,6 +677,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)^2 + 1, INDEX(v,2))), {1.0;1.0}, \"hybr\")",
       "method": "hybr",
       "unknowns": 2,
+      "equations": 2,
       "root": null,
       "norm": 1.0
     },
@@ -600,6 +685,7 @@
       "formula": "=SOLVE.SYSTEM(LAMBDA(v, VSTACK(INDEX(v,1)^2 + 1, INDEX(v,2))), {1.0;1.0}, \"lm\")",
       "method": "lm",
       "unknowns": 2,
+      "equations": 2,
       "root": null,
       "norm": 1.0
     }

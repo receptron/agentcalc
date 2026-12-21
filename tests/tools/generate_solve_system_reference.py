@@ -87,7 +87,7 @@ def case(expressions, start, method, square=True):
     formula = f'=SOLVE.SYSTEM(LAMBDA(v, VSTACK({", ".join(to_formula(text) for text in expressions)})), {column}, "{method}")'
     x, norm = solved(system, start, method)
     found = not square or norm < SOLVED
-    return {"formula": formula, "method": method, "unknowns": len(start), "root": [float(v) for v in x] if found else None, "norm": norm}
+    return {"formula": formula, "method": method, "unknowns": len(start), "equations": len(expressions), "root": [float(v) for v in x] if found else None, "norm": norm}
 
 
 def square_cases():
