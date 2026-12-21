@@ -27,8 +27,9 @@ differenced rows that are nearly dependent or nearly zero.
 - Left-out rows get multiplier 0. Where every missed row is left out, or some are and the relaxation is complete,
   the subproblem's step is tried first: it follows f, where restoration would follow a left-out row's rounding. It
   is taken if any share of it lowers the miss at all (its linearisations do not aim at the miss, so Armijo's share
-  is not asked); else restoration; the first failure is the answer only when both fail. If the search
-  later finds no way toward the rows, restoration from where that step was taken is tried once. With no LAMBDA rows no row
+  is not asked); else restoration; the first failure is the answer only when both fail. The first point
+  where that step is taken is kept for the whole search: on a later dead end or error on the way to the rows,
+  restoration from there is tried once, never re-armed, and past that the failure is the answer. With no LAMBDA rows no row
   is ever left out, so the linear path is unchanged.
 
 ## Verification

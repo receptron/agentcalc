@@ -11,6 +11,9 @@ import { constraintAnswer } from "../../src/engine/functions/minimize-constraint
 import { constrainedMinimum, NOT_NUMBERS } from "../../src/engine/functions/slsqp-math.ts";
 import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
+// The calls the budget-10 search makes with six flat rows: none spent on a slope it cannot afford.
+const BUDGETED_CALLS = 8;
+
 // How much further than scipy's default run the engine's f may sit from the tight run, relative to max(1, |f|).
 const OBJECTIVE_SLACK = 1e-9;
 
@@ -233,10 +236,13 @@ describe("the search with LAMBDA constraints: measured and failing rows", () => 
       },
       evaluations: budget,
     });
-    assert.ok(calls.count <= budget, String(calls.count));
-    assert.ok(isSpreadsheetErrorValue(found) || found.evaluations === calls.count, JSON.stringify(found));
+    assert.ok(!isSpreadsheetErrorValue(found) && found.converged && Math.abs((found.x[0] ?? Number.NaN) - 2) < 1e-6, JSON.stringify(found));
+    assert.equal(calls.count, BUDGETED_CALLS);
+    assert.equal(found.evaluations, calls.count);
   });
+});
 
+describe("the search with LAMBDA constraints: rejected trials and the way back to the rows", () => {
   it("rejects even Kraft's eleventh trial where a constraint LAMBDA fails there", () => {
     const usable = [0, Math.sqrt(Number.EPSILON)];
     const rejected: number[] = [];
@@ -277,6 +283,16 @@ describe("the search with LAMBDA constraints: measured and failing rows", () => 
     });
     assert.ok(!isSpreadsheetErrorValue(found) && found.converged && Math.abs((found.x[0] ?? Number.NaN) - 0.5) < 1e-6, JSON.stringify(found));
     assert.ok(failures.count > 0);
+  });
+
+  it("restores once from where f's step first replaced restoration, on a dead end or an error, and stops after that", () => {
+    const sextic = "LAMBDA(p,10*(1-p^2+16*p^4-256/3*p^6))";
+    [`=MINIMIZE(LAMBDA(p,p/4),0,-0.5,3,,,,,,${sextic})`, `=MINIMIZE(LAMBDA(p,IF(p< -0.25,1/0,p/4)),0,-0.5,3,,,,,,${sextic})`].forEach((formula) => {
+      const answer = spilled(formula);
+      const x = answer[0];
+      assert.ok(typeof x === "number" && x > 0.5 && Math.abs(10 * (1 - x ** 2 + 16 * x ** 4 - (256 / 3) * x ** 6)) < 1e-6, formula + JSON.stringify(answer));
+    });
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,3*p),0,-0.5,3,,,,,,LAMBDA(p,HSTACK(10*(1-MIN(2,p)^2),-p-MAX(1-p,0)^2)))"), ["#N/A"]);
   });
 
   it("answers a constraint LAMBDA's error where its difference fails and the box leaves no room behind, and differences no fixed coordinate", () => {
