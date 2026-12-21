@@ -146,7 +146,7 @@ function orthogonalize(work: Matrix, vColumns: Matrix, sweepWork: SweepWork, flo
 // A coordinate's squared residual estimated as 1 − Σ b_i² differs from the projected one's by rounding, a few ε per
 // row and basis vector (this many of those marks a near-tie), and by up to a few times the basis's departure from
 // orthonormal. Jacobi stops rotating at a rounding floor, so columns near ε in size can leave the basis far from
-// orthonormal; then the estimate is not trusted and every coordinate is projected, as before.
+// orthonormal; then the estimate is not trusted and every coordinate is eligible, as before.
 const TIE_ROUNDINGS = 64;
 const DEPARTURE_MARGIN = 4;
 
@@ -182,15 +182,18 @@ function leastCandidate(basis: readonly number[][], estimates: readonly number[]
 const unitVector = (index: number, length: number): number[] => Array.from({ length }, (_, at) => (at === index ? 1 : 0));
 
 // Each projected coordinate costs rows × basis, so projecting every tied coordinate of a tall table grows with rows².
-// Only this many beyond the basis's count are projected: enough that one lies well off the basis, and none is skipped
-// in a table with no more rows than that.
+// Off an orthonormal basis only this many beyond the basis's count are projected: enough that one lies well off it,
+// and none is skipped where the side is no longer than that. Off a basis far from orthonormal the projection need not
+// reach its complement from just any coordinate, so every one stays eligible there.
 const MOST_PROJECTED = 64;
 
 /** A unit vector orthogonal to `basis`: of the first coordinates whose estimate can be the largest, the first with
  *  the largest projected residual, normalised. No rows × rows table is built. */
 function completion(basis: readonly number[][], length: number): number[] {
   const estimates = estimatedResiduals(basis, length);
-  const candidates = completionCandidates(estimates, leastCandidate(basis, estimates), MOST_PROJECTED + basis.length);
+  const least = leastCandidate(basis, estimates);
+  const limit = least === -Infinity ? length : MOST_PROJECTED + basis.length;
+  const candidates = completionCandidates(estimates, least, limit);
   const best = candidates.reduce<{ vector: number[]; size: number } | null>((longest, index) => {
     const vector = residual(unitVector(index, length), basis);
     const size = euclidean(vector);

@@ -2,7 +2,7 @@
 // coordinate vector with the largest residual off the vectors before it, normalised. The generated check rebuilds
 // that pick by projecting every coordinate, here in the test, and accepts any coordinate whose residual is within
 // rounding of the largest; the fixtures name the coordinate. Rerun with SVD_COMPLETION_SEED=<seed>. Past a cap on
-// how many tied coordinates are projected the pick can differ; the matrices here have fewer rows than the cap.
+// how many tied coordinates are projected the pick can differ; the generated matrices have fewer rows than the cap.
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
@@ -149,6 +149,40 @@ describe("a tall table whose rows all tie", () => {
       atOnce(() => singularValues(tied())),
       svd.values,
     );
+  });
+});
+
+/** Rows near ε in size, two runs of them past the cap, beside a 1: the vectors before the completed one are far from
+ *  orthonormal, so the projection reaches their complement only from some coordinates. */
+function correlatedNearEpsilon(): Matrix {
+  const run = 33;
+  const repeated = (row: number[]): Matrix => Array.from({ length: run }, () => [...row]);
+  return [[1, 0, 0, 0], ...repeated([0, 0.14 * Number.EPSILON, 0.2 * Number.EPSILON, 0]), ...repeated([0, 0.14 * Number.EPSILON, 0, 0]), [0, 0, 0, 0]];
+}
+
+/** The largest |qᵢ·qⱼ − δᵢⱼ| over the completed columns i of `q` (those whose σ is at or below σmax·ε) and every j. */
+function completedDeparture(q: Matrix, values: readonly number[]): number {
+  const columns = values.map((_, index) => column(q, index));
+  const floor = (values[0] ?? 0) * Number.EPSILON;
+  return values.reduce(
+    (worst, value, i) =>
+      value > floor ? worst : columns.reduce((most, other, j) => Math.max(most, Math.abs(dotOf(columns[i] ?? [], other) - (i === j ? 1 : 0))), worst),
+    0,
+  );
+}
+
+describe("a completion off vectors far from orthonormal, in a table longer than the cap", () => {
+  it("is a unit vector orthogonal to every other column of U for the tall table", () => {
+    const svd = singularValueDecomposition(correlatedNearEpsilon());
+    assert.ok(!isSpreadsheetErrorValue(svd));
+    assert.ok(completedDeparture(svd.u, svd.values) <= CLOSE);
+  });
+
+  it("is a unit vector orthogonal to every other column of V for its transpose", () => {
+    const tall = correlatedNearEpsilon();
+    const svd = singularValueDecomposition(Array.from({ length: tall[0]?.length ?? 0 }, (_, at) => column(tall, at)));
+    assert.ok(!isSpreadsheetErrorValue(svd));
+    assert.ok(completedDeparture(svd.v, svd.values) <= CLOSE);
   });
 });
 
