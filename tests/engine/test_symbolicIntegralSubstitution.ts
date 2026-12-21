@@ -53,6 +53,9 @@ describe("INTEG.TEXT's substitution rule, read against the engine", () => {
       [0.5, 1.5, 3].forEach((at) => assert.ok(derivativeMatches(body, text, at), `${body}: F' of ${text} at ${at}`));
     });
     assert.equal(integralOf("(x + 1)^-0.9999"), "10000*((x + 1)*(x + 1)^-0.9999)");
+    // The engine's exponent is just below 50, not whole, so the compact text stands rather than an expansion.
+    assert.equal(integralOf("(x - 1)^(50.3 - 0.2 - 0.1)"), "1/51*(x - 1)^51");
+    assert.equal(integralOf("POWER(x - 1, 50.3 - 0.2 - 0.1)"), "1/51*(x - 1)^51");
   });
 
   it("has a value wherever the body does, g crossing 0 included", () => {
@@ -95,6 +98,10 @@ describe("the bodies outside INTEG.TEXT's substitution rule", () => {
       `x*(x^2 - 2)^-${ONE_UNIT_OFF}`,
       `x/(x^2 - 2)^${ONE_UNIT_OFF}`,
       `(x - 2)^-${ONE_UNIT_OFF}`,
+      // e + 1 is 10^-7 exactly, and off by more than the slope's tolerance as the engine computes it.
+      "x*(x^2 + 1)^(-1 + 1/10000000)",
+      "x/(x^2 + 1)^(1 - 1/10000000)",
+      "(x + 1)^(-1 + 1/10000000)",
     ].forEach((body) => assert.equal(formulaValue(`=INTEG.TEXT(LAMBDA(x, y, ${body}))`), "#N/A", body));
   });
 });

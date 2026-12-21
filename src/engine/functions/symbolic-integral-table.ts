@@ -88,12 +88,13 @@ export function evaluatedRaise(exponent: Expr | null, sign: 1 | -1): number | nu
 const RAISED_AGREEMENT = 1e-10;
 
 /**
- * Whether m + 1 exact and as the engine computes it agree: equal for a whole one, whose parity decides the sign of a
- * negative base's power, else within RAISED_AGREEMENT, as dividing by m + 1 magnifies what rounding left in m.
+ * Whether m + 1 exact and as the engine computes it agree: within RAISED_AGREEMENT, as dividing by m + 1 magnifies what
+ * rounding left in m, and equal where the engine's is whole, as a whole power's parity decides a negative base's sign.
  */
 function raiseAgrees(raised: Fraction, evaluated: number): boolean {
   const exact = Number(raised.numerator) / Number(raised.denominator);
-  return raised.denominator === 1n ? evaluated === exact : Math.abs(evaluated - exact) <= RAISED_AGREEMENT * Math.abs(exact);
+  if (Number.isInteger(evaluated) && evaluated !== exact) return false;
+  return Math.abs(evaluated - exact) <= RAISED_AGREEMENT * Math.abs(exact);
 }
 
 /** scale·∫tᵐ dt at t = base: LN(ABS(base)) for raised = 0, base^raised for a whole raised, else the written power over raised; null past 10^15. */
