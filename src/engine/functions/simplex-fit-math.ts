@@ -5,7 +5,7 @@
  */
 
 import { restartedSimplex } from "./minimize-math";
-import type { Box } from "./nelder-mead-math";
+import type { Box, NelderMeadResult } from "./nelder-mead-math";
 
 /** A start's coordinate this near 0 is rounding left by the formula that made it, and is taken as 0. */
 const START_ROUNDING = 1e-12;
@@ -14,6 +14,12 @@ const START_ROUNDING = 1e-12;
  *  leave the simplex flat in that coordinate, and the climb would stop where it began. */
 const unflattened = (start: number[]): number[] => start.map((x) => (Math.abs(x) <= START_ROUNDING ? 0 : x));
 
+/** The climb from each start, in the order of the starts, converged or not. */
+export function simplexClimbs(logLikelihood: (x: number[]) => number, starts: number[][], bounds?: Box): NelderMeadResult[] {
+  const loss = (x: number[]) => -logLikelihood(x);
+  return starts.map((start) => restartedSimplex(loss, unflattened(start), bounds));
+}
+
 /** The point of highest `logLikelihood` over the starts, among the converged, finite and `admissible` peaks; null without one. */
 export function simplexMaximum(
   logLikelihood: (x: number[]) => number,
@@ -21,10 +27,7 @@ export function simplexMaximum(
   bounds?: Box,
   admissible: (x: number[]) => boolean = () => true,
 ): number[] | null {
-  const loss = (x: number[]) => -logLikelihood(x);
-  const peaks = starts
-    .map((start) => restartedSimplex(loss, unflattened(start), bounds))
-    .filter((peak) => peak.converged && Number.isFinite(peak.value) && admissible(peak.x));
-  const best = peaks.reduce<(typeof peaks)[number] | null>((highest, peak) => (highest === null || peak.value < highest.value ? peak : highest), null);
+  const peaks = simplexClimbs(logLikelihood, starts, bounds).filter((peak) => peak.converged && Number.isFinite(peak.value) && admissible(peak.x));
+  const best = peaks.reduce<NelderMeadResult | null>((highest, peak) => (highest === null || peak.value < highest.value ? peak : highest), null);
   return best === null ? null : best.x;
 }
