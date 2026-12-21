@@ -59,11 +59,19 @@ export function meetsExactly(coefficients: readonly number[], rhs: number, x: re
   return equality ? notAbove && signOf([...excess, ...allowance]) >= 0 : notAbove;
 }
 
-/** Whether x keeps a·x ≤ b (or = b) within `tolerance` of the row's own size. A right side of +∞ is always met. */
-export function meetsStatedRow(coefficients: readonly number[], rhs: number, x: readonly number[], equality: boolean, tolerance: number): boolean {
+/** Whether x keeps a·x ≤ b (or = b) within `tolerance` of the row's own size, the plain pass first and `exact` only where
+ *  it cannot decide. A right side of +∞ is always met. */
+export function meetsStatedRow(
+  coefficients: readonly number[],
+  rhs: number,
+  x: readonly number[],
+  equality: boolean,
+  tolerance: number,
+  exact: typeof meetsExactly = meetsExactly,
+): boolean {
   if (!equality && rhs === Infinity) return true;
   if (![...coefficients, rhs].every(Number.isFinite)) return false;
-  return isPlainlyMet(coefficients, rhs, x, equality, tolerance) || meetsExactly(coefficients, rhs, x, equality, tolerance);
+  return isPlainlyMet(coefficients, rhs, x, equality, tolerance) || exact(coefficients, rhs, x, equality, tolerance);
 }
 
 /** Whether a value meets its bounds, each judged as a row in its own terms. */

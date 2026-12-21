@@ -2,6 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { forTrials, pick, type Random } from "./seededRandom.ts";
 import { isPlainlyMet, meetsExactly, meetsStatedBound, meetsStatedProgram, meetsStatedRow } from "../../src/engine/functions/stated-program-math.ts";
 
 const TOLERANCE = 1e-9;
@@ -117,12 +118,10 @@ describe("meetsStatedProgram", () => {
 
 const SEED = Number(process.env["STATED_SEED"] ?? 358);
 const GENERATED_ROWS = 20_000;
-const RHS_CHOICES = 5;
+const LONGEST_ROW = 6;
 
-/** A seeded generator of doubles across the range: whole numbers, decimals, wide, huge and subnormal values, and 0. */
-function generator(seed: number): () => number {
-  const state = { seed };
-  const random = (): number => (state.seed = (state.seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+/** A double drawn across the range: whole numbers, decimals, wide, huge and subnormal values, and 0. */
+function drawValue(random: Random): number {
   const kinds = [
     () => Math.floor(random() * 2 ** 53),
     () => Number((random() * 100).toFixed(3)),
@@ -131,28 +130,36 @@ function generator(seed: number): () => number {
     () => random() * 2 ** Math.floor(-1074 + random() * 60),
     () => 0,
   ];
-  return () => (random() < 0.5 ? -1 : 1) * (kinds[Math.floor(random() * kinds.length)] ?? (() => 0))();
+  return (random() < 0.5 ? -1 : 1) * pick(random, kinds)();
+}
+
+/** A row, a point, a tolerance and a right side at, inside, just past or far from the allowance, each drawn apart. */
+function drawRow(random: Random): { coefficients: number[]; x: number[]; rhs: number; equality: boolean; tolerance: number } {
+  const coefficients = Array.from({ length: 1 + Math.floor(random() * LONGEST_ROW) }, () => drawValue(random));
+  const x = coefficients.map(() => drawValue(random));
+  const dot = coefficients.reduce((total, coefficient, index) => total + coefficient * (x[index] ?? 0), 0);
+  const size = coefficients.reduce((total, coefficient, index) => total + Math.abs(coefficient) * Math.max(1, Math.abs(x[index] ?? 0)), 0);
+  const tolerance = pick(random, [TOLERANCE, 0]);
+  const rhs = pick(random, [dot, dot - tolerance * size, dot + tolerance * size, dot - 3 * TOLERANCE * size, drawValue(random)]);
+  return { coefficients, x, rhs, equality: random() < 0.4, tolerance };
 }
 
 describe(`isPlainlyMet (seed ${SEED}; rerun with STATED_SEED=<seed>)`, () => {
   it("decides an ordinary dense row by itself, and leaves a miss past the allowance to the exact comparison", () => {
     const ones = Array.from({ length: 256 }, () => 1);
-    assert.ok(isPlainlyMet(ones, 256, ones, true, TOLERANCE));
-    assert.ok(isPlainlyMet(ones, 300, ones, false, TOLERANCE));
-    assert.ok(!isPlainlyMet([1], 1 - 3e-9, [1], false, TOLERANCE));
-    assert.ok(!meetsStatedRow([1], 1 - 3e-9, [1], false, TOLERANCE));
+    const unreached = (): boolean => assert.fail("the exact comparison was reached");
+    assert.ok(meetsStatedRow(ones, 256, ones, true, TOLERANCE, unreached));
+    assert.ok(meetsStatedRow(ones, 300, ones, false, TOLERANCE, unreached));
+    const reached: number[] = [];
+    const recorded = (...args: Parameters<typeof meetsExactly>): boolean => (reached.push(1), meetsExactly(...args));
+    assert.ok(!meetsStatedRow([1], 1 - 3e-9, [1], false, TOLERANCE, recorded));
+    assert.ok(meetsStatedRow([5], 0, [1e-9], false, TOLERANCE, recorded));
+    assert.equal(reached.length, 2);
   });
 
   it("never meets a row the exact comparison refuses, near the allowance or anywhere", () => {
-    const value = generator(SEED);
-    Array.from({ length: GENERATED_ROWS }).forEach((_, at) => {
-      const coefficients = Array.from({ length: 1 + (at % 5) }, value);
-      const x = coefficients.map(value);
-      const dot = coefficients.reduce((total, coefficient, index) => total + coefficient * (x[index] ?? 0), 0);
-      const size = coefficients.reduce((total, coefficient, index) => total + Math.abs(coefficient) * Math.max(1, Math.abs(x[index] ?? 0)), 0);
-      const tolerance = Math.floor(at / RHS_CHOICES) % 2 === 0 ? TOLERANCE : 0;
-      const rhs = [dot, dot - tolerance * size, dot + tolerance * size, value(), dot - 3 * TOLERANCE * size][at % RHS_CHOICES] ?? 0;
-      const equality = at % 3 === 0;
+    forTrials(SEED, GENERATED_ROWS, (random) => {
+      const { coefficients, x, rhs, equality, tolerance } = drawRow(random);
       if (!Number.isFinite(rhs) || !isPlainlyMet(coefficients, rhs, x, equality, tolerance)) return;
       assert.ok(meetsExactly(coefficients, rhs, x, equality, tolerance), JSON.stringify({ coefficients, rhs, x, equality, tolerance }));
     });
