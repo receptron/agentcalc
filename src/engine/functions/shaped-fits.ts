@@ -120,8 +120,8 @@ function restoredCarried(standard: FamilyParameters, data: Standardised, held: n
 /** The highest peak polishing keeps of a spike family's candidates. */
 function polishedClimb(search: Search, { family, keeps }: NonNullable<Search["spike"]>, values: number[], loc: number | null): FamilyParameters | null {
   const kept = candidates(search, values, loc).flatMap(({ fit, locLow }) => {
-    const peak = polishedPeak(family, values, fit, loc, { candidateLow: locLow });
-    return peak === null || !keeps(peak, values, loc) ? [] : [{ peak, loglik: sampleLoglik(family, peak, values) }];
+    const peak = polishedPeak(family, values, fit, loc, { candidateLow: locLow, keeps: (polished) => keeps(polished, values, loc) });
+    return peak === null ? [] : [{ peak, loglik: sampleLoglik(family, peak, values) }];
   });
   return kept.reduce<(typeof kept)[number] | null>((best, next) => (best === null || next.loglik > best.loglik ? next : best), null)?.peak ?? null;
 }
@@ -168,20 +168,21 @@ const t: Search = {
   spike: { family: "t", keeps: () => true },
 };
 
-/** The highest loglik of t's limit as df grows, the normal: at loc (the mean when not held) and the root mean square about it. */
+/** The highest loglik of t's limit as df grows, the normal: at loc (the mean when not held, which no double need hold)
+ *  and the root mean square about it. Deviations are taken from a value first, so data far from 0 keep the mean's rest. */
 function normalLimit(values: number[], loc: number | null): number {
-  const centre = loc ?? numpyMean(values);
-  const scale = Math.sqrt(numpyMean(values.map((x) => (x - centre) ** 2)));
-  return numpySum(values.map((x) => logDensity("norm", { shapes: [], loc: centre, scale }, x)));
+  const offsets = values.map((x) => x - (loc ?? values[0] ?? Number.NaN));
+  const mean = loc === null ? numpyMean(offsets) : 0;
+  const variance = numpyMean(offsets.map((x) => (x - mean) ** 2));
+  return (-values.length / 2) * (Math.log(2 * Math.PI * variance) + 1);
 }
 
 /** As df → ∞ t's likelihood rises to the normal's; a peak no higher than that limit is the climb running
- *  toward the normal, not a peak at a finite df, and the fit is #NUM!. With loc free the normal is also taken at the
- *  peak's loc: far from 0 the mean's double can sit an ulp of loc off, below the normal the peak itself reaches. */
+ *  toward the normal, not a peak at a finite df, and the fit is #NUM!. */
 const tFit: Fitter = (values, loc) => {
   const peak = searched(t)(values, loc);
   if (peak === null) return null;
-  const limit = Math.max(normalLimit(values, loc), loc === null ? normalLimit(values, peak.loc) : -Infinity);
+  const limit = normalLimit(values, loc);
   return sampleLoglik("t", peak, values) > limit + T_LIMIT_MARGIN * Math.abs(limit) ? peak : null;
 };
 

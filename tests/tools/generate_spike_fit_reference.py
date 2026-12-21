@@ -82,6 +82,9 @@ SPIKES = [
     # Held where the end's gap below 0 is subnormal: halving it leaves the fit's doubles as they are.
     ("genextreme", [0.0, 1.0], 1e-306, (-317.234374999993, 1e-306, 3.1723437499999306e-304)),
     ("genextreme", [0.0, 1.0], 1e-307, (-319.0, 1e-307, 3.1901e-305)),
+    # Where the simplex stalls on the subnormal gap, though halving it still rises.
+    ("genextreme", [0.0, 0.001], 9e-306, (-312.424804687494, 9e-306, 2.8118232421874465e-303)),
+    ("genextreme", [0.0, 0.001], 2e-308, (-320.0, 2e-308, 6.4002e-306)),
     # A t spike on a repeated value, a few ulps of loc wide, that each round still raises.
     ("t", [0.14667771942404392, 0.14667771942404392, 0.7333885971202196], None, (0.06986058987093163, 0.14667771942404395, 3.460322410573461e-17)),
 ]

@@ -10,6 +10,7 @@ import { fitDistribution } from "../../src/engine/functions/distribution-fit-mat
 import type { FamilyParameters } from "../../src/engine/functions/distribution-fit-families.ts";
 import { centredChart, endChart, hasRoom, polishedPeak, sampleLoglik, type SpikeFamily } from "../../src/engine/functions/spike-polish.ts";
 import { isPeakShape } from "../../src/engine/functions/shaped-fits.ts";
+import { nextAfter } from "../../src/engine/functions/double-double-math.ts";
 import { NUM_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 import { pick, seededRandom } from "./seededRandom.ts";
 
@@ -161,9 +162,15 @@ const FAR_SAMPLES: [SpikeFamily, number[]][] = [
   ["genextreme", [0, 1, 2, 4, 8, 16]],
   ["genextreme", [0, 1, 2, 3, 4, 5]],
   ["genextreme", [0, 1, 2, 3, 4, 10, 100]],
+  ["genextreme", [0, 1, 4, 5, 6, 7, 9, 10, 10, 11, 12]],
+  ["t", [0, 0, 1, 2, 15]],
 ];
-/** A sample t fits only at its normal limit. */
-const FAR_NORMAL = [0, 0, 0, 1, 2, 3, 4, 5, 7];
+/** Samples t fits only at their normal limit. */
+const FAR_NORMALS = [
+  [0, 0, 0, 1, 2, 3, 4, 5, 7],
+  [0, 0, 0, 1, 2, 4],
+  [0, 0, 1, 2, 5],
+];
 
 describe("polishing a candidate", () => {
   it("climb a stop short of the peak onto scipy's polished peak, at the held loc exactly", () => {
@@ -198,28 +205,26 @@ describe("polishing a candidate", () => {
     assert.equal(polishedPeak("t", repeated.values, candidate, null), null);
   });
 
-  it("settle far from 0, where an ulp of loc is a sizeable share of the scale: the loc is carried between rounds", () => {
+  it("settle far from 0, where an ulp of loc is a sizeable share of the scale: the best peak held at a double about the loc", () => {
     FAR_SAMPLES.forEach(([family, offsets]) => {
       const values = offsets.map((x) => x + FAR_OFFSET);
       const fit = fitDistribution(values, family, null);
       assert.ok("parameters" in fit, inspect({ family, values, fit }));
-      // The shape and scale are climbed again at the answer's loc, so no fit holding that loc is higher.
-      const atLoc = fitDistribution(values, family, fit.parameters.loc);
-      assert.ok(
-        "parameters" in atLoc && atLoc.logLikelihood - fit.logLikelihood <= ROUND_OFF * (Math.abs(fit.logLikelihood) + values.length),
-        inspect({ fit, atLoc }),
-      );
+      const rounding = ROUND_OFF * (Math.abs(fit.logLikelihood) + values.length);
+      // No fit holding the answer's loc or either double beside it is higher, and the order of the values does not matter.
+      [fit.parameters.loc, nextAfter(fit.parameters.loc, -1), nextAfter(fit.parameters.loc, 1)].forEach((loc) => {
+        const atLoc = fitDistribution(values, family, loc);
+        assert.ok(!("parameters" in atLoc) || atLoc.logLikelihood - fit.logLikelihood <= rounding, inspect({ fit, atLoc }));
+      });
+      const reversed = fitDistribution([...values].reverse(), family, null);
+      assert.ok("parameters" in reversed && Math.abs(reversed.logLikelihood - fit.logLikelihood) <= rounding, inspect({ fit, reversed }));
     });
-    // Far from 0 the mean's double is an ulp of loc off; the normal is also taken at the peak's loc, so t's climb
-    // toward the normal is still #NUM!.
-    assert.equal(
-      fitDistribution(
-        FAR_NORMAL.map((x) => x + FAR_OFFSET),
-        "t",
-        null,
-      ),
-      NUM_ERROR,
-    );
+  });
+
+  it("answer #NUM! far from 0 where t climbs toward its normal limit: the limit is the normal at the mean, which no double need hold", () => {
+    FAR_NORMALS.forEach((offsets) => {
+      [offsets, offsets.map((x) => x + FAR_OFFSET)].forEach((values) => assert.equal(fitDistribution(values, "t", null), NUM_ERROR, inspect(values)));
+    });
   });
 
   it("keep nothing of a candidate whose loglik is not finite, or with no rounds left", () => {
@@ -227,6 +232,12 @@ describe("polishing a candidate", () => {
     assert.equal(polishedPeak("genextreme", peak.values, { ...peakFit(peak), scale: 0 }, peak.loc), null);
     assert.equal(polishedPeak("t", ROW_2, { shapes: [Number.NaN], loc: 1, scale: 1 }, null), null);
     assert.equal(polishedPeak(peak.family, peak.values, peakFit(peak), peak.loc, { rounds: 0 }), null);
+  });
+
+  it("answer only a polished fit that keeps admits", () => {
+    const peak = firstPeak();
+    assert.equal(polishedPeak(peak.family, peak.values, peakFit(peak), peak.loc, { keeps: () => false }), null);
+    assert.notEqual(polishedPeak(peak.family, peak.values, peakFit(peak), peak.loc, { keeps: () => true }), null);
   });
 });
 
