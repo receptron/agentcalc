@@ -39,10 +39,14 @@ at random.
   Where any condition fails, the search takes main's step. Nothing is carried to later moves.
 
 - At a certified point, the objective is ½·xᵀ·Q·x + c·x summed exactly over the given Q and rounded once
-  (`exactObjective`), since the terms can cancel past a rounded Q·x (review round 9). A held row whose exact multiplier
-  is 0 reports 0; the solve's rounding there, rescaled back through the row's power-of-two scaling, could be any size,
-  infinite included (review round 9).
+  (`exactObjective`), since the terms can cancel past a rounded Q·x (review round 9). Each held row's multiplier is its
+  exact value on the row as given, det Aⱼ / det A by Cramer's rule in BigInt, rounded once (`exactMultipliers`); one
+  past the largest number makes the multiplier helper `#NUM!`. A refit in doubles, rescaled through a row's
+  power-of-two scaling, could come out wrong in sign or size, infinite included (review rounds 9 and 10). The search
+  checks the certificate only where the caller opted in, so other callers do no BigInt work (review round 10).
 
+- Rejected (review rounds 9 and 10): refitting the multipliers in doubles at a certified point, then patching the exact
+  zeros. Round 10 found nonzero multipliers wrong in the same way; the rule is now the exact value for every held row.
 - Rejected (review round 9): the certificate on every caller's program. It also reached `MINIMIZE` and `SURVREG`.
 - Rejected (review round 8): the certificate on the search's program alone, without the exact-program condition above.
 - Rejected (review rounds 6 and 7): putting the row back and keeping it out of later releases, even with exact checks
@@ -74,6 +78,7 @@ at random.
   against every row, and its objective against the exact optimum found by enumerating every active set in rational
   arithmetic over the stored doubles (the script is posted on the PR). The oracle also checks that Q is exactly
   symmetric, that the reported objective is f(x) rounded once, and that every multiplier is finite and every
-  inequality multiplier is 0 or more.
+  inequality multiplier is 0 or more, and that x and the multipliers satisfy stationarity on the rows as given (a box
+  side may carry the rest).
 - `MINIMIZE` and `SURVREG` are checked end to end on main and here: every such formula the test suites hold gives the
   same answer.
