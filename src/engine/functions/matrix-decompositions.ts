@@ -1,28 +1,32 @@
 /**
- * MEIG, MQR, MLU, MPINV, MLSTSQ, MPOWER and MEXP: not Excel or Google Sheets functions; they answer what
- * numpy.linalg's eig, qr, pinv, lstsq and matrix_power and scipy.linalg's lu and expm do. A matrix is read
- * as MINVERSE reads one; the rules live in general-eigen-math.ts, factorization-math.ts,
- * pseudo-inverse-math.ts and matrix-function-math.ts.
+ * MEIG, MQR, MLU, MSCHUR, MHESS, MPINV, MLSTSQ, MPOWER and MEXP: not Excel or Google Sheets functions; they
+ * answer what numpy.linalg's eig, qr, pinv, lstsq and matrix_power and scipy.linalg's lu, schur, hessenberg and
+ * expm do. A matrix is read as MINVERSE reads one; the rules live in general-eigen-math.ts, factorization-math.ts,
+ * real-schur-math.ts, hessenberg-form-math.ts, pseudo-inverse-math.ts and matrix-function-math.ts.
  */
 
 import { functionRegistry, type FunctionHandler } from "../registry";
-import { isSpreadsheetErrorValue, VALUE_ERROR } from "../spreadsheet-errors";
+import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import type { CellArray, FormulaValue } from "../types";
 import { stackVertically } from "./array-functions-math";
 import { complexCell } from "./complex-math";
 import type { Complex } from "./complexNumber";
 import { luFactorization, qrFactorization } from "./factorization-math";
 import { generalEigen, type GeneralEigen } from "./general-eigen-math";
+import { hessenbergForm } from "./hessenberg-form-math";
 import { choiceArg, nothing, withMatrix } from "./linear-algebra";
 import { matrixArg } from "./matrix";
 import { isSquare, type Matrix } from "./matrix-math";
 import { matrixExponential, matrixPower } from "./matrix-function-math";
 import { leastSquares, pseudoInverse } from "./pseudo-inverse-math";
+import { realSchur } from "./real-schur-math";
 import { isLeftOut, numberArg, type Read } from "./table-args";
 
 const EIG_PARTS = ["values", "vectors"] as const;
 const QR_PARTS = ["Q", "R"] as const;
 const LU_PARTS = ["P", "L", "U"] as const;
+const SCHUR_PARTS = ["T", "Z"] as const;
+const HESSENBERG_PARTS = ["H", "Q"] as const;
 
 const cells = (rows: readonly (readonly Complex[])[]): CellArray => rows.map((row) => row.map(complexCell));
 
@@ -62,6 +66,44 @@ const mlu = withMatrix(
     const { p, l, u } = luFactorization(matrix);
     return partAnswer({ P: p, L: l, U: u }, part);
   },
+);
+
+/** A square matrix's decomposition, the part asked for or both stacked; #NUM! when an entry of it is not finite. */
+const squareParts = <P extends string>(
+  matrix: Matrix,
+  decompose: (square: Matrix) => Record<P, Matrix> | SpreadsheetError,
+  part: P | undefined,
+): FormulaValue => {
+  if (!isSquare(matrix)) return VALUE_ERROR;
+  const parts = decompose(matrix);
+  if (isSpreadsheetErrorValue(parts)) return parts;
+  return Object.values<Matrix>(parts).every((m) => m.flat().every(Number.isFinite)) ? partAnswer(parts, part) : NUM_ERROR;
+};
+
+const mschur = withMatrix(
+  (args, context) => choiceArg(args, context, 1, SCHUR_PARTS),
+  (matrix, part) =>
+    squareParts(
+      matrix,
+      (square) => {
+        const schur = realSchur(square);
+        return isSpreadsheetErrorValue(schur) ? schur : { T: schur.t, Z: schur.z };
+      },
+      part,
+    ),
+);
+
+const mhess = withMatrix(
+  (args, context) => choiceArg(args, context, 1, HESSENBERG_PARTS),
+  (matrix, part) =>
+    squareParts(
+      matrix,
+      (square) => {
+        const { h, q } = hessenbergForm(square);
+        return { H: h, Q: q };
+      },
+      part,
+    ),
 );
 
 const mpinv = withMatrix(
@@ -108,6 +150,24 @@ const DECOMPOSITION = { minArgs: 1, category: "Mathematical", spills: true };
     maxArgs: 2,
     description: 'Returns P, L and U stacked with A = P·L·U by partial pivoting, as scipy.linalg.lu; part "P", "L" or "U" answers one; spills',
     examples: ["MLU(A1:C3)", 'MLU(A1:C3, "L")'],
+  },
+  {
+    ...DECOMPOSITION,
+    name: "MSCHUR",
+    handler: mschur,
+    maxArgs: 2,
+    description:
+      'Returns the real Schur form T above the orthogonal Z with A = Z·T·Zᵀ, T upper triangular but for a standard 2×2 block per complex pair of eigenvalues, as scipy.linalg.schur; part "T" or "Z" answers one; spills',
+    examples: ["MSCHUR(A1:C3)", 'MSCHUR({0,1;-1,0}, "T")'],
+  },
+  {
+    ...DECOMPOSITION,
+    name: "MHESS",
+    handler: mhess,
+    maxArgs: 2,
+    description:
+      'Returns the upper Hessenberg form H above the orthogonal Q with A = Q·H·Qᵀ, as scipy.linalg.hessenberg(A, calc_q=True) (LAPACK\'s signs); part "H" or "Q" answers one; spills',
+    examples: ["MHESS(A1:D4)", 'MHESS(A1:D4, "H")'],
   },
   {
     ...DECOMPOSITION,

@@ -97,7 +97,7 @@ function settleOne(state: Iteration): void {
 }
 
 /** The plane rotation acting on columns (or rows) i and j of `rows`, row by row. */
-function rotateColumns(rows: Matrix, i: number, j: number, cos: number, sin: number): void {
+export function rotateColumns(rows: Matrix, i: number, j: number, cos: number, sin: number): void {
   rows.forEach((cells) => {
     const [first = 0, second = 0] = [cells[i], cells[j]];
     cells[i] = cos * first + sin * second;
