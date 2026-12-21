@@ -96,8 +96,8 @@ function tallPolar(a: Matrix, side: PolarSide): Polar | SpreadsheetError {
   const w = transpose(orthonormalColumns(imageColumns, a.length));
   const product = multiply(w, transpose(svd.v));
   const u = isSpreadsheetErrorValue(product) ? product : finiteOrNum(product);
-  const values = (): number[] => svd.shiftedValues.map((value) => timesPowerOfTwo(value, svd.exponent));
-  return isSpreadsheetErrorValue(u) ? u : { u, p: () => finiteOrNum(scaledGram(side === "right" ? svd.v : w, values())) };
+  const p = (): Matrix | SpreadsheetError => finiteOrNum(shiftedMatrix(scaledGram(side === "right" ? svd.v : w, svd.shiftedValues), svd.exponent));
+  return isSpreadsheetErrorValue(u) ? u : { u, p };
 }
 
 /** scipy.linalg.polar(A, side); #NUM! when the decomposition does not settle or an entry of U is not finite (P's

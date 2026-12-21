@@ -262,6 +262,30 @@ it("answers a subnormal matrix's root, logarithm and polar factor as its unit-sc
     "subnormal log",
     TOLERANCE,
   );
+  // A subnormal SPD matrix s·B, B = {1,1;1,2}: its root is √s·(B + I)/√5, its log log(B) + ln(s)·I, and P is A itself.
+  const b = [
+    [1, 1],
+    [1, 2],
+  ];
+  close(
+    matrix(spilledBeside("=MSQRTM({5E-324,5E-324;5E-324,1E-323})", [[]])).map((row) => row.map((value) => value / rootOfSmallest)),
+    b.map((row, i) => row.map((value, j) => (value + (i === j ? 1 : 0)) / Math.sqrt(5))),
+    "subnormal SPD root",
+    TOLERANCE,
+  );
+  close(
+    matrix(spilledBeside("=MLOGM({5E-324,5E-324;5E-324,1E-323})", [[]])),
+    matrix(spilledBeside("=MLOGM({1,1;1,2})", [[]])).map((row, i) => row.map((value, j) => value + (i === j ? Math.log(smallest) : 0))),
+    "subnormal SPD log",
+    TOLERANCE,
+  );
+  ['"right"', '"left"'].forEach((side) =>
+    assert.deepEqual(
+      matrix(spilledBeside(`=MPOLAR({5E-324,5E-324;5E-324,1E-323},"P",${side})`, [[]])).map((row) => row.map((value) => value / smallest)),
+      b,
+      side,
+    ),
+  );
   [
     ['=MPOLAR({5E-324,5E-324;0,5E-324},"U")', '=MPOLAR({1,1;0,1},"U")'],
     ['=MPOLAR({5E-324,0;5E-324,5E-324},"U")', '=MPOLAR({1,0;1,1},"U")'],
