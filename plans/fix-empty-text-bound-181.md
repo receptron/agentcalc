@@ -23,15 +23,22 @@ padding used `""` for "no upper".
   .SCALAR forms) take a bound as blank through `isBlankBound`; `""` falls through to text, `#VALUE!`.
 - The lone-lower-bound padding, a missing pair side and MINIMIZE's one-value fallback use a blank element.
 - `emptyTextAsError.ts` goes: nothing else read it.
+- MINIMIZE.SCALAR's interval end that is a call reads it with its blank elements kept (`evaluateKeepingBlanks`), so a
+  blank a call passes on is no bound there too, as for the other readers; it read 0 before.
 
-Scope: every reader of a bound that decides "blank is no bound". INTEGRATE / INTEGRATE2 / ROOT limits are a
+Scope: every reader of a bound that decides "blank is no bound". A cell the engine itself reads as blank stays no
+bound: a spilled `""` (`={1,""}` in A1, B1 read) is blank to ISBLANK, COUNTBLANK and COUNTIF too, an engine-wide
+rule outside this change. A LET name bound to a grouped or named reference (`LET(z,(A1),…)`) reaches the readers as
+a value, a blank as 0, before any bound reader runs; also left as it is. INTEGRATE / INTEGRATE2 / ROOT limits are a
 different rule (a blank cell is 0, not no limit) and are left as they are; so is MINIMIZE's reading of numeric
 text and logicals in a bound, which differs from LINPROG's.
 
 ## Verification
 
-- `tests/engine/test_boundEmptyText.ts`: every function with empty text from a referenced cell, a literal, an array
-  literal entry and a call; blanks from a reference, a call and a mixed range; the pure functions both ways.
+- `tests/engine/test_boundEmptyText.ts`: a matrix over all eight functions (LSQ.LINEAR on each side), each with empty
+  text from a referenced cell, a literal, an array-literal entry, TAKE and INDEX (all `#VALUE!`), and a blank from a
+  reference, a one-cell range, TAKE and IF (each the answer with `"-inf"` / `"inf"`, which differs from a bound of
+  0); a range mixing a blank and `=""`; the pure functions both ways.
 - Existing tests that used `""` for "no bound" now use `"-inf"` / `"inf"` or expect `#VALUE!`.
 - Differential run (not committed): generated bound cells and literals through every entry point and argument
   shape, on `main` and on this branch. Every answer that differs is `#VALUE!` here and reads empty text; no case

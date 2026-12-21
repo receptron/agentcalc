@@ -55,22 +55,50 @@ describe("a bound holding empty text", () => {
     assert.equal(answers("=LSQ.LINEAR({1;1}, {-2;3}, TAKE(A1:B1, 1, 1))", ["", "5"]), answers("=LSQ.LINEAR({1;1}, {-2;3})", [""]));
   });
 
-  it('is #VALUE! as a "" written in the formula, alone or in an array, where "-inf" or leaving it out is no bound', () => {
-    const literals = [
-      '=LSQ.LINEAR({1;1}, {-2;3}, "")',
-      '=LSQ.LINEAR({1;1}, {-2;3}, {""; 0})',
-      '=LINPROG({-1}, , , , , {"", 5})',
-      '=LINPROG({-1}, , , , , "")',
-      '=MILP({-1}, , , , , {"", 5}, 1)',
-      '=QUADPROG({2}, {4}, , , , , "")',
-      '=MINIMIZE(LAMBDA(x, (x+2)^2), 0, "", "inf")',
-      '=MINIMIZE(LAMBDA(x, (x+2)^2), 0, , {""})',
-      '=MINIMIZE.SCALAR(LAMBDA(x, (x+2)^2), "", 5)',
-      '=MAXIMIZE.SCALAR(LAMBDA(x, -(x+2)^2), -5, "")',
-    ];
-    literals.forEach((formula) => assert.equal(answers(formula, [""]), '[["#VALUE!"]]', formula));
+  it('is #VALUE! as a "" written in the formula, in an array, or a cell\'s =""; "-inf" or leaving the side out is no bound', () => {
     assert.equal(answers('=LINPROG({-1}, , , , , {"-inf", 5})', [""]), answers("=LINPROG({-1}, , , , , A1:B1)", ["", "5"]));
     assert.equal(answers("=LSQ.LINEAR({1;1}, {-2;3}, A1)", [""]), answers("=LSQ.LINEAR({1;1}, {-2;3})", [""]));
+  });
+});
+
+/** Each function with BOUND standing for one bound, and the word that is no bound on that side. Each program's answer with
+ *  no bound differs from its answer with a bound of 0, so a blank read as 0 shows. */
+const EVERY_READER: readonly (readonly [string, string])[] = [
+  ["=LSQ.LINEAR({1;1}, {-2;-3}, BOUND)", '"-inf"'],
+  ["=LSQ.LINEAR({1;1}, {2;3}, , BOUND)", '"inf"'],
+  ["=LINPROG({1}, {-1}, {5}, , , BOUND)", '"-inf"'],
+  ["=MILP({1}, {-1}, {5}, , , BOUND, 1)", '"-inf"'],
+  ["=QUADPROG({2}, {4}, , , , , BOUND)", '"-inf"'],
+  ["=MINIMIZE(LAMBDA(x, (x+2)^2), 0, BOUND)", '"-inf"'],
+  ["=MAXIMIZE(LAMBDA(x, 0-(x-2)^2), 0, , BOUND)", '"inf"'],
+  ['=MINIMIZE.SCALAR(LAMBDA(x, (x+2)^2), BOUND, "inf")', '"-inf"'],
+  ['=MAXIMIZE.SCALAR(LAMBDA(x, 0-(x-2)^2), "-inf", BOUND)', '"inf"'],
+];
+
+/** Where a bound's empty text or blank comes from: the argument, and the cells A1 and B1 beside it. */
+const EMPTY_TEXT_SOURCES: readonly (readonly [string, readonly string[]])[] = [
+  ["A1", [EMPTY_TEXT]],
+  ['""', [""]],
+  ['{""}', [""]],
+  ["TAKE(A1:B1, 1, 1)", [EMPTY_TEXT, "5"]],
+  ["INDEX(A1:B1, 1, 1)", [EMPTY_TEXT, "5"]],
+];
+const BLANK_SOURCES: readonly (readonly [string, readonly string[]])[] = [
+  ["A1", [""]],
+  ["A1:A1", [""]],
+  ["TAKE(A1:B1, 1, 1)", ["", "5"]],
+  ["IF(TRUE, A1, 0)", [""]],
+];
+
+describe("every bound reader, from every source", () => {
+  EVERY_READER.forEach(([template, noBound]) => {
+    const at = (bound: string): string => template.replace("BOUND", bound);
+    it(template, () => {
+      const unbounded = answers(at(noBound), [""]);
+      assert.notEqual(unbounded, answers(at("0"), [""]), "no bound and 0 must differ");
+      EMPTY_TEXT_SOURCES.forEach(([bound, cells]) => assert.equal(answers(at(bound), cells), '[["#VALUE!"]]', `${bound} ${cells.join()}`));
+      BLANK_SOURCES.forEach(([bound, cells]) => assert.equal(answers(at(bound), cells), unbounded, `${bound} ${cells.join()}`));
+    });
   });
 });
 

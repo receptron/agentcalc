@@ -6,7 +6,7 @@
 
 import { BLANK_ELEMENT } from "../blankElement";
 import { isBlankBound } from "./boundBlank";
-import { isCellArray } from "../cellArray";
+import { isCellArray, scalarOf } from "../cellArray";
 import { toScalarNumber } from "../numericCoercion";
 import { functionRegistry, requiredArg, type FunctionContext, type FunctionHandler } from "../registry";
 import { isSpreadsheetErrorValue, NA_ERROR, NUM_ERROR, VALUE_ERROR } from "../spreadsheet-errors";
@@ -110,12 +110,13 @@ const minimizeHandler =
     return isSpreadsheetErrorValue(minimum) ? minimum : spilled(startTable, minimum);
   };
 
-/** One end of MINIMIZE.SCALAR's interval: a reference to one blank cell stays blank (no bound), where evaluating it reads 0.
- *  A range of several cells is evaluated as before, without reading its cells a second time. */
+/** One end of MINIMIZE.SCALAR's interval: a reference to one blank cell, or a call answering a blank (TAKE), stays blank
+ *  (no bound), where evaluating it reads 0. A range of several cells is evaluated as before, without a second read. */
 function endCell(args: string[], context: FunctionContext, index: number): CellValue {
   const arg = requiredArg(context, args, index).trim();
   const oneCell = isOneCellReference(arg) ? referenceCellsBlanksMarked(arg, context) : undefined;
-  return oneCell === undefined ? context.evaluateFormula(arg) : (oneCell[0]?.[0] ?? BLANK_ELEMENT);
+  if (oneCell !== undefined) return oneCell[0]?.[0] ?? BLANK_ELEMENT;
+  return context.evaluateKeepingBlanks ? scalarOf(context.evaluateKeepingBlanks(arg)) : context.evaluateFormula(arg);
 }
 
 /** MINIMIZE.SCALAR's interval: none, or both ends (both of them no bound is none, as for MINIMIZE); one alone is #VALUE!. */
