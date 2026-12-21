@@ -184,9 +184,13 @@ describe("exactMultipliers", () => {
     // −(Q·x + c) at x = (1, 1, 1) with c = −(1 + ε, 1, 1): ε survives beside 1, and λ = 1/3 rounds once.
     assert.deepEqual(exactMultipliers(IDENTITY_3, ZERO_3, [-(1 + Number.EPSILON), -1, -1], [1, 1, 1]), [1 + Number.EPSILON, 1, 1]);
     assert.deepEqual(exactMultipliers([[3]], [[0]], [-1], [0]), [1 / 3]);
+    // Q·x enters exactly: at x = (1 + ε, 1, 1) with Q = I and c = −(1, 1, 1), λ = (−ε, 0, 0).
+    assert.deepEqual(exactMultipliers(IDENTITY_3, IDENTITY_3, [-1, -1, -1], [1 + Number.EPSILON, 1, 1]), [-Number.EPSILON, 0, 0]);
   });
 
-  it("is ±Infinity past the largest number, and undefined for a singular or short set", () => {
+  it("is ±Infinity only where the exact value rounds past the largest double, and undefined for a singular or short set", () => {
+    // −(MAX_VALUE + 1) is past the largest double but rounds to it.
+    assert.deepEqual(exactMultipliers([[1]], [[1]], [Number.MAX_VALUE], [1]), [-Number.MAX_VALUE]);
     assert.deepEqual(exactMultipliers([[Number.MIN_VALUE]], [[0]], [-(2 ** 1023)], [0]), [Infinity]);
     assert.deepEqual(exactMultipliers([[Number.MIN_VALUE]], [[0]], [2 ** 1023], [0]), [-Infinity]);
     assert.equal(

@@ -349,6 +349,32 @@ describe("what QUADPROG reports at a point it certifies", () => {
   });
 });
 
+// ½|x|² + c·x over −x + 3y + 4z = 0, w = −1, y ≤ 0 and −z ≤ 0.
+const OFF_ORIGIN_PROGRAM: QuadraticProgramSpec = {
+  q: [
+    [1, 0, 0, 0],
+    [0, 1, 0, 0],
+    [0, 0, 1, 0],
+    [0, 0, 0, 1],
+  ],
+  c: [0, -5, 0, 2],
+  inequalities: {
+    coefficients: [
+      [0, 1, 0, 0],
+      [0, 0, -1, 0],
+    ],
+    rhs: [0, 0],
+  },
+  equalities: {
+    coefficients: [
+      [-1, 3, 4, 0],
+      [0, 0, 0, 1],
+    ],
+    rhs: [0, -1],
+  },
+  bounds: [BOX_2, BOX_2, BOX_2, BOX_2],
+};
+
 describe("the multipliers at a point QUADPROG's search certifies", () => {
   it("gives each held row's exact multiplier, however far its row was scaled", () => {
     // Stationarity: cx − a·λ = 0, −5·2²⁵⁶ + 3a·λ + μ₁ = 0, 4a·λ − μ₂ = 0.
@@ -362,8 +388,14 @@ describe("the multipliers at a point QUADPROG's search certifies", () => {
     });
   });
 
+  it("gives exact multipliers at a certified point away from the origin", () => {
+    // At (0, 0, 0, −1): w's row weighs −(w + 2) = −1, so its gradient enters the multipliers.
+    const solved = solveQuadraticProgramWithMultipliers(OFF_ORIGIN_PROGRAM, AS_QUADPROG);
+    assert.deepEqual(solved, { x: [0, 0, 0, -1], fun: -1.5, equalityMultipliers: [0, -1], inequalityMultipliers: [5, 0] });
+  });
+
   it("answers the point on the sheet but #NUM! from the multiplier helper where a held row's weight overflows", () => {
-    // Stationarity forces the equality's weight to 0, so the row a·y ≤ 0 weighs 5 / a: past the largest number at 2⁻¹⁰⁷⁴.
+    // Stationarity forces the equality's weight to 0, so the row a·y ≤ 0 weighs 5 / a, which rounds to infinity at 2⁻¹⁰⁷⁴.
     const program = (a: number): QuadraticProgramSpec => ({
       q: [
         [1, 0, 0],
