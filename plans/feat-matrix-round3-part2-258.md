@@ -18,7 +18,7 @@ Ground truth: scipy.linalg 1.18.1 `schur(A)` (LAPACK `gees`) and `hessenberg(A, 
 - MSCHUR (real-schur-math.ts): gees step by step. Scale into [√safmin/ε, its reciprocal] when outside; gebal "P" (eigenvalue-isolation-math.ts, LAPACK 3.12's loop order, checked against scipy's own gebal); the Hessenberg block; lahqr (schur-iteration-math.ts) with lanv2 (standard-block-math.ts); gebak on Z's rows; scaling undone; T cleared below the subdiagonal as hseqr does.
 - lanv2's SIGN(1, −0) is +1 in the LAPACK scipy links (found on a matrix whose 2×2 block had diagonal −0 and 0); a test calls realSchur on that block directly, because a formula reads −0.0 as 0.
 - Not ported: hseqr's rescue by laqr0 when lahqr runs out of steps (#NUM! instead), laqr0 itself for n above 75, and gees's re-standardization of a 2×2 block whose entries underflow when a tiny matrix is scaled back. Documented.
-- larfg is the one factorization-math.ts already uses: master's larfg also rescales a column whose β is above half the largest number, this one does not; there both answer non-finite (scipy 1.18.1 too), so MHESS answers #NUM!.
+- larfg is the one factorization-math.ts already uses: master's larfg also rescales a column whose β is above half the largest number, this one does not, so its unscaled α − β can overflow where master's would not. On the all-1E308 test matrix scipy 1.18.1 is non-finite too and MHESS answers #NUM!; `MHESS({0,0,0;0,0,0;1E308,0,0})` stays finite in both.
 - Errors: not square, an unknown part, text: #VALUE!; an entry or answer not finite, or the iteration not settling: #NUM!.
 
 ## Why entry-by-entry parity holds only where scipy is stable

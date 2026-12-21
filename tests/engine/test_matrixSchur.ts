@@ -123,18 +123,22 @@ function checkProperties(formula: string, a: Matrix, form: Matrix, rotation: Mat
   close(product(product(rotation, form), transpose(rotation)), a, `${formula} reassembles`, PROPERTY_TOLERANCE, largest(a));
 }
 
+/** T's eigenvalues against scipy's, measured against the largest of them rather than T's largest entry, so a
+ *  block's small off-diagonal entries count even beside a huge one. */
+function checkEigenvalues(formula: string, form: Matrix, first: Matrix): void {
+  const [mine, theirs] = [blockEigenvalues(form), blockEigenvalues(first)];
+  close(mine, theirs, `${formula} eigenvalues`, EIGENVALUE_TOLERANCE, largest(theirs));
+}
+
 function checkReference({ formula, first, second, stable }: ReferenceCase): void {
   const [form, rotation] = parts(formula);
   checkProperties(formula, inputOf(formula), form, rotation);
-  if (stable) {
-    // A 2×2 block split or kept open by a rounding-level entry would not show in the entries' tolerance.
-    if (formula.startsWith("=MSCHUR")) assert.deepEqual(subdiagonalPattern(form), subdiagonalPattern(first), `${formula} blocks`);
-    close(form, first, formula, TOLERANCE);
-    close(rotation, second, formula, TOLERANCE, 1);
-  } else if (formula.startsWith("=MSCHUR")) {
-    const [mine, theirs] = [blockEigenvalues(form), blockEigenvalues(first)];
-    close(mine, theirs, `${formula} eigenvalues`, EIGENVALUE_TOLERANCE, largest(first));
-  }
+  if (formula.startsWith("=MSCHUR")) checkEigenvalues(formula, form, first);
+  if (!stable) return;
+  // A 2×2 block split or kept open by a rounding-level entry would not show in the entries' tolerance.
+  if (formula.startsWith("=MSCHUR")) assert.deepEqual(subdiagonalPattern(form), subdiagonalPattern(first), `${formula} blocks`);
+  close(form, first, formula, TOLERANCE);
+  close(rotation, second, formula, TOLERANCE, 1);
 }
 
 it("matches scipy's schur and hessenberg", () => {
