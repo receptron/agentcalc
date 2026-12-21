@@ -8,7 +8,7 @@
 import { isSpreadsheetErrorValue, NUM_ERROR, VALUE_ERROR, type SpreadsheetError } from "../spreadsheet-errors";
 import { shiftedMatrix, transpose } from "./linear-algebra-math";
 import { finiteOrNum, identity, isSingularAsMinverse, isSquare, multiply, type Matrix } from "./matrix-math";
-import { quasiTriangularLogarithm } from "./quasi-triangular-log-math";
+import { nearIdentityLogarithm, quasiTriangularLogarithm } from "./quasi-triangular-log-math";
 import { diagonalBlocks, quasiTriangularRoot, tinyHalfShift } from "./quasi-triangular-root-math";
 import { realSchur, type RealSchur } from "./real-schur-math";
 
@@ -71,6 +71,12 @@ export const matrixSquareRoot = (a: Matrix): Matrix | SpreadsheetError =>
   nonsingularThroughSchur(a, quasiTriangularRoot, (root, half) => shiftedMatrix(root, half));
 
 /** MLOGM: scipy.linalg.logm(A) where it is real; #NUM! for a singular A (no logarithm; scipy answers finite numbers)
- *  or a negative real eigenvalue (scipy answers a complex logarithm). */
-export const matrixLogarithm = (a: Matrix): Matrix | SpreadsheetError =>
-  nonsingularThroughSchur(a, quasiTriangularLogarithm, (log, half) => log.map((row, i) => row.map((value, j) => value + (i === j ? 2 * half * Math.LN2 : 0))));
+ *  or a negative real eigenvalue (scipy answers a complex logarithm). A within a quarter of I and not already a Schur
+ *  form skips the Schur form. */
+export function matrixLogarithm(a: Matrix): Matrix | SpreadsheetError {
+  const direct = isSquare(a) && !isStandardQuasiTriangular(a) ? nearIdentityLogarithm(a) : null;
+  if (direct !== null) return isSpreadsheetErrorValue(direct) ? direct : finiteOrNum(direct);
+  return nonsingularThroughSchur(a, quasiTriangularLogarithm, (log, half) =>
+    log.map((row, i) => row.map((value, j) => value + (i === j ? 2 * half * Math.LN2 : 0))),
+  );
+}

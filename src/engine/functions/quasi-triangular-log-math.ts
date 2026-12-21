@@ -112,6 +112,13 @@ function restoreBlock(log: Matrix, t: Matrix, { start, size }: Block): void {
 /** log(T)'s diagonal blocks, written from their closed forms. */
 const restoreFromClosedForms = (log: Matrix, t: Matrix, blocks: readonly Block[]): void => blocks.forEach((block) => restoreBlock(log, t, block));
 
+/** log(A) by the Padé rule on A − I itself where A is within CLOSE_TO_IDENTITY of I, as a Schur form's rounding would
+ *  be as large as the whole logarithm there; null for any other A. */
+export function nearIdentityLogarithm(a: Matrix): Matrix | SpreadsheetError | null {
+  const x = minusIdentity(a);
+  return oneNorm(x) <= CLOSE_TO_IDENTITY ? padeLogarithm(x) : null;
+}
+
 /** log(T) for quasi triangular T; #NUM! for a real eigenvalue at or below zero. */
 export function quasiTriangularLogarithm(t: Matrix): Matrix | SpreadsheetError {
   const blocks = diagonalBlocks(t);
