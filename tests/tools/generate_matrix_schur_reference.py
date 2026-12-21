@@ -40,7 +40,7 @@ def hessenberg(a):
 
 
 def stable(rule, a, rng, first, second):
-    scale = max(1.0, float(np.max(np.abs(a))))
+    scale = float(np.max(np.abs(a))) or 1.0
     for _ in range(PERTURBATIONS):
         other, rotation = rule(a * (1 + PERTURBATION * rng.standard_normal(a.shape)))
         if max(np.max(np.abs(other - first)) / scale, np.max(np.abs(rotation - second))) > STABLE:
@@ -80,6 +80,10 @@ def matrices(rng):
     yield np.array([[1.0, 1e-20], [1.0, 1.0]])
     yield np.array([[1.0, -1e-20], [1.0, 1.0]])
     yield np.array([[-0.0, -1.25], [-0.17, 0.0]])
+    # A complex pair whose subdiagonal entry is tiny beside the diagonal but not beside its partner: lahqr's second
+    # test keeps the block, so the pair stays complex.
+    yield np.array([[1.0, -1e16], [1e-16, 1.0]])
+    yield np.array([[1.0, 0.0, -1e16], [0.0, 2.0, 0.0], [1e-16, 0.0, 1.0]])
     yield np.ones((4, 4))
     yield np.zeros((3, 3))
     yield np.array([[1.0, 2.0, 3.0], [4.0, 5.0, 6.0], [7.0, 8.0, 10.0]])

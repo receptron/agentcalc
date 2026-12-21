@@ -14,7 +14,7 @@ import { expectAll, spilledBeside } from "./formulaAnswers.ts";
 import { referenceCases } from "./referenceFixture.ts";
 import { forTrials, pick, type Random } from "./seededRandom.ts";
 
-// The worst stable case lies within a few dozen ε of scipy, relative to the larger of 1 and the matrix's largest entry.
+// The worst stable case lies within a few dozen ε of scipy, relative to the form's largest entry (Z's: 1).
 const TOLERANCE = 1e-11;
 // A = Z·T·Zᵀ and ZᵀZ = I accumulate a rounding error per transformation of the iteration.
 const PROPERTY_TOLERANCE = 1e-10;
@@ -60,7 +60,8 @@ const inputOf = (formula: string): Matrix =>
     .slice(formula.indexOf("{") + 1, formula.lastIndexOf("}"))
     .split(";")
     .map((row) => row.split(",").map(Number));
-const largest = (a: Matrix): number => Math.max(1, ...a.flat().map(Math.abs));
+/** The largest magnitude, 1 for a zero matrix: the scale a form's error is measured against. */
+const largest = (a: Matrix): number => a.flat().reduce((most, value) => Math.max(most, Math.abs(value)), 0) || 1;
 
 function close(actual: Matrix, expected: Matrix, label: string, tolerance: number, scale = largest(expected)): void {
   assert.deepEqual(
@@ -85,6 +86,8 @@ function parts(formula: string): [Matrix, Matrix] {
 
 /** Whether the subdiagonal entry at row i opens a 2×2 block. */
 const opensBlock = (t: Matrix, i: number): boolean => (t[i + 1]?.[i] ?? 0) !== 0;
+
+const subdiagonalPattern = (form: Matrix): boolean[] => form.slice(1).map((row, i) => (row[i] ?? 0) !== 0);
 
 /** T's eigenvalues block by block, as [re, im] sorted by real then imaginary part. */
 function blockEigenvalues(t: Matrix): [number, number][] {
@@ -124,6 +127,8 @@ function checkReference({ formula, first, second, stable }: ReferenceCase): void
   const [form, rotation] = parts(formula);
   checkProperties(formula, inputOf(formula), form, rotation);
   if (stable) {
+    // A 2×2 block split or kept open by a rounding-level entry would not show in the entries' tolerance.
+    if (formula.startsWith("=MSCHUR")) assert.deepEqual(subdiagonalPattern(form), subdiagonalPattern(first), `${formula} blocks`);
     close(form, first, formula, TOLERANCE);
     close(rotation, second, formula, TOLERANCE, 1);
   } else if (formula.startsWith("=MSCHUR")) {
