@@ -60,7 +60,7 @@ export function meetsExactly(coefficients: readonly number[], rhs: number, x: re
 }
 
 /** Whether x keeps a·x ≤ b (or = b) within `tolerance` of the row's own size, the plain pass first and `exact` only where
- *  it cannot decide. A right side of +∞ is always met. */
+ *  it cannot decide. An inequality whose right side is +∞ is always met. */
 export function meetsStatedRow(
   coefficients: readonly number[],
   rhs: number,

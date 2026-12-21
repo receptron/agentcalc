@@ -62,7 +62,7 @@ describe("meetsStatedRow", () => {
     assert.ok(!meetsStatedRow([1, 1, 1], 0.5, [1e20, 1, -1e20], false, 0));
   });
 
-  it("always meets a right side of +∞, and never a right side that is −∞ or not a number", () => {
+  it("always meets an inequality whose right side is +∞, and never an equality at +∞ or a right side of −∞ or NaN", () => {
     assert.ok(meetsStatedRow([1], Number.POSITIVE_INFINITY, [1e300], false, TOLERANCE));
     assert.ok(!meetsStatedRow([1], Number.NEGATIVE_INFINITY, [0], false, TOLERANCE));
     assert.ok(!meetsStatedRow([1], Number.NaN, [0], false, TOLERANCE));
