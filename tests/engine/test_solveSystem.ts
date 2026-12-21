@@ -197,19 +197,18 @@ describe("SOLVE.SYSTEM's arguments", () => {
     assert.equal(row[0]?.length, 5);
   });
 
+  it("calls the LAMBDA with a table shaped as start", () => {
+    const byRowAndColumn = "LAMBDA(v, VSTACK(INDEX(v,1,1)-2, INDEX(v,1,2)-3))";
+    assert.deepEqual(numbersOf(spilled(`=SOLVE.SYSTEM(${byRowAndColumn}, {0,0})`)).slice(0, 2), [2, 3]);
+    assert.deepEqual(spilled(`=SOLVE.SYSTEM(${byRowAndColumn}, {0;0})`), ["#REF!"]);
+  });
+
   it("spills the count of LAMBDA calls the search made", () => {
     (["hybr", "lm"] as const).forEach((method) => {
       const root = solvedSystem(problem((x) => [(x[0] ?? 0) - 1], [0], method));
       const cells = spilled(`=SOLVE.SYSTEM(LAMBDA(v, v-1), 0, "${method}")`);
       assert.ok(!isSpreadsheetErrorValue(root) && root.evaluations > 1);
       assert.equal(cells.at(-1), root.evaluations);
-    });
-  });
-
-  it("holds a square system to a residual norm of 1E-8 by default", () => {
-    (["hybr", "lm"] as const).forEach((method) => {
-      assert.deepEqual(numbersOf(spilled(`=SOLVE.SYSTEM(LAMBDA(v, 0*v + 9E-9), 1, "${method}")`)).slice(0, 2), [1, 9e-9]);
-      assert.deepEqual(spilled(`=SOLVE.SYSTEM(LAMBDA(v, 0*v + 2E-8), 1, "${method}")`), ["#NUM!"]);
     });
   });
 
@@ -238,6 +237,23 @@ describe("SOLVE.SYSTEM's arguments", () => {
       '=SOLVE.SYSTEM(LAMBDA(v, EXP(-v)), 0, "lm")',
     ].map(formulaValue);
     assert.deepEqual(answers, ["#VALUE!", "#NUM!", "#NUM!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#VALUE!", "#NUM!", "#NUM!", "#NUM!"]);
+  });
+});
+
+describe("SOLVE.SYSTEM's tolerance", () => {
+  it("holds a square system to a residual norm of 1E-8 by default", () => {
+    (["hybr", "lm"] as const).forEach((method) => {
+      assert.deepEqual(numbersOf(spilled(`=SOLVE.SYSTEM(LAMBDA(v, 0*v + 9E-9), 1, "${method}")`)).slice(0, 2), [1, 9e-9]);
+      assert.deepEqual(spilled(`=SOLVE.SYSTEM(LAMBDA(v, 0*v + 2E-8), 1, "${method}")`), ["#NUM!"]);
+    });
+  });
+
+  it("searches from a start within a looser tolerance, and accepts a norm equal to it", () => {
+    (["hybr", "lm"] as const).forEach((method) => {
+      const cells = numbersOf(spilled(`=SOLVE.SYSTEM(LAMBDA(v, 0*v + 1), 1, "${method}", 1)`));
+      assert.deepEqual(cells.slice(0, 2), [1, 1]);
+      assert.ok((cells[2] ?? 0) > 1, `${method} answered without a search`);
+    });
   });
 });
 
