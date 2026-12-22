@@ -2,7 +2,7 @@
  * INTEG.TEXT's rule for a polynomial p times a power g = u^e of a linear u = a·x + b whose exponent e is an exact
  * constant that is not whole (`SQRT(u)` as e = 1/2): with p(x) = Σ cₖuᵏ in t = u,
  * ∫p·g = Σ cₖ/((k + e + 1)·a) · u^(k+1)·g. The body's own g is kept as written, so the text has a value wherever the
- * body does, an odd root of a negative u included. Pure.
+ * body does, an odd root of a negative u included, within the floating-point limits docs/functions.md states. Pure.
  */
 
 import { composedWithLinear } from "./inverse-integral-math";
@@ -11,7 +11,8 @@ import { divide, fraction, isZero, negate, ONE, add, type RationalPolynomial } f
 import type { Fraction } from "./rational-math";
 import type { ExactWriter } from "./symbolic-exact-writer";
 import type { Expr } from "./symbolic-expression";
-import { powerIntegral } from "./symbolic-integral-table";
+import { powerParts } from "./symbolic-float";
+import { powerIntegral, written } from "./symbolic-integral-table";
 
 const SQUARE_ROOT_EXPONENT = fraction(1n, 2n);
 
@@ -37,17 +38,20 @@ interface RootFactor {
 
 const isWhole = (q: Fraction): boolean => q.denominator === 1n;
 
-/** SQRT(u) or u^e of a linear u with e exact and not whole; else null. */
+/** SQRT(u), or u^e or POWER(u, e), of a linear u with e exact and not whole; else null. */
 function rootFactorOf(tools: RootTools, node: Expr): RootFactor | null {
   if (node.kind === "call" && node.name.toUpperCase() === "SQRT" && node.args.length === 1) {
     const [u] = node.args;
     const line = u === undefined ? null : tools.linearOf(u);
     return u === undefined || line === null ? null : { u, line, exponent: SQUARE_ROOT_EXPONENT, evaluated: 1 / 2, written: node };
   }
-  if (node.kind !== "arithmetic" || node.operator !== "^") return null;
-  const [line, exponent, evaluated] = [tools.linearOf(node.left), tools.constantOf(node.right), tools.valueOf(node.right)];
-  if (line === null || exponent === null || evaluated === null || isWhole(exponent)) return null;
-  return { u: node.left, line, exponent, evaluated, written: node };
+  const parts = powerParts(node);
+  if (parts === null) return null;
+  const [u, raised] = parts;
+  const [line, exponent, evaluated] = [tools.linearOf(u), tools.constantOf(raised), tools.valueOf(raised)];
+  // An exponent the engine computes as whole makes the body a polynomial there, whatever its exact value.
+  if (line === null || exponent === null || evaluated === null || isWhole(exponent) || Number.isInteger(evaluated)) return null;
+  return { u, line, exponent, evaluated, written: node };
 }
 
 /** u^(k+1)·g, u kept as the body writes it. */
@@ -75,6 +79,7 @@ function termIntegral(algebra: ExactWriter, factor: RootFactor, c: Fraction, k: 
 function rootTimesPolynomial(algebra: ExactWriter, factor: RootFactor, p: RationalPolynomial): Expr | null {
   const [intercept = fraction(0n), slope = ONE] = factor.line;
   const inU = composedWithLinear(p, [negate(divide(intercept, slope)), divide(ONE, slope)]);
+  if (inU.some((c) => written(c) === null)) return null;
   const terms = inU.map((c, k) => (isZero(c) ? undefined : termIntegral(algebra, factor, c, k))).filter((term) => term !== undefined);
   if (terms.length === 0 || terms.some((term) => term === null)) return null;
   return terms.toReversed().reduce<Expr>((sum, term) => (term === null ? sum : algebra.add(sum, term)), algebra.number(0));

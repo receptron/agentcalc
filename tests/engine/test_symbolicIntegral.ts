@@ -293,7 +293,6 @@ describe("the bodies outside INTEG.TEXT's rules", () => {
       "EXP(x)*LN(x)",
       "x*TAN(x)",
       "ACOSH(x)",
-      "SQRT(x)*x",
       "SQRT(x^2 + 1)",
       "1/SQRT(x)",
       "x^x",
