@@ -12,6 +12,7 @@ import { lossBelowMean, MAX_TERMS, termsToSettle } from "../../src/engine/functi
 import { LARGE_COUNT_QUADRATURE } from "../../src/engine/functions/beta-quadrature-large-count-math.ts";
 import { ORDINARY_COUNT_QUADRATURE, pointAtLogit, pointAtX, type BetaQuadrature, type UnitPoint } from "../../src/engine/functions/beta-quadrature-math.ts";
 import { LIFT_BELOW, liftedIntegral, liftFor, ZERO_LIFT } from "../../src/engine/functions/lifted-integral-math.ts";
+import { integrate } from "../../src/engine/functions/quadrature.ts";
 
 // The quadrature's own relative tolerance is 1e-12; these answers are held a little wider than it.
 const FORMULA_AGREEMENT = 1e-11;
@@ -151,32 +152,46 @@ describe("the expected loss's series below B's mean", () => {
   });
 });
 
-describe("the expected loss with both arms reflected", () => {
-  const unreflected: BetaQuadrature = { ...ORDINARY_COUNT_QUADRATURE, reflectsLoss: () => false };
+describe("integrate between ends near the largest double", () => {
+  // ∫ 1/(1 + (x/s)²) over [−L, L] is 2s·atan(L/s); L + L and L − (−L) overflow, so each piece's midpoint must not.
+  it("integrates a wide bump across the whole double range", () => {
+    const [scale, end] = [1e307, Number.MAX_VALUE];
+    const found = integrate((x) => 1 / (1 + (x / scale) ** 2), [-end, 0, end], FORMULA_AGREEMENT);
+    assert.ok(relativelyClose(found, 2 * scale * Math.atan(end / scale), FORMULA_AGREEMENT), String(found));
+  });
+});
 
-  it("agrees with the arms' own orientation where both are accurate", () => {
-    const [a, b] = [
+describe("the expected loss split at 1/2", () => {
+  const whole: BetaQuadrature = { ...ORDINARY_COUNT_QUADRATURE, splitsLossAtHalf: false };
+
+  // Arms on either side of 1/2 and across it, where the whole integral is accurate: the parts add up to it.
+  [
+    [
       { alpha: 30, beta: 2 },
       { alpha: 40, beta: 3 },
-    ];
-    assert.ok(ORDINARY_COUNT_QUADRATURE.reflectsLoss(a, b));
-    const reflected = expectedLossOfB(a, b, ORDINARY_COUNT_QUADRATURE);
-    assert.ok(relativelyClose(reflected, expectedLossOfB(a, b, unreflected), FORMULA_AGREEMENT), String(reflected));
+    ],
+    [
+      { alpha: 2, beta: 30 },
+      { alpha: 3, beta: 40 },
+    ],
+    [
+      { alpha: 3, beta: 2 },
+      { alpha: 2, beta: 3 },
+    ],
+    [
+      { alpha: 0.5, beta: 0.5 },
+      { alpha: 4, beta: 1 },
+    ],
+  ].forEach(([a = { alpha: 1, beta: 1 }, b = { alpha: 1, beta: 1 }]) => {
+    it(`adds up to the whole integral for Beta(${a.alpha}, ${a.beta}) beside Beta(${b.alpha}, ${b.beta})`, () => {
+      const split = expectedLossOfB(a, b, ORDINARY_COUNT_QUADRATURE);
+      assert.ok(relativelyClose(split, expectedLossOfB(a, b, whole), FORMULA_AGREEMENT), String(split));
+    });
   });
 
-  it("reflects only where B's mean is above 1/2, whatever A's", () => {
-    const [above, half, below] = [
-      { alpha: 3, beta: 2 },
-      { alpha: 2, beta: 2 },
-      { alpha: 2, beta: 3 },
-    ];
-    [above, half, below].forEach((a) => assert.ok(ORDINARY_COUNT_QUADRATURE.reflectsLoss(a, above)));
-    [
-      [above, half],
-      [above, below],
-      [half, half],
-    ].forEach(([a, b]) => assert.equal(ORDINARY_COUNT_QUADRATURE.reflectsLoss(a ?? half, b ?? half), false));
-    assert.equal(LARGE_COUNT_QUADRATURE.reflectsLoss(above, above), false);
+  it("is taken on the ordinary route only", () => {
+    assert.equal(ORDINARY_COUNT_QUADRATURE.splitsLossAtHalf, true);
+    assert.equal(LARGE_COUNT_QUADRATURE.splitsLossAtHalf, false);
   });
 });
 
