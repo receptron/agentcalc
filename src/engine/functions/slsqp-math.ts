@@ -349,7 +349,8 @@ function advance(search: Search, state: State, last = false): Outcome {
   if (lambdaRows && lambdaStepUnmet(at.linearised, step.d, shiftedBox(search.problem.box, at.x))) return NA_ERROR;
   // scipy stops with status 6 on rows this nearly dependent; a flat LAMBDA row can hold the search off the minimum.
   if (lambdaRows && isFreeEqualitySingular(at.linearised.equalityGradients, search.problem.box)) return NUM_ERROR;
-  if (feasible && kraftHolds(state, step, last)) return { done: convergedAt(state) && !(lambdaRows && isDenominatorLost(search, state, step)) };
+  if (lambdaRows && feasible && isDenominatorLost(search, state, step)) return NUM_ERROR;
+  if (feasible && kraftHolds(state, step, last)) return { done: convergedAt(state) };
   if (last) return { done: false };
   const outcome = moved(search, state, step);
   return isMissed(outcome) ? stalled(search, { ...state, failureShaped: state.failureShaped || outcome.rejectedTrial }, step, feasible) : outcome;
@@ -408,12 +409,14 @@ function restoredPoint(search: Search, at: Iterate, d: number[]): Read<{ x: numb
 const lambdaStepUnmet = (linearised: Linearised, d: number[], box: VariableBound[]): boolean =>
   rowOutOfReach(linearised, box) || stepMissesLinearisation(linearised, d, box);
 
-/** scipy's equality rank test over the coordinates the box leaves free, as scipy drops fixed ones before SLSQP; none
- *  free is no test (scipy answers the one point without a subproblem). */
-/** Where scipy, at a point Kraft's tests would accept, stops first with status 4: its least-distance denominator is
- *  lost, and its retry, relaxing rows met to within tolerance, does not restore it. */
-const isDenominatorLost = (search: Search, state: State, step: Step): boolean =>
-  isLeastDistanceUnresolved(leastDistanceSquared(search, state, step), step.d.length);
+/** Where scipy can stop with status 4 at a point whose rows are met: its least-distance denominator is lost, and its
+ *  retry can relax those rows only by their tolerance-sized misses. Fixed coordinates, which scipy drops, count no
+ *  rounding. */
+function isDenominatorLost(search: Search, state: State, step: Step): boolean {
+  const { box } = search.problem;
+  const free = step.d.filter((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))).length;
+  return isLeastDistanceUnresolved(leastDistanceSquared(search, state, step), free);
+}
 
 /** ‖z‖² for scipy's least-distance problem: the step's distance, in B's metric, from the step the equalities alone
  *  give, fixed coordinates held. */
@@ -428,6 +431,8 @@ function leastDistanceSquared(search: Search, state: State, step: Step): number 
   return exactDot(apart, factorTimes(curvature, apart));
 }
 
+/** scipy's equality rank test over the coordinates the box leaves free, as scipy drops fixed ones before SLSQP; none
+ *  free is no test (scipy answers the one point without a subproblem). */
 function isFreeEqualitySingular(rows: number[][], box: VariableBound[]): boolean {
   const free = rows[0]?.map((_, k) => !((box[k]?.lower ?? -Infinity) >= (box[k]?.upper ?? Infinity))) ?? [];
   if (!free.some(Boolean)) return false;

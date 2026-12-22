@@ -146,8 +146,9 @@ describe("the search with LAMBDA constraints: cases earlier rounds found", () =>
     assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p)),{1,0},,,,,,{1,1},1,,LAMBDA(p,SUM(p)-2))"), ["#N/A"]);
   });
 
-  it("follows an ordinary step from a row almost flat at the start, where scipy calls the rows incompatible", () => {
-    assertLandsOn("=MINIMIZE(LAMBDA(p,SUMSQ(p+2)),{0,0},,,,,,,,LAMBDA(p,0.01*(1-SUMSQ(p))))", [-2, -2], 0);
+  it("is #NUM! where an ordinary step from a row almost flat at the start meets the row with scipy's denominator lost", () => {
+    // x86_64 scipy 1.18.1: status 4 at nit 2, near (2.6E7, 2.6E7).
+    assert.deepEqual(spilled("=MINIMIZE(LAMBDA(p,SUMSQ(p+2)),{0,0},,,,,,,,LAMBDA(p,0.01*(1-SUMSQ(p))))"), ["#NUM!"]);
   });
 });
 
@@ -530,6 +531,20 @@ describe("the search with LAMBDA constraints: scipy's least-distance denominator
     const offset = (shift: string): string => program(30).replace("INDEX(p,2)^4)", `INDEX(p,2)^4+${shift})`);
     assert.deepEqual(spilled(offset("1E-9")), ["#NUM!"]);
     assert.deepEqual(spilled(offset("-1E-9")), ["#NUM!"]);
+  });
+
+  it("is #NUM! where the start's denominator is lost, though a move from it would find a point Kraft's tests accept", () => {
+    // x86_64 scipy 1.18.1: status 4 at nit 1, at the start.
+    const weight = "((1-INDEX(p,1))^2*1023+1)/1024";
+    const f = `INDEX(p,1)^2/2-INDEX(p,1)+INDEX(p,3)*(INDEX(p,3)-2)/4096-2^30*INDEX(p,2)*${weight}`;
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,${f}),{0,0,0},,,,,,,,LAMBDA(p,INDEX(p,2)*${weight}))`), ["#NUM!"]);
+  });
+
+  it("counts only the free coordinates in the denominator's rounding", () => {
+    const fixedBeyond = (count: number): string =>
+      `=MINIMIZE(LAMBDA(p,-2^23*INDEX(p,2)),SEQUENCE(1,${count},0,0),IF(SEQUENCE(1,${count})>2,0,-1),IF(SEQUENCE(1,${count})>2,0,1),,,,,,LAMBDA(p,INDEX(p,2)+INDEX(p,2)^4))`;
+    assert.deepEqual(spilled(fixedBeyond(2)), [0, 0, 0, 6]);
+    assert.deepEqual(spilled(fixedBeyond(15)), [...Array.from({ length: 15 }, () => 0), 0, 6]);
   });
 
   it("stops where Kraft's tests do while the denominator is resolved", () => {

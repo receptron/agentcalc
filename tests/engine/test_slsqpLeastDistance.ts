@@ -10,6 +10,11 @@ describe("isLeastDistanceUnresolved", () => {
     [0, -0, 1, 2 ** 20, 2 ** 40, edge(2) / 2].forEach((distance) => assert.equal(isLeastDistanceUnresolved(distance, 2), false, String(distance)));
   });
 
+  it("does not resolve the distance exactly at the share", () => {
+    assert.equal(1 / (1 + edge(2)), 12 * Number.EPSILON);
+    assert.equal(isLeastDistanceUnresolved(edge(2), 2), true);
+  });
+
   it("does not resolve distances at or past the share, nor one that is infinite", () => {
     [edge(2) * 2, 2 ** 60, Number.MAX_VALUE, Infinity].forEach((distance) => assert.equal(isLeastDistanceUnresolved(distance, 2), true, String(distance)));
   });

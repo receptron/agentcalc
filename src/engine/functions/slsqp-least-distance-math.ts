@@ -5,7 +5,7 @@
 const DENOMINATOR_ROUNDING_SHARE = 4 * Number.EPSILON;
 
 /** Whether fac for a least-distance solution of squared norm `distanceSquared`, over `coordinates`, lies within the
- *  rounding that can take scipy's computed fac to 0: scipy then stops with mode 4 before any step. */
+ *  rounding that can take scipy's computed fac to 0: scipy can then stop with mode 4 before any step. */
 export function isLeastDistanceUnresolved(distanceSquared: number, coordinates: number): boolean {
   // A distance that is not a number cannot show the denominator resolved; a rounded negative one is 0.
   if (Number.isNaN(distanceSquared)) return true;
