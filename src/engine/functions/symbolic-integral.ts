@@ -659,8 +659,9 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
  */
 function productRule(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
-  const timesRight = mentions(node.right) ? null : outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
-  const timesLeft = timesRight !== null || mentions(node.left) ? null : outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
+  const timesRight = mentions(node.right) ? null : outside(integrate(node.left), (integral) => algebra.multiplyFactor(node.right, integral, "right"));
+  const timesLeft =
+    timesRight !== null || mentions(node.left) ? null : outside(integrate(node.right), (integral) => algebra.multiplyFactor(node.left, integral, "left"));
   return timesRight ?? timesLeft ?? factorProduct(context, integrate, factorsOf(mentions, node)) ?? signedProduct(context, integrate, node);
 }
 
@@ -688,9 +689,9 @@ function factorProduct(context: Context, integrate: Integrate, factors: Expr[]):
 /** ∫ a/b: (∫a)/b for a divisor free of x, else c·∫b⁻¹ for a numerator free of x. */
 function quotientRule(context: Context, integrate: Integrate, { left, right }: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
-  if (!mentions(right)) return outside(integrate(left), (integral) => algebra.divide(integral, right));
+  if (!mentions(right)) return outside(integrate(left), (integral) => algebra.divideByFactor(integral, right));
   if (mentions(left)) return context.substitution ? substitutionQuotient(substitutionTools(context), left, right) : null;
-  return outside(integrate(algebra.power(right, algebra.number(-1))), (integral) => algebra.multiply(left, integral));
+  return outside(integrate(algebra.power(right, algebra.number(-1))), (integral) => algebra.multiplyFactor(left, integral, "left"));
 }
 
 const outside = (integral: Expr | null, combine: (integral: Expr) => Expr): Expr | null => (integral === null ? null : combine(integral));
@@ -772,7 +773,7 @@ export function antiderivative(algebra: ExactWriter, body: Expr, name: string): 
 function integratePass(context: Context, body: Expr, integrated: Map<Expr, Expr | null>): Expr | null {
   const { algebra, mentions } = context;
   const integrateOnce: Integrate = (node) => {
-    if (!mentions(node)) return algebra.multiply(node, context.x);
+    if (!mentions(node)) return algebra.multiplyFactor(node, context.x, "left");
     const parts = powerParts(node);
     const direct = parts === null ? null : powerRule(context, parts[0], parts[1]);
     if (direct !== null) return direct;
