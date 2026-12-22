@@ -28,6 +28,12 @@ const NONSINGULAR: number[][][] = [
   [[1.001 * Number.EPSILON, 0]],
   [[u * (1 + EDGE_STEP * u), 0]],
   [longRow(2, 1.05e-8, 320, 0)],
+  // A small pivot below magnifies rounding into the row above, but this row is past even that band.
+  [
+    [0, 0, u, 2 * u],
+    [0, 4, 1e-4, 1],
+    [0, 4, 0, 1],
+  ],
   // The rounding band is each row's own: a small row beside a large one keeps its diagonal.
   [
     [1e20, 0],
@@ -44,6 +50,18 @@ const SINGULAR: number[][][] = [
   [longRow(1, 1.05e-8, 320, 0)],
   [longRow(0, 1.05e-8, 320, 1)],
   [longRow(0.75, 7.5e-9, 2048, 0.6614378277660191)],
+  // The pivot 1e-4 below turns the reflectors reaching the first row by the rounding beside it (review round n18,
+  // x86_64 scipy 1.18.1 dgerqf: |R₁₁|/ε 0.99999999999460 and 1.00000000000460, here the other side of each).
+  [
+    [0, 0, u, 1.030776406408 * u],
+    [0, 4, 1e-4, 1],
+    [0, 4, 0, 1],
+  ],
+  [
+    [0, 0, u, -1.0307764064 * u],
+    [0, 4, 1e-4, 1],
+    [0, 4, 0, 1],
+  ],
   [[0.019 * u, 0.999819483706934 * u, 0]],
   [[0.002 * u, 0.999997999998 * u, 0]],
   [

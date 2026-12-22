@@ -9,7 +9,7 @@ import { referenceCases } from "./referenceFixture.ts";
 import { isObject } from "./referenceTableCase.ts";
 import { constraintAnswer } from "../../src/engine/functions/minimize-constraint-args.ts";
 import { constrainedMinimum, NOT_NUMBERS } from "../../src/engine/functions/slsqp-math.ts";
-import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR } from "../../src/engine/spreadsheet-errors.ts";
+import { DIV_ZERO_ERROR, isSpreadsheetErrorValue, NA_ERROR, VALUE_ERROR } from "../../src/engine/spreadsheet-errors.ts";
 
 // How much further than scipy's default run the engine's f may sit from the tight run, relative to max(1, |f|).
 const OBJECTIVE_SLACK = 1e-9;
@@ -215,6 +215,31 @@ describe("the search with LAMBDA constraints: #N/A where the linearised rows can
 });
 
 describe("the search with LAMBDA constraints: its budget and a LAMBDA's errors", () => {
+  it("calls no LAMBDA again once one has answered something other than numbers", () => {
+    const calls = { inequalities: 0, equalities: 0 };
+    const free = { lower: -Infinity, upper: Infinity };
+    const found = constrainedMinimum({
+      start: [0, 0],
+      box: [free, free],
+      objective: () => 0,
+      constraints: {
+        linearEqualities: NO_ROWS,
+        linearInequalities: NO_ROWS,
+        inequalities: ([x = 0]) => {
+          calls.inequalities += 1;
+          return x > 0 ? NOT_NUMBERS : [-1];
+        },
+        equalities: ([, y = 0]) => {
+          calls.equalities += 1;
+          return [y];
+        },
+      },
+      evaluations: 100000,
+    });
+    assert.equal(found, VALUE_ERROR);
+    assert.deepEqual(calls, { inequalities: 2, equalities: 1 });
+  });
+
   it("stays within its evaluation budget, counting the constraint LAMBDA's calls, the rejected trial's too", () => {
     const budget = 10;
     const calls = { f: 0, g: 0, rejected: 0 };
@@ -332,6 +357,14 @@ describe("the search with LAMBDA constraints: no convergence that rests on a LAM
       "#NUM!",
     ]);
     assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,INDEX(p,3)^2),{0,0,0},-1,1,,,,,,,${row("0", "1.001")})`), [0, 0, 0, 0, 8]);
+  });
+
+  it("is #NUM! where a small pivot below magnifies rounding into a row's diagonal near epsilon, and answers past it", () => {
+    const rows = (term: string): string =>
+      `LAMBDA(p,HSTACK((INDEX(p,3)${term}*INDEX(p,4))*2^(-52),4*INDEX(p,2)+0.0001*INDEX(p,3)+INDEX(p,4),4*INDEX(p,2)+INDEX(p,4)))`;
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,-INDEX(p,1)/2048),{0,0,0,0},-1,1,,,,,,,${rows("+1.030776406408")})`), ["#NUM!"]);
+    assert.deepEqual(spilled(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-0.5)^2),{0,0,0,0},-1,1,,,,,,,${rows("-1.0307764064")})`), ["#NUM!"]);
+    assertLandsOn(`=MINIMIZE(LAMBDA(p,(INDEX(p,1)-0.5)^2),{0,0,0,0},-1,1,,,,,,,${rows("-2")})`, [0.5, 0, 0, 0], 0);
   });
 
   it("is #NUM! with more equalities than free variables, in either order, as scipy stops (status 2)", () => {

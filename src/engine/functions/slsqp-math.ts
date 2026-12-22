@@ -115,6 +115,7 @@ const rowValues = (rows: LinearRows, x: number[]): number[] => rows.coefficients
 function lambdaAt(search: Search, kind: LambdaKind, x: number[]): Read<number[]> {
   const g = search.problem.constraints[kind];
   if (!g) return [];
+  if (search.malformed) return VALUE_ERROR;
   search.evaluations += 1;
   const values = g(x);
   if (isSpreadsheetErrorValue(values)) return values;

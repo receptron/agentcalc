@@ -70,13 +70,24 @@ function rqDiagonal(rows: readonly (readonly number[])[]): number[] {
 const FACTOR_ROUNDING_SHARE = 64 * Number.EPSILON;
 const ENTRY_ROUNDING_SHARE = Number.EPSILON;
 
+/** How far the rows below a row magnify rounding into its diagonal: their largest norm over their smallest diagonal,
+ *  as a small pivot below turns the reflectors that reach the row by the rounding beside it. */
+function amplification(rows: readonly (readonly number[])[], diagonal: readonly number[], at: number): number {
+  const below = rows.slice(at + 1);
+  if (below.length === 0) return 1;
+  const largestNorm = below.reduce((most, row) => Math.max(most, norm(row)), 0);
+  const smallestPivot = diagonal.slice(at + 1).reduce((least, entry) => Math.min(least, Math.abs(entry)), Infinity);
+  return Math.max(1, largestNorm / smallestPivot);
+}
+
 /** The size below which a row's diagonal counts as singular: epsilon, widened by the factor's rounding. */
-const singularBelow = (row: readonly number[]): number =>
-  Number.EPSILON + (FACTOR_ROUNDING_SHARE + ENTRY_ROUNDING_SHARE * row.length) * Math.max(norm(row), Number.EPSILON);
+const singularBelow = (row: readonly number[], magnified: number): number =>
+  Number.EPSILON + (FACTOR_ROUNDING_SHARE + ENTRY_ROUNDING_SHARE * row.length) * Math.max(norm(row), Number.EPSILON) * magnified;
 
 /** Whether there are more rows than variables (status 2), or some diagonal entry of the rows' RQ factor is below
  *  machine epsilon, or within the factor's rounding of it, or is not a number (status 6). */
 export function isEqualitySingular(rows: readonly (readonly number[])[]): boolean {
   if (rows.length > (rows[0]?.length ?? 0)) return true;
-  return rqDiagonal(rows).some((entry, at) => !(Math.abs(entry) >= singularBelow(rows[at] ?? [])));
+  const diagonal = rqDiagonal(rows);
+  return diagonal.some((entry, at) => !(Math.abs(entry) >= singularBelow(rows[at] ?? [], amplification(rows, diagonal, at))));
 }
