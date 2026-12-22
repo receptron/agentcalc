@@ -5,6 +5,8 @@
  * overflow or underflow. Pure.
  */
 
+import { twoProduct } from "./double-double-math";
+
 // The double nearest −1/e: W is −1 there on both branches, and not real below it.
 export const BRANCH_POINT = -1 / Math.E;
 // e − Math.E, so e·x + 1 keeps its digits where x is near −1/e.
@@ -19,19 +21,11 @@ const LARGE_X = 100;
 const SMALL_NEGATIVE_X = -1e-2;
 const MAX_STEPS = 50;
 const TOLERANCE = 1e-16;
-const SPLIT = 134217729;
-
-/** a·b as an exact sum of two doubles (Dekker), so e·x + 1 does not lose the product's rounding. */
-function exactProduct(a: number, b: number): [number, number] {
-  const product = a * b;
-  const [aHigh, bHigh] = [a * SPLIT - (a * SPLIT - a), b * SPLIT - (b * SPLIT - b)];
-  const [aLow, bLow] = [a - aHigh, b - bHigh];
-  return [product, aHigh * bHigh - product + aHigh * bLow + aLow * bHigh + aLow * bLow];
-}
 
 /** p = ±√(2(e·x + 1)), + for branch 0 and − for branch −1. */
 function branchDistance(x: number, branch: number): number {
-  const [high, low] = exactProduct(Math.E, x);
+  // e·x as an exact sum of two doubles, so e·x + 1 does not lose the product's rounding.
+  const [high, low] = twoProduct(Math.E, x);
   const shifted = Math.max(high + 1 + (low + E_TAIL * x), 0);
   return (branch === 0 ? 1 : -1) * Math.sqrt(2 * shifted);
 }
