@@ -24,7 +24,8 @@ unchanged. A sample of finite values with any value outside it is worked exactly
   largest value, the residuals by the neighbours their quartiles interpolate between), compares them exactly, and
   restores the smaller's power last.
 - SHARPE takes the exact path where the returns as written are outside the band, so an in-band sample keeps main's
-  answer whatever its excess over the level.
+  answer whatever its excess over the level. Its exact work is over the excess returns as doubles, each already
+  rounded, so a level lost in a subtraction stays lost.
 
 ## Tests
 

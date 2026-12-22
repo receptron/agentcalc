@@ -191,7 +191,16 @@ WIDE_PAIRS = [
 ]
 
 
+def check_overflow_tie() -> None:
+    """The square of the overflow threshold rounds to infinity, as IEEE's tie does; just below it, to the largest double."""
+    tie = (Fraction(LARGEST) + Fraction(2) ** 970) ** 2
+    assert root_rounded(tie - 1) == LARGEST
+    assert root_rounded(tie) is None
+    assert root_rounded(tie + 1) is None
+
+
 def main() -> None:
+    check_overflow_tie()
     mpmath.mp.prec = PRECISION_BITS
     rng = random.Random(SEED)
     singles = HAND_PICKED_SINGLE + WIDE + CANCELLING + [sample(rng, e, rng.randint(2, 9)) for e in EXPONENTS for _ in range(3)]

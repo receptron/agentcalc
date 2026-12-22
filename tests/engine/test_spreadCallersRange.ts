@@ -116,6 +116,13 @@ describe("the issue's cases (#339)", () => {
     assert.equal(parametricVar([-1e-200, 1e-220, 1e-200], 0.5), 1e-220 / 3);
   });
 
+  it("answers #DIV/0! where the exact ratio has no spread or no mean, and corrects paired HEDGES.G", () => {
+    ["=VARIATION({-1E200,1E200})", "=CAPM.BETA({1,2},{1E200,1E200})", "=COHEN.D({1E200,1E200},{0,0})", "=HEDGES.G({1E200,1E200},{0,0},TRUE)"].forEach(
+      (formula) => assert.equal(formulaValue(formula), "#DIV/0!", formula),
+    );
+    assert.equal(hedgesG([0, 3.2e-162], [3.2e-162, 3.2e-162], true), -4 / 7);
+  });
+
   it("keeps main's SHARPE for returns inside the band, whatever the excess over the level", () => {
     const b = 2 ** -400;
     assert.equal(sharpeRatio([b, 1.5 * b], b, 1), 0.7071067811865475);
