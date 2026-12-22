@@ -31,7 +31,8 @@ import { indexPositions } from "./indexPositions";
 import type { EvaluatorContext } from "./evaluatorContext";
 import { withSheetNamedOnceAtEnds, withSheetNamedOnceInR1C1 } from "./sheetRangeEnds";
 import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
-import { computedRangeError, errorAtRangeArgument, mayNameReference, type RangeReading } from "./rangeArguments";
+import { computedRangeError, errorAtRangeArgument, mayNameReference, namesMissingSheet, type RangeReading } from "./rangeArguments";
+import { missingSheetBehindError } from "./missingSheetPrecedence";
 import { reachesPastGrid } from "./offGridReferences";
 import { matchesStartingNames } from "./nameCharacters";
 import { isCellReferenceArgument } from "./cellReferenceArgument";
@@ -290,7 +291,8 @@ export function resolvedCall(name: string, argumentText: string, context: Evalua
   const args = argumentText.trim() === "" ? [] : parseFunctionArgs(argumentText);
   const reference = (REFERENCE_OF_CALL[name.toUpperCase()] ?? indirectReference)(args, context, referenceOf);
   if (reference === null) return `${name}(${argumentText})`;
-  return typeof reference === "string" ? reference : reference.code;
+  if (typeof reference === "string") return reference;
+  return missingSheetBehindError(name, args, reference, (arg) => namesMissingSheet(arg, context.sheetNames)) === undefined ? reference.code : REF_ERROR.code;
 }
 
 /** The area INDEX(reference, row, [column], [area_num]) picks from: area_num's area of a union, the
