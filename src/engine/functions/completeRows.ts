@@ -43,3 +43,14 @@ export function alignedRows(answers: readonly (readonly CellValue[])[], { kept, 
     return answer ? [...answer] : Array.from({ length: width }, (): CellValue => "");
   });
 }
+
+/** Two tables of the same height side by side: a row is kept only when it is complete in both, its numbers the
+ *  left table's then the right one's. */
+export function sideBySide(left: CompleteRows, right: CompleteRows): CompleteRows {
+  const rightRows = new Map(right.kept.map((row, at) => [row, right.rows[at] ?? []]));
+  const joined = left.kept.flatMap((row, at) => {
+    const rightNumbers = rightRows.get(row);
+    return rightNumbers ? [{ row, numbers: [...(left.rows[at] ?? []), ...rightNumbers] }] : [];
+  });
+  return { rows: joined.map(({ numbers }) => numbers), kept: joined.map(({ row }) => row), height: left.height, width: left.width + right.width };
+}
