@@ -217,14 +217,6 @@ describe("DM.TEST", () => {
     assert.equal(dm(",100000000")[2]?.[1], 99999999);
   });
 
-  it("answers the same at a power of the errors whatever their magnitude", () => {
-    const at = (scale: number): CellValue[][] => dm(",1,3", [1, 2, 3].map((value) => [0, value * scale, 0]).concat([[0, 0.5 * scale, 1 * scale]]));
-    const near = at(1).map((row) => Number(row[1]));
-    [at(1e60), at(1e-60)].forEach((far) =>
-      far.forEach((row, index) => assert.ok(Math.abs(Number(row[1]) - (near[index] ?? 0)) <= 1e-12 * Math.abs(near[index] ?? 0))),
-    );
-  });
-
   it("reads mad as mae, a pair with a blank cell left out", () => {
     const rows: StoredCellValue[][] = [...DM_ROWS, [6, "", 6.5]];
     assert.deepEqual(dm(',1,"mad"', rows), dm(',1,"mae"', DM_ROWS));
@@ -235,6 +227,24 @@ describe("DM.TEST", () => {
     assert.equal(defaultLags(27, 1), 3);
     assert.equal(defaultLags(64, 1), 4);
     assert.equal(defaultLags(27, 7), 6);
+  });
+});
+
+describe("DM.TEST at a huge horizon and its flags", () => {
+  it("weights every lag by 1 − l/(L + 1) without rounding, and keeps Harvey's factor finite, for a huge h", () => {
+    const rows: StoredCellValue[][] = [1, 2, 3].map((error) => [0, error, 0]);
+    [1e15, 1e18].forEach((horizon) => {
+      const statistic = Number(dm(`,${horizon},"mae"`, rows)[0]?.[1]);
+      const exact = 3 * Math.sqrt(horizon);
+      assert.ok(Math.abs(statistic - exact) <= 1e-12 * exact, `${horizon}: ${statistic}`);
+    });
+    const harvey = dm(',1E160,"mae",TRUE', rows);
+    assert.ok(Number.isFinite(harvey[0]?.[1]) && Number.isFinite(harvey[1]?.[1]), JSON.stringify(harvey));
+  });
+
+  it("refuses a fractional horizon and a harvey that is not a flag", () => {
+    assert.deepEqual(dm(",1.5"), [["#NUM!"]]);
+    assert.deepEqual(dm(',1,"mse","bad"'), [["#VALUE!"]]);
   });
 });
 
@@ -258,12 +268,12 @@ describe(`FORECAST.SCORE and DM.TEST on generated series (seed ${SEED})`, () => 
     });
   });
 
-  it("scales each metric by its degree, and the DM statistic not at all, for data far from 1", () => {
+  it("scales each metric by its degree, and the DM statistic not at all, by a power of two that keeps every square finite", () => {
     forTrials(SEED + 1, 50, (random) => {
       const count = 3 + Math.floor(random() * 20);
       const base = { actual: drawn(random, count, 1), forecast: drawn(random, count, 1), upper: drawn(random, count, 1) };
       const train = drawn(random, 12, 1);
-      const big = 2 ** 900;
+      const big = 2 ** 200;
       const scaled = { actual: base.actual.map((v) => v * big), forecast: base.forecast.map((v) => v * big), upper: base.upper.map((v) => v * big) };
       METRICS.forEach((metric) => {
         const plain = forecastScore(metric, base, { train, season: 1, q: 0.5 });

@@ -1,6 +1,7 @@
 // FORECAST.SCORE against utilsforecast's losses and DM.TEST against statsmodels' diebold_mariano_test over the
 // series tests/tools/generate_forecast_score_reference.py drew: each number within a relative 1e-10 of the
-// reference (the DM statistic within 1e-10 absolute near 0), and #DIV/0! where utilsforecast answers NaN.
+// reference (the DM statistic within 1e-10 absolute near 0), #DIV/0! where the reference answers NaN and #NUM!
+// where utilsforecast's score is infinite.
 
 import assert from "node:assert/strict";
 import type { CellValue, StoredCellValue } from "../../src/engine/types.ts";
@@ -9,6 +10,9 @@ import { describeReference, isCellList, isNumberList, pandasReference } from "./
 
 const METRICS = ["mase", "rmsse", "smape", "wape", "pinball", "coverage", "winkler"] as const;
 type Metric = (typeof METRICS)[number];
+
+/** A score, null for utilsforecast's NaN, "overflow" for its infinity. */
+type Expected = number | null | "overflow";
 
 interface ScoreCase {
   kind: "score";
@@ -20,7 +24,7 @@ interface ScoreCase {
   season: number;
   q: number;
   level: number;
-  scores: Record<Metric, number | null>;
+  scores: Record<Metric, Expected>;
 }
 
 interface DmCase {
@@ -35,8 +39,8 @@ interface DmCase {
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
-const isScoreTable = (value: unknown): value is Record<Metric, number | null> =>
-  isRecord(value) && METRICS.every((metric) => typeof value[metric] === "number" || value[metric] === null);
+const isScoreTable = (value: unknown): value is Record<Metric, Expected> =>
+  isRecord(value) && METRICS.every((metric) => typeof value[metric] === "number" || value[metric] === null || value[metric] === "overflow");
 
 const isScoreCase = (value: unknown): value is ScoreCase =>
   isRecord(value) &&
@@ -84,6 +88,7 @@ describeReference(
       const answer = answerOf(formula, rows)[0]?.[0];
       const expected = each.scores[metric];
       if (expected === null) assert.equal(answer, "#DIV/0!", formula);
+      else if (expected === "overflow") assert.equal(answer, "#NUM!", formula);
       else assert.ok(close(answer, expected, Number.MIN_VALUE), `${formula}: ${String(answer)} vs ${expected}`);
     });
   },

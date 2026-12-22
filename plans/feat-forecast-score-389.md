@@ -14,7 +14,10 @@ is more accurate than another.
   its default lags; harvey is `harvey_adj`. Spills statistic, pvalue and lags beside their names.
 - Pairing as REGRESSION.SCORE: by position, a pair with a blank cell left out. A blank training point is a missing
   point (pandas NaN). NaN / infinite references map to #DIV/0!.
-- Data far from 1 is scaled by one power of two (pairScale.ts) and the answer scaled back by the metric's degree.
+- Floating point as the libraries take it: no rescaling, so the engine leaves the number range where they do (an
+  infinite score is #NUM!, a NaN #DIV/0!). Earlier rescaling attempts each moved the edge rather than removing it.
+- DM's Bartlett sum is taken over windows of L + 1 centred points (Σ Sₖ² / (L + 1)), linear in n for any h, and
+  Harvey's factor as √((n − h)(n − h + 1)) / n.
 
 ## Files
 

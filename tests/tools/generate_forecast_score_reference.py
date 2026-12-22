@@ -11,7 +11,9 @@ harvey_adj, horizon) with its default lags, statistic, p-value and lags used.
 
 Series are drawn from a fixed seed: seasonal and trending training series, holdouts with forecast noise, intervals
 that sometimes miss, magnitudes far from 1, a training series with missing points (NaN, a blank cell to the
-engine), and actual and forecast both 0 at some points (smape's 0/0 read as 0).
+engine), and actual and forecast both 0 at some points (smape's 0/0 read as 0); then a few fixed cases at the edges
+of the float range and with identical forecasts. A NaN answer is written null (the engine's #DIV/0!), an infinite
+score "overflow" (its #NUM!).
 
 Writes tests/engine/fixtures/forecast-score-reference.json, which tests/engine/test_forecastScoreReference.ts
 compares the engine against. Regenerate with:
@@ -48,12 +50,17 @@ def number_or_none(value):
     return None if value is None or not math.isfinite(value) else float(value)
 
 
+def score_or_marker(value):
+    """A score, "overflow" for an infinite one (the engine's #NUM!), None for NaN (its #DIV/0!)."""
+    return "overflow" if value is not None and math.isinf(value) else number_or_none(value)
+
+
 def loss_frame(actual, columns):
     return pd.DataFrame({"unique_id": "s", "ds": range(len(actual)), "y": actual, **columns})
 
 
 def single(frame, model):
-    return number_or_none(frame[model].iloc[0])
+    return score_or_marker(frame[model].iloc[0])
 
 
 def scores(actual, forecast, lo, hi, train, season, q, level):
@@ -128,12 +135,31 @@ def dm_case(rng):
     }
 
 
+def fixed_score_case(actual, forecast, lo, hi, train):
+    fields = {"actual": actual, "forecast": forecast, "lo": lo, "hi": hi, "train": train, "season": 1, "q": 0.5, "level": 95}
+    return {"kind": "score", **fields, "scores": scores(actual, forecast, lo, hi, train, 1, 0.5, 95)}
+
+
+def fixed_dm_case(actual, first, second, loss):
+    fields = {"actual": actual, "first": first, "second": second, "horizon": 1, "loss": loss, "harvey": False}
+    return {"kind": "dm", **fields, "answer": dm_answer(actual, first, second, 1, loss, False)}
+
+
+# Values whose sums, squares or powers leave the float range or reach its subnormals, where the engine follows
+# the libraries' floating point; and identical forecasts, a differential of no spread.
+FIXED_CASES = [
+    fixed_score_case([1e308, 1.0], [9e307, 2.0], [8e307, 0.0], [1e308, 3.0], [1.0, 2.0, 4.0, 7.0]),
+    fixed_score_case([5e-324, 0.0], [0.0, 0.0], [0.0, 0.0], [1.0, 1.0], [1.0, 2.0, 4.0]),
+    fixed_dm_case([0.0, 0.0, 0.0], [1e150, 1e-20, 2e-20], [1e150, 0.0, 0.0], "mse"),
+    fixed_dm_case([1.0, 2.0, 3.0, 4.0], [1.5, 2.5, 2.0, 4.5], [1.5, 2.5, 2.0, 4.5], "mse"),
+    fixed_dm_case([0.0, 0.0, 0.0, 0.0], [2.0**110, 2.0**111, 3 * 2.0**110, 2.0**112], [0.0, 2.0**110, 0.0, 2.0**110], 10),
+]
+
+
 def main():
     rng = random.Random(SEED)
-    cases = {
-        "seed": SEED,
-        "cases": [{"kind": "score", **score_case(rng)} for _ in range(SCORE_CASES)] + [{"kind": "dm", **dm_case(rng)} for _ in range(DM_CASES)],
-    }
+    drawn = [{"kind": "score", **score_case(rng)} for _ in range(SCORE_CASES)] + [{"kind": "dm", **dm_case(rng)} for _ in range(DM_CASES)]
+    cases = {"seed": SEED, "cases": drawn + FIXED_CASES}
     OUT.write_text(json.dumps(cases, indent=2, allow_nan=False) + "\n")
 
 
