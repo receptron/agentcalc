@@ -57,7 +57,7 @@ import {
   type LinearSecantParts,
   type TangentName,
 } from "./symbolic-integral-tangent";
-import { factorsOf, signedFactorsOf, writtenFactorCount } from "./symbolic-product-factors";
+import { factorsOf, groupedConstants, signedFactorsOf, writtenFactorCount } from "./symbolic-product-factors";
 import { substitutionQuotient, substitutionProduct, type SubstitutionTools } from "./symbolic-integral-substitution";
 import {
   CYCLES,
@@ -652,36 +652,37 @@ function varyingProduct(context: Context, integrate: Integrate, varying: Expr[])
 
 /**
  * ∫ a·b. A side free of x stays where the body has it, ∫a·c as (∫a)·c, so the text multiplies in the body's own
- * order and no step overflows or underflows where the body does not; with x on both sides, the factors free of x are
- * applied in turn in front, in the body's order, to the rest integrated together, else (a coefficient past 10^15 on the way) all
- * the factors are integrated together. A side free of x whose in-place form fails goes the same way, and last a
+ * order; with x on both sides, the factors free of x go in front, multiplied as the body groups them, and the rest are
+ * integrated together, else (a coefficient past 10^15 on the way) all the factors are integrated together. A side free of x whose in-place form fails goes the same way, and last a
  * unary minus among the factors is taken out as one sign.
  */
 function productRule(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { algebra, mentions } = context;
   const timesRight = mentions(node.right) ? null : outside(integrate(node.left), (integral) => algebra.multiply(integral, node.right));
   const timesLeft = timesRight !== null || mentions(node.left) ? null : outside(integrate(node.right), (integral) => algebra.multiply(node.left, integral));
-  return timesRight ?? timesLeft ?? factorProduct(context, integrate, factorsOf(mentions, node)) ?? signedProduct(context, integrate, node);
+  return (
+    timesRight ??
+    timesLeft ??
+    factorProduct(context, integrate, factorsOf(mentions, node), groupedConstants(mentions, node, false, context.algebra.multiply)) ??
+    signedProduct(context, integrate, node)
+  );
 }
 
 /** ∫ of the product with its unary minuses taken out, negated when they are odd in number; null when there are none. */
 function signedProduct(context: Context, integrate: Integrate, node: Arithmetic): Expr | null {
   const { factors, signed, negated } = signedFactorsOf(context.mentions, node);
   if (!signed) return null;
-  const integral = factorProduct(context, integrate, factors);
+  const integral = factorProduct(context, integrate, factors, groupedConstants(context.mentions, node, true, context.algebra.multiply));
   return negated ? outside(integral, context.algebra.negate) : integral;
 }
 
-/** The factors free of x in front and the rest integrated together, else all of them integrated together. */
-function factorProduct(context: Context, integrate: Integrate, factors: Expr[]): Expr | null {
+/** The factors free of x in front, grouped as the body groups them, and the rest integrated together; else all of them. */
+function factorProduct(context: Context, integrate: Integrate, factors: Expr[], constant: Expr | null): Expr | null {
   const { algebra, mentions } = context;
   if (writtenFactorCount(mentions, factors) > MAX_PRODUCT_FACTORS) return null;
-  const constants = factors.filter((factor) => !mentions(factor));
   const integral = varyingProduct(context, integrate, factors.filter(mentions));
-  if (constants.length === 0) return integral;
-  // Each constant applied in turn, as the body applies it: multiplied together first they could underflow or overflow.
-  const applied = outside(integral, (inner) => constants.reduceRight((product, constant) => algebra.multiply(constant, product), inner));
-  return applied ?? varyingProduct(context, integrate, factors);
+  if (constant === null) return integral;
+  return outside(integral, (inner) => algebra.multiply(constant, inner)) ?? varyingProduct(context, integrate, factors);
 }
 
 /** ∫ a/b: (∫a)/b for a divisor free of x, else c·∫b⁻¹ for a numerator free of x. */

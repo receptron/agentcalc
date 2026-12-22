@@ -173,7 +173,7 @@ describe("INTEG.TEXT's rule for powers and products of SIN and COS", () => {
     assert.equal(integralOf("POWER(SIN(x), 4)"), "3/8*x - 1/4*SIN(2*x) + 1/32*SIN(4*x)");
     // Angles that cancel to a constant leave a constant times x.
     assert.equal(integralOf("SIN(x - 1)*COS(x + 1)"), "-(1/2*SIN(2)*x) - 1/4*COS(2*x)");
-    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, 3*SIN(x)*y*COS(x)))"), "-(3*(y*(1/4*COS(2*x))))");
+    assert.equal(formulaValue("=INTEG.TEXT(LAMBDA(x, y, 3*SIN(x)*y*COS(x)))"), "-(3*y*(1/4*COS(2*x)))");
     // A lone SIN or COS, or one times a polynomial, keeps the core table's text.
     assert.equal(integralOf("SIN(x)"), "-COS(x)");
     assert.equal(integralOf("x*SIN(x)"), "-(x*COS(x)) + SIN(x)");

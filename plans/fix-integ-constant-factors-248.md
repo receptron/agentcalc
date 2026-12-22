@@ -1,21 +1,26 @@
-# fix: INTEG.TEXT applies a product's constant factors one at a time (#248, #205)
+# fix: INTEG.TEXT multiplies a product's constant factors as the body groups them (#248, #205)
 
 ## Problem
 
-With the parameter on both sides of a product, `factorProduct` multiplied every factor free of x together in front of
-the integral. Separately the factors are in range; together they can underflow to 0 or overflow:
-`(a*x)*(b*(c*EXP(x)))` wrote `a*b*c*(...)`, 0 at a = b = 1E-200, c = 1E300 where the body has a value.
+With the parameter on both sides of a product, `factorProduct` multiplied every factor free of x together, left to
+right, in front of the integral, whatever their grouping in the body. Each is in range alone; grouped otherwise they
+can underflow to 0 or overflow: `(a*x)*(b*(c*EXP(x)))` wrote `a*b*c*(...)`, 0 at a = b = 1E-200, c = 1E300 where the
+body has a value.
 
-## Rule (Codex consult)
+## Rule
 
-Each factor free of x stays whole (`factorsOf` already keeps a maximal subtree free of x as one factor), and they are
-applied to the integral one at a time in the body's order: `a*(b*(c*F))`. The fallback that integrates all factors
-together is unchanged.
+`groupedConstants` (symbolic-product-factors.ts, pure) takes the body's own product tree and leaves out the factors
+with x, so the constants are multiplied as the body groups them: `((a*x)*b)*c` gives `(a*b)*c`, as before, and
+`(a*x)*(b*(c*E))` gives `a*(b*c)`. The signed reading looks through unary minuses as `signedFactorsOf` does.
 
-The docs' promise is narrowed: the factors keep their grouping and order, but the antiderivative itself can still leave
-the double range where the body does not.
+A first attempt (Codex consult) applied each constant in turn from the right; review showed that zeroes a left chain the
+body applies left to right (`a*x*b*c*EXP(x)`), and lengthens its text. Following the body's tree fixes both shapes and
+leaves left chains written as before.
+
+The docs' promise is narrowed: the constants keep the body's grouping, but the antiderivative, or a step of the text,
+can still leave the double range where the body does not.
 
 ## Verification
 
-- The issues' bodies: the text's value agrees with the body's at both extremes.
-- INTEG.TEXT suites, with texts that change only in the nesting of constant factors.
+- Both shapes at both extremes: the definite integral from 1 to 2 equals e² times the constants' product.
+- `groupedConstants` both directions; INTEG.TEXT suites unchanged.

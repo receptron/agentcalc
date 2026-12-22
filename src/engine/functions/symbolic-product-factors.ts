@@ -42,3 +42,18 @@ export function signedFactorsOf(mentions: Mentions, node: Expr): SignedFactors {
   const factors = [...left.factors, ...right.factors];
   return { factors, signed: left.signed || right.signed, negated: left.negated !== right.negated };
 }
+
+/**
+ * The factors free of x of a product (as factorsOf reads it, or through its unary minuses as signedFactorsOf does),
+ * multiplied as the body groups them, the factors with x left out: ((a·x)·b)·c gives (a·b)·c and a·(b·(c·x)) gives
+ * a·(b·c). Null where there are none. Multiplied all at once in another grouping they could underflow or overflow.
+ */
+export function groupedConstants(mentions: Mentions, node: Expr, throughMinus: boolean, multiply: (left: Expr, right: Expr) => Expr): Expr | null {
+  if (!mentions(node)) return node;
+  if (throughMinus && node.kind === "negate") return groupedConstants(mentions, node.operand, throughMinus, multiply);
+  if (node.kind !== "arithmetic" || node.operator !== "*") return null;
+  const left = groupedConstants(mentions, node.left, throughMinus, multiply);
+  const right = groupedConstants(mentions, node.right, throughMinus, multiply);
+  if (left === null || right === null) return left ?? right;
+  return multiply(left, right);
+}

@@ -4,7 +4,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { factorsOf, signedFactorsOf, writtenFactorCount, type SignedFactors } from "../../src/engine/functions/symbolic-product-factors.ts";
+import { factorsOf, groupedConstants, signedFactorsOf, writtenFactorCount, type SignedFactors } from "../../src/engine/functions/symbolic-product-factors.ts";
 import { ExprStore, mentionsOf, type Expr } from "../../src/engine/functions/symbolic-expression.ts";
 import { parseBody } from "../../src/engine/functions/symbolic-parse.ts";
 import { expressionText } from "../../src/engine/functions/symbolic-print.ts";
@@ -106,3 +106,26 @@ function signedProduct(random: Random): string {
   const [first = "x", ...rest] = atoms;
   return rest.reduce((product, atom) => (random() < NEGATED_GROUP_SHARE ? `-(${product}*${atom})` : `${product}*${atom}`), first);
 }
+
+function constantsOf(body: string, throughMinus: boolean): string | null {
+  const store = new ExprStore();
+  const node = parseBody(body, ["x", "y"], store);
+  assert.ok(node !== null, body);
+  const grouped = groupedConstants(mentionsOf("x"), node, throughMinus, (left, right) => store.arithmetic("*", left, right));
+  return grouped === null ? null : expressionText(grouped);
+}
+
+describe("groupedConstants", () => {
+  it("multiplies the factors free of x as the body groups them, the factors with x left out", () => {
+    assert.equal(constantsOf("2*x*y*3*EXP(x)", false), "2*y*3");
+    assert.equal(constantsOf("(2*x)*(y*(3*EXP(x)))", false), "2*(y*3)");
+    assert.equal(constantsOf("x*(y*(y*(1/y))*(1/y))*EXP(x)", false), "y*(y*(1/y))*(1/y)");
+    assert.equal(constantsOf("-(2*x)*y*EXP(x)", true), "2*y");
+  });
+
+  it("is null without a factor free of x, and keeps a minus with x as part of its factor unless read through", () => {
+    assert.equal(constantsOf("x*EXP(x)", false), null);
+    assert.equal(constantsOf("-(2*x)*EXP(x)", false), null);
+    assert.equal(constantsOf("y", false), "y");
+  });
+});
