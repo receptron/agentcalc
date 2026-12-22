@@ -427,7 +427,13 @@ function heldForItsPiece(formula: string, namesChoice: boolean): (at: number) =>
  *  and no call computes an OFFSET's reference (read ahead, or once a nested rewrite has taken the formula's choosing
  *  call, such a base names no reference where OFFSET's own evaluation answers the error it gives). */
 const readsAheadBesideChoice = (formula: string, blanked: string): boolean =>
-  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) && !computesAnOffsetBase(blanked) && answersAlikeReadAhead(formula, blanked);
+  (NAMES_A_REFERENCE_CALL.test(formula) || INDEX_CALL_NAMED.test(formula)) && readsCallsAhead(formula, blanked);
+
+const readsCallsAhead = (formula: string, blanked: string): boolean => !computesAnOffsetBase(blanked) && answersAlikeReadAhead(formula, blanked);
+
+/** Whether `formula`'s reference calls read ahead answer as each would in its written turn, as readsAheadBesideChoice
+ *  asks of a formula naming a choosing call: a formula that no longer names one is read with no such check. */
+export const readsReferenceCallsAhead = (formula: string): boolean => readsCallsAhead(formula, blankedLiterals(formula));
 
 /** Whether `text` (`blanked` its literal-blanked text) answers alike however often it is read: it calls nothing that
  *  answers anew and hands no such function to a helper by name. */

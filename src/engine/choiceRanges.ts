@@ -9,7 +9,7 @@
 import { stripOuterParens } from "./outerParens";
 import { isFormulaError } from "./formulaError";
 import { blankedLiterals } from "./percentOperator";
-import { closingBracket, indexCallReference, joinedAtRangeOperator, referenceCallAnswer } from "./referenceCalls";
+import { closingBracket, indexCallReference, joinedAtRangeOperator, readsReferenceCallsAhead, referenceCallAnswer } from "./referenceCalls";
 import { besideRangeOperator } from "./rangeOperandValues";
 import { withSheetNamedOnceInEvaluatorForm } from "./evaluatorFormReading";
 import { isSoleReference } from "./spillCandidate";
@@ -38,13 +38,21 @@ const caughtEvaluate =
     }
   };
 
+/** The cell a choosing call chooses, and whether an OFFSET or INDIRECT call chosen was read ahead to name it. */
+interface ChosenCell {
+  readonly cell: string;
+  readonly calledAhead: boolean;
+}
+
 /** The one cell the call `text` chooses, written or as an INDEX, OFFSET or INDIRECT call names it, or the error code
  *  that INDEX answers; null when it chooses no single cell. */
-function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext): string | null {
+function chosenCell(text: string, evaluate: Evaluate, context: EvaluatorContext): ChosenCell | null {
   const answer = passedThrough(text, passingReader(context), evaluate);
   const chosen = answer === null ? "" : stripOuterParens(answer).trim();
-  const cell = indexCallReference(chosen, context, "area") ?? calledReferenceAhead(chosen, context) ?? chosen;
-  return isSpreadsheetError(cell) || isSoleReference(cell) ? cell : null;
+  const indexed = indexCallReference(chosen, context, "area");
+  const called = indexed === null ? calledReferenceAhead(chosen, context) : null;
+  const cell = indexed ?? called ?? chosen;
+  return isSpreadsheetError(cell) || isSoleReference(cell) ? { cell, calledAhead: called !== null } : null;
 }
 
 /** The reference a whole OFFSET or INDIRECT call chosen names; null where it names none, an error included, which the
@@ -55,7 +63,9 @@ function calledReferenceAhead(chosen: string, context: EvaluatorContext): string
 }
 
 /** `text` with the choosing call starting at `start` replaced by its cell, when it ends a range and sits in no call
- *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand. */
+ *  read piece by piece; an IFERROR, IFNA or LET only when `isBracketed` says the formula held no bracketed range operand.
+ *  A cell an OFFSET or INDIRECT call names only where the formula's other reference calls may then be read ahead: the
+ *  formula no longer names the choosing call that kept them in their turn. */
 function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => boolean, context: EvaluatorContext): string {
   const start = match.index ?? 0;
   const blanked = blankedLiterals(text);
@@ -64,10 +74,11 @@ function resolvedAt(text: string, match: RegExpMatchArray, isBracketed: () => bo
   if (insidePieceByPieceCall(blanked, start)) return text;
   const call = text.slice(start, close + 1);
   if (passesDirectly(call) && isBracketed()) return text;
-  const cell = chosenCell(call, caughtEvaluate(context), context);
-  return cell === null ? text : joinedAtRangeOperator(text.slice(0, start), cell, text.slice(close + 1), context.currentSheet);
+  const chosen = chosenCell(call, caughtEvaluate(context), context);
+  if (chosen === null) return text;
+  const rewritten = joinedAtRangeOperator(text.slice(0, start), chosen.cell, text.slice(close + 1), context.currentSheet);
+  return chosen.calledAhead && !readsReferenceCallsAhead(rewritten) ? text : rewritten;
 }
-
 /** `formula` with each choosing call that ends a range replaced by the cell it chooses, last first. */
 export function resolveChoiceRanges(formula: string, context: EvaluatorContext): string {
   if (!NAMES_A_CHOOSING_CALL.test(formula) || !formula.includes(":")) return formula;

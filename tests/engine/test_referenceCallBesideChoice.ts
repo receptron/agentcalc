@@ -13,6 +13,7 @@ import { B2_A11, GRID, answer, expectAnswers } from "./passedReferenceSheet.ts";
 import { pick, seededRandom, type Random } from "./seededRandom.ts";
 
 const DRAWS = 4;
+const DRAW_TOLERANCE = 1e-9;
 // main's answer, with the choosing call in place: RANDBETWEEN handed to REDUCE draws in written order.
 const DRAWN_BY_NAME = 130;
 const TRIALS = 400;
@@ -136,6 +137,30 @@ describe("a chosen reference call handing a draw to a helper by name", () => {
       const leading = String(answer(`=RAND()&"|"&ROWS(A1:IF(TRUE,${call}))`)).split(SEPARATOR)[0];
       assert.equal(Number(leading), first, call);
     });
+  });
+});
+
+describe("a chosen reference call beside other reference calls the choosing call kept in their turn", () => {
+  const chosen = "ROWS(A1:IF(TRUE,OFFSET(A1,0,0)))";
+
+  it("leaves another call that draws, used or not, to its written turn", () => {
+    const [first] = draws();
+    const sum = Number(answer(`=SUM(${chosen},RAND(),OFFSET(A1,INT(RAND()*2),0))`));
+    assert.ok(Math.abs(sum - Math.trunc(sum) - (first ?? 0)) < DRAW_TOLERANCE, String(sum));
+    expectDrawsBefore(
+      ["OFFSET(A1,RAND(),0)", 'INDIRECT("A"&RANDBETWEEN(1,9))', "OFFSET(A1,REDUCE(1,{9},RANDBETWEEN),0)"].map(
+        (fallback) => [`XLOOKUP(${chosen},A1:A2,B1:B2,${fallback})`, 0] as const,
+      ),
+    );
+  });
+
+  it("leaves an outer OFFSET whose reference a call computes to answer its error", () => {
+    expectAnswers([
+      [`=OFFSET(INDEX(1/0,1),${chosen},0)`, "#DIV/0!"],
+      [`=OFFSET(INDEX({1,2},1,3),${chosen},0)`, "#REF!"],
+      [`=OFFSET(INDEX(NA(),1),${chosen},0)`, "#N/A"],
+      [`=SUM(A1:OFFSET(INDEX(1/0,1),${chosen},0))`, "#DIV/0!"],
+    ]);
   });
 });
 
