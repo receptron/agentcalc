@@ -469,4 +469,11 @@ describe("CONTROL.CHART and CAPABILITY selectors", () => {
     assert.deepEqual(spilledBeside("=CAPABILITY(A1:C4, 0, 6, 3)", TABLE), spilledBeside("=CAPABILITY(A1:C4, 0, 6)", TABLE));
     assert.equal(answer('=CONTROL.CHART({1;2}, "p", 4, NA())'), "#N/A");
   });
+
+  it("read equal per-sample np sizes as one size, and refuse too few or too many arguments", () => {
+    assert.deepEqual(spilledBeside('=CONTROL.CHART({1;2}, "np", {4;4})', [[0]]), spilledBeside('=CONTROL.CHART({1;2}, "np", 4)', [[0]]));
+    ["=CONTROL.CHART({1;2})", "=CAPABILITY({1;2}, 0)", '=CONTROL.CHART({1;2}, "p", 4, "chart", 1)', "=CAPABILITY({1;2}, 0, 4, 1, 1)"].forEach((formula) =>
+      assert.equal(answer(formula), "#ERROR!", formula),
+    );
+  });
 });
