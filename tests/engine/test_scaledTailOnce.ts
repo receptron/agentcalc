@@ -12,6 +12,7 @@ import { dunnettTail, loadingsOf } from "../../src/engine/functions/dunnett-tail
 import { inference } from "../../src/engine/functions/ols-math.ts";
 import { valuesOf } from "./formulaColumns.ts";
 import { mcnemar } from "../../src/engine/functions/proportion-tests-math.ts";
+import { regularizedGammaUpper } from "../../src/engine/functions/special-functions.ts";
 import { scaledOnce } from "../../src/engine/functions/scaled-once-math.ts";
 import { studentCentralMass } from "../../src/engine/functions/student-central-mass-math.ts";
 import { testedRow } from "../../src/engine/functions/tested-coefficients-math.ts";
@@ -43,6 +44,10 @@ const MAIN_FIRST_BINADE = {
   mcnemarCounts: [0, 973462, 1026539, 0],
   mcnemarP: 2.709536786857328e-308,
 };
+// Past LARGE_DF the t's z, t(1 − 1/(4ν))/√(1 + t²/(2ν)), rounds to t here.
+const HUGE_DF = 1e20;
+// Where taking the ½ into the gamma's scale moves a normal answer by a unit.
+const NORMAL_HALVED_TAIL = { z: 37.716, scale: 2 ** 64 };
 const HUGE_SCALE_BETA: [number, number, number, number] = [0.4906, 4000000, 4000000, 2 ** 1000];
 const GOLDFELD_QUANDT_Y = [-1, 1, 0, 0, 0, -1e-106, 1e-106, 0, 0, 0];
 // A t whose two-sided p lies in [N, 2N), N the smallest normal double: half of it, the tail, is subnormal.
@@ -116,11 +121,24 @@ describe("a scaled probability rounded once against mpmath (#178)", () => {
       assertRoundedOnce(mcnemar(counts, { exact: true, correction: false }), row);
     });
   });
+});
 
+describe("twice a normal tail, rounded once where it is subnormal and main's where it is normal (#178)", () => {
   it("takes twice a normal tail into the gamma's scale, the t's tail past LARGE_DF", () => {
     rowsOf("doubledNormal").forEach((row) => assertRoundedOnce(normalUpperTail(field(row, "z"), TWICE), row));
   });
 
+  it("doubles the t's tail past LARGE_DF once, where its z is the normal's", () => {
+    rowsOf("doubledNormal").forEach((row) => assertRoundedOnce(doubledStudentTail(field(row, "z"), HUGE_DF), row));
+  });
+
+  it("keeps main's halved gamma where the halved tail is normal, at a large scale", () => {
+    const { z, scale } = NORMAL_HALVED_TAIL;
+    assert.equal(normalUpperTail(z, scale), 0.5 * regularizedGammaUpper(0.5, 0.5 * z * z, scale));
+  });
+});
+
+describe("the large-shape expansion and the t mass, scaled (#178)", () => {
   it("keeps main's answers where the large-shape expansion's exponential is normal, in the first normal binade", () => {
     const { x, f, reciprocalF, mcnemarCounts, mcnemarP } = MAIN_FIRST_BINADE;
     assert.equal(fTwoSided(x, LARGE_D1, LARGE_D2), f);

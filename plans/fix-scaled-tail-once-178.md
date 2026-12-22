@@ -27,8 +27,9 @@ subnormal answer twice: once onto the subnormal grid, then again (halving) or at
   subnormal grid at each product; a subnormal exponential is now taken raised by a power of 2 and lowered once at the
   end. A normal exponential keeps main's products exactly (a product that falls below the normals after it still
   rounds there); a scale too large to raise further keeps main's path.
-- `normalUpperTail` with a scale of 2 or more passes the ½ into the gamma's own scale, so twice a normal tail (the
-  t's past `LARGE_DF`) is not halved after rounding.
+- `normalUpperTail` with a scale of 2 or more passes the ½ into the gamma's own scale only where main's halved tail is
+  below the smallest normal (0 included), so twice a normal tail (the t's past `LARGE_DF`) is not halved after
+  rounding; a normal answer keeps main's halving, which the gamma at another scale can move by a unit.
 - A p that is normal is main's; a quantity computed downstream from a subnormal p (an adjusted p in `CONOVER.TEST`,
   Dunnett's Bonferroni bound) starts from the once-rounded p and can move in its last unit, normal or not.
 - The incomplete beta's lower side took a front as vanished by the unscaled bound; a scale above 1 now lifts that
@@ -39,7 +40,8 @@ subnormal answer twice: once onto the subnormal grid, then again (halving) or at
 ## Tests
 
 - `tests/tools/generate_scaled_tail_once_reference.py` (mpmath; the binomial exact): inputs where the old doubling or
-  halving landed a unit away, the answers in units of the smallest double.
+  halving landed a unit away, and large-shape rows that check against a naive scaled retry of the expansion (main
+  agrees there), the answers in units of the smallest double.
 - `tests/engine/test_scaledTailOnce.ts`: each caller within half a unit of the reference; through the formulas
   (`BRUNNERMUNZEL.TEST`, `CONOVER.TEST`, `F.TEST`, `GOLDFELDQUANDT.TEST`) an odd count of the smallest double, which
   doubling a rounded tail never gives; a doubled t tail in the first normal binade as the plain product; `scaledOnce`

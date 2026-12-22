@@ -7,7 +7,8 @@ answer is subnormal: a two-sided t p, P(|T| > t); twice the smaller F tail; McNe
 tail at ½; and the t mass between 0 and a subnormal t, ½·I_x(½, ν/2). Each was the rounded tail scaled afterwards,
 rounded twice; the inputs are ones where that landed a unit away. Answers by mpmath at 400 bits; the small binomial
 sums are exact; the large-shape rows (F with even degrees of freedom, a large McNemar) are binomial sums at that precision,
-cut where the terms fall below 2^-200 of the sum, guarding the beta's expansion about its mean on a scaled retry.
+cut where the terms fall below 2^-200 of the sum, checking the beta's expansion about its mean against a naive scaled retry
+(main already agrees there; a retry rounding its products on the subnormals' grid does not).
 Twice a normal tail is erfc(z/√2).
 
 Writes tests/engine/fixtures/scaled-tail-once-reference.json, which tests/engine/test_scaledTailOnce.ts compares
