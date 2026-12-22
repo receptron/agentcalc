@@ -97,6 +97,21 @@
     },
     {
       "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,1,1,1e-20,1e-20,\"expected_loss\")",
+      "expected": [5e-21]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,1,1,1e-200,1e-200,\"expected_loss\")",
+      "expected": [5e-201]
+    },
+    {
+      "kind": "formula",
+      "formula": "=BAYES.ABTEST(0,0,1,1,1e-21,1e-20,\"expected_loss\")",
+      "expected": [9.09090909090909e-22]
+    },
+    {
+      "kind": "formula",
       "formula": "=BAYES.ABTEST(0,0,2,2,1,1e+308,\"prob_b_better\")",
       "expected": [0.875]
     },

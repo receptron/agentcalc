@@ -174,6 +174,13 @@ def tiny_beta_b_loss(arm_a, arm_b):
     return e * mp.quad(lambda y: below(y) * (1 - y**a), [0, 0.5, 0.9, 0.99, 1])
 
 
+def u_shaped_a_loss(arm_a, arm_b):
+    # A ~ Beta(a, b) with both tiny, B ~ Beta(1, b): to a relative O(a + b), A is 1 with probability a / (a + b) and
+    # else 0, so the loss is that probability times E[1 - pB] = b / (1 + b).
+    a, b = arm_a
+    return a / (a + b) * arm_b[1] / (1 + arm_b[1])
+
+
 def equal_arms_half(arm_a, arm_b):
     return mp.mpf(1) / 2
 
@@ -215,6 +222,9 @@ def main():
         formula_case((0, 0, 0, 0), (1e-8, 1e308), "expected_loss", equal_arms_loss),
         formula_case((0, 0, 0, 0), (1e308, 1e-8), "expected_loss", equal_arms_loss),
         formula_case((0, 0, 0, 0), (1e-8, 1e307), "expected_loss", equal_arms_loss),
+        formula_case((0, 0, 1, 1), (1e-20, 1e-20), "expected_loss", u_shaped_a_loss),
+        formula_case((0, 0, 1, 1), (1e-200, 1e-200), "expected_loss", u_shaped_a_loss),
+        formula_case((0, 0, 1, 1), (1e-21, 1e-20), "expected_loss", u_shaped_a_loss),
         formula_case((0, 0, 2, 2), (one, 1e308), "prob_b_better", gamma_probability),
         formula_case((2, 2, 0, 0), (one, 1e308), "prob_b_better", gamma_probability),
         formula_case((5, 6, 3, 3), (one, 1e-310), "expected_loss", tiny_beta_b_loss),

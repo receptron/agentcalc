@@ -164,17 +164,16 @@ describe("the expected loss with both arms reflected", () => {
     assert.ok(relativelyClose(reflected, expectedLossOfB(a, b, unreflected), FORMULA_AGREEMENT), String(reflected));
   });
 
-  it("reflects only where both means are above 1/2", () => {
+  it("reflects only where B's mean is above 1/2, whatever A's", () => {
     const [above, half, below] = [
       { alpha: 3, beta: 2 },
       { alpha: 2, beta: 2 },
       { alpha: 2, beta: 3 },
     ];
-    assert.ok(ORDINARY_COUNT_QUADRATURE.reflectsLoss(above, above));
+    [above, half, below].forEach((a) => assert.ok(ORDINARY_COUNT_QUADRATURE.reflectsLoss(a, above)));
     [
       [above, half],
-      [half, above],
-      [below, above],
+      [above, below],
       [half, half],
     ].forEach(([a, b]) => assert.equal(ORDINARY_COUNT_QUADRATURE.reflectsLoss(a ?? half, b ?? half), false));
     assert.equal(LARGE_COUNT_QUADRATURE.reflectsLoss(above, above), false);
