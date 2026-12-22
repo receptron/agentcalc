@@ -2,7 +2,7 @@
 
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { callsStreamDraw, endsAtValueCall } from "../../src/engine/valueCallRangeEnd.ts";
+import { drawsUnseenAhead, endsAtValueCall, referenceOperandsOf } from "../../src/engine/valueCallRangeEnd.ts";
 import { functionRegistry } from "../../src/engine/registry.ts";
 import "../../src/engine/functions/index.ts";
 import { answer, expectAnswers } from "./passedReferenceSheet.ts";
@@ -48,13 +48,28 @@ describe("endsAtValueCall", () => {
   });
 });
 
-describe("callsStreamDraw", () => {
-  it("finds SAMPLE, LHS and RANDOM.DRAW called anywhere, in any case", () => {
-    ["SUM(SAMPLE(A1:A5,1))", "lhs(2,1)", 'IF(1,RANDOM.DRAW("normal",{0,1},1))'].forEach((text) => assert.equal(callsStreamDraw(text), true, text));
+describe("drawsUnseenAhead", () => {
+  it("finds SAMPLE, LHS and RANDOM.DRAW called, and a draw, the clock or a workbook function handed by name", () => {
+    ["SUM(SAMPLE(A1:A5,1))", "lhs(2,1)", 'IF(1,RANDOM.DRAW("normal",{0,1},1))', "REDUCE(1,{100},RANDBETWEEN)", "MAP({1},RAND)", "MAP({1},TICK)"].forEach(
+      (text) => assert.equal(drawsUnseenAhead(text, isBuiltIn), true, text),
+    );
   });
 
-  it("finds none in other calls, in names not called, or in text", () => {
-    ["RAND()", "SAMPLES(1)", "SAMPLE", '"SAMPLE(1)"', "", "A1:B2"].forEach((text) => assert.equal(callsStreamDraw(text), false, text));
+  it("finds none in other calls, built-ins handed by name, names not called, or text", () => {
+    ["RAND()", "SAMPLES(1)", "SAMPLE", '"SAMPLE(1)"', "", "A1:B2", "REDUCE(0,{1,2},SUM)"].forEach((text) =>
+      assert.equal(drawsUnseenAhead(text, isBuiltIn), false, text),
+    );
+  });
+});
+
+describe("referenceOperandsOf", () => {
+  it("gives each reference operand of a whole chain as written", () => {
+    assert.deepEqual(referenceOperandsOf("Absent!A1:RAND()"), ["Absent!A1"]);
+    assert.deepEqual(referenceOperandsOf("A1 : RAND():'My Sheet'!B2"), ["A1", "'My Sheet'!B2"]);
+  });
+
+  it("gives none for text that is no whole chain", () => {
+    ["A1", "SUM(A1:B2)", "", "A1:B2+1"].forEach((text) => assert.deepEqual(referenceOperandsOf(text), [], text));
   });
 });
 
@@ -85,6 +100,16 @@ describe("a range argument ending at a call that draws", () => {
     assert.equal(answer("=MATCH(IF(RAND()<0.5,NA(),1),A1:RAND(),0)"), answer("=IF(RAND()<0.5,NA(),1)") === 1 ? "#VALUE!" : "#N/A");
     assert.equal(answer("=MATCH(IF(SUM(SAMPLE(A1:A10,1))<90,NA(),1),A1:RAND(),0)"), "#VALUE!");
     assert.equal(drawAfter("MATCH(SUM(SAMPLE(A1:A5,1)),A1:RAND(),0)"), drawAfterWritten("0*RAND()*RAND()"));
+    assert.equal(answer("=MATCH(IF(REDUCE(1,{100},RANDBETWEEN)<50,NA(),1),A1:RAND(),0)"), "#N/A");
+  });
+
+  it("leaves a range naming a missing sheet to its #REF!, drawing nothing", () => {
+    expectAnswers([
+      ["=COUNTBLANK(Absent!A1:SQRT(-RAND()))", "#REF!"],
+      ["=COUNTIF('Absent Sheet'!A1:RAND(),1)", "#REF!"],
+      ["=COUNTIF((Absent!A1):RAND(),1)", "#REF!"],
+    ]);
+    assert.equal(drawAfter("COUNTBLANK(Absent!A1:SQRT(-RAND()))"), FIRST_DRAW);
   });
 
   it("leaves a range a call may end at a reference to be read", () => {

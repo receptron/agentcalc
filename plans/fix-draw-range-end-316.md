@@ -12,7 +12,8 @@ declined, and COUNTBLANK, the criteria functions and XMATCH then read the range 
   built-ins answering a value, never a reference (not IF, IFS, IFERROR, IFNA, CHOOSE, SWITCH, LET, LAMBDA, INDEX,
   OFFSET, INDIRECT, TRIMRANGE, ANCHORARRAY, XLOOKUP, TAKE or DROP), read with every engine error literal.
 - `readsFirstAt` (rangeArguments.ts): every argument before the place is decided ahead and calls no SAMPLE, LHS or
-  RANDOM.DRAW (`callsStreamDraw`: they draw though the shared list does not count them yet), and none the call reads as one
+  RANDOM.DRAW and hands no drawing or workbook function to a helper by name (`drawsUnseenAhead`: the shared list sees
+  neither yet), and names no missing sheet (its #REF! comes first), and none the call reads as one
   value before it is an error the call answers first. Only then is the draw the call's first, as Excel reads left to
   right.
 - `computedRangeError` evaluates such an argument once, at the call's pre-pass, and answers its error (#VALUE! when it
@@ -30,3 +31,5 @@ declined, and COUNTBLANK, the criteria functions and XMATCH then read the range 
   with both draws taken, where Excel takes the left operand's draw first. Reordering the resolution is a separate change.
 - An endpoint main declined to read ahead for a reason other than a draw (an OFFSET of a calculation, a workbook
   function nested in a built-in, as in `A1:SUM(MYFUNC())`) is an error by the same rule.
+- A call answering the range's error skips its later arguments, and their draws, as it does for a range that is bad
+  without drawing (criteria, HAS, XMATCH's and XLOOKUP's modes).

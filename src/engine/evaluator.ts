@@ -62,7 +62,7 @@ import { chosenAnswer } from "./unionCalls";
 import { indexCallReference, joinedAtRangeOperator, resolveReferenceCalls } from "./referenceCalls";
 import { isSoleReference } from "./spillCandidate";
 import { computedRangeError, errorAtRangeArgument, namesMissingSheet, readsFirstAt } from "./rangeArguments";
-import { callsStreamDraw } from "./valueCallRangeEnd";
+import { drawsUnseenAhead } from "./valueCallRangeEnd";
 import { resolveChoiceRanges } from "./choiceRanges";
 import { booleanOperandsAsNumbers, booleansAsNumbers, logicalLiteralsAsBooleans, loneBoolean } from "./logicalLiterals";
 import { nonNumericTextAt, textOperandsAsNumbers } from "./textArithmetic";
@@ -268,7 +268,7 @@ function evaluateNamed(writtenFormula: string, context: EvaluatorContext): Formu
               normalizedFuncName,
               args,
               place,
-              (earlier) => reading.decidedAhead(earlier) && !callsStreamDraw(earlier),
+              (earlier) => reading.decidedAhead(earlier) && !drawsUnseenAhead(earlier, (name) => functionRegistry.isBuiltIn(name)),
               (earlier) => errorOfArgument(earlier, context),
             ),
           ),

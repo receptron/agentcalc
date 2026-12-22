@@ -13,6 +13,7 @@ import { isUnion, unionPieces } from "./referenceAreas";
 import { sheetNameMatching } from "./sheetNames";
 import { splitSheetReference } from "./sheetReference";
 import { isSoleReference } from "./spillCandidate";
+import { referenceOperandsOf } from "./valueCallRangeEnd";
 import { isSpreadsheetErrorValue, VALUE_ERROR, type SpreadsheetErrorCode } from "./spreadsheet-errors";
 import type { FormulaValue } from "./types";
 
@@ -135,11 +136,18 @@ export function computedRangeError(arg: string, reading: RangeReading, readsFirs
   const named = reading.referenceOf(inner);
   const namedError = named === null ? undefined : errorCodeOf(named);
   if (named !== null && namedError === undefined) return missingSheetError(named, reading.sheetNames);
-  if (!reading.decidedAhead(inner)) return reading.endsAtValue?.(inner) === true && readsFirst() ? valueRangeError(reading.evaluate(inner)) : undefined;
+  if (!reading.decidedAhead(inner)) return drawsToItsError(inner, reading, readsFirst) ? valueRangeError(reading.evaluate(inner)) : undefined;
   const value = reading.evaluate(inner);
   if (!isSpreadsheetErrorValue(value)) return undefined;
   return namedError === undefined || namedError === value.code ? value.code : undefined;
 }
+
+/** Whether `inner`, not decided ahead, is evaluated ahead for the error it is: a range ending at a value call
+ *  (`endsAtValue`) that names no missing sheet, which the call answers first, where it is the call's first draw. */
+const drawsToItsError = (inner: string, reading: RangeReading, readsFirst: () => boolean): boolean =>
+  reading.endsAtValue?.(inner) === true &&
+  referenceOperandsOf(inner).every((operand) => missingSheetError(operand, reading.sheetNames) === undefined) &&
+  readsFirst();
 
 /** The error a range that is one whatever it draws answers: its value's, or #VALUE! for a range ending at a value. */
 const valueRangeError = (value: FormulaValue): SpreadsheetErrorCode => (isSpreadsheetErrorValue(value) ? value.code : VALUE_ERROR.code);
