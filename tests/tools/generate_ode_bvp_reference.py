@@ -65,8 +65,8 @@ MIXED = ("HSTACK(INDEX(ya, 1) + INDEX(yb, 1) - 1, INDEX(ya, 2))", lambda ya, yb:
 SINGULAR = ("HSTACK(INDEX(ya, 1), 2*INDEX(ya, 1))", lambda ya, yb: [ya[0], 2 * ya[0]])
 SWING = ("HSTACK(INDEX(ya, 1), INDEX(yb, 1) - 2)", lambda ya, yb: [ya[0], yb[0] - 2])
 
-# (body, f, bc, x_mesh, guess, tol): guess is one number, a row of components or a row per mesh point; a tol of
-# None is left out of the formula.
+# (body, f, bc, x_mesh, guess, tol): guess is one number, a row of components or a row per mesh point; tol is
+# positive, or None to leave it out of the formula.
 CASES = [
     (SWAP, swap, ENDS_0_1, mesh(0, 1, 11), 0, None),
     (SWAP, swap, ENDS_0_1, mesh(0, 1, 11), 0, 1e-8),

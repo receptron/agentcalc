@@ -48,6 +48,7 @@ describe("ODE.BVP agrees with scipy's solve_bvp", () => {
       const answer = spilled(formula);
       if (rows === null) return assert.deepEqual(answer, [["#NUM!"]]);
       assert.equal(answer.length, rows.length, "a row per mesh point");
+      answer.forEach((row, r) => assert.equal(row.length, rows[r]?.length, `row ${r}'s width`));
       rows.forEach((row, r) =>
         row.forEach((expected, c) =>
           assert.ok(close(answer[r]?.[c], expected, TOL_SHARE * tol), `row ${r} column ${c}: ${String(answer[r]?.[c])} vs ${expected}`),
@@ -64,6 +65,15 @@ describe("closed forms", () => {
     );
     rows.forEach(([x, y, slope]) => {
       assert.ok(typeof x === "number" && close(y, Math.sin(x) / Math.sin(1), 1e-8) && close(slope, Math.cos(x) / Math.sin(1), 1e-7), String(x));
+    });
+  });
+
+  it("y' = x from y(0) = 0 is x²/2, read where f depends on x, a column per component", () => {
+    const rows = spilled("=ODE.BVP(LAMBDA(x, y, x), LAMBDA(ya, yb, INDEX(ya, 1)), {0;0.5;1}, 1)");
+    assert.equal(rows.length, 3);
+    rows.forEach((row, j) => {
+      assert.equal(row.length, 2);
+      assert.ok(close(row[0], j / 2, 1e-15) && close(row[1], (j / 2) ** 2 / 2, 1e-12), String(row));
     });
   });
 
@@ -135,13 +145,14 @@ describe("ODE.BVP's arguments", () => {
     ].forEach((formula) => assert.equal(formulaValue(formula), "#VALUE!", formula));
   });
 
-  it("answers #NUM! for a mesh not strictly increasing, a negative tolerance and a singular system; the LAMBDAs' errors as themselves", () => {
+  it("answers #NUM! for a mesh not strictly increasing, a negative tolerance, a singular system and boundary conditions no solution meets; the LAMBDAs' errors as themselves", () => {
     [
       `=ODE.BVP(${swap}, ${ends}, {0;0;1}, 0)`,
       `=ODE.BVP(${swap}, ${ends}, {1;0}, 0)`,
       `=ODE.BVP(${swap}, ${ends}, 0, 0)`,
       `=ODE.BVP(${swap}, ${ends}, {0;1}, 0, -1)`,
       `=ODE.BVP(${swap}, LAMBDA(ya, yb, HSTACK(INDEX(ya, 1), INDEX(ya, 1))), {0;1}, 0)`,
+      "=ODE.BVP(LAMBDA(x, y, 0*y), LAMBDA(ya, yb, ya^2 + 1), {0;1}, 1)",
     ].forEach((formula) => assert.equal(formulaValue(formula), "#NUM!", formula));
     assert.equal(formulaValue(`=ODE.BVP(${swap}, LAMBDA(ya, yb, NA()), {0;1}, 0)`), "#N/A");
     assert.equal(formulaValue(`=ODE.BVP(LAMBDA(x, y, 1/x), ${ends}, {0;1}, 0)`), "#DIV/0!");

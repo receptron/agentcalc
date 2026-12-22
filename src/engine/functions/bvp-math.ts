@@ -260,7 +260,8 @@ interface NewtonRun {
   rounds: number;
 }
 
-/** solve_newton: damped Newton steps from y, a new Jacobian only after a damped step; null when one is singular. */
+/** solve_newton: damped Newton steps from y, a new Jacobian only after a damped step; singular, with the iterate
+ *  reached, when a Jacobian is. */
 function newtonSolve(problem: Problem, mesh: Mesh, y: Nodes): Read<{ y: Nodes; singular: boolean }> {
   const first = evaluated(problem, mesh, y);
   if (isSpreadsheetErrorValue(first)) return first;
